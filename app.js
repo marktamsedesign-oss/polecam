@@ -7364,16 +7364,17 @@
     const ringOf = (b) => { const r = b && (one(b, 'LinearRing') || all(b, 'LinearRing')[0]); return r ? coords(r) : []; };
     const geoms = (el, acc) => { for (const c of el.children) { const t = c.localName; if (t === 'MultiGeometry' || t === 'MultiTrack') geoms(c, acc); else if (t === 'Point' || t === 'LineString' || t === 'LinearRing' || t === 'Polygon' || t === 'Track') acc.push(c); } return acc; };
     const folderOf = (pm) => { for (let el = pm.parentElement; el; el = el.parentElement) if (el.localName === 'Folder') return txt(el, 'name'); return ''; };
-    const out = { points: [], lines: [], polys: [] };
+    const out = { points: [], lines: [], polys: [] }, cut = { pins: 0, lines: 0, areas: 0, names: 0 };
+    Object.defineProperty(out, 'cut', { value: cut, enumerable: false }); // ((beta 7.57, the Dec 14 scan, C6) what was left out or cut, said when it is loaded (not kept with it))
     /* v2.26.1: a G-eSAA survey KMZ (the As-Plan) carries each element's ID, status and sizes as data: kept for the As-Built */
     const dataOf = (pm) => { const o = {}; all(pm, 'Data').forEach((d) => { const k = d.getAttribute('name'); if (k && KML_DATA.has(k)) { const v = txt(d, 'value').slice(0, 120); if (v) o[k] = v; } }); return o.element ? o : null; };
     for (const pm of all(doc, 'Placemark')) {
-      const n = txt(pm, 'name').slice(0, 80), f = folderOf(pm).slice(0, 60), st = styleOf(pm);
+      const n0 = txt(pm, 'name'), f0 = folderOf(pm), n = n0.slice(0, 80), f = f0.slice(0, 60), st = styleOf(pm); if (n0.length > 80) cut.names++; if (f0.length > 60) cut.names++;
       for (const g of geoms(pm, [])) {
         const t = g.localName;
-        if (t === 'Point') { const c = coords(g)[0], x = dataOf(pm); if (c && out.points.length < REF_MAX_PTS) out.points.push({ n, f, c, col: st.icon || null, ...(st.href ? { ic: st.href.slice(0, 300) } : {}), ...(x ? { x } : {}) }); } // ((beta 7.24) ic: its icon's image, as the file names it)
-        else if (t === 'Polygon') { const c = ringOf(one(g, 'outerBoundaryIs') || all(g, 'outerBoundaryIs')[0]), h = kids(g, 'innerBoundaryIs').map(ringOf).filter((r) => r.length > 2); if (c.length > 2 && out.polys.length < REF_MAX_LINES) out.polys.push({ n, f, c, col: st.line || st.poly || null, ...(h.length ? { h } : {}) }); } // ((beta 7.24) its own count, its holes)
-        else { const c = t === 'Track' ? track(g) : coords(g); if (c.length > 1 && out.lines.length < REF_MAX_LINES) out.lines.push({ n, f, c, col: st.line || null, w: st.w }); }
+        if (t === 'Point') { const c = coords(g)[0], x = dataOf(pm); if (c && out.points.length < REF_MAX_PTS) out.points.push({ n, f, c, col: st.icon || null, ...(st.href ? { ic: st.href.slice(0, 300) } : {}), ...(x ? { x } : {}) }); else if (c) cut.pins++; } // ((beta 7.24) ic: its icon's image, as the file names it)
+        else if (t === 'Polygon') { const c = ringOf(one(g, 'outerBoundaryIs') || all(g, 'outerBoundaryIs')[0]), h = kids(g, 'innerBoundaryIs').map(ringOf).filter((r) => r.length > 2); if (c.length > 2 && out.polys.length < REF_MAX_LINES) out.polys.push({ n, f, c, col: st.line || st.poly || null, ...(h.length ? { h } : {}) }); else if (c.length > 2) cut.areas++; } // ((beta 7.24) its own count, its holes)
+        else { const c = t === 'Track' ? track(g) : coords(g); if (c.length > 1 && out.lines.length < REF_MAX_LINES) out.lines.push({ n, f, c, col: st.line || null, w: st.w }); else if (c.length > 1) cut.lines++; }
       }
     }
     return out;
@@ -7400,6 +7401,11 @@
   const lineLen = (c) => c.reduce((t, p, i) => (i ? t + haversine({ lat: c[i - 1][0], lon: c[i - 1][1] }, { lat: p[0], lon: p[1] }) : 0), 0);
   /** KML text: UTF-8, or UTF-16 when the file starts with its byte-order mark. */
   const kmlText = (u8) => new TextDecoder(u8[0] === 0xFF && u8[1] === 0xFE ? 'utf-16le' : u8[0] === 0xFE && u8[1] === 0xFF ? 'utf-16be' : 'utf-8').decode(u8);
+  /** ((beta 7.57, the Dec 14 scan, C6) what a reference KMZ had that was left out (over 20,000 pins, 5,000 lines or areas, 60 icons; an icon not read) or cut (a name
+      over 80 characters, a folder's over 60), in words; '' when nothing. */
+  const refCutSay = (c) => { const L = [c.pins ? `${c.pins.toLocaleString('en-US')} pin${c.pins === 1 ? '' : 's'} over ${REF_MAX_PTS.toLocaleString('en-US')}` : '', c.lines ? `${c.lines.toLocaleString('en-US')} line${c.lines === 1 ? '' : 's'} over ${REF_MAX_LINES.toLocaleString('en-US')}` : '',
+    c.areas ? `${c.areas.toLocaleString('en-US')} area${c.areas === 1 ? '' : 's'} over ${REF_MAX_LINES.toLocaleString('en-US')}` : '', c.icons ? `${c.icons} icon${c.icons === 1 ? '' : 's'} (drawn as plain pins)` : ''].filter(Boolean);
+    return [L.length ? `left out: ${L.join(', ')}` : '', c.names ? `${c.names} name${c.names === 1 ? '' : 's'} cut short` : ''].filter(Boolean).join(' · '); };
   async function loadRefFile(f) {
     busy('Reading the reference KMZ…');
     const head = new Uint8Array(await f.slice(0, 2).arrayBuffer());
@@ -7409,16 +7415,17 @@
     const pr = planRecsOf(geo); // v2.26.1: a G-eSAA As-Plan KMZ: its elements and their sizes
     const n = { pins: geo.points.length, lines: geo.lines.length, areas: geo.polys.length, km: +(geo.lines.reduce((t, l) => t + lineLen(l.c), 0) / 1000).toFixed(2), plan: pr.length, sized: pr.filter((r) => Object.keys(r.boq).length).length };
     if (!n.pins && !n.lines && !n.areas) throw new Error('No pins, lines or areas found in this file');
+    const cut = geo.cut || {}, cutSay = refCutSay(cut); // ((beta 7.57, the Dec 14 scan, C6) before: left out with no word)
     const old = refInfo(), id = uid();
     await dbPut('packs', { k: refKey(id), geo });
     if (old) await dbDel('packs', refKey(old.id)).catch(() => {});
     S.refs = { ...(S.refs || {}), [S.project]: { id, name: String(f.name || 'reference').slice(0, 120), at: new Date().toISOString(), n } }; // ((beta 7.57, C12) cut as it is where it travels) S.refHidden = { ...(S.refHidden || {}), [S.project]: false }; persist();
     refGeo = geo; refFor = S.project; busy(false);
-    LOG.info('ref.loaded', n);
+    LOG.info('ref.loaded', { ...n, cut: { pins: cut.pins || 0, lines: cut.lines || 0, areas: cut.areas || 0, icons: cut.icons || 0, names: cut.names || 0 } });
     drawRef(true); renderRefInfo();
     const planTxt = boqOn() && svPurpose() === 'As-built' ? (n.plan ? ` · As-Plan: ${n.plan} element${n.plan === 1 ? '' : 's'}, ${n.sized} with sizes for the BOQ` : ' · no G-eSAA sizes in it (not an As-Plan KMZ from G-eSAA)') : '';
     if (tmHooks.refAdded) tmHooks.refAdded(S.project).catch((e) => { busy(false); toast(`The KMZ is loaded, but not sent: ${e.message || e}`, 6000); }); // v2.43 beta 2
-    toast(`Reference loaded: ${n.lines ? `${n.lines} line${n.lines === 1 ? '' : 's'} (${n.km} km)` : ''}${n.lines && n.pins ? ' · ' : ''}${n.pins ? `${n.pins} pin${n.pins === 1 ? '' : 's'}` : ''}${n.areas ? ` · ${n.areas} area${n.areas === 1 ? '' : 's'}` : ''}${planTxt}`, 5000);
+    toast(`Reference loaded: ${n.lines ? `${n.lines} line${n.lines === 1 ? '' : 's'} (${n.km} km)` : ''}${n.lines && n.pins ? ' · ' : ''}${n.pins ? `${n.pins} pin${n.pins === 1 ? '' : 's'}` : ''}${n.areas ? ` · ${n.areas} area${n.areas === 1 ? '' : 's'}` : ''}${planTxt}${cutSay ? ` · ${cutSay}` : ''}`, cutSay ? 9000 : 5000);
   }
   /** (beta 7.24, houses and reference) A KMZ's pins, lines and areas: its doc.kml first, then every other KML in it (a GIS tool may put each layer in a KML
       of its own, linked from doc.kml), each read once; and the icons its pins use that are inside it (files/…png), each made a small PNG (96 px at most,
@@ -7427,17 +7434,20 @@
   async function kmzGeo(z) {
     const kmls = z.names.filter((n) => /\.kml$/i.test(n)).sort((a, b) => (/(^|\/)doc\.kml$/i.test(b) - /(^|\/)doc\.kml$/i.test(a)) || a.localeCompare(b));
     if (!kmls.length) throw new Error('There is no KML inside this KMZ');
-    const geo = { points: [], lines: [], polys: [] }, low = new Map(z.names.map((n) => [n.toLowerCase(), n]));
+    const geo = { points: [], lines: [], polys: [] }, low = new Map(z.names.map((n) => [n.toLowerCase(), n])), cut = { pins: 0, lines: 0, areas: 0, names: 0, icons: 0 };
+    Object.defineProperty(geo, 'cut', { value: cut, enumerable: false }); // ((beta 7.57, C6) every KML's, and the icons left out)
     const resolve = (dir, href) => { const h = String(href || '').trim().replace(/\\/g, '/'); if (!h || /^(https?:|data:|\/\/)/i.test(h)) return null; const parts = (dir + h).split('/'), outP = []; for (const x of parts) { if (x === '..') outP.pop(); else if (x && x !== '.') outP.push(x); }
       const p = outP.join('/'); if (low.has(p.toLowerCase())) return low.get(p.toLowerCase()); const b = p.split('/').pop().toLowerCase(), hit = z.names.filter((n) => n.split('/').pop().toLowerCase() === b); return hit.length === 1 ? hit[0] : null; };
     for (const name of kmls) {
       const g = parseKml(kmlText(await z.get(name))), dir = name.includes('/') ? name.slice(0, name.lastIndexOf('/') + 1) : '';
-      for (const p of g.points) { if (p.ic) { const r = resolve(dir, p.ic); if (r) p.ic = r; else delete p.ic; } if (geo.points.length < REF_MAX_PTS) geo.points.push(p); }
-      for (const l of g.lines) if (geo.lines.length < REF_MAX_LINES) geo.lines.push(l);
-      for (const a of g.polys) if (geo.polys.length < REF_MAX_LINES) geo.polys.push(a);
+      for (const p of g.points) { if (p.ic) { const r = resolve(dir, p.ic); if (r) p.ic = r; else delete p.ic; } if (geo.points.length < REF_MAX_PTS) geo.points.push(p); else cut.pins++; }
+      for (const l of g.lines) if (geo.lines.length < REF_MAX_LINES) geo.lines.push(l); else cut.lines++;
+      for (const a of g.polys) if (geo.polys.length < REF_MAX_LINES) geo.polys.push(a); else cut.areas++;
+      for (const k of ['pins', 'lines', 'areas', 'names']) cut[k] += (g.cut || {})[k] || 0;
     }
     const icons = {};
-    for (const ic of [...new Set(geo.points.map((p) => p.ic).filter(Boolean))].slice(0, 60)) { try { const x = await refIconOf(await z.get(ic), ic); if (x) icons[ic] = x; } catch (e) { LOG.warn('ref.icon', errInfo(e)); } }
+    const ics = [...new Set(geo.points.map((p) => p.ic).filter(Boolean))]; cut.icons = Math.max(0, ics.length - 60); // ((beta 7.57, C6) over 60: said; read but not shown: said too)
+    for (const ic of ics.slice(0, 60)) { try { const x = await refIconOf(await z.get(ic), ic); if (x) icons[ic] = x; else cut.icons++; } catch (e) { cut.icons++; LOG.warn('ref.icon', errInfo(e)); } }
     for (const p of geo.points) if (p.ic && !icons[p.ic]) delete p.ic;
     if (Object.keys(icons).length) geo.icons = icons;
     return geo;
