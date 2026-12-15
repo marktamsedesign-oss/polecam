@@ -28959,13 +28959,13 @@
   const splIcon = (id) => `<svg aria-hidden="true"><use href="#${id}"/></svg>`;
   /** The splicing engine and the questions (vendor/splice), loaded in the app's window to draw the sheets with no page (ask.js reads Splice). */
   let splPipeTried = false;
-  async function splLibs(name) {
+  async function splLibs(name, again) { // ((beta 7.57, E16) again: a project with saved work (meta.splice2), the pipeline tried again if it is not there)
     await splCefNeed(name || S.project); // ((stage 36, items 130 and 131) the CEF engine, for a project whose sites have CEF plans)
     if (!window.Splice) await loadScript('vendor/splice/splice.js');
     if (!window.Ask) await loadScript('vendor/splice/ask.js');
     if (!window.Splice || !window.Ask || !window.Ask.locks) throw new Error('the splicing details could not be loaded');
     // (stage 26) then the splicing pipeline (pipe.js: the page's own model, headless), tried once: without it (an older copy, or it failed to load) the old path
-    if (!window.SplicePipe && !splPipeTried) { splPipeTried = true; try { await loadScript('vendor/splice/pipe.js'); } catch (e) { LOG.warn('splice.pipe', errInfo(e)); } }
+    if (!window.SplicePipe && (!splPipeTried || again)) { splPipeTried = true; try { await loadScript('vendor/splice/pipe.js'); } catch (e) { LOG.warn('splice.pipe', errInfo(e)); } if (!window.SplicePipe) delete scripts['vendor/splice/pipe.js']; } // ((beta 7.57, E16) one that loaded but did not start: asked for again next time)
   }
   /* (stage 26) The splicing pipeline (window.SplicePipe, vendor/splice/pipe.js): recompute(Ask.fromApp(the project), saved2 { A, D, E, title, set },
      opts) gives { P, A, model, issues, boq, ftp }, the model the page draws (the joins, the enclosures, the TBFs, the edits). It takes the v2
@@ -29005,7 +29005,7 @@
   /** The splicing details' sheets as a PDF (single line diagram, then the splicing details: key map and grid sheets). lock: drawn with the
       fibers locked as an export locks them; keep() saves that lock (called once the One PDF is made; a view-only project is drawn as it is). */
   async function splicePdf(name, lock) {
-    await splLibs(name);
+    await splLibs(name, !!spliceOf2(name));
     if (name === S.project) await splSymRead(name); // ((beta 7.57, E8, the owner: "Splicing One PDF uses template NAP boxes only if splicing was opened this session") the NAP boxes as the plan draws them (the template's block), read here too: a One PDF made before the splicing page was opened draws them as the page does; never fails (splSymRead: none, the splicing's own look). The template is the open project's (spliceNapSyms: seedText(S.project))
     const K = window.Ask, SP = window.Splice, st = splState(name), A = JSON.parse(JSON.stringify(st.A)); let add = 0;
     if (lock && st.s && !cefLockText(name)) { const lk = K.locks(st.ctx, A); if (lk.add || !A.locked) { A.locked = true; lk.apply(A); add = lk.add || 0; } }
@@ -29013,6 +29013,10 @@
       splicePut(name, { ...st.s, A, at: new Date().toISOString(), by: (S.user && S.user.name) || '', o: cefMe() }); LOG.info('splice.lock', { add, from: 'onepdf' }); } : null; // (fibers locked only: no approval cancelled)
     const pp = splPipe() ? splPdfPipe(name, lock, st, A, keep) : null; // (stage 26) the page's own sheets, when the pipeline is there
     if (pp) return { bytes: SP.toPDF(pp.r.sheets, { title: `${fileBase()}_SPLICING`, creator: `${APP_NAME} ${VER_LABEL}` }), sheets: pp.r.sheets.length, labels: pp.r.sheets.map((x) => x.label || ''), left: pp.left, keep: pp.keep, locked: pp.locked, pipe: true };
+    /* ((beta 7.57, E16, the owner: "Splicing One PDF silently drops every edit if the engine fails") the work saved by the page (v2: its edits, its
+       places, its text boxes) is drawn by the pipeline only: when it is not there or fails, the splicing details are not drawn (said by the One
+       PDF), never the old drawing without the edits. v1 work only (an older phone's answers): the old path, as before */
+    if (st.s2) throw new Error('the splicing details could not be drawn');
     const r = SP.build(K.modelOf(st.P, A, st.set).model, ['sld', 'detailed']);
     return { bytes: SP.toPDF(r.sheets, { title: `${fileBase()}_SPLICING`, creator: `${APP_NAME} ${VER_LABEL}` }), sheets: r.sheets.length, labels: r.sheets.map((x) => x.label || ''), left: st.ctx.left, keep, locked: !!(lock && st.s && !cefLockText(name) && A.locked) };
   }
@@ -29060,12 +29064,12 @@
     pdfFiles.forEach((f) => parts.push({ kind: 'plan', label: f.label || 'Plan', data: f.data })); // ((beta 7.24, RTA strategy) a plan's own: RTA plan, Proposed poles plan)
     cefFiles.forEach((f, i) => { const p = cefFiles.length === PL.length && points.find((x) => x.id === PL[i].pin), dir = f.name.split('/')[0].replace(/^CEF_PLAN_/, '').replace(/_+/g, ' ');
       parts.push({ kind: 'cef', label: `CEF plan · ${(p && recName(p)) || dir}`, data: f.data }); });
-    let sp = null;
+    let sp = null, spFail = false; // ((beta 7.57, E16) spFail: the splicing details could not be drawn: said in the result and its toast, not only on the way)
     if (splCables(name) && spliceStarted(name) && !(o && o.noSpl)) {
       try { busy('The splicing details…'); await sleep(20); sp = await splicePdf(name, true); parts.push({ kind: 'spl', label: 'Splicing details', data: sp.bytes }); }
-      catch (e) { LOG.warn('export.one.splice', errInfo(e)); toast('The splicing details could not be drawn: the One PDF has the other plans', 6000); }
+      catch (e) { spFail = true; LOG.warn('export.one.splice', errInfo(e)); toast('The splicing details could not be drawn: the One PDF has the other plans', 6000); }
     }
-    if (!parts.length) { busy(false); toast('Nothing to put in the PDF', 4000); return; }
+    if (!parts.length) { busy(false); toast(spFail ? 'The splicing details could not be drawn: no PDF made. Try again; the app log says why' : 'Nothing to put in the PDF', spFail ? 8000 : 4000); return; }
     const { bytes, said } = await onePdfMerge(parts); busy(false);
     const has = (k) => said.some((x) => x.kind === k && x.pages);
     if (has('spl')) { if (sp && sp.keep) sp.keep(); noteExport('splice', name); }
@@ -29074,10 +29078,10 @@
     const spWhat = sp ? `${sp.labels.filter((l) => /^single line/i.test(l)).length ? 'single line diagram' : ''}${sp.labels.some((l) => /key ?map/i.test(l)) ? ', key map' : ''}${sp.labels.filter((l) => !/^single line|key ?map/i.test(l)).length ? `, ${sp.labels.filter((l) => !/^single line|key ?map/i.test(l)).length} grid sheet${sp.labels.filter((l) => !/^single line|key ?map/i.test(l)).length === 1 ? '' : 's'}` : ''}`.replace(/^, /, '') + (sp.locked ? ' · its fibers are now locked as issued' : '') : '';
     resultInside = [...said.map((x) => [splIcon(icon[x.kind]), x.label, x.pages ? `${pg(x)} · ${x.kind === 'plan' ? 'the plan’s sheets on A3' : x.kind === 'cef' ? 'its sheets' : spWhat || 'its sheets'}` : `Left out: ${x.err || 'it could not be read'}`, !x.pages]),
       ...(skip.cef && skip.cef.length ? [[splIcon('i-cef'), 'CEF plan', `Not made yet for ${andList(skip.cef)}: not in this PDF`, true]] : []), // (also when another site's plan is in it)
-      ...(skip.spl && !has('spl') ? [[splIcon('i-splice'), 'Splicing details', 'Not made yet: not in this PDF', true]] : [])];
+      ...(spFail ? [[splIcon('i-splice'), 'Splicing details', 'Could not be drawn: not in this PDF. Try again; the app log says why', true]] : skip.spl && !has('spl') ? [[splIcon('i-splice'), 'Splicing details', 'Not made yet: not in this PDF', true]] : [])];
     LOG.info('export.one', { parts: said.map((x) => `${x.kind}:${x.pages}`).join(','), mb: +(bytes.length / 1048576).toFixed(2) });
     offerResult(new Blob([bytes], { type: 'application/pdf' }), `${fileBase()}${(o && o.suffix) || ''}_${tag}${has('plan') || has('cef') ? tplTestTag(...(has('plan') ? ['geo'] : []), ...(has('cef') ? ['cef'] : [])) : ''}.pdf`); notePlan(); // beta 6.7 (UX step 3) ((stage 11, templates) on a testing template: _TEST)
-    toast(`One PDF: ${said.reduce((t, x) => t + x.pages, 0)} pages · ${said.filter((x) => x.pages).map((x) => x.label.replace(/ · .*$/, '')).filter((v, i, a) => a.indexOf(v) === i).join(' + ')}`, 5000);
+    toast(`One PDF: ${said.reduce((t, x) => t + x.pages, 0)} pages · ${said.filter((x) => x.pages).map((x) => x.label.replace(/ · .*$/, '')).filter((v, i, a) => a.indexOf(v) === i).join(' + ')}${spFail ? ' · the splicing details could not be drawn: not in it' : ''}`, spFail ? 8000 : 5000);
   }
   splHooks.onePdf = (pdfFiles, cefFiles) => onePdfFinish(pdfFiles, cefFiles);
   /** beta 6.7 (UX step 3; was the round tile): under Plan drawing › One PDF to print, what goes in it, each with a dot: green made, amber
@@ -29395,6 +29399,7 @@
     /* the One PDF: the splicing sheets as the One PDF draws them (not locked, not saved); the project's state as the One PDF question reads it */
     pdf: (n) => splicePdf(n || S.project, false).then((r) => { let b = ''; for (let i = 0; i < r.bytes.length; i += 0x8000) b += String.fromCharCode.apply(null, r.bytes.subarray(i, i + 0x8000)); return { b64: btoa(b), sheets: r.sheets, labels: r.labels, left: r.left, pipe: !!r.pipe }; }),
     left: async (n) => { await splLibs(n || S.project); return splState(n || S.project).ctx.left; }, onePending: () => onePending,
+    onePdf: (parts) => onePdfFinish((parts || []).map((x) => ({ label: x.label, data: Uint8Array.from(atob(x.b64), (c) => c.charCodeAt(0)) })), []).then(() => ({ toast: $('toast').textContent, inside: $('resultInsideBox').hidden ? '' : $('resultInside').textContent, sum: $('resultInsideSum').textContent })), // ((beta 7.57, E16) the One PDF from these plan PDFs (base64) and the splicing details, as made after Export the plan: what it said)
     /* (stage 26) meta.splice2 as kept; started as the Drawing and the One PDF read it; the state the Drawing's dot shows */
     boq: async () => { await splBoqLoad(S.project); const P = projPoints(); return [...boqGroups(P, boqFilled(P)).groups.values()].map((g) => [g.item, g.size, g.forWhat, g.qty, g.ids.join(', ')]); },
     of2: (n) => JSON.parse(JSON.stringify(pmeta(n || S.project).splice2 || null)), pids: (n, t) => splPids(n || S.project, t || ''), started: (n) => spliceStarted(n || S.project), ready: (n) => splReady(n || S.project).then((r) => ({ ...r })) };
