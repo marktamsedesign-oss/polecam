@@ -582,3 +582,15 @@ test('(beta 7.57) Export KMZ writes the kept photos back: a description\'s keys 
   // a plain zip holds 65,535 files: more is said (Export folder by folder), never a broken file
   await assert.rejects(P.zipPack(new Array(65536).fill(null).map((_, i) => ({ name: `f${i}`, data: 'x' }))), /toobig/);
 });
+test('(beta 7.57) a polygon\'s holes: every innerBoundaryIs ring read (a ring of fewer than 3 places is none), written back, read back the same; its area without them', () => {
+  const ring = (r) => [...r, r[0]].map((p) => `${p[1]},${p[0]},0`).join(' ');
+  const O = [[7.1, 125.6], [7.1, 125.603], [7.103, 125.603], [7.103, 125.6]], H1 = [[7.1005, 125.6005], [7.1005, 125.6013], [7.1013, 125.6013], [7.1013, 125.6005]], H2 = [[7.1018, 125.6018], [7.1018, 125.6024], [7.1024, 125.6024]];
+  const kml = `<kml><Document><Placemark><name>DEMO LOT</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${ring(O)}</coordinates></LinearRing></outerBoundaryIs><innerBoundaryIs><LinearRing><coordinates>${ring(H1)}</coordinates></LinearRing><LinearRing><coordinates>${ring(H2)}</coordinates></LinearRing></innerBoundaryIs><innerBoundaryIs><LinearRing><coordinates>125.61,7.11,0 125.62,7.11,0</coordinates></LinearRing></innerBoundaryIs></Polygon></Placemark>
+    <Placemark><name>DEMO PLAIN</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${ring(O)}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>`;
+  const r = P.kmlRead(kml, {}), lot = r.items.find((x) => x.name === 'DEMO LOT'), plain = r.items.find((x) => x.name === 'DEMO PLAIN');
+  assert.deepEqual(lot.pts, O); assert.deepEqual(lot.holes, [H1, H2], 'two rings in one innerBoundaryIs; a ring of 2 places is no hole'); assert.equal('holes' in plain, false, 'a polygon with no hole has none');
+  const back = P.kmlRead(P.buildGlobeKml(r.items.map((x, i) => ({ ...x, id: `g${i + 1}`, parent: null, color: '#2f9e44', width: 2, fill: '#2f9e44', fop: 0.3 })), {}), {}).items;
+  assert.deepEqual(back.find((x) => x.name === 'DEMO LOT').holes, [H1, H2]); assert.equal('holes' in back.find((x) => x.name === 'DEMO PLAIN'), false);
+  const a = P.areaLL(O), aH = P.areaLL(O, [H1, H2]), h1 = P.areaLL(H1), h2 = P.areaLL(H2);
+  assert.ok(Math.abs(aH - (a - h1 - h2)) / a < 0.002, `${aH} = ${a} − ${h1} − ${h2}`); assert.equal(P.areaLL(O, []), a); assert.equal(P.areaLL(O, undefined), a);
+});
