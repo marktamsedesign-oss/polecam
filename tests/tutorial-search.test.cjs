@@ -83,6 +83,10 @@ const LINES = [
   ['UX', '!restore a backup · backup of the project', 'share whichexport'],
   ['stage 40', '!share back edits lost · both phones edits kept · merged drawing edits', 'share'],
   ['7.50', '!shared drawing edits not shown · shared project new drawing · file made with a newer app · roads shared · plan style shared', 'share'],
+  // (beta 7.57) shares and the team mailbox never merge: Replace, Keep both or Cancel; what a file holds; the version lock; project folders
+  ['7.57', '!already on this phone · keep both · !replace a shared project · !update g-esaa first · changes only file · never merged · from your backup', 'share'],
+  ['7.57', '!project folders · !new folder · !move to folder · folders inside folders · delete a folder', 'projects'],
+  ['7.57', '!waiting in projects · update not sent yet · two partners one project', 'mbxsend'],
   // (beta 7.51, Globe): the table-top plan on a computer, its Layers pane, the path along the roads, Find (Ctrl+F)
   ['7.51', '!globe · !table top plan · !high level plan kmz · !layers pane · !path along the roads · !find a lat long · !ctrl f · export one pin as kmz · import csv pins · folder tick · temporary pin', 'globe'],
   ['7.52', '!capture view · !globe view · !swap the view · two views · small camera under my location', 'globe'],
