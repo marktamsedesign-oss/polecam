@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part 6, the template's fonts; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: the Drawing did not show the template's fonts. Every text of the plan was drawn in the phone's Helvetica, Arial, Times New Roman or
      Courier New, stretched to the width the PDF gives it, and a text in an SHX font (romans, txt …) as Helvetica thickened, not as strokes. The owner: "The
      template is the reference: the on-screen Drawing and the exported plan PDF must show text the way the template DXF's text styles define it."

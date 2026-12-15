@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part 6, found while making it; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: with the template's fonts in (beta 7.57), dxfpdf.js stopped at its first line on a page that had loaded it before the font map
      (vendor/fonts/gefonts.js): GeDxfPdf was never made, so nothing could print the plan PDF there ("Cannot read properties of undefined (reading
      'toPdf')"). The app loads the map first; a page, a tool or a test that loads dxfpdf.js on its own did not.

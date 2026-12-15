@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part E, item E1; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: the CEF plan's PDF printed a letter that is not English as a code: "PARAÑAQUE" came out as "PARA\U+00D1AQUE"; dashes, curly quotes and
      the euro sign too. The CEF export (vendor/cef/50_export.js dxfStr) writes such a character in a DXF TEXT as \U+XXXX, as AutoCAD does, and the PDF's
      printer (dxfpdf.js) read that code back only in an MTEXT.

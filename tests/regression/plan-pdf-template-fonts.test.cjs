@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part 6, the template's fonts; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: the plan PDF did not print the template's fonts. Every TrueType font of the template's text styles came out as one of the PDF's own
      three (Helvetica, Times, Courier), named but not put in the PDF, and a text in an SHX font (romans, txt …) as Helvetica stretched and thickened, not as
      strokes. The owner: "The template is the reference: the on-screen Drawing and the exported plan PDF must show text the way the template DXF's text styles

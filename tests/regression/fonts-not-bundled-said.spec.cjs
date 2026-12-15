@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part 6, the template's fonts; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: a template whose text styles use a font the app does not carry (a company's own TrueType font, Arial Narrow, an SHX big font) was
      printed and drawn in the nearest font without a word: the plan looked different from the template and nothing said why. The owner: "When a template
      uses a font that isn't bundled, fall back to the closest family as today, and say so once per template: in the template check in Administration

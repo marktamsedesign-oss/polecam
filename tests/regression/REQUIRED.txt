@@ -35,3 +35,8 @@ globe-polygon-holes-kept.spec.cjs
 tidy-label-turn.test.cjs
 tidy-label-turn.spec.cjs
 every-kind-turn-prints.test.cjs
+drawing-template-fonts.spec.cjs
+fonts-not-bundled-said.spec.cjs
+pdf-loaded-before-fonts.test.cjs
+plan-pdf-non-english-letters.test.cjs
+plan-pdf-template-fonts.test.cjs
