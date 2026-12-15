@@ -26123,7 +26123,7 @@
     const T = tmTeam(name) || {}, o = (S.mbxOut || []).find((x) => x.kind === 'task' && x.to === email && ((T.tk && x.tk === T.tk) || x.project === name));
     const u = (pmeta(name).recv || {})[`mbx:${email}`];
     const a = !o ? '' : o.st === 'picked' ? `has it (${tmWhen(o.stAt)})` : o.st === 'waiting' ? `task waiting since ${tmWhen(o.at)}` : `task ${MBX_ST[o.st] || o.st}`;
-    return [a, u && `update ${u.n} merged ${tmWhen(u.at)}`, T.left && T.left[email] && 'left the team'].filter(Boolean).join(' · ') || 'not sent yet';
+    return [a, u && `update ${u.n} opened ${tmWhen(u.at)}`, T.left && T.left[email] && 'left the team'].filter(Boolean).join(' · ') || 'not sent yet';
   }
   /** What waits in this phone's mailbox for one project (beta 2.1: its icon, and the Accept rule). */
   function mbxWaitsFor(name) {
@@ -26320,7 +26320,7 @@
   function coAcceptWhy(name) {
     const T = tmTeam(name) || {}, to = T.to || [], waits = mbxWaitsFor(name).filter((it) => it.meta.kind === 'update');
     const merged = Object.keys(pmeta(name).recv || {}).some((k) => k.startsWith('mbx:')), names = to.map((e) => tmFirst(e, (T.names || {})[e])).join(' and '), fxN = fxPendingN(T);
-    return waits.length ? 'Merge the waiting update first: Accept turns on after.' : fxN ? `Check each fix answer first: ${fxN} not OK yet.` : mbxIn === null ? (mbxInErr ? `The mailbox was not checked (${mbxInErr}): Accept waits for it.` : 'Checking the mailbox first…') : !merged ? `Waiting for ${names}’s first update. Accept comes after you merge it.` : '';
+    return waits.length ? 'Open the waiting update first (Replace or Keep both): Accept turns on after.' : fxN ? `Check each fix answer first: ${fxN} not OK yet.` : mbxIn === null ? (mbxInErr ? `The mailbox was not checked (${mbxInErr}): Accept waits for it.` : 'Checking the mailbox first…') : !merged ? `Waiting for ${names}’s first update. Accept comes after you open it.` : '';
   }
   function fxIconsOf(name) {
     const T = tmTeam(name); if (!T || !T.role) return [];
@@ -26620,8 +26620,8 @@
     return items.length;
   }
   function chgOpen(name) {
-    const C = pmeta(name).chg; if (!C) { toast('No update merged yet.'); return; }
-    $('chgSub').textContent = `${C.full ? `The whole project (update ${C.n})` : `Update ${C.n}`} from ${C.fromName} · merged ${tmWhen(C.at)} · ${chgSay(C)}`;
+    const C = pmeta(name).chg; if (!C) { toast('No update opened yet.'); return; }
+    $('chgSub').textContent = `${C.full ? `The whole project (update ${C.n})` : `Update ${C.n}`} from ${C.fromName} · opened ${tmWhen(C.at)} · ${chgSay(C)}`;
     const K = { new: 'New', changed: 'Changed', deleted: 'Deleted' };
     $('chgList').innerHTML = (C.items || []).map((x, i) => `<div class="chg-row"><div class="chg-h"><span class="chg-k ${x.kind}">${K[x.kind]}</span><b>${tmEsc(x.name)}</b>`
       + `<button class="btn sm" type="button" data-chg="${i}">${x.kind === 'deleted' ? 'Where it was' : 'Show on the map'}</button></div>${chgHtml(x.lines || [])}</div>`).join('')
