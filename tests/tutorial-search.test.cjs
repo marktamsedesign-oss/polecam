@@ -203,6 +203,8 @@ const LINES = [
   // (stage 40, items 153-156): NAP boxes with the Drawing's symbols, splitter triangles, an LCP feeding the boxes after it; select by double-click, Esc; Show with a pulse
   ['Stage 40', '!lcp feeds the nap · !fed from an lcp · nap symbol on the single line · splitter triangle · lcp outputs', 'splice'],
   ['Stage 40', '!select with a double click · !esc to deselect · double tap to select · show on the drawing pulses', 'splice'],
+  // (the owner's interface review, B1 to B7): the new buttons and lines, in the user's words
+  ['B1', '!scan the invite qr code · !paste the invite link · !join your company · joined my company · new organisation', 'join'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];

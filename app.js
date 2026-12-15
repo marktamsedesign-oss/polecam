@@ -21312,17 +21312,18 @@
   const extraOfT = (t, key) => { const e = (t && t.extra || []).find(([k]) => normCo(k) === normCo(key)); return e ? e[1] : ''; };
   /** v2.28: Region and Territory as dropdowns: tick several, or All. */
   function renderAreaChips(regions, terrs) {
-    const mk = (box, sum, all, on, what) => {
+    const mk = (box, sum, all, on, what, warn) => {
       box.innerHTML = '';
       const row = (v, label, cls) => { const l = document.createElement('label'); if (cls) l.className = cls; const c = document.createElement('input'); c.type = 'checkbox'; c.value = v; c.checked = v === '*' ? all.every((x) => on.includes(x)) : on.includes(v); l.append(c, document.createTextNode(label)); box.appendChild(l); return c; };
       const allBox = row('*', `All ${what}`, 'all'), boxes = all.map((v) => row(v, v));
       const show = () => { const n = boxes.filter((c) => c.checked).map((c) => c.value); allBox.checked = n.length === all.length; allBox.indeterminate = n.length > 0 && n.length < all.length;
-        sum.textContent = !n.length ? `None: tap to choose your ${what}` : n.length === all.length ? `All ${what} (${all.length})` : n.join(', '); sum.classList.toggle('none', !n.length); };
+        sum.textContent = !n.length ? `None: tap to choose your ${what}` : n.length === all.length ? `All ${what} (${all.length})` : n.join(', '); sum.classList.toggle('none', !n.length);
+        if (warn) warn.hidden = n.length > 0; }; // (B1) a warning under the chips with none ticked (Save still goes on)
       allBox.addEventListener('change', () => { boxes.forEach((c) => { c.checked = allBox.checked; }); show(); });
       boxes.forEach((c) => c.addEventListener('change', show));
       show();
     };
-    mk($('pfRegions'), $('pfRegionsSum'), REGIONS, regions || [], 'regions'); mk($('pfTerrs'), $('pfTerrsSum'), TERRS, terrs || [], 'territories');
+    mk($('pfRegions'), $('pfRegionsSum'), REGIONS, regions || [], 'regions', $('pfRegionsWarn')); mk($('pfTerrs'), $('pfTerrsSum'), TERRS, terrs || [], 'territories', $('pfTerrsWarn'));
     $('pfRegionsBox').open = false; $('pfTerrsBox').open = false;
   }
   const chosenChips = (id) => [...$(id).querySelectorAll('input[type=checkbox]')].filter((b) => b.checked && b.value !== '*').map((b) => b.value);
@@ -21370,6 +21371,30 @@
     }
     $('pfJoin').hidden = keyed || !!teamCos().length;
     renderJoinRole(); // (beta 7.24, team setup)
+    pfStepShow();
+  }
+  /** (B1, join first; the owner's interface review) First use in two steps: 1 "Join your company" (scan the invite QR code, or paste
+      the invite link; the new organisation's box), 2 "Your details" (✓ Joined <company>, or ✓ Invite received). Step 1 only on first
+      use (no user yet, the profile opened by the app) with no company list, no invite or key received and no company fixed, and not a
+      move link; an invite already here starts at step 2. Opened later (Settings → You) the one form as before: 0. */
+  let pfOrg = false; // (step 1: "Setting up G-eSAA for a new organisation?" opened: that person's details come first, as before)
+  function pfStepNow() {
+    if (!profileFirst || moveFill || (S.user && S.user.name)) return 0;
+    if (inviteNoKey) return 0; // (the invite had no company key: the key box says so and asks for a new one)
+    if (keyMode() || keyIn || S.inviteCode || S.inviteCo || (S.inviteCos || []).length || S.joinRole || lockedCo()) return 2;
+    if (pfOrg) return 0;
+    return keyOffered() || !teamCos().length ? 1 : 2; // (2: a company list came by a join link: the company is chosen below)
+  }
+  function pfStepShow() {
+    const st = pfStepNow(), co = st !== 2 ? '' : keyMode() ? S.keyCompany : lockedCo();
+    $('profile').classList.toggle('pf-s1', st === 1);
+    $('pfStep').hidden = !st; $('pfStep').textContent = st === 1 ? 'Step 1 of 2 · Join your company' : st === 2 ? 'Step 2 of 2 · Your details' : '';
+    if (st === 1) $('pfJoin').hidden = false; // (with company keys too: the one pair of buttons, which do what the key box's do)
+    $('pfJoined').hidden = st !== 2; $('pfJoined').textContent = st === 2 ? (co ? `✓ Joined ${co}` : '✓ Invite received') : '';
+    if (st === 2) $('pfKeyBox').hidden = true; // (the invite is here: ✓ says so)
+    $('pfCoBox').classList.toggle('pf-lock', st === 2 && (!!co || (keyOffered() && !keyMode()))); // (no real choice: the line above names the company)
+    if (profileFirst) $('profIntro').textContent = st === 1 ? 'Join your company with the invite from your admin or a coworker: its QR code or its link.'
+      : 'Before the first photo, enter your details. They are recorded on every photo and report, and stay on this phone.';
   }
   /** (beta 7.24, team setup) Your details with a Coordinator link: the joiner chooses Coordinator or Field partner (the owner: "a link from
       coordinator can select either coordinator or field partner while link for field partner only automatically select field partner");
@@ -21385,7 +21410,7 @@
   $('pfRole').addEventListener('click', (ev) => { const b = ev.target.closest('.chip'); if (!b || !S.joinRole) return; S.joinRole = { ...S.joinRole, pick: b.dataset.v }; persist(); renderJoinRole(); });
   let moveFill = null; // details from a move link (v2.15), shown for a check until Save
   function openProfile(first) {
-    profileFirst = !!first;
+    profileFirst = !!first; pfOrg = false; $('pfCreateBox').open = false; pfErrs({});
     const u = { ...(S.user || {}), ...(moveFill || {}) };
     $('pfName').value = u.name || (S.userName ? S.userName.split('·')[0].trim() : '');
     $('pfMobile').value = u.mobile || ''; $('pfEmail').value = u.email || ''; $('pfIdNo').value = u.idno || ''; // v2.28
@@ -21398,6 +21423,7 @@
       ? 'Before the first photo, enter your details. They are recorded on every photo and report, and stay on this phone.'
       : 'Recorded on every photo, pole and punchlist item from now on. Records already saved keep the name they were saved with.';
     $('pfErr').hidden = true;
+    pfStepShow();
     if (stack[stack.length - 1] !== 'profile') openSheet('profile');
   }
   const mobileOk = (m) => /^\+?\d{7,15}$/.test(m.replace(/[\s\-().]/g, ''));
@@ -21431,14 +21457,23 @@
       toast(`Wrong code${r && Number.isFinite(r.left) ? `: ${r.left} ${r.left === 1 ? 'try' : 'tries'} left` : ''}`, 3500);
     }
   }
+  /** (B1) The errors under the profile's fields ({ input id: message, '' for none }): marked red, the message under it. Returns the first
+      field (its label) with an error, or null. */
+  function pfErrs(o) {
+    let first = null;
+    ['pfName', 'pfMobile', 'pfEmail'].forEach((id) => { const m = o[id] || '', f = $(id).closest('.field'), e = $(`${id}Err`); f.classList.toggle('invalid', !!m); e.textContent = m; e.hidden = !m; if (m && !first) first = f; });
+    return first;
+  }
+  ['pfName', 'pfMobile', 'pfEmail'].forEach((id) => $(id).addEventListener('input', () => { if (!$(`${id}Err`).hidden) { $(id).closest('.field').classList.remove('invalid'); $(`${id}Err`).hidden = true; if (!document.querySelector('#profile .ferr:not(.warn):not([hidden])') && $('pfErr').textContent === 'Fix the fields marked in red.') $('pfErr').hidden = true; } }));
   $('pfSave').addEventListener('click', async () => {
     const name = $('pfName').value.trim().replace(/\s+/g, ' '), mobile = $('pfMobile').value.trim().replace(/\s+/g, ' ');
     const email = $('pfEmail').value.trim(), keyed = keyOffered() && !keyMode(), idno = $('pfIdNo').value.trim().replace(/\s+/g, ' ').slice(0, 40); // v2.28: company ID no.
     let company = keyMode() ? S.keyCompany : $('pfCompany').value;
-    const err = name.length < 3 ? 'Enter your full name.' : !mobileOk(mobile) ? 'Enter your mobile number, e.g. 0917 123 4567 or +63 917 123 4567.'
-      : !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? 'Enter a valid email address.'
-        : keyed ? (normKey(keyIn).length < 8 ? 'Scan the invite QR code or open the invite link from your admin or a coworker first.' : '')
-          : !company ? (teamCos().length ? 'Choose your company.' : 'Get the company list from your admin first (below).') : '';
+    const fe = pfErrs({ pfName: name.length < 3 ? 'Enter your full name, e.g. Juan Dela Cruz.' : '', pfMobile: !mobileOk(mobile) ? 'Enter your mobile number, e.g. 0917 123 4567.' : '', // (B1) under each field
+      pfEmail: !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? 'Enter your email, e.g. name@company.com.' : '' });
+    if (fe) { $('pfErr').textContent = 'Fix the fields marked in red.'; $('pfErr').hidden = false; fe.scrollIntoView({ block: 'center' }); const i = fe.querySelector('input'); if (i) i.focus({ preventScroll: true }); return; }
+    const err = keyed ? (normKey(keyIn).length < 8 ? 'Scan the invite QR code or open the invite link from your admin or a coworker first.' : '')
+      : !company ? (teamCos().length ? 'Choose your company.' : 'Get the company list from your admin first (below).') : '';
     if (err) { $('pfErr').textContent = err; $('pfErr').hidden = false; return; }
     if (keyed) { // the key says which company this user belongs to
       $('pfErr').textContent = 'Checking the invite with the online sheet…'; $('pfErr').hidden = false; $('pfSave').disabled = true;
@@ -22012,9 +22047,10 @@
   /** Welcome screen: join first; creating a new organisation only where this app is not tied to one. */
   function renderJoin() {
     $('pfCreateBox').hidden = !!ORG;
-    $('pfJoinText').textContent = ORG ? `Open the join link your ${ORG.name} admin sent you, or scan the admin's QR code.` : 'Open the join link your admin sent you, or scan the admin’s QR code.';
+    $('pfJoinText').textContent = 'Opening the invite link on this phone joins you with nothing to scan.'; // (B1, join first)
   }
   renderJoin();
+  $('pfCreateBox').addEventListener('toggle', () => { if (!profileFirst) return; pfOrg = $('pfCreateBox').open; pfStepShow(); }); // (B1) the one who sets up the organisation: the details first, as before
   $('pfScan').addEventListener('click', () => scanTeamQr(false));
   $('pfKeyScan').addEventListener('click', () => scanTeamQr(false));
   $('pfKeyPaste').addEventListener('click', () => pasteJoin(false));
@@ -23869,8 +23905,8 @@
   $('teamManage').addEventListener('click', () => openAdmin('manage'));
   $('teamCreate').addEventListener('click', () => openAdmin('create'));
   $('pfCreate').addEventListener('click', () => {
-    if ($('pfName').value.trim().length < 3) { toast('Enter your full name first', 3500); $('pfName').focus(); return; }
-    openAdmin('create');
+    if ($('pfName').value.trim().length < 3) { const f = pfErrs({ pfName: 'Enter your full name, e.g. Juan Dela Cruz.' }); toast('Enter your full name first', 3500); if (f) f.scrollIntoView({ block: 'center' }); $('pfName').focus(); return; }
+    pfErrs({}); openAdmin('create');
   });
   /** PIN prompt (the askBox with a password field). */
   function askPin(title, text, o) {

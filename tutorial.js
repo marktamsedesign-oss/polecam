@@ -18,13 +18,13 @@
     /* ===================== USER GUIDE ===================== */
     { id: 'join', aud: 'user', cat: 'Getting started', title: 'Join your company (first time)', kw: 'invite qr link scan qr code reader scanner approval sign in register welcome company key profile name mobile email open in the app apk',
       steps: [
-        { t: 'Open the **invite** from your admin or a coworker: scan its QR code with the phone camera, or tap the invite link. In G-eSAA the first screen also has **Scan invite QR** and **Paste invite link**.', go: 'profile', hl: '#pfKeyScan, #pfScan', when: 'This is on the first screen, before you join. You have already joined: tap Next.' },
+        { t: 'Open the **invite** from your admin or a coworker: scan its QR code with the phone camera, or tap the invite link. On a new phone G-eSAA starts with **Step 1 of 2 · Join your company**: **Scan the invite QR code** or **Paste the invite link**. Opening the invite link on the phone joins you with nothing to scan, and starts at step 2.', go: 'profile', hl: '#pfScan, #pfKeyScan', when: 'This is on the first screen, before you join. You have already joined: tap Next.' },
         { t: '**Scan QR** (beta 7.26): the QR icon at the top right of **Settings** reads any G-eSAA QR code: an invite, a Coordinator or Field partner link, the company list, Move to another phone, or the inspector\'s on-site approval (recorded on your completed task). Anything else: its text, with Copy. No camera? **From a picture** reads a screenshot.', go: 'settings', hl: '#setScanQr' },
         { t: 'Using the G-eSAA **app** (APK)? A link opens in Chrome first: tap **Open in the G-eSAA app** there, and the invite goes to the app with nothing to scan or paste.' },
-        { t: 'Enter your **full name**, **mobile number** and **email**. They are recorded on every photo and printed on the reports.', go: 'profile', hl: '#pfName' },
-        { t: 'Open **Region** and **Territory** and tick all that apply (**All** ticks every one). Only the online sheet\'s projects in those areas are listed for you; with nothing ticked, no project is listed.', go: 'profile', hl: '#pfAreaBox' },
-        { t: 'Inspectors and approvers of the admin company: enter your **Company ID no.** too. It is printed when you approve a task on site.', go: 'profile', hl: '#pfIdNo' },
-        { t: 'Tap **Save**. With an invite (QR code or link), your company comes from it and cannot be changed here (Settings → Reset user to start again), and **Join your team** is not shown. Without an invite, you choose your company from the list.', go: 'profile', hl: '#pfSave' },
+        { t: '**Step 2 of 2 · Your details** says **✓ Joined** and your company (or **✓ Invite received**). Enter your **Full name**, **Mobile number** and **Email**. They are recorded on every photo and printed on the reports. A field left wrong is marked in red, with what to type under it.', go: 'profile', hl: '#pfName' },
+        { t: 'Open **Your regions** and **Your territories** and tick all that apply (**All** ticks every one). Only the online sheet\'s projects in those areas are listed for you; with nothing ticked, no project is listed (a warning under them says so; Save still goes on).', go: 'profile', hl: '#pfAreaBox' },
+        { t: 'Inspectors and approvers of the admin company: enter your **Company ID no.** (optional) too, for the on-site approval QR. It is printed when you approve a task on site.', go: 'profile', hl: '#pfIdNo' },
+        { t: 'Tap **Save**. With an invite (QR code or link), your company comes from it and cannot be changed here (Settings → Reset user to start again). Without an invite, you choose your company from the list. Setting up G-eSAA for a new organisation? On step 1 open **Setting up G-eSAA for a new organisation?**: your details first, then **Create a new organisation list**.', go: 'profile', hl: '#pfSave' },
       ] },
     { id: 'sample', aud: 'user', cat: 'Getting started', title: 'Try the sample project', kw: 'sample demo dummy practice try example training first',
       steps: [
@@ -66,7 +66,7 @@
     { id: 'area', aud: 'user', cat: 'Getting started', title: 'Your region and territory', kw: 'region territory nlz slz ncr vis min t1 t2 t3 t4 t5 t6 t7 t8 filter area sites hidden',
       steps: [
         { t: 'Settings → your name (**Your details**).', go: 'settings', hl: '#editMe' },
-        { t: 'Tick every **Region** (NLZ, SLZ, NCR, VIS, MIN) and every **Territory** (T1–T8) you work in. A blue chip is ticked; tap it again to untick.', go: 'profile', hl: '#pfAreaBox' },
+        { t: 'Tick every region in **Your regions** (NLZ, SLZ, NCR, VIS, MIN) and every territory in **Your territories** (T1–T8) you work in. A blue chip is ticked; tap it again to untick.', go: 'profile', hl: '#pfAreaBox' },
         { t: 'Tap **Save**. The phone reads the online sheet again.', go: 'profile', hl: '#pfSave' },
         { t: 'Projects → **+** → **Choose a site…** now lists only the projects of your regions and territories (a row with no region or territory is listed for everyone). The last line of the list says your area and how many others are hidden.', go: 'newProject', hl: '#npSitesBtn', when: 'It shows when your company list has an online sheet.' },
         { t: 'Tick at least one region **and** one territory: with nothing ticked, no site is listed for you (the list says so). Change it any time in Your details.' },

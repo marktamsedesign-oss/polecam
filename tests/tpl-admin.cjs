@@ -78,8 +78,8 @@ async function open(browser, base, o) {
 async function makeAdmin(browser, base, sh) {
   const { ctx, page, errors } = await open(browser, base, { state: null, sheet: sh });
   try {
-    await page.fill('#pfName', ADMIN.name); await page.fill('#pfMobile', ADMIN.mobile); await page.fill('#pfEmail', ADMIN.email);
-    await page.click('#pfCreateBox summary'); await page.click('#pfCreate'); await page.waitForTimeout(400);
+    await page.click('#pfCreateBox summary'); await page.fill('#pfName', ADMIN.name); await page.fill('#pfMobile', ADMIN.mobile); await page.fill('#pfEmail', ADMIN.email); // (B1, join first: a new phone opens on step 1; the organisation's box opened first shows the details)
+    await page.click('#pfCreate'); await page.waitForTimeout(400);
     await page.fill('#admPin', PIN); await page.fill('#admPin2', PIN); await page.click('#admUnlock'); await page.waitForTimeout(700);
     await page.fill('#admName', 'DEMO TELCO list');
     const k = sh.keys();

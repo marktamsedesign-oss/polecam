@@ -72,8 +72,8 @@ async def main():
         async with async_playwright() as p:
             # ===== A: admin GLOBE, list without a sheet
             ctx, pg, errs, cur, state, task = await phone(p, 'A')
-            await details(pg, 'Mark Tamse', '09171234567', 'mark@example.com', '123456')
-            await pg.click('#pfCreateBox summary'); await pg.click('#pfCreate'); await W(pg, 400); await pg.fill('#admPin', '1234'); await pg.fill('#admPin2', '1234'); await pg.click('#admUnlock'); await W(pg, 600)
+            await pg.click('#pfCreateBox summary'); await details(pg, 'Mark Tamse', '09171234567', 'mark@example.com', '123456')  # (B1, join first: a new phone opens on step 1; the organisation's box opened first shows the details)
+            await pg.click('#pfCreate'); await W(pg, 400); await pg.fill('#admPin', '1234'); await pg.fill('#admPin2', '1234'); await pg.click('#admUnlock'); await W(pg, 600)
             await pg.fill('#admName', 'Globe OSP Mindanao'); await sheet_companies(pg, ['GLOBE', 'FADI'], admins=['GLOBE'])
             await pg.click('#admSave'); await pg.wait_for_selector('#qrShow:not([hidden])'); await W(pg, 400)
             v1 = await pg.evaluate("__polecam.lastQr"); await pg.click('#qrClose'); await W(pg, 300)
@@ -81,9 +81,9 @@ async def main():
             kA = await pg.evaluate(KE)
             # ===== B: vendor FADI by the join link
             ctxB, pgB, errsB, curB, stB, taskB = await phone(p, 'B')
-            await details(pgB, 'Rico Lasaya', '09181111111', 'rl@fadi.example')
-            await pgB.click('#pfPaste'); await pgB.wait_for_selector('#promptBox:not([hidden])'); await pgB.fill('#promptInput', v1); await pgB.click('#promptYes'); await W(pgB, 900)
+            await pgB.click('#pfPaste'); await pgB.wait_for_selector('#promptBox:not([hidden])'); await pgB.fill('#promptInput', v1); await pgB.click('#promptYes'); await W(pgB, 900)  # (B1, join first: step 1, then the details)
             await pgB.click('#askBox button:has-text("Use this list")'); await W(pgB, 900)
+            await details(pgB, 'Rico Lasaya', '09181111111', 'rl@fadi.example')
             await pgB.select_option('#pfCompany', 'FADI'); await pgB.click('#pfSave'); await W(pgB, 600); await close_sheets(pgB)
             kB = await pgB.evaluate(KE)
             check('1. the list carries a marker, not the encrypted admin key; A keeps the key; B (joined by the join link) has none, and the link has none of it',

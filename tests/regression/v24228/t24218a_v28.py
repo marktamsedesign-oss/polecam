@@ -128,8 +128,8 @@ async def new_ctx(p, udir, w=412):
 
 async def admin_setup(pg, name, email, users_text):
     await pg.goto(BASE + '/index.html'); await W(pg, 1500)
-    await pg.fill('#pfName', name); await pg.fill('#pfMobile', '09171234567'); await pg.fill('#pfEmail', email); await pg.fill('#pfIdNo', '100001')
-    await pg.click('#pfCreateBox summary'); await pg.click('#pfCreate'); await W(pg, 400); await pg.fill('#admPin', '1234'); await pg.fill('#admPin2', '1234'); await pg.click('#admUnlock'); await W(pg, 600)
+    await pg.click('#pfCreateBox summary'); await pg.fill('#pfName', name); await pg.fill('#pfMobile', '09171234567'); await pg.fill('#pfEmail', email); await pg.fill('#pfIdNo', '100001')  # (B1, join first: a new phone opens on step 1; the organisation's box opened first shows the details)
+    await pg.click('#pfCreate'); await W(pg, 400); await pg.fill('#admPin', '1234'); await pg.fill('#admPin2', '1234'); await pg.click('#admUnlock'); await W(pg, 600)
     await pg.fill('#admName', 'Globe OSP'); await common.sheet_companies(pg, ['GLOBE', 'SAMPLE VENDOR'], admins=['GLOBE'])
     await pg.fill('#admWriteKey', 'ADMIN-KEY-TEST'); await pg.fill('#admDxfSeed', LINK1)
     if users_text is not None: await pg.fill('#admUsers', users_text)

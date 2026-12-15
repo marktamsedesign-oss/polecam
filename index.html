@@ -241,6 +241,14 @@ textarea{min-height:90px;resize:vertical}
 #wfSteps{display:flex;flex-direction:column}.step{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line2)}.step:last-child{border-bottom:0}.step .n{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:calc(12px * var(--fs));font-weight:700;background:var(--chip);color:var(--muted);flex:none;margin-top:1px}.step.done .n{background:var(--ok);color:var(--on-c,#fff)}.step.now .n{background:var(--accent);color:var(--accent-ink)}.step .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.step b{font-size:calc(14px * var(--fs))}.step span{font-size:calc(12.5px * var(--fs));color:var(--muted)}.step.done b{color:var(--muted);font-weight:600}
 details.help{margin:0}details.help>summary{list-style:none;cursor:pointer;font-size:calc(12.5px * var(--fs));font-weight:700;color:var(--accent);display:inline-flex;align-items:center;gap:4px;padding:2px 0}details.help>summary::-webkit-details-marker{display:none}details.help>summary::before{content:"i";display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;border:1.5px solid var(--accent);font-size:calc(11px * var(--fs));font-style:italic;font-family:Georgia,serif}details.help[open]>summary{margin-bottom:6px}details.help .hint{margin-bottom:6px}details.help .hint:last-child{margin-bottom:0}
 .warnline{font-size:calc(13px * var(--fs));color:var(--warn);margin:0;font-weight:600}
+/* (B1, join first) the profile on first use: step 1 (join your company) shows only the join buttons; step 2 (your details) says it joined.
+   Errors under each field (.ferr; .warn for a warning that does not stop Save). */
+.ferr{display:block;margin:2px 0 0;font-size:calc(13px * var(--fs));font-weight:600;color:var(--bad);letter-spacing:0}.ferr.warn{color:var(--warn)}
+.fhint{display:block;font-size:calc(13px * var(--fs));font-weight:400;letter-spacing:0;color:var(--muted)}
+.pfstep{margin:0;font-size:calc(13px * var(--fs));font-weight:700;color:var(--accent);letter-spacing:.02em}
+#profile.pf-s1 .pff,#profile.pf-s1 > .foot{display:none!important}
+#profile.pf-s1 #pfJoin{border-width:2px}#pfJoin .pfbig{min-height:calc(var(--tap) + 12px);font-size:calc(16px * var(--fs))}
+#pfCoBox.pf-lock > .lbl,#pfCoBox.pf-lock > select{display:none}
 .keystate{margin:2px 0 4px;font-weight:700;font-size:calc(14px * var(--fs))}
 /* v2.25 tutorial */
 .boq .chips.often{margin-bottom:6px}.boq .chips.often .chip{border-style:dashed}
@@ -3640,30 +3648,33 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <h2 id="profTitle">Your details</h2>
   </header>
   <div class="body">
+    <p class="pfstep" id="pfStep" hidden></p><!-- (B1, join first) "Step 1 of 2" / "Step 2 of 2" on first use only -->
     <p class="hint" id="profIntro">G-eSAA records who took each photo. Enter your details once; they stay on this phone and print on the reports.</p>
-    <label class="field">FULL NAME <input type="text" id="pfName" autocomplete="name" autocapitalize="words" placeholder="e.g. Juan Dela Cruz"></label>
-    <label class="field">MOBILE NUMBER <input type="tel" id="pfMobile" autocomplete="tel" inputmode="tel" placeholder="e.g. 0917 123 4567"></label>
-    <label class="field">EMAIL <input type="email" id="pfEmail" autocomplete="email" inputmode="email" autocapitalize="off" placeholder="name@company.com"></label>
-    <label class="field"><span>COMPANY ID NO. <span class="opt">(optional · inspectors: needed for the on-site approval QR)</span></span><input type="text" id="pfIdNo" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="e.g. 10012345"></label>
-    <div class="field" id="pfKeyBox" hidden>
-      <span class="lbl">COMPANY INVITE</span>
+    <p class="okline pff" id="pfJoined" hidden></p><!-- (B1) step 2: ✓ Joined <company>, or ✓ Invite received -->
+    <label class="field pff">Full name <input type="text" id="pfName" autocomplete="name" autocapitalize="words" placeholder="e.g. Juan Dela Cruz"><span class="ferr" id="pfNameErr" role="alert" hidden></span></label>
+    <label class="field pff">Mobile number <input type="tel" id="pfMobile" autocomplete="tel" inputmode="tel" placeholder="e.g. 0917 123 4567"><span class="ferr" id="pfMobileErr" role="alert" hidden></span></label>
+    <label class="field pff">Email <input type="email" id="pfEmail" autocomplete="email" inputmode="email" autocapitalize="off" placeholder="name@company.com"><span class="ferr" id="pfEmailErr" role="alert" hidden></span></label>
+    <label class="field pff"><span>Company ID no. <span class="opt">(optional)</span></span><input type="text" id="pfIdNo" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="e.g. 10012345"><span class="fhint">Inspectors: for the on-site approval QR</span></label>
+    <div class="field pff" id="pfKeyBox" hidden>
+      <span class="lbl">Company invite</span>
       <p class="keystate" id="pfKeyState">No invite yet</p>
       <div class="row" id="pfKeyBtns"><button class="btn grow primary" id="pfKeyScan" type="button">Scan invite QR</button><button class="btn grow" id="pfKeyPaste" type="button">Paste invite link</button></div>
       <p class="hint" id="pfKeyInfo">Scan the invite QR code, or open or paste the invite link, from your admin or a coworker.</p>
     </div>
-    <div class="field" id="pfCoBox"><span class="lbl">COMPANY</span><select id="pfCompany"></select><p class="hint" id="pfTeam"></p></div>
-    <div class="field" id="pfRoleBox" hidden><span class="lbl">JOIN AS</span><div class="chips" id="pfRole" role="group" aria-label="Join as"><button type="button" class="chip small" data-v="Coordinator" aria-pressed="true">Coordinator</button><button type="button" class="chip small" data-v="Field Partner" aria-pressed="false">Field partner</button></div><p class="hint" id="pfRoleInfo"></p></div>
-    <div class="field" id="pfAreaBox">
+    <div class="field pff" id="pfCoBox"><span class="lbl">Company</span><select id="pfCompany"></select><p class="hint" id="pfTeam"></p></div>
+    <div class="field pff" id="pfRoleBox" hidden><span class="lbl">Join as</span><div class="chips" id="pfRole" role="group" aria-label="Join as"><button type="button" class="chip small" data-v="Coordinator" aria-pressed="true">Coordinator</button><button type="button" class="chip small" data-v="Field Partner" aria-pressed="false">Field partner</button></div><p class="hint" id="pfRoleInfo"></p></div>
+    <div class="field pff" id="pfAreaBox">
       <div class="pair">
-        <div class="field"><span class="lbl">REGION</span><details class="msel" id="pfRegionsBox"><summary id="pfRegionsSum">Choose…</summary><div class="mopts" id="pfRegions" role="group" aria-label="Region"></div></details></div>
-        <div class="field"><span class="lbl">TERRITORY</span><details class="msel" id="pfTerrsBox"><summary id="pfTerrsSum">Choose…</summary><div class="mopts" id="pfTerrs" role="group" aria-label="Territory"></div></details></div>
+        <div class="field"><span class="lbl">Your regions</span><details class="msel" id="pfRegionsBox"><summary id="pfRegionsSum">Choose…</summary><div class="mopts" id="pfRegions" role="group" aria-label="Your regions"></div></details><span class="ferr warn" id="pfRegionsWarn" role="status" hidden>Tick at least one region, or no project is listed for you.</span></div>
+        <div class="field"><span class="lbl">Your territories</span><details class="msel" id="pfTerrsBox"><summary id="pfTerrsSum">Choose…</summary><div class="mopts" id="pfTerrs" role="group" aria-label="Your territories"></div></details><span class="ferr warn" id="pfTerrsWarn" role="status" hidden>Tick at least one territory.</span></div>
       </div>
       <p class="hint" id="pfAreaInfo">Only the online sheet's projects in your regions and territories are listed for you. Tick at least one region and one territory: with none ticked, no project is listed for you.</p>
     </div>
     <div class="group" id="pfJoin" hidden>
-      <h3>Join your team</h3>
-      <p class="hint" id="pfJoinText">Open the join link your admin sent you, or scan the admin’s QR code.</p>
-      <div class="row"><button class="btn grow primary" id="pfScan" type="button">Scan QR code</button><button class="btn grow" id="pfPaste" type="button">Paste link</button></div>
+      <h3 id="pfJoinT">Join your company</h3>
+      <button class="btn grow primary pfbig" id="pfScan" type="button">Scan the invite QR code</button>
+      <button class="btn grow" id="pfPaste" type="button">Paste the invite link</button>
+      <p class="hint" id="pfJoinText">Opening the invite link on this phone joins you with nothing to scan.</p>
       <details class="help" id="pfCreateBox"><summary>Setting up G-eSAA for a new organisation?</summary><p class="hint">Only the one person who sets up G-eSAA for the whole organisation does this. Field users: ask your admin for the join link instead.</p><button class="btn" id="pfCreate" type="button">Create a new organisation list</button></details>
     </div>
     <p class="warnline" id="pfErr" hidden></p>
