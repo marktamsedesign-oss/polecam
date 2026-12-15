@@ -119,8 +119,8 @@ async def main():
             await fxclick(B, 'cant'); await fxclick(B, 'cantwhy', '[data-r="No tag on the pole"]'); await B.fill('#fxCantWords', 'owner unknown'); await fxclick(B, 'cantsave')
             await setrec(B, 'CC-1006', {'boq': {'owner': 'Globe'}}); await W(B, 300); await fxclick(B, 'done')
             bt = await body(B); its = await B.eval_on_selector_all('#fxBody .fx-item', ITEMS_JS)
-            # (beta 7.57: the fix list still says "Your answers go to Juan when you Sync", but Sync no longer sends: not checked here, see the
-            # notes of the 7.57 test update; the answers go with Send to coordinator, below)
+            # (beta 7.57: Sync no longer sends; the fix list says "Your answers go to Juan when you send the project with Send to coordinator",
+            # and the answers go with Send to coordinator, below)
             check('P5 can’t do with a reason (No tag on the pole: owner unknown); CC-1006 done; the next is CC-1001 (Take a new photo, not on the record yet)',
                   'Pole CC-1001' in bt and its == [['Take a new photo', False]] and [x['reply'] for x in (await fx(B, 'list', PROJ))['items'] if x['name'] == 'CC-1005'] == ['No tag on the pole: owner unknown'], bt[:400])
             await B.screenshot(path=f'{OUT}/p_fix4.png')

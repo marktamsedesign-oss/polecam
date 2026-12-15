@@ -15222,7 +15222,7 @@
       row.appendChild(b); return b;
     };
     if (tmHooks.tools) tmHooks.tools(name, mk); // v2.43 beta 2: Send, through the team mailbox
-    mk('share', 'Share', shareProject, 'Send this project: only the changes (for your team leader) or the whole project');
+    mk('share', 'Share', shareProject, 'Send this project: the whole project, with its photos (the one who opens it chooses Replace or Keep both)');
     if (m.siteLink) mk('folder', 'Folder', (n) => openExternal(pmeta(n).siteLink), 'Open its Google Drive folder');
     if (!small && name === S.project) mk('ref', refInfo(name) ? 'KMZ ✓' : 'KMZ', refTool, 'The KMZ reference of this project (e.g. the As-Plan for an As-Built): load, show or hide, replace'); // v2.28
     if (siteInfoRows(name).length > 1) mk('info', 'Site details', siteInfoOpen, 'The site details from the online sheet (OSP build ID, serial, PLA ID, site name…), to copy'); // v2.43 beta 2.1
@@ -15548,7 +15548,8 @@
   /** Asked before a project from a file is opened (H: fileHolds'): '' (Cancel: nothing changes), 'new' (not on this phone: Open), 'replace' or 'both'. */
   async function openAsk(name, H, extra) {
     if (!allProjects().includes(name)) return (await ask(H.backup ? 'Project from your backup' : `Project from ${H.who}`, `${name}\n${holdsText(H)}${extra || ''}`, [{ label: 'Cancel', value: '' }, { label: 'Open', value: 'new', primary: true }])) || '';
-    const text = `${holdsText(H)}\n\n${hereLine(name)}\n\nReplace: this phone’s copy is overwritten by the one in the file. Changes made on this phone that were never shared are lost.\n\nKeep both: the one in the file opens as “${bothName(name, H.first)}”, with its own copy of everything. This phone’s copy is not touched.\n\nCancel: nothing changes.${extra || ''}`;
+    const r = H.n && H.sender ? (pmeta(name).recv || {})[H.sender] : null, older = r && +r.n > +H.n ? `\n\n⚠ This is update ${H.n}, older than update ${r.n} from ${H.first || H.who}, opened on this phone${r.at ? ` (shared ${fmtTime(r.at) || dateOnly(r.at)})` : ''}. Replace would bring back the older copy.` : ''; // ((beta 7.57, no merge) an older update opened after a newer one: said before Replace)
+    const text = `${holdsText(H)}${older}\n\n${hereLine(name)}\n\nReplace: this phone’s copy is overwritten by the one in the file. Changes made on this phone that were never shared are lost.\n\nKeep both: the one in the file opens as “${bothName(name, H.first)}”, with its own copy of everything. This phone’s copy is not touched.\n\nCancel: nothing changes.${extra || ''}`;
     return (await ask(`${name} is already on this phone`, text, [{ label: 'Cancel', value: '', row: true }, { label: 'Keep both', value: 'both', primary: true }, { label: 'Replace', value: 'replace' }])) || '';
   }
   /** What was opened, said after (mode: how; name: as it is called now). */
@@ -15568,7 +15569,7 @@
         const raw = await z.get(p.file); if (!raw) continue;
         const meta = JSON.parse(new TextDecoder().decode(raw)); if (!meta || !Array.isArray(meta.points)) continue;
         const name = meta.project || p.name || (meta.points[0] && meta.points[0].project); if (!name) continue;
-        L.push({ name, meta, H: fileHolds(meta, { who, first, company: from.company || '', at: b.exported || meta.exported || '', by: from, n: U ? U.n : 0, tplHere, cefHere, has: (pid) => z.has(`photos/${pid}.jpg`) || z.has(`thumbs/${pid}.jpg`) }) });
+        L.push({ name, meta, H: fileHolds(meta, { who, first, company: from.company || '', at: b.exported || meta.exported || '', by: from, n: U ? U.n : 0, sender: U ? String(U.sender || '') : '', tplHere, cefHere, has: (pid) => z.has(`photos/${pid}.jpg`) || z.has(`thumbs/${pid}.jpg`) }) });
       }
     } finally { busy(false); }
     if (!L.length) throw new Error('This file has no project in it');
@@ -25848,7 +25849,7 @@
     if ((b.update && b.update.full === false) || (meta.update && meta.update.full === false)) return onlyChanges(); // (the file itself says so)
     const L = mbxLocalFor(M, meta), TA = L.here ? tmTeam(L.name) : null, from = b.exportedBy || {};
     const late = M.kind === 'update' && TA && TA.role === 'co' && TA.accepted ? `\n\n⚠ You accepted “${L.name}” ${tmWhen(TA.accepted.at)}. ${first} sent update ${M.n || ''} too (it may have been sent before ${first} saw your acceptance).` : ''; // beta 3.3 (QA-09)
-    const H = fileHolds(meta, { who, first, company: from.company || '', at: M.at || b.exported || it.created || '', by: from, n: M.kind === 'update' ? M.n || 0 : 0, tplHere: await tplHashHere(), cefHere: await cefHashHere(), has: (pid) => z.has(`photos/${pid}.jpg`) || z.has(`thumbs/${pid}.jpg`) });
+    const H = fileHolds(meta, { who, first, company: from.company || '', at: M.at || b.exported || it.created || '', by: from, n: M.kind === 'update' ? M.n || 0 : 0, sender: M.kind === 'update' && M.from ? `mbx:${M.from}` : '', tplHere: await tplHashHere(), cefHere: await cefHashHere(), has: (pid) => z.has(`photos/${pid}.jpg`) || z.has(`thumbs/${pid}.jpg`) });
     if (L.name !== meta.project) { meta.project = L.name; meta.points = meta.points.map((p) => ({ ...p, project: L.name })); }
     mbxJob.stage = 'check'; mbxJob.line = 'Downloaded'; mbxJob.sub = L.here ? 'It is already on this phone: Replace, Keep both or Cancel' : 'What it holds'; mbxJobPaint();
     const mode = await openAsk(L.name, H, late); // ('' | 'new' | 'replace' | 'both')
@@ -26052,7 +26053,7 @@
       if (mbxJob && mbxJob.stage === 'done' && mbxJob.proj === name && !waits.some((it) => it.tid === mbxJob.tid)) H.push(`<div class="ctwait job">${mbxJobHtml(mbxJob)}</div>`);
       if (T.lastNote && T.lastNote.note) H.push(`<p class="tnote">${first(T.lastNote.from, T.lastNote.fromName)}: ${tmEsc(T.lastNote.note)}</p>`);
       const si = pmeta(name).syncIn; // beta 3.4: what Sync brought in last
-      if (si) H.push(`<div class="ctwait ctsync"><span class="tx"><b>${tmEsc(`${si.full ? `The whole project (update ${si.n})` : `Update ${si.n}`} from ${tmFirst(si.from, si.fromName)}: ${si.said || 'merged'}${si.ans ? ` · ${pl2(si.ans, 'fix answer')}` : ''}`)}</b>${tmEsc(`Merged by Sync · ${tmWhen(si.at)}`)}</span>${si.chgN && pmeta(name).chg ? '<button class="btn sm" type="button" data-ct="chg">What changed</button>' : ''}</div>`);
+      if (si) H.push(`<div class="ctwait ctsync"><span class="tx"><b>${tmEsc(`${si.full ? `The whole project (update ${si.n})` : `Update ${si.n}`} from ${tmFirst(si.from, si.fromName)}: ${si.said || 'brought in'}${si.ans ? ` · ${pl2(si.ans, 'fix answer')}` : ''}`)}</b>${tmEsc(`Brought in by Sync on an older G-eSAA · ${tmWhen(si.at)}`)}</span>${si.chgN && pmeta(name).chg ? '<button class="btn sm" type="button" data-ct="chg">What changed</button>' : ''}</div>`);
       else if (pmeta(name).chg) H.push(`<p class="tl">Last update from ${first(pmeta(name).chg.from, pmeta(name).chg.fromName)}: ${tmEsc(chgSay(pmeta(name).chg))} · <button class="linkbtn" type="button" data-ct="chg">What changed</button></p>`);
       if (T.fixOut && T.fixOut.items.length && !T.accepted) H.push(fxReviewHtml(name)); // beta 3: each fix answer, what changed, OK or Not yet
       else if (T.fixAsked && !T.accepted) H.push(`<p class="tl">Fixes asked ${tmEsc(tmWhen(T.fixAsked.at))}: ${tmEsc(T.fixAsked.note)}</p>`);
@@ -26264,7 +26265,7 @@
   tmHooks.npCheck = (k) => { if (k === 'survey' && tmFpTeam()) { toast('Surveys come from your coordinator: Projects → Team mailbox.', 5000); return false; } return true; };
   tmHooks.refAdded = async (name) => { // a new KMZ on a project the coordinator already sent: offer it to his field partners
     const T = tmTeam(name); if (!mbxOn() || !T || T.role !== 'co' || !(T.to || []).length || T.accepted) return;
-    if (!(await ask('Send the new KMZ?', `${(T.to || []).map((e) => tmFirst(e)).join(' and ')} ${T.to.length === 1 ? 'has' : 'have'} this project. Send them the new KMZ reference now? It goes with the changes since your last send (the whole project to anyone who has not downloaded it yet) and merges into theirs.`, [{ label: 'Later', value: false }, { label: 'Send', value: true, primary: true }]))) return;
+    if (!(await ask('Send the new KMZ?', `${(T.to || []).map((e) => tmFirst(e)).join(' and ')} ${T.to.length === 1 ? 'has' : 'have'} this project. Send them the new KMZ reference now? It goes with the whole project; each of them opens it with Replace or Keep both (nothing is merged).`, [{ label: 'Later', value: false }, { label: 'Send', value: true, primary: true }]))) return;
     const r = await mbxSendTask(name, T.to.slice(), '', { what: 'delta' }); mbxSaidSent(r, name);
   };
   /** At start (after the team is read): what waits in the mailbox, with a reminder after 3 days. */
@@ -26888,7 +26889,7 @@
           H.push(`<div class="fx-donecard ${it.status}"><span>${tmEsc(t)}</span>${it.sent || it.kind === 'found' ? '' : fxBtn('undo', 'Change', 'sm')}</div>`);
         }
         H.push(`<div class="row fx-nav">${fxBtn('prev', '‹', 'sm', ' aria-label="Previous fix"')}${fxBtn('list', `All ${nFix(I.length)}`, 'sm grow')}${fxBtn('next', '›', 'sm', ' aria-label="Next fix"')}</div>`);
-        H.push(`<p class="hint fx-synchint">${tmEsc(`Your answers go to ${who} when you Sync.`)}</p>`);
+        H.push(`<p class="hint fx-synchint">${tmEsc(`Your answers go to ${who} when you send the project with Send to coordinator: Sync does not send them.`)}</p>`);
         H.push(`<button class="fx-link" type="button" data-fx="found">+ Found something else here</button>`);
       }
     }

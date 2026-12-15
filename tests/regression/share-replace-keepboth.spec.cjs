@@ -1,7 +1,8 @@
 /* REGRESSION TEST (moved here from tests/share-replace.spec.cjs in 7.57). What the user saw (2026-12-14, the 7.57 prompt, part 1; the owner on 13 Dec:
    "two users' edits are never merged"): a project shared to a phone that already had it was put together with the copy there, record by record and
    edit by edit, so neither user's work printed as it was made. Fixed in 7.57 / 2.45.58: Replace, Keep both or Cancel; a changes-only file is refused;
-   a file made with a newer G-eSAA (a later Beta too) is refused; the plan template and logo travel once by hash; the file says what it holds first.
+   a file made with a newer G-eSAA (a later Beta too) is refused; the plan template and logo travel once by hash; the file says what it holds first;
+   an older update opened after a newer one says so before Replace.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 /* (beta 7.57, no merge) A shared project is never put together with the one on this phone. Run: node --test tests/regression/share-replace-keepboth.spec.cjs
    The owner (13 Dec): "two users' edits are never merged". A project in a file under a name this phone already has is asked about: Replace (this
@@ -254,6 +255,10 @@ test('a shared project is replaced, kept beside or left: never put together', { 
   const fDelta = fileWith(f2, 'delta.zip', (b) => { b.update.full = false; }, (m) => { m.update = { n: 2, full: false, since: T0 }; m.points = m.points.slice(0, 1); });
   a = await offer(B.page, fDelta); assert.equal(a.t, 'Only the changes'); assert.deepEqual(a.b, ['Close']); assert.match(a.x, /holds only the changes of “DEMO REPLACE” \(update 2 from Juan Demo\), not the project/); assert.match(a.x, /Ask Juan to share the whole project/);
   await press(B.page, 'Close'); await settled(B.page); assert.deepEqual(await stateOf(B.page), sB3, 'not applied');
+  // (added in 7.57, the old tests' review) an older update opened after a newer one from the same sender: said before Replace, Cancel changes nothing
+  a = await offer(B.page, f1); assert.equal(a.t, 'DEMO REPLACE is already on this phone'); assert.match(a.x, /⚠ This is update 1, older than update 2 from Juan, opened on this phone \(shared [^)]+\)\. Replace would bring back the older copy\./);
+  await press(B.page, 'Cancel'); await settled(B.page); assert.deepEqual(await stateOf(B.page), sB3, 'Cancel: nothing changed');
+  a = await offer(B.page, f2); assert.doesNotMatch(a.x, /older than update/, 'the same update again: nothing said'); await press(B.page, 'Cancel'); await settled(B.page);
 
   /* --- another company's file: said, and asked again --- */
   const fCo = fileWith(f2, 'otherco.zip', (b) => { b.exportedBy.company = 'ANOTHER DEMO CO'; });
