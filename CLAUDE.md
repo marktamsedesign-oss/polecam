@@ -83,6 +83,13 @@ The owner (14 Dec): "The template is the reference: the on-screen Drawing and th
 - A cable label's id is `cab:RUN n|a|b` or `cab:LINE i|a|b`, never its words (C9); a street name's is `road:<NAME>@E,N`, the middle of its sheet, never a sheet number (C3). When an id's form changes, the builder renames old ids (`keysNow`, `idsRename`, the step-12 pre-pass) and says so in `report.idsMoved`; the app renames its stores once (`drwIdsMove` in `drwPhGo`). Keep both, and a test with ids of before.
 - **Tests:** `tests/regression/street-name-sheet.*`, `tests/regression/cable-label-type.*`, `tests/regression/every-kind-turn-prints.test.cjs` (it follows `report.idsMoved`).
 
+## CEF plan edits (7.57)
+
+- **A saved edit of the CEF plan** (`S.lab`, `S.labF`, `S.site.stx`) is keyed by ids (an item's, a point's: `ptIds`, a gate's, a run point's: `r.pi`, a porthole's), never by a place in a list. A new kind of name gets an id key and a migration in `labMigrate` / `stxMigrate`.
+- **Every change Edit text or the Sheets can make reaches the DXF and the PDF on the CEF template.** A new field in `GeTxt.KEYS`, `TXTF` or `stxEdit`'s `only` needs its check in `tests/regression/cef-every-text-edit-on-template.test.cjs` (it fails until then).
+- A new plan is kept only once something is on it (`cefDrawn`); a project keeps up to 500 CEF plans (`CEF_PLANS_MAX`) and says so when full.
+- **Tests:** `node --test tests/cef-drawing.test.cjs tests/cef-template.test.cjs tests/regression/cef-*.cjs` (the specs one file at a time); the letters in every PDF: `tests/regression/characters-print-in-every-pdf.test.cjs`.
+
 ## Offline (2.45.45)
 
 The owner: the app must work offline "as per last version loaded", with each user's offline map. Keep these when changing `sw.js`, `index.html` or the map:
