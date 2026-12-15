@@ -1137,7 +1137,7 @@
      Work saved before 7.57 is read once through oldKeys (below, by applyEdits). */
   const twinOf = (seen, k) => { k = pcKey(k) || '_'; const n = (seen.get(k) || 0) + 1; seen.set(k, n); return n > 1 ? k + '~' + n : k; };
   const PK = { len: key => 'len:' + key, fibD: (key, f) => 'fib:' + key + '|' + f, fibS: (key, id, pc) => 'fib:' + key + '|' + id + (pc != null && pc !== '' ? '|' + pc : ''),
-    spl: (id, key, f) => 'spl:' + id + '|' + key + '|' + f, lane: (key, f) => 'lane:' + key + '|' + f };
+    spl: (id, key, f) => 'spl:' + id + '|' + key + '|' + f, tag: (id, pc) => 'tag:' + id + '|' + pc, lane: (key, f) => 'lane:' + key + '|' + f };
   /** A part's key read: { kind, cab (its cable's own key), id (its point), f (its fiber or port), pc (which piece of the words) }.
       view 'det': the detailed drawing's (its fib: is a fiber; the single line's is a cable end's words). */
   function partParse(k, view) {
@@ -1145,7 +1145,7 @@
     if (kind === 'cab' || kind === 'clbl' || kind === 'len') o.cab = r;
     else if (kind === 'fib') { o.cab = a[0]; if (a.length < 2) return o; if (view === 'det') o.f = +a[1]; else { o.id = a[1]; if (a.length > 2) o.pc = a.slice(2).join('|'); } }
     else if (kind === 'spl') { if (a.length === 3) { o.id = a[0]; o.cab = a[1]; o.f = +a[2]; } }
-    else if (kind === 'tag') { const j = r.lastIndexOf(':'); o.id = j < 0 ? r : r.slice(0, j); }
+    else if (kind === 'tag') { o.id = a[0]; if (a.length > 1) o.pc = a.slice(1).join('|'); } /* (beta 7.57, E19: tag:<point>|<the leg's other end>) */
     else if (kind === 'port') { const j = r.lastIndexOf(':'); o.id = j < 0 ? r : r.slice(0, j); if (j >= 0) o.f = +r.slice(j + 1); }
     else if (kind === 'lbl') { const j = r.lastIndexOf(':'), pc = j < 0 ? '' : r.slice(j + 1); if (j >= 0 && /^(n|r|x|pn|[cu].*)$/.test(pc) && r.slice(0, j) !== 'off') { o.id = r.slice(0, j); o.pc = pc; } else o.id = r; } /* (lbl:off:<pole>: a point off the map, its words one part) */
     else if (kind === 'sym' || kind === 'note' || kind === 'frm') o.id = r;
@@ -1426,7 +1426,7 @@
       let r = ((t.rot || 0) % 360 + 360) % 360; if (r > 180) r -= 360; if (r > 90.01 || r <= -89.99) { const c = [(e.box[0] + e.box[2]) / 2, (e.box[1] + e.box[3]) / 2]; e.idx.forEach(i => { out[i] = rotP(out[i], c, 180); }); } }); }
     /* [E43] a point's words over its own symbol (the clash rule lets them be: words drawn in it) count for its words */
     const ownSym = new Map(); out.forEach(q => { if (q.part && q.part.indexOf('sym:') === 0 && (q.k === 'ci' || q.k === 'fl' || (q.k === 'pl' && q.close))) { const k = q.part.slice(4); if (!ownSym.has(k)) ownSym.set(k, []); ownSym.get(k).push(q); } });
-    const symOf = k => { const a = k.split(':'); return (a[0] === 'lbl' || a[0] === 'tag') ? ownSym.get(a[1]) || [] : []; };
+    const symOf = k => { const a = k.split(':'); return a[0] === 'lbl' ? ownSym.get(a[1]) || [] : a[0] === 'tag' ? ownSym.get(partParse(k).id) || [] : []; }; /* (beta 7.57, E19: a tag's point read from its key, tag:<point>|<the leg's other end>) */
     const overOwn = (its, k) => { const S2 = symOf(k); if (!S2.length) return false; const SB = S2.map(q => { const Q = q.k === 'ci' ? [[q.c[0] - q.r, q.c[1] - q.r], [q.c[0] + q.r, q.c[1] - q.r], [q.c[0] + q.r, q.c[1] + q.r], [q.c[0] - q.r, q.c[1] + q.r]] : q.pts; return Q; });
       return its.some(it => it.t === 2 && SB.some(Q => overlaps(it.P, Q, 0.25))); };
     const pairs = clashes(out, det);
@@ -1811,7 +1811,7 @@
         const hBlk = (name.length - 1) * sN + 1.05 * hN + (info.length ? 0.25 * hN + 1.2 + 1.05 * hI + (info.length - 1) * sI : 0) + 0.25 * hI;
         /* a block of name then FDU lines, its top left corner at x, yTop */
         const blk = (T, x, yTop, al) => { const yN = yTop - 1.05 * hN, ax = al === 'r' ? x + wB : x; T.txs(ax, yN, name, hN, 'TEXT', { bold: true, al: al || 'l', pc: 'n' }); if (info.length) T.txs(ax, yN - (name.length - 1) * sN - 0.25 * hN - 1.2 - 1.05 * hI, info, hI, lay, { gap: 1.5, al: al || 'l', pc: 'r' }); }; /* ([E56] its name, its record, each connection: pieces) */
-        const tg = tags.get(id) || [];
+        const tg = tags.get(id) || [], tgS = new Map(), tgK = tg.map(l => twinOf(tgS, l.a === id ? l.b : l.a)); /* (beta 7.57, E19: a tag by its leg's other end, not by its place among the tags here) */
         if (ps.trunk && n > 1 && (ps.i === 0 || ps.i === n - 1)) {
           /* an end of the trunk: the name beside it, outside; the FDU block under it (kept out of the trunk's gap), or above it */
           const lft = ps.i === 0 || !!(FOLD && FOLD.length % 2 === 0); /* ([E28] the last row of a folded trunk runs right to left when it is an even one) */
@@ -1824,7 +1824,7 @@
           T => blk(T, ps.x - wB / 2, ps.y - hh - 12), T => blk(T, ps.x - wB / 2, ps.y + hh + 12 + hBlk)], set);
         /* the As-Built tags at a homing: above or below it, where they are free */
         if (tg.length) {
-          const tH = tg.length * 8, tagsAt = (T, y, down, dx) => { let yy = y; tg.forEach((l, k) => { T.pt = 'tag:' + id + ':' + k; const H = tagBox(T, ps.x + (dx || 0), yy, l, down); T.pt = null; yy += down ? -(H + 1.5) : H + 1.5; }); };
+          const tH = tg.length * 8, tagsAt = (T, y, down, dx) => { let yy = y; tg.forEach((l, k) => { T.pt = PK.tag(id, tgK[k]); T.opc = String(k); const H = tagBox(T, ps.x + (dx || 0), yy, l, down); T.pt = null; T.opc = null; yy += down ? -(H + 1.5) : H + 1.5; }); };
           /* (else beside it, left or right, when a cable runs close above and below it) */
           const tW = Math.max(...tg.map(l => Math.max(...[l.tag[0]].concat(l.tag[1] ? [l.tag[1]] : []).map(s => textW(s, 1.6, true))) + 2.6)), sd = hw + 3 + tW / 2;
           put([T => tagsAt(T, ps.y + hh + 2.5, false), T => tagsAt(T, ps.y - hh - 2.5, true), T => tagsAt(T, ps.y + hh + 2.5 + hBlk + 2, false), T => tagsAt(T, ps.y - hh - 4 - hBlk, true), T => tagsAt(T, ps.y + hh + 6 + tH + hBlk, false),
@@ -3764,16 +3764,18 @@
 
   /* ---------- [E2, E4] (demo) the Drawing's edits on the splicing drawings ----------
      A part is what a tap selects: on the single line diagram a site, closure or dummy NAP's symbol (sym:<id>), its words (lbl:<id>), a cable's
-     line (cab:<key>), its words (clbl:<key>), its length box (len:<k>), its fibers at an enclosure (fib:<k>:<id>), an As-Built tag
-     (tag:<id>:<n>); on the detailed drawing an enclosure (sym:<id>), its name (lbl:<id>), a cable's bundle (cab:<k>) and words (clbl:<k>),
-     each working fiber (fib:<k>:<f>), each splice (spl:<id>:<k>:<f>) and each port row (port:<id>:<p>); on every sheet the legend, the
+     line (cab:<key>), its words (clbl:<key>), its length box (len:<key>), its fibers at an enclosure (fib:<key>|<id>), an As-Built tag
+     (tag:<id>|<the leg's other end>); on the detailed drawing an enclosure (sym:<id>), its name (lbl:<id>), a cable's bundle (cab:<key>) and
+     words (clbl:<key>), each working fiber (fib:<key>|<f>), each splice (spl:<id>|<key>|<f>) and each port row (port:<id>:<p>) (beta 7.57, E2
+     and E19: a cable by its own key, a tag by its leg, never by a place in a list: PK, partParse); on every sheet the legend, the
      CONNECTIONS box (conn) and the title block (title). An edit: { dx, dy (drawing units), s (size), rot (degrees), col: { rgb, aci },
      hl ('#RRGGBB': a fill behind it), hide, text: [lines], z: 'front' | 'back' }. A symbol moved takes its words, fibers, splices and ports with
      it and its cables' or fibers' ends stretch to it, so nothing comes apart.
      [E56] (stage 33, items 98 and 102, the owner: "can you make each label details to be move separately from other label/details" and "can you
      separate this per connection so that i can click the fiber separately") a point's words are pieces, each a part: its name (lbl:<id>:n), its
-     record (lbl:<id>:r), each connection's line (lbl:<id>:c<leg>), a future cable's note (lbl:<id>:u<n>); on the single line a cable's
-     fibers' words at a point are a line per connection (fib:<k>:<id>:<leg>; x: the rest). The whole (lbl:<id>, fib:<k>:<id>) is the pieces'
+     record (lbl:<id>:r), each connection's line (lbl:<id>:c.<its far end>), a future cable's note (lbl:<id>:u.<where it goes>); on the single
+     line a cable's fibers' words at a point are a line per connection (fib:<key>|<id>|<where they go>; x: the rest). The whole (lbl:<id>,
+     fib:<key>|<id>) is the pieces'
      group (q.grp): an edit of it (an older project's, or the words typed in Edit details) acts on every piece, about the group's middle,
      before the piece's own edit. */
   const SHEET_PARTS = { legend: 1, conn: 1, title: 1 };
@@ -3930,6 +3932,7 @@
       if (a.kind === 'fib') return ci == null || a.id == null ? '' : 'fib:' + ci + ':' + a.id + (grp || a.pc == null ? '' : ':' + (opc != null ? opc : a.pc));
       if (a.kind === 'spl') return ci == null || a.id == null ? '' : 'spl:' + a.id + ':' + ci + ':' + a.f;
       if (a.kind === 'lbl' && !grp && a.pc && opc != null) return 'lbl:' + a.id + ':' + opc;
+      if (a.kind === 'tag') return opc != null ? 'tag:' + a.id + ':' + opc : '';
       return '';
     };
     prims.forEach(q => { if (q.part) put(old(q.part, q, false), q.part); if (q.grp) put(old(q.grp, q, true), q.grp); });
@@ -3948,7 +3951,7 @@
     plan.auto = { sld: {}, det: {} };
     const isOld = (k, view) => { const i = k.indexOf(':'), kd = i < 0 ? k : k.slice(0, i), r = k.slice(i + 1);
       if (kd === 'len' || (view === 'det' && (kd === 'cab' || kd === 'clbl'))) return /^\d+$/.test(r) && !kI.has(r);
-      if (kd === 'fib' || kd === 'spl') return r.indexOf('|') < 0;
+      if (kd === 'fib' || kd === 'spl' || kd === 'tag') return r.indexOf('|') < 0;
       return kd === 'lbl' && /:(c(?!\.)[^:]*|u\d+)$/.test(r); };
     const out = {};
     ['sld', 'det'].forEach(view => {
