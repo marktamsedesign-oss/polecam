@@ -1,4 +1,4 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test. Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README ("What changed").
    What the user saw: on the Drawing a pole's label block turned (TP-1002 to -90, TP-1003 to 9) showed turned on the screen, but the exported plan
      printed it along its street (Tidy labels): the Drawing drew the user's turn over the plan by itself, whatever the plan printed. With Standard
      labels a label turned to -90 printed at 90 (reading upright) while the screen showed it at -90.

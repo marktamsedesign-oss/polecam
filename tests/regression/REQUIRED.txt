@@ -32,3 +32,6 @@ globe-kmz-photos-kept.spec.cjs
 globe-photo-deleted-with-its-last-pin.spec.cjs
 globe-picture-only-by-its-own-key.test.cjs
 globe-polygon-holes-kept.spec.cjs
+tidy-label-turn.test.cjs
+tidy-label-turn.spec.cjs
+every-kind-turn-prints.test.cjs

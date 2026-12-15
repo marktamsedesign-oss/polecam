@@ -1,4 +1,4 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test. Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README ("What changed").
    What the user saw: with Plan style › Pole labels: Tidy, a pole's label block turned on the Drawing (e.g. TP-1002 to -90, TP-1003 to 9) showed
      turned on the screen, but the exported plan (PDF and DXF) printed it along its street (10.4 and 100.1): Tidy took the pin's place and
      dropped its angle. Standard printed the turns.
