@@ -519,10 +519,11 @@ test('(beta 7.41, item 114) the sheets: a name of the isometric or the top view 
     const ed = run(`(() => { const r = ${w.v === 'p' ? 'buildTop(SK, { th: 0.3, labels: true })' : 'buildIso(SK, { th: 0.3 })'}, b = r.labs.find((x) => x.key === ${JSON.stringify(k)}); return [b.c[0] - b.ap[0], b.c[1] - b.ap[1]]; })()`, M);
     assert.ok(Math.abs(ed[0] - M.lab[k][w.v][0]) < 1e-9 && Math.abs(ed[1] - M.lab[k][w.v][1]) < 1e-9, `${w.q}: the editor's view keeps ${k} at the same offset`);
   }
-  /* any other text: by its sheet, its text and which one of that text it is */
-  const T = run('buildSheets(SK, { details: false, photos: false }).map((s) => ({ name: s.name, t: s.prims.filter((p) => p.k === \'tx\' && p.tid).map((p) => [p.tid, p.s, p.p, p.h]) }))', SM);
+  /* any other text: by its sheet, its text and which one of that text it is ((beta 7.57, CEF sheet texts) a text of the title block and the view's title by what
+     it is: its role; the ids of before are changed once when a plan is opened: tests/regression/cef-title-block-edits.test.cjs) */
+  const T = run('buildSheets(SK, { details: false, photos: false }).map((s) => ({ name: s.name, t: s.prims.filter((p) => p.k === \'tx\' && p.tid).map((p) => [p.tid, p.s, p.p, p.h, p.rk || \'\']) }))', SM);
   for (const s of T) assert.equal(new Set(s.t.map((q) => q[0])).size, s.t.length, `${s.name}: each text its own id`);
-  const iso = T.find((s) => s.name === 'ISOMETRIC').t, ttl = iso.find((q) => q[0] === 'ISOMETRIC|ISOMETRIC DETAIL|1'), tb = iso.find((q) => q[0] === 'ISOMETRIC|ISOMETRIC DETAIL|2'), lg = T.find((s) => s.name === 'LEGEND').t.find((q) => /^1\. ALL DIMENSIONS/.test(q[1]));
+  const iso = T.find((s) => s.name === 'ISOMETRIC').t, ttl = iso.find((q) => q[4] === 'f:SHEET_TITLE' && q[1] === 'ISOMETRIC DETAIL'), tb = iso.find((q) => q[4] === 'v:TITLE' && q[1] === 'ISOMETRIC DETAIL'), lg = T.find((s) => s.name === 'LEGEND').t.find((q) => /^1\. ALL DIMENSIONS/.test(q[1]));
   assert.ok(ttl && tb && lg, 'the view\'s title, the title block\'s, a note of the legend');
   const X = JSON.parse(JSON.stringify(SM)); X.site.stx = { [ttl[0]]: { d: [5, 2], t: 'sample iso title', k: 1.2, hl: '#CDE8FF' }, [tb[0]]: { off: 1 }, [lg[0]]: { d: [0, -3] }, 'ISOMETRIC|NOT ON THE SHEET|1': { t: 'X' }, bad: 3 };
   E.ARG = X; const S2 = run('buildSheets(ARG, { details: false, photos: false })', SM), P = S2.find((q) => q.name === 'ISOMETRIC').prims, i = P.findIndex((p) => p.k === 'tx' && p.s === 'SAMPLE ISO TITLE');

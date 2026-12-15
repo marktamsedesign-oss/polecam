@@ -1396,8 +1396,16 @@ Gfx.prototype.put = function (o) { if (this.grp) o.g = this.grp; this.p.push(o);
 Gfx.prototype.pl = function (pts, lay, close) { if (pts.length > 1) this.put({ k: 'pl', pts, lay, close: !!close }); };
 Gfx.prototype.ci = function (c, r, lay) { this.put({ k: 'ci', c, r, lay }); };
 Gfx.prototype.ar = function (c, r, a0, a1, lay) { this.put({ k: 'ar', c, r, a0, a1, lay }); };
+/* (beta 7.57, CEF sheet texts) The owner's scan of 14 Dec (E3, E5): a text of a sheet was known by its words and which one of those words on the sheet it was,
+   so an edit made on the Sheets was lost on the template (the title block is the template's own there) and jumped rows when an item was added. Now what
+   writes a text says what it is (its role: 'f:DATE' the date of the title block, 'cap:DWG_NO' its caption, 'v:TITLE' the title under a view, ...): rk(role, f)
+   around the drawing of it, as kd() says its kind for a template's styles. The role is kept on the text out of sight of JSON (rk), so the sheets, the DXF and
+   the PDF of a plan with no edit are what they were, byte for byte. How an edit is kept by it: sheetTexts (50_export.js). */
+let TROLE = '';
+function rk(role, f) { const was = TROLE; TROLE = was ? was + ':' + role : String(role); try { return f(); } finally { TROLE = was; } }
+const rkSet = (t, role) => { Object.defineProperty(t, 'rk', { value: role, configurable: true, writable: true }); return t; };
 /* m: text lying on a face of the model. [ux, uy, vx, vy]: where one metre along the line of text, and one metre up from it, land on the drawing. */
-Gfx.prototype.tx = function (p, s, h, lay, al, a, b, m) { const kd = typeof TPL !== 'undefined' && TPL ? tplKind(lay, b) : null, t = { k: 'tx', p, s: String(s).replace(/\u00A0/g, ' '), h: kd ? h * TXK * tplK(kd) : TXK === 1 ? h : h * TXK, lay, al: al || 'l', a: a || 0, b: !!b }; if (m) t.m = m; if (kd) t.kd = kd; this.put(t); };      /* (beta 7.15, CEF template: TXK; CEF template kit: on a template, its kind (kd: its style in the template's kit) and the kit's size for it) */
+Gfx.prototype.tx = function (p, s, h, lay, al, a, b, m) { const kd = typeof TPL !== 'undefined' && TPL ? tplKind(lay, b) : null, t = { k: 'tx', p, s: String(s).replace(/\u00A0/g, ' '), h: kd ? h * TXK * tplK(kd) : TXK === 1 ? h : h * TXK, lay, al: al || 'l', a: a || 0, b: !!b }; if (m) t.m = m; if (kd) t.kd = kd; if (TROLE) rkSet(t, TROLE); this.put(t); };      /* (beta 7.15, CEF template: TXK; CEF template kit: on a template, its kind (kd: its style in the template's kit) and the kit's size for it) */
 Gfx.prototype.fl = function (pts, lay) { this.put({ k: 'fl', pts, lay }); };
 /* the name of the block of every item and line of a plan: its kind and its number among that kind (ODC_2, RPOLE_1, TRENCH_1). GSEQ: one number for each drawing made,
    so that the same item on two drawings of one sheet is two blocks. */
@@ -1419,7 +1427,7 @@ function xfPrims(prims, s, rot, dx, dy) {
     if (p.k === 'pl' || p.k === 'fl') return Object.assign({}, p, { pts: p.pts.map(T) });
     if (p.k === 'ci') return Object.assign({}, p, { c: T(p.c), r: p.r * s });
     if (p.k === 'ar') return Object.assign({}, p, { c: T(p.c), r: p.r * s, a0: p.a0 + rot, a1: p.a1 + rot });
-    const q = Object.assign({}, p, { p: T(p.p), h: p.h * s, a: p.a + rot }); if (p.m) q.m = [p.m[0] * c - p.m[1] * sn, p.m[0] * sn + p.m[1] * c, p.m[2] * c - p.m[3] * sn, p.m[2] * sn + p.m[3] * c]; return q;
+    const q = Object.assign({}, p, { p: T(p.p), h: p.h * s, a: p.a + rot }); if (p.m) q.m = [p.m[0] * c - p.m[1] * sn, p.m[0] * sn + p.m[1] * c, p.m[2] * c - p.m[3] * sn, p.m[2] * sn + p.m[3] * c]; if (p.rk) rkSet(q, p.rk); return q;      /* ((beta 7.57, CEF sheet texts) its role goes with it) */
   });
 }
 
@@ -2123,7 +2131,7 @@ function buildTop(S, o) {
 function northArrow(G, base, n, th) {
   const at = G.p.length, len = 3.2 * th, d = Math.hypot(n[0], n[1]) || 1, ux = n[0] / d, uy = n[1] / d, tip = [base[0] + ux * len, base[1] + uy * len], s = 0.9 * th;
   G.pl([base, tip], 'tx'); G.fl([tip, [tip[0] - ux * s - uy * s * 0.38, tip[1] - uy * s + ux * s * 0.38], [tip[0] - ux * s + uy * s * 0.38, tip[1] - uy * s - ux * s * 0.38]], 'tx');
-  G.tx([tip[0] + ux * 0.9 * th, tip[1] + uy * 0.9 * th - 0.45 * th], 'N', th, 'tx', 'c', 0, 1);
+  rk('north', () => G.tx([tip[0] + ux * 0.9 * th, tip[1] + uy * 0.9 * th - 0.45 * th], 'N', th, 'tx', 'c', 0, 1));      /* ((beta 7.57, CEF sheet texts) the N of the north arrow: on a template with a north arrow of its own the arrow is the template's block, and an edit of the N has no place there: the export's note says so) */
   if (typeof TPL !== 'undefined' && TPL && TPL.sym && TPL.sym['CEF NORTH ARROW']) tplNorth(G, at, base, n, th);      /* (beta 7.15, CEF template kit) the template's own north arrow in its place */
 }
 

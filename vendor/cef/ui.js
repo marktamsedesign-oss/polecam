@@ -90,7 +90,7 @@ async function picDims(X) {
 }
 async function dxfText(X, tp) {      /* (beta 7.15, CEF template) tp: the project's CEF template (tplNow): the DXF on it, unless the DXF of beta 4.2 is asked for (it has no layouts) */
   const d = dxfSet();
-  if (tp && !d.old) { const r = tplTry(() => tplDxf(X, tp, { details: d.det, photos: d.ph })); if (r) { const dims = await picDims(X), t = tplTry(() => CefTpl.write(r.sheets, r.sd, tp.T, { dims, fields: r.fields, logos: tplLogos() })); if (t) { TPLON.dxf = true; return t; } } }
+  if (tp && !d.old) { const r = tplTry(() => tplDxf(X, tp, { details: d.det, photos: d.ph })); if (r) { const dims = await picDims(X), t = tplTry(() => CefTpl.write(r.sheets, r.sd, tp.T, { dims, fields: r.fields, logos: tplLogos() })); if (t) { TPLON.dxf = true; tplLost(); return t; } } }
   return sheetsDXF(dxfSheets(X), d.old ? { old: true } : { dims: await picDims(X) }); }
 /* ---------- (beta 7.15, CEF template) the CEF plan on the project's CEF template ----------
    The owner: "dxf for asplan and cef must be based from a template dxf … By changing the template dxf, the app can now accomodate plan creation
@@ -102,10 +102,11 @@ async function dxfText(X, tp) {      /* (beta 7.15, CEF template) tp: the projec
    company CEF template ('company'), else the app's generic one ('generic', vendor/cef/cef-template-generic.dxf), with a note when the
    company's could not be had (tp.note). The app's own frame is left only for the DXF of the older kind (no layouts), an editor without the
    app, and a template that cannot be used. */
-let TPLX = '', TPLON = { dxf: false, pdf: false };      /* why the template could not be used; which files of this export are on it */
+let TPLX = '', TPLON = { dxf: false, pdf: false }, TPLLOST = [];      /* why the template could not be used; which files of this export are on it; ((beta 7.57, CEF sheet texts, E3) the texts changed on the Sheets it has no place for) */
+const tplLost = () => { const L = (CefTpl.write.last && CefTpl.write.last.lost) || []; for (const w of L) if (!TPLLOST.includes(w)) TPLLOST.push(w); };
 const footLine = () => String(APP.footer || APP.ver || 'G-eSAA').replace(/[^\x20-\x7E]/g, '-').slice(0, 220);
 async function tplNow() {
-  TPLX = ''; TPLON = { dxf: false, pdf: false }; if (!HOST || !HOST.cefTpl) return null;
+  TPLX = ''; TPLON = { dxf: false, pdf: false }; TPLLOST = []; if (!HOST || !HOST.cefTpl) return null;
   let T = null, whose = 'The CEF template';
   try {
     const t = await HOST.cefTpl(APP.job || '');
@@ -136,7 +137,7 @@ function tplDxf(X, tp, opt) { const sd = tp.sd || CefTpl.seed(tp.text, tp.T, tp.
 async function tplPdf(X, tp) {
   if (!HOST || !HOST.cefPdf) return null; const r = tplTry(() => tplDxf(X, tp, {})); if (!r) return null;
   try {
-    const text = CefTpl.write(r.sheets, r.sd, tp.T, { dims: await picDims(X), fields: r.fields, logos: tplLogos() }), AI = allImg(), images = {};
+    const text = CefTpl.write(r.sheets, r.sd, tp.T, { dims: await picDims(X), fields: r.fields, logos: tplLogos() }), AI = allImg(), images = {}; tplLost();
     for (const sh of r.sheets) for (const im of sh.images) { const src = AI[im.id]; if (src) images[im.file.replace(/^.*\//, '')] = b64bytes(src); }
     for (const k in LOGO) if (LOGO[k] && LOGO[k].src) images[k + '_logo.png'] = b64bytes(LOGO[k].src);      /* (beta 7.15, CEF template kit) the logos in the template's logo boxes */
     const pdf = await HOST.cefPdf(text, { images, title: 'CEF plan ' + (X.site.name || '') + (X.site.id ? ' ' + X.site.id : '') });
@@ -154,7 +155,8 @@ function tplSaid(tp, kind) {
   const want = kind === 'pdf' ? ['pdf'] : kind === 'dxf' ? ['dxf'] : ['dxf', 'pdf'], old = dxfSet().old, bad = want.filter(k => !TPLON[k] && !(k === 'dxf' && old)), nm = tp.name ? ' ' + tp.name : '';
   const note = tp.note ? ' ' + tp.note : '', olds = old && want.includes('dxf') ? ' The DXF of the older kind has no layouts: it is on the app\'s own frame.' : '';
   if (bad.length) return ' The ' + bad.map(k => k.toUpperCase()).join(' and ') + ' could not be made on ' + tplWhose(tp, true) + (TPLX ? ' (' + TPLX + ')' : '') + ': on the app\'s own frame.' + note;
-  return (tp.kind === 'client' ? ' On the client\'s template' + nm + '.' : tp.kind === 'company' ? ' On the company CEF template' + nm + '.' : '') + olds + note;      /* ((templates, company CEF template) the generic one: nothing to say) */
+  const L = TPLLOST, lost = L.length ? ' ' + (L.length === 1 ? 'A text' : L.length + ' texts') + ' you changed on the Sheets ' + (L.length === 1 ? 'has' : 'have') + ' no place on this template, so ' + (L.length === 1 ? 'it is' : 'they are') + ' as the template writes ' + (L.length === 1 ? 'it' : 'them') + ': ' + L.slice(0, 4).join(', ') + (L.length > 4 ? ' and ' + (L.length - 4) + ' more' : '') + '.' : '';      /* ((beta 7.57, CEF sheet texts, E3) never left out silently) */
+  return (tp.kind === 'client' ? ' On the client\'s template' + nm + '.' : tp.kind === 'company' ? ' On the company CEF template' + nm + '.' : '') + olds + note + lost;      /* ((templates, company CEF template) the generic one: nothing to say) */
 }
 function dxfBox() {
   const d = dxfSet(), sw = (k, on, t, s) => '<label class="swr"><input type="checkbox" data-k="dxf.' + k + '"' + (on ? ' checked' : '') + '><span><b>' + t + '</b><small>' + s + '</small></span></label>';
@@ -1863,7 +1865,7 @@ function useGps() {
 }
 function openSketch(file) {
   if (!file || VIEW) return; const rd = new FileReader();
-  rd.onload = () => { try { const o = JSON.parse(rd.result); if (!o || !o.site || !Array.isArray(o.els)) throw 0; push(); setRoot(norm(o)); applyFixed(); sel = null; setMsg('Sketch opened. Pictures are not kept in a sketch file: take them again.', 'good'); refresh(true); } catch (e) { setMsg('That file is not a CEF sketch file.', 'warn'); } };
+  rd.onload = () => { try { const o = JSON.parse(rd.result); if (!o || !o.site || !Array.isArray(o.els)) throw 0; push(); setRoot(norm(o)); applyFixed(); stxOnce(); sel = null; setMsg('Sketch opened. Pictures are not kept in a sketch file: take them again.', 'good'); refresh(true); } catch (e) { setMsg('That file is not a CEF sketch file.', 'warn'); } };
   rd.readAsText(file);
 }
 /* beta 4.1: the same files as Save ZIP, handed to the app (its Drawing export puts them in a folder of its own ZIP) */
@@ -1892,7 +1894,7 @@ async function doExport(kind) {
       data = await HOST.zip(files); name = base + '_CEF.zip';                                  /* the app's own ZIP: it adds exported_by.txt and the photos as they are kept */
     }
     await dl.save({ filename: name, data, kind }); busy = false; { const np = kind === 'dxf' && !dxfSet().old ? dxfSheets(X).reduce((s, q) => s + q.images.length, 0) : 0;      /* (14 Nov) the DXF alone has its pictures as links */
-      note((kind === 'pdf' ? 'The PDF' : kind === 'dxf' ? 'The DXF' : 'The ZIP') + ' is ready: ' + name + '.' + (np ? ' Its photos and logos are linked files: they come with Both (the ZIP), in the photos and logos folders beside the DXF.' : '') + tplSaid(tp, kind), TPLX || (tp && tp.note) ? 'warn' : 'good'); }
+      note((kind === 'pdf' ? 'The PDF' : kind === 'dxf' ? 'The DXF' : 'The ZIP') + ' is ready: ' + name + '.' + (np ? ' Its photos and logos are linked files: they come with Both (the ZIP), in the photos and logos folders beside the DXF.' : '') + tplSaid(tp, kind), TPLX || (tp && tp.note) || TPLLOST.length ? 'warn' : 'good'); }
   } catch (e) {
     const c = e && e.code; busy = false;
     note(c === 'declined' ? 'Not saved. The save was cancelled.' : c ? 'Could not save here (' + c + ').' : 'Could not build the files: ' + (e && e.message ? e.message : e), 'warn');
@@ -2343,7 +2345,7 @@ async function start() {
   if (!APP.dxf || typeof APP.dxf !== 'object') { let g = null; try { g = JSON.parse(localStorage.getItem('cef-dxf') || 'null'); } catch (e) { g = null; } APP.dxf = g && typeof g === 'object' ? g : {}; }      /* (14 Nov) the choices of the DXF */
   IMG = Object.assign({}, A.photos || {});
   let o = null; try { o = A.sketch ? JSON.parse(A.sketch) : null; } catch (e) { o = null; }
-  setRoot(norm(o && o.site ? o : blank())); applyFixed(); await setLogos(A.logos || {});
+  setRoot(norm(o && o.site ? o : blank())); applyFixed(); await setLogos(A.logos || {}); stxOnce();
   hist = []; sel = null; mode = 'select'; openTab = A.tab && TABS[A.tab] ? A.tab : !(o && o.site) || !(ROOT.site.name || ROOT.site.id) ? 'site' : null; tab = tabSync = openTab || 'home'; SNAP = JSON.stringify(ROOT);      /* (19:25) a plan with no site name yet opens on the site form */ LAST = o && o.site ? SNAP : ''; READY = true;
   if (JOB && APP.job === JOB) { READY = false; try { HOST.jobDone(JOB, await planFiles()); } catch (e) { HOST.jobDone(JOB, { err: String((e && e.message) || e) }); } return; }
   document.body.classList.toggle('viewonly', !!VIEW); $('#bUndo').hidden = !!VIEW;
@@ -2532,6 +2534,10 @@ function spDrop(D) {
   else { push(); const e = stxRec(h.id, true), d0 = Array.isArray(e.d) ? e.d : [0, 0]; e.d = [r2(+d0[0] + d[0]), r2(+d0[1] + d[1])]; say('Text moved on the sheet. Put it back in its form undoes it.'); }
   refresh(true);
 }
+/** (beta 7.57, CEF sheet texts) The edits of a plan's sheet texts kept under the ids of before beta 7.57 (by the text's words and which one of them it was on its
+    sheet) changed once to today's (stxMigrate, stxMoved: 50_export.js), when the plan is opened: the sheets of the app's own frame are laid out as they were
+    made on. An old id whose text no sheet writes any more did nothing before either, and goes. Saved with the plan's next change. */
+function stxOnce() { try { const M = stxMigrate(appSketch(ROOT)); if (M) stxMoved(ROOT.site, M); } catch (e) { } }
 /** The record of a text of a sheet (S.site.stx[id]); make: made when there is none. */
 function stxRec(id, make) { const si = ROOT.site; if (!si.stx || typeof si.stx !== 'object' || Array.isArray(si.stx)) { if (!make) return null; si.stx = {}; } const e = si.stx[id]; if (e && typeof e === 'object') return e; return make ? (si.stx[id] = {}) : null; }
 function stxTidy(id) { const si = ROOT.site, e = si.stx && si.stx[id]; if (e && !Object.keys(e).length) delete si.stx[id]; if (si.stx && !Object.keys(si.stx).length) delete si.stx; }
@@ -2546,12 +2552,14 @@ function stxDel() {
   if (VIEW || !sel || sel.k !== 'stx') return; const id = sel.id;
   askBox('Delete this text?', 'It is left off this sheet (the PDF and the DXF too). Undo brings it back, or pick another text and Put it back is per text.', [{ label: 'Delete', go: () => { push(); stxRec(id, true).off = 1; sel = null; say('Text deleted from the sheet (Undo brings it back)'); refresh(true); } }, { label: 'Cancel', go: () => { say('Not deleted'); drawChrome(); } }]);
 }
+/** (beta 7.57, CEF sheet texts) the text picked on a sheet, and what its id says: its sheet and the app's own words for it (stxInfo: 50_export.js) */
+function stxPicked() { const id = sel.id, sh = SHN && SHN[sel.sp != null ? sel.sp : 0], p = (sh && sh.prims.find(x => x.tid === id)) || null, I = stxInfo(id); return { id, p, pg: I.pg, orig: (p && p.t0) || I.orig }; }
 function stxBox() {
-  const id = sel.id, e = stxRec(id) || {}, i = id.indexOf('|'), j = id.lastIndexOf('|'), pg = id.slice(0, i), orig = id.slice(i + 1, j);
+  const { id, pg, orig } = stxPicked(), e = stxRec(id) || {};
   let h = '<div class="insp"><div class="insp-h"><b>Text on the sheet · ' + esc(pg) + '</b>' + (VIEW ? '' : '<button class="b s" data-a="txt-edit" title="Edit text: its words, font, bold, italic, underline, colour, highlight and shadow">' + ico('pen') + 'Edit text</button>') + '<button class="b s" data-a="stx-reset"' + (Object.keys(e).length ? '' : ' disabled') + '>Put it back</button><button class="b s" data-a="del">Delete</button></div>';
   h += '<div class="one">' + F('Text on the sheet (empty = as the app writes it)', 'stx.t', e.t || '', TXT + ' placeholder="' + esc(orig) + '"') + '</div>';
   h += '<div class="lsz"><span>Size of this text</span>' + stxKGroup() + '</div><div class="lsz"><span>Highlight</span>' + hlPal(e.hl || null) + '</div>';
-  return h + '<p class="hint">Drag it on the sheet to move it. Kept with the plan for this sheet: the PDF and the DXF print it so. The plan\'s own data (Site details, the items) stay as they are.</p></div>';
+  return h + '<p class="hint">Drag it on the sheet to move it. Kept with the plan for this sheet: the PDF and the DXF print it so (on a CEF template, its own text in that place; if the template has none, the export says so). The plan\'s own data (Site details, the items) stay as they are.</p></div>';
 }
 /* ---------- (stage 37, item 138, Edit text) ----------
    The owner: "can you allow text edit same as the asplan? ... includes highlighter and a shadow color shading", on the CEF plan and the splicing details.
@@ -2607,7 +2615,7 @@ function txtEdit() {
 }
 /** a text of a sheet in Edit text: one line, this one only */
 function stxEdit() {
-  const id = sel.id, i = id.indexOf('|'), j = id.lastIndexOf('|'), pg = id.slice(0, i), orig = id.slice(i + 1, j), e0 = stxRec(id) || {}, sh = SHN && SHN[sel.sp != null ? sel.sp : 0], p = sh && sh.prims.find(x => x.tid === id);
+  const { id, p, pg, orig } = stxPicked(), e0 = stxRec(id) || {};      /* ((beta 7.57, CEF sheet texts) its words from the text itself: an id by its field alone has none) */
   const hx = v => typeof v === 'string' && HL_HEX.test(v) ? v.toUpperCase() : '';
   const v0 = { align: '', wrap: 0, spacing: 1, font: e0.fnt || '', bold: typeof e0.b === 'boolean' ? e0.b : !!(p && p.b), italic: e0.it === true, underline: e0.u === true, size: +e0.k > 0 ? +e0.k : 1, color: txtCol(e0.c), hl: hx(e0.hl), sh: hx(e0.sh) };
   window.GeTxt.open({ doc: document, title: 'Edit text · ' + pg.toLowerCase().replace(/^./, x => x.toUpperCase()), sub: 'A text of this sheet, as the sheets, the PDF and the DXF print it. The plan’s own data (Site details, the items) stay as they are.', lines: [(typeof e0.t === 'string' && e0.t.trim() ? e0.t.trim() : orig).toUpperCase()], v: v0, upper: true, sizes: LABK, only: ['font', 'bold', 'italic', 'underline', 'size', 'color', 'hl', 'sh'], auto: Object.keys(e0).some(f => f !== 'd'),
@@ -2781,5 +2789,5 @@ function cmdAttach() {
 cmdAttach();
 /* what the app and its tests reach on this page */
 window.CEF = { ready: () => READY, back: () => !!(window.GeTxt && window.GeTxt.close(document)) /* (stage 37, item 138) the phone's Back: Edit text closes first */, flush: saveNow, sketch: () => JSON.stringify(ROOT), cmd: () => (CMD ? CMD.state() : null) /* (beta 7.22, command line) */, box: () => ({ on: boxOn, picks: cefPicks(), now: window.GeBox ? window.GeBox.now(document) : null }), inBox: (p0, p1, md) => cefInBox(p0, p1, md) /* (stage 32, item 91) */, photoIds: () => (ROOT ? ROOT.photos.map(p => p.id) : []), setLogos: Lg => setLogos(Lg).then(() => refresh(true)), view: () => VIEW,
-  test: { where: t => { if (!TYPES[t]) return null; const P = addPlace(t); return [P.x, P.y]; }, start: o => { setRoot(norm(o)); applyFixed(); hist = []; lastPush = { k: '', t: 0 }; sel = null; mode = 'select'; tab = 'site'; refresh(true); saveNow(); }, load: (o, imgs) => { push(); setRoot(norm(o)); applyFixed(); if (imgs) Object.assign(IMG, imgs); sel = null; mode = 'select'; refresh(true); saveNow(); }, photo: (id, src, w, h) => { IMG[id] = src; ROOT.photos.push({ id, cap: '', x: 0, y: 0, dir: 0, placed: false, w: w || 4, h: h || 3 }); needFit.sheets = true; refresh(true); } } };
+  test: { where: t => { if (!TYPES[t]) return null; const P = addPlace(t); return [P.x, P.y]; }, start: o => { setRoot(norm(o)); applyFixed(); stxOnce(); hist = []; lastPush = { k: '', t: 0 }; sel = null; mode = 'select'; tab = 'site'; refresh(true); saveNow(); }, load: (o, imgs) => { push(); setRoot(norm(o)); applyFixed(); if (imgs) Object.assign(IMG, imgs); sel = null; mode = 'select'; refresh(true); saveNow(); }, photo: (id, src, w, h) => { IMG[id] = src; ROOT.photos.push({ id, cap: '', x: 0, y: 0, dir: 0, placed: false, w: w || 4, h: h || 3 }); needFit.sheets = true; refresh(true); } } };
 start();

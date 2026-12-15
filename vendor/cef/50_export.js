@@ -154,30 +154,42 @@ function vzInfo(sheet, k, v, z, box, t) { const W = v.over && v.whole, I = { k, 
   Object.defineProperty(I, 'whole', { get: () => (W ? xfPrims(W.filter(p => p.k !== 'tx' && p.k !== 'sym'), v.s, 0, t.dx, t.dy) : null) }); Object.defineProperty(sheet, 'vz', { value: I }); }      /* (beta 7.40) over, fn, min; t, s: a point of the view's own goes to t + p * s on the sheet; whole: past Fill, the lines of the whole view on the sheet (the editor shows what is cut off, dimmed) */
 function fitTx(G, p, s, h, maxW, lay, al, b) { const kd = TPL ? tplKind(lay, b) : null, w = textW(s, h) * (b ? 1.08 : 1) * (kd ? tplK(kd) * tplW(kd) : 1); if (w > maxW && w > 0) h *= maxW / w; G.tx(p, s, h, lay, al, 0, b); }      /* (beta 7.15, CEF template kit: kd, on a template measured as its kind's style writes it) */
 const picFile = n => 'photos/photo_' + String(n).padStart(2, '0') + '.jpg';      /* beta 4.1 */
+/* (beta 7.57, CEF sheet texts, E3) The texts of the app's own title block and cover, by what they are, so that an edit made to one on the Sheets is known on a
+   template too (there the title block is the template's own: its fields and captions; CefTpl.write puts the edit on them). FRAME_CAP: the fixed words (the
+   captions of the boxes, CABLE ENTRANCE FACILITY), role 'cap:NAME'. frameVals: the values, by the name of the template field that carries each (role
+   'f:NAME'; SITE: the site line, the ID and the name in one text, ' - ' between them on the cover). sheetFrame and the cover write from these two, so the
+   words an edit is kept by are the same on the frame and on a template. */
+const FRAME_CAP = { DWG_NO: 'DWG. No.', SHEET_NO: 'SHEET No.', DATE: 'DATE', ISSUE_NO: 'ISSUE No.', SCALE: 'SCALE AT A3', COORDINATES: 'COORDINATES (WGS84)', PREPARED_BY: 'PREPARED BY', CHECKED_BY: 'CHECKED BY', APPROVED_BY: 'APPROVED BY', REVISIONS: 'REVISIONS', REV_DATE: 'DATE', REV_SIGN: 'SIGN', CEF: 'CABLE ENTRANCE FACILITY' };
+const FRAME_FOOT = 'G-eSAA CEF-PLAN DEMO - GENERIC FRAME, NOT THE OFFICIAL TEMPLATE';
+function frameVals(S, o, cover) {
+  const si = S.site, up = v => String(v || '').trim().toUpperCase(); o = o || {};
+  return { SHEET_NO: o.n + ' OF ' + o.N, DATE: isoDate(), SCALE: o.scale, LINK: up(si.link), SITE: [up(si.id), up(si.name)].filter(Boolean).join(cover ? ' - ' : ' '), SERIAL: up(si.serial), SHEET_TITLE: up(o.sheet), PLAN_KIND: PLAN_KIND,
+    COORDINATES: coordText(S), PREPARED_BY: up(si.by), CHECKED_BY: up(si.chk), APPROVED_BY: up(si.apr), COMPANY_NAME: up(si.org), EXPORTED_BY: FRAME_FOOT };
+}
 function sheetFrame(S, G, o) {
   if (TPL) return tplFrame(S, G, o);      /* (beta 7.15, CEF template) on a client's sheet its own frame and title block, filled per sheet */
-  const si = S.site, x0 = FR.x0, x1 = FR.x1, y0 = FR.y0, y1 = FR.y1, s0 = FR.sx0, s1 = FR.sx1, up = v => String(v || '').trim().toUpperCase();
+  const si = S.site, x0 = FR.x0, x1 = FR.x1, y0 = FR.y0, y1 = FR.y1, s0 = FR.sx0, s1 = FR.sx1, V = frameVals(S, o);      /* ((beta 7.57, CEF sheet texts) V, FRAME_CAP: what each text is; rk: said on it) */
   G.pl([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], 'fr', 1); G.pl([[s0, y0], [s1, y0], [s1, y1], [s0, y1]], 'fr', 1);
   /* the title block, from the foot of the strip upward */
-  let y = y0; const row = h => { y += h; G.pl([[s0, y], [s1, y]], 'fr'); return y - h; }, cap = (x, yb, h, s) => G.tx([x + 1.4, yb + h - 2.6], s, 1.4, 'dm'), val = (x, yb, s, w, hh) => { if (s) fitTx(G, [x + 1.4, yb + 1.9], s, hh || 2.5, w - 2.8, 'tx', 'l', true); }, vl = (x, ya, yb) => G.pl([[x, ya], [x, yb]], 'fr');
-  let b = row(8); cap(s0, b, 8, 'DWG. No.'); vl(s0 + 50, b, b + 8); cap(s0 + 50, b, 8, 'SHEET No.'); val(s0 + 50, b, o.n + ' OF ' + o.N, 40);
-  b = row(8); cap(s0, b, 8, 'DATE'); val(s0, b, isoDate(), 30); vl(s0 + 30, b, b + 8); cap(s0 + 30, b, 8, 'ISSUE No.'); vl(s0 + 50, b, b + 8); cap(s0 + 50, b, 8, 'SCALE AT A3'); val(s0 + 50, b, o.scale, 40);
+  let y = y0; const row = h => { y += h; G.pl([[s0, y], [s1, y]], 'fr'); return y - h; }, cap = (x, yb, h, r) => rk('cap:' + r, () => G.tx([x + 1.4, yb + h - 2.6], FRAME_CAP[r], 1.4, 'dm')), val = (x, yb, r, w, hh) => { const s = V[r]; if (s) rk('f:' + r, () => fitTx(G, [x + 1.4, yb + 1.9], s, hh || 2.5, w - 2.8, 'tx', 'l', true)); }, vl = (x, ya, yb) => G.pl([[x, ya], [x, yb]], 'fr');
+  let b = row(8); cap(s0, b, 8, 'DWG_NO'); vl(s0 + 50, b, b + 8); cap(s0 + 50, b, 8, 'SHEET_NO'); val(s0 + 50, b, 'SHEET_NO', 40);
+  b = row(8); cap(s0, b, 8, 'DATE'); val(s0, b, 'DATE', 30); vl(s0 + 30, b, b + 8); cap(s0 + 30, b, 8, 'ISSUE_NO'); vl(s0 + 50, b, b + 8); cap(s0 + 50, b, 8, 'SCALE'); val(s0 + 50, b, 'SCALE', 40);
   b = row(42);
-  { const L = [[up(si.link), 2.6, 0], [[up(si.id), up(si.name)].filter(Boolean).join(' '), 3.2, 1], [up(si.serial), 2.6, 0] /* beta 7.6 / 2.45.8: the serial number, when known; (beta 7.21, CEF site details) the CEF's own Serial / reference (Site details), only when typed: the project's serial number is not printed */, ['CABLE ENTRANCE FACILITY', 2.8, 0], [up(o.sheet), 2.8, 1], [PLAN_KIND, 2.6, 0]].filter(q => q[0]), pitch = 36 / Math.max(1, L.length); L.forEach((q, i) => fitTx(G, [(s0 + s1) / 2, b + 42 - 3 - pitch * (i + 0.5) - q[1] / 2], q[0], q[1], SH.SW - 6, 'tx', 'c', !!q[2])); }
-  b = row(10); cap(s0, b, 10, 'COORDINATES (WGS84)'); val(s0, b, coordText(S), SH.SW, 2.4);
-  b = row(14); ['PREPARED BY', 'CHECKED BY', 'APPROVED BY'].forEach((s, i) => { if (i) vl(s0 + 30 * i, b, b + 14); cap(s0 + 30 * i, b, 14, s); }); [si.by, si.chk, si.apr].forEach((v, i) => val(s0 + 30 * i, b + 1.6, up(v), 30, 2.3));      /* (22:24) the three names: si.by, si.chk, si.apr */
+  { const L = [['f:LINK', V.LINK, 2.6, 0], ['f:SITE', V.SITE, 3.2, 1], ['f:SERIAL', V.SERIAL, 2.6, 0] /* beta 7.6 / 2.45.8: the serial number, when known; (beta 7.21, CEF site details) the CEF's own Serial / reference (Site details), only when typed: the project's serial number is not printed */, ['cap:CEF', FRAME_CAP.CEF, 2.8, 0], ['f:SHEET_TITLE', V.SHEET_TITLE, 2.8, 1], ['f:PLAN_KIND', V.PLAN_KIND, 2.6, 0]].filter(q => q[1]), pitch = 36 / Math.max(1, L.length); L.forEach((q, i) => rk(q[0], () => fitTx(G, [(s0 + s1) / 2, b + 42 - 3 - pitch * (i + 0.5) - q[2] / 2], q[1], q[2], SH.SW - 6, 'tx', 'c', !!q[3]))); }
+  b = row(10); cap(s0, b, 10, 'COORDINATES'); val(s0, b, 'COORDINATES', SH.SW, 2.4);
+  b = row(14); ['PREPARED_BY', 'CHECKED_BY', 'APPROVED_BY'].forEach((r, i) => { if (i) vl(s0 + 30 * i, b, b + 14); cap(s0 + 30 * i, b, 14, r); }); ['PREPARED_BY', 'CHECKED_BY', 'APPROVED_BY'].forEach((r, i) => val(s0 + 30 * i, b + 1.6, r, 30, 2.3));      /* (22:24) the three names: si.by, si.chk, si.apr */
   b = row(20); logoAt(o.images, 'client', s0 + 3, b + 2, SH.SW - 6, 16);
   b = row(21); for (let i = 1; i <= 4; i++) G.pl([[s0, b + 21 - 5 - (i - 1) * 4], [s1, b + 21 - 5 - (i - 1) * 4]], 'fr'); vl(s0 + 54, b, b + 21); vl(s0 + 74, b, b + 21);
-  [['REVISIONS', 27], ['DATE', 64], ['SIGN', 82]].forEach(q => G.tx([s0 + q[1], b + 21 - 3.6], q[0], 1.6, 'dm', 'c'));
-  b = row(18); { const has = logoAt(o.images, 'vendor', s0 + 3, b + 2, SH.SW - 6, 14); if (!has && si.org) fitTx(G, [(s0 + s1) / 2, b + 6.2], up(si.org), 3.2, SH.SW - 8, 'tx', 'c', true); }
+  [['REVISIONS', 27], ['REV_DATE', 64], ['REV_SIGN', 82]].forEach(q => rk('cap:' + q[0], () => G.tx([s0 + q[1], b + 21 - 3.6], FRAME_CAP[q[0]], 1.6, 'dm', 'c')));
+  b = row(18); { const has = logoAt(o.images, 'vendor', s0 + 3, b + 2, SH.SW - 6, 14); if (!has && si.org) rk('f:COMPANY_NAME', () => fitTx(G, [(s0 + s1) / 2, b + 6.2], V.COMPANY_NAME, 3.2, SH.SW - 8, 'tx', 'c', true)); }
   /* the title of the view: at the foot of the drawing, a circle and the name underlined, the scale under it */
   if (o.view) {
     const cx = AREA.x0 + 7.5, cy = AREA.y0 + 8.5, r = 6.5, tx = cx + r + 3, w = textW(o.view, 5);
     G.ci([cx, cy], r, 'fr'); G.pl([[cx - r - 2.5, cy], [tx + w + 5, cy]], 'fr'); G.pl([[cx + r + 0.4, cy - 0.9], [tx + w + 5, cy - 0.9]], 'fr');
-    G.tx([tx, cy + 1.7], o.view, 5, 'tx'); if (o.scale) { G.tx([tx, cy - 5.2], 'SCALE:', 2.3, 'tx'); G.tx([tx + 15, cy - 5.2], o.scale, 2.3, 'tx'); }
+    rk('v:TITLE', () => G.tx([tx, cy + 1.7], o.view, 5, 'tx')); if (o.scale) { rk('v:SCALE_CAP', () => G.tx([tx, cy - 5.2], 'SCALE:', 2.3, 'tx')); rk('v:SCALE', () => G.tx([tx + 15, cy - 5.2], o.scale, 2.3, 'tx')); }
   }
-  G.tx([s1, y0 - 2.6], 'G-eSAA CEF-PLAN DEMO - GENERIC FRAME, NOT THE OFFICIAL TEMPLATE', 1, 'dm', 'r');      /* (22:24) very small, under the frame at the lower right */
-  if (S.sample) G.tx([AREA.x0, AREA.y1 - 3.4], 'SAMPLE DATA - NOT A REAL SITE', 2.6, 'tp', 'l', 0, true);
+  rk('f:EXPORTED_BY', () => G.tx([s1, y0 - 2.6], FRAME_FOOT, 1, 'dm', 'r'));      /* (22:24) very small, under the frame at the lower right */
+  if (S.sample) rk('v:SAMPLE', () => G.tx([AREA.x0, AREA.y1 - 3.4], 'SAMPLE DATA - NOT A REAL SITE', 2.6, 'tp', 'l', 0, true));
 }
 function drawTable(G, x, yTop, cols, rows, title, o) {
   o = o || {}; const W = cols.reduce((s, c) => s + c.w, 0), KT = TPL ? tplK('CEF TABLE') : 1, KH = TPL ? tplK('CEF TABLE HEAD') : 1, rh = (o.rh || 6) * KT, hh = (o.hh || 7) * KH, th = o.th || 2; let y = yTop; const ys = [y];      /* (beta 7.15, CEF template kit: KT, KH: on a template the rows as high as its styles' texts need; 1 otherwise) */
@@ -442,10 +454,11 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
     if (TPL) G.p.tb = { sheet: 'COVER PAGE', scale: '', n: 1, N: total };      /* (beta 7.15, CEF template) the client's frame, not the app's */
     else for (const k of [0, 1.6]) G.pl([[x0 + k, y0 + k], [x1 - k, y0 + k], [x1 - k, y1 - k], [x0 + k, y1 - k]], 'fr', 1);
     const cim = [], lc = logoAt(cim, 'client', cx - 150, 212, 110, 52), lv = logoAt(cim, 'vendor', cx + 40, 212, 110, 52);      /* beta 4.1: the two logos side by side at the top, the client's on the left, as on the plan drawings */
-    const L = [[lv ? '' : up(si.org), lv || lc ? 5 : 7, 0, lv || lc ? 200 : 232], ['CABLE ENTRANCE FACILITY', 16, 1, lv || lc ? 166 : 176], [up(si.link), 14, 1, lv || lc ? 140 : 150], [[up(si.id), up(si.name)].filter(Boolean).join(' - '), 13, 1, lv || lc ? 100 : 104], [up(si.serial), 9, 1, lv || lc ? 84 : 88] /* beta 7.6 / 2.45.8: the serial number, when known (AS-PLAN lower); (beta 7.21, CEF site details) the CEF's own Serial / reference, only when typed */, [PLAN_KIND, 11, 0, (lv || lc ? 70 : 72) - (si.serial ? 10 : 0)]];
-    for (const q of L) if (q[0]) kd(q[2] ? 'CEF COVER TITLE' : 'CEF COVER TEXT', () => fitTx(G, [cx, q[3]], q[0], q[1], x1 - x0 - 40, 'tx', 'c', !!q[2]));      /* (beta 7.15, CEF template kit: kd) */
-    { const ct = coordText(S); if (ct) kd('CEF COVER TEXT', () => fitTx(G, [cx, 38], ct, 3, x1 - x0 - 40, 'tx', 'c')); }      /* (beta 4.2, 22:24: no date and no "prepared by" on the cover; the title block of every sheet has them) */
-    if (!TPL) G.tx([x1, y0 - 2.6], 'G-eSAA CEF-PLAN DEMO - GENERIC FRAME, NOT THE OFFICIAL TEMPLATE', 1, 'dm', 'r');      /* (22:24) very small, under the frame at the lower right; the app writes who exported here (beta 7.15, CEF template: on a client's sheet, tplFit) */ if (S.sample) kd('CEF NOTICE', () => G.tx([cx, 52], 'SAMPLE DATA - NOT A REAL SITE', 4, 'tp', 'c', 0, true));
+    const CV = frameVals(S, { sheet: 'COVER PAGE', scale: '', n: 1, N: total }, true);      /* ((beta 7.57, CEF sheet texts) the cover's lines by what they are, as the title block's) */
+    const L = [[lv ? '' : CV.COMPANY_NAME, lv || lc ? 5 : 7, 0, lv || lc ? 200 : 232, 'f:COMPANY_NAME'], [FRAME_CAP.CEF, 16, 1, lv || lc ? 166 : 176, 'cap:CEF'], [CV.LINK, 14, 1, lv || lc ? 140 : 150, 'f:LINK'], [CV.SITE, 13, 1, lv || lc ? 100 : 104, 'f:SITE'], [CV.SERIAL, 9, 1, lv || lc ? 84 : 88, 'f:SERIAL'] /* beta 7.6 / 2.45.8: the serial number, when known (AS-PLAN lower); (beta 7.21, CEF site details) the CEF's own Serial / reference, only when typed */, [CV.PLAN_KIND, 11, 0, (lv || lc ? 70 : 72) - (si.serial ? 10 : 0), 'f:PLAN_KIND']];
+    for (const q of L) if (q[0]) rk(q[4], () => kd(q[2] ? 'CEF COVER TITLE' : 'CEF COVER TEXT', () => fitTx(G, [cx, q[3]], q[0], q[1], x1 - x0 - 40, 'tx', 'c', !!q[2])));      /* (beta 7.15, CEF template kit: kd) */
+    { const ct = CV.COORDINATES; if (ct) rk('f:COORDINATES', () => kd('CEF COVER TEXT', () => fitTx(G, [cx, 38], ct, 3, x1 - x0 - 40, 'tx', 'c'))); }      /* (beta 4.2, 22:24: no date and no "prepared by" on the cover; the title block of every sheet has them) */
+    if (!TPL) rk('f:EXPORTED_BY', () => G.tx([x1, y0 - 2.6], FRAME_FOOT, 1, 'dm', 'r'));      /* (22:24) very small, under the frame at the lower right; the app writes who exported here (beta 7.15, CEF template: on a client's sheet, tplFit) */ if (S.sample) rk('v:SAMPLE', () => kd('CEF NOTICE', () => G.tx([cx, 52], 'SAMPLE DATA - NOT A REAL SITE', 4, 'tp', 'c', 0, true)));
     push('COVER', G, null, cim);
   } else n++;
   const toc = new Gfx(); n++; out.push(null);                                           /* 2. the table of contents: filled in when the other sheets are known */
@@ -569,22 +582,74 @@ function sheetLabs(sh, v, t) { const T = v && v.prims && v.prims.labs; if (!T) r
 /** (beta 7.41) a text's outline on its sheet, m (mm) larger all round */
 function txPoly(p, m) { const w = p.fx ? fmtW(p.s, p.h, p.b, p) : textW(p.s, p.h) * (p.b ? 1.06 : 1), c = Math.cos(p.a * D2R), s = Math.sin(p.a * D2R), o = p.al === 'c' ? -w / 2 : p.al === 'r' ? -w : 0, M = p.m || [c, s, -s, c];
   return [[o - m, -0.25 * p.h - m], [o + w + m, -0.25 * p.h - m], [o + w + m, 1.1 * p.h + m], [o - m, 1.1 * p.h + m]].map(([u, q]) => [p.p[0] + u * M[0] + q * M[2], p.p[1] + u * M[1] + q * M[3]]); }
+/* (beta 7.57, CEF sheet texts, E3) The owner's scan of 14 Dec: "CEF title-block, cover and frame text edits are lost on export (131 of 321 lost) ... apply stx to
+   the template's field values in CefTpl.write (every field the Sheets view offers)". A text that says what it is (its role, rk: 30_core.js) is kept by its
+   sheet, its role and the app's own words for it: '@ISOMETRIC|f:PREPARED_BY|JUAN DELA CRUZ' (stxKey); the date, "n OF N", the scale and the line of who
+   exported by their field alone ('@ISOMETRIC|f:DATE': the words change by themselves, the edit stays; STX_FREE). No number of its place on the sheet is
+   in it, so the same id is that text on the app's frame and on a template, where the view's title is the sheet's first "ISOMETRIC DETAIL" and the title
+   block's is a field of the template. An edit whose words the sheet no longer writes does nothing (it is not put on another text). The details and the
+   photo pages are one sheet each for this (DETAILS, PHOTOS: their title block is the same on every page). A text that does not say what it is: its id
+   of before, for now. The ids of before beta 7.57 ('ISOMETRIC|JUAN DELA CRUZ|1') are changed once when a plan is opened (stxMigrate).
+   On a template, the edits of the title block's and the cover's own texts go to CefTpl.write with what the sheet's title block says (tb.ed, out of
+   sight of JSON): { role: the edit }. */
+const STX_FREE = { 'f:DATE': 1, 'f:SHEET_NO': 1, 'f:SCALE': 1, 'v:SCALE': 1, 'f:EXPORTED_BY': 1 };
+const stxSheet = name => String(name).replace(/^(DETAILS|PHOTOS) \d+$/, '$1');
+const stxKey = (sheet, role, text) => '@' + stxSheet(sheet) + '|' + String(role).replace(/\|/g, '/') + (STX_FREE[role] ? '' : '|' + text);
+/** What an id says: { pg: its sheet, role, orig: the app's own words ('' where the id is by its field alone) }; an id of before beta 7.57 too. */
+function stxInfo(id) {
+  id = String(id); if (id.charAt(0) !== '@') { const i = id.indexOf('|'), j = id.lastIndexOf('|'); return { pg: id.slice(0, i), role: '', orig: id.slice(i + 1, j) }; }
+  const a = id.indexOf('|'), b = id.indexOf('|', a + 1); return { pg: id.slice(1, a), role: b < 0 ? id.slice(a + 1) : id.slice(a + 1, b), orig: b < 0 ? '' : id.slice(b + 1) };
+}
+/** One text with its edit e: changed as the edit says; its highlight, when it has one, put in out before it. False: the edit leaves it out. */
+function stxPut(p, e, out) {
+  if (e.off) return false;
+  if (typeof e.t === 'string' && e.t.trim()) p.s = e.t.trim().toUpperCase().slice(0, 200);
+  if (+e.k > 0 && +e.k !== 1) p.h *= clamp(+e.k, 0.5, 3);
+  if (Array.isArray(e.d) && isFinite(e.d[0]) && isFinite(e.d[1])) p.p = [p.p[0] + +e.d[0], p.p[1] + +e.d[1]];
+  { const fn = e.fnt === 'narrow' || e.fnt === 'times' || e.fnt === 'courier' ? e.fnt : '', hx = v => typeof v === 'string' && HL_HEX.test(v) ? v.toUpperCase() : '';      /* (stage 37, item 138) its format: font, bold, italic, underline, colour, shadow */
+    if (fn || typeof e.b === 'boolean' || e.it === true || e.u === true || hx(e.c) || hx(e.sh)) { p.fx = 1; if (fn) p.fnt = fn; if (typeof e.b === 'boolean') p.b = e.b; if (e.it === true) p.it = 1; if (e.u === true) p.ul = 1; if (hx(e.c)) p.col = hx(e.c); if (hx(e.sh)) p.shc = hx(e.sh); } }
+  const hl = typeof e.hl === 'string' && HL_HEX.test(e.hl) ? e.hl.toUpperCase() : null; if (hl) out.push({ k: 'fl', pts: txPoly(p, 0.25 * p.h), lay: p.lay, hl });
+  return true;
+}
+/** The edits of the title block's (on the cover: the cover's) own texts on a sheet, by role, where the words they were made on are still what the app writes;
+    null when there is none. tb: what the sheet's title block says (sheet, scale, n, N). */
+function frameEdits(S, sheet, tb) {
+  const E = S.site && S.site.stx; if (!E || typeof E !== 'object') return null;
+  const V = frameVals(S, tb, sheet === 'COVER'), out = {}, drawn = sheet === 'COVER' && !(TPL && TPL.cover); let any = false, foot = !(TPL && !TPL.has.has('EXPORTED_BY') && !(sheet === 'COVER' && TPL.cover));      /* (no field for who exported: tplFit writes that line, with its edit) */
+  const take = (role, text) => { const e = E[stxKey(sheet, role, text)]; if (e && typeof e === 'object' && Object.keys(e).length) { out[role] = Object.assign({}, e, { w0: String(text || '') }); any = true; } };      /* (w0: the words it was made on, for the export's note) */
+  if (drawn) { if (foot) take('f:EXPORTED_BY', V.EXPORTED_BY); return any ? out : null; }      /* (a cover the app draws on the template's sheet: its lines are drawn texts, their edits are theirs; who exported is the sheet's field) */
+  for (const r in V) if (r !== 'EXPORTED_BY' || foot) take('f:' + r, V[r]); for (const r in FRAME_CAP) take('cap:' + r, FRAME_CAP[r]);
+  return any ? out : null;
+}
 function sheetTexts(S, sh) {
-  const E = S.site && S.site.stx, L = sh.labs || [], cnt = {}, P = sh.prims, out = []; let ch = false;
+  const E = S.site && S.site.stx, L = sh.labs || [], cnt = {}, cn2 = {}, P = sh.prims, out = []; let ch = false;
+  const hid = (p, k, v) => Object.defineProperty(p, k, { value: v, configurable: true });
   for (const p of P) {
     if (p.k === 'tx' && L.some(b => b.edge && inPoly(p.p, b.poly))) cnt[p.s] = (cnt[p.s] || 0) + 1;      /* (stage 35, item 118) a name at the edge of the drawing, a name now (it was a text of the sheet): counted as before, so the texts after it keep their ids */
     if (p.k !== 'tx' || !String(p.s).trim() || L.some(b => inPoly(p.p, b.poly))) { out.push(p); continue; }
-    const n = cnt[p.s] = (cnt[p.s] || 0) + 1, id = sh.name + '|' + p.s + '|' + n, e = E && E[id]; Object.defineProperty(p, 'tid', { value: id, configurable: true });
-    if (!e || typeof e !== 'object') { out.push(p); continue; } ch = true; if (e.off) continue;
-    if (typeof e.t === 'string' && e.t.trim()) p.s = e.t.trim().toUpperCase().slice(0, 200);
-    if (+e.k > 0 && +e.k !== 1) p.h *= clamp(+e.k, 0.5, 3);
-    if (Array.isArray(e.d) && isFinite(e.d[0]) && isFinite(e.d[1])) p.p = [p.p[0] + +e.d[0], p.p[1] + +e.d[1]];
-    { const fn = e.fnt === 'narrow' || e.fnt === 'times' || e.fnt === 'courier' ? e.fnt : '', hx = v => typeof v === 'string' && HL_HEX.test(v) ? v.toUpperCase() : '';      /* (stage 37, item 138) its format: font, bold, italic, underline, colour, shadow */
-      if (fn || typeof e.b === 'boolean' || e.it === true || e.u === true || hx(e.c) || hx(e.sh)) { p.fx = 1; if (fn) p.fnt = fn; if (typeof e.b === 'boolean') p.b = e.b; if (e.it === true) p.it = 1; if (e.u === true) p.ul = 1; if (hx(e.c)) p.col = hx(e.c); if (hx(e.sh)) p.shc = hx(e.sh); } }
-    const hl = typeof e.hl === 'string' && HL_HEX.test(e.hl) ? e.hl.toUpperCase() : null; if (hl) out.push({ k: 'fl', pts: txPoly(p, 0.25 * p.h), lay: p.lay, hl });
-    out.push(p);
+    const n = cnt[p.s] = (cnt[p.s] || 0) + 1, id0 = sh.name + '|' + p.s + '|' + n;      /* (its id of before beta 7.57: counted as it was, for stxMigrate) */
+    const id = p.rk ? stxKey(sh.name, p.rk, p.s) : '@' + sh.name + '||' + p.s + '|' + (cn2[p.s] = (cn2[p.s] || 0) + 1), e = E && E[id]; hid(p, 'tid', id); hid(p, 'tid0', id0); hid(p, 't0', p.s);      /* (t0: the app's own words, for the editor) */
+    if (!e || typeof e !== 'object') { out.push(p); continue; } ch = true; hid(p, 'sx', 1); if (stxPut(p, e, out)) out.push(p);      /* (sx: changed by the user; CefTpl.write says so of one the template draws itself: the N of its north arrow) */
   }
   if (ch) { P.length = 0; for (const p of out) P.push(p); }
+  if (TPL && P.tb) { const ed = frameEdits(S, sh.name, P.tb); if (ed) hid(P.tb, 'ed', ed); }      /* (on a template: the title block is its own; a cover of its own too) */
+}
+/** (beta 7.57, CEF sheet texts) The ids of before beta 7.57 of a plan's sheet edits, changed to today's, once (the editor, when a plan is opened; X: the
+    sketch as the sheets take it, with the app's names). The sheets of the app's own frame are laid out (every page), where those ids were made: each text
+    says its id of before and of today. Returns { map: { old id: new id }, gone: [old ids whose text no sheet writes any more: they did nothing, and are
+    dropped] }, or null when the plan has no id of before. The caller moves the records (stxMoved). */
+function stxMigrate(X) {
+  const E = X && X.site && X.site.stx; if (!E || typeof E !== 'object' || Array.isArray(E)) return null;
+  const old = Object.keys(E).filter(k => k.charAt(0) !== '@'); if (!old.length) return null;
+  const map = {}, now = {}; for (const sh of buildSheets(X, {})) for (const p of sh.prims) if (p.k === 'tx' && p.tid0) { if (p.tid !== p.tid0) { if (!(p.tid0 in map)) map[p.tid0] = p.tid; } else now[p.tid0] = 1; }
+  return { map, gone: old.filter(k => !(k in map) && !now[k]) };
+}
+/** The records of a plan's site (si.stx) moved as stxMigrate found (an id of today that has a record already keeps it). Returns how many moved or went. */
+function stxMoved(si, M) {
+  const E = si && si.stx; if (!M || !E || typeof E !== 'object') return 0; let n = 0;
+  for (const k of Object.keys(M.map)) if (k in E) { const to = M.map[k]; if (!(to in E)) E[to] = E[k]; delete E[k]; n++; }
+  for (const k of M.gone) if (k in E) { delete E[k]; n++; }
+  if (!Object.keys(E).length) delete si.stx; return n;
 }
 
 /* (beta 7.41, stage 34, item 113, CEF text highlight) the DXF: a highlight is a SOLID on its text's layer, in its colour (true colour, group 420, where the DXF
@@ -873,7 +938,7 @@ function tplW(kind) { const t = TPL && TPL.kit && TPL.kit[kind]; return t && t.w
    turned to north, at the drawing's size; the CEF's own (drawn from 'at' on) kept on no layer: it keeps its room on the drawing, as today,
    and is not written */
 function tplNorth(G, at, base, n, th) {
-  for (let i = at; i < G.p.length; i++) G.p[i] = Object.assign({}, G.p[i], { lay: 'kit' });
+  for (let i = at; i < G.p.length; i++) { const q = Object.assign({}, G.p[i], { lay: 'kit' }); if (G.p[i].rk) rkSet(q, G.p[i].rk); G.p[i] = q; }      /* ((beta 7.57, CEF sheet texts) the N keeps its role: an edit of it is said to have no place here) */
   G.put({ k: 'sym', name: 'CEF NORTH ARROW', p: base, h: th, a: Math.atan2(n[1], n[0]) / D2R - 90, s: '', lay: 'tx', al: 'l', b: false });
 }
 /* the layout of the sheets on a template, in the millimetres of its paper (its sheet's own coordinates): the drawing in its drawing area; the
@@ -894,24 +959,24 @@ function tplFrame(S, G, o) {
   if (o.view) {
     const cx = AREA.x0 + 7.5, cy = AREA.y0 + 8.5, r = 6.5, tx = cx + r + 3, w = textW(o.view, 5) * tplK('CEF VIEW TITLE') * tplW('CEF VIEW TITLE');
     G.ci([cx, cy], r, 'fr'); G.pl([[cx - r - 2.5, cy], [tx + w + 5, cy]], 'fr'); G.pl([[cx + r + 0.4, cy - 0.9], [tx + w + 5, cy - 0.9]], 'fr');
-    kd('CEF VIEW TITLE', () => G.tx([tx, cy + 1.7], o.view, 5, 'tx')); if (o.scale) kd('CEF VIEW SCALE', () => { G.tx([tx, cy - 5.2], 'SCALE:', 2.3, 'tx'); G.tx([tx + 15 * tplK('CEF VIEW SCALE') * tplW('CEF VIEW SCALE'), cy - 5.2], o.scale, 2.3, 'tx'); });
+    rk('v:TITLE', () => kd('CEF VIEW TITLE', () => G.tx([tx, cy + 1.7], o.view, 5, 'tx'))); if (o.scale) kd('CEF VIEW SCALE', () => { rk('v:SCALE_CAP', () => G.tx([tx, cy - 5.2], 'SCALE:', 2.3, 'tx')); rk('v:SCALE', () => G.tx([tx + 15 * tplK('CEF VIEW SCALE') * tplW('CEF VIEW SCALE'), cy - 5.2], o.scale, 2.3, 'tx')); });      /* ((beta 7.57, CEF sheet texts) rk: what each is, as on the app's frame) */
   }
-  if (S.sample) kd('CEF NOTICE', () => G.tx([AREA.x0, AREA.y1 - 3.4], 'SAMPLE DATA - NOT A REAL SITE', 2.6, 'tp', 'l', 0, true));
+  if (S.sample) rk('v:SAMPLE', () => kd('CEF NOTICE', () => G.tx([AREA.x0, AREA.y1 - 3.4], 'SAMPLE DATA - NOT A REAL SITE', 2.6, 'tp', 'l', 0, true)));
 }
 /** The sheets of a sketch laid out for a client's sheet (sd: CefTpl.seed's reading of its CEF template; opt: as buildSheets'). */
 function tplSheets(S, sd, opt) {
   const g = tplGeo(sd), was = [SH, FR, PAN, AREA].map(q => Object.assign({}, q)), k0 = TXK;
   try {
     Object.assign(SH, g.SH); Object.assign(FR, g.FR); Object.assign(PAN, g.PAN); Object.assign(AREA, g.AREA); TPL = sd; TXK = sd.txk || 1; TKIND = '';
-    return tplFit(buildSheets(S, opt), sd);
+    return tplFit(buildSheets(S, opt), sd, S);
   } finally { [SH, FR, PAN, AREA].forEach((q, i) => Object.assign(q, was[i])); TPL = null; TXK = k0; TKIND = ''; }
 }
 /* a page with no scale of its own (the cover, the contents, the legend) larger than the drawing area is made smaller to fit it, and the cover
    stands in its middle; the template's own cover sheet (CEF COVER), when it has one, is the cover: the app writes its fields only. The line
    of who exported at the foot of the drawing area on its right (on the app's sheet it is under the frame), unless the template has a field
    for it (@@EXPORTED_BY@@) */
-function tplFit(out, sd) {
-  const [x0, y0, x1, y1] = sd.DA, m = 2;
+function tplFit(out, sd, S) {
+  const [x0, y0, x1, y1] = sd.DA, m = 2, E = S && S.site && S.site.stx;
   for (const sh of out) {
     const tb = sh.prims.tb, own = sh.name === 'COVER' && sd.cover;
     if (own) { sh.prims = []; sh.images = []; }
@@ -922,7 +987,8 @@ function tplFit(out, sd) {
         sh.prims = xfPrims(sh.prims, f, 0, dx, dy); sh.images = sh.images.map(im => Object.assign({}, im, { x: dx + im.x * f, y: dy + im.y * f, w: im.w * f, h: im.h * f }));
       }
     }
-    if (!own && !sd.has.has('EXPORTED_BY') && sd.foot) { const g = new Gfx(); kd('CEF SMALL', () => g.tx([x1 - m, y0 + m + 0.4], String(sd.foot), 1, 'dm', 'r')); for (const p of g.p) sh.prims.push(p); }
+    if (!own && !sd.has.has('EXPORTED_BY') && sd.foot) { const g = new Gfx(), e = E && E[stxKey(sh.name, 'f:EXPORTED_BY', '')]; kd('CEF SMALL', () => g.tx([x1 - m, y0 + m + 0.4], String(sd.foot), 1, 'dm', 'r'));
+      for (const p of g.p) { if (e && typeof e === 'object') { const hl = []; if (!stxPut(p, e, hl)) continue; for (const q of hl) sh.prims.push(q); } sh.prims.push(p); } }      /* ((beta 7.57, CEF sheet texts) the line of who exported as it was changed on the Sheets) */
     sh.prims.tb = tb;
   }
   return out;
@@ -1064,6 +1130,42 @@ const CefTpl = (() => {
     return { d, S, L, recs, vp, tv, page, u, W, H, DA: boxOf(vp), TA: tv ? boxOf(tv) : null, paper: paperMm, cover, kit, sym, look: lk, style: st(tx.style), bold: st(tx.bold),
       txk: Object.keys(kit).length ? 1 : isFinite(sc) && sc > 0 ? clamp(sc, 0.5, 2) : 1, has, name: String(o.name || lk.name || ''), foot: o.foot || '', vals: o.vals || null };
   }
+  /* (beta 7.57, CEF sheet texts, E3) The owner's scan of 14 Dec: "CEF title-block, cover and frame text edits are lost on export (131 of 321 lost) ... apply
+     stx to the template's field values in CefTpl.write (every field the Sheets view offers)". The Sheets draw the app's own title block; on a template the
+     title block (and a cover of its own) is the template's: what the user changed on a text of the app's goes on the template's text that says the same
+     (tb.ed, by role: frameEdits). A value ('f:NAME') on the field of that name (TPL_ALIAS too; SITE_ID and SITE_NAME: the site line, the ID kept where the
+     retyped line still starts with it, the whole line where one text holds both fields); a caption ('cap:NAME') on the template's own text with the same
+     letters and digits (DWG. No. is DWG NO.; of two DATE captions the one nearest the date's field is the title block's, the other the revisions'):
+     retyped, deleted (a value: its field left blank, its line closed up as an empty one), larger, moved, in a colour, font, bold, italic, underlined, its
+     highlight (a fill) and its shadow (a copy) just before it. An edit with no such text on the template is named in the export's note
+     (write.last.lost), never dropped silently. */
+  const FROLE = { SHEET_NO: 1, DATE: 1, SCALE: 1, LINK: 1, SERIAL: 1, SHEET_TITLE: 1, PLAN_KIND: 1, COORDINATES: 1, PREPARED_BY: 1, CHECKED_BY: 1, APPROVED_BY: 1, COMPANY_NAME: 1, EXPORTED_BY: 1 };
+  const roleOfField = k => { const a = TPL_ALIAS[k] || k; return a === 'PROJECT_TYPE' ? 'f:LINK' : a === 'SITE_ID' || a === 'SITE_NAME' ? 'f:SITE' : FROLE[a] ? 'f:' + a : ''; };
+  const capKey = v => String(v).replace(/\\[A-Za-z][^;\\]*;/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const CAPS = {}; for (const r in FRAME_CAP) { const k = capKey(FRAME_CAP[r]); (CAPS[k] = CAPS[k] || []).push('cap:' + r); }
+  /** the app's captions among a list of records (a sheet's, a block's): Map(record → its role) */
+  function capsIn(recs) {
+    const M = new Map(), dates = [], at = r => [fnum(r, 10, 0), fnum(r, 20, 0)]; let fd = null;
+    for (const r of recs) {
+      const t = typ(r); if (t !== 'TEXT' && t !== 'MTEXT' && t !== 'ATTRIB') continue; const v = textOf(r);
+      if (v.indexOf('@@') >= 0) { if (!fd && /@@DATE@@/.test(v)) fd = at(r); continue; }
+      const L = CAPS[capKey(v)]; if (!L) continue; if (L.length > 1) dates.push(r); else M.set(r, L[0]);
+    }
+    if (dates.length) { const d = r => (fd ? Math.hypot(at(r)[0] - fd[0], at(r)[1] - fd[1]) : 0), near = dates.reduce((a, b) => (d(b) < d(a) ? b : a)); for (const r of dates) M.set(r, r === near ? 'cap:DATE' : 'cap:REV_DATE'); }
+    return M;
+  }
+  /** what fills a sheet's fields (F) with the user's edits of the title block's values (ed: by role): retyped, or blank where deleted; G.site: the site
+      line as retyped (or ''), for a text that holds both SITE_ID and SITE_NAME (fill puts it in place of both) */
+  function edFields(F, ed) {
+    if (!ed) return F; const T = r => { const e = ed[r]; return !e ? null : e.off ? '' : typeof e.t === 'string' && e.t.trim() ? e.t.trim().toUpperCase().slice(0, 200) : null; }, site = T('f:SITE');
+    const G = k => {
+      if (k === 'CEF_SITE') return site == null ? '' : site; const r = roleOfField(k), v = r ? T(r) : null; if (v == null) return F(k); if (r !== 'f:SITE' || v === '') return v;
+      const id = String(F('SITE_ID')).trim(), a = TPL_ALIAS[k] || k, keep = id && (v === id || (v.indexOf(id) === 0 && /^[\s\-_:,]/.test(v.slice(id.length))));
+      return a === 'SITE_ID' ? (keep ? id : '') : keep ? v.slice(id.length).replace(/^[\s\-_:,]+/, '') : v;
+    };
+    if (site != null) G.site = site; return G;
+  }
+  const lostName = (w, sheet) => String(w).slice(0, 60) + ' (' + stxSheet(sheet) + ')';
   /** The DXF of the sheets (tplSheets' on sd's template) made on the template (sd: a fresh reading: it is changed). o.dims: the size in pixels of
       each picture file (as sheetsDXF's); o.fields(sheet's tb) → (field name → its text) (cefFields). Returns the DXF text. */
   function write(sheets, sd, T, o) {
@@ -1080,9 +1182,64 @@ const CefTpl = (() => {
     }
     const kitOf = p => (p.kd && KIT[p.kd]) || null;
     /* (stage 37, item 138) a formatted text's font: its style, added to the template's when it has none by that name */
-    const fxIn = {}, fxStyle = p => { const q = fxSty(p); if (fxIn[q[0]]) return fxIn[q[0]]; const have = [...S.styles].find(x => x.toUpperCase() === q[0].toUpperCase());
+    const fxIn = {}, fxStyle = p => styQ(fxSty(p)), styQ = q => { if (fxIn[q[0]]) return fxIn[q[0]]; const have = [...S.styles].find(x => x.toUpperCase() === q[0].toUpperCase());
       if (!have) toTable('STYLE', [[0, 'STYLE'], [5, H()], [330, tabH('STYLE')], [100, 'AcDbSymbolTableRecord'], [100, 'AcDbTextStyleTableRecord'], [2, q[0]], [70, I(0)], [40, '0.0'], [41, '1.0'], [50, '0.0'], [71, I(0)], [42, '2.5'], [3, q[1]], [4, ''], [1001, 'ACAD'], [1000, q[2]], [1071, I(q[3])]]);
       return (fxIn[q[0]] = have || q[0]); };
+    /* ----- (beta 7.57, CEF sheet texts, E3) a text of the template's title block (or cover) with the user's edit (see edFields above) ----- */
+    const ix = (r, c) => r.findIndex((p, j) => j > 0 && p[0] === c);
+    const mtSet = (r, v) => { const first = r.findIndex((p, i) => i > 0 && (p[0] === 3 || p[0] === 1)), one = ix(r, 1), ch = []; for (let i = 0; i < v.length; i += 250) ch.push(v.slice(i, i + 250)); if (!ch.length) ch.push(''); if (first > 0 && one >= first) r.splice(first, one - first + 1, ...ch.slice(0, -1).map(c => [3, c]), [1, ch[ch.length - 1]]); };
+    const enc = (t, v) => (t === 'MTEXT' ? dxfStr(String(v).replace(/\\/g, '\\\\').replace(/[{}]/g, c => '\\' + c)) : dxfStr(v));      /* (a value as a TEXT or an MTEXT writes it) */
+    const txSet = (r, v) => { if (typ(r) === 'MTEXT') mtSet(r, v); else { const i = ix(r, 1); if (i > 0) r[i] = [1, v]; } };
+    const styBold = nm => { const r = live().find(x => typ(x) === 'STYLE' && String(get(x, 2, '')).toUpperCase() === String(nm || 'STANDARD').toUpperCase()); return !!r && ((parseInt(get(r, 1071, 0), 10) & 0x2000000) !== 0 || /bd|bold|black|heavy/i.test(get(r, 3, '') + ' ' + get(r, 1000, ''))); };
+    const colOf = (hex, aci) => [[62, I(aci)], [420, I(parseInt(hex.slice(1), 16))]];
+    const setCol = (r, hex, aci) => { for (let i = r.length - 1; i > 0; i--) if (r[i][0] === 62 || r[i][0] === 420 || r[i][0] === 430) r.splice(i, 1); const k = ix(r, 8); r.splice(k > 0 ? k + 1 : r.length, 0, ...colOf(hex, aci)); };
+    /* where a text stands in its own space: its point, height, turn (degrees) and its box about the point in its own frame [x0, y0, x1, y1] */
+    const txGeo = r => {
+      const t = typ(r), h = fnum(r, 40, 2.5), L = textOf(r).replace(/\\[A-Za-z][^;\\]*;/g, '').replace(/[{}]/g, '').replace(/%%[uUoO]/g, '').split(/\\P|\n/), w = Math.max(...L.map(q => textW(q, h))) * (t === 'MTEXT' ? 1 : fnum(r, 41, 1) || 1), hh = h * (1 + 1.67 * (L.length - 1));
+      if (t === 'MTEXT') { const a = inum(r, 71, 1), c = (a - 1) % 3, rw = Math.floor((a - 1) / 3), an = fnum(r, 50, NaN);
+        return { p: [fnum(r, 10, 0), fnum(r, 20, 0)], h, a: isFinite(an) ? an : Math.atan2(fnum(r, 21, 0), fnum(r, 11, 1)) / D2R, b: [-w * c / 2, rw === 0 ? -hh : rw === 1 ? -hh / 2 : 0, w - w * c / 2, rw === 0 ? 0 : rw === 1 ? hh / 2 : hh] }; }
+      const hj = inum(r, 72, 0), vj = inum(r, t === 'ATTRIB' ? 74 : 73, 0), al = hj !== 0 || vj !== 0, f = hj === 1 || hj === 4 ? 0.5 : hj === 2 ? 1 : 0, y0 = hj === 4 || vj === 2 ? -h / 2 : vj === 3 ? -h : 0;
+      return { p: al ? [fnum(r, 11, 0), fnum(r, 21, 0)] : [fnum(r, 10, 0), fnum(r, 20, 0)], h, a: fnum(r, 50, 0), b: [-w * f, y0, w - w * f, y0 + h] };
+    };
+    const boxPts = (g, m) => { const c = Math.cos(g.a * D2R), sn = Math.sin(g.a * D2R), x0 = g.b[0] - m, y0 = g.b[1] - m, x1 = g.b[2] + m, y1 = g.b[3] + m; return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([u, v]) => [g.p[0] + u * c - v * sn, g.p[1] + u * sn + v * c]); };
+    /** one text r with its edit e. X: { u: mm a unit of the paper, inv: a move on the sheet into the text's own space (in a block), pre: [record, what goes just before it] } */
+    const edRec = (r, e, X) => {
+      const t = typ(r), mt = t === 'MTEXT', hx = v => (typeof v === 'string' && HL_HEX.test(v) ? v.toUpperCase() : '');
+      const k = +e.k > 0 && +e.k !== 1 ? clamp(+e.k, 0.5, 3) : 1; if (k !== 1) { const i = ix(r, 40); if (i > 0) r[i] = [40, n(parseFloat(r[i][1]) * k)]; }
+      if (Array.isArray(e.d) && isFinite(e.d[0]) && isFinite(e.d[1]) && (+e.d[0] || +e.d[1])) {
+        let dx = +e.d[0] / X.u, dy = +e.d[1] / X.u; if (X.inv) { const M = X.inv; [dx, dy] = [M[0] * dx + M[1] * dy, M[2] * dx + M[3] * dy]; }
+        for (const [a, b] of mt ? [[10, 20]] : [[10, 20], [11, 21]]) { const i = ix(r, a), j = ix(r, b); if (i > 0 && j > 0) { r[i] = [a, n(parseFloat(r[i][1]) + dx)]; r[j] = [b, n(parseFloat(r[j][1]) + dy)]; } }
+      }
+      const fn = e.fnt === 'narrow' || e.fnt === 'times' || e.fnt === 'courier' ? e.fnt : '';
+      if (fn || typeof e.b === 'boolean' || e.it === true) {      /* its font: a style of its own, as an edited text of the app's has (fxSty; plain Arial: CEF) */
+        const q = { fnt: fn, b: typeof e.b === 'boolean' ? e.b : styBold(get(r, 7, 'Standard')), it: e.it === true }, st = styQ(q.fnt || q.it || q.b ? fxSty(q) : ['CEF', 'arial.ttf', 'Arial', 34]);
+        const i = ix(r, 7); if (i > 0) r[i] = [7, st]; else { const j = ix(r, 1); r.splice(j > 0 ? j + 1 : r.length, 0, [7, st]); }
+        if (mt) mtSet(r, textOf(r).replace(/\\[fF][^;]*;/g, ''));      /* (an MTEXT's own font codes would say otherwise) */
+      }
+      const c = hx(e.c); if (c) { setCol(r, c, txAci(c)); if (mt) mtSet(r, textOf(r).replace(/\\[cC]\d+;/g, '')); }
+      if (e.u === true) { const v = textOf(r); if (mt) { if (!/\\L/.test(v)) mtSet(r, '\\L' + v + '\\l'); } else if (!/%%u/i.test(v)) txSet(r, '%%u' + v); }
+      const hl = hx(e.hl), sh = hx(e.sh); if (!hl && !sh) return;
+      const g = txGeo(r), own = get(r, 330), ps = r.some(p => p[0] === 67 && String(p[1]).trim() === '1'), ly = get(r, 8, '0'), pre = [];
+      if (hl) { const P = boxPts(g, 0.25 * g.h); pre.push([[0, 'SOLID'], [5, H()], [330, own], [100, 'AcDbEntity'], ...(ps ? [[67, I(1)]] : []), [8, ly], ...colOf(hl, hlAci(hl)), [100, 'AcDbTrace'], [10, n(P[0][0])], [20, n(P[0][1])], [30, '0.0'], [11, n(P[1][0])], [21, n(P[1][1])], [31, '0.0'], [12, n(P[3][0])], [22, n(P[3][1])], [32, '0.0'], [13, n(P[2][0])], [23, n(P[2][1])], [33, '0.0']]); }
+      if (sh) {      /* its shadow: a copy of it in the shadow's colour, 0.08 of its height down and to the right (an attribute's as a TEXT) */
+        const d = 0.08 * g.h, ca = Math.cos(g.a * D2R), sa = Math.sin(g.a * D2R), dx = d * (ca + sa), dy = d * (sa - ca); let x = strip(r, true);
+        if (t === 'ATTRIB') { const k2 = x.findIndex(p => p[0] === 100 && p[1] === 'AcDbAttribute'), vj = get(x, 74); if (k2 > 0) x = x.slice(0, k2); x[0] = [0, 'TEXT']; x.push([100, 'AcDbText']); if (vj != null) x.push([73, vj]); }
+        x[ix(x, 5)] = [5, H()]; for (const [a, b] of mt ? [[10, 20]] : [[10, 20], [11, 21]]) { const i = ix(x, a), j = ix(x, b); if (i > 0 && j > 0) { x[i] = [a, n(parseFloat(x[i][1]) + dx)]; x[j] = [b, n(parseFloat(x[j][1]) + dy)]; } }
+        setCol(x, sh, txAci(sh)); if (mt) mtSet(x, textOf(x).replace(/\\[cC]\d+;/g, '')); pre.push(x);
+      }
+      X.pre.push([r, pre]);
+    };
+    /** the roles of a record of the template (its fields; a caption of the app's: caps), before its fields are filled */
+    const rolesIn = (r, caps) => { const R = []; if (isText(r) && typ(r) !== 'ATTDEF') for (const m of textOf(r).matchAll(TOK)) { const q = roleOfField(m[1]); if (q && !R.includes(q)) R.push(q); } const c = caps && caps.get(r); if (c) R.push(c); return R; };
+    /** the edits of a record's roles put on it (once its fields are filled); X.used: the roles that found their text */
+    const edAll = (r, R, X) => { for (const role of R) { const e = X.ed[role]; if (!e) continue; X.used.add(role); if (role.slice(0, 4) === 'cap:') { if (e.off) { txSet(r, ''); continue; } if (typeof e.t === 'string' && e.t.trim()) txSet(r, enc(typ(r), e.t.trim().toUpperCase().slice(0, 200))); } else if (e.off) continue; edRec(r, e, X); } };
+    /** what goes before a record (its highlight, its shadow) put in its list; an attribute's before its insert, in the insert's space */
+    const putPre = (list, pre) => { for (const [r, add] of pre) { let at = list.indexOf(r); if (at < 0 || !add.length) continue; if (typ(r) === 'ATTRIB') { while (at > 0 && typ(list[at]) !== 'INSERT') at--; const ow = get(list[at], 330); for (const a of add) { const i = ix(a, 330); if (i > 0) a[i] = [330, ow]; } } list.splice(at, 0, ...add); } };
+    /** a move on the sheet into the space of the block an insert puts down (its turn and scale undone), after M (the space it is in) */
+    const invIn = (r, M) => { const a = fnum(r, 50, 0) * D2R, sx = fnum(r, 41, 1) || 1, sy = fnum(r, 42, 1) || 1, c = Math.cos(a), sn = Math.sin(a), L = [c / sx, sn / sx, -sn / sy, c / sy]; return M ? [L[0] * M[0] + L[1] * M[2], L[0] * M[1] + L[1] * M[3], L[2] * M[0] + L[3] * M[2], L[2] * M[1] + L[3] * M[3]] : L; };
+    const bcap = new Map(), capsOf = nm => { if (!bcap.has(nm)) { const b = S.blocks.get(nm); bcap.set(nm, b ? capsIn(b.ents) : new Map()); } return bcap.get(nm); };
+    const capBlock = (nm, X) => !!X && [...capsOf(nm).values()].some(r => X.ed[r]);      /* (a block with a caption this sheet changes: copied for it, as one with fields) */
+    const lost = [];
     /* ----- layers: the CEF's (the template's own when it has one by that name: its kit; or the template's layer its look puts one on), else
        added at the look's line weights or the CEF's own ----- */
     const layU = new Map(); for (const r of TS) if (typ(r) === 'LAYER') layU.set(String(get(r, 2, '')).toUpperCase(), r);
@@ -1195,11 +1352,11 @@ const CefTpl = (() => {
     const flds = o.fields || (() => () => '');
     const said = (r, F) => { const m = ONE.exec(textOf(r)); return !!m && String(F(m[1])).trim() === ''; };      /* (beta 7.21, CEF site details) a line that is a field alone and says nothing here */
     let tok = 0, shut = 0; const fill = (r, F) => {      /* a record's fields filled: TEXT and attributes as plain text, MTEXT with its own codes escaped */
-      if (!isText(r)) return; const t = typ(r), s0 = textOf(r); if (s0.indexOf('@@') < 0) return;
-      const s1 = s0.replace(TOK, (m, kk) => { tok++; const v = F(kk); return t === 'MTEXT' ? dxfStr(String(v).replace(/\\/g, '\\\\').replace(/[{}]/g, c => '\\' + c)) : dxfStr(v); });
+      if (!isText(r)) return; const t = typ(r); let s0 = textOf(r); if (s0.indexOf('@@') < 0) return;
+      if (F.site != null) s0 = s0.replace(/@@SITE_ID@@[^@]*@@SITE_NAME@@|@@SITE_NAME@@[^@]*@@SITE_ID@@/g, () => { tok++; return '@@CEF_SITE@@'; });      /* ((beta 7.57, E3) the site line as retyped, in place of both) */
+      const s1 = s0.replace(TOK, (m, kk) => { tok++; return enc(t, F(kk)); });
       if (t !== 'MTEXT') { for (const p of r) if (p[0] === 1) { p[1] = s1; break; } return; }
-      const first = r.findIndex((p, i) => i > 0 && (p[0] === 3 || p[0] === 1)), one = r.findIndex((p, i) => i > 0 && p[0] === 1), ch = []; for (let i = 0; i < s1.length; i += 250) ch.push(s1.slice(i, i + 250)); if (!ch.length) ch.push('');
-      if (first > 0 && one >= first) r.splice(first, one - first + 1, ...ch.slice(0, -1).map(c => [3, c]), [1, ch[ch.length - 1]]);
+      mtSet(r, s1);
       /* (beta 7.15, CEF template kit) a field's box (its width, 41) is its room: a longer value is made smaller to fit it (to half its height
          at most), as the CEF's own frame fits its values */
       const ln = s1.replace(/\\[A-Za-z][^;\\]*;/g, '').replace(/\\P/g, '\n').split('\n'), w = fnum(r.slice(Math.max(0, r.findIndex(p => p[0] === 100 && p[1] === 'AcDbMText'))), 41, 0), h0 = fnum(r, 40, 2.5);
@@ -1207,14 +1364,16 @@ const CefTpl = (() => {
     };
     /* a block of the template's sheet that holds fields: a copy of it for each sheet (its fields say that sheet's) */
     const fieldBlocks = new Set(); for (const [nm, b] of S.blocks) if (!/^\*(Model|Paper)_Space/i.test(nm) && fieldsIn(S, b.ents).size) fieldBlocks.add(nm);
-    const copyBlock = (nm, i, F, memo) => {
+    const copyBlock = (nm, i, F, memo, X0) => {
       if (memo.has(nm)) return memo.get(nm); const b = S.blocks.get(nm), br = S.brByName.get(nm); if (!b || !br || !b.end) return nm;
       let nn = /^\*/.test(nm) ? '*U' + (9000 + i * 100 + memo.size) : (nm + '_CEF' + (i + 1)).slice(0, 255); while (S.blocks.has(nn) || bU.has(nn.toUpperCase())) nn += 'X'; bU.add(nn.toUpperCase()); memo.set(nm, nn);
       const map = new Map(); for (const r of [br, b.begin, ...b.ents, b.end]) { const h = get(r, 5); if (h) map.set(h, H()); }
       const cp = r => remap(strip(r), map), nBR = cp(br), nB = cp(b.begin), nE = b.ents.map(cp), nEnd = cp(b.end);
       setIn(nBR, 'AcDbBlockTableRecord', 2, nn); setIn(nB, 'AcDbBlockBegin', 2, nn); setIn(nB, 'AcDbBlockBegin', 3, nn); { const x = strip(nBR, true); nBR.length = 0; nBR.push(...x); }      /* (its groups out: no insert of the template's is its) */
       shut += closeUp(S, nE, r => said(r, F), sd.u);      /* (beta 7.21, CEF site details) its empty lines closed up */
-      for (const r of nE) { fill(r, F); if (typ(r) === 'INSERT' && fieldBlocks.has(get(r, 2))) setIn(r, 'AcDbBlockReference', 2, copyBlock(get(r, 2), i, F, memo)); imageCopy(r); }
+      const X = X0 ? Object.assign({}, X0, { pre: [] }) : null, cq = X ? capsIn(nE) : null;      /* ((beta 7.57, E3) X0: the sheet's edits, X0.inv into this block's space) */
+      for (const r of nE) { const R = X ? rolesIn(r, cq) : null; fill(r, F); if (R && R.length) edAll(r, R, X); if (typ(r) === 'INSERT' && (fieldBlocks.has(get(r, 2)) || capBlock(get(r, 2), X))) setIn(r, 'AcDbBlockReference', 2, copyBlock(get(r, 2), i, F, memo, X && Object.assign({}, X, { inv: invIn(r, X.inv) }))); imageCopy(r); }
+      if (X) putPre(nE, X.pre);
       toTable('BLOCK_RECORD', nBR); BS2.push(nB, ...nE, nEnd); return nn;
     };
     function imageCopy(r) {      /* a copied picture (a logo of the template): a reactor of its own on its picture file */
@@ -1243,15 +1402,19 @@ const CefTpl = (() => {
       const TT = q.own ? COV : MAIN, first = i === 0, br = first ? P.brh : H(), lh = first ? get(P.rec, 5) : H(), name = sheetName(q.sh, i), map = new Map([[TT.br, br], [TT.h, lh], ['PAGEVP', H()]]);
       for (const r of TT.recs) { const h = get(r, 5); if (h && !map.has(h)) map.set(h, H()); }
       /* its records: the template's sheet with new handles, its fields this sheet's; on the paper space they are in ENTITIES and say so (67) */
-      const F = flds(q.sh.prims.tb || {}), memo = new Map(), recs = TT.recs.map(r => { let x = remap(strip(r), map); if (first) { if (!x.some(p => p[0] === 67)) { const k1 = x.findIndex(p => p[0] === 100 && p[1] === 'AcDbEntity'); x.splice(k1 + 1, 0, [67, I(1)]); } } else x = x.filter(p => p[0] !== 67); return x; });
+      const tb = q.sh.prims.tb || {}, ed = tb.ed || null, F = edFields(flds(tb), ed), X = ed ? { ed, u: sd.u, inv: null, pre: [], used: new Set() } : null, memo = new Map(), recs = TT.recs.map(r => { let x = remap(strip(r), map); if (first) { if (!x.some(p => p[0] === 67)) { const k1 = x.findIndex(p => p[0] === 100 && p[1] === 'AcDbEntity'); x.splice(k1 + 1, 0, [67, I(1)]); } } else x = x.filter(p => p[0] !== 67); return x; });
       { let ins = null; for (const r of recs) { const t = typ(r); if (t === 'INSERT') ins = get(r, 5); else if (t === 'ATTRIB' && ins) { const k1 = r.findIndex((p, j) => j > 0 && p[0] === 330); if (k1 > 0) r[k1][1] = ins; } else if (t !== 'SEQEND') ins = null; } }      /* (an attribute belongs to the insert before it: some programs name the sheet as its owner) */
       const logos = logoBoxes(recs).filter(q2 => LOGOS[q2.key] && LOGOS[q2.key].px > 0 && LOGOS[q2.key].py > 0), inBox = r => logos.some(q2 => { const x = fnum(r, 10, NaN), y = fnum(r, 20, NaN); return x >= q2.box[0] && x <= q2.box[2] && y >= q2.box[1] && y <= q2.box[3]; });
       shut += closeUp(S, recs, r => (isText(r) && inBox(r)) || said(r, F), sd.u);      /* (beta 7.21, CEF site details) the lines of the title block with nothing to say left out, the others closed up */
+      const cp = X ? capsIn(recs) : null;
       for (const r of recs) {
         if (isText(r) && inBox(r) && /@@\w+@@/.test(textOf(r))) { fill(r, () => ''); continue; }
-        fill(r, F); if (typ(r) === 'INSERT' && fieldBlocks.has(get(r, 2))) setIn(r, 'AcDbBlockReference', 2, copyBlock(get(r, 2), i, F, memo)); imageCopy(r);
+        const R = X ? rolesIn(r, cp) : null; fill(r, F); if (R && R.length) edAll(r, R, X);      /* ((beta 7.57, E3) the user's edits of the title block) */
+        if (typ(r) === 'INSERT' && (fieldBlocks.has(get(r, 2)) || capBlock(get(r, 2), X))) setIn(r, 'AcDbBlockReference', 2, copyBlock(get(r, 2), i, F, memo, X && Object.assign({}, X, { inv: invIn(r, null) }))); imageCopy(r);
         if (!first && typ(r) === 'VIEWPORT') { setIn(r, 'AcDbViewport', 68, I(0)); setIn(r, 'AcDbViewport', 69, I(0)); }      /* (a sheet not open: its viewports' status and number 0, as AutoCAD writes them and the app's frame's DXF has them) */
       }
+      if (X) { putPre(recs, X.pre); for (const role in ed) if (!X.used.has(role)) lost.push(lostName(ed[role].w0 || role, q.sh.name)); }      /* ((beta 7.57, E3) an edit the template has no text for: said) */
+      if (!q.own) for (const p of q.sh.prims) if (p.k === 'tx' && p.lay === 'kit' && p.sx) lost.push(lostName(p.t0 || p.s, q.sh.name));      /* (the N of the template's own north arrow) */
       for (const q2 of logos) {      /* the logo, as large as its box allows, in the middle of it */
         const lg = LOGOS[q2.key], bw = q2.box[2] - q2.box[0], bh = q2.box[3] - q2.box[1], f = Math.min(bw / lg.px, bh / lg.py), w = lg.px * f, h = lg.py * f;
         recs.push(picture(lg.file, lg.px, lg.py, q2.box[0] + (bw - w) / 2, q2.box[1] + (bh - h) / 2, w, h, br, lay('ph'), first));
@@ -1299,7 +1462,7 @@ const CefTpl = (() => {
     const act = live().find(r => typ(r) === 'VPORT' && /^\*ACTIVE$/i.test(String(get(r, 2, ''))));
     if (act) { const asp = fnum(act, 41, 0) > 0.05 && fnum(act, 41, 0) < 20 ? fnum(act, 41, 0) : 1.6; for (const [c, v] of [[12, n((x0 + x1) / 2)], [22, n(y1 / 2)], [40, n(Math.max(y1, (x1 - x0) / asp, 1) * 1.06)], [16, '0.0'], [26, '0.0'], [36, '1.0'], [17, '0.0'], [27, '0.0'], [37, '0.0'], [51, '0.0']]) { const i = act.findIndex(p => p[0] === c); if (i > 0) act[i] = [c, v]; } }
     d.index(); const log = T.clean(d);
-    write.last = { sheets: place.length, fields: tok, closed: shut, pictures: imgs.length, logos: [...defs.keys()].filter(f => /^logos\//.test(f)).length, groups: groups.size, clean: log };
+    write.last = { sheets: place.length, fields: tok, closed: shut, pictures: imgs.length, logos: [...defs.keys()].filter(f => /^logos\//.test(f)).length, groups: groups.size, clean: log, lost };      /* ((beta 7.57, E3) lost: the texts changed on the Sheets this template has no place for, "WORDS (SHEET)") */
     return d.text();
   }
   return { seed, write, sheetRecs, lookOf };

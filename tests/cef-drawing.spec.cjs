@@ -363,7 +363,7 @@ for (const [dev, vp] of [['phone', { width: 412, height: 915, touch: true }], ['
     await shot(page, `114-${dev}-sheet-name-moved`);
     /* a text of the sheet: the drawing title in the generic title block (ISOMETRIC DETAIL: the view's title has the same words, another id) */
     const T = await fr.evaluate(() => { const i = SHN.findIndex((s) => s.name === 'ISOMETRIC'), p = SHN[i].prims.find((q) => q.k === 'tx' && q.s === 'ISOMETRIC DETAIL' && q.tid), Q = txPoly(p, 0), c = [0, 1].map((k) => Q.reduce((s, q) => s + q[k], 0) / 4), y = -c[1] + i * (SH.H + SPGAP); VB.sheets = { x: c[0] - 40, y: y - 30, w: 80, h: 60 }; applyVB('sheets'); return { id: p.tid, x: c[0], y, n: SHN[i].prims.filter((q) => q.k === 'tx' && q.s === 'ISOMETRIC DETAIL').length }; });      /* (n: the title and the title block's) */
-    assert.equal(T.id, 'ISOMETRIC|ISOMETRIC DETAIL|1');
+    assert.equal(T.id, '@ISOMETRIC|f:SHEET_TITLE|ISOMETRIC DETAIL');      /* ((beta 7.57, CEF sheet texts) by what it is: the title block's sheet title) */
     await G41.tap(page, vp, await P(T.x, T.y)); await page.waitForTimeout(400);
     assert.deepEqual(await fr.evaluate(() => [sel.k, sel.id]), ['stx', T.id], 'the title picked');
     await fr.fill('#panel input[data-k="stx.t"]', 'SAMPLE ISO TITLE'); await page.waitForTimeout(600);
