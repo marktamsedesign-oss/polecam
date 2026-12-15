@@ -175,16 +175,19 @@ async def main():
             check('P9 round 2 arrives (the Team mailbox\'s Check brings it in): CC-1006 open again with Juan’s note; the found item is on the list', f'brought in: 1 fix from Juan for “{PROJ}”' in tb and 'Pole CC-1006' in bt and 'Round 2' in bt and 'Converge' in bt and any(x['kind'] == 'found' for x in L['items']), (tb, bt[:300]))
             await setrec(B, 'CC-1006', {'boq': {'owner': 'Converge'}}); await W(B, 300); await fxclick(B, 'done')
             bt = await body(B)
-            # (beta 7.8: all done, the fix list says so and offers Sync now. Beta 7.57: Sync no longer sends a field partner's work by
-            # itself: it says what is not sent yet, and the answers go with Send to coordinator. The fix list's own words ("They go to Juan
-            # at your next Sync") are not checked here: see the notes of the 7.57 test update)
-            check('P10 all checked: All 8 done (with its Sync now button)', 'All 8 done' in bt and await B.is_visible('#fxBody [data-fx="sync"]'), bt[:200])
-            await fxclick(B, 'sync'); t0 = time.time()
+            # (beta 7.8: all done, the fix list says so and offered Sync now. Beta 7.57: Sync no longer sends a field partner's work by
+            # itself (it says what is not sent yet); the card says the answers go when the project is sent, and its button, Send to Juan,
+            # opens the Send screen: the whole project, with the answers)
+            check('P10 all checked: All 8 done; they go to Juan when the project is sent, with its Send to Juan button (no Sync now)',
+                  'All 8 done' in bt and 'They go to Juan when you send the project' in bt and await B.is_visible('#fxBody [data-fx="send"]') and 'Send to Juan' in await txt(B, '#fxBody [data-fx="send"]')
+                  and not await B.locator('#fxBody [data-fx="sync"]').count(), bt[:300])
+            await B.evaluate("document.getElementById('syncBtn').click()"); await W(B, 300); t0 = time.time()  # (the top bar's Sync, the fix list left open)
             while time.time() - t0 < 60 and await B.evaluate("document.getElementById('syncBtn').classList.contains('spin')"): await W(B, 150)
             tb = await toast(B)
             check('P11 Sync sends nothing by itself: it says Pedro\'s work is not sent yet (Projects → Send to Juan)', f'not sent yet: your work on “{PROJ}” (Projects → Send to Juan)' in tb and not [o for o in await mbx(B, 'out') if o['kind'] == 'update' and o['n'] == 3], tb)
-            await close_sheets(B); await B.click('#projectBtn'); await W(B, 400); await send_sheet(B); sg = await send_go(B, 40000)
-            check('P12 Send to coordinator sends them: update 3, the whole project, with the answers', sg.get('done') and 'Sent to Juan' in sg['line'] and [o['n'] for o in await mbx(B, 'out') if o['kind'] == 'update'][:1] == [3], (sg.get('line'), await mbx(B, 'out')))
+            await fxclick(B, 'send'); await W(B, 500); si = await txt(B, '#mbxSendInfo') if await B.is_visible('#mbxSendInfo') else ''; sg = await send_go(B, 40000)
+            check('P12 Send to Juan on the fix list opens the Send screen (the whole project, with the fix answers) and sends them: update 3',
+                  'The whole project goes to Juan' in si and 'fix answers' in si and sg.get('done') and 'Sent to Juan' in sg['line'] and [o['n'] for o in await mbx(B, 'out') if o['kind'] == 'update'][:1] == [3], (si, sg.get('line'), await mbx(B, 'out')))
             # ---------- Juan checks and accepts (beta 7.57: update 3 waits; Juan opens it from Projects with Replace, the answers with it)
             tA, _ = await sync_now(A); await projects(A); j, _ = await dl(A, card=True, ms=40000, choose='Replace')
             rows = await A.eval_on_selector_all('#curTeam .fx-rv', "(d) => d.map((x) => x.textContent)")
