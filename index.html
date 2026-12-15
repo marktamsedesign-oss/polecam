@@ -1992,6 +1992,23 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
 :root[data-theme="dark"] .leaflet-control-attribution{background:rgba(10,18,32,.8);color:var(--muted)}
 :root[data-theme="dark"] .leaflet-control-attribution a{color:var(--accent)}
 :root[data-theme="dark"] .leaflet-popup-content-wrapper,:root[data-theme="dark"] .leaflet-popup-tip{background:var(--surface);color:var(--ink)}
+/* (B7, text size and tap targets) The field screens: the map's top bar, strip and bottom bar, Projects, New project, the profile, Records, Find,
+   the visit card and a record's defects (#defBox, the defect panel in it). No text under 13px at the default size (Normal: 13px times the
+   size chosen, so Small and Very small still make it smaller) and every button and chip at least 44px tall. The Drawing, the plan previews,
+   the Globe and the splicing and CEF editors keep their own sizes. (The map's own credits line stays as the map draws it.) */
+#topbar .brand small,#topbar .badge,#mapSummary .stats span,
+#projects .badge,.tmstate,.tmopen,.task .tl,.tmsub.tl,.tmprog,.tmtoggle b,.pf-hb,.task .ts,.task .tp,
+:is(#projects,#newProj,#profile,#list,#find) details.more>summary,:is(#projects,#newProj,#profile,#list,#find,#defBox) details.help>summary,
+.sitefields>b,.sitefields .sf span,:is(#profile,#newProj,#projects,#list,#find) .group h3:not(.tmname),#defBox h3,
+.stat span,.lfold .lc,:is(#list,#find,#defBox,#visitCard,#projects) .tag,.findlist span,
+.frow > .lbl,:is(#defBox,#visitCard,#list,#projects) .pill,.defcard .s,.timeline,.vc-t span{font-size:calc(13px * var(--fs))}
+.navbtn{font-size:min(calc(13px * var(--fs)), 17px)} /* (at the largest size no bigger than before: five labels fit a 360px phone) */
+#topbar button.brand{min-height:44px;justify-content:center}
+#projectBtn{height:44px}
+.tmprog,.tmlisthead .tmtoggle,.pf-hb,.tmtool,.tmfil .chip.small,.listtools select,.defcard .acts .btn{min-height:44px}
+.tmtools .tmtool,.taskcard .tmtools .tmtool{width:44px;height:44px}
+#projects .pf-ct,#projects .pf-here,#projects .pf-chev{font-size:calc(13px * var(--fs))}#projects .pf-more{width:44px;height:44px}#projects .pf-bar button{min-height:44px} /* (beta 7.57's folders, on a phone) */
+:is(#newProj,#projects,#profile,#list,#find,#defBox,#visitCard) :is(.chip.small,.btn.sm,.btn.small){min-height:44px}
 </style>
 <link rel="stylesheet" href="vendor/globe/globe.css"><!-- (beta 7.51, Globe) the table-top plan on a computer: after the page's own styles, so its computer layout holds -->
 </head>
@@ -3191,7 +3208,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <p class="hint" style="margin:0"><b style="color:var(--ink)" id="aboutVer">G-eSAA</b> · Geo electronic Survey, Audit &amp; Acceptance — digital from the field (formerly PoleCam)<br>Map data © OpenStreetMap contributors (ODbL) · Satellite imagery © Esri (online only) · Offline map packs from Protomaps · OCR by Tesseract.<br>© MarkT. All rights reserved.</p>
       <p class="hint" id="policyInfo" style="margin:0"></p>
       <label class="check"><input type="checkbox" id="setShowHelp"><span>Keep the help text on every screen open</span></label>
-      <label class="field">Text size<select id="setTextSize"><option value="0.8">Very small</option><option value="0.9">Small (default)</option><option value="1">Normal</option><option value="1.15">Large</option><option value="1.3">Extra large</option><option value="1.45">Largest</option></select></label>
+      <label class="field">Text size<select id="setTextSize"><option value="0.8">Very small</option><option value="0.9">Small</option><option value="1">Normal (default)</option><option value="1.15">Large</option><option value="1.3">Extra large</option><option value="1.45">Largest</option></select></label>
       <label class="field" id="setThemeRow">Theme<select id="setTheme"><option value="light">Light (default)</option><option value="dark">Dark</option><option value="auto">Same as the phone</option></select></label>
     </div>
   </div>

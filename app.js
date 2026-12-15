@@ -303,6 +303,7 @@
   S.exp = { ...DEF.exp, ...(S.exp || {}) };
   if (S_NEW && PL_NEW_ON_STD) S.exp.dxfLabels = PL_STD.dxfLabels; // beta 6.7 (UX step 4): a new install on the company standard
   if (S_NEW) S.plNotice = 1; // beta 6.7 (UX step 4): it never had Plan settings and Drawing style: no "now one screen" note
+  if (!S_NEW && S.textScale == null) S.textScale = 0.9; // (B7) a new install starts at Normal (1.0); a phone updated from an earlier version keeps the Small it showed
   // beta 6.4: the Address stamp field (road, barangay, city from the road pack): on for those who had every field on (as they came); a
   // choice of one's own (some fields off) is kept as it was, Address off: it is one tap away in Settings and Export
   if (!S.v64addr) { const f = S.exp.stampFields; if (Array.isArray(f) && !f.includes('addr') && ['id', 'coords', 'utm', 'time', 'by', 'project'].every((k) => f.includes(k))) S.exp.stampFields = DEF.exp.stampFields.slice(); S.v64addr = 1; }
@@ -1099,7 +1100,7 @@
   setupHelp();
   document.querySelectorAll('details.help').forEach((d) => { d.open = !!S.showHelp; }); // beta 6.7 (UX step 4): the ⓘ written in the page (Plan style's) follow Settings › Show help too
   // v2.18: text is Small unless another size was chosen; Very small added
-  const applyTextSize = () => { const v = [0.8, 0.9, 1, 1.15, 1.3, 1.45].includes(+S.textScale) ? +S.textScale : 0.9; document.documentElement.style.setProperty('--fs', String(v)); $('setTextSize').value = String(v); };
+  const applyTextSize = () => { const v = [0.8, 0.9, 1, 1.15, 1.3, 1.45].includes(+S.textScale) ? +S.textScale : 1; document.documentElement.style.setProperty('--fs', String(v)); $('setTextSize').value = String(v); }; // (B7) Normal (1.0) unless a size is chosen
   applyTextSize();
   $('setTextSize').addEventListener('change', () => { S.textScale = +$('setTextSize').value; persist(); applyTextSize(); if (typeof map !== 'undefined' && map) setTimeout(() => map.invalidateSize(), 50); });
   /* (beta 7.16, Theme) Settings › Theme: Light (the default), Dark, or Same as the phone (auto: Dark while the phone is in dark mode); kept on the phone

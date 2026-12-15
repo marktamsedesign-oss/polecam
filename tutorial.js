@@ -526,13 +526,13 @@
         { t: 'Confirm with **Delete project**, or **Keep**. Make a backup or share it first if you still need it.', when: 'The question shows after Delete.' },
         { t: 'A **completed** project is deleted the same way: no admin\'s approval is needed.' },
       ] },
-    { id: 'fieldsettings', aud: 'user', cat: 'Settings', title: 'Camera and other settings', kw: 'settings camera id scan orientation button position left right sharpness exports stamps text size help address stamp lat-long road barangay city photo files same stamp geotag stamp caption band',
+    { id: 'fieldsettings', aud: 'user', cat: 'Settings', title: 'Camera and other settings', kw: 'settings camera id scan orientation button position left right sharpness exports stamps text size bigger text normal small large help address stamp lat-long road barangay city photo files same stamp geotag stamp caption band',
       steps: [
         { t: 'Settings → **Camera**: scan the ID after each photo, the live ID reader, which way pole IDs run, the camera button position (right, center or left hand) and the photo sharpness.', go: 'settings', hl: '#goCamera' },
         { t: 'Settings → **Exports and files**: photo sizes and stamps (ID and type, lat/long, **address** from the road pack: road, barangay, city; UTM, time, by, project), KMZ, PDF and DXF defaults, where files are saved.', go: 'settings', hl: '#goExports' },
         { t: 'Export → **Photos with their locations** (and Settings → Exports and files) → **Same stamp on the plan\'s photos** (off at first): the plan\'s photos (the photos beside the plan DXF, its PDF and the One PDF) get the caption band of this ZIP, with the fields picked under More options (ID and type, lat / long, address, UTM, date and time, taken by, project), instead of Plan style\'s lat, long and address. It works with **Stamp on the photo files** on. Plan style → Photos → **Stamp on the plan\'s photos** then says *Using the geotag photo stamp instead*. The ZIP\'s own photos stay as they are.', go: 'export', hl: '#setStampPlan' },
         { t: 'In the camera, **0.5×** shows when the phone lets the app use its ultra-wide lens; many phones give a web app 1× and up only.' },
-        { t: 'At the bottom of Settings: **Text size**, the **Theme** (Light, Dark or Same as the phone), and keep the help text open on every screen.', go: 'settings' },
+        { t: 'At the bottom of Settings: **Text size** (**Normal** to start with; Small fits more on the screen, Large and up are easier to read in the sun), the **Theme** (Light, Dark or Same as the phone), and keep the help text open on every screen.', go: 'settings' },
       ] },
     // (beta 7.16, Theme) the owner: "Dark mode or Light mode on the theme."
     { id: 'theme', aud: 'user', cat: 'Settings', title: 'Theme: light or dark', kw: 'theme dark mode light mode night mode dark theme light theme black background white background colour color scheme look appearance same as the phone screen bright sun eyes',
