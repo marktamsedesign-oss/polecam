@@ -198,6 +198,20 @@ test('Tidy: a pole\'s number is an item of its own in its block; placed by hand,
   }
 });
 
+test('(beta 7.57, Tidy label turn) a pole\'s label turned (-90, 9) prints turned in Standard and Tidy (the DXF, the PDF\'s display list); one moved but not turned: along its street', () => {
+  // (the owner, 14 Dec: Tidy printed a turned label block along its street; tests/regression/tidy-label-turn.test.cjs checks the PDF itself and a tilted street)
+  for (const v of [{}, { labels: 'tidy' }]) {
+    const r0 = T.build(SEED_SQ, madeUpJob(v)), a5 = +(+by(r0.report.movable, 'lbl:s5').box[4]).toFixed(3);
+    const r = T.build(SEED_SQ, madeUpJob({ ...v, lblPin: { s3: [6, 14, -90], s8: [-16, 4, 9], s5: [5, 12, a5] } })), M = r.report.movable, E = entsOf(r.text), L = PDF.planList(r.text, r.report);
+    for (const [id, a] of [['lbl:s3', 90], ['lbl:s8', 9], ['lbl:s5', a5]]) { // (-90 reads upright: 90)
+      const m = by(M, id), i = M.indexOf(m); near(angle(m.box[4] - a), 0, 0.01, `${JSON.stringify(v)} ${id}: at ${a}`);
+      const tx = m.handles.map((h) => E.get(h)).filter((e) => /^(TEXT|MTEXT)$/.test(e.type)); assert.ok(tx.length >= 3, `${id}: its texts`);
+      for (const e of tx) near(angle((e.type === 'MTEXT' && g1(e, 11) != null ? Math.atan2(+g1(e, 21), +g1(e, 11)) * 180 / Math.PI : +(g1(e, 50) || 0)) - a), 0, 0.01, `${JSON.stringify(v)} ${id}: "${e.text}" in the DXF`);
+      for (let k = 0; k < L.own.length; k++) if (L.own[k] === i && L.items[4 * k] === 3) { const t = L.texts[L.items[4 * k + 1]]; near(angle(Math.atan2(t.m[1], t.m[0]) * 180 / Math.PI - a), 0, 0.01, `${JSON.stringify(v)} ${id}: "${t.s}" in the display list`); }
+    }
+  }
+});
+
 test('a cable label\'s arrow points where tip puts it along its line (spanPts, span[0] → span[1])', () => {
   const r0 = T.build(SEED_SQ, madeUpJob({})), cab = r0.report.movable.find((m) => m.kind === 'cable');
   assert.ok(cab.spanPts && cab.spanPts.length >= 2 && !cab.tip, 'its line on its span; no arrow');

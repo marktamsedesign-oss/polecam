@@ -3917,6 +3917,21 @@
       for (const s of spans) { const P = byId.get(String(s.ia)), Q = byId.get(String(s.ib)); if (!P || !Q || !P.A || !Q.A) continue; const k = K2(s.ia, s.ib); take(linesOf(s, laneInfo.get(k)), P, Q, s.ia, s.ib); }
       for (const [k, li] of laneInfo) { if (spanKeys.has(k)) continue; const P = byId.get(li.a), Q = byId.get(li.b); if (P && Q && P.A && Q.A) take(linesOf(null, li), P, Q, li.a, li.b); }
       return out; };
+    /* (beta 7.57, Tidy label turn) The owner (14 Dec): "a user turns a pole's label block … and the screen shows it turned. The exported plan PDF (and DXF) prints
+       it along the road instead": with Tidy labels a pin's place was taken and its angle dropped. tidyWay: the way a Tidy pole block reads where the plan turns
+       it (tidyPlace, as before: angS, its street's way, the one along its cable first, else its cable's, reading upright; own: along it where it runs within
+       BLK_TILT of level or of upright, else level; sure: not from p.fw, which is set after the pins are taken). angOff: two angles apart, degrees (0–180).
+       A block placed by hand whose angle kept is not its own way (the app keeps the angle an item has when it is let go: one only moved keeps its own way,
+       to 3 decimals) is turned by hand: drawn at that angle, reading upright as Standard's stack (readable). One not turned: along its road as before, byte
+       for byte. */
+    const angOff = (a, b) => Math.abs((((a - b) % 360) + 540) % 360 - 180);
+    const tidyWay = (p) => {
+      const Q = (nb.get(p) || []).filter((q) => q.A || q.dp), up0 = Q.length ? Q.slice().sort((a, b) => hd(a) - hd(b))[0] : null;
+      let d0 = up0 ? unit(p.A || p.dp, up0.A || up0.dp) : p.near ? p.near.dir : p.fw || [1, 0]; if (!(Math.hypot(d0[0], d0[1]) > 0.5)) d0 = [1, 0];
+      { const sr = R.roads.length ? nearestRoad(R.roads, p.dp, 20, d0) : null; if (sr && sr.edge <= 8) d0 = sr.dir; } // (beta 7.3: the way of the street it stands beside (the one along its cable first); else its cable's)
+      const angS = readable(deg(d0)), tilt = Math.abs(angS > 180 ? angS - 360 : angS);
+      return { angS, own: tilt <= BLK_TILT || tilt >= 90 - BLK_TILT ? angS : 0, sure: !!(up0 || p.near) }; // (beta 7.3: level, unless the street is nearly level or nearly upright)
+    };
     /** (beta 7.10, Drawing labels) a Tidy pole block's size, as large as it can be (its lines at the largest size, its number's circle), before its block is made */
     const tidyEst = (p) => {
       const kk = kAt(p.dp[0], p.dp[1]), h = TS.l1 / kk, hs = TS.sm / kk, wO = (s, hh) => arialW(String(s).replace(/×/g, 'x'), hh) * 1.12 + hh * 0.1, prop = p.sym && p.sym.r === POLE_SYM.prop.r;
@@ -3938,7 +3953,8 @@
       if (jLbl && typeof jLbl === 'object') for (const p of pts) { // the pole details
         const v0 = jLbl[String(p.id)], v = pinXY(v0); if (!v || p.el !== 'Pole' || p.onPole || !p.sym) continue;
         const Q = [p.dp[0] + v[0], p.dp[1] + v[1]], it = { kind: 'details', p, v, q: Q, res: [] };
-        if (TIDY) { const E = tidyEst(p); it.box = [Q[0], Q[1], E.w, E.h, 0]; pinHold(it, [Spots.box(Q[0], Q[1], E.w, E.h, 0)], 'label:pin'); } // (its block is made with the others: taken there first, at its size)
+        if (TIDY) { const E = tidyEst(p), rot = v0.length > 2 && v0[2] != null && v0[2] !== '' && Number.isFinite(+v0[2]) ? readable(+v0[2]) : null, W = rot != null ? tidyWay(p) : null, ha = W && W.sure && angOff(rot, W.own) > 0.01 ? rot : 0; // ((beta 7.57, Tidy label turn) rot: the angle kept with its place (tidyPlace turns its block to it when it is not its own way); its place taken turned so too
+          if (rot != null) it.rot = rot; it.box = [Q[0], Q[1], E.w, E.h, ha]; pinHold(it, [Spots.box(Q[0], Q[1], E.w, E.h, ha)], 'label:pin'); } // (its block is made with the others: taken there first, at its size)
         else { const rr = readable(Number.isFinite(+v0[2]) ? +v0[2] : 0), G = stackPin(p, Q, rr); it.rr = rr; it.G = G; it.box = [G.B.cx, G.B.cy, G.B.w, G.B.h, rr]; pinHold(it, G.boxes, `label:${p.poleId}`); if (G.lead) { const n1 = spots.list.length; spots.line(G.lead, 0.3); spots.list.slice(n1).forEach((b) => { b.tag = 'leader'; b.pw = PIN_W; }); it.res.push(...spots.list.slice(n1)); } }
         pinAt.set(`lbl:${p.id}`, it);
       }
@@ -4609,13 +4625,12 @@
          runs within BLK_TILT (20°) of level, or of upright (then it reads as the street's name does, along it); else it is level, never
          diagonal. Its places still line up along the street: su, the street's way (vA, e as before); u, ang: the block's own way. */
       for (const T of tidyTodo) {
-        const p = T.p, Q = (nb.get(p) || []).filter((q) => q.A || q.dp), up0 = Q.length ? Q.slice().sort((a, b) => hd(a) - hd(b))[0] : null;
-        let d0 = up0 ? unit(p.A || p.dp, up0.A || up0.dp) : p.near ? p.near.dir : p.fw || [1, 0]; if (!(Math.hypot(d0[0], d0[1]) > 0.5)) d0 = [1, 0];
-        { const sr = R.roads.length ? nearestRoad(R.roads, p.dp, 20, d0) : null; if (sr && sr.edge <= 8) d0 = sr.dir; } // (beta 7.3: the way of the street it stands beside (the one along its cable first); else its cable's)
-        const angS = readable(deg(d0)), su = [Math.cos(angS * Math.PI / 180), Math.sin(angS * Math.PI / 180)], sup = [-su[1], su[0]], away = p.td ? [-p.td[0], -p.td[1]] : p.on || sup, sv = away[0] * sup[0] + away[1] * sup[1] >= 0 ? 1 : -1;
+        const p = T.p, { angS, own } = tidyWay(p); // ((beta 7.57, Tidy label turn) its street's way and its own, worked out once for the pins too: tidyWay)
+        const su = [Math.cos(angS * Math.PI / 180), Math.sin(angS * Math.PI / 180)], sup = [-su[1], su[0]], away = p.td ? [-p.td[0], -p.td[1]] : p.on || sup, sv = away[0] * sup[0] + away[1] * sup[1] >= 0 ? 1 : -1;
         const nr = R.roads.length ? nearestRoad(R.roads, p.dp, 20, su) : null, par = nr && nr.d > 0.05 && Math.abs(nr.dir[0] * su[0] + nr.dir[1] * su[1]) >= ALONG_COS; /* (the road the block runs along: its side and edge) */
         const sA = par ? (((p.dp[0] - nr.c[0]) * sup[0] + (p.dp[1] - nr.c[1]) * sup[1]) >= 0 ? 1 : -1) : sv;
-        const tilt = Math.abs(angS > 180 ? angS - 360 : angS), ang = tilt <= BLK_TILT || tilt >= 90 - BLK_TILT ? angS : 0, u = [Math.cos(ang * Math.PI / 180), Math.sin(ang * Math.PI / 180)]; // (beta 7.3: level, unless the street is nearly level or nearly upright)
+        const hand = T.pinIt && T.pinIt.rot != null && angOff(T.pinIt.rot, own) > 0.01 ? T.pinIt.rot : null; // ((beta 7.57, Tidy label turn) turned by hand: its whole block (its name, IDs, clamps, lat / long, its number, its line to its pole) at that angle, not its street's
+        const ang = hand != null ? hand : own, u = [Math.cos(ang * Math.PI / 180), Math.sin(ang * Math.PI / 180)]; // (beta 7.3: level, unless the street is nearly level or nearly upright)
         Object.assign(T, { u, ang, su, vA: [sup[0] * sA, sup[1] * sA], e: nr ? Math.max(0, par ? nr.edge : nearestRoad(R.roads, p.dp, 20).edge) : 0, k: kAt(p.dp[0], p.dp[1]) });
       }
       for (const T of symT) T.k = kAt(T.p.dp[0], T.p.dp[1]);
