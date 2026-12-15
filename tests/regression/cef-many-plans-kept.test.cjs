@@ -19,7 +19,7 @@ const part = (from, to) => {
   assert.ok(a > 0 && b > a, `the part is in app.js (${from.trim()})`);
   return source.slice(a, b);
 };
-const CODE = part("  const CEF_P = 'CEF-plan'", "  /** (stage 40, item 159) A plan's parts (its drawing") +
+const CODE = part("  const CEF_P = 'CEF-plan'", "  /** Writes a project's CEF plans. */") + /* ((7.57, the merge deleted) its end: cefPut, a stand-in below) */
   part('  function cefSave(str) {', "  /** A site photo: the app's camera");
 
 /** The pure part and cefSave in a context of their own: S.meta holds the project 'DEMO PLANS'. */

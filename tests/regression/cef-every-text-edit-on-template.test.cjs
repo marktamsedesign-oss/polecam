@@ -49,7 +49,7 @@ const words = (e) => (gv(e, 3) || '') + (gv(e, 1) || '');
 const zlib = require('node:zlib');
 const streams = (bytes) => { const s = Buffer.from(bytes).toString('latin1'), out = []; let m; const RE = /stream\r?\n/g; while ((m = RE.exec(s))) { const end = s.indexOf('endstream', m.index), raw = Buffer.from(s.slice(m.index + m[0].length, end), 'latin1'); try { out.push(zlib.inflateSync(raw).toString('latin1')); } catch (e) { out.push(raw.toString('latin1')); } } return out.join('\n'); };
 const rgOf = (hex) => { const f = (v) => String(+(v / 255).toFixed(3)).replace(/0+$/, '').replace(/\.$/, ''); return [hex >> 16 & 255, hex >> 8 & 255, hex & 255].map(f); };
-const fills = (body, hex) => { const [r, g, b] = rgOf(hex), num = (x) => x.replace('.', '\\.') + '\\d*'; return (body.match(new RegExp(`(^|\\s)${num(r)} ${num(g)} ${num(b)} rg`, 'g')) || []).length; };
+const fills = (body, hex) => { const [r, g, b] = rgOf(hex), num = (x) => x.replace('.', '\\.') + '\\d*'; return (body.match(new RegExp(`(^|\\s)${num(r)} ${num(g)} ${num(b)} (rg|RG)`, 'g')) || []).length; }; // ((7.57, with part 6's fonts) an SHX text is drawn in strokes: its colour is the stroke's, RG)
 const bold = (st) => H.isBoldStyle(st) || /bold/i.test((st && st.name) || '');
 
 /** a plan with the change of kind f made to who ('lab' or 'stx'), on the template: its DXF's texts and SOLIDs, and its PDF */
@@ -86,7 +86,7 @@ for (const [tname, tkey, ttf] of [['the generic CEF template', 'GENERIC', true],
         }
         assert.ok(h.length >= 1, `${at}: "${w}" is in the DXF`);
         assert.ok(m.pages.includes(w), `${at}: "${w}" is printed in the PDF`);
-        if (f === 'fnt') { assert.ok(h.every((e) => /times/i.test((H.dxfStyle(m.dxf, gv(e, 7)) || {}).font || '')), `${at}: DXF in Times`); assert.ok(lit(m, w).every((t) => /Times/.test(t.font || '')), `${at}: PDF in Times`); }
+        if (f === 'fnt') { assert.ok(h.every((e) => /times/i.test((H.dxfStyle(m.dxf, gv(e, 7)) || {}).font || '')), `${at}: DXF in Times`); assert.ok(lit(m, w).every((t) => /Times|GeSAASerif/.test(t.font || '')), `${at}: PDF in Times (with the template's fonts, 7.57 part 6: the bundled Times New Roman of the same widths, GeSAASerif)`); }
         if (f === 'b') { assert.ok(h.every((e) => bold(H.dxfStyle(m.dxf, gv(e, 7)))), `${at}: DXF bold`); if (ttf) assert.ok(lit(m, w).every((t) => /Bold/.test(t.font || '')), `${at}: PDF bold`); }
         if (f === 'it') { assert.ok(h.every((e) => { const st = H.dxfStyle(m.dxf, gv(e, 7)) || {}; return /italic/i.test(st.name || '') || /i\.ttf$/i.test(st.font || ''); }), `${at}: DXF italic`); assert.ok(lit(m, w).every((t) => /Oblique|Italic/.test(t.font || '')), `${at}: PDF italic`); }
         if (f === 'u') { assert.ok(h.every((e) => /^%%u/.test(words(e))), `${at}: DXF underlined (%%u)`); assert.ok(!m.pages.includes('%%u'), `${at}: the PDF draws the line, not "%%u"`); }
