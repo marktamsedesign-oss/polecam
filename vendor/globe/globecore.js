@@ -462,7 +462,7 @@ function kmlReader(o) {
   const dataOf = (pm) => { const rows = [], X = kid(pm, 'ExtendedData'); if (!X) return rows;
     for (const d of all(X, 'Data')) rows.push({ k: String(d.at.name || tx(d, 'displayName') || '').trim(), v: tx(d, 'value') });
     for (const sd of all(X, 'SchemaData')) for (const d of all(sd, 'SimpleData')) rows.push({ k: String(d.at.name || '').trim(), v: d.text.trim() });
-    return rows.filter((r) => r.k).slice(0, 200); };
+    return rows.filter((r) => r.k); }; // (the first 200 are kept; (beta 7.57, Globe import) more is marked cutR, to be said)
   const lbl = (S, o3) => { const c = kmlColorRead(S.lc); if (c) o3.lcol = c.hex; return o3; };
   const pinLook = (S) => { const c = kmlColorRead(S.ic), own = /(?:^|\/)([a-z]+)_([0-9a-f]{6})\.png$/i.exec(S.ih || ''); let icon = 'pin', color = '#e03131';
     if (own && known.includes(own[1].toLowerCase())) { icon = own[1].toLowerCase(); color = `#${own[2].toLowerCase()}`; }
@@ -478,10 +478,11 @@ function kmlReader(o) {
   const add = (o2) => { if (items.length >= max) { st.more = true; return null; } const it = { id: `${pre}k${++seq}`, vis: true, desc: '', data: [], ...o2 }; items.push(it); return it; };
   const geoms = (n, out) => { for (const k of n.kids) { if (k.tag === 'MultiGeometry') geoms(k, out); else if (k.tag === 'Point' || k.tag === 'LineString' || k.tag === 'LinearRing' || k.tag === 'Polygon') out.push(k); else if (k.tag === 'Track' || k.tag === 'MultiTrack' || k.tag === 'Model') st.skipped++; } return out; };
   const placemark = (n, parent) => {
-    const name = tx(n, 'name'), vis = tx(n, 'visibility') !== '0', D0 = kid(n, 'description'), desc = D0 ? keep(D0.text.trim().slice(0, dmax)) : '';
-    const G0 = geoms(n, []), data = dataOf(n); if (!G0.length) { st.skipped++; return; }
+    const name = tx(n, 'name'), vis = tx(n, 'visibility') !== '0', D0 = kid(n, 'description'), dt = D0 ? D0.text.trim() : '', desc = D0 ? keep(dt.slice(0, dmax)) : '';
+    const G0 = geoms(n, []), D1 = dataOf(n), data = D1.slice(0, 200); if (!G0.length) { st.skipped++; return; }
+    const cut = { ...(dt.length > dmax ? { cutD: 1 } : {}), ...(D1.length > 200 ? { cutR: 1 } : {}) }; // ((beta 7.57, Globe import) what was cut here, for the Import box to say: cutD its description, cutR its extended data)
     const url = keep(tx(n, 'styleUrl')), I0 = kid(n, 'Style'), inl = I0 ? styleOf(I0) : null;
-    G0.forEach((g, i) => { const base = { name: keep((name || 'Untitled') + (G0.length > 1 ? ` (${i + 1})` : '')), parent, vis, desc, data: data.map((r) => ({ k: keep(r.k), v: keep(r.v) })) }; let it;
+    G0.forEach((g, i) => { const base = { name: keep((name || 'Untitled') + (G0.length > 1 ? ` (${i + 1})` : '')), parent, vis, desc, data: data.map((r) => ({ k: keep(r.k), v: keep(r.v) })), ...cut }; let it;
       if (g.tag === 'Point') { const c = coords(tx(g, 'coordinates'))[0]; if (!c) { st.skipped++; return; } it = add({ type: 'pin', ...base, lat: c[0], lon: c[1] }); }
       else if (g.tag === 'Polygon') { // ((beta 7.57, Globe holes) the owner, 14 Dec: only the outer boundary was read; its holes (innerBoundaryIs, each a ring) are read too)
         const ring = (lr) => { const c = lr ? coords(tx(lr, 'coordinates')) : []; if (c.length > 1 && c[0][0] === c[c.length - 1][0] && c[0][1] === c[c.length - 1][1]) c.pop(); return c; };
@@ -496,7 +497,7 @@ function kmlReader(o) {
   const LEFT = ['NetworkLink', 'GroundOverlay', 'ScreenOverlay', 'PhotoOverlay', 'Tour'], FLD = ['name', 'visibility', 'open', 'description'], stack = [{ k: 'top', tag: '' }];
   const node = (tag, at) => ({ tag, at, kids: [], text: '' });
   const demote = () => { // a second feature at the top: the Document before it was not the whole file, so it is a folder as the others
-    const d = rootDoc, f = { id: `${pre}k0`, vis: d.vis !== '0', desc: keep((d.desc || '').slice(0, dmax)), data: [], type: 'folder', name: keep(d.name || 'Document'), parent: null, open: d.open === '1' };
+    const d = rootDoc, f = { id: `${pre}k0`, vis: d.vis !== '0', desc: keep((d.desc || '').slice(0, dmax)), data: [], type: 'folder', name: keep(d.name || 'Document'), parent: null, open: d.open === '1', ...((d.desc || '').length > dmax ? { cutD: 1 } : {}) };
     for (let i = d.from; i < d.to; i++) if (items[i].parent == null) items[i].parent = f.id;
     items.splice(d.from, 0, f); d.item = f;
   };
@@ -507,7 +508,7 @@ function kmlReader(o) {
       else if (F.fld) { const f = F.fld, t = F.n.text.trim(), key = F.tag === 'name' ? 'name' : F.tag === 'visibility' ? 'vis' : F.tag === 'open' ? 'open' : 'desc'; if (f[key] == null) f[key] = keep(t); }
     } else if (F.k === 'cont') {
       const f = F.f; if (f === rootDoc) { f.to = items.length; return; }
-      const it = f.item; it.name = keep(f.name || (F.tag === 'Document' ? 'Document' : 'Folder')); it.open = f.open === '1'; it.vis = f.vis !== '0'; it.desc = keep((f.desc || '').slice(0, dmax));
+      const it = f.item; it.name = keep(f.name || (F.tag === 'Document' ? 'Document' : 'Folder')); it.open = f.open === '1'; it.vis = f.vis !== '0'; it.desc = keep((f.desc || '').slice(0, dmax)); if ((f.desc || '').length > dmax) it.cutD = 1;
     }
   };
   const H = {
@@ -845,17 +846,20 @@ function zipIndex(list) {
     uses: how many times they are asked for, miss: the paths asked for that the zip does not hold, big: the files over the limit (by the
     zip's own list), odd: the files not named as a picture, find(src, base): the zip's file a src means (null: none), photos: how many of
     want are photos of the descriptions, ic: the same for the pins' own icons (ih: the path the reader kept) { n, uses, miss, big, odd, web:
-    how many pins have an icon on the internet (never fetched) } }. A zip with no list (a KML alone): every path is a miss. Nothing is read here. */
+    how many pins have an icon on the internet (never fetched) }, web and out: (beta 7.57) how many pictures are no path in the zip at all:
+    on the internet (http, https: never fetched, shown as a link) and any other (data:, file:, a disk's path, a key the file wrote: [picture]) }.
+    A zip with no list (a KML alone): every path is a miss. Nothing is read here. */
 function picPlan(items, list, o) {
   o = o || {}; const ix = zipIndex(list), max = o.max > 0 ? o.max : PIC_MAX, want = new Map(), ph = new Set(), miss = new Set(), big = new Set(), odd = new Set(); let uses = 0;
   const I = { want: new Set(), uses: 0, miss: new Set(), big: new Set(), odd: new Set(), web: 0 }; // ((beta 7.57, Globe icons) the pins' own icons, counted apart)
+  const web = new Set(), out = new Set(); // ((beta 7.57, Globe import) the pictures that are no file of the zip, counted to be said: web, on the internet (never fetched: a link); out, any other (data:, file:, a disk's path, a path out of the zip, a key the file wrote: [picture]))
   const find = (src, base) => { const a = relPath(src, base); if (!a) return null; return ix.find(a) || (base ? ix.find(relPath(src, '')) : null); }; // (seen from its KML's folder, else from the zip's top)
-  const ask = (src, base, ic) => { const path = relPath(src, base); if (!path) return; const en = find(src, base);
+  const ask = (src, base, ic) => { const path = relPath(src, base); if (!path) { const s = ic ? '' : String(src == null ? '' : src).trim(); if (s) (/^https?:/i.test(s) ? web : out).add(s); return; } const en = find(src, base);
     if (!en) (ic ? I.miss : miss).add(path); else if (!PIC_NAME.test(en.name)) (ic ? I.odd : odd).add(en.name); else if (en.usize > max) (ic ? I.big : big).add(en.name); else { want.set(en.name, en); if (ic) { I.want.add(en.name); I.uses++; } else { ph.add(en.name); uses++; } } };
   for (const it of items || []) { const d = it.desc; if (it.icw) I.web++; const base = (it.ih || (d && d.length >= 10)) && o.baseOf ? o.baseOf(it) : '';
     if (it.ih) ask(it.ih, base, true);
     if (!d || d.length < 10 || d.search(/<img\b/i) < 0) continue; for (const src of imgSrcs(d)) ask(src, base, false); }
-  return { want: [...want.values()], photos: ph.size, uses, miss: [...miss], big: [...big], odd: [...odd], find, ic: { n: I.want.size, uses: I.uses, miss: [...I.miss], big: [...I.big], odd: [...I.odd], web: I.web } };
+  return { want: [...want.values()], photos: ph.size, uses, miss: [...miss], big: [...big], odd: [...odd], web: web.size, out: out.size, find, ic: { n: I.want.size, uses: I.uses, miss: [...I.miss], big: [...I.big], odd: [...I.odd], web: I.web } };
 }
 /** The nodes under a parsed HTML node, as a plain list that is safe to show: a text is a string, a tag is { t, a, k } (t: one of the
     tags that only show words; a: href, colspan, rowspan; k: what it holds). A tag not known is left out and what it holds is kept; a

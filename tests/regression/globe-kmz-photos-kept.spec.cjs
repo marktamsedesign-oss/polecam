@@ -34,7 +34,9 @@ test('a KMZ with photos: the two photos its descriptions show are kept, each onc
   // the box, before Import is pressed: what is kept, what is left out and why
   assert.equal(await page.textContent('#ggImpSum'), '4 pins.');
   const more = await page.evaluate(() => [...document.querySelectorAll('#ggImpMore > div')].map((d) => d.textContent));
-  assert.deepEqual(more, ['4 pictures of this file are kept with the plan (the photos the descriptions show).', '1 picture left out: larger than 5 KB (DEMO BIG.jpg).', '2 files left out: not a JPEG, PNG, GIF or WebP picture (notes.txt, drawing.svg).', '1 picture not in this file (NOT-THERE.jpg): it shows as [picture].']);
+  assert.deepEqual(more, ['4 pictures of this file are kept with the plan (the photos the descriptions show).', '1 picture left out: larger than 5 KB (DEMO BIG.jpg).', '2 files left out: not a JPEG, PNG, GIF or WebP picture (notes.txt, drawing.svg).', '1 picture not in this file (NOT-THERE.jpg): it shows as [picture].',
+    // (changed on purpose for part A item 9: the pictures that are no file of the KMZ are said too: the address, and data:, javascript:, the path out of the zip, the key the file wrote)
+    '1 picture on the internet: not loaded (nothing is fetched); it shows as a link.', '4 pictures that are not files of this KMZ (written into its text, or on a computer\u2019s disk): each shows as [picture].']);
   assert.deepEqual(await T.kept(page), [], 'nothing is kept before Import is pressed');
   await T.toasts(page); await T.importNow(page);
   // kept: the two photos, once each (the same bytes under two names, and the same file asked for by two pins: one record)

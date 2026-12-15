@@ -1199,6 +1199,21 @@ async function impRead(file, into) {
     fail(IMP_ERR[e && e.message] || 'The file could not be read: it is not a KMZ, a KML or a CSV the Globe understands.');
   }
 }
+/** (beta 7.57, Globe import) What the Import cuts of a file's items (C14: never without a word): names over 200 characters, descriptions
+    over DESC_MAX (cutD: the reader cut it), more than 200 fields of extended data (cutR: the reader kept the first 200), a field's name over
+    200 or its value over 2,000 characters (gClean cuts them). Returns { name, desc, rows, field }, each { n: how many, L: the first 3 names }. */
+function impCuts(o) {
+  const c = { name: { n: 0, L: [] }, desc: { n: 0, L: [] }, rows: { n: 0, L: [] }, field: { n: 0, L: [] } }, put = (k, nm) => { const x = c[k]; x.n++; if (x.L.length < 3) x.L.push(nm); };
+  if (String(o.title || '').length > 200) put('name', String(o.title));
+  for (const x of o.items || []) {
+    const nm = String(x.name == null ? '' : x.name), d = Array.isArray(x.data) ? x.data : null;
+    if (nm.length > 200) put('name', nm);
+    if (x.cutD || String(x.desc == null ? '' : x.desc).length > DESC_KEEP) put('desc', nm);
+    if (x.cutR || (d && d.length > 200)) put('rows', nm);
+    if (d) for (let i = 0, m = Math.min(d.length, 200); i < m; i++) { const r = d[i] || {}; if (String(r.k == null ? '' : r.k).length > 200 || String(r.v == null ? '' : r.v).length > 2000) { put('field', nm); break; } }
+  }
+  return c;
+}
 function impShow(o) {
   if (D) drawCancel(true); IMP = o; const S0 = $('ggImpSum'), M = $('ggImpMore'), n = (k, w) => `${k.toLocaleString('en')} ${w}${k === 1 ? '' : 's'}`;
   $('ggImpT').textContent = `Import · ${o.file}`; M.textContent = '';
@@ -1219,12 +1234,22 @@ function impShow(o) {
     if (P.big.length) add(`${pn(P.big.length)} left out: larger than ${sizeText(PIC.max)} (${nm(P.big)}).`);
     if (P.odd.length) add(`${n(P.odd.length, 'file')} left out: not a JPEG, PNG, GIF or WebP picture (${nm(P.odd)}).`);
     if (P.miss.length) add(o.kind === 'KML' ? `${pn(P.miss.length)} not shown: a KML alone holds no pictures (they are in the KMZ it came from). ${P.miss.length === 1 ? 'It shows' : 'Each shows'} as [picture].` : `${pn(P.miss.length)} not in this file (${nm(P.miss)}): ${P.miss.length === 1 ? 'it shows' : 'each shows'} as [picture].`);
+    const each = (k) => (k === 1 ? 'it shows' : 'each shows'); // ((beta 7.57, Globe import) the pictures that are no file of the zip: said too)
+    if (P.web) add(`${pn(P.web)} on the internet: not loaded (nothing is fetched); ${each(P.web)} as a link.`);
+    if (P.out) add(`${P.out === 1 ? '1 picture that is not a file' : `${pn(P.out)} that are not files`} of ${o.kind === 'KMZ' ? 'this' : 'a'} KMZ (written into its text, or on a computer\u2019s disk): ${each(P.out)} as [picture].`);
     const I = P.ic, ni = (k) => n(k, 'icon'), pin = ' The Globe\u2019s own pin is drawn instead.'; // ((beta 7.57, Globe icons) the pins' own icons: kept, or why not)
     if (I && I.n) add(`${ni(I.n)} of this file ${I.n === 1 ? 'is' : 'are'} kept with the plan (the pins\u2019 own).`);
     if (I && I.big.length) add(`${ni(I.big.length)} left out: larger than ${sizeText(PIC.max)} (${nm(I.big)}).${pin}`);
     if (I && I.odd.length) add(`${ni(I.odd.length)} left out: not a JPEG, PNG, GIF or WebP picture (${nm(I.odd)}).${pin}`);
     if (I && I.miss.length) add(o.kind === 'KML' ? `${ni(I.miss.length)} not shown: a KML alone holds no pictures (they are in the KMZ it came from).${pin}` : `${ni(I.miss.length)} not in this file (${nm(I.miss)}).${pin}`);
     if (I && I.web) add(`${n(I.web, 'pin')} with an icon on the internet: not loaded (nothing is fetched).${pin}`);
+  }
+  if (any) { // ((beta 7.57, Globe import) what is cut of the items, counted and named (the first 3), before Import is pressed)
+    const cu = o.cut = impCuts(o), nmI = (x) => `${x.L.map((t) => { t = t.replace(/\s+/g, ' ').trim(); return t.length > 60 ? `${t.slice(0, 57).trimEnd()}\u2026` : t; }).join(', ')}${x.n > x.L.length ? ', \u2026' : ''}`;
+    if (cu.name.n) add(`${n(cu.name.n, 'name')} cut to 200 characters (${nmI(cu.name)}).`);
+    if (cu.desc.n) add(`${n(cu.desc.n, 'description')} cut at ${DESC_MAX.toLocaleString('en')} characters (${nmI(cu.desc)}).`);
+    if (cu.rows.n) add(`${n(cu.rows.n, 'item')} with more than 200 fields of extended data: the first 200 kept (${nmI(cu.rows)}).`);
+    if (cu.field.n) add(`${n(cu.field.n, 'item')} with a field name over 200 or a value over 2,000 characters: cut there (${nmI(cu.field)}).`);
   }
   if (!o.error && o.skipped) add(o.kind === 'CSV' ? `${n(o.skipped, 'row')} left out: no latitude and longitude.` : `${n(o.skipped, 'item')} left out: kinds the Globe does not draw (photos, overlays, tracks, links).`);
   const sel = $('ggImpInto'); sel.textContent = '';
@@ -1281,8 +1306,11 @@ async function impDo() {
   if (a1 >= a0) map.fitBounds(L.latLngBounds([[a0, b0], [a1, b1]]).pad(0.15), { maxZoom: 17, animate: false });
   if (K) { const idle = [...K.fresh].filter((h) => !used.has(h)); if (idle.length) picDel(idle).catch(() => {}); for (const [h, s] of ICN) if (s.bad) ICN.delete(h); } // (kept for a description that then could not name it: not left behind) (an icon not found before may be here now)
   const n = (k, w) => `${k.toLocaleString('en')} ${w}${k === 1 ? '' : 's'}`, left = K ? [K.big && `${n(K.big, 'picture')} larger than ${sizeText(PIC.max)}`, K.odd && `${n(K.odd, 'file')} not a picture by ${K.odd === 1 ? 'its' : 'their'} first bytes`, K.bad && `${n(K.bad, 'picture')} that could not be read or kept`, long && `the pictures of ${n(long, 'description')} too long for them`].filter(Boolean) : [];
-  say(`${made.toLocaleString('en')} item${made === 1 ? '' : 's'} imported into “${top.name}”${used.size ? `, with ${n(used.size, 'picture')}` : ''}.${left.length ? ` Left out: ${left.join('; ')}.` : ''}`, left.length ? 8000 : 3600, `Globe: ${made} items imported`);
-  log('globe.import', { kind: o.kind, n: made, skipped: o.skipped || 0, ...(o.pics ? { pics: used.size, picsNotIn: o.pics.miss.length, picsBig: o.pics.big.length + (K ? K.big : 0), picsOdd: o.pics.odd.length + (K ? K.odd : 0), picsBad: K ? K.bad : 0, icons, icMiss: o.pics.ic ? o.pics.ic.miss.length : 0, icBig: o.pics.ic ? o.pics.ic.big.length : 0, icOdd: o.pics.ic ? o.pics.ic.odd.length : 0, icWeb: o.pics.ic ? o.pics.ic.web : 0 } : {}) });
+  const cu = o.cut || impCuts(o), its = (k) => `${n(k, 'item')}${k === 1 ? "'s" : "'"}`; // ((beta 7.57, Globe import) what was cut, and the pictures not in the file: said at the end too)
+  const cut = [cu.name.n && n(cu.name.n, 'name'), cu.desc.n && n(cu.desc.n, 'description'), cu.rows.n && `${its(cu.rows.n)} extended data`, cu.field.n && `${its(cu.field.n)} fields`].filter(Boolean);
+  const away = o.pics ? o.pics.miss.length + (o.pics.web || 0) + (o.pics.out || 0) : 0;
+  say(`${made.toLocaleString('en')} item${made === 1 ? '' : 's'} imported into “${top.name}”${used.size ? `, with ${n(used.size, 'picture')}` : ''}.${left.length ? ` Left out: ${left.join('; ')}.` : ''}${cut.length ? ` Cut: ${cut.join(', ')}.` : ''}${away ? ` Not shown: ${n(away, 'picture')} not in the file.` : ''}`, left.length || cut.length || away ? 8000 : 3600, `Globe: ${made} items imported`);
+  log('globe.import', { kind: o.kind, n: made, skipped: o.skipped || 0, cutName: cu.name.n, cutDesc: cu.desc.n, cutRows: cu.rows.n, cutField: cu.field.n, ...(o.pics ? { pics: used.size, picsNotIn: o.pics.miss.length, picsWeb: o.pics.web || 0, picsOut: o.pics.out || 0, picsBig: o.pics.big.length + (K ? K.big : 0), picsOdd: o.pics.odd.length + (K ? K.odd : 0), picsBad: K ? K.bad : 0, icons, icMiss: o.pics.ic ? o.pics.ic.miss.length : 0, icBig: o.pics.ic ? o.pics.ic.big.length : 0, icOdd: o.pics.ic ? o.pics.ic.odd.length : 0, icWeb: o.pics.ic ? o.pics.ic.web : 0 } : {}) });
 }
 function impWire() {
   $('ggFile').addEventListener('change', () => { const f = $('ggFile').files && $('ggFile').files[0]; if (f) impRead(f, impInto); });
