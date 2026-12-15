@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part E, splicing; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: words typed and colours given on one cable of the splicing details were printed on another cable in the One PDF
      after a closure before that cable was hidden (the edits were kept by the cable's place in the list).
    The check before pushing 7.57 (part E, "E)"): a splicing One PDF after hiding a closure that comes before an edited cable, made without

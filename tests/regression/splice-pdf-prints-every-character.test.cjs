@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part E, splicing; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: the splicing PDF (the page's export and the One PDF) printed some characters as "?" or "-": an ellipsis, a bullet,
      the euro and trade mark signs (…, •, €, ™) as "?", the middle dot · as "-" (only ASCII and Latin-1 were kept).
    Found: 2026-12-14. Fixed in: Beta 7.57 / 2.45.58 (part E, item E12; part D, "Characters", the splicing PDF).

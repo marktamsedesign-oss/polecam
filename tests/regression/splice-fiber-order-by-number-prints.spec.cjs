@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part E, splicing; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: on the splicing page, "Fiber order" set to "by number" on the detailed drawing showed on the screen only: the One PDF
      printed the fibers in the other order ("fewer crossings"), and the page opened again forgot it.
    Found: 2026-12-14. Fixed in: Beta 7.57 / 2.45.58 (part E, item E7).

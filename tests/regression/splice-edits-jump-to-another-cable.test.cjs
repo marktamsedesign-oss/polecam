@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part E, splicing; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: in the splicing details, what was edited by hand on one cable (its length words moved, its words recoloured, a fiber
      or a splice hidden) went to the next cable, or was lost, after a closure before it was hidden, added or brought back, or a route
      changed: the edits were kept by the cable's place in the list (len:3, cab:3, fib:3:12, spl:<point>:3:12, fib:3:<point>:k1).

@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part E, splicing; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: once a label's words were edited on the splicing page, later changes to its data (a closure's ID, an FDU's size, its
      ports, a cable's ID) never showed in it, and nothing said so: the label kept the old value as typed.
    Found: 2026-12-14. Fixed in: Beta 7.57 / 2.45.58 (part E, item E22).

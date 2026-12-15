@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part E, splicing; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: in the splicing details, what was edited by hand on one item went to another item, or was lost, when a closure was
      hidden or added or a route changed (the edits were kept by an item's place in a list), and a One PDF did not always print what the page
      showed.

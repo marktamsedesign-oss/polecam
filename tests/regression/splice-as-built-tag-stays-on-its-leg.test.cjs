@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part E, splicing; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: on an As-Built single line diagram, an As-Built tag edited by hand at a homing (moved, recoloured, its words changed)
      went to another leg's tag, or was lost, when a leg before it there was set to "Not built yet" or another leg came in: the edit was kept
      by the tag's place among the tags at that homing (tag:<point>:<n>), and that list leaves out the legs not built yet.

@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part E, splicing; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: a shared project opened beside one of the same name (Keep both) gets new record ids, and the app swaps them in every
      text and key. A cable piece of the splicing details is named by its RUN and its two ends in sorted order (<fid>~<a>~<b>); the new ids
      do not sort as the old ones did, so in the copy most pieces were named the other way round: the edits made by hand on the drawings

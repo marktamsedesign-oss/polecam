@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part E, splicing; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: a text box put on the splicing single line moved by itself: about 2.4 mm when another text box was added, about 0.6 mm
      when a closure was hidden (its place was worked out from the drawing's top and the text boxes' order and count, and kept as an offset).
    Found: 2026-12-14. Fixed in: Beta 7.57 / 2.45.58 (part E, item E15).

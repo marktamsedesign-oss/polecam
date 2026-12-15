@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part E, splicing; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: in the splicing details, edits kept by a cable's place in a list (len:3, cab:3, fib:3:12, spl:<point>:3:12,
      fib:3:<point>:k1, lbl:<point>:ck1, an As-Built tag by its place) went to another cable, or were lost, when a closure was hidden, added
      or brought back, or a route changed. A catch-all: no key the page saves (a part's, a group's, a label's leader, a place kept for a

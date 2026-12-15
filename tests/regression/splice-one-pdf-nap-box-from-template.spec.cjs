@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part E, splicing; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: with the company template, the splicing sheets of a One PDF drew a NAP box as the plan draws it (the template's block)
      only when the splicing page had been opened since the app started; after a restart the One PDF drew the splicing's own box instead.
    Found: 2026-12-14. Fixed in: Beta 7.57 / 2.45.58 (part E, item E8).
