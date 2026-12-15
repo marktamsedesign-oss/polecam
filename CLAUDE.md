@@ -83,6 +83,19 @@ The owner (14 Dec): "The template is the reference: the on-screen Drawing and th
 - A cable label's id is `cab:RUN n|a|b` or `cab:LINE i|a|b`, never its words (C9); a street name's is `road:<NAME>@E,N`, the middle of its sheet, never a sheet number (C3). When an id's form changes, the builder renames old ids (`keysNow`, `idsRename`, the step-12 pre-pass) and says so in `report.idsMoved`; the app renames its stores once (`drwIdsMove` in `drwPhGo`). Keep both, and a test with ids of before.
 - **Tests:** `tests/regression/street-name-sheet.*`, `tests/regression/cable-label-type.*`, `tests/regression/every-kind-turn-prints.test.cjs` (it follows `report.idsMoved`).
 
+## Interface review (7.58)
+
+The owner's interface review (15 Dec, fixes B1 to B7). Keep these when changing the profile, the defect form, the map's strip and buttons, New project or the styles:
+
+- **First use in two steps** (`pfStepNow`, `pfStepShow`): step 1 "Join your company" only on first use with no company list, no invite or key and no company fixed; an invite already here starts at step 2; opened from Settings, the one form. The one who sets up a new organisation opens `#pfCreateBox` on step 1, then types the details (tests do it in that order). Field errors go under each field (`pfErrs`); `#pfErr` keeps the invite, server and admin messages.
+- **A defect's severity is chosen, never assumed** (`defDraft.sev` starts `''`): Add and Save add nothing until Note, Minor or Major is chosen. `#defSevSel` stays in the page, hidden, in step with the buttons both ways. The codes (`SEV_CODE`: N, D, MD) stay in every export.
+- **Fixed without a photo needs a reason** (`noPhotoReason`, 300 characters at most), kept with the item wherever `fixedBy` goes, cleared by Undo fixed, a rejection or a later fix photo.
+- **Find is `#findBtn` on the top bar**; on a phone `#drawBtn` shows only where `drawOn()` (As-Plan, As-Built) and always says Drawing. The computer layout is as it was.
+- **The map strip** (`#mapSummary` is a `div`): "Next: <step>", one line, `#sumStep` (runs the step as Projects' Next), `#sumRecords`; no step count. Tests open Records with `#sumRecords`.
+- **New project**: `#npCat` and `#npPurpose` stay as see-through selects (`select.vh`), in step with the cards and chips, so `select_option` still works; errors under each field.
+- **Text size**: a new install starts at Normal (1.0); a phone updated with no size chosen keeps 0.9. On the field screens text at least 13px and buttons and chips at least 44px tall (the B7 block at the end of the style in `index.html`). **Outdoor** look: `data-look="outdoor"` on top of Light.
+- **Tests:** `tests/ui-join-order`, `ui-defect-severity`, `ui-cleanup-nophoto`, `ui-map-buttons`, `ui-next-step`, `ui-newproj-errors`, `ui-text-size` (`.spec.cjs`).
+
 ## CEF plan edits (7.57)
 
 - **A saved edit of the CEF plan** (`S.lab`, `S.labF`, `S.site.stx`) is keyed by ids (an item's, a point's: `ptIds`, a gate's, a run point's: `r.pi`, a porthole's), never by a place in a list. A new kind of name gets an id key and a migration in `labMigrate` / `stxMigrate`.
