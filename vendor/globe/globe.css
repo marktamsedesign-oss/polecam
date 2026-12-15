@@ -233,3 +233,8 @@ body.routing .gg-i,body.xcdraw .gg-i,body.fixing .gg-i,body.xfix .gg-i{pointer-e
 #ggKmzText{min-height:150px;max-height:36vh;font:400 11.5px/1.4 var(--mono);white-space:pre;resize:vertical}
 #ggKmzSay{font-size:calc(12.5px * var(--fs));color:var(--muted);min-height:1.2em}
 .gg-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+/* (beta 7.57, Globe icons) a pin's own icon (a picture of its KMZ, made into a PNG by the page): in the Layers, the editor and on the map */
+.gg-lrow .sw img.gg-own,#ggEd>header .sw img.gg-own{max-width:16px;max-height:16px;object-fit:contain}
+.gg-pin img.gg-own{display:block;object-fit:contain;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.5))}
+.gg-icons img.gg-own{object-fit:contain}

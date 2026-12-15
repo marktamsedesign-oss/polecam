@@ -594,3 +594,24 @@ test('(beta 7.57) a polygon\'s holes: every innerBoundaryIs ring read (a ring of
   const a = P.areaLL(O), aH = P.areaLL(O, [H1, H2]), h1 = P.areaLL(H1), h2 = P.areaLL(H2);
   assert.ok(Math.abs(aH - (a - h1 - h2)) / a < 0.002, `${aH} = ${a} − ${h1} − ${h2}`); assert.equal(P.areaLL(O, []), a); assert.equal(P.areaLL(O, undefined), a);
 });
+test('(beta 7.57) a pin\'s own icon: a picture of the file kept by its path; one on the internet counted (Google Earth\'s own excepted); what the items ask of the zip; written back', () => {
+  const st = (id, href) => `<Style id="${id}"><IconStyle><Icon><href>${href}</href></Icon></IconStyle></Style>`;
+  const kml = `<kml><Document>${st('a', 'files/own.png')}${st('b', 'http://maps.google.com/mapfiles/kml/pushpin/red-pushpin.png')}${st('c', 'https://icons.example/x.png')}${st('d', 'files/pin_1c7ed6.png')}${st('e', 'root://icons/palette-3.png')}
+    <Placemark><name>A</name><styleUrl>#a</styleUrl><Point><coordinates>125.6,7.1,0</coordinates></Point></Placemark><Placemark><name>B</name><styleUrl>#b</styleUrl><Point><coordinates>125.6,7.1,0</coordinates></Point></Placemark>
+    <Placemark><name>C</name><styleUrl>#c</styleUrl><Point><coordinates>125.6,7.1,0</coordinates></Point></Placemark><Placemark><name>D</name><styleUrl>#d</styleUrl><Point><coordinates>125.6,7.1,0</coordinates></Point></Placemark>
+    <Placemark><name>E</name><styleUrl>#e</styleUrl><Point><coordinates>125.6,7.1,0</coordinates></Point></Placemark><Placemark><name>F</name><styleUrl>#a</styleUrl><Point><coordinates>125.6,7.1,0</coordinates></Point></Placemark></Document></kml>`;
+  const r = P.kmlRead(kml, { icons: ['pin', 'tower'] }), by = (n) => r.items.find((x) => x.name === n);
+  assert.equal(by('A').ih, 'files/own.png'); assert.equal(by('F').ih, 'files/own.png', 'a shared style: each pin');
+  assert.equal(by('B').ih, undefined); assert.equal(by('B').icw, undefined); assert.equal(by('B').color, '#e03131', 'Google Earth\'s own pushpin: its colour, as before');
+  assert.equal(by('C').icw, 1); assert.equal(by('C').ih, undefined); assert.equal(by('D').icon, 'pin'); assert.equal(by('D').color, '#1c7ed6'); assert.equal(by('D').ih, undefined, 'the Globe\'s own icon file: its icon and colour'); assert.equal(by('E').ih, undefined);
+  const list = [{ name: 'doc.kml', usize: 10 }, { name: 'files/own.png', usize: 100 }, { name: 'files/photo.jpg', usize: 100 }];
+  const items = [...r.items, { id: 'z', type: 'pin', desc: '<img src="files/photo.jpg"/><img src="files/own.png"/>' }, { id: 'y', type: 'pin', ih: 'files/none.png' }];
+  const pl = P.picPlan(items, list, {});
+  assert.deepEqual(pl.want.map((e) => e.name).sort(), ['files/own.png', 'files/photo.jpg']); assert.equal(pl.photos, 2, 'a picture that is both a photo and an icon is read once');
+  assert.deepEqual([pl.ic.n, pl.ic.uses, pl.ic.miss, pl.ic.big, pl.ic.odd, pl.ic.web], [1, 2, ['files/none.png'], [], [], 1]);
+  // written back: a pin with its own icon kept names that file, on its middle; one whose icon is not kept: the Globe's own, as before
+  const h = '0123456789abcdef0123456789abcdef', pin = { id: 'g1', type: 'pin', name: 'DEMO OWN', parent: null, vis: true, desc: '', data: [], lat: 7.1, lon: 125.6, icon: 'tower', color: '#1c7ed6', size: 1, op: 1, label: true, ic: h };
+  const k1 = P.buildGlobeKml([pin], { pics: (x) => (x === h ? 'files/DEMO own.png' : null), hot: () => [0.5, 0.045] }), k2 = P.buildGlobeKml([pin], { pics: () => null, hot: () => [0.5, 0.045] });
+  assert.match(k1, /<Icon><href>files\/DEMO%20own\.png<\/href><\/Icon><hotSpot x="0\.5" y="0\.5"/); assert.match(k2, /<Icon><href>files\/tower_1c7ed6\.png<\/href><\/Icon><hotSpot x="0\.5" y="0\.045"/);
+  assert.equal(P.kmlRead(k1, { icons: ['pin', 'tower'] }).items[0].ih, 'files/DEMO%20own.png'); assert.equal(P.relPath('files/DEMO%20own.png'), 'files/DEMO own.png');
+});
