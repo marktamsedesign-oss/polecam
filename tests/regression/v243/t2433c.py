@@ -116,8 +116,12 @@ async def send_go(pg, ms=60000):
     st['seen'] = seen
     if st.get('done'): await pg.click('#mbxDone'); await W(pg, 400)
     return st
-async def dl(pg, i=0, ms=60000, card=False):
-    """Download and merge (beta 2.1): from the inbox, or from the project's card; its progress shows in place. The job at the end."""
+DL_ASKED = []  # beta 7.57: what each download asked (title | text), in order
+async def dl(pg, i=0, ms=60000, card=False, choose='Replace'):
+    """Download and open (beta 2.1; beta 7.57: nothing is merged): from the inbox, or from the project's card; its progress shows in
+    place. Since beta 7.57 (the owner, 14 Dec 2026: "two users' edits are never merged") what the file holds is shown first: a project
+    not on this phone gets Open; one that is gets Replace / Keep both / Cancel (choose: the button; 'Replace' is the old merge's
+    nearest: the copy here becomes the one sent). What was asked is kept in DL_ASKED. The job at the end."""
     if card: await pg.locator('#curTeam [data-ct="dl"]').nth(i).click()
     else: await pg.locator('#mbxIn [data-mbxopen]').nth(i).click()
     t = time.time(); stages = set(); j = None
@@ -125,6 +129,9 @@ async def dl(pg, i=0, ms=60000, card=False):
         j = await pg.evaluate("() => __polecam.team.mbx.job()")
         if j: stages.add(j['stage'])
         if not j or j['stage'] in ('done', 'fail'): break
+        if j['stage'] == 'check' and await pg.locator('#askBox:not([hidden])').count():
+            a = await ask_text(pg); DL_ASKED.append(a)
+            await answer(pg, choose if 'is already on this phone' in a else 'Open'); continue
         await W(pg, 60)
     await idle(pg, 20000); await W(pg, 300)
     return j, stages

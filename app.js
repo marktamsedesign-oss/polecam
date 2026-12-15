@@ -20207,7 +20207,7 @@
   const fileMine = (by) => { const u = S.user || {}, n = (s) => String(s || '').trim().toLowerCase(); return !!(by && n(by.name) && n(by.name) === n(u.name) && ((n(by.mobile) && n(by.mobile) === n(u.mobile)) || (n(by.email) && n(by.email) === n(u.email)) || (!n(by.mobile) && !n(by.email)))); };
   /** Restores a backup / a one-project file (a PAT KMZ…) as its project and makes it current. (beta 7.57, no merge) With no o.mode it asks first, as a
       shared project is asked about (what the file holds; a project of that name here: Replace, Keep both or Cancel), and returns null when cancelled.
-      o.backup: from Export → Restore backup ("from your backup"). o.mode given: 'replace' | 'both' | 'new', or 'merge' (put together, as before). */
+      o.backup: from Export → Restore backup ("from your backup"). o.mode given: 'replace' | 'both' | 'new' (asked by the caller). */
   async function restoreZip(f, opts) {
     const o = { ...(opts || {}) };
     busy('Reading file…');
@@ -20253,50 +20253,35 @@
   }
   /** Puts one project's records and photos (meta = a backup's points.json; photos under pre) on this phone. o.quiet: no toast (several projects).
       (beta 7.57, no merge) o.mode: 'replace' (this phone's copy of that name goes first: deleteProjectNow), 'both' (under bothName, beside it), 'new' (no
-      project of that name here): the file's project as it was sent, nothing put together. No mode ('merge'): the team mailbox and the sample project,
-      as before: the newer record wins, deletions carry over; o.apart: the sender's name, to keep a project of the same name apart. */
+      project of that name here: the mode when none is given): the file's project as it was sent, nothing put together. There is no other way in:
+      a share, a backup, the team mailbox and the sample project all come through here after the user chose (until beta 7.56 a project of the same
+      name was merged: the newer record won, deletions carried over, the Drawing's edits, the splicing details and the CEF plans joined item by item). */
   async function restoreMeta(z, meta, pre, o) {
-    const mode = o.mode || 'merge', fm = meta.meta || {}, kind = (m) => (m.mode === 'acceptance' ? m.stage || 'PAT' : 'survey');
+    const mode = o.mode || 'new';
     let proj = meta.project || (meta.points[0] && meta.points[0].project), keep = null;
-    if (mode !== 'merge' && proj) {
+    if (mode === 'new' && proj && (allProjects().includes(proj) || (S.meta && S.meta[proj]))) throw new Error(`“${proj}” is already on this phone: it is opened only after you chose Replace or Keep both`); // ((beta 7.57, no merge) no path puts a file's project together with the one here: whoever calls this has asked first)
+    if (proj) {
       if (mode === 'both') proj = bothName(proj, o.who);
       else if (allProjects().includes(proj) || (S.meta && S.meta[proj])) { o.lookWas = JSON.stringify(pmeta(proj).look || null); keep = await deleteProjectNow(proj, { replace: true }); } // (Replace; or what was left of a project of that name)
       const A = await idsApart(z, meta, pre, mode === 'both'); z = A.z; meta = { ...A.meta, project: proj, points: A.meta.points.map((p) => (p.project === proj ? p : { ...p, project: proj })) };
-    }
-    const sameOne = mode === 'merge' && proj && meta.points.some((p) => points.some((x) => x.id === p.id && x.project === proj)); // this project came from the same file before
-    if (mode === 'merge' && proj && !o.update && o.apart && meta.points.length && allProjects().includes(proj) && !sameOne) { // v2.21: a colleague's project kept apart from one of the same name
-      const nm = `${proj} (${o.apart})`; // opened again: the same copy is updated, not a third one made
-      meta.points = meta.points.map((p) => ({ ...p, project: nm })); proj = nm;
-    }
-    if (mode === 'merge' && proj && !o.update && !o.apart && meta.points.length && !sameOne && points.some((x) => x.project === proj) && !meta.points.some((p) => points.some((x) => x.id === p.id))) { // v2.42.4: another copy of the same name (a second crew's cleanup, a colleague's backup): its own project (they were merged, every element twice)
-      let nm = `${proj} (2)`, k = 3; while (allProjects().includes(nm)) nm = `${proj} (${k++})`;
-      meta.points = meta.points.map((p) => ({ ...p, project: nm })); proj = nm;
-    }
-    if (mode === 'merge' && proj && S.meta && S.meta[proj] && meta.meta && kind(S.meta[proj]) !== kind(fm)) { // same name, different kind of project: keep them apart
-      const base = `${proj} (${kind(fm) === 'survey' ? 'survey' : kind(fm)} from file)`; let nm = base, k = 2;
-      while (allProjects().includes(nm)) nm = `${base} ${k++}`;
-      meta.points = meta.points.map((p) => ({ ...p, project: nm })); proj = nm;
     }
     if (proj) { // v2.42.4: the project's details first (a restore cut short left records with none: a PAT showed as an open survey)
       if (!S.projects.includes(proj)) S.projects.push(proj);
       S.meta = S.meta || {};
       if (meta.meta && !S.meta[proj]) { const { shares, recv, updates, team, chg, lookOut, folder, pfPath, tplUse, logoUse, ...mm } = meta.meta; // (beta 3.3: fresh: its spans and cables from before beta 3.3 are the sender's) // (v2.43: and its team details) // v2.42.18: the sender's own share counts stay on the sender's phone
         if (!o.shared) { if (pfPath) mm.pfPath = pfPath; /* ((beta 7.57, folders) a backup: the folders it was in are made again where they are gone (pfList) */ if (folder && (S.projFolders || []).some((x) => x && x.id === folder)) mm.folder = folder; } // (a share never carries a folder, and one written into its file is not taken: folders are this phone's own)
-        if (mode !== 'merge') { delete mm.planRoads; delete mm.plLock; for (const k of ['b', 'm']) if (mm.rtaEd && mm.rtaEd[k] && mm.rtaEd[k].one && mm.rtaEd[k].one.plLock) { const one = { ...mm.rtaEd[k].one }; delete one.plLock; mm.rtaEd = { ...mm.rtaEd, [k]: { ...mm.rtaEd[k], one } }; } } // ((beta 7.57) a backup's pointers to the roads and places kept on the phone it was made on: its own are made from the file (drwMerge), never another project's taken or deleted)
+        { delete mm.planRoads; delete mm.plLock; for (const k of ['b', 'm']) if (mm.rtaEd && mm.rtaEd[k] && mm.rtaEd[k].one && mm.rtaEd[k].one.plLock) { const one = { ...mm.rtaEd[k].one }; delete one.plLock; mm.rtaEd = { ...mm.rtaEd, [k]: { ...mm.rtaEd[k], one } }; } } // ((beta 7.57) a backup's pointers to the roads and places kept on the phone it was made on: its own are made from the file (drwMerge), never another project's taken or deleted)
         S.meta[proj] = mm; o.fresh = true; notesMove(proj, true); }
-      if (mode !== 'merge') { o.fresh = true; S.meta[proj] = { ...(S.meta[proj] || {}), ...(keep || {}) }; if (keep && keep.folder) delete S.meta[proj].pfPath; } // (this phone's own numbers, team and folder of the project it replaces)
+      { o.fresh = true; S.meta[proj] = { ...(S.meta[proj] || {}), ...(keep || {}) }; if (keep && keep.folder) delete S.meta[proj].pfPath; } // (this phone's own numbers, team and folder of the project it replaces)
       persist();
     }
-    let n = 0, kept = 0, routeNew = false, goneHere = 0;
-    const stepsB = proj && !o.fresh ? drwStepsBefore(proj) : null; // ((stage 40, item 159) the Drawing's Undo steps of this project: brought up to date after the merge)
+    let n = 0, kept = 0, routeNew = false;
     for (const p of meta.points) {
       busy(`Restoring ${++n} / ${meta.points.length}`, n / meta.points.length);
       // v2.42.4: this phone's copy stays when it is newer, or now in another project (renamed): an older backup or a shared file sent
       // back no longer undoes the work done since (accepted items went back to Rectified)
       const cur = points.find((x) => x.id === p.id);
       if (cur && (cur.project !== p.project || String(cur.updated || '') > String(p.updated || ''))) { kept++; continue; }
-      const tomb = mode === 'merge' && o.update && !cur && S.meta && S.meta[proj] && S.meta[proj].gone ? S.meta[proj].gone[p.id] : ''; // v2.42.18: deleted on this phone after the sender's last change: it stays deleted
-      if (tomb && String(p.updated || '') <= String(tomb)) { kept++; goneHere++; continue; }
       for (const pid of allPids(p)) {
         const clean = await z.get(`${pre}photos/${pid}.jpg`), thumb = await z.get(`${pre}thumbs/${pid}.jpg`);
         if (clean || thumb) await dbPut('photos', { id: pid, clean: clean && new Blob([clean], { type: 'image/jpeg' }), thumb: thumb && new Blob([thumb], { type: 'image/jpeg' }) });
@@ -20325,20 +20310,7 @@
         }
         if ((Array.isArray(meta.meta.excab) || meta.meta.xcgone) && xcMerge(proj, meta.meta) && !routeNew) routeNew = true; // (stage 11, existing cable) each existing cable whole, the newer wins
       }
-      // v2.42.18: records deleted on the other phone are deleted here too (unless edited here after that)
-      const G = (meta.meta && meta.meta.gone) || {}, delIds = new Set();
-      if (mode === 'merge' && Object.keys(G).length && S.meta[proj]) { // ((beta 7.57, no merge) a file's project as it was sent: nothing of it deleted here
-        const mg = { ...(S.meta[proj].gone || {}) };
-        for (const [id, t] of Object.entries(G)) {
-          if (!mg[id] || mg[id] < t) mg[id] = t;
-          const cur = points.find((x) => x.id === id && x.project === proj);
-          if (!cur || String(cur.updated || '') > String(t)) continue;
-          await dbDel('points', id); await deletePhotosIfUnused(allPids(cur), new Set([id])); points = points.filter((x) => x.id !== id); delIds.add(id);
-        }
-        S.meta[proj].gone = mg;
-        if (delIds.size) { const q = routeDrop(delIds, S.meta[proj].links || [], Array.isArray(S.meta[proj].fibers) ? S.meta[proj].fibers : []); // v2.42.20 (beta 6.8: a cable through a record deleted there stays joined, as it is there)
-          S.meta[proj].links = q.l; if (Array.isArray(S.meta[proj].fibers)) S.meta[proj].fibers = q.f; }
-      }
+      /* ((beta 7.57, no merge) the records its sender deleted (meta.gone) came with its details, as sent; nothing is deleted here for them) */
       if (cefHooks.merge) await cefHooks.merge(z, pre, proj, meta.meta, o); // v2.44: its CEF plans (each taken whole: the one saved later wins)
       if (splHooks.merge) await splHooks.merge(z, pre, proj, meta.meta, o); // beta 4.6: its splicing details (taken whole: the one saved later wins)
       if (o.fresh && S.meta[proj] && !isAcc(proj)) o.tplSaid = await tplTake(z, pre, proj, meta.tpl, (o.update && o.update.from) || (o.said && !o.said.backup && o.said.who) || ''); // ((beta 7.57, matching shares) the template its plans are made on and their logo: kept for this project)
@@ -20346,16 +20318,14 @@
       if (keep && keep.lookSaid && S.meta[proj] && S.meta[proj].look && JSON.stringify(S.meta[proj].look) === o.lookWas) S.meta[proj].lookSaid = 1; // ((beta 7.57) Replace: the same Plan style as the copy it replaces came with: said once, not again)
       if (o.update && S.meta[proj]) { // v2.42.18: who sent which update (Projects → Project details)
         const U = o.update, r = { ...(S.meta[proj].recv || {}) }; r[U.sender] = { n: Math.max((r[U.sender] || {}).n || 0, U.n), at: U.at, name: U.from };
-        S.meta[proj].recv = r; o.result = { recs: meta.points.length - kept, kept: kept - goneHere, goneHere, gone: delIds.size, route: routeNew, ...(o.cefSaid ? { cef: o.cefSaid } : {}), ...(o.splSaid ? { spl: o.splSaid } : {}), ...(o.drwSaid ? { drw: o.drwSaid.took + o.drwSaid.gone, ...(o.drwSaid.had ? { drwHad: true } : {}), ...(o.drwSaid.look ? { look: true } : {}), ...(o.drwSaid.roads ? { roads: true } : {}) } : {}) };
+        S.meta[proj].recv = r; o.result = { recs: meta.points.length - kept, kept, goneHere: 0, gone: 0, route: routeNew, ...(o.cefSaid ? { cef: o.cefSaid } : {}), ...(o.splSaid ? { spl: o.splSaid } : {}), ...(o.drwSaid ? { drw: o.drwSaid.took + o.drwSaid.gone, ...(o.drwSaid.had ? { drwHad: true } : {}), ...(o.drwSaid.look ? { look: true } : {}), ...(o.drwSaid.roads ? { roads: true } : {}) } : {}) };
         S.meta[proj].updates = [...(S.meta[proj].updates || []), { n: U.n, full: U.full, from: U.from, at: U.at, got: new Date().toISOString(), ...o.result }].slice(-30);
       }
       S.project = proj; persist();
-      if (stepsB) drwStepsRebase(proj, stepsB, [...(o.written || []), ...delIds]); // ((stage 40, item 159) Undo takes back only this user's own change)
     }
     if (o.quiet) return proj;
     renderPoles(); fitProject(); busy(false);
-    if (mode !== 'merge') { toast(o.said ? openedSay(mode, proj, o.said) : `“${proj}” ${mode === 'replace' ? 'replaced' : 'opened'}: ${meta.points.length} records`, 6500, `Project ${mode === 'replace' ? 'replaced' : mode === 'both' ? 'kept beside' : 'opened'}: ${meta.points.length} records`); return proj; }
-    toast(`Restored ${meta.points.length - kept} records into “${S.project}”${kept ? `; ${kept} kept as they are on this phone (newer here)` : ''}`, kept ? 6000 : 4000);
+    toast(o.said ? openedSay(mode, proj, o.said) : `“${proj}” ${mode === 'replace' ? 'replaced' : 'opened'}: ${meta.points.length} records`, 6500, `Project ${mode === 'replace' ? 'replaced' : mode === 'both' ? 'kept beside' : 'opened'}: ${meta.points.length} records`);
     return proj;
   }
 
@@ -23389,7 +23359,8 @@
       for (const p of b.projects || []) {
         const raw = await z.get(p.file); if (!raw) continue;
         const meta = JSON.parse(new TextDecoder().decode(raw)); meta.meta = { ...(meta.meta || {}), sample: true };
-        name = await restoreMeta(z, meta, '', { quiet: true }) || name;
+        const nm0 = meta.project || (meta.points && meta.points[0] && meta.points[0].project) || '', had = nm0 && (allProjects().includes(nm0) || (S.meta && S.meta[nm0]));
+        name = await restoreMeta(z, meta, '', { quiet: true, mode: !had ? 'new' : pmeta(nm0).sample ? 'replace' : 'both', who: 'the sample' }) || name; // ((beta 7.57, no merge) the sample again: in place of the sample that is here; never put together with, or in place of, a project of yours of that name)
       }
       busy(false);
       S.project = open && name ? name : keep; persist();
@@ -25515,7 +25486,9 @@
     return { tid, how };
   }
   /** A transfer back from the mailbox: 2 MB ranges, 4 at once, checked against the sender's SHA-256. */
+  let mbxFake = null; // (tests: an item put in the list with its file, with no mailbox behind it: mbxTestHooks.fake)
   async function mbxDownload(it, prog, onCheck) {
+    if (mbxFake && mbxFake.has(it.tid)) { if (onCheck) onCheck(); return mbxFake.get(it.tid); }
     const parts = (it.parts || []).slice().sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     const total = parts.reduce((t, p) => t + Number(p.size || 0), 0);
     if (!total || (it.size && total !== it.size)) throw new Error('the file in the mailbox is not complete');
@@ -25572,28 +25545,22 @@
       const to = emails[i], led = (tmTeam(name).sent || {})[to] || {}, n = (led.n || 0) + 1, first = tmFirst(to);
       const of = emails.length > 1 ? ` · ${first} (${i + 1} of ${emails.length})` : '';
       const ui = o.ui ? o.ui(of) : mbxBusyUi(`Sending to ${first}`);
-      const delta = o.what === 'delta' && led.at && !led.gap && mbxHasIt(name, to);
+      /* ((beta 7.57, no merge) always the whole project: a file of only the changes cannot be opened without putting two copies together) */
       let bytes, meta, kind;
       try {
-        if (delta) {
-          const c = mbxChanges(name, led.at, to), refNew = !!(ref && ref.at && ref.at > led.at);
-          bytes = await mbxBytes(name, { n, full: false, since: led.at, at, pts: c.ch, route: c.route, sender: `mbx:${me}`, nGone: c.gone }, refNew, (t, f) => ui.pack(t, f));
-          kind = 'update'; meta = mbxMeta('update', name, to, { n, full: false, note: note || '', recs: c.ch.length, photos: c.nph, gone: c.gone, route: c.route, ref: refNew, by: T.by, byName: T.byName });
-        } else {
-          if (!whole) whole = await mbxBytes(name, { n: 1, full: true, since: '', at, pts: null, route: true, sender: `mbx:${me}`, nGone: Object.keys(pmeta(name).gone || {}).length }, true, (t, f) => ui.pack(t, f));
-          bytes = whole; kind = 'task'; meta = mbxMeta('task', name, to, { n, full: true, note: note || '', recs: all.length, photos: nph, ref: !!ref });
-        }
+        if (!whole) whole = await mbxBytes(name, { n: 1, full: true, since: '', at, pts: null, route: true, sender: `mbx:${me}`, nGone: Object.keys(pmeta(name).gone || {}).length }, true, (t, f) => ui.pack(t, f));
+        bytes = whole; kind = mbxHasIt(name, to) ? 'update' : 'task'; meta = mbxMeta(kind, name, to, { n, full: true, note: note || '', recs: all.length, photos: nph, ref: !!ref, ...(kind === 'update' ? { by: T.by, byName: T.byName } : {}) }); // (to a partner who has it: an update, the whole project again; they choose Replace or Keep both)
         const r = await mbxSendBytes(to, bytes, meta, `Sending to ${first}`, ui);
         const T2 = tmTeam(name); setTeam(name, { ...T2, sent: { ...(T2.sent || {}), [to]: { n, at } } });
-        if (!delta) (S.mbxOut || []).filter((x) => x.to === to && x.tk === T.tk && x.st === 'waiting' && ['task', 'update'].includes(x.kind) && !/^x/.test(x.tid)).forEach((x) => { // the whole project replaces what still waits for them
+        (S.mbxOut || []).filter((x) => x.to === to && x.tk === T.tk && x.st === 'waiting' && ['task', 'update'].includes(x.kind) && !/^x/.test(x.tid)).forEach((x) => { // the whole project replaces what still waits for them
           x.st = 'replaced'; x.stAt = at; mbxCall('cancel', { box: to, tid: x.tid }).catch(() => {});
         });
-        mbxOutAdd({ tid: r.tid, to, toName: tmNameOf(to), kind, project: name, tk: T.tk, n, full: !delta, size: bytes.length, at, st: 'waiting', stAt: at, how: r.how, note: note || '', recs: meta.recs });
-        done.push(to); LOG.info(delta ? 'mbx.co.update' : 'mbx.task', { n, mb: +(bytes.length / 1048576).toFixed(2), how: r.how, recs: meta.recs });
+        mbxOutAdd({ tid: r.tid, to, toName: tmNameOf(to), kind, project: name, tk: T.tk, n, full: true, size: bytes.length, at, st: 'waiting', stAt: at, how: r.how, note: note || '', recs: meta.recs });
+        done.push(to); LOG.info(kind === 'update' ? 'mbx.co.update' : 'mbx.task', { n, mb: +(bytes.length / 1048576).toFixed(2), how: r.how, recs: meta.recs });
       } catch (e) {
         if (e.code === 'stop') { busy(false); return { done, bad: emails.filter((x) => !done.includes(x)), stopped: true }; }
         bad.push([to, e.message || String(e)]); LOG.warn('mbx.task.fail', { code: e.code || '', msg: String(e.message || e).slice(0, 120) });
-        mbxOutAdd({ tid: `x${mbxRid(10)}`, to, toName: tmNameOf(to), kind: delta ? 'update' : 'task', project: name, tk: T.tk, n, full: !delta, size: bytes ? bytes.length : 0, at, st: 'failed', stAt: at, why: String(e.message || e).slice(0, 120), note: note || '' });
+        mbxOutAdd({ tid: `x${mbxRid(10)}`, to, toName: tmNameOf(to), kind: kind || 'task', project: name, tk: T.tk, n, full: true, size: bytes ? bytes.length : 0, at, st: 'failed', stAt: at, why: String(e.message || e).slice(0, 120), note: note || '' });
       }
     }
     persist(); busy(false);
@@ -25667,32 +25634,20 @@
       if (!P.length) box.innerHTML = `<p class="hint" style="margin:0">${s.mode === 'fix' ? 'Nobody has this project from you yet.' : 'No field partner in your team yet: they ask to join from their phones (Settings → Team).'}</p>`;
     }
     const wb = $('mbxWhat'); wb.innerHTML = '';
-    const opt = (v, title, sub, dis) => { const l = document.createElement('label'), r = document.createElement('input'); r.type = 'radio'; r.name = 'mbxWhat'; r.value = v; r.checked = s.what === v; r.disabled = !!dis; r.addEventListener('change', () => { s.what = v; renderMbxSend(); }); const d = document.createElement('div'), b = document.createElement('b'); b.textContent = title; const sp = document.createElement('span'); sp.className = 's'; sp.textContent = sub; d.append(b, sp); l.append(r, d); wb.appendChild(l); };
     const changesText = (c, led, since) => [c.ch.length - c.nNew && `${pl2(c.ch.length - c.nNew, 'record')} changed`, c.nNew && `${c.nNew} new`, c.gone && `${c.gone} deleted`, c.route && 'the route', c.cef && 'the CEF plan', c.spl && 'the splicing details', c.drw && `the Drawing (${pl2(c.drw, 'edit')})`, c.nph && pl2(c.nph, 'photo')].filter(Boolean).join(' · '); // ((beta 7.24, Drawing edits shared))
-    let info = '', whatOn = false;
-    if (s.mode === 'fp' && s.to.size) {
-      whatOn = true;
-      const to = [...s.to][0], W = mbxWhatFor(name, to), c = W.c, first = tmFirst(to);
-      const nAns = fxAnswers(name).length; // beta 3: fix answers count as changes
-      const canDelta = !!W.since && (c.ch.length || c.gone || c.route || c.cef || c.spl || c.drw || nAns);
-      if (!s.what) s.what = canDelta ? 'delta' : 'full';
-      if (W.since) opt('delta', 'Only the changes', canDelta ? `${[changesText(c), nAns && `${nAns === 1 ? '1 fix answer' : `${nAns} fix answers`}`].filter(Boolean).join(' · ')} · since ${W.led.n ? `update ${W.led.n}` : 'the task arrived'} (${fmtTime(W.since)})` : `Nothing changed since ${W.led.n ? `update ${W.led.n}` : 'the task arrived'} (${fmtTime(W.since)})`, !canDelta);
-      opt('full', 'The whole project', `${pl2(c.all.length, 'record')} · ${pl2(projPhotos(name), 'photo')}`);
-      info = !W.since ? (W.led && W.led.gap ? `An earlier send to ${first} was not picked up, so this one is the whole project: it fills the gap.` : `${first} has not had this project from you, so it goes whole.`)
-        : s.what === 'delta' ? `${first} merges it: the newer record wins, and deletions carry over.` : `The whole project fills any gap on ${first}’s phone.`;
+    let info = ''; const whatOn = false; // ((beta 7.57, no merge) “Only the changes / The whole project” is no longer asked)
+    if (s.mode === 'fp' && s.to.size) { // ((beta 7.57, no merge) always the whole project: nothing to choose)
+      const to = [...s.to][0], W = mbxWhatFor(name, to), c = W.c, first = tmFirst(to), nAns = fxAnswers(name).length; // beta 3: the fix answers go with it
+      s.what = 'full';
+      const since = W.since ? [changesText(c), nAns && `${nAns === 1 ? '1 fix answer' : `${nAns} fix answers`}`].filter(Boolean).join(' · ') : '';
+      info = `The whole project goes to ${first}: ${pl2(c.all.length, 'record')} · ${pl2(projPhotos(name), 'photo')}.${W.since ? ` Since ${W.led.n ? `update ${W.led.n}` : 'the task arrived'} (${fmtTime(W.since)}): ${since || 'nothing changed'}.` : ''} ${first} chooses: replace their copy with yours, or keep both. Nothing is put together.`;
     } else if (s.mode === 'co' && s.to.size) {
-      const sel = [...s.to], has = sel.filter((e) => !!mbxWhatFor(name, e).since && mbxHasIt(name, e)), fresh = sel.filter((e) => !has.includes(e));
-      if (has.length) { // beta 2.1: to partners who have it, only the changes by default
-        whatOn = true;
-        const since = has.map((e) => mbxWhatFor(name, e).since).sort()[0], c = mbxChanges(name, since, has.length === 1 ? has[0] : ''), ref = refInfo(name), refNew = !!(ref && ref.at && ref.at > since);
-        const canDelta = !!(c.ch.length || c.gone || c.route || c.cef || c.spl || c.drw || refNew);
-        if (!s.what) s.what = canDelta ? 'delta' : 'full';
-        opt('delta', 'Only the changes', canDelta ? `${[changesText(c), refNew && 'the new KMZ reference'].filter(Boolean).join(' · ')} · since your last send (${fmtTime(since)})` : `Nothing changed since your last send (${fmtTime(since)})`, !canDelta);
-        opt('full', 'The whole project', `${pl2(points.filter((p) => p.project === name).length, 'record')} · ${pl2(projPhotos(name), 'photo')}${ref ? ' · the KMZ reference' : ''}`);
-      }
+      const sel = [...s.to], has = sel.filter((e) => mbxHasIt(name, e)), fresh = sel.filter((e) => !has.includes(e)), ref = refInfo(name);
+      s.what = 'full';
       const waitT = fresh.filter((e) => (S.mbxOut || []).some((x) => x.to === e && x.tk === T.tk && x.st === 'waiting'));
-      info = [fresh.length && `${fresh.map((e) => tmFirst(e)).join(' and ')} ${fresh.length === 1 ? 'has' : 'have'} not ${waitT.length ? 'downloaded' : 'got'} it yet: the whole project${refInfo(name) ? ' with its KMZ reference' : ''}${waitT.length ? ', in place of the one still waiting' : ''}.`,
-        has.length && (s.what === 'delta' ? `${has.map((e) => tmFirst(e)).join(' and ')}: only the changes, merged into ${has.length === 1 ? 'the' : 'their'} copy.` : `${has.map((e) => tmFirst(e)).join(' and ')}: the whole project again.`)].filter(Boolean).join(' ');
+      info = [`The whole project: ${pl2(points.filter((p) => p.project === name).length, 'record')} · ${pl2(projPhotos(name), 'photo')}${ref ? ' · the KMZ reference' : ''}.`,
+        fresh.length && `${fresh.map((e) => tmFirst(e)).join(' and ')} ${fresh.length === 1 ? 'has' : 'have'} not ${waitT.length ? 'downloaded' : 'got'} it yet${waitT.length ? ': this one takes the place of the one still waiting' : ''}.`,
+        has.length && `${has.map((e) => tmFirst(e)).join(' and ')} ${has.length === 1 ? 'has' : 'have'} it: ${has.length === 1 ? 'they choose' : 'each chooses'} to replace their copy with yours, or to keep both. Nothing is put together.`].filter(Boolean).join(' ');
     } else if (s.mode === 'fix') info = 'A short note through the mailbox. Their phone shows it on the project until they send again.';
     $('mbxWhatBox').hidden = !whatOn;
     $('mbxSendInfo').textContent = info;
@@ -25745,7 +25700,7 @@
     const fail = (e) => { LOG.warn('mbx.send.fail', { code: e.code || '', msg: String(e.message || e).slice(0, 120) }); if (e.code === 'stop') { mbxProgShow(false); toast('Stopped: not sent.'); } else mbxProgEnd(false, `Not sent: ${e.message || e}`, 'Your copy is on this phone: try again with Back, then Send.'); };
     if (s.mode === 'co') {
       mbxProgStart('Packing…');
-      const r = await mbxSendTask(name, [...s.to], note, { what: s.what === 'delta' ? 'delta' : 'full', ui: (of) => mbxSheetUi(of) });
+      const r = await mbxSendTask(name, [...s.to], note, { ui: (of) => mbxSheetUi(of) });
       if (r.stopped) { mbxProgShow(false); toast('Stopped: not sent.'); return; }
       if (!r.done.length) { mbxProgEnd(false, `Not sent: ${r.bad.length ? r.bad[0][1] : 'no answer'}`, 'Your copy is on this phone: try again with Back, then Send.'); return; }
       const who = r.done.map((x) => tmFirst(x)).join(' and ');
@@ -25760,10 +25715,10 @@
       mbxProgEnd(true, `Sent back for fixes to ${ok.map((x) => tmFirst(x)).join(' and ')}.`, tmWhen(new Date().toISOString()));
       toast(`Sent back for fixes to ${ok.map((x) => tmFirst(x)).join(' and ')}.`, 5000); return;
     }
-    // a field partner: to one coordinator, only the changes or the whole project
+    // a field partner: to one coordinator, the whole project
     const to = [...s.to][0], ui = { ...mbxSheetUi(''), start: (t) => mbxProgStart(t) };
     let r;
-    try { r = await mbxSendFpUpdate(name, to, s.what !== 'delta', note, ui); } catch (e) { fail(e); return; }
+    try { r = await mbxSendFpUpdate(name, to, true, note, ui); } catch (e) { fail(e); return; }
     mbxProgEnd(true, `Sent to ${r.first}. Waiting for the download.`, `${r.full ? `The whole project (update ${r.n})` : `Update ${r.n}`} · ${pl2(r.recs, 'record')}${r.gone ? `, ${r.gone} deleted` : ''} · ${mbxMB(r.size)}${r.how === 'script' ? ' · through the mailbox script' : ''}`);
     toast(`${r.full ? `The whole project (update ${r.n})` : `Update ${r.n}`} sent to ${r.first}: ${pl2(r.recs, 'record')}${r.gone ? `, ${r.gone} deleted` : ''} · ${mbxMB(r.size)}${r.how === 'script' ? ' · through the mailbox script' : ''}.`, 6000);
   }, 'Not sent'));
@@ -25772,7 +25727,7 @@
       not sent yet. ui: the Send screen's (with start(text)) or the screen-wide wait. Throws when not sent (a failed send is listed
       under Sent by you). beta 3.4: the Send screen and Sync both send this way. */
   async function mbxSendFpUpdate(name, to, full0, note, ui) {
-    const W = mbxWhatFor(name, to), full = !!full0 || !W.since, at = new Date().toISOString(), me = tmEmail(), first = tmFirst(to);
+    const W = mbxWhatFor(name, to), full = true || full0, at = new Date().toISOString(), me = tmEmail(), first = tmFirst(to); // ((beta 7.57, no merge) always the whole project)
     let T = tmTeam(name) || {};
     if (!T.tk) T = { ...T, role: 'fp', tk: uid(), by: T.by || to, byName: T.byName || tmNameOf(to) }; // his own project, sent to a coordinator for the first time
     setTeam(name, T); persist();
@@ -25811,9 +25766,7 @@
       accepted (it asks first). 2.44.13: an update of any size comes in on mobile data (LTE) too: it no longer waits for Wi-Fi. */
   function mbxAutoOk(it) {
     const M = (it && it.meta) || {}, here = mbxHereFor(M); if (!here) return false;
-    if (M.kind === 'task') return !!mbxLocalByTk(M.tk); // the whole project again, for a task already here
-    if (M.kind === 'update') { const T = tmTeam(here); if (T && T.role === 'co' && T.accepted) return false; }
-    return ['update', 'fix', 'accept', 'note'].includes(M.kind);
+    return ['fix', 'accept', 'note'].includes(M.kind); // ((beta 7.57, no merge) a task or an update is a whole project: it waits in the mailbox until you open it and choose Replace or Keep both. Never by Sync alone)
   }
   const mbxWaitsWifi = () => false; // 2.44.13: nothing waits for Wi-Fi (it was: an update over 20 MB on mobile data)
   let mbxAutoRun = null, mbxNoAuto = false; // (mbxNoAuto: the tests of the manual path, beta 3.3's, turn Sync's bringing in off)
@@ -25822,7 +25775,7 @@
     if (!mbxOn() || navigator.onLine === false || !mbxIn || mbxNoAuto) return null;
     if (mbxAutoRun) return mbxAutoRun;
     mbxAutoRun = (async () => {
-      const res = { n: 0, said: [], notes: [], wifi: 0, held: 0, err: '' }, hold = reloadBlocked(o && o.ownBusy); // (a record or the camera open: no merge under it)
+      const res = { n: 0, said: [], notes: [], wifi: 0, held: 0, err: '', ask: mbxIn.filter((it) => ['task', 'update'].includes((it.meta || {}).kind) && mbxHereFor(it.meta || {})).length }, hold = reloadBlocked(o && o.ownBusy); // (ask: projects waiting for your choice) (a record or the camera open: nothing opened under it)
       const items = mbxIn.filter(mbxAutoOk).sort((a, b) => String(a.created || '').localeCompare(String(b.created || '')));
       for (const it of items) {
         if (mbxJob && !['done', 'fail'].includes(mbxJob.stage)) break; // a download you started: the rest come at the next Sync
@@ -25849,24 +25802,19 @@
   async function mbxAutoSend() {
     if (!mbxOn() || navigator.onLine === false || tmRole() !== 'Field Partner' || mbxNoAuto) return null;
     if (!permOk('kmz')) { LOG.info('perm.refused', { k: 'kmz', how: 'mailbox.auto' }); return null; } // (beta 7.16, Permissions) nothing sent by itself at Sync (Send says why)
-    const res = { n: 0, said: [], err: '' };
-    for (const name of allProjects()) {
+    const res = { n: 0, said: [], err: '', wait: [] };
+    for (const name of allProjects()) { // ((beta 7.57, no merge) a send is the whole project now, photos and all: not at every Sync by itself. Sync says which projects have work not sent)
       const T = tmTeam(name);
       if (!T || T.role !== 'fp' || !T.by || T.leftAt || (T.accepted && !T.reopen) || pmeta(name).sample) continue;
-      const h = mbxFpHas(name); if (!h) continue;
-      cancelFlag = false;
-      try {
-        const r = await mbxSendFpUpdate(name, h.to, false, '', mbxBusyUi(`Sync: “${name}” to ${tmFirst(h.to)}`));
-        res.n++; res.said.push(`${r.full ? `the whole “${name}”` : `update ${r.n} of “${name}”`} to ${r.first}${r.ans ? ` with ${pl2(r.ans, 'fix answer')}` : ''}`);
-      } catch (e) { if (e.code === 'stop') break; res.err = e.message || String(e); LOG.warn('mbx.autosend.fail', { msg: String(e.message || e).slice(0, 120) }); }
-      finally { busy(false); }
+      const h = mbxFpHas(name); if (h) res.wait.push({ name, to: h.to });
     }
-    if (res.n || res.err) LOG.info('mbx.autosend', { n: res.n, err: !!res.err });
+    if (res.wait.length) LOG.info('mbx.autosend.wait', { n: res.wait.length });
     return res;
   }
   /** The team mailbox checked, and what is for projects here brought in (the mailbox's Check, Projects, the start). */
   async function mbxCheck(o) { const ok = await mbxRefresh(); const a = ok ? await mbxAutoIn(o) : null; if (a && a.n) await mbxRefresh(); return { ok, a }; }
-  const mbxAutoSay = (a, s) => [a && a.n ? `brought in: ${a.said.join('; ')}` : '', s && s.n ? `sent: ${s.said.join('; ')}` : '', a && a.wifi ? `${pl2(a.wifi, 'big update')} waiting for Wi-Fi (Projects → Get it now)` : '',
+  const mbxAutoSay = (a, s) => [a && a.n ? `brought in: ${a.said.join('; ')}` : '', a && a.ask ? `${pl2(a.ask, 'project')} from your team waiting in Projects: open ${a.ask === 1 ? 'it' : 'each'} and choose Replace or Keep both` : '',
+    s && s.wait && s.wait.length ? `not sent yet: your work on ${s.wait.slice(0, 3).map((w) => `“${w.name}”`).join(', ')}${s.wait.length > 3 ? ` and ${s.wait.length - 3} more` : ''} (Projects → Send to ${tmFirst(s.wait[0].to)})` : '', a && a.wifi ? `${pl2(a.wifi, 'big update')} waiting for Wi-Fi (Projects → Get it now)` : '',
     a && a.held ? `${pl2(a.held, 'update')} at the next Sync (a record was open)` : '', a && a.err ? `not brought in: ${a.err}` : '', s && s.err ? `not sent: ${s.err}` : ''].filter(Boolean).join(' · ');
 
   /* ---- receiving: the inbox on the Projects screen ---- */
@@ -25896,15 +25844,16 @@
     persist(); return true;
   }
   async function mbxPicked(tid) {
+    if (mbxFake && mbxFake.has(tid)) { mbxFake.delete(tid); mbxIn = (mbxIn || []).filter((x) => x.tid !== tid); return; }
     try { await mbxCall('picked', { box: tmEmail(), tid }); } catch (e) { LOG.warn('mbx.picked.fail', { code: e.code || '' }); } // left there: the clean-up takes it after 7 days, and merging it again changes nothing
     mbxIn = (mbxIn || []).filter((x) => x.tid !== tid);
   }
   /** beta 2.1: the download in progress (or its result), shown in its inbox row and on the project's card. */
   let mbxJob = null; // { tid, stage: down | check | merge | done | fail, frac, got, total, line, sub, proj, kind }
-  const MBX_DSTAGES = [['down', 'Downloading'], ['check', 'Checking'], ['merge', 'Merging'], ['done', 'Done']];
+  const MBX_DSTAGES = [['down', 'Downloading'], ['check', 'Checking'], ['merge', 'Opening'], ['done', 'Done']]; // ((beta 7.57, no merge) 'merge': the stage's old name; the project is opened as it was sent)
   function mbxJobHtml(j) {
     const i = MBX_DSTAGES.findIndex(([k]) => k === j.stage), end = j.stage === 'done' || j.stage === 'fail';
-    const steps = MBX_DSTAGES.map(([k, t], x) => `<span class="${x < i || j.stage === 'done' ? 'done' : x === i ? 'on' : ''}">${k === 'done' ? (j.kind === 'task' ? 'Loaded' : 'Merged') : t}</span>`).join('');
+    const steps = MBX_DSTAGES.map(([k, t], x) => `<span class="${x < i || j.stage === 'done' ? 'done' : x === i ? 'on' : ''}">${k === 'done' ? (j.kind === 'task' ? 'Loaded' : 'Opened') : t}</span>`).join('');
     return `<div class="mbxjob" data-job="${tmEsc(j.tid)}"><div class="ln"><span class="${j.stage === 'done' ? 'mbxtick' : j.stage === 'fail' ? 'mbxfail' : 'mbxspin'}">${j.stage === 'done' ? '✓' : j.stage === 'fail' ? '!' : ''}</span><span class="tx">${tmEsc(j.line || '')}</span>${j.stage === 'down' ? `<span class="pct">${Math.round((j.frac || 0) * 100)}%</span>` : ''}</div>`
       + `${end ? '' : `<div class="mbxbar"><i style="width:${Math.round((j.stage === 'down' ? j.frac || 0 : 1) * 1000) / 10}%"></i></div>`}<div class="sub">${tmEsc(j.sub || '')}</div>${j.stage === 'fail' ? '' : `<div class="mbxsteps">${steps}</div>`}`
       + `<div class="acts">${end ? `${j.stage === 'done' && j.chgN ? `<button class="btn sm primary" type="button" data-jobchg="1">What changed (${j.chgN})</button>` : ''}${j.stage === 'done' ? `<button class="btn sm${j.chgN ? '' : ' primary'}" type="button" data-jobgo="1">${j.kind === 'task' ? 'Start surveying' : 'Show on the map'}</button>` : ''}<button class="btn sm" type="button" data-jobx="1">${j.stage === 'done' ? 'OK' : 'Close'}</button>` : j.stage === 'down' ? '<button class="btn sm" type="button" data-jobstop="1">Cancel</button>' : ''}</div></div>`;
@@ -25921,25 +25870,24 @@
     else if (t.closest('[data-jobchg]')) { const p = mbxJob && mbxJob.proj; if (p) chgOpen(p); }
     else if (t.closest('[data-jobgo]')) { const p = mbxJob && mbxJob.proj; mbxJob = null; closeAll().then(() => { if (p && p === S.project) fitProject(); }); }
   });
-  /** Download, check and merge one transfer (a task or an update), or read a small one (fixes, accepted, a note).
-      beta 3.4: auto (Sync brings it in): nothing is asked, the open project and the map stay as they are, and what came is returned
-      ({ kind, proj, said }) for one line at the end; the project's card says what came (Merged by Sync). */
+  /** Download and check one transfer (a task or an update: a whole project), then open it as a shared file is opened: what it holds first; a project
+      that is already on this phone: Replace, Keep both or Cancel ((beta 7.57, no merge) the owner: "two users' edits are never merged". Before it a
+      task or an update was merged into the project, by Sync too). Or read a small one (fixes, accepted, a note; auto: Sync reads those by itself).
+      A project is never opened by Sync alone: it waits in the mailbox. Cancel leaves it there. */
   async function mbxOpenItem(tid, auto) {
     const it = (mbxIn || []).find((x) => x.tid === tid); if (!it) return null;
     const M = it.meta || {}, who = M.fromName || M.from || 'a colleague', first = tmFirst(M.from, M.fromName);
     if (!['task', 'update'].includes(M.kind)) return mbxOpenSmall(it, auto);
-    if (navigator.onLine === false) { if (!auto) toast('No internet: try again with signal.'); return null; }
-    if (mbxJob && !['done', 'fail'].includes(mbxJob.stage)) { if (!auto) toast('One download at a time: this one starts when the other is done.', 4000); return null; }
-    if (M.kind === 'update') { // beta 3.3 (QA-09): an update into a project this phone has accepted: ask first
-      const pre = mbxLocalByTk(M.tk) || (allProjects().includes(M.project) ? M.project : ''), TA = pre ? tmTeam(pre) : null;
-      if (TA && TA.role === 'co' && TA.accepted) {
-        if (auto) return null; // (beta 3.4: Sync leaves it in the mailbox, where it asks first)
-        const go = await ask(`“${pre}” is accepted`, `You accepted it ${tmWhen(TA.accepted.at)}. ${first} sent update ${M.n || ''} too (it may have been sent before ${first} saw your acceptance). Merge it into the accepted project anyway?\n\nCancel leaves the project as it is, and the update stays in the team mailbox.`,
-          [{ label: 'Cancel', value: false }, { label: 'Merge anyway', value: true, primary: true }]);
-        LOG.info('mbx.late', { merge: !!go, n: M.n || 0 });
-        if (!go) return;
-      }
-    }
+    if (auto) return null; // (never by Sync alone)
+    if (navigator.onLine === false) { toast('No internet: try again with signal.'); return null; }
+    if (mbxJob && !['done', 'fail'].includes(mbxJob.stage)) { toast('One download at a time: this one starts when the other is done.', 4000); return null; }
+    const onlyChanges = async () => { // (sent by an app before beta 7.57: it cannot be opened without putting two copies together)
+      LOG.info('mbx.changes.refused', { n: M.n || 0 });
+      const rm = await ask('Only the changes', `This update from ${who} holds only the changes of “${M.project || 'the project'}”, not the project. Changes are no longer added to a project on this phone. Ask ${first} to update G-eSAA and send the project again (Projects → Send), then open that one.`,
+        [{ label: 'Remove it from the mailbox', value: true }, { label: 'Close', value: false, primary: true }]);
+      mbxJob = null; if (rm) { await mbxPicked(it.tid); persist(); } renderProjects(); return null;
+    };
+    if (M.kind === 'update' && !M.full) return onlyChanges();
     cancelFlag = false;
     mbxJob = { tid, kind: M.kind, stage: 'down', frac: 0, line: `Downloading from ${first}`, sub: `0 of ${mbxMB(it.size || 0)}` };
     renderProjects();
@@ -25956,61 +25904,56 @@
     const raw = b && b.kind === 'bundle' && Array.isArray(b.projects) && b.projects.length === 1 ? await z.get(b.projects[0].file) : null;
     const meta = raw ? JSON.parse(dec(raw)) : null;
     if (!meta || !Array.isArray(meta.points)) { mbxJob = { tid, kind: M.kind, stage: 'fail', line: 'Not a G-eSAA project file', sub: '' }; renderProjects(); throw new Error('this is not a G-eSAA project file'); }
-    if (fileNewer(b.exportedBy)) { mbxJob = null; renderProjects(); if (!auto) await fileLocked(b.exportedBy); return null; } // ((beta 7.57, version lock) made with a newer G-eSAA: it stays in the mailbox until this phone is updated (an older app left out what the newer one added))
-    const L = mbxLocalFor(M, meta);
-    if (!L.here && auto) { mbxJob = null; renderProjects(); return null; } // (beta 3.4: Sync brings in only what is for a project on this phone, never a new one)
-    if (!L.here && !M.full) {
-      if (!(await ask(`Changes from ${who}`, `“${M.project}” is not on this phone and this file has only its changes. Ask ${first} to send The whole project. Open these changes anyway?`, [{ label: 'Not now', value: false }, { label: 'Open anyway', value: true, primary: true }]))) { mbxJob = null; renderProjects(); return; }
-    }
+    if (fileNewer(b.exportedBy)) { mbxJob = null; renderProjects(); await fileLocked(b.exportedBy); return null; } // ((beta 7.57, version lock) made with a newer G-eSAA: it stays in the mailbox until this phone is updated (an older app left out what the newer one added))
+    if ((b.update && b.update.full === false) || (meta.update && meta.update.full === false)) return onlyChanges(); // (the file itself says so)
+    const L = mbxLocalFor(M, meta), TA = L.here ? tmTeam(L.name) : null, from = b.exportedBy || {};
+    const late = M.kind === 'update' && TA && TA.role === 'co' && TA.accepted ? `\n\n⚠ You accepted “${L.name}” ${tmWhen(TA.accepted.at)}. ${first} sent update ${M.n || ''} too (it may have been sent before ${first} saw your acceptance).` : ''; // beta 3.3 (QA-09)
+    const H = fileHolds(meta, { who, first, company: from.company || '', at: M.at || b.exported || it.created || '', by: from, n: M.kind === 'update' ? M.n || 0 : 0, tplHere: await tplHashHere(), has: (pid) => z.has(`photos/${pid}.jpg`) || z.has(`thumbs/${pid}.jpg`) });
     if (L.name !== meta.project) { meta.project = L.name; meta.points = meta.points.map((p) => ({ ...p, project: L.name })); }
-    const nph = new Set(meta.points.flatMap(allPids)).size;
-    mbxJob.stage = 'merge'; mbxJob.line = M.kind === 'task' ? `Opening ${L.name}${z.names.includes('ref.json') ? ' and its KMZ reference' : ''}` : `Merging ${pl2(meta.points.length, 'record')} and ${pl2(nph, 'photo')} into ${L.name}`; mbxJob.sub = M.kind === 'task' ? 'Saving it on this phone' : 'The newer record wins; deletions carry over'; mbxJobPaint();
-    const o = { quiet: true, shared: true, update: { n: M.n || 1, full: !!M.full, sender: `mbx:${M.from}`, from: who, at: M.at || it.created } };
-    const snap = L.here && M.kind === 'update' ? chgSnapAll(L.name) : null; // beta 3: the project before, for what changed
+    mbxJob.stage = 'check'; mbxJob.line = 'Downloaded'; mbxJob.sub = L.here ? 'It is already on this phone: Replace, Keep both or Cancel' : 'What it holds'; mbxJobPaint();
+    const mode = await openAsk(L.name, H, late); // ('' | 'new' | 'replace' | 'both')
+    if (!mode) { mbxJob = null; renderProjects(); LOG.info('mbx.open.cancel', { kind: M.kind, n: M.n || 0, here: L.here }); toast('Nothing changed: it stays in the team mailbox.', 3500); return null; }
+    if (L.here && late) LOG.info('mbx.late', { mode, n: M.n || 0 });
+    mbxJob.stage = 'merge'; mbxJob.line = `${mode === 'replace' ? 'Replacing' : 'Opening'} ${L.name}${z.names.includes('ref.json') ? ' and its KMZ reference' : ''}`; mbxJob.sub = 'As it was sent: nothing is put together'; mbxJobPaint();
+    const o = { quiet: true, shared: true, mode, who: first, update: { n: M.n || 1, full: true, sender: `mbx:${M.from}`, from: who, at: M.at || it.created } };
+    const snap = mode === 'replace' && M.kind === 'update' ? chgSnapAll(L.name) : null; // beta 3: the project before, for what changed
     let proj;
     try { busy(mbxJob.line); proj = (await restoreMeta(z, meta, '', o)) || L.name; } finally { busy(false); }
     const R2 = o.result || {}, now = new Date().toISOString(), me = tmEmail(), T0 = tmTeam(proj) || {};
-    let refNew = false;
-    if (M.kind === 'task') {
-      setTeam(proj, { ...T0, role: 'fp', tk: M.tk || T0.tk || uid(), by: M.from, byName: who, to: [M.from], got: now, accepted: null,
-        sent: { ...(T0.sent || {}), [M.from]: (T0.sent || {})[M.from] || { n: 0, at: now } }, ...(M.note ? { taskNote: { note: M.note, at: M.at || now } } : {}) });
-      refNew = await mbxRefIn(z, proj);
-    } else if (T0.role === 'fp') { // beta 2.1: the coordinator's changes on a field partner's phone
-      setTeam(proj, { ...T0, coUpd: { n: M.n, at: now, from: M.from, fromName: who }, ...(M.note ? { taskNote: { note: M.note, at: M.at || now } } : {}) });
-      refNew = await mbxRefIn(z, proj);
-    } else {
-      const took = !T0.tk && M.by && M.by !== me ? { from: M.by, fromName: M.byName || tmNameOf(M.by), at: now } : T0.takenOver || null;
-      setTeam(proj, { ...T0, role: T0.role || 'co', tk: M.tk || T0.tk || uid(), by: T0.by || (took ? took.from : me), byName: T0.byName || (took ? took.fromName : (S.user && S.user.name) || me),
-        to: [...new Set([...(T0.to || []), M.from])], names: { ...(T0.names || {}), [M.from]: who }, ...(took ? { takenOver: took } : {}),
-        ...(M.left ? { left: { ...(T0.left || {}), [M.from]: now } } : {}), ...(M.note ? { lastNote: { from: M.from, fromName: who, note: M.note, at: M.at || now } } : {}) });
-    }
-    const chgN = snap ? chgStore(proj, snap, M, who) : 0; // beta 3: every merged update says what it changed
-    const ans = M.kind === 'update' && meta.update && Array.isArray(meta.update.fixAns) ? meta.update.fixAns : [];
-    if (ans.length && (tmTeam(proj) || {}).role !== 'fp') fxApplyAnswers(proj, ans, M, who);
-    { // beta 2.1: what came from them (as merged), so only the changes to them leave it out until it changes here
-      const T1 = tmTeam(proj) || {}, ec = T1.echo || {}, prev = ec[M.from] || {}, P = { ...(prev.p || {}) }, mm = meta.meta || {};
-      meta.points.forEach((p) => { if (p && p.id) P[p.id] = String(p.updated || p.created || ''); });
-      const la = pmeta(proj).linksAt || '';
-      setTeam(proj, { ...T1, echo: { ...ec, [M.from]: { p: P, g: { ...(prev.g || {}), ...(mm.gone || {}) }, l: la && (mm.linksAt === la || (R2.route && R2.route.same)) ? la : prev.l || '' } } }); // (beta 3.3: the route merged is the same as theirs)
+    const refNew = await mbxRefIn(z, proj); // (the KMZ reference that came with it)
+    let chgN = 0, ans = [];
+    if (mode !== 'both') { // (a copy kept beside is a project of its own: the team's task stays with the one that was here)
+      if (M.kind === 'task') {
+        setTeam(proj, { ...T0, role: 'fp', tk: M.tk || T0.tk || uid(), by: M.from, byName: who, to: [M.from], got: now, accepted: null,
+          sent: { ...(T0.sent || {}), [M.from]: (T0.sent || {})[M.from] || { n: 0, at: now } }, ...(M.note ? { taskNote: { note: M.note, at: M.at || now } } : {}) });
+      } else if (T0.role === 'fp') { // beta 2.1: the coordinator's project on a field partner's phone
+        setTeam(proj, { ...T0, coUpd: { n: M.n, at: now, from: M.from, fromName: who }, ...(M.note ? { taskNote: { note: M.note, at: M.at || now } } : {}) });
+      } else {
+        const took = !T0.tk && M.by && M.by !== me ? { from: M.by, fromName: M.byName || tmNameOf(M.by), at: now } : T0.takenOver || null;
+        setTeam(proj, { ...T0, role: T0.role || 'co', tk: M.tk || T0.tk || uid(), by: T0.by || (took ? took.from : me), byName: T0.byName || (took ? took.fromName : (S.user && S.user.name) || me),
+          to: [...new Set([...(T0.to || []), M.from])], names: { ...(T0.names || {}), [M.from]: who }, ...(took ? { takenOver: took } : {}),
+          ...(M.left ? { left: { ...(T0.left || {}), [M.from]: now } } : {}), ...(M.note ? { lastNote: { from: M.from, fromName: who, note: M.note, at: M.at || now } } : {}) });
+      }
+      chgN = snap ? chgStore(proj, snap, M, who) : 0; // beta 3: what it changed against the copy that was here
+      ans = M.kind === 'update' && meta.update && Array.isArray(meta.update.fixAns) ? meta.update.fixAns : [];
+      if (ans.length && (tmTeam(proj) || {}).role !== 'fp') fxApplyAnswers(proj, ans, M, who);
+      { // beta 2.1: what came from them, as it is here now
+        const T1 = tmTeam(proj) || {}, ec = T1.echo || {}, P = {}, mm = meta.meta || {};
+        meta.points.forEach((p) => { if (p && p.id) P[p.id] = String(p.updated || p.created || ''); });
+        const la = pmeta(proj).linksAt || '';
+        setTeam(proj, { ...T1, echo: { ...ec, [M.from]: { p: P, g: { ...(mm.gone || {}) }, l: la && mm.linksAt === la ? la : '' } } });
+      }
     }
     persist();
     await mbxPicked(it.tid);
-    LOG.info('mbx.open', { kind: M.kind, n: M.n, full: !!M.full, records: R2.recs, kept: R2.kept, gone: R2.gone, route: R2.route ? routeSaid(R2.route) : false, mb: +(data.length / 1048576).toFixed(2), isNew: !L.here, ref: refNew });
-    const said = `${[pl2(R2.recs || 0, 'record'), R2.gone && `${R2.gone} deleted`, R2.route && routeSaid(R2.route), refNew && 'the KMZ reference', R2.cef, R2.spl, R2.drw && mergeDrwSaid(R2), R2.look && 'its Plan style', R2.roads && 'its roads'].filter(Boolean).join(' · ')}${R2.kept ? ` · ${R2.kept} newer here kept` : ''}`; // ((stage 40, item 159) the splicing details and the Drawing too, as Share's update says)
+    LOG.info('mbx.open', { kind: M.kind, n: M.n, mode, records: R2.recs == null ? meta.points.length : R2.recs, mb: +(data.length / 1048576).toFixed(2), isNew: !L.here, ref: refNew });
+    const said = `${holdsLine(H)}${refNew ? ' · the KMZ reference' : ''}`;
     const ansSaid = ans.length ? ` · ${ans.length === 1 ? '1 fix answer' : `${ans.length} fix answers`} to check` : '';
-    if (auto) { // beta 3.4: Sync brought it in: the card says so; the open project and the map stay as they are
-      mbxJob = null;
-      S.meta[proj] = { ...pmeta(proj), syncIn: { at: now, kind: M.kind, n: M.n || 0, full: !!M.full, from: M.from, fromName: who, said, chgN, ans: ans.length, note: M.note ? String(M.note).slice(0, 600) : '' } };
-      persist(); if (proj === S.project) renderPoles(); renderProjects();
-      if (M.kind === 'update' && L.here) dupMark(proj, o.written); // beta 3.3 (QA-06): the same pole twice: a line on the project, not a question in the middle of Sync
-      return { kind: M.kind, proj, said: `${M.kind === 'task' || M.full ? `the whole “${proj}”` : `update ${M.n} of “${proj}”`} from ${first}${ans.length ? ` (${pl2(ans.length, 'fix answer')})` : ''}`, note: M.note || '' };
-    }
-    mbxJob = { tid, kind: M.kind, stage: 'done', proj, chgN, ans: ans.length, line: M.kind === 'task' ? `Loaded: ${proj} is open` : `Merged: ${proj} is open`, sub: `${said}${ansSaid} · deleted from the mailbox for good` };
+    mbxJob = { tid, kind: M.kind, stage: 'done', proj, chgN, ans: ans.length, line: `${mode === 'replace' ? 'Replaced' : mode === 'both' ? 'Kept beside yours' : M.kind === 'task' ? 'Loaded' : 'Opened'}: ${proj} is open`, sub: `${said}${ansSaid} · deleted from the mailbox for good` };
     S.project = proj; persist(); renderPoles(); fitProject(); renderProjects(); // (renderPoles draws a new KMZ reference)
-    toast(M.kind === 'task' ? `Task from ${first}: “${proj}” · ${said}` : `${M.full ? `The whole project (update ${M.n})` : `Update ${M.n}`} from ${first} merged into “${proj}”: ${said}`, 6500);
+    toast(M.kind === 'task' && mode === 'new' ? `Task from ${first}: “${proj}” · ${said}` : `${openedSay(mode, proj, H)}${ansSaid}`, 6500, `Project ${mode === 'replace' ? 'replaced' : mode === 'both' ? 'kept beside' : 'opened'} from the team mailbox`);
     if (M.note) await ask(`${M.kind === 'task' ? 'Task' : 'Update'} from ${who}`, M.note, [{ label: 'OK', value: true, primary: true }]);
-    if (M.kind === 'update' && L.here) await dupAtMerge(proj, o.written); // beta 3.3 (QA-06): the same pole twice
-    return { kind: M.kind, proj, said };
+    return { kind: M.kind, proj, said, mode };
   }
   /** beta 3.4: poles recorded twice, found when Sync merged an update: kept for a line on the project ("2 doubled poles: choose"). */
   function dupMark(proj, written) {
@@ -26125,13 +26068,13 @@
           : M.kind === 'fix' ? `Fixes asked by ${who}` : M.kind === 'accept' ? `${who} accepted your survey` : M.kind === 'note' ? `Note from ${who}` : `A file from ${who}`;
         const sub = [M.project, ['task', 'update'].includes(M.kind) && M.recs != null && pl2(M.recs, 'record'), ['task', 'update'].includes(M.kind) && mbxMB(it.size || 0), tmWhen(it.created), mbxWaitsWifi(it) && mbxAutoOk(it) && 'waits for Wi-Fi'].filter(Boolean).map((x) => tmEsc(x)).join(' · ');
         const wifi = mbxWaitsWifi(it) && mbxAutoOk(it); // beta 3.4: Sync left it for Wi-Fi
-        const btn = wifi ? 'Get it now' : M.kind === 'task' ? 'Download' : M.kind === 'update' ? 'Download and merge' : ['fix', 'accept', 'note'].includes(M.kind) ? 'Open' : 'Remove';
+        const btn = wifi ? 'Get it now' : M.kind === 'task' ? 'Download' : M.kind === 'update' ? 'Download' : ['fix', 'accept', 'note'].includes(M.kind) ? 'Open' : 'Remove';
         const job = mbxJob && mbxJob.tid === it.tid ? mbxJobHtml(mbxJob) : '';
         const busyOther = mbxJob && mbxJob.tid !== it.tid && !['done', 'fail'].includes(mbxJob.stage) && ['task', 'update'].includes(M.kind);
         return `<div class="tmrow${old ? ' old' : ''}${job ? ' jobrow' : ''}"><span class="t"><b>${head}</b><small>${sub}${old ? ' · waiting 3 days or more' : ''}</small>${job}</span>${job && mbxJob.stage !== 'fail' ? '' : `<span class="b"><button class="btn sm primary" type="button" data-mbxopen="${tmEsc(it.tid)}"${busyOther ? ' disabled title="One download at a time"' : ''}>${mbxJob && mbxJob.tid === it.tid && mbxJob.stage === 'fail' ? 'Try again' : btn}</button></span>`}</div>`;
       });
       if (mbxJob && mbxJob.stage === 'done' && !items.some((it) => it.tid === mbxJob.tid)) rows.unshift(`<div class="tmrow jobrow"><span class="t">${mbxJobHtml(mbxJob)}</span></div>`); // the result stays until read
-      box.innerHTML = rows.join('') || `<p class="hint" style="padding:8px 10px;margin:0">${mbxIn ? 'Nothing new waiting. New tasks show here; Sync brings in what is for your projects.' : 'Not checked yet.'}</p>`;
+      box.innerHTML = rows.join('') || `<p class="hint" style="padding:8px 10px;margin:0">${mbxIn ? 'Nothing new waiting. Tasks and updates from your team show here: you open each one yourself.' : 'Not checked yet.'}</p>`;
       const out = (S.mbxOut || []).slice(0, 12);
       $('mbxOutBox').hidden = !out.length;
       $('mbxOutSum').textContent = `Sent by you · ${out.filter((o) => o.st === 'waiting').length} waiting`;
@@ -26152,7 +26095,7 @@
     if (T.role === 'fp') {
       H.push(`<p class="tl"><b>Task from ${tmEsc(T.byName || tmNameOf(T.by))}</b>${T.got ? ` · got ${tmEsc(tmWhen(T.got))}` : ''}</p>`);
       if (T.taskNote && T.taskNote.note) H.push(`<p class="tnote">${tmEsc(T.taskNote.note)}</p>`);
-      if (T.coUpd) H.push(`<p class="tl">Update ${tmEsc(T.coUpd.n)} from ${first(T.coUpd.from, T.coUpd.fromName)} merged ${tmEsc(tmWhen(T.coUpd.at))}${pmeta(name).syncIn && pmeta(name).syncIn.n === T.coUpd.n ? ' by Sync' : ''}</p>`);
+      if (T.coUpd) H.push(`<p class="tl">Update ${tmEsc(T.coUpd.n)} from ${first(T.coUpd.from, T.coUpd.fromName)} opened ${tmEsc(tmWhen(T.coUpd.at))}</p>`);
       const FL = T.fixList, flOpen = FL ? FL.items.filter((x) => x.status === 'open').length : 0, flUnsent = FL ? FL.items.filter((x) => x.status !== 'open' && !x.sent).length : 0;
       if (FL && FL.items.length) H.push(`<div class="ctwait fxline"><span class="tx"><b>Fixes from ${first(FL.from, FL.fromName)} · ${FL.items.length - flOpen} of ${FL.items.length} done</b>${tmEsc(flOpen ? `${flOpen} to do${flUnsent ? ` · ${flUnsent} to send` : ''}` : flUnsent ? `${flUnsent} to send` : 'all sent')}</span><button class="btn sm primary" type="button" data-ct="fxopen">Open the fix list</button></div>`);
       else if (T.fix) H.push(`<p class="tfix"><b>Fixes asked by ${first(T.fix.from, T.fix.fromName)}</b> (${tmEsc(tmWhen(T.fix.at))}): ${tmEsc(T.fix.note)}</p>`);
@@ -26163,17 +26106,17 @@
       if (T.accepted && T.reopen) H.push(`<p class="tfix"><b>${first(T.accepted.by, T.accepted.byName)} sent more fixes after accepting.</b> Only those poles can change until they are done.</p>`); // beta 3.4
       const o = (S.mbxOut || []).find((x) => x.kind === 'update' && x.tk === T.tk);
       if (o) H.push(`<p class="tl">Last sent: ${tmEsc(`${o.full ? `update ${o.n} (whole)` : `update ${o.n}`} to ${tmFirst(o.to, o.toName)} · ${mbxStText(o)}`)}</p>`);
-      if ((!T.accepted || T.reopen) && mbxOn()) H.push(`<div class="row"><button class="btn${T.fix ? ' primary' : ''} grow" type="button" data-ct="send">Send to coordinator</button></div><p class="tl hint">Sync sends your changes and fix answers too.</p>`);
+      if ((!T.accepted || T.reopen) && mbxOn()) H.push(`<div class="row"><button class="btn${T.fix ? ' primary' : ''} grow" type="button" data-ct="send">Send to coordinator</button></div><p class="tl hint">It sends the whole project with your fix answers. Sync does not send it by itself: it says when you have work not sent.</p>`);
       if (!T.leftAt) { $('doneBtn').hidden = true; $('noDefBtn').hidden = true; $('doneHint').textContent = T.accepted ? '' : `${tmFirst(T.by, T.byName)} marks this task complete after accepting it.`; } // the coordinator completes it (the dates go to the online sheet once)
     } else {
       const to = T.to || [], waits = mbxWaitsFor(name).filter((it) => it.meta.kind === 'update');
       const merged = Object.keys(pmeta(name).recv || {}).some((k) => k.startsWith('mbx:'));
       H.push(`<p class="tl"><b>${to.length ? 'Assigned to' : 'Not assigned yet'}</b>${T.takenOver ? ` · taken over from ${tmEsc(T.takenOver.fromName || T.takenOver.from)}` : ''}</p>`);
       to.forEach((e) => H.push(`<p class="tl">${tmEsc(tmNameOf(e, (T.names || {})[e]))}: ${tmEsc(mbxTaskState(name, e))}</p>`));
-      // beta 2.1: what waits for this project shows here, with its own Download and merge (and its progress)
+      // beta 2.1: what waits for this project shows here, with its own Download (and its progress)
       waits.forEach((it) => {
         const M = it.meta, job = mbxJob && mbxJob.tid === it.tid ? mbxJobHtml(mbxJob) : '';
-        H.push(job ? `<div class="ctwait job">${job}</div>` : `<div class="ctwait"><span class="tx"><b>${tmEsc(`${M.full ? `Update ${M.n} (the whole project)` : `Update ${M.n}`} from ${tmFirst(M.from, M.fromName)} ${mbxWaitsWifi(it) ? '(waits for Wi-Fi)' : 'is waiting'}`)}</b>${tmEsc([M.recs != null && pl2(M.recs, 'record'), mbxMB(it.size || 0), tmWhen(it.created)].filter(Boolean).join(' · '))}</span><button class="btn sm primary" type="button" data-ct="dl" data-tid="${tmEsc(it.tid)}">${mbxWaitsWifi(it) ? 'Get it now' : 'Download and merge'}</button></div>`);
+        H.push(job ? `<div class="ctwait job">${job}</div>` : `<div class="ctwait"><span class="tx"><b>${tmEsc(`${M.full ? `Update ${M.n} (the whole project)` : `Update ${M.n}`} from ${tmFirst(M.from, M.fromName)} ${mbxWaitsWifi(it) ? '(waits for Wi-Fi)' : 'is waiting'}`)}</b>${tmEsc([M.recs != null && pl2(M.recs, 'record'), mbxMB(it.size || 0), tmWhen(it.created)].filter(Boolean).join(' · '))}</span><button class="btn sm primary" type="button" data-ct="dl" data-tid="${tmEsc(it.tid)}">${mbxWaitsWifi(it) ? 'Get it now' : 'Download'}</button></div>`);
       });
       if (mbxJob && mbxJob.stage === 'done' && mbxJob.proj === name && !waits.some((it) => it.tid === mbxJob.tid)) H.push(`<div class="ctwait job">${mbxJobHtml(mbxJob)}</div>`);
       if (T.lastNote && T.lastNote.note) H.push(`<p class="tnote">${first(T.lastNote.from, T.lastNote.fromName)}: ${tmEsc(T.lastNote.note)}</p>`);
@@ -26372,7 +26315,7 @@
   tmHooks.syncMbx = async () => { // beta 3.4: Sync brings in what is for projects here, and a field partner's work goes to his coordinator
     if (!mbxOn()) return null;
     let ok = await mbxRefresh(), a = null, sd = null;
-    if (ok) { a = await mbxAutoIn(); sd = await mbxAutoSend(); if ((a && a.n) || (sd && sd.n)) ok = await mbxRefresh(); }
+    if (ok) { a = await mbxAutoIn(); sd = await mbxAutoSend(); if (a && a.n) ok = await mbxRefresh(); }
     if (a && a.notes.length) await ask('Notes that came with Sync', a.notes.join('\n\n'), [{ label: 'OK', value: true, primary: true }]);
     return { ok, n: (mbxIn || []).length, why: mbxInErr || 'no answer', say: mbxAutoSay(a, sd) };
   };
@@ -27121,7 +27064,8 @@
     },
   };
   /* for the tests (synthetic records only) */
-  const mbxTestHooks = { why: (code) => mbxWhy(code), /* beta 3.3 (QA-10) */ download: async (tid) => { await mbxRefresh(); const it = (mbxIn || []).find((x) => x.tid === tid); if (!it) return { ok: false, why: 'not listed' }; const t0 = Date.now(); let par = 4; try { const d = await mbxDownload(it, (f, g, t, X) => { if (X) par = Math.min(par, X.par); }); return { ok: true, size: d.length, ms: Date.now() - t0, par }; } catch (e) { return { ok: false, why: e.message || String(e), code: e.code || '' }; } },
+  const mbxTestHooks = { fake: (it, b64) => { mbxFake = mbxFake || new Map(); mbxFake.set(it.tid, Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))); mbxIn = [...(mbxIn || []).filter((x) => x.tid !== it.tid), it]; }, open: (tid) => mbxOpenItem(tid, false), autoOpen: (tid) => mbxOpenItem(tid, true), autoOk: (tid) => mbxAutoOk((mbxIn || []).find((x) => x.tid === tid)), /* ((beta 7.57, no merge) tests/regression: an item opened with no mailbox behind it) */
+    why: (code) => mbxWhy(code), /* beta 3.3 (QA-10) */ download: async (tid) => { await mbxRefresh(); const it = (mbxIn || []).find((x) => x.tid === tid); if (!it) return { ok: false, why: 'not listed' }; const t0 = Date.now(); let par = 4; try { const d = await mbxDownload(it, (f, g, t, X) => { if (X) par = Math.min(par, X.par); }); return { ok: true, size: d.length, ms: Date.now() - t0, par }; } catch (e) { return { ok: false, why: e.message || String(e), code: e.code || '' }; } },
     refresh: () => mbxRefresh(), inbox: () => JSON.parse(JSON.stringify(mbxIn)), out: () => JSON.parse(JSON.stringify(S.mbxOut || [])), team: (n) => JSON.parse(JSON.stringify(tmTeam(n || S.project))), noDirect: (v) => { mbxNoDirect = !!v; }, noAuto: (v) => { mbxNoAuto = !!v; }, autoBig: (n) => { MBX_AUTO_BIG = n > 0 ? n : 20 * 1048576; }, autoIn: () => mbxAutoIn(), autoSend: () => mbxAutoSend(), startCheck: () => mbxStartCheck(),
     /* beta 3.3 (QA-06): spans and cables by pole ID; the route with who made what; the same pole twice */
     link: (name, pairs, cab) => { if (S.project !== name) S.project = name; const by = (pid) => (points.find((p) => p.project === name && p.poleId === pid) || {}).id, L = links(), have = new Set(L.map((q) => spanKey(q[0], q[1])));
@@ -29488,12 +29432,10 @@
   window.__polecam.drwFound = () => { const it = drw && drw.found ? drwEdById(drw.found) : null, sy = it ? drwSymOf(it) : null; return it ? { id: String(it.p.id), at: drwAt(it), sym: sy && sy.at, plan: drwPlanOn(), sel: drw.sel != null ? String(drw.sel) : null, cx: drw.view.cx, cy: drw.view.cy, info: $('drawInfo').textContent } : null; }; // (stage 30, item 80)
   window.__polecam.shareOpen = { geo: () => geoOnPlan(), bothName: (n, w) => bothName(n, w), tplUse: (n) => JSON.parse(JSON.stringify(projTpl(n || S.project))), tplHashHere: () => tplHashHere(), logoHash: async (n) => { const r = await logoFor(n || S.project); return r && r.data ? strHash(r.data) : ''; }, seedHash: async (n) => { const t = await seedText(n || S.project); return t ? strHash(t) : ''; }, sweep: () => tplSweep(), del: async (n) => { try { await deleteProjectNow(n); } finally { busy(false); } }, look: () => lookNow(),
     /* (tests) a file of one project put together with the one on this phone, as the team mailbox puts a partner's file (mbxOpenItem: restoreMeta with no mode): what the merge did, and what it says of it */
-    merge: async (b64) => { const z = await zipReader(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))])), dec = (u) => new TextDecoder().decode(u);
+    raw: async (b64, mode) => { const z = await zipReader(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))])), dec = (u) => new TextDecoder().decode(u); // (the writing itself, with no question before it: what it does when a caller has not asked)
       const b = JSON.parse(dec(await z.get('bundle.json'))), meta = JSON.parse(dec(await z.get(b.projects[0].file))), by = b.exportedBy || {}, U = b.update || {};
-      const o = { quiet: true, update: { n: U.n || 1, full: U.full !== false, sender: String(U.sender || by.email || 'test'), from: by.name || 'a colleague', at: b.exported || '' } };
-      try { await restoreMeta(z, meta, '', o); } finally { busy(false); }
-      renderPoles(); const R2 = o.result || {};
-      return { result: JSON.parse(JSON.stringify(R2)), said: [R2.cef, R2.spl, R2.drw && mergeDrwSaid(R2), R2.look && 'its Plan style', R2.roads && 'its roads'].filter(Boolean).join(' · ') }; } }; // ((beta 7.57) tests/share-replace.spec.cjs, share-edits.spec.cjs)
+      const o = { quiet: true, shared: true, ...(mode ? { mode, who: 'Test' } : {}), update: { n: U.n || 1, full: true, sender: String(U.sender || by.email || 'test'), from: by.name || 'a colleague', at: b.exported || '' } };
+      try { return { name: await restoreMeta(z, meta, '', o), error: '' }; } catch (e) { return { name: '', error: String(e.message || e) }; } finally { busy(false); } } }; // ((beta 7.57) tests/share-replace.spec.cjs, tests/regression)
   window.__polecam.fileNewer = (by, me) => fileNewer(by, me); window.__polecam.noPlan = () => { const n = $('drawNoPlan'); return !n ? null : { why: drw ? drw.noPlan || null : null, shown: !n.hidden, text: n.hidden ? '' : n.querySelector('span').textContent, btns: n.hidden ? [] : [...n.querySelectorAll('button')].filter((b) => !b.hidden).map((b) => b.textContent), edits: drw ? drwEditsN(drw.project) : 0 }; }; // ((beta 7.50, shares shown) tests: a file's app against this one; the Drawing's notice when it has no plan to show)
   window.__polecam.drwView = (o) => { if (drw && drw.view) Object.assign(drw.view, o); }; // (where it looks, not drawn yet: cx, cy metres, sc canvas pixels a metre)
   /** (tests) The Drawing drawn as before (its own labels, tags, cable labels) even with the plan's preview: on, or back to the plan. */
