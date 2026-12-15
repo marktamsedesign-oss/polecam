@@ -444,7 +444,7 @@ test('Find: Ctrl+F and back; best matches first; another project asks first; a l
 test('Import a CSV, a KML and a KMZ; Export KMZ: the whole plan, read back', async () => {
   const { ctx, page, errors } = await open(false);
   await page.click('#ggBtn');
-  const give = async (name, data, mimeType) => { await page.setInputFiles('#ggFile', { name, mimeType: mimeType || 'application/octet-stream', buffer: Buffer.from(data) }); await until(page, () => !document.getElementById('ggImp').hidden); };
+  const give = async (name, data, mimeType) => { await page.setInputFiles('#ggFile', { name, mimeType: mimeType || 'application/octet-stream', buffer: Buffer.from(data) }); await until(page, () => !document.getElementById('ggImp').hidden && !/^Reading/.test(document.getElementById('ggImpSum').textContent)); }; // (beta 7.58) the box opens as the file is read ("Reading…", since 7.53): the summary once it is read
   await give('demo sites.csv', 'Name,Latitude,Longitude,Owner\nDEMO CSV 1,7.1010,125.6010,DEMO TELCO\nDEMO CSV 2,7.1020,125.6020,DEMO TELCO\n', 'text/csv');
   assert.match(await page.textContent('#ggImpSum'), /2 pins/); await page.click('#ggImpYes'); await page.waitForTimeout(250);
   const kml = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>DEMO KML</name><Folder><name>DEMO HLD</name>
