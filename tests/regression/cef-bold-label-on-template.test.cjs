@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part E, item E9; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: a name on a CEF plan made Bold with Edit text printed plain in the PDF and the DXF on the CEF template: the template's style for
    names (CEF LABEL) won over the user's bold; a bold heading made plain stayed bold.
    Found: 2026-12-14. Fixed in: Beta 7.57 / 2.45.58 (part E, item E9).
@@ -50,7 +51,7 @@ test('E9 and the owner\'s check: site PARAÑAQUE, title-block edits and a bold n
   assert.deepEqual(r.last.lost, [], 'nothing without a place on the template');
   const pages = H.pdfPages(await H.tplPdf(r.text)), all = pages.join('\n');
   assert.ok(/DEMO-PQ-01 -? ?PARAÑAQUE/.test(all), 'the site\'s name with its Ñ in the PDF\'s title blocks and cover');
-  assert.ok(!/PARA\?AQUE/.test(all), 'no ? for the Ñ');      /* (a TEXT's \U+00D1, the site's label on the views: tests/regression/cef-characters-in-pdf.test.cjs) */
+  assert.ok(!/PARA\?AQUE/.test(all), 'no ? for the Ñ');      /* (a TEXT's \U+00D1, the site's label on the views: tests/regression/cef-characters-on-template-pdf.test.cjs) */
   const iso = pages.find((p) => p.includes('ISOMETRIC DETAIL') && p.includes('GENSET'));
   assert.ok(iso, 'the isometric sheet in the PDF');
   for (const w of ['DEMO CHECKER PQ', 'DWG NO. PQ']) assert.ok(iso.includes(w), `${w}: printed on the isometric sheet`);

@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part E, item E5; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: a cell of a CEF plan's table (the CEF table, the runs' table, ...) or a text of a photo page, changed on the Sheets, jumped to
    another row when an item was added or taken away above it, or vanished: an edit was kept by the sheet, its words and which one of those words on
    the sheet it was ('ISOMETRIC|1|3': the third "1" of the sheet).

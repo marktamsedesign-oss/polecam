@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part E, item E4; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: a CEF plan opened on a site pin and closed with nothing drawn (Done) was saved all the same, as a new plan of that pin; at a
    merge the blank plan, saved later, won over a teammate's real plan of the same pin and the real plan was marked gone, its photos with it.
    Found: 2026-12-14. Fixed in: Beta 7.57 / 2.45.58 (part E, item E4: no blank CEF plan saved).

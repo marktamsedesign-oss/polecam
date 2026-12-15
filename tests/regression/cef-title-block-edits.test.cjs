@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part E, item E3; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: on the CEF plan's Sheets the user retyped PREPARED BY, the date, DWG. No., the cover's site line (and moved, sized, coloured
      them); the panel said the PDF and the DXF print them so, but the exported PDF and DXF (on the client's, the company's or the generic CEF
      template) printed the template's own values: 131 of 321 such edits were lost.

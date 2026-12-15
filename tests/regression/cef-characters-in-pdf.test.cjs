@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part E, CEF catch-all: characters; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: a CEF plan's letters that are not English (PARAÑAQUE, é, a curly quote, a dash, the euro sign, …, •, ™, ·) printed in the PDF
    as "?" or as a code ("\U+00D1"), and the exporter's line under every sheet lost them ("PE-A" for PEÑA).
    Found: 2026-12-14. Fixed in: Beta 7.57 / 2.45.58 (part E, the catch-all on characters; with E1, E20).

@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part E, CEF catch-all: every text edit; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: a change made to a CEF plan's text on the Sheets or with Edit text (bold, a title-block field, ...) did not reach the DXF and
    the PDF made on the CEF template: the template's own style or text won, without a word. And a name given Wrap with a long text of its own
    stopped the drawing ("Cannot read properties of undefined (reading 'T')"): no isometric, no export.

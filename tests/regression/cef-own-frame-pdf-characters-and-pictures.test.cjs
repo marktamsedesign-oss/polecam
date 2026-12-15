@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part E, item E20; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: the CEF plan's PDF on the app's own frame (the fallback when no template can be used) printed ’ — € ™ … • as "?", and a
    photo whose picture was not on the phone or could not be read was left out of the PDF without a word.
    Found: 2026-12-14. Fixed in: Beta 7.57 / 2.45.58 (part E, item E20).

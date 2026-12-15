@@ -59,3 +59,15 @@ splice-one-pdf-never-drops-edits.spec.cjs
 splice-pdf-prints-every-character.test.cjs
 splice-text-box-stays-where-put.spec.cjs
 splice-text-box-stays-where-put.test.cjs
+cef-blank-plan-not-saved.spec.cjs
+cef-bold-label-on-template.test.cjs
+cef-characters-in-pdf.test.cjs
+cef-characters-on-template-pdf.test.cjs
+cef-every-text-edit-on-template.test.cjs
+cef-export-says-missing-pictures.spec.cjs
+cef-loop-and-length-names-follow-their-point.spec.cjs
+cef-many-plans-kept.test.cjs
+cef-names-never-kept-by-a-list-position.test.cjs
+cef-own-frame-pdf-characters-and-pictures.test.cjs
+cef-sheet-edits-stay-on-their-row.test.cjs
+cef-title-block-edits.test.cjs

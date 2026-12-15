@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part E, item E6; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: in a CEF plan, a loop's name retyped (or a UG leg's length hidden or moved) went to another loop or leg, or vanished, when a
    point of the cable was added or taken away before it, or when the line was drawn again: the names were kept by the point's place in the list
    ('loop1', 'lenug2', 'riser0').

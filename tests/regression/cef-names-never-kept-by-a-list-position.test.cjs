@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part E, CEF catch-all: no edit kept by a list position; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: in a CEF plan, a gate's name retyped, a run's length hidden or moved, or a porthole's name changed went to another gate, length or
    porthole when one was added before it: those names were kept by their place in a list ('gateS1', 'lenr<run>_1', 'port<cabin>_1').
    Found: 2026-12-14. Fixed in: Beta 7.57 / 2.45.58 (part E, the catch-all: no saved edit kept by a list position).

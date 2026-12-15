@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part E, item E18; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: a project with more than 40 CEF plans lost the 41st (cefClean kept 40 and dropped the rest at the next read, without a
    word); the "deleted" marks were cut at 200, so a plan deleted after the 200th could come back from a share.
    Found: 2026-12-14. Fixed in: Beta 7.57 / 2.45.58 (part E, item E18).
