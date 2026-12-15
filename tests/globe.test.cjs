@@ -20,7 +20,8 @@
    - (beta 7.57) the photos of a KMZ (the owner, 14 Dec: the pins' photos are in files/ of the KMZ and the Globe showed none): a picture told by its
      first bytes, never by its name; its hash; the src of a description's pictures read and written; a path inside the zip (case, %xx, ./, ../, never
      out of it); what the items ask of the zip: kept, missing, over the limit, not a picture; a file read up to a limit only; Export KMZ writes the
-     kept photos back (the keys as files/<name>, a name of its own for each, the photo put in the zip as it is kept).
+     kept photos back (the keys as files/<name>, a name of its own for each, the photo put in the zip as it is kept); a polygon's holes; a pin's own
+     icon; what the Import cuts, marked to be said (a description, extended data) and the pictures that are no file of the zip, counted.
    The town of the route tests is made up (tests/fixtures/globe-town.cjs). */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -614,4 +615,17 @@ test('(beta 7.57) a pin\'s own icon: a picture of the file kept by its path; one
   const k1 = P.buildGlobeKml([pin], { pics: (x) => (x === h ? 'files/DEMO own.png' : null), hot: () => [0.5, 0.045] }), k2 = P.buildGlobeKml([pin], { pics: () => null, hot: () => [0.5, 0.045] });
   assert.match(k1, /<Icon><href>files\/DEMO%20own\.png<\/href><\/Icon><hotSpot x="0\.5" y="0\.5"/); assert.match(k2, /<Icon><href>files\/tower_1c7ed6\.png<\/href><\/Icon><hotSpot x="0\.5" y="0\.045"/);
   assert.equal(P.kmlRead(k1, { icons: ['pin', 'tower'] }).items[0].ih, 'files/DEMO%20own.png'); assert.equal(P.relPath('files/DEMO%20own.png'), 'files/DEMO own.png');
+});
+test('(beta 7.57) what the Import cuts is marked to be said: a description over the limit, more than 200 fields of extended data (a placemark, a folder); the pictures that are no file of the zip, counted', () => {
+  const rows = Array.from({ length: 205 }, (_, i) => `<Data name="F${i}"><value>${i}</value></Data>`).join('');
+  const kml = `<kml><Document><name>DEMO</name><Folder><name>DEMO F</name><description>${'w'.repeat(30)}</description>
+    <Placemark><name>DEMO A</name><description>${'d'.repeat(25)}</description><ExtendedData>${rows}</ExtendedData><Point><coordinates>125.6,7.1,0</coordinates></Point></Placemark>
+    <Placemark><name>DEMO B</name><description>short</description><ExtendedData><Data name="k"><value>v</value></Data></ExtendedData><Point><coordinates>125.6,7.1,0</coordinates></Point></Placemark></Folder></Document></kml>`;
+  const rd = P.kmlReader({ descMax: 20 }); rd.push(kml); const r = rd.end(), by = (n) => r.items.find((x) => x.name === n);
+  assert.deepEqual([by('DEMO A').desc.length, by('DEMO A').cutD, by('DEMO A').data.length, by('DEMO A').cutR], [20, 1, 200, 1]);
+  assert.deepEqual([by('DEMO B').cutD, by('DEMO B').cutR, by('DEMO F').desc.length, by('DEMO F').cutD], [undefined, undefined, 20, 1]);
+  const items = [{ id: 'a', type: 'pin', desc: '<img src="https://p.example/a.jpg"/><img src="HTTP://p.example/a2.jpg"/><img src="https://p.example/a.jpg"/><img src="data:image/png;base64,AA"/><img src="file:///C:/x.jpg"/><img src="/abs.jpg"/><img src="../out.jpg"/><img src="files/in.jpg"/><img src="files/gone.jpg"/>' }];
+  const pl = P.picPlan(items, [{ name: 'files/in.jpg', usize: 10 }], {});
+  assert.deepEqual([pl.web, pl.out, pl.miss, pl.want.length], [2, 4, ['files/gone.jpg'], 1], 'the same address once');
+  assert.deepEqual([P.picPlan(items, null, {}).web, P.picPlan(items, null, {}).out], [2, 4]);
 });
