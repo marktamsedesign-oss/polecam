@@ -718,6 +718,25 @@
     });
     return o;
   }
+  /* (beta 7.57, E2's check, the owner: "Make sure Keep both's id renaming also renames the new keys") A cable piece is named by its RUN and
+     its two ends, the ends in sorted order (<fid>~<a>~<b>, Ask's bridge), and the answers and the drawings' edits name it so (A.legs[].fix,
+     the joins, cab:/clbl:/len:/fib:/spl: and the label places). A project kept beside one of the same name (Keep both) gets new record ids
+     and the app swaps them wherever they are written, but new ids do not sort as the old ones did: <fid>~<b>~<a> is then written where the
+     plan says <fid>~<a>~<b>, and the piece's answers and edits would be lost (pruned, or drawn on nothing). Each such name is put back in the
+     plan's order, once, when the work is read (s: the saved work; P: the project with it; null: nothing to put back). Only the exact names of
+     this project's pieces, read the other way round, are matched: nothing else in the text is touched. */
+  function endsNow(P, s) {
+    if (P.keys !== 'ends') return null;
+    var B = AK.bridge(P), fl = {}, L = [];
+    B.pieces.forEach(function (p) { var e = [String(p.from), String(p.to)].sort(); if (e[0] === e[1]) return; var f = p.fid + '~' + e[1] + '~' + e[0]; if (!fl[f]) { fl[f] = p.fid + '~' + e[0] + '~' + e[1]; L.push(f); } });
+    if (!L.length) return null;
+    var txt = JSON.stringify(s); if (!L.some(function (f) { return txt.indexOf(f) >= 0; })) return null;
+    var esc = function (t) { return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
+    L.sort(function (a, b) { return b.length - a.length; }); /* (the longest first: an end that holds '~', a NAP box's <pole>~nap) */
+    var re = new RegExp('(^|[^A-Za-z0-9~])(' + L.map(esc).join('|') + ')(?=$|[^A-Za-z0-9~]|~[0-9]+(?:[^A-Za-z0-9]|$))', 'g'), n = 0; /* (whole names; a twin's ~2 after it stays) */
+    var t2 = txt.replace(re, function (m, a, f) { n++; return a + fl[f]; });
+    return n ? JSON.parse(t2) : null;
+  }
   /* the page's state: saved = meta.splice2 ({ v: 2, A, D, E, title, set }; the app's own call may leave out v) or a v1 meta.splice ({ A, tube })
      upgraded, or none */
   function open(proj, saved, opts) {
@@ -726,6 +745,7 @@
     var D = cleanD(v2 ? s.D : null), raw = s && isObj(s.A) ? s.A : null;
     P.records = clone(proj.records || []); P.runs = clone(proj.runs || []);
     AK.applyData(P, D); inject(P, raw || {}, D);
+    if (s && !opts.endsOk) { var s1 = endsNow(P, s); if (s1) return open(proj, s1, Object.assign({}, opts, { endsOk: true })); } /* (beta 7.57: a copy kept beside, Keep both) */
     var cv = raw && P.cefOld && v2 ? cefCarry(P, s, opts) : null; if (cv) raw = cv.A; /* (stage 36: a site's answers onto its CEF plan's UG cable) */
     var A = answersOf(P, raw), sE = cv ? cv.E : v2 ? s.E : null;
     var set = { stage: (opts.stage || set0.stage) === 'built' ? 'built' : 'plan', tube: set0.tube === 'fresh' ? 'fresh' : 'lowest' };
