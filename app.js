@@ -22434,7 +22434,7 @@
   let qrStream = null, qrResolve = null, qrTimer = 0, qrDet;
   const scripts = {};
   // ((beta 7.19, riser detail) the plan builder draws the riser detail with the CEF's isometric model: vendor/cef/20_isokit.js before dxftpl.js (not there: the detail as beta 7.18 drew it))
-  const loadScript = (src) => scripts[src] || (scripts[src] = (src === 'dxftpl.js' && !window.GeCefIso ? loadScript('vendor/cef/20_isokit.js').catch(() => {}) : Promise.resolve()).then(() => new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = () => { delete scripts[src]; rej(new Error('Could not load ' + src)); }; document.head.appendChild(el); })));
+  const loadScript = (src) => scripts[src] || (scripts[src] = (src === 'dxftpl.js' && !window.GeCefIso ? loadScript('vendor/cef/20_isokit.js').catch(() => {}) : src === 'dxfpdf.js' && !window.GeFonts ? loadScript('vendor/fonts/fontdata.js').then(() => loadScript('vendor/fonts/gefonts.js')).catch((e) => { delete scripts[src]; throw e; }) /* ((beta 7.57, the template's fonts) the one font map and the fonts' measures first: dxfpdf.js and the Drawing read them; not loaded: asked again at the next try) */ : Promise.resolve()).then(() => new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = () => { delete scripts[src]; rej(new Error('Could not load ' + src)); }; document.head.appendChild(el); })));
   async function qrDetector() {
     if (qrDet !== undefined) return qrDet;
     qrDet = null;
