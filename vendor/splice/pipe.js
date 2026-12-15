@@ -750,6 +750,7 @@
     var A = answersOf(P, raw), sE = cv ? cv.E : v2 ? s.E : null;
     var set = { stage: (opts.stage || set0.stage) === 'built' ? 'built' : 'plan', tube: set0.tube === 'fresh' ? 'fresh' : 'lowest' };
     if (v2 && set0.detOne) set.detOne = true;
+    if (v2 && set0.lanesOff) set.lanesOff = true; /* (beta 7.57, E7: the detailed drawing's fiber order by number, kept with the work) */
     if (!v2 || +set0.ek >= EKEYS || (cv && cv.ek)) set.ek = EKEYS; /* (beta 7.57, E2: its edits' keys are 7.57's; else read once, keysNow) */
     return { P: P, A: A, D: D, set: set, E: isObj(sE) ? { sld: Object.assign({}, sE.sld), det: Object.assign({}, sE.det) } : { sld: {}, det: {} }, title: v2 && isObj(s.title) ? clone(s.title) : {}, v: v2 ? 2 : s && s.A ? 1 : 0 };
   }
@@ -765,7 +766,8 @@
     st.set = Object.assign({}, st.set, { ek: EKEYS }); if (!r.n) return false;
     st.E = r.E; ctx.model.edits = st.E; return true;
   }
-  /* the answers to the model and the plan: the page's recompute. o: { E: the drawing's edits, title: the title block's, lanesOff } */
+  /* the answers to the model and the plan: the page's recompute. o: { E: the drawing's edits, title: the title block's, lanesOff }; set.lanesOff
+     (beta 7.57, E7): "Fiber order: by number" on the detailed drawing, saved with the work, so the page, its export and the One PDF agree */
   function compute(P, A, D, set, o) {
     o = o || {}; set = set || { stage: 'plan', tube: 'lowest' };
     /* the project rebuilt each time from its records as they came, with the page's own changes */
@@ -780,7 +782,7 @@
     if (patchUsed(A, base) || fnd.length) { base.plan = SP.assign(base.model); base.infoBy = {}; (base.plan.cableInfo || []).forEach(function (c) { base.infoBy[c.key] = c; }); }
     /* the joins at each closure are the data: connections traced through them, drawn by the engine (its links locked to the joined fibers) */
     var J = JC.derive(base, A, set);
-    J.model.title = Object.assign({}, J.model.title, o.title); J.model.edits = o.E || { sld: {}, det: {} }; if (o.lanesOff) J.model.noLanes = true; J.model.texts = (A.texts || []).slice();
+    J.model.title = Object.assign({}, J.model.title, o.title); J.model.edits = o.E || { sld: {}, det: {} }; if (o.lanesOff || set.lanesOff) J.model.noLanes = true; /* (beta 7.57, E7: set.lanesOff, as saved) */ J.model.texts = (A.texts || []).slice();
     J.model.points = (J.model.points || []).concat(looseOf(A, J.model, B));
     if (set.detOne) J.model.grid = false; /* the detailed drawing on one sheet, its words smaller */
     J.model.ctbf = Object.keys(A.ctbf || {}).map(function (k) { var t = A.ctbf[k], q = k.split('|'); return { at: q[0], key: q[1], kind: t.kind, n: t.n }; });

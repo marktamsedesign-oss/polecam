@@ -36,8 +36,15 @@
     var pk = ST.place && PLS[ST.place.kind]; if (pk) $('viewChip').innerHTML = '<b>Add ' + pk[0] + '</b> · ' + (ST.place.pts && ST.place.pts.length && ST.place.kind === 'cab' ? esc(ST.place.pts.map(C.ptName).join(' → ')) + ' · the next one; the last one twice' : pk[1]) + '<button type="button" class="ib" data-plx="1" aria-label="Cancel: add nothing" title="Cancel: add nothing (Esc)">✕</button>';
     $('viewChip').classList.toggle('placing', !!pk);
     var lb = $('lanesBtn'); lb.disabled = ST.view !== 'det'; var ab = $('arrBtn'); if (ab) ab.hidden = ST.view !== 'det' || !!ST.viewOnly; /* (item 99) */
-    lb.innerHTML = '<b>Fiber order</b><small>' + (ST.view !== 'det' ? 'on the detailed drawing' : ST.lanesOff ? 'by number · tap: fewer crossings' : 'fewer crossings · tap: by number') + '</small>'; lb.setAttribute('aria-pressed', String(!ST.lanesOff));
+    lb.innerHTML = '<b>Fiber order</b><small>' + (ST.view !== 'det' ? 'on the detailed drawing' : ST.set.lanesOff ? 'by number · tap: fewer crossings' : 'fewer crossings · tap: by number') + '</small>'; lb.setAttribute('aria-pressed', String(!ST.set.lanesOff));
     P().renderPanel();
+  }
+  /* (beta 7.57, E7, the owner: "Fiber order: by number is screen-only") the detailed drawing's fiber order is kept with the work (set.lanesOff):
+     the page's export, the One PDF and the next opening draw it the same; one Undo step. A view-only project: on the screen only, as before */
+  function lanesSet(off) {
+    var say = off ? 'Fiber order by number: working fibers first, then the rest' : 'Fiber order: each fiber on the side it goes to, fewer crossings';
+    if (ST.viewOnly) { ST.set = Object.assign({}, ST.set, { lanesOff: off }); if (!off) delete ST.set.lanesOff; C.recompute(); render(); toast(say); return; }
+    C.change(off ? 'Fiber order by number' : 'Fiber order: fewer crossings', function () { ST.set = Object.assign({}, ST.set, { lanesOff: off }); if (!off) delete ST.set.lanesOff; }, { say: say });
   }
   function setView(v) { if (v !== 'sld' && v !== 'det') return; if (v === 'det' && ST.place) ST.place = null; /* (stage 31, F10: placing is on the single line) */ ST.view = v; ST.sel = []; ST.path = null; ST.hover = null; ST.lit = null; if (window.UIstage) window.UIstage.carryOff(); render(); if (!ST.vb[v]) S().fit(); }
   var PLS = { clo: ['closure', 'tap a cable'], dnap: ['dummy NAP', 'tap a cable'], site: ['ODF', 'tap where it goes'], home: ['ODF', 'tap where it goes'] /* (Beta 7.34, item 61: one ODF; an old 'home' is an ODF) */, byp: ['bypass', 'tap where it goes'], cab: ['cable', 'tap the points it joins'] };
@@ -229,7 +236,7 @@
     if (g('data-view')) { setView(g('data-view')); return; }
     var id = el.id;
     if (id === 'doneBtn') { done(); return; }
-    if (id === 'lanesBtn') { if (ST.view !== 'det') return; ST.lanesOff = !ST.lanesOff; C.recompute(); render(); toast(ST.lanesOff ? 'Fiber order by number: working fibers first, then the rest' : 'Fiber order: each fiber on the side it goes to, fewer crossings'); return; }
+    if (id === 'lanesBtn') { if (ST.view !== 'det') return; lanesSet(!ST.set.lanesOff); return; }
     if (id === 'undoBtn') { C.undo(); return; }
     if (id === 'redoBtn') { C.redo(); return; }
     if (id === 'sheetsBtn') { openSheets(0); return; }
