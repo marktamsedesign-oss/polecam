@@ -1842,8 +1842,6 @@ body.fixing #mapSummary{display:none}
 .rplist{display:flex;flex-direction:column;gap:8px;margin-top:8px}.rpf{border:1px solid var(--line);border-radius:12px;background:var(--surface)}.rpf>summary{display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;min-height:var(--tap)}.rpf>summary b{flex:1;min-width:0;overflow-wrap:anywhere}.rpf>summary small{color:var(--muted);white-space:nowrap}
 .rpitems{display:flex;flex-direction:column;padding:0 8px 8px}.rpi{display:flex;align-items:center;gap:10px;padding:6px 4px;min-height:40px;border-top:1px solid var(--line)}.rpi .rpn{flex:1;min-width:0;overflow-wrap:anywhere}.rpk{width:18px;text-align:center;color:#7048e8;font-weight:700}.rplist input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:#e8590c}
 #rpFind{width:100%;box-sizing:border-box}#rpKinds .chip[aria-checked=true]{background:var(--ink);color:var(--surface)}#rmPlanRow{align-items:center}#rmPickSum{font-size:calc(12px * var(--fs));color:var(--muted)}
-.duplist{display:flex;flex-direction:column;gap:8px;margin-top:8px}.dupg{padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--surface)}.dupg>b{display:block;margin-bottom:4px}
-.dupo{display:flex;gap:8px;align-items:flex-start;padding:5px 0;line-height:1.35}.dupo input{margin-top:3px;flex:none} /* beta 3.3 (QA-06) */
 .chg-row{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--surface)}
 .chg-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.chg-h b{flex:1;min-width:0}
 .chg-k{font-size:calc(11px * var(--fs));font-weight:800;padding:2px 8px;border-radius:999px;letter-spacing:.03em}
@@ -3171,8 +3169,6 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     </div>
     <div class="group">
       <h3>Saving a record</h3>
-      <label class="field">The same pole twice at a merge: records within (m)<input type="number" id="setDupM" min="0" max="50" step="1" inputmode="numeric"></label>
-      <p class="hint">When an update from a colleague is merged, its records with the same pole ID as one here, or of the same kind within this distance, are listed: keep one, keep both, or combine the photos. 0: the same pole ID only. 10 m by default.</p>
       <label class="check"><input type="checkbox" id="setSaveCheck"><span>As-Plan and As-Built: before Save, list what is not set yet (pole owner, new pole size, clamp size, closure and ODF sizes), with Go to set it or Save anyway</span></label>
     </div>
     <div class="group">
@@ -3575,21 +3571,6 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <p class="hint" id="chgSub"></p>
     <div id="chgList" class="chglist"></div>
   </div>
-</section>
-
-<!-- beta 3.3 (QA-06): the same pole twice at a merge -->
-<section class="sheet" id="dupSheet" hidden aria-labelledby="dupT">
-  <header>
-    <button class="iconbtn" data-close aria-label="Back"><svg><use href="#i-back"/></svg></button>
-    <h2 id="dupT">The same pole twice?</h2>
-  </header>
-  <div class="body">
-    <p class="hint" id="dupSub"></p>
-    <div class="chips" id="dupAll" role="group" aria-label="For all of them"><button type="button" class="chip small" data-all="pick">All: keep the first</button><button type="button" class="chip small" data-all="comb">All: combine the photos</button><button type="button" class="chip small" data-all="both">All: keep both</button></div>
-    <div id="dupList" class="duplist"></div>
-    <p class="hint">Back: keep them as they are for now.</p>
-  </div>
-  <div class="foot"><button class="btn primary grow" id="dupApply" type="button">Apply</button></div>
 </section>
 
 <!-- (beta 7.24, houses and reference) the reference KMZ's pins, lines and areas picked for the plan -->

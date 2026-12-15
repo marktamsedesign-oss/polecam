@@ -6,8 +6,8 @@
      the places by hand, a colour, an item hidden, a text and a photo of the user's own (its picture), the places kept (7.21's lock), the roads kept,
      Automatic Off, each edit with its date; the plan the other phone makes is the first phone's, item for item (its display list's hash); the meta as an
      app before 7.24 reads it (no Drawing edits in it: they ride in points.json's drawing).
-   - Two people's edits: only the changes since the first share; per item the newer wins (both ways), a Back to automatic travels as a deletion, an item the
-     sender has no word of stays; a share with no Drawing edits changes nothing of the receiver's.
+   - (beta 7.57, no merge) two people's edits are never put together: the test of 7.24 to 7.56 that merged them item by item is gone with the merge; a
+     whole project opened with Replace is the sender's Drawing exactly (tests/regression/share-replace-keepboth.spec.cjs).
    - (beta 7.29, the Drawing shared whole) the owner's flow (3 Dec): a Hard to acquire RTA project, Plan style and plan settings of the phone, edits on the RTA
      plan, the merged plan and the proposed poles plan (drags: their places kept; colours, a hide, photos placed, a sheet's name moved), a KMZ reference
      picked, Automatic Off, the project's details and RTA distance, the map sheets' grid moved by hand on the RTA plan and again on the merged plan (one grid
@@ -166,7 +166,7 @@ const metaOf = (page, n) => page.evaluate((x) => JSON.parse(JSON.stringify(windo
 const ED = ['phPin', 'numPin', 'lblPin', 'cabPin', 'mvPin', 'mvStyle', 'mvKind', 'poleAt', 'mvText', 'mvHide', 'drwNotes', 'mvOrder', 'planGrid', 'autoOff'];
 const edOf = (M) => Object.fromEntries(ED.filter((k) => M && M[k] != null).map((k) => [k, M[k]]));
 /* (beta 7.57, no merge) A file's project is opened whole: asked first (what it holds), then Open, or Replace where this phone has a project of that name
-   (tests/regression/share-replace-keepboth.spec.cjs). Two copies are put together only by the team mailbox: `merge` below does it the mailbox's way (the test hook). */
+   (tests/regression/share-replace-keepboth.spec.cjs). No path puts two copies together, the team mailbox neither. */
 /** The question before a file is opened, answered as a person who wants the file's project: Replace where this phone has it, else Open. */
 const answer = (page) => page.evaluate(() => { const B = [...document.querySelectorAll('#askBox .row button')], f = (w) => B.find((x) => x.textContent.trim() === w); (f('Replace') || f('Open') || document.querySelector('#askBox .row button.primary')).click(); });
 const askedOf = async (page) => { let a = null; for (let i = 0; i < 80 && !a; i++) { await page.waitForTimeout(150); a = await page.evaluate(() => (document.getElementById('askBox').hidden ? null : { t: document.getElementById('askTitle').textContent, b: document.getElementById('askBox').textContent })); } return a; };
@@ -178,8 +178,6 @@ async function receive(page, b64, file, shotName) {
   const asked = await askedOf(page); assert.ok(asked, 'asked before it is opened'); if (shotName) await shot(page, shotName); await answer(page);
   await openedOn(page); return asked;
 }
-/** A file's project put together with the copy on page, as the team mailbox does it (a partner's changes): what the merge did. */
-const merge = async (page, b64) => { await closeAll(page); const r = await page.evaluate((x) => window.__polecam.shareOpen.merge(x), b64); await page.waitForTimeout(800); return r; };
 /** A backup restored on page (Export › Restore), as a person picks the file. */
 async function restore(page, b64, file) {
   await closeAll(page); const p = path.join(TMP, file || 'DEMO_SHARE_TEST_BACKUP.zip'); fs.writeFileSync(p, Buffer.from(b64, 'base64'));
@@ -226,34 +224,6 @@ test('the whole project shared and its backup carry the Drawing: places, colour,
   await shot(b, 'share-received-plan.png');
   for (const X of [A, B, Cp]) { assert.deepEqual(X.errors, []); await X.ctx.close(); }
   assert.ok(sB);
-});
-
-test('two people\'s Drawing edits merged item by item (the team mailbox\'s way): the newer wins, a deletion (Back to automatic) travels, what the other has no word of stays', async () => {
-  const A = await open(), a = A.page;
-  await drawing(a); await shown(a); await dragBy(a, 'lbl:s5', 80, -60); await dragBy(a, 'num:s9', -50, 40); await regen(a);
-  const T0 = new Date().toISOString(); await a.waitForTimeout(30);
-  const B = await open({ other: true }), b = B.page; await receive(b, await a.evaluate((n) => window.__polecam.drwShare.zip(n), NAME), 'G-eSAA_DEMO_1_projects.zip');
-  // A moves s7's details; then B moves s3's, s5's and s7's (B's s7 the newer); then A moves s5's again (A's the newer) and puts the number s9 back
-  await dragBy(a, 'lbl:s7', 40, -80); await a.waitForTimeout(30);
-  await drawing(b); await shown(b); await dragBy(b, 'lbl:s3', -50, -60); await dragBy(b, 'lbl:s5', 30, 30); await dragBy(b, 'lbl:s7', -70, -40); await b.waitForTimeout(30);
-  await dragBy(a, 'lbl:s5', 50, 50);
-  await a.click('#drawChg'); await a.waitForTimeout(200); await a.evaluate(() => document.querySelector('#drawChgBox [data-c="back"][data-id="num:s9"]').click()); await a.waitForTimeout(400);
-  const MA = await metaOf(a, NAME), MB0 = await metaOf(b, NAME); assert.ok(!(MA.numPin || {}).s9, 'A: s9 back to automatic');
-  // A's changes since the first share, as the team mailbox sends them (only the changes)
-  const upd = await a.evaluate(([n, s]) => window.__polecam.drwShare.zip(n, { n: 2, full: false, since: s, sender: 'demo-phone-a', pts: [] }), [NAME, T0]);
-  const pk = await a.evaluate(([n, s]) => window.__polecam.drwShare.pack(n, { n: 2, full: false, since: s }), [NAME, T0]);
-  assert.deepEqual(Object.keys(pk.stores.lblPin || {}).sort(), ['s5', 's7'], `only the changes: ${JSON.stringify(pk.stores)}`); assert.ok(pk.gone.numPin && pk.gone.numPin.s9, 'the deletion as one');
-  const q = await merge(b, upd); assert.ok(q.result.drw > 0 && /Drawing edits? added/.test(q.said), `what the merge says it brought: ${JSON.stringify(q)}`);
-  const MB = await metaOf(b, NAME);
-  assert.deepEqual(MB.lblPin.s5, MA.lblPin.s5, 's5: A\'s, the newer'); assert.deepEqual(MB.lblPin.s7, MB0.lblPin.s7, 's7: B\'s, the newer, stays');
-  assert.deepEqual(MB.lblPin.s3, MB0.lblPin.s3, 's3: B\'s own (A has no word of it) stays'); assert.ok(!(MB.numPin || {}).s9, 's9: back to automatic, as A did'); assert.ok(MB.drwGone.numPin.s9);
-  // the plan B makes with them: s5's details where A put them
-  await drawing(b); await shown(b, (s) => s.n > 0); const mv = (await mvOf(b)).items, s5 = mv.find((m) => m.id === 'lbl:s5'), n9 = mv.find((m) => m.id === 'num:s9');
-  assert.equal(s5.how, 'by hand'); assert.equal(n9.how, 'auto', 'the number where the plan puts it');
-  // nothing of the receiver's lost when the sender had no Drawing edits: a share of a project with none changes nothing here
-  const MB1 = await metaOf(b, NAME), none = await a.evaluate(([n, s]) => window.__polecam.drwShare.zip(n, { n: 3, full: false, since: s, sender: 'demo-phone-a', pts: [] }), [NAME, new Date(Date.now() + 60000).toISOString()]);
-  await merge(b, none); assert.deepEqual(edOf(await metaOf(b, NAME)), edOf(MB1), 'B\'s Drawing as it was');
-  for (const X of [A, B]) { assert.deepEqual(X.errors, []); await X.ctx.close(); }
 });
 
 /* ---------- (beta 7.29, the Drawing shared whole) the owner's flow (3 Dec): "the edits, the grids and the settings of other users edit on the drawing is not
