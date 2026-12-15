@@ -160,7 +160,7 @@ test('meta.splice2: the page\'s v2 save kept beside v1, given back as saved2; no
   await ctx.close();
 });
 
-test('Share: the v2 work goes to another phone; that phone, as an older version, saves its v1 answers later and shares back: the v2 work not overwritten; the merge rules', async () => {
+test('Share: the v2 work goes to another phone; that phone, as an older version, saves its v1 answers later and shares back: the v2 work not overwritten; (beta 7.57, no merge) a copy opened again is taken as it came, whatever its time', async () => {
   const A = await open();
   await openPage(A.page); assert.equal((await host(A.page, 'save', SAVE2())).ok, true); await closePage(A.page);
   const k1 = await hook(A.page, 'of2'), zip = await backup(A.page);
@@ -172,21 +172,19 @@ test('Share: the v2 work goes to another phone; that phone, as an older version,
   const later = new Date(Date.parse(k1.at) + 3600000).toISOString(), V1 = { v: 1, A: { ...A2(), spl: undefined, ctbf: undefined, cleg: undefined, count: 4 }, tube: 'lowest', at: later, by: 'OLDER PHONE', o: 'older-phone', made: later };
   await B.page.evaluate(([p, v]) => { const P = window.__polecam, S = P.S; S.project = p; S.meta[p] = { ...S.meta[p], splice: JSON.parse(JSON.stringify(v)) }; P.persist(); }, [PROJ, V1]);
   const back = await backup(B.page);
-  assert.equal(await restore(A.page, back), true, 'the copy from the other phone merged');
+  assert.equal(await restore(A.page, back), true, 'the copy from the other phone opened (Replace)');
   assert.deepEqual(await hook(A.page, 'of2'), k1, 'the v2 work not overwritten by the older phone\'s later v1 save');
   assert.equal((await hook(A.page, 'of')).at, later, 'its v1 answers taken, as before');
-  // the merge, copy by copy: a later v2 copy is taken; ours saved later is kept; a copy never started is never taken
-  const at2 = new Date(Date.parse(k1.at) + 7200000).toISOString(), inc = (o) => ({ splice2: { ...SAVE2(), at: at2, by: 'DEMO SENDER', o: 'demo-sender', made: k1.made, ...(o || {}) } });
-  assert.equal(await hook(A.page, 'count', inc()), 1, 'the question before an update: the splicing details would be taken');
-  let o = await hook(A.page, 'merge', inc({ title: { note: 'FROM THE SENDER' } }));
-  assert.equal(o.splSaid, 'Splicing details: taken from DEMO SENDER'); assert.deepEqual((await hook(A.page, 'of2')).title, { note: 'FROM THE SENDER' });
-  o = await hook(A.page, 'merge', inc({ at: k1.at, title: { note: 'OLDER' } }));
-  assert.equal(o.splSaid, 'Splicing details: kept as on this phone (saved later here)'); assert.deepEqual((await hook(A.page, 'of2')).title, { note: 'FROM THE SENDER' });
-  const at3 = new Date(Date.parse(k1.at) + 9000000).toISOString();
-  assert.equal(await hook(A.page, 'count', inc({ at: at3, A: A2({ started: false }) })), 0);
-  o = await hook(A.page, 'merge', inc({ at: at3, A: A2({ started: false }) }));
-  assert.equal(o.splSaid, 'Splicing details: kept as on this phone (the other copy was not started)'); assert.equal((await hook(A.page, 'of2')).A.started, true);
-  o = await hook(A.page, 'merge', { splice2: { v: 2, A: [] } }); assert.equal(o.splSaid, undefined, 'not readable: nothing said, nothing changed');
+  // (beta 7.57, no merge) the file's work is taken as it came, whatever its time: this phone's copy saved later is not kept back, and a copy
+  // never started replaces started work when Replace is chosen (until 7.56 a merge kept the later copy, and never took one not started)
+  const here = new Date(Date.parse(later) + 3600000).toISOString();
+  await A.page.evaluate(([p, at]) => { const P = window.__polecam, S = P.S; S.meta[p] = { ...S.meta[p], splice2: { ...S.meta[p].splice2, title: { note: 'SAVED LATER HERE' }, at } }; P.persist(); }, [PROJ, here]);
+  assert.equal(await restore(A.page, back), true, 'opened again (Replace)');
+  assert.deepEqual(await hook(A.page, 'of2'), k1, 'the work as the file holds it, not this phone\'s later save');
+  await B.page.evaluate((p) => { const P = window.__polecam, S = P.S; S.meta[p] = { ...S.meta[p], splice2: { ...S.meta[p].splice2, A: { ...S.meta[p].splice2.A, started: false } } }; P.persist(); }, PROJ);
+  assert.equal(await restore(A.page, await backup(B.page)), true, 'a copy never started, opened (Replace)');
+  assert.equal((await hook(A.page, 'of2')).A.started, false, 'taken as it came');
+  for (const gone of ['merge', 'count']) assert.equal(await A.page.evaluate((g) => typeof window.__polecam.splice[g], gone), 'undefined', `no ${gone} hook: nothing is put together`);
   assert.deepEqual([...A.errors, ...B.errors], []);
   await A.ctx.close(); await B.ctx.close();
 });

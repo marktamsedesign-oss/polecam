@@ -20342,7 +20342,7 @@
          cables): nothing is put together with this phone's (until 7.56: the newer route, span by span per sender (routeMerge), each existing cable (xcMerge)) */
       /* ((beta 7.57, no merge) the records its sender deleted (meta.gone) came with its details, as sent; nothing is deleted here for them) */
       if (cefHooks.merge) await cefHooks.merge(z, pre, proj, meta.meta, o); // v2.44: its CEF plans (each taken whole: the one saved later wins)
-      if (splHooks.merge) await splHooks.merge(z, pre, proj, meta.meta, o); // beta 4.6: its splicing details (taken whole: the one saved later wins)
+      if (splHooks.take) await splHooks.take(z, pre, proj, meta.meta, o); // beta 4.6: its splicing details ((beta 7.57, no merge) as sent: its photos)
       if (o.fresh && S.meta[proj] && !isAcc(proj)) o.tplSaid = await tplTake(z, pre, proj, meta.tpl, (o.update && o.update.from) || (o.said && !o.said.backup && o.said.who) || ''); // ((beta 7.57, matching shares) the template its plans are made on and their logo: kept for this project)
       if (meta.drawing && S.meta[proj] && !isAcc(proj)) { const dm = await drwTake(z, pre, proj, meta.drawing).catch((e) => { LOG.warn('drw.share.take', errInfo(e)); return null; }); if (dm && (dm.took || dm.gone || dm.lock || dm.look || dm.ref || dm.roads)) o.drwSaid = dm; } // ((beta 7.24, Drawing edits shared) its Drawing's edits, item by item: the newer wins)
       if (keep && keep.lookSaid && S.meta[proj] && S.meta[proj].look && JSON.stringify(S.meta[proj].look) === o.lookWas) S.meta[proj].lookSaid = 1; // ((beta 7.57) Replace: the same Plan style as the copy it replaces came with: said once, not again)
@@ -28157,7 +28157,6 @@
      meta.splice2 = { v: 2, A: the answers (the joins, the enclosures, the TBFs…), D: the page's data overrides (D.rec renames, D.odf / D.run
      sizes as the page last knew them: kept as given, not read here), E: the drawing's edits, title: the title block's edits,
      set: { tube, detOne… }, at, by, o, made }. The page reads saved2 first; a project with only v1 is upgraded by the page once.
-     ((stage 40, item 159) and T, G: when each part was changed or taken away (splicePut2), for a merge part by part (splJoin); none from an older app)
      (stage 26) The pure part: tests/splice-v2.test.cjs runs it on its own (from this line to its end). */
   const splObj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
   /** A project's splicing work (v2), well formed (null: none, or not readable). */
@@ -28166,16 +28165,7 @@
     const D = splObj(s.D) || {}, E = splObj(s.E) || {}, title = splObj(s.title) || {}, set = splObj(s.set) || {};
     let n = 0; try { n = JSON.stringify({ A: s.A, D, E, title, set }).length; } catch (e) { return null; } if (n > SPL_MAX) return null;
     const t = (v, k) => String(v == null ? '' : v).slice(0, k);
-    const dt = (x) => { if (!splObj(x)) return null; const o = {}; let n = 0; for (const [k, v] of Object.entries(x)) if (typeof v === 'string' && k.length <= 600 && n++ < 20000) o[k] = v.slice(0, 40); return o; }, T = dt(s.T); // ((stage 40, item 159) each part's date, when the app that saved it keeps them: T, G)
-    return { v: 2, A: s.A, D, E, title, set: { ...set, tube: set.tube === 'fresh' ? 'fresh' : 'lowest' }, at: t(s.at, 40), by: t(s.by, 100), o: t(s.o, 120), made: t(s.made || s.at, 40), ...(T ? { T, G: dt(s.G) || {} } : {}) };
-  }
-  /** Which copy a merge keeps (v1 and v2 alike): 'take' the incoming one; 'started' ours (the incoming one was never started: it never
-      replaces real answers, whatever its time); 'later' ours (saved later here); '' nothing to say (the same time, or nothing came). */
-  function splMergeWhich(cur, inc) {
-    if (!inc) return '';
-    if (cur && cur.A && cur.A.started && !(inc.A && inc.A.started)) return 'started';
-    if (!cur || String(inc.at) > String(cur.at)) return 'take';
-    return String(cur.at) > String(inc.at) ? 'later' : '';
+    return { v: 2, A: s.A, D, E, title, set: { ...set, tube: set.tube === 'fresh' ? 'fresh' : 'lowest' }, at: t(s.at, 40), by: t(s.by, 100), o: t(s.o, 120), made: t(s.made || s.at, 40) }; // ((beta 7.57, no merge) a copy's part dates (T, G, kept for a merge part by part until 7.56) are not kept
   }
   /** The BOQ's splicing group from the splicing pipeline's count (its .boq): the fiber splices by enclosure (straight splices included),
       the fiber terminations by ODF or dummy NAP, the patch cords (a bypass). nameOf(id): a record's name ('' : the id as given).
@@ -28193,15 +28183,8 @@
   /** Started: the v2 work when there is some (the page writes it only once started), else the v1 answers. */
   const spliceStarted = (name) => { const s2 = spliceOf2(name); if (s2) return !!s2.A.started; const s = spliceOf(name); return !!(s && s.A && s.A.started); };
   function splicePut(name, s) { S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), splice: s }; persist(); }
-  /** (stage 40, item 159) The splicing details' parts (what is put together part by part at a merge) and their dates (s: a kept copy). */
-  const splParts = (s) => ({ A: s.A, D: s.D || {}, E: s.E || {}, title: s.title || {}, set: s.set || {} });
-  const splDated = (s) => (s ? { parts: splParts(s), T: s.T, G: s.G, at: s.at } : null);
-  /** Writes the v2 work; each part changed dated with the save (raw: as it is, a copy put together at a merge). Dates too many to keep: none (the old rule). */
-  function splicePut2(name, s, raw) {
-    let w = s;
-    if (!raw && s && splObj(s.A)) { const d = shDate(splDated(spliceOf2(name)), splParts(s), shSplGo, s.at), { T, G, ...r } = s; w = JSON.stringify(d).length > SPL_MAX ? r : { ...r, T: d.T, G: d.G }; }
-    S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), splice2: w }; persist();
-  }
+  /** Writes the v2 work as it is. ((beta 7.57, no merge) no part dates are kept: until 7.56 each part changed was dated for a merge part by part) */
+  function splicePut2(name, s) { const { T, G, ...w } = s || {}; S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), splice2: s ? w : s }; persist(); }
   const splCables = (name) => fibers(name).some((f) => f.path.length > 1);
   /** What the page is given: the survey records (no photos) and the cable RUNs as Route has them, and the title block as the plan's. */
   /** (stage 29, item 77, the owner: "the pmi shows 1,045 meters of new cable but the SLD only shows 845 meters") A cable run's length as the
@@ -28821,42 +28804,17 @@
     }
   }
   splHooks.pids = splPids; splHooks.drop = async (name) => { const p = splPids(name); if (p.length) await splSweep(p, name); };
-  /** (stage 40, item 159) The v2 work that came (inc) put together with this phone's (cur) part by part, when the copy that came keeps its parts' dates and
-      neither rule of a whole copy applies (ours started, theirs never: ours kept); null: the old rule (the one saved later, whole). { s, took, gone, kept } */
-  function splJoin(cur, inc) {
-    if (!cur || !inc || !inc.T || splMergeWhich(cur, inc) === 'started') return null;
-    const j = shJoin(splDated(cur), splDated(inc), shSplGo); if (!j) return null;
-    if (!j.took && !j.gone) return { s: null, took: 0, gone: 0, kept: j.kept };
-    const P = j.parts, mine = !cur.o || cur.o === cefMe(), w = mine || String(cur.at) >= String(inc.at) ? cur : inc, A = splObj(P.A) ? P.A : {};
-    if (cur.A.started || inc.A.started) A.started = true;
-    const s = spliceClean2({ v: 2, ...P, A, at: j.at, by: w.by, o: w.o, made: [cur.made, inc.made].filter(Boolean).sort()[0] || j.at, T: j.T, G: j.G });
-    return s ? { s, took: j.took, gone: j.gone, kept: j.kept } : null;
-  }
-  /** A project that came in a file or through the team mailbox: its splicing answers, taken whole (the one saved later wins). ((stage 40, item 159) the v2
-      work from an app that dates its parts: put together part by part, splJoin) */
-  async function spliceMerge(z, pre, proj, fm, o) {
+  /** A project that came in a file or through the team mailbox: its splicing work came whole with its details ((beta 7.57, no merge) always: after
+      Replace, Keep both or Open, nothing of it is put together with a copy on this phone (until 7.56: the one saved later, or part by part));
+      its photos from the file, and the word for the toast. */
+  async function spliceTake(z, pre, proj, fm, o) {
     const inc = spliceClean(fm && fm.splice), inc2 = spliceClean2(fm && fm.splice2); if ((!inc && !inc2) || !S.meta || !S.meta[proj]) return;
-    if (o.fresh) { await splPhotosIn(z, pre, inc2).catch((e) => LOG.warn('splice.photos.in', errInfo(e))); if ((inc2 && inc2.A.started) || (inc && inc.A.started)) o.splSaid = 'the splicing details'; return; } // (a new project took the sender's whole details already) ((stage 28) and its photos from the file)
-    // (stage 26) each version on its own, by the same rule (a copy never started never replaces real answers, whatever its time); the v2 work is what the page shows: its word is said
-    const say = (w, from) => (w === 'take' ? `Splicing details: taken from ${from}` : w === 'started' ? 'Splicing details: kept as on this phone (the other copy was not started)' : w === 'later' ? 'Splicing details: kept as on this phone (saved later here)' : '');
-    const by = (x) => x.by || (o.update && o.update.from) || 'the sender', w1 = inc ? splMergeWhich(spliceOf(proj), inc) : '', J = inc2 ? splJoin(spliceOf2(proj), inc2) : null;
-    let w2 = inc2 ? splMergeWhich(spliceOf2(proj), inc2) : '';
-    if (J) w2 = J.s ? 'join' : J.kept ? 'later' : ''; // ((stage 40, item 159) put together: each part's later change)
-    if (w1 === 'take') splicePut(proj, inc);
-    if (w2 === 'take') { await splPhotosIn(z, pre, inc2).catch((e) => LOG.warn('splice.photos.in', errInfo(e))); splicePut2(proj, inc2, true); } // ((stage 28) its photos from the file first)
-    if (w2 === 'join') { await splPhotosIn(z, pre, J.s).catch((e) => LOG.warn('splice.photos.in', errInfo(e))); splicePut2(proj, J.s, true); }
-    const n = J ? J.took + J.gone : 0, said = w2 === 'join' ? `Splicing details: ${n} change${n === 1 ? '' : 's'} from ${by(inc2)} added, yours kept` : '';
-    o.splSaid = said || say(w2, inc2 && by(inc2)) || say(w1, inc && by(inc)) || o.splSaid;
-    if (w1 || w2) LOG.info('splice.merge', { took: w1 === 'take' || w2 === 'take' || w2 === 'join', v2: w2 || '-', ...(J ? { parts: n, kept: J.kept } : {}) });
+    await splPhotosIn(z, pre, inc2).catch((e) => LOG.warn('splice.photos.in', errInfo(e))); if ((inc2 && inc2.A.started) || (inc && inc.A.started)) o.splSaid = 'the splicing details';
   }
   /** 1 when this user saved the splicing answers after a time (Share → Only the changes, the team mailbox). (stage 26: the v2 work too) */
   const spliceChanged = (name, since) => { const me = cefMe(), mine = (s) => !!s && String(s.at || '') > String(since || '') && (!s.o || s.o === me); return mine(spliceOf2(name)) || mine(spliceOf(name)) ? 1 : 0; };
-  /** 1 when a file's splicing answers would be taken on this phone (the question before an update is applied). (stage 26: the v2 work too) */
-  const spliceIncoming = (fm, proj) => { const here = allProjects().includes(proj), inc = spliceClean(fm && fm.splice), inc2 = spliceClean2(fm && fm.splice2);
-    const J = inc2 && here ? splJoin(spliceOf2(proj), inc2) : null; // ((stage 40, item 159) put together part by part: 1 when a part would be taken)
-    return (J ? !!J.s : inc2 && splMergeWhich(here ? spliceOf2(proj) : null, inc2) === 'take') || (inc && splMergeWhich(here ? spliceOf(proj) : null, inc) === 'take') ? 1 : 0; };
   splHooks.open = (name, o) => guard(() => spliceOpen(name, o), 'Splicing details not opened');
-  splHooks.closed = spliceClosed; splHooks.merge = spliceMerge; splHooks.changed = spliceChanged; splHooks.count = spliceIncoming;
+  splHooks.closed = spliceClosed; splHooks.take = spliceTake; splHooks.changed = spliceChanged;
   splHooks.inFile = (fm) => { const a = spliceClean(fm && fm.splice), b = spliceClean2(fm && fm.splice2); return (a && a.A && a.A.started) || (b && b.A && b.A.started) ? 1 : 0; }; // ((beta 7.57, no merge) a file's project has splicing details started (said before it is opened))
 
   /* On the Drawing: the two plans made from it, side by side at the top of the round buttons, each with its name: CEF plan (As-Plan) and
@@ -29340,7 +29298,7 @@
     lines: () => (xcLayer ? xcLayer.getLayers().filter((l) => l.getLatLngs && l.options.opacity > 0.5 && l.options.color === XC_COL).map((l) => ({ ll: l.getLatLngs().map((q) => [q.lat, q.lng]), dash: l.options.dashArray || '', w: l.options.weight })) : []), roadsGot: () => xcRC.map((x) => ({ src: x.src, roads: x.roads.length, none: !!x.none })), work: () => xcWork(),
     counts: () => { const R = routeModel(), Q = surveyQty(projPoints(), { loops: [] }); return JSON.parse(JSON.stringify({ spans: R.spans.length, total: R.total, cable: R.cableTotal, fib: R.fib ? R.fib.list.map((f) => [f.n, f.len]) : [], qty: Q.rows, links: pmeta().links || [], fibers: pmeta().fibers || [] })); },
     kmz: async () => { try { const z = await zipReader(await surveyKmzBlob(projPoints())); return new TextDecoder().decode(await z.get('doc.kml')); } finally { busy(false); } },
-    backup: async () => { try { window.__xcZip = await projectZip(S.project); return window.__xcZip.size; } finally { busy(false); } }, restore: async () => { try { return !!(await restoreZip(window.__xcZip, { quiet: true, mode: 'merge' })); } finally { busy(false); } },
+    backup: async () => { try { window.__xcZip = await projectZip(S.project); return window.__xcZip.size; } finally { busy(false); } }, restore: async () => { try { return !!(await restoreZip(window.__xcZip, { quiet: true, mode: 'replace' })); } finally { busy(false); } },
     shareDelta: (since) => JSON.parse(JSON.stringify(shareMeta(S.project, { full: false, route: false, since }))), del: (id) => xcDel(S.project, id), loose: () => loosePoles().map((p) => p.id),
     px: (lat, lon) => { const p = map.latLngToContainerPoint([lat, lon]), r = map.getContainer().getBoundingClientRect(); return [r.left + p.x, r.top + p.y]; }, look: (lat, lon, z) => map.setView([lat, lon], z || 19, { animate: false }) };
   /** ((beta 7.21, fast edits)) The plan shown's display list as plain arrays (or, given a DXF and its report, the one an export's makes), to compare item by item. */
@@ -29394,7 +29352,7 @@
   /* beta 4.6 (tests): the splicing details. frame(): the page's window; drwPt(id): where a record is on the Drawing (screen pixels) */
   window.__polecam.splice = { open: (n, o) => spliceOpen(n || S.project, o), now: () => (splNow ? { ...splNow } : null), of: (n) => JSON.parse(JSON.stringify(pmeta(n || S.project).splice || null)),
     data: (n) => spliceData(n || S.project), frame: () => $('spliceFrame').contentWindow, missing: (n) => { const M = plansMissing(n || S.project); return { route: M.route, cab: M.cab, cef: M.cef.map((p) => p.id), spl: M.spl }; },
-    merge: (fm, o) => { const x = o || {}; return spliceMerge(null, '', S.project, fm, x).then(() => x); }, changed: (t) => spliceChanged(S.project, t), count: (fm) => spliceIncoming(fm, S.project), reminded: () => [...splRemindSaid],
+    changed: (t) => spliceChanged(S.project, t), reminded: () => [...splRemindSaid],
     drwPt: (id) => { const it = drw && drw.items.find((x) => String(x.p.id) === String(id)); if (!it) return null; const [x, y] = drwPx(it.xy), r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1; return [r.left + x / d, r.top + y / d]; },
     /* the One PDF: the splicing sheets as the One PDF draws them (not locked, not saved); the project's state as the One PDF question reads it */
     pdf: (n) => splicePdf(n || S.project, false).then((r) => { let b = ''; for (let i = 0; i < r.bytes.length; i += 0x8000) b += String.fromCharCode.apply(null, r.bytes.subarray(i, i + 0x8000)); return { b64: btoa(b), sheets: r.sheets, labels: r.labels, left: r.left, pipe: !!r.pipe }; }),
