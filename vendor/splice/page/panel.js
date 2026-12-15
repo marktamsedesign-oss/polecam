@@ -101,7 +101,7 @@
     renderPanel(); $('pbody').scrollTop = 0;
     /* the drawing shows what the panel is about */
     var id = at && at.split(':')[1], key = null;
-    if (at && /^(enc|fdu):/.test(at)) key = 'sym:' + id; else if (at && at.indexOf('cab:') === 0) { var pc = C.piecesOf(id)[0]; if (pc) key = ST.view === 'det' ? 'cab:' + (Object.keys(ST.kmap).filter(function (k) { return ST.kmap[k] === pc.key; })[0]) : 'cab:' + pc.key; }
+    if (at && /^(enc|fdu):/.test(at)) key = 'sym:' + id; else if (at && at.indexOf('cab:') === 0) { var pc = C.piecesOf(id)[0]; if (pc) key = 'cab:' + pc.key; } /* (beta 7.57, E2: the detailed drawing's bundle by its cable's own key too) */
     if (key && !(o && o.from === 'tap')) { ST.sel = [key]; window.UIstage.drawSel(); if (!C.phone() && !inView(key)) window.UIstage.showPart(key, 1); }
   }
   /* (stage 31, F20) the panel follows what the user works on: a page about another element gives way to the one selected, moved or added

@@ -21,6 +21,8 @@
    - The owner's 18th feedback (stage 34): the fibers' ranges on the sides of the cables they are spliced into (item 107); a reserve port's
      site name, site ID, project and date in PORT NOTES, an older note's project (item 109); a highlight in any colour turned with its words,
      in the DXF (item 110); no EXIST. ODF / PROP. ODF in an ODF's box, every kind in the legend, Broadband's kept (item 115).
+   - Edits stay on their cable (beta 7.57, E2): a cable's length words, its words, its line, a fiber and a splice edited by hand stay on that
+     cable when a closure before it is hidden (their keys name the cable by its own key, never by its place in the list).
    Run: node --test tests/splice-edit.test.cjs */
 'use strict';
 const { test } = require('node:test');
@@ -235,8 +237,10 @@ const centre = (b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
 
 test('the fibers\' ranges on their sides (item 107): at CL-0720 the cable from the small cell carries F1-3 (to PINEWOOD, by CL-0712) and F4-6 (to RIVERSIDE): each its own words, no comma, beside the line on the side of the cable it is spliced into; one range alone stays where it was', () => {
   const SP = globalThis.Splice, r = run2(), sh = sheetsOf(r.model, 'sld')[0], P = sh.prims;
-  const at = P.filter((q) => q.k === 'tx' && /^fib:[^:]+:d7tp20:/.test(q.part || ''));
-  const byCab = {}; at.forEach((q) => { const c = q.part.split(':')[1]; (byCab[c] = byCab[c] || []).push(q); });
+  // (beta 7.57, E2: the fibers' words at a point are fib:<their cable's own key>|<the point>|<the piece>, read by Splice.partParse)
+  const fibAt = (q) => { const a = SP.partParse(q.part || '', 'sld'); return q.k === 'tx' && a.kind === 'fib' && a.id === 'd7tp20' && a.pc != null; };
+  const at = P.filter(fibAt);
+  const byCab = {}; at.forEach((q) => { const c = SP.partParse(q.part, 'sld').cab; (byCab[c] = byCab[c] || []).push(q); });
   const two = Object.values(byCab).find((L) => L.length === 2); assert.ok(two, 'a cable end with two ranges: ' + at.map((q) => q.part + ' ' + q.s).join(' | '));
   two.sort((a, b) => String(a.s).localeCompare(String(b.s)));
   assert.deepEqual(two.map((q) => q.s), ['F1-3', 'F4-6'], 'each range its own words, no comma');
@@ -254,7 +258,7 @@ test('the fibers\' ranges on their sides (item 107): at CL-0720 the cable from t
   // the words never on the line
   two.forEach((q) => { const b = SP.primBox([q]); assert.ok(!cab.pts.some((p, i) => i && segHits(cab.pts[i - 1], p, b)), q.s + ' clear of the line'); });
   // one connection only: its range as before (one piece, beside the line where the app put it)
-  const r1 = run2({ to: ['d7site01'], count: 3 }), P1 = sheetsOf(r1.model, 'sld')[0].prims.filter((q) => q.k === 'tx' && /^fib:[^:]+:d7tp20:/.test(q.part || ''));
+  const r1 = run2({ to: ['d7site01'], count: 3 }), P1 = sheetsOf(r1.model, 'sld')[0].prims.filter(fibAt);
   assert.ok(P1.every((q) => !/,/.test(q.s)), 'no comma: ' + P1.map((q) => q.s));
 });
 /** a segment a-b through box b (x0, y0, x1, y1) */
@@ -310,4 +314,21 @@ test('the detailed drawing\'s boxes (item 115): no EXIST. ODF or PROP. ODF in an
   // Broadband: the ODF's box and the NAPs' are the same black box, its legend has no ODF: PROP. ODF kept
   const bb = SP.build(clone(SP.samples.broadband.model), ['detailed']).sheets.flatMap((s) => s.prims).filter((q) => q.k === 'tx').map((q) => q.s);
   assert.ok(bb.includes('PROP. ODF'), 'Broadband: kept');
+});
+
+test('edits stay on their cable (beta 7.57, E2): len, clbl, cab, fib and spl edited on one cable, a closure before it hidden: every edit is still on that cable', () => {
+  const SP = globalThis.Splice, PK = SP.partKey, C = 'd7f2~d7tn20~d7tp20', MARK = { col: { rgb: '#ff00ff', aci: 6 } };
+  const E = { sld: { [PK.len(C)]: MARK, ['clbl:' + C]: MARK, ['cab:' + C]: MARK, [PK.fibS(C, 'd7tp20')]: MARK }, det: { ['cab:' + C]: MARK, ['clbl:' + C]: MARK, [PK.fibD(C, 1)]: MARK, [PK.spl('d7tp20', C, 1)]: MARK } };
+  const go = (A) => { const P = proj(); return PIPE.recompute(P, { v: 2, A: Object.assign(answered(P), A), E: clone(E), set: { tube: 'lowest', ek: 2 } }, { stage: 'plan' }); };
+  const look = (r, v) => SP.build(Object.assign({}, r.model, { modelSpace: true }), [v === 'det' ? 'detailed' : 'sld']).sheets[0].prims.filter((q) => q.col && q.col.rgb === '#ff00ff');
+  const sum = (r) => ['sld', 'det'].map((v) => { const m = look(r, v); m.forEach((q) => assert.equal(SP.partParse(q.part || q.ldr, v).cab, C, v + ' ' + (q.part || q.ldr) + ': on the cable edited')); /* (ldr: the arrow of the cable's words, drawn with them) */
+    return { parts: [...new Set(m.map((q) => q.part).filter(Boolean))].sort(), words: m.filter((q) => q.k === 'tx').map((q) => q.s).sort() }; });
+  const r0 = go({}), r1 = go({ hide: { d7tp12: true } });
+  assert.equal(r0.ctx.kmap[3], C); assert.equal(r1.ctx.kmap[2], C, 'CL-0712 hidden: the cable is one place earlier in the list');
+  const s0 = sum(r0), s1 = sum(r1);
+  assert.deepEqual(s0[0].parts, Object.keys(E.sld).map((k) => (k === PK.fibS(C, 'd7tp20') ? PK.fibS(C, 'd7tp20', 'd7site01') : k)).sort(), 'the single line: the four edits drawn');
+  assert.deepEqual(s0[1].parts, Object.keys(E.det).sort(), 'the detailed drawing: the four edits drawn');
+  assert.deepEqual(s1, s0, 'the same parts and the same words after CL-0712 is hidden');
+  assert.ok(s1[0].words.includes('1,001m') && !s1[0].words.includes('1,000m'), 'its own length, not the next cable\'s: ' + s1[0].words);
+  assert.deepEqual(r1.E, E, 'the edits as they were (nothing renamed)');
 });
