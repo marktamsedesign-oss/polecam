@@ -6,6 +6,8 @@
    project's own backup made on a computer holds the Globe too, offered again when that backup is restored on a computer. Onto an empty
    Globe it is put back as it was; onto a plan it asks Keep both, Replace or Cancel; the same plan asks nothing. A phone's backups, an older
    backup and a project's share are as before. Nothing of it in the app log but counts.
+   Changed on purpose in 7.57 (no merge, part 1 of the prompt): a backup of a project already on this computer asks "… is already on this
+   phone" (Cancel, Keep both, Replace) before anything else; the test answers Replace, then the Globe's own question follows.
    The Globe is a computer's: tried at 1366 × 768 (and a phone's screen, where nothing of it is).
    Found: 2026-12-14. Fixed in: Beta 7.57 / 2.45.58 (the scan's C7, with part A).
    Run: node --test tests/regression/globe-backup-and-restore.spec.cjs */
@@ -105,19 +107,26 @@ test('the project\'s backup made on a computer holds the Globe and gives it back
   // another computer: Restore a backup… of the project: the project as before, then the Globe, asked
   const two = await T.open(); page = two.page; await page.click('#ggBtn');
   await page.setInputFiles('#restoreInput', { name: 'DEMO_PLAN_A_BACKUP.zip', mimeType: 'application/zip', buffer: BAK });
+  // (7.57, no merge) the project is on this computer already: the backup asks first, like any backup of a project already here
   await T.until(page, () => !document.getElementById('askBox').hidden, null, 60);
+  const q0 = await asked(page); assert.equal(q0.title, `${T.A} is already on this phone`); assert.deepEqual(q0.btns, ['Cancel', 'Keep both', 'Replace']);
+  await answer(page, 'Replace'); await T.until(page, () => !document.getElementById('askBox').hidden && /Globe/.test(document.getElementById('askTitle').textContent), null, 60);
   const q = await asked(page); assert.equal(q.title, 'This backup holds the Globe too'); assert.deepEqual(q.btns, ['Cancel', 'Restore']);
   await answer(page, 'Restore'); await quiet(page); await page.evaluate(() => window.__polecam.globe.saveNow());
   assert.deepEqual(plain(await T.G(page)), G1); assert.deepEqual((await T.kept(page)).map((k) => k.h).sort(), [P.hP, P.hI].sort());
   // an older backup (no Globe in it): restored as before, nothing asked, the Globe as it is
-  await page.setInputFiles('#restoreInput', { name: 'DEMO_OLD_BACKUP.zip', mimeType: 'application/zip', buffer: OLD }); await page.waitForTimeout(2500);
-  assert.equal(await asked(page), null); assert.deepEqual(plain(await T.G(page)), G1);
+  await page.setInputFiles('#restoreInput', { name: 'DEMO_OLD_BACKUP.zip', mimeType: 'application/zip', buffer: OLD });
+  await T.until(page, () => !document.getElementById('askBox').hidden, null, 60); assert.equal((await asked(page)).title, `${T.A} is already on this phone`);
+  await answer(page, 'Replace'); await page.waitForTimeout(2500);
+  assert.equal(await asked(page), null, 'nothing of the Globe asked'); assert.deepEqual(plain(await T.G(page)), G1);
   assert.deepEqual(two.errors, []); await two.ctx.close();
 
   // a phone: its backup holds no Globe, and the computer's backup restores the project only
   const ph = await T.open({ phone: true }); page = ph.page;
   assert.deepEqual(await page.evaluate(async () => [await window.GeGlobe.backupWith([{ name: 'points.json', data: '{}' }]), await window.GeGlobe.restoreKind(new File([new Uint8Array(0)], 'x.zip'))]), [null, '']);
-  await page.evaluate(() => { window.__toasts = []; }); await page.setInputFiles('#restoreInput', { name: 'DEMO_PLAN_A_BACKUP.zip', mimeType: 'application/zip', buffer: BAK }); await page.waitForTimeout(2500);
-  assert.equal(await asked(page), null); assert.equal((await T.G(page)).length, 0, 'nothing of the Globe on a phone');
+  await page.evaluate(() => { window.__toasts = []; }); await page.setInputFiles('#restoreInput', { name: 'DEMO_PLAN_A_BACKUP.zip', mimeType: 'application/zip', buffer: BAK });
+  await T.until(page, () => !document.getElementById('askBox').hidden, null, 60); assert.equal((await asked(page)).title, `${T.A} is already on this phone`);
+  await answer(page, 'Replace'); await page.waitForTimeout(2500);
+  assert.equal(await asked(page), null, 'nothing of the Globe asked'); assert.equal((await T.G(page)).length, 0, 'nothing of the Globe on a phone');
   assert.deepEqual(ph.errors, []); await ph.ctx.close();
 });
