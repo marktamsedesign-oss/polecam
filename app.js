@@ -15610,7 +15610,7 @@
     `CEF plans: ${H.cef || 'none'}${H.cefTpl ? ` · CEF template: ${H.cefTpl.name}${H.cefTpl.same ? ' (the same as this phone’s)' : ' (comes with it)'}` : ''}`,
   ].join('\n');
   /** One line of it (a file of several projects). */
-  const holdsLine = (H) => [STAGE_LABEL[H.kind] || H.kind, pl1(H.records, H.acc ? 'element' : 'record'), pl1(H.photos, 'photo'), H.drw && pl1(H.drw, 'Drawing edit'), H.look && 'Plan style', H.tpl && 'plan template', H.spl && 'splicing details', H.cef && pl1(H.cef, 'CEF plan')].filter(Boolean).join(' · ');
+  const holdsLine = (H) => [STAGE_LABEL[H.kind] || H.kind, pl1(H.records, H.acc ? 'element' : 'record'), pl1(H.photos, 'photo'), H.drw && pl1(H.drw, 'Drawing edit'), H.look && 'Plan style', H.tpl && 'plan template', H.spl && 'splicing details', H.cef && pl1(H.cef, 'CEF plan'), H.cefTpl && 'CEF template'].filter(Boolean).join(' · ');
   /** This phone's copy of a project, in one line. */
   const hereLine = (name) => { const pts = points.filter((p) => p.project === name), last = pts.reduce((t, p) => (String(p.updated || p.created || '') > t ? String(p.updated || p.created || '') : t), '');
     return `On this phone: ${pl1(pts.length, isAcc(name) ? 'element' : 'record')} · ${pl1(projPhotos(name), 'photo')}${last ? `, last changed ${fmtTime(last)}` : ''}.`; };

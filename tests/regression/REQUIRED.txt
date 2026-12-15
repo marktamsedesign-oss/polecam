@@ -19,3 +19,6 @@ share-replace-keepboth.spec.cjs
 share-replace-keepboth.test.cjs
 fields-that-must-travel.test.cjs
 version-lock-newer-file.spec.cjs
+project-folders.spec.cjs
+project-folders.test.cjs
+share-summary-single-and-bundle.test.cjs

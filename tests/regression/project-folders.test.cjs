@@ -1,8 +1,12 @@
+/* REGRESSION TEST (moved here from tests/project-folders.test.cjs in 7.57). What the user asked for (the 7.57 prompts of 13 Dec and 2026-12-14, part 5):
+   projects in folders; the folders survive a reload, a backup and its restore; deleting a folder never deletes a project; a search finds projects
+   inside folders, closed ones too. Added in 7.57 / 2.45.58.
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 /* (beta 7.57, project folders) The owner (13 Dec): "Let users organize projects in folders (new, rename, delete). Folders can hold folders. Users can
    move one or several projects or folders into a folder by dragging … Add Cut and Paste … Deleting a folder asks first and moves its projects up one
    level; it never deletes projects. … Search finds projects inside folders (closed too) and shows where each one is. … Don't change project names or
    records." The parts with no screen: vendor/projfold/projfold.js.
-   Run: node --test tests/project-folders.test.cjs (or python3 tests/run_all.py --only project-folders). The screen: tests/project-folders.spec.cjs.
+   Run: node --test tests/regression/project-folders.test.cjs. The screen: tests/regression/project-folders.spec.cjs.
    - the list made safe: a folder with no id or the id of another left out, a folder in one that is not there or inside itself put at the top;
    - which folder a project is in: none, '' and an id that is no longer there are the top of the list;
    - the tree: folders in folders, each folder's way from the top, what is under it;
@@ -20,7 +24,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const PF = require(path.join(__dirname, '..', 'vendor', 'projfold', 'projfold.js'));
+const PF = require(path.join(__dirname, '..', '..', 'vendor', 'projfold', 'projfold.js'));
 
 const F = (id, name, parent, open) => ({ id, name, parent: parent || '', open: open !== false });
 /** A made-up phone: North (Zone 1 (Block A), Zone 2), South, Empty; eight projects. */

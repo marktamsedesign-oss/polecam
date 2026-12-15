@@ -1,10 +1,14 @@
+/* REGRESSION TEST (moved here from tests/project-folders.spec.cjs in 7.57). What the user asked for (the 7.57 prompts of 13 Dec and 2026-12-14, part 5):
+   projects in folders; the folders survive a reload, a backup and its restore; deleting a folder never deletes a project; a search finds projects
+   inside folders, closed ones too. Added in 7.57 / 2.45.58.
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 /* (beta 7.57, project folders) The owner (13 Dec): "Let users organize projects in folders (new, rename, delete). Folders can hold folders. Users can
    move one or several projects or folders into a folder by dragging (mouse, pen, long-press drag on phones), with multi-select (Ctrl or Shift + click
    on a computer, a Select mode on phones). Add Cut and Paste to each project's and folder's menu, Ctrl+X / Ctrl+V on a computer, and a 'Move to
    folder…' entry for phones. Folders open and close, remember their state, and show how many projects they hold. Deleting a folder asks first and
    moves its projects up one level; it never deletes projects. Search finds projects inside folders (closed too) and shows where each one is."
-   Run: node --test tests/project-folders.spec.cjs (or python3 tests/run_all.py --only project-folders.spec). SHOTS_DIR=folder keeps screenshots.
-   The logic with no screen: tests/project-folders.test.cjs.
+   Run: node --test tests/regression/project-folders.spec.cjs. SHOTS_DIR=folder keeps screenshots.
+   The logic with no screen: tests/regression/project-folders.test.cjs.
    - A phone (390 x 844), Projects: with no folder the list is as before, with one "+ Folder" button; a new folder, one inside it, a name already
      there refused; a project moved with Move to folder…; the count of a folder (its folders' projects too); rename; closed, and still closed after a
      reload; a search finds a project in a closed folder and lists its folders, the folder still closed after it; a folder deleted: asked first,
@@ -27,7 +31,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
-const root = path.resolve(__dirname, '..'), SHOTS = process.env.SHOTS_DIR || '';
+const root = path.resolve(__dirname, '..', '..'), SHOTS = process.env.SHOTS_DIR || '';
 let server, browser, base;
 before(async () => {
   server = http.createServer(async (req, res) => {
