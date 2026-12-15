@@ -101,7 +101,7 @@ const visSet = (id, on) => { const ch = []; C.setVis(G.items, id, on, IX(), ch);
 /** Several rows picked in the Layers (Ctrl or Shift + click), the one selected among them. */
 const multiOn = () => G.multi.size > 1 && G.multi.has(G.sel);
 const gPath = (it) => { const out = []; for (let x = it.parent ? gi(it.parent) : null; x; x = x.parent ? gi(x.parent) : null) out.unshift(x.name); return out.join(' › '); };
-const gMeta = (it) => (it.type === 'line' ? C.fmtLen(C.lenLL(it.pts)) : it.type === 'poly' ? C.fmtArea(C.areaLL(it.pts)) : it.type === 'folder' ? String(kids(it.id).length) : '');
+const gMeta = (it) => (it.type === 'line' ? C.fmtLen(C.lenLL(it.pts)) : it.type === 'poly' ? C.fmtArea(C.areaLL(it.pts, it.holes)) : it.type === 'folder' ? String(kids(it.id).length) : '');
 const gAt = (it) => (it.type === 'pin' ? [it.lat, it.lon] : it.type === 'line' ? it.pts[Math.floor(it.pts.length / 2)] : [it.pts.reduce((s, p) => s + p[0], 0) / it.pts.length, it.pts.reduce((s, p) => s + p[1], 0) / it.pts.length]);
 /** Where a new item goes: the folder selected in the Layers pane (or the folder of the item selected), else the first folder. */
 function gTarget() { const s = G.sel && gi(G.sel); if (s) return s.type === 'folder' ? s.id : s.parent; const f = kids(null).find((x) => x.type === 'folder'); return f ? f.id : null; }
@@ -119,7 +119,9 @@ function gClean(o) {
   if (o.type === 'pin') { const lat = +o.lat, lon = +o.lon; if (!okLL(lat, lon)) return null; return Object.assign(it, { lat, lon, icon: iconOf(o.icon).id, color: hexOr(o.color, '#e03131'), size: numIn(o.size, 1, 0.6, 2.4), op: numIn(o.op, 1, 0.1, 1) }); }
   const pts = Array.isArray(o.pts) ? o.pts.map((q) => [+(q && q[0]), +(q && q[1])]).filter((q) => okLL(q[0], q[1])) : [];
   if (o.type === 'line') return pts.length < 2 ? null : Object.assign(it, { pts, color: hexOr(o.color, '#e8590c'), width: numIn(o.width, 4, 1, 14), op: numIn(o.op, 1, 0.1, 1) });
-  return pts.length < 3 ? null : Object.assign(it, { pts, color: hexOr(o.color, '#2f9e44'), width: numIn(o.width, 2, 1, 14), fill: hexOr(o.fill, '#2f9e44'), fop: numIn(o.fop, 0.3, 0, 1) });
+  if (pts.length < 3) return null; Object.assign(it, { pts, color: hexOr(o.color, '#2f9e44'), width: numIn(o.width, 2, 1, 14), fill: hexOr(o.fill, '#2f9e44'), fop: numIn(o.fop, 0.3, 0, 1) });
+  const holes = Array.isArray(o.holes) ? o.holes.map((h) => (Array.isArray(h) ? h.map((q) => [+(q && q[0]), +(q && q[1])]).filter((q) => okLL(q[0], q[1])) : [])).filter((h) => h.length >= 3) : []; // ((beta 7.57, Globe holes) a polygon's holes, each a ring of 3 places or more)
+  if (holes.length) it.holes = holes; return it;
 }
 
 /* ---- kept on the device: their own database (IndexedDB "polecam-globe"), saved a moment after each change ----
@@ -268,8 +270,8 @@ function gFlat() {
   CV.P = { n, it: P, x, y }; CV.V = V;
 }
 /** Zoomed far into a long path or a wide polygon: only its part on the canvas is given to the canvas (as Leaflet does for its own lines). */
-function pathFar(g, it, poly) {
-  const m = CV.min, B = L.bounds(L.point(m.x - 40, m.y - 40), L.point(m.x + CV.w + 40, m.y + CV.h + 40)), Q = it.pts.map((q) => map.latLngToLayerPoint(q));
+function pathFar(g, pts, poly) {
+  const m = CV.min, B = L.bounds(L.point(m.x - 40, m.y - 40), L.point(m.x + CV.w + 40, m.y + CV.h + 40)), Q = pts.map((q) => map.latLngToLayerPoint(q));
   if (poly) { L.PolyUtil.clipPolygon(Q, B, true).forEach((p, i) => { if (i) g.lineTo(p.x - m.x, p.y - m.y); else g.moveTo(p.x - m.x, p.y - m.y); }); return; }
   for (let i = 0, on = false; i + 1 < Q.length; i++) { const s = L.LineUtil.clipSegment(Q[i], Q[i + 1], B, false, true); if (!s) { on = false; continue; } if (!on) g.moveTo(s[0].x - m.x, s[0].y - m.y); g.lineTo(s[1].x - m.x, s[1].y - m.y); on = s[1].x === Q[i + 1].x && s[1].y === Q[i + 1].y; }
 }
@@ -290,12 +292,13 @@ function cvRender() {
   for (const it of CV.V) {
     const a = xyOf(it.pts), m = (it.width + 12) / sc; if (a[2] < x0 - m || a[0] > x1 + m || a[3] < y0 - m || a[1] > y1 + m) continue;
     const poly = it.type === 'poly'; g.beginPath();
-    if ((a[2] - a[0]) * sc > 60000 || (a[3] - a[1]) * sc > 60000) pathFar(g, it, poly);
-    else { const e = a.length - 2; let lx = 0, ly = 0, n = 0; // (a point less than a pixel from the one before it is left out)
-      for (let i = 4; i <= e; i += 2) { const x = a[i] * sc - ox, y = a[i + 1] * sc - oy; if (n && i < e && Math.abs(x - lx) < 0.8 && Math.abs(y - ly) < 0.8) continue; if (n) g.lineTo(x, y); else g.moveTo(x, y); lx = x; ly = y; n++; } }
-    if (poly) g.closePath();
+    const ring = (pts, b) => { if ((b[2] - b[0]) * sc > 60000 || (b[3] - b[1]) * sc > 60000) pathFar(g, pts, poly);
+      else { const e = b.length - 2; let lx = 0, ly = 0, n = 0; // (a point less than a pixel from the one before it is left out)
+        for (let i = 4; i <= e; i += 2) { const x = b[i] * sc - ox, y = b[i + 1] * sc - oy; if (n && i < e && Math.abs(x - lx) < 0.8 && Math.abs(y - ly) < 0.8) continue; if (n) g.lineTo(x, y); else g.moveTo(x, y); lx = x; ly = y; n++; } }
+      if (poly) g.closePath(); };
+    ring(it.pts, a); if (poly && it.holes) for (const h of it.holes) ring(h, xyOf(h)); // ((beta 7.57, Globe holes) each hole a ring of its own: filled even-odd, it is left empty)
     if (it.id === selId) { g.globalAlpha = 0.6; g.strokeStyle = '#ffd43b'; g.lineWidth = it.width + 9; g.stroke(); }
-    if (poly) { if (it.fop > 0) { g.globalAlpha = it.fop; g.fillStyle = it.fill; g.fill(); } g.globalAlpha = 1; } else g.globalAlpha = it.op;
+    if (poly) { if (it.fop > 0) { g.globalAlpha = it.fop; g.fillStyle = it.fill; g.fill('evenodd'); } g.globalAlpha = 1; } else g.globalAlpha = it.op;
     g.strokeStyle = it.color; g.lineWidth = it.width; g.stroke(); g.globalAlpha = 1;
     CV.HV.push(it); dr.vecs++; if (it.label === true) vnames.push(it);
   }
@@ -347,10 +350,11 @@ function hitAt(cp) {
   const sc = CV.sc, X = (x + CV.ox) / sc, Y = (y + CV.oy) / sc;
   for (let k = CV.HV.length - 1; k >= 0; k--) {
     const it = CV.HV[k], a = xyOf(it.pts), tol = Math.max(8, it.width / 2 + 4) / sc; if (X < a[0] - tol || X > a[2] + tol || Y < a[1] - tol || Y > a[3] + tol) continue;
-    const poly = it.type === 'poly', e = a.length; let inside = false;
-    for (let i = 4, j = poly ? e - 2 : -1; i < e; j = i, i += 2) { if (j < 0) continue; const ax = a[j], ay = a[j + 1], bx = a[i], by = a[i + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((X - ax) * dx + (Y - ay) * dy) / l2)) : 0, qx = ax + t * dx - X, qy = ay + t * dy - Y;
-      if (qx * qx + qy * qy <= tol * tol) return it; // (on the line, or near it)
-      if (poly && (ay > Y) !== (by > Y) && X < ((bx - ax) * (Y - ay)) / (by - ay) + ax) inside = !inside; }
+    const poly = it.type === 'poly'; let inside = false;
+    for (const r of poly && it.holes ? [a, ...it.holes.map(xyOf)] : [a]) { const e = r.length; // ((beta 7.57, Globe holes) a click in a hole is not on the polygon; on a hole's edge it is)
+      for (let i = 4, j = poly ? e - 2 : -1; i < e; j = i, i += 2) { if (j < 0) continue; const ax = r[j], ay = r[j + 1], bx = r[i], by = r[i + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((X - ax) * dx + (Y - ay) * dy) / l2)) : 0, qx = ax + t * dx - X, qy = ay + t * dy - Y;
+        if (qx * qx + qy * qy <= tol * tol) return it; // (on the line, or near it)
+        if (poly && (ay > Y) !== (by > Y) && X < ((bx - ax) * (Y - ay)) / (by - ay) + ax) inside = !inside; } }
     if (inside) return it;
   }
   return null;
@@ -479,7 +483,7 @@ function valInto(td, v) {
 }
 function ballEl(it, P) {
   const rows = (it.data || []).filter((r) => String(r.k || '').trim()), full = rows.filter((r) => String(r.v == null ? '' : r.v).trim()), none = rows.length - full.length;
-  const k = it.type === 'pin' ? C.fmtLL(it.lat, it.lon) : it.type === 'line' ? `Length ${C.fmtLen(C.lenLL(it.pts))}` : `Area ${C.fmtArea(C.areaLL(it.pts))} · round it ${C.fmtLen(C.lenLL([...it.pts, it.pts[0]]))}`;
+  const k = it.type === 'pin' ? C.fmtLL(it.lat, it.lon) : it.type === 'line' ? `Length ${C.fmtLen(C.lenLL(it.pts))}` : `Area ${C.fmtArea(C.areaLL(it.pts, it.holes))} · round it ${C.fmtLen(C.lenLL([...it.pts, it.pts[0]]))}`;
   const e = el0('div', 'gg-ball');
   e.innerHTML = `<div class="hd"><b class="n">${esc(it.name)}</b><div class="k">${TYPE[it.type]}${gPath(it) ? ` · ${esc(gPath(it))}` : ''} · ${k}</div></div><div class="bd"></div><div class="row"><button type="button" class="gg-b primary" data-ggball="edit" data-id="${it.id}">Edit</button><button type="button" class="gg-b" data-ggball="zoom" data-id="${it.id}">Zoom to it</button></div>`;
   const bd = e.querySelector('.bd'), d = descEl(it.desc, P); if (d) bd.appendChild(d);
@@ -839,7 +843,7 @@ function edRender() {
     H.push(`<label class="gg-field" for="ggEdParent">In folder<select id="ggEdParent" data-f="parent"><option value="">(the top of the list)</option>${folders.map((f) => `<option value="${f.id}"${f.id === it.parent ? ' selected' : ''}>${esc(gPath(f) ? `${gPath(f)} › ${f.name}` : f.name)}</option>`).join('')}</select></label>`);
     if (it.type === 'pin') H.push(`<div class="gg-field">Place<span class="ro" id="ggEdPlace">${C.fmtLL(it.lat, it.lon)}</span><small>Drag the pin on the map to move it.</small></div>`);
     else if (it.type === 'line') H.push(`<div class="gg-field">Length<span class="ro">${C.fmtLen(C.lenLL(it.pts))} · ${it.pts.length} points</span></div>`);
-    else if (it.type === 'poly') H.push(`<div class="gg-field">Area<span class="ro">${C.fmtArea(C.areaLL(it.pts))} · round it ${C.fmtLen(C.lenLL([...it.pts, it.pts[0]]))}</span></div>`);
+    else if (it.type === 'poly') H.push(`<div class="gg-field">Area<span class="ro">${C.fmtArea(C.areaLL(it.pts, it.holes))}${it.holes ? ` (its ${it.holes.length === 1 ? 'hole' : `${it.holes.length} holes`} left out)` : ''} · round it ${C.fmtLen(C.lenLL([...it.pts, it.pts[0]]))}</span></div>`);
     else H.push(`<div class="gg-field">In this folder<span class="ro">${n(S.pin.n, 'pin')}, ${n(S.line.n, 'path')}, ${n(S.poly.n, 'polygon')}</span><small>Icon and Style &amp; colour give all of them one look.</small></div>`);
   } else if (G.tab === 'icon') {
     if (fold && !S.pin.n) H.push('<p class="gg-note">No pin in this folder yet. A pin put in it later keeps its own icon until one is picked here.</p>');

@@ -16,7 +16,8 @@ const polyArea = (pts) => { let s = 0; for (let i = 0; i < pts.length; i++) { co
 /** [[lat, lon], …] on the flat sheet round its first point */
 const enOf = (pts) => { if (!pts || !pts.length) return []; const S = sheet(pts[0][0], pts[0][1]); return pts.map((p) => S.en(p[0], p[1])); };
 const lenLL = (pts) => lineLen(enOf(pts));
-const areaLL = (pts) => polyArea(enOf(pts));
+/** A polygon's area in m²; (beta 7.57, Globe holes) holes: its holes ([[lat, lon], …] each), taken off it, on the same sheet. */
+const areaLL = (pts, holes) => { if (!holes || !holes.length || !pts || !pts.length) return polyArea(enOf(pts)); const S = sheet(pts[0][0], pts[0][1]), en = (r) => r.map((p) => S.en(p[0], p[1])); let a = polyArea(en(pts)); for (const h of holes) a -= polyArea(en(h)); return Math.max(0, a); };
 const fmtLen = (m) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(2)} km`);
 const fmtArea = (a) => (a < 10000 ? `${Math.round(a).toLocaleString('en')} m²` : a < 1e6 ? `${(a / 10000).toFixed(2)} ha` : `${(a / 1e6).toFixed(2)} km²`);
 const fmtLL = (lat, lon) => `${(+lat).toFixed(6)}, ${(+lon).toFixed(6)}`;
@@ -220,7 +221,7 @@ function* kmlPieces(items, o) {
     out.push(`${ind(d + 1)}</Style>`); data(it, d + 1);
     if (it.type === 'pin') out.push(`${ind(d + 1)}<Point><coordinates>${(+it.lon).toFixed(7)},${(+it.lat).toFixed(7)},0</coordinates></Point>`);
     else if (it.type === 'line') out.push(`${ind(d + 1)}<LineString><tessellate>1</tessellate><coordinates>${coords(it.pts)}</coordinates></LineString>`);
-    else out.push(`${ind(d + 1)}<Polygon><tessellate>1</tessellate><outerBoundaryIs><LinearRing><coordinates>${coords([...it.pts, it.pts[0]])}</coordinates></LinearRing></outerBoundaryIs></Polygon>`);
+    else out.push(`${ind(d + 1)}<Polygon><tessellate>1</tessellate><outerBoundaryIs><LinearRing><coordinates>${coords([...it.pts, it.pts[0]])}</coordinates></LinearRing></outerBoundaryIs>${(it.holes || []).map((h) => `<innerBoundaryIs><LinearRing><coordinates>${coords([...h, h[0]])}</coordinates></LinearRing></innerBoundaryIs>`).join('')}</Polygon>`); // ((beta 7.57, Globe holes) and each hole)
     out.push(`${ind(d)}</Placemark>`);
     if (out.length >= 4000) { yield `${out.join('\n')}\n`; out = []; cut = true; }
   }
@@ -476,7 +477,11 @@ function kmlReader(o) {
     const url = keep(tx(n, 'styleUrl')), I0 = kid(n, 'Style'), inl = I0 ? styleOf(I0) : null;
     G0.forEach((g, i) => { const base = { name: keep((name || 'Untitled') + (G0.length > 1 ? ` (${i + 1})` : '')), parent, vis, desc, data: data.map((r) => ({ k: keep(r.k), v: keep(r.v) })) }; let it;
       if (g.tag === 'Point') { const c = coords(tx(g, 'coordinates'))[0]; if (!c) { st.skipped++; return; } it = add({ type: 'pin', ...base, lat: c[0], lon: c[1] }); }
-      else if (g.tag === 'Polygon') { const ob = kid(g, 'outerBoundaryIs'), lr = ob && kid(ob, 'LinearRing'), c = lr ? coords(tx(lr, 'coordinates')) : []; if (c.length > 1 && c[0][0] === c[c.length - 1][0] && c[0][1] === c[c.length - 1][1]) c.pop(); if (c.length < 3) { st.skipped++; return; } it = add({ type: 'poly', ...base, pts: c }); }
+      else if (g.tag === 'Polygon') { // ((beta 7.57, Globe holes) the owner, 14 Dec: only the outer boundary was read; its holes (innerBoundaryIs, each a ring) are read too)
+        const ring = (lr) => { const c = lr ? coords(tx(lr, 'coordinates')) : []; if (c.length > 1 && c[0][0] === c[c.length - 1][0] && c[0][1] === c[c.length - 1][1]) c.pop(); return c; };
+        const ob = kid(g, 'outerBoundaryIs'), c = ring(ob && kid(ob, 'LinearRing')); if (c.length < 3) { st.skipped++; return; }
+        const holes = []; for (const ib of all(g, 'innerBoundaryIs')) for (const lr of all(ib, 'LinearRing')) { const h = ring(lr); if (h.length >= 3) holes.push(h); }
+        it = add({ type: 'poly', ...base, pts: c, ...(holes.length ? { holes } : {}) }); }
       else { const c = coords(tx(g, 'coordinates')); if (c.length < 2) { st.skipped++; return; } it = add({ type: 'line', ...base, pts: c }); }
       if (it) pend.push(it, url, inl); });
   };
