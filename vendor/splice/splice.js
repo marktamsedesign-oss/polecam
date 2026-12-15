@@ -232,6 +232,10 @@
   const CAP = 0.718; /* Helvetica's capital height, of the font size */
   /* (a sign outside ASCII as wide as the widest way an output draws it: the PDF and the DXF write → as ->, › as >; an accented letter
      as its letter, Ñ as N) */
+  /* (beta 7.57, E12) the signs Windows-1252 has beyond Latin-1 and the byte the PDF writes for each (winAnsi). Their widths are left as they
+     were (556, as any sign outside ASCII): a label's room on the drawings does not change */
+  const CP1252 = { 0x20ac: 0x80, 0x201a: 0x82, 0x192: 0x83, 0x201e: 0x84, 0x2026: 0x85, 0x2020: 0x86, 0x2021: 0x87, 0x2c6: 0x88, 0x2030: 0x89, 0x160: 0x8a, 0x2039: 0x8b, 0x152: 0x8c, 0x17d: 0x8e,
+    0x2018: 0x91, 0x2019: 0x92, 0x201c: 0x93, 0x201d: 0x94, 0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97, 0x2dc: 0x98, 0x2122: 0x99, 0x161: 0x9a, 0x153: 0x9c, 0x17e: 0x9e, 0x178: 0x9f };
   const chW = (T, ch) => { const c = ch.charCodeAt(0); if (c >= 32 && c <= 126) return T[c - 32]; if (c === 0x2192) return T[13] + T[30]; if (c === 0x2194) return T[28] + T[13] + T[30]; if (c === 0x203a) return T[30];
     if (c >= 0xc0 && c <= 0x17f && ch.normalize) { const b = ch.normalize('NFD').charCodeAt(0); if (b >= 65 && b <= 122) return T[b - 32]; } return 556; };
   /* (stage 37, item 138, Edit text) a text's font (p.fnt), as the As-Plan's Text format prints one (dxfpdf.js famOf): '' Helvetica (Arial in CAD),
@@ -4132,8 +4136,16 @@
   }
   const plain = s => String(s).replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/·/g, '-').replace(/→/g, '->').replace(/↔/g, '<->').replace(/›/g, '>');
   const ascii = s => plain(s).replace(/[^\x20-\x7e]/g, '?');
-  /* PDF (WinAnsi): a Latin-1 letter such as Ñ is written as its own byte; DXF R12 (ASCII): as \U+00D1, which CAD programs read back */
-  const winAnsi = s => plain(s).replace(/[^\x20-\x7e\xa0-\xff]/g, '?');
+  /* PDF (WinAnsi): a Latin-1 letter such as Ñ is written as its own byte; DXF R12 (ASCII): as \U+00D1, which CAD programs read back.
+     (beta 7.57, E12, the owner: "Splicing PDF prints some characters as ? or -") the PDF's words are Windows-1252, as its fonts' WinAnsiEncoding
+     says: … • € ™ ‘ ’ “ ” – — and the other signs it has are written as their own bytes (0x80-0x9F), · as 0xB7 (no longer a dash); → ↔ › as
+     before (->, <->, >); a run of signs it does not have (an emoji with its joiners) one ?. The PDF's title and creator (PDFDocEncoding, where
+     0x80-0x9F are other signs): as before (infoStr). The DXF: as before (dxfTxt). */
+  const winAnsi = s => { s = String(s == null ? '' : s); if (s.normalize) s = s.normalize('NFC'); s = s.replace(/→/g, '->').replace(/↔/g, '<->').replace(/›/g, '>');
+    let o = '', bad = false; for (const ch of s) { const c = ch.codePointAt(0);
+      if ((c >= 0x20 && c <= 0x7e) || (c >= 0xa0 && c <= 0xff)) { o += ch; bad = false; } else if (CP1252[c]) { o += String.fromCharCode(CP1252[c]); bad = false; } else if (!bad) { o += '?'; bad = true; } }
+    return o; };
+  const infoStr = s => plain(s).replace(/[^\x20-\x7e\xa0-\xff]/g, '?');
   const dxfTxt = s => plain(s).replace(/[^\x20-\x7e]/g, ch => { const c = ch.charCodeAt(0); return c >= 0xa0 && c <= 0xffff && !(c >= 0xd800 && c <= 0xdfff) ? '\\U+' + c.toString(16).toUpperCase().padStart(4, '0') : '?'; });
   /* (stage 37, item 138) a text's PDF font: F1-F4 Helvetica (bold, oblique), F5-F8 Times, F9-F12 Courier, as the As-Plan's (dxfpdf.js FONTX) */
   const PDF_FONTS = { F3: 'Helvetica-Oblique', F4: 'Helvetica-BoldOblique', F5: 'Times-Roman', F6: 'Times-Bold', F7: 'Times-Italic', F8: 'Times-BoldItalic', F9: 'Courier', F10: 'Courier-Bold', F11: 'Courier-Oblique', F12: 'Courier-BoldOblique' };
@@ -4169,7 +4181,7 @@
       kids.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(SH.W * K)} ${n(SH.H * K)}] /Resources << /Font << /F1 ${fR} 0 R /F2 ${fB} 0 R${fres} >> >> /Contents ${cs} 0 R >>`));
     }
     objs[0] = '<< /Type /Catalog /Pages 2 0 R >>'; objs[1] = `<< /Type /Pages /Kids [${kids.map(k => k + ' 0 R').join(' ')}] /Count ${kids.length} >>`;
-    const pstr = s => '(' + winAnsi(s).replace(/[\\()]/g, m => '\\' + m) + ')', info = add(`<< /Title ${pstr((meta && meta.title) || 'Splicing details')} /Creator ${pstr((meta && meta.creator) || 'G-eSAA splicing details')} /Producer ${pstr('G-eSAA')} >>`);
+    const pstr = s => '(' + infoStr(s).replace(/[\\()]/g, m => '\\' + m) + ')', info = add(`<< /Title ${pstr((meta && meta.title) || 'Splicing details')} /Creator ${pstr((meta && meta.creator) || 'G-eSAA splicing details')} /Producer ${pstr('G-eSAA')} >>`);
     let out = '%PDF-1.4\n%âãÏÓ\n'; const off = [];
     objs.forEach((o, i) => { off.push(out.length); out += (i + 1) + ' 0 obj\n' + o + '\nendobj\n'; });
     const xr = out.length; out += 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n' + off.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('');
