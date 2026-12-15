@@ -4,7 +4,7 @@
    (by its hash) and used for that project only; the receiver's own projects keep the receiver's template; it is said in the summary before opening;
    a project from another company whose CEF plans were on the generic template stays on the generic one there. CEF signature names stay per phone
    on purpose (see tests/regression/fields-that-must-travel).
-   Do not delete or weaken this test: if it fails, a shared CEF plan prints on another template again. Every name, company and place is made up. */
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. If it fails, a shared CEF plan prints on another template again. Every name, company and place is made up. */
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');

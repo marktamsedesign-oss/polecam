@@ -2,7 +2,7 @@
    carried only what was dated after the last send, so a plan that used an older photo arrived without it.
    Fixed in beta 7.57 / 2.45.58: "Only the changes" is gone from Share and from the team mailbox, and the one packer every send goes through
    (bundleZip: Share, the team mailbox's task and update, the test hooks) always packs the whole project with every photo, whatever it is asked.
-   Do not delete or weaken this test: if it fails, a send can leave photos behind again. Every name and place here is made up. */
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. If it fails, a send can leave photos behind again. Every name and place here is made up. */
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');

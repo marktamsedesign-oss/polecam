@@ -1,0 +1,17 @@
+# The regression suite (beta 7.57 / 2.45.58): every file below must be here, and every regression file must be listed here.
+# tests/run_all.py and regression-suite-intact.test.cjs fail the run when one is missing, not listed, or skips a test.
+# Never take a line out to make a run pass. A behaviour the owner changes on purpose: change its test in the same commit and
+# name it in the README's "What changed" (see "Regression rules" in tests/README.md and CLAUDE.md).
+cef-template-per-phone-in-shares.spec.cjs
+company-logo-per-phone-in-shares.spec.cjs
+custom-pole-types-one-phone-only.spec.cjs
+existing-cable-sheets-differ-per-phone.spec.cjs
+kmz-reference-cut-short-silently.spec.cjs
+kmz-reference-left-behind-in-share.spec.cjs
+kmz-reference-long-name-loses-picks.spec.cjs
+plan-export-leaves-out-pictures-silently.spec.cjs
+plan-photo-stamp-differs-per-phone.spec.cjs
+site-details-not-reaching-teammate.spec.cjs
+team-mailbox-put-two-copies-together.spec.cjs
+update-by-date-drops-photos.spec.cjs
+regression-suite-intact.test.cjs

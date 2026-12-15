@@ -7,7 +7,9 @@
     python3 tests/run_all.py --private DIR      a folder of private inputs (see tests/README.md); also GESAA_PRIVATE
 
 A file that needs a private input (the company plan template, a road pack made from your files, large test files, an older
-build) is skipped with a line that says what it needs. Results: tests/results/ (one log per file, summary.md).
+build) is skipped with a line that says what it needs. The regression suite (tests/regression/*.test.cjs, *.spec.cjs; beta 7.57) runs
+every time, --only or not, and the run fails if one of its files is missing (tests/regression/REQUIRED.txt), not listed there, or skips
+a test (see "Regression rules" in tests/README.md). Every tests/*.test.cjs and *.spec.cjs runs too, listed in TESTS or not. Results: tests/results/ (one log per file, summary.md).
 Setup once: pip install -r tests/requirements.txt; python -m playwright install chromium; npm install --prefix tests."""
 import argparse, os, re, socket, subprocess, sys, time
 
@@ -35,6 +37,21 @@ TESTS = ['image-preparation.test.cjs', 'photo-save.spec.cjs', 'photo-marks.spec.
     'v237/t237e.py v24218/tests/t237a_v18.py v2356/t2356a.py v2356/t2356b_v24.py v2355/t2355h.py v2355/t2355i.py v2351/t2354f.py v2351/t2353e.py '
     'v243/t2351d_v2432.py v235/t235c.py v24226/t229a_v26.py v229/t229b.py v235/t235a_v24.py v235/t235b_v24.py v234/t234a_v24.py v225/tutall.py '
     'v225/tour.py v2357/t2357a.py').split()]
+TESTS += sorted(f for f in os.listdir(HERE) if f.endswith(('.test.cjs', '.spec.cjs')) and f not in TESTS)  # (beta 7.57) a new quick file runs without being listed
+# (beta 7.57, the regression suite) one file per fix the owner was shown (tests/regression/*.cjs, the "_" helpers apart): run every time. REQUIRED.txt
+# lists them: a file listed there and gone, a file not listed, or a file that skips a test fails the whole run.
+REG = sorted(f'regression/{n}' for n in os.listdir(WS) if n.endswith(('.test.cjs', '.spec.cjs')) and not n.startswith('_'))
+REG_REQ = os.path.join(WS, 'REQUIRED.txt')
+SKIP_MARK = re.compile(r'\b(?:test|it|describe|suite|t)\.(?:skip|todo)\s*\(|[{,]\s*(?:skip|todo)\s*:\s*(?!false\b)')
+def reg_problems():
+    """What is wrong with the regression suite before it runs: files listed and gone, files not listed, files that skip a test."""
+    if not os.path.exists(REG_REQ): return ['tests/regression/REQUIRED.txt is missing']
+    req = [l.strip() for l in open(REG_REQ, encoding='utf-8') if l.strip() and not l.lstrip().startswith('#')]; have = [f.split('/', 1)[1] for f in REG]
+    out = [f'{n}: missing (listed in tests/regression/REQUIRED.txt)' for n in req if n not in have]
+    out += [f'{n}: not listed in tests/regression/REQUIRED.txt (add it there)' for n in have if n not in req]
+    code = lambda t: re.sub(r'(^|[^:\'"`])//[^\n]*', r'\1', re.sub(r'/\*[\s\S]*?\*/', '', t))  # (its comments apart: a comment may name .skip)
+    out += [f'{n}: skips a test (.skip, .todo or skip:)' for n in have if SKIP_MARK.search(code(open(os.path.join(WS, n), encoding='utf-8').read()))]
+    return out
 # beta 6.8 (UX step 6; reviewer): the app as the tests expect it: the repository's org.json (it ties the website to the owner's
 # organisation) answered 404, so a new phone may create its own company list (#pfCreateBox) as the tests do; the rest as http.server
 SERVE = '''import functools, http.server, sys
@@ -137,10 +154,11 @@ def main():
     a = ap.parse_args()
     priv = os.path.abspath(a.private) if a.private else ''
     sel = [(f, needs(f)) for f in TESTS if a.only is None or any(o in f for o in a.only)]
+    sel += [(f, []) for f in REG if f not in [x[0] for x in sel]]  # (beta 7.57) the regression suite: every time
     rep = dict(REPEAT_FULL) if a.only is None else {}
     for r in a.repeat or []: k, v = r.split('='); rep[k] = int(v)
     if a.list:
-        for f in TESTS: n = needs(f); print(f'{f:58s} {"needs: " + ", ".join(n) if n else ""}')
+        for f in TESTS + REG: n = needs(f); print(f'{f:58s} {"needs: " + ", ".join(n) if n else ""}')
         return 0
     ch = setup_check(priv); np_ = node_path(); os.makedirs(RES, exist_ok=True)
     # the full Chromium for every test (Playwright's default for a headless launch is a lighter "headless shell", which behaves
@@ -158,6 +176,8 @@ def main():
         nonlocal srv
         if srv: srv.terminate(); srv.wait(); srv = None; time.sleep(0.5)
     rows = []; t_all = time.time()
+    for msg in reg_problems():  # (beta 7.57) the regression suite whole, or the run fails
+        rows.append(('regression suite', 'FAIL', 0, 1, msg, 0)); print(f'FAIL       regression suite: {msg}', flush=True)
     order = [x for x in sel if name_of(x[0]) not in ALONE] + [x for x in sel if name_of(x[0]) in ALONE]
     try:
         for f, need in order:
@@ -182,12 +202,14 @@ def main():
                 c = counts(out, kind); crashed = rc != 0 or 'Traceback (most recent call last)' in out
                 res.append((c, crashed, out))
             ok_runs = sum(1 for c, cr, _ in res if c and c[0] == c[1] and not cr)
-            c, cr, out = res[-1] if ok_runs == runs else next((x for x in res if not (x[0] and x[0][0] == x[0][1] and not x[1])))
+            c, cr, out = res[-1] if ok_runs == runs else next((x for x in res if not (x[0] and x[0][0] == x[0][1] and not x[1])), res[-1])
             dt = time.time() - t0; part = len(re.findall(r'^SKIP ', out, re.M))
+            skipped = sum(int(x) for x in re.findall(r'^# (?:skipped|todo) (\d+)', out, re.M)) if f.startswith('regression/') else 0
+            if skipped: ok_runs = -1  # (beta 7.57) a regression test skipped: the run fails
             if ok_runs == runs:
                 st = 'PASS'; line = f'{c[0]} of {c[1]}' + (f' ({runs} of {runs} runs)' if runs > 1 else '') + (f' · {part} part{"s" if part > 1 else ""} skipped (see its log)' if part else '')
             else:
-                st = 'FAIL'; line = (f'{c[0]} of {c[1]}' if c else 'no result') + (f' ({ok_runs} of {runs} runs passed)' if runs > 1 else '') + (' · stopped with an error' if cr else '') + (f' · failed: {"; ".join(c[2][:4])}' if c and c[2] else '')
+                st = 'FAIL'; line = (f'{c[0]} of {c[1]}' if c else 'no result') + (f' · {skipped} skipped (a regression test may not be skipped)' if skipped else '') + (f' ({max(ok_runs, 0)} of {runs} runs passed)' if runs > 1 else '') + (' · stopped with an error' if cr else '') + (f' · failed: {"; ".join(c[2][:4])}' if c and c[2] else '')
                 tail = '\n'.join(out.strip().split('\n')[-6:])
             rows.append((nm, st, c[0] if c else 0, c[1] if c else 0, line, dt))
             print(f'{st:10s} {nm}: {line}  [{dt:.0f} s]', flush=True)

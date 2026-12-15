@@ -3,7 +3,7 @@
    picture the plan's PDF could not use became an empty grey frame that only the app log mentioned.
    Fixed in beta 7.57 / 2.45.58: what was left out is named in the README ("Photos left out", "Photos added on the Drawing left out", "Pictures the
    PDF could not use"), in the export result (LEFT OUT) and in the message after the export. A pole with no photo at all is not "left out".
-   Do not delete or weaken this test: if it fails, the app has gone back to leaving things out without a word. Every name and place is made up. */
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. If it fails, the app has gone back to leaving things out without a word. Every name and place is made up. */
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');

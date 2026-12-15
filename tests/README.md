@@ -10,6 +10,15 @@ On GitHub it runs by hand (`.github/workflows/tests.yml`): **Actions â†’ Tests â
 
 All test data is made up (Juan Dela Cruz, Pedro Santos, Maria Garcia, Ana Reyes, DEMO CONTRACTOR, @demo-contractor.example). Nothing confidential is in this folder: no company plan template, no survey, no key.
 
+## Regression rules
+
+`regression/` holds, beside the older Python tests in its version folders, the **regression suite** (beta 7.57 / 2.45.58): one file per fix the owner was shown (`regression/*.test.cjs`, `regression/*.spec.cjs`, named after the problem; `_app.cjs` is their shared helper, not a test). Each file starts with what the user saw, the date, the version that fixed it and the rule. `regression/REQUIRED.txt` lists them; `run_all.py` runs them every time (with `--only` too) and **fails the run** if one listed there is missing, one is not listed, or one skips a test (`.skip`, `.todo`, `skip:`, or `# skipped` in its result). `regression/regression-suite-intact.test.cjs` checks the same in the quick run.
+
+- Run the whole suite (`python3 tests/run_all.py`) before every push to `beta` or `main`. Quick run: `node --test tests/*.test.cjs tests/*.spec.cjs tests/regression/*.test.cjs tests/regression/*.spec.cjs`.
+- Never delete, skip or loosen a test in `regression/` to make a change pass, and never take a line out of `REQUIRED.txt`.
+- A deliberate behaviour change (the owner asked for it) updates its regression test in the same commit and is named in the README's "What changed".
+- A new fix the owner was shown gets its own file in `regression/` and a line in `REQUIRED.txt`.
+
 ## What is here
 
 **Pending regression:** releases pushed with only their own tests run are listed in [PENDING-REGRESSION.md](PENDING-REGRESSION.md), with what still has to run.

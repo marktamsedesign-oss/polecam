@@ -3,7 +3,7 @@
    Fixed in beta 7.57 / 2.45.58: the logo the plan used travels with a whole share (once per file, by its hash), is kept for that project only, and its
    plans (the plan's ZIP and the CEF plan's title block) print it on the other company's phone; a plan that had no logo prints none there, not the
    receiver's; the receiver's own projects keep the receiver's logo.
-   Do not delete or weaken this test: if it fails, a plan prints another company's logo again. Every name, company and place here is made up. */
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. If it fails, a plan prints another company's logo again. Every name, company and place here is made up. */
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');

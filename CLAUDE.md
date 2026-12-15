@@ -18,7 +18,7 @@ A push that changes only `.md` files, `maps/`, `tests/`, `tools/` or `.gitignore
 
 1. **Start from beta.** Claude makes its working branch a copy of the latest `beta`.
 2. **Make the changes.** Claude prepares the changes as separate files first (a copy of the branch outside the repository folder, and a patch per change) and changes nothing in the repository until the owner agrees.
-3. **Review.** Claude shows the owner what changed and how it was checked (`python3 tests/run_all.py`, or the quick tests: `node --test tests/*.test.cjs tests/*.spec.cjs`; on GitHub: Actions → Tests → Run workflow).
+3. **Review.** Claude shows the owner what changed and how it was checked (`python3 tests/run_all.py`, or the quick tests: `node --test tests/*.test.cjs tests/*.spec.cjs tests/regression/*.test.cjs tests/regression/*.spec.cjs`; on GitHub: Actions → Tests → Run workflow).
 4. **"Push to beta."** Only when the owner says so. Claude gets the latest `beta` first, puts its changes on top of anything uploaded in the meantime, and pushes. The beta APK and the `/beta/` site build for testing.
 5. **Test.** The owner tests the beta APK and the `/beta/` site.
 6. **"Push to main."** Only when the owner says so, after testing. Claude carries the same changes over to the latest `main`, leaving out what belongs only to beta (such as the `-b…` part of `VERSION` in `sw.js`), and pushes. The users' APK and website build.
@@ -33,6 +33,15 @@ A push that changes only `.md` files, `maps/`, `tests/`, `tools/` or `.gitignore
 - A new app file is added in three places: `SHELL` in `sw.js` (the website's offline copy), and the `cp` line of both APK workflows. The APK workflows check this and stop if a file is missing.
 - Keep usage down: don't read the very large files (`app.js`, `index.html`, `dxftpl.js`, `README.md`) in full. Search them and read only the parts the task needs.
 - This repository is public. Never commit the owner's reference drawings, templates or other confidential files; keep notes about them instead. Private test inputs go in `tests/private/`, which `.gitignore` keeps out.
+
+## Regression rules (7.57)
+
+The owner: "I want every fix in 7.57 locked by tests that run on every future update." `tests/regression/` holds one file per fix the owner was shown (named after the problem; each starts with what the user saw, the date, the version that fixed it and the rule), listed in `tests/regression/REQUIRED.txt`. `tests/run_all.py` runs them every time (with `--only` too) and fails the run if one is missing, not listed, or skipped.
+
+- Run the whole suite (`python3 tests/run_all.py`, the regression suite included) before every push to `beta` or `main`.
+- Never delete, skip or loosen a test in `tests/regression/` to make a change pass (no `.skip`, `.todo`, `skip:`; no line taken out of `REQUIRED.txt`).
+- A deliberate behaviour change (the owner asked for it) updates its regression test in the same commit and is named in the README's "What changed".
+- A new fix the owner was shown gets its own file in `tests/regression/` and a line in `REQUIRED.txt`.
 
 ## Offline (2.45.45)
 
