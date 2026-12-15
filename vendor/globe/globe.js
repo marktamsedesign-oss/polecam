@@ -143,12 +143,38 @@ const dbTry = (mode, f, store) => dbDo(mode, f, store).catch(() => { dbH = null;
    same photo is kept once, however many pins show it or however often it comes): { b: the picture (a Blob of the kind its first bytes
    say), t: that kind, n: the name it had in its KMZ, s: its size, c: its CRC-32 (the KMZ written later needs it) }. A description then
    names it by the Globe's own key (C.picKey). Nothing is ever fetched: a picture is either here, or it is the word [picture]. */
-const PIC = { max: C.PIC_MAX }; // (max: the limit of one picture, in bytes: the tests set a small one)
+const PIC = { max: C.PIC_MAX, hold: 0 }; // (max: the limit of one picture, in bytes: the tests set a small one; hold: pictures are being kept (an import, a restore): none is deleted meanwhile)
 const picGet = (h) => dbTry('readonly', (st) => { const r = {}; st.get(h).onsuccess = (e) => { r.v = e.target.result; }; return r; }, SP).then((r) => (r.v && r.v.b ? r.v : null), () => null);
 const picHas = (h) => dbTry('readonly', (st) => { const r = {}; st.count(h).onsuccess = (e) => { r.n = e.target.result; }; return r; }, SP).then((r) => r.n > 0);
 const picPut = (h, rec) => dbTry('readwrite', (st) => { st.put(rec, h); }, SP);
 const picKeys = () => dbTry('readonly', (st) => { const r = {}; st.getAllKeys().onsuccess = (e) => { r.v = e.target.result; }; return r; }, SP).then((r) => r.v || []);
 const picDel = (hs) => dbTry('readwrite', (st) => { for (const h of hs) st.delete(h); }, SP);
+/* (beta 7.57, Globe photos: clean-up) A kept picture is deleted once no item names it any more: after a delete, after the editor closes on a
+   description that no longer shows it, after a copy that held it is let go, and at start for what was left behind (an import cut short, a
+   tab closed before it saved). Only once the list that no longer names it is kept (if the list could not be kept, the pictures stay), never
+   while pictures are being kept (an import, a restore), and what was copied (Copy, not yet pasted) still counts as using its pictures. At
+   start, a picture kept in the last 10 minutes is left (another tab of the app may be importing it), and nothing is deleted when the kept
+   plan could not be read whole. */
+const PIC_CAND = new Set(), PIC_YOUNG = 10 * 60000; let picSwT = 0;
+/** The pictures an item shows: the keys in its description (and its own icon: ic). */
+function picsOf(it, out) { out = out || new Set(); if (!it) return out; const d = it.desc; if (d && d.length > 14 && d.indexOf('gimg:') >= 0) for (const src of C.imgSrcs(d)) { const h = C.picOf(src); if (h) out.add(h); } if (it.ic) out.add(it.ic); return out; }
+/** Every picture something still uses: the items of the plan, and what was copied. */
+function picUsed() { const u = new Set(); for (const it of G.items) picsOf(it, u); if (CLIP.list) for (const it of CLIP.list) picsOf(it, u); return u; }
+/** Pictures that may no longer be used (hs): looked at a moment later, once the list is kept. */
+function picForget(hs) { for (const h of hs) PIC_CAND.add(h); if (PIC_CAND.size && !picSwT) picSwT = setTimeout(() => { picSwT = 0; picSweep(false); }, 400); }
+async function picSweep(all) {
+  if (!G.loaded || (all && !G.whole)) return 0;
+  const busy = () => !!(IMPR || PIC.hold); if (busy()) { if (!picSwT) picSwT = setTimeout(() => { picSwT = 0; picSweep(all); }, 1500); return 0; } // (pictures are being kept: later)
+  const cand = all ? null : [...PIC_CAND]; if (cand) { PIC_CAND.clear(); if (!cand.length) return 0; }
+  await gSaveNow(); if (!saveOk) return 0; // (the list that no longer names them could not be kept: they stay)
+  let gone = [];
+  if (all) { const keys = await picKeys().catch(() => []), now = Date.now(); for (const h of keys) { if (picUsed().has(h)) continue; const r = await picGet(h); if (!r || !(now - (+r.at || 0) < PIC_YOUNG)) gone.push(h); } }
+  else gone = cand;
+  if (busy()) { for (const h of gone) PIC_CAND.add(h); if (!picSwT) picSwT = setTimeout(() => { picSwT = 0; picSweep(false); }, 1500); return 0; }
+  const used = picUsed(); gone = gone.filter((h) => !used.has(h)); if (!gone.length) return 0; // (asked again here, at once before they go: nothing can have named them meanwhile)
+  try { await picDel(gone); } catch (e) { return 0; }
+  log('globe.picsGone', { n: gone.length, all: !!all }); return gone.length;
+}
 const sizeText = (b) => (b >= 1048576 ? `${+(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024)).toLocaleString('en')} KB`);
 let saveT = 0, saveOk = true, saveDue = false, saving = Promise.resolve(), dAll = false, dOrd = false; const dCh = new Set();
 /** What changed, to be written a moment later: one item (its part of the list), or with nothing given the whole list. */
@@ -169,14 +195,14 @@ function gSaveNow() {
   return saving;
 }
 async function gLoad() {
-  let raw = null, o = null, order = null, v2 = false;
+  let raw = null, o = null, order = null, v2 = false; G.whole = true; // ((beta 7.57) whole: the kept plan was read whole, or there was none: only then are pictures no item names deleted at start)
   try {
     const m = await dbTry('readonly', (st) => { const r = {}; st.get(KEY2).onsuccess = (e) => { r.meta = e.target.result; }; st.get(KORD).onsuccess = (e) => { r.order = e.target.result; }; return r; });
     if (m.meta && m.meta.v === 2) {
       v2 = true; o = m.meta; order = m.meta.ord && m.order && m.order.length ? m.order : null;
       raw = await dbTry('readonly', (st) => { const all = []; st.openCursor(chAll()).onsuccess = (e) => { const c = e.target.result; if (!c) return; if (Array.isArray(c.value)) for (const x of c.value) all.push(x); c.continue(); }; return all; });
     } else { const r = await dbTry('readonly', (st) => { const q = {}; st.get(KEY).onsuccess = (e) => { q.v = e.target.result; }; return q; }); o = r.v; raw = o && o.v === 1 && Array.isArray(o.items) ? o.items : null; }
-  } catch (e) { raw = null; dAll = true; dOrd = true; } // (what was kept could not be read: the next change writes the list whole)
+  } catch (e) { raw = null; dAll = true; dOrd = true; G.whole = false; } // (what was kept could not be read: the next change writes the list whole)
   try {
     if (raw && o) {
       const items = [], by = new Map(); for (const x of raw) { const k = gClean(x); if (k) { items.push(k); by.set(k.id, k); } }
@@ -191,9 +217,10 @@ async function gLoad() {
         const n = o.n || {}; G.n = { folder: numIn(n.folder, c.folder, 0, 1e9), pin: numIn(n.pin, c.pin, 0, 1e9), line: numIn(n.line, c.line, 0, 1e9), poly: numIn(n.poly, c.poly, 0, 1e9) };
         const last = LAST0(), ol = o.last || {}; for (const t of ['pin', 'line', 'poly']) { const k = gClean({ ...last[t], ...(ol[t] || {}), type: t, lat: 0, lon: 0, pts: [[0, 0], [0, 1], [1, 1]] }); if (k) for (const f of Object.keys(last[t])) last[t][f] = k[f]; } G.last = last;
         if (!v2 && items.length) { dAll = true; dOrd = true; saveDue = true; } // (kept in the way of before: written in parts at once)
-      }
+      } else G.whole = false;
     }
-  } catch (e) { /* what was kept could not be read: an empty list */ }
+  } catch (e) { G.whole = false; /* what was kept could not be read: an empty list */ }
+  if (G.whole && !(raw && o) && o != null) G.whole = false; // (something was kept but not in a form read here)
   G.loaded = true; if (saveDue) gSave();
 }
 /* ================= on the map =================
@@ -522,8 +549,9 @@ async function gDelete(id) {
   const it = gi(id); if (!it) return; const U = C.under(G.items, id, IX()), all = new Set(U.map((x) => x.id));
   const yes = await A.ask(`Delete “${it.name}”?`, it.type === 'folder' && all.size > 1 ? `The folder and the ${(all.size - 1).toLocaleString('en')} item${all.size === 2 ? '' : 's'} in it are removed from the Layers.` : 'It is removed from the Layers.', [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, primary: true }]);
   if (!yes || !gi(id)) return;
-  for (const x of U) mark(x); if (G.ord) dOrd = true;
+  const was = new Set(); for (const x of U) { mark(x); picsOf(x, was); } if (G.ord) dOrd = true;
   G.items = G.items.filter((x) => !all.has(x.id)); G.ix = null; if (all.has(G.sel)) G.sel = null; for (const k of [...G.multi]) if (all.has(k)) G.multi.delete(k); if (all.has(G.edit)) edClose(); ballShut(); gDraw(); layRender(); log('globe.delete', { type: it.type, n: all.size });
+  if (was.size) picForget(was); // ((beta 7.57) its pictures, once no other item shows them)
 }
 
 /* ================= the Layers pane =================
@@ -719,7 +747,7 @@ function pickedMenu(it, x, y) { const ids = [...G.multi]; menuOpen(x, y, `${ids.
 const CLIP = { list: null, ids: null, cut: false, set: new Set() };
 const nIt = (n) => `${n.toLocaleString('en')} item${n === 1 ? '' : 's'}`;
 const clipHas = () => (CLIP.cut ? CLIP.ids.some((id) => gi(id)) : !!(CLIP.list && CLIP.list.length));
-function clipClear() { CLIP.list = null; CLIP.ids = null; CLIP.cut = false; CLIP.set = new Set(); }
+function clipClear() { if (CLIP.list) { const was = new Set(); for (const x of CLIP.list) picsOf(x, was); if (was.size) picForget(was); } CLIP.list = null; CLIP.ids = null; CLIP.cut = false; CLIP.set = new Set(); }
 /** In words: "1 pin", "1 folder and the 12 items in it", "3 items (15 with what is in the folders)". */
 const clipWhat = (tops, all) => (tops.length === 1 ? `1 ${TYPE[tops[0].type].toLowerCase()}${all > 1 ? ` and the ${nIt(all - 1)} in it` : ''}` : `${nIt(tops.length)}${all > tops.length ? ` (${all.toLocaleString('en')} with what is in the folders)` : ''}`);
 const clipRows = (ids, T) => [{ t: 'Copy', ico: MI.copy, do: () => clipTake(ids, false) }, { t: 'Cut', ico: MI.cut, do: () => clipTake(ids, true) }, ...(clipHas() ? [{ t: 'Paste', ico: MI.paste, do: () => clipPaste(T) }] : [])];
@@ -780,11 +808,13 @@ function edPlace() { // where it was left the last time, else at the right of th
 function edKeep() { const E = $('ggEd'); if (E.hidden) return; try { localStorage.setItem(LS_ED, JSON.stringify({ l: E.offsetLeft, t: E.offsetTop, w: E.offsetWidth, h: E.offsetHeight })); } catch (e) { /* not kept */ } }
 function edOpen(id, nameFocus) {
   const it = gi(id); if (!it || !shown()) return; if (D) drawCancel(true); menuClose(); ballShut();
-  G.edit = id; G.sel = id; const E = $('ggEd'); if (E.hidden) { E.hidden = false; edPlace(); }
+  edPics(); G.edit = id; G.sel = id; PIC.ed = picsOf(it); const E = $('ggEd'); if (E.hidden) { E.hidden = false; edPlace(); }
   $('ggEdName').value = it.name; edRender(); gDraw(); layRender();
   if (nameFocus) setTimeout(() => { const n = $('ggEdName'); if (n && G.edit === id) { n.focus(); n.select(); } }, 30);
 }
-function edClose() { const was = G.edit; G.edit = null; const E = $('ggEd'); if (E) E.hidden = true; if (was) gDraw(); }
+/** (beta 7.57) The editor leaves an item: the pictures its description showed when it was opened and no longer shows may go (picForget). */
+function edPics() { const it = G.edit && gi(G.edit), was = PIC.ed; PIC.ed = null; if (!was || !was.size) return; const now = picsOf(it); const gone = [...was].filter((h) => !now.has(h)); if (gone.length) picForget(gone); }
+function edClose() { edPics(); const was = G.edit; G.edit = null; const E = $('ggEd'); if (E) E.hidden = true; if (was) gDraw(); }
 const pct = (v) => Math.round((1 - v) * 100);
 function edRender() {
   const it = gi(G.edit); if (!it || !ready) return; const tabs = tabsOf(it); if (!tabs.includes(G.tab)) G.tab = 'desc';
@@ -1165,6 +1195,7 @@ function impShow(o) {
     bytes; not readable, or not kept by the browser) }, or null when it was stopped (Cancel): what it had kept is then taken away again. */
 async function picsKeep(o, R) {
   const P = o.pics, S0 = $('ggImpSum'), got = new Map(), fresh = new Set(), out = { got, fresh, big: 0, odd: 0, bad: 0 }; let i = 0, shownAt = 0, full = false;
+  PIC.hold++; try { // ((beta 7.57) no picture is deleted while these are kept)
   for (const en of P.want) {
     if (IMPR !== R || R.stop) break; i++;
     const now = performance.now(); if (now - shownAt > 150) { shownAt = now; S0.textContent = `Keeping the pictures… ${i.toLocaleString('en')} of ${P.want.length.toLocaleString('en')}`; await new Promise((r) => setTimeout(r)); }
@@ -1172,12 +1203,13 @@ async function picsKeep(o, R) {
     let u8 = null; try { u8 = await C.zipRead(o.src, en, PIC.max); } catch (e) { out.bad++; continue; }
     if (!u8) { out.big++; continue; } const t = C.picType(u8); if (!t) { out.odd++; continue; }
     const h = await C.picHash(u8);
-    try { if (!(await picHas(h))) { await picPut(h, { b: new Blob([u8], { type: t }), t, n: String(en.name).replace(/^.*[\\/]/, '').slice(0, 200), s: u8.length, c: C.crc32(u8) }); fresh.add(h); } }
+    try { if (!(await picHas(h))) { await picPut(h, { b: new Blob([u8], { type: t }), t, n: String(en.name).replace(/^.*[\\/]/, '').slice(0, 200), s: u8.length, c: C.crc32(u8), at: Date.now() }); fresh.add(h); } }
     catch (e) { full = true; out.bad++; continue; } // (the browser keeps no more: the rest are left out, and said)
     got.set(en.name, h);
   }
   if (IMPR !== R || R.stop) { if (fresh.size) picDel([...fresh]).catch(() => {}); return null; }
   return out;
+  } finally { PIC.hold--; }
 }
 async function impDo() {
   const o = IMP; IMP = null; if (!o || o.error || !o.items) { $('ggImp').hidden = true; return; }
@@ -1398,7 +1430,7 @@ function init(api) {
   window.addEventListener('pagehide', gSaveNow); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') gSaveNow(); });
   window.addEventListener('resize', () => { if (!$('ggEd').hidden) edClamp(); });
   layout(A.desk()); layRender(); findCompute(); findListRender(); drawUpd();
-  GG.loaded = gLoad().then(() => { gDraw(); layRender(); findCompute(); });
+  GG.loaded = gLoad().then(() => { gDraw(); layRender(); findCompute(); setTimeout(() => { picSweep(true).catch(() => {}); }, 2500); }); // ((beta 7.57) what no item names any more, left behind: deleted
   GG._t = { G, F, get D() { return D; }, tap: (lat, lon, shift) => drawTap({ lat, lng: lon }, { shiftKey: !!shift }), finish: drawFinish, undo: drawUndo, tool: toolStart, set: globeSet, view: viewSet, findGo, read: impRead, saveNow: gSaveNow, kml: (root) => { KMZ_ROOT = root || null; KMZ_PX = null; return kmlNow(true); }, kmz: async (root) => { KMZ_ROOT = root || null; const z = await kmzParts(); return new Uint8Array(await new Blob(z.parts).arrayBuffer()); },
     CV, LV, DND, CLIP, PIC, picKeys, picGet, picDel, show: gPick, copy: clipTake, paste: (id) => clipPaste(id ? gi(id) : null), hit: (x, y) => { const it = hitAt(L.point(x, y)); return it ? it.id : null; }, move: layMove, pick: pickMany, drawNow: gDraw, loadAgain: gLoad,
     at: (id) => { const it = gi(id); if (!it) return null; const q = gAt(it), p = map.latLngToContainerPoint(q); return it.type === 'pin' ? { x: p.x, y: p.y - (iconOf(it.icon).b ? Math.round(30 * it.size) * 0.45 : 0) } : { x: p.x, y: p.y }; } };
