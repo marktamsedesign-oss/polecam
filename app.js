@@ -14829,7 +14829,7 @@
     if (P) m.pfPath = P; else delete m.folder;
     return m;
   }
-  function pfRefresh() { if (!$('projects').hidden) renderTaskList(); else pfBar(); if (deskOn() && ppState().open) ppRows(); }
+  function pfRefresh() { if (!$('projects').hidden) { renderTaskList(); const ct = $('curTools'); if (ct && S.project) { ct.replaceWith(Object.assign(projTools(S.project, false), { id: 'curTools' })); $('curTools').hidden = false; } } else pfBar(); if (deskOn() && ppState().open) ppRows(); } // (the open project's own tools too: Move is there once there is a folder)
   const pfPl = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
   const pfWhere = (id) => (id ? `“${PF.pathText(pfList(), id)}”` : 'the top of the list');
   /** Of these rows, the ones that are still there (a project deleted or a folder deleted meanwhile is left out). */
@@ -14849,6 +14849,7 @@
     for (const k of keys) if (PF.kindOf(k) === 'p' && !S.meta[PF.valOf(k)]) S.meta[PF.valOf(k)] = { ...pmeta(PF.valOf(k)) };
     const r = PF.move(L, S.meta, keys, to);
     if (!r.ok) { if (r.error === 'self') toast('It cannot go there: a folder cannot be put into itself.', 3200); return false; }
+    if (!pfSelMode) pfSel = new Set(); /* moved: the picks are let go (a menu opened next is for its own row only). In Select they stay until it is over */
     persist(); pfRefresh();
     const n = r.projects + r.folders;
     toast(`${n === 1 ? (r.projects ? 'Project' : 'Folder') : `${n} items`} moved to ${pfWhere(r.parent)}`, 2200, `${n} moved to a folder`); LOG.info('pfold.move', { how: how || '', projects: r.projects, folders: r.folders, top: !r.parent });
@@ -14901,8 +14902,9 @@
     if (!pfClip) return false;
     const c = pfClip, keys = pfKeysOk(c.keys); pfMenuClose();
     if (!keys.length) { pfClip = null; pfRefresh(); toast('Nothing to paste: what was cut is no longer there', 2600); return false; }
-    pfClip = null; if (pfMove(keys, { parent: parent || '', before: null }, 'paste')) return true;
-    pfClip = c; return false;
+    pfClip = null; pfSel = new Set(); /* pasted: the folder picked for it is let go */
+    if (pfMove(keys, { parent: parent || '', before: null }, 'paste')) return true;
+    pfClip = c; pfRefresh(); return false;
   }
   function pfClipDrop() { if (!pfClip) return false; pfClip = null; pfRefresh(); return true; }
   /** Move to folder…: the folders to choose from (each with the folders it is in), the top of the list, a new folder. For phones, and anywhere. */
@@ -14987,6 +14989,7 @@
       .map((r) => (r.kind === 'f' ? { pf: r } : { name: r.name, t: tOf(r.name), d: r.depth }));
   }
   /* ---- the menu of a row (a right-click, its ⋯, the keyboard's menu key): as the Globe's ---- */
+  let pfMenuAt = null;
   function pfMenuClose() { const m = $('pfMenu'); if (m.hidden) return false; m.hidden = true; m.innerHTML = ''; if (pfMenuBack && pfMenuBack.isConnected) pfMenuBack.setAttribute('aria-expanded', 'false'); pfMenuBack = null; return true; }
   function pfMenuOpen(x, y, title, rows, from) {
     pfMenuClose(); ppMenuClose();
@@ -15000,6 +15003,7 @@
     m.hidden = false; const w = m.offsetWidth, h = m.offsetHeight;
     m.style.left = `${Math.max(6, Math.min(x, innerWidth - w - 6))}px`; m.style.top = `${Math.max(6, Math.min(y, innerHeight - h - 6))}px`;
     pfMenuBack = from || null; if (from) from.setAttribute('aria-expanded', 'true');
+    pfMenuAt = { t: performance.now(), q: from ? from.getBoundingClientRect() : null }; // (where its button was: a scroll that does not move it leaves the menu open)
     const first = m.querySelector('button'); if (first) first.focus({ preventScroll: true });
   }
   /** The menu of a row. Several rows picked and this one among them: Cut and Move to folder… are for all of them. */
@@ -15015,15 +15019,22 @@
   function pfBtnMenu(key, btn) { if (pfMenuBack === btn && !$('pfMenu').hidden) { pfMenuClose(); return; } const q = btn.getBoundingClientRect(); pfRowMenu(key, q.right - 200, q.bottom + 4, btn); }
   document.addEventListener('pointerdown', (e) => { if (!$('pfMenu').hidden && !(e.target.closest && (e.target.closest('#pfMenu') || (pfMenuBack && e.target.closest('button') === pfMenuBack)))) pfMenuClose(); }, true);
   window.addEventListener('resize', () => { pfMenuClose(); if (pfDnd.armed) pfDndEnd(false); });
-  document.addEventListener('scroll', (e) => { if (!$('pfMenu').hidden && !(e.target.closest && e.target.closest('#pfMenu'))) pfMenuClose(); }, true);
+  document.addEventListener('scroll', (e) => { if ($('pfMenu').hidden || (e.target.closest && e.target.closest('#pfMenu'))) return;
+    /* the list scrolled under an open menu: closed. Not for the scroll that brought its button into view as it was tapped (the event comes a frame later, the button where it was when the menu opened) */
+    if (pfMenuAt && pfMenuBack && pfMenuBack.isConnected && pfMenuAt.q) { const q = pfMenuBack.getBoundingClientRect(); if (Math.abs(q.top - pfMenuAt.q.top) < 4 && Math.abs(q.left - pfMenuAt.q.left) < 4) return; }
+    else if (pfMenuAt && performance.now() - pfMenuAt.t < 250) return;
+    pfMenuClose(); }, true);
   /* ---- picks: Ctrl (or Cmd) + click one more, Shift + click a run; on a phone, Select and a tap ---- */
   function pfPick(key, e, box) {
     if (e.shiftKey && pfAnchor) { const ks = [...box.querySelectorAll('[data-pf]')].map((r) => r.dataset.pf), a = ks.indexOf(pfAnchor), b = ks.indexOf(key); if (a >= 0 && b >= 0) { pfSel = new Set(ks.slice(Math.min(a, b), Math.max(a, b) + 1)); pfMarks(); return; } }
-    if (e.ctrlKey || e.metaKey) { if (pfSel.has(key)) pfSel.delete(key); else pfSel.add(key); } else pfSel = new Set([key]);
+    if (e.ctrlKey || e.metaKey) {
+      if (pfSel.has(key)) { pfSel.delete(key); if (!pfSel.has(pfAnchor)) pfAnchor = [...pfSel].pop() || ''; pfMarks(); return; } /* let go: a Shift + click then runs from the last one still picked */
+      pfSel.add(key);
+    } else pfSel = new Set([key]);
     pfAnchor = key; pfMarks();
   }
   function pfClickCap(e, box) {
-    if (Date.now() - pfDnd.just < 400) { e.preventDefault(); e.stopPropagation(); return; } // (the click that ends a drag opens nothing)
+    if (pfDnd.just && Date.now() - pfDnd.just < 120) { pfDnd.just = 0; e.preventDefault(); e.stopPropagation(); return; } // (the click that ends a drag opens nothing: it comes with the mouse let go, so only that one, and only then)
     if (!pfOn()) return;
     const row = e.target.closest && e.target.closest('[data-pf]'); if (!row || !box.contains(row)) return;
     const key = row.dataset.pf;
@@ -15111,6 +15122,7 @@
     const D = pfDnd; if (!D.armed || e.pointerId !== D.pid) return;
     const was = D.on, keys = D.keys.slice(); if (was && e.type !== 'pointercancel') { D.x = e.clientX; D.y = e.clientY; pfDragAt(); }
     const at = D.at; pfDndEnd(was);
+    if (was) { pfSel = new Set(); pfMarks(); } /* a drag over: what it held is let go (the next Ctrl + click starts a new pick) */
     if (!was || e.type === 'pointercancel') return;
     if (at && at.ok) pfMove(keys, at.to, 'drag'); else if (at) toast('It cannot go there: a folder cannot be put into itself.', 3200);
   }

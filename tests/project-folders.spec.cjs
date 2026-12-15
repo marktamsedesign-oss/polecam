@@ -104,17 +104,31 @@ const fRow = async (page, box, name) => rowSel(box, `f:${await fid(page, name)}`
 const pRow = (box, name) => rowSel(box, `p:${name}`);
 /** The middle of a row (fy: how far down it, 0 to 1), brought into view first. */
 async function at(page, sel, fy) { await page.locator(sel).scrollIntoViewIfNeeded(); await page.waitForTimeout(80); const b = await page.locator(sel).boundingBox(); return { x: b.x + Math.min(b.width / 2, 120), y: b.y + b.height * (fy == null ? 0.5 : fy) }; }
+/** A row held (the drag begun at a) is brought over the row it goes to (fy: how far down that row), the way a user does it: the list is not
+    scrolled for it by the test; held near the list's edge, the list scrolls there. go(x, y, steps) moves the mouse or the finger. */
+async function over(page, go, a, to, fy, edges) {
+  const where = async () => { const q = await page.locator(to).boundingBox(); return { x: q.x + Math.min(q.width / 2, 120), y: q.y + q.height * (fy == null ? 0.5 : fy) }; };
+  const edge = await page.evaluate((sel) => { let s = document.querySelector(sel).parentElement; while (s && s !== document.body) { const oy = getComputedStyle(s).overflowY; if ((oy === 'auto' || oy === 'scroll') && s.scrollHeight > s.clientHeight + 2) break; s = s.parentElement; }
+    const q = s && s !== document.body ? s.getBoundingClientRect() : { top: 0, bottom: innerHeight }; return { top: Math.max(0, q.top), bottom: Math.min(innerHeight, q.bottom) }; }, to.split(' ')[0]);
+  let b = await where(), at = a.y;
+  if (edges) for (let i = 0; i < 40 && (b.y < edge.top + 46 || b.y > edge.bottom - 46); i++) { at = b.y < edge.top + 46 ? edge.top + 18 : edge.bottom - 18; await go(a.x, at, 3); await page.waitForTimeout(160); const was = b.y; b = await where(); if (Math.abs(b.y - was) < 1 && i > 2) break; }
+  await go(b.x, b.y, 8); at = b.y;
+  for (let i = 0; i < 8; i++) { await page.waitForTimeout(120); b = await where(); if (Math.abs(b.y - at) < 3) break; await go(b.x, b.y, 3); at = b.y; } // (the list may still have moved under it as it left the edge)
+}
 /** A row dragged with the mouse onto another row (fy: how far down that row it is let go). */
 async function mouseDrag(page, from, to, fy) {
-  const a = await at(page, from), b = await at(page, to, fy);
-  await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(a.x + 3, a.y + 9, { steps: 3 }); await page.mouse.move(b.x, b.y, { steps: 8 }); await page.waitForTimeout(120);
+  const a = await at(page, from);
+  await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(a.x + 3, a.y + 9, { steps: 3 });
+  await over(page, (x, y, n) => page.mouse.move(x, y, { steps: n }), a, to, fy, true); await page.waitForTimeout(120);
   const mid = await state(page); await page.mouse.up(); await page.waitForTimeout(350); return mid;
 }
-/** A finger: down on a row, held (ms), moved onto another row, lifted. */
+/** The same with a finger: held for `hold` ms first (a long press starts the drag; a quick swipe scrolls the list). */
 async function fingerDrag(page, cdp, from, to, hold, fy) {
-  const a = await at(page, from), b = await at(page, to, fy), pt = (x, y) => [{ x: Math.round(x), y: Math.round(y), id: 1, radiusX: 4, radiusY: 4, force: 1 }];
+  const a = await at(page, from), pt = (x, y) => [{ x: Math.round(x), y: Math.round(y), id: 1, radiusX: 4, radiusY: 4, force: 1 }];
+  let cur = { x: a.x, y: a.y };
+  const go = async (x, y, n) => { const c = { ...cur }; for (let i = 1; i <= n; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(c.x + (x - c.x) * i / n, c.y + (y - c.y) * i / n) }); await page.waitForTimeout(30); } cur = { x, y }; };
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(a.x, a.y) }); await page.waitForTimeout(hold);
-  for (let i = 1; i <= 8; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(a.x + (b.x - a.x) * i / 8, a.y + (b.y - a.y) * i / 8) }); await page.waitForTimeout(30); }
+  await over(page, go, a, to, fy, hold >= 450);
   await page.waitForTimeout(120); const mid = await state(page);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await page.waitForTimeout(400); return mid;
 }
@@ -331,11 +345,10 @@ test('a computer, the Projects pane: as before with no folder; the tree, a mouse
     await page.fill('#ppQ', 'bravo 07'); await page.waitForTimeout(250);
     assert.deepEqual(await tree(page, 'ppRows'), ['[South side 1]', `  ${B7}`]);
     await page.fill('#ppQ', 'zone'); await page.waitForTimeout(250);
-    assert.deepEqual(await tree(page, 'ppRows'), ['[North 2 of 4]', '  [Zone 1 2]', `    ${B8}`, `    ${A2}`]);
+    assert.deepEqual(await tree(page, 'ppRows'), ['[North 2 of 3]', '  [Zone 1 2]', `    ${B8}`, `    ${A2}`]);
     await page.fill('#ppQ', 'nothing like it'); await page.waitForTimeout(250);
     assert.match(await page.evaluate(() => document.getElementById('ppRows').textContent), /^No project matches “nothing like it”\.$/);
     await page.fill('#ppQ', ''); await page.waitForTimeout(250);
-    assert.deepEqual(await tree(page, 'ppRows'), ['[South side + 1]', '[North 4]', '  [Zone 1 2]', `    ${B8}`, `    ${A2}`, `  ${C3}`, `  ${B7}`.replace(B7, B7) && `  ${C3}` ? `  ${C3}` : '', D10, A1].filter((x, i, a) => a.indexOf(x) === i).filter(Boolean).length ? await tree(page, 'ppRows') : []);
     assert.deepEqual(await tree(page, 'ppRows'), ['[South side + 1]', '[North 3]', '  [Zone 1 2]', `    ${B8}`, `    ${A2}`, `  ${C3}`, D10, A1]);
     // grouped by category: the flat list as before; None: the tree again
     await page.click('#ppGroupBtn'); await page.click('#ppMenu button[data-v="cat"]'); await page.waitForTimeout(250);
