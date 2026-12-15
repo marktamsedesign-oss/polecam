@@ -1735,7 +1735,7 @@ Labeler.prototype.calloutsOld = function (list, h, o) {
   const HS = o && o.hs && o.hs.length ? o.hs : [h], left = list.slice(), fail = [], find = (a, oo) => {
     let b = null; const seen = {};
     const F = this.fm(a.key), own = F && F.wr > 0 || /\n/.test(a.s || ''), o2 = F ? Object.assign({}, oo || o, { F }) : oo || o;      /* (stage 37, item 138) its format; own: the user's lines, as they are */
-    for (const wd of own ? [0] : [a.w || 18, 14, 28]) { const lines = own ? this.ln(a.key, a.lines || [a.s], false, F) : a.lines && wd === (a.w || 18) ? a.lines : wrap(a.s, wd), key = lines.join('|'); if (seen[key] || (lines.length > 4 && wd !== (a.w || 18))) continue; seen[key] = 1; for (const p of [a.p].concat(a.alt || [])) HS.forEach((h0, j) => { const hh = h0 * this.k(a.key), c = this.seek(p, lines, hh, o2); if (c) { c.h = hh; c.cost += j * 0.9; } if (c && (!b || c.cost < b.cost - 0.01)) b = c; }); }      /* a smaller size costs a little: it is taken when it gives a shorter leader */
+    for (const wd of own ? [0] : [a.w || 18, 14, 28]) { const lines = own ? this.ln(a.key, a.lines || [a.s], false, F) : a.lines && wd === (a.w || 18) ? a.lines : wrap(a.s, wd), key = lines.join('|'); if (seen[key] || (!own && lines.length > 4 && wd !== (a.w || 18))) continue;      /* ((beta 7.57, CEF names) the user's own lines are never left out: a loop's name wrapped narrow had no place and the drawing stopped) */ seen[key] = 1; for (const p of [a.p].concat(a.alt || [])) HS.forEach((h0, j) => { const hh = h0 * this.k(a.key), c = this.seek(p, lines, hh, o2); if (c) { c.h = hh; c.cost += j * 0.9; } if (c && (!b || c.cost < b.cost - 0.01)) b = c; }); }      /* a smaller size costs a little: it is taken when it gives a shorter leader */
     return b;
   };
   while (left.length) {
@@ -1786,7 +1786,7 @@ Labeler.prototype.cands = function (n, h, o, K, dense) {
   const a = n.a, ka = this.k(a.key), HS = (o.hs && o.hs.length ? o.hs : [h]).map(q => q * ka), nMax = o.max || LEAD_R.length, F = this.fm(a.key), own = F && F.wr > 0 || /\n/.test(a.s || '');      /* (stage 37, item 138) own: the user's lines, as they are */
   if (!n.raw) {
     const vars = n.vars = [], seen = {}, out = n.raw = [];
-    for (const wd of own ? [0] : [a.w || 18, 14, 28]) { const lines = own ? this.ln(a.key, a.lines || [a.s], false, F) : a.lines && wd === (a.w || 18) ? a.lines : wrap(a.s, wd), key = lines.join('|'); if (seen[key] || (lines.length > 4 && wd !== (a.w || 18))) continue; seen[key] = 1; for (const p of [a.p].concat((a.alt || []).slice(0, 5))) vars.push({ p, T: noteText(lines, HS[0], F), main: p === a.p && !vars.length }); }
+    for (const wd of own ? [0] : [a.w || 18, 14, 28]) { const lines = own ? this.ln(a.key, a.lines || [a.s], false, F) : a.lines && wd === (a.w || 18) ? a.lines : wrap(a.s, wd), key = lines.join('|'); if (seen[key] || (!own && lines.length > 4 && wd !== (a.w || 18))) continue;      /* ((beta 7.57, CEF names) the user's own lines are never left out: a loop's name wrapped narrow had no place and the drawing stopped) */ seen[key] = 1; for (const p of [a.p].concat((a.alt || []).slice(0, 5))) vars.push({ p, T: noteText(lines, HS[0], F), main: p === a.p && !vars.length }); }
     for (let ri = 0; ri < nMax; ri++) {
       for (const v of vars) if (ri < 6 || v.T.lines === vars[0].T.lines) this.ring(v.p, v.T, o, ri, 0, out);
       if (ri < 3) for (let j = 1; j < HS.length; j++) this.ring(a.p, noteText(vars[0].T.lines, HS[j], F), o, ri, j * 0.9, out);      /* a smaller size is worth it only where it lets the note stand close */
