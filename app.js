@@ -15505,7 +15505,7 @@
   }, 'Projects not shared'));
   /** The chosen projects as one ZIP: bundle.json (what is inside, who sent it), each project as a backup (p1/points.json…), the photos once. */
   async function bundleZip(names, opt) {
-    const U = opt && opt.update; // v2.42.18: one project with its update number (U.pts: only the changes)
+    const U = opt && opt.update ? { ...opt.update, full: true, since: '', pts: null } : null; // v2.42.18: one project with its update number ((beta 7.57, the Dec 14 scan, E21) always the whole project, with every photo its records, Drawing, CEF plans and splicing details use: no path (Share, the team mailbox, a hook) sends only what changed since a date)
     const say = (opt && opt.say) || busy; // v2.43 beta 2.1: the Send screen shows the packing itself
     const now = new Date().toISOString(), files = [], list = [], seen = new Set(), seenT = new Set(); let bytes = 0, k = 0;
     const allP = U && U.pts ? new Set(U.pts.flatMap(allPids)).size : names.reduce((t, n) => t + projPhotos(n), 0); let done = 0;

@@ -629,12 +629,12 @@ test('photos (item 68): on an element and a cable, added from the files (Camera 
   const kept = await page.evaluate(() => window.__polecam.splice.of2()); assert.deepEqual(kept.A.photos['pt:d7tp20'].map((x) => x.id), L.map((x) => x.id), 'the work keeps the references');
   assert.ok(!JSON.stringify(kept).includes('data:image'), 'only references in the work');
   assert.deepEqual((await page.evaluate(() => window.__polecam.splice.pids())).sort(), L.map((x) => x.id).sort());
-  // the backup and the share carry them; only the changes since later: not
+  // the backup and the share carry them; ((beta 7.57, E21) a send is always the whole project: one asked for the changes since later too)
   const has = (b64, id) => { const t = Buffer.from(b64, 'base64').toString('latin1'); return t.includes(`photos/${id}.jpg`) && t.includes(`thumbs/${id}.jpg`); };
   const bk = await page.evaluate(() => window.__polecam.drwShare.backup()), zip = await page.evaluate(() => window.__polecam.drwShare.zip());
   L.forEach((x) => { assert.ok(has(bk, x.id), 'the backup has ' + x.id); assert.ok(has(zip, x.id), 'the share has ' + x.id); });
   const later = new Date(Date.now() + 3600e3).toISOString(), upd = await page.evaluate((t) => window.__polecam.drwShare.zip(null, { n: 2, full: false, since: t, sender: 'demo-phone-a', pts: [] }), later);
-  assert.ok(!has(upd, L[0].id), 'only the changes since later: not sent again');
+  assert.ok(has(upd, L[0].id), '(beta 7.57, E21) a send asked for only the changes since later is the whole project all the same: its photos too');
   // the drawing's menu: Photos
   const items = await S(fr, () => window.UIctx.items('sym:d7tp20'));
   const it = items.find((x) => x.a === 'ph'); assert.ok(it && !it.why && /^2 photos/.test(it.sub), 'the menu: Photos');
