@@ -465,7 +465,7 @@ test('links in a plain text: each one whole, the full stop or the bracket after 
   assert.equal(P.linkParts('a https://a.example/x b').map((p) => p.t).join(''), 'a https://a.example/x b', 'the pieces are the text, whole');
 });
 
-test('a description\'s HTML made safe: only tags that show words, a link\'s address and a cell\'s span; scripts, styles, frames, forms, drawings and pictures out', () => {
+test('a description\'s HTML made safe: only tags that show words, a link\'s address and a cell\'s span; scripts, styles, frames, forms, drawings and pictures out; (beta 7.57) but a picture the Globe keeps, by its own key', () => {
   // (nodes as a parser gives them: nodeType, localName, childNodes, nodeValue, getAttribute)
   const el = (t, a, ...k) => ({ nodeType: 1, localName: t, namespaceURI: 'http://www.w3.org/1999/xhtml', childNodes: k.map((x) => (typeof x === 'string' ? { nodeType: 3, nodeValue: x } : x)), getAttribute: (n) => (a && n in a ? a[n] : null) });
   const body = el('body', null,
@@ -476,15 +476,16 @@ test('a description\'s HTML made safe: only tags that show words, a link\'s addr
       { nodeType: 1, localName: 'svg', namespaceURI: 'http://www.w3.org/2000/svg', childNodes: [{ nodeType: 3, nodeValue: 'drawn' }], getAttribute: () => null },
       { nodeType: 8, nodeValue: 'a comment' },
       el('img', { src: 'https://p.example/a.jpg', alt: 'Site photo', onerror: 'x()' }), el('img', { src: 'files/a.jpg' }), el('img', { src: 'data:image/png;base64,AAAA', alt: 'inline' }),
+      el('img', { src: `gimg:${'0123456789abcdef'.repeat(2)}`, width: '320', height: '9999', style: 'position:fixed', onerror: 'x()', onclick: 'x()', srcset: 'https://p.example/big.jpg 2x' }), el('img', { src: 'javascript:alert(1)' }),
       el('font', { color: 'red' }, 'red'), el('center', null, 'mid'), el('marquee', null, 'moving ', el('i', null, 'words')),
       el('table', { width: '372', style: 'table-layout:fixed' }, el('tbody', null, el('tr', { bgcolor: '#fff' }, el('th', { scope: 'row', colspan: '2', rowspan: '900', width: '132' }, 'K'), el('td', { colspan: '1', onclick: 'x()' }, 'V', el('br'), 'W'))))));
   const r = P.safeTree(body); assert.equal(r.cut, false); assert.equal(r.tree.length, 1);
   const div = r.tree[0]; assert.equal(div.t, 'div'); assert.deepEqual(div.a, {});
   const flat = []; (function walk(k) { for (const n of k) { if (typeof n === 'string') flat.push(n); else { flat.push(`<${n.t}${n.a && Object.keys(n.a).length ? ' ' + JSON.stringify(n.a) : ''}>`); if (n.k) walk(n.k); } } })(div.k);
   assert.deepEqual(flat, ['<h3>', 'ROUTE ', '<wbr>', 'ONE', '<p>', '<b>', 'Note:', ' text', '<a {"href":"https://drive.example.com/f"}>', 'Open ', '<span>', 'it', '<span>', 'bad', '<span>', 'no address',
-    '<a {"href":"https://p.example/a.jpg"}>', 'Site photo', '[picture][inline]', '<span>', 'red', '<div>', 'mid', 'moving ', '<i>', 'words', '<table>', '<tbody>', '<tr>', '<th {"colspan":2}>', 'K', '<td>', 'V', '<br>', 'W']);
+    '<a {"href":"https://p.example/a.jpg"}>', 'Site photo', '[picture][inline]', '<img {"pic":"0123456789abcdef0123456789abcdef","w":320}>', '[picture]', '<span>', 'red', '<div>', 'mid', 'moving ', '<i>', 'words', '<table>', '<tbody>', '<tr>', '<th {"colspan":2}>', 'K', '<td>', 'V', '<br>', 'W']);
   const keys = new Set(); (function walk(k) { for (const n of k) if (typeof n !== 'string') { for (const a of Object.keys(n.a || {})) keys.add(a); for (const x of Object.keys(n)) keys.add(`.${x}`); if (n.k) walk(n.k); } })(r.tree);
-  assert.deepEqual([...keys].sort(), ['.a', '.k', '.t', 'colspan', 'href'], 'nothing else of the file is passed on');
+  assert.deepEqual([...keys].sort(), ['.a', '.k', '.t', 'colspan', 'href', 'pic', 'w'], 'nothing else of the file is passed on');
   // a file that never ends its tags, or holds very many: cut, not hung
   let deep = el('b', null, 'x'); for (let i = 0; i < 500; i++) deep = el('div', null, deep); const d = P.safeTree(el('body', null, deep)); assert.equal(d.cut, true);
   const wide = P.safeTree(el('body', null, ...Array.from({ length: 9000 }, () => el('p', null, 'x')))); assert.equal(wide.cut, true); assert.ok(wide.tree.length <= 4000);

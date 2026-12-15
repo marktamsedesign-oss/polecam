@@ -715,11 +715,21 @@ const H_DROP = new Set(['script', 'style', 'iframe', 'frame', 'frameset', 'objec
   'textarea', 'svg', 'math', 'template', 'noscript', 'audio', 'video', 'source', 'track', 'canvas', 'map', 'area', 'colgroup', 'col', 'datalist', 'dialog', 'slot', 'portal', 'xml', 'noembed', 'noframes',
   'plaintext', 'xmp', 'listing']);
 const H_VOID = new Set(['br', 'wbr', 'hr']);
+/* (beta 7.57, Globe photos) The owner, 14 Dec: clicking a pin of a KMZ whose description holds photos showed "[picture] [picture]
+   Existing…" instead of the photos. A picture the Globe itself took out of the KMZ and keeps is named in a description by the Globe's
+   own key: "gimg:" and 32 hex digits (the first half of the SHA-256 of its bytes). That key, whole and exactly so, is the only src
+   that is ever a picture; nothing a file can write there makes the page ask anything of anywhere else. */
+const PIC_RE = /^gimg:([0-9a-f]{32})$/, PIC_W = 440; // (PIC_W: the widest a balloon is)
+const picKey = (hash) => `gimg:${hash}`;
+/** The hash in a src that is the Globe's own key for a kept picture; '' for anything else. */
+const picOf = (src) => { const m = PIC_RE.exec(String(src == null ? '' : src).trim()); return m ? m[1] : ''; };
 /** The nodes under a parsed HTML node, as a plain list that is safe to show: a text is a string, a tag is { t, a, k } (t: one of the
     tags that only show words; a: href, colspan, rowspan; k: what it holds). A tag not known is left out and what it holds is kept; a
-    script, a style, a frame, a form or a drawing goes with all it holds; a picture becomes a link to it (http, https) or the word
-    [picture]. o.max: at most so many nodes (4,000), then cut: true. Needs no screen: a node is read by nodeType, localName, childNodes,
-    nodeValue and getAttribute only. */
+    script, a style, a frame, a form or a drawing goes with all it holds. A picture: (beta 7.57) one the Globe keeps (its src is the
+    Globe's own key) is { t: 'img', a: { pic: its hash, w: its width if the file gave one, no wider than o.maxW (440), alt } }: the
+    screen makes the picture itself, from what it keeps; any other becomes a link to it (http, https) or the word [picture], as before
+    (data:, javascript:, blob:, file:, a path: never a picture). o.max: at most so many nodes (4,000), then cut: true. Needs no screen:
+    a node is read by nodeType, localName, childNodes, nodeValue and getAttribute only. */
 function safeTree(root, o) {
   o = o || {}; let left = o.max || 4000, cut = false;
   const add = (out, x) => { if (typeof x === 'string') { if (!x) return; if (typeof out[out.length - 1] === 'string') out[out.length - 1] += x; else out.push(x); } else out.push(x); };
@@ -732,7 +742,9 @@ function safeTree(root, o) {
     if (n.namespaceURI && n.namespaceURI !== 'http://www.w3.org/1999/xhtml') return; // (a drawing, a formula: not words)
     let t = String(n.localName || n.nodeName || '').toLowerCase(); if (H_DROP.has(t)) return;
     left--;
-    if (t === 'img') { const u = /^https?:/i.test(attr(n, 'src').trim()) ? safeUrl(attr(n, 'src')) : '', alt = attr(n, 'alt').trim().slice(0, 80); if (u) out.push({ t: 'a', a: { href: u }, k: [alt || 'Picture'] }); else add(out, alt ? `[${alt}]` : '[picture]'); return; }
+    if (t === 'img') { const src = attr(n, 'src'), pic = picOf(src), u = !pic && /^https?:/i.test(src.trim()) ? safeUrl(src) : '', alt = attr(n, 'alt').trim().slice(0, 80);
+      if (pic) { const a = { pic }, w = /^\s*\d{1,5}\s*(px)?\s*$/i.test(attr(n, 'width')) ? parseInt(attr(n, 'width'), 10) : 0; if (w > 0) a.w = Math.max(16, Math.min(w, o.maxW > 0 ? +o.maxW : PIC_W)); if (alt) a.alt = alt; out.push({ t: 'img', a }); } // (the Globe's own key: the one picture there is)
+      else if (u) out.push({ t: 'a', a: { href: u }, k: [alt || 'Picture'] }); else add(out, alt ? `[${alt}]` : '[picture]'); return; }
     t = H_AS[t] || t;
     if (!H_KEEP.has(t)) { for (const k of kids(n, d + 1)) add(out, k); return; }
     if (H_VOID.has(t)) { out.push({ t }); return; }
@@ -750,5 +762,5 @@ return { sheet, dist, lineLen, polyArea, enOf, lenLL, areaLL, fmtLen, fmtArea, f
   xmlEsc, kmlColor, kmlIconFile, buildGlobeKml, kmlPieces, crc32, crcAdd, makeZip, zipPack, zipList, zipDir, zipStream, zipRead, kmzKmls, kmzEach, textPump, xmlParse, xmlFeed,
   kmlColorRead, kmlRead, kmlReader, csvParse, csvPins, csvReader,
   listIndex, kidsOf, under, setVis, visState, someOff, shareLook, sharedOf, moveItems, topsOf, copyItems, pasteItems, SHARE_KEYS, fileSafe,
-  isHtml, htmlBlocks, safeUrl, linkParts, safeTree };
+  isHtml, htmlBlocks, safeUrl, linkParts, safeTree, picKey, picOf };
 });
