@@ -2558,7 +2558,8 @@
        older copy always had the newer one). A whole project (a whole share, a backup) gives its layout as it is, none included.
      A whole project's item of the same date as this phone's is the sender's (an edit made before its date was kept: the sender's copy is the one handed
      over); only the changes: this phone's stays, as before. */
-  const DRW_PRJ = ['site', 'siteExtra', 'siteName', 'serial', 'plaId', 'contractor', 'purpose', 'globeRep', 'date', 'rtaHard', 'nums', 'refPick', 'gridOff', 'look', 'region', 'startDate' /* ((beta 7.50, shares shown) the region (on the BOQ) and the start date changed later in Projects: a phone that already had the project kept its own */], DRW_ALL = [...new Set([...DRW_SH, ...DRW_PRJ])];
+  const DRW_PRJ = ['site', 'siteExtra', 'siteName', 'serial', 'plaId', 'contractor', 'purpose', 'globeRep', 'date', 'rtaHard', 'nums', 'refPick', 'gridOff', 'look', 'region', 'startDate' /* ((beta 7.50, shares shown) the region (on the BOQ) and the start date changed later in Projects: a phone that already had the project kept its own */,
+    'siteFields' /* ((beta 7.57, the Dec 14 scan, C1) the site details as Project details keeps them: the plan, the dummy NAP id and the CEF plan read them first, and a teammate who had the project kept the older ones */], DRW_ALL = [...new Set([...DRW_SH, ...DRW_PRJ])];
   const rtaKey = (k, part, st, it) => JSON.stringify(it == null ? [k, part, st] : [k, part, st, it]); // (an item of a plan's own edits: plan, set / del / one, store, item)
   /** The plans' own edits (rtaEd) as items: each plan's each store's each item (set: its value; del: taken back), each of its own stores kept whole (one), but its places kept (plLock: the layout). */
   const rtaFlat = (v) => { const out = new Map(); if (!v || typeof v !== 'object') return out;
