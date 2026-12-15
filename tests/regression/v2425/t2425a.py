@@ -157,7 +157,11 @@ async def main():
             await open_file(pgB, patkmz); await pgB.click('#askBox button:has-text("Start the defect cleanup")'); await W(pgB, 3500)
             if not await pgB.is_visible('#visitCard'):
                 await pgB.evaluate("() => { const r = __polecam.points.find((x) => x.project === __polecam.S.project); }")
-            await pgB.click('#vcItems button:has-text("Fixed, no photo")'); await W(pgB, 1500)
+            # (B3, interface fixes) fixed without a photo: More ▾ → Fixed, but no photo… → the reason → Mark fixed
+            await pgB.click('#vcItems button:has-text("More")'); await pgB.click('#vcItems button:has-text("Fixed, but no photo")'); await pgB.wait_for_selector('#promptBox:not([hidden])')
+            await pgB.fill('#promptInput', 'Phone camera failed, fixed by the night crew'); await pgB.click('#promptYes'); await W(pgB, 1500)
+            why = await pgB.evaluate("(() => __polecam.points.filter((x) => x.project === __polecam.S.project).flatMap((x) => (x.defs || []).map((d) => [d.status || '', d.noPhotoReason || ''])))()")
+            check('B3. the cleanup item marked fixed without a photo (More ▾ → Fixed, but no photo… → Mark fixed): Rectified, the reason saved on the item', ['Rectified', 'Phone camera failed, fixed by the night crew'] in why, why)
             await close_sheets(pgB); await pgB.click('#projectBtn'); await W(pgB, 300)
             await pgB.click('#doneBtn'); await pgB.wait_for_selector('#askBox:not([hidden])'); await pgB.click('#askBox button.primary'); await W(pgB, 600)
             clk = await share(pgB, f'{OUT}/cleanup.kmz')

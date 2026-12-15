@@ -156,7 +156,12 @@ async def main():
             if await pgC.is_visible('#askBox'): await pgC.click('#askBox button:has-text("Cancel")'); await W(pgC, 400)
             await open_file(pgB, patkmz); sB = await ask_state(pgB)
             await pgB.click('#askBox button:has-text("Start the defect cleanup")'); await W(pgB, 3500)
-            if await pgB.is_visible('#vcItems'): await pgB.click('#vcItems button:has-text("Fixed, no photo")'); await W(pgB, 1500)
+            if await pgB.is_visible('#vcItems'):
+                # (B3, interface fixes) fixed without a photo: More ▾ → Fixed, but no photo… → the reason → Mark fixed
+                await pgB.click('#vcItems button:has-text("More")'); await pgB.click('#vcItems button:has-text("Fixed, but no photo")'); await pgB.wait_for_selector('#promptBox:not([hidden])')
+                await pgB.fill('#promptInput', 'Phone camera failed, fixed by the night crew'); await pgB.click('#promptYes'); await W(pgB, 1500)
+            why = await pgB.evaluate("(() => __polecam.points.filter((x) => x.project === __polecam.S.project).flatMap((x) => (x.defs || []).map((d) => [d.status || '', d.noPhotoReason || ''])))()")
+            check('B3. the cleanup item marked fixed without a photo (More ▾ → Fixed, but no photo… → Mark fixed): Rectified, the reason saved on the item', ['Rectified', 'Phone camera failed, fixed by the night crew'] in why, why)
             await close_sheets(pgB); await pgB.click('#projectBtn'); await W(pgB, 300)
             await pgB.click('#doneBtn'); await pgB.wait_for_selector('#askBox:not([hidden])'); await pgB.click('#askBox button.primary'); await W(pgB, 600)
             clB = await pgB.evaluate("(() => { const m = __polecam.S.meta[__polecam.S.project] || {}; return { stage: m.stage, done: !!m.completedAt, name: __polecam.S.project }; })()")

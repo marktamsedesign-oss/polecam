@@ -166,6 +166,12 @@ body.routing #mapSummary{display:none}
 .vph figure{margin:0;display:flex;flex-direction:column;gap:2px;font-size:calc(10.5px * var(--fs));font-weight:700;color:var(--muted);text-align:center;flex:none}
 .vph img{width:76px;height:76px;object-fit:cover;border-radius:8px;border:1px solid var(--line);background:var(--chip)}
 .vci .acts{display:flex;gap:8px;flex-wrap:wrap}.vci .acts .btn{flex:1 1 40%;min-height:46px;padding:0 10px;font-size:calc(14px * var(--fs))}
+/* B3: the item on its own line; one main photo button, "More ▾" and "💬 Comment" small under it; More holds "Fixed, but no photo…" */
+.vci .ti{font-weight:600;font-size:calc(15px * var(--fs));line-height:1.3;margin-top:-4px}
+.vci .acts .btn.wide{flex:1 1 100%}
+.vci .vcsmall{flex:1 1 100%;display:flex;gap:8px;justify-content:space-between}
+.vci .acts .vcsmall .btn.link,.vci .acts .vcmenu .btn{flex:0 1 auto;min-height:44px;border:0;background:none;color:var(--accent);font-weight:700;padding:0 6px}
+.vci .acts .vcmenu{flex:1 1 100%;display:flex}.vci .acts .vcmenu[hidden]{display:none}.vci .acts .vcmenu .btn{border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:600;flex:1 1 100%}
 .vc-foot{display:flex;gap:8px;padding:8px 12px 10px;justify-content:space-between;border-top:1px solid var(--line2)}
 body.visiting #mapSummary{display:none}
 .ref-label{white-space:nowrap;font-size:calc(11px * var(--fs));font-weight:600;color:#3b2a8f;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff;pointer-events:none}
@@ -3947,7 +3953,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <p class="hint" id="sendTip" hidden style="margin:0">Tip: the G-eSAA Android app sends any file in one tap.</p>
   <button class="btn primary" id="sendGo" type="button" style="width:100%">Share…</button><div class="row"><button class="btn grow" id="sendSave" type="button">Save to phone</button><button class="btn grow" id="sendNo" type="button">Close</button></div></div></div>
 <div class="overlay" id="pinBox" hidden><div class="panel"><h3 id="pinTitle"></h3><p class="hint" id="pinText" style="margin:0"></p><p class="pincode" id="pinCode" hidden></p><input type="password" id="pinInput" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="4 to 8 digits" aria-label="Admin PIN"><div class="row"><button class="btn grow" id="pinNo" type="button">Cancel</button><button class="btn primary grow" id="pinYes" type="button">OK</button></div></div></div>
-<div class="overlay" id="promptBox" hidden><div class="panel"><h3 id="promptTitle"></h3><p class="hint" id="promptText" style="margin:0"></p><textarea id="promptInput" style="min-height:70px"></textarea><div class="row"><button class="btn grow" id="promptNo" type="button">Cancel</button><button class="btn primary grow" id="promptYes" type="button">OK</button></div></div></div>
+<div class="overlay" id="promptBox" hidden><div class="panel"><h3 id="promptTitle"></h3><p class="hint" id="promptText" style="margin:0"></p><textarea id="promptInput" style="min-height:70px"></textarea><p class="ferr" id="promptErr" role="alert" hidden></p><div class="row"><button class="btn grow" id="promptNo" type="button">Cancel</button><button class="btn primary grow" id="promptYes" type="button">OK</button></div></div></div>
 
 <div id="busy" hidden><div><span id="busyText">Working…</span><progress id="busyProg" max="1" value="0"></progress><button class="btn" id="busyCancel" hidden style="margin-top:12px;width:100%">Cancel</button></div></div>
 <div id="svPeg" hidden aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.6" r="2.8" fill="currentColor" stroke="#6b4a00" stroke-width=".8"/><path d="M9.5 8.3h5a2 2 0 0 1 2 2v5h-1.6v6.9h-2.3v-6h-1.2v6H9.1v-6.9H7.5v-5a2 2 0 0 1 2-2Z" fill="currentColor" stroke="#6b4a00" stroke-width=".8" stroke-linejoin="round"/></svg><span>Drop on a street</span></div>

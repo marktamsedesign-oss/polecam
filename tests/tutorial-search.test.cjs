@@ -207,6 +207,8 @@ const LINES = [
   ['B1', '!scan the invite qr code · !paste the invite link · !join your company · joined my company · new organisation', 'join'],
   // (B2) the defect form: the photo first, how serious it is (Note, Minor, Major), nothing chosen for you
   ['B2', '!how serious is it · !take the defect photo · major or minor defect · choose the severity', 'pat'],
+  // (B3) the defect cleanup: one photo button; fixed without a photo needs a reason
+  ['B3', '!fixed without a photo · fixed but no photo · take the photo of the fix · reason why no photo · mark fixed', 'cleanup'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];

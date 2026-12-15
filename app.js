@@ -543,11 +543,17 @@
   const sevOf = (d) => d.sev || 'Minor';
   /** B2: how serious, in words, with the code (MD, D, N) small beside it, for the lists and the visit card. The exports keep the codes (SEV_CODE). */
   const SEV_WORDS = { Major: 'Major defect', Minor: 'Minor defect', Note: 'Note' };
-  function sevInto(el, d, rest) {
+  function sevInto(el, d, rest, dot) {
     const b = document.createElement('b'); b.textContent = SEV_WORDS[sevOf(d)] || sevOf(d);
     const c = document.createElement('small'); c.className = 'sevc'; c.textContent = SEV_CODE[sevOf(d)] || '';
-    el.textContent = ''; el.append(b, ' ', c); if (rest) el.append(` · ${rest}`);
+    el.textContent = ''; el.append(b, dot ? ' · ' : ' ', c); if (rest) el.append(` · ${rest}`);
   }
+  /** B3: why a fix has no photo (said when it is marked fixed without one); the FAT inspector reads it. Old records have none. */
+  const noPhotoWhy = (d) => (d && !d.afterPid && d.noPhotoReason ? String(d.noPhotoReason) : '');
+  const NOPHOTO_MAX = 300;
+  /** B3: "Fixed without a photo?": the reason, or null (Cancel). */
+  const askNoPhoto = (d) => promptText('Fixed without a photo?', 'The inspector checks the photo of the fix at FAT. Say why there is none; it goes on the record.',
+    'e.g. phone camera failed, fixed by the night crew', '', { ok: 'Mark fixed', empty: 'Say why there is no photo.', max: NOPHOTO_MAX });
   function recStatus(r) {
     const d = counting(r); if (!d.length) return 'OK';
     if (d.some((x) => defStatusOf(x) === 'Open')) return 'Open';
@@ -13394,7 +13400,7 @@
       const t = document.createElement('span'); t.className = 't'; sevInto(t, d, `${d.cat}: ${d.item}`);
       const s = document.createElement('span'); s.className = 's';
       const bits = [`Found ${d.stage || 'PAT'} ${fmtTime(d.foundAt)}${d.foundBy ? ' by ' + d.foundBy : ''}`];
-      if (defDone(d)) bits.push(`Rectified ${d.fixedAt ? fmtTime(d.fixedAt) : ''}${d.fixedBy ? ' by ' + d.fixedBy : ''}${d.afterPid ? '' : ' · no after photo'}`);
+      if (defDone(d)) bits.push(`Rectified ${d.fixedAt ? fmtTime(d.fixedAt) : ''}${d.fixedBy ? ' by ' + d.fixedBy : ''}${d.afterPid ? '' : ` · no after photo${noPhotoWhy(d) ? ': ' + noPhotoWhy(d) : ''}`}`);
       if (d.status === 'Verified') bits.push(`Verified ${d.verifiedAt ? fmtTime(d.verifiedAt) : ''}${d.verifiedBy ? ' by ' + d.verifiedBy : ''}`);
       if (d.reopened && d.reopened.length) { const r = d.reopened[d.reopened.length - 1]; bits.push(`Rejected ${fmtTime(r.at)}${r.by ? ' by ' + r.by : ''}${r.reason ? ': ' + r.reason : ''}`); }
       if (d.notes) bits.push(d.notes);
@@ -13420,7 +13426,10 @@
       const mk = (label, fn, cls) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + (cls || ''); b.textContent = label; b.addEventListener('click', fn); acts.appendChild(b); };
       if (stt === 'Open') {
         mk('After photo', () => { ed.afterFor = d.id; ed.afterMore = false; openCamera('after'); }, 'primary');
-        mk('Mark rectified', () => { d.status = 'Rectified'; d.fixedAt = new Date().toISOString(); d.fixedStage = stage; d.fixedBy = byLine(); renderDefs(); });
+        mk('Mark rectified', async () => { // B3: without a photo, a reason goes on the record
+          const why = await askNoPhoto(d); if (why == null) return;
+          d.status = 'Rectified'; d.fixedAt = new Date().toISOString(); d.fixedStage = stage; d.fixedBy = byLine(); d.noPhotoReason = why; renderDefs(); toast('Marked fixed, reason on the record');
+        });
       } else if (stt === 'Rectified') {
         mk('Retake after photo', () => { ed.afterFor = d.id; ed.afterMore = false; openCamera('after'); });
         if (d.afterPid && defPh(d, 'after').length < PH_PIN_MAX) mk('+ After photo', () => { ed.afterFor = d.id; ed.afterMore = true; openCamera('after'); }); // beta 3.5: one more
@@ -13452,18 +13461,18 @@
   }
   /** Back to Open: the rectified photo and dates move into the log, so the item shows no rectification until a new one is made. */
   /** v2.42.4: the contractor takes back its own fix: back to Open, not counted as a rejection (its photo is dropped). */
-  function undoFix(d) { d.status = 'Open'; d.fixedAt = null; d.fixedStage = null; d.fixedBy = ''; d.afterPid = null; d.afterMeta = null; delete d.xafter; }
+  function undoFix(d) { d.status = 'Open'; d.fixedAt = null; d.fixedStage = null; d.fixedBy = ''; d.afterPid = null; d.afterMeta = null; delete d.xafter; delete d.noPhotoReason; }
   /** v2.42.4: an acceptance taken back: back to Rectified, without the verification photo (it was shown as VERIFIED in the reports). */
   function undoAccept(d) { d.status = 'Rectified'; d.verifiedAt = null; d.verifiedBy = ''; d.verifyPid = null; d.verifyMeta = null; d.verifyStage = null; delete d.xverify; }
   function reopenDef(d, reason, stage) {
-    (d.reopened = d.reopened || []).push({ at: new Date().toISOString(), by: byLine(), reason, stage, pid: d.afterPid || null, meta: d.afterMeta || null, fixedAt: d.fixedAt || null, fixedBy: d.fixedBy || '', ...((d.xafter || []).length ? { x: d.xafter } : {}) });
-    d.status = 'Open'; d.fixedAt = null; d.fixedStage = null; d.fixedBy = ''; d.afterPid = null; d.afterMeta = null; delete d.xafter;
+    (d.reopened = d.reopened || []).push({ at: new Date().toISOString(), by: byLine(), reason, stage, pid: d.afterPid || null, meta: d.afterMeta || null, fixedAt: d.fixedAt || null, fixedBy: d.fixedBy || '', ...(d.noPhotoReason ? { noPhotoReason: d.noPhotoReason } : {}), ...((d.xafter || []).length ? { x: d.xafter } : {}) });
+    d.status = 'Open'; d.fixedAt = null; d.fixedStage = null; d.fixedBy = ''; d.afterPid = null; d.afterMeta = null; delete d.xafter; delete d.noPhotoReason;
   }
   function setAfterPhoto(blob, meta) {
     const d = ed.defs.find((x) => x.id === ed.afterFor); if (!d) return;
     if (ed.afterMore && d.afterPid) { ed.afterMore = false; const pid = uid(); ed.pending[pid] = blob; prepImages(blob); d.xafter = (d.xafter || []).concat([{ pid, label: 'Detail', ...meta }]); renderDefs(); toast('After photo added'); return; } // beta 3.5: one more
     if (d.afterPid) { if (ed.pending[d.afterPid]) delete ed.pending[d.afterPid]; else ed.removed.push(d.afterPid); }
-    const pid = uid(); ed.pending[pid] = blob; prepImages(blob); d.afterPid = pid; d.afterMeta = meta;
+    const pid = uid(); ed.pending[pid] = blob; prepImages(blob); d.afterPid = pid; d.afterMeta = meta; delete d.noPhotoReason; // (B3: the photo is there now)
     // The after photo is the evidence, so its capture time is the rectification time.
     if (d.status !== 'Verified') { d.status = 'Rectified'; d.fixedAt = meta.at; d.fixedStage = pmeta().stage || 'PAT'; d.fixedBy = meta.by || byLine(); }
     renderDefs(); toast('After photo added — item marked rectified');
@@ -13477,13 +13486,16 @@
     renderDefs(); toast('Verification photo added — item verified');
   }
   /** Small text prompt (reject reason etc.). Resolves to the text, or null on Cancel. */
-  function promptText(title, text, placeholder, initial) {
+  function promptText(title, text, placeholder, initial, opt) { // (B3: opt: { ok: the button's word, empty: the error of an empty box, max: characters })
+    opt = opt || {};
     $('promptTitle').textContent = title; $('promptText').textContent = text || '';
     const inp = $('promptInput'); inp.value = initial || ''; inp.placeholder = placeholder || '';
+    if (opt.max) inp.maxLength = opt.max; else inp.removeAttribute('maxlength');
+    const err = $('promptErr'); err.hidden = true; err.textContent = ''; inp.oninput = () => { err.hidden = true; };
     return new Promise((res) => {
       const done = (v) => { $('promptBox').hidden = true; yes.onclick = no.onclick = null; res(v); };
-      const yes = $('promptYes'), no = $('promptNo');
-      yes.onclick = () => { const v = inp.value.trim(); if (!v) { inp.focus(); return; } done(v); };
+      const yes = $('promptYes'), no = $('promptNo'); yes.textContent = opt.ok || 'OK';
+      yes.onclick = () => { const v = inp.value.trim(); if (!v) { if (opt.empty) { err.textContent = opt.empty; err.hidden = false; } inp.focus(); return; } done(opt.max ? v.slice(0, opt.max) : v); };
       no.onclick = () => done(null);
       $('promptBox').hidden = false; setTimeout(() => inp.focus(), 50);
     });
@@ -13558,32 +13570,42 @@
       const key = d.id || i; // records from old versions may have items without an id
       const st = defStatusOf(d), card = document.createElement('div');
       card.className = 'vci' + (st === 'Rectified' ? ' rect' : st === 'Verified' ? ' ver' : st === 'Note' ? ' note' : '');
-      const t = document.createElement('span'); t.className = 't'; sevInto(t, d, `${d.cat}: ${d.item}`);
+      const t = document.createElement('span'); t.className = 't'; sevInto(t, d, '', true); // B3: "Minor defect · D", then the item on its own line
+      const ti = document.createElement('span'); ti.className = 'ti'; ti.textContent = `${d.cat}: ${d.item}`;
       const pill = document.createElement('span'); pill.className = 'pill st ' + (st === 'Open' ? 'bad' : st === 'Rectified' ? 'rect' : st === 'Verified' ? 'ver' : 'note');
       pill.textContent = st === 'Open' ? ((d.reopened || []).length ? 'Open · rejected' : 'Open · to fix') : st === 'Rectified' ? 'Fixed · to check' : st === 'Verified' ? 'Accepted' : 'Note';
       const lines = [];
       if (d.notes) lines.push(d.notes);
-      if (defDone(d) && d.fixedAt) lines.push(`Fixed ${fmtTime(d.fixedAt)}${d.fixedBy ? ' by ' + d.fixedBy : ''}${d.afterPid ? '' : ' · no photo'}`);
+      if (defDone(d) && d.fixedAt) lines.push(`Fixed ${fmtTime(d.fixedAt)}${d.fixedBy ? ' by ' + d.fixedBy : ''}${d.afterPid ? '' : ` · no photo${noPhotoWhy(d) ? ': ' + noPhotoWhy(d) : ''}`}`);
       if (st === 'Verified' && d.verifiedAt) lines.push(`Accepted ${fmtTime(d.verifiedAt)}${d.verifiedBy ? ' by ' + d.verifiedBy : ''}`);
       if (st === 'Open' && (d.reopened || []).length) { const q = d.reopened[d.reopened.length - 1]; lines.push(`Rejected ${fmtTime(q.at)}${q.reason ? ': ' + q.reason : ''}`); }
       if (d.remarks) lines.push(`Comment: ${d.remarks}`);
       const sub = document.createElement('span'); sub.className = 's'; sub.textContent = lines.join(' · ');
-      card.append(t, pill); if (lines.length) card.appendChild(sub);
+      card.append(t, ti, pill); if (lines.length) card.appendChild(sub);
       const ph = document.createElement('div'); ph.className = 'vph';
       if (d.pid) ph.appendChild(figure(d.pid, 'Defect', `${recName(r)} · ${d.item} · defect (as found)`));
       if (d.afterPid) ph.appendChild(figure(d.afterPid, 'Fixed', `${recName(r)} · ${d.item} · fixed`));
       if (d.verifyPid) ph.appendChild(figure(d.verifyPid, 'Checked', `${recName(r)} · ${d.item} · checked at ${d.verifyStage || 'FAT'}`));
       card.appendChild(ph);
       const acts = document.createElement('div'); acts.className = 'acts';
-      const mk = (label, fn, cls) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + (cls || ''); b.textContent = label; b.addEventListener('click', fn); acts.appendChild(b); };
+      const mk = (label, fn, cls, to) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + (cls || ''); b.textContent = label; b.addEventListener('click', fn); (to || acts).appendChild(b); return b; };
       const cam = (kind) => () => { visitCam = { rid: r.id, did: key, kind }; openCamera(kind === 'verify' ? 'vverify' : 'vfix'); };
+      let small = null; // B3: the contractor's open item: one main button, then "More ▾" and "💬 Comment" small under it
       if (st !== 'Note') {
         const fatInsp = stage === 'FAT' && insp;
         if (st === 'Open') {
           if (fatInsp) mk('📷 Fixed now: photo + accept', cam('verify'), 'primary');
           else {
-            mk('📷 Photo of the fix', cam('fix'), 'primary');
-            mk('Fixed, no photo', () => visitChange(r.id, key, (x) => { x.status = 'Rectified'; x.fixedAt = new Date().toISOString(); x.fixedStage = stage; x.fixedBy = byLine(); }, 'Marked fixed (no photo)'));
+            mk('📷 Take the photo of the fix', cam('fix'), 'primary wide');
+            small = document.createElement('div'); small.className = 'vcsmall';
+            const menu = document.createElement('div'); menu.className = 'vcmenu'; menu.hidden = true;
+            const more = mk('More ▾', () => { menu.hidden = !menu.hidden; more.setAttribute('aria-expanded', String(!menu.hidden)); more.textContent = menu.hidden ? 'More ▾' : 'More ▴'; }, 'link vcmore', small);
+            more.setAttribute('aria-expanded', 'false');
+            mk('Fixed, but no photo…', async () => {
+              const why = await askNoPhoto(d); if (why == null) return;
+              visitChange(r.id, key, (x) => { x.status = 'Rectified'; x.fixedAt = new Date().toISOString(); x.fixedStage = stage; x.fixedBy = byLine(); x.noPhotoReason = why; }, 'Marked fixed, reason on the record');
+            }, '', menu);
+            acts.append(small, menu);
           }
         } else if (st === 'Rectified') {
           if (fatInsp) {
@@ -13594,7 +13616,7 @@
               if (reason != null) visitChange(r.id, key, (x) => reopenDef(x, reason, stage), 'Rejected: back to open');
             }, 'danger');
           } else {
-            mk('📷 Retake the fix photo', cam('fix'));
+            mk(d.afterPid ? '📷 Retake the fix photo' : '📷 Take the photo of the fix', cam('fix')); // (B3: fixed without one: its photo can still be added)
             if (d.fixedBy === byLine() || !d.afterPid) mk('Undo fixed', () => visitChange(r.id, key, (x) => undoFix(x), 'Back to open')); // v2.42.4: not a rejection
           }
         } else if (st === 'Verified' && fatInsp) mk('Undo acceptance', () => visitChange(r.id, key, (x) => undoAccept(x), 'Acceptance undone')); // v2.42.4: with its photo
@@ -13602,7 +13624,7 @@
       mk(d.remarks ? '💬 Edit comment' : '💬 Comment', async () => {
         const v = await promptText('Comment', `${d.cat}: ${d.item}`, 'e.g. replaced the NAP cover', d.remarks || '');
         if (v != null) visitChange(r.id, key, (x) => { x.remarks = v.slice(0, 300); }, 'Comment saved');
-      });
+      }, small ? 'link' : '', small);
       card.appendChild(acts); box.appendChild(card);
     });
     $('vcNext').hidden = !nextTarget(r.id);
@@ -13647,7 +13669,7 @@
       d.verifyPid = pid; d.verifyMeta = m; d.status = 'Verified'; d.verifiedAt = m.at; d.verifiedBy = m.by || byLine(); d.verifyStage = stage;
     }, 'Accepted with photo', blob, meta);
     else visitChange(v.rid, v.did, (d, pid, m) => {
-      d.afterPid = pid; d.afterMeta = m;
+      d.afterPid = pid; d.afterMeta = m; delete d.noPhotoReason; // (B3: the photo is there now)
       if (d.status !== 'Verified') { d.status = 'Rectified'; d.fixedAt = m.at; d.fixedStage = stage; d.fixedBy = m.by || byLine(); } // the photo is the evidence, so its time is the fix time
     }, 'Fix photo saved', blob, meta);
   }
@@ -20350,7 +20372,7 @@
         fmtTime(d.foundAt), defDone(d) && d.fixedAt ? fmtTime(d.fixedAt) : '', days != null ? Math.round(days * 10) / 10 : '', defDone(d) ? d.fixedBy || '' : '',
         d.status === 'Verified' && d.verifiedAt ? fmtTime(d.verifiedAt) : '', d.status === 'Verified' ? d.verifiedBy || '' : '',
         rej.length ? rej.map((q) => `${shortTime(q.at)}${q.by ? ' ' + q.by : ''}: ${q.reason || 'no reason given'}`).join(' | ') : '',
-        d.remarks || '', x.r.lat, x.r.lon, x.defectName, d.pidMeta ? fmtTime(d.pidMeta.at) : '', x.afterName, d.afterMeta ? fmtTime(d.afterMeta.at) : '',
+        d.remarks || '', x.r.lat, x.r.lon, x.defectName, d.pidMeta ? fmtTime(d.pidMeta.at) : '', x.afterName || (defDone(d) && noPhotoWhy(d) ? `No photo: ${noPhotoWhy(d)}` : ''), d.afterMeta ? fmtTime(d.afterMeta.at) : '',
         dist != null ? Math.round(dist) : '', x.verifyName, d.verifyMeta ? fmtTime(d.verifyMeta.at) : ''];
     });
   }
@@ -20529,7 +20551,7 @@
       if (defDone(d)) stages.push(d.afterPid
         ? { label: rectL, tone: 'blue', jpeg: await pdfJpeg(d.afterPid, px, [`RECTIFIED · ${isRef(r) ? '' : `${r.poleId} · `}item ${x.no}`, d.afterMeta ? shortTime(d.afterMeta.at) : ''].filter(Boolean), '#1971c2', quality),
           lines: [`Rectified ${shortTime(d.fixedAt)}${d.fixedBy ? ` by ${d.fixedBy}` : ''}`, ...metaLines(d.afterMeta, r, 'Photo').slice(1)] }
-        : { label: rectL, tone: 'blue', jpeg: null, note: d.fixedNow && d.verifyPid ? 'Fixed on the spot during the FAT: see the verification photo' : 'Marked rectified without a photo', lines: [`Rectified ${shortTime(d.fixedAt)}${d.fixedBy ? ` by ${d.fixedBy}` : ''}`] });
+        : { label: rectL, tone: 'blue', jpeg: null, note: d.fixedNow && d.verifyPid ? 'Fixed on the spot during the FAT: see the verification photo' : `Marked rectified without a photo${noPhotoWhy(d) ? `: ${noPhotoWhy(d)}` : ''}`, lines: [`Rectified ${shortTime(d.fixedAt)}${d.fixedBy ? ` by ${d.fixedBy}` : ''}`] });
       else if (last && last.pid) stages.push({ label: `${rectL} · REJECTED`, tone: 'bad', jpeg: await pdfJpeg(last.pid, px, [`REJECTED · ${isRef(r) ? '' : `${r.poleId} · `}item ${x.no}`, last.meta ? shortTime(last.meta.at) : ''].filter(Boolean), '#c92a2a', quality),
         lines: [`Rectification of ${shortTime(last.fixedAt || last.at)}${last.fixedBy ? ` by ${last.fixedBy}` : ''} rejected ${shortTime(last.at)}${last.by ? ` by ${last.by}` : ''}: ${last.reason || 'no reason given'}`, ...(rej.length > 1 ? [`Rejected ${rej.length} times in all`] : [])] });
       else stages.push({ label: rectL, tone: 'blue', pending: true, note: rej.length ? 'Rectification rejected — pending again' : 'Pending rectification', lines: rej.length ? [`Rejected ${rej.length}×, last ${shortTime(last.at)}${last.by ? ` by ${last.by}` : ''}: ${last.reason || 'no reason given'}`] : [] });
@@ -20611,7 +20633,7 @@
           lines: [`Found ${shortTime(d.foundAt)} (${d.stage || 'PAT'})${d.foundBy ? ` by ${d.foundBy}` : ''}`, ...(d.pid ? metaLines(d.pidMeta, x.r, 'Photo taken').slice(1, 2) : ['No defect photo'])] },
         after: d.afterPid ? { jpeg: await pdfJpeg(d.afterPid, 800, [`AFTER · ${isRef(x.r) ? '' : `${x.r.poleId} · `}item ${x.no}`, d.afterMeta ? shortTime(d.afterMeta.at) : ''].filter(Boolean), '#1971c2'),
           lines: metaLines(d.afterMeta, x.r, 'Rectified · photo taken') } : null,
-        missingAfter: d.afterPid ? null : ['No after photo', `Marked rectified ${shortTime(d.fixedAt)}`, d.fixedBy ? `by ${d.fixedBy}` : '', 'without photo evidence'].filter(Boolean), more: await rectMore(d) });
+        missingAfter: d.afterPid ? null : ['No after photo', `Marked rectified ${shortTime(d.fixedAt)}`, d.fixedBy ? `by ${d.fixedBy}` : '', 'without photo evidence', noPhotoWhy(d) ? `Reason: ${noPhotoWhy(d).length > 200 ? noPhotoWhy(d).slice(0, 199) + '…' : noPhotoWhy(d)}` : ''].filter(Boolean), more: await rectMore(d) });
     }
     const openItems = [];
     if (withOpen) for (const x of open) {
@@ -20670,7 +20692,7 @@
         // coordinates and time are left out when the balloon photos already carry them in their stamp
         detailsHtml: [...attachText(r), ...(onPhoto(r, 'coords') ? [] : [`Coordinates: ${r.lat.toFixed(7)}, ${r.lon.toFixed(7)}`]), ...(onPhoto(r, 'time') ? [] : [`Captured: ${fmtTime(r.takenAt)}`])].map(C.xmlEsc).join('<br/>'),
         photos: byRec[r.id] || [],
-        defs: M.items.filter((x) => x.r === r).map((x) => ({ no: x.no, text: `${x.d.cat}: ${x.d.item}${x.d.notes ? ' — ' + x.d.notes : ''}`, sev: sevOf(x.d), status: defStatusOf(x.d) })) });
+        defs: M.items.filter((x) => x.r === r).map((x) => ({ no: x.no, text: `${x.d.cat}: ${x.d.item}${x.d.notes ? ' — ' + x.d.notes : ''}${defDone(x.d) && noPhotoWhy(x.d) ? ` — fixed, no photo: ${noPhotoWhy(x.d)}` : ''}`, sev: sevOf(x.d), status: defStatusOf(x.d) })) });
     }
     const kml = window.PoleReports.acceptanceKml(recs, { name: `${S.project} · ${M.stage}`, icons, exportedBy: exporterLine() });
     let data = withData ? await projectFiles(S.project, 'polecam/') : [];
@@ -24732,7 +24754,7 @@
     { const lk = tmHooks.locked ? tmHooks.locked(null, 'capture') : ''; if (lk) { toast(lk, 6500); return; } } // v2.43 beta 2: a task the coordinator accepted (beta 3.4: fixes after Accept at a spot)
     if (visitStage() === 'Cleanup') { // the cleanup works on the PAT pins only: photos are taken from a pin's card
       const t = nextTarget();
-      toast(t ? 'Open the pin, then tap “📷 Photo of the fix” on the item' : 'All items are fixed. Share the cleanup KMZ from Projects.', 4500);
+      toast(t ? 'Open the pin, then tap “📷 Take the photo of the fix” on the item' : 'All items are fixed. Share the cleanup KMZ from Projects.', 4500);
       if (t) openVisit(t.r.id, true); return;
     }
     openCamera('new');
