@@ -603,6 +603,9 @@
     var olds = B0.pieces.filter(function (p) { return [p.from, p.to].some(function (e) { var R = cutAt[p.fid + '|' + e]; return R && !done[R.fid]; }) && txt.indexOf(p.key) >= 0; });
     if (!olds.length) return null;
     var ctx0 = compute(st0.P, st0.A, st0.D, st0.set, { E: st0.E, title: st0.title }), A = clone(raw), E = clone(isObj(s.E) ? s.E : {}), In = {};
+    /* (beta 7.57, E2) edits saved before 7.57 named their cables by their places in this chain, the one they were made on: read by it
+       (SP.editsNow), before the closure changes the cables */
+    var ekOld = !(isObj(s.set) && +s.set.ek >= EKEYS); if (ekOld) E = SP.editsNow(E, ctx0.model).E;
     var same = function (p, a, b) { return (p.from === a && p.to === b) || (p.from === b && p.to === a); };
     var pcOf = function (fid, a, b) { return B1.pieces.filter(function (p) { return p.fid === fid && (b == null || same(p, a, b)); })[0] || null; };
     olds.forEach(function (p0) {
@@ -646,8 +649,8 @@
       });
       /* the single line: K0's line or words moved by hand (its fibers' words at a closure: that closure's cable end) */
       var rk = function (k) {
-        if (k === 'cab:' + p0.key || k === 'clbl:' + p0.key) return T ? k.slice(0, k.indexOf(':') + 1) + T.key : null;
-        var fp = 'fib:' + p0.key + ':'; if (k.indexOf(fp) === 0) { var at = k.slice(fp.length); return to[at] ? 'fib:' + to[at].key + ':' + at : null; }
+        if (k === 'cab:' + p0.key || k === 'clbl:' + p0.key || k === 'len:' + p0.key) return T ? k.slice(0, k.indexOf(':') + 1) + T.key : null;
+        var fp = 'fib:' + p0.key + '|'; if (k.indexOf(fp) === 0) { var rest = k.slice(fp.length), at = rest.split('|')[0]; return to[at] ? 'fib:' + to[at].key + '|' + rest : null; } /* (beta 7.57, E2: fib:<its cable's key>|<the point>|<piece>) */
         return k;
       };
       var ren = function (O) { if (!isObj(O)) return O; var O2 = {}, hit = false; Object.keys(O).forEach(function (k) { var n = rk(k); if (n !== k) hit = true; if (n && !(n in O2)) O2[n] = O[k]; }); return hit ? O2 : O; };
@@ -692,7 +695,7 @@
       A.term = Object.assign({}, A.term); A.term[e] = Object.assign({ mode: 'free' }, A.term[e], { map: want }); x.map = 1;
     });
     A.cefIn = Object.assign({}, raw.cefIn, In);
-    return { A: A, E: E };
+    return { A: A, E: E, ek: ekOld };
   }
   /* (stage 36, item 131, follow-up) what could not be carried over onto a CEF plan's UG cable: one thing to check on each ODF's or closure's page */
   function cefChecks(A, B) {
@@ -727,7 +730,20 @@
     var A = answersOf(P, raw), sE = cv ? cv.E : v2 ? s.E : null;
     var set = { stage: (opts.stage || set0.stage) === 'built' ? 'built' : 'plan', tube: set0.tube === 'fresh' ? 'fresh' : 'lowest' };
     if (v2 && set0.detOne) set.detOne = true;
+    if (!v2 || +set0.ek >= EKEYS || (cv && cv.ek)) set.ek = EKEYS; /* (beta 7.57, E2: its edits' keys are 7.57's; else read once, keysNow) */
     return { P: P, A: A, D: D, set: set, E: isObj(sE) ? { sld: Object.assign({}, sE.sld), det: Object.assign({}, sE.det) } : { sld: {}, det: {} }, title: v2 && isObj(s.title) ? clone(s.title) : {}, v: v2 ? 2 : s && s.A ? 1 : 0 };
+  }
+  /* (beta 7.57, E2, the owner: "splicing edits jump to another cable") The drawing's edits saved before 7.57 were kept by places in
+     lists (a cable's place among the cables, a connection's number). Read once when saved work is opened, by the plan as it
+     is then (the engine's editsNow: each old key of a part the drawing has is renamed; one that names no part now stays where it is, never
+     put on another part), and marked (set.ek) so they are not read again: a second run changes nothing. st: { E, set } (the page's state,
+     or open()'s); true: st.E was changed (st.set is marked either way). Nothing is written until the page saves a change. */
+  var EKEYS = 2;
+  function keysNow(st, ctx) {
+    if (!st || (isObj(st.set) && +st.set.ek >= EKEYS)) return false;
+    var r = SP.editsNow && ctx && ctx.model ? SP.editsNow(st.E, ctx.model) : { n: 0 };
+    st.set = Object.assign({}, st.set, { ek: EKEYS }); if (!r.n) return false;
+    st.E = r.E; ctx.model.edits = st.E; return true;
   }
   /* the answers to the model and the plan: the page's recompute. o: { E: the drawing's edits, title: the title block's, lanesOff } */
   function compute(P, A, D, set, o) {
@@ -811,6 +827,7 @@
      opts: { stage: 'plan' | 'built', lock: the fibers an export locks, app: the app's own call (no difference here) } */
   function recompute(proj, saved, opts) {
     opts = opts || {}; var st = open(proj, saved, opts), o = { E: st.E, title: st.title }, ctx = compute(st.P, st.A, st.D, st.set, o), add = 0;
+    if (keysNow(st, ctx)) o.E = st.E; /* (beta 7.57, E2: edits saved before 7.57, on their keys of now) */
     if (opts.lock) { var L = lock({ ctx: ctx, A: st.A }); if (L.A !== st.A) { st.A = L.A; add = L.add; ctx = compute(st.P, st.A, st.D, st.set, o); } }
     var K = { A: st.A, ctx: ctx };
     return { version: VERSION, P: st.P, A: st.A, D: st.D, E: st.E, title: st.title, set: st.set, ctx: ctx, model: ctx.model, issues: (ctx.left || 0) + fixesOf(ctx, st.A), left: ctx.left || 0, fix: fixesOf(ctx, st.A),
@@ -818,7 +835,7 @@
   }
 
   var VERSION = 'pipe-7.33';
-  var SplicePipe = { version: VERSION, recompute: recompute, lock: lock, open: open, compute: compute, answersOf: answersOf, cleanD: cleanD, inject: inject, lockOf: lockOf, fixesOf: fixesOf,
+  var SplicePipe = { version: VERSION, recompute: recompute, lock: lock, open: open, compute: compute, keysNow: keysNow, answersOf: answersOf, cleanD: cleanD, inject: inject, lockOf: lockOf, fixesOf: fixesOf,
     boqOf: boqOf, boqOut: boqOut, ftpOut: ftpOut, ftpCsv: ftpCsv, fidOfKey: fidOfKey, cidMaps: cidMaps, crossings: crossings, LEGC: LEGC,
     enc: { DNAP_MAX: DNAP_MAX, LIGHT: LIGHT, ptType: ptType, ptSt: ptSt, nm: nm, sizeOf: sizeOf, limit: limit, dnapCount: dnapCount, pigOf: pigOf, pigN: pigN, dnUse: dnUse, count: count,
       setStOf: setStOf, portsOf: portsOf, limits: limits, tbfTxt: tbfTxt, patchTbf: patchTbf, patchUsed: patchUsed, looseOf: looseOf, injectByp: injectByp } };

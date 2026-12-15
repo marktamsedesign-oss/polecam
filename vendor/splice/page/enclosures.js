@@ -362,7 +362,7 @@
       C.change('cable end moved to ' + nm(newId), function () {
         var A = ST.A, c1 = Object.assign({}, cv()); c1.runs = c1.runs.map(function (q) { return q.fid === f ? Object.assign({}, q, { path: p2 }) : q; }); A.canvas = c1;
         if (A.spl && A.spl[oldId]) { A.spl = Object.assign({}, A.spl); A.spl[oldId] = Object.assign({}, A.spl[oldId], { joins: (A.spl[oldId].joins || []).filter(function (j) { return !mine(j.a.k) && !mine(j.b.k); }) }); }
-        ['sld', 'det'].forEach(function (v) { var E = ST.E[v] = Object.assign({}, ST.E[v]); Object.keys(E).forEach(function (k) { var a = k.split(':'); if (/^(cab|clbl|len)$/.test(a[0]) && old.indexOf(a.slice(1).join(':')) >= 0) delete E[k]; }); });
+        ['sld', 'det'].forEach(function (v) { var E = ST.E[v] = Object.assign({}, ST.E[v]); Object.keys(E).forEach(function (k) { var a = C.pkOf(k, v); if (/^(cab|clbl|len)$/.test(a.kind) && old.indexOf(a.cab) >= 0) delete E[k]; }); });
       }, { say: say, always: true });
       ST.sel = []; window.UI.render();
     };
@@ -766,7 +766,7 @@
   function placeTap(key, xy, qo) { /* (qo.quiet, item 69's COPY: no form; the new point's id back) */
     var Q = ST.place, k = Q.kind, c0 = cv(), all = c0.recs.concat(ST.P.records || []);
     if (k === 'cab') {
-      var id = key && /^(sym|lbl):/.test(key) ? key.split(':')[1] : null, t = id ? C.ptType(id) : '';
+      var id = key && /^(sym|lbl):/.test(key) ? C.pkOf(key).id : null, t = id ? C.ptType(id) : '';
       if (!id || !(B().ptBy || {})[id] || !(t === 'site' || t === 'closure' || t === 'dnap' || (C.partInfo(key) || {}).enc)) { window.UI.toast('Tap an ODF, a closure or a dummy NAP (it snaps to it)', 'bad'); return; }
       if (Q.pts[Q.pts.length - 1] === id) return placeCab();
       Q.pts.push(id); window.UIstage.drawSel(); window.UI.render(); /* (stage 31, item 87: the chip says what comes next; no toast each tap) */
@@ -914,10 +914,10 @@
      connectivity we are setting") the parts of a connection on the drawing now: its fibers, splices and ports (detailed), its cables (single line) ---------- */
   function connParts(cid, view) {
     var cn = (ST.connBy || {})[cid]; if (!cn) return [];
-    var out = [], rev = {}; Object.keys(ST.kmap || {}).forEach(function (k) { rev[ST.kmap[k]] = k; });
+    var out = [], PK = SP.partKey; /* (beta 7.57, E2: a fiber and a splice by their cable's own key) */
     if (view === 'det') {
-      cn.pieces.forEach(function (p) { var k = rev[p.k]; if (k == null) return; p.list.forEach(function (f) { out.push('fib:' + k + ':' + f); }); });
-      cn.joins.forEach(function (j) { [j.a, j.b].forEach(function (e) { var k = rev[e.k]; if (k != null) out.push('spl:' + j.at + ':' + k + ':' + e.f); }); });
+      cn.pieces.forEach(function (p) { p.list.forEach(function (f) { out.push(PK.fibD(p.k, f)); }); });
+      cn.joins.forEach(function (j) { [j.a, j.b].forEach(function (e) { out.push(PK.spl(j.at, e.k, e.f)); }); });
       var l = cn.leg || {}; (l.portsA || []).forEach(function (q) { out.push('port:' + cn.start + ':' + q); }); (l.portsB || []).forEach(function (q) { out.push('port:' + cn.end + ':' + q); });
     } else { cn.pieces.forEach(function (p) { out.push('cab:' + p.k); });
       /* ([E56] its own lines of words: at its ends' labels, and along its cables) */
@@ -927,13 +927,13 @@
 
   /* (demo 7, item 46: "a click or tap on a port label or fiber label on either drawing highlights that fiber's whole path end to end") one
      fiber of a connection: its line on each cable (the detailed drawing; the cables on the single line), its splices, its ports at both ends */
-  function fiberParts(cn, i, view, rev) {
-    var out = [], l = cn.leg || {};
+  function fiberParts(cn, i, view) {
+    var out = [], l = cn.leg || {}, PK = SP.partKey;
     if (view === 'det') {
-      cn.pieces.forEach(function (p) { var k = rev[p.k], f = p.list[i]; if (k != null && f != null) out.push('fib:' + k + ':' + f); });
-      cn.joins.forEach(function (j) { if (cn.pieces.some(function (p) { return (p.k === j.a.k && p.list[i] === j.a.f) || (p.k === j.b.k && p.list[i] === j.b.f); })) [j.a, j.b].forEach(function (e) { var k = rev[e.k]; if (k != null) out.push('spl:' + j.at + ':' + k + ':' + e.f); }); });
+      cn.pieces.forEach(function (p) { var f = p.list[i]; if (f != null) out.push(PK.fibD(p.k, f)); });
+      cn.joins.forEach(function (j) { if (cn.pieces.some(function (p) { return (p.k === j.a.k && p.list[i] === j.a.f) || (p.k === j.b.k && p.list[i] === j.b.f); })) [j.a, j.b].forEach(function (e) { out.push(PK.spl(j.at, e.k, e.f)); }); });
       /* (where it passes a point between two pieces: what the drawing draws there, a splice or a straight pass, by the same keys) */
-      cn.pieces.forEach(function (p, n) { if (!n) return; var q = cn.pieces[n - 1], at = p.from; [[q, q.list[i]], [p, p.list[i]]].forEach(function (e) { var k = rev[e[0].k]; if (k != null && e[1] != null) out.push('spl:' + at + ':' + k + ':' + e[1]); }); });
+      cn.pieces.forEach(function (p, n) { if (!n) return; var q = cn.pieces[n - 1], at = p.from; [[q, q.list[i]], [p, p.list[i]]].forEach(function (e) { if (e[1] != null) out.push(PK.spl(at, e[0].k, e[1])); }); });
     } else cn.pieces.forEach(function (p) { out.push('cab:' + p.k); });
     if (l.portsA && l.portsA[i] != null) out.push('port:' + cn.start + ':' + l.portsA[i]);
     if (l.portsB && l.portsB[i] != null) out.push('port:' + cn.end + ':' + l.portsB[i]);
@@ -973,15 +973,15 @@
   /* what a trace lights on a drawing: on the detailed one each fiber's own line where it is drawn, else its cable's in-use or spare bundle, the
      splices and passes it goes through, its port's line at a site; on the single line its cables (the two ends: a halo, endsOf) */
   function traceParts(T, view) {
-    var rev = {}, out = {}, prim = {}; Object.keys(ST.kmap || {}).forEach(function (q) { rev[ST.kmap[q]] = q; });
+    var out = {}, prim = {}, PK = SP.partKey;
     var lanes = {}; C.out(view).prims.forEach(function (q) { if (q.part) (prim[q.part] = prim[q.part] || {})[q.lay] = 1; if (q.lnf && q.lnc) q.lnc.forEach(function (n2) { var L = lanes[n2] = lanes[n2] || {}; q.lnf.forEach(function (f2) { L[f2] = 1; }); }); });
     var add = function (q) { out[q] = 1; }, info = ctx().baseInfo || {};
     T.steps.forEach(function (s0, i) {
       if (view !== 'det') { add('cab:' + s0.k); return; }
-      var n = rev[s0.k]; if (n == null) return; var ci = info[s0.k], lv = !!ci && ci.live.concat(ci.liveAtFdu || []).indexOf(s0.f) >= 0, lay = lv ? 'FIBER_ACTIVE' : 'FIBER_SPARE';
+      var n = s0.k; if (n == null) return; var ci = info[s0.k], lv = !!ci && ci.live.concat(ci.liveAtFdu || []).indexOf(s0.f) >= 0, lay = lv ? 'FIBER_ACTIVE' : 'FIBER_SPARE';
       /* (stage 30, item 82: "i only click the P13 but 2 fiber lit up") the lane of the rest that carries this fiber, with its passes ([E45]) */
-      if (prim['fib:' + n + ':' + s0.f]) add('fib:' + n + ':' + s0.f); else if (lanes[n] && lanes[n][s0.f]) add('lane:' + n + ':' + s0.f); else if (prim['cab:' + n] && prim['cab:' + n][lay]) add('cab:' + n + '@' + lay); else if (prim['cab:' + n]) add('cab:' + n);
-      [s0.from, s0.to].forEach(function (at) { if (prim['spl:' + at + ':' + n + ':' + s0.f]) add('spl:' + at + ':' + n + ':' + s0.f); });
+      if (prim[PK.fibD(n, s0.f)]) add(PK.fibD(n, s0.f)); else if (lanes[n] && lanes[n][s0.f]) add(PK.lane(n, s0.f)); else if (prim['cab:' + n] && prim['cab:' + n][lay]) add('cab:' + n + '@' + lay); else if (prim['cab:' + n]) add('cab:' + n);
+      [s0.from, s0.to].forEach(function (at) { if (prim[PK.spl(at, n, s0.f)]) add(PK.spl(at, n, s0.f)); });
       if (!i || i === T.steps.length - 1) T.ends.forEach(function (e) {
         if (e.kind !== 'site' || e.k !== s0.k) return; var hit = null;
         C.out(view).prims.forEach(function (q) { if (hit || q.k !== 'tx' || String(q.part || '').indexOf('port:' + e.at + ':') !== 0) return; var m = /^P(\d+)(?:-(\d+))?/.exec(q.s || ''); if (m && +m[1] <= e.port && e.port <= +(m[2] || m[1])) hit = q.part; });
@@ -1001,16 +1001,16 @@
   }
   /* the path of what a tap picked (a port's label, a fiber's label or line, a splice): every fiber it is part of, end to end; null: none */
   function pathOf(key, view) {
-    var a = String(key || '').split(':'), own = (a[0] === 'lbl' && /^c/.test(a[2] || '')) || (view !== 'det' && a[0] === 'fib' && a.length >= 4) ? C.partInfo(key, view).conn || [] : null;
+    var a = C.pkOf(key || '', view), own = (a.kind === 'lbl' && /^c/.test(a.pc || '')) || (view !== 'det' && a.kind === 'fib' && a.pc != null) ? C.partInfo(key, view).conn || [] : null;
     if (!own && !/^(port|fib|spl):/.test(key || '')) return null;
-    var rev = {}, hits = [], set = {}, ends = []; Object.keys(ST.kmap || {}).forEach(function (k) { rev[ST.kmap[k]] = k; });
+    var hits = [], set = {}, ends = [];
     (Jn().conns || []).forEach(function (cn) {
       /* ([E56] stage 33, item 102: a line of words of one connection, at a point or along a cable: that connection alone, its two ends ringed) */
       if (own) { if (own.indexOf(String(cn.id)) >= 0) { hits.push({ cn: cn, parts: connParts(cn.id, view).concat([key]), n: cn.n }); [cn.start, cn.end].forEach(function (e) { if (e && ends.indexOf('sym:' + e) < 0) ends.push('sym:' + e); }); } return; }
-      if (view !== 'det' && a[0] === 'fib') { var pk = ST.kmap && ST.kmap[a[1]] != null ? ST.kmap[a[1]] : a[1]; if (cn.pieces.some(function (p) { return p.k === pk; })) hits.push({ cn: cn, parts: connParts(cn.id, view).concat([key]), n: cn.n }); return; }
-      for (var i = 0; i < cn.pieces[0].list.length; i++) { var ps = fiberParts(cn, i, view, rev); if (ps.indexOf(key) >= 0) hits.push({ cn: cn, parts: ps, n: 1, f: cn.pieces[0].list[i] }); }
+      if (view !== 'det' && a.kind === 'fib') { var pk = a.cab; if (cn.pieces.some(function (p) { return p.k === pk; })) hits.push({ cn: cn, parts: connParts(cn.id, view).concat([key]), n: cn.n }); return; }
+      for (var i = 0; i < cn.pieces[0].list.length; i++) { var ps = fiberParts(cn, i, view); if (ps.indexOf(key) >= 0) hits.push({ cn: cn, parts: ps, n: 1, f: cn.pieces[0].list[i] }); }
     });
-    if (!hits.length) return own ? null : exPath(a, view);
+    if (!hits.length) return own ? null : exPath(a, view, key);
     hits.forEach(function (h) { h.parts.forEach(function (k) { set[k] = 1; }); });
     return { key: key, parts: Object.keys(set), ends: ends.length ? ends : undefined, color: hits[0].cn.color, conns: hits.map(function (h) { return h.cn.id; }).filter(function (v, i, A2) { return A2.indexOf(v) === i; }),
       say: hits.map(function (h) { return h.cn.label + (h.f != null ? ' F' + h.f : '') + ': ' + nm(h.cn.start) + ' → ' + nm(h.cn.end); }).filter(function (v, i, A2) { return A2.indexOf(v) === i; }).join(' · ') };
@@ -1018,12 +1018,12 @@
 
   /* (item 73) a tap on the detailed drawing that no connection holds: an existing fiber's line or splice traced; a port's label (a range of
      live or spare ports: each fiber of it) traced from the cable that ends on those ports there */
-  function exPath(a, view) {
-    var rev = {}; Object.keys(ST.kmap || {}).forEach(function (q) { rev[ST.kmap[q]] = q; }); var Ts = [];
-    if (a[0] === 'fib' && view === 'det') { var t1 = fiberTrace(ST.kmap[a[1]], +a[2]); if (t1) Ts.push(t1); }
-    else if (a[0] === 'spl') { var t2 = fiberTrace(ST.kmap[a[2]], +a[3]); if (t2) Ts.push(t2); }
-    else if (a[0] === 'port') {
-      var site = a[1], tx = C.out(view).prims.filter(function (q) { return q.k === 'tx' && q.part === a.join(':') && /^P\d/.test(q.s || ''); })[0], m = tx && /^P(\d+)(?:-(\d+))?/.exec(tx.s), lo = m ? +m[1] : +a[2], hi = m ? +(m[2] || m[1]) : +a[2];
+  function exPath(a, view, key) {
+    var Ts = [];
+    if (a.kind === 'fib' && view === 'det') { var t1 = fiberTrace(a.cab, +a.f); if (t1) Ts.push(t1); }
+    else if (a.kind === 'spl') { var t2 = fiberTrace(a.cab, +a.f); if (t2) Ts.push(t2); }
+    else if (a.kind === 'port') {
+      var site = a.id, pkey = 'port:' + a.id + ':' + a.f, tx = C.out(view).prims.filter(function (q) { return q.k === 'tx' && q.part === pkey && /^P\d/.test(q.s || ''); })[0], m = tx && /^P(\d+)(?:-(\d+))?/.exec(tx.s), lo = m ? +m[1] : +a.f, hi = m ? +(m[2] || m[1]) : +a.f;
       var pcs = (JC.netOf(ctx().B).at.get(site) || []).filter(function (p) { return p.status === 'existing'; });
       if (pcs.length) for (var P = lo; P <= hi && Ts.length < 144; P++) { var tf = window.UIterm && window.UIterm.fiberOf ? window.UIterm.fiberOf(site, P) : null; if (tf === false) continue; var t3 = fiberTrace(tf ? tf.k : pcs[0].key, tf ? tf.f : P); if (t3) Ts.push(t3); }
     }
@@ -1031,7 +1031,7 @@
     var set = {}; Ts.forEach(function (T) { traceParts(T, view).forEach(function (q) { set[q] = 1; }); });
     var ws = {}; Ts.forEach(function (T) { var w = T.ends.map(function (e) { return e.words.replace(/ P\d+/, ' P#').replace(/ \(as F\d+\)/, ''); }).join(' | '); (ws[w] = ws[w] || []).push(T); });
     var say = Object.keys(ws).map(function (w) { var L = ws[w]; return L.length === 1 ? L[0].say : fr(L.map(function (T) { return T.f; }), 'F') + ' end at ' + [0, 1].map(function (n) { return L[0].ends[n].words.replace(/ P\d+/, ' P' + fr(L.map(function (T) { return T.ends[n].port; }).filter(Boolean), '').replace(/^P/, '')); }).join(' and at '); }).join(' · ');
-    return { key: a.join(':'), parts: Object.keys(set), ends: endsOf(Ts), color: LIVE_BLUE, conns: [], say: say, trace: Ts.length === 1 ? { k: Ts[0].k, f: Ts[0].f } : null };
+    return { key: String(key), parts: Object.keys(set), ends: endsOf(Ts), color: LIVE_BLUE, conns: [], say: say, trace: Ts.length === 1 ? { k: Ts[0].k, f: Ts[0].f } : null };
   }
 
   window.UIenc = { dnapFlds: dnapFlds, sizeFld: sizeFld, ctbfFlds: ctbfFlds, repoint: repoint, ctbfHtml: ctbfHtml, ctAct: ctAct, removeCab: removeCab, delNotes: delNotes, isCv: isCv, cabName: cabName, splOf: splOf, typeHtml: typeHtml, typeChoices: typeChoices, setType: setType, fromSite: fromSite, holds: holds, strCheck: strCheck, strNeed: strNeed, setStr: setStr, strAuto: strAuto, boq: boq, boqHtml: boqHtml, straight: straight, toType: toType, hasCanvas: hasCanvas, canvasHtml: canvasHtml, cvAct: cvAct, cvFormAct: cvFormAct, cvForm: cvForm, connParts: connParts, patchTbf: patchTbf, tbfTxt: tbfTxt, crossings: crossings, crossNow: crossNow, limit: limit, sizeOf: sizeOf, count: count, countTxt: countTxt, limits: limits, portsOf: portsOf, dnapFace: dnapFace, dnapHtml: dnapHtml, sizeHtml: sizeHtml, setSize: setSize,

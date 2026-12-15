@@ -126,11 +126,11 @@
     var set = {}; keys.forEach(function (k) { set[k] = 1; });
     var ends = function (k) { var c = String(C.partInfo(k).cab || '').split('~'); return c.length >= 3 ? [c[1], c[2]] : null; };
     return keys.filter(function (k) {
-      var a = String(k).split(':');
-      if ((a[0] === 'lbl' || a[0] === 'tag' || a[0] === 'spl' || a[0] === 'port') && set['sym:' + a[1]]) return false;
-      if (a[0] === 'fib' && ST.view !== 'det' && a.length >= 3 && set['sym:' + a[2]]) return false;
-      if (a[0] === 'cab' || a[0] === 'clbl' || a[0] === 'len') {
-        if (a[0] !== 'cab' && ST.view !== 'det' && set['cab:' + a.slice(1).join(':')]) return false; /* (the detailed drawing: a bundle's words stay where they are, Q6) */
+      var a = C.pkOf(k); /* (beta 7.57, E2: a part's key read by the engine's partParse) */
+      if ((a.kind === 'lbl' || a.kind === 'tag' || a.kind === 'spl' || a.kind === 'port') && set['sym:' + a.id]) return false;
+      if (a.kind === 'fib' && ST.view !== 'det' && a.id != null && set['sym:' + a.id]) return false;
+      if (a.kind === 'cab' || a.kind === 'clbl' || a.kind === 'len') {
+        if (a.kind !== 'cab' && ST.view !== 'det' && set['cab:' + a.cab]) return false; /* (the detailed drawing: a bundle's words stay where they are, Q6) */
         var e = ends(k); if (e && set['sym:' + e[0]] && set['sym:' + e[1]]) return false;
       }
       return true;
@@ -157,8 +157,8 @@
     return out;
   }
   function flowG(parts, color, attr, cls) {
-    var set = {}, ps = [], ln = {}; parts.forEach(function (k2) { set[k2] = 1; var m = /^lane:([^:]+):(\d+)$/.exec(k2); if (m) (ln[m[1]] = ln[m[1]] || {})[m[2]] = 1; });
-    /* (item 73: 'cab:0@FIBER_ACTIVE', one layer of a part; stage 30, item 82: 'lane:0:13', the lane of the rest that carries F13 and its passes) */
+    var set = {}, ps = [], ln = {}; parts.forEach(function (k2) { set[k2] = 1; var m = /^lane:(.+)\|(\d+)$/.exec(k2); if (m) (ln[m[1]] = ln[m[1]] || {})[m[2]] = 1; });
+    /* (item 73: 'cab:<key>@FIBER_ACTIVE', one layer of a part; stage 30, item 82: 'lane:<key>|13', the lane of the rest that carries F13 and its passes) */
     var onLane = function (p) { return p.lnf && p.lnc && p.lnc.some(function (n) { return ln[n] && p.lnf.some(function (f) { return ln[n][f]; }); }); };
     C.out().prims.forEach(function (p) { if (p.k === 'pl' && ((p.part && (set[p.part] || set[p.part + '@' + p.lay])) || onLane(p)) && p.pts && p.pts.length > 1) ps.push(p.pts); });
     if (!ps.length) return '';
@@ -298,10 +298,10 @@
   function followers(keys) {
     var out = keys.slice(), O = C.out(), syms = {}; keys.forEach(function (k) { if (/^sym:/.test(k)) syms[k.slice(4)] = 1; });
     /* (stage 32, item 92) a cable's words with its line or bundle; a cable between two moved elements, its words (and on the detailed drawing its fibers) */
-    O.boxes.forEach(function (e, k2) { var a = k2.split(':'); if (ST.view !== 'det' && (a[0] === 'clbl' || a[0] === 'len') && out.indexOf('cab:' + a.slice(1).join(':')) >= 0 && out.indexOf(k2) < 0) out.push(k2); /* (Q6: a bundle's words stay; its arrow follows) */
-      if (/^(cab|clbl)$/.test(a[0]) || (ST.view === 'det' && a[0] === 'fib')) { var c = String(C.partInfo(k2).cab || '').split('~'); if (c.length >= 3 && syms[c[1]] && syms[c[2]] && out.indexOf(k2) < 0) out.push(k2); } });
-    keys.forEach(function (key) { if (key.indexOf('sym:') !== 0) return; var id = key.slice(4); O.boxes.forEach(function (e, k2) { var a = k2.split(':');
-      if (((a[0] === 'lbl' || a[0] === 'tag' || a[0] === 'spl' || a[0] === 'port') && a[1] === id) || (ST.view !== 'det' && a[0] === 'fib' && a.length >= 3 && a[2] === id)) if (out.indexOf(k2) < 0) out.push(k2); }); }); /* ([E56] each piece of its words) */
+    O.boxes.forEach(function (e, k2) { var a = C.pkOf(k2); if (ST.view !== 'det' && (a.kind === 'clbl' || a.kind === 'len') && out.indexOf('cab:' + a.cab) >= 0 && out.indexOf(k2) < 0) out.push(k2); /* (Q6: a bundle's words stay; its arrow follows) */
+      if (/^(cab|clbl)$/.test(a.kind) || (ST.view === 'det' && a.kind === 'fib')) { var c = String(C.partInfo(k2).cab || '').split('~'); if (c.length >= 3 && syms[c[1]] && syms[c[2]] && out.indexOf(k2) < 0) out.push(k2); } });
+    keys.forEach(function (key) { if (key.indexOf('sym:') !== 0) return; var id = key.slice(4); O.boxes.forEach(function (e, k2) { var a = C.pkOf(k2);
+      if (((a.kind === 'lbl' || a.kind === 'tag' || a.kind === 'spl' || a.kind === 'port') && a.id === id) || (ST.view !== 'det' && a.kind === 'fib' && a.id === id)) if (out.indexOf(k2) < 0) out.push(k2); }); }); /* ([E56] each piece of its words) */
     return out;
   }
   /* (Beta 7.35, item 62, the owner: "just give the user a guide on how to straighten it vs other elements") smart guides while dragging: the
@@ -366,7 +366,7 @@
   /* (item 79, [E42]) a label the drawing moved clear of what it met: a hand move starts from where it is drawn */
   var autoFrom = function (key, o) { if (/^frm:/.test(key) && C.frmBake(ST.view)) o = Object.assign({}, ST.E[ST.view][key], o.hide ? { hide: true } : {}); /* (stage 31, item 90: the frames written down first) */ delete o.kp; delete o.pl; /* (item 87: moved by hand now) */ var au = C.out().auto || {}, g = C.grpOf(key); if (!o.dx && !o.dy) { var a = au[key] || (g && au[g]); if (a) { o.dx = a[0]; o.dy = a[1]; } }
     /* ([E56] a piece of words the app moved as a whole: from there; the other pieces kept where they are drawn, not put back) */
-    if (g && au[g]) { var E = ST.E[ST.view]; C.out().boxes.forEach(function (e, k2) { if (k2 !== key && k2.indexOf(g + ':') === 0 && !(E[k2] && (E[k2].dx || E[k2].dy))) E[k2] = Object.assign({}, E[k2], { dx: au[g][0], dy: au[g][1], kp: 1 }); }); }
+    if (g && au[g]) { var E = ST.E[ST.view]; C.out().boxes.forEach(function (e, k2) { if (k2 !== key && C.grpOf(k2) === g && !(E[k2] && (E[k2].dx || E[k2].dy))) E[k2] = Object.assign({}, E[k2], { dx: au[g][0], dy: au[g][1], kp: 1 }); }); }
     return o; };
   var unitOf = function (key) { return /^(legend|conn|title|frm:\d+)$/.test(key) ? 1 : (C.out().place.s || 1); }; /* (item 78: a sheet's frame, [E41]) */
 
@@ -477,7 +477,7 @@
         /* (stage 31, F1b) on the detailed drawing a drag that starts on a splice or a port row moves its element (its fibers with it); on a
            fiber's lane it pans: a part of an element never comes off it */
         if (act.box && !act.pan) { act.kind = 'box'; clearTimeout(lpT); }
-        else if (ST.view === 'det' && act.key) { var ka = String(act.key).split(':'); if ((ka[0] === 'spl' || ka[0] === 'port') && boxOf('sym:' + ka[1])) act.key = 'sym:' + ka[1]; else if (ka[0] === 'fib') act.key = null; }
+        else if (ST.view === 'det' && act.key) { var ka = C.pkOf(act.key, 'det'); if ((ka.kind === 'spl' || ka.kind === 'port') && boxOf('sym:' + ka.id)) act.key = 'sym:' + ka.id; else if (ka.kind === 'fib') act.key = null; }
         if (act.kind === 'box') { /* (item 91) */ }
         else if (act.pan) { act.kind = 'pan'; $('stage').classList.add('panning'); }
         else if (ST.mode === 'edit' && act.key && act.key !== 'title' && !(window.UIcmd && window.UIcmd.wants())) { if (ST.sel.indexOf(act.key) < 0) { ST.sel = act.shift ? ST.sel.concat([act.key]) : [act.key]; window.UI.renderTb(); drawSel(); } act.kind = 'move'; act.keys = rootsOf(ST.sel.filter(function (k2) { return C.partInfo(k2).can.move; })); act.ldr = liveLdrs(followers(act.keys)); act.g = groupsOf(followers(act.keys)).concat(selMarks(followers(act.keys))); act.gd = guideData(act.keys); }

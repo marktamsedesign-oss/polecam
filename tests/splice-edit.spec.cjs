@@ -780,9 +780,9 @@ test('trace on existing fibers (item 73): an existing fiber traced through expre
   await S(fr, () => document.querySelector('.trcbar [data-cx="trstop"]').click()); await wait(page, 200);
   assert.deepEqual(await S(fr, () => [!!window.AskPage.state.path, !!document.querySelector('.trcbar')]), [false, false], 'Stop');
   await S(fr, () => window.UI.setView('det')); await wait(page, 300);
-  const p = await S(fr, () => { const q = window.UIenc.pathOf('port:d7site01:4', 'det'); return q && { say: q.say, parts: q.parts }; });
+  const p = await S(fr, () => { const q = window.UIenc.pathOf('port:d7site01:4', 'det'); return q && { say: q.say, parts: q.parts, lane: window.Splice.partKey.lane(window.AskPage.state.ctx.kmap[0], 4) }; }); // (beta 7.57, E2: a lane is named by its cable's own key)
   assert.equal(p.say, 'F4-20 end at PINEWOOD EXCHANGE P4-20 (live) and at RIVERSIDE EXCHANGE P4-20 (live)');
-  assert.ok(p.parts.includes('lane:0:4') && p.parts.includes('port:d7site01:4'), 'the in-use lane and the port line: ' + p.parts);
+  assert.ok(p.parts.includes(p.lane) && p.parts.includes('port:d7site01:4'), 'the in-use lane and the port line: ' + p.parts);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -1178,10 +1178,10 @@ test('a port picked on the detailed drawing (item 82): only its own fibers\' lan
   await S(fr, () => { const St = window.AskPage.state; window.UIcore.change('answers', () => { St.A.live = Object.assign({}, St.A.live, { d7site01: '4-12,16-20' }); }); }); await wait(page, 300);
   await S(fr, () => window.UI.setView('det')); await wait(page, 300);
   const r = await S(fr, () => {
-    const O = window.UIcore.out('det'), ST = window.AskPage.state, lanes = O.prims.filter((q) => q.k === 'pl' && q.part === 'cab:0' && q.lay === 'FIBER_SPARE').map((q) => q.lnf.length);
+    const O = window.UIcore.out('det'), ST = window.AskPage.state, lanes = O.prims.filter((q) => q.k === 'pl' && q.part === 'cab:' + ST.ctx.kmap[0] && q.lay === 'FIBER_SPARE').map((q) => q.lnf.length);
     const P = window.UIenc.pathOf('port:d7site01:13', 'det'); ST.path = Object.assign({ view: 'det' }, P); window.UIstage.drawSel();
-    const n = {}; P.parts.forEach((k) => { const m = /^lane:(\d+):(\d+)$/.exec(k); if (m) n[m[2]] = 1; });
-    const lit = O.prims.filter((q) => q.k === 'pl' && q.part === 'cab:0' && q.lay === 'FIBER_SPARE' && q.lnf.some((f) => n[f])).map((q) => q.lnf.length);
+    const n = {}; P.parts.forEach((k) => { const m = /^lane:(.+)\|(\d+)$/.exec(k); if (m) n[m[2]] = 1; });
+    const lit = O.prims.filter((q) => q.k === 'pl' && q.part === 'cab:' + ST.ctx.kmap[0] && q.lay === 'FIBER_SPARE' && q.lnf.some((f) => n[f])).map((q) => q.lnf.length);
     return { lanes, lit, fibers: Object.keys(n).map(Number), say: P.say, flow: document.querySelectorAll('#selL g.flow.path polyline').length };
   });
   assert.deepEqual(r.lanes.sort((a, b) => a - b), [3, 52], 'two spare lanes on the cable: F13-15 and F21-72');
@@ -1255,7 +1255,7 @@ test('box select (stage 32, item 91, Q1): a mouse drag on empty paper boxes (lef
   // a window round RIVERSIDE and its words: it is selected, a solid blue box while dragging
   const w0 = await freeNear(fr, [UX[0] - 2, UX[3] + 2]), w1 = [UX[2] + 2, UX[1] - 2];
   let look = await mdrag(page, fr, w0, w1); assert.deepEqual(look, { m: 'w', dash: '' }, 'a window'); assert.ok((await sel()).indexOf(X) >= 0, 'in the window: ' + (await sel()));
-  assert.ok((await sel()).every((k) => !/^fib:.*:.*:/.test(k) && !/^spl:|^port:/.test(k)), 'no fiber, splice or port on its own');
+  assert.ok((await sel()).every((k) => !/^fib:.*\|.*\|/.test(k) && !/^spl:|^port:/.test(k)), 'no fiber, splice or port on its own');
   // right to left over a corner of CL-0712, Shift: added (a dashed green crossing); again: taken off; left to right over the same corner: not picked
   const c0 = await freeNear(fr, [BY[2] + 3, BY[3] + 3]), c1 = [(BY[0] + BY[2]) / 2, (BY[1] + BY[3]) / 2];
   look = await mdrag(page, fr, c0, c1, { shift: true }); assert.equal(look.m, 'c'); assert.equal(look.dash, '6 4');
@@ -1466,7 +1466,7 @@ test('one line per cable (stage 33, item 102, as the owner had it): two connecti
   const W = await S(fr, () => { const O = window.UIcore.out('sld'), out = []; O.prims.forEach((q) => { if (q.k === 'tx' && /^fib:/.test(q.part || '')) out.push(q.s); }); return out; });
   assert.ok(W.length && W.every((t) => /^(F\d+(-\d+)?)(, ?F\d+(-\d+)?)*,?$|^TBF$/.test(t)), 'only fibers\' numbers: ' + W.join(' | '));
   // along the cable leaving CL-0720 to CL-0820: one line, a range per connection, each its own part
-  const L = await S(fr, () => { const O = window.UIcore.out('sld'), out = {}; O.boxes.forEach((e, k) => { if (/^fib:[^:]+:d7tp20:/.test(k)) out[k] = { s: e.idx.map((i) => O.prims[i]).filter((q) => q.k === 'tx').map((q) => q.s).join(' '), y: (e.box[1] + e.box[3]) / 2, cab: k.split(':')[1] }; }); return out; });
+  const L = await S(fr, () => { const O = window.UIcore.out('sld'), out = {}; O.boxes.forEach((e, k) => { const a = window.UIcore.pkOf(k, 'sld'); if (a.kind === 'fib' && a.id === 'd7tp20' && a.pc != null) out[k] = { s: e.idx.map((i) => O.prims[i]).filter((q) => q.k === 'tx').map((q) => q.s).join(' '), y: (e.box[1] + e.box[3]) / 2, cab: a.cab }; }); return out; });
   const byCab = {}; Object.keys(L).forEach((k) => { (byCab[L[k].cab] = byCab[L[k].cab] || []).push(k); });
   const two = Object.values(byCab).find((ks) => ks.length === 2).sort(); assert.ok(two, 'a cable with two connections: ' + JSON.stringify(L));
   assert.deepEqual(two.map((k) => L[k].s), ['F1-3', 'F4-6'], 'its words: F1-3 and F4-6, no comma (stage 34, item 107)');
@@ -1671,7 +1671,7 @@ test('moving words (stage 34, item 106, the owner: "Moving labels affects or mov
   const W = { sld: await wordKeys(fr, 'sld'), det: await S(fr, () => { window.UI.setView('det'); return null; }).then(() => wordKeys(fr, 'det')) };
   const first = (v, re) => W[v].find((k) => re.test(k));
   for (const v of ['sld', 'det']) {
-    const cab = first(v, /^clbl:/), fib = first(v, /^fib:/), fib2 = fib && W[v].find((k) => /^fib:/.test(k) && k !== fib && k.split(':').slice(0, 3).join(':') === fib.split(':').slice(0, 3).join(':'));
+    const cab = first(v, /^clbl:/), fib = first(v, /^fib:/), fib2 = fib && W[v].find((k) => /^fib:/.test(k) && k !== fib && k.split('|').slice(0, 2).join('|') === fib.split('|').slice(0, 2).join('|'));
     const plan = [['lbl:d7site01:n', 'lbl:d7site01:r'], ['lbl:d7site01:r', 'lbl:d7site01:n'], ['lbl:d7site02:n', first(v, /^lbl:d7site02:(r|c)/) || 'lbl:d7site01:n'], ['lbl:d7tp20:n', first(v, /^lbl:d7tp20:(r|c)/) || cab],
       ['lbl:d7pp20:n', first(v, /^lbl:d7pp20:(r|c)/)], ['lbl:cb1:n', first(v, /^lbl:cb1:(r|c)/) || cab], [cab, 'lbl:d7tp12:n']].concat(fib && fib2 ? [[fib, fib2]] : []);
     for (const [k, onto] of plan) { if (!k || !onto || W[v].indexOf(k) < 0 || W[v].indexOf(onto) < 0) { assert.ok(v === 'det' && /^fib:/.test(String(k)), v + ': ' + k + ' and ' + onto + ' on the drawing'); continue; } await moveOnly(page, fr, v, k, onto); }
