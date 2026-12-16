@@ -65,7 +65,7 @@ async def main():
         await pg.screenshot(path=f'{OUT}/d2_remove.png', full_page=False)
         keys = ['List name', 'A company', 'Admin company', 'An admin user', 'admin PIN', 'invites', 'A logo', 'Form wording', 'Checklist', 'Field standards', 'Who records', 'KMZ lock', 'map pack', 'Area download source', 'Google Drive API key', 'Plan templates', 'Online sheet', 'org.json']  # (stage 11: Drawing template → Plan templates)
         miss = [k for k in keys if not any(k in x for x in rm)]
-        check('"Remove or undo admin settings": every admin setting has its removal step, ending with Save and share the list', not miss and 'Save and share the list' in rm[-1], (len(rm), miss))
+        check('"Remove or undo admin settings": every admin setting has its removal step, ending with Send to all phones (beta 7.59: was Save and share the list)', not miss and 'Send to all phones' in rm[-1], (len(rm), miss))
         bad = [e for e in errs if 'PAGEERROR' in e]
         check('no page errors', not bad, bad[:5])
         tk.cancel(); await ctx.close()

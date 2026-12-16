@@ -5,7 +5,7 @@
 import asyncio, sys, os, shutil, json, re, subprocess, time, urllib.request
 import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17')
-from common import launch, newproj, xclick, skipscan
+from common import launch, newproj, xclick, skipscan, admin_btn, ADMIN_PAGE_BTNS
 from playwright.async_api import async_playwright
 D = S + '/v2427'; OUT = os.path.dirname(os.path.abspath(__file__)) + '/out_d28'; shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT)
 DEP = 'AKfycbzQ7xLm2Rk9vT4pWnE8sYbH3cJ6uFgA1dK5oZiN0qMwXeVrB2tCyU7hLj4sPaD9fGk3'[:72]
@@ -46,6 +46,7 @@ async def details(p_, n, m, e):
     await p_.fill('#pfName', n); await p_.fill('#pfMobile', m); await p_.fill('#pfEmail', e)
 QR = "() => ({ link: __polecam.lastQr, send: __polecam.lastQrLink, size: +document.getElementById('qrImg').dataset.size || 0, btn: document.getElementById('qrLinkBtn').hidden ? '' : document.getElementById('qrLinkBtn').textContent, note: document.getElementById('qrText').textContent })"
 async def settings_btn(p_, sel):
+    if sel in ADMIN_PAGE_BTNS: await admin_btn(p_, sel); await W(p_, 900); return  # (beta 7.59) Invite a vendor, Invite admin staff, Credits: in Admin settings
     await close_sheets(p_); await p_.click('#settingsBtn'); await W(p_, 500); await p_.click(sel); await W(p_, 900)
 async def shoot(p_): await W(p_, 1200); await p_.click('#shutter')
 async def pole(p_, cur, pid, dlat):

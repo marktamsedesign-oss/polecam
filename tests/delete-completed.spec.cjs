@@ -132,7 +132,7 @@ test('Undo complete still needs the admin\'s approval: the request code names Ap
     await undo();
     const P1 = await page.evaluate(() => ({ title: document.getElementById('pinTitle').textContent, text: document.getElementById('pinText').textContent, code: document.getElementById('pinCode').textContent }));
     assert.equal(P1.title, 'Admin approval needed');
-    assert.match(P1.text, new RegExp(`^Reopening the completed project “${B}” needs an admin's approval\\. Send this request code to an admin \\(Settings → Administration → Approve a request\\)`));
+    assert.match(P1.text, new RegExp(`^Reopening the completed project “${B}” needs an admin's approval\\. Send this request code to an admin \\(Settings → Admin settings → Approve a request\\)`));
     assert.match(P1.code, /^[A-Z2-9]{3}-[A-Z2-9]{3}$/);
     await page.fill('#pinInput', approvalCode(P1.code) === '000000' ? '111111' : '000000'); await page.evaluate(() => document.getElementById('pinYes').click()); await page.waitForTimeout(500);
     assert.ok((await page.evaluate(() => window.__toasts)).some((t) => /^Not approved: wrong code or PIN/.test(t)), 'a wrong code: not approved');
@@ -160,7 +160,7 @@ test('Administration\'s tool is Approve a request (the reopen); the Tutorial\'s 
     assert.match(T.del, /A \*\*completed\*\* project is deleted the same way: no admin's approval is needed\./);
     assert.equal(T.adm.title, 'Approve a request');
     assert.match(T.adm.steps, /reopens a completed project \(\*\*Undo complete\*\*\)/);
-    assert.match(T.adm.steps, /Administration → \*\*Approve a request\*\*/);
+    assert.match(T.adm.steps, /Admin settings › \*\*Approve a request\*\*/); // (beta 7.59, on purpose: Administration is now Admin settings)
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });

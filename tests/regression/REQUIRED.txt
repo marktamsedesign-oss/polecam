@@ -72,3 +72,5 @@ cef-own-frame-pdf-characters-and-pictures.test.cjs
 cef-sheet-edits-stay-on-their-row.test.cjs
 cef-title-block-edits.test.cjs
 characters-print-in-every-pdf.test.cjs
+# Beta 7.59 / 2.45.60
+admin-home.spec.cjs

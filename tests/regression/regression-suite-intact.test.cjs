@@ -3,6 +3,8 @@
    This file checks that the suite is whole: every file in tests/regression/REQUIRED.txt is here and every regression file is listed there; no
    regression test is skipped (.skip, .todo, skip:); each file says what the user saw, the date, the version it was fixed in and the rule; the test
    runner (tests/run_all.py) runs the suite every time and fails on a missing or skipped one; CLAUDE.md and tests/README.md carry the rules.
+   (Beta 7.59 / 2.45.60, on purpose: a file listed in REQUIRED.txt under a "# Beta <beta> / <version>" line was found later than 7.57: its head says
+   "Found: <date>" and "Fixed in: Beta <beta> / <version>" instead of 7.57's date and version; the files listed above such a line keep 7.57's.)
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 'use strict';
 const test = require('node:test');
@@ -13,6 +15,10 @@ const path = require('node:path');
 const DIR = __dirname, ROOT = path.resolve(DIR, '..', '..');
 const files = () => fs.readdirSync(DIR).filter((n) => /\.(test|spec)\.cjs$/.test(n) && !n.startsWith('_')).sort();
 const required = () => fs.readFileSync(path.join(DIR, 'REQUIRED.txt'), 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+/** (beta 7.59) Each listed file's release: the "# Beta <beta> / <version>" line above it in REQUIRED.txt, else none (the suite as 7.57 left it). */
+const releaseOf = () => { const m = new Map(); let v = null;
+  for (const l of fs.readFileSync(path.join(DIR, 'REQUIRED.txt'), 'utf8').split('\n').map((x) => x.trim())) { const h = /^# Beta (\d+\.\d+) \/ (\d+\.\d+\.\d+)$/.exec(l); if (h) v = { beta: h[1], ver: h[2] }; else if (l && !l.startsWith('#')) m.set(l, v); }
+  return m; };
 const SKIP = /\b(?:test|it|describe|suite|t)\.(?:skip|todo)\s*\(|[{,]\s*(?:skip|todo)\s*:\s*(?!false\b)/;
 
 test('every file REQUIRED.txt lists is here, and every regression file is listed there', () => {
@@ -29,11 +35,17 @@ test('no regression test is skipped or left to do', () => {
 });
 
 test('each file starts by saying what the user saw, when, the version that fixed it and the rule', () => {
+  const rel = releaseOf();
   for (const n of files()) {
-    const t = fs.readFileSync(path.join(DIR, n), 'utf8'), head = (/^\/\*[\s\S]*?\*\//.exec(t) || [''])[0].replace(/\s+/g, ' ');
+    const t = fs.readFileSync(path.join(DIR, n), 'utf8'), head = (/^\/\*[\s\S]*?\*\//.exec(t) || [''])[0].replace(/\s+/g, ' '), v = rel.get(n);
     assert.ok(head, `${n} starts with a comment`);
-    assert.match(head, /2026-12-14/, `${n}: the date`);
-    assert.match(head, /7\.57/, `${n}: the version (7.57)`); if (n !== 'regression-suite-intact.test.cjs') assert.match(head, /2\.45\.58/, `${n}: the version (2.45.58)`);
+    if (v) { // (beta 7.59) found later: its own date and release
+      assert.match(head, /Found: 20\d\d-\d\d-\d\d\b/, `${n}: the date (Found: <date>)`);
+      assert.ok(head.includes(`Fixed in: Beta ${v.beta} / ${v.ver}`), `${n}: the version (Fixed in: Beta ${v.beta} / ${v.ver})`);
+    } else {
+      assert.match(head, /2026-12-14/, `${n}: the date`);
+      assert.match(head, /7\.57/, `${n}: the version (7.57)`); if (n !== 'regression-suite-intact.test.cjs') assert.match(head, /2\.45\.58/, `${n}: the version (2.45.58)`);
+    }
     assert.match(head, /do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README/i, `${n}: the rule`);
   }
 });

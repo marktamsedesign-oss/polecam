@@ -219,6 +219,9 @@ const LINES = [
   ['7.58', '!bigger text · !normal text size', 'fieldsettings'],
   // (B7) the Outdoor look
   ['7.58', '!outdoor theme · high contrast · screen in the sun', 'theme'],
+  // (beta 7.59, B1) Admin settings: Admin home and its pages, All settings on one page, Send to all phones
+  ['7.59', '!admin settings · !admin home · all settings on one page · changes not sent', 'adm-open', true],
+  ['7.59', '!send to all phones · save and share the list', 'adm-save adm-open', true],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];

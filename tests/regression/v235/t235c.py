@@ -42,7 +42,7 @@ async def wait_job(pg):
         await W(pg, 500)
     await W(pg, 300)
 async def admin(pg, key):
-    await close_sheets(pg); await pg.click('#settingsBtn'); await W(pg, 400); await pg.click('#teamManage'); await W(pg, 300)
+    await close_sheets(pg); await pg.click('#settingsBtn'); await W(pg, 400); await pg.click('#goAdmin'); await W(pg, 300)  # (beta 7.59) one way in: Admin settings (#teamManage hidden)
     if await pg.locator('#admPin').is_visible(): await pg.fill('#admPin', '1234'); await pg.click('#admUnlock'); await W(pg, 900)
     await pg.fill('#admDriveKey', key); await pg.click('#admSave'); await after_save(pg); await close_sheets(pg)
 

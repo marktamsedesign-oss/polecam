@@ -221,6 +221,7 @@ test('Administration → User permissions (a phone): on, users by email, a chip 
   await closeAll(pg); await pg.evaluate(() => document.getElementById('settingsBtn').click()); await pg.waitForTimeout(400);
   await pg.evaluate(() => document.getElementById('goAdmin').click()); await pg.waitForTimeout(400);
   await pg.fill('#admPin', '1234'); await pg.click('#admUnlock'); await until(pg, () => !document.getElementById('admMain').hidden, null, 20); await pg.waitForTimeout(600);
+  await pg.evaluate(() => { if (!document.getElementById('admHome').hidden) document.getElementById('admAll').click(); }); // (beta 7.59) Admin settings opens on its home: All settings on one page, as before
   // User permissions: its section opened (the sections fold), on, two users
   await pg.evaluate(() => { const h = document.querySelector('#admPermBox > h3'); if (document.getElementById('admPermBox').classList.contains('shut')) h.click(); });
   assert.equal(await pg.evaluate(() => document.getElementById('admPermOn').checked), false, 'off (the sheet blank, the list without permissions)');
@@ -257,6 +258,7 @@ test('Administration → User permissions (a phone): on, users by email, a chip 
   await closeAll(pg); await pg.evaluate(() => document.getElementById('settingsBtn').click()); await pg.waitForTimeout(300);
   await pg.evaluate(() => document.getElementById('goAdmin').click()); await pg.waitForTimeout(300);
   await pg.fill('#admPin', '1234'); await pg.click('#admUnlock'); await until(pg, () => !document.getElementById('admMain').hidden, null, 20); await pg.waitForTimeout(1500);
+  await pg.evaluate(() => { if (!document.getElementById('admHome').hidden) document.getElementById('admAll').click(); }); // (beta 7.59) Admin settings opens on its home: All settings on one page, as before
   const d2 = await pg.evaluate(() => window.__polecam.permDraft());
   assert.equal(d2.on, true); assert.equal(d2.sheet, true); assert.deepEqual(Object.keys(d2.users).sort(), [JUAN.email, PEDRO.email].sort()); assert.deepEqual(d2.chg, []);
   await closeAll(pg);
@@ -462,6 +464,7 @@ test('the admin puts a user back (×) and turns permissions off; not written at 
   await closeAll(pg); await pg.evaluate(() => document.getElementById('settingsBtn').click()); await pg.waitForTimeout(300);
   await pg.evaluate(() => document.getElementById('goAdmin').click()); await pg.waitForTimeout(300);
   await pg.fill('#admPin', '1234'); await pg.click('#admUnlock'); await until(pg, () => !document.getElementById('admMain').hidden, null, 20); await pg.waitForTimeout(1500);
+  await pg.evaluate(() => { if (!document.getElementById('admHome').hidden) document.getElementById('admAll').click(); }); // (beta 7.59) Admin settings opens on its home: All settings on one page, as before
   await pg.evaluate(() => { const h = document.querySelector('#admPermBox > h3'); if (document.getElementById('admPermBox').classList.contains('shut')) h.click(); });
   const d0 = await pg.evaluate(() => window.__polecam.permDraft());
   assert.deepEqual(d0.users[PEDRO.email].f, { kmz: false, plan: false, exp: false, cef: false, edit: false, tpl: false, admin: false }, 'Pedro\'s row as the sheet has it (typed by hand; Other exports blank: the default)');

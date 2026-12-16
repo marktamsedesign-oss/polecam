@@ -123,6 +123,7 @@ async function openAdmin(pg) {
   await closeAll(pg); await pg.evaluate(() => document.getElementById('settingsBtn').click()); await pg.waitForTimeout(400);
   await pg.evaluate(() => document.getElementById('goAdmin').click()); await pg.waitForTimeout(400);
   await pg.fill('#admPin', '1234'); await pg.click('#admUnlock'); await until(pg, () => !document.getElementById('admMain').hidden, null, 20); await pg.waitForTimeout(600);
+  await pg.evaluate(() => { if (!document.getElementById('admHome').hidden) document.getElementById('admAll').click(); }); // (beta 7.59) Admin settings opens on its home: All settings on one page, as before
 }
 /** Administration's folded section holding the element with this id: opened, scrolled to. */
 const section = async (pg, id) => pg.evaluate((x) => { const e = document.getElementById(x), b = e && (e.classList.contains('group') ? e : e.closest('.group')); if (b && b.classList.contains('shut')) b.querySelector(':scope > h3').click(); if (b) b.scrollIntoView({ block: 'start' }); }, id);

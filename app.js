@@ -171,7 +171,7 @@
     { k: 'cef', n: 'CEF plan', d: 'the CEF plan: its editor and its files', on: false, c: 'C' },
     { k: 'edit', n: 'Drawing editing', d: 'Edit on the Drawing (and Edit route there); View stays', on: false, c: 'E' },
     { k: 'tpl', n: 'Client templates', d: 'a client\u2019s own plan template', on: false, c: 'T', gone: true }, // ((stage 11, templates) no longer a choice: the admin makes and publishes the templates; kept so the list and the sheet's column read as before, not shown)
-    { k: 'admin', n: 'Team admin', d: 'invite coworkers; the company list\u2019s Administration (with the admin PIN)', on: false, c: 'A' }];
+    { k: 'admin', n: 'Team admin', d: 'invite coworkers; the company list\u2019s Admin settings (with the admin PIN)', on: false, c: 'A' }];
   const PERM_SET = PERM_F.filter((f) => !f.always); // (the features the admin sets)
   /** A user's entry in the list ("PxK|DEMO CONTRACTOR": Plan drawing allowed, Other exports blocked, KMZ export allowed; their company):
       { f: { plan: true, exp: false, kmz: true }, c }. Anything else: nothing set. */
@@ -1037,12 +1037,15 @@
       history.pushState({ sheet: 'editor' }, '');
       askLeaveEditor(); return;
     }
+    // (beta 7.59, admin) Admin settings: Back on a page goes to Admin home; on Admin home with changes not sent it asks first
+    if (!pendingClose.length && stack[stack.length - 1] === 'admin' && admBackStays()) { history.pushState({ sheet: 'admin' }, ''); return; }
     const id = stack.pop();
     if (id) { $(id).hidden = true; onSheetClosed(id); }
     const r = pendingClose.shift(); if (r) r();
   });
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => {
     if (stack[stack.length - 1] === 'editor' && ed && !ed.closeOK && edDirty()) { askLeaveEditor(); return; } // v2.21
+    if (stack[stack.length - 1] === 'admin' && admBackStays()) return; // (beta 7.59, admin) a page: back to Admin home; changes not sent: asked
     closeSheet();
   }));
   function onSheetClosed(id) {
@@ -16097,7 +16100,7 @@
       target = [...$('packList').querySelectorAll('.area-card')].find((r) => { const t = ((r.querySelector('.t') || {}).textContent || '').trim(); return /^roads\b/i.test(t) && keys.some((k) => rx(k).test(t)); }) || null;
       found = !!target;
       g.textContent = target ? `For the plan drawing of “${proj}”: under Road packs, tap the download button (↓) of ${target.querySelector('.t').textContent} below (Wi-Fi is best), then go back to Export.`
-        : `For the plan drawing of “${proj}”: no road pack for ${rn || 'its area'} is listed yet. Ask your admin to add “Roads · ${rn || 'your region'}” (Settings → Administration → Offline map packs) and tap Refresh list, or Import a pack file they sent you.`;
+        : `For the plan drawing of “${proj}”: no road pack for ${rn || 'its area'} is listed yet. Ask your admin to add “Roads · ${rn || 'your region'}” (Settings → Admin settings › Setup → Offline map packs) and tap Refresh list, or Import a pack file they sent you.`;
       if (!target) target = $('packImport');
     } else {
       target = $('areaDl');
@@ -17406,7 +17409,7 @@
     ['dxfPhotos', 'dxfPhotoW', 'setSym'].forEach((k) => { const el = $(k); const row = el && (el.closest('.opt2') || el.closest('label')); if (row) row.hidden = tpl; });
     const tt = tplTestFor('geo'), PT = tt ? null : projTpl(S.project); // ((stage 11, templates) the testing template, said first) ((beta 7.57, matching shares) then the one that came with the open project)
     const el = $('dxfTplInfo'); el.classList.toggle('ok', !!PT || (!!info && !stale && !seedBusy));
-    el.textContent = PT ? `✓ “${S.project}” came with its plan template (${PT.name}${PT.from ? `, from ${PT.from}` : ''}): its plans are made on it. This phone’s own template stays for your other projects.` : tt ? `${TPL_TEST_SAY}: this phone's plans are made on ${tt.name} and say TEST in their file names (Administration › Plan templates).` : seedBusy ? 'Getting the plan template from your admin…'
+    el.textContent = PT ? `✓ “${S.project}” came with its plan template (${PT.name}${PT.from ? `, from ${PT.from}` : ''}): its plans are made on it. This phone’s own template stays for your other projects.` : tt ? `${TPL_TEST_SAY}: this phone's plans are made on ${tt.name} and say TEST in their file names (Admin settings › Company look › Plan templates).` : seedBusy ? 'Getting the plan template from your admin…'
       : info ? `✓ Plan template ready on this phone (${info.name})${stale ? ' — your admin has shared a newer one: tap Update' : ''}. Export → Plan drawing uses it.`
         : id ? 'Your admin has shared the plan template. Tap Get the template (once: it stays on this phone), or just make the plan drawing (Export → Plan drawing).'
           : 'No plan template yet. Ask your admin to share it, or load the template file they sent you.';
@@ -18395,7 +18398,7 @@
       checked as before (a sheet CEF the CEF can be printed on). back: Load it back… (a template downloaded here and edited in AutoCAD): the plan
       template read and checked as 7.17's round trip did (tidied as a client's DXF is, a made-up plan drawn on it). */
   async function tplTestLoad(kind, f, back) {
-    if (!tplAdminOk()) { toast('Only the admin sets the plan templates (Administration)', 4500); return; }
+    if (!tplAdminOk()) { toast('Only the admin sets the plan templates (Admin settings)', 4500); return; }
     const K = TPL_KINDS[kind];
     busy('Reading the template…'); let rd = null, ck = null, look, kit = null;
     try {
@@ -18420,7 +18423,7 @@
     await ask('Testing template ready', `${f.name}${ck ? ': a made-up plan was drawn on it, no problem found' : ''}.${kitS}${notes.length ? `\n${notes.join('\n')}` : ''}\n\n${tplTestFor(kind) ? `This phone's ${K.plans} use it now (TEST in their file names).` : 'Tick Use the testing templates on this phone to make plans with it here.'} Publish it when it is right.`, [{ label: 'OK', value: true, primary: true }]);
   }
   /** Make from a client's file… (testing): the 7.17 digester (their empty template or a finished plan, the review, the made-up plan), saved as the testing template. */
-  function tplTestMake(kind, f) { if (!tplAdminOk()) { toast('Only the admin makes the plan templates (Administration)', 4500); return Promise.resolve(); } return tplAddFile(f, kind); }
+  function tplTestMake(kind, f) { if (!tplAdminOk()) { toast('Only the admin makes the plan templates (Admin settings)', 4500); return Promise.resolve(); } return tplAddFile(f, kind); }
   const tplFileName = (name) => `${String(name || 'template').replace(/\.dxf$/i, '').replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'template'}_template.dxf`;
   /** A plan template as downloaded: with its style kit and STYLE KEY sheet (GeDxfTpl.withKit) and where it came from (GeDxfSynth.tagTemplate). → { name, text, kit } */
   async function tplDownGeo(text, name) {
@@ -19932,7 +19935,7 @@
       keys.forEach((k) => { if (lenBy[k]) add(`ALLOW_${tag(k)}`, r1(allowBy[k]), 'm', `Span length allowance (${PW}) on ${nm(k)}`); });
       add('ALLOW_TOTAL', r1(RW.allow), 'm', `Span length allowance (${PW}), all spans (each run)`);
     }
-    add('MLOOP_LEN', ml, 'm', 'Maintenance loop length on a 72C pole, unless set on the record (Administration → Field standards)');
+    add('MLOOP_LEN', ml, 'm', 'Maintenance loop length on a 72C pole, unless set on the record (Admin settings › Field rules → Field standards)');
     add('MLOOP_LEN_L12', 10, 'm', 'Maintenance loop length on a 12C pole, unless set on the record'); // v2.42.18
     add('MLOOP_M', r1(loopM), 'm', 'All maintenance loops: their lengths added (each loop its own)'); // v2.42.18
     add('MLOOP_BOX_LEN', BOX_LOOP_M, 'm', 'Maintenance loop length at a handhole, manhole or service box (each has one)'); // v2.42.16
@@ -20791,7 +20794,7 @@
     $('mapsSub').textContent = `${streetSource().name}${packs.length ? ` · ${packs.length} offline pack${packs.length === 1 ? '' : 's'}${S.base === 'offline' ? ' (in use)' : ''}` : ' · no offline pack yet'}`;
     const P = pol();
     $('policyInfo').textContent = S.team ? `Policies from “${S.team.name}” v${S.team.rev}: admin company ${P.owner || 'not set (everyone may manage and verify)'} · max span ${P.maxSpan} m · angle from ${P.angleDeg}° · photo check ${QUAL_NAME[P.quality] || 'Strict'}.` : 'No company list yet: the built-in defaults apply (max span 200 m, strict photo check).';
-    $('adminRowTitle').textContent = S.team ? `${S.team.name}` : 'Company list and policies';
+    $('adminRowTitle').textContent = S.team ? 'Admin settings' : 'Company list and policies'; // (beta 7.59, admin) the list's name: in its line (#teamInfo)
     refreshStorageInfo();
   }
   $('settingsBtn').addEventListener('click', () => { renderSettingsHome(); renderLog(); openSheet('settings'); });
@@ -21004,10 +21007,12 @@
       return !!hit && (el === hit || el.contains(hit) || hit.contains(el));
     };
     for (const el of document.querySelectorAll(st.hl)) {
-      if (!$('admin').hidden && !$('admMain').hidden && el.closest('#admMain')) { // v2.28: a folded Administration section opens for the step
-        const g = el.closest('#admMain > .group.shut'); if (g) { g.classList.remove('shut'); g.querySelector(':scope > h3').setAttribute('aria-expanded', 'true'); }
+      if (!$('admin').hidden && !$('admMain').hidden && el.closest('#admMain')) { // v2.28: a folded Administration section opens for the step ((beta 7.59) on its page)
+        if (el.closest('#admMain > .group')) admOpenEl(el);
+        else if (el.closest('#admHome') && admPg && admPg !== 'home' && cur && tour.homed !== tour.i) { tour.homed = tour.i; admShow('home'); } // (beta 7.59) Admin home's step: back to it (once per step)
         const dz = el.closest('details:not([open])'); if (dz) dz.open = true;
       }
+      if (el.closest('#coMoreBox') && $('coMoreBox').hidden && !$('settings').hidden) coMoreSet(true); // (beta 7.59) Settings › Your company › More
       if (cur && tour.unfolded !== tour.i && tutUnfold(el)) tour.unfolded = tour.i; // beta 6.7: once per step (the user may fold it again)
       if (!el.getClientRects().length || el.closest('[hidden]')) continue;
       if (onTop(el)) return el;
@@ -21674,7 +21679,7 @@
       const co = S.user.company, r = isAdmin() ? await sheetInvite([co]) : { noKey: true, why: 'not an admin phone' }; // (the admin phone, which reads with the Admin key): an invite the sheet keeps (v2.42.4: an admin's only)
       LOG.info('invite.coworker.sheet', { code: !!r.code });
       if (!r.code) {
-        await ask('No invite made', `Your organisation’s online sheet uses company keys: a coworker needs one to join, and this phone has none to pass on. ${r.noKey ? 'On the admin phone, enter the sheet’s Admin key once (Administration → Online Google Sheet → Admin key) and try again; or ask your admin for an invite (Settings → Invite admin staff or Invite a vendor).' : `The online sheet did not make the invite: ${r.why}.`}`, [{ label: 'OK', value: true, primary: true }]);
+        await ask('No invite made', `Your organisation’s online sheet uses company keys: a coworker needs one to join, and this phone has none to pass on. ${r.noKey ? 'On the admin phone, enter the sheet’s Admin key once (Admin settings › Setup → Online Google Sheet → Admin key) and try again; or ask your admin for an invite (Settings → Invite admin staff or Invite a vendor).' : `The online sheet did not make the invite: ${r.why}.`}`, [{ label: 'OK', value: true, primary: true }]);
         return;
       }
       await showTeamQr(undefined, [co], r.code, '', null, r.inv); return;
@@ -21842,7 +21847,7 @@
     const P = pol(), req = reqCode();
     if (isAdmin() && !(S.team && S.team.keyEnc) && !P.otp) return true; // an older list with no PIN key and no approval key: its admin's phone decides
     LOG.info('approve.ask', { what: what.slice(0, 60) });
-    const v = await askPin('Admin approval needed', `${what} needs an admin's approval. Send this request code to an admin (Settings → Administration → Approve a request) and type the 6-digit code you get back. It works only for this request. An admin who is with you can type the admin PIN instead.`, { code: req, placeholder: 'Approval code or admin PIN' });
+    const v = await askPin('Admin approval needed', `${what} needs an admin's approval. Send this request code to an admin (Settings → Admin settings → Approve a request) and type the 6-digit code you get back. It works only for this request. An admin who is with you can type the admin PIN instead.`, { code: req, placeholder: 'Approval code or admin PIN' });
     if (!v) return false;
     if (/^\d{6}$/.test(v) && P.otp && v === await approvalCode(P.otp, req)) { LOG.info('approve.ok', { by: 'code' }); return true; }
     if (/^\d{4,8}$/.test(v) && S.team && listKeyEnc() && (await unlockListKey(v).catch(() => null))) { LOG.info('approve.ok', { by: 'pin' }); return true; } // v2.42.5: this phone's copy of the admin key
@@ -21859,7 +21864,7 @@
     const req = normReq($('admReq').value), out = $('admReqOut');
     if (req.length !== 6) { toast('Type the 6-character request code from the user’s phone, e.g. K7Q-2M9'); return; }
     const sec = S.team && S.team.pol && S.team.pol.otp;
-    if (!sec) { out.hidden = false; out.textContent = 'This list has no approval key yet: tap Save and share the list once, let the phones update, then get the code.'; return; }
+    if (!sec) { out.hidden = false; out.textContent = 'This list has no approval key yet: tap Send to all phones once, let the phones update, then get the code.'; return; }
     const code = await approvalCode(sec, req);
     out.hidden = false; out.textContent = `Approval code for ${req.slice(0, 3)}-${req.slice(3)}: ${code.slice(0, 3)} ${code.slice(3)}`;
     LOG.info('approve.code');
@@ -22013,7 +22018,7 @@
       const trusted = [cur.key, ...(cur.admins || []).map((a) => a.k)].filter(Boolean);
       if (!trusted.includes(signer.k)) throw new Error(`Not accepted: this update of “${cur.name}” was not made with its admin PIN${signer.n !== 'admin company' ? ` (signed by ${signer.n})` : ''}`);
     } else {
-      if (cur && !allowSwitch) throw new Error(`Not accepted: this is a different company list (code ${listCode(body)}), not an update of “${cur.name}” (code ${listCode(cur)}). To change lists, use Settings → Administration → Switch to another list.`);
+      if (cur && !allowSwitch) throw new Error(`Not accepted: this is a different company list (code ${listCode(body)}), not an update of “${cur.name}” (code ${listCode(cur)}). To change lists, use Settings → Your company → More → Switch list.`);
       const quiet = opts && opts.quiet && (!cur || (ORG && body.id === ORG.id)); // a company key vouches for it
       const ok = quiet || await ask(cur ? 'Switch to a different company list?' : 'Use this company list?',
         `${body.name} (code ${listCode(body)})\n${body.pol && body.pol.owner ? `Admin company: ${body.pol.owner}` : body.admins.length ? `Admin${body.admins.length === 1 ? '' : 's'}: ${body.admins.map((a) => a.n).join(', ')}` : 'No admin company set'}`
@@ -22070,18 +22075,38 @@
     //        staff (the admin company), in place of Share list
     const sheetAdmin = !!(t && t.src && isAdmin());
     $('inviteVendor').hidden = !sheetAdmin; $('inviteAdminStaff').hidden = !sheetAdmin; $('creditsBtn').hidden = !(sheetAdmin && S.onlineAdminKey); // v2.42.7
+    $('admPeopleBox').hidden = !sheetAdmin; $('admCreditsBox').hidden = $('creditsBtn').hidden; // (beta 7.59, admin) in Admin settings: People and invites, Field rules
     $('goAdmin').hidden = !listAdmin; $('teamShare').hidden = !t || !listAdmin || sheetAdmin;
-    $('teamMini').hidden = listAdmin || !t; if (t && !listAdmin) $('teamMini').textContent = `Company list “${t.name}” version ${t.rev}${t.src ? ' · updates from the online sheet' : ''}.`;
+    $('teamMini').hidden = true; if (t && !listAdmin) $('teamMini').textContent = `Company list “${t.name}” version ${t.rev}${t.src ? ' · updates from the online sheet' : ''}.`; // (beta 7.59: the Your company card says it)
     $('adminLock').textContent = isAdmin() ? 'ADMIN' : canManage() ? 'PIN' : t ? 'VIEW' : 'SET UP';
     const foreign = !!(ORG && t && t.id !== ORG.id); // e.g. a list made on this phone before the app was tied to the organisation
     if (foreign) $('teamInfo').textContent = `This phone has another list (“${t.name}”). Open the join link from your ${ORG.name} admin to switch.`;
-    $('teamManage').hidden = !canManage() || foreign;
+    $('teamManage').hidden = !canManage() || foreign || !$('goAdmin').hidden; // (beta 7.59, admin) one way in: Admin settings (#goAdmin)
     $('teamCreate').hidden = !!t || !!ORG;
     $('teamSwitch').hidden = !t || !listAdmin;
     $('syncModeBox').hidden = !(t && t.src); $('setSync').value = syncMode();
-    renderCloudInfo(); renderSyncBtn();
+    renderCloudInfo(); renderSyncBtn(); renderCoCard();
     $('apprShowBtn').hidden = !canShowAppr(); // v2.28
   }
+  /** (beta 7.59, admin) "1 min ago", "3 h ago", "yesterday", or the date. */
+  function agoText(iso) {
+    const t = Date.parse(iso); if (!t) return '';
+    const s = Math.max(0, (Date.now() - t) / 1000);
+    if (s < 60) return 'just now'; if (s < 3600) return `${Math.round(s / 60)} min ago`; if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+    if (s < 2 * 86400) return 'yesterday';
+    return new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+  /** (beta 7.59, admin) Settings › Your company: the company in bold, the list's version and when it was synced (no online sheet: no "synced"). */
+  function renderCoCard() {
+    const t = S.team;
+    $('coCard').hidden = !t; $('coHead').textContent = t ? 'Your company' : 'Company list';
+    if (!t) return;
+    const co = (keyMode() ? S.keyCompany : S.user && S.user.company) || '', c = t.src && S.cloud && S.cloud.src === t.src.url ? S.cloud : null;
+    $('coName').textContent = co || t.name;
+    $('coSub').textContent = `Company list version ${t.rev}${t.src ? ` · ${c && c.at ? `synced ${agoText(c.at)}` : 'not synced yet'}` : ''}`;
+  }
+  function coMoreSet(on) { $('coMoreBox').hidden = !on; $('coMore').setAttribute('aria-expanded', String(!!on)); $('coMore').textContent = on ? 'Less' : 'More'; }
+  $('coMore').addEventListener('click', () => coMoreSet($('coMoreBox').hidden));
   async function scanTeamQr(sw) {
     const t = await scanQr('Point the camera at the QR code: the company list on the admin’s phone, an invite, or your own “Move to another phone” code');
     if (!t) return;
@@ -22187,7 +22212,7 @@
   /** v2.42: an invite kept by the online sheet (script v2.41+): the new phone gets its company's key from the sheet with the code. */
   async function sheetInvite(cos, role) { // ((beta 7.24, team setup) role: 'coord' or 'fp', a link for one company)
     if (!sheetUrl()) return { why: 'no online sheet' };
-    if (!S.onlineAdminKey) return { why: 'no Admin key on this phone (Administration → Online sheet)', noKey: true };
+    if (!S.onlineAdminKey) return { why: 'no Admin key on this phone (Admin settings › Setup → Online sheet)', noKey: true };
     if (!navigator.onLine) return { why: 'no internet' };
     try {
       const j = await cloudRequest({ url: sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'makeInvite', key: S.onlineAdminKey, cos, days: 14, by: (S.user && S.user.email) || '', ...(role ? { role } : {}) }) });
@@ -22224,7 +22249,7 @@
     let j = null;
     try { j = await cloudRequest({ url: sheetUrl(), key: (S.team && S.team.src && S.team.src.key) || '' }, null, { credits: true }); } catch (e) { j = { ok: false, error: e.message || String(e) }; }
     if (!j || !j.ok || !Array.isArray(j.users)) {
-      $('crInfo').textContent = j && j.ok ? 'The online sheet’s script is older than v2.42.7: update it to manage credits here (or edit its Credits tab).' : j && j.error === 'key' ? 'The online sheet refused this phone’s Admin key (Administration → Online Google Sheet → Admin key).' : `The online sheet did not answer${j && j.error ? ` (${j.error})` : ''}.`;
+      $('crInfo').textContent = j && j.ok ? 'The online sheet’s script is older than v2.42.7: update it to manage credits here (or edit its Credits tab).' : j && j.error === 'key' ? 'The online sheet refused this phone’s Admin key (Admin settings › Setup → Online Google Sheet → Admin key).' : `The online sheet did not answer${j && j.error ? ` (${j.error})` : ''}.`;
       return;
     }
     crUsers = j.users.filter((u) => u && typeof u.email === 'string').slice(0, 3000).map((u) => ({ email: s100(u.email, 120).toLowerCase(), company: s100(u.company), credits: +u.credits || 0, used: +u.used || 0, bal: +u.bal || 0, unl: !!u.unl, until: /^\d{4}-\d{2}-\d{2}$/.test(String(u.until || '')) ? u.until : '', last: s100(u.last, 30) }));
@@ -22279,7 +22304,7 @@
   $('inviteVendor').addEventListener('click', () => guard(async () => {
     const V = vendorCos();
     if (!V.length) { toast('No vendor companies on the list yet: add them to the online sheet (Companies tab), then Sync', 5000); return; }
-    if (!S.onlineAdminKey) { await ask('Admin key needed', 'A vendor invite takes the company\u2019s key from the online sheet. Enter the sheet\u2019s Admin key once on this phone: Administration → Online Google Sheet → Admin key, then Save.', [{ label: 'OK', value: true, primary: true }]); return; }
+    if (!S.onlineAdminKey) { await ask('Admin key needed', 'A vendor invite takes the company\u2019s key from the online sheet. Enter the sheet\u2019s Admin key once on this phone: Admin settings › Setup → Online Google Sheet → Admin key, then Send to all phones.', [{ label: 'OK', value: true, primary: true }]); return; }
     const picked = await pickMany('Invite a vendor', 'Tick the vendor whose users you invite. Tick several, or let the user choose, and the new user picks their company the first time (it cannot be changed afterwards). The phone then gets that company\u2019s key from the online sheet by itself, and the user can invite coworkers. Admin staff: Invite admin staff.', V, 'Let the user choose their company (any vendor)');
     if (picked == null) return;
     // any vendor: the sheet (script v2.42) keeps it as '*', checked when the invite is used (a vendor added later can use it too); a
@@ -22293,7 +22318,7 @@
   /** v2.42: Settings → Invite admin staff: an invite to the admin company only (its own invite, apart from the vendors'). */
   $('inviteAdminStaff').addEventListener('click', () => guard(async () => {
     let cos = adminCos();
-    if (!cos.length) { toast('No admin company set: Administration → Admin company', 5000); return; }
+    if (!cos.length) { toast('No admin company set: Admin settings › People and invites → Admin company', 5000); return; }
     if (cos.length > 1) { const p = await pickMany('Invite admin staff', 'Which admin company?', cos); if (p == null) return; if (p.length) cos = p; }
     const r = await sheetInvite(cos); // with the admin company's key when the sheet has one; without, the plain invite to the list
     LOG.info('admin.invite.staff', { n: cos.length, code: !!r.code });
@@ -22812,6 +22837,7 @@
     el.textContent = `Online sheet${c && c.name ? ` “${c.name}”` : ''}: ${c ? `last read ${fmtTime(c.at)} · ${isAdmin() ? `${c.companies.length} companies · ` : ''}${c.tasks.length} task${c.tasks.length === 1 ? '' : 's'}${c.scope === 'company' ? ` for ${S.user && S.user.company}` : c.scope === 'all' ? ' (all companies)' : ''} · ${c.packs.length} map packs${crTxt}` : 'not read yet'}${cloudErr ? ` · last try failed: ${cloudErr}` : ''}`;
     $('companyKeyBox').hidden = keyMode() || !(/company key/.test(cloudErr) || (strictAt && strictAt === sheetUrl())); // only where the sheet asks for it (v2.42.4: strictAt)
     const ci = $('coopInfo'); ci.hidden = !c; if (c) ci.textContent = coopInfoText(c); // beta 3.8
+    renderCoCard(); // (beta 7.59) synced …
   }
   const cmpVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0 ? 1 : -1; } return 0; };
   /** beta 3.8: the coops list this phone has from the online sheet, or why it has none. */
@@ -23589,7 +23615,7 @@
       { const own0 = kept.find((x) => normCo(x) === normCo(admDraft.pol.owner)); // the admin company as the sheet writes it, else the sheet's ADMIN company
         if (own0) admDraft.pol.owner = own0; else if (c.admins && c.admins.length) { const a0 = kept.find((x) => normCo(x) === normCo(c.admins[0])); if (a0) admDraft.pol.owner = a0; } }
       renderAdmDraft();
-      out.textContent = `${names.length} compan${names.length === 1 ? 'y' : 'ies'} read from the sheet${c.name ? ` “${c.name}”` : ''} ${fmtTime(admDraft.coRead)}.${names.length > 300 ? ' The list keeps the first 300 for phones that are offline; phones that read the sheet see them all.' : ''} Tap Save and share the list.`;
+      out.textContent = `${names.length} compan${names.length === 1 ? 'y' : 'ies'} read from the sheet${c.name ? ` “${c.name}”` : ''} ${fmtTime(admDraft.coRead)}.${names.length > 300 ? ' The list keeps the first 300 for phones that are offline; phones that read the sheet see them all.' : ''} Tap Send to all phones.`;
       LOG.info('admin.companies', { n: names.length });
       return true;
     } catch (e) { out.textContent = `Could not reach the sheet: ${e.message}. ${admDraft.co.length ? 'The companies of the saved list are kept.' : ''}`; return false; }
@@ -23615,12 +23641,87 @@
   const admKeyOf = (g) => g.querySelector(':scope > h3').textContent.trim();
   function admFoldApply() {
     const F = S.admFold || {};
-    admGroups.forEach((g, i) => { const k = admKeyOf(g), open = k in F ? !!F[k] : i < 2; g.classList.toggle('shut', !open); g.querySelector(':scope > h3').setAttribute('aria-expanded', String(open)); });
+    admGroups.forEach((g) => { const k = admKeyOf(g), open = k in F ? !!F[k] : k === 'List name' || k === 'Companies and vendors'; g.classList.toggle('shut', !open); g.querySelector(':scope > h3').setAttribute('aria-expanded', String(open)); }); // (beta 7.59: open at first by name, not by place)
   }
-  const admOpenFor = (id) => { const g = $(id) && $(id).closest('#admMain > .group'); if (g) { g.classList.remove('shut'); g.querySelector(':scope > h3').setAttribute('aria-expanded', 'true'); } };
+  /** v2.28: the group of this element opens; (beta 7.59) on Admin home or a page: the page that holds it. */
+  const admOpenFor = (id) => admOpenEl($(id));
+  function admOpenEl(el) {
+    const g = el && el.closest('#admMain > .group'); if (!g) return;
+    if (admPg && admPg !== 'all' && g.dataset.admpg && admPg !== g.dataset.admpg) admShow(g.dataset.admpg);
+    g.classList.remove('shut'); g.querySelector(':scope > h3').setAttribute('aria-expanded', 'true');
+  }
+  /* ---- (beta 7.59, admin) Admin home (#admHome): six rows, each a page made of the groups of #admMain marked with its data-admpg (the
+     same elements, ids and handlers; nothing moved out of #admin); "All settings on one page" (#admAll): every group, folded as before.
+     Making a new list and the migration keep the one page. Send to all phones (#admSave) sits in a bar at the foot. ---- */
+  const ADM_PG = { people: 'People and invites', lists: 'Dropdown lists', look: 'Company look', rules: 'Field rules', approve: 'Approve a request', setup: 'Setup' };
+  let admPg = '', admLeaveOk = false; // '' (the one page: a new list, the migration, the PIN), 'home', a page of ADM_PG, or 'all'
+  function admShow(pg) {
+    admPg = pg || '';
+    const page = !!ADM_PG[admPg];
+    $('admin').classList.toggle('admpg', page || admPg === 'home');
+    $('admHome').hidden = admPg !== 'home';
+    document.querySelectorAll('#admMain > .group').forEach((g) => {
+      const off = admPg === 'home' || (page && g.dataset.admpg !== admPg); g.classList.toggle('pgoff', off);
+      if (page && !off) { g.classList.remove('shut'); const h = g.querySelector(':scope > h3'); if (h) h.setAttribute('aria-expanded', 'true'); }
+    });
+    if (!page) admFoldApply();
+    $('adminTitle').textContent = ADM_PG[admPg] || (admMode === 'create' || !S.team ? 'Create the company list' : 'Admin settings');
+    $('admHomeSub').textContent = S.team ? `${S.team.name} · list version ${S.team.rev}` : '';
+    $('admPgHint').hidden = admPg !== 'setup'; $('admPgHint').textContent = 'Rarely needed: once when setting up, or when something changes.';
+    const bd = $('admin').querySelector('.body'); if (bd) bd.scrollTop = 0;
+    admBarRender();
+    if (admPg) LOG.info('admin.page', admPg);
+  }
+  document.querySelectorAll('#admHome [data-admpg]').forEach((b) => b.addEventListener('click', () => admShow(b.dataset.admpg)));
+  $('admAll').addEventListener('click', () => admShow('all'));
+  /* What is not sent yet: each field changed since Admin settings opened (by the user: input or change), and what buttons change in the
+     draft (the companies read from the sheet, logos, the checklist, permissions, a new PIN). */
+  const ADM_NOCOUNT = new Set(['admPin', 'admPin2', 'admPermQ', 'admPermEmail', 'admPermOn', 'admNewCat', 'admReq', 'admInvKey', 'setDefCat', 'setDefItems', 'admTplTest']);
+  let admSnap = null, admTouched = new Set(), admDraft0 = null;
+  const admVal = (e) => (e.type === 'checkbox' || e.type === 'radio' ? String(e.checked) : String(e.value));
+  const admFields = () => [...document.querySelectorAll('#admMain input, #admMain textarea, #admMain select')].filter((e) => e.id && !ADM_NOCOUNT.has(e.id) && e.type !== 'file' && e.type !== 'search' && !e.closest('#admTeamBox'));
+  const admDraftParts = () => (admDraft ? [JSON.stringify(admDraft.co || []), JSON.stringify((admDraft.pol && admDraft.pol.logos) || {}), String((admDraft.pol && admDraft.pol.cefLogo) || ''), JSON.stringify((admDraft.pol && admDraft.pol.defects) || {})] : []);
+  function admSnapTake() {
+    admSnap = new Map(admFields().map((e) => [e, admVal(e)])); admTouched = new Set();
+    admDraft0 = admDraftParts(); if (S.team && admMode !== 'create' && admDraft) admDraft0[0] = JSON.stringify(S.team.co || []); // the companies: as the list has them
+  }
+  function admChanges() {
+    if (!admSnap || !admDraft) return 0;
+    let n = 0;
+    admTouched.forEach((e) => { if (admSnap.has(e) && admSnap.get(e) !== admVal(e)) n++; });
+    const now = admDraftParts(); now.forEach((x, i) => { if (admDraft0 && x !== admDraft0[i]) n++; });
+    if (admDraft.perm && admDraft.perm.touched) n++;
+    if (admDraft.newPin) n++;
+    return n;
+  }
+  function admBarRender() {
+    if (!admDraft) return;
+    const n = admChanges(), paged = admPg === 'home' || !!ADM_PG[admPg];
+    $('admBarText').textContent = paged || admPg === 'all' ? (n ? `${n} change${n === 1 ? '' : 's'} not sent yet` : `Every phone has version ${S.team ? S.team.rev : 0}.`) : '';
+    $('admSave').classList.toggle('primary', !paged || n > 0); $('admRev').hidden = paged;
+  }
+  let admBarT = 0; const admBarSoon = () => { clearTimeout(admBarT); admBarT = setTimeout(admBarRender, 60); };
+  ['input', 'change'].forEach((ev) => $('admMain').addEventListener(ev, (e) => { const x = e.target; if (x && x.id && admSnap && admSnap.has(x)) admTouched.add(x); admBarSoon(); }));
+  $('admMain').addEventListener('click', admBarSoon);
+  /** The phone's Back or the header's back arrow in Admin settings: a page goes back to Admin home; Admin home, and All settings on one page,
+      with changes not sent ask first (Send / Keep editing / Discard). true: handled (Admin settings stays open). */
+  function admBackStays() {
+    if ($('admin').hidden || !admDraft || admLeaveOk || $('admMain').hidden) return false;
+    if (ADM_PG[admPg]) { admShow('home'); return true; }
+    if ((admPg === 'home' || admPg === 'all') && admChanges() > 0) { admAskLeave(); return true; } // (the owner, 16 Dec: All settings on one page asks too)
+    return false;
+  }
+  async function admAskLeave() {
+    const n = admChanges();
+    const v = await ask(`Send your ${n} change${n === 1 ? '' : 's'} to all phones?`, 'They are not sent yet: every phone of the list gets them only once you send them.',
+      [{ label: 'Keep editing', value: 'keep' }, { label: 'Discard', value: 'discard' }, { label: 'Send', value: 'send', primary: true }]);
+    LOG.info('admin.leave', { n, v: v || 'keep' });
+    if (v === 'send') $('admSave').click();
+    else if (v === 'discard') { admLeaveOk = true; closeSheet(); }
+  }
   admGroups.forEach((g) => {
     const h = g.querySelector(':scope > h3'); h.classList.add('afold'); h.tabIndex = 0; h.setAttribute('role', 'button');
-    const tg = () => { S.admFold = { ...(S.admFold || {}), [admKeyOf(g)]: g.classList.contains('shut') }; persist(); admFoldApply(); };
+    const tg = () => { if (ADM_PG[admPg]) return; S.admFold = { ...(S.admFold || {}), [admKeyOf(g)]: g.classList.contains('shut') }; persist(); admFoldApply(); }; // (beta 7.59: a page's groups stay open)
     h.addEventListener('click', tg); h.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tg(); } });
   });
   admFoldApply();
@@ -23661,7 +23762,7 @@
     const f = e.target.files[0]; if (!f || !admDraft) return;
     const b64 = await logoJpeg(f);
     if (logoSide === 'cef') admDraft.pol.cefLogo = b64; else admDraft.pol.logos = { ...(admDraft.pol.logos || {}), [logoSide]: b64 }; renderLogoPick(); // (v2.44: + the CEF plans' client logo)
-    toast(`${logoSide === 'cef' ? 'Client (CEF plans)' : logoSide === 'left' ? 'Left' : 'Right'} logo set: tap Save and share the list`, 3500);
+    toast(`${logoSide === 'cef' ? 'Client (CEF plans)' : logoSide === 'left' ? 'Left' : 'Right'} logo set: tap Send to all phones`, 3500); admBarSoon();
   }, 'Logo not used'));
   $('admTest').addEventListener('click', async () => {
     const url = $('admUrl').value.trim(), key = $('admReadKey').value.trim();
@@ -23685,7 +23786,8 @@
     if (!cryptoOk()) return;
     admMode = mode;
     const create = mode === 'create' || !S.team, migrate = !create && !hasListKey(S.team);
-    $('adminTitle').textContent = create ? 'Create the company list' : 'Administration';
+    $('adminTitle').textContent = create ? 'Create the company list' : 'Admin settings'; // (beta 7.59: was Administration)
+    admLeaveOk = false; admSnap = null; admShow('');
     $('admPin').value = ''; $('admPin2').value = ''; $('admPin2').hidden = !(create || migrate);
     $('admLockTitle').textContent = create || migrate ? 'Set the admin PIN' : 'Admin PIN';
     $('admLockHint').textContent = create ? 'Staff of the admin company enter this PIN once to become admins and inspectors. Keep it inside the admin company; it can be changed later.'
@@ -23757,6 +23859,7 @@
     $('admChangePin').hidden = create || admDraft.newKey;
     admDraft.perm = permDraft(); $('admPermEmail').value = ''; $('admPermQ').value = ''; renderAdmPerm(); // (beta 7.16, Permissions) User permissions (the sheet's tab as read now: admReadCompanies)
     $('admMain').hidden = false; renderAdmDraft();
+    admSnapTake(); admShow(!create && !admDraft.newKey ? 'home' : ''); // (beta 7.59, admin) Admin home; a new list and the migration: the one page
   }
   /** Reads the policy fields back into the draft (called on Save). */
   function readPolDraft() {
@@ -23837,6 +23940,7 @@
     const own = $('admOwner'), cur = admDraft.pol.owner || own.value || ''; // v2.23: the draft's admin company (the sheet's spelling) first
     own.innerHTML = '<option value="">Not set: every user may manage, add and verify</option>' + admDraft.co.map((c) => `<option${c === cur ? ' selected' : ''}>${C.xmlEsc(c)}</option>`).join('');
     if (cur && !admDraft.co.includes(cur)) own.value = '';
+    admBarSoon(); // (beta 7.59)
     $('admRev').textContent = admDraft.rev ? `Saving makes version ${admDraft.rev + 1}${admDraft.newPin ? ' with the new admin PIN' : ''}. Phones that have version ${admDraft.rev} take it ${admDraft.src && S.onlineAdminKey ? 'from the online sheet by themselves' : 'with the join link or QR code'}.` : 'Saving makes version 1 of a new list.';
   }
   $('admChangePin').addEventListener('click', async () => {
@@ -23844,7 +23948,7 @@
     if (!/^\d{4,8}$/.test(p1)) { toast('The PIN is 4 to 8 digits'); return; }
     const p2 = await askPin('Repeat the new PIN', ''); if (p2 == null) return;
     if (p1 !== p2) { toast('The two PINs do not match'); return; }
-    admDraft.newPin = p1; renderAdmDraft(); toast('The new PIN takes effect when you save and share the list', 4000);
+    admDraft.newPin = p1; renderAdmDraft(); toast('The new PIN takes effect when you send the list to all phones', 4000);
   });
   $('admSave').addEventListener('click', async () => {
     admDraft.name = $('admName').value.trim().replace(/\s+/g, ' ').slice(0, 80);
@@ -23900,7 +24004,7 @@
       cloudSync(true);
     } else if (S.team.src) { pushPacksToSheet(S.team.src.url, P.packs || []).then(() => (S.onlineAdminKey && permPay ? (S.permPend = { url: S.team.src.url, ...permPay }, persist()) : null)).then(() => pushListToSheet(S.team.src.url)).finally(() => cloudSync(true)); } // ((beta 7.16, Permissions) offline: sent at the next sync)
     if (viaSheet) { // v2.28: the online sheet carries the list: no join QR code after Save; invites are made per company
-      const go = await ask(`Version ${S.team.rev} saved`, `Phones that joined get it from the online sheet by themselves.${admDraft.newPin ? ' Admins must enter the new PIN after taking it.' : ''}\n\nTo add users, make an invite for their company: Settings → company list → Invite a vendor (admin staff: Invite admin staff)${pol().owner ? ', or Administration → Invite a company\u2019s users (company keys)' : ''}.`,
+      const go = await ask(`Version ${S.team.rev} saved`, `Phones that joined get it from the online sheet by themselves.${admDraft.newPin ? ' Admins must enter the new PIN after taking it.' : ''}\n\nTo add users, make an invite for their company: Settings → company list → Invite a vendor (admin staff: Invite admin staff)${pol().owner ? ', or Admin settings › Setup → Invite a company\u2019s users (company keys)' : ''}.`,
         [{ label: 'OK', value: false }, { label: 'Make an invite', value: true, primary: true }]);
       if (go) $(!$('inviteVendor').hidden ? 'inviteVendor' : 'teamShare').click(); // v2.42
       return;
@@ -24143,7 +24247,7 @@
     $('packSource').textContent = packIndexErr || (listPacks || sheetPacks ? `Map packs from the admin${S.team ? ` (list “${S.team.name}” v${S.team.rev}${sheetPacks ? ` · online sheet read ${fmtTime(S.cloud.at)}` : ''})` : ''}. Tap Refresh list for new ones.`
       : S.team ? 'No map packs from the admin yet. Tap Refresh list later, or ask your admin.' : 'Map packs: import a file from this phone, or add a Google Drive link.');
     $('packLinkBox').hidden = true; // v2.41: no Google Drive links typed on the phone (map packs come from the admin, or Import a pack file)
-    if (own && S.team) $('packLinkHint').textContent = 'Links added here stay on this phone. To give a pack to everyone: Settings → Administration → Offline map packs.';
+    if (own && S.team) $('packLinkHint').textContent = 'Links added here stay on this phone. To give a pack to everyone: Settings → Admin settings › Setup → Offline map packs.';
     if (!items.length) list.innerHTML = '<p class="hint" style="margin:0">No map packs yet.</p>';
     // beta 3.7: two groups, the map packs (the map with no signal) and the road packs (for the plan drawings); in each, the packs on
     //           this phone first
@@ -29191,7 +29295,7 @@
   }
   function ppxRefresh() { if (!$('photoPane').hidden) { if (ppxFor === S.project && deskOn()) ppxOpen(); else ppxClose(); } }
   $('photosBtn').addEventListener('click', () => ($('photoPane').hidden ? ppxOpen() : ppxClose())); $('ppxClose').addEventListener('click', ppxClose);
-  window.__polecam = { photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
+  window.__polecam = { admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, /* ((beta 7.59, admin) tests: Admin home and its pages) */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
     /* v2.42.17 */ edTab: (k, f) => goEdTab(k, f), edTabs: () => edTabList(), edCur: () => (edTabsOn() ? edTab : ''), edMissing: () => edMissing().map((x) => `${x.req ? '!' : ''}${x.tab}:${x.k}`), edShow: (sel) => { const el = document.querySelector(sel), g = el && el.closest('#editor .edbody>[data-pane]'); if (g && edTabsOn()) goEdTab(g.dataset.pane); return !!g; }, /* v2.42.16 */ boqTable: () => boqTable(projPoints(), null), routeStats: () => { const R = routeModel(); updateRouteBar(R); return $('rbStats').textContent; }, get points() { return points; }, get S() { return S; }, drwSeq: () => (drw ? { n: drw.seq.size, max: Math.max(0, ...drw.seq.values()) } : null), get map() { return map; }, get pinMap() { return pinMap; }, get drw() { return drw; }, planRoads, get lastQr() { return lastQrText; }, get lastQrLink() { return qrLink; }, get lastQrFull() { return qrAlt ? qrAlt.full : qrLink; }, shortJoin, linkFromNative, openEditor, addEdPhoto, exportPhoto, showExport: (sel) => showExport(String(sel).replace(/^#/, '')), tilesFor, vicinityJpeg, vicinityFromRoads, closeDb: async () => (await idb()).close(), nativeWrite, grabGuideCrop, prepForOcr, ocrRun,
     packShare, unpackShare, importTeamText, readIdFrom, stackToLine, readStrip, checkQuality, makeStoredImages, poleTypes, LOG, selfTest, logReport,
     surveyQty, buildPmtiles, pmTileId, areaTiles, regionAt, regionSuggest, pmBuildUrls, PackSource, /* every pack at once */ packPicture, vicinityFromPack, roadsFromRoadPacks, adminFromRoadPacks, shownPacks, routeAdvice: () => routeAdvice(routeModel()), /* 2.44.7 */ risers: () => { routeModel(); return [...(riserAutoIds || [])]; }, renderPoles, persist, cloudSync: (f) => cloudSync(f), renderSig, // v2.42.12
