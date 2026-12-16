@@ -113,7 +113,7 @@
     var h = '<div class="dlg wide" role="dialog" aria-label="The A3 sheets"><button class="x" type="button" data-ov="close" aria-label="Close">✕</button><h2>The A3 sheets</h2>' + sheetCount(all) + '<p class="lead">As they print: ' + all.length + ' sheet' + (all.length > 1 ? 's' : '') + ' from the drawings as edited (moved, sized, coloured, hidden), the title block on each. The same sheets go into the PDF and the DXF.</p>' +
       '<div class="sheets"><div class="shlist" role="group" aria-label="Sheets">' + all.map(function (sh, j) { return '<button type="button" data-sh="' + j + '" aria-pressed="' + (j === i) + '">' + esc(sheetLabel(sh, j, all)) + '</button>'; }).join('') + '</div><div class="shview" id="shView">' + SP.toSVG(all[i]) + '</div></div>' +
       '<div class="btnrow"><span style="flex:1"></span><button type="button" class="btn" data-ex="dxf">Export DXF</button><button type="button" class="btn primary" data-ex="pdf">Export PDF</button></div></div>';
-    overlay(h);
+    overlay(h); if (SP.logoInto) SP.logoInto($('shView'), all[i]); /* ((beta 7.59) the Company logo's picture in its title block) */
   }
   function fileBase() { var t = ST.model.title || {}; return String(t.dwgNo || 'SPL').replace(/[^A-Za-z0-9_-]+/g, '_') + '_' + (ST.set.stage === 'built' ? 'AS-BUILT' : 'AS-PLAN') + '_splicing_details'; }
   /* the app's own save and share (the website's Send panel, the phone's share sheet), with who exported it */
@@ -136,20 +136,21 @@
     var all = C.sheetsAll(), base = fileBase(), t = ST.model.title || {}, meta = { title: (t.site || 'Splicing details') + ' · splicing details' }, job = null, nS = all.length + ' A3 sheet' + (all.length > 1 ? 's' : '');
     try {
       if (kind === 'pdf') job = [base + '.pdf', SP.toPDF(all, meta), 'pdf', nS];
-      else if (kind === 'dxf') job = [base + '.dxf', SP.toDXF(all), 'dxf', nS];
+      /* (beta 7.59, the owner: "Picture file next to DXF") with the Company logo, a ZIP: the DXF and the logo's picture file its IMAGE links to */
+      else if (kind === 'dxf') { var df = SP.dxfFiles(all, base); job = df.length > 1 ? [base + '.zip', SP.zip(df), 'zip', nS + ' (DXF and ' + df[1].name + ')', 'Unzip it into one folder: the DXF shows the logo from ' + df[1].name + ' next to it'] : [base + '.dxf', df[0].data, 'dxf', nS]; }
       else if (kind === 'ftp') { var rows = C.PIPE.ftpOut(ST.ctx); job = [ftpBase() + '.csv', C.PIPE.ftpCsv(rows), 'csv', 'the FTP, ' + rows.length + ' port' + (rows.length === 1 ? '' : 's')]; }
       else if (kind === 'ftppdf') { var fs = SP.build(ST.model, ['ftp']).sheets; if (!fs.length) { toast('No ODF or dummy NAP port to list yet', 'bad'); return; } job = [ftpBase() + '.pdf', SP.toPDF(fs, { title: (t.site || 'Splicing details') + ' · fiber termination plan' }), 'pdf', 'the FTP, ' + fs.length + ' A3 sheet' + (fs.length > 1 ? 's' : '')]; }
-      else job = [base + '.zip', SP.zip([{ name: base + '.pdf', data: SP.toPDF(all, meta) }, { name: base + '.dxf', data: SP.toDXF(all) }]), 'zip', nS];
+      else { var zf = SP.dxfFiles(all, base); job = [base + '.zip', SP.zip([{ name: base + '.pdf', data: SP.toPDF(all, meta) }].concat(zf)), 'zip', nS, zf.length > 1 ? 'Unzip it into one folder: the DXF shows the logo from ' + zf[1].name + ' next to it' : '']; }
     } catch (e) { toast('The export did not work here: ' + e.message, 'bad'); return; }
-    deliver(job[0], job[1], job[2]).then(function (ok) { if (ok) toast('Exported ' + job[3] + ': ' + job[0]); });
+    deliver(job[0], job[1], job[2]).then(function (ok) { if (ok) toast('Exported ' + job[3] + ': ' + job[0] + (job[4] ? ' · ' + job[4] : '')); });
   }
   function openExport() {
-    var all = C.sheetsAll(), un = (ST.ctx.unnamed || []).length, left = P().counts();
+    var all = C.sheetsAll(), un = (ST.ctx.unnamed || []).length, left = P().counts(), lg = SP.logoIn ? SP.logoIn(all) : null;
     var h = '<div class="dlg" role="dialog" aria-label="Export"><button class="x" type="button" data-ov="close" aria-label="Close">✕</button><h2>Export</h2>' + sheetCount(all) + '<p class="lead">' + all.length + ' A3 sheet' + (all.length > 1 ? 's' : '') + ' (single line, detailed' + (all.some(function (s) { return s.keymap; }) ? ', key map and grid' : '') + '), with every change by hand. ' + (ST.viewOnly ? 'View only: exported as it is.' : 'An export locks the fibers it shows (Undo unlocks them).') + '</p>' +
       (left.bad.length + left.todo.length ? '<div class="msg info">Still to answer or fix: ' + (left.bad.length + left.todo.length) + '. What is not answered prints as TO BE CONFIRMED.</div>' : '<div class="msg ok">Everything is answered.</div>') + (un ? '<div class="msg info">' + un + ' cable ID' + (un > 1 ? 's print' : ' prints') + ' TBF.</div>' : '') +
       '<button type="button" class="item" data-ex="pdf"><span class="ic">PDF</span><span class="tx"><b>PDF</b><small>A3 landscape, one page per sheet</small></span><span class="go">⤓</span></button>' +
-      '<button type="button" class="item" data-ex="dxf"><span class="ic">DXF</span><span class="tx"><b>DXF (R12)</b><small>The sheets side by side, 1 unit = 1 mm, the app\'s layers</small></span><span class="go">⤓</span></button>' +
-      '<button type="button" class="item" data-ex="zip"><span class="ic">ZIP</span><span class="tx"><b>Both, in one ZIP</b><small>PDF and DXF</small></span><span class="go">⤓</span></button>' +
+      '<button type="button" class="item" data-ex="dxf"><span class="ic">DXF</span><span class="tx"><b>DXF (AutoCAD 2000)</b><small>' + (lg ? 'A ZIP: the DXF and ' + SP.logoName(lg) + ', its logo. Keep the two in one folder' : 'The sheets side by side, 1 unit = 1 mm, the app\'s layers') + '</small></span><span class="go">⤓</span></button>' +
+      '<button type="button" class="item" data-ex="zip"><span class="ic">ZIP</span><span class="tx"><b>Both, in one ZIP</b><small>PDF and DXF' + (lg ? ', and the logo\'s picture file for the DXF' : '') + '</small></span><span class="go">⤓</span></button>' +
       '<div class="sec">FTP <small>fiber termination plan</small></div>' +
       '<button type="button" class="item" data-ex="ftp"><span class="ic">CSV</span><span class="tx"><b>FTP as CSV</b><small>A row per ODF / dummy NAP port: its fiber, cable, far end, state and readings (opens in a spreadsheet)</small></span><span class="go">⤓</span></button>' +
       '<button type="button" class="item" data-ex="ftppdf"><span class="ic">FTP</span><span class="tx"><b>FTP as PDF</b><small>The same rows as A3 table sheets</small></span><span class="go">⤓</span></button>' +
@@ -206,7 +207,7 @@
     if (g('data-ttl')) { T().ttlSave(); return; }
     if (g('data-info')) { if (g('data-info') === 'edit') setMode('edit'); else S().openKey(ST.sel[0]); return; }
     if (g('data-a') && (el.closest('#tb') || el.closest('#viewChip'))) { T().tbAct(g('data-a'), g('data-v')); return; }
-    if (g('data-sh') != null) { var i = +g('data-sh'); $('shView').innerHTML = SP.toSVG(ST.shAll[i]); document.querySelectorAll('[data-sh]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === el)); }); return; }
+    if (g('data-sh') != null) { var i = +g('data-sh'); $('shView').innerHTML = SP.toSVG(ST.shAll[i]); if (SP.logoInto) SP.logoInto($('shView'), ST.shAll[i]); document.querySelectorAll('[data-sh]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === el)); }); return; }
     if (g('data-ex')) { if (g('data-ex') === 'sheets') openSheets(0); else exportAs(g('data-ex')); return; }
     if (g('data-detone')) { var d1 = g('data-detone') === '1', inSh = !!el.closest('[aria-label="The A3 sheets"]'); if (d1 !== !!ST.set.detOne) C.change(d1 ? 'Detailed on one sheet' : 'Detailed readable', function () { ST.set = Object.assign({}, ST.set, { detOne: d1 }); }, { say: d1 ? 'The detailed drawing on one sheet, its words smaller' : 'The detailed drawing readable: its smallest words 1.8 mm on paper' }); if (inSh) openSheets(0); else openExport(); return; }
     if (g('data-el')) { P().elAct(g('data-el'), g('data-v')); return; } /* (stage 33, item 101) an element's page */
@@ -461,6 +462,7 @@
     Promise.resolve(H.init()).then(function (d) {
       if (!d || !d.project) { none(); return; }
       var s2 = d.saved2 && typeof d.saved2 === 'object' && d.saved2.A ? d.saved2 : null, s1 = !s2 && d.saved && d.saved.A ? { A: d.saved.A, tube: d.saved.tube } : null, o = { stage: d.stage, viewOnly: d.viewOnly };
+      ST.logo = SP.logo ? SP.logo(d.logo) : null; /* ((beta 7.59) the Company logo for the title block, read (a PNG or a JPEG only); none: the company name) */
       try { C.openProject(C.AK.fromApp(d.project), s2 || s1, o); }
       catch (e) { /* work this page cannot draw: the project afresh rather than a blank page (the app keeps the saved work until a change) */
         C.openProject(C.AK.fromApp(d.project), null, o); toast('Your saved splicing could not be shown, so this starts afresh. It is kept until you change something.', 'bad'); }

@@ -301,6 +301,7 @@
     for (const p of prims) {
       if (p.k === 'pl' || p.k === 'fl') p.pts.forEach(q => add(q[0], q[1]));
       else if (p.k === 'ci') { add(p.c[0] - p.r, p.c[1] - p.r); add(p.c[0] + p.r, p.c[1] + p.r); }
+      else if (p.k === 'im') { add(p.box[0], p.box[1]); add(p.box[2], p.box[3]); } /* (beta 7.59) a picture: its box */
       else if (p.k === 'tx') {
         const w = txW(p), r = p.rot * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), a = p.al === 'c' ? -w / 2 : p.al === 'r' ? -w : 0;
         for (const [u, v] of [[a, -0.25 * p.h], [a + w, -0.25 * p.h], [a, 1.05 * p.h], [a + w, 1.05 * p.h]]) add(p.p[0] + u * c - v * s, p.p[1] + u * s + v * c);
@@ -313,6 +314,7 @@
     return prims.map(p => {
       const o = Object.assign({}, p);
       if (p.pts) o.pts = p.pts.map(P); if (p.c) { o.c = P(p.c); o.r = p.r * k; } if (p.k === 'tx') { o.p = P(p.p); o.h = p.h * k; }
+      if (p.box) { const a = P([p.box[0], p.box[1]]), b = P([p.box[2], p.box[3]]); o.box = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; } /* (beta 7.59) a picture */
       if (p.lw) o.lw = Math.max(0.1, p.lw * Math.min(1, k * 1.25));
       else if (!slimOff && k < 1 && LW_OLD[p.lay] != null && p.k !== 'tx') o.lw = Math.max(0.03, LAYERS[p.lay][2] * k); /* [E18] */
       return o;
@@ -321,11 +323,58 @@
   /* a block: its primitives moved so that its top left corner is at 0, 0 (it reaches down to -h) */
   function block(G, title) { const b = primBox(G.p); if (!isFinite(b[0])) return null; return { w: b[2] - b[0], h: b[3] - b[1], prims: xf(G.p, 1, -b[0], -b[3]), title }; }
 
+  /* ---------- (beta 7.59, the owner: "can you add a Vendor or Contractor Logo to splicing details on the PDF and dxf lower left? make this logo be
+     viewed, upload and replace on the settings?" and "Same Company logo") the Company logo in the title block's left cell, where the company's name
+     is printed without one. It is the logo the plan drawings and the CEF plan sheets print (the app's logoFor: Settings › Exports and files ›
+     Company logo), given by the app as model.logo: { type: 'image/png' | 'image/jpeg', data: the picture file in base64, jpg: a PNG's picture as a
+     JPEG on white, in base64, for the PDF }. Read here (logo): a PNG or a JPEG only, known by its own first bytes, its size in pixels from its own
+     header; anything else (or a PNG with no JPEG for the PDF): no logo, and the name prints as before. A picture is a primitive of its own
+     ({ k: 'im', box: [x0, y0, x1, y1], im: the logo }): on the screen an <image> given its picture by setAttribute (logoInto), in the PDF the
+     JPEG (DCTDecode), in the DXF an IMAGE that links to the picture file kept next to it (logoName, dxfFiles) ---------- */
+  const LOGO_OK = Object.freeze({}), B64 = /^[A-Za-z0-9+/]+={0,2}$/;
+  const b64Bytes = s => { const t = typeof atob === 'function' ? atob(s) : Buffer.from(s, 'base64').toString('latin1'), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u; };
+  /* a picture's kind and size from its own bytes: { kind: 'png' | 'jpg', w, h, nc (a JPEG's colour channels: 1, 3 or 4), adobe (Adobe's CMYK, inverted) }, or null */
+  function imgHead(u) {
+    if (!u || u.length < 24) return null;
+    if ([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A].every((b, i) => u[i] === b)) { const r = i => ((u[i] << 24) | (u[i + 1] << 16) | (u[i + 2] << 8) | u[i + 3]) >>> 0, w = r(16), h = r(20); return w > 0 && h > 0 ? { kind: 'png', w, h } : null; }
+    if (u[0] !== 0xFF || u[1] !== 0xD8) return null;
+    let i = 2, adobe = false;
+    while (i + 4 <= u.length) {
+      if (u[i] !== 0xFF) return null; const m = u[i + 1]; if (m === 0xFF) { i++; continue; }
+      if (m === 0x01 || (m >= 0xD0 && m <= 0xD8)) { i += 2; continue; }
+      if (m === 0xD9 || m === 0xDA) return null; /* (its end, or its picture's data, before its size) */
+      const len = (u[i + 2] << 8) | u[i + 3]; if (len < 2) return null;
+      if (m === 0xEE && len >= 7 && String.fromCharCode(u[i + 4], u[i + 5], u[i + 6], u[i + 7], u[i + 8]) === 'Adobe') adobe = true;
+      if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) { if (i + 10 > u.length || u[i + 4] !== 8) return null; const h = (u[i + 5] << 8) | u[i + 6], w = (u[i + 7] << 8) | u[i + 8], nc = u[i + 9]; return w > 0 && h > 0 && (nc === 1 || nc === 3 || nc === 4) ? { kind: 'jpg', w, h, nc, adobe } : null; }
+      i += 2 + len;
+    }
+    return null;
+  }
+  const b64Head = s => { s = String(s == null ? '' : s); if (!s || s.length % 4 || !B64.test(s)) return null; try { const u = b64Bytes(s), h = imgHead(u); return h ? { u, h } : null; } catch (e) { return null; } };
+  /* the app's logo, read: { ok, type, ext ('png' | 'jpg'), data, bytes, px, py, jpg (the PDF's JPEG), jw, jh, jnc, jinv }, or null (none, or not a picture this takes) */
+  function logo(L) {
+    if (!L || typeof L !== 'object') return null; if (L.ok === LOGO_OK) return L;
+    const type = String(L.type || '').toLowerCase(), a = (type === 'image/png' || type === 'image/jpeg') ? b64Head(L.data) : null;
+    if (!a || (a.h.kind === 'png') !== (type === 'image/png')) return null;
+    const j = a.h.kind === 'jpg' ? a : b64Head(L.jpg); if (!j || j.h.kind !== 'jpg') return null;
+    return Object.freeze({ ok: LOGO_OK, type, ext: a.h.kind, data: String(L.data), bytes: a.u, px: a.h.w, py: a.h.h, jpg: j.u, jw: j.h.w, jh: j.h.h, jnc: j.h.nc, jinv: !!j.h.adobe });
+  }
+  /* the picture file's name next to the DXF (the plan drawings' name for it) */
+  const logoName = L => 'COMPANY_LOGO.' + (L && L.ext === 'jpg' ? 'jpg' : 'png');
+  const logoIn = sheets => { for (const sh of sheets || []) for (const p of sh.prims || []) if (p.k === 'im' && p.im && p.im.ok === LOGO_OK) return p.im; return null; };
+  /* the screen: the <image>s of a sheet drawn by toSVG (in el) given their picture, by setAttribute (its address made here from the logo read) */
+  function logoInto(el, sheet) {
+    if (!el || !el.querySelectorAll || !sheet) return 0; const P = (sheet.prims || []).filter(p => p.k === 'im' && p.im && p.im.ok === LOGO_OK); let n = 0;
+    el.querySelectorAll('image[data-im]').forEach(nd => { const p = P[+nd.getAttribute('data-im')]; if (!p) return; const u = 'data:' + p.im.type + ';base64,' + p.im.data;
+      nd.setAttribute('href', u); try { nd.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', u); } catch (e) { /* (href alone) */ } n++; });
+    return n;
+  }
+
   /* ---------- sheets: A3 landscape, frame, heading and title block ---------- */
   const SH = { W: 420, H: 297, M: 10, TB: 36 };
   const AREA = { x0: 16, y0: SH.M + SH.TB + 6, x1: SH.W - 16, y1: SH.H - SH.M - 14 };
   const projLine = t => [t.project, t.planId, t.site].map(s => String(s || '').trim()).filter(Boolean).join('_').toUpperCase() || 'PROJECT NAME_PLAN ID_SITENAME';
-  function frame(G, t, head, n, N) {
+  function frame(G, t, head, n, N, lg) {
     const { W, H, M, TB } = SH, y0 = M, y1 = M + TB;
     G.rect(M, M, W - 2 * M, H - 2 * M, 'FRAME');
     G.tx(M + 6, H - M - 9, head, 5.2, 'TITLE', { bold: true });
@@ -333,7 +382,9 @@
     G.ln(M, y1, W - M, y1, 'FRAME'); G.ln(M, y0 + 6, W - M, y0 + 6, 'TITLE');
     G.tx(M + 3, y0 + 2.2, String(t.note || 'THIS DRAWING IS FOR THE PROJECT TEAM ONLY. DO NOT SHARE OUTSIDE THE PROJECT.').toUpperCase(), 2, 'TITLE');
     const xL = M + 56; G.ln(xL, y0 + 6, xL, y1, 'TITLE');
-    G.tx((M + xL) / 2, y0 + 6 + 15, t.company ? String(t.company).toUpperCase() : '[COMPANY LOGO]', 3, t.company ? 'TITLE' : 'NOTE', { al: 'c', va: 'm', bold: true });
+    /* (beta 7.59) the Company logo (lg: logo()) in the cell, its shape kept, in its middle, 2 mm clear of its lines; none: the company's name (none: the placeholder) */
+    if (lg) { const s = Math.min((xL - M - 4) / lg.px, (y1 - y0 - 6 - 4) / lg.py), w = lg.px * s, h = lg.py * s, cx = (M + xL) / 2, cy = (y0 + 6 + y1) / 2; G.put({ k: 'im', box: [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], lay: 'TITLE', col: null, im: lg }); }
+    else G.tx((M + xL) / 2, y0 + 6 + 15, t.company ? String(t.company).toUpperCase() : '[COMPANY LOGO]', 3, t.company ? 'TITLE' : 'NOTE', { al: 'c', va: 'm', bold: true });
     const xT = xL + 182, cx = (xL + xT) / 2; G.ln(xT, y0 + 6, xT, y1, 'TITLE');
     G.tx(cx, y1 - 7, head, 4, 'TITLE', { al: 'c', bold: true });
     G.tx(cx, y1 - 12.6, projLine(t), 2.8, 'TITLE', { al: 'c', bold: true });
@@ -391,10 +442,10 @@
     return out;
   }
   function sheetsOf(pages, head, extra) { return pages.map(prims => ({ head, prims: prims.concat(extra ? extra() : []) })); }
-  function finishSheets(list, title) {
+  function finishSheets(list, title, lg) {
     const N = list.length;
     return list.map((sh, i) => {
-      const G = new Gfx(); frame(G, title || {}, sh.head, i + 1, N); G.p.forEach(q => { q.part = 'title'; }); /* (demo) the frame and title block: one part */
+      const G = new Gfx(); frame(G, title || {}, sh.head, i + 1, N, lg); G.p.forEach(q => { q.part = 'title'; }); /* (demo) the frame and title block: one part */
       const n = G.p.length, out = { name: sh.head + ' ' + (i + 1), head: sh.head, prims: G.p.concat(sh.prims) }; if (sh.vw) out.vw = sh.vw;
       /* label: a short name for a list of sheets; cells: tap targets ({name, box} in sheet mm) that open the sheet of that grid cell;
          the key map and a grid sheet (cell: its name) also have area (the drawing area), view (model to sheet: x * k + dx, y * k + dy)
@@ -3765,7 +3816,7 @@
     /* the SLD sheets' names for a sheet list (the detailed ones are named where they are made) */
     const nSld = list.filter(sh => !sh.label).length; let k = 0;
     list.forEach(sh => { if (!sh.label) sh.label = 'Single line' + (nSld > 1 ? ' ' + ++k : ''); });
-    const sheets = finishSheets(list, model.title);
+    const sheets = finishSheets(list, model.title, logo(model.logo)); /* (beta 7.59) the Company logo, from the app */
     sheets.forEach((sh, i) => { let E2 = sh.vw === 'det' ? ED.det : ED.sld; if (E2 && list[i] && list[i].msDone) E2 = E2.title ? { title: E2.title } : null; if (E2) sh.prims = applyEdits(sh.prims, E2, 'sheet', kindOf); }); /* [E2] the legend, the connections, the title block ([E44] a frame's sheet: the title block's only) */
     if (slimOff) sheets.forEach(sh => sh.prims.forEach(p => { if (!p.lw && LW_OLD[p.lay] != null && p.k !== 'tx') p.lw = LW_OLD[p.lay]; })); /* [E18] the weights as before */
     slimOff = false;
@@ -3998,7 +4049,7 @@
     /* [E56] the groups with an edit of their own (the whole of a point's words): each one's box */
     const GB = new Map(); prims.forEach(q => { if (q.grp && want(q.grp) && E[q.grp]) { if (!GB.has(q.grp)) GB.set(q.grp, []); GB.get(q.grp).push(q); } }); GB.forEach((L, g) => GB.set(g, primBox(L)));
     const mkT = (c, sc, rot, d) => { const r = rot * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r); return pt => { const x = (pt[0] - c[0]) * sc, y = (pt[1] - c[1]) * sc; return [c[0] + x * cs - y * sn + d[0], c[1] + x * sn + y * cs + d[1]]; }; };
-    const xfm = (q, T, sc, rot) => { if (q.pts) q.pts = q.pts.map(T); if (q.c) { q.c = T(q.c); q.r = q.r * sc; } if (q.k === 'tx') { q.p = T(q.p); q.h = q.h * sc; q.rot = (q.rot || 0) + rot; } };
+    const xfm = (q, T, sc, rot) => { if (q.pts) q.pts = q.pts.map(T); if (q.c) { q.c = T(q.c); q.r = q.r * sc; } if (q.k === 'tx') { q.p = T(q.p); q.h = q.h * sc; q.rot = (q.rot || 0) + rot; } if (q.box) { const a = T([q.box[0], q.box[1]]), b = T([q.box[2], q.box[3]]); q.box = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; } }; /* ((beta 7.59) a picture: its box, upright) */
     /* each part's move (its own, plus the symbol it follows) */
     const mv = new Map(), add = (k, d) => { const m = mv.get(k) || [0, 0]; mv.set(k, [m[0] + d[0], m[1] + d[1]]); };
     const syms = [];
@@ -4130,7 +4181,7 @@
   /* opts.hit (mm): under each tap target, invisible lines that wide and boxes behind its words, so a finger finds it */
   function toSVG(sheet, opts) {
     const H = SH.H, f = v => Math.round(v * 100) / 100, o = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SH.W} ${H}" font-family="Helvetica, Arial, sans-serif"><rect width="${SH.W}" height="${H}" fill="#ffffff"/>`];
-    const hit = Math.max(0, +(opts && opts.hit) || 0); let cur = null;
+    const hit = Math.max(0, +(opts && opts.hit) || 0); let cur = null, nIm = 0;
     for (const p of sheet.prims) {
       const c = rgbOf(p), ref = p.ref || null;
       if (ref !== cur) { if (cur) o.push('</g>'); if (ref) o.push(`<g data-ref="${esc(ref)}">`); cur = ref; }
@@ -4142,6 +4193,7 @@
       else if (p.k === 'fl') o.push(`<polygon points="${p.pts.map(q => f(q[0]) + ',' + f(H - q[1])).join(' ')}" fill="${c}"/>`);
       else if (p.k === 'ci') o.push(`<circle cx="${f(p.c[0])}" cy="${f(H - p.c[1])}" r="${f(p.r)}" fill="${p.fill ? c : 'none'}" stroke="${c}" stroke-width="${f(Math.max(0.12, lwOf(p)))}"/>`);
       else if (p.k === 'tx') o.push(txSVG(p, H, c, f, esc));
+      else if (p.k === 'im' && p.im && p.im.ok === LOGO_OK) o.push(`<image data-im="${nIm++}" x="${f(p.box[0])}" y="${f(H - p.box[3])}" width="${f(p.box[2] - p.box[0])}" height="${f(p.box[3] - p.box[1])}" preserveAspectRatio="xMidYMid meet"/>`); /* ((beta 7.59) the logo: its picture given by logoInto) */
     }
     if (cur) o.push('</g>');
     /* the grid cells (key map, locator, match lines): see-through tap targets on top */
@@ -4171,12 +4223,17 @@
     /* (stage 37, item 138) the other fonts a text's format uses, as the As-Plan's PDF names them (dxfpdf.js fontRes): in the PDF only when used */
     const fx = {}; sheets.forEach(sh => sh.prims.forEach(p => { if (p.k !== 'tx') return; const r = pdfFont(p); if (r !== 'F1' && r !== 'F2' && !fx[r]) fx[r] = add(`<< /Type /Font /Subtype /Type1 /BaseFont /${PDF_FONTS[r]} /Encoding /WinAnsiEncoding >>`); }));
     const fres = Object.keys(fx).map(r => ` /${r} ${fx[r]} 0 R`).join('');
+    /* (beta 7.59) the logo: its JPEG once in the file (an image XObject, DCTDecode), drawn in its box on each sheet */
+    const XO = new Map(), bin = u => { let t = ''; for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return t; };
+    const imOf = L => { let x = XO.get(L); if (x) return x; const cs = L.jnc === 1 ? '/DeviceGray' : L.jnc === 4 ? '/DeviceCMYK' : '/DeviceRGB', dec = L.jnc === 4 && L.jinv ? ' /Decode [1 0 1 0 1 0 1 0]' : '';
+      x = { nm: 'Im' + (XO.size + 1), o: add(`<< /Type /XObject /Subtype /Image /Width ${L.jw} /Height ${L.jh} /ColorSpace ${cs} /BitsPerComponent 8${dec} /Filter /DCTDecode /Length ${L.jpg.length} >>\nstream\n${bin(L.jpg)}\nendstream`) }; XO.set(L, x); return x; };
     const kids = [];
     for (const sh of sheets) {
-      const c = [`${n(K)} 0 0 ${n(K)} 0 0 cm 1 J 1 j`];
+      const c = [`${n(K)} 0 0 ${n(K)} 0 0 cm 1 J 1 j`], xo = new Map();
       for (const p of sh.prims) {
         const col = rgbOf(p);
-        if (p.k === 'pl') { c.push(`${rgb(col)} RG ${n(Math.max(LW_OLD[p.lay] != null ? 0.03 : 0.1, lwOf(p)))} w ${dashOf(p) ? '[2.6 1.3] 0 d' : '[] 0 d'} ${p.pts.map((q, i) => n(q[0]) + ' ' + n(q[1]) + (i ? ' l' : ' m')).join(' ')} ${p.close ? 's' : 'S'}`); }
+        if (p.k === 'im') { if (p.im && p.im.ok === LOGO_OK) { const x = imOf(p.im), b = p.box; xo.set(x.nm, x.o); c.push(`q ${n(b[2] - b[0])} 0 0 ${n(b[3] - b[1])} ${n(b[0])} ${n(b[1])} cm /${x.nm} Do Q`); } }
+        else if (p.k === 'pl') { c.push(`${rgb(col)} RG ${n(Math.max(LW_OLD[p.lay] != null ? 0.03 : 0.1, lwOf(p)))} w ${dashOf(p) ? '[2.6 1.3] 0 d' : '[] 0 d'} ${p.pts.map((q, i) => n(q[0]) + ' ' + n(q[1]) + (i ? ' l' : ' m')).join(' ')} ${p.close ? 's' : 'S'}`); }
         else if (p.k === 'fl') c.push(`${rgb(col)} rg ${p.pts.map((q, i) => n(q[0]) + ' ' + n(q[1]) + (i ? ' l' : ' m')).join(' ')} h f`);
         else if (p.k === 'ci') { const [x, y] = p.c, r = p.r, k = 0.5523 * r; c.push(`${rgb(col)} ${p.fill ? 'rg' : 'RG'} ${n(Math.max(0.1, lwOf(p)))} w [] 0 d ${n(x + r)} ${n(y)} m ${n(x + r)} ${n(y + k)} ${n(x + k)} ${n(y + r)} ${n(x)} ${n(y + r)} c ${n(x - k)} ${n(y + r)} ${n(x - r)} ${n(y + k)} ${n(x - r)} ${n(y)} c ${n(x - r)} ${n(y - k)} ${n(x - k)} ${n(y - r)} ${n(x)} ${n(y - r)} c ${n(x + k)} ${n(y - r)} ${n(x + r)} ${n(y - k)} ${n(x + r)} ${n(y)} c ${p.fill ? 'f' : 'S'}`); }
         else if (p.k === 'tx') {
@@ -4192,7 +4249,8 @@
         }
       }
       const body = c.join('\n'), cs = add(`<< /Length ${body.length} >>\nstream\n${body}\nendstream`);
-      kids.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(SH.W * K)} ${n(SH.H * K)}] /Resources << /Font << /F1 ${fR} 0 R /F2 ${fB} 0 R${fres} >> >> /Contents ${cs} 0 R >>`));
+      const xres = xo.size ? ` /XObject << ${[...xo].map(([k, o]) => `/${k} ${o} 0 R`).join(' ')} >>` : '';
+      kids.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(SH.W * K)} ${n(SH.H * K)}] /Resources << /Font << /F1 ${fR} 0 R /F2 ${fB} 0 R${fres} >>${xres} >> /Contents ${cs} 0 R >>`));
     }
     objs[0] = '<< /Type /Catalog /Pages 2 0 R >>'; objs[1] = `<< /Type /Pages /Kids [${kids.map(k => k + ' 0 R').join(' ')}] /Count ${kids.length} >>`;
     const pstr = s => '(' + infoStr(s).replace(/[\\()]/g, m => '\\' + m) + ')', info = add(`<< /Title ${pstr((meta && meta.title) || 'Splicing details')} /Creator ${pstr((meta && meta.creator) || 'G-eSAA splicing details')} /Producer ${pstr('G-eSAA')} >>`);
@@ -4206,45 +4264,94 @@
   const DXF_TTF = { STANDARD: 'arial.ttf', BOLD: 'arialbd.ttf', ITALIC: 'ariali.ttf', BOLDITALIC: 'arialbi.ttf', NARROW: 'arialn.ttf', NARROW_BOLD: 'arialnb.ttf', NARROW_ITALIC: 'arialni.ttf', NARROW_BOLDITALIC: 'arialnbi.ttf',
     TIMES: 'times.ttf', TIMES_BOLD: 'timesbd.ttf', TIMES_ITALIC: 'timesi.ttf', TIMES_BOLDITALIC: 'timesbi.ttf', COURIER: 'cour.ttf', COURIER_BOLD: 'courbd.ttf', COURIER_ITALIC: 'couri.ttf', COURIER_BOLDITALIC: 'courbi.ttf' };
   const dxfStyle = p => { const f = { narrow: 'NARROW', times: 'TIMES', courier: 'COURIER' }[p.fnt] || '', b = (p.bold ? 'BOLD' : '') + (p.it ? 'ITALIC' : ''); return f ? f + (b ? '_' + b : '') : b || 'STANDARD'; };
-  /* DXF R12: opens in every CAD program. The sheets sit side by side in model space, 1 unit = 1 mm. */
+  /* (beta 7.59, the owner: "Picture file next to DXF") the DXF is AutoCAD 2000's (AC1015), as the CEF plans' (vendor/cef/50_export.js, toDXF2K):
+     an R12 file cannot hold a picture. R2K: the fixed records of such a drawing (its classes, tables, model and first paper space, dictionaries),
+     the same as the CEF plans'. Handles below 0x40 are theirs; everything added here is numbered from 0x100. */
+  const R2K = {"classes":[["0","CLASS","1","ACDBDICTIONARYWDFLT","2","AcDbDictionaryWithDefault","3","ObjectDBX Classes","90","0","280","0","281","0"],["0","CLASS","1","SUN","2","AcDbSun","3","SCENEOE","90","1153","280","0","281","0"],["0","CLASS","1","VISUALSTYLE","2","AcDbVisualStyle","3","ObjectDBX Classes","90","4095","280","0","281","0"],["0","CLASS","1","MATERIAL","2","AcDbMaterial","3","ObjectDBX Classes","90","1153","280","0","281","0"],["0","CLASS","1","SCALE","2","AcDbScale","3","ObjectDBX Classes","90","1153","280","0","281","0"],["0","CLASS","1","TABLESTYLE","2","AcDbTableStyle","3","ObjectDBX Classes","90","4095","280","0","281","0"],["0","CLASS","1","MLEADERSTYLE","2","AcDbMLeaderStyle","3","ACDB_MLEADERSTYLE_CLASS","90","4095","280","0","281","0"],["0","CLASS","1","DICTIONARYVAR","2","AcDbDictionaryVar","3","ObjectDBX Classes","90","0","280","0","281","0"],["0","CLASS","1","CELLSTYLEMAP","2","AcDbCellStyleMap","3","ObjectDBX Classes","90","1152","280","0","281","0"],["0","CLASS","1","MENTALRAYRENDERSETTINGS","2","AcDbMentalRayRenderSettings","3","SCENEOE","90","1024","280","0","281","0"],["0","CLASS","1","ACDBDETAILVIEWSTYLE","2","AcDbDetailViewStyle","3","ObjectDBX Classes","90","1025","280","0","281","0"],["0","CLASS","1","ACDBSECTIONVIEWSTYLE","2","AcDbSectionViewStyle","3","ObjectDBX Classes","90","1025","280","0","281","0"],["0","CLASS","1","RASTERVARIABLES","2","AcDbRasterVariables","3","ISM","90","0","280","0","281","0"],["0","CLASS","1","ACDBPLACEHOLDER","2","AcDbPlaceHolder","3","ObjectDBX Classes","90","0","280","0","281","0"],["0","CLASS","1","LAYOUT","2","AcDbLayout","3","ObjectDBX Classes","90","0","280","0","281","0"],["0","CLASS","1","IMAGE","2","AcDbRasterImage","3","ISM","90","2175","280","0","281","1"],["0","CLASS","1","IMAGEDEF","2","AcDbRasterImageDef","3","ISM","90","0","280","0","281","0"],["0","CLASS","1","IMAGEDEF_REACTOR","2","AcDbRasterImageDefReactor","3","ISM","90","1","280","0","281","0"]],"vport":["0","VPORT","5","23","330","8","100","AcDbSymbolTableRecord","100","AcDbViewportTableRecord","2","*Active","70","0","10","0.0","20","0.0","11","1.0","21","1.0","12","0.0","22","0.0","13","0.0","23","0.0","14","0.5","24","0.5","15","0.5","25","0.5","16","0.0","26","0.0","36","1.0","17","0.0","27","0.0","37","0.0","40","1000.0","41","1.34","42","50.0","43","0.0","44","0.0","50","0.0","51","0.0","71","0","72","1000","73","1","74","3","75","0","76","0","77","0","78","0","281","0","65","0","146","0.0"],"ltypes":[["0","LTYPE","5","24","330","2","100","AcDbSymbolTableRecord","100","AcDbLinetypeTableRecord","2","ByBlock","70","0","3","","72","65","73","0","40","0.0"],["0","LTYPE","5","25","330","2","100","AcDbSymbolTableRecord","100","AcDbLinetypeTableRecord","2","ByLayer","70","0","3","","72","65","73","0","40","0.0"],["0","LTYPE","5","26","330","2","100","AcDbSymbolTableRecord","100","AcDbLinetypeTableRecord","2","Continuous","70","0","3","","72","65","73","0","40","0.0"]],"layer0":["0","LAYER","5","27","330","1","100","AcDbSymbolTableRecord","100","AcDbLayerTableRecord","2","0","70","0","62","7","6","Continuous","370","-3","390","13"],"layerDef":["0","LAYER","5","28","330","1","100","AcDbSymbolTableRecord","100","AcDbLayerTableRecord","2","Defpoints","70","0","62","7","6","Continuous","290","0","370","-3","390","13"],"style":["0","STYLE","5","29","330","5","100","AcDbSymbolTableRecord","100","AcDbTextStyleTableRecord","2","Standard","70","0","40","0.0","41","1.0","50","0.0","71","0","42","2.5","3","txt","4",""],"appid":["0","APPID","5","2A","330","3","100","AcDbSymbolTableRecord","100","AcDbRegAppTableRecord","2","ACAD","70","0"],"dimstyleTable":["0","TABLE","2","DIMSTYLE","5","4","330","0","100","AcDbSymbolTable","70","1","100","AcDbDimStyleTable"],"dimstyle":["0","DIMSTYLE","105","2B","330","4","100","AcDbSymbolTableRecord","100","AcDbDimStyleTableRecord","2","Standard","70","0","3","","4","","40","1.0","41","2.5","42","0.625","43","3.75","44","1.25","45","0.0","46","0.0","47","0.0","48","0.0","140","2.5","141","2.5","142","0.0","143","0.03937007874","144","1.0","145","0.0","146","1.0","147","0.625","148","0.0","71","0","72","0","73","0","74","0","75","0","76","0","77","1","78","8","79","3","170","0","171","3","172","1","173","0","174","0","175","0","176","0","177","0","178","0","179","2","271","2","272","2","273","2","274","3","275","0","276","0","277","2","278","44","279","0","280","0","281","0","282","0","283","0","284","8","285","0","286","0","288","0","289","3","371","-2","372","-2"],"blocks":[["0","BLOCK","5","18","330","17","100","AcDbEntity","8","0","100","AcDbBlockBegin","2","*Model_Space","70","0","10","0.0","20","0.0","30","0.0","3","*Model_Space","1",""],["0","ENDBLK","5","19","330","17","100","AcDbEntity","8","0","100","AcDbBlockEnd"],["0","BLOCK","5","1C","330","1B","100","AcDbEntity","8","0","100","AcDbBlockBegin","2","*Paper_Space","70","0","10","0.0","20","0.0","30","0.0","3","*Paper_Space","1",""],["0","ENDBLK","5","1D","330","1B","100","AcDbEntity","8","0","100","AcDbBlockEnd"]],"static":[["0","DICTIONARY","5","B","330","A","100","AcDbDictionary","281","1"],["0","DICTIONARY","5","C","330","A","100","AcDbDictionary","281","1"],["0","DICTIONARY","5","D","330","A","100","AcDbDictionary","281","1","3","Model","350","1A","3","Layout1","350","1E"],["0","DICTIONARY","5","E","330","A","100","AcDbDictionary","281","1","3","ByBlock","350","1F","3","ByLayer","350","20","3","Global","350","21"],["0","DICTIONARY","5","F","330","A","100","AcDbDictionary","281","1","3","Standard","350","2C"],["0","DICTIONARY","5","10","330","A","100","AcDbDictionary","281","1","3","Standard","350","22"],["0","DICTIONARY","5","11","330","A","100","AcDbDictionary","281","1"],["0","ACDBDICTIONARYWDFLT","5","12","330","A","100","AcDbDictionary","281","1","3","Normal","350","13","100","AcDbDictionaryWithDefault","340","13"],["0","ACDBPLACEHOLDER","5","13","330","12"],["0","DICTIONARY","5","14","330","A","100","AcDbDictionary","281","1"],["0","DICTIONARY","5","15","330","A","100","AcDbDictionary","281","1"],["0","DICTIONARY","5","16","330","A","100","AcDbDictionary","281","1"],["0","LAYOUT","5","1A","330","D","100","AcDbPlotSettings","1","","4","A3","6","","40","7.5","41","20.0","42","7.5","43","20.0","44","420.0","45","297.0","46","0.0","47","0.0","48","0.0","49","0.0","140","0.0","141","0.0","142","1.0","143","1.0","70","1024","72","1","73","0","74","5","7","","75","16","76","0","77","2","78","300","147","1.0","148","0.0","149","0.0","100","AcDbLayout","1","Model","70","1","71","0","10","0.0","20","0.0","11","420.0","21","297.0","12","0.0","22","0.0","32","0.0","14","1e+20","24","1e+20","34","1e+20","15","-1e+20","25","-1e+20","35","-1e+20","146","0.0","13","0.0","23","0.0","33","0.0","16","1.0","26","0.0","36","0.0","17","0.0","27","1.0","37","0.0","76","1","330","17"],["0","LAYOUT","5","1E","330","D","100","AcDbPlotSettings","1","","4","A3","6","","40","7.5","41","20.0","42","7.5","43","20.0","44","420.0","45","297.0","46","0.0","47","0.0","48","0.0","49","0.0","140","0.0","141","0.0","142","1.0","143","1.0","70","0","72","1","73","0","74","5","7","","75","16","76","0","77","2","78","300","147","1.0","148","0.0","149","0.0","100","AcDbLayout","1","Layout1","70","1","71","1","10","0.0","20","0.0","11","420.0","21","297.0","12","0.0","22","0.0","32","0.0","14","1e+20","24","1e+20","34","1e+20","15","-1e+20","25","-1e+20","35","-1e+20","146","0.0","13","0.0","23","0.0","33","0.0","16","1.0","26","0.0","36","0.0","17","0.0","27","1.0","37","0.0","76","1","330","1B"],["0","MATERIAL","5","1F","102","{ACAD_REACTORS","330","E","102","}","330","E","100","AcDbMaterial","1","ByBlock","2","","70","0","40","1.0","71","1","41","1.0","91","-1023410177","42","1.0","72","1","3","","73","1","74","1","75","1","44","0.5","73","0","45","1.0","46","1.0","77","1","4","","78","1","79","1","170","1","48","1.0","171","1","6","","172","1","173","1","174","1","140","1.0","141","1.0","175","1","7","","176","1","177","1","178","1","143","1.0","179","1","8","","270","1","271","1","272","1","145","1.0","146","1.0","273","1","9","","274","1","275","1","276","1","42","1.0","72","1","3","","73","1","74","1","75","1","94","63"],["0","MATERIAL","5","20","102","{ACAD_REACTORS","330","E","102","}","330","E","100","AcDbMaterial","1","ByLayer","2","","70","0","40","1.0","71","1","41","1.0","91","-1023410177","42","1.0","72","1","3","","73","1","74","1","75","1","44","0.5","73","0","45","1.0","46","1.0","77","1","4","","78","1","79","1","170","1","48","1.0","171","1","6","","172","1","173","1","174","1","140","1.0","141","1.0","175","1","7","","176","1","177","1","178","1","143","1.0","179","1","8","","270","1","271","1","272","1","145","1.0","146","1.0","273","1","9","","274","1","275","1","276","1","42","1.0","72","1","3","","73","1","74","1","75","1","94","63"],["0","MATERIAL","5","21","102","{ACAD_REACTORS","330","E","102","}","330","E","100","AcDbMaterial","1","Global","2","","70","0","40","1.0","71","1","41","1.0","91","-1023410177","42","1.0","72","1","3","","73","1","74","1","75","1","44","0.5","73","0","45","1.0","46","1.0","77","1","4","","78","1","79","1","170","1","48","1.0","171","1","6","","172","1","173","1","174","1","140","1.0","141","1.0","175","1","7","","176","1","177","1","178","1","143","1.0","179","1","8","","270","1","271","1","272","1","145","1.0","146","1.0","273","1","9","","274","1","275","1","276","1","42","1.0","72","1","3","","73","1","74","1","75","1","94","63"],["0","MLINESTYLE","5","22","102","{ACAD_REACTORS","330","10","102","}","330","10","100","AcDbMlineStyle","2","Standard","70","0","3","","62","256","51","90.0","52","90.0","71","2","49","0.5","62","256","6","BYLAYER","49","-0.5","62","256","6","BYLAYER"],["0","MLEADERSTYLE","5","2C","102","{ACAD_REACTORS","330","F","102","}","330","F","100","AcDbMLeaderStyle","179","2","170","2","171","1","172","0","90","2","40","0.0","41","0.0","173","1","91","-1056964608","92","-2","290","1","42","2.0","291","1","43","8.0","3","Standard","44","4.0","300","","342","29","174","1","175","1","176","0","178","1","93","-1056964608","45","4.0","292","0","297","0","46","4.0","94","-1056964608","47","1.0","49","1.0","140","1.0","294","1","141","0.0","177","0","142","1.0","295","0","296","0","143","3.75","271","0","272","9","273","9"]]};
+  /* The sheets sit side by side in model space, 1 unit = 1 mm, as before (R12 until beta 7.59): the same layers (SPL_…), colours, DASHED,
+     text styles and their TrueType fonts, entities (LWPOLYLINE in place of R12's POLYLINE) and places. (beta 7.59) The Company logo: an IMAGE
+     on SPL_TITLE in each title block, linked to its picture file by its bare name (logoName: COMPANY_LOGO.png or .jpg), which goes next to the
+     DXF (dxfFiles: in a ZIP with it); a CAD program that does not find the file there shows the picture's frame and its name. */
   function toDXF(sheets) {
-    const o = [], w = (...a) => { for (let i = 0; i < a.length; i += 2) o.push(String(a[i]).padStart(3, ' '), String(a[i + 1])); }, n = v => { const r = Math.round(v * 1e4) / 1e4; return Number.isInteger(r) ? r + '.0' : String(r); };
+    const n = v => { const r = Math.round(v * 1e4) / 1e4; return Number.isInteger(r) ? r + '.0' : String(r); };
+    const buf = () => { const a = [], g = (...q) => { for (let i = 0; i < q.length; i += 2) a.push(String(q[i]).padStart(3, ' '), String(q[i + 1])); }; g.a = a; g.put = r => g(...r); return g; };
+    let next = 0x100; const H = () => (next++).toString(16).toUpperCase();
     const GAP = 30, all = []; sheets.forEach((sh, i) => all.push(...xf(sh.prims, 1, i * (SH.W + GAP), 0)));
     /* the layers added for the leg states are declared only when a drawing uses them */
-    const bb = primBox(all), later = ['FOC_FUTURE', 'FIBER_RESERVED', 'SPLICE_NEW', 'MATCH', 'FIBER_ACTIVE', 'FIBER_SPARE', 'FIBER_NEW'], names = Object.keys(LAYERS).filter(k => later.indexOf(k) < 0 || all.some(p => p.lay === k));
-    w(0, 'SECTION', 2, 'HEADER', 9, '$ACADVER', 1, 'AC1009', 9, '$INSBASE', 10, '0.0', 20, '0.0', 30, '0.0', 9, '$EXTMIN', 10, n(bb[0]), 20, n(bb[1]), 30, '0.0', 9, '$EXTMAX', 10, n(bb[2]), 20, n(bb[3]), 30, '0.0', 9, '$LTSCALE', 40, '1.0', 0, 'ENDSEC');
-    w(0, 'SECTION', 2, 'TABLES');
-    w(0, 'TABLE', 2, 'LTYPE', 70, 2, 0, 'LTYPE', 2, 'CONTINUOUS', 70, 0, 3, 'Solid line', 72, 65, 73, 0, 40, '0.0', 0, 'LTYPE', 2, 'DASHED', 70, 0, 3, 'Dashed __ __ __', 72, 65, 73, 2, 40, '3.9', 49, '2.6', 49, '-1.3', 0, 'ENDTAB');
-    w(0, 'TABLE', 2, 'LAYER', 70, names.length + 1, 0, 'LAYER', 2, '0', 70, 0, 62, 7, 6, 'CONTINUOUS');
-    for (const k of names) w(0, 'LAYER', 2, 'SPL_' + k, 70, 0, 62, LAYERS[k][0], 6, LAYERS[k][3] ? 'DASHED' : 'CONTINUOUS');
+    const bb = primBox(all), ok = isFinite(bb[0]) && bb[0] <= bb[2], later = ['FOC_FUTURE', 'FIBER_RESERVED', 'SPLICE_NEW', 'MATCH', 'FIBER_ACTIVE', 'FIBER_SPARE', 'FIBER_NEW'], names = Object.keys(LAYERS).filter(k => later.indexOf(k) < 0 || all.some(p => p.lay === k));
+    const x0 = ok ? bb[0] : 0, y0 = ok ? bb[1] : 0, x1 = ok ? bb[2] : 1, y1 = ok ? bb[3] : 1;
     /* (stage 37, item 138) the text styles: STANDARD (Arial) and BOLD as always, and those a text's format uses (Arial italic, Arial Narrow, Times New
        Roman, Courier New, each upright, bold, italic, bold italic) */
     const st = ['STANDARD', 'BOLD']; all.forEach(p => { if (p.k === 'tx') { const k = dxfStyle(p); if (st.indexOf(k) < 0) st.push(k); } });
-    w(0, 'ENDTAB', 0, 'TABLE', 2, 'STYLE', 70, st.length); st.forEach(k => w(0, 'STYLE', 2, k, 70, 0, 40, '0.0', 41, '1.0', 50, '0.0', 71, 0, 42, '2.5', 3, DXF_TTF[k], 4, '')); w(0, 'ENDTAB', 0, 'ENDSEC');
-    w(0, 'SECTION', 2, 'ENTITIES');
+    const dashH = H(), layH = {}, stH = {}; names.forEach(k => { layH[k] = H(); }); st.forEach((k, i) => { stH[k] = i ? H() : '29'; });
+    /* (beta 7.59) the logo's picture file: one definition; a picture (and its reactor) in each title block */
+    const defs = new Map(), pics = new Map();
+    all.forEach(p => { if (p.k !== 'im' || !p.im || p.im.ok !== LOGO_OK) return; const file = logoName(p.im); let d = defs.get(file); if (!d) defs.set(file, d = { h: H(), L: p.im, users: [] }); const q = { d, hd: H(), re: H() }; d.users.push(q); pics.set(p, q); });
+    /* ----- the drawing ----- */
+    const E = buf();
     for (const p of all) {
-      const L = 'SPL_' + (LAYERS[p.lay] ? p.lay : 'TEXT'), C = (p.col && p.col.aci != null && p.col.rgb !== layerRGB(p.lay) ? [62, p.col.aci] : []).concat(p.k === 'pl' && p.dash != null && !!p.dash !== !!(LAYERS[p.lay] || [])[3] ? [6, p.dash ? 'DASHED' : 'CONTINUOUS'] : []); /* ([E74] its own look) */
+      const L = 'SPL_' + (LAYERS[p.lay] ? p.lay : 'TEXT'), C = (p.col && p.col.aci != null && p.col.rgb !== layerRGB(p.lay) ? [62, p.col.aci] : []).concat(p.k === 'pl' && p.dash != null && !!p.dash !== !!(LAYERS[p.lay] || [])[3] ? [6, p.dash ? 'DASHED' : 'Continuous'] : []); /* ([E74] its own look) */
+      const head = (t, CC, h) => E(0, t, 5, h || H(), 330, '17', 100, 'AcDbEntity', 8, L, ...CC);
       if (p.k === 'pl') {
-        if (p.pts.length === 2 && !p.close) w(0, 'LINE', 8, L, ...C, 10, n(p.pts[0][0]), 20, n(p.pts[0][1]), 30, '0.0', 11, n(p.pts[1][0]), 21, n(p.pts[1][1]), 31, '0.0');
-        else { w(0, 'POLYLINE', 8, L, ...C, 66, 1, 10, '0.0', 20, '0.0', 30, '0.0', 70, p.close ? 1 : 0); for (const q of p.pts) w(0, 'VERTEX', 8, L, 10, n(q[0]), 20, n(q[1]), 30, '0.0'); w(0, 'SEQEND', 8, L); }
+        if (p.pts.length === 2 && !p.close) { head('LINE', C); E(100, 'AcDbLine', 10, n(p.pts[0][0]), 20, n(p.pts[0][1]), 30, '0.0', 11, n(p.pts[1][0]), 21, n(p.pts[1][1]), 31, '0.0'); }
+        else { head('LWPOLYLINE', C); E(100, 'AcDbPolyline', 90, p.pts.length, 70, p.close ? 1 : 0); for (const q of p.pts) E(10, n(q[0]), 20, n(q[1])); }
       } else if (p.k === 'fl' || (p.k === 'ci' && p.fill)) {
         if (p.col && p.col.rgb === '#ffffff') continue;
         const pts = p.k === 'fl' ? p.pts : seq(0, 16).map(i => [p.c[0] + p.r * Math.cos(i * Math.PI / 8), p.c[1] + p.r * Math.sin(i * Math.PI / 8)]);
-        for (let i = 1; i + 1 < pts.length; i++) { const a = pts[0], b = pts[i], c = pts[i + 1]; w(0, 'SOLID', 8, L, ...C, 10, n(a[0]), 20, n(a[1]), 30, '0.0', 11, n(b[0]), 21, n(b[1]), 31, '0.0', 12, n(c[0]), 22, n(c[1]), 32, '0.0', 13, n(c[0]), 23, n(c[1]), 33, '0.0'); }
-      } else if (p.k === 'ci') w(0, 'CIRCLE', 8, L, ...C, 10, n(p.c[0]), 20, n(p.c[1]), 30, '0.0', 40, n(p.r));
+        for (let i = 1; i + 1 < pts.length; i++) { const a = pts[0], b = pts[i], c = pts[i + 1]; head('SOLID', C); E(100, 'AcDbTrace', 10, n(a[0]), 20, n(a[1]), 30, '0.0', 11, n(b[0]), 21, n(b[1]), 31, '0.0', 12, n(c[0]), 22, n(c[1]), 32, '0.0', 13, n(c[0]), 23, n(c[1]), 33, '0.0'); }
+      } else if (p.k === 'ci') { head('CIRCLE', C); E(100, 'AcDbCircle', 10, n(p.c[0]), 20, n(p.c[1]), 30, '0.0', 40, n(p.r)); }
       else if (p.k === 'tx') {
         const s = dxfTxt(p.s); if (!s.trim()) continue;
         /* (stage 37, item 138) a shadow: a copy of it 0.08 of its height down and to the right, in its colour (the nearest AutoCAD colour), before it;
            underlined: %%u, as CAD programs read it */
-        const one = (q, CC) => { w(0, 'TEXT', 8, L, ...CC, 10, n(q[0]), 20, n(q[1]), 30, '0.0', 40, n(p.h), 1, (p.ul ? '%%u' : '') + s); if (p.rot) w(50, n((p.rot % 360 + 360) % 360)); w(7, dxfStyle(p));
-          if (p.al !== 'l') w(72, p.al === 'c' ? 1 : 2, 11, n(q[0]), 21, n(q[1]), 31, '0.0'); };
+        const one = (q, CC) => { head('TEXT', CC); E(100, 'AcDbText', 10, n(q[0]), 20, n(q[1]), 30, '0.0', 40, n(p.h), 1, (p.ul ? '%%u' : '') + s); if (p.rot) E(50, n((p.rot % 360 + 360) % 360)); E(7, dxfStyle(p));
+          if (p.al !== 'l') E(72, p.al === 'c' ? 1 : 2, 11, n(q[0]), 21, n(q[1]), 31, '0.0'); E(100, 'AcDbText'); };
         if (p.shc) { const F = txFrame(p); one(F.W(F.d, -F.d), [62, p.shc.aci]); }
         one(p.p, C);
+      } else if (p.k === 'im' && pics.has(p)) {
+        /* (beta 7.59) the logo: its lower left corner, one pixel's width along x and height along y, its whole picture shown */
+        const q = pics.get(p), d = q.d, b = p.box; head('IMAGE', [], q.hd);
+        E(100, 'AcDbRasterImage', 90, 0, 10, n(b[0]), 20, n(b[1]), 30, '0.0', 11, ((b[2] - b[0]) / d.L.px).toPrecision(10), 21, '0.0', 31, '0.0', 12, '0.0', 22, ((b[3] - b[1]) / d.L.py).toPrecision(10), 32, '0.0');
+        E(13, d.L.px, 23, d.L.py, 340, d.h, 70, 3, 280, 0, 281, 50, 282, 50, 283, 0, 360, q.re, 71, 1, 91, 2, 14, '-0.5', 24, '-0.5', 14, n(d.L.px - 0.5), 24, n(d.L.py - 0.5));
       }
     }
-    w(0, 'ENDSEC', 0, 'EOF');
-    return o.join('\r\n') + '\r\n';
+    /* ----- the objects: the dictionaries, the layouts; with the logo its picture's definition ----- */
+    const O = buf(), root = [['ACAD_COLOR', 'B'], ['ACAD_GROUP', 'C'], ['ACAD_LAYOUT', 'D'], ['ACAD_MATERIAL', 'E'], ['ACAD_MLEADERSTYLE', 'F'], ['ACAD_MLINESTYLE', '10'], ['ACAD_PLOTSETTINGS', '11'], ['ACAD_PLOTSTYLENAME', '12'], ['ACAD_SCALELIST', '14'], ['ACAD_TABLESTYLE', '15'], ['ACAD_VISUALSTYLE', '16']].concat(defs.size ? [['ACAD_IMAGE_VARS', '32'], ['ACAD_IMAGE_DICT', '33']] : []);
+    O(0, 'DICTIONARY', 5, 'A', 330, '0', 100, 'AcDbDictionary', 281, 1); for (const [k, h] of root) O(3, k, 350, h);
+    R2K.static.forEach(O.put);
+    if (defs.size) {
+      O(0, 'RASTERVARIABLES', 5, '32', 102, '{ACAD_REACTORS', 330, 'A', 102, '}', 330, 'A', 100, 'AcDbRasterVariables', 90, 0, 70, 0, 71, 1, 72, 3);
+      O(0, 'DICTIONARY', 5, '33', 330, 'A', 100, 'AcDbDictionary', 281, 1); let di = 0; for (const [file, d] of defs) O(3, file.replace(/\.[^.]+$/, '') + (++di > 1 ? '_' + di : ''), 350, d.h);
+      for (const [file, d] of defs) { O(0, 'IMAGEDEF', 5, d.h, 102, '{ACAD_REACTORS', 330, '33'); for (const u of d.users) O(330, u.re); O(102, '}', 330, '33', 100, 'AcDbRasterImageDef', 90, 0, 1, file, 10, d.L.px, 20, d.L.py, 11, '0.01', 21, '0.01', 280, 1, 281, 0); }
+      for (const d of defs.values()) for (const q of d.users) O(0, 'IMAGEDEF_REACTOR', 5, q.re, 330, q.hd, 100, 'AcDbRasterImageDefReactor', 90, 2, 330, q.hd);
+    }
+    /* ----- the head and the tables ----- */
+    const T = buf(), seed = H();
+    T(999, 'G-eSAA splicing details DXF R2000', 0, 'SECTION', 2, 'HEADER', 9, '$ACADVER', 1, 'AC1015', 9, '$ACADMAINTVER', 70, 6, 9, '$DWGCODEPAGE', 3, 'ANSI_1252', 9, '$INSBASE', 10, '0.0', 20, '0.0', 30, '0.0', 9, '$EXTMIN', 10, n(x0), 20, n(y0), 30, '0.0', 9, '$EXTMAX', 10, n(x1), 20, n(y1), 30, '0.0');
+    T(9, '$LTSCALE', 40, '1.0', 9, '$LUNITS', 70, 2, 9, '$LUPREC', 70, 2, 9, '$INSUNITS', 70, 4, 9, '$MEASUREMENT', 70, 1, 9, '$TILEMODE', 70, 1, 9, '$HANDSEED', 5, seed, 0, 'ENDSEC');
+    T(0, 'SECTION', 2, 'CLASSES'); R2K.classes.forEach(T.put); T(0, 'ENDSEC', 0, 'SECTION', 2, 'TABLES');
+    /* the view the drawing opens with: all of it (zoom extents) */
+    { const vp = R2K.vport.slice(), setv = (c, v) => { const i = vp.findIndex((x, k) => k % 2 === 0 && x === String(c)); if (i >= 0) vp[i + 1] = String(v); }, asp = 1.6, w = (x1 - x0) * 1.06, h = (y1 - y0) * 1.06;
+      setv(12, n((x0 + x1) / 2)); setv(22, n((y0 + y1) / 2)); setv(40, n(Math.max(h, w / asp, 1))); setv(41, n(asp));
+      T(0, 'TABLE', 2, 'VPORT', 5, '8', 330, '0', 100, 'AcDbSymbolTable', 70, 1); T.put(vp); T(0, 'ENDTAB'); }
+    T(0, 'TABLE', 2, 'LTYPE', 5, '2', 330, '0', 100, 'AcDbSymbolTable', 70, 4); R2K.ltypes.forEach(T.put);
+    T(0, 'LTYPE', 5, dashH, 330, '2', 100, 'AcDbSymbolTableRecord', 100, 'AcDbLinetypeTableRecord', 2, 'DASHED', 70, 0, 3, 'Dashed __ __ __', 72, 65, 73, 2, 40, '3.9', 49, '2.6', 74, 0, 49, '-1.3', 74, 0, 0, 'ENDTAB');
+    T(0, 'TABLE', 2, 'LAYER', 5, '1', 330, '0', 100, 'AcDbSymbolTable', 70, names.length + 2); T.put(R2K.layer0); T.put(R2K.layerDef);
+    for (const k of names) T(0, 'LAYER', 5, layH[k], 330, '1', 100, 'AcDbSymbolTableRecord', 100, 'AcDbLayerTableRecord', 2, 'SPL_' + k, 70, 0, 62, LAYERS[k][0], 6, LAYERS[k][3] ? 'DASHED' : 'Continuous', 370, -3, 390, '13');
+    T(0, 'ENDTAB', 0, 'TABLE', 2, 'STYLE', 5, '5', 330, '0', 100, 'AcDbSymbolTable', 70, st.length);
+    st.forEach(k => T(0, 'STYLE', 5, stH[k], 330, '5', 100, 'AcDbSymbolTableRecord', 100, 'AcDbTextStyleTableRecord', 2, k, 70, 0, 40, '0.0', 41, '1.0', 50, '0.0', 71, 0, 42, '2.5', 3, DXF_TTF[k], 4, ''));
+    T(0, 'ENDTAB', 0, 'TABLE', 2, 'VIEW', 5, '7', 330, '0', 100, 'AcDbSymbolTable', 70, 0, 0, 'ENDTAB', 0, 'TABLE', 2, 'UCS', 5, '6', 330, '0', 100, 'AcDbSymbolTable', 70, 0, 0, 'ENDTAB');
+    T(0, 'TABLE', 2, 'APPID', 5, '3', 330, '0', 100, 'AcDbSymbolTable', 70, 1); T.put(R2K.appid); T(0, 'ENDTAB'); T.put(R2K.dimstyleTable); T.put(R2K.dimstyle); T(0, 'ENDTAB');
+    T(0, 'TABLE', 2, 'BLOCK_RECORD', 5, '9', 330, '0', 100, 'AcDbSymbolTable', 70, 2);
+    T(0, 'BLOCK_RECORD', 5, '17', 330, '9', 100, 'AcDbSymbolTableRecord', 100, 'AcDbBlockTableRecord', 2, '*Model_Space', 340, '1A', 0, 'BLOCK_RECORD', 5, '1B', 330, '9', 100, 'AcDbSymbolTableRecord', 100, 'AcDbBlockTableRecord', 2, '*Paper_Space', 340, '1E');
+    T(0, 'ENDTAB', 0, 'ENDSEC', 0, 'SECTION', 2, 'BLOCKS'); R2K.blocks.forEach(T.put);
+    T(0, 'ENDSEC', 0, 'SECTION', 2, 'ENTITIES');
+    const Z = buf(), Z2 = buf(); Z(0, 'ENDSEC', 0, 'SECTION', 2, 'OBJECTS'); Z2(0, 'ENDSEC', 0, 'EOF');
+    return T.a.concat(E.a, Z.a, O.a, Z2.a).join('\r\n') + '\r\n';
   }
+  /* (beta 7.59) the DXF's files: the DXF (name: base.dxf) and, when its sheets print the logo, the logo's picture file its IMAGE links to, to keep next
+     to it (a ZIP of both): [{ name, data }] */
+  function dxfFiles(sheets, base) { const L = logoIn(sheets), out = [{ name: String(base || 'SPLICING') + '.dxf', data: toDXF(sheets) }]; if (L) out.push({ name: logoName(L), data: L.bytes }); return out; }
   /* ZIP, stored (no compression) */
   const CRC = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[i] = c >>> 0; } return t; })();
   const crc32 = d => { let c = 0xFFFFFFFF; for (let i = 0; i < d.length; i++) c = CRC[(c ^ d[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
@@ -4319,6 +4426,6 @@
 
   /* ([E21] demo 6) where each port goes, for a page's port chips: [{ at: 'id|port', id, port, leg, txt }] */
   const portDest = P => P.m && P.m.noPortDest ? [] : [...destOf(P).at.entries()].map(([k, d]) => ({ at: k, id: d.id, port: d.port, leg: d.leg, txt: d.txt }));
-  root.Splice = { build, assign, portDest, ftp, orient, toSVG, toPDF, toDXF, zip, parseRanges, fmtRanges, fiberColor, FIBER, samples, SHEET: SH, RULES, LAYERS, GRID, clashes, version: 'splice-7.33',
+  root.Splice = { build, assign, portDest, ftp, orient, toSVG, toPDF, toDXF, zip, logo, logoIn, logoInto, logoName, dxfFiles, /* (beta 7.59) the Company logo */ parseRanges, fmtRanges, fiberColor, FIBER, samples, SHEET: SH, RULES, LAYERS, GRID, clashes, version: 'splice-7.33',
     partOf, tagParts, partBoxes, applyEdits, primBox, textW, CAP, partKind, txSVG, txW, capOf, FMT, partParse, partKey: PK, editsNow }; /* (beta 7.57, E2: partParse, partKey, editsNow) */ /* [E4] (demo); (stage 37, item 138) */
 })(typeof window !== 'undefined' ? window : globalThis);

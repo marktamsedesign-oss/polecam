@@ -1776,7 +1776,7 @@ test('text highlight on the splicing drawings (stage 34, item 110, the owner: "t
   const turned = await S(fr, () => { const O = window.UIcore.out('det'), f = O.prims.find((q) => q.k === 'fl' && q.lay === 'HILITE' && q.part === 'lbl:d7tp20:n'), t = O.prims.find((q) => q.k === 'tx' && q.part === 'lbl:d7tp20:n'); return [Math.atan2(f.pts[1][1] - f.pts[0][1], f.pts[1][0] - f.pts[0][0]) * 180 / Math.PI, t.rot]; });
   assert.ok(Math.abs(turned[0] - turned[1]) < 0.5 && turned[1] !== 0, 'the box turned with the words: ' + turned);
   // the PDF and the DXF: the fills
-  const out = await S(fr, () => { const sh = window.UIcore.sheetsAll(), d = window.Splice.toDXF(sh), p = window.Splice.toPDF(sh); let s = ''; for (let i = 0; i < p.length; i++) s += String.fromCharCode(p[i]); return { dxf: (d.match(/\nSOLID\r?\n\s*8\r?\nSPL_HILITE\r?\n/g) || []).length, y: /\n?1 1 0 rg [^\n]* h f/.test(s), any: /0\.671 0\.804 0\.937 rg [^\n]* h f/.test(s) }; });
+  const out = await S(fr, () => { const sh = window.UIcore.sheetsAll(), d = window.Splice.toDXF(sh), p = window.Splice.toPDF(sh); let s = ''; for (let i = 0; i < p.length; i++) s += String.fromCharCode(p[i]); return { dxf: (d.match(/\nSOLID\r?\n\s*5\r?\n[0-9A-F]+\r?\n\s*330\r?\n17\r?\n\s*100\r?\nAcDbEntity\r?\n\s*8\r?\nSPL_HILITE\r?\n/g) || []).length, /* ((beta 7.59) the DXF is AutoCAD 2000's: a SOLID's handle, owner and AcDbEntity before its layer) */ y: /\n?1 1 0 rg [^\n]* h f/.test(s), any: /0\.671 0\.804 0\.937 rg [^\n]* h f/.test(s) }; });
   assert.ok(out.dxf >= 4 && out.y && out.any, 'in the DXF (SOLIDs) and the PDF (both fills): ' + JSON.stringify(out));
   // kept when the app is opened again
   await S(fr, () => window.AskPage.flush()); await wait(page, 300);

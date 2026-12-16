@@ -21,7 +21,7 @@
   var HLS = [['#FFFF00', 'Yellow'], ['#FFF3A0', 'Light yellow'], ['#C8F7C5', 'Light green'], ['#CDE8FF', 'Light blue'], ['#FFD1E8', 'Pink'], ['#FFD8A8', 'Light orange'], ['#FFFFFF', 'White']];
 
   var ST = { P: null, A: null, D: null, set: { stage: 'plan', tube: 'lowest' }, E: { sld: {}, det: {} }, title: {}, name: '', viewOnly: '', busy: false, dirty: false, host: !!HOST,
-    view: 'sld', mode: 'view', sel: [], ctx: null, model: null, out: {}, vb: {}, undo: [], redo: [], panel: { at: 'home' }, sheetH: 'half',
+    view: 'sld', mode: 'view', sel: [], ctx: null, model: null, logo: null, /* ((beta 7.59) the Company logo the app gave (Splice.logo), or none) */ out: {}, vb: {}, undo: [], redo: [], panel: { at: 'home' }, sheetH: 'half',
     legSel: null, join: null, flash: null, splAll: {}, showDone: false, more: false, pal: '', multi: false, panelOn: true, hover: null };
 
   /* ---------- the work kept by the app: after a change made here only (opening and looking write nothing), a moment after it ---------- */
@@ -56,7 +56,7 @@
   /* ---------- the pipeline: the answers to the model (the Ask core, the joins, the enclosures), the model to the drawing (splice.js) ---------- */
   function recompute() {
     var ctx = PIPE.compute(ST.P, ST.A, ST.D, ST.set, { E: ST.E, title: ST.title }); /* (beta 7.57, E7: the fiber order is ST.set.lanesOff, saved) */
-    ST.ctx = ctx; ST.model = ctx.model; ST.out = {}; ST.kmap = ctx.kmap; ST.connBy = ctx.connBy; ST.legBy = ST.connBy;
+    ST.ctx = ctx; ST.model = ctx.model; if (ST.logo) ST.model.logo = ST.logo; /* ((beta 7.59) printed in the title block) */ ST.out = {}; ST.kmap = ctx.kmap; ST.connBy = ctx.connBy; ST.legBy = ST.connBy;
   }
   function out(v) {
     v = v || ST.view; if (ST.out[v]) return ST.out[v];

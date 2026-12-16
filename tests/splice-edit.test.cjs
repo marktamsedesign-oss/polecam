@@ -300,7 +300,7 @@ test('a highlight (item 110) as the Drawing\'s: any colour (the nearest of the D
   assert.ok(ar < aa * 0.8, 'not the larger level box round it');
   const g = sh.prims.find((q) => q.k === 'fl' && q.lay === 'HILITE' && q.part === 'lbl:d7site01:r'); assert.ok(g && g.col.rgb === '#FFFF00' && g.col.aci === 2, 'yellow: ACI 2');
   assert.ok(g.pts[0][1] === g.pts[1][1], 'level words: a level box');
-  const dxf = SP.toDXF([sh]); assert.ok((dxf.match(/\nSOLID\r?\n\s*8\r?\nSPL_HILITE\r?\n/g) || []).length >= 4, 'SOLIDs on its HILITE layer');
+  const dxf = SP.toDXF([sh]); assert.ok((dxf.match(/\nSOLID\r?\n\s*5\r?\n[0-9A-F]+\r?\n\s*330\r?\n17\r?\n\s*100\r?\nAcDbEntity\r?\n\s*8\r?\nSPL_HILITE\r?\n/g) || []).length >= 4, 'SOLIDs on its HILITE layer'); /* ((beta 7.59) the DXF is AutoCAD 2000's: a SOLID's handle, owner and AcDbEntity before its layer) */
 });
 
 test('the detailed drawing\'s boxes (item 115): no EXIST. ODF or PROP. ODF in an ODF\'s box (the legend says it: NEW ODF, EXISTING ODF); a dummy NAP keeps DUMMY NAP (its box looks like an ODF\'s); an existing dummy NAP has its own legend entry; the Broadband drawing keeps PROP. ODF', () => {

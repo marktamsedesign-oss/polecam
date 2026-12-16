@@ -19383,9 +19383,9 @@
   function renderLogo() {
     const i = S.logoInfo, co = (S.user && S.user.company) || '', mine = i && !i.off && normCo(i.co || '') === normCo(co); // (v2.44: off: removed on this phone)
     if (!$('dxfLogoInfo')) return;
-    $('dxfLogoInfo').textContent = mine ? `${co} logo on the drawings ✓` : co ? `No ${co} logo yet: the drawings show the company name.` : 'Choose your company in Your details first.';
+    $('dxfLogoInfo').textContent = mine ? `${co} logo on the drawings and the splicing details ✓` : co ? `No ${co} logo yet: the drawings and the splicing details show the company name.` : 'Choose your company in Your details first.'; // ((beta 7.59) the splicing details print it too)
     const fp = !!co && !!cefHooks.canLogo && !cefHooks.canLogo(); // (v2.44) a field partner in a team leaves the company logo to his coordinator
-    if (fp) $('dxfLogoInfo').textContent = mine ? `${co} logo on the drawings ✓ · your coordinator sets it.` : `No ${co} logo yet: your coordinator sets it.`;
+    if (fp) $('dxfLogoInfo').textContent = mine ? `${co} logo on the drawings and the splicing details ✓ · your coordinator sets it.` : `No ${co} logo yet: your coordinator sets it.`;
     $('dxfLogoSet').textContent = mine ? 'Change logo…' : 'Add company logo…'; $('dxfLogoSet').disabled = !co || fp;
     logoGet().then((r) => { const img = $('dxfLogoImg'); if (r) { img.src = `data:${r.type};base64,${r.data}`; img.hidden = false; } else { img.hidden = true; img.removeAttribute('src'); } }).catch(() => {});
   }
@@ -28219,13 +28219,13 @@
     const co = (S.user && S.user.company) || '', can = cefCanLogo();
     logoGet().then((r) => {
       const img = $('setLogoImg'); if (r) { img.src = `data:${r.type};base64,${r.data}`; img.hidden = false; } else { img.hidden = true; img.removeAttribute('src'); }
-      $('setLogoInfo').textContent = r ? `${co} logo ✓ · on your plan drawings and CEF plan sheets` : co ? `No ${co} logo yet: the sheets show the company name only.` : 'Choose your company in Your details first.';
+      $('setLogoInfo').textContent = r ? `${co} logo ✓ · on your plan drawings, CEF plan sheets and splicing details` : co ? `No ${co} logo yet: the sheets show the company name only.` : 'Choose your company in Your details first.';
       $('setLogoSet').textContent = r ? 'Change logo…' : 'Add company logo…'; $('setLogoSet').disabled = !can; $('setLogoDel').hidden = !r; $('setLogoDel').disabled = !can;
       $('setLogoWho').hidden = can || !co; $('setLogoWho').textContent = can ? '' : 'Your coordinator sets the company logo.';
     }).catch(() => {});
   }
   $('setLogoSet').addEventListener('click', () => { if (cefCanLogo()) cefPickFile().then((f) => { if (f) guard(() => cefLogoSet(f), 'Logo not saved'); }); });
-  $('setLogoDel').addEventListener('click', () => guard(async () => { if (cefCanLogo() && await ask('Remove the company logo?', 'It is taken off this phone: your CEF plan sheets and plan drawings show the company name only. For the whole company, the admin deletes its row in the online sheet (Logos tab).', [{ label: 'Keep', value: false }, { label: 'Remove', value: true, primary: true }])) await cefLogoRemove(); }, 'Logo not removed'));
+  $('setLogoDel').addEventListener('click', () => guard(async () => { if (cefCanLogo() && await ask('Remove the company logo?', 'It is taken off this phone: your CEF plan sheets, plan drawings and splicing details show the company name only. For the whole company, the admin deletes its row in the online sheet (Logos tab).', [{ label: 'Keep', value: false }, { label: 'Remove', value: true, primary: true }])) await cefLogoRemove(); }, 'Logo not removed'));
   /* Administration → logos: the client's logo of the CEF plan sheets (the admin uploads it; it goes to every phone with the list). */
   $('admLogoC').addEventListener('click', () => { logoSide = 'cef'; $('admLogoInput').value = ''; $('admLogoInput').click(); });
   $('admLogoCReset').addEventListener('click', () => { if (!admDraft) return; delete admDraft.pol.cefLogo; renderLogoPick(); });
@@ -28963,9 +28963,21 @@
     const f = $('spliceFrame'); try { f.contentWindow.location.replace(new URL(SPL_PAGE, location.href).href); } catch (e) { f.src = SPL_PAGE; } // (replace: the phone's Back closes the page, it does not go back inside the frame)
     return true;
   }
+  /** (beta 7.59, the owner: "can you add a Vendor or Contractor Logo to splicing details on the PDF and dxf lower left?" and "Same Company logo") The
+      logo a project's splicing details print in their title block: the plan drawings' and the CEF plan sheets' (logoFor: the one that came with the
+      project, else this phone's company logo; another company's with none: none). { type, data, px, py, jpg } (data: the picture file as it is, for
+      the screen and the DXF's picture file; jpg: a PNG as a JPEG on white, for the PDF; both base64), or null: the company name prints. */
+  async function splLogo(name) {
+    try {
+      const lg = await logoFor(name); if (!lg || !lg.data || (lg.type !== 'image/png' && lg.type !== 'image/jpeg')) return null;
+      const jpg = lg.type === 'image/jpeg' ? lg.data : await pngToJpeg(b64ToBytes(lg.data)).then((u) => (u ? mbxB64(u) : null));
+      return jpg ? { type: lg.type, data: lg.data, px: +lg.px || 0, py: +lg.py || 0, jpg } : null;
+    } catch (e) { LOG.warn('splice.logo', errInfo(e)); return null; }
+  }
   async function spliceInit() {
     const c = splNow; if (!c) return null; await splCefNeed(c.name); if (splNow !== c) return null; await splSymRead(c.name); if (splNow !== c) return null; const s = spliceOf(c.name), s2 = spliceOf2(c.name); // ((stage 36, items 130 and 131) the CEF engine first, for its sites' CEF plans)
-    return { project: spliceData(c.name), saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, back: c.back, ver: `${APP_NAME} ${VER_LABEL}`,
+    const logo = await splLogo(c.name); if (splNow !== c) return null; // ((beta 7.59) the Company logo, for the title block)
+    return { project: spliceData(c.name), saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, back: c.back, ver: `${APP_NAME} ${VER_LABEL}`, logo,
       saved2: s2 ? { v: 2, A: s2.A, D: s2.D, E: s2.E, title: s2.title, set: s2.set, at: s2.at } : null }; // (stage 26: the v2 work first; saved (v1) kept for the page to upgrade a v1 project once)
   }
   /** (stage 26) The redesigned page's save: { v: 2, A, D, E, title, set } to meta.splice2 (meta.splice, v1, left as it is: an older phone keeps
@@ -29521,23 +29533,24 @@
   async function splicePdf(name, lock) {
     await splLibs(name, !!spliceOf2(name));
     if (name === S.project) await splSymRead(name); // ((beta 7.57, E8, the owner: "Splicing One PDF uses template NAP boxes only if splicing was opened this session") the NAP boxes as the plan draws them (the template's block), read here too: a One PDF made before the splicing page was opened draws them as the page does; never fails (splSymRead: none, the splicing's own look). The template is the open project's (spliceNapSyms: seedText(S.project))
+    const logo = await splLogo(name); // ((beta 7.59) the Company logo in the title blocks, as the page prints it)
     const K = window.Ask, SP = window.Splice, st = splState(name), A = JSON.parse(JSON.stringify(st.A)); let add = 0;
     if (lock && st.s && !cefLockText(name)) { const lk = K.locks(st.ctx, A); if (lk.add || !A.locked) { A.locked = true; lk.apply(A); add = lk.add || 0; } }
     const keep = lock && st.s && !cefLockText(name) && JSON.stringify(A) !== JSON.stringify(st.A) ? () => {
       splicePut(name, { ...st.s, A, at: new Date().toISOString(), by: (S.user && S.user.name) || '', o: cefMe() }); LOG.info('splice.lock', { add, from: 'onepdf' }); } : null; // (fibers locked only: no approval cancelled)
-    const pp = splPipe() ? splPdfPipe(name, lock, st, A, keep) : null; // (stage 26) the page's own sheets, when the pipeline is there
+    const pp = splPipe() ? splPdfPipe(name, lock, st, A, keep, logo) : null; // (stage 26) the page's own sheets, when the pipeline is there
     if (pp) return { bytes: SP.toPDF(pp.r.sheets, { title: `${fileBase()}_SPLICING`, creator: `${APP_NAME} ${VER_LABEL}` }), sheets: pp.r.sheets.length, labels: pp.r.sheets.map((x) => x.label || ''), left: pp.left, keep: pp.keep, locked: pp.locked, pipe: true };
     /* ((beta 7.57, E16, the owner: "Splicing One PDF silently drops every edit if the engine fails") the work saved by the page (v2: its edits, its
        places, its text boxes) is drawn by the pipeline only: when it is not there or fails, the splicing details are not drawn (said by the One
        PDF), never the old drawing without the edits. v1 work only (an older phone's answers): the old path, as before */
     if (st.s2) throw new Error('the splicing details could not be drawn');
-    const r = SP.build(K.modelOf(st.P, A, st.set).model, ['sld', 'detailed']);
+    const r = SP.build({ ...K.modelOf(st.P, A, st.set).model, logo }, ['sld', 'detailed']);
     return { bytes: SP.toPDF(r.sheets, { title: `${fileBase()}_SPLICING`, creator: `${APP_NAME} ${VER_LABEL}` }), sheets: r.sheets.length, labels: r.sheets.map((x) => x.label || ''), left: st.ctx.left, keep, locked: !!(lock && st.s && !cefLockText(name) && A.locked) };
   }
   /** (stage 26) The sheets from the pipeline's model (null: none, or it could not be drawn: the old path). v1 work: its fibers locked as
       before (A, by the Ask core's locks) and drawn with them; v2 work: locked by the pipeline's own lock(result) → { A, add } when it has one
       (else drawn as saved, not locked). */
-  function splPdfPipe(name, lock, st, A1, keep1) {
+  function splPdfPipe(name, lock, st, A1, keep1, logo) {
     const PP = splPipe(), s2 = st.s2; let res = splPipeRun(name, { fresh: true, A: keep1 ? A1 : null }), keep = keep1, locked = !!(lock && st.s && !cefLockText(name) && A1.locked);
     if (!res) return null;
     if (lock && s2 && !cefLockText(name) && typeof PP.lock === 'function') {
@@ -29547,7 +29560,7 @@
         else if (A2) locked = true;
       } catch (e) { LOG.warn('splice.pipe.lock', errInfo(e)); }
     }
-    try { const r = window.Splice.build(res.model, ['sld', 'detailed']); return { r, left: splLeftOf(res, st.ctx), keep, locked }; } catch (e) { LOG.warn('splice.pipe.build', errInfo(e)); return null; }
+    try { const r = window.Splice.build({ ...res.model, logo: logo || null }, ['sld', 'detailed']); return { r, left: splLeftOf(res, st.ctx), keep, locked }; } catch (e) { LOG.warn('splice.pipe.build', errInfo(e)); return null; }
   }
   /** Puts PDFs one after the other (parts: [{ kind, label, data }] in order); a part that cannot be read is left out and said. A bookmark per part. */
   async function onePdfMerge(parts) {

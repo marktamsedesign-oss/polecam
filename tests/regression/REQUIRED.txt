@@ -77,3 +77,4 @@ admin-home.spec.cjs
 invite-one-kind.spec.cjs
 sheet-lists.spec.cjs
 recently-deleted.spec.cjs
+splice-company-logo-in-title-block.spec.cjs
