@@ -3195,6 +3195,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <div class="group cocard" id="coCard" hidden>
       <b class="coname" id="coName">–</b>
       <p class="hint cosub" id="coSub"></p>
+      <p class="hint" id="coLists" hidden></p>
       <p class="hint" id="cloudInfo" hidden></p>
       <p class="hint" id="coopInfo" hidden></p>
       <div class="row"><button class="btn sm primary" id="inviteBtn" type="button" hidden>Invite a coworker</button><button class="btn sm" id="cloudSyncBtn" type="button" hidden>Sync now</button></div>
@@ -3898,6 +3899,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <label class="field">Department line 2<input type="text" id="pfmDept2" autocomplete="off"></label>
         <div class="opt2"><label class="field">Left signatory title<input type="text" id="pfmLeftTitle" autocomplete="off"></label><label class="field">Right signatory title<input type="text" id="pfmRightTitle" autocomplete="off"></label></div>
         <label class="field">Inspection types, one per line<textarea id="pfmTypes" style="min-height:70px"></textarea></label>
+        <p class="hint admsheetnote" id="admInspSheet" style="margin:0" hidden></p>
         <label class="field">Legend line<input type="text" id="pfmLegend" autocomplete="off"></label>
         <label class="field">Rectified-date column sub-label<input type="text" id="pfmDateSub" autocomplete="off"></label>
       </div>
@@ -3908,11 +3910,18 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <label class="field">Defects, one per line<textarea id="setDefItems" style="min-height:140px"></textarea></label>
         <div class="row"><input type="text" id="admNewCat" placeholder="New category, e.g. Manhole" style="flex:1" aria-label="New category"><button class="btn" id="admAddCat" type="button">Add category</button></div>
         <p class="hint">A category with no defects left is removed when you save.</p>
+        <p class="hint admsheetnote" id="admDefSheet" style="margin:0" hidden></p>
       </div>
       <!-- (beta 7.59) Dropdown lists: the BOQ / BOM sizes and the pole details (moved here from Field standards) -->
       <div class="group" id="admListsBox" data-admpg="lists">
         <h3>Dropdown lists</h3>
-        <details class="admsub" id="admBoqBox"><summary>Sizes for the BOQ / BOM and pole details</summary>
+        <p class="hint" id="admListsInfo" style="margin:0"></p>
+        <div id="admListsRows" class="invlist"></div>
+        <div id="admListsBad" hidden></div>
+        <div class="row"><button class="btn sm" id="admListsOpen" type="button" hidden>Open the online sheet</button><button class="btn sm" id="admListsSync" type="button" hidden>Read the sheet now</button></div>
+        <div class="row" id="admListsCopyRow" hidden><button class="btn sm primary" id="admListsCopy" type="button">Copy these lists into the sheet</button></div>
+        <p class="hint" id="admListsHint" style="margin:0">Empty column: the built-in list. Blank cells and repeats are dropped. Old records keep their values.</p>
+        <details class="admsub" id="admBoqBox"><summary>Lists kept in the company list (used when the sheet's column is empty)</summary>
           <p class="hint">One value per line, in the order they show. Edit, add or remove; a list of more than 4 shows as a dropdown in the record. Empty = the built-in list.</p>
           <div class="pair"><label class="field">Pole owners<textarea id="admPoleOwners" rows="5"></textarea></label><label class="field">Clamp sizes<textarea id="admBoqClamp" rows="5"></textarea></label></div>
           <div class="pair"><label class="field">New Globe pole sizes<textarea id="admBoqHeight" rows="4"></textarea></label><label class="field">New Globe pole classes<textarea id="admBoqCls" rows="4"></textarea></label></div>
@@ -3927,6 +3936,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <label class="field">Follow the capture order: skip gaps longer than (m)<input type="number" id="setAutoGap" step="5" min="10"></label>
         <label class="field">Maintenance loop (MLoop) length (m)<input type="number" id="setMloopLen" step="0.5" min="1" max="100"></label>
         <label class="field">Extra pole prefixes for everyone, one per line (prefix, then a name)<textarea id="admPoleTypes" style="min-height:60px" placeholder="PLDT PLDT pole"></textarea></label>
+        <p class="hint admsheetnote" id="admPrefSheet" style="margin:0" hidden></p>
         <label class="check"><input type="checkbox" id="admSiteReq"><span>A new Survey or PAT project must use a site of the online sheet (Project Data): users cannot type a name of their own.</span></label>
         <p class="hint" id="admSiteReqNote" style="margin:0"></p>
         <label class="check"><input type="checkbox" id="admVendorRec"><span>Vendors record PAT defects and accept fixes at FAT (the Globe representative signs the printed form). Off: only the admin company does.</span></label>

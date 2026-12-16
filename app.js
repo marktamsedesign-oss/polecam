@@ -100,7 +100,7 @@
   const ODF_ID_RE = /^FDU_(\d+)$/;
   function poleTypes() {
     const out = [], seenP = new Set(), seenN = new Set();
-    const pl = (typeof pol === 'function' && S && S.team && S.team.pol && Array.isArray(S.team.pol.poleTypes)) ? S.team.pol.poleTypes : [];
+    const pl = sheetPrefixes() || ((typeof pol === 'function' && S && S.team && S.team.pol && Array.isArray(S.team.pol.poleTypes)) ? S.team.pol.poleTypes : []); // ((beta 7.59, lists) the online sheet's Lists tab first)
     for (const t of BUILTIN_TYPES.concat(pl, (S && S.myTypes) || [])) {
       const p = String(t.p || '').toUpperCase(), n = String(t.n || p).trim().slice(0, 30);
       if (!/^[A-Z]{2,6}$/.test(p) || p === 'FDU' || seenP.has(p) || seenN.has(n.toLowerCase())) continue;
@@ -138,12 +138,41 @@
   }
   const typeLines = (list) => (list || []).map((t) => (t.n && t.n !== t.p ? `${t.p} ${t.n}` : t.p)).join('\n');
   function refreshTypes() { if (window.PoleCore && window.PoleCore.setPolePrefixes) window.PoleCore.setPolePrefixes(poleTypes().map((t) => t.p)); }
+  /** (beta 7.59, lists) The online sheet's Lists tab, read from this company list's own sheet (kept on the phone: offline, the lists read last), or null. */
+  function sheetLists() { const c = S && S.cloud, L = c && c.lists; return L && typeof L === 'object' && S.team && S.team.src && c.src === S.team.src.url ? L : null; }
+  /** (beta 7.59, lists) The extra pole prefixes of the Lists tab ("PLDT PLDT pole": the prefix, 2 to 6 letters, then a name; the built-in
+      ones and FDU are not read; at most 20), else null (the company list's, as before). */
+  function sheetPrefixes() {
+    const L = sheetLists(), a = L && Array.isArray(L.prefix) ? L.prefix : null; if (!a || !a.length) return null;
+    const out = parseTypeLines(a.join('\n')).filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p)); return out.length ? out : null;
+  }
+  /** (beta 7.59, lists) A category name of the deficiency checklist, compared without case, spaces or punctuation, singular or plural. */
+  function catNorm(t) { const x = String(t == null ? '' : t).toLowerCase().replace(/[^a-z0-9]+/g, ''); return /(ss|sh|ch|x)es$/.test(x) ? x.slice(0, -2) : /[^s]s$/.test(x) ? x.slice(0, -1) : x; }
+  /** (beta 7.59, lists) The deficiency checklist: each category the Lists tab has defects for ("Deficiency: <category>") takes the
+      sheet's defects; the others keep the company list's, else the built-in ones; a category only the sheet has comes after them
+      (20 categories at most). */
+  function defChecklist() {
+    const base = pol().defects || DEF_CHECK, L = sheetLists(), D = L && L.defects && typeof L.defects === 'object' ? L.defects : null; if (!D) return base;
+    const out = { ...base }, keys = Object.keys(base);
+    Object.entries(D).forEach(([cat, items]) => {
+      if (!Array.isArray(items) || !items.length) return;
+      const k = keys.find((x) => catNorm(x) === catNorm(cat)); if (k) out[k] = items; else if (Object.keys(out).length < 20) out[cat] = items;
+    });
+    return out;
+  }
+  /** (beta 7.59, lists) Where a category of the deficiency checklist comes from: 'sheet', 'company' or 'built'. */
+  function defSrc(cat) {
+    const L = sheetLists(), D = L && L.defects && typeof L.defects === 'object' ? L.defects : {};
+    if (Object.entries(D).some(([c, a]) => Array.isArray(a) && a.length && catNorm(c) === catNorm(cat))) return 'sheet';
+    const P = S.team && S.team.pol && S.team.pol.defects;
+    return P && Array.isArray(P[cat]) && JSON.stringify(P[cat]) !== JSON.stringify(DEF_CHECK[cat] || null) ? 'company' : 'built';
+  }
   const CATS_FOR = { Pole: ['Pole', 'Cable / strand', 'MLoop', 'NAP', 'Closure', 'Other'], ODF: ['ODF', 'Other'], ODC: ['ODC', 'Cable / strand', 'Other'], Rack: ['Rack', 'ODF', 'Other'] };
   /** v2.21: the defect categories offered for an element: its own, then any category the admin added to the checklist (for every
       element), then Other. */
   function catsFor(el) {
     const base = CATS_FOR[el] || ['Other'], known = new Set(Object.values(CATS_FOR).flat().concat(Object.keys(DEF_CHECK)));
-    const extra = Object.keys(pol().defects || {}).filter((k) => !known.has(k));
+    const extra = Object.keys(defChecklist()).filter((k) => !known.has(k)); // ((beta 7.59, lists) the online sheet's categories too)
     return base.filter((c) => c !== 'Other').concat(extra, base.includes('Other') ? ['Other'] : []);
   }
   const PHOTO_LABELS = ['Overview', 'Pole tag', 'MLoop', 'NAP', 'Closure', 'Cable', 'ODF', 'ODC', 'Rack', 'Detail'];
@@ -659,9 +688,29 @@
   const BOQ_PURPOSES = ['As-plan', 'As-built'];
   /** The BOQ is part of the As-Plan and As-Built surveys only (not Audit, PAT, defect cleanup or FAT). */
   const boqOn = (name) => !isAcc(name) && BOQ_PURPOSES.includes(svPurpose(name));
-  /** v2.28: the admin's lists (Administration → Sizes for the BOQ / BOM), else the built-in ones (owners: + the v2.26 extra owners). */
-  const boqList = (k) => { const L = pol().boqLists; return L && Array.isArray(L[k]) && L[k].length ? L[k] : k === 'owner' ? [...BOQ_OPT.owner, ...(Array.isArray(pol().poleOwners) ? pol().poleOwners : [])] : BOQ_OPT[k]; };
-  const detailItems = () => (Array.isArray(pol().detailItems) && pol().detailItems.length ? pol().detailItems : POLE_DETAIL_ITEMS);
+  /** (beta 7.59, lists) The dropdown lists an admin keeps (the names of the online sheet's Lists tab, row 1); the deficiency checklist
+      has a column per category ("Deficiency: <category>", DEF_HEAD). */
+  const LIST_NAMES = { owner: 'Pole owner', clamp: 'Clamp size', height: 'Pole height', cls: 'Pole class', odf: 'ODF size', conn: 'Connector', clo: 'Closure', details: 'Pole details', arm: 'Arm type', guy: 'Guying',
+    insp: 'Inspection types', prefix: 'Extra pole prefixes' };
+  /** (beta 7.59, lists) The choices of a list the phone keeps, and their characters, where the company list keeps fewer than 100 of 60:
+      the inspection types 10 (the printed form has room for no more), the extra pole prefixes 20. The deficiency checklist: 20 categories
+      (names of 40 characters) of 60 defects of 120 characters. */
+  const LIST_CAP = { insp: [10, 60], prefix: [20, 60] }, DEF_CAP = [20, 40, 60, 120], DEF_HEAD = 'Deficiency: ';
+  /** (beta 7.59, lists) A list of the online sheet's Lists tab (sheet script v2.43.10) with choices, read from this company list's own sheet
+      (kept on the phone: offline, the lists read last), else null. */
+  const sheetList = (k) => { const c = S.cloud, L = c && c.lists; return L && S.team && S.team.src && c.src === S.team.src.url && Array.isArray(L[k]) && L[k].length ? L[k] : null; };
+  /** v2.28: the admin's lists (Admin settings › Dropdown lists, kept in the company list), else the built-in ones (owners: + the v2.26 extra owners). */
+  const polList = (k) => { const L = pol().boqLists; return L && Array.isArray(L[k]) && L[k].length ? L[k] : k === 'owner' ? [...BOQ_OPT.owner, ...(Array.isArray(pol().poleOwners) ? pol().poleOwners : [])] : BOQ_OPT[k]; };
+  const polDetails = () => (Array.isArray(pol().detailItems) && pol().detailItems.length ? pol().detailItems : POLE_DETAIL_ITEMS);
+  /** (beta 7.59, lists) A list: the online sheet's, else the company list's, else the built-in one. */
+  const boqList = (k) => sheetList(k) || polList(k);
+  const detailItems = () => sheetList('details') || polDetails();
+  /** (beta 7.59, lists) Where a list comes from: 'sheet', 'company' (kept in the company list) or 'built' (the built-in list). */
+  const listSrc = (k) => { if (k === 'prefix') return sheetPrefixes() ? 'sheet' : Array.isArray(pol().poleTypes) && pol().poleTypes.length ? 'company' : 'built';
+    if (sheetList(k)) return 'sheet'; const P = pol(), L = P.boqLists;
+    if (k === 'insp') return Array.isArray(P.form.types) && P.form.types.length ? 'company' : 'built';
+    if (k === 'details') return Array.isArray(P.detailItems) && P.detailItems.length ? 'company' : 'built';
+    return (L && Array.isArray(L[k]) && L[k].length) || (k === 'owner' && Array.isArray(P.poleOwners) && P.poleOwners.length) ? 'company' : 'built'; };
   /* v2.42.1: an electric pole (concrete, wood, steel) has two details only: its transformer, and a telco arm (the extra arm the electric
      cooperative puts up for telco cables; not every pole has one: the plan draws it) */
   const ELEC_DETAIL_ITEMS = ['Transformer', 'Telco arm'];
@@ -12012,7 +12061,7 @@
     if (!ed) return;
     $('poleId').value = NPT; ed.idTouched = true; ed.idRead = null; checkDup(); checkFormat();
     if (ed.acc && visitStage() !== 'FAT' && canRecord() && !ed.defs.some((d) => /no pole tag|pole id not visible/i.test(d.item))) {
-      const item = (pol().defects.Pole || []).find((x) => /no pole tag|pole id not visible/i.test(x));
+      const item = (defChecklist().Pole || []).find((x) => /no pole tag|pole id not visible/i.test(x));
       if (item) { startDefDraft(false); defDraft.cat = 'Pole'; defDraft.items = new Set([item]); renderDefPanel(); toast('No pole tag: that defect is ticked below. Choose how serious it is, then Save adds it.', 4500); return; }
     }
     toast('Saved as NPT (no pole tag)', 2000);
@@ -13783,7 +13832,7 @@
     const cbox = $('defCatSel'); cbox.innerHTML = '';
     cats.forEach((c) => cbox.add(new Option(c, c, false, c === defDraft.cat)));
     const ibox = $('defItems'); ibox.innerHTML = '';
-    const items = pol().defects[defDraft.cat] || [];
+    const items = [...new Set([...(defChecklist()[defDraft.cat] || []), ...defDraft.items])]; // ((beta 7.59, lists) a defect ticked before and no longer on the checklist stays, ticked)
     if (!items.length) ibox.innerHTML = '<p class="hint" style="margin:0;padding:8px 12px">No checklist items for this category — describe the defect in notes.</p>';
     items.forEach((it) => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'chip small'; b.textContent = it;
@@ -14748,7 +14797,7 @@
       if (!m.vendorRep && S.user && S.user.name) { m.vendorRep = S.user.name; S.meta[S.project] = { ...m }; persist(); } // the contractor representative is the user of the app
       $('mSite').value = m.site || ''; $('mContractor').value = m.contractor || ''; $('mVendorRep').value = m.vendorRep || ''; $('mGlobe').value = m.globeRep || '';
       $('mDate').value = m.date || '';
-      const types = formText().types || [], chosen = m.inspTypes || allInspTypes(), box = $('mTypes'); box.innerHTML = '';
+      const types = inspFor(m), chosen = m.inspTypes || allInspTypes(), box = $('mTypes'); box.innerHTML = ''; // ((beta 7.59, lists) a type the project has and the list no longer has stays)
       types.forEach((t) => {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'chip small'; b.textContent = t; b.setAttribute('aria-pressed', String(chosen.includes(t)));
         b.addEventListener('click', () => { const cur = new Set(pmeta().inspTypes || allInspTypes()); if (cur.has(t)) cur.delete(t); else cur.add(t); const mm = { ...pmeta(), inspTypes: types.filter((x) => cur.has(x)) }; S.meta[S.project] = mm; persist(); renderProjects(); });
@@ -15386,7 +15435,11 @@
     await startStageFrom(S.project, 'Cleanup');
   }, 'Defect cleanup not started'));
   /** Inspection types: all ticked unless the user unticks some (v2.10). */
-  const allInspTypes = () => (formText().types || []).slice();
+  const allInspTypes = () => inspList().slice();
+  /** (beta 7.59, lists) The inspection types: the online sheet's Lists tab, else the company list's (Company look), else the built-in ones. */
+  function inspList() { return sheetList('insp') || formText().types || []; }
+  /** (beta 7.59, lists) A project's inspection types: the list's, then those the project has ticked that the list no longer has. */
+  function inspFor(m) { return [...new Set([...inspList(), ...(m && Array.isArray(m.inspTypes) ? m.inspTypes : [])])]; }
   /** Before the KMZ goes to the next stage: nothing recorded or no deficiency blocks it; missing photos are flagged. */
   function shareCheck() {
     const recs = projPoints(), stage = pmeta().stage || 'PAT', items = recs.flatMap((r) => counting(r)), flags = [];
@@ -20482,7 +20535,7 @@
     const m = M.m, insp = m.date ? longDate(m.date) : M.stage !== 'PAT' ? (M.fatFirst ? longDate(M.fatFirst) : '') : (M.recs.length ? longDate(M.recs[0].takenAt) : '');
     const signDate = o.dates === 'today' ? longDate(todayIso()) : o.dates === 'insp' ? insp : '';
     return {
-      form: pol().form, logos: o.logos, stage: M.stage === 'FAT' ? 'FAT' : 'PAT', typesChecked: m.inspTypes || allInspTypes(),
+      form: { ...pol().form, types: inspFor(m) }, logos: o.logos, stage: M.stage === 'FAT' ? 'FAT' : 'PAT', typesChecked: m.inspTypes || allInspTypes(), // ((beta 7.59, lists) the types of the Lists tab)
       location: m.site || '', project: (M.stage !== 'PAT' && m.fromPat) || S.project, vendor: m.contractor || '', date: insp,
       items: M.items.length ? M.items.map((x) => ({ no: x.no, code: SEV_CODE[sevOf(x.d)], text: itemText(x), rectified: rectifiedDate(x.d) }))
         : [{ no: '—', code: '', text: `NO DEFICIENCIES FOUND${m.noDefects ? ` — PAT completed ${longDate(m.completedAt)}; FAT done the same day` : ''}`, rectified: '' }], // v2.23
@@ -22111,6 +22164,15 @@
     const co = (keyMode() ? S.keyCompany : S.user && S.user.company) || '', c = t.src && S.cloud && S.cloud.src === t.src.url ? S.cloud : null;
     $('coName').textContent = co || t.name;
     $('coSub').textContent = `Company list version ${t.rev}${t.src ? ` · ${c && c.at ? `synced ${agoText(c.at)}` : 'not synced yet'}` : ''}`;
+    const sl = sheetListsOn(); $('coLists').hidden = !sl; if (sl) $('coLists').textContent = `Lists from the online sheet, ${dayAt(c.at)}${navigator.onLine ? '' : ' · offline now'}`; // (beta 7.59, lists)
+  }
+  /** (beta 7.59, lists) This company list's online sheet sent lists with choices (kept on the phone). */
+  function sheetListsOn() { const L = sheetLists(); return !!L && (Object.keys(LIST_NAMES).some((k) => sheetList(k)) || Object.values(L.defects || {}).some((a) => Array.isArray(a) && a.length)); }
+  /** (beta 7.59, lists) "today 9:41 AM", "yesterday 9:41 AM" or "14 Dec 9:41 AM". */
+  function dayAt(iso) {
+    const d = new Date(iso); if (isNaN(d)) return '';
+    const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), n = new Date(), y = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1);
+    return d.toDateString() === n.toDateString() ? `today ${t}` : d.toDateString() === y.toDateString() ? `yesterday ${t}` : `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${t}`;
   }
   function coMoreSet(on) { $('coMoreBox').hidden = !on; $('coMore').setAttribute('aria-expanded', String(!!on)); $('coMore').textContent = on ? 'Less' : 'More'; }
   $('coMore').addEventListener('click', () => coMoreSet($('coMoreBox').hidden));
@@ -22828,6 +22890,29 @@
      know where to read. Only those three lists come from the sheet; photos and survey data stay on the phones. */
   const TASK_CATS = ['Survey', 'PAT', 'Cleanup', 'FAT'];
   const s100 = (v, n) => String(v == null ? '' : v).trim().slice(0, n || 100);
+  /** (beta 7.59, lists) The online sheet's Lists tab as the phone keeps it: known lists only, strings only, blanks and repeats dropped, at most
+      100 choices of 60 characters (lists: {} when every column is empty); its hash, or listsSame when it did not change; to the admin phone,
+      the names of the columns that are no list's and the sheet's address. */
+  function cleanLists(j) {
+    const out = {};
+    if (j.lists && typeof j.lists === 'object' && !Array.isArray(j.lists)) {
+      const L = {};
+      const clean = (v, max, len) => { const seen = new Set(), a = []; if (!Array.isArray(v)) return a;
+        v.slice(0, 1000).forEach((x) => { if (typeof x !== 'string' || a.length >= max) return; const t = x.replace(/\s+/g, ' ').trim().slice(0, len).trim(), lk = t.toLowerCase(); if (t && !seen.has(lk)) { seen.add(lk); a.push(t); } });
+        return a; };
+      Object.keys(LIST_NAMES).forEach((k) => { const [max, len] = LIST_CAP[k] || [100, 60], a = clean(j.lists[k], max, len); if (a.length) L[k] = a; });
+      const D = j.lists.defects, dd = {}, seenC = new Set(); // the deficiency checklist: { category: [defects] }
+      if (D && typeof D === 'object' && !Array.isArray(D)) Object.keys(D).slice(0, 200).forEach((c) => {
+        const n = String(c).replace(/\s+/g, ' ').trim().slice(0, DEF_CAP[1]).trim(), a = clean(D[c], DEF_CAP[2], DEF_CAP[3]);
+        if (!n || /^(__proto__|constructor|prototype)$/.test(n) || seenC.has(catNorm(n)) || seenC.size >= DEF_CAP[0] || !a.length) return; seenC.add(catNorm(n)); dd[n] = a; });
+      if (seenC.size) L.defects = dd;
+      out.lists = L; if (j.listsH) out.listsH = s100(j.listsH, 40);
+    }
+    if (j.listsSame) out.listsSame = s100(j.listsSame, 40);
+    if (Array.isArray(j.listsBad)) out.listsBad = j.listsBad.filter((x) => typeof x === 'string').map((x) => x.replace(/\s+/g, ' ').trim().slice(0, 60)).filter(Boolean).slice(0, 20);
+    if (/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[A-Za-z0-9_-]{10,100}\/edit$/.test(String(j.sheetLink || ''))) out.sheetLink = String(j.sheetLink);
+    return out;
+  }
   function cleanCloud(j, opts) {
     const companies = [...new Set((Array.isArray(j.companies) ? j.companies : []).map((c) => s100(c)).filter(Boolean))].slice(0, 500);
     let tasks = (Array.isArray(j.tasks) ? j.tasks : []).filter((t) => t && typeof t === 'object').map((t) => {
@@ -22859,7 +22944,8 @@
       ...(j.perm && typeof j.perm === 'object' && (typeof j.perm.on === 'boolean' || j.perm.on === null) ? { perm: { on: j.perm.on, row: permRowClean(j.perm.row), ...(j.perm.at ? { at: s100(j.perm.at, 30) } : {}) } } : {}), // (beta 7.16, Permissions) this user's row of User permissions (sheet v2.43.5; on null: its switch blank)
       ...(Array.isArray(j.perms) ? { perms: j.perms.filter((r) => r && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(r.e || '')) && String(r.e).length <= 120).slice(0, 2000) // (beta 7.16, Permissions) the whole tab, to the admin phone
         .map((r) => ({ e: String(r.e).trim().toLowerCase(), c: s100(r.c), f: permRowClean(r.f) || {}, at: s100(r.at, 30), n: s100(r.n, 120), ...(r.b ? { b: s100(r.b, 120) } : {}) })) } : {}), // ((beta 7.24, team setup) b: who set it, admin or a coordinator)
-      ...(typeof j.permsOn === 'boolean' || (j.permsOn === null && Array.isArray(j.perms)) ? { permsOn: j.permsOn } : {}) }; // (beta 7.16, Permissions) the sheet's Settings → User permissions (null: blank), to the admin phone
+      ...(typeof j.permsOn === 'boolean' || (j.permsOn === null && Array.isArray(j.perms)) ? { permsOn: j.permsOn } : {}), // (beta 7.16, Permissions) the sheet's Settings → User permissions (null: blank), to the admin phone
+      ...cleanLists(j) }; // (beta 7.59, lists) the Lists tab (sheet script v2.43.10)
   }
   let cloudBusy = null, cloudErr = '';
   /** v2.42.18: "a new Survey or PAT must use a site of the online sheet": the sheet's Settings → Site required (Yes / No), which every
@@ -22885,6 +22971,7 @@
       u.searchParams.set('pv', '1'); // (beta 7.16, Permissions) this G-eSAA knows User permissions: the sheet (v2.43.5) sends this user's row (the admin phone: the whole tab)
       if (S.adminMe && S.adminMe.tok && S.adminMe.src === src.url) { u.searchParams.set('aem', S.adminMe.e); u.searchParams.set('atok', S.adminMe.tok); } // v2.42.18: the verified admin user: its row only
       if (S.cloud && S.cloud.src === src.url && S.cloud.coopsH && S.cloud.coops) u.searchParams.set('ch', S.cloud.coopsH); // beta 3.8: the coops list this phone has (sent again only when it changed)
+      u.searchParams.set('ls', '1'); if (S.cloud && S.cloud.src === src.url && S.cloud.listsH && S.cloud.lists) u.searchParams.set('lh', S.cloud.listsH); // (beta 7.59, lists) the Lists tab (sheet v2.43.10; sent again only when it changed)
       u.searchParams.set('area', '1'); // v2.27: with no region or territory ticked, the sheet (v2.27 script) sends no site
       u.searchParams.set('logoat', (S.logoInfo && S.logoInfo.at) || ''); // v2.34: the company logo comes only when it changed
       if (myRegions().length) u.searchParams.set('region', myRegions().join(',')); // v2.25: the sheet (v2.25 script) sends only these regions
@@ -22921,6 +23008,8 @@
         const prevC = S.cloud && S.cloud.src === src.url ? S.cloud : null; // beta 3.8: the sheet sends the coops only when they changed
         S.cloud = { src: src.url, at: new Date().toISOString(), ...cleanCloud(j, { area: true }) }; cloudErr = '';
         if (S.cloud.coopsSame && prevC && prevC.coops && prevC.coopsH === S.cloud.coopsSame) { S.cloud.coops = prevC.coops; S.cloud.coopsH = prevC.coopsH; }
+        if (S.cloud.listsSame && prevC && prevC.lists && prevC.listsH === S.cloud.listsSame) { S.cloud.lists = prevC.lists; S.cloud.listsH = prevC.listsH; } delete S.cloud.listsSame; // (beta 7.59, lists) the same lists: the ones kept
+        refreshTypes(); // (beta 7.59, lists) the extra pole prefixes of the Lists tab
         delete S.cloud.coopsSame; permNote(src.url, S.cloud.perm); folderLinks(); persist(); setTimeout(() => { try { packPopSoon(); } catch (e) { /* after start */ } }, 0); // ((beta 7.16, Permissions) permNote: this user's row, kept)
         if (S.permPend && S.permPend.url === src.url && isAdmin() && S.onlineAdminKey) pushPermsToSheet(src.url, S.permPend, true).catch(() => {}); // (beta 7.16, Permissions) not written at the save: again
         permAfter(); // (beta 7.16, Permissions) what this user may do, shown anew when it changed
@@ -22964,6 +23053,7 @@
     $('companyKeyBox').hidden = keyMode() || !(/company key/.test(cloudErr) || (strictAt && strictAt === sheetUrl())); // only where the sheet asks for it (v2.42.4: strictAt)
     const ci = $('coopInfo'); ci.hidden = !c; if (c) ci.textContent = coopInfoText(c); // beta 3.8
     renderCoCard(); // (beta 7.59) synced …
+    if (!$('admin').hidden) renderAdmLists(); // (beta 7.59, lists) Admin settings › Dropdown lists
   }
   const cmpVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0 ? 1 : -1; } return 0; };
   /** beta 3.8: the coops list this phone has from the online sheet, or why it has none. */
@@ -22979,9 +23069,15 @@
   $('cloudSyncBtn').addEventListener('click', async () => {
     $('cloudInfo').textContent = 'Reading the online sheet…';
     const ok = await cloudSync(true); renderCloudInfo();
-    toast(ok ? 'Online sheet read' : navigator.onLine ? `Could not read the online sheet: ${cloudErr}` : 'No internet', 5000);
+    syncToast(ok);
   });
-  window.addEventListener('online', () => { cloudSync(false); flushProgress(false); flushCredits(); });
+  /** What Sync now (and Read the sheet now) ends with: (beta 7.59, lists) with lists from the online sheet, whether they are up to date. */
+  function syncToast(ok) {
+    const sl = sheetListsOn();
+    toast(ok ? (sl ? 'Synced: lists up to date' : 'Online sheet read') : navigator.onLine ? `Could not read the online sheet: ${cloudErr}` : sl ? `Offline: keeping the lists from ${dayAt(S.cloud.at)}` : 'No internet', 5000);
+  }
+  window.addEventListener('online', () => { cloudSync(false); flushProgress(false); flushCredits(); try { renderCoCard(); } catch (e) { /* at start */ } });
+  window.addEventListener('offline', () => { try { renderCoCard(); } catch (e) { /* at start */ } }); // (beta 7.59, lists) " · offline now"
   $('setSync').addEventListener('change', () => { S.syncMode = $('setSync').value; persist(); toast(syncMode() === 'change' ? 'Syncs on every change' : syncMode() === 'hour' ? 'Syncs every hour while G-eSAA is open' : 'Syncs only when you tap Sync', 3000); });
   setInterval(() => { // hourly sync (v2.15), while the app is open
     if (syncMode() !== 'hour' || !(S.team && S.team.src) || !navigator.onLine || document.hidden) return;
@@ -23799,7 +23895,66 @@
     if (admPg) LOG.info('admin.page', admPg);
     if (admPg === 'people' || admPg === 'all') invRefresh(true); // (beta 7.59, invites) open invites, who joined
     { const c = S.cloud && S.cloud.src === sheetUrl() ? S.cloud : null; $('admKeysBox').hidden = !c; $('admKeysInfo').textContent = c && c.strict ? 'This sheet uses company keys: each company only sees its own tasks.' : 'This sheet doesn\u2019t use company keys.'; } // (beta 7.59, invites) Setup › Company keys
+    renderAdmLists(); // (beta 7.59, lists)
   }
+  /** (beta 7.59, lists) The list name a column name of the Lists tab is closest to ("Did you mean"), or '' when none is close. */
+  function listGuess(name) {
+    const nm = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ''), x = nm(name); if (!x) return '';
+    const lev = (a, b) => { const d = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } } return d[b.length]; };
+    let best = '', bd = Infinity, bl = 0;
+    Object.values(LIST_NAMES).concat(Object.keys(defChecklist()).map((c) => DEF_HEAD + c)).forEach((n) => { const y = nm(n), d = Math.min(x.length >= 4 && y.length >= 4 && (x.includes(y) || y.includes(x)) ? 0 : Infinity, lev(x, y)); if (d < bd) { bd = d; best = n; bl = y.length; } });
+    return bd <= Math.max(2, Math.floor(bl / 3)) ? best : '';
+  }
+  /** (beta 7.59, lists) Admin settings › Dropdown lists: when the online sheet was read, each list's count and where it comes from, the
+      Lists tab's columns that are no list's, Open the online sheet, Read the sheet now, Copy these lists into the sheet (while it is empty). */
+  function renderAdmLists() {
+    const url = sheetUrl(), c = url && S.cloud && S.cloud.src === url ? S.cloud : null, v10 = sheetV10(), has = !!(c && v10 && c.lists);
+    $('admListsInfo').textContent = !url ? 'This company list has no online sheet: the lists kept in the company list apply.' : !c ? 'Not read yet.'
+      : !v10 ? 'Update the online sheet\'s script to v2.43.10 to keep these lists in the sheet.' : has ? `Read from the online sheet at ${fmtTime(c.at)}.` : 'Not read yet.';
+    const box = $('admListsRows'); box.innerHTML = '';
+    const row = (k, n, cnt, src) => { const d = document.createElement('div'), t = document.createElement('span'), b = document.createElement('b'), s = document.createElement('span');
+      d.className = 'invrow'; d.dataset.k = k; b.textContent = n; s.textContent = `${cnt} · ${src === 'sheet' ? 'from the sheet' : src === 'company' ? 'from the company list' : 'built-in list'}`;
+      t.append(b, ' ', s); d.appendChild(t); box.appendChild(d); };
+    const many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+    Object.entries(LIST_NAMES).forEach(([k, n]) => {
+      if (k === 'prefix') { const L = sheetPrefixes() || pol().poleTypes || []; row(k, n, L.length ? `${L.length} prefix${L.length === 1 ? '' : 'es'}` : 'none', listSrc(k)); return; }
+      const L = k === 'details' ? detailItems() : k === 'insp' ? inspList() : boqList(k) || []; row(k, n, many(L.length, 'choice'), listSrc(k));
+    });
+    Object.entries(defChecklist()).forEach(([cat, L]) => row(`def:${cat}`, DEF_HEAD + cat, many((L || []).length, 'defect'), defSrc(cat))); // (the deficiency checklist: a column per category)
+    const bad = has && Array.isArray(c.listsBad) ? c.listsBad : [], wb = $('admListsBad'); wb.innerHTML = '';
+    const warn = (t) => { const p = document.createElement('p'); p.className = 'warnline'; p.textContent = t; wb.appendChild(p); };
+    bad.forEach((n) => { const g = listGuess(n);
+      warn(/^(deficienc(y|ies)|defects?)\s*[:\-\u2013\u2014]\s*$/i.test(n) ? `\u201c${n}\u201d has no category, so phones ignore it. Write the category after it, e.g. \u201c${DEF_HEAD}Pole\u201d.`
+        : `\u201c${n}\u201d is not a list name, so phones ignore it.${g ? ` Did you mean \u201c${g}\u201d?` : ''}`); });
+    { const L = has && sheetLists() && Array.isArray(sheetLists().prefix) ? sheetLists().prefix : [], ok = new Set((sheetPrefixes() || []).map((t) => t.p)); // a prefix cell the phones cannot read
+      L.forEach((x) => { const m = /^\s*([A-Za-z]{2,6})(?![A-Za-z])/.exec(x); if (!m || !ok.has(m[1].toUpperCase())) warn(`\u201c${x}\u201d (Extra pole prefixes) is not used: a prefix is 2 to 6 letters, then a name (FDU and the built-in CC, WP, SP, GT, BT are not added again).`); }); }
+    wb.hidden = !wb.childElementCount;
+    { // under the company list's own boxes (Company look, Field rules): which of them the Lists tab overrides now
+      const note = (id, t) => { $(id).textContent = t; $(id).hidden = !t; }, dc = Object.keys(defChecklist()).filter((x) => defSrc(x) === 'sheet');
+      note('admInspSheet', listSrc('insp') === 'sheet' ? 'The online sheet’s Lists tab has inspection types: phones use those (Dropdown lists). This box applies when that column is empty.' : '');
+      note('admPrefSheet', listSrc('prefix') === 'sheet' ? 'The online sheet’s Lists tab has extra pole prefixes: phones use those (Dropdown lists). This box applies when that column is empty.' : '');
+      note('admDefSheet', dc.length ? `The online sheet’s Lists tab has defects for ${dc.join(', ')}: phones use those for ${dc.length === 1 ? 'that category' : 'these categories'} (Dropdown lists).` : '');
+    }
+    $('admListsOpen').hidden = !(c && c.sheetLink); $('admListsSync').hidden = !url;
+    $('admListsCopyRow').hidden = !(has && !Object.keys(c.lists).length && S.onlineAdminKey);
+  }
+  $('admListsOpen').addEventListener('click', () => { const c = S.cloud && S.cloud.src === sheetUrl() ? S.cloud : null; if (c && c.sheetLink) openExternal(c.sheetLink); });
+  $('admListsSync').addEventListener('click', async () => {
+    const b = $('admListsSync'); if (b.disabled) return; b.disabled = true; $('admListsInfo').textContent = 'Reading the online sheet\u2026';
+    try { const ok = await cloudSync(true); renderCloudInfo(); renderAdmLists(); syncToast(ok); } finally { b.disabled = false; }
+  });
+  $('admListsCopy').addEventListener('click', async () => {
+    const b = $('admListsCopy'), url = sheetUrl(); if (b.disabled || !url || !S.onlineAdminKey) return; b.disabled = true;
+    const P = pol(), lists = Object.fromEntries(Object.keys(LIST_NAMES).map((k) => [k, k === 'details' ? polDetails() : k === 'insp' ? formText().types || [] : k === 'prefix' ? (P.poleTypes || []).map((t) => (t.n && t.n !== t.p ? `${t.p} ${t.n}` : t.p)) : polList(k) || []])); // what the phones use today: the company list's, else the built-in lists
+    lists.defects = Object.fromEntries(Object.entries(P.defects || DEF_CHECK).filter(([, a]) => Array.isArray(a) && a.length)); // (the deficiency checklist: a column per category)
+    try {
+      const j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.onlineAdminKey, action: 'putLists', lists }) });
+      if (!j || !j.ok) throw new Error(j && j.error === 'action' ? 'update the online sheet\'s script to v2.43.10' : j && j.error === 'key' ? 'the Admin key is not the sheet\'s' : (j && j.error) || 'no answer');
+      LOG.info('admin.lists.put', { put: (j.put || []).length, kept: (j.kept || []).length });
+      await cloudSync(true); renderCloudInfo(); renderAdmLists();
+      const n = (j.put || []).length; toast(n ? `${n} list${n === 1 ? '' : 's'} copied into the online sheet's Lists tab` : 'Nothing copied: the Lists tab already has choices', 4000);
+    } catch (e) { LOG.warn('admin.lists.put.fail', errInfo(e)); toast(`Lists not copied: ${e.message || e}`, 6000); } finally { b.disabled = false; }
+  });
   document.querySelectorAll('#admHome [data-admpg]').forEach((b) => b.addEventListener('click', () => admShow(b.dataset.admpg)));
   $('admAll').addEventListener('click', () => admShow('all'));
   /* What is not sent yet: each field changed since Admin settings opened (by the user: input or change), and what buttons change in the
@@ -29424,7 +29579,7 @@
   }
   function ppxRefresh() { if (!$('photoPane').hidden) { if (ppxFor === S.project && deskOn()) ppxOpen(); else ppxClose(); } }
   $('photosBtn').addEventListener('click', () => ($('photoPane').hidden ? ppxOpen() : ppxClose())); $('ppxClose').addEventListener('click', ppxClose);
-  window.__polecam = { admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
+  window.__polecam = { admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
     /* v2.42.17 */ edTab: (k, f) => goEdTab(k, f), edTabs: () => edTabList(), edCur: () => (edTabsOn() ? edTab : ''), edMissing: () => edMissing().map((x) => `${x.req ? '!' : ''}${x.tab}:${x.k}`), edShow: (sel) => { const el = document.querySelector(sel), g = el && el.closest('#editor .edbody>[data-pane]'); if (g && edTabsOn()) goEdTab(g.dataset.pane); return !!g; }, /* v2.42.16 */ boqTable: () => boqTable(projPoints(), null), routeStats: () => { const R = routeModel(); updateRouteBar(R); return $('rbStats').textContent; }, get points() { return points; }, get S() { return S; }, drwSeq: () => (drw ? { n: drw.seq.size, max: Math.max(0, ...drw.seq.values()) } : null), get map() { return map; }, get pinMap() { return pinMap; }, get drw() { return drw; }, planRoads, get lastQr() { return lastQrText; }, get lastQrLink() { return qrLink; }, get lastQrFull() { return qrAlt ? qrAlt.full : qrLink; }, shortJoin, linkFromNative, openEditor, addEdPhoto, exportPhoto, showExport: (sel) => showExport(String(sel).replace(/^#/, '')), tilesFor, vicinityJpeg, vicinityFromRoads, closeDb: async () => (await idb()).close(), nativeWrite, grabGuideCrop, prepForOcr, ocrRun,
     packShare, unpackShare, importTeamText, readIdFrom, stackToLine, readStrip, checkQuality, makeStoredImages, poleTypes, LOG, selfTest, logReport,
     surveyQty, buildPmtiles, pmTileId, areaTiles, regionAt, regionSuggest, pmBuildUrls, PackSource, /* every pack at once */ packPicture, vicinityFromPack, roadsFromRoadPacks, adminFromRoadPacks, shownPacks, routeAdvice: () => routeAdvice(routeModel()), /* 2.44.7 */ risers: () => { routeModel(); return [...(riserAutoIds || [])]; }, renderPoles, persist, cloudSync: (f) => cloudSync(f), renderSig, // v2.42.12

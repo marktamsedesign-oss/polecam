@@ -75,3 +75,4 @@ characters-print-in-every-pdf.test.cjs
 # Beta 7.59 / 2.45.60
 admin-home.spec.cjs
 invite-one-kind.spec.cjs
+sheet-lists.spec.cjs
