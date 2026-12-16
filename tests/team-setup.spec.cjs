@@ -150,8 +150,8 @@ async function codeConfirm(p, email, shot1) {
 test('the admin phone: the list, a Coordinator link and a Field partner link of a company (no Google sign-in field)', async () => {
   admin = await open({ state: null });
   const { page, errors } = admin;
-  await page.fill('#pfName', ADMIN.name); await page.fill('#pfMobile', ADMIN.mobile); await page.fill('#pfEmail', ADMIN.email);
-  await page.click('#pfCreateBox summary'); await page.click('#pfCreate'); await page.waitForTimeout(400);
+  await page.click('#pfCreateBox summary'); await page.fill('#pfName', ADMIN.name); await page.fill('#pfMobile', ADMIN.mobile); await page.fill('#pfEmail', ADMIN.email); // (B1, join first: a new phone opens on step 1; the organisation's box opened first shows the details)
+  await page.click('#pfCreate'); await page.waitForTimeout(400);
   await page.fill('#admPin', '1234'); await page.fill('#admPin2', '1234'); await page.click('#admUnlock'); await page.waitForTimeout(700);
   await page.fill('#admName', 'DEMO TELCO list');
   await page.evaluate(({ url, rk, ak }) => { document.getElementById('admUrl').value = url; document.getElementById('admReadKey').value = rk; document.getElementById('admWriteKey').value = ak; document.getElementById('admCoRefresh').click(); },

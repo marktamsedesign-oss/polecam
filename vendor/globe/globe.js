@@ -1620,7 +1620,7 @@ function viewSet(cap) {
   return true;
 }
 /** The tutorial is about to ring a control (its selector): the view that shows it, on a computer. */
-function forStep(hl) { if (!desk() || !hl) return; if (/#(captureBtn|mapSummary)\b/.test(hl)) viewSet(true); else if (/#(gg(Btn|Lay|LayImport|Split|Rows|Bar)|ppSel)\b/.test(hl)) viewSet(false); }
+function forStep(hl) { if (!desk() || !hl) return; if (/#(captureBtn|mapSummary|sumRecords|sumStep)\b/.test(hl)) viewSet(true); else if (/#(gg(Btn|Lay|LayImport|Split|Rows|Bar)|ppSel)\b/.test(hl)) viewSet(false); }
 const GG = { init, layout, forStep, backupWith, restoreKind, restoreOffer: (f) => bakRestore(f, 'project'), busy: () => !!(ready && (D || G.edit || IMPR || DND.on || !$('ggCtx').hidden || !$('ggView').hidden)) };
 function init(api) {
   if (ready || !api || !api.map || !api.L || !C || !$('ggBtn') || !$('ggLay') || !$('ggQ')) return false;

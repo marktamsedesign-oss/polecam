@@ -203,6 +203,22 @@ const LINES = [
   // (stage 40, items 153-156): NAP boxes with the Drawing's symbols, splitter triangles, an LCP feeding the boxes after it; select by double-click, Esc; Show with a pulse
   ['Stage 40', '!lcp feeds the nap · !fed from an lcp · nap symbol on the single line · splitter triangle · lcp outputs', 'splice'],
   ['Stage 40', '!select with a double click · !esc to deselect · double tap to select · show on the drawing pulses', 'splice'],
+  // (the owner's interface review, B1 to B7): the new buttons and lines, in the user's words
+  ['7.58', '!scan the invite qr code · !paste the invite link · !join your company · joined my company · new organisation', 'join'],
+  // (B2) the defect form: the photo first, how serious it is (Note, Minor, Major), nothing chosen for you
+  ['7.58', '!how serious is it · !take the defect photo · major or minor defect · choose the severity', 'pat'],
+  // (B3) the defect cleanup: one photo button; fixed without a photo needs a reason
+  ['7.58', '!fixed without a photo · fixed but no photo · take the photo of the fix · reason why no photo · mark fixed', 'cleanup'],
+  // (B4) the map buttons icons only; Find on the top bar in every task; Drawing only in As-Plan and As-Built
+  ['7.58', 'find button · !magnifier · where is find · map button names · icons only', 'screen'],
+  // (B5) the strip says the next step, its own button, Records on the right
+  ['7.58', '!what to do next · strip above the bottom bar · records button · next button on the map', 'screen'],
+  // (B6) the new project form: the task category as cards, errors under the fields
+  ['7.58', '!kind of task · !already a project on this phone · task category cards · needed before you complete', 'newproject'],
+  // (B7) Normal text size to start with
+  ['7.58', '!bigger text · !normal text size', 'fieldsettings'],
+  // (B7) the Outdoor look
+  ['7.58', '!outdoor theme · high contrast · screen in the sun', 'theme'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];

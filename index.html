@@ -11,16 +11,17 @@
    colour (theme-color) follows. app.js changes it with GESAA_THEME.set; a change is told to the page as the event "gesaa-theme". */
 (function () {
   var d = document.documentElement, mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null, pref = 'light';
-  try { var s = JSON.parse(localStorage.getItem((/\/beta\//.test(location.pathname) ? 'polecam-beta' : 'polecam') + '.settings') || '{}'); if (s && (s.theme === 'dark' || s.theme === 'auto')) pref = s.theme; } catch (e) { /* nothing kept, or the storage blocked: Light */ }
+  try { var s = JSON.parse(localStorage.getItem((/\/beta\//.test(location.pathname) ? 'polecam-beta' : 'polecam') + '.settings') || '{}'); if (s && (s.theme === 'dark' || s.theme === 'auto' || s.theme === 'outdoor')) pref = s.theme; } catch (e) { /* nothing kept, or the storage blocked: Light */ }
   var apply = function () {
     var dark = pref === 'dark' || (pref === 'auto' && !!(mq && mq.matches)), was = d.getAttribute('data-theme');
     d.setAttribute('data-theme', dark ? 'dark' : 'light');
+    if (pref === 'outdoor') d.setAttribute('data-look', 'outdoor'); else d.removeAttribute('data-look'); // (B7) Outdoor: Light made for the sun
     var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', dark ? '#0b1830' : '#0f2547'); // (the top bar's navy, each theme's)
     if (was && was !== d.getAttribute('data-theme')) { try { window.dispatchEvent(new Event('gesaa-theme')); } catch (e) { /* an old browser */ } }
   };
   apply();
   if (mq) { var follow = function () { if (pref === 'auto') apply(); }; if (mq.addEventListener) mq.addEventListener('change', follow); else if (mq.addListener) mq.addListener(follow); }
-  window.GESAA_THEME = { get: function () { return pref; }, set: function (p) { pref = p === 'dark' || p === 'auto' ? p : 'light'; apply(); }, dark: function () { return d.getAttribute('data-theme') === 'dark'; } };
+  window.GESAA_THEME = { get: function () { return pref; }, set: function (p) { pref = p === 'dark' || p === 'auto' || p === 'outdoor' ? p : 'light'; apply(); }, dark: function () { return d.getAttribute('data-theme') === 'dark'; } };
 })();
 </script>
 <meta name="description" content="Capture geotagged pole photos, correct the pin, and export KMZ, DXF (UTM) and CSV for OSP design.">
@@ -88,6 +89,11 @@ body.visiting #legendBtn,body.visiting #legend{top:calc(env(safe-area-inset-top,
 #topbar .brand b{color:var(--hi)}
 .betatag{display:inline-block;margin-top:2px;padding:1px 6px;border-radius:999px;background:#f08c00;color:#1b1300;font-size:calc(9.5px * var(--fs));font-weight:800;letter-spacing:.06em}
 #betaBox{border:1px dashed #f08c00}
+/* B4: Find (the magnifier) on the top bar; on a computer the Globe's Find serves (the layout as it was) */
+#findBtn{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:var(--navy-ink);display:grid;place-items:center;padding:0}
+#findBtn svg{width:22px;height:22px}body.deskpane #findBtn{display:none}
+/* B4: on a phone the Drawing button shows only where the Drawing applies (As-Plan, As-Built); elsewhere its place stays empty, so the others do not move */
+body:not(.deskpane) #drawBtn.navoff{visibility:hidden;pointer-events:none}
 #syncBtn{flex:none;position:relative;width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:var(--navy-ink);display:grid;place-items:center}
 #syncBtn svg{width:20px;height:20px}#syncBtn.spin svg{animation:spin 1s linear infinite}
 #syncDot{position:absolute;top:4px;right:4px;width:10px;height:10px;border-radius:50%;background:#ffa94d;border:2px solid var(--navy)}
@@ -106,7 +112,7 @@ body.visiting #legendBtn,body.visiting #legend{top:calc(env(safe-area-inset-top,
 #gpsPill{position:absolute;top:calc(env(safe-area-inset-top,0px) + 64px);left:max(12px,env(safe-area-inset-left,0px));z-index:450;background:var(--surface);border-radius:999px;padding:6px 12px;box-shadow:var(--shadow);font-size:calc(13px * var(--fs));display:flex;gap:6px;align-items:center}
 .dot{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:none}
 .dot.good{background:var(--ok)}.dot.fair{background:var(--warn)}.dot.poor{background:var(--bad)}
-.mapbtns{position:absolute;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 164px);z-index:450;display:flex;flex-direction:column;gap:10px}
+.mapbtns{position:absolute;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 104px + var(--sumh,60px));z-index:450;display:flex;flex-direction:column;gap:10px}
 /* (beta 7.9, Add Pin) the owner: "MAP add Pin is not found": Add Pin in words, at the top of the map's buttons. It reaches to the left of them; the
    column stays one button wide (width, flex-end), so the map beside the buttons stays the map */
 .mapbtns{width:var(--tap);align-items:flex-end}
@@ -118,11 +124,16 @@ body.visiting #legendBtn,body.visiting #legend{top:calc(env(safe-area-inset-top,
 .round svg{width:22px;height:22px}
 #refBtn{position:relative}#refBtn .refdot{position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:50%;background:var(--bad);border:2px solid var(--surface);display:none}#refBtn.partial .refdot{display:block}
 #refBtn[data-state=none] svg{opacity:.55}#refBtn[data-state=none]::after{content:'+';position:absolute;right:5px;bottom:2px;font:800 15px/1 system-ui;color:var(--accent)}
-#refMenu{position:absolute;right:calc(max(12px,env(safe-area-inset-right,0px)) + var(--tap) + 10px);bottom:calc(env(safe-area-inset-bottom,0px) + 164px);z-index:460;background:var(--surface);color:var(--ink);border-radius:var(--r);box-shadow:var(--shadow);padding:12px;display:flex;flex-direction:column;gap:8px;width:min(300px,calc(100vw - 100px))}
+#refMenu{position:absolute;right:calc(max(12px,env(safe-area-inset-right,0px)) + var(--tap) + 10px);bottom:calc(env(safe-area-inset-bottom,0px) + 104px + var(--sumh,60px));z-index:460;background:var(--surface);color:var(--ink);border-radius:var(--r);box-shadow:var(--shadow);padding:12px;display:flex;flex-direction:column;gap:8px;width:min(300px,calc(100vw - 100px))}
 #refMenu[hidden]{display:none}#refMenu .rmname{font-size:calc(12.5px * var(--fs));color:var(--muted);overflow-wrap:anywhere}#refMenu .rmrow{display:flex;flex-wrap:wrap;gap:6px}#refMenu .rmsub{font-size:calc(11px * var(--fs));font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 body.routing #refMenu{bottom:calc(env(safe-area-inset-bottom,0px) + 96px + var(--rtbh,72px))}
 .round[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
-#mapSummary{position:absolute;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 92px);z-index:450;background:var(--surface);color:var(--ink);border-radius:var(--r);box-shadow:var(--shadow);padding:10px 12px;display:flex;align-items:center;gap:12px;border:0;text-align:left;width:auto}
+#mapSummary{position:absolute;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 92px);z-index:450;background:var(--surface);color:var(--ink);border-radius:var(--r);box-shadow:var(--shadow);padding:8px 10px 8px 12px;display:flex;flex-direction:column;align-items:stretch;gap:6px;border:0;text-align:left;width:auto;cursor:pointer}
+#mapSummary .sumrow{display:flex;align-items:center;gap:10px;min-width:0}
+#sumRecords{flex:none;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--ink);font:inherit;font-size:calc(13px * var(--fs));font-weight:700}
+#sumStep{min-height:44px;width:100%;font-size:calc(15px * var(--fs))}
+#mapSummary.step .pills{display:none} /* (B5: the step and its button say it; the status pills show when there is no step) */
+#mapSummary.go #sumRecords{background:transparent;color:var(--navy-ink);border-color:rgba(255,255,255,.4)}#mapSummary.go #sumStep{background:var(--hi);color:var(--navy);border-color:var(--hi)}
 #mapSummary .stats{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 #mapSummary .stats b{font-size:calc(15px * var(--fs));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #mapSummary .stats span{font-size:calc(12.5px * var(--fs));color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -166,6 +177,12 @@ body.routing #mapSummary{display:none}
 .vph figure{margin:0;display:flex;flex-direction:column;gap:2px;font-size:calc(10.5px * var(--fs));font-weight:700;color:var(--muted);text-align:center;flex:none}
 .vph img{width:76px;height:76px;object-fit:cover;border-radius:8px;border:1px solid var(--line);background:var(--chip)}
 .vci .acts{display:flex;gap:8px;flex-wrap:wrap}.vci .acts .btn{flex:1 1 40%;min-height:46px;padding:0 10px;font-size:calc(14px * var(--fs))}
+/* B3: the item on its own line; one main photo button, "More ▾" and "💬 Comment" small under it; More holds "Fixed, but no photo…" */
+.vci .ti{font-weight:600;font-size:calc(15px * var(--fs));line-height:1.3;margin-top:-4px}
+.vci .acts .btn.wide{flex:1 1 100%}
+.vci .vcsmall{flex:1 1 100%;display:flex;gap:8px;justify-content:space-between}
+.vci .acts .vcsmall .btn.link,.vci .acts .vcmenu .btn{flex:0 1 auto;min-height:44px;border:0;background:none;color:var(--accent);font-weight:700;padding:0 6px}
+.vci .acts .vcmenu{flex:1 1 100%;display:flex}.vci .acts .vcmenu[hidden]{display:none}.vci .acts .vcmenu .btn{border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:600;flex:1 1 100%}
 .vc-foot{display:flex;gap:8px;padding:8px 12px 10px;justify-content:space-between;border-top:1px solid var(--line2)}
 body.visiting #mapSummary{display:none}
 .ref-label{white-space:nowrap;font-size:calc(11px * var(--fs));font-weight:600;color:#3b2a8f;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff;pointer-events:none}
@@ -241,6 +258,14 @@ textarea{min-height:90px;resize:vertical}
 #wfSteps{display:flex;flex-direction:column}.step{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line2)}.step:last-child{border-bottom:0}.step .n{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:calc(12px * var(--fs));font-weight:700;background:var(--chip);color:var(--muted);flex:none;margin-top:1px}.step.done .n{background:var(--ok);color:var(--on-c,#fff)}.step.now .n{background:var(--accent);color:var(--accent-ink)}.step .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.step b{font-size:calc(14px * var(--fs))}.step span{font-size:calc(12.5px * var(--fs));color:var(--muted)}.step.done b{color:var(--muted);font-weight:600}
 details.help{margin:0}details.help>summary{list-style:none;cursor:pointer;font-size:calc(12.5px * var(--fs));font-weight:700;color:var(--accent);display:inline-flex;align-items:center;gap:4px;padding:2px 0}details.help>summary::-webkit-details-marker{display:none}details.help>summary::before{content:"i";display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;border:1.5px solid var(--accent);font-size:calc(11px * var(--fs));font-style:italic;font-family:Georgia,serif}details.help[open]>summary{margin-bottom:6px}details.help .hint{margin-bottom:6px}details.help .hint:last-child{margin-bottom:0}
 .warnline{font-size:calc(13px * var(--fs));color:var(--warn);margin:0;font-weight:600}
+/* (B1, join first) the profile on first use: step 1 (join your company) shows only the join buttons; step 2 (your details) says it joined.
+   Errors under each field (.ferr; .warn for a warning that does not stop Save). */
+.ferr{display:block;margin:2px 0 0;font-size:calc(13px * var(--fs));font-weight:600;color:var(--bad);letter-spacing:0}.ferr.warn{color:var(--warn)}
+.fhint{display:block;font-size:calc(13px * var(--fs));font-weight:400;letter-spacing:0;color:var(--muted)}
+.pfstep{margin:0;font-size:calc(13px * var(--fs));font-weight:700;color:var(--accent);letter-spacing:.02em}
+#profile.pf-s1 .pff,#profile.pf-s1 > .foot{display:none!important}
+#profile.pf-s1 #pfJoin{border-width:2px}#pfJoin .pfbig{min-height:calc(var(--tap) + 12px);font-size:calc(16px * var(--fs))}
+#pfCoBox.pf-lock > .lbl,#pfCoBox.pf-lock > select{display:none}
 .keystate{margin:2px 0 4px;font-weight:700;font-size:calc(14px * var(--fs))}
 /* v2.25 tutorial */
 .boq .chips.often{margin-bottom:6px}.boq .chips.often .chip{border-style:dashed}
@@ -1078,6 +1103,27 @@ body.kb .sheet{bottom:var(--kb,0px)}
 .defcard .acts .btn{min-height:38px;padding:0 10px;font-size:calc(13px * var(--fs))}
 .defcard input{min-height:40px;font-size:calc(14px * var(--fs))}
 .defpanel{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:12px}
+/* B2: the defect photo tile and how serious it is (Note, Minor, Major) */
+.defpanel .btn.defphoto{flex:1;min-height:64px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;text-align:left;padding:10px 14px;border:2px dashed var(--line);white-space:normal}
+.defpanel .btn.defphoto b{font-size:calc(16px * var(--fs))}.defpanel .btn.defphoto small{font-size:calc(13px * var(--fs));font-weight:400;color:var(--muted)}
+.sevpick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.sevpick > .lbl{grid-column:1 / -1}
+.sevbtn{min-height:56px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);text-align:left;font:inherit}
+.sevbtn b{font-size:calc(15px * var(--fs))}.sevbtn small{font-size:calc(13px * var(--fs));color:var(--muted);line-height:1.25}
+.sevbtn[aria-pressed="true"]{background:var(--navy);color:var(--navy-ink);border-color:var(--navy)}.sevbtn[aria-pressed="true"] small{color:inherit}
+.sevpick.invalid .sevbtn{border-color:var(--bad)}
+/* (B6, new project) the task category as four cards and the purpose as chips: the selects #npCat and #npPurpose stay (what the team code
+   and the tests set), out of sight and in step with them. The vendor and the representative read as plain text. Errors under each field. */
+select.vh{position:absolute;width:1px;height:1px;min-height:0;margin:0;padding:0;border:0;opacity:0;overflow:hidden;pointer-events:none}
+#npCatBox,#npPurposeBox,#npKmzBox{display:flex;flex-direction:column;gap:6px;position:relative}
+.catcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+.catcard{min-height:60px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);text-align:left;font:inherit}
+.catcard b{font-size:calc(16px * var(--fs))}.catcard small{font-size:calc(13px * var(--fs));font-weight:400;color:var(--muted);line-height:1.3}
+.catcard[aria-pressed="true"]{background:var(--navy);color:var(--navy-ink);border-color:var(--navy)}.catcard[aria-pressed="true"] small{color:inherit}
+.catcard:disabled{opacity:.45}
+#npPurposeChips .chip{min-height:44px}
+.field.invalid .catcard,.field.invalid #npPurposeChips .chip,.field.invalid #npKmzBtn,.field.invalid #npSitesBtn{border-color:var(--bad)}
+#newProj input.astext{border:0;background:transparent;padding:0;min-height:0;box-shadow:none;color:var(--ink);font-weight:600;letter-spacing:0;outline:0}
+small.sevc{font-size:calc(13px * var(--fs));font-weight:600;color:var(--muted);margin-left:4px}
 .timeline{display:flex;gap:4px;font-size:calc(11px * var(--fs));font-weight:700;letter-spacing:.03em}
 .timeline span{flex:1;text-align:center;padding:3px 0;border-radius:6px;background:var(--chip);color:var(--muted)}
 .timeline span.bad{background:var(--bad);color:var(--on-c,#fff)}.timeline span.rect{background:var(--info);color:var(--on-c,#fff)}.timeline span.ver{background:var(--verified);color:var(--on-c,#fff)}
@@ -1773,7 +1819,7 @@ body.deskpane{--rpw:min(440px,calc(100vw - var(--pw) - 260px))}
 body.deskpane #routeBar,body.deskpane #rtBar,body.deskpane #visitCard,body.deskpane #fixPanel,body.deskpane #photoPane{left:auto;right:0;top:var(--tbh,56px);bottom:0;width:var(--rpw);max-height:none;border-radius:0;border:0;border-left:1px solid var(--line);box-shadow:-10px 0 28px rgba(16,24,32,.18);overflow-y:auto;animation:edIn .2s ease-out}
 body.deskpane #rtBar{align-content:start}
 body.deskpane #rtPop{left:auto;right:10px;width:calc(var(--rpw) - 20px);bottom:14px;max-height:62vh;overflow-y:auto;z-index:950} /* 2.44.5: above the right panels (they climb from 541 to 900 as they open), below sheets (1000) */
-body.deskpane.rpanel .mapbtns,body.deskpane.rpanel.routing .mapbtns{right:calc(var(--rpw) + 12px);bottom:calc(env(safe-area-inset-bottom,0px) + 164px)}
+body.deskpane.rpanel .mapbtns,body.deskpane.rpanel.routing .mapbtns{right:calc(var(--rpw) + 12px);bottom:calc(env(safe-area-inset-bottom,0px) + 104px + var(--sumh,60px))}
 body.deskpane.rpanel #mapSummary{right:calc(var(--rpw) + 12px)}body.deskpane.rpanel #map .leaflet-right{right:var(--rpw)}
 body:not(.deskpane) #photosBtn{display:none}
 #photoPane{position:absolute;z-index:520;background:var(--surface);color:var(--ink);display:flex;flex-direction:column}
@@ -1947,6 +1993,28 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
 :root[data-theme="dark"] .leaflet-control-attribution{background:rgba(10,18,32,.8);color:var(--muted)}
 :root[data-theme="dark"] .leaflet-control-attribution a{color:var(--accent)}
 :root[data-theme="dark"] .leaflet-popup-content-wrapper,:root[data-theme="dark"] .leaflet-popup-tip{background:var(--surface);color:var(--ink)}
+/* (B7, text size and tap targets) The field screens: the map's top bar, strip and bottom bar, Projects, New project, the profile, Records, Find,
+   the visit card and a record's defects (#defBox, the defect panel in it). No text under 13px at the default size (Normal: 13px times the
+   size chosen, so Small and Very small still make it smaller) and every button and chip at least 44px tall. The Drawing, the plan previews,
+   the Globe and the splicing and CEF editors keep their own sizes. (The map's own credits line stays as the map draws it.) */
+#topbar .brand small,#topbar .badge,#mapSummary .stats span,
+#projects .badge,.tmstate,.tmopen,.task .tl,.tmsub.tl,.tmprog,.tmtoggle b,.pf-hb,.task .ts,.task .tp,
+:is(#projects,#newProj,#profile,#list,#find) details.more>summary,:is(#projects,#newProj,#profile,#list,#find,#defBox) details.help>summary,
+.sitefields>b,.sitefields .sf span,:is(#profile,#newProj,#projects,#list,#find) .group h3:not(.tmname),#defBox h3,
+.stat span,.lfold .lc,:is(#list,#find,#defBox,#visitCard,#projects) .tag,.findlist span,
+.frow > .lbl,:is(#defBox,#visitCard,#list,#projects) .pill,.defcard .s,.timeline,.vc-t span{font-size:calc(13px * var(--fs))}
+.navbtn{font-size:min(calc(13px * var(--fs)), 17px)} /* (at the largest size no bigger than before: five labels fit a 360px phone) */
+#topbar button.brand{min-height:44px;justify-content:center}
+#projectBtn{height:44px}
+/* (B7, the Outdoor look) Settings › Theme › Outdoor: Light made for the sun (data-theme stays "light", data-look="outdoor" with it): a pure
+   white page, black text, dark and thicker edges on what is tapped or typed in. */
+:root[data-look="outdoor"]{--bg:#ffffff;--surface:#ffffff;--ink:#000000;--muted:#1d2430;--line:#4b5563;--line2:#8a94a3;--chip:#e6eaf0;--soft:#dfe7f6}
+:root[data-look="outdoor"] :is(.btn,.chip,.tchip,.catcard,.sevbtn,.tmtool,.lfold,.pf-hb,select,textarea,input:not([type=checkbox]):not([type=radio]):not([type=range])){border-width:2px}
+:root[data-look="outdoor"] #sumRecords{border-width:2px}
+.tmprog,.tmlisthead .tmtoggle,.pf-hb,.tmtool,.tmfil .chip.small,.listtools select,.defcard .acts .btn{min-height:44px}
+.tmtools .tmtool,.taskcard .tmtools .tmtool{width:44px;height:44px}
+#projects .pf-ct,#projects .pf-here,#projects .pf-chev{font-size:calc(13px * var(--fs))}#projects .pf-more{width:44px;height:44px}#projects .pf-bar button{min-height:44px} /* (beta 7.57's folders, on a phone) */
+:is(#newProj,#projects,#profile,#list,#find,#defBox,#visitCard) :is(.chip.small,.btn.sm,.btn.small){min-height:44px}
 </style>
 <link rel="stylesheet" href="vendor/globe/globe.css"><!-- (beta 7.51, Globe) the table-top plan on a computer: after the page's own styles, so its computer layout holds -->
 </head>
@@ -2048,6 +2116,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <div id="topbar">
     <button class="brand" id="brandBtn" type="button" title="G-eSAA · tap to reload and check for a new version" aria-label="G-eSAA: reload the app and check for a new version"><span>G-e<b>SAA</b></span><small id="brandVer"></small></button>
     <button id="projectBtn" aria-label="Projects: change project or task category"><span class="badge cat" id="modeBadge">SURVEY</span><span id="projectName">Project</span><svg class="i"><use href="#i-chev"/></svg><span class="mbxdot" id="mbxDot" hidden title="Something waits in the Team mailbox"></span></button>
+    <button id="findBtn" type="button" aria-label="Find" title="Find" hidden><svg aria-hidden="true"><use href="#i-find"/></svg></button><!-- B4: Find in the top bar, whenever a project is open -->
     <button id="syncBtn" type="button" aria-label="Sync with the online sheet" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg><span id="syncDot" hidden></span></button>
   </div>
   <div id="map" role="application" aria-label="Survey map"></div>
@@ -2057,11 +2126,11 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <div id="hlChip" hidden role="group" aria-label="The pole you found"><button type="button" id="hlGo" title="Show it again"><span aria-hidden="true">◎</span> <b id="hlChipId"></b></button><button type="button" id="hlEdit" class="ed">Edit</button><button type="button" id="hlList" title="The list, with your search">List</button><button type="button" id="hlX" aria-label="Stop marking it" title="Stop marking it">✕</button></div>
   <div class="mapbtns">
     <button class="round pinadd" id="pinAddBtn" type="button" hidden aria-label="Add Pin: pick what it is (a pole, pull-off, cross-over, closure, dummy NAP box, LCP, handhole, manhole, service box, tower, ODC or OLT), then place it on the map" title="Add Pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.8-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 15.2 12 21 12 21Z"/><path d="M12 6.8v6M9 9.8h6"/></svg></button>
-    <button class="round" id="routeBtn" aria-label="Edit cable route and spans"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="18" r="2.2"/><circle cx="12" cy="7" r="2.2"/><circle cx="19" cy="15" r="2.2"/><path d="m6.4 16.2 4.3-7.4M13.6 8.6l4.2 4.9"/></svg></button>
+    <button class="round" id="routeBtn" aria-label="Edit cable route and spans" title="Cable route and spans"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="18" r="2.2"/><circle cx="12" cy="7" r="2.2"/><circle cx="19" cy="15" r="2.2"/><path d="m6.4 16.2 4.3-7.4M13.6 8.6l4.2 4.9"/></svg></button>
     <button class="round" id="routeFitBtn" type="button" hidden aria-label="Show the whole route" title="Show the whole route"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
-    <button class="round" id="offlineBtn" hidden aria-label="Maps: online server and offline packs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19.5 10 4 4 0 0 1 18 18"/><path d="M12 11v9M8.5 16.5 12 20l3.5-3.5"/></svg></button>
+    <button class="round" id="offlineBtn" hidden aria-label="Maps: online server and offline packs" title="Maps: online server and offline packs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19.5 10 4 4 0 0 1 18 18"/><path d="M12 11v9M8.5 16.5 12 20l3.5-3.5"/></svg></button>
     <button class="round" id="photosBtn" type="button" aria-pressed="false" aria-label="Photos of this project: every photo, a click opens its pin" title="Photos of this project"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="9.5" r="1.3"/></svg></button>
-    <button class="round" id="refBtn" type="button" aria-label="Reference KMZ: load it, or show and hide it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg><i class="refdot" aria-hidden="true"></i></button>
+    <button class="round" id="refBtn" type="button" aria-label="Reference KMZ: load it, or show and hide it" title="Reference KMZ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg><i class="refdot" aria-hidden="true"></i></button>
     <div id="refMenu" hidden role="dialog" aria-label="Show on the map">
       <b id="rmTitle">Reference KMZ</b><span id="rmName" class="rmname"></span>
       <div class="rmrow" id="rmRefRow"><button type="button" class="chip small" id="rmRef" aria-pressed="true">Reference</button><button type="button" class="chip small" id="rmRefPins" aria-pressed="true">Its pins</button><button type="button" class="chip small" id="rmRefLines" aria-pressed="true">Its lines / route</button></div>
@@ -2071,10 +2140,11 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <div class="rmrow"><button type="button" class="btn small" id="rmLoad">Load KMZ / KML…</button><button type="button" class="btn small" id="rmClose">Close</button></div>
     </div>
     <button class="round svpeg" id="svPegBtn" type="button" aria-label="Street View: drag the little man onto a street, then let go" title="Street View: drag me onto a street"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.6" r="2.8" fill="currentColor" stroke="#6b4a00" stroke-width=".8"/><path d="M9.5 8.3h5a2 2 0 0 1 2 2v5h-1.6v6.9h-2.3v-6h-1.2v6H9.1v-6.9H7.5v-5a2 2 0 0 1 2-2Z" fill="currentColor" stroke="#6b4a00" stroke-width=".8" stroke-linejoin="round"/></svg></button>
-    <button class="round" id="layerBtn" aria-label="Switch map: street, satellite or offline map pack"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 13 10 5 10-5"/></svg></button>
-    <button class="round" id="locateBtn" aria-label="Go to my location"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+    <button class="round" id="layerBtn" aria-label="Switch map: street, satellite or offline map pack" title="Switch map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 13 10 5 10-5"/></svg></button>
+    <button class="round" id="locateBtn" aria-label="Go to my location" title="My location"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
   </div>
-  <button id="mapSummary" type="button" aria-label="Open the records of this project"><div class="stats"><b id="sumTitle">–</b><span id="sumSub">–</span></div><div class="pills" id="sumPills"></div><svg class="i"><use href="#i-chev"/></svg></button>
+  <!-- B5: the strip says the next step: "Next: <step>", one plain line, Records on the right, the step's own button below (no step count, no list) -->
+  <div id="mapSummary" role="group" aria-label="This project: the next step and the records"><div class="sumrow"><div class="stats"><b id="sumTitle">–</b><span id="sumSub">–</span></div><div class="pills" id="sumPills"></div><button id="sumRecords" type="button" aria-label="Open the records of this project">Records</button></div><button id="sumStep" class="btn primary" type="button" hidden></button></div>
   <section id="visitCard" hidden aria-labelledby="vcTitle">
     <div class="vc-head"><div class="vc-t"><b id="vcTitle">–</b><span id="vcSub"></span></div><button class="iconbtn" id="vcClose" type="button" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
     <div id="vcBody"><div id="vcElem" class="vph"></div><div id="vcItems"></div></div>
@@ -2297,15 +2367,22 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <p class="hint" id="defRoleHint" hidden></p>
       <div id="defList" style="display:flex;flex-direction:column;gap:8px"></div>
       <div id="defPanel" class="defpanel" hidden>
+        <!-- B2: the photo first, a large tile; then Where, the defect, how serious it is (three buttons; #defSevSel stays, hidden, in step with them) -->
+        <div class="row"><button class="btn defphoto" id="defPhotoBtn" type="button"><b id="defPhotoT">📷 Take the defect photo</b> <small>A photo of the defect itself, not the whole pole.</small></button><img id="defPhotoPrev" alt="Defect photo" hidden style="width:64px;height:64px;object-fit:cover;border-radius:8px"></div>
+        <p class="phhead" id="defPhHead" hidden><b id="defPhHeadT">As found photos</b></p>
+        <div id="defPhotos" class="photo-grid" hidden></div>
         <label class="frow"><span class="lbl">WHERE</span><select id="defCatSel" aria-label="Where"></select></label>
         <span class="lbl">DEFECT</span>
         <button type="button" class="btn dd" id="defItemsBtn" aria-expanded="false" aria-controls="defItems"><span id="defItemsLbl">Choose the defect…</span><span aria-hidden="true">▾</span></button>
         <div class="ddlist" id="defItems" hidden role="group" aria-label="Defects: tick one or more"></div>
-        <label class="frow"><span class="lbl">CATEGORY</span><select id="defSevSel" aria-label="Category"><option value="Major">Major (MD)</option><option value="Minor" selected>Minor (D)</option><option value="Note">Note (N)</option></select></label>
-        <label class="field">NOTES<textarea id="defNotes" placeholder="Details, exact spot, what the contractor must do. If no defect above fits, describe it here."></textarea></label>
-        <div class="row"><button class="btn" id="defPhotoBtn" type="button">Take defect photo</button><img id="defPhotoPrev" alt="Defect photo" hidden style="width:64px;height:64px;object-fit:cover;border-radius:8px"></div>
-        <p class="phhead" id="defPhHead" hidden><b id="defPhHeadT">As found photos</b></p>
-        <div id="defPhotos" class="photo-grid" hidden></div>
+        <div class="sevpick" id="defSevBox" role="group" aria-labelledby="defSevT"><span class="lbl" id="defSevT">How serious is it?</span>
+          <button type="button" class="sevbtn" data-sev="Note" aria-pressed="false"><b>Note</b> <small>For the record. Nothing to fix.</small></button>
+          <button type="button" class="sevbtn" data-sev="Minor" aria-pressed="false"><b>Minor</b> <small>Needs fixing (D)</small></button>
+          <button type="button" class="sevbtn" data-sev="Major" aria-pressed="false"><b>Major</b> <small>Serious. Needs fixing (MD)</small></button>
+        </div>
+        <p class="ferr" id="defSevErr" role="alert" hidden>Choose how serious it is: Note, Minor or Major.</p>
+        <select id="defSevSel" aria-label="How serious is it?" hidden><option value="">Not chosen</option><option value="Major">Major (MD)</option><option value="Minor">Minor (D)</option><option value="Note">Note (N)</option></select>
+        <label class="field">Notes (optional)<textarea id="defNotes" placeholder="Exact spot, what the contractor must do"></textarea></label>
         <div class="row"><button class="btn grow" id="defCancel" type="button">Cancel</button><button class="btn primary grow" id="defAdd" type="button">Add to punchlist</button></div>
       </div>
     </div>
@@ -3137,8 +3214,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <p class="hint" style="margin:0"><b style="color:var(--ink)" id="aboutVer">G-eSAA</b> · Geo electronic Survey, Audit &amp; Acceptance — digital from the field (formerly PoleCam)<br>Map data © OpenStreetMap contributors (ODbL) · Satellite imagery © Esri (online only) · Offline map packs from Protomaps · OCR by Tesseract.<br>© MarkT. All rights reserved.</p>
       <p class="hint" id="policyInfo" style="margin:0"></p>
       <label class="check"><input type="checkbox" id="setShowHelp"><span>Keep the help text on every screen open</span></label>
-      <label class="field">Text size<select id="setTextSize"><option value="0.8">Very small</option><option value="0.9">Small (default)</option><option value="1">Normal</option><option value="1.15">Large</option><option value="1.3">Extra large</option><option value="1.45">Largest</option></select></label>
-      <label class="field" id="setThemeRow">Theme<select id="setTheme"><option value="light">Light (default)</option><option value="dark">Dark</option><option value="auto">Same as the phone</option></select></label>
+      <label class="field">Text size<select id="setTextSize"><option value="0.8">Very small</option><option value="0.9">Small</option><option value="1">Normal (default)</option><option value="1.15">Large</option><option value="1.3">Extra large</option><option value="1.45">Largest</option></select></label>
+      <label class="field" id="setThemeRow">Theme<select id="setTheme"><option value="light">Light (default)</option><option value="dark">Dark</option><option value="auto">Same as the phone</option><option value="outdoor">Outdoor (bright sun)</option></select></label>
     </div>
   </div>
 </section>
@@ -3507,23 +3584,38 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
           <div id="npSiteList" style="display:flex;flex-direction:column"></div>
         </div>
         <div class="row" id="npSiteRow" hidden><span class="hint grow" id="npSiteInfo"></span><button class="btn sm" id="npSiteFolder" type="button" hidden>Folder</button><button class="btn sm primary" id="npSiteOpen" type="button" hidden>Open</button><button class="btn sm" id="npSiteClear" type="button" aria-label="No site">✕</button></div>
+        <p class="ferr" id="npSiteErr" role="alert" hidden></p>
       </div>
       <div class="sitefields" id="npSiteFields" hidden></div>
-      <label class="field" id="npCatBox"><span>TASK CATEGORY <span class="req" aria-hidden="true">*</span></span><select id="npCat" required aria-required="true"><option value="" disabled selected>Choose…</option><option value="survey">Survey</option><option value="PAT">PAT</option><option value="Cleanup">Defect Cleanup</option><option value="FAT">FAT</option></select></label>
+      <div class="field" id="npCatBox" role="group" aria-labelledby="npCatT"><span class="lbl" id="npCatT">TASK CATEGORY <span class="req" aria-hidden="true">*</span></span><!-- (B6, new project) four cards; #npCat stays, out of sight, in step with them -->
+        <div class="catcards" id="npCatCards">
+          <button class="catcard" type="button" data-cat="survey" aria-pressed="false"><b>Survey</b> <small>Capture the poles and the cable route: a plan, an as-built or an audit</small></button>
+          <button class="catcard" type="button" data-cat="PAT" aria-pressed="false"><b>PAT</b> <small>Inspect the contractor's build and list the defects</small></button>
+          <button class="catcard" type="button" data-cat="Cleanup" aria-pressed="false"><b>Defect cleanup</b> <small>Fix the defects from a PAT, with a photo of each fix</small></button>
+          <button class="catcard" type="button" data-cat="FAT" aria-pressed="false"><b>FAT</b> <small>Check each fix and accept the work</small></button>
+        </div>
+        <select id="npCat" class="vh" tabindex="-1" aria-hidden="true" required aria-required="true"><option value="" disabled selected>Choose…</option><option value="survey">Survey</option><option value="PAT">PAT</option><option value="Cleanup">Defect Cleanup</option><option value="FAT">FAT</option></select>
+        <p class="ferr" id="npCatErr" role="alert" hidden></p>
+      </div>
       <p class="hint" id="npFpInfo" hidden>You are a field partner in a team: surveys come from your coordinator, in <b>Projects → Team mailbox</b>. PAT, defect cleanup and FAT start here as before.</p>
-      <label class="field" id="npPurposeBox"><span>PURPOSE <span class="req" aria-hidden="true">*</span></span><select id="npPurpose" required aria-required="true"></select></label>
+      <div class="field" id="npPurposeBox" role="group" aria-labelledby="npPurposeT"><span class="lbl" id="npPurposeT">PURPOSE <span class="req" aria-hidden="true">*</span></span><!-- (B6) chips; #npPurpose stays, out of sight, in step with them -->
+        <div class="chips" id="npPurposeChips"></div>
+        <select id="npPurpose" class="vh" tabindex="-1" aria-hidden="true" required aria-required="true"></select>
+        <p class="ferr" id="npPurposeErr" role="alert" hidden></p>
+      </div>
       <p class="hint" id="npScope" hidden></p>
-      <label class="field" id="npNameBox"><span>PROJECT NAME <span class="req" aria-hidden="true">*</span></span><input type="text" id="npName" required aria-required="true" autocomplete="off" autocapitalize="characters" placeholder="Type a name"></label>
-      <label class="field">VENDOR (CONTRACTOR)<input type="text" id="npVendor" readonly></label>
-      <label class="field">LOCATION / SITE<input type="text" id="npLoc" autocomplete="off" placeholder="Serial number, PLA ID and site name"></label>
-      <div class="field">
+      <label class="field" id="npNameBox"><span>PROJECT NAME <span class="req" aria-hidden="true">*</span></span><input type="text" id="npName" required aria-required="true" autocomplete="off" autocapitalize="characters" placeholder="Type a name"><span class="ferr" id="npNameErr" role="alert" hidden></span></label>
+      <label class="field">VENDOR (CONTRACTOR)<input type="text" id="npVendor" class="astext" readonly tabindex="-1" placeholder="Not set"><span class="fhint" id="npVendorNeed" hidden>needed before you complete</span></label>
+      <label class="field">LOCATION / SITE<input type="text" id="npLoc" autocomplete="off" placeholder="Serial number, PLA ID and site name"><span class="fhint" id="npLocNeed" hidden>needed before you complete</span></label>
+      <div class="field" id="npKmzBox">
         <span class="lbl" id="npKmzLbl">KMZ REFERENCE</span>
         <div class="row" style="flex-wrap:nowrap"><button class="btn grow" id="npKmzBtn" type="button">Choose KMZ…</button><button class="btn" id="npKmzClear" type="button" aria-label="Remove the KMZ" hidden>✕</button></div>
         <input type="file" id="npKmzInput" accept=".kmz,.kml,.zip,application/vnd.google-earth.kmz,application/vnd.google-earth.kml+xml,application/zip,application/xml,text/xml,application/octet-stream" hidden>
+        <p class="ferr" id="npKmzErr" role="alert" hidden></p>
       </div>
-      <label class="field" id="npStartBox" hidden><span>SURVEY START DATE <span class="req" aria-hidden="true">*</span></span><input type="date" id="npStart" required aria-required="true"></label>
+      <label class="field" id="npStartBox" hidden><span>SURVEY START DATE <span class="req" aria-hidden="true">*</span></span><input type="date" id="npStart" required aria-required="true"><span class="ferr" id="npStartErr" role="alert" hidden></span></label>
       <div id="npAcc" hidden style="display:flex;flex-direction:column;gap:12px">
-        <label class="field">CONTRACTOR REPRESENTATIVE (you)<input type="text" id="npRep" readonly></label>
+        <label class="field">CONTRACTOR REPRESENTATIVE (you)<input type="text" id="npRep" class="astext" readonly tabindex="-1" placeholder="Not set"><span class="fhint" id="npRepNeed" hidden>needed before you complete</span></label>
         <label class="field">GLOBE REPRESENTATIVE (optional, signs the form)<input type="text" id="npGlobe" autocomplete="off"></label>
         <div class="field"><span class="lbl">INSPECTION TYPE</span><div class="chips" id="npTypes"></div></div>
         <label class="field">INSPECTION DATE<input type="date" id="npDate"></label>
@@ -3640,30 +3732,33 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <h2 id="profTitle">Your details</h2>
   </header>
   <div class="body">
+    <p class="pfstep" id="pfStep" hidden></p><!-- (B1, join first) "Step 1 of 2" / "Step 2 of 2" on first use only -->
     <p class="hint" id="profIntro">G-eSAA records who took each photo. Enter your details once; they stay on this phone and print on the reports.</p>
-    <label class="field">FULL NAME <input type="text" id="pfName" autocomplete="name" autocapitalize="words" placeholder="e.g. Juan Dela Cruz"></label>
-    <label class="field">MOBILE NUMBER <input type="tel" id="pfMobile" autocomplete="tel" inputmode="tel" placeholder="e.g. 0917 123 4567"></label>
-    <label class="field">EMAIL <input type="email" id="pfEmail" autocomplete="email" inputmode="email" autocapitalize="off" placeholder="name@company.com"></label>
-    <label class="field"><span>COMPANY ID NO. <span class="opt">(optional · inspectors: needed for the on-site approval QR)</span></span><input type="text" id="pfIdNo" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="e.g. 10012345"></label>
-    <div class="field" id="pfKeyBox" hidden>
-      <span class="lbl">COMPANY INVITE</span>
+    <p class="okline pff" id="pfJoined" hidden></p><!-- (B1) step 2: ✓ Joined <company>, or ✓ Invite received -->
+    <label class="field pff">Full name <input type="text" id="pfName" autocomplete="name" autocapitalize="words" placeholder="e.g. Juan Dela Cruz"><span class="ferr" id="pfNameErr" role="alert" hidden></span></label>
+    <label class="field pff">Mobile number <input type="tel" id="pfMobile" autocomplete="tel" inputmode="tel" placeholder="e.g. 0917 123 4567"><span class="ferr" id="pfMobileErr" role="alert" hidden></span></label>
+    <label class="field pff">Email <input type="email" id="pfEmail" autocomplete="email" inputmode="email" autocapitalize="off" placeholder="name@company.com"><span class="ferr" id="pfEmailErr" role="alert" hidden></span></label>
+    <label class="field pff"><span>Company ID no. <span class="opt">(optional)</span></span><input type="text" id="pfIdNo" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="e.g. 10012345"><span class="fhint">Inspectors: for the on-site approval QR</span></label>
+    <div class="field pff" id="pfKeyBox" hidden>
+      <span class="lbl">Company invite</span>
       <p class="keystate" id="pfKeyState">No invite yet</p>
       <div class="row" id="pfKeyBtns"><button class="btn grow primary" id="pfKeyScan" type="button">Scan invite QR</button><button class="btn grow" id="pfKeyPaste" type="button">Paste invite link</button></div>
       <p class="hint" id="pfKeyInfo">Scan the invite QR code, or open or paste the invite link, from your admin or a coworker.</p>
     </div>
-    <div class="field" id="pfCoBox"><span class="lbl">COMPANY</span><select id="pfCompany"></select><p class="hint" id="pfTeam"></p></div>
-    <div class="field" id="pfRoleBox" hidden><span class="lbl">JOIN AS</span><div class="chips" id="pfRole" role="group" aria-label="Join as"><button type="button" class="chip small" data-v="Coordinator" aria-pressed="true">Coordinator</button><button type="button" class="chip small" data-v="Field Partner" aria-pressed="false">Field partner</button></div><p class="hint" id="pfRoleInfo"></p></div>
-    <div class="field" id="pfAreaBox">
+    <div class="field pff" id="pfCoBox"><span class="lbl">Company</span><select id="pfCompany"></select><p class="hint" id="pfTeam"></p></div>
+    <div class="field pff" id="pfRoleBox" hidden><span class="lbl">Join as</span><div class="chips" id="pfRole" role="group" aria-label="Join as"><button type="button" class="chip small" data-v="Coordinator" aria-pressed="true">Coordinator</button><button type="button" class="chip small" data-v="Field Partner" aria-pressed="false">Field partner</button></div><p class="hint" id="pfRoleInfo"></p></div>
+    <div class="field pff" id="pfAreaBox">
       <div class="pair">
-        <div class="field"><span class="lbl">REGION</span><details class="msel" id="pfRegionsBox"><summary id="pfRegionsSum">Choose…</summary><div class="mopts" id="pfRegions" role="group" aria-label="Region"></div></details></div>
-        <div class="field"><span class="lbl">TERRITORY</span><details class="msel" id="pfTerrsBox"><summary id="pfTerrsSum">Choose…</summary><div class="mopts" id="pfTerrs" role="group" aria-label="Territory"></div></details></div>
+        <div class="field"><span class="lbl">Your regions</span><details class="msel" id="pfRegionsBox"><summary id="pfRegionsSum">Choose…</summary><div class="mopts" id="pfRegions" role="group" aria-label="Your regions"></div></details><span class="ferr warn" id="pfRegionsWarn" role="status" hidden>Tick at least one region, or no project is listed for you.</span></div>
+        <div class="field"><span class="lbl">Your territories</span><details class="msel" id="pfTerrsBox"><summary id="pfTerrsSum">Choose…</summary><div class="mopts" id="pfTerrs" role="group" aria-label="Your territories"></div></details><span class="ferr warn" id="pfTerrsWarn" role="status" hidden>Tick at least one territory.</span></div>
       </div>
       <p class="hint" id="pfAreaInfo">Only the online sheet's projects in your regions and territories are listed for you. Tick at least one region and one territory: with none ticked, no project is listed for you.</p>
     </div>
     <div class="group" id="pfJoin" hidden>
-      <h3>Join your team</h3>
-      <p class="hint" id="pfJoinText">Open the join link your admin sent you, or scan the admin’s QR code.</p>
-      <div class="row"><button class="btn grow primary" id="pfScan" type="button">Scan QR code</button><button class="btn grow" id="pfPaste" type="button">Paste link</button></div>
+      <h3 id="pfJoinT">Join your company</h3>
+      <button class="btn grow primary pfbig" id="pfScan" type="button">Scan the invite QR code</button>
+      <button class="btn grow" id="pfPaste" type="button">Paste the invite link</button>
+      <p class="hint" id="pfJoinText">Opening the invite link on this phone joins you with nothing to scan.</p>
       <details class="help" id="pfCreateBox"><summary>Setting up G-eSAA for a new organisation?</summary><p class="hint">Only the one person who sets up G-eSAA for the whole organisation does this. Field users: ask your admin for the join link instead.</p><button class="btn" id="pfCreate" type="button">Create a new organisation list</button></details>
     </div>
     <p class="warnline" id="pfErr" hidden></p>
@@ -3920,7 +4015,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <p class="hint" id="sendTip" hidden style="margin:0">Tip: the G-eSAA Android app sends any file in one tap.</p>
   <button class="btn primary" id="sendGo" type="button" style="width:100%">Share…</button><div class="row"><button class="btn grow" id="sendSave" type="button">Save to phone</button><button class="btn grow" id="sendNo" type="button">Close</button></div></div></div>
 <div class="overlay" id="pinBox" hidden><div class="panel"><h3 id="pinTitle"></h3><p class="hint" id="pinText" style="margin:0"></p><p class="pincode" id="pinCode" hidden></p><input type="password" id="pinInput" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="4 to 8 digits" aria-label="Admin PIN"><div class="row"><button class="btn grow" id="pinNo" type="button">Cancel</button><button class="btn primary grow" id="pinYes" type="button">OK</button></div></div></div>
-<div class="overlay" id="promptBox" hidden><div class="panel"><h3 id="promptTitle"></h3><p class="hint" id="promptText" style="margin:0"></p><textarea id="promptInput" style="min-height:70px"></textarea><div class="row"><button class="btn grow" id="promptNo" type="button">Cancel</button><button class="btn primary grow" id="promptYes" type="button">OK</button></div></div></div>
+<div class="overlay" id="promptBox" hidden><div class="panel"><h3 id="promptTitle"></h3><p class="hint" id="promptText" style="margin:0"></p><textarea id="promptInput" style="min-height:70px"></textarea><p class="ferr" id="promptErr" role="alert" hidden></p><div class="row"><button class="btn grow" id="promptNo" type="button">Cancel</button><button class="btn primary grow" id="promptYes" type="button">OK</button></div></div></div>
 
 <div id="busy" hidden><div><span id="busyText">Working…</span><progress id="busyProg" max="1" value="0"></progress><button class="btn" id="busyCancel" hidden style="margin-top:12px;width:100%">Cancel</button></div></div>
 <div id="svPeg" hidden aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.6" r="2.8" fill="currentColor" stroke="#6b4a00" stroke-width=".8"/><path d="M9.5 8.3h5a2 2 0 0 1 2 2v5h-1.6v6.9h-2.3v-6h-1.2v6H9.1v-6.9H7.5v-5a2 2 0 0 1 2-2Z" fill="currentColor" stroke="#6b4a00" stroke-width=".8" stroke-linejoin="round"/></svg><span>Drop on a street</span></div>

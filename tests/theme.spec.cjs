@@ -1,7 +1,7 @@
 /* (beta 7.16, Theme) the owner: "Dark mode or Light mode on the theme." Run: node --test tests/theme.spec.cjs (or python3 tests/run_all.py --only theme).
    Settings › Theme: Light (the look as it always was, the default), Dark, or Same as the phone (Dark while the phone is in dark mode). The app on a
    phone (393 x 852) and a computer (1280 x 800), the made-up As-Plan project of drawing-menu.spec.cjs with its cable (RUN 1), the made-up template:
-   - the setting: three choices, beside Text size at the bottom of Settings; Light with nothing chosen; a choice on the page at once and kept on the
+   - the setting: four choices ((B7) Outdoor, the fourth: tests/ui-text-size.spec.cjs), beside Text size at the bottom of Settings; Light with nothing chosen; a choice on the page at once and kept on the
      phone (its settings: theme), the status bar's colour (theme-color) with it; found by the Tutorial's search (theme, dark mode: the topic
      "Theme: light or dark" first, its Show me rings the setting) and by Plan style's Find a setting (Theme, Settings: a tap opens Settings at it);
    - before the first paint: opened with Dark kept, or Same as the phone with the phone dark, the page is dark from its first frame (the theme on
@@ -225,7 +225,7 @@ async function walkAll(page, desk) {
   if (desk) await go('photos', async () => { await page.click('#photosBtn'); await page.waitForTimeout(500); bad.push(...await walk(page, `${W}-photos`)); await page.click('#photosBtn'); });
   await go('projects', async () => { await page.click('#projectBtn'); bad.push(...await walk(page, `${W}-projects`)); });
   await go('settings', async () => { await page.click('#settingsBtn'); bad.push(...await walk(page, `${W}-settings`)); await page.evaluate(() => document.querySelector('#settings .body').scrollTo(0, 99999)); bad.push(...await walk(page, `${W}-settings-end`)); });
-  await go('records', async () => { if (desk) await page.evaluate(() => document.getElementById('listBtn').click()); else await page.click('#mapSummary'); /* ((beta 7.52, two views) a computer starts in the Globe view, where the capture list is put away: the records opened as the app's own steps open them */ bad.push(...await walk(page, `${W}-records`)); });
+  await go('records', async () => { if (desk) await page.evaluate(() => document.getElementById('listBtn').click()); else await page.click('#sumRecords'); /* (B5, interface fixes: Records on the strip) */ /* ((beta 7.52, two views) a computer starts in the Globe view, where the capture list is put away: the records opened as the app's own steps open them */ bad.push(...await walk(page, `${W}-records`)); });
   await go('record', async () => {
     await page.evaluate(() => window.__polecam.newAt({ lat: 7.105, lon: 125.602 })); await page.waitForTimeout(700);
     const n = await page.evaluate(() => document.querySelectorAll('#edTabs button').length);
@@ -297,7 +297,7 @@ test('Settings › Theme: Light, Dark, Same as the phone; Light at first; kept o
   await settingsBottom(page);
   const row = await page.evaluate(() => { const s = document.getElementById('setTheme'), l = s.closest('label'), t = document.getElementById('setTextSize').closest('label');
     return { label: l.firstChild.textContent.trim(), opts: [...s.options].map((o) => [o.value, o.textContent]), value: s.value, inSettings: !!s.closest('#settings'), besideTextSize: l.previousElementSibling === t, seen: !!s.offsetParent }; });
-  assert.deepEqual(row, { label: 'Theme', opts: [['light', 'Light (default)'], ['dark', 'Dark'], ['auto', 'Same as the phone']], value: 'light', inSettings: true, besideTextSize: true, seen: true });
+  assert.deepEqual(row, { label: 'Theme', opts: [['light', 'Light (default)'], ['dark', 'Dark'], ['auto', 'Same as the phone'], ['outdoor', 'Outdoor (bright sun)']], value: 'light', inSettings: true, besideTextSize: true, seen: true });
   await page.selectOption('#setTheme', 'dark');
   assert.deepEqual(await themeOf(page), DARK, 'Dark at once');
   assert.equal(await kept(page), 'dark', 'kept on the phone');

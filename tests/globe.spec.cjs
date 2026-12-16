@@ -173,7 +173,7 @@ test('a computer, two views swapped by the small round button under the location
   await page.fill('#ggQ', ''); await page.keyboard.press('Escape');
   await shot(page, '1-capture-view');
   // the capture list opens the records; Capture opens the camera
-  await page.click('#mapSummary'); await until(page, () => !document.getElementById('list').hidden);
+  await page.click('#sumRecords'); await until(page, () => !document.getElementById('list').hidden); // (B5, interface fixes: Records on the strip; the strip holds the next step's button too)
   await boot(page); assert.equal(await cls('gg-cap'), true, 'after a reload: the view used last'); assert.equal(await parent('captureBtn'), 'bottombar'); assert.equal(await parent('ggBtn'), 'mapbtns'); assert.equal(await drawn(), 0);
   await page.click('#captureBtn'); await until(page, () => !document.getElementById('camera').hidden || !document.getElementById('askBox').hidden);
   await boot(page);
@@ -444,7 +444,7 @@ test('Find: Ctrl+F and back; best matches first; another project asks first; a l
 test('Import a CSV, a KML and a KMZ; Export KMZ: the whole plan, read back', async () => {
   const { ctx, page, errors } = await open(false);
   await page.click('#ggBtn');
-  const give = async (name, data, mimeType) => { await page.setInputFiles('#ggFile', { name, mimeType: mimeType || 'application/octet-stream', buffer: Buffer.from(data) }); await until(page, () => !document.getElementById('ggImp').hidden); };
+  const give = async (name, data, mimeType) => { await page.setInputFiles('#ggFile', { name, mimeType: mimeType || 'application/octet-stream', buffer: Buffer.from(data) }); await until(page, () => !document.getElementById('ggImp').hidden && !/^Reading/.test(document.getElementById('ggImpSum').textContent)); }; // (beta 7.58) the box opens as the file is read ("Reading…", since 7.53): the summary once it is read
   await give('demo sites.csv', 'Name,Latitude,Longitude,Owner\nDEMO CSV 1,7.1010,125.6010,DEMO TELCO\nDEMO CSV 2,7.1020,125.6020,DEMO TELCO\n', 'text/csv');
   assert.match(await page.textContent('#ggImpSum'), /2 pins/); await page.click('#ggImpYes'); await page.waitForTimeout(250);
   const kml = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>DEMO KML</name><Folder><name>DEMO HLD</name>

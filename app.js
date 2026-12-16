@@ -303,6 +303,7 @@
   S.exp = { ...DEF.exp, ...(S.exp || {}) };
   if (S_NEW && PL_NEW_ON_STD) S.exp.dxfLabels = PL_STD.dxfLabels; // beta 6.7 (UX step 4): a new install on the company standard
   if (S_NEW) S.plNotice = 1; // beta 6.7 (UX step 4): it never had Plan settings and Drawing style: no "now one screen" note
+  if (!S_NEW && S.textScale == null) S.textScale = 0.9; // (B7) a new install starts at Normal (1.0); a phone updated from an earlier version keeps the Small it showed
   // beta 6.4: the Address stamp field (road, barangay, city from the road pack): on for those who had every field on (as they came); a
   // choice of one's own (some fields off) is kept as it was, Address off: it is one tap away in Settings and Export
   if (!S.v64addr) { const f = S.exp.stampFields; if (Array.isArray(f) && !f.includes('addr') && ['id', 'coords', 'utm', 'time', 'by', 'project'].every((k) => f.includes(k))) S.exp.stampFields = DEF.exp.stampFields.slice(); S.v64addr = 1; }
@@ -541,6 +542,19 @@
   /** Status of one item; items saved by older versions carry no status, so a rectified photo or date means Rectified. */
   const defStatusOf = (d) => (d.sev === 'Note' ? 'Note' : d.status || (d.afterPid || d.fixedAt ? 'Rectified' : 'Open'));
   const sevOf = (d) => d.sev || 'Minor';
+  /** B2: how serious, in words, with the code (MD, D, N) small beside it, for the lists and the visit card. The exports keep the codes (SEV_CODE). */
+  const SEV_WORDS = { Major: 'Major defect', Minor: 'Minor defect', Note: 'Note' };
+  function sevInto(el, d, rest, dot) {
+    const b = document.createElement('b'); b.textContent = SEV_WORDS[sevOf(d)] || sevOf(d);
+    const c = document.createElement('small'); c.className = 'sevc'; c.textContent = SEV_CODE[sevOf(d)] || '';
+    el.textContent = ''; el.append(b, dot ? ' · ' : ' ', c); if (rest) el.append(` · ${rest}`);
+  }
+  /** B3: why a fix has no photo (said when it is marked fixed without one); the FAT inspector reads it. Old records have none. */
+  const noPhotoWhy = (d) => (d && !d.afterPid && d.noPhotoReason ? String(d.noPhotoReason) : '');
+  const NOPHOTO_MAX = 300;
+  /** B3: "Fixed without a photo?": the reason, or null (Cancel). */
+  const askNoPhoto = (d) => promptText('Fixed without a photo?', 'The inspector checks the photo of the fix at FAT. Say why there is none; it goes on the record.',
+    'e.g. phone camera failed, fixed by the night crew', '', { ok: 'Mark fixed', empty: 'Say why there is no photo.', max: NOPHOTO_MAX });
   function recStatus(r) {
     const d = counting(r); if (!d.length) return 'OK';
     if (d.some((x) => defStatusOf(x) === 'Open')) return 'Open';
@@ -1086,12 +1100,12 @@
   setupHelp();
   document.querySelectorAll('details.help').forEach((d) => { d.open = !!S.showHelp; }); // beta 6.7 (UX step 4): the ⓘ written in the page (Plan style's) follow Settings › Show help too
   // v2.18: text is Small unless another size was chosen; Very small added
-  const applyTextSize = () => { const v = [0.8, 0.9, 1, 1.15, 1.3, 1.45].includes(+S.textScale) ? +S.textScale : 0.9; document.documentElement.style.setProperty('--fs', String(v)); $('setTextSize').value = String(v); };
+  const applyTextSize = () => { const v = [0.8, 0.9, 1, 1.15, 1.3, 1.45].includes(+S.textScale) ? +S.textScale : 1; document.documentElement.style.setProperty('--fs', String(v)); $('setTextSize').value = String(v); }; // (B7) Normal (1.0) unless a size is chosen
   applyTextSize();
   $('setTextSize').addEventListener('change', () => { S.textScale = +$('setTextSize').value; persist(); applyTextSize(); if (typeof map !== 'undefined' && map) setTimeout(() => map.invalidateSize(), 50); });
   /* (beta 7.16, Theme) Settings › Theme: Light (the default), Dark, or Same as the phone (auto: Dark while the phone is in dark mode); kept on the phone
      with the other settings (S.theme). index.html's first script has put it on the page before anything was drawn (GESAA_THEME): here the choice. */
-  const themeOf = () => (['dark', 'auto'].includes(S.theme) ? S.theme : 'light');
+  const themeOf = () => (['dark', 'auto', 'outdoor'].includes(S.theme) ? S.theme : 'light'); // ((B7) Outdoor: Light made for the sun)
   const applyTheme = () => { if (window.GESAA_THEME) window.GESAA_THEME.set(themeOf()); else document.documentElement.setAttribute('data-theme', themeOf() === 'dark' ? 'dark' : 'light'); $('setTheme').value = themeOf(); };
   applyTheme();
   $('setTheme').addEventListener('change', () => { S.theme = $('setTheme').value; persist(); applyTheme(); LOG.info('theme', S.theme); });
@@ -1116,10 +1130,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.58';
+  const APP_VER = '2.45.59';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.57'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '7.58'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = window.GESAA_CHANNEL === 'beta' || STORE === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''); // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -1870,7 +1884,8 @@
     const cat = taskCat(), mb = $('modeBadge');
     mb.textContent = cat.toUpperCase(); mb.className = `badge cat ${cat.toLowerCase()}`;
     $('listLbl').textContent = 'Records';
-    const dr = drawOn(); $('drawLbl').textContent = dr ? 'Drawing' : 'Find'; $('drawIco').setAttribute('href', dr ? '#i-draw' : '#i-find'); // v2.28
+    const dr = drawOn(); $('drawLbl').textContent = dr ? 'Drawing' : 'Find'; $('drawIco').setAttribute('href', dr ? '#i-draw' : '#i-find'); // v2.28 (B4: "Find" on a computer only)
+    $('drawBtn').classList.toggle('navoff', !dr); $('findBtn').hidden = !S.project; // B4: on a phone the Drawing only where it applies; Find on the top bar
     renderSummary(pts); labelCull(); declutterSoon(); if (cefHooks.main) cefHooks.main(); // v2.44: a CEF-Plan project's main screen
     if (typeof drawAreas === 'function') drawAreas();
     renderRefBtn(); // v2.30
@@ -1893,7 +1908,60 @@
     const W = pts.length && S.project ? workflowModel() : null, ready = !!(W && W.next && W.next.go === 'complete');
     $('mapSummary').dataset.complete = ready ? '1' : '';
     if (ready) $('sumPills').insertAdjacentHTML('afterbegin', '<span class="pill ok done">✓ Complete</span>'); // every step done but the last: one tap to complete
+    stripStep(W);
     if (!$('legend').hidden) renderLegend();
+  }
+  /* B5: the next step on the strip: "Next: <step>", one plain line, and the step's own button (#sumStep); Records (#sumRecords) on the right.
+     No step count and no step list. The survey lines are the owner's; the others are written from workflowModel's steps, for the owner to reword. */
+  const STRIP_LINES = {
+    'Capture the poles': ['Capture the poles', 'Take a photo of each pole; its pin goes where you stand.', 'Capture'],
+    'Site, ODF / ODC and POI': ['Site, ODF / ODC and POI', 'Capture the site, the ODF or ODC, and a closure or handhole: needed to complete.', 'Capture'],
+    'Audit the network elements': ['Audit the network elements', 'Photograph the closures, NAPs, ODFs and handholes, with remarks on what you find.', 'Capture'],
+    'Site, ODC / ODF, NAP and closures as built': ['Site, ODC / ODF, NAP and closures', 'Photograph the site, the ODC or ODF, the NAPs and the closures used in the build.', 'Capture'],
+    'Link the route': ['Link the route', 'Join the poles in the order you captured them.', 'Link the route'],
+    'Export the plan drawing': ['Export the plan drawing', 'Make the plan as one PDF, or as AutoCAD files.', 'Make the plan'],
+    'Export the Google Earth map': ['Export the Google Earth map', 'Make the KMZ for Google Earth, or the pole list.', 'Export'],
+    'Back up the project': ['Back up', 'Save one ZIP of the records and photos.', 'Back up'],
+    'Form details': ['Form details', 'The location, the vendor and the representatives, printed on the form.', 'Fill in'],
+    'Record the defects': ['Record the defects', 'Photograph each defect and say how serious it is, or No defects found.', 'Capture'],
+    'Export the Deficiency List': ['Export the Deficiency List', 'The PDF to sign and the Excel to track the fixes.', 'Export'],
+    'Share the PAT KMZ for the defect cleanup': ['Share the PAT KMZ', 'One file with the defect pins and photos, for the contractor.', 'Share KMZ'],
+    'Fix each defect and photo it': ['Fix each defect and photo it', 'Go to the nearest pin with an open item.', 'Next defect'],
+    'Complete the cleanup': ['Complete the cleanup', 'Every item is fixed: mark the cleanup complete.', 'Complete'],
+    'Share the cleanup KMZ for the FAT': ['Share the cleanup KMZ', 'One file with the fixed items and photos, for the inspector.', 'Share KMZ'],
+    'Contractor rectifies': ['Contractor rectifies', 'Items still open: the contractor fixes them, or fix one now with a photo.', 'Next pin'],
+    'Check and accept each fix': ['Check and accept each fix', 'Accept or reject each fix at its pin.', 'Next pin'],
+    'Export the final Deficiency List': ['Export the final Deficiency List', 'The PDF with the verified photos, and the report of the fixes.', 'Export'],
+  };
+  const STRIP_DONE = { Survey: 'Finish the survey and make the completion report.', PAT: 'Lock the PAT and make the completion report.', FAT: 'Approve the FAT and make the completion report.' };
+  let stripRun = null;
+  /** o: { title, line, btn, run }, or null: no step part (the totals as before). */
+  function stripShow(o) {
+    const ms = $('mapSummary'), b = $('sumStep');
+    ms.classList.toggle('step', !!o); b.hidden = !o; stripRun = o ? o.run : null;
+    if (!o) return;
+    if (o.title != null) $('sumTitle').textContent = o.title;
+    if (o.line != null) $('sumSub').textContent = o.line;
+    b.textContent = o.btn;
+  }
+  function stripStepOf(W) {
+    const pm = pmeta(), cat = W.cat, n = W.next;
+    if (cat === 'Survey' && svPurpose() === 'CEF-plan') return null; // (its own line: Tap CEF below to open the plan)
+    if (pm.completedAt && ['PAT', 'Cleanup'].includes(cat)) return null; // as #wfNext: the next stage's buttons take over
+    if (!n) return { title: cat === 'Survey' ? 'Survey complete' : `${cat === 'FAT' ? 'FAT' : 'Task'} complete`, line: 'Export again after any change.', btn: 'Export again', run: () => closeAll().then(() => $('exportBtn').click()) };
+    let [t, line, btn] = n.go === 'complete' ? (cat === 'Cleanup' ? STRIP_LINES[n.t] : ['Complete', STRIP_DONE[cat] || 'Mark the task complete.', 'Complete']) : STRIP_LINES[n.t] || [n.t, n.s, n.label];
+    if (n.go === 'route') { const R = routeModel(), mx = pol().maxSpan || 200;
+      if (R.spans.length && R.long) line = `${R.long} span${R.long === 1 ? '' : 's'} over ${mx} m: check the route.`;
+      else if (R.spans.length && R.off) line = `${R.off} point${R.off === 1 ? '' : 's'} not on the route yet: link ${R.off === 1 ? 'it' : 'them'}.`; }
+    const run = n.go === 'complete' ? () => closeAll().then(() => { openProjects(); requestAnimationFrame(() => $('doneBtn').scrollIntoView({ block: 'center' })); }) // (as tapping the strip did)
+      : n.go === 'form' ? () => closeAll().then(() => { openProjects(); requestAnimationFrame(() => W.go.form()); }) : () => W.go[n.go]();
+    return { title: `Next: ${t}`, line, btn, run };
+  }
+  function stripStep(W) {
+    const ms = $('mapSummary');
+    if (ms.classList.contains('go')) { stripShow({ btn: 'Open the pin', run: () => { const t = nextTarget(); if (t) openVisit(t.r.id, true); else toast('No pin left to visit'); } }); return; } // visit mode: the next pin
+    $('sumRecords').title = [$('sumTitle').textContent, $('sumSub').textContent].filter((x) => x && x !== '–').join(' · '); // (the totals: the Records button's tip)
+    stripShow(W && S.project ? stripStepOf(W) : null);
   }
   function renderSummary0(pts) {
     const acc = isAcc(), st = projStats(pts), m = pmeta();
@@ -1914,12 +1982,18 @@
       $('sumPills').innerHTML = !R.spans.length ? '' : st.long ? pill('bad', `${st.long} long`) : R.off ? pill('note', `${R.off} unlinked`) : pill('ok', 'Spans OK');
     }
   }
-  $('mapSummary').addEventListener('click', () => {
+  $('sumRecords').addEventListener('click', () => $('listBtn').click()); // B5
+  $('sumStep').addEventListener('click', () => { if (stripRun) stripRun(); });
+  { const ms = $('mapSummary'), sumH = () => { const h = ms.offsetHeight; document.documentElement.style.setProperty('--sumh', `${h || 60}px`); }; // B5: the map buttons sit above the strip, whatever its height
+    if (window.ResizeObserver) new ResizeObserver(sumH).observe(ms); else addEventListener('resize', sumH); }
+  $('mapSummary').addEventListener('click', (e) => {
+    if (e.target.closest && e.target.closest('button')) return; // (B5: its buttons do their own; a tap on its words does what it did)
     if ($('mapSummary').dataset.complete === '1') { openProjects(); requestAnimationFrame(() => $('doneBtn').scrollIntoView({ block: 'center' })); return; } // ready to complete
     const t = visitMode() && nextTarget(); if (t) openVisit(t.r.id, true); else $('listBtn').click();
   });
   /* ================= v2.28: the bar's Drawing (As-Plan / As-Built) or Find (every other project) ================= */
   const drawOn = () => !!S.project && !isAcc() && BOQ_PURPOSES.includes(svPurpose());
+  $('findBtn').addEventListener('click', () => { if (!S.project) { openProjects(); return; } openFind(); }); // B4
   $('drawBtn').addEventListener('click', () => { if (!S.project) { openProjects(); return; } if (drawOn()) { openDrawing(); if (splHooks.remind) splHooks.remind(); } else openFind(); }); // (beta 4.6: the plans still to make, once)
   /* v2.36: a pin placed on the map by hand (no photo needed): v2.37 a tower or OLT site, or an ODC, with
      its name and colour. It is a survey record like the others: the route links it, the exports and the plan drawing have it
@@ -11936,7 +12010,7 @@
     $('poleId').value = NPT; ed.idTouched = true; ed.idRead = null; checkDup(); checkFormat();
     if (ed.acc && visitStage() !== 'FAT' && canRecord() && !ed.defs.some((d) => /no pole tag|pole id not visible/i.test(d.item))) {
       const item = (pol().defects.Pole || []).find((x) => /no pole tag|pole id not visible/i.test(x));
-      if (item) { startDefDraft(false); defDraft.cat = 'Pole'; defDraft.items = new Set([item]); renderDefPanel(); toast('No pole tag: that defect is ticked below. Save adds it.', 4000); return; }
+      if (item) { startDefDraft(false); defDraft.cat = 'Pole'; defDraft.items = new Set([item]); renderDefPanel(); toast('No pole tag: that defect is ticked below. Choose how serious it is, then Save adds it.', 4500); return; }
     }
     toast('Saved as NPT (no pole tag)', 2000);
   });
@@ -12215,7 +12289,7 @@
     renderAttach();
     if (st.def) {
       if (!defDraft || $('defPanel').hidden) startDefDraft(false);
-      defDraft.cat = st.def.cat; defDraft.items = new Set(st.def.items || []); defDraft.sev = st.def.sev || 'Minor';
+      defDraft.cat = st.def.cat; defDraft.items = new Set(st.def.items || []); defDraft.sev = 'sev' in st.def ? st.def.sev || '' : 'Minor'; // (B2: '' = not chosen yet)
       renderDefPanel(); $('defNotes').value = st.def.notes || '';
       if (db) setDefPhoto(db, st.def.meta || {});
       if (db && (st.def.more || []).length) { const mm = []; for (let i = 0; i < st.def.more.length; i++) { const b = await get(`dm:${i}`); if (b) mm.push({ blob: b, label: st.def.more[i].label || 'Detail', meta: st.def.more[i].meta || {} }); } defDraft.more = mm; renderDefPhotos(); } // beta 3.5
@@ -13384,10 +13458,10 @@
     ed.defs.forEach((d, i) => {
       const stt = defStatusOf(d);
       const card = document.createElement('div'); card.className = 'defcard' + (stt === 'Rectified' ? ' rect' : stt === 'Verified' ? ' ver' : stt === 'Note' ? ' note' : '');
-      const t = document.createElement('span'); t.className = 't'; t.textContent = `${SEV_CODE[sevOf(d)]} · ${d.cat}: ${d.item}`;
+      const t = document.createElement('span'); t.className = 't'; sevInto(t, d, `${d.cat}: ${d.item}`);
       const s = document.createElement('span'); s.className = 's';
       const bits = [`Found ${d.stage || 'PAT'} ${fmtTime(d.foundAt)}${d.foundBy ? ' by ' + d.foundBy : ''}`];
-      if (defDone(d)) bits.push(`Rectified ${d.fixedAt ? fmtTime(d.fixedAt) : ''}${d.fixedBy ? ' by ' + d.fixedBy : ''}${d.afterPid ? '' : ' · no after photo'}`);
+      if (defDone(d)) bits.push(`Rectified ${d.fixedAt ? fmtTime(d.fixedAt) : ''}${d.fixedBy ? ' by ' + d.fixedBy : ''}${d.afterPid ? '' : ` · no after photo${noPhotoWhy(d) ? ': ' + noPhotoWhy(d) : ''}`}`);
       if (d.status === 'Verified') bits.push(`Verified ${d.verifiedAt ? fmtTime(d.verifiedAt) : ''}${d.verifiedBy ? ' by ' + d.verifiedBy : ''}`);
       if (d.reopened && d.reopened.length) { const r = d.reopened[d.reopened.length - 1]; bits.push(`Rejected ${fmtTime(r.at)}${r.by ? ' by ' + r.by : ''}${r.reason ? ': ' + r.reason : ''}`); }
       if (d.notes) bits.push(d.notes);
@@ -13413,7 +13487,10 @@
       const mk = (label, fn, cls) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + (cls || ''); b.textContent = label; b.addEventListener('click', fn); acts.appendChild(b); };
       if (stt === 'Open') {
         mk('After photo', () => { ed.afterFor = d.id; ed.afterMore = false; openCamera('after'); }, 'primary');
-        mk('Mark rectified', () => { d.status = 'Rectified'; d.fixedAt = new Date().toISOString(); d.fixedStage = stage; d.fixedBy = byLine(); renderDefs(); });
+        mk('Mark rectified', async () => { // B3: without a photo, a reason goes on the record
+          const why = await askNoPhoto(d); if (why == null) return;
+          d.status = 'Rectified'; d.fixedAt = new Date().toISOString(); d.fixedStage = stage; d.fixedBy = byLine(); d.noPhotoReason = why; renderDefs(); toast('Marked fixed, reason on the record');
+        });
       } else if (stt === 'Rectified') {
         mk('Retake after photo', () => { ed.afterFor = d.id; ed.afterMore = false; openCamera('after'); });
         if (d.afterPid && defPh(d, 'after').length < PH_PIN_MAX) mk('+ After photo', () => { ed.afterFor = d.id; ed.afterMore = true; openCamera('after'); }); // beta 3.5: one more
@@ -13445,18 +13522,18 @@
   }
   /** Back to Open: the rectified photo and dates move into the log, so the item shows no rectification until a new one is made. */
   /** v2.42.4: the contractor takes back its own fix: back to Open, not counted as a rejection (its photo is dropped). */
-  function undoFix(d) { d.status = 'Open'; d.fixedAt = null; d.fixedStage = null; d.fixedBy = ''; d.afterPid = null; d.afterMeta = null; delete d.xafter; }
+  function undoFix(d) { d.status = 'Open'; d.fixedAt = null; d.fixedStage = null; d.fixedBy = ''; d.afterPid = null; d.afterMeta = null; delete d.xafter; delete d.noPhotoReason; }
   /** v2.42.4: an acceptance taken back: back to Rectified, without the verification photo (it was shown as VERIFIED in the reports). */
   function undoAccept(d) { d.status = 'Rectified'; d.verifiedAt = null; d.verifiedBy = ''; d.verifyPid = null; d.verifyMeta = null; d.verifyStage = null; delete d.xverify; }
   function reopenDef(d, reason, stage) {
-    (d.reopened = d.reopened || []).push({ at: new Date().toISOString(), by: byLine(), reason, stage, pid: d.afterPid || null, meta: d.afterMeta || null, fixedAt: d.fixedAt || null, fixedBy: d.fixedBy || '', ...((d.xafter || []).length ? { x: d.xafter } : {}) });
-    d.status = 'Open'; d.fixedAt = null; d.fixedStage = null; d.fixedBy = ''; d.afterPid = null; d.afterMeta = null; delete d.xafter;
+    (d.reopened = d.reopened || []).push({ at: new Date().toISOString(), by: byLine(), reason, stage, pid: d.afterPid || null, meta: d.afterMeta || null, fixedAt: d.fixedAt || null, fixedBy: d.fixedBy || '', ...(d.noPhotoReason ? { noPhotoReason: d.noPhotoReason } : {}), ...((d.xafter || []).length ? { x: d.xafter } : {}) });
+    d.status = 'Open'; d.fixedAt = null; d.fixedStage = null; d.fixedBy = ''; d.afterPid = null; d.afterMeta = null; delete d.xafter; delete d.noPhotoReason;
   }
   function setAfterPhoto(blob, meta) {
     const d = ed.defs.find((x) => x.id === ed.afterFor); if (!d) return;
     if (ed.afterMore && d.afterPid) { ed.afterMore = false; const pid = uid(); ed.pending[pid] = blob; prepImages(blob); d.xafter = (d.xafter || []).concat([{ pid, label: 'Detail', ...meta }]); renderDefs(); toast('After photo added'); return; } // beta 3.5: one more
     if (d.afterPid) { if (ed.pending[d.afterPid]) delete ed.pending[d.afterPid]; else ed.removed.push(d.afterPid); }
-    const pid = uid(); ed.pending[pid] = blob; prepImages(blob); d.afterPid = pid; d.afterMeta = meta;
+    const pid = uid(); ed.pending[pid] = blob; prepImages(blob); d.afterPid = pid; d.afterMeta = meta; delete d.noPhotoReason; // (B3: the photo is there now)
     // The after photo is the evidence, so its capture time is the rectification time.
     if (d.status !== 'Verified') { d.status = 'Rectified'; d.fixedAt = meta.at; d.fixedStage = pmeta().stage || 'PAT'; d.fixedBy = meta.by || byLine(); }
     renderDefs(); toast('After photo added — item marked rectified');
@@ -13470,13 +13547,16 @@
     renderDefs(); toast('Verification photo added — item verified');
   }
   /** Small text prompt (reject reason etc.). Resolves to the text, or null on Cancel. */
-  function promptText(title, text, placeholder, initial) {
+  function promptText(title, text, placeholder, initial, opt) { // (B3: opt: { ok: the button's word, empty: the error of an empty box, max: characters })
+    opt = opt || {};
     $('promptTitle').textContent = title; $('promptText').textContent = text || '';
     const inp = $('promptInput'); inp.value = initial || ''; inp.placeholder = placeholder || '';
+    if (opt.max) inp.maxLength = opt.max; else inp.removeAttribute('maxlength');
+    const err = $('promptErr'); err.hidden = true; err.textContent = ''; inp.oninput = () => { err.hidden = true; };
     return new Promise((res) => {
       const done = (v) => { $('promptBox').hidden = true; yes.onclick = no.onclick = null; res(v); };
-      const yes = $('promptYes'), no = $('promptNo');
-      yes.onclick = () => { const v = inp.value.trim(); if (!v) { inp.focus(); return; } done(v); };
+      const yes = $('promptYes'), no = $('promptNo'); yes.textContent = opt.ok || 'OK';
+      yes.onclick = () => { const v = inp.value.trim(); if (!v) { if (opt.empty) { err.textContent = opt.empty; err.hidden = false; } inp.focus(); return; } done(opt.max ? v.slice(0, opt.max) : v); };
       no.onclick = () => done(null);
       $('promptBox').hidden = false; setTimeout(() => inp.focus(), 50);
     });
@@ -13551,32 +13631,42 @@
       const key = d.id || i; // records from old versions may have items without an id
       const st = defStatusOf(d), card = document.createElement('div');
       card.className = 'vci' + (st === 'Rectified' ? ' rect' : st === 'Verified' ? ' ver' : st === 'Note' ? ' note' : '');
-      const t = document.createElement('span'); t.className = 't'; t.textContent = `${SEV_CODE[sevOf(d)]} · ${d.cat}: ${d.item}`;
+      const t = document.createElement('span'); t.className = 't'; sevInto(t, d, '', true); // B3: "Minor defect · D", then the item on its own line
+      const ti = document.createElement('span'); ti.className = 'ti'; ti.textContent = `${d.cat}: ${d.item}`;
       const pill = document.createElement('span'); pill.className = 'pill st ' + (st === 'Open' ? 'bad' : st === 'Rectified' ? 'rect' : st === 'Verified' ? 'ver' : 'note');
       pill.textContent = st === 'Open' ? ((d.reopened || []).length ? 'Open · rejected' : 'Open · to fix') : st === 'Rectified' ? 'Fixed · to check' : st === 'Verified' ? 'Accepted' : 'Note';
       const lines = [];
       if (d.notes) lines.push(d.notes);
-      if (defDone(d) && d.fixedAt) lines.push(`Fixed ${fmtTime(d.fixedAt)}${d.fixedBy ? ' by ' + d.fixedBy : ''}${d.afterPid ? '' : ' · no photo'}`);
+      if (defDone(d) && d.fixedAt) lines.push(`Fixed ${fmtTime(d.fixedAt)}${d.fixedBy ? ' by ' + d.fixedBy : ''}${d.afterPid ? '' : ` · no photo${noPhotoWhy(d) ? ': ' + noPhotoWhy(d) : ''}`}`);
       if (st === 'Verified' && d.verifiedAt) lines.push(`Accepted ${fmtTime(d.verifiedAt)}${d.verifiedBy ? ' by ' + d.verifiedBy : ''}`);
       if (st === 'Open' && (d.reopened || []).length) { const q = d.reopened[d.reopened.length - 1]; lines.push(`Rejected ${fmtTime(q.at)}${q.reason ? ': ' + q.reason : ''}`); }
       if (d.remarks) lines.push(`Comment: ${d.remarks}`);
       const sub = document.createElement('span'); sub.className = 's'; sub.textContent = lines.join(' · ');
-      card.append(t, pill); if (lines.length) card.appendChild(sub);
+      card.append(t, ti, pill); if (lines.length) card.appendChild(sub);
       const ph = document.createElement('div'); ph.className = 'vph';
       if (d.pid) ph.appendChild(figure(d.pid, 'Defect', `${recName(r)} · ${d.item} · defect (as found)`));
       if (d.afterPid) ph.appendChild(figure(d.afterPid, 'Fixed', `${recName(r)} · ${d.item} · fixed`));
       if (d.verifyPid) ph.appendChild(figure(d.verifyPid, 'Checked', `${recName(r)} · ${d.item} · checked at ${d.verifyStage || 'FAT'}`));
       card.appendChild(ph);
       const acts = document.createElement('div'); acts.className = 'acts';
-      const mk = (label, fn, cls) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + (cls || ''); b.textContent = label; b.addEventListener('click', fn); acts.appendChild(b); };
+      const mk = (label, fn, cls, to) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + (cls || ''); b.textContent = label; b.addEventListener('click', fn); (to || acts).appendChild(b); return b; };
       const cam = (kind) => () => { visitCam = { rid: r.id, did: key, kind }; openCamera(kind === 'verify' ? 'vverify' : 'vfix'); };
+      let small = null; // B3: the contractor's open item: one main button, then "More ▾" and "💬 Comment" small under it
       if (st !== 'Note') {
         const fatInsp = stage === 'FAT' && insp;
         if (st === 'Open') {
           if (fatInsp) mk('📷 Fixed now: photo + accept', cam('verify'), 'primary');
           else {
-            mk('📷 Photo of the fix', cam('fix'), 'primary');
-            mk('Fixed, no photo', () => visitChange(r.id, key, (x) => { x.status = 'Rectified'; x.fixedAt = new Date().toISOString(); x.fixedStage = stage; x.fixedBy = byLine(); }, 'Marked fixed (no photo)'));
+            mk('📷 Take the photo of the fix', cam('fix'), 'primary wide');
+            small = document.createElement('div'); small.className = 'vcsmall';
+            const menu = document.createElement('div'); menu.className = 'vcmenu'; menu.hidden = true;
+            const more = mk('More ▾', () => { menu.hidden = !menu.hidden; more.setAttribute('aria-expanded', String(!menu.hidden)); more.textContent = menu.hidden ? 'More ▾' : 'More ▴'; }, 'link vcmore', small);
+            more.setAttribute('aria-expanded', 'false');
+            mk('Fixed, but no photo…', async () => {
+              const why = await askNoPhoto(d); if (why == null) return;
+              visitChange(r.id, key, (x) => { x.status = 'Rectified'; x.fixedAt = new Date().toISOString(); x.fixedStage = stage; x.fixedBy = byLine(); x.noPhotoReason = why; }, 'Marked fixed, reason on the record');
+            }, '', menu);
+            acts.append(small, menu);
           }
         } else if (st === 'Rectified') {
           if (fatInsp) {
@@ -13587,7 +13677,7 @@
               if (reason != null) visitChange(r.id, key, (x) => reopenDef(x, reason, stage), 'Rejected: back to open');
             }, 'danger');
           } else {
-            mk('📷 Retake the fix photo', cam('fix'));
+            mk(d.afterPid ? '📷 Retake the fix photo' : '📷 Take the photo of the fix', cam('fix')); // (B3: fixed without one: its photo can still be added)
             if (d.fixedBy === byLine() || !d.afterPid) mk('Undo fixed', () => visitChange(r.id, key, (x) => undoFix(x), 'Back to open')); // v2.42.4: not a rejection
           }
         } else if (st === 'Verified' && fatInsp) mk('Undo acceptance', () => visitChange(r.id, key, (x) => undoAccept(x), 'Acceptance undone')); // v2.42.4: with its photo
@@ -13595,7 +13685,7 @@
       mk(d.remarks ? '💬 Edit comment' : '💬 Comment', async () => {
         const v = await promptText('Comment', `${d.cat}: ${d.item}`, 'e.g. replaced the NAP cover', d.remarks || '');
         if (v != null) visitChange(r.id, key, (x) => { x.remarks = v.slice(0, 300); }, 'Comment saved');
-      });
+      }, small ? 'link' : '', small);
       card.appendChild(acts); box.appendChild(card);
     });
     $('vcNext').hidden = !nextTarget(r.id);
@@ -13640,7 +13730,7 @@
       d.verifyPid = pid; d.verifyMeta = m; d.status = 'Verified'; d.verifiedAt = m.at; d.verifiedBy = m.by || byLine(); d.verifyStage = stage;
     }, 'Accepted with photo', blob, meta);
     else visitChange(v.rid, v.did, (d, pid, m) => {
-      d.afterPid = pid; d.afterMeta = m;
+      d.afterPid = pid; d.afterMeta = m; delete d.noPhotoReason; // (B3: the photo is there now)
       if (d.status !== 'Verified') { d.status = 'Rectified'; d.fixedAt = m.at; d.fixedStage = stage; d.fixedBy = m.by || byLine(); } // the photo is the evidence, so its time is the fix time
     }, 'Fix photo saved', blob, meta);
   }
@@ -13655,6 +13745,7 @@
     if (!t) return false;
     $('sumTitle').textContent = `Next: ${recName(t.r) || '(no ID)'} · ${elemOf(t.r)}`;
     $('sumSub').textContent = t.you ? `${t.d < 8 ? 'You are at this pin' : `${fmtDist(t.d)} ${t.dir} of you`} · tap to open` : 'Tap to open · GPS not ready yet';
+    stripStep(null); // (B5: Open the pin)
     return true;
   }
   let stripAt = 0;
@@ -13698,7 +13789,18 @@
       ibox.appendChild(b);
     });
     renderDefLbl();
-    $('defSevSel').value = defDraft.sev;
+    defSevShow();
+  }
+  /** B2: the three buttons and the hidden #defSevSel show defDraft.sev ('' = not chosen yet). */
+  function defSevShow() {
+    const v = defDraft ? defDraft.sev || '' : '';
+    $('defSevSel').value = v;
+    document.querySelectorAll('#defSevBox .sevbtn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sev === v)));
+    if (v) { $('defSevErr').hidden = true; $('defSevBox').classList.remove('invalid'); }
+  }
+  function defSevErr(on) {
+    $('defSevErr').hidden = !on; $('defSevBox').classList.toggle('invalid', !!on);
+    if (on) $('defSevBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
   $('defCatSel').addEventListener('change', (e) => { if (!defDraft) return; defDraft.cat = e.target.value; defDraft.items = new Set(); renderDefPanel(); showDefList(true); });
   /* v2.15: the defects are a dropdown (tick one or more), so the form stays short */
@@ -13713,7 +13815,7 @@
     if (defDraft.blob && defDraft.adding) { defDraft.adding = false; defDraft.more = (defDraft.more || []).concat([{ blob, meta, label: 'Detail' }]); renderDefPhotos(); return; } // beta 3.5: one more as-found photo
     defDraft.blob = blob; defDraft.meta = meta;
     const u = URL.createObjectURL(blob); edUrls.push(u);
-    $('defPhotoPrev').src = u; $('defPhotoPrev').hidden = false; $('defPhotoBtn').textContent = 'Retake defect photo';
+    $('defPhotoPrev').src = u; $('defPhotoPrev').hidden = false; $('defPhotoT').textContent = '📷 Retake the defect photo';
     renderDefPhotos();
   }
   /** beta 3.5: the defect form's “As found photos · 2 of 2”: MAIN first, × on each, a label under the others, + Add photo up to the limit. */
@@ -13729,7 +13831,7 @@
       if (p.main) w.insertAdjacentHTML('beforeend', '<span class="phmain">MAIN</span>');
       w.insertAdjacentHTML('beforeend', `<span class="phno">${k + 1}</span>`);
       const x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', `Remove photo ${k + 1}`);
-      x.addEventListener('click', () => { if (p.main) { const n1 = (defDraft.more || []).shift(); defDraft.blob = n1 ? n1.blob : null; defDraft.meta = n1 ? n1.meta : null; if (!defDraft.blob) { $('defPhotoPrev').hidden = true; $('defPhotoBtn').textContent = 'Take defect photo'; } } else defDraft.more.splice(p.i, 1); renderDefPhotos(); });
+      x.addEventListener('click', () => { if (p.main) { const n1 = (defDraft.more || []).shift(); defDraft.blob = n1 ? n1.blob : null; defDraft.meta = n1 ? n1.meta : null; if (!defDraft.blob) { $('defPhotoPrev').hidden = true; $('defPhotoT').textContent = '📷 Take the defect photo'; } } else defDraft.more.splice(p.i, 1); renderDefPhotos(); });
       w.appendChild(x); c.appendChild(w);
       if (!p.main) { const sl = document.createElement('select'); sl.setAttribute('aria-label', 'Photo label'); const L = PHOTO_LABELS.includes(p.label) ? PHOTO_LABELS : PHOTO_LABELS.concat(p.label);
         sl.innerHTML = L.map((l) => `<option${l === p.label ? ' selected' : ''}>${C.xmlEsc(l)}</option>`).join(''); sl.addEventListener('change', () => { defDraft.more[p.i].label = sl.value; }); c.appendChild(sl); }
@@ -13738,8 +13840,8 @@
     if (all.length < N) { const add = document.createElement('button'); add.type = 'button'; add.className = 'ph add'; add.innerHTML = `+ Add photo<small>limit ${N}</small>`; add.addEventListener('click', () => { defDraft.adding = true; openCamera('defect'); }); box.appendChild(add); }
   }
   function startDefDraft(scroll) {
-    defDraft = { cat: catsFor(ed.element)[0], items: new Set(), sev: 'Minor', blob: null, more: [] };
-    $('defNotes').value = ''; $('defPhotoPrev').hidden = true; $('defPhotoBtn').textContent = 'Take defect photo'; renderDefPhotos();
+    defDraft = { cat: catsFor(ed.element)[0], items: new Set(), sev: '', blob: null, more: [] }; // B2: how serious is chosen, never assumed
+    $('defNotes').value = ''; $('defPhotoPrev').hidden = true; $('defPhotoT').textContent = '📷 Take the defect photo'; renderDefPhotos(); defSevErr(false);
     renderDefPanel(); showDefList(false); $('defPanel').hidden = false; $('addDefBtn').hidden = true;
     if (scroll) $('defPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -13747,13 +13849,15 @@
     if (!canRecord()) { toast(`Only ${pol().owner || 'the admin company'} adds deficiencies`); return; }
     startDefDraft(true);
   });
-  $('defSevSel').addEventListener('change', (e) => { if (defDraft) defDraft.sev = e.target.value; });
+  $('defSevSel').addEventListener('change', (e) => { if (defDraft) { defDraft.sev = e.target.value; defSevShow(); } });
+  document.querySelectorAll('#defSevBox .sevbtn').forEach((b) => b.addEventListener('click', () => { if (!defDraft) return; defDraft.sev = b.dataset.sev; defSevShow(); }));
   $('defPhotoBtn').addEventListener('click', () => { if (defDraft) defDraft.adding = false; openCamera('defect'); });
   $('defCancel').addEventListener('click', () => { defDraft = null; $('defPanel').hidden = true; $('addDefBtn').hidden = false; });
   $('defAdd').addEventListener('click', () => {
     const notes = $('defNotes').value.trim();
     let items = [...defDraft.items], useNotes = notes;
     if (!items.length) { if (!notes) { toast('Tap a defect or describe it in notes'); return; } items = [notes]; useNotes = ''; }
+    if (!defDraft.sev) { defSevErr(true); return; } // B2: nothing is added until Note, Minor or Major is chosen
     let pid = null;
     if (defDraft.blob) { pid = uid(); ed.pending[pid] = defDraft.blob; prepImages(defDraft.blob); }
     const xp = pid ? (defDraft.more || []).map((m) => { const q = uid(); ed.pending[q] = m.blob; prepImages(m.blob); return { pid: q, label: m.label || 'Detail', ...(m.meta || {}) }; }) : []; // beta 3.5: the other as-found photos
@@ -14311,10 +14415,13 @@
   async function saveAcceptance(poleId, dirty0) { // v2.42.5: dirty0: anything changed
     if (ed.lock === 'closed') { toast('This PAT is complete: nothing in it can be changed', 4500); return; }
     // a defect picked but not yet added is added by Save
-    if (defDraft && !$('defPanel').hidden && (defDraft.items.size || $('defNotes').value.trim())) $('defAdd').click();
+    if (defDraft && !$('defPanel').hidden && (defDraft.items.size || $('defNotes').value.trim())) {
+      $('defAdd').click();
+      if (defDraft && !$('defPanel').hidden) return; // B2: not added (how serious is not chosen): the error shows, the pin is not saved without it
+    }
     if (ed.noDef && !canRecord()) { toast('Only the admin company records the PAT on this company list.', 5000); return; }
     if (visitStage() === 'PAT' && ed.mode === 'new' && !ed.defs.length && !ed.noDef) { // v2.23: except the no-defects site photo
-      toast('A PAT records only elements with defects: tick the defect and its N / D / MD, then Save. Or close without saving.', 6000);
+      toast('A PAT records only elements with defects: tick the defect and how serious it is (Note, Minor or Major), then Save. Or close without saving.', 6000);
       if (!defDraft) startDefDraft(true); else $('defPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
@@ -17877,7 +17984,7 @@
   const PL_FIND_N = 8;
   /* (beta 7.16, Theme) Find a setting finds the app's Theme too (it is in Settings, not in Plan style): after Plan style's rows, where it is; a tap
      opens Settings with its row marked. */
-  const APP_FIND = [{ label: 'Theme', where: 'Settings, at the bottom', text: 'Light, Dark, Same as the phone: dark mode, light mode, night mode, dark theme, light theme, black background, appearance', row: 'setThemeRow', ctl: 'setTheme' }];
+  const APP_FIND = [{ label: 'Theme', where: 'Settings, at the bottom', text: 'Light, Dark, Same as the phone, Outdoor: dark mode, light mode, night mode, dark theme, light theme, black background, appearance, outdoor, bright sun, sunlight, high contrast', row: 'setThemeRow', ctl: 'setTheme' }];
   const appFind = (q) => { const T = window.GESAA_TUTORIAL; return T && T.settings ? T.settings(q, APP_FIND).map((r) => APP_FIND[r.i]) : []; };
   function appFindGo(e) {
     $('plFindQ').value = ''; plFindRender(); $('settingsBtn').click();
@@ -20327,7 +20434,7 @@
         fmtTime(d.foundAt), defDone(d) && d.fixedAt ? fmtTime(d.fixedAt) : '', days != null ? Math.round(days * 10) / 10 : '', defDone(d) ? d.fixedBy || '' : '',
         d.status === 'Verified' && d.verifiedAt ? fmtTime(d.verifiedAt) : '', d.status === 'Verified' ? d.verifiedBy || '' : '',
         rej.length ? rej.map((q) => `${shortTime(q.at)}${q.by ? ' ' + q.by : ''}: ${q.reason || 'no reason given'}`).join(' | ') : '',
-        d.remarks || '', x.r.lat, x.r.lon, x.defectName, d.pidMeta ? fmtTime(d.pidMeta.at) : '', x.afterName, d.afterMeta ? fmtTime(d.afterMeta.at) : '',
+        d.remarks || '', x.r.lat, x.r.lon, x.defectName, d.pidMeta ? fmtTime(d.pidMeta.at) : '', x.afterName || (defDone(d) && noPhotoWhy(d) ? `No photo: ${noPhotoWhy(d)}` : ''), d.afterMeta ? fmtTime(d.afterMeta.at) : '',
         dist != null ? Math.round(dist) : '', x.verifyName, d.verifyMeta ? fmtTime(d.verifyMeta.at) : ''];
     });
   }
@@ -20506,7 +20613,7 @@
       if (defDone(d)) stages.push(d.afterPid
         ? { label: rectL, tone: 'blue', jpeg: await pdfJpeg(d.afterPid, px, [`RECTIFIED · ${isRef(r) ? '' : `${r.poleId} · `}item ${x.no}`, d.afterMeta ? shortTime(d.afterMeta.at) : ''].filter(Boolean), '#1971c2', quality),
           lines: [`Rectified ${shortTime(d.fixedAt)}${d.fixedBy ? ` by ${d.fixedBy}` : ''}`, ...metaLines(d.afterMeta, r, 'Photo').slice(1)] }
-        : { label: rectL, tone: 'blue', jpeg: null, note: d.fixedNow && d.verifyPid ? 'Fixed on the spot during the FAT: see the verification photo' : 'Marked rectified without a photo', lines: [`Rectified ${shortTime(d.fixedAt)}${d.fixedBy ? ` by ${d.fixedBy}` : ''}`] });
+        : { label: rectL, tone: 'blue', jpeg: null, note: d.fixedNow && d.verifyPid ? 'Fixed on the spot during the FAT: see the verification photo' : `Marked rectified without a photo${noPhotoWhy(d) ? `: ${noPhotoWhy(d)}` : ''}`, lines: [`Rectified ${shortTime(d.fixedAt)}${d.fixedBy ? ` by ${d.fixedBy}` : ''}`] });
       else if (last && last.pid) stages.push({ label: `${rectL} · REJECTED`, tone: 'bad', jpeg: await pdfJpeg(last.pid, px, [`REJECTED · ${isRef(r) ? '' : `${r.poleId} · `}item ${x.no}`, last.meta ? shortTime(last.meta.at) : ''].filter(Boolean), '#c92a2a', quality),
         lines: [`Rectification of ${shortTime(last.fixedAt || last.at)}${last.fixedBy ? ` by ${last.fixedBy}` : ''} rejected ${shortTime(last.at)}${last.by ? ` by ${last.by}` : ''}: ${last.reason || 'no reason given'}`, ...(rej.length > 1 ? [`Rejected ${rej.length} times in all`] : [])] });
       else stages.push({ label: rectL, tone: 'blue', pending: true, note: rej.length ? 'Rectification rejected — pending again' : 'Pending rectification', lines: rej.length ? [`Rejected ${rej.length}×, last ${shortTime(last.at)}${last.by ? ` by ${last.by}` : ''}: ${last.reason || 'no reason given'}`] : [] });
@@ -20588,7 +20695,7 @@
           lines: [`Found ${shortTime(d.foundAt)} (${d.stage || 'PAT'})${d.foundBy ? ` by ${d.foundBy}` : ''}`, ...(d.pid ? metaLines(d.pidMeta, x.r, 'Photo taken').slice(1, 2) : ['No defect photo'])] },
         after: d.afterPid ? { jpeg: await pdfJpeg(d.afterPid, 800, [`AFTER · ${isRef(x.r) ? '' : `${x.r.poleId} · `}item ${x.no}`, d.afterMeta ? shortTime(d.afterMeta.at) : ''].filter(Boolean), '#1971c2'),
           lines: metaLines(d.afterMeta, x.r, 'Rectified · photo taken') } : null,
-        missingAfter: d.afterPid ? null : ['No after photo', `Marked rectified ${shortTime(d.fixedAt)}`, d.fixedBy ? `by ${d.fixedBy}` : '', 'without photo evidence'].filter(Boolean), more: await rectMore(d) });
+        missingAfter: d.afterPid ? null : ['No after photo', `Marked rectified ${shortTime(d.fixedAt)}`, d.fixedBy ? `by ${d.fixedBy}` : '', 'without photo evidence', noPhotoWhy(d) ? `Reason: ${noPhotoWhy(d).length > 200 ? noPhotoWhy(d).slice(0, 199) + '…' : noPhotoWhy(d)}` : ''].filter(Boolean), more: await rectMore(d) });
     }
     const openItems = [];
     if (withOpen) for (const x of open) {
@@ -20647,7 +20754,7 @@
         // coordinates and time are left out when the balloon photos already carry them in their stamp
         detailsHtml: [...attachText(r), ...(onPhoto(r, 'coords') ? [] : [`Coordinates: ${r.lat.toFixed(7)}, ${r.lon.toFixed(7)}`]), ...(onPhoto(r, 'time') ? [] : [`Captured: ${fmtTime(r.takenAt)}`])].map(C.xmlEsc).join('<br/>'),
         photos: byRec[r.id] || [],
-        defs: M.items.filter((x) => x.r === r).map((x) => ({ no: x.no, text: `${x.d.cat}: ${x.d.item}${x.d.notes ? ' — ' + x.d.notes : ''}`, sev: sevOf(x.d), status: defStatusOf(x.d) })) });
+        defs: M.items.filter((x) => x.r === r).map((x) => ({ no: x.no, text: `${x.d.cat}: ${x.d.item}${x.d.notes ? ' — ' + x.d.notes : ''}${defDone(x.d) && noPhotoWhy(x.d) ? ` — fixed, no photo: ${noPhotoWhy(x.d)}` : ''}`, sev: sevOf(x.d), status: defStatusOf(x.d) })) });
     }
     const kml = window.PoleReports.acceptanceKml(recs, { name: `${S.project} · ${M.stage}`, icons, exportedBy: exporterLine() });
     let data = withData ? await projectFiles(S.project, 'polecam/') : [];
@@ -21312,17 +21419,18 @@
   const extraOfT = (t, key) => { const e = (t && t.extra || []).find(([k]) => normCo(k) === normCo(key)); return e ? e[1] : ''; };
   /** v2.28: Region and Territory as dropdowns: tick several, or All. */
   function renderAreaChips(regions, terrs) {
-    const mk = (box, sum, all, on, what) => {
+    const mk = (box, sum, all, on, what, warn) => {
       box.innerHTML = '';
       const row = (v, label, cls) => { const l = document.createElement('label'); if (cls) l.className = cls; const c = document.createElement('input'); c.type = 'checkbox'; c.value = v; c.checked = v === '*' ? all.every((x) => on.includes(x)) : on.includes(v); l.append(c, document.createTextNode(label)); box.appendChild(l); return c; };
       const allBox = row('*', `All ${what}`, 'all'), boxes = all.map((v) => row(v, v));
       const show = () => { const n = boxes.filter((c) => c.checked).map((c) => c.value); allBox.checked = n.length === all.length; allBox.indeterminate = n.length > 0 && n.length < all.length;
-        sum.textContent = !n.length ? `None: tap to choose your ${what}` : n.length === all.length ? `All ${what} (${all.length})` : n.join(', '); sum.classList.toggle('none', !n.length); };
+        sum.textContent = !n.length ? `None: tap to choose your ${what}` : n.length === all.length ? `All ${what} (${all.length})` : n.join(', '); sum.classList.toggle('none', !n.length);
+        if (warn) warn.hidden = n.length > 0; }; // (B1) a warning under the chips with none ticked (Save still goes on)
       allBox.addEventListener('change', () => { boxes.forEach((c) => { c.checked = allBox.checked; }); show(); });
       boxes.forEach((c) => c.addEventListener('change', show));
       show();
     };
-    mk($('pfRegions'), $('pfRegionsSum'), REGIONS, regions || [], 'regions'); mk($('pfTerrs'), $('pfTerrsSum'), TERRS, terrs || [], 'territories');
+    mk($('pfRegions'), $('pfRegionsSum'), REGIONS, regions || [], 'regions', $('pfRegionsWarn')); mk($('pfTerrs'), $('pfTerrsSum'), TERRS, terrs || [], 'territories', $('pfTerrsWarn'));
     $('pfRegionsBox').open = false; $('pfTerrsBox').open = false;
   }
   const chosenChips = (id) => [...$(id).querySelectorAll('input[type=checkbox]')].filter((b) => b.checked && b.value !== '*').map((b) => b.value);
@@ -21370,6 +21478,30 @@
     }
     $('pfJoin').hidden = keyed || !!teamCos().length;
     renderJoinRole(); // (beta 7.24, team setup)
+    pfStepShow();
+  }
+  /** (B1, join first; the owner's interface review) First use in two steps: 1 "Join your company" (scan the invite QR code, or paste
+      the invite link; the new organisation's box), 2 "Your details" (✓ Joined <company>, or ✓ Invite received). Step 1 only on first
+      use (no user yet, the profile opened by the app) with no company list, no invite or key received and no company fixed, and not a
+      move link; an invite already here starts at step 2. Opened later (Settings → You) the one form as before: 0. */
+  let pfOrg = false; // (step 1: "Setting up G-eSAA for a new organisation?" opened: that person's details come first, as before)
+  function pfStepNow() {
+    if (!profileFirst || moveFill || (S.user && S.user.name)) return 0;
+    if (inviteNoKey) return 0; // (the invite had no company key: the key box says so and asks for a new one)
+    if (keyMode() || keyIn || S.inviteCode || S.inviteCo || (S.inviteCos || []).length || S.joinRole || lockedCo()) return 2;
+    if (pfOrg) return 0;
+    return keyOffered() || !teamCos().length ? 1 : 2; // (2: a company list came by a join link: the company is chosen below)
+  }
+  function pfStepShow() {
+    const st = pfStepNow(), co = st !== 2 ? '' : keyMode() ? S.keyCompany : lockedCo();
+    $('profile').classList.toggle('pf-s1', st === 1);
+    $('pfStep').hidden = !st; $('pfStep').textContent = st === 1 ? 'Step 1 of 2 · Join your company' : st === 2 ? 'Step 2 of 2 · Your details' : '';
+    if (st === 1) $('pfJoin').hidden = false; // (with company keys too: the one pair of buttons, which do what the key box's do)
+    $('pfJoined').hidden = st !== 2; $('pfJoined').textContent = st === 2 ? (co ? `✓ Joined ${co}` : '✓ Invite received') : '';
+    if (st === 2) $('pfKeyBox').hidden = true; // (the invite is here: ✓ says so)
+    $('pfCoBox').classList.toggle('pf-lock', st === 2 && (!!co || (keyOffered() && !keyMode()))); // (no real choice: the line above names the company)
+    if (profileFirst) $('profIntro').textContent = st === 1 ? 'Join your company with the invite from your admin or a coworker: its QR code or its link.'
+      : 'Before the first photo, enter your details. They are recorded on every photo and report, and stay on this phone.';
   }
   /** (beta 7.24, team setup) Your details with a Coordinator link: the joiner chooses Coordinator or Field partner (the owner: "a link from
       coordinator can select either coordinator or field partner while link for field partner only automatically select field partner");
@@ -21385,7 +21517,7 @@
   $('pfRole').addEventListener('click', (ev) => { const b = ev.target.closest('.chip'); if (!b || !S.joinRole) return; S.joinRole = { ...S.joinRole, pick: b.dataset.v }; persist(); renderJoinRole(); });
   let moveFill = null; // details from a move link (v2.15), shown for a check until Save
   function openProfile(first) {
-    profileFirst = !!first;
+    profileFirst = !!first; pfOrg = false; $('pfCreateBox').open = false; pfErrs({});
     const u = { ...(S.user || {}), ...(moveFill || {}) };
     $('pfName').value = u.name || (S.userName ? S.userName.split('·')[0].trim() : '');
     $('pfMobile').value = u.mobile || ''; $('pfEmail').value = u.email || ''; $('pfIdNo').value = u.idno || ''; // v2.28
@@ -21398,6 +21530,7 @@
       ? 'Before the first photo, enter your details. They are recorded on every photo and report, and stay on this phone.'
       : 'Recorded on every photo, pole and punchlist item from now on. Records already saved keep the name they were saved with.';
     $('pfErr').hidden = true;
+    pfStepShow();
     if (stack[stack.length - 1] !== 'profile') openSheet('profile');
   }
   const mobileOk = (m) => /^\+?\d{7,15}$/.test(m.replace(/[\s\-().]/g, ''));
@@ -21431,14 +21564,23 @@
       toast(`Wrong code${r && Number.isFinite(r.left) ? `: ${r.left} ${r.left === 1 ? 'try' : 'tries'} left` : ''}`, 3500);
     }
   }
+  /** (B1) The errors under the profile's fields ({ input id: message, '' for none }): marked red, the message under it. Returns the first
+      field (its label) with an error, or null. */
+  function pfErrs(o) {
+    let first = null;
+    ['pfName', 'pfMobile', 'pfEmail'].forEach((id) => { const m = o[id] || '', f = $(id).closest('.field'), e = $(`${id}Err`); f.classList.toggle('invalid', !!m); e.textContent = m; e.hidden = !m; if (m && !first) first = f; });
+    return first;
+  }
+  ['pfName', 'pfMobile', 'pfEmail'].forEach((id) => $(id).addEventListener('input', () => { if (!$(`${id}Err`).hidden) { $(id).closest('.field').classList.remove('invalid'); $(`${id}Err`).hidden = true; if (!document.querySelector('#profile .ferr:not(.warn):not([hidden])') && $('pfErr').textContent === 'Fix the fields marked in red.') $('pfErr').hidden = true; } }));
   $('pfSave').addEventListener('click', async () => {
     const name = $('pfName').value.trim().replace(/\s+/g, ' '), mobile = $('pfMobile').value.trim().replace(/\s+/g, ' ');
     const email = $('pfEmail').value.trim(), keyed = keyOffered() && !keyMode(), idno = $('pfIdNo').value.trim().replace(/\s+/g, ' ').slice(0, 40); // v2.28: company ID no.
     let company = keyMode() ? S.keyCompany : $('pfCompany').value;
-    const err = name.length < 3 ? 'Enter your full name.' : !mobileOk(mobile) ? 'Enter your mobile number, e.g. 0917 123 4567 or +63 917 123 4567.'
-      : !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? 'Enter a valid email address.'
-        : keyed ? (normKey(keyIn).length < 8 ? 'Scan the invite QR code or open the invite link from your admin or a coworker first.' : '')
-          : !company ? (teamCos().length ? 'Choose your company.' : 'Get the company list from your admin first (below).') : '';
+    const fe = pfErrs({ pfName: name.length < 3 ? 'Enter your full name, e.g. Juan Dela Cruz.' : '', pfMobile: !mobileOk(mobile) ? 'Enter your mobile number, e.g. 0917 123 4567.' : '', // (B1) under each field
+      pfEmail: !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? 'Enter your email, e.g. name@company.com.' : '' });
+    if (fe) { $('pfErr').textContent = 'Fix the fields marked in red.'; $('pfErr').hidden = false; fe.scrollIntoView({ block: 'center' }); const i = fe.querySelector('input'); if (i) i.focus({ preventScroll: true }); return; }
+    const err = keyed ? (normKey(keyIn).length < 8 ? 'Scan the invite QR code or open the invite link from your admin or a coworker first.' : '')
+      : !company ? (teamCos().length ? 'Choose your company.' : 'Get the company list from your admin first (below).') : '';
     if (err) { $('pfErr').textContent = err; $('pfErr').hidden = false; return; }
     if (keyed) { // the key says which company this user belongs to
       $('pfErr').textContent = 'Checking the invite with the online sheet…'; $('pfErr').hidden = false; $('pfSave').disabled = true;
@@ -22012,9 +22154,10 @@
   /** Welcome screen: join first; creating a new organisation only where this app is not tied to one. */
   function renderJoin() {
     $('pfCreateBox').hidden = !!ORG;
-    $('pfJoinText').textContent = ORG ? `Open the join link your ${ORG.name} admin sent you, or scan the admin's QR code.` : 'Open the join link your admin sent you, or scan the admin’s QR code.';
+    $('pfJoinText').textContent = 'Opening the invite link on this phone joins you with nothing to scan.'; // (B1, join first)
   }
   renderJoin();
+  $('pfCreateBox').addEventListener('toggle', () => { if (!profileFirst) return; pfOrg = $('pfCreateBox').open; pfStepShow(); }); // (B1) the one who sets up the organisation: the details first, as before
   $('pfScan').addEventListener('click', () => scanTeamQr(false));
   $('pfKeyScan').addEventListener('click', () => scanTeamQr(false));
   $('pfKeyPaste').addEventListener('click', () => pasteJoin(false));
@@ -23029,7 +23172,6 @@
     pur.innerHTML = !list.length ? '<option value="">Choose the task category first</option>' : list.length > 1 ? '<option value="" disabled>Choose…</option>' : '';
     list.forEach((p) => pur.add(new Option(`${PURPOSE_LABEL[p]}${p === 'CEF-plan' && !permOk('cef') ? ' 🔒' : ''}`, p))); // ((beta 7.16, Permissions) a CEF-Plan needs CEF plan allowed)
     pur.value = list.includes(keep) ? keep : list.length === 1 ? list[0] : ''; pur.disabled = !list.length;
-    npMark();
     const role = siteRole(npSite);
     $('npScope').hidden = role === 'all';
     $('npScope').textContent = role === 'plan' ? 'Your part of this site: the survey for the As-Plan.' : role === 'build' ? 'Your part of this site: As-Built, PAT, defect cleanup and FAT.' : '';
@@ -23044,7 +23186,26 @@
     $('npName').placeholder = kind === 'stage' && npFile ? 'Optional: taken from the KMZ' : 'Type a name';
     $('npVendor').value = vendorFor(npSite, pur.value);
     $('npAcc').hidden = !acc;
+    ['npLocNeed', 'npVendorNeed', 'npRepNeed'].forEach((id) => { $(id).hidden = k !== 'PAT'; }); // (B6) what completeGaps asks of a PAT, at completion
+    npPickers(); npMark();
   }
+  /** (B6, new project) the four cards and the purpose chips follow #npCat and #npPurpose, which stay (out of sight) as what is read,
+      and what the team code (a field partner's Survey) and the tests set. */
+  const NP_CARD = { survey: 'Survey', PAT: 'PAT', Cleanup: 'Defect cleanup', FAT: 'FAT' };
+  function npPickers() {
+    const cat = $('npCat'), pur = $('npPurpose');
+    $('npCatCards').querySelectorAll('.catcard').forEach((b) => {
+      const o = cat.querySelector(`option[value="${b.dataset.cat}"]`), x = o && /\([^)]*\)$/.exec(o.textContent);
+      b.disabled = !o || o.disabled; b.setAttribute('aria-pressed', String(cat.value === b.dataset.cat));
+      b.querySelector('b').textContent = NP_CARD[b.dataset.cat] + (x ? ` ${x[0]}` : ''); // "Survey (from your coordinator)"
+    });
+    const box = $('npPurposeChips'), opts = [...pur.options].filter((o) => o.value); box.innerHTML = '';
+    if (!opts.length) { const h = document.createElement('span'); h.className = 'hint'; h.textContent = 'Choose the task category first.'; box.appendChild(h); return; }
+    opts.forEach((o) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.dataset.p = o.value; b.textContent = o.textContent; b.disabled = pur.disabled; b.setAttribute('aria-pressed', String(pur.value === o.value)); box.appendChild(b); });
+  }
+  function npSetSel(id, v) { const el = $(id); if (el.value === v) return; el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }
+  $('npCatCards').addEventListener('click', (e) => { const b = e.target.closest('.catcard'); if (b && !b.disabled) npSetSel('npCat', b.dataset.cat); });
+  $('npPurposeChips').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b && !b.disabled) npSetSel('npPurpose', b.dataset.p); });
   function renderSites() {
     const src = S.team && S.team.src, rows = src ? visibleTasks() : [];
     $('npSiteBox').hidden = !src;
@@ -23134,19 +23295,24 @@
   $('npKmzBtn').addEventListener('click', () => { $('npKmzInput').value = ''; $('npKmzInput').click(); });
   $('npKmzInput').addEventListener('change', (e) => { const f = e.target.files[0]; if (!f) return; npFile = f; npFileKind = npStageCat() ? 'stage' : 'ref'; npSync(); });
   $('npKmzClear').addEventListener('click', () => { npFile = null; $('npKmzInput').value = ''; npSync(); });
-  /** Required fields (v2.15): marked with *, outlined in red when empty after Create was tapped. */
+  /** Required fields (v2.15): marked with *, outlined in red when empty after Create was tapped. (B6) Every check of Create is said
+      under its field, in the form's order (no toasts): [box, what to say, what to focus]; #npErr is one line under them all. */
   function npMissing() {
-    const k = $('npCat').value, fromFile = npStageCat() && !!npFile, miss = [];
-    if (!k) miss.push(['npCatBox', 'npCat', 'task category']);
-    if (k && !$('npPurpose').value) miss.push(['npPurposeBox', 'npPurpose', 'purpose']);
-    if (!$('npName').value.trim() && !fromFile) miss.push(['npNameBox', 'npName', 'project name']);
-    if (k === 'survey' && !$('npStart').value) miss.push(['npStartBox', 'npStart', 'survey start date']);
+    const k = $('npCat').value, purpose = $('npPurpose').value, name = $('npName').value.trim().slice(0, 100), fromFile = npStageCat() && !!npFile, miss = [];
+    if (purpose && !ROLE_PURPOSES[siteRole(npSite)].includes(purpose)) miss.push(['npSiteBox', 'That is not your part of this site.', '#npSitesBtn']);
+    else if (siteReq() && (k === 'survey' || k === 'PAT') && S.team && S.team.src && !npSite) miss.push(['npSiteBox', 'Your admin requires a site from the online sheet for a new Survey or PAT: choose it here.', '#npSitesBtn']); // v2.41
+    if (!k) miss.push(['npCatBox', 'Choose what kind of task this is.', '#npCatCards .catcard:not(:disabled)']);
+    if (k && !purpose) miss.push(['npPurposeBox', 'Choose the purpose.', '#npPurposeChips .chip:not(:disabled)']);
+    if (!name && !fromFile) miss.push(['npNameBox', 'Type a name for the project.', '#npName']);
+    else if (name && !fromFile && allProjects().includes(name)) miss.push(['npNameBox', `“${name}” is already a project on this phone. Add a number or the date.`, '#npName']);
+    if (k === 'Cleanup' && !npFile) miss.push(['npKmzBox', 'Choose the PAT KMZ you were sent. The cleanup starts from its pins.', '#npKmzBtn']);
+    if (k === 'survey' && !$('npStart').value) miss.push(['npStartBox', 'Choose the day the survey starts.', '#npStart']);
     return miss;
   }
   function npMark() {
-    const miss = npTried ? npMissing() : [], ids = miss.map((m) => m[0]);
-    ['npCatBox', 'npPurposeBox', 'npNameBox', 'npStartBox'].forEach((id) => $(id).classList.toggle('invalid', ids.includes(id)));
-    $('npErr').hidden = !miss.length; $('npErr').textContent = miss.length ? `Required: ${miss.map((m) => m[2]).join(', ')}.` : '';
+    const miss = npTried ? npMissing() : [];
+    ['npSiteBox', 'npCatBox', 'npPurposeBox', 'npNameBox', 'npKmzBox', 'npStartBox'].forEach((id) => { const m = miss.find((x) => x[0] === id), e = $(id.replace(/Box$/, 'Err')); $(id).classList.toggle('invalid', !!m); e.textContent = m ? m[1] : ''; e.hidden = !m; });
+    $('npErr').hidden = !miss.length; $('npErr').textContent = miss.length ? 'Fix the fields marked in red.' : '';
     return miss;
   }
   ['npCat', 'npPurpose', 'npName', 'npStart'].forEach((id) => $(id).addEventListener(id === 'npName' ? 'input' : 'change', () => { if (npTried) npMark(); }));
@@ -23155,12 +23321,11 @@
     const fromFile = npStageCat() && !!f, acc = k !== 'survey';
     if (tmHooks.npCheck && !tmHooks.npCheck(k)) return; // v2.43 beta 2
     npTried = true; const miss = npMark();
-    if (miss.length) { $(miss[0][1]).focus(); return; }
-    if (!purpose || !ROLE_PURPOSES[siteRole(npSite)].includes(purpose)) { toast('That is not your part of this site'); return; }
+    if (miss.length) { // (B6) said under the fields: the first one is brought into view
+      $(miss[0][0]).scrollIntoView({ block: 'center' }); const fe = document.querySelector(miss[0][2]); if (fe) fe.focus({ preventScroll: true });
+      LOG.info('project.new.check', { n: miss.length, first: miss[0][0] }); return;
+    }
     if (k === 'survey' && purpose === 'CEF-plan' && !permGate('cef', 'new project')) return; // (beta 7.16, Permissions)
-    if (k === 'Cleanup' && !f) { toast('Choose the PAT KMZ'); return; }
-    if (siteReq() && (k === 'survey' || k === 'PAT') && S.team && S.team.src && !npSite) { toast('Your admin requires a site from the online sheet for a new Survey or PAT: choose it under Site (online sheet)', 6000); $('npSitesBtn').focus(); return; } // v2.41
-    if (name && !fromFile && allProjects().includes(name)) { toast('A project with that name already exists'); return; }
     const t = npSite, details = { site: $('npLoc').value.trim().slice(0, 120), contractor: $('npVendor').value.trim(),
       ...(acc ? { vendorRep: (S.user && S.user.name) || '', globeRep: $('npGlobe').value.trim().slice(0, 100), inspTypes: npTypesChosen(), date: $('npDate').value || todayIso() } : { startDate: $('npStart').value || todayIso() }), ...(notes ? { notes } : {}) };
     const sm = { ...siteMeta(t), ...details };
@@ -23869,8 +24034,8 @@
   $('teamManage').addEventListener('click', () => openAdmin('manage'));
   $('teamCreate').addEventListener('click', () => openAdmin('create'));
   $('pfCreate').addEventListener('click', () => {
-    if ($('pfName').value.trim().length < 3) { toast('Enter your full name first', 3500); $('pfName').focus(); return; }
-    openAdmin('create');
+    if ($('pfName').value.trim().length < 3) { const f = pfErrs({ pfName: 'Enter your full name, e.g. Juan Dela Cruz.' }); toast('Enter your full name first', 3500); if (f) f.scrollIntoView({ block: 'center' }); $('pfName').focus(); return; }
+    pfErrs({}); openAdmin('create');
   });
   /** PIN prompt (the askBox with a password field). */
   function askPin(title, text, o) {
@@ -24673,7 +24838,7 @@
     { const lk = tmHooks.locked ? tmHooks.locked(null, 'capture') : ''; if (lk) { toast(lk, 6500); return; } } // v2.43 beta 2: a task the coordinator accepted (beta 3.4: fixes after Accept at a spot)
     if (visitStage() === 'Cleanup') { // the cleanup works on the PAT pins only: photos are taken from a pin's card
       const t = nextTarget();
-      toast(t ? 'Open the pin, then tap “📷 Photo of the fix” on the item' : 'All items are fixed. Share the cleanup KMZ from Projects.', 4500);
+      toast(t ? 'Open the pin, then tap “📷 Take the photo of the fix” on the item' : 'All items are fixed. Share the cleanup KMZ from Projects.', 4500);
       if (t) openVisit(t.r.id, true); return;
     }
     openCamera('new');
