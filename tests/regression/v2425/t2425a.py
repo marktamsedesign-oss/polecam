@@ -14,7 +14,7 @@
 import asyncio, sys, os, shutil, json, re, subprocess
 import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17')
-from common import launch, newproj, pick, xclick, unfold, sheet_companies, skipscan
+from common import launch, newproj, pick, xclick, unfold, sheet_companies, skipscan, admin_btn
 from playwright.async_api import async_playwright
 D = os.path.dirname(os.path.abspath(__file__)); OUT = D + '/out_a'; shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT)
 OLD = 'http://localhost:8767'  # v2.42.4, served by this test
@@ -89,7 +89,7 @@ async def main():
             check('1. the list carries a marker, not the encrypted admin key; A keeps the key; B (joined by the join link) has none, and the link has none of it',
                   kA['apart'] and kA['inB'] and kA['has'] and kA['admin'] and kB['apart'] and not kB['has'] and kA['data'] not in v1, (kA['apart'], kA['inB'], kA['has'], kB))
             # 2. Invite admin staff (GLOBE): the invite carries the key; the join link (1) and a vendor's invite (4) do not
-            await pg.click('#settingsBtn'); await W(pg, 400); await pg.click('#inviteAdminStaff'); await pg.wait_for_selector('#qrShow:not([hidden])', timeout=10000); await W(pg, 400)
+            await admin_btn(pg, '#inviteAdminStaff'); await pg.wait_for_selector('#qrShow:not([hidden])', timeout=10000); await W(pg, 400)  # (beta 7.59) in Admin settings › People and invites
             invG = await pg.evaluate("__polecam.lastQr"); await close_sheets(pg)
             check('2. Invite admin staff (GLOBE): the invite carries &ke= (the encrypted admin key)', '&ke=' in invG and '&co=GLOBE' in invG, invG[-90:])
             # 3. C: admin staff by the GLOBE invite

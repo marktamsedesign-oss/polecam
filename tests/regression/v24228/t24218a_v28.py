@@ -392,8 +392,8 @@ async def main():
         # ======================= C. a GLOBE user from the sheet's Admin users tab
         cA, pA, eA = await new_ctx(p, OUT + '/ud_ca')
         await admin_setup(pA, 'Mark Tamse', 'mark@example.com', 'mark@example.com PAT/FAT inspector, As-Plan approver')
-        await pA.click('#settingsBtn'); await W(pA, 400); await pA.click('#inviteAdminStaff'); await pA.wait_for_selector('#qrShow:not([hidden])', timeout=15000); await W(pA, 400)
-        inv = await pA.evaluate("__polecam.lastQr"); await close_sheets(pA); print('invite', inv[:200], flush=True)
+        await common.admin_btn(pA, '#inviteAdminStaff'); await pA.wait_for_selector('#qrShow:not([hidden])', timeout=15000); await W(pA, 400)
+        inv = await pA.evaluate("__polecam.lastQr"); await close_sheets(pA); print('invite', inv[:200], flush=True)  # (beta 7.59) Invite admin staff: in Admin settings › People and invites
         SH['adminRows']['juan.delacruz@example.com'] = dict(JUAN) # the admin adds the row after the list was saved: no new list
         cG, pG, eG = await new_ctx(p, OUT + '/ud_cg', w=390)
         if '#' in inv: await pG.goto(BASE + '/index.html' + inv[inv.index('#'):]); await W(pG, 3000)

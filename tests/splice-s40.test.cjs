@@ -84,7 +84,7 @@ test('item 153 (b): an LCP feeds the NAP boxes after it (S1 OUT 1 → NAP S1 IN)
   /* the writers: SVG keeps the white ratio and the dashes; the PDF the white text; the DXF the dashed lines and the wedge */
   const svg = SP.toSVG(det); assert.ok(/fill="#ffffff"[^>]*>1:4</.test(svg), 'SVG: the ratio white'); assert.ok(/stroke-dasharray="2\.6 1\.3"/.test(svg));
   const pdf = Buffer.from(SP.toPDF([det])).toString('latin1'); assert.ok(/1 1 1 rg [^\n]*\(1:4\) Tj/.test(pdf), 'PDF: the ratio white');
-  const dxf = SP.toDXF([det]); assert.ok(/\n  6\r\nDASHED\r\n/.test(dxf), 'DXF: a dashed line of its own'); assert.ok(/SOLID\r\n  8\r\nSPL_SPLITTER/.test(dxf), 'DXF: the wedge');
+  const dxf = SP.toDXF([det]); assert.ok(/\n  6\r\nDASHED\r\n/.test(dxf), 'DXF: a dashed line of its own'); assert.ok(/SOLID\r\n  5\r\n[0-9A-F]+\r\n330\r\n17\r\n100\r\nAcDbEntity\r\n  8\r\nSPL_SPLITTER/.test(dxf), 'DXF: the wedge'); /* ((beta 7.59) the DXF is AutoCAD 2000's: a SOLID's handle, owner and AcDbEntity before its layer) */
 });
 
 test('item 153 (a): each box drawn as the app\'s Drawing draws its kind (napSyms), the legend one row per kind; else the plan\'s look', () => {

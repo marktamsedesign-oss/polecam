@@ -45,7 +45,9 @@
     Object.keys(a.live || {}).forEach(function (id) { if (/^TBF/i.test(String(a.live[id]))) L.push({ key: 'tbf:' + id, kind: 'soft', title: 'TBF at ' + nm(id), sub: /:/.test(a.live[id]) ? a.live[id].split(':')[1] + ' spare ports to be used, spliced to the new fiber · prints TBF' : 'Its active ports to be found · prints TBF', go: 'fdu:' + id }); });
     Object.keys(a.tbf || {}).forEach(function (fid) { var t = a.tbf[fid], pc = C.piecesOf(fid)[0]; if (!t || !pc) return; L.push({ key: 'tbfc:' + fid, kind: 'soft', title: 'TBF on ' + ((C.cabOf(pc.key) || {}).name || 'the existing ' + pc.size + 'C'), sub: t.kind === 'spare' ? t.n + ' spare fibers to be used, spliced to the new fiber · prints TBF' : 'Its fibers in use to be found · prints TBF', go: 'cab:' + fid }); });
     /* (demo 5, item 15) a stretch of a new main longer than a hybrid closure's straight splicing distance with nowhere to straight splice it */
-    (Jn().strOver || []).forEach(function (o) { var pc = C.piecesOf(o.fid)[0]; L.push({ key: 'strover:' + o.fid, kind: 'soft', title: 'A long main uncut: ' + ((pc && (C.cabOf(pc.key) || {}).name) || 'TBF'), sub: window.UIjoinCore.km(o.len) + ' with no closure to straight splice it in (a ' + (o.k === 'dnap' ? 'dummy NAP' : 'hybrid closure') + ' every ' + (o.every / 1000) + ' km)', go: 'cab:' + o.fid }); });
+    var AC = acloNow(); /* ((beta 7.59) Automatic closures: with it On, the long main is said only where no box can go; what the plan needs: its button, first) */
+    if (AC && AC.label) L.unshift({ key: 'aclo', kind: 'soft', title: AC.label, sub: AC.text + ' (Plan style › Automatic closures)', go: 'aclo' });
+    (Jn().strOver || []).filter(function (o) { return !(AC && AC.on) || (AC.over || []).indexOf(String(o.fid)) >= 0; }).forEach(function (o) { var pc = C.piecesOf(o.fid)[0]; L.push({ key: 'strover:' + o.fid, kind: 'soft', title: 'A long main uncut: ' + ((pc && (C.cabOf(pc.key) || {}).name) || 'TBF'), sub: window.UIjoinCore.km(o.len) + ' with no closure to straight splice it in (a ' + (o.k === 'dnap' ? 'dummy NAP' : 'hybrid closure') + ' every ' + (o.every / 1000) + ' km)', go: 'cab:' + o.fid }); });
     /* (demo 6, item 25) the Ask layer offers a bypass; (item 28) a closure's cable end TBF: information, never blocking */
     if (window.UIbyp) window.UIbyp.offers().forEach(function (it) { L.push(it); });
     Object.keys(a.ctbf || {}).forEach(function (k) { var t = a.ctbf[k], at = k.split('|')[0], pk = k.split('|')[1], cb = C.cabOf(pk); if (!t || !B().ptBy[at]) return; L.push({ key: 'ctbf:' + k, kind: 'soft', title: 'TBF at ' + nm(at) + ': ' + ((cb && cb.name) || 'a cable') + ' side', sub: (t.kind === 'spare' ? (t.n || '?') + ' spare fibers to be used' : 'its active fibers') + ' not known yet · prints TBF in place of the fiber numbers there', go: (C.ptType(at) === 'closure' ? 'enc:' : 'fdu:') + at }); });
@@ -92,7 +94,12 @@
   function goNext() { var nx = firstQ() || nextOf(); if (!nx) { window.UI.openSheets(); return; } openPanel(nx.go, { from: 'next' }); }
 
   /* ---------- the panel's pages ---------- */
+  /* ((beta 7.59) Automatic closures) what the plan needs, as the app works it out ({ on, label: 'Add 2 closures · 4 dummy NAPs', text, over: the
+     cables where no box can go }), and its button: the app asks (Add them / Not now) and writes them, one step of the page's Undo */
+  function acloNow() { try { return C.canHost('cloNeed') ? C.HOST.cloNeed() : null; } catch (e) { return null; } }
+  function acloAdd() { if (ST.viewOnly || !C.canHost('cloAdd')) return; C.change('Automatic closures', function () {}, { host: [C.op('clo', '', { act: 'add' })], say: 'Automatic closures: added (Plan style › Automatic closures)' }); }
   function openPanel(at, o) {
+    if (at === 'aclo') { acloAdd(); return; }
     ST.panel = { at: at || 'home' }; ST.join = null; if (!at || !/^(enc|fdu):/.test(at) || (ST.cx && ST.cx.id !== at.slice(4))) ST.cx = null;
     /* (stage 31, F19) after an Add on a phone: the sheet stays lowered, the drawing in sight; its handle raises the new item's page */
     if (C.phone() && o && o.from === 'add') { ST.panelOn = false; window.UI.sheetTo('peek'); }
@@ -157,6 +164,7 @@
     if (ST.viewOnly) h += '<div class="msg warn vonlymsg">View only: ' + esc(C.viewWhy()) + '. You can look and export; nothing is changed here.</div>';
     if (window.UIenc.hasCanvas()) h += window.UIenc.canvasHtml(); /* (what was added by hand: the blank canvas, kept with the splicing) */
     h += window.UIenc.hiddenHtml(); /* (Beta 7.34, item 66: the survey's items left out, each with Bring back) */
+    var AC = acloNow(); if (AC && AC.label && !ST.viewOnly) h += '<div class="msg warn aclo"><b>' + esc(AC.text) + '</b><span>Plan style › Automatic closures: the app adds them as real closures and dummy NAP boxes, straight spliced here.</span><button type="button" class="btn sm" data-q="aclo" id="acloBtn">' + esc(AC.label) + '</button></div>'; /* ((beta 7.59) the button, only while a stretch needs a box) */
     h += '<div class="compact">';
     var cs = Jn().conns;
     h += '<div class="sec">Connections <small>' + cs.length + '</small>' + C.info('A site-to-homing path, as the sheet\'s CONNECTIONS table lists it. Tap one for its page: its way cable by cable, its state, its test result.', 'About the connections') + '</div>';
@@ -234,6 +242,7 @@
     if (q === 'start') C.change('start changed', function () { a.start = v; a.started = true; a.to = []; a.later = []; a.toDone = false; a.legs = {}; }, { say: 'Starts at ' + nm(v) });
     else if (q === 'to' || q === 'later') C.change('legs changed', function () { var L = q === 'to' ? 'to' : 'later', O = q === 'to' ? 'later' : 'to'; a[L] = (a[L] || []).slice(); a[O] = (a[O] || []).filter(function (t) { return t !== v; }); var i = a[L].indexOf(v); if (i >= 0) a[L].splice(i, 1); else a[L].push(v); a.started = true; a.toDone = (a.to || []).length > 0; });
     else if (q === 'addcab') window.UIenc.cvForm('cab', { to: v, from: fromFor(v), home: v }); /* (stage 35, item 124) */
+    else if (q === 'aclo') acloAdd(); /* ((beta 7.59) Automatic closures */
     else if (q === 'cefok') C.change('checked: what the CEF closure did not carry over', function () { a.cefIn = Object.assign({}, a.cefIn); a.cefIn[v] = Object.assign({}, a.cefIn[v], { ok: true }); }, { say: 'Checked: what was not carried over stays kept with the splicing' }); /* (stage 36) */
     else if (q === 'toDone') { C.change('legs answered', function () { a.toDone = true; a.started = true; }); openPanel('home'); }
     else if (q === 'count') { C.change('fibers: ' + v, function () { a.count = +v; a.counts = {}; a.countDone = true; }); }

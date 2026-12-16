@@ -26,8 +26,25 @@ NEWER_ASKS_JS = """document.addEventListener('DOMContentLoaded', () => { const b
   const pv = document.getElementById('photoView'), ed = document.getElementById('editor'); if (!pv || !ed) return;
   new MutationObserver(() => { if (!pv.hidden && !ed.hidden && !window.__keepPhotoView) { const x = document.getElementById('pvClose'); if (x) x.click(); } }).observe(pv, { attributes: true, attributeFilter: ['hidden'] }); });"""
 NO_SAVECHECK_JS += '\n' + NEWER_ASKS_JS
-ADM_OPEN_JS = """document.addEventListener('DOMContentLoaded', () => { const f = () => document.querySelectorAll('#admin .group.shut').forEach(g => g.classList.remove('shut'));
-  new MutationObserver(f).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['class'] }); f(); });"""  # v2.28: older tests see every admin section open
+ADM_OPEN_JS = """document.addEventListener('DOMContentLoaded', () => { const f = () => { document.querySelectorAll('#admin .group.shut').forEach(g => g.classList.remove('shut'));
+    const h = document.getElementById('admHome'), a = document.getElementById('admAll'); if (h && a && !h.hidden) a.click(); };
+  new MutationObserver(f).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] }); f();
+  const box = document.getElementById('askBox'); if (box) new MutationObserver(() => { if (box.hidden) return; const t = (document.getElementById('askTitle') || {}).textContent || '', P = window.__polecam && window.__polecam.admPages;
+    if (/^Send your \\d+ changes? to all phones\\?$/.test(t) && P && P.page() === 'all') { const b = [...box.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Discard'); if (b) b.click(); } }).observe(box, { attributes: true, attributeFilter: ['hidden'] }); });"""  # v2.28: older tests see every admin section open; (beta 7.59) Admin settings opens on its home: older tests get All settings on one page, as before
+# (beta 7.59, the owner's answers of 16 Dec) Leaving All settings on one page with changes not sent asks Send / Keep editing / Discard, as Admin home does:
+# for older tests, which close it without sending, ADM_OPEN_JS answers Discard (the same as before: closed, nothing sent).
+# (beta 7.59, Admin settings) Invite a vendor and Invite admin staff (People and invites) and Credits (Field rules) left the buttons of
+# Settings for Admin settings: Settings → Admin settings → the admin PIN (when asked) → All settings on one page (ADM_OPEN_JS) → the button.
+ADMIN_PAGE_BTNS = ('#inviteVendor', '#inviteAdminStaff', '#creditsBtn')
+async def admin_btn(pg, sel, pin='1234'):  # (sel None: Admin settings opened, nothing clicked)
+    for _ in range(6):
+        if await pg.locator('section.sheet:not([hidden])').count() == 0: break
+        await pg.go_back(); await pg.wait_for_timeout(300)
+    await pg.click('#settingsBtn'); await pg.wait_for_timeout(400); await pg.click('#goAdmin'); await pg.wait_for_timeout(400)
+    if await pg.is_visible('#admPin'): await pg.fill('#admPin', pin); await pg.click('#admUnlock')
+    await pg.wait_for_selector('#admMain:not([hidden])', state='attached', timeout=20000); await pg.wait_for_timeout(1200)  # (#admMain is display: contents)
+    if await pg.is_visible('#admAll'): await pg.click('#admAll'); await pg.wait_for_timeout(200)
+    if sel: await pg.click(sel)
 async def launch(p, udir, video, geo=None, project=True, keep_draft=False, keep_sample=False, admin_folds=False, save_check=False):
     ctx=await p.chromium.launch_persistent_context(udir, executable_path=CHROME, viewport={'width':390,'height':844}, device_scale_factor=2, is_mobile=True, has_touch=True,
         permissions=['geolocation','camera'], geolocation=geo or BASE, accept_downloads=True,
@@ -104,6 +121,7 @@ def list_from_file(path):
     except Exception: return t
 async def paste_list(pg, text, update=False, switch=False):
     if update or switch:
+        if await pg.is_hidden('#coMoreBox'): await pg.click('#coMore')  # (beta 7.59) Update list and Switch list are under Settings › Your company › More
         await pg.click('#teamSwitch' if switch else '#teamUpdate'); await pg.wait_for_timeout(200); await pg.click('#askBox button:has-text("Paste link")')
     else: await pg.click('#pfPaste')
     await pg.wait_for_selector('#promptBox:not([hidden])', timeout=6000)

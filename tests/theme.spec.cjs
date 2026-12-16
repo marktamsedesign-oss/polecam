@@ -256,6 +256,7 @@ async function walkAll(page, desk) {
   await go('admin', async () => {
     await page.click('#settingsBtn'); await page.waitForTimeout(300); await page.click('#goAdmin'); await page.waitForTimeout(500); bad.push(...await walk(page, `${W}-admin-pin`));
     await page.fill('#admPin', '1234'); if (await page.isVisible('#admPin2')) await page.fill('#admPin2', '1234'); await page.click('#admUnlock'); await page.waitForTimeout(1000); bad.push(...await walk(page, `${W}-admin`));
+    if (await page.isVisible('#admAll')) { await page.click('#admAll'); await page.waitForTimeout(400); bad.push(...await walk(page, `${W}-admin-all`)); } // (beta 7.59) the Admin home, then All settings on one page
   });
   await go('team', async () => { await page.click('#settingsBtn'); await page.waitForTimeout(300); await page.evaluate(() => { const b = document.getElementById('goTeam'); b.hidden = false; b.click(); }); await page.waitForTimeout(900); bad.push(...await walk(page, `${W}-team`)); });
   await go('cef', async () => {

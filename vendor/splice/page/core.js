@@ -21,7 +21,7 @@
   var HLS = [['#FFFF00', 'Yellow'], ['#FFF3A0', 'Light yellow'], ['#C8F7C5', 'Light green'], ['#CDE8FF', 'Light blue'], ['#FFD1E8', 'Pink'], ['#FFD8A8', 'Light orange'], ['#FFFFFF', 'White']];
 
   var ST = { P: null, A: null, D: null, set: { stage: 'plan', tube: 'lowest' }, E: { sld: {}, det: {} }, title: {}, name: '', viewOnly: '', busy: false, dirty: false, host: !!HOST,
-    view: 'sld', mode: 'view', sel: [], ctx: null, model: null, out: {}, vb: {}, undo: [], redo: [], panel: { at: 'home' }, sheetH: 'half',
+    view: 'sld', mode: 'view', sel: [], ctx: null, model: null, logo: null, /* ((beta 7.59) the Company logo the app gave (Splice.logo), or none) */ out: {}, vb: {}, undo: [], redo: [], panel: { at: 'home' }, sheetH: 'half',
     legSel: null, join: null, flash: null, splAll: {}, showDone: false, more: false, pal: '', multi: false, panelOn: true, hover: null };
 
   /* ---------- the work kept by the app: after a change made here only (opening and looking write nothing), a moment after it ---------- */
@@ -56,7 +56,7 @@
   /* ---------- the pipeline: the answers to the model (the Ask core, the joins, the enclosures), the model to the drawing (splice.js) ---------- */
   function recompute() {
     var ctx = PIPE.compute(ST.P, ST.A, ST.D, ST.set, { E: ST.E, title: ST.title }); /* (beta 7.57, E7: the fiber order is ST.set.lanesOff, saved) */
-    ST.ctx = ctx; ST.model = ctx.model; ST.out = {}; ST.kmap = ctx.kmap; ST.connBy = ctx.connBy; ST.legBy = ST.connBy;
+    ST.ctx = ctx; ST.model = ctx.model; if (ST.logo) ST.model.logo = ST.logo; /* ((beta 7.59) printed in the title block) */ ST.out = {}; ST.kmap = ctx.kmap; ST.connBy = ctx.connBy; ST.legBy = ST.connBy;
   }
   function out(v) {
     v = v || ST.view; if (ST.out[v]) return ST.out[v];
@@ -98,7 +98,7 @@
   function op(k, id, v, back) { var f = { k: k, id: id, v: v }, b = { k: k, id: id, v: back }; f.inv = b; b.inv = f; return f; }
   /* (stage 38, items 146 and 147) plan: a change of the plan itself (a closure taken off, two cables made one, a closure or dummy NAP added): the
      app answers what undoes it (back), put on the op that undoes it (and the change again on the op that redoes it) */
-  var CALL = { odf: 'setOdfSize', run: 'setRun', enc: 'setEnclosure', fdu: 'setFdu', plan: 'planEdit' };
+  var CALL = { odf: 'setOdfSize', run: 'setRun', enc: 'setEnclosure', fdu: 'setFdu', plan: 'planEdit', clo: 'cloAdd' }; /* ((beta 7.59) clo: Automatic closures' Add them, its Undo and Redo) */
   function hostOne(x) {
     if (!canHost(CALL[x.k])) return Promise.resolve({ ok: false, msg: 'This G-eSAA cannot write it yet: update the app' });
     try { return Promise.resolve(HOST[CALL[x.k]](x.id, x.v)); } catch (e) { return Promise.reject(e); }
@@ -162,7 +162,7 @@
       /* (stage 34, item 106) words moved by hand (opt.words): every other word on that drawing noted too, put back if the move would shift it */
       var wd = opt.words && v === ST.view ? /^(lbl|tag):/ : null; /* (an element's words: a cable's and its fibers' words lie along their stretch as it runs) */
       var E0 = ST.E[v] || {}, c = {}; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k) || ((/^lbl:/.test(k) || (v === 'det' && /^(clbl|len):/.test(k))) && E0[k] && (E0[k].dx || E0[k].dy)) || (wd && wd.test(k))) c[k] = [(e.box[0] + e.box[2]) / 2, (e.box[1] + e.box[3]) / 2]; });
-      Object.keys(E0).forEach(function (k) { var b = /^lbl:[^:]+$/.test(k) && E0[k] && (E0[k].dx || E0[k].dy) ? boxK(k, v) : null; if (b) c[k] = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; }); /* ([E56] an older project's words moved as a whole) */
+      Object.keys(E0).forEach(function (k) { var b = /^lbl:(off:)?[^:]+$/.test(k) && E0[k] && (E0[k].dx || E0[k].dy) ? boxK(k, v) : null; if (b) c[k] = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; }); /* ([E56] an older project's words moved as a whole; (beta 7.59) an end off the map's too, lbl:off:<pole>) */
       var ov = {}, sb = []; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k)) sb.push([k, e.box]); }); /* (the boxes on each other before the change: left as they are) */
       sb.forEach(function (a, i) { sb.slice(i + 1).forEach(function (b) { if (a[1][0] < b[1][2] && a[1][2] > b[1][0] && a[1][1] < b[1][3] && a[1][3] > b[1][1]) ov[a[0] + '|' + b[0]] = ov[b[0] + '|' + a[0]] = 1; }); });
       var nc = {}; O.boxes.forEach(function (e, k) { if (/^note:/.test(k)) nc[k] = [e.box[0], e.box[3]]; }); /* ((beta 7.57, E15) each text box's top left corner) */

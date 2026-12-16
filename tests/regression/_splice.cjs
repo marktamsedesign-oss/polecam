@@ -38,4 +38,27 @@ const symBox = (P, id) => boxOf(P.filter((q) => q.part === 'sym:' + id));
 const dist = (b, p) => Math.hypot(Math.max(b[0] - p[0], 0, p[0] - b[2]), Math.max(b[1] - p[1], 0, p[1] - b[3]));
 const inside = (b, p, pad) => dist(b, p) <= (pad || 0);
 
-module.exports = { ROOT, F, V, PIPE, AK, SP, clone, proj, answered, saved, open, again, prims, MARK, isMarked, marked, words, ptsOf, boxOf, symBox, dist, inside };
+/* (beta 7.59, the Company logo on the splicing details) a made-up logo: a small PNG (RGB, w x h pixels, colour(x, y) → [r, g, b]) made here */
+const CRC = new Uint32Array(256).map((_, i) => { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const crc32 = (b) => { let c = 0xFFFFFFFF; for (const x of b) c = CRC[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function pngOf(w, h, colour) {
+  const zlib = require('node:zlib'), chunk = (t, d) => { const L = Buffer.alloc(4), C = Buffer.alloc(4), td = Buffer.concat([Buffer.from(t, 'latin1'), d]); L.writeUInt32BE(d.length); C.writeUInt32BE(crc32(td)); return Buffer.concat([L, td, C]); };
+  const ih = Buffer.alloc(13); ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = 8; ih[9] = 2;
+  const raw = Buffer.alloc((w * 3 + 1) * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = colour(x, y), o = y * (w * 3 + 1) + 1 + x * 3; raw[o] = c[0]; raw[o + 1] = c[1]; raw[o + 2] = c[2]; }
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]), chunk('IHDR', ih), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+/** The made-up logo: 60 x 24 pixels, a blue and an orange block on white (no real company's) */
+const LOGO_PNG = pngOf(60, 24, (x, y) => (y >= 4 && y < 20 && x >= 4 && x < 28 ? [20, 90, 200] : y >= 4 && y < 20 && x >= 32 && x < 56 ? [240, 140, 20] : [255, 255, 255]));
+/** ezdxf's reading and audit of a DXF, with a Python that has ezdxf (GESAA_PY, else python3; none: null): "<audit errors> <fixes> <version> <each IMAGE's file>" */
+function dxfAudit(text) {
+  const { spawnSync } = require('node:child_process'), fs = require('node:fs'), os = require('node:os');
+  for (const py of [process.env.GESAA_PY, 'python3'].filter(Boolean)) {
+    if (spawnSync(py, ['-c', 'import ezdxf'], { encoding: 'utf8' }).status !== 0) continue;
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'gesaa-spldxf-')), f = path.join(d, 'splicing.dxf'); fs.writeFileSync(f, text);
+    const r = spawnSync(py, ['-I', '-c', 'import sys, ezdxf\ndoc = ezdxf.readfile(sys.argv[1])\nb = doc.audit()\nims = [(e.image_def.dxf.filename if e.image_def else "-") for e in doc.modelspace().query("IMAGE")]\nprint(len(b.errors), len(b.fixes), doc.dxfversion, "|".join(ims))\nfor e in b.errors[:5]: print(e.message)', f], { encoding: 'utf8' });
+    fs.rmSync(d, { recursive: true, force: true }); return ((r.stdout || '') + (r.stderr || '')).trim();
+  }
+  return null;
+}
+
+module.exports = { ROOT, F, V, PIPE, AK, SP, clone, proj, answered, saved, open, again, prims, MARK, isMarked, marked, words, ptsOf, boxOf, symBox, dist, inside, pngOf, LOGO_PNG, dxfAudit };

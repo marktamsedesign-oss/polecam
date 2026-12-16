@@ -189,7 +189,8 @@ async function open(o) {
       r.onsuccess = () => { const d = r.result, tx = d.transaction('points', 'readwrite'), st = tx.objectStore('points'); st.clear(); RECS.forEach((x) => st.put(x)); tx.oncomplete = () => { d.close(); res(); }; tx.onerror = () => rej(tx.error); }; r.onerror = () => rej(r.error); });
     const meta = (l) => ({ mode: 'survey', purpose: 'As-plan', contractor: 'DEMO CONTRACTOR', links: l, linksAt: '2026-11-01T08:00:00.000Z', cables24: true });
     localStorage.setItem('polecam.settings', JSON.stringify({ projects: [A, B], project: A, sampleDone: true, saveCheck: false, zone: 51, user: USER, v17: 1, v20: 1, v64addr: 1, plNotice: 1, routeTip: true, rtGrabTip: true, drawHintOff: false, drawMapKind: 'off', drawLegendOpen: false,
-      exp: { dxfMode: 'tpl', dxfPdf: pdf, dxfCef: false, planOut: 'files', dxfLabels: lab }, meta: { [A]: meta(LA), [B]: meta(LB) } }));
+      exp: { dxfMode: 'tpl', dxfPdf: pdf, dxfCef: false, planOut: 'files', dxfLabels: lab }, meta: { [A]: meta(LA), [B]: meta(LB) },
+      plStyle: { aclo: { auto: false } } })); // ((beta 7.59) Plan style › Automatic closures Off: the 300-pole town's 12C cable is longer than 4 km; this file checks the sheets and photos of the plan as drawn, with nothing asked before the Drawing)
   }, { RECS: recs, A, B, USER, LA: o.links || linksOf(PA), LB: linksOf(PB), lab: o.tidy ? 'tidy' : 'std', pdf: o.pdf !== false });
   const ready = async () => {
     await page.waitForFunction(() => !!window.__polecam && !!document.getElementById('exportBtn') && window.__polecam.points.length > 0, null, { timeout: 60000 });

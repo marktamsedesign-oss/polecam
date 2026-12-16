@@ -4,6 +4,57 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.59 / 2.45.60 = main 2.45.60 (on beta 7.58 and main 2.45.59): Admin home, one kind of invite, the sheet's Lists tab, Recently deleted, the splicing logo, ODF names picked alone, Automatic closures
+
+The owner (16 Dec), with a brief of an admin and invites review ("can we add this interface to the next update and for push to beta
+and main?", then "Push to both"), and three more asks the same day: the Company logo on the splicing details ("include on the 7.59
+push beta and main"), the two ODFs on the single line picked differently, and automatic closures ("include this on the latest beta and
+main updates. the app should detect 2km and 4km limit and ask user to add the dummy nap and closures as this is needed", with a button
+shown only while one is needed). Main takes the beta's files as they are, with its own `VERSION` (`git diff origin/beta` on main: the
+`VERSION` line only). Each change is in the README's "What changed" (beta 7.59 / 2.45.60, each entry naming the tests it changed on
+purpose) and in CLAUDE.md ("Admin, invites, lists, delete and the splicing logo (7.59)", "Automatic closures (beta 7.59)").
+
+1. **Your company card and Admin home** (B1): six pages; All settings on one page asks about changes not sent.
+2. **One kind of invite** (B2, sheet script v2.43.10): it ends and can be stopped; who joined; old links still open.
+3. **Dropdown lists from the sheet's Lists tab** (B3, sheet script v2.43.10): the ten lists, inspection types, extra pole prefixes and
+   the deficiency checklist ("Deficiency: <category>" columns).
+4. **Recently deleted** (B4): 7 days, Undo, Restore, Empty now.
+5. **The Company logo on the splicing details**: the same logo as the plan drawings (Settings › Exports and files › Company logo), in
+   the title block's lower left on the PDF, the screen and the DXF; the splicing DXF is now AutoCAD 2000 with the logo as a picture kept
+   next to it (a ZIP with the DXF and COMPANY_LOGO.png / .jpg).
+6. **ODF names picked alone**: an ODF at a cable's far end on a plain pole ("NOT NAMED YET") is picked in pieces as every ODF is.
+7. **Automatic closures**: Plan style › Automatic closures (On): the app finds where a new cable runs more than 2 km (light) or 4 km
+   (other) with no box and asks ("Add them" / "Not now"); the "Add n closures · n dummy NAPs" button only while one is needed; the
+   splicing page's "A long main uncut" note for a cable in one piece; No closure poles never recommended; a RUN with no cable type said.
+
+Run before the push (16 Dec):
+the quick suite (`node --test --test-concurrency=3 tests/*.test.cjs tests/*.spec.cjs tests/regression/*.test.cjs
+tests/regression/*.spec.cjs`) on 30e2343 (items 1 to 6): 1030 of 1034 passed, 3 skipped (two screenshot tests and the private
+template), 1 failed: `team-setup.spec` Scan QR from a picture (its 45 s wait under load, as in 7.58; the whole file alone on 30e2343:
+8 of 8). Each part's new and changed test files were run alone as it was built, all passing.
+The whole suite (`python3 tests/run_all.py`) on beta's copy, in two parts. On 34a1fd0 it was cut short after 161 of the 276 files:
+125 passed, 34 skipped, 2 failed, both old tests broken by 7.59 and changed on purpose in 8a4087a: `t226b` pasted a company key into
+the retired invite box (it now makes the one kind of invite against the sheet script v2.43.10, and checks that an old v2.26 link still
+opens and joins), `t2351d_v2432` counted 19 admin topics (now 20, with Dropdown lists in the online sheet, which gets its "To remove"
+step). Then on 8a4087a the 114 other files not reached and those two: 112 passed, 4 skipped, none failed (67 min); `tutall` alone
+through `run_all.py`: 745 of 745; `tutorial-search.test.cjs` again after the topic's change: 42 of 42. Together: all 276 files, 238
+passed, 38 skipped (private inputs), none failed, 3504 checks.
+One full run for both (the owner, 16 Dec: "Can you merge full test for beta and main since they will be having the same features and
+version"): main's copy differs only in its `VERSION` line, checked with `git diff origin/beta`, `tests/offline.test.cjs` and
+`tests/offline.spec.cjs` on main's copy.
+
+Changed on purpose but skipped here (they need private inputs), so not run: of the Python tests 7.59 changed (the admin helpers'
+All settings on one page, Delete's Recently deleted), `t234a_v24`, `t235c`, `t24218a_v28`, `t24227a_v28`, `t2425a`, `t2425b`,
+`t242a_v24`. The others ran and passed. Not run here either: the Python tests that read the Route check's closure advice
+(`t237a_v18`, `t24220a`, `t24220b`, `t24220a_v25`, `t24220b_v25`, `t24222a_v24`, `t24218a_v28`): the advice's words are as before
+(a RUN with no cable type now adds a line; a No closure pole is never recommended), and one that opens the Drawing or an export on a
+cable longer than its limit now meets the Automatic closures question first.
+
+Still to run: those files with the private inputs; the new sheet script v2.43.10 installed by hand in the online sheet (D1) with an
+invite made, stopped and ended, and a Lists tab filled in; the APK on two phones (Admin home and the leave question, an invite by QR
+and by link, Recently deleted Undo and Restore, the splicing PDF and the DXF ZIP opened in AutoCAD with the logo, an ODF's name moved
+alone, Automatic closures asked and added on an 8 km cable, Undo); Firefox and Safari.
+
 ## Beta 7.58 / 2.45.59 = main 2.45.59 (on beta 7.57 and main 2.45.58): the interface review's fixes
 
 The owner (15 Dec), with a brief of seven fixes from an interface review: "Execute this md file only after all are pushed to main and beta

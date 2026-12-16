@@ -100,7 +100,7 @@
   const ODF_ID_RE = /^FDU_(\d+)$/;
   function poleTypes() {
     const out = [], seenP = new Set(), seenN = new Set();
-    const pl = (typeof pol === 'function' && S && S.team && S.team.pol && Array.isArray(S.team.pol.poleTypes)) ? S.team.pol.poleTypes : [];
+    const pl = sheetPrefixes() || ((typeof pol === 'function' && S && S.team && S.team.pol && Array.isArray(S.team.pol.poleTypes)) ? S.team.pol.poleTypes : []); // ((beta 7.59, lists) the online sheet's Lists tab first)
     for (const t of BUILTIN_TYPES.concat(pl, (S && S.myTypes) || [])) {
       const p = String(t.p || '').toUpperCase(), n = String(t.n || p).trim().slice(0, 30);
       if (!/^[A-Z]{2,6}$/.test(p) || p === 'FDU' || seenP.has(p) || seenN.has(n.toLowerCase())) continue;
@@ -138,12 +138,41 @@
   }
   const typeLines = (list) => (list || []).map((t) => (t.n && t.n !== t.p ? `${t.p} ${t.n}` : t.p)).join('\n');
   function refreshTypes() { if (window.PoleCore && window.PoleCore.setPolePrefixes) window.PoleCore.setPolePrefixes(poleTypes().map((t) => t.p)); }
+  /** (beta 7.59, lists) The online sheet's Lists tab, read from this company list's own sheet (kept on the phone: offline, the lists read last), or null. */
+  function sheetLists() { const c = S && S.cloud, L = c && c.lists; return L && typeof L === 'object' && S.team && S.team.src && c.src === S.team.src.url ? L : null; }
+  /** (beta 7.59, lists) The extra pole prefixes of the Lists tab ("PLDT PLDT pole": the prefix, 2 to 6 letters, then a name; the built-in
+      ones and FDU are not read; at most 20), else null (the company list's, as before). */
+  function sheetPrefixes() {
+    const L = sheetLists(), a = L && Array.isArray(L.prefix) ? L.prefix : null; if (!a || !a.length) return null;
+    const out = parseTypeLines(a.join('\n')).filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p)); return out.length ? out : null;
+  }
+  /** (beta 7.59, lists) A category name of the deficiency checklist, compared without case, spaces or punctuation, singular or plural. */
+  function catNorm(t) { const x = String(t == null ? '' : t).toLowerCase().replace(/[^a-z0-9]+/g, ''); return /(ss|sh|ch|x)es$/.test(x) ? x.slice(0, -2) : /[^s]s$/.test(x) ? x.slice(0, -1) : x; }
+  /** (beta 7.59, lists) The deficiency checklist: each category the Lists tab has defects for ("Deficiency: <category>") takes the
+      sheet's defects; the others keep the company list's, else the built-in ones; a category only the sheet has comes after them
+      (20 categories at most). */
+  function defChecklist() {
+    const base = pol().defects || DEF_CHECK, L = sheetLists(), D = L && L.defects && typeof L.defects === 'object' ? L.defects : null; if (!D) return base;
+    const out = { ...base }, keys = Object.keys(base);
+    Object.entries(D).forEach(([cat, items]) => {
+      if (!Array.isArray(items) || !items.length) return;
+      const k = keys.find((x) => catNorm(x) === catNorm(cat)); if (k) out[k] = items; else if (Object.keys(out).length < 20) out[cat] = items;
+    });
+    return out;
+  }
+  /** (beta 7.59, lists) Where a category of the deficiency checklist comes from: 'sheet', 'company' or 'built'. */
+  function defSrc(cat) {
+    const L = sheetLists(), D = L && L.defects && typeof L.defects === 'object' ? L.defects : {};
+    if (Object.entries(D).some(([c, a]) => Array.isArray(a) && a.length && catNorm(c) === catNorm(cat))) return 'sheet';
+    const P = S.team && S.team.pol && S.team.pol.defects;
+    return P && Array.isArray(P[cat]) && JSON.stringify(P[cat]) !== JSON.stringify(DEF_CHECK[cat] || null) ? 'company' : 'built';
+  }
   const CATS_FOR = { Pole: ['Pole', 'Cable / strand', 'MLoop', 'NAP', 'Closure', 'Other'], ODF: ['ODF', 'Other'], ODC: ['ODC', 'Cable / strand', 'Other'], Rack: ['Rack', 'ODF', 'Other'] };
   /** v2.21: the defect categories offered for an element: its own, then any category the admin added to the checklist (for every
       element), then Other. */
   function catsFor(el) {
     const base = CATS_FOR[el] || ['Other'], known = new Set(Object.values(CATS_FOR).flat().concat(Object.keys(DEF_CHECK)));
-    const extra = Object.keys(pol().defects || {}).filter((k) => !known.has(k));
+    const extra = Object.keys(defChecklist()).filter((k) => !known.has(k)); // ((beta 7.59, lists) the online sheet's categories too)
     return base.filter((c) => c !== 'Other').concat(extra, base.includes('Other') ? ['Other'] : []);
   }
   const PHOTO_LABELS = ['Overview', 'Pole tag', 'MLoop', 'NAP', 'Closure', 'Cable', 'ODF', 'ODC', 'Rack', 'Detail'];
@@ -171,7 +200,7 @@
     { k: 'cef', n: 'CEF plan', d: 'the CEF plan: its editor and its files', on: false, c: 'C' },
     { k: 'edit', n: 'Drawing editing', d: 'Edit on the Drawing (and Edit route there); View stays', on: false, c: 'E' },
     { k: 'tpl', n: 'Client templates', d: 'a client\u2019s own plan template', on: false, c: 'T', gone: true }, // ((stage 11, templates) no longer a choice: the admin makes and publishes the templates; kept so the list and the sheet's column read as before, not shown)
-    { k: 'admin', n: 'Team admin', d: 'invite coworkers; the company list\u2019s Administration (with the admin PIN)', on: false, c: 'A' }];
+    { k: 'admin', n: 'Team admin', d: 'invite coworkers; the company list\u2019s Admin settings (with the admin PIN)', on: false, c: 'A' }];
   const PERM_SET = PERM_F.filter((f) => !f.always); // (the features the admin sets)
   /** A user's entry in the list ("PxK|DEMO CONTRACTOR": Plan drawing allowed, Other exports blocked, KMZ export allowed; their company):
       { f: { plan: true, exp: false, kmz: true }, c }. Anything else: nothing set. */
@@ -659,9 +688,29 @@
   const BOQ_PURPOSES = ['As-plan', 'As-built'];
   /** The BOQ is part of the As-Plan and As-Built surveys only (not Audit, PAT, defect cleanup or FAT). */
   const boqOn = (name) => !isAcc(name) && BOQ_PURPOSES.includes(svPurpose(name));
-  /** v2.28: the admin's lists (Administration → Sizes for the BOQ / BOM), else the built-in ones (owners: + the v2.26 extra owners). */
-  const boqList = (k) => { const L = pol().boqLists; return L && Array.isArray(L[k]) && L[k].length ? L[k] : k === 'owner' ? [...BOQ_OPT.owner, ...(Array.isArray(pol().poleOwners) ? pol().poleOwners : [])] : BOQ_OPT[k]; };
-  const detailItems = () => (Array.isArray(pol().detailItems) && pol().detailItems.length ? pol().detailItems : POLE_DETAIL_ITEMS);
+  /** (beta 7.59, lists) The dropdown lists an admin keeps (the names of the online sheet's Lists tab, row 1); the deficiency checklist
+      has a column per category ("Deficiency: <category>", DEF_HEAD). */
+  const LIST_NAMES = { owner: 'Pole owner', clamp: 'Clamp size', height: 'Pole height', cls: 'Pole class', odf: 'ODF size', conn: 'Connector', clo: 'Closure', details: 'Pole details', arm: 'Arm type', guy: 'Guying',
+    insp: 'Inspection types', prefix: 'Extra pole prefixes' };
+  /** (beta 7.59, lists) The choices of a list the phone keeps, and their characters, where the company list keeps fewer than 100 of 60:
+      the inspection types 10 (the printed form has room for no more), the extra pole prefixes 20. The deficiency checklist: 20 categories
+      (names of 40 characters) of 60 defects of 120 characters. */
+  const LIST_CAP = { insp: [10, 60], prefix: [20, 60] }, DEF_CAP = [20, 40, 60, 120], DEF_HEAD = 'Deficiency: ';
+  /** (beta 7.59, lists) A list of the online sheet's Lists tab (sheet script v2.43.10) with choices, read from this company list's own sheet
+      (kept on the phone: offline, the lists read last), else null. */
+  const sheetList = (k) => { const c = S.cloud, L = c && c.lists; return L && S.team && S.team.src && c.src === S.team.src.url && Array.isArray(L[k]) && L[k].length ? L[k] : null; };
+  /** v2.28: the admin's lists (Admin settings › Dropdown lists, kept in the company list), else the built-in ones (owners: + the v2.26 extra owners). */
+  const polList = (k) => { const L = pol().boqLists; return L && Array.isArray(L[k]) && L[k].length ? L[k] : k === 'owner' ? [...BOQ_OPT.owner, ...(Array.isArray(pol().poleOwners) ? pol().poleOwners : [])] : BOQ_OPT[k]; };
+  const polDetails = () => (Array.isArray(pol().detailItems) && pol().detailItems.length ? pol().detailItems : POLE_DETAIL_ITEMS);
+  /** (beta 7.59, lists) A list: the online sheet's, else the company list's, else the built-in one. */
+  const boqList = (k) => sheetList(k) || polList(k);
+  const detailItems = () => sheetList('details') || polDetails();
+  /** (beta 7.59, lists) Where a list comes from: 'sheet', 'company' (kept in the company list) or 'built' (the built-in list). */
+  const listSrc = (k) => { if (k === 'prefix') return sheetPrefixes() ? 'sheet' : Array.isArray(pol().poleTypes) && pol().poleTypes.length ? 'company' : 'built';
+    if (sheetList(k)) return 'sheet'; const P = pol(), L = P.boqLists;
+    if (k === 'insp') return Array.isArray(P.form.types) && P.form.types.length ? 'company' : 'built';
+    if (k === 'details') return Array.isArray(P.detailItems) && P.detailItems.length ? 'company' : 'built';
+    return (L && Array.isArray(L[k]) && L[k].length) || (k === 'owner' && Array.isArray(P.poleOwners) && P.poleOwners.length) ? 'company' : 'built'; };
   /* v2.42.1: an electric pole (concrete, wood, steel) has two details only: its transformer, and a telco arm (the extra arm the electric
      cooperative puts up for telco cables; not every pole has one: the plan draws it) */
   const ELEC_DETAIL_ITEMS = ['Transformer', 'Telco arm'];
@@ -1037,12 +1086,15 @@
       history.pushState({ sheet: 'editor' }, '');
       askLeaveEditor(); return;
     }
+    // (beta 7.59, admin) Admin settings: Back on a page goes to Admin home; on Admin home with changes not sent it asks first
+    if (!pendingClose.length && stack[stack.length - 1] === 'admin' && admBackStays()) { history.pushState({ sheet: 'admin' }, ''); return; }
     const id = stack.pop();
     if (id) { $(id).hidden = true; onSheetClosed(id); }
     const r = pendingClose.shift(); if (r) r();
   });
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => {
     if (stack[stack.length - 1] === 'editor' && ed && !ed.closeOK && edDirty()) { askLeaveEditor(); return; } // v2.21
+    if (stack[stack.length - 1] === 'admin' && admBackStays()) return; // (beta 7.59, admin) a page: back to Admin home; changes not sent: asked
     closeSheet();
   }));
   function onSheetClosed(id) {
@@ -1130,10 +1182,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.59';
+  const APP_VER = '2.45.60';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.58'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '7.59'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = window.GESAA_CHANNEL === 'beta' || STORE === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''); // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -1994,7 +2046,7 @@
   /* ================= v2.28: the bar's Drawing (As-Plan / As-Built) or Find (every other project) ================= */
   const drawOn = () => !!S.project && !isAcc() && BOQ_PURPOSES.includes(svPurpose());
   $('findBtn').addEventListener('click', () => { if (!S.project) { openProjects(); return; } openFind(); }); // B4
-  $('drawBtn').addEventListener('click', () => { if (!S.project) { openProjects(); return; } if (drawOn()) { openDrawing(); if (splHooks.remind) splHooks.remind(); } else openFind(); }); // (beta 4.6: the plans still to make, once)
+  $('drawBtn').addEventListener('click', async () => { if (!S.project) { openProjects(); return; } if (drawOn()) { const g = stack.includes('drawing') ? true : cloGate('drawing'); if (g !== true) await g; openDrawing(); if (splHooks.remind) splHooks.remind(); } else openFind(); }); // ((beta 7.59) Automatic closures asked first // (beta 4.6: the plans still to make, once)
   /* v2.36: a pin placed on the map by hand (no photo needed): v2.37 a tower or OLT site, or an ODC, with
      its name and colour. It is a survey record like the others: the route links it, the exports and the plan drawing have it
      (drawn exactly where it is placed). A photo can be added later (open the pin → Add photo).
@@ -2380,6 +2432,7 @@
     try { renderCredit(); } catch (e) { /* not ready */ } // v2.42.7: the balance at the upper right
     try { tplTestBanners(); } catch (e) { /* not ready */ } // ((stage 11, templates) Testing template: not published, over the plan)
     if (!again) openSheet('drawing');
+    setTimeout(cloDrawNote, 0); // ((beta 7.59) Automatic closures: what the plan needs (its button), what can't be met)
     requestAnimationFrame(() => { sizeDrawing(); if (view && drw && view.sc > 0) drw.view = { ...drw.view, cx: view.cx, cy: view.cy, sc: view.sc }; else fitDrawing(); drawDrawing(); drawSeqSoon(); });
   }
   /** v2.41: the numbers of the plan in the preview: the same order as the DXF (along the route from the homing). */
@@ -5302,9 +5355,9 @@
      first, naming it; its spans' cable stays joined); 'hide', left off the plan only (job.hide: More › Hidden lists them, Show or Back to automatic brings one back);
      a note, the note. One step of Undo / Redo for all of it (the records and their photos and the route as they were). */
   const FIELD_OFF = {
-    closure: (p) => { const b = { ...(p.boq || {}) }; delete b.clo; delete b.cloSt; delete b.cloAuto; return { ...p, closure: false, closureId: '', boq: b }; }, // (the survey form's Closure switch off: its size, status and ID with it)
-    nap: (p) => { const b = { ...(p.boq || {}) }; ['napType', 'napSz', 'napSt'].forEach((k) => delete b[k]); return { ...p, nap: false, napId: '', boq: b }; },
-    nap2: (p) => { const b = { ...(p.boq || {}) }; ['nap2Type', 'nap2Sz', 'nap2St'].forEach((k) => delete b[k]); return { ...p, nap2: false, nap2Id: '', boq: b }; }, // (as its Remove)
+    closure: (p) => { const b = { ...(p.boq || {}) }, app = cloAppOf(p).clo; delete b.clo; delete b.cloSt; delete b.cloAuto; delete b.cloApp; if (app) b.cloNo = 'Yes'; return { ...p, closure: false, closureId: '', boq: b }; }, // ((beta 7.59) one the app added: No closure on the pole, so the next ask takes another pole) // (the survey form's Closure switch off: its size, status and ID with it)
+    nap: (p) => { const b = { ...(p.boq || {}) }, app = cloAppOf(p).n1; ['napType', 'napSz', 'napSt', 'napApp'].forEach((k) => delete b[k]); if (app && !p.closure) b.cloNo = 'Yes'; return { ...p, nap: false, napId: '', boq: b }; },
+    nap2: (p) => { const b = { ...(p.boq || {}) }, app = cloAppOf(p).n2; ['nap2Type', 'nap2Sz', 'nap2St', 'nap2App'].forEach((k) => delete b[k]); if (app && !p.closure) b.cloNo = 'Yes'; return { ...p, nap2: false, nap2Id: '', boq: b }; }, // (as its Remove)
     ground: (p) => ({ ...p, boq: { ...(p.boq || {}), ground: 'No' } }), // (No grounding)
     mloop: (p) => { if (loopsAt(p).own) return p; const b = { ...(p.boq || {}), mloop: 'No' }; delete b.mloopM; return { ...p, mloop: false, boq: b }; }, // (its form's No loop; a NAP's, closure's or riser's own loop has none)
     riser: (p) => { const b = { ...(p.boq || {}) }; delete b.riser; return { ...p, boq: b }; },
@@ -5314,7 +5367,7 @@
   function delFieldFn(d) {
     const f = String(d.field || '');
     if (f === 'closure') return FIELD_OFF.closure;
-    if (f === 'nap') return (p) => FIELD_OFF.nap2(FIELD_OFF.nap(p)); // (a pole's NAP and its second one: the plan draws them as one)
+    if (f === 'nap') return (p) => { const a = cloAppOf(p), r = FIELD_OFF.nap2(FIELD_OFF.nap(p)); if ((a.n1 || a.n2) && !r.closure) r.boq = { ...(r.boq || {}), cloNo: 'Yes' }; return r; }; // (a pole's NAP and its second one: the plan draws them as one) ((beta 7.59) one the app added: No closure)
     if (f === 'nap2' || f === 'mloop' || f === 'ground' || f === 'riser') return FIELD_OFF[f];
     if (f === 'guy') return (p) => { const b = { ...(p.boq || {}) }, g = String(d.off == null ? '' : d.off).trim(); if (g) b.guy = g; else delete b.guy; if (!/pole.?to.?pole/i.test(b.guy || '')) delete b.p2p; return { ...p, boq: b }; }; // (its other guys kept, as its form's chips keep them)
     if (f === 'armType') return (p) => { const b = { ...(p.boq || {}) }; delete b.arm; return { ...p, boq: b }; }; // (the new arm)
@@ -5938,6 +5991,7 @@
     info.textContent = `${n ? `No. ${n} · ` : ''}${p.poleId || elemOf(p)} · ${svDesc(p)}${isJn(p) ? ` · extended messengers to ${jnAtt(p).map((q) => q.poleId || '(no ID)').join(', ') || 'no pole yet'} (${jnAtt(p).length} of ${JN[elemOf(p)].n})` : ''}${boqText(p) ? ` · ${boqText(p)}` : ''}${tg.length ? ` · on the plan: ${tg.join(', ')}` : ''}${it.on ? ` · on pole ${it.on.p.poleId || '(no ID)'}` : ''} · E ${u[0].toFixed(1)} N ${u[1].toFixed(1)}`;
     const m = itemId ? mvById(itemId) : null, M = pmeta(drw.project); if (m && drwHandOf(m, M)) { info.textContent += (M.poleAt || {})[String(p.id)] ? ' · moved on the plan (its record\'s place stays)' : ' · changed by hand on the plan'; const b = document.createElement('button'); b.type = 'button'; b.id = 'drawMvAuto'; b.className = 'btn small'; b.textContent = 'Back to automatic'; b.addEventListener('click', () => drwMvAuto(itemId)); info.appendChild(b); }
     rhInfo(p, info); // ((beta 7.24, RTA strategy) its proposed pole, with the strategy on)
+    { const w = cloAppOf(p); if (w.clo || w.n1 || w.n2) info.textContent += ` · ${[w.clo ? 'hybrid closure' : '', w.n1 || w.n2 ? 'dummy NAP box' : ''].filter(Boolean).join(' and ')}: ${CLO_SAY}`; } // ((beta 7.59))
     info.hidden = false; $('drawHint').hidden = true; drwTbRender();
     if (cefHooks.drawSync) cefHooks.drawSync(); if (splHooks.drawSync) splHooks.drawSync(); drawDrawing();
   }
@@ -6613,7 +6667,7 @@
     site: { name: 'bottom', onKeep: false, move: 'auto', arrow: true, acol: 7 }, odf: { place: 'auto', lbl: 'size' }, /* v2.42.26: the tower's name; the ODF beside the tower, its label (beta 3.8: the name on the tower; moved aside in its sheet; the arrow) (beta 7.4 / 2.45.6: Bottom, its lat / long under it, as the owner's drafter wrote it) */
     jn: { name: 'text' }, /* beta 7.4 / 2.45.6: Cables › Pull-off / cross-over name: small text beside it (as the owner's drafter wrote it) or in a dashed bubble (beta 6.9) */
     crowd: { auto: true, min: 75, move: 15, leader: true, streets: 'slide', marks: 'room', icons: true }, /* beta 6.7: icons: Drawing style › Landmarks › Icons */
-    pole: { idH: 0, idColor: 0, ownH: 0, ownColor: 0, llH: 0, llColor: 0, idForm: 'auto', llForm: 'over' }, span: { h: 0, color: 0 }, photo: { size: 18, near: 16, stamp: 'addr' }, grid: { split: 0, pos: 'tr', h: 0, color: 0, leaders: 'auto' }, lead: { photo: true, details: true }, clo: { style: 'arrow' }, gnd: { auto: true, light: false }, nap: { lw: 50, ta: 'along' } }; /* ((stage 40, item 157) NAP boxes: their lines (thin: the template's own; or a weight in 1/100 mm, 50 by default, about twice the plan's usual 0.25 mm) and their label (along the box, or level) */ /* (beta 7.11, Drawing tools) Lines to the pole (the photos', the pole details'; the numbers': num.leader) and the closure labels (arrow or bubble) */ /* beta 6.0: Photos: near its pole within 8-40 mm on the A3 sheet; Grid: leader lines only when there is no other way (auto) or allowed */ /* beta 6.0: Grid: the split (0: Auto, 1/1 to 1/4; or the user's 1 to 6, Tidy), the sheets' names (corner, height in mm on the A3 PDF, 0: Auto; colour, 0: by layer) */ /* Photos: the long side of the photos on the plan (m; 18: Normal, as before) */ /* beta 4.3: a pole's details (its ID, its owner's name, its lat/long) and the span lengths: 0 is Auto, as before */ /* beta 3.8: labels in crowded places */ // v2.42.21: the clamp types (in the pole label, as before; or a tag or a callout) and the cable label on the spans
+    pole: { idH: 0, idColor: 0, ownH: 0, ownColor: 0, llH: 0, llColor: 0, idForm: 'auto', llForm: 'over' }, span: { h: 0, color: 0 }, photo: { size: 18, near: 16, stamp: 'addr' }, grid: { split: 0, pos: 'tr', h: 0, color: 0, leaders: 'auto' }, lead: { photo: true, details: true }, clo: { style: 'arrow' }, gnd: { auto: true, light: false }, aclo: { auto: true }, nap: { lw: 50, ta: 'along' } }; /* ((stage 40, item 157) NAP boxes: their lines (thin: the template's own; or a weight in 1/100 mm, 50 by default, about twice the plan's usual 0.25 mm) and their label (along the box, or level) */ /* (beta 7.11, Drawing tools) Lines to the pole (the photos', the pole details'; the numbers': num.leader) and the closure labels (arrow or bubble) */ /* beta 6.0: Photos: near its pole within 8-40 mm on the A3 sheet; Grid: leader lines only when there is no other way (auto) or allowed */ /* beta 6.0: Grid: the split (0: Auto, 1/1 to 1/4; or the user's 1 to 6, Tidy), the sheets' names (corner, height in mm on the A3 PDF, 0: Auto; colour, 0: by layer) */ /* Photos: the long side of the photos on the plan (m; 18: Normal, as before) */ /* beta 4.3: a pole's details (its ID, its owner's name, its lat/long) and the span lengths: 0 is Auto, as before */ /* beta 3.8: labels in crowded places */ // v2.42.21: the clamp types (in the pole label, as before; or a tag or a callout) and the cable label on the spans
   /* (PL_STD, the company standard, is defined beside DEF: beta 6.7, UX step 4) */
   /** What differs from the company standard: [[setting, now]] (the look only: pole numbers are the project's). */
   function plStdDiff() {
@@ -6642,7 +6696,7 @@
   const phTidyMm = (m) => ({ 12: 9, 18: 18, 24: 36, 30: 48 }[m] || Math.min(48, Math.max(4, Math.round(m / 1.1 * 10) / 10)));
   function plStyle() {
     const u = S.plStyle || {}, n = (v, lo, hi, d) => (Number.isFinite(+v) && +v >= lo && +v <= hi ? +v : d), c = (v, d, z) => (isHexCol(v) ? v.toLowerCase() : Number.isInteger(+v) && +v >= (z ? 0 : 1) && +v <= 7 ? +v : d); // (beta 6.0: or a colour of the user's own)
-    const N = { ...PL_DEF.num, ...(u.num || {}) }, I = { ...PL_DEF.id, ...(u.id || {}) }, V = { ...PL_DEF.vic, ...(u.vic || {}) }, Cl = { ...PL_DEF.clamp, ...(u.clamp || {}) }, Cb = { ...PL_DEF.cab, ...(u.cab || {}) }, Cw = { ...PL_DEF.cab.w, ...((u.cab || {}).w || {}) }, St = { ...PL_DEF.site, ...(u.site || {}) }, Jn = { ...PL_DEF.jn, ...(u.jn || {}) }, Of = { ...PL_DEF.odf, ...(u.odf || {}) }, Cr = { ...PL_DEF.crowd, ...(u.crowd || {}) }, Po = { ...PL_DEF.pole, ...(u.pole || {}) }, Sp = { ...PL_DEF.span, ...(u.span || {}) }, Ph = { ...PL_DEF.photo, ...(u.photo || {}) }, Gr = { ...PL_DEF.grid, ...(u.grid || {}) }, Ld = { ...PL_DEF.lead, ...(u.lead || {}) }, Co = { ...PL_DEF.clo, ...(u.clo || {}) }, Gd = { ...PL_DEF.gnd, ...(u.gnd || {}) }, Nb = { ...PL_DEF.nap, ...(u.nap || {}) }, hz = (v, lo, hi) => (+v ? n(v, lo, hi, 0) : 0);
+    const N = { ...PL_DEF.num, ...(u.num || {}) }, I = { ...PL_DEF.id, ...(u.id || {}) }, V = { ...PL_DEF.vic, ...(u.vic || {}) }, Cl = { ...PL_DEF.clamp, ...(u.clamp || {}) }, Cb = { ...PL_DEF.cab, ...(u.cab || {}) }, Cw = { ...PL_DEF.cab.w, ...((u.cab || {}).w || {}) }, St = { ...PL_DEF.site, ...(u.site || {}) }, Jn = { ...PL_DEF.jn, ...(u.jn || {}) }, Of = { ...PL_DEF.odf, ...(u.odf || {}) }, Cr = { ...PL_DEF.crowd, ...(u.crowd || {}) }, Po = { ...PL_DEF.pole, ...(u.pole || {}) }, Sp = { ...PL_DEF.span, ...(u.span || {}) }, Ph = { ...PL_DEF.photo, ...(u.photo || {}) }, Gr = { ...PL_DEF.grid, ...(u.grid || {}) }, Ld = { ...PL_DEF.lead, ...(u.lead || {}) }, Co = { ...PL_DEF.clo, ...(u.clo || {}) }, Ac = { ...PL_DEF.aclo, ...(u.aclo || {}) }, Gd = { ...PL_DEF.gnd, ...(u.gnd || {}) }, Nb = { ...PL_DEF.nap, ...(u.nap || {}) }, hz = (v, lo, hi) => (+v ? n(v, lo, hi, 0) : 0);
     const Rt = { ...PL_DEF.num.rta, ...(N.rta || {}) }, rtaCats = (Array.isArray(Rt.cats) ? Rt.cats : RTA_STD).filter((x) => x && (x.k === 'proposed' || (x.k === 'owner' && String(x.owner || '').trim()))).slice(0, 16).map((x) => ({ k: x.k, ...(x.k === 'owner' ? { owner: String(x.owner).trim().slice(0, 40) } : {}), text: String(x.text || '').replace(/\s+/g, ' ').trim().slice(0, 32) || (x.k === 'proposed' ? 'PROPOSED POLES' : `RTA-${String(x.owner).trim().toUpperCase()}`), color: x.k === 'proposed' ? 1 : c(x.color, 2) })); // (beta 6.5: the proposed red stays the legend's)
     return { num: { color: c(N.color, 2), bcolor: c(N.bcolor, 0, true), h: n(N.h, 1, 12, 3), d: n(N.d, 0, 25, 7), g: n(N.g, 0, 25, 2), leader: N.leader !== false, place: N.place === 'out' ? 'out' : 'auto', rta: { on: Rt.on !== false, cats: rtaCats, off: (Array.isArray(Rt.off) ? Rt.off : []).map((x) => String(x || '').trim()).filter(Boolean).slice(0, 30), legend: ['boq', 'sheet'].includes(Rt.legend) ? Rt.legend : 'off' } }, // (beta 6.6: off: the automatic categories removed; legend: where it goes, off by default)
       id: { bold: !!I.bold, color: c(I.color, 0, true), h: n(I.h, 1, 6, 2.5) }, vic: { circle: c(V.circle, 2), circleW: n(V.circleW, 1, 30, 7), route: c(V.route, 0, true), routeW: n(V.routeW, 3, 60, 16.5), area: V.area !== false, zoom: V.zoom !== false, label: typeof V.label === 'string' ? V.label.replace(/\s+/g, ' ').slice(0, 40) : 'PROJECT AREA', lh: n(V.lh, 8, 40, 18) },
@@ -6652,7 +6706,7 @@
       jn: { name: Jn.name === 'bubble' ? 'bubble' : 'text' }, /* beta 7.4 / 2.45.6 */
       crowd: { auto: Cr.auto !== false, min: n(Cr.min, 50, 100, 75), move: n(Cr.move, 4, 30, 15), leader: Cr.leader !== false, streets: Cr.streets === 'fixed' ? 'fixed' : 'slide', marks: ['room', 'always', 'hide'].includes(Cr.marks) ? Cr.marks : 'room', icons: Cr.icons !== false }, odf: { place: ['auto', 'left', 'right', 'below'].includes(Of.place) ? Of.place : 'auto', lbl: ['id', 'size', 'conn'].includes(Of.lbl) ? Of.lbl : 'size' },
       pole: { idH: hz(Po.idH, 1, 5), idColor: c(Po.idColor, 0, true), ownH: hz(Po.ownH, 1, 5), ownColor: c(Po.ownColor, 0, true), llH: hz(Po.llH, 0.6, 3), llColor: c(Po.llColor, 0, true), idForm: ['stack', 'line'].includes(Po.idForm) ? Po.idForm : 'auto', llForm: Po.llForm === 'one' ? 'one' : 'over' }, span: { h: hz(Sp.h, 1, 4), color: c(Sp.color, 0, true) }, photo: { size: phSize(Ph.size), near: n(Ph.near, 8, 40, 16), stamp: ['off', 'll', 'addr'].includes(Ph.stamp) ? Ph.stamp : 'addr' }, /* (beta 6.4: the stamp on the plan's photos) */
-      grid: { split: Number.isInteger(+Gr.split) && +Gr.split >= 1 && +Gr.split <= 6 ? +Gr.split : 0, pos: ['tr', 'tl', 'br', 'bl'].includes(Gr.pos) ? Gr.pos : 'tr', h: hz(Gr.h, 4, 30), color: c(Gr.color, 0, true), leaders: Gr.leaders === 'allow' ? 'allow' : 'auto' }, lead: { photo: Ld.photo !== false, details: Ld.details !== false }, clo: { style: Co.style === 'bubble' ? 'bubble' : 'arrow' }, gnd: { auto: Gd.auto !== false, light: Gd.light === true }, nap: { lw: Nb.lw === 'thin' ? 'thin' : NAP_LWS.includes(+Nb.lw) ? +Nb.lw : 50, ta: Nb.ta === 'level' ? 'level' : 'along' } }; // beta 6.0 (beta 6.0: leaders) ((beta 7.11, Drawing tools) lead, clo)
+      grid: { split: Number.isInteger(+Gr.split) && +Gr.split >= 1 && +Gr.split <= 6 ? +Gr.split : 0, pos: ['tr', 'tl', 'br', 'bl'].includes(Gr.pos) ? Gr.pos : 'tr', h: hz(Gr.h, 4, 30), color: c(Gr.color, 0, true), leaders: Gr.leaders === 'allow' ? 'allow' : 'auto' }, lead: { photo: Ld.photo !== false, details: Ld.details !== false }, clo: { style: Co.style === 'bubble' ? 'bubble' : 'arrow' }, gnd: { auto: Gd.auto !== false, light: Gd.light === true }, aclo: { auto: Ac.auto !== false } /* (beta 7.59) Automatic closures: On by default, an older style reads On */, nap: { lw: Nb.lw === 'thin' ? 'thin' : NAP_LWS.includes(+Nb.lw) ? +Nb.lw : 50, ta: Nb.ta === 'level' ? 'level' : 'along' } }; // beta 6.0 (beta 6.0: leaders) ((beta 7.11, Drawing tools) lead, clo)
   }
   const setPl = (part, k, v) => { const cur = plStyle(); S.plStyle = { ...cur, [part]: { ...cur[part], [k]: v } }; persist(); renderStyle(); };
   const mmOf = (m) => (m / 1.1).toFixed(1);
@@ -7758,7 +7812,7 @@
     }
     return x;
   }
-  function routeWrite(proj, l, F) { S.meta = S.meta || {}; const m0 = pmeta(proj), now = new Date().toISOString(); S.meta[proj] = { ...m0, ...(l ? { links: l } : {}), ...(F ? { fibers: F } : {}), ...routeTrack(m0, l, F, now), linksAt: now }; persist(); changedAfterApproval(proj, 'route'); cloSyncSoon(); }
+  function routeWrite(proj, l, F) { S.meta = S.meta || {}; const m0 = pmeta(proj), now = new Date().toISOString(); S.meta[proj] = { ...m0, ...(l ? { links: l } : {}), ...(F ? { fibers: F } : {}), ...routeTrack(m0, l, F, now), linksAt: now }; persist(); changedAfterApproval(proj, 'route'); cloSyncSoon(); if (proj === S.project && (routeMode || drwEd)) cloKick('route'); } // ((beta 7.59) a change made in Route: Automatic closures asks
   /** beta 3.3 (QA-06): what an update did to the route, for the merge line ("the route: 2 spans added, 0 removed"). */
   function routeSaid(R) {
     if (!R) return ''; if (typeof R !== 'object') return 'the route';
@@ -8158,10 +8212,21 @@
       m.set(p.id, { ...f, hw: hwText(h.items), hwItems: h.items, noClamp: h.noClamp, ...(h.noClamp ? { clamp: '', clampType: '' } : {}) }); }); // (2.44.9: the cable in place decides, over a clamp in the record)
     return (p) => m.get(p.id) || p.boq;
   }
-  function routeAdvice(R) {
-    const out = []; if (!R || !R.spans.length) return out;
-    const pts = projPoints(), poles = pts.filter((p) => elemOf(p) === 'Pole'), onPole = (q) => { let best = null, bd = 30; for (const p of poles) { const d = haversine(p, q); if (d < bd) { bd = d; best = p; } } return best; };
-    const clo = new Set(), dn = new Map();
+  /** (beta 7.59, Automatic closures) The one rule for the closures along the new cables (stage 36, item 136): C.along.clo, called from here only, for
+      the Route check (routeAdvice), the map's dashed circles, the plan's README and Plan style › Automatic closures (cloNeed). Along each new cable
+      (R.fib.planned: never an existing cable; with no RUNs, the spans' own cables) from the homing: at most its drum (CAB.drum: 2 km a light cable,
+      4 km any other, aerial or underground) of cable between two closures, or a closure and an end, measured as the PMI counts it (splRunLen: each
+      span in whole metres with its span length allowance, and its loops, a new box's own too): the last pole before (on an underground cable a
+      handhole, manhole or service box too) where the stretch stays within it. A light cable: a dummy NAP (or a closure there) ends a stretch, and a
+      dummy NAP goes there; any other: only a hybrid closure, and a hybrid closure goes there. The user's closures and dummy NAPs stay and count.
+      Where a box can't go, the pole before is taken (passed to C.along.clo as not ok): a pole marked No closure (B2), a concrete entrance post, and
+      for a dummy NAP a pole whose two NAP slots are taken. pts: the project's points (projPoints()). Returns { rows (in the order the Route check
+      says them: { t: 'at' | 'over' | 'wrong' | 'noType', … }), at: [{ id, kind ('dnap' | 'closure'), m, cab, cores, lim, n }], over: [{ from, to, m,
+      cab, cores, lim, n, lite }], clo, dn, by, name, adj }. */
+  function cloPlaces(R, pts, o) {
+    const out = { rows: [], at: [], over: [], clo: new Set(), dn: new Map(), by: new Map(), name: () => '(no ID)', adj: new Map() }; if (!R || !R.spans.length) return out;
+    pts = pts || projPoints(); const poles = pts.filter((p) => elemOf(p) === 'Pole'), onPole = (q) => { let best = null, bd = 30; for (const p of poles) { const d = haversine(p, q); if (d < bd) { bd = d; best = p; } } return best; };
+    const clo = out.clo, dn = out.dn, clo2 = new Set(), dn2 = new Set(); if (o && o.chains) out.chains = [];
     for (const q of pts) {
       const el = elemOf(q);
       if (el === 'Closure') { const p = onPole(q); if (p) clo.add(p.id); }
@@ -8172,33 +8237,54 @@
       if (el === 'Pole' && (q.nap2 || q.nap2Id) && (q.boq || {}).nap2Type === 'Dummy NAP' && !dn.has(q.id)) dn.set(q.id, q); // v2.42
     }
     // distance from the homing along the route
-    const adj = new Map(); R.spans.forEach((s) => { [[s.ia, s.ib], [s.ib, s.ia]].forEach(([a, b]) => (adj.get(a) || adj.set(a, []).get(a)).push([b, s.len])); });
+    const adj = out.adj; R.spans.forEach((s) => { [[s.ia, s.ib], [s.ib, s.ia]].forEach(([a, b]) => (adj.get(a) || adj.set(a, []).get(a)).push([b, s.len])); });
     const hd = new Map(), q0 = pts.filter((p) => ['Site', 'ODF'].includes(elemOf(p)) && adj.has(p.id)).map((p) => p.id);
     if (!q0.length) q0.push(R.spans[0].ia);
     q0.forEach((id) => hd.set(id, 0));
     for (let it = 0, ch = true; ch && it < pts.length + 2; it++) { ch = false; for (const [a, L] of adj) { const da = hd.get(a); if (da == null) continue; for (const [b, l] of L) if (!(hd.get(b) <= da + l)) { hd.set(b, da + l); ch = true; } } }
-    const by = new Map(pts.map((p) => [p.id, p])), name = (id) => (by.get(id) || {}).poleId || '(no ID)';
-    /* (stage 36, item 136, the owner: "double check also on the automatic closure creation is set to not exceed 2km for light cables and 4km for the
-       non light cables. closure type for light cables is a NAP box (dummy NAP) and then for non light cables is the hybrid closures") The app adds no
-       closure by itself: it recommends one here (the Route check, the map's dashed circle, the plan's README). Along each new cable from the homing:
-       at most its drum (CAB.drum: 2 km a light cable, 4 km any other, aerial or underground) of cable between two closures, or a closure and an end,
-       measured as the PMI counts it (splRunLen: each span in whole metres with its span length allowance, and its loops, a new box's own too;
-       before, the straight pole-to-pole distance, no allowance, no loops): C.along.clo (core.js), the last pole before (on an underground cable a
-       handhole, manhole or service box too) where the stretch stays within it. A light cable: a dummy NAP (or a closure there) ends a stretch, and a
-       dummy NAP is recommended; any other: only a hybrid closure, and a hybrid closure is recommended. The user's closures stay and count. */
+    const by = out.by = new Map(pts.map((p) => [p.id, p])), name = out.name = (id) => (by.get(id) || {}).poleId || '(no ID)';
     const SB = new Map(R.spans.map((s) => [spanKey(s.ia, s.ib), s])), LA = autoLoops(pts, R), LM = loopManSet(pts, R), OWN = loopOwnMap(pts, R);
     const chains = R.fib && R.fib.planned.length ? R.fib.planned.map((f) => { const W = splRunLen(f, SB, LA); return { ids: f.path.slice(), cable: f.cab, n: f.n, seg: W.segW || null, loop: W.loopW || null }; }) // v2.42.20: along each fiber
       : C.routeChains(R.spans).map((ch) => ({ ids: ch.pts.map((p) => p.id), cable: ch.cable, seg: ch.spans.map((s) => planWs(s)), loop: ch.pts.map((p) => (UG_BOXES.has(elemOf(p)) ? BOX_LOOP_M : (LA.has(p.id) ? LA.get(p.id) === ch.cable : LM.has(p.id)) ? loopLenAt(p, R, LA, OWN.get(p.id)) : 0)) }));
-    const km = (m) => (Math.round(m / 10) / 100).toFixed(2);
     for (const chn of chains) {
-      const cb = CAB[chn.cable], lim = cb ? cb.drum || 0 : 0, lite = isLight(chn.cable); if (!lim) continue; // v2.42.24: by type (UG too)
+      const cb = CAB[chn.cable], lim = cb ? cb.drum || 0 : 0, lite = isLight(chn.cable);
+      if (!cb) { if (chn.n) out.rows.push({ t: 'noType', id: chn.ids[0], n: chn.n }); continue; } // ((beta 7.59, B3) a RUN whose cable type is not set: said, never skipped without a word)
+      if (!lim) continue; // v2.42.24: by type (UG too)
       let ids = chn.ids.slice(); const seg = ids.slice(1).map((id, i) => { const w = chn.seg && chn.seg[i]; if (w != null) return +w; const a = by.get(ids[i]), b = by.get(id); return a && b ? Math.round(haversine(a, b)) : 0; }), loop = ids.map((id, i) => +((chn.loop || [])[i]) || 0);
       if ((hd.get(ids[0]) ?? 1e12) > (hd.get(ids[ids.length - 1]) ?? 1e12)) { ids = ids.reverse(); seg.reverse(); loop.reverse(); }
-      const joint = (id) => clo.has(id) || (lite && dn.has(id)), ok = (id) => { const p = by.get(id); return !!p && (elemOf(p) === 'Pole' || (cb.method === 'UG' && UG_BOXES.has(elemOf(p)))); };
+      const joint = (id) => clo.has(id) || clo2.has(id) || (lite && (dn.has(id) || dn2.has(id))); // ((beta 7.59) and the boxes placed along the cables before this one: one place for each, whatever the order)
+      const ok = (id) => { const p = by.get(id); if (!p || (p.boq || {}).cloNo === 'Yes') return false; // ((beta 7.59, B2) never on a pole marked No closure: the pole before)
+        if (elemOf(p) === 'Pole') return !postOf(p) && !(lite && (p.nap || p.napId) && (p.nap2 || p.nap2Id)); // ((beta 7.59, A3) not on a concrete entrance post; a dummy NAP: a NAP slot free)
+        return cb.method === 'UG' && UG_BOXES.has(elemOf(p)); };
       const A = C.along ? C.along.clo([{ ids, seg, loop, lim, joint, ok, add: cabLoopLen(chn.cable) }]) : { at: [], over: [] };
-      A.at.forEach((x) => out.push({ id: x.id, poleId: (by.get(x.id) || {}).poleId, kind: lite ? 'dnap' : 'closure', m: Math.round(x.m), text: lite ? `dummy NAP recommended at ${name(x.id)} (the light cable passes ${lim / 1000} km after it: ${km(x.m)} km of cable to here, with its allowance and loops)` : `closure recommended at ${name(x.id)} (the ${cb.cores}C cable passes ${lim / 1000} km after it: ${km(x.m)} km of cable to here, with its allowance and loops)` }));
-      A.over.forEach((x) => out.push({ id: x.from, poleId: name(x.from), kind: 'flag', m: Math.round(x.m), text: `${chn.n ? `RUN ${chn.n}: ` : ''}${km(x.m)} km of the ${lite ? 'light cable' : `${cb.cores}C cable`} from ${name(x.from)} to ${name(x.to)} with no ${lite ? 'dummy NAP' : 'closure'}: more than ${lim / 1000} km (a span longer, or no pole to put one on)` }));
-      if (!lite) for (const id of ids) if (dn.has(id)) out.push({ id, poleId: name(id), kind: 'flag', text: `dummy NAP ${dn.get(id).poleId || ''} at ${name(id)} is on a ${cb.cores}C cable: use a closure` });
+      A.at.forEach((x) => { const o = { id: x.id, kind: lite ? 'dnap' : 'closure', m: x.m, cab: chn.cable, cores: cb.cores, lim, n: chn.n || 0 }; out.at.push(o); out.rows.push({ t: 'at', ...o }); (lite ? dn2 : clo2).add(x.id); });
+      if (out.chains) out.chains.push({ ids, seg, loop, lim, lite, n: chn.n || 0, cab: chn.cable, joint });
+      A.over.forEach((x) => { const o = { from: x.from, to: x.to, m: x.m, cab: chn.cable, cores: cb.cores, lim, n: chn.n || 0, lite }; out.over.push(o); out.rows.push({ t: 'over', ...o }); });
+      if (!lite) for (const id of ids) if (dn.has(id)) out.rows.push({ t: 'wrong', id, q: dn.get(id), cores: cb.cores });
+    }
+    return out;
+  }
+  const kmOf = (m) => (Math.round(m / 10) / 100).toFixed(2);
+  /** (beta 7.59) What can't be met, in words: "RUN 1: 4.40 km of the 12C cable from A to B with no closure: more than 4 km (…)". */
+  const cloOverText = (x, name) => `${x.n ? `RUN ${x.n}: ` : ''}${kmOf(x.m)} km of the ${x.lite ? 'light cable' : `${x.cores}C cable`} from ${name(x.from)} to ${name(x.to)} with no ${x.lite ? 'dummy NAP' : 'closure'}: more than ${x.lim / 1000} km (a span longer, or no pole to put one on)`;
+  const cloNoTypeText = (x) => `RUN ${x.n}: cable type not set: closure spacing not checked (set its cable in Route)`;
+  function routeAdvice(R) {
+    const out = []; if (!R || !R.spans.length) return out;
+    const pts = projPoints(), P = cloPlaces(R, pts), { clo, dn, by, name, adj } = P;
+    /* (stage 36, item 136, the owner: "double check also on the automatic closure creation is set to not exceed 2km for light cables and 4km for the
+       non light cables. closure type for light cables is a NAP box (dummy NAP) and then for non light cables is the hybrid closures") The places come
+       from cloPlaces (the one rule, C.along.clo). (beta 7.59, the owner, 16 Dec: "the app should detect 2km and 4km limit and ask user to add the dummy
+       nap and closures as this is needed") With Plan style › Automatic closures On (an As-Plan), the app asks for them (cloNeed: one line with the count,
+       the rule and the poles, Add them / Not now) and writes them as real records only when the user says Add them; with it Off, they are recommended
+       here, as before (the Route check, the map's dashed circle, the plan's README). Either way the Route check says what can't be met (a span longer
+       than the limit, no pole to put one on) and a cable whose type is not set. */
+    const km = kmOf;
+    for (const x of P.rows) {
+      const lite = x.kind === 'dnap', lim = x.lim;
+      if (x.t === 'at') out.push({ id: x.id, poleId: (by.get(x.id) || {}).poleId, kind: x.kind, m: Math.round(x.m), text: lite ? `dummy NAP recommended at ${name(x.id)} (the light cable passes ${lim / 1000} km after it: ${km(x.m)} km of cable to here, with its allowance and loops)` : `closure recommended at ${name(x.id)} (the ${x.cores}C cable passes ${lim / 1000} km after it: ${km(x.m)} km of cable to here, with its allowance and loops)` });
+      else if (x.t === 'over') out.push({ id: x.from, poleId: name(x.from), kind: 'flag', m: Math.round(x.m), text: cloOverText(x, name) });
+      else if (x.t === 'wrong') out.push({ id: x.id, poleId: name(x.id), kind: 'flag', text: `dummy NAP ${x.q.poleId || ''} at ${name(x.id)} is on a ${x.cores}C cable: use a closure` });
+      else if (x.t === 'noType') out.push({ id: x.id, poleId: name(x.id), kind: 'flag', text: cloNoTypeText(x) });
     }
     for (const [id, q] of dn) if (clo.has(id)) out.push({ id, poleId: name(id), kind: 'flag', text: `dummy NAP ${q.poleId || ''} at ${name(id)} is at a point of insertion: use a closure` });
     // v2.42.18: a loop the surveyor set close (100 m) to a loop that is there anyway (a NAP's, LCP's, closure's, dummy NAP's, riser's, a
@@ -8412,7 +8498,10 @@
     const byCab = {}; R.spans.forEach((s) => (s.runs || [s.cable]).forEach((k) => { byCab[k] = (byCab[k] || 0) + s.len; })); // v2.42.18: each run
     const LP = loopPlan(projPoints(), R); // v2.42.16: the loops, the surveyor's and the app's
     $('rbStats').textContent = `${R.long} longer than ${pol().maxSpan || 200} m · ${R.angle} angle · ${R.junction} junction · ${R.off} not linked · ${Object.entries(byCab).map(([k, m]) => `${CAB[k] ? CAB[k].short : 'not set'} ${fmtLen(m)}`).join(' · ')}${LP.n ? ` · MLoop ${LP.nMan}${LP.nAuto ? ` + ${LP.nAuto} added by the app` : ''}` : ''}${LP.open ? ` · MLoop not answered: ${LP.open}` : ''}${LP.nBox ? ` · HH/MH/SB loops ${LP.nBox} × ${BOX_LOOP_M} m` : ''}`;
-    const A = routeAdvice(R); $('rbAdviceBox').hidden = !A.length; $('rbAdviceSum').textContent = `Route check (${A.length})`; $('rbAdvice').innerHTML = A.map((a) => `<div>⚠ ${hEsc(a.text)}</div>`).join(''); // v2.37 (v2.42.22: closed until tapped)
+    let A = routeAdvice(R); const CN = fibAdd == null ? cloNeed() : (cloMemo && cloMemo.N) || { on: false, add: [], gone: [] }; // ((beta 7.59) Automatic closures: its line first (what the plan needs, its button); the recommendations only with it Off)
+    if (CN.on) A = A.filter((a) => a.kind !== 'closure' && a.kind !== 'dnap');
+    const lead = CN.on && (CN.add.length || CN.gone.length) ? `<div class="rb-clo"><span>⚠ ${hEsc(cloText(CN))}</span>${CN.add.length ? `<button class="btn sm primary" type="button" data-clo="need" id="rbCloNeed">${hEsc(cloBtnLabel(CN))}</button>` : ''}${CN.gone.length ? `<button class="btn sm" type="button" data-clo="gone">Remove ${CN.gone.length === 1 ? 'it' : 'them'}</button>` : ''}</div>` : '';
+    $('rbAdviceBox').hidden = !A.length && !lead; $('rbAdviceSum').textContent = `Route check (${A.length + (lead ? 1 : 0)})`; $('rbAdvice').innerHTML = lead + A.map((a) => `<div>⚠ ${hEsc(a.text)}</div>`).join(''); // v2.37 (v2.42.22: closed until tapped)
     const sel = routeSel && points.find((p) => p.id === routeSel);
     $('rbHint').textContent = fibAdd != null ? fibHint() : !rtPairs ? `Each cable: Continue goes on with it, its type, Details (its ends, side, Reverse), Delete (with its spans no other cable uses). ${sel ? `Here: ${sel.poleId}'s spans. ` : ''}More: the route check, linking two poles without a cable, clearing all.` : sel ? `${sel.poleId} selected. Tap the next pole to link it (tap a linked pole to unlink), or tap ${sel.poleId} again to stop.`
       : 'Tap a pole, then the next pole to link them (no cable). Tap a linked pair again to unlink. Tap a pole to see its spans and their cables.'; // (v2.42.21: linking by pairs is a choice in Route tools)
@@ -9136,6 +9225,281 @@
   /** The record form: a new closure with no size (or the app's) takes its largest cable's; the size shown says when it is the app's. */
   const cloPre = (b) => { if (!ed || !b || b.cloSt === 'Existing' || (b.clo && !b.cloAuto)) return; const a = cloAutoSize(ed.id); if (a) { b.clo = a; b.cloAuto = true; } };
   const cloMark = (id, b) => { const sel = $(id); if (!sel || !b || !b.cloAuto || !b.clo) return; const o = [...sel.options].find((x) => x.value === b.clo); if (o) o.textContent = `${b.clo} · auto (its largest cable)`; };
+  /* ---- (beta 7.59) Automatic closures. The owner, 16 Dec: "the app should detect 2km and 4km limit and ask user to add the dummy nap and closures as
+     this is needed"; and "can you add a button that will only appear if there are no dummy box or closures in between fibers limit of 2km and 4km
+     respectively". Plan style › Automatic closures (S.plStyle.aclo.auto: On by default; a style saved before reads On), in an As-Plan only (not
+     an As-Built, not PAT / FAT), along the new cables only (an existing cable never), every cable type with a drum (CAB.drum: 2 km a light cable,
+     4 km any other). One rule: cloPlaces (C.along.clo), as the Route check says it. The app never writes a box by itself: it works out what the
+     plan needs (cloNeed: the places from the route with the app's own untouched boxes left out, so the same route always gives the same places)
+     and asks, one way everywhere (cloText: one line with the count, the rule and the poles; Add them / Not now); only Add them writes them, as
+     real records (a hybrid closure on the pole or in the handhole, its ID blank, its size its largest cable's; a dummy NAP box with its suggested
+     ID, 12C), all in one Undo step. Where it asks: after a route change is saved in Route, a pole's closure, dummy NAP or No closure changed, the
+     switch turned On (cloKick: a bar, never over a record form, never while a cable is drawn); before the Drawing, the Splicing details, the
+     plan, the One PDF, the KMZ, the CSV and the BOQ (cloGate: a question; Not now goes on); and a button that is there only while a stretch
+     needs a box (cloBtnLabel: "Add 2 closures · 4 dummy NAPs") on the Route bar, in the Route check, on the Drawing and on the Splicing details
+     page. Not now quiets the same need (the same places) until the route changes or the app is opened again; the button stays. An approved
+     project: the same ask, "Add them (this ends the approval)": nothing is written, and the approval kept, until then. Each box the app wrote
+     carries its mark (boq.cloApp, napApp, nap2App: the box as written, cloPrint): it travels with the record (backups, shares); the pole's
+     form, the Drawing and the Splicing details say "Added by the app (Plan style › Automatic closures)". A box changed (its ID, size, status,
+     type, the pole moved, splicing work at it) is the user's: the app never changes or takes it off. One the user takes off (its switch, the
+     Drawing's Delete, the Splicing details' Remove from the plan too), or the Undo of Add them, ticks No closure on that pole: the next ask
+     takes the pole before and names it. The app log: counts only (no pole IDs, no places). */
+  const CLO_MARK = { clo: 'cloApp', n1: 'napApp', n2: 'nap2App' };
+  /** The switch, for the open project: On, an As-Plan, not PAT / FAT. */
+  const cloOn = () => !!S.project && plStyle().aclo.auto && svPurpose() === 'As-plan' && !isAcc();
+  /** A box as the app wrote it (its mark), '' when it is not one the app could have written: k 'clo' | 'n1' | 'n2'. */
+  function cloPrint(p, k) {
+    if (!p) return ''; const b = p.boq || {}, ll = `${Math.round((+p.lat || 0) * 1e6)},${Math.round((+p.lon || 0) * 1e6)}`;
+    if (k === 'clo') return p.closure && !p.closureId && b.cloSt === 'New' ? `C|${ll}|${b.cloAuto ? 'auto' : b.clo || ''}` : '';
+    if (k === 'n1') return p.nap && p.napId && b.napType === 'Dummy NAP' && b.napSt === 'New' ? `D|${ll}|${p.napId}|${b.napSz || ''}` : '';
+    if (k === 'n2') return p.nap && p.nap2 && p.nap2Id && b.nap2Type === 'Dummy NAP' && b.nap2St === 'New' ? `D|${ll}|${p.nap2Id}|${b.nap2Sz || ''}` : '';
+    return '';
+  }
+  /** The app's boxes on a record still as it wrote them: { clo, n1, n2 } (a changed one is the user's). */
+  function cloAppOf(p) { const b = (p && p.boq) || {}, o = {}; Object.entries(CLO_MARK).forEach(([k, m]) => { if (b[m] && b[m] === cloPrint(p, k)) o[k] = true; }); return o; }
+  const cloAppAny = (p) => { const o = cloAppOf(p); return !!(o.clo || o.n1 || o.n2); };
+  const CLO_SAY = 'Added by the app (Plan style › Automatic closures)';
+  /** The record without the app's boxes w ({ clo, n1, n2 }): a second box takes the first place when the first goes. */
+  function cloStrip(p, w) {
+    const b = { ...(p.boq || {}) }, r = { ...p, boq: b };
+    if (w.clo) { ['clo', 'cloSt', 'cloAuto', 'cloApp'].forEach((k) => delete b[k]); r.closure = false; r.closureId = ''; }
+    if (w.n2) { ['nap2Type', 'nap2Sz', 'nap2St', 'nap2App'].forEach((k) => delete b[k]); r.nap2 = false; r.nap2Id = ''; }
+    if (w.n1) {
+      ['napType', 'napSz', 'napSt', 'napApp'].forEach((k) => delete b[k]);
+      if (r.nap2 || r.nap2Id) { r.napId = r.nap2Id || ''; [['nap2Type', 'napType'], ['nap2Sz', 'napSz'], ['nap2St', 'napSt'], ['nap2App', 'napApp']].forEach(([a, z]) => { if (b[a] != null) b[z] = b[a]; delete b[a]; }); r.nap = true; r.nap2 = false; r.nap2Id = ''; }
+      else { r.nap = false; r.napId = ''; }
+    }
+    return r;
+  }
+  /** The record with the app's box (kind 'closure' | 'dnap'; nid: the dummy NAP's ID), marked; virt: only for working out the places. */
+  function cloPut(p, kind, nid, virt) {
+    const b = { ...(p.boq || {}) }, r = { ...p, boq: b }; delete b.cloNo;
+    if (kind === 'closure') { r.closure = true; r.closureId = ''; b.cloSt = 'New'; delete b.clo; delete b.cloAuto; if (!virt) { const sz = cloAutoSize(p.id); if (sz) { b.clo = sz; b.cloAuto = true; } b.cloApp = cloPrint(r, 'clo'); } return r; }
+    const two = !!(p.nap || p.napId), K = two ? ['nap2', 'nap2Id', 'nap2Type', 'nap2Sz', 'nap2St', 'nap2App', 'n2'] : ['nap', 'napId', 'napType', 'napSz', 'napSt', 'napApp', 'n1'];
+    r[K[0]] = true; r[K[1]] = nid || 'APP'; b[K[2]] = 'Dummy NAP'; b[K[3]] = '12C'; b[K[4]] = 'New'; if (two) r.nap = true; // (12C: the size the pole's form gives a dummy NAP)
+    if (!virt) b[K[5]] = cloPrint(r, K[6]); return r;
+  }
+  const cloNm = (id) => (points.find((p) => p.id === id) || {}).poleId || '(no ID)';
+  const cloPl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const cloNames = (L, max) => { const nm = L.map((x) => cloNm(x.id)), m = max || 12; return nm.length > m ? `${nm.slice(0, m).join(', ')} and ${nm.length - m} more` : nm.length > 1 ? `${nm.slice(0, -1).join(', ')} and ${nm[nm.length - 1]}` : nm[0] || ''; };
+  let cloMemo = null; const cloQuiet = new Set();
+  function cloSig(proj) {
+    const m = pmeta(proj);
+    return JSON.stringify([proj, plStyle().aclo.auto, svPurpose(proj), m.links || [], m.fibers || [], m.approval ? 1 : 0, S.plStyle || {}, S.exp || {}, pol(), alProj()]) + projPoints().map((p) => `${p.id}:${p.updated || ''}:${p.lat}:${p.lon}`).join('|');
+  }
+  /** What the open project needs: { proj, on, add: [{ id, kind, m, cab, cores, lim, n }], gone: [{ id, kind, slot }] (the app's untouched boxes no
+      longer needed; with the switch Off, all of them), app (how many the app's boxes are), over (what can't be met: { from, to, m, lim, lite, n, text }),
+      noType ([{ n }]: a RUN whose cable is not set), approved, key (the same need, the same places) }. Worked out once for the route as it is. */
+  function cloNeed() {
+    const proj = S.project, N = { proj, on: false, add: [], gone: [], app: 0, over: [], noType: [], approved: false, key: '' };
+    if (!proj || planB || pointsLost || isAcc()) return N;
+    let sig; try { sig = cloSig(proj); } catch (e) { return N; }
+    if (cloMemo && cloMemo.sig === sig) return cloMemo.N;
+    const on = cloOn(), P0 = points, rA = riserAutoIds, app = new Map(); let want = [], fin = null;
+    projPoints().forEach((p) => { const w = cloAppOf(p); if (w.clo || w.n1 || w.n2) app.set(p.id, w); });
+    try {
+      if (on) { // (the route as the user made it: the app's own boxes left out; each pass's boxes put on, until a pass adds none)
+        let cur = app.size ? P0.map((p) => (p.project === proj && app.has(p.id) ? cloStrip(p, app.get(p.id)) : p)) : P0;
+        for (let it = 0; it < 5; it++) {
+          points = cur; fin = cloPlaces(routeModel(), projPoints()); if (!fin.at.length) break;
+          want = want.concat(fin.at); const put = new Map(fin.at.map((x) => [x.id, x.kind]));
+          cur = cur.map((p) => (p.project === proj && put.has(p.id) ? cloPut(p, put.get(p.id), '', true) : p));
+        }
+      } else fin = cloPlaces(routeModel(), projPoints());
+    } catch (e) { LOG.warn('clo.need', errInfo(e)); } finally { points = P0; riserAutoIds = rA; }
+    const have = new Map(); app.forEach((w, id) => { if (w.clo) have.set(`${id}|closure`, { id, kind: 'closure', slot: 'clo' }); [['n1'], ['n2']].forEach(([k]) => { if (w[k]) have.set(have.has(`${id}|dnap`) ? `${id}|dnap2` : `${id}|dnap`, { id, kind: 'dnap', slot: k }); }); });
+    const wk = new Set(want.map((x) => `${x.id}|${x.kind}`));
+    N.on = on; N.app = have.size; N.approved = !!pmeta(proj).approval;
+    N.add = on ? want.filter((x) => !have.has(`${x.id}|${x.kind}`)).map((x) => ({ id: x.id, kind: x.kind, m: Math.round(x.m), cab: x.cab, cores: x.cores, lim: x.lim, n: x.n })) : [];
+    N.gone = [...have.entries()].filter(([k]) => !on || !wk.has(k)).map(([, v]) => v);
+    if (fin) { N.over = fin.over.map((x) => ({ ...x, m: Math.round(x.m), text: cloOverText(x, cloNm) })); N.noType = fin.rows.filter((x) => x.t === 'noType').map((x) => ({ n: x.n, text: cloNoTypeText(x) })); }
+    N.key = `${proj}|${N.add.map((x) => `${x.id}:${x.kind}`).sort().join(',')}|${N.gone.map((x) => `${x.id}:${x.slot}`).sort().join(',')}`;
+    cloMemo = { sig, N }; return N;
+  }
+  /** The ask, in one line: "This plan needs 2 hybrid closures (no more than 4 km of 12C cable between closures) at A and B and 4 dummy NAP boxes (no
+      more than 2 km of light cable between them) at C, D, E and F." (+ the app's boxes no longer needed). */
+  function cloText(N, o) {
+    const c = N.add.filter((x) => x.kind === 'closure'), d = N.add.filter((x) => x.kind === 'dnap'), parts = [];
+    if (c.length) parts.push(`${cloPl(c.length, 'hybrid closure', 'hybrid closures')} (no more than ${c[0].lim / 1000} km of ${[...new Set(c.map((x) => `${x.cores}C`))].join(' / ')} cable between closures) at ${cloNames(c)}`);
+    if (d.length) parts.push(`${cloPl(d.length, 'dummy NAP box', 'dummy NAP boxes')} (no more than ${d[0].lim / 1000} km of light cable between them) at ${cloNames(d)}`);
+    let t = parts.length ? `This ${N.approved ? 'approved ' : ''}plan needs ${parts.join(' and ')}.` : '';
+    if (N.on && N.gone.length && !(o && o.addOnly)) t += `${t ? ' ' : ''}${N.gone.length === 1 ? `1 ${N.gone[0].kind === 'dnap' ? 'dummy NAP box' : 'hybrid closure'} the app added is no longer needed (at ${cloNm(N.gone[0].id)})` : `${N.gone.length} boxes the app added are no longer needed (at ${cloNames(N.gone)})`}.`;
+    return t;
+  }
+  /** The button's words: "Add 2 closures", "Add 4 dummy NAPs", "Add 2 closures · 4 dummy NAPs" ('' when nothing is needed). */
+  const cloBtnLabel = (N) => { if (!N || !N.on || !N.add.length) return ''; const c = N.add.filter((x) => x.kind === 'closure').length, d = N.add.length - c; return `Add ${[c ? cloPl(c, 'closure', 'closures') : '', d ? cloPl(d, 'dummy NAP', 'dummy NAPs') : ''].filter(Boolean).join(' · ')}`; };
+  const cloCounts = (L) => ({ clo: L.filter((x) => x.kind === 'closure').length, dn: L.filter((x) => x.kind !== 'closure').length });
+  /** Every untouched box of the app's in the open project: [{ id, kind, slot }]. */
+  const cloAppAll = () => { const o = []; projPoints().forEach((p) => { const w = cloAppOf(p); if (w.clo) o.push({ id: p.id, kind: 'closure', slot: 'clo' }); if (w.n1) o.push({ id: p.id, kind: 'dnap', slot: 'n1' }); if (w.n2) o.push({ id: p.id, kind: 'dnap', slot: 'n2' }); }); return o; };
+  let cloStep = null; const cloSteps = new Map(); // (the last Add them / Remove: { id, proj, how, n, before, after })
+  /** Add them (how 'add': N.add), Remove (how 'gone': N.gone; 'off': every box of the app's): written as one step, with Undo. Returns how many. */
+  async function cloApply(N, how, o) {
+    o = o || {}; const proj = S.project; if (!proj || !N || N.proj !== proj) return 0;
+    const L = how === 'add' ? N.add : how === 'off' ? cloAppAll() : N.gone; if (!L.length) return 0;
+    const now = new Date().toISOString(), by = new Map(points.map((p) => [p.id, p])), next = new Map(), given = [], R = how === 'add' ? routeModel() : null;
+    for (const x of L) {
+      const p0 = next.get(x.id) || by.get(x.id); if (!p0 || p0.project !== proj) continue;
+      let nid = ''; if (how === 'add' && x.kind === 'dnap') { nid = dummyNapIdFor(x.id, given.concat([p0.napId, p0.nap2Id].filter(Boolean)), R); given.push(nid); }
+      const r = how === 'add' ? cloPut(p0, x.kind, nid) : cloStrip(p0, { [x.slot]: true });
+      next.set(x.id, { ...r, updated: now, updatedBy: byLine() });
+    }
+    if (!next.size) return 0;
+    const before = [...next.keys()].map((id) => JSON.parse(JSON.stringify(by.get(id)))), done = [];
+    try { for (const [id, r] of next) { await dbPut('points', r); done.push(id); const i = points.findIndex((q) => q.id === id); if (i >= 0) points[i] = r; } }
+    catch (e) {
+      LOG.warn('clo.write', errInfo(e)); for (const id of done) { const r0 = before.find((r) => r.id === id); try { await dbPut('points', r0); const i = points.findIndex((q) => q.id === id); if (i >= 0) points[i] = r0; } catch (e2) { /* (as far as it went) */ } }
+      toast('Not saved: the boxes could not be written. Try again', 4000); return 0;
+    }
+    changedAfterApproval(proj, 'record'); cloMemo = null;
+    const ct = cloCounts(L), step = { id: uid(), proj, how, n: next.size, ct, before: how === 'add' ? before.map((r) => ({ ...r, boq: { ...(r.boq || {}), cloNo: 'Yes' } })) : before, after: [...next.values()].map((r) => JSON.parse(JSON.stringify(r))), names: L.map((x) => x.id) };
+    cloStep = step; cloSteps.set(step.id, step); routeUndo.push({ clo: step.id }); if (drw && drw.project === proj) drwUndoPush('Automatic closures', step.before);
+    if (splNow && splNow.name === proj) splNow.wrote = true;
+    LOG.info('clo.write', { how, closures: ct.clo, dummyNaps: ct.dn, approved: !!N.approved });
+    const what = [ct.clo ? cloPl(ct.clo, 'hybrid closure', 'hybrid closures') : '', ct.dn ? cloPl(ct.dn, 'dummy NAP box', 'dummy NAP boxes') : ''].filter(Boolean).join(' and ');
+    const msg = how === 'add' ? `Added ${what} at ${cloNames(L)} (Plan style › Automatic closures). One Undo step.` : `Taken off: ${what} the app added${how === 'off' ? '' : ', no longer needed'} (at ${cloNames(L)}).`;
+    cloQuiet.delete(N.key); cloAfter(); if (!o.quiet) cloBarDone(msg, step);
+    return next.size;
+  }
+  /** Undo of Add them (it ticks No closure on those poles: the next ask takes the poles before and names them) or of a Remove. */
+  async function cloUndo(sid, quiet) {
+    const step = cloSteps.get(sid); if (!step || step.proj !== S.project) return false; cloSteps.delete(sid); if (cloStep === step) cloStep = null;
+    try { for (const r of step.before) { await dbPut('points', r); const i = points.findIndex((q) => q.id === r.id); if (i >= 0) points[i] = r; } } catch (e) { toast('Could not undo: try again', 3000); return false; }
+    for (let k = routeUndo.length - 1; k >= 0; k--) if (routeUndo[k] && routeUndo[k].clo === sid) routeUndo.splice(k, 1);
+    for (let k = drwUndoStack.length - 1; k >= 0; k--) if (drwUndoStack[k] && drwUndoStack[k].recs === step.before) drwUndoStack.splice(k, 1);
+    if (splNow && splNow.name === step.proj) splNow.wrote = true;
+    changedAfterApproval(step.proj, 'record'); cloMemo = null; LOG.info('clo.undo', { how: step.how, n: step.n });
+    cloAfter(); const N = cloNeed();
+    if (!quiet) cloBarDone(step.how === 'add' ? `Undone: taken off, and No closure ticked at ${step.names.map(cloNm).join(', ')}${N.add.length ? `. Needed now at ${cloNames(N.add)}` : ''}` : 'Undone: the boxes are back', null);
+    return true;
+  }
+  /** Redo (the Splicing details' own Redo): the step's records as Add them wrote them. */
+  async function cloRedo(step) {
+    if (!step || step.proj !== S.project) return false;
+    for (const r of step.after) { await dbPut('points', r); const i = points.findIndex((q) => q.id === r.id); if (i >= 0) points[i] = r; }
+    cloSteps.set(step.id, step); changedAfterApproval(step.proj, 'record'); cloMemo = null; cloAfter(); return true;
+  }
+  /** After a write: the map, the Route bar, the Drawing (its plan made again, where it was) and the bar. */
+  function cloAfter() {
+    try { renderPoles(); } catch (e) { LOG.warn('clo.after', errInfo(e)); }
+    if (drw && drw.project === S.project && !$('drawing').hidden && !splNow) { try { drwRecsShow(); } catch (e) { LOG.warn('clo.after', errInfo(e)); } }
+    cloDrawNote();
+  }
+  /* ---- the bar: the ask (Add them / Not now), what was done (Undo) ---- */
+  let cloBarMode = '', cloBarT = 0, cloBarProj = null;
+  function cloBarShow(text, acts, mode, ms) {
+    $('cloBarText').textContent = text; $('cloBarActs').innerHTML = acts.map((a) => `<button type="button" data-clo="${a[0]}"${a[2] ? ' class="primary"' : ''}${a[3] ? ` data-step="${hEsc(a[3])}"` : ''}>${hEsc(a[1])}</button>`).join('');
+    $('cloBar').hidden = false; cloBarMode = mode; cloBarProj = S.project; clearTimeout(cloBarT); if (ms) cloBarT = setTimeout(() => cloBarHide(mode), ms);
+  }
+  function cloBarHide(mode) { if (mode && cloBarMode !== mode) return; $('cloBar').hidden = true; cloBarMode = ''; clearTimeout(cloBarT); }
+  function cloBarAsk(N, mode) {
+    if (mode === 'off') { cloBarShow(`Automatic closures off: the ${cloPl(N.gone.length, 'box', 'boxes')} the app added stay${N.gone.length === 1 ? 's' : ''} on the plan until you take ${N.gone.length === 1 ? 'it' : 'them'} off.`, [['keep', 'Keep'], ['off', `Remove ${N.gone.length === 1 ? 'it' : 'them'}`, true]], 'off', 15000); return; }
+    const acts = [['no', 'Not now']]; if (N.gone.length) acts.push(['gone', `Remove ${N.gone.length === 1 ? 'it' : 'them'}`, !N.add.length]); if (N.add.length) acts.push(['add', `Add them${N.approved ? ' (this ends the approval)' : ''}`, true]);
+    cloBarShow(cloText(N), acts, 'ask', 0); LOG.info('clo.ask', { ...cloCounts(N.add), gone: N.gone.length, approved: !!N.approved });
+  }
+  function cloBarDone(msg, step) { cloBarShow(msg, step ? [['undo', 'Undo', false, step.id], ['ok', 'OK']] : [['ok', 'OK']], 'done', 9000); } // (the toast with Undo; the app log has the counts: clo.write)
+  /* ---- when it asks by itself: after a change (why: 'route', 'record', 'on', 'off'); never over a form, a question, a cable being drawn or the Splicing details ---- */
+  let cloKickT = 0, cloWhy = '';
+  function cloKick(why) {
+    if (!S.project || pointsLost) return; if (why === 'route' || why === 'on') cloQuiet.clear();
+    cloWhy = why || cloWhy; clearTimeout(cloKickT); cloKickT = setTimeout(cloAskNow, 700);
+  }
+  function cloAskNow() {
+    cloKickT = 0; if (!S.project) return;
+    if (ed || !$('askBox').hidden || fibAdd != null || rtConf || rtDraft || rtGrab || splNow || stack.includes('spliceSheet')) { cloKickT = setTimeout(cloAskNow, 1000); return; } // (the form closed, the cable finished: then)
+    const why = cloWhy; cloWhy = ''; let N; try { N = cloNeed(); } catch (e) { LOG.warn('clo.need', errInfo(e)); return; }
+    if (why === 'off') { if (!N.on && N.gone.length) cloBarAsk(N, 'off'); else cloBarHide('ask'); return; }
+    cloBarHide('off');
+    if (!N.on || (!N.add.length && !N.gone.length) || cloQuiet.has(N.key)) { cloBarHide('ask'); return; }
+    cloBarAsk(N, 'ask');
+  }
+  /** Before the Drawing, the Splicing details and the exports: the same ask as a question (Not now goes on). Never stops what was asked for. */
+  function cloGate(what) { // (true at once when nothing is asked: what follows goes on in the same tap)
+    let N; try { N = cloNeed(); } catch (e) { return true; }
+    if (!N.on || !N.add.length || cloQuiet.has(N.key)) return true;
+    return cloDialog(N, what);
+  }
+  /** The ask as a question (the button, or before an export): Add them / Not now. */
+  async function cloDialog(N, what) {
+    N = N || cloNeed(); if (!N.on || !N.add.length) return true; cloBarHide('ask');
+    LOG.info('clo.ask', { what: what || 'button', ...cloCounts(N.add), approved: !!N.approved });
+    const v = await ask('Automatic closures', `${cloText(N, { addOnly: true })} (Plan style › Automatic closures: as the PMI counts the cable, with its allowance and loops.)`, [{ label: 'Not now', value: 'no' }, { label: `Add them${N.approved ? ' (this ends the approval)' : ''}`, value: 'add', primary: true }]);
+    if (v === 'add') await cloApply(N, 'add'); else cloQuiet.add(N.key);
+    return true;
+  }
+  async function cloAct(v, el) {
+    const N = cloNeed();
+    if (v === 'need') { await cloDialog(N, 'button'); return; }
+    if (v === 'add') { cloBarHide('ask'); await cloApply(N, 'add'); return; }
+    if (v === 'gone') { cloBarHide('ask'); await cloApply(N, 'gone'); return; }
+    if (v === 'off') { cloBarHide('off'); await cloApply(N, 'off'); return; }
+    if (v === 'no') { cloQuiet.add(N.key); cloBarHide('ask'); LOG.info('clo.notnow', cloCounts(N.add)); return; }
+    if (v === 'keep') { cloBarHide('off'); return; }
+    if (v === 'undo') { cloBarHide('done'); await cloUndo((el && el.dataset.step) || (cloStep && cloStep.id)); return; }
+    cloBarHide();
+  }
+  document.addEventListener('click', (e) => { const b = e.target && e.target.closest ? e.target.closest('[data-clo]') : null; if (!b || b.disabled) return; e.preventDefault(); e.stopPropagation(); cloAct(b.dataset.clo, b).catch((x) => LOG.warn('clo.act', errInfo(x))); }, true);
+  /** The Drawing's line: what the plan needs (its button), what can't be met; with the switch Off, what can't be met only. */
+  function cloDrawNote() {
+    const el = $('drawCloNote'); if (!el) return; if (!drw || drw.project !== S.project || isAcc() || svPurpose() !== 'As-plan') { el.hidden = true; return; }
+    let N; try { N = cloNeed(); } catch (e) { el.hidden = true; return; }
+    const lbl = cloBtnLabel(N), t = [];
+    if (lbl) t.push(`Automatic closures: ${cloText(N, { addOnly: true })}`);
+    if (N.over.length) t.push(`Can't be met: ${N.over.map((x) => x.text).join(' · ')}.`);
+    if (N.noType.length) t.push(N.noType.map((x) => x.text).join(' · ') + '.');
+    $('drawCloNoteT').textContent = t.join(' '); $('drawCloNeed').textContent = lbl; $('drawCloNeed').hidden = !lbl; el.hidden = !t.length;
+  }
+  /** The notes of the BOQ and the plan: the boxes the app added, what is still needed and not added, what can't be met. */
+  function cloNotes() {
+    const out = []; if (isAcc() || svPurpose() !== 'As-plan') return out; let N; try { N = cloNeed(); } catch (e) { return out; }
+    const A = cloAppAll(), ct = cloCounts(A), rule = 'no more than 2 km of light cable between dummy NAP boxes, 4 km of any other new cable between hybrid closures, as the PMI counts it';
+    if (A.length) out.push({ t: `Closures: ${[ct.clo ? cloPl(ct.clo, 'hybrid closure', 'hybrid closures') : '', ct.dn ? cloPl(ct.dn, 'dummy NAP box', 'dummy NAP boxes') : ''].filter(Boolean).join(' and ')} added by the app at ${cloNames(A, 60)} (Plan style › Automatic closures: ${rule}). To keep one off a pole, open the pole and tap No closure: the spacing then takes another pole.`, tone: 'info', pdf: `Closures: ${A.length} added by the app.` });
+    if (N.on && N.add.length) out.push({ t: `Still needed, not added: ${cloText(N, { addOnly: true }).replace(/^This (approved )?plan needs /, '')}`, tone: 'bad', pdf: `Closures still needed, not added: ${N.add.length}.` });
+    if (N.over.length) out.push({ t: `Closure spacing that can't be met: ${N.over.map((x) => x.text).join(' · ')}.`, tone: 'bad', pdf: `Closure spacing that can't be met: ${N.over.length}.` });
+    return out;
+  }
+  /** The stretches along each new cable as the PMI counts them, between its closures and dummy NAP boxes (the hook for the tests and the report). */
+  function cloStretches() {
+    const P = cloPlaces(routeModel(), projPoints(), { chains: true });
+    return (P.chains || []).map((c) => { const L = (s, k) => { let t = 0; for (let i = s; i < k; i++) t += +c.seg[i] || 0; for (let i = s === 0 ? 0 : s + 1; i <= k; i++) t += +c.loop[i] || 0; return t; };
+      const cuts = [0]; for (let k = 1; k < c.ids.length - 1; k++) if (c.joint(c.ids[k])) cuts.push(k); cuts.push(c.ids.length - 1);
+      return { n: c.n, cab: c.cab, lim: c.lim, total: Math.round(L(0, c.ids.length - 1)), boxes: cuts.slice(1, -1).map((k) => cloNm(c.ids[k])), stretches: cuts.slice(1).map((k, i) => ({ from: cloNm(c.ids[cuts[i]]), to: cloNm(c.ids[k]), m: Math.round(L(cuts[i], k)) })) }; });
+  }
+  /** What of a record bears on the closures along the cables (the form's Save asks again when it changed). */
+  const cloRel = (r) => (r ? JSON.stringify([Math.round((+r.lat || 0) * 1e6), Math.round((+r.lon || 0) * 1e6), !!r.closure, r.closureId || '', !!r.nap, r.napId || '', !!r.nap2, r.nap2Id || '', ...['napType', 'nap2Type', 'napSt', 'nap2St', 'cloSt', 'cloNo'].map((k) => (r.boq || {})[k] || ''), elemOf(r)]) : '');
+  /** (A5) The record form saved: the app's boxes still as it wrote them keep their mark (the form keeps no mark, nor the size the app's); one taken off
+      ticks No closure on the pole (when the pole has no closure left); one changed is the user's. */
+  function cloFormMarks(p, rec) {
+    if (!p || !rec) return; const was = cloAppOf(p); if (!(was.clo || was.n1 || was.n2)) return;
+    const b0 = p.boq || {}, b = rec.boq = { ...(rec.boq || {}) }; let off = false;
+    if (was.clo && rec.closure && b0.cloAuto && ed && ed.boq && ed.boq.cloAuto && b.clo === ed.boq.clo) b.cloAuto = true;
+    for (const k of ['clo', 'n1', 'n2']) { if (!was[k]) continue; const mk = CLO_MARK[k]; if (cloPrint(rec, k) === b0[mk]) b[mk] = b0[mk]; else { delete b[mk]; if (k === 'clo' ? !rec.closure : k === 'n1' ? !rec.nap : !rec.nap2) off = true; } }
+    if (off && !rec.closure) b.cloNo = 'Yes';
+  }
+  /** (A5) Splicing work saved at one of the app's boxes: the box is the user's from then on (its mark taken off). */
+  function cloSplTouched(name, old, nw) {
+    if (name !== S.project) return; const ids = new Set(); projPoints().forEach((p) => { if (cloAppAny(p)) ids.add(String(p.id)); }); if (!ids.size) return;
+    const refs = (x) => { const m = new Map(); const walk = (o, path, d) => { if (!o || typeof o !== 'object' || Array.isArray(o) || d > 3) return; for (const [k, v] of Object.entries(o)) { const hit = String(k).split(/[:|,>]/).filter((t) => ids.has(t)); if (hit.length) hit.forEach((t) => m.set(t, `${m.get(t) || ''}${path}.${k}=${JSON.stringify(v)};`)); else walk(v, `${path}.${k}`, d + 1); } }; walk(x && { A: x.A, D: x.D, E: x.E }, '', 0); return m; };
+    const a = refs(old), b = refs(nw), mine = [...ids].filter((id) => (a.get(id) || '') !== (b.get(id) || '')); if (!mine.length) return;
+    (async () => { for (const id of mine) { const p = points.find((q) => String(q.id) === id); if (!p) continue; const bq = { ...(p.boq || {}) }; Object.values(CLO_MARK).forEach((k) => delete bq[k]); const r = { ...p, boq: bq }; await dbPut('points', r); const i = points.indexOf(p); if (i >= 0) points[i] = r; } cloMemo = null; LOG.info('clo.mine', { n: mine.length, why: 'splice' }); })().catch((e) => LOG.warn('clo.mine', errInfo(e)));
+  }
+  /** The Splicing details' bridge: what the plan needs ({ on, label, text, over: [fids where no box can go] }) and Add them (act: 'add' asks first; 'undo'; 'redo'). */
+  function cloForPage() {
+    let N; try { N = cloNeed(); } catch (e) { return null; } const F = fibers();
+    const fidsOf = (L) => [...new Set(L.map((x) => { const f = F.find((g) => g.n === x.n); return f ? fidOf(f) : ''; }).filter(Boolean))];
+    return { on: N.on, label: cloBtnLabel(N), text: N.on && N.add.length ? cloText(N, { addOnly: true }) : '', over: fidsOf(N.over), approved: N.approved };
+  }
+  async function cloFromPage(v) {
+    const act = v && v.act, name = splNow && splNow.name; if (!name || name !== S.project) return { ok: false, msg: 'The splicing details are not open' };
+    const lk = cefLockText(name); if (lk) return { ok: false, msg: String(lk) };
+    if (act === 'undo') { const st = cloSteps.get(String(v.step || '')); const ok = st ? await cloUndo(st.id, true) : false; return ok ? { ok: true, project: spliceData(name), back: { act: 'redo', step: st } } : { ok: false, msg: 'Nothing to undo' }; }
+    if (act === 'redo') { const st = v.step && typeof v.step === 'object' ? v.step : null; const ok = st ? await cloRedo(st) : false; return ok ? { ok: true, project: spliceData(name), back: { act: 'undo', step: st.id } } : { ok: false, msg: 'Nothing to redo' }; }
+    const N = cloNeed(); if (!N.on || !N.add.length) return { ok: false, msg: 'Nothing is needed now' };
+    LOG.info('clo.ask', { what: 'splice', ...cloCounts(N.add), approved: !!N.approved });
+    const yes = await ask('Automatic closures', `${cloText(N, { addOnly: true })} (Plan style › Automatic closures: as the PMI counts the cable, with its allowance and loops.)`, [{ label: 'Not now', value: false }, { label: `Add them${N.approved ? ' (this ends the approval)' : ''}`, value: true, primary: true }]);
+    if (!yes) { cloQuiet.add(N.key); return { ok: false, cancelled: true }; }
+    const n = await cloApply(N, 'add', { quiet: true }); if (!n || !cloStep) return { ok: false, msg: 'Not saved: try again' };
+    return { ok: true, project: spliceData(name), back: { act: 'undo', step: cloStep.id }, n };
+  }
   let projSeen = null;
   /** v2.42.24: once each time a project is opened (at the start, switched to, made or imported): an older project's spans on no cable
       become cables (once), and its new closures with no size take the size of their largest cable. */
@@ -9186,7 +9550,7 @@
     const i = points.findIndex((x) => x.id === id); if (i < 0) return false; const p = points[i];
     const prev = JSON.parse(JSON.stringify(p)), b0 = p.boq || {}, sz = !b0.clo && b0.cloSt !== 'Existing' ? cloAutoSize(id) : '', rec = { ...p, closure: true, boq: { ...b0, cloSt: b0.cloSt || 'New', ...(sz ? { clo: sz, cloAuto: true } : {}) }, updated: new Date().toISOString() }; // (v2.42.24: the size of its largest cable)
     try { await dbPut('points', rec); } catch (e) { toast('The closure could not be saved: try again', 3500); return false; }
-    points[points.indexOf(p)] = rec; changedAfterApproval(rec.project, 'record'); routeUndo.push({ rec: prev }); rtAskedAt(id);
+    points[points.indexOf(p)] = rec; changedAfterApproval(rec.project, 'record'); routeUndo.push({ rec: prev }); rtAskedAt(id); cloKick('record');
     renderPoles(); toast(`Closure added at ${rec.poleId || '(no ID)'} (new${rec.boq.clo ? `, ${rec.boq.clo}: its largest cable's` : ''}): set its ID in ${elemOf(rec) === 'Pole' ? 'the pole\'s' : 'its'} record${rec.boq.cloAuto ? '; its size follows the cables until you choose one' : ''}`, 5000); return true;
   }
   /** Take the point off the fiber (the cable passes it): its neighbours on the fiber linked directly; the spans to it that no
@@ -9683,8 +10047,9 @@
   svPegInit($('drawPeg'), (x, y) => { const t = document.elementFromPoint(x, y), cv = $('drawCanvas'); if (t !== cv || !drw || !drw.view) return null; const r = cv.getBoundingClientRect(); return RT_DRW.ll(L.point(x - r.left, y - r.top)); });
   async function rtUndo() {
     if (!routeUndo.length || rtDraft || rtConf || rtGrab) return; const u = routeUndo.pop(); rtPend = [];
-    if (u && u.rec) { try { await dbPut('points', u.rec); const i = points.findIndex((x) => x.id === u.rec.id); if (i >= 0) points[i] = u.rec; rtAskedOff(u.rec.id); } catch (e) { toast('Could not undo the closure', 3000); } }
+    if (u && u.rec) { try { await dbPut('points', u.rec); const i = points.findIndex((x) => x.id === u.rec.id); if (i >= 0) points[i] = u.rec; rtAskedOff(u.rec.id); cloKick('record'); } catch (e) { toast('Could not undo the closure', 3000); } }
     else if (u && u.add) { try { await drwSiteUnadd(u.add); } catch (e) { toast('Could not undo: try again', 3000); } } // beta 6.7: a tower, OLT or ODC placed on the Drawing (beta 6.8: or a proposed pole)
+    else if (u && u.clo) { await cloUndo(u.clo); } // ((beta 7.59) Add them, or Remove, of Automatic closures
     else if (u && u.del) { try { await rtUndel(u.del); } catch (e) { toast('Could not undo: try again', 3000); } } // beta 6.8: a record deleted in Route
     else if (Array.isArray(u)) setLinks(u); else setRoute(u.l, u.f);
     if (fibAdd != null && !fibers().some((f) => f.n === fibAdd)) { fibAdd = null; fibSel = null; }
@@ -9714,7 +10079,7 @@
     const i = points.findIndex((x) => x.id === id); if (i < 0) return false; const p = points[i];
     const prev = JSON.parse(JSON.stringify(p)), rec = { ...p, nap: true, boq: { ...(p.boq || {}), napType: 'Dummy NAP', napSt: (p.boq || {}).napSt || 'New' }, updated: new Date().toISOString() };
     try { await dbPut('points', rec); } catch (e) { toast('The dummy NAP could not be saved: try again', 3500); return false; }
-    points[points.indexOf(p)] = rec; changedAfterApproval(rec.project, 'record'); routeUndo.push({ rec: prev }); rtAskedAt(id);
+    points[points.indexOf(p)] = rec; changedAfterApproval(rec.project, 'record'); routeUndo.push({ rec: prev }); rtAskedAt(id); cloKick('record');
     renderPoles(); toast(`Dummy NAP added at ${rec.poleId || '(no ID)'} (new): set its ID and size in the pole's record`, 4500); return true;
   }
   function rtFit() { // ⛶ the whole route above the bar
@@ -9775,7 +10140,7 @@
         const stats = R && R.spans.length ? `${R.spans.length} span${R.spans.length === 1 ? '' : 's'} · ${fmtLen(R.total)}${R.cableTotal > R.total + 0.05 ? ` · cable ${fmtLen(R.cableTotal)}` : ''}` : all.length ? `${all.length} cable${all.length === 1 ? '' : 's'}` : 'No cable yet';
         const pin = '<button class="ib pinadd" type="button" data-rt="site" id="rtDrwSite" aria-label="Add Pin: pick what it is (as the map\'s Add Pin), then tap the Drawing where it goes. Hold a site, ODC, pull-off or cross-over to move it" title="Add Pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.8-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 15.2 12 21 12 21Z"/><path d="M12 6.8v6M9 9.8h6"/></svg></button>'; // beta 6.7: on the Drawing (beta 6.8: + a proposed pole; beta 6.9: + a pull-off or cross-over; (beta 7.9, Add Pin): the map's list; (stage 36, item 128) in the first row, its words in its label)
         h += `<div class="rt-row"><button class="ib primary rt-new" type="button" data-rt="newcab" id="rtNewCab" aria-label="New cable: pick its type, then draw it or follow the capture order">＋ New cable</button><button class="ib" type="button" data-rt="tools" id="rtCables" aria-label="The list of cables (${all.length}): Continue, type, Details, Delete; and more">Cables · ${all.length}</button>${drwEd ? (rtPairs ? '' : pin) : '<button class="ib" type="button" data-rt="xc" id="rtXcNew" aria-label="Draw an existing cable along the road (for reference; no poles needed)">＋ Existing</button>'}<span class="rt-sp"></span><button class="ib primary" type="button" id="rtDone">Done</button></div>`
-          + `<div class="rt-row">${seg}<div class="rt-meta grow" id="rtLive">${rtPairs ? '<b>Linking two poles without a cable:</b> tap a pole, then the next' : stats}</div>${pen && !rtPairs ? snapB : ''}${undoB}</div>`; // v2.42.24: one way to start a cable; the list of cables ((stage 36, item 128) the totals, not a tip)
+          + `<div class="rt-row">${seg}<div class="rt-meta grow" id="rtLive">${rtPairs ? '<b>Linking two poles without a cable:</b> tap a pole, then the next' : stats}</div>${(() => { const l = rtPairs ? '' : cloBtnLabel(cloNeed()); return l ? `<button class="ib clone" type="button" data-clo="need" id="rtCloNeed" aria-label="${hEsc(`${l}: what the plan needs (Plan style › Automatic closures)`)}">${hEsc(l)}</button>` : ''; })()}${pen && !rtPairs ? snapB : ''}${undoB}</div>`; // ((beta 7.59) the button, only while a stretch needs a box) v2.42.24: one way to start a cable; the list of cables ((stage 36, item 128) the totals, not a tip)
         if (!rtPairs) h += rtListHtml(R, all, LG, GP, by); // (stage 36, item 128) what is drawn, listed
       }
     }
@@ -12009,7 +12374,7 @@
     if (!ed) return;
     $('poleId').value = NPT; ed.idTouched = true; ed.idRead = null; checkDup(); checkFormat();
     if (ed.acc && visitStage() !== 'FAT' && canRecord() && !ed.defs.some((d) => /no pole tag|pole id not visible/i.test(d.item))) {
-      const item = (pol().defects.Pole || []).find((x) => /no pole tag|pole id not visible/i.test(x));
+      const item = (defChecklist().Pole || []).find((x) => /no pole tag|pole id not visible/i.test(x));
       if (item) { startDefDraft(false); defDraft.cat = 'Pole'; defDraft.items = new Set([item]); renderDefPanel(); toast('No pole tag: that defect is ticked below. Choose how serious it is, then Save adds it.', 4500); return; }
     }
     toast('Saved as NPT (no pole tag)', 2000);
@@ -13032,6 +13397,7 @@
       const cab = dn ? cableAt(ed.id) : '';
       $('napHint').hidden = !(dn && cab && !isLight(cab)); $('napHint').textContent = dn && cab && !isLight(cab) ? `A dummy NAP is for the 12C light cable: this pole is on ${(CAB[cab] || {}).short || cab}.` : '';
     }
+    { const w = cloAppOf(points.find((x) => x.id === ed.id)); $('cloAppHint').hidden = !(w.clo && ed.closure); $('napAppHint').hidden = !(w.n1 && ed.nap); $('nap2AppHint').hidden = !(w.n2 && ed.nap && ed.nap2); } // ((beta 7.59) Added by the app (Plan style › Automatic closures))
     if (on && ed.closure) { if (!b.cloSt) b.cloSt = 'New'; if (!ro) cloPre(b); fill('cloSzSel', boqList('clo') || BOQ_OPT.clo, b.clo || '', '— size —'); cloMark('cloSzSel', b); $('cloStSel').value = b.cloSt; $('cloStSel').disabled = ro; } // (v2.42.24: a new closure's size is its largest cable's until chosen)
     // v2.42: a second box on the pole (e.g. an LCP 1:4 with a NAP 1:16): the other kind is offered first
     $('nap2Add').hidden = !(on && ed.nap && !ed.nap2) || ro; $('nap2Row').hidden = !(pole && ed.nap && ed.nap2); $('nap2Row').querySelector('.attsel').hidden = !on;
@@ -13050,16 +13416,17 @@
   function cableAt(id) { const R = routeModel(), s = R.spans.find((x) => x.ia === id || x.ib === id); return s ? s.cable || '' : ''; }
   /** v2.41: a dummy NAP's ID: PLA ID_Cxx_Dyy: xx the 12C light cable leg the pole is on (its run of the route, counted from the homing),
       yy the next number on that leg. */
-  function dummyNapId(second) {
-    if (!ed) return '';
+  /** (beta 7.59) A dummy NAP's ID for a pole, with or without its form open: PLA ID_Cxx_Dyy (xx: the light cable leg the pole is on, from the homing;
+      yy: the next number on that leg). extra: IDs given already (the pole's other box, the ones Add them gives before it). */
+  function dummyNapIdFor(id, extra, R) {
     const pla = String(sfMeta(siteFieldsOf()).plaId || pmeta().plaId || '').replace(/\s+/g, '').toUpperCase() || 'PLA';
-    const R = routeModel(), legs = C.routeChains(R.spans).filter((ch) => isLight(ch.cable));
-    let leg = legs.findIndex((ch) => ch.spans.some((sp) => sp.ia === ed.id || sp.ib === ed.id)) + 1; if (leg < 1) leg = 1;
-    const tag = `${pla}_C${String(leg).padStart(2, '0')}_D`, ids = projPoints().filter((p) => p.id !== ed.id).flatMap((p) => [p.napId, p.nap2Id]).filter((x) => x && x.startsWith(tag));
-    if (second) { const v = $('napId').value.trim().toUpperCase(); if (v.startsWith(tag)) ids.push(v); } // (v2.42: the second box after the first)
-    const used = ids.map((x) => parseInt(x.slice(tag.length), 10) || 0);
+    R = R || routeModel(); const legs = C.routeChains(R.spans).filter((ch) => isLight(ch.cable));
+    let leg = legs.findIndex((ch) => ch.spans.some((sp) => sp.ia === id || sp.ib === id)) + 1; if (leg < 1) leg = 1;
+    const tag = `${pla}_C${String(leg).padStart(2, '0')}_D`, ids = projPoints().filter((p) => p.id !== id).flatMap((p) => [p.napId, p.nap2Id]).concat(extra || []).filter((x) => x && String(x).startsWith(tag));
+    const used = ids.map((x) => parseInt(String(x).slice(tag.length), 10) || 0);
     return `${tag}${String((used.length ? Math.max(...used) : 0) + 1).padStart(2, '0')}`;
   }
+  function dummyNapId(second) { return ed ? dummyNapIdFor(ed.id, second ? [$('napId').value.trim().toUpperCase()] : []) : ''; } // (v2.42: the second box after the first)
   $('napTypeSel').addEventListener('change', () => { if (!ed) return; ed.boq.napType = $('napTypeSel').value; ed.boqTouched = true; const dn = isDummy(); renderAttach(); if (dn && !$('napId').value.trim()) $('napId').value = dummyNapId(); renderAttach(); renderEdSym(); renderBoq(); });
   $('napSzSel').addEventListener('change', () => { if (!ed) return; if ($('napSzSel').value) ed.boq.napSz = $('napSzSel').value; else delete ed.boq.napSz; ed.boqTouched = true; });
   $('napStSel').addEventListener('change', () => { if (!ed) return; ed.boq.napSt = $('napStSel').value; ed.boqTouched = true; });
@@ -13780,7 +14147,7 @@
     const cbox = $('defCatSel'); cbox.innerHTML = '';
     cats.forEach((c) => cbox.add(new Option(c, c, false, c === defDraft.cat)));
     const ibox = $('defItems'); ibox.innerHTML = '';
-    const items = pol().defects[defDraft.cat] || [];
+    const items = [...new Set([...(defChecklist()[defDraft.cat] || []), ...defDraft.items])]; // ((beta 7.59, lists) a defect ticked before and no longer on the checklist stays, ticked)
     if (!items.length) ibox.innerHTML = '<p class="hint" style="margin:0;padding:8px 12px">No checklist items for this category — describe the defect in notes.</p>';
     items.forEach((it) => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'chip small'; b.textContent = it;
@@ -14063,6 +14430,7 @@
         siteKind: ed.element === 'Site' ? (ed.siteKind === 'OLT' ? 'OLT' : 'Tower') : '', // v2.37
       });
       recTypeP(rec, p); // ((beta 7.57, C5) a custom type's prefix kept with the pole
+      cloFormMarks(p, rec); // ((beta 7.59) Automatic closures: the app's boxes as written keep their mark; one taken off: No closure on the pole
       if (xcOn) rec.xcOn = xcOn.id; else if (rec.xcOn && (ed.mapPin || ed.dragged)) delete rec.xcOn; // (stage 11, existing cable) the record remembers the existing cable it sits on (moved off it: no longer)
       if (!rec.color) delete rec.color; if (!rec.siteKind) delete rec.siteKind; if (rec.gpsAge == null) delete rec.gpsAge; if (rec.gpsRef == null) delete rec.gpsRef;
       if (ed.riserDetSet) { const o = riserOk(ed.riserDet); if (o && rec.element === 'Pole') rec.riserDet = o; else delete rec.riserDet; } // ((stage 11, riser detail) as set in the form; its record's otherwise, kept as it was)
@@ -14098,6 +14466,7 @@
       await saveRecord(rec, photos); // photo and record together, or neither
       if (dirty0) changedAfterApproval(rec.project, 'record'); // v2.42.5: a change after the approval cancels it (a Save with no change does not)
       if (!p) points.push(rec); else points[points.indexOf(p)] = rec;
+      if (p && cloRel(p) !== cloRel(rec)) cloKick('record'); // ((beta 7.59) a closure, dummy NAP or No closure changed, the pole moved: Automatic closures asks once the form is closed)
       if ((rec.element || 'Pole') === 'Pole') noteOwnUse(p && p.boq, rec.boq, rec.id); // v2.43.0: the owner lists in this user's order
       if (p && p.origPid && !rec.origPid) deletePhotosIfUnused([p.origPid], new Set()).catch(() => {}); // marks removed or a new photo
       if ((ed.removed || []).length) deletePhotosIfUnused(ed.removed.slice(), new Set()).catch(() => {}); // beta 3.5: the photos removed from the pin
@@ -14707,7 +15076,7 @@
     return `${PURPOSE_LABEL[k]} · ${n} element${n === 1 ? '' : 's'} · ${open} open`;
   }
   function renderProjects() {
-    renderWorkflow();
+    renderWorkflow(); renderBinRow(); // ((beta 7.59) Recently deleted · N)
     const m = pmeta(), acc = isAcc(), cat = taskCat(), nrec = projPoints().length || (cefHooks.started ? cefHooks.started(S.project) : 0); // (v2.44: a CEF-Plan project: what is on its plan)
     $('noProjHint').hidden = !!S.project; $('wfBox').hidden = !S.project;
     $('bulkShareBtn').hidden = !allProjects().length;
@@ -14745,7 +15114,7 @@
       if (!m.vendorRep && S.user && S.user.name) { m.vendorRep = S.user.name; S.meta[S.project] = { ...m }; persist(); } // the contractor representative is the user of the app
       $('mSite').value = m.site || ''; $('mContractor').value = m.contractor || ''; $('mVendorRep').value = m.vendorRep || ''; $('mGlobe').value = m.globeRep || '';
       $('mDate').value = m.date || '';
-      const types = formText().types || [], chosen = m.inspTypes || allInspTypes(), box = $('mTypes'); box.innerHTML = '';
+      const types = inspFor(m), chosen = m.inspTypes || allInspTypes(), box = $('mTypes'); box.innerHTML = ''; // ((beta 7.59, lists) a type the project has and the list no longer has stays)
       types.forEach((t) => {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'chip small'; b.textContent = t; b.setAttribute('aria-pressed', String(chosen.includes(t)));
         b.addEventListener('click', () => { const cur = new Set(pmeta().inspTypes || allInspTypes()); if (cur.has(t)) cur.delete(t); else cur.add(t); const mm = { ...pmeta(), inspTypes: types.filter((x) => cur.has(x)) }; S.meta[S.project] = mm; persist(); renderProjects(); });
@@ -15298,14 +15667,121 @@
   function shareMeta(name, U) { const { shares, recv, updates, team, chg, ...m } = pmeta(name); /* ((beta 7.57, no merge) always the whole project: its route, cables and existing cables as they are (until 7.56 only the changes left them out when unchanged)) */ delete m.folder; delete m.pfPath; /* ((beta 7.57, folders) its folder in the Projects list: this phone's own */ delete m.tplUse; delete m.logoUse; delete m.cefTplUse; /* ((beta 7.57, matching shares; E17) the template, logo and CEF template that came with it: named in the file (tpl), kept per phone */ delete m.dupOk; delete m.phPin; delete m.numPin; delete m.lblPin; delete m.cabPin; /* (Drawing photos; (beta 7.10, Drawing labels): the photos, numbers, pole details and cable labels placed by hand stay on this phone for now) */ delete m.planGrid; delete m.planRoads; /* ((beta 7.10, Plan kept) the grid kept with them and the plan's roads too) */ delete m.mvPin; delete m.mvStyle; delete m.mvKind; delete m.poleAt; /* ((beta 7.11, Drawing tools) the items turned and styled, the poles moved on the plan: on this phone too) */ delete m.mvText; delete m.mvOrder; delete m.drwNotes; delete m.mvHide; /* ((beta 7.12, Drawing edit) the texts edited, the draw order, the texts and photos added: on this phone, as the other Drawing edits) */ if (typeof m.notes !== 'string') delete m.notes; /* ((beta 7.16, Fixes) the remarks go to the team again (a text only), as before beta 7.12 */ delete m.tpl; /* ((beta 7.15, Client templates) the project's client template: on this phone in this beta) */ delete m.mvTurn; delete m.mvRec; /* ((beta 7.14, Changed by hand) its notes of what was changed by hand: the same) */ delete m.plLock; /* ((beta 7.21, fast edits) the places kept: on this phone, with its plan) */ delete m.autoOff; /* ((beta 7.22, automatic) Automatic On / Off: this phone's, as the Drawing's other state) */ delete m.drwAt; delete m.drwGone; delete m.look; delete m.lookSaid; delete m.lookOut; /* ((beta 7.29) its Plan style rides with the Drawing's too) */ /* ((beta 7.24, Drawing edits shared) all of these travel in points.json's drawing (drwPack), merged item by item; meta as before for the apps before it) */ delete m.rtaEd; /* ((beta 7.26, RTA plans editable) the plans' own Drawing edits: with the Drawing's too */ return m; } // (v2.42.20: + the fibers; beta 3.3: + who made them)
   /** Delete a project (any, not only the open one): always asked first. (stage 11, small) A completed one too, with no admin's approval (the
       owner: "remove the PIN requirement for deletion of completed sites. allow each user to delete as they needed."; from v2.22 it took an
-      approval code or the admin PIN). */
+      approval code or the admin PIN). (beta 7.59) It moves to Recently deleted for 7 days (binDelete). */
   async function deleteProject(name) {
     if (pointsLost) throw new Error('The records did not load from the phone\u2019s storage at start: close and reopen G-eSAA first'); // v2.42.4
-    const m = pmeta(name), n = points.filter((p) => p.project === name).length, acc = m.mode === 'acceptance';
-    const ok = await ask(`Delete “${name}”?`, `Its ${n} ${acc ? 'element' : 'record'}${n === 1 ? '' : 's'}, photos and offline maps are removed from this phone. Make a backup or share it first if you still need it. This can't be undone.`,
-      [{ label: 'Keep', value: false }, { label: 'Delete project', value: true, primary: true }]);
-    if (ok) await deleteProjectNow(name);
+    const ok = await ask(`Delete “${name}”?`, binText(name), [{ label: 'Keep', value: false }, { label: 'Delete', value: true, primary: true, danger: true }]);
+    if (ok) await binDelete(name);
   }
+  /* ================= (beta 7.59) Recently deleted =================
+     The owner's review (15 Dec): one wrong tap on Delete lost a day's survey. Delete keeps the project's whole-project file (bundleZip: the file Share and
+     backups use, with its records, photos, Drawing, Plan style, plan template, splicing details, CEF plans, the notes and photos on the plan and its KMZ
+     reference) in IndexedDB ('packs', BIN_PRE), with what is this phone's own about it (its folder, its share and update numbers, its team), before anything
+     is deleted; then deleteProjectNow as before (the offline map packs are the phone's, not the project's: Delete never touches them, so a restored
+     project has them as before; only an older version's per-project area entries, S.areas, go as before). For 7 days Undo (the bar, 6 s)
+     or Restore (Projects › Recently deleted) opens it through the path of a shared file (restoreMeta; a project of that name here: Replace / Keep both /
+     Cancel); Empty now, or 7 days, removes it for good. S.bin lists them (the file stays in IndexedDB only). */
+  const BIN_PRE = '~bin:', BIN_DAYS = 7, BIN_OWN = ['shares', 'recv', 'updates', 'team', 'chg', 'lookSaid']; // (BIN_OWN: what Replace also keeps, deleteProjectNow)
+  const binList = () => (Array.isArray(S.bin) ? S.bin.filter((x) => x && typeof x.k === 'string' && x.k.startsWith(BIN_PRE) && x.name) : []);
+  const binEnds = (x) => (Date.parse(x.deletedAt) || 0) + BIN_DAYS * 86400000;
+  const binShared = (m) => !!(m && (m.shares || m.recv || m.team));
+  /** What the question says (also in Project details). */
+  const binText = (name) => `It moves to Recently deleted for ${BIN_DAYS} days, then it's removed from this phone.${binShared(pmeta(name)) ? ' Teammates keep their own copy.' : ''}`;
+  /** Keeps the project in Recently deleted, then deletes it as before (with no room: asked whether to delete it for good). Returns whether it was deleted. */
+  async function binDelete(name) {
+    let kept = null;
+    try { kept = await binKeep(name); } catch (e) { LOG.warn('project.bin.keep.fail', errInfo(e)); kept = null; } finally { busy(false); }
+    if (!kept && !(await ask('Delete for good?', `There isn't room to keep “${name}” in Recently deleted. Delete it for good?`, [{ label: 'Keep', value: false }, { label: 'Delete for good', value: true, primary: true, danger: true }]))) return false;
+    await deleteProjectNow(name, { bin: !!kept });
+    if (kept) binBar(kept); renderBinRow();
+    return true;
+  }
+  /** The project's file and what is this phone's own about it, kept (its line in S.bin), or an error (nothing kept, nothing deleted). */
+  async function binKeep(name) {
+    const m = pmeta(name), recs = points.filter((p) => p.project === name).length, photos = projPhotos(name), ownLook = !!lookOf(name).own;
+    const zip = await bundleZip([name]); // (its file carries the Plan style its plans are made with: this phone's when it has none of its own (ownLook))
+    const info = { k: `${BIN_PRE}${uid()}`, name, kind: projKind(name), records: recs, photos, deletedAt: new Date().toISOString(), folder: m.folder || '', shared: binShared(m) };
+    await dbPut('packs', { ...info, own: JSON.parse(JSON.stringify(Object.fromEntries(BIN_OWN.filter((k) => m[k] !== undefined).map((k) => [k, m[k]])))), ownLook, zip }); // (resolves once IndexedDB has it: the transaction completed)
+    S.bin = [...binList(), info]; persist();
+    LOG.info('project.bin.keep', { kind: info.kind, records: recs, photos, kb: Math.round(zip.size / 1024) });
+    return info;
+  }
+  /** After Delete: "Deleted “<name>”" with Undo, 6 seconds. */
+  let binBarT = null;
+  function binBar(info) {
+    $('binBarText').textContent = `Deleted “${info.name}”`; $('binBar').dataset.k = info.k; $('binBar').hidden = false;
+    clearTimeout(binBarT); binBarT = setTimeout(() => { $('binBar').hidden = true; }, 6000);
+  }
+  $('binUndo').addEventListener('click', () => guard(async () => {
+    const k = $('binBar').dataset.k; $('binBar').hidden = true; clearTimeout(binBarT);
+    const x = binList().find((y) => y.k === k); if (x) await binRestore(x);
+  }, 'Not restored'));
+  /** Opens a kept project through the path of a shared file (restoreMeta); a project of that name here: 7.57's Replace / Keep both / Cancel. Then its copy goes. */
+  async function binRestore(x) {
+    if (pointsLost) throw new Error('The records did not load from the phone\u2019s storage at start: close and reopen G-eSAA first');
+    const rec = await dbGet('packs', x.k).catch(() => null);
+    if (!rec || !(rec.zip instanceof Blob)) { S.bin = binList().filter((y) => y.k !== x.k); persist(); renderBin(); renderBinRow(); throw new Error('its kept copy is no longer on this phone'); }
+    let z, b, meta;
+    busy('Reading file…');
+    try { const dec = (u) => new TextDecoder().decode(u); z = await zipReader(rec.zip); b = JSON.parse(dec(await z.get('bundle.json'))); meta = JSON.parse(dec(await z.get(b.projects[0].file))); } finally { busy(false); }
+    if (rec.ownLook === false && meta.drawing && meta.drawing.stores && meta.drawing.stores.look) { delete meta.drawing.stores.look; if (meta.drawing.at) delete meta.drawing.at.look; } // (it had no Plan style of its own: the file carries this phone's; it uses this phone's again, as before)
+    const name = meta.project || x.name; let mode = 'new';
+    if (!allProjects().includes(name) && S.meta && S.meta[name]) mode = 'replace'; // (only details left of a project of that name: they go, as restoreZip's Replace)
+    else if (allProjects().includes(name)) {
+      const H = fileHolds(meta, { who: 'Recently deleted', first: 'Recently deleted', company: '', at: x.deletedAt, by: b.exportedBy || {}, n: 0, tplHere: await tplHashHere(), cefHere: await cefHashHere(), has: (pid) => z.has(`photos/${pid}.jpg`) || z.has(`thumbs/${pid}.jpg`) });
+      mode = await openAsk(name, H, ''); if (!mode) return null;
+      if (mode === 'replace') await closeAll(); // (no screen of the project that is about to be replaced stays open)
+    }
+    let proj = null;
+    try { proj = await restoreMeta(z, meta, '', { quiet: true, mode, who: 'Recently deleted', shared: false }); } finally { busy(false); }
+    proj = proj || name;
+    if (S.meta && S.meta[proj]) { // what was this phone's own about it: back as it was (Replace: the one it replaces keeps its own; Keep both: a copy of its own)
+      const back = {}; if (mode === 'new') for (const [k, v] of Object.entries(rec.own || {})) if (BIN_OWN.includes(k) && S.meta[proj][k] === undefined) back[k] = v;
+      if (mode !== 'replace' && x.folder && (S.projFolders || []).some((f) => f && f.id === x.folder)) back.folder = x.folder; // (its folder when it is still there; else the top level)
+      if (Object.keys(back).length) { S.meta[proj] = { ...S.meta[proj], ...back }; if (back.folder) delete S.meta[proj].pfPath; }
+    }
+    await dbDel('packs', x.k).catch(() => {}); S.bin = binList().filter((y) => y.k !== x.k); persist();
+    LOG.info('project.bin.restore', { mode, kind: x.kind, records: meta.points.length });
+    renderPoles(); fitProject(); renderProjects(); renderBin();
+    toast(`Restored “${proj}”`, 3500);
+    return proj;
+  }
+  /** Each kept copy older than 7 days removed for good (at the start, and when Recently deleted opens), and a copy with no line in S.bin (a delete cut short). */
+  async function binSweep() {
+    const now = Date.now(), L = binList(), old = L.filter((x) => !(binEnds(x) > now));
+    for (const x of old) await dbDel('packs', x.k).catch(() => {});
+    if (old.length || L.length !== (Array.isArray(S.bin) ? S.bin.length : 0)) { S.bin = L.filter((x) => !old.includes(x)); persist(); }
+    if (old.length) LOG.info('project.bin.sweep', { removed: old.length, left: binList().length });
+    try {
+      const have = new Set(binList().map((x) => x.k)), stray = (await dbKeys('packs')).map(String).filter((k) => k.startsWith(BIN_PRE) && !have.has(k));
+      for (const k of stray) await dbDel('packs', k).catch(() => {}); if (stray.length) LOG.info('project.bin.stray', { removed: stray.length });
+    } catch (e) { /* at the next start */ }
+    renderBinRow(); if (!$('binSheet').hidden) renderBin();
+  }
+  /** Projects: "Recently deleted · N" at the end of the list, when there is one. */
+  function renderBinRow() { const n = binList().length; $('binRowBox').hidden = !n; $('binRowT').textContent = `Recently deleted · ${n}`; }
+  const binDay = (iso) => { const d = new Date(iso); if (isNaN(d)) return ''; const n = new Date(), y = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1); return d.toDateString() === n.toDateString() ? 'today' : d.toDateString() === y.toDateString() ? 'yesterday' : dateOnly(iso); };
+  /** Recently deleted: each project (its name, records, when deleted and when it is removed for good) with Restore; Empty now. */
+  function renderBin() {
+    const L = binList().slice().sort((a, b) => (a.deletedAt < b.deletedAt ? 1 : -1)), box = $('binList'); box.innerHTML = '';
+    L.forEach((x) => {
+      const r = document.createElement('div'), t = document.createElement('span'), nm = document.createElement('b'), n = document.createElement('span'), w = document.createElement('span'), b = document.createElement('button');
+      r.className = 'binrow'; r.dataset.k = x.k; t.className = 't'; nm.textContent = x.name; n.className = 'bn'; n.textContent = pl1(+x.records || 0, x.kind === 'survey' ? 'record' : 'element');
+      w.className = 'bw'; w.textContent = `Deleted ${binDay(x.deletedAt)} · removed for good on ${dateOnly(new Date(binEnds(x)).toISOString())}`; t.append(nm, n, w);
+      b.type = 'button'; b.className = 'btn sm'; b.textContent = 'Restore'; b.addEventListener('click', () => guard(() => binRestore(x), 'Not restored'));
+      r.append(t, b); box.appendChild(r);
+    });
+    $('binNone').hidden = !!L.length; $('binEmpty').disabled = !L.length;
+  }
+  $('binRow').addEventListener('click', () => { openSheet('binSheet'); renderBin(); binSweep().catch((e) => LOG.warn('project.bin.sweep', errInfo(e))); });
+  $('binEmpty').addEventListener('click', () => guard(async () => {
+    const L = binList(); if (!L.length) return;
+    if (!(await ask(`Remove ${L.length} project${L.length === 1 ? '' : 's'} for good?`, 'This frees the space now. It can\'t be undone.', [{ label: 'Cancel', value: false }, { label: 'Remove for good', value: true, primary: true, danger: true }]))) return;
+    for (const x of L) await dbDel('packs', x.k).catch(() => {});
+    S.bin = binList().filter((x) => !L.some((y) => y.k === x.k)); persist();
+    LOG.info('project.bin.empty', { removed: L.length });
+    renderBin(); renderBinRow(); toast('Removed for good', 2500);
+  }, 'Not removed'));
   /** (beta 7.57, no merge) o.replace: a project from a file takes its place (Replace). Everything of this phone's copy goes as in Delete, but its offline
       maps (they are of the place) and its place in the list; nothing is said or drawn (the file's project follows). What is this phone's own about it is
       handed back, to be kept: its share and update numbers, its team, its folder. */
@@ -15340,7 +15816,7 @@
     if (S.project === name) S.project = allProjects()[0] || '';
     persist();
     renderPoles(); drawAreas(); renderProjects();
-    toast(`Deleted "${name}"`);
+    if (!(o && o.bin)) toast(`Deleted "${name}"`); // ((beta 7.59) kept in Recently deleted: the bar with Undo says it)
     return null;
   }
   function openTask(name, o) {
@@ -15383,7 +15859,11 @@
     await startStageFrom(S.project, 'Cleanup');
   }, 'Defect cleanup not started'));
   /** Inspection types: all ticked unless the user unticks some (v2.10). */
-  const allInspTypes = () => (formText().types || []).slice();
+  const allInspTypes = () => inspList().slice();
+  /** (beta 7.59, lists) The inspection types: the online sheet's Lists tab, else the company list's (Company look), else the built-in ones. */
+  function inspList() { return sheetList('insp') || formText().types || []; }
+  /** (beta 7.59, lists) A project's inspection types: the list's, then those the project has ticked that the list no longer has. */
+  function inspFor(m) { return [...new Set([...inspList(), ...(m && Array.isArray(m.inspTypes) ? m.inspTypes : [])])]; }
   /** Before the KMZ goes to the next stage: nothing recorded or no deficiency blocks it; missing photos are flagged. */
   function shareCheck() {
     const recs = projPoints(), stage = pmeta().stage || 'PAT', items = recs.flatMap((r) => counting(r)), flags = [];
@@ -15549,7 +16029,7 @@
   /** The lines of it: who sent it, when, the app that made it, then each thing it holds. */
   const holdsText = (H) => [
     H.backup ? 'From your backup' : `From ${H.who}${H.company ? ` · ${H.company}` : ''}`,
-    `${H.backup ? 'Made' : 'Shared'} ${fmtTime(H.at) || 'at an unknown time'}${H.n ? ` · update ${H.n}` : ''}`,
+    `${H.backup ? 'Made' : H.who === 'Recently deleted' ? 'Deleted' : 'Shared'} ${fmtTime(H.at) || 'at an unknown time'}${H.n ? ` · update ${H.n}` : ''}`, // ((beta 7.59) who 'Recently deleted': a project restored from Recently deleted)
     H.app ? `Made with G-eSAA ${H.app}` : 'Made with an older G-eSAA',
     '',
     `${STAGE_LABEL[H.kind] || H.kind} · ${pl1(H.records, H.acc ? 'element' : 'record')} · ${pl1(H.photos, 'photo')}`,
@@ -15891,14 +16371,14 @@
   }, 'Rename failed'));
   $('delProject').addEventListener('click', () => guard(async () => {
     // (stage 11, small) a completed project (any category) is deleted as any other: no admin's approval (v2.22 to beta 7.17 asked for one)
-    const n = projPoints().length, what = isAcc() ? 'element' : 'pole';
-    $('delProjText').textContent = `Delete "${S.project}" with its ${n} ${what}${n === 1 ? '' : 's'}, photos and offline maps? Make a backup first if you still need them. This can't be undone.`;
+    $('delProjText').textContent = `Delete “${S.project}”? ${binText(S.project)}`; // ((beta 7.59) as the card's Delete: Recently deleted)
     $('delProjConfirm').hidden = false; $('delProject').hidden = true;
   }, 'Not deleted'));
   $('delProjNo').addEventListener('click', () => { $('delProjConfirm').hidden = true; $('delProject').hidden = false; });
   $('delProjYes').addEventListener('click', () => guard(async () => {
     const name = S.project;
-    await deleteProjectNow(name); // v2.26: the same as Delete on the project card
+    if (pointsLost) throw new Error('The records did not load from the phone\u2019s storage at start: close and reopen G-eSAA first'); // ((beta 7.59) as the card's Delete)
+    await binDelete(name); // v2.26: the same as Delete on the project card ((beta 7.59) Recently deleted)
   }, 'Delete failed'));
 
   /* ================= export ================= */
@@ -16097,7 +16577,7 @@
       target = [...$('packList').querySelectorAll('.area-card')].find((r) => { const t = ((r.querySelector('.t') || {}).textContent || '').trim(); return /^roads\b/i.test(t) && keys.some((k) => rx(k).test(t)); }) || null;
       found = !!target;
       g.textContent = target ? `For the plan drawing of “${proj}”: under Road packs, tap the download button (↓) of ${target.querySelector('.t').textContent} below (Wi-Fi is best), then go back to Export.`
-        : `For the plan drawing of “${proj}”: no road pack for ${rn || 'its area'} is listed yet. Ask your admin to add “Roads · ${rn || 'your region'}” (Settings → Administration → Offline map packs) and tap Refresh list, or Import a pack file they sent you.`;
+        : `For the plan drawing of “${proj}”: no road pack for ${rn || 'its area'} is listed yet. Ask your admin to add “Roads · ${rn || 'your region'}” (Settings → Admin settings › Setup → Offline map packs) and tap Refresh list, or Import a pack file they sent you.`;
       if (!target) target = $('packImport');
     } else {
       target = $('areaDl');
@@ -17150,6 +17630,7 @@
     return new Uint8Array(await (await toBlob(cv, 0.85)).arrayBuffer());
   }
   $('doKmz').addEventListener('click', () => xguard(async () => {
+    await cloGate('kmz'); // ((beta 7.59) Automatic closures: the boxes the plan needs, asked first (Not now goes on)
     const pts = needPoints(); if (!pts) return;
     if (!(await creditGate('kmz'))) return; // v2.42.6
     offerResult(await surveyKmzBlob(pts), fileBase() + '.kmz');
@@ -17205,6 +17686,7 @@
   }
 
   $('doDxf').addEventListener('click', () => xguard(async () => {
+    await cloGate('plan'); // ((beta 7.59) Automatic closures
     const pts = needPoints(); if (!pts) return;
     if (!(await creditGate('dxf'))) return; // v2.42.6
     if (dxfMode() === 'tpl') { await exportPlanDxf(pts); return; } // v2.30
@@ -17406,7 +17888,7 @@
     ['dxfPhotos', 'dxfPhotoW', 'setSym'].forEach((k) => { const el = $(k); const row = el && (el.closest('.opt2') || el.closest('label')); if (row) row.hidden = tpl; });
     const tt = tplTestFor('geo'), PT = tt ? null : projTpl(S.project); // ((stage 11, templates) the testing template, said first) ((beta 7.57, matching shares) then the one that came with the open project)
     const el = $('dxfTplInfo'); el.classList.toggle('ok', !!PT || (!!info && !stale && !seedBusy));
-    el.textContent = PT ? `✓ “${S.project}” came with its plan template (${PT.name}${PT.from ? `, from ${PT.from}` : ''}): its plans are made on it. This phone’s own template stays for your other projects.` : tt ? `${TPL_TEST_SAY}: this phone's plans are made on ${tt.name} and say TEST in their file names (Administration › Plan templates).` : seedBusy ? 'Getting the plan template from your admin…'
+    el.textContent = PT ? `✓ “${S.project}” came with its plan template (${PT.name}${PT.from ? `, from ${PT.from}` : ''}): its plans are made on it. This phone’s own template stays for your other projects.` : tt ? `${TPL_TEST_SAY}: this phone's plans are made on ${tt.name} and say TEST in their file names (Admin settings › Company look › Plan templates).` : seedBusy ? 'Getting the plan template from your admin…'
       : info ? `✓ Plan template ready on this phone (${info.name})${stale ? ' — your admin has shared a newer one: tap Update' : ''}. Export → Plan drawing uses it.`
         : id ? 'Your admin has shared the plan template. Tap Get the template (once: it stays on this phone), or just make the plan drawing (Export → Plan drawing).'
           : 'No plan template yet. Ask your admin to share it, or load the template file they sent you.';
@@ -17748,7 +18230,7 @@
   SIG_IDS.forEach(([id]) => { const el = $(id); if (el) el.addEventListener('change', () => renderSig()); });
   SIG_CEF.forEach(([id, k]) => { const el = $(id); if (!el) return; el.addEventListener('input', () => { cefSetSign({ ...cefSign(), [k]: el.value }); }); el.addEventListener('change', () => { renderSig(); sigLine(); }); });
   /* v2.42.28: the DXF card's links: What to export (on the Drawing) and Plan settings */
-  $('dxfWhat').addEventListener('click', () => { const under = stack.includes('drawing'); closeSheet().then(() => { if (!under) { if (!drawOn()) { toast('The Drawing is for As-Plan and As-Built surveys'); return; } openDrawing(); } if (!$('drawing').hidden) setWhat(true, deskOn()); }); });
+  $('dxfWhat').addEventListener('click', () => { const under = stack.includes('drawing'); closeSheet().then(async () => { if (!under) { if (!drawOn()) { toast('The Drawing is for As-Plan and As-Built surveys'); return; } await cloGate('drawing'); openDrawing(); } if (!$('drawing').hidden) setWhat(true, deskOn()); }); });
   $('dxfSetBtn').addEventListener('click', () => openStyle('basic')); // beta 6.7 (UX step 4): Look · Change › opens Plan style › Basic ((beta 7.8, Plan style cards): its cards)
   $('dxfPdf').addEventListener('change', () => setTimeout(renderDxfMarks, 0));
   /* beta 4.7: Pole labels on the plan: Standard (each pole's details and coordinates turned with the cable, as before) or Tidy (one
@@ -17772,6 +18254,7 @@
     if (!$('psCA')) return;
     const ca = S.exp.dxfClampType !== false, tpl = dxfMode() === 'tpl', noProj = !S.project;
     $('psCA').checked = ca; $('psCASum').textContent = ca ? 'For example CA 8-10. Off: the sizes only.' : 'Off: the sizes only (the types stay in the BOQ, KMZ and CSV).';
+    { const A = plStyle().aclo; $('psClo').checked = A.auto; $('psCloSum').textContent = A.auto ? 'On: asks to add a dummy NAP box at least every 2 km of light cable and a hybrid closure at least every 4 km of any other new cable (as the PMI counts it), in an As-Plan; nothing is added until you say Add them.' : 'Off: recommended only (Route check).'; } // ((beta 7.59) Automatic closures
     { const G = plStyle().gnd; $('psGnd').checked = G.auto; $('psGndSum').textContent = G.auto ? `On: a grounding on the aerial cables' poles every ${GND_M[0]}–${GND_M[1]} m${G.light ? ', light cables too' : ' (light cables: below)'}, in an As-Plan, and on every pole marked Grounding. Off: the poles marked Grounding only.` : 'Off: the poles marked Grounding in their record only.'; if (!gndOwn()) $('psGndSum').textContent += ' This project grounds as before: every pole with a loop or marked Grounding.'; } // ((stage 36, item 135))
     // Pole numbers in this project (critic: Plan style opened from Settings with no project: said, and its choices off)
     ['numProject', 'numOwner', 'numKeep', 'numRenum'].forEach((id) => { $(id).disabled = noProj; });
@@ -17843,7 +18326,7 @@
     const on = (b) => (b ? 'on' : 'off'), c = numCfg(), set = (id, t) => { const d = $(id), x = d && d.querySelector(':scope > summary .secsum'); if (x) x.textContent = t; };
     const tidy = S.exp.dxfLabels === 'tidy', key = { off: '', boq: 'key under the BOQ tables', sheet: 'key on the LEGENDS sheet' }[P.num.rta.legend];
     set('stNum', [S.project ? (c.mode === 'owner' ? 'Each owner from 1' : '1, 2, 3… for the whole project') : '', S.project ? (c.keep ? 'numbers kept' : 'renumbered at each export') : '', P.num.rta.on ? 'colours by pole owner' : 'one colour', P.num.rta.on ? key : ''].filter(Boolean).join(' · '));
-    set('stPole', `${tidy ? 'Tidy labels' : 'Standard labels'} · clamp types ${on(S.exp.dxfClampType !== false)} · pole ID ${{ auto: 'Auto', stack: 'CC over 123456', line: 'CC-123456' }[P.pole.idForm]}${[P.pole.idH, P.pole.ownH, P.pole.llH, P.span.h].some(Boolean) ? ' · your own sizes' : ''}${P.pole.llForm === 'one' ? ' · lat, long on one line' : ''}${(() => { const off = [['photos', P.lead.photo], ['pole details', P.lead.details], ['numbers', P.num.leader]].filter((x) => !x[1]).map((x) => x[0]); return off.length ? ` · no lines to the pole from the ${off.length > 1 ? `${off.slice(0, -1).join(', ')} and ${off[off.length - 1]}` : off[0]}` : ''; })()}${!P.gnd.auto ? ' · automatic grounding off' : P.gnd.light ? ' · grounding on the light cables too' : ''}`); // ((stage 36, item 135) said when not as it comes: On, light cables Off) ((beta 7.11, Drawing tools) Lines to the pole)
+    set('stPole', `${tidy ? 'Tidy labels' : 'Standard labels'} · clamp types ${on(S.exp.dxfClampType !== false)} · pole ID ${{ auto: 'Auto', stack: 'CC over 123456', line: 'CC-123456' }[P.pole.idForm]}${[P.pole.idH, P.pole.ownH, P.pole.llH, P.span.h].some(Boolean) ? ' · your own sizes' : ''}${P.pole.llForm === 'one' ? ' · lat, long on one line' : ''}${(() => { const off = [['photos', P.lead.photo], ['pole details', P.lead.details], ['numbers', P.num.leader]].filter((x) => !x[1]).map((x) => x[0]); return off.length ? ` · no lines to the pole from the ${off.length > 1 ? `${off.slice(0, -1).join(', ')} and ${off[off.length - 1]}` : off[0]}` : ''; })()}${!P.aclo.auto ? ' · automatic closures off' : ''}${!P.gnd.auto ? ' · automatic grounding off' : P.gnd.light ? ' · grounding on the light cables too' : ''}`); // ((stage 36, item 135) said when not as it comes: On, light cables Off) ((beta 7.11, Drawing tools) Lines to the pole)
     set('stCab', `${P.cab.on ? `Along each cable: ${runLbl(cabWords('F72'), 1) || 'nothing'}` : 'No cable names'}${P.cab.boxLoops ? ' · 20 m loops written' : ''}${P.clo.style === 'bubble' ? ' · closure labels in a bubble' : ''}`); // ((beta 7.11, Drawing tools) Closure labels)
     set('stId', `${P.id.bold ? 'Bold' : 'Normal'} · ${mmOf(P.id.h)} mm high`); // (beta 6.8, UX step 6: mm on the printed sheet, as its row)
     set('stCl', S.exp.dxfClampType === false ? 'Clamp types off (Pole details and span lengths)' : tidy ? 'In the pole block (Tidy labels)' : `${{ label: 'In the pole label', tag: 'Small box (tag)', callout: 'Box with a line (callout)' }[P.clamp.place]}${P.clamp.place !== 'label' ? ` · side ${{ auto: 'Auto', up: 'above', down: 'below', left: 'left', right: 'right' }[P.clamp.pos]}` : ''}`);
@@ -17913,6 +18396,10 @@
   /* (stage 36, item 135) Automatic grounding and Light cables: grounding (S.plStyle.gnd: { auto, light }): the plan, the Drawing, the BOQ and the KMZ follow */
   const gndSet = (k, v) => { setPl('gnd', k, v); const G = plStyle().gnd; LOG.info('plan.gnd', G); toast(k === 'auto' ? (G.auto ? `Automatic grounding on: ${gndRule(G)}` : 'Automatic grounding off: the poles marked Grounding only') : `Light cables: grounding ${G.light ? 'on' : 'off'}`, 3000); if (drw) { try { drw.GA = gndAuto(projPoints(), drw.R, drw.LA); } catch (e) { LOG.warn('plan.gnd', errInfo(e)); } } if (drw && !$('drawing').hidden) { drawDrawing(); drwPhSoon(); } };
   $('psGnd').addEventListener('change', () => gndSet('auto', $('psGnd').checked));
+  /* (beta 7.59) Automatic closures (S.plStyle.aclo.auto): On asks (cloKick 'on'); Off takes nothing off by itself: it offers to take off the boxes the app added */
+  $('psClo').addEventListener('change', () => { setPl('aclo', 'auto', $('psClo').checked); const on = plStyle().aclo.auto; LOG.info('plan.aclo', { on }); cloMemo = null;
+    toast(on ? 'Automatic closures on: the app asks to add the dummy NAP boxes and hybrid closures the plan needs (2 km of light cable, 4 km of any other)' : 'Automatic closures off: recommended only (Route check)', 3500);
+    cloKick(on ? 'on' : 'off'); cloDrawNote(); if (routeMode) routeRefresh(); });
   $('stGndLight').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) gndSet('light', b.dataset.v === '1'); });
   $('psBoxLoop').addEventListener('change', () => { setPl('cab', 'boxLoops', $('psBoxLoop').checked); toast($('psBoxLoop').checked ? 'The 20 m loops at boxes and ODF entrances are written on the plan' : 'The loops at boxes and ODF entrances: counted, not written', 2500); }); // beta 6.7: one setting (S.plStyle.cab.boxLoops)
   $('goPlanStyle').addEventListener('click', () => openStyle()); // Settings › Exports and files › Plan style ›
@@ -18395,7 +18882,7 @@
       checked as before (a sheet CEF the CEF can be printed on). back: Load it back… (a template downloaded here and edited in AutoCAD): the plan
       template read and checked as 7.17's round trip did (tidied as a client's DXF is, a made-up plan drawn on it). */
   async function tplTestLoad(kind, f, back) {
-    if (!tplAdminOk()) { toast('Only the admin sets the plan templates (Administration)', 4500); return; }
+    if (!tplAdminOk()) { toast('Only the admin sets the plan templates (Admin settings)', 4500); return; }
     const K = TPL_KINDS[kind];
     busy('Reading the template…'); let rd = null, ck = null, look, kit = null;
     try {
@@ -18420,7 +18907,7 @@
     await ask('Testing template ready', `${f.name}${ck ? ': a made-up plan was drawn on it, no problem found' : ''}.${kitS}${notes.length ? `\n${notes.join('\n')}` : ''}\n\n${tplTestFor(kind) ? `This phone's ${K.plans} use it now (TEST in their file names).` : 'Tick Use the testing templates on this phone to make plans with it here.'} Publish it when it is right.`, [{ label: 'OK', value: true, primary: true }]);
   }
   /** Make from a client's file… (testing): the 7.17 digester (their empty template or a finished plan, the review, the made-up plan), saved as the testing template. */
-  function tplTestMake(kind, f) { if (!tplAdminOk()) { toast('Only the admin makes the plan templates (Administration)', 4500); return Promise.resolve(); } return tplAddFile(f, kind); }
+  function tplTestMake(kind, f) { if (!tplAdminOk()) { toast('Only the admin makes the plan templates (Admin settings)', 4500); return Promise.resolve(); } return tplAddFile(f, kind); }
   const tplFileName = (name) => `${String(name || 'template').replace(/\.dxf$/i, '').replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'template'}_template.dxf`;
   /** A plan template as downloaded: with its style kit and STYLE KEY sheet (GeDxfTpl.withKit) and where it came from (GeDxfSynth.tagTemplate). → { name, text, kit } */
   async function tplDownGeo(text, name) {
@@ -19220,9 +19707,9 @@
   function renderLogo() {
     const i = S.logoInfo, co = (S.user && S.user.company) || '', mine = i && !i.off && normCo(i.co || '') === normCo(co); // (v2.44: off: removed on this phone)
     if (!$('dxfLogoInfo')) return;
-    $('dxfLogoInfo').textContent = mine ? `${co} logo on the drawings ✓` : co ? `No ${co} logo yet: the drawings show the company name.` : 'Choose your company in Your details first.';
+    $('dxfLogoInfo').textContent = mine ? `${co} logo on the drawings and the splicing details ✓` : co ? `No ${co} logo yet: the drawings and the splicing details show the company name.` : 'Choose your company in Your details first.'; // ((beta 7.59) the splicing details print it too)
     const fp = !!co && !!cefHooks.canLogo && !cefHooks.canLogo(); // (v2.44) a field partner in a team leaves the company logo to his coordinator
-    if (fp) $('dxfLogoInfo').textContent = mine ? `${co} logo on the drawings ✓ · your coordinator sets it.` : `No ${co} logo yet: your coordinator sets it.`;
+    if (fp) $('dxfLogoInfo').textContent = mine ? `${co} logo on the drawings and the splicing details ✓ · your coordinator sets it.` : `No ${co} logo yet: your coordinator sets it.`;
     $('dxfLogoSet').textContent = mine ? 'Change logo…' : 'Add company logo…'; $('dxfLogoSet').disabled = !co || fp;
     logoGet().then((r) => { const img = $('dxfLogoImg'); if (r) { img.src = `data:${r.type};base64,${r.data}`; img.hidden = false; } else { img.hidden = true; img.removeAttribute('src'); } }).catch(() => {});
   }
@@ -19643,6 +20130,7 @@
       `Poles are drawn beside the road on the side of their pin (${rp.counts.polesMoved || 0} moved by the drawing; a pin placed by hand more than 6 m from the road edge stays where it is: ${rp.counts.polesKept || 0}; the coordinates written beside each pole are its GPS position). The cable runs on the road side of the poles, through the end of an arm when the pole has one. Guys point against the pull of the cable (a head guy in line with it; a side guy never into the road; a pole-to-pole guy to its chosen pole, with a head guy there: ${rp.counts.poleToPole || 0}).`,
       `On the cable (the cable meets their two sides, the ID below): NAPs of every kind (1x8, 1x16, dummy, changed to 1:16, double; a NAP pin is drawn on its pole), LCPs (1:4 and double, a kind of NAP on its pole), the ODC (G-eSAA's cabinet symbol, layers G-ESAA PROPOSED / EXISTING ODC: the template has no ODC model), handholes, manholes and service boxes: ${rp.counts.inlineBlocks || 0}. Loops on the cable beside their pole; closures on the cable. ${gndOwn() ? `Grounding (Plan style › Automatic grounding: ${gndRule()}; and every pole marked for it): ${rp.counts.grounding || 0}${rp.counts.groundingAuto ? `, ${rp.counts.groundingAuto} added by the app` : ''}` : `Grounding at every pole with a loop or marked for it: ${rp.counts.grounding || 0}`}. Risers where the cable goes from aerial to underground (or marked): ${rp.counts.risers || 0}. Directional boring (HDD) where an underground cable crosses a road: ${rp.counts.hdd || 0}. A new tower is red; an OLT site is drawn with the OLT model (${rp.counts.olt || 0}).`,
       ...(() => { const A = routeAdvice(R); return A.length ? [`Route check (${A.length}): ${A.map((a) => a.text).join(' · ')}.`] : []; })(),
+      ...(() => { const L = cloNotes(); return svPurpose() === 'As-plan' && !isAcc() ? [`Automatic closures (Plan style › Automatic closures: ${plStyle().aclo.auto ? 'On' : 'Off, recommended only'}): ${L.length ? L.map((x) => x.t).join(' ') : 'nothing added by the app, nothing needed.'}`] : []; })(), // ((beta 7.59))
       PS.cab.route === 'straight' ? 'Cables between points (Plan style › Cables): straight from point to point.' : (() => { const g = (k) => outs.reduce((t, o) => { const c = (o.out.report.cableRoute || {})[k]; return c ? { n: t.n + c.spans, f: t.f + c.following, s: t.s + c.straightM, d: t.d + c.drawnM } : t; }, { n: 0, f: 0, s: 0, d: 0 }), A = g('aerial'), U = g('ug'), say = (x, w) => (x.n ? `${w}: ${x.f} of ${x.n} span${x.n > 1 ? 's' : ''} follow a curve${x.f ? `, their lines ${(x.d - x.s).toFixed(1)} m longer in all than straight (${x.s ? (100 * (x.d - x.s) / x.s).toFixed(1) : 0} %)` : ''}` : ''); // beta 6.1
         if (!outs.some((o) => (o.out.report.cableRoute || {}).roads)) return 'Cables between points (Plan style › Cables): follow the road; this plan has no road lines (no OpenStreetMap roads or road pack for its area), so they are drawn straight from point to point.';
         return `Cables between points (Plan style › Cables): follow the road. Between two points along the same road (handholes, manholes, service boxes, risers and poles underground; poles aerial) the cable's line follows the road's centre line and its curves, at the cable's own side of the road; a span across a road, round a corner onto another road, along a straight road or away from any road is drawn straight. The span lengths written on the plan and the BOQ stay the surveyed ones${pctA ? ` (straight, pole to pole), with their ${pctA} % span length allowance` : ''}${[say(A, 'aerial'), say(U, 'underground')].filter(Boolean).length ? ` (${[say(A, 'aerial'), say(U, 'underground')].filter(Boolean).join('; ')})` : ''}. The app's Drawing screen still draws them straight (it has no road lines; the roads come in when the plan is exported).`; })(),
@@ -19749,6 +20237,7 @@
     offerResult(new Blob(C.makeZipParts(parts), { type: 'application/zip' }), `${fileBase()}_photo_reports.zip`);
   }, 'Photo report not made'));
   $('doCsv').addEventListener('click', () => xguard(async () => {
+    await cloGate('csv'); // ((beta 7.59) Automatic closures
     const pts = needPoints(); if (!pts) return;
     const names = photoNames(pts, new Set(await dbKeys('photos'))); // v2.42.4: as the Photos export names them (and none for a record without a photo)
     const NUM = poleNums(projPoints(), routeModel()); // v2.42.18: the pole numbers of the DXF (RTA)
@@ -19880,6 +20369,7 @@
       if (nA) notes.push({ t: `Maintenance loops: ${nA} added by the app where the survey had none (${loopRule}). To set one yourself, open the pole and tap MLoop: the spacing then counts from it.`, tone: 'info', pdf: `Maintenance loops: ${nA} added by the app.` }); }
     if (!isAcc() && svPurpose() === 'As-plan') { const GA = gndAuto(projPoints(), routeModel()), nG = pts.filter((p) => GA.has(p.id)).length; // ((stage 36, item 135))
       if (nG) notes.push({ t: `Grounding: ${nG} added by the app (Plan style › Automatic grounding: ${gndRule()}). To keep one off a pole, open the pole and tap No grounding: the spacing then takes another pole.`, tone: 'info', pdf: `Grounding: ${nG} added by the app.` }); }
+    if (!isAcc() && svPurpose() === 'As-plan') cloNotes().forEach((x) => notes.push(x)); // ((beta 7.59) Automatic closures: added by the app, still needed, can't be met
     if (!isAcc() && [...B.groups.values()].some((g) => g.item === 'Maintenance loop' && g.forWhat !== 'Pole')) notes.push({ t: `Maintenance loop at each handhole, manhole and service box on the route: ${BOX_LOOP_M} m (each has one; it is not drawn on the plan).`, tone: 'info', pdf: false }); // v2.42.16
     if (!isAcc() && svPurpose() === 'As-built') { const R0 = routeModel(), O0 = loopOwnMap(pts, R0), on = new Set(R0.spans.flatMap((sp) => [sp.ia, sp.ib])), open = pts.filter((p) => on.has(p.id) && elemOf(p) === 'Pole' && !(p.boq && p.boq.mloop) && !O0.has(p.id)); // v2.42.16
       if (open.length) notes.push({ t: `Maintenance loop not answered (MLoop or No loop): ${open.length} \u2014 ${open.slice(0, 60).map((r) => r.poleId || elemOf(r)).join(', ')}${open.length > 60 ? ' \u2026' : ''}`, tone: 'bad', pdf: `Maintenance loop not answered: ${open.length}.` }); }
@@ -19932,7 +20422,7 @@
       keys.forEach((k) => { if (lenBy[k]) add(`ALLOW_${tag(k)}`, r1(allowBy[k]), 'm', `Span length allowance (${PW}) on ${nm(k)}`); });
       add('ALLOW_TOTAL', r1(RW.allow), 'm', `Span length allowance (${PW}), all spans (each run)`);
     }
-    add('MLOOP_LEN', ml, 'm', 'Maintenance loop length on a 72C pole, unless set on the record (Administration → Field standards)');
+    add('MLOOP_LEN', ml, 'm', 'Maintenance loop length on a 72C pole, unless set on the record (Admin settings › Field rules → Field standards)');
     add('MLOOP_LEN_L12', 10, 'm', 'Maintenance loop length on a 12C pole, unless set on the record'); // v2.42.18
     add('MLOOP_M', r1(loopM), 'm', 'All maintenance loops: their lengths added (each loop its own)'); // v2.42.18
     add('MLOOP_BOX_LEN', BOX_LOOP_M, 'm', 'Maintenance loop length at a handhole, manhole or service box (each has one)'); // v2.42.16
@@ -20003,6 +20493,7 @@
     return { name: 'BOQ', cols: T.compare ? [18, 16, 18, 10, 10, 11, 60] : [18, 16, 22, 10, 70], rows, freezeRow: 1 };
   }
   async function exportBoq() {
+    if (projPoints().length) await cloGate('boq'); // ((beta 7.59) Automatic closures
     const pts = projPoints(); if (!pts.length) { toast('Nothing recorded in this project yet'); return; }
     const R = window.PoleReports, st = R.STYLES, plan = await planFor(); await splBoqLoad(S.project); // (stage 26: the splicing group)
     if (rhCfg()) { rhBoq(pts, R, st); return; } // ((beta 7.24, RTA strategy) three BOQs: the RTA plan's, the proposed poles plan's, all items)
@@ -20479,7 +20970,7 @@
     const m = M.m, insp = m.date ? longDate(m.date) : M.stage !== 'PAT' ? (M.fatFirst ? longDate(M.fatFirst) : '') : (M.recs.length ? longDate(M.recs[0].takenAt) : '');
     const signDate = o.dates === 'today' ? longDate(todayIso()) : o.dates === 'insp' ? insp : '';
     return {
-      form: pol().form, logos: o.logos, stage: M.stage === 'FAT' ? 'FAT' : 'PAT', typesChecked: m.inspTypes || allInspTypes(),
+      form: { ...pol().form, types: inspFor(m) }, logos: o.logos, stage: M.stage === 'FAT' ? 'FAT' : 'PAT', typesChecked: m.inspTypes || allInspTypes(), // ((beta 7.59, lists) the types of the Lists tab)
       location: m.site || '', project: (M.stage !== 'PAT' && m.fromPat) || S.project, vendor: m.contractor || '', date: insp,
       items: M.items.length ? M.items.map((x) => ({ no: x.no, code: SEV_CODE[sevOf(x.d)], text: itemText(x), rectified: rectifiedDate(x.d) }))
         : [{ no: '—', code: '', text: `NO DEFICIENCIES FOUND${m.noDefects ? ` — PAT completed ${longDate(m.completedAt)}; FAT done the same day` : ''}`, rectified: '' }], // v2.23
@@ -20791,10 +21282,10 @@
     $('mapsSub').textContent = `${streetSource().name}${packs.length ? ` · ${packs.length} offline pack${packs.length === 1 ? '' : 's'}${S.base === 'offline' ? ' (in use)' : ''}` : ' · no offline pack yet'}`;
     const P = pol();
     $('policyInfo').textContent = S.team ? `Policies from “${S.team.name}” v${S.team.rev}: admin company ${P.owner || 'not set (everyone may manage and verify)'} · max span ${P.maxSpan} m · angle from ${P.angleDeg}° · photo check ${QUAL_NAME[P.quality] || 'Strict'}.` : 'No company list yet: the built-in defaults apply (max span 200 m, strict photo check).';
-    $('adminRowTitle').textContent = S.team ? `${S.team.name}` : 'Company list and policies';
+    $('adminRowTitle').textContent = S.team ? 'Admin settings' : 'Company list and policies'; // (beta 7.59, admin) the list's name: in its line (#teamInfo)
     refreshStorageInfo();
   }
-  $('settingsBtn').addEventListener('click', () => { renderSettingsHome(); renderLog(); openSheet('settings'); });
+  $('settingsBtn').addEventListener('click', () => { renderSettingsHome(); renderLog(); openSheet('settings'); invRefresh(false); }); // ((beta 7.59, invites) Your open invites)
 
   /* ---- v2.25: Tutorial (bottom bar, beside Settings): the topics of tutorial.js, with search. The admin guide is shown only
      to users of the admin company; everyone else sees the user guide. "Show me" opens the screen and points at the control. ---- */
@@ -21004,10 +21495,12 @@
       return !!hit && (el === hit || el.contains(hit) || hit.contains(el));
     };
     for (const el of document.querySelectorAll(st.hl)) {
-      if (!$('admin').hidden && !$('admMain').hidden && el.closest('#admMain')) { // v2.28: a folded Administration section opens for the step
-        const g = el.closest('#admMain > .group.shut'); if (g) { g.classList.remove('shut'); g.querySelector(':scope > h3').setAttribute('aria-expanded', 'true'); }
+      if (!$('admin').hidden && !$('admMain').hidden && el.closest('#admMain')) { // v2.28: a folded Administration section opens for the step ((beta 7.59) on its page)
+        if (el.closest('#admMain > .group')) admOpenEl(el);
+        else if (el.closest('#admHome') && admPg && admPg !== 'home' && cur && tour.homed !== tour.i) { tour.homed = tour.i; admShow('home'); } // (beta 7.59) Admin home's step: back to it (once per step)
         const dz = el.closest('details:not([open])'); if (dz) dz.open = true;
       }
+      if (el.closest('#coMoreBox') && $('coMoreBox').hidden && !$('settings').hidden) coMoreSet(true); // (beta 7.59) Settings › Your company › More
       if (cur && tour.unfolded !== tour.i && tutUnfold(el)) tour.unfolded = tour.i; // beta 6.7: once per step (the user may fold it again)
       if (!el.getClientRects().length || el.closest('[hidden]')) continue;
       if (onTop(el)) return el;
@@ -21593,7 +22086,7 @@
     if (own && normCo(company) === normCo(own) && !adminUserOk(email)) { $('pfErr').textContent = `Only the ${own} users added by your admin can choose ${own}. Ask your admin to add ${email.toLowerCase()}, or choose your own company.`; $('pfErr').hidden = false; return; }
     if (own && normCo(company) === normCo(own) && hasListKey(S.team) && !holdsListKey() && !keyMode()) { // the admin company is for its own staff (a company key already proves it)
       // v2.42.3: an invite with the sheet's code brings the admin company's own key, which proves the company as a key invite does: no PIN
-      if (S.inviteCode && await redeemInvite(true, true, { name, mobile, email: email.toLowerCase(), company })) company = S.keyCompany;
+      if (S.inviteCode && (await redeemInvite(true, true, { name, mobile, email: email.toLowerCase(), company })) && keyMode()) company = S.keyCompany; // ((beta 7.59) without company keys: no key, the PIN as before)
       else {
         if (!listKeyEnc()) { $('pfErr').textContent = NO_KE(); $('pfErr').hidden = false; return; } // v2.42.5
         const pin = await askPin(`Admin PIN of ${own}`, `${own} is the admin company. Its staff enter the admin PIN once; contractors choose their own company.`);
@@ -21634,6 +22127,10 @@
       LOG.info('invite.redeem.ok', { company: S.keyCompany }); if (say) toast(`✓ Joined ${S.keyCompany}: your company key came from the online sheet. Invite coworkers: Settings → Invite a coworker.`, 6000);
       if (!inSync) cloudSync(true); renderWho(); return true;
     }
+    if (j && j.ok && j.you && !key) { // (beta 7.59, invites) a sheet without company keys (script v2.43.10): the invite is used (its Invite log row), no key
+      const you = s100(j.you); S.inviteCode = ''; if (S.user && normCo(S.user.company) === normCo(you)) S.user = { ...S.user, company: you }; persist();
+      LOG.info('invite.redeem.ok', { keyless: true }); if (say) toast(`✓ Joined ${you}.`, 4000); renderWho(); return true;
+    }
     const e = j && j.error;
     if (/^(invite|expired|closed|company|used)$/.test(e || '')) { S.inviteCode = ''; persist(); } // this invite will not work: ask for a new one
     if (say || (e && !/^(key|action)$/.test(e))) toast(e === 'expired' ? 'Your invite has expired: ask your admin for a new one (your company stays as chosen)' : e === 'closed' || e === 'used' ? 'Your invite was closed by the admin: ask for a new one' : e === 'company' ? 'Your company is not one of the invite\u2019s: ask your admin' : e === 'action' || e === 'key' ? 'The online sheet cannot hand out company keys yet (script older than v2.41): ask your admin for a key invite' : `Your company key did not come${e ? ` (${e})` : ''}`, 7000);
@@ -21670,11 +22167,12 @@
     await showQr(`Invite to ${j.you}`, `For the users of ${j.you}: they scan this with the phone's camera (or you send the link), then enter their name, mobile and email. The company key inside stays hidden, but the invite works for anyone who has it: send it only to ${j.you}.`, link);
   }, 'No invite'));
   $('inviteBtn').addEventListener('click', () => guard(async () => {
+    if (invNew()) { openInvite(false); return; } // (beta 7.59, invites) the Invite screen (sheet script v2.43.10)
     if (!keyMode() && orgKeyed() && S.user && S.user.company) { // v2.42.3: the sheet uses company keys and this phone has none to pass on
       const co = S.user.company, r = isAdmin() ? await sheetInvite([co]) : { noKey: true, why: 'not an admin phone' }; // (the admin phone, which reads with the Admin key): an invite the sheet keeps (v2.42.4: an admin's only)
       LOG.info('invite.coworker.sheet', { code: !!r.code });
       if (!r.code) {
-        await ask('No invite made', `Your organisation’s online sheet uses company keys: a coworker needs one to join, and this phone has none to pass on. ${r.noKey ? 'On the admin phone, enter the sheet’s Admin key once (Administration → Online Google Sheet → Admin key) and try again; or ask your admin for an invite (Settings → Invite admin staff or Invite a vendor).' : `The online sheet did not make the invite: ${r.why}.`}`, [{ label: 'OK', value: true, primary: true }]);
+        await ask('No invite made', `Your organisation’s online sheet uses company keys: a coworker needs one to join, and this phone has none to pass on. ${r.noKey ? 'On the admin phone, enter the sheet’s Admin key once (Admin settings › Setup → Online Google Sheet → Admin key) and try again; or ask your admin for an invite (Settings → Invite admin staff or Invite a vendor).' : `The online sheet did not make the invite: ${r.why}.`}`, [{ label: 'OK', value: true, primary: true }]);
         return;
       }
       await showTeamQr(undefined, [co], r.code, '', null, r.inv); return;
@@ -21842,7 +22340,7 @@
     const P = pol(), req = reqCode();
     if (isAdmin() && !(S.team && S.team.keyEnc) && !P.otp) return true; // an older list with no PIN key and no approval key: its admin's phone decides
     LOG.info('approve.ask', { what: what.slice(0, 60) });
-    const v = await askPin('Admin approval needed', `${what} needs an admin's approval. Send this request code to an admin (Settings → Administration → Approve a request) and type the 6-digit code you get back. It works only for this request. An admin who is with you can type the admin PIN instead.`, { code: req, placeholder: 'Approval code or admin PIN' });
+    const v = await askPin('Admin approval needed', `${what} needs an admin's approval. Send this request code to an admin (Settings → Admin settings → Approve a request) and type the 6-digit code you get back. It works only for this request. An admin who is with you can type the admin PIN instead.`, { code: req, placeholder: 'Approval code or admin PIN' });
     if (!v) return false;
     if (/^\d{6}$/.test(v) && P.otp && v === await approvalCode(P.otp, req)) { LOG.info('approve.ok', { by: 'code' }); return true; }
     if (/^\d{4,8}$/.test(v) && S.team && listKeyEnc() && (await unlockListKey(v).catch(() => null))) { LOG.info('approve.ok', { by: 'pin' }); return true; } // v2.42.5: this phone's copy of the admin key
@@ -21859,7 +22357,7 @@
     const req = normReq($('admReq').value), out = $('admReqOut');
     if (req.length !== 6) { toast('Type the 6-character request code from the user’s phone, e.g. K7Q-2M9'); return; }
     const sec = S.team && S.team.pol && S.team.pol.otp;
-    if (!sec) { out.hidden = false; out.textContent = 'This list has no approval key yet: tap Save and share the list once, let the phones update, then get the code.'; return; }
+    if (!sec) { out.hidden = false; out.textContent = 'This list has no approval key yet: tap Send to all phones once, let the phones update, then get the code.'; return; }
     const code = await approvalCode(sec, req);
     out.hidden = false; out.textContent = `Approval code for ${req.slice(0, 3)}-${req.slice(3)}: ${code.slice(0, 3)} ${code.slice(3)}`;
     LOG.info('approve.code');
@@ -21974,7 +22472,7 @@
     return new Promise((res) => {
       let mine = null, gbox = null; const done = (v) => { $('askBox').hidden = true; if (askEsc === mine) askEsc = null; res(v); };
       list.forEach((b) => {
-        const el = document.createElement('button'); el.type = 'button'; el.className = `btn grow${b.primary ? ' primary' : ''}`; el.textContent = b.label;
+        const el = document.createElement('button'); el.type = 'button'; el.className = `btn grow${b.primary ? ' primary' : ''}${b.danger ? ' danger' : ''}`; el.textContent = b.label; // ((beta 7.59, Recently deleted) b.danger: Delete, Remove for good)
         if (b.x) { el.className = 'btn askx'; el.textContent = '✕'; el.setAttribute('aria-label', b.label); el.title = b.label; } // (beta 4.6: Later as a quiet ✕ in the corner)
         else if (b.tile) { el.className = `btn tile${b.primary ? ' primary' : ''}`; el.textContent = b.caption || b.label; el.setAttribute('aria-label', b.label); el.title = b.label; if (b.sub) { const sm = document.createElement('small'); sm.textContent = b.sub; el.appendChild(sm); } } // (a second, smaller line)
         else if (b.pin) { // (beta 7.9, Add Pin) its symbol (the app's own SVG, symSvg), its name, a small line, NEW; in its group (b.group: the first of a group)
@@ -22013,7 +22511,7 @@
       const trusted = [cur.key, ...(cur.admins || []).map((a) => a.k)].filter(Boolean);
       if (!trusted.includes(signer.k)) throw new Error(`Not accepted: this update of “${cur.name}” was not made with its admin PIN${signer.n !== 'admin company' ? ` (signed by ${signer.n})` : ''}`);
     } else {
-      if (cur && !allowSwitch) throw new Error(`Not accepted: this is a different company list (code ${listCode(body)}), not an update of “${cur.name}” (code ${listCode(cur)}). To change lists, use Settings → Administration → Switch to another list.`);
+      if (cur && !allowSwitch) throw new Error(`Not accepted: this is a different company list (code ${listCode(body)}), not an update of “${cur.name}” (code ${listCode(cur)}). To change lists, use Settings → Your company → More → Switch list.`);
       const quiet = opts && opts.quiet && (!cur || (ORG && body.id === ORG.id)); // a company key vouches for it
       const ok = quiet || await ask(cur ? 'Switch to a different company list?' : 'Use this company list?',
         `${body.name} (code ${listCode(body)})\n${body.pol && body.pol.owner ? `Admin company: ${body.pol.owner}` : body.admins.length ? `Admin${body.admins.length === 1 ? '' : 's'}: ${body.admins.map((a) => a.n).join(', ')}` : 'No admin company set'}`
@@ -22069,19 +22567,50 @@
     // v2.42: on the admin phone with an online sheet: Invite a vendor (the vendor companies only, the key from the sheet) and Invite admin
     //        staff (the admin company), in place of Share list
     const sheetAdmin = !!(t && t.src && isAdmin());
-    $('inviteVendor').hidden = !sheetAdmin; $('inviteAdminStaff').hidden = !sheetAdmin; $('creditsBtn').hidden = !(sheetAdmin && S.onlineAdminKey); // v2.42.7
-    $('goAdmin').hidden = !listAdmin; $('teamShare').hidden = !t || !listAdmin || sheetAdmin;
-    $('teamMini').hidden = listAdmin || !t; if (t && !listAdmin) $('teamMini').textContent = `Company list “${t.name}” version ${t.rev}${t.src ? ' · updates from the online sheet' : ''}.`;
+    const v10 = sheetV10(); $('inviteVendor').hidden = !sheetAdmin || v10; $('inviteAdminStaff').hidden = !sheetAdmin || v10; $('invPeople').hidden = !sheetAdmin || !v10; // (beta 7.59, invites) script v2.43.10: Invite people
+    $('admInvOld').hidden = !sheetAdmin || v10; $('admInvLists').hidden = !sheetAdmin || !v10;
+    $('creditsBtn').hidden = !(sheetAdmin && S.onlineAdminKey); // v2.42.7
+    $('admPeopleBox').hidden = !sheetAdmin; $('admCreditsBox').hidden = $('creditsBtn').hidden; // (beta 7.59, admin) in Admin settings: People and invites, Field rules
+    $('goAdmin').hidden = !listAdmin; $('teamShare').hidden = true; // (beta 7.59, invites) the same as Invite a coworker: kept, hidden
+    $('teamMini').hidden = true; if (t && !listAdmin) $('teamMini').textContent = `Company list “${t.name}” version ${t.rev}${t.src ? ' · updates from the online sheet' : ''}.`; // (beta 7.59: the Your company card says it)
     $('adminLock').textContent = isAdmin() ? 'ADMIN' : canManage() ? 'PIN' : t ? 'VIEW' : 'SET UP';
     const foreign = !!(ORG && t && t.id !== ORG.id); // e.g. a list made on this phone before the app was tied to the organisation
     if (foreign) $('teamInfo').textContent = `This phone has another list (“${t.name}”). Open the join link from your ${ORG.name} admin to switch.`;
-    $('teamManage').hidden = !canManage() || foreign;
+    $('teamManage').hidden = !canManage() || foreign || !$('goAdmin').hidden; // (beta 7.59, admin) one way in: Admin settings (#goAdmin)
     $('teamCreate').hidden = !!t || !!ORG;
     $('teamSwitch').hidden = !t || !listAdmin;
     $('syncModeBox').hidden = !(t && t.src); $('setSync').value = syncMode();
-    renderCloudInfo(); renderSyncBtn();
+    renderCloudInfo(); renderSyncBtn(); renderCoCard();
     $('apprShowBtn').hidden = !canShowAppr(); // v2.28
   }
+  /** (beta 7.59, admin) "1 min ago", "3 h ago", "yesterday", or the date. */
+  function agoText(iso) {
+    const t = Date.parse(iso); if (!t) return '';
+    const s = Math.max(0, (Date.now() - t) / 1000);
+    if (s < 60) return 'just now'; if (s < 3600) return `${Math.round(s / 60)} min ago`; if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+    if (s < 2 * 86400) return 'yesterday';
+    return new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+  /** (beta 7.59, admin) Settings › Your company: the company in bold, the list's version and when it was synced (no online sheet: no "synced"). */
+  function renderCoCard() {
+    const t = S.team;
+    $('coCard').hidden = !t; $('coHead').textContent = t ? 'Your company' : 'Company list';
+    if (!t) return;
+    const co = (keyMode() ? S.keyCompany : S.user && S.user.company) || '', c = t.src && S.cloud && S.cloud.src === t.src.url ? S.cloud : null;
+    $('coName').textContent = co || t.name;
+    $('coSub').textContent = `Company list version ${t.rev}${t.src ? ` · ${c && c.at ? `synced ${agoText(c.at)}` : 'not synced yet'}` : ''}`;
+    const sl = sheetListsOn(); $('coLists').hidden = !sl; if (sl) $('coLists').textContent = `Lists from the online sheet, ${dayAt(c.at)}${navigator.onLine ? '' : ' · offline now'}`; // (beta 7.59, lists)
+  }
+  /** (beta 7.59, lists) This company list's online sheet sent lists with choices (kept on the phone). */
+  function sheetListsOn() { const L = sheetLists(); return !!L && (Object.keys(LIST_NAMES).some((k) => sheetList(k)) || Object.values(L.defects || {}).some((a) => Array.isArray(a) && a.length)); }
+  /** (beta 7.59, lists) "today 9:41 AM", "yesterday 9:41 AM" or "14 Dec 9:41 AM". */
+  function dayAt(iso) {
+    const d = new Date(iso); if (isNaN(d)) return '';
+    const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), n = new Date(), y = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1);
+    return d.toDateString() === n.toDateString() ? `today ${t}` : d.toDateString() === y.toDateString() ? `yesterday ${t}` : `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${t}`;
+  }
+  function coMoreSet(on) { $('coMoreBox').hidden = !on; $('coMore').setAttribute('aria-expanded', String(!!on)); $('coMore').textContent = on ? 'Less' : 'More'; }
+  $('coMore').addEventListener('click', () => coMoreSet($('coMoreBox').hidden));
   async function scanTeamQr(sw) {
     const t = await scanQr('Point the camera at the QR code: the company list on the admin’s phone, an invite, or your own “Move to another phone” code');
     if (!t) return;
@@ -22097,6 +22626,7 @@
     let got = null;
     if (sx && !hasList) { got = await sheetShort(sx[1], sx[2], sx[3], sx[4]); if (!got) return false; }
     const gi = !!(got && sx[1] === 'i'), mv = got && sx[1] === 'm' ? got.mv : (/[#&]mv=([A-Za-z0-9_-]+)/.exec(t) || [])[1];
+    if (gi && got.v10 && !(await inviteWelcome(got))) return false; // (beta 7.59, invites) whom it joins and who invited, before any form: nothing saved yet
     let keInv = null; try { const r = (/[#&?]ke=([A-Za-z0-9_-]{20,4000})(?=[&#]|$)/.exec(t) || [])[1]; keInv = r ? JSON.parse(new TextDecoder().decode(b64u.dec(r))) : null; } catch (e) { keInv = null; } // v2.42.5
     const keKeep = () => { if (keInv && S.team && (!S.user || staffPhone()) && keepListKe(keInv, S.team)) LOG.info('invite.ke', {}); }; // a new phone (the invite names the admin company) or the admin company's
     let co = (/[#&?]co=([^&#]+)/.exec(t) || [])[1]; // v2.28: the company the invite is for (the user does not choose it)
@@ -22170,6 +22700,7 @@
   $('teamUpdate').addEventListener('click', () => getList(false));
   $('teamSwitch').addEventListener('click', () => getList(true));
   $('teamShare').addEventListener('click', () => guard(async () => { // v2.28: which company the invite is for. v2.41: one or several
+    if (invNew()) { openInvite(false); return; } // (beta 7.59, invites) the same as Invite a coworker
     const cos = teamCos();
     const picked = cos.length ? await pickMany('Invite which companies?', 'Tick one or more. A new user chooses one of them the first time, and it cannot be changed afterwards. With company keys in the online sheet, the phone then gets that company\u2019s key by itself, and the user can invite coworkers.', cos, 'Any company on the list (the user chooses)') : [];
     if (picked == null) return;
@@ -22187,7 +22718,7 @@
   /** v2.42: an invite kept by the online sheet (script v2.41+): the new phone gets its company's key from the sheet with the code. */
   async function sheetInvite(cos, role) { // ((beta 7.24, team setup) role: 'coord' or 'fp', a link for one company)
     if (!sheetUrl()) return { why: 'no online sheet' };
-    if (!S.onlineAdminKey) return { why: 'no Admin key on this phone (Administration → Online sheet)', noKey: true };
+    if (!S.onlineAdminKey) return { why: 'no Admin key on this phone (Admin settings › Setup → Online sheet)', noKey: true };
     if (!navigator.onLine) return { why: 'no internet' };
     try {
       const j = await cloudRequest({ url: sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'makeInvite', key: S.onlineAdminKey, cos, days: 14, by: (S.user && S.user.email) || '', ...(role ? { role } : {}) }) });
@@ -22202,6 +22733,120 @@
       if (j && j.ok && /^[A-Za-z0-9]{8,24}$/.test(String(j.code || ''))) return { code: j.code, inv: j.inv === 1 };
       return { why: (j && j.error) || 'no answer' };
     } catch (e) { return { why: e.message || String(e) }; }
+  }
+  /* ---- (beta 7.59, invites) One kind of invite: the one the online sheet keeps (its short #i= link and QR code), for one company, for
+     1, 7 or 30 days, listed and stopped in the app (sheet script v2.43.10). Who invites: every user, their own company (Invite a
+     coworker); an admin, any company of the list, Admin staff or Any vendor (Admin settings › People and invites › Invite people).
+     Only the admin staff invite carries the encrypted admin key. An older script: the invites of 7.57, as before. ---- */
+  function sheetV10() { const sv = (S.cloud && S.cloud.src === sheetUrl() && S.cloud.sv) || '', m = /^(\d+)\.(\d+)\.(\d+)/.exec(String(sv)); return !!m && +m[1] * 1e6 + +m[2] * 1e3 + +m[3] >= 2043010; }
+  function invNew() { return sheetV10() && !!S.team && (keyMode() || !!(S.user && S.user.company && (!orgKeyed() || isAdmin()))); }
+  function dayText(d) { const x = String(d || ''), t = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(x) ? `${x}T12:00:00` : x); return t ? new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : x; }
+  const invAsk = () => (S.onlineAdminKey && isAdmin() ? { key: S.onlineAdminKey } : keyMode() ? { ckey: S.companyKey } : { rkey: (S.team && S.team.src && S.team.src.key) || '' });
+  const invPost = (body) => cloudRequest({ url: sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+  const invWhy = (j) => { const e = String((j && j.error) || 'nothing'); return e === 'action' ? 'its script is older than v2.43.10: update it' : e === 'company' ? 'that company cannot be invited this way (the admin company, or not on the list): ask an admin' : e === 'company key' ? 'the sheet uses company keys: ask your admin for an invite' : e === 'key' ? 'the key was refused' : `it answered ${e}`; };
+  let invPick = { admin: false, kind: '', cos: [], days: 7 }, qrInv = null, invLists = null, invListAt = 0;
+  /** The Invite screen. admin: Admin settings › People and invites (pick: 'any' or 'staff' chosen); else the user's own company. */
+  function openInvite(admin, pick) {
+    const own = (keyMode() ? S.keyCompany : S.user && S.user.company) || '';
+    invPick = { admin: !!admin, kind: admin ? pick || '' : 'own', cos: admin ? [] : [own], days: 7 };
+    $('invTitle').textContent = admin ? 'Invite people' : 'Invite a coworker';
+    $('invOwn').hidden = !!admin; $('invOwn').textContent = `New users join ${own}, your company.`; $('invWhoBox').hidden = !admin;
+    const box = $('invCos'); box.innerHTML = '';
+    if (admin) {
+      const chip = (v, l) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.dataset.v = v; b.textContent = l; box.appendChild(b); };
+      vendorCos().forEach((c) => chip(`co:${c}`, c)); if (adminCos().length) chip('staff', 'Admin staff'); if (vendorCos().length) chip('any', 'Any vendor');
+    }
+    invRender(); openSheet('invBox'); LOG.info('invite.screen', { admin: !!admin, pick: pick || '' });
+  }
+  function invRender() {
+    $('invCos').querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === invPick.kind)));
+    $('invDays').querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.d === invPick.days)));
+    $('invEnds').textContent = `Ends ${dayText(new Date(Date.now() + invPick.days * 86400000).toISOString().slice(0, 10))}. You can stop it sooner. Everyone who joins is listed under People and invites.`;
+    $('invMake').disabled = !invPick.kind;
+  }
+  $('invCos').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) { invPick.kind = b.dataset.v; invRender(); } });
+  $('invDays').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) { invPick.days = +b.dataset.d; invRender(); } });
+  $('invCancel').addEventListener('click', () => closeSheet());
+  $('invPeople').addEventListener('click', () => openInvite(true));
+  $('invMake').addEventListener('click', () => guard(async () => {
+    const P = invPick, by = (S.user && S.user.email) || '', byName = (S.user && S.user.name) || '', rkey = (S.team && S.team.src && S.team.src.key) || '';
+    if (!P.kind) return;
+    if (!navigator.onLine) { toast('Connect to the internet: the online sheet keeps the invite', 4500); return; }
+    let cos = P.cos, body;
+    if (P.admin) {
+      if (!S.onlineAdminKey) { await ask('Admin key needed', 'The online sheet makes the invite with its Admin key. Enter it once on this phone: Admin settings › Setup → Online Google Sheet → Admin key, then Send to all phones.', [{ label: 'OK', value: true, primary: true }]); return; }
+      cos = P.kind === 'any' ? ['*'] : P.kind === 'staff' ? adminCos() : [P.kind.slice(3)];
+      body = { action: 'makeInvite', key: S.onlineAdminKey, cos, days: P.days, by, byName };
+    } else if (keyMode()) body = { action: 'makeInvite', ckey: S.companyKey, days: P.days, by, byName };
+    else if (isAdmin() && S.onlineAdminKey) body = { action: 'makeInvite', key: S.onlineAdminKey, cos, days: P.days, by, byName };
+    else body = { action: 'makeInvite', rkey, company: cos[0], days: P.days, by, byName };
+    let j = null; busy('Making the invite…');
+    try { j = await invPost(body); } catch (e) { j = { ok: false, error: e.message || String(e) }; } finally { busy(false); }
+    LOG.info('invite.make', { admin: P.admin, kind: P.admin ? P.kind.split(':')[0] : 'own', days: P.days, ok: !!(j && j.ok) });
+    if (!j || !j.ok || !/^[A-Za-z0-9]{8,24}$/.test(String(j.code || ''))) { await ask('No invite made', `The online sheet did not make the invite: ${invWhy(j)}.`, [{ label: 'OK', value: true, primary: true }]); return; }
+    let link = await shortCodeLink(j.code);
+    if (!link) { await ask('No invite link', 'This phone’s company list is not the version the online sheet holds. Tap Sync now, then make the invite again.', [{ label: 'OK', value: true, primary: true }]); return; }
+    // only the admin staff invite carries the encrypted admin key (where the sheet does not hand it out: no company keys, or the company not marked ADMIN)
+    if (P.admin && P.kind === 'staff' && (!(S.cloud && S.cloud.strict) || !cos.every((c) => ((S.cloud && S.cloud.admins) || []).some((a) => normCo(a) === normCo(c))))) link += keTail(cos);
+    const co = cos[0] === '*' ? 'a vendor' : cos.join(', ') || (keyMode() ? S.keyCompany : '');
+    await closeSheet(); // the Invite screen
+    qrLink = link; qrAlt = null;
+    await showQr(`Invite to ${co}`, `Scan to join ${co}.`, link);
+    qrInv = { code: String(j.code) };
+    $('qrLinkBtn').textContent = 'Share link';
+    $('qrInvInfo').hidden = false; $('qrInvInfo').textContent = `Works until ${dayText(j.until)} · 0 joined so far`;
+    $('qrStop').hidden = false; invListAt = 0;
+  }, 'No invite'));
+  /** Stop: the user who made the invite, or an admin (with the Admin key). Active becomes No in the sheet's Invites tab. */
+  async function invStop(code) {
+    let j = null;
+    try { j = await invPost({ action: 'stopInvite', code, ...invAsk(), email: (S.user && S.user.email) || '' }); } catch (e) { j = { ok: false, error: e.message || String(e) }; }
+    LOG.info('invite.stop', { ok: !!(j && j.ok) });
+    if (!j || !j.ok) { toast(`Not stopped: ${j && j.error === 'mine' ? 'only the person who made it, or an admin, can stop it' : invWhy(j)}`, 5000); return false; }
+    toast('Invite stopped'); invListAt = 0; invRefresh(true); return true;
+  }
+  $('qrStop').addEventListener('click', () => guard(async () => {
+    if (!qrInv || !(await invStop(qrInv.code))) return;
+    $('qrStop').hidden = true; $('qrLinkBtn').hidden = true; $('qrMore').hidden = true; $('qrImg').classList.add('qrstop'); qrLink = '';
+    $('qrState').hidden = false; $('qrState').className = 'qrstate'; $('qrState').textContent = 'Stopped. The QR code and link no longer work.';
+  }, 'Not stopped'));
+  ['admInvList', 'myInvites'].forEach((id) => $(id).addEventListener('click', (e) => { const b = e.target.closest('button[data-code]'); if (b) guard(() => invStop(b.dataset.code), 'Not stopped'); }));
+  /** The invites read from the sheet: an admin's (Admin key) every invite and who joined; a user's own. At most once a minute unless forced. */
+  async function invRefresh(force) {
+    if (!sheetV10() || !navigator.onLine || !sheetUrl() || !S.team) { renderInvLists(); return; }
+    if (!force && invLists && Date.now() - invListAt < 60000) { renderInvLists(); return; }
+    let j = null; try { j = await invPost({ action: 'listInvites', ...invAsk(), email: (S.user && S.user.email) || '' }); } catch (e) { j = null; }
+    if (j && j.ok && Array.isArray(j.invites)) { invLists = { invites: j.invites.slice(0, 200), joined: Array.isArray(j.joined) ? j.joined.slice(0, 50) : null, days: +j.days || 30 }; invListAt = Date.now(); }
+    LOG.info('invite.list', { ok: !!(j && j.ok), n: invLists ? invLists.invites.length : 0, joined: invLists && invLists.joined ? invLists.joined.length : null });
+    renderInvLists();
+  }
+  const invCo = (x) => (x.any ? 'Any vendor' : (Array.isArray(x.cos) ? x.cos : []).map((c) => s100(c)).join(', '));
+  function invRow(x, box) {
+    const d = document.createElement('div'), t = document.createElement('span'), b = document.createElement('button');
+    d.className = 'invrow'; t.textContent = `${invCo(x)} · by ${x.mine ? 'you' : s100(x.by, 80) || 'someone'} · ${Math.max(0, x.joined | 0)} joined · ends ${dayText(s100(x.until, 30))}`;
+    b.type = 'button'; b.className = 'btn sm danger'; b.textContent = 'Stop'; b.dataset.code = s100(x.code, 24); d.append(t, b); box.appendChild(d);
+  }
+  function invNone(box, text) { const p = document.createElement('p'); p.className = 'hint'; p.style.margin = '0'; p.textContent = text; box.appendChild(p); }
+  function renderInvLists() {
+    const L = sheetV10() ? invLists : null, open = L ? L.invites.filter((x) => x && x.state === 'open') : [], mine = open.filter((x) => x.mine);
+    const my = $('myInvites'); my.innerHTML = ''; my.hidden = !mine.length;
+    if (mine.length) { const h = document.createElement('h4'); h.className = 'invh'; h.textContent = 'Your open invites'; my.appendChild(h); mine.forEach((x) => invRow(x, my)); }
+    const a = $('admInvList'), jn = $('admJoinList'); a.innerHTML = ''; jn.innerHTML = '';
+    if (!L || !L.joined) return; // (the Admin key's answer only)
+    if (open.length) open.forEach((x) => invRow(x, a)); else invNone(a, 'No open invites.');
+    if (!L.joined.length) invNone(jn, `Nobody joined in the last ${L.days} days.`);
+    L.joined.forEach((x) => { const d = document.createElement('div'), t = document.createElement('span'); d.className = 'invrow'; t.textContent = [s100(x.name, 100) || 'Someone', s100(x.company, 100), x.mine ? 'invited by you' : x.by ? `invited by ${s100(x.by, 80)}` : ''].filter(Boolean).join(' · '); d.appendChild(t); jn.appendChild(d); });
+  }
+  /** The joining phone: whom it joins and who invited it, before any form. false: "This isn't my company" (nothing saved). */
+  async function inviteWelcome(got) {
+    const one = !got.any && got.cos.length === 1;
+    let name = ''; if (!one) { try { const p = await unpackShare(got.list); name = p && p.kind === 'PCT' ? s100(JSON.parse(p.obj.b).name) : ''; } catch (e) { name = ''; } }
+    const line = [got.by ? `Invited by ${got.by}` : '', got.until ? `${got.by ? 'works' : 'Works'} until ${dayText(got.until)}` : ''].filter(Boolean).join(' · ');
+    const v = await ask('Welcome to G-eSAA', `You’re joining ${one ? got.cos[0] : name || 'your company’s list'}${line ? `\n${line}` : ''}`, [{ label: 'This isn’t my company', value: 'no' }, { label: 'Continue', value: 'go', primary: true }]);
+    LOG.info('invite.welcome', { v: v || 'none', one });
+    if (v === 'go') return true;
+    if (v === 'no') await ask('Not joined', 'Ask the person who invited you for the right invite.', [{ label: 'OK', value: true, primary: true }]);
+    return false;
   }
   /* ---- v2.42.7: Settings → User credits (the admin phone with the sheet's Admin key): the online sheet's Credits tab; add credits,
      set a balance, make a user unlimited (always or until a date) or limited again. The user's phone sees it at its next sync. ---- */
@@ -22224,7 +22869,7 @@
     let j = null;
     try { j = await cloudRequest({ url: sheetUrl(), key: (S.team && S.team.src && S.team.src.key) || '' }, null, { credits: true }); } catch (e) { j = { ok: false, error: e.message || String(e) }; }
     if (!j || !j.ok || !Array.isArray(j.users)) {
-      $('crInfo').textContent = j && j.ok ? 'The online sheet’s script is older than v2.42.7: update it to manage credits here (or edit its Credits tab).' : j && j.error === 'key' ? 'The online sheet refused this phone’s Admin key (Administration → Online Google Sheet → Admin key).' : `The online sheet did not answer${j && j.error ? ` (${j.error})` : ''}.`;
+      $('crInfo').textContent = j && j.ok ? 'The online sheet’s script is older than v2.42.7: update it to manage credits here (or edit its Credits tab).' : j && j.error === 'key' ? 'The online sheet refused this phone’s Admin key (Admin settings › Setup → Online Google Sheet → Admin key).' : `The online sheet did not answer${j && j.error ? ` (${j.error})` : ''}.`;
       return;
     }
     crUsers = j.users.filter((u) => u && typeof u.email === 'string').slice(0, 3000).map((u) => ({ email: s100(u.email, 120).toLowerCase(), company: s100(u.company), credits: +u.credits || 0, used: +u.used || 0, bal: +u.bal || 0, unl: !!u.unl, until: /^\d{4}-\d{2}-\d{2}$/.test(String(u.until || '')) ? u.until : '', last: s100(u.last, 30) }));
@@ -22277,9 +22922,10 @@
   /** v2.42: Settings → Invite a vendor: one vendor (its users join it), or several / any vendor (the new user chooses theirs the first
       time; then it is fixed). The admin company is not offered here: admin staff have their own invite. The key comes from the sheet. */
   $('inviteVendor').addEventListener('click', () => guard(async () => {
+    if (sheetV10()) { openInvite(true, 'any'); return; } // (beta 7.59, invites) Invite people, Any vendor chosen
     const V = vendorCos();
     if (!V.length) { toast('No vendor companies on the list yet: add them to the online sheet (Companies tab), then Sync', 5000); return; }
-    if (!S.onlineAdminKey) { await ask('Admin key needed', 'A vendor invite takes the company\u2019s key from the online sheet. Enter the sheet\u2019s Admin key once on this phone: Administration → Online Google Sheet → Admin key, then Save.', [{ label: 'OK', value: true, primary: true }]); return; }
+    if (!S.onlineAdminKey) { await ask('Admin key needed', 'A vendor invite takes the company\u2019s key from the online sheet. Enter the sheet\u2019s Admin key once on this phone: Admin settings › Setup → Online Google Sheet → Admin key, then Send to all phones.', [{ label: 'OK', value: true, primary: true }]); return; }
     const picked = await pickMany('Invite a vendor', 'Tick the vendor whose users you invite. Tick several, or let the user choose, and the new user picks their company the first time (it cannot be changed afterwards). The phone then gets that company\u2019s key from the online sheet by itself, and the user can invite coworkers. Admin staff: Invite admin staff.', V, 'Let the user choose their company (any vendor)');
     if (picked == null) return;
     // any vendor: the sheet (script v2.42) keeps it as '*', checked when the invite is used (a vendor added later can use it too); a
@@ -22292,8 +22938,9 @@
   }, 'No invite'));
   /** v2.42: Settings → Invite admin staff: an invite to the admin company only (its own invite, apart from the vendors'). */
   $('inviteAdminStaff').addEventListener('click', () => guard(async () => {
+    if (sheetV10()) { openInvite(true, 'staff'); return; } // (beta 7.59, invites) Invite people, Admin staff chosen
     let cos = adminCos();
-    if (!cos.length) { toast('No admin company set: Administration → Admin company', 5000); return; }
+    if (!cos.length) { toast('No admin company set: Admin settings › People and invites → Admin company', 5000); return; }
     if (cos.length > 1) { const p = await pickMany('Invite admin staff', 'Which admin company?', cos); if (p == null) return; if (p.length) cos = p; }
     const r = await sheetInvite(cos); // with the admin company's key when the sheet has one; without, the plain invite to the list
     LOG.info('admin.invite.staff', { n: cos.length, code: !!r.code });
@@ -22336,6 +22983,7 @@
   let lastQrText = ''; // the text of the QR code on screen (read by the tests)
   async function showQr(title, note, text) {
     const making = qrMaking && !$('qrShow').hidden; qrMaking = false; // v2.43 beta 2.1: the screen opened at the tap, while the code was made
+    qrInv = null; $('qrInvInfo').hidden = true; $('qrStop').hidden = true; $('qrImg').classList.remove('qrstop'); // ((beta 7.59, invites) set again by an invite)
     lastQrText = text;
     $('qrTitle').textContent = title; $('qrText').textContent = note || '';
     $('qrLinkBtn').hidden = !(qrLink && (text === qrLink || (qrAlt && text === qrAlt.short))); $('qrLinkBtn').textContent = /[#&](c[ki]|co|cos|iv|i)=/.test(text) ? 'Send the invite link' : 'Send the join link';
@@ -22677,6 +23325,29 @@
      know where to read. Only those three lists come from the sheet; photos and survey data stay on the phones. */
   const TASK_CATS = ['Survey', 'PAT', 'Cleanup', 'FAT'];
   const s100 = (v, n) => String(v == null ? '' : v).trim().slice(0, n || 100);
+  /** (beta 7.59, lists) The online sheet's Lists tab as the phone keeps it: known lists only, strings only, blanks and repeats dropped, at most
+      100 choices of 60 characters (lists: {} when every column is empty); its hash, or listsSame when it did not change; to the admin phone,
+      the names of the columns that are no list's and the sheet's address. */
+  function cleanLists(j) {
+    const out = {};
+    if (j.lists && typeof j.lists === 'object' && !Array.isArray(j.lists)) {
+      const L = {};
+      const clean = (v, max, len) => { const seen = new Set(), a = []; if (!Array.isArray(v)) return a;
+        v.slice(0, 1000).forEach((x) => { if (typeof x !== 'string' || a.length >= max) return; const t = x.replace(/\s+/g, ' ').trim().slice(0, len).trim(), lk = t.toLowerCase(); if (t && !seen.has(lk)) { seen.add(lk); a.push(t); } });
+        return a; };
+      Object.keys(LIST_NAMES).forEach((k) => { const [max, len] = LIST_CAP[k] || [100, 60], a = clean(j.lists[k], max, len); if (a.length) L[k] = a; });
+      const D = j.lists.defects, dd = {}, seenC = new Set(); // the deficiency checklist: { category: [defects] }
+      if (D && typeof D === 'object' && !Array.isArray(D)) Object.keys(D).slice(0, 200).forEach((c) => {
+        const n = String(c).replace(/\s+/g, ' ').trim().slice(0, DEF_CAP[1]).trim(), a = clean(D[c], DEF_CAP[2], DEF_CAP[3]);
+        if (!n || /^(__proto__|constructor|prototype)$/.test(n) || seenC.has(catNorm(n)) || seenC.size >= DEF_CAP[0] || !a.length) return; seenC.add(catNorm(n)); dd[n] = a; });
+      if (seenC.size) L.defects = dd;
+      out.lists = L; if (j.listsH) out.listsH = s100(j.listsH, 40);
+    }
+    if (j.listsSame) out.listsSame = s100(j.listsSame, 40);
+    if (Array.isArray(j.listsBad)) out.listsBad = j.listsBad.filter((x) => typeof x === 'string').map((x) => x.replace(/\s+/g, ' ').trim().slice(0, 60)).filter(Boolean).slice(0, 20);
+    if (/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[A-Za-z0-9_-]{10,100}\/edit$/.test(String(j.sheetLink || ''))) out.sheetLink = String(j.sheetLink);
+    return out;
+  }
   function cleanCloud(j, opts) {
     const companies = [...new Set((Array.isArray(j.companies) ? j.companies : []).map((c) => s100(c)).filter(Boolean))].slice(0, 500);
     let tasks = (Array.isArray(j.tasks) ? j.tasks : []).filter((t) => t && typeof t === 'object').map((t) => {
@@ -22708,7 +23379,8 @@
       ...(j.perm && typeof j.perm === 'object' && (typeof j.perm.on === 'boolean' || j.perm.on === null) ? { perm: { on: j.perm.on, row: permRowClean(j.perm.row), ...(j.perm.at ? { at: s100(j.perm.at, 30) } : {}) } } : {}), // (beta 7.16, Permissions) this user's row of User permissions (sheet v2.43.5; on null: its switch blank)
       ...(Array.isArray(j.perms) ? { perms: j.perms.filter((r) => r && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(r.e || '')) && String(r.e).length <= 120).slice(0, 2000) // (beta 7.16, Permissions) the whole tab, to the admin phone
         .map((r) => ({ e: String(r.e).trim().toLowerCase(), c: s100(r.c), f: permRowClean(r.f) || {}, at: s100(r.at, 30), n: s100(r.n, 120), ...(r.b ? { b: s100(r.b, 120) } : {}) })) } : {}), // ((beta 7.24, team setup) b: who set it, admin or a coordinator)
-      ...(typeof j.permsOn === 'boolean' || (j.permsOn === null && Array.isArray(j.perms)) ? { permsOn: j.permsOn } : {}) }; // (beta 7.16, Permissions) the sheet's Settings → User permissions (null: blank), to the admin phone
+      ...(typeof j.permsOn === 'boolean' || (j.permsOn === null && Array.isArray(j.perms)) ? { permsOn: j.permsOn } : {}), // (beta 7.16, Permissions) the sheet's Settings → User permissions (null: blank), to the admin phone
+      ...cleanLists(j) }; // (beta 7.59, lists) the Lists tab (sheet script v2.43.10)
   }
   let cloudBusy = null, cloudErr = '';
   /** v2.42.18: "a new Survey or PAT must use a site of the online sheet": the sheet's Settings → Site required (Yes / No), which every
@@ -22720,7 +23392,7 @@
   async function cloudRequest(src, init, q, ms) { // (v2.43 beta 2: ms, a longer wait for the mailbox's 2 MB pieces)
     const u = new URL(src.url);
     if (q && q.probe) { u.searchParams.set('probe', '1'); u.searchParams.set('v', APP_VER); } // only asks whether the sheet uses company keys
-    else if (q && (q.inv || q.mvc)) { u.searchParams.set(q.inv ? 'inv' : 'mvc', q.inv || q.mvc); u.searchParams.set('v', APP_VER); } // v2.42.6: a short invite or move link (its code only)
+    else if (q && (q.inv || q.mvc)) { u.searchParams.set(q.inv ? 'inv' : 'mvc', q.inv || q.mvc); u.searchParams.set('v', APP_VER); if (q.inv) u.searchParams.set('ix', '1'); } // ((beta 7.59) ix: its maker's name, its end, how many joined) // v2.42.6: a short invite or move link (its code only)
     else if (q && q.credits) { u.searchParams.set('key', src.key || ''); u.searchParams.set('v', APP_VER); u.searchParams.set('company', ''); u.searchParams.set('akey', S.onlineAdminKey || ''); u.searchParams.set('credits', '1'); } // v2.42.7: User credits (Admin key)
     else if (q && q.join) { u.searchParams.set('key', src.key || ''); u.searchParams.set('v', APP_VER); u.searchParams.set('company', ''); } // a short join code: the list only
     else if (q) { u.searchParams.set('key', src.key || ''); u.searchParams.set('v', APP_VER); u.searchParams.set('company', ''); u.searchParams.set('ckey', q.ckey); }
@@ -22734,6 +23406,7 @@
       u.searchParams.set('pv', '1'); // (beta 7.16, Permissions) this G-eSAA knows User permissions: the sheet (v2.43.5) sends this user's row (the admin phone: the whole tab)
       if (S.adminMe && S.adminMe.tok && S.adminMe.src === src.url) { u.searchParams.set('aem', S.adminMe.e); u.searchParams.set('atok', S.adminMe.tok); } // v2.42.18: the verified admin user: its row only
       if (S.cloud && S.cloud.src === src.url && S.cloud.coopsH && S.cloud.coops) u.searchParams.set('ch', S.cloud.coopsH); // beta 3.8: the coops list this phone has (sent again only when it changed)
+      u.searchParams.set('ls', '1'); if (S.cloud && S.cloud.src === src.url && S.cloud.listsH && S.cloud.lists) u.searchParams.set('lh', S.cloud.listsH); // (beta 7.59, lists) the Lists tab (sheet v2.43.10; sent again only when it changed)
       u.searchParams.set('area', '1'); // v2.27: with no region or territory ticked, the sheet (v2.27 script) sends no site
       u.searchParams.set('logoat', (S.logoInfo && S.logoInfo.at) || ''); // v2.34: the company logo comes only when it changed
       if (myRegions().length) u.searchParams.set('region', myRegions().join(',')); // v2.25: the sheet (v2.25 script) sends only these regions
@@ -22770,6 +23443,8 @@
         const prevC = S.cloud && S.cloud.src === src.url ? S.cloud : null; // beta 3.8: the sheet sends the coops only when they changed
         S.cloud = { src: src.url, at: new Date().toISOString(), ...cleanCloud(j, { area: true }) }; cloudErr = '';
         if (S.cloud.coopsSame && prevC && prevC.coops && prevC.coopsH === S.cloud.coopsSame) { S.cloud.coops = prevC.coops; S.cloud.coopsH = prevC.coopsH; }
+        if (S.cloud.listsSame && prevC && prevC.lists && prevC.listsH === S.cloud.listsSame) { S.cloud.lists = prevC.lists; S.cloud.listsH = prevC.listsH; } delete S.cloud.listsSame; // (beta 7.59, lists) the same lists: the ones kept
+        refreshTypes(); // (beta 7.59, lists) the extra pole prefixes of the Lists tab
         delete S.cloud.coopsSame; permNote(src.url, S.cloud.perm); folderLinks(); persist(); setTimeout(() => { try { packPopSoon(); } catch (e) { /* after start */ } }, 0); // ((beta 7.16, Permissions) permNote: this user's row, kept)
         if (S.permPend && S.permPend.url === src.url && isAdmin() && S.onlineAdminKey) pushPermsToSheet(src.url, S.permPend, true).catch(() => {}); // (beta 7.16, Permissions) not written at the save: again
         permAfter(); // (beta 7.16, Permissions) what this user may do, shown anew when it changed
@@ -22812,6 +23487,8 @@
     el.textContent = `Online sheet${c && c.name ? ` “${c.name}”` : ''}: ${c ? `last read ${fmtTime(c.at)} · ${isAdmin() ? `${c.companies.length} companies · ` : ''}${c.tasks.length} task${c.tasks.length === 1 ? '' : 's'}${c.scope === 'company' ? ` for ${S.user && S.user.company}` : c.scope === 'all' ? ' (all companies)' : ''} · ${c.packs.length} map packs${crTxt}` : 'not read yet'}${cloudErr ? ` · last try failed: ${cloudErr}` : ''}`;
     $('companyKeyBox').hidden = keyMode() || !(/company key/.test(cloudErr) || (strictAt && strictAt === sheetUrl())); // only where the sheet asks for it (v2.42.4: strictAt)
     const ci = $('coopInfo'); ci.hidden = !c; if (c) ci.textContent = coopInfoText(c); // beta 3.8
+    renderCoCard(); // (beta 7.59) synced …
+    if (!$('admin').hidden) renderAdmLists(); // (beta 7.59, lists) Admin settings › Dropdown lists
   }
   const cmpVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0 ? 1 : -1; } return 0; };
   /** beta 3.8: the coops list this phone has from the online sheet, or why it has none. */
@@ -22827,9 +23504,15 @@
   $('cloudSyncBtn').addEventListener('click', async () => {
     $('cloudInfo').textContent = 'Reading the online sheet…';
     const ok = await cloudSync(true); renderCloudInfo();
-    toast(ok ? 'Online sheet read' : navigator.onLine ? `Could not read the online sheet: ${cloudErr}` : 'No internet', 5000);
+    syncToast(ok);
   });
-  window.addEventListener('online', () => { cloudSync(false); flushProgress(false); flushCredits(); });
+  /** What Sync now (and Read the sheet now) ends with: (beta 7.59, lists) with lists from the online sheet, whether they are up to date. */
+  function syncToast(ok) {
+    const sl = sheetListsOn();
+    toast(ok ? (sl ? 'Synced: lists up to date' : 'Online sheet read') : navigator.onLine ? `Could not read the online sheet: ${cloudErr}` : sl ? `Offline: keeping the lists from ${dayAt(S.cloud.at)}` : 'No internet', 5000);
+  }
+  window.addEventListener('online', () => { cloudSync(false); flushProgress(false); flushCredits(); try { renderCoCard(); } catch (e) { /* at start */ } });
+  window.addEventListener('offline', () => { try { renderCoCard(); } catch (e) { /* at start */ } }); // (beta 7.59, lists) " · offline now"
   $('setSync').addEventListener('change', () => { S.syncMode = $('setSync').value; persist(); toast(syncMode() === 'change' ? 'Syncs on every change' : syncMode() === 'hour' ? 'Syncs every hour while G-eSAA is open' : 'Syncs only when you tap Sync', 3000); });
   setInterval(() => { // hourly sync (v2.15), while the app is open
     if (syncMode() !== 'hour' || !(S.team && S.team.src) || !navigator.onLine || document.hidden) return;
@@ -23589,7 +24272,7 @@
       { const own0 = kept.find((x) => normCo(x) === normCo(admDraft.pol.owner)); // the admin company as the sheet writes it, else the sheet's ADMIN company
         if (own0) admDraft.pol.owner = own0; else if (c.admins && c.admins.length) { const a0 = kept.find((x) => normCo(x) === normCo(c.admins[0])); if (a0) admDraft.pol.owner = a0; } }
       renderAdmDraft();
-      out.textContent = `${names.length} compan${names.length === 1 ? 'y' : 'ies'} read from the sheet${c.name ? ` “${c.name}”` : ''} ${fmtTime(admDraft.coRead)}.${names.length > 300 ? ' The list keeps the first 300 for phones that are offline; phones that read the sheet see them all.' : ''} Tap Save and share the list.`;
+      out.textContent = `${names.length} compan${names.length === 1 ? 'y' : 'ies'} read from the sheet${c.name ? ` “${c.name}”` : ''} ${fmtTime(admDraft.coRead)}.${names.length > 300 ? ' The list keeps the first 300 for phones that are offline; phones that read the sheet see them all.' : ''} Tap Send to all phones.`;
       LOG.info('admin.companies', { n: names.length });
       return true;
     } catch (e) { out.textContent = `Could not reach the sheet: ${e.message}. ${admDraft.co.length ? 'The companies of the saved list are kept.' : ''}`; return false; }
@@ -23615,12 +24298,148 @@
   const admKeyOf = (g) => g.querySelector(':scope > h3').textContent.trim();
   function admFoldApply() {
     const F = S.admFold || {};
-    admGroups.forEach((g, i) => { const k = admKeyOf(g), open = k in F ? !!F[k] : i < 2; g.classList.toggle('shut', !open); g.querySelector(':scope > h3').setAttribute('aria-expanded', String(open)); });
+    admGroups.forEach((g) => { const k = admKeyOf(g), open = k in F ? !!F[k] : k === 'List name' || k === 'Companies and vendors'; g.classList.toggle('shut', !open); g.querySelector(':scope > h3').setAttribute('aria-expanded', String(open)); }); // (beta 7.59: open at first by name, not by place)
   }
-  const admOpenFor = (id) => { const g = $(id) && $(id).closest('#admMain > .group'); if (g) { g.classList.remove('shut'); g.querySelector(':scope > h3').setAttribute('aria-expanded', 'true'); } };
+  /** v2.28: the group of this element opens; (beta 7.59) on Admin home or a page: the page that holds it. */
+  const admOpenFor = (id) => admOpenEl($(id));
+  function admOpenEl(el) {
+    const g = el && el.closest('#admMain > .group'); if (!g) return;
+    if (admPg && admPg !== 'all' && g.dataset.admpg && admPg !== g.dataset.admpg) admShow(g.dataset.admpg);
+    g.classList.remove('shut'); g.querySelector(':scope > h3').setAttribute('aria-expanded', 'true');
+  }
+  /* ---- (beta 7.59, admin) Admin home (#admHome): six rows, each a page made of the groups of #admMain marked with its data-admpg (the
+     same elements, ids and handlers; nothing moved out of #admin); "All settings on one page" (#admAll): every group, folded as before.
+     Making a new list and the migration keep the one page. Send to all phones (#admSave) sits in a bar at the foot. ---- */
+  const ADM_PG = { people: 'People and invites', lists: 'Dropdown lists', look: 'Company look', rules: 'Field rules', approve: 'Approve a request', setup: 'Setup' };
+  let admPg = '', admLeaveOk = false; // '' (the one page: a new list, the migration, the PIN), 'home', a page of ADM_PG, or 'all'
+  function admShow(pg) {
+    admPg = pg || '';
+    const page = !!ADM_PG[admPg];
+    $('admin').classList.toggle('admpg', page || admPg === 'home');
+    $('admHome').hidden = admPg !== 'home';
+    document.querySelectorAll('#admMain > .group').forEach((g) => {
+      const off = admPg === 'home' || (page && g.dataset.admpg !== admPg); g.classList.toggle('pgoff', off);
+      if (page && !off) { g.classList.remove('shut'); const h = g.querySelector(':scope > h3'); if (h) h.setAttribute('aria-expanded', 'true'); }
+    });
+    if (!page) admFoldApply();
+    $('adminTitle').textContent = ADM_PG[admPg] || (admMode === 'create' || !S.team ? 'Create the company list' : 'Admin settings');
+    $('admHomeSub').textContent = S.team ? `${S.team.name} · list version ${S.team.rev}` : '';
+    $('admPgHint').hidden = admPg !== 'setup'; $('admPgHint').textContent = 'Rarely needed: once when setting up, or when something changes.';
+    const bd = $('admin').querySelector('.body'); if (bd) bd.scrollTop = 0;
+    admBarRender();
+    if (admPg) LOG.info('admin.page', admPg);
+    if (admPg === 'people' || admPg === 'all') invRefresh(true); // (beta 7.59, invites) open invites, who joined
+    { const c = S.cloud && S.cloud.src === sheetUrl() ? S.cloud : null; $('admKeysBox').hidden = !c; $('admKeysInfo').textContent = c && c.strict ? 'This sheet uses company keys: each company only sees its own tasks.' : 'This sheet doesn\u2019t use company keys.'; } // (beta 7.59, invites) Setup › Company keys
+    renderAdmLists(); // (beta 7.59, lists)
+  }
+  /** (beta 7.59, lists) The list name a column name of the Lists tab is closest to ("Did you mean"), or '' when none is close. */
+  function listGuess(name) {
+    const nm = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ''), x = nm(name); if (!x) return '';
+    const lev = (a, b) => { const d = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } } return d[b.length]; };
+    let best = '', bd = Infinity, bl = 0;
+    Object.values(LIST_NAMES).concat(Object.keys(defChecklist()).map((c) => DEF_HEAD + c)).forEach((n) => { const y = nm(n), d = Math.min(x.length >= 4 && y.length >= 4 && (x.includes(y) || y.includes(x)) ? 0 : Infinity, lev(x, y)); if (d < bd) { bd = d; best = n; bl = y.length; } });
+    return bd <= Math.max(2, Math.floor(bl / 3)) ? best : '';
+  }
+  /** (beta 7.59, lists) Admin settings › Dropdown lists: when the online sheet was read, each list's count and where it comes from, the
+      Lists tab's columns that are no list's, Open the online sheet, Read the sheet now, Copy these lists into the sheet (while it is empty). */
+  function renderAdmLists() {
+    const url = sheetUrl(), c = url && S.cloud && S.cloud.src === url ? S.cloud : null, v10 = sheetV10(), has = !!(c && v10 && c.lists);
+    $('admListsInfo').textContent = !url ? 'This company list has no online sheet: the lists kept in the company list apply.' : !c ? 'Not read yet.'
+      : !v10 ? 'Update the online sheet\'s script to v2.43.10 to keep these lists in the sheet.' : has ? `Read from the online sheet at ${fmtTime(c.at)}.` : 'Not read yet.';
+    const box = $('admListsRows'); box.innerHTML = '';
+    const row = (k, n, cnt, src) => { const d = document.createElement('div'), t = document.createElement('span'), b = document.createElement('b'), s = document.createElement('span');
+      d.className = 'invrow'; d.dataset.k = k; b.textContent = n; s.textContent = `${cnt} · ${src === 'sheet' ? 'from the sheet' : src === 'company' ? 'from the company list' : 'built-in list'}`;
+      t.append(b, ' ', s); d.appendChild(t); box.appendChild(d); };
+    const many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+    Object.entries(LIST_NAMES).forEach(([k, n]) => {
+      if (k === 'prefix') { const L = sheetPrefixes() || pol().poleTypes || []; row(k, n, L.length ? `${L.length} prefix${L.length === 1 ? '' : 'es'}` : 'none', listSrc(k)); return; }
+      const L = k === 'details' ? detailItems() : k === 'insp' ? inspList() : boqList(k) || []; row(k, n, many(L.length, 'choice'), listSrc(k));
+    });
+    Object.entries(defChecklist()).forEach(([cat, L]) => row(`def:${cat}`, DEF_HEAD + cat, many((L || []).length, 'defect'), defSrc(cat))); // (the deficiency checklist: a column per category)
+    const bad = has && Array.isArray(c.listsBad) ? c.listsBad : [], wb = $('admListsBad'); wb.innerHTML = '';
+    const warn = (t) => { const p = document.createElement('p'); p.className = 'warnline'; p.textContent = t; wb.appendChild(p); };
+    bad.forEach((n) => { const g = listGuess(n);
+      warn(/^(deficienc(y|ies)|defects?)\s*[:\-\u2013\u2014]\s*$/i.test(n) ? `\u201c${n}\u201d has no category, so phones ignore it. Write the category after it, e.g. \u201c${DEF_HEAD}Pole\u201d.`
+        : `\u201c${n}\u201d is not a list name, so phones ignore it.${g ? ` Did you mean \u201c${g}\u201d?` : ''}`); });
+    { const L = has && sheetLists() && Array.isArray(sheetLists().prefix) ? sheetLists().prefix : [], ok = new Set((sheetPrefixes() || []).map((t) => t.p)); // a prefix cell the phones cannot read
+      L.forEach((x) => { const m = /^\s*([A-Za-z]{2,6})(?![A-Za-z])/.exec(x); if (!m || !ok.has(m[1].toUpperCase())) warn(`\u201c${x}\u201d (Extra pole prefixes) is not used: a prefix is 2 to 6 letters, then a name (FDU and the built-in CC, WP, SP, GT, BT are not added again).`); }); }
+    wb.hidden = !wb.childElementCount;
+    { // under the company list's own boxes (Company look, Field rules): which of them the Lists tab overrides now
+      const note = (id, t) => { $(id).textContent = t; $(id).hidden = !t; }, dc = Object.keys(defChecklist()).filter((x) => defSrc(x) === 'sheet');
+      note('admInspSheet', listSrc('insp') === 'sheet' ? 'The online sheet’s Lists tab has inspection types: phones use those (Dropdown lists). This box applies when that column is empty.' : '');
+      note('admPrefSheet', listSrc('prefix') === 'sheet' ? 'The online sheet’s Lists tab has extra pole prefixes: phones use those (Dropdown lists). This box applies when that column is empty.' : '');
+      note('admDefSheet', dc.length ? `The online sheet’s Lists tab has defects for ${dc.join(', ')}: phones use those for ${dc.length === 1 ? 'that category' : 'these categories'} (Dropdown lists).` : '');
+    }
+    $('admListsOpen').hidden = !(c && c.sheetLink); $('admListsSync').hidden = !url;
+    $('admListsCopyRow').hidden = !(has && !Object.keys(c.lists).length && S.onlineAdminKey);
+  }
+  $('admListsOpen').addEventListener('click', () => { const c = S.cloud && S.cloud.src === sheetUrl() ? S.cloud : null; if (c && c.sheetLink) openExternal(c.sheetLink); });
+  $('admListsSync').addEventListener('click', async () => {
+    const b = $('admListsSync'); if (b.disabled) return; b.disabled = true; $('admListsInfo').textContent = 'Reading the online sheet\u2026';
+    try { const ok = await cloudSync(true); renderCloudInfo(); renderAdmLists(); syncToast(ok); } finally { b.disabled = false; }
+  });
+  $('admListsCopy').addEventListener('click', async () => {
+    const b = $('admListsCopy'), url = sheetUrl(); if (b.disabled || !url || !S.onlineAdminKey) return; b.disabled = true;
+    const P = pol(), lists = Object.fromEntries(Object.keys(LIST_NAMES).map((k) => [k, k === 'details' ? polDetails() : k === 'insp' ? formText().types || [] : k === 'prefix' ? (P.poleTypes || []).map((t) => (t.n && t.n !== t.p ? `${t.p} ${t.n}` : t.p)) : polList(k) || []])); // what the phones use today: the company list's, else the built-in lists
+    lists.defects = Object.fromEntries(Object.entries(P.defects || DEF_CHECK).filter(([, a]) => Array.isArray(a) && a.length)); // (the deficiency checklist: a column per category)
+    try {
+      const j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.onlineAdminKey, action: 'putLists', lists }) });
+      if (!j || !j.ok) throw new Error(j && j.error === 'action' ? 'update the online sheet\'s script to v2.43.10' : j && j.error === 'key' ? 'the Admin key is not the sheet\'s' : (j && j.error) || 'no answer');
+      LOG.info('admin.lists.put', { put: (j.put || []).length, kept: (j.kept || []).length });
+      await cloudSync(true); renderCloudInfo(); renderAdmLists();
+      const n = (j.put || []).length; toast(n ? `${n} list${n === 1 ? '' : 's'} copied into the online sheet's Lists tab` : 'Nothing copied: the Lists tab already has choices', 4000);
+    } catch (e) { LOG.warn('admin.lists.put.fail', errInfo(e)); toast(`Lists not copied: ${e.message || e}`, 6000); } finally { b.disabled = false; }
+  });
+  document.querySelectorAll('#admHome [data-admpg]').forEach((b) => b.addEventListener('click', () => admShow(b.dataset.admpg)));
+  $('admAll').addEventListener('click', () => admShow('all'));
+  /* What is not sent yet: each field changed since Admin settings opened (by the user: input or change), and what buttons change in the
+     draft (the companies read from the sheet, logos, the checklist, permissions, a new PIN). */
+  const ADM_NOCOUNT = new Set(['admPin', 'admPin2', 'admPermQ', 'admPermEmail', 'admPermOn', 'admNewCat', 'admReq', 'admInvKey', 'setDefCat', 'setDefItems', 'admTplTest']);
+  let admSnap = null, admTouched = new Set(), admDraft0 = null;
+  const admVal = (e) => (e.type === 'checkbox' || e.type === 'radio' ? String(e.checked) : String(e.value));
+  const admFields = () => [...document.querySelectorAll('#admMain input, #admMain textarea, #admMain select')].filter((e) => e.id && !ADM_NOCOUNT.has(e.id) && e.type !== 'file' && e.type !== 'search' && !e.closest('#admTeamBox'));
+  const admDraftParts = () => (admDraft ? [JSON.stringify(admDraft.co || []), JSON.stringify((admDraft.pol && admDraft.pol.logos) || {}), String((admDraft.pol && admDraft.pol.cefLogo) || ''), JSON.stringify((admDraft.pol && admDraft.pol.defects) || {})] : []);
+  function admSnapTake() {
+    admSnap = new Map(admFields().map((e) => [e, admVal(e)])); admTouched = new Set();
+    admDraft0 = admDraftParts(); if (S.team && admMode !== 'create' && admDraft) admDraft0[0] = JSON.stringify(S.team.co || []); // the companies: as the list has them
+  }
+  function admChanges() {
+    if (!admSnap || !admDraft) return 0;
+    let n = 0;
+    admTouched.forEach((e) => { if (admSnap.has(e) && admSnap.get(e) !== admVal(e)) n++; });
+    const now = admDraftParts(); now.forEach((x, i) => { if (admDraft0 && x !== admDraft0[i]) n++; });
+    if (admDraft.perm && admDraft.perm.touched) n++;
+    if (admDraft.newPin) n++;
+    return n;
+  }
+  function admBarRender() {
+    if (!admDraft) return;
+    const n = admChanges(), paged = admPg === 'home' || !!ADM_PG[admPg];
+    $('admBarText').textContent = paged || admPg === 'all' ? (n ? `${n} change${n === 1 ? '' : 's'} not sent yet` : `Every phone has version ${S.team ? S.team.rev : 0}.`) : '';
+    $('admSave').classList.toggle('primary', !paged || n > 0); $('admRev').hidden = paged;
+  }
+  let admBarT = 0; const admBarSoon = () => { clearTimeout(admBarT); admBarT = setTimeout(admBarRender, 60); };
+  ['input', 'change'].forEach((ev) => $('admMain').addEventListener(ev, (e) => { const x = e.target; if (x && x.id && admSnap && admSnap.has(x)) admTouched.add(x); admBarSoon(); }));
+  $('admMain').addEventListener('click', admBarSoon);
+  /** The phone's Back or the header's back arrow in Admin settings: a page goes back to Admin home; Admin home, and All settings on one page,
+      with changes not sent ask first (Send / Keep editing / Discard). true: handled (Admin settings stays open). */
+  function admBackStays() {
+    if ($('admin').hidden || !admDraft || admLeaveOk || $('admMain').hidden) return false;
+    if (ADM_PG[admPg]) { admShow('home'); return true; }
+    if ((admPg === 'home' || admPg === 'all') && admChanges() > 0) { admAskLeave(); return true; } // (the owner, 16 Dec: All settings on one page asks too)
+    return false;
+  }
+  async function admAskLeave() {
+    const n = admChanges();
+    const v = await ask(`Send your ${n} change${n === 1 ? '' : 's'} to all phones?`, 'They are not sent yet: every phone of the list gets them only once you send them.',
+      [{ label: 'Keep editing', value: 'keep' }, { label: 'Discard', value: 'discard' }, { label: 'Send', value: 'send', primary: true }]);
+    LOG.info('admin.leave', { n, v: v || 'keep' });
+    if (v === 'send') $('admSave').click();
+    else if (v === 'discard') { admLeaveOk = true; closeSheet(); }
+  }
   admGroups.forEach((g) => {
     const h = g.querySelector(':scope > h3'); h.classList.add('afold'); h.tabIndex = 0; h.setAttribute('role', 'button');
-    const tg = () => { S.admFold = { ...(S.admFold || {}), [admKeyOf(g)]: g.classList.contains('shut') }; persist(); admFoldApply(); };
+    const tg = () => { if (ADM_PG[admPg]) return; S.admFold = { ...(S.admFold || {}), [admKeyOf(g)]: g.classList.contains('shut') }; persist(); admFoldApply(); }; // (beta 7.59: a page's groups stay open)
     h.addEventListener('click', tg); h.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tg(); } });
   });
   admFoldApply();
@@ -23661,7 +24480,7 @@
     const f = e.target.files[0]; if (!f || !admDraft) return;
     const b64 = await logoJpeg(f);
     if (logoSide === 'cef') admDraft.pol.cefLogo = b64; else admDraft.pol.logos = { ...(admDraft.pol.logos || {}), [logoSide]: b64 }; renderLogoPick(); // (v2.44: + the CEF plans' client logo)
-    toast(`${logoSide === 'cef' ? 'Client (CEF plans)' : logoSide === 'left' ? 'Left' : 'Right'} logo set: tap Save and share the list`, 3500);
+    toast(`${logoSide === 'cef' ? 'Client (CEF plans)' : logoSide === 'left' ? 'Left' : 'Right'} logo set: tap Send to all phones`, 3500); admBarSoon();
   }, 'Logo not used'));
   $('admTest').addEventListener('click', async () => {
     const url = $('admUrl').value.trim(), key = $('admReadKey').value.trim();
@@ -23685,7 +24504,8 @@
     if (!cryptoOk()) return;
     admMode = mode;
     const create = mode === 'create' || !S.team, migrate = !create && !hasListKey(S.team);
-    $('adminTitle').textContent = create ? 'Create the company list' : 'Administration';
+    $('adminTitle').textContent = create ? 'Create the company list' : 'Admin settings'; // (beta 7.59: was Administration)
+    admLeaveOk = false; admSnap = null; admShow('');
     $('admPin').value = ''; $('admPin2').value = ''; $('admPin2').hidden = !(create || migrate);
     $('admLockTitle').textContent = create || migrate ? 'Set the admin PIN' : 'Admin PIN';
     $('admLockHint').textContent = create ? 'Staff of the admin company enter this PIN once to become admins and inspectors. Keep it inside the admin company; it can be changed later.'
@@ -23757,6 +24577,7 @@
     $('admChangePin').hidden = create || admDraft.newKey;
     admDraft.perm = permDraft(); $('admPermEmail').value = ''; $('admPermQ').value = ''; renderAdmPerm(); // (beta 7.16, Permissions) User permissions (the sheet's tab as read now: admReadCompanies)
     $('admMain').hidden = false; renderAdmDraft();
+    admSnapTake(); admShow(!create && !admDraft.newKey ? 'home' : ''); // (beta 7.59, admin) Admin home; a new list and the migration: the one page
   }
   /** Reads the policy fields back into the draft (called on Save). */
   function readPolDraft() {
@@ -23837,6 +24658,7 @@
     const own = $('admOwner'), cur = admDraft.pol.owner || own.value || ''; // v2.23: the draft's admin company (the sheet's spelling) first
     own.innerHTML = '<option value="">Not set: every user may manage, add and verify</option>' + admDraft.co.map((c) => `<option${c === cur ? ' selected' : ''}>${C.xmlEsc(c)}</option>`).join('');
     if (cur && !admDraft.co.includes(cur)) own.value = '';
+    admBarSoon(); // (beta 7.59)
     $('admRev').textContent = admDraft.rev ? `Saving makes version ${admDraft.rev + 1}${admDraft.newPin ? ' with the new admin PIN' : ''}. Phones that have version ${admDraft.rev} take it ${admDraft.src && S.onlineAdminKey ? 'from the online sheet by themselves' : 'with the join link or QR code'}.` : 'Saving makes version 1 of a new list.';
   }
   $('admChangePin').addEventListener('click', async () => {
@@ -23844,7 +24666,7 @@
     if (!/^\d{4,8}$/.test(p1)) { toast('The PIN is 4 to 8 digits'); return; }
     const p2 = await askPin('Repeat the new PIN', ''); if (p2 == null) return;
     if (p1 !== p2) { toast('The two PINs do not match'); return; }
-    admDraft.newPin = p1; renderAdmDraft(); toast('The new PIN takes effect when you save and share the list', 4000);
+    admDraft.newPin = p1; renderAdmDraft(); toast('The new PIN takes effect when you send the list to all phones', 4000);
   });
   $('admSave').addEventListener('click', async () => {
     admDraft.name = $('admName').value.trim().replace(/\s+/g, ' ').slice(0, 80);
@@ -23900,9 +24722,9 @@
       cloudSync(true);
     } else if (S.team.src) { pushPacksToSheet(S.team.src.url, P.packs || []).then(() => (S.onlineAdminKey && permPay ? (S.permPend = { url: S.team.src.url, ...permPay }, persist()) : null)).then(() => pushListToSheet(S.team.src.url)).finally(() => cloudSync(true)); } // ((beta 7.16, Permissions) offline: sent at the next sync)
     if (viaSheet) { // v2.28: the online sheet carries the list: no join QR code after Save; invites are made per company
-      const go = await ask(`Version ${S.team.rev} saved`, `Phones that joined get it from the online sheet by themselves.${admDraft.newPin ? ' Admins must enter the new PIN after taking it.' : ''}\n\nTo add users, make an invite for their company: Settings → company list → Invite a vendor (admin staff: Invite admin staff)${pol().owner ? ', or Administration → Invite a company\u2019s users (company keys)' : ''}.`,
+      const go = await ask(`Version ${S.team.rev} saved`, `Phones that joined get it from the online sheet by themselves.${admDraft.newPin ? ' Admins must enter the new PIN after taking it.' : ''}\n\nTo add users, make an invite for their company: Settings → company list → Invite a vendor (admin staff: Invite admin staff)${pol().owner ? ', or Admin settings › Setup → Invite a company\u2019s users (company keys)' : ''}.`,
         [{ label: 'OK', value: false }, { label: 'Make an invite', value: true, primary: true }]);
-      if (go) $(!$('inviteVendor').hidden ? 'inviteVendor' : 'teamShare').click(); // v2.42
+      if (go) (sheetV10() && isAdmin() ? openInvite(true) : $(!$('inviteVendor').hidden ? 'inviteVendor' : 'teamShare').click()); // v2.42
       return;
     }
     showTeamQr(`Version ${S.team.rev} saved. Send the join link or show this QR code to each user (admin staff: Share list with only your admin company ticked, so that their invite carries the admin key).${S.team.src && !S.onlineAdminKey ? ' Enter the sheet’s Admin key (Online Google Sheet) so phones update by themselves.' : ''}${admDraft.newPin ? ' Admins must enter the new PIN after taking it.' : ''}`);
@@ -24000,13 +24822,14 @@
       LOG.warn('link.short.fail', { kind, err: String(e || 'answer').slice(0, 60) });
       toast(e === 'key' || e === 'action' ? 'The online sheet cannot read this short link (its script is older than v2.42.6): ask your admin to update it, or for a new link.'
         : mvK ? (e === 'move' ? 'This move link was used already, or is older than 6 hours: make a new one on the old phone (Settings → Move to another phone).' : `Your details could not be downloaded${e ? ` (${e})` : ''}. Try again, or make a new link on the old phone.`)
-          : e === 'expired' ? 'This invite has expired: ask your admin for a new one.' : e === 'closed' || e === 'used' ? 'This invite was closed by the admin: ask for a new one.' : e === 'invite' ? 'The online sheet does not know this invite: ask for a new one.'
+          : e === 'expired' ? `This invite ended${j.until ? ` on ${dayText(j.until)}` : ''}. Ask for a new one.` : e === 'closed' ? 'This invite was stopped. Ask for a new one.' : e === 'used' ? `This invite has been used by ${+j.max || 50} people. Ask for a new one.` : e === 'invite' ? 'The online sheet does not know this invite: ask for a new one.'
             : `The invite could not be downloaded${e ? ` (${e})` : ''}. Try again, or ask for a new invite.`, 7000);
       return null;
     }
     LOG.info('link.short', { kind });
     return { url, fp, list: typeof j.list === 'string' ? j.list : '', mv: mvK ? j.mv : '', any: !!j.any, cos: Array.isArray(j.cos) ? j.cos.map((c) => s100(c)).filter(Boolean).slice(0, 50) : [],
-      ...(j.role === 'coord' || j.role === 'fp' ? { role: j.role, tc: s100(j.tc, 120).toLowerCase(), tcName: s100(j.tcName, 80) } : {}) }; // (beta 7.24, team setup) a Coordinator or Field partner link (sheet v2.43.8)
+      ...(j.role === 'coord' || j.role === 'fp' ? { role: j.role, tc: s100(j.tc, 120).toLowerCase(), tcName: s100(j.tcName, 80) } : {}), // (beta 7.24, team setup) a Coordinator or Field partner link (sheet v2.43.8)
+      ...(!mvK && typeof j.joined === 'number' ? { v10: true, by: s100(j.by, 80), until: s100(j.until, 30), joined: Math.max(0, j.joined | 0), max: Math.max(0, +j.max || 0) } : {}) }; // (beta 7.59, invites) script v2.43.10
   }
   /** A newer version of this phone's list, read from the sheet, is taken when it is signed with the admin PIN. */
   async function applySheetList(text) {
@@ -24143,7 +24966,7 @@
     $('packSource').textContent = packIndexErr || (listPacks || sheetPacks ? `Map packs from the admin${S.team ? ` (list “${S.team.name}” v${S.team.rev}${sheetPacks ? ` · online sheet read ${fmtTime(S.cloud.at)}` : ''})` : ''}. Tap Refresh list for new ones.`
       : S.team ? 'No map packs from the admin yet. Tap Refresh list later, or ask your admin.' : 'Map packs: import a file from this phone, or add a Google Drive link.');
     $('packLinkBox').hidden = true; // v2.41: no Google Drive links typed on the phone (map packs come from the admin, or Import a pack file)
-    if (own && S.team) $('packLinkHint').textContent = 'Links added here stay on this phone. To give a pack to everyone: Settings → Administration → Offline map packs.';
+    if (own && S.team) $('packLinkHint').textContent = 'Links added here stay on this phone. To give a pack to everyone: Settings → Admin settings › Setup → Offline map packs.';
     if (!items.length) list.innerHTML = '<p class="hint" style="margin:0">No map packs yet.</p>';
     // beta 3.7: two groups, the map packs (the map with no signal) and the road packs (for the plan drawings); in each, the packs on
     //           this phone first
@@ -26413,7 +27236,7 @@
     const b = ev.target instanceof Element ? ev.target.closest('button') : null; if (!b || !(b.id in QR_BTNS)) return;
     if (b.getAttribute('aria-busy') === 'true') { ev.stopImmediatePropagation(); ev.preventDefault(); return; }
     const html = b.innerHTML; b.setAttribute('aria-busy', 'true'); b.classList.add('qrbusy'); b.innerHTML = '<span class="mbxspin"></span>Making the QR…';
-    if (QR_BTNS[b.id] && navigator.onLine !== false) qrBegin(QR_BTNS[b.id]); // the QR screen opens at once, saying what it waits for
+    if (QR_BTNS[b.id] && navigator.onLine !== false && !(b.id === 'inviteBtn' && invNew())) qrBegin(QR_BTNS[b.id]); // ((beta 7.59) not before the Invite screen) // the QR screen opens at once, saying what it waits for
     setTimeout(() => { Promise.resolve(lastGuard).catch(() => {}).finally(() => { b.innerHTML = html; b.removeAttribute('aria-busy'); b.classList.remove('qrbusy'); qrEnd(); }); }, 0);
   }, true);
   /* ---- beta 2.1: the Projects pane's width: drag its edge (or the arrow keys); double-click goes back to 292 px ---- */
@@ -27177,6 +28000,7 @@
   (async () => {
     const tl = Date.now();
     try { points = await dbAll('points'); } catch (e) { pointsLost = true; LOG.error('start.loadPoints', errInfo(e)); toast('Storage unavailable: ' + e.message + '. Close and reopen G-eSAA before changing anything.', 9000); } // v2.42.4: pointsLost
+    setTimeout(() => binSweep().catch((e) => LOG.warn('project.bin.sweep', errInfo(e))), 0); // ((beta 7.59) Recently deleted: older than 7 days, removed for good)
     LOG.mark('app.start', { ver: VER_LABEL, beta: BETA, apk: NATIVE, chrome: (/Chrome\/([\d.]+)/.exec(navigator.userAgent) || [])[1], android: (/Android ([\d.]+)/.exec(navigator.userAgent) || [])[1], memoryGB: navigator.deviceMemory, cores: navigator.hardwareConcurrency, opfs: OPFS_OK, records: points.length, loadMs: Date.now() - tl, heapMB: memMB() });
     (async () => {
       const info = {};
@@ -27723,13 +28547,13 @@
     const co = (S.user && S.user.company) || '', can = cefCanLogo();
     logoGet().then((r) => {
       const img = $('setLogoImg'); if (r) { img.src = `data:${r.type};base64,${r.data}`; img.hidden = false; } else { img.hidden = true; img.removeAttribute('src'); }
-      $('setLogoInfo').textContent = r ? `${co} logo ✓ · on your plan drawings and CEF plan sheets` : co ? `No ${co} logo yet: the sheets show the company name only.` : 'Choose your company in Your details first.';
+      $('setLogoInfo').textContent = r ? `${co} logo ✓ · on your plan drawings, CEF plan sheets and splicing details` : co ? `No ${co} logo yet: the sheets show the company name only.` : 'Choose your company in Your details first.';
       $('setLogoSet').textContent = r ? 'Change logo…' : 'Add company logo…'; $('setLogoSet').disabled = !can; $('setLogoDel').hidden = !r; $('setLogoDel').disabled = !can;
       $('setLogoWho').hidden = can || !co; $('setLogoWho').textContent = can ? '' : 'Your coordinator sets the company logo.';
     }).catch(() => {});
   }
   $('setLogoSet').addEventListener('click', () => { if (cefCanLogo()) cefPickFile().then((f) => { if (f) guard(() => cefLogoSet(f), 'Logo not saved'); }); });
-  $('setLogoDel').addEventListener('click', () => guard(async () => { if (cefCanLogo() && await ask('Remove the company logo?', 'It is taken off this phone: your CEF plan sheets and plan drawings show the company name only. For the whole company, the admin deletes its row in the online sheet (Logos tab).', [{ label: 'Keep', value: false }, { label: 'Remove', value: true, primary: true }])) await cefLogoRemove(); }, 'Logo not removed'));
+  $('setLogoDel').addEventListener('click', () => guard(async () => { if (cefCanLogo() && await ask('Remove the company logo?', 'It is taken off this phone: your CEF plan sheets, plan drawings and splicing details show the company name only. For the whole company, the admin deletes its row in the online sheet (Logos tab).', [{ label: 'Keep', value: false }, { label: 'Remove', value: true, primary: true }])) await cefLogoRemove(); }, 'Logo not removed'));
   /* Administration → logos: the client's logo of the CEF plan sheets (the admin uploads it; it goes to every phone with the list). */
   $('admLogoC').addEventListener('click', () => { logoSide = 'cef'; $('admLogoInput').value = ''; $('admLogoInput').click(); });
   $('admLogoCReset').addEventListener('click', () => { if (!admDraft) return; delete admDraft.pol.cefLogo; renderLogoPick(); });
@@ -28433,7 +29257,7 @@
     const slim = (p) => { const b = p.boq || {};
       return { id: String(p.id), element: elemOf(p), poleId: elemOf(p) === 'Site' ? siteNameOf(name, p) : String(p.poleId || recName(p) || ''), /* ((stage 36, item 129) a site: its own name and ID, else the project's) */ status: p.status || '', siteKind: p.siteKind || '', closure: !!p.closure, closureId: p.closureId || '',
         nap: !!p.nap, napId: p.napId || '', nap2: !!p.nap2, nap2Id: p.nap2Id || '', lat: +p.lat, lon: +p.lon,
-        boq: { odf: b.odf || '', conn: b.conn || '', clo: b.clo || '', cloSt: b.cloSt || '', cloAuto: !!b.cloAuto, napType: b.napType || '', napSt: b.napSt || '', nap2Type: b.nap2Type || '', nap2St: b.nap2St || '' } }; };
+        boq: { odf: b.odf || '', conn: b.conn || '', clo: b.clo || '', cloSt: b.cloSt || '', cloAuto: !!b.cloAuto, napType: b.napType || '', napSt: b.napSt || '', nap2Type: b.nap2Type || '', nap2St: b.nap2St || '' }, ...(cloAppAny(p) ? { aclo: true } : {}) }; }; // ((beta 7.59) aclo: a box the app added, as it wrote it (the page says so)
     const R = name === S.project ? routeModel() : null, list = R && R.fib ? R.fib.list : []; // (the cables as Route has them: their paths on the records there are)
     const LA = R ? (() => { try { return autoLoops(projPoints(), R); } catch (e) { return null; } })() : null, SB = R ? new Map(R.spans.map((s) => [spanKey(s.ia, s.ib), s])) : null; // ((stage 29, item 77) the PMI's figures)
     const runs = list.filter((f) => f.path.length > 1).map((f) => ({ fid: fidOf(f), n: f.n, ex: !!f.ex, size: f.ex ? exCores(f) : (CAB[f.cab] || {}).cores || 0, cab: f.ex ? '' : f.cab || '',
@@ -28461,15 +29285,28 @@
     if (stack.includes('spliceSheet') || stack.includes('cefSheet') || splNow) return false;
     if (nm !== S.project) { S.project = nm; persist(); renderPoles(); }
     if (!splCables(nm)) { toast('Draw the cables first (Route → Cables): the splicing details follow them', 5000); return false; }
+    await cloGate('splice'); // ((beta 7.59) Automatic closures: asked first (Not now goes on)
     splNow = { name: nm, focus: String(opt.focus || ''), back: opt.back && typeof opt.back === 'object' ? opt.back : null, wrote: false, had: splPids(nm), taken: [] }; splBack = null; try { splBackSync(); } catch (e) { /* the Drawing not there */ } // ((stage 29, item 71) where the page was: given back (opt.back) or let go) // ((stage 28) the photos it had and those added: swept at the close when nothing uses them)
     LOG.info('splice.open', { view: !!cefLockText(nm), focus: !!opt.focus });
     openSheet('spliceSheet');
     const f = $('spliceFrame'); try { f.contentWindow.location.replace(new URL(SPL_PAGE, location.href).href); } catch (e) { f.src = SPL_PAGE; } // (replace: the phone's Back closes the page, it does not go back inside the frame)
     return true;
   }
+  /** (beta 7.59, the owner: "can you add a Vendor or Contractor Logo to splicing details on the PDF and dxf lower left?" and "Same Company logo") The
+      logo a project's splicing details print in their title block: the plan drawings' and the CEF plan sheets' (logoFor: the one that came with the
+      project, else this phone's company logo; another company's with none: none). { type, data, px, py, jpg } (data: the picture file as it is, for
+      the screen and the DXF's picture file; jpg: a PNG as a JPEG on white, for the PDF; both base64), or null: the company name prints. */
+  async function splLogo(name) {
+    try {
+      const lg = await logoFor(name); if (!lg || !lg.data || (lg.type !== 'image/png' && lg.type !== 'image/jpeg')) return null;
+      const jpg = lg.type === 'image/jpeg' ? lg.data : await pngToJpeg(b64ToBytes(lg.data)).then((u) => (u ? mbxB64(u) : null));
+      return jpg ? { type: lg.type, data: lg.data, px: +lg.px || 0, py: +lg.py || 0, jpg } : null;
+    } catch (e) { LOG.warn('splice.logo', errInfo(e)); return null; }
+  }
   async function spliceInit() {
     const c = splNow; if (!c) return null; await splCefNeed(c.name); if (splNow !== c) return null; await splSymRead(c.name); if (splNow !== c) return null; const s = spliceOf(c.name), s2 = spliceOf2(c.name); // ((stage 36, items 130 and 131) the CEF engine first, for its sites' CEF plans)
-    return { project: spliceData(c.name), saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, back: c.back, ver: `${APP_NAME} ${VER_LABEL}`,
+    const logo = await splLogo(c.name); if (splNow !== c) return null; // ((beta 7.59) the Company logo, for the title block)
+    return { project: spliceData(c.name), saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, back: c.back, ver: `${APP_NAME} ${VER_LABEL}`, logo,
       saved2: s2 ? { v: 2, A: s2.A, D: s2.D, E: s2.E, title: s2.title, set: s2.set, at: s2.at } : null }; // (stage 26: the v2 work first; saved (v1) kept for the page to upgrade a v1 project once)
   }
   /** (stage 26) The redesigned page's save: { v: 2, A, D, E, title, set } to meta.splice2 (meta.splice, v1, left as it is: an older phone keeps
@@ -28493,6 +29330,7 @@
     const lockOnly = !!old && strip(JSON.parse(was)) === strip(nw), now = new Date().toISOString(), v1 = spliceOf(c.name);
     splicePut2(c.name, { v: 2, ...JSON.parse(txt), at: now, by: (S.user && S.user.name) || '', o: cefMe(), made: (old && old.made) || (v1 && v1.made) || now });
     if (!lockOnly) changedAfterApproval(c.name, 'splice');
+    if (!lockOnly) cloSplTouched(c.name, old, nw); // ((beta 7.59) splicing work at a box the app added: the user's from then on
     return { ok: true, msg: '' };
   }
   /** The page saves as the user works: the answers only. Nothing is written when nothing changed (looking never makes it the later one at
@@ -28828,6 +29666,7 @@
     setOdfSize: (id, n) => spliceSetOdf(String(id), Math.round(+n) || 0), setRun: (fid, o) => spliceSetRun(String(fid), o && typeof o === 'object' ? { ...o } : {}),
     setEnclosure: (id, ch) => spliceSetEnc(String(id), ch && typeof ch === 'object' ? JSON.parse(JSON.stringify(ch)) : {}), setFdu: (id, name) => spliceSetFdu(String(id), name), // (stage 26)
     planEdit: (id, v) => splicePlanEdit(String(id || ''), v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : {}), // (stage 38, items 146 and 147)
+    cloNeed: () => (splNow && splNow.name === S.project ? cloForPage() : null), cloAdd: (id, v) => cloFromPage(v && typeof v === 'object' ? v : {}), // ((beta 7.59) Automatic closures: the button, Add them, its Undo and Redo
     deliver: (n, d, k) => spliceDeliver(n, d, k), close: () => { if (stack[stack.length - 1] === 'spliceSheet') closeSheet(); }, exporter: () => exporterInfo(),
     showOnMap: (id, place) => spliceShowOnMap(String(id || ''), place), showOnDrawing: (id, place) => spliceShowOnDrawing(String(id || ''), place), addPhoto: (f) => splAddPhoto(f), photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
   /* (stage 28, item 68) Photos on an element of the splicing (a closure, an ODF, a dummy NAP, a bypass, a cable): kept in the photo store
@@ -29025,23 +29864,24 @@
   async function splicePdf(name, lock) {
     await splLibs(name, !!spliceOf2(name));
     if (name === S.project) await splSymRead(name); // ((beta 7.57, E8, the owner: "Splicing One PDF uses template NAP boxes only if splicing was opened this session") the NAP boxes as the plan draws them (the template's block), read here too: a One PDF made before the splicing page was opened draws them as the page does; never fails (splSymRead: none, the splicing's own look). The template is the open project's (spliceNapSyms: seedText(S.project))
+    const logo = await splLogo(name); // ((beta 7.59) the Company logo in the title blocks, as the page prints it)
     const K = window.Ask, SP = window.Splice, st = splState(name), A = JSON.parse(JSON.stringify(st.A)); let add = 0;
     if (lock && st.s && !cefLockText(name)) { const lk = K.locks(st.ctx, A); if (lk.add || !A.locked) { A.locked = true; lk.apply(A); add = lk.add || 0; } }
     const keep = lock && st.s && !cefLockText(name) && JSON.stringify(A) !== JSON.stringify(st.A) ? () => {
       splicePut(name, { ...st.s, A, at: new Date().toISOString(), by: (S.user && S.user.name) || '', o: cefMe() }); LOG.info('splice.lock', { add, from: 'onepdf' }); } : null; // (fibers locked only: no approval cancelled)
-    const pp = splPipe() ? splPdfPipe(name, lock, st, A, keep) : null; // (stage 26) the page's own sheets, when the pipeline is there
+    const pp = splPipe() ? splPdfPipe(name, lock, st, A, keep, logo) : null; // (stage 26) the page's own sheets, when the pipeline is there
     if (pp) return { bytes: SP.toPDF(pp.r.sheets, { title: `${fileBase()}_SPLICING`, creator: `${APP_NAME} ${VER_LABEL}` }), sheets: pp.r.sheets.length, labels: pp.r.sheets.map((x) => x.label || ''), left: pp.left, keep: pp.keep, locked: pp.locked, pipe: true };
     /* ((beta 7.57, E16, the owner: "Splicing One PDF silently drops every edit if the engine fails") the work saved by the page (v2: its edits, its
        places, its text boxes) is drawn by the pipeline only: when it is not there or fails, the splicing details are not drawn (said by the One
        PDF), never the old drawing without the edits. v1 work only (an older phone's answers): the old path, as before */
     if (st.s2) throw new Error('the splicing details could not be drawn');
-    const r = SP.build(K.modelOf(st.P, A, st.set).model, ['sld', 'detailed']);
+    const r = SP.build({ ...K.modelOf(st.P, A, st.set).model, logo }, ['sld', 'detailed']);
     return { bytes: SP.toPDF(r.sheets, { title: `${fileBase()}_SPLICING`, creator: `${APP_NAME} ${VER_LABEL}` }), sheets: r.sheets.length, labels: r.sheets.map((x) => x.label || ''), left: st.ctx.left, keep, locked: !!(lock && st.s && !cefLockText(name) && A.locked) };
   }
   /** (stage 26) The sheets from the pipeline's model (null: none, or it could not be drawn: the old path). v1 work: its fibers locked as
       before (A, by the Ask core's locks) and drawn with them; v2 work: locked by the pipeline's own lock(result) → { A, add } when it has one
       (else drawn as saved, not locked). */
-  function splPdfPipe(name, lock, st, A1, keep1) {
+  function splPdfPipe(name, lock, st, A1, keep1, logo) {
     const PP = splPipe(), s2 = st.s2; let res = splPipeRun(name, { fresh: true, A: keep1 ? A1 : null }), keep = keep1, locked = !!(lock && st.s && !cefLockText(name) && A1.locked);
     if (!res) return null;
     if (lock && s2 && !cefLockText(name) && typeof PP.lock === 'function') {
@@ -29051,7 +29891,7 @@
         else if (A2) locked = true;
       } catch (e) { LOG.warn('splice.pipe.lock', errInfo(e)); }
     }
-    try { const r = window.Splice.build(res.model, ['sld', 'detailed']); return { r, left: splLeftOf(res, st.ctx), keep, locked }; } catch (e) { LOG.warn('splice.pipe.build', errInfo(e)); return null; }
+    try { const r = window.Splice.build({ ...res.model, logo: logo || null }, ['sld', 'detailed']); return { r, left: splLeftOf(res, st.ctx), keep, locked }; } catch (e) { LOG.warn('splice.pipe.build', errInfo(e)); return null; }
   }
   /** Puts PDFs one after the other (parts: [{ kind, label, data }] in order); a part that cannot be read is left out and said. A bookmark per part. */
   async function onePdfMerge(parts) {
@@ -29136,6 +29976,7 @@
         [{ label: 'Cancel', value: false }, { label: 'Plan style', value: true, primary: true }]);
       if (v) openStyle('advanced', 'stFile'); return; // (beta 6.7, UX step 4: Plan style › Plan file)
     }
+    await cloGate('onepdf'); // ((beta 7.59) Automatic closures
     const pts = needPoints(); if (!pts) return;
     const name = S.project, M = plansMissing(name), view = !!cefLockText(name), gaps = [];
     if (!view) { // (an accepted task is view-only: nothing can be made, it is exported as it is)
@@ -29191,10 +30032,10 @@
   }
   function ppxRefresh() { if (!$('photoPane').hidden) { if (ppxFor === S.project && deskOn()) ppxOpen(); else ppxClose(); } }
   $('photosBtn').addEventListener('click', () => ($('photoPane').hidden ? ppxOpen() : ppxClose())); $('ppxClose').addEventListener('click', ppxClose);
-  window.__polecam = { photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
+  window.__polecam = { admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ bin: { list: () => binList(), sweep: () => binSweep() }, /* ((beta 7.59, Recently deleted) tests) */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
     /* v2.42.17 */ edTab: (k, f) => goEdTab(k, f), edTabs: () => edTabList(), edCur: () => (edTabsOn() ? edTab : ''), edMissing: () => edMissing().map((x) => `${x.req ? '!' : ''}${x.tab}:${x.k}`), edShow: (sel) => { const el = document.querySelector(sel), g = el && el.closest('#editor .edbody>[data-pane]'); if (g && edTabsOn()) goEdTab(g.dataset.pane); return !!g; }, /* v2.42.16 */ boqTable: () => boqTable(projPoints(), null), routeStats: () => { const R = routeModel(); updateRouteBar(R); return $('rbStats').textContent; }, get points() { return points; }, get S() { return S; }, drwSeq: () => (drw ? { n: drw.seq.size, max: Math.max(0, ...drw.seq.values()) } : null), get map() { return map; }, get pinMap() { return pinMap; }, get drw() { return drw; }, planRoads, get lastQr() { return lastQrText; }, get lastQrLink() { return qrLink; }, get lastQrFull() { return qrAlt ? qrAlt.full : qrLink; }, shortJoin, linkFromNative, openEditor, addEdPhoto, exportPhoto, showExport: (sel) => showExport(String(sel).replace(/^#/, '')), tilesFor, vicinityJpeg, vicinityFromRoads, closeDb: async () => (await idb()).close(), nativeWrite, grabGuideCrop, prepForOcr, ocrRun,
     packShare, unpackShare, importTeamText, readIdFrom, stackToLine, readStrip, checkQuality, makeStoredImages, poleTypes, LOG, selfTest, logReport,
-    surveyQty, buildPmtiles, pmTileId, areaTiles, regionAt, regionSuggest, pmBuildUrls, PackSource, /* every pack at once */ packPicture, vicinityFromPack, roadsFromRoadPacks, adminFromRoadPacks, shownPacks, routeAdvice: () => routeAdvice(routeModel()), /* 2.44.7 */ risers: () => { routeModel(); return [...(riserAutoIds || [])]; }, renderPoles, persist, cloudSync: (f) => cloudSync(f), renderSig, // v2.42.12
+    surveyQty, buildPmtiles, pmTileId, areaTiles, regionAt, regionSuggest, pmBuildUrls, PackSource, /* every pack at once */ packPicture, vicinityFromPack, roadsFromRoadPacks, adminFromRoadPacks, shownPacks, routeAdvice: () => routeAdvice(routeModel()), cloNeed: () => { cloMemo = null; return JSON.parse(JSON.stringify(cloNeed())); }, cloStretches: () => cloStretches(), cloForPage: () => cloForPage(), /* ((beta 7.59) Automatic closures) */ /* 2.44.7 */ risers: () => { routeModel(); return [...(riserAutoIds || [])]; }, renderPoles, persist, cloudSync: (f) => cloudSync(f), renderSig, // v2.42.12
     setDxfRows: (R, sel) => { setRows(R); if (sel != null) { S.exp.dxfRowSel = sel; persist(); } renderDxfMarks(); }, dxfRows: () => dxfRows(), // v2.42.14
     clamps: () => { const R = routeModel(), all = projPoints(); return Object.fromEntries(all.filter((p) => elemOf(p) === 'Pole').map((p) => [p.id, clampOf(p, R, all).join('+')])); }, // for testing (v2.39: the poles' clamps)
     /* v2.42.18 */ hw: () => { const R = routeModel(); return Object.fromEntries(projPoints().filter((p) => elemOf(p) === 'Pole').map((p) => [p.id, hwOf(p, R)])); }, filled: () => { const all = projPoints(), f = boqFilled(all); return Object.fromEntries(all.map((p) => [p.id, f(p) || {}])); },

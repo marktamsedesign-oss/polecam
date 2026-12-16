@@ -6,7 +6,8 @@
    - RUN 3, a 24C figure 8 (F24), 4.2 km, dummy NAPs only: none (a dummy NAP is not its closure), the note "a hybrid closure every 4 km";
    - RUN 4, a light cable, 4.2 km, dummy NAPs at 500 m and 4 km only: the note "a dummy NAP every 2 km";
    - a dummy NAP's card says why (a dummy NAP or hybrid closure every 2 km on a light cable);
-   - the app's window computes the same. No page errors. Run: node --test tests/splice-straight.spec.cjs (the rule itself, 1.9 / 2.1 / 4.2 /
+   - the app's window computes the same. No page errors. (Beta 7.59: with Plan style › Automatic closures Off, so that nothing is asked before the
+     page opens and the notes are the page's own; with it On: tests/regression/auto-closures-on-the-plan.spec.cjs.) Run: node --test tests/splice-straight.spec.cjs (the rule itself, 1.9 / 2.1 / 4.2 /
    8.5 km: tests/splice-straight.test.cjs). Every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -70,6 +71,7 @@ async function open() {
     await new Promise((res, rej) => { const r = indexedDB.open('polecam', 2); r.onupgradeneeded = () => { const d = r.result; for (const [n, k] of [['points', 'id'], ['photos', 'id'], ['tiles', 'k'], ['packs', 'k']]) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath: k }); };
       r.onsuccess = () => { const d = r.result, tx = d.transaction('points', 'readwrite'), st = tx.objectStore('points'); st.clear(); RECS.forEach((x) => st.put(x)); tx.oncomplete = () => { d.close(); res(); }; tx.onerror = () => rej(tx.error); }; r.onerror = () => rej(r.error); });
     localStorage.setItem('polecam.settings', JSON.stringify({ projects: [NAME], project: NAME, sampleDone: true, saveCheck: false, zone: 51, user: USER, v17: 1, v20: 1, v64addr: 1, plNotice: 1, routeTip: true, rtGrabTip: true, drawHintOff: true, drawMapKind: 'off',
+      plStyle: { aclo: { auto: false } }, // ((beta 7.59) Plan style › Automatic closures Off: the page's own rule and notes with the user's boxes only, as this test checks them; On: tests/regression/auto-closures-on-the-plan.spec.cjs)
       meta: { [NAME]: { mode: 'survey', purpose: 'As-plan', contractor: 'DEMO CONTRACTOR', links: LINKS, fibers: FIB, cables24: true } } }));
   }, { RECS, NAME, USER, LINKS, FIB });
   await page.goto(base + 'index.html');

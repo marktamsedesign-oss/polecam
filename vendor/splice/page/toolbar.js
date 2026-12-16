@@ -246,10 +246,16 @@
   function openTitle() {
     var t = Object.assign({}, ST.model.title), sg = t.sign || [];
     var html = '<div class="dlg" role="dialog" aria-label="Title block"><button class="x" type="button" data-ov="close" aria-label="Close">✕</button><h2>Title block</h2><p class="lead">Its words on every sheet. They are the project\'s (the plan\'s title block): change them here or in Plan style.</p>' +
-      TF.map(function (f) { return '<div class="field"><label for="tf_' + f[0] + '">' + f[1] + '</label><input type="' + (f[0] === 'date' ? 'date' : 'text') + '" id="tf_' + f[0] + '" value="' + esc(t[f[0]] || '') + '"></div>'; }).join('') +
+      TF.map(function (f) { return '<div class="field"><label for="tf_' + f[0] + '">' + f[1] + '</label><input type="' + (f[0] === 'date' ? 'date' : 'text') + '" id="tf_' + f[0] + '" value="' + esc(t[f[0]] || '') + '">' + (f[0] === 'company' ? logoNote() : '') + '</div>'; }).join('') +
       [0, 1, 2].map(function (j) { var s = sg[j] || {}; return '<div class="field"><label>Name and role ' + (j + 1) + '</label><div style="display:flex;gap:6px"><input type="text" id="tn_' + j + '" value="' + esc(s.name || '') + '" style="flex:1"><input type="text" id="tr_' + j + '" value="' + esc(s.role || '') + '" style="flex:1"></div></div>'; }).join('') +
       '<div class="btnrow"><span style="flex:1"></span><button type="button" class="btn" data-ov="close">Cancel</button><button type="button" class="btn primary" data-ttl="ok">Save</button></div></div>';
     window.UI.overlay(html);
+    var lg = ST.logo, im = $('tfLogo'); if (lg && im) { im.setAttribute('src', 'data:' + lg.type + ';base64,' + lg.data); im.hidden = false; } /* ((beta 7.59) its picture, set here: never in the dialog's HTML) */
+  }
+  /* (beta 7.59, the owner: "Same Company logo") what prints in the logo box: the Company logo of Settings (as the plan drawings print it), else this name */
+  function logoNote() {
+    return '<div id="tfLogoNote" style="display:flex;align-items:center;gap:8px;margin-top:4px;color:var(--muted);font-size:12px"><img id="tfLogo" alt="Company logo" hidden style="height:28px;max-width:110px;object-fit:contain;background:#fff;border:1px solid #ccd;border-radius:3px;padding:1px">' +
+      '<span>' + (ST.logo ? 'The Company logo of Settings › Exports and files prints in this box on every sheet (PDF, DXF and the sheets here), in place of this name.' : 'No company logo: this name prints in the box. The Company logo of Settings › Exports and files (the one your plan drawings print) goes here once it is set.') + '</span></div>';
   }
   function ttlSave() {
     var o = {}; TF.forEach(function (f) { o[f[0]] = $('tf_' + f[0]).value.trim(); }); o.sign = [0, 1, 2].map(function (j) { return { name: $('tn_' + j).value.trim(), role: $('tr_' + j).value.trim() }; });

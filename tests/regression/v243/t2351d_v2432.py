@@ -1,4 +1,4 @@
-"""(v2.43.0 beta 3.2 copy: 17 admin topics, with Switch Team on for a company.) v2.35.1: the admin guide covers every admin setting and how to remove it: the Google Drive API key step by step (with this
+"""(v2.43.0 beta 3.2 copy: 17 admin topics, with Switch Team on for a company; 20 since beta 7.59, with Dropdown lists in the online sheet.) v2.35.1: the admin guide covers every admin setting and how to remove it: the Google Drive API key step by step (with this
 website's address filled in), a 'To remove' step in each admin topic, and one topic with every removal; search finds them."""
 import asyncio, sys, os, shutil
 import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
@@ -31,8 +31,8 @@ async def main():
         ids = await pg.evaluate("[...document.querySelectorAll('#tutList .tuttopic')].map((b) => b.dataset.topic)")
         T = await pg.evaluate("GESAA_TUTORIAL.topics.filter((t) => t.aud === 'admin').map((t) => ({ id: t.id, rm: t.steps.some((s) => /\\*\\*To (remove|cancel|untie|change|go back)/.test(s.t)) }))")
         need_rm = [t['id'] for t in T if t['id'] not in ('adm-inspect', 'adm-approve', 'adm-remove') and not t['rm']]
-        check('the admin guide lists 19 topics (v2.43: Stable and beta; beta 3.2: Switch Team on for a company; beta 7.16: User permissions; stage 11: Plan templates, and A client\'s template moved here from the user guide), the Google Drive API key and "Remove or undo admin settings" among them; every setting topic says how to remove or undo it',
-              len(ids) == 19 and 'adm-perms' in ids and 'adm-beta' in ids and 'adm-team' in ids and 'adm-drivekey' in ids and 'adm-dxf' in ids and 'clienttpl' in ids and ids[-1] == 'adm-remove' and not need_rm, (ids, need_rm))
+        check('the admin guide lists 20 topics (v2.43: Stable and beta; beta 3.2: Switch Team on for a company; beta 7.16: User permissions; stage 11: Plan templates, and A client\'s template moved here from the user guide; beta 7.59: Dropdown lists in the online sheet), the Google Drive API key and "Remove or undo admin settings" among them; every setting topic says how to remove or undo it (Dropdown lists too)',
+              len(ids) == 20 and 'adm-perms' in ids and 'adm-beta' in ids and 'adm-team' in ids and 'adm-drivekey' in ids and 'adm-dxf' in ids and 'clienttpl' in ids and 'adm-lists' in ids and ids[-1] == 'adm-remove' and not need_rm, (ids, need_rm))
         # 2. the API key topic: the website address for the Google Cloud restriction filled in (the site part, then /*)
         await pg.evaluate("window.POLECAM_SITE = 'https://marktamsedesign-oss.github.io/polecam/'")
         await pg.click('#tutList .tuttopic[data-topic="adm-drivekey"]'); await W(pg, 300)
@@ -63,9 +63,9 @@ async def main():
         await open_tut(pg); await pg.click('#tutList .tuttopic[data-topic="adm-remove"]'); await W(pg, 300)
         rm = await pg.evaluate("[...document.querySelectorAll('#tutSteps li > div')].map((d) => d.textContent)")
         await pg.screenshot(path=f'{OUT}/d2_remove.png', full_page=False)
-        keys = ['List name', 'A company', 'Admin company', 'An admin user', 'admin PIN', 'invites', 'A logo', 'Form wording', 'Checklist', 'Field standards', 'Who records', 'KMZ lock', 'map pack', 'Area download source', 'Google Drive API key', 'Plan templates', 'Online sheet', 'org.json']  # (stage 11: Drawing template → Plan templates)
+        keys = ['List name', 'A company', 'Admin company', 'An admin user', 'admin PIN', 'invites', 'A logo', 'Form wording', 'Checklist', 'Field standards', 'Who records', 'KMZ lock', 'map pack', 'Area download source', 'Google Drive API key', 'Plan templates', 'Online sheet', 'org.json', 'Dropdown lists']  # (stage 11: Drawing template → Plan templates; beta 7.59: Dropdown lists from the online sheet)
         miss = [k for k in keys if not any(k in x for x in rm)]
-        check('"Remove or undo admin settings": every admin setting has its removal step, ending with Save and share the list', not miss and 'Save and share the list' in rm[-1], (len(rm), miss))
+        check('"Remove or undo admin settings": every admin setting has its removal step, ending with Send to all phones (beta 7.59: was Save and share the list)', not miss and 'Send to all phones' in rm[-1], (len(rm), miss))
         bad = [e for e in errs if 'PAGEERROR' in e]
         check('no page errors', not bad, bad[:5])
         tk.cancel(); await ctx.close()

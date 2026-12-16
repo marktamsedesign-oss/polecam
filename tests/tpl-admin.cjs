@@ -100,6 +100,7 @@ async function admin(page) {
   await closeAll(page); await page.evaluate(() => document.getElementById('settingsBtn').click()); await page.waitForTimeout(400);
   await page.evaluate(() => document.getElementById('goAdmin').click()); await page.waitForTimeout(400);
   await page.fill('#admPin', PIN); await page.click('#admUnlock'); await until(page, () => !document.getElementById('admMain').hidden, null, 20); await page.waitForTimeout(500);
+  await page.evaluate(() => { if (!document.getElementById('admHome').hidden) document.getElementById('admAll').click(); }); // (beta 7.59) Admin settings opens on its home: All settings on one page, as before
   await page.evaluate(() => { const g = document.getElementById('admTplBox'); if (g.classList.contains('shut')) g.querySelector(':scope > h3').click(); g.scrollIntoView({ block: 'start' }); }); await page.waitForTimeout(200);
 }
 /** The four slots as Plan templates shows them. */
