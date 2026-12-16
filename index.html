@@ -1256,6 +1256,14 @@ details.xmoret > .xtiles{padding:0 0 12px}
 /* (beta 7.59) Recently deleted: its rows, the bar with Undo after Delete */
 .binlist{display:flex;flex-direction:column}.binrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.binrow .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}.binrow .bn,.binrow .bw{font-size:calc(13px * var(--fs));color:var(--muted)}
 #binBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 92px);z-index:3100;display:flex;align-items:center;gap:14px;background:var(--ink);color:var(--bg);padding:8px 8px 8px 16px;border-radius:14px;max-width:calc(100% - 32px);box-shadow:var(--shadow);font-weight:600}
+#cloBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 92px);z-index:3090;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;background:var(--ink);color:var(--bg);padding:9px 10px 9px 16px;border-radius:14px;width:max-content;max-width:min(640px,calc(100% - 32px));box-shadow:var(--shadow);font-size:calc(13.5px * var(--fs));line-height:1.35}
+#cloBar[hidden]{display:none}#cloBar>span:first-child{flex:1 1 260px;overflow-wrap:anywhere}#cloBar .acts{display:flex;flex-wrap:wrap;gap:4px;margin-left:auto}#cloBar button{flex:none;background:none;border:0;color:var(--accent);font:inherit;font-weight:700;padding:8px 10px;min-height:40px;cursor:pointer;filter:brightness(1.4)}#cloBar button.primary{background:var(--accent);color:#fff;filter:none;border-radius:10px}
+body.routing #cloBar{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 64px)}
+body.deskpane #cloBar{left:calc(var(--pw, 0px) + (100% - var(--pw, 0px)) / 2);max-width:min(640px,calc(100% - var(--pw, 0px) - 140px))}body.deskpane.routing #cloBar,body.deskpane.rpanel #cloBar{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 92px);left:calc(var(--pw, 0px) + (100% - var(--pw, 0px) - var(--rpw, 0px)) / 2);max-width:min(640px,calc(100% - var(--pw, 0px) - var(--rpw, 0px) - 140px))} /* ((beta 7.59) on a computer: over the map, between the panes, clear of the map's buttons) */
+.rb-clo{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:2px 0 6px}.rb-clo>span{flex:1 1 220px}.rb-clo .btn{flex:none}
+#rtBar .ib.clone{border-color:var(--tx-amber,#b35c00);color:var(--tx-amber,#b35c00);font-weight:700}
+#drawWrap > #drawCloNote{top:auto!important;bottom:calc(env(safe-area-inset-bottom,0px) + 86px);left:12px;transform:none;max-width:min(560px,calc(100% - 110px));border-color:var(--tx-amber,#b35c00)} /* (beta 7.59) at the bottom left: clear of the notes and chips at the top */
+.hint.appbox{color:var(--tx-amber,#b35c00)}
 #binBar[hidden]{display:none}#binBar span{overflow-wrap:anywhere}#binBar button{flex:none;background:none;border:0;color:var(--accent);font:inherit;font-weight:700;padding:8px 10px;min-height:40px;cursor:pointer;filter:brightness(1.4)}
 #toast{pointer-events:none;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 160px);z-index:3000;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-weight:600;max-width:calc(100% - 32px);text-align:center;box-shadow:var(--shadow)}
 body.visiting #toast{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 64px);border-radius:14px} /* keep the card's buttons free */
@@ -2354,16 +2362,19 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <div class="attsel"><select id="napTypeSel" aria-label="NAP type"></select><select id="napSzSel" aria-label="Dummy NAP size"></select><select id="napStSel" aria-label="NAP new or existing"><option value="New">New</option><option value="Existing">Existing</option></select></div>
         <div class="attid"><input type="text" id="napId" placeholder="NAP ID, e.g. DVO_003_L913_N01" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="NAP ID"><button class="btn small" id="napIdSug" type="button" hidden title="The dummy NAP ID: PLA ID_cable leg_number"></button></div>
         <p class="hint" id="napHint" hidden></p>
+        <p class="hint appbox" id="napAppHint" hidden>Added by the app (Plan style › Automatic closures). Change it and it is yours; switch it off and the pole is marked No closure.</p>
         <!-- v2.42: a second box on the same pole (e.g. an LCP 1:4 and a NAP 1:16), in the same small dropdowns -->
         <button class="btn small nap2add" id="nap2Add" type="button">+ 2nd box on this pole</button>
         <div class="nap2row" id="nap2Row" hidden>
           <div class="attsel"><span class="attlbl">2nd box</span><select id="nap2TypeSel" aria-label="Second box type"></select><select id="nap2SzSel" aria-label="Second box: dummy NAP size"></select><select id="nap2StSel" aria-label="Second box new or existing"><option value="New">New</option><option value="Existing">Existing</option></select><button class="btn small nap2del" id="nap2Del" type="button" aria-label="Remove the second box" title="Remove the second box">✕</button></div>
           <div class="attid"><input type="text" id="nap2Id" placeholder="2nd box ID" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Second box ID"><button class="btn small" id="nap2IdSug" type="button" hidden title="The dummy NAP ID: PLA ID_cable leg_number"></button></div>
+          <p class="hint appbox" id="nap2AppHint" hidden>Added by the app (Plan style › Automatic closures). Change it and it is yours; remove it and the pole is marked No closure.</p>
         </div>
       </div>
       <div class="attrow" id="cloBox" hidden>
         <div class="attsel"><span class="attlbl">Hybrid closure</span><select id="cloSzSel" aria-label="Closure size"></select><select id="cloStSel" aria-label="Closure new or existing"><option value="New">New</option><option value="Existing">Existing</option></select></div>
         <div class="attid"><input type="text" id="closureId" placeholder="Closure ID" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Closure ID"></div>
+        <p class="hint appbox" id="cloAppHint" hidden>Added by the app (Plan style › Automatic closures). Change it and it is yours; switch it off and the pole is marked No closure.</p>
       </div>
     </div>
     <div class="group" id="ugGroup" data-pane="ug" hidden><p class="hint" style="margin:0">Where the cable goes from aerial to underground on this pole.</p><div class="boq" id="boqRowsUg"></div></div>
@@ -2507,6 +2518,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <!-- beta 6.7 (UX step 4): said once, to a phone that had the two old screens; it does not block anything -->
     <div class="drwnote" id="drawPlNote" role="status" hidden><span>Plan settings and Drawing style are now one screen: <b>Plan style</b>.</span><button type="button" class="btn sm" id="drawPlNoteShow">Show me</button><button type="button" class="btn sm" id="drawPlNoteOk">OK</button></div>
     <div class="drwnote" id="drawFontNote" role="status" hidden><span id="drawFontNoteT"></span><button type="button" class="btn sm" id="drawFontNoteOk">OK</button></div>
+    <!-- (beta 7.59) Automatic closures: while the plan needs closures or dummy NAP boxes (the button: Add 2 closures · 4 dummy NAPs), and what can't be met -->
+    <div class="drwnote drwclo" id="drawCloNote" role="status" hidden><span id="drawCloNoteT"></span><button type="button" class="btn sm primary" id="drawCloNeed" data-clo="need" hidden></button></div>
     <div id="drawInfo" hidden></div>
     <!-- (beta 7.11, Drawing tools) the owner: "Adjust Font size, Style and Color. Also rotate the elements, models and labels as necessary. This will be put as a toolbar
          that only appears when something is selected. Either it will edit all related or just the specific selections." Shown only while something on the plan is
@@ -2699,6 +2712,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <!-- (stage 36, item 135) the owner: "can you add automatic grounding be set on or off? and user may change it under plan style? default should be "ON". Light cables grounding is Off by default and the rest is every 250-300 meters for AE fibers" -->
         <label class="psrow" for="psGnd" id="plGndRow" data-find="Automatic grounding"><span class="t"><b>Automatic grounding</b><small id="psGndSum"></small><small class="nopv">Not shown in the preview</small></span><span class="swi"><input type="checkbox" id="psGnd"><i aria-hidden="true"></i></span></label>
         <div class="strow" data-dim="gnd" id="plGndLightRow" data-find="Light cables: grounding"><span class="lbl">Light cables: grounding</span><div class="seg" id="stGndLight" role="radiogroup" aria-label="Light cables: grounding"><button type="button" class="chip small" data-v="0">Off</button><button type="button" class="chip small" data-v="1">On</button></div></div>
+        <!-- (beta 7.59) the owner, 16 Dec: "the app should detect 2km and 4km limit and ask user to add the dummy nap and closures as this is needed" (S.plStyle.aclo.auto) -->
+        <label class="psrow" for="psClo" id="plCloRow" data-find="Automatic closures"><span class="t"><b>Automatic closures</b><small id="psCloSum"></small><small class="nopv">Not shown in the preview</small></span><span class="swi"><input type="checkbox" id="psClo"><i aria-hidden="true"></i></span></label>
         <div class="strow" data-dim="tidy" id="plPidRow" data-find="Pole ID (Tidy)"><span class="lbl">Pole ID (Tidy)</span><div class="seg" id="stPoleIdForm" role="radiogroup" aria-label="Pole ID in the Tidy block"><button type="button" class="chip small" data-v="auto">Auto</button><button type="button" class="chip small" data-v="stack">CC over 123456</button><button type="button" class="chip small" data-v="line">CC-123456</button></div><details class="help"><summary>Help</summary><p class="hint" id="stPoleIdFormHint" style="margin:0"></p></details></div>
         <!-- (beta 7.23, fixes) the owner: "for the pole latlong, can you allow user to select. Lat over long or Lat, Long ? also editable on the drawing but i want the user to select a default format" -->
         <div class="strow" id="plLlRow" data-find="Lat / long"><span class="lbl">Lat / long</span><div class="seg" id="stPoleLlForm" role="radiogroup" aria-label="Lat / long of the poles and points"><button type="button" class="chip small" data-v="over">Lat over long</button><button type="button" class="chip small" data-v="one">Lat, Long</button></div><small class="sthint">Each pole's and point's lat / long on the plan: the latitude over the longitude (as before), or both on one line. On the Drawing, one of them can be set the other way (its tools › Label) or edited as text (Edit text).</small></div>
@@ -3483,6 +3498,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <div class="foot"><button class="btn danger grow" id="binEmpty" type="button">Empty now</button></div>
 </section>
 <div id="binBar" hidden role="status"><span id="binBarText"></span><button type="button" id="binUndo">Undo</button></div>
+<!-- (beta 7.59) Automatic closures: the ask (Add them / Not now) and what Add them did (Undo) -->
+<div id="cloBar" hidden role="status" aria-live="polite"><span id="cloBarText"></span><span class="acts" id="cloBarActs"></span></div>
 <!-- v2.21: several projects in one file -->
 <!-- v2.42.7: the admin phone manages the users' credits (the online sheet's Credits tab) -->
 <section class="sheet" id="credits" hidden aria-labelledby="crTitle">

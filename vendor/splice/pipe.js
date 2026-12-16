@@ -94,7 +94,7 @@
       /* the user's switch: kept as asked */
       Object.keys(U).forEach(function (id) { if (U[id] === true || U[id] === false) out.set(id, { on: U[id], user: true }); });
       Object.keys(byF).forEach(function (fid) {
-        var pcs = byF[fid].slice().sort(function (a, b) { return a.j - b.j; }); if (pcs.length < 2 || pcs[0].status === 'existing') return;
+        var pcs = byF[fid].slice().sort(function (a, b) { return a.j - b.j; }); if (!pcs.length || pcs[0].status === 'existing') return; /* ((beta 7.59, B1) only an existing cable: a new cable in one piece, longer than its distance, is said too) */
         var total = 0, stops = [], lit = litOf(fid), KS = lit === true ? [['any', T.dnap]] : lit === false ? [['closure', T.closure]] : [['dnap', T.dnap], ['closure', T.closure]], cap = lit === true ? T.dnap : T.closure;
         pcs.forEach(function (p, i) { total += +p.len || 0; if (i === pcs.length - 1) return; var id = p.to, k = kindOf(B, id); if ((k !== 'closure' && k !== 'dnap') || (B.ptBy[id] || {}).type === 'nap') return; /* ((item 149) never at a NAP box) */
           var M = mainOf(B, id); if (!M || M.ends.length !== 2 || String(M.fid) !== String(fid)) return; stops.push({ id: id, s: total, k: k, size: M.size, M: M }); });

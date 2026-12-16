@@ -287,6 +287,7 @@
     h += window.UIbyp ? window.UIbyp.offerHtml(id) : ''; /* (stage 33, item 101: its type, size and TBF in its details card) */
     Jn().conf.filter(function (q) { return q.at === id && q.kind !== 'port' && q.kind !== 'cef'; }).forEach(function (q) { h += '<div class="msg bad">' + esc(confText(q)) + '</div>'; });
     h += window.UIpanel.cefMsgs(id); /* (stage 36: what its CEF closure did not carry over, with Checked) */
+    var ar = C.recOfApp(C.encRec(id, C.ptType(id))); if (ar && ar.aclo) h += '<div class="msg info">Added by the app (Plan style › Automatic closures). Splicing work here makes it yours.</div>'; /* ((beta 7.59)) */
     h += sparesHtml(id);
     if (window.UIbyp && window.UIbyp.isByp(id)) return h + window.UIbyp.html(id);
     if (S.ends.length < 2) return h + '<div class="msg info">One cable ends here: nothing to splice.</div>';

@@ -2046,7 +2046,7 @@
   /* ================= v2.28: the bar's Drawing (As-Plan / As-Built) or Find (every other project) ================= */
   const drawOn = () => !!S.project && !isAcc() && BOQ_PURPOSES.includes(svPurpose());
   $('findBtn').addEventListener('click', () => { if (!S.project) { openProjects(); return; } openFind(); }); // B4
-  $('drawBtn').addEventListener('click', () => { if (!S.project) { openProjects(); return; } if (drawOn()) { openDrawing(); if (splHooks.remind) splHooks.remind(); } else openFind(); }); // (beta 4.6: the plans still to make, once)
+  $('drawBtn').addEventListener('click', async () => { if (!S.project) { openProjects(); return; } if (drawOn()) { const g = stack.includes('drawing') ? true : cloGate('drawing'); if (g !== true) await g; openDrawing(); if (splHooks.remind) splHooks.remind(); } else openFind(); }); // ((beta 7.59) Automatic closures asked first // (beta 4.6: the plans still to make, once)
   /* v2.36: a pin placed on the map by hand (no photo needed): v2.37 a tower or OLT site, or an ODC, with
      its name and colour. It is a survey record like the others: the route links it, the exports and the plan drawing have it
      (drawn exactly where it is placed). A photo can be added later (open the pin → Add photo).
@@ -2432,6 +2432,7 @@
     try { renderCredit(); } catch (e) { /* not ready */ } // v2.42.7: the balance at the upper right
     try { tplTestBanners(); } catch (e) { /* not ready */ } // ((stage 11, templates) Testing template: not published, over the plan)
     if (!again) openSheet('drawing');
+    setTimeout(cloDrawNote, 0); // ((beta 7.59) Automatic closures: what the plan needs (its button), what can't be met)
     requestAnimationFrame(() => { sizeDrawing(); if (view && drw && view.sc > 0) drw.view = { ...drw.view, cx: view.cx, cy: view.cy, sc: view.sc }; else fitDrawing(); drawDrawing(); drawSeqSoon(); });
   }
   /** v2.41: the numbers of the plan in the preview: the same order as the DXF (along the route from the homing). */
@@ -5354,9 +5355,9 @@
      first, naming it; its spans' cable stays joined); 'hide', left off the plan only (job.hide: More › Hidden lists them, Show or Back to automatic brings one back);
      a note, the note. One step of Undo / Redo for all of it (the records and their photos and the route as they were). */
   const FIELD_OFF = {
-    closure: (p) => { const b = { ...(p.boq || {}) }; delete b.clo; delete b.cloSt; delete b.cloAuto; return { ...p, closure: false, closureId: '', boq: b }; }, // (the survey form's Closure switch off: its size, status and ID with it)
-    nap: (p) => { const b = { ...(p.boq || {}) }; ['napType', 'napSz', 'napSt'].forEach((k) => delete b[k]); return { ...p, nap: false, napId: '', boq: b }; },
-    nap2: (p) => { const b = { ...(p.boq || {}) }; ['nap2Type', 'nap2Sz', 'nap2St'].forEach((k) => delete b[k]); return { ...p, nap2: false, nap2Id: '', boq: b }; }, // (as its Remove)
+    closure: (p) => { const b = { ...(p.boq || {}) }, app = cloAppOf(p).clo; delete b.clo; delete b.cloSt; delete b.cloAuto; delete b.cloApp; if (app) b.cloNo = 'Yes'; return { ...p, closure: false, closureId: '', boq: b }; }, // ((beta 7.59) one the app added: No closure on the pole, so the next ask takes another pole) // (the survey form's Closure switch off: its size, status and ID with it)
+    nap: (p) => { const b = { ...(p.boq || {}) }, app = cloAppOf(p).n1; ['napType', 'napSz', 'napSt', 'napApp'].forEach((k) => delete b[k]); if (app && !p.closure) b.cloNo = 'Yes'; return { ...p, nap: false, napId: '', boq: b }; },
+    nap2: (p) => { const b = { ...(p.boq || {}) }, app = cloAppOf(p).n2; ['nap2Type', 'nap2Sz', 'nap2St', 'nap2App'].forEach((k) => delete b[k]); if (app && !p.closure) b.cloNo = 'Yes'; return { ...p, nap2: false, nap2Id: '', boq: b }; }, // (as its Remove)
     ground: (p) => ({ ...p, boq: { ...(p.boq || {}), ground: 'No' } }), // (No grounding)
     mloop: (p) => { if (loopsAt(p).own) return p; const b = { ...(p.boq || {}), mloop: 'No' }; delete b.mloopM; return { ...p, mloop: false, boq: b }; }, // (its form's No loop; a NAP's, closure's or riser's own loop has none)
     riser: (p) => { const b = { ...(p.boq || {}) }; delete b.riser; return { ...p, boq: b }; },
@@ -5366,7 +5367,7 @@
   function delFieldFn(d) {
     const f = String(d.field || '');
     if (f === 'closure') return FIELD_OFF.closure;
-    if (f === 'nap') return (p) => FIELD_OFF.nap2(FIELD_OFF.nap(p)); // (a pole's NAP and its second one: the plan draws them as one)
+    if (f === 'nap') return (p) => { const a = cloAppOf(p), r = FIELD_OFF.nap2(FIELD_OFF.nap(p)); if ((a.n1 || a.n2) && !r.closure) r.boq = { ...(r.boq || {}), cloNo: 'Yes' }; return r; }; // (a pole's NAP and its second one: the plan draws them as one) ((beta 7.59) one the app added: No closure)
     if (f === 'nap2' || f === 'mloop' || f === 'ground' || f === 'riser') return FIELD_OFF[f];
     if (f === 'guy') return (p) => { const b = { ...(p.boq || {}) }, g = String(d.off == null ? '' : d.off).trim(); if (g) b.guy = g; else delete b.guy; if (!/pole.?to.?pole/i.test(b.guy || '')) delete b.p2p; return { ...p, boq: b }; }; // (its other guys kept, as its form's chips keep them)
     if (f === 'armType') return (p) => { const b = { ...(p.boq || {}) }; delete b.arm; return { ...p, boq: b }; }; // (the new arm)
@@ -5990,6 +5991,7 @@
     info.textContent = `${n ? `No. ${n} · ` : ''}${p.poleId || elemOf(p)} · ${svDesc(p)}${isJn(p) ? ` · extended messengers to ${jnAtt(p).map((q) => q.poleId || '(no ID)').join(', ') || 'no pole yet'} (${jnAtt(p).length} of ${JN[elemOf(p)].n})` : ''}${boqText(p) ? ` · ${boqText(p)}` : ''}${tg.length ? ` · on the plan: ${tg.join(', ')}` : ''}${it.on ? ` · on pole ${it.on.p.poleId || '(no ID)'}` : ''} · E ${u[0].toFixed(1)} N ${u[1].toFixed(1)}`;
     const m = itemId ? mvById(itemId) : null, M = pmeta(drw.project); if (m && drwHandOf(m, M)) { info.textContent += (M.poleAt || {})[String(p.id)] ? ' · moved on the plan (its record\'s place stays)' : ' · changed by hand on the plan'; const b = document.createElement('button'); b.type = 'button'; b.id = 'drawMvAuto'; b.className = 'btn small'; b.textContent = 'Back to automatic'; b.addEventListener('click', () => drwMvAuto(itemId)); info.appendChild(b); }
     rhInfo(p, info); // ((beta 7.24, RTA strategy) its proposed pole, with the strategy on)
+    { const w = cloAppOf(p); if (w.clo || w.n1 || w.n2) info.textContent += ` · ${[w.clo ? 'hybrid closure' : '', w.n1 || w.n2 ? 'dummy NAP box' : ''].filter(Boolean).join(' and ')}: ${CLO_SAY}`; } // ((beta 7.59))
     info.hidden = false; $('drawHint').hidden = true; drwTbRender();
     if (cefHooks.drawSync) cefHooks.drawSync(); if (splHooks.drawSync) splHooks.drawSync(); drawDrawing();
   }
@@ -6665,7 +6667,7 @@
     site: { name: 'bottom', onKeep: false, move: 'auto', arrow: true, acol: 7 }, odf: { place: 'auto', lbl: 'size' }, /* v2.42.26: the tower's name; the ODF beside the tower, its label (beta 3.8: the name on the tower; moved aside in its sheet; the arrow) (beta 7.4 / 2.45.6: Bottom, its lat / long under it, as the owner's drafter wrote it) */
     jn: { name: 'text' }, /* beta 7.4 / 2.45.6: Cables › Pull-off / cross-over name: small text beside it (as the owner's drafter wrote it) or in a dashed bubble (beta 6.9) */
     crowd: { auto: true, min: 75, move: 15, leader: true, streets: 'slide', marks: 'room', icons: true }, /* beta 6.7: icons: Drawing style › Landmarks › Icons */
-    pole: { idH: 0, idColor: 0, ownH: 0, ownColor: 0, llH: 0, llColor: 0, idForm: 'auto', llForm: 'over' }, span: { h: 0, color: 0 }, photo: { size: 18, near: 16, stamp: 'addr' }, grid: { split: 0, pos: 'tr', h: 0, color: 0, leaders: 'auto' }, lead: { photo: true, details: true }, clo: { style: 'arrow' }, gnd: { auto: true, light: false }, nap: { lw: 50, ta: 'along' } }; /* ((stage 40, item 157) NAP boxes: their lines (thin: the template's own; or a weight in 1/100 mm, 50 by default, about twice the plan's usual 0.25 mm) and their label (along the box, or level) */ /* (beta 7.11, Drawing tools) Lines to the pole (the photos', the pole details'; the numbers': num.leader) and the closure labels (arrow or bubble) */ /* beta 6.0: Photos: near its pole within 8-40 mm on the A3 sheet; Grid: leader lines only when there is no other way (auto) or allowed */ /* beta 6.0: Grid: the split (0: Auto, 1/1 to 1/4; or the user's 1 to 6, Tidy), the sheets' names (corner, height in mm on the A3 PDF, 0: Auto; colour, 0: by layer) */ /* Photos: the long side of the photos on the plan (m; 18: Normal, as before) */ /* beta 4.3: a pole's details (its ID, its owner's name, its lat/long) and the span lengths: 0 is Auto, as before */ /* beta 3.8: labels in crowded places */ // v2.42.21: the clamp types (in the pole label, as before; or a tag or a callout) and the cable label on the spans
+    pole: { idH: 0, idColor: 0, ownH: 0, ownColor: 0, llH: 0, llColor: 0, idForm: 'auto', llForm: 'over' }, span: { h: 0, color: 0 }, photo: { size: 18, near: 16, stamp: 'addr' }, grid: { split: 0, pos: 'tr', h: 0, color: 0, leaders: 'auto' }, lead: { photo: true, details: true }, clo: { style: 'arrow' }, gnd: { auto: true, light: false }, aclo: { auto: true }, nap: { lw: 50, ta: 'along' } }; /* ((stage 40, item 157) NAP boxes: their lines (thin: the template's own; or a weight in 1/100 mm, 50 by default, about twice the plan's usual 0.25 mm) and their label (along the box, or level) */ /* (beta 7.11, Drawing tools) Lines to the pole (the photos', the pole details'; the numbers': num.leader) and the closure labels (arrow or bubble) */ /* beta 6.0: Photos: near its pole within 8-40 mm on the A3 sheet; Grid: leader lines only when there is no other way (auto) or allowed */ /* beta 6.0: Grid: the split (0: Auto, 1/1 to 1/4; or the user's 1 to 6, Tidy), the sheets' names (corner, height in mm on the A3 PDF, 0: Auto; colour, 0: by layer) */ /* Photos: the long side of the photos on the plan (m; 18: Normal, as before) */ /* beta 4.3: a pole's details (its ID, its owner's name, its lat/long) and the span lengths: 0 is Auto, as before */ /* beta 3.8: labels in crowded places */ // v2.42.21: the clamp types (in the pole label, as before; or a tag or a callout) and the cable label on the spans
   /* (PL_STD, the company standard, is defined beside DEF: beta 6.7, UX step 4) */
   /** What differs from the company standard: [[setting, now]] (the look only: pole numbers are the project's). */
   function plStdDiff() {
@@ -6694,7 +6696,7 @@
   const phTidyMm = (m) => ({ 12: 9, 18: 18, 24: 36, 30: 48 }[m] || Math.min(48, Math.max(4, Math.round(m / 1.1 * 10) / 10)));
   function plStyle() {
     const u = S.plStyle || {}, n = (v, lo, hi, d) => (Number.isFinite(+v) && +v >= lo && +v <= hi ? +v : d), c = (v, d, z) => (isHexCol(v) ? v.toLowerCase() : Number.isInteger(+v) && +v >= (z ? 0 : 1) && +v <= 7 ? +v : d); // (beta 6.0: or a colour of the user's own)
-    const N = { ...PL_DEF.num, ...(u.num || {}) }, I = { ...PL_DEF.id, ...(u.id || {}) }, V = { ...PL_DEF.vic, ...(u.vic || {}) }, Cl = { ...PL_DEF.clamp, ...(u.clamp || {}) }, Cb = { ...PL_DEF.cab, ...(u.cab || {}) }, Cw = { ...PL_DEF.cab.w, ...((u.cab || {}).w || {}) }, St = { ...PL_DEF.site, ...(u.site || {}) }, Jn = { ...PL_DEF.jn, ...(u.jn || {}) }, Of = { ...PL_DEF.odf, ...(u.odf || {}) }, Cr = { ...PL_DEF.crowd, ...(u.crowd || {}) }, Po = { ...PL_DEF.pole, ...(u.pole || {}) }, Sp = { ...PL_DEF.span, ...(u.span || {}) }, Ph = { ...PL_DEF.photo, ...(u.photo || {}) }, Gr = { ...PL_DEF.grid, ...(u.grid || {}) }, Ld = { ...PL_DEF.lead, ...(u.lead || {}) }, Co = { ...PL_DEF.clo, ...(u.clo || {}) }, Gd = { ...PL_DEF.gnd, ...(u.gnd || {}) }, Nb = { ...PL_DEF.nap, ...(u.nap || {}) }, hz = (v, lo, hi) => (+v ? n(v, lo, hi, 0) : 0);
+    const N = { ...PL_DEF.num, ...(u.num || {}) }, I = { ...PL_DEF.id, ...(u.id || {}) }, V = { ...PL_DEF.vic, ...(u.vic || {}) }, Cl = { ...PL_DEF.clamp, ...(u.clamp || {}) }, Cb = { ...PL_DEF.cab, ...(u.cab || {}) }, Cw = { ...PL_DEF.cab.w, ...((u.cab || {}).w || {}) }, St = { ...PL_DEF.site, ...(u.site || {}) }, Jn = { ...PL_DEF.jn, ...(u.jn || {}) }, Of = { ...PL_DEF.odf, ...(u.odf || {}) }, Cr = { ...PL_DEF.crowd, ...(u.crowd || {}) }, Po = { ...PL_DEF.pole, ...(u.pole || {}) }, Sp = { ...PL_DEF.span, ...(u.span || {}) }, Ph = { ...PL_DEF.photo, ...(u.photo || {}) }, Gr = { ...PL_DEF.grid, ...(u.grid || {}) }, Ld = { ...PL_DEF.lead, ...(u.lead || {}) }, Co = { ...PL_DEF.clo, ...(u.clo || {}) }, Ac = { ...PL_DEF.aclo, ...(u.aclo || {}) }, Gd = { ...PL_DEF.gnd, ...(u.gnd || {}) }, Nb = { ...PL_DEF.nap, ...(u.nap || {}) }, hz = (v, lo, hi) => (+v ? n(v, lo, hi, 0) : 0);
     const Rt = { ...PL_DEF.num.rta, ...(N.rta || {}) }, rtaCats = (Array.isArray(Rt.cats) ? Rt.cats : RTA_STD).filter((x) => x && (x.k === 'proposed' || (x.k === 'owner' && String(x.owner || '').trim()))).slice(0, 16).map((x) => ({ k: x.k, ...(x.k === 'owner' ? { owner: String(x.owner).trim().slice(0, 40) } : {}), text: String(x.text || '').replace(/\s+/g, ' ').trim().slice(0, 32) || (x.k === 'proposed' ? 'PROPOSED POLES' : `RTA-${String(x.owner).trim().toUpperCase()}`), color: x.k === 'proposed' ? 1 : c(x.color, 2) })); // (beta 6.5: the proposed red stays the legend's)
     return { num: { color: c(N.color, 2), bcolor: c(N.bcolor, 0, true), h: n(N.h, 1, 12, 3), d: n(N.d, 0, 25, 7), g: n(N.g, 0, 25, 2), leader: N.leader !== false, place: N.place === 'out' ? 'out' : 'auto', rta: { on: Rt.on !== false, cats: rtaCats, off: (Array.isArray(Rt.off) ? Rt.off : []).map((x) => String(x || '').trim()).filter(Boolean).slice(0, 30), legend: ['boq', 'sheet'].includes(Rt.legend) ? Rt.legend : 'off' } }, // (beta 6.6: off: the automatic categories removed; legend: where it goes, off by default)
       id: { bold: !!I.bold, color: c(I.color, 0, true), h: n(I.h, 1, 6, 2.5) }, vic: { circle: c(V.circle, 2), circleW: n(V.circleW, 1, 30, 7), route: c(V.route, 0, true), routeW: n(V.routeW, 3, 60, 16.5), area: V.area !== false, zoom: V.zoom !== false, label: typeof V.label === 'string' ? V.label.replace(/\s+/g, ' ').slice(0, 40) : 'PROJECT AREA', lh: n(V.lh, 8, 40, 18) },
@@ -6704,7 +6706,7 @@
       jn: { name: Jn.name === 'bubble' ? 'bubble' : 'text' }, /* beta 7.4 / 2.45.6 */
       crowd: { auto: Cr.auto !== false, min: n(Cr.min, 50, 100, 75), move: n(Cr.move, 4, 30, 15), leader: Cr.leader !== false, streets: Cr.streets === 'fixed' ? 'fixed' : 'slide', marks: ['room', 'always', 'hide'].includes(Cr.marks) ? Cr.marks : 'room', icons: Cr.icons !== false }, odf: { place: ['auto', 'left', 'right', 'below'].includes(Of.place) ? Of.place : 'auto', lbl: ['id', 'size', 'conn'].includes(Of.lbl) ? Of.lbl : 'size' },
       pole: { idH: hz(Po.idH, 1, 5), idColor: c(Po.idColor, 0, true), ownH: hz(Po.ownH, 1, 5), ownColor: c(Po.ownColor, 0, true), llH: hz(Po.llH, 0.6, 3), llColor: c(Po.llColor, 0, true), idForm: ['stack', 'line'].includes(Po.idForm) ? Po.idForm : 'auto', llForm: Po.llForm === 'one' ? 'one' : 'over' }, span: { h: hz(Sp.h, 1, 4), color: c(Sp.color, 0, true) }, photo: { size: phSize(Ph.size), near: n(Ph.near, 8, 40, 16), stamp: ['off', 'll', 'addr'].includes(Ph.stamp) ? Ph.stamp : 'addr' }, /* (beta 6.4: the stamp on the plan's photos) */
-      grid: { split: Number.isInteger(+Gr.split) && +Gr.split >= 1 && +Gr.split <= 6 ? +Gr.split : 0, pos: ['tr', 'tl', 'br', 'bl'].includes(Gr.pos) ? Gr.pos : 'tr', h: hz(Gr.h, 4, 30), color: c(Gr.color, 0, true), leaders: Gr.leaders === 'allow' ? 'allow' : 'auto' }, lead: { photo: Ld.photo !== false, details: Ld.details !== false }, clo: { style: Co.style === 'bubble' ? 'bubble' : 'arrow' }, gnd: { auto: Gd.auto !== false, light: Gd.light === true }, nap: { lw: Nb.lw === 'thin' ? 'thin' : NAP_LWS.includes(+Nb.lw) ? +Nb.lw : 50, ta: Nb.ta === 'level' ? 'level' : 'along' } }; // beta 6.0 (beta 6.0: leaders) ((beta 7.11, Drawing tools) lead, clo)
+      grid: { split: Number.isInteger(+Gr.split) && +Gr.split >= 1 && +Gr.split <= 6 ? +Gr.split : 0, pos: ['tr', 'tl', 'br', 'bl'].includes(Gr.pos) ? Gr.pos : 'tr', h: hz(Gr.h, 4, 30), color: c(Gr.color, 0, true), leaders: Gr.leaders === 'allow' ? 'allow' : 'auto' }, lead: { photo: Ld.photo !== false, details: Ld.details !== false }, clo: { style: Co.style === 'bubble' ? 'bubble' : 'arrow' }, gnd: { auto: Gd.auto !== false, light: Gd.light === true }, aclo: { auto: Ac.auto !== false } /* (beta 7.59) Automatic closures: On by default, an older style reads On */, nap: { lw: Nb.lw === 'thin' ? 'thin' : NAP_LWS.includes(+Nb.lw) ? +Nb.lw : 50, ta: Nb.ta === 'level' ? 'level' : 'along' } }; // beta 6.0 (beta 6.0: leaders) ((beta 7.11, Drawing tools) lead, clo)
   }
   const setPl = (part, k, v) => { const cur = plStyle(); S.plStyle = { ...cur, [part]: { ...cur[part], [k]: v } }; persist(); renderStyle(); };
   const mmOf = (m) => (m / 1.1).toFixed(1);
@@ -7810,7 +7812,7 @@
     }
     return x;
   }
-  function routeWrite(proj, l, F) { S.meta = S.meta || {}; const m0 = pmeta(proj), now = new Date().toISOString(); S.meta[proj] = { ...m0, ...(l ? { links: l } : {}), ...(F ? { fibers: F } : {}), ...routeTrack(m0, l, F, now), linksAt: now }; persist(); changedAfterApproval(proj, 'route'); cloSyncSoon(); }
+  function routeWrite(proj, l, F) { S.meta = S.meta || {}; const m0 = pmeta(proj), now = new Date().toISOString(); S.meta[proj] = { ...m0, ...(l ? { links: l } : {}), ...(F ? { fibers: F } : {}), ...routeTrack(m0, l, F, now), linksAt: now }; persist(); changedAfterApproval(proj, 'route'); cloSyncSoon(); if (proj === S.project && (routeMode || drwEd)) cloKick('route'); } // ((beta 7.59) a change made in Route: Automatic closures asks
   /** beta 3.3 (QA-06): what an update did to the route, for the merge line ("the route: 2 spans added, 0 removed"). */
   function routeSaid(R) {
     if (!R) return ''; if (typeof R !== 'object') return 'the route';
@@ -8210,10 +8212,21 @@
       m.set(p.id, { ...f, hw: hwText(h.items), hwItems: h.items, noClamp: h.noClamp, ...(h.noClamp ? { clamp: '', clampType: '' } : {}) }); }); // (2.44.9: the cable in place decides, over a clamp in the record)
     return (p) => m.get(p.id) || p.boq;
   }
-  function routeAdvice(R) {
-    const out = []; if (!R || !R.spans.length) return out;
-    const pts = projPoints(), poles = pts.filter((p) => elemOf(p) === 'Pole'), onPole = (q) => { let best = null, bd = 30; for (const p of poles) { const d = haversine(p, q); if (d < bd) { bd = d; best = p; } } return best; };
-    const clo = new Set(), dn = new Map();
+  /** (beta 7.59, Automatic closures) The one rule for the closures along the new cables (stage 36, item 136): C.along.clo, called from here only, for
+      the Route check (routeAdvice), the map's dashed circles, the plan's README and Plan style › Automatic closures (cloNeed). Along each new cable
+      (R.fib.planned: never an existing cable; with no RUNs, the spans' own cables) from the homing: at most its drum (CAB.drum: 2 km a light cable,
+      4 km any other, aerial or underground) of cable between two closures, or a closure and an end, measured as the PMI counts it (splRunLen: each
+      span in whole metres with its span length allowance, and its loops, a new box's own too): the last pole before (on an underground cable a
+      handhole, manhole or service box too) where the stretch stays within it. A light cable: a dummy NAP (or a closure there) ends a stretch, and a
+      dummy NAP goes there; any other: only a hybrid closure, and a hybrid closure goes there. The user's closures and dummy NAPs stay and count.
+      Where a box can't go, the pole before is taken (passed to C.along.clo as not ok): a pole marked No closure (B2), a concrete entrance post, and
+      for a dummy NAP a pole whose two NAP slots are taken. pts: the project's points (projPoints()). Returns { rows (in the order the Route check
+      says them: { t: 'at' | 'over' | 'wrong' | 'noType', … }), at: [{ id, kind ('dnap' | 'closure'), m, cab, cores, lim, n }], over: [{ from, to, m,
+      cab, cores, lim, n, lite }], clo, dn, by, name, adj }. */
+  function cloPlaces(R, pts, o) {
+    const out = { rows: [], at: [], over: [], clo: new Set(), dn: new Map(), by: new Map(), name: () => '(no ID)', adj: new Map() }; if (!R || !R.spans.length) return out;
+    pts = pts || projPoints(); const poles = pts.filter((p) => elemOf(p) === 'Pole'), onPole = (q) => { let best = null, bd = 30; for (const p of poles) { const d = haversine(p, q); if (d < bd) { bd = d; best = p; } } return best; };
+    const clo = out.clo, dn = out.dn, clo2 = new Set(), dn2 = new Set(); if (o && o.chains) out.chains = [];
     for (const q of pts) {
       const el = elemOf(q);
       if (el === 'Closure') { const p = onPole(q); if (p) clo.add(p.id); }
@@ -8224,33 +8237,54 @@
       if (el === 'Pole' && (q.nap2 || q.nap2Id) && (q.boq || {}).nap2Type === 'Dummy NAP' && !dn.has(q.id)) dn.set(q.id, q); // v2.42
     }
     // distance from the homing along the route
-    const adj = new Map(); R.spans.forEach((s) => { [[s.ia, s.ib], [s.ib, s.ia]].forEach(([a, b]) => (adj.get(a) || adj.set(a, []).get(a)).push([b, s.len])); });
+    const adj = out.adj; R.spans.forEach((s) => { [[s.ia, s.ib], [s.ib, s.ia]].forEach(([a, b]) => (adj.get(a) || adj.set(a, []).get(a)).push([b, s.len])); });
     const hd = new Map(), q0 = pts.filter((p) => ['Site', 'ODF'].includes(elemOf(p)) && adj.has(p.id)).map((p) => p.id);
     if (!q0.length) q0.push(R.spans[0].ia);
     q0.forEach((id) => hd.set(id, 0));
     for (let it = 0, ch = true; ch && it < pts.length + 2; it++) { ch = false; for (const [a, L] of adj) { const da = hd.get(a); if (da == null) continue; for (const [b, l] of L) if (!(hd.get(b) <= da + l)) { hd.set(b, da + l); ch = true; } } }
-    const by = new Map(pts.map((p) => [p.id, p])), name = (id) => (by.get(id) || {}).poleId || '(no ID)';
-    /* (stage 36, item 136, the owner: "double check also on the automatic closure creation is set to not exceed 2km for light cables and 4km for the
-       non light cables. closure type for light cables is a NAP box (dummy NAP) and then for non light cables is the hybrid closures") The app adds no
-       closure by itself: it recommends one here (the Route check, the map's dashed circle, the plan's README). Along each new cable from the homing:
-       at most its drum (CAB.drum: 2 km a light cable, 4 km any other, aerial or underground) of cable between two closures, or a closure and an end,
-       measured as the PMI counts it (splRunLen: each span in whole metres with its span length allowance, and its loops, a new box's own too;
-       before, the straight pole-to-pole distance, no allowance, no loops): C.along.clo (core.js), the last pole before (on an underground cable a
-       handhole, manhole or service box too) where the stretch stays within it. A light cable: a dummy NAP (or a closure there) ends a stretch, and a
-       dummy NAP is recommended; any other: only a hybrid closure, and a hybrid closure is recommended. The user's closures stay and count. */
+    const by = out.by = new Map(pts.map((p) => [p.id, p])), name = out.name = (id) => (by.get(id) || {}).poleId || '(no ID)';
     const SB = new Map(R.spans.map((s) => [spanKey(s.ia, s.ib), s])), LA = autoLoops(pts, R), LM = loopManSet(pts, R), OWN = loopOwnMap(pts, R);
     const chains = R.fib && R.fib.planned.length ? R.fib.planned.map((f) => { const W = splRunLen(f, SB, LA); return { ids: f.path.slice(), cable: f.cab, n: f.n, seg: W.segW || null, loop: W.loopW || null }; }) // v2.42.20: along each fiber
       : C.routeChains(R.spans).map((ch) => ({ ids: ch.pts.map((p) => p.id), cable: ch.cable, seg: ch.spans.map((s) => planWs(s)), loop: ch.pts.map((p) => (UG_BOXES.has(elemOf(p)) ? BOX_LOOP_M : (LA.has(p.id) ? LA.get(p.id) === ch.cable : LM.has(p.id)) ? loopLenAt(p, R, LA, OWN.get(p.id)) : 0)) }));
-    const km = (m) => (Math.round(m / 10) / 100).toFixed(2);
     for (const chn of chains) {
-      const cb = CAB[chn.cable], lim = cb ? cb.drum || 0 : 0, lite = isLight(chn.cable); if (!lim) continue; // v2.42.24: by type (UG too)
+      const cb = CAB[chn.cable], lim = cb ? cb.drum || 0 : 0, lite = isLight(chn.cable);
+      if (!cb) { if (chn.n) out.rows.push({ t: 'noType', id: chn.ids[0], n: chn.n }); continue; } // ((beta 7.59, B3) a RUN whose cable type is not set: said, never skipped without a word)
+      if (!lim) continue; // v2.42.24: by type (UG too)
       let ids = chn.ids.slice(); const seg = ids.slice(1).map((id, i) => { const w = chn.seg && chn.seg[i]; if (w != null) return +w; const a = by.get(ids[i]), b = by.get(id); return a && b ? Math.round(haversine(a, b)) : 0; }), loop = ids.map((id, i) => +((chn.loop || [])[i]) || 0);
       if ((hd.get(ids[0]) ?? 1e12) > (hd.get(ids[ids.length - 1]) ?? 1e12)) { ids = ids.reverse(); seg.reverse(); loop.reverse(); }
-      const joint = (id) => clo.has(id) || (lite && dn.has(id)), ok = (id) => { const p = by.get(id); return !!p && (elemOf(p) === 'Pole' || (cb.method === 'UG' && UG_BOXES.has(elemOf(p)))); };
+      const joint = (id) => clo.has(id) || clo2.has(id) || (lite && (dn.has(id) || dn2.has(id))); // ((beta 7.59) and the boxes placed along the cables before this one: one place for each, whatever the order)
+      const ok = (id) => { const p = by.get(id); if (!p || (p.boq || {}).cloNo === 'Yes') return false; // ((beta 7.59, B2) never on a pole marked No closure: the pole before)
+        if (elemOf(p) === 'Pole') return !postOf(p) && !(lite && (p.nap || p.napId) && (p.nap2 || p.nap2Id)); // ((beta 7.59, A3) not on a concrete entrance post; a dummy NAP: a NAP slot free)
+        return cb.method === 'UG' && UG_BOXES.has(elemOf(p)); };
       const A = C.along ? C.along.clo([{ ids, seg, loop, lim, joint, ok, add: cabLoopLen(chn.cable) }]) : { at: [], over: [] };
-      A.at.forEach((x) => out.push({ id: x.id, poleId: (by.get(x.id) || {}).poleId, kind: lite ? 'dnap' : 'closure', m: Math.round(x.m), text: lite ? `dummy NAP recommended at ${name(x.id)} (the light cable passes ${lim / 1000} km after it: ${km(x.m)} km of cable to here, with its allowance and loops)` : `closure recommended at ${name(x.id)} (the ${cb.cores}C cable passes ${lim / 1000} km after it: ${km(x.m)} km of cable to here, with its allowance and loops)` }));
-      A.over.forEach((x) => out.push({ id: x.from, poleId: name(x.from), kind: 'flag', m: Math.round(x.m), text: `${chn.n ? `RUN ${chn.n}: ` : ''}${km(x.m)} km of the ${lite ? 'light cable' : `${cb.cores}C cable`} from ${name(x.from)} to ${name(x.to)} with no ${lite ? 'dummy NAP' : 'closure'}: more than ${lim / 1000} km (a span longer, or no pole to put one on)` }));
-      if (!lite) for (const id of ids) if (dn.has(id)) out.push({ id, poleId: name(id), kind: 'flag', text: `dummy NAP ${dn.get(id).poleId || ''} at ${name(id)} is on a ${cb.cores}C cable: use a closure` });
+      A.at.forEach((x) => { const o = { id: x.id, kind: lite ? 'dnap' : 'closure', m: x.m, cab: chn.cable, cores: cb.cores, lim, n: chn.n || 0 }; out.at.push(o); out.rows.push({ t: 'at', ...o }); (lite ? dn2 : clo2).add(x.id); });
+      if (out.chains) out.chains.push({ ids, seg, loop, lim, lite, n: chn.n || 0, cab: chn.cable, joint });
+      A.over.forEach((x) => { const o = { from: x.from, to: x.to, m: x.m, cab: chn.cable, cores: cb.cores, lim, n: chn.n || 0, lite }; out.over.push(o); out.rows.push({ t: 'over', ...o }); });
+      if (!lite) for (const id of ids) if (dn.has(id)) out.rows.push({ t: 'wrong', id, q: dn.get(id), cores: cb.cores });
+    }
+    return out;
+  }
+  const kmOf = (m) => (Math.round(m / 10) / 100).toFixed(2);
+  /** (beta 7.59) What can't be met, in words: "RUN 1: 4.40 km of the 12C cable from A to B with no closure: more than 4 km (…)". */
+  const cloOverText = (x, name) => `${x.n ? `RUN ${x.n}: ` : ''}${kmOf(x.m)} km of the ${x.lite ? 'light cable' : `${x.cores}C cable`} from ${name(x.from)} to ${name(x.to)} with no ${x.lite ? 'dummy NAP' : 'closure'}: more than ${x.lim / 1000} km (a span longer, or no pole to put one on)`;
+  const cloNoTypeText = (x) => `RUN ${x.n}: cable type not set: closure spacing not checked (set its cable in Route)`;
+  function routeAdvice(R) {
+    const out = []; if (!R || !R.spans.length) return out;
+    const pts = projPoints(), P = cloPlaces(R, pts), { clo, dn, by, name, adj } = P;
+    /* (stage 36, item 136, the owner: "double check also on the automatic closure creation is set to not exceed 2km for light cables and 4km for the
+       non light cables. closure type for light cables is a NAP box (dummy NAP) and then for non light cables is the hybrid closures") The places come
+       from cloPlaces (the one rule, C.along.clo). (beta 7.59, the owner, 16 Dec: "the app should detect 2km and 4km limit and ask user to add the dummy
+       nap and closures as this is needed") With Plan style › Automatic closures On (an As-Plan), the app asks for them (cloNeed: one line with the count,
+       the rule and the poles, Add them / Not now) and writes them as real records only when the user says Add them; with it Off, they are recommended
+       here, as before (the Route check, the map's dashed circle, the plan's README). Either way the Route check says what can't be met (a span longer
+       than the limit, no pole to put one on) and a cable whose type is not set. */
+    const km = kmOf;
+    for (const x of P.rows) {
+      const lite = x.kind === 'dnap', lim = x.lim;
+      if (x.t === 'at') out.push({ id: x.id, poleId: (by.get(x.id) || {}).poleId, kind: x.kind, m: Math.round(x.m), text: lite ? `dummy NAP recommended at ${name(x.id)} (the light cable passes ${lim / 1000} km after it: ${km(x.m)} km of cable to here, with its allowance and loops)` : `closure recommended at ${name(x.id)} (the ${x.cores}C cable passes ${lim / 1000} km after it: ${km(x.m)} km of cable to here, with its allowance and loops)` });
+      else if (x.t === 'over') out.push({ id: x.from, poleId: name(x.from), kind: 'flag', m: Math.round(x.m), text: cloOverText(x, name) });
+      else if (x.t === 'wrong') out.push({ id: x.id, poleId: name(x.id), kind: 'flag', text: `dummy NAP ${x.q.poleId || ''} at ${name(x.id)} is on a ${x.cores}C cable: use a closure` });
+      else if (x.t === 'noType') out.push({ id: x.id, poleId: name(x.id), kind: 'flag', text: cloNoTypeText(x) });
     }
     for (const [id, q] of dn) if (clo.has(id)) out.push({ id, poleId: name(id), kind: 'flag', text: `dummy NAP ${q.poleId || ''} at ${name(id)} is at a point of insertion: use a closure` });
     // v2.42.18: a loop the surveyor set close (100 m) to a loop that is there anyway (a NAP's, LCP's, closure's, dummy NAP's, riser's, a
@@ -8464,7 +8498,10 @@
     const byCab = {}; R.spans.forEach((s) => (s.runs || [s.cable]).forEach((k) => { byCab[k] = (byCab[k] || 0) + s.len; })); // v2.42.18: each run
     const LP = loopPlan(projPoints(), R); // v2.42.16: the loops, the surveyor's and the app's
     $('rbStats').textContent = `${R.long} longer than ${pol().maxSpan || 200} m · ${R.angle} angle · ${R.junction} junction · ${R.off} not linked · ${Object.entries(byCab).map(([k, m]) => `${CAB[k] ? CAB[k].short : 'not set'} ${fmtLen(m)}`).join(' · ')}${LP.n ? ` · MLoop ${LP.nMan}${LP.nAuto ? ` + ${LP.nAuto} added by the app` : ''}` : ''}${LP.open ? ` · MLoop not answered: ${LP.open}` : ''}${LP.nBox ? ` · HH/MH/SB loops ${LP.nBox} × ${BOX_LOOP_M} m` : ''}`;
-    const A = routeAdvice(R); $('rbAdviceBox').hidden = !A.length; $('rbAdviceSum').textContent = `Route check (${A.length})`; $('rbAdvice').innerHTML = A.map((a) => `<div>⚠ ${hEsc(a.text)}</div>`).join(''); // v2.37 (v2.42.22: closed until tapped)
+    let A = routeAdvice(R); const CN = fibAdd == null ? cloNeed() : (cloMemo && cloMemo.N) || { on: false, add: [], gone: [] }; // ((beta 7.59) Automatic closures: its line first (what the plan needs, its button); the recommendations only with it Off)
+    if (CN.on) A = A.filter((a) => a.kind !== 'closure' && a.kind !== 'dnap');
+    const lead = CN.on && (CN.add.length || CN.gone.length) ? `<div class="rb-clo"><span>⚠ ${hEsc(cloText(CN))}</span>${CN.add.length ? `<button class="btn sm primary" type="button" data-clo="need" id="rbCloNeed">${hEsc(cloBtnLabel(CN))}</button>` : ''}${CN.gone.length ? `<button class="btn sm" type="button" data-clo="gone">Remove ${CN.gone.length === 1 ? 'it' : 'them'}</button>` : ''}</div>` : '';
+    $('rbAdviceBox').hidden = !A.length && !lead; $('rbAdviceSum').textContent = `Route check (${A.length + (lead ? 1 : 0)})`; $('rbAdvice').innerHTML = lead + A.map((a) => `<div>⚠ ${hEsc(a.text)}</div>`).join(''); // v2.37 (v2.42.22: closed until tapped)
     const sel = routeSel && points.find((p) => p.id === routeSel);
     $('rbHint').textContent = fibAdd != null ? fibHint() : !rtPairs ? `Each cable: Continue goes on with it, its type, Details (its ends, side, Reverse), Delete (with its spans no other cable uses). ${sel ? `Here: ${sel.poleId}'s spans. ` : ''}More: the route check, linking two poles without a cable, clearing all.` : sel ? `${sel.poleId} selected. Tap the next pole to link it (tap a linked pole to unlink), or tap ${sel.poleId} again to stop.`
       : 'Tap a pole, then the next pole to link them (no cable). Tap a linked pair again to unlink. Tap a pole to see its spans and their cables.'; // (v2.42.21: linking by pairs is a choice in Route tools)
@@ -9188,6 +9225,281 @@
   /** The record form: a new closure with no size (or the app's) takes its largest cable's; the size shown says when it is the app's. */
   const cloPre = (b) => { if (!ed || !b || b.cloSt === 'Existing' || (b.clo && !b.cloAuto)) return; const a = cloAutoSize(ed.id); if (a) { b.clo = a; b.cloAuto = true; } };
   const cloMark = (id, b) => { const sel = $(id); if (!sel || !b || !b.cloAuto || !b.clo) return; const o = [...sel.options].find((x) => x.value === b.clo); if (o) o.textContent = `${b.clo} · auto (its largest cable)`; };
+  /* ---- (beta 7.59) Automatic closures. The owner, 16 Dec: "the app should detect 2km and 4km limit and ask user to add the dummy nap and closures as
+     this is needed"; and "can you add a button that will only appear if there are no dummy box or closures in between fibers limit of 2km and 4km
+     respectively". Plan style › Automatic closures (S.plStyle.aclo.auto: On by default; a style saved before reads On), in an As-Plan only (not
+     an As-Built, not PAT / FAT), along the new cables only (an existing cable never), every cable type with a drum (CAB.drum: 2 km a light cable,
+     4 km any other). One rule: cloPlaces (C.along.clo), as the Route check says it. The app never writes a box by itself: it works out what the
+     plan needs (cloNeed: the places from the route with the app's own untouched boxes left out, so the same route always gives the same places)
+     and asks, one way everywhere (cloText: one line with the count, the rule and the poles; Add them / Not now); only Add them writes them, as
+     real records (a hybrid closure on the pole or in the handhole, its ID blank, its size its largest cable's; a dummy NAP box with its suggested
+     ID, 12C), all in one Undo step. Where it asks: after a route change is saved in Route, a pole's closure, dummy NAP or No closure changed, the
+     switch turned On (cloKick: a bar, never over a record form, never while a cable is drawn); before the Drawing, the Splicing details, the
+     plan, the One PDF, the KMZ, the CSV and the BOQ (cloGate: a question; Not now goes on); and a button that is there only while a stretch
+     needs a box (cloBtnLabel: "Add 2 closures · 4 dummy NAPs") on the Route bar, in the Route check, on the Drawing and on the Splicing details
+     page. Not now quiets the same need (the same places) until the route changes or the app is opened again; the button stays. An approved
+     project: the same ask, "Add them (this ends the approval)": nothing is written, and the approval kept, until then. Each box the app wrote
+     carries its mark (boq.cloApp, napApp, nap2App: the box as written, cloPrint): it travels with the record (backups, shares); the pole's
+     form, the Drawing and the Splicing details say "Added by the app (Plan style › Automatic closures)". A box changed (its ID, size, status,
+     type, the pole moved, splicing work at it) is the user's: the app never changes or takes it off. One the user takes off (its switch, the
+     Drawing's Delete, the Splicing details' Remove from the plan too), or the Undo of Add them, ticks No closure on that pole: the next ask
+     takes the pole before and names it. The app log: counts only (no pole IDs, no places). */
+  const CLO_MARK = { clo: 'cloApp', n1: 'napApp', n2: 'nap2App' };
+  /** The switch, for the open project: On, an As-Plan, not PAT / FAT. */
+  const cloOn = () => !!S.project && plStyle().aclo.auto && svPurpose() === 'As-plan' && !isAcc();
+  /** A box as the app wrote it (its mark), '' when it is not one the app could have written: k 'clo' | 'n1' | 'n2'. */
+  function cloPrint(p, k) {
+    if (!p) return ''; const b = p.boq || {}, ll = `${Math.round((+p.lat || 0) * 1e6)},${Math.round((+p.lon || 0) * 1e6)}`;
+    if (k === 'clo') return p.closure && !p.closureId && b.cloSt === 'New' ? `C|${ll}|${b.cloAuto ? 'auto' : b.clo || ''}` : '';
+    if (k === 'n1') return p.nap && p.napId && b.napType === 'Dummy NAP' && b.napSt === 'New' ? `D|${ll}|${p.napId}|${b.napSz || ''}` : '';
+    if (k === 'n2') return p.nap && p.nap2 && p.nap2Id && b.nap2Type === 'Dummy NAP' && b.nap2St === 'New' ? `D|${ll}|${p.nap2Id}|${b.nap2Sz || ''}` : '';
+    return '';
+  }
+  /** The app's boxes on a record still as it wrote them: { clo, n1, n2 } (a changed one is the user's). */
+  function cloAppOf(p) { const b = (p && p.boq) || {}, o = {}; Object.entries(CLO_MARK).forEach(([k, m]) => { if (b[m] && b[m] === cloPrint(p, k)) o[k] = true; }); return o; }
+  const cloAppAny = (p) => { const o = cloAppOf(p); return !!(o.clo || o.n1 || o.n2); };
+  const CLO_SAY = 'Added by the app (Plan style › Automatic closures)';
+  /** The record without the app's boxes w ({ clo, n1, n2 }): a second box takes the first place when the first goes. */
+  function cloStrip(p, w) {
+    const b = { ...(p.boq || {}) }, r = { ...p, boq: b };
+    if (w.clo) { ['clo', 'cloSt', 'cloAuto', 'cloApp'].forEach((k) => delete b[k]); r.closure = false; r.closureId = ''; }
+    if (w.n2) { ['nap2Type', 'nap2Sz', 'nap2St', 'nap2App'].forEach((k) => delete b[k]); r.nap2 = false; r.nap2Id = ''; }
+    if (w.n1) {
+      ['napType', 'napSz', 'napSt', 'napApp'].forEach((k) => delete b[k]);
+      if (r.nap2 || r.nap2Id) { r.napId = r.nap2Id || ''; [['nap2Type', 'napType'], ['nap2Sz', 'napSz'], ['nap2St', 'napSt'], ['nap2App', 'napApp']].forEach(([a, z]) => { if (b[a] != null) b[z] = b[a]; delete b[a]; }); r.nap = true; r.nap2 = false; r.nap2Id = ''; }
+      else { r.nap = false; r.napId = ''; }
+    }
+    return r;
+  }
+  /** The record with the app's box (kind 'closure' | 'dnap'; nid: the dummy NAP's ID), marked; virt: only for working out the places. */
+  function cloPut(p, kind, nid, virt) {
+    const b = { ...(p.boq || {}) }, r = { ...p, boq: b }; delete b.cloNo;
+    if (kind === 'closure') { r.closure = true; r.closureId = ''; b.cloSt = 'New'; delete b.clo; delete b.cloAuto; if (!virt) { const sz = cloAutoSize(p.id); if (sz) { b.clo = sz; b.cloAuto = true; } b.cloApp = cloPrint(r, 'clo'); } return r; }
+    const two = !!(p.nap || p.napId), K = two ? ['nap2', 'nap2Id', 'nap2Type', 'nap2Sz', 'nap2St', 'nap2App', 'n2'] : ['nap', 'napId', 'napType', 'napSz', 'napSt', 'napApp', 'n1'];
+    r[K[0]] = true; r[K[1]] = nid || 'APP'; b[K[2]] = 'Dummy NAP'; b[K[3]] = '12C'; b[K[4]] = 'New'; if (two) r.nap = true; // (12C: the size the pole's form gives a dummy NAP)
+    if (!virt) b[K[5]] = cloPrint(r, K[6]); return r;
+  }
+  const cloNm = (id) => (points.find((p) => p.id === id) || {}).poleId || '(no ID)';
+  const cloPl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const cloNames = (L, max) => { const nm = L.map((x) => cloNm(x.id)), m = max || 12; return nm.length > m ? `${nm.slice(0, m).join(', ')} and ${nm.length - m} more` : nm.length > 1 ? `${nm.slice(0, -1).join(', ')} and ${nm[nm.length - 1]}` : nm[0] || ''; };
+  let cloMemo = null; const cloQuiet = new Set();
+  function cloSig(proj) {
+    const m = pmeta(proj);
+    return JSON.stringify([proj, plStyle().aclo.auto, svPurpose(proj), m.links || [], m.fibers || [], m.approval ? 1 : 0, S.plStyle || {}, S.exp || {}, pol(), alProj()]) + projPoints().map((p) => `${p.id}:${p.updated || ''}:${p.lat}:${p.lon}`).join('|');
+  }
+  /** What the open project needs: { proj, on, add: [{ id, kind, m, cab, cores, lim, n }], gone: [{ id, kind, slot }] (the app's untouched boxes no
+      longer needed; with the switch Off, all of them), app (how many the app's boxes are), over (what can't be met: { from, to, m, lim, lite, n, text }),
+      noType ([{ n }]: a RUN whose cable is not set), approved, key (the same need, the same places) }. Worked out once for the route as it is. */
+  function cloNeed() {
+    const proj = S.project, N = { proj, on: false, add: [], gone: [], app: 0, over: [], noType: [], approved: false, key: '' };
+    if (!proj || planB || pointsLost || isAcc()) return N;
+    let sig; try { sig = cloSig(proj); } catch (e) { return N; }
+    if (cloMemo && cloMemo.sig === sig) return cloMemo.N;
+    const on = cloOn(), P0 = points, rA = riserAutoIds, app = new Map(); let want = [], fin = null;
+    projPoints().forEach((p) => { const w = cloAppOf(p); if (w.clo || w.n1 || w.n2) app.set(p.id, w); });
+    try {
+      if (on) { // (the route as the user made it: the app's own boxes left out; each pass's boxes put on, until a pass adds none)
+        let cur = app.size ? P0.map((p) => (p.project === proj && app.has(p.id) ? cloStrip(p, app.get(p.id)) : p)) : P0;
+        for (let it = 0; it < 5; it++) {
+          points = cur; fin = cloPlaces(routeModel(), projPoints()); if (!fin.at.length) break;
+          want = want.concat(fin.at); const put = new Map(fin.at.map((x) => [x.id, x.kind]));
+          cur = cur.map((p) => (p.project === proj && put.has(p.id) ? cloPut(p, put.get(p.id), '', true) : p));
+        }
+      } else fin = cloPlaces(routeModel(), projPoints());
+    } catch (e) { LOG.warn('clo.need', errInfo(e)); } finally { points = P0; riserAutoIds = rA; }
+    const have = new Map(); app.forEach((w, id) => { if (w.clo) have.set(`${id}|closure`, { id, kind: 'closure', slot: 'clo' }); [['n1'], ['n2']].forEach(([k]) => { if (w[k]) have.set(have.has(`${id}|dnap`) ? `${id}|dnap2` : `${id}|dnap`, { id, kind: 'dnap', slot: k }); }); });
+    const wk = new Set(want.map((x) => `${x.id}|${x.kind}`));
+    N.on = on; N.app = have.size; N.approved = !!pmeta(proj).approval;
+    N.add = on ? want.filter((x) => !have.has(`${x.id}|${x.kind}`)).map((x) => ({ id: x.id, kind: x.kind, m: Math.round(x.m), cab: x.cab, cores: x.cores, lim: x.lim, n: x.n })) : [];
+    N.gone = [...have.entries()].filter(([k]) => !on || !wk.has(k)).map(([, v]) => v);
+    if (fin) { N.over = fin.over.map((x) => ({ ...x, m: Math.round(x.m), text: cloOverText(x, cloNm) })); N.noType = fin.rows.filter((x) => x.t === 'noType').map((x) => ({ n: x.n, text: cloNoTypeText(x) })); }
+    N.key = `${proj}|${N.add.map((x) => `${x.id}:${x.kind}`).sort().join(',')}|${N.gone.map((x) => `${x.id}:${x.slot}`).sort().join(',')}`;
+    cloMemo = { sig, N }; return N;
+  }
+  /** The ask, in one line: "This plan needs 2 hybrid closures (no more than 4 km of 12C cable between closures) at A and B and 4 dummy NAP boxes (no
+      more than 2 km of light cable between them) at C, D, E and F." (+ the app's boxes no longer needed). */
+  function cloText(N, o) {
+    const c = N.add.filter((x) => x.kind === 'closure'), d = N.add.filter((x) => x.kind === 'dnap'), parts = [];
+    if (c.length) parts.push(`${cloPl(c.length, 'hybrid closure', 'hybrid closures')} (no more than ${c[0].lim / 1000} km of ${[...new Set(c.map((x) => `${x.cores}C`))].join(' / ')} cable between closures) at ${cloNames(c)}`);
+    if (d.length) parts.push(`${cloPl(d.length, 'dummy NAP box', 'dummy NAP boxes')} (no more than ${d[0].lim / 1000} km of light cable between them) at ${cloNames(d)}`);
+    let t = parts.length ? `This ${N.approved ? 'approved ' : ''}plan needs ${parts.join(' and ')}.` : '';
+    if (N.on && N.gone.length && !(o && o.addOnly)) t += `${t ? ' ' : ''}${N.gone.length === 1 ? `1 ${N.gone[0].kind === 'dnap' ? 'dummy NAP box' : 'hybrid closure'} the app added is no longer needed (at ${cloNm(N.gone[0].id)})` : `${N.gone.length} boxes the app added are no longer needed (at ${cloNames(N.gone)})`}.`;
+    return t;
+  }
+  /** The button's words: "Add 2 closures", "Add 4 dummy NAPs", "Add 2 closures · 4 dummy NAPs" ('' when nothing is needed). */
+  const cloBtnLabel = (N) => { if (!N || !N.on || !N.add.length) return ''; const c = N.add.filter((x) => x.kind === 'closure').length, d = N.add.length - c; return `Add ${[c ? cloPl(c, 'closure', 'closures') : '', d ? cloPl(d, 'dummy NAP', 'dummy NAPs') : ''].filter(Boolean).join(' · ')}`; };
+  const cloCounts = (L) => ({ clo: L.filter((x) => x.kind === 'closure').length, dn: L.filter((x) => x.kind !== 'closure').length });
+  /** Every untouched box of the app's in the open project: [{ id, kind, slot }]. */
+  const cloAppAll = () => { const o = []; projPoints().forEach((p) => { const w = cloAppOf(p); if (w.clo) o.push({ id: p.id, kind: 'closure', slot: 'clo' }); if (w.n1) o.push({ id: p.id, kind: 'dnap', slot: 'n1' }); if (w.n2) o.push({ id: p.id, kind: 'dnap', slot: 'n2' }); }); return o; };
+  let cloStep = null; const cloSteps = new Map(); // (the last Add them / Remove: { id, proj, how, n, before, after })
+  /** Add them (how 'add': N.add), Remove (how 'gone': N.gone; 'off': every box of the app's): written as one step, with Undo. Returns how many. */
+  async function cloApply(N, how, o) {
+    o = o || {}; const proj = S.project; if (!proj || !N || N.proj !== proj) return 0;
+    const L = how === 'add' ? N.add : how === 'off' ? cloAppAll() : N.gone; if (!L.length) return 0;
+    const now = new Date().toISOString(), by = new Map(points.map((p) => [p.id, p])), next = new Map(), given = [], R = how === 'add' ? routeModel() : null;
+    for (const x of L) {
+      const p0 = next.get(x.id) || by.get(x.id); if (!p0 || p0.project !== proj) continue;
+      let nid = ''; if (how === 'add' && x.kind === 'dnap') { nid = dummyNapIdFor(x.id, given.concat([p0.napId, p0.nap2Id].filter(Boolean)), R); given.push(nid); }
+      const r = how === 'add' ? cloPut(p0, x.kind, nid) : cloStrip(p0, { [x.slot]: true });
+      next.set(x.id, { ...r, updated: now, updatedBy: byLine() });
+    }
+    if (!next.size) return 0;
+    const before = [...next.keys()].map((id) => JSON.parse(JSON.stringify(by.get(id)))), done = [];
+    try { for (const [id, r] of next) { await dbPut('points', r); done.push(id); const i = points.findIndex((q) => q.id === id); if (i >= 0) points[i] = r; } }
+    catch (e) {
+      LOG.warn('clo.write', errInfo(e)); for (const id of done) { const r0 = before.find((r) => r.id === id); try { await dbPut('points', r0); const i = points.findIndex((q) => q.id === id); if (i >= 0) points[i] = r0; } catch (e2) { /* (as far as it went) */ } }
+      toast('Not saved: the boxes could not be written. Try again', 4000); return 0;
+    }
+    changedAfterApproval(proj, 'record'); cloMemo = null;
+    const ct = cloCounts(L), step = { id: uid(), proj, how, n: next.size, ct, before: how === 'add' ? before.map((r) => ({ ...r, boq: { ...(r.boq || {}), cloNo: 'Yes' } })) : before, after: [...next.values()].map((r) => JSON.parse(JSON.stringify(r))), names: L.map((x) => x.id) };
+    cloStep = step; cloSteps.set(step.id, step); routeUndo.push({ clo: step.id }); if (drw && drw.project === proj) drwUndoPush('Automatic closures', step.before);
+    if (splNow && splNow.name === proj) splNow.wrote = true;
+    LOG.info('clo.write', { how, closures: ct.clo, dummyNaps: ct.dn, approved: !!N.approved });
+    const what = [ct.clo ? cloPl(ct.clo, 'hybrid closure', 'hybrid closures') : '', ct.dn ? cloPl(ct.dn, 'dummy NAP box', 'dummy NAP boxes') : ''].filter(Boolean).join(' and ');
+    const msg = how === 'add' ? `Added ${what} at ${cloNames(L)} (Plan style › Automatic closures). One Undo step.` : `Taken off: ${what} the app added${how === 'off' ? '' : ', no longer needed'} (at ${cloNames(L)}).`;
+    cloQuiet.delete(N.key); cloAfter(); if (!o.quiet) cloBarDone(msg, step);
+    return next.size;
+  }
+  /** Undo of Add them (it ticks No closure on those poles: the next ask takes the poles before and names them) or of a Remove. */
+  async function cloUndo(sid, quiet) {
+    const step = cloSteps.get(sid); if (!step || step.proj !== S.project) return false; cloSteps.delete(sid); if (cloStep === step) cloStep = null;
+    try { for (const r of step.before) { await dbPut('points', r); const i = points.findIndex((q) => q.id === r.id); if (i >= 0) points[i] = r; } } catch (e) { toast('Could not undo: try again', 3000); return false; }
+    for (let k = routeUndo.length - 1; k >= 0; k--) if (routeUndo[k] && routeUndo[k].clo === sid) routeUndo.splice(k, 1);
+    for (let k = drwUndoStack.length - 1; k >= 0; k--) if (drwUndoStack[k] && drwUndoStack[k].recs === step.before) drwUndoStack.splice(k, 1);
+    if (splNow && splNow.name === step.proj) splNow.wrote = true;
+    changedAfterApproval(step.proj, 'record'); cloMemo = null; LOG.info('clo.undo', { how: step.how, n: step.n });
+    cloAfter(); const N = cloNeed();
+    if (!quiet) cloBarDone(step.how === 'add' ? `Undone: taken off, and No closure ticked at ${step.names.map(cloNm).join(', ')}${N.add.length ? `. Needed now at ${cloNames(N.add)}` : ''}` : 'Undone: the boxes are back', null);
+    return true;
+  }
+  /** Redo (the Splicing details' own Redo): the step's records as Add them wrote them. */
+  async function cloRedo(step) {
+    if (!step || step.proj !== S.project) return false;
+    for (const r of step.after) { await dbPut('points', r); const i = points.findIndex((q) => q.id === r.id); if (i >= 0) points[i] = r; }
+    cloSteps.set(step.id, step); changedAfterApproval(step.proj, 'record'); cloMemo = null; cloAfter(); return true;
+  }
+  /** After a write: the map, the Route bar, the Drawing (its plan made again, where it was) and the bar. */
+  function cloAfter() {
+    try { renderPoles(); } catch (e) { LOG.warn('clo.after', errInfo(e)); }
+    if (drw && drw.project === S.project && !$('drawing').hidden && !splNow) { try { drwRecsShow(); } catch (e) { LOG.warn('clo.after', errInfo(e)); } }
+    cloDrawNote();
+  }
+  /* ---- the bar: the ask (Add them / Not now), what was done (Undo) ---- */
+  let cloBarMode = '', cloBarT = 0, cloBarProj = null;
+  function cloBarShow(text, acts, mode, ms) {
+    $('cloBarText').textContent = text; $('cloBarActs').innerHTML = acts.map((a) => `<button type="button" data-clo="${a[0]}"${a[2] ? ' class="primary"' : ''}${a[3] ? ` data-step="${hEsc(a[3])}"` : ''}>${hEsc(a[1])}</button>`).join('');
+    $('cloBar').hidden = false; cloBarMode = mode; cloBarProj = S.project; clearTimeout(cloBarT); if (ms) cloBarT = setTimeout(() => cloBarHide(mode), ms);
+  }
+  function cloBarHide(mode) { if (mode && cloBarMode !== mode) return; $('cloBar').hidden = true; cloBarMode = ''; clearTimeout(cloBarT); }
+  function cloBarAsk(N, mode) {
+    if (mode === 'off') { cloBarShow(`Automatic closures off: the ${cloPl(N.gone.length, 'box', 'boxes')} the app added stay${N.gone.length === 1 ? 's' : ''} on the plan until you take ${N.gone.length === 1 ? 'it' : 'them'} off.`, [['keep', 'Keep'], ['off', `Remove ${N.gone.length === 1 ? 'it' : 'them'}`, true]], 'off', 15000); return; }
+    const acts = [['no', 'Not now']]; if (N.gone.length) acts.push(['gone', `Remove ${N.gone.length === 1 ? 'it' : 'them'}`, !N.add.length]); if (N.add.length) acts.push(['add', `Add them${N.approved ? ' (this ends the approval)' : ''}`, true]);
+    cloBarShow(cloText(N), acts, 'ask', 0); LOG.info('clo.ask', { ...cloCounts(N.add), gone: N.gone.length, approved: !!N.approved });
+  }
+  function cloBarDone(msg, step) { cloBarShow(msg, step ? [['undo', 'Undo', false, step.id], ['ok', 'OK']] : [['ok', 'OK']], 'done', 9000); } // (the toast with Undo; the app log has the counts: clo.write)
+  /* ---- when it asks by itself: after a change (why: 'route', 'record', 'on', 'off'); never over a form, a question, a cable being drawn or the Splicing details ---- */
+  let cloKickT = 0, cloWhy = '';
+  function cloKick(why) {
+    if (!S.project || pointsLost) return; if (why === 'route' || why === 'on') cloQuiet.clear();
+    cloWhy = why || cloWhy; clearTimeout(cloKickT); cloKickT = setTimeout(cloAskNow, 700);
+  }
+  function cloAskNow() {
+    cloKickT = 0; if (!S.project) return;
+    if (ed || !$('askBox').hidden || fibAdd != null || rtConf || rtDraft || rtGrab || splNow || stack.includes('spliceSheet')) { cloKickT = setTimeout(cloAskNow, 1000); return; } // (the form closed, the cable finished: then)
+    const why = cloWhy; cloWhy = ''; let N; try { N = cloNeed(); } catch (e) { LOG.warn('clo.need', errInfo(e)); return; }
+    if (why === 'off') { if (!N.on && N.gone.length) cloBarAsk(N, 'off'); else cloBarHide('ask'); return; }
+    cloBarHide('off');
+    if (!N.on || (!N.add.length && !N.gone.length) || cloQuiet.has(N.key)) { cloBarHide('ask'); return; }
+    cloBarAsk(N, 'ask');
+  }
+  /** Before the Drawing, the Splicing details and the exports: the same ask as a question (Not now goes on). Never stops what was asked for. */
+  function cloGate(what) { // (true at once when nothing is asked: what follows goes on in the same tap)
+    let N; try { N = cloNeed(); } catch (e) { return true; }
+    if (!N.on || !N.add.length || cloQuiet.has(N.key)) return true;
+    return cloDialog(N, what);
+  }
+  /** The ask as a question (the button, or before an export): Add them / Not now. */
+  async function cloDialog(N, what) {
+    N = N || cloNeed(); if (!N.on || !N.add.length) return true; cloBarHide('ask');
+    LOG.info('clo.ask', { what: what || 'button', ...cloCounts(N.add), approved: !!N.approved });
+    const v = await ask('Automatic closures', `${cloText(N, { addOnly: true })} (Plan style › Automatic closures: as the PMI counts the cable, with its allowance and loops.)`, [{ label: 'Not now', value: 'no' }, { label: `Add them${N.approved ? ' (this ends the approval)' : ''}`, value: 'add', primary: true }]);
+    if (v === 'add') await cloApply(N, 'add'); else cloQuiet.add(N.key);
+    return true;
+  }
+  async function cloAct(v, el) {
+    const N = cloNeed();
+    if (v === 'need') { await cloDialog(N, 'button'); return; }
+    if (v === 'add') { cloBarHide('ask'); await cloApply(N, 'add'); return; }
+    if (v === 'gone') { cloBarHide('ask'); await cloApply(N, 'gone'); return; }
+    if (v === 'off') { cloBarHide('off'); await cloApply(N, 'off'); return; }
+    if (v === 'no') { cloQuiet.add(N.key); cloBarHide('ask'); LOG.info('clo.notnow', cloCounts(N.add)); return; }
+    if (v === 'keep') { cloBarHide('off'); return; }
+    if (v === 'undo') { cloBarHide('done'); await cloUndo((el && el.dataset.step) || (cloStep && cloStep.id)); return; }
+    cloBarHide();
+  }
+  document.addEventListener('click', (e) => { const b = e.target && e.target.closest ? e.target.closest('[data-clo]') : null; if (!b || b.disabled) return; e.preventDefault(); e.stopPropagation(); cloAct(b.dataset.clo, b).catch((x) => LOG.warn('clo.act', errInfo(x))); }, true);
+  /** The Drawing's line: what the plan needs (its button), what can't be met; with the switch Off, what can't be met only. */
+  function cloDrawNote() {
+    const el = $('drawCloNote'); if (!el) return; if (!drw || drw.project !== S.project || isAcc() || svPurpose() !== 'As-plan') { el.hidden = true; return; }
+    let N; try { N = cloNeed(); } catch (e) { el.hidden = true; return; }
+    const lbl = cloBtnLabel(N), t = [];
+    if (lbl) t.push(`Automatic closures: ${cloText(N, { addOnly: true })}`);
+    if (N.over.length) t.push(`Can't be met: ${N.over.map((x) => x.text).join(' · ')}.`);
+    if (N.noType.length) t.push(N.noType.map((x) => x.text).join(' · ') + '.');
+    $('drawCloNoteT').textContent = t.join(' '); $('drawCloNeed').textContent = lbl; $('drawCloNeed').hidden = !lbl; el.hidden = !t.length;
+  }
+  /** The notes of the BOQ and the plan: the boxes the app added, what is still needed and not added, what can't be met. */
+  function cloNotes() {
+    const out = []; if (isAcc() || svPurpose() !== 'As-plan') return out; let N; try { N = cloNeed(); } catch (e) { return out; }
+    const A = cloAppAll(), ct = cloCounts(A), rule = 'no more than 2 km of light cable between dummy NAP boxes, 4 km of any other new cable between hybrid closures, as the PMI counts it';
+    if (A.length) out.push({ t: `Closures: ${[ct.clo ? cloPl(ct.clo, 'hybrid closure', 'hybrid closures') : '', ct.dn ? cloPl(ct.dn, 'dummy NAP box', 'dummy NAP boxes') : ''].filter(Boolean).join(' and ')} added by the app at ${cloNames(A, 60)} (Plan style › Automatic closures: ${rule}). To keep one off a pole, open the pole and tap No closure: the spacing then takes another pole.`, tone: 'info', pdf: `Closures: ${A.length} added by the app.` });
+    if (N.on && N.add.length) out.push({ t: `Still needed, not added: ${cloText(N, { addOnly: true }).replace(/^This (approved )?plan needs /, '')}`, tone: 'bad', pdf: `Closures still needed, not added: ${N.add.length}.` });
+    if (N.over.length) out.push({ t: `Closure spacing that can't be met: ${N.over.map((x) => x.text).join(' · ')}.`, tone: 'bad', pdf: `Closure spacing that can't be met: ${N.over.length}.` });
+    return out;
+  }
+  /** The stretches along each new cable as the PMI counts them, between its closures and dummy NAP boxes (the hook for the tests and the report). */
+  function cloStretches() {
+    const P = cloPlaces(routeModel(), projPoints(), { chains: true });
+    return (P.chains || []).map((c) => { const L = (s, k) => { let t = 0; for (let i = s; i < k; i++) t += +c.seg[i] || 0; for (let i = s === 0 ? 0 : s + 1; i <= k; i++) t += +c.loop[i] || 0; return t; };
+      const cuts = [0]; for (let k = 1; k < c.ids.length - 1; k++) if (c.joint(c.ids[k])) cuts.push(k); cuts.push(c.ids.length - 1);
+      return { n: c.n, cab: c.cab, lim: c.lim, total: Math.round(L(0, c.ids.length - 1)), boxes: cuts.slice(1, -1).map((k) => cloNm(c.ids[k])), stretches: cuts.slice(1).map((k, i) => ({ from: cloNm(c.ids[cuts[i]]), to: cloNm(c.ids[k]), m: Math.round(L(cuts[i], k)) })) }; });
+  }
+  /** What of a record bears on the closures along the cables (the form's Save asks again when it changed). */
+  const cloRel = (r) => (r ? JSON.stringify([Math.round((+r.lat || 0) * 1e6), Math.round((+r.lon || 0) * 1e6), !!r.closure, r.closureId || '', !!r.nap, r.napId || '', !!r.nap2, r.nap2Id || '', ...['napType', 'nap2Type', 'napSt', 'nap2St', 'cloSt', 'cloNo'].map((k) => (r.boq || {})[k] || ''), elemOf(r)]) : '');
+  /** (A5) The record form saved: the app's boxes still as it wrote them keep their mark (the form keeps no mark, nor the size the app's); one taken off
+      ticks No closure on the pole (when the pole has no closure left); one changed is the user's. */
+  function cloFormMarks(p, rec) {
+    if (!p || !rec) return; const was = cloAppOf(p); if (!(was.clo || was.n1 || was.n2)) return;
+    const b0 = p.boq || {}, b = rec.boq = { ...(rec.boq || {}) }; let off = false;
+    if (was.clo && rec.closure && b0.cloAuto && ed && ed.boq && ed.boq.cloAuto && b.clo === ed.boq.clo) b.cloAuto = true;
+    for (const k of ['clo', 'n1', 'n2']) { if (!was[k]) continue; const mk = CLO_MARK[k]; if (cloPrint(rec, k) === b0[mk]) b[mk] = b0[mk]; else { delete b[mk]; if (k === 'clo' ? !rec.closure : k === 'n1' ? !rec.nap : !rec.nap2) off = true; } }
+    if (off && !rec.closure) b.cloNo = 'Yes';
+  }
+  /** (A5) Splicing work saved at one of the app's boxes: the box is the user's from then on (its mark taken off). */
+  function cloSplTouched(name, old, nw) {
+    if (name !== S.project) return; const ids = new Set(); projPoints().forEach((p) => { if (cloAppAny(p)) ids.add(String(p.id)); }); if (!ids.size) return;
+    const refs = (x) => { const m = new Map(); const walk = (o, path, d) => { if (!o || typeof o !== 'object' || Array.isArray(o) || d > 3) return; for (const [k, v] of Object.entries(o)) { const hit = String(k).split(/[:|,>]/).filter((t) => ids.has(t)); if (hit.length) hit.forEach((t) => m.set(t, `${m.get(t) || ''}${path}.${k}=${JSON.stringify(v)};`)); else walk(v, `${path}.${k}`, d + 1); } }; walk(x && { A: x.A, D: x.D, E: x.E }, '', 0); return m; };
+    const a = refs(old), b = refs(nw), mine = [...ids].filter((id) => (a.get(id) || '') !== (b.get(id) || '')); if (!mine.length) return;
+    (async () => { for (const id of mine) { const p = points.find((q) => String(q.id) === id); if (!p) continue; const bq = { ...(p.boq || {}) }; Object.values(CLO_MARK).forEach((k) => delete bq[k]); const r = { ...p, boq: bq }; await dbPut('points', r); const i = points.indexOf(p); if (i >= 0) points[i] = r; } cloMemo = null; LOG.info('clo.mine', { n: mine.length, why: 'splice' }); })().catch((e) => LOG.warn('clo.mine', errInfo(e)));
+  }
+  /** The Splicing details' bridge: what the plan needs ({ on, label, text, over: [fids where no box can go] }) and Add them (act: 'add' asks first; 'undo'; 'redo'). */
+  function cloForPage() {
+    let N; try { N = cloNeed(); } catch (e) { return null; } const F = fibers();
+    const fidsOf = (L) => [...new Set(L.map((x) => { const f = F.find((g) => g.n === x.n); return f ? fidOf(f) : ''; }).filter(Boolean))];
+    return { on: N.on, label: cloBtnLabel(N), text: N.on && N.add.length ? cloText(N, { addOnly: true }) : '', over: fidsOf(N.over), approved: N.approved };
+  }
+  async function cloFromPage(v) {
+    const act = v && v.act, name = splNow && splNow.name; if (!name || name !== S.project) return { ok: false, msg: 'The splicing details are not open' };
+    const lk = cefLockText(name); if (lk) return { ok: false, msg: String(lk) };
+    if (act === 'undo') { const st = cloSteps.get(String(v.step || '')); const ok = st ? await cloUndo(st.id, true) : false; return ok ? { ok: true, project: spliceData(name), back: { act: 'redo', step: st } } : { ok: false, msg: 'Nothing to undo' }; }
+    if (act === 'redo') { const st = v.step && typeof v.step === 'object' ? v.step : null; const ok = st ? await cloRedo(st) : false; return ok ? { ok: true, project: spliceData(name), back: { act: 'undo', step: st.id } } : { ok: false, msg: 'Nothing to redo' }; }
+    const N = cloNeed(); if (!N.on || !N.add.length) return { ok: false, msg: 'Nothing is needed now' };
+    LOG.info('clo.ask', { what: 'splice', ...cloCounts(N.add), approved: !!N.approved });
+    const yes = await ask('Automatic closures', `${cloText(N, { addOnly: true })} (Plan style › Automatic closures: as the PMI counts the cable, with its allowance and loops.)`, [{ label: 'Not now', value: false }, { label: `Add them${N.approved ? ' (this ends the approval)' : ''}`, value: true, primary: true }]);
+    if (!yes) { cloQuiet.add(N.key); return { ok: false, cancelled: true }; }
+    const n = await cloApply(N, 'add', { quiet: true }); if (!n || !cloStep) return { ok: false, msg: 'Not saved: try again' };
+    return { ok: true, project: spliceData(name), back: { act: 'undo', step: cloStep.id }, n };
+  }
   let projSeen = null;
   /** v2.42.24: once each time a project is opened (at the start, switched to, made or imported): an older project's spans on no cable
       become cables (once), and its new closures with no size take the size of their largest cable. */
@@ -9238,7 +9550,7 @@
     const i = points.findIndex((x) => x.id === id); if (i < 0) return false; const p = points[i];
     const prev = JSON.parse(JSON.stringify(p)), b0 = p.boq || {}, sz = !b0.clo && b0.cloSt !== 'Existing' ? cloAutoSize(id) : '', rec = { ...p, closure: true, boq: { ...b0, cloSt: b0.cloSt || 'New', ...(sz ? { clo: sz, cloAuto: true } : {}) }, updated: new Date().toISOString() }; // (v2.42.24: the size of its largest cable)
     try { await dbPut('points', rec); } catch (e) { toast('The closure could not be saved: try again', 3500); return false; }
-    points[points.indexOf(p)] = rec; changedAfterApproval(rec.project, 'record'); routeUndo.push({ rec: prev }); rtAskedAt(id);
+    points[points.indexOf(p)] = rec; changedAfterApproval(rec.project, 'record'); routeUndo.push({ rec: prev }); rtAskedAt(id); cloKick('record');
     renderPoles(); toast(`Closure added at ${rec.poleId || '(no ID)'} (new${rec.boq.clo ? `, ${rec.boq.clo}: its largest cable's` : ''}): set its ID in ${elemOf(rec) === 'Pole' ? 'the pole\'s' : 'its'} record${rec.boq.cloAuto ? '; its size follows the cables until you choose one' : ''}`, 5000); return true;
   }
   /** Take the point off the fiber (the cable passes it): its neighbours on the fiber linked directly; the spans to it that no
@@ -9735,8 +10047,9 @@
   svPegInit($('drawPeg'), (x, y) => { const t = document.elementFromPoint(x, y), cv = $('drawCanvas'); if (t !== cv || !drw || !drw.view) return null; const r = cv.getBoundingClientRect(); return RT_DRW.ll(L.point(x - r.left, y - r.top)); });
   async function rtUndo() {
     if (!routeUndo.length || rtDraft || rtConf || rtGrab) return; const u = routeUndo.pop(); rtPend = [];
-    if (u && u.rec) { try { await dbPut('points', u.rec); const i = points.findIndex((x) => x.id === u.rec.id); if (i >= 0) points[i] = u.rec; rtAskedOff(u.rec.id); } catch (e) { toast('Could not undo the closure', 3000); } }
+    if (u && u.rec) { try { await dbPut('points', u.rec); const i = points.findIndex((x) => x.id === u.rec.id); if (i >= 0) points[i] = u.rec; rtAskedOff(u.rec.id); cloKick('record'); } catch (e) { toast('Could not undo the closure', 3000); } }
     else if (u && u.add) { try { await drwSiteUnadd(u.add); } catch (e) { toast('Could not undo: try again', 3000); } } // beta 6.7: a tower, OLT or ODC placed on the Drawing (beta 6.8: or a proposed pole)
+    else if (u && u.clo) { await cloUndo(u.clo); } // ((beta 7.59) Add them, or Remove, of Automatic closures
     else if (u && u.del) { try { await rtUndel(u.del); } catch (e) { toast('Could not undo: try again', 3000); } } // beta 6.8: a record deleted in Route
     else if (Array.isArray(u)) setLinks(u); else setRoute(u.l, u.f);
     if (fibAdd != null && !fibers().some((f) => f.n === fibAdd)) { fibAdd = null; fibSel = null; }
@@ -9766,7 +10079,7 @@
     const i = points.findIndex((x) => x.id === id); if (i < 0) return false; const p = points[i];
     const prev = JSON.parse(JSON.stringify(p)), rec = { ...p, nap: true, boq: { ...(p.boq || {}), napType: 'Dummy NAP', napSt: (p.boq || {}).napSt || 'New' }, updated: new Date().toISOString() };
     try { await dbPut('points', rec); } catch (e) { toast('The dummy NAP could not be saved: try again', 3500); return false; }
-    points[points.indexOf(p)] = rec; changedAfterApproval(rec.project, 'record'); routeUndo.push({ rec: prev }); rtAskedAt(id);
+    points[points.indexOf(p)] = rec; changedAfterApproval(rec.project, 'record'); routeUndo.push({ rec: prev }); rtAskedAt(id); cloKick('record');
     renderPoles(); toast(`Dummy NAP added at ${rec.poleId || '(no ID)'} (new): set its ID and size in the pole's record`, 4500); return true;
   }
   function rtFit() { // ⛶ the whole route above the bar
@@ -9827,7 +10140,7 @@
         const stats = R && R.spans.length ? `${R.spans.length} span${R.spans.length === 1 ? '' : 's'} · ${fmtLen(R.total)}${R.cableTotal > R.total + 0.05 ? ` · cable ${fmtLen(R.cableTotal)}` : ''}` : all.length ? `${all.length} cable${all.length === 1 ? '' : 's'}` : 'No cable yet';
         const pin = '<button class="ib pinadd" type="button" data-rt="site" id="rtDrwSite" aria-label="Add Pin: pick what it is (as the map\'s Add Pin), then tap the Drawing where it goes. Hold a site, ODC, pull-off or cross-over to move it" title="Add Pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.8-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 15.2 12 21 12 21Z"/><path d="M12 6.8v6M9 9.8h6"/></svg></button>'; // beta 6.7: on the Drawing (beta 6.8: + a proposed pole; beta 6.9: + a pull-off or cross-over; (beta 7.9, Add Pin): the map's list; (stage 36, item 128) in the first row, its words in its label)
         h += `<div class="rt-row"><button class="ib primary rt-new" type="button" data-rt="newcab" id="rtNewCab" aria-label="New cable: pick its type, then draw it or follow the capture order">＋ New cable</button><button class="ib" type="button" data-rt="tools" id="rtCables" aria-label="The list of cables (${all.length}): Continue, type, Details, Delete; and more">Cables · ${all.length}</button>${drwEd ? (rtPairs ? '' : pin) : '<button class="ib" type="button" data-rt="xc" id="rtXcNew" aria-label="Draw an existing cable along the road (for reference; no poles needed)">＋ Existing</button>'}<span class="rt-sp"></span><button class="ib primary" type="button" id="rtDone">Done</button></div>`
-          + `<div class="rt-row">${seg}<div class="rt-meta grow" id="rtLive">${rtPairs ? '<b>Linking two poles without a cable:</b> tap a pole, then the next' : stats}</div>${pen && !rtPairs ? snapB : ''}${undoB}</div>`; // v2.42.24: one way to start a cable; the list of cables ((stage 36, item 128) the totals, not a tip)
+          + `<div class="rt-row">${seg}<div class="rt-meta grow" id="rtLive">${rtPairs ? '<b>Linking two poles without a cable:</b> tap a pole, then the next' : stats}</div>${(() => { const l = rtPairs ? '' : cloBtnLabel(cloNeed()); return l ? `<button class="ib clone" type="button" data-clo="need" id="rtCloNeed" aria-label="${hEsc(`${l}: what the plan needs (Plan style › Automatic closures)`)}">${hEsc(l)}</button>` : ''; })()}${pen && !rtPairs ? snapB : ''}${undoB}</div>`; // ((beta 7.59) the button, only while a stretch needs a box) v2.42.24: one way to start a cable; the list of cables ((stage 36, item 128) the totals, not a tip)
         if (!rtPairs) h += rtListHtml(R, all, LG, GP, by); // (stage 36, item 128) what is drawn, listed
       }
     }
@@ -13084,6 +13397,7 @@
       const cab = dn ? cableAt(ed.id) : '';
       $('napHint').hidden = !(dn && cab && !isLight(cab)); $('napHint').textContent = dn && cab && !isLight(cab) ? `A dummy NAP is for the 12C light cable: this pole is on ${(CAB[cab] || {}).short || cab}.` : '';
     }
+    { const w = cloAppOf(points.find((x) => x.id === ed.id)); $('cloAppHint').hidden = !(w.clo && ed.closure); $('napAppHint').hidden = !(w.n1 && ed.nap); $('nap2AppHint').hidden = !(w.n2 && ed.nap && ed.nap2); } // ((beta 7.59) Added by the app (Plan style › Automatic closures))
     if (on && ed.closure) { if (!b.cloSt) b.cloSt = 'New'; if (!ro) cloPre(b); fill('cloSzSel', boqList('clo') || BOQ_OPT.clo, b.clo || '', '— size —'); cloMark('cloSzSel', b); $('cloStSel').value = b.cloSt; $('cloStSel').disabled = ro; } // (v2.42.24: a new closure's size is its largest cable's until chosen)
     // v2.42: a second box on the pole (e.g. an LCP 1:4 with a NAP 1:16): the other kind is offered first
     $('nap2Add').hidden = !(on && ed.nap && !ed.nap2) || ro; $('nap2Row').hidden = !(pole && ed.nap && ed.nap2); $('nap2Row').querySelector('.attsel').hidden = !on;
@@ -13102,16 +13416,17 @@
   function cableAt(id) { const R = routeModel(), s = R.spans.find((x) => x.ia === id || x.ib === id); return s ? s.cable || '' : ''; }
   /** v2.41: a dummy NAP's ID: PLA ID_Cxx_Dyy: xx the 12C light cable leg the pole is on (its run of the route, counted from the homing),
       yy the next number on that leg. */
-  function dummyNapId(second) {
-    if (!ed) return '';
+  /** (beta 7.59) A dummy NAP's ID for a pole, with or without its form open: PLA ID_Cxx_Dyy (xx: the light cable leg the pole is on, from the homing;
+      yy: the next number on that leg). extra: IDs given already (the pole's other box, the ones Add them gives before it). */
+  function dummyNapIdFor(id, extra, R) {
     const pla = String(sfMeta(siteFieldsOf()).plaId || pmeta().plaId || '').replace(/\s+/g, '').toUpperCase() || 'PLA';
-    const R = routeModel(), legs = C.routeChains(R.spans).filter((ch) => isLight(ch.cable));
-    let leg = legs.findIndex((ch) => ch.spans.some((sp) => sp.ia === ed.id || sp.ib === ed.id)) + 1; if (leg < 1) leg = 1;
-    const tag = `${pla}_C${String(leg).padStart(2, '0')}_D`, ids = projPoints().filter((p) => p.id !== ed.id).flatMap((p) => [p.napId, p.nap2Id]).filter((x) => x && x.startsWith(tag));
-    if (second) { const v = $('napId').value.trim().toUpperCase(); if (v.startsWith(tag)) ids.push(v); } // (v2.42: the second box after the first)
-    const used = ids.map((x) => parseInt(x.slice(tag.length), 10) || 0);
+    R = R || routeModel(); const legs = C.routeChains(R.spans).filter((ch) => isLight(ch.cable));
+    let leg = legs.findIndex((ch) => ch.spans.some((sp) => sp.ia === id || sp.ib === id)) + 1; if (leg < 1) leg = 1;
+    const tag = `${pla}_C${String(leg).padStart(2, '0')}_D`, ids = projPoints().filter((p) => p.id !== id).flatMap((p) => [p.napId, p.nap2Id]).concat(extra || []).filter((x) => x && String(x).startsWith(tag));
+    const used = ids.map((x) => parseInt(String(x).slice(tag.length), 10) || 0);
     return `${tag}${String((used.length ? Math.max(...used) : 0) + 1).padStart(2, '0')}`;
   }
+  function dummyNapId(second) { return ed ? dummyNapIdFor(ed.id, second ? [$('napId').value.trim().toUpperCase()] : []) : ''; } // (v2.42: the second box after the first)
   $('napTypeSel').addEventListener('change', () => { if (!ed) return; ed.boq.napType = $('napTypeSel').value; ed.boqTouched = true; const dn = isDummy(); renderAttach(); if (dn && !$('napId').value.trim()) $('napId').value = dummyNapId(); renderAttach(); renderEdSym(); renderBoq(); });
   $('napSzSel').addEventListener('change', () => { if (!ed) return; if ($('napSzSel').value) ed.boq.napSz = $('napSzSel').value; else delete ed.boq.napSz; ed.boqTouched = true; });
   $('napStSel').addEventListener('change', () => { if (!ed) return; ed.boq.napSt = $('napStSel').value; ed.boqTouched = true; });
@@ -14115,6 +14430,7 @@
         siteKind: ed.element === 'Site' ? (ed.siteKind === 'OLT' ? 'OLT' : 'Tower') : '', // v2.37
       });
       recTypeP(rec, p); // ((beta 7.57, C5) a custom type's prefix kept with the pole
+      cloFormMarks(p, rec); // ((beta 7.59) Automatic closures: the app's boxes as written keep their mark; one taken off: No closure on the pole
       if (xcOn) rec.xcOn = xcOn.id; else if (rec.xcOn && (ed.mapPin || ed.dragged)) delete rec.xcOn; // (stage 11, existing cable) the record remembers the existing cable it sits on (moved off it: no longer)
       if (!rec.color) delete rec.color; if (!rec.siteKind) delete rec.siteKind; if (rec.gpsAge == null) delete rec.gpsAge; if (rec.gpsRef == null) delete rec.gpsRef;
       if (ed.riserDetSet) { const o = riserOk(ed.riserDet); if (o && rec.element === 'Pole') rec.riserDet = o; else delete rec.riserDet; } // ((stage 11, riser detail) as set in the form; its record's otherwise, kept as it was)
@@ -14150,6 +14466,7 @@
       await saveRecord(rec, photos); // photo and record together, or neither
       if (dirty0) changedAfterApproval(rec.project, 'record'); // v2.42.5: a change after the approval cancels it (a Save with no change does not)
       if (!p) points.push(rec); else points[points.indexOf(p)] = rec;
+      if (p && cloRel(p) !== cloRel(rec)) cloKick('record'); // ((beta 7.59) a closure, dummy NAP or No closure changed, the pole moved: Automatic closures asks once the form is closed)
       if ((rec.element || 'Pole') === 'Pole') noteOwnUse(p && p.boq, rec.boq, rec.id); // v2.43.0: the owner lists in this user's order
       if (p && p.origPid && !rec.origPid) deletePhotosIfUnused([p.origPid], new Set()).catch(() => {}); // marks removed or a new photo
       if ((ed.removed || []).length) deletePhotosIfUnused(ed.removed.slice(), new Set()).catch(() => {}); // beta 3.5: the photos removed from the pin
@@ -17313,6 +17630,7 @@
     return new Uint8Array(await (await toBlob(cv, 0.85)).arrayBuffer());
   }
   $('doKmz').addEventListener('click', () => xguard(async () => {
+    await cloGate('kmz'); // ((beta 7.59) Automatic closures: the boxes the plan needs, asked first (Not now goes on)
     const pts = needPoints(); if (!pts) return;
     if (!(await creditGate('kmz'))) return; // v2.42.6
     offerResult(await surveyKmzBlob(pts), fileBase() + '.kmz');
@@ -17368,6 +17686,7 @@
   }
 
   $('doDxf').addEventListener('click', () => xguard(async () => {
+    await cloGate('plan'); // ((beta 7.59) Automatic closures
     const pts = needPoints(); if (!pts) return;
     if (!(await creditGate('dxf'))) return; // v2.42.6
     if (dxfMode() === 'tpl') { await exportPlanDxf(pts); return; } // v2.30
@@ -17911,7 +18230,7 @@
   SIG_IDS.forEach(([id]) => { const el = $(id); if (el) el.addEventListener('change', () => renderSig()); });
   SIG_CEF.forEach(([id, k]) => { const el = $(id); if (!el) return; el.addEventListener('input', () => { cefSetSign({ ...cefSign(), [k]: el.value }); }); el.addEventListener('change', () => { renderSig(); sigLine(); }); });
   /* v2.42.28: the DXF card's links: What to export (on the Drawing) and Plan settings */
-  $('dxfWhat').addEventListener('click', () => { const under = stack.includes('drawing'); closeSheet().then(() => { if (!under) { if (!drawOn()) { toast('The Drawing is for As-Plan and As-Built surveys'); return; } openDrawing(); } if (!$('drawing').hidden) setWhat(true, deskOn()); }); });
+  $('dxfWhat').addEventListener('click', () => { const under = stack.includes('drawing'); closeSheet().then(async () => { if (!under) { if (!drawOn()) { toast('The Drawing is for As-Plan and As-Built surveys'); return; } await cloGate('drawing'); openDrawing(); } if (!$('drawing').hidden) setWhat(true, deskOn()); }); });
   $('dxfSetBtn').addEventListener('click', () => openStyle('basic')); // beta 6.7 (UX step 4): Look · Change › opens Plan style › Basic ((beta 7.8, Plan style cards): its cards)
   $('dxfPdf').addEventListener('change', () => setTimeout(renderDxfMarks, 0));
   /* beta 4.7: Pole labels on the plan: Standard (each pole's details and coordinates turned with the cable, as before) or Tidy (one
@@ -17935,6 +18254,7 @@
     if (!$('psCA')) return;
     const ca = S.exp.dxfClampType !== false, tpl = dxfMode() === 'tpl', noProj = !S.project;
     $('psCA').checked = ca; $('psCASum').textContent = ca ? 'For example CA 8-10. Off: the sizes only.' : 'Off: the sizes only (the types stay in the BOQ, KMZ and CSV).';
+    { const A = plStyle().aclo; $('psClo').checked = A.auto; $('psCloSum').textContent = A.auto ? 'On: asks to add a dummy NAP box at least every 2 km of light cable and a hybrid closure at least every 4 km of any other new cable (as the PMI counts it), in an As-Plan; nothing is added until you say Add them.' : 'Off: recommended only (Route check).'; } // ((beta 7.59) Automatic closures
     { const G = plStyle().gnd; $('psGnd').checked = G.auto; $('psGndSum').textContent = G.auto ? `On: a grounding on the aerial cables' poles every ${GND_M[0]}–${GND_M[1]} m${G.light ? ', light cables too' : ' (light cables: below)'}, in an As-Plan, and on every pole marked Grounding. Off: the poles marked Grounding only.` : 'Off: the poles marked Grounding in their record only.'; if (!gndOwn()) $('psGndSum').textContent += ' This project grounds as before: every pole with a loop or marked Grounding.'; } // ((stage 36, item 135))
     // Pole numbers in this project (critic: Plan style opened from Settings with no project: said, and its choices off)
     ['numProject', 'numOwner', 'numKeep', 'numRenum'].forEach((id) => { $(id).disabled = noProj; });
@@ -18006,7 +18326,7 @@
     const on = (b) => (b ? 'on' : 'off'), c = numCfg(), set = (id, t) => { const d = $(id), x = d && d.querySelector(':scope > summary .secsum'); if (x) x.textContent = t; };
     const tidy = S.exp.dxfLabels === 'tidy', key = { off: '', boq: 'key under the BOQ tables', sheet: 'key on the LEGENDS sheet' }[P.num.rta.legend];
     set('stNum', [S.project ? (c.mode === 'owner' ? 'Each owner from 1' : '1, 2, 3… for the whole project') : '', S.project ? (c.keep ? 'numbers kept' : 'renumbered at each export') : '', P.num.rta.on ? 'colours by pole owner' : 'one colour', P.num.rta.on ? key : ''].filter(Boolean).join(' · '));
-    set('stPole', `${tidy ? 'Tidy labels' : 'Standard labels'} · clamp types ${on(S.exp.dxfClampType !== false)} · pole ID ${{ auto: 'Auto', stack: 'CC over 123456', line: 'CC-123456' }[P.pole.idForm]}${[P.pole.idH, P.pole.ownH, P.pole.llH, P.span.h].some(Boolean) ? ' · your own sizes' : ''}${P.pole.llForm === 'one' ? ' · lat, long on one line' : ''}${(() => { const off = [['photos', P.lead.photo], ['pole details', P.lead.details], ['numbers', P.num.leader]].filter((x) => !x[1]).map((x) => x[0]); return off.length ? ` · no lines to the pole from the ${off.length > 1 ? `${off.slice(0, -1).join(', ')} and ${off[off.length - 1]}` : off[0]}` : ''; })()}${!P.gnd.auto ? ' · automatic grounding off' : P.gnd.light ? ' · grounding on the light cables too' : ''}`); // ((stage 36, item 135) said when not as it comes: On, light cables Off) ((beta 7.11, Drawing tools) Lines to the pole)
+    set('stPole', `${tidy ? 'Tidy labels' : 'Standard labels'} · clamp types ${on(S.exp.dxfClampType !== false)} · pole ID ${{ auto: 'Auto', stack: 'CC over 123456', line: 'CC-123456' }[P.pole.idForm]}${[P.pole.idH, P.pole.ownH, P.pole.llH, P.span.h].some(Boolean) ? ' · your own sizes' : ''}${P.pole.llForm === 'one' ? ' · lat, long on one line' : ''}${(() => { const off = [['photos', P.lead.photo], ['pole details', P.lead.details], ['numbers', P.num.leader]].filter((x) => !x[1]).map((x) => x[0]); return off.length ? ` · no lines to the pole from the ${off.length > 1 ? `${off.slice(0, -1).join(', ')} and ${off[off.length - 1]}` : off[0]}` : ''; })()}${!P.aclo.auto ? ' · automatic closures off' : ''}${!P.gnd.auto ? ' · automatic grounding off' : P.gnd.light ? ' · grounding on the light cables too' : ''}`); // ((stage 36, item 135) said when not as it comes: On, light cables Off) ((beta 7.11, Drawing tools) Lines to the pole)
     set('stCab', `${P.cab.on ? `Along each cable: ${runLbl(cabWords('F72'), 1) || 'nothing'}` : 'No cable names'}${P.cab.boxLoops ? ' · 20 m loops written' : ''}${P.clo.style === 'bubble' ? ' · closure labels in a bubble' : ''}`); // ((beta 7.11, Drawing tools) Closure labels)
     set('stId', `${P.id.bold ? 'Bold' : 'Normal'} · ${mmOf(P.id.h)} mm high`); // (beta 6.8, UX step 6: mm on the printed sheet, as its row)
     set('stCl', S.exp.dxfClampType === false ? 'Clamp types off (Pole details and span lengths)' : tidy ? 'In the pole block (Tidy labels)' : `${{ label: 'In the pole label', tag: 'Small box (tag)', callout: 'Box with a line (callout)' }[P.clamp.place]}${P.clamp.place !== 'label' ? ` · side ${{ auto: 'Auto', up: 'above', down: 'below', left: 'left', right: 'right' }[P.clamp.pos]}` : ''}`);
@@ -18076,6 +18396,10 @@
   /* (stage 36, item 135) Automatic grounding and Light cables: grounding (S.plStyle.gnd: { auto, light }): the plan, the Drawing, the BOQ and the KMZ follow */
   const gndSet = (k, v) => { setPl('gnd', k, v); const G = plStyle().gnd; LOG.info('plan.gnd', G); toast(k === 'auto' ? (G.auto ? `Automatic grounding on: ${gndRule(G)}` : 'Automatic grounding off: the poles marked Grounding only') : `Light cables: grounding ${G.light ? 'on' : 'off'}`, 3000); if (drw) { try { drw.GA = gndAuto(projPoints(), drw.R, drw.LA); } catch (e) { LOG.warn('plan.gnd', errInfo(e)); } } if (drw && !$('drawing').hidden) { drawDrawing(); drwPhSoon(); } };
   $('psGnd').addEventListener('change', () => gndSet('auto', $('psGnd').checked));
+  /* (beta 7.59) Automatic closures (S.plStyle.aclo.auto): On asks (cloKick 'on'); Off takes nothing off by itself: it offers to take off the boxes the app added */
+  $('psClo').addEventListener('change', () => { setPl('aclo', 'auto', $('psClo').checked); const on = plStyle().aclo.auto; LOG.info('plan.aclo', { on }); cloMemo = null;
+    toast(on ? 'Automatic closures on: the app asks to add the dummy NAP boxes and hybrid closures the plan needs (2 km of light cable, 4 km of any other)' : 'Automatic closures off: recommended only (Route check)', 3500);
+    cloKick(on ? 'on' : 'off'); cloDrawNote(); if (routeMode) routeRefresh(); });
   $('stGndLight').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) gndSet('light', b.dataset.v === '1'); });
   $('psBoxLoop').addEventListener('change', () => { setPl('cab', 'boxLoops', $('psBoxLoop').checked); toast($('psBoxLoop').checked ? 'The 20 m loops at boxes and ODF entrances are written on the plan' : 'The loops at boxes and ODF entrances: counted, not written', 2500); }); // beta 6.7: one setting (S.plStyle.cab.boxLoops)
   $('goPlanStyle').addEventListener('click', () => openStyle()); // Settings › Exports and files › Plan style ›
@@ -19806,6 +20130,7 @@
       `Poles are drawn beside the road on the side of their pin (${rp.counts.polesMoved || 0} moved by the drawing; a pin placed by hand more than 6 m from the road edge stays where it is: ${rp.counts.polesKept || 0}; the coordinates written beside each pole are its GPS position). The cable runs on the road side of the poles, through the end of an arm when the pole has one. Guys point against the pull of the cable (a head guy in line with it; a side guy never into the road; a pole-to-pole guy to its chosen pole, with a head guy there: ${rp.counts.poleToPole || 0}).`,
       `On the cable (the cable meets their two sides, the ID below): NAPs of every kind (1x8, 1x16, dummy, changed to 1:16, double; a NAP pin is drawn on its pole), LCPs (1:4 and double, a kind of NAP on its pole), the ODC (G-eSAA's cabinet symbol, layers G-ESAA PROPOSED / EXISTING ODC: the template has no ODC model), handholes, manholes and service boxes: ${rp.counts.inlineBlocks || 0}. Loops on the cable beside their pole; closures on the cable. ${gndOwn() ? `Grounding (Plan style › Automatic grounding: ${gndRule()}; and every pole marked for it): ${rp.counts.grounding || 0}${rp.counts.groundingAuto ? `, ${rp.counts.groundingAuto} added by the app` : ''}` : `Grounding at every pole with a loop or marked for it: ${rp.counts.grounding || 0}`}. Risers where the cable goes from aerial to underground (or marked): ${rp.counts.risers || 0}. Directional boring (HDD) where an underground cable crosses a road: ${rp.counts.hdd || 0}. A new tower is red; an OLT site is drawn with the OLT model (${rp.counts.olt || 0}).`,
       ...(() => { const A = routeAdvice(R); return A.length ? [`Route check (${A.length}): ${A.map((a) => a.text).join(' · ')}.`] : []; })(),
+      ...(() => { const L = cloNotes(); return svPurpose() === 'As-plan' && !isAcc() ? [`Automatic closures (Plan style › Automatic closures: ${plStyle().aclo.auto ? 'On' : 'Off, recommended only'}): ${L.length ? L.map((x) => x.t).join(' ') : 'nothing added by the app, nothing needed.'}`] : []; })(), // ((beta 7.59))
       PS.cab.route === 'straight' ? 'Cables between points (Plan style › Cables): straight from point to point.' : (() => { const g = (k) => outs.reduce((t, o) => { const c = (o.out.report.cableRoute || {})[k]; return c ? { n: t.n + c.spans, f: t.f + c.following, s: t.s + c.straightM, d: t.d + c.drawnM } : t; }, { n: 0, f: 0, s: 0, d: 0 }), A = g('aerial'), U = g('ug'), say = (x, w) => (x.n ? `${w}: ${x.f} of ${x.n} span${x.n > 1 ? 's' : ''} follow a curve${x.f ? `, their lines ${(x.d - x.s).toFixed(1)} m longer in all than straight (${x.s ? (100 * (x.d - x.s) / x.s).toFixed(1) : 0} %)` : ''}` : ''); // beta 6.1
         if (!outs.some((o) => (o.out.report.cableRoute || {}).roads)) return 'Cables between points (Plan style › Cables): follow the road; this plan has no road lines (no OpenStreetMap roads or road pack for its area), so they are drawn straight from point to point.';
         return `Cables between points (Plan style › Cables): follow the road. Between two points along the same road (handholes, manholes, service boxes, risers and poles underground; poles aerial) the cable's line follows the road's centre line and its curves, at the cable's own side of the road; a span across a road, round a corner onto another road, along a straight road or away from any road is drawn straight. The span lengths written on the plan and the BOQ stay the surveyed ones${pctA ? ` (straight, pole to pole), with their ${pctA} % span length allowance` : ''}${[say(A, 'aerial'), say(U, 'underground')].filter(Boolean).length ? ` (${[say(A, 'aerial'), say(U, 'underground')].filter(Boolean).join('; ')})` : ''}. The app's Drawing screen still draws them straight (it has no road lines; the roads come in when the plan is exported).`; })(),
@@ -19912,6 +20237,7 @@
     offerResult(new Blob(C.makeZipParts(parts), { type: 'application/zip' }), `${fileBase()}_photo_reports.zip`);
   }, 'Photo report not made'));
   $('doCsv').addEventListener('click', () => xguard(async () => {
+    await cloGate('csv'); // ((beta 7.59) Automatic closures
     const pts = needPoints(); if (!pts) return;
     const names = photoNames(pts, new Set(await dbKeys('photos'))); // v2.42.4: as the Photos export names them (and none for a record without a photo)
     const NUM = poleNums(projPoints(), routeModel()); // v2.42.18: the pole numbers of the DXF (RTA)
@@ -20043,6 +20369,7 @@
       if (nA) notes.push({ t: `Maintenance loops: ${nA} added by the app where the survey had none (${loopRule}). To set one yourself, open the pole and tap MLoop: the spacing then counts from it.`, tone: 'info', pdf: `Maintenance loops: ${nA} added by the app.` }); }
     if (!isAcc() && svPurpose() === 'As-plan') { const GA = gndAuto(projPoints(), routeModel()), nG = pts.filter((p) => GA.has(p.id)).length; // ((stage 36, item 135))
       if (nG) notes.push({ t: `Grounding: ${nG} added by the app (Plan style › Automatic grounding: ${gndRule()}). To keep one off a pole, open the pole and tap No grounding: the spacing then takes another pole.`, tone: 'info', pdf: `Grounding: ${nG} added by the app.` }); }
+    if (!isAcc() && svPurpose() === 'As-plan') cloNotes().forEach((x) => notes.push(x)); // ((beta 7.59) Automatic closures: added by the app, still needed, can't be met
     if (!isAcc() && [...B.groups.values()].some((g) => g.item === 'Maintenance loop' && g.forWhat !== 'Pole')) notes.push({ t: `Maintenance loop at each handhole, manhole and service box on the route: ${BOX_LOOP_M} m (each has one; it is not drawn on the plan).`, tone: 'info', pdf: false }); // v2.42.16
     if (!isAcc() && svPurpose() === 'As-built') { const R0 = routeModel(), O0 = loopOwnMap(pts, R0), on = new Set(R0.spans.flatMap((sp) => [sp.ia, sp.ib])), open = pts.filter((p) => on.has(p.id) && elemOf(p) === 'Pole' && !(p.boq && p.boq.mloop) && !O0.has(p.id)); // v2.42.16
       if (open.length) notes.push({ t: `Maintenance loop not answered (MLoop or No loop): ${open.length} \u2014 ${open.slice(0, 60).map((r) => r.poleId || elemOf(r)).join(', ')}${open.length > 60 ? ' \u2026' : ''}`, tone: 'bad', pdf: `Maintenance loop not answered: ${open.length}.` }); }
@@ -20166,6 +20493,7 @@
     return { name: 'BOQ', cols: T.compare ? [18, 16, 18, 10, 10, 11, 60] : [18, 16, 22, 10, 70], rows, freezeRow: 1 };
   }
   async function exportBoq() {
+    if (projPoints().length) await cloGate('boq'); // ((beta 7.59) Automatic closures
     const pts = projPoints(); if (!pts.length) { toast('Nothing recorded in this project yet'); return; }
     const R = window.PoleReports, st = R.STYLES, plan = await planFor(); await splBoqLoad(S.project); // (stage 26: the splicing group)
     if (rhCfg()) { rhBoq(pts, R, st); return; } // ((beta 7.24, RTA strategy) three BOQs: the RTA plan's, the proposed poles plan's, all items)
@@ -28929,7 +29257,7 @@
     const slim = (p) => { const b = p.boq || {};
       return { id: String(p.id), element: elemOf(p), poleId: elemOf(p) === 'Site' ? siteNameOf(name, p) : String(p.poleId || recName(p) || ''), /* ((stage 36, item 129) a site: its own name and ID, else the project's) */ status: p.status || '', siteKind: p.siteKind || '', closure: !!p.closure, closureId: p.closureId || '',
         nap: !!p.nap, napId: p.napId || '', nap2: !!p.nap2, nap2Id: p.nap2Id || '', lat: +p.lat, lon: +p.lon,
-        boq: { odf: b.odf || '', conn: b.conn || '', clo: b.clo || '', cloSt: b.cloSt || '', cloAuto: !!b.cloAuto, napType: b.napType || '', napSt: b.napSt || '', nap2Type: b.nap2Type || '', nap2St: b.nap2St || '' } }; };
+        boq: { odf: b.odf || '', conn: b.conn || '', clo: b.clo || '', cloSt: b.cloSt || '', cloAuto: !!b.cloAuto, napType: b.napType || '', napSt: b.napSt || '', nap2Type: b.nap2Type || '', nap2St: b.nap2St || '' }, ...(cloAppAny(p) ? { aclo: true } : {}) }; }; // ((beta 7.59) aclo: a box the app added, as it wrote it (the page says so)
     const R = name === S.project ? routeModel() : null, list = R && R.fib ? R.fib.list : []; // (the cables as Route has them: their paths on the records there are)
     const LA = R ? (() => { try { return autoLoops(projPoints(), R); } catch (e) { return null; } })() : null, SB = R ? new Map(R.spans.map((s) => [spanKey(s.ia, s.ib), s])) : null; // ((stage 29, item 77) the PMI's figures)
     const runs = list.filter((f) => f.path.length > 1).map((f) => ({ fid: fidOf(f), n: f.n, ex: !!f.ex, size: f.ex ? exCores(f) : (CAB[f.cab] || {}).cores || 0, cab: f.ex ? '' : f.cab || '',
@@ -28957,6 +29285,7 @@
     if (stack.includes('spliceSheet') || stack.includes('cefSheet') || splNow) return false;
     if (nm !== S.project) { S.project = nm; persist(); renderPoles(); }
     if (!splCables(nm)) { toast('Draw the cables first (Route → Cables): the splicing details follow them', 5000); return false; }
+    await cloGate('splice'); // ((beta 7.59) Automatic closures: asked first (Not now goes on)
     splNow = { name: nm, focus: String(opt.focus || ''), back: opt.back && typeof opt.back === 'object' ? opt.back : null, wrote: false, had: splPids(nm), taken: [] }; splBack = null; try { splBackSync(); } catch (e) { /* the Drawing not there */ } // ((stage 29, item 71) where the page was: given back (opt.back) or let go) // ((stage 28) the photos it had and those added: swept at the close when nothing uses them)
     LOG.info('splice.open', { view: !!cefLockText(nm), focus: !!opt.focus });
     openSheet('spliceSheet');
@@ -29001,6 +29330,7 @@
     const lockOnly = !!old && strip(JSON.parse(was)) === strip(nw), now = new Date().toISOString(), v1 = spliceOf(c.name);
     splicePut2(c.name, { v: 2, ...JSON.parse(txt), at: now, by: (S.user && S.user.name) || '', o: cefMe(), made: (old && old.made) || (v1 && v1.made) || now });
     if (!lockOnly) changedAfterApproval(c.name, 'splice');
+    if (!lockOnly) cloSplTouched(c.name, old, nw); // ((beta 7.59) splicing work at a box the app added: the user's from then on
     return { ok: true, msg: '' };
   }
   /** The page saves as the user works: the answers only. Nothing is written when nothing changed (looking never makes it the later one at
@@ -29336,6 +29666,7 @@
     setOdfSize: (id, n) => spliceSetOdf(String(id), Math.round(+n) || 0), setRun: (fid, o) => spliceSetRun(String(fid), o && typeof o === 'object' ? { ...o } : {}),
     setEnclosure: (id, ch) => spliceSetEnc(String(id), ch && typeof ch === 'object' ? JSON.parse(JSON.stringify(ch)) : {}), setFdu: (id, name) => spliceSetFdu(String(id), name), // (stage 26)
     planEdit: (id, v) => splicePlanEdit(String(id || ''), v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : {}), // (stage 38, items 146 and 147)
+    cloNeed: () => (splNow && splNow.name === S.project ? cloForPage() : null), cloAdd: (id, v) => cloFromPage(v && typeof v === 'object' ? v : {}), // ((beta 7.59) Automatic closures: the button, Add them, its Undo and Redo
     deliver: (n, d, k) => spliceDeliver(n, d, k), close: () => { if (stack[stack.length - 1] === 'spliceSheet') closeSheet(); }, exporter: () => exporterInfo(),
     showOnMap: (id, place) => spliceShowOnMap(String(id || ''), place), showOnDrawing: (id, place) => spliceShowOnDrawing(String(id || ''), place), addPhoto: (f) => splAddPhoto(f), photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
   /* (stage 28, item 68) Photos on an element of the splicing (a closure, an ODF, a dummy NAP, a bypass, a cable): kept in the photo store
@@ -29645,6 +29976,7 @@
         [{ label: 'Cancel', value: false }, { label: 'Plan style', value: true, primary: true }]);
       if (v) openStyle('advanced', 'stFile'); return; // (beta 6.7, UX step 4: Plan style › Plan file)
     }
+    await cloGate('onepdf'); // ((beta 7.59) Automatic closures
     const pts = needPoints(); if (!pts) return;
     const name = S.project, M = plansMissing(name), view = !!cefLockText(name), gaps = [];
     if (!view) { // (an accepted task is view-only: nothing can be made, it is exported as it is)
@@ -29703,7 +30035,7 @@
   window.__polecam = { admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ bin: { list: () => binList(), sweep: () => binSweep() }, /* ((beta 7.59, Recently deleted) tests) */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
     /* v2.42.17 */ edTab: (k, f) => goEdTab(k, f), edTabs: () => edTabList(), edCur: () => (edTabsOn() ? edTab : ''), edMissing: () => edMissing().map((x) => `${x.req ? '!' : ''}${x.tab}:${x.k}`), edShow: (sel) => { const el = document.querySelector(sel), g = el && el.closest('#editor .edbody>[data-pane]'); if (g && edTabsOn()) goEdTab(g.dataset.pane); return !!g; }, /* v2.42.16 */ boqTable: () => boqTable(projPoints(), null), routeStats: () => { const R = routeModel(); updateRouteBar(R); return $('rbStats').textContent; }, get points() { return points; }, get S() { return S; }, drwSeq: () => (drw ? { n: drw.seq.size, max: Math.max(0, ...drw.seq.values()) } : null), get map() { return map; }, get pinMap() { return pinMap; }, get drw() { return drw; }, planRoads, get lastQr() { return lastQrText; }, get lastQrLink() { return qrLink; }, get lastQrFull() { return qrAlt ? qrAlt.full : qrLink; }, shortJoin, linkFromNative, openEditor, addEdPhoto, exportPhoto, showExport: (sel) => showExport(String(sel).replace(/^#/, '')), tilesFor, vicinityJpeg, vicinityFromRoads, closeDb: async () => (await idb()).close(), nativeWrite, grabGuideCrop, prepForOcr, ocrRun,
     packShare, unpackShare, importTeamText, readIdFrom, stackToLine, readStrip, checkQuality, makeStoredImages, poleTypes, LOG, selfTest, logReport,
-    surveyQty, buildPmtiles, pmTileId, areaTiles, regionAt, regionSuggest, pmBuildUrls, PackSource, /* every pack at once */ packPicture, vicinityFromPack, roadsFromRoadPacks, adminFromRoadPacks, shownPacks, routeAdvice: () => routeAdvice(routeModel()), /* 2.44.7 */ risers: () => { routeModel(); return [...(riserAutoIds || [])]; }, renderPoles, persist, cloudSync: (f) => cloudSync(f), renderSig, // v2.42.12
+    surveyQty, buildPmtiles, pmTileId, areaTiles, regionAt, regionSuggest, pmBuildUrls, PackSource, /* every pack at once */ packPicture, vicinityFromPack, roadsFromRoadPacks, adminFromRoadPacks, shownPacks, routeAdvice: () => routeAdvice(routeModel()), cloNeed: () => { cloMemo = null; return JSON.parse(JSON.stringify(cloNeed())); }, cloStretches: () => cloStretches(), cloForPage: () => cloForPage(), /* ((beta 7.59) Automatic closures) */ /* 2.44.7 */ risers: () => { routeModel(); return [...(riserAutoIds || [])]; }, renderPoles, persist, cloudSync: (f) => cloudSync(f), renderSig, // v2.42.12
     setDxfRows: (R, sel) => { setRows(R); if (sel != null) { S.exp.dxfRowSel = sel; persist(); } renderDxfMarks(); }, dxfRows: () => dxfRows(), // v2.42.14
     clamps: () => { const R = routeModel(), all = projPoints(); return Object.fromEntries(all.filter((p) => elemOf(p) === 'Pole').map((p) => [p.id, clampOf(p, R, all).join('+')])); }, // for testing (v2.39: the poles' clamps)
     /* v2.42.18 */ hw: () => { const R = routeModel(); return Object.fromEntries(projPoints().filter((p) => elemOf(p) === 'Pole').map((p) => [p.id, hwOf(p, R)])); }, filled: () => { const all = projPoints(), f = boqFilled(all); return Object.fromEntries(all.map((p) => [p.id, f(p) || {}])); },

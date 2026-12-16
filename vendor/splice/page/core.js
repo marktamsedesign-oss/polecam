@@ -98,7 +98,7 @@
   function op(k, id, v, back) { var f = { k: k, id: id, v: v }, b = { k: k, id: id, v: back }; f.inv = b; b.inv = f; return f; }
   /* (stage 38, items 146 and 147) plan: a change of the plan itself (a closure taken off, two cables made one, a closure or dummy NAP added): the
      app answers what undoes it (back), put on the op that undoes it (and the change again on the op that redoes it) */
-  var CALL = { odf: 'setOdfSize', run: 'setRun', enc: 'setEnclosure', fdu: 'setFdu', plan: 'planEdit' };
+  var CALL = { odf: 'setOdfSize', run: 'setRun', enc: 'setEnclosure', fdu: 'setFdu', plan: 'planEdit', clo: 'cloAdd' }; /* ((beta 7.59) clo: Automatic closures' Add them, its Undo and Redo) */
   function hostOne(x) {
     if (!canHost(CALL[x.k])) return Promise.resolve({ ok: false, msg: 'This G-eSAA cannot write it yet: update the app' });
     try { return Promise.resolve(HOST[CALL[x.k]](x.id, x.v)); } catch (e) { return Promise.reject(e); }
