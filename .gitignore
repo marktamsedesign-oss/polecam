@@ -13,3 +13,4 @@ tests/regression/v17/vid/
 tests/regression/*/ud*_*/
 tests/regression/*/out_*/
 tests/regression/v226/out/
+tests/regression/v225/out/
