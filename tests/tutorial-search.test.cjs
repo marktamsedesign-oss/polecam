@@ -222,6 +222,10 @@ const LINES = [
   // (beta 7.59, B1) Admin settings: Admin home and its pages, All settings on one page, Send to all phones
   ['7.59', '!admin settings · !admin home · all settings on one page · changes not sent', 'adm-open', true],
   ['7.59', '!send to all phones · save and share the list', 'adm-save adm-open', true],
+  // (beta 7.59, B2) one kind of invite: the Invite screen, Stop, who joined; the joining phone's welcome
+  ['7.59', '!stop an invite · !invite people · open invites · who joined lately · invite works for 7 days', 'adm-invite account', true],
+  ['7.59', '!invite a coworker · !stop my invite · your open invites', 'account'],
+  ['7.59', '!not my company · you are joining · who invited me', 'join'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];

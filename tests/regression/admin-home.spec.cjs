@@ -81,7 +81,7 @@ test('an admin: Admin settings (the key) asks the PIN, then Admin home with six 
     assert.equal(await page.evaluate(() => document.querySelectorAll('#admMain > .group:not(.pgoff)').length), 0, 'no setting on Admin home itself');
     assert.deepEqual(await bar(page), { text: 'Every phone has version 1.', primary: false, save: 'Send to all phones' });
     assert.equal(await page.evaluate(() => document.scrollingElement.scrollWidth > innerWidth + 1), false, 'no sideways scroll');
-    const PAGES = [['admGoPeople', 'People and invites', ['admCos', 'admOwner', 'admTeamBox', 'inviteVendor', 'inviteAdminStaff']], ['admGoLists', 'Dropdown lists', ['admBoqBox']],
+    const PAGES = [['admGoPeople', 'People and invites', ['admCos', 'admOwner', 'admTeamBox', 'invPeople', 'admInvLists']], // ((B2) Invite people with the sheet script v2.43.10) ['admGoLists', 'Dropdown lists', ['admBoqBox']],
       ['admGoLook', 'Company look', ['admLogoL', 'pfmCompany', 'admTplBox']], ['admGoRules', 'Field rules', ['setMaxSpan', 'admKmzPass', 'admPermBox', 'setDefCat']],
       ['admGoApprove', 'Approve a request', ['admReq', 'admReqGo']], ['admGoSetup', 'Setup', ['admName', 'admUrl', 'admReadKey', 'admWriteKey', 'admChangePin', 'admOrg', 'admPacks']]];
     const every = PAGES.flatMap(([, , ids]) => ids);

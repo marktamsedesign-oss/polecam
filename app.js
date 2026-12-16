@@ -20797,7 +20797,7 @@
     $('adminRowTitle').textContent = S.team ? 'Admin settings' : 'Company list and policies'; // (beta 7.59, admin) the list's name: in its line (#teamInfo)
     refreshStorageInfo();
   }
-  $('settingsBtn').addEventListener('click', () => { renderSettingsHome(); renderLog(); openSheet('settings'); });
+  $('settingsBtn').addEventListener('click', () => { renderSettingsHome(); renderLog(); openSheet('settings'); invRefresh(false); }); // ((beta 7.59, invites) Your open invites)
 
   /* ---- v2.25: Tutorial (bottom bar, beside Settings): the topics of tutorial.js, with search. The admin guide is shown only
      to users of the admin company; everyone else sees the user guide. "Show me" opens the screen and points at the control. ---- */
@@ -21598,7 +21598,7 @@
     if (own && normCo(company) === normCo(own) && !adminUserOk(email)) { $('pfErr').textContent = `Only the ${own} users added by your admin can choose ${own}. Ask your admin to add ${email.toLowerCase()}, or choose your own company.`; $('pfErr').hidden = false; return; }
     if (own && normCo(company) === normCo(own) && hasListKey(S.team) && !holdsListKey() && !keyMode()) { // the admin company is for its own staff (a company key already proves it)
       // v2.42.3: an invite with the sheet's code brings the admin company's own key, which proves the company as a key invite does: no PIN
-      if (S.inviteCode && await redeemInvite(true, true, { name, mobile, email: email.toLowerCase(), company })) company = S.keyCompany;
+      if (S.inviteCode && (await redeemInvite(true, true, { name, mobile, email: email.toLowerCase(), company })) && keyMode()) company = S.keyCompany; // ((beta 7.59) without company keys: no key, the PIN as before)
       else {
         if (!listKeyEnc()) { $('pfErr').textContent = NO_KE(); $('pfErr').hidden = false; return; } // v2.42.5
         const pin = await askPin(`Admin PIN of ${own}`, `${own} is the admin company. Its staff enter the admin PIN once; contractors choose their own company.`);
@@ -21639,6 +21639,10 @@
       LOG.info('invite.redeem.ok', { company: S.keyCompany }); if (say) toast(`✓ Joined ${S.keyCompany}: your company key came from the online sheet. Invite coworkers: Settings → Invite a coworker.`, 6000);
       if (!inSync) cloudSync(true); renderWho(); return true;
     }
+    if (j && j.ok && j.you && !key) { // (beta 7.59, invites) a sheet without company keys (script v2.43.10): the invite is used (its Invite log row), no key
+      const you = s100(j.you); S.inviteCode = ''; if (S.user && normCo(S.user.company) === normCo(you)) S.user = { ...S.user, company: you }; persist();
+      LOG.info('invite.redeem.ok', { keyless: true }); if (say) toast(`✓ Joined ${you}.`, 4000); renderWho(); return true;
+    }
     const e = j && j.error;
     if (/^(invite|expired|closed|company|used)$/.test(e || '')) { S.inviteCode = ''; persist(); } // this invite will not work: ask for a new one
     if (say || (e && !/^(key|action)$/.test(e))) toast(e === 'expired' ? 'Your invite has expired: ask your admin for a new one (your company stays as chosen)' : e === 'closed' || e === 'used' ? 'Your invite was closed by the admin: ask for a new one' : e === 'company' ? 'Your company is not one of the invite\u2019s: ask your admin' : e === 'action' || e === 'key' ? 'The online sheet cannot hand out company keys yet (script older than v2.41): ask your admin for a key invite' : `Your company key did not come${e ? ` (${e})` : ''}`, 7000);
@@ -21675,6 +21679,7 @@
     await showQr(`Invite to ${j.you}`, `For the users of ${j.you}: they scan this with the phone's camera (or you send the link), then enter their name, mobile and email. The company key inside stays hidden, but the invite works for anyone who has it: send it only to ${j.you}.`, link);
   }, 'No invite'));
   $('inviteBtn').addEventListener('click', () => guard(async () => {
+    if (invNew()) { openInvite(false); return; } // (beta 7.59, invites) the Invite screen (sheet script v2.43.10)
     if (!keyMode() && orgKeyed() && S.user && S.user.company) { // v2.42.3: the sheet uses company keys and this phone has none to pass on
       const co = S.user.company, r = isAdmin() ? await sheetInvite([co]) : { noKey: true, why: 'not an admin phone' }; // (the admin phone, which reads with the Admin key): an invite the sheet keeps (v2.42.4: an admin's only)
       LOG.info('invite.coworker.sheet', { code: !!r.code });
@@ -22074,9 +22079,11 @@
     // v2.42: on the admin phone with an online sheet: Invite a vendor (the vendor companies only, the key from the sheet) and Invite admin
     //        staff (the admin company), in place of Share list
     const sheetAdmin = !!(t && t.src && isAdmin());
-    $('inviteVendor').hidden = !sheetAdmin; $('inviteAdminStaff').hidden = !sheetAdmin; $('creditsBtn').hidden = !(sheetAdmin && S.onlineAdminKey); // v2.42.7
+    const v10 = sheetV10(); $('inviteVendor').hidden = !sheetAdmin || v10; $('inviteAdminStaff').hidden = !sheetAdmin || v10; $('invPeople').hidden = !sheetAdmin || !v10; // (beta 7.59, invites) script v2.43.10: Invite people
+    $('admInvOld').hidden = !sheetAdmin || v10; $('admInvLists').hidden = !sheetAdmin || !v10;
+    $('creditsBtn').hidden = !(sheetAdmin && S.onlineAdminKey); // v2.42.7
     $('admPeopleBox').hidden = !sheetAdmin; $('admCreditsBox').hidden = $('creditsBtn').hidden; // (beta 7.59, admin) in Admin settings: People and invites, Field rules
-    $('goAdmin').hidden = !listAdmin; $('teamShare').hidden = !t || !listAdmin || sheetAdmin;
+    $('goAdmin').hidden = !listAdmin; $('teamShare').hidden = true; // (beta 7.59, invites) the same as Invite a coworker: kept, hidden
     $('teamMini').hidden = true; if (t && !listAdmin) $('teamMini').textContent = `Company list “${t.name}” version ${t.rev}${t.src ? ' · updates from the online sheet' : ''}.`; // (beta 7.59: the Your company card says it)
     $('adminLock').textContent = isAdmin() ? 'ADMIN' : canManage() ? 'PIN' : t ? 'VIEW' : 'SET UP';
     const foreign = !!(ORG && t && t.id !== ORG.id); // e.g. a list made on this phone before the app was tied to the organisation
@@ -22122,6 +22129,7 @@
     let got = null;
     if (sx && !hasList) { got = await sheetShort(sx[1], sx[2], sx[3], sx[4]); if (!got) return false; }
     const gi = !!(got && sx[1] === 'i'), mv = got && sx[1] === 'm' ? got.mv : (/[#&]mv=([A-Za-z0-9_-]+)/.exec(t) || [])[1];
+    if (gi && got.v10 && !(await inviteWelcome(got))) return false; // (beta 7.59, invites) whom it joins and who invited, before any form: nothing saved yet
     let keInv = null; try { const r = (/[#&?]ke=([A-Za-z0-9_-]{20,4000})(?=[&#]|$)/.exec(t) || [])[1]; keInv = r ? JSON.parse(new TextDecoder().decode(b64u.dec(r))) : null; } catch (e) { keInv = null; } // v2.42.5
     const keKeep = () => { if (keInv && S.team && (!S.user || staffPhone()) && keepListKe(keInv, S.team)) LOG.info('invite.ke', {}); }; // a new phone (the invite names the admin company) or the admin company's
     let co = (/[#&?]co=([^&#]+)/.exec(t) || [])[1]; // v2.28: the company the invite is for (the user does not choose it)
@@ -22195,6 +22203,7 @@
   $('teamUpdate').addEventListener('click', () => getList(false));
   $('teamSwitch').addEventListener('click', () => getList(true));
   $('teamShare').addEventListener('click', () => guard(async () => { // v2.28: which company the invite is for. v2.41: one or several
+    if (invNew()) { openInvite(false); return; } // (beta 7.59, invites) the same as Invite a coworker
     const cos = teamCos();
     const picked = cos.length ? await pickMany('Invite which companies?', 'Tick one or more. A new user chooses one of them the first time, and it cannot be changed afterwards. With company keys in the online sheet, the phone then gets that company\u2019s key by itself, and the user can invite coworkers.', cos, 'Any company on the list (the user chooses)') : [];
     if (picked == null) return;
@@ -22227,6 +22236,120 @@
       if (j && j.ok && /^[A-Za-z0-9]{8,24}$/.test(String(j.code || ''))) return { code: j.code, inv: j.inv === 1 };
       return { why: (j && j.error) || 'no answer' };
     } catch (e) { return { why: e.message || String(e) }; }
+  }
+  /* ---- (beta 7.59, invites) One kind of invite: the one the online sheet keeps (its short #i= link and QR code), for one company, for
+     1, 7 or 30 days, listed and stopped in the app (sheet script v2.43.10). Who invites: every user, their own company (Invite a
+     coworker); an admin, any company of the list, Admin staff or Any vendor (Admin settings › People and invites › Invite people).
+     Only the admin staff invite carries the encrypted admin key. An older script: the invites of 7.57, as before. ---- */
+  function sheetV10() { const sv = (S.cloud && S.cloud.src === sheetUrl() && S.cloud.sv) || '', m = /^(\d+)\.(\d+)\.(\d+)/.exec(String(sv)); return !!m && +m[1] * 1e6 + +m[2] * 1e3 + +m[3] >= 2043010; }
+  function invNew() { return sheetV10() && !!S.team && (keyMode() || !!(S.user && S.user.company && (!orgKeyed() || isAdmin()))); }
+  function dayText(d) { const x = String(d || ''), t = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(x) ? `${x}T12:00:00` : x); return t ? new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : x; }
+  const invAsk = () => (S.onlineAdminKey && isAdmin() ? { key: S.onlineAdminKey } : keyMode() ? { ckey: S.companyKey } : { rkey: (S.team && S.team.src && S.team.src.key) || '' });
+  const invPost = (body) => cloudRequest({ url: sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+  const invWhy = (j) => { const e = String((j && j.error) || 'nothing'); return e === 'action' ? 'its script is older than v2.43.10: update it' : e === 'company' ? 'that company cannot be invited this way (the admin company, or not on the list): ask an admin' : e === 'company key' ? 'the sheet uses company keys: ask your admin for an invite' : e === 'key' ? 'the key was refused' : `it answered ${e}`; };
+  let invPick = { admin: false, kind: '', cos: [], days: 7 }, qrInv = null, invLists = null, invListAt = 0;
+  /** The Invite screen. admin: Admin settings › People and invites (pick: 'any' or 'staff' chosen); else the user's own company. */
+  function openInvite(admin, pick) {
+    const own = (keyMode() ? S.keyCompany : S.user && S.user.company) || '';
+    invPick = { admin: !!admin, kind: admin ? pick || '' : 'own', cos: admin ? [] : [own], days: 7 };
+    $('invTitle').textContent = admin ? 'Invite people' : 'Invite a coworker';
+    $('invOwn').hidden = !!admin; $('invOwn').textContent = `New users join ${own}, your company.`; $('invWhoBox').hidden = !admin;
+    const box = $('invCos'); box.innerHTML = '';
+    if (admin) {
+      const chip = (v, l) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.dataset.v = v; b.textContent = l; box.appendChild(b); };
+      vendorCos().forEach((c) => chip(`co:${c}`, c)); if (adminCos().length) chip('staff', 'Admin staff'); if (vendorCos().length) chip('any', 'Any vendor');
+    }
+    invRender(); openSheet('invBox'); LOG.info('invite.screen', { admin: !!admin, pick: pick || '' });
+  }
+  function invRender() {
+    $('invCos').querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === invPick.kind)));
+    $('invDays').querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.d === invPick.days)));
+    $('invEnds').textContent = `Ends ${dayText(new Date(Date.now() + invPick.days * 86400000).toISOString().slice(0, 10))}. You can stop it sooner. Everyone who joins is listed under People and invites.`;
+    $('invMake').disabled = !invPick.kind;
+  }
+  $('invCos').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) { invPick.kind = b.dataset.v; invRender(); } });
+  $('invDays').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) { invPick.days = +b.dataset.d; invRender(); } });
+  $('invCancel').addEventListener('click', () => closeSheet());
+  $('invPeople').addEventListener('click', () => openInvite(true));
+  $('invMake').addEventListener('click', () => guard(async () => {
+    const P = invPick, by = (S.user && S.user.email) || '', byName = (S.user && S.user.name) || '', rkey = (S.team && S.team.src && S.team.src.key) || '';
+    if (!P.kind) return;
+    if (!navigator.onLine) { toast('Connect to the internet: the online sheet keeps the invite', 4500); return; }
+    let cos = P.cos, body;
+    if (P.admin) {
+      if (!S.onlineAdminKey) { await ask('Admin key needed', 'The online sheet makes the invite with its Admin key. Enter it once on this phone: Admin settings › Setup → Online Google Sheet → Admin key, then Send to all phones.', [{ label: 'OK', value: true, primary: true }]); return; }
+      cos = P.kind === 'any' ? ['*'] : P.kind === 'staff' ? adminCos() : [P.kind.slice(3)];
+      body = { action: 'makeInvite', key: S.onlineAdminKey, cos, days: P.days, by, byName };
+    } else if (keyMode()) body = { action: 'makeInvite', ckey: S.companyKey, days: P.days, by, byName };
+    else if (isAdmin() && S.onlineAdminKey) body = { action: 'makeInvite', key: S.onlineAdminKey, cos, days: P.days, by, byName };
+    else body = { action: 'makeInvite', rkey, company: cos[0], days: P.days, by, byName };
+    let j = null; busy('Making the invite…');
+    try { j = await invPost(body); } catch (e) { j = { ok: false, error: e.message || String(e) }; } finally { busy(false); }
+    LOG.info('invite.make', { admin: P.admin, kind: P.admin ? P.kind.split(':')[0] : 'own', days: P.days, ok: !!(j && j.ok) });
+    if (!j || !j.ok || !/^[A-Za-z0-9]{8,24}$/.test(String(j.code || ''))) { await ask('No invite made', `The online sheet did not make the invite: ${invWhy(j)}.`, [{ label: 'OK', value: true, primary: true }]); return; }
+    let link = await shortCodeLink(j.code);
+    if (!link) { await ask('No invite link', 'This phone’s company list is not the version the online sheet holds. Tap Sync now, then make the invite again.', [{ label: 'OK', value: true, primary: true }]); return; }
+    // only the admin staff invite carries the encrypted admin key (where the sheet does not hand it out: no company keys, or the company not marked ADMIN)
+    if (P.admin && P.kind === 'staff' && (!(S.cloud && S.cloud.strict) || !cos.every((c) => ((S.cloud && S.cloud.admins) || []).some((a) => normCo(a) === normCo(c))))) link += keTail(cos);
+    const co = cos[0] === '*' ? 'a vendor' : cos.join(', ') || (keyMode() ? S.keyCompany : '');
+    await closeSheet(); // the Invite screen
+    qrLink = link; qrAlt = null;
+    await showQr(`Invite to ${co}`, `Scan to join ${co}.`, link);
+    qrInv = { code: String(j.code) };
+    $('qrLinkBtn').textContent = 'Share link';
+    $('qrInvInfo').hidden = false; $('qrInvInfo').textContent = `Works until ${dayText(j.until)} · 0 joined so far`;
+    $('qrStop').hidden = false; invListAt = 0;
+  }, 'No invite'));
+  /** Stop: the user who made the invite, or an admin (with the Admin key). Active becomes No in the sheet's Invites tab. */
+  async function invStop(code) {
+    let j = null;
+    try { j = await invPost({ action: 'stopInvite', code, ...invAsk(), email: (S.user && S.user.email) || '' }); } catch (e) { j = { ok: false, error: e.message || String(e) }; }
+    LOG.info('invite.stop', { ok: !!(j && j.ok) });
+    if (!j || !j.ok) { toast(`Not stopped: ${j && j.error === 'mine' ? 'only the person who made it, or an admin, can stop it' : invWhy(j)}`, 5000); return false; }
+    toast('Invite stopped'); invListAt = 0; invRefresh(true); return true;
+  }
+  $('qrStop').addEventListener('click', () => guard(async () => {
+    if (!qrInv || !(await invStop(qrInv.code))) return;
+    $('qrStop').hidden = true; $('qrLinkBtn').hidden = true; $('qrMore').hidden = true; $('qrImg').classList.add('qrstop'); qrLink = '';
+    $('qrState').hidden = false; $('qrState').className = 'qrstate'; $('qrState').textContent = 'Stopped. The QR code and link no longer work.';
+  }, 'Not stopped'));
+  ['admInvList', 'myInvites'].forEach((id) => $(id).addEventListener('click', (e) => { const b = e.target.closest('button[data-code]'); if (b) guard(() => invStop(b.dataset.code), 'Not stopped'); }));
+  /** The invites read from the sheet: an admin's (Admin key) every invite and who joined; a user's own. At most once a minute unless forced. */
+  async function invRefresh(force) {
+    if (!sheetV10() || !navigator.onLine || !sheetUrl() || !S.team) { renderInvLists(); return; }
+    if (!force && invLists && Date.now() - invListAt < 60000) { renderInvLists(); return; }
+    let j = null; try { j = await invPost({ action: 'listInvites', ...invAsk(), email: (S.user && S.user.email) || '' }); } catch (e) { j = null; }
+    if (j && j.ok && Array.isArray(j.invites)) { invLists = { invites: j.invites.slice(0, 200), joined: Array.isArray(j.joined) ? j.joined.slice(0, 50) : null, days: +j.days || 30 }; invListAt = Date.now(); }
+    LOG.info('invite.list', { ok: !!(j && j.ok), n: invLists ? invLists.invites.length : 0, joined: invLists && invLists.joined ? invLists.joined.length : null });
+    renderInvLists();
+  }
+  const invCo = (x) => (x.any ? 'Any vendor' : (Array.isArray(x.cos) ? x.cos : []).map((c) => s100(c)).join(', '));
+  function invRow(x, box) {
+    const d = document.createElement('div'), t = document.createElement('span'), b = document.createElement('button');
+    d.className = 'invrow'; t.textContent = `${invCo(x)} · by ${x.mine ? 'you' : s100(x.by, 80) || 'someone'} · ${Math.max(0, x.joined | 0)} joined · ends ${dayText(s100(x.until, 30))}`;
+    b.type = 'button'; b.className = 'btn sm danger'; b.textContent = 'Stop'; b.dataset.code = s100(x.code, 24); d.append(t, b); box.appendChild(d);
+  }
+  function invNone(box, text) { const p = document.createElement('p'); p.className = 'hint'; p.style.margin = '0'; p.textContent = text; box.appendChild(p); }
+  function renderInvLists() {
+    const L = sheetV10() ? invLists : null, open = L ? L.invites.filter((x) => x && x.state === 'open') : [], mine = open.filter((x) => x.mine);
+    const my = $('myInvites'); my.innerHTML = ''; my.hidden = !mine.length;
+    if (mine.length) { const h = document.createElement('h4'); h.className = 'invh'; h.textContent = 'Your open invites'; my.appendChild(h); mine.forEach((x) => invRow(x, my)); }
+    const a = $('admInvList'), jn = $('admJoinList'); a.innerHTML = ''; jn.innerHTML = '';
+    if (!L || !L.joined) return; // (the Admin key's answer only)
+    if (open.length) open.forEach((x) => invRow(x, a)); else invNone(a, 'No open invites.');
+    if (!L.joined.length) invNone(jn, `Nobody joined in the last ${L.days} days.`);
+    L.joined.forEach((x) => { const d = document.createElement('div'), t = document.createElement('span'); d.className = 'invrow'; t.textContent = [s100(x.name, 100) || 'Someone', s100(x.company, 100), x.mine ? 'invited by you' : x.by ? `invited by ${s100(x.by, 80)}` : ''].filter(Boolean).join(' · '); d.appendChild(t); jn.appendChild(d); });
+  }
+  /** The joining phone: whom it joins and who invited it, before any form. false: "This isn't my company" (nothing saved). */
+  async function inviteWelcome(got) {
+    const one = !got.any && got.cos.length === 1;
+    let name = ''; if (!one) { try { const p = await unpackShare(got.list); name = p && p.kind === 'PCT' ? s100(JSON.parse(p.obj.b).name) : ''; } catch (e) { name = ''; } }
+    const line = [got.by ? `Invited by ${got.by}` : '', got.until ? `${got.by ? 'works' : 'Works'} until ${dayText(got.until)}` : ''].filter(Boolean).join(' · ');
+    const v = await ask('Welcome to G-eSAA', `You’re joining ${one ? got.cos[0] : name || 'your company’s list'}${line ? `\n${line}` : ''}`, [{ label: 'This isn’t my company', value: 'no' }, { label: 'Continue', value: 'go', primary: true }]);
+    LOG.info('invite.welcome', { v: v || 'none', one });
+    if (v === 'go') return true;
+    if (v === 'no') await ask('Not joined', 'Ask the person who invited you for the right invite.', [{ label: 'OK', value: true, primary: true }]);
+    return false;
   }
   /* ---- v2.42.7: Settings → User credits (the admin phone with the sheet's Admin key): the online sheet's Credits tab; add credits,
      set a balance, make a user unlimited (always or until a date) or limited again. The user's phone sees it at its next sync. ---- */
@@ -22302,6 +22425,7 @@
   /** v2.42: Settings → Invite a vendor: one vendor (its users join it), or several / any vendor (the new user chooses theirs the first
       time; then it is fixed). The admin company is not offered here: admin staff have their own invite. The key comes from the sheet. */
   $('inviteVendor').addEventListener('click', () => guard(async () => {
+    if (sheetV10()) { openInvite(true, 'any'); return; } // (beta 7.59, invites) Invite people, Any vendor chosen
     const V = vendorCos();
     if (!V.length) { toast('No vendor companies on the list yet: add them to the online sheet (Companies tab), then Sync', 5000); return; }
     if (!S.onlineAdminKey) { await ask('Admin key needed', 'A vendor invite takes the company\u2019s key from the online sheet. Enter the sheet\u2019s Admin key once on this phone: Admin settings › Setup → Online Google Sheet → Admin key, then Send to all phones.', [{ label: 'OK', value: true, primary: true }]); return; }
@@ -22317,6 +22441,7 @@
   }, 'No invite'));
   /** v2.42: Settings → Invite admin staff: an invite to the admin company only (its own invite, apart from the vendors'). */
   $('inviteAdminStaff').addEventListener('click', () => guard(async () => {
+    if (sheetV10()) { openInvite(true, 'staff'); return; } // (beta 7.59, invites) Invite people, Admin staff chosen
     let cos = adminCos();
     if (!cos.length) { toast('No admin company set: Admin settings › People and invites → Admin company', 5000); return; }
     if (cos.length > 1) { const p = await pickMany('Invite admin staff', 'Which admin company?', cos); if (p == null) return; if (p.length) cos = p; }
@@ -22361,6 +22486,7 @@
   let lastQrText = ''; // the text of the QR code on screen (read by the tests)
   async function showQr(title, note, text) {
     const making = qrMaking && !$('qrShow').hidden; qrMaking = false; // v2.43 beta 2.1: the screen opened at the tap, while the code was made
+    qrInv = null; $('qrInvInfo').hidden = true; $('qrStop').hidden = true; $('qrImg').classList.remove('qrstop'); // ((beta 7.59, invites) set again by an invite)
     lastQrText = text;
     $('qrTitle').textContent = title; $('qrText').textContent = note || '';
     $('qrLinkBtn').hidden = !(qrLink && (text === qrLink || (qrAlt && text === qrAlt.short))); $('qrLinkBtn').textContent = /[#&](c[ki]|co|cos|iv|i)=/.test(text) ? 'Send the invite link' : 'Send the join link';
@@ -22745,7 +22871,7 @@
   async function cloudRequest(src, init, q, ms) { // (v2.43 beta 2: ms, a longer wait for the mailbox's 2 MB pieces)
     const u = new URL(src.url);
     if (q && q.probe) { u.searchParams.set('probe', '1'); u.searchParams.set('v', APP_VER); } // only asks whether the sheet uses company keys
-    else if (q && (q.inv || q.mvc)) { u.searchParams.set(q.inv ? 'inv' : 'mvc', q.inv || q.mvc); u.searchParams.set('v', APP_VER); } // v2.42.6: a short invite or move link (its code only)
+    else if (q && (q.inv || q.mvc)) { u.searchParams.set(q.inv ? 'inv' : 'mvc', q.inv || q.mvc); u.searchParams.set('v', APP_VER); if (q.inv) u.searchParams.set('ix', '1'); } // ((beta 7.59) ix: its maker's name, its end, how many joined) // v2.42.6: a short invite or move link (its code only)
     else if (q && q.credits) { u.searchParams.set('key', src.key || ''); u.searchParams.set('v', APP_VER); u.searchParams.set('company', ''); u.searchParams.set('akey', S.onlineAdminKey || ''); u.searchParams.set('credits', '1'); } // v2.42.7: User credits (Admin key)
     else if (q && q.join) { u.searchParams.set('key', src.key || ''); u.searchParams.set('v', APP_VER); u.searchParams.set('company', ''); } // a short join code: the list only
     else if (q) { u.searchParams.set('key', src.key || ''); u.searchParams.set('v', APP_VER); u.searchParams.set('company', ''); u.searchParams.set('ckey', q.ckey); }
@@ -23671,6 +23797,8 @@
     const bd = $('admin').querySelector('.body'); if (bd) bd.scrollTop = 0;
     admBarRender();
     if (admPg) LOG.info('admin.page', admPg);
+    if (admPg === 'people' || admPg === 'all') invRefresh(true); // (beta 7.59, invites) open invites, who joined
+    { const c = S.cloud && S.cloud.src === sheetUrl() ? S.cloud : null; $('admKeysBox').hidden = !c; $('admKeysInfo').textContent = c && c.strict ? 'This sheet uses company keys: each company only sees its own tasks.' : 'This sheet doesn\u2019t use company keys.'; } // (beta 7.59, invites) Setup › Company keys
   }
   document.querySelectorAll('#admHome [data-admpg]').forEach((b) => b.addEventListener('click', () => admShow(b.dataset.admpg)));
   $('admAll').addEventListener('click', () => admShow('all'));
@@ -24006,7 +24134,7 @@
     if (viaSheet) { // v2.28: the online sheet carries the list: no join QR code after Save; invites are made per company
       const go = await ask(`Version ${S.team.rev} saved`, `Phones that joined get it from the online sheet by themselves.${admDraft.newPin ? ' Admins must enter the new PIN after taking it.' : ''}\n\nTo add users, make an invite for their company: Settings → company list → Invite a vendor (admin staff: Invite admin staff)${pol().owner ? ', or Admin settings › Setup → Invite a company\u2019s users (company keys)' : ''}.`,
         [{ label: 'OK', value: false }, { label: 'Make an invite', value: true, primary: true }]);
-      if (go) $(!$('inviteVendor').hidden ? 'inviteVendor' : 'teamShare').click(); // v2.42
+      if (go) (sheetV10() && isAdmin() ? openInvite(true) : $(!$('inviteVendor').hidden ? 'inviteVendor' : 'teamShare').click()); // v2.42
       return;
     }
     showTeamQr(`Version ${S.team.rev} saved. Send the join link or show this QR code to each user (admin staff: Share list with only your admin company ticked, so that their invite carries the admin key).${S.team.src && !S.onlineAdminKey ? ' Enter the sheet’s Admin key (Online Google Sheet) so phones update by themselves.' : ''}${admDraft.newPin ? ' Admins must enter the new PIN after taking it.' : ''}`);
@@ -24104,13 +24232,14 @@
       LOG.warn('link.short.fail', { kind, err: String(e || 'answer').slice(0, 60) });
       toast(e === 'key' || e === 'action' ? 'The online sheet cannot read this short link (its script is older than v2.42.6): ask your admin to update it, or for a new link.'
         : mvK ? (e === 'move' ? 'This move link was used already, or is older than 6 hours: make a new one on the old phone (Settings → Move to another phone).' : `Your details could not be downloaded${e ? ` (${e})` : ''}. Try again, or make a new link on the old phone.`)
-          : e === 'expired' ? 'This invite has expired: ask your admin for a new one.' : e === 'closed' || e === 'used' ? 'This invite was closed by the admin: ask for a new one.' : e === 'invite' ? 'The online sheet does not know this invite: ask for a new one.'
+          : e === 'expired' ? `This invite ended${j.until ? ` on ${dayText(j.until)}` : ''}. Ask for a new one.` : e === 'closed' ? 'This invite was stopped. Ask for a new one.' : e === 'used' ? `This invite has been used by ${+j.max || 50} people. Ask for a new one.` : e === 'invite' ? 'The online sheet does not know this invite: ask for a new one.'
             : `The invite could not be downloaded${e ? ` (${e})` : ''}. Try again, or ask for a new invite.`, 7000);
       return null;
     }
     LOG.info('link.short', { kind });
     return { url, fp, list: typeof j.list === 'string' ? j.list : '', mv: mvK ? j.mv : '', any: !!j.any, cos: Array.isArray(j.cos) ? j.cos.map((c) => s100(c)).filter(Boolean).slice(0, 50) : [],
-      ...(j.role === 'coord' || j.role === 'fp' ? { role: j.role, tc: s100(j.tc, 120).toLowerCase(), tcName: s100(j.tcName, 80) } : {}) }; // (beta 7.24, team setup) a Coordinator or Field partner link (sheet v2.43.8)
+      ...(j.role === 'coord' || j.role === 'fp' ? { role: j.role, tc: s100(j.tc, 120).toLowerCase(), tcName: s100(j.tcName, 80) } : {}), // (beta 7.24, team setup) a Coordinator or Field partner link (sheet v2.43.8)
+      ...(!mvK && typeof j.joined === 'number' ? { v10: true, by: s100(j.by, 80), until: s100(j.until, 30), joined: Math.max(0, j.joined | 0), max: Math.max(0, +j.max || 0) } : {}) }; // (beta 7.59, invites) script v2.43.10
   }
   /** A newer version of this phone's list, read from the sheet, is taken when it is signed with the admin PIN. */
   async function applySheetList(text) {
@@ -26517,7 +26646,7 @@
     const b = ev.target instanceof Element ? ev.target.closest('button') : null; if (!b || !(b.id in QR_BTNS)) return;
     if (b.getAttribute('aria-busy') === 'true') { ev.stopImmediatePropagation(); ev.preventDefault(); return; }
     const html = b.innerHTML; b.setAttribute('aria-busy', 'true'); b.classList.add('qrbusy'); b.innerHTML = '<span class="mbxspin"></span>Making the QR…';
-    if (QR_BTNS[b.id] && navigator.onLine !== false) qrBegin(QR_BTNS[b.id]); // the QR screen opens at once, saying what it waits for
+    if (QR_BTNS[b.id] && navigator.onLine !== false && !(b.id === 'inviteBtn' && invNew())) qrBegin(QR_BTNS[b.id]); // ((beta 7.59) not before the Invite screen) // the QR screen opens at once, saying what it waits for
     setTimeout(() => { Promise.resolve(lastGuard).catch(() => {}).finally(() => { b.innerHTML = html; b.removeAttribute('aria-busy'); b.classList.remove('qrbusy'); qrEnd(); }); }, 0);
   }, true);
   /* ---- beta 2.1: the Projects pane's width: drag its edge (or the arrow keys); double-click goes back to 292 px ---- */
@@ -29295,7 +29424,7 @@
   }
   function ppxRefresh() { if (!$('photoPane').hidden) { if (ppxFor === S.project && deskOn()) ppxOpen(); else ppxClose(); } }
   $('photosBtn').addEventListener('click', () => ($('photoPane').hidden ? ppxOpen() : ppxClose())); $('ppxClose').addEventListener('click', ppxClose);
-  window.__polecam = { admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, /* ((beta 7.59, admin) tests: Admin home and its pages) */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
+  window.__polecam = { admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
     /* v2.42.17 */ edTab: (k, f) => goEdTab(k, f), edTabs: () => edTabList(), edCur: () => (edTabsOn() ? edTab : ''), edMissing: () => edMissing().map((x) => `${x.req ? '!' : ''}${x.tab}:${x.k}`), edShow: (sel) => { const el = document.querySelector(sel), g = el && el.closest('#editor .edbody>[data-pane]'); if (g && edTabsOn()) goEdTab(g.dataset.pane); return !!g; }, /* v2.42.16 */ boqTable: () => boqTable(projPoints(), null), routeStats: () => { const R = routeModel(); updateRouteBar(R); return $('rbStats').textContent; }, get points() { return points; }, get S() { return S; }, drwSeq: () => (drw ? { n: drw.seq.size, max: Math.max(0, ...drw.seq.values()) } : null), get map() { return map; }, get pinMap() { return pinMap; }, get drw() { return drw; }, planRoads, get lastQr() { return lastQrText; }, get lastQrLink() { return qrLink; }, get lastQrFull() { return qrAlt ? qrAlt.full : qrLink; }, shortJoin, linkFromNative, openEditor, addEdPhoto, exportPhoto, showExport: (sel) => showExport(String(sel).replace(/^#/, '')), tilesFor, vicinityJpeg, vicinityFromRoads, closeDb: async () => (await idb()).close(), nativeWrite, grabGuideCrop, prepForOcr, ocrRun,
     packShare, unpackShare, importTeamText, readIdFrom, stackToLine, readStrip, checkQuality, makeStoredImages, poleTypes, LOG, selfTest, logReport,
     surveyQty, buildPmtiles, pmTileId, areaTiles, regionAt, regionSuggest, pmBuildUrls, PackSource, /* every pack at once */ packPicture, vicinityFromPack, roadsFromRoadPacks, adminFromRoadPacks, shownPacks, routeAdvice: () => routeAdvice(routeModel()), /* 2.44.7 */ risers: () => { routeModel(); return [...(riserAutoIds || [])]; }, renderPoles, persist, cloudSync: (f) => cloudSync(f), renderSig, // v2.42.12

@@ -1043,6 +1043,7 @@ body.kb .sheet{bottom:var(--kb,0px)}
 #qrShow.big{padding:6px}#qrShow.big .panel{width:min(680px,100%);padding:10px;gap:8px}#qrShow.big #qrText{display:none}#qrShow.big #qrImg{padding:6px}#qrShow.big #qrImg svg{max-width:min(640px,78vh)}#qrShow .qrbtns{display:flex;gap:8px;flex-wrap:wrap}#qrShow .qrbtns .btn{flex:1 1 auto}
 .permf .chip:disabled{opacity:.55;cursor:not-allowed}.permf .capl{width:100%;color:var(--muted);font-size:calc(12px * var(--fs))}.permu > .row{margin-top:6px;gap:6px}
 .admusers{display:flex;flex-direction:column;gap:4px}.admusers div{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--bg)}.admusers b{font-size:calc(14px * var(--fs))}.admusers span{font-size:calc(12.5px * var(--fs));color:var(--muted)}
+/* (beta 7.59, invites) the Invite screen, open invites, who joined */.invh{margin:4px 0 0;font-size:calc(12px * var(--fs));font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}.invlist{display:flex;flex-direction:column;gap:6px}.invrow{display:flex;align-items:center;gap:8px}.invrow>span{flex:1;min-width:0;overflow-wrap:anywhere;font-size:calc(13.5px * var(--fs))}#invBox .panel{display:flex;flex-direction:column;gap:10px}#qrImg.qrstop{opacity:.15;filter:grayscale(1)}
 /* (beta 7.59, admin) Settings › Your company; Admin home, its pages, the Send to all phones bar */#coCard{display:flex;flex-direction:column;gap:8px}#coCard .coname{font-size:calc(17px * var(--fs));overflow-wrap:anywhere}#coCard .hint{margin:0}#coCard .comore{align-self:flex-start;min-height:44px;padding:0 2px}#admin .group.pgoff{display:none!important}#admin.admpg .group>h3.afold{cursor:default}#admin.admpg .group>h3.afold::after{display:none}#admHome{display:flex;flex-direction:column;gap:10px}#admHome .admhomesub{margin:0}.rowbtn .t span.admrare{font-style:italic;white-space:normal}#admHome .admall{align-self:flex-start;min-height:44px;padding:0 2px}#admBar{display:flex;flex-direction:column;gap:6px}#admBar .admbarrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}#admBar .admbart{flex:1 1 140px;font-weight:600;font-size:calc(13.5px * var(--fs))}#admBar #admRev{margin:0}#admin.admpg #admBar{position:sticky;bottom:calc(-24px - env(safe-area-inset-bottom,0px));z-index:5;background:var(--surface);border-top:1px solid var(--line);margin:auto -16px calc(-24px - env(safe-area-inset-bottom,0px));padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));box-shadow:0 -4px 12px rgba(0,0,0,.08)}#admin .group.shut>:not(h3){display:none!important}#admin .group>h3.afold{cursor:pointer;display:flex;align-items:center;gap:8px}#admin .group>h3.afold::after{content:'▾';margin-left:auto;color:var(--muted)}#admin .group.shut>h3.afold::after{content:'▸'}
 .xmulti{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 12px;display:flex;flex-direction:column;gap:4px}.xmulti>.lbl{font-size:calc(12px * var(--fs));font-weight:700;color:var(--muted);letter-spacing:.04em}
 .attrow{display:flex;flex-direction:column;gap:6px;margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:12px}.attrow[hidden]{display:none}
@@ -3836,8 +3837,10 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <!-- (beta 7.59) People and invites: the invites (Invite a vendor, Invite admin staff, moved here from Settings) -->
       <div class="group" id="admPeopleBox" data-admpg="people">
         <h3>Invites</h3>
-        <p class="hint" style="margin:0" id="admPeopleInfo">An invite is a QR code or a link for one company. Who joins with it is listed in the online sheet's Invite log.</p>
-        <div class="row"><button class="btn sm primary" id="inviteVendor" type="button" hidden>Invite a vendor</button><button class="btn sm" id="inviteAdminStaff" type="button" hidden>Invite admin staff</button></div>
+        <p class="hint" style="margin:0" id="admPeopleInfo">An invite is a QR code or a link for one company, for 1, 7 or 30 days. You can stop it sooner.</p>
+        <div class="row"><button class="btn sm primary" id="invPeople" type="button" hidden>Invite people</button><button class="btn sm primary" id="inviteVendor" type="button" hidden>Invite a vendor</button><button class="btn sm" id="inviteAdminStaff" type="button" hidden>Invite admin staff</button></div>
+        <p class="hint" style="margin:0" id="admInvOld" hidden>Update the online sheet's script to v2.43.10 to see who joined and to stop invites here.</p>
+        <div id="admInvLists" hidden><h4 class="invh">Open invites</h4><div class="invlist" id="admInvList"></div><h4 class="invh">Joined lately</h4><div class="invlist" id="admJoinList"></div></div>
       </div>
       <div class="group" data-admpg="people">
         <h3>Companies and vendors</h3>
@@ -3867,11 +3870,15 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <div id="admPermList" class="permlist" role="list" aria-label="Users and what they may do"></div>
         <p class="hint" id="admPermInfo" style="margin:0"></p>
       </div>
-      <div class="group" id="admInvBox" data-admpg="setup">
+      <div class="group" id="admInvBox" data-admpg="setup" hidden><!-- (beta 7.59, invites) retired: one kind of invite (People and invites); kept, hidden -->
         <h3>Invite a company's users (company keys)</h3>
         <p class="hint" style="margin:0">Where the online sheet uses company keys, users never see or type a key: they join only with an <b>invite QR code or link</b>. Copy one company's key from the sheet's <b>CompanyKeys</b> tab, paste it here and tap <b>Make the invite</b>, then show the QR code or send the link to the first user of that company. That user then invites coworkers (Settings → Invite a coworker). The key is not shown again, and is hidden in the link. <b>Easier (v2.42): Settings → Invite a vendor</b> takes the key from the online sheet by itself.</p>
         <div class="row" style="flex-wrap:nowrap"><input type="password" id="admInvKey" autocomplete="new-password" autocapitalize="characters" spellcheck="false" placeholder="Paste the company key (hidden)" aria-label="Company key from the CompanyKeys tab" style="flex:1"><button class="btn" id="admInvMake" type="button">Make the invite</button></div>
         <p class="hint" id="admInvInfo" style="margin:0"></p>
+      </div>
+      <div class="group" id="admKeysBox" data-admpg="setup" hidden>
+        <h3>Company keys</h3>
+        <p class="hint" style="margin:0" id="admKeysInfo"></p>
       </div>
       <div class="group" data-admpg="look">
         <h3>Logos: Deficiency List form, reports and CEF plans</h3>
@@ -4018,14 +4025,26 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <div class="siteinfo" id="siteInfoList"></div>
   <div class="row"><button class="btn grow" id="siteInfoAll" type="button">Copy all</button><button class="btn primary grow" id="siteInfoClose" type="button">Done</button></div>
 </div></div>
+<!-- (beta 7.59, invites) the Invite screen: whom (an admin: a company, Admin staff or Any vendor; a user: their own company), for how long -->
+<div class="overlay" id="invBox" hidden><div class="panel">
+  <h3 id="invTitle">Invite a coworker</h3>
+  <p class="hint" id="invOwn" style="margin:0"></p>
+  <div id="invWhoBox" hidden><h4 class="invh">Join which company?</h4><div class="chips" id="invCos" role="group" aria-label="Join which company?"></div></div>
+  <h4 class="invh">Works for</h4>
+  <div class="chips" id="invDays" role="group" aria-label="Works for"><button class="chip" type="button" data-d="1">1 day</button><button class="chip" type="button" data-d="7" aria-pressed="true">7 days</button><button class="chip" type="button" data-d="30">30 days</button></div>
+  <p class="hint" id="invEnds" style="margin:0"></p>
+  <div class="row"><button class="btn grow" id="invCancel" type="button">Cancel</button><button class="btn primary grow" id="invMake" type="button">Make the invite</button></div>
+</div></div>
 <div class="overlay" id="qrShow" hidden><div class="panel">
   <h3 id="qrTitle">Company list</h3>
   <p class="hint" id="qrText"></p>
   <div id="qrImg"></div>
   <p class="qrstate" id="qrState" hidden></p>
+  <p class="hint" id="qrInvInfo" style="margin:0" hidden></p><!-- (beta 7.59, invites) Works until <date> · <n> joined so far -->
   <button class="btn sm" id="qrFull" type="button" hidden>Show the full code (joins without internet)</button>
   <button class="btn primary" id="qrLinkBtn" type="button" hidden>Send the join link</button>
   <div class="qrbtns" id="qrMore" hidden><button class="btn sm" id="qrCopyBtn" type="button">Copy the link</button><button class="btn sm" id="qrBigBtn" type="button" aria-pressed="false">Bigger QR code</button></div><!-- (beta 7.26, team and QR) -->
+  <button class="btn danger" id="qrStop" type="button" hidden>Stop this invite</button>
   <div class="row"><button class="btn grow" id="qrClose" type="button">Done</button></div>
 </div></div>
 <div id="qrScan" hidden>
