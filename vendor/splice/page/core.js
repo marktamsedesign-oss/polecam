@@ -162,7 +162,7 @@
       /* (stage 34, item 106) words moved by hand (opt.words): every other word on that drawing noted too, put back if the move would shift it */
       var wd = opt.words && v === ST.view ? /^(lbl|tag):/ : null; /* (an element's words: a cable's and its fibers' words lie along their stretch as it runs) */
       var E0 = ST.E[v] || {}, c = {}; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k) || ((/^lbl:/.test(k) || (v === 'det' && /^(clbl|len):/.test(k))) && E0[k] && (E0[k].dx || E0[k].dy)) || (wd && wd.test(k))) c[k] = [(e.box[0] + e.box[2]) / 2, (e.box[1] + e.box[3]) / 2]; });
-      Object.keys(E0).forEach(function (k) { var b = /^lbl:[^:]+$/.test(k) && E0[k] && (E0[k].dx || E0[k].dy) ? boxK(k, v) : null; if (b) c[k] = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; }); /* ([E56] an older project's words moved as a whole) */
+      Object.keys(E0).forEach(function (k) { var b = /^lbl:(off:)?[^:]+$/.test(k) && E0[k] && (E0[k].dx || E0[k].dy) ? boxK(k, v) : null; if (b) c[k] = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; }); /* ([E56] an older project's words moved as a whole; (beta 7.59) an end off the map's too, lbl:off:<pole>) */
       var ov = {}, sb = []; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k)) sb.push([k, e.box]); }); /* (the boxes on each other before the change: left as they are) */
       sb.forEach(function (a, i) { sb.slice(i + 1).forEach(function (b) { if (a[1][0] < b[1][2] && a[1][2] > b[1][0] && a[1][1] < b[1][3] && a[1][3] > b[1][1]) ov[a[0] + '|' + b[0]] = ov[b[0] + '|' + a[0]] = 1; }); });
       var nc = {}; O.boxes.forEach(function (e, k) { if (/^note:/.test(k)) nc[k] = [e.box[0], e.box[3]]; }); /* ((beta 7.57, E15) each text box's top left corner) */

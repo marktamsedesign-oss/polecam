@@ -78,3 +78,4 @@ invite-one-kind.spec.cjs
 sheet-lists.spec.cjs
 recently-deleted.spec.cjs
 splice-company-logo-in-title-block.spec.cjs
+splice-odf-name-picked-alone.spec.cjs

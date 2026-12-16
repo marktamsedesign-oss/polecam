@@ -1202,7 +1202,7 @@
     else if (kind === 'spl') { if (a.length === 3) { o.id = a[0]; o.cab = a[1]; o.f = +a[2]; } }
     else if (kind === 'tag') { o.id = a[0]; if (a.length > 1) o.pc = a.slice(1).join('|'); } /* (beta 7.57, E19: tag:<point>|<the leg's other end>) */
     else if (kind === 'port') { const j = r.lastIndexOf(':'); o.id = j < 0 ? r : r.slice(0, j); if (j >= 0) o.f = +r.slice(j + 1); }
-    else if (kind === 'lbl') { const j = r.lastIndexOf(':'), pc = j < 0 ? '' : r.slice(j + 1); if (j >= 0 && /^(n|r|x|pn|[cu].*)$/.test(pc) && r.slice(0, j) !== 'off') { o.id = r.slice(0, j); o.pc = pc; } else o.id = r; } /* (lbl:off:<pole>: a point off the map, its words one part) */
+    else if (kind === 'lbl') { const j = r.lastIndexOf(':'), pc = j < 0 ? '' : r.slice(j + 1); if (j >= 0 && /^(n|r|x|pn|[cu].*)$/.test(pc) && r.slice(0, j) !== 'off') { o.id = r.slice(0, j); o.pc = pc; } else o.id = r; } /* (lbl:off:<pole>: a point off the map, its words' group; (beta 7.59) its pieces lbl:off:<pole>:n, :r, :c.<far end>, as every point's) */
     else if (kind === 'sym' || kind === 'note' || kind === 'frm') o.id = r;
     return o;
   }
@@ -3842,7 +3842,9 @@
      line a cable's fibers' words at a point are a line per connection (fib:<key>|<id>|<where they go>; x: the rest). The whole (lbl:<id>,
      fib:<key>|<id>) is the pieces'
      group (q.grp): an edit of it (an older project's, or the words typed in Edit details) acts on every piece, about the group's middle,
-     before the piece's own edit. */
+     before the piece's own edit. (Beta 7.59, the owner, 16 Dec: "1 selection is detach to other text details while the other one selected
+     both") an end off the map (an existing FDU at a cable's far end, NOT NAMED YET: off:<pole>) has its pieces too, as every ODF: its words
+     were one part (lbl:off:<pole>), the name picked and moved with its details; an edit saved on that key acts on its group as before. */
   const SHEET_PARTS = { legend: 1, conn: 1, title: 1 };
   function partOf(p, view) {
     if (p.part) return p.part;
@@ -3869,7 +3871,7 @@
   }
   function tagParts(prims, view) {
     prims.forEach(q => { if (q.part) return; let k = partOf(q, view); if (!k) return; const a = k.split(':');
-      if (a[0] === 'lbl' && a.length === 2) { q.grp = k; k += ':' + (q.pc || 'n'); } /* [E56] */
+      if (a[0] === 'lbl' && partParse(k, view).pc == null) { q.grp = k; k += ':' + (q.pc || 'n'); } /* [E56] ((beta 7.59) an end off the map's too, lbl:off:<pole>: its id holds a ":") */
       else if (view !== 'det' && a[0] === 'fib' && partParse(k, 'sld').pc == null) { q.grp = k; k += '|' + (q.pc || 'x'); }
       q.part = k; });
     return prims;
