@@ -4,6 +4,44 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.58 / 2.45.59 = main 2.45.59 (on beta 7.57 and main 2.45.58): the interface review's fixes
+
+The owner (15 Dec), with a brief of seven fixes from an interface review: "Execute this md file only after all are pushed to main and beta
+… push for beta and main after all test pass". Main takes the beta's files as they are, with its own `VERSION` (`git diff origin/beta` on
+main: the `VERSION` line only). Each change is in the README's "What changed" (8 entries and "Tests changed on purpose in 7.58", beta
+7.58 / 2.45.59) and in CLAUDE.md's "Interface review (7.58)".
+
+1. **Join your company first** (B1): the first use in two steps, the details' errors under each field.
+2. **Defects: the photo first, how serious it is** (B2): Note, Minor or Major chosen, never assumed.
+3. **Fixed without a photo needs a reason** (B3): `noPhotoReason`, kept with the item and shown at FAT.
+4. **Map buttons** (B4): Find on the top bar; Drawing only in As-Plan and As-Built.
+5. **The next step on the map strip** (B5): "Next: <step>", its button, Records.
+6. **New project** (B6): the task category as cards, errors under each field.
+7. **Text size and tap targets** (B7): Normal to start with; 13px text and 44px buttons on the field screens; the **Outdoor** look.
+8. Found on the way: `tests/globe.spec.cjs`'s import read the summary as soon as the Import box opened, which since 7.53 opens while the
+   file is read ("Reading…"); under load it read too soon. It now waits until the file is read (named in the README).
+
+Run before the push (16 Dec):
+the quick suite (`node --test --test-concurrency=3 tests/*.test.cjs tests/*.spec.cjs tests/regression/*.test.cjs
+tests/regression/*.spec.cjs`) on each fix's commit, so any fix can be taken alone: B1 965 of 968, B2 969 of 973, B3 974 of 977, B4 978
+of 982, B5 985 of 988, B6 991 of 994, B7 995 of 998 (about 39 min each; 3 skipped each: two screenshot tests and the private template).
+The one failure in B2 was `team-setup.spec` Scan QR from a picture (its 45 s wait under load; alone on B2 8 of 8); the one in B4 was the
+Globe test above (alone on B4 12 of 12; corrected after B7).
+The whole suite (`python3 tests/run_all.py`, 266 files) on the beta's copy: 228 files passed, 3328 of 3328 checks, none failed, 38
+skipped (the files that need private inputs; 211 min; a first run was cut short by a restart of the test machine after 5 files and run
+again from the start).
+The whole suite on main's copy (the same files with `VERSION` `polecam-v2.45.59`): 228 files passed, 3328 of 3328 checks, none failed,
+38 skipped (217 min).
+
+Changed on purpose but skipped here (they need private inputs), so not run: of the 43 Python tests 7.58 changed (B1's new organisation's
+box first; t2425a and t2427c's fixed without a photo; t24227a_v28's Records), `t234a_v24`, `t2356b_v24`, `t235a_v24`, `t235b_v24`, `t235c`,
+`t237a_v18`, `t239a_v18`, `t241a_v28`, `t241b_v28`, `t24210a_v23`, `t24212a_v28`, `t24212b`, `t24214a_v28`, `t24216a_v26`, `t24217a_v18`,
+`t24218a_v28`, `t2421a_v24`, `t24220b_v25`, `t24227a_v28`, `t2424a_v24`, `t2425a`, `t2428a`, `t2429a`, `t242a_v24`. The other 19 ran and passed.
+
+Still to run: those 38 files with the private inputs; the APK on two phones (first use by QR and by the invite link, the defect buttons
+one-handed, Fixed without a photo across a KMZ share and at FAT, Find and Drawing, the strip outdoors, New project on a small phone, Normal
+on a fresh install and an updated phone keeping its size, Outdoor in the sun); Firefox and Safari.
+
 ## Beta 7.57 / 2.45.58 = main 2.45.58 (on beta 7.56 and main 2.45.57): shared projects never merged, project folders, the template's fonts, the 14 Dec scan fixes and a regression suite that may not shrink
 
 The owner (14 Dec), two briefs: "Push to beta and main if all passed" (shared projects: Replace, Keep both or Cancel, no merge; project
