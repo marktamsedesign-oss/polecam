@@ -182,7 +182,7 @@ async def main():
         check('P7. + New opens the New project form', npv, npv)
         # Delete… from the pane (asks as in Projects)
         await pg.click('#ppRows .pp-row[data-name="RIVERSIDE_B"] .pp-more'); await W(pg, 150); await pg.click('#ppMenu button:text-is("Delete…")'); await W(pg, 500)
-        dq = await pg.evaluate("document.getElementById('askTitle').textContent"); await pg.click('#askBox button:text-is("Delete project")'); await W(pg, 1500)
+        dq = await pg.evaluate("document.getElementById('askTitle').textContent"); await pg.click('#askBox button:text-is("Delete")'); await pg.wait_for_function("() => !__polecam.S.projects.includes('RIVERSIDE_B')", timeout=30000); await W(pg, 800)  # ((beta 7.59, Recently deleted) on purpose: the button was "Delete project"; the project is kept in Recently deleted first, so it is gone a moment later)
         dl = await pg.evaluate(ROWS)
         check('P8. Delete… asks first, as in Projects; then the project is gone from the pane', dq == 'Delete “RIVERSIDE_B”?' and dl == ['SAMPLE_STREET_A', 'HILLTOP_C'], (dq, dl))
 

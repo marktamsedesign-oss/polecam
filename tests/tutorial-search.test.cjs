@@ -230,6 +230,8 @@ const LINES = [
   ['7.59', '!dropdown lists · !lists tab · copy these lists into the sheet · read the sheet now · did you mean · clamp sizes in the sheet', 'adm-lists', true],
   ['7.59', 'deficiency checklist in the sheet · inspection types in the sheet · extra pole prefixes in the sheet', 'adm-lists', true], // (the owner, 16 Dec: these three in the same Lists tab)
   ['7.59', '!lists from the online sheet · lists up to date · keeping the lists', 'sync'],
+  // (beta 7.59, B4) Recently deleted: Undo, Restore within 7 days, Empty now
+  ['7.59', '!recently deleted · !restore a deleted project · undo delete · empty now · removed for good · deleted by mistake', 'delete'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];

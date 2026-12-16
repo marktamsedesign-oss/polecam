@@ -76,3 +76,4 @@ characters-print-in-every-pdf.test.cjs
 admin-home.spec.cjs
 invite-one-kind.spec.cjs
 sheet-lists.spec.cjs
+recently-deleted.spec.cjs

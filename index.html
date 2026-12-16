@@ -239,6 +239,7 @@ body.hand-left #camBar #shutter{grid-area:1/1}body.hand-left #camBar #camNative{
 .btn{min-height:var(--tap);border-radius:var(--r);border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:0 16px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-align:center}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .btn.danger{color:var(--bad)}
+.btn.primary.danger{background:var(--bad);border-color:var(--bad);color:var(--on-c,#fff)} /* (beta 7.59) Delete, Remove for good */
 .btn.grow{flex:1}
 .btn.sm{min-height:38px;padding:0 12px;font-size:calc(13px * var(--fs));border-radius:10px}
 .btn:disabled{opacity:.5}
@@ -1252,6 +1253,10 @@ details.xmoret > .xtiles{padding:0 0 12px}
 .opt2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 
 /* toast + progress */
+/* (beta 7.59) Recently deleted: its rows, the bar with Undo after Delete */
+.binlist{display:flex;flex-direction:column}.binrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.binrow .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}.binrow .bn,.binrow .bw{font-size:calc(13px * var(--fs));color:var(--muted)}
+#binBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 92px);z-index:3100;display:flex;align-items:center;gap:14px;background:var(--ink);color:var(--bg);padding:8px 8px 8px 16px;border-radius:14px;max-width:calc(100% - 32px);box-shadow:var(--shadow);font-weight:600}
+#binBar[hidden]{display:none}#binBar span{overflow-wrap:anywhere}#binBar button{flex:none;background:none;border:0;color:var(--accent);font:inherit;font-weight:700;padding:8px 10px;min-height:40px;cursor:pointer;filter:brightness(1.4)}
 #toast{pointer-events:none;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 160px);z-index:3000;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-weight:600;max-width:calc(100% - 32px);text-align:center;box-shadow:var(--shadow)}
 body.visiting #toast{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 64px);border-radius:14px} /* keep the card's buttons free */
 body.routing #toast{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 100px);border-radius:14px} /* v2.42.21: the route bar's buttons and the map near it free */
@@ -2033,6 +2038,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <symbol id="i-draw" viewBox="0 0 24 24"><path d="M3 21h18M5 17l9.5-9.5 3 3L8 20H5v-3ZM14.5 7.5l2-2 3 3-2 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-find" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 15.5 5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.3 9.2a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.4-2.7 4.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.6" r="1.2" fill="currentColor"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
@@ -3439,7 +3445,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
             <label class="field">INSPECTION DATE<input type="date" id="mDate"></label>
           </div>
           <button class="btn danger" id="delProject">Delete this project…</button>
-          <div id="delProjConfirm" hidden style="display:flex;flex-direction:column;gap:10px"><p style="margin:0" id="delProjText"></p><div class="row"><button class="btn grow" id="delProjNo">Keep</button><button class="btn grow" id="delProjYes" style="background:var(--bad);border-color:var(--bad);color:var(--on-c,#fff)">Delete project</button></div></div>
+          <div id="delProjConfirm" hidden style="display:flex;flex-direction:column;gap:10px"><p style="margin:0" id="delProjText"></p><div class="row"><button class="btn grow" id="delProjNo">Keep</button><button class="btn grow" id="delProjYes" style="background:var(--bad);border-color:var(--bad);color:var(--on-c,#fff)">Delete</button></div></div>
         </div>
       </details>
     </section>
@@ -3452,6 +3458,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <div id="taskList" class="tasklist"></div>
       </div>
     </div>
+    <!-- (beta 7.59) Recently deleted: a deleted project for 7 days -->
+    <div class="rows" id="binRowBox" hidden><button class="rowbtn" id="binRow" type="button"><span class="ic"><svg><use href="#i-trash"/></svg></span><span class="t"><b id="binRowT">Recently deleted</b><span>Restore within 7 days</span></span><span class="chev"><svg><use href="#i-chev"/></svg></span></button></div>
     <div class="tmtools">
       <button class="btn" id="openShared" type="button" title="Projects from a colleague (.zip), a PAT or cleanup KMZ (.kmz), or a backup (.zip)">📂 Open shared projects</button>
       <button class="btn" id="bulkShareBtn" type="button" title="Several projects in one file, for a colleague of your company">📤 Share several projects</button>
@@ -3461,6 +3469,20 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   </div>
 </section>
 
+<!-- (beta 7.59) Recently deleted: each deleted project for 7 days, Restore; Empty now -->
+<section class="sheet" id="binSheet" hidden aria-labelledby="binTitle">
+  <header>
+    <button class="iconbtn" data-close aria-label="Back"><svg><use href="#i-back"/></svg></button>
+    <h2 id="binTitle">Recently deleted</h2>
+  </header>
+  <div class="body">
+    <p class="hint" id="binHint">Projects stay here for 7 days, then they're removed for good.</p>
+    <div id="binList" class="binlist"></div>
+    <p class="hint" id="binNone" hidden>Nothing deleted lately.</p>
+  </div>
+  <div class="foot"><button class="btn danger grow" id="binEmpty" type="button">Empty now</button></div>
+</section>
+<div id="binBar" hidden role="status"><span id="binBarText"></span><button type="button" id="binUndo">Undo</button></div>
 <!-- v2.21: several projects in one file -->
 <!-- v2.42.7: the admin phone manages the users' credits (the online sheet's Credits tab) -->
 <section class="sheet" id="credits" hidden aria-labelledby="crTitle">

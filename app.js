@@ -14759,7 +14759,7 @@
     return `${PURPOSE_LABEL[k]} · ${n} element${n === 1 ? '' : 's'} · ${open} open`;
   }
   function renderProjects() {
-    renderWorkflow();
+    renderWorkflow(); renderBinRow(); // ((beta 7.59) Recently deleted · N)
     const m = pmeta(), acc = isAcc(), cat = taskCat(), nrec = projPoints().length || (cefHooks.started ? cefHooks.started(S.project) : 0); // (v2.44: a CEF-Plan project: what is on its plan)
     $('noProjHint').hidden = !!S.project; $('wfBox').hidden = !S.project;
     $('bulkShareBtn').hidden = !allProjects().length;
@@ -15350,14 +15350,121 @@
   function shareMeta(name, U) { const { shares, recv, updates, team, chg, ...m } = pmeta(name); /* ((beta 7.57, no merge) always the whole project: its route, cables and existing cables as they are (until 7.56 only the changes left them out when unchanged)) */ delete m.folder; delete m.pfPath; /* ((beta 7.57, folders) its folder in the Projects list: this phone's own */ delete m.tplUse; delete m.logoUse; delete m.cefTplUse; /* ((beta 7.57, matching shares; E17) the template, logo and CEF template that came with it: named in the file (tpl), kept per phone */ delete m.dupOk; delete m.phPin; delete m.numPin; delete m.lblPin; delete m.cabPin; /* (Drawing photos; (beta 7.10, Drawing labels): the photos, numbers, pole details and cable labels placed by hand stay on this phone for now) */ delete m.planGrid; delete m.planRoads; /* ((beta 7.10, Plan kept) the grid kept with them and the plan's roads too) */ delete m.mvPin; delete m.mvStyle; delete m.mvKind; delete m.poleAt; /* ((beta 7.11, Drawing tools) the items turned and styled, the poles moved on the plan: on this phone too) */ delete m.mvText; delete m.mvOrder; delete m.drwNotes; delete m.mvHide; /* ((beta 7.12, Drawing edit) the texts edited, the draw order, the texts and photos added: on this phone, as the other Drawing edits) */ if (typeof m.notes !== 'string') delete m.notes; /* ((beta 7.16, Fixes) the remarks go to the team again (a text only), as before beta 7.12 */ delete m.tpl; /* ((beta 7.15, Client templates) the project's client template: on this phone in this beta) */ delete m.mvTurn; delete m.mvRec; /* ((beta 7.14, Changed by hand) its notes of what was changed by hand: the same) */ delete m.plLock; /* ((beta 7.21, fast edits) the places kept: on this phone, with its plan) */ delete m.autoOff; /* ((beta 7.22, automatic) Automatic On / Off: this phone's, as the Drawing's other state) */ delete m.drwAt; delete m.drwGone; delete m.look; delete m.lookSaid; delete m.lookOut; /* ((beta 7.29) its Plan style rides with the Drawing's too) */ /* ((beta 7.24, Drawing edits shared) all of these travel in points.json's drawing (drwPack), merged item by item; meta as before for the apps before it) */ delete m.rtaEd; /* ((beta 7.26, RTA plans editable) the plans' own Drawing edits: with the Drawing's too */ return m; } // (v2.42.20: + the fibers; beta 3.3: + who made them)
   /** Delete a project (any, not only the open one): always asked first. (stage 11, small) A completed one too, with no admin's approval (the
       owner: "remove the PIN requirement for deletion of completed sites. allow each user to delete as they needed."; from v2.22 it took an
-      approval code or the admin PIN). */
+      approval code or the admin PIN). (beta 7.59) It moves to Recently deleted for 7 days (binDelete). */
   async function deleteProject(name) {
     if (pointsLost) throw new Error('The records did not load from the phone\u2019s storage at start: close and reopen G-eSAA first'); // v2.42.4
-    const m = pmeta(name), n = points.filter((p) => p.project === name).length, acc = m.mode === 'acceptance';
-    const ok = await ask(`Delete “${name}”?`, `Its ${n} ${acc ? 'element' : 'record'}${n === 1 ? '' : 's'}, photos and offline maps are removed from this phone. Make a backup or share it first if you still need it. This can't be undone.`,
-      [{ label: 'Keep', value: false }, { label: 'Delete project', value: true, primary: true }]);
-    if (ok) await deleteProjectNow(name);
+    const ok = await ask(`Delete “${name}”?`, binText(name), [{ label: 'Keep', value: false }, { label: 'Delete', value: true, primary: true, danger: true }]);
+    if (ok) await binDelete(name);
   }
+  /* ================= (beta 7.59) Recently deleted =================
+     The owner's review (15 Dec): one wrong tap on Delete lost a day's survey. Delete keeps the project's whole-project file (bundleZip: the file Share and
+     backups use, with its records, photos, Drawing, Plan style, plan template, splicing details, CEF plans, the notes and photos on the plan and its KMZ
+     reference) in IndexedDB ('packs', BIN_PRE), with what is this phone's own about it (its folder, its share and update numbers, its team), before anything
+     is deleted; then deleteProjectNow as before (the offline map packs are the phone's, not the project's: Delete never touches them, so a restored
+     project has them as before; only an older version's per-project area entries, S.areas, go as before). For 7 days Undo (the bar, 6 s)
+     or Restore (Projects › Recently deleted) opens it through the path of a shared file (restoreMeta; a project of that name here: Replace / Keep both /
+     Cancel); Empty now, or 7 days, removes it for good. S.bin lists them (the file stays in IndexedDB only). */
+  const BIN_PRE = '~bin:', BIN_DAYS = 7, BIN_OWN = ['shares', 'recv', 'updates', 'team', 'chg', 'lookSaid']; // (BIN_OWN: what Replace also keeps, deleteProjectNow)
+  const binList = () => (Array.isArray(S.bin) ? S.bin.filter((x) => x && typeof x.k === 'string' && x.k.startsWith(BIN_PRE) && x.name) : []);
+  const binEnds = (x) => (Date.parse(x.deletedAt) || 0) + BIN_DAYS * 86400000;
+  const binShared = (m) => !!(m && (m.shares || m.recv || m.team));
+  /** What the question says (also in Project details). */
+  const binText = (name) => `It moves to Recently deleted for ${BIN_DAYS} days, then it's removed from this phone.${binShared(pmeta(name)) ? ' Teammates keep their own copy.' : ''}`;
+  /** Keeps the project in Recently deleted, then deletes it as before (with no room: asked whether to delete it for good). Returns whether it was deleted. */
+  async function binDelete(name) {
+    let kept = null;
+    try { kept = await binKeep(name); } catch (e) { LOG.warn('project.bin.keep.fail', errInfo(e)); kept = null; } finally { busy(false); }
+    if (!kept && !(await ask('Delete for good?', `There isn't room to keep “${name}” in Recently deleted. Delete it for good?`, [{ label: 'Keep', value: false }, { label: 'Delete for good', value: true, primary: true, danger: true }]))) return false;
+    await deleteProjectNow(name, { bin: !!kept });
+    if (kept) binBar(kept); renderBinRow();
+    return true;
+  }
+  /** The project's file and what is this phone's own about it, kept (its line in S.bin), or an error (nothing kept, nothing deleted). */
+  async function binKeep(name) {
+    const m = pmeta(name), recs = points.filter((p) => p.project === name).length, photos = projPhotos(name), ownLook = !!lookOf(name).own;
+    const zip = await bundleZip([name]); // (its file carries the Plan style its plans are made with: this phone's when it has none of its own (ownLook))
+    const info = { k: `${BIN_PRE}${uid()}`, name, kind: projKind(name), records: recs, photos, deletedAt: new Date().toISOString(), folder: m.folder || '', shared: binShared(m) };
+    await dbPut('packs', { ...info, own: JSON.parse(JSON.stringify(Object.fromEntries(BIN_OWN.filter((k) => m[k] !== undefined).map((k) => [k, m[k]])))), ownLook, zip }); // (resolves once IndexedDB has it: the transaction completed)
+    S.bin = [...binList(), info]; persist();
+    LOG.info('project.bin.keep', { kind: info.kind, records: recs, photos, kb: Math.round(zip.size / 1024) });
+    return info;
+  }
+  /** After Delete: "Deleted “<name>”" with Undo, 6 seconds. */
+  let binBarT = null;
+  function binBar(info) {
+    $('binBarText').textContent = `Deleted “${info.name}”`; $('binBar').dataset.k = info.k; $('binBar').hidden = false;
+    clearTimeout(binBarT); binBarT = setTimeout(() => { $('binBar').hidden = true; }, 6000);
+  }
+  $('binUndo').addEventListener('click', () => guard(async () => {
+    const k = $('binBar').dataset.k; $('binBar').hidden = true; clearTimeout(binBarT);
+    const x = binList().find((y) => y.k === k); if (x) await binRestore(x);
+  }, 'Not restored'));
+  /** Opens a kept project through the path of a shared file (restoreMeta); a project of that name here: 7.57's Replace / Keep both / Cancel. Then its copy goes. */
+  async function binRestore(x) {
+    if (pointsLost) throw new Error('The records did not load from the phone\u2019s storage at start: close and reopen G-eSAA first');
+    const rec = await dbGet('packs', x.k).catch(() => null);
+    if (!rec || !(rec.zip instanceof Blob)) { S.bin = binList().filter((y) => y.k !== x.k); persist(); renderBin(); renderBinRow(); throw new Error('its kept copy is no longer on this phone'); }
+    let z, b, meta;
+    busy('Reading file…');
+    try { const dec = (u) => new TextDecoder().decode(u); z = await zipReader(rec.zip); b = JSON.parse(dec(await z.get('bundle.json'))); meta = JSON.parse(dec(await z.get(b.projects[0].file))); } finally { busy(false); }
+    if (rec.ownLook === false && meta.drawing && meta.drawing.stores && meta.drawing.stores.look) { delete meta.drawing.stores.look; if (meta.drawing.at) delete meta.drawing.at.look; } // (it had no Plan style of its own: the file carries this phone's; it uses this phone's again, as before)
+    const name = meta.project || x.name; let mode = 'new';
+    if (!allProjects().includes(name) && S.meta && S.meta[name]) mode = 'replace'; // (only details left of a project of that name: they go, as restoreZip's Replace)
+    else if (allProjects().includes(name)) {
+      const H = fileHolds(meta, { who: 'Recently deleted', first: 'Recently deleted', company: '', at: x.deletedAt, by: b.exportedBy || {}, n: 0, tplHere: await tplHashHere(), cefHere: await cefHashHere(), has: (pid) => z.has(`photos/${pid}.jpg`) || z.has(`thumbs/${pid}.jpg`) });
+      mode = await openAsk(name, H, ''); if (!mode) return null;
+      if (mode === 'replace') await closeAll(); // (no screen of the project that is about to be replaced stays open)
+    }
+    let proj = null;
+    try { proj = await restoreMeta(z, meta, '', { quiet: true, mode, who: 'Recently deleted', shared: false }); } finally { busy(false); }
+    proj = proj || name;
+    if (S.meta && S.meta[proj]) { // what was this phone's own about it: back as it was (Replace: the one it replaces keeps its own; Keep both: a copy of its own)
+      const back = {}; if (mode === 'new') for (const [k, v] of Object.entries(rec.own || {})) if (BIN_OWN.includes(k) && S.meta[proj][k] === undefined) back[k] = v;
+      if (mode !== 'replace' && x.folder && (S.projFolders || []).some((f) => f && f.id === x.folder)) back.folder = x.folder; // (its folder when it is still there; else the top level)
+      if (Object.keys(back).length) { S.meta[proj] = { ...S.meta[proj], ...back }; if (back.folder) delete S.meta[proj].pfPath; }
+    }
+    await dbDel('packs', x.k).catch(() => {}); S.bin = binList().filter((y) => y.k !== x.k); persist();
+    LOG.info('project.bin.restore', { mode, kind: x.kind, records: meta.points.length });
+    renderPoles(); fitProject(); renderProjects(); renderBin();
+    toast(`Restored “${proj}”`, 3500);
+    return proj;
+  }
+  /** Each kept copy older than 7 days removed for good (at the start, and when Recently deleted opens), and a copy with no line in S.bin (a delete cut short). */
+  async function binSweep() {
+    const now = Date.now(), L = binList(), old = L.filter((x) => !(binEnds(x) > now));
+    for (const x of old) await dbDel('packs', x.k).catch(() => {});
+    if (old.length || L.length !== (Array.isArray(S.bin) ? S.bin.length : 0)) { S.bin = L.filter((x) => !old.includes(x)); persist(); }
+    if (old.length) LOG.info('project.bin.sweep', { removed: old.length, left: binList().length });
+    try {
+      const have = new Set(binList().map((x) => x.k)), stray = (await dbKeys('packs')).map(String).filter((k) => k.startsWith(BIN_PRE) && !have.has(k));
+      for (const k of stray) await dbDel('packs', k).catch(() => {}); if (stray.length) LOG.info('project.bin.stray', { removed: stray.length });
+    } catch (e) { /* at the next start */ }
+    renderBinRow(); if (!$('binSheet').hidden) renderBin();
+  }
+  /** Projects: "Recently deleted · N" at the end of the list, when there is one. */
+  function renderBinRow() { const n = binList().length; $('binRowBox').hidden = !n; $('binRowT').textContent = `Recently deleted · ${n}`; }
+  const binDay = (iso) => { const d = new Date(iso); if (isNaN(d)) return ''; const n = new Date(), y = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1); return d.toDateString() === n.toDateString() ? 'today' : d.toDateString() === y.toDateString() ? 'yesterday' : dateOnly(iso); };
+  /** Recently deleted: each project (its name, records, when deleted and when it is removed for good) with Restore; Empty now. */
+  function renderBin() {
+    const L = binList().slice().sort((a, b) => (a.deletedAt < b.deletedAt ? 1 : -1)), box = $('binList'); box.innerHTML = '';
+    L.forEach((x) => {
+      const r = document.createElement('div'), t = document.createElement('span'), nm = document.createElement('b'), n = document.createElement('span'), w = document.createElement('span'), b = document.createElement('button');
+      r.className = 'binrow'; r.dataset.k = x.k; t.className = 't'; nm.textContent = x.name; n.className = 'bn'; n.textContent = pl1(+x.records || 0, x.kind === 'survey' ? 'record' : 'element');
+      w.className = 'bw'; w.textContent = `Deleted ${binDay(x.deletedAt)} · removed for good on ${dateOnly(new Date(binEnds(x)).toISOString())}`; t.append(nm, n, w);
+      b.type = 'button'; b.className = 'btn sm'; b.textContent = 'Restore'; b.addEventListener('click', () => guard(() => binRestore(x), 'Not restored'));
+      r.append(t, b); box.appendChild(r);
+    });
+    $('binNone').hidden = !!L.length; $('binEmpty').disabled = !L.length;
+  }
+  $('binRow').addEventListener('click', () => { openSheet('binSheet'); renderBin(); binSweep().catch((e) => LOG.warn('project.bin.sweep', errInfo(e))); });
+  $('binEmpty').addEventListener('click', () => guard(async () => {
+    const L = binList(); if (!L.length) return;
+    if (!(await ask(`Remove ${L.length} project${L.length === 1 ? '' : 's'} for good?`, 'This frees the space now. It can\'t be undone.', [{ label: 'Cancel', value: false }, { label: 'Remove for good', value: true, primary: true, danger: true }]))) return;
+    for (const x of L) await dbDel('packs', x.k).catch(() => {});
+    S.bin = binList().filter((x) => !L.some((y) => y.k === x.k)); persist();
+    LOG.info('project.bin.empty', { removed: L.length });
+    renderBin(); renderBinRow(); toast('Removed for good', 2500);
+  }, 'Not removed'));
   /** (beta 7.57, no merge) o.replace: a project from a file takes its place (Replace). Everything of this phone's copy goes as in Delete, but its offline
       maps (they are of the place) and its place in the list; nothing is said or drawn (the file's project follows). What is this phone's own about it is
       handed back, to be kept: its share and update numbers, its team, its folder. */
@@ -15392,7 +15499,7 @@
     if (S.project === name) S.project = allProjects()[0] || '';
     persist();
     renderPoles(); drawAreas(); renderProjects();
-    toast(`Deleted "${name}"`);
+    if (!(o && o.bin)) toast(`Deleted "${name}"`); // ((beta 7.59) kept in Recently deleted: the bar with Undo says it)
     return null;
   }
   function openTask(name, o) {
@@ -15605,7 +15712,7 @@
   /** The lines of it: who sent it, when, the app that made it, then each thing it holds. */
   const holdsText = (H) => [
     H.backup ? 'From your backup' : `From ${H.who}${H.company ? ` · ${H.company}` : ''}`,
-    `${H.backup ? 'Made' : 'Shared'} ${fmtTime(H.at) || 'at an unknown time'}${H.n ? ` · update ${H.n}` : ''}`,
+    `${H.backup ? 'Made' : H.who === 'Recently deleted' ? 'Deleted' : 'Shared'} ${fmtTime(H.at) || 'at an unknown time'}${H.n ? ` · update ${H.n}` : ''}`, // ((beta 7.59) who 'Recently deleted': a project restored from Recently deleted)
     H.app ? `Made with G-eSAA ${H.app}` : 'Made with an older G-eSAA',
     '',
     `${STAGE_LABEL[H.kind] || H.kind} · ${pl1(H.records, H.acc ? 'element' : 'record')} · ${pl1(H.photos, 'photo')}`,
@@ -15947,14 +16054,14 @@
   }, 'Rename failed'));
   $('delProject').addEventListener('click', () => guard(async () => {
     // (stage 11, small) a completed project (any category) is deleted as any other: no admin's approval (v2.22 to beta 7.17 asked for one)
-    const n = projPoints().length, what = isAcc() ? 'element' : 'pole';
-    $('delProjText').textContent = `Delete "${S.project}" with its ${n} ${what}${n === 1 ? '' : 's'}, photos and offline maps? Make a backup first if you still need them. This can't be undone.`;
+    $('delProjText').textContent = `Delete “${S.project}”? ${binText(S.project)}`; // ((beta 7.59) as the card's Delete: Recently deleted)
     $('delProjConfirm').hidden = false; $('delProject').hidden = true;
   }, 'Not deleted'));
   $('delProjNo').addEventListener('click', () => { $('delProjConfirm').hidden = true; $('delProject').hidden = false; });
   $('delProjYes').addEventListener('click', () => guard(async () => {
     const name = S.project;
-    await deleteProjectNow(name); // v2.26: the same as Delete on the project card
+    if (pointsLost) throw new Error('The records did not load from the phone\u2019s storage at start: close and reopen G-eSAA first'); // ((beta 7.59) as the card's Delete)
+    await binDelete(name); // v2.26: the same as Delete on the project card ((beta 7.59) Recently deleted)
   }, 'Delete failed'));
 
   /* ================= export ================= */
@@ -22037,7 +22144,7 @@
     return new Promise((res) => {
       let mine = null, gbox = null; const done = (v) => { $('askBox').hidden = true; if (askEsc === mine) askEsc = null; res(v); };
       list.forEach((b) => {
-        const el = document.createElement('button'); el.type = 'button'; el.className = `btn grow${b.primary ? ' primary' : ''}`; el.textContent = b.label;
+        const el = document.createElement('button'); el.type = 'button'; el.className = `btn grow${b.primary ? ' primary' : ''}${b.danger ? ' danger' : ''}`; el.textContent = b.label; // ((beta 7.59, Recently deleted) b.danger: Delete, Remove for good)
         if (b.x) { el.className = 'btn askx'; el.textContent = '✕'; el.setAttribute('aria-label', b.label); el.title = b.label; } // (beta 4.6: Later as a quiet ✕ in the corner)
         else if (b.tile) { el.className = `btn tile${b.primary ? ' primary' : ''}`; el.textContent = b.caption || b.label; el.setAttribute('aria-label', b.label); el.title = b.label; if (b.sub) { const sm = document.createElement('small'); sm.textContent = b.sub; el.appendChild(sm); } } // (a second, smaller line)
         else if (b.pin) { // (beta 7.9, Add Pin) its symbol (the app's own SVG, symSvg), its name, a small line, NEW; in its group (b.group: the first of a group)
@@ -27565,6 +27672,7 @@
   (async () => {
     const tl = Date.now();
     try { points = await dbAll('points'); } catch (e) { pointsLost = true; LOG.error('start.loadPoints', errInfo(e)); toast('Storage unavailable: ' + e.message + '. Close and reopen G-eSAA before changing anything.', 9000); } // v2.42.4: pointsLost
+    setTimeout(() => binSweep().catch((e) => LOG.warn('project.bin.sweep', errInfo(e))), 0); // ((beta 7.59) Recently deleted: older than 7 days, removed for good)
     LOG.mark('app.start', { ver: VER_LABEL, beta: BETA, apk: NATIVE, chrome: (/Chrome\/([\d.]+)/.exec(navigator.userAgent) || [])[1], android: (/Android ([\d.]+)/.exec(navigator.userAgent) || [])[1], memoryGB: navigator.deviceMemory, cores: navigator.hardwareConcurrency, opfs: OPFS_OK, records: points.length, loadMs: Date.now() - tl, heapMB: memMB() });
     (async () => {
       const info = {};
@@ -29579,7 +29687,7 @@
   }
   function ppxRefresh() { if (!$('photoPane').hidden) { if (ppxFor === S.project && deskOn()) ppxOpen(); else ppxClose(); } }
   $('photosBtn').addEventListener('click', () => ($('photoPane').hidden ? ppxOpen() : ppxClose())); $('ppxClose').addEventListener('click', ppxClose);
-  window.__polecam = { admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
+  window.__polecam = { admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ bin: { list: () => binList(), sweep: () => binSweep() }, /* ((beta 7.59, Recently deleted) tests) */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
     /* v2.42.17 */ edTab: (k, f) => goEdTab(k, f), edTabs: () => edTabList(), edCur: () => (edTabsOn() ? edTab : ''), edMissing: () => edMissing().map((x) => `${x.req ? '!' : ''}${x.tab}:${x.k}`), edShow: (sel) => { const el = document.querySelector(sel), g = el && el.closest('#editor .edbody>[data-pane]'); if (g && edTabsOn()) goEdTab(g.dataset.pane); return !!g; }, /* v2.42.16 */ boqTable: () => boqTable(projPoints(), null), routeStats: () => { const R = routeModel(); updateRouteBar(R); return $('rbStats').textContent; }, get points() { return points; }, get S() { return S; }, drwSeq: () => (drw ? { n: drw.seq.size, max: Math.max(0, ...drw.seq.values()) } : null), get map() { return map; }, get pinMap() { return pinMap; }, get drw() { return drw; }, planRoads, get lastQr() { return lastQrText; }, get lastQrLink() { return qrLink; }, get lastQrFull() { return qrAlt ? qrAlt.full : qrLink; }, shortJoin, linkFromNative, openEditor, addEdPhoto, exportPhoto, showExport: (sel) => showExport(String(sel).replace(/^#/, '')), tilesFor, vicinityJpeg, vicinityFromRoads, closeDb: async () => (await idb()).close(), nativeWrite, grabGuideCrop, prepForOcr, ocrRun,
     packShare, unpackShare, importTeamText, readIdFrom, stackToLine, readStrip, checkQuality, makeStoredImages, poleTypes, LOG, selfTest, logReport,
     surveyQty, buildPmtiles, pmTileId, areaTiles, regionAt, regionSuggest, pmBuildUrls, PackSource, /* every pack at once */ packPicture, vicinityFromPack, roadsFromRoadPacks, adminFromRoadPacks, shownPacks, routeAdvice: () => routeAdvice(routeModel()), /* 2.44.7 */ risers: () => { routeModel(); return [...(riserAutoIds || [])]; }, renderPoles, persist, cloudSync: (f) => cloudSync(f), renderSig, // v2.42.12

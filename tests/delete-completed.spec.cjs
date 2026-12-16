@@ -1,9 +1,11 @@
 /* (stage 11, small) The owner: "remove the PIN requirement for deletion of completed sites. allow each user to delete as they needed."
    Run: node --test tests/delete-completed.spec.cjs (or python3 tests/run_all.py --only delete-completed).
    A user's phone of a made-up company list (an approval key in its policies; not the admin's phone), with completed projects:
-   - Delete on a completed survey's card (Projects › Completed): the usual question at once ("… This can't be undone."), no request code and
-     no admin PIN asked; Delete project removes it and its records. Keep keeps it.
-   - Delete this project… in Project details of the open completed PAT: the usual confirmation, then deleted; no approval asked.
+   - Delete on a completed survey's card (Projects › Completed): the usual question at once, no request code and no admin PIN asked; Delete
+     removes it and its records. Keep keeps it. ((beta 7.59, Recently deleted) changed on purpose: the question says "It moves to Recently deleted
+     for 7 days, then it's removed from this phone." and its button is Delete, no longer "… This can't be undone." and Delete project; the
+     project is kept in Recently deleted first, so it is gone a moment later: waited for.)
+   - Delete this project… in Project details of the open completed PAT: the usual confirmation (the same words), then deleted; no approval asked.
    - Undo complete of a completed survey still needs an admin's approval (not asked to change): the request code, its text names
      Administration › Approve a request; a wrong code: not reopened; the admin's 6-digit code (worked out here as the admin's phone does):
      Undo complete? › Undo reopens it.
@@ -93,12 +95,12 @@ test('a completed project is deleted from its card with the usual question only:
     assert.equal(await page.locator(del).count(), 1, 'the completed project\'s card has Delete');
     await page.click(del); await until(page, () => !document.getElementById('askBox').hidden, null, 10);
     let q = await askShown(page);
-    assert.equal(q.title, `Delete “${A}”?`); assert.match(q.text, /Its 2 records, photos and offline maps are removed from this phone\. .*This can't be undone\./);
-    assert.deepEqual(q.btns, ['Keep', 'Delete project']);
+    assert.equal(q.title, `Delete “${A}”?`); assert.equal(q.text, 'It moves to Recently deleted for 7 days, then it\'s removed from this phone.'); // ((beta 7.59, Recently deleted) on purpose: was "Its 2 records, photos and offline maps are removed … This can't be undone.")
+    assert.deepEqual(q.btns, ['Keep', 'Delete']); // ((beta 7.59) on purpose: was Delete project)
     assert.deepEqual(await page.evaluate(() => window.__pinAsked), [], 'no admin approval asked');
     await answer(page, 'Keep');
     assert.ok((await projects(page)).includes(A), 'Keep: kept');
-    await page.click(del); await answer(page, 'Delete project'); await page.waitForTimeout(600);
+    await page.click(del); await answer(page, 'Delete'); await until(page, (x) => !window.__polecam.S.projects.includes(x), A, 20); // ((beta 7.59) kept in Recently deleted first)
     assert.ok(!(await projects(page)).includes(A), 'deleted');
     assert.equal(await page.evaluate((A) => window.__polecam.points.filter((p) => p.project === A).length, A), 0, 'its records too');
     assert.deepEqual(await page.evaluate(() => window.__pinAsked), [], 'no admin approval asked');
@@ -115,8 +117,8 @@ test('Delete this project… of the open completed PAT (Project details): the us
     await page.evaluate(() => document.getElementById('delProject').click()); await page.waitForTimeout(400);
     assert.deepEqual(await page.evaluate(() => window.__pinAsked), [], 'no admin approval asked');
     assert.equal(await page.evaluate(() => document.getElementById('delProjConfirm').hidden), false, 'the confirmation shows at once');
-    assert.match(await page.evaluate(() => document.getElementById('delProjText').textContent), new RegExp(`^Delete "${P}" with its 1 element, photos and offline maps\\? .*This can't be undone\\.$`));
-    await page.evaluate(() => document.getElementById('delProjYes').click()); await page.waitForTimeout(800);
+    assert.equal(await page.evaluate(() => document.getElementById('delProjText').textContent), `Delete “${P}”? It moves to Recently deleted for 7 days, then it's removed from this phone.`); // ((beta 7.59, Recently deleted) on purpose: was "Delete "<name>" with its 1 element, photos and offline maps? … This can't be undone.")
+    await page.evaluate(() => document.getElementById('delProjYes').click()); await until(page, (x) => !window.__polecam.S.projects.includes(x), P, 20); // ((beta 7.59) kept in Recently deleted first)
     assert.ok(!(await projects(page)).includes(P), 'deleted');
     assert.equal(await page.evaluate((P) => window.__polecam.points.filter((p) => p.project === P).length, P), 0, 'its records too');
     assert.deepEqual(await page.evaluate(() => window.__pinAsked), []);
