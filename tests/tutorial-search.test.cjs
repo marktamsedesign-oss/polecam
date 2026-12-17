@@ -236,6 +236,11 @@ const LINES = [
   ['7.60', '!satellite close up · !tomtom close ups · gray tile on satellite · map data not yet available · satellite tomtom', 'satclose'],
   ['7.60', '!tomtom close ups paused · free use for today is used up', 'satclose'],
   ['7.60', '!tomtom key · !tomtom api key · my.tomtom.com · prepaid package', 'adm-tomtom', true],
+  // (beta 7.61, the owner's fix list of 17 Dec, groups D, E, F, G) the ODF set by the CEF plan; site moved; the riser closure on its pole record; Take its CEF plans only; the cable ID on the plan
+  ['7.61', '!odf set in the cef plan · odf size from the cef · fdu id from the cef', 'cef'],
+  ['7.61', '!site moved · !riser closure from the cef plan · closure on the riser pole record', 'cef'],
+  ['7.61', '!take its cef plans only · only the cef plans from a file', 'share cef'],
+  ['7.61', '!cable id on the plan · cable id in the kmz · cable id column', 'fibers splice'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];

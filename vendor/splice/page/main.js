@@ -13,6 +13,9 @@
     var sb = $('stageBadge'); sb.textContent = ST.set.stage === 'built' ? 'AS-BUILT' : 'AS-PLAN'; sb.setAttribute('data-stage', ST.set.stage);
     sb.title = ST.set.stage === 'built' ? 'As-Built: the project\'s purpose (the testing is asked)' : 'As-Plan: the project\'s purpose';
     var vo = $('viewOnly'); vo.hidden = !ST.viewOnly; if (ST.viewOnly) vo.textContent = 'View only: ' + C.viewWhy() + '. You can look and export; nothing is changed.';
+    var cd = $('cefDown'); if (cd) { cd.hidden = !ST.cefDown; cd.textContent = ST.cefDown || ''; }
+    var cn = $('cefNote'); if (cn) { cn.hidden = !ST.cefNote; cn.textContent = ST.cefNote || ''; }
+    var cw = $('cefSwap'); if (cw) { cw.hidden = !ST.cefSwap; $('cefSwapT').textContent = ST.cefSwap || ''; $('cefSwapOk').hidden = !!ST.viewOnly; } /* ((beta 7.61, G) CEF plans taken alone from a file: the sites to check, until Checked */ /* ((beta 7.61, E) a CEF plan's riser pole that is not a pole of the survey) */ /* ((beta 7.61, C) a site's CEF plan the app could not read: the survey's ODF is used, and said) */
     $('resetBtn').hidden = !!ST.viewOnly; $('addBtn').hidden = !!ST.viewOnly; document.body.classList.toggle('busy', !!ST.busy);
     document.querySelectorAll('[data-mode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === ST.mode)); });
     document.querySelectorAll('[data-view]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === ST.view)); });
@@ -462,11 +465,16 @@
     Promise.resolve(H.init()).then(function (d) {
       if (!d || !d.project) { none(); return; }
       var s2 = d.saved2 && typeof d.saved2 === 'object' && d.saved2.A ? d.saved2 : null, s1 = !s2 && d.saved && d.saved.A ? { A: d.saved.A, tube: d.saved.tube } : null, o = { stage: d.stage, viewOnly: d.viewOnly };
+      ST.cefDown = String(d.cefDown || ''); ST.cefNote = String(d.cefNote || ''); ST.cefSwap = String(d.cefSwap || '');
+      var sw = $('cefSwapOk'); if (sw) sw.onclick = function () { var ok = false; try { ok = !!(C.HOST && C.HOST.cefSwapOk && C.HOST.cefSwapOk()); } catch (e) { /* the app is gone */ } ST.cefSwap = ''; $('cefSwap').hidden = true; if (ok) toast('Checked: the CEF plans\' sites'); }; /* ((beta 7.61, C) the app's banner text: '' when every CEF plan was read) */
       ST.logo = SP.logo ? SP.logo(d.logo) : null; /* ((beta 7.59) the Company logo for the title block, read (a PNG or a JPEG only); none: the company name) */
       try { C.openProject(C.AK.fromApp(d.project), s2 || s1, o); }
       catch (e) { /* work this page cannot draw: the project afresh rather than a blank page (the app keeps the saved work until a change) */
         C.openProject(C.AK.fromApp(d.project), null, o); toast('Your saved splicing could not be shown, so this starts afresh. It is kept until you change something.', 'bad'); }
       P().openPanel('home'); if (!(d.back && placeBack(d.back))) focusOn(d.focus); else toast('Back where you were');
+      /* ((beta 7.61, E) the CEF plans' riser closures the app has just saved on their pole records: one step, so Undo takes them back off (and they stay off) */
+      var cp = Array.isArray(d.cefPut) ? d.cefPut.filter(function (x) { return x && x.pole; }) : [];
+      if (cp.length && !ST.viewOnly && C.canHost('cloAdd')) C.change('Riser closure from the CEF plan', function () {}, { look: true, host: cp.map(function (x) { return C.op('clo', '', { act: 'cefput', pole: x.pole, plan: x.plan }); }), say: 'From the CEF plan: a closure on ' + cp.map(function (x) { return x.name; }).join(', ') + ' (its riser pole). Undo takes it off.' });
     }, function (e) { toast('The project could not be read (' + ((e && e.message) || 'try again') + '). Close this page and open it again.', 'bad'); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

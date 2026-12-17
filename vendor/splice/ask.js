@@ -764,7 +764,7 @@
     return A;
   }
   /* the app: the buffers ticked in use are buffer numbers of the RUN's buffers as they were when ticked (A.tfpt). The RUN's fibers per
-     buffer travels with the route and the answers with the splicing details, each merged on its own at a Share: when they no longer
+     buffer can change in Route after the buffers were ticked (or came that way in a project taken whole from a file): when they no longer
      match, the ticked buffers are put in the RUN's buffers now (each buffer with one of those fibers is in use), so live fibers stay live. */
   function tubeBasis(B, A) {
     var fpt = {}, T = A.tfpt && typeof A.tfpt === 'object' && !Array.isArray(A.tfpt) ? A.tfpt : {};
@@ -778,7 +778,7 @@
     A.tfpt = T2;
     return A;
   }
-  /* the app: answers about records or cables that are not in the project any more (deleted on another phone, merged at an import) go */
+  /* the app: answers about records or cables that are not in the project any more (deleted, here or on the phone that sent the project) go */
   function pruneAnswers(B, A) {
     var ok = function (id) { return !!(B.ptBy[id] || B.offBy[id]); }, fids = {};
     var keepIf = function (o, f) { Object.keys(o || {}).forEach(function (k) { if (!f(k)) delete o[k]; }); };

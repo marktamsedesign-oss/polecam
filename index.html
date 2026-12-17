@@ -924,7 +924,7 @@ input[readonly]{background:var(--chip);color:var(--muted)}
 body.cefproj #pinAddBtn,body.cefproj #routeBtn,body.cefproj #routeFitBtn,body.cefproj #refBtn{display:none}
 body.cefproj #captureBtn svg{display:none}body.cefproj #captureBtn::after{content:"CEF";font-weight:800;font-size:15px;letter-spacing:.05em}
 .curcef{display:flex;flex-direction:column;gap:6px}.curcef .cefrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.curcef .cefrow span{flex:1 1 160px;min-width:0;font-size:calc(13px * var(--fs));color:var(--muted)}
-#cefPinBox{display:flex;flex-direction:column;gap:6px;align-items:flex-start}#cefPinBox[hidden]{display:none}
+#cefPinBox{display:flex;flex-direction:column;gap:6px;align-items:flex-start}#cefPinBox[hidden]{display:none}#cefOdfBox{display:flex;flex-direction:column;gap:6px;align-items:flex-start}#cefOdfBox[hidden]{display:none}
 #setLogoImg{height:40px;max-width:140px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:4px;padding:2px}
 .tmhead{display:flex;align-items:center;gap:8px;min-width:0}
 .tmstate{font-size:calc(12px * var(--fs));font-weight:700;padding:4px 9px;border-radius:999px;background:var(--chip);color:var(--muted);white-space:nowrap}
@@ -1442,6 +1442,7 @@ body.svdrag,body.svdrag *{cursor:grabbing!important}
 .co-item .btn{min-height:36px;padding:0 10px;font-size:calc(13px * var(--fs))}
 .overlay{position:fixed;inset:0;z-index:2600;background:rgba(5,12,25,.72);display:grid;place-items:center;padding:16px}
 #askBox .row.stack{flex-direction:column;align-items:stretch}
+#askBox .row.wrap{flex-wrap:wrap}#askBox .row .btn.full{flex:1 1 100%} /* ((beta 7.61, G) Take its CEF plans only: a row of its own under Cancel, Keep both and Replace */
 .projres,.bslist{display:flex;flex-direction:column;gap:6px}
 .crrow{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;width:100%;cursor:pointer}.crrow b{overflow-wrap:anywhere}.crrow .s{font-size:calc(12.5px * var(--fs));color:var(--muted)}.crrow .s.low{color:var(--tx-red,#c0392b);font-weight:700}.crrow .s.unl{color:var(--accent);font-weight:700}
 .projres button,.bslist label{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
@@ -2333,6 +2334,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <label class="frow" id="odfBox" hidden><span class="lbl">ODF</span><select id="odfSel" aria-label="ODF"><option value="New">New ODF</option><option value="Existing">Existing ODF</option></select></label>
       <label class="frow" id="siteKindBox" hidden><span class="lbl">SITE TYPE</span><select id="siteKindSel" aria-label="Site type"><option value="Tower">Tower</option><option value="OLT">OLT</option></select></label>
       <div class="field" id="jnBox" hidden><span class="lbl">EXTENDED MESSENGER TO</span><p class="hint" id="jnAtt" style="margin:0 0 6px"></p><button class="btn" id="jnPickBtn" type="button">Choose the poles</button></div><!-- beta 6.9: a pull-off's or cross-over's poles -->
+      <div id="cefOdfBox" hidden><span class="lbl">SET IN THE CEF PLAN</span><span class="hint" id="cefOdfInfo" style="margin:0"></span><button class="btn" id="cefOdfBtn" type="button">Open the CEF plan</button></div>
       <div id="cefPinBox" hidden><span class="lbl">CEF PLAN</span><button class="btn" id="cefPinBtn" type="button">Add a CEF plan</button><span class="hint" id="cefPinInfo" style="margin:0"></span></div>
       <div class="field" id="svClosureBox" data-k="clo" hidden><span class="lbl" id="svCloLbl">CLOSURE IN THIS HANDHOLE</span>
         <div class="toggles"><label class="tchip"><input type="checkbox" id="svCloOn"><span>Closure</span></label></div>
@@ -2374,6 +2376,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <div class="attrow" id="cloBox" hidden>
         <div class="attsel"><span class="attlbl">Hybrid closure</span><select id="cloSzSel" aria-label="Closure size"></select><select id="cloStSel" aria-label="Closure new or existing"><option value="New">New</option><option value="Existing">Existing</option></select></div>
         <div class="attid"><input type="text" id="closureId" placeholder="Closure ID" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Closure ID"></div>
+        <p class="hint appbox" id="cloCefHint" hidden>From the CEF plan (the riser pole of its site). Its ID is written there too; switch it off and it stays off.</p>
         <p class="hint appbox" id="cloAppHint" hidden>Added by the app (Plan style › Automatic closures). Change it and it is yours; switch it off and the pole is marked No closure.</p>
       </div>
     </div>
@@ -2519,6 +2522,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <div class="drwnote" id="drawPlNote" role="status" hidden><span>Plan settings and Drawing style are now one screen: <b>Plan style</b>.</span><button type="button" class="btn sm" id="drawPlNoteShow">Show me</button><button type="button" class="btn sm" id="drawPlNoteOk">OK</button></div>
     <div class="drwnote" id="drawFontNote" role="status" hidden><span id="drawFontNoteT"></span><button type="button" class="btn sm" id="drawFontNoteOk">OK</button></div>
     <!-- (beta 7.59) Automatic closures: while the plan needs closures or dummy NAP boxes (the button: Add 2 closures · 4 dummy NAPs), and what can't be met -->
+    <!-- (beta 7.61, E) a site pin moved since its CEF plan took it -->
+    <div class="drwnote" id="drawCefNote" role="status" hidden><span id="drawCefNoteT"></span><button type="button" class="btn sm primary" id="drawCefNoteGo">Open the CEF plan</button></div>
     <div class="drwnote drwclo" id="drawCloNote" role="status" hidden><span id="drawCloNoteT"></span><button type="button" class="btn sm primary" id="drawCloNeed" data-clo="need" hidden></button></div>
     <div id="drawInfo" hidden></div>
     <!-- (beta 7.11, Drawing tools) the owner: "Adjust Font size, Style and Color. Also rotate the elements, models and labels as necessary. This will be put as a toolbar
