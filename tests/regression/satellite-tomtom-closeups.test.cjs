@@ -161,8 +161,13 @@ test('nothing of TomTom stored; TomTom only on the live maps; the header key; no
   let answered = false; handler({ request: { method: 'GET', url: 'https://api.tomtom.com/maps/orbis/display/satellite/tile/19/1/1?apiVersion=2', mode: 'cors' }, respondWith: () => { answered = true; } });
   assert.equal(answered, false, 'sw.js leaves TomTom\'s requests to the network (never a Cache Storage copy)');
   assert.match(sw, /'vendor\/satclose\/satcore\.js', 'vendor\/satclose\/satmap\.js'/, 'in SHELL');
-  const V = /const VERSION = 'polecam-v([\d.]+)-b([\d.]+)';/.exec(sw); assert.deepEqual([V[1], V[2]], ['2.45.61', '7.60']);
-  assert.match(app, /const APP_VER = '2\.45\.61';/); assert.match(app, /const APP_BETA = '7\.60';/);
+  // The numbers (changed on purpose in Beta 7.61 / 2.45.62, see the README): this pinned 2.45.61 / 7.60 exactly, so every later version and
+  // main (no "-b" part) failed it. Now: TomTom's version or later (the sheet's tt=1 read needs the app of 7.60), and the numbers agree.
+  const V = /const VERSION = 'polecam-v(\d+\.\d+\.\d+)(?:-b(\d+\.\d+))?';/.exec(sw), AV = /const APP_VER = '([\d.]+)';/.exec(app), AB = /const APP_BETA = '([\d.]+)';/.exec(app);
+  assert.ok(V && AV && AB, 'VERSION, APP_VER and APP_BETA found');
+  const atLeast = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return true; };
+  assert.equal(AV[1], V[1], 'APP_VER = VERSION'); assert.ok(atLeast(V[1], '2.45.61'), `version ${V[1]} is 2.45.61 or later`);
+  if (V[2]) { assert.equal(AB[1], V[2], 'APP_BETA = the -b part of VERSION'); assert.ok(atLeast(V[2], '7.60'), `beta ${V[2]} is 7.60 or later`); }
   assert.match(rd('index.html'), /<script src="vendor\/satclose\/satcore\.js"><\/script><script src="vendor\/satclose\/satmap\.js"><\/script>/);
   assert.match(rd('index.html'), /Use TomTom close-ups where Esri has none/); assert.match(rd('index.html'), /Roads and names on TomTom close-ups/);
   assert.equal(SC.TERMS_URL, 'https://www.tomtom.com/en_gb/thirdpartyproductterms/');

@@ -4,6 +4,35 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.61 / 2.45.62 (on beta 7.60 / 2.45.61; main stays 2.45.60): the owner's fix list of 17 Dec
+
+The owner (17 Dec), with a list of fixes in groups A to H: "add this fixes to beta. after all passed, record all these beta updates and
+see to it that it will all push to main, making main equals beta after i confirm to push to main." Run order A, D, C, F, E, G, H;
+group B left out (CEF edits after an on-site approval stay allowed, the owner, 17 Dec). Each part is in the README's "What changed"
+(beta 7.61 / 2.45.62), in CLAUDE.md ("The fix list of 17 Dec (beta 7.61)") and in `vendor/splice/README.md` ("Beta 7.61"); each fix
+has its own file in `tests/regression/` (listed in `REQUIRED.txt` under `# Beta 7.61 / 2.45.62`). Changed on purpose (see the README):
+`share-replace-keepboth.spec.cjs`, `fields-that-must-travel.test.cjs`, `tutorial-search.test.cjs`, and the numbers check of
+`regression/satellite-tomtom-closeups.test.cjs` (it pinned 2.45.61 / 7.60).
+
+Run before the push (17 Dec), on the copy of beta 77e1f0e with the changes:
+each group's new and changed test files alone as it was built, all passing; then the files that touch the splicing, the CEF plans,
+sharing and New project together (the splicing, CEF, KMZ, houses, plan-grounding, existing-cable, add-pin, New project and sharing
+specs, and the new files of D, E, F, G and H): 151 tests, 150 passed, 1 skipped (a screenshot test), none failed.
+The whole suite (`python3 tests/run_all.py`) on c3d1003, in one run: 288 files, 249 passed, 38 skipped (private inputs), 1 failed,
+3620 of 3621 checks (218 min). The one failure: `regression/satellite-tomtom-closeups.test.cjs` 7 of 8, its check of the numbers
+(2.45.61 / 7.60 pinned); changed on purpose as above, then 8 of 8 with the beta numbers and with main's (`polecam-v2.45.62`, no `-b`),
+and a wrong or mismatched number still fails it; `regression-suite-intact`, the TomTom test and `offline.test.cjs`: 18 of 18.
+The regression suite ran whole, the seven new files among them.
+
+Found, not fixed (the same on 7.60): a fiber move made on a CEF's UG piece is not kept when the splicing page is opened again (the H
+test checks the start, the far end and the count there instead). Not done: an automatic CEF closure has no record to take its ID
+back; H does not set the As-Built's reference KMZ; the ODF and riser syncs (D, E) work on As-Plans only.
+
+Still to run: the files with the private inputs; on the APK and the `/beta/` site: a CEF plan's ODF on the site record and the
+splicing (D), the banners and the BOQ note (C), the cable ID on the plan, the KMZ and the BOQ (F), a site pin moved and a riser closure
+on the pole (E), *Take its CEF plans only* from a real shared file (G), and a new As-Built started from a real As-Plan, its CEF plans
+and its splicing (H); Firefox and Safari.
+
 ## Beta 7.60 / 2.45.61 (on beta 7.59 / 2.45.60; main stays 2.45.60): Satellite with TomTom close-ups, sheet script v2.43.12
 
 The owner (17 Dec), with a brief of the satellite close-ups: Esri stays the satellite map; TomTom's satellite (with roads and names)
