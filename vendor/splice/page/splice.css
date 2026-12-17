@@ -481,6 +481,8 @@ small.mut{color:var(--muted);align-self:center}
 .stbadge[data-stage="built"]{background:#2b8a3e;border-color:#2b8a3e;color:#fff}
 .vonly{flex:none;background:#fff4e5;color:#7a4300;padding:8px 14px;font-size:calc(13px * var(--fs));line-height:1.4;border-bottom:1px solid #f3d9b1}
 .vonly[hidden]{display:none}
+.vonly.asb{background:#eef6ff;color:#163d66;border-bottom-color:#c9dcf2}.vonly.asb.chg{background:#fff4e5;color:#7a4300;border-bottom-color:#f3d9b1;font-weight:600}
+[data-theme="dark"] .vonly.asb{background:#10263d;color:#cfe3fb;border-bottom-color:#24486e}[data-theme="dark"] .vonly.asb.chg{background:#33250b;color:#ffd8a8;border-bottom-color:#6b4a12}
 #nohost{padding:24px;font:15px/1.5 var(--sans)}
 #nohost[hidden]{display:none}
 body.busy .stage,body.busy .panel{cursor:progress}

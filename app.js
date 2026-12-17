@@ -24149,7 +24149,12 @@
      written.
      - the CEF plans (meta.cef), each with its own id (so the splicing's CEF items keep their names), on the new site records; their photos
        copied under new ids (the As-Plan keeps its own: deleting either project never takes the other's); what the CEF copied onto records
-       (meta.cefOdfSeen) and the riser closures taken off (meta.cefCloOff) with them. An As-Built with CEF plans shows them (cefOnFor). */
+       (meta.cefOdfSeen) and the riser closures taken off (meta.cefCloOff) with them. An As-Built with CEF plans shows them (cefOnFor).
+     - the splicing (meta.splice2; an older phone's meta.splice too): its answers on the new ids, each cable piece's fibers as the As-Plan chose
+       them (A.legs[].fix), so the As-Built takes the same fibers; not locked (A.locked false: the As-Built's own export locks them), no leg's
+       test results (the As-Built's own testing), no title block (the As-Built's own). A piece's ends may now sort the other way: the page puts
+       them back in order when it reads the work, as for Keep both (SplicePipe's endsNow). meta.fromPlan.A keeps the As-Plan's answers (and
+       .names: the names of their records), so the splicing page says what was changed as found and what no longer matches the route. */
   const ASB_KEYS = ['cable', 'links', 'fibers', 'xc', 'xcAt', 'cef', 'cefOdfSeen', 'cefCloOff'];
   /** The As-Plans an As-Built can start from: the surveys of this phone with records, As-Plan. */
   const asbPlans = () => allProjects().filter((n) => !isAcc(n) && svPurpose(n) === 'As-plan' && points.some((p) => p.project === n)).sort((a, b) => a.localeCompare(b));
@@ -24174,6 +24179,19 @@
       if (r.status === 'Proposed') r.status = 'New';
       return r; });
     meta.fromPlan = { name: from, at: now, records: recs.length };
+    for (const k of ['splice2', 'splice']) {
+      if (!m0[k] || typeof m0[k] !== 'object' || !m0[k].A || typeof m0[k].A !== 'object') continue;
+      const s = asbSwap(m0[k], map); s.A.locked = false; Object.values(s.A.legs || {}).forEach((L) => { if (L && typeof L === 'object') delete L.test; });
+      if (k === 'splice2') { delete s.title; if (s.set && typeof s.set === 'object') delete s.set.stage; s.at = now; }
+      meta[k] = s;
+    }
+    const sa = (meta.splice2 || meta.splice || {}).A;
+    if (sa) {
+      const ids = new Set([...Object.keys(sa.term || {}), ...Object.keys(sa.spl || {})]), by = new Map(recs.map((r) => [String(r.id), r])), names = {};
+      Object.values(sa.legs || {}).forEach((L) => Object.keys((L && L.fix) || {}).forEach((key) => String(key).split('~').slice(1).forEach((x) => ids.add(x))));
+      ids.forEach((id) => { const r = by.get(id); if (r) names[id] = String(recName(r) || r.poleId || '').slice(0, 60); });
+      meta.fromPlan.A = JSON.parse(JSON.stringify(sa)); meta.fromPlan.names = names;
+    }
     return { recs, meta, map, ph };
   }
   /** Puts it on this phone, in the new project. */
@@ -24181,7 +24199,7 @@
     let nPh = 0; for (const [a, b] of AS.ph || []) { const x = await dbGet('photos', a).catch(() => null); if (x) { await dbPut('photos', { ...x, id: b }); nPh++; } }
     for (const r of AS.recs) { await dbPut('points', r); points.push(r); }
     S.meta[name] = { ...pmeta(name), ...AS.meta }; persist();
-    LOG.info('asb.start', { records: AS.recs.length, runs: (AS.meta.fibers || []).length, spans: (AS.meta.links || []).length, cef: ((AS.meta.cef || {}).plans || []).length, photos: nPh });
+    LOG.info('asb.start', { records: AS.recs.length, runs: (AS.meta.fibers || []).length, spans: (AS.meta.links || []).length, cef: ((AS.meta.cef || {}).plans || []).length, photos: nPh, spl: !!(AS.meta.splice2 || AS.meta.splice) });
   }
   function npReset() {
     ['npName', 'npNotes', 'npLoc', 'npGlobe', 'npSiteQ', 'npFromPlan'].forEach((id) => { $(id).value = ''; }); // ((beta 7.61, H) Start from this As-Plan: no)
@@ -29826,7 +29844,8 @@
     const cefDown = splCefDownText(c.name); if (cefDown) LOG.warn('splice.cef.down', { n: splCefDownSites(c.name).length }); // ((beta 7.61, C) the page's banner)
     const cefPut = await cefRiserSync(c.name).catch((e) => { LOG.warn('cef.clo.sync', errInfo(e)); return []; }); if (splNow !== c) return null; // ((beta 7.61, E) the riser closures saved on their pole records: the page's Undo takes one back off
     const pd = spliceData(c.name), cefNote = cefOwnPoleText(c.name, pd);
-    return { project: pd, cefDown, cefPut, cefNote, cefSwap: cefSwapText(c.name), saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, back: c.back, ver: `${APP_NAME} ${VER_LABEL}`, logo,
+    const fp = pmeta(c.name).fromPlan, fromPlan = fp && fp.A && typeof fp.A === 'object' && svPurpose(c.name) === 'As-built' ? { name: String(fp.name || ''), A: fp.A, names: fp.names || {} } : null; // ((beta 7.61, H) the As-Plan's answers it started from
+    return { project: pd, cefDown, cefPut, cefNote, cefSwap: cefSwapText(c.name), fromPlan, saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, back: c.back, ver: `${APP_NAME} ${VER_LABEL}`, logo,
       saved2: s2 ? { v: 2, A: s2.A, D: s2.D, E: s2.E, title: s2.title, set: s2.set, at: s2.at } : null }; // (stage 26: the v2 work first; saved (v1) kept for the page to upgrade a v1 project once)
   }
   /** (stage 26) The redesigned page's save: { v: 2, A, D, E, title, set } to meta.splice2 (meta.splice, v1, left as it is: an older phone keeps

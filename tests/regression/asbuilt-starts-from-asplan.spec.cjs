@@ -146,6 +146,30 @@ async function setup1() {
 const newIdOf = (recs, old) => { const r = recs.find((x) => x.fromPlan === old); assert.ok(r, `a record from ${old}`); return r.id; };
 const swapKey = (recs, key) => key.split('~').map((x, i) => (i && recs.some((r) => r.fromPlan === x) ? newIdOf(recs, x) : x)).join('~');
 
+test('1. The As-Plan\'s C-12 on F13-24, locked: the As-Built\'s splicing has them filled in and not locked', async () => {
+  const { page, errors } = await setup();
+  assert.equal(made.before, false, 'not offered before the purpose is As-Built');
+  assert.deepEqual(made.offer, { shown: true, label: 'START FROM THIS AS-PLAN', opts: ['', NAME], value: '' }, 'offered, nothing chosen');
+  assert.ok(made.toasts.some((t) => t.includes(`As-Built Creation “${AB}” created, started from the As-Plan “${NAME}”`)), made.toasts.join(' | '));
+  const recs = await recsOf(page, AB), k = swapKey(recs, C12);
+  assert.notEqual(k, C12, 'the piece is on the As-Built\'s own record ids');
+  const fr = await splicing(page, AB);
+  const st = await fr.evaluate(() => ({ badge: document.getElementById('stageBadge').textContent, banner: document.getElementById('asbPlan').hidden ? null : document.getElementById('asbPlan').textContent, chg: document.getElementById('asbPlan').classList.contains('chg') }));
+  assert.equal(st.badge, 'AS-BUILT');
+  assert.equal(st.banner, `Started from the As-Plan “${NAME}”: its answers were filled in, not locked. Nothing changed from it yet.`);
+  assert.equal(st.chg, false);
+  let pc = await pieceOf(fr, k); if (!pc.piece) pc = await pieceOf(fr, k.split('~').map((x, i, a) => (i === 1 ? a[2] : i === 2 ? a[1] : x)).join('~')); // (its ends in the order of the new ids)
+  assert.equal(pc.piece, true, 'the piece is on the As-Built\'s route');
+  assert.deepEqual(Object.values(pc.fix), [13], 'filled in: from F13');
+  assert.deepEqual(pc.drawn, ['F13-24'], 'drawn on F13-24');
+  assert.equal(pc.locked, false, 'not locked');
+  const m = await metaOf(page, AB);
+  assert.equal(m.splice2.A.locked, false, 'saved not locked');
+  assert.ok(Object.values(m.splice2.A.legs).every((L) => !L.test), 'no leg test results from the As-Plan');
+  await closeFrames(page);
+  assert.deepEqual(errors, []);
+});
+
 test('2. The route and its cable: size, fibers per buffer and cable ID copied; the records with new ids, no photos, Proposed now New', async () => {
   const { page, errors } = await setup();
   const m = await metaOf(page, AB), recs = await recsOf(page, AB);
@@ -183,6 +207,51 @@ test('3. The CEF plans: the same plans on the As-Built\'s sites, their photos co
   await page.evaluate(() => document.getElementById('drawBtn').click()); await wait(page, 2500);
   assert.equal(await page.evaluate(() => !document.getElementById('drawCef').hidden), true, 'the CEF button on the As-Built\'s Drawing');
   await closeAll(page);
+  assert.deepEqual(errors, []);
+});
+
+test('4. The As-Built\'s route differs (TP-1005 left out, one span re-routed): what no longer matches is left empty and said; the rest filled in', async () => {
+  const { page, errors } = await setup();
+  await create(page, AB2, NAME);
+  const recs = await recsOf(page, AB2), of = (old) => recs.find((r) => r.fromPlan === old).id;
+  await page.evaluate(({ n, t4, t5, s2 }) => { const S = window.__polecam.S, m = S.meta[n];
+    S.meta[n] = { ...m, fibers: m.fibers.map((f) => ({ ...f, path: f.path.filter((x) => x !== t5) })), links: m.links.filter((q) => q[0] !== t5 && q[1] !== t5).concat([[t4, s2, 'F24']]), linksAt: new Date().toISOString() }; },
+  { n: AB2, t4: of('cftp04'), t5: of('cftp05'), s2: of('cfsite02') });
+  const fr = await splicing(page, AB2);
+  const d = await fr.evaluate(() => window.AskPage.asbDiff());
+  assert.equal(d.gone.length, 1, d.gone.join(' | ')); assert.match(d.gone[0], /^C\d+ – C\d+ \(fibers F13-24\)$/, 'C-12\'s piece to TP-1005\'s closure said not matched (named by its ends as the page names them)');
+  assert.deepEqual(d.changed, [], 'nothing else said changed');
+  const txt = await fr.evaluate(() => document.getElementById('asbPlan').textContent);
+  assert.ok(txt.endsWith(` Not matched (the route differs), left empty: ${d.gone[0]}.`), txt);
+  assert.equal(await fr.evaluate(() => document.getElementById('asbPlan').classList.contains('chg')), true, 'highlighted');
+  const k5 = swapKey(recs, C12); let pc = await pieceOf(fr, k5);
+  assert.equal(pc.piece, false, 'that piece is not on the re-routed As-Built');
+  const rest = await fr.evaluate(() => { const A = window.AskPage.state.A; return { start: A.start, to: A.to, count: A.count }; });
+  assert.deepEqual(rest, { start: of('cfsite01'), to: [of('cfsite02')], count: 12 }, 'the rest filled in as the As-Plan had it: the start, the end, the fibers');
+  /* (A CEF UG piece's fibers locked by an export are not kept when saved splicing is opened again: found here, the same on beta 7.60 for any
+     project, so not checked here; the owner's record, tests/PENDING-REGRESSION.md) */
+  await closeFrames(page);
+  assert.deepEqual(errors, []);
+});
+
+test('5. An as-found change on the As-Built is highlighted against the As-Plan; Undo takes it back', async () => {
+  const { page, errors } = await setup();
+  const recs = await recsOf(page, AB), fr = await splicing(page, AB);
+  const k = await fr.evaluate((k0) => { const B = window.AskPage.state.ctx.B, a = k0.split('~'), k2 = [a[0], a[2], a[1]].join('~'); return B.pieceBy[k0] ? k0 : B.pieceBy[k2] ? k2 : ''; }, swapKey(recs, C12));
+  assert.ok(k, 'C-12\'s piece');
+  await fr.evaluate((key) => { const C = window.UIcore, ST = window.AskPage.state, lid = Object.keys(ST.A.legs).find((l) => ((ST.A.legs[l] || {}).fix || {})[key] != null);
+    C.change('as found: C-12 on F1-12', () => { const L = ST.A.legs[lid] = Object.assign({}, ST.A.legs[lid]); L.fix = Object.assign({}, L.fix); L.fix[key] = 1; }); }, k);
+  await wait(page, 800);
+  const s = await fr.evaluate(() => ({ t: document.getElementById('asbPlan').textContent, chg: document.getElementById('asbPlan').classList.contains('chg'), d: window.AskPage.asbDiff() }));
+  assert.equal(s.chg, true, 'highlighted');
+  assert.equal(s.d.changed.length, 1, s.d.changed.join(' | ')); assert.match(s.d.changed[0], /^C\d+ – C\d+ \(fibers F13-24 → F1-12\)$/);
+  assert.match(s.t, /Changed from it \(as found\): .*\(fibers F13-24 → F1-12\)/);
+  assert.deepEqual(s.d.gone, []);
+  let saved = null; for (let i = 0; i < 40 && !saved; i++) { await wait(page, 250); saved = await page.evaluate(({ n, key }) => { const A = ((window.__polecam.S.meta[n] || {}).splice2 || {}).A || {}; return Object.values(A.legs || {}).some((L) => ((L || {}).fix || {})[key] === 1) ? 1 : null; }, { n: AB, key: k }); }
+  assert.ok(saved, 'the As-Built\'s change saved');
+  await fr.evaluate(() => window.AskPage.undo()); await wait(page, 800);
+  assert.equal(await fr.evaluate(() => document.getElementById('asbPlan').textContent), `Started from the As-Plan “${NAME}”: its answers were filled in, not locked. Nothing changed from it yet.`);
+  await closeFrames(page);
   assert.deepEqual(errors, []);
 });
 

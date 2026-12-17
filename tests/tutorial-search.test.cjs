@@ -243,6 +243,8 @@ const LINES = [
   ['7.61', '!cable id on the plan · cable id in the kmz · cable id column', 'fibers splice'],
   // (beta 7.61, the owner's fix list of 17 Dec, group H) an As-Built started from an As-Plan on this phone
   ['7.61', '!start from this as-plan · as-built from the as-plan · copy the as-plan into the as-built', 'newproject'],
+  // (beta 7.61, group H) the splicing of an As-Built started from its As-Plan: what changed, what no longer matches
+  ['7.61', '!changed from the as-plan · not matched the route differs · as-built splicing as found', 'splice'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];
