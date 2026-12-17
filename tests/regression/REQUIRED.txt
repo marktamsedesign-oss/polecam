@@ -85,3 +85,11 @@ sheet-opens-sheet-by-id.test.cjs
 # Beta 7.60 / 2.45.61
 satellite-tomtom-closeups.test.cjs
 satellite-tomtom-closeups.spec.cjs
+# Beta 7.61 / 2.45.62
+cef-odf-size-and-fdu-drift.spec.cjs
+cef-and-splicing-failures-said.spec.cjs
+cable-id-on-plan-kmz-boq.spec.cjs
+cef-site-pin-moved-riser-follows.spec.cjs
+cef-riser-closure-on-pole-record.spec.cjs
+share-take-cef-plans-only.spec.cjs
+asbuilt-starts-from-asplan.spec.cjs

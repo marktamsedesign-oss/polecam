@@ -176,6 +176,17 @@ The owner (17 Dec 2026): "esri will be the main satellite service and tomtom wil
 - **Terms:** TomTom's end-user terms (https://www.tomtom.com/en_gb/thirdpartyproductterms/) before the first TomTom request, kept per user; Not now asks again only from Settings → Maps; a changed link asks again. One account, one key (never suggest more accounts). It ships **off**: never turn it on anywhere in the repo or the tests' defaults.
 - **Tests:** `tests/regression/satellite-tomtom-closeups.test.cjs` and `.spec.cjs` (stand-ins `tests/regression/_satstand.cjs`), `tests/regression/v243/sheet/sheet_stub_test_v24312.js`.
 
+## The fix list of 17 Dec (beta 7.61)
+
+The owner's fix list, groups A, C, D, E, F, G, H (README "What changed", beta 7.61 / 2.45.62). Keep these:
+
+- **The CEF part of a project can be taken alone, whole, never merged (G).** A shared file with CEF plans, its project on this phone, is also offered **Take its CEF plans only** (`openAsk(..., { cef: true })`, `restoreMeta` mode `'cef'`, `cefOnly`): `meta.cef` becomes the file's exactly and nothing else of the file is taken. No CEF plan of this phone is kept beside the file's, and no plan is put together part by part: never add that. Not offered for a backup, an acceptance project, the team mailbox or Recently deleted. `meta.cefSwap` (the sites to check) is phone-only.
+- **The CEF plan is the one source for its site's ODF (D):** the ODF record's size, FDU ID and New / Existing come from the CEF plan (`cefOdfSync`, when the plan or the splicing opens and before an export); the record's form shows them read only.
+- **CEF edits after an on-site approval stay allowed (group B, the owner):** no automatic copy from a CEF plan (`cefOdfSync`, `cefRiserSync`) calls `changedAfterApproval`.
+- **The CEF plan's riser closure goes on its pole record (E)** (`cefClo`; the survey pole within 10 m of the riser); the splicing page's Undo takes it off and it stays off (`meta.cefCloOff`). The BOQ counts it once, and the CEF's UG cable once in place of the aerial spans it replaces.
+- **An As-Built can start from an As-Plan on this phone (H):** `asbBuild` / `asbPut` copy the records (new ids, `fromPlan`), the route and cables, the CEF plans (photos under new ids) and the splicing (not locked); `meta.fromPlan` keeps the As-Plan's answers and travels; the splicing page's `asbDiff` says what changed and what is not matched. The As-Plan is never written. A new project field that names record ids and should come with it goes in `ASB_KEYS` (its ids are swapped by `asbSwap`).
+- **Tests:** `tests/regression/` `cef-odf-size-and-fdu-drift`, `cef-and-splicing-failures-said`, `cable-id-on-plan-kmz-boq`, `cef-site-pin-moved-riser-follows`, `cef-riser-closure-on-pole-record`, `share-take-cef-plans-only`, `asbuilt-starts-from-asplan` (`.spec.cjs`, one file at a time when a run is loaded).
+
 ## Work in progress
 
 - Splicing details (single line diagram and detailed, Access OSP and Broadband): in the beta app as the Ask & Draw page (`vendor/splice/splice.html`, opened from the Drawing). `vendor/splice/README.md` holds what was learned from the owner's reference drawings and the plan.

@@ -266,3 +266,10 @@ Tests: `tests/splice-s36.spec.cjs` (the page in the app's frame) and `tests/spli
   - What cannot be carried (the UG cable has fewer fibers than the ODF took, a split, a branch) is kept as it was (`held`) and said in red on that ODF's or closure's page, **Check at …**, with what it was, until **Checked** (Undo brings it back). It counts as a fix in the list.
   - An existing ODF whose existing cable is now the UG cable takes the UG cable on its vacant ports, fibers from F1 (the engine's way for a new cable at an existing ODF), and says what it held.
   - Not carried: a CEF's closure taken off again (the answers on its pieces are kept while it is there, as before), and the detailed drawing's own moved words.
+
+## Beta 7.61 (the owner's fix list of 17 Dec)
+
+- **The notes at the top of the page** (each hidden when it has nothing to say): `#cefDown` (group C: a site's CEF plan could not be read, its items left out), `#cefNote` (group E: a CEF plan's riser pole that is not a pole of the survey), `#cefSwap` (group G: CEF plans taken alone from a file, the sites to check, until **Checked**), `#asbPlan` (group H: an As-Built started from its As-Plan, what changed from it and what is not matched).
+- **The riser closure from the CEF plan** (E) is the first step of the page when the app has just put it on its pole record (`d.cefPut`): `C.change(..., { look: true, host })`, so Undo takes it back off, and opening and looking writes nothing.
+- **An As-Built started from its As-Plan** (H): the app sends `d.fromPlan` ({ name, A, names }: the As-Plan's answers on the As-Built's record ids). `asbDiff` reads them as saved work is read (`SplicePipe.open` on the project as it is now) and compares the ports (`A.term`), the joins (`A.spl`), each piece's fibers (`A.legs[].fix`, shown as a range), the start, the ends, the counts, sizes and cable IDs; what names a point or piece the route no longer has is "not matched, left empty". `window.AskPage.asbDiff()` for tests.
+- **Found, not fixed (the same on 7.60):** a CEF UG piece's fibers locked by an export are not kept in `A.legs[].fix` when saved work is opened again.
