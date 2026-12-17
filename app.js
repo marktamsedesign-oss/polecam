@@ -24045,6 +24045,8 @@
     $('npScope').textContent = role === 'plan' ? 'Your part of this site: the survey for the As-Plan.' : role === 'build' ? 'Your part of this site: As-Built, PAT, defect cleanup and FAT.' : '';
     const k = cat.value, kind = npStageCat() ? 'stage' : 'ref', acc = !!k && k !== 'survey';
     $('npStartBox').hidden = k !== 'survey';
+    { const fp = $('npFromPlan'), L = k === 'survey' && pur.value === 'As-built' ? asbPlans() : [], was = fp.value; // ((beta 7.61, H) Start from this As-Plan
+      fp.innerHTML = '<option value="">No: start empty</option>'; L.forEach((n) => fp.add(new Option(n, n))); fp.value = L.includes(was) ? was : ''; $('npFromBox').hidden = !L.length; }
     if (npFile && npFileKind !== kind) { npFile = null; $('npKmzInput').value = ''; }
     $('npKmzLbl').textContent = k === 'Cleanup' ? 'PAT KMZ' : k === 'FAT' ? 'PAT / CLEANUP KMZ' : 'KMZ REFERENCE';
     $('npKmzBtn').textContent = npFile ? `📎 ${npFile.name}` : kind === 'stage' ? 'Choose KMZ…' : 'Choose KMZ… (optional)';
@@ -24135,8 +24137,49 @@
     });
   }
   const npTypesChosen = () => [...$('npTypes').querySelectorAll('.chip')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
+  /* ((beta 7.61, H) the owner's fix list of 17 Dec 2026: "As-Built splicing starts empty and may pick different fibers than the As-Plan".
+     Until then an As-Built read its As-Plan only as a reference KMZ (planFor): nothing of the As-Plan's work was copied. A new As-Built can
+     now start from an As-Plan on this phone (New project › START FROM THIS AS-PLAN; none chosen: as before). Its starting answers, which the
+     team changes as found on site:
+     - the records, each with a new id (fromPlan: the As-Plan record's id), its IDs, element, kind, sizes and remarks; not its photos, marks or
+       GPS (the As-Built's own are taken on site); Proposed becomes New (an As-Built's statuses are New and Existing);
+     - the route and its cables (RUNs): spans, size, fibers per buffer, cable ID, with their own ids (fid), on the new record ids.
+     Every id of a copied record is swapped wherever the copy names it (asbSwap): as a whole text, or as a whole run of 6 or more letters and
+     digits inside one (a span "a|b", a piece "<fid>~<a>~<b>"). meta.fromPlan: { name: the As-Plan's, at, records }. The As-Plan is read, never
+     written. */
+  const ASB_KEYS = ['cable', 'links', 'fibers', 'xc', 'xcAt'];
+  /** The As-Plans an As-Built can start from: the surveys of this phone with records, As-Plan. */
+  const asbPlans = () => allProjects().filter((n) => !isAcc(n) && svPurpose(n) === 'As-plan' && points.some((p) => p.project === n)).sort((a, b) => a.localeCompare(b));
+  /** v with the ids of map (old → new) swapped: whole texts, keys too, and runs of 6 or more letters and digits; a number only when its whole text is an id. */
+  function asbSwap(v, map) {
+    const one = (s) => (map.has(s) ? map.get(s) : s.replace(/[A-Za-z0-9]+/g, (t) => (t.length >= 6 && map.get(t)) || t));
+    const walk = (x) => (typeof x === 'string' ? one(x) : typeof x === 'number' ? (map.has(String(x)) && String(x).length >= 6 ? map.get(String(x)) : x)
+      : Array.isArray(x) ? x.map(walk) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [one(k), walk(y)])) : x);
+    return walk(v);
+  }
+  /** What a new As-Built (name) takes from the As-Plan from: { recs, meta } (nothing written yet). */
+  async function asbBuild(name, from) {
+    if (!asbPlans().includes(from)) throw new Error(`“${from}” is not an As-Plan on this phone`);
+    const src = points.filter((p) => p.project === from), map = new Map(), now = new Date().toISOString(), by = byLine();
+    src.forEach((p, i) => map.set(String(p.id), `${uid()}${i.toString(36)}`));
+    const m0 = JSON.parse(JSON.stringify(pmeta(from))), meta = {};
+    ASB_KEYS.forEach((k) => { if (m0[k] != null) meta[k] = asbSwap(m0[k], map); });
+    if (meta.links) meta.linksAt = now;
+    const recs = src.map((p) => { const r = asbSwap(JSON.parse(JSON.stringify(p)), map);
+      Object.assign(r, { id: map.get(String(p.id)), project: name, fromPlan: String(p.id), created: now, takenAt: now, updated: now, by, photos: [], marks: [], boxes: 0, poleModel: false, models: [], gpsLat: null, gpsLon: null, accuracy: null, alt: null, adjusted: true });
+      if (r.status === 'Proposed') r.status = 'New';
+      return r; });
+    meta.fromPlan = { name: from, at: now, records: recs.length };
+    return { recs, meta, map };
+  }
+  /** Puts it on this phone, in the new project. */
+  async function asbPut(name, AS) {
+    for (const r of AS.recs) { await dbPut('points', r); points.push(r); }
+    S.meta[name] = { ...pmeta(name), ...AS.meta }; persist();
+    LOG.info('asb.start', { records: AS.recs.length, runs: (AS.meta.fibers || []).length, spans: (AS.meta.links || []).length });
+  }
   function npReset() {
-    ['npName', 'npNotes', 'npLoc', 'npGlobe', 'npSiteQ'].forEach((id) => { $(id).value = ''; });
+    ['npName', 'npNotes', 'npLoc', 'npGlobe', 'npSiteQ', 'npFromPlan'].forEach((id) => { $(id).value = ''; }); // ((beta 7.61, H) Start from this As-Plan: no)
     $('npKmzInput').value = ''; npFile = null; npSite = null; npAuto = ''; npTried = false; npFields = null; // (v2.42.19: the typed site details too)
     $('npCat').value = ''; // the user chooses the task category
     $('npRep').value = (S.user && S.user.name) || ''; $('npDate').value = todayIso(); $('npStart').value = todayIso(); renderNpTypes(allInspTypes());
@@ -24204,14 +24247,16 @@
       if (!(await importStageFile(f, k, sm, name || undefined))) return; // not opened (an unlocked file, cancelled)
       npFile = null; npSite = null; await closeAll(); fitProject(); return;
     }
+    const from = k === 'survey' && purpose === 'As-built' ? $('npFromPlan').value : '', AS = from ? await asbBuild(name, from) : null; // ((beta 7.61, H) read first: nothing is made when it cannot be read
     S.projects.push(name);
     S.meta[name] = k === 'survey' ? { mode: 'survey', purpose, ...sm } : { mode: 'acceptance', stage: k, ...sm }; // ((stage 11, templates) projects no longer choose a template)
     if (k === 'survey') projKey(name); // v2.42.6: the credits' project key, with the project from the start (it travels with shares and backups)
+    if (AS) await asbPut(name, AS);
     S.project = name; persist(); renderPoles(); queueProgress(name, ['surveyStart']); // the survey start date goes to the online sheet
     npFile = null; npSite = null; await closeAll();
     const label = `${PURPOSE_LABEL[k === 'survey' ? purpose : k]} “${name}” created`;
     if (f) { try { await loadRefFile(f); } catch (e) { busy(false); LOG.warn('ref.fail', errInfo(e)); toast(`${label}. The KMZ could not be read: ${e.message || e}`, 7000); } }
-    else { fitProject(); toast(label, 3000); }
+    else { fitProject(); toast(AS ? `${label}, started from the As-Plan “${from}”` : label, AS ? 5000 : 3000); }
     if (k === 'survey' && tmHooks.created) await tmHooks.created(name); // v2.43 beta 2: Assign to → sent to the field partners
     if (k === 'survey' && purpose === 'CEF-plan' && cefHooks.open) cefHooks.open(name); // v2.44: a new CEF-Plan project opens its plan
   }, 'Project not created'));

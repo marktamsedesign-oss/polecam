@@ -241,6 +241,8 @@ const LINES = [
   ['7.61', '!site moved · !riser closure from the cef plan · closure on the riser pole record', 'cef'],
   ['7.61', '!take its cef plans only · only the cef plans from a file', 'share cef'],
   ['7.61', '!cable id on the plan · cable id in the kmz · cable id column', 'fibers splice'],
+  // (beta 7.61, the owner's fix list of 17 Dec, group H) an As-Built started from an As-Plan on this phone
+  ['7.61', '!start from this as-plan · as-built from the as-plan · copy the as-plan into the as-built', 'newproject'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];

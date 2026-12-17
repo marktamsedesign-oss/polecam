@@ -55,7 +55,7 @@
         { t: 'The open project\'s card also has **KMZ**: load, show, hide or replace its reference KMZ (e.g. the As-Plan for an As-Built) straight from the card.', go: 'projects', hl: '#curTools .tmtool.ref', when: 'It shows on the card of the open project.' },
         { t: 'The **+** at the top right makes a new project. **Open shared projects** and **Share several projects** are at the bottom.', go: 'projects', hl: '#newProjBtn' },
       ] },
-    { id: 'newproject', aud: 'user', cat: 'Getting started', title: 'Create a new project', kw: 'new project site online sheet category purpose survey pat cleanup fat create name pla kind of task cards defect cleanup error red already a project on this phone needed before you complete',
+    { id: 'newproject', aud: 'user', cat: 'Getting started', title: 'Create a new project', kw: 'start from this as-plan start from the as-plan as-built from the as-plan copy the as-plan into the as-built new project site online sheet category purpose survey pat cleanup fat create name pla kind of task cards defect cleanup error red already a project on this phone needed before you complete',
       steps: [
         { t: 'Projects → **+** (New project).', go: 'projects', hl: '#newProjBtn' },
         { t: 'A Survey has four purposes, each a button under **Purpose**: **As-Plan Creation**, **As-Built Creation**, **Audit** and **CEF-Plan** (the plan of the cable entrance at a tower site: see *CEF plan*).', go: 'newProject', hl: '#npPurposeBox' },
@@ -64,6 +64,7 @@
         { t: 'Check the **project name** (filled in from the site) and the details: the survey start date, or for PAT / cleanup / FAT the representatives, inspection type and date. For a PAT, the fields marked **needed before you complete** can wait until then. When something is missing, **Create project** says what in red under its field (e.g. a name that is already a project on this phone).', go: 'newProject', hl: '#npName' },
         { t: '**Site details** (v2.42.19): Project Name, Serial Number, PLA ID, site name… From a site of the sheet they are filled in: correct them if needed. With no site of the sheet, type them in (optional): they go on the plan\'s title blocks and the reports. When your admin requires the sites of the online sheet, the filled fields are locked and only the empty ones can be typed in. You can also change them later in Project details.', go: 'newProject', hl: '#npSiteFields' },
         { t: 'A defect cleanup needs the **PAT KMZ**, and a FAT starts from a completed cleanup (see those topics). Tap **Create project**, or **Cancel** to leave without making one.', go: 'newProject', hl: '#npCreate' },
+        { t: '**START FROM THIS AS-PLAN** (beta 7.61): for an **As-Built Creation**, when an As-Plan is on this phone, choose it to start from its work: its records (new ones, without the As-Plan\'s photos or GPS: take the As-Built\'s own on site; a proposed pole becomes New), its route and its cables (size, fibers per buffer, cable ID). Change them as found on site. The As-Plan is not changed. **No: start empty** starts as before.', go: 'newProject', hl: '#npFromBox' },
       ] },
     { id: 'area', aud: 'user', cat: 'Getting started', title: 'Your region and territory', kw: 'region territory nlz slz ncr vis min t1 t2 t3 t4 t5 t6 t7 t8 filter area sites hidden',
       steps: [
