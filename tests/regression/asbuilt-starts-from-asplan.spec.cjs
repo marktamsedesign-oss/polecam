@@ -167,6 +167,25 @@ test('2. The route and its cable: size, fibers per buffer and cable ID copied; t
   assert.deepEqual(errors, []);
 });
 
+test('3. The CEF plans: the same plans on the As-Built\'s sites, their photos copied; the CEF button on the As-Built', async () => {
+  const { page, errors } = await setup();
+  const m = await metaOf(page, AB), recs = await recsOf(page, AB), of = (old) => recs.find((r) => r.fromPlan === old);
+  const A = PLAN0.meta.cef.plans, B = m.cef.plans;
+  assert.deepEqual(B.map((p) => p.id), A.map((p) => p.id), 'the same plan ids');
+  assert.deepEqual(B.map((p) => p.pin), A.map((p) => of(p.pin).id), 'on the As-Built\'s site records');
+  const sk = (p) => { const s = clone(p.sk); delete s.photos; return s; };
+  assert.deepEqual(B.map(sk), A.map(sk), 'the sketches as drawn');
+  const p0 = A[0].sk.photos[0].id, p1 = B[0].sk.photos[0].id;
+  assert.notEqual(p1, p0, 'its photo under an id of its own'); assert.match(p1, /^cefp[A-Za-z0-9]{4,40}$/);
+  const ph = await photoKeys(page);
+  assert.ok(ph.includes(p0) && ph.includes(p1), 'both photos kept: deleting either project never takes the other\'s');
+  await closeAll(page); await page.evaluate((n) => { window.__polecam.S.project = n; }, AB);
+  await page.evaluate(() => document.getElementById('drawBtn').click()); await wait(page, 2500);
+  assert.equal(await page.evaluate(() => !document.getElementById('drawCef').hidden), true, 'the CEF button on the As-Built\'s Drawing');
+  await closeAll(page);
+  assert.deepEqual(errors, []);
+});
+
 test('6. The As-Plan is unchanged, byte for byte: its details, its records, its saved settings and its photos', async () => {
   const { page, errors } = await setup();
   assert.equal(JSON.stringify(await metaOf(page, NAME)), JSON.stringify(PLAN0.meta), 'its details');

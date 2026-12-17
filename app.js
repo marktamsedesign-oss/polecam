@@ -24146,8 +24146,11 @@
      - the route and its cables (RUNs): spans, size, fibers per buffer, cable ID, with their own ids (fid), on the new record ids.
      Every id of a copied record is swapped wherever the copy names it (asbSwap): as a whole text, or as a whole run of 6 or more letters and
      digits inside one (a span "a|b", a piece "<fid>~<a>~<b>"). meta.fromPlan: { name: the As-Plan's, at, records }. The As-Plan is read, never
-     written. */
-  const ASB_KEYS = ['cable', 'links', 'fibers', 'xc', 'xcAt'];
+     written.
+     - the CEF plans (meta.cef), each with its own id (so the splicing's CEF items keep their names), on the new site records; their photos
+       copied under new ids (the As-Plan keeps its own: deleting either project never takes the other's); what the CEF copied onto records
+       (meta.cefOdfSeen) and the riser closures taken off (meta.cefCloOff) with them. An As-Built with CEF plans shows them (cefOnFor). */
+  const ASB_KEYS = ['cable', 'links', 'fibers', 'xc', 'xcAt', 'cef', 'cefOdfSeen', 'cefCloOff'];
   /** The As-Plans an As-Built can start from: the surveys of this phone with records, As-Plan. */
   const asbPlans = () => allProjects().filter((n) => !isAcc(n) && svPurpose(n) === 'As-plan' && points.some((p) => p.project === n)).sort((a, b) => a.localeCompare(b));
   /** v with the ids of map (old → new) swapped: whole texts, keys too, and runs of 6 or more letters and digits; a number only when its whole text is an id. */
@@ -24162,6 +24165,7 @@
     if (!asbPlans().includes(from)) throw new Error(`“${from}” is not an As-Plan on this phone`);
     const src = points.filter((p) => p.project === from), map = new Map(), now = new Date().toISOString(), by = byLine();
     src.forEach((p, i) => map.set(String(p.id), `${uid()}${i.toString(36)}`));
+    const ph = new Map(); cefPids(from).forEach((pid, i) => { if (!ph.has(pid)) ph.set(pid, `cefp${uid()}${i.toString(36)}`); }); ph.forEach((v, k) => map.set(k, v)); // (the CEF plans' photos: copies of their own)
     const m0 = JSON.parse(JSON.stringify(pmeta(from))), meta = {};
     ASB_KEYS.forEach((k) => { if (m0[k] != null) meta[k] = asbSwap(m0[k], map); });
     if (meta.links) meta.linksAt = now;
@@ -24170,13 +24174,14 @@
       if (r.status === 'Proposed') r.status = 'New';
       return r; });
     meta.fromPlan = { name: from, at: now, records: recs.length };
-    return { recs, meta, map };
+    return { recs, meta, map, ph };
   }
   /** Puts it on this phone, in the new project. */
   async function asbPut(name, AS) {
+    let nPh = 0; for (const [a, b] of AS.ph || []) { const x = await dbGet('photos', a).catch(() => null); if (x) { await dbPut('photos', { ...x, id: b }); nPh++; } }
     for (const r of AS.recs) { await dbPut('points', r); points.push(r); }
     S.meta[name] = { ...pmeta(name), ...AS.meta }; persist();
-    LOG.info('asb.start', { records: AS.recs.length, runs: (AS.meta.fibers || []).length, spans: (AS.meta.links || []).length });
+    LOG.info('asb.start', { records: AS.recs.length, runs: (AS.meta.fibers || []).length, spans: (AS.meta.links || []).length, cef: ((AS.meta.cef || {}).plans || []).length, photos: nPh });
   }
   function npReset() {
     ['npName', 'npNotes', 'npLoc', 'npGlobe', 'npSiteQ', 'npFromPlan'].forEach((id) => { $(id).value = ''; }); // ((beta 7.61, H) Start from this As-Plan: no)
@@ -28747,6 +28752,8 @@
   }
   const cefOf = (name) => cefClean(pmeta(name).cef) || { plans: [], gone: {} };
   const cefPlans = (name) => cefOf(name).plans;
+  /** ((beta 7.61, H) the CEF plans shown and edited: an As-Plan's, and an As-Built's that has CEF plans (one started from its As-Plan, asbBuild) */
+  const cefOnFor = (name) => { const p = svPurpose(name); return p === 'As-plan' || (p === 'As-built' && cefPlans(name).length > 0); };
   /** Writes a project's CEF plans. */
   function cefPut(name, G) {
     S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), cef: G }; persist();
@@ -29260,7 +29267,7 @@
   /** A site pin's record in an As-Plan: the CEF plan of that site. */
   cefHooks.pinRow = () => {
     const box = $('cefPinBox'); if (!box) return;
-    const on = !!ed && !ed.acc && ed.element === 'Site' && svPurpose() === 'As-plan'; box.hidden = !on; if (!on) return;
+    const on = !!ed && !ed.acc && ed.element === 'Site' && cefOnFor(S.project); box.hidden = !on; if (!on) return;
     const saved = ed.mode === 'edit', plan = saved ? cefPlans(S.project).find((p) => p.pin === ed.id) : null;
     $('cefPinBtn').textContent = plan ? 'Open the CEF plan' : 'Add a CEF plan'; $('cefPinBtn').disabled = !saved;
     $('cefPinInfo').textContent = !saved ? 'Save this site first, then open it again to add its CEF plan.' : plan ? `Saved ${fmtTime(plan.at)}${plan.by ? ` by ${plan.by}` : ''}.` : 'The plan of the cable entrance at this site: a sketch, the isometric view and the sheets.';
@@ -29289,7 +29296,7 @@
      Or the tower button among the round ones: it lists the tower sites of the project, each with Open or Add (and shows the site on the drawing).
      Add makes the plan with the site's name, ID and coordinates, as its record's button does. An As-Plan only. */
   const drawCefName = () => (drw && drw.project) || S.project;
-  const drawCefOn = () => { const n = drawCefName(); return !!drw && !!n && !isAcc(n) && svPurpose(n) === 'As-plan'; };
+  const drawCefOn = () => { const n = drawCefName(); return !!drw && !!n && !isAcc(n) && cefOnFor(n); };
   const drawCefSites = () => { const n = drawCefName(), L = cefPlans(n); return points.filter((p) => p.project === n && elemOf(p) === 'Site').map((p) => ({ p, plan: L.find((x) => x.pin === p.id) || null })); };
   // (the plan opens over the Drawing: Done, or the phone's Back, comes back to the Drawing, where the site now says Open its CEF plan)
   const drawCefGo = (pin) => guard(async () => { drawCefMenu(false); await cefOpen(drawCefName(), { pin }); }, 'CEF plan not opened');
