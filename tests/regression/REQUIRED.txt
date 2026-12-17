@@ -82,3 +82,6 @@ splice-odf-name-picked-alone.spec.cjs
 auto-closures-on-the-plan.test.cjs
 auto-closures-on-the-plan.spec.cjs
 sheet-opens-sheet-by-id.test.cjs
+# Beta 7.60 / 2.45.61
+satellite-tomtom-closeups.test.cjs
+satellite-tomtom-closeups.spec.cjs

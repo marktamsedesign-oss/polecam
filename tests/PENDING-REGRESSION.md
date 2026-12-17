@@ -4,6 +4,31 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.60 / 2.45.61 (on beta 7.59 / 2.45.60; main stays 2.45.60): Satellite with TomTom close-ups, sheet script v2.43.12
+
+The owner (17 Dec), with a brief of the satellite close-ups: Esri stays the satellite map; TomTom's satellite (with roads and names)
+takes over only where Esri has no closer imagery at that zoom, on the free tier only, with its own guard (counts, caps, pauses), the key
+only in the online sheet (v2.43.12, with a "Map use" tab), off until the sheet turns it on. "push to beta for my testing" (not main).
+Its parts are in the README's "What changed" (beta 7.60 / 2.45.61) and in CLAUDE.md ("Satellite: Esri with TomTom close-ups").
+Changed on purpose: `t2351d_v2432` counts 21 admin topics (with *TomTom close-ups: get and enter the free key*, which has its
+"To remove" step) and looks for the TomTom step in *Remove or undo admin settings*.
+
+Run before the push (17 Dec), on the copy of beta 75152bc with the changes:
+the quick suite (`node --test --test-concurrency=3 tests/*.test.cjs tests/*.spec.cjs`): 821 of 825 passed, 3 skipped (two screenshot
+tests and the private template), 1 failed: `team-setup.spec` Scan QR from a picture (its 45 s wait under load; the whole file alone
+through `run_all.py`: 8 of 8).
+The whole suite (`python3 tests/run_all.py`) in two parts: the first was cut short after 167 of the 281 files (128 passed, 37 skipped,
+2 failed: that `team-setup.spec` test again, and `t2351d_v2432`, changed on purpose as above); then the 114 files not reached and
+those two: 115 passed, 1 skipped (`t2357a`), none failed, 1234 of 1234 checks (108 min). Together: all 281 files, 243 passed,
+38 skipped (private inputs), none failed. The regression suite ran whole both times, `satellite-tomtom-closeups.spec.cjs` 5 of 5
+and `.test.cjs` 8 of 8 (with `sheet_stub_test_v24312.js`, 32 checks).
+
+Not checked here (no real key in this session, as the owner asked): what TomTom sends for a tile where it has no imagery, and how a
+quota 429 reads next to a rate 429 (both handled from what the documentation says: see the README entry). Still to run: the files
+with the private inputs; the sheet script v2.43.12 installed by hand with the real key (Settings rows, a read with `tt=1`, the Map use
+tab filled at sync); the APK and the `/beta/` site at Kabacan zoom 19 and 20 (TomTom shown, the pill, the attribution, the terms
+screen once, the counts in Settings › Maps and Admin › Setup); Firefox and Safari.
+
 ## Beta 7.59 / 2.45.60 = main 2.45.60 (on beta 7.58 and main 2.45.59): Admin home, one kind of invite, the sheet's Lists tab, Recently deleted, the splicing logo, ODF names picked alone, Automatic closures
 
 The owner (16 Dec), with a brief of an admin and invites review ("can we add this interface to the next update and for push to beta

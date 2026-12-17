@@ -3746,6 +3746,14 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <button class="btn" id="mapCheckBtn" type="button">Test map servers</button>
       <p class="hint mono" id="mapCheckOut" style="white-space:pre-line" hidden></p>
     </div>
+    <div class="group" id="ttGroup"><!-- (beta 7.60, satellite close-ups) Esri's satellite map, with TomTom's close-ups where Esri has none -->
+      <h3>Satellite close-ups</h3>
+      <p class="hint">The satellite map is Esri's. Where Esri has no closer imagery at that zoom, TomTom's close-ups take over, when your admin has turned them on (free use only, counted). Nothing of TomTom is kept on this phone.</p>
+      <label class="check" data-findx="TomTom close-ups"><input type="checkbox" id="ttClose"><span>Use TomTom close-ups where Esri has none</span></label>
+      <label class="check" data-findx="TomTom roads and names"><input type="checkbox" id="ttRoads"><span>Roads and names on TomTom close-ups</span></label>
+      <p class="hint" id="ttUseLine">–</p>
+      <p class="hint" id="ttState"></p>
+    </div>
     <div class="group">
       <h3>Offline map packs</h3>
       <p class="hint">A map pack is a street map of a whole area kept on this phone: roads, buildings, rivers and place names, sharp at every zoom. Get it once on Wi-Fi. <b>Every map pack on this phone is used, all together</b>: each covers its own area, so the map goes from one area to the next as you move, with no switching. When there is no signal the app shows them by itself; the layers button (Offline map) also does. The eye hides a pack on the map (the plan drawings still use it). A <b>road pack</b> (Roads · region) is not a map to look at: the plan drawing (Export → Plan drawing) takes its roads, landmarks, cities / municipalities and barangays from every road pack on this phone that covers the project (a project on the border of two regions gets both), with no internet.</p>
@@ -3999,6 +4007,13 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <div class="row"><input type="text" id="admReq" placeholder="Request code, e.g. K7Q-2M9" autocomplete="off" autocapitalize="characters" spellcheck="false" style="flex:1" aria-label="Request code"><button class="btn" id="admReqGo" type="button">Get code</button></div>
         <p class="okline" id="admReqOut" hidden></p>
       </div>
+      <div class="group" id="admMapsBox" data-admpg="setup"><!-- (beta 7.60, satellite close-ups) Maps status: TomTom's close-ups -->
+        <h3>Maps: satellite close-ups (TomTom)</h3>
+        <p class="hint help">Satellite is Esri's; TomTom's close-ups show where Esri has no closer imagery. Turn them on in the online sheet (Settings: TomTom satellite = Yes, TomTom key = your free key; script v2.43.12). Free use only: never add a card to your TomTom account and never buy a Prepaid Package.</p>
+        <p class="hint mono" id="admMapsInfo" style="white-space:pre-line">–</p>
+        <button class="btn" id="admMapsCheck" type="button">Test TomTom and Esri (one tile, one tile map)</button>
+        <p class="hint mono" id="admMapsOut" style="white-space:pre-line" hidden></p>
+      </div>
       <div class="group" data-admpg="setup">
         <h3>Offline map packs</h3>
         <p class="hint help">Upload each .pmtiles map pack and each .roadpack road pack (made with tools/osm-pack) to Google Drive and share it as “Anyone with the link”. Paste one line per pack: name | Drive link | size in MB (lines starting with # are skipped; 30 packs at most). Users see these packs under Maps after they take this list version (join link or QR code), or after Refresh list when the online sheet is connected. Users cannot add links themselves.</p>
@@ -4187,6 +4202,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
 <script src="vendor/cmd/boxsel.js"></script><!-- (stage 32, item 91) the window / crossing selection box, shared with the CEF editor -->
 <script src="vendor/globe/globecore.js"></script><script src="vendor/globe/globe.js"></script><!-- (beta 7.51, Globe) the table-top plan on a computer: folders, pins, paths, polygons, Find, KMZ -->
 <script src="vendor/projfold/projfold.js"></script><!-- (beta 7.57, project folders) the folders of the Projects list: their logic, with no screen -->
+<script src="vendor/satclose/satcore.js"></script><script src="vendor/satclose/satmap.js"></script><!-- (beta 7.60, satellite close-ups) Esri with TomTom's close-ups where Esri has none -->
 <script src="app.js"></script>
 <script>if (window.GESAA_START) window.GESAA_START.check();</script>
 </body>

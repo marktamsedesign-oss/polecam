@@ -232,6 +232,10 @@ const LINES = [
   ['7.59', '!lists from the online sheet · lists up to date · keeping the lists', 'sync'],
   // (beta 7.59, B4) Recently deleted: Undo, Restore within 7 days, Empty now
   ['7.59', '!recently deleted · !restore a deleted project · undo delete · empty now · removed for good · deleted by mistake', 'delete'],
+  // (beta 7.60, satellite close-ups) Esri with TomTom's close-ups where Esri has none
+  ['7.60', '!satellite close up · !tomtom close ups · gray tile on satellite · map data not yet available · satellite tomtom', 'satclose'],
+  ['7.60', '!tomtom close ups paused · free use for today is used up', 'satclose'],
+  ['7.60', '!tomtom key · !tomtom api key · my.tomtom.com · prepaid package', 'adm-tomtom', true],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];

@@ -28,6 +28,7 @@
      A small ring buffer kept in localStorage (written synchronously, so it survives a crash of the app's web view).
      Records errors, what the user saw (toasts), and the timing of every step of taking, saving and exporting photos.
      No photos, names, phone numbers or coordinates are logged. Settings → About → App log shows and shares it. */
+  let logScrub = null; // (beta 7.60, satellite close-ups) takes the TomTom key out of every log entry (set with the key, below)
   const LOG = (() => {
     const KEY = `${STORE}.log`, FLIGHT = `${STORE}.inflight`, MAX = 500;
     let buf = [];
@@ -41,6 +42,7 @@
     const clip = (v) => { try { const j = JSON.stringify(v); return j && j.length > 1200 ? JSON.parse(JSON.stringify(j.slice(0, 1200))) : v; } catch (e) { return String(v).slice(0, 300); } };
     function add(l, e, d, now) {
       const x = { t: Date.now(), l, e }; if (d !== undefined) x.d = clip(d);
+      if (logScrub) try { x.e = logScrub(x.e); if (x.d !== undefined) x.d = logScrub(x.d); } catch (err) { /* kept as it was */ }
       buf.push(x); dirty = true;
       if (now || l === 'e' || l === 'w') flush(); else if (!timer) timer = setTimeout(flush, 1500);
     }
@@ -1182,10 +1184,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.60';
+  const APP_VER = '2.45.61';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.59'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '7.60'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = window.GESAA_CHANNEL === 'beta' || STORE === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''); // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -1296,8 +1298,78 @@
       return img;
     },
   });
-  function baseLayer(src) {
+  /* (beta 7.60, satellite close-ups) The owner (17 Dec 2026): "esri will be the main satellite service and tomtom will takeover if the tiles on a
+     specific zoom is not available on the esri and is available on the tomtom." Satellite on the main map and on the pin's map is one layer
+     (vendor/satclose/satmap.js): Esri, its missing tiles drawn from its deepest real level, and TomTom's close-ups where Esri has none at that zoom.
+     TomTom only when the online sheet turns it on and sends the key (sheet v2.43.12), the user agreed to TomTom's terms and kept close-ups on,
+     the phone is online and nothing paused it; counted per UTC day and month (S.ttUse), capped (the sheet's caps), the counts sent to the sheet
+     at sync (S.ttSend, the "Map use" tab). The key: in memory and its own storage (TT_KEY_STORE), never in S, a backup, a share or a log
+     (logScrub), shown as "…" and its last 4 characters. Never in the Drawing, the vicinity or CEF map, exports, packs or the Globe. */
+  const SAT = window.GeSatCore;
+  const TT_KEY_STORE = `${STORE}.ttkey`;
+  let ttKey = (() => { try { return localStorage.getItem(TT_KEY_STORE) || ''; } catch (e) { return ''; } })();
+  function ttKeySet(k) {
+    const v = String(k || '').trim().slice(0, 200); if (v === ttKey) return; ttKey = v;
+    try { if (v) localStorage.setItem(TT_KEY_STORE, v); else localStorage.removeItem(TT_KEY_STORE); } catch (e) { /* kept in memory */ }
+  }
+  if (SAT) logScrub = (v) => (ttKey ? SAT.scrubAny(v, ttKey) : v);
+  /** The sheet's TomTom settings (sheet v2.43.12, of this phone's online sheet), or null: TomTom off. */
+  function ttCfg() { try { const c = S.cloud, t = c && c.tt; return SAT && t && c.src === sheetUrl() ? SAT.cfgFrom(t) : null; } catch (e) { return null; } }
+  const ttTermsKey = () => ((S.user && S.user.email) || 'phone').toLowerCase();
+  const ttAgreed = () => !!(S.ttTerms && S.ttTerms[ttTermsKey()] === (SAT && SAT.TERMS_URL));
+  const ttDeclined = () => !!(S.ttTermsNo && S.ttTermsNo[ttTermsKey()] === (SAT && SAT.TERMS_URL)); // Not now: asked again only from Settings → Maps
+  /** TomTom may be asked (apart from the zoom, the caps and the pauses): the admin's switch, a key, online, the user's switch, the terms. */
+  const ttUsable = (forTerms) => { const c = ttCfg(); return !!(c && c.on && ttKey && navigator.onLine !== false && S.ttClose !== false && (forTerms || ttAgreed())); };
+  let ttTermsOpen = null;
+  /** The terms screen before the first TomTom request (once per user; again only when the link changes). */
+  function ttAskTerms(fromSettings) {
+    if (ttAgreed()) return Promise.resolve(true);
+    if (!ttUsable(true) || (ttDeclined() && fromSettings !== true)) return Promise.resolve(false);
+    if (ttTermsOpen) return ttTermsOpen;
+    ttTermsOpen = (async () => {
+      for (;;) {
+        const v = await ask('TomTom close-ups', `Where Esri has no closer imagery, the satellite map can show TomTom's satellite close-ups, with roads and names. They need internet and are never kept on this phone or put in any export. TomTom's end-user terms apply: ${SAT.TERMS_URL}\n\nAgree to use TomTom's close-ups? (Not now: Esri only; Settings → Maps asks again.)`,
+          [{ label: 'Read the terms', value: 'read', row: true }, { label: 'Not now', value: false, row: true }, { label: 'Agree', value: true, primary: true, row: true }]);
+        if (v === 'read') { try { openExternal(SAT.TERMS_URL); } catch (e) { window.open(SAT.TERMS_URL, '_blank', 'noopener'); } continue; }
+        if (v === true) { S.ttTerms = { ...(S.ttTerms || {}), [ttTermsKey()]: SAT.TERMS_URL }; if (S.ttTermsNo) delete S.ttTermsNo[ttTermsKey()]; persist(); LOG.info('sat.tomtom.terms', { agreed: true }); }
+        else { S.ttTermsNo = { ...(S.ttTermsNo || {}), [ttTermsKey()]: SAT.TERMS_URL }; persist(); LOG.info('sat.tomtom.terms', { agreed: false }); }
+        renderTT(); return v === true;
+      }
+    })().finally(() => { ttTermsOpen = null; });
+    return ttTermsOpen;
+  }
+  const satLayers = new Set();
+  /** The satellite layer of a live map (the main map, the pin's map): Esri with TomTom's close-ups. */
+  function satLayer(which) {
+    if (!SAT || !window.GeSatMap) return null;
+    const l = window.GeSatMap.layer({
+      cfg: ttCfg, key: () => ttKey, usable: () => ttUsable(true), agreed: ttAgreed, roads: () => S.ttRoads !== false,
+      askTerms: ttAskTerms, useGet: () => S.ttUse, useSet: (u) => { S.ttUse = u; persist(); renderTTUse(); },
+      guardGet: () => S.ttGuard, guardSet: (g) => { S.ttGuard = g; persist(); },
+      toast: (m, ms) => { try { toast(m, ms || 4000); } catch (e) { /* early */ } },
+      log: (ev, d) => LOG.info(ev, d),
+      onProvider: (p) => { l._prov = p; try { satPill(); if (which === 'pin') pinAttr(p); } catch (e) { /* before the pin's map */ } },
+    });
+    l._which = which; satLayers.add(l); l.on('remove', () => satLayers.delete(l));
+    return l;
+  }
+  /** The pin's map shows no attribution, except TomTom's while its close-ups are on screen. */
+  let pinAttrCtl = null;
+  function pinAttr(p) {
+    if (!pinMap) return;
+    if (p === 'tomtom' && !pinAttrCtl) { pinAttrCtl = L.control.attribution({ prefix: false }).addTo(pinMap); }
+    else if (p !== 'tomtom' && pinAttrCtl) { pinMap.removeControl(pinAttrCtl); pinAttrCtl = null; }
+  }
+  /** The layer pill: "Satellite" or "Satellite · TomTom" (the pin's map). */
+  function satPill() {
+    const el = $('pinLayerName'); if (!el || S.base !== 'satellite') return;
+    const pl = [...satLayers].find((l) => l._which === 'pin'); el.textContent = pl && pl._prov === 'tomtom' ? 'Satellite · TomTom' : 'Satellite';
+  }
+  /** The switches, the sheet's answer or a pause changed: every satellite layer chooses again. */
+  function ttRefresh() { satLayers.forEach((l) => { try { l.refresh(); } catch (e) { /* gone */ } }); }
+  function baseLayer(src, live) {
     if (src === 'offline') { const o = offlineLayer(); if (o) return o; src = 'street'; }
+    if (src === 'satellite' && live) { const sl = satLayer(live); if (sl) return sl; }
     const l = new CachedLayer('', { src, maxZoom: 21, maxNativeZoom: SOURCES[src].max, attribution: SOURCES[src].attr });
     l.on('tileunload', (e) => { e.tile._dead = true; if (e.tile._ou) URL.revokeObjectURL(e.tile._ou); });
     return l;
@@ -1853,7 +1925,7 @@
   /* ================= main map ================= */
   const map = L.map('map', { zoomControl: false, attributionControl: true, maxZoom: 21, keyboard: false }); // v2.42.27: keyboard: the keys below (deskKeys)
   map.attributionControl.setPrefix(false);
-  let mainBase = baseLayer(S.base).addTo(map);
+  let mainBase = baseLayer(S.base, 'main').addTo(map);
   map.createPane('refPane'); map.getPane('refPane').style.zIndex = 350; map.getPane('refPane').style.pointerEvents = 'none'; // under the pins, never catches taps
   const refLayer = L.layerGroup().addTo(map), refLabels = L.layerGroup().addTo(map);
   const poleLayer = L.layerGroup().addTo(map);
@@ -10716,9 +10788,9 @@
   function setBase(b, quiet) {
     if (b === 'offline' && !shownPacks().length) b = 'street';
     S.base = b; persist();
-    map.removeLayer(mainBase); mainBase = baseLayer(b).addTo(map); mainBase.bringToBack();
-    if (pinMap) { pinMap.removeLayer(pinBase); pinBase = baseLayer(b).addTo(pinMap); pinBase.bringToBack(); }
-    $('pinLayerName').textContent = { street: 'Street', satellite: 'Satellite', offline: 'Offline map' }[b];
+    map.removeLayer(mainBase); mainBase = baseLayer(b, 'main').addTo(map); mainBase.bringToBack();
+    if (pinMap) { pinMap.removeLayer(pinBase); pinBase = baseLayer(b, 'pin').addTo(pinMap); pinBase.bringToBack(); if (b !== 'satellite') pinAttr('esri'); }
+    $('pinLayerName').textContent = { street: 'Street', satellite: 'Satellite', offline: 'Offline map' }[b]; satPill(); // (beta 7.60: Satellite · TomTom)
     drawAreas();
     if (!quiet) toast(baseName(b), 1800);
   }
@@ -12151,8 +12223,8 @@
   function ensurePinMap() {
     if (pinMap) return;
     pinMap = L.map('pinMap', { zoomControl: false, attributionControl: false, maxZoom: 21 });
-    pinBase = baseLayer(S.base).addTo(pinMap);
-    $('pinLayerName').textContent = { street: 'Street', satellite: 'Satellite', offline: 'Offline map' }[S.base] || 'Street';
+    pinBase = baseLayer(S.base, 'pin').addTo(pinMap);
+    $('pinLayerName').textContent = { street: 'Street', satellite: 'Satellite', offline: 'Offline map' }[S.base] || 'Street'; satPill();
     pinGpsLayer = L.layerGroup().addTo(pinMap);
     pinMap.setView([12.3, 122.6], 6);
     pinMap.on('move', updateCoordBox); pinMap.on('move', () => movePinOwnLines()); // v2.42.19
@@ -22195,7 +22267,7 @@
     if (!ok) return;
     LOG.info('user.reset', { keyed: keyMode() });
     S.sig = { ...DEF.sig }; // v2.42.12: the title block's names go with the user
-    S.user = null; S.adminMe = null; S.companyKey = ''; S.keyCompany = ''; S.adminKey = null; S.onlineAdminKey = ''; S.listKe = null; S.cloud = null; S.inviteCo = ''; S.inviteCos = []; S.inviteCode = ''; S.joinRole = null; inviteNoKey = ''; moveFill = null; S.credit = null; persist(); // v2.42.4: + the sheet's Admin key, a move (v2.42.6: the credits shown; exports owed stay)
+    S.user = null; S.adminMe = null; S.companyKey = ''; S.keyCompany = ''; S.adminKey = null; S.onlineAdminKey = ''; S.listKe = null; S.cloud = null; S.inviteCo = ''; S.inviteCos = []; S.inviteCode = ''; S.joinRole = null; inviteNoKey = ''; moveFill = null; S.credit = null; ttKeySet(''); persist(); // (beta 7.60: the TomTom key goes too) v2.42.4: + the sheet's Admin key, a move (v2.42.6: the credits shown; exports owed stay)
     ['pfName', 'pfMobile', 'pfEmail', 'pfIdNo'].forEach((id) => { $(id).value = ''; }); keyIn = ''; renderAreaChips([], []);
     renderWho(); renderTeamInfo(); openProfile(true);
   });
@@ -23380,7 +23452,31 @@
       ...(Array.isArray(j.perms) ? { perms: j.perms.filter((r) => r && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(r.e || '')) && String(r.e).length <= 120).slice(0, 2000) // (beta 7.16, Permissions) the whole tab, to the admin phone
         .map((r) => ({ e: String(r.e).trim().toLowerCase(), c: s100(r.c), f: permRowClean(r.f) || {}, at: s100(r.at, 30), n: s100(r.n, 120), ...(r.b ? { b: s100(r.b, 120) } : {}) })) } : {}), // ((beta 7.24, team setup) b: who set it, admin or a coordinator)
       ...(typeof j.permsOn === 'boolean' || (j.permsOn === null && Array.isArray(j.perms)) ? { permsOn: j.permsOn } : {}), // (beta 7.16, Permissions) the sheet's Settings → User permissions (null: blank), to the admin phone
+      ...(j.tt && typeof j.tt === 'object' ? { tt: ttClean(j.tt) } : {}), // (beta 7.60, satellite close-ups) the sheet's TomTom settings (sheet v2.43.12), never the key
       ...cleanLists(j) }; // (beta 7.59, lists) the Lists tab (sheet script v2.43.10)
+  }
+  /** (beta 7.60) The sheet's TomTom settings as kept in S.cloud: no key (that is kept apart: ttKeySet). */
+  function ttClean(t) { const c = SAT ? SAT.cfgFrom(t) : {}; return { ...c, month: /^\d{4}-\d\d$/.test(String(t.month || '')) ? String(t.month) : '' }; }
+  /** (beta 7.60) The key of a read's answer: kept apart from S; none (TomTom off, an older script): taken away. */
+  function ttFromRead(j) { const t = j && j.tt; ttKeySet(t && typeof t === 'object' && t.on === true && typeof t.key === 'string' ? t.key : ''); ttRefresh(); renderTT(); }
+  /** (beta 7.60) This phone's TomTom counts not yet sent, to the sheet's Map use tab, as the credits are: one batch (S.ttSend, its id) sent until
+      the sheet confirms it (sent again with the same id: never counted twice), then taken off the counts to send. */
+  let mapUseBusy = null;
+  function flushMapUse() {
+    if (mapUseBusy || !SAT || !sheetUrl() || !S.team || !S.team.src || navigator.onLine === false || !S.user || !S.user.email) return mapUseBusy;
+    if (!S.ttSend) { const rows = SAT.useUnsent(S.ttUse); if (!rows.length) return null; S.ttSend = { id: `mu${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, rows }; persist(); }
+    mapUseBusy = (async () => {
+      const src = S.team.src, b = S.ttSend; let j = null;
+      try { j = await cloudRequest({ url: sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'mapuse', email: S.user.email, company: S.user.company || '', ckey: S.companyKey || '', key: (src && src.key) || '', id: b.id, rows: b.rows, v: APP_VER }) }); }
+      catch (e) { j = null; }
+      if (j && j.ok && j.id === b.id) {
+        S.ttUse = SAT.useSent(S.ttUse, b.rows, Date.now()); S.ttSend = null;
+        if (S.cloud && S.cloud.tt && j.month === SAT.utcMonth(Date.now())) { S.cloud.tt.monthSat = Math.max(0, +j.monthSat || 0); S.cloud.tt.monthVec = Math.max(0, +j.monthVec || 0); S.cloud.tt.month = j.month; }
+        persist(); LOG.info('sat.mapuse.sent', { rows: b.rows.length });
+      } else if (j && j.error === 'action') { S.ttSend = null; S.ttUse = SAT.useSent(S.ttUse, b.rows, Date.now()); persist(); } // (a script older than v2.43.12: nothing to send to)
+      renderTTUse();
+    })().finally(() => { mapUseBusy = null; });
+    return mapUseBusy;
   }
   let cloudBusy = null, cloudErr = '';
   /** v2.42.18: "a new Survey or PAT must use a site of the online sheet": the sheet's Settings → Site required (Yes / No), which every
@@ -23407,6 +23503,7 @@
       if (S.adminMe && S.adminMe.tok && S.adminMe.src === src.url) { u.searchParams.set('aem', S.adminMe.e); u.searchParams.set('atok', S.adminMe.tok); } // v2.42.18: the verified admin user: its row only
       if (S.cloud && S.cloud.src === src.url && S.cloud.coopsH && S.cloud.coops) u.searchParams.set('ch', S.cloud.coopsH); // beta 3.8: the coops list this phone has (sent again only when it changed)
       u.searchParams.set('ls', '1'); if (S.cloud && S.cloud.src === src.url && S.cloud.listsH && S.cloud.lists) u.searchParams.set('lh', S.cloud.listsH); // (beta 7.59, lists) the Lists tab (sheet v2.43.10; sent again only when it changed)
+      u.searchParams.set('tt', '1'); // (beta 7.60, satellite close-ups) the sheet (v2.43.12) sends its TomTom settings (the key only when TomTom is on)
       u.searchParams.set('area', '1'); // v2.27: with no region or territory ticked, the sheet (v2.27 script) sends no site
       u.searchParams.set('logoat', (S.logoInfo && S.logoInfo.at) || ''); // v2.34: the company logo comes only when it changed
       if (myRegions().length) u.searchParams.set('region', myRegions().join(',')); // v2.25: the sheet (v2.25 script) sends only these regions
@@ -23445,6 +23542,7 @@
         if (S.cloud.coopsSame && prevC && prevC.coops && prevC.coopsH === S.cloud.coopsSame) { S.cloud.coops = prevC.coops; S.cloud.coopsH = prevC.coopsH; }
         if (S.cloud.listsSame && prevC && prevC.lists && prevC.listsH === S.cloud.listsSame) { S.cloud.lists = prevC.lists; S.cloud.listsH = prevC.listsH; } delete S.cloud.listsSame; // (beta 7.59, lists) the same lists: the ones kept
         refreshTypes(); // (beta 7.59, lists) the extra pole prefixes of the Lists tab
+        try { ttFromRead(j); flushMapUse(); } catch (e) { LOG.warn('sat.sync', errInfo(e)); } // (beta 7.60, satellite close-ups) the key apart; the counts to the sheet
         delete S.cloud.coopsSame; permNote(src.url, S.cloud.perm); folderLinks(); persist(); setTimeout(() => { try { packPopSoon(); } catch (e) { /* after start */ } }, 0); // ((beta 7.16, Permissions) permNote: this user's row, kept)
         if (S.permPend && S.permPend.url === src.url && isAdmin() && S.onlineAdminKey) pushPermsToSheet(src.url, S.permPend, true).catch(() => {}); // (beta 7.16, Permissions) not written at the save: again
         permAfter(); // (beta 7.16, Permissions) what this user may do, shown anew when it changed
@@ -24331,6 +24429,7 @@
     if (admPg === 'people' || admPg === 'all') invRefresh(true); // (beta 7.59, invites) open invites, who joined
     { const c = S.cloud && S.cloud.src === sheetUrl() ? S.cloud : null; $('admKeysBox').hidden = !c; $('admKeysInfo').textContent = c && c.strict ? 'This sheet uses company keys: each company only sees its own tasks.' : 'This sheet doesn\u2019t use company keys.'; } // (beta 7.59, invites) Setup › Company keys
     renderAdmLists(); // (beta 7.59, lists)
+    try { renderTT(); } catch (e) { /* (beta 7.60) Setup › Maps: satellite close-ups */ }
   }
   /** (beta 7.59, lists) The list name a column name of the Lists tab is closest to ("Did you mean"), or '' when none is close. */
   function listGuess(name) {
@@ -24958,8 +25057,66 @@
       if (firstOk >= 0 && (!S.streetSrc || S.streetSrc === 'auto')) { streetState.auto = firstOk; streetState.fails = 0; if (mainBase && mainBase.options.src === 'street') mainBase.redraw(); }
     } finally { $('mapCheckBtn').disabled = false; renderStreetInfo(); }
   });
+  /* (beta 7.60, satellite close-ups) Settings → Maps: the user's two switches and today's count; Administration → Setup › Maps: the status. */
+  function renderTTUse() {
+    if (!SAT || !$('ttUseLine')) return;
+    const c = ttCfg(), u = SAT.useRoll(S.ttUse, Date.now());
+    $('ttUseLine').textContent = `TomTom close-ups used today: ${u.d.sat} of ${c ? c.satDay : SAT.DEFAULTS.satDay} on this phone${u.d.vec ? ` (roads and names: ${u.d.vec} of ${c ? c.vecDay : SAT.DEFAULTS.vecDay})` : ''}`;
+  }
+  function renderTT() {
+    if (!SAT || !$('ttClose')) return;
+    const c = ttCfg(), p = SAT.pausedNow(S.ttGuard, Date.now(), SAT.keyTail(ttKey));
+    const avail = !!(c && c.on && ttKey), on = avail && S.ttClose !== false && ttAgreed(); // (on once the admin turned it on and the user agreed to the terms)
+    $('ttClose').checked = on; $('ttClose').disabled = !avail; $('ttRoads').checked = S.ttRoads !== false; $('ttRoads').disabled = !on;
+    $('ttState').textContent = !c || !c.on || !ttKey ? 'Your admin has not turned TomTom close-ups on: the satellite map is Esri only.'
+      : S.ttClose === false ? 'Off on this phone: Esri only.' : !ttAgreed() ? (ttDeclined() ? 'TomTom\'s terms not agreed (Not now): Esri only. Tick the switch to read them again.' : 'TomTom\'s terms are asked the first time a close-up is needed.') : p ? `TomTom close-ups are ${SAT.pauseWhy(p)}.` : 'On: TomTom shows where Esri has no closer imagery.';
+    renderTTUse();
+    if ($('admMapsInfo')) renderAdmMaps();
+  }
+  function renderAdmMaps() {
+    const c = ttCfg(), u = SAT.useRoll(S.ttUse, Date.now()), p = SAT.pausedNow(S.ttGuard, Date.now(), SAT.keyTail(ttKey)), g = SAT.guardOf(S.ttGuard), refused = !!(g.pause && g.pause.why === 'key' && g.pause.tail === SAT.keyTail(ttKey) && ttKey);
+    const um = SAT.unsentMonth(S.ttUse, Date.now()), main = [...satLayers].find((l) => l._which === 'main'), er = main && main.esriReadable ? main.esriReadable() : null;
+    $('admMapsInfo').textContent = [
+      `TomTom close-ups: ${!c ? 'off (the online sheet sends no TomTom settings: script older than v2.43.12, or not read yet)' : c.on ? 'on' : 'off (online sheet: TomTom satellite is not Yes, or no key)'}`,
+      `Key: ${ttKey ? SAT.keyTail(ttKey) : 'none'}${refused ? ' · TomTom refused the key' : ''}`,
+      `Pause: ${SAT.pauseWhy(p)}`,
+      `This phone today: ${u.d.sat} satellite, ${u.d.vec} roads, ${u.d.oth} other (caps ${c ? c.satDay : SAT.DEFAULTS.satDay} / ${c ? c.vecDay : SAT.DEFAULTS.vecDay})`,
+      `This phone this month: ${u.m.sat} satellite, ${u.m.vec} roads, ${u.m.oth} other`,
+      `Company this month: ${c ? c.monthSat + um.sat : um.sat} satellite, ${c ? c.monthVec + um.vec : um.vec} roads (caps ${c ? c.satMonth : SAT.DEFAULTS.satMonth} / ${c ? c.vecMonth : SAT.DEFAULTS.vecMonth})`,
+      `Esri's tile map: ${er === null ? 'not read yet this session' : er ? 'readable' : 'could not be read (using "Esri ends at zoom")'}`,
+      `From zoom ${c ? c.fromZoom : SAT.DEFAULTS.fromZoom}; never add a card and never buy a Prepaid Package.`,
+    ].join('\n');
+  }
+  if ($('ttClose')) {
+    $('ttClose').addEventListener('change', async () => {
+      const want = $('ttClose').checked;
+      if (want && !ttAgreed()) { const ok = await ttAskTerms(true); if (!ok) { renderTT(); return; } }
+      S.ttClose = want; persist(); if (want && window.GeSatMap) window.GeSatMap.termsAgain(); LOG.info('sat.tomtom.switch', { on: want }); renderTT(); ttRefresh();
+    });
+    $('ttRoads').addEventListener('change', () => { S.ttRoads = $('ttRoads').checked; persist(); renderTT(); ttRefresh(); });
+  }
+  if ($('admMapsCheck')) $('admMapsCheck').addEventListener('click', async () => { // only when the admin taps it: one TomTom tile (counted) and one Esri tile-map read
+    const out = $('admMapsOut'); out.hidden = false; out.textContent = 'Testing…'; $('admMapsCheck').disabled = true;
+    const lines = [];
+    try {
+      const b = SAT.blockOf(15, 27450, 15060); // a block over Mindanao
+      try { const r = await withTimeout(fetch(SAT.tilemapUrl(b), { mode: 'cors', credentials: 'omit' }), 8000, 'timeout'); const j = r.status === 200 ? await r.json().catch(() => null) : null; lines.push(`Esri's tile map: ${SAT.parseTilemap(b, r.status, j) ? 'readable' : `not readable (status ${r.status})`}`); }
+      catch (e) { lines.push(`Esri's tile map: not readable (${e.message === 'timeout' ? 'no answer in 8 s' : 'no connection'})`); }
+      if (!ttKey) lines.push('TomTom: no key (online sheet: TomTom satellite = Yes and TomTom key, then Sync)');
+      else {
+        S.ttUse = SAT.useAdd(S.ttUse, 'sat', Date.now()); persist();
+        try {
+          const r = await withTimeout(fetch(SAT.fill(SAT.TT_SAT, { z: 15, x: 27450, y: 15060 }), { headers: { 'TomTom-Api-Key': ttKey }, cache: 'no-store', credentials: 'omit', mode: 'cors' }), 10000, 'timeout');
+          if (r.status === 401 || r.status === 403) { const g = SAT.guardOf(S.ttGuard); g.pause = { why: 'key', until: 0, tail: SAT.keyTail(ttKey) }; S.ttGuard = g; persist(); }
+          else if (r.ok) { const g = SAT.guardOf(S.ttGuard); if (g.pause && g.pause.why === 'key') { g.pause = null; S.ttGuard = g; persist(); } }
+          lines.push(`TomTom: ${r.ok ? 'OK' : r.status === 401 || r.status === 403 ? 'TomTom refused the key' : r.status === 429 ? 'too many requests or free use used up (429)' : `status ${r.status}`}`);
+        } catch (e) { lines.push(`TomTom: no answer (${e.message === 'timeout' ? '10 s' : 'no connection'})`); }
+      }
+    } finally { out.textContent = lines.join('\n'); $('admMapsCheck').disabled = false; renderTT(); }
+  });
+  setTimeout(() => { try { renderTT(); } catch (e) { /* after start */ } }, 0);
   async function renderOffline() {
-    renderStreetInfo();
+    renderStreetInfo(); renderTT(); // (beta 7.60, satellite close-ups)
     const list = $('packList'); list.innerHTML = '';
     const items = packCatalog();
     const listPacks = (pol().packs || []).length, sheetPacks = (S.cloud && S.cloud.packs && S.cloud.packs.length) || 0, own = !S.team || isAdmin();
@@ -30167,6 +30324,8 @@
   window.__polecam.drwShare = { zip: async (n, U) => { try { return await b64Of(await bundleZip([n || S.project], U ? { update: U } : undefined)); } finally { busy(false); } },
     backup: async (n) => { try { return await b64Of(await projectZip(n || S.project)); } finally { busy(false); } },
     pack: async (n, U) => JSON.parse(JSON.stringify(await drwPack(n || S.project, U || null))), dates: (n) => { drwStamp(); const m = pmeta(n || S.project); return JSON.parse(JSON.stringify({ at: m.drwAt || {}, gone: m.drwGone || {} })); } };
+  window.__polecam.sat = { provider: (w) => { const l = [...satLayers].find((x) => x._which === (w || 'main')); return l ? l._prov || 'esri' : null; }, refresh: () => ttRefresh(), cfg: () => ttCfg(), // (beta 7.60, satellite close-ups) tests
+    tail: () => (SAT ? SAT.keyTail(ttKey) : ''), view: (lat, lon, z) => map.setView([lat, lon], z, { animate: false }), pinView: (lat, lon, z) => (pinMap ? (pinMap.setView([lat, lon], z, { animate: false }), true) : false), zoom: () => map.getZoom(), base: (b) => setBase(b, true), renderTT: () => renderTT(), flush: () => flushMapUse() };
   window.__polecam.drwLL = (lat, lon) => { if (!drw || !drw.view) return null; const p = RT_DRW.pt([lat, lon]), r = $('drawCanvas').getBoundingClientRect(); return [r.left + p.x, r.top + p.y]; };
   window.__polecam.drwLook = (lat, lon, mpp, ox, oy) => { if (!drw || !drw.view) return; const d = window.devicePixelRatio || 1, cv = $('drawCanvas'), u = C.utmForward(lat, lon, drw.zone, lat < 0), sc = d / mpp; drw.view = { ...drw.view, sc, cx: u.E - ((ox == null ? cv.width / 2 / d : ox) * d - cv.width / 2) / sc, cy: u.N + ((oy == null ? cv.height / 2 / d : oy) * d - cv.height / 2) / sc }; drawDrawing(); };
   window.__polecam.drwPt = (id) => { const it = drw && drw.items.find((x) => String(x.p.id) === String(id)); if (!it) return null; const [x, y] = drwPx(drwAt(it)), r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1; return [r.left + x / d, r.top + y / d]; }; // ((beta 7.9, Drawing preview) where the Drawing shows it: where the plan draws it, while the plan is shown)
