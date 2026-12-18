@@ -24178,7 +24178,8 @@
       Object.assign(r, { id: map.get(String(p.id)), project: name, fromPlan: String(p.id), created: now, takenAt: now, updated: now, by, photos: [], marks: [], boxes: 0, poleModel: false, models: [], gpsLat: null, gpsLon: null, accuracy: null, alt: null, adjusted: true });
       if (r.status === 'Proposed') r.status = 'New';
       return r; });
-    meta.fromPlan = { name: from, at: now, records: recs.length };
+    const odf = {}; recs.forEach((r) => { if (elemOf(r) === 'ODF') odf[r.id] = asbOdfOf(r); }); // ((beta 7.62, L2) each ODF record as it came from the As-Plan (asbOnSite)
+    meta.fromPlan = { name: from, at: now, records: recs.length, ...(Object.keys(odf).length ? { odf } : {}) };
     for (const k of ['splice2', 'splice']) {
       if (!m0[k] || typeof m0[k] !== 'object' || !m0[k].A || typeof m0[k].A !== 'object') continue;
       const s = asbSwap(m0[k], map); s.A.locked = false; Object.values(s.A.legs || {}).forEach((L) => { if (L && typeof L === 'object') delete L.test; });
@@ -29327,11 +29328,13 @@
      cannot be changed here (Open the CEF plan changes them there). */
   cefHooks.odfRow = () => {
     const box = $('cefOdfBox'); if (!box) return;
-    const hit = !!ed && !ed.acc && ed.mode === 'edit' && ed.element === 'ODF' && cefCopyOn(S.project) ? cefOdfOfRec(S.project, ed.id) : null;
+    const hit0 = !!ed && !ed.acc && ed.mode === 'edit' && ed.element === 'ODF' && cefCopyOn(S.project) ? cefOdfOfRec(S.project, ed.id) : null;
+    const onSite = !!hit0 && asbOnSite(S.project, points.find((x) => x.id === ed.id)), hit = onSite ? null : hit0; // ((beta 7.62, L2) an As-Built's record changed on site: its own, not set by the CEF plan
     ed && (ed.cefOdf = hit ? { plan: hit.plan.id, pin: hit.site.id } : null);
-    box.hidden = !hit; $('poleId').readOnly = !!hit; $('poleId').title = hit ? 'Set in the CEF plan' : '';
-    if (!hit) return;
-    $('cefOdfInfo').textContent = `Its size, FDU ID and New / Existing are set in the CEF plan of ${siteNameOf(S.project, hit.site) || hit.site.poleId || 'its site'}: change them there.`;
+    box.hidden = !hit0; $('cefOdfBtn').hidden = onSite; $('poleId').readOnly = !!hit; $('poleId').title = hit ? 'Set in the CEF plan' : '';
+    if (!hit0) return;
+    const sn = siteNameOf(S.project, hit0.site) || hit0.site.poleId || 'its site';
+    $('cefOdfInfo').textContent = onSite ? `Changed on site after it came from the As-Plan: the CEF plan of ${sn} is not copied onto it, and Export says so while they differ.` : `Its size, FDU ID and New / Existing are set in the CEF plan of ${sn}: change them there.`;
   };
   $('cefOdfBtn').addEventListener('click', () => guard(async () => {
     if (!ed || !ed.cefOdf) return; const pin = ed.cefOdf.pin, name = S.project;
@@ -29648,6 +29651,24 @@
       itself (cefOdfSync: the CEF editor, the splicing page opened or its data built, an export, Take its CEF plans only; and the CEF sketch
       saved, cefSave) writes the ODF record without cancelling the on-site approval. A size or FDU ID set on the splicing page (spliceSetOdf,
       no o.byCef) is a splicing edit made by hand: it still cancels it, as the ODF record's own form does. */
+  /** (beta 7.62, L2; the owner, 18 Dec) An As-Built's ODF record that came from its As-Plan and was changed on site since: the CEF plan's copy
+      leaves it as found, and the form and the export check say it differs. Changed: its size, FDU ID or New / Existing differ from what it had
+      when it came from the As-Plan or when it last agreed with its CEF plan (meta.fromPlan.odf, travels with the project); an As-Built made in
+      beta 7.61 kept none: saved since it was made. */
+  function asbOdfOf(p) { return { size: String((p.boq || {}).odf || ''), part: String(p.poleId || ''), st: String(p.status || '') }; }
+  function asbOnSite(name, p) {
+    if (!p || !p.fromPlan || svPurpose(name) !== 'As-built') return false;
+    const b = ((pmeta(name).fromPlan || {}).odf || {})[p.id], h = asbOdfOf(p);
+    if (!b) return String(p.updated || '') > String(p.created || '');
+    return b.size !== h.size || b.part !== h.part || b.st !== h.st;
+  }
+  /** The As-Built's record p as its CEF plan's copy left it, or agreeing with it: what asbOnSite compares with from now on. */
+  function asbOdfBase(name, p) {
+    if (!p || !p.fromPlan || svPurpose(name) !== 'As-built') return;
+    const cur = pmeta(name), fp = cur.fromPlan; if (!fp || typeof fp !== 'object') return;
+    const h = asbOdfOf(p), b = (fp.odf || {})[p.id]; if (b && b.size === h.size && b.part === h.part && b.st === h.st) return;
+    S.meta[name] = { ...cur, fromPlan: { ...fp, odf: { ...(fp.odf || {}), [p.id]: h } } }; persist();
+  }
   async function splCefCopy(name, plan, want, o) { // eslint-disable-line no-unused-vars
     o = o || {};
     const site = plan && plan.pin ? points.find((x) => String(x.id) === String(plan.pin) && x.project === name && elemOf(x) === 'Site') : null; if (!site) return '';
@@ -29658,12 +29679,13 @@
     if (w.part) { if (String(p.poleId || '') !== w.part) { rec.poleId = w.part; ch.push('fdu'); } } else if (seen.part && p.poleId) { rec.poleId = ''; ch.push('fdu'); }
     if ((p.status || '') !== w.st) { rec.status = w.st; ch.push('st'); }
     const keep = () => { if (seen.size !== w.size || seen.part !== w.part || seen.st !== w.st || seen.rec !== p.id) { const cur = pmeta(name); S.meta[name] = { ...cur, cefOdfSeen: { ...(cur.cefOdfSeen || {}), [plan.id]: { rec: p.id, size: w.size, part: w.part, st: w.st } } }; persist(); } };
-    if (!ch.length) { keep(); return ''; }
+    if (!ch.length) { keep(); asbOdfBase(name, p); return ''; }
     if (tmHooks.locked && tmHooks.locked(p.id, 'edit')) { LOG.info('cef.odf.locked', { rule: t.rule, what: ch.join(',') }); if (cefHooks.odfLocked) cefHooks.odfLocked(name, site, p, w); return ''; } // (group C says it)
+    if (asbOnSite(name, p)) { LOG.info('cef.odf.onsite', { rule: t.rule, what: ch.join(',') }); return ''; } // ((beta 7.62, L2) an As-Built's record changed on site: left as found (the owner, 18 Dec); the form and the export check say it
     const r1 = { ...rec, updated: new Date().toISOString(), updatedBy: byLine() };
     try { await dbPut('points', r1); } catch (e) { LOG.warn('splice.cef.copy', errInfo(e)); return 'The ODF record could not be saved: try again'; }
     const j = points.findIndex((x) => x.id === p.id); if (j >= 0) points[j] = r1;
-    keep(); LOG.info('cef.odf.copy', { rule: t.rule, what: ch.join(','), byCef: !!o.byCef });
+    keep(); asbOdfBase(name, r1); LOG.info('cef.odf.copy', { rule: t.rule, what: ch.join(','), byCef: !!o.byCef });
     if (!o.byCef) changedAfterApproval(name, 'record'); renderPoles(); return '';
   }
   const cefOdfBusy = new Map();
@@ -29681,7 +29703,7 @@
       const site = plan.pin ? points.find((x) => String(x.id) === String(plan.pin) && x.project === name && elemOf(x) === 'Site') : null; if (!site) return;
       const w = cefOdfWant(name, plan, site), t = w && cefOdfTarget(name, site); if (!t) return;
       const p = t.p, have = { size: (p.boq || {}).odf || '', part: String(p.poleId || ''), st: p.status || '' };
-      if ((w.size && have.size !== w.size) || (w.part && have.part !== w.part) || have.st !== w.st) out.push({ site: siteNameOf(name, site) || site.poleId || 'a site', plan: plan.id, rec: p.id, have, want: w, locked: !!(tmHooks.locked && tmHooks.locked(p.id, 'edit')) });
+      if ((w.size && have.size !== w.size) || (w.part && have.part !== w.part) || have.st !== w.st) out.push({ site: siteNameOf(name, site) || site.poleId || 'a site', plan: plan.id, rec: p.id, have, want: w, locked: !!(tmHooks.locked && tmHooks.locked(p.id, 'edit')), onSite: asbOnSite(name, p) });
     });
     return out;
   }
@@ -29691,7 +29713,7 @@
     const L = f.length ? f : [['size', 'no size']], v = (o) => L.map(([k, none]) => o[k] || none).join(', ');
     return `The ODF record at ${site} is locked by an accepted task, so it still shows ${v(have)}. The CEF plan says ${v(want)}.`;
   }
-  const cefOdfSay = (d) => (d.locked ? cefOdfLockSay(d.site, d.have, d.want) : `${d.site}: the ODF record says ${[d.have.size || 'no size', d.have.part || 'no FDU ID', d.have.st || 'no status'].join(', ')}; the CEF plan says ${[d.want.size || 'no size', d.want.part || 'no FDU ID', d.want.st].join(', ')}`);
+  const cefOdfSay = (d) => (d.locked ? cefOdfLockSay(d.site, d.have, d.want) : `${d.site}: the ODF record ${d.onSite ? 'was changed on site after it came from the As-Plan, so it is left as found: it ' : ''}says ${[d.have.size || 'no size', d.have.part || 'no FDU ID', d.have.st || 'no status'].join(', ')}; the CEF plan says ${[d.want.size || 'no size', d.want.part || 'no FDU ID', d.want.st].join(', ')}`);
   const cefOdfTold = new Set(); // (beta 7.61, C) project|site|what the CEF plan says: said once
   cefHooks.odfLocked = (name, site, p, w) => {
     const k = `${name}|${site.id}|${w.size}|${w.part}|${w.st}`; if (cefOdfTold.has(k)) return; cefOdfTold.add(k);

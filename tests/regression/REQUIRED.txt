@@ -96,6 +96,7 @@ asbuilt-starts-from-asplan.spec.cjs
 # Beta 7.62 / 2.45.63
 splice-hand-splice-keeps-odf-ports-and-dummy-naps.test.cjs
 cef-odf-copy-keeps-onsite-approval.spec.cjs
+asbuilt-cef-copies-run.spec.cjs
 cef-ug-locked-fibers-kept-on-reopen.spec.cjs
 cef-auto-closure-id-kept.spec.cjs
 cef-entrance-loop-counted-once.spec.cjs
