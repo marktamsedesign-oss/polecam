@@ -187,6 +187,13 @@ The owner's fix list, groups A, C, D, E, F, G, H (README "What changed", beta 7.
 - **An As-Built can start from an As-Plan on this phone (H):** `asbBuild` / `asbPut` copy the records (new ids, `fromPlan`), the route and cables, the CEF plans (photos under new ids) and the splicing (not locked); `meta.fromPlan` keeps the As-Plan's answers and travels; the splicing page's `asbDiff` says what changed and what is not matched. The As-Plan is never written. A new project field that names record ids and should come with it goes in `ASB_KEYS` (its ids are swapped by `asbSwap`). Its reference is the As-Plan, made as the As-Plan's own KMZ export gives it (`asbRefGeo` / `asbRefPut`, beta 7.62, L6): it is stored as any reference (packs and `S.refs`), so it travels and a KMZ loaded by hand replaces it; failing, the As-Built is still made and the message says so.
 - **Tests:** `tests/regression/` `cef-odf-size-and-fdu-drift`, `cef-and-splicing-failures-said`, `cable-id-on-plan-kmz-boq`, `cef-site-pin-moved-riser-follows`, `cef-riser-closure-on-pole-record`, `share-take-cef-plans-only`, `asbuilt-starts-from-asplan` (`.spec.cjs`, one file at a time when a run is loaded).
 
+## The gap list of 18 Dec (beta 7.63)
+
+The owner's gap list G3-1 to G3-3 (README "What changed", beta 7.63 / 2.45.64). Keep these:
+
+- **The CEF plan's riser closure keeps the CEF plan's size (G3-1):** on its pole record it is marked `boq.cloCef` (never `boq.cloAuto`). The route's auto-size (`cloSync`, `cloPre`) never changes it; `cefRiserSync` keeps its size and New / Existing as the CEF plan has them (`spliceData`'s `d.cef[].want`), with no approval cancelled, and runs when the CEF plan is saved, the splicing opens and the BOQ is made. A size or New / Existing chosen by hand deletes `cloCef` (every place that deletes `cloAuto` for a hand choice deletes `cloCef` too), and every place that takes a closure off deletes it. A record 7.61 / 7.62 marked (`cefClo` with `cloAuto`) is read as `cloCef` (`cloCefMigrate`).
+- **Tests:** `tests/regression/` `cef-riser-closure-keeps-cef-size` (`.spec.cjs`).
+
 ## Work in progress
 
 - Splicing details (single line diagram and detailed, Access OSP and Broadband): in the beta app as the Ask & Draw page (`vendor/splice/splice.html`, opened from the Drawing). `vendor/splice/README.md` holds what was learned from the owner's reference drawings and the plan.

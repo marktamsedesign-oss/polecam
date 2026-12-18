@@ -5428,7 +5428,7 @@
      first, naming it; its spans' cable stays joined); 'hide', left off the plan only (job.hide: More › Hidden lists them, Show or Back to automatic brings one back);
      a note, the note. One step of Undo / Redo for all of it (the records and their photos and the route as they were). */
   const FIELD_OFF = {
-    closure: (p) => { const b = { ...(p.boq || {}) }, app = cloAppOf(p).clo; delete b.clo; delete b.cloSt; delete b.cloAuto; delete b.cloApp; if (app) b.cloNo = 'Yes'; return { ...p, closure: false, closureId: '', boq: b }; }, // ((beta 7.59) one the app added: No closure on the pole, so the next ask takes another pole) // (the survey form's Closure switch off: its size, status and ID with it)
+    closure: (p) => { const b = { ...(p.boq || {}) }, app = cloAppOf(p).clo; delete b.clo; delete b.cloSt; delete b.cloAuto; delete b.cloCef; delete b.cloApp; if (app) b.cloNo = 'Yes'; return { ...p, closure: false, closureId: '', boq: b }; }, // ((beta 7.59) one the app added: No closure on the pole, so the next ask takes another pole) // (the survey form's Closure switch off: its size, status and ID with it)
     nap: (p) => { const b = { ...(p.boq || {}) }, app = cloAppOf(p).n1; ['napType', 'napSz', 'napSt', 'napApp'].forEach((k) => delete b[k]); if (app && !p.closure) b.cloNo = 'Yes'; return { ...p, nap: false, napId: '', boq: b }; },
     nap2: (p) => { const b = { ...(p.boq || {}) }, app = cloAppOf(p).n2; ['nap2Type', 'nap2Sz', 'nap2St', 'nap2App'].forEach((k) => delete b[k]); if (app && !p.closure) b.cloNo = 'Yes'; return { ...p, nap2: false, nap2Id: '', boq: b }; }, // (as its Remove)
     ground: (p) => ({ ...p, boq: { ...(p.boq || {}), ground: 'No' } }), // (No grounding)
@@ -9284,11 +9284,13 @@
   const cloOld = (p) => (elemOf(p) === 'Closure' ? p.status === 'Existing' : (p.boq || {}).cloSt === 'Existing');
   /** The closures of the open project whose size is the app's (or not set): set to their largest cable's. Returns how many changed. */
   async function cloSync(why) {
-    const proj = S.project; if (!proj || pointsLost) return 0; const m = (S.meta || {})[proj] || {}; if (why === 'open' && m.approval) return 0; // (an approved project is not changed on opening)
+    const proj = S.project; if (!proj || pointsLost) return 0; const m = (S.meta || {})[proj] || {};
+    await cloCefMigrate(proj); // ((beta 7.63, G3-1) before the approval check: only the mark changes
+    if (why === 'open' && m.approval) return 0; // (an approved project is not changed on opening)
     const P = points.filter((p) => p.project === proj && hasClo(p)); if (!P.length) return 0;
     const F = fibers(), L = links(), rp = routePts(); let n = 0;
     for (const p of P) {
-      const b = p.boq || {}; if (cloOld(p) || (b.clo && !b.cloAuto)) continue;
+      const b = p.boq || {}; if (cloOld(p) || (b.clo && !b.cloAuto) || b.cloCef) continue; // ((beta 7.63, G3-1) cloCef: the CEF plan's size, not the route's
       const want = cloAutoSize(cloAnchor(p, rp), F, L); if (!want || (b.clo === want && b.cloAuto)) continue;
       const rec = { ...p, boq: { ...b, clo: want, cloAuto: true }, updated: new Date().toISOString() };
       try { await dbPut('points', rec); } catch (e) { LOG.warn('clo.sync', errInfo(e)); continue; }
@@ -9297,11 +9299,26 @@
     if (n) { LOG.info('clo.sync', { n, why }); if (why !== 'open') changedAfterApproval(proj, 'record'); }
     return n;
   }
+  /** (beta 7.63, G3-1; the owner's gap list of 18 Dec) A riser closure the CEF plan put on a pole record (p.cefClo) has the CEF plan's size and
+      New / Existing (boq.cloCef), not the route's: the route's auto-size (cloSync, cloPre) leaves it, cefRiserSync keeps it as the plan says,
+      until a size or New / Existing is chosen by hand (that takes cloCef off). Beta 7.61 and 7.62 marked it boq.cloAuto, so the route resized
+      it to its cable's (24C for a 72C): such a record is marked cloCef here, with no approval cancelled, and the CEF plan's size put back. */
+  async function cloCefMigrate(proj) {
+    const P = points.filter((p) => p.project === proj && p.cefClo && p.closure && (p.boq || {}).cloAuto); if (!P.length) return 0;
+    for (const p of P) {
+      const b = { ...(p.boq || {}), cloCef: true }; delete b.cloAuto; const rec = { ...p, boq: b };
+      try { await dbPut('points', rec); } catch (e) { LOG.warn('clo.cef.mark', errInfo(e)); continue; }
+      const i = points.indexOf(p); if (i >= 0) points[i] = rec;
+    }
+    LOG.info('clo.cef.mark', { n: P.length });
+    if (cefPlans(proj).some((x) => x.pin)) splCefNeed(proj).then(() => cefRiserSync(proj)).then(() => { if (S.project === proj) renderPoles(); }).catch((e) => LOG.warn('clo.cef.mark', errInfo(e))); // (the CEF plan's size back on it)
+    return P.length;
+  }
   let cloTimer = 0;
   const cloSyncSoon = () => { clearTimeout(cloTimer); const proj = S.project; cloTimer = setTimeout(() => { if (S.project !== proj) return; cloSync('route').then((n) => { if (n && S.project === proj) renderPoles(); }).catch((e) => LOG.warn('clo.sync', errInfo(e))); }, 400); };
   /** The record form: a new closure with no size (or the app's) takes its largest cable's; the size shown says when it is the app's. */
-  const cloPre = (b) => { if (!ed || !b || b.cloSt === 'Existing' || (b.clo && !b.cloAuto)) return; const a = cloAutoSize(ed.id); if (a) { b.clo = a; b.cloAuto = true; } };
-  const cloMark = (id, b) => { const sel = $(id); if (!sel || !b || !b.cloAuto || !b.clo) return; const o = [...sel.options].find((x) => x.value === b.clo); if (o) o.textContent = `${b.clo} · auto (its largest cable)`; };
+  const cloPre = (b) => { if (!ed || !b || b.cloSt === 'Existing' || (b.clo && !b.cloAuto) || b.cloCef) return; if (b.cloAuto) { const p = points.find((x) => x.id === ed.id); if (p && p.cefClo) return; } const a = cloAutoSize(ed.id); if (a) { b.clo = a; b.cloAuto = true; } }; // ((beta 7.63, G3-1) a CEF riser closure: the CEF plan's size (one of 7.61 / 7.62 too, cloAuto with cefClo, until cloSync marks it)
+  const cloMark = (id, b) => { const sel = $(id); if (!sel || !b || !(b.cloAuto || b.cloCef) || !b.clo) return; const o = [...sel.options].find((x) => x.value === b.clo); if (o) o.textContent = b.cloCef ? `${b.clo} · from the CEF plan` : `${b.clo} · auto (its largest cable)`; }; // ((beta 7.63, G3-1) where the size comes from
   /* ---- (beta 7.59) Automatic closures. The owner, 16 Dec: "the app should detect 2km and 4km limit and ask user to add the dummy nap and closures as
      this is needed"; and "can you add a button that will only appear if there are no dummy box or closures in between fibers limit of 2km and 4km
      respectively". Plan style › Automatic closures (S.plStyle.aclo.auto: On by default; a style saved before reads On), in an As-Plan only (not
@@ -9339,7 +9356,7 @@
   /** The record without the app's boxes w ({ clo, n1, n2 }): a second box takes the first place when the first goes. */
   function cloStrip(p, w) {
     const b = { ...(p.boq || {}) }, r = { ...p, boq: b };
-    if (w.clo) { ['clo', 'cloSt', 'cloAuto', 'cloApp'].forEach((k) => delete b[k]); r.closure = false; r.closureId = ''; }
+    if (w.clo) { ['clo', 'cloSt', 'cloAuto', 'cloCef', 'cloApp'].forEach((k) => delete b[k]); r.closure = false; r.closureId = ''; }
     if (w.n2) { ['nap2Type', 'nap2Sz', 'nap2St', 'nap2App'].forEach((k) => delete b[k]); r.nap2 = false; r.nap2Id = ''; }
     if (w.n1) {
       ['napType', 'napSz', 'napSt', 'napApp'].forEach((k) => delete b[k]);
@@ -9351,7 +9368,7 @@
   /** The record with the app's box (kind 'closure' | 'dnap'; nid: the dummy NAP's ID), marked; virt: only for working out the places. */
   function cloPut(p, kind, nid, virt) {
     const b = { ...(p.boq || {}) }, r = { ...p, boq: b }; delete b.cloNo;
-    if (kind === 'closure') { r.closure = true; r.closureId = ''; b.cloSt = 'New'; delete b.clo; delete b.cloAuto; if (!virt) { const sz = cloAutoSize(p.id); if (sz) { b.clo = sz; b.cloAuto = true; } b.cloApp = cloPrint(r, 'clo'); } return r; }
+    if (kind === 'closure') { r.closure = true; r.closureId = ''; b.cloSt = 'New'; delete b.clo; delete b.cloAuto; delete b.cloCef; if (!virt) { const sz = cloAutoSize(p.id); if (sz) { b.clo = sz; b.cloAuto = true; } b.cloApp = cloPrint(r, 'clo'); } return r; }
     const two = !!(p.nap || p.napId), K = two ? ['nap2', 'nap2Id', 'nap2Type', 'nap2Sz', 'nap2St', 'nap2App', 'n2'] : ['nap', 'napId', 'napType', 'napSz', 'napSt', 'napApp', 'n1'];
     r[K[0]] = true; r[K[1]] = nid || 'APP'; b[K[2]] = 'Dummy NAP'; b[K[3]] = '12C'; b[K[4]] = 'New'; if (two) r.nap = true; // (12C: the size the pole's form gives a dummy NAP)
     if (!virt) b[K[5]] = cloPrint(r, K[6]); return r;
@@ -13510,8 +13527,8 @@
   $('napTypeSel').addEventListener('change', () => { if (!ed) return; ed.boq.napType = $('napTypeSel').value; ed.boqTouched = true; const dn = isDummy(); renderAttach(); if (dn && !$('napId').value.trim()) $('napId').value = dummyNapId(); renderAttach(); renderEdSym(); renderBoq(); });
   $('napSzSel').addEventListener('change', () => { if (!ed) return; if ($('napSzSel').value) ed.boq.napSz = $('napSzSel').value; else delete ed.boq.napSz; ed.boqTouched = true; });
   $('napStSel').addEventListener('change', () => { if (!ed) return; ed.boq.napSt = $('napStSel').value; ed.boqTouched = true; });
-  $('cloSzSel').addEventListener('change', () => { if (!ed) return; if ($('cloSzSel').value) ed.boq.clo = $('cloSzSel').value; else delete ed.boq.clo; delete ed.boq.cloAuto; ed.boqTouched = true; }); // (v2.42.24: chosen by hand: it stays)
-  $('cloStSel').addEventListener('change', () => { if (!ed) return; ed.boq.cloSt = $('cloStSel').value; ed.boqTouched = true; });
+  $('cloSzSel').addEventListener('change', () => { if (!ed) return; if ($('cloSzSel').value) ed.boq.clo = $('cloSzSel').value; else delete ed.boq.clo; delete ed.boq.cloAuto; delete ed.boq.cloCef; ed.boqTouched = true; }); // (v2.42.24: chosen by hand: it stays)
+  $('cloStSel').addEventListener('change', () => { if (!ed) return; ed.boq.cloSt = $('cloStSel').value; delete ed.boq.cloCef; ed.boqTouched = true; }); // ((beta 7.63, G3-1) chosen by hand: no longer the CEF plan's
   $('napIdSug').addEventListener('click', () => { if (!ed) return; $('napId').value = dummyNapId(); renderAttach(); });
   // v2.42: the second box
   $('nap2Add').addEventListener('click', () => { if (!ed) return; ed.nap2 = true; ed.boqTouched = true; renderAttach(); renderBoq(); if (ed.boq.nap2Type === 'Dummy NAP' && !$('nap2Id').value.trim()) $('nap2Id').value = dummyNapId(true); else $('nap2Id').focus(); renderAttach(); });
@@ -13737,14 +13754,14 @@
         if (often.length) { const g1 = document.createElement('optgroup'), g2 = document.createElement('optgroup'); g1.label = 'Your most used'; g2.label = 'All sizes'; often.forEach((v) => g1.appendChild(new Option(v, v))); opts.forEach((v) => g2.appendChild(new Option(v, v))); sel.append(g1, g2); sel.value = ed.boq[k] || ''; }
         else opts.forEach((v) => sel.add(new Option(v, v, false, ed.boq[k] === v)));
         if (k === 'owner' && !ro) sel.add(new Option('+ Other…', '__other'));
-        const pick = (v) => { ed.boq[k] = v; ed.boqTouched = true; if (k === 'clo') delete ed.boq.cloAuto; /* (v2.42.24: chosen by hand) */ if (k === 'clamp' && v) { S.clampUse = { ...(S.clampUse || {}) }; S.clampUse[v] = (S.clampUse[v] || 0) + 1; persist(); } renderBoq(); foldSum(); };
+        const pick = (v) => { ed.boq[k] = v; ed.boqTouched = true; if (k === 'clo') { delete ed.boq.cloAuto; delete ed.boq.cloCef; } /* (v2.42.24: chosen by hand) */ if (k === 'clamp' && v) { S.clampUse = { ...(S.clampUse || {}) }; S.clampUse[v] = (S.clampUse[v] || 0) + 1; persist(); } renderBoq(); foldSum(); };
         sel.addEventListener('change', () => { if (sel.value === '__other') { other(); return; } pick(sel.value); });
         if (often.length && !ro) { const qc = document.createElement('div'); qc.className = 'chips often'; often.forEach((v) => { const c = document.createElement('button'); c.type = 'button'; c.className = 'chip small'; c.textContent = v; c.setAttribute('aria-pressed', String(ed.boq[k] === v)); c.title = 'One of your most used sizes'; c.addEventListener('click', () => pick(ed.boq[k] === v ? '' : v)); qc.appendChild(c); }); row.appendChild(qc); }
         row.appendChild(sel); rows.appendChild(row); return;
       }
       opts.forEach((v) => {
         const c = document.createElement('button'); c.type = 'button'; c.className = 'chip small'; c.textContent = v; c.setAttribute('aria-pressed', String(ed.boq[k] === v)); c.disabled = ro || (k === 'odf' && !!ed.cefOdf); // ((beta 7.61, D) set in the site's CEF plan
-        c.addEventListener('click', () => { ed.boq[k] = ed.boq[k] === v ? '' : v; if (k === 'owner' && !isElecOwner(ed.boq.owner)) delete ed.boq.ownerName; if (k === 'clo') delete ed.boq.cloAuto; ed.boqTouched = true; renderBoq(); foldSum(); }); // (v2.42.18: an owner other than electric names itself)
+        c.addEventListener('click', () => { ed.boq[k] = ed.boq[k] === v ? '' : v; if (k === 'owner' && !isElecOwner(ed.boq.owner)) delete ed.boq.ownerName; if (k === 'clo') { delete ed.boq.cloAuto; delete ed.boq.cloCef; } ed.boqTouched = true; renderBoq(); foldSum(); }); // (v2.42.18: an owner other than electric names itself)
         chips.appendChild(c);
       });
       if (k === 'owner' && !ro) {
@@ -14511,6 +14528,7 @@
       });
       recTypeP(rec, p); // ((beta 7.57, C5) a custom type's prefix kept with the pole
       if (p && p.cefClo) { if (!rec.closure) { const m0 = pmeta(rec.project); delete rec.cefClo; S.meta[rec.project] = { ...m0, cefCloOff: { ...(m0.cefCloOff || {}), [`${p.cefClo.plan}|${p.id}`]: 1 } }; persist(); } else if ((rec.closureId || '') !== (p.closureId || '')) cefCloName(rec.project, p.cefClo, rec.closureId); } // ((beta 7.61, E) a riser closure from the CEF plan: its ID there too; switched off, kept off
+      if (p && p.cefClo && rec.cefClo && rec.closure && ed.boq && ed.boq.cloCef && (rec.boq || {}).clo === ed.boq.clo) rec.boq = { ...rec.boq, cloCef: true }; // ((beta 7.63, G3-1) saved with no size or New / Existing chosen: still the CEF plan's
       cloFormMarks(p, rec); // ((beta 7.59) Automatic closures: the app's boxes as written keep their mark; one taken off: No closure on the pole
       if (xcOn) rec.xcOn = xcOn.id; else if (rec.xcOn && (ed.mapPin || ed.dragged)) delete rec.xcOn; // (stage 11, existing cable) the record remembers the existing cable it sits on (moved off it: no longer)
       if (!rec.color) delete rec.color; if (!rec.siteKind) delete rec.siteKind; if (rec.gpsAge == null) delete rec.gpsAge; if (rec.gpsRef == null) delete rec.gpsRef;
@@ -14716,7 +14734,7 @@
       opts = [...often, ...all.filter((v) => !often.includes(v))].map((v) => [v, () => { b.clamp = v; S.clampUse = { ...(S.clampUse || {}) }; S.clampUse[v] = (S.clampUse[v] || 0) + 1; persist(); done(`Clamp size: ${v}`); }]); }
     else if (k === 'mloop') { title = 'Maintenance loop'; opts = [[`Yes · ${edLoopDef()} m`, () => { b.mloop = 'Yes'; delete b.mloopM; done('Loop: yes'); }], ['No loop', () => { b.mloop = 'No'; delete b.mloopM; done('Loop: no'); }]]; }
     else if (k === 'clo') { title = 'Hybrid closure on this pole'; opts = [['Yes', () => { ed.closure = true; delete b.cloNo; ed.boqTouched = true; $('atClosure').checked = true; $('atNoClo').checked = false; markToggles(); renderAttach(); renderBoq(); foldSum(); renderEdTabs(); edQuick('cloSz'); }], ['No closure', () => { ed.closure = false; b.cloNo = 'Yes'; $('atClosure').checked = false; $('atNoClo').checked = true; done('Closure: none'); }]]; }
-    else if (k === 'cloSz') { title = 'Closure size'; opts = (boqList('clo') || BOQ_OPT.clo).map((v) => [v, () => { b.clo = v; delete b.cloAuto; done(`Closure: ${v}`); }]); }
+    else if (k === 'cloSz') { title = 'Closure size'; opts = (boqList('clo') || BOQ_OPT.clo).map((v) => [v, () => { b.clo = v; delete b.cloAuto; delete b.cloCef; done(`Closure: ${v}`); }]); }
     else if (k === 'ground') { title = 'Grounding'; opts = [['Grounding', () => { b.ground = 'Yes'; done('Grounding: yes'); }], ['No grounding', () => { b.ground = 'No'; done('Grounding: none'); }]]; }
     box.innerHTML = `<div class="in" role="dialog" aria-label="${hEsc(title)}"><b>${hEsc(title)}</b><div class="opts"></div><div class="row"><button type="button" class="btn sm" data-q="go">Go to the field</button><button type="button" class="btn sm" data-q="x">Cancel</button></div></div>`;
     const op = box.querySelector('.opts'); opts.forEach(([t, fn]) => { const c = document.createElement('button'); c.type = 'button'; c.className = 'chip'; c.textContent = t; c.addEventListener('click', fn); op.appendChild(c); });
@@ -14790,7 +14808,7 @@
     $('boxLoopNote').textContent = `A ${el.toLowerCase()} has its own maintenance loop, ${BOX_LOOP_M} m: counted in the cable length (BOQ, survey quantities, PMI), not drawn on the plan. Nothing to tap.`;
   }
   $('svCloOn').addEventListener('change', (e) => { if (!ed) return; ed.closure = e.target.checked; ed.boqTouched = true; if (!ed.closure) { delete ed.boq.clo; delete ed.boq.cloSt; $('svClosureId').value = ''; } renderSvClosure(); renderBoq(); });
-  $('svCloSz').addEventListener('change', () => { if (!ed) return; if ($('svCloSz').value) ed.boq.clo = $('svCloSz').value; else delete ed.boq.clo; delete ed.boq.cloAuto; ed.boqTouched = true; }); // (v2.42.24: chosen by hand)
+  $('svCloSz').addEventListener('change', () => { if (!ed) return; if ($('svCloSz').value) ed.boq.clo = $('svCloSz').value; else delete ed.boq.clo; delete ed.boq.cloAuto; delete ed.boq.cloCef; ed.boqTouched = true; }); // (v2.42.24: chosen by hand)
   $('svCloSt').addEventListener('change', () => { if (!ed) return; ed.boq.cloSt = $('svCloSt').value === 'Existing' ? 'Existing' : 'New'; ed.boqTouched = true; });
   /* The pole ID: its prefix in a button (tap: CC-, WP-, GT-, PP-…) and the number in the box, with the number pad ("abc" for letters).
      The field's value stays the whole ID (CC-0430621) for everything that reads or sets it. */
@@ -29008,6 +29026,7 @@
     if (i >= 0) G.plans[i] = rec; else G.plans.push(rec);
     delete G.gone[c.id]; cefPut(c.name, G);
     if (rec.pin) splCefCopy(c.name, rec, null, { byCef: true }).catch((e) => LOG.warn('cef.odf.copy', errInfo(e))); // ((stage 36, item 130) its ODF's size and FDU ID on the As-Plan's ODF record beside its site)
+    if (rec.pin && points.some((p) => p.project === c.name && p.cefClo && p.cefClo.plan === rec.id)) splCefNeed(c.name).then(() => cefRiserSync(c.name)).then(() => { if (S.project === c.name) renderPoles(); }).catch((e) => LOG.warn('cef.clo.sync', errInfo(e))); // ((beta 7.63, G3-1) its riser closure's size and New / Existing on its pole record at once
     return true;
   }
   /** A site photo: the app's camera, with its checks (taken live, with a GPS fix; a dark or unclear photo is refused). beta 6.7: when the
@@ -29549,7 +29568,7 @@
     cefPlans(name).forEach((plan) => {
       const site = plan.pin ? by.get(String(plan.pin)) : null; if (!site || site.element !== 'Site') return;
       const sm = splCefSum(plan, site); if (!sm) return;
-      const pid = String(plan.id).replace(/[^A-Za-z0-9_-]+/g, '').slice(0, 40), o = { plan: plan.id, site: site.id, odf: '', clos: [], ugs: [] };
+      const pid = String(plan.id).replace(/[^A-Za-z0-9_-]+/g, '').slice(0, 40), o = { plan: plan.id, site: site.id, odf: '', clos: [], ugs: [], want: {} };
       const near = recs.filter((r) => r.element === 'ODF' && !r.cef && haversine(r, site) <= 45).sort((a, b) => haversine(a, site) - haversine(b, site)), atSite = (id) => id === site.id || near.some((r) => r.id === id);
       if (sm.odf) {
         const q = sm.odf, code = splSiteCode(site), part = q.fdu ? (code && q.fdu.startsWith(`${code}_`) && q.fdu.length > code.length + 1 ? q.fdu.slice(code.length + 1) : q.fdu) : near[0] ? near[0].poleId : '', id = `cefodf-${pid}`;
@@ -29575,6 +29594,7 @@
           { const raw = points.find((z) => String(z.id) === q.id && z.project === name), w = W.recs[q.id]; // ((beta 7.61, E) a closure this plan saved on the record: not there before the plan (the answers carried as before)
             if (raw && raw.cefClo && raw.cefClo.plan === plan.id && w && !w.cef) { w.closure = false; w.closureId = ''; w.boq = { ...w.boq, clo: '', cloSt: '', cloAuto: false }; } }
           if (!(q.closure || q.closureId)) { q.closure = true; q.boq = { ...q.boq, clo: auto, cloSt: c.st, cloAuto: true }; }
+          o.want[q.id] = { clo: auto, st: c.st === 'Existing' ? 'Existing' : 'New' }; // ((beta 7.63, G3-1) what the CEF plan says of it: cefRiserSync keeps the record so
           q.cef = { plan: plan.id, el: c.el }; if (!c.el && c.rp) q.cef.rp = c.rp; // ((beta 7.62, L4) the one the CEF adds: by its riser pole
         } else { /* a pole of its own where the CEF has its riser pole: the RUN starts there */
           cid = `cefclo-${pid}${i ? `-${i + 1}` : ''}`; P1 = [cid].concat(P0.slice(x)); if (sW && lW) { S1 = [sW[x - 1]].concat(sW.slice(x)); L1 = [0].concat(lW.slice(x)); }
@@ -29789,19 +29809,28 @@
     if (!cefCopyOn(name) || !splCefW || pointsLost || !cefPlans(name).some((p) => p.pin)) return Promise.resolve([]); // (a locked project: each record's lock said below)
     const was = cefRiserBusy.get(name); if (was) return was.then(() => cefRiserSync(name));
     const run = (async () => {
-      const out = []; let d; try { d = spliceData(name); } catch (e) { LOG.warn('cef.clo.sync', errInfo(e)); return out; } if (!d.cef) return out;
+      const out = []; let d, upd = false; try { d = spliceData(name); } catch (e) { LOG.warn('cef.clo.sync', errInfo(e)); return out; } if (!d.cef) return out;
       const off = pmeta(name).cefCloOff || {}, by = new Map(d.records.map((r) => [r.id, r]));
       for (const o of d.cef) for (const cid of o.clos) {
         if (/^cefclo-/.test(cid)) continue; const q = by.get(cid), p = points.find((x) => String(x.id) === cid && x.project === name); if (!q || !q.cef || !p || elemOf(p) !== 'Pole') continue;
-        if (p.closure || p.closureId || p.cefClo || off[`${o.plan}|${p.id}`]) continue; // (its own closure, already put, or taken off on the page: as it is)
+        if (off[`${o.plan}|${p.id}`]) continue; // (taken off on the page: as it is)
+        if (p.closure || p.closureId || p.cefClo) { // (its own closure: as it is) ((beta 7.63, G3-1) one this plan put: as the plan says, until chosen by hand
+          const w = (o.want || {})[cid], b0 = p.boq || {}; if (!p.cefClo || p.cefClo.plan !== o.plan || !(b0.cloCef || b0.cloAuto) || !w) continue; // (cloAuto with cefClo: marked by 7.61 / 7.62, the CEF plan's)
+          if ((b0.clo || '') === (w.clo || '') && (b0.cloSt || 'New') === w.st && !b0.cloAuto) continue;
+          if (tmHooks.locked && tmHooks.locked(p.id, 'edit')) { const k = `${name}|${p.id}|${o.plan}|${w.clo}|${w.st}`; LOG.info('cef.clo.locked', {}); if (!cefCloTold.has(k)) { cefCloTold.add(k); const s = by.get(o.site);
+            toast(`The pole record ${recName(p) || p.poleId || ''} at ${(s && s.poleId) || 'the site'} is locked by an accepted task, so its riser closure still shows ${[b0.clo || 'no size', b0.cloSt || 'New'].join(', ')}. The CEF plan says ${[w.clo || 'no size', w.st].join(', ')}.`, 9000, 'A pole record is locked by an accepted task: the CEF plan changed its riser closure'); } continue; }
+          const b1 = { ...b0, clo: w.clo || '', cloSt: w.st, cloCef: true }; delete b1.cloAuto; const r1 = { ...p, boq: b1 };
+          try { await dbPut('points', r1); } catch (x) { LOG.warn('cef.clo.put', errInfo(x)); continue; }
+          const j = points.indexOf(p); if (j >= 0) points[j] = r1; LOG.info('cef.clo.follow', { size: b1.clo, st: b1.cloSt }); upd = true; continue; // (no approval cancelled: the owner's group B, 17 Dec)
+        }
         if (tmHooks.locked && tmHooks.locked(p.id, 'edit')) { const k = `${name}|${p.id}|${o.plan}`; LOG.info('cef.clo.locked', {}); if (!cefCloTold.has(k)) { cefCloTold.add(k); const s = by.get(o.site);
           toast(`The pole record ${recName(p) || p.poleId || ''} at ${(s && s.poleId) || 'the site'} is locked by an accepted task, so it still has no closure. The CEF plan puts its riser closure there.`, 9000, 'A pole record is locked by an accepted task: the CEF plan puts its riser closure there'); } continue; }
-        const plan = cefPlans(name).find((x) => x.id === o.plan), e = plan && q.cef.el ? splCefElOf(plan.sk, q.cef.el) : null, b = { ...(p.boq || {}), clo: (q.boq || {}).clo || '', cloSt: (q.boq || {}).cloSt || 'New', cloAuto: true }; delete b.cloNo;
+        const plan = cefPlans(name).find((x) => x.id === o.plan), e = plan && q.cef.el ? splCefElOf(plan.sk, q.cef.el) : null, b = { ...(p.boq || {}), clo: (q.boq || {}).clo || '', cloSt: (q.boq || {}).cloSt || 'New', cloCef: true }; delete b.cloNo; delete b.cloAuto; // ((beta 7.63, G3-1) cloCef: the CEF plan's size (7.61 / 7.62: cloAuto, which the route resized)
         const rec = { ...p, boq: b, closure: true, closureId: e && e.name ? String(e.name).trim().toUpperCase().slice(0, 40) : !q.cef.el && plan ? cefAutoId(plan.sk, q.cef.rp) : '', cefClo: q.cef.el || !q.cef.rp ? { plan: o.plan, el: String(q.cef.el || '') } : { plan: o.plan, el: '', rp: String(q.cef.rp) }, updated: new Date().toISOString(), updatedBy: byLine() }; // ((beta 7.62, L4) the one the CEF adds: its ID kept in the plan
         try { await dbPut('points', rec); } catch (x) { LOG.warn('cef.clo.put', errInfo(x)); continue; }
         const i = points.indexOf(p); if (i >= 0) points[i] = rec; out.push({ pole: p.id, plan: o.plan, name: recName(rec) || rec.poleId || 'a pole' }); LOG.info('cef.clo.put', { size: b.clo || '', st: b.cloSt });
       }
-      if (out.length) { try { renderPoles(); } catch (e) { /* (drawn at the next change) */ } } // (no approval cancelled: the closure was already in the CEF plan, now on its record too; CEF edits after an on-site approval stay allowed, the owner, 17 Dec 2026)
+      if (out.length || upd) { try { renderPoles(); } catch (e) { /* (drawn at the next change) */ } } // (no approval cancelled: the closure was already in the CEF plan, now on its record too; CEF edits after an on-site approval stay allowed, the owner, 17 Dec 2026)
       return out;
     })();
     const done = run.finally(() => { if (cefRiserBusy.get(name) === done) cefRiserBusy.delete(name); }); cefRiserBusy.set(name, done); return done;
@@ -29813,7 +29842,7 @@
       const p = points.find((x) => String(x.id) === pole && x.project === name);
       if (p && p.cefClo && p.cefClo.plan === plan) {
         const lk = tmHooks.locked ? tmHooks.locked(p.id, 'edit') : ''; if (lk) return { ok: false, msg: String(lk) };
-        const b = { ...(p.boq || {}) }; delete b.clo; delete b.cloSt; delete b.cloAuto; const { cefClo, ...r0 } = p;
+        const b = { ...(p.boq || {}) }; delete b.clo; delete b.cloSt; delete b.cloAuto; delete b.cloCef; const { cefClo, ...r0 } = p;
         const err = await splWriteRec(p, { ...r0, boq: b, closure: false, closureId: '', updated: new Date().toISOString(), updatedBy: byLine() }, 'enc'); if (err) return { ok: false, msg: err };
       }
       off[k] = 1; S.meta[name] = { ...pmeta(name), cefCloOff: off }; persist(); LOG.info('cef.clo.off', {});
@@ -30012,13 +30041,13 @@
         rec.nap = false; rec.napId = ''; delete b.napType; delete b.napSz; delete b.napSt; kind = 'closure'; written.push('type');
       } else if (ch.type === 'dnap' && pole && !(p.nap || p.napId)) { // a closure (or a plain pole) made a dummy NAP
         rec.nap = true; rec.napId = p.closureId || ''; b.napType = 'Dummy NAP'; b.napSz = b.clo || '12C'; b.napSt = b.cloSt || 'New';
-        rec.closure = false; rec.closureId = ''; delete b.clo; delete b.cloSt; delete b.cloAuto; kind = 'dnap'; written.push('type');
+        rec.closure = false; rec.closureId = ''; delete b.clo; delete b.cloSt; delete b.cloAuto; delete b.cloCef; kind = 'dnap'; written.push('type');
       } else overlay.push('type');
     }
     if (has('size')) {
       const v = String(ch.size == null ? '' : ch.size).trim().toUpperCase(), sz = /^\d+$/.test(v) ? `${v}C` : v;
       if (!kind || !(boqList('clo') || BOQ_OPT.clo).includes(sz)) overlay.push('size');
-      else if (kind === 'closure') { if (b.clo !== sz || b.cloAuto) { b.clo = sz; delete b.cloAuto; written.push('size'); } } // (chosen: no longer the app's)
+      else if (kind === 'closure') { if (b.clo !== sz || b.cloAuto || b.cloCef) { b.clo = sz; delete b.cloAuto; delete b.cloCef; written.push('size'); } } // (chosen: no longer the app's, nor the CEF plan's (beta 7.63, G3-1))
       else if (b.napSz !== sz) { b.napSz = sz; written.push('size'); }
     }
     if (written.includes('type') && kind === 'closure' && !b.clo && b.cloSt !== 'Existing') { const a = cloAutoSize(p.id); if (a) { b.clo = a; b.cloAuto = true; } } // (a new closure with no size: its largest cable's, as Route adds one)
@@ -30812,6 +30841,7 @@
     return { grid: m.planGrid ? JSON.parse(JSON.stringify(m.planGrid)) : null, id: (m.planRoads || {}).id || null, roads: K ? K.parts.map((x) => ({ bb: x.bb, nb: x.nb, zone: x.zone, src: x.src, at: x.at, roads: x.roads.length, pois: x.pois.length, note: x.note, names: x.roads.map((r) => r.name), ...(x.houses ? { houses: x.houses.length, hsrc: x.hsrc } : {}) })) : null, ...(m.refPick ? { refPick: JSON.parse(JSON.stringify(m.refPick)) } : {}) }; }; // ((beta 7.14, Roads again) and the roads' names; (beta 7.24, houses and reference) their houses; the reference's picks)
   /* (stage 11, existing cable) tests: the project's existing cables; the one being drawn (its taps, step, busy); a tap on the map (lat, lon: as a finger
      there, snapped as the user's); the map's lines; the job's xcab; a pin's place on a cable */
+  window.__polecam.clo = { sync: (why) => cloSync(why || 'route') }; // ((beta 7.63, G3-1) tests: the closures' auto-size as on opening ('open'), a route change ('route')
   window.__polecam.cefRiser = { sync: (n) => cefRiserSync(n || S.project), takes: (n) => { const T = cefTakes(n || S.project); return T ? { clos: T.clos, ug: T.ug, spans: [...T.spans] } : null; }, moved: (n) => cefMoved(n || S.project).map((x) => ({ plan: x.plan.id, pin: x.site.id, m: Math.round(x.m) })), engine: async (n) => { await splCefNeed(n || S.project); return !!splCefW; } }; // ((beta 7.61, E) tests
   window.__polecam.kmzFibKml = () => C.buildKml([], { project: 'TEST', photoIcons: {}, spans: routeModel().spans, fibers: kmzFibers() }); // ((beta 7.61, F) tests: the KMZ's cable lines as the export writes them
   window.__polecam.qtySheetRows = () => qtySheet(projPoints(), window.PoleReports.STYLES).rows.map((r) => r.map((c) => (c && typeof c === 'object' ? c.v : c))); // ((beta 7.61, F) tests: the BOQ file's Survey quantities sheet
