@@ -19847,6 +19847,7 @@
     const PB = o && (o.plan === 'b' || o.plan === 'm') ? planBIn(o.plan) : null; if (PB) { queueMicrotask(() => planBOut(PB)); pts = planBPts(pts); }
     const QC = { loops: [] }, R = routeModel(), Q = surveyQty(pts, QC), q = Object.fromEntries(Q.rows.map((r) => [r[0], r[1]]));
     const LA = autoLoops(pts, R), OWN = loopOwnMap(pts, R); // v2.42.16: the maintenance loops the app adds (As-Plan); v2.42.18: the own ones
+    (Q.cefEnt || []).forEach((id) => { if (OWN.get(id) === 'entrance') OWN.delete(id); }); // ((beta 7.63, G3-2) an entrance whose loop the CEF plan's riser loop replaced (as the quantities count it)
     const GA = gndAuto(pts, R, LA); // ((stage 36, item 135) the poles the app grounds: Plan style › Automatic grounding)
     const showCT = S.exp.dxfClampType !== false; // v2.40: the plan's options (v2.41: set on the Drawing screen)
     const PLS = plStyle(); // v2.42.21: where the clamp types go, the 12C hardware, the cable labels
@@ -20403,6 +20404,7 @@
   function boqGroups(pts, fill) {
     const groups = new Map(), missing = { pole: 0, ODF: 0, closure: 0 }, fb = fill || ((p) => p.boq), L0 = pts.some(isJn) ? effLinks() : null;
     const GOWN = gndOwn(); // ((stage 36, item 135) the Grounding row: an As-Plan's (an As-Built's BOQ as before)
+    const TK = fill && pts.length ? cefTakes(pts[0].project) : null, cefEnt = (p) => !!(TK && TK.ent && TK.ent.has(String(p.id))); // ((beta 7.61, E) what the sites' CEF plans take over; (beta 7.63, G3-2) their entrances: the CEF plan's riser loop in place of the route's
     const add = (item, size, forWhat, id, n) => { const k = [item, size, forWhat].join('|'), g = groups.get(k) || { item, size, forWhat, qty: 0, ids: [] }; g.qty += n || 1; if (id) g.ids.push(id); groups.set(k, g); }; // (v2.42.18: n each)
     pts.forEach((p) => {
       const el = elemOf(p), b = p.boq || {}, id = p.poleId && !DREF_RE.test(p.poleId) ? p.poleId : p.rtaName || '', stn = boqStNorm(p.status); // ((beta 7.24, RTA strategy) a proposed pole of plan (b): PP_ and its pole's ID)
@@ -20434,13 +20436,15 @@
       } else if (el === 'ODF') { if (b.odf || b.conn) add('ODF', [b.odf, b.conn].filter(Boolean).join(' '), stn, id); else missing.ODF++; }
       else if (el === 'Closure' || boxClo(p)) { if (b.clo) add('Closure', b.clo, el === 'Closure' ? stn : boqStNorm(b.cloSt) || stn, el === 'Closure' ? id : p.closureId || id); else missing.closure++; } // v2.42.17: a box's closure is new or existing of its own
       const fL = (fb(p) || {}).mloopL; // v2.42.20: a loop for each fiber there
-      if (ENTRANCE_ELS.includes(el) && Array.isArray(fL)) fL.forEach((v) => add('Maintenance loop', `${v} m`, `${el} entrance`, id));
+      if (ENTRANCE_ELS.includes(el) && cefEnt(p)) { /* (beta 7.63, G3-2) the CEF plan's riser loop, below */ }
+      else if (ENTRANCE_ELS.includes(el) && Array.isArray(fL)) fL.forEach((v) => add('Maintenance loop', `${v} m`, `${el} entrance`, id));
       else if (ENTRANCE_ELS.includes(el) && loopYes(fb(p) || {})) add('Maintenance loop', `${(fb(p) || {}).mloopM || mloopLen()} m`, `${el} entrance`, id); // v2.42.18
       if (UG_BOXES.has(el) && Array.isArray(fL)) fL.forEach((v) => add('Maintenance loop', `${v} m`, el, id));
       else if (UG_BOXES.has(el) && (fill ? (fb(p) || {}).mloopBox : true)) add('Maintenance loop', `${BOX_LOOP_M} m`, el, id); // v2.42.16: the loop each handhole, manhole and service box (on the route) has
     });
     if (fill) splBoqOf(pts).forEach((x) => add(x.item, x.size, x.forWhat, x.id, x.n)); // (stage 26) the splicing details' count: splices, terminations, patch cords (v2 work only)
-    if (fill && pts.length) { const TK = cefTakes(pts[0].project); if (TK) TK.clos.forEach((c) => (c.size ? add('Closure', c.size, c.st, c.id) : missing.closure++)); } // ((beta 7.61, E) a CEF plan's riser closure on a pole of its own (one on a survey pole: its record's, above)
+    if (TK) TK.clos.forEach((c) => (c.size ? add('Closure', c.size, c.st, c.id) : missing.closure++));
+    if (TK && TK.loops) TK.loops.forEach((l) => { if (l.len > 0) add('Maintenance loop', `${l.len} m`, `CEF riser, ${l.cable || 'cable'}`, l.site); }); // ((beta 7.63, G3-2) each site's CEF plan's loop at the riser, on its aerial cable, once // ((beta 7.61, E) a CEF plan's riser closure on a pole of its own (one on a survey pole: its record's, above)
     return { groups, missing };
   }
   const BOQ_ELEMS = (p) => ['Pole', 'ODF', 'Closure'].includes(elemOf(p)) || boxClo(p);
@@ -20519,10 +20523,13 @@
     // v2.42.16: the loops on poles (the surveyor's, as the plan draws them, and the ones the app adds in an As-Plan) and the one each
     // handhole, manhole and service box on the route has (BOX_LOOP_M), each on its cable
     const LA = autoLoops(pts, R), OWN = loopOwnMap(pts, R), LM = loopManSet(pts, R, OWN), onR = new Set(R.spans.flatMap((sp) => [sp.ia, sp.ib])); // v2.42.18: + NAPs, LCPs, pins, entrances
+    const entOff = (id) => !!(TK && TK.ent && TK.ent.has(String(id))), cefEnt = new Set(); // ((beta 7.63, G3-2) a site whose CEF plan takes over its cable: the CEF plan's riser loop, not the route's at the entrance
+    const fibOf = (id) => { const E = LA.fib && LA.fib.list.get(id); if (!E || !entOff(id)) return E; const E2 = E.filter((e) => e.why !== 'entrance'); if (E2.length < E.length) cefEnt.add(id); return E2; };
     pts.forEach((p) => {
-      const E = LA.fib && LA.fib.list.get(p.id); // v2.42.20: a point on a fiber: a loop for each fiber there
+      const E = fibOf(p.id); // v2.42.20: a point on a fiber: a loop for each fiber there
       if (E) { E.forEach((e) => { loops++; if (e.why === 'box') nBox++; loopsBy[e.cab] = (loopsBy[e.cab] || 0) + 1; loopMBy[e.cab] = (loopMBy[e.cab] || 0) + e.len; loopM += e.len; if (col) col.loops.push([p.id, e.cab, e.len]); }); return; }
       const box = UG_BOXES.has(elemOf(p)) && onR.has(p.id); if (!box && !LM.has(p.id) && !LA.has(p.id)) return;
+      if (!box && !LA.has(p.id) && OWN.get(p.id) === 'entrance' && entOff(p.id)) { cefEnt.add(p.id); return; } // ((beta 7.63, G3-2))
       loops++; if (box) nBox++; const c = LA.has(p.id) ? LA.get(p.id) : cabAt(p.id), m = box ? BOX_LOOP_M : loopLenAt(p, R, LA, OWN.get(p.id)); // v2.42.18: its own length
       if (c == null) loopsOff++; else { loopsBy[c]++; loopMBy[c] += m; loopM += m; if (col) col.loops.push([p.id, c, m]); }
     });
@@ -20537,6 +20544,9 @@
       add('CEF_UG', r1(TK.ug.reduce((t, u) => t + u.len, 0)), 'm', `UG cable from the riser pole to the ODF, from the sites' CEF plans (their length): ${TK.ug.map((u) => `${u.site} ${u.cable || 'cable'} ${u.len} m`).join('; ')}`);
       const off = r1(RW0(R) - RW.total); if (off > 0) add('CEF_AE_OFF', off, 'm', 'Route spans from the riser pole to the site left out of SPAN_…, FOC_…, DE and FIBER_… above: the CEF plan\'s UG cable (CEF_UG) takes that stretch');
     }
+    if (TK && TK.loops && TK.loops.length) { // ((beta 7.63, G3-2) the owner: "B. Count the CEF plan's loop": each site's CEF plan's loop at the riser, on its aerial cable, once; the route's loop at that site's entrance left out of MLOOP_…, FOC_… and FIBER_…
+      add('CEF_AE_LOOP', r1(TK.loops.reduce((t, l) => t + l.len, 0)), 'm', `Maintenance loop at the riser on the CEF plan's aerial cable, from the sites' CEF plans (each once; in place of the route's loop at the site's entrance, left out of MLOOP_…, FOC_… and FIBER_… above): ${TK.loops.map((l) => (l.len > 0 ? `${l.site} ${l.cable || 'cable'} ${l.len} m` : `${l.site} none`)).join('; ')}`);
+    }
     if (AL) { // 2.45.1 / beta 6.9: the span length allowance (Plan style › Cables), in the FOC lengths below (0 %: no rows, as before)
       if (allowMode() === 'm') add('ALLOW_M', allowMet(), 'm', `Span length allowance (Plan style › Cables): extra cable on each span for sag and wastage, ${allowMet()} m on each span, each run. In FOC_<cable>, FOC_TOTAL, DE and FIBER_<n> and in the span lengths written on the plan; not in SPAN_…`); // ((beta 7.16, Span allowance) in metres a span)
       else add('ALLOW_PCT', pct, '%', `Span length allowance (Plan style › Cables): extra cable on each span for sag and wastage, each span's in whole metres (its measured length in whole metres × ${pct} %, rounded), each run. In FOC_<cable>, FOC_TOTAL, DE and FIBER_<n> and in the span lengths written on the plan (beta 7.5 / 2.45.7); not in SPAN_…`);
@@ -20550,7 +20560,7 @@
     add('MLOOP_BOX_LEN', BOX_LOOP_M, 'm', 'Maintenance loop length at a handhole, manhole or service box (each has one)'); // v2.42.16
     add('MLOOP_COUNT', loops, 'each', `Maintenance loops${loopsOff ? ` (${loopsOff} not on the route)` : ''}${nAutoOf(LA) ? `, ${nAutoOf(LA)} added by the app` : ''}${LA.fib ? ', one for each fiber at a point' : ''}${nBox ? `, ${nBox} at handholes, manholes and service boxes` : ''}`);
     add('MLOOP_BOX', nBox, 'each', `Handholes, manholes and service boxes on the route: a ${BOX_LOOP_M} m loop each`); // v2.42.16
-    add('MLOOP_OWN', pts.filter((p) => onR.has(p.id) && OWN.has(p.id)).length, 'each', 'Points on the route with their own loop (a NAP, an LCP, a hybrid closure, a dummy NAP or a riser on the pole; a site, ODF or ODC entrance): in MLOOP_COUNT'); // v2.42.17
+    add('MLOOP_OWN', pts.filter((p) => onR.has(p.id) && OWN.has(p.id) && !(OWN.get(p.id) === 'entrance' && cefEnt.has(p.id))).length, 'each', 'Points on the route with their own loop (a NAP, an LCP, a hybrid closure, a dummy NAP or a riser on the pole; a site, ODF or ODC entrance): in MLOOP_COUNT'); // v2.42.17
     if (svPurpose() === 'As-plan') add('MLOOP_AUTO', nAutoOf(LA), 'each', `Maintenance loops added by the app where the survey had none: ${loopRule}`); // v2.42.16
     if (svPurpose() === 'As-built') { const need = new Set(R.spans.flatMap((sp) => [sp.ia, sp.ib])), open = pts.filter((p) => need.has(p.id) && elemOf(p) === 'Pole' && !(p.boq && p.boq.mloop) && !OWN.has(p.id)).length; add('MLOOP_UNANSWERED', open, 'each', 'Poles on the route whose maintenance loop was not answered (MLoop or No loop): check them'); }
     keys.forEach((k) => { if (k || loopsBy[k]) add(`MLOOP_${tag(k)}`, loopsBy[k], 'each', `Maintenance loops on ${nm(k)}`); });
@@ -20559,7 +20569,7 @@
     add('DE', r1(RW.cable + RW.allow), 'cable-m', `Detailed engineering: FOC length without the maintenance loops (each run)${AL ? `: spans + span length allowance (${PW})` : ''}`);
     if (R.fib && R.fib.planned.length) { // v2.42.20: each fiber, its spans and its loops
       add('FIBERS', R.fib.planned.length, 'each', 'Fibers (new cable), each from its start to its end; existing cables drawn on the plan are not counted');
-      R.fib.planned.forEach((f) => { const lm = LA.fib ? [...LA.fib.list.values()].flat().filter((e) => e.n === f.n).reduce((t, e) => t + e.len, 0) : 0, a = fibEnd(f, 'from', R.fib.by), b = fibEnd(f, 'to', R.fib.by), [fw, fa] = fibWA(f, RL, true); // (2.45.1 / beta 6.9: + its spans' allowance) ((beta 7.16, Span allowance) each its own)
+      R.fib.planned.forEach((f) => { const lm = LA.fib ? [...LA.fib.list.keys()].flatMap((id) => fibOf(id) || []).filter((e) => e.n === f.n).reduce((t, e) => t + e.len, 0) : 0, a = fibEnd(f, 'from', R.fib.by), b = fibEnd(f, 'to', R.fib.by), [fw, fa] = fibWA(f, RL, true); // (2.45.1 / beta 6.9: + its spans' allowance) ((beta 7.16, Span allowance) each its own)
         add(`FIBER_${f.n}`, r1(fw + fa + lm), 'm', `Fiber ${f.n} · ${CAB[f.cab] ? CAB[f.cab].label : 'cable not set'} · ${a.ref || a.kind} → ${b.ref || b.kind}: spans ${r1(fw)} m + ${AL ? `allowance ${r1(fa)} m + ` : ''}loops ${r1(lm)} m`);
         if (String(f.cableId || '').trim()) rows[rows.length - 1].push(String(f.cableId).trim()); }); // ((beta 7.61, F) its cable ID: the sheet's Cable ID column)
     }
@@ -20599,7 +20609,7 @@
     add('NAP_NEW', naps.filter(isNew).length + boxes.filter((x) => x.st === 'New').length, 'each', 'Proposed / new NAPs (dummy NAPs and LCPs included)'); add('NAP_EXISTING', naps.filter((p) => !isNew(p)).length + boxes.filter((x) => x.st === 'Existing').length, 'each', 'Existing NAPs');
     const reg = pmeta().region, sug = regionSuggest();
     add('REGION', reg ? REGION_BY[reg][1] : '', '', reg ? regionLabel(reg) : `Not set${sug ? ` (GPS suggests ${regionLabel(sug)})` : ''}: Project details → Region`);
-    return { rows, route: R, lenBy, loops, ml };
+    return { rows, route: R, lenBy, loops, ml, cefEnt }; // (cefEnt: the entrances whose route loop a CEF plan's riser loop replaced, beta 7.63, G3-2)
   }
   function qtySheet(pts, st) {
     const Q = surveyQty(pts), rows = [[{ v: `SURVEY QUANTITIES — ${S.project}`, s: st.title }], [{ v: 'The figures the BOQ / BOM rules use (rules to come). Each has a code for the formulas.', s: st.info }], [],
@@ -29552,7 +29562,7 @@
         if (!ex && !auto) return; /* (none: the cable goes on as one length, or no closure is drawn there) */
         const cab = String(R.ug.cable || '').trim().toUpperCase(), sum = (P && P.sum) || {};
         clos.push({ k: kk, el: ex ? String(ex.id) : '', st: ex && ex.st !== 'P' ? 'Existing' : 'New', ll: ll(pl.x, pl.y), cable: cab, cores: parseInt(cab, 10) || 0, len: Math.round((+sum.ugt || 0) * 10) / 10,
-          rp: String(pl.id || ''), id: ex ? '' : cefAutoId(plan.sk, pl.id) });
+          rp: String(pl.id || ''), id: ex ? '' : cefAutoId(plan.sk, pl.id), loop: Math.round((+sum.loop || 0) * 10) / 10, ae: String((R.ae && R.ae.cable) || '').trim().toUpperCase() }); // ((beta 7.63, G3-2) its loop at the riser, on its aerial cable
       });
       r = odf || clos.length ? { odf, clos } : null;
     } catch (e) { LOG.warn('splice.cef', errInfo(e)); r = null; }
@@ -29568,7 +29578,7 @@
     cefPlans(name).forEach((plan) => {
       const site = plan.pin ? by.get(String(plan.pin)) : null; if (!site || site.element !== 'Site') return;
       const sm = splCefSum(plan, site); if (!sm) return;
-      const pid = String(plan.id).replace(/[^A-Za-z0-9_-]+/g, '').slice(0, 40), o = { plan: plan.id, site: site.id, odf: '', clos: [], ugs: [], want: {} };
+      const pid = String(plan.id).replace(/[^A-Za-z0-9_-]+/g, '').slice(0, 40), o = { plan: plan.id, site: site.id, odf: '', clos: [], ugs: [], want: {}, loops: [], ent: [] };
       const near = recs.filter((r) => r.element === 'ODF' && !r.cef && haversine(r, site) <= 45).sort((a, b) => haversine(a, site) - haversine(b, site)), atSite = (id) => id === site.id || near.some((r) => r.id === id);
       if (sm.odf) {
         const q = sm.odf, code = splSiteCode(site), part = q.fdu ? (code && q.fdu.startsWith(`${code}_`) && q.fdu.length > code.length + 1 ? q.fdu.slice(code.length + 1) : q.fdu) : near[0] ? near[0].poleId : '', id = `cefodf-${pid}`;
@@ -29608,7 +29618,7 @@
         R.path = rev ? flip(P1) : P1;
         const fid = `cefug-${pid}${i ? `-${i + 1}` : ''}`;
         runs.push({ fid, n: 0, ex: false, size: c.cores, cab: '', fam: '', notSet: !c.cores, fpt: 12, cid: '', meth: 'UG', len: c.len, dec: true, path: [site.id, cid], sizes: c.cores ? [c.cores] : SPL_NEW_SIZES.slice(), cef: plan.id, cable: c.cable, cut: { run: R.fid, site: site.id, clo: cid } });
-        o.clos.push(cid); o.ugs.push(fid);
+        o.clos.push(cid); o.ugs.push(fid); o.loops.push({ len: c.loop || 0, cable: c.ae || '' }); if (!o.ent.length) o.ent = [site.id, ...near.map((r) => r.id)]; // ((beta 7.63, G3-2) the CEF plan's riser loop; the site's entrance (with the ODF records beside it), where the route's cable now ends at the riser
       });
       out.push(o);
     });
@@ -29854,13 +29864,16 @@
   }
   /** What the sites' CEF plans take over from the As-Plan's route, for the BOQ (the engine loaded, an As-Plan; null: nothing): the riser
       closures on a pole of their own (clos: [{ site, size, st, id }]), the UG cables from the riser to the ODF with the CEF's length (ug: [{ site,
-      cable, len }]) and the route spans they replace (spans: Map 'a|b' → the aerial length left on it: 0, none). */
+      cable, len }]) and the route spans they replace (spans: Map 'a|b' → the aerial length left on it: 0, none). Beta 7.63, G3-2 (the owner: "B. Count
+      the CEF plan's loop"): ent, the ids of the sites' entrances (the site and the ODF records beside it) whose route loop the CEF plan's riser loop
+      replaces, and loops: [{ site, cable, len }], each plan's riser loop on its aerial cable (len 0: none drawn). */
   function cefTakes(name) {
     if (!cefCopyOn(name) || !splCefW || !cefPlans(name).some((p) => p.pin)) return null;
     let d; try { d = spliceData(name); } catch (e) { LOG.warn('cef.takes', errInfo(e)); return null; } if (!d.cef || !d.cef.length) return null;
-    const by = new Map(d.records.map((r) => [r.id, r])), key = (a, b) => [a, b].map(String).sort().join('|'), F = fibers(name), out = { clos: [], ug: [], spans: new Map() };
+    const by = new Map(d.records.map((r) => [r.id, r])), key = (a, b) => [a, b].map(String).sort().join('|'), F = fibers(name), out = { clos: [], ug: [], spans: new Map(), ent: new Set(), loops: [] };
     d.cef.forEach((o) => {
       const site = by.get(o.site), sn = (site && site.poleId) || 'a site', near = d.records.filter((r) => r.element === 'ODF' && !r.cef && site && haversine(r, site) <= 45).map((r) => r.id), atSite = (id) => id === o.site || near.includes(id);
+      if (o.clos.length) { (o.ent || []).forEach((id) => out.ent.add(String(id))); (o.loops || []).forEach((l) => out.loops.push({ site: sn, cable: l.cable || '', len: +l.len || 0 })); } // ((beta 7.63, G3-2)
       o.clos.forEach((cid) => { const q = by.get(cid); if (q && /^cefclo-/.test(cid)) out.clos.push({ site: sn, size: (q.boq || {}).clo || '', st: (q.boq || {}).cloSt || 'New', id: q.closureId || `${sn.split(' / ').pop()} riser (CEF plan)` }); }); // ((beta 7.62, L4) its ID when one is kept
       o.ugs.forEach((fid) => {
         const U = d.runs.find((r) => r.fid === fid); if (!U) return; out.ug.push({ site: sn, cable: U.cable || (U.size ? `${U.size}C` : ''), len: Math.round((+U.len || 0) * 10) / 10 });

@@ -103,3 +103,4 @@ cef-entrance-loop-counted-once.spec.cjs
 asbuilt-from-asplan-gets-reference.spec.cjs
 # Beta 7.63 / 2.45.64
 cef-riser-closure-keeps-cef-size.spec.cjs
+cef-site-counts-cef-riser-loop.spec.cjs

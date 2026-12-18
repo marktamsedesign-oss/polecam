@@ -7,8 +7,12 @@
    their UG length and its allowance only (MAPLE HILL 33.5 + 3.4 = 36.9 m, CEDAR POINT 30.5 + 3.1 = 33.6 m), with no loop in them at any loop
    length, and the CEF plan's own loop on its aerial cable at the riser (MAPLE HILL 10 m) is not in the BOQ. So the entrance loop is counted
    once.
-   The rule: the BOQ counts a site's entrance loop once, on the route (MLOOP_…, FOC_…), with or without a CEF plan; the CEF plan's UG cable
-   (CEF_UG) never has a loop in it. A site without a CEF plan, and the loops along the route (a surveyor's, a closure's own), as in 7.61.
+   The rule (7.62): the BOQ counts a site's entrance loop once, on the route (MLOOP_…, FOC_…), with or without a CEF plan; the CEF plan's UG
+   cable (CEF_UG) never has a loop in it. A site without a CEF plan, and the loops along the route (a surveyor's, a closure's own), as in 7.61.
+   Changed on purpose in Beta 7.63 / 2.45.64 (the owner's gap list, G3-2; the owner chose "B. Count the CEF plan's loop"): a site with a CEF
+   plan counts the CEF plan's riser loop, not the route's entrance loop; a site without one counts the route's loop; each loop is counted once
+   (tests/regression/cef-site-counts-cef-riser-loop.spec.cjs). Cases 1, 2 and 4 now count no route loop at a site with a CEF plan; the CEF
+   plan's UG cable still has no loop, and every other count is checked as before.
    Every name, number and place is made up.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 'use strict';
@@ -73,28 +77,28 @@ const noPlan = (...ids) => (b) => { b.meta.cef.plans = b.meta.cef.plans.filter((
 /** On the route: a surveyor's loop on TP-1003 and a closure of its own on TP-1002 (loops along the route). */
 const midSpan = (b) => { const t3 = b.recs.find((r) => r.id === 'cftp03'), t2 = b.recs.find((r) => r.id === 'cftp02'); t3.mloop = true; t3.boq = { ...(t3.boq || {}), mloop: 'Yes' }; Object.assign(t2, { closure: true, closureId: 'DEMO-CL-02', boq: { ...(t2.boq || {}), clo: '24C', cloSt: 'New' } }); };
 
-test('1. A site with a CEF plan (CEDAR POINT): one entrance loop, the route\'s 15 m; the CEF\'s UG cable has no loop in it at any loop length', async () => {
+test('1. A site with a CEF plan (CEDAR POINT): no route loop at its entrance (beta 7.63, G3-2); the CEF\'s UG cable has no loop in it at any loop length', async () => {
   const { ctx, page, errors } = await load(noPlan('cefmpl01'));
   const q = await qty(page);
-  assert.deepEqual(LOOPS(q), { count: 3, own: 3, m: 45, f24: 3 }, 'three loops of 15 m on the 24C: the entrances of MAPLE HILL and CEDAR POINT, once each, and TP-1005\'s riser closure');
+  assert.deepEqual(LOOPS(q), { count: 2, own: 2, m: 30, f24: 2 }, 'two loops of 15 m on the 24C: MAPLE HILL\'s entrance (no CEF plan there) and TP-1005\'s riser closure; none at CEDAR POINT\'s entrance (its CEF plan\'s loop in its place, beta 7.63)');
   assert.equal(q.CEF_UG, 33.6, 'CEDAR POINT\'s UG cable: 30.5 m + 3.1 m allowance, no loop');
   assert.equal(q.FOC_F24, foc(q), 'the 24C: its spans, their allowance and its loops, each once');
   await loopLen(page, 20);
   const r = await qty(page);
-  assert.deepEqual(LOOPS(r), { count: 3, own: 3, m: 60, f24: 3 }, 'the loop length 20 m: each loop 20 m');
+  assert.deepEqual(LOOPS(r), { count: 2, own: 2, m: 40, f24: 2 }, 'the loop length 20 m: each loop 20 m');
   assert.equal(r.CEF_UG, 33.6, 'the CEF\'s UG cable the same: no loop in it');
   assert.deepEqual(errors, []); await ctx.close();
 });
 
-test('2. Two sites, each with a CEF plan: one entrance loop each', async () => {
+test('2. Two sites, each with a CEF plan: no route loop at either entrance (beta 7.63, G3-2); TP-1005\'s once', async () => {
   const { ctx, page, errors } = await load();
   const q = await qty(page);
-  assert.deepEqual(LOOPS(q), { count: 3, own: 3, m: 45, f24: 3 }, 'MAPLE HILL\'s entrance, CEDAR POINT\'s entrance, TP-1005\'s riser closure: once each');
+  assert.deepEqual(LOOPS(q), { count: 1, own: 1, m: 15, f24: 1 }, 'TP-1005\'s riser closure, once; the two entrances: their CEF plans\' loops in their place (beta 7.63)');
   assert.equal(q.CEF_UG, 70.5, 'the CEF\'s UG cables: 36.9 m + 33.6 m, no loop');
   assert.equal(q.FOC_F24, foc(q));
   await loopLen(page, 20);
   const r = await qty(page);
-  assert.deepEqual([r.MLOOP_M, r.CEF_UG], [60, 70.5], 'the loop length 20 m: the loops 3 × 20 m; the CEF\'s UG cables the same');
+  assert.deepEqual([r.MLOOP_M, r.CEF_UG], [20, 70.5], 'the loop length 20 m: the loop 20 m; the CEF\'s UG cables the same');
   assert.deepEqual(errors, []); await ctx.close();
 });
 
@@ -109,7 +113,7 @@ test('3. (As in 7.61) sites without a CEF plan: their entrance loops', async () 
 });
 
 test('4. (As in 7.61) loops along the route (a surveyor\'s loop on a pole, a closure\'s own): counted with or without CEF plans', async () => {
-  for (const [what, edit, n] of [['with the CEF plans', (b) => midSpan(b), 5], ['without', (b) => { noPlan('cefmpl01', 'cefcdr02')(b); midSpan(b); }, 4]]) {
+  for (const [what, edit, n] of [['with the CEF plans', (b) => midSpan(b), 3], ['without', (b) => { noPlan('cefmpl01', 'cefcdr02')(b); midSpan(b); }, 4]]) { // (with: 5 until beta 7.62, the two entrances counted on the route)
     const { ctx, page, errors } = await load(edit);
     const q = await qty(page);
     assert.deepEqual([q.MLOOP_COUNT, q.MLOOP_M], [n, n * 15], `${what}: TP-1003's and TP-1002's loops added, 15 m each`);

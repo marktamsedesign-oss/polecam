@@ -192,7 +192,8 @@ The owner's fix list, groups A, C, D, E, F, G, H (README "What changed", beta 7.
 The owner's gap list G3-1 to G3-3 (README "What changed", beta 7.63 / 2.45.64). Keep these:
 
 - **The CEF plan's riser closure keeps the CEF plan's size (G3-1):** on its pole record it is marked `boq.cloCef` (never `boq.cloAuto`). The route's auto-size (`cloSync`, `cloPre`) never changes it; `cefRiserSync` keeps its size and New / Existing as the CEF plan has them (`spliceData`'s `d.cef[].want`), with no approval cancelled, and runs when the CEF plan is saved, the splicing opens and the BOQ is made. A size or New / Existing chosen by hand deletes `cloCef` (every place that deletes `cloAuto` for a hand choice deletes `cloCef` too), and every place that takes a closure off deletes it. A record 7.61 / 7.62 marked (`cefClo` with `cloAuto`) is read as `cloCef` (`cloCefMigrate`).
-- **Tests:** `tests/regression/` `cef-riser-closure-keeps-cef-size` (`.spec.cjs`).
+- **A site with a CEF plan counts the CEF plan's riser loop (G3-2, the owner chose B):** where a site's CEF plan takes over its cable (`cefTakes`: `ent`, the site and the ODF records beside it), the BOQ, the quantities and the GEO sheets leave out the route's loop at that entrance and count the CEF plan's riser loop once on its aerial cable (`cefTakes().loops`, from the CEF engine's `sum.loop`; `CEF_AE_LOOP`, the BOQ table's *CEF riser* row). Only the loop, never the CEF plan's aerial run. A site without a CEF plan keeps its route loop; `CEF_UG` never has a loop.
+- **Tests:** `tests/regression/` `cef-riser-closure-keeps-cef-size`, `cef-site-counts-cef-riser-loop` (`.spec.cjs`); `cef-entrance-loop-counted-once` changed on purpose in 7.63.
 
 ## Work in progress
 
