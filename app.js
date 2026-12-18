@@ -29481,7 +29481,7 @@
   }
   /** A CEF plan as the splicing details take it (null: nothing for them, or the engine not loaded): odf { el, ports, st, label, fdu }, and
       for each cable of the plan that ends in a closure on a riser pole clos [{ k, el ('' the one the CEF adds), st, ll [lat, lon] of the
-      pole, cable, cores, len (m, to 0.1) }]. */
+      pole, cable, cores, len (m, to 0.1), rp (the riser pole's id in the sketch), id (the ID kept for the one the CEF adds: sk.cloIds, beta 7.62, L4) }]. */
   function splCefSum(plan, site) {
     const W = splCefW; if (!W || !plan || !plan.sk) return null;
     const pin = site && Number.isFinite(+site.lat) && Number.isFinite(+site.lon) ? [+(+site.lat).toFixed(7), +(+site.lon).toFixed(7)] : null; // ((beta 7.61, E) the site pin where it is now, not where the sketch last took it
@@ -29500,7 +29500,8 @@
         const ex = S.els.find((q) => q && q.t === 'clo' && Math.hypot(q.x - pl.x, q.y - pl.y) < 0.6) || null, auto = !ex && !!(j && j.pole && j.auto);
         if (!ex && !auto) return; /* (none: the cable goes on as one length, or no closure is drawn there) */
         const cab = String(R.ug.cable || '').trim().toUpperCase(), sum = (P && P.sum) || {};
-        clos.push({ k: kk, el: ex ? String(ex.id) : '', st: ex && ex.st !== 'P' ? 'Existing' : 'New', ll: ll(pl.x, pl.y), cable: cab, cores: parseInt(cab, 10) || 0, len: Math.round((+sum.ugt || 0) * 10) / 10 });
+        clos.push({ k: kk, el: ex ? String(ex.id) : '', st: ex && ex.st !== 'P' ? 'Existing' : 'New', ll: ll(pl.x, pl.y), cable: cab, cores: parseInt(cab, 10) || 0, len: Math.round((+sum.ugt || 0) * 10) / 10,
+          rp: String(pl.id || ''), id: ex ? '' : cefAutoId(plan.sk, pl.id) });
       });
       r = odf || clos.length ? { odf, clos } : null;
     } catch (e) { LOG.warn('splice.cef', errInfo(e)); r = null; }
@@ -29542,11 +29543,11 @@
           { const raw = points.find((z) => String(z.id) === q.id && z.project === name), w = W.recs[q.id]; // ((beta 7.61, E) a closure this plan saved on the record: not there before the plan (the answers carried as before)
             if (raw && raw.cefClo && raw.cefClo.plan === plan.id && w && !w.cef) { w.closure = false; w.closureId = ''; w.boq = { ...w.boq, clo: '', cloSt: '', cloAuto: false }; } }
           if (!(q.closure || q.closureId)) { q.closure = true; q.boq = { ...q.boq, clo: auto, cloSt: c.st, cloAuto: true }; }
-          q.cef = { plan: plan.id, el: c.el };
+          q.cef = { plan: plan.id, el: c.el }; if (!c.el && c.rp) q.cef.rp = c.rp; // ((beta 7.62, L4) the one the CEF adds: by its riser pole
         } else { /* a pole of its own where the CEF has its riser pole: the RUN starts there */
           cid = `cefclo-${pid}${i ? `-${i + 1}` : ''}`; P1 = [cid].concat(P0.slice(x)); if (sW && lW) { S1 = [sW[x - 1]].concat(sW.slice(x)); L1 = [0].concat(lW.slice(x)); }
-          const q = { id: cid, element: 'Pole', poleId: '', status: c.st === 'Existing' ? 'Existing' : 'Proposed', siteKind: '', closure: true, closureId: '', nap: false, napId: '', nap2: false, nap2Id: '', lat: c.ll[0], lon: c.ll[1],
-            boq: { odf: '', conn: '', clo: auto, cloSt: c.st, cloAuto: true, napType: '', napSt: '', nap2Type: '', nap2St: '' }, cef: { plan: plan.id, el: c.el } };
+          const q = { id: cid, element: 'Pole', poleId: '', status: c.st === 'Existing' ? 'Existing' : 'Proposed', siteKind: '', closure: true, closureId: c.el ? '' : c.id || '', nap: false, napId: '', nap2: false, nap2Id: '', lat: c.ll[0], lon: c.ll[1],
+            boq: { odf: '', conn: '', clo: auto, cloSt: c.st, cloAuto: true, napType: '', napSt: '', nap2Type: '', nap2St: '' }, cef: c.el || !c.rp ? { plan: plan.id, el: c.el } : { plan: plan.id, el: '', rp: c.rp } }; // ((beta 7.62, L4) the one the CEF adds: its ID from the plan
           recs.push(q); by.set(cid, q); W.recs[cid] = null;
         }
         const hv = (a) => { let t = 0; for (let j = 1; j < a.length; j++) { const u = by.get(a[j - 1]), w = by.get(a[j]); if (u && w) t += haversine(u, w); } return t; };
@@ -29719,11 +29720,15 @@
     $('drawCefNoteGo').dataset.pin = String(L[0].site.id);
   }
   const splCefElOf = (sk, id) => { const f = (els) => { for (const e of els || []) { if (!e) continue; if (String(e.id) === String(id)) return e; if (e.inside && Array.isArray(e.inside.els)) { const q = f(e.inside.els); if (q) return q; } } return null; }; return id && sk ? f(sk.els) : null; };
-  /** A closure ID set on the app's side written on its CEF closure (its name; '' : none): both show the same ID. */
+  /** The ID kept in a CEF plan for the closure the CEF adds on its own on the riser pole rp ('' : none; beta 7.62, L4). */
+  function cefAutoId(sk, rp) { const v = sk && sk.cloIds && typeof sk.cloIds === 'object' && rp != null ? sk.cloIds[rp] : ''; return typeof v === 'string' ? v.trim().toUpperCase().slice(0, 40) : ''; }
+  /** A closure ID set on the app's side written on its CEF closure (its name; '' : none): both show the same ID. The closure the CEF adds on its own
+      (no closure drawn: info.rp, its riser pole): kept in the plan, sk.cloIds (beta 7.62, the owner's leftover list, L4; the owner chose the plan). */
   function cefCloName(name, info, v) {
-    if (!info || !info.plan || !info.el) return; const G = cefOf(name), i = G.plans.findIndex((p) => p.id === info.plan); if (i < 0) return;
-    const plan = G.plans[i], sk = JSON.parse(JSON.stringify(plan.sk)), e = splCefElOf(sk, info.el); if (!e || e.t !== 'clo') return;
-    const w = String(v || '').trim().toUpperCase().slice(0, 40); if (String(e.name || '') === w) return; if (w) e.name = w; else delete e.name;
+    if (!info || !info.plan || !(info.el || info.rp)) return; const G = cefOf(name), i = G.plans.findIndex((p) => p.id === info.plan); if (i < 0) return;
+    const plan = G.plans[i], sk = JSON.parse(JSON.stringify(plan.sk)), w = String(v || '').trim().toUpperCase().slice(0, 40);
+    if (!info.el) { if (!splCefElOf(sk, info.rp) || cefAutoId(sk, info.rp) === w) return; const c = { ...(sk.cloIds && typeof sk.cloIds === 'object' ? sk.cloIds : {}) }; if (w) c[info.rp] = w; else delete c[info.rp]; if (Object.keys(c).length) sk.cloIds = c; else delete sk.cloIds; }
+    else { const e = splCefElOf(sk, info.el); if (!e || e.t !== 'clo') return; if (String(e.name || '') === w) return; if (w) e.name = w; else delete e.name; }
     G.plans[i] = { ...plan, sk, at: new Date().toISOString(), by: (S.user && S.user.name) || '', o: cefMe() }; delete G.gone[plan.id]; cefPut(name, G); LOG.info('cef.clo.name', { set: !!w });
   }
   const cefCloTold = new Set(), cefRiserBusy = new Map();
@@ -29741,7 +29746,7 @@
         if (tmHooks.locked && tmHooks.locked(p.id, 'edit')) { const k = `${name}|${p.id}|${o.plan}`; LOG.info('cef.clo.locked', {}); if (!cefCloTold.has(k)) { cefCloTold.add(k); const s = by.get(o.site);
           toast(`The pole record ${recName(p) || p.poleId || ''} at ${(s && s.poleId) || 'the site'} is locked by an accepted task, so it still has no closure. The CEF plan puts its riser closure there.`, 9000, 'A pole record is locked by an accepted task: the CEF plan puts its riser closure there'); } continue; }
         const plan = cefPlans(name).find((x) => x.id === o.plan), e = plan && q.cef.el ? splCefElOf(plan.sk, q.cef.el) : null, b = { ...(p.boq || {}), clo: (q.boq || {}).clo || '', cloSt: (q.boq || {}).cloSt || 'New', cloAuto: true }; delete b.cloNo;
-        const rec = { ...p, boq: b, closure: true, closureId: e && e.name ? String(e.name).trim().toUpperCase().slice(0, 40) : '', cefClo: { plan: o.plan, el: String(q.cef.el || '') }, updated: new Date().toISOString(), updatedBy: byLine() };
+        const rec = { ...p, boq: b, closure: true, closureId: e && e.name ? String(e.name).trim().toUpperCase().slice(0, 40) : !q.cef.el && plan ? cefAutoId(plan.sk, q.cef.rp) : '', cefClo: q.cef.el || !q.cef.rp ? { plan: o.plan, el: String(q.cef.el || '') } : { plan: o.plan, el: '', rp: String(q.cef.rp) }, updated: new Date().toISOString(), updatedBy: byLine() }; // ((beta 7.62, L4) the one the CEF adds: its ID kept in the plan
         try { await dbPut('points', rec); } catch (x) { LOG.warn('cef.clo.put', errInfo(x)); continue; }
         const i = points.indexOf(p); if (i >= 0) points[i] = rec; out.push({ pole: p.id, plan: o.plan, name: recName(rec) || rec.poleId || 'a pole' }); LOG.info('cef.clo.put', { size: b.clo || '', st: b.cloSt });
       }
@@ -29776,7 +29781,7 @@
     const by = new Map(d.records.map((r) => [r.id, r])), key = (a, b) => [a, b].map(String).sort().join('|'), F = fibers(name), out = { clos: [], ug: [], spans: new Map() };
     d.cef.forEach((o) => {
       const site = by.get(o.site), sn = (site && site.poleId) || 'a site', near = d.records.filter((r) => r.element === 'ODF' && !r.cef && site && haversine(r, site) <= 45).map((r) => r.id), atSite = (id) => id === o.site || near.includes(id);
-      o.clos.forEach((cid) => { const q = by.get(cid); if (q && /^cefclo-/.test(cid)) out.clos.push({ site: sn, size: (q.boq || {}).clo || '', st: (q.boq || {}).cloSt || 'New', id: `${sn.split(' / ').pop()} riser (CEF plan)` }); });
+      o.clos.forEach((cid) => { const q = by.get(cid); if (q && /^cefclo-/.test(cid)) out.clos.push({ site: sn, size: (q.boq || {}).clo || '', st: (q.boq || {}).cloSt || 'New', id: q.closureId || `${sn.split(' / ').pop()} riser (CEF plan)` }); }); // ((beta 7.62, L4) its ID when one is kept
       o.ugs.forEach((fid) => {
         const U = d.runs.find((r) => r.fid === fid); if (!U) return; out.ug.push({ site: sn, cable: U.cable || (U.size ? `${U.size}C` : ''), len: Math.round((+U.len || 0) * 10) / 10 });
         const c = U.cut, f = c && F.find((g) => fidOf(g) === c.run), P = f ? f.path.map(String) : null; if (!P || P.length < 2) return;
@@ -29938,8 +29943,9 @@
   async function spliceSetEnc(recId, ch) {
     const no = splWriteNo(); if (no) return { ok: false, msg: no, written: [], overlay: [] };
     if (/^cefclo-/.test(String(recId))) { // ((stage 36, item 131) a CEF plan's closure on its own riser pole: its ID and size kept with the splicing)
-      const d0 = spliceData(splNow.name), q0 = d0.records.find((r) => r.id === String(recId)); if (ch && Object.prototype.hasOwnProperty.call(ch, 'name') && q0 && q0.cef) cefCloName(splNow.name, q0.cef, ch.name); // ((beta 7.61, E) its ID on the CEF closure too
-      return { ok: true, msg: '', written: [], overlay: Object.keys(ch || {}), project: spliceData(splNow.name) }; }
+      const d0 = spliceData(splNow.name), q0 = d0.records.find((r) => r.id === String(recId)), nm = !!(ch && Object.prototype.hasOwnProperty.call(ch, 'name') && q0 && q0.cef); if (nm) cefCloName(splNow.name, q0.cef, ch.name); // ((beta 7.61, E) its ID on the CEF closure too
+      const kept = nm && !q0.cef.el && !!q0.cef.rp; // ((beta 7.62, L4) the closure the CEF adds: its ID kept in the CEF plan (the project's closureId), no copy on the page
+      return { ok: true, msg: '', written: kept ? ['name'] : [], overlay: Object.keys(ch || {}).filter((k) => !(kept && k === 'name')), project: spliceData(splNow.name) }; }
     const name = splNow.name, p = points.find((x) => String(x.id) === recId && x.project === name), el = p ? elemOf(p) : '', pole = el === 'Pole';
     if (!p) return { ok: false, msg: 'That record is not in the project any more', written: [], overlay: [] };
     if (!pole && !UG_BOXES.has(el)) return { ok: false, msg: 'A closure or a dummy NAP is on a pole, a handhole, a manhole or a service box', written: [], overlay: [] };
