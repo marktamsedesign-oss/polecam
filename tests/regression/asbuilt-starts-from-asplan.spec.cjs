@@ -10,6 +10,9 @@
    The fix list's case reads "cable C-12, fibers 13-24 to NAP-07". The made-up project of tests/splice-cef-fixture.cjs has no NAP: its cable
    (RUN 1, given the cable ID C-12 and 6 fibers per buffer here) goes from MAPLE HILL to CEDAR POINT, whose CEF plan has the ODF; its 12
    fibers are put on F13-24 here and locked by an export. Every name, number and place is made up.
+   Updated on purpose in beta 7.62 / 2.45.63 (the owner's leftover list of 18 Dec 2026, L3): CEDAR POINT's CEF UG cable (its riser on TP-1005
+   to the ODF) is put on F13-24 too, and the As-Built's copy of that piece is checked by its fibers (13-24, filled in, not locked), where it
+   was checked only by the start, the end and the count while its locked fibers were lost on opening the page again (found in beta 7.61).
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -24,6 +27,9 @@ const root = path.resolve(__dirname, '..', '..');
 const JUAN = { name: 'Juan Demo', mobile: '09170000001', email: 'juan@example.invalid', company: 'DEMO CONTRACTOR' };
 const NAME = CF.NAME, AB = 'DEMO AS-BUILT MAPLE HILL', AB2 = 'DEMO AS-BUILT MAPLE HILL REROUTED', AB0 = 'DEMO AS-BUILT EMPTY';
 const C12 = 'cff1~cefclo-cefmpl01~cftp05'; // (the cable C-12's piece from MAPLE HILL's riser closure to TP-1005, in the As-Plan)
+const UG = 'cefug-cefcdr02~cfsite02~cftp05'; // (CEDAR POINT's CEF UG cable: its riser closure on TP-1005 to the site's ODF; beta 7.62, L3)
+/** The UG piece of a CEF plan's cable (cefug-<plan>) on the page now: its key ('' : none). */
+const ugKey = (fr, plan) => fr.evaluate((p) => { const L = window.AskPage.state.ctx.B.pieces.filter((pc) => pc.fid === 'cefug-' + p); return L.length === 1 ? L[0].key : ''; }, plan);
 let server, browser, base, P = null;
 before(async () => {
   server = http.createServer(async (req, res) => {
@@ -129,8 +135,8 @@ async function setup1() {
   P = await phone(project());
   const fr = await splicing(P.page, NAME);
   await fr.evaluate(() => { const U = window.UIpanel; U.qAct('start', 'cfsite01'); U.qAct('to', 'cfsite02'); U.qAct('toDone'); U.qAct('count', '12'); }); await wait(P.page, 800);
-  await fr.evaluate((k) => { const C = window.UIcore, ST = window.AskPage.state, lid = ((ST.ctx.basePlan || ST.ctx.plan).legs || []).find((l) => (l.fibers || []).some((f) => f.key === k)).id; // (the answers' leg ids are the base plan's)
-    C.change('C-12 on F13-24', () => { const L = ST.A.legs[lid] = Object.assign({}, ST.A.legs[lid]); L.fix = Object.assign({}, L.fix); L.fix[k] = 13; }, { quiet: true }); }, C12); // (as the page's move of its ports does: the first fiber)
+  for (const key of [C12, UG]) await fr.evaluate((k) => { const C = window.UIcore, ST = window.AskPage.state, lid = ((ST.ctx.basePlan || ST.ctx.plan).legs || []).find((l) => (l.fibers || []).some((f) => f.key === k)).id; // (the answers' leg ids are the base plan's)
+    C.change('C-12 on F13-24', () => { const L = ST.A.legs[lid] = Object.assign({}, ST.A.legs[lid]); L.fix = Object.assign({}, L.fix); L.fix[k] = 13; }, { quiet: true }); }, key); // (as the page's move of its ports does: the first fiber)
   await wait(P.page, 600);
   await fr.evaluate(() => { const C = window.UIcore, ST = window.AskPage.state, lk = C.PIPE.lockOf(ST.ctx, ST.A); C.change('fibers locked by the export', () => { ST.A.locked = true; lk.apply(ST.A); }, { quiet: true }); });
   let ok = false; for (let i = 0; i < 40 && !ok; i++) { await wait(P.page, 250); ok = await P.page.evaluate((n) => { const m = window.__polecam.S.meta[n]; return !!(m && m.splice2 && m.splice2.A && m.splice2.A.locked); }, NAME); }
@@ -138,6 +144,7 @@ async function setup1() {
   const pl = await pieceOf(fr, C12);
   assert.deepEqual(pl.drawn, ['F13-24'], 'the As-Plan: C-12 on F13-24');
   assert.equal(pl.locked, true);
+  assert.deepEqual((await pieceOf(fr, UG)).drawn, ['F13-24'], 'the As-Plan: CEDAR POINT\'s UG piece on F13-24');
   await closeFrames(P.page); await closeAll(P.page);
   PLAN0 = { meta: await metaOf(P.page, NAME), recs: await recsOf(P.page, NAME), saved: (await savedSettings(P.page)).meta[NAME], photos: await photoKeys(P.page) };
   made = await create(P.page, AB, NAME);
@@ -163,6 +170,9 @@ test('1. The As-Plan\'s C-12 on F13-24, locked: the As-Built\'s splicing has the
   assert.deepEqual(Object.values(pc.fix), [13], 'filled in: from F13');
   assert.deepEqual(pc.drawn, ['F13-24'], 'drawn on F13-24');
   assert.equal(pc.locked, false, 'not locked');
+  const ku = await ugKey(fr, 'cefcdr02'), pu = await pieceOf(fr, ku);
+  assert.ok(ku && ku !== UG, 'CEDAR POINT\'s UG piece on the As-Built\'s own record ids: ' + ku);
+  assert.deepEqual([Object.values(pu.fix), pu.drawn, pu.locked], [[13], ['F13-24'], false], 'its CEF UG piece: filled in from F13, drawn on F13-24, not locked (beta 7.62, L3)');
   const m = await metaOf(page, AB);
   assert.equal(m.splice2.A.locked, false, 'saved not locked');
   assert.ok(Object.values(m.splice2.A.legs).every((L) => !L.test), 'no leg test results from the As-Plan');
@@ -228,8 +238,10 @@ test('4. The As-Built\'s route differs (TP-1005 left out, one span re-routed): w
   assert.equal(pc.piece, false, 'that piece is not on the re-routed As-Built');
   const rest = await fr.evaluate(() => { const A = window.AskPage.state.A; return { start: A.start, to: A.to, count: A.count }; });
   assert.deepEqual(rest, { start: of('cfsite01'), to: [of('cfsite02')], count: 12 }, 'the rest filled in as the As-Plan had it: the start, the end, the fibers');
-  /* (A CEF UG piece's fibers locked by an export are not kept when saved splicing is opened again: found here, the same on beta 7.60 for any
-     project, so not checked here; the owner's record, tests/PENDING-REGRESSION.md) */
+  /* (beta 7.62, L3) CEDAR POINT's CEF UG cable is still the CEF plan's, from the riser to the ODF: its fibers filled in (the riser now on a pole of
+     its own, TP-1005 left out: the piece's fibers follow its riser end) */
+  const ku = await ugKey(fr, 'cefcdr02'), pu = await pieceOf(fr, ku);
+  assert.deepEqual([Object.values(pu.fix), pu.drawn, pu.locked], [[13], ['F13-24'], false], 'its CEF UG piece (' + ku + '): F13-24, filled in, not locked');
   await closeFrames(page);
   assert.deepEqual(errors, []);
 });
@@ -263,6 +275,7 @@ test('6. The As-Plan is unchanged, byte for byte: its details, its records, its 
   const ph = await photoKeys(page);
   assert.ok(PLAN0.photos.every((x) => ph.includes(x)), 'its photos');
   assert.ok((await page.evaluate((n) => window.__polecam.S.meta[n].splice2.A.locked, NAME)) === true, 'its fibers still locked');
+  assert.ok(await page.evaluate(({ n, k }) => Object.values(window.__polecam.S.meta[n].splice2.A.legs).some((L) => ((L || {}).fix || {})[k] === 13), { n: NAME, k: UG }), 'its CEF UG piece still on F13 (beta 7.62, L3)');
   assert.deepEqual(errors, []);
 });
 

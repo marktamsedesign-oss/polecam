@@ -471,7 +471,9 @@
     var lr = R.legs || {}, ln = N.legs || {}, la = A.legs || {}, fx = function (L) { return (L && L.fix) || {}; }, s = function (v) { return v == null ? '' : String(v); };
     var nOf = function (lid) { var l = ((ST.ctx.basePlan || ST.ctx.plan).legs || []).filter(function (x) { return x.id === lid; })[0]; return l && +l.n > 0 ? +l.n : 1; };
     var fs = function (v, lid) { var t = s(v), n = nOf(lid); return /^[0-9]+$/.test(t) ? 'F' + t + (n > 1 ? '-' + (+t + n - 1) : '') : t; };
-    Object.keys(lr).forEach(function (lid) { Object.keys(fx(lr[lid])).forEach(function (key) { if (!pc(key)) add(gone, pcName(key) + ' (fibers ' + fs(fx(lr[lid])[key], lid) + ')'); }); });
+    /* ((beta 7.62, L3) a CEF plan's UG cable whose riser end is another pole here: its fibers went to its piece now (Ask.pruneAnswers), not left empty) */
+    var moved = function (lid, key) { var f = String(key).split('~')[0]; return /^cefug-/.test(f) && Object.keys(fx(ln[lid])).some(function (k) { return k.split('~')[0] === f && !!pc(k); }); };
+    Object.keys(lr).forEach(function (lid) { Object.keys(fx(lr[lid])).forEach(function (key) { if (!pc(key) && !moved(lid, key)) add(gone, pcName(key) + ' (fibers ' + fs(fx(lr[lid])[key], lid) + ')'); }); });
     Object.keys(Object.assign({}, ln, la)).forEach(function (lid) { var fn = fx(ln[lid]), fa = fx(la[lid]);
       Object.keys(Object.assign({}, fn, fa)).forEach(function (key) { if (pc(key) && s(fn[key]) !== s(fa[key])) add(chg, pcName(key) + ' (fibers ' + (fs(fn[key], lid) || 'none') + ' → ' + (fs(fa[key], lid) || 'none') + ')'); }); });
     [['start', 'the start'], ['to', 'the ends'], ['count', 'the fiber count'], ['counts', 'the fiber counts'], ['size', 'the cable sizes'], ['ids', 'the cable IDs']].forEach(function (w) { if (asbJs(N[w[0]]) !== asbJs(A[w[0]])) add(chg, w[1]); });

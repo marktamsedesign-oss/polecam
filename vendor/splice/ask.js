@@ -739,6 +739,10 @@
   /* saved answers on top of a fresh set, so an answer missing from an older save (or a newer demo) never breaks the page */
   function mergeAnswers(P, saved) {
     var A = freshAnswers(P); if (!saved || typeof saved !== 'object' || saved.v !== 1) return A;
+    /* (beta 7.62, L3) a copy: the answers kept are never changed here. pruneAnswers below takes keys out of nested objects (a leg's fix);
+       read on the project as it was without its CEF plans (SplicePipe.open's cefCarry), it took the CEF UG pieces' locked fibers out of the
+       saved work itself, so they were lost when the splicing page was opened again */
+    try { saved = JSON.parse(JSON.stringify(saved)); } catch (e) { return A; }
     Object.keys(A).forEach(function (k) {
       var v = saved[k], d = A[k]; if (v == null) return;
       if (Array.isArray(d)) { if (Array.isArray(v)) A[k] = v.slice(); }
@@ -794,7 +798,11 @@
     var carry = function (fix, key) {
       var parts = String(key).split('~'); if (parts.length < 3) return;
       var R = B.runs.filter(function (x) { return x.fid === parts[0]; })[0]; if (!R) return;
-      var at = function (id) { return R.path.indexOf(bare(id)); }, i0 = at(parts[1]), i1 = at(parts[2]); if (i0 < 0 || i1 < 0) return;
+      var at = function (id) { return R.path.indexOf(bare(id)); }, i0 = at(parts[1]), i1 = at(parts[2]);
+      /* (beta 7.62, L3) a CEF plan's UG cable (cefug-<plan>) is one piece, the riser to the site: its riser end renamed (the CEF's own pole
+         cefclo-<plan> and the survey pole that took its closure, either way, Undo too): the fibers go to the piece it is now */
+      if ((i0 < 0 || i1 < 0) && /^cefug-/.test(R.fid)) { var one = B.pieces.filter(function (pc) { return pc.fid === R.fid; }); if (one.length === 1 && fix[one[0].key] == null) fix[one[0].key] = fix[key]; return; }
+      if (i0 < 0 || i1 < 0) return;
       var lo = Math.min(i0, i1), hi = Math.max(i0, i1);
       B.pieces.forEach(function (pc) { if (pc.fid !== R.fid || fix[pc.key] != null) return; var a = at(pc.from), b = at(pc.to); if (a >= lo && a <= hi && b >= lo && b <= hi) fix[pc.key] = fix[key]; });
     };
