@@ -95,3 +95,4 @@ share-take-cef-plans-only.spec.cjs
 asbuilt-starts-from-asplan.spec.cjs
 # Beta 7.62 / 2.45.63
 splice-hand-splice-keeps-odf-ports-and-dummy-naps.test.cjs
+cef-odf-copy-keeps-onsite-approval.spec.cjs

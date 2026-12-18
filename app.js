@@ -28772,6 +28772,10 @@
   const cefPlans = (name) => cefOf(name).plans;
   /** ((beta 7.61, H) the CEF plans shown and edited: an As-Plan's, and an As-Built's that has CEF plans (one started from its As-Plan, asbBuild) */
   const cefOnFor = (name) => { const p = svPurpose(name); return p === 'As-plan' || (p === 'As-built' && cefPlans(name).length > 0); };
+  /** (beta 7.62, L2) Where the CEF plans' copies run (the ODF record's form set by the CEF plan, the export check, the riser closure on the
+      pole record, the BOQ's take-over): an As-Plan, or an As-Built that has CEF plans (one started from its As-Plan); never an acceptance
+      project or a CEF-Plan task. Until 7.61 they ran on As-Plans only. */
+  const cefCopyOn = (name) => !!name && !isAcc(name) && cefOnFor(name);
   /** Writes a project's CEF plans. */
   function cefPut(name, G) {
     S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), cef: G }; persist();
@@ -28973,7 +28977,7 @@
     const rec = { id: c.id, pin: c.pin || '', sk, at: now, by: (S.user && S.user.name) || '', o: cefMe(), made: i >= 0 ? G.plans[i].made || now : now };
     if (i >= 0) G.plans[i] = rec; else G.plans.push(rec);
     delete G.gone[c.id]; cefPut(c.name, G);
-    if (rec.pin) splCefCopy(c.name, rec).catch((e) => LOG.warn('cef.odf.copy', errInfo(e))); // ((stage 36, item 130) its ODF's size and FDU ID on the As-Plan's ODF record beside its site)
+    if (rec.pin) splCefCopy(c.name, rec, null, { byCef: true }).catch((e) => LOG.warn('cef.odf.copy', errInfo(e))); // ((stage 36, item 130) its ODF's size and FDU ID on the As-Plan's ODF record beside its site)
     return true;
   }
   /** A site photo: the app's camera, with its checks (taken live, with a GPS fix; a dark or unclear photo is refused). beta 6.7: when the
@@ -29294,7 +29298,7 @@
      cannot be changed here (Open the CEF plan changes them there). */
   cefHooks.odfRow = () => {
     const box = $('cefOdfBox'); if (!box) return;
-    const hit = !!ed && !ed.acc && ed.mode === 'edit' && ed.element === 'ODF' && svPurpose() === 'As-plan' ? cefOdfOfRec(S.project, ed.id) : null;
+    const hit = !!ed && !ed.acc && ed.mode === 'edit' && ed.element === 'ODF' && cefCopyOn(S.project) ? cefOdfOfRec(S.project, ed.id) : null;
     ed && (ed.cefOdf = hit ? { plan: hit.plan.id, pin: hit.site.id } : null);
     box.hidden = !hit; $('poleId').readOnly = !!hit; $('poleId').title = hit ? 'Set in the CEF plan' : '';
     if (!hit) return;
@@ -29609,8 +29613,13 @@
     const sts = svStatuses('ODF', svPurpose(name)), stP = sts.includes('Proposed') ? 'Proposed' : sts.includes('New') ? 'New' : 'Proposed';
     return { size: /^\d+F$/.test(sz) ? sz : '', part: f ? (code && f.startsWith(`${code}_`) && f.length > code.length + 1 ? f.slice(code.length + 1) : f).slice(0, 40) : '', st: o.e.st === 'P' ? stP : 'Existing' };
   }
-  /** The As-Plan's copy of a CEF plan's ODF (see above). '' or why it could not be saved. (want: no longer used: the plan as it is now is copied.) */
-  async function splCefCopy(name, plan, want) { // eslint-disable-line no-unused-vars
+  /** The As-Plan's copy of a CEF plan's ODF (see above). '' or why it could not be saved. (want: no longer used: the plan as it is now is copied.)
+      (beta 7.62, L1: the owner's group B, "CEF edits after an on-site approval stay allowed") o.byCef: a copy that comes from the CEF plan
+      itself (cefOdfSync: the CEF editor, the splicing page opened or its data built, an export, Take its CEF plans only; and the CEF sketch
+      saved, cefSave) writes the ODF record without cancelling the on-site approval. A size or FDU ID set on the splicing page (spliceSetOdf,
+      no o.byCef) is a splicing edit made by hand: it still cancels it, as the ODF record's own form does. */
+  async function splCefCopy(name, plan, want, o) { // eslint-disable-line no-unused-vars
+    o = o || {};
     const site = plan && plan.pin ? points.find((x) => String(x.id) === String(plan.pin) && x.project === name && elemOf(x) === 'Site') : null; if (!site) return '';
     const w = cefOdfWant(name, plan, site); if (!w) return '';
     const t = cefOdfTarget(name, site); if (!t) return '';
@@ -29622,17 +29631,17 @@
     if (!ch.length) { keep(); return ''; }
     if (tmHooks.locked && tmHooks.locked(p.id, 'edit')) { LOG.info('cef.odf.locked', { rule: t.rule, what: ch.join(',') }); if (cefHooks.odfLocked) cefHooks.odfLocked(name, site, p, w); return ''; } // (group C says it)
     const r1 = { ...rec, updated: new Date().toISOString(), updatedBy: byLine() };
-    try { await dbPut('points', r1); } catch (e) { LOG.warn('splice.cef.copy', errInfo(e)); return 'The As-Plan’s ODF record could not be saved: try again'; }
+    try { await dbPut('points', r1); } catch (e) { LOG.warn('splice.cef.copy', errInfo(e)); return 'The ODF record could not be saved: try again'; }
     const j = points.findIndex((x) => x.id === p.id); if (j >= 0) points[j] = r1;
-    keep(); LOG.info('cef.odf.copy', { rule: t.rule, what: ch.join(',') });
-    changedAfterApproval(name, 'record'); renderPoles(); return '';
+    keep(); LOG.info('cef.odf.copy', { rule: t.rule, what: ch.join(','), byCef: !!o.byCef });
+    if (!o.byCef) changedAfterApproval(name, 'record'); renderPoles(); return '';
   }
   const cefOdfBusy = new Map();
   /** Every CEF plan of a project copied onto its ODF record (see above): cheap when nothing differs; one at a time per project. */
   function cefOdfSync(name) {
     if (!name || !cefPlans(name).some((pl) => pl.pin)) return Promise.resolve();
     const was = cefOdfBusy.get(name); if (was) return was.then(() => cefOdfSync(name));
-    const run = (async () => { for (const pl of cefPlans(name)) { if (!pl.pin) continue; try { const err = await splCefCopy(name, pl); if (err) LOG.warn('cef.odf.sync', { err }); } catch (e) { LOG.warn('cef.odf.sync', errInfo(e)); } } })();
+    const run = (async () => { for (const pl of cefPlans(name)) { if (!pl.pin) continue; try { const err = await splCefCopy(name, pl, null, { byCef: true }); if (err) LOG.warn('cef.odf.sync', { err }); } catch (e) { LOG.warn('cef.odf.sync', errInfo(e)); } } })();
     const done = run.finally(() => { if (cefOdfBusy.get(name) === done) cefOdfBusy.delete(name); }); cefOdfBusy.set(name, done); return done;
   }
   /** The ODF records that still differ from their CEF plan: [{ site (its name), plan, rec, have { size, part, st }, want, locked }]. */
@@ -29660,7 +29669,7 @@
   };
   /** Before an export: the copy made, then what still differs is said (Cancel, or Export anyway). true: go on. */
   async function cefOdfGate(what) {
-    const name = S.project; if (!name || svPurpose(name) !== 'As-plan') return true;
+    const name = S.project; if (!cefCopyOn(name)) return true;
     try { await cefOdfSync(name); } catch (e) { /* said below */ }
     const D = cefOdfDiffs(name); if (!D.length) return true;
     LOG.info('cef.odf.export', { what, n: D.length, locked: D.filter((d) => d.locked).length });
@@ -29719,9 +29728,9 @@
   }
   const cefCloTold = new Set(), cefRiserBusy = new Map();
   /** The riser closures of the sites' CEF plans that fall on a pole of the survey (10 m) saved on that pole record (see above). The engine
-      loaded, an As-Plan only. [{ pole, plan, name }] written now. */
+      loaded, an As-Plan or an As-Built with CEF plans (cefCopyOn, beta 7.62). [{ pole, plan, name }] written now. */
   function cefRiserSync(name) {
-    if (!name || !splCefW || isAcc(name) || svPurpose(name) !== 'As-plan' || pointsLost || !cefPlans(name).some((p) => p.pin)) return Promise.resolve([]); // (a locked project: each record's lock said below)
+    if (!cefCopyOn(name) || !splCefW || pointsLost || !cefPlans(name).some((p) => p.pin)) return Promise.resolve([]); // (a locked project: each record's lock said below)
     const was = cefRiserBusy.get(name); if (was) return was.then(() => cefRiserSync(name));
     const run = (async () => {
       const out = []; let d; try { d = spliceData(name); } catch (e) { LOG.warn('cef.clo.sync', errInfo(e)); return out; } if (!d.cef) return out;
@@ -29762,7 +29771,7 @@
       closures on a pole of their own (clos: [{ site, size, st, id }]), the UG cables from the riser to the ODF with the CEF's length (ug: [{ site,
       cable, len }]) and the route spans they replace (spans: Map 'a|b' → the aerial length left on it: 0, none). */
   function cefTakes(name) {
-    if (!name || !splCefW || isAcc(name) || svPurpose(name) !== 'As-plan' || !cefPlans(name).some((p) => p.pin)) return null;
+    if (!cefCopyOn(name) || !splCefW || !cefPlans(name).some((p) => p.pin)) return null;
     let d; try { d = spliceData(name); } catch (e) { LOG.warn('cef.takes', errInfo(e)); return null; } if (!d.cef || !d.cef.length) return null;
     const by = new Map(d.records.map((r) => [r.id, r])), key = (a, b) => [a, b].map(String).sort().join('|'), F = fibers(name), out = { clos: [], ug: [], spans: new Map() };
     d.cef.forEach((o) => {
