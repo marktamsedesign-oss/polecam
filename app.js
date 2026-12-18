@@ -7568,7 +7568,7 @@
     const old = refInfo(), id = uid();
     await dbPut('packs', { k: refKey(id), geo });
     if (old) await dbDel('packs', refKey(old.id)).catch(() => {});
-    S.refs = { ...(S.refs || {}), [S.project]: { id, name: String(f.name || 'reference').slice(0, 120), at: new Date().toISOString(), n } }; // ((beta 7.57, C12) cut as it is where it travels) S.refHidden = { ...(S.refHidden || {}), [S.project]: false }; persist();
+    S.refs = { ...(S.refs || {}), [S.project]: { id, name: String(f.name || 'reference').slice(0, 120), at: new Date().toISOString(), n } }; S.refHidden = { ...(S.refHidden || {}), [S.project]: false }; persist(); // ((beta 7.57, C12) the name cut as it is where it travels) ((beta 7.62) kept at once and shown again: 7.57 had put this comment before them, so they were not run
     refGeo = geo; refFor = S.project; busy(false);
     LOG.info('ref.loaded', { ...n, cut: { pins: cut.pins || 0, lines: cut.lines || 0, areas: cut.areas || 0, icons: cut.icons || 0, names: cut.names || 0 } });
     drawRef(true); renderRefInfo();
@@ -24201,6 +24201,34 @@
     S.meta[name] = { ...pmeta(name), ...AS.meta }; persist();
     LOG.info('asb.start', { records: AS.recs.length, runs: (AS.meta.fibers || []).length, spans: (AS.meta.links || []).length, cef: ((AS.meta.cef || {}).plans || []).length, photos: nPh, spl: !!(AS.meta.splice2 || AS.meta.splice) });
   }
+  /** (beta 7.62, the owner's leftover list, L6) The As-Plan from as its own G-eSAA KMZ export gives it (its pins with their data, its route and
+      cables; no photos), read back as a reference KMZ is (parseKml): geo. Read only: S.project is from only while the KML is written, with no wait. */
+  function asbRefGeo(from) {
+    const was = S.project; let kml;
+    try {
+      S.project = from;
+      const pts = projPoints(), fb = boqFilled(pts);
+      const rows = pts.map((p0) => { const p = fb(p0) === p0.boq ? p0 : { ...p0, boq: fb(p0) }, r = { ...p, element: elemOf(p), statusLabel: svStatusLabel(p.status), detailsText: detailsText(p.details), boqText: boqText(p) };
+        if (isJn(p)) { const A = jnAtt(p).filter((q) => pts.includes(q)); r.attIds = A.map((q) => q.poleId || '(no ID)').join('; '); r.attPts = A.map((q) => ({ lat: q.lat, lon: q.lon, poleId: q.poleId || '' })); }
+        return r; });
+      kml = C.buildKml(rows, { project: `${from} · As-plan`, photoIcons: false, spans: routeModel().spans, fibers: kmzFibers(), ...(xcList(from).length ? { excab: xcKml() } : {}), stamped: false, exportedBy: exporterLine() });
+    } finally { S.project = was; try { routeModel(); } catch (e) { /* (the project's own, at its next drawing) */ } }
+    return parseKml(kml);
+  }
+  /** The new As-Built name's reference: its As-Plan from (asbRefGeo), kept as a KMZ loaded by hand is (packs and S.refs, named "<from> (As-Plan)")
+      and sent to the team the same way (tmHooks.refAdded; the owner, 18 Dec). A KMZ loaded by hand later replaces it, as any reference. */
+  async function asbRefPut(name, from) {
+    const geo = asbRefGeo(from), pr = planRecsOf(geo);
+    const n = { pins: geo.points.length, lines: geo.lines.length, areas: geo.polys.length, km: +(geo.lines.reduce((t, l) => t + lineLen(l.c), 0) / 1000).toFixed(2), plan: pr.length, sized: pr.filter((r) => Object.keys(r.boq).length).length };
+    if (!n.plan) throw new Error('no element of the As-Plan in it');
+    const old = refInfo(name), id = uid();
+    await dbPut('packs', { k: refKey(id), geo });
+    if (old) await dbDel('packs', refKey(old.id)).catch(() => {});
+    S.refs = { ...(S.refs || {}), [name]: { id, name: `${from} (As-Plan)`.slice(0, 120), at: new Date().toISOString(), n } }; S.refHidden = { ...(S.refHidden || {}), [name]: false }; persist();
+    if (refFor === name) refGeo = geo;
+    LOG.info('asb.ref', n);
+    if (tmHooks.refAdded) tmHooks.refAdded(name).catch((e) => { busy(false); toast(`The As-Plan's reference is made, but not sent: ${e.message || e}`, 6000); });
+  }
   function npReset() {
     ['npName', 'npNotes', 'npLoc', 'npGlobe', 'npSiteQ', 'npFromPlan'].forEach((id) => { $(id).value = ''; }); // ((beta 7.61, H) Start from this As-Plan: no)
     $('npKmzInput').value = ''; npFile = null; npSite = null; npAuto = ''; npTried = false; npFields = null; // (v2.42.19: the typed site details too)
@@ -24276,10 +24304,11 @@
     if (k === 'survey') projKey(name); // v2.42.6: the credits' project key, with the project from the start (it travels with shares and backups)
     if (AS) await asbPut(name, AS);
     S.project = name; persist(); renderPoles(); queueProgress(name, ['surveyStart']); // the survey start date goes to the online sheet
+    let refBad = ''; if (AS) { try { await asbRefPut(name, from); drawRef(false).catch(() => {}); } catch (e) { refBad = ' The As-Plan\'s reference could not be made: load its KMZ by hand.'; LOG.warn('asb.ref.fail', errInfo(e)); } } // ((beta 7.62, L6) its reference from the As-Plan (a KMZ chosen here replaces it below)
     npFile = null; npSite = null; await closeAll();
     const label = `${PURPOSE_LABEL[k === 'survey' ? purpose : k]} “${name}” created`;
     if (f) { try { await loadRefFile(f); } catch (e) { busy(false); LOG.warn('ref.fail', errInfo(e)); toast(`${label}. The KMZ could not be read: ${e.message || e}`, 7000); } }
-    else { fitProject(); toast(AS ? `${label}, started from the As-Plan “${from}”` : label, AS ? 5000 : 3000); }
+    else { fitProject(); toast(AS ? `${label}, started from the As-Plan “${from}”.${refBad || ' Its reference is the As-Plan.'}` : label, AS ? (refBad ? 9000 : 5000) : 3000); }
     if (k === 'survey' && tmHooks.created) await tmHooks.created(name); // v2.43 beta 2: Assign to → sent to the field partners
     if (k === 'survey' && purpose === 'CEF-plan' && cefHooks.open) cefHooks.open(name); // v2.44: a new CEF-Plan project opens its plan
   }, 'Project not created'));
