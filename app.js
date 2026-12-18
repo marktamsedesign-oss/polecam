@@ -29035,8 +29035,7 @@
     const rec = { id: c.id, pin: c.pin || '', sk, at: now, by: (S.user && S.user.name) || '', o: cefMe(), made: i >= 0 ? G.plans[i].made || now : now };
     if (i >= 0) G.plans[i] = rec; else G.plans.push(rec);
     delete G.gone[c.id]; cefPut(c.name, G);
-    if (rec.pin) splCefCopy(c.name, rec, null, { byCef: true }).catch((e) => LOG.warn('cef.odf.copy', errInfo(e))); // ((stage 36, item 130) its ODF's size and FDU ID on the As-Plan's ODF record beside its site)
-    if (rec.pin && points.some((p) => p.project === c.name && p.cefClo && p.cefClo.plan === rec.id)) splCefNeed(c.name).then(() => cefRiserSync(c.name)).then(() => { if (S.project === c.name) renderPoles(); }).catch((e) => LOG.warn('cef.clo.sync', errInfo(e))); // ((beta 7.63, G3-1) its riser closure's size and New / Existing on its pole record at once
+    if (rec.pin) splCefCopy(c.name, rec, null, { byCef: true, riser: true }).catch((e) => LOG.warn('cef.odf.copy', errInfo(e))); // ((stage 36, item 130) its ODF's size and FDU ID on the As-Plan's ODF record beside its site; (beta 7.63, G3-1) riser: and its riser closure on its pole record
     return true;
   }
   /** A site photo: the app's camera, with its checks (taken live, with a GPS fix; a dark or unclear photo is refused). beta 6.7: when the
@@ -29700,8 +29699,14 @@
     const h = asbOdfOf(p), b = (fp.odf || {})[p.id]; if (b && b.size === h.size && b.part === h.part && b.st === h.st) return;
     S.meta[name] = { ...cur, fromPlan: { ...fp, odf: { ...(fp.odf || {}), [p.id]: h } } }; persist();
   }
+  /** (beta 7.63, G3-1) The CEF plan just saved: its riser closure's size and New / Existing on its pole record at once (one it put there before). */
+  function cefSavedRiser(name, plan) {
+    if (!plan || !plan.pin || !points.some((p) => p.project === name && p.cefClo && p.cefClo.plan === plan.id)) return;
+    splCefNeed(name).then(() => cefRiserSync(name)).then(() => { if (S.project === name) renderPoles(); }).catch((e) => LOG.warn('cef.clo.sync', errInfo(e)));
+  }
   async function splCefCopy(name, plan, want, o) { // eslint-disable-line no-unused-vars
     o = o || {};
+    if (o.riser) cefSavedRiser(name, plan); // ((beta 7.63, G3-1) from the CEF save (cefSave stays free of the rest of the app)
     const site = plan && plan.pin ? points.find((x) => String(x.id) === String(plan.pin) && x.project === name && elemOf(x) === 'Site') : null; if (!site) return '';
     const w = cefOdfWant(name, plan, site); if (!w) return '';
     const t = cefOdfTarget(name, site); if (!t) return '';
