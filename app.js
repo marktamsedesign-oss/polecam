@@ -29324,13 +29324,14 @@
       { t: 'Site photos', s: ph ? `${ph} photo${ph === 1 ? '' : 's'}` : 'Taken with the camera, then marked on the plan', done: ph > 0, go: 'cef', label: 'Open' },
       { t: 'Export the CEF plan', s: ex && p && ex > p.at ? `Exported ${fmtTime(ex)}` : 'ZIP with the sheets DXF, the PDF and the KML, or the PDF only', done: !!(ex && p && ex > p.at), go: 'cefx', label: 'Export' }];
   };
-  /** Projects → the open project: its CEF plan (a CEF-Plan project), or the plan of each site pin (an As-Plan). */
+  /** Projects → the open project: its CEF plan (a CEF-Plan project), or the plan of each site pin (an As-Plan, or an As-Built that has CEF plans:
+      beta 7.63, G3-3, as its site's record offers them, Add included). An acceptance project: none. */
   cefHooks.projects = () => {
     const box = $('curCef'); if (!box) return; box.innerHTML = ''; const name = S.project;
     if (!name || isAcc(name)) { box.hidden = true; return; }
     const L = cefPlans(name), rows = [], saved = (p) => `saved ${fmtTime(p.at)}${p.by ? ` by ${p.by}` : ''}`;
     if (isCefProj(name)) rows.push({ t: L[0] ? `CEF plan of ${cefLabel(L[0])} · ${saved(L[0])}` : 'CEF plan · not started', b: L[0] ? 'Open the CEF plan' : 'Start the CEF plan', go: () => cefOpen(name), primary: true });
-    else if (svPurpose(name) === 'As-plan') {
+    else if (cefOnFor(name)) { // ((beta 7.63, G3-3) an As-Built that has CEF plans too (until 7.62: an As-Plan only)
       const sites = points.filter((p) => p.project === name && elemOf(p) === 'Site');
       sites.forEach((p) => { const pl = L.find((x) => x.pin === p.id); rows.push({ t: pl ? `CEF plan of ${recName(p) || cefLabel(pl)} · ${saved(pl)}` : `CEF plan of ${recName(p) || 'the site'} · none yet`, b: pl ? 'Open' : 'Add', go: () => cefOpen(name, { pin: p.id }), del: pl ? pl.id : '' }); });
       L.filter((x) => !sites.some((p) => p.id === x.pin)).forEach((pl) => rows.push({ t: `CEF plan of ${cefLabel(pl)} · its site pin is not in the project`, b: 'Open', go: () => cefOpen(name, { id: pl.id }), del: pl.id }));
