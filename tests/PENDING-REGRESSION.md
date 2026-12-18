@@ -4,6 +4,48 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.62 / 2.45.63 (on beta 7.61 / 2.45.62; main stays 2.45.60): a splice made by hand keeps the ODF's ports and the dummy NAPs; the owner's leftover list L1 to L6
+
+The owner (18 Dec), with two splicing PDFs (before and after splicing at a closure): "BEFORE AND AFTER SPLICING DESTROYS THE CLOSURE
+CONNECTIONS AND THE ODF PORTS IS NOT SHOWN. PLEASE FIX"; then, with the leftover list of beta 7.61 (L1 to L6): "can you add this fix
+requirement as well? push all to beta if passed". The owner's answers (18 Dec): version 7.62 / 2.45.63; L4 kept in the CEF plan; L5 the
+CEF plan's loop kept (it was not counted twice: test only); L6 sent to the team with the project; L2 (STOP AND ASK) records changed on
+site skipped. Each part is in the README's "What changed" (beta 7.62 / 2.45.63), in CLAUDE.md where a rule changed (B, D, E, H) and, for
+the splicing, in `vendor/splice/README.md` ("Beta 7.62"). One new file per problem in `tests/regression/` (under `# Beta 7.62 / 2.45.63`
+in `REQUIRED.txt`), each failing on the code before its fix and passing after it:
+- the splice fix: `splice-hand-splice-keeps-odf-ports-and-dummy-naps.test.cjs` (3; on 7.61's engine 2 of 3 fail);
+- L1: `cef-odf-copy-keeps-onsite-approval.spec.cjs` (5; case 1 fails on 7.61);
+- L2: `asbuilt-cef-copies-run.spec.cjs` (6; on 7.61's app 4 fail, the two cases of unchanged behaviour pass; without the owner's
+  on-site rule its case 5 fails);
+- L3: `cef-ug-locked-fibers-kept-on-reopen.spec.cjs` (5; on 7.61's `ask.js` 4 fail);
+- L4: `cef-auto-closure-id-kept.spec.cjs` (5; before L4 4 fail);
+- L5: `cef-entrance-loop-counted-once.spec.cjs` (4; no app change: the loop was counted once);
+- L6: `asbuilt-from-asplan-gets-reference.spec.cjs` (6; on 7.61's app 5 fail, the unchanged case passes; its case 6 also fails with
+  only the 7.57 slip put back).
+Changed on purpose: `asbuilt-starts-from-asplan.spec.cjs` (L3: CEDAR POINT's CEF UG cable on F13-24 too, checked by its fibers).
+Found, not fixed (the same on beta 7.61): the pole record's form, saved, sets a CEF riser closure's size to the route cable's (24C in the
+made-up project) where the CEF plan says 72C. Noted for the owner (L5): the route's entrance loop is on the 24C at the site; the CEF plan's
+own loop on its aerial cable at the riser is not in the BOQ.
+
+Run (18 Dec), on the copy of beta 2ff4e64 with the changes:
+the splice fix: the splicing and CEF unit files (28 files): 148 of 148; the splicing and CEF browser specs (33 files): 198 of 198;
+`offline.test`, `regression-suite-intact`, the TomTom numbers check: 18 of 18; `tutorial-search`, `fields-that-must-travel`: 46 of 46;
+the quick suite (`node --test --test-concurrency=3 tests/*.test.cjs tests/*.spec.cjs`) on 638ed9a: 825 tests, 822 passed, 3 skipped,
+none failed (35 min).
+L1 to L6: each new file alone, all passing; with the files each could touch: L3 (the As-Built, riser, share, splicing scenario specs and
+the splicing unit files): all passing; L4 (riser, share, fields-that-must-travel, the CEF drawing and template tests, L3): 102 of 102;
+L6 (the As-Built, reference KMZ, New project, BOQ, plan-grounding, existing-cable, add-pin specs): 83 tests, 82 passed, 1 skipped (a
+screenshot test); L2 (the As-Built, CEF ODF, riser, site pin, riser-detail, plan-grounding, fields-that-must-travel specs, L1, L4, L6): 74 tests, 73
+passed, 1 skipped (a screenshot test).
+The whole suite (`python3 tests/run_all.py`) on 5e47da3, in one run: 295 files, 256 passed, 38 skipped (private inputs), 1 failed,
+3654 of 3655 checks (229 min). The one failure: `team-setup.spec.cjs` 7 of 8, its QR code read from a picture (it times out when other
+files run beside it); run alone after: 8 of 8. Nothing of it changed in 7.62. The regression suite ran whole, the seven new files among them.
+
+Still to run: the files with the private inputs; on the APK and the `/beta/` site: a splice made by hand on a real closure (the ODF's
+ports and the dummy NAPs shown before and after splicing), a CEF plan's ODF copied onto an approved site (L1), an As-Built from a real
+As-Plan with its CEF plans (L2, the ODF copy and a record changed on site), locked UG fibers opened again (L3), an ID typed for a
+closure the CEF adds (L4, the CEF sheet), and the As-Built's reference and its planned BOQ (L6); Firefox and Safari.
+
 ## Beta 7.61 / 2.45.62 (on beta 7.60 / 2.45.61; main stays 2.45.60): the owner's fix list of 17 Dec
 
 The owner (17 Dec), with a list of fixes in groups A to H: "add this fixes to beta. after all passed, record all these beta updates and
@@ -24,8 +66,7 @@ The whole suite (`python3 tests/run_all.py`) on c3d1003, in one run: 288 files, 
 and a wrong or mismatched number still fails it; `regression-suite-intact`, the TomTom test and `offline.test.cjs`: 18 of 18.
 The regression suite ran whole, the seven new files among them.
 
-Found, not fixed (the same on 7.60): a fiber move made on a CEF's UG piece is not kept when the splicing page is opened again (the H
-test checks the start, the far end and the count there instead). Not done: an automatic CEF closure has no record to take its ID
+Not done (each taken up in beta 7.62, the owner's leftover list: L4, L6 and L2): an automatic CEF closure has no record to take its ID
 back; H does not set the As-Built's reference KMZ; the ODF and riser syncs (D, E) work on As-Plans only.
 
 Still to run: the files with the private inputs; on the APK and the `/beta/` site: a CEF plan's ODF on the site record and the
