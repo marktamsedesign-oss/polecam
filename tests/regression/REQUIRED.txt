@@ -93,3 +93,5 @@ cef-site-pin-moved-riser-follows.spec.cjs
 cef-riser-closure-on-pole-record.spec.cjs
 share-take-cef-plans-only.spec.cjs
 asbuilt-starts-from-asplan.spec.cjs
+# Beta 7.62 / 2.45.63
+splice-hand-splice-keeps-odf-ports-and-dummy-naps.test.cjs

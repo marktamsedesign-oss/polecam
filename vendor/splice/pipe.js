@@ -280,6 +280,10 @@
         var o = sp[g] = sp[g] || { at: x.at, a: { k: a.k, f: [] }, b: { k: b.k, f: [] }, st: engSt(x.j.st) }; o.a.f.push(a.f); o.b.f.push(b.f);
       });
       model.spares = Object.keys(sp).map(function (g) { return sp[g]; });
+      /* (beta 7.62) the main's fibers cut at a closure or a dummy NAP and not straight spliced there, for the engine (model.cuts): a splice made
+         by hand carried on along its cable stops there (splice.js, model.spares) */
+      var cuts = closures.filter(function (S) { return S.main && S.main.ends.length === 2 && S.cut && S.cut.size; }).map(function (S) { return { at: S.id, k: S.main.ends.slice(), f: Array.from(S.cut).filter(function (f) { return S.strF.indexOf(f) < 0; }).sort(function (x, y) { return x - y; }) }; }).filter(function (x) { return x.f.length; });
+      if (cuts.length) model.cuts = cuts;
       model.straight = closures.filter(function (S) { return S.str && S.strF.length; }).map(function (S) { return { at: S.id, a: S.main.ends[0], b: S.main.ends[1], f: (strU[S.id] || []).sort(function (x, y) { return x - y; }), all: S.strF.slice() }; });
       /* (what the app itself suggests, the user's switches left out: said beside a switch the user turned) */
       var strApp = A.str && Object.keys(A.str).length ? strRule(B, Object.assign({}, A, { str: {} }), term) : strS;

@@ -956,12 +956,13 @@
        have the freedom to connect and disconnect fiber as necessary both for the current build as well as for the future"): model.spares [{ at: closure,
        a: { k: cable id, f: [fibers] }, b: { k, f }, st }], drawn as joined at that closure (its fibers working fibers of both cables, its look its state's),
        said toward the far ends of the two cables; no FDU end, no connection row */
+    const hand = []; /* (beta 7.62: each splice made by hand, to carry it on along its cables below) */
     (m.spares || []).forEach((sp, si) => {
       if (!sp || !byId.has(sp.at) || typ(sp.at) === 'site') return; const ca = cables.find(c => c.key === String(sp.a && sp.a.k)), cb = cables.find(c => c.key === String(sp.b && sp.b.k)); if (!ca || !cb) return;
       const n = Math.min((sp.a.f || []).length, (sp.b.f || []).length), fa = (sp.a.f || []).slice(0, n).map(Number), fb = (sp.b.f || []).slice(0, n).map(Number); if (!n || fa.some(f => !(f >= 1 && f <= ca.size)) || fb.some(f => !(f >= 1 && f <= cb.size))) return;
       const st = STATES.indexOf(sp.st) >= 0 ? sp.st : 'tested', far = c => c.from === sp.at ? c.to : c.from, id = 'spare' + (si + 1), leg = { li: -1, id, a: far(ca), b: far(cb), state: st, spare: true };
       ca.links.push({ li: -1, f: fa, st, id }); cb.links.push({ li: -1, f: fb, st, id }); fa.forEach(f => ca.taken.add(f)); fb.forEach(f => cb.taken.add(f));
-      push(nodeSp, sp.at, { a: { c: ca, f: fa }, b: { c: cb, f: fb }, li: -1, st, id, leg });
+      push(nodeSp, sp.at, { a: { c: ca, f: fa }, b: { c: cb, f: fb }, li: -1, st, id, leg }); hand.push({ at: sp.at, ca, cb, fa, fb, st, id, leg });
     });
     /* [E8] (demo 3) a fiber that goes on in the same fiber of the same cable at a closure is not cut there, so it is no splice: P.thru, drawn straight
        through the closure with no splice dot, and the closure says what it splices without it (demo 2: a splice F1 to F1) */
@@ -975,6 +976,41 @@
       strM.set(sx.at, { A: ca, B: cb, f: (sx.f || []).map(Number), all: (sx.all || sx.f || []).map(Number).sort((x, y) => x - y) });
     });
     const strOn = (id, a, b) => { const q = strM.get(id); return !!q && ((q.A === a && q.B === b) || (q.A === b && q.B === a)); };
+    /* (beta 7.62; the owner, 18 Dec: "BEFORE AND AFTER SPLICING DESTROYS THE CLOSURE CONNECTIONS AND THE ODF PORTS IS NOT SHOWN": an ODF, a new
+       72C to a closure, a 12C on from it through dummy NAPs straight spliced F1-12; the 72C's F1-12 spliced by hand to the 12C's at the closure,
+       then the first dummy NAP drew nothing inside, the next piece started cut, and the ODF lost its ports' words) a splice made by hand goes
+       on with its two cables: past each one's far end, through a closure or a dummy NAP where that cable is straight spliced (model.straight)
+       or goes on uncut (the same cable), its fibers are on the next piece too, fiber for fiber, as far as they really go: to a site (its ODF
+       terminates them), an end, a cut, or fibers some other work uses there. Where the same cable goes on they pass as a connection's do
+       (P.thru: a splice dot where straight spliced); on another cable straight spliced to it, a splice. Its two ends are said where they
+       really are (labels toward them, the ODF's rows). model.noHandCarry: as before */
+    const cutM = new Map(); (m.cuts || []).forEach(x => { if (x && byId.has(x.at)) push(cutM, x.at, { k: (x.k || []).map(String), f: (x.f || []).map(Number) }); }); /* (the main's fibers cut there, not straight spliced: model.cuts) */
+    if (!m.noHandCarry) hand.forEach(h => {
+      const reach = [h.at, h.at], back = [];
+      [[h.ca, h.fa, 0], [h.cb, h.fb, 1]].forEach(([c0, f0, side]) => {
+        let X = h.at, c = c0, fs = f0.slice(); const seen = new Set([c0, h.ca, h.cb]);
+        for (let k = 0; k < 256; k++) {
+          const Y = c.from === X ? c.to : c.from, py = byId.get(Y); reach[side] = Y;
+          if (!py || /^off:/.test(Y) || (py.type !== 'closure' && py.type !== 'dnap') || py.meet || py.bypass || (py.type === 'dnap' && m.dnapEnd)) break;
+          const used = new Set(), mark = (x, L) => { if (x.c === c) x.f.forEach(f => used.add(f)); };
+          (nodeSp.get(Y) || []).forEach(q => { mark(q.a); mark(q.b); }); (ends.get(Y) || []).forEach(e => mark(e)); (foundM.get(Y) || []).forEach(q => { mark(q.a); mark(q.b); }); (cutM.get(Y) || []).forEach(x => { if (x.k.indexOf(c.key) >= 0) x.f.forEach(f => used.add(f)); });
+          /* (fibers on its ports' window end there: at a dummy NAP only those on its pigtails, as its box draws them) */
+          const tm = term.get(Y), pig = py.type === 'dnap' && !m.noPigtails ? (+py.pig > 0 ? Math.round(+py.pig) : 0) : Infinity;
+          if (tm && tm.T) tm.T.forEach(t => { if (t.c === c) t.fibers.forEach((f, i) => { if (t.ports[i] <= pig) used.add(f); }); });
+          const q = strM.get(Y); let c2 = null, ok = [];
+          if (q && (q.A === c || q.B === c)) { c2 = q.A === c ? q.B : q.A; ok = fs.filter(f => q.all.indexOf(f) >= 0); }
+          else { const on = adj.get(Y).map(e => e.c).filter(x => x !== c && oneCable(x, c)); if (on.length === 1) { c2 = on[0]; ok = fs.slice(); } }
+          if (!c2 || seen.has(c2)) break;
+          ok = ok.filter(f => !used.has(f) && f >= 1 && f <= c2.size && !c2.taken.has(f)); if (!ok.length) break;
+          c2.links.push({ li: -1, f: ok, st: h.st, id: h.id }); ok.forEach(f => c2.taken.add(f));
+          const e = { a: { c, f: ok }, b: { c: c2, f: ok }, li: -1, st: h.st, id: h.id, hand: side }; push(nodeSp, Y, e); back.push(e);
+          seen.add(c2); X = Y; c = c2; fs = ok;
+        }
+      });
+      /* (its far ends where its fibers really end; a piece on the first cable's side runs toward the second's end, and the other way) */
+      h.leg.a = reach[0]; h.leg.b = reach[1];
+      const rev = Object.assign({}, h.leg, { a: h.leg.b, b: h.leg.a }); back.forEach(e => { e.leg = e.hand === 1 ? h.leg : rev; });
+    });
     if (!m.noThru) nodeSp.forEach((L, id) => {
       const keep = [];
       L.forEach(sp => {
@@ -1060,7 +1096,7 @@
       if (leg.state === 'tbc' && leg.path) say(leg, 'its test status is to be confirmed: tested end to end now, or spliced only.');
     });
 
-    const P = { m, warn, rules, stage, pts, byId, label, cables, adj, paths, nodeSp, thru, ends, sites, fpt, futures, beyond, onward, spare, str: strM, found: foundM };
+    const P = { m, warn, rules, stage, pts, byId, label, cables, adj, paths, nodeSp, thru, ends, sites, fpt, futures, beyond, onward, spare, str: strM, found: foundM, cutM };
     /* [E12] (demo 6, the owner: "TBF is on the closure splicing details in replacement to the fiber shown") model.ctbf: [{ at: a closure or dummy
        NAP, key: a cable piece there, kind: 'active' | 'spare', n }]: the fibers a connection uses there not known yet: TBF printed in their place
        on that side (model.noCtbf: as before). The fibers are still given out (the splice count and the BOQ know how many, not which) */
@@ -1146,6 +1182,8 @@
       used.add(A); used.add(B); const cut = new Set(fibersAt(P, id, A).concat(fibersAt(P, id, B)));
       /* ([E10] demo 4: at a dummy NAP the fibers on its ports' window end there, terminated: cut) */
       const st = ty === 'dnap' && P.sites && P.sites.get(id); if (st) st.term.forEach(t => { if (t.c === A || t.c === B) t.fibers.forEach(f => cut.add(f)); });
+      /* (beta 7.62) the main's fibers cut there by hand and not straight spliced (model.cuts): cut, not drawn passing */
+      if (P.cutM) (P.cutM.get(id) || []).forEach(x => { if (x.k.indexOf(A.key) >= 0 && x.k.indexOf(B.key) >= 0) x.f.forEach(f => cut.add(f)); });
       const sq = P.str && P.str.get(id); /* [E16] the main straight spliced here: its fibers go on, cut and spliced */
       out.push({ A, B, fibers: seq(1, A.size).filter(f => !cut.has(f)), str: !!sq && ((sq.A === A && sq.B === B) || (sq.A === B && sq.B === A)) });
     }
@@ -2133,6 +2171,12 @@
     const W = new Map(P.cables.map(c => [c, [...new Set(c.links.flatMap(l => l.f))].sort((a, b) => a - b)]));
     const LK = new Map(P.cables.map(c => { const M = new Map(); c.links.forEach(l => l.f.forEach(f => M.set(f, lookOf(l.st, P.stage)))); return [c, M]; }));
     const lkOf = (c, f) => LK.get(c).get(f) || 'plain', FL = lk => lk === 'spliced' ? 'FIBER_RESERVED' : 'FIBER_USED';
+    /* (beta 7.62) an ODF's or a dummy NAP's port whose fiber a splice made by hand uses (no connection ends there): a row of its own, as a
+       connection's port has, saying where that fiber really ends (P1 → EC-0001 (NOT SPLICED), or the far site and its port). model.noE2e (the drawing as before item 140): none */
+    const handRows = (id, c) => { if (P.m.noHandCarry || P.m.noE2e) return []; const s = P.sites.get(id), t = s && !(P.beyond && P.beyond.has(id)) && s.term.find(x => x.c === c); if (!t) return [];
+      const mine = new Set(s.ends.filter(x => x.c === c).reduce((a, x) => a.concat(x.f), [])); (P.e2e || []).forEach(x => { if (x.a === id && x.ca === c) mine.add(x.fa); if (x.b === id && x.cb === c) mine.add(x.fb); });
+      return W.get(c).filter(f => !mine.has(f)).map(f => { const i = t.fibers.indexOf(f); return i >= 0 && t.ports[i] != null ? { f, port: t.ports[i], lk: lkOf(c, f), hand: true } : null; }).filter(Boolean); };
+    const handTx = (id, c, r) => { const e = endsOf(P, id, c, [r.f], false, 'SPARE'); return 'P' + r.port + (r.lk === 'spliced' ? ' FOR FUTURE TESTING' : '') + (e ? ' → ' + e : ''); };
     /* [E6] (demo 3, the owner: "spare fibers that are terminated must look terminated, not cut") the rest of a cable in lanes of its own. Where it
        ends at an ODF or a dummy NAP, every fiber of it on the FDU's window is terminated on a port: those in no connection are SPARE (ACTIVE: live
        before the work, other services; TBC where the live ports are not confirmed), each lane drawn into the box to its ports (a few fibers one by
@@ -2168,6 +2212,7 @@
       const lkPort = (id, port) => { const s = P.sites.get(id); if (!s) return ''; for (const x of s.ends) { const i = x.f.findIndex((f, j) => (x.ports[j] != null ? x.ports[j] : f) === port); if (i >= 0) return lookOf(x.st, P.stage); } return ''; };
       const ws = [...destOf(P).at.entries()].map(([k, d]) => { const id = k.split('|')[0], port = +k.split('|').pop(); return 7 + textW('P' + port + (lkPort(id, port) === 'spliced' ? ' FOR FUTURE TESTING' : '') + ' ' + d.txt, 0.7); });
       P.cables.forEach(c => RL.get(c).forEach(ln => [c.from, c.to].forEach(id => { const a = ln.at && ln.at.get(id); if (!a || a.kind === 'CUT' || a.kind === 'THRU' || !isEnd(id)) return; ws.push(7 + textW(fmtRanges(a.ports, 'P') + ' ' + a.kind + restDest(id, { kind: a.kind, c, fs: ln.f }), 0.7)); })));
+      P.cables.forEach(c => [c.from, c.to].forEach(id => { if (isEnd(id)) handRows(id, c).forEach(r => ws.push(7 + textW(handTx(id, c, r), 0.7))); }));
       BW = Math.min(BWw = Math.max(BWw, ...ws), Math.max(BW0, ...ws));
     }
     /* [E14] the rest of two pieces of one cable going on uncut: lane to lane by their fibers (F1-24 to F1-24, F31-72 to F31-72), so the order can
@@ -2194,7 +2239,7 @@
     /* an end's rows: the working ports of each of its cables, then the other ports in a row or two */
     /* ([E69] a port whose fiber runs end to end outside a connection: a row of its own, P7 → SITE 1 P7, drawn as its fiber is) */
     const e2eRows = (id, c) => (P.e2e || []).flatMap(x => (x.a === id && x.ca === c ? [{ f: x.fa, port: x.pa }] : []).concat(x.b === id && x.cb === c ? [{ f: x.fb, port: x.pb }] : [])).map(r => Object.assign(r, { lk: lkOf(c, r.f), e2e: true }));
-    const groups = id => { const s = P.sites.get(id) || { ends: [] }; return P.adj.get(id).map(e => ({ c: e.c, o: e.o, rows: s.ends.filter(x => x.c === e.c).flatMap(x => x.f.map((f, i) => ({ f, port: x.ports[i] != null ? x.ports[i] : f, lk: lookOf(x.st, P.stage) }))).concat(e2eRows(id, e.c)).sort((a, b) => a.port - b.port) })); };
+    const groups = id => { const s = P.sites.get(id) || { ends: [] }; return P.adj.get(id).map(e => ({ c: e.c, o: e.o, rows: s.ends.filter(x => x.c === e.c).flatMap(x => x.f.map((f, i) => ({ f, port: x.ports[i] != null ? x.ports[i] : f, lk: lookOf(x.st, P.stage) }))).concat(e2eRows(id, e.c), handRows(id, e.c)).sort((a, b) => a.port - b.port) })); };
     const extra = id => {
       const s = P.sites.get(id); if (!s || plain(id) || P.beyond && P.beyond.has(id)) return [];
       if (P.m.noTerm) { if (s.existing) return s.tbc ? ['ACTIVE TBC'] : [s.before.length ? 'ACTIVE ' + fmtRanges(s.before) : '', s.spare.length ? 'SPARE ' + fmtRanges(s.spare) : ''].filter(Boolean);
@@ -2676,7 +2721,7 @@
            (the same red or blue box), so only those words tell them apart. */
         const NB = P.byId.get(id).nap, ttl = NB ? '' /* [E73] its ID and pole: its name block */ : typ(id) === 'dnap' ? 'DUMMY NAP' : '', tw = ttl ? textW(ttl, 1.5, true) : 0, rws = rowsAt.get(id) || [];
         /* [E6] (demo 3, the owner: "F on the fiber side, P inside the box") the port inside the box, the fiber's number on the fiber just outside it */
-        const rowL = r => (r.c ? I.some(d => d.c === r.c) : !left), rowTx = r => r.t || (r.rest != null ? fmtRanges(r.ports, 'P') + ' ' + r.kind + restDest(id, r) : (NB ? napPorts(NB, [r.port]) : 'P' + r.port) + (P.m.noTerm ? ' F' + r.f : '') + (r.lk === 'spliced' ? ' FOR FUTURE TESTING' : '') + portDest(id, r.port));
+        const rowL = r => (r.c ? I.some(d => d.c === r.c) : !left), rowTx = r => r.t || (r.rest != null ? fmtRanges(r.ports, 'P') + ' ' + r.kind + restDest(id, r) : (NB ? napPorts(NB, [r.port]) : 'P' + r.port) + (P.m.noTerm ? ' F' + r.f : '') + (r.hand && r.c ? handTx(id, r.c, r).slice(('P' + r.port).length) : (r.lk === 'spliced' ? ' FOR FUTURE TESTING' : '') + portDest(id, r.port)));
         const ext = rws.map(r => { const w = textW(rowTx(r), 0.7); return rowL(r) ? [x0 + 0.6, x0 + 0.6 + w, r.y] : [x0 + BW - 0.6 - w, x0 + BW - 0.6, r.y]; });
         /* [E10] (demo 4, the owner: "dummy NAP and hybrid closure act the same thing") a dummy NAP's splices between two cables, its fibers going on
            uncut, and the rest of a cable passing through: inside its box, from the side each fiber comes in on to a turn, then out to its other side */
