@@ -4,6 +4,45 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.63 / 2.45.64 (on beta 7.62 / 2.45.63; main stays 2.45.60): the owner's gap list G3-1 to G3-3
+
+The owner (18 Dec), with the gap list of what beta 7.62 left (G3-1 to G3-3). The owner's answers (18 Dec): version 7.63 / 2.45.64;
+G3-2 (STOP AND ASK) **"B. Count the CEF plan's loop"**: a site with a CEF plan drops the route's entrance loop and counts its CEF plan's
+riser loop (only the loop, not the CEF plan's aerial run, which the route's cable covers up to the riser); sites without a CEF plan keep
+the 15 m; the 7.62 loop test changed on purpose. In the made-up project: A (7.62) 45 m of loops (MAPLE HILL's and CEDAR POINT's entrances
+on the 24C and TP-1005's riser closure, 15 m each); B 25 m (TP-1005 15 m on the 24C, MAPLE HILL's CEF loop 10 m on its 12C LIGHT,
+CEDAR POINT's CEF plan none). G3-3: "Yes, include it". Each part is in the README's "What changed" (beta 7.63 / 2.45.64), in CLAUDE.md
+("The gap list of 18 Dec (beta 7.63)") and, for the splicing data, in `vendor/splice/README.md` ("Beta 7.63"); the CEF engine
+(`vendor/cef`) is not changed. One new file per problem in `tests/regression/` (under `# Beta 7.63 / 2.45.64` in `REQUIRED.txt`), each
+failing on 7.62's app and passing after its fix, each with cases of unchanged behaviour that pass on both:
+- G3-1: `cef-riser-closure-keeps-cef-size.spec.cjs` (10; on 7.62's app cases 1 to 7 fail, the three "as before" cases pass);
+- G3-2: `cef-site-counts-cef-riser-loop.spec.cjs` (7; on 7.62's app 5 fail, the two "as before" cases pass);
+- G3-3: `asbuilt-projects-lists-cef-plans.spec.cjs` (3; on 7.62's app case 1 fails, the two "as before" cases pass).
+Changed on purpose: `cef-entrance-loop-counted-once.spec.cjs` (G3-2: its cases 1, 2 and 4 count no route loop at the entrance of a site
+with a CEF plan; every other check as before).
+
+Run (18 Dec), on the copy of beta 39332e5 with the changes:
+- each new file alone, all passing (G3-1 10 of 10, G3-2 7 of 7, G3-3 3 of 3) and the changed loop test 4 of 4; on 7.62's app each new
+  file fails as said above;
+- with the files each part could touch (on G3-1 and G3-2: the CEF, riser, As-Built, splicing, closure, BOQ and loop specs; 41 files):
+  239 tests, 237 passed, 2 skipped, 0 failed;
+- the whole suite (`python3 tests/run_all.py`) on e560d4d, in one run: 298 files, 259 passed, 38 skipped (private inputs), 1 failed,
+  3674 of 3675 checks (232 min). The one failure: `cef-many-plans-kept.test.cjs` (E18), which runs `cefSave` on its own; G3-1's line
+  there read the app's records. Fixed in 824e7af without changing that test (the pole record's follow on the CEF save now runs from
+  `splCefCopy`, `cefSavedRiser`); then that file 4 of 4, and the 31 files that use the CEF editor, its save or the riser closure (with
+  the new and changed files, `offline` and `regression-suite-intact`): 164 tests, 163 passed, 1 skipped, 0 failed. The whole suite was
+  not run again after that one-line move.
+
+Still to try on a phone (the APK and the `/beta/` site), with a real project:
+- G3-1: open the pole record of the riser pole, save it, open the project again: the closure still shows the CEF plan's size, labelled
+  "from the CEF plan".
+- G3-1: change a route fiber near the riser pole and run the splicing: the closure's size is unchanged and the approval QR is still valid.
+- G3-1: change the CEF plan's closure size (its UG cable) or New / Existing in the CEF plan and save: the pole record follows.
+- G3-1 and G3-2: export the BOQ: the closure size at the CEF sites, no route loop at the entrance of a site with a CEF plan, and the CEF
+  plan's riser loop on its aerial cable (`CEF_AE_LOOP`, the BOQ table's "CEF riser" row); a site without a CEF plan keeps its 15 m loop.
+- G3-3: open an As-Built with CEF plans and check the Projects screen (a row for each site, Open opens its plan).
+Also: the files with the private inputs; Firefox and Safari.
+
 ## Beta 7.62 / 2.45.63 (on beta 7.61 / 2.45.62; main stays 2.45.60): a splice made by hand keeps the ODF's ports and the dummy NAPs; the owner's leftover list L1 to L6
 
 The owner (18 Dec), with two splicing PDFs (before and after splicing at a closure): "BEFORE AND AFTER SPLICING DESTROYS THE CLOSURE
