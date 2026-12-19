@@ -404,6 +404,7 @@
       return fresh(r.project).then(function () {
         ST.busy = false; fn(r.res || []); notesNow(); mirror(before); if (K) keepEnd(K, before);
         ST.undo.push({ s: before, what: what, run: r.undo, back: ops }); if (ST.undo.length > 80) ST.undo.shift(); ST.redo = [];
+        if (opt.look) { recompute(); window.UI.render(); said(opt, was); return; } /* ((beta 7.61, E) a step the app took on its own records as the page opened: Undo takes it back; the splicing work is not saved for it (opening and looking writes nothing) */
         ST.dirty = true; recompute(); keep(); window.UI.render(); said(opt, was);
       });
     }).then(null, function (e) { fail(e && e.message); });

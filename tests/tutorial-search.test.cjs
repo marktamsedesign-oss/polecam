@@ -232,6 +232,25 @@ const LINES = [
   ['7.59', '!lists from the online sheet · lists up to date · keeping the lists', 'sync'],
   // (beta 7.59, B4) Recently deleted: Undo, Restore within 7 days, Empty now
   ['7.59', '!recently deleted · !restore a deleted project · undo delete · empty now · removed for good · deleted by mistake', 'delete'],
+  // (beta 7.60, satellite close-ups) Esri with TomTom's close-ups where Esri has none
+  ['7.60', '!satellite close up · !tomtom close ups · gray tile on satellite · map data not yet available · satellite tomtom', 'satclose'],
+  ['7.60', '!tomtom close ups paused · free use for today is used up', 'satclose'],
+  ['7.60', '!tomtom key · !tomtom api key · my.tomtom.com · prepaid package', 'adm-tomtom', true],
+  // (beta 7.61, the owner's fix list of 17 Dec, groups D, E, F, G) the ODF set by the CEF plan; site moved; the riser closure on its pole record; Take its CEF plans only; the cable ID on the plan
+  ['7.61', '!odf set in the cef plan · odf size from the cef · fdu id from the cef', 'cef'],
+  ['7.61', '!site moved · !riser closure from the cef plan · closure on the riser pole record', 'cef'],
+  ['7.61', '!take its cef plans only · only the cef plans from a file', 'share cef'],
+  ['7.61', '!cable id on the plan · cable id in the kmz · cable id column', 'fibers splice'],
+  // (beta 7.61, the owner's fix list of 17 Dec, group H) an As-Built started from an As-Plan on this phone
+  ['7.61', '!start from this as-plan · as-built from the as-plan · copy the as-plan into the as-built', 'newproject'],
+  // (beta 7.61, group H) the splicing of an As-Built started from its As-Plan: what changed, what no longer matches
+  ['7.61', '!changed from the as-plan · not matched the route differs · as-built splicing as found', 'splice'],
+  // (beta 7.64, third interface demo) the phone's round photo gallery button with the number of captures, the next step at the top of the records
+  ['7.64', '!gallery button · !number of captures · round button bottom right · how many captures', 'screen'],
+  // (beta 7.64) Records' Photos view: every photo of the project in one place
+  ['7.64', '!photos view · !every photo of the project · records photos · photo grid', 'records'],
+  // (beta 7.64) the phone's map tools button: fold the map buttons away, bring them back
+  ['7.64', '!map tools button · !fold the map buttons · hide the map buttons', 'screen'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];

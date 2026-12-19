@@ -799,7 +799,7 @@ function buildIso0(S, o) {
   }
   for (const j of rg.joins) if (j.auto) {
     const ck = 'clo' + (j.ck || ''); domeClosure(sc, j.c, j.z, 'pp'); X.cm.push({ c: j.c, z: j.z, at: [j.pole.x, j.pole.y], u: j.u });
-    A3.push({ k: 'el', key: ck, kind: 'lead', p: [j.c[0], j.c[1], j.z + STD.cloH * 0.6], s: labText(S, ck, 'PROPOSED CLOSURE'), st: 'P', fp: sqr(j.c, 0.15, 0), z: j.z, pts: cloPts(j.c, j.z) });
+    A3.push({ k: 'el', key: ck, kind: 'lead', p: [j.c[0], j.c[1], j.z + STD.cloH * 0.6], s: labText(S, ck, autoCloName(S, j)), st: 'P', fp: sqr(j.c, 0.15, 0), z: j.z, pts: cloPts(j.c, j.z) });
   }
   }
   const R0 = sc.render(), GT = new Gfx(), LB = new Labeler(GT); if (labKs(S)) LB.kf = key => labK(S, key); if (labHls(S)) LB.hf = key => labHl(S, key); if (labFmts(S)) LB.ff = key => labFmt(S, key);      /* (fix 47) the size of one name (beta 7.41, item 113: its highlight) (stage 37, item 138: its format) */

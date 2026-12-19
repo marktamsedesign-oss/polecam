@@ -139,7 +139,54 @@ body.routing #refMenu{bottom:calc(env(safe-area-inset-bottom,0px) + 96px + var(-
 #mapSummary .stats span{font-size:calc(12.5px * var(--fs));color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #mapSummary .pills{display:flex;gap:6px;flex:none}
 body.routing #mapSummary{display:none}
+/* (beta 7.64, map tools fold) phone and tablet: #mapToolsBtn, navy, at the foot of the map buttons; folded (.shut) only it shows; route editing shows them all */
+#mapToolsBtn{display:none}
+body:not(.deskpane) #mapToolsBtn{display:grid;place-items:center;background:var(--navy);color:var(--navy-ink);border-color:var(--navy)}
+body:not(.deskpane) #mapToolsBtn:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+#mapToolsBtn svg{width:22px;height:22px;transition:transform .15s}#mapToolsBtn[aria-expanded="true"] svg{transform:rotate(90deg)}
+body.routing #mapToolsBtn{display:none!important}
+body:not(.deskpane):not(.routing) .mapbtns.shut>:not(#mapToolsBtn):not(#locateBtn){display:none!important}/* ((beta 7.65, the owner: "My location stays on screen when map tools are folded: yes") */
+.mapbtns.rise>:not(#mapToolsBtn){animation:toolrise .15s ease-out}
+@keyframes toolrise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.mapbtns.rise>*{animation:none}#mapToolsBtn svg{transition:none}}
 #mapSummary.go{background:var(--navy);color:var(--navy-ink)}#mapSummary.go .stats span{color:var(--hi)}
+/* (beta 7.64, gallery button) the owner: "I do not want a additonal text that covers the map". On a phone or a tablet (no body.deskpane) the strip
+   shows none of its words: only #sumIcon, round, at the foot of the map buttons, with a photo gallery (never the camera: the bottom bar's camera
+   takes the photos), the number of captures and the state's colour. The strip's words and step stay in the page for a computer, as before. */
+#sumIcon{display:none}
+/* (beta 7.65, the owner's answers) a tablet in landscape (body.tabland: no body.deskpane, landscape, 600 px high or more) keeps the strip with its words as a computer does; the number of captures on Records (#sumRecN) */
+#sumRecN{display:inline-block;margin-left:6px;min-width:20px;padding:2px 6px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:calc(12px * var(--fs));line-height:1.2;text-align:center;box-sizing:border-box}#sumRecN[hidden]{display:none}
+body:not(.deskpane):not(.tabland) #mapSummary{left:auto;right:calc(max(12px,env(safe-area-inset-right,0px)) - 2px);width:auto;padding:0;gap:0;background:transparent;box-shadow:none;border-radius:50%;cursor:default}
+body:not(.deskpane):not(.tabland) #mapSummary>.sumrow,body:not(.deskpane):not(.tabland) #sumStep{display:none!important}
+body:not(.deskpane):not(.tabland) #mapSummary.noproj{display:none}
+body:not(.deskpane):not(.tabland) #sumIcon{display:grid;place-items:center;position:relative;width:52px;height:52px;padding:0;border:0;border-radius:50%;background:var(--accent);color:var(--accent-ink);box-shadow:var(--shadow),0 0 0 3px var(--hi);cursor:pointer}
+#sumIcon svg{width:26px;height:26px}
+body:not(.deskpane):not(.tabland) #sumIcon[data-state="ready"]{background:var(--ok);color:var(--accent-ink);box-shadow:var(--shadow),0 0 0 3px #b2f2bb}
+body:not(.deskpane):not(.tabland) #sumIcon[data-state="visit"]{background:var(--navy);color:var(--navy-ink);box-shadow:var(--shadow),0 0 0 3px #ffd43b}
+body:not(.deskpane):not(.tabland) #sumIcon[data-state="none"]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+#sumIcon:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
+#sumCount{position:absolute;top:-6px;right:-6px;min-width:22px;min-height:22px;box-sizing:border-box;padding:3px 6px;border-radius:999px;background:#c92a2a;color:#fff;border:2px solid #fff;font:800 calc(13px * var(--fs,1))/1 system-ui,sans-serif;text-align:center;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+#sumCount[hidden]{display:none}
+#sumCount.pop{animation:galpop .15s ease-out}@keyframes galpop{0%{transform:scale(.3)}70%{transform:scale(1.25)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){#sumCount.pop{animation:none}}
+/* (beta 7.64) the next step at the top of the records, on a phone: the strip's words and its step, with the step's icon; none on a computer */
+#listNext{display:flex;flex-direction:column;gap:4px;padding:10px 12px;margin-bottom:10px;border-radius:var(--r);background:var(--soft);color:var(--ink);border:1px solid var(--line)}
+#listNext[hidden],body.deskpane #listNext,body.tabland #listNext{display:none}
+#listNext b{font-size:calc(15px * var(--fs,1))}#listNext span{font-size:calc(13px * var(--fs,1));color:var(--muted)}
+#listNextStep{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;width:100%;margin-top:6px;font-size:calc(15px * var(--fs,1))}#listNextStep svg{width:20px;height:20px;flex:none}#listNextStep span{color:inherit;font-size:inherit}
+#listNext[data-state="visit"]{background:var(--navy);color:var(--navy-ink);border-color:#ffd43b}#listNext[data-state="visit"] span{color:var(--hi)}#listNext[data-state="visit"] #listNextStep{background:var(--hi);color:var(--navy);border-color:var(--hi)}#listNext[data-state="visit"] #listNextStep span{color:var(--navy)}
+/* (beta 7.64) Records' two views: List and Photos (tabs 44 px or more); Photos: three across on a phone, the computer's panel's tiles */
+.lviews{display:flex;gap:4px;padding:3px;margin-bottom:10px;border-radius:999px;background:var(--soft);border:1px solid var(--line)}
+.lviews [role="tab"]{flex:1;min-height:44px;padding:8px 12px;border:0;border-radius:999px;background:transparent;color:var(--ink);font:700 calc(14px * var(--fs,1))/1.2 system-ui,sans-serif;cursor:pointer}
+.lviews [role="tab"][aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
+.lviews [role="tab"]:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+.lviews .n:not(:empty)::before{content:' · '}
+#list[data-view="photos"] .lv-list{display:none!important}
+#listPhotos[hidden]{display:none}
+#listPhotoGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+body.deskpane #listPhotoGrid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
+#listPhotoGrid .ppxi .ppxc b,#listPhotoGrid .ppxi .ppxc small{font-size:calc(13px * var(--fs,1))}#listPhotoGrid .ppxi .ppxc small{overflow-wrap:anywhere}
+#listNext[data-state="ready"]{border-color:var(--ok)}#listNext[data-state="ready"] #listNextStep{background:var(--ok);border-color:var(--ok);color:var(--accent-ink)}
 #visitCard{position:absolute;left:max(8px,env(safe-area-inset-left,0px));right:max(8px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 84px);max-height:56vh;background:var(--surface);color:var(--ink);border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:hidden}
 #visitCard[hidden]{display:none}
 /* beta 3.8: the packs for where the map is */
@@ -193,6 +240,13 @@ body.visiting #mapSummary{display:none}
 .svpin.new{border-style:dashed}.svpin.sel{border:3px solid #17202a}
 #photoView{position:fixed;inset:0;z-index:2800;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px}
 #photoView[hidden]{display:none}
+/* (beta 7.65, photo flow) a photo of Records › Photos: ‹ Photos and n / N top left, ‹ › at the sides, Map / Drawing / Record under it */
+#pvNav{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);left:12px;display:flex;align-items:center;gap:10px;z-index:1}#pvNav[hidden],#pvGo[hidden],#pvSub[hidden],.pvarr[hidden]{display:none}
+#pvNav .btn,#pvGo .btn{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.4);min-height:44px}#pvNum{color:#fff;font-weight:700;font-size:calc(14px * var(--fs))}
+#pvGo{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}#pvGo .btn{min-width:88px}#pvGo .btn:disabled{opacity:.45}#photoView #pvSub{color:#cfd4dc;font-size:calc(12px * var(--fs))}
+.pvarr{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:64px;border:0;border-radius:10px;background:rgba(255,255,255,.16);color:#fff;font-size:calc(30px * var(--fs));line-height:1;z-index:1;cursor:pointer}#pvPrev{left:6px}#pvNext{right:6px}
+#photoView.browse:not(.zoomed){touch-action:none}
+#pvRetMap{position:absolute;top:calc(env(safe-area-inset-top,0px) + 144px);left:max(12px,env(safe-area-inset-left,0px));z-index:455;box-shadow:var(--shadow);min-height:40px}#pvRetMap[hidden]{display:none}body.routing #pvRetMap{display:none}
 #pvTools{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}#pvTools .btn{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.4);min-height:40px}
 .thumbwrap{position:relative;display:inline-block;flex:none;line-height:0}
 .zoomico{position:absolute;right:3px;bottom:3px;width:22px;height:22px;border-radius:6px;background:rgba(15,37,71,.78);color:#fff;font:700 14px/22px system-ui,sans-serif;text-align:center;pointer-events:none}
@@ -924,7 +978,7 @@ input[readonly]{background:var(--chip);color:var(--muted)}
 body.cefproj #pinAddBtn,body.cefproj #routeBtn,body.cefproj #routeFitBtn,body.cefproj #refBtn{display:none}
 body.cefproj #captureBtn svg{display:none}body.cefproj #captureBtn::after{content:"CEF";font-weight:800;font-size:15px;letter-spacing:.05em}
 .curcef{display:flex;flex-direction:column;gap:6px}.curcef .cefrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.curcef .cefrow span{flex:1 1 160px;min-width:0;font-size:calc(13px * var(--fs));color:var(--muted)}
-#cefPinBox{display:flex;flex-direction:column;gap:6px;align-items:flex-start}#cefPinBox[hidden]{display:none}
+#cefPinBox{display:flex;flex-direction:column;gap:6px;align-items:flex-start}#cefPinBox[hidden]{display:none}#cefOdfBox{display:flex;flex-direction:column;gap:6px;align-items:flex-start}#cefOdfBox[hidden]{display:none}
 #setLogoImg{height:40px;max-width:140px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:4px;padding:2px}
 .tmhead{display:flex;align-items:center;gap:8px;min-width:0}
 .tmstate{font-size:calc(12px * var(--fs));font-weight:700;padding:4px 9px;border-radius:999px;background:var(--chip);color:var(--muted);white-space:nowrap}
@@ -1442,6 +1496,7 @@ body.svdrag,body.svdrag *{cursor:grabbing!important}
 .co-item .btn{min-height:36px;padding:0 10px;font-size:calc(13px * var(--fs))}
 .overlay{position:fixed;inset:0;z-index:2600;background:rgba(5,12,25,.72);display:grid;place-items:center;padding:16px}
 #askBox .row.stack{flex-direction:column;align-items:stretch}
+#askBox .row.wrap{flex-wrap:wrap}#askBox .row .btn.full{flex:1 1 100%} /* ((beta 7.61, G) Take its CEF plans only: a row of its own under Cancel, Keep both and Replace */
 .projres,.bslist{display:flex;flex-direction:column;gap:6px}
 .crrow{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;width:100%;cursor:pointer}.crrow b{overflow-wrap:anywhere}.crrow .s{font-size:calc(12.5px * var(--fs));color:var(--muted)}.crrow .s.low{color:var(--tx-red,#c0392b);font-weight:700}.crrow .s.unl{color:var(--accent);font-weight:700}
 .projres button,.bslist label{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
@@ -1835,7 +1890,7 @@ body.deskpane #rtBar{align-content:start}
 body.deskpane #rtPop{left:auto;right:10px;width:calc(var(--rpw) - 20px);bottom:14px;max-height:62vh;overflow-y:auto;z-index:950} /* 2.44.5: above the right panels (they climb from 541 to 900 as they open), below sheets (1000) */
 body.deskpane.rpanel .mapbtns,body.deskpane.rpanel.routing .mapbtns{right:calc(var(--rpw) + 12px);bottom:calc(env(safe-area-inset-bottom,0px) + 104px + var(--sumh,60px))}
 body.deskpane.rpanel #mapSummary{right:calc(var(--rpw) + 12px)}body.deskpane.rpanel #map .leaflet-right{right:var(--rpw)}
-body:not(.deskpane) #photosBtn{display:none}
+#photosBtn{display:none!important}/* ((beta 7.65, the owner: "computer drops its separate Photos button: yes"): Records › Photos on every device; kept in the page, never shown) */
 #photoPane{position:absolute;z-index:520;background:var(--surface);color:var(--ink);display:flex;flex-direction:column}
 #photoPane .ppxh{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface);z-index:1}
 #photoPane .ppxh b{font-size:calc(16px * var(--fs,1))}#photoPane .ppxh span{color:var(--muted);margin-right:auto}
@@ -2067,6 +2122,9 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <symbol id="i-feat" viewBox="0 0 24 24"><path d="M4 7h9M18 7h2M4 17h3M12 17h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="15.5" cy="7" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9.5" cy="17" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
   <symbol id="i-qr" viewBox="0 0 24 24"><path d="M3 8V4.5A1.5 1.5 0 0 1 4.5 3H8M16 3h3.5A1.5 1.5 0 0 1 21 4.5V8M21 16v3.5a1.5 1.5 0 0 1-1.5 1.5H16M8 21H4.5A1.5 1.5 0 0 1 3 19.5V16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 7h4v4H7zM13 7h4v4h-4zM7 13h4v4H7z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13.5 13.5h1.6v1.6h-1.6zM16 16h1.5v1.5H16zM13.5 16h1.6v1.5h-1.6z" fill="currentColor"/></symbol>
   <symbol id="i-hash" viewBox="0 0 24 24"><path d="M9 4 7 20M17 4l-2 16M4 9h17M3 15h17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol><symbol id="i-pdet" viewBox="0 0 24 24"><circle cx="6" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7h9M12 12h6M12 17h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol><symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12l9-9h8v8l-9 9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="15.5" cy="8.5" r="1.5" fill="currentColor"/></symbol><symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4h11l-2 4 2 4H5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <!-- (beta 7.64, gallery button) the round button's photo gallery (two photos, never the camera), the Next block's route (as #routeBtn) and pin (as #pinAddBtn, no plus) -->
+  <symbol id="i-tools" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h3M11 6h9M4 12h9M17 12h3M4 18h5M13 18h7"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="11" cy="18" r="2"/></g></symbol>
+<symbol id="i-gallery" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="14" height="14" rx="2"/><path d="M3 7v12a2 2 0 0 0 2 2h12"/><path d="m7 14 4-4 3 3 2-2 5 5"/><circle cx="16.5" cy="7.5" r="1.3"/></g></symbol><symbol id="i-route" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="18" r="2.2"/><circle cx="12" cy="7" r="2.2"/><circle cx="19" cy="15" r="2.2"/><path d="m6.4 16.2 4.3-7.4M13.6 8.6l4.2 4.9"/></g></symbol><symbol id="i-pin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.8-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 15.2 12 21 12 21Z"/><circle cx="12" cy="9.8" r="2.3"/></g></symbol>
   <!-- (beta 7.12, Drawing edit) the owner: "Use editing icons the as what you have done on the CEF plan drawing and edit": the Drawing's tools drawn as the CEF
        plan editor's (vendor/cef/ui.js ICON: the same path data on its 20 x 20 grid, a line 1.5 wide, round ends: svg.dpi); the cef page keeps its own. ce-ptr,
        undo, bin, ok, more, cam, img, pen, turn, copy are the editor's; the others are drawn the same way for the tools it has not. -->
@@ -2126,7 +2184,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
 <symbol id="ce-ll2" viewBox="0 0 20 20"><path d="M2.5 7h11M2.5 13.5h13M16.5 4.2a1.3 1.3 0 1 0 0.01 0z"/></symbol><!-- (beta 7.23, fixes) the lat over the long -->
 <symbol id="ce-ll1" viewBox="0 0 20 20"><path d="M1.5 10.5h7M11 10.5h7.5M9.6 10.8l-.7 2.4"/></symbol><!-- (beta 7.23, fixes) the lat, the long on one line -->
 </svg>
-<div id="photoView" hidden role="dialog" aria-label="Photo"><button type="button" id="pvClose" aria-label="Close photo">×</button><div id="pvScroll"><img id="pvImg" alt=""></div><p id="pvCap"></p><div id="pvTools" hidden><button type="button" class="btn" id="pvBox">✎ Box · FOC · Text</button><button type="button" class="btn" id="pvPole">⊥ Model</button><button type="button" class="btn" id="pvRead">🔍 Read ID</button></div><i id="pvMark" hidden></i><p id="pvHint" style="opacity:.7">Tap the photo to zoom in or out · × or Back to close</p></div>
+<div id="photoView" hidden role="dialog" aria-label="Photo"><button type="button" id="pvClose" aria-label="Close photo">×</button><!-- (beta 7.65, photo flow) Records › Photos: the photo full size, ‹ Photos and its place in the grid, the next and the previous, then Map / Drawing / Record --><div id="pvNav" hidden><button type="button" class="btn small" id="pvBack" aria-label="Back to the photos">‹ Photos</button><span id="pvNum" aria-live="polite"></span></div><button type="button" class="pvarr" id="pvPrev" hidden aria-label="Previous photo">‹</button><button type="button" class="pvarr" id="pvNext" hidden aria-label="Next photo">›</button><div id="pvScroll"><img id="pvImg" alt=""></div><p id="pvCap"></p><p id="pvSub" hidden></p><div id="pvGo" hidden role="group" aria-label="Go to"><button type="button" class="btn" id="pvMap">Map</button><button type="button" class="btn" id="pvDraw">Drawing</button><button type="button" class="btn" id="pvRec">Record</button></div><div id="pvTools" hidden><button type="button" class="btn" id="pvBox">✎ Box · FOC · Text</button><button type="button" class="btn" id="pvPole">⊥ Model</button><button type="button" class="btn" id="pvRead">🔍 Read ID</button></div><i id="pvMark" hidden></i><p id="pvHint" style="opacity:.7">Tap the photo to zoom in or out · × or Back to close</p></div>
 <div id="app">
   <div id="topbar">
     <button class="brand" id="brandBtn" type="button" title="G-eSAA · tap to reload and check for a new version" aria-label="G-eSAA: reload the app and check for a new version"><span>G-e<b>SAA</b></span><small id="brandVer"></small></button>
@@ -2139,7 +2197,9 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <button id="legendBtn" type="button" aria-expanded="false" aria-controls="legend">Legend</button>
   <div id="legend" hidden role="note" aria-label="Map legend"></div>
   <div id="hlChip" hidden role="group" aria-label="The pole you found"><button type="button" id="hlGo" title="Show it again"><span aria-hidden="true">◎</span> <b id="hlChipId"></b></button><button type="button" id="hlEdit" class="ed">Edit</button><button type="button" id="hlList" title="The list, with your search">List</button><button type="button" id="hlX" aria-label="Stop marking it" title="Stop marking it">✕</button></div>
-  <div class="mapbtns">
+  <!-- (beta 7.64, map tools fold) on a phone #mapToolsBtn, the last of the column, folds every map button but itself (.mapbtns.shut) and brings them back -->
+  <button type="button" class="btn small primary" id="pvRetMap" hidden title="Back to the photo">‹ Photo</button><!-- (beta 7.65, photo flow) on the map after a photo's Map: back to that photo -->
+  <div class="mapbtns" id="mapbtns">
     <button class="round pinadd" id="pinAddBtn" type="button" hidden aria-label="Add Pin: pick what it is (a pole, pull-off, cross-over, closure, dummy NAP box, LCP, handhole, manhole, service box, tower, ODC or OLT), then place it on the map" title="Add Pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.8-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 15.2 12 21 12 21Z"/><path d="M12 6.8v6M9 9.8h6"/></svg></button>
     <button class="round" id="routeBtn" aria-label="Edit cable route and spans" title="Cable route and spans"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="18" r="2.2"/><circle cx="12" cy="7" r="2.2"/><circle cx="19" cy="15" r="2.2"/><path d="m6.4 16.2 4.3-7.4M13.6 8.6l4.2 4.9"/></svg></button>
     <button class="round" id="routeFitBtn" type="button" hidden aria-label="Show the whole route" title="Show the whole route"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
@@ -2157,9 +2217,11 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <button class="round svpeg" id="svPegBtn" type="button" aria-label="Street View: drag the little man onto a street, then let go" title="Street View: drag me onto a street"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.6" r="2.8" fill="currentColor" stroke="#6b4a00" stroke-width=".8"/><path d="M9.5 8.3h5a2 2 0 0 1 2 2v5h-1.6v6.9h-2.3v-6h-1.2v6H9.1v-6.9H7.5v-5a2 2 0 0 1 2-2Z" fill="currentColor" stroke="#6b4a00" stroke-width=".8" stroke-linejoin="round"/></svg></button>
     <button class="round" id="layerBtn" aria-label="Switch map: street, satellite or offline map pack" title="Switch map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 13 10 5 10-5"/></svg></button>
     <button class="round" id="locateBtn" aria-label="Go to my location" title="My location"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+    <button class="round" id="mapToolsBtn" type="button" aria-expanded="true" aria-controls="mapbtns" aria-label="Hide the map tools" title="Hide the map tools"><svg aria-hidden="true"><use href="#i-chev"/></svg></button>
   </div>
   <!-- B5: the strip says the next step: "Next: <step>", one plain line, Records on the right, the step's own button below (no step count, no list) -->
-  <div id="mapSummary" role="group" aria-label="This project: the next step and the records"><div class="sumrow"><div class="stats"><b id="sumTitle">–</b><span id="sumSub">–</span></div><div class="pills" id="sumPills"></div><button id="sumRecords" type="button" aria-label="Open the records of this project">Records</button></div><button id="sumStep" class="btn primary" type="button" hidden></button></div>
+  <!-- (beta 7.64, gallery button) on a phone the strip shows none of its words: only #sumIcon, a round button with a photo gallery and the number of captures (#sumCount); a tap: Records on Photos, the next step at its top (#listNext) -->
+  <div id="mapSummary" role="group" aria-label="This project: the next step and the records"><div class="sumrow"><div class="stats"><b id="sumTitle">–</b><span id="sumSub">–</span></div><div class="pills" id="sumPills"></div><button id="sumRecords" type="button" aria-label="Open the records of this project">Records<span id="sumRecN" hidden></span></button></div><button id="sumStep" class="btn primary" type="button" hidden></button><button id="sumIcon" type="button" data-state="none" aria-label="Records and photos: 0 captured." title="Records and photos (0)"><svg aria-hidden="true"><use href="#i-gallery"/></svg><span id="sumCount" aria-hidden="true" hidden></span></button></div>
   <section id="visitCard" hidden aria-labelledby="vcTitle">
     <div class="vc-head"><div class="vc-t"><b id="vcTitle">–</b><span id="vcSub"></span></div><button class="iconbtn" id="vcClose" type="button" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
     <div id="vcBody"><div id="vcElem" class="vph"></div><div id="vcItems"></div></div>
@@ -2333,6 +2395,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <label class="frow" id="odfBox" hidden><span class="lbl">ODF</span><select id="odfSel" aria-label="ODF"><option value="New">New ODF</option><option value="Existing">Existing ODF</option></select></label>
       <label class="frow" id="siteKindBox" hidden><span class="lbl">SITE TYPE</span><select id="siteKindSel" aria-label="Site type"><option value="Tower">Tower</option><option value="OLT">OLT</option></select></label>
       <div class="field" id="jnBox" hidden><span class="lbl">EXTENDED MESSENGER TO</span><p class="hint" id="jnAtt" style="margin:0 0 6px"></p><button class="btn" id="jnPickBtn" type="button">Choose the poles</button></div><!-- beta 6.9: a pull-off's or cross-over's poles -->
+      <div id="cefOdfBox" hidden><span class="lbl">SET IN THE CEF PLAN</span><span class="hint" id="cefOdfInfo" style="margin:0"></span><button class="btn" id="cefOdfBtn" type="button">Open the CEF plan</button></div>
       <div id="cefPinBox" hidden><span class="lbl">CEF PLAN</span><button class="btn" id="cefPinBtn" type="button">Add a CEF plan</button><span class="hint" id="cefPinInfo" style="margin:0"></span></div>
       <div class="field" id="svClosureBox" data-k="clo" hidden><span class="lbl" id="svCloLbl">CLOSURE IN THIS HANDHOLE</span>
         <div class="toggles"><label class="tchip"><input type="checkbox" id="svCloOn"><span>Closure</span></label></div>
@@ -2374,6 +2437,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <div class="attrow" id="cloBox" hidden>
         <div class="attsel"><span class="attlbl">Hybrid closure</span><select id="cloSzSel" aria-label="Closure size"></select><select id="cloStSel" aria-label="Closure new or existing"><option value="New">New</option><option value="Existing">Existing</option></select></div>
         <div class="attid"><input type="text" id="closureId" placeholder="Closure ID" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Closure ID"></div>
+        <p class="hint appbox" id="cloCefHint" hidden>From the CEF plan (the riser pole of its site). Its ID is written there too; switch it off and it stays off.</p>
         <p class="hint appbox" id="cloAppHint" hidden>Added by the app (Plan style › Automatic closures). Change it and it is yours; switch it off and the pole is marked No closure.</p>
       </div>
     </div>
@@ -2519,6 +2583,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <div class="drwnote" id="drawPlNote" role="status" hidden><span>Plan settings and Drawing style are now one screen: <b>Plan style</b>.</span><button type="button" class="btn sm" id="drawPlNoteShow">Show me</button><button type="button" class="btn sm" id="drawPlNoteOk">OK</button></div>
     <div class="drwnote" id="drawFontNote" role="status" hidden><span id="drawFontNoteT"></span><button type="button" class="btn sm" id="drawFontNoteOk">OK</button></div>
     <!-- (beta 7.59) Automatic closures: while the plan needs closures or dummy NAP boxes (the button: Add 2 closures · 4 dummy NAPs), and what can't be met -->
+    <!-- (beta 7.61, E) a site pin moved since its CEF plan took it -->
+    <div class="drwnote" id="drawCefNote" role="status" hidden><span id="drawCefNoteT"></span><button type="button" class="btn sm primary" id="drawCefNoteGo">Open the CEF plan</button></div>
     <div class="drwnote drwclo" id="drawCloNote" role="status" hidden><span id="drawCloNoteT"></span><button type="button" class="btn sm primary" id="drawCloNeed" data-clo="need" hidden></button></div>
     <div id="drawInfo" hidden></div>
     <!-- (beta 7.11, Drawing tools) the owner: "Adjust Font size, Style and Color. Also rotate the elements, models and labels as necessary. This will be put as a toolbar
@@ -2941,11 +3007,16 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <h2 id="listTitle">Records</h2>
   </header>
   <div class="body">
-    <div class="group" id="listStats" hidden><div class="stats4" id="listStatRow"></div></div>
+    <!-- (beta 7.64) on a phone the next step is here, at the top of the records (the strip's words, its step with that step's icon); a computer keeps it on the strip -->
+    <div id="listNext" role="group" aria-labelledby="listNextTitle" data-state="step" hidden><b id="listNextTitle"></b><span id="listNextSub"></span><button id="listNextStep" class="btn primary" type="button" data-ico=""><svg aria-hidden="true"><use href="#i-cam"/></svg><span></span></button></div>
+    <!-- (beta 7.64) two views: List (the list as before) and Photos (every photo of the project, as the computer's Photos panel); the search filters both -->
+    <div class="lviews" role="tablist" aria-label="Show the records as"><button id="listViewList" type="button" role="tab" aria-selected="true" aria-controls="listItems">List</button><button id="listViewPhotos" type="button" role="tab" aria-selected="false" aria-controls="listPhotos">Photos<span class="n"></span></button></div>
+    <div class="group lv-list" id="listStats" hidden><div class="stats4" id="listStatRow"></div></div>
     <input type="text" id="listSearch" placeholder="Search ID or type" aria-label="Search records">
-    <div class="listtools"><label class="field inline">SORT<select id="listSort" aria-label="Sort the records"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="id">ID A → Z</option><option value="idd">ID Z → A</option><option value="status">Status</option></select></label><label class="check"><input type="checkbox" id="listGroup"><span>Group by element</span></label><button class="btn sm" id="listFoldAll" type="button" hidden>Open all</button></div>
+    <div class="listtools lv-list"><label class="field inline">SORT<select id="listSort" aria-label="Sort the records"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="id">ID A → Z</option><option value="idd">ID Z → A</option><option value="status">Status</option></select></label><label class="check"><input type="checkbox" id="listGroup"><span>Group by element</span></label><button class="btn sm" id="listFoldAll" type="button" hidden>Open all</button></div>
     <div class="chips" id="listFilter" hidden><button type="button" class="chip small" data-v="all" aria-pressed="true">All</button><button type="button" class="chip small" data-v="Open" aria-pressed="false">Open</button><button type="button" class="chip small" data-v="Rectified" aria-pressed="false">Rectified</button><button type="button" class="chip small" data-v="Verified" aria-pressed="false">Verified</button><button type="button" class="chip small" data-v="OK" aria-pressed="false">No deficiency</button></div>
-    <div id="listItems" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div id="listItems" class="lv-list" role="tabpanel" aria-labelledby="listViewList" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div id="listPhotos" role="tabpanel" aria-labelledby="listViewPhotos" hidden><p class="hint" id="listPhotosHint"></p><div id="listPhotoGrid"></div></div>
   </div>
 </section>
 
@@ -3661,6 +3732,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <p class="ferr" id="npKmzErr" role="alert" hidden></p>
       </div>
       <label class="field" id="npStartBox" hidden><span>SURVEY START DATE <span class="req" aria-hidden="true">*</span></span><input type="date" id="npStart" required aria-required="true"><span class="ferr" id="npStartErr" role="alert" hidden></span></label>
+      <label class="field" id="npFromBox" hidden><span>START FROM THIS AS-PLAN</span><select id="npFromPlan"><option value="">No: start empty</option></select><span class="fhint" id="npFromHint">Its records, route, cables, CEF plans and splicing fill in this As-Built as starting answers, to change as found on site. The As-Plan is not changed.</span></label>
       <div id="npAcc" hidden style="display:flex;flex-direction:column;gap:12px">
         <label class="field">CONTRACTOR REPRESENTATIVE (you)<input type="text" id="npRep" class="astext" readonly tabindex="-1" placeholder="Not set"><span class="fhint" id="npRepNeed" hidden>needed before you complete</span></label>
         <label class="field">GLOBE REPRESENTATIVE (optional, signs the form)<input type="text" id="npGlobe" autocomplete="off"></label>
@@ -3745,6 +3817,14 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <p class="hint" id="streetInfo">–</p>
       <button class="btn" id="mapCheckBtn" type="button">Test map servers</button>
       <p class="hint mono" id="mapCheckOut" style="white-space:pre-line" hidden></p>
+    </div>
+    <div class="group" id="ttGroup"><!-- (beta 7.60, satellite close-ups) Esri's satellite map, with TomTom's close-ups where Esri has none -->
+      <h3>Satellite close-ups</h3>
+      <p class="hint">The satellite map is Esri's. Where Esri has no closer imagery at that zoom, TomTom's close-ups take over, when your admin has turned them on (free use only, counted). Nothing of TomTom is kept on this phone.</p>
+      <label class="check" data-findx="TomTom close-ups"><input type="checkbox" id="ttClose"><span>Use TomTom close-ups where Esri has none</span></label>
+      <label class="check" data-findx="TomTom roads and names"><input type="checkbox" id="ttRoads"><span>Roads and names on TomTom close-ups</span></label>
+      <p class="hint" id="ttUseLine">–</p>
+      <p class="hint" id="ttState"></p>
     </div>
     <div class="group">
       <h3>Offline map packs</h3>
@@ -3999,6 +4079,13 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <div class="row"><input type="text" id="admReq" placeholder="Request code, e.g. K7Q-2M9" autocomplete="off" autocapitalize="characters" spellcheck="false" style="flex:1" aria-label="Request code"><button class="btn" id="admReqGo" type="button">Get code</button></div>
         <p class="okline" id="admReqOut" hidden></p>
       </div>
+      <div class="group" id="admMapsBox" data-admpg="setup"><!-- (beta 7.60, satellite close-ups) Maps status: TomTom's close-ups -->
+        <h3>Maps: satellite close-ups (TomTom)</h3>
+        <p class="hint help">Satellite is Esri's; TomTom's close-ups show where Esri has no closer imagery. Turn them on in the online sheet (Settings: TomTom satellite = Yes, TomTom key = your free key; script v2.43.12). Free use only: never add a card to your TomTom account and never buy a Prepaid Package.</p>
+        <p class="hint mono" id="admMapsInfo" style="white-space:pre-line">–</p>
+        <button class="btn" id="admMapsCheck" type="button">Test TomTom and Esri (one tile, one tile map)</button>
+        <p class="hint mono" id="admMapsOut" style="white-space:pre-line" hidden></p>
+      </div>
       <div class="group" data-admpg="setup">
         <h3>Offline map packs</h3>
         <p class="hint help">Upload each .pmtiles map pack and each .roadpack road pack (made with tools/osm-pack) to Google Drive and share it as “Anyone with the link”. Paste one line per pack: name | Drive link | size in MB (lines starting with # are skipped; 30 packs at most). Users see these packs under Maps after they take this list version (join link or QR code), or after Refresh list when the online sheet is connected. Users cannot add links themselves.</p>
@@ -4187,6 +4274,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
 <script src="vendor/cmd/boxsel.js"></script><!-- (stage 32, item 91) the window / crossing selection box, shared with the CEF editor -->
 <script src="vendor/globe/globecore.js"></script><script src="vendor/globe/globe.js"></script><!-- (beta 7.51, Globe) the table-top plan on a computer: folders, pins, paths, polygons, Find, KMZ -->
 <script src="vendor/projfold/projfold.js"></script><!-- (beta 7.57, project folders) the folders of the Projects list: their logic, with no screen -->
+<script src="vendor/satclose/satcore.js"></script><script src="vendor/satclose/satmap.js"></script><!-- (beta 7.60, satellite close-ups) Esri with TomTom's close-ups where Esri has none -->
 <script src="app.js"></script>
 <script>if (window.GESAA_START) window.GESAA_START.check();</script>
 </body>

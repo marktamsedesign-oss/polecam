@@ -6,6 +6,8 @@
      #findBtn opens Find.
    - No project open: neither shows; the project button still opens Projects.
    - .mapbtns: no button shows any text (icons only, as since beta 7.12); each has an aria-label and a title.
+     (beta 7.64, added on purpose) The round gallery button (#sumIcon) passes the same check: no words (only the count on its badge, #sumCount),
+     an aria-label and a title.
    - 360 x 640 with the text size at its largest (1.45): the top bar does not overflow; Find stays on the screen.
    No page errors. Uses an isolated browser profile and a local HTTP server on a free port; every name, number and place is made up. */
 'use strict';
@@ -110,6 +112,11 @@ test('.mapbtns: icons only, each with an aria-label and a title', async () => {
     assert.equal(b.text, '', `${b.id} shows no text`);
   }
   assert.ok(B.filter((b) => b.shown).length >= 4, 'the map buttons show');
+  const G = await page.evaluate(() => { const g = document.getElementById('sumIcon'), c = document.getElementById('sumCount'); // ((beta 7.64) the round gallery button: its badge is the count, no words)
+    return { label: g.getAttribute('aria-label') || '', title: g.title || '', count: c.textContent, shown: g.getClientRects().length > 0,
+      text: [...g.childNodes].filter((n) => n !== c && (n.nodeType === 3 || (n.nodeType === 1 && n.nodeName.toLowerCase() !== 'svg'))).map((n) => n.textContent).join('').trim() }; });
+  assert.ok(G.shown, 'the round gallery button shows'); assert.ok(G.label, '#sumIcon has an aria-label'); assert.ok(G.title, '#sumIcon has a title');
+  assert.equal(G.text, '', '#sumIcon shows no text'); assert.match(G.count, /^(\d{1,2}|99\+)?$/, '#sumCount is only the count');
 });
 
 test('360 x 640, text size 1.45: the top bar does not overflow, Find stays on the screen', async () => {

@@ -19,8 +19,8 @@ const PEDRO = { name: 'Pedro Demo', mobile: '09170000003', email: 'pedro@demo-ot
 const COMPUTER = { viewport: { width: 1366, height: 768 } }, PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.ttf': 'font/ttf', '.woff2': 'font/woff2' };
 
-/** The server, the browser and a folder for the files of one test file. stop() ends them. */
-async function start() {
+/** The server, the browser and a folder for the files of one test file. stop() ends them. o.args: more browser switches (the fake camera). */
+async function start(o) {
   const server = http.createServer(async (req, res) => {
     try {
       const rel = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
@@ -32,7 +32,7 @@ async function start() {
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}/`;
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined, args: (o && o.args) || [] });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gesaa-regression-'));
   const env = { base, browser, dir, tmp: (name) => path.join(dir, name),
     stop: async () => { await browser.close(); await new Promise((resolve) => server.close(resolve)); try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* left */ } } };
@@ -51,9 +51,10 @@ const row = (recs, cable) => recs.slice(1).map((r, i) => [recs[i].id, r.id, cabl
 
 /** The app as o.user on o.dev (COMPUTER, or PHONE when not given), with o.projects ({ name: { recs, meta } }), o.project open (the first when not
  *  given). o.photos: ids that get a small picture (every record's own when not given: none); o.exp, o.settings: more of its settings;
- *  o.seed: [text, name], its plan template; o.beta: G-eSAA Beta. The toast is hidden; window.__said keeps every line it showed. */
+ *  o.seed: [text, name], its plan template; o.beta: G-eSAA Beta; o.ctx: more of the browser profile's options (permissions, geolocation).
+ *  The toast is hidden; window.__said keeps every line it showed. */
 async function open(env, o) {
-  const ctx = await env.browser.newContext({ ...(o.dev || PHONE), deviceScaleFactor: 1, serviceWorkers: 'block', acceptDownloads: true });
+  const ctx = await env.browser.newContext({ ...(o.dev || PHONE), deviceScaleFactor: 1, serviceWorkers: 'block', acceptDownloads: true, ...(o.ctx || {}) });
   await ctx.route('**/*', (r) => (r.request().url().startsWith(env.base) ? r.continue() : r.abort()));
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -188,6 +189,41 @@ function fileWith(env, src, name, bundle, points) {
   const out = env.tmp(name); fs.writeFileSync(out, zipOf(F)); return out;
 }
 
+/* ---------- (beta 7.64) the next step and the records, the way a user gets to them ---------- */
+/* On a computer (body.deskpane) the strip above the bottom bar shows the next step and Records, as before. On a phone or a tablet the strip
+   shows no words: its round button #sumIcon (the photo gallery and the number of captures) opens the records, the next step at their top
+   (#listNext). These do it the way the user does, on either; the screen is left as it was found (the records closed again). */
+const onDesk = (page) => page.evaluate(() => document.body.classList.contains('deskpane'));
+const backTo = async (page, n) => { for (let i = 0; i < 8; i++) { if ((await page.evaluate(() => [...document.querySelectorAll('section.sheet')].filter((s) => !s.hidden).length)) <= n) return; await page.goBack(); await page.waitForTimeout(250); } };
+/** The next step as the user sees it: { where: 'strip' | 'records', shown (the strip, or the round button), title, line, btn (null: no step),
+    ico (the step's icon on a phone), text (all the words shown), list (step lists shown: none), rec (Records there) }. */
+async function nextStep(page) {
+  if (await onDesk(page)) return page.evaluate(() => { const ms = document.getElementById('mapSummary'), b = document.getElementById('sumStep');
+    return { where: 'strip', shown: ms.getClientRects().length > 0 && getComputedStyle(ms).display !== 'none', title: document.getElementById('sumTitle').textContent, line: document.getElementById('sumSub').textContent,
+      btn: b.hidden ? null : b.textContent, ico: null, text: ms.innerText, list: ms.querySelectorAll('.step, ol, li, #wfSteps').length, rec: !document.getElementById('sumRecords').hidden }; });
+  const shown = await page.evaluate(() => { const g = document.getElementById('sumIcon'); return !!g && g.getClientRects().length > 0 && g.checkVisibility(); });
+  const n0 = await page.evaluate(() => [...document.querySelectorAll('section.sheet')].filter((s) => !s.hidden).length);
+  await page.click('#sumIcon'); await page.waitForSelector('#list:not([hidden])', { timeout: 8000 }); await page.waitForTimeout(250);
+  const r = await page.evaluate(() => { const L = document.getElementById('listNext'), b = document.getElementById('listNextStep'), on = !L.hidden && L.getClientRects().length > 0;
+    return { where: 'records', title: on ? document.getElementById('listNextTitle').textContent : null, line: on ? document.getElementById('listNextSub').textContent : null, btn: on ? b.textContent.trim() : null,
+      ico: on ? b.dataset.ico : null, text: on ? L.innerText : '', list: L.querySelectorAll('.step, ol, li, #wfSteps').length, rec: true }; });
+  await backTo(page, n0); return { shown, ...r };
+}
+/** Runs the next step: the strip's button on a computer; on a phone the round button, then the step's button at the top of the records. */
+async function runStep(page) {
+  if (await onDesk(page)) { await page.click('#sumStep'); return; }
+  if (await page.evaluate(() => document.getElementById('list').hidden)) { await page.click('#sumIcon'); await page.waitForSelector('#list:not([hidden])', { timeout: 8000 }); }
+  await page.click('#listNextStep');
+}
+/** Opens the records: Records on the strip (a computer), the round button on a phone; then the view asked for ('list', the default, or 'photos'). */
+async function openRecords(page, view) {
+  if (await onDesk(page)) await page.click('#sumRecords'); else await page.click('#sumIcon');
+  await page.waitForSelector('#list:not([hidden])', { timeout: 8000 });
+  const tab = (view || 'list') === 'photos' ? '#listViewPhotos' : '#listViewList';
+  if (await page.evaluate((t) => { const b = document.querySelector(t); return !!b && b.getClientRects().length > 0 && b.getAttribute('aria-selected') !== 'true'; }, tab)) await page.click(tab);
+  await page.waitForTimeout(250);
+}
+
 /* ---------- the app's own code, read as text (for the lists a test checks) ---------- */
 const src = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 /** A list of words written in a file as `const NAME = [ … ]` (its comments left out; `...OTHER` taken from the lists given in `known`). */
@@ -198,4 +234,4 @@ function listOf(text, name, known) {
   return out;
 }
 
-module.exports = { root, T0, JUAN, MARIA, PEDRO, COMPUTER, PHONE, start, open, poles, row, closeAll, openProject, metaOf, metaEdit, recsOf, projects, said, asked, press, settled, share, offer, openWith, shareRound, exportPlan, logoPut, zipFiles, zipOf, fileRead, fileWith, src, listOf };
+module.exports = { root, T0, JUAN, MARIA, PEDRO, COMPUTER, PHONE, start, open, poles, row, closeAll, openProject, nextStep, runStep, openRecords, metaOf, metaEdit, recsOf, projects, said, asked, press, settled, share, offer, openWith, shareRound, exportPlan, logoPut, zipFiles, zipOf, fileRead, fileWith, src, listOf };

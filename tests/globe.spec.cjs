@@ -202,7 +202,7 @@ test('a computer, two views swapped by the small round button under the location
   for (const s of ['#ggBtn', '#ggFind', '#ggLay', '#ggSplit', '#ggBar']) assert.equal(await vis(P.page, s), false, `${s} does not show on a phone`);
   assert.equal(await P.page.evaluate(() => document.body.classList.contains('gg-cap')), false); assert.equal(await P.page.evaluate(() => document.getElementById('ggBtn').parentNode.id), 'bottombar');
   assert.equal(await P.page.evaluate(() => document.getElementById('captureBtn').parentNode.id), 'bottombar', 'the camera is in the bottom bar');
-  assert.equal(await vis(P.page, '#captureBtn'), true); assert.equal(await vis(P.page, '#mapSummary'), true, 'the capture list strip is there on a phone');
+  assert.equal(await vis(P.page, '#captureBtn'), true); assert.equal(await vis(P.page, '#sumIcon'), true, 'the capture list is there on a phone: (beta 7.64, changed on purpose) its round button'); assert.equal(await vis(P.page, '#sumTitle'), false, '(beta 7.64) and no strip of words over the map');
   assert.equal(await P.page.evaluate(() => window.__polecam.globe.set(true)), false, 'Globe cannot be turned on on a phone');
   assert.equal(await P.page.evaluate(() => window.GeGlobe.busy()), false);
   await P.page.keyboard.press('Control+f'); assert.notEqual(await P.page.evaluate(() => document.activeElement && document.activeElement.id), 'ggQ');

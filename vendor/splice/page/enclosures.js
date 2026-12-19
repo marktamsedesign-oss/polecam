@@ -894,7 +894,9 @@
     /* (stage 34, item 108) ⋯ › Rename ID: its Details card opened, its ID's box ready to type in */
     if (a === 'ask') { if (/^(enc|fdu):/.test(String(ST.panel.at || ''))) { ST.detOpen = Object.assign({}, ST.detOpen); ST.detOpen[id] = true; } else ST.renAsk = id; window.UIpanel.renderPanel(); setTimeout(function () { var e = $('renIn'); if (e) { e.focus(); e.select(); } }, 30); return; }
     if (a === 'no') { ST.renAsk = null; window.UIpanel.renderPanel(); return; }
-    var v = val('renIn').toUpperCase(); ST.renAsk = null; if (!v || v === f.val.toUpperCase()) { window.UIpanel.renderPanel(); return; }
+    var v = val('renIn').toUpperCase(), r0 = C.recOfApp ? C.recOfApp(f.rec) : null, cefAuto = !!(r0 && r0.cef && !r0.cef.el && r0.cef.rp && f.field === 'closureId'); ST.renAsk = null;
+    /* ((beta 7.62, L4) the closure a CEF plan adds on its own: its ID is kept in the CEF plan, and left empty here it is cleared there too) */
+    if ((!v && !(cefAuto && f.raw)) || v === f.val.toUpperCase()) { window.UIpanel.renderPanel(); return; }
     /* the app: the record's own field (a closure's or dummy NAP's ID: setEnclosure name; an ODF's FDU ID: setFdu); kept with the splicing
        (D.rec, the records' overrides) only for a point added here, or when the record did not take it */
     var fdu = f.field === 'poleId', host = !C.appRec(f.rec) ? null : fdu ? (C.canHost('setFdu') ? [C.op('fdu', f.rec, v, f.raw)] : null)
@@ -918,6 +920,11 @@
     if (view === 'det') {
       cn.pieces.forEach(function (p) { p.list.forEach(function (f) { out.push(PK.fibD(p.k, f)); }); });
       cn.joins.forEach(function (j) { [j.a, j.b].forEach(function (e) { out.push(PK.spl(j.at, e.k, e.f)); }); });
+      /* (beta 7.65, the owner's photo 1: "shows clicked ports but inside the closure the highlighter is not shown": an existing closure, NO
+         SPLICES · PASS-THROUGH, its fibers lit up to the closure and dark inside it) where it passes a point between two pieces: what the
+         drawing draws there, a splice or a straight pass, by the same keys as one fiber's path (fiberParts) */
+      cn.pieces.forEach(function (p, n) { if (!n) return; var q = cn.pieces[n - 1]; [p.from, q.to].filter(function (x, w, A) { return x != null && A.indexOf(x) === w; }).forEach(function (at) {
+        [q, p].forEach(function (e) { e.list.forEach(function (f) { if (f != null) out.push(PK.spl(at, e.k, f)); }); }); }); });
       var l = cn.leg || {}; (l.portsA || []).forEach(function (q) { out.push('port:' + cn.start + ':' + q); }); (l.portsB || []).forEach(function (q) { out.push('port:' + cn.end + ':' + q); });
     } else { cn.pieces.forEach(function (p) { out.push('cab:' + p.k); });
       /* ([E56] its own lines of words: at its ends' labels, and along its cables) */

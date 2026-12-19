@@ -602,7 +602,11 @@ function pitAt(S, p, skip) { for (const e of S.els) if (e !== skip && (e.t === '
 function depthAt(S, p) { let d = 0; for (const r of S.runs) if (buried(r) && onRun(r, p, 0.3)) d = Math.max(d, runDepthD(r)); return d || flatD(UGD); }
 /* ---------- label text: the name only. What the user typed replaces it. ---------- */
 /* the name of a cable on the drawing: what it is and how long, as on the hand-made plans ("Proposed Duct Single Mode FOC, 72 Fibers: 50.0m") */
-function focName(S, rg, f, k) { const R = cables(S)[k || 0] || S.route, P = rg.parts && rg.parts[k || 0], sm = P ? P.sum : rg.sum, c = String((R[f] || {}).cable || '').trim(), L = f === 'ae' ? sm.ae : sm.ugt; return 'PROPOSED ' + (c ? c + ' ' : '') + 'FOC ' + f.toUpperCase() + (f !== 'ae' && L > 0.05 ? ': ' + f1(L) + 'm' : ''); }      /* (14 Nov) the aerial cable says no length: how far it is drawn inside the site says nothing about the cable */
+function focName(S, rg, f, k) { const R = cables(S)[k || 0] || S.route, P = rg.parts && rg.parts[k || 0], sm = P ? P.sum : rg.sum, c = String((R[f] || {}).cable || '').trim(), L = f === 'ae' ? sm.ae : sm.ugt; return 'PROPOSED ' + (c ? c + ' ' : '') + 'FOC ' + f.toUpperCase() + cabIdTxt(f, k) + (f !== 'ae' && L > 0.05 ? ': ' + f1(L) + 'm' : ''); }      /* (14 Nov) the aerial cable says no length: how far it is drawn inside the site says nothing about the cable */
+/* (beta 7.65, F-b, the owner: "... the cable lables on the plan will be "PROPOSED 24C FIG-8 FOC AE · C-1234-L1". includes the CEF also") the cable's name as
+   the splicing details give it, after its kind: the aerial cable the RUN's (its ID and leg), the UG cable its own (the next leg); the app gives them (APP.cabIds,
+   one per cable of the plan); none given: nothing, as before */
+function cabIdTxt(f, k) { const L = typeof APP !== 'undefined' && APP && Array.isArray(APP.cabIds) ? APP.cabIds[k || 0] : null, id = L ? String(L[f === 'ae' ? 'ae' : 'ug'] || '').trim() : ''; return id ? ' \u00b7 ' + id : ''; }
 function elLabel(S, el) {
   const s = elLabel0(S, el), T = tyOf(el); if (el.name || el.st !== 'P' || !T || T.g === 'tower') return s;      /* a proposed item says so, as on the hand-made plans */
   if (el.t === 'dnap') return 'PROPOSED ' + (String(el.size || '').trim() ? String(el.size).trim().toUpperCase() + ' ' : '') + 'DUMMY NAP';      /* (14 Nov 17:00) */
@@ -655,6 +659,10 @@ const HL_HEX = /^#[0-9a-f]{6}$/i;
 function labHl(S, key) { const v = labGet(S, key, 'hl'); return typeof v === 'string' && HL_HEX.test(v) ? v.toUpperCase() : null; }
 const labHls = S => (!!S.lab && Object.keys(S.lab).some(k => labHl(S, k))) || labFk(S, 'hl');
 function labText(S, key, def) { const r = labRec(S, key); return r && r.t ? String(r.t).toUpperCase() : def; }
+/* (beta 7.62, the owner's leftover list, L4) the closure the CEF adds on its own on a riser pole (no closure drawn there): its ID, typed on the splicing
+   page or on the pole record, kept in the plan (S.cloIds: the riser pole's id → the ID) and named on the sheet as a drawn closure's ID is (in place of
+   PROPOSED CLOSURE); none: as before */
+function autoCloName(S, j) { const v = S && S.cloIds && typeof S.cloIds === 'object' && j && j.pole ? S.cloIds[j.pole.id] : ''; return typeof v === 'string' && v.trim() ? v.trim().toUpperCase() : 'PROPOSED CLOSURE'; }
 /* where the user dragged a label to, measured from its item. v: 'p' on the plan, 'i0' to 'i3' in the isometric, one for each way it can be turned */
 function labOff(S, key, v) { const r = labRec(S, key); return r && Array.isArray(r[v]) && isFinite(r[v][0]) && isFinite(r[v][1]) ? r[v] : null; }
 
@@ -2143,7 +2151,7 @@ function buildTop(S, o) {
     G.ci(x.at, r, lay); if (x.n > 1) { G.ci(sp, r, lay); G.pl([[sp[0] - r * 0.7, sp[1]], [sp[0] + r * 0.7, sp[1]]], lay); }
     LB.block(fp, 1, key); jobs.push({ o: 4, key, lines: [labText(S, key, padxName(x))], lay: tl(x.st), ap: x.at, a: 0, cands: topCands(fp, 0, gap), st: x.st });
   });
-  for (const j of rg.joins) if (j.auto) { const fp = sqr(j.c, 0.3, 0), ck = 'clo' + (j.ck || ''); G.ci(j.c, STD.cloR * 1.12, 'pp'); G.ci(j.c, STD.cloR * 0.5, 'pp'); LB.block(fp, 1, ck); jobs.push({ o: 4, key: ck, lines: [labText(S, ck, 'PROPOSED CLOSURE')], lay: 'tp', ap: j.c, a: 0, cands: topCands(fp, 0, gap), st: 'P' }); }
+  for (const j of rg.joins) if (j.auto) { const fp = sqr(j.c, 0.3, 0), ck = 'clo' + (j.ck || ''); G.ci(j.c, STD.cloR * 1.12, 'pp'); G.ci(j.c, STD.cloR * 0.5, 'pp'); LB.block(fp, 1, ck); jobs.push({ o: 4, key: ck, lines: [labText(S, ck, autoCloName(S, j))], lay: 'tp', ap: j.c, a: 0, cands: topCands(fp, 0, gap), st: 'P' }); }
   G.grp = gk('FOC_UG');
   for (const v of rg.verts) if (v.kind !== 'exit' && !v.hop && !v.inside) G.ci(v.at, S.room ? 0.05 : v.kind === 'riser' ? GIR : 0.2, 'pp');
   if (!S.room) for (const id in rg.ports) { const g = rg.ports[id].p, r = 0.055, k = r * 0.7; G.ci([g[0], g[1]], r, 'pp'); G.pl([[g[0] - k, g[1] - k], [g[0] + k, g[1] + k]], 'pp'); G.pl([[g[0] - k, g[1] + k], [g[0] + k, g[1] - k]], 'pp'); }      /* (19:25) where the cable goes into the cabinet */

@@ -1,7 +1,7 @@
 /* G-eSAA (PoleCam) offline cache: keeps the app itself available with no signal.
    Map tiles are cached separately by the app (IndexedDB). Bump VERSION after editing any file (and APP_VER in app.js with it, the same
    number: a version whose app.js is another number is not kept, see install). */
-const VERSION = 'polecam-v2.45.60';
+const VERSION = 'polecam-v2.45.66';
 /* v2.43: the beta website (…/polecam/beta/) shares the address of G-eSAA's: its offline copy has its own names, and each
    cleans up only its own copies. */
 const BETA_WEB = /\/beta\/sw\.js$/.test(self.location.pathname);
@@ -17,7 +17,7 @@ const SHELL = [
   // (beta 7.22, command line) the CAD-style command line of the Drawing and the CEF editor (under vendor/: the APK workflows copy it with vendor/, unchanged)
   'vendor/cmd/cmdline.js',
   // (beta 7.51, Globe) the table-top plan on a computer: its logic, its screen and its styles (under vendor/: copied with vendor/)
-  'vendor/globe/globecore.js', 'vendor/globe/globe.js', 'vendor/globe/globe.css',
+  'vendor/satclose/satcore.js', 'vendor/satclose/satmap.js', 'vendor/globe/globecore.js', 'vendor/globe/globe.js', 'vendor/globe/globe.css',
   // (beta 7.57, project folders) the folders of the Projects list: their logic, with no screen (under vendor/: copied with vendor/)
   'vendor/projfold/projfold.js',
   // (stage 32, item 91, box selection) the window / crossing box of the Drawing and the CEF editor (under vendor/: copied with vendor/)

@@ -739,6 +739,10 @@
   /* saved answers on top of a fresh set, so an answer missing from an older save (or a newer demo) never breaks the page */
   function mergeAnswers(P, saved) {
     var A = freshAnswers(P); if (!saved || typeof saved !== 'object' || saved.v !== 1) return A;
+    /* (beta 7.62, L3) a copy: the answers kept are never changed here. pruneAnswers below takes keys out of nested objects (a leg's fix);
+       read on the project as it was without its CEF plans (SplicePipe.open's cefCarry), it took the CEF UG pieces' locked fibers out of the
+       saved work itself, so they were lost when the splicing page was opened again */
+    try { saved = JSON.parse(JSON.stringify(saved)); } catch (e) { return A; }
     Object.keys(A).forEach(function (k) {
       var v = saved[k], d = A[k]; if (v == null) return;
       if (Array.isArray(d)) { if (Array.isArray(v)) A[k] = v.slice(); }
@@ -764,7 +768,7 @@
     return A;
   }
   /* the app: the buffers ticked in use are buffer numbers of the RUN's buffers as they were when ticked (A.tfpt). The RUN's fibers per
-     buffer travels with the route and the answers with the splicing details, each merged on its own at a Share: when they no longer
+     buffer can change in Route after the buffers were ticked (or came that way in a project taken whole from a file): when they no longer
      match, the ticked buffers are put in the RUN's buffers now (each buffer with one of those fibers is in use), so live fibers stay live. */
   function tubeBasis(B, A) {
     var fpt = {}, T = A.tfpt && typeof A.tfpt === 'object' && !Array.isArray(A.tfpt) ? A.tfpt : {};
@@ -778,7 +782,7 @@
     A.tfpt = T2;
     return A;
   }
-  /* the app: answers about records or cables that are not in the project any more (deleted on another phone, merged at an import) go */
+  /* the app: answers about records or cables that are not in the project any more (deleted, here or on the phone that sent the project) go */
   function pruneAnswers(B, A) {
     var ok = function (id) { return !!(B.ptBy[id] || B.offBy[id]); }, fids = {};
     var keepIf = function (o, f) { Object.keys(o || {}).forEach(function (k) { if (!f(k)) delete o[k]; }); };
@@ -794,7 +798,11 @@
     var carry = function (fix, key) {
       var parts = String(key).split('~'); if (parts.length < 3) return;
       var R = B.runs.filter(function (x) { return x.fid === parts[0]; })[0]; if (!R) return;
-      var at = function (id) { return R.path.indexOf(bare(id)); }, i0 = at(parts[1]), i1 = at(parts[2]); if (i0 < 0 || i1 < 0) return;
+      var at = function (id) { return R.path.indexOf(bare(id)); }, i0 = at(parts[1]), i1 = at(parts[2]);
+      /* (beta 7.62, L3) a CEF plan's UG cable (cefug-<plan>) is one piece, the riser to the site: its riser end renamed (the CEF's own pole
+         cefclo-<plan> and the survey pole that took its closure, either way, Undo too): the fibers go to the piece it is now */
+      if ((i0 < 0 || i1 < 0) && /^cefug-/.test(R.fid)) { var one = B.pieces.filter(function (pc) { return pc.fid === R.fid; }); if (one.length === 1 && fix[one[0].key] == null) fix[one[0].key] = fix[key]; return; }
+      if (i0 < 0 || i1 < 0) return;
       var lo = Math.min(i0, i1), hi = Math.max(i0, i1);
       B.pieces.forEach(function (pc) { if (pc.fid !== R.fid || fix[pc.key] != null) return; var a = at(pc.from), b = at(pc.to); if (a >= lo && a <= hi && b >= lo && b <= hi) fix[pc.key] = fix[key]; });
     };

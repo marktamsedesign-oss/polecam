@@ -5,6 +5,9 @@
      captured them." / Link the route, which turns on route mode. Linked: "Next: Export the plan drawing" / Make the plan, which opens Export.
      Exported and backed up: "Next: Complete" opens Projects at Mark task complete. Completed: "Survey complete" / "Export again after any change."
    - Records (#sumRecords) opens the records; no text on the strip says "step N of M" and no step list shows on it.
+   (beta 7.64, gallery button: changed on purpose) The phone's strip shows none of its words: its round button #sumIcon opens the records with the
+   next step at their top (#listNext, the same words and step). So this phone reads the step and runs it the way its user does (nextStep,
+   runStep, openRecords in tests/regression/_app.cjs); every text checked is the same as before. A completed PAT or cleanup shows no Next block.
    - A PAT shows its next step (Export the Deficiency List); a FAT with every fix accepted its own (Export the final Deficiency List); a completed
      PAT and a completed cleanup show no step part, as Projects' Next button is hidden for them.
    - A cleanup with an open item (visit mode): "Next: <pin> · Pole", the distance, and Open the pin opens its card.
@@ -17,6 +20,7 @@ const http = require('node:http');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { nextStep, runStep, openRecords } = require('./regression/_app.cjs'); // (beta 7.64) the strip's words on a phone: at the top of the records
 
 const root = path.resolve(__dirname, '..');
 let server, browser, base, ctx, page;
@@ -78,9 +82,7 @@ async function use(name, meta) {
   await page.evaluate(([n, m]) => { const pc = window.__polecam; if (m) pc.S.meta[n] = { ...pc.S.meta[n], ...m }; pc.S.project = n; pc.persist(); pc.renderPoles(); }, [name, meta || null]);
   await page.waitForTimeout(500);
 }
-const strip = () => page.evaluate(() => { const ms = document.getElementById('mapSummary'), b = document.getElementById('sumStep');
-  return { title: document.getElementById('sumTitle').textContent, line: document.getElementById('sumSub').textContent, btn: b.hidden ? null : b.textContent, text: ms.innerText,
-    shown: ms.getClientRects().length > 0 && getComputedStyle(ms).display !== 'none', list: ms.querySelectorAll('.step, ol, li, #wfSteps').length, rec: !document.getElementById('sumRecords').hidden }; });
+const strip = () => nextStep(page); // ((beta 7.64) on this phone: the round button, then the Next block at the top of the records)
 const sheetOpen = (id) => page.waitForSelector(`#${id}:not([hidden])`, { timeout: 8000 });
 
 test('As-plan, no route: "Next: Link the route", its line, Link the route turns on route mode; linked, the strip moves to Export the plan drawing', async () => {
@@ -89,7 +91,7 @@ test('As-plan, no route: "Next: Link the route", its line, Link the route turns 
   assert.deepEqual([s.title, s.line, s.btn], ['Next: Link the route', 'Join the poles in the order you captured them.', 'Link the route']);
   assert.ok(s.shown && s.rec, 'the strip and Records show');
   assert.doesNotMatch(s.text, /step \d+ of \d+/i); assert.equal(s.list, 0, 'no step list on the strip');
-  await page.click('#sumStep'); await page.waitForTimeout(600);
+  await runStep(page); await page.waitForTimeout(600);
   assert.ok(await page.evaluate(() => document.body.classList.contains('routing')), 'route mode is on');
   // linked (in capture order), route mode closed
   await page.evaluate((L) => { const pc = window.__polecam, n = pc.S.project; pc.S.meta[n] = { ...pc.S.meta[n], links: L }; pc.persist(); document.getElementById('routeBtn').click(); }, LINKS);
@@ -97,12 +99,12 @@ test('As-plan, no route: "Next: Link the route", its line, Link the route turns 
   assert.equal(await page.evaluate(() => document.body.classList.contains('routing')), false);
   s = await strip();
   assert.deepEqual([s.title, s.line, s.btn], ['Next: Export the plan drawing', 'Make the plan as one PDF, or as AutoCAD files.', 'Make the plan']);
-  await page.click('#sumStep'); await sheetOpen('export'); await closeAll();
+  await runStep(page); await sheetOpen('export'); await closeAll();
 });
 
 test('Records on the strip opens the records', async () => {
   await use(P.plan);
-  await page.click('#sumRecords'); await sheetOpen('list'); await closeAll();
+  await openRecords(page); await sheetOpen('list'); await closeAll(); // ((beta 7.64) on a phone: the round button)
 });
 
 test('exported and backed up: "Next: Complete" opens Projects at Mark task complete; completed: "Survey complete", Export again', async () => {
@@ -111,12 +113,12 @@ test('exported and backed up: "Next: Complete" opens Projects at Mark task compl
   let s = await strip();
   assert.deepEqual([s.title, s.line, s.btn], ['Next: Complete', 'Finish the survey and make the completion report.', 'Complete']);
   assert.equal(await page.evaluate(() => document.getElementById('mapSummary').dataset.complete), '1');
-  await page.click('#sumStep'); await sheetOpen('projects'); await page.waitForTimeout(500);
+  await runStep(page); await sheetOpen('projects'); await page.waitForTimeout(500);
   assert.ok(await page.evaluate(() => { const r = document.getElementById('doneBtn').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), 'Mark task complete in view');
   await use(P.plan, { completedAt: DONE });
   s = await strip();
   assert.deepEqual([s.title, s.line, s.btn], ['Survey complete', 'Export again after any change.', 'Export again']);
-  await page.click('#sumStep'); await sheetOpen('export'); await closeAll();
+  await runStep(page); await sheetOpen('export'); await closeAll();
 });
 
 test('PAT and FAT show their next step; a completed PAT and a completed cleanup show no step part', async () => {
@@ -128,7 +130,7 @@ test('PAT and FAT show their next step; a completed PAT and a completed cleanup 
   assert.deepEqual([s.title, s.btn], ['Next: Export the final Deficiency List', 'Export']);
   for (const n of [P.patDone, P.clDone]) {
     await use(n); s = await strip();
-    assert.equal(s.btn, null, `${n}: no step button`); assert.doesNotMatch(s.title, /^Next:/, `${n}: the totals: ${s.title}`);
+    assert.equal(s.btn, null, `${n}: no step button`); if (s.where === 'strip') assert.doesNotMatch(s.title, /^Next:/, `${n}: the totals: ${s.title}`); else assert.equal(s.title, null, `${n}: no Next block at the top of the records`); // ((beta 7.64) a phone: the totals are not on the map)
     await page.click('#projectBtn'); await sheetOpen('projects'); await page.waitForTimeout(300);
     assert.equal(await page.evaluate(() => document.getElementById('wfNext').hidden), true, `${n}: as Projects' Next button`); await closeAll();
     assert.ok(s.rec, 'Records still there');
@@ -139,7 +141,7 @@ test('visit mode: "Next: <pin> · Pole", the distance, Open the pin opens its ca
   await use(P.cl);
   const s = await strip();
   assert.equal(s.title, 'Next: CC-7531 · Pole'); assert.match(s.line, /tap to open|GPS not ready yet|of you|at this pin/i); assert.equal(s.btn, 'Open the pin');
-  await page.click('#sumStep'); await page.waitForSelector('#visitCard:not([hidden])', { timeout: 8000 });
+  await runStep(page); await page.waitForSelector('#visitCard:not([hidden])', { timeout: 8000 });
   assert.match(await page.textContent('#vcTitle'), /CC-7531/); await closeAll();
 });
 

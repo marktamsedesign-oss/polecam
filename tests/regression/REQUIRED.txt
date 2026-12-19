@@ -82,3 +82,36 @@ splice-odf-name-picked-alone.spec.cjs
 auto-closures-on-the-plan.test.cjs
 auto-closures-on-the-plan.spec.cjs
 sheet-opens-sheet-by-id.test.cjs
+# Beta 7.60 / 2.45.61
+satellite-tomtom-closeups.test.cjs
+satellite-tomtom-closeups.spec.cjs
+# Beta 7.61 / 2.45.62
+cef-odf-size-and-fdu-drift.spec.cjs
+cef-and-splicing-failures-said.spec.cjs
+cable-id-on-plan-kmz-boq.spec.cjs
+cef-site-pin-moved-riser-follows.spec.cjs
+cef-riser-closure-on-pole-record.spec.cjs
+share-take-cef-plans-only.spec.cjs
+asbuilt-starts-from-asplan.spec.cjs
+# Beta 7.62 / 2.45.63
+splice-hand-splice-keeps-odf-ports-and-dummy-naps.test.cjs
+cef-odf-copy-keeps-onsite-approval.spec.cjs
+asbuilt-cef-copies-run.spec.cjs
+cef-ug-locked-fibers-kept-on-reopen.spec.cjs
+cef-auto-closure-id-kept.spec.cjs
+cef-entrance-loop-counted-once.spec.cjs
+asbuilt-from-asplan-gets-reference.spec.cjs
+# Beta 7.63 / 2.45.64
+cef-riser-closure-keeps-cef-size.spec.cjs
+cef-site-counts-cef-riser-loop.spec.cjs
+asbuilt-projects-lists-cef-plans.spec.cjs
+# Beta 7.64 / 2.45.65
+ui-next-step-gallery.spec.cjs
+ui-records-photos.spec.cjs
+ui-map-tools-fold.spec.cjs
+# Beta 7.65 / 2.45.66
+splice-lit-connection-through-pass-through-closure.spec.cjs
+auto-closures-move-on-the-drawing.spec.cjs
+cable-name-with-leg-as-splicing.spec.cjs
+photo-view-from-records.spec.cjs
+strip-count-tablet-location.spec.cjs

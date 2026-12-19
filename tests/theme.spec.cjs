@@ -18,6 +18,11 @@
      white); the Drawing's plan a white sheet of paper on the dark surround (pixels of the canvas);
    - Light unchanged: the phone in dark mode no longer changes it (the same colours of every element, the phone light or dark), its colours as
      before (the page #eef1f6, the bars #0f2547, the panels #ffffff, the text #132033, the status bar #0f2547), the Drawing's canvas all paper.
+   - (beta 7.64, gallery button: changed on purpose) on a phone the strip shows no words: its round button opens the records (with the next step
+     at their top), so the walk opens Records through it (openRecords, tests/regression/_app.cjs), and Light's colours check the round button
+     (the accent) where they checked the strip's white panel. The round button and its number in Light, Dark and Outdoor: readable in each
+     state (a step to do, ready to complete, a pin visit, no step); ready (green) and the pin visit (navy, yellow ring) tell apart; the Next
+     block at the top of the records readable, and Records' List and Photos tabs (B2).
    SHOTS_DIR=folder saves a screenshot of each screen walked. Uses an isolated browser profile and a local HTTP server; every name, number and
    place is made up. About 2 minutes. */
 'use strict';
@@ -28,6 +33,7 @@ const fsp = require('node:fs/promises');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { openRecords } = require('./regression/_app.cjs'); // (beta 7.64) on a phone: the round button
 const { editOn } = require('./drawing-edit.cjs'); // ((beta 7.14, View / Edit) the Drawing opens in View: Edit on to choose an item)
 
 const root = path.resolve(__dirname, '..');
@@ -222,10 +228,10 @@ async function walkAll(page, desk) {
   const go = async (name, fn) => { try { await fn(); } catch (e) { bad.push(`${W}-${name}: ${e.message.split('\n')[0]}`); } await home(page); };
   await go('map', async () => { bad.push(...await walk(page, `${W}-map`)); await page.click('#legendBtn'); bad.push(...await walk(page, `${W}-legend`)); await page.click('#legendBtn'); });
   await go('route', async () => { await page.click('#routeBtn'); await page.waitForTimeout(700); bad.push(...await walk(page, `${W}-route`)); await page.evaluate(() => { const b = document.getElementById('rbDone'); if (b && b.offsetParent) b.click(); if (document.body.classList.contains('routing')) document.getElementById('routeBtn').click(); }); });
-  if (desk) await go('photos', async () => { await page.click('#photosBtn'); await page.waitForTimeout(500); bad.push(...await walk(page, `${W}-photos`)); await page.click('#photosBtn'); });
+  if (desk) await go('photos', async () => { await page.evaluate(() => document.getElementById('listBtn').click()); await page.waitForSelector('#list:not([hidden])'); await page.click('#listViewPhotos'); await page.waitForTimeout(500); bad.push(...await walk(page, `${W}-photos`)); await page.click('#listViewList'); }); // ((beta 7.65, changed on purpose) no Photos button on a computer: Records › Photos)
   await go('projects', async () => { await page.click('#projectBtn'); bad.push(...await walk(page, `${W}-projects`)); });
   await go('settings', async () => { await page.click('#settingsBtn'); bad.push(...await walk(page, `${W}-settings`)); await page.evaluate(() => document.querySelector('#settings .body').scrollTo(0, 99999)); bad.push(...await walk(page, `${W}-settings-end`)); });
-  await go('records', async () => { if (desk) await page.evaluate(() => document.getElementById('listBtn').click()); else await page.click('#sumRecords'); /* (B5, interface fixes: Records on the strip) */ /* ((beta 7.52, two views) a computer starts in the Globe view, where the capture list is put away: the records opened as the app's own steps open them */ bad.push(...await walk(page, `${W}-records`)); });
+  await go('records', async () => { if (desk) await page.evaluate(() => document.getElementById('listBtn').click()); else await openRecords(page); /* (B5, interface fixes: Records on the strip) ((beta 7.64) on a phone: the round button) */ /* ((beta 7.52, two views) a computer starts in the Globe view, where the capture list is put away: the records opened as the app's own steps open them */ bad.push(...await walk(page, `${W}-records`)); });
   await go('record', async () => {
     await page.evaluate(() => window.__polecam.newAt({ lat: 7.105, lon: 125.602 })); await page.waitForTimeout(700);
     const n = await page.evaluate(() => document.querySelectorAll('#edTabs button').length);
@@ -416,8 +422,8 @@ test('Light unchanged: the phone\'s dark mode does not change it; its colours as
   for (const scheme of ['light', 'dark']) {
     const { ctx, page, errors } = await open({ scheme, seed: true });
     assert.deepEqual(await themeOf(page), LIGHT, `the phone ${scheme}: Light`);
-    const c = await page.evaluate(() => { const g = (s, p) => getComputedStyle(document.querySelector(s))[p]; return { topbar: g('#topbar', 'backgroundColor'), nav: g('#bottombar', 'backgroundColor'), ink: g('body', 'color'), summary: g('#mapSummary', 'backgroundColor'), scheme: g('html', 'colorScheme') }; });
-    assert.deepEqual(c, { topbar: 'rgb(15, 37, 71)', nav: 'rgb(15, 37, 71)', ink: 'rgb(19, 32, 51)', summary: 'rgb(255, 255, 255)', scheme: 'light' }, `the phone ${scheme}: the Light colours`);
+    const c = await page.evaluate(() => { const g = (s, p) => getComputedStyle(document.querySelector(s))[p]; return { topbar: g('#topbar', 'backgroundColor'), nav: g('#bottombar', 'backgroundColor'), ink: g('body', 'color'), summary: g('#sumIcon', 'backgroundColor'), scheme: g('html', 'colorScheme') }; });
+    assert.deepEqual(c, { topbar: 'rgb(15, 37, 71)', nav: 'rgb(15, 37, 71)', ink: 'rgb(19, 32, 51)', summary: 'rgb(27, 58, 107)', scheme: 'light' }, `the phone ${scheme}: the Light colours`); // ((beta 7.64) a phone: the round button, the accent, where the strip's white panel was)
     const S = seen[scheme] = {};
     S.map = await colours(page);
     await page.click('#settingsBtn'); await page.waitForTimeout(400); S.settings = await colours(page); await home(page);
@@ -430,4 +436,38 @@ test('Light unchanged: the phone\'s dark mode does not change it; its colours as
     await ctx.close();
   }
   for (const k of Object.keys(seen.light)) assert.deepEqual(seen.dark[k], seen.light[k], `${k}: the same colours, the phone light or dark`);
+});
+
+/* (beta 7.64, gallery button) the round button, its number and the Next block of the records in each look */
+test('(beta 7.64) the round button and its number in Light, Dark and Outdoor: readable in each state; ready and the pin visit tell apart; the Next block readable', async () => {
+  for (const theme of ['light', 'dark', 'outdoor']) {
+    const { ctx, page, errors } = await open({ theme });
+    await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation:none!important}' });
+    const r = await page.evaluate(() => {
+      const rgb = (c) => (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number), lum = (c) => { const [R, G, B] = rgb(c).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * R + 0.7152 * G + 0.0722 * B; };
+      const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+      const g = document.getElementById('sumIcon'), c = document.getElementById('sumCount'), was = g.dataset.state, out = {};
+      for (const st of ['step', 'ready', 'visit', 'none']) { g.dataset.state = st; const s = getComputedStyle(g); out[st] = { bg: s.backgroundColor, ink: s.color, ring: s.boxShadow, icon: ratio(s.color, s.backgroundColor) }; }
+      g.dataset.state = was; const cs = getComputedStyle(c);
+      return { out, n: c.textContent, shown: !c.hidden, badge: ratio(cs.color, cs.backgroundColor), edge: cs.borderTopColor, look: document.documentElement.getAttribute('data-look'), theme: document.documentElement.getAttribute('data-theme') };
+    });
+    for (const [st, v] of Object.entries(r.out)) assert.ok(v.icon >= 3, `${theme}, ${st}: the icon on its button ${v.icon.toFixed(2)}:1 (${v.ink} on ${v.bg})`);
+    assert.ok(r.shown && r.n === '9', `${theme}: the number shows: ${r.n}`); assert.ok(r.badge >= 4.5, `${theme}: the number readable ${r.badge.toFixed(2)}:1`); assert.equal(r.edge, 'rgb(255, 255, 255)', `${theme}: its white edge`);
+    assert.notEqual(r.out.ready.bg, r.out.visit.bg, `${theme}: ready and the pin visit differ`); assert.match(r.out.visit.ring, /rgb\(255, 212, 59\)/, `${theme}: the pin visit's yellow ring`);
+    assert.notEqual(r.out.step.bg, r.out.ready.bg, `${theme}: a step and ready differ`); assert.notEqual(r.out.none.bg, r.out.step.bg, `${theme}: no step and a step differ`);
+    if (theme === 'outdoor') assert.deepEqual([r.theme, r.look], ['light', 'outdoor']); else assert.equal(r.theme, theme);
+    await openRecords(page); await page.waitForTimeout(300);
+    const n = await page.evaluate(() => {
+      const rgb = (c) => (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number), lum = (c) => { const [R, G, B] = rgb(c).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * R + 0.7152 * G + 0.0722 * B; };
+      const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+      const L = document.getElementById('listNext'), bg = getComputedStyle(L).backgroundColor, b = document.getElementById('listNextStep'), bs = getComputedStyle(b);
+      const tb = (id) => { const e = document.getElementById(id), s = getComputedStyle(e), b0 = s.backgroundColor; return ratio(s.color, /rgba\(0, 0, 0, 0\)|transparent/.test(b0) ? getComputedStyle(e.parentElement).backgroundColor : b0); };
+      return { shown: !L.hidden && L.getClientRects().length > 0, title: ratio(getComputedStyle(document.getElementById('listNextTitle')).color, bg), line: ratio(getComputedStyle(document.getElementById('listNextSub')).color, bg), btn: ratio(bs.color, bs.backgroundColor),
+        list: tb('listViewList'), photos: tb('listViewPhotos') }; // ((beta 7.64) Records' List and Photos tabs, the selected one and the other)
+    });
+    assert.ok(n.shown, `${theme}: the Next block at the top of the records`);
+    for (const k of ['title', 'line', 'btn', 'list', 'photos']) assert.ok(n[k] >= 4.5, `${theme}: the Next block's ${k} ${n[k].toFixed(2)}:1`);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
 });

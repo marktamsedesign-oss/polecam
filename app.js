@@ -28,6 +28,7 @@
      A small ring buffer kept in localStorage (written synchronously, so it survives a crash of the app's web view).
      Records errors, what the user saw (toasts), and the timing of every step of taking, saving and exporting photos.
      No photos, names, phone numbers or coordinates are logged. Settings → About → App log shows and shares it. */
+  let logScrub = null; // (beta 7.60, satellite close-ups) takes the TomTom key out of every log entry (set with the key, below)
   const LOG = (() => {
     const KEY = `${STORE}.log`, FLIGHT = `${STORE}.inflight`, MAX = 500;
     let buf = [];
@@ -41,6 +42,7 @@
     const clip = (v) => { try { const j = JSON.stringify(v); return j && j.length > 1200 ? JSON.parse(JSON.stringify(j.slice(0, 1200))) : v; } catch (e) { return String(v).slice(0, 300); } };
     function add(l, e, d, now) {
       const x = { t: Date.now(), l, e }; if (d !== undefined) x.d = clip(d);
+      if (logScrub) try { x.e = logScrub(x.e); if (x.d !== undefined) x.d = logScrub(x.d); } catch (err) { /* kept as it was */ }
       buf.push(x); dirty = true;
       if (now || l === 'e' || l === 'w') flush(); else if (!timer) timer = setTimeout(flush, 1500);
     }
@@ -1029,23 +1031,27 @@
 
   /* ================= full-size photo (v2.14): tap any photo; tap the photo to zoom; × or Back closes ================= */
   let pvUrl = '', pvOpen = false, pvReadBlob = null; // pvReadBlob: a photo shown only to read the ID on it (v2.19 ID photo)
+  let pvSet = null, pvRet = null, pvSeq = 0, pvBrowsing = false, pvSwipeAt = 0, pvSwp = null; // ((beta 7.65, photo flow) pvSet: the photos of Records › Photos gone through ({ L, i, q }); pvRet: where ‹ Photo goes back from (Map, Drawing, Record): pvShowAt, pvRetSync
   let edMk = null; // (beta 7.16, Photo marks) the other photo of the record whose marks the photo view and the marking screen are for (its pid; null: the main photo)
   function showBlob(blob, caption) {
-    if (!blob) return;
+    if (!blob && !pvBrowsing) return; // ((beta 7.65) a coworker's photo not on this phone, gone through in Records › Photos: shown without it, said under it)
+    if (!pvBrowsing) pvSet = null;
     if (pvUrl) URL.revokeObjectURL(pvUrl);
-    pvUrl = URL.createObjectURL(blob);
+    pvUrl = blob ? URL.createObjectURL(blob) : '';
     $('pvImg').src = pvUrl; $('pvCap').textContent = caption || ''; $('photoView').classList.remove('zoomed'); $('photoView').hidden = false;
     $('pvTools').hidden = true; $('pvHint').textContent = 'Tap the photo to zoom in or out · × or Back to close';
     $('photoView').classList.remove('reading'); $('pvMark').hidden = true; edMk = null; $('pvRead').hidden = false; // ((beta 7.16, Photo marks) the main photo's, unless another photo of the record is shown for its marks: svPhotoView)
     if (!pvOpen) { pvOpen = true; history.pushState({ photo: 1 }, ''); }
+    pvChrome();
   }
-  function hidePhotoView() { pvReadBlob = null; $('photoView').hidden = true; $('photoView').classList.remove('zoomed', 'reading'); $('pvMark').hidden = true; $('pvImg').src = ''; if (pvUrl) { URL.revokeObjectURL(pvUrl); pvUrl = ''; } }
+  function hidePhotoView() { pvSet = null; pvChrome(); pvReadBlob = null; $('photoView').hidden = true; $('photoView').classList.remove('zoomed', 'reading'); $('pvMark').hidden = true; $('pvImg').src = ''; if (pvUrl) { URL.revokeObjectURL(pvUrl); pvUrl = ''; } }
   const closePhotoView = () => { if (pvOpen) history.back(); else hidePhotoView(); };
   $('pvClose').addEventListener('click', (e) => { e.stopPropagation(); closePhotoView(); });
-  $('photoView').addEventListener('click', (e) => { if (e.target === $('photoView')) closePhotoView(); });
+  $('photoView').addEventListener('click', (e) => { if (e.target === $('photoView') && Date.now() - pvSwipeAt > 300) closePhotoView(); }); // ((beta 7.65) a swipe there is not a tap to close)
   $('pvImg').addEventListener('click', (e) => {
     e.stopPropagation();
     if ($('photoView').classList.contains('reading')) return; // a tap reads the ID there (v2.17)
+    if (Date.now() - pvSwipeAt < 300) return; // ((beta 7.65) a swipe to the next photo is not a tap to zoom)
     const v = $('photoView'), box = $('pvScroll'), r = $('pvImg').getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
     v.classList.toggle('zoomed');
     if (v.classList.contains('zoomed')) requestAnimationFrame(() => { box.scrollLeft = fx * box.scrollWidth - box.clientWidth / 2; box.scrollTop = fy * box.scrollHeight - box.clientHeight / 2; });
@@ -1058,6 +1064,7 @@
     LOG.info('open', id);
     const el = $(id); el.hidden = false; el.style.zIndex = 1000 + stack.length;
     stack.push(id); if (reuse) history.replaceState({ sheet: id }, ''); else history.pushState({ sheet: id }, ''); // (reuse: it takes the place of the photo shown full size, beta 6.7)
+    if (pvRet) pvRetSync(); // ((beta 7.65) ‹ Photo shown where it goes back from, only there)
   }
   function closeSheet() {
     if (editorSaving && stack[stack.length - 1] === 'editor') return Promise.resolve();
@@ -1098,6 +1105,7 @@
     closeSheet();
   }));
   function onSheetClosed(id) {
+    if (pvRet) pvRetClosed(id); // ((beta 7.65, photo flow) the record closed (Save, ×, Back, ‹ Photo): back to its photo; the Drawing closed by its own ×: ‹ Photo is gone
     if (id === 'tplReview') TPR = null; // (beta 7.15, Client templates) Back from the review: nothing saved
     if (id === 'drawing' && drwEd) drwEditSet(false); // beta 6.7: Back from the Drawing ends its Edit route
     if (id === 'drawing') { drwPhStop(); drwThumbsFree(); rhViewOut(); } // ((beta 7.26, RTA plans editable) the Drawing on another plan: the project's own Drawing edits again) // (beta 7.8, Drawing photos) where the plan puts the photos: no longer worked out ((beta 7.9, Drawing preview) the photos' pictures let go)
@@ -1123,7 +1131,7 @@
     if (sharedWaiting && (id === 'editor' || id === 'camera')) setTimeout(sharedResume, id === 'camera' ? 3000 : 400); // v2.21
     if (id === 'profile' && !profileOk()) sharedWaiting = null; // closed without the details: the file is not opened later by surprise
     if (id === 'boxer') { if (boxer && boxer.im && boxer.im.close) boxer.im.close(); boxer = null; }
-    if (id === 'list') revokeListUrls();
+    if (id === 'list') { revokeListUrls(); if (galFrom) { galFrom = false; requestAnimationFrame(() => { const g = $('sumIcon'); if (!stack.length && g && g.getClientRects().length) g.focus({ preventScroll: true }); }); } } // ((beta 7.64) the round button opened them: the focus goes back to it)
     if (id === 'qrScan') stopQrScan();
     if (id === 'visitCard') { visitId = null; document.body.classList.remove('visiting'); revokeVisitUrls(); wayLayer.clearLayers(); }
     if (id === 'profile' && !profileOk()) setTimeout(() => { openProfile(true); toast('Enter your details to start using G-eSAA', 3000); }, 0);
@@ -1182,10 +1190,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.60';
+  const APP_VER = '2.45.66';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.59'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '7.65'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = window.GESAA_CHANNEL === 'beta' || STORE === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''); // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -1296,8 +1304,78 @@
       return img;
     },
   });
-  function baseLayer(src) {
+  /* (beta 7.60, satellite close-ups) The owner (17 Dec 2026): "esri will be the main satellite service and tomtom will takeover if the tiles on a
+     specific zoom is not available on the esri and is available on the tomtom." Satellite on the main map and on the pin's map is one layer
+     (vendor/satclose/satmap.js): Esri, its missing tiles drawn from its deepest real level, and TomTom's close-ups where Esri has none at that zoom.
+     TomTom only when the online sheet turns it on and sends the key (sheet v2.43.12), the user agreed to TomTom's terms and kept close-ups on,
+     the phone is online and nothing paused it; counted per UTC day and month (S.ttUse), capped (the sheet's caps), the counts sent to the sheet
+     at sync (S.ttSend, the "Map use" tab). The key: in memory and its own storage (TT_KEY_STORE), never in S, a backup, a share or a log
+     (logScrub), shown as "…" and its last 4 characters. Never in the Drawing, the vicinity or CEF map, exports, packs or the Globe. */
+  const SAT = window.GeSatCore;
+  const TT_KEY_STORE = `${STORE}.ttkey`;
+  let ttKey = (() => { try { return localStorage.getItem(TT_KEY_STORE) || ''; } catch (e) { return ''; } })();
+  function ttKeySet(k) {
+    const v = String(k || '').trim().slice(0, 200); if (v === ttKey) return; ttKey = v;
+    try { if (v) localStorage.setItem(TT_KEY_STORE, v); else localStorage.removeItem(TT_KEY_STORE); } catch (e) { /* kept in memory */ }
+  }
+  if (SAT) logScrub = (v) => (ttKey ? SAT.scrubAny(v, ttKey) : v);
+  /** The sheet's TomTom settings (sheet v2.43.12, of this phone's online sheet), or null: TomTom off. */
+  function ttCfg() { try { const c = S.cloud, t = c && c.tt; return SAT && t && c.src === sheetUrl() ? SAT.cfgFrom(t) : null; } catch (e) { return null; } }
+  const ttTermsKey = () => ((S.user && S.user.email) || 'phone').toLowerCase();
+  const ttAgreed = () => !!(S.ttTerms && S.ttTerms[ttTermsKey()] === (SAT && SAT.TERMS_URL));
+  const ttDeclined = () => !!(S.ttTermsNo && S.ttTermsNo[ttTermsKey()] === (SAT && SAT.TERMS_URL)); // Not now: asked again only from Settings → Maps
+  /** TomTom may be asked (apart from the zoom, the caps and the pauses): the admin's switch, a key, online, the user's switch, the terms. */
+  const ttUsable = (forTerms) => { const c = ttCfg(); return !!(c && c.on && ttKey && navigator.onLine !== false && S.ttClose !== false && (forTerms || ttAgreed())); };
+  let ttTermsOpen = null;
+  /** The terms screen before the first TomTom request (once per user; again only when the link changes). */
+  function ttAskTerms(fromSettings) {
+    if (ttAgreed()) return Promise.resolve(true);
+    if (!ttUsable(true) || (ttDeclined() && fromSettings !== true)) return Promise.resolve(false);
+    if (ttTermsOpen) return ttTermsOpen;
+    ttTermsOpen = (async () => {
+      for (;;) {
+        const v = await ask('TomTom close-ups', `Where Esri has no closer imagery, the satellite map can show TomTom's satellite close-ups, with roads and names. They need internet and are never kept on this phone or put in any export. TomTom's end-user terms apply: ${SAT.TERMS_URL}\n\nAgree to use TomTom's close-ups? (Not now: Esri only; Settings → Maps asks again.)`,
+          [{ label: 'Read the terms', value: 'read', row: true }, { label: 'Not now', value: false, row: true }, { label: 'Agree', value: true, primary: true, row: true }]);
+        if (v === 'read') { try { openExternal(SAT.TERMS_URL); } catch (e) { window.open(SAT.TERMS_URL, '_blank', 'noopener'); } continue; }
+        if (v === true) { S.ttTerms = { ...(S.ttTerms || {}), [ttTermsKey()]: SAT.TERMS_URL }; if (S.ttTermsNo) delete S.ttTermsNo[ttTermsKey()]; persist(); LOG.info('sat.tomtom.terms', { agreed: true }); }
+        else { S.ttTermsNo = { ...(S.ttTermsNo || {}), [ttTermsKey()]: SAT.TERMS_URL }; persist(); LOG.info('sat.tomtom.terms', { agreed: false }); }
+        renderTT(); return v === true;
+      }
+    })().finally(() => { ttTermsOpen = null; });
+    return ttTermsOpen;
+  }
+  const satLayers = new Set();
+  /** The satellite layer of a live map (the main map, the pin's map): Esri with TomTom's close-ups. */
+  function satLayer(which) {
+    if (!SAT || !window.GeSatMap) return null;
+    const l = window.GeSatMap.layer({
+      cfg: ttCfg, key: () => ttKey, usable: () => ttUsable(true), agreed: ttAgreed, roads: () => S.ttRoads !== false,
+      askTerms: ttAskTerms, useGet: () => S.ttUse, useSet: (u) => { S.ttUse = u; persist(); renderTTUse(); },
+      guardGet: () => S.ttGuard, guardSet: (g) => { S.ttGuard = g; persist(); },
+      toast: (m, ms) => { try { toast(m, ms || 4000); } catch (e) { /* early */ } },
+      log: (ev, d) => LOG.info(ev, d),
+      onProvider: (p) => { l._prov = p; try { satPill(); if (which === 'pin') pinAttr(p); } catch (e) { /* before the pin's map */ } },
+    });
+    l._which = which; satLayers.add(l); l.on('remove', () => satLayers.delete(l));
+    return l;
+  }
+  /** The pin's map shows no attribution, except TomTom's while its close-ups are on screen. */
+  let pinAttrCtl = null;
+  function pinAttr(p) {
+    if (!pinMap) return;
+    if (p === 'tomtom' && !pinAttrCtl) { pinAttrCtl = L.control.attribution({ prefix: false }).addTo(pinMap); }
+    else if (p !== 'tomtom' && pinAttrCtl) { pinMap.removeControl(pinAttrCtl); pinAttrCtl = null; }
+  }
+  /** The layer pill: "Satellite" or "Satellite · TomTom" (the pin's map). */
+  function satPill() {
+    const el = $('pinLayerName'); if (!el || S.base !== 'satellite') return;
+    const pl = [...satLayers].find((l) => l._which === 'pin'); el.textContent = pl && pl._prov === 'tomtom' ? 'Satellite · TomTom' : 'Satellite';
+  }
+  /** The switches, the sheet's answer or a pause changed: every satellite layer chooses again. */
+  function ttRefresh() { satLayers.forEach((l) => { try { l.refresh(); } catch (e) { /* gone */ } }); }
+  function baseLayer(src, live) {
     if (src === 'offline') { const o = offlineLayer(); if (o) return o; src = 'street'; }
+    if (src === 'satellite' && live) { const sl = satLayer(live); if (sl) return sl; }
     const l = new CachedLayer('', { src, maxZoom: 21, maxNativeZoom: SOURCES[src].max, attribution: SOURCES[src].attr });
     l.on('tileunload', (e) => { e.tile._dead = true; if (e.tile._ou) URL.revokeObjectURL(e.tile._ou); });
     return l;
@@ -1853,7 +1931,7 @@
   /* ================= main map ================= */
   const map = L.map('map', { zoomControl: false, attributionControl: true, maxZoom: 21, keyboard: false }); // v2.42.27: keyboard: the keys below (deskKeys)
   map.attributionControl.setPrefix(false);
-  let mainBase = baseLayer(S.base).addTo(map);
+  let mainBase = baseLayer(S.base, 'main').addTo(map);
   map.createPane('refPane'); map.getPane('refPane').style.zIndex = 350; map.getPane('refPane').style.pointerEvents = 'none'; // under the pins, never catches taps
   const refLayer = L.layerGroup().addTo(map), refLabels = L.layerGroup().addTo(map);
   const poleLayer = L.layerGroup().addTo(map);
@@ -1991,10 +2069,12 @@
   function stripShow(o) {
     const ms = $('mapSummary'), b = $('sumStep');
     ms.classList.toggle('step', !!o); b.hidden = !o; stripRun = o ? o.run : null;
-    if (!o) return;
-    if (o.title != null) $('sumTitle').textContent = o.title;
-    if (o.line != null) $('sumSub').textContent = o.line;
-    b.textContent = o.btn;
+    if (o) {
+      if (o.title != null) $('sumTitle').textContent = o.title;
+      if (o.line != null) $('sumSub').textContent = o.line;
+      b.textContent = o.btn;
+    }
+    galSync(); // (beta 7.64) the phone's round button and the Next block of the records follow the strip
   }
   function stripStepOf(W) {
     const pm = pmeta(), cat = W.cat, n = W.next;
@@ -2011,6 +2091,7 @@
   }
   function stripStep(W) {
     const ms = $('mapSummary');
+    stripIco = ms.classList.contains('go') ? 'i-pin' : stripIcoOf(W); // (beta 7.64) the step's icon, for the Next block of the records
     if (ms.classList.contains('go')) { stripShow({ btn: 'Open the pin', run: () => { const t = nextTarget(); if (t) openVisit(t.r.id, true); else toast('No pin left to visit'); } }); return; } // visit mode: the next pin
     $('sumRecords').title = [$('sumTitle').textContent, $('sumSub').textContent].filter((x) => x && x !== '–').join(' · '); // (the totals: the Records button's tip)
     stripShow(W && S.project ? stripStepOf(W) : null);
@@ -2035,6 +2116,42 @@
     }
   }
   $('sumRecords').addEventListener('click', () => $('listBtn').click()); // B5
+  /* (beta 7.64, gallery button) The owner (third interface demo): "this thing takes so much space especially on mobile"; "The icon must be like a
+     photo gallery icon not a camera since i think will confuse the user"; "i want a number on the icon stating how many captures already done by
+     the user on the that project"; "Remove the guide and let the user start capture by himself"; "I do not want a additonal text that covers the
+     map". On a phone or a tablet (no body.deskpane) the strip shows none of its words (index.html): #sumIcon, in the strip, is a round button
+     with a photo gallery, the number of captures (#sumCount: projPoints().length, as the records list counts them, a coworker's shared ones
+     too; none at 0; 99+) and the state's colour (data-state: step, ready, visit, none). A tap opens the records, the next step at their top
+     (#listNext: the strip's own words and step, #listNextStep with the step's icon, running stripRun). A computer keeps the strip as it was.
+     What the strip says and does (STRIP_LINES, stripStepOf, renderVisitStrip, workflowModel) is not changed. */
+  var stripIco = '', galWas = null, galFrom = false; // (var: the strip may be drawn before this line has run)
+  /** The icon of the next step's button (a symbol of index.html): the camera for a capture step, the route, the plan, the backup's box… */
+  function stripIcoOf(W) {
+    const n = W && W.next; if (!n) return 'i-export'; // (no step left: Export again)
+    if (n.go === 'export') return n.t === 'Export the plan drawing' ? 'i-draw' : 'i-export';
+    return { capture: 'i-cam', route: 'i-route', backup: 'i-inbox', complete: 'i-check', form: 'i-pdf', share: 'i-map', next: 'i-pin', records: 'i-list', cef: 'i-cef', cefx: 'i-cef', fat: 'i-flag' }[n.go] || 'i-chev';
+  }
+  function galSync() {
+    const ms = $('mapSummary'), g = $('sumIcon'); if (!g) return;
+    const on = !!S.project, n = on ? projPoints().length : 0, go = ms.classList.contains('go'), ready = ms.dataset.complete === '1';
+    const st = !on ? 'none' : go ? 'visit' : ready ? 'ready' : stripRun || !n ? 'step' : 'none'; // (a new project: its first capture is the step to do)
+    const title = $('sumTitle').textContent, btn = $('sumStep').textContent, next = stripRun ? (/^Next: /.test(title) ? title.slice(6) : btn) : '';
+    ms.classList.toggle('noproj', !on);
+    g.dataset.state = st; g.dataset.count = String(n);
+    g.setAttribute('aria-label', `Records and photos: ${n} captured.${next ? ` Next: ${next}` : ''}`); g.title = `Records and photos (${n})`;
+    const c = $('sumCount'); c.textContent = !n ? '' : n > 99 ? '99+' : String(n); c.hidden = !n;
+    { const r = $('sumRecN'); if (r) { r.textContent = !n ? '' : n > 999 ? '999+' : String(n); r.hidden = !n; } $('sumRecords').setAttribute('aria-label', n ? `Open the records of this project: ${n} captured` : 'Open the records of this project'); } // ((beta 7.65, the owner: "count on the computer's strip: yes", "count includes coworkers' records: yes") the same number on the strip's Records
+    if (galWas && galWas[0] === S.project && galWas[1] === 0 && n > 0) { c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); } // the first capture: a short pop
+    galWas = [S.project, n];
+    const L = $('listNext'), show = on && !!stripRun; L.hidden = !show;
+    if (!show) return;
+    L.dataset.state = st === 'none' ? 'step' : st;
+    $('listNextTitle').textContent = title; $('listNextSub').textContent = $('sumSub').textContent;
+    const b = $('listNextStep'), ico = stripIco || 'i-chev';
+    b.dataset.ico = ico; b.querySelector('use').setAttribute('href', `#${ico}`); b.querySelector('span').textContent = btn;
+  }
+  $('sumIcon').addEventListener('click', () => { galFrom = true; if (S.listView !== 'photos') { S.listView = 'photos'; persist(); } $('listBtn').click(); }); // ((beta 7.64) always on Photos)
+  $('listNextStep').addEventListener('click', async () => { const run = stripRun; if (!run) return; await closeAll(); run(); }); // (the records close first: the step is on the map or another screen)
   $('sumStep').addEventListener('click', () => { if (stripRun) stripRun(); });
   { const ms = $('mapSummary'), sumH = () => { const h = ms.offsetHeight; document.documentElement.style.setProperty('--sumh', `${h || 60}px`); }; // B5: the map buttons sit above the strip, whatever its height
     if (window.ResizeObserver) new ResizeObserver(sumH).observe(ms); else addEventListener('resize', sumH); }
@@ -2046,7 +2163,7 @@
   /* ================= v2.28: the bar's Drawing (As-Plan / As-Built) or Find (every other project) ================= */
   const drawOn = () => !!S.project && !isAcc() && BOQ_PURPOSES.includes(svPurpose());
   $('findBtn').addEventListener('click', () => { if (!S.project) { openProjects(); return; } openFind(); }); // B4
-  $('drawBtn').addEventListener('click', async () => { if (!S.project) { openProjects(); return; } if (drawOn()) { const g = stack.includes('drawing') ? true : cloGate('drawing'); if (g !== true) await g; openDrawing(); if (splHooks.remind) splHooks.remind(); } else openFind(); }); // ((beta 7.59) Automatic closures asked first // (beta 4.6: the plans still to make, once)
+  $('drawBtn').addEventListener('click', async () => { if (!S.project) { openProjects(); return; } if (drawOn()) { const g = stack.includes('drawing') ? true : cloGate('drawing'); if (g !== true) await g; await splBoqLoad(S.project); openDrawing(); if (splHooks.remind) splHooks.remind(); } else openFind(); }); // ((beta 7.59) Automatic closures asked first // (beta 4.6: the plans still to make, once)
   /* v2.36: a pin placed on the map by hand (no photo needed): v2.37 a tower or OLT site, or an ODC, with
      its name and colour. It is a survey record like the others: the route links it, the exports and the plan drawing have it
      (drawn exactly where it is placed). A photo can be added later (open the pin → Add photo).
@@ -2432,6 +2549,7 @@
     try { renderCredit(); } catch (e) { /* not ready */ } // v2.42.7: the balance at the upper right
     try { tplTestBanners(); } catch (e) { /* not ready */ } // ((stage 11, templates) Testing template: not published, over the plan)
     if (!again) openSheet('drawing');
+    setTimeout(cefMovedNote, 0); // ((beta 7.61, E) a site pin moved since its CEF plan took it
     setTimeout(cloDrawNote, 0); // ((beta 7.59) Automatic closures: what the plan needs (its button), what can't be met)
     requestAnimationFrame(() => { sizeDrawing(); if (view && drw && view.sc > 0) drw.view = { ...drw.view, cx: view.cx, cy: view.cy, sc: view.sc }; else fitDrawing(); drawDrawing(); drawSeqSoon(); });
   }
@@ -2495,7 +2613,7 @@
     dbPut('packs', r).catch((e) => LOG.warn('draw.plan.keep', errInfo(e)));
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden && psWant) psFlush(); });
-  /** The plan kept for a project let go (the project deleted; its records, roads or places changed by a merge). */
+  /** The plan kept for a project let go (the project deleted, or replaced whole by a file's copy: its records, roads or places changed). */
   function psDrop(proj) {
     if (psWant && psWant.proj === proj) { clearTimeout(psT); psWant = null; }
     const gone = () => { psRec = null; dbDel('packs', PS_KEY).catch(() => {}); };
@@ -2594,9 +2712,9 @@
      user's own texts and photos (drwNotes, their pictures in the file), the draw order (mvOrder), the grid kept with them (planGrid), the changes list's
      notes (mvTurn, mvRec), Automatic On / Off (autoOff), the parts carried once (parts), the riser insets (their places and sizes are mvPin / mvStyle);
      with them the places kept (7.21's lock, its own file on the phone) and the roads kept for the plan, so the plan made on the other phone is this one.
-     Each item is dated when it is kept (pmeta drwAt { store: { item: time } }; taken back: drwGone, the same): on receive each item is merged on its own,
-     the newer wins, a deletion (Back to automatic, Put all back, a note removed) travels as one, and an item the sender has no word of stays as it is.
-     ((beta 7.57, no merge) the dates still travel, but a Drawing that comes is taken as it came: drwTake) */
+     Each item is dated when it is kept (pmeta drwAt { store: { item: time } }; taken back: drwGone, the same): a deletion (Back to automatic, Put all back, a note removed)
+     is dated as one. ((beta 7.57, no merge) the dates still travel, but a Drawing that comes is taken whole, as it came (drwTake): nothing is put
+     together item by item with this phone's) */
   const DRW_MAP = ['phPin', 'numPin', 'lblPin', 'cabPin', 'mvPin', 'mvStyle', 'mvKind', 'poleAt', 'mvText', 'mvHide', 'mvTurn', 'mvRec'], DRW_ONE = ['planGrid', 'autoOff', 'parts', 'rtaEd'], DRW_SH = [...DRW_MAP, 'drwNotes', 'mvOrder', ...DRW_ONE]; // ((stage 40, item 159) mvOrder: one item per item it orders (drwItems), no longer one for all
   /* (beta 7.29, the Drawing shared whole) The owner (3 Dec, on 2.45.30 / beta 7.28): "the edits, the grids and the settings of other users edit on the drawing
      is not being pass through even if the whole project is shared." What a project carries now, besides its Drawing's edits (DRW_SH):
@@ -2658,7 +2776,7 @@
       if (A) m.drwAt = A; if (G) m.drwGone = G; // (in place: the stores themselves are not changed)
     }
   }
-  /** The stores as they are now taken as seen (what a merge wrote keeps the dates it came with). */
+  /** The stores as they are now taken as seen (what a file brought keeps the dates it came with). */
   const drwRefSync = (proj) => { const m = rhRealOf(proj) || pmeta(proj); drwRef.set(proj, Object.fromEntries(DRW_ALL.map((k) => [k, m[k]]))); };
   /* (beta 7.57, cable label edits) The plan renames an id it gave before (a cable label's, dxftpl.js keysNow; report.idsMoved { oldId: newId }): the
      project's Drawing edits kept under the old one are renamed once (drwIdsMove, as the plan shown comes), so they are the item's own again (its place,
@@ -3937,6 +4055,10 @@
         if (Math.abs(u) <= B[2] / 2 + mg && Math.abs(w) <= B[3] / 2 + mg) hit.push({ id: m.id, i, ar: line ? B[2] * Math.max(B[3], 2 * mg) * 4 : B[2] * B[3], direct: Math.abs(u) <= B[2] / 2 && Math.abs(w) <= Math.max(B[3] / 2, line ? 2 * d / sc : 0) });
       });
       hit.sort((p, q) => p.ar - q.ar);
+      /* ((beta 7.65, F-a) the owner: "automatically added closures and dummy nap on the drawing asplan/asbuilt is not selectable to be able to move both the
+         model block and the label. allow it to move and edit as needed by the user") a NAP box tapped where its own label lies (the words inside it, the
+         smaller): the box first, so that a drag moves the box with its label and ID; tapped again on the same spot: the label alone, as before */
+      for (let k = 0; k < hit.length; k++) { const t = M[hit[k].i]; if (!t || t.kind !== 'naptext' || !t.par) continue; const j = hit.findIndex((h) => h.id === t.par); if (j > k) { hit.splice(k, 0, hit.splice(j, 1)[0]); k++; } }
       /* ((beta 7.29, grid moved) a sheet's frame tapped (within 4 px of it) where nothing else is under the finger itself (only near it, within a finger: a label,
          the cable, an arm beside the frame): the grid first, so that a frame that runs among them is still taken; a label, the cable … tapped on: theirs) */
       { const k = hit.findIndex((h) => h.id === 'sheetgrid'); if (k > 0 && hit[k].dd <= 4 * d / sc && !hit.some((h) => h.id !== 'sheetgrid' && h.direct)) hit.unshift(...hit.splice(k, 1)); }
@@ -4178,7 +4300,8 @@
     if (isNote(m)) { const info = $('drawInfo'); info.textContent = `${drwMvName(m)}${drwSels().length === 1 && drw.tbMore ? ' · tap more to add' : ''} · your own, not from a record: drag it to move it${canText(m) ? ', double-tap to edit it' : ''}; Delete takes it off (↶ brings it back)`; info.hidden = false; $('drawHint').hidden = true; return; } // ((beta 7.12, Drawing edit) a note)
     const i = mvIx(m.id), M = pmeta(drw.project), pin = drwPinOf(m), hand = !!pin || drwHandOf(m, M), info = $('drawInfo'), cut = pin ? drwMvCut(m, i) : null; // ((beta 7.10, Plan kept) across a sheet's edge: said, as a photo's)
     const pole = ptMoves(m), how = hand && m.kind === 'sheetgrid' ? (() => { const g = M.gridOff || {}, f = (v, a, b) => `${Math.abs(+v || 0).toFixed(1)} m ${+v < 0 ? b : a}`; return `moved by hand, ${f(g.e, 'east', 'west')} and ${f(g.n, 'north', 'south')} of where the plan puts it: drag a sheet's frame to move it again`; })() : hand ? (isSnap(m) && ((M.mvPin || {})[m.id] || {}).along != null ? 'slid along its cable by hand' : pole && (M.poleAt || {})[pidOf(m)] ? 'moved on the plan (its record\'s place stays)' : pin ? 'placed by hand on the plan' : 'changed by hand on the plan') : `where the plan puts it: ${pole ? 'drag it to move it (its record\'s place moves with it: ↶ undoes)' : isSnap(m) ? (m.kind === 'closure' && drwCloEndOn() ? 'drag it along its cable, or onto where cables meet at its pole' : 'drag it along its cable') : m.kind === 'nap' && drwCloEndOn() && (drwNapEnds(m) || []).length ? 'drag it to place it by hand, or onto where cables meet at its pole' /* ((stage 38, item 144) a NAP box) */ : m.kind === 'towerarrow' ? `drag its tail or its tip${m.arrow && m.arrow.line ? '' : ', or its bend (the handle at its middle)'} to place it by hand` : /^ref(pin|line|area)$/.test(m.kind) ? 'its colour, its size or width and Hide (it stays where the reference puts it)' : m.kind === 'sheetgrid' ? 'drag a sheet\'s frame (or the arrow keys): the whole grid moves and the sheets are made again on it' : 'drag it to place it by hand'}`; // ((beta 7.25) a tower's arrow: by its handles
-    info.textContent = `${drwMvName(m)}${drwSels().length === 1 && drw.tbMore ? ' · tap more to add' : ''} · ${how}${cut ? ` · across the edge of sheets ${andList(cut)}: it prints cut on both, drag it inside one` : ''}${m.empty ? ' · its texts left off (Edit text, or Automatic, brings them back)' : ''}${drwZSay(m)}`; // ((beta 7.12, Drawing edit) nothing of it drawn; what it is drawn over and under)
+    const app = /^(closure|closurelabel|nap|naptext)$/.test(m.kind || '') ? cloAppOf(points.find((x) => String(x.id) === String(pidOf(m) || String(m.id).split(':')[1]))) : {}, appSay = (m.kind === 'closure' || m.kind === 'closurelabel' ? app.clo : app.n1 || app.n2) ? ` · ${CLO_SAY}: yours to move and change like any other` : ''; // ((beta 7.65, F-a) the app's box: said, and as free to move as the user's own
+    info.textContent = `${drwMvName(m)}${drwSels().length === 1 && drw.tbMore ? ' · tap more to add' : ''} · ${how}${cut ? ` · across the edge of sheets ${andList(cut)}: it prints cut on both, drag it inside one` : ''}${m.empty ? ' · its texts left off (Edit text, or Automatic, brings them back)' : ''}${appSay}${drwZSay(m)}`; // ((beta 7.12, Drawing edit) nothing of it drawn; what it is drawn over and under)
     if (hand) { const b = document.createElement('button'); b.type = 'button'; b.id = 'drawMvAuto'; b.className = 'btn small'; b.textContent = 'Back to automatic'; b.addEventListener('click', () => drwMvAuto(m.id)); info.appendChild(b); }
     info.hidden = false; $('drawHint').hidden = true;
   }
@@ -5355,7 +5478,7 @@
      first, naming it; its spans' cable stays joined); 'hide', left off the plan only (job.hide: More › Hidden lists them, Show or Back to automatic brings one back);
      a note, the note. One step of Undo / Redo for all of it (the records and their photos and the route as they were). */
   const FIELD_OFF = {
-    closure: (p) => { const b = { ...(p.boq || {}) }, app = cloAppOf(p).clo; delete b.clo; delete b.cloSt; delete b.cloAuto; delete b.cloApp; if (app) b.cloNo = 'Yes'; return { ...p, closure: false, closureId: '', boq: b }; }, // ((beta 7.59) one the app added: No closure on the pole, so the next ask takes another pole) // (the survey form's Closure switch off: its size, status and ID with it)
+    closure: (p) => { const b = { ...(p.boq || {}) }, app = cloAppOf(p).clo; delete b.clo; delete b.cloSt; delete b.cloAuto; delete b.cloCef; delete b.cloApp; if (app) b.cloNo = 'Yes'; return { ...p, closure: false, closureId: '', boq: b }; }, // ((beta 7.59) one the app added: No closure on the pole, so the next ask takes another pole) // (the survey form's Closure switch off: its size, status and ID with it)
     nap: (p) => { const b = { ...(p.boq || {}) }, app = cloAppOf(p).n1; ['napType', 'napSz', 'napSt', 'napApp'].forEach((k) => delete b[k]); if (app && !p.closure) b.cloNo = 'Yes'; return { ...p, nap: false, napId: '', boq: b }; },
     nap2: (p) => { const b = { ...(p.boq || {}) }, app = cloAppOf(p).n2; ['nap2Type', 'nap2Sz', 'nap2St', 'nap2App'].forEach((k) => delete b[k]); if (app && !p.closure) b.cloNo = 'Yes'; return { ...p, nap2: false, nap2Id: '', boq: b }; }, // (as its Remove)
     ground: (p) => ({ ...p, boq: { ...(p.boq || {}), ground: 'No' } }), // (No grounding)
@@ -7495,7 +7618,7 @@
     const old = refInfo(), id = uid();
     await dbPut('packs', { k: refKey(id), geo });
     if (old) await dbDel('packs', refKey(old.id)).catch(() => {});
-    S.refs = { ...(S.refs || {}), [S.project]: { id, name: String(f.name || 'reference').slice(0, 120), at: new Date().toISOString(), n } }; // ((beta 7.57, C12) cut as it is where it travels) S.refHidden = { ...(S.refHidden || {}), [S.project]: false }; persist();
+    S.refs = { ...(S.refs || {}), [S.project]: { id, name: String(f.name || 'reference').slice(0, 120), at: new Date().toISOString(), n } }; S.refHidden = { ...(S.refHidden || {}), [S.project]: false }; persist(); // ((beta 7.57, C12) the name cut as it is where it travels) ((beta 7.62) kept at once and shown again: 7.57 had put this comment before them, so they were not run
     refGeo = geo; refFor = S.project; busy(false);
     LOG.info('ref.loaded', { ...n, cut: { pins: cut.pins || 0, lines: cut.lines || 0, areas: cut.areas || 0, icons: cut.icons || 0, names: cut.names || 0 } });
     drawRef(true); renderRefInfo();
@@ -7607,6 +7730,23 @@
     { const pk = info ? refPickOf(S.project) : null; $('rmPlanRow').hidden = !info; $('rmPickSum').textContent = !pk ? 'none picked' : pk.all ? 'all picked' : 'some picked'; } // ((beta 7.24, houses and reference) what of it is on the plan)
   }
   const refMenuOpen = (on) => { $('refMenu').hidden = !on; if (on) renderRefBtn(); };
+  /* (beta 7.64, map tools fold) The owner: "Allow a button to collaps or expand that map tools." On a phone or a tablet (no body.deskpane)
+     #mapToolsBtn, the last button of the column, folds every map button but itself (.mapbtns.shut: the buttons stay where they are, each with
+     its own hidden rules) and brings them back with a short rise. They start open; the phone remembers (S.mapTools). Folding closes the
+     Reference KMZ menu. Route editing shows them whatever the setting (index.html: the fold applies only outside body.routing). A computer
+     has every map button and no fold. */
+  function mapToolsSync() {
+    const on = S.mapTools !== 'shut', b = $('mapToolsBtn'), l = on ? 'Hide the map tools' : 'Show the map tools';
+    $('mapbtns').classList.toggle('shut', !on); b.setAttribute('aria-expanded', String(on)); b.setAttribute('aria-label', l); b.title = on ? l : 'Map tools';
+    b.querySelector('use').setAttribute('href', on ? '#i-chev' : '#i-tools');
+    if (!on && !document.body.classList.contains('routing')) refMenuOpen(false);
+  }
+  function mapToolsSet(on) {
+    if ((S.mapTools !== 'shut') === on) return; S.mapTools = on ? 'open' : 'shut'; persist(); mapToolsSync();
+    if (on) { const mb = $('mapbtns'); mb.classList.remove('rise'); void mb.offsetWidth; mb.classList.add('rise'); setTimeout(() => mb.classList.remove('rise'), 400); }
+  }
+  $('mapToolsBtn').addEventListener('click', () => mapToolsSet(S.mapTools === 'shut'));
+  mapToolsSync();
   $('refBtn').addEventListener('click', () => {
     if (!refInfo() && !$('refMenu').hidden) { refMenuOpen(false); return; }
     if (!refInfo() && !viewHide().pins && !viewHide().route) { $('refInput').value = ''; $('refInput').click(); return; } // nothing loaded: load one
@@ -7776,17 +7916,19 @@
   const spanKey = (a, b) => (String(a) < String(b) ? `${a}|${b}` : `${b}|${a}`);
   function fibers(name) { const F = pmeta(name).fibers; return Array.isArray(F) ? F.filter((f) => f && Array.isArray(f.path) && f.n > 0).map((f) => { if (!f.fid) f.fid = legacyFid(f); return { ...f, path: f.path.slice() }; }) : []; } // (beta 3.3: each its permanent id)
   function setRoute(l, F) { routeWrite(S.project, l, F); } // (beta 3.3: who made each span and cable) (v2.42.24: the closures' sizes follow)
-  /* beta 3.3 (QA-06): who made each span and cable, and when, so an update changes only what came from its sender.
-     lsrc { span: { o: who made it, t: its time } }, lgone { span: { o, by: who removed it, t } }; each cable (fiber) its own
-     permanent id (fid) with o and t, fgone { fid: { o, by, t } }. A span or cable from before beta 3.3 has no maker (o ''): it is
-     never removed by someone else's update (only by its maker's removal passed on, as before: the newest wins). */
+  /* beta 3.3 (QA-06): who made each span and cable, and when. (beta 7.57, no merge) These are still recorded and travel with the
+     project, but nothing reads them to put two copies together: a shared project is taken whole (Replace, Keep both or Cancel), so an
+     update never changes only part of the route. lsrc { span: { o: who made it, t: its time } }, lgone { span: { o, by: who removed it,
+     t } }; each cable (fiber) its own permanent id (fid) with o and t, fgone { fid: { o, by, t } }. A span or cable from before beta 3.3
+     has no maker (o ''). */
   function routeWho() { const u = S.user || {}; return String(u.email || u.mobile || u.name || '').trim().toLowerCase() || 'this phone'; }
   function legacyFid(f) { return `L${f.n}-${(Array.isArray(f.path) && f.path[0]) || ''}`; }
   function fidOf(f) { return f.fid || legacyFid(f); }
   function linkSig(q) { const a = alNorm(q[4]); return JSON.stringify(a ? [q[2] || '', Array.isArray(q[3]) ? q[3] : [], a] : [q[2] || '', Array.isArray(q[3]) ? q[3] : []]); } // ((beta 7.16, Span allowance) + its own allowance: a change of it is the span's change (an update's newer one is taken))
   function fibSig(f) { const { n, fid, o, t, _x, ft, ...r } = f || {}; return JSON.stringify(r, Object.keys(r).sort()); }
   /* beta 4.6: a RUN's fields the splicing details also write (its cable type or size, fibers per buffer, cable ID) each keep their own time
-     (f.ft), so two people filling in different fields of one cable both keep theirs at a Share; the rest of a RUN still goes whole, the newer. */
+     (f.ft). (beta 7.57, no merge) The times still travel, but a Share takes the whole project, its RUNs as sent: two people's fields of
+     one cable are never put together. */
   const RUN_FT = { size: ['cab', 'cores'], fpt: ['fpt'], cid: ['cableId'] };
   const runFtSig = (f, g) => JSON.stringify(RUN_FT[g].map((k) => (f && f[k] != null ? f[k] : null)));
   function routeTrack(m0, l, F, now) {
@@ -8068,6 +8210,29 @@
   }
   /** v2.42.23: a cable's label with its run (PROPOSED 12C (RUN 1)): the same number all along the cable, to follow it on the DXF/DWG and PDF. */
   const runLbl = (t, n) => [t, n && plStyle().cab.w.run ? `(RUN ${n})` : ''].filter(Boolean).join(' '); // (v2.42.26: the run as chosen in Drawing style)
+  /** (beta 7.61, F) a RUN's cable ID (set on the splicing page: cableId) after its label: 48C ADSS · C-12. None: the label as it was. */
+  const fibIdLbl = (t, f) => { const id = cabNameOf(f); return id && t ? `${t} \u00b7 ${id}` : t; };
+  /* ((beta 7.65, F-b) the owner: "As plan shows "PROPOSED 24C FIG-8 FOC AE · C-1234" and splicing shows "24C FOC AE C-1234-L1". Can we add L1
+     on asplan/asbuilt same as the splicing, so that the cable lables on the plan will be "PROPOSED 24C FIG-8 FOC AE · C-1234-L1". includes the CEF
+     also.") each RUN's cable as the splicing details name it, its ID and its leg (vendor/splice/pipe.js names(): an existing RUN its ID and leg as
+     recorded; a new RUN its ID and L1 end to end, a RUN that branches off another at a closure that RUN's ID, unless it has its own, and the next leg,
+     L2, L3 …; a CEF plan's UG cable, a branch off the RUN it takes over from at the riser closure), taken from the pipeline's own model (splPipeRun,
+     kept until the work, route or records change; worked out with no saved work too): the plan's cable labels, the KMZ, the BOQ's Cable ID column and
+     the CEF plans' cables say the same. The pipeline not loaded (splBoqLoad loads it before the Drawing and the exports): the RUN's own ID, as 7.61 */
+  let cabNmMemo = { k: '', v: null };
+  function cabNames(name) {
+    const PP = splPipe(); if (!PP || !window.Ask || !name) return null;
+    const k = `${splKey(name)}|${PP.version || ''}`; if (cabNmMemo.k === k) return cabNmMemo.v;
+    let r = splSaved2(name) ? splPipeRun(name) : null;
+    if (!r) { try { r = PP.recompute(window.Ask.fromApp(spliceData(name)), null, { stage: svPurpose(name) === 'As-built' ? 'built' : 'plan', app: true }); } catch (e) { LOG.warn('cable.names', errInfo(e)); r = null; } }
+    const v = { fid: {}, cef: {} };
+    ((r && r.model && r.model.cables) || []).forEach((c) => { const f = c && c.fid != null ? String(c.fid) : ''; if (f && c.name && !v.fid[f]) v.fid[f] = String(c.name); });
+    ((r && r.P && r.P.runs) || []).forEach((R) => { if (!R || !R.cef) return; const m = /-(\d+)$/.exec(String(R.fid).replace(/^cefug-/, '')), i = m && String(R.fid) !== `cefug-${R.cef}` ? +m[1] - 1 : 0;
+      (v.cef[R.cef] = v.cef[R.cef] || [])[i] = { ae: (R.cut && v.fid[String(R.cut.run)]) || '', ug: v.fid[String(R.fid)] || '' }; });
+    cabNmMemo = { k, v }; return v;
+  }
+  /** A RUN's cable name as the splicing names it (its ID and leg), else its own ID ('' none). */
+  function cabNameOf(f, name) { if (!f) return ''; const own = String(f.cableId || '').trim(); let N = null; try { N = cabNames(name || S.project); } catch (e) { N = null; } const nm = N && N.fid[String(fidOf(f))]; return nm || own; }
   /** v2.42.26: a cable's label words, as chosen in Drawing style: PROPOSED (EXISTING), its size, its type, FOC, AE or UG (once for a UG
       cable: PROPOSED 144C UG). noPre: without PROPOSED / EXISTING (several cables in one label). */
   function cabWords(cab, ex, cores, noPre) {
@@ -8082,7 +8247,7 @@
   function planFibs(R) {
     if (!R || !R.fib || !R.fib.list.length) return [];
     const many = R.fib.list.filter((f) => f.path.length > 1).length > 1;
-    return R.fib.list.filter((f) => f.path.length > 1).map((f) => ({ n: f.n, cab: f.cab || '', ex: !!f.ex, ...(f.ex ? { cores: exCores(f) } : {}), path: f.path.map(String), lbl: runLbl((cabLabelOf({ lanes: [f] }, 'a')[0] || {}).t || '', many ? f.n : 0),
+    return R.fib.list.filter((f) => f.path.length > 1).map((f) => ({ n: f.n, cab: f.cab || '', ex: !!f.ex, ...(f.ex ? { cores: exCores(f) } : {}), path: f.path.map(String), lbl: fibIdLbl(runLbl((cabLabelOf({ lanes: [f] }, 'a')[0] || {}).t || '', many ? f.n : 0), f), // ((beta 7.61, F) its cable ID after it
       steps: f.path.slice(1).map((b, i) => { const a = f.path[i], h = R.fib.hops.get(spanKey(a, b)); if (!h || (!h.s && !f.ex)) return { a: String(h ? h.a : a), b: String(h ? h.b : b), k: 0, n: 1, gap: true }; // (a new fiber's gap: not drawn)
         const k = Math.max(0, h.fs.indexOf(f)), z = !!h.s && !h.fs.some((x) => !x.ex); return { a: String(h.a), b: String(h.b), k: z ? k + 1 : k, n: z ? h.fs.length + 1 : h.fs.length, ...(z ? { z: true } : {}) }; }) })); // (a route span with only existing fibers: its own cable on lane 0; beta 6.8: z, the plan counts these lanes from it toward the road)
   }
@@ -9207,11 +9372,13 @@
   const cloOld = (p) => (elemOf(p) === 'Closure' ? p.status === 'Existing' : (p.boq || {}).cloSt === 'Existing');
   /** The closures of the open project whose size is the app's (or not set): set to their largest cable's. Returns how many changed. */
   async function cloSync(why) {
-    const proj = S.project; if (!proj || pointsLost) return 0; const m = (S.meta || {})[proj] || {}; if (why === 'open' && m.approval) return 0; // (an approved project is not changed on opening)
+    const proj = S.project; if (!proj || pointsLost) return 0; const m = (S.meta || {})[proj] || {};
+    await cloCefMigrate(proj); // ((beta 7.63, G3-1) before the approval check: only the mark changes
+    if (why === 'open' && m.approval) return 0; // (an approved project is not changed on opening)
     const P = points.filter((p) => p.project === proj && hasClo(p)); if (!P.length) return 0;
     const F = fibers(), L = links(), rp = routePts(); let n = 0;
     for (const p of P) {
-      const b = p.boq || {}; if (cloOld(p) || (b.clo && !b.cloAuto)) continue;
+      const b = p.boq || {}; if (cloOld(p) || (b.clo && !b.cloAuto) || b.cloCef) continue; // ((beta 7.63, G3-1) cloCef: the CEF plan's size, not the route's
       const want = cloAutoSize(cloAnchor(p, rp), F, L); if (!want || (b.clo === want && b.cloAuto)) continue;
       const rec = { ...p, boq: { ...b, clo: want, cloAuto: true }, updated: new Date().toISOString() };
       try { await dbPut('points', rec); } catch (e) { LOG.warn('clo.sync', errInfo(e)); continue; }
@@ -9220,11 +9387,26 @@
     if (n) { LOG.info('clo.sync', { n, why }); if (why !== 'open') changedAfterApproval(proj, 'record'); }
     return n;
   }
+  /** (beta 7.63, G3-1; the owner's gap list of 18 Dec) A riser closure the CEF plan put on a pole record (p.cefClo) has the CEF plan's size and
+      New / Existing (boq.cloCef), not the route's: the route's auto-size (cloSync, cloPre) leaves it, cefRiserSync keeps it as the plan says,
+      until a size or New / Existing is chosen by hand (that takes cloCef off). Beta 7.61 and 7.62 marked it boq.cloAuto, so the route resized
+      it to its cable's (24C for a 72C): such a record is marked cloCef here, with no approval cancelled, and the CEF plan's size put back. */
+  async function cloCefMigrate(proj) {
+    const P = points.filter((p) => p.project === proj && p.cefClo && p.closure && (p.boq || {}).cloAuto); if (!P.length) return 0;
+    for (const p of P) {
+      const b = { ...(p.boq || {}), cloCef: true }; delete b.cloAuto; const rec = { ...p, boq: b };
+      try { await dbPut('points', rec); } catch (e) { LOG.warn('clo.cef.mark', errInfo(e)); continue; }
+      const i = points.indexOf(p); if (i >= 0) points[i] = rec;
+    }
+    LOG.info('clo.cef.mark', { n: P.length });
+    if (cefPlans(proj).some((x) => x.pin)) splCefNeed(proj).then(() => cefRiserSync(proj)).then(() => { if (S.project === proj) renderPoles(); }).catch((e) => LOG.warn('clo.cef.mark', errInfo(e))); // (the CEF plan's size back on it)
+    return P.length;
+  }
   let cloTimer = 0;
   const cloSyncSoon = () => { clearTimeout(cloTimer); const proj = S.project; cloTimer = setTimeout(() => { if (S.project !== proj) return; cloSync('route').then((n) => { if (n && S.project === proj) renderPoles(); }).catch((e) => LOG.warn('clo.sync', errInfo(e))); }, 400); };
   /** The record form: a new closure with no size (or the app's) takes its largest cable's; the size shown says when it is the app's. */
-  const cloPre = (b) => { if (!ed || !b || b.cloSt === 'Existing' || (b.clo && !b.cloAuto)) return; const a = cloAutoSize(ed.id); if (a) { b.clo = a; b.cloAuto = true; } };
-  const cloMark = (id, b) => { const sel = $(id); if (!sel || !b || !b.cloAuto || !b.clo) return; const o = [...sel.options].find((x) => x.value === b.clo); if (o) o.textContent = `${b.clo} · auto (its largest cable)`; };
+  const cloPre = (b) => { if (!ed || !b || b.cloSt === 'Existing' || (b.clo && !b.cloAuto) || b.cloCef) return; if (b.cloAuto) { const p = points.find((x) => x.id === ed.id); if (p && p.cefClo) return; } const a = cloAutoSize(ed.id); if (a) { b.clo = a; b.cloAuto = true; } }; // ((beta 7.63, G3-1) a CEF riser closure: the CEF plan's size (one of 7.61 / 7.62 too, cloAuto with cefClo, until cloSync marks it)
+  const cloMark = (id, b) => { const sel = $(id); if (!sel || !b || !(b.cloAuto || b.cloCef) || !b.clo) return; const o = [...sel.options].find((x) => x.value === b.clo); if (o) o.textContent = b.cloCef ? `${b.clo} · from the CEF plan` : `${b.clo} · auto (its largest cable)`; }; // ((beta 7.63, G3-1) where the size comes from
   /* ---- (beta 7.59) Automatic closures. The owner, 16 Dec: "the app should detect 2km and 4km limit and ask user to add the dummy nap and closures as
      this is needed"; and "can you add a button that will only appear if there are no dummy box or closures in between fibers limit of 2km and 4km
      respectively". Plan style › Automatic closures (S.plStyle.aclo.auto: On by default; a style saved before reads On), in an As-Plan only (not
@@ -9262,7 +9444,7 @@
   /** The record without the app's boxes w ({ clo, n1, n2 }): a second box takes the first place when the first goes. */
   function cloStrip(p, w) {
     const b = { ...(p.boq || {}) }, r = { ...p, boq: b };
-    if (w.clo) { ['clo', 'cloSt', 'cloAuto', 'cloApp'].forEach((k) => delete b[k]); r.closure = false; r.closureId = ''; }
+    if (w.clo) { ['clo', 'cloSt', 'cloAuto', 'cloCef', 'cloApp'].forEach((k) => delete b[k]); r.closure = false; r.closureId = ''; }
     if (w.n2) { ['nap2Type', 'nap2Sz', 'nap2St', 'nap2App'].forEach((k) => delete b[k]); r.nap2 = false; r.nap2Id = ''; }
     if (w.n1) {
       ['napType', 'napSz', 'napSt', 'napApp'].forEach((k) => delete b[k]);
@@ -9274,7 +9456,7 @@
   /** The record with the app's box (kind 'closure' | 'dnap'; nid: the dummy NAP's ID), marked; virt: only for working out the places. */
   function cloPut(p, kind, nid, virt) {
     const b = { ...(p.boq || {}) }, r = { ...p, boq: b }; delete b.cloNo;
-    if (kind === 'closure') { r.closure = true; r.closureId = ''; b.cloSt = 'New'; delete b.clo; delete b.cloAuto; if (!virt) { const sz = cloAutoSize(p.id); if (sz) { b.clo = sz; b.cloAuto = true; } b.cloApp = cloPrint(r, 'clo'); } return r; }
+    if (kind === 'closure') { r.closure = true; r.closureId = ''; b.cloSt = 'New'; delete b.clo; delete b.cloAuto; delete b.cloCef; if (!virt) { const sz = cloAutoSize(p.id); if (sz) { b.clo = sz; b.cloAuto = true; } b.cloApp = cloPrint(r, 'clo'); } return r; }
     const two = !!(p.nap || p.napId), K = two ? ['nap2', 'nap2Id', 'nap2Type', 'nap2Sz', 'nap2St', 'nap2App', 'n2'] : ['nap', 'napId', 'napType', 'napSz', 'napSt', 'napApp', 'n1'];
     r[K[0]] = true; r[K[1]] = nid || 'APP'; b[K[2]] = 'Dummy NAP'; b[K[3]] = '12C'; b[K[4]] = 'New'; if (two) r.nap = true; // (12C: the size the pole's form gives a dummy NAP)
     if (!virt) b[K[5]] = cloPrint(r, K[6]); return r;
@@ -9491,6 +9673,7 @@
   async function cloFromPage(v) {
     const act = v && v.act, name = splNow && splNow.name; if (!name || name !== S.project) return { ok: false, msg: 'The splicing details are not open' };
     const lk = cefLockText(name); if (lk) return { ok: false, msg: String(lk) };
+    if (act === 'cefput' || act === 'cefoff') return cefRiserPage(name, v); // ((beta 7.61, E) a CEF plan's riser closure on its pole record: Undo, Redo
     if (act === 'undo') { const st = cloSteps.get(String(v.step || '')); const ok = st ? await cloUndo(st.id, true) : false; return ok ? { ok: true, project: spliceData(name), back: { act: 'redo', step: st } } : { ok: false, msg: 'Nothing to undo' }; }
     if (act === 'redo') { const st = v.step && typeof v.step === 'object' ? v.step : null; const ok = st ? await cloRedo(st) : false; return ok ? { ok: true, project: spliceData(name), back: { act: 'undo', step: st.id } } : { ok: false, msg: 'Nothing to redo' }; }
     const N = cloNeed(); if (!N.on || !N.add.length) return { ok: false, msg: 'Nothing is needed now' };
@@ -10716,9 +10899,9 @@
   function setBase(b, quiet) {
     if (b === 'offline' && !shownPacks().length) b = 'street';
     S.base = b; persist();
-    map.removeLayer(mainBase); mainBase = baseLayer(b).addTo(map); mainBase.bringToBack();
-    if (pinMap) { pinMap.removeLayer(pinBase); pinBase = baseLayer(b).addTo(pinMap); pinBase.bringToBack(); }
-    $('pinLayerName').textContent = { street: 'Street', satellite: 'Satellite', offline: 'Offline map' }[b];
+    map.removeLayer(mainBase); mainBase = baseLayer(b, 'main').addTo(map); mainBase.bringToBack();
+    if (pinMap) { pinMap.removeLayer(pinBase); pinBase = baseLayer(b, 'pin').addTo(pinMap); pinBase.bringToBack(); if (b !== 'satellite') pinAttr('esri'); }
+    $('pinLayerName').textContent = { street: 'Street', satellite: 'Satellite', offline: 'Offline map' }[b]; satPill(); // (beta 7.60: Satellite · TomTom)
     drawAreas();
     if (!quiet) toast(baseName(b), 1800);
   }
@@ -12151,8 +12334,8 @@
   function ensurePinMap() {
     if (pinMap) return;
     pinMap = L.map('pinMap', { zoomControl: false, attributionControl: false, maxZoom: 21 });
-    pinBase = baseLayer(S.base).addTo(pinMap);
-    $('pinLayerName').textContent = { street: 'Street', satellite: 'Satellite', offline: 'Offline map' }[S.base] || 'Street';
+    pinBase = baseLayer(S.base, 'pin').addTo(pinMap);
+    $('pinLayerName').textContent = { street: 'Street', satellite: 'Satellite', offline: 'Offline map' }[S.base] || 'Street'; satPill();
     pinGpsLayer = L.layerGroup().addTo(pinMap);
     pinMap.setView([12.3, 122.6], 6);
     pinMap.on('move', updateCoordBox); pinMap.on('move', () => movePinOwnLines()); // v2.42.19
@@ -13217,6 +13400,7 @@
   function applyElement() {
     const el = ed.element;
     if (cefHooks.pinRow) cefHooks.pinRow(); // v2.44: a site pin of an As-Plan: its CEF plan
+    if (cefHooks.odfRow) cefHooks.odfRow(); // (beta 7.61, D) an ODF record a site's CEF plan sets: its size, FDU ID and New / Existing read-only here
     if (!ed.acc) { // survey point
       const isNew = ed.mode !== 'edit', nm = el === 'Pole' ? 'pole' : el;
       $('editorTitle').textContent = ed.mapPin ? `New ${mapPinWord(el)} on the map` : `${isNew ? 'New' : 'Edit'} ${el === 'Site' ? (ed.siteKind === 'OLT' ? 'OLT site' : 'tower site') : JN[el] ? JN[el].name : nm}`; // v2.36 (beta 6.9: + pull-off, cross-over; (beta 7.9, Add Pin): every kind, and "pole", not "proposed pole")
@@ -13231,7 +13415,7 @@
       $('svDetailsBox').hidden = el !== 'Pole'; renderDetails();
       if (ed.status && sts.length && !sts.includes(ed.status)) { const alt = { Proposed: 'New', New: 'Proposed' }[ed.status]; if (alt && sts.includes(alt)) ed.status = alt; } // v2.42.4: the project's purpose was changed
       const sb = $('svStatus'); sb.innerHTML = ''; sts.forEach((x) => sb.add(new Option(svStatusLabel(x), x, false, x === ed.status)));
-      $('svStatusBox').hidden = !sts.length; sb.disabled = sts.length < 2;
+      $('svStatusBox').hidden = !sts.length; sb.disabled = sts.length < 2 || !!ed.cefOdf; // ((beta 7.61, D) an ODF set in its site's CEF plan)
       renderSvClosure(); // v2.42.17: a closure in a handhole, manhole or service box
       // v2.41: what is on the pole: the NAP and the hybrid closure (the maintenance loop is in the sizes)
       $('poleAttach').hidden = el !== 'Pole'; $('atMloop').closest('.tchip').hidden = true; $('atNap').checked = !!ed.nap; $('atClosure').checked = !!ed.closure; noCloSync(); markToggles(); renderAttach();
@@ -13397,6 +13581,7 @@
       const cab = dn ? cableAt(ed.id) : '';
       $('napHint').hidden = !(dn && cab && !isLight(cab)); $('napHint').textContent = dn && cab && !isLight(cab) ? `A dummy NAP is for the 12C light cable: this pole is on ${(CAB[cab] || {}).short || cab}.` : '';
     }
+    { const pr = points.find((x) => x.id === ed.id); $('cloCefHint').hidden = !(pr && pr.cefClo && ed.closure); } // ((beta 7.61, E) a riser closure from the CEF plan
     { const w = cloAppOf(points.find((x) => x.id === ed.id)); $('cloAppHint').hidden = !(w.clo && ed.closure); $('napAppHint').hidden = !(w.n1 && ed.nap); $('nap2AppHint').hidden = !(w.n2 && ed.nap && ed.nap2); } // ((beta 7.59) Added by the app (Plan style › Automatic closures))
     if (on && ed.closure) { if (!b.cloSt) b.cloSt = 'New'; if (!ro) cloPre(b); fill('cloSzSel', boqList('clo') || BOQ_OPT.clo, b.clo || '', '— size —'); cloMark('cloSzSel', b); $('cloStSel').value = b.cloSt; $('cloStSel').disabled = ro; } // (v2.42.24: a new closure's size is its largest cable's until chosen)
     // v2.42: a second box on the pole (e.g. an LCP 1:4 with a NAP 1:16): the other kind is offered first
@@ -13430,8 +13615,8 @@
   $('napTypeSel').addEventListener('change', () => { if (!ed) return; ed.boq.napType = $('napTypeSel').value; ed.boqTouched = true; const dn = isDummy(); renderAttach(); if (dn && !$('napId').value.trim()) $('napId').value = dummyNapId(); renderAttach(); renderEdSym(); renderBoq(); });
   $('napSzSel').addEventListener('change', () => { if (!ed) return; if ($('napSzSel').value) ed.boq.napSz = $('napSzSel').value; else delete ed.boq.napSz; ed.boqTouched = true; });
   $('napStSel').addEventListener('change', () => { if (!ed) return; ed.boq.napSt = $('napStSel').value; ed.boqTouched = true; });
-  $('cloSzSel').addEventListener('change', () => { if (!ed) return; if ($('cloSzSel').value) ed.boq.clo = $('cloSzSel').value; else delete ed.boq.clo; delete ed.boq.cloAuto; ed.boqTouched = true; }); // (v2.42.24: chosen by hand: it stays)
-  $('cloStSel').addEventListener('change', () => { if (!ed) return; ed.boq.cloSt = $('cloStSel').value; ed.boqTouched = true; });
+  $('cloSzSel').addEventListener('change', () => { if (!ed) return; if ($('cloSzSel').value) ed.boq.clo = $('cloSzSel').value; else delete ed.boq.clo; delete ed.boq.cloAuto; delete ed.boq.cloCef; ed.boqTouched = true; }); // (v2.42.24: chosen by hand: it stays)
+  $('cloStSel').addEventListener('change', () => { if (!ed) return; ed.boq.cloSt = $('cloStSel').value; delete ed.boq.cloCef; ed.boqTouched = true; }); // ((beta 7.63, G3-1) chosen by hand: no longer the CEF plan's
   $('napIdSug').addEventListener('click', () => { if (!ed) return; $('napId').value = dummyNapId(); renderAttach(); });
   // v2.42: the second box
   $('nap2Add').addEventListener('click', () => { if (!ed) return; ed.nap2 = true; ed.boqTouched = true; renderAttach(); renderBoq(); if (ed.boq.nap2Type === 'Dummy NAP' && !$('nap2Id').value.trim()) $('nap2Id').value = dummyNapId(true); else $('nap2Id').focus(); renderAttach(); });
@@ -13657,14 +13842,14 @@
         if (often.length) { const g1 = document.createElement('optgroup'), g2 = document.createElement('optgroup'); g1.label = 'Your most used'; g2.label = 'All sizes'; often.forEach((v) => g1.appendChild(new Option(v, v))); opts.forEach((v) => g2.appendChild(new Option(v, v))); sel.append(g1, g2); sel.value = ed.boq[k] || ''; }
         else opts.forEach((v) => sel.add(new Option(v, v, false, ed.boq[k] === v)));
         if (k === 'owner' && !ro) sel.add(new Option('+ Other…', '__other'));
-        const pick = (v) => { ed.boq[k] = v; ed.boqTouched = true; if (k === 'clo') delete ed.boq.cloAuto; /* (v2.42.24: chosen by hand) */ if (k === 'clamp' && v) { S.clampUse = { ...(S.clampUse || {}) }; S.clampUse[v] = (S.clampUse[v] || 0) + 1; persist(); } renderBoq(); foldSum(); };
+        const pick = (v) => { ed.boq[k] = v; ed.boqTouched = true; if (k === 'clo') { delete ed.boq.cloAuto; delete ed.boq.cloCef; } /* (v2.42.24: chosen by hand) */ if (k === 'clamp' && v) { S.clampUse = { ...(S.clampUse || {}) }; S.clampUse[v] = (S.clampUse[v] || 0) + 1; persist(); } renderBoq(); foldSum(); };
         sel.addEventListener('change', () => { if (sel.value === '__other') { other(); return; } pick(sel.value); });
         if (often.length && !ro) { const qc = document.createElement('div'); qc.className = 'chips often'; often.forEach((v) => { const c = document.createElement('button'); c.type = 'button'; c.className = 'chip small'; c.textContent = v; c.setAttribute('aria-pressed', String(ed.boq[k] === v)); c.title = 'One of your most used sizes'; c.addEventListener('click', () => pick(ed.boq[k] === v ? '' : v)); qc.appendChild(c); }); row.appendChild(qc); }
         row.appendChild(sel); rows.appendChild(row); return;
       }
       opts.forEach((v) => {
-        const c = document.createElement('button'); c.type = 'button'; c.className = 'chip small'; c.textContent = v; c.setAttribute('aria-pressed', String(ed.boq[k] === v)); c.disabled = ro;
-        c.addEventListener('click', () => { ed.boq[k] = ed.boq[k] === v ? '' : v; if (k === 'owner' && !isElecOwner(ed.boq.owner)) delete ed.boq.ownerName; if (k === 'clo') delete ed.boq.cloAuto; ed.boqTouched = true; renderBoq(); foldSum(); }); // (v2.42.18: an owner other than electric names itself)
+        const c = document.createElement('button'); c.type = 'button'; c.className = 'chip small'; c.textContent = v; c.setAttribute('aria-pressed', String(ed.boq[k] === v)); c.disabled = ro || (k === 'odf' && !!ed.cefOdf); // ((beta 7.61, D) set in the site's CEF plan
+        c.addEventListener('click', () => { ed.boq[k] = ed.boq[k] === v ? '' : v; if (k === 'owner' && !isElecOwner(ed.boq.owner)) delete ed.boq.ownerName; if (k === 'clo') { delete ed.boq.cloAuto; delete ed.boq.cloCef; } ed.boqTouched = true; renderBoq(); foldSum(); }); // (v2.42.18: an owner other than electric names itself)
         chips.appendChild(c);
       });
       if (k === 'owner' && !ro) {
@@ -14430,6 +14615,8 @@
         siteKind: ed.element === 'Site' ? (ed.siteKind === 'OLT' ? 'OLT' : 'Tower') : '', // v2.37
       });
       recTypeP(rec, p); // ((beta 7.57, C5) a custom type's prefix kept with the pole
+      if (p && p.cefClo) { if (!rec.closure) { const m0 = pmeta(rec.project); delete rec.cefClo; S.meta[rec.project] = { ...m0, cefCloOff: { ...(m0.cefCloOff || {}), [`${p.cefClo.plan}|${p.id}`]: 1 } }; persist(); } else if ((rec.closureId || '') !== (p.closureId || '')) cefCloName(rec.project, p.cefClo, rec.closureId); } // ((beta 7.61, E) a riser closure from the CEF plan: its ID there too; switched off, kept off
+      if (p && p.cefClo && rec.cefClo && rec.closure && ed.boq && ed.boq.cloCef && (rec.boq || {}).clo === ed.boq.clo) rec.boq = { ...rec.boq, cloCef: true }; // ((beta 7.63, G3-1) saved with no size or New / Existing chosen: still the CEF plan's
       cloFormMarks(p, rec); // ((beta 7.59) Automatic closures: the app's boxes as written keep their mark; one taken off: No closure on the pole
       if (xcOn) rec.xcOn = xcOn.id; else if (rec.xcOn && (ed.mapPin || ed.dragged)) delete rec.xcOn; // (stage 11, existing cable) the record remembers the existing cable it sits on (moved off it: no longer)
       if (!rec.color) delete rec.color; if (!rec.siteKind) delete rec.siteKind; if (rec.gpsAge == null) delete rec.gpsAge; if (rec.gpsRef == null) delete rec.gpsRef;
@@ -14635,7 +14822,7 @@
       opts = [...often, ...all.filter((v) => !often.includes(v))].map((v) => [v, () => { b.clamp = v; S.clampUse = { ...(S.clampUse || {}) }; S.clampUse[v] = (S.clampUse[v] || 0) + 1; persist(); done(`Clamp size: ${v}`); }]); }
     else if (k === 'mloop') { title = 'Maintenance loop'; opts = [[`Yes · ${edLoopDef()} m`, () => { b.mloop = 'Yes'; delete b.mloopM; done('Loop: yes'); }], ['No loop', () => { b.mloop = 'No'; delete b.mloopM; done('Loop: no'); }]]; }
     else if (k === 'clo') { title = 'Hybrid closure on this pole'; opts = [['Yes', () => { ed.closure = true; delete b.cloNo; ed.boqTouched = true; $('atClosure').checked = true; $('atNoClo').checked = false; markToggles(); renderAttach(); renderBoq(); foldSum(); renderEdTabs(); edQuick('cloSz'); }], ['No closure', () => { ed.closure = false; b.cloNo = 'Yes'; $('atClosure').checked = false; $('atNoClo').checked = true; done('Closure: none'); }]]; }
-    else if (k === 'cloSz') { title = 'Closure size'; opts = (boqList('clo') || BOQ_OPT.clo).map((v) => [v, () => { b.clo = v; delete b.cloAuto; done(`Closure: ${v}`); }]); }
+    else if (k === 'cloSz') { title = 'Closure size'; opts = (boqList('clo') || BOQ_OPT.clo).map((v) => [v, () => { b.clo = v; delete b.cloAuto; delete b.cloCef; done(`Closure: ${v}`); }]); }
     else if (k === 'ground') { title = 'Grounding'; opts = [['Grounding', () => { b.ground = 'Yes'; done('Grounding: yes'); }], ['No grounding', () => { b.ground = 'No'; done('Grounding: none'); }]]; }
     box.innerHTML = `<div class="in" role="dialog" aria-label="${hEsc(title)}"><b>${hEsc(title)}</b><div class="opts"></div><div class="row"><button type="button" class="btn sm" data-q="go">Go to the field</button><button type="button" class="btn sm" data-q="x">Cancel</button></div></div>`;
     const op = box.querySelector('.opts'); opts.forEach(([t, fn]) => { const c = document.createElement('button'); c.type = 'button'; c.className = 'chip'; c.textContent = t; c.addEventListener('click', fn); op.appendChild(c); });
@@ -14709,7 +14896,7 @@
     $('boxLoopNote').textContent = `A ${el.toLowerCase()} has its own maintenance loop, ${BOX_LOOP_M} m: counted in the cable length (BOQ, survey quantities, PMI), not drawn on the plan. Nothing to tap.`;
   }
   $('svCloOn').addEventListener('change', (e) => { if (!ed) return; ed.closure = e.target.checked; ed.boqTouched = true; if (!ed.closure) { delete ed.boq.clo; delete ed.boq.cloSt; $('svClosureId').value = ''; } renderSvClosure(); renderBoq(); });
-  $('svCloSz').addEventListener('change', () => { if (!ed) return; if ($('svCloSz').value) ed.boq.clo = $('svCloSz').value; else delete ed.boq.clo; delete ed.boq.cloAuto; ed.boqTouched = true; }); // (v2.42.24: chosen by hand)
+  $('svCloSz').addEventListener('change', () => { if (!ed) return; if ($('svCloSz').value) ed.boq.clo = $('svCloSz').value; else delete ed.boq.clo; delete ed.boq.cloAuto; delete ed.boq.cloCef; ed.boqTouched = true; }); // (v2.42.24: chosen by hand)
   $('svCloSt').addEventListener('change', () => { if (!ed) return; ed.boq.cloSt = $('svCloSt').value === 'Existing' ? 'Existing' : 'New'; ed.boqTouched = true; });
   /* The pole ID: its prefix in a button (tap: CC-, WP-, GT-, PP-…) and the number in the box, with the number pad ("abc" for letters).
      The field's value stays the whole ID (CC-0430621) for everything that reads or sets it. */
@@ -14872,10 +15059,131 @@
   }
 
   /* ================= list ================= */
-  let listUrls = [];
-  function revokeListUrls() { listUrls.forEach((u) => URL.revokeObjectURL(u)); listUrls = []; }
+  let listUrls = [], listIO = null;
+  function revokeListUrls() { if (listIO) { listIO.disconnect(); listIO = null; } listUrls.forEach((u) => URL.revokeObjectURL(u)); listUrls = []; }
+  /* (beta 7.64, Records shows every photo) The owner, on the demo: "I think they hold the same data and the above icon can be used on the below icon
+     instead with added data as needed." The records have two views: List (as before) and Photos, every photo of the records shown (the search
+     and the filter apply), in the list's order, from ppxList (the computer's Photos panel's own list); a tap does what a card does (findPick).
+     S.listView remembers the last view (List the first time); the round gallery button (#sumIcon) opens Photos. */
+  const listViewNow = () => (S.listView === 'photos' ? 'photos' : 'list');
+  function listPhotosRender(pts) {
+    const photos = listViewNow() === 'photos', all = ppxList(), by = new Map();
+    all.forEach((x) => { if (!by.has(x.p.id)) by.set(x.p.id, []); by.get(x.p.id).push(x); });
+    const L = pts.flatMap((p) => by.get(p.id) || []), g = $('listPhotoGrid');
+    $('listViewPhotos').querySelector('.n').textContent = L.length ? String(L.length) : ''; g.innerHTML = '';
+    if (!photos) return false;
+    $('listPhotosHint').textContent = !all.length ? 'No photos in this project yet.' : !L.length ? 'Nothing matches.' : `${L.length} photo${L.length === 1 ? '' : 's'}. Tap one to see it.`; // ((beta 7.65, photo flow) a tap shows the photo (it opened its pin))
+    const io = L.length && 'IntersectionObserver' in window ? new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { io.unobserve(e.target); e.target._load(); } }), { rootMargin: '400px' }) : null;
+    listIO = io;
+    L.forEach((x) => { // (the tile of the computer's Photos panel: the thumbnail, the record's name, the photo's label)
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'ppxi'; b.dataset.id = String(x.p.id); b.dataset.pid = String(x.pid);
+      const img = document.createElement('img'); img.alt = ''; const c = document.createElement('span'); c.className = 'ppxc'; const nm = document.createElement('b'); nm.textContent = recName(x.p) || elemOf(x.p); const lb = document.createElement('small'); lb.textContent = x.label; c.append(nm, lb); b.append(img, c);
+      b._load = () => dbGet('photos', x.pid).then((ph) => { const bl = ph && (ph.thumb || ph.clean); if (bl) { const u = URL.createObjectURL(bl); listUrls.push(u); img.src = u; } else b.classList.add('none'); }).catch(() => b.classList.add('none'));
+      b.addEventListener('click', () => pvStart(b));
+      g.appendChild(b); if (io) io.observe(b); else b._load();
+    });
+    return true;
+  }
+  /* (beta 7.65, the owner's photo flow: "if i click i do not see the photo opened but the click go to the pin of that photo.. how about if click a photo it
+     goes to view the photo and while view a photo a button to enable the user to go to the map or drawing or back") a tap on a photo of Records › Photos
+     shows it full size (#photoView): ‹ Photos (back to the grid, as × and Back), its place (3 / 12), its record's name and its label, under them what it is,
+     its status and its date; a swipe (or ‹ ›, or the arrow keys) the next or the previous in the grid's order (the search applies). Map: the records close,
+     its pin ringed (its chip); Drawing (As-Plan, As-Built): the Drawing on it, ringed; Record: its record. Each with ‹ Photo, back to the same photo; the
+     record closed any way (Save, ×, Back) goes back to it too. */
+  const pvTiles = () => [...$('listPhotoGrid').querySelectorAll('.ppxi')].map((b) => ({ id: String(b.dataset.id), pid: String(b.dataset.pid), label: (b.querySelector('small') || {}).textContent || '' }));
+  const pvRecOf = (t) => (t ? projPoints().find((x) => String(x.id) === t.id) || null : null);
+  function pvStart(btn) { const L = pvTiles(), i = [...$('listPhotoGrid').querySelectorAll('.ppxi')].indexOf(btn); if (i < 0 || !L.length) return; pvSet = { L, i, q: $('listSearch').value }; LOG.info('photo.view', { n: L.length }); pvShowAt(i); }
+  async function pvShowAt(i) {
+    const s = pvSet; if (!s || !s.L.length) return; i = Math.max(0, Math.min(s.L.length - 1, i)); s.i = i;
+    const t = s.L[i], p = pvRecOf(t), seq = ++pvSeq, ph = await dbGet('photos', t.pid).catch(() => null), b = ph && (ph.clean || ph.thumb);
+    if (seq !== pvSeq || pvSet !== s) return; // (another photo asked meanwhile)
+    const when = p && (p.takenAt || p.created), day = when ? new Date(when) : null;
+    const sub = p ? [elemOf(p), isAcc() ? recStatus(p) : p.status || '', day && !isNaN(day) ? day.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }) : ''].filter(Boolean).join(' · ') : 'Its record is no longer in this project';
+    pvBrowsing = true; try { showBlob(b || null, p ? `${recName(p) || elemOf(p)} · ${t.label}` : t.label); } finally { pvBrowsing = false; }
+    $('pvSub').textContent = b ? sub : `${sub} · This photo is not on this phone yet`; pvChrome();
+  }
+  function pvChrome() {
+    const s = pvSet, on = !!s && !$('photoView').hidden; $('photoView').classList.toggle('browse', on);
+    $('pvNav').hidden = !on; $('pvGo').hidden = !on; $('pvSub').hidden = !on; $('pvPrev').hidden = !on || s.i <= 0; $('pvNext').hidden = !on || s.i >= s.L.length - 1;
+    if (!on) return;
+    const p = pvRecOf(s.L[s.i]); $('pvNum').textContent = `${s.i + 1} / ${s.L.length}`;
+    $('pvDraw').hidden = !drawOn(); $('pvMap').disabled = !p; $('pvDraw').disabled = !p; $('pvRec').disabled = !p;
+    $('pvHint').textContent = s.L.length > 1 ? 'Tap to zoom · swipe for the next photo' : 'Tap the photo to zoom in or out';
+  }
+  const pvStep = (k) => { const s = pvSet; if (!s) return; const j = s.i + k; if (j < 0 || j >= s.L.length) return; $('photoView').classList.remove('zoomed'); pvShowAt(j); };
+  /** The photo full size closed, the screen under it as it was (the records stay open). */
+  const pvClose = () => new Promise((r) => { if (!pvOpen) { hidePhotoView(); r(); return; } window.addEventListener('popstate', () => setTimeout(r, 0), { once: true }); history.back(); });
+  const pvHere = () => { const s = pvSet, t = s && s.L[s.i], p = pvRecOf(t); return p ? { s, t, p, back: { pid: t.pid, i: s.i, q: s.q, project: S.project } } : null; };
+  $('pvBack').addEventListener('click', (e) => { e.stopPropagation(); closePhotoView(); });
+  $('pvPrev').addEventListener('click', (e) => { e.stopPropagation(); pvStep(-1); });
+  $('pvNext').addEventListener('click', (e) => { e.stopPropagation(); pvStep(1); });
+  $('photoView').addEventListener('pointerdown', (e) => { pvSwp = pvSet && !$('photoView').classList.contains('zoomed') && !(e.target.closest && e.target.closest('button')) ? { x: e.clientX, y: e.clientY } : null; }); // (anywhere on the photo's screen but its buttons)
+  $('photoView').addEventListener('pointerup', (e) => { const w = pvSwp; pvSwp = null; if (!w || !pvSet) return; const dx = e.clientX - w.x, dy = e.clientY - w.y; if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) { pvSwipeAt = Date.now(); pvStep(dx < 0 ? 1 : -1); } });
+  $('photoView').addEventListener('pointercancel', () => { pvSwp = null; });
+  document.addEventListener('keydown', (e) => { if (!pvSet || $('photoView').hidden || e.defaultPrevented || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return; e.preventDefault(); e.stopPropagation(); pvStep(e.key === 'ArrowRight' ? 1 : -1); }, true);
+  $('pvMap').addEventListener('click', async (e) => {
+    e.stopPropagation(); const h = pvHere(); if (!h) return; LOG.info('photo.map');
+    pvRet = { from: 'map', ...h.back }; hlFrom = 'photo'; hlQ = h.s.q || '';
+    await closeAll(); hlId = h.p.id; hlDraw(); map.setView([h.p.lat, h.p.lon], Math.max(map.getZoom(), 19)); pvRetSync();
+  });
+  $('pvDraw').addEventListener('click', async (e) => {
+    e.stopPropagation(); const h = pvHere(); if (!h || !drawOn()) return; LOG.info('photo.drawing');
+    pvRet = { from: 'drawing', ...h.back }; await closeAll();
+    const g = cloGate('drawing'); if (g !== true) await g; await splBoqLoad(S.project); openDrawing();
+    if (!stack.includes('drawing')) { pvRet = null; pvRetSync(); return; }
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const it = drw && drw.items.find((x) => String(x.p.id) === String(h.p.id));
+    if (it) { const cv = $('drawCanvas'); drw.view = { ...drw.view, sc: Math.max(drw.view.sc || 0, cv.width / 90) }; drw.found = String(it.p.id); drw.pulse = { id: String(it.p.id), t0: performance.now(), tm: 0 }; drawCefShow(it.p.id); } // (as Show on the Drawing: centred, picked, ringed, it pulses)
+    else toast('This record is not on the Drawing (hidden from the exports?)');
+    pvRetSync();
+  });
+  $('pvRec').addEventListener('click', async (e) => {
+    e.stopPropagation(); const h = pvHere(); if (!h) return; LOG.info('photo.record');
+    pvRet = { from: 'rec', ...h.back }; await pvClose(); await openEditorFor(h.p.id);
+    if (!stack.includes('editor')) { pvRet = null; } pvRetSync();
+  });
+  $('pvRetMap').addEventListener('click', () => pvGoBack());
+  $('hlX').addEventListener('click', () => { if (pvRet && pvRet.from === 'map') { pvRet = null; pvRetSync(); } }); // (the found pin let go: ‹ Photo too)
+  /** ‹ Photo: back to the photo (Records › Photos open again, on the same photo, the search as it was). */
+  async function pvGoBack() {
+    const r = pvRet; if (!r) return;
+    if (r.project !== S.project) { pvRet = null; pvRetSync(); return; }
+    if (r.from === 'rec' && stack[stack.length - 1] === 'editor') { $('edClose').click(); return; } // (with changes not saved it asks first; closed, it comes back to the photo: pvRetClosed)
+    pvRet = null; pvRetSync(); await pvReturn(r);
+  }
+  function pvRetClosed(id) {
+    const r = pvRet; if (!r) return;
+    if (id === 'editor' && r.from === 'rec') { pvRet = null; pvRetSync(); setTimeout(() => pvReturn(r), 0); return; }
+    if (id === 'drawing' && r.from === 'drawing') { pvRet = null; }
+    pvRetSync();
+  }
+  async function pvReturn(r) {
+    if (!r || r.project !== S.project) return;
+    if (!stack.includes('list') || stack[stack.length - 1] !== 'list') {
+      await closeAll(); $('listSearch').value = r.q || ''; if (S.listView !== 'photos') { S.listView = 'photos'; persist(); }
+      await renderList(); openSheet('list');
+    } else await renderList();
+    await new Promise((res) => requestAnimationFrame(() => res()));
+    const L = pvTiles(); if (!L.length) return;
+    let i = L.findIndex((t) => t.pid === r.pid); if (i < 0) i = Math.min(r.i, L.length - 1);
+    pvSet = { L, i, q: r.q || '' }; pvShowAt(i);
+  }
+  /** ‹ Photo shown only where it goes back from: on the map (no screen over it), on the Drawing, on the record. */
+  function pvRetSync() {
+    if (pvRet && pvRet.project !== S.project) pvRet = null;
+    const r = pvRet, top = stack[stack.length - 1];
+    $('pvRetMap').hidden = !(r && r.from === 'map' && !stack.length);
+    let b = $('drawPvBack'); const dOn = !!r && r.from === 'drawing' && top === 'drawing';
+    if (dOn && !b) { b = document.createElement('button'); b.type = 'button'; b.id = 'drawPvBack'; b.className = 'btn small primary'; b.textContent = '‹ Photo'; b.title = 'Back to the photo';
+      b.style.cssText = 'position:absolute;top:12px;left:12px;z-index:6;box-shadow:0 2px 10px rgba(0,0,0,.25);min-height:40px'; b.addEventListener('click', pvGoBack); $('drawWrap').appendChild(b); }
+    if (b) b.hidden = !dOn;
+    let e = $('edPvBack'); const eOn = !!r && r.from === 'rec' && top === 'editor';
+    if (eOn && !e) { e = document.createElement('button'); e.type = 'button'; e.id = 'edPvBack'; e.className = 'btn small'; e.textContent = '‹ Photo'; e.title = 'Back to the photo'; e.addEventListener('click', pvGoBack); $('edClose').after(e); }
+    if (e) e.hidden = !eOn;
+  }
   async function renderList() {
     revokeListUrls();
+    { const v = listViewNow(); $('list').dataset.view = v; $('listPhotos').hidden = v !== 'photos'; $('listViewList').setAttribute('aria-selected', String(v === 'list')); $('listViewPhotos').setAttribute('aria-selected', String(v === 'photos')); }
     const q = $('listSearch').value.trim().toUpperCase(), acc = isAcc(), xh = acc ? new Set() : xHiddenIds();
     $('listFilter').hidden = !acc;
     const pts = projPoints().reverse().filter((p) => (!q || [p.poleId, p.poleType, p.element, p.napId, p.nap2Id, p.closureId, p.status, p.remarks, detailsText(p.details), boqText(p), xh.has(p.id) ? 'not exported' : ''].join(' ').toUpperCase().includes(q)) // (beta 6.2: "not exported" finds the hidden ones)
@@ -14888,7 +15196,7 @@
     $('listStatRow').innerHTML = acc ? stat(st.total, 'elements') + stat(st.itemsOpen, 'open') + stat(st.itemsRect, 'to verify') + stat(st.itemsVer, 'verified')
       : (() => { const np = projPoints().filter((p) => elemOf(p) === 'Pole').length, no = st.total - np;
         return stat(np, 'poles') + stat(fmtLen(st.len), 'route') + stat(st.long, 'long spans') + (no ? stat(no, 'other points') : stat(projPoints().filter((p) => p.adjusted).length, 'pins moved')); })();
-    if (!pts.length) { box.innerHTML = `<div class="empty">${q || (acc && listFilter !== 'all') ? 'Nothing matches.' : `No ${acc ? 'elements' : 'points'} yet. Tap the camera button to capture the first one.`}</div>`; return; }
+    if (!pts.length) { box.innerHTML = `<div class="empty">${q || (acc && listFilter !== 'all') ? 'Nothing matches.' : `No ${acc ? 'elements' : 'points'} yet. Tap the camera button to capture the first one.`}</div>`; listPhotosRender(pts); return; }
     // v2.15: sort (newest, oldest, ID, status) and group by element
     const sort = ['new', 'old', 'id', 'idd', 'status'].includes(S.listSort) ? S.listSort : 'new', grouped = !!S.listGroup;
     $('listSort').value = sort; $('listGroup').checked = grouped;
@@ -14897,6 +15205,7 @@
     const stOf = (p) => { const i = ST_ORDER.indexOf(acc ? recStatus(p) : p.status || ''); return i < 0 ? 99 : i; };
     const cmp = { new: (a, b) => (a.created < b.created ? 1 : -1), old: (a, b) => (a.created < b.created ? -1 : 1), id: idCmp, idd: (a, b) => -idCmp(a, b), status: (a, b) => stOf(a) - stOf(b) || idCmp(a, b) }[sort];
     pts.sort(cmp);
+    if (listPhotosRender(pts)) return; // ((beta 7.64) the Photos view: its tiles, in this order; the cards are not made)
     const order = acc ? ELEMENTS : SV_ELEMENTS, groups = grouped ? order.map((el) => [el, pts.filter((p) => elemOf(p) === el)]).concat([['Other', pts.filter((p) => !order.includes(elemOf(p)))]]).filter(([, l]) => l.length) : [['', pts]];
     const PLURAL = { Pole: 'Poles', Site: 'Sites', Closure: 'Closures (POI)', Handhole: 'Handholes', Rack: 'Racks' };
     // v2.22: each group folds; closed by default (open while searching); a group opened stays open while the app runs
@@ -14958,6 +15267,9 @@
     btns.forEach((b) => { if ((b.getAttribute('aria-expanded') === 'true') === all) b.click(); });
   });
   $('listBtn').addEventListener('click', () => { $('listSearch').value = ''; renderList(); openSheet('list'); });
+  ['listViewList', 'listViewPhotos'].forEach((id, i, ids) => { const b = $(id); // ((beta 7.64) the two views; the arrow keys move between them, as tabs do)
+    b.addEventListener('click', () => { const v = id === 'listViewPhotos' ? 'photos' : 'list'; if (listViewNow() === v) return; S.listView = v; persist(); renderList(); });
+    b.addEventListener('keydown', (e) => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); const o = $(ids[1 - i]); o.focus(); o.click(); }); });
   $('listSearch').addEventListener('input', renderList);
   let listFilter = 'all';
   $('listFilter').addEventListener('click', (e) => {
@@ -15664,7 +15976,7 @@
   /** v2.42.18: a project's details as they go in a shared file: without this phone's share counts; with only the changes, the
       route only when it changed (an older route never undoes the other phone's). */
   /** (stage 40, item 159) What an update's Drawing edits did here, said after it is opened (R: its result): each was put in, and this phone's own stay. */
-  function shareMeta(name, U) { const { shares, recv, updates, team, chg, ...m } = pmeta(name); /* ((beta 7.57, no merge) always the whole project: its route, cables and existing cables as they are (until 7.56 only the changes left them out when unchanged)) */ delete m.folder; delete m.pfPath; /* ((beta 7.57, folders) its folder in the Projects list: this phone's own */ delete m.tplUse; delete m.logoUse; delete m.cefTplUse; /* ((beta 7.57, matching shares; E17) the template, logo and CEF template that came with it: named in the file (tpl), kept per phone */ delete m.dupOk; delete m.phPin; delete m.numPin; delete m.lblPin; delete m.cabPin; /* (Drawing photos; (beta 7.10, Drawing labels): the photos, numbers, pole details and cable labels placed by hand stay on this phone for now) */ delete m.planGrid; delete m.planRoads; /* ((beta 7.10, Plan kept) the grid kept with them and the plan's roads too) */ delete m.mvPin; delete m.mvStyle; delete m.mvKind; delete m.poleAt; /* ((beta 7.11, Drawing tools) the items turned and styled, the poles moved on the plan: on this phone too) */ delete m.mvText; delete m.mvOrder; delete m.drwNotes; delete m.mvHide; /* ((beta 7.12, Drawing edit) the texts edited, the draw order, the texts and photos added: on this phone, as the other Drawing edits) */ if (typeof m.notes !== 'string') delete m.notes; /* ((beta 7.16, Fixes) the remarks go to the team again (a text only), as before beta 7.12 */ delete m.tpl; /* ((beta 7.15, Client templates) the project's client template: on this phone in this beta) */ delete m.mvTurn; delete m.mvRec; /* ((beta 7.14, Changed by hand) its notes of what was changed by hand: the same) */ delete m.plLock; /* ((beta 7.21, fast edits) the places kept: on this phone, with its plan) */ delete m.autoOff; /* ((beta 7.22, automatic) Automatic On / Off: this phone's, as the Drawing's other state) */ delete m.drwAt; delete m.drwGone; delete m.look; delete m.lookSaid; delete m.lookOut; /* ((beta 7.29) its Plan style rides with the Drawing's too) */ /* ((beta 7.24, Drawing edits shared) all of these travel in points.json's drawing (drwPack), merged item by item; meta as before for the apps before it) */ delete m.rtaEd; /* ((beta 7.26, RTA plans editable) the plans' own Drawing edits: with the Drawing's too */ return m; } // (v2.42.20: + the fibers; beta 3.3: + who made them)
+  function shareMeta(name, U) { const { shares, recv, updates, team, chg, ...m } = pmeta(name); /* ((beta 7.57, no merge) always the whole project: its route, cables and existing cables as they are (until 7.56 only the changes left them out when unchanged)) */ delete m.folder; delete m.pfPath; delete m.cefSwap; /* ((beta 7.61, G) the sites this phone's user is to check after taking CEF plans alone: this phone's) */ /* ((beta 7.57, folders) its folder in the Projects list: this phone's own */ delete m.tplUse; delete m.logoUse; delete m.cefTplUse; /* ((beta 7.57, matching shares; E17) the template, logo and CEF template that came with it: named in the file (tpl), kept per phone */ delete m.dupOk; delete m.phPin; delete m.numPin; delete m.lblPin; delete m.cabPin; /* (Drawing photos; (beta 7.10, Drawing labels): the photos, numbers, pole details and cable labels placed by hand stay on this phone for now) */ delete m.planGrid; delete m.planRoads; /* ((beta 7.10, Plan kept) the grid kept with them and the plan's roads too) */ delete m.mvPin; delete m.mvStyle; delete m.mvKind; delete m.poleAt; /* ((beta 7.11, Drawing tools) the items turned and styled, the poles moved on the plan: on this phone too) */ delete m.mvText; delete m.mvOrder; delete m.drwNotes; delete m.mvHide; /* ((beta 7.12, Drawing edit) the texts edited, the draw order, the texts and photos added: on this phone, as the other Drawing edits) */ if (typeof m.notes !== 'string') delete m.notes; /* ((beta 7.16, Fixes) the remarks go to the team again (a text only), as before beta 7.12 */ delete m.tpl; /* ((beta 7.15, Client templates) the project's client template: on this phone in this beta) */ delete m.mvTurn; delete m.mvRec; /* ((beta 7.14, Changed by hand) its notes of what was changed by hand: the same) */ delete m.plLock; /* ((beta 7.21, fast edits) the places kept: on this phone, with its plan) */ delete m.autoOff; /* ((beta 7.22, automatic) Automatic On / Off: this phone's, as the Drawing's other state) */ delete m.drwAt; delete m.drwGone; delete m.look; delete m.lookSaid; delete m.lookOut; /* ((beta 7.29) its Plan style rides with the Drawing's too) */ /* ((beta 7.24, Drawing edits shared) all of these travel in points.json's drawing (drwPack), merged item by item; meta as before for the apps before it) */ delete m.rtaEd; /* ((beta 7.26, RTA plans editable) the plans' own Drawing edits: with the Drawing's too */ return m; } // (v2.42.20: + the fibers; beta 3.3: + who made them)
   /** Delete a project (any, not only the open one): always asked first. (stage 11, small) A completed one too, with no admin's approval (the
       owner: "remove the PIN requirement for deletion of completed sites. allow each user to delete as they needed."; from v2.22 it took an
       approval code or the admin PIN). (beta 7.59) It moves to Recently deleted for 7 days (binDelete). */
@@ -15982,8 +16294,8 @@
      The owner: "two users' edits are never merged." A project in a file (Share, a backup) under a name this phone already has is asked about, with what
      the file holds (fileHolds): Replace (this phone's copy goes, deleteProjectNow, and the file's opens exactly as sent), Keep both (the file's opens as
      its own project, "<name> (from <sender>)", with its own copy of everything) or Cancel (nothing changes). A file made with a newer G-eSAA is not
-     opened (fileLocked: update first), and a file with only the changes (an app before this one) is not applied. The team mailbox still puts its field
-     partners' changes together (restoreMeta with no mode), which is why the merge helpers stay. */
+     opened (fileLocked: update first), and a file with only the changes (an app before this one) is not applied. The team mailbox asks the same
+     (mbxOpenItem: openAsk, then restoreMeta with its mode): nothing is put together there either. */
   /* (beta 7.57, no merge) the pure part (tests/regression/share-replace-keepboth.test.cjs runs it on its own) */
   /** "2.45.58 · Beta 7.57": the app that made a file. */
   const fileApp = (by) => (by && by.app ? `${String(by.app).replace(/^G-eSAA\s*/, '')}${by.beta ? ` · Beta ${by.beta}` : ''}` : '');
@@ -16045,14 +16357,19 @@
   /** The name a project from a file opens under beside the one already here: "<name> (from <who>)", then "(from <who> 2)"… */
   const bothName = (name, who) => bothNameOf(name, who, (nm) => allProjects().includes(nm) || !!(S.meta && S.meta[nm]));
   /** Asked before a project from a file is opened (H: fileHolds'): '' (Cancel: nothing changes), 'new' (not on this phone: Open), 'replace' or 'both'. */
-  async function openAsk(name, H, extra) {
+  async function openAsk(name, H, extra, can) {
     if (!allProjects().includes(name)) return (await ask(H.backup ? 'Project from your backup' : `Project from ${H.who}`, `${name}\n${holdsText(H)}${extra || ''}`, [{ label: 'Cancel', value: '' }, { label: 'Open', value: 'new', primary: true }])) || '';
     const r = H.n && H.sender ? (pmeta(name).recv || {})[H.sender] : null, older = r && +r.n > +H.n ? `\n\n⚠ This is update ${H.n}, older than update ${r.n} from ${H.first || H.who}, opened on this phone${r.at ? ` (shared ${fmtTime(r.at) || dateOnly(r.at)})` : ''}. Replace would bring back the older copy.` : ''; // ((beta 7.57, no merge) an older update opened after a newer one: said before Replace)
-    const text = `${holdsText(H)}${older}\n\n${hereLine(name)}\n\nReplace: this phone’s copy is overwritten by the one in the file. Changes made on this phone that were never shared are lost.\n\nKeep both: the one in the file opens as “${bothName(name, H.first)}”, with its own copy of everything. This phone’s copy is not touched.\n\nCancel: nothing changes.${extra || ''}`;
-    return (await ask(`${name} is already on this phone`, text, [{ label: 'Cancel', value: '', row: true }, { label: 'Keep both', value: 'both', primary: true }, { label: 'Replace', value: 'replace' }])) || '';
+    const cefOnlyOk = !!(can && can.cef) && H.cef > 0 && !H.acc && !H.backup && !isAcc(name); // ((beta 7.61, G) a shared file (not your own backup) with CEF plans, the project here: its CEF plans alone can be taken
+    const text = `${holdsText(H)}${older}\n\n${hereLine(name)}\n\nReplace: this phone’s copy is overwritten by the one in the file. Changes made on this phone that were never shared are lost.\n\nKeep both: the one in the file opens as “${bothName(name, H.first)}”, with its own copy of everything. This phone’s copy is not touched.${cefOnlyOk ? `\n\nTake its CEF plans only: this phone’s CEF plans are replaced by the file’s ${pl1(H.cef, 'CEF plan')}, whole (none of this phone’s is kept beside them). The survey, the route, the photos, the Drawing and the splicing details on this phone stay as they are.` : ''}\n\nCancel: nothing changes.${extra || ''}`;
+    const B = [{ label: 'Cancel', value: '', row: true }, { label: 'Keep both', value: 'both', primary: true }, { label: 'Replace', value: 'replace' }]; if (cefOnlyOk) B.push({ label: 'Take its CEF plans only', value: 'cef', full: true }); // ((beta 7.61, G) after Replace
+    return (await ask(`${name} is already on this phone`, text, B)) || '';
   }
   /** What was opened, said after (mode: how; name: as it is called now). */
-  const openedSay = (mode, name, H) => `${mode === 'replace' ? `“${name}” replaced with the one ${H.backup ? 'from your backup' : `from ${H.first}`}` : `“${name}” opened`}${H.n ? ` (update ${H.n})` : ''}: ${holdsLine(H)}`;
+  const openedSay = (mode, name, H) => (mode === 'cef' ? cefOnlySay(H) : `${mode === 'replace' ? `“${name}” replaced with the one ${H.backup ? 'from your backup' : `from ${H.first}`}` : `“${name}” opened`}${H.n ? ` (update ${H.n})` : ''}: ${holdsLine(H)}`);
+  /** (beta 7.61, G) Said after "Take its CEF plans only". */
+  const cefOnlySay = (H) => `Took ${pl1(H.cef, 'CEF plan')} from ${H.backup ? 'your backup' : `${H.first}'s file`}. Survey and splicing kept.`;
+  const openedLog = (mode) => (mode === 'replace' ? 'replaced' : mode === 'both' ? 'kept beside' : mode === 'cef' ? 'CEF plans taken' : 'opened');
   /** Opens a file of projects (from bundleZip: Share, Share several projects): what each holds first, then Open, or Replace / Keep both / Cancel. */
   async function openBundle(z, f) {
     const b = JSON.parse(new TextDecoder().decode(await z.get('bundle.json')));
@@ -16078,30 +16395,30 @@
       return;
     }
     const warn = other ? `\n\n⚠ This file is from ${from.company}, not from your company (${mine}).` : '', picks = new Map();
-    if (L.length === 1) { const pick = await openAsk(L[0].name, L[0].H, warn); if (!pick) return; picks.set(L[0], pick); }
+    if (L.length === 1) { const pick = await openAsk(L[0].name, L[0].H, warn, { cef: true }); if (!pick) return; picks.set(L[0], pick); }
     else {
       const clash = L.filter((x) => allProjects().includes(x.name));
       const lines = L.slice(0, 8).map((x) => `• ${x.name} · ${holdsLine(x.H)}`).join('\n') + (L.length > 8 ? `\n• and ${L.length - 8} more` : '');
       const text = `${L.length} projects from ${who}${from.company ? ` · ${from.company}` : ''}, shared ${fmtTime(b.exported) || dateOnly(b.exported)}${fileApp(from) ? ` · made with G-eSAA ${fileApp(from)}` : ''}:\n${lines}`
         + (clash.length ? `\n\n${clash.length} of them ${clash.length === 1 ? 'is' : 'are'} already on this phone: you are asked about ${clash.length === 1 ? 'it' : 'each'} next (Replace, Keep both or Cancel). Nothing changes before you have answered.` : '') + warn;
       if (!(await ask(`Projects from ${who}`, text, [{ label: 'Cancel', value: false }, { label: `Open the ${L.length} projects`, value: true, primary: true }]))) return;
-      for (const x of L) { const pick = clash.includes(x) ? await openAsk(x.name, x.H, '') : 'new'; if (!pick) return; picks.set(x, pick); }
+      for (const x of L) { const pick = clash.includes(x) ? await openAsk(x.name, x.H, '', { cef: true }) : 'new'; if (!pick) return; picks.set(x, pick); }
     }
     if (other && !(await ask('Another company’s projects', `Open projects of ${from.company} on your phone? Only do this if you are allowed to keep them.`, [{ label: 'Cancel', value: false }, { label: 'Open anyway', value: true, primary: true }]))) return;
     if (f && sharedDefer(f)) return;
     await closeAll(); // (no screen of a project that is about to be replaced stays open)
-    let n = 0, recs = 0, last = ''; const cnt = { replace: 0, both: 0, new: 0 };
+    let n = 0, recs = 0, last = ''; const cnt = { replace: 0, both: 0, new: 0, cef: 0 };
     try {
       for (const x of L) {
         busy(`Opening ${x.name}…`, n / L.length);
-        const mode = picks.get(x), o = { quiet: true, mode, who: first, shared: true, ...(U ? { update: { n: U.n, full: true, sender: String(U.sender || ''), from: who, at: b.exported || '' } } : {}) };
+        const mode = picks.get(x), o = { quiet: true, mode, who: first, shared: true, said: x.H, ...(U ? { update: { n: U.n, full: true, sender: String(U.sender || ''), from: who, at: b.exported || '' } } : {}) };
         last = (await restoreMeta(z, x.meta, '', o)) || x.name; n++; recs += x.meta.points.length; cnt[mode]++;
       }
     } finally { busy(false); }
-    LOG.info('bundle.open', { projects: n, records: recs, other, replaced: cnt.replace, both: cnt.both, ...(U ? { update: U.n } : {}) });
+    LOG.info('bundle.open', { projects: n, records: recs, other, replaced: cnt.replace, both: cnt.both, ...(cnt.cef ? { cefOnly: cnt.cef } : {}), ...(U ? { update: U.n } : {}) });
     renderPoles(); fitProject();
-    if (L.length === 1) { const mode = picks.get(L[0]); toast(openedSay(mode, last, L[0].H), 6500, `Project ${mode === 'replace' ? 'replaced' : mode === 'both' ? 'kept beside' : 'opened'}: ${holdsLine(L[0].H)}`); }
-    else toast(`${n} projects opened · ${recs} records${cnt.replace ? ` · ${cnt.replace} replaced` : ''}${cnt.both ? ` · ${cnt.both} kept beside the ones here` : ''}`, 6000);
+    if (L.length === 1) { const mode = picks.get(L[0]); toast(openedSay(mode, last, L[0].H), 6500, `Project ${openedLog(mode)}: ${holdsLine(L[0].H)}`); }
+    else toast(`${n} projects opened · ${recs} records${cnt.replace ? ` · ${cnt.replace} replaced` : ''}${cnt.both ? ` · ${cnt.both} kept beside the ones here` : ''}${cnt.cef ? ` · CEF plans only taken for ${cnt.cef}` : ''}`, 6000);
   }
   [['mSite', 'site'], ['mContractor', 'contractor'], ['mGlobe', 'globeRep'], ['mDate', 'date'], ['curNotes', 'notes']].forEach(([id, key]) => {
     $(id).addEventListener('change', () => { if (key === 'notes') notesMove(S.project, true); const m = { ...pmeta() }; m[key] = $(id).value.trim(); S.meta = S.meta || {}; S.meta[S.project] = m; persist(); }); // ((beta 7.16, Fixes) the remarks: the Drawing's notes (drwNotes) as they are)
@@ -17631,6 +17948,8 @@
   }
   $('doKmz').addEventListener('click', () => xguard(async () => {
     await cloGate('kmz'); // ((beta 7.59) Automatic closures: the boxes the plan needs, asked first (Not now goes on)
+    await splBoqLoad(S.project); // ((beta 7.65, F-b) the cables' names with their legs, as the splicing names them
+    if (!(await cefOdfGate('kmz'))) return; // ((beta 7.61, D) an ODF record that still differs from its CEF plan: said first
     const pts = needPoints(); if (!pts) return;
     if (!(await creditGate('kmz'))) return; // v2.42.6
     offerResult(await surveyKmzBlob(pts), fileBase() + '.kmz');
@@ -17687,6 +18006,8 @@
 
   $('doDxf').addEventListener('click', () => xguard(async () => {
     await cloGate('plan'); // ((beta 7.59) Automatic closures
+    await splBoqLoad(S.project); // ((beta 7.65, F-b) the cables' names with their legs, as the splicing names them (the plan's labels, its CEF plans)
+    if (!(await cefOdfGate('plan'))) return; // ((beta 7.61, D) an ODF record that still differs from its CEF plan
     const pts = needPoints(); if (!pts) return;
     if (!(await creditGate('dxf'))) return; // v2.42.6
     if (dxfMode() === 'tpl') { await exportPlanDxf(pts); return; } // v2.30
@@ -17855,22 +18176,28 @@
         }
       } else if (T && typeof T === 'object' && T.co && normCo(String(T.co)) !== normCo((S.user && S.user.company) || '')) m.logoUse = { none: true }; // ((beta 7.57, C13) another company's plan with no logo: printed with none
       // ((beta 7.57, the Dec 14 scan, E17) the company CEF template its CEF plans were printed on: kept once by its hash, used for this project only)
-      const CT = T && typeof T === 'object' ? T.cef : null;
-      if (CT && typeof CT === 'object' && tplHashOk(CT.hash)) {
-        if (CT.hash !== await cefHashHere()) {
-          let have = await dbGet('packs', CEFS_PRE + CT.hash).catch(() => null);
-          if (!have || typeof have.text !== 'string' || !have.text) {
-            const raw = await z.get(`${pre}tpl/cef-${tplFile(CT.hash)}.dxf`), text = raw ? new TextDecoder().decode(raw) : '';
-            if (text && strHash(text) === CT.hash) { have = { k: CEFS_PRE + CT.hash, text, name: String(CT.name || 'CEF template.dxf').slice(0, 80), look: await tplLookOfText(text).catch(() => null), at: new Date().toISOString() }; await dbPut('packs', have); }
-            else { have = null; LOG.warn('tpl.share.take', { cef: true, why: text ? 'not the template named' : 'not in the file' }); }
-          }
-          if (have) { m.cefTplUse = { hash: CT.hash, name: String(CT.name || have.name || 'CEF template.dxf').slice(0, 80), ...(CT.client ? { client: String(CT.client).slice(0, 80) } : {}), ...(who ? { from: String(who).slice(0, 80) } : {}), at: new Date().toISOString() }; out.cef = true; }
-        }
-      } else if (T && typeof T === 'object' && T.co && normCo(String(T.co)) !== normCo((S.user && S.user.company) || '')) m.cefTplUse = { generic: true }; // (another company's CEF plans on the generic template: printed on it here too)
+      { const u = await cefTplIn(z, pre, T, who); if (u) { m.cefTplUse = u; if (!u.generic) out.cef = true; } } // ((beta 7.61, G) its own function: cefTplOnly takes it alone
     } catch (e) { LOG.warn('tpl.share.take', errInfo(e)); }
     S.meta[proj] = m; persist(); await tplSweep();
     if (out.tpl || out.logo || out.cef) LOG.info('tpl.share.kept', out);
     return out;
+  }
+  /** (beta 7.57, E17; its own function in beta 7.61, G) The CEF template a file's CEF plans were printed on: what the project's cefTplUse becomes
+      ({ hash, name, … } kept once by its hash; { generic: true }: another company's plans on the generic template), null: none (this phone's). */
+  async function cefTplIn(z, pre, T, who) {
+    const CT = T && typeof T === 'object' ? T.cef : null;
+    if (CT && typeof CT === 'object' && tplHashOk(CT.hash)) {
+      if (CT.hash === await cefHashHere()) return null;
+      let have = await dbGet('packs', CEFS_PRE + CT.hash).catch(() => null);
+      if (!have || typeof have.text !== 'string' || !have.text) {
+        const raw = await z.get(`${pre}tpl/cef-${tplFile(CT.hash)}.dxf`), text = raw ? new TextDecoder().decode(raw) : '';
+        if (text && strHash(text) === CT.hash) { have = { k: CEFS_PRE + CT.hash, text, name: String(CT.name || 'CEF template.dxf').slice(0, 80), look: await tplLookOfText(text).catch(() => null), at: new Date().toISOString() }; await dbPut('packs', have); }
+        else { have = null; LOG.warn('tpl.share.take', { cef: true, why: text ? 'not the template named' : 'not in the file' }); }
+      }
+      return have ? { hash: CT.hash, name: String(CT.name || have.name || 'CEF template.dxf').slice(0, 80), ...(CT.client ? { client: String(CT.client).slice(0, 80) } : {}), ...(who ? { from: String(who).slice(0, 80) } : {}), at: new Date().toISOString() } : null;
+    }
+    if (T && typeof T === 'object' && T.co && normCo(String(T.co)) !== normCo((S.user && S.user.company) || '')) return { generic: true }; // (another company's CEF plans on the generic template: printed on it here too)
+    return null;
   }
   /** The templates and logos that came with projects and that no project uses any more: taken off the phone. */
   async function tplSweep() {
@@ -18230,7 +18557,7 @@
   SIG_IDS.forEach(([id]) => { const el = $(id); if (el) el.addEventListener('change', () => renderSig()); });
   SIG_CEF.forEach(([id, k]) => { const el = $(id); if (!el) return; el.addEventListener('input', () => { cefSetSign({ ...cefSign(), [k]: el.value }); }); el.addEventListener('change', () => { renderSig(); sigLine(); }); });
   /* v2.42.28: the DXF card's links: What to export (on the Drawing) and Plan settings */
-  $('dxfWhat').addEventListener('click', () => { const under = stack.includes('drawing'); closeSheet().then(async () => { if (!under) { if (!drawOn()) { toast('The Drawing is for As-Plan and As-Built surveys'); return; } await cloGate('drawing'); openDrawing(); } if (!$('drawing').hidden) setWhat(true, deskOn()); }); });
+  $('dxfWhat').addEventListener('click', () => { const under = stack.includes('drawing'); closeSheet().then(async () => { if (!under) { if (!drawOn()) { toast('The Drawing is for As-Plan and As-Built surveys'); return; } await cloGate('drawing'); await splBoqLoad(S.project); openDrawing(); } if (!$('drawing').hidden) setWhat(true, deskOn()); }); });
   $('dxfSetBtn').addEventListener('click', () => openStyle('basic')); // beta 6.7 (UX step 4): Look · Change › opens Plan style › Basic ((beta 7.8, Plan style cards): its cards)
   $('dxfPdf').addEventListener('change', () => setTimeout(renderDxfMarks, 0));
   /* beta 4.7: Pole labels on the plan: Standard (each pole's details and coordinates turned with the cable, as before) or Tidy (one
@@ -19735,6 +20062,7 @@
     const PB = o && (o.plan === 'b' || o.plan === 'm') ? planBIn(o.plan) : null; if (PB) { queueMicrotask(() => planBOut(PB)); pts = planBPts(pts); }
     const QC = { loops: [] }, R = routeModel(), Q = surveyQty(pts, QC), q = Object.fromEntries(Q.rows.map((r) => [r[0], r[1]]));
     const LA = autoLoops(pts, R), OWN = loopOwnMap(pts, R); // v2.42.16: the maintenance loops the app adds (As-Plan); v2.42.18: the own ones
+    (Q.cefEnt || []).forEach((id) => { if (OWN.get(id) === 'entrance') OWN.delete(id); }); // ((beta 7.63, G3-2) an entrance whose loop the CEF plan's riser loop replaced (as the quantities count it)
     const GA = gndAuto(pts, R, LA); // ((stage 36, item 135) the poles the app grounds: Plan style › Automatic grounding)
     const showCT = S.exp.dxfClampType !== false; // v2.40: the plan's options (v2.41: set on the Drawing screen)
     const PLS = plStyle(); // v2.42.21: where the clamp types go, the 12C hardware, the cable labels
@@ -20238,6 +20566,7 @@
   }, 'Photo report not made'));
   $('doCsv').addEventListener('click', () => xguard(async () => {
     await cloGate('csv'); // ((beta 7.59) Automatic closures
+    if (!(await cefOdfGate('csv'))) return; // ((beta 7.61, D) an ODF record that still differs from its CEF plan
     const pts = needPoints(); if (!pts) return;
     const names = photoNames(pts, new Set(await dbKeys('photos'))); // v2.42.4: as the Photos export names them (and none for a record without a photo)
     const NUM = poleNums(projPoints(), routeModel()); // v2.42.18: the pole numbers of the DXF (RTA)
@@ -20290,6 +20619,7 @@
   function boqGroups(pts, fill) {
     const groups = new Map(), missing = { pole: 0, ODF: 0, closure: 0 }, fb = fill || ((p) => p.boq), L0 = pts.some(isJn) ? effLinks() : null;
     const GOWN = gndOwn(); // ((stage 36, item 135) the Grounding row: an As-Plan's (an As-Built's BOQ as before)
+    const TK = fill && pts.length ? cefTakes(pts[0].project) : null, cefEnt = (p) => !!(TK && TK.ent && TK.ent.has(String(p.id))); // ((beta 7.61, E) what the sites' CEF plans take over; (beta 7.63, G3-2) their entrances: the CEF plan's riser loop in place of the route's
     const add = (item, size, forWhat, id, n) => { const k = [item, size, forWhat].join('|'), g = groups.get(k) || { item, size, forWhat, qty: 0, ids: [] }; g.qty += n || 1; if (id) g.ids.push(id); groups.set(k, g); }; // (v2.42.18: n each)
     pts.forEach((p) => {
       const el = elemOf(p), b = p.boq || {}, id = p.poleId && !DREF_RE.test(p.poleId) ? p.poleId : p.rtaName || '', stn = boqStNorm(p.status); // ((beta 7.24, RTA strategy) a proposed pole of plan (b): PP_ and its pole's ID)
@@ -20321,12 +20651,15 @@
       } else if (el === 'ODF') { if (b.odf || b.conn) add('ODF', [b.odf, b.conn].filter(Boolean).join(' '), stn, id); else missing.ODF++; }
       else if (el === 'Closure' || boxClo(p)) { if (b.clo) add('Closure', b.clo, el === 'Closure' ? stn : boqStNorm(b.cloSt) || stn, el === 'Closure' ? id : p.closureId || id); else missing.closure++; } // v2.42.17: a box's closure is new or existing of its own
       const fL = (fb(p) || {}).mloopL; // v2.42.20: a loop for each fiber there
-      if (ENTRANCE_ELS.includes(el) && Array.isArray(fL)) fL.forEach((v) => add('Maintenance loop', `${v} m`, `${el} entrance`, id));
+      if (ENTRANCE_ELS.includes(el) && cefEnt(p)) { /* (beta 7.63, G3-2) the CEF plan's riser loop, below */ }
+      else if (ENTRANCE_ELS.includes(el) && Array.isArray(fL)) fL.forEach((v) => add('Maintenance loop', `${v} m`, `${el} entrance`, id));
       else if (ENTRANCE_ELS.includes(el) && loopYes(fb(p) || {})) add('Maintenance loop', `${(fb(p) || {}).mloopM || mloopLen()} m`, `${el} entrance`, id); // v2.42.18
       if (UG_BOXES.has(el) && Array.isArray(fL)) fL.forEach((v) => add('Maintenance loop', `${v} m`, el, id));
       else if (UG_BOXES.has(el) && (fill ? (fb(p) || {}).mloopBox : true)) add('Maintenance loop', `${BOX_LOOP_M} m`, el, id); // v2.42.16: the loop each handhole, manhole and service box (on the route) has
     });
     if (fill) splBoqOf(pts).forEach((x) => add(x.item, x.size, x.forWhat, x.id, x.n)); // (stage 26) the splicing details' count: splices, terminations, patch cords (v2 work only)
+    if (TK) TK.clos.forEach((c) => (c.size ? add('Closure', c.size, c.st, c.id) : missing.closure++));
+    if (TK && TK.loops) TK.loops.forEach((l) => { if (l.len > 0) add('Maintenance loop', `${l.len} m`, `CEF riser, ${l.cable || 'cable'}`, l.site); }); // ((beta 7.63, G3-2) each site's CEF plan's loop at the riser, on its aerial cable, once // ((beta 7.61, E) a CEF plan's riser closure on a pole of its own (one on a survey pole: its record's, above)
     return { groups, missing };
   }
   const BOQ_ELEMS = (p) => ['Pole', 'ODF', 'Closure'].includes(elemOf(p)) || boxClo(p);
@@ -20339,6 +20672,7 @@
   }
   function boqTable(pts, plan) {
     const B = boqGroups(pts, boqFilled(pts)), P = plan && plan.recs.length ? boqGroups(plan.recs) : null, compare = !!P;
+    const splMiss = !!(pts.length && splBoqMiss.has(pts[0].project)); if (splMiss) toast(SPL_BOQ_MISS, 9000); // ((beta 7.61, C) said at the export, and a row of its own below
     // v2.40: an As-Plan KMZ made before v2.40 has no clamp types: they are not compared (the clamp sizes are)
     const noPlanTypes = compare && ![...P.groups.values()].some((x) => x.item === 'Pole clamp type');
     if (noPlanTypes) [...B.groups.keys()].forEach((k) => { if (B.groups.get(k).item === 'Pole clamp type') B.groups.delete(k); });
@@ -20352,6 +20686,7 @@
       return compare ? { cells: [x.item, x.size, x.forWhat, pq, bq, bq - pq, b ? b.ids.join(', ') : ''], diff: bq - pq } : { cells: [x.item, x.size, x.forWhat, bq, b.ids.join(', ')] };
     });
     const notes = [], plural = (n, w) => `${n} ${w}${n === 1 ? '' : w === 'ODF' ? 's' : 's'}`;
+    if (splMiss) notes.push({ t: SPL_BOQ_MISS, tone: 'bad' });
     if (!rows.length) notes.push({ t: 'No size recorded yet: set them in each record (Size · for the BOQ / BOM).', tone: 'info' });
     const miss = Object.entries(B.missing).filter(([, n]) => n);
     if (miss.length) notes.push({ t: `${compare ? 'Built without a size yet' : 'Without a size yet'}: ${miss.map(([k, n]) => plural(n, k)).join(', ')}`, tone: 'bad' });
@@ -20374,7 +20709,7 @@
     if (!isAcc() && svPurpose() === 'As-built') { const R0 = routeModel(), O0 = loopOwnMap(pts, R0), on = new Set(R0.spans.flatMap((sp) => [sp.ia, sp.ib])), open = pts.filter((p) => on.has(p.id) && elemOf(p) === 'Pole' && !(p.boq && p.boq.mloop) && !O0.has(p.id)); // v2.42.16
       if (open.length) notes.push({ t: `Maintenance loop not answered (MLoop or No loop): ${open.length} \u2014 ${open.slice(0, 60).map((r) => r.poleId || elemOf(r)).join(', ')}${open.length > 60 ? ' \u2026' : ''}`, tone: 'bad', pdf: `Maintenance loop not answered: ${open.length}.` }); }
     notes.push({ t: 'Quantities are what was recorded in the field: one per element (a clamp size counts the poles that need it; a pole clamp type counts each type a pole needs, the record\'s or, left blank, the ones the plan picks). Add spares and allowances per your design standard.', tone: 'info', pdf: false });
-    return { compare, head, rows, notes, title: svPurpose() === 'As-built' ? (compare ? 'BOQ / BOM \u2014 As-Built against the As-Plan' : 'BOQ / BOM \u2014 As-Built') : 'BOQ / BOM \u2014 As-Plan' };
+    return { compare, head, rows, notes, splMiss, title: svPurpose() === 'As-built' ? (compare ? 'BOQ / BOM \u2014 As-Built against the As-Plan' : 'BOQ / BOM \u2014 As-Built') : 'BOQ / BOM \u2014 As-Plan' };
   }
   /** v2.29: the survey quantities the BOQ rules will use, each with a code (the BOQ template's formulas will point at these):
       span lengths by cable type and method, maintenance loops, FOC length with loops, detailed engineering (spans without
@@ -20387,34 +20722,46 @@
   const routeW = (R) => { let total = 0, cable = 0, allow = 0; const by = {}; (R.spans || []).forEach((sp) => { const L = spanW(sp), rs = sp.runs || [sp.cable]; total += L; cable += L * rs.length; allow += allowSp(sp) * rs.length; rs.forEach((k) => { by[k] = (by[k] || 0) + L; }); }); return { total, cable, by, allow }; }; // ((beta 7.16, Span allowance) each span's own: allowSp)
   const fibWA = (f, R, withA) => { const m = new Map((R.spans || []).map((sp) => [[sp.ia, sp.ib].map(String).sort().join('|'), sp])); let t = 0, a = 0, miss = false; (f.path || []).forEach((id, i) => { if (!i) return; const k = [f.path[i - 1], id].map(String).sort().join('|'); if (m.has(k)) { const sp = m.get(k); t += spanW(sp); if (withA) a += allowSp(sp); } else miss = true; }); if (miss && !t) { t = Math.round(+f.len || 0); a = withA ? allowSp({ len: t }) : 0; } return [t, a]; }; // ((beta 7.16, Span allowance) withA: its spans' own allowances)
   const fibW = (f, R) => fibWA(f, R, false)[0];
+  const RW0 = (R) => routeW(R).total; // ((beta 7.61, E) all the route's spans, before a CEF plan's UG cable takes the riser's stretch)
   function surveyQty(pts, col) { // (beta 6.0: col.loops: each counted loop [point id, cable, length], for the BOQ table of each GEO sheet)
     const rp = pts.filter((p) => ROUTE_ELS.includes(elemOf(p))), R = fibAnnotate(C.analyzeRoute(rp, effLinks(), { maxSpan: pol().maxSpan || 200, angleDeg: pol().angleDeg || 15 }), rp); // v2.42.20: + the fibers
     const rows = [], add = (code, qty, unit, desc) => rows.push([code, qty, unit, desc]), r1 = (v) => Math.round(v * 10) / 10, isNew = (p) => ['Proposed', 'New'].includes(p.status);
     const keys = [...Object.keys(CAB), ''], lenBy = {}, polesBy = {}, loopsBy = {}, ml = mloopLen(), pct = allowPct(), allowBy = {}; // (2.45.1 / beta 6.9: pct, allowBy: the span length allowance)
     const PO = alPO(R), AL = PO ? pct : alAny(R.spans), PW = PO ? `${pct} %` : alTxt(R.spans), nOwn = R.spans.filter((sp) => alNorm(sp.al)).length; // ((beta 7.16, Span allowance) in % with no span of its own: as before; else in metres a span, and the spans with their own)
     keys.forEach((k) => { lenBy[k] = 0; polesBy[k] = new Set(); loopsBy[k] = 0; allowBy[k] = 0; });
+    const TK = pts.length ? cefTakes(pts[0].project) : null, RL = TK && TK.spans.size ? { ...R, spans: R.spans.flatMap((sp) => { const k = [sp.ia, sp.ib].map(String).sort().join('|'); if (!TK.spans.has(k)) return [sp]; const v = TK.spans.get(k); return v > 0 ? [{ ...sp, len: v }] : []; }) } : R; // ((beta 7.61, E) the lengths without the spans a CEF plan's UG cable replaces (the riser to the site); the loops as they are
     const jnIds = new Set(pts.filter(isJn).map((p) => p.id)); // (beta 6.9: a pull-off or cross-over is not a pole on the cable)
-    R.spans.forEach((sp) => (sp.runs || [sp.cable]).forEach((k) => { lenBy[k] += spanW(sp); allowBy[k] = (allowBy[k] || 0) + allowSp(sp); if (!jnIds.has(sp.ia)) polesBy[k].add(sp.ia); if (!jnIds.has(sp.ib)) polesBy[k].add(sp.ib); })); // v2.42.18: each run (beta 6.6: as the plan writes it)
-    const RW = routeW(R); // beta 6.6
+    RL.spans.forEach((sp) => (sp.runs || [sp.cable]).forEach((k) => { lenBy[k] += spanW(sp); allowBy[k] = (allowBy[k] || 0) + allowSp(sp); if (!jnIds.has(sp.ia)) polesBy[k].add(sp.ia); if (!jnIds.has(sp.ib)) polesBy[k].add(sp.ib); })); // v2.42.18: each run (beta 6.6: as the plan writes it)
+    const RW = routeW(RL); // beta 6.6
     const cabAt = (id) => { const sp = R.spans.find((x) => x.ia === id || x.ib === id); return sp ? sp.cable : null; };
     let loops = 0, loopsOff = 0, loopM = 0, nBox = 0; const loopMBy = {}; keys.forEach((k) => { loopMBy[k] = 0; });
     // v2.42.16: the loops on poles (the surveyor's, as the plan draws them, and the ones the app adds in an As-Plan) and the one each
     // handhole, manhole and service box on the route has (BOX_LOOP_M), each on its cable
     const LA = autoLoops(pts, R), OWN = loopOwnMap(pts, R), LM = loopManSet(pts, R, OWN), onR = new Set(R.spans.flatMap((sp) => [sp.ia, sp.ib])); // v2.42.18: + NAPs, LCPs, pins, entrances
+    const entOff = (id) => !!(TK && TK.ent && TK.ent.has(String(id))), cefEnt = new Set(); // ((beta 7.63, G3-2) a site whose CEF plan takes over its cable: the CEF plan's riser loop, not the route's at the entrance
+    const fibOf = (id) => { const E = LA.fib && LA.fib.list.get(id); if (!E || !entOff(id)) return E; const E2 = E.filter((e) => e.why !== 'entrance'); if (E2.length < E.length) cefEnt.add(id); return E2; };
     pts.forEach((p) => {
-      const E = LA.fib && LA.fib.list.get(p.id); // v2.42.20: a point on a fiber: a loop for each fiber there
+      const E = fibOf(p.id); // v2.42.20: a point on a fiber: a loop for each fiber there
       if (E) { E.forEach((e) => { loops++; if (e.why === 'box') nBox++; loopsBy[e.cab] = (loopsBy[e.cab] || 0) + 1; loopMBy[e.cab] = (loopMBy[e.cab] || 0) + e.len; loopM += e.len; if (col) col.loops.push([p.id, e.cab, e.len]); }); return; }
       const box = UG_BOXES.has(elemOf(p)) && onR.has(p.id); if (!box && !LM.has(p.id) && !LA.has(p.id)) return;
+      if (!box && !LA.has(p.id) && OWN.get(p.id) === 'entrance' && entOff(p.id)) { cefEnt.add(p.id); return; } // ((beta 7.63, G3-2))
       loops++; if (box) nBox++; const c = LA.has(p.id) ? LA.get(p.id) : cabAt(p.id), m = box ? BOX_LOOP_M : loopLenAt(p, R, LA, OWN.get(p.id)); // v2.42.18: its own length
       if (c == null) loopsOff++; else { loopsBy[c]++; loopMBy[c] += m; loopM += m; if (col) col.loops.push([p.id, c, m]); }
     });
     const tag = (k) => (k ? k : 'NOTSET'), nm = (k) => (k ? CAB[k].label : 'cable not set');
-    add('SPAN_TOTAL', r1(RW.total), 'm', `All spans (${R.spans.length}), straight pole-to-pole lengths, ${AL ? `each measured, in whole metres (the plan writes each with its ${PW} span length allowance: SPAN_… + ALLOW_…)` : 'each as the plan writes it (whole metres)'}`); // (beta 7.5 / 2.45.7: the plan's span lengths have the allowance)
-    const xr = R.spans.filter((sp) => (sp.runs || []).length > 1); // v2.42.18: spans with more than one run
+    add('SPAN_TOTAL', r1(RW.total), 'm', `All spans (${RL.spans.length}), straight pole-to-pole lengths, ${AL ? `each measured, in whole metres (the plan writes each with its ${PW} span length allowance: SPAN_… + ALLOW_…)` : 'each as the plan writes it (whole metres)'}`); // (beta 7.5 / 2.45.7: the plan's span lengths have the allowance)
+    const xr = RL.spans.filter((sp) => (sp.runs || []).length > 1); // v2.42.18: spans with more than one run
     if (xr.length) { add('RUNS_EXTRA', xr.reduce((t, sp) => t + sp.runs.length - 1, 0), 'each', `Other runs (run 2, run 3…) on ${xr.length} span${xr.length === 1 ? '' : 's'}`); add('RUNS_EXTRA_M', r1(RW.cable - RW.total), 'm', 'Length of the other runs (in SPAN_<cable>, FOC_<cable>, FOC_TOTAL and DE)'); }
     keys.forEach((k) => { if (lenBy[k] || k) add(`SPAN_${tag(k)}`, r1(lenBy[k]), 'm', `Spans with ${nm(k)}`); });
     add('SPAN_AE', r1(keys.filter((k) => k && CAB[k].method === 'AE').reduce((t, k) => t + lenBy[k], 0)), 'm', 'Aerial (AE) spans');
     add('SPAN_UG', r1(keys.filter((k) => k && CAB[k].method === 'UG').reduce((t, k) => t + lenBy[k], 0)), 'm', 'Underground (UG) spans');
+    if (TK && TK.ug.length) { // ((beta 7.61, E) the sites' CEF plans: their UG cable from the riser to the ODF, once, with the CEF's length
+      add('CEF_UG', r1(TK.ug.reduce((t, u) => t + u.len, 0)), 'm', `UG cable from the riser pole to the ODF, from the sites' CEF plans (their length): ${TK.ug.map((u) => `${u.site} ${u.cable || 'cable'} ${u.len} m`).join('; ')}`);
+      const off = r1(RW0(R) - RW.total); if (off > 0) add('CEF_AE_OFF', off, 'm', 'Route spans from the riser pole to the site left out of SPAN_…, FOC_…, DE and FIBER_… above: the CEF plan\'s UG cable (CEF_UG) takes that stretch');
+    }
+    if (TK && TK.loops && TK.loops.length) { // ((beta 7.63, G3-2) the owner: "B. Count the CEF plan's loop": each site's CEF plan's loop at the riser, on its aerial cable, once; the route's loop at that site's entrance left out of MLOOP_…, FOC_… and FIBER_…
+      add('CEF_AE_LOOP', r1(TK.loops.reduce((t, l) => t + l.len, 0)), 'm', `Maintenance loop at the riser on the CEF plan's aerial cable, from the sites' CEF plans (each once; in place of the route's loop at the site's entrance, left out of MLOOP_…, FOC_… and FIBER_… above): ${TK.loops.map((l) => (l.len > 0 ? `${l.site} ${l.cable || 'cable'} ${l.len} m` : `${l.site} none`)).join('; ')}`);
+    }
     if (AL) { // 2.45.1 / beta 6.9: the span length allowance (Plan style › Cables), in the FOC lengths below (0 %: no rows, as before)
       if (allowMode() === 'm') add('ALLOW_M', allowMet(), 'm', `Span length allowance (Plan style › Cables): extra cable on each span for sag and wastage, ${allowMet()} m on each span, each run. In FOC_<cable>, FOC_TOTAL, DE and FIBER_<n> and in the span lengths written on the plan; not in SPAN_…`); // ((beta 7.16, Span allowance) in metres a span)
       else add('ALLOW_PCT', pct, '%', `Span length allowance (Plan style › Cables): extra cable on each span for sag and wastage, each span's in whole metres (its measured length in whole metres × ${pct} %, rounded), each run. In FOC_<cable>, FOC_TOTAL, DE and FIBER_<n> and in the span lengths written on the plan (beta 7.5 / 2.45.7); not in SPAN_…`);
@@ -20428,7 +20775,7 @@
     add('MLOOP_BOX_LEN', BOX_LOOP_M, 'm', 'Maintenance loop length at a handhole, manhole or service box (each has one)'); // v2.42.16
     add('MLOOP_COUNT', loops, 'each', `Maintenance loops${loopsOff ? ` (${loopsOff} not on the route)` : ''}${nAutoOf(LA) ? `, ${nAutoOf(LA)} added by the app` : ''}${LA.fib ? ', one for each fiber at a point' : ''}${nBox ? `, ${nBox} at handholes, manholes and service boxes` : ''}`);
     add('MLOOP_BOX', nBox, 'each', `Handholes, manholes and service boxes on the route: a ${BOX_LOOP_M} m loop each`); // v2.42.16
-    add('MLOOP_OWN', pts.filter((p) => onR.has(p.id) && OWN.has(p.id)).length, 'each', 'Points on the route with their own loop (a NAP, an LCP, a hybrid closure, a dummy NAP or a riser on the pole; a site, ODF or ODC entrance): in MLOOP_COUNT'); // v2.42.17
+    add('MLOOP_OWN', pts.filter((p) => onR.has(p.id) && OWN.has(p.id) && !(OWN.get(p.id) === 'entrance' && cefEnt.has(p.id))).length, 'each', 'Points on the route with their own loop (a NAP, an LCP, a hybrid closure, a dummy NAP or a riser on the pole; a site, ODF or ODC entrance): in MLOOP_COUNT'); // v2.42.17
     if (svPurpose() === 'As-plan') add('MLOOP_AUTO', nAutoOf(LA), 'each', `Maintenance loops added by the app where the survey had none: ${loopRule}`); // v2.42.16
     if (svPurpose() === 'As-built') { const need = new Set(R.spans.flatMap((sp) => [sp.ia, sp.ib])), open = pts.filter((p) => need.has(p.id) && elemOf(p) === 'Pole' && !(p.boq && p.boq.mloop) && !OWN.has(p.id)).length; add('MLOOP_UNANSWERED', open, 'each', 'Poles on the route whose maintenance loop was not answered (MLoop or No loop): check them'); }
     keys.forEach((k) => { if (k || loopsBy[k]) add(`MLOOP_${tag(k)}`, loopsBy[k], 'each', `Maintenance loops on ${nm(k)}`); });
@@ -20437,8 +20784,9 @@
     add('DE', r1(RW.cable + RW.allow), 'cable-m', `Detailed engineering: FOC length without the maintenance loops (each run)${AL ? `: spans + span length allowance (${PW})` : ''}`);
     if (R.fib && R.fib.planned.length) { // v2.42.20: each fiber, its spans and its loops
       add('FIBERS', R.fib.planned.length, 'each', 'Fibers (new cable), each from its start to its end; existing cables drawn on the plan are not counted');
-      R.fib.planned.forEach((f) => { const lm = LA.fib ? [...LA.fib.list.values()].flat().filter((e) => e.n === f.n).reduce((t, e) => t + e.len, 0) : 0, a = fibEnd(f, 'from', R.fib.by), b = fibEnd(f, 'to', R.fib.by), [fw, fa] = fibWA(f, R, true); // (2.45.1 / beta 6.9: + its spans' allowance) ((beta 7.16, Span allowance) each its own)
-        add(`FIBER_${f.n}`, r1(fw + fa + lm), 'm', `Fiber ${f.n} · ${CAB[f.cab] ? CAB[f.cab].label : 'cable not set'} · ${a.ref || a.kind} → ${b.ref || b.kind}: spans ${r1(fw)} m + ${AL ? `allowance ${r1(fa)} m + ` : ''}loops ${r1(lm)} m`); });
+      R.fib.planned.forEach((f) => { const lm = LA.fib ? [...LA.fib.list.keys()].flatMap((id) => fibOf(id) || []).filter((e) => e.n === f.n).reduce((t, e) => t + e.len, 0) : 0, a = fibEnd(f, 'from', R.fib.by), b = fibEnd(f, 'to', R.fib.by), [fw, fa] = fibWA(f, RL, true); // (2.45.1 / beta 6.9: + its spans' allowance) ((beta 7.16, Span allowance) each its own)
+        add(`FIBER_${f.n}`, r1(fw + fa + lm), 'm', `Fiber ${f.n} · ${CAB[f.cab] ? CAB[f.cab].label : 'cable not set'} · ${a.ref || a.kind} → ${b.ref || b.kind}: spans ${r1(fw)} m + ${AL ? `allowance ${r1(fa)} m + ` : ''}loops ${r1(lm)} m`);
+        if (cabNameOf(f)) rows[rows.length - 1].push(cabNameOf(f)); }); // ((beta 7.61, F) its cable ID: the sheet's Cable ID column; (beta 7.65, F-b) with its leg)
     }
     keys.forEach((k) => { if (k || polesBy[k].size) add(`POLES_${tag(k)}`, polesBy[k].size, 'each', `Route points (poles, handholes, ODF…) on ${nm(k)} spans`); });
     add('SPANS_LONG', R.long, 'each', `Spans longer than ${pol().maxSpan || 200} m`);
@@ -20476,15 +20824,15 @@
     add('NAP_NEW', naps.filter(isNew).length + boxes.filter((x) => x.st === 'New').length, 'each', 'Proposed / new NAPs (dummy NAPs and LCPs included)'); add('NAP_EXISTING', naps.filter((p) => !isNew(p)).length + boxes.filter((x) => x.st === 'Existing').length, 'each', 'Existing NAPs');
     const reg = pmeta().region, sug = regionSuggest();
     add('REGION', reg ? REGION_BY[reg][1] : '', '', reg ? regionLabel(reg) : `Not set${sug ? ` (GPS suggests ${regionLabel(sug)})` : ''}: Project details → Region`);
-    return { rows, route: R, lenBy, loops, ml };
+    return { rows, route: R, lenBy, loops, ml, cefEnt }; // (cefEnt: the entrances whose route loop a CEF plan's riser loop replaced, beta 7.63, G3-2)
   }
   function qtySheet(pts, st) {
     const Q = surveyQty(pts), rows = [[{ v: `SURVEY QUANTITIES — ${S.project}`, s: st.title }], [{ v: 'The figures the BOQ / BOM rules use (rules to come). Each has a code for the formulas.', s: st.info }], [],
-      ['Code', 'Quantity', 'Unit', 'What it counts'].map((v) => ({ v, s: st.header }))];
-    Q.rows.forEach(([c, q, u, d]) => rows.push([{ v: c, s: st.label }, typeof q === 'number' ? { v: q, s: st.center } : q, u, d]));
+      ['Code', 'Quantity', 'Unit', 'What it counts', 'Cable ID'].map((v) => ({ v, s: st.header }))]; // ((beta 7.61, F) a cable's ID on its FIBER_<n> row, blank for the others)
+    Q.rows.forEach(([c, q, u, d, cid]) => rows.push([{ v: c, s: st.label }, typeof q === 'number' ? { v: q, s: st.center } : q, u, d, cid || '']));
     const pct = allowPct(), PO = alPO(Q.route), AL = PO ? pct : alAny(Q.route.spans), PW = PO ? `${pct} %` : alTxt(Q.route.spans); // (2.45.1 / beta 6.9: the note says the allowance; the same rows at 0 %) ((beta 7.16, Span allowance) as set: in % or metres, a span's own)
     rows.push([], [{ v: `Span lengths are straight lines between the pins (no sag). Cable type and method come from each span (route builder); loops from each pole record (MLoop).${AL ? ` FOC lengths (FOC_…, FOC_TOTAL, DE, FIBER_…) add the span length allowance (ALLOW_…: ${PW}, Plan style › Cables) for sag and wastage. The plan writes each span's length with it (SPAN_… + ALLOW_…), so DE is the plan's span lengths added, each run.` : ''}`, s: st.info }]);
-    return { name: 'Survey quantities', cols: [24, 12, 10, 70], rows, freezeRow: 4 };
+    return { name: 'Survey quantities', cols: [24, 12, 10, 70, 14], rows, freezeRow: 4 };
   }
   function boqSheet(pts, st, plan) {
     const T = boqTable(pts, plan), rows = [T.head.map((v) => ({ v, s: st.header }))];
@@ -20494,6 +20842,7 @@
   }
   async function exportBoq() {
     if (projPoints().length) await cloGate('boq'); // ((beta 7.59) Automatic closures
+    if (projPoints().length && !(await cefOdfGate('boq'))) return; // ((beta 7.61, D) an ODF record that still differs from its CEF plan
     const pts = projPoints(); if (!pts.length) { toast('Nothing recorded in this project yet'); return; }
     const R = window.PoleReports, st = R.STYLES, plan = await planFor(); await splBoqLoad(S.project); // (stage 26: the splicing group)
     if (rhCfg()) { rhBoq(pts, R, st); return; } // ((beta 7.24, RTA strategy) three BOQs: the RTA plan's, the proposed poles plan's, all items)
@@ -20572,7 +20921,7 @@
   function kmzFibers() {
     const R = routeModel(); if (!R.fib) return []; const all = fibers(), by = R.fib.by;
     return R.fib.list.filter((f) => f.path.length > 1).map((f) => { const a = fibEnd(f, 'from', by), b = fibEnd(f, 'to', by);
-      return { n: f.n, side: fibSide(f, all, by), cable: f.cab || '', ex: !!f.ex, cores: f.ex ? exCores(f) : null, len: f.len, /* v2.42.21 */ color: fibColor(f), from: `${a.kind === 'Pole' ? '' : `${a.kind} `}${a.ref}`, to: `${b.kind === 'Pole' ? '' : `${b.kind} `}${b.ref}`, pts: f.path.map((id) => by.get(id)).map((p) => ({ lat: p.lat, lon: p.lon, poleId: p.poleId || '' })) }; });
+      return { n: f.n, side: fibSide(f, all, by), cable: f.cab || '', ex: !!f.ex, cores: f.ex ? exCores(f) : null, len: f.len, ...(cabNameOf(f) ? { cid: cabNameOf(f) } : {}), /* (beta 7.61, F) its cable ID; ((beta 7.65, F-b) with its leg, as the splicing names it) */ /* v2.42.21 */ color: fibColor(f), from: `${a.kind === 'Pole' ? '' : `${a.kind} `}${a.ref}`, to: `${b.kind === 'Pole' ? '' : `${b.kind} `}${b.ref}`, pts: f.path.map((id) => by.get(id)).map((p) => ({ lat: p.lat, lon: p.lon, poleId: p.poleId || '' })) }; });
   }
   /* ---- labeled photos for training a recognition model ---- */
   let dsScope = 'project';
@@ -20781,8 +21130,8 @@
       if (meta.update && meta.update.full === false) { await ask('Only the changes', `This file holds only the changes of “${name}”, not the project. Changes are no longer added to a project on this phone. Ask the sender to share the whole project (Projects → Share), then open that file.`, [{ label: 'Close', value: false, primary: true }]); return null; }
       const backup = !!o.backup || fileMine(by) || !by.name, first = backup ? 'your backup' : String(by.name).trim().split(/\s+/)[0].slice(0, 30);
       const H = fileHolds(meta, { who: by.name || 'a colleague', first, company: by.company || '', at: meta.exported || by.at || '', by, n: 0, backup, tplHere: await tplHashHere(), cefHere: await cefHashHere(), has: (pid) => z.has(`${pre}photos/${pid}.jpg`) || z.has(`${pre}thumbs/${pid}.jpg`) });
-      const pick = name ? await openAsk(name, H, o.note ? `\n\n${o.note}` : '') : 'new'; if (!pick) return null;
-      if (pick === 'replace') await closeAll(); // (no screen of the project that is about to be replaced stays open)
+      const pick = name ? await openAsk(name, H, o.note ? `\n\n${o.note}` : '', { cef: true }) : 'new'; if (!pick) return null;
+      if (pick === 'replace' || pick === 'cef') await closeAll(); // (no screen of the project that is about to be replaced stays open)
       o.mode = pick; o.who = first; o.said = H; busy('Reading file…');
     }
     return restoreMeta(z, meta, pre, o);
@@ -20817,6 +21166,7 @@
       name was merged: the newer record won, deletions carried over, the Drawing's edits, the splicing details and the CEF plans joined item by item). */
   async function restoreMeta(z, meta, pre, o) {
     const mode = o.mode || 'new';
+    if (mode === 'cef') return cefOnly(z, meta, pre, o); // ((beta 7.61, G) "Take its CEF plans only": nothing else of the file is taken
     let proj = meta.project || (meta.points[0] && meta.points[0].project), keep = null;
     if (mode === 'new' && proj && (allProjects().includes(proj) || (S.meta && S.meta[proj]))) throw new Error(`“${proj}” is already on this phone: it is opened only after you chose Replace or Keep both`); // ((beta 7.57, no merge) no path puts a file's project together with the one here: whoever calls this has asked first)
     if (proj) {
@@ -20866,8 +21216,60 @@
     }
     if (o.quiet) return proj;
     renderPoles(); fitProject(); busy(false);
-    toast(o.said ? openedSay(mode, proj, o.said) : `“${proj}” ${mode === 'replace' ? 'replaced' : 'opened'}: ${meta.points.length} records`, 6500, `Project ${mode === 'replace' ? 'replaced' : mode === 'both' ? 'kept beside' : 'opened'}: ${meta.points.length} records`);
+    toast(o.said ? openedSay(mode, proj, o.said) : `“${proj}” ${mode === 'replace' ? 'replaced' : 'opened'}: ${meta.points.length} records`, 6500, `Project ${openedLog(mode)}: ${meta.points.length} records`);
     return proj;
+  }
+
+  /* (beta 7.61, G: "Take its CEF plans only", approved by the owner (MarkT, 17 Dec 2026): the CEF is a separate part of the plan) One person draws
+     the CEF plans, another does the survey and the splicing: a shared project could only be taken whole (Replace or Keep both), so one of them
+     lost work or there were two copies. The CEF plans can now be taken alone, whole: meta.cef becomes the file's (its plans and its deletions,
+     with their photos, as a file's project takes them: cefTake), and the CEF template its plans were printed on (by its hash); nothing else of
+     the file is taken, and nothing is put together (no CEF plan of this phone stays unless it is in the file). The survey records, the route,
+     the photos, the Drawing and meta.splice2 stay as they are. The splicing points at the CEF's own parts by its plan's id (cefodf-, cefug-,
+     cefclo-<plan>): a plan with the same id keeps its answers; a new plan's site has its answers carried onto its UG cable when the page opens
+     (pipe.js cefCarry, as when a site first gains a CEF plan); a plan gone takes its closure and UG cable with it (the RUN ends at the site's
+     ODF again). The sites of plans that are new, changed or gone are kept (meta.cefSwap) and the splicing page says to check them, until
+     Checked. Fibers an export locked are in meta.splice2: still locked. Then group D's copy puts the sites' ODF records as the new plans say. */
+  /** The CEF plans of a file alone, whole, into the project of that name here (o: restoreMeta's; o.said: what the file holds). Returns the project. */
+  async function cefOnly(z, meta, pre, o) {
+    const proj = meta.project || (meta.points[0] && meta.points[0].project) || '';
+    if (!proj || !allProjects().includes(proj) || !S.meta || !S.meta[proj]) throw new Error(`“${proj}” is not on this phone: open the whole project`);
+    if (isAcc(proj)) throw new Error('An acceptance project has no CEF plans to take');
+    const fm = meta.meta || {}, was = cefPlans(proj), wasPids = cefPids(proj);
+    S.meta[proj] = { ...pmeta(proj), cef: { plans: [], gone: {} } }; // (none of this phone's kept: the file's, whole)
+    const t = {}; await cefTake(z, pre, proj, fm, t);
+    await cefSweep(wasPids, ''); // (the photos of this phone's plans that no plan uses now)
+    await cefTplOnly(z, pre, proj, meta.tpl, (o.said && !o.said.backup && o.said.who) || o.who || '');
+    const now = cefPlans(proj), flags = cefSwapFlags(proj, was, now), m = pmeta(proj);
+    if (flags.length && (m.splice2 || m.splice)) { const old = ((m.cefSwap && m.cefSwap.sites) || []).filter((x) => !flags.some((y) => y.plan === x.plan));
+      S.meta[proj] = { ...m, cefSwap: { at: new Date().toISOString(), from: String((o.said && !o.said.backup ? o.said.first : '') || '').slice(0, 40), sites: [...old, ...flags] } }; }
+    S.project = proj; persist();
+    try { await cefOdfSync(proj); } catch (e) { LOG.warn('cef.only.odf', errInfo(e)); } // (group D: the sites' ODF records as the new plans say)
+    LOG.info('cef.only', { plans: now.length, was: was.length, check: flags.length });
+    if (o.quiet) return proj;
+    renderPoles(); fitProject(); renderProjects(); busy(false);
+    toast(o.said ? cefOnlySay(o.said) : `CEF plans taken: ${now.length}. Survey and splicing kept.`, 6500, `Project CEF plans taken: ${now.length}`);
+    return proj;
+  }
+  /** The plans whose site the splicing should check after the swap: [{ plan, pin, how: 'new' | 'changed' | 'gone' }]. */
+  function cefSwapFlags(proj, was, now) {
+    const out = [], by = new Map(was.map((p) => [p.id, p])), ids = new Set(now.map((p) => p.id)), same = (a, b) => { try { return JSON.stringify(a.sk) === JSON.stringify(b.sk) && a.pin === b.pin; } catch (e) { return false; } };
+    now.forEach((p) => { const q = by.get(p.id); if (!q) out.push({ plan: p.id, pin: p.pin || '', label: cefLabel(p), how: 'new' }); else if (!same(p, q)) out.push({ plan: p.id, pin: p.pin || '', label: cefLabel(p), how: 'changed' }); });
+    was.forEach((q) => { if (!ids.has(q.id)) out.push({ plan: q.id, pin: q.pin || '', label: cefLabel(q), how: 'gone' }); });
+    return out;
+  }
+  const CEF_SWAP_HOW = { new: 'a new CEF plan: its fibers were carried onto the CEF\'s UG cable', changed: 'its CEF plan changed', gone: 'its CEF plan was removed: its riser closure and UG cable are gone' };
+  /** The splicing page's line after CEF plans were taken alone ('' : nothing to check). */
+  function cefSwapText(name) {
+    const W = pmeta(name).cefSwap; if (!W || !Array.isArray(W.sites) || !W.sites.length) return '';
+    const L = W.sites.map((x) => { const s = x.pin ? points.find((p) => String(p.id) === String(x.pin) && p.project === name) : null; return `${(s && siteNameOf(name, s)) || x.label || 'a site'} (${CEF_SWAP_HOW[x.how] || 'its CEF plan changed'})`; });
+    return `CEF plans taken from ${W.from ? `${W.from}'s file` : 'a file'}: check the splicing at ${andList(L)}.`;
+  }
+  /** Only the CEF template the file's CEF plans were printed on (by its hash), as tplTake takes it with a whole project: this project's plan template and logo as they are. */
+  async function cefTplOnly(z, pre, proj, T, who) {
+    if (!S.meta || !S.meta[proj]) return false; const m = { ...S.meta[proj] }; delete m.cefTplUse; let took = false;
+    try { const u = await cefTplIn(z, pre, T, who); if (u) { m.cefTplUse = u; took = !u.generic; } } catch (e) { LOG.warn('tpl.share.take', errInfo(e)); }
+    S.meta[proj] = m; persist(); await tplSweep(); return took;
   }
 
   /* ================= acceptance exports ================= */
@@ -21501,6 +21903,7 @@
         const dz = el.closest('details:not([open])'); if (dz) dz.open = true;
       }
       if (el.closest('#coMoreBox') && $('coMoreBox').hidden && !$('settings').hidden) coMoreSet(true); // (beta 7.59) Settings › Your company › More
+      if (el.closest('#mapbtns') && el.id !== 'mapToolsBtn' && $('mapbtns').classList.contains('shut') && !deskOn()) mapToolsSet(true); // ((beta 7.64) a step on the map buttons: the folded tools open first, on a phone)
       if (cur && tour.unfolded !== tour.i && tutUnfold(el)) tour.unfolded = tour.i; // beta 6.7: once per step (the user may fold it again)
       if (!el.getClientRects().length || el.closest('[hidden]')) continue;
       if (onTop(el)) return el;
@@ -22195,7 +22598,7 @@
     if (!ok) return;
     LOG.info('user.reset', { keyed: keyMode() });
     S.sig = { ...DEF.sig }; // v2.42.12: the title block's names go with the user
-    S.user = null; S.adminMe = null; S.companyKey = ''; S.keyCompany = ''; S.adminKey = null; S.onlineAdminKey = ''; S.listKe = null; S.cloud = null; S.inviteCo = ''; S.inviteCos = []; S.inviteCode = ''; S.joinRole = null; inviteNoKey = ''; moveFill = null; S.credit = null; persist(); // v2.42.4: + the sheet's Admin key, a move (v2.42.6: the credits shown; exports owed stay)
+    S.user = null; S.adminMe = null; S.companyKey = ''; S.keyCompany = ''; S.adminKey = null; S.onlineAdminKey = ''; S.listKe = null; S.cloud = null; S.inviteCo = ''; S.inviteCos = []; S.inviteCode = ''; S.joinRole = null; inviteNoKey = ''; moveFill = null; S.credit = null; ttKeySet(''); persist(); // (beta 7.60: the TomTom key goes too) v2.42.4: + the sheet's Admin key, a move (v2.42.6: the credits shown; exports owed stay)
     ['pfName', 'pfMobile', 'pfEmail', 'pfIdNo'].forEach((id) => { $(id).value = ''; }); keyIn = ''; renderAreaChips([], []);
     renderWho(); renderTeamInfo(); openProfile(true);
   });
@@ -22467,12 +22870,12 @@
     const row = $('askBox').querySelector('.row'); row.innerHTML = '';
     const tiles = btns.some((b) => b.tile); row.classList.toggle('tiles', tiles); $('askBox').querySelector('.panel').classList.toggle('hasx', btns.some((b) => b.x)); // beta 4.6: big icon tiles (a caption under each), a quiet ✕
     const pins = btns.some((b) => b.pin); row.classList.toggle('pins', pins); $('askBox').classList.toggle('pinask', pins); if (pins) $('askBox').querySelector('.panel').scrollTop = 0; // (beta 7.9, Add Pin) the kinds of pin, in their groups (pinAsk)
-    const stack = btns.length > 2 && !tiles && !pins && !btns.some((b) => b.row); /* ((beta 7.57) b.row: side by side, in the order given) */ row.classList.toggle('stack', stack); // v2.19: three or more choices are listed one under another, Cancel last
+    const stack = btns.length > 2 && !tiles && !pins && !btns.some((b) => b.row); /* ((beta 7.57) b.row: side by side, in the order given) */ row.classList.toggle('stack', stack); row.classList.toggle('wrap', btns.some((b) => b.full)); // v2.19: three or more choices are listed one under another, Cancel last
     const list = stack ? btns.filter((b) => b.label !== 'Cancel').concat(btns.filter((b) => b.label === 'Cancel')) : btns;
     return new Promise((res) => {
       let mine = null, gbox = null; const done = (v) => { $('askBox').hidden = true; if (askEsc === mine) askEsc = null; res(v); };
       list.forEach((b) => {
-        const el = document.createElement('button'); el.type = 'button'; el.className = `btn grow${b.primary ? ' primary' : ''}${b.danger ? ' danger' : ''}`; el.textContent = b.label; // ((beta 7.59, Recently deleted) b.danger: Delete, Remove for good)
+        const el = document.createElement('button'); el.type = 'button'; el.className = `btn grow${b.primary ? ' primary' : ''}${b.danger ? ' danger' : ''}${b.full ? ' full' : ''}`; el.textContent = b.label; // ((beta 7.61, G) b.full: a row of its own under the others // ((beta 7.59, Recently deleted) b.danger: Delete, Remove for good)
         if (b.x) { el.className = 'btn askx'; el.textContent = '✕'; el.setAttribute('aria-label', b.label); el.title = b.label; } // (beta 4.6: Later as a quiet ✕ in the corner)
         else if (b.tile) { el.className = `btn tile${b.primary ? ' primary' : ''}`; el.textContent = b.caption || b.label; el.setAttribute('aria-label', b.label); el.title = b.label; if (b.sub) { const sm = document.createElement('small'); sm.textContent = b.sub; el.appendChild(sm); } } // (a second, smaller line)
         else if (b.pin) { // (beta 7.9, Add Pin) its symbol (the app's own SVG, symSvg), its name, a small line, NEW; in its group (b.group: the first of a group)
@@ -23380,7 +23783,31 @@
       ...(Array.isArray(j.perms) ? { perms: j.perms.filter((r) => r && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(r.e || '')) && String(r.e).length <= 120).slice(0, 2000) // (beta 7.16, Permissions) the whole tab, to the admin phone
         .map((r) => ({ e: String(r.e).trim().toLowerCase(), c: s100(r.c), f: permRowClean(r.f) || {}, at: s100(r.at, 30), n: s100(r.n, 120), ...(r.b ? { b: s100(r.b, 120) } : {}) })) } : {}), // ((beta 7.24, team setup) b: who set it, admin or a coordinator)
       ...(typeof j.permsOn === 'boolean' || (j.permsOn === null && Array.isArray(j.perms)) ? { permsOn: j.permsOn } : {}), // (beta 7.16, Permissions) the sheet's Settings → User permissions (null: blank), to the admin phone
+      ...(j.tt && typeof j.tt === 'object' ? { tt: ttClean(j.tt) } : {}), // (beta 7.60, satellite close-ups) the sheet's TomTom settings (sheet v2.43.12), never the key
       ...cleanLists(j) }; // (beta 7.59, lists) the Lists tab (sheet script v2.43.10)
+  }
+  /** (beta 7.60) The sheet's TomTom settings as kept in S.cloud: no key (that is kept apart: ttKeySet). */
+  function ttClean(t) { const c = SAT ? SAT.cfgFrom(t) : {}; return { ...c, month: /^\d{4}-\d\d$/.test(String(t.month || '')) ? String(t.month) : '' }; }
+  /** (beta 7.60) The key of a read's answer: kept apart from S; none (TomTom off, an older script): taken away. */
+  function ttFromRead(j) { const t = j && j.tt; ttKeySet(t && typeof t === 'object' && t.on === true && typeof t.key === 'string' ? t.key : ''); ttRefresh(); renderTT(); }
+  /** (beta 7.60) This phone's TomTom counts not yet sent, to the sheet's Map use tab, as the credits are: one batch (S.ttSend, its id) sent until
+      the sheet confirms it (sent again with the same id: never counted twice), then taken off the counts to send. */
+  let mapUseBusy = null;
+  function flushMapUse() {
+    if (mapUseBusy || !SAT || !sheetUrl() || !S.team || !S.team.src || navigator.onLine === false || !S.user || !S.user.email) return mapUseBusy;
+    if (!S.ttSend) { const rows = SAT.useUnsent(S.ttUse); if (!rows.length) return null; S.ttSend = { id: `mu${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, rows }; persist(); }
+    mapUseBusy = (async () => {
+      const src = S.team.src, b = S.ttSend; let j = null;
+      try { j = await cloudRequest({ url: sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'mapuse', email: S.user.email, company: S.user.company || '', ckey: S.companyKey || '', key: (src && src.key) || '', id: b.id, rows: b.rows, v: APP_VER }) }); }
+      catch (e) { j = null; }
+      if (j && j.ok && j.id === b.id) {
+        S.ttUse = SAT.useSent(S.ttUse, b.rows, Date.now()); S.ttSend = null;
+        if (S.cloud && S.cloud.tt && j.month === SAT.utcMonth(Date.now())) { S.cloud.tt.monthSat = Math.max(0, +j.monthSat || 0); S.cloud.tt.monthVec = Math.max(0, +j.monthVec || 0); S.cloud.tt.month = j.month; }
+        persist(); LOG.info('sat.mapuse.sent', { rows: b.rows.length });
+      } else if (j && j.error === 'action') { S.ttSend = null; S.ttUse = SAT.useSent(S.ttUse, b.rows, Date.now()); persist(); } // (a script older than v2.43.12: nothing to send to)
+      renderTTUse();
+    })().finally(() => { mapUseBusy = null; });
+    return mapUseBusy;
   }
   let cloudBusy = null, cloudErr = '';
   /** v2.42.18: "a new Survey or PAT must use a site of the online sheet": the sheet's Settings → Site required (Yes / No), which every
@@ -23407,6 +23834,7 @@
       if (S.adminMe && S.adminMe.tok && S.adminMe.src === src.url) { u.searchParams.set('aem', S.adminMe.e); u.searchParams.set('atok', S.adminMe.tok); } // v2.42.18: the verified admin user: its row only
       if (S.cloud && S.cloud.src === src.url && S.cloud.coopsH && S.cloud.coops) u.searchParams.set('ch', S.cloud.coopsH); // beta 3.8: the coops list this phone has (sent again only when it changed)
       u.searchParams.set('ls', '1'); if (S.cloud && S.cloud.src === src.url && S.cloud.listsH && S.cloud.lists) u.searchParams.set('lh', S.cloud.listsH); // (beta 7.59, lists) the Lists tab (sheet v2.43.10; sent again only when it changed)
+      u.searchParams.set('tt', '1'); // (beta 7.60, satellite close-ups) the sheet (v2.43.12) sends its TomTom settings (the key only when TomTom is on)
       u.searchParams.set('area', '1'); // v2.27: with no region or territory ticked, the sheet (v2.27 script) sends no site
       u.searchParams.set('logoat', (S.logoInfo && S.logoInfo.at) || ''); // v2.34: the company logo comes only when it changed
       if (myRegions().length) u.searchParams.set('region', myRegions().join(',')); // v2.25: the sheet (v2.25 script) sends only these regions
@@ -23445,6 +23873,7 @@
         if (S.cloud.coopsSame && prevC && prevC.coops && prevC.coopsH === S.cloud.coopsSame) { S.cloud.coops = prevC.coops; S.cloud.coopsH = prevC.coopsH; }
         if (S.cloud.listsSame && prevC && prevC.lists && prevC.listsH === S.cloud.listsSame) { S.cloud.lists = prevC.lists; S.cloud.listsH = prevC.listsH; } delete S.cloud.listsSame; // (beta 7.59, lists) the same lists: the ones kept
         refreshTypes(); // (beta 7.59, lists) the extra pole prefixes of the Lists tab
+        try { ttFromRead(j); flushMapUse(); } catch (e) { LOG.warn('sat.sync', errInfo(e)); } // (beta 7.60, satellite close-ups) the key apart; the counts to the sheet
         delete S.cloud.coopsSame; permNote(src.url, S.cloud.perm); folderLinks(); persist(); setTimeout(() => { try { packPopSoon(); } catch (e) { /* after start */ } }, 0); // ((beta 7.16, Permissions) permNote: this user's row, kept)
         if (S.permPend && S.permPend.url === src.url && isAdmin() && S.onlineAdminKey) pushPermsToSheet(src.url, S.permPend, true).catch(() => {}); // (beta 7.16, Permissions) not written at the save: again
         permAfter(); // (beta 7.16, Permissions) what this user may do, shown anew when it changed
@@ -23860,6 +24289,8 @@
     $('npScope').textContent = role === 'plan' ? 'Your part of this site: the survey for the As-Plan.' : role === 'build' ? 'Your part of this site: As-Built, PAT, defect cleanup and FAT.' : '';
     const k = cat.value, kind = npStageCat() ? 'stage' : 'ref', acc = !!k && k !== 'survey';
     $('npStartBox').hidden = k !== 'survey';
+    { const fp = $('npFromPlan'), L = k === 'survey' && pur.value === 'As-built' ? asbPlans() : [], was = fp.value; // ((beta 7.61, H) Start from this As-Plan
+      fp.innerHTML = '<option value="">No: start empty</option>'; L.forEach((n) => fp.add(new Option(n, n))); fp.value = L.includes(was) ? was : ''; $('npFromBox').hidden = !L.length; }
     if (npFile && npFileKind !== kind) { npFile = null; $('npKmzInput').value = ''; }
     $('npKmzLbl').textContent = k === 'Cleanup' ? 'PAT KMZ' : k === 'FAT' ? 'PAT / CLEANUP KMZ' : 'KMZ REFERENCE';
     $('npKmzBtn').textContent = npFile ? `📎 ${npFile.name}` : kind === 'stage' ? 'Choose KMZ…' : 'Choose KMZ… (optional)';
@@ -23950,8 +24381,101 @@
     });
   }
   const npTypesChosen = () => [...$('npTypes').querySelectorAll('.chip')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
+  /* ((beta 7.61, H) the owner's fix list of 17 Dec 2026: "As-Built splicing starts empty and may pick different fibers than the As-Plan".
+     Until then an As-Built read its As-Plan only as a reference KMZ (planFor): nothing of the As-Plan's work was copied. A new As-Built can
+     now start from an As-Plan on this phone (New project › START FROM THIS AS-PLAN; none chosen: as before). Its starting answers, which the
+     team changes as found on site:
+     - the records, each with a new id (fromPlan: the As-Plan record's id), its IDs, element, kind, sizes and remarks; not its photos, marks or
+       GPS (the As-Built's own are taken on site); Proposed becomes New (an As-Built's statuses are New and Existing);
+     - the route and its cables (RUNs): spans, size, fibers per buffer, cable ID, with their own ids (fid), on the new record ids.
+     Every id of a copied record is swapped wherever the copy names it (asbSwap): as a whole text, or as a whole run of 6 or more letters and
+     digits inside one (a span "a|b", a piece "<fid>~<a>~<b>"). meta.fromPlan: { name: the As-Plan's, at, records }. The As-Plan is read, never
+     written.
+     - the CEF plans (meta.cef), each with its own id (so the splicing's CEF items keep their names), on the new site records; their photos
+       copied under new ids (the As-Plan keeps its own: deleting either project never takes the other's); what the CEF copied onto records
+       (meta.cefOdfSeen) and the riser closures taken off (meta.cefCloOff) with them. An As-Built with CEF plans shows them (cefOnFor).
+     - the splicing (meta.splice2; an older phone's meta.splice too): its answers on the new ids, each cable piece's fibers as the As-Plan chose
+       them (A.legs[].fix), so the As-Built takes the same fibers; not locked (A.locked false: the As-Built's own export locks them), no leg's
+       test results (the As-Built's own testing), no title block (the As-Built's own). A piece's ends may now sort the other way: the page puts
+       them back in order when it reads the work, as for Keep both (SplicePipe's endsNow). meta.fromPlan.A keeps the As-Plan's answers (and
+       .names: the names of their records), so the splicing page says what was changed as found and what no longer matches the route. */
+  const ASB_KEYS = ['cable', 'links', 'fibers', 'xc', 'xcAt', 'cef', 'cefOdfSeen', 'cefCloOff'];
+  /** The As-Plans an As-Built can start from: the surveys of this phone with records, As-Plan. */
+  const asbPlans = () => allProjects().filter((n) => !isAcc(n) && svPurpose(n) === 'As-plan' && points.some((p) => p.project === n)).sort((a, b) => a.localeCompare(b));
+  /** v with the ids of map (old → new) swapped: whole texts, keys too, and runs of 6 or more letters and digits; a number only when its whole text is an id. */
+  function asbSwap(v, map) {
+    const one = (s) => (map.has(s) ? map.get(s) : s.replace(/[A-Za-z0-9]+/g, (t) => (t.length >= 6 && map.get(t)) || t));
+    const walk = (x) => (typeof x === 'string' ? one(x) : typeof x === 'number' ? (map.has(String(x)) && String(x).length >= 6 ? map.get(String(x)) : x)
+      : Array.isArray(x) ? x.map(walk) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [one(k), walk(y)])) : x);
+    return walk(v);
+  }
+  /** What a new As-Built (name) takes from the As-Plan from: { recs, meta } (nothing written yet). */
+  async function asbBuild(name, from) {
+    if (!asbPlans().includes(from)) throw new Error(`“${from}” is not an As-Plan on this phone`);
+    const src = points.filter((p) => p.project === from), map = new Map(), now = new Date().toISOString(), by = byLine();
+    src.forEach((p, i) => map.set(String(p.id), `${uid()}${i.toString(36)}`));
+    const ph = new Map(); cefPids(from).forEach((pid, i) => { if (!ph.has(pid)) ph.set(pid, `cefp${uid()}${i.toString(36)}`); }); ph.forEach((v, k) => map.set(k, v)); // (the CEF plans' photos: copies of their own)
+    const m0 = JSON.parse(JSON.stringify(pmeta(from))), meta = {};
+    ASB_KEYS.forEach((k) => { if (m0[k] != null) meta[k] = asbSwap(m0[k], map); });
+    if (meta.links) meta.linksAt = now;
+    const recs = src.map((p) => { const r = asbSwap(JSON.parse(JSON.stringify(p)), map);
+      Object.assign(r, { id: map.get(String(p.id)), project: name, fromPlan: String(p.id), created: now, takenAt: now, updated: now, by, photos: [], marks: [], boxes: 0, poleModel: false, models: [], gpsLat: null, gpsLon: null, accuracy: null, alt: null, adjusted: true });
+      if (r.status === 'Proposed') r.status = 'New';
+      return r; });
+    const odf = {}; recs.forEach((r) => { if (elemOf(r) === 'ODF') odf[r.id] = asbOdfOf(r); }); // ((beta 7.62, L2) each ODF record as it came from the As-Plan (asbOnSite)
+    meta.fromPlan = { name: from, at: now, records: recs.length, ...(Object.keys(odf).length ? { odf } : {}) };
+    for (const k of ['splice2', 'splice']) {
+      if (!m0[k] || typeof m0[k] !== 'object' || !m0[k].A || typeof m0[k].A !== 'object') continue;
+      const s = asbSwap(m0[k], map); s.A.locked = false; Object.values(s.A.legs || {}).forEach((L) => { if (L && typeof L === 'object') delete L.test; });
+      if (k === 'splice2') { delete s.title; if (s.set && typeof s.set === 'object') delete s.set.stage; s.at = now; }
+      meta[k] = s;
+    }
+    const sa = (meta.splice2 || meta.splice || {}).A;
+    if (sa) {
+      const ids = new Set([...Object.keys(sa.term || {}), ...Object.keys(sa.spl || {})]), by = new Map(recs.map((r) => [String(r.id), r])), names = {};
+      Object.values(sa.legs || {}).forEach((L) => Object.keys((L && L.fix) || {}).forEach((key) => String(key).split('~').slice(1).forEach((x) => ids.add(x))));
+      ids.forEach((id) => { const r = by.get(id); if (r) names[id] = String(recName(r) || r.poleId || '').slice(0, 60); });
+      meta.fromPlan.A = JSON.parse(JSON.stringify(sa)); meta.fromPlan.names = names;
+    }
+    return { recs, meta, map, ph };
+  }
+  /** Puts it on this phone, in the new project. */
+  async function asbPut(name, AS) {
+    let nPh = 0; for (const [a, b] of AS.ph || []) { const x = await dbGet('photos', a).catch(() => null); if (x) { await dbPut('photos', { ...x, id: b }); nPh++; } }
+    for (const r of AS.recs) { await dbPut('points', r); points.push(r); }
+    S.meta[name] = { ...pmeta(name), ...AS.meta }; persist();
+    LOG.info('asb.start', { records: AS.recs.length, runs: (AS.meta.fibers || []).length, spans: (AS.meta.links || []).length, cef: ((AS.meta.cef || {}).plans || []).length, photos: nPh, spl: !!(AS.meta.splice2 || AS.meta.splice) });
+  }
+  /** (beta 7.62, the owner's leftover list, L6) The As-Plan from as its own G-eSAA KMZ export gives it (its pins with their data, its route and
+      cables; no photos), read back as a reference KMZ is (parseKml): geo. Read only: S.project is from only while the KML is written, with no wait. */
+  function asbRefGeo(from) {
+    const was = S.project; let kml;
+    try {
+      S.project = from;
+      const pts = projPoints(), fb = boqFilled(pts);
+      const rows = pts.map((p0) => { const p = fb(p0) === p0.boq ? p0 : { ...p0, boq: fb(p0) }, r = { ...p, element: elemOf(p), statusLabel: svStatusLabel(p.status), detailsText: detailsText(p.details), boqText: boqText(p) };
+        if (isJn(p)) { const A = jnAtt(p).filter((q) => pts.includes(q)); r.attIds = A.map((q) => q.poleId || '(no ID)').join('; '); r.attPts = A.map((q) => ({ lat: q.lat, lon: q.lon, poleId: q.poleId || '' })); }
+        return r; });
+      kml = C.buildKml(rows, { project: `${from} · As-plan`, photoIcons: false, spans: routeModel().spans, fibers: kmzFibers(), ...(xcList(from).length ? { excab: xcKml() } : {}), stamped: false, exportedBy: exporterLine() });
+    } finally { S.project = was; try { routeModel(); } catch (e) { /* (the project's own, at its next drawing) */ } }
+    return parseKml(kml);
+  }
+  /** The new As-Built name's reference: its As-Plan from (asbRefGeo), kept as a KMZ loaded by hand is (packs and S.refs, named "<from> (As-Plan)")
+      and sent to the team the same way (tmHooks.refAdded; the owner, 18 Dec). A KMZ loaded by hand later replaces it, as any reference. */
+  async function asbRefPut(name, from) {
+    const geo = asbRefGeo(from), pr = planRecsOf(geo);
+    const n = { pins: geo.points.length, lines: geo.lines.length, areas: geo.polys.length, km: +(geo.lines.reduce((t, l) => t + lineLen(l.c), 0) / 1000).toFixed(2), plan: pr.length, sized: pr.filter((r) => Object.keys(r.boq).length).length };
+    if (!n.plan) throw new Error('no element of the As-Plan in it');
+    const old = refInfo(name), id = uid();
+    await dbPut('packs', { k: refKey(id), geo });
+    if (old) await dbDel('packs', refKey(old.id)).catch(() => {});
+    S.refs = { ...(S.refs || {}), [name]: { id, name: `${from} (As-Plan)`.slice(0, 120), at: new Date().toISOString(), n } }; S.refHidden = { ...(S.refHidden || {}), [name]: false }; persist();
+    if (refFor === name) refGeo = geo;
+    LOG.info('asb.ref', n);
+    if (tmHooks.refAdded) tmHooks.refAdded(name).catch((e) => { busy(false); toast(`The As-Plan's reference is made, but not sent: ${e.message || e}`, 6000); });
+  }
   function npReset() {
-    ['npName', 'npNotes', 'npLoc', 'npGlobe', 'npSiteQ'].forEach((id) => { $(id).value = ''; });
+    ['npName', 'npNotes', 'npLoc', 'npGlobe', 'npSiteQ', 'npFromPlan'].forEach((id) => { $(id).value = ''; }); // ((beta 7.61, H) Start from this As-Plan: no)
     $('npKmzInput').value = ''; npFile = null; npSite = null; npAuto = ''; npTried = false; npFields = null; // (v2.42.19: the typed site details too)
     $('npCat').value = ''; // the user chooses the task category
     $('npRep').value = (S.user && S.user.name) || ''; $('npDate').value = todayIso(); $('npStart').value = todayIso(); renderNpTypes(allInspTypes());
@@ -24019,14 +24543,17 @@
       if (!(await importStageFile(f, k, sm, name || undefined))) return; // not opened (an unlocked file, cancelled)
       npFile = null; npSite = null; await closeAll(); fitProject(); return;
     }
+    const from = k === 'survey' && purpose === 'As-built' ? $('npFromPlan').value : '', AS = from ? await asbBuild(name, from) : null; // ((beta 7.61, H) read first: nothing is made when it cannot be read
     S.projects.push(name);
     S.meta[name] = k === 'survey' ? { mode: 'survey', purpose, ...sm } : { mode: 'acceptance', stage: k, ...sm }; // ((stage 11, templates) projects no longer choose a template)
     if (k === 'survey') projKey(name); // v2.42.6: the credits' project key, with the project from the start (it travels with shares and backups)
+    if (AS) await asbPut(name, AS);
     S.project = name; persist(); renderPoles(); queueProgress(name, ['surveyStart']); // the survey start date goes to the online sheet
+    let refBad = ''; if (AS) { try { await asbRefPut(name, from); drawRef(false).catch(() => {}); } catch (e) { refBad = ' The As-Plan\'s reference could not be made: load its KMZ by hand.'; LOG.warn('asb.ref.fail', errInfo(e)); } } // ((beta 7.62, L6) its reference from the As-Plan (a KMZ chosen here replaces it below)
     npFile = null; npSite = null; await closeAll();
     const label = `${PURPOSE_LABEL[k === 'survey' ? purpose : k]} “${name}” created`;
     if (f) { try { await loadRefFile(f); } catch (e) { busy(false); LOG.warn('ref.fail', errInfo(e)); toast(`${label}. The KMZ could not be read: ${e.message || e}`, 7000); } }
-    else { fitProject(); toast(label, 3000); }
+    else { fitProject(); toast(AS ? `${label}, started from the As-Plan “${from}”.${refBad || ' Its reference is the As-Plan.'}` : label, AS ? (refBad ? 9000 : 5000) : 3000); }
     if (k === 'survey' && tmHooks.created) await tmHooks.created(name); // v2.43 beta 2: Assign to → sent to the field partners
     if (k === 'survey' && purpose === 'CEF-plan' && cefHooks.open) cefHooks.open(name); // v2.44: a new CEF-Plan project opens its plan
   }, 'Project not created'));
@@ -24331,6 +24858,7 @@
     if (admPg === 'people' || admPg === 'all') invRefresh(true); // (beta 7.59, invites) open invites, who joined
     { const c = S.cloud && S.cloud.src === sheetUrl() ? S.cloud : null; $('admKeysBox').hidden = !c; $('admKeysInfo').textContent = c && c.strict ? 'This sheet uses company keys: each company only sees its own tasks.' : 'This sheet doesn\u2019t use company keys.'; } // (beta 7.59, invites) Setup › Company keys
     renderAdmLists(); // (beta 7.59, lists)
+    try { renderTT(); } catch (e) { /* (beta 7.60) Setup › Maps: satellite close-ups */ }
   }
   /** (beta 7.59, lists) The list name a column name of the Lists tab is closest to ("Did you mean"), or '' when none is close. */
   function listGuess(name) {
@@ -24958,8 +25486,66 @@
       if (firstOk >= 0 && (!S.streetSrc || S.streetSrc === 'auto')) { streetState.auto = firstOk; streetState.fails = 0; if (mainBase && mainBase.options.src === 'street') mainBase.redraw(); }
     } finally { $('mapCheckBtn').disabled = false; renderStreetInfo(); }
   });
+  /* (beta 7.60, satellite close-ups) Settings → Maps: the user's two switches and today's count; Administration → Setup › Maps: the status. */
+  function renderTTUse() {
+    if (!SAT || !$('ttUseLine')) return;
+    const c = ttCfg(), u = SAT.useRoll(S.ttUse, Date.now());
+    $('ttUseLine').textContent = `TomTom close-ups used today: ${u.d.sat} of ${c ? c.satDay : SAT.DEFAULTS.satDay} on this phone${u.d.vec ? ` (roads and names: ${u.d.vec} of ${c ? c.vecDay : SAT.DEFAULTS.vecDay})` : ''}`;
+  }
+  function renderTT() {
+    if (!SAT || !$('ttClose')) return;
+    const c = ttCfg(), p = SAT.pausedNow(S.ttGuard, Date.now(), SAT.keyTail(ttKey));
+    const avail = !!(c && c.on && ttKey), on = avail && S.ttClose !== false && ttAgreed(); // (on once the admin turned it on and the user agreed to the terms)
+    $('ttClose').checked = on; $('ttClose').disabled = !avail; $('ttRoads').checked = S.ttRoads !== false; $('ttRoads').disabled = !on;
+    $('ttState').textContent = !c || !c.on || !ttKey ? 'Your admin has not turned TomTom close-ups on: the satellite map is Esri only.'
+      : S.ttClose === false ? 'Off on this phone: Esri only.' : !ttAgreed() ? (ttDeclined() ? 'TomTom\'s terms not agreed (Not now): Esri only. Tick the switch to read them again.' : 'TomTom\'s terms are asked the first time a close-up is needed.') : p ? `TomTom close-ups are ${SAT.pauseWhy(p)}.` : 'On: TomTom shows where Esri has no closer imagery.';
+    renderTTUse();
+    if ($('admMapsInfo')) renderAdmMaps();
+  }
+  function renderAdmMaps() {
+    const c = ttCfg(), u = SAT.useRoll(S.ttUse, Date.now()), p = SAT.pausedNow(S.ttGuard, Date.now(), SAT.keyTail(ttKey)), g = SAT.guardOf(S.ttGuard), refused = !!(g.pause && g.pause.why === 'key' && g.pause.tail === SAT.keyTail(ttKey) && ttKey);
+    const um = SAT.unsentMonth(S.ttUse, Date.now()), main = [...satLayers].find((l) => l._which === 'main'), er = main && main.esriReadable ? main.esriReadable() : null;
+    $('admMapsInfo').textContent = [
+      `TomTom close-ups: ${!c ? 'off (the online sheet sends no TomTom settings: script older than v2.43.12, or not read yet)' : c.on ? 'on' : 'off (online sheet: TomTom satellite is not Yes, or no key)'}`,
+      `Key: ${ttKey ? SAT.keyTail(ttKey) : 'none'}${refused ? ' · TomTom refused the key' : ''}`,
+      `Pause: ${SAT.pauseWhy(p)}`,
+      `This phone today: ${u.d.sat} satellite, ${u.d.vec} roads, ${u.d.oth} other (caps ${c ? c.satDay : SAT.DEFAULTS.satDay} / ${c ? c.vecDay : SAT.DEFAULTS.vecDay})`,
+      `This phone this month: ${u.m.sat} satellite, ${u.m.vec} roads, ${u.m.oth} other`,
+      `Company this month: ${c ? c.monthSat + um.sat : um.sat} satellite, ${c ? c.monthVec + um.vec : um.vec} roads (caps ${c ? c.satMonth : SAT.DEFAULTS.satMonth} / ${c ? c.vecMonth : SAT.DEFAULTS.vecMonth})`,
+      `Esri's tile map: ${er === null ? 'not read yet this session' : er ? 'readable' : 'could not be read (using "Esri ends at zoom")'}`,
+      `From zoom ${c ? c.fromZoom : SAT.DEFAULTS.fromZoom}; never add a card and never buy a Prepaid Package.`,
+    ].join('\n');
+  }
+  if ($('ttClose')) {
+    $('ttClose').addEventListener('change', async () => {
+      const want = $('ttClose').checked;
+      if (want && !ttAgreed()) { const ok = await ttAskTerms(true); if (!ok) { renderTT(); return; } }
+      S.ttClose = want; persist(); if (want && window.GeSatMap) window.GeSatMap.termsAgain(); LOG.info('sat.tomtom.switch', { on: want }); renderTT(); ttRefresh();
+    });
+    $('ttRoads').addEventListener('change', () => { S.ttRoads = $('ttRoads').checked; persist(); renderTT(); ttRefresh(); });
+  }
+  if ($('admMapsCheck')) $('admMapsCheck').addEventListener('click', async () => { // only when the admin taps it: one TomTom tile (counted) and one Esri tile-map read
+    const out = $('admMapsOut'); out.hidden = false; out.textContent = 'Testing…'; $('admMapsCheck').disabled = true;
+    const lines = [];
+    try {
+      const b = SAT.blockOf(15, 27450, 15060); // a block over Mindanao
+      try { const r = await withTimeout(fetch(SAT.tilemapUrl(b), { mode: 'cors', credentials: 'omit' }), 8000, 'timeout'); const j = r.status === 200 ? await r.json().catch(() => null) : null; lines.push(`Esri's tile map: ${SAT.parseTilemap(b, r.status, j) ? 'readable' : `not readable (status ${r.status})`}`); }
+      catch (e) { lines.push(`Esri's tile map: not readable (${e.message === 'timeout' ? 'no answer in 8 s' : 'no connection'})`); }
+      if (!ttKey) lines.push('TomTom: no key (online sheet: TomTom satellite = Yes and TomTom key, then Sync)');
+      else {
+        S.ttUse = SAT.useAdd(S.ttUse, 'sat', Date.now()); persist();
+        try {
+          const r = await withTimeout(fetch(SAT.fill(SAT.TT_SAT, { z: 15, x: 27450, y: 15060 }), { headers: { 'TomTom-Api-Key': ttKey }, cache: 'no-store', credentials: 'omit', mode: 'cors' }), 10000, 'timeout');
+          if (r.status === 401 || r.status === 403) { const g = SAT.guardOf(S.ttGuard); g.pause = { why: 'key', until: 0, tail: SAT.keyTail(ttKey) }; S.ttGuard = g; persist(); }
+          else if (r.ok) { const g = SAT.guardOf(S.ttGuard); if (g.pause && g.pause.why === 'key') { g.pause = null; S.ttGuard = g; persist(); } }
+          lines.push(`TomTom: ${r.ok ? 'OK' : r.status === 401 || r.status === 403 ? 'TomTom refused the key' : r.status === 429 ? 'too many requests or free use used up (429)' : `status ${r.status}`}`);
+        } catch (e) { lines.push(`TomTom: no answer (${e.message === 'timeout' ? '10 s' : 'no connection'})`); }
+      }
+    } finally { out.textContent = lines.join('\n'); $('admMapsCheck').disabled = false; renderTT(); }
+  });
+  setTimeout(() => { try { renderTT(); } catch (e) { /* after start */ } }, 0);
   async function renderOffline() {
-    renderStreetInfo();
+    renderStreetInfo(); renderTT(); // (beta 7.60, satellite close-ups)
     const list = $('packList'); list.innerHTML = '';
     const items = packCatalog();
     const listPacks = (pol().packs || []).length, sheetPacks = (S.cloud && S.cloud.packs && S.cloud.packs.length) || 0, own = !S.team || isAdmin();
@@ -26192,11 +26778,11 @@
   }, 'Key not changed'));
   /* ================= v2.43 beta 2: projects through the company mailbox =================
      A coordinator assigns a survey to one or more field partners (New project → Assign to, or Send on a project); each partner's
-     phone downloads it from the mailbox; the partner sends back only the changes (or the whole project); the coordinator downloads
-     and merges, asks for fixes, or accepts. Each send is its own transfer in the receiver's box (the receiver's email). The
+     phone downloads it from the mailbox; the partner sends back the whole project ((beta 7.57, no merge) only the changes is gone); the
+     coordinator downloads and opens it (Replace, Keep both or Cancel: never put together with this phone's), asks for fixes, or accepts. Each send is its own transfer in the receiver's box (the receiver's email). The
      sender's phone keeps its copy, so Resend is one tap. Bytes go straight to Google, 4 MB at a time, at an upload address the
      mailbox script opens (in pieces through the script when Google refuses that phone); they come back through the script in
-     2 MB ranges, 4 at once, and are checked (SHA-256) before anything is merged. A project is matched on both phones by its
+     2 MB ranges, 4 at once, and are checked (SHA-256) before anything is opened. A project is matched on both phones by its
      task key (tk), so each phone keeps its own project name. */
   const MBX_CHUNK = 4 * 1048576, MBX_PIECE = 2 * 1048576, MBX_PAR = 4, MBX_DAY = 86400000;
   let mbxIn = null, mbxInAt = 0, mbxInErr = '', mbxNoDirect = false, mbxSend = null, npAssign = new Set();
@@ -26686,7 +27272,7 @@
   }
   async function mbxPicked(tid) {
     if (mbxFake && mbxFake.has(tid)) { mbxFake.delete(tid); mbxIn = (mbxIn || []).filter((x) => x.tid !== tid); return; }
-    try { await mbxCall('picked', { box: tmEmail(), tid }); } catch (e) { LOG.warn('mbx.picked.fail', { code: e.code || '' }); } // left there: the clean-up takes it after 7 days, and merging it again changes nothing
+    try { await mbxCall('picked', { box: tmEmail(), tid }); } catch (e) { LOG.warn('mbx.picked.fail', { code: e.code || '' }); } // left there: the clean-up takes it after 7 days ((beta 7.57, no merge) opening it again asks again: Replace, Keep both or Cancel)
     mbxIn = (mbxIn || []).filter((x) => x.tid !== tid);
   }
   /** beta 2.1: the download in progress (or its result), shown in its inbox row and on the project's card. */
@@ -26865,7 +27451,7 @@
     if (o.st === 'picked') return `picked up ${tmWhen(o.stAt)}`;
     return `${MBX_ST[o.st] || o.st}${o.st === 'failed' && o.why ? ` (${o.why})` : ''}`;
   }
-  /** One field partner's state on a coordinator's project: has it, waiting, not picked up, and the last update merged. */
+  /** One field partner's state on a coordinator's project: has it, waiting, not picked up, and the last update opened (Replace or Keep both). */
   function mbxTaskState(name, email) {
     const T = tmTeam(name) || {}, o = (S.mbxOut || []).find((x) => x.kind === 'task' && x.to === email && ((T.tk && x.tk === T.tk) || x.project === name));
     const u = (pmeta(name).recv || {})[`mbx:${email}`];
@@ -26963,7 +27549,7 @@
         H.push(`<div class="row"><button class="btn grow fxlate" type="button" data-ct="fix">${nD ? `Continue the fix list (${nD})` : '+ More fixes, found later'}</button></div><p class="tl hint">${tmEsc(`${names}’s phone opens the project again for these fixes only. Accept again when they are OK.`)}</p>`);
       }
       if (mbxOn() && to.length && !T.accepted) {
-        // beta 2.1: Accept only once an update is merged and nothing for this project waits in the mailbox
+        // beta 2.1: Accept only once an update is opened (Replace or Keep both) and nothing for this project waits in the mailbox
         const names = to.map((e) => tmFirst(e, (T.names || {})[e])).join(' and ');
         const nDraft = fxDraft(name).length, why = coAcceptWhy(name);
         H.push(`<div class="row"><button class="btn grow${nDraft ? ' primary' : ''}" type="button" data-ct="fix">${nDraft ? `Continue the fix list (${nDraft})` : 'Ask for fixes'}</button>${merged || waits.length ? `<button class="btn primary grow" type="button" data-ct="accept"${why ? ' disabled' : ''}>Accept</button>` : ''}</div>`);
@@ -27279,7 +27865,7 @@
      A coordinator marks what needs fixing on each pole (one pole or several at once), on a spot with no pole, or from the app's own
      checks of the records. The fix list goes to the field partners through the team mailbox. A field partner follows the numbered
      pins and does each item on the record (the app ticks it when the record shows it), answers what he cannot fix, adds what he
-     found, and sends the answers with his update. Every merged update says what changed, before → after; the coordinator marks
+     found, and sends the answers with his update. Every update opened says what changed, before → after; the coordinator marks
      each fix answer OK or Not yet (those go back as the next round), and Accept waits until every answer is OK. */
   const FX_POLE = ['New photo', 'Pole ID', 'Owner', 'Clamp size', 'Pin location', 'Delete it', 'Other'];
   const FX_SPOT = ['Missing pole', 'Check here', 'Other'];
@@ -27350,7 +27936,7 @@
   const chgHtml = (L) => (L.length ? `<div class="fx-chgs">${L.map((x) => (x.from ? `<span><b>${tmEsc(x.label)}</b> <s>${tmEsc(x.from)}</s> → <mark>${tmEsc(x.to)}</mark></span>` : `<span><b>${tmEsc(x.label)}</b> <mark>${tmEsc(x.to)}</mark></span>`)).join('')}</div>` : '');
   function chgCounts(items) { const c = { new: 0, changed: 0, deleted: 0 }; (items || []).forEach((x) => { c[x.kind] = (c[x.kind] || 0) + 1; }); return c; }
   function chgSay(C) { const c = chgCounts(C.items); return [c.new && `${c.new} new`, c.changed && `${c.changed} changed`, c.deleted && `${c.deleted} deleted`].filter(Boolean).join(' · ') || 'nothing changed'; }
-  /** Every merged update keeps what it changed on the project (beta 3: the coordinator and the field partner alike). */
+  /** Every update opened keeps what it changed on the project (beta 3: the coordinator and the field partner alike). */
   function chgStore(proj, snap, M, who) {
     const items = chgDiff(snap, proj);
     S.meta[proj] = { ...pmeta(proj), chg: { at: new Date().toISOString(), from: M.from, fromName: who, n: M.n || 0, full: !!M.full, items: items.slice(0, 300), more: Math.max(0, items.length - 300) } };
@@ -28191,6 +28777,11 @@
   // (var and function: renderPoles reaches these; they work whenever it runs, also before this part of the script has run)
   var otherLayer = null, otherRenderer = null, ppLit = null, ppMenuFor = null, otherT = 0;
   var deskMQ = window.matchMedia ? window.matchMedia('(min-width: 1180px) and (hover: hover) and (pointer: fine)') : null;
+  /* (beta 7.65, the owner: "tablet in landscape keeps the strip like a computer: yes") body.tabland: not a computer, landscape, 600 px high or more (a phone on its side is
+     less): the strip keeps its words, its step and Records as on a computer (index.html); the map tools fold as on a phone */
+  var tabMQ = window.matchMedia ? window.matchMedia('(orientation: landscape) and (min-height: 600px)') : null;
+  function tabLand() { document.body.classList.toggle('tabland', !deskOn() && !!(tabMQ && tabMQ.matches)); }
+  tabLand(); if (tabMQ) { if (tabMQ.addEventListener) tabMQ.addEventListener('change', tabLand); else if (tabMQ.addListener) tabMQ.addListener(tabLand); }
   var PP_COL = ['#d6336c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#e8590c', '#0c8599', '#5c7cfa', '#f59f00'];
   function ppState() { S.pane = S.pane || {}; if (S.pane.open == null) S.pane.open = true; S.pane.show = S.pane.show || {}; return S.pane; }
   function ppColor(name) { return PP_COL[Math.max(0, allProjects().indexOf(name)) % PP_COL.length]; }
@@ -28213,7 +28804,7 @@
   function deskLayout() {
     const on = deskOn(), st = ppState(), b = document.body;
     const was = b.classList.contains('deskpane') + ':' + b.classList.contains('pp-closed');
-    b.classList.toggle('deskpane', on); b.classList.toggle('pp-closed', on && !st.open);
+    b.classList.toggle('deskpane', on); b.classList.toggle('pp-closed', on && !st.open); tabLand();
     if (on && st.open && st.w) b.style.setProperty('--pw', `${ppWidth(st.w)}px`); else b.style.removeProperty('--pw'); // v2.43 beta 2.1: the width the user dragged
     if (on) { b.style.setProperty('--tbh', `${$('topbar').offsetHeight}px`); b.style.setProperty('--bbh', `${$('bottombar').offsetHeight}px`); }
     try { if (window.GeGlobe) window.GeGlobe.layout(on, st); } catch (e) { /* (beta 7.51, Globe) the Globe never stops the app */ } // on a computer, two views ((beta 7.52) st.gcap): Globe in the middle and the small camera under the location button, or Capture in the middle as before and the small Globe there
@@ -28458,6 +29049,12 @@
   }
   const cefOf = (name) => cefClean(pmeta(name).cef) || { plans: [], gone: {} };
   const cefPlans = (name) => cefOf(name).plans;
+  /** ((beta 7.61, H) the CEF plans shown and edited: an As-Plan's, and an As-Built's that has CEF plans (one started from its As-Plan, asbBuild) */
+  const cefOnFor = (name) => { const p = svPurpose(name); return p === 'As-plan' || (p === 'As-built' && cefPlans(name).length > 0); };
+  /** (beta 7.62, L2) Where the CEF plans' copies run (the ODF record's form set by the CEF plan, the export check, the riser closure on the
+      pole record, the BOQ's take-over): an As-Plan, or an As-Built that has CEF plans (one started from its As-Plan); never an acceptance
+      project or a CEF-Plan task. Until 7.61 they ran on As-Plans only. */
+  const cefCopyOn = (name) => !!name && !isAcc(name) && cefOnFor(name);
   /** Writes a project's CEF plans. */
   function cefPut(name, G) {
     S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), cef: G }; persist();
@@ -28566,9 +29163,12 @@
     if (!profileOk()) { toast('Enter your details first (Settings → You)'); return false; }
     if (stack.includes('cefSheet') || cefNow) return false;
     if (nm !== S.project) { S.project = nm; persist(); renderPoles(); }
+    await cefOdfSync(nm).catch((e) => LOG.warn('cef.odf.sync', errInfo(e))); // ((beta 7.61, D) each site's ODF record as its CEF plan has it, the sketch changed or not)
+    if (stack.includes('cefSheet') || cefNow) return false;
     const L = cefPlans(nm), pin = opt.pin || '';
     const plan = opt.id ? L.find((p) => p.id === opt.id) : pin ? L.find((p) => p.pin === pin) : isCefProj(nm) ? L[0] : null;
     if (!plan && !pin && !isCefProj(nm)) return false; // an As-Plan's plan belongs to a site pin
+    if (plan && plan.pin) cefSiteFollow(nm, plan); // ((beta 7.61, E) a site pin moved since the plan was saved: its sketch at the pin (as the editor puts it), the Drawing's flag gone
     cefNow = { name: nm, id: plan ? plan.id : `cef${uid()}`, pin: plan ? plan.pin || '' : pin, tab: opt.tab || '', had: plan ? cefPhotoIds(plan) : [], taken: [], over: opt.app && typeof opt.app === 'object' ? { ...opt.app } : null }; // (over: a test's own details for the sheets)
     LOG.info('cef.open', { isNew: !plan, addOn: !!cefNow.pin, view: !!cefLockText(nm) });
     openSheet('cefSheet');
@@ -28622,10 +29222,11 @@
     const { pinRec, site0, link, own } = cefFixOf(c.name, c.pin);
     const T = tmTeam(c.name), ck = T && T.accepted ? String(T.accepted.byName || T.accepted.by || '') : '';
     const foot = `EXPORTED BY ${[e.name, e.mobile, e.email, e.company].filter(Boolean).join(' - ').toUpperCase()} - G-eSAA ${VER_LABEL}`; // the line under the frame of every sheet
+    let cabIds = []; try { await splBoqLoad(c.name); const N = cabNames(c.name); cabIds = (N && N.cef[c.id]) || []; } catch (x) { cabIds = []; } // ((beta 7.65, F-b) its cables as the splicing names them: [{ ae: the RUN's, ug: its UG cable's }], one per cable of the plan
     return { sketch: plan ? JSON.stringify(plan.sk) : null, photos, logos: await cefLogos(), tab: c.tab || '',
       app: { job: job && cefJobCtx[job] ? job : '', by: u.name || '', checkedBy: ck, org: m.contractor || u.company || '', link, /* beta 7.6 / 2.45.8: Project details' Project Name (as the plan's PROJECT_TYPE) wins over the plan's own text; (beta 7.21, CEF site details) until the CEF has a project name of its own; the project's serial number is no longer given: the CEF's Serial / reference is its own */ footer: foot, ver: `${APP_NAME} ${VER_LABEL}`, mloopLen: mloopLen(), /* beta 7.2 / 2.45.3: the pole loop length (15 m unless the admin set another): the loop at a closure on a pole of the CEF plan */ focPct: allowPct(), /* 2.45.1 / beta 6.9: the span length allowance (Plan style › Cables) on its UG cable */ lock: !!pinRec, fix: site0, viewOnly: cefLockText(c.name),
         proj: own ? {} : (({ site, pla, serial }) => ({ name: site, pla, ser: serial }))(siteDetailsOf(c.name)), /* (beta 7.40, CEF site label) Project details' Site name, PLA ID and Serial Number, for the CEF's site label only (its cover and title block print the CEF's own details); ((stage 36, item 129) none for a site with a SITE NAME / ID of its own: they are the project's site's) */
-        gps: 'geolocation' in navigator, canLogo: cefCanLogo(), logoNote: cefLogoNote(), guide: S.cefGuide !== false, sign: cefSign(), dxf: cefDxfSet(), ...(c.over || {}) } }; // (beta 4.2: sign, the names on the sheet; beta 4.3: dxf, the choices of the DXF)
+        gps: 'geolocation' in navigator, canLogo: cefCanLogo(), logoNote: cefLogoNote(), guide: S.cefGuide !== false, sign: cefSign(), dxf: cefDxfSet(), cabIds: cabIds.map((x) => ({ ae: (x && x.ae) || '', ug: (x && x.ug) || '' })), ...(c.over || {}) } }; // (beta 4.2: sign, the names on the sheet; beta 4.3: dxf, the choices of the DXF)
   }
   /** (beta 7.57, E4) The owner: opening a blank CEF plan could delete a teammate's real plan. Whether a plan has anything on it: an element, a run, a gate,
       a point of a cable, a photo, a label, a text changed on the Sheets, or site details typed other than the project's (fix: cefFixOf's). Changing only
@@ -28639,8 +29240,8 @@
     const f = { ...((fix && fix.site0) || {}), link: (fix && fix.link) || '' };
     return ['name', 'id', 'lat', 'lon', 'serial', 'link'].some((k) => t(si[k]) !== '' && t(si[k]) !== t(f[k]));
   }
-  /** The editor saves as the user works. Nothing is written when the sketch did not change, so that looking at a plan never makes it
-      the later one at a merge. (beta 7.57, E4) A new plan is not kept until something is on it (cefDrawn): a blank plan opened and closed is
+  /** The editor saves as the user works. Nothing is written when the sketch did not change, so that looking at a plan never changes its
+      saved time. (beta 7.57, E4) A new plan is not kept until something is on it (cefDrawn): a blank plan opened and closed is
       never saved, so it never becomes a pin's plan. */
   function cefSave(str) {
     const c = cefNow; if (!c || typeof str !== 'string' || str.length > CEF_MAX || cefLockText(c.name)) return false;
@@ -28656,7 +29257,7 @@
     const rec = { id: c.id, pin: c.pin || '', sk, at: now, by: (S.user && S.user.name) || '', o: cefMe(), made: i >= 0 ? G.plans[i].made || now : now };
     if (i >= 0) G.plans[i] = rec; else G.plans.push(rec);
     delete G.gone[c.id]; cefPut(c.name, G);
-    if (rec.pin) splCefCopy(c.name, rec).catch((e) => LOG.warn('cef.odf.copy', errInfo(e))); // ((stage 36, item 130) its ODF's size and FDU ID on the As-Plan's ODF record beside its site)
+    if (rec.pin) splCefCopy(c.name, rec, null, { byCef: true, riser: true }).catch((e) => LOG.warn('cef.odf.copy', errInfo(e))); // ((stage 36, item 130) its ODF's size and FDU ID on the As-Plan's ODF record beside its site; (beta 7.63, G3-1) riser: and its riser closure on its pole record
     return true;
   }
   /** A site photo: the app's camera, with its checks (taken live, with a GPS fix; a dark or unclear photo is refused). beta 6.7: when the
@@ -28944,13 +29545,14 @@
       { t: 'Site photos', s: ph ? `${ph} photo${ph === 1 ? '' : 's'}` : 'Taken with the camera, then marked on the plan', done: ph > 0, go: 'cef', label: 'Open' },
       { t: 'Export the CEF plan', s: ex && p && ex > p.at ? `Exported ${fmtTime(ex)}` : 'ZIP with the sheets DXF, the PDF and the KML, or the PDF only', done: !!(ex && p && ex > p.at), go: 'cefx', label: 'Export' }];
   };
-  /** Projects → the open project: its CEF plan (a CEF-Plan project), or the plan of each site pin (an As-Plan). */
+  /** Projects → the open project: its CEF plan (a CEF-Plan project), or the plan of each site pin (an As-Plan, or an As-Built that has CEF plans:
+      beta 7.63, G3-3, as its site's record offers them, Add included). An acceptance project: none. */
   cefHooks.projects = () => {
     const box = $('curCef'); if (!box) return; box.innerHTML = ''; const name = S.project;
     if (!name || isAcc(name)) { box.hidden = true; return; }
     const L = cefPlans(name), rows = [], saved = (p) => `saved ${fmtTime(p.at)}${p.by ? ` by ${p.by}` : ''}`;
     if (isCefProj(name)) rows.push({ t: L[0] ? `CEF plan of ${cefLabel(L[0])} · ${saved(L[0])}` : 'CEF plan · not started', b: L[0] ? 'Open the CEF plan' : 'Start the CEF plan', go: () => cefOpen(name), primary: true });
-    else if (svPurpose(name) === 'As-plan') {
+    else if (cefOnFor(name)) { // ((beta 7.63, G3-3) an As-Built that has CEF plans too (until 7.62: an As-Plan only)
       const sites = points.filter((p) => p.project === name && elemOf(p) === 'Site');
       sites.forEach((p) => { const pl = L.find((x) => x.pin === p.id); rows.push({ t: pl ? `CEF plan of ${recName(p) || cefLabel(pl)} · ${saved(pl)}` : `CEF plan of ${recName(p) || 'the site'} · none yet`, b: pl ? 'Open' : 'Add', go: () => cefOpen(name, { pin: p.id }), del: pl ? pl.id : '' }); });
       L.filter((x) => !sites.some((p) => p.id === x.pin)).forEach((pl) => rows.push({ t: `CEF plan of ${cefLabel(pl)} · its site pin is not in the project`, b: 'Open', go: () => cefOpen(name, { id: pl.id }), del: pl.id }));
@@ -28968,11 +29570,28 @@
   /** A site pin's record in an As-Plan: the CEF plan of that site. */
   cefHooks.pinRow = () => {
     const box = $('cefPinBox'); if (!box) return;
-    const on = !!ed && !ed.acc && ed.element === 'Site' && svPurpose() === 'As-plan'; box.hidden = !on; if (!on) return;
+    const on = !!ed && !ed.acc && ed.element === 'Site' && cefOnFor(S.project); box.hidden = !on; if (!on) return;
     const saved = ed.mode === 'edit', plan = saved ? cefPlans(S.project).find((p) => p.pin === ed.id) : null;
     $('cefPinBtn').textContent = plan ? 'Open the CEF plan' : 'Add a CEF plan'; $('cefPinBtn').disabled = !saved;
     $('cefPinInfo').textContent = !saved ? 'Save this site first, then open it again to add its CEF plan.' : plan ? `Saved ${fmtTime(plan.at)}${plan.by ? ` by ${plan.by}` : ''}.` : 'The plan of the cable entrance at this site: a sketch, the isometric view and the sheets.';
   };
+  /* (beta 7.61, D) An ODF record a site's CEF plan sets (cefOdfOfRec): its size, FDU ID and New / Existing are shown as set in the CEF plan and
+     cannot be changed here (Open the CEF plan changes them there). */
+  cefHooks.odfRow = () => {
+    const box = $('cefOdfBox'); if (!box) return;
+    const hit0 = !!ed && !ed.acc && ed.mode === 'edit' && ed.element === 'ODF' && cefCopyOn(S.project) ? cefOdfOfRec(S.project, ed.id) : null;
+    const onSite = !!hit0 && asbOnSite(S.project, points.find((x) => x.id === ed.id)), hit = onSite ? null : hit0; // ((beta 7.62, L2) an As-Built's record changed on site: its own, not set by the CEF plan
+    ed && (ed.cefOdf = hit ? { plan: hit.plan.id, pin: hit.site.id } : null);
+    box.hidden = !hit0; $('cefOdfBtn').hidden = onSite; $('poleId').readOnly = !!hit; $('poleId').title = hit ? 'Set in the CEF plan' : '';
+    if (!hit0) return;
+    const sn = siteNameOf(S.project, hit0.site) || hit0.site.poleId || 'its site';
+    $('cefOdfInfo').textContent = onSite ? `Changed on site after it came from the As-Plan: the CEF plan of ${sn} is not copied onto it, and Export says so while they differ.` : `Its size, FDU ID and New / Existing are set in the CEF plan of ${sn}: change them there.`;
+  };
+  $('cefOdfBtn').addEventListener('click', () => guard(async () => {
+    if (!ed || !ed.cefOdf) return; const pin = ed.cefOdf.pin, name = S.project;
+    if (edDirty()) { toast('Save the changes of this ODF first, then open its CEF plan', 5000); return; }
+    ed.closeOK = true; await closeSheet(); await cefOpen(name, { pin });
+  }, 'CEF plan not opened'));
   $('cefPinBtn').addEventListener('click', () => guard(async () => {
     if (!ed || ed.mode !== 'edit' || ed.element !== 'Site') return; const id = ed.id, name = S.project;
     if (edDirty()) { toast('Save the changes of this site first, then open its CEF plan', 5000); return; }
@@ -28982,7 +29601,7 @@
      Or the tower button among the round ones: it lists the tower sites of the project, each with Open or Add (and shows the site on the drawing).
      Add makes the plan with the site's name, ID and coordinates, as its record's button does. An As-Plan only. */
   const drawCefName = () => (drw && drw.project) || S.project;
-  const drawCefOn = () => { const n = drawCefName(); return !!drw && !!n && !isAcc(n) && svPurpose(n) === 'As-plan'; };
+  const drawCefOn = () => { const n = drawCefName(); return !!drw && !!n && !isAcc(n) && cefOnFor(n); };
   const drawCefSites = () => { const n = drawCefName(), L = cefPlans(n); return points.filter((p) => p.project === n && elemOf(p) === 'Site').map((p) => ({ p, plan: L.find((x) => x.pin === p.id) || null })); };
   // (the plan opens over the Drawing: Done, or the phone's Back, comes back to the Drawing, where the site now says Open its CEF plan)
   const drawCefGo = (pin) => guard(async () => { drawCefMenu(false); await cefOpen(drawCefName(), { pin }); }, 'CEF plan not opened');
@@ -28992,11 +29611,13 @@
     const R = drawCefSites();
     if (!R.length) { const p = document.createElement('p'); p.textContent = 'No tower site in this project yet. Add a point with the element Site on the map; its CEF plan is made from here, or from its record.'; box.appendChild(p); return; }
     R.forEach(({ p, plan }) => { const row = document.createElement('div'); row.className = 'cefrow'; const s = document.createElement('span'); s.textContent = recName(p) || p.poleId || 'Tower site';
-      const sm = document.createElement('small'); sm.textContent = plan ? `CEF plan saved ${fmtTime(plan.at)}${plan.by ? ` by ${plan.by}` : ''}` : 'No CEF plan yet'; s.appendChild(sm);
+      const mv = plan ? cefMoved(drawCefName()).find((x) => x.plan.id === plan.id) : null; // ((beta 7.61, E))
+      const sm = document.createElement('small'); sm.textContent = plan ? `CEF plan saved ${fmtTime(plan.at)}${plan.by ? ` by ${plan.by}` : ''}${mv ? ` · ${CEF_MOVED_SAY}` : ''}` : 'No CEF plan yet'; s.appendChild(sm);
       const sh = document.createElement('button'); sh.type = 'button'; sh.className = 'btn small'; sh.textContent = 'Show'; sh.dataset.cef = 'show'; sh.addEventListener('click', () => { drawCefMenu(false); drawCefShow(p.id); });
       const b = document.createElement('button'); b.type = 'button'; b.className = `btn small${plan ? '' : ' primary'}`; b.textContent = plan ? 'Open' : 'Add'; b.dataset.cef = 'open'; b.dataset.pin = String(p.id); b.addEventListener('click', () => drawCefGo(p.id));
       row.append(s, sh, b); box.appendChild(row); });
   }
+  $('drawCefNoteGo').addEventListener('click', (e) => { const pin = e.currentTarget.dataset.pin; if (pin) drawCefGo(pin); }); // ((beta 7.61, E) Site moved: its CEF plan
   /** The site shown on the drawing: in the middle, picked, with its line (and its CEF button). */
   function drawCefShow(id) {
     if (!drw) return; const it = drw.items.find((x) => String(x.p.id) === String(id)); if (!it) return;
@@ -29021,7 +29642,8 @@
      in ask.js and the drawing engine splice.js) runs in a frame over the app (#spliceSheet), as the CEF plan does, and this part is the
      app's side of it (window.__spliceHost). The page reads the project as it is: the survey records (sites, ODFs, closures, dummy NAPs,
      poles) and the cable RUNs of Route. It asks a few plain questions; the answers are kept in the project (meta.splice) and travel with
-     it (Share, backup, the team mailbox: the one saved later wins). One source of truth: a size changed on the page is written on the
+     it (Share, backup, the team mailbox), taken whole with the project ((beta 7.57, no merge) Replace, Keep both or Cancel; never put
+     together with this phone's). One source of truth: a size changed on the page is written on the
      project's own ODF record (its FDU size) or cable RUN (its size, fibers per buffer, cable ID), as Route and the record form would.
      Exports go through the app's save and share. An accepted task is view-only.
      meta.splice = { v: 1, A: the page's answers, tube: 'lowest' | 'fresh', at, by, o (who saved it), made }
@@ -29120,6 +29742,18 @@
   }
   /** The CEF engine for a project that has CEF plans (none: nothing loaded). */
   const splCefNeed = (name) => (name && cefPlans(name).some((p) => p.pin) ? splCefEngine().catch(() => null) : Promise.resolve(null));
+  /** (beta 7.61, C) The sites whose CEF plan the splicing details could not read (the CEF engine did not load): the page then uses the
+      survey's ODF there, says so (splCefDownText, its banner) and does not change that ODF's size or FDU ID (splCefDownOdf) until the CEF loads. */
+  const splCefDownSites = (name) => (!name || splCefW ? [] : cefPlans(name).filter((p) => p.pin).map((p) => points.find((x) => String(x.id) === String(p.pin) && x.project === name && elemOf(x) === 'Site')).filter(Boolean));
+  const splSiteSay = (name, s) => siteNameOf(name, s) || s.poleId || 'this site';
+  function splCefDownText(name) {
+    const L = splCefDownSites(name); if (!L.length) return '';
+    return `The CEF plan${L.length > 1 ? 's' : ''} for ${andList(L.map((s) => splSiteSay(name, s)))} couldn't be read, so this page is using the survey's ODF. Reopen the CEF plan, then reopen this page.`;
+  }
+  function splCefDownOdf(name, p) {
+    for (const s of splCefDownSites(name)) { const t = cefOdfTarget(name, s); if (t && t.p.id === p.id) return `The CEF plan for ${splSiteSay(name, s)} couldn't be read, and it sets this ODF's size and FDU ID: reopen the CEF plan, then reopen this page`; }
+    return '';
+  }
   /** A site record's code as the page reads it (the part after "/" in its ID, else its ID's letters and digits). */
   const splSiteCode = (p) => { const s = String((p && p.poleId) || ''), i = s.indexOf('/'); return (i < 0 ? s.replace(/[^A-Za-z0-9]+/g, '') : s.slice(i + 1).trim()).toUpperCase(); };
   /** A CEF plan's ODF element (on the site sketch, else inside a cabin): { e, S (the sketch it is on), cab } of a sketch, the one with id first. */
@@ -29130,14 +29764,15 @@
   }
   /** A CEF plan as the splicing details take it (null: nothing for them, or the engine not loaded): odf { el, ports, st, label, fdu }, and
       for each cable of the plan that ends in a closure on a riser pole clos [{ k, el ('' the one the CEF adds), st, ll [lat, lon] of the
-      pole, cable, cores, len (m, to 0.1) }]. */
-  function splCefSum(plan) {
+      pole, cable, cores, len (m, to 0.1), rp (the riser pole's id in the sketch), id (the ID kept for the one the CEF adds: sk.cloIds, beta 7.62, L4) }]. */
+  function splCefSum(plan, site) {
     const W = splCefW; if (!W || !plan || !plan.sk) return null;
-    const k = `${plan.at}|${allowPct()}|${mloopLen()}`, m = splCefMemo.get(plan.id); if (m && m.k === k) return m.r;
+    const pin = site && Number.isFinite(+site.lat) && Number.isFinite(+site.lon) ? [+(+site.lat).toFixed(7), +(+site.lon).toFixed(7)] : null; // ((beta 7.61, E) the site pin where it is now, not where the sketch last took it
+    const k = `${plan.at}|${allowPct()}|${mloopLen()}|${pin ? pin.join(',') : ''}`, m = splCefMemo.get(plan.id); if (m && m.k === k) return m.r;
     let r = null;
     try {
       W.setAllowPct(allowPct()); if (typeof W.setLoopM === 'function') W.setLoopM(mloopLen());
-      const S = W.JSON.parse(JSON.stringify(plan.sk)), G = W.geo(S), ll = (x, y) => { const q = G ? G.ll(+x, +y) : null; return q && Number.isFinite(+q[0]) && Number.isFinite(+q[1]) ? [+q[0], +q[1]] : null; };
+      const S = W.JSON.parse(JSON.stringify(plan.sk)); if (pin && S.site) { S.site.lat = pin[0]; S.site.lon = pin[1]; } const G = W.geo(S), ll = (x, y) => { const q = G ? G.ll(+x, +y) : null; return q && Number.isFinite(+q[0]) && Number.isFinite(+q[1]) ? [+q[0], +q[1]] : null; };
       const o = splCefOdfOf(S, ''), e = o && o.e, lab = e ? W.elLabel(o.S, Object.assign(W.JSON.parse(W.JSON.stringify(e)), { fdu: '' })) : '';
       const odf = e ? { el: String(e.id), ports: parseInt(String(e.size || ''), 10) || 0, st: e.st === 'P' ? 'Proposed' : 'Existing', label: String(lab || '').trim().toUpperCase(), fdu: String(e.fdu || '').trim().toUpperCase() } : null;
       const rg = W.routeGeom(S), CB = W.cables(S), clos = [], pole = (q) => !!q && (q.t === 'rpole' || q.t === 'epole');
@@ -29148,7 +29783,8 @@
         const ex = S.els.find((q) => q && q.t === 'clo' && Math.hypot(q.x - pl.x, q.y - pl.y) < 0.6) || null, auto = !ex && !!(j && j.pole && j.auto);
         if (!ex && !auto) return; /* (none: the cable goes on as one length, or no closure is drawn there) */
         const cab = String(R.ug.cable || '').trim().toUpperCase(), sum = (P && P.sum) || {};
-        clos.push({ k: kk, el: ex ? String(ex.id) : '', st: ex && ex.st !== 'P' ? 'Existing' : 'New', ll: ll(pl.x, pl.y), cable: cab, cores: parseInt(cab, 10) || 0, len: Math.round((+sum.ugt || 0) * 10) / 10 });
+        clos.push({ k: kk, el: ex ? String(ex.id) : '', st: ex && ex.st !== 'P' ? 'Existing' : 'New', ll: ll(pl.x, pl.y), cable: cab, cores: parseInt(cab, 10) || 0, len: Math.round((+sum.ugt || 0) * 10) / 10,
+          rp: String(pl.id || ''), id: ex ? '' : cefAutoId(plan.sk, pl.id), loop: Math.round((+sum.loop || 0) * 10) / 10, ae: String((R.ae && R.ae.cable) || '').trim().toUpperCase() }); // ((beta 7.63, G3-2) its loop at the riser, on its aerial cable
       });
       r = odf || clos.length ? { odf, clos } : null;
     } catch (e) { LOG.warn('splice.cef', errInfo(e)); r = null; }
@@ -29163,8 +29799,8 @@
     const by = new Map(recs.map((r) => [r.id, r])), used = new Set();
     cefPlans(name).forEach((plan) => {
       const site = plan.pin ? by.get(String(plan.pin)) : null; if (!site || site.element !== 'Site') return;
-      const sm = splCefSum(plan); if (!sm) return;
-      const pid = String(plan.id).replace(/[^A-Za-z0-9_-]+/g, '').slice(0, 40), o = { plan: plan.id, site: site.id, odf: '', clos: [], ugs: [] };
+      const sm = splCefSum(plan, site); if (!sm) return;
+      const pid = String(plan.id).replace(/[^A-Za-z0-9_-]+/g, '').slice(0, 40), o = { plan: plan.id, site: site.id, odf: '', clos: [], ugs: [], want: {}, loops: [], ent: [] };
       const near = recs.filter((r) => r.element === 'ODF' && !r.cef && haversine(r, site) <= 45).sort((a, b) => haversine(a, site) - haversine(b, site)), atSite = (id) => id === site.id || near.some((r) => r.id === id);
       if (sm.odf) {
         const q = sm.odf, code = splSiteCode(site), part = q.fdu ? (code && q.fdu.startsWith(`${code}_`) && q.fdu.length > code.length + 1 ? q.fdu.slice(code.length + 1) : q.fdu) : near[0] ? near[0].poleId : '', id = `cefodf-${pid}`;
@@ -29187,12 +29823,15 @@
         let cid, P1, S1 = null, L1 = null;
         if (same) { /* the As-Plan's pole: the RUN cut there; its stretch to the site is the UG cable */
           const q = best.q; cid = q.id; P1 = P0.slice(x); if (sW && lW) { S1 = sW.slice(x); L1 = lW.slice(x); } keepR(q);
+          { const raw = points.find((z) => String(z.id) === q.id && z.project === name), w = W.recs[q.id]; // ((beta 7.61, E) a closure this plan saved on the record: not there before the plan (the answers carried as before)
+            if (raw && raw.cefClo && raw.cefClo.plan === plan.id && w && !w.cef) { w.closure = false; w.closureId = ''; w.boq = { ...w.boq, clo: '', cloSt: '', cloAuto: false }; } }
           if (!(q.closure || q.closureId)) { q.closure = true; q.boq = { ...q.boq, clo: auto, cloSt: c.st, cloAuto: true }; }
-          q.cef = { plan: plan.id, el: c.el };
+          o.want[q.id] = { clo: auto, st: c.st === 'Existing' ? 'Existing' : 'New' }; // ((beta 7.63, G3-1) what the CEF plan says of it: cefRiserSync keeps the record so
+          q.cef = { plan: plan.id, el: c.el }; if (!c.el && c.rp) q.cef.rp = c.rp; // ((beta 7.62, L4) the one the CEF adds: by its riser pole
         } else { /* a pole of its own where the CEF has its riser pole: the RUN starts there */
           cid = `cefclo-${pid}${i ? `-${i + 1}` : ''}`; P1 = [cid].concat(P0.slice(x)); if (sW && lW) { S1 = [sW[x - 1]].concat(sW.slice(x)); L1 = [0].concat(lW.slice(x)); }
-          const q = { id: cid, element: 'Pole', poleId: '', status: c.st === 'Existing' ? 'Existing' : 'Proposed', siteKind: '', closure: true, closureId: '', nap: false, napId: '', nap2: false, nap2Id: '', lat: c.ll[0], lon: c.ll[1],
-            boq: { odf: '', conn: '', clo: auto, cloSt: c.st, cloAuto: true, napType: '', napSt: '', nap2Type: '', nap2St: '' }, cef: { plan: plan.id, el: c.el } };
+          const q = { id: cid, element: 'Pole', poleId: '', status: c.st === 'Existing' ? 'Existing' : 'Proposed', siteKind: '', closure: true, closureId: c.el ? '' : c.id || '', nap: false, napId: '', nap2: false, nap2Id: '', lat: c.ll[0], lon: c.ll[1],
+            boq: { odf: '', conn: '', clo: auto, cloSt: c.st, cloAuto: true, napType: '', napSt: '', nap2Type: '', nap2St: '' }, cef: c.el || !c.rp ? { plan: plan.id, el: c.el } : { plan: plan.id, el: '', rp: c.rp } }; // ((beta 7.62, L4) the one the CEF adds: its ID from the plan
           recs.push(q); by.set(cid, q); W.recs[cid] = null;
         }
         const hv = (a) => { let t = 0; for (let j = 1; j < a.length; j++) { const u = by.get(a[j - 1]), w = by.get(a[j]); if (u && w) t += haversine(u, w); } return t; };
@@ -29201,7 +29840,7 @@
         R.path = rev ? flip(P1) : P1;
         const fid = `cefug-${pid}${i ? `-${i + 1}` : ''}`;
         runs.push({ fid, n: 0, ex: false, size: c.cores, cab: '', fam: '', notSet: !c.cores, fpt: 12, cid: '', meth: 'UG', len: c.len, dec: true, path: [site.id, cid], sizes: c.cores ? [c.cores] : SPL_NEW_SIZES.slice(), cef: plan.id, cable: c.cable, cut: { run: R.fid, site: site.id, clo: cid } });
-        o.clos.push(cid); o.ugs.push(fid);
+        o.clos.push(cid); o.ugs.push(fid); o.loops.push({ len: c.loop || 0, cable: c.ae || '' }); if (!o.ent.length) o.ent = [site.id, ...near.map((r) => r.id)]; // ((beta 7.63, G3-2) the CEF plan's riser loop; the site's entrance (with the ODF records beside it), where the route's cable now ends at the riser
       });
       out.push(o);
     });
@@ -29234,23 +29873,251 @@
     if (splNow) splNow.wrote = true;
     return { ok: true, msg: '', ...res, project: spliceData(name) };
   }
-  /** The As-Plan's copy of a CEF plan's ODF: the ODF record nearest its site (45 m) takes its size and its FDU ID (what changed: want
-      { size, part }; none given: as the plan has them). '' or why not. */
-  async function splCefCopy(name, plan, want) {
+  /* (beta 7.61, D: the CEF plan is the one source for the site's ODF) The BOQ counted the As-Plan's ODF record (boq.odf) while the splicing
+     details and the CEF sheet showed the CEF plan's ODF, and the copy ran only when the CEF sketch changed (cefSave) onto the ODF record
+     nearest the site: a record added or edited later never took the CEF's values, and at a site with two ODFs the wrong one could. Now
+     the copy runs every time the CEF editor opens, the splicing page opens or its data is built, and before an export; it goes to the ODF
+     the site's cable leaves from (as the splicing page takes it: ask.js, an ODF record on a cable's path whose nearest site, within
+     45 m, is this one), else (no cable leaves the site) to the nearest ODF within 45 m. Its size, its FDU ID and New / Existing; a value
+     cleared in the CEF plan is cleared on the record (what the CEF had at the last copy: meta.cefOdfSeen, so a record's own ID is never
+     wiped by a CEF plan that never had one). Nothing is written when nothing differs (the project is not marked changed, no approval is
+     cancelled). A record locked by an accepted task is not changed (cefHooks.odfLocked is told). */
+  /** The ODF record a site's CEF plan writes to: { p, rule: 'cable' | 'near' } (null: no ODF record within 45 m). */
+  function cefOdfTarget(name, site) {
+    const all = points.filter((x) => x.project === name), sites = all.filter((x) => elemOf(x) === 'Site');
+    const odfs = all.filter((x) => elemOf(x) === 'ODF' && haversine(x, site) <= 45).sort((a, b) => haversine(a, site) - haversine(b, site)); if (!odfs.length) return null;
+    const onPath = new Set(); fibers(name).forEach((f) => f.path.forEach((id) => onPath.add(String(id))));
+    const home = (o) => { let best = null, bd = 45; sites.forEach((q) => { const d = haversine(o, q); if (d <= bd) { bd = d; best = q; } }); return best; };
+    const lv = odfs.find((o) => onPath.has(String(o.id)) && home(o) && home(o).id === site.id);
+    return lv ? { p: lv, rule: 'cable' } : { p: odfs[0], rule: 'near' };
+  }
+  /** A CEF plan's ODF as the record takes it: { size ('72F' or ''), part (the FDU ID's part after the site code, or ''), st } (null: no ODF on the plan). */
+  function cefOdfWant(name, plan, site) {
+    const o = plan && plan.sk ? splCefOdfOf(plan.sk, '') : null; if (!o) return null;
+    const code = splSiteCode(site), f = String(o.e.fdu || '').trim().toUpperCase(), sz = String(o.e.size || '').trim().toUpperCase();
+    const sts = svStatuses('ODF', svPurpose(name)), stP = sts.includes('Proposed') ? 'Proposed' : sts.includes('New') ? 'New' : 'Proposed';
+    return { size: /^\d+F$/.test(sz) ? sz : '', part: f ? (code && f.startsWith(`${code}_`) && f.length > code.length + 1 ? f.slice(code.length + 1) : f).slice(0, 40) : '', st: o.e.st === 'P' ? stP : 'Existing' };
+  }
+  /** The As-Plan's copy of a CEF plan's ODF (see above). '' or why it could not be saved. (want: no longer used: the plan as it is now is copied.)
+      (beta 7.62, L1: the owner's group B, "CEF edits after an on-site approval stay allowed") o.byCef: a copy that comes from the CEF plan
+      itself (cefOdfSync: the CEF editor, the splicing page opened or its data built, an export, Take its CEF plans only; and the CEF sketch
+      saved, cefSave) writes the ODF record without cancelling the on-site approval. A size or FDU ID set on the splicing page (spliceSetOdf,
+      no o.byCef) is a splicing edit made by hand: it still cancels it, as the ODF record's own form does. */
+  /** (beta 7.62, L2; the owner, 18 Dec) An As-Built's ODF record that came from its As-Plan and was changed on site since: the CEF plan's copy
+      leaves it as found, and the form and the export check say it differs. Changed: its size, FDU ID or New / Existing differ from what it had
+      when it came from the As-Plan or when it last agreed with its CEF plan (meta.fromPlan.odf, travels with the project); an As-Built made in
+      beta 7.61 kept none: saved since it was made. */
+  function asbOdfOf(p) { return { size: String((p.boq || {}).odf || ''), part: String(p.poleId || ''), st: String(p.status || '') }; }
+  function asbOnSite(name, p) {
+    if (!p || !p.fromPlan || svPurpose(name) !== 'As-built') return false;
+    const b = ((pmeta(name).fromPlan || {}).odf || {})[p.id], h = asbOdfOf(p);
+    if (!b) return String(p.updated || '') > String(p.created || '');
+    return b.size !== h.size || b.part !== h.part || b.st !== h.st;
+  }
+  /** The As-Built's record p as its CEF plan's copy left it, or agreeing with it: what asbOnSite compares with from now on. */
+  function asbOdfBase(name, p) {
+    if (!p || !p.fromPlan || svPurpose(name) !== 'As-built') return;
+    const cur = pmeta(name), fp = cur.fromPlan; if (!fp || typeof fp !== 'object') return;
+    const h = asbOdfOf(p), b = (fp.odf || {})[p.id]; if (b && b.size === h.size && b.part === h.part && b.st === h.st) return;
+    S.meta[name] = { ...cur, fromPlan: { ...fp, odf: { ...(fp.odf || {}), [p.id]: h } } }; persist();
+  }
+  /** (beta 7.63, G3-1) The CEF plan just saved: its riser closure's size and New / Existing on its pole record at once (one it put there before). */
+  function cefSavedRiser(name, plan) {
+    if (!plan || !plan.pin || !points.some((p) => p.project === name && p.cefClo && p.cefClo.plan === plan.id)) return;
+    splCefNeed(name).then(() => cefRiserSync(name)).then(() => { if (S.project === name) renderPoles(); }).catch((e) => LOG.warn('cef.clo.sync', errInfo(e)));
+  }
+  async function splCefCopy(name, plan, want, o) { // eslint-disable-line no-unused-vars
+    o = o || {};
+    if (o.riser) cefSavedRiser(name, plan); // ((beta 7.63, G3-1) from the CEF save (cefSave stays free of the rest of the app)
     const site = plan && plan.pin ? points.find((x) => String(x.id) === String(plan.pin) && x.project === name && elemOf(x) === 'Site') : null; if (!site) return '';
-    const p = points.filter((x) => x.project === name && elemOf(x) === 'ODF' && haversine(x, site) <= 45).sort((a, b) => haversine(a, site) - haversine(b, site))[0]; if (!p) return '';
-    const o = splCefOdfOf(plan.sk, ''), w = want || {}, code = splSiteCode(site);
-    let size = w.size, part = w.part;
-    if (!want && o) { size = String(o.e.size || '') || null; const f = String(o.e.fdu || '').trim().toUpperCase(); part = f ? (code && f.startsWith(`${code}_`) && f.length > code.length + 1 ? f.slice(code.length + 1) : f) : null; }
-    const b0 = p.boq || {}, boq = { ...b0 }, rec = { ...p, boq }; let ch = false;
-    if (size != null && (b0.odf || '') !== size && (size === '' || BOQ_OPT.odf.includes(size))) { if (size) boq.odf = size; else delete boq.odf; ch = true; }
-    if (part != null && part && String(p.poleId || '') !== part) { rec.poleId = part; ch = true; }
-    if (!ch) return '';
-    if (tmHooks.locked && tmHooks.locked(p.id, 'edit')) return '';
+    const w = cefOdfWant(name, plan, site); if (!w) return '';
+    const t = cefOdfTarget(name, site); if (!t) return '';
+    const p = t.p, m = pmeta(name), seen = ((m.cefOdfSeen || {})[plan.id]) || {}, b0 = p.boq || {}, boq = { ...b0 }, rec = { ...p, boq }, ch = [];
+    if (w.size) { if ((b0.odf || '') !== w.size) { boq.odf = w.size; ch.push('size'); } } else if (seen.size && b0.odf) { delete boq.odf; ch.push('size'); }
+    if (w.part) { if (String(p.poleId || '') !== w.part) { rec.poleId = w.part; ch.push('fdu'); } } else if (seen.part && p.poleId) { rec.poleId = ''; ch.push('fdu'); }
+    if ((p.status || '') !== w.st) { rec.status = w.st; ch.push('st'); }
+    const keep = () => { if (seen.size !== w.size || seen.part !== w.part || seen.st !== w.st || seen.rec !== p.id) { const cur = pmeta(name); S.meta[name] = { ...cur, cefOdfSeen: { ...(cur.cefOdfSeen || {}), [plan.id]: { rec: p.id, size: w.size, part: w.part, st: w.st } } }; persist(); } };
+    if (!ch.length) { keep(); asbOdfBase(name, p); return ''; }
+    if (tmHooks.locked && tmHooks.locked(p.id, 'edit')) { LOG.info('cef.odf.locked', { rule: t.rule, what: ch.join(',') }); if (cefHooks.odfLocked) cefHooks.odfLocked(name, site, p, w); return ''; } // (group C says it)
+    if (asbOnSite(name, p)) { LOG.info('cef.odf.onsite', { rule: t.rule, what: ch.join(',') }); return ''; } // ((beta 7.62, L2) an As-Built's record changed on site: left as found (the owner, 18 Dec); the form and the export check say it
     const r1 = { ...rec, updated: new Date().toISOString(), updatedBy: byLine() };
-    try { await dbPut('points', r1); } catch (e) { LOG.warn('splice.cef.copy', errInfo(e)); return 'The As-Plan’s ODF record could not be saved: try again'; }
+    try { await dbPut('points', r1); } catch (e) { LOG.warn('splice.cef.copy', errInfo(e)); return 'The ODF record could not be saved: try again'; }
     const j = points.findIndex((x) => x.id === p.id); if (j >= 0) points[j] = r1;
-    changedAfterApproval(name, 'record'); renderPoles(); return '';
+    keep(); asbOdfBase(name, r1); LOG.info('cef.odf.copy', { rule: t.rule, what: ch.join(','), byCef: !!o.byCef });
+    if (!o.byCef) changedAfterApproval(name, 'record'); renderPoles(); return '';
+  }
+  const cefOdfBusy = new Map();
+  /** Every CEF plan of a project copied onto its ODF record (see above): cheap when nothing differs; one at a time per project. */
+  function cefOdfSync(name) {
+    if (!name || !cefPlans(name).some((pl) => pl.pin)) return Promise.resolve();
+    const was = cefOdfBusy.get(name); if (was) return was.then(() => cefOdfSync(name));
+    const run = (async () => { for (const pl of cefPlans(name)) { if (!pl.pin) continue; try { const err = await splCefCopy(name, pl, null, { byCef: true }); if (err) LOG.warn('cef.odf.sync', { err }); } catch (e) { LOG.warn('cef.odf.sync', errInfo(e)); } } })();
+    const done = run.finally(() => { if (cefOdfBusy.get(name) === done) cefOdfBusy.delete(name); }); cefOdfBusy.set(name, done); return done;
+  }
+  /** The ODF records that still differ from their CEF plan: [{ site (its name), plan, rec, have { size, part, st }, want, locked }]. */
+  function cefOdfDiffs(name) {
+    const out = [];
+    cefPlans(name).forEach((plan) => {
+      const site = plan.pin ? points.find((x) => String(x.id) === String(plan.pin) && x.project === name && elemOf(x) === 'Site') : null; if (!site) return;
+      const w = cefOdfWant(name, plan, site), t = w && cefOdfTarget(name, site); if (!t) return;
+      const p = t.p, have = { size: (p.boq || {}).odf || '', part: String(p.poleId || ''), st: p.status || '' };
+      if ((w.size && have.size !== w.size) || (w.part && have.part !== w.part) || have.st !== w.st) out.push({ site: siteNameOf(name, site) || site.poleId || 'a site', plan: plan.id, rec: p.id, have, want: w, locked: !!(tmHooks.locked && tmHooks.locked(p.id, 'edit')), onSite: asbOnSite(name, p) });
+    });
+    return out;
+  }
+  /** (beta 7.61, C) A locked ODF record that still differs: what it shows and what the CEF plan says (the fields that differ). */
+  function cefOdfLockSay(site, have, want) {
+    const f = [['size', 'no size'], ['part', 'no FDU ID'], ['st', 'no status']].filter(([k]) => (have[k] || '') !== (want[k] || '') && (k === 'st' || want[k]));
+    const L = f.length ? f : [['size', 'no size']], v = (o) => L.map(([k, none]) => o[k] || none).join(', ');
+    return `The ODF record at ${site} is locked by an accepted task, so it still shows ${v(have)}. The CEF plan says ${v(want)}.`;
+  }
+  const cefOdfSay = (d) => (d.locked ? cefOdfLockSay(d.site, d.have, d.want) : `${d.site}: the ODF record ${d.onSite ? 'was changed on site after it came from the As-Plan, so it is left as found: it ' : ''}says ${[d.have.size || 'no size', d.have.part || 'no FDU ID', d.have.st || 'no status'].join(', ')}; the CEF plan says ${[d.want.size || 'no size', d.want.part || 'no FDU ID', d.want.st].join(', ')}`);
+  const cefOdfTold = new Set(); // (beta 7.61, C) project|site|what the CEF plan says: said once
+  cefHooks.odfLocked = (name, site, p, w) => {
+    const k = `${name}|${site.id}|${w.size}|${w.part}|${w.st}`; if (cefOdfTold.has(k)) return; cefOdfTold.add(k);
+    toast(cefOdfLockSay(siteNameOf(name, site) || site.poleId || 'this site', { size: (p.boq || {}).odf || '', part: String(p.poleId || ''), st: p.status || '' }, w), 9000, 'The ODF record is locked by an accepted task: the CEF plan differs');
+  };
+  /** Before an export: the copy made, then what still differs is said (Cancel, or Export anyway). true: go on. */
+  async function cefOdfGate(what) {
+    const name = S.project; if (!cefCopyOn(name)) return true;
+    try { await cefOdfSync(name); } catch (e) { /* said below */ }
+    const D = cefOdfDiffs(name); if (!D.length) return true;
+    LOG.info('cef.odf.export', { what, n: D.length, locked: D.filter((d) => d.locked).length });
+    return ask('The ODF differs from its CEF plan', `${D.map(cefOdfSay).join('\n')}\n\nThe CEF plan is the one source for a site's ODF (its size, FDU ID and New / Existing): the material list and the plan would not match the CEF sheet and the splicing details.`,
+      [{ label: 'Cancel', value: false, primary: true }, { label: 'Export anyway', value: true }]);
+  }
+  /** The ODF record open in the form, when a site's CEF plan sets it: { plan, site } (null: not one). */
+  function cefOdfOfRec(name, id) {
+    for (const plan of cefPlans(name)) {
+      const site = plan.pin ? points.find((x) => String(x.id) === String(plan.pin) && x.project === name && elemOf(x) === 'Site') : null; if (!site || !cefOdfWant(name, plan, site)) continue;
+      const t = cefOdfTarget(name, site); if (t && t.p.id === id) return { plan, site };
+    }
+    return null;
+  }
+  /* (beta 7.61, E: the site pin moved; the riser closure on the pole record) The CEF engine placed a site's riser from the place its sketch took
+     the site pin when the CEF editor last opened (sk.site), so a pin moved since put the riser closure at the old spot (an extra pole) until the
+     plan was opened again: the riser is placed from the pin as it is now (splCefSum), and the Drawing says "Site moved: open the CEF plan to
+     update." while a pin is more than CEF_MOVED_M from where its plan has it (opening the plan puts the sketch at the pin). A riser within 10 m of
+     a pole of the survey had its closure only in the splicing details' copy: it is saved on that pole record (closure, size, New / Existing, the
+     CEF closure's ID; cefClo: { plan, el } marks it from the CEF plan), once, when the record has no closure of its own; the ID set on the
+     splicing page or the record's form is written back to the CEF closure (its name), so both show the same ID. A record locked by an accepted
+     task is not changed (said once, as group C says it); Undo on the splicing page takes it back off and it stays off (meta.cefCloOff); the
+     form's closure switched off does the same. A riser with no survey pole within 10 m keeps its own pole (cefclo-), and the page says so.
+     The BOQ counts each riser closure once (the record's, or the CEF's own pole's) and the CEF's UG cable from the riser to the ODF once, with
+     the CEF's length, in place of the As-Plan's spans it replaces (cefTakes, surveyQty). */
+  const CEF_MOVED_M = 5;
+  /** The site pins moved more than CEF_MOVED_M since their CEF plan took them: [{ plan, site, m }]. */
+  function cefMoved(name) {
+    const out = []; if (!name || isAcc(name)) return out;
+    cefPlans(name).forEach((plan) => { const s = plan.pin ? points.find((x) => String(x.id) === String(plan.pin) && x.project === name) : null, k = plan.sk && plan.sk.site;
+      if (!s || !k || !Number.isFinite(+k.lat) || !Number.isFinite(+k.lon) || k.lat === '' || k.lon === '') return; const m = haversine(s, { lat: +k.lat, lon: +k.lon }); if (m > CEF_MOVED_M) out.push({ plan, site: s, m }); });
+    return out;
+  }
+  const CEF_MOVED_SAY = 'Site moved: open the CEF plan to update.';
+  /** The CEF editor opened from a site pin: the sketch's site at the pin (the editor puts it there too), kept, its saved time as it was. */
+  function cefSiteFollow(name, plan) {
+    const s = points.find((x) => String(x.id) === String(plan.pin) && x.project === name), k = plan.sk && plan.sk.site; if (!s || !k) return;
+    const lat = +(+s.lat).toFixed(6), lon = +(+s.lon).toFixed(6); if (Number.isFinite(+k.lat) && Number.isFinite(+k.lon) && k.lat !== '' && haversine(s, { lat: +k.lat, lon: +k.lon }) <= 0.5) return;
+    const G = cefOf(name), i = G.plans.findIndex((p) => p.id === plan.id); if (i < 0) return;
+    G.plans[i] = { ...G.plans[i], sk: { ...G.plans[i].sk, site: { ...G.plans[i].sk.site, lat, lon } } }; cefPut(name, G); LOG.info('cef.site.follow', {});
+  }
+  /** The Drawing's line while a site pin moved since its CEF plan took it (its button opens that plan). */
+  function cefMovedNote() {
+    const el = $('drawCefNote'); if (!el) return; const n = drawCefName(), L = drw && drawCefOn() ? cefMoved(n) : [];
+    el.hidden = !L.length; if (!L.length) return;
+    $('drawCefNoteT').textContent = `${CEF_MOVED_SAY} (${andList(L.map((x) => `${siteNameOf(n, x.site) || x.site.poleId || 'a site'}, ${Math.round(x.m)} m`))})`;
+    $('drawCefNoteGo').dataset.pin = String(L[0].site.id);
+  }
+  const splCefElOf = (sk, id) => { const f = (els) => { for (const e of els || []) { if (!e) continue; if (String(e.id) === String(id)) return e; if (e.inside && Array.isArray(e.inside.els)) { const q = f(e.inside.els); if (q) return q; } } return null; }; return id && sk ? f(sk.els) : null; };
+  /** The ID kept in a CEF plan for the closure the CEF adds on its own on the riser pole rp ('' : none; beta 7.62, L4). */
+  function cefAutoId(sk, rp) { const v = sk && sk.cloIds && typeof sk.cloIds === 'object' && rp != null ? sk.cloIds[rp] : ''; return typeof v === 'string' ? v.trim().toUpperCase().slice(0, 40) : ''; }
+  /** A closure ID set on the app's side written on its CEF closure (its name; '' : none): both show the same ID. The closure the CEF adds on its own
+      (no closure drawn: info.rp, its riser pole): kept in the plan, sk.cloIds (beta 7.62, the owner's leftover list, L4; the owner chose the plan). */
+  function cefCloName(name, info, v) {
+    if (!info || !info.plan || !(info.el || info.rp)) return; const G = cefOf(name), i = G.plans.findIndex((p) => p.id === info.plan); if (i < 0) return;
+    const plan = G.plans[i], sk = JSON.parse(JSON.stringify(plan.sk)), w = String(v || '').trim().toUpperCase().slice(0, 40);
+    if (!info.el) { if (!splCefElOf(sk, info.rp) || cefAutoId(sk, info.rp) === w) return; const c = { ...(sk.cloIds && typeof sk.cloIds === 'object' ? sk.cloIds : {}) }; if (w) c[info.rp] = w; else delete c[info.rp]; if (Object.keys(c).length) sk.cloIds = c; else delete sk.cloIds; }
+    else { const e = splCefElOf(sk, info.el); if (!e || e.t !== 'clo') return; if (String(e.name || '') === w) return; if (w) e.name = w; else delete e.name; }
+    G.plans[i] = { ...plan, sk, at: new Date().toISOString(), by: (S.user && S.user.name) || '', o: cefMe() }; delete G.gone[plan.id]; cefPut(name, G); LOG.info('cef.clo.name', { set: !!w });
+  }
+  const cefCloTold = new Set(), cefRiserBusy = new Map();
+  /** The riser closures of the sites' CEF plans that fall on a pole of the survey (10 m) saved on that pole record (see above). The engine
+      loaded, an As-Plan or an As-Built with CEF plans (cefCopyOn, beta 7.62). [{ pole, plan, name }] written now. */
+  function cefRiserSync(name) {
+    if (!cefCopyOn(name) || !splCefW || pointsLost || !cefPlans(name).some((p) => p.pin)) return Promise.resolve([]); // (a locked project: each record's lock said below)
+    const was = cefRiserBusy.get(name); if (was) return was.then(() => cefRiserSync(name));
+    const run = (async () => {
+      const out = []; let d, upd = false; try { d = spliceData(name); } catch (e) { LOG.warn('cef.clo.sync', errInfo(e)); return out; } if (!d.cef) return out;
+      const off = pmeta(name).cefCloOff || {}, by = new Map(d.records.map((r) => [r.id, r]));
+      for (const o of d.cef) for (const cid of o.clos) {
+        if (/^cefclo-/.test(cid)) continue; const q = by.get(cid), p = points.find((x) => String(x.id) === cid && x.project === name); if (!q || !q.cef || !p || elemOf(p) !== 'Pole') continue;
+        if (off[`${o.plan}|${p.id}`]) continue; // (taken off on the page: as it is)
+        if (p.closure || p.closureId || p.cefClo) { // (its own closure: as it is) ((beta 7.63, G3-1) one this plan put: as the plan says, until chosen by hand
+          const w = (o.want || {})[cid], b0 = p.boq || {}; if (!p.cefClo || p.cefClo.plan !== o.plan || !(b0.cloCef || b0.cloAuto) || !w) continue; // (cloAuto with cefClo: marked by 7.61 / 7.62, the CEF plan's)
+          if ((b0.clo || '') === (w.clo || '') && (b0.cloSt || 'New') === w.st && !b0.cloAuto) continue;
+          if (tmHooks.locked && tmHooks.locked(p.id, 'edit')) { const k = `${name}|${p.id}|${o.plan}|${w.clo}|${w.st}`; LOG.info('cef.clo.locked', {}); if (!cefCloTold.has(k)) { cefCloTold.add(k); const s = by.get(o.site);
+            toast(`The pole record ${recName(p) || p.poleId || ''} at ${(s && s.poleId) || 'the site'} is locked by an accepted task, so its riser closure still shows ${[b0.clo || 'no size', b0.cloSt || 'New'].join(', ')}. The CEF plan says ${[w.clo || 'no size', w.st].join(', ')}.`, 9000, 'A pole record is locked by an accepted task: the CEF plan changed its riser closure'); } continue; }
+          const b1 = { ...b0, clo: w.clo || '', cloSt: w.st, cloCef: true }; delete b1.cloAuto; const r1 = { ...p, boq: b1 };
+          try { await dbPut('points', r1); } catch (x) { LOG.warn('cef.clo.put', errInfo(x)); continue; }
+          const j = points.indexOf(p); if (j >= 0) points[j] = r1; LOG.info('cef.clo.follow', { size: b1.clo, st: b1.cloSt }); upd = true; continue; // (no approval cancelled: the owner's group B, 17 Dec)
+        }
+        if (tmHooks.locked && tmHooks.locked(p.id, 'edit')) { const k = `${name}|${p.id}|${o.plan}`; LOG.info('cef.clo.locked', {}); if (!cefCloTold.has(k)) { cefCloTold.add(k); const s = by.get(o.site);
+          toast(`The pole record ${recName(p) || p.poleId || ''} at ${(s && s.poleId) || 'the site'} is locked by an accepted task, so it still has no closure. The CEF plan puts its riser closure there.`, 9000, 'A pole record is locked by an accepted task: the CEF plan puts its riser closure there'); } continue; }
+        const plan = cefPlans(name).find((x) => x.id === o.plan), e = plan && q.cef.el ? splCefElOf(plan.sk, q.cef.el) : null, b = { ...(p.boq || {}), clo: (q.boq || {}).clo || '', cloSt: (q.boq || {}).cloSt || 'New', cloCef: true }; delete b.cloNo; delete b.cloAuto; // ((beta 7.63, G3-1) cloCef: the CEF plan's size (7.61 / 7.62: cloAuto, which the route resized)
+        const rec = { ...p, boq: b, closure: true, closureId: e && e.name ? String(e.name).trim().toUpperCase().slice(0, 40) : !q.cef.el && plan ? cefAutoId(plan.sk, q.cef.rp) : '', cefClo: q.cef.el || !q.cef.rp ? { plan: o.plan, el: String(q.cef.el || '') } : { plan: o.plan, el: '', rp: String(q.cef.rp) }, updated: new Date().toISOString(), updatedBy: byLine() }; // ((beta 7.62, L4) the one the CEF adds: its ID kept in the plan
+        try { await dbPut('points', rec); } catch (x) { LOG.warn('cef.clo.put', errInfo(x)); continue; }
+        const i = points.indexOf(p); if (i >= 0) points[i] = rec; out.push({ pole: p.id, plan: o.plan, name: recName(rec) || rec.poleId || 'a pole' }); LOG.info('cef.clo.put', { size: b.clo || '', st: b.cloSt });
+      }
+      if (out.length || upd) { try { renderPoles(); } catch (e) { /* (drawn at the next change) */ } } // (no approval cancelled: the closure was already in the CEF plan, now on its record too; CEF edits after an on-site approval stay allowed, the owner, 17 Dec 2026)
+      return out;
+    })();
+    const done = run.finally(() => { if (cefRiserBusy.get(name) === done) cefRiserBusy.delete(name); }); cefRiserBusy.set(name, done); return done;
+  }
+  /** The splicing page's Undo and Redo of a riser closure put on a pole record: off (and kept off), or on again. */
+  async function cefRiserPage(name, v) {
+    const pole = String(v.pole || ''), plan = String(v.plan || ''), k = `${plan}|${pole}`, m = pmeta(name), off = { ...(m.cefCloOff || {}) };
+    if (v.act === 'cefoff') {
+      const p = points.find((x) => String(x.id) === pole && x.project === name);
+      if (p && p.cefClo && p.cefClo.plan === plan) {
+        const lk = tmHooks.locked ? tmHooks.locked(p.id, 'edit') : ''; if (lk) return { ok: false, msg: String(lk) };
+        const b = { ...(p.boq || {}) }; delete b.clo; delete b.cloSt; delete b.cloAuto; delete b.cloCef; const { cefClo, ...r0 } = p;
+        const err = await splWriteRec(p, { ...r0, boq: b, closure: false, closureId: '', updated: new Date().toISOString(), updatedBy: byLine() }, 'enc'); if (err) return { ok: false, msg: err };
+      }
+      off[k] = 1; S.meta[name] = { ...pmeta(name), cefCloOff: off }; persist(); LOG.info('cef.clo.off', {});
+      return { ok: true, project: spliceData(name), back: { act: 'cefput', pole, plan } };
+    }
+    if (off[k]) { delete off[k]; S.meta[name] = { ...pmeta(name), cefCloOff: off }; persist(); }
+    await cefRiserSync(name);
+    return { ok: true, project: spliceData(name), back: { act: 'cefoff', pole, plan } };
+  }
+  /** What the sites' CEF plans take over from the As-Plan's route, for the BOQ (the engine loaded, an As-Plan; null: nothing): the riser
+      closures on a pole of their own (clos: [{ site, size, st, id }]), the UG cables from the riser to the ODF with the CEF's length (ug: [{ site,
+      cable, len }]) and the route spans they replace (spans: Map 'a|b' → the aerial length left on it: 0, none). Beta 7.63, G3-2 (the owner: "B. Count
+      the CEF plan's loop"): ent, the ids of the sites' entrances (the site and the ODF records beside it) whose route loop the CEF plan's riser loop
+      replaces, and loops: [{ site, cable, len }], each plan's riser loop on its aerial cable (len 0: none drawn). */
+  function cefTakes(name) {
+    if (!cefCopyOn(name) || !splCefW || !cefPlans(name).some((p) => p.pin)) return null;
+    let d; try { d = spliceData(name); } catch (e) { LOG.warn('cef.takes', errInfo(e)); return null; } if (!d.cef || !d.cef.length) return null;
+    const by = new Map(d.records.map((r) => [r.id, r])), key = (a, b) => [a, b].map(String).sort().join('|'), F = fibers(name), out = { clos: [], ug: [], spans: new Map(), ent: new Set(), loops: [] };
+    d.cef.forEach((o) => {
+      const site = by.get(o.site), sn = (site && site.poleId) || 'a site', near = d.records.filter((r) => r.element === 'ODF' && !r.cef && site && haversine(r, site) <= 45).map((r) => r.id), atSite = (id) => id === o.site || near.includes(id);
+      if (o.clos.length) { (o.ent || []).forEach((id) => out.ent.add(String(id))); (o.loops || []).forEach((l) => out.loops.push({ site: sn, cable: l.cable || '', len: +l.len || 0 })); } // ((beta 7.63, G3-2)
+      o.clos.forEach((cid) => { const q = by.get(cid); if (q && /^cefclo-/.test(cid)) out.clos.push({ site: sn, size: (q.boq || {}).clo || '', st: (q.boq || {}).cloSt || 'New', id: q.closureId || `${sn.split(' / ').pop()} riser (CEF plan)` }); }); // ((beta 7.62, L4) its ID when one is kept
+      o.ugs.forEach((fid) => {
+        const U = d.runs.find((r) => r.fid === fid); if (!U) return; out.ug.push({ site: sn, cable: U.cable || (U.size ? `${U.size}C` : ''), len: Math.round((+U.len || 0) * 10) / 10 });
+        const c = U.cut, f = c && F.find((g) => fidOf(g) === c.run), P = f ? f.path.map(String) : null; if (!P || P.length < 2) return;
+        for (const e of [0, P.length - 1]) { if (!atSite(P[e])) continue; const st = e ? -1 : 1; let x = e; while (x >= 0 && x < P.length && atSite(P[x])) x += st; if (x < 0 || x >= P.length) continue;
+          const own = /^cefclo-/.test(String(c.clo)); if (!own && P[x] !== String(c.clo)) continue;
+          for (let j = e; j !== x; j += st) { const a = P[j], b = P[j + st]; let left = 0; if (own && j + st === x) { const q = by.get(c.clo), z = by.get(b); left = q && z ? Math.round(haversine(q, z)) : 0; } out.spans.set(key(a, b), left); }
+          break; }
+      });
+    });
+    return out.clos.length || out.ug.length || out.spans.size ? out : null;
+  }
+  /** The page's line for a riser with no survey pole within 10 m ('' : none). */
+  function cefOwnPoleText(name, d) {
+    const L = ((d && d.cef) || []).filter((o) => o.clos.some((c) => /^cefclo-/.test(c))).map((o) => { const s = d.records.find((r) => r.id === o.site); return (s && s.poleId) || 'a site'; });
+    return L.length ? `${andList(L)}: the CEF plan's riser pole is not a pole of the survey (none within 10 m), so its closure is on a pole of its own here, and the BOQ counts it from the CEF plan.` : '';
   }
   function spliceData(name) {
     const m = pmeta(name), F = siteFieldsOf(name), sfm = sfMeta(F), task = m.taskId && S.cloud && (S.cloud.tasks || []).find((t) => t.id === m.taskId);
@@ -29266,6 +30133,7 @@
     const site = sfm.siteName || m.siteName || (task && task.project) || '', planId = sfm.plaId || m.plaId || (task && task.site) || '';
     const g = cefSign(), T = tmTeam(name), ck = T && T.accepted ? String(T.accepted.byName || T.accepted.by || '') : ''; // (the names of the CEF sheets: the same three)
     const records = points.filter((p) => p.project === name && (SV_ELEMENTS.includes(elemOf(p)) || isJn(p))).sort((x, y) => (x.created < y.created ? -1 : x.created > y.created ? 1 : 0)).map(slim);
+    if (cefPlans(name).some((pl) => pl.pin) && !cefOdfBusy.has(name)) cefOdfSync(name).catch(() => {}); // ((beta 7.61, D) the ODF records follow their CEF plans (written after: nothing when they match)
     const was = { recs: {}, runs: {} }, cef = splCefIn(name, records, runs, was); // ((stage 36, items 130 and 131) the sites' CEF plans: their ODFs, closures on the riser pole and UG cables)
     const meet = {}, conn = []; if (R) { const F0 = fibers(name), by = new Map(routePts().map((p) => [p.id, p])); // ((stage 38, item 147) where cables end with no closure: Connected, a closure, a dummy NAP (meetHow))
       F0.forEach((f) => [f.path[0], f.path[f.path.length - 1]].forEach((id) => { if (meet[String(id)] || conn.some((c) => c.id === String(id))) return; const mh = meetHow(id, F0, by);
@@ -29286,6 +30154,8 @@
     if (nm !== S.project) { S.project = nm; persist(); renderPoles(); }
     if (!splCables(nm)) { toast('Draw the cables first (Route → Cables): the splicing details follow them', 5000); return false; }
     await cloGate('splice'); // ((beta 7.59) Automatic closures: asked first (Not now goes on)
+    await cefOdfSync(nm).catch((e) => LOG.warn('cef.odf.sync', errInfo(e))); // ((beta 7.61, D) each site's ODF record as its CEF plan has it
+    if (stack.includes('spliceSheet') || stack.includes('cefSheet') || splNow) return false;
     splNow = { name: nm, focus: String(opt.focus || ''), back: opt.back && typeof opt.back === 'object' ? opt.back : null, wrote: false, had: splPids(nm), taken: [] }; splBack = null; try { splBackSync(); } catch (e) { /* the Drawing not there */ } // ((stage 29, item 71) where the page was: given back (opt.back) or let go) // ((stage 28) the photos it had and those added: swept at the close when nothing uses them)
     LOG.info('splice.open', { view: !!cefLockText(nm), focus: !!opt.focus });
     openSheet('spliceSheet');
@@ -29306,14 +30176,18 @@
   async function spliceInit() {
     const c = splNow; if (!c) return null; await splCefNeed(c.name); if (splNow !== c) return null; await splSymRead(c.name); if (splNow !== c) return null; const s = spliceOf(c.name), s2 = spliceOf2(c.name); // ((stage 36, items 130 and 131) the CEF engine first, for its sites' CEF plans)
     const logo = await splLogo(c.name); if (splNow !== c) return null; // ((beta 7.59) the Company logo, for the title block)
-    return { project: spliceData(c.name), saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, back: c.back, ver: `${APP_NAME} ${VER_LABEL}`, logo,
+    const cefDown = splCefDownText(c.name); if (cefDown) LOG.warn('splice.cef.down', { n: splCefDownSites(c.name).length }); // ((beta 7.61, C) the page's banner)
+    const cefPut = await cefRiserSync(c.name).catch((e) => { LOG.warn('cef.clo.sync', errInfo(e)); return []; }); if (splNow !== c) return null; // ((beta 7.61, E) the riser closures saved on their pole records: the page's Undo takes one back off
+    const pd = spliceData(c.name), cefNote = cefOwnPoleText(c.name, pd);
+    const fp = pmeta(c.name).fromPlan, fromPlan = fp && fp.A && typeof fp.A === 'object' && svPurpose(c.name) === 'As-built' ? { name: String(fp.name || ''), A: fp.A, names: fp.names || {} } : null; // ((beta 7.61, H) the As-Plan's answers it started from
+    return { project: pd, cefDown, cefPut, cefNote, cefSwap: cefSwapText(c.name), fromPlan, saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, back: c.back, ver: `${APP_NAME} ${VER_LABEL}`, logo,
       saved2: s2 ? { v: 2, A: s2.A, D: s2.D, E: s2.E, title: s2.title, set: s2.set, at: s2.at } : null }; // (stage 26: the v2 work first; saved (v1) kept for the page to upgrade a v1 project once)
   }
   /** (stage 26) The redesigned page's save: { v: 2, A, D, E, title, set } to meta.splice2 (meta.splice, v1, left as it is: an older phone keeps
       its own). The same rules as v1: not when view-only, at most SPL_MAX, nothing written when nothing changed or nothing was started yet,
       fibers locked by an export alone cancel no approval. { ok, msg }. */
   /** (stage 31, F12) work drawn on the splicing page before a question is answered: an element or cable added, a part moved or edited, a
-      survey item left out, a title set. Kept (saved) like a photo; still not "started", so such a copy never wins a merge over one started */
+      survey item left out, a title set. Kept (saved) like a photo; still not "started" */
   const splDrawn = (nw) => { const n = (x) => (x && typeof x === 'object' ? Object.keys(x).length : 0), cv = nw.A && nw.A.canvas;
     return Object.values(nw.E || {}).some((e) => Object.keys(e || {}).some((k) => k !== '@pin' && k !== '@at' && k !== '@fit' && k !== '@lh')) || !!(cv && ((cv.recs || []).length || (cv.runs || []).length || (cv.ins || []).length)) || n(nw.A && nw.A.hide) > 0 || Object.values(nw.D || {}).some((v) => n(v) > 0) || Object.values(nw.title || {}).some((v) => v != null && String(v).trim() !== ''); };
   function spliceSave2(o) {
@@ -29325,7 +30199,7 @@
     if (txt.length > SPL_MAX) return { ok: false, msg: 'The splicing details are too large to keep' };
     const old = spliceOf2(c.name), was = old ? JSON.stringify({ A: old.A, D: old.D, E: old.E, title: old.title, set: old.set }) : '';
     if (was === txt) return { ok: true, msg: '' };
-    if (!old && !nw.A.started && !splPhotoIds(nw).length && !splDrawn(nw)) return { ok: true, msg: '' }; // (nothing saved yet and nothing started: a look never wins a merge) ((stage 28) photos added are kept all the same: not started, the copy never wins over one started) ((stage 31, F12) so is anything drawn or added before a question is answered)
+    if (!old && !nw.A.started && !splPhotoIds(nw).length && !splDrawn(nw)) return { ok: true, msg: '' }; // (nothing saved yet and nothing started: a look is not kept) ((stage 28) photos added are kept all the same, still not started) ((stage 31, F12) so is anything drawn or added before a question is answered)
     const strip = (x) => { const L = {}; Object.entries((x.A && x.A.legs) || {}).forEach(([k, v]) => { const { fix, ...r } = v || {}; if (Object.keys(r).length) L[k] = r; }); return JSON.stringify({ ...x, A: { ...x.A, locked: false, legs: L } }); };
     const lockOnly = !!old && strip(JSON.parse(was)) === strip(nw), now = new Date().toISOString(), v1 = spliceOf(c.name);
     splicePut2(c.name, { v: 2, ...JSON.parse(txt), at: now, by: (S.user && S.user.name) || '', o: cefMe(), made: (old && old.made) || (v1 && v1.made) || now });
@@ -29333,8 +30207,8 @@
     if (!lockOnly) cloSplTouched(c.name, old, nw); // ((beta 7.59) splicing work at a box the app added: the user's from then on
     return { ok: true, msg: '' };
   }
-  /** The page saves as the user works: the answers only. Nothing is written when nothing changed (looking never makes it the later one at
-      a merge); fibers locked by an export alone (it issues the drawing) do not cancel an on-site approval. (stage 26: o.v 2: spliceSave2) */
+  /** The page saves as the user works: the answers only. Nothing is written when nothing changed (looking never changes its saved
+      time); fibers locked by an export alone (it issues the drawing) do not cancel an on-site approval. (stage 26: o.v 2: spliceSave2) */
   function spliceSave(o) {
     if (o && typeof o === 'object' && o.v === 2) return spliceSave2(o);
     const c = splNow; if (!c || !o || typeof o !== 'object' || cefLockText(c.name)) return false;
@@ -29342,7 +30216,7 @@
     if (!txt || txt.length > SPL_MAX || !o.A || typeof o.A !== 'object' || Array.isArray(o.A) || o.A.v !== 1) return false;
     const old = spliceOf(c.name), tube = o.tube === 'fresh' ? 'fresh' : 'lowest';
     if (old && JSON.stringify(old.A) === txt && old.tube === tube) return true;
-    if (!old && !o.A.started) return true; // (nothing saved yet and nothing started: a look is not the splicing details, it never wins a merge)
+    if (!old && !o.A.started) return true; // (nothing saved yet and nothing started: a look is not the splicing details, it is not kept)
     const strip = (A) => { const L = {}; Object.entries((A && A.legs) || {}).forEach(([k, v]) => { const { fix, ...r } = v || {}; if (Object.keys(r).length) L[k] = r; }); return JSON.stringify({ ...A, locked: false, legs: L }); };
     const lockOnly = !!old && old.tube === tube && strip(old.A) === strip(o.A), now = new Date().toISOString();
     splicePut(c.name, { v: 1, A: JSON.parse(txt), tube, at: now, by: (S.user && S.user.name) || '', o: cefMe(), made: (old && old.made) || now });
@@ -29362,6 +30236,7 @@
     const no = splWriteNo(); if (no) return { ok: false, msg: no };
     const name = splNow.name, p = points.find((x) => String(x.id) === recId && x.project === name);
     if (!p || elemOf(p) !== 'ODF') return { ok: false, msg: 'That ODF record is not in the project any more' };
+    const dn = splCefDownOdf(name, p); if (dn) return { ok: false, msg: dn }; // ((beta 7.61, C) its CEF plan sets it and could not be read
     if (!(n === 0 || BOQ_OPT.odf.includes(`${n}F`))) return { ok: false, msg: `An FDU comes in ${BOQ_OPT.odf.join(', ')}` };
     const lk = tmHooks.locked ? tmHooks.locked(p.id, 'edit') : ''; if (lk) return { ok: false, msg: String(lk) };
     const want = n ? `${n}F` : '', b0 = p.boq || {};
@@ -29388,7 +30263,10 @@
       { ok, msg, written: [fields], overlay: [fields], project }. */
   async function spliceSetEnc(recId, ch) {
     const no = splWriteNo(); if (no) return { ok: false, msg: no, written: [], overlay: [] };
-    if (/^cefclo-/.test(String(recId))) return { ok: true, msg: '', written: [], overlay: Object.keys(ch || {}), project: spliceData(splNow.name) }; // ((stage 36, item 131) a CEF plan's closure on its own riser pole: its ID and size kept with the splicing)
+    if (/^cefclo-/.test(String(recId))) { // ((stage 36, item 131) a CEF plan's closure on its own riser pole: its ID and size kept with the splicing)
+      const d0 = spliceData(splNow.name), q0 = d0.records.find((r) => r.id === String(recId)), nm = !!(ch && Object.prototype.hasOwnProperty.call(ch, 'name') && q0 && q0.cef); if (nm) cefCloName(splNow.name, q0.cef, ch.name); // ((beta 7.61, E) its ID on the CEF closure too
+      const kept = nm && !q0.cef.el && !!q0.cef.rp; // ((beta 7.62, L4) the closure the CEF adds: its ID kept in the CEF plan (the project's closureId), no copy on the page
+      return { ok: true, msg: '', written: kept ? ['name'] : [], overlay: Object.keys(ch || {}).filter((k) => !(kept && k === 'name')), project: spliceData(splNow.name) }; }
     const name = splNow.name, p = points.find((x) => String(x.id) === recId && x.project === name), el = p ? elemOf(p) : '', pole = el === 'Pole';
     if (!p) return { ok: false, msg: 'That record is not in the project any more', written: [], overlay: [] };
     if (!pole && !UG_BOXES.has(el)) return { ok: false, msg: 'A closure or a dummy NAP is on a pole, a handhole, a manhole or a service box', written: [], overlay: [] };
@@ -29404,13 +30282,13 @@
         rec.nap = false; rec.napId = ''; delete b.napType; delete b.napSz; delete b.napSt; kind = 'closure'; written.push('type');
       } else if (ch.type === 'dnap' && pole && !(p.nap || p.napId)) { // a closure (or a plain pole) made a dummy NAP
         rec.nap = true; rec.napId = p.closureId || ''; b.napType = 'Dummy NAP'; b.napSz = b.clo || '12C'; b.napSt = b.cloSt || 'New';
-        rec.closure = false; rec.closureId = ''; delete b.clo; delete b.cloSt; delete b.cloAuto; kind = 'dnap'; written.push('type');
+        rec.closure = false; rec.closureId = ''; delete b.clo; delete b.cloSt; delete b.cloAuto; delete b.cloCef; kind = 'dnap'; written.push('type');
       } else overlay.push('type');
     }
     if (has('size')) {
       const v = String(ch.size == null ? '' : ch.size).trim().toUpperCase(), sz = /^\d+$/.test(v) ? `${v}C` : v;
       if (!kind || !(boqList('clo') || BOQ_OPT.clo).includes(sz)) overlay.push('size');
-      else if (kind === 'closure') { if (b.clo !== sz || b.cloAuto) { b.clo = sz; delete b.cloAuto; written.push('size'); } } // (chosen: no longer the app's)
+      else if (kind === 'closure') { if (b.clo !== sz || b.cloAuto || b.cloCef) { b.clo = sz; delete b.cloAuto; delete b.cloCef; written.push('size'); } } // (chosen: no longer the app's, nor the CEF plan's (beta 7.63, G3-1))
       else if (b.napSz !== sz) { b.napSz = sz; written.push('size'); }
     }
     if (written.includes('type') && kind === 'closure' && !b.clo && b.cloSt !== 'Existing') { const a = cloAutoSize(p.id); if (a) { b.clo = a; b.cloAuto = true; } } // (a new closure with no size: its largest cable's, as Route adds one)
@@ -29422,6 +30300,7 @@
     if (written.length) {
       const err = await splWriteRec(p, { ...rec, updated: new Date().toISOString(), updatedBy: byLine() }, 'enc'); if (err) return { ok: false, msg: err, written: [], overlay };
       LOG.info('splice.enc', { written: written.join(','), overlay: overlay.join(',') });
+      if (written.includes('name') && kind === 'closure' && p.cefClo) cefCloName(name, p.cefClo, rec.closureId); // ((beta 7.61, E) the riser closure's ID on its CEF closure too
     }
     return { ok: true, msg: '', written, overlay, project: spliceData(name) };
   }
@@ -29433,6 +30312,7 @@
     const no = splWriteNo(); if (no) return { ok: false, msg: no };
     const name = splNow.name, p = points.find((x) => String(x.id) === recId && x.project === name);
     if (!p || elemOf(p) !== 'ODF') return { ok: false, msg: 'That ODF record is not in the project any more' };
+    const dn = splCefDownOdf(name, p); if (dn) return { ok: false, msg: dn }; // ((beta 7.61, C) its CEF plan sets it and could not be read
     const lk = tmHooks.locked ? tmHooks.locked(p.id, 'edit') : ''; if (lk) return { ok: false, msg: String(lk) };
     let v = String(id == null ? '' : id).trim().toUpperCase();
     const codes = points.filter((x) => x.project === name && elemOf(x) === 'Site' && haversine(x, p) <= 45).map((x) => { const s = siteNameOf(name, x), i = s.indexOf('/'); return (i < 0 ? s.replace(/[^A-Za-z0-9]+/g, '') : s.slice(i + 1).trim()).toUpperCase(); }); // ((stage 36, item 129) the site's name as the page shows it)
@@ -29666,6 +30546,7 @@
     setOdfSize: (id, n) => spliceSetOdf(String(id), Math.round(+n) || 0), setRun: (fid, o) => spliceSetRun(String(fid), o && typeof o === 'object' ? { ...o } : {}),
     setEnclosure: (id, ch) => spliceSetEnc(String(id), ch && typeof ch === 'object' ? JSON.parse(JSON.stringify(ch)) : {}), setFdu: (id, name) => spliceSetFdu(String(id), name), // (stage 26)
     planEdit: (id, v) => splicePlanEdit(String(id || ''), v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : {}), // (stage 38, items 146 and 147)
+    cefSwapOk: () => { const n = splNow && splNow.name; if (!n || !pmeta(n).cefSwap) return false; const { cefSwap, ...m } = pmeta(n); S.meta[n] = m; persist(); LOG.info('cef.swap.ok', { n: (cefSwap.sites || []).length }); return true; }, // ((beta 7.61, G) the sites checked after CEF plans were taken alone
     cloNeed: () => (splNow && splNow.name === S.project ? cloForPage() : null), cloAdd: (id, v) => cloFromPage(v && typeof v === 'object' ? v : {}), // ((beta 7.59) Automatic closures: the button, Add them, its Undo and Redo
     deliver: (n, d, k) => spliceDeliver(n, d, k), close: () => { if (stack[stack.length - 1] === 'spliceSheet') closeSheet(); }, exporter: () => exporterInfo(),
     showOnMap: (id, place) => spliceShowOnMap(String(id || ''), place), showOnDrawing: (id, place) => spliceShowOnDrawing(String(id || ''), place), addPhoto: (f) => splAddPhoto(f), photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
@@ -29844,14 +30725,19 @@
   const splLeftOf = (r, ctx) => [r.left, r.P && r.P.left].find((v) => typeof v === 'number' && Number.isFinite(v)) ?? ctx.left;
   /** (stage 26) The BOQ's splicing group for a project's records (boqGroups): from the pipeline's count, only with v2 work and the pipeline
       loaded (splBoqLoad, before an export); a project without splicing, or with v1 answers only, as before. */
+  const splBoqMiss = new Set(); // ((beta 7.61, C) the projects whose last BOQ was made without the splicing rows: the pipeline not loaded or it failed)
+  const SPL_BOQ_MISS = 'Made without the splicing rows (splices, terminations, patch cords). Open Splicing details, then export again.';
   function splBoqOf(pts) {
-    const name = pts.length ? pts[0].project : ''; if (!name || !spliceOf2(name) || !splPipe() || !pts.every((p) => p.project === name)) return [];
-    const r = splPipeRun(name); if (!r || !r.boq) return [];
+    const name = pts.length ? pts[0].project : ''; if (!name || !spliceOf2(name) || !pts.every((p) => p.project === name)) return [];
+    splBoqMiss.delete(name); const miss = (why) => { splBoqMiss.add(name); LOG.warn('splice.boq.miss', { why }); return []; };
+    if (!splPipe()) return miss('pipe');
+    const r = splPipeRun(name); if (!r || !r.boq) return miss('run');
     const by = new Map(points.filter((p) => p.project === name).map((p) => [String(p.id), p]));
     const mp = new Map((((r.model || {}).points) || []).map((q) => [String(q.id), q.name || ''])); // ((stage 36, item 131) a CEF plan's closure on its own riser pole: its name on the page)
-    try { return splBoqRows(r.boq, (id) => { const p = by.get(String(id)); return p ? p.closureId || p.napId || recName(p) || '' : mp.get(String(id)) || ''; }); } catch (e) { LOG.warn('splice.boq', errInfo(e)); return []; }
+    try { return splBoqRows(r.boq, (id) => { const p = by.get(String(id)); return p ? p.closureId || p.napId || recName(p) || '' : mp.get(String(id)) || ''; }); } catch (e) { LOG.warn('splice.boq', errInfo(e)); return miss('rows'); }
   }
-  async function splBoqLoad(name) { if (name && spliceOf2(name)) { try { await splLibs(name); } catch (e) { LOG.warn('splice.boq.load', errInfo(e)); } } }
+  async function splBoqLoad(name) { if (name && (spliceOf2(name) || fibers(name).some((f) => String(f.cableId || '').trim()))) { try { await splLibs(name); } catch (e) { LOG.warn('splice.boq.load', errInfo(e)); } } // ((beta 7.65, F-b) a RUN with a cable ID: its name with its leg (cabNames)
+    if (name && cefPlans(name).some((p) => p.pin)) { await splCefNeed(name); await cefRiserSync(name).catch((e) => LOG.warn('cef.clo.sync', errInfo(e))); } } // ((beta 7.61, E) the CEF plans read for the BOQ: their riser closures and UG cables
   /** The project's splicing details as the page has them: the bridge, the answers, the stage and the computed state (questions left…). */
   function splState(name) {
     // (stage 26) a project with v2 work: its answers as the Ask core reads them (the ones it knows); s (v1) only when there is no v2 work, so the old path never writes v1 over it
@@ -29977,6 +30863,7 @@
       if (v) openStyle('advanced', 'stFile'); return; // (beta 6.7, UX step 4: Plan style › Plan file)
     }
     await cloGate('onepdf'); // ((beta 7.59) Automatic closures
+    if (!(await cefOdfGate('onepdf'))) return; // ((beta 7.61, D) an ODF record that still differs from its CEF plan
     const pts = needPoints(); if (!pts) return;
     const name = S.project, M = plansMissing(name), view = !!cefLockText(name), gaps = [];
     if (!view) { // (an accepted task is view-only: nothing can be made, it is exported as it is)
@@ -30048,6 +30935,7 @@
     fibLoops: () => { const LA = autoLoops(projPoints(), routeModel()); return LA.fib ? { n: LA.fib.n, nAuto: LA.fib.nAuto, list: [...LA.fib.list.entries()].map(([id, E]) => [(points.find((p) => p.id === id) || {}).poleId, E.map((e) => [e.n, e.cab, e.len, e.why])]) } : null; },
     fibHw: (pid) => { const p = points.find((x) => x.poleId === pid); return p ? hwOf(p, routeModel()) : null; },
     fibQty: () => surveyQty(projPoints()).rows, boqRows: () => { const P = projPoints(), fb = boqFilled(P); return [...boqGroups(P, fb).groups.values()].map((g) => [g.item, g.size, g.forWhat, g.qty]); },
+    /* (beta 7.61, C) the BOQ export's table: its rows, its notes (the splicing rows left out said); boqTable (above) is the table as it was */ boqOut: async () => { await splBoqLoad(S.project); const T = boqTable(projPoints(), await planFor()); return { rows: T.rows.map((r) => r.cells.slice(0, 4)), notes: T.notes.map((n) => n.t), splMiss: !!T.splMiss }; },
     /* v2.42.28 */ mxGroups: () => mxGroups().map((g) => ({ k: g.k, name: g.name, n: g.n, kind: g.kind })), mxTick: (k, m) => { const g = mxGroups().find((x) => x.k === k || x.name === k); if (g) mxToggle(g, m); return !!g; }, openPlanSet: () => openPlanSet(), openStyle: (t, sec) => openStyle(t, sec), plStdDiff: () => plStdDiff(), plNoticeShow: () => plNoticeShow(true), /* beta 6.7 (UX step 4) */ setWhat: (on) => setWhat(!!on, false), ppOpen: (n) => ppOpen(n),
     /* v2.42.27 */ ask: (t, x, b) => ask(t, x, b), hl: () => hlId, paneOn: () => document.body.classList.contains('deskpane'), otherN: () => (otherLayer ? otherLayer.getLayers().length : 0), drwView: () => (drw && drw.view ? { ...drw.view, w: $('drawCanvas').width, h: $('drawCanvas').height } : null),
     fibLanes: () => fibLayer.getLayers().map((l) => (l.getLatLngs ? { ll: l.getLatLngs().map((q) => [q.lat, q.lng]), color: l.options.color, w: l.options.weight, op: l.options.opacity, dash: l.options.dashArray || '' } : { arrow: true })), kmzFibers: () => kmzFibers(),
@@ -30167,6 +31055,8 @@
   window.__polecam.drwShare = { zip: async (n, U) => { try { return await b64Of(await bundleZip([n || S.project], U ? { update: U } : undefined)); } finally { busy(false); } },
     backup: async (n) => { try { return await b64Of(await projectZip(n || S.project)); } finally { busy(false); } },
     pack: async (n, U) => JSON.parse(JSON.stringify(await drwPack(n || S.project, U || null))), dates: (n) => { drwStamp(); const m = pmeta(n || S.project); return JSON.parse(JSON.stringify({ at: m.drwAt || {}, gone: m.drwGone || {} })); } };
+  window.__polecam.sat = { provider: (w) => { const l = [...satLayers].find((x) => x._which === (w || 'main')); return l ? l._prov || 'esri' : null; }, refresh: () => ttRefresh(), cfg: () => ttCfg(), // (beta 7.60, satellite close-ups) tests
+    tail: () => (SAT ? SAT.keyTail(ttKey) : ''), view: (lat, lon, z) => map.setView([lat, lon], z, { animate: false }), pinView: (lat, lon, z) => (pinMap ? (pinMap.setView([lat, lon], z, { animate: false }), true) : false), zoom: () => map.getZoom(), base: (b) => setBase(b, true), renderTT: () => renderTT(), flush: () => flushMapUse() };
   window.__polecam.drwLL = (lat, lon) => { if (!drw || !drw.view) return null; const p = RT_DRW.pt([lat, lon]), r = $('drawCanvas').getBoundingClientRect(); return [r.left + p.x, r.top + p.y]; };
   window.__polecam.drwLook = (lat, lon, mpp, ox, oy) => { if (!drw || !drw.view) return; const d = window.devicePixelRatio || 1, cv = $('drawCanvas'), u = C.utmForward(lat, lon, drw.zone, lat < 0), sc = d / mpp; drw.view = { ...drw.view, sc, cx: u.E - ((ox == null ? cv.width / 2 / d : ox) * d - cv.width / 2) / sc, cy: u.N + ((oy == null ? cv.height / 2 / d : oy) * d - cv.height / 2) / sc }; drawDrawing(); };
   window.__polecam.drwPt = (id) => { const it = drw && drw.items.find((x) => String(x.p.id) === String(id)); if (!it) return null; const [x, y] = drwPx(drwAt(it)), r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1; return [r.left + x / d, r.top + y / d]; }; // ((beta 7.9, Drawing preview) where the Drawing shows it: where the plan draws it, while the plan is shown)
@@ -30192,6 +31082,15 @@
     return { grid: m.planGrid ? JSON.parse(JSON.stringify(m.planGrid)) : null, id: (m.planRoads || {}).id || null, roads: K ? K.parts.map((x) => ({ bb: x.bb, nb: x.nb, zone: x.zone, src: x.src, at: x.at, roads: x.roads.length, pois: x.pois.length, note: x.note, names: x.roads.map((r) => r.name), ...(x.houses ? { houses: x.houses.length, hsrc: x.hsrc } : {}) })) : null, ...(m.refPick ? { refPick: JSON.parse(JSON.stringify(m.refPick)) } : {}) }; }; // ((beta 7.14, Roads again) and the roads' names; (beta 7.24, houses and reference) their houses; the reference's picks)
   /* (stage 11, existing cable) tests: the project's existing cables; the one being drawn (its taps, step, busy); a tap on the map (lat, lon: as a finger
      there, snapped as the user's); the map's lines; the job's xcab; a pin's place on a cable */
+  window.__polecam.clo = { sync: (why) => cloSync(why || 'route') }; // ((beta 7.63, G3-1) tests: the closures' auto-size as on opening ('open'), a route change ('route')
+  window.__polecam.cefRiser = { sync: (n) => cefRiserSync(n || S.project), takes: (n) => { const T = cefTakes(n || S.project); return T ? { clos: T.clos, ug: T.ug, spans: [...T.spans] } : null; }, moved: (n) => cefMoved(n || S.project).map((x) => ({ plan: x.plan.id, pin: x.site.id, m: Math.round(x.m) })), engine: async (n) => { await splCefNeed(n || S.project); return !!splCefW; } }; // ((beta 7.61, E) tests
+  window.__polecam.ppxN = () => ppxList().length; // ((beta 7.65) tests: every photo of the project, as the computer's old Photos panel listed them
+  window.__polecam.pv = () => ({ open: !$('photoView').hidden, browse: !!pvSet, i: pvSet ? pvSet.i : -1, n: pvSet ? pvSet.L.length : 0, num: $('pvNum').textContent, cap: $('pvCap').textContent, sub: $('pvSub').textContent, hint: $('pvHint').textContent, img: !!$('pvImg').getAttribute('src'), ret: pvRet ? pvRet.from : '' }); // ((beta 7.65, photo flow) tests
+  window.__polecam.cabNames = (n) => JSON.parse(JSON.stringify(cabNames(n || S.project))); // ((beta 7.65, F-b) tests: each RUN's cable name as the splicing names it (null: the pipeline not loaded)
+  window.__polecam.cabLoad = (n) => splBoqLoad(n || S.project); // ((beta 7.65, F-b) tests: the pipeline loaded as before the Drawing and the exports
+  window.__polecam.kmzFibKml = () => C.buildKml([], { project: 'TEST', photoIcons: {}, spans: routeModel().spans, fibers: kmzFibers() }); // ((beta 7.61, F) tests: the KMZ's cable lines as the export writes them
+  window.__polecam.qtySheetRows = () => qtySheet(projPoints(), window.PoleReports.STYLES).rows.map((r) => r.map((c) => (c && typeof c === 'object' ? c.v : c))); // ((beta 7.61, F) tests: the BOQ file's Survey quantities sheet
+  window.__polecam.planJobNow = async () => { if (!window.GeDxfTpl) await loadScript('dxftpl.js'); const J = await xNow(() => planJob(projPoints(), { preview: true })); return JSON.parse(JSON.stringify({ ...J.jobOf(J.SETS[0]), date: 0 })); }; // ((beta 7.61, F) tests: the plan's job as the export makes it (its date left out), to build its DXF and PDF in Node
   window.__polecam.exSheets = { of: (n) => exSheetsOf(n || S.project), scope: async () => { if (!window.GeDxfTpl) await loadScript('dxftpl.js'); const J = await xNow(() => planJob(projPoints(), { preview: true })); return { exs: J.EXS, ns: J.NS ? JSON.parse(JSON.stringify(J.NS)) : null }; } }; // ((stage 29) tests: Sheets for the existing cable, and the scope the plan gets
   window.__polecam.xc = { list: (n) => JSON.parse(JSON.stringify(xcList(n || S.project))), now: () => (XC ? JSON.parse(JSON.stringify({ c: XC.c, step: XC.step, sel: XC.sel, busy: XC.busy || 0, undo: XC.undo.length, redo: (XC.redo || []).length, was: !!XC.was })) : null), view: () => xcView, undo: () => xcUndo(), redo: () => xcRedo(), /* ((beta 7.19, existing cable) redo's count, Undo / Redo) */
     tap: (lat, lon) => xcTap(L.latLng(lat, lon)), start: (id, step) => xcStart(id ? xcList(S.project).find((c) => c.id === id) : null, step), ll: (id) => { const c = (XC && XC.c.id === id ? XC.c : null) || xcList(S.project).find((x) => x.id === id); return c ? xcLL(c) : null; }, // (the one being drawn or edited, else as kept)
@@ -30225,7 +31124,7 @@
   window.__polecam.drwShow = (id) => { if (!drw || !drw.items.some((x) => String(x.p.id) === String(id))) return false; drw.found = String(id); drawCefShow(String(id)); return true; }; // (stage 30, item 80: what Show on the Drawing does once the Drawing is open)
   window.__polecam.drwFound = () => { const it = drw && drw.found ? drwEdById(drw.found) : null, sy = it ? drwSymOf(it) : null; return it ? { id: String(it.p.id), at: drwAt(it), sym: sy && sy.at, plan: drwPlanOn(), sel: drw.sel != null ? String(drw.sel) : null, cx: drw.view.cx, cy: drw.view.cy, info: $('drawInfo').textContent } : null; }; // (stage 30, item 80)
   window.__polecam.shareOpen = { geo: () => geoOnPlan(), bothName: (n, w) => bothName(n, w), tplUse: (n) => JSON.parse(JSON.stringify(projTpl(n || S.project))), tplHashHere: () => tplHashHere(), logoHash: async (n) => { const r = await logoFor(n || S.project); return r && r.data ? strHash(r.data) : ''; }, seedHash: async (n) => { const t = await seedText(n || S.project); return t ? strHash(t) : ''; }, cefHash: async (n) => { const t = await cefTplNow(n || S.project); return { kind: t.kind, name: t.name, hash: strHash(t.text), shared: !!t.shared }; }, /* ((beta 7.57, E17)) */ sweep: () => tplSweep(), del: async (n) => { try { await deleteProjectNow(n); } finally { busy(false); } }, look: () => lookNow(), refPick: (n) => JSON.parse(JSON.stringify(refPickOf(n || S.project) || null)), pre: (id) => { const r = points.find((x) => x.id === id); return r ? { pre: recPre(r), mark: markKey(r), typeP: r.typeP || '' } : null; },
-    /* (tests) a file of one project put together with the one on this phone, as the team mailbox puts a partner's file (mbxOpenItem: restoreMeta with no mode): what the merge did, and what it says of it */
+    /* (tests) a file of one project opened with a mode (mode: 'replace' | 'both', as the team mailbox does after its question); with no mode restoreMeta refuses a name already on this phone ((beta 7.57, no merge) nothing is put together) */
     raw: async (b64, mode) => { const z = await zipReader(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))])), dec = (u) => new TextDecoder().decode(u); // (the writing itself, with no question before it: what it does when a caller has not asked)
       const b = JSON.parse(dec(await z.get('bundle.json'))), meta = JSON.parse(dec(await z.get(b.projects[0].file))), by = b.exportedBy || {}, U = b.update || {};
       const o = { quiet: true, shared: true, ...(mode ? { mode, who: 'Test' } : {}), update: { n: U.n || 1, full: true, sender: String(U.sender || by.email || 'test'), from: by.name || 'a colleague', at: b.exported || '' } };
@@ -30242,7 +31141,7 @@
     return null; };
   window.__polecam.drawView = () => (drw && drw.view ? { cx: drw.view.cx, cy: drw.view.cy, sc: drw.view.sc } : null); // beta 4.3 (tests): where the Drawing looks
   window.__polecam.coops = () => ({ groups: coopGroups(), set: ed ? ed.coopSet || '' : '', name: ed ? (ed.boq || {}).ownerName || '' : '', owner: ed ? (ed.boq || {}).owner || '' : '', area: ed ? coopArea() : null }); // beta 4.3 (tests)
-  window.__polecam.cef = { open: (n, o) => cefOpen(n, o), plans: (n) => JSON.parse(JSON.stringify(cefPlans(n || S.project))), of: (n) => JSON.parse(JSON.stringify(cefOf(n || S.project))), isCef: (n) => isCefProj(n), lock: () => cefLockText(S.project), now: () => (cefNow ? { ...cefNow } : null),
+  window.__polecam.cef = { odfSync: (n) => cefOdfSync(n || S.project), odfDiffs: (n) => JSON.parse(JSON.stringify(cefOdfDiffs(n || S.project))), odfTarget: (pin, n) => { const nm = n || S.project, site = points.find((x) => x.id === pin && x.project === nm); const t = site ? cefOdfTarget(nm, site) : null; return t ? { id: t.p.id, rule: t.rule } : null; }, odfGate: (w) => cefOdfGate(w || 'test'), /* ((beta 7.61, D) tests) */ open: (n, o) => cefOpen(n, o), plans: (n) => JSON.parse(JSON.stringify(cefPlans(n || S.project))), of: (n) => JSON.parse(JSON.stringify(cefOf(n || S.project))), isCef: (n) => isCefProj(n), lock: () => cefLockText(S.project), now: () => (cefNow ? { ...cefNow } : null),
     frame: () => $('cefFrame').contentWindow, logos: () => cefLogos(), canLogo: () => cefCanLogo(), logoSet: (f) => cefLogoSet(f), logoRemove: () => cefLogoRemove(), changed: (n, t) => cefChanged(n || S.project, t), pids: (n, t) => cefPids(n || S.project, t), summary: (n) => projSummary(n || S.project),
     put: (n, id, sk, o) => { const G = cefOf(n), x = o || {}, i = G.plans.findIndex((p) => p.id === id), rec = { id, pin: x.pin || '', sk, at: x.at || new Date().toISOString(), by: x.by || (S.user && S.user.name) || '', o: x.o != null ? x.o : cefMe(), made: x.at || new Date().toISOString() }; if (i >= 0) G.plans[i] = rec; else G.plans.push(rec); cefPut(n, G); },
     keep: async (id, blob) => { const im = await makeStoredImages(blob); await dbPut('photos', { id, clean: im.clean, thumb: im.thumb }); return (await cefPhotoSrc(im.clean)); }, has: async (id) => { const ph = await dbGet('photos', id).catch(() => null); return !!(ph && ph.clean); },

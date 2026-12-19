@@ -13,6 +13,10 @@
     var sb = $('stageBadge'); sb.textContent = ST.set.stage === 'built' ? 'AS-BUILT' : 'AS-PLAN'; sb.setAttribute('data-stage', ST.set.stage);
     sb.title = ST.set.stage === 'built' ? 'As-Built: the project\'s purpose (the testing is asked)' : 'As-Plan: the project\'s purpose';
     var vo = $('viewOnly'); vo.hidden = !ST.viewOnly; if (ST.viewOnly) vo.textContent = 'View only: ' + C.viewWhy() + '. You can look and export; nothing is changed.';
+    var cd = $('cefDown'); if (cd) { cd.hidden = !ST.cefDown; cd.textContent = ST.cefDown || ''; }
+    var cn = $('cefNote'); if (cn) { cn.hidden = !ST.cefNote; cn.textContent = ST.cefNote || ''; }
+    var ab = $('asbPlan'), AX = ab ? asbDiff() : null; if (ab) { ab.hidden = !AX; if (AX) { ab.textContent = AX.text; ab.classList.toggle('chg', AX.changed.length + AX.gone.length > 0); } } /* ((beta 7.61, H) started from the As-Plan: what differs from it */
+    var cw = $('cefSwap'); if (cw) { cw.hidden = !ST.cefSwap; $('cefSwapT').textContent = ST.cefSwap || ''; $('cefSwapOk').hidden = !!ST.viewOnly; } /* ((beta 7.61, G) CEF plans taken alone from a file: the sites to check, until Checked */ /* ((beta 7.61, E) a CEF plan's riser pole that is not a pole of the survey) */ /* ((beta 7.61, C) a site's CEF plan the app could not read: the survey's ODF is used, and said) */
     $('resetBtn').hidden = !!ST.viewOnly; $('addBtn').hidden = !!ST.viewOnly; document.body.classList.toggle('busy', !!ST.busy);
     document.querySelectorAll('[data-mode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === ST.mode)); });
     document.querySelectorAll('[data-view]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === ST.view)); });
@@ -432,7 +436,7 @@
     ST.sel = ['sym:' + f]; P().openPanel(C.pageOf(f));
   }
   /* the app calls these: back (the phone's Back: a box or a list open closes, not the page; false: nothing was open), flush (closing: save now) */
-  window.AskPage = { app: true, state: ST, flush: function () { C.flush(); }, undo: function () { C.undo(); }, redo: function () { C.redo(); }, render: render, exportAs: exportAs, compute: function () { return ST.ctx; },
+  window.AskPage = { app: true, state: ST, asbDiff: function () { return asbDiff(); }, flush: function () { C.flush(); }, undo: function () { C.undo(); }, redo: function () { C.redo(); }, render: render, exportAs: exportAs, compute: function () { return ST.ctx; },
     back: function () {
       if (pop) { closePop(); return true; }
       if (window.GeTxt && window.GeTxt.close(document)) return true; /* ((stage 37, item 138) Edit text open: Cancel) */
@@ -444,6 +448,38 @@
 
   /* ---------- start: the app's project as it is now, the work it keeps (v2, or a v1 save upgraded), As-Plan or As-Built (its purpose),
      view-only, the point to show first. Without the app: a short note ---------- */
+  /* ((beta 7.61, H) an As-Built started from its As-Plan (the app's New project › Start from this As-Plan): the As-Plan's splicing answers,
+     on this project's record ids (d.fromPlan.A), were its starting answers, not locked. What differs from them now is said, by place: changed
+     (as found: the ports at an ODF or dummy NAP, the joins at a closure, a cable piece's fibers, the start, the ends, the counts, sizes, cable
+     IDs), and not matched (the As-Plan's answer names a point or a cable piece the As-Built's route no longer has: left empty). The As-Plan's
+     answers are read as this page reads saved work (SplicePipe.open, on this project as it is now), so only a real change is said. Nothing is
+     written. */
+  var asbJs = function (v) { return JSON.stringify(v === undefined ? null : v, function (k, x) { return x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x).sort().reduce(function (o, q) { o[q] = x[q]; return o; }, {}) : x; }); };
+  function asbDiff() {
+    var X = ST.asb; if (!X || !ST.ctx || !ST.ctx.B) return null;
+    if (!X.norm) { try { X.norm = C.PIPE.open(C.AK.fromApp(X.proj), { v: 2, A: X.raw }, { stage: ST.set.stage }).A || {}; } catch (e) { X.norm = {}; } }
+    var B = ST.ctx.B, A = ST.A || {}, N = X.norm, R = X.raw, chg = [], gone = [], add = function (L, s) { if (s && L.indexOf(s) < 0) L.push(s); };
+    var nm = function (id) { return B.ptBy[id] ? C.AK.nameOf(B, A, id) : String(X.names[id] || id); };
+    var pc = function (key) { var q = String(key).split('~'); return B.pieceBy[key] || (q.length === 3 ? B.pieceBy[q[0] + '~' + q[2] + '~' + q[1]] : null) || null; };
+    var pcName = function (key) { var p = pc(key), q = String(key).split('~'); return p ? nm(p.from) + ' – ' + nm(p.to) : nm(q[1]) + ' – ' + nm(q[2]); };
+    [['term', 'ports'], ['spl', 'joins']].forEach(function (w) {
+      var r = R[w[0]] || {}, n = N[w[0]] || {}, a = A[w[0]] || {};
+      Object.keys(r).forEach(function (id) { if (!B.ptBy[id]) add(gone, nm(id) + ' (' + w[1] + ')'); });
+      Object.keys(Object.assign({}, n, a)).forEach(function (id) { if (B.ptBy[id] && asbJs(n[id]) !== asbJs(a[id])) add(chg, nm(id) + ' (' + w[1] + ')'); });
+    });
+    /* (a piece's fibers as answered: its first fiber (the page's move), or a range an export locked ('F13-24'); said as a range, the leg's count of fibers) */
+    var lr = R.legs || {}, ln = N.legs || {}, la = A.legs || {}, fx = function (L) { return (L && L.fix) || {}; }, s = function (v) { return v == null ? '' : String(v); };
+    var nOf = function (lid) { var l = ((ST.ctx.basePlan || ST.ctx.plan).legs || []).filter(function (x) { return x.id === lid; })[0]; return l && +l.n > 0 ? +l.n : 1; };
+    var fs = function (v, lid) { var t = s(v), n = nOf(lid); return /^[0-9]+$/.test(t) ? 'F' + t + (n > 1 ? '-' + (+t + n - 1) : '') : t; };
+    /* ((beta 7.62, L3) a CEF plan's UG cable whose riser end is another pole here: its fibers went to its piece now (Ask.pruneAnswers), not left empty) */
+    var moved = function (lid, key) { var f = String(key).split('~')[0]; return /^cefug-/.test(f) && Object.keys(fx(ln[lid])).some(function (k) { return k.split('~')[0] === f && !!pc(k); }); };
+    Object.keys(lr).forEach(function (lid) { Object.keys(fx(lr[lid])).forEach(function (key) { if (!pc(key) && !moved(lid, key)) add(gone, pcName(key) + ' (fibers ' + fs(fx(lr[lid])[key], lid) + ')'); }); });
+    Object.keys(Object.assign({}, ln, la)).forEach(function (lid) { var fn = fx(ln[lid]), fa = fx(la[lid]);
+      Object.keys(Object.assign({}, fn, fa)).forEach(function (key) { if (pc(key) && s(fn[key]) !== s(fa[key])) add(chg, pcName(key) + ' (fibers ' + (fs(fn[key], lid) || 'none') + ' → ' + (fs(fa[key], lid) || 'none') + ')'); }); });
+    [['start', 'the start'], ['to', 'the ends'], ['count', 'the fiber count'], ['counts', 'the fiber counts'], ['size', 'the cable sizes'], ['ids', 'the cable IDs']].forEach(function (w) { if (asbJs(N[w[0]]) !== asbJs(A[w[0]])) add(chg, w[1]); });
+    var t = 'Started from the As-Plan “' + X.name + '”: its answers were filled in, not locked.' + (chg.length ? ' Changed from it (as found): ' + chg.join(', ') + '.' : ' Nothing changed from it yet.') + (gone.length ? ' Not matched (the route differs), left empty: ' + gone.join(', ') + '.' : '');
+    return { text: t, changed: chg, gone: gone };
+  }
   function boot() {
     var H = C.HOST, none = function () { $('nohost').hidden = false; document.querySelector('.app').hidden = true; };
     if (!H || typeof H.init !== 'function') { none(); return; }
@@ -462,11 +498,17 @@
     Promise.resolve(H.init()).then(function (d) {
       if (!d || !d.project) { none(); return; }
       var s2 = d.saved2 && typeof d.saved2 === 'object' && d.saved2.A ? d.saved2 : null, s1 = !s2 && d.saved && d.saved.A ? { A: d.saved.A, tube: d.saved.tube } : null, o = { stage: d.stage, viewOnly: d.viewOnly };
+      ST.cefDown = String(d.cefDown || ''); ST.cefNote = String(d.cefNote || ''); ST.cefSwap = String(d.cefSwap || '');
+      ST.asb = d.fromPlan && d.fromPlan.A && typeof d.fromPlan.A === 'object' ? { name: String(d.fromPlan.name || ''), raw: d.fromPlan.A, names: d.fromPlan.names || {}, proj: d.project, norm: null } : null; /* ((beta 7.61, H)) */
+      var sw = $('cefSwapOk'); if (sw) sw.onclick = function () { var ok = false; try { ok = !!(C.HOST && C.HOST.cefSwapOk && C.HOST.cefSwapOk()); } catch (e) { /* the app is gone */ } ST.cefSwap = ''; $('cefSwap').hidden = true; if (ok) toast('Checked: the CEF plans\' sites'); }; /* ((beta 7.61, C) the app's banner text: '' when every CEF plan was read) */
       ST.logo = SP.logo ? SP.logo(d.logo) : null; /* ((beta 7.59) the Company logo for the title block, read (a PNG or a JPEG only); none: the company name) */
       try { C.openProject(C.AK.fromApp(d.project), s2 || s1, o); }
       catch (e) { /* work this page cannot draw: the project afresh rather than a blank page (the app keeps the saved work until a change) */
         C.openProject(C.AK.fromApp(d.project), null, o); toast('Your saved splicing could not be shown, so this starts afresh. It is kept until you change something.', 'bad'); }
       P().openPanel('home'); if (!(d.back && placeBack(d.back))) focusOn(d.focus); else toast('Back where you were');
+      /* ((beta 7.61, E) the CEF plans' riser closures the app has just saved on their pole records: one step, so Undo takes them back off (and they stay off) */
+      var cp = Array.isArray(d.cefPut) ? d.cefPut.filter(function (x) { return x && x.pole; }) : [];
+      if (cp.length && !ST.viewOnly && C.canHost('cloAdd')) C.change('Riser closure from the CEF plan', function () {}, { look: true, host: cp.map(function (x) { return C.op('clo', '', { act: 'cefput', pole: x.pole, plan: x.plan }); }), say: 'From the CEF plan: a closure on ' + cp.map(function (x) { return x.name; }).join(', ') + ' (its riser pole). Undo takes it off.' });
     }, function (e) { toast('The project could not be read (' + ((e && e.message) || 'try again') + '). Close this page and open it again.', 'bad'); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

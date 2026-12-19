@@ -16,7 +16,9 @@ const APP = R.src('app.js');
 /* The project's details that go in the file as they are (shareMeta: points.json's meta) and open as sent (Replace, Keep both, a new project). */
 const IN_FILE = ['mode', 'stage', 'links', 'linksAt', 'lsrc', 'lgone', 'fibers', 'fgone', 'excab', 'xcgone', 'xcAt', 'splice', 'splice2', 'cef', 'cable', 'notes', 'gone',
   'people', 'approval', 'completedAt', 'completedHow', 'noDefects', 'fromPat', 'fromStage', 'inspTypes', 'taskId', 'cid', 'creditM', 'sample', 'siteLink', 'xLeft',
-  'planAt', 'exports', 'phSet', 'dupWait', 'syncIn' /* (what Sync brought in last: goes as it is, read only for a team project) */];
+  'planAt', 'exports', 'phSet', 'dupWait', 'syncIn' /* (what Sync brought in last: goes as it is, read only for a team project) */,
+  'cefOdfSeen', 'cefCloOff' /* ((beta 7.61, D, E) what the CEF plans last put on the ODF records; the riser closures taken off: the project's, on every phone) */,
+  'fromPlan' /* ((beta 7.61, H) the As-Plan an As-Built started from and its answers: the other phone's splicing says the same changes) */];
 /* Kept in the file's Drawing pack beside DRW_SH and DRW_PRJ (drwPack): the dates of the Drawing's edits, the roads, the KMZ reference. */
 const IN_DRAWING = ['drwAt', 'drwGone', 'planRoads' /* (as drawing.roads) */];
 
@@ -30,6 +32,7 @@ const PHONE_ONLY = [
   'dupOk', // the duplicates this phone's user said are not duplicates
   'plLock', // the plan's layout kept on this phone with its plan (made again from the Drawing's edits on another)
   'lookSaid', 'lookOut', // "made with its own Plan style" said once on this phone; this phone's own Plan style put aside
+  'cefSwap', // (beta 7.61, G) the sites to check after this phone took a file's CEF plans alone: this phone's user's to-do
 ];
 /* The exports' choices that are not the plan's look (what is exported, in which files, how big): each user's own. */
 const EXP_PHONE_ONLY = ['dxfCef' /* (also the CEF plans in the plan's ZIP) */, 'dxfPdf' /* (also a PDF of the sheets) */, 'planOut', 'kmzData', 'maxPx', 'quality', 'naming'];

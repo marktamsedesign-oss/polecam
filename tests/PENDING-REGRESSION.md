@@ -4,6 +4,207 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.65 / 2.45.66 (on beta 7.64 / 2.45.65), then main 2.45.66: the photo viewer, the owner's five answers, F-a, F-b, F-c
+
+The owner (19 Dec): the photo-tap flow drawn for them, the five answers to 7.64's questions and three fixes, "rectify and build these, have it
+tested and push beta and then to main without retesting full regression twice. must test only once." Each in the README's "What changed"
+(beta 7.65 / 2.45.66) and in CLAUDE.md ("Photo viewer, the five answers and three fixes (7.65)"):
+- P1: a tap on a photo of Records › Photos shows it full size (‹ Photos, its place, swipe / ‹ › / arrow keys; Map, Drawing, Record, each with
+  ‹ Photo back to it).
+- P2: the strip's Records carries the number of captures (a coworker's records too); a tablet on its side keeps the strip; folded map tools
+  leave My location; a computer has no Photos button.
+- F-a: a tap on a NAP's box picks the NAP (its block, label and ID move together); app-added closures and NAPs are said to be the user's.
+- F-b: a RUN's cable ID shows with the splicing's leg (C-12-L1) on the plan, the Drawing, the KMZ, the BOQ and the CEF plan's labels.
+- F-c: a whole connection is lit through an existing closure with no splices.
+New in `tests/regression/` (under `# Beta 7.65 / 2.45.66` in `REQUIRED.txt`): `splice-lit-connection-through-pass-through-closure.spec.cjs`,
+`auto-closures-move-on-the-drawing.spec.cjs`, `cable-name-with-leg-as-splicing.spec.cjs` (3), `photo-view-from-records.spec.cjs` (8),
+`strip-count-tablet-location.spec.cjs` (3); each failed without its change. Changed on purpose (each named in the README): `ui-records-photos`,
+`ui-map-tools-fold`, `theme`.
+
+Run (19 Dec), on the copy of beta e9b94c4 with the changes: each change's own and related tests while it was made (the F-b run: 35 files,
+222 tests; the photo, strip and fold files; tutorial, offline and suite-intact 55 of 55), then the whole suite once: `python3 tests/run_all.py`,
+**268 files passed, 0 failed, 38 skipped (the private inputs, as before) · 3,740 of 3,740 checks**. The container restarted at 17:14 after 179
+of the 306 files (142 passed, 37 skipped, none failed); the other 127 ran then with `--only` (126 passed, 1 skipped: t2357a; 553 of 553 checks,
+57 min), so every file ran once. Main: the same tree with `VERSION` 'polecam-v2.45.66' (no -b part): `offline.test.cjs` and `offline.spec.cjs`
+there 8 of 8, and `git diff` against beta only that line.
+
+## Beta 7.64 / 2.45.65 (on beta 7.63 / 2.45.64; main stays 2.45.60): the owner's third interface demo: the gallery button, Records with every photo, the map tools fold
+
+The owner (19 Dec), with the third interface demo (the "next step button" demo) and the go-ahead for beta 7.64 / 2.45.65. Three changes,
+each in the README's "What changed" (beta 7.64 / 2.45.65) and in CLAUDE.md ("Gallery button, Records and photos, and map tools (7.64)"):
+- B1: on a phone or a tablet the Next step strip never shows on the map; one round button at the bottom right (`#sumIcon`, the new
+  `i-gallery` symbol, never the camera) with the number of captures (`#sumCount`: none at 0, 99+) and the state's colour; a tap opens
+  Records on Photos with the next step at the top (`#listNext`, its button with the step's icon). A computer keeps the strip.
+- B2: Records has two views, List (as before) and Photos (`#listPhotos`: every photo of the project from `ppxList`, a tap runs
+  `findPick`); the phone remembers the last view (`S.listView`); the round button opens Photos. The computer's Photos button and panel
+  are unchanged.
+- B3: on a phone a navy button at the foot of the map buttons (`#mapToolsBtn`, the new `i-tools` symbol when folded) folds them away
+  (`.mapbtns.shut`) and brings them back; they start open and the phone remembers (`S.mapTools`); route editing shows them. A computer
+  has no fold.
+New in `tests/regression/` (under `# Beta 7.64 / 2.45.65` in `REQUIRED.txt`): `ui-next-step-gallery.spec.cjs` (10: the owner's nine
+cases and the largest text size at 360 x 740), `ui-records-photos.spec.cjs` (8), `ui-map-tools-fold.spec.cjs` (7). The shared helpers
+`nextStep`, `runStep` and `openRecords` in `tests/regression/_app.cjs`. Changed on purpose (each named in the README): `ui-next-step`,
+`ui-text-size`, `theme`, `globe` (line 205), `ui-map-buttons`, `tutorial-search` (three 7.64 lines), `regression/v225/tour.py`,
+`regression/v24228/t24227a_v28.py` (this one needs the private inputs: only compiled here, not run).
+
+Run (19 Dec), on the copy of beta ff32f32 with the changes:
+- the quick suite after each commit (`node --test --test-concurrency=3 tests/*.test.cjs tests/*.spec.cjs tests/regression/*.test.cjs
+  tests/regression/*.spec.cjs`): B1 1171 tests, 1168 passed, 3 skipped; B2 1179, 1176 passed, 3 skipped; B3 1186, 1183 passed,
+  3 skipped; 0 failed each time (the three skipped: two screenshot tests without `SHOTS_DIR` and one that needs the private template);
+- the whole suite (`python3 tests/run_all.py`) on c131d8a, in one run: 301 files, 263 passed, 0 failed, 38 skipped, 3704 of 3704
+  checks (231 min); the three new files (gallery 10 of 10, records and photos 8 of 8, map tools 7 of 7), the changed tests (`tour.py`
+  8 of 8) and `regression-suite-intact` among them. The 38 skipped are the same 38 as 7.63's run: they need the private inputs, which
+  are not in this public repository (`t24227a_v28.py`, changed on purpose, is one of them). The owner's rule for this release asks for
+  nothing skipped, so it was pushed to its claude/ branch, not to beta, until the owner says.
+
+Still to try on a phone (the APK and the `/beta/` site), with a real project:
+- A new survey project: no strip and no words over the map, only the round gallery button at the bottom right with no number; capture a
+  pole with the big camera: "1" shows on it, and the map buttons sit just above it.
+- Capture more: the number goes up. Tap the round button: Records opens on Photos with the next step at the top; its button (the route
+  icon on Link the route) runs the step. Switch to List: the list as before. Tap a photo: the map goes to its pin and its record opens.
+- FAT pin visit: the round button is navy with the yellow ring; the Next block in Records says "Open the pin" and the visit card opens.
+  Ready to complete: the round button is green.
+- Largest text size and the Outdoor look: the button, its number and the Next block are readable; nothing covers the map buttons or
+  Add Pin. The guided tour's steps about the next step point at the round button or the Next block.
+- No Photos button on the phone's map, tools open or folded. The map tools button: fold, only the navy button stays; reopen the app,
+  still folded; tap it, they all come back; start route editing with them folded, the route buttons show.
+- On a computer, nothing changed.
+Also: the files with the private inputs; Firefox and Safari.
+
+## Beta 7.63 / 2.45.64 (on beta 7.62 / 2.45.63; main stays 2.45.60): the owner's gap list G3-1 to G3-3
+
+The owner (18 Dec), with the gap list of what beta 7.62 left (G3-1 to G3-3). The owner's answers (18 Dec): version 7.63 / 2.45.64;
+G3-2 (STOP AND ASK) **"B. Count the CEF plan's loop"**: a site with a CEF plan drops the route's entrance loop and counts its CEF plan's
+riser loop (only the loop, not the CEF plan's aerial run, which the route's cable covers up to the riser); sites without a CEF plan keep
+the 15 m; the 7.62 loop test changed on purpose. In the made-up project: A (7.62) 45 m of loops (MAPLE HILL's and CEDAR POINT's entrances
+on the 24C and TP-1005's riser closure, 15 m each); B 25 m (TP-1005 15 m on the 24C, MAPLE HILL's CEF loop 10 m on its 12C LIGHT,
+CEDAR POINT's CEF plan none). G3-3: "Yes, include it". Each part is in the README's "What changed" (beta 7.63 / 2.45.64), in CLAUDE.md
+("The gap list of 18 Dec (beta 7.63)") and, for the splicing data, in `vendor/splice/README.md` ("Beta 7.63"); the CEF engine
+(`vendor/cef`) is not changed. One new file per problem in `tests/regression/` (under `# Beta 7.63 / 2.45.64` in `REQUIRED.txt`), each
+failing on 7.62's app and passing after its fix, each with cases of unchanged behaviour that pass on both:
+- G3-1: `cef-riser-closure-keeps-cef-size.spec.cjs` (10; on 7.62's app cases 1 to 7 fail, the three "as before" cases pass);
+- G3-2: `cef-site-counts-cef-riser-loop.spec.cjs` (7; on 7.62's app 5 fail, the two "as before" cases pass);
+- G3-3: `asbuilt-projects-lists-cef-plans.spec.cjs` (3; on 7.62's app case 1 fails, the two "as before" cases pass).
+Changed on purpose: `cef-entrance-loop-counted-once.spec.cjs` (G3-2: its cases 1, 2 and 4 count no route loop at the entrance of a site
+with a CEF plan; every other check as before).
+
+Run (18 Dec), on the copy of beta 39332e5 with the changes:
+- each new file alone, all passing (G3-1 10 of 10, G3-2 7 of 7, G3-3 3 of 3) and the changed loop test 4 of 4; on 7.62's app each new
+  file fails as said above;
+- with the files each part could touch (on G3-1 and G3-2: the CEF, riser, As-Built, splicing, closure, BOQ and loop specs; 41 files):
+  239 tests, 237 passed, 2 skipped, 0 failed;
+- the whole suite (`python3 tests/run_all.py`) on e560d4d, in one run: 298 files, 259 passed, 38 skipped (private inputs), 1 failed,
+  3674 of 3675 checks (232 min). The one failure: `cef-many-plans-kept.test.cjs` (E18), which runs `cefSave` on its own; G3-1's line
+  there read the app's records. Fixed in 824e7af without changing that test (the pole record's follow on the CEF save now runs from
+  `splCefCopy`, `cefSavedRiser`); then that file 4 of 4, and the 31 files that use the CEF editor, its save or the riser closure (with
+  the new and changed files, `offline` and `regression-suite-intact`): 164 tests, 163 passed, 1 skipped, 0 failed. The whole suite was
+  not run again after that one-line move.
+
+Still to try on a phone (the APK and the `/beta/` site), with a real project:
+- G3-1: open the pole record of the riser pole, save it, open the project again: the closure still shows the CEF plan's size, labelled
+  "from the CEF plan".
+- G3-1: change a route fiber near the riser pole and run the splicing: the closure's size is unchanged and the approval QR is still valid.
+- G3-1: change the CEF plan's closure size (its UG cable) or New / Existing in the CEF plan and save: the pole record follows.
+- G3-1 and G3-2: export the BOQ: the closure size at the CEF sites, no route loop at the entrance of a site with a CEF plan, and the CEF
+  plan's riser loop on its aerial cable (`CEF_AE_LOOP`, the BOQ table's "CEF riser" row); a site without a CEF plan keeps its 15 m loop.
+- G3-3: open an As-Built with CEF plans and check the Projects screen (a row for each site, Open opens its plan).
+Also: the files with the private inputs; Firefox and Safari.
+
+## Beta 7.62 / 2.45.63 (on beta 7.61 / 2.45.62; main stays 2.45.60): a splice made by hand keeps the ODF's ports and the dummy NAPs; the owner's leftover list L1 to L6
+
+The owner (18 Dec), with two splicing PDFs (before and after splicing at a closure): "BEFORE AND AFTER SPLICING DESTROYS THE CLOSURE
+CONNECTIONS AND THE ODF PORTS IS NOT SHOWN. PLEASE FIX"; then, with the leftover list of beta 7.61 (L1 to L6): "can you add this fix
+requirement as well? push all to beta if passed". The owner's answers (18 Dec): version 7.62 / 2.45.63; L4 kept in the CEF plan; L5 the
+CEF plan's loop kept (it was not counted twice: test only); L6 sent to the team with the project; L2 (STOP AND ASK) records changed on
+site skipped. Each part is in the README's "What changed" (beta 7.62 / 2.45.63), in CLAUDE.md where a rule changed (B, D, E, H) and, for
+the splicing, in `vendor/splice/README.md` ("Beta 7.62"). One new file per problem in `tests/regression/` (under `# Beta 7.62 / 2.45.63`
+in `REQUIRED.txt`), each failing on the code before its fix and passing after it:
+- the splice fix: `splice-hand-splice-keeps-odf-ports-and-dummy-naps.test.cjs` (3; on 7.61's engine 2 of 3 fail);
+- L1: `cef-odf-copy-keeps-onsite-approval.spec.cjs` (5; case 1 fails on 7.61);
+- L2: `asbuilt-cef-copies-run.spec.cjs` (6; on 7.61's app 4 fail, the two cases of unchanged behaviour pass; without the owner's
+  on-site rule its case 5 fails);
+- L3: `cef-ug-locked-fibers-kept-on-reopen.spec.cjs` (5; on 7.61's `ask.js` 4 fail);
+- L4: `cef-auto-closure-id-kept.spec.cjs` (5; before L4 4 fail);
+- L5: `cef-entrance-loop-counted-once.spec.cjs` (4; no app change: the loop was counted once);
+- L6: `asbuilt-from-asplan-gets-reference.spec.cjs` (6; on 7.61's app 5 fail, the unchanged case passes; its case 6 also fails with
+  only the 7.57 slip put back).
+Changed on purpose: `asbuilt-starts-from-asplan.spec.cjs` (L3: CEDAR POINT's CEF UG cable on F13-24 too, checked by its fibers).
+Found, not fixed (the same on beta 7.61): the pole record's form, saved, sets a CEF riser closure's size to the route cable's (24C in the
+made-up project) where the CEF plan says 72C. Noted for the owner (L5): the route's entrance loop is on the 24C at the site; the CEF plan's
+own loop on its aerial cable at the riser is not in the BOQ.
+
+Run (18 Dec), on the copy of beta 2ff4e64 with the changes:
+the splice fix: the splicing and CEF unit files (28 files): 148 of 148; the splicing and CEF browser specs (33 files): 198 of 198;
+`offline.test`, `regression-suite-intact`, the TomTom numbers check: 18 of 18; `tutorial-search`, `fields-that-must-travel`: 46 of 46;
+the quick suite (`node --test --test-concurrency=3 tests/*.test.cjs tests/*.spec.cjs`) on 638ed9a: 825 tests, 822 passed, 3 skipped,
+none failed (35 min).
+L1 to L6: each new file alone, all passing; with the files each could touch: L3 (the As-Built, riser, share, splicing scenario specs and
+the splicing unit files): all passing; L4 (riser, share, fields-that-must-travel, the CEF drawing and template tests, L3): 102 of 102;
+L6 (the As-Built, reference KMZ, New project, BOQ, plan-grounding, existing-cable, add-pin specs): 83 tests, 82 passed, 1 skipped (a
+screenshot test); L2 (the As-Built, CEF ODF, riser, site pin, riser-detail, plan-grounding, fields-that-must-travel specs, L1, L4, L6): 74 tests, 73
+passed, 1 skipped (a screenshot test).
+The whole suite (`python3 tests/run_all.py`) on 5e47da3, in one run: 295 files, 256 passed, 38 skipped (private inputs), 1 failed,
+3654 of 3655 checks (229 min). The one failure: `team-setup.spec.cjs` 7 of 8, its QR code read from a picture (it times out when other
+files run beside it); run alone after: 8 of 8. Nothing of it changed in 7.62. The regression suite ran whole, the seven new files among them.
+
+Still to run: the files with the private inputs; on the APK and the `/beta/` site: a splice made by hand on a real closure (the ODF's
+ports and the dummy NAPs shown before and after splicing), a CEF plan's ODF copied onto an approved site (L1), an As-Built from a real
+As-Plan with its CEF plans (L2, the ODF copy and a record changed on site), locked UG fibers opened again (L3), an ID typed for a
+closure the CEF adds (L4, the CEF sheet), and the As-Built's reference and its planned BOQ (L6); Firefox and Safari.
+
+## Beta 7.61 / 2.45.62 (on beta 7.60 / 2.45.61; main stays 2.45.60): the owner's fix list of 17 Dec
+
+The owner (17 Dec), with a list of fixes in groups A to H: "add this fixes to beta. after all passed, record all these beta updates and
+see to it that it will all push to main, making main equals beta after i confirm to push to main." Run order A, D, C, F, E, G, H;
+group B left out (CEF edits after an on-site approval stay allowed, the owner, 17 Dec). Each part is in the README's "What changed"
+(beta 7.61 / 2.45.62), in CLAUDE.md ("The fix list of 17 Dec (beta 7.61)") and in `vendor/splice/README.md` ("Beta 7.61"); each fix
+has its own file in `tests/regression/` (listed in `REQUIRED.txt` under `# Beta 7.61 / 2.45.62`). Changed on purpose (see the README):
+`share-replace-keepboth.spec.cjs`, `fields-that-must-travel.test.cjs`, `tutorial-search.test.cjs`, and the numbers check of
+`regression/satellite-tomtom-closeups.test.cjs` (it pinned 2.45.61 / 7.60).
+
+Run before the push (17 Dec), on the copy of beta 77e1f0e with the changes:
+each group's new and changed test files alone as it was built, all passing; then the files that touch the splicing, the CEF plans,
+sharing and New project together (the splicing, CEF, KMZ, houses, plan-grounding, existing-cable, add-pin, New project and sharing
+specs, and the new files of D, E, F, G and H): 151 tests, 150 passed, 1 skipped (a screenshot test), none failed.
+The whole suite (`python3 tests/run_all.py`) on c3d1003, in one run: 288 files, 249 passed, 38 skipped (private inputs), 1 failed,
+3620 of 3621 checks (218 min). The one failure: `regression/satellite-tomtom-closeups.test.cjs` 7 of 8, its check of the numbers
+(2.45.61 / 7.60 pinned); changed on purpose as above, then 8 of 8 with the beta numbers and with main's (`polecam-v2.45.62`, no `-b`),
+and a wrong or mismatched number still fails it; `regression-suite-intact`, the TomTom test and `offline.test.cjs`: 18 of 18.
+The regression suite ran whole, the seven new files among them.
+
+Not done (each taken up in beta 7.62, the owner's leftover list: L4, L6 and L2): an automatic CEF closure has no record to take its ID
+back; H does not set the As-Built's reference KMZ; the ODF and riser syncs (D, E) work on As-Plans only.
+
+Still to run: the files with the private inputs; on the APK and the `/beta/` site: a CEF plan's ODF on the site record and the
+splicing (D), the banners and the BOQ note (C), the cable ID on the plan, the KMZ and the BOQ (F), a site pin moved and a riser closure
+on the pole (E), *Take its CEF plans only* from a real shared file (G), and a new As-Built started from a real As-Plan, its CEF plans
+and its splicing (H); Firefox and Safari.
+
+## Beta 7.60 / 2.45.61 (on beta 7.59 / 2.45.60; main stays 2.45.60): Satellite with TomTom close-ups, sheet script v2.43.12
+
+The owner (17 Dec), with a brief of the satellite close-ups: Esri stays the satellite map; TomTom's satellite (with roads and names)
+takes over only where Esri has no closer imagery at that zoom, on the free tier only, with its own guard (counts, caps, pauses), the key
+only in the online sheet (v2.43.12, with a "Map use" tab), off until the sheet turns it on. "push to beta for my testing" (not main).
+Its parts are in the README's "What changed" (beta 7.60 / 2.45.61) and in CLAUDE.md ("Satellite: Esri with TomTom close-ups").
+Changed on purpose: `t2351d_v2432` counts 21 admin topics (with *TomTom close-ups: get and enter the free key*, which has its
+"To remove" step) and looks for the TomTom step in *Remove or undo admin settings*.
+
+Run before the push (17 Dec), on the copy of beta 75152bc with the changes:
+the quick suite (`node --test --test-concurrency=3 tests/*.test.cjs tests/*.spec.cjs`): 821 of 825 passed, 3 skipped (two screenshot
+tests and the private template), 1 failed: `team-setup.spec` Scan QR from a picture (its 45 s wait under load; the whole file alone
+through `run_all.py`: 8 of 8).
+The whole suite (`python3 tests/run_all.py`) in two parts: the first was cut short after 167 of the 281 files (128 passed, 37 skipped,
+2 failed: that `team-setup.spec` test again, and `t2351d_v2432`, changed on purpose as above); then the 114 files not reached and
+those two: 115 passed, 1 skipped (`t2357a`), none failed, 1234 of 1234 checks (108 min). Together: all 281 files, 243 passed,
+38 skipped (private inputs), none failed. The regression suite ran whole both times, `satellite-tomtom-closeups.spec.cjs` 5 of 5
+and `.test.cjs` 8 of 8 (with `sheet_stub_test_v24312.js`, 32 checks).
+
+Not checked here (no real key in this session, as the owner asked): what TomTom sends for a tile where it has no imagery, and how a
+quota 429 reads next to a rate 429 (both handled from what the documentation says: see the README entry). Still to run: the files
+with the private inputs; the sheet script v2.43.12 installed by hand with the real key (Settings rows, a read with `tt=1`, the Map use
+tab filled at sync); the APK and the `/beta/` site at Kabacan zoom 19 and 20 (TomTom shown, the pill, the attribution, the terms
+screen once, the counts in Settings › Maps and Admin › Setup); Firefox and Safari.
+
 ## Beta 7.59 / 2.45.60 = main 2.45.60 (on beta 7.58 and main 2.45.59): Admin home, one kind of invite, the sheet's Lists tab, Recently deleted, the splicing logo, ODF names picked alone, Automatic closures
 
 The owner (16 Dec), with a brief of an admin and invites review ("can we add this interface to the next update and for push to beta
