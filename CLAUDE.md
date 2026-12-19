@@ -196,6 +196,15 @@ The owner's gap list G3-1 to G3-3 (README "What changed", beta 7.63 / 2.45.64). 
 - **The Projects screen lists the site CEF plans wherever they are shown (G3-3):** `cefHooks.projects` uses `cefOnFor` (an As-Plan, or an As-Built that has CEF plans), as the site's record (`cefHooks.pinRow`) does; never an acceptance project.
 - **Tests:** `tests/regression/` `cef-riser-closure-keeps-cef-size`, `cef-site-counts-cef-riser-loop`, `asbuilt-projects-lists-cef-plans` (`.spec.cjs`); `cef-entrance-loop-counted-once` changed on purpose in 7.63.
 
+## Gallery button, Records and photos, and map tools (7.64)
+
+The owner's third interface demo (README "What changed", beta 7.64 / 2.45.65). Keep these:
+
+- **No text over the phone's map:** on a phone or a tablet (no `body.deskpane`) the Next step strip never shows. It is `#sumIcon`, inside `#mapSummary` (so `--sumh` and every rule that hides the strip hide it too: routing, visiting, xcbar, fixing, the Globe view), at the bottom right: the `i-gallery` icon (never the camera), the `#sumCount` badge (`projPoints().length`, none at 0, 99+), the state's colour by `data-state` (step, ready, visit, none), no words, the count and the step in its aria-label. A tap opens `#list` on Photos with `#listNext` at the top: the strip's same words and step (`#listNextTitle`, `#listNextSub`, `#listNextStep` with the step's icon from `stripIcoOf`, running `stripRun` after the sheet closes). No fold arrow, no red dot. `#sumTitle`, `#sumSub`, `#sumStep` and `#sumRecords` stay for the computer's strip, which is unchanged; the computer has no `#listNext`. What the strip says (`STRIP_LINES`, `stripStepOf`, `renderVisitStrip`, `workflowModel`) is not changed by this.
+- **Records has List and Photos:** `S.listView` (starts on List, remembers the last view; `#sumIcon` opens Photos). Photos (`#listPhotos`, `listPhotosRender`) takes its photos from `ppxList`, the computer's Photos panel's own list (no second list), in the list's order, lazily, with the URLs in `listUrls` (revoked by `revokeListUrls`); a tap runs `findPick(p, 'list')`. A phone has no Photos map button; the computer's `#photosBtn` and `#photoPane` are unchanged.
+- **Map tools fold:** `#mapToolsBtn`, the last of `.mapbtns` (id `mapbtns`, the same as its class, for aria-controls), folds every map button but itself by a class (`.mapbtns.shut`); the buttons stay direct children of `.mapbtns`. The tools start open (`S.mapTools`), folding closes `#refMenu`, route editing shows them (the fold applies only outside `body.routing`), the tour opens them for a step on a map button, and a computer has no fold.
+- **Tests:** the tests go through the shared `nextStep`, `runStep` and `openRecords` helpers (`tests/regression/_app.cjs`) on a phone. `tests/regression/` `ui-next-step-gallery`, `ui-records-photos`, `ui-map-tools-fold` (`.spec.cjs`).
+
 ## Work in progress
 
 - Splicing details (single line diagram and detailed, Access OSP and Broadband): in the beta app as the Ask & Draw page (`vendor/splice/splice.html`, opened from the Drawing). `vendor/splice/README.md` holds what was learned from the owner's reference drawings and the plan.
