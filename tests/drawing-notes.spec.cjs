@@ -4,6 +4,8 @@
    users does not want it"; "allow also the user to edit the text if needed. just to make everything correct before exporting"; "let the user also add a text or photo
    no related with the capture on plans as needed. Use editing icons the as what you have done on the CEF plan drawing and edit"; "allow order on the selected item,
    say, sent to back, backward, sent to front or forward".
+   (beta 7.66, changed on purpose) lines to the pole are off by default (the owner, 19 Dec 2026): More's Photo lines starts off, and the photo lines test
+   checks there is none at first, then turns them on (Plan style › Photos › Line to its pole: On) before its checks as before.
    The app (a phone, 412 x 915; a computer, 1280 x 900), the made-up As-Plan project of drawing-tools.spec.cjs (8 poles, a closure, a guying, a NAP, a tower, a made-up
    photo each) and the made-up template with the plan's blocks on the phone:
    - the row of tools (Select, Text, Photo, Undo, Redo, More) and the toolbar of what is selected as icons with a caption, a name and a tip each; on a phone the ones used
@@ -232,7 +234,7 @@ test('the icon tools, as the CEF plan editor draws its tools: the row over the p
     await page.keyboard.press('Escape'); await rowClick(page, 'more'); await page.waitForTimeout(150); I = await icoOf(page);
     assert.deepEqual(I.pop.tools.map((t) => t.a), ['several', 'box', 'phlines', 'autoall', 'autoset']); for (const t of I.pop.tools) assert.ok(t.label && t.cap && t.icon, `More › ${t.a}`); // ((beta 7.22, automatic) Automatic On / Off last in More's tray (a phone's only place for it)); ((stage 32, box selection) Box after Several
     assert.equal(I.pop.tools.find((t) => t.a === 'autoset').cap, 'Auto On', 'Automatic: On (the default)');
-    assert.equal(I.pop.tools.find((t) => t.a === 'phlines').pressed, 'true', 'the photos\' lines on'); assert.equal(I.pop.tools.find((t) => t.a === 'autoall').disabled, true, 'nothing changed by hand');
+    assert.equal(I.pop.tools.find((t) => t.a === 'phlines').pressed, 'false', 'the photos\' lines off: lines to the pole are off by default since beta 7.66'); // ((beta 7.66) changed on purpose: was on) assert.equal(I.pop.tools.find((t) => t.a === 'autoall').disabled, true, 'nothing changed by hand');
     await page.keyboard.press('Escape'); await page.waitForTimeout(100); assert.equal((await icoOf(page)).pop, null, 'Esc: put away');
     if (!desk) { // a double-tap (a finger) on a pole's details: its text editor
       const m = await see(page, 'lbl:s5'); await select(page, 'lbl:s5'); await page.waitForTimeout(400); await page.touchscreen.tap(m.x, m.y); await page.waitForTimeout(90); await page.touchscreen.tap(m.x, m.y); await page.waitForTimeout(300);
@@ -371,6 +373,11 @@ test('Plan style › Photos › Line to its pole off (the same as Lines to the p
     const desk = how === 'plan stamp', { ctx, page, errors } = await open({ desk, meta: { phPin: PIN }, ...(desk ? { pl: { photo: { stamp: 'll' } } } : { exp: { stamp: true, stampOnPlan: true } }) });
     await drawing(page, 0.5); let P = await shown(page, (x) => x.count && x.count.pictures === 8);
     const lines = (at) => Object.keys(PIN).filter((k) => at[k] && at[k].line); let ph = await page.evaluate(() => window.__polecam.drwPh());
+    // ((beta 7.66, changed on purpose) lines to the pole are off by default: none at first; turned on with Plan style › Photos › Line to its pole: On)
+    assert.deepEqual(lines(ph.at), [], `${how}: by default no photo has its line (beta 7.66)`);
+    { const n1 = P.n; await page.click('#drawSetBtn'); await page.waitForTimeout(700); await page.evaluate(() => { document.getElementById('stPh').open = true; }); await page.waitForTimeout(200);
+      await page.click('#stPhLead [data-v="1"]'); await page.waitForTimeout(200); assert.equal(await page.evaluate(() => window.__polecam.style.pl().lead.photo), true, `${how}: turned on`);
+      await closeAll(page); await drawing(page, 0.5); P = await again(page, n1); ph = await page.evaluate(() => window.__polecam.drwPh()); }
     assert.deepEqual(lines(ph.at), Object.keys(PIN), `${how}: the photos placed far away have their line`);
     /** The photos whose drawing on the Drawing (the display list) has a line going out of their frame. */
     const drawnOut = async () => { const out = []; for (const m of (await mvOf(page)).items.filter((x) => x.kind === 'photo')) { const o = await page.evaluate((id) => window.__polecam.drwOwn(id), m.id), [cx, cy, w, h] = m.box, r = Math.hypot(w, h) / 2 + 0.5; if (o && o.lines.some((L) => L.some((q) => Math.hypot(q[0] - cx, q[1] - cy) > r))) out.push(m.id); } return out.sort(); };
@@ -379,7 +386,7 @@ test('Plan style › Photos › Line to its pole off (the same as Lines to the p
     let n0 = P.n; await page.click('#drawSetBtn'); await page.waitForTimeout(700); await page.evaluate(() => { document.getElementById('stPh').open = true; }); await page.waitForTimeout(200);
     await page.click('#stPhLead [data-v="0"]'); await page.waitForTimeout(200);
     assert.equal(await page.evaluate(() => window.__polecam.style.pl().lead.photo), false); assert.equal(await page.evaluate(() => document.querySelector('#stLead [data-k="photo"]').getAttribute('aria-pressed')), 'false', 'Lines to the pole › Photos: off too');
-    assert.match(await page.evaluate(() => document.querySelector('#stPh .secsum').textContent), /no line to the pole/);
+    assert.doesNotMatch(await page.evaluate(() => document.querySelector('#stPh .secsum').textContent), /line to the pole/, '(beta 7.66) off, the default: not said'); // ((beta 7.66, changed on purpose) was /no line to the pole/: off is now the default)
     await closeAll(page); await drawing(page, 0.5); P = await again(page, n0); ph = await page.evaluate(() => window.__polecam.drwPh());
     assert.deepEqual(lines(ph.at), [], `${how}: no line on the Drawing (report.photoAt)`); assert.deepEqual(await drawnOut(), [], `${how}: none drawn on the Drawing (its display list)`);
     const e = await exportPlan(page); assert.equal(e.job.leaders.photo, false);

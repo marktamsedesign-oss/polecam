@@ -115,3 +115,5 @@ auto-closures-move-on-the-drawing.spec.cjs
 cable-name-with-leg-as-splicing.spec.cjs
 photo-view-from-records.spec.cjs
 strip-count-tablet-location.spec.cjs
+# Beta 7.66 / 2.45.67
+label-lines-off-by-default.spec.cjs
