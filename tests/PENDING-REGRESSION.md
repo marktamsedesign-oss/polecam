@@ -4,6 +4,49 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.64 / 2.45.65 (on beta 7.63 / 2.45.64; main stays 2.45.60): the owner's third interface demo: the gallery button, Records with every photo, the map tools fold
+
+The owner (19 Dec), with the third interface demo (the "next step button" demo) and the go-ahead for beta 7.64 / 2.45.65. Three changes,
+each in the README's "What changed" (beta 7.64 / 2.45.65) and in CLAUDE.md ("Gallery button, Records and photos, and map tools (7.64)"):
+- B1: on a phone or a tablet the Next step strip never shows on the map; one round button at the bottom right (`#sumIcon`, the new
+  `i-gallery` symbol, never the camera) with the number of captures (`#sumCount`: none at 0, 99+) and the state's colour; a tap opens
+  Records on Photos with the next step at the top (`#listNext`, its button with the step's icon). A computer keeps the strip.
+- B2: Records has two views, List (as before) and Photos (`#listPhotos`: every photo of the project from `ppxList`, a tap runs
+  `findPick`); the phone remembers the last view (`S.listView`); the round button opens Photos. The computer's Photos button and panel
+  are unchanged.
+- B3: on a phone a navy button at the foot of the map buttons (`#mapToolsBtn`, the new `i-tools` symbol when folded) folds them away
+  (`.mapbtns.shut`) and brings them back; they start open and the phone remembers (`S.mapTools`); route editing shows them. A computer
+  has no fold.
+New in `tests/regression/` (under `# Beta 7.64 / 2.45.65` in `REQUIRED.txt`): `ui-next-step-gallery.spec.cjs` (10: the owner's nine
+cases and the largest text size at 360 x 740), `ui-records-photos.spec.cjs` (8), `ui-map-tools-fold.spec.cjs` (7). The shared helpers
+`nextStep`, `runStep` and `openRecords` in `tests/regression/_app.cjs`. Changed on purpose (each named in the README): `ui-next-step`,
+`ui-text-size`, `theme`, `globe` (line 205), `ui-map-buttons`, `tutorial-search` (three 7.64 lines), `regression/v225/tour.py`,
+`regression/v24228/t24227a_v28.py` (this one needs the private inputs: only compiled here, not run).
+
+Run (19 Dec), on the copy of beta ff32f32 with the changes:
+- the quick suite after each commit (`node --test --test-concurrency=3 tests/*.test.cjs tests/*.spec.cjs tests/regression/*.test.cjs
+  tests/regression/*.spec.cjs`): B1 1171 tests, 1168 passed, 3 skipped; B2 1179, 1176 passed, 3 skipped; B3 1186, 1183 passed,
+  3 skipped; 0 failed each time (the three skipped: two screenshot tests without `SHOTS_DIR` and one that needs the private template);
+- the whole suite (`python3 tests/run_all.py`) on c131d8a, in one run: 301 files, 263 passed, 0 failed, 38 skipped, 3704 of 3704
+  checks (231 min); the three new files (gallery 10 of 10, records and photos 8 of 8, map tools 7 of 7), the changed tests (`tour.py`
+  8 of 8) and `regression-suite-intact` among them. The 38 skipped are the same 38 as 7.63's run: they need the private inputs, which
+  are not in this public repository (`t24227a_v28.py`, changed on purpose, is one of them). The owner's rule for this release asks for
+  nothing skipped, so it was pushed to its claude/ branch, not to beta, until the owner says.
+
+Still to try on a phone (the APK and the `/beta/` site), with a real project:
+- A new survey project: no strip and no words over the map, only the round gallery button at the bottom right with no number; capture a
+  pole with the big camera: "1" shows on it, and the map buttons sit just above it.
+- Capture more: the number goes up. Tap the round button: Records opens on Photos with the next step at the top; its button (the route
+  icon on Link the route) runs the step. Switch to List: the list as before. Tap a photo: the map goes to its pin and its record opens.
+- FAT pin visit: the round button is navy with the yellow ring; the Next block in Records says "Open the pin" and the visit card opens.
+  Ready to complete: the round button is green.
+- Largest text size and the Outdoor look: the button, its number and the Next block are readable; nothing covers the map buttons or
+  Add Pin. The guided tour's steps about the next step point at the round button or the Next block.
+- No Photos button on the phone's map, tools open or folded. The map tools button: fold, only the navy button stays; reopen the app,
+  still folded; tap it, they all come back; start route editing with them folded, the route buttons show.
+- On a computer, nothing changed.
+Also: the files with the private inputs; Firefox and Safari.
+
 ## Beta 7.63 / 2.45.64 (on beta 7.62 / 2.45.63; main stays 2.45.60): the owner's gap list G3-1 to G3-3
 
 The owner (18 Dec), with the gap list of what beta 7.62 left (G3-1 to G3-3). The owner's answers (18 Dec): version 7.63 / 2.45.64;
