@@ -249,6 +249,8 @@ const LINES = [
   ['7.64', '!gallery button · !number of captures · round button bottom right · how many captures', 'screen'],
   // (beta 7.64) Records' Photos view: every photo of the project in one place
   ['7.64', '!photos view · !every photo of the project · records photos · photo grid', 'records'],
+  // (beta 7.64) the phone's map tools button: fold the map buttons away, bring them back
+  ['7.64', '!map tools button · !fold the map buttons · hide the map buttons', 'screen'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];

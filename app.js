@@ -7718,6 +7718,23 @@
     { const pk = info ? refPickOf(S.project) : null; $('rmPlanRow').hidden = !info; $('rmPickSum').textContent = !pk ? 'none picked' : pk.all ? 'all picked' : 'some picked'; } // ((beta 7.24, houses and reference) what of it is on the plan)
   }
   const refMenuOpen = (on) => { $('refMenu').hidden = !on; if (on) renderRefBtn(); };
+  /* (beta 7.64, map tools fold) The owner: "Allow a button to collaps or expand that map tools." On a phone or a tablet (no body.deskpane)
+     #mapToolsBtn, the last button of the column, folds every map button but itself (.mapbtns.shut: the buttons stay where they are, each with
+     its own hidden rules) and brings them back with a short rise. They start open; the phone remembers (S.mapTools). Folding closes the
+     Reference KMZ menu. Route editing shows them whatever the setting (index.html: the fold applies only outside body.routing). A computer
+     has every map button and no fold. */
+  function mapToolsSync() {
+    const on = S.mapTools !== 'shut', b = $('mapToolsBtn'), l = on ? 'Hide the map tools' : 'Show the map tools';
+    $('mapbtns').classList.toggle('shut', !on); b.setAttribute('aria-expanded', String(on)); b.setAttribute('aria-label', l); b.title = on ? l : 'Map tools';
+    b.querySelector('use').setAttribute('href', on ? '#i-chev' : '#i-tools');
+    if (!on && !document.body.classList.contains('routing')) refMenuOpen(false);
+  }
+  function mapToolsSet(on) {
+    if ((S.mapTools !== 'shut') === on) return; S.mapTools = on ? 'open' : 'shut'; persist(); mapToolsSync();
+    if (on) { const mb = $('mapbtns'); mb.classList.remove('rise'); void mb.offsetWidth; mb.classList.add('rise'); setTimeout(() => mb.classList.remove('rise'), 400); }
+  }
+  $('mapToolsBtn').addEventListener('click', () => mapToolsSet(S.mapTools === 'shut'));
+  mapToolsSync();
   $('refBtn').addEventListener('click', () => {
     if (!refInfo() && !$('refMenu').hidden) { refMenuOpen(false); return; }
     if (!refInfo() && !viewHide().pins && !viewHide().route) { $('refInput').value = ''; $('refInput').click(); return; } // nothing loaded: load one
@@ -21754,6 +21771,7 @@
         const dz = el.closest('details:not([open])'); if (dz) dz.open = true;
       }
       if (el.closest('#coMoreBox') && $('coMoreBox').hidden && !$('settings').hidden) coMoreSet(true); // (beta 7.59) Settings › Your company › More
+      if (el.closest('#mapbtns') && el.id !== 'mapToolsBtn' && $('mapbtns').classList.contains('shut') && !deskOn()) mapToolsSet(true); // ((beta 7.64) a step on the map buttons: the folded tools open first, on a phone)
       if (cur && tour.unfolded !== tour.i && tutUnfold(el)) tour.unfolded = tour.i; // beta 6.7: once per step (the user may fold it again)
       if (!el.getClientRects().length || el.closest('[hidden]')) continue;
       if (onTop(el)) return el;

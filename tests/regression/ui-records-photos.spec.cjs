@@ -5,7 +5,8 @@
    photo count): every photo of the project as thumbnails (#listPhotos), the same photos and labels as the computer's Photos panel (ppxList),
    each with its record's name and the photo's label, in the list's order; a tap does what a card does (findPick: the list closes, the pin is
    ringed, its record opens). The search filters both. The phone remembers the last view (List the first time); the round gallery button
-   (#sumIcon) opens Photos. No map button opens photos on a phone; a computer keeps its Photos button and panel.
+   (#sumIcon) opens Photos. No map button opens photos on a phone, with the map tools open or folded (#mapToolsBtn); a computer keeps its
+   Photos button and panel.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, email and place is made up.
    Run: node --test tests/regression/ui-records-photos.spec.cjs (or python3 tests/run_all.py --only ui-records-photos). */
 'use strict';
@@ -42,11 +43,17 @@ const sheet = (pg) => pg.evaluate(() => { const $ = (id) => document.getElementB
 async function viaFind(pg) { await closeAll(pg); await pg.click('#findBtn'); await pg.waitForSelector('#find:not([hidden])', { timeout: 8000 }); await pg.click('#findAll'); await pg.waitForSelector('#list:not([hidden])', { timeout: 8000 }); await pg.waitForTimeout(400); }
 async function viaIcon(pg) { await closeAll(pg); await pg.click('#sumIcon'); await pg.waitForSelector('#list:not([hidden])', { timeout: 8000 }); await pg.waitForTimeout(600); }
 
-test('1. phone 390 x 844: no map button opens photos; the computer\'s Photos button is not on screen', async () => {
+test('1. phone 390 x 844: no map button opens photos; the computer\'s Photos button is not on screen, the map tools open or folded', async () => {
   const pg = A.page; await openProject(pg, P.sv);
-  const B = await pg.evaluate(() => [...document.querySelectorAll('.mapbtns > button')].filter((b) => b.getClientRects().length > 0).map((b) => `${b.id} ${b.getAttribute('aria-label') || ''} ${b.title || ''}`));
-  assert.deepEqual(B.filter((t) => /photo/i.test(t)), [], `no map button for photos: ${B.join(' | ')}`);
-  assert.equal(await vis(pg, '#photosBtn'), false, '#photosBtn is not on screen');
+  const shut = () => pg.evaluate(() => document.getElementById('mapbtns').classList.contains('shut'));
+  assert.equal(await shut(), false, 'the map tools start open');
+  for (const how of ['open', 'folded']) {
+    if (how === 'folded') { await pg.click('#mapToolsBtn'); await pg.waitForTimeout(300); assert.equal(await shut(), true, 'the map tools button folds them'); }
+    const B = await pg.evaluate(() => [...document.querySelectorAll('.mapbtns > button')].filter((b) => b.getClientRects().length > 0).map((b) => `${b.id} ${b.getAttribute('aria-label') || ''} ${b.title || ''}`));
+    assert.deepEqual(B.filter((t) => /photo/i.test(t)), [], `tools ${how}: no map button for photos: ${B.join(' | ')}`);
+    assert.equal(await vis(pg, '#photosBtn'), false, `tools ${how}: #photosBtn is not on screen`);
+  }
+  await pg.click('#mapToolsBtn'); await pg.waitForTimeout(300); assert.equal(await shut(), false, 'open again for the other cases');
 });
 
 test('2. Find › All records opens the records on List (the cards as before, List selected, the photo count on Photos); the round button opens them on Photos', async () => {
