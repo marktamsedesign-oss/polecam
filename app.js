@@ -2143,7 +2143,7 @@
     const b = $('listNextStep'), ico = stripIco || 'i-chev';
     b.dataset.ico = ico; b.querySelector('use').setAttribute('href', `#${ico}`); b.querySelector('span').textContent = btn;
   }
-  $('sumIcon').addEventListener('click', () => { galFrom = true; $('listBtn').click(); });
+  $('sumIcon').addEventListener('click', () => { galFrom = true; if (S.listView !== 'photos') { S.listView = 'photos'; persist(); } $('listBtn').click(); }); // ((beta 7.64) always on Photos)
   $('listNextStep').addEventListener('click', async () => { const run = stripRun; if (!run) return; await closeAll(); run(); }); // (the records close first: the step is on the map or another screen)
   $('sumStep').addEventListener('click', () => { if (stripRun) stripRun(); });
   { const ms = $('mapSummary'), sumH = () => { const h = ms.offsetHeight; document.documentElement.style.setProperty('--sumh', `${h || 60}px`); }; // B5: the map buttons sit above the strip, whatever its height
@@ -15009,10 +15009,34 @@
   }
 
   /* ================= list ================= */
-  let listUrls = [];
-  function revokeListUrls() { listUrls.forEach((u) => URL.revokeObjectURL(u)); listUrls = []; }
+  let listUrls = [], listIO = null;
+  function revokeListUrls() { if (listIO) { listIO.disconnect(); listIO = null; } listUrls.forEach((u) => URL.revokeObjectURL(u)); listUrls = []; }
+  /* (beta 7.64, Records shows every photo) The owner, on the demo: "I think they hold the same data and the above icon can be used on the below icon
+     instead with added data as needed." The records have two views: List (as before) and Photos, every photo of the records shown (the search
+     and the filter apply), in the list's order, from ppxList (the computer's Photos panel's own list); a tap does what a card does (findPick).
+     S.listView remembers the last view (List the first time); the round gallery button (#sumIcon) opens Photos. */
+  const listViewNow = () => (S.listView === 'photos' ? 'photos' : 'list');
+  function listPhotosRender(pts) {
+    const photos = listViewNow() === 'photos', all = ppxList(), by = new Map();
+    all.forEach((x) => { if (!by.has(x.p.id)) by.set(x.p.id, []); by.get(x.p.id).push(x); });
+    const L = pts.flatMap((p) => by.get(p.id) || []), g = $('listPhotoGrid');
+    $('listViewPhotos').querySelector('.n').textContent = L.length ? String(L.length) : ''; g.innerHTML = '';
+    if (!photos) return false;
+    $('listPhotosHint').textContent = !all.length ? 'No photos in this project yet.' : !L.length ? 'Nothing matches.' : `${L.length} photo${L.length === 1 ? '' : 's'}. Tap one to open its pin.`;
+    const io = L.length && 'IntersectionObserver' in window ? new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { io.unobserve(e.target); e.target._load(); } }), { rootMargin: '400px' }) : null;
+    listIO = io;
+    L.forEach((x) => { // (the tile of the computer's Photos panel: the thumbnail, the record's name, the photo's label)
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'ppxi'; b.dataset.id = String(x.p.id); b.dataset.pid = String(x.pid);
+      const img = document.createElement('img'); img.alt = ''; const c = document.createElement('span'); c.className = 'ppxc'; const nm = document.createElement('b'); nm.textContent = recName(x.p) || elemOf(x.p); const lb = document.createElement('small'); lb.textContent = x.label; c.append(nm, lb); b.append(img, c);
+      b._load = () => dbGet('photos', x.pid).then((ph) => { const bl = ph && (ph.thumb || ph.clean); if (bl) { const u = URL.createObjectURL(bl); listUrls.push(u); img.src = u; } else b.classList.add('none'); }).catch(() => b.classList.add('none'));
+      b.addEventListener('click', () => findPick(x.p, 'list'));
+      g.appendChild(b); if (io) io.observe(b); else b._load();
+    });
+    return true;
+  }
   async function renderList() {
     revokeListUrls();
+    { const v = listViewNow(); $('list').dataset.view = v; $('listPhotos').hidden = v !== 'photos'; $('listViewList').setAttribute('aria-selected', String(v === 'list')); $('listViewPhotos').setAttribute('aria-selected', String(v === 'photos')); }
     const q = $('listSearch').value.trim().toUpperCase(), acc = isAcc(), xh = acc ? new Set() : xHiddenIds();
     $('listFilter').hidden = !acc;
     const pts = projPoints().reverse().filter((p) => (!q || [p.poleId, p.poleType, p.element, p.napId, p.nap2Id, p.closureId, p.status, p.remarks, detailsText(p.details), boqText(p), xh.has(p.id) ? 'not exported' : ''].join(' ').toUpperCase().includes(q)) // (beta 6.2: "not exported" finds the hidden ones)
@@ -15025,7 +15049,7 @@
     $('listStatRow').innerHTML = acc ? stat(st.total, 'elements') + stat(st.itemsOpen, 'open') + stat(st.itemsRect, 'to verify') + stat(st.itemsVer, 'verified')
       : (() => { const np = projPoints().filter((p) => elemOf(p) === 'Pole').length, no = st.total - np;
         return stat(np, 'poles') + stat(fmtLen(st.len), 'route') + stat(st.long, 'long spans') + (no ? stat(no, 'other points') : stat(projPoints().filter((p) => p.adjusted).length, 'pins moved')); })();
-    if (!pts.length) { box.innerHTML = `<div class="empty">${q || (acc && listFilter !== 'all') ? 'Nothing matches.' : `No ${acc ? 'elements' : 'points'} yet. Tap the camera button to capture the first one.`}</div>`; return; }
+    if (!pts.length) { box.innerHTML = `<div class="empty">${q || (acc && listFilter !== 'all') ? 'Nothing matches.' : `No ${acc ? 'elements' : 'points'} yet. Tap the camera button to capture the first one.`}</div>`; listPhotosRender(pts); return; }
     // v2.15: sort (newest, oldest, ID, status) and group by element
     const sort = ['new', 'old', 'id', 'idd', 'status'].includes(S.listSort) ? S.listSort : 'new', grouped = !!S.listGroup;
     $('listSort').value = sort; $('listGroup').checked = grouped;
@@ -15034,6 +15058,7 @@
     const stOf = (p) => { const i = ST_ORDER.indexOf(acc ? recStatus(p) : p.status || ''); return i < 0 ? 99 : i; };
     const cmp = { new: (a, b) => (a.created < b.created ? 1 : -1), old: (a, b) => (a.created < b.created ? -1 : 1), id: idCmp, idd: (a, b) => -idCmp(a, b), status: (a, b) => stOf(a) - stOf(b) || idCmp(a, b) }[sort];
     pts.sort(cmp);
+    if (listPhotosRender(pts)) return; // ((beta 7.64) the Photos view: its tiles, in this order; the cards are not made)
     const order = acc ? ELEMENTS : SV_ELEMENTS, groups = grouped ? order.map((el) => [el, pts.filter((p) => elemOf(p) === el)]).concat([['Other', pts.filter((p) => !order.includes(elemOf(p)))]]).filter(([, l]) => l.length) : [['', pts]];
     const PLURAL = { Pole: 'Poles', Site: 'Sites', Closure: 'Closures (POI)', Handhole: 'Handholes', Rack: 'Racks' };
     // v2.22: each group folds; closed by default (open while searching); a group opened stays open while the app runs
@@ -15095,6 +15120,9 @@
     btns.forEach((b) => { if ((b.getAttribute('aria-expanded') === 'true') === all) b.click(); });
   });
   $('listBtn').addEventListener('click', () => { $('listSearch').value = ''; renderList(); openSheet('list'); });
+  ['listViewList', 'listViewPhotos'].forEach((id, i, ids) => { const b = $(id); // ((beta 7.64) the two views; the arrow keys move between them, as tabs do)
+    b.addEventListener('click', () => { const v = id === 'listViewPhotos' ? 'photos' : 'list'; if (listViewNow() === v) return; S.listView = v; persist(); renderList(); });
+    b.addEventListener('keydown', (e) => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); const o = $(ids[1 - i]); o.focus(); o.click(); }); });
   $('listSearch').addEventListener('input', renderList);
   let listFilter = 'all';
   $('listFilter').addEventListener('click', (e) => {

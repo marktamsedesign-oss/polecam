@@ -247,6 +247,8 @@ const LINES = [
   ['7.61', '!changed from the as-plan · not matched the route differs · as-built splicing as found', 'splice'],
   // (beta 7.64, third interface demo) the phone's round photo gallery button with the number of captures, the next step at the top of the records
   ['7.64', '!gallery button · !number of captures · round button bottom right · how many captures', 'screen'],
+  // (beta 7.64) Records' Photos view: every photo of the project in one place
+  ['7.64', '!photos view · !every photo of the project · records photos · photo grid', 'records'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];

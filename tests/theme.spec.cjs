@@ -22,7 +22,7 @@
      at their top), so the walk opens Records through it (openRecords, tests/regression/_app.cjs), and Light's colours check the round button
      (the accent) where they checked the strip's white panel. The round button and its number in Light, Dark and Outdoor: readable in each
      state (a step to do, ready to complete, a pin visit, no step); ready (green) and the pin visit (navy, yellow ring) tell apart; the Next
-     block at the top of the records readable.
+     block at the top of the records readable, and Records' List and Photos tabs (B2).
    SHOTS_DIR=folder saves a screenshot of each screen walked. Uses an isolated browser profile and a local HTTP server; every name, number and
    place is made up. About 2 minutes. */
 'use strict';
@@ -461,10 +461,12 @@ test('(beta 7.64) the round button and its number in Light, Dark and Outdoor: re
       const rgb = (c) => (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number), lum = (c) => { const [R, G, B] = rgb(c).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * R + 0.7152 * G + 0.0722 * B; };
       const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
       const L = document.getElementById('listNext'), bg = getComputedStyle(L).backgroundColor, b = document.getElementById('listNextStep'), bs = getComputedStyle(b);
-      return { shown: !L.hidden && L.getClientRects().length > 0, title: ratio(getComputedStyle(document.getElementById('listNextTitle')).color, bg), line: ratio(getComputedStyle(document.getElementById('listNextSub')).color, bg), btn: ratio(bs.color, bs.backgroundColor) };
+      const tb = (id) => { const e = document.getElementById(id), s = getComputedStyle(e), b0 = s.backgroundColor; return ratio(s.color, /rgba\(0, 0, 0, 0\)|transparent/.test(b0) ? getComputedStyle(e.parentElement).backgroundColor : b0); };
+      return { shown: !L.hidden && L.getClientRects().length > 0, title: ratio(getComputedStyle(document.getElementById('listNextTitle')).color, bg), line: ratio(getComputedStyle(document.getElementById('listNextSub')).color, bg), btn: ratio(bs.color, bs.backgroundColor),
+        list: tb('listViewList'), photos: tb('listViewPhotos') }; // ((beta 7.64) Records' List and Photos tabs, the selected one and the other)
     });
     assert.ok(n.shown, `${theme}: the Next block at the top of the records`);
-    for (const k of ['title', 'line', 'btn']) assert.ok(n[k] >= 4.5, `${theme}: the Next block's ${k} ${n[k].toFixed(2)}:1`);
+    for (const k of ['title', 'line', 'btn', 'list', 'photos']) assert.ok(n[k] >= 4.5, `${theme}: the Next block's ${k} ${n[k].toFixed(2)}:1`);
     assert.deepEqual(errors, []);
     await ctx.close();
   }

@@ -163,6 +163,17 @@ body:not(.deskpane) #sumIcon[data-state="none"]{background:var(--surface);color:
 #listNext b{font-size:calc(15px * var(--fs,1))}#listNext span{font-size:calc(13px * var(--fs,1));color:var(--muted)}
 #listNextStep{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;width:100%;margin-top:6px;font-size:calc(15px * var(--fs,1))}#listNextStep svg{width:20px;height:20px;flex:none}#listNextStep span{color:inherit;font-size:inherit}
 #listNext[data-state="visit"]{background:var(--navy);color:var(--navy-ink);border-color:#ffd43b}#listNext[data-state="visit"] span{color:var(--hi)}#listNext[data-state="visit"] #listNextStep{background:var(--hi);color:var(--navy);border-color:var(--hi)}#listNext[data-state="visit"] #listNextStep span{color:var(--navy)}
+/* (beta 7.64) Records' two views: List and Photos (tabs 44 px or more); Photos: three across on a phone, the computer's panel's tiles */
+.lviews{display:flex;gap:4px;padding:3px;margin-bottom:10px;border-radius:999px;background:var(--soft);border:1px solid var(--line)}
+.lviews [role="tab"]{flex:1;min-height:44px;padding:8px 12px;border:0;border-radius:999px;background:transparent;color:var(--ink);font:700 calc(14px * var(--fs,1))/1.2 system-ui,sans-serif;cursor:pointer}
+.lviews [role="tab"][aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
+.lviews [role="tab"]:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+.lviews .n:not(:empty)::before{content:' · '}
+#list[data-view="photos"] .lv-list{display:none!important}
+#listPhotos[hidden]{display:none}
+#listPhotoGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+body.deskpane #listPhotoGrid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
+#listPhotoGrid .ppxi .ppxc b,#listPhotoGrid .ppxi .ppxc small{font-size:calc(13px * var(--fs,1))}#listPhotoGrid .ppxi .ppxc small{overflow-wrap:anywhere}
 #listNext[data-state="ready"]{border-color:var(--ok)}#listNext[data-state="ready"] #listNextStep{background:var(--ok);border-color:var(--ok);color:var(--accent-ink)}
 #visitCard{position:absolute;left:max(8px,env(safe-area-inset-left,0px));right:max(8px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 84px);max-height:56vh;background:var(--surface);color:var(--ink);border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:hidden}
 #visitCard[hidden]{display:none}
@@ -2975,11 +2986,14 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <div class="body">
     <!-- (beta 7.64) on a phone the next step is here, at the top of the records (the strip's words, its step with that step's icon); a computer keeps it on the strip -->
     <div id="listNext" role="group" aria-labelledby="listNextTitle" data-state="step" hidden><b id="listNextTitle"></b><span id="listNextSub"></span><button id="listNextStep" class="btn primary" type="button" data-ico=""><svg aria-hidden="true"><use href="#i-cam"/></svg><span></span></button></div>
-    <div class="group" id="listStats" hidden><div class="stats4" id="listStatRow"></div></div>
+    <!-- (beta 7.64) two views: List (the list as before) and Photos (every photo of the project, as the computer's Photos panel); the search filters both -->
+    <div class="lviews" role="tablist" aria-label="Show the records as"><button id="listViewList" type="button" role="tab" aria-selected="true" aria-controls="listItems">List</button><button id="listViewPhotos" type="button" role="tab" aria-selected="false" aria-controls="listPhotos">Photos<span class="n"></span></button></div>
+    <div class="group lv-list" id="listStats" hidden><div class="stats4" id="listStatRow"></div></div>
     <input type="text" id="listSearch" placeholder="Search ID or type" aria-label="Search records">
-    <div class="listtools"><label class="field inline">SORT<select id="listSort" aria-label="Sort the records"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="id">ID A → Z</option><option value="idd">ID Z → A</option><option value="status">Status</option></select></label><label class="check"><input type="checkbox" id="listGroup"><span>Group by element</span></label><button class="btn sm" id="listFoldAll" type="button" hidden>Open all</button></div>
+    <div class="listtools lv-list"><label class="field inline">SORT<select id="listSort" aria-label="Sort the records"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="id">ID A → Z</option><option value="idd">ID Z → A</option><option value="status">Status</option></select></label><label class="check"><input type="checkbox" id="listGroup"><span>Group by element</span></label><button class="btn sm" id="listFoldAll" type="button" hidden>Open all</button></div>
     <div class="chips" id="listFilter" hidden><button type="button" class="chip small" data-v="all" aria-pressed="true">All</button><button type="button" class="chip small" data-v="Open" aria-pressed="false">Open</button><button type="button" class="chip small" data-v="Rectified" aria-pressed="false">Rectified</button><button type="button" class="chip small" data-v="Verified" aria-pressed="false">Verified</button><button type="button" class="chip small" data-v="OK" aria-pressed="false">No deficiency</button></div>
-    <div id="listItems" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div id="listItems" class="lv-list" role="tabpanel" aria-labelledby="listViewList" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div id="listPhotos" role="tabpanel" aria-labelledby="listViewPhotos" hidden><p class="hint" id="listPhotosHint"></p><div id="listPhotoGrid"></div></div>
   </div>
 </section>
 

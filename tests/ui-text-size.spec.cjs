@@ -15,7 +15,8 @@
    - (beta 7.64, gallery button: changed on purpose) On a phone the strip shows no words: its round button (#sumIcon) opens Records and the next
      step is at their top, so the walk opens Records and runs the cleanup's step through it (openRecords, runStep: tests/regression/_app.cjs); the
      map's measures include the round button and its number. At the largest size (1.45, 360 x 740): the round button is 44px or more, on the
-     screen and over no map button, its number whole and readable; the step button at the top of the records is 44px or more.
+     screen and over no map button, its number whole and readable; the step button at the top of the records is 44px or more, and so are
+     Records' List and Photos tabs (B2), whole and on the screen.
    No page errors. Uses isolated browser profiles and a local HTTP server on a free port; every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -205,7 +206,7 @@ test('the Outdoor look: a pure white page, black text, thicker edges; kept; Ligh
   await ctx.close();
 });
 
-test('(beta 7.64) the largest size, 360 x 740: the round button and its number on the screen, over no map button; the step button at the top of the records 44px or more', async () => {
+test('(beta 7.64) the largest size, 360 x 740: the round button and its number on the screen, over no map button; the step button and the List and Photos tabs at the top of the records 44px or more', async () => {
   const { ctx, page } = await phone({ ...SETTINGS, textScale: 1.45 }, { width: 360, height: 740 });
   assert.equal((await size(page)).fs, '1.45');
   await use(page, P.plan);
@@ -224,6 +225,8 @@ test('(beta 7.64) the largest size, 360 x 740: the round button and its number o
   await page.click('#sumIcon'); await page.waitForSelector('#list:not([hidden])'); await page.waitForTimeout(400);
   const b = await page.evaluate(() => { const r = document.getElementById('listNextStep').getBoundingClientRect(); return { h: r.height, l: r.left, r: r.right, w: innerWidth, ico: document.getElementById('listNextStep').dataset.ico }; });
   assert.ok(b.h >= 44 && b.l >= 0 && b.r <= b.w, `the step button at the top of the records: ${JSON.stringify(b)}`);
+  const tabs = await page.evaluate(() => ['listViewList', 'listViewPhotos'].map((id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(); return { id, h: r.height, l: r.left, r: r.right, w: innerWidth, cut: e.scrollWidth > e.clientWidth + 1, text: e.textContent }; }));
+  for (const t of tabs) assert.ok(t.h >= 44 && t.l >= 0 && t.r <= t.w && !t.cut, `(beta 7.64) Records' ${t.text} tab 44px or more, whole, on the screen: ${JSON.stringify(t)}`);
   await ctx.close();
 });
 

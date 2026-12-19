@@ -3,7 +3,7 @@
    Found: 2026-12-17 (third interface demo; reworked 2026-12-19). Fixed in: Beta 7.64 / 2.45.65.
    The rule it guards: on a phone (no body.deskpane) no words cover the map. The strip is one round button at the bottom right (#sumIcon) with the
    photo gallery icon (never the camera), the number of captures on it (#sumCount: none in a new project, 99+ above 99) and the state's colour
-   (data-state: step, ready, visit, none). A tap opens the records with the next step at their top (#listNext: the strip's own words and step,
+   (data-state: step, ready, visit, none). A tap opens the records on their Photos view, with the next step at their top (#listNext: the strip's own words and step,
    #listNextStep with that step's icon, running it). Whatever hides the strip hides the button. A computer keeps the strip as it was, and has no
    #listNext.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, email and place is made up.
@@ -161,10 +161,14 @@ test('3. the gallery icon in every state, never the camera; the state by data-st
   } finally { await metaEdit(pg, P.plan, { links: [], planAt: null, exports: {} }); await pg.evaluate(() => window.__polecam.renderPoles()); }
 });
 
-test('4. a tap on the round button: the records with the Next block at their top, the strip\'s own words (STRIP_LINES) and the step\'s icon; its button runs the step', async () => {
+test('4. a tap on the round button: the records on Photos with the Next block at their top, the strip\'s own words (STRIP_LINES) and the step\'s icon; its button runs the step', async () => {
   const pg = page();
   await use(pg, P.poles);
+  await closeAll(pg); await pg.click('#findBtn'); await pg.waitForSelector('#find:not([hidden])', { timeout: 8000 }); await pg.click('#findAll'); await pg.waitForSelector('#list:not([hidden])', { timeout: 8000 });
+  if (await pg.getAttribute('#listViewList', 'aria-selected') !== 'true') await pg.click('#listViewList'); await pg.waitForTimeout(300); // (List used last)
+  assert.equal(await pg.evaluate(() => document.getElementById('list').dataset.view), 'list'); await back(pg);
   let r = await next(pg); const cap = LINES['Site, ODF / ODC and POI'];
+  assert.deepEqual([r.view, r.photosSel], ['photos', 'true'], 'the round button opens the records on Photos, also when List was used last');
   assert.ok(r.on, 'the Next block shows'); assert.deepEqual([r.title, r.line, r.btn], [`Next: ${cap[0]}`, cap[1], cap[2]]);
   assert.equal(r.ico, 'i-cam', 'a capture step: the camera'); assert.equal(r.use, '#i-cam');
   await back(pg);

@@ -107,3 +107,4 @@ cef-site-counts-cef-riser-loop.spec.cjs
 asbuilt-projects-lists-cef-plans.spec.cjs
 # Beta 7.64 / 2.45.65
 ui-next-step-gallery.spec.cjs
+ui-records-photos.spec.cjs
