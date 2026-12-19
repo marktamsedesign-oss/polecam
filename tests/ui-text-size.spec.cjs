@@ -12,6 +12,10 @@
    - (the Outdoor look) Settings › Theme › Outdoor (bright sun): the page stays Light (data-theme="light") with data-look="outdoor": a pure white
      page and panels, black text, the edges of buttons, chips and fields 2px and dark; kept, and on the page from its first frame after a reload;
      Light again takes it away.
+   - (beta 7.64, gallery button: changed on purpose) On a phone the strip shows no words: its round button (#sumIcon) opens Records and the next
+     step is at their top, so the walk opens Records and runs the cleanup's step through it (openRecords, runStep: tests/regression/_app.cjs); the
+     map's measures include the round button and its number. At the largest size (1.45, 360 x 740): the round button is 44px or more, on the
+     screen and over no map button, its number whole and readable; the step button at the top of the records is 44px or more.
    No page errors. Uses isolated browser profiles and a local HTTP server on a free port; every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -20,6 +24,7 @@ const http = require('node:http');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { runStep, openRecords } = require('./regression/_app.cjs'); // (beta 7.64) on a phone: the round button
 
 const root = path.resolve(__dirname, '..');
 let server, browser, base;
@@ -131,14 +136,14 @@ async function walk(page) {
   await closeAll(page);
   await page.click('#settingsBtn'); await page.waitForSelector('#settings:not([hidden])'); await page.click('#editMe'); await page.waitForSelector('#profile:not([hidden])'); await page.waitForTimeout(300); await at('Profile', '#profile');
   await closeAll(page);
-  await page.click('#sumRecords'); await page.waitForSelector('#list:not([hidden])'); await page.waitForTimeout(400); await at('Records', '#list');
+  await openRecords(page); await page.waitForSelector('#list:not([hidden])'); await page.waitForTimeout(400); await at('Records', '#list'); // ((beta 7.64) on a phone: the round button)
   await closeAll(page);
   await page.click('#findBtn'); await page.waitForSelector('#find:not([hidden])'); await page.fill('#findQ', 'CC'); await page.waitForTimeout(500); await at('Find', '#find');
   await use(page, P.pat); await at('map, PAT', MAP);
   await page.evaluate(() => window.__polecam.openEditorFor('a1')); await page.waitForSelector('#editor:not([hidden])'); await page.waitForTimeout(500);
   await page.click('#addDefBtn'); await page.waitForSelector('#defPanel:not([hidden])'); await page.waitForTimeout(300); await at('a record\'s defects, the defect panel open', '#defBox');
   await use(page, P.cl); await at('map, cleanup', MAP);
-  await page.click('#sumStep'); await page.waitForSelector('#visitCard:not([hidden])'); await page.waitForTimeout(500); await at('the visit card', '#visitCard');
+  await runStep(page); await page.waitForSelector('#visitCard:not([hidden])'); await page.waitForTimeout(500); await at('the visit card', '#visitCard'); // ((beta 7.64) on a phone: the round button, then Open the pin at the top of the records)
   const more = await page.evaluate(() => { const b = [...document.querySelectorAll('#visitCard button')].find((x) => /^More/.test(x.textContent.trim())); if (b) b.click(); return !!b; });
   assert.ok(more, 'the visit card has More'); await page.waitForTimeout(300); await at('the visit card, More open', '#visitCard');
   await closeAll(page);
@@ -197,6 +202,28 @@ test('the Outdoor look: a pure white page, black text, thicker edges; kept; Ligh
   await page.selectOption('#setTheme', 'light'); await page.waitForTimeout(300);
   o = await look();
   assert.deepEqual([o.theme, o.look, o.edge], ['light', null, '1px'], 'Light again');
+  await ctx.close();
+});
+
+test('(beta 7.64) the largest size, 360 x 740: the round button and its number on the screen, over no map button; the step button at the top of the records 44px or more', async () => {
+  const { ctx, page } = await phone({ ...SETTINGS, textScale: 1.45 }, { width: 360, height: 740 });
+  assert.equal((await size(page)).fs, '1.45');
+  await use(page, P.plan);
+  const g = await page.evaluate(() => {
+    const R = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; }, hit = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+    const ic = document.getElementById('sumIcon'), c = document.getElementById('sumCount'), I = R(ic), C = R(c);
+    const over = [...document.querySelectorAll('.mapbtns > button')].filter((b) => b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden').filter((b) => hit(I, R(b))).map((b) => b.id);
+    return { I, C, over, w: innerWidth, h: innerHeight, bar: R(document.getElementById('bottombar')), n: c.textContent, cut: c.scrollWidth > c.clientWidth + 1 || c.scrollHeight > c.clientHeight + 1, fs: parseFloat(getComputedStyle(c).fontSize), text: ic.innerText.trim() };
+  });
+  assert.ok(g.I.w >= 44 && g.I.h >= 44, `the round button 44px or more: ${JSON.stringify(g.I)}`);
+  assert.ok(g.I.l >= 0 && g.I.r <= g.w && g.I.t >= 0 && g.I.b <= g.bar.t + 1, `on the screen, above the bottom bar: ${JSON.stringify(g)}`);
+  assert.deepEqual(g.over, [], 'over no map button');
+  assert.equal(g.n, '3', 'its number'); assert.equal(g.cut, false, 'the number whole'); assert.ok(g.fs >= 13, `readable: ${g.fs}px`);
+  assert.ok(g.C.l >= 0 && g.C.r <= g.w && g.C.t >= 0, `the number on the screen: ${JSON.stringify(g.C)}`);
+  assert.equal(g.text, '3', 'no words on it: only its number');
+  await page.click('#sumIcon'); await page.waitForSelector('#list:not([hidden])'); await page.waitForTimeout(400);
+  const b = await page.evaluate(() => { const r = document.getElementById('listNextStep').getBoundingClientRect(); return { h: r.height, l: r.left, r: r.right, w: innerWidth, ico: document.getElementById('listNextStep').dataset.ico }; });
+  assert.ok(b.h >= 44 && b.l >= 0 && b.r <= b.w, `the step button at the top of the records: ${JSON.stringify(b)}`);
   await ctx.close();
 });
 

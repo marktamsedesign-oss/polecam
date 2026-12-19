@@ -191,7 +191,9 @@ async def main():
         ph = await pg.evaluate("() => [__polecam.paneOn(), getComputedStyle(document.getElementById('projPane')).display, Math.round(document.getElementById('map').getBoundingClientRect().left)]")
         check('P9. a phone (412 px): no pane; the map as before', ph == [False, 'none', 0], ph)
         await pg.evaluate("() => __polecam.mapView(7.08, 125.59, 15)"); await W(pg, 500)
-        await pg.click('#sumRecords'); await W(pg, 500); await pg.fill('#listSearch', 'CC-6030'); await W(pg, 500)  # (B5, interface fixes: Records on the strip)
+        await pg.click('#sumIcon'); await W(pg, 500)  # (B5, interface fixes: Records on the strip; (beta 7.64, changed on purpose) on a phone the round button, then the List view)
+        if await pg.is_visible('#listViewList') and await pg.get_attribute('#listViewList', 'aria-selected') != 'true': await pg.click('#listViewList'); await W(pg, 300)
+        await pg.fill('#listSearch', 'CC-6030'); await W(pg, 500)
         await pg.click('#listItems .card'); await W(pg, 1800)
         r1 = await pg.evaluate("(id) => { const P = __polecam, x = P.points.find((q) => q.id === id), c = P.map.latLngToContainerPoint([x.lat, x.lon]), z = P.map.getSize();"
                                " return { list: document.getElementById('list').hidden, ed: !document.getElementById('editor').hidden, id: document.getElementById('poleId').value, zoom: P.map.getZoom(), off: Math.round(Math.hypot(c.x - z.x / 2, c.y - z.y / 2)), hl: P.hl() === id,"
@@ -209,7 +211,9 @@ async def main():
         await pg.mouse.click(c9[0], c9[1]); await W(pg, 1200)
         t1 = await pg.evaluate("() => [!document.getElementById('editor').hidden, document.getElementById('poleId').value, __polecam.hl(), document.getElementById('hlChip').hidden, document.querySelectorAll('#map .target-ring').length]")
         await close_sheets(pg)
-        await pg.click('#sumRecords'); await W(pg, 400); await pg.fill('#listSearch', 'CC-6030'); await W(pg, 400); await pg.click('#listItems .card'); await W(pg, 1800); await close_sheets(pg)
+        await pg.click('#sumIcon'); await W(pg, 400)  # ((beta 7.64, changed on purpose) the round button, then the List view)
+        if await pg.is_visible('#listViewList') and await pg.get_attribute('#listViewList', 'aria-selected') != 'true': await pg.click('#listViewList'); await W(pg, 300)
+        await pg.fill('#listSearch', 'CC-6030'); await W(pg, 400); await pg.click('#listItems .card'); await W(pg, 1800); await close_sheets(pg)
         await pg.click('#hlX'); await W(pg, 300); x1 = await pg.evaluate("() => [__polecam.hl(), document.getElementById('hlChip').hidden, document.querySelectorAll('#map .target-ring').length]")
         check('R4. a tap on another pole opens it and the ring goes; ✕ stops the ring too', t1[0] and t1[1].endswith('6029') and t1[2] is None and t1[3] and t1[4] == 0 and x1 == [None, True, 0], (t1, x1))
         # ---- the form's map on a phone: small once the form has stopped, scrolled down (not under a finger); big again only on a tap

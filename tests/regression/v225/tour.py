@@ -59,7 +59,7 @@ async def main():
         await pg.click('#snapGps'); await W(pg, 900); s5t = await tip(pg, '#edTabs button')  # v2.42.17: the record's tabs
         await pg.click('#edTabs [data-tab="acc"]'); await W(pg, 900); s5 = await tip(pg, '#edSave, #edSaveTop')
         await pg.evaluate("() => { const b = [...document.querySelectorAll('#edSave, #edSaveTop')].find(e => e.getClientRects().length); b.click(); }")
-        await pg.wait_for_selector('#editor', state='hidden', timeout=15000); await W(pg, 1200); s6 = await tip(pg, '#mapSummary')
+        await pg.wait_for_selector('#editor', state='hidden', timeout=15000); await W(pg, 1200); s6 = await tip(pg, '#sumIcon')  # (beta 7.64, changed on purpose: on a phone the step rings the round button, the strip shows no words)
         await pg.screenshot(path=f'{OUT}/r4_after_save.png')
         n1 = await pg.evaluate("__polecam.points.length")
         await pg.click('#tutTip button:has-text("Done")'); await W(pg, 400); end = await tip(pg)
@@ -120,7 +120,9 @@ async def main():
             await pg.click('#askBox button.primary'); await W(pg, 900)
         await W(pg, 1500); await close_sheets(pg)
         if not await pg.is_visible('#visitCard'):
-            await pg.evaluate("() => { const m = document.getElementById('mapSummary'); m && m.click(); }"); await W(pg, 900)
+            # (beta 7.64, changed on purpose) the next step is at the top of the records: the round button, then its button (Open the pin)
+            await pg.evaluate("() => { const g = document.getElementById('sumIcon'); g && g.click(); }"); await W(pg, 700)
+            await pg.evaluate("() => { const b = document.getElementById('listNextStep'); b && b.getClientRects().length && b.click(); }"); await W(pg, 900)
         card = await pg.is_visible('#visitCard')
         await pg.click('#tutorialBtn'); await W(pg, 250); await pg.click('#tutList .tuttopic[data-topic="cleanup"]'); await W(pg, 250)
         await pg.click('#tutSteps li:nth-child(2) .show'); await W(pg, 1200); c2 = await tip(pg, '#visitCard')

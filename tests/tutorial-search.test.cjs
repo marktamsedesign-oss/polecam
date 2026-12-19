@@ -245,6 +245,8 @@ const LINES = [
   ['7.61', '!start from this as-plan · as-built from the as-plan · copy the as-plan into the as-built', 'newproject'],
   // (beta 7.61, group H) the splicing of an As-Built started from its As-Plan: what changed, what no longer matches
   ['7.61', '!changed from the as-plan · not matched the route differs · as-built splicing as found', 'splice'],
+  // (beta 7.64, third interface demo) the phone's round photo gallery button with the number of captures, the next step at the top of the records
+  ['7.64', '!gallery button · !number of captures · round button bottom right · how many captures', 'screen'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];

@@ -1125,7 +1125,7 @@
     if (sharedWaiting && (id === 'editor' || id === 'camera')) setTimeout(sharedResume, id === 'camera' ? 3000 : 400); // v2.21
     if (id === 'profile' && !profileOk()) sharedWaiting = null; // closed without the details: the file is not opened later by surprise
     if (id === 'boxer') { if (boxer && boxer.im && boxer.im.close) boxer.im.close(); boxer = null; }
-    if (id === 'list') revokeListUrls();
+    if (id === 'list') { revokeListUrls(); if (galFrom) { galFrom = false; requestAnimationFrame(() => { const g = $('sumIcon'); if (!stack.length && g && g.getClientRects().length) g.focus({ preventScroll: true }); }); } } // ((beta 7.64) the round button opened them: the focus goes back to it)
     if (id === 'qrScan') stopQrScan();
     if (id === 'visitCard') { visitId = null; document.body.classList.remove('visiting'); revokeVisitUrls(); wayLayer.clearLayers(); }
     if (id === 'profile' && !profileOk()) setTimeout(() => { openProfile(true); toast('Enter your details to start using G-eSAA', 3000); }, 0);
@@ -2063,10 +2063,12 @@
   function stripShow(o) {
     const ms = $('mapSummary'), b = $('sumStep');
     ms.classList.toggle('step', !!o); b.hidden = !o; stripRun = o ? o.run : null;
-    if (!o) return;
-    if (o.title != null) $('sumTitle').textContent = o.title;
-    if (o.line != null) $('sumSub').textContent = o.line;
-    b.textContent = o.btn;
+    if (o) {
+      if (o.title != null) $('sumTitle').textContent = o.title;
+      if (o.line != null) $('sumSub').textContent = o.line;
+      b.textContent = o.btn;
+    }
+    galSync(); // (beta 7.64) the phone's round button and the Next block of the records follow the strip
   }
   function stripStepOf(W) {
     const pm = pmeta(), cat = W.cat, n = W.next;
@@ -2083,6 +2085,7 @@
   }
   function stripStep(W) {
     const ms = $('mapSummary');
+    stripIco = ms.classList.contains('go') ? 'i-pin' : stripIcoOf(W); // (beta 7.64) the step's icon, for the Next block of the records
     if (ms.classList.contains('go')) { stripShow({ btn: 'Open the pin', run: () => { const t = nextTarget(); if (t) openVisit(t.r.id, true); else toast('No pin left to visit'); } }); return; } // visit mode: the next pin
     $('sumRecords').title = [$('sumTitle').textContent, $('sumSub').textContent].filter((x) => x && x !== '–').join(' · '); // (the totals: the Records button's tip)
     stripShow(W && S.project ? stripStepOf(W) : null);
@@ -2107,6 +2110,41 @@
     }
   }
   $('sumRecords').addEventListener('click', () => $('listBtn').click()); // B5
+  /* (beta 7.64, gallery button) The owner (third interface demo): "this thing takes so much space especially on mobile"; "The icon must be like a
+     photo gallery icon not a camera since i think will confuse the user"; "i want a number on the icon stating how many captures already done by
+     the user on the that project"; "Remove the guide and let the user start capture by himself"; "I do not want a additonal text that covers the
+     map". On a phone or a tablet (no body.deskpane) the strip shows none of its words (index.html): #sumIcon, in the strip, is a round button
+     with a photo gallery, the number of captures (#sumCount: projPoints().length, as the records list counts them, a coworker's shared ones
+     too; none at 0; 99+) and the state's colour (data-state: step, ready, visit, none). A tap opens the records, the next step at their top
+     (#listNext: the strip's own words and step, #listNextStep with the step's icon, running stripRun). A computer keeps the strip as it was.
+     What the strip says and does (STRIP_LINES, stripStepOf, renderVisitStrip, workflowModel) is not changed. */
+  var stripIco = '', galWas = null, galFrom = false; // (var: the strip may be drawn before this line has run)
+  /** The icon of the next step's button (a symbol of index.html): the camera for a capture step, the route, the plan, the backup's box… */
+  function stripIcoOf(W) {
+    const n = W && W.next; if (!n) return 'i-export'; // (no step left: Export again)
+    if (n.go === 'export') return n.t === 'Export the plan drawing' ? 'i-draw' : 'i-export';
+    return { capture: 'i-cam', route: 'i-route', backup: 'i-inbox', complete: 'i-check', form: 'i-pdf', share: 'i-map', next: 'i-pin', records: 'i-list', cef: 'i-cef', cefx: 'i-cef', fat: 'i-flag' }[n.go] || 'i-chev';
+  }
+  function galSync() {
+    const ms = $('mapSummary'), g = $('sumIcon'); if (!g) return;
+    const on = !!S.project, n = on ? projPoints().length : 0, go = ms.classList.contains('go'), ready = ms.dataset.complete === '1';
+    const st = !on ? 'none' : go ? 'visit' : ready ? 'ready' : stripRun || !n ? 'step' : 'none'; // (a new project: its first capture is the step to do)
+    const title = $('sumTitle').textContent, btn = $('sumStep').textContent, next = stripRun ? (/^Next: /.test(title) ? title.slice(6) : btn) : '';
+    ms.classList.toggle('noproj', !on);
+    g.dataset.state = st; g.dataset.count = String(n);
+    g.setAttribute('aria-label', `Records and photos: ${n} captured.${next ? ` Next: ${next}` : ''}`); g.title = `Records and photos (${n})`;
+    const c = $('sumCount'); c.textContent = !n ? '' : n > 99 ? '99+' : String(n); c.hidden = !n;
+    if (galWas && galWas[0] === S.project && galWas[1] === 0 && n > 0) { c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); } // the first capture: a short pop
+    galWas = [S.project, n];
+    const L = $('listNext'), show = on && !!stripRun; L.hidden = !show;
+    if (!show) return;
+    L.dataset.state = st === 'none' ? 'step' : st;
+    $('listNextTitle').textContent = title; $('listNextSub').textContent = $('sumSub').textContent;
+    const b = $('listNextStep'), ico = stripIco || 'i-chev';
+    b.dataset.ico = ico; b.querySelector('use').setAttribute('href', `#${ico}`); b.querySelector('span').textContent = btn;
+  }
+  $('sumIcon').addEventListener('click', () => { galFrom = true; $('listBtn').click(); });
+  $('listNextStep').addEventListener('click', async () => { const run = stripRun; if (!run) return; await closeAll(); run(); }); // (the records close first: the step is on the map or another screen)
   $('sumStep').addEventListener('click', () => { if (stripRun) stripRun(); });
   { const ms = $('mapSummary'), sumH = () => { const h = ms.offsetHeight; document.documentElement.style.setProperty('--sumh', `${h || 60}px`); }; // B5: the map buttons sit above the strip, whatever its height
     if (window.ResizeObserver) new ResizeObserver(sumH).observe(ms); else addEventListener('resize', sumH); }
