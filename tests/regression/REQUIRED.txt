@@ -109,3 +109,6 @@ asbuilt-projects-lists-cef-plans.spec.cjs
 ui-next-step-gallery.spec.cjs
 ui-records-photos.spec.cjs
 ui-map-tools-fold.spec.cjs
+# Beta 7.65 / 2.45.66
+splice-lit-connection-through-pass-through-closure.spec.cjs
+auto-closures-move-on-the-drawing.spec.cjs

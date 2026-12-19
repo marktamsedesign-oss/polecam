@@ -920,6 +920,11 @@
     if (view === 'det') {
       cn.pieces.forEach(function (p) { p.list.forEach(function (f) { out.push(PK.fibD(p.k, f)); }); });
       cn.joins.forEach(function (j) { [j.a, j.b].forEach(function (e) { out.push(PK.spl(j.at, e.k, e.f)); }); });
+      /* (beta 7.65, the owner's photo 1: "shows clicked ports but inside the closure the highlighter is not shown": an existing closure, NO
+         SPLICES · PASS-THROUGH, its fibers lit up to the closure and dark inside it) where it passes a point between two pieces: what the
+         drawing draws there, a splice or a straight pass, by the same keys as one fiber's path (fiberParts) */
+      cn.pieces.forEach(function (p, n) { if (!n) return; var q = cn.pieces[n - 1]; [p.from, q.to].filter(function (x, w, A) { return x != null && A.indexOf(x) === w; }).forEach(function (at) {
+        [q, p].forEach(function (e) { e.list.forEach(function (f) { if (f != null) out.push(PK.spl(at, e.k, f)); }); }); }); });
       var l = cn.leg || {}; (l.portsA || []).forEach(function (q) { out.push('port:' + cn.start + ':' + q); }); (l.portsB || []).forEach(function (q) { out.push('port:' + cn.end + ':' + q); });
     } else { cn.pieces.forEach(function (p) { out.push('cab:' + p.k); });
       /* ([E56] its own lines of words: at its ends' labels, and along its cables) */
