@@ -4,6 +4,27 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.65 / 2.45.66 (on beta 7.64 / 2.45.65), then main 2.45.66: the photo viewer, the owner's five answers, F-a, F-b, F-c
+
+The owner (19 Dec): the photo-tap flow drawn for them, the five answers to 7.64's questions and three fixes, "rectify and build these, have it
+tested and push beta and then to main without retesting full regression twice. must test only once." Each in the README's "What changed"
+(beta 7.65 / 2.45.66) and in CLAUDE.md ("Photo viewer, the five answers and three fixes (7.65)"):
+- P1: a tap on a photo of Records › Photos shows it full size (‹ Photos, its place, swipe / ‹ › / arrow keys; Map, Drawing, Record, each with
+  ‹ Photo back to it).
+- P2: the strip's Records carries the number of captures (a coworker's records too); a tablet on its side keeps the strip; folded map tools
+  leave My location; a computer has no Photos button.
+- F-a: a tap on a NAP's box picks the NAP (its block, label and ID move together); app-added closures and NAPs are said to be the user's.
+- F-b: a RUN's cable ID shows with the splicing's leg (C-12-L1) on the plan, the Drawing, the KMZ, the BOQ and the CEF plan's labels.
+- F-c: a whole connection is lit through an existing closure with no splices.
+New in `tests/regression/` (under `# Beta 7.65 / 2.45.66` in `REQUIRED.txt`): `splice-lit-connection-through-pass-through-closure.spec.cjs`,
+`auto-closures-move-on-the-drawing.spec.cjs`, `cable-name-with-leg-as-splicing.spec.cjs` (3), `photo-view-from-records.spec.cjs` (8),
+`strip-count-tablet-location.spec.cjs` (3); each failed without its change. Changed on purpose (each named in the README): `ui-records-photos`,
+`ui-map-tools-fold`, `theme`.
+
+Run (19 Dec), on the copy of beta e9b94c4 with the changes: each change's own and related tests while it was made (the F-b run: 35 files,
+222 tests; the photo, strip and fold files; tutorial, offline and suite-intact 55 of 55), then the whole suite once (below). Main: the same
+tree with `VERSION` 'polecam-v2.45.66' (no -b part): `offline.test.cjs` and `offline.spec.cjs` there, and `git diff` against beta only that line.
+
 ## Beta 7.64 / 2.45.65 (on beta 7.63 / 2.45.64; main stays 2.45.60): the owner's third interface demo: the gallery button, Records with every photo, the map tools fold
 
 The owner (19 Dec), with the third interface demo (the "next step button" demo) and the go-ahead for beta 7.64 / 2.45.65. Three changes,

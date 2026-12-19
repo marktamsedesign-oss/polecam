@@ -3,10 +3,11 @@
    Found: 2026-12-19 (third interface demo: one button for the records and the photos). Fixed in: Beta 7.64 / 2.45.65.
    The rule it guards: the records sheet (#list) has two views, List (#listViewList: the list as before) and Photos (#listViewPhotos, with the
    photo count): every photo of the project as thumbnails (#listPhotos), the same photos and labels as the computer's Photos panel (ppxList),
-   each with its record's name and the photo's label, in the list's order; a tap does what a card does (findPick: the list closes, the pin is
-   ringed, its record opens). The search filters both. The phone remembers the last view (List the first time); the round gallery button
-   (#sumIcon) opens Photos. No map button opens photos on a phone, with the map tools open or folded (#mapToolsBtn); a computer keeps its
-   Photos button and panel.
+   each with its record's name and the photo's label, in the list's order; (beta 7.65, changed on purpose: the owner's photo flow) a tap shows
+   the photo full size, the records still open under it (photo-view-from-records.spec.cjs: the rest of it). The search filters both. The phone
+   remembers the last view (List the first time); the round gallery button (#sumIcon) opens Photos. No map button opens photos on a phone, with
+   the map tools open or folded (#mapToolsBtn); (beta 7.65, changed on purpose: the owner's answer "computer drops its separate Photos button:
+   yes") nor on a computer: Records › Photos has the same photos as its old panel.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, email and place is made up.
    Run: node --test tests/regression/ui-records-photos.spec.cjs (or python3 tests/run_all.py --only ui-records-photos). */
 'use strict';
@@ -84,14 +85,14 @@ test('3. Photos: every photo of the project, as the computer\'s panel lists them
   }
 });
 
-test('4. a tap on a photo: the records close, the pin is ringed and its record opens, as a tap on a card', async () => {
+test('4. a tap on a photo (beta 7.65, changed on purpose): the photo full size, the records still open under it; its record does not open', async () => {
   const pg = A.page; await openProject(pg, P.sv); await viaIcon(pg);
   await pg.evaluate(() => [...document.querySelectorAll('#listPhotoGrid .ppxi')].find((b) => b.querySelector('b').textContent === 'CC-9301').click());
-  await pg.waitForSelector('#list', { state: 'hidden', timeout: 8000 });
-  await pg.waitForSelector('#editor:not([hidden])', { timeout: 8000 }); await pg.waitForTimeout(300);
-  assert.match(await pg.inputValue('#poleId'), /(^|-)9301$/, 'its record opens (the ID box: the number after its prefix)');
-  assert.ok(await pg.evaluate(() => !document.getElementById('hlChip').hidden && document.getElementById('hlChipId').textContent.includes('CC-9301')), 'the pin is ringed (its chip)');
-  await closeAll(pg); await pg.evaluate(() => document.getElementById('hlX').click());
+  await pg.waitForSelector('#photoView:not([hidden])', { timeout: 8000 }); await pg.waitForTimeout(300);
+  const v = await pg.evaluate(() => window.__polecam.pv());
+  assert.equal(v.cap, 'CC-9301 · Overview', 'that photo, with its record\'s name and label'); assert.equal(v.num, '3 / 4', 'its place in the grid');
+  assert.equal(await pg.evaluate(() => !document.getElementById('list').hidden && document.getElementById('editor').hidden && document.getElementById('hlChip').hidden), true, 'the records still open; no record opened; no pin found');
+  await closeAll(pg);
 });
 
 test('5. the search filters the Photos view to the matching records', async () => {
@@ -117,16 +118,14 @@ test('6. the last view is kept: closed and reopened, and after a reload, Photos;
   await viaFind(pg); assert.equal((await sheet(pg)).view, 'list', 'after a reload: List'); await closeAll(pg);
 });
 
-test('7. a computer (1280 x 800): its Photos button and panel as before, the same number of photos as the Photos view', async () => {
+test('7. a computer (1280 x 800) (beta 7.65, changed on purpose): no Photos button; Records › Photos has every photo its old panel had', async () => {
   const D = await open(env, { projects: PROJECTS, project: P.sv, photos: PIDS, dev: { ...COMPUTER, viewport: { width: 1280, height: 800 } } });
   try {
     const pg = D.page; assert.ok(await pg.evaluate(() => document.body.classList.contains('deskpane')));
     await pg.click('#captureBtn'); await pg.waitForTimeout(400); // (the Capture view: the strip and the map buttons)
-    assert.equal(await vis(pg, '#photosBtn'), true, '#photosBtn shows');
-    await pg.click('#photosBtn'); await pg.waitForSelector('#photoPane:not([hidden])', { timeout: 8000 }); await pg.waitForTimeout(500);
-    const pane = await pg.evaluate(() => ({ n: document.getElementById('ppxN').textContent, tiles: document.querySelectorAll('#ppxGrid .ppxi').length, pressed: document.getElementById('photosBtn').getAttribute('aria-pressed') }));
-    assert.deepEqual(pane, { n: '4', tiles: 4, pressed: 'true' }, 'the panel as before');
-    await pg.click('#ppxClose'); await pg.waitForTimeout(300);
+    assert.equal(await vis(pg, '#photosBtn'), false, 'no Photos button on a computer');
+    assert.equal(await pg.evaluate(() => !!document.getElementById('photosBtn')), true, 'kept in the page (never shown)');
+    const pane = { tiles: await pg.evaluate(() => window.__polecam.ppxN()) }; assert.equal(pane.tiles, 4, 'the photos its old panel listed (ppxList)');
     await pg.click('#sumRecords'); await pg.waitForSelector('#list:not([hidden])', { timeout: 8000 }); await pg.waitForTimeout(300);
     assert.equal((await sheet(pg)).view, 'list', 'the records open on List');
     await pg.click('#listViewPhotos'); await pg.waitForTimeout(500);

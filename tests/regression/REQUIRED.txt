@@ -112,3 +112,6 @@ ui-map-tools-fold.spec.cjs
 # Beta 7.65 / 2.45.66
 splice-lit-connection-through-pass-through-closure.spec.cjs
 auto-closures-move-on-the-drawing.spec.cjs
+cable-name-with-leg-as-splicing.spec.cjs
+photo-view-from-records.spec.cjs
+strip-count-tablet-location.spec.cjs

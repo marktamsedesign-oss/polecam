@@ -205,6 +205,17 @@ The owner's third interface demo (README "What changed", beta 7.64 / 2.45.65). K
 - **Map tools fold:** `#mapToolsBtn`, the last of `.mapbtns` (id `mapbtns`, the same as its class, for aria-controls), folds every map button but itself by a class (`.mapbtns.shut`); the buttons stay direct children of `.mapbtns`. The tools start open (`S.mapTools`), folding closes `#refMenu`, route editing shows them (the fold applies only outside `body.routing`), the tour opens them for a step on a map button, and a computer has no fold.
 - **Tests:** the tests go through the shared `nextStep`, `runStep` and `openRecords` helpers (`tests/regression/_app.cjs`) on a phone. `tests/regression/` `ui-next-step-gallery`, `ui-records-photos`, `ui-map-tools-fold` (`.spec.cjs`).
 
+## Photo viewer, the five answers and three fixes (7.65)
+
+README "What changed", beta 7.65 / 2.45.66. Keep these:
+
+- **A photo of Records › Photos shows full size:** `pvStart` / `pvShowAt` / `pvChrome` in `app.js` (the existing `#photoView`, with `#pvNav`, `#pvSub`, `#pvGo`, `#pvPrev` / `#pvNext`); the photos gone through are the grid's tiles in their order (`pvTiles`: the search applies). Map / Drawing / Record set `pvRet`; `pvRetSync` shows ‹ Photo only where it goes back from (`#pvRetMap` on the map with no screen over it, `#drawPvBack` on the Drawing, `#edPvBack` on the record); the record closed any way goes back to the photo (`pvRetClosed`). A photo shown anywhere else (`showBlob`) has none of this.
+- **The strip:** `#sumRecN` on Records carries `projPoints().length` (the round button's number). `body.tabland` (`tabLand`, `tabMQ`): not a computer, landscape, 600 px high or more: the strip's rules are `body:not(.deskpane):not(.tabland)`. Folded map tools leave `#locateBtn`. `#photosBtn` stays in the page and is never shown (`ppxOpen` has no way in).
+- **Cable names (F-b):** `cabNames` / `cabNameOf` run the splicing pipeline headless (`splPipeRun`, or `PP.recompute` with no saved edits) and take each RUN's name from its model cables (`c.name`, empty without a cable ID); the bare ID is the fallback while the pipeline is not loaded. `splBoqLoad` loads it before the Drawing, the plan, the KMZ and the BOQ. The CEF page gets `APP.cabIds` (`cefInit`) and `30_core.js` `cabIdTxt` adds them to `focName`.
+- **Splicing highlight (F-c):** `connParts` (`vendor/splice/page/enclosures.js`) adds, for the detailed view, the parts between two pieces of a connection (`PK.spl(at, k, f)`), as `fiberParts` does for one fiber.
+- **Drawing (F-a):** `drwCands` puts a NAP before its own label (`naptext` with `par`) when a tap hits both; `drwMvSay` says an app-added closure or NAP is the user's to move.
+- **Tests:** `tests/regression/` `photo-view-from-records`, `strip-count-tablet-location`, `cable-name-with-leg-as-splicing`, `splice-lit-connection-through-pass-through-closure`, `auto-closures-move-on-the-drawing` (`.spec.cjs`); `ui-records-photos`, `ui-map-tools-fold` and `theme` changed on purpose.
+
 ## Work in progress
 
 - Splicing details (single line diagram and detailed, Access OSP and Broadband): in the beta app as the Ask & Draw page (`vendor/splice/splice.html`, opened from the Drawing). `vendor/splice/README.md` holds what was learned from the owner's reference drawings and the plan.

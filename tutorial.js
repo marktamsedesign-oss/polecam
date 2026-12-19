@@ -469,8 +469,8 @@
       ] },
     { id: 'records', aud: 'user', cat: 'PAT, defect cleanup and FAT', title: 'Records, pins and statuses', kw: 'records list filter open rectified verified status colors red blue teal green timeline photos view every photo of the project records photos photo grid thumbnails list view',
       steps: [
-        { t: 'Tap the round **photo gallery** button at the bottom right of the map (on a computer: **Records** on the strip above the bottom bar, in the **Capture view**; or **Find**, the magnifier on the top bar → **All records ›**) to open the records.', go: 'map', hl: '#sumIcon, body.deskpane #sumRecords' },
-        { t: 'Records has two views at the top (beta 7.64): **List**, the list of records, and **Photos**, every photo of the project as small pictures, each with its record\'s name and its label (Overview, Photo, As found, After the fix, Verified); a tap on a photo does what a tap on a record does. The search box filters both. The round gallery button always opens **Photos**; otherwise Records opens on the view you used last.', go: 'records', hl: '#listViewPhotos' },
+        { t: 'Tap the round **photo gallery** button at the bottom right of the map (on a computer: **Records** on the strip above the bottom bar, in the **Capture view**; or **Find**, the magnifier on the top bar → **All records ›**) to open the records.', go: 'map', hl: '#sumIcon, body.deskpane #sumRecords, body.tabland #sumRecords' },
+        { t: 'Records has two views at the top (beta 7.64): **List**, the list of records, and **Photos**, every photo of the project as small pictures, each with its record\'s name and its label (Overview, Photo, As found, After the fix, Verified); a tap on a photo shows it full size (beta 7.65): **‹ Photos** goes back, a swipe (or ‹ ›) shows the next or the previous, and **Map**, **Drawing** (As-Plan, As-Built) and **Record** go to its pin, to it on the Drawing or to its record, each with **‹ Photo** to come back to it. The search box filters both. The round gallery button always opens **Photos**; otherwise Records opens on the view you used last.', go: 'records', hl: '#listViewPhotos' },
         { t: 'Filter **All / Open / Rectified / Verified / No deficiency**, sort, and group by element; tap a group to open or close it.', go: 'records' },
         { t: 'Tap a record (v2.42.27): the list closes, the map goes to it and rings it in orange, then it opens. Closed, you are on the map at that pin, still ringed. The chip at the top right: its **ID** shows it again, **Edit** opens it, **List** opens the list with your search still typed, **✕** stops the ring. A tap on another pin stops it too.', go: 'map', hl: '#sumIcon, body.deskpane #mapSummary' },
         { t: 'Pin colours: **red** open deficiency, **blue** rectified and waiting for verification, **teal** all verified, **green** no deficiency.' },
@@ -1047,5 +1047,5 @@
     }
     return null;
   }
-  root.GESAA_TUTORIAL = { version: '2.45.65', topics: T, search, query, settings, help }; // beta 6.7 (UX step 2): version = app.js APP_VER (no beta part, so main needs no change)
+  root.GESAA_TUTORIAL = { version: '2.45.66', topics: T, search, query, settings, help }; // beta 6.7 (UX step 2): version = app.js APP_VER (no beta part, so main needs no change)
 })(typeof self !== 'undefined' ? self : this);

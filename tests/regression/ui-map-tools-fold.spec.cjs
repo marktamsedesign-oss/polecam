@@ -2,11 +2,12 @@
    word on the strip.
    Found: 2026-12-17 (third interface demo). Fixed in: Beta 7.64 / 2.45.65.
    The rule it guards: on a phone or a tablet (no body.deskpane) one navy button at the foot of the map buttons (#mapToolsBtn, the last of
-   ".mapbtns > button") folds every map button but itself (.mapbtns.shut) and brings them back, in the same order; it says which by
+   ".mapbtns > button") folds every map button but itself (.mapbtns.shut) and brings them back, in the same order ((beta 7.65, changed on
+   purpose: the owner's answer "My location stays on screen when map tools are folded: yes") My location (#locateBtn) stays when folded); it says which by
    aria-expanded (aria-controls: the column) and its label. The tools start open and the phone remembers (S.mapTools). Folding closes the
    Reference KMZ menu. Route editing shows the column open and folds it back after. The existing-cable bar moves and hides the column as
    before. The round gallery button (#sumIcon) is the lowest on the right; #photosBtn never shows on a phone. A computer has every map button
-   and no fold.
+   and no fold ((beta 7.65, changed on purpose: "computer drops its separate Photos button: yes") but #photosBtn: Records › Photos instead).
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, email and place is made up.
    Run: node --test tests/regression/ui-map-tools-fold.spec.cjs (or python3 tests/run_all.py --only ui-map-tools-fold). */
 'use strict';
@@ -65,10 +66,10 @@ test('3. it folds them (only it shows, aria-expanded false, the menu closed) and
   await pg.evaluate(() => { document.getElementById('refMenu').hidden = false; }); // (the Reference KMZ menu open, as after a tap on its button with a KMZ loaded)
   await pg.click('#mapToolsBtn'); await pg.waitForTimeout(300);
   let c = await col(pg);
-  assert.deepEqual(c.ids, ['mapToolsBtn'], 'folded: only the fold button'); assert.deepEqual([c.exp, c.label, c.title, c.icon], ['false', 'Show the map tools', 'Map tools', '#i-tools']);
+  assert.deepEqual(c.ids, ['locateBtn', 'mapToolsBtn'], 'folded: only My location and the fold button'); assert.deepEqual([c.exp, c.label, c.title, c.icon], ['false', 'Show the map tools', 'Map tools', '#i-tools']);
   assert.equal(await pg.evaluate(() => document.getElementById('refMenu').hidden), true, 'the Reference KMZ menu closed'); assert.equal(c.menu, false);
   assert.equal(c.kept, 'shut'); assert.deepEqual(c.all, before.all, 'the buttons stay where they are, direct children of the column');
-  await reload(pg); c = await col(pg); assert.deepEqual([c.ids, c.exp], [['mapToolsBtn'], 'false'], 'folded after a reload');
+  await reload(pg); c = await col(pg); assert.deepEqual([c.ids, c.exp], [['locateBtn', 'mapToolsBtn'], 'false'], 'folded after a reload');
   await pg.click('#mapToolsBtn'); await pg.waitForTimeout(400);
   c = await col(pg); assert.deepEqual(c.ids, before.ids, 'every button back, in the same order'); assert.equal(c.exp, 'true'); assert.equal(c.kept, 'open');
   await reload(pg); c = await col(pg); assert.deepEqual(c.ids, before.ids, 'open after a reload');
@@ -76,12 +77,12 @@ test('3. it folds them (only it shows, aria-expanded false, the menu closed) and
 
 test('4. folded, then route editing (from the next step): the column shows open with its route buttons; leaving route editing folds it again', async () => {
   const pg = A.page; await openProject(pg, N);
-  await pg.click('#mapToolsBtn'); await pg.waitForTimeout(300); assert.deepEqual((await col(pg)).ids, ['mapToolsBtn']);
+  await pg.click('#mapToolsBtn'); await pg.waitForTimeout(300); assert.deepEqual((await col(pg)).ids, ['locateBtn', 'mapToolsBtn']);
   await pg.click('#sumIcon'); await pg.waitForSelector('#list:not([hidden])', { timeout: 8000 }); await pg.waitForTimeout(300);
   assert.equal(await pg.textContent('#listNextTitle'), 'Next: Link the route'); await pg.click('#listNextStep'); await pg.waitForTimeout(800);
   let c = await col(pg); assert.ok(c.routing, 'route editing'); assert.ok(c.ids.includes('routeBtn'), `the route button shows: ${c.ids}`); assert.equal(c.btn, false, 'no fold button while routing');
   await pg.click('#routeBtn'); await pg.waitForTimeout(700);
-  c = await col(pg); assert.ok(!c.routing); assert.deepEqual(c.ids, ['mapToolsBtn'], 'folded again after route editing'); assert.equal(c.kept, 'shut');
+  c = await col(pg); assert.ok(!c.routing); assert.deepEqual(c.ids, ['locateBtn', 'mapToolsBtn'], 'folded again after route editing'); assert.equal(c.kept, 'shut');
   await pg.click('#mapToolsBtn'); await pg.waitForTimeout(300);
 });
 
@@ -96,7 +97,7 @@ test('5. the existing-cable bar moves and hides the column as before, folded or 
   await pg.click('#mapToolsBtn'); await pg.waitForTimeout(300);
   const shut0 = await col(pg), shutX = await run();
   assert.ok(shutX.xcbar); assert.equal(shutX.mbBottom, openX.mbBottom, 'folded: the column sits where it did open'); assert.equal(shut0.mbBottom, open0.mbBottom);
-  assert.deepEqual(shutX.ids, ['mapToolsBtn'], 'folded: only the fold button');
+  assert.deepEqual(shutX.ids, ['locateBtn', 'mapToolsBtn'], 'folded: only My location and the fold button');
   await pg.click('#mapToolsBtn'); await pg.waitForTimeout(300); assert.equal((await col(pg)).shut, false);
 });
 
@@ -106,7 +107,8 @@ test('6. a computer (1280 x 800): every map button shows and no fold button, eve
     const pg = D.page; assert.ok(await pg.evaluate(() => document.body.classList.contains('deskpane')));
     await pg.click('#captureBtn'); await pg.waitForTimeout(400); // (the Capture view)
     const c = await col(pg);
-    assert.equal(c.btn, false, 'no fold button'); for (const id of ['routeBtn', 'layerBtn', 'locateBtn', 'photosBtn', 'refBtn']) assert.ok(c.ids.includes(id), `${id} shows: ${c.ids}`);
+    assert.equal(c.btn, false, 'no fold button'); for (const id of ['routeBtn', 'layerBtn', 'locateBtn', 'refBtn']) assert.ok(c.ids.includes(id), `${id} shows: ${c.ids}`);
+    assert.ok(!c.ids.includes('photosBtn'), `(beta 7.65, changed on purpose) no Photos button: ${c.ids}`);
     assert.deepEqual(D.errors, [], 'no page errors on the computer');
   } finally { await D.ctx.close(); }
 });
@@ -117,7 +119,7 @@ test('7. keyboard: Tab reaches the fold button, Enter folds and opens, the focus
   let at = ''; for (let i = 0; i < 120 && at !== 'mapToolsBtn'; i++) { await pg.keyboard.press('Tab'); at = await pg.evaluate(() => document.activeElement && document.activeElement.id); }
   assert.equal(at, 'mapToolsBtn', 'Tab reaches it');
   await pg.keyboard.press('Enter'); await pg.waitForTimeout(300);
-  let c = await col(pg); assert.deepEqual([c.ids, c.exp], [['mapToolsBtn'], 'false']); assert.equal(await pg.evaluate(() => document.activeElement.id), 'mapToolsBtn', 'the focus stays');
+  let c = await col(pg); assert.deepEqual([c.ids, c.exp], [['locateBtn', 'mapToolsBtn'], 'false']); assert.equal(await pg.evaluate(() => document.activeElement.id), 'mapToolsBtn', 'the focus stays');
   await pg.keyboard.press('Enter'); await pg.waitForTimeout(400);
   c = await col(pg); assert.equal(c.exp, 'true'); assert.ok(c.ids.length > 3); assert.equal(await pg.evaluate(() => document.activeElement.id), 'mapToolsBtn', 'the focus stays');
   await closeAll(pg); assert.deepEqual(A.errors, [], 'no page errors');

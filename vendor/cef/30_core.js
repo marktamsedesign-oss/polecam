@@ -602,7 +602,11 @@ function pitAt(S, p, skip) { for (const e of S.els) if (e !== skip && (e.t === '
 function depthAt(S, p) { let d = 0; for (const r of S.runs) if (buried(r) && onRun(r, p, 0.3)) d = Math.max(d, runDepthD(r)); return d || flatD(UGD); }
 /* ---------- label text: the name only. What the user typed replaces it. ---------- */
 /* the name of a cable on the drawing: what it is and how long, as on the hand-made plans ("Proposed Duct Single Mode FOC, 72 Fibers: 50.0m") */
-function focName(S, rg, f, k) { const R = cables(S)[k || 0] || S.route, P = rg.parts && rg.parts[k || 0], sm = P ? P.sum : rg.sum, c = String((R[f] || {}).cable || '').trim(), L = f === 'ae' ? sm.ae : sm.ugt; return 'PROPOSED ' + (c ? c + ' ' : '') + 'FOC ' + f.toUpperCase() + (f !== 'ae' && L > 0.05 ? ': ' + f1(L) + 'm' : ''); }      /* (14 Nov) the aerial cable says no length: how far it is drawn inside the site says nothing about the cable */
+function focName(S, rg, f, k) { const R = cables(S)[k || 0] || S.route, P = rg.parts && rg.parts[k || 0], sm = P ? P.sum : rg.sum, c = String((R[f] || {}).cable || '').trim(), L = f === 'ae' ? sm.ae : sm.ugt; return 'PROPOSED ' + (c ? c + ' ' : '') + 'FOC ' + f.toUpperCase() + cabIdTxt(f, k) + (f !== 'ae' && L > 0.05 ? ': ' + f1(L) + 'm' : ''); }      /* (14 Nov) the aerial cable says no length: how far it is drawn inside the site says nothing about the cable */
+/* (beta 7.65, F-b, the owner: "... the cable lables on the plan will be "PROPOSED 24C FIG-8 FOC AE · C-1234-L1". includes the CEF also") the cable's name as
+   the splicing details give it, after its kind: the aerial cable the RUN's (its ID and leg), the UG cable its own (the next leg); the app gives them (APP.cabIds,
+   one per cable of the plan); none given: nothing, as before */
+function cabIdTxt(f, k) { const L = typeof APP !== 'undefined' && APP && Array.isArray(APP.cabIds) ? APP.cabIds[k || 0] : null, id = L ? String(L[f === 'ae' ? 'ae' : 'ug'] || '').trim() : ''; return id ? ' \u00b7 ' + id : ''; }
 function elLabel(S, el) {
   const s = elLabel0(S, el), T = tyOf(el); if (el.name || el.st !== 'P' || !T || T.g === 'tower') return s;      /* a proposed item says so, as on the hand-made plans */
   if (el.t === 'dnap') return 'PROPOSED ' + (String(el.size || '').trim() ? String(el.size).trim().toUpperCase() + ' ' : '') + 'DUMMY NAP';      /* (14 Nov 17:00) */

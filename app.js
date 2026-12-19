@@ -1031,23 +1031,27 @@
 
   /* ================= full-size photo (v2.14): tap any photo; tap the photo to zoom; × or Back closes ================= */
   let pvUrl = '', pvOpen = false, pvReadBlob = null; // pvReadBlob: a photo shown only to read the ID on it (v2.19 ID photo)
+  let pvSet = null, pvRet = null, pvSeq = 0, pvBrowsing = false, pvSwipeAt = 0, pvSwp = null; // ((beta 7.65, photo flow) pvSet: the photos of Records › Photos gone through ({ L, i, q }); pvRet: where ‹ Photo goes back from (Map, Drawing, Record): pvShowAt, pvRetSync
   let edMk = null; // (beta 7.16, Photo marks) the other photo of the record whose marks the photo view and the marking screen are for (its pid; null: the main photo)
   function showBlob(blob, caption) {
-    if (!blob) return;
+    if (!blob && !pvBrowsing) return; // ((beta 7.65) a coworker's photo not on this phone, gone through in Records › Photos: shown without it, said under it)
+    if (!pvBrowsing) pvSet = null;
     if (pvUrl) URL.revokeObjectURL(pvUrl);
-    pvUrl = URL.createObjectURL(blob);
+    pvUrl = blob ? URL.createObjectURL(blob) : '';
     $('pvImg').src = pvUrl; $('pvCap').textContent = caption || ''; $('photoView').classList.remove('zoomed'); $('photoView').hidden = false;
     $('pvTools').hidden = true; $('pvHint').textContent = 'Tap the photo to zoom in or out · × or Back to close';
     $('photoView').classList.remove('reading'); $('pvMark').hidden = true; edMk = null; $('pvRead').hidden = false; // ((beta 7.16, Photo marks) the main photo's, unless another photo of the record is shown for its marks: svPhotoView)
     if (!pvOpen) { pvOpen = true; history.pushState({ photo: 1 }, ''); }
+    pvChrome();
   }
-  function hidePhotoView() { pvReadBlob = null; $('photoView').hidden = true; $('photoView').classList.remove('zoomed', 'reading'); $('pvMark').hidden = true; $('pvImg').src = ''; if (pvUrl) { URL.revokeObjectURL(pvUrl); pvUrl = ''; } }
+  function hidePhotoView() { pvSet = null; pvChrome(); pvReadBlob = null; $('photoView').hidden = true; $('photoView').classList.remove('zoomed', 'reading'); $('pvMark').hidden = true; $('pvImg').src = ''; if (pvUrl) { URL.revokeObjectURL(pvUrl); pvUrl = ''; } }
   const closePhotoView = () => { if (pvOpen) history.back(); else hidePhotoView(); };
   $('pvClose').addEventListener('click', (e) => { e.stopPropagation(); closePhotoView(); });
-  $('photoView').addEventListener('click', (e) => { if (e.target === $('photoView')) closePhotoView(); });
+  $('photoView').addEventListener('click', (e) => { if (e.target === $('photoView') && Date.now() - pvSwipeAt > 300) closePhotoView(); }); // ((beta 7.65) a swipe there is not a tap to close)
   $('pvImg').addEventListener('click', (e) => {
     e.stopPropagation();
     if ($('photoView').classList.contains('reading')) return; // a tap reads the ID there (v2.17)
+    if (Date.now() - pvSwipeAt < 300) return; // ((beta 7.65) a swipe to the next photo is not a tap to zoom)
     const v = $('photoView'), box = $('pvScroll'), r = $('pvImg').getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
     v.classList.toggle('zoomed');
     if (v.classList.contains('zoomed')) requestAnimationFrame(() => { box.scrollLeft = fx * box.scrollWidth - box.clientWidth / 2; box.scrollTop = fy * box.scrollHeight - box.clientHeight / 2; });
@@ -1060,6 +1064,7 @@
     LOG.info('open', id);
     const el = $(id); el.hidden = false; el.style.zIndex = 1000 + stack.length;
     stack.push(id); if (reuse) history.replaceState({ sheet: id }, ''); else history.pushState({ sheet: id }, ''); // (reuse: it takes the place of the photo shown full size, beta 6.7)
+    if (pvRet) pvRetSync(); // ((beta 7.65) ‹ Photo shown where it goes back from, only there)
   }
   function closeSheet() {
     if (editorSaving && stack[stack.length - 1] === 'editor') return Promise.resolve();
@@ -1100,6 +1105,7 @@
     closeSheet();
   }));
   function onSheetClosed(id) {
+    if (pvRet) pvRetClosed(id); // ((beta 7.65, photo flow) the record closed (Save, ×, Back, ‹ Photo): back to its photo; the Drawing closed by its own ×: ‹ Photo is gone
     if (id === 'tplReview') TPR = null; // (beta 7.15, Client templates) Back from the review: nothing saved
     if (id === 'drawing' && drwEd) drwEditSet(false); // beta 6.7: Back from the Drawing ends its Edit route
     if (id === 'drawing') { drwPhStop(); drwThumbsFree(); rhViewOut(); } // ((beta 7.26, RTA plans editable) the Drawing on another plan: the project's own Drawing edits again) // (beta 7.8, Drawing photos) where the plan puts the photos: no longer worked out ((beta 7.9, Drawing preview) the photos' pictures let go)
@@ -1184,10 +1190,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.65';
+  const APP_VER = '2.45.66';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.64'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '7.65'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = window.GESAA_CHANNEL === 'beta' || STORE === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''); // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -2134,6 +2140,7 @@
     g.dataset.state = st; g.dataset.count = String(n);
     g.setAttribute('aria-label', `Records and photos: ${n} captured.${next ? ` Next: ${next}` : ''}`); g.title = `Records and photos (${n})`;
     const c = $('sumCount'); c.textContent = !n ? '' : n > 99 ? '99+' : String(n); c.hidden = !n;
+    { const r = $('sumRecN'); if (r) { r.textContent = !n ? '' : n > 999 ? '999+' : String(n); r.hidden = !n; } $('sumRecords').setAttribute('aria-label', n ? `Open the records of this project: ${n} captured` : 'Open the records of this project'); } // ((beta 7.65, the owner: "count on the computer's strip: yes", "count includes coworkers' records: yes") the same number on the strip's Records
     if (galWas && galWas[0] === S.project && galWas[1] === 0 && n > 0) { c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); } // the first capture: a short pop
     galWas = [S.project, n];
     const L = $('listNext'), show = on && !!stripRun; L.hidden = !show;
@@ -2156,7 +2163,7 @@
   /* ================= v2.28: the bar's Drawing (As-Plan / As-Built) or Find (every other project) ================= */
   const drawOn = () => !!S.project && !isAcc() && BOQ_PURPOSES.includes(svPurpose());
   $('findBtn').addEventListener('click', () => { if (!S.project) { openProjects(); return; } openFind(); }); // B4
-  $('drawBtn').addEventListener('click', async () => { if (!S.project) { openProjects(); return; } if (drawOn()) { const g = stack.includes('drawing') ? true : cloGate('drawing'); if (g !== true) await g; openDrawing(); if (splHooks.remind) splHooks.remind(); } else openFind(); }); // ((beta 7.59) Automatic closures asked first // (beta 4.6: the plans still to make, once)
+  $('drawBtn').addEventListener('click', async () => { if (!S.project) { openProjects(); return; } if (drawOn()) { const g = stack.includes('drawing') ? true : cloGate('drawing'); if (g !== true) await g; await splBoqLoad(S.project); openDrawing(); if (splHooks.remind) splHooks.remind(); } else openFind(); }); // ((beta 7.59) Automatic closures asked first // (beta 4.6: the plans still to make, once)
   /* v2.36: a pin placed on the map by hand (no photo needed): v2.37 a tower or OLT site, or an ODC, with
      its name and colour. It is a survey record like the others: the route links it, the exports and the plan drawing have it
      (drawn exactly where it is placed). A photo can be added later (open the pin → Add photo).
@@ -8204,7 +8211,28 @@
   /** v2.42.23: a cable's label with its run (PROPOSED 12C (RUN 1)): the same number all along the cable, to follow it on the DXF/DWG and PDF. */
   const runLbl = (t, n) => [t, n && plStyle().cab.w.run ? `(RUN ${n})` : ''].filter(Boolean).join(' '); // (v2.42.26: the run as chosen in Drawing style)
   /** (beta 7.61, F) a RUN's cable ID (set on the splicing page: cableId) after its label: 48C ADSS · C-12. None: the label as it was. */
-  const fibIdLbl = (t, f) => { const id = String((f && f.cableId) || '').trim(); return id && t ? `${t} \u00b7 ${id}` : t; };
+  const fibIdLbl = (t, f) => { const id = cabNameOf(f); return id && t ? `${t} \u00b7 ${id}` : t; };
+  /* ((beta 7.65, F-b) the owner: "As plan shows "PROPOSED 24C FIG-8 FOC AE · C-1234" and splicing shows "24C FOC AE C-1234-L1". Can we add L1
+     on asplan/asbuilt same as the splicing, so that the cable lables on the plan will be "PROPOSED 24C FIG-8 FOC AE · C-1234-L1". includes the CEF
+     also.") each RUN's cable as the splicing details name it, its ID and its leg (vendor/splice/pipe.js names(): an existing RUN its ID and leg as
+     recorded; a new RUN its ID and L1 end to end, a RUN that branches off another at a closure that RUN's ID, unless it has its own, and the next leg,
+     L2, L3 …; a CEF plan's UG cable, a branch off the RUN it takes over from at the riser closure), taken from the pipeline's own model (splPipeRun,
+     kept until the work, route or records change; worked out with no saved work too): the plan's cable labels, the KMZ, the BOQ's Cable ID column and
+     the CEF plans' cables say the same. The pipeline not loaded (splBoqLoad loads it before the Drawing and the exports): the RUN's own ID, as 7.61 */
+  let cabNmMemo = { k: '', v: null };
+  function cabNames(name) {
+    const PP = splPipe(); if (!PP || !window.Ask || !name) return null;
+    const k = `${splKey(name)}|${PP.version || ''}`; if (cabNmMemo.k === k) return cabNmMemo.v;
+    let r = splSaved2(name) ? splPipeRun(name) : null;
+    if (!r) { try { r = PP.recompute(window.Ask.fromApp(spliceData(name)), null, { stage: svPurpose(name) === 'As-built' ? 'built' : 'plan', app: true }); } catch (e) { LOG.warn('cable.names', errInfo(e)); r = null; } }
+    const v = { fid: {}, cef: {} };
+    ((r && r.model && r.model.cables) || []).forEach((c) => { const f = c && c.fid != null ? String(c.fid) : ''; if (f && c.name && !v.fid[f]) v.fid[f] = String(c.name); });
+    ((r && r.P && r.P.runs) || []).forEach((R) => { if (!R || !R.cef) return; const m = /-(\d+)$/.exec(String(R.fid).replace(/^cefug-/, '')), i = m && String(R.fid) !== `cefug-${R.cef}` ? +m[1] - 1 : 0;
+      (v.cef[R.cef] = v.cef[R.cef] || [])[i] = { ae: (R.cut && v.fid[String(R.cut.run)]) || '', ug: v.fid[String(R.fid)] || '' }; });
+    cabNmMemo = { k, v }; return v;
+  }
+  /** A RUN's cable name as the splicing names it (its ID and leg), else its own ID ('' none). */
+  function cabNameOf(f, name) { if (!f) return ''; const own = String(f.cableId || '').trim(); let N = null; try { N = cabNames(name || S.project); } catch (e) { N = null; } const nm = N && N.fid[String(fidOf(f))]; return nm || own; }
   /** v2.42.26: a cable's label words, as chosen in Drawing style: PROPOSED (EXISTING), its size, its type, FOC, AE or UG (once for a UG
       cable: PROPOSED 144C UG). noPre: without PROPOSED / EXISTING (several cables in one label). */
   function cabWords(cab, ex, cores, noPre) {
@@ -15044,17 +15072,114 @@
     const L = pts.flatMap((p) => by.get(p.id) || []), g = $('listPhotoGrid');
     $('listViewPhotos').querySelector('.n').textContent = L.length ? String(L.length) : ''; g.innerHTML = '';
     if (!photos) return false;
-    $('listPhotosHint').textContent = !all.length ? 'No photos in this project yet.' : !L.length ? 'Nothing matches.' : `${L.length} photo${L.length === 1 ? '' : 's'}. Tap one to open its pin.`;
+    $('listPhotosHint').textContent = !all.length ? 'No photos in this project yet.' : !L.length ? 'Nothing matches.' : `${L.length} photo${L.length === 1 ? '' : 's'}. Tap one to see it.`; // ((beta 7.65, photo flow) a tap shows the photo (it opened its pin))
     const io = L.length && 'IntersectionObserver' in window ? new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { io.unobserve(e.target); e.target._load(); } }), { rootMargin: '400px' }) : null;
     listIO = io;
     L.forEach((x) => { // (the tile of the computer's Photos panel: the thumbnail, the record's name, the photo's label)
       const b = document.createElement('button'); b.type = 'button'; b.className = 'ppxi'; b.dataset.id = String(x.p.id); b.dataset.pid = String(x.pid);
       const img = document.createElement('img'); img.alt = ''; const c = document.createElement('span'); c.className = 'ppxc'; const nm = document.createElement('b'); nm.textContent = recName(x.p) || elemOf(x.p); const lb = document.createElement('small'); lb.textContent = x.label; c.append(nm, lb); b.append(img, c);
       b._load = () => dbGet('photos', x.pid).then((ph) => { const bl = ph && (ph.thumb || ph.clean); if (bl) { const u = URL.createObjectURL(bl); listUrls.push(u); img.src = u; } else b.classList.add('none'); }).catch(() => b.classList.add('none'));
-      b.addEventListener('click', () => findPick(x.p, 'list'));
+      b.addEventListener('click', () => pvStart(b));
       g.appendChild(b); if (io) io.observe(b); else b._load();
     });
     return true;
+  }
+  /* (beta 7.65, the owner's photo flow: "if i click i do not see the photo opened but the click go to the pin of that photo.. how about if click a photo it
+     goes to view the photo and while view a photo a button to enable the user to go to the map or drawing or back") a tap on a photo of Records › Photos
+     shows it full size (#photoView): ‹ Photos (back to the grid, as × and Back), its place (3 / 12), its record's name and its label, under them what it is,
+     its status and its date; a swipe (or ‹ ›, or the arrow keys) the next or the previous in the grid's order (the search applies). Map: the records close,
+     its pin ringed (its chip); Drawing (As-Plan, As-Built): the Drawing on it, ringed; Record: its record. Each with ‹ Photo, back to the same photo; the
+     record closed any way (Save, ×, Back) goes back to it too. */
+  const pvTiles = () => [...$('listPhotoGrid').querySelectorAll('.ppxi')].map((b) => ({ id: String(b.dataset.id), pid: String(b.dataset.pid), label: (b.querySelector('small') || {}).textContent || '' }));
+  const pvRecOf = (t) => (t ? projPoints().find((x) => String(x.id) === t.id) || null : null);
+  function pvStart(btn) { const L = pvTiles(), i = [...$('listPhotoGrid').querySelectorAll('.ppxi')].indexOf(btn); if (i < 0 || !L.length) return; pvSet = { L, i, q: $('listSearch').value }; LOG.info('photo.view', { n: L.length }); pvShowAt(i); }
+  async function pvShowAt(i) {
+    const s = pvSet; if (!s || !s.L.length) return; i = Math.max(0, Math.min(s.L.length - 1, i)); s.i = i;
+    const t = s.L[i], p = pvRecOf(t), seq = ++pvSeq, ph = await dbGet('photos', t.pid).catch(() => null), b = ph && (ph.clean || ph.thumb);
+    if (seq !== pvSeq || pvSet !== s) return; // (another photo asked meanwhile)
+    const when = p && (p.takenAt || p.created), day = when ? new Date(when) : null;
+    const sub = p ? [elemOf(p), isAcc() ? recStatus(p) : p.status || '', day && !isNaN(day) ? day.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }) : ''].filter(Boolean).join(' · ') : 'Its record is no longer in this project';
+    pvBrowsing = true; try { showBlob(b || null, p ? `${recName(p) || elemOf(p)} · ${t.label}` : t.label); } finally { pvBrowsing = false; }
+    $('pvSub').textContent = b ? sub : `${sub} · This photo is not on this phone yet`; pvChrome();
+  }
+  function pvChrome() {
+    const s = pvSet, on = !!s && !$('photoView').hidden; $('photoView').classList.toggle('browse', on);
+    $('pvNav').hidden = !on; $('pvGo').hidden = !on; $('pvSub').hidden = !on; $('pvPrev').hidden = !on || s.i <= 0; $('pvNext').hidden = !on || s.i >= s.L.length - 1;
+    if (!on) return;
+    const p = pvRecOf(s.L[s.i]); $('pvNum').textContent = `${s.i + 1} / ${s.L.length}`;
+    $('pvDraw').hidden = !drawOn(); $('pvMap').disabled = !p; $('pvDraw').disabled = !p; $('pvRec').disabled = !p;
+    $('pvHint').textContent = s.L.length > 1 ? 'Tap to zoom · swipe for the next photo' : 'Tap the photo to zoom in or out';
+  }
+  const pvStep = (k) => { const s = pvSet; if (!s) return; const j = s.i + k; if (j < 0 || j >= s.L.length) return; $('photoView').classList.remove('zoomed'); pvShowAt(j); };
+  /** The photo full size closed, the screen under it as it was (the records stay open). */
+  const pvClose = () => new Promise((r) => { if (!pvOpen) { hidePhotoView(); r(); return; } window.addEventListener('popstate', () => setTimeout(r, 0), { once: true }); history.back(); });
+  const pvHere = () => { const s = pvSet, t = s && s.L[s.i], p = pvRecOf(t); return p ? { s, t, p, back: { pid: t.pid, i: s.i, q: s.q, project: S.project } } : null; };
+  $('pvBack').addEventListener('click', (e) => { e.stopPropagation(); closePhotoView(); });
+  $('pvPrev').addEventListener('click', (e) => { e.stopPropagation(); pvStep(-1); });
+  $('pvNext').addEventListener('click', (e) => { e.stopPropagation(); pvStep(1); });
+  $('photoView').addEventListener('pointerdown', (e) => { pvSwp = pvSet && !$('photoView').classList.contains('zoomed') && !(e.target.closest && e.target.closest('button')) ? { x: e.clientX, y: e.clientY } : null; }); // (anywhere on the photo's screen but its buttons)
+  $('photoView').addEventListener('pointerup', (e) => { const w = pvSwp; pvSwp = null; if (!w || !pvSet) return; const dx = e.clientX - w.x, dy = e.clientY - w.y; if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) { pvSwipeAt = Date.now(); pvStep(dx < 0 ? 1 : -1); } });
+  $('photoView').addEventListener('pointercancel', () => { pvSwp = null; });
+  document.addEventListener('keydown', (e) => { if (!pvSet || $('photoView').hidden || e.defaultPrevented || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return; e.preventDefault(); e.stopPropagation(); pvStep(e.key === 'ArrowRight' ? 1 : -1); }, true);
+  $('pvMap').addEventListener('click', async (e) => {
+    e.stopPropagation(); const h = pvHere(); if (!h) return; LOG.info('photo.map');
+    pvRet = { from: 'map', ...h.back }; hlFrom = 'photo'; hlQ = h.s.q || '';
+    await closeAll(); hlId = h.p.id; hlDraw(); map.setView([h.p.lat, h.p.lon], Math.max(map.getZoom(), 19)); pvRetSync();
+  });
+  $('pvDraw').addEventListener('click', async (e) => {
+    e.stopPropagation(); const h = pvHere(); if (!h || !drawOn()) return; LOG.info('photo.drawing');
+    pvRet = { from: 'drawing', ...h.back }; await closeAll();
+    const g = cloGate('drawing'); if (g !== true) await g; await splBoqLoad(S.project); openDrawing();
+    if (!stack.includes('drawing')) { pvRet = null; pvRetSync(); return; }
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const it = drw && drw.items.find((x) => String(x.p.id) === String(h.p.id));
+    if (it) { const cv = $('drawCanvas'); drw.view = { ...drw.view, sc: Math.max(drw.view.sc || 0, cv.width / 90) }; drw.found = String(it.p.id); drw.pulse = { id: String(it.p.id), t0: performance.now(), tm: 0 }; drawCefShow(it.p.id); } // (as Show on the Drawing: centred, picked, ringed, it pulses)
+    else toast('This record is not on the Drawing (hidden from the exports?)');
+    pvRetSync();
+  });
+  $('pvRec').addEventListener('click', async (e) => {
+    e.stopPropagation(); const h = pvHere(); if (!h) return; LOG.info('photo.record');
+    pvRet = { from: 'rec', ...h.back }; await pvClose(); await openEditorFor(h.p.id);
+    if (!stack.includes('editor')) { pvRet = null; } pvRetSync();
+  });
+  $('pvRetMap').addEventListener('click', () => pvGoBack());
+  $('hlX').addEventListener('click', () => { if (pvRet && pvRet.from === 'map') { pvRet = null; pvRetSync(); } }); // (the found pin let go: ‹ Photo too)
+  /** ‹ Photo: back to the photo (Records › Photos open again, on the same photo, the search as it was). */
+  async function pvGoBack() {
+    const r = pvRet; if (!r) return;
+    if (r.project !== S.project) { pvRet = null; pvRetSync(); return; }
+    if (r.from === 'rec' && stack[stack.length - 1] === 'editor') { $('edClose').click(); return; } // (with changes not saved it asks first; closed, it comes back to the photo: pvRetClosed)
+    pvRet = null; pvRetSync(); await pvReturn(r);
+  }
+  function pvRetClosed(id) {
+    const r = pvRet; if (!r) return;
+    if (id === 'editor' && r.from === 'rec') { pvRet = null; pvRetSync(); setTimeout(() => pvReturn(r), 0); return; }
+    if (id === 'drawing' && r.from === 'drawing') { pvRet = null; }
+    pvRetSync();
+  }
+  async function pvReturn(r) {
+    if (!r || r.project !== S.project) return;
+    if (!stack.includes('list') || stack[stack.length - 1] !== 'list') {
+      await closeAll(); $('listSearch').value = r.q || ''; if (S.listView !== 'photos') { S.listView = 'photos'; persist(); }
+      await renderList(); openSheet('list');
+    } else await renderList();
+    await new Promise((res) => requestAnimationFrame(() => res()));
+    const L = pvTiles(); if (!L.length) return;
+    let i = L.findIndex((t) => t.pid === r.pid); if (i < 0) i = Math.min(r.i, L.length - 1);
+    pvSet = { L, i, q: r.q || '' }; pvShowAt(i);
+  }
+  /** ‹ Photo shown only where it goes back from: on the map (no screen over it), on the Drawing, on the record. */
+  function pvRetSync() {
+    if (pvRet && pvRet.project !== S.project) pvRet = null;
+    const r = pvRet, top = stack[stack.length - 1];
+    $('pvRetMap').hidden = !(r && r.from === 'map' && !stack.length);
+    let b = $('drawPvBack'); const dOn = !!r && r.from === 'drawing' && top === 'drawing';
+    if (dOn && !b) { b = document.createElement('button'); b.type = 'button'; b.id = 'drawPvBack'; b.className = 'btn small primary'; b.textContent = '‹ Photo'; b.title = 'Back to the photo';
+      b.style.cssText = 'position:absolute;top:12px;left:12px;z-index:6;box-shadow:0 2px 10px rgba(0,0,0,.25);min-height:40px'; b.addEventListener('click', pvGoBack); $('drawWrap').appendChild(b); }
+    if (b) b.hidden = !dOn;
+    let e = $('edPvBack'); const eOn = !!r && r.from === 'rec' && top === 'editor';
+    if (eOn && !e) { e = document.createElement('button'); e.type = 'button'; e.id = 'edPvBack'; e.className = 'btn small'; e.textContent = '‹ Photo'; e.title = 'Back to the photo'; e.addEventListener('click', pvGoBack); $('edClose').after(e); }
+    if (e) e.hidden = !eOn;
   }
   async function renderList() {
     revokeListUrls();
@@ -17823,6 +17948,7 @@
   }
   $('doKmz').addEventListener('click', () => xguard(async () => {
     await cloGate('kmz'); // ((beta 7.59) Automatic closures: the boxes the plan needs, asked first (Not now goes on)
+    await splBoqLoad(S.project); // ((beta 7.65, F-b) the cables' names with their legs, as the splicing names them
     if (!(await cefOdfGate('kmz'))) return; // ((beta 7.61, D) an ODF record that still differs from its CEF plan: said first
     const pts = needPoints(); if (!pts) return;
     if (!(await creditGate('kmz'))) return; // v2.42.6
@@ -17880,6 +18006,7 @@
 
   $('doDxf').addEventListener('click', () => xguard(async () => {
     await cloGate('plan'); // ((beta 7.59) Automatic closures
+    await splBoqLoad(S.project); // ((beta 7.65, F-b) the cables' names with their legs, as the splicing names them (the plan's labels, its CEF plans)
     if (!(await cefOdfGate('plan'))) return; // ((beta 7.61, D) an ODF record that still differs from its CEF plan
     const pts = needPoints(); if (!pts) return;
     if (!(await creditGate('dxf'))) return; // v2.42.6
@@ -18430,7 +18557,7 @@
   SIG_IDS.forEach(([id]) => { const el = $(id); if (el) el.addEventListener('change', () => renderSig()); });
   SIG_CEF.forEach(([id, k]) => { const el = $(id); if (!el) return; el.addEventListener('input', () => { cefSetSign({ ...cefSign(), [k]: el.value }); }); el.addEventListener('change', () => { renderSig(); sigLine(); }); });
   /* v2.42.28: the DXF card's links: What to export (on the Drawing) and Plan settings */
-  $('dxfWhat').addEventListener('click', () => { const under = stack.includes('drawing'); closeSheet().then(async () => { if (!under) { if (!drawOn()) { toast('The Drawing is for As-Plan and As-Built surveys'); return; } await cloGate('drawing'); openDrawing(); } if (!$('drawing').hidden) setWhat(true, deskOn()); }); });
+  $('dxfWhat').addEventListener('click', () => { const under = stack.includes('drawing'); closeSheet().then(async () => { if (!under) { if (!drawOn()) { toast('The Drawing is for As-Plan and As-Built surveys'); return; } await cloGate('drawing'); await splBoqLoad(S.project); openDrawing(); } if (!$('drawing').hidden) setWhat(true, deskOn()); }); });
   $('dxfSetBtn').addEventListener('click', () => openStyle('basic')); // beta 6.7 (UX step 4): Look · Change › opens Plan style › Basic ((beta 7.8, Plan style cards): its cards)
   $('dxfPdf').addEventListener('change', () => setTimeout(renderDxfMarks, 0));
   /* beta 4.7: Pole labels on the plan: Standard (each pole's details and coordinates turned with the cable, as before) or Tidy (one
@@ -20659,7 +20786,7 @@
       add('FIBERS', R.fib.planned.length, 'each', 'Fibers (new cable), each from its start to its end; existing cables drawn on the plan are not counted');
       R.fib.planned.forEach((f) => { const lm = LA.fib ? [...LA.fib.list.keys()].flatMap((id) => fibOf(id) || []).filter((e) => e.n === f.n).reduce((t, e) => t + e.len, 0) : 0, a = fibEnd(f, 'from', R.fib.by), b = fibEnd(f, 'to', R.fib.by), [fw, fa] = fibWA(f, RL, true); // (2.45.1 / beta 6.9: + its spans' allowance) ((beta 7.16, Span allowance) each its own)
         add(`FIBER_${f.n}`, r1(fw + fa + lm), 'm', `Fiber ${f.n} · ${CAB[f.cab] ? CAB[f.cab].label : 'cable not set'} · ${a.ref || a.kind} → ${b.ref || b.kind}: spans ${r1(fw)} m + ${AL ? `allowance ${r1(fa)} m + ` : ''}loops ${r1(lm)} m`);
-        if (String(f.cableId || '').trim()) rows[rows.length - 1].push(String(f.cableId).trim()); }); // ((beta 7.61, F) its cable ID: the sheet's Cable ID column)
+        if (cabNameOf(f)) rows[rows.length - 1].push(cabNameOf(f)); }); // ((beta 7.61, F) its cable ID: the sheet's Cable ID column; (beta 7.65, F-b) with its leg)
     }
     keys.forEach((k) => { if (k || polesBy[k].size) add(`POLES_${tag(k)}`, polesBy[k].size, 'each', `Route points (poles, handholes, ODF…) on ${nm(k)} spans`); });
     add('SPANS_LONG', R.long, 'each', `Spans longer than ${pol().maxSpan || 200} m`);
@@ -20794,7 +20921,7 @@
   function kmzFibers() {
     const R = routeModel(); if (!R.fib) return []; const all = fibers(), by = R.fib.by;
     return R.fib.list.filter((f) => f.path.length > 1).map((f) => { const a = fibEnd(f, 'from', by), b = fibEnd(f, 'to', by);
-      return { n: f.n, side: fibSide(f, all, by), cable: f.cab || '', ex: !!f.ex, cores: f.ex ? exCores(f) : null, len: f.len, ...(String(f.cableId || '').trim() ? { cid: String(f.cableId).trim() } : {}), /* (beta 7.61, F) its cable ID */ /* v2.42.21 */ color: fibColor(f), from: `${a.kind === 'Pole' ? '' : `${a.kind} `}${a.ref}`, to: `${b.kind === 'Pole' ? '' : `${b.kind} `}${b.ref}`, pts: f.path.map((id) => by.get(id)).map((p) => ({ lat: p.lat, lon: p.lon, poleId: p.poleId || '' })) }; });
+      return { n: f.n, side: fibSide(f, all, by), cable: f.cab || '', ex: !!f.ex, cores: f.ex ? exCores(f) : null, len: f.len, ...(cabNameOf(f) ? { cid: cabNameOf(f) } : {}), /* (beta 7.61, F) its cable ID; ((beta 7.65, F-b) with its leg, as the splicing names it) */ /* v2.42.21 */ color: fibColor(f), from: `${a.kind === 'Pole' ? '' : `${a.kind} `}${a.ref}`, to: `${b.kind === 'Pole' ? '' : `${b.kind} `}${b.ref}`, pts: f.path.map((id) => by.get(id)).map((p) => ({ lat: p.lat, lon: p.lon, poleId: p.poleId || '' })) }; });
   }
   /* ---- labeled photos for training a recognition model ---- */
   let dsScope = 'project';
@@ -28650,6 +28777,11 @@
   // (var and function: renderPoles reaches these; they work whenever it runs, also before this part of the script has run)
   var otherLayer = null, otherRenderer = null, ppLit = null, ppMenuFor = null, otherT = 0;
   var deskMQ = window.matchMedia ? window.matchMedia('(min-width: 1180px) and (hover: hover) and (pointer: fine)') : null;
+  /* (beta 7.65, the owner: "tablet in landscape keeps the strip like a computer: yes") body.tabland: not a computer, landscape, 600 px high or more (a phone on its side is
+     less): the strip keeps its words, its step and Records as on a computer (index.html); the map tools fold as on a phone */
+  var tabMQ = window.matchMedia ? window.matchMedia('(orientation: landscape) and (min-height: 600px)') : null;
+  function tabLand() { document.body.classList.toggle('tabland', !deskOn() && !!(tabMQ && tabMQ.matches)); }
+  tabLand(); if (tabMQ) { if (tabMQ.addEventListener) tabMQ.addEventListener('change', tabLand); else if (tabMQ.addListener) tabMQ.addListener(tabLand); }
   var PP_COL = ['#d6336c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#e8590c', '#0c8599', '#5c7cfa', '#f59f00'];
   function ppState() { S.pane = S.pane || {}; if (S.pane.open == null) S.pane.open = true; S.pane.show = S.pane.show || {}; return S.pane; }
   function ppColor(name) { return PP_COL[Math.max(0, allProjects().indexOf(name)) % PP_COL.length]; }
@@ -28672,7 +28804,7 @@
   function deskLayout() {
     const on = deskOn(), st = ppState(), b = document.body;
     const was = b.classList.contains('deskpane') + ':' + b.classList.contains('pp-closed');
-    b.classList.toggle('deskpane', on); b.classList.toggle('pp-closed', on && !st.open);
+    b.classList.toggle('deskpane', on); b.classList.toggle('pp-closed', on && !st.open); tabLand();
     if (on && st.open && st.w) b.style.setProperty('--pw', `${ppWidth(st.w)}px`); else b.style.removeProperty('--pw'); // v2.43 beta 2.1: the width the user dragged
     if (on) { b.style.setProperty('--tbh', `${$('topbar').offsetHeight}px`); b.style.setProperty('--bbh', `${$('bottombar').offsetHeight}px`); }
     try { if (window.GeGlobe) window.GeGlobe.layout(on, st); } catch (e) { /* (beta 7.51, Globe) the Globe never stops the app */ } // on a computer, two views ((beta 7.52) st.gcap): Globe in the middle and the small camera under the location button, or Capture in the middle as before and the small Globe there
@@ -29090,10 +29222,11 @@
     const { pinRec, site0, link, own } = cefFixOf(c.name, c.pin);
     const T = tmTeam(c.name), ck = T && T.accepted ? String(T.accepted.byName || T.accepted.by || '') : '';
     const foot = `EXPORTED BY ${[e.name, e.mobile, e.email, e.company].filter(Boolean).join(' - ').toUpperCase()} - G-eSAA ${VER_LABEL}`; // the line under the frame of every sheet
+    let cabIds = []; try { await splBoqLoad(c.name); const N = cabNames(c.name); cabIds = (N && N.cef[c.id]) || []; } catch (x) { cabIds = []; } // ((beta 7.65, F-b) its cables as the splicing names them: [{ ae: the RUN's, ug: its UG cable's }], one per cable of the plan
     return { sketch: plan ? JSON.stringify(plan.sk) : null, photos, logos: await cefLogos(), tab: c.tab || '',
       app: { job: job && cefJobCtx[job] ? job : '', by: u.name || '', checkedBy: ck, org: m.contractor || u.company || '', link, /* beta 7.6 / 2.45.8: Project details' Project Name (as the plan's PROJECT_TYPE) wins over the plan's own text; (beta 7.21, CEF site details) until the CEF has a project name of its own; the project's serial number is no longer given: the CEF's Serial / reference is its own */ footer: foot, ver: `${APP_NAME} ${VER_LABEL}`, mloopLen: mloopLen(), /* beta 7.2 / 2.45.3: the pole loop length (15 m unless the admin set another): the loop at a closure on a pole of the CEF plan */ focPct: allowPct(), /* 2.45.1 / beta 6.9: the span length allowance (Plan style › Cables) on its UG cable */ lock: !!pinRec, fix: site0, viewOnly: cefLockText(c.name),
         proj: own ? {} : (({ site, pla, serial }) => ({ name: site, pla, ser: serial }))(siteDetailsOf(c.name)), /* (beta 7.40, CEF site label) Project details' Site name, PLA ID and Serial Number, for the CEF's site label only (its cover and title block print the CEF's own details); ((stage 36, item 129) none for a site with a SITE NAME / ID of its own: they are the project's site's) */
-        gps: 'geolocation' in navigator, canLogo: cefCanLogo(), logoNote: cefLogoNote(), guide: S.cefGuide !== false, sign: cefSign(), dxf: cefDxfSet(), ...(c.over || {}) } }; // (beta 4.2: sign, the names on the sheet; beta 4.3: dxf, the choices of the DXF)
+        gps: 'geolocation' in navigator, canLogo: cefCanLogo(), logoNote: cefLogoNote(), guide: S.cefGuide !== false, sign: cefSign(), dxf: cefDxfSet(), cabIds: cabIds.map((x) => ({ ae: (x && x.ae) || '', ug: (x && x.ug) || '' })), ...(c.over || {}) } }; // (beta 4.2: sign, the names on the sheet; beta 4.3: dxf, the choices of the DXF)
   }
   /** (beta 7.57, E4) The owner: opening a blank CEF plan could delete a teammate's real plan. Whether a plan has anything on it: an element, a run, a gate,
       a point of a cable, a photo, a label, a text changed on the Sheets, or site details typed other than the project's (fix: cefFixOf's). Changing only
@@ -30603,7 +30736,7 @@
     const mp = new Map((((r.model || {}).points) || []).map((q) => [String(q.id), q.name || ''])); // ((stage 36, item 131) a CEF plan's closure on its own riser pole: its name on the page)
     try { return splBoqRows(r.boq, (id) => { const p = by.get(String(id)); return p ? p.closureId || p.napId || recName(p) || '' : mp.get(String(id)) || ''; }); } catch (e) { LOG.warn('splice.boq', errInfo(e)); return miss('rows'); }
   }
-  async function splBoqLoad(name) { if (name && spliceOf2(name)) { try { await splLibs(name); } catch (e) { LOG.warn('splice.boq.load', errInfo(e)); } }
+  async function splBoqLoad(name) { if (name && (spliceOf2(name) || fibers(name).some((f) => String(f.cableId || '').trim()))) { try { await splLibs(name); } catch (e) { LOG.warn('splice.boq.load', errInfo(e)); } } // ((beta 7.65, F-b) a RUN with a cable ID: its name with its leg (cabNames)
     if (name && cefPlans(name).some((p) => p.pin)) { await splCefNeed(name); await cefRiserSync(name).catch((e) => LOG.warn('cef.clo.sync', errInfo(e))); } } // ((beta 7.61, E) the CEF plans read for the BOQ: their riser closures and UG cables
   /** The project's splicing details as the page has them: the bridge, the answers, the stage and the computed state (questions left…). */
   function splState(name) {
@@ -30951,6 +31084,10 @@
      there, snapped as the user's); the map's lines; the job's xcab; a pin's place on a cable */
   window.__polecam.clo = { sync: (why) => cloSync(why || 'route') }; // ((beta 7.63, G3-1) tests: the closures' auto-size as on opening ('open'), a route change ('route')
   window.__polecam.cefRiser = { sync: (n) => cefRiserSync(n || S.project), takes: (n) => { const T = cefTakes(n || S.project); return T ? { clos: T.clos, ug: T.ug, spans: [...T.spans] } : null; }, moved: (n) => cefMoved(n || S.project).map((x) => ({ plan: x.plan.id, pin: x.site.id, m: Math.round(x.m) })), engine: async (n) => { await splCefNeed(n || S.project); return !!splCefW; } }; // ((beta 7.61, E) tests
+  window.__polecam.ppxN = () => ppxList().length; // ((beta 7.65) tests: every photo of the project, as the computer's old Photos panel listed them
+  window.__polecam.pv = () => ({ open: !$('photoView').hidden, browse: !!pvSet, i: pvSet ? pvSet.i : -1, n: pvSet ? pvSet.L.length : 0, num: $('pvNum').textContent, cap: $('pvCap').textContent, sub: $('pvSub').textContent, hint: $('pvHint').textContent, img: !!$('pvImg').getAttribute('src'), ret: pvRet ? pvRet.from : '' }); // ((beta 7.65, photo flow) tests
+  window.__polecam.cabNames = (n) => JSON.parse(JSON.stringify(cabNames(n || S.project))); // ((beta 7.65, F-b) tests: each RUN's cable name as the splicing names it (null: the pipeline not loaded)
+  window.__polecam.cabLoad = (n) => splBoqLoad(n || S.project); // ((beta 7.65, F-b) tests: the pipeline loaded as before the Drawing and the exports
   window.__polecam.kmzFibKml = () => C.buildKml([], { project: 'TEST', photoIcons: {}, spans: routeModel().spans, fibers: kmzFibers() }); // ((beta 7.61, F) tests: the KMZ's cable lines as the export writes them
   window.__polecam.qtySheetRows = () => qtySheet(projPoints(), window.PoleReports.STYLES).rows.map((r) => r.map((c) => (c && typeof c === 'object' ? c.v : c))); // ((beta 7.61, F) tests: the BOQ file's Survey quantities sheet
   window.__polecam.planJobNow = async () => { if (!window.GeDxfTpl) await loadScript('dxftpl.js'); const J = await xNow(() => planJob(projPoints(), { preview: true })); return JSON.parse(JSON.stringify({ ...J.jobOf(J.SETS[0]), date: 0 })); }; // ((beta 7.61, F) tests: the plan's job as the export makes it (its date left out), to build its DXF and PDF in Node
