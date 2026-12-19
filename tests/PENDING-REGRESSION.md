@@ -22,8 +22,11 @@ New in `tests/regression/` (under `# Beta 7.65 / 2.45.66` in `REQUIRED.txt`): `s
 `ui-map-tools-fold`, `theme`.
 
 Run (19 Dec), on the copy of beta e9b94c4 with the changes: each change's own and related tests while it was made (the F-b run: 35 files,
-222 tests; the photo, strip and fold files; tutorial, offline and suite-intact 55 of 55), then the whole suite once (below). Main: the same
-tree with `VERSION` 'polecam-v2.45.66' (no -b part): `offline.test.cjs` and `offline.spec.cjs` there, and `git diff` against beta only that line.
+222 tests; the photo, strip and fold files; tutorial, offline and suite-intact 55 of 55), then the whole suite once: `python3 tests/run_all.py`,
+**268 files passed, 0 failed, 38 skipped (the private inputs, as before) · 3,740 of 3,740 checks**. The container restarted at 17:14 after 179
+of the 306 files (142 passed, 37 skipped, none failed); the other 127 ran then with `--only` (126 passed, 1 skipped: t2357a; 553 of 553 checks,
+57 min), so every file ran once. Main: the same tree with `VERSION` 'polecam-v2.45.66' (no -b part): `offline.test.cjs` and `offline.spec.cjs`
+there 8 of 8, and `git diff` against beta only that line.
 
 ## Beta 7.64 / 2.45.65 (on beta 7.63 / 2.45.64; main stays 2.45.60): the owner's third interface demo: the gallery button, Records with every photo, the map tools fold
 
