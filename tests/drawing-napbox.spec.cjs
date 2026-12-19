@@ -8,6 +8,8 @@
      (This one; All like it), Undo, kept with the project; Plan style › NAP boxes: lines Thin and labels Level reach the job (job.napBox) and the DXF, and back;
    - 158: Plan style › Lines to the pole off: a pole's details, number and photo moved by hand: no line to the pole on the Drawing (at once and when the plan
      is made again), in the DXF or in the PDF; on again: the lines back; one label's own Line off: moved, no line (the others' as before);
+     ((beta 7.66, changed on purpose) the owner: "disable by default all line pointing": Lines to the pole is off as the app comes, so the test no longer
+     turns it off first: it checks it is off, then turns it on and off as before);
    - 155: Esc clears the selection and its toolbar (with Plan style open beside the Drawing: the selection first, then Plan style); a double-click (a phone's
      double-tap) on an item without texts selects it (not the next one under it, as two taps a while apart do); on a pole's details it opens its text, as before.
    Screenshots (157 as it comes and adjusted, 158) with SHOTS_DIR=folder. Uses an isolated browser profile and a local HTTP server; every name, number and place
@@ -71,7 +73,7 @@ const LINKS = POLES.slice(1).map((p, i) => [POLES[i][0], p[0], 'F12']);
 const way = (id, name, hw, pts) => ({ type: 'way', id, tags: { highway: hw, name }, geometry: pts.map(([lat, lon]) => ({ lat, lon })) });
 const OVERPASS = { version: 0.6, elements: [way(1, 'MADE-UP ST', 'residential', [[LA0 - 0.00008, LO0 - 0.0006], [LA0 - 0.00008, LO0 + 4 * DD + 0.00008]]),
   way(2, 'SAMPLE AVE', 'tertiary', [[LA0 - 0.00008, LO0 + 4 * DD + 0.00008], [LA0 + 3 * DD + 0.0006, LO0 + 4 * DD + 0.00008]])] };
-const TOOL_JOB = ['pins', 'style', 'styleKind', 'leaders', 'napBox'];
+const TOOL_JOB = ['pins', 'style', 'styleKind', 'leaders', 'leadOff', 'napBox']; // ((beta 7.66) leadOff: the lines off by default)
 /** The app with the made-up project and the made-up template (desk: a computer); each export's job (its tool fields), report and DXF kept. */
 async function open(o) {
   o = o || {};
@@ -243,8 +245,8 @@ test('157 (a phone): the box\'s Line and its label\'s Along / Level from the too
 test('158 (a computer): Lines to the pole off: a pole\'s details, number and photo moved: no line on the Drawing, in the DXF or the PDF; on again: back; one label\'s own Line off', async () => {
   const { ctx, page, errors } = await open({ desk: true });
   await drawing(page); await shown(page);
-  await planStyle(page, 'stPole'); for (const k of ['photo', 'details', 'number']) await page.click(`#stLead [data-k="${k}"]`); await page.waitForTimeout(200);
-  assert.deepEqual(await page.evaluate(() => { const P = window.__polecam.style.pl(); return [P.lead, P.num.leader]; }), [{ photo: false, details: false }, false], 'off');
+  await planStyle(page, 'stPole'); await page.waitForTimeout(200); // ((beta 7.66) off as the app comes)
+  assert.deepEqual(await page.evaluate(() => { const P = window.__polecam.style.pl(); return [P.lead, P.num.leader]; }), [{ photo: false, details: false, labels: false }, false], 'off');
   await drawing(page); let P = await shown(page); const IDS = ['lbl:s3', 'num:s4', 'ph:s5'];
   for (const id of IDS) {
     const m = await see(page, id); await select(page, id); await drag(page, m.x, m.y, 90, -70); await page.waitForTimeout(250);
@@ -253,7 +255,7 @@ test('158 (a computer): Lines to the pole off: a pole\'s details, number and pho
     const f = await full(page, id); assert.equal(f.how, 'by hand', `${id}: placed by hand`); await page.keyboard.press('Escape');
   }
   await see(page, 'lbl:s3'); await shot(page, '158-computer.png');
-  let e = await exportPlan(page), D = dxfOf(e.text); assert.deepEqual(e.job.leaders, { photo: false, details: false, number: false });
+  let e = await exportPlan(page), D = dxfOf(e.text); assert.deepEqual(e.job.leaders, { photo: false, details: false, number: false, labels: false }); assert.equal(e.job.leadOff, true);
   for (const id of IDS) { const m = e.movable.find((x) => x.id === id); assert.equal(openLines(D, m).length, 0, `${id}: no line in the DXF`); assert.equal(await pdfTwoPt(page, e, id), 0, `${id}: none in the PDF`); }
   // on again: the lines back (the ones moved too)
   await drawing(page); await planStyle(page, 'stPole'); for (const k of ['photo', 'details', 'number']) await page.click(`#stLead [data-k="${k}"]`); await page.waitForTimeout(200);
@@ -274,7 +276,7 @@ test('158 (a computer): Lines to the pole off: a pole\'s details, number and pho
 test('158 (a phone): Lines to the pole off, a pole\'s details moved: no line', async () => {
   const { ctx, page, errors } = await open();
   await drawing(page); await shown(page);
-  await planStyle(page, 'stPole'); await page.click('#stLead [data-k="details"]'); await page.waitForTimeout(200);
+  await planStyle(page, 'stPole'); await page.waitForTimeout(200); // ((beta 7.66) off as the app comes)
   await drawing(page); await shown(page);
   const m = await see(page, 'lbl:s3'); await select(page, 'lbl:s3'); await drag(page, m.x, m.y, 60, -90); await page.waitForTimeout(250);
   assert.equal(await twoPt(page, 'lbl:s3'), 0, 'no line at once'); await shown(page); await page.waitForTimeout(800); await shown(page); assert.equal(await twoPt(page, 'lbl:s3'), 0, 'none when made again');
