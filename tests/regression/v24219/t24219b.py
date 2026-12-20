@@ -1,5 +1,7 @@
-"""v2.42.19 (synthetic data only): site details typed in when there is no site of the sheet; with the sheet's Site required on, the filled
-fields are locked and the empty ones can be filled in (New project and Project details); New project: Cancel."""
+"""v2.42.19 (synthetic data only): site details typed in when there is no site of the sheet; New project: Cancel.
+Changed on purpose in beta 7.66 (B3.2): the sheet's Site required no longer locks anything (the online sheet is optional): a picked site's
+details, Edit, and Project details can all be changed, with Site required on or off. The typed-details and Cancel checks are kept; the boxes'
+heading with a sheet and no site is "Or type them" (B1.1), and the project's name is read from the app (it is made from the details, B4)."""
 import asyncio, sys, os, shutil, json, urllib.parse
 import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17')
@@ -59,23 +61,24 @@ async def main():
         for i, v in enumerate(vals): await pg.fill(f'#npSiteFields input[data-i="{i}"]', v)
         await pg.screenshot(path=OUT + '/np_typed.png'); await pg.click('#npCreate'); await W(pg, 900)
         m = await pg.evaluate("(() => { const m = __polecam.S.meta.OWN_SITE || {}; return { F: m.siteFields, siteName: m.siteName, plaId: m.plaId, serial: m.serial }; })()")
-        check('2. no site chosen (Site required off): SITE DETAILS with the sheet\'s columns, empty and editable; typed in, they are kept with the project (and its title-block fields)',
-              f0['vis'] and f0['head'] == 'Site details' and [r[0] for r in f0['rows']] == [c[0] for c in COLS] and all(r[1] == '' and not r[2] for r in f0['rows'])
+        check('2. no site chosen (Site required off): the sheet\'s columns to type ("Or type them"), empty and editable; typed in, they are kept with the project (and its title-block fields)',
+              f0['vis'] and f0['head'] == 'Or type them' and [r[0] for r in f0['rows']] == [c[0] for c in COLS] and all(r[1] == '' and not r[2] for r in f0['rows'])
               and m['F'] == [[c[0], v] for c, v in zip(COLS, vals)] and m['siteName'] == 'MY SITE' and m['plaId'] == 'MIN9999' and m['serial'] == 'TRS-TEST-0001', (f0, m))
         await close_sheets(pg)
-        # 3. Site required on: the site's filled fields locked, the empty one (PLA ID) typed in
+        # 3. Site required on (no longer read, beta 7.66): a site of the sheet, Edit: every field can be changed; the empty one (PLA ID) typed in
         SH['siteRequired'] = True; await pg.evaluate("__polecam.cloudSync(true)"); await W(pg, 800)
         await pg.click('#projectBtn'); await W(pg, 400); await pg.click('#newProjBtn'); await W(pg, 600)
         await pg.click('#npSitesBtn'); await W(pg, 400); await pg.locator('#npSiteList button').first.click(); await W(pg, 500)
+        await pg.click('#npSiteEdit'); await W(pg, 300)
         f1 = await pg.evaluate(FIELDS)
         await pg.select_option('#npCat', 'survey'); await pg.select_option('#npPurpose', 'As-plan'); await W(pg, 200)
         await pg.fill('#npSiteFields input[data-i="2"]', 'MIN2463')
-        nm = await pg.input_value('#npName'); await pg.screenshot(path=OUT + '/np_locked.png'); await pg.click('#npCreate'); await W(pg, 900)
+        await pg.screenshot(path=OUT + '/np_site_edit.png'); await pg.click('#npCreate'); await W(pg, 900); nm = await pg.evaluate("__polecam.S.project")
         m2 = await pg.evaluate("(n) => (__polecam.S.meta[n] || {}).siteFields", nm)
-        check('3. Site required on, a site of the sheet: its filled fields are locked (Project Name, Serial Number, site name), the empty PLA ID can be typed in; kept with the project',
-              [r[2] for r in f1['rows']] == [True, True, False, True] and 'filled fields are locked' in (f1['note'] or '') and m2 == [['Project Name', 'FOC RELOC'], ['Serial Number', 'TRS-PSOW25-2699'], ['PLA ID', 'MIN2463'], ['SearchRing Name/Site Name/Segment Name', 'AGDAO-POI 1 (AGDAO)']], (f1, nm, m2))
+        check('3. Site required on, a site of the sheet, Edit: no field is locked (Project Name, Serial Number, PLA ID, site name), the empty PLA ID typed in; kept with the project',
+              [r[2] for r in f1['rows']] == [False, False, False, False] and 'locked' not in (f1['note'] or '') and m2 == [['Project Name', 'FOC RELOC'], ['Serial Number', 'TRS-PSOW25-2699'], ['PLA ID', 'MIN2463'], ['SearchRing Name/Site Name/Segment Name', 'AGDAO-POI 1 (AGDAO)']], (f1, nm, m2))
         await close_sheets(pg)
-        # 4. Project details: locked while Site required is on; editable again when off
+        # 4. Project details: editable with Site required on and off (beta 7.66: nothing locked)
         await pg.click('#projectBtn'); await W(pg, 400); await pg.evaluate("document.getElementById('curMore').open = true"); await W(pg, 300)
         d1 = await pg.evaluate(CUR); await close_sheets(pg)
         SH['siteRequired'] = False; await pg.evaluate("__polecam.cloudSync(true)"); await W(pg, 800)
@@ -83,8 +86,8 @@ async def main():
         d2 = await pg.evaluate(CUR)
         await pg.fill('#curSiteFields input[data-i="0"]', 'FOC RELOC 2'); await W(pg, 200)
         m3 = await pg.evaluate("(n) => (__polecam.S.meta[n] || {}).siteFields[0]", nm)
-        check('4. Project details: with Site required on every filled field is locked; off, all can be changed (and the change is kept)',
-              all(r[2] for r in d1['rows']) and not any(r[2] for r in d2['rows']) and m3 == ['Project Name', 'FOC RELOC 2'], (d1['rows'], d2['rows'], m3))
+        check('4. Project details: with Site required on or off every field can be changed (and the change is kept)',
+              not any(r[2] for r in d1['rows']) and not any(r[2] for r in d2['rows']) and m3 == ['Project Name', 'FOC RELOC 2'], (d1['rows'], d2['rows'], m3))
         check('5. no page errors', not errs, errs[:4])
         await ctx.close()
     print(f'{sum(checks)}/{len(checks)} passed' if all(checks) else f'FAILED {len(checks) - sum(checks)} of {len(checks)}', flush=True)

@@ -13,6 +13,9 @@
    Updated on purpose in beta 7.62 / 2.45.63 (the owner's leftover list of 18 Dec 2026, L3): CEDAR POINT's CEF UG cable (its riser on TP-1005
    to the ODF) is put on F13-24 too, and the As-Built's copy of that piece is checked by its fibers (13-24, filled in, not locked), where it
    was checked only by the start, the end and the count while its locked fibers were lost on opening the page again (found in beta 7.61).
+   (beta 7.66, the New project form: changed on purpose) The name is given before the Task tile is tapped: the form shows Task once the
+   project has details or a name given outright (#npName, out of sight, as the team code sets it). The From row's label is "From As-Plan optional"; the As-Plan
+   check types a project detail first.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -116,9 +119,9 @@ async function create(page, name, from) {
   await page.click('#projectBtn'); await page.waitForSelector('#projects:not([hidden])');
   await page.click('#newProjBtn'); await page.waitForSelector('#newProj:not([hidden])'); await wait(page, 300);
   const before = await page.evaluate(() => !document.getElementById('npFromBox').hidden);
+  await page.fill('#npName', name); // ((beta 7.66) first: Task shows once the project has details or a name given outright
   await page.click('#npCatCards [data-cat="survey"]'); await wait(page, 200);
   await page.click('#npPurposeChips .chip[data-p="As-built"]'); await wait(page, 200);
-  await page.fill('#npName', name);
   const offer = await page.evaluate(() => ({ shown: !document.getElementById('npFromBox').hidden, label: document.querySelector('#npFromBox > span').textContent, opts: [...document.getElementById('npFromPlan').options].map((o) => o.value), value: document.getElementById('npFromPlan').value }));
   if (from) await page.selectOption('#npFromPlan', from);
   await page.evaluate(() => { window.__toasts = []; });
@@ -156,7 +159,7 @@ const swapKey = (recs, key) => key.split('~').map((x, i) => (i && recs.some((r) 
 test('1. The As-Plan\'s C-12 on F13-24, locked: the As-Built\'s splicing has them filled in and not locked', async () => {
   const { page, errors } = await setup();
   assert.equal(made.before, false, 'not offered before the purpose is As-Built');
-  assert.deepEqual(made.offer, { shown: true, label: 'START FROM THIS AS-PLAN', opts: ['', NAME], value: '' }, 'offered, nothing chosen');
+  assert.deepEqual(made.offer, { shown: true, label: 'From As-Plan optional', opts: ['', NAME], value: '' }, 'offered, nothing chosen');
   assert.ok(made.toasts.some((t) => t.includes(`As-Built Creation “${AB}” created, started from the As-Plan “${NAME}”`)), made.toasts.join(' | '));
   const recs = await recsOf(page, AB), k = swapKey(recs, C12);
   assert.notEqual(k, C12, 'the piece is on the As-Built\'s own record ids');
@@ -290,6 +293,7 @@ test('7. Without the option: an As-Built made as before (nothing copied); not of
   await closeAll(page);
   await page.click('#projectBtn'); await page.waitForSelector('#projects:not([hidden])');
   await page.click('#newProjBtn'); await page.waitForSelector('#newProj:not([hidden])'); await wait(page, 300);
+  await page.fill('#npSiteFields input >> nth=0', 'DEMO-P'); await wait(page, 150); // ((beta 7.66) a project detail first: then Task shows
   await page.click('#npCatCards [data-cat="survey"]'); await wait(page, 200);
   await page.click('#npPurposeChips .chip[data-p="As-plan"]'); await wait(page, 200);
   assert.equal(await page.evaluate(() => document.getElementById('npFromBox').hidden), true, 'not offered for an As-Plan');

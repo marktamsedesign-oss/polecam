@@ -12,6 +12,9 @@
    - (the Outdoor look) Settings › Theme › Outdoor (bright sun): the page stays Light (data-theme="light") with data-look="outdoor": a pure white
      page and panels, black text, the edges of buttons, chips and fields 2px and dark; kept, and on the page from its first frame after a reload;
      Light again takes it away.
+   - (beta 7.66, the New project form: changed on purpose) New project is measured empty (the territory chips and the project details), with
+     the territory and project errors, with a Survey (the Task tiles and the Type row) and as a PAT with its errors; the Location joins the vendor
+     and the representative as read-only plain text ("On the form").
    - (beta 7.64, gallery button: changed on purpose) On a phone the strip shows no words: its round button (#sumIcon) opens Records and the next
      step is at their top, so the walk opens Records and runs the cleanup's step through it (openRecords, runStep: tests/regression/_app.cjs); the
      map's measures include the round button and its number. At the largest size (1.45, 360 x 740): the round button is 44px or more, on the
@@ -45,7 +48,7 @@ const SETTINGS = { projects: Object.values(P), project: P.plan, sampleDone: true
 const EXCEPT = [
   ['.leaflet-control-attribution', 'the map\'s credits line: the map library\'s own, drawn as the map draws it'],
   ['.sr', 'words for screen readers only (1px, not seen)'],
-  ['#npVendor, #npRep', 'read-only, shown as plain text on New project (B6): not a control'],
+  ['#npVendor, #npRep, #npLoc', 'read-only, shown as plain text on New project (B6; beta 7.66: the Location too, "On the form"): not a control'],
 ];
 
 before(async () => {
@@ -133,6 +136,8 @@ async function walk(page) {
   assert.ok(await page.evaluate(() => [...document.querySelectorAll('#projects .pf-row')].some((r) => r.getClientRects().length > 0)), 'a folder row shows');
   await at('Projects with a folder', '#projects');
   await page.click('#newProjBtn'); await page.waitForSelector('#newProj:not([hidden])'); await page.waitForTimeout(300); await at('New project', '#newProj');
+  await page.click('#npCreate'); await page.waitForTimeout(300); await at('New project with its errors (territory, project)', '#newProj'); // ((beta 7.66) the territory chips and the details first
+  await page.fill('#npSiteFields input >> nth=0', 'DEMO-T'); await page.click('#npCatCards [data-cat="survey"]'); await page.waitForTimeout(300); await at('New project, a Survey: the Task tiles and the Type row', '#newProj');
   await page.click('#npCatCards [data-cat="PAT"]'); await page.click('#npCreate'); await page.waitForTimeout(300); await at('New project, a PAT with its errors', '#newProj');
   await closeAll(page);
   await page.click('#settingsBtn'); await page.waitForSelector('#settings:not([hidden])'); await page.click('#editMe'); await page.waitForSelector('#profile:not([hidden])'); await page.waitForTimeout(300); await at('Profile', '#profile');

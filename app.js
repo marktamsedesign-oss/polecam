@@ -2008,7 +2008,7 @@
       m.addTo(poleLayer); pinMarkers.set(p.id, m);
     }
     pinShownSel = routeMode ? routeSel : null;
-    $('projectName').textContent = S.project || 'No project · tap to add';
+    $('projectName').textContent = S.project ? projShown(S.project) : 'No project · tap to add'; $('projectName').title = S.project || ''; // ((beta 7.66, B4.3) "<site name> · <task>" for a task with an inner name, its full name in the title)
     if (refFor !== S.project || !refLayer.getLayers().length) drawRef(false);
     if (drw && drw.project !== S.project) { if ($('drawing').hidden || !projPoints().length || !drawOn()) drw = null; else openDrawing(true); } // v2.42.12: the Drawing is of the project chosen (not the one before)
     const cat = taskCat(), mb = $('modeBadge');
@@ -15397,7 +15397,7 @@
     $('bulkShareBtn').hidden = !allProjects().length;
     $('addSampleBtn').hidden = allProjects().some((n) => pmeta(n).sample); // v2.26
     { const pb0 = $('projBadge').parentElement, sb = pb0.querySelector('.badge.sample'); if (sb) sb.remove(); if (S.project && pmeta().sample) { const b = document.createElement('span'); b.className = 'badge sample'; b.textContent = 'SAMPLE'; $('projBadge').after(b); } }
-    $('curName').textContent = S.project || '';
+    $('curName').textContent = S.project ? projShown(S.project) : ''; $('curName').title = S.project || ''; // ((beta 7.66, B4.3))
     { const ct = $('curTools'); ct.replaceWith(Object.assign(projTools(S.project, false), { id: 'curTools' })); $('curTools').hidden = !S.project; }
     $('curSub').textContent = [projSummary(S.project), m.site && m.site !== S.project ? m.site : '', m.contractor || ''].filter(Boolean).join(' · ');
     { const L = S.project ? taskInfo(S.project).last : ''; $('curLast').textContent = L ? `Last edit ${fmtTime(L)}` : ''; $('curLast').hidden = !L; } // v2.41
@@ -24256,23 +24256,61 @@
   /** v2.42.19: the site details of a project with no site of the sheet: the sheet's columns (as its sites have them), else these. */
   const SF_DEFAULT = ['Project Name', 'Serial Number', 'PLA ID', 'Site name'];
   function sfBlank() { const t = ((S.cloud && S.cloud.tasks) || []).find((x) => Array.isArray(x.cols) && x.cols.length); return (t ? t.cols.map(([k]) => String(k).slice(0, 40)) : SF_DEFAULT).slice(0, 12).map((k) => [k, '']); }
-  /** v2.42.19: with the sheet's Site required on, a field that is filled cannot be changed (an empty one can be filled in); off, all can. */
+  /** v2.42.19: the site's details as boxes, each editable. (beta 7.66, B3) No field is locked any more, whatever the sheet or the company says
+      (siteReq is no longer read): a site of the online sheet is a shortcut, and its details can always be typed or corrected. */
   function renderFieldBox(box, F, onEdit, note, head) {
     box.innerHTML = ''; box.hidden = !F || !F.length; if (box.hidden) return;
     const h = document.createElement('b'); h.textContent = head || 'Site details · Project Data sheet'; box.appendChild(h);
-    const lock = siteReq(); let nLocked = 0;
     F.forEach(([k, v], i) => {
       const row = document.createElement('label'), t = document.createElement('span'), inp = document.createElement('input');
       row.className = 'sf'; t.textContent = k; inp.type = 'text'; inp.value = v || ''; inp.maxLength = 100; inp.setAttribute('aria-label', k); inp.dataset.i = String(i);
-      if (lock && String(v || '').trim()) { inp.readOnly = true; inp.classList.add('locked'); inp.title = 'Set by the online sheet (your admin requires its sites): it cannot be changed here'; nLocked++; }
-      else inp.addEventListener('input', () => onEdit(i, inp.value.replace(/\s+/g, ' ').trimStart().slice(0, 100)));
+      inp.addEventListener('input', () => onEdit(i, inp.value.replace(/\s+/g, ' ').trimStart().slice(0, 100)));
       row.append(t, inp); box.appendChild(row);
     });
-    const txt = lock && nLocked ? 'Your admin requires the sites of the online sheet: the filled fields are locked; fill in the empty ones. They go on the plan drawing (title blocks) and the reports of this project.' : note;
-    if (txt) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = txt; box.appendChild(p); }
+    if (note) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = note; box.appendChild(p); }
   }
   let npFields = null;
   let npFile = null, npFileKind = '', npSite = null, npAuto = '', npTried = false;
+  /* (beta 7.66, the New project form) Territory (npTerr: T1…T8), the project's details (a site of the sheet, npSite, or typed: npFields), the
+     folder they make (its name from the details, or typed after Change: npFolderOwn), then Task and Type. The task's name inside is the folder's
+     name and its code, made unique (GeProjFold.innerName). A name given outright in #npName (out of sight: the team code and the tests set it) is
+     the project's name as before 7.66, with the territory and the details optional. */
+  let npTerr = '', npFolderOwn = '', npFolderEditing = false, npSiteEdit = false;
+  const npUp = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  /** The project's details as the form has them: { proj, serial, pla, site } from its boxes (a site's own where a box is empty). */
+  function npDet() {
+    const F = npFields || [], t = npSite, g = (re) => npUp(sfGet(F, re));
+    return { proj: g(/project\s*name/i) || npUp(t && extraOf(t, 'Project Name')), serial: g(/serial/i) || npUp(t && extraOf(t, 'Serial Number')), pla: g(/pla\s*id/i) || npUp(t && t.site), site: g(/site\s*name|searchring|segment/i) || npUp(t && t.project) };
+  }
+  const npHasDet = () => !!npSite || (npFields || []).some(([, v]) => npUp(v));
+  const npOutright = () => $('npName').value.trim().slice(0, 100);
+  const npKindNow = () => { const k = $('npCat').value; return k === 'survey' ? $('npPurpose').value || '' : k || ''; };
+  const npAutoFolder = () => window.GeProjFold.folderName(npDet(), 100) || npUp(npSite && (siteName(npSite) || npSite.id)).slice(0, 100);
+  const npLocNow = () => { const d = npDet(); return joinParts([d.serial, d.pla, d.site]).slice(0, 120); };
+  /** A project's folder key (GeProjFold.keyOf: its details, else its sheet row, else its name). */
+  const projKeyOf = (n) => window.GeProjFold.keyOf(siteDetailsOf(n), pmeta(n).taskId, n);
+  const npKey = () => window.GeProjFold.keyOf(npDet(), npSite && npSite.id, npAutoFolder());
+  /** The projects already on this phone in the folder these details make. */
+  const npSame = () => { if (!npHasDet()) return []; const k = npKey(); return allProjects().filter((n) => projKeyOf(n) === k); };
+  /** The folder's name: typed after Change, else the one its tasks already have (an inner name read back), else the details. */
+  function npFolder() {
+    if (npUp(npFolderOwn)) return npUp(npFolderOwn).slice(0, 100);
+    const had = npSame().map((n) => { const o = window.GeProjFold.innerOf(n, window.GeProjFold.taskKind(pmeta(n))); return o && o.folder; }).find(Boolean);
+    return had || npAutoFolder();
+  }
+  /** The new task's name inside: { name, n } (B4.2). */
+  function npInner(kind) {
+    const PF = window.GeProjFold, nOf = npSame().filter((n) => PF.taskKind(pmeta(n)) === kind).length;
+    return PF.innerName(npFolder(), kind, nOf, (x) => allProjects().includes(x) || !!(S.meta && S.meta[x]), 100);
+  }
+  /** (beta 7.66, B4.3) The open project as the screen names it: "<site name> · <task>" for a task with an inner name, else its own name. */
+  function projShown(n) {
+    const PF = window.GeProjFold; if (!n || !PF) return n || '';
+    const kind = PF.taskKind(pmeta(n)), o = PF.innerOf(n, kind); if (!o) return n;
+    return `${siteDetailsOf(n).site || o.folder} · ${PF.taskLabel(kind, o.n)}`;
+  }
+  /** A territory's sites: a sheet row of that territory, or with none. */
+  const npTerrOk = (t) => { if (!npTerr) return true; const c = cellCodes(t.territory || extraOfT(t, 'Territory'), terrCode); return !c.length || c.includes(npTerr); };
   const npStageCat = () => ['Cleanup', 'FAT'].includes($('npCat').value);
   const npRow = () => npSite;
   /** Category and purpose follow each other within the user's part of the site; the rest of the form follows them. */
@@ -24290,25 +24328,52 @@
     const role = siteRole(npSite);
     $('npScope').hidden = role === 'all';
     $('npScope').textContent = role === 'plan' ? 'Your part of this site: the survey for the As-Plan.' : role === 'build' ? 'Your part of this site: As-Built, PAT, defect cleanup and FAT.' : '';
-    const k = cat.value, kind = npStageCat() ? 'stage' : 'ref', acc = !!k && k !== 'survey';
+    const k = cat.value, kind = npStageCat() ? 'stage' : 'ref', acc = !!k && k !== 'survey', out = !!npOutright();
+    $('npRest').hidden = !npHasDet() && !out; // ((beta 7.66, B1.1) Task and what follows: once the project has details (or a name is given outright)
+    $('npPurposeBox').hidden = k !== 'survey'; // (Type: a Survey's; PAT, Defects and FAT keep their one purpose, saved as before)
     $('npStartBox').hidden = k !== 'survey';
-    { const fp = $('npFromPlan'), L = k === 'survey' && pur.value === 'As-built' ? asbPlans() : [], was = fp.value; // ((beta 7.61, H) Start from this As-Plan
-      fp.innerHTML = '<option value="">No: start empty</option>'; L.forEach((n) => fp.add(new Option(n, n))); fp.value = L.includes(was) ? was : ''; $('npFromBox').hidden = !L.length; }
+    $('npPatEmpty').hidden = k !== 'PAT'; // ((B9) a PAT starts empty)
     if (npFile && npFileKind !== kind) { npFile = null; $('npKmzInput').value = ''; }
-    $('npKmzLbl').textContent = k === 'Cleanup' ? 'PAT KMZ' : k === 'FAT' ? 'PAT / CLEANUP KMZ' : 'KMZ REFERENCE';
-    $('npKmzBtn').textContent = npFile ? `📎 ${npFile.name}` : kind === 'stage' ? 'Choose KMZ…' : 'Choose KMZ… (optional)';
-    $('npKmzBtn').classList.toggle('primary', k === 'Cleanup' && !npFile);
-    $('npKmzClear').hidden = !npFile;
-    if (npSite) { const a = autoName(npSite, k); if (!$('npName').value.trim() || $('npName').value === npAuto) $('npName').value = a; npAuto = a; }
-    $('npName').placeholder = kind === 'stage' && npFile ? 'Optional: taken from the KMZ' : 'Type a name';
+    { const fp = $('npFromPlan'), L = k === 'survey' && pur.value === 'As-built' ? npFromPlans() : [], was = fp.value, stage = kind === 'stage', file = !!(stage && npFile); // ((beta 7.61, H) From As-Plan; ((beta 7.66) Defects and FAT: from a file you were sent)
+      fp.innerHTML = '<option value="">No: start empty</option>'; L.forEach((n) => fp.add(new Option(npTaskName(n), n))); fp.value = L.includes(was) ? was : '';
+      $('npFromBox').hidden = !L.length && !stage; fp.hidden = !L.length; $('npFromHint').hidden = !L.length;
+      $('npFromT').innerHTML = k === 'Cleanup' ? 'From PAT <span class="req" aria-hidden="true">*</span>' : k === 'FAT' ? 'From Defects <small>optional</small>' : 'From As-Plan <small>optional</small>';
+      $('npFromFile').hidden = !stage || file; $('npFromFileRow').hidden = !file; $('npFromFileName').textContent = file ? `📎 ${npFile.name}` : '';
+      $('npFromFile').textContent = 'Or a file you were sent…'; }
+    const ref = !k || k === 'survey' || k === 'PAT', refFile = kind === 'ref' && npFile; // ((beta 7.66) Reference map: Survey and PAT
+    $('npKmzBox').hidden = !ref;
+    $('npKmzBtn').textContent = refFile ? `📎 ${npFile.name}` : 'Choose a KMZ…';
+    $('npKmzBtn').classList.remove('primary'); $('npKmzClear').hidden = !refFile;
     $('npVendor').value = vendorFor(npSite, pur.value);
-    $('npAcc').hidden = !acc;
-    ['npLocNeed', 'npVendorNeed', 'npRepNeed'].forEach((id) => { $(id).hidden = k !== 'PAT'; }); // (B6) what completeGaps asks of a PAT, at completion
-    npPickers(); npMark();
+    $('npLoc').value = npLocNow(); // ((beta 7.66, B1.3) Location: Serial Number_PLA ID_Site name, from the project's details (still editable in Project details)
+    $('npAcc').hidden = !acc; $('npRepLine').hidden = !acc;
+    ['npLocNeed', 'npVendorNeed', 'npRepNeed'].forEach((id) => { $(id).hidden = !(k === 'PAT' && !$(id.replace(/Need$/, '')).value.trim()); }); // (B6) what completeGaps asks of a PAT, at completion: said under it when empty
+    npFolderRender(); npTerrRender(); npPickers(); npMark();
   }
+  /** (beta 7.66, B4) The folder line: the folder these details make, "New folder in T3, with As-Built inside" or "Already in Projects: …", Change. */
+  function npFolderRender() {
+    const det = npHasDet(); $('npNameBox').hidden = !det && !(npTried && npMissing().some((x) => x[0] === 'npNameBox'));
+    const same = det ? npSame() : [], kind = npKindNow(), what = kind ? window.GeProjFold.TASK[kind][1] : 'the task', f = det ? npFolder() : '';
+    { const fn = $('npFolderName'); fn.textContent = ''; (f || '—').split('_').forEach((part, i, a) => { fn.append(part + (i < a.length - 1 ? '_' : '')); if (i < a.length - 1) fn.append(document.createElement('wbr')); }); } $('npFolderLine').title = f; // breaks after each _ on a phone
+    $('npFolderLine').hidden = npFolderEditing; $('npFolderEdit').hidden = !npFolderEditing; $('npFolderAuto').hidden = !npFolderEditing;
+    $('npFolderHint').textContent = !det ? '' : same.length ? `Already in Projects: ${what} goes inside this folder.` : `New folder in ${npTerr || 'Projects'}, with ${what} inside.`;
+    $('npSiteOpen').hidden = !same.length;
+  }
+  /** (beta 7.66, B2) Territory: eight chips; filled in when the user has one territory in Settings. */
+  function npTerrRender() {
+    const box = $('npTerrChips');
+    if (!box.children.length) TERRS.forEach((t) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.dataset.t = t; b.textContent = t; box.appendChild(b); });
+    box.querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.t === npTerr)));
+  }
+  /** The As-Plans an As-Built of this project can start from: those of its folder; none there (or no details): every As-Plan on the phone. */
+  function npFromPlans() { const L = asbPlans(), same = new Set(npSame()), mine = L.filter((n) => same.has(n)); return mine.length ? mine : L; }
+  /** A task in a list: its folder's task label for an inner name ("As-Plan · <folder>"), else its own name. */
+  function npTaskName(n) { const PF = window.GeProjFold, kind = PF.taskKind(pmeta(n)), o = PF.innerOf(n, kind); return o ? `${PF.taskLabel(kind, o.n)} · ${o.folder}` : n; }
   /** (B6, new project) the four cards and the purpose chips follow #npCat and #npPurpose, which stay (out of sight) as what is read,
       and what the team code (a field partner's Survey) and the tests set. */
-  const NP_CARD = { survey: 'Survey', PAT: 'PAT', Cleanup: 'Defect cleanup', FAT: 'FAT' };
+  const NP_CARD = { survey: 'Survey', PAT: 'PAT', Cleanup: 'Defects', FAT: 'FAT' }; // ((beta 7.66) Task tiles: one word each)
+  const NP_TYPE = { 'As-plan': ['As-Plan', '<path d="M4 18 9 6l6 9 5-6"/><circle cx="4" cy="18" r="1.4"/><circle cx="20" cy="9" r="1.4"/>'], 'As-built': ['As-Built', '<path d="M4 18 9 6l6 9 5-6"/><path d="m14 20 2 2 4-4"/>'],
+    Audit: ['Audit', '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>'], 'CEF-plan': ['CEF-Plan', '<circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/><path d="M9.5 7H14a3 3 0 0 1 3 3v4.5"/>'] };
   function npPickers() {
     const cat = $('npCat'), pur = $('npPurpose');
     $('npCatCards').querySelectorAll('.catcard').forEach((b) => {
@@ -24318,17 +24383,19 @@
     });
     const box = $('npPurposeChips'), opts = [...pur.options].filter((o) => o.value); box.innerHTML = '';
     if (!opts.length) { const h = document.createElement('span'); h.className = 'hint'; h.textContent = 'Choose the task category first.'; box.appendChild(h); return; }
-    opts.forEach((o) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.dataset.p = o.value; b.textContent = o.textContent; b.disabled = pur.disabled; b.setAttribute('aria-pressed', String(pur.value === o.value)); box.appendChild(b); });
+    opts.forEach((o) => { const b = document.createElement('button'), T = NP_TYPE[o.value]; b.type = 'button'; b.className = 'chip'; b.dataset.p = o.value; b.disabled = pur.disabled; b.setAttribute('aria-pressed', String(pur.value === o.value));
+      if (T) { b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${T[1]}</svg><span></span>`; b.lastChild.textContent = T[0] + (/🔒$/.test(o.textContent) ? ' 🔒' : ''); b.title = o.textContent; } else b.textContent = o.textContent; // ((beta 7.66) Type: an icon and a short word
+      box.appendChild(b); });
   }
   function npSetSel(id, v) { const el = $(id); if (el.value === v) return; el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }
   $('npCatCards').addEventListener('click', (e) => { const b = e.target.closest('.catcard'); if (b && !b.disabled) npSetSel('npCat', b.dataset.cat); });
   $('npPurposeChips').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b && !b.disabled) npSetSel('npPurpose', b.dataset.p); });
   function renderSites() {
-    const src = S.team && S.team.src, rows = src ? visibleTasks() : [];
+    const src = S.team && S.team.src, all = src ? visibleTasks() : [], rows = all.filter(npTerrOk); // ((beta 7.66, B2.2) the sites of the territory chosen
     $('npSiteBox').hidden = !src;
-    if (npSite && !rows.some((t) => t.id === npSite.id)) npSite = null;
-    const req = siteReq(); // v2.41: the admin requires a site of the sheet (Survey and PAT); v2.42.18: set in the sheet
-    $('npSiteLbl').textContent = npSite ? siteLabel(npSite) : rows.length ? (req ? 'Choose a site… (required by your admin)' : 'Choose a site…') : src && !areaSet() ? `No site for you: tick your Region and Territory (Settings \u2192 your name)${req ? '' : ', or type a name below'}` : req ? 'No site listed for you: ask your admin (a site from the online sheet is required)' : 'No site listed for you: type a name below'; // v2.27
+    if (npSite && !all.some((t) => t.id === npSite.id)) npSite = null;
+    // ((beta 7.66, B3) a site of the sheet is a shortcut, never required: siteReq is no longer read
+    $('npSiteLbl').textContent = npSite ? siteLabel(npSite) : rows.length ? 'From the online sheet (optional)' : src && !areaSet() ? 'No site for you: tick your Region and Territory (Settings \u2192 your name), or type the details below' : `No site listed${npTerr && all.length ? ` in ${npTerr}` : ' for you'}: type the details below`; // v2.27
     $('npSitesBtn').disabled = !!src && !rows.length && !!(S.cloud && S.cloud.src === src.url);
     if (!$('npSites').hidden) showSites(true);
     npSync(); renderSiteRow();
@@ -24336,7 +24403,7 @@
   function showSites(on) {
     const box = $('npSites'), src = S.team && S.team.src;
     if (!on || !src) { box.hidden = true; return; }
-    const rows = visibleTasks(), read = !!(S.cloud && S.cloud.src === src.url), q = $('npSiteQ').value.trim().toLowerCase();
+    const rows = visibleTasks().filter(npTerrOk), read = !!(S.cloud && S.cloud.src === src.url), q = $('npSiteQ').value.trim().toLowerCase(); // ((beta 7.66, B2.2) the territory's
     const list = (q ? rows.filter((t) => [siteLabel(t), t.id, t.contractor].some((x) => x && String(x).toLowerCase().includes(q))) : rows).slice(0, 60);
     const L = $('npSiteList'); L.innerHTML = '';
     for (const t of list) {
@@ -24351,7 +24418,7 @@
     const foot = document.createElement('div'); foot.className = 'foot';
     const info = document.createElement('span');
     const area = [...myRegions(), ...myTerrs()].join(', '), hid = area ? visibleTasks(true).length - rows.length : 0; // v2.25
-    info.textContent = (!read ? (cloudErr ? `Sheet not read (${cloudErr})` : navigator.onLine ? 'Reading the online sheet…' : 'Offline: type a name below') : !areaSet() ? 'No site for you: tick your Region and Territory (Settings \u2192 your name), or type a name below' : !rows.length ? 'No site listed for you: type a name below' : q && !list.length ? 'No match' : `${list.length < rows.length ? `${list.length} of ` : ''}${rows.length} from the online sheet`)
+    info.textContent = (!read ? (cloudErr ? `Sheet not read (${cloudErr})` : navigator.onLine ? 'Reading the online sheet…' : 'Offline: type the details below') : !areaSet() ? 'No site for you: tick your Region and Territory (Settings \u2192 your name), or type the details below' : !rows.length ? 'No site listed: type the details below' : q && !list.length ? 'No match' : `${list.length < rows.length ? `${list.length} of ` : ''}${rows.length} from the online sheet${npTerr ? ` in ${npTerr}` : ''}`)
       + (area ? ` · your area: ${area}${hid > 0 ? ` (${hid} other${hid === 1 ? '' : 's'} hidden)` : ''}` : '');
     const r = document.createElement('button'); r.type = 'button'; r.className = 'btn sm'; r.textContent = '↻'; r.setAttribute('aria-label', 'Read the online sheet again');
     r.addEventListener('click', async () => { info.textContent = 'Reading the online sheet…'; await cloudSync(true); renderSites(); showSites(true); });
@@ -24359,22 +24426,30 @@
     box.hidden = false;
   }
   function pickSite(t) {
-    npSite = t; npAuto = '';
+    npSite = t; npAuto = ''; npSiteEdit = false;
+    { const tc = cellCodes(t.territory || extraOfT(t, 'Territory'), terrCode).find((c) => TERRS.includes(c)); if (tc) npTerr = tc; } // ((beta 7.66, B2.2) the site's territory
     const k = rowCat(t); if (k && CAT_PURPOSES[k].some((x) => ROLE_PURPOSES[siteRole(t)].includes(x))) $('npCat').value = k;
-    $('npName').value = ''; $('npLoc').value = siteLoc(t);
+    $('npName').value = '';
     if (t.notes && !$('npNotes').value.trim()) $('npNotes').value = t.notes;
     if (t.globeRep && !$('npGlobe').value.trim()) $('npGlobe').value = t.globeRep;
     $('npSites').hidden = true; $('npSiteLbl').textContent = siteLabel(t);
     npSync(); renderSiteRow();
   }
+  /** (beta 7.66, B1.1) A site picked: one card (site name, serial, PLA ID, project) with Edit, which shows its boxes; none: the boxes to type. */
   function renderSiteRow() {
-    const t = npSite, have = t && taskProject(t.id);
-    $('npSiteRow').hidden = !t; $('npSiteInfo').textContent = t ? siteDetail(t) : '';
-    $('npSiteFolder').hidden = !(t && t.link); $('npSiteOpen').hidden = !have;
+    const t = npSite;
     if (!t) { if (!npFields || npFields.tid) { npFields = sfBlank(); npFields.tid = ''; } } // v2.42.19: no site of the sheet: typed in
     else if (!npFields || npFields.tid !== t.id) { npFields = taskFields(t); npFields.tid = t.id; }
-    renderFieldBox($('npSiteFields'), npFields, (i, v) => { npFields[i] = [npFields[i][0], v]; }, t ? 'Correct them here if needed: they go on the plan drawing and the reports of this project.' : 'Optional: they go on the plan drawing (title blocks) and the reports of this project.', t ? '' : 'Site details');
+    $('npSiteRow').hidden = !t; $('npSiteInfo').textContent = t ? siteDetail(t) : '';
+    if (t) { const d = npDet(), dl = $('npSiteDl'); $('npSiteName').textContent = d.site || siteName(t) || siteLabel(t); dl.innerHTML = '';
+      [['Serial', d.serial], ['PLA ID', d.pla], ['Project', d.proj]].forEach(([a, b]) => { if (!b) return; const x = document.createElement('dt'), y = document.createElement('dd'); x.textContent = a; y.textContent = b; dl.append(x, y); });
+      $('npSiteEdit').textContent = npSiteEdit ? 'Done' : 'Edit'; $('npSiteEdit').setAttribute('aria-expanded', String(npSiteEdit)); }
+    $('npSiteFolder').hidden = !(t && t.link);
+    const src = S.team && S.team.src;
+    renderFieldBox($('npSiteFields'), npFields, (i, v) => { npFields[i] = [npFields[i][0], v]; npSync(); if (t) renderSiteCard(); }, t ? 'Correct them here if needed: they go on the plan drawing and the reports of this project.' : 'They name the project folder, and go on the plan drawing (title blocks) and the reports of this project.', t ? 'Edit' : src ? 'Or type them' : 'Project details');
+    if (t && !npSiteEdit) $('npSiteFields').hidden = true;
   }
+  function renderSiteCard() { const d = npDet(); $('npSiteName').textContent = d.site || siteName(npSite) || siteLabel(npSite); const dd = $('npSiteDl').querySelectorAll('dd'), v = [d.serial, d.pla, d.proj].filter(Boolean); dd.forEach((e, i) => { e.textContent = v[i] || ''; }); }
   function renderNpTypes(chosen) {
     const box = $('npTypes'); box.innerHTML = '';
     allInspTypes().forEach((t) => {
@@ -24480,6 +24555,7 @@
   function npReset() {
     ['npName', 'npNotes', 'npLoc', 'npGlobe', 'npSiteQ', 'npFromPlan'].forEach((id) => { $(id).value = ''; }); // ((beta 7.61, H) Start from this As-Plan: no)
     $('npKmzInput').value = ''; npFile = null; npSite = null; npAuto = ''; npTried = false; npFields = null; // (v2.42.19: the typed site details too)
+    { const T = myTerrs(); npTerr = T.length === 1 ? T[0] : ''; } npFolderOwn = ''; npFolderEditing = false; npSiteEdit = false; $('npFolderIn').value = ''; // ((beta 7.66, B2.1) the territory filled in when the user has one
     $('npCat').value = ''; // the user chooses the task category
     $('npRep').value = (S.user && S.user.name) || ''; $('npDate').value = todayIso(); $('npStart').value = todayIso(); renderNpTypes(allInspTypes());
     $('npSites').hidden = true; npSync(); renderSites();
@@ -24499,36 +24575,52 @@
   $('npSitesBtn').addEventListener('click', () => { const open = $('npSites').hidden; showSites(open); if (open && visibleTasks().length > 8) setTimeout(() => $('npSiteQ').focus(), 50); });
   $('npSiteQ').addEventListener('input', () => showSites(true));
   $('newProj').addEventListener('click', (e) => { if (!e.target.closest('#npSites, #npSitesBtn')) $('npSites').hidden = true; });
-  $('npSiteClear').addEventListener('click', () => { npSite = null; if ($('npName').value === npAuto) $('npName').value = ''; npAuto = ''; $('npLoc').value = ''; renderSites(); });
+  $('npSiteClear').addEventListener('click', () => { npSite = null; npSiteEdit = false; if ($('npName').value === npAuto) $('npName').value = ''; npAuto = ''; renderSites(); });
+  $('npSiteEdit').addEventListener('click', () => { npSiteEdit = !npSiteEdit; renderSiteRow(); if (npSiteEdit) { const i = $('npSiteFields').querySelector('input'); if (i) i.focus(); } });
+  $('npTerrChips').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b) return; npTerr = b.dataset.t; renderSites(); if (npTried) npMark(); });
+  $('npFolderChange').addEventListener('click', () => { npFolderEditing = true; $('npFolderIn').value = npFolder(); npFolderOwn = $('npFolderIn').value; npFolderRender(); $('npFolderIn').focus(); });
+  $('npFolderIn').addEventListener('input', () => { npFolderOwn = $('npFolderIn').value.replace(/\s+/g, ' ').trimStart().slice(0, 100); if (npTried) npMark(); });
+  $('npFolderAuto').addEventListener('click', () => { npFolderOwn = ''; npFolderEditing = false; $('npFolderIn').value = ''; npSync(); });
+  $('npFromFile').addEventListener('click', () => { $('npKmzInput').value = ''; $('npKmzInput').click(); });
+  $('npFromFileClear').addEventListener('click', () => { npFile = null; $('npKmzInput').value = ''; npSync(); });
+  $('npName').addEventListener('input', () => { $('npRest').hidden = !npHasDet() && !npOutright(); }); // (a name given outright: the rows below show; nothing else is redone, as before 7.66)
   $('npSiteFolder').addEventListener('click', () => { if (npSite && npSite.link) openExternal(npSite.link); });
-  $('npSiteOpen').addEventListener('click', () => guard(async () => { const have = npSite && taskProject(npSite.id); if (!have) return; S.project = have; persist(); renderPoles(); await closeAll(); fitProject(); toast(`Now working on: ${have}`); }));
+  /** ((beta 7.66) "Open it" beside "Already in Projects": the folder's latest task (FAT, then Defects, PAT, As-Built, As-Plan). */
+  const npLatest = () => { const PF = window.GeProjFold, L = npSame(); return L.sort((a, b) => PF.ORDER.indexOf(PF.taskKind(pmeta(b))) - PF.ORDER.indexOf(PF.taskKind(pmeta(a))) || b.localeCompare(a))[0] || ''; };
+  $('npSiteOpen').addEventListener('click', () => guard(async () => { const have = npLatest(); if (!have) return; S.project = have; persist(); renderPoles(); await closeAll(); fitProject(); toast(`Now working on: ${have}`); }));
   $('npKmzBtn').addEventListener('click', () => { $('npKmzInput').value = ''; $('npKmzInput').click(); });
   $('npKmzInput').addEventListener('change', (e) => { const f = e.target.files[0]; if (!f) return; npFile = f; npFileKind = npStageCat() ? 'stage' : 'ref'; npSync(); });
   $('npKmzClear').addEventListener('click', () => { npFile = null; $('npKmzInput').value = ''; npSync(); });
   /** Required fields (v2.15): marked with *, outlined in red when empty after Create was tapped. (B6) Every check of Create is said
-      under its field, in the form's order (no toasts): [box, what to say, what to focus]; #npErr is one line under them all. */
+      under its field, in the form's order (no toasts): [box, what to say, what to focus]; #npErr is one line by the buttons.
+      (beta 7.66, B1.4) The new order and words: Territory, Project, (the folder's name), Task, Type, From, Start date. A name given outright
+      (#npName: the team code, the tests) is checked as before 7.66 (not on this phone already) and needs no territory or details. */
   function npMissing() {
-    const k = $('npCat').value, purpose = $('npPurpose').value, name = $('npName').value.trim().slice(0, 100), fromFile = npStageCat() && !!npFile, miss = [];
+    const k = $('npCat').value, purpose = $('npPurpose').value, out = npOutright(), fromFile = npStageCat() && !!npFile && npFileKind === 'stage', miss = [];
     if (purpose && !ROLE_PURPOSES[siteRole(npSite)].includes(purpose)) miss.push(['npSiteBox', 'That is not your part of this site.', '#npSitesBtn']);
-    else if (siteReq() && (k === 'survey' || k === 'PAT') && S.team && S.team.src && !npSite) miss.push(['npSiteBox', 'Your admin requires a site from the online sheet for a new Survey or PAT: choose it here.', '#npSitesBtn']); // v2.41
-    if (!k) miss.push(['npCatBox', 'Choose what kind of task this is.', '#npCatCards .catcard:not(:disabled)']);
-    if (k && !purpose) miss.push(['npPurposeBox', 'Choose the purpose.', '#npPurposeChips .chip:not(:disabled)']);
-    if (!name && !fromFile) miss.push(['npNameBox', 'Type a name for the project.', '#npName']);
-    else if (name && !fromFile && allProjects().includes(name)) miss.push(['npNameBox', `“${name}” is already a project on this phone. Add a number or the date.`, '#npName']);
-    if (k === 'Cleanup' && !npFile) miss.push(['npKmzBox', 'Choose the PAT KMZ you were sent. The cleanup starts from its pins.', '#npKmzBtn']);
+    if (!out) {
+      if (!npTerr) miss.push(['npTerrBox', 'Choose the territory.', '#npTerrChips .chip']);
+      if (!npHasDet()) { miss.push(['npDetBox', 'Pick a site or type the project details.', $('npSiteBox').hidden ? '#npSiteFields input' : '#npSitesBtn']); return miss; }
+      if (npFolderEditing && !npUp(npFolderOwn)) miss.push(['npNameBox', 'Type a name, or use the project details.', '#npFolderIn']);
+    } else if (!fromFile && allProjects().includes(out)) miss.push(['npNameBox', `“${out}” is already a project on this phone. Add a number or the date.`, '#npName']);
+    if (!k) { miss.push(['npCatBox', 'Choose a task.', '#npCatCards .catcard:not(:disabled)']); return miss; }
+    if (k === 'survey' && !purpose) miss.push(['npPurposeBox', 'Choose a type.', '#npPurposeChips .chip:not(:disabled)']);
+    if (k === 'Cleanup' && !fromFile) miss.push(['npFromBox', 'Choose the PAT it starts from.', '#npFromFile']);
     if (k === 'survey' && !$('npStart').value) miss.push(['npStartBox', 'Choose the day the survey starts.', '#npStart']);
     return miss;
   }
+  const NP_BOXES = ['npSiteBox', 'npTerrBox', 'npDetBox', 'npNameBox', 'npCatBox', 'npPurposeBox', 'npFromBox', 'npKmzBox', 'npStartBox'];
   function npMark() {
     const miss = npTried ? npMissing() : [];
-    ['npSiteBox', 'npCatBox', 'npPurposeBox', 'npNameBox', 'npKmzBox', 'npStartBox'].forEach((id) => { const m = miss.find((x) => x[0] === id), e = $(id.replace(/Box$/, 'Err')); $(id).classList.toggle('invalid', !!m); e.textContent = m ? m[1] : ''; e.hidden = !m; });
-    $('npErr').hidden = !miss.length; $('npErr').textContent = miss.length ? 'Fix the fields marked in red.' : '';
+    NP_BOXES.forEach((id) => { const m = miss.find((x) => x[0] === id), e = $(id.replace(/Box$/, 'Err')); $(id).classList.toggle('invalid', !!m); e.textContent = m ? m[1] : ''; e.hidden = !m; });
+    if (miss.some((x) => x[0] === 'npNameBox')) $('npNameBox').hidden = false;
+    $('npErr').hidden = !miss.length; $('npErr').textContent = !miss.length ? '' : miss.length === 1 ? '1 thing to fill in, marked in red.' : `${miss.length} things to fill in, marked in red.`; // ((beta 7.66, B1.4) one line by the buttons
     return miss;
   }
   ['npCat', 'npPurpose', 'npName', 'npStart'].forEach((id) => $(id).addEventListener(id === 'npName' ? 'input' : 'change', () => { if (npTried) npMark(); }));
   $('npCreate').addEventListener('click', () => guard(async () => {
-    const k = $('npCat').value, purpose = $('npPurpose').value, name = $('npName').value.trim().slice(0, 100), notes = $('npNotes').value.trim(), f = npFile;
-    const fromFile = npStageCat() && !!f, acc = k !== 'survey';
+    const k = $('npCat').value, purpose = $('npPurpose').value, out = npOutright(), notes = $('npNotes').value.trim(), f = npFile;
+    const fromFile = npStageCat() && !!f && npFileKind === 'stage', acc = k !== 'survey';
     if (tmHooks.npCheck && !tmHooks.npCheck(k)) return; // v2.43 beta 2
     npTried = true; const miss = npMark();
     if (miss.length) { // (B6) said under the fields: the first one is brought into view
@@ -24536,14 +24628,15 @@
       LOG.info('project.new.check', { n: miss.length, first: miss[0][0] }); return;
     }
     if (k === 'survey' && purpose === 'CEF-plan' && !permGate('cef', 'new project')) return; // (beta 7.16, Permissions)
-    const t = npSite, details = { site: $('npLoc').value.trim().slice(0, 120), contractor: $('npVendor').value.trim(),
+    const kind = k === 'survey' ? purpose : k, inner = out ? null : npInner(kind), name = out || inner.name; // ((beta 7.66, B4.2) the folder's name and the task's code, made unique; a name given outright: as it is
+    const t = npSite, details = { site: npLocNow(), contractor: $('npVendor').value.trim(),
       ...(acc ? { vendorRep: (S.user && S.user.name) || '', globeRep: $('npGlobe').value.trim().slice(0, 100), inspTypes: npTypesChosen(), date: $('npDate').value || todayIso() } : { startDate: $('npStart').value || todayIso() }), ...(notes ? { notes } : {}) };
-    const sm = { ...siteMeta(t), ...details };
+    const sm = { ...siteMeta(t), ...details, ...(npTerr ? { territory: npTerr } : {}) }; // ((beta 7.66, B2.3) every new project keeps its territory
     if (npFields && npFields.length && (t || npFields.some(([, b]) => String(b || '').trim()))) { const F = npFields.map(([a, b]) => [a, String(b || '').trim()]); Object.assign(sm, { siteFields: F }, Object.fromEntries(Object.entries(sfMeta(F)).filter(([, v]) => v))); } // v2.41 (v2.42.19: also typed in)
     S.meta = S.meta || {};
     LOG.info('project.new', { cat: k, sheet: !!t, role: siteRole(t), kmz: f ? (fromFile ? 'stage' : 'ref') : '' });
     if (fromFile) {
-      if (!(await importStageFile(f, k, sm, name || undefined))) return; // not opened (an unlocked file, cancelled)
+      if (!(await importStageFile(f, k, sm, name || undefined))) return; // not opened (an unlocked file, cancelled) ((beta 7.66) its inner name, or the one given outright
       npFile = null; npSite = null; await closeAll(); fitProject(); return;
     }
     const from = k === 'survey' && purpose === 'As-built' ? $('npFromPlan').value : '', AS = from ? await asbBuild(name, from) : null; // ((beta 7.61, H) read first: nothing is made when it cannot be read
@@ -24554,7 +24647,7 @@
     S.project = name; persist(); renderPoles(); queueProgress(name, ['surveyStart']); // the survey start date goes to the online sheet
     let refBad = ''; if (AS) { try { await asbRefPut(name, from); drawRef(false).catch(() => {}); } catch (e) { refBad = ' The As-Plan\'s reference could not be made: load its KMZ by hand.'; LOG.warn('asb.ref.fail', errInfo(e)); } } // ((beta 7.62, L6) its reference from the As-Plan (a KMZ chosen here replaces it below)
     npFile = null; npSite = null; await closeAll();
-    const label = `${PURPOSE_LABEL[k === 'survey' ? purpose : k]} “${name}” created`;
+    const label = `${PURPOSE_LABEL[k === 'survey' ? purpose : k]} “${projShown(name)}” created`; // ((beta 7.66, B4.3) "<site name> · <task>" for an inner name
     if (f) { try { await loadRefFile(f); } catch (e) { busy(false); LOG.warn('ref.fail', errInfo(e)); toast(`${label}. The KMZ could not be read: ${e.message || e}`, 7000); } }
     else { fitProject(); toast(AS ? `${label}, started from the As-Plan “${from}”.${refBad || ' Its reference is the As-Plan.'}` : label, AS ? (refBad ? 9000 : 5000) : 3000); }
     if (k === 'survey' && tmHooks.created) await tmHooks.created(name); // v2.43 beta 2: Assign to → sent to the field partners

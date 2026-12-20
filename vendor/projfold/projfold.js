@@ -202,5 +202,38 @@ function adopt(list, m) {
   if (par) m.folder = par; else if (m.folder && !index(list).has(String(m.folder))) delete m.folder;
   return true;
 }
-return { NAME_MAX, fkey, pkey, kindOf, valOf, cleanName, clean, folderOf, kids, path, pathText, under, nameTaken, add, rename, setOpen, holds, remove, tops, canMove, move, dropTo, counts, rows, targets, cut, paste, pathOut, adopt };
+/* (beta 7.66, project folders and the New project form) A project's folder is named by its details and each task keeps a unique inner name.
+   TASK: each kind of task (meta: a survey's purpose, an acceptance project's stage) with its code (in the inner name) and its label (on its row). */
+const TASK = { 'As-plan': ['ASPLAN', 'As-Plan'], 'As-built': ['ASBUILT', 'As-Built'], Audit: ['AUDIT', 'Audit'], 'CEF-plan': ['CEFPLAN', 'CEF-Plan'], PAT: ['PAT', 'PAT'], Cleanup: ['CLEANUP', 'Defects'], FAT: ['FAT', 'FAT'] };
+const ORDER = ['As-plan', 'CEF-plan', 'As-built', 'Audit', 'PAT', 'Cleanup', 'FAT'];
+const up = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+/** A task's kind from its project's details (meta): 'As-plan' … 'FAT' (a survey with no purpose: an As-Plan, as the app reads it). */
+function taskKind(m) { if (m && m.mode === 'acceptance') return TASK[m.stage] ? m.stage : 'PAT'; const p = m && m.purpose; return TASK[p] ? p : 'As-plan'; }
+/** The folder key of a project (the owner, 19 Dec 2026: its details first, then its sheet row, then its own name): 'd:' + Serial Number_PLA ID_
+    Site name (upper case, spaces as one; only a Project Name: that), else 't:' + the sheet row (meta.taskId), else 'n:' + the project's name. d: { serial, pla, site }. */
+function keyOf(d, taskId, name) {
+  const x = [d && d.serial, d && d.pla, d && d.site].map((v) => up(v).toUpperCase()).filter(Boolean).join('_') || up(d && d.proj).toUpperCase(); // (only a Project Name: that)
+  return x ? `d:${x}` : taskId ? `t:${String(taskId)}` : `n:${String(name || '')}`;
+}
+/** A project folder's name from the details: Project Name_Serial Number_PLA ID_Site name (the parts there, as the app joins them), at most max. */
+function folderName(d, max) { return [d && d.proj, d && d.serial, d && d.pla, d && d.site].map(up).filter(Boolean).join('_').slice(0, max || 100).trim(); }
+/** The unique inner name of a new task: folder + '_' + its code, with 2, 3… for the second, third of that kind in the folder (nOfKind: how many
+    are there already); never a name taken (taken(name)); at most max letters (the folder's part cut). Returns { name, n }. */
+function innerName(folder, kind, nOfKind, taken, max) {
+  const code = (TASK[kind] || TASK['As-plan'])[0], M = max || 100, is = taken || (() => false);
+  for (let n = Math.max(1, (nOfKind || 0) + 1); n < 10000; n++) {
+    const suf = `_${code}${n > 1 ? n : ''}`, f = up(folder).slice(0, Math.max(1, M - suf.length)).replace(/[\s_]+$/, ''), nm = `${f}${suf}`;
+    if (!is(nm)) return { name: nm, n };
+  }
+  return { name: `${up(folder).slice(0, M - 14)}_${code}${Date.now().toString(36)}`, n: 0 };
+}
+/** A task's inner name read back: { folder, kind, n } when name is folder + '_' + the code of kind (+ a number), else null (an older name). */
+function innerOf(name, kind) {
+  const code = (TASK[kind] || [])[0]; if (!code) return null;
+  const m = new RegExp(`^(.+)_${code}(\\d*)$`).exec(String(name || '')); if (!m) return null;
+  const n = m[2] ? Number(m[2]) : 1; return n >= 1 && (m[2] === '' || n >= 2) ? { folder: m[1], kind, n } : null;
+}
+/** A task's label on its row: "As-Built", "As-Built 2". */
+function taskLabel(kind, n) { return `${(TASK[kind] || TASK['As-plan'])[1]}${n > 1 ? ` ${n}` : ''}`; }
+return { NAME_MAX, TASK, ORDER, taskKind, keyOf, folderName, innerName, innerOf, taskLabel, fkey, pkey, kindOf, valOf, cleanName, clean, folderOf, kids, path, pathText, under, nameTaken, add, rename, setOpen, holds, remove, tops, canMove, move, dropTo, counts, rows, targets, cut, paste, pathOut, adopt };
 });

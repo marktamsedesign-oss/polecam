@@ -1169,7 +1169,7 @@ body.kb .sheet{bottom:var(--kb,0px)}
 .sevpick.invalid .sevbtn{border-color:var(--bad)}
 /* (B6, new project) the task category as four cards and the purpose as chips: the selects #npCat and #npPurpose stay (what the team code
    and the tests set), out of sight and in step with them. The vendor and the representative read as plain text. Errors under each field. */
-select.vh{position:absolute;width:1px;height:1px;min-height:0;margin:0;padding:0;border:0;opacity:0;overflow:hidden;pointer-events:none}
+select.vh,input.vh,.field .vh,.npvh .vh{position:absolute;width:1px;height:1px;min-height:0;margin:0;padding:0;border:0;opacity:0;overflow:hidden;pointer-events:none}
 #npCatBox,#npPurposeBox,#npKmzBox{display:flex;flex-direction:column;gap:6px;position:relative}
 .catcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
 .catcard{min-height:60px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);text-align:left;font:inherit}
@@ -1179,6 +1179,48 @@ select.vh{position:absolute;width:1px;height:1px;min-height:0;margin:0;padding:0
 #npPurposeChips .chip{min-height:44px}
 .field.invalid .catcard,.field.invalid #npPurposeChips .chip,.field.invalid #npKmzBtn,.field.invalid #npSitesBtn{border-color:var(--bad)}
 #newProj input.astext{border:0;background:transparent;padding:0;min-height:0;box-shadow:none;color:var(--ink);font-weight:600;letter-spacing:0;outline:0}
+/* (beta 7.66, the New project form) one column of 860px at most; short labels (.q); Territory chips; the project as a card or its boxes, two
+   across on a computer; the folder line; Task as four tiles with an icon; Type as one row of four; On the form as plain lines; every control
+   44px or more; the foot line by the buttons. */
+#newProj .npform{max-width:860px;margin:0 auto;width:100%}
+#newProj .npvh{position:relative;height:0;overflow:visible}
+#newProj .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+#newProj .q{display:block;font-size:calc(15px * var(--fs));font-weight:700;color:var(--ink);letter-spacing:0;text-transform:none;margin-bottom:2px}
+#newProj .q small{font-weight:400;color:var(--muted);font-size:calc(13px * var(--fs));margin-left:6px}
+#newProj .field{display:flex;flex-direction:column;gap:6px;position:relative}
+#newProj .nprest{display:flex;flex-direction:column;gap:14px}#newProj .nprest[hidden]{display:none}
+#npTerrChips .chip{min-width:56px;min-height:44px}
+#npTerrChips .chip[aria-pressed=true],#npTypeRow button[aria-pressed=true]{background:var(--navy);color:var(--navy-ink);border-color:var(--navy)}
+.sitecard{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--soft)}
+.sitecard .top2{display:flex;justify-content:space-between;align-items:center;gap:8px}.sitecard .top2 b{overflow-wrap:anywhere;font-size:calc(15px * var(--fs))}
+.sitecard dl{margin:6px 0 0;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:calc(14px * var(--fs))}
+.sitecard dt{color:var(--muted)}.sitecard dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.sitecard .btn.sm,#npSiteOpen,#npFromFileClear{min-height:44px}
+.autoname{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.autoname svg{width:20px;height:20px;color:var(--accent);flex:none}
+.autoname #npFolderName{flex:1;min-width:0;font-weight:700;overflow-wrap:anywhere;font-size:calc(14.5px * var(--fs));color:var(--ink)}
+#npTypeRow{display:block}
+#npSiteFields input{min-height:44px}
+#npSiteOpen{align-self:flex-start;min-width:120px}
+#newProj .btn.link{border:0;background:none;color:var(--accent);font-weight:700;min-height:44px;padding:0 8px;align-self:flex-start}
+#npTaskTiles .tilesin{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#npTaskTiles .tile{min-height:72px;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px 4px;border-radius:14px;text-align:center}
+#npTaskTiles .tile b{font-size:calc(14px * var(--fs))}
+#npTaskTiles svg,#npTypeRow svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;color:var(--accent)}
+#npTaskTiles .tile[aria-pressed=true] svg,#npTypeRow button[aria-pressed=true] svg{color:inherit}
+#npTypeRow .tilesin{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
+#npTypeRow .chip{min-height:56px;border-radius:0;border:0;border-left:1px solid var(--line);background:var(--surface);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px 2px;font-size:calc(13.5px * var(--fs))}
+#npTypeRow .chip:first-child{border-left:0}#npTypeRow svg{width:20px;height:20px}
+.field.invalid #npTypeRow .tilesin,.field.invalid #npTerrChips .chip,.field.invalid .sitefields,.field.invalid #npFromSel{border-color:var(--bad)}
+#newProj .two{display:grid;grid-template-columns:1fr;gap:14px}
+#npAcc{display:flex;flex-direction:column;gap:14px}#npAcc[hidden]{display:none}
+.printed{border-left:4px solid var(--navy);background:var(--soft);border-radius:8px;padding:8px 10px;font-size:calc(14px * var(--fs));display:flex;flex-direction:column;gap:1px}
+.printed > b{font-size:calc(13px * var(--fs));letter-spacing:.04em;color:var(--muted);text-transform:uppercase}
+.printed > span{overflow-wrap:anywhere;color:var(--ink)}.printed .fhint{margin:0 0 2px}
+#newProj .printed input.astext{display:inline;width:auto;min-width:0;max-width:100%;font-size:inherit;field-sizing:content}
+.fileok{display:flex;align-items:center;gap:8px;padding:4px 4px 4px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.fileok span{flex:1;overflow-wrap:anywhere;font-weight:600}
+#newProj > .foot{flex-wrap:wrap}#newProj #npErr{flex-basis:100%;color:var(--bad)}
+@media (min-width:760px){#newProj .two{grid-template-columns:1fr 1fr}#npSiteFields{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}#npSiteFields[hidden]{display:none}#npSiteFields > b,#npSiteFields > .hint{grid-column:1 / -1}}
 small.sevc{font-size:calc(13px * var(--fs));font-weight:600;color:var(--muted);margin-left:4px}
 .timeline{display:flex;gap:4px;font-size:calc(11px * var(--fs));font-weight:700;letter-spacing:.03em}
 .timeline span{flex:1;text-align:center;padding:3px 0;border-radius:6px;background:var(--chip);color:var(--muted)}
@@ -3693,59 +3735,89 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <h2 id="npTitle">New project</h2>
   </header>
   <div class="body">
-    <div class="group">
-      <div class="field" id="npSiteBox" hidden>
-        <span class="lbl">SITE (ONLINE SHEET)</span>
-        <button class="btn sitepick" id="npSitesBtn" type="button"><span id="npSiteLbl">Choose a site…</span><span aria-hidden="true">▾</span></button>
-        <div class="suggest" id="npSites" hidden>
-          <input type="search" id="npSiteQ" placeholder="Search site, PLA ID or vendor" autocomplete="off" aria-label="Search the sites">
-          <div id="npSiteList" style="display:flex;flex-direction:column"></div>
+    <div class="group npform"><!-- (beta 7.66, the New project form) Territory, Project (with its folder), Task, Type, From, dates, On the form, Reference map, Remarks, Assign to; every row shown -->
+      <div class="npvh"><!-- what the team code and the tests set, out of sight and always there; the tiles and the Type row follow them -->
+        <select id="npCat" class="vh" tabindex="-1" aria-hidden="true" aria-required="true"><option value="" disabled selected>Choose…</option><option value="survey">Survey</option><option value="PAT">PAT</option><option value="Cleanup">Defect Cleanup</option><option value="FAT">FAT</option></select>
+        <select id="npPurpose" class="vh" tabindex="-1" aria-hidden="true" aria-required="true"></select>
+        <input type="text" id="npName" class="vh" tabindex="-1" aria-hidden="true" autocomplete="off" aria-label="The project's name, given outright">
+      </div>
+      <div class="field" id="npTerrBox" role="group" aria-labelledby="npTerrT"><span class="q" id="npTerrT">Territory <span class="req" aria-hidden="true">*</span></span>
+        <div class="chips terrs" id="npTerrChips"></div>
+        <p class="ferr" id="npTerrErr" role="alert" hidden></p>
+      </div>
+      <div class="field" id="npDetBox" role="group" aria-labelledby="npDetT"><span class="q" id="npDetT">Project <span class="req" aria-hidden="true">*</span></span>
+        <div class="field" id="npSiteBox" hidden>
+          <button class="btn sitepick" id="npSitesBtn" type="button"><span id="npSiteLbl">From the online sheet (optional)</span><span aria-hidden="true">▾</span></button>
+          <div class="suggest" id="npSites" hidden>
+            <input type="search" id="npSiteQ" placeholder="Search site, PLA ID or vendor" autocomplete="off" aria-label="Search the sites">
+            <div id="npSiteList" style="display:flex;flex-direction:column"></div>
+          </div>
+          <div class="sitecard" id="npSiteRow" hidden>
+            <div class="top2"><b id="npSiteName"></b><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" id="npSiteEdit" type="button">Edit</button><button class="btn sm" id="npSiteFolder" type="button" hidden>Folder</button><button class="btn sm" id="npSiteClear" type="button" aria-label="No site">✕</button></span></div>
+            <dl id="npSiteDl"></dl>
+            <span class="hint" id="npSiteInfo"></span>
+          </div>
+          <p class="ferr" id="npSiteErr" role="alert" hidden></p>
         </div>
-        <div class="row" id="npSiteRow" hidden><span class="hint grow" id="npSiteInfo"></span><button class="btn sm" id="npSiteFolder" type="button" hidden>Folder</button><button class="btn sm primary" id="npSiteOpen" type="button" hidden>Open</button><button class="btn sm" id="npSiteClear" type="button" aria-label="No site">✕</button></div>
-        <p class="ferr" id="npSiteErr" role="alert" hidden></p>
+        <div class="sitefields" id="npSiteFields" hidden></div>
+        <p class="ferr" id="npDetErr" role="alert" hidden></p>
       </div>
-      <div class="sitefields" id="npSiteFields" hidden></div>
-      <div class="field" id="npCatBox" role="group" aria-labelledby="npCatT"><span class="lbl" id="npCatT">TASK CATEGORY <span class="req" aria-hidden="true">*</span></span><!-- (B6, new project) four cards; #npCat stays, out of sight, in step with them -->
-        <div class="catcards" id="npCatCards">
-          <button class="catcard" type="button" data-cat="survey" aria-pressed="false"><b>Survey</b> <small>Capture the poles and the cable route: a plan, an as-built or an audit</small></button>
-          <button class="catcard" type="button" data-cat="PAT" aria-pressed="false"><b>PAT</b> <small>Inspect the contractor's build and list the defects</small></button>
-          <button class="catcard" type="button" data-cat="Cleanup" aria-pressed="false"><b>Defect cleanup</b> <small>Fix the defects from a PAT, with a photo of each fix</small></button>
-          <button class="catcard" type="button" data-cat="FAT" aria-pressed="false"><b>FAT</b> <small>Check each fix and accept the work</small></button>
+      <div class="field" id="npNameBox" hidden>
+        <div class="autoname" id="npFolderLine"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span id="npFolderName"></span><button class="btn link" id="npFolderChange" type="button">Change</button></div>
+        <label class="field" id="npFolderEdit" hidden><span class="q">Folder name</span><input type="text" id="npFolderIn" maxlength="100" autocomplete="off" autocapitalize="characters"></label>
+        <button class="btn link" id="npFolderAuto" type="button" hidden>Use the project details</button>
+        <p class="hint" id="npFolderHint"></p>
+        <button class="btn sm" id="npSiteOpen" type="button" hidden>Open it</button>
+        <span class="ferr" id="npNameErr" role="alert" hidden></span>
+      </div>
+      <p class="hint" id="npFpInfo" hidden><!-- (beta 7.66) above Task: shown as the form opens -->You are a field partner in a team: surveys come from your coordinator, in <b>Projects → Team mailbox</b>. PAT, defect cleanup and FAT start here as before.</p>
+      <div id="npRest" class="nprest" hidden>
+        <div class="field" id="npCatBox" role="group" aria-labelledby="npCatT"><span class="q" id="npCatT">Task <span class="req" aria-hidden="true">*</span></span>
+          <div class="tiles" id="npTaskTiles"><div class="tilesin" id="npCatCards">
+            <button class="catcard tile" type="button" data-cat="survey" aria-pressed="false" title="Capture the poles and the cable route: a plan, an as-built or an audit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10Z"/><circle cx="12" cy="11" r="2.2"/></svg><b>Survey</b> <small class="sr">Capture the poles and the cable route: a plan, an as-built or an audit</small></button>
+            <button class="catcard tile" type="button" data-cat="PAT" aria-pressed="false" title="Inspect the contractor's build and list the defects"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4.5h6v2.5H9zM9 13l2 2 4-4"/></svg><b>PAT</b> <small class="sr">Inspect the contractor's build and list the defects</small></button>
+            <button class="catcard tile" type="button" data-cat="Cleanup" aria-pressed="false" title="Fix the defects from a PAT, with a photo of each fix"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5a4 4 0 0 0-5.3 5.3L4 16v4h4l5.2-5.2a4 4 0 0 0 5.3-5.3l-2.6 2.6-2.5-.6-.6-2.5Z"/></svg><b>Defects</b> <small class="sr">Fix the defects from a PAT, with a photo of each fix</small></button>
+            <button class="catcard tile" type="button" data-cat="FAT" aria-pressed="false" title="Check each fix and accept the work"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8 12.5 2.8 2.8L16.5 9.5"/></svg><b>FAT</b> <small class="sr">Check each fix and accept the work</small></button>
+          </div></div>
+          <p class="ferr" id="npCatErr" role="alert" hidden></p>
         </div>
-        <select id="npCat" class="vh" tabindex="-1" aria-hidden="true" required aria-required="true"><option value="" disabled selected>Choose…</option><option value="survey">Survey</option><option value="PAT">PAT</option><option value="Cleanup">Defect Cleanup</option><option value="FAT">FAT</option></select>
-        <p class="ferr" id="npCatErr" role="alert" hidden></p>
+        <div class="field" id="npPurposeBox" role="group" aria-labelledby="npPurposeT" hidden><span class="q" id="npPurposeT">Type <span class="req" aria-hidden="true">*</span></span>
+          <div class="nptype" id="npTypeRow"><div class="tilesin" id="npPurposeChips"></div></div>
+          <p class="ferr" id="npPurposeErr" role="alert" hidden></p>
+        </div>
+        <p class="hint" id="npScope" hidden></p>
+        <div class="field" id="npFromBox" hidden><span class="q" id="npFromT">From As-Plan <small>optional</small></span>
+          <select id="npFromPlan" aria-labelledby="npFromT"><option value="">No: start empty</option></select>
+          <select id="npFromSel" aria-labelledby="npFromT" hidden></select>
+          <button class="btn link" id="npFromFile" type="button" hidden>Or a file you were sent…</button>
+          <div class="fileok" id="npFromFileRow" hidden><span id="npFromFileName"></span><button class="btn sm" id="npFromFileClear" type="button" aria-label="Remove the file">✕</button></div>
+          <span class="fhint" id="npFromHint">Starts with the As-Plan's records, route, cables, CEF plans and splicing, to change as found on site. The As-Plan is not changed.</span>
+          <p class="ferr" id="npFromErr" role="alert" hidden></p>
+        </div>
+        <p class="hint" id="npPatEmpty" hidden>Starts empty: only the defects you find, with their photos.</p>
+        <label class="field" id="npStartBox" hidden><span class="q">Start date <span class="req" aria-hidden="true">*</span></span><input type="date" id="npStart" aria-required="true"><span class="ferr" id="npStartErr" role="alert" hidden></span></label>
+        <div id="npAcc" hidden>
+          <div class="two"><label class="field"><span class="q">Inspection date</span><input type="date" id="npDate"></label><label class="field"><span class="q">Globe rep <small>optional</small></span><input type="text" id="npGlobe" autocomplete="off"></label></div>
+          <div class="field"><span class="q">Inspection type</span><div class="chips" id="npTypes"></div></div>
+        </div>
+        <div class="printed" id="npOnForm"><b>On the form</b>
+          <span>Vendor: <input type="text" id="npVendor" class="astext" readonly tabindex="-1" placeholder="Not set" aria-label="Vendor"></span><span class="fhint" id="npVendorNeed" hidden>needed before you complete</span>
+          <span id="npRepLine" hidden>Representative: <input type="text" id="npRep" class="astext" readonly tabindex="-1" placeholder="Not set" aria-label="Representative (you)"> (you)</span><span class="fhint" id="npRepNeed" hidden>needed before you complete</span>
+          <span>Location: <input type="text" id="npLoc" class="astext" readonly tabindex="-1" placeholder="from the project details" aria-label="Location"></span><span class="fhint" id="npLocNeed" hidden>needed before you complete</span>
+        </div>
+        <div class="field" id="npKmzBox">
+          <span class="q" id="npKmzLbl">Reference map <small>optional</small></span>
+          <div class="row" style="flex-wrap:nowrap"><button class="btn grow" id="npKmzBtn" type="button">Choose a KMZ…</button><button class="btn" id="npKmzClear" type="button" aria-label="Remove the KMZ" hidden>✕</button></div>
+          <input type="file" id="npKmzInput" accept=".kmz,.kml,.zip,application/vnd.google-earth.kmz,application/vnd.google-earth.kml+xml,application/zip,application/xml,text/xml,application/octet-stream" hidden>
+          <p class="ferr" id="npKmzErr" role="alert" hidden></p>
+        </div>
+        <label class="field"><span class="q">Remarks <small>optional</small></span><textarea id="npNotes" style="min-height:60px"></textarea></label>
       </div>
-      <p class="hint" id="npFpInfo" hidden>You are a field partner in a team: surveys come from your coordinator, in <b>Projects → Team mailbox</b>. PAT, defect cleanup and FAT start here as before.</p>
-      <div class="field" id="npPurposeBox" role="group" aria-labelledby="npPurposeT"><span class="lbl" id="npPurposeT">PURPOSE <span class="req" aria-hidden="true">*</span></span><!-- (B6) chips; #npPurpose stays, out of sight, in step with them -->
-        <div class="chips" id="npPurposeChips"></div>
-        <select id="npPurpose" class="vh" tabindex="-1" aria-hidden="true" required aria-required="true"></select>
-        <p class="ferr" id="npPurposeErr" role="alert" hidden></p>
-      </div>
-      <p class="hint" id="npScope" hidden></p>
-      <label class="field" id="npNameBox"><span>PROJECT NAME <span class="req" aria-hidden="true">*</span></span><input type="text" id="npName" required aria-required="true" autocomplete="off" autocapitalize="characters" placeholder="Type a name"><span class="ferr" id="npNameErr" role="alert" hidden></span></label>
-      <label class="field">VENDOR (CONTRACTOR)<input type="text" id="npVendor" class="astext" readonly tabindex="-1" placeholder="Not set"><span class="fhint" id="npVendorNeed" hidden>needed before you complete</span></label>
-      <label class="field">LOCATION / SITE<input type="text" id="npLoc" autocomplete="off" placeholder="Serial number, PLA ID and site name"><span class="fhint" id="npLocNeed" hidden>needed before you complete</span></label>
-      <div class="field" id="npKmzBox">
-        <span class="lbl" id="npKmzLbl">KMZ REFERENCE</span>
-        <div class="row" style="flex-wrap:nowrap"><button class="btn grow" id="npKmzBtn" type="button">Choose KMZ…</button><button class="btn" id="npKmzClear" type="button" aria-label="Remove the KMZ" hidden>✕</button></div>
-        <input type="file" id="npKmzInput" accept=".kmz,.kml,.zip,application/vnd.google-earth.kmz,application/vnd.google-earth.kml+xml,application/zip,application/xml,text/xml,application/octet-stream" hidden>
-        <p class="ferr" id="npKmzErr" role="alert" hidden></p>
-      </div>
-      <label class="field" id="npStartBox" hidden><span>SURVEY START DATE <span class="req" aria-hidden="true">*</span></span><input type="date" id="npStart" required aria-required="true"><span class="ferr" id="npStartErr" role="alert" hidden></span></label>
-      <label class="field" id="npFromBox" hidden><span>START FROM THIS AS-PLAN</span><select id="npFromPlan"><option value="">No: start empty</option></select><span class="fhint" id="npFromHint">Its records, route, cables, CEF plans and splicing fill in this As-Built as starting answers, to change as found on site. The As-Plan is not changed.</span></label>
-      <div id="npAcc" hidden style="display:flex;flex-direction:column;gap:12px">
-        <label class="field">CONTRACTOR REPRESENTATIVE (you)<input type="text" id="npRep" class="astext" readonly tabindex="-1" placeholder="Not set"><span class="fhint" id="npRepNeed" hidden>needed before you complete</span></label>
-        <label class="field">GLOBE REPRESENTATIVE (optional, signs the form)<input type="text" id="npGlobe" autocomplete="off"></label>
-        <div class="field"><span class="lbl">INSPECTION TYPE</span><div class="chips" id="npTypes"></div></div>
-        <label class="field">INSPECTION DATE<input type="date" id="npDate"></label>
-      </div>
-      <label class="field">REMARKS / NOTES<textarea id="npNotes" style="min-height:60px" placeholder="Optional"></textarea></label>
-      <div class="field" id="npAssignBox" hidden><span class="lbl">ASSIGN TO</span><div class="chips" id="npAssign"></div><p class="hint" id="npAssignInfo" style="margin:0"></p></div>
+      <div class="field" id="npAssignBox" hidden><!-- (beta 7.66) out of #npRest: shown with a Survey, just above the buttons --><span class="q">Assign to</span><div class="chips" id="npAssign"></div><p class="hint" id="npAssignInfo" style="margin:0"></p></div>
       <p class="hint"><span class="req">*</span> Required</p>
-      <p class="warnline bad" id="npErr" hidden role="alert"></p>
     </div>
   </div>
-  <div class="foot"><button class="btn" id="npCancel" type="button">Cancel</button><button class="btn primary grow" id="npCreate" type="button">Create project</button></div>
+  <div class="foot"><p class="warnline bad" id="npErr" hidden role="alert"></p><button class="btn" id="npCancel" type="button">Cancel</button><button class="btn primary grow" id="npCreate" type="button">Create project</button></div>
 </section>
 
 <!-- v2.43 beta 2: send through the team mailbox -->

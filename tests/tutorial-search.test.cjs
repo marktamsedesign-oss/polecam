@@ -251,6 +251,8 @@ const LINES = [
   ['7.64', '!photos view · !every photo of the project · records photos · photo grid', 'records'],
   // (beta 7.64) the phone's map tools button: fold the map buttons away, bring them back
   ['7.64', '!map tools button · !fold the map buttons · hide the map buttons', 'screen'],
+  // (beta 7.66, the New project form) territory first, the project's details make its folder, four task tiles, the Location on the form
+  ['7.66', '!new project territory · !task tiles · !on the form location · folder name from the project details · second as-built', 'newproject'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];
