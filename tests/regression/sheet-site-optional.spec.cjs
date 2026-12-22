@@ -4,7 +4,7 @@
    details were locked in New project and in Project details, and a project typed by hand was refused. The owner's prompt (B3): the online
    sheet is a shortcut, never required; nothing is locked; the picker shows only when there is an online sheet.
    The rule it guards: a project can always be made from typed details; a site of the sheet only fills them in, and every detail stays editable.
-   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, number and place is made up.
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, email, number and place is made up.
    Run: node --test tests/regression/sheet-site-optional.spec.cjs */
 'use strict';
 const { test, before, after } = require('node:test');

@@ -6,7 +6,7 @@
    under each field in screen order and one line by the buttons; the project's folder named from its details and each task inside it named
    after the folder and its task (…_ASPLAN, …_ASBUILT, a second one …_ASBUILT2); meta.territory saved.
    The rule it guards: the form asks territory first and project second, and names what it makes from the project's details.
-   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, number and place is made up.
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, email, number and place is made up.
    Run: node --test tests/regression/newproj-territory-first.spec.cjs */
 'use strict';
 const { test, before, after } = require('node:test');

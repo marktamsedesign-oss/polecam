@@ -6,7 +6,7 @@
    Lines to the pole › IDs and labels turns them all on. A Plan style saved before 7.66 starts with them off once (ld66), then keeps the user's choice.
    Arrows and callouts (a closure's label, a cable's label) and the user's notes stay as before.
    The rule it guards: no thin label line unless the user turned it on.
-   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, number and place is made up.
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, email, number and place is made up.
    Run: node --test tests/regression/label-lines-off-by-default.spec.cjs */
 'use strict';
 const { test, before, after } = require('node:test');
