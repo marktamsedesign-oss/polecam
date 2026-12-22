@@ -120,3 +120,5 @@ label-lines-off-by-default.spec.cjs
 newproj-territory-first.spec.cjs
 sheet-site-optional.spec.cjs
 project-folders-moveover.spec.cjs
+add-task-from-earlier.spec.cjs
+photos-shared-between-tasks.spec.cjs

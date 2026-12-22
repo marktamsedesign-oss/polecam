@@ -3,8 +3,8 @@
    (route cables, CEF plans, splicing) was copied. (The owner's fix list of 17 Dec 2026, group H.)
    Found: 2026-12-17 (the owner's fix list). Fixed in: Beta 7.61 / 2.45.62.
    The rule: New project › START FROM THIS AS-PLAN (an As-Plan on this phone) gives the new As-Built the As-Plan's work as starting answers:
-   its records (new ids, fromPlan; no photos; Proposed becomes New), its route and cables (size, fibers per buffer, cable ID), its CEF plans
-   (the same plan ids, their photos copied) and its splicing: the same fibers, filled in and not locked. The splicing page says what was
+   its records (new ids, fromPlan; the As-Plan's photos by their ids (7.66); Proposed becomes New), its route and cables (size, fibers per buffer, cable ID), its CEF plans
+   (the same plan ids, their photos the As-Plan's by their ids (7.66)) and its splicing: the same fibers, filled in and not locked. The splicing page says what was
    changed as found and what no longer matches the route (left empty). The As-Plan is never changed. With nothing chosen, a new As-Built
    is made as before.
    The fix list's case reads "cable C-12, fibers 13-24 to NAP-07". The made-up project of tests/splice-cef-fixture.cjs has no NAP: its cable
@@ -16,6 +16,9 @@
    (beta 7.66, the New project form: changed on purpose) The name is given before the Task tile is tapped: the form shows Task once the
    project has details or a name given outright (#npName, out of sight, as the team code sets it). The From row's label is "From As-Plan optional"; the As-Plan
    check types a project detail first.
+   (beta 7.66, B6.2 and B8.1: changed on purpose) The As-Built starts with the As-Plan's photos, not copied: each record keeps the As-Plan
+   record's photos by their ids (its own photo, kept under its record's id, a link to the As-Plan record's), and its CEF plans keep the As-Plan's
+   CEF photos by their ids; no picture is stored twice. Tests 2 and 3 checked "no photos" and the CEF photos copied under new ids.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -183,14 +186,22 @@ test('1. The As-Plan\'s C-12 on F13-24, locked: the As-Built\'s splicing has the
   assert.deepEqual(errors, []);
 });
 
-test('2. The route and its cable: size, fibers per buffer and cable ID copied; the records with new ids, no photos, Proposed now New', async () => {
+test('2. The route and its cable: size, fibers per buffer and cable ID copied; the records with new ids, the As-Plan\'s photos by their ids, Proposed now New', async () => {
   const { page, errors } = await setup();
   const m = await metaOf(page, AB), recs = await recsOf(page, AB);
   assert.equal(m.purpose, 'As-built');
   assert.equal(recs.length, PLAN0.recs.length, 'every record of the As-Plan');
   assert.deepEqual(recs.map((r) => r.fromPlan).sort(), PLAN0.recs.map((r) => r.id).sort());
   assert.ok(recs.every((r) => !PLAN0.recs.some((q) => q.id === r.id)), 'new ids');
-  assert.ok(recs.every((r) => Array.isArray(r.photos) && !r.photos.length && r.gpsLat == null), 'no photos, no GPS of the As-Plan');
+  assert.ok(recs.every((r) => r.gpsLat == null), 'no GPS of the As-Plan');
+  { // (beta 7.66, B6.2) each record: the As-Plan record's photos, by their ids; its own photo (under its id) a link to the As-Plan record's
+    const L = await page.evaluate(() => window.__polecam.pfAuto.links()), pids = (r) => (r.photos ? r.photos.map((x) => x.pid) : null);
+    for (const r of recs) {
+      const p = PLAN0.recs.find((q) => q.id === r.fromPlan);
+      assert.deepEqual(pids(r), p.photos ? pids(p).map((x) => (x === p.id ? r.id : x)) : null, `${p.id}: its photos by their ids`);
+      assert.equal(L[r.id], PLAN0.photos.includes(p.id) ? p.id : undefined, `${p.id}: its own photo a link to the As-Plan record's`);
+    }
+  }
   const of = (old) => recs.find((r) => r.fromPlan === old);
   assert.deepEqual([of('cfsite01').poleId, of('cfsite01').status, of('cftp03').poleId, of('cftp03').status, of('cftp03').boq.height, of('cftp05').poleId, of('cftp05').status], ['MAPLE HILL / MPL01', 'New', 'PP-0001', 'New', '9', 'TP-1005', 'Existing']);
   assert.equal(m.fibers.length, 1);
@@ -199,12 +210,12 @@ test('2. The route and its cable: size, fibers per buffer and cable ID copied; t
   assert.deepEqual(f.path, f0.path.map((x) => of(x).id), 'its path on the new records');
   assert.deepEqual(m.links.map((q) => [q[0], q[1], q[2]]), PLAN0.meta.links.map((q) => [of(q[0]).id, of(q[1]).id, q[2]]), 'its spans');
   assert.deepEqual({ name: m.fromPlan.name, records: m.fromPlan.records }, { name: NAME, records: PLAN0.recs.length });
-  const ph = await photoKeys(page);
-  assert.deepEqual(ph.filter((x) => !/^cefp/.test(x)), PLAN0.photos.filter((x) => !/^cefp/.test(x)), 'no record photo copied');
+  const ph = await photoKeys(page), L = await page.evaluate(() => window.__polecam.pfAuto.links());
+  assert.deepEqual(ph.filter((x) => !L[x]), PLAN0.photos, 'no photo copied: the As-Plan\'s, and the As-Built\'s links to them');
   assert.deepEqual(errors, []);
 });
 
-test('3. The CEF plans: the same plans on the As-Built\'s sites, their photos copied; the CEF button on the As-Built', async () => {
+test('3. The CEF plans: the same plans on the As-Built\'s sites, their photos the As-Plan\'s by their ids; the CEF button on the As-Built', async () => {
   const { page, errors } = await setup();
   const m = await metaOf(page, AB), recs = await recsOf(page, AB), of = (old) => recs.find((r) => r.fromPlan === old);
   const A = PLAN0.meta.cef.plans, B = m.cef.plans;
@@ -213,9 +224,9 @@ test('3. The CEF plans: the same plans on the As-Built\'s sites, their photos co
   const sk = (p) => { const s = clone(p.sk); delete s.photos; return s; };
   assert.deepEqual(B.map(sk), A.map(sk), 'the sketches as drawn');
   const p0 = A[0].sk.photos[0].id, p1 = B[0].sk.photos[0].id;
-  assert.notEqual(p1, p0, 'its photo under an id of its own'); assert.match(p1, /^cefp[A-Za-z0-9]{4,40}$/);
+  assert.equal(p1, p0, 'its photo: the As-Plan\'s, by its id (kept once; a change to it makes a new photo of that plan)'); // (beta 7.66, B6.2: changed on purpose)
   const ph = await photoKeys(page);
-  assert.ok(ph.includes(p0) && ph.includes(p1), 'both photos kept: deleting either project never takes the other\'s');
+  assert.ok(ph.includes(p0), 'the photo kept: deleting either project never takes it while the other shows it');
   await closeAll(page); await page.evaluate((n) => { window.__polecam.S.project = n; }, AB);
   await page.evaluate(() => document.getElementById('drawBtn').click()); await wait(page, 2500);
   assert.equal(await page.evaluate(() => !document.getElementById('drawCef').hidden), true, 'the CEF button on the As-Built\'s Drawing');

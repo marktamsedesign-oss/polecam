@@ -121,8 +121,10 @@ test('a phone with 7.64\'s projects: moved over once into Territory › project 
     await shot(page, 'mo-phone-tree');
     // the details card: the name tapped; ✕ and Esc close it; a tap elsewhere on the row opens and closes the folder
     await page.click(`${await fRow(page, 'taskList', F1)} .pf-nm`); await page.waitForTimeout(300);
-    assert.deepEqual(await page.evaluate(() => [document.getElementById('pfInfo').hidden, document.getElementById('pfInfoT').textContent, [...document.querySelectorAll('#pfInfoRows dt')].map((x) => `${x.textContent}=${x.nextElementSibling.textContent}`)]),
-      [false, F1, ['Territory=T3', 'Project Name=DEMOPROJ', 'Serial Number=S01', 'PLA ID=PLA01', 'Site name=ALPHA', 'Sheet ID=—', 'Tasks=FAT, Defects, PAT, As-Built, CEF-Plan, As-Plan', 'Photos=5']]);
+    await until(page, () => !/Counting/.test(document.getElementById('pfInfoPh').textContent), null, 10);
+    const card = await page.evaluate(() => [document.getElementById('pfInfo').hidden, document.getElementById('pfInfoT').textContent, [...document.querySelectorAll('#pfInfoRows dt')].map((x) => `${x.textContent}=${x.nextElementSibling.textContent}`)]);
+    assert.match(card[2].pop(), /^Photos=5 kept once, [\d.]+ MB$/, 'its photos, each kept once (B8.5: none shared between these tasks)');
+    assert.deepEqual(card, [false, F1, ['Territory=T3', 'Project Name=DEMOPROJ', 'Serial Number=S01', 'PLA ID=PLA01', 'Site name=ALPHA', 'Sheet ID=—', 'Tasks=FAT, Defects, PAT, As-Built, CEF-Plan, As-Plan']]);
     await shot(page, 'mo-phone-details');
     await page.keyboard.press('Escape'); await page.waitForTimeout(200); assert.equal(await page.evaluate(() => document.getElementById('pfInfo').hidden), true, 'Esc closes it');
     await page.click(`${await fRow(page, 'taskList', F1)} .pf-nm`); await page.waitForTimeout(200); await page.click('#pfInfoX'); await page.waitForTimeout(200);

@@ -418,14 +418,35 @@
     for (const k of Object.keys(v)) { const x = v[k]; if (x && x.__ab) v[k] = new Blob([x.__ab], { type: x.type }); }
     return v;
   }
-  const dbGet = async (st, k) => unpack(await tx(st, 'readonly', (s) => s.get(k)));
-  const dbPut = async (st, v) => { try { if (st === 'points' && v && S.pane && S.pane.hideWork && v.project === S.project) workBack(); } catch (e) { /* (before the settings are read: nothing to put back) */ } const p = await pack(v); return tx(st, 'readwrite', (s) => s.put(p)); }; // ((beta 7.53) a record saved in a project unticked in the Globe view: it is on the map again)
-  const dbDel = (st, k) => tx(st, 'readwrite', (s) => s.delete(k));
+  /* (beta 7.66, B8: one photo store) A photo one task shows that another task keeps already (an As-Built started from its As-Plan: each record's own
+     photo is stored under its record's id) is kept as a link to it, { id, link: the photo's id }, in place of a second copy: read through (dbGet), and any
+     write to either id (a photo retaken, marked, restored) or delete of the photo linked to gives the link its own copy first (copy on write).
+     S.phLinks: each link's id → the photo's id. */
+  const phRaw = (k) => tx('photos', 'readonly', (s) => s.get(k));
+  async function phFree(ids) {
+    const L = S.phLinks; if (!L || !ids || !ids.length) return; const set = new Set([...ids].map(String)); let ch = false;
+    for (const [a, t] of Object.entries(L)) {
+      if (set.has(a)) { delete L[a]; ch = true; continue; } // (the link itself written over or deleted)
+      if (!set.has(t)) continue;
+      try { const raw = await phRaw(a); if (raw && raw.link === t && !raw.clean && !raw.thumb) { const T = await phRaw(t); if (T && (T.clean || T.thumb)) { const { link, ...own } = T; await tx('photos', 'readwrite', (s) => s.put({ ...own, id: a })); } } } catch (e) { /* (kept as a link: tried again at the next write) */ continue; }
+      delete L[a]; ch = true;
+    }
+    if (ch) persist();
+  }
+  /** id shows the photo target keeps (target: a link's own photo, not another link); nothing when target is not stored. */
+  async function phLinkPut(id, target) {
+    const T = await phRaw(target).catch(() => null); if (!T) return false;
+    const to = T.link && !T.clean && !T.thumb ? T.link : target; if (to === id) return false;
+    await tx('photos', 'readwrite', (s) => s.put({ id, link: to })); S.phLinks = { ...(S.phLinks || {}), [id]: to }; return true;
+  }
+  const dbGet = async (st, k) => { const v = unpack(await tx(st, 'readonly', (s) => s.get(k))); if (st !== 'photos' || !v || !v.link || v.clean || v.thumb) return v; const t = unpack(await phRaw(v.link)); return t ? { ...t, id: v.id, link: v.link } : null; }; // ((beta 7.66, B8) a link read through
+  const dbPut = async (st, v) => { if (st === 'photos' && v && v.id != null && !(v.link && !v.clean && !v.thumb)) await phFree([v.id]); try { if (st === 'points' && v && S.pane && S.pane.hideWork && v.project === S.project) workBack(); } catch (e) { /* (before the settings are read: nothing to put back) */ } const p = await pack(v); return tx(st, 'readwrite', (s) => s.put(p)); }; // ((beta 7.53) a record saved in a project unticked in the Globe view: it is on the map again)
+  const dbDel = async (st, k) => { if (st === 'photos') await phFree([k]); return tx(st, 'readwrite', (s) => s.delete(k)); };
   const dbAll = async (st) => (await tx(st, 'readonly', (s) => s.getAll())).map(unpack);
   const dbKeys = (st) => tx(st, 'readonly', (s) => s.getAllKeys()); // v2.42.4
   const dbCount = (st, range) => tx(st, 'readonly', (s) => s.count(range));
   const dbClear = (st) => tx(st, 'readwrite', (s) => s.clear());
-  const dbDelMany = (st, keys) => tx(st, 'readwrite', (s) => { keys.forEach((k) => s.delete(k)); });
+  const dbDelMany = async (st, keys) => { if (st === 'photos') await phFree(keys); return tx(st, 'readwrite', (s) => { keys.forEach((k) => s.delete(k)); }); };
 
   /** Commit an element and its photos together. Prepare bytes before opening the transaction:
       awaiting image work inside IndexedDB would let the transaction close prematurely. */
@@ -437,6 +458,7 @@
       }
       packed.push(await withTimeout(pack(photo), 10000, 'The photo could not be read. Keep this screen open and tap Save again.'));
     }
+    await phFree(packed.map((x) => x.id)); // ((beta 7.66, B8.2) another task's link to a photo written over here keeps the photo as it was
     for (let attempt = 0; attempt < 2; attempt++) {
       const d = await idb();
       try {
@@ -907,6 +929,30 @@
   /** beta 3.5: a defect's photos at one stage (found, after, verify): the main one, then the others. */
   const defPh = (d, st) => { const m = st === 'after' ? d.afterPid : st === 'verify' ? d.verifyPid : d.pid, x = d[st === 'after' ? 'xafter' : st === 'verify' ? 'xverify' : 'xpids'] || [];
     return (m ? [{ pid: m, label: '' }] : []).concat(x.filter((y) => y && y.pid)); };
+  /** (beta 7.66, B8.2) Whether a stored photo is shown by a record other than exceptId, or is a link's photo: then it is never changed in place. */
+  const phShared = (pid, exceptId) => Object.values(S.phLinks || {}).includes(pid) || points.some((r) => r.id !== exceptId && allPids(r).includes(pid));
+  /** (beta 7.66, B6.2) The task a photo of the record open comes from, as its tag says ("As-Plan"): another task's record that keeps it; '' for its own. */
+  function phFromTask(pid) {
+    if (!ed || !pid) return '';
+    const r = points.find((q) => q.project !== ed.project && q.id !== ed.id && allPids(q).includes(pid)); if (!r) return '';
+    const PF = window.GeProjFold, T = PF && PF.TASK[PF.taskKind(pmeta(r.project))]; return T ? T[1] : '';
+  }
+  /** (B8.5) A task's photos, each once (a link counted as the photo it shows): its records', its CEF plans' and its splicing's. */
+  let phIdx = null, phIdxAt = 0;
+  function phOfTask(n) {
+    if (!phIdx || Date.now() - phIdxAt > 1500) { phIdx = new Map(); phIdxAt = Date.now(); for (const r of points) { let o = phIdx.get(r.project); if (!o) phIdx.set(r.project, (o = [])); o.push(...allPids(r)); } }
+    const L = S.phLinks || {}, o = new Set();
+    for (const pid of [...(phIdx.get(n) || []), ...(cefHooks.pids ? cefHooks.pids(n) : []), ...(splHooks.pids ? splHooks.pids(n) : [])]) o.add(L[pid] || pid);
+    return o;
+  }
+  /** (B8.5) The photos of tasks T: each kept once (its MB), and those two or more of them use (what keeping them once saves). */
+  async function phStats(T) {
+    const use = new Map(); for (const n of T) for (const x of phOfTask(n)) use.set(x, (use.get(x) || 0) + 1);
+    const sz = (v) => (v && v.__ab ? v.__ab.byteLength : v instanceof Blob ? v.size : 0);
+    let kept = 0, keptB = 0, re = 0, reB = 0;
+    for (const [pid, k] of use) { const raw = await tx('photos', 'readonly', (st) => st.get(pid)).catch(() => null); if (!raw || !(raw.clean || raw.thumb)) continue; const b = sz(raw.clean) + sz(raw.thumb); kept++; keptB += b; if (k > 1) { re++; reB += b * (k - 1); } }
+    return { kept, keptB, re, reB };
+  }
   /** Delete stored photos that no record (other than the excluded ones) still uses — PAT and FAT share photos. */
   async function deletePhotosIfUnused(pids, excludeIds) {
     const used = new Set();
@@ -12390,19 +12436,20 @@
     const total = 1 + X.length; $('phHeadT').textContent = `Photos · ${total} of ${Math.max(N, total)}`; $('phHeadS').textContent = total < N && !lock ? '' : '';
     const sel = (cur, onCh) => { const s0 = document.createElement('select'); s0.setAttribute('aria-label', 'Photo label'); const L = PHOTO_LABELS.includes(cur) ? PHOTO_LABELS : PHOTO_LABELS.concat(cur);
       s0.innerHTML = L.map((l) => `<option${l === cur ? ' selected' : ''}>${C.xmlEsc(l)}</option>`).join(''); s0.disabled = lock; s0.addEventListener('change', () => { onCh(s0.value); scheduleDraft(); }); return s0; };
-    const cell = (src, n, isMain, label, onCh, onX, onOpen) => {
+    const cell = (src, n, isMain, label, onCh, onX, onOpen, from) => {
       const c = document.createElement('div'); c.className = 'ph'; const w = document.createElement('div'); w.className = 'phwrap';
       const img = document.createElement('img'); img.alt = label || 'Photo'; if (typeof src === 'string') img.src = src; else src.then((u) => { img.src = u; });
       img.addEventListener('click', onOpen); w.appendChild(img);
       if (isMain) w.insertAdjacentHTML('beforeend', '<span class="phmain">MAIN</span>');
       w.insertAdjacentHTML('beforeend', `<span class="phno">${n}</span>`);
+      if (from) { const t = document.createElement('span'); t.className = 'phfrom'; t.textContent = from; t.title = `The ${from}’s photo, not copied: a change to it here makes a new photo of this task`; w.appendChild(t); } // ((beta 7.66, B6.2) the owner's point g: an earlier task's photo
       if (onX && !lock) { const x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', `Remove photo ${n}`); x.addEventListener('click', onX); w.appendChild(x); }
       c.append(w, sel(label, onCh)); return c;
     };
-    box.appendChild(cell($('edPhoto').src, 1, true, ed.mainLabel || 'Overview', (v) => { ed.mainLabel = v; }, X.length ? () => guard(() => svMakeMain(0, true), 'Not removed') : null, () => $('edPhoto').click()));
+    box.appendChild(cell($('edPhoto').src, 1, true, ed.mainLabel || 'Overview', (v) => { ed.mainLabel = v; }, X.length ? () => guard(() => svMakeMain(0, true), 'Not removed') : null, () => $('edPhoto').click(), !ed.newBlob && S.phLinks && S.phLinks[ed.id] ? phFromTask(S.phLinks[ed.id]) : ''));
     X.forEach((p, i) => {
       const c = cell(thumbUrl(p.pid), i + 2, false, p.label, (v) => { p.label = v; }, () => { X.splice(i, 1); const nw = ed.pending[p.pid] && !p.marks && !(ed.phMk && ed.phMk[p.pid]); delete ed.pending[p.pid]; if (!nw) ed.removed.push(p.pid); if (p.origPid) ed.removed.push(p.origPid); if (ed.phMk) delete ed.phMk[p.pid]; renderSvPhotos(); renderBoxInfo(); scheduleDraft(); }, // ((beta 7.16, Photo marks) and its unmarked one)
-        () => guard(() => svPhotoView(p.pid), 'Photo not opened')); // ((beta 7.16, Photo marks) the owner: "multiple images cannot draw on other photos inside": each photo opens with its marks, as the main one)
+        () => guard(() => svPhotoView(p.pid), 'Photo not opened'), ed.pending[p.pid] ? '' : phFromTask(p.pid)); // ((beta 7.16, Photo marks) the owner: "multiple images cannot draw on other photos inside": each photo opens with its marks, as the main one)
       if (!lock) { const mk = document.createElement('button'); mk.type = 'button'; mk.className = 'btn sm phmk'; mk.textContent = 'Make main'; mk.addEventListener('click', () => guard(() => svMakeMain(i), 'Not changed')); c.appendChild(mk); }
       box.appendChild(c);
     });
@@ -13353,7 +13400,13 @@
       const k = ed.phMk[X.pid] || (ed.phMk[X.pid] = { base: null, baseNew: false, dropOrig: false }), kept = !!(X.origPid && !k.dropOrig);
       if (marks.length && !k.base) { k.base = b.base; k.baseNew = !kept; }
       if (!marks.length && kept) k.dropOrig = true; else if (marks.length && k.dropOrig && X.origPid && !k.baseNew) k.dropOrig = false; // (marks again in the same edit: its unmarked copy, still stored, kept after all)
-      if (marks.length) X.marks = marks; else delete X.marks; ed.pending[X.pid] = blob; prepImages(blob);
+      if (marks.length) X.marks = marks; else delete X.marks;
+      if (!ed.pending[X.pid] && phShared(X.pid, ed.id)) { // ((beta 7.66, B8.2) copy on write: a photo another record shows too (an As-Built's from its As-Plan) stays as it was; the marked one is a new photo
+        const old = X.pid, npid = uid(); X.pid = npid; ed.phMk[npid] = k; delete ed.phMk[old];
+        if (marks.length && !kept && k.baseNew) { X.origPid = old; k.baseNew = false; k.dropOrig = false; } // (its first marks: the photo it was is its unmarked one, not copied)
+        else ed.removed.push(old); // (let go at Save when nothing else shows it)
+      }
+      ed.pending[X.pid] = blob; prepImages(blob);
       LOG.info('photo.marks', { n: marks.length, photo: (ed.photos || []).indexOf(X) + 2, models: marks.filter((m) => (isModel(m) && m.k !== 'pole') || DRAWN.has(m.k)).map((m) => m.k) });
       busy(false); await closeSheet(); renderSvPhotos(); renderBoxInfo(); scheduleDraft();
       const at = (ed.photos || []).indexOf(X) + 2;
@@ -13363,6 +13416,7 @@
     if (ed.mode === 'edit' && !ed.newBlob) ed.keepQ = true; // the stored photo, only marked: its camera check stays
     const stored = !!(ed.origPid && !ed.dropOrig);
     if (marks.length && !ed.base) { ed.base = b.base; ed.baseNew = !stored; } // the unmarked photo is kept with the record
+    if (marks.length && ed.baseNew && !ed.newBlob && !stored && S.phLinks && S.phLinks[ed.id]) { ed.origPid = S.phLinks[ed.id]; ed.baseNew = false; ed.dropOrig = false; } // ((beta 7.66, B8) its photo a link (an As-Built's, from its As-Plan): the photo linked to is its unmarked one, not copied
     if (!marks.length && stored) ed.dropOrig = true; else if (marks.length && ed.dropOrig && ed.origPid && !ed.baseNew) ed.dropOrig = false; // ((beta 7.16, Photo marks) marks taken off, then drawn again in the same edit: the unmarked photo, still stored, kept (it was let go at Save))
     ed.marks = marks; ed.newBlob = blob; prepImages(blob); showEdPhoto(blob);
     const poles = marks.filter((m) => m.k === 'pole').length;
@@ -15400,6 +15454,7 @@
     $('curName').textContent = S.project ? projShown(S.project) : ''; $('curName').title = S.project || ''; // ((beta 7.66, B4.3))
     { const ct = $('curTools'); ct.replaceWith(Object.assign(projTools(S.project, false), { id: 'curTools' })); $('curTools').hidden = !S.project; }
     $('curSub').textContent = [projSummary(S.project), m.site && m.site !== S.project ? m.site : '', m.contractor || ''].filter(Boolean).join(' · ');
+    { const t = S.project && pfAutoOn() && PF.folderOf(pfList(), S.meta || {}, S.project) ? pfPhotoLine(S.project) : ''; $('curPh').textContent = t; $('curPh').hidden = !t; } // ((beta 7.66, B8.5)
     { const L = S.project ? taskInfo(S.project).last : ''; $('curLast').textContent = L ? `Last edit ${fmtTime(L)}` : ''; $('curLast').hidden = !L; } // v2.41
     { const st = $('tmState'); st.textContent = m.completedAt ? `${patClosed() ? '🔒 ' : '✓ '}Completed ${dateOnly(m.completedAt)}${m.noDefects ? ' · no defects, FAT done' : ''}` : nrec ? 'In progress' : 'Not started'; st.className = `tmstate${m.completedAt ? ' done' : nrec ? ' wip' : ''}`; }
     { const W = S.project ? workflowModel() : null, done = W ? W.steps.filter((x) => x.done).length : 0, all = W ? W.steps.length : 0;
@@ -15571,6 +15626,13 @@
     return allProjects().filter((n) => ids.has(PF.folderOf(L, S.meta || {}, n))).sort((a, b) => PF.ORDER.indexOf(PF.taskKind(pmeta(b))) - PF.ORDER.indexOf(PF.taskKind(pmeta(a))) || b.localeCompare(a));
   }
   /** A task's label on its row inside a project folder: "As-Built 2" (its own name when it has no inner name, or when two would read the same). */
+  /** (B8.5) A task's row in its project folder: its photos, and how many it shares with each other task of the folder. */
+  function pfPhotoLine(name) {
+    const mine = phOfTask(name); if (!mine.size) return '';
+    const fid = PF.folderOf(pfList(), S.meta || {}, name), sh = [];
+    if (fid) for (const n of pfTasksIn(fid)) { if (n === name) continue; const o = phOfTask(n); let k = 0; for (const x of mine) if (o.has(x)) k++; if (k) sh.push(`${k} with ${pfTaskLabel(n, true)}`); }
+    return `${pfPl(mine.size, 'photo')}${sh.length ? ` · shared: ${sh.join(', ')}` : ''}`;
+  }
   function pfTaskLabel(n, inProj) {
     if (!inProj) return n;
     const kind = PF.taskKind(pmeta(n)), o = PF.innerOf(n, kind); return o ? PF.taskLabel(kind, o.n) : n;
@@ -15580,10 +15642,10 @@
     const f = pfAutoF(id); if (!f) return;
     const T = pfTasksIn(id), n0 = T[0] || '', d = n0 ? siteDetailsOf(n0) : {}, m0 = n0 ? pmeta(n0) : {};
     const terr = (pfList().find((x) => x.id === f.parent && x.auto === 'terr') || {}).key || (n0 ? ppTerr(n0) : '');
-    const Ts = new Set(T), photos = new Set(points.filter((p) => Ts.has(p.project)).flatMap(allPids)).size; // (each photo once: B8's tasks share them)
-    const rows = [['Territory', terr || '—'], ['Project Name', d.proj], ['Serial Number', d.serial], ['PLA ID', d.pla], ['Site name', d.site], ['Sheet ID', m0.taskId], ['Tasks', T.map((n) => pfTaskLabel(n, true)).join(', ') || '—'], ['Photos', String(photos)]];
-    const box = $('pfInfoRows'); box.innerHTML = '';
-    for (const [k, v] of rows) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v || '—'; box.append(dt, dd); }
+    const rows = [['Territory', terr || '—'], ['Project Name', d.proj], ['Serial Number', d.serial], ['PLA ID', d.pla], ['Site name', d.site], ['Sheet ID', m0.taskId], ['Tasks', T.map((n) => pfTaskLabel(n, true)).join(', ') || '—'], ['Photos', 'Counting…']];
+    const box = $('pfInfoRows'); box.innerHTML = ''; let phDd = null;
+    for (const [k, v] of rows) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v || '—'; box.append(dt, dd); if (k === 'Photos') { phDd = dd; dd.id = 'pfInfoPh'; } }
+    phStats(T).then((P) => { if (phDd && phDd.isConnected) phDd.textContent = `${P.kept} kept once, ${fmtMB(P.keptB)}${P.re ? `; ${P.re} reused between tasks saves ${fmtMB(P.reB)}` : ''}`; }, () => { if (phDd) phDd.textContent = '—'; }); // ((B8.5) each photo once: the tasks share them
     $('pfInfoT').textContent = f.name; $('pfInfo').hidden = false; $('pfInfoX').focus({ preventScroll: true });
     LOG.info('pfold.info', { tasks: T.length });
   }
@@ -16076,10 +16138,11 @@
       const ti = document.createElement('span'); ti.className = 'ti';
       const tn = document.createElement('span'); tn.className = 'tn'; tn.textContent = pfTaskLabel(name, inProj); if (inProj) { b.title = name; b.classList.add('pf-task'); }
       const ts = document.createElement('span'); ts.className = 'ts'; ts.textContent = [projSummary(name), m.site && m.site !== name ? m.site : ''].filter(Boolean).join(' · ');
+      const phL = inProj ? pfPhotoLine(name) : '', tq = phL ? document.createElement('span') : null; if (tq) { tq.className = 'ts pf-ph'; tq.textContent = phL; } // ((beta 7.66, B8.5) its photos, and those it shares with which task
       const tp = document.createElement('span'); tp.className = 'tp';
       const bar = document.createElement('span'); bar.className = 'bar'; const fill = document.createElement('i'); fill.style.width = t.all ? `${Math.round((t.done / t.all) * 100)}%` : '0'; bar.appendChild(fill);
       const tx = document.createElement('span'); tx.textContent = t.completed ? `${patClosed(name) ? '🔒 ' : '✓ '}Completed ${dateOnly(m.completedAt)}${m.noDefects ? ' · no defects, FAT done' : ''}` : !t.n ? 'Not started' : t.next ? `Next: ${t.next}` : `${t.done} of ${t.all} steps`;
-      tp.append(bar, tx); ti.append(tn, ts, tp); b.append(badge, ti);
+      tp.append(bar, tx); ti.append(tn, ts, ...(tq ? [tq] : []), tp); b.append(badge, ti);
       if (t.last) { const tl = document.createElement('span'); tl.className = 'tl'; tl.textContent = `Last edit ${fmtTime(t.last)}`; ti.insertBefore(tl, tp); } // v2.41
       if (m.sample) { const sb = document.createElement('span'); sb.className = 'badge sample'; sb.textContent = 'SAMPLE'; ti.prepend(sb); }
       b.addEventListener('click', () => openTask(name));
@@ -21241,9 +21304,10 @@
     if (ok && f) f._unsealedOk = true;
     return !!ok;
   }
-  async function importPhotos(z, pre, recs) {
-    const pids = [...new Set(recs.flatMap(allPids))];
+  async function importPhotos(z, pre, recs, have) {
+    const pids = [...new Set(recs.flatMap(allPids))], had = have ? new Set((await dbKeys('photos')).map(String)) : null; // ((beta 7.66, B8.1) have: the photos of this phone: one copy each, by its id
     for (let i = 0; i < pids.length; i++) {
+      if (had && had.has(String(pids[i]))) continue;
       busy(`Copying photos ${i + 1} / ${pids.length}`, i / pids.length);
       const clean = await z.get(`${pre}photos/${pids[i]}.jpg`), thumb = await z.get(`${pre}thumbs/${pids[i]}.jpg`);
       if (clean || thumb) await dbPut('photos', { id: pids[i], clean: clean && new Blob([clean], { type: 'image/jpeg' }), thumb: thumb && new Blob([thumb], { type: 'image/jpeg' }) });
@@ -21252,7 +21316,7 @@
   const STAGE_FROM = { Cleanup: ['PAT', 'Cleanup'], FAT: ['PAT', 'Cleanup', 'FAT'] };
   const STAGE_NAME = { PAT: 'PAT', Cleanup: 'defect cleanup', FAT: 'FAT', survey: 'survey' };
   /** Starts a defect cleanup or a FAT from a PAT / cleanup KMZ (or an older PAT ZIP) made on another phone. */
-  async function importStageFile(f, stage, extraMeta, wantName) {
+  async function importStageFile(f, stage, extraMeta, wantName, opt) { // ((beta 7.66, B7.2) opt.fromProject: the PAT or cleanup of this phone (Add a task): its photos are this phone's already, used by their ids
     busy('Reading file…');
     const rp = await readPackage(await zipReader(f)), { meta, pre, z } = rp;
     if (!(await unsealedOk(f, rp))) { busy(false); return null; }
@@ -21265,7 +21329,7 @@
     const pat = fm.fromPat || meta.project || 'PAT', base = wantName || `${pat} – ${stage}`;
     let name = base, k = 2;
     while (allProjects().includes(name)) name = `${base} (${k++})`;
-    await importPhotos(z, pre, meta.points);
+    await importPhotos(z, pre, meta.points, !!(opt && opt.fromProject));
     const now = new Date().toISOString();
     const copies = meta.points.map((r) => ({ ...r, id: uid(), project: name, updated: now, patId: r.patId || r.id }));
     busy('Saving…');
@@ -21274,7 +21338,7 @@
     const extra = Object.fromEntries(Object.entries(extraMeta || {}).filter(([, v]) => v !== '' && v != null));
     S.meta = S.meta || {};
     // v2.23: started straight from the file: the same site row of the online sheet (its task ID) is kept
-    S.meta[name] = { ...rest, ...(!extraMeta && taskId ? { taskId } : {}), mode: 'acceptance', stage, fromPat: pat, fromStage: from, fromFile: f.name || '', vendorRep: (S.user && S.user.name) || rest.vendorRep || '', date: todayIso(), ...extra };
+    S.meta[name] = { ...rest, ...(!extraMeta && taskId ? { taskId } : {}), mode: 'acceptance', stage, fromPat: pat, fromStage: from, ...(opt && opt.fromProject ? { fromProject: opt.fromProject } : { fromFile: f.name || '' }), vendorRep: (S.user && S.user.name) || rest.vendorRep || '', date: todayIso(), ...extra };
     S.projects.push(name); S.project = name; persist();
     renderPoles(); fitProject(); busy(false);
     const open = copies.reduce((t, r) => t + openCount(r), 0), toCheck = copies.reduce((t, r) => t + counting(r).filter((d) => defStatusOf(d) === 'Rectified').length, 0);
@@ -24648,8 +24712,9 @@
      Until then an As-Built read its As-Plan only as a reference KMZ (planFor): nothing of the As-Plan's work was copied. A new As-Built can
      now start from an As-Plan on this phone (New project › START FROM THIS AS-PLAN; none chosen: as before). Its starting answers, which the
      team changes as found on site:
-     - the records, each with a new id (fromPlan: the As-Plan record's id), its IDs, element, kind, sizes and remarks; not its photos, marks or
-       GPS (the As-Built's own are taken on site); Proposed becomes New (an As-Built's statuses are New and Existing);
+     - the records, each with a new id (fromPlan: the As-Plan record's id), its IDs, element, kind, sizes and remarks; its photos and their
+       marks, by their ids ((beta 7.66, B6.2) not copied: its own photo, kept under its id, a link to the As-Plan record's (phLinkPut); a photo
+       changed on the As-Built is a new photo of it); not its GPS (taken on site); Proposed becomes New (an As-Built's statuses are New and Existing);
      - the route and its cables (RUNs): spans, size, fibers per buffer, cable ID, with their own ids (fid), on the new record ids.
      Every id of a copied record is swapped wherever the copy names it (asbSwap): as a whole text, or as a whole run of 6 or more letters and
      digits inside one (a span "a|b", a piece "<fid>~<a>~<b>"). meta.fromPlan: { name: the As-Plan's, at, records }. The As-Plan is read, never
@@ -24677,12 +24742,16 @@
     if (!asbPlans().includes(from)) throw new Error(`“${from}” is not an As-Plan on this phone`);
     const src = points.filter((p) => p.project === from), map = new Map(), now = new Date().toISOString(), by = byLine();
     src.forEach((p, i) => map.set(String(p.id), `${uid()}${i.toString(36)}`));
-    const ph = new Map(); cefPids(from).forEach((pid, i) => { if (!ph.has(pid)) ph.set(pid, `cefp${uid()}${i.toString(36)}`); }); ph.forEach((v, k) => map.set(k, v)); // (the CEF plans' photos: copies of their own)
+    const ph = new Map(); // ((beta 7.66, B6.2 / B8.1) the CEF plans' photos: the As-Plan's, by their ids (no copies; a photo changed in either is a new photo of that one)
     const m0 = JSON.parse(JSON.stringify(pmeta(from))), meta = {};
     ASB_KEYS.forEach((k) => { if (m0[k] != null) meta[k] = asbSwap(m0[k], map); });
     if (meta.links) meta.linksAt = now;
-    const recs = src.map((p) => { const r = asbSwap(JSON.parse(JSON.stringify(p)), map);
-      Object.assign(r, { id: map.get(String(p.id)), project: name, fromPlan: String(p.id), created: now, takenAt: now, updated: now, by, photos: [], marks: [], boxes: 0, poleModel: false, models: [], gpsLat: null, gpsLon: null, accuracy: null, alt: null, adjusted: true });
+    const links = []; // ((beta 7.66, B6.2, MarkT 19 Dec) each record starts with the As-Plan record's photos, by their ids: its own photo (kept under the record's id) a link to the As-Plan's
+    const recs = src.map((p) => { const r = asbSwap(JSON.parse(JSON.stringify(p)), map), id = map.get(String(p.id));
+      Object.assign(r, { id, project: name, fromPlan: String(p.id), created: now, takenAt: now, updated: now, by, gpsLat: null, gpsLon: null, accuracy: null, alt: null, adjusted: true });
+      if (Array.isArray(p.photos)) r.photos = JSON.parse(JSON.stringify(p.photos)).map((x) => (x && String(x.pid) === String(p.id) ? { ...x, pid: id } : x)); else delete r.photos; // (the other photos and their unmarked ones: the same ids)
+      if (p.origPid) r.origPid = p.origPid; else delete r.origPid; // (its unmarked photo: the As-Plan's)
+      links.push([id, String(p.id)]);
       if (r.status === 'Proposed') r.status = 'New';
       return r; });
     const odf = {}; recs.forEach((r) => { if (elemOf(r) === 'ODF') odf[r.id] = asbOdfOf(r); }); // ((beta 7.62, L2) each ODF record as it came from the As-Plan (asbOnSite)
@@ -24700,18 +24769,19 @@
       ids.forEach((id) => { const r = by.get(id); if (r) names[id] = String(recName(r) || r.poleId || '').slice(0, 60); });
       meta.fromPlan.A = JSON.parse(JSON.stringify(sa)); meta.fromPlan.names = names;
     }
-    return { recs, meta, map, ph };
+    return { recs, meta, map, ph, links };
   }
   /** Puts it on this phone, in the new project. */
   async function asbPut(name, AS) {
     let nPh = 0; for (const [a, b] of AS.ph || []) { const x = await dbGet('photos', a).catch(() => null); if (x) { await dbPut('photos', { ...x, id: b }); nPh++; } }
+    for (const [a, b] of AS.links || []) if (await phLinkPut(a, b).catch(() => false)) nPh++; // ((beta 7.66, B8) its records' own photos: links to the As-Plan's
     for (const r of AS.recs) { await dbPut('points', r); points.push(r); }
     S.meta[name] = { ...pmeta(name), ...AS.meta }; persist();
     LOG.info('asb.start', { records: AS.recs.length, runs: (AS.meta.fibers || []).length, spans: (AS.meta.links || []).length, cef: ((AS.meta.cef || {}).plans || []).length, photos: nPh, spl: !!(AS.meta.splice2 || AS.meta.splice) });
   }
   /** (beta 7.62, the owner's leftover list, L6) The As-Plan from as its own G-eSAA KMZ export gives it (its pins with their data, its route and
       cables; no photos), read back as a reference KMZ is (parseKml): geo. Read only: S.project is from only while the KML is written, with no wait. */
-  function asbRefGeo(from) {
+  function asbRefGeo(from, lab) {
     const was = S.project; let kml;
     try {
       S.project = from;
@@ -24719,23 +24789,23 @@
       const rows = pts.map((p0) => { const p = fb(p0) === p0.boq ? p0 : { ...p0, boq: fb(p0) }, r = { ...p, element: elemOf(p), statusLabel: svStatusLabel(p.status), detailsText: detailsText(p.details), boqText: boqText(p) };
         if (isJn(p)) { const A = jnAtt(p).filter((q) => pts.includes(q)); r.attIds = A.map((q) => q.poleId || '(no ID)').join('; '); r.attPts = A.map((q) => ({ lat: q.lat, lon: q.lon, poleId: q.poleId || '' })); }
         return r; });
-      kml = C.buildKml(rows, { project: `${from} · As-plan`, photoIcons: false, spans: routeModel().spans, fibers: kmzFibers(), ...(xcList(from).length ? { excab: xcKml() } : {}), stamped: false, exportedBy: exporterLine() });
+      kml = C.buildKml(rows, { project: `${from} · ${lab || 'As-plan'}`, photoIcons: false, spans: routeModel().spans, fibers: kmzFibers(), ...(xcList(from).length ? { excab: xcKml() } : {}), stamped: false, exportedBy: exporterLine() });
     } finally { S.project = was; try { routeModel(); } catch (e) { /* (the project's own, at its next drawing) */ } }
     return parseKml(kml);
   }
   /** The new As-Built name's reference: its As-Plan from (asbRefGeo), kept as a KMZ loaded by hand is (packs and S.refs, named "<from> (As-Plan)")
       and sent to the team the same way (tmHooks.refAdded; the owner, 18 Dec). A KMZ loaded by hand later replaces it, as any reference. */
-  async function asbRefPut(name, from) {
-    const geo = asbRefGeo(from), pr = planRecsOf(geo);
+  async function asbRefPut(name, from, lab) { // ((beta 7.66, B9, MarkT 19 Dec) lab 'As-Built': a PAT's reference, its project's As-Built (view only)
+    const geo = asbRefGeo(from, lab), pr = planRecsOf(geo);
     const n = { pins: geo.points.length, lines: geo.lines.length, areas: geo.polys.length, km: +(geo.lines.reduce((t, l) => t + lineLen(l.c), 0) / 1000).toFixed(2), plan: pr.length, sized: pr.filter((r) => Object.keys(r.boq).length).length };
-    if (!n.plan) throw new Error('no element of the As-Plan in it');
+    if (!n.plan) throw new Error(`no element of the ${lab || 'As-Plan'} in it`);
     const old = refInfo(name), id = uid();
     await dbPut('packs', { k: refKey(id), geo });
     if (old) await dbDel('packs', refKey(old.id)).catch(() => {});
-    S.refs = { ...(S.refs || {}), [name]: { id, name: `${from} (As-Plan)`.slice(0, 120), at: new Date().toISOString(), n } }; S.refHidden = { ...(S.refHidden || {}), [name]: false }; persist();
+    S.refs = { ...(S.refs || {}), [name]: { id, name: `${from} (${lab || 'As-Plan'})`.slice(0, 120), at: new Date().toISOString(), n, ...(lab ? { of: lab } : {}) } }; S.refHidden = { ...(S.refHidden || {}), [name]: false }; persist();
     if (refFor === name) refGeo = geo;
     LOG.info('asb.ref', n);
-    if (tmHooks.refAdded) tmHooks.refAdded(name).catch((e) => { busy(false); toast(`The As-Plan's reference is made, but not sent: ${e.message || e}`, 6000); });
+    if (tmHooks.refAdded) tmHooks.refAdded(name).catch((e) => { busy(false); toast(`The ${lab || 'As-Plan'}'s reference is made, but not sent: ${e.message || e}`, 6000); });
   }
   function npReset() {
     ['npName', 'npNotes', 'npLoc', 'npGlobe', 'npSiteQ', 'npFromPlan'].forEach((id) => { $(id).value = ''; }); // ((beta 7.61, H) Start from this As-Plan: no)
@@ -24831,13 +24901,168 @@
     if (AS) await asbPut(name, AS);
     S.project = name; persist(); renderPoles(); queueProgress(name, ['surveyStart']); // the survey start date goes to the online sheet
     let refBad = ''; if (AS) { try { await asbRefPut(name, from); drawRef(false).catch(() => {}); } catch (e) { refBad = ' The As-Plan\'s reference could not be made: load its KMZ by hand.'; LOG.warn('asb.ref.fail', errInfo(e)); } } // ((beta 7.62, L6) its reference from the As-Plan (a KMZ chosen here replaces it below)
+    const patAb = k === 'PAT' ? npSame().filter((n) => n !== name && window.GeProjFold.taskKind(pmeta(n)) === 'As-built' && points.some((p) => p.project === n)).sort((a, b) => atAge(b).localeCompare(atAge(a)))[0] || '' : ''; // ((beta 7.66, B9, MarkT 19 Dec) a PAT of a project with an As-Built: that As-Built its reference (view only)
+    if (patAb && !f) refBad = await patRefPut(name, patAb);
     npFile = null; npSite = null; await closeAll();
     const label = `${PURPOSE_LABEL[k === 'survey' ? purpose : k]} “${projShown(name)}” created`; // ((beta 7.66, B4.3) "<site name> · <task>" for an inner name
     if (f) { try { await loadRefFile(f); } catch (e) { busy(false); LOG.warn('ref.fail', errInfo(e)); toast(`${label}. The KMZ could not be read: ${e.message || e}`, 7000); } }
-    else { fitProject(); toast(AS ? `${label}, started from the As-Plan “${from}”.${refBad || ' Its reference is the As-Plan.'}` : label, AS ? (refBad ? 9000 : 5000) : 3000); }
+    else { fitProject(); toast(AS ? `${label}, started from the As-Plan “${from}”.${refBad || ' Its reference is the As-Plan.'}` : patAb ? `${label}.${refBad || ` Its reference is the As-Built “${projShown(patAb)}” (view only).`}` : label, AS || patAb ? (refBad ? 9000 : 5000) : 3000); }
     if (k === 'survey' && tmHooks.created) await tmHooks.created(name); // v2.43 beta 2: Assign to → sent to the field partners
     if (k === 'survey' && purpose === 'CEF-plan' && cefHooks.open) cefHooks.open(name); // v2.44: a new CEF-Plan project opens its plan
   }, 'Project not created'));
+
+  /* ---- (beta 7.66, B7, MarkT 19 Dec) Add a task: the next task of a project folder (its ⋯, a right-click, a task's next-task item), made in that
+     folder with the project's territory, details and inner name. From: the earlier task of this project it starts from (an As-Built from an
+     As-Plan, by the As-Plan's records and photos; Defects from a completed PAT and FAT from a completed cleanup, as their files do: importStageFile).
+     Who does it (a survey, for a coordinator with field partners): Me, or a field partner (Add and send: made and sent in one step). ---- */
+  const AT_KINDS = ['As-built', 'PAT', 'Cleanup', 'FAT', 'Audit', 'CEF-plan', 'As-plan'];
+  const AT_SURVEY = new Set(['As-built', 'Audit', 'CEF-plan', 'As-plan']);
+  const AT_FROM = { 'As-built': 'As-plan', Cleanup: 'PAT', FAT: 'Cleanup' };
+  let atS = null; // { fid, kind, from, who, err }
+  const atAge = (n) => pmeta(n).completedAt || points.reduce((t, p) => (p.project === n && String(p.updated || '') > t ? String(p.updated) : t), '') || '';
+  /** The tasks of folder fid a new task of kind can start from, the newest first: [{ n, ok, why }] (why: what keeps it from being chosen). */
+  function atFroms(fid, kind) {
+    const fk = AT_FROM[kind]; if (!fk) return [];
+    return pfTasksIn(fid).filter((n) => PF.taskKind(pmeta(n)) === fk).sort((a, b) => atAge(b).localeCompare(atAge(a)) || b.localeCompare(a)).map((n) => {
+      const m = pmeta(n), recs = points.some((p) => p.project === n);
+      const why = kind === 'As-built' ? (isAcc(n) || !recs ? 'no records' : '') : !m.completedAt ? 'not completed' : kind === 'Cleanup' && m.noDefects ? 'no defects' : '';
+      return { n, ok: !why, why };
+    });
+  }
+  const atWhoOn = (kind) => AT_SURVEY.has(kind) && mbxOn() && tmRole() === 'Coordinator' && tmPartners().length > 0;
+  /** The As-Built a PAT of folder fid takes as its reference (view only): the newest with records. */
+  const atBuiltOf = (fid) => pfTasksIn(fid).filter((n) => PF.taskKind(pmeta(n)) === 'As-built' && points.some((p) => p.project === n)).sort((a, b) => atAge(b).localeCompare(atAge(a)))[0] || '';
+  function atRender() {
+    const A = atS; if (!A) return;
+    const f = pfList().find((x) => x.id === A.fid) || {};
+    $('addTaskFold').textContent = f.name || '';
+    const tiles = $('addTaskTiles'); tiles.innerHTML = '';
+    for (const k of AT_KINDS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k; b.setAttribute('aria-pressed', String(A.kind === k)); b.innerHTML = `<b></b>`; b.firstChild.textContent = PF.TASK[k][1]; tiles.appendChild(b); }
+    $('addTaskKErr').hidden = A.err !== 'kind';
+    const F = A.kind ? atFroms(A.fid, A.kind) : [], fk = AT_FROM[A.kind], fb = $('addTaskFromBox'), box = $('addTaskFrom'); box.innerHTML = '';
+    fb.hidden = !fk;
+    if (fk) {
+      $('addTaskFT').textContent = `From ${PF.TASK[fk][1]}`;
+      for (const x of F) { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip small'; b.dataset.v = x.n; b.disabled = !x.ok; b.setAttribute('aria-pressed', String(A.from === x.n)); b.textContent = `${pfTaskLabel(x.n, true)}${x.ok ? '' : ` (${x.why})`}`; box.appendChild(b); }
+      if (A.kind === 'As-built') { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip small'; b.dataset.v = ''; b.setAttribute('aria-pressed', String(!A.from)); b.textContent = 'Start empty'; box.appendChild(b); }
+      const okN = F.filter((x) => x.ok).length, fromL = PF.TASK[fk][1];
+      $('addTaskFromHint').textContent = !F.length ? `No ${fromL} in this project${A.kind === 'As-built' ? ': it starts empty.' : ': start it from the file you were sent (New project).'}`
+        : !okN && A.kind !== 'As-built' ? `The ${A.kind === 'Cleanup' ? 'PAT' : 'defect cleanup'} must be completed first.`
+        : A.kind === 'As-built' && A.from ? 'Starts with the As-Plan’s records, route and cables. Its photos are used as they are, not copied: replace or add photos, or add new pins.'
+        : A.kind === 'Cleanup' && A.from ? 'Uses the PAT’s defects and photos, not copied. You add a photo of each fix.'
+        : A.kind === 'FAT' && A.from ? 'Uses the cleanup’s fixes and photos, not copied. You check each one.' : '';
+      $('addTaskFErr').hidden = A.err !== 'from'; $('addTaskFErr').textContent = 'Choose what it starts from.';
+    }
+    const ab = A.kind === 'PAT' ? atBuiltOf(A.fid) : '';
+    $('addTaskHint').hidden = A.kind !== 'PAT';
+    $('addTaskHint').textContent = A.kind !== 'PAT' ? '' : `Starts empty: only the defects you find, with their photos.${ab ? ` Its reference on the map is the As-Built “${pfTaskLabel(ab, true)}” (view only).` : ''} The defects go on to the defect cleanup, then the FAT.`;
+    const wb = $('addTaskWhoBox'), on = atWhoOn(A.kind); wb.hidden = !on; if (!on) A.who = '';
+    const wbox = $('addTaskWho'); wbox.innerHTML = '';
+    if (on) { const chip = (v, t) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip small'; b.dataset.v = v; b.textContent = t; b.setAttribute('aria-pressed', String((A.who || '') === v)); wbox.appendChild(b); }; chip('', 'Me'); tmPartners().forEach((m) => chip(m.email, m.name || m.email)); }
+    $('addTaskGo').textContent = A.who ? 'Add and send' : 'Add';
+  }
+  /** Opens Add a task on folder fid; pre: { kind, from, who: true (the first field partner) or an email }. */
+  function atOpen(fid, pre) {
+    pfMenuClose(); ppMenuClose(); pfInfoClose();
+    const f = pfList().find((x) => x.id === fid); if (!f || !pfTasksIn(fid).length) { openNewProject(); return null; }
+    const o = pre || {}, kind = AT_KINDS.includes(o.kind) ? o.kind : '';
+    atS = { fid, kind, from: '', who: '', err: '' };
+    if (kind) { const F = atFroms(fid, kind); atS.from = o.from && F.some((x) => x.n === o.from && x.ok) ? o.from : ((F.find((x) => x.ok) || {}).n || ''); }
+    if (o.who && atWhoOn(kind)) atS.who = o.who === true ? (tmPartners()[0] || {}).email || '' : tmPartners().some((m) => m.email === o.who) ? o.who : '';
+    atRender(); $('addTask').hidden = false; $('addTaskScrim').hidden = false;
+    const t = $('addTaskTiles').querySelector('[aria-pressed="true"]') || $('addTaskTiles').querySelector('button'); if (t) t.focus({ preventScroll: true });
+    LOG.info('pfold.add.open', { kind: kind || '', pre: !!o.kind });
+    return atS;
+  }
+  function atClose() { if ($('addTask').hidden) return false; $('addTask').hidden = true; $('addTaskScrim').hidden = true; atS = null; return true; }
+  /** The project's details a new task of folder fid takes: those of its newest task, and the folder's territory. */
+  function atDetails(fid) {
+    const T = pfTasksIn(fid), m0 = T.length ? pmeta(T[0]) : {}, sm = {};
+    for (const k of ['taskId', 'siteLink', 'siteExtra', 'globeRep', 'siteName', 'plaId', 'serial', 'territory', 'siteFields', 'site', 'contractor']) if (m0[k] != null && m0[k] !== '') sm[k] = JSON.parse(JSON.stringify(m0[k]));
+    const f = pfList().find((x) => x.id === fid) || {}, terr = (pfList().find((x) => x.id === f.parent && x.auto === 'terr') || {}).key; if (terr) sm.territory = terr;
+    return sm;
+  }
+  /** Files task name into folder fid (and the app does not move it: a task put somewhere stays there). */
+  function atFile(name, fid) {
+    S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), folder: fid };
+    if (S.pfAuto && S.pfAuto.on) { S.pfAuto.seen = { ...(S.pfAuto.seen || {}), [name]: 1 }; }
+    persist();
+  }
+  /** (B7.2) Defects or a FAT started from the PAT or cleanup from of this phone: the same as opening it shared as a file (importStageFile, its checks
+      and results), its photos used by their ids. */
+  async function stageFromProject(from, stage, sm, name) {
+    const files = await projectFiles(from, 'polecam/'), blob = new Blob(C.makeZipParts(files), { type: 'application/zip' });
+    return importStageFile(blob, stage, sm, name, { fromProject: from });
+  }
+  /** The PAT name's reference: the As-Built ab of its project (view only; no record copied). */
+  async function patRefPut(name, ab) {
+    if (!ab) return '';
+    try { await asbRefPut(name, ab, 'As-Built'); drawRef(false).catch(() => {}); return ''; } catch (e) { LOG.warn('pat.ref.fail', errInfo(e)); return ' The As-Built\u2019s reference could not be made: load its KMZ by hand.'; }
+  }
+  async function atAdd() {
+    const A = atS; if (!A) return;
+    if (!A.kind) { A.err = 'kind'; atRender(); return; }
+    const kind = A.kind, F = atFroms(A.fid, kind), from = AT_FROM[kind] && F.some((x) => x.n === A.from && x.ok) ? A.from : '';
+    if ((kind === 'Cleanup' || kind === 'FAT') && !from) { A.err = 'from'; atRender(); return; }
+    if (kind === 'CEF-plan' && !permGate('cef', 'new project')) return;
+    const who = A.who && atWhoOn(kind) ? A.who : '';
+    if (who) { // (Add and send: today's checks first; nothing is made when one says no)
+      if (!permOk('kmz')) { toast(`Not added: ${permAsk('kmz')} (the team mailbox).`, 7000); LOG.info('perm.refused', { k: 'kmz', how: 'addtask' }); return; }
+      if (navigator.onLine === false) { toast('No internet: Add and send needs signal. Add it for yourself, or try again with signal.', 7000); return; }
+      if (!tmPartners().some((m) => m.email === who)) { toast('That field partner is no longer in your team.', 5000); A.who = ''; atRender(); return; }
+    }
+    if (pointsLost) throw new Error('The records did not load from the phone\u2019s storage at start: close and reopen G-eSAA first');
+    const fid = A.fid, f = pfList().find((x) => x.id === fid) || {}, T = pfTasksIn(fid), sm = atDetails(fid);
+    const folderNm = T.map((n) => { const o = PF.innerOf(n, PF.taskKind(pmeta(n))); return o && o.folder; }).find(Boolean) || f.name || 'Project';
+    const nOf = T.filter((n) => PF.taskKind(pmeta(n)) === kind).length;
+    const name = PF.innerName(folderNm, kind, nOf, (x) => allProjects().includes(x) || !!(S.meta && S.meta[x]), 100).name;
+    const acc = !AT_SURVEY.has(kind); Object.assign(sm, acc ? { vendorRep: (S.user && S.user.name) || '', date: todayIso() } : { startDate: todayIso() });
+    LOG.info('pfold.add', { kind, from: !!from, send: !!who, n: nOf + 1 });
+    if (kind === 'Cleanup' || kind === 'FAT') {
+      atClose();
+      const nm = await stageFromProject(from, kind, sm, name); if (!nm) return;
+      atFile(nm, fid); await closeAll(); fitProject(); pfRefresh(); return;
+    }
+    const AS = kind === 'As-built' && from ? await asbBuild(name, from) : null; // (read first: nothing is made when it cannot be read)
+    atClose(); S.projects.push(name); S.meta = S.meta || {};
+    S.meta[name] = acc ? { mode: 'acceptance', stage: kind, ...sm } : { mode: 'survey', purpose: kind, ...sm };
+    if (!acc) projKey(name);
+    atFile(name, fid);
+    if (AS) await asbPut(name, AS);
+    S.project = name; persist(); renderPoles(); if (!acc) queueProgress(name, ['surveyStart']);
+    let refBad = '';
+    if (AS) { try { await asbRefPut(name, from); drawRef(false).catch(() => {}); } catch (e) { refBad = ' The As-Plan\'s reference could not be made: load its KMZ by hand.'; LOG.warn('asb.ref.fail', errInfo(e)); } }
+    const ab = kind === 'PAT' ? atBuiltOf(fid) : ''; if (ab) refBad = await patRefPut(name, ab);
+    await closeAll(); fitProject(); pfRefresh();
+    const label = `${PURPOSE_LABEL[kind]} “${projShown(name)}” added`;
+    toast(AS ? `${label}, started from the As-Plan “${pfTaskLabel(from, true)}”.${refBad || ' Its reference is the As-Plan.'}` : ab ? `${label}.${refBad || ` Its reference is the As-Built “${pfTaskLabel(ab, true)}” (view only).`}` : label, AS || ab ? (refBad ? 9000 : 5000) : 3000);
+    if (who) {
+      try { const r = await mbxSendTask(name, [who], ''); mbxSaidSent(r, name); }
+      catch (e) { busy(false); toast(`“${projShown(name)}” added, but not sent: ${e.message || e}. Send it from the project (Send).`, 8000); LOG.warn('mbx.assign.fail', { msg: String(e.message || e).slice(0, 120) }); }
+    }
+    if (kind === 'CEF-plan' && cefHooks.open) cefHooks.open(name);
+  }
+  $('addTaskTiles').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (!b || !atS) return; const k = b.dataset.k; atS.kind = k; atS.err = ''; const F = atFroms(atS.fid, k); atS.from = (F.find((x) => x.ok) || {}).n || ''; atRender(); });
+  $('addTaskFrom').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (!b || b.disabled || !atS) return; atS.from = b.dataset.v || ''; atS.err = ''; atRender(); });
+  $('addTaskWho').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (!b || !atS) return; atS.who = b.dataset.v || ''; atRender(); });
+  $('addTaskGo').addEventListener('click', () => guard(atAdd, 'Task not added'));
+  ['addTaskX', 'addTaskCancel', 'addTaskScrim'].forEach((id) => $(id).addEventListener('click', atClose));
+  $('addTask').addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); atClose(); } });
+  pfAddHook = (id) => atOpen(id);
+  /** (B6.1, B9) A task's next-task items in its menu: an As-Plan starts its As-Built (and sends it); a PAT its Defects; a cleanup its FAT; an
+      As-Built its PAT. Only inside a project folder. */
+  pfNextHook = (name) => {
+    const fid = PF.folderOf(pfList(), S.meta || {}, name); if (!fid || !pfAutoOn()) return [];
+    const kind = PF.taskKind(pmeta(name)), m = pmeta(name), R = [];
+    if (kind === 'As-plan' && points.some((p) => p.project === name)) {
+      R.push({ t: 'Start As-Built from this', do: () => atOpen(fid, { kind: 'As-built', from: name }) });
+      if (atWhoOn('As-built')) R.push({ t: 'Start As-Built and send…', do: () => atOpen(fid, { kind: 'As-built', from: name, who: true }) });
+    }
+    if (kind === 'As-built') R.push({ t: 'Add a PAT', do: () => atOpen(fid, { kind: 'PAT' }) });
+    if (kind === 'PAT' && m.completedAt && !m.noDefects) R.push({ t: 'Start Defects from this', do: () => atOpen(fid, { kind: 'Cleanup', from: name }) });
+    if (kind === 'Cleanup' && m.completedAt) R.push({ t: 'Start FAT from this', do: () => atOpen(fid, { kind: 'FAT', from: name }) });
+    return R;
+  };
 
   /* ---- v2.19: opening a shared file: Projects → Open shared projects, Android "Open with G-eSAA" / Share to G-eSAA, or Share to the
      installed web app. What the file is decides what happens: a PAT starts the defect cleanup (or the FAT), a cleanup the FAT; any
@@ -31206,7 +31431,7 @@
   }
   function ppxRefresh() { if (!$('photoPane').hidden) { if (ppxFor === S.project && deskOn()) ppxOpen(); else ppxClose(); } }
   $('photosBtn').addEventListener('click', () => ($('photoPane').hidden ? ppxOpen() : ppxClose())); $('ppxClose').addEventListener('click', ppxClose);
-  window.__polecam = { admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ bin: { list: () => binList(), sweep: () => binSweep() }, /* ((beta 7.59, Recently deleted) tests) */ pfAuto: { back: () => pfAutoBack(), sort: () => pfAutoSort(), run: () => pfAutoRun(), info: (n) => pfAutoInfo(n), open: (id) => pfInfoOpen(id), tasks: (id) => pfTasksIn(id), draw: (n, t) => pfDraw(n, t) }, /* ((beta 7.66, B5) tests: Put them back (the flat list of 7.64), Sort into project folders, the app's filing */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
+  window.__polecam = { admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ bin: { list: () => binList(), sweep: () => binSweep() }, /* ((beta 7.59, Recently deleted) tests) */ pfAuto: { back: () => pfAutoBack(), sort: () => pfAutoSort(), run: () => pfAutoRun(), info: (n) => pfAutoInfo(n), open: (id) => pfInfoOpen(id), tasks: (id) => pfTasksIn(id), draw: (n, t) => pfDraw(n, t), add: (id, pre) => !!atOpen(id, pre), links: () => ({ ...(S.phLinks || {}) }), shared: (pid) => phShared(pid, ''), del: (n) => deleteProject(n), photoUrl: async (id) => { const ph = await dbGet('photos', id).catch(() => null); if (!ph || !ph.clean) return ''; return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => res(''); fr.readAsDataURL(ph.clean); }); }, /* ((beta 7.66, B7, B8) tests: Add a task; the photos one task shows by another's */ accKmz: async () => { try { return await b64Of(await buildAccKmz(accModel(), true)); } finally { busy(false); } }, stageFile: (b64, stage, name) => importStageFile(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'shared.kmz'), stage, null, name) /* (the PAT shared as a file, opened as New project opens it) */ }, /* ((beta 7.66, B5) tests: Put them back (the flat list of 7.64), Sort into project folders, the app's filing */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
     /* v2.42.17 */ edTab: (k, f) => goEdTab(k, f), edTabs: () => edTabList(), edCur: () => (edTabsOn() ? edTab : ''), edMissing: () => edMissing().map((x) => `${x.req ? '!' : ''}${x.tab}:${x.k}`), edShow: (sel) => { const el = document.querySelector(sel), g = el && el.closest('#editor .edbody>[data-pane]'); if (g && edTabsOn()) goEdTab(g.dataset.pane); return !!g; }, /* v2.42.16 */ boqTable: () => boqTable(projPoints(), null), routeStats: () => { const R = routeModel(); updateRouteBar(R); return $('rbStats').textContent; }, get points() { return points; }, get S() { return S; }, drwSeq: () => (drw ? { n: drw.seq.size, max: Math.max(0, ...drw.seq.values()) } : null), get map() { return map; }, get pinMap() { return pinMap; }, get drw() { return drw; }, planRoads, get lastQr() { return lastQrText; }, get lastQrLink() { return qrLink; }, get lastQrFull() { return qrAlt ? qrAlt.full : qrLink; }, shortJoin, linkFromNative, openEditor, addEdPhoto, exportPhoto, showExport: (sel) => showExport(String(sel).replace(/^#/, '')), tilesFor, vicinityJpeg, vicinityFromRoads, closeDb: async () => (await idb()).close(), nativeWrite, grabGuideCrop, prepForOcr, ocrRun,
     packShare, unpackShare, importTeamText, readIdFrom, stackToLine, readStrip, checkQuality, makeStoredImages, poleTypes, LOG, selfTest, logReport,
     surveyQty, buildPmtiles, pmTileId, areaTiles, regionAt, regionSuggest, pmBuildUrls, PackSource, /* every pack at once */ packPicture, vicinityFromPack, roadsFromRoadPacks, adminFromRoadPacks, shownPacks, routeAdvice: () => routeAdvice(routeModel()), cloNeed: () => { cloMemo = null; return JSON.parse(JSON.stringify(cloNeed())); }, cloStretches: () => cloStretches(), cloForPage: () => cloForPage(), /* ((beta 7.59) Automatic closures) */ /* 2.44.7 */ risers: () => { routeModel(); return [...(riserAutoIds || [])]; }, renderPoles, persist, cloudSync: (f) => cloudSync(f), renderSig, // v2.42.12
