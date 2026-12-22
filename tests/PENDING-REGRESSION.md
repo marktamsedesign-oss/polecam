@@ -4,6 +4,37 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.66 / 2.45.67 (on beta 7.65 / 2.45.66; main stays 2.45.66): the New project form, Projects as folders, shared photos, label lines
+
+The owner (19 Dec): the New project form and Projects demo with its prompt, the answers to the A0 questions ("i want only one beta. just give
+me all test needed after its release"; a PAT "will use the asbuilt as reference but it will not create a new plan from that as build"; keep
+every folder menu item and add Delete project, Cut, Paste or Move to folder), and the label lines ("can you disable by default all line pointing
+same as this one? ... allow user to turn it on one by one or all similar as needed. Push to include on the new beta."). Each in the README's
+"What changed" (beta 7.66 / 2.45.67) and in CLAUDE.md ("Project folders, the New project form and shared photos (7.66)"):
+- N1: a label's line back to what it names off by default; the Drawing's Line (This one, All like it) and Plan style's Lines to the pole.
+- B1-B4: New project as Territory, Project, Task, Type; the online sheet optional; folder and task names.
+- B5: Projects as Territory › project folder › tasks; the move-over (OK, Put them back), Sort into project folders; folders readable in Dark.
+- B6-B9: Add a task; an As-Built with the As-Plan's photos by their ids (one photo store, copy on write); Defects and FAT from the project;
+  a PAT with the As-Built as a view-only reference.
+- B10: Share the project / Share this task. B11: ticks show other tasks on the map, a phone too (at most 10). B12: the pencil opens the
+  task's Drawing with Plan, CEF plan and Splicing tabs. B13: the Globe's Layers heading tick.
+New in `tests/regression/` (under `# Beta 7.66 / 2.45.67` in `REQUIRED.txt`): `label-lines-off-by-default`, `newproj-territory-first`,
+`sheet-site-optional`, `project-folders-moveover`, `add-task-from-earlier`, `photos-shared-between-tasks`, `share-folder`, `pane-ticks-overlay`,
+`pane-open-in-drawing`, `layers-master-tick` (`.spec.cjs`). Changed on purpose (each named in the README): `drawing-labels`, `drawing-notes`,
+`drawing-photos`, `drawing-tools`, `drawing-napbox`, `drawing-menu`, `ui-newproj-errors`, `ui-text-size`, `tutorial-search`, `t24219b.py`,
+`t24227a_v28.py`, `project-folders.spec`, `asbuilt-starts-from-asplan`, `asbuilt-from-asplan-gets-reference`, `asbuilt-cef-copies-run`,
+`cef-ug-locked-fibers-kept-on-reopen`, `cable-id-on-plan-kmz-boq`, `project-folders-moveover`; `project-folders.test` got new cases.
+Not covered by a test (left for the owner's check): Add and send through the team mailbox (Who does it) and Share the project to field
+partners through a real mailbox; crop, rotate or stamp on a photo two tasks share, Recently deleted's Restore and Empty for such a photo, and a
+share of the As-Built alone opened on a phone that never had the As-Plan; the Globe view's hiding of the working project (its older tests).
+
+Run (22 Dec), on the copy of beta a1ba2a3 with the changes (e94721b): each part's own and related tests while it was made, a quick suite on the
+B5 step (1,212 of 1,218 passed then, 3 skipped; its 3 failures, the cable-ID plan hashes and the Dark contrast of the new folders, fixed and run again: the theme
+and Globe files 34 of 34), then the whole suite once: `python3 tests/run_all.py`, **316 files: 278 passed, 0 failed, 38 skipped (the private
+inputs, as before) · 3,759 of 3,759 checks**. The container restarted at about 04:02 after 110 files (109 passed, 1 skipped; 1,958 checks);
+the other 206 ran then with `--only` and `--repeat t229b=20` (169 passed, 37 skipped; 1,801 checks; t229b 20 of 20 runs; 160 min), so every
+file ran once. Still to run: the 38 files that need the private inputs.
+
 ## Beta 7.65 / 2.45.66 (on beta 7.64 / 2.45.65), then main 2.45.66: the photo viewer, the owner's five answers, F-a, F-b, F-c
 
 The owner (19 Dec): the photo-tap flow drawn for them, the five answers to 7.64's questions and three fixes, "rectify and build these, have it
