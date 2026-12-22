@@ -15,7 +15,8 @@
    photo2 view" (his photo 2: the screen before 7.51). So a computer has two views, and the small round button under the location button swaps them:
    the Globe view (Globe in the middle of the bottom bar, the small camera under the location button, the Layers in the pane) and the Capture view
    (the screen as it was: Capture in the middle, the capture list above the bottom bar, the small Globe under the location button; the Layers and
-   what the Globe drew are put away, Find stays). The view used last is kept (S.pane.gcap); the first time: the Globe view.
+   what the Globe drew are put away, Find stays). S.pane.gcap: the Capture view. (beta 7.67) The owner (22 Dec): "the default is Globe not capture.
+   if Globe is set then these buttons … must be available always": a computer opens in the Globe view, and its tools stay in the top bar.
    (beta 7.53, large plans) The owner (11 Dec, with a photo of the map covered by the names of thousands of pins): "import error limit to 30mb. can you
    remove this limit? i am dealing with a large number of data"; "do not show all of the labels. if the user zoom then show other labels as
    necessary"; "make necessary adjustment that a large amount of kmz be able to load/handled by the app without an error for all devices"; "add a drag
@@ -608,6 +609,7 @@ const rowsDone = () => { $('ggRows').querySelectorAll('input[data-some]').forEac
 function layRender() {
   if (!ready) return; let n = 0; for (const x of G.items) if (x.type !== 'folder') n++;
   { let on = 0; if (!G.off) { const walk = (pid) => { for (const it of kids(pid)) { if (it.vis === false) continue; if (it.type === 'folder') walk(it.id); else on++; } }; walk(null); } // ((B13) how many are shown)
+    $('ggLay').classList.toggle('none', !G.items.length); // ((beta 7.67) an empty Layers takes only a few lines, the Projects the rest; a height the user dragged stays)
     $('ggLayN').textContent = !n ? '0' : G.off ? 'all hidden' : on === n ? String(n) : `${on} of ${n} shown`;
     const a = $('ggLayAll'); if (a) { a.checked = !G.off; a.disabled = !n; a.title = G.off ? 'Show the ticked layers again' : 'Hide all the layers for now (each keeps its tick)'; } $('ggRows').classList.toggle('alloff', !!G.off); }
   const R = [], box = $('ggRows'); LV.some = C.someOff(G.items, IX()); LV.multi = multiOn(); findG = null;
@@ -949,20 +951,29 @@ function edWire() {
 const MODES = ['routing', 'fixing', 'visiting', 'xcdraw', 'xfix', 'edopen', 'xcbar'];
 /** Is the app in the middle of something of its own (a sheet, a box, a route being edited, a record open)? Then the Globe's tools wait. */
 const appBusy = () => !A.idle() || MODES.some((c) => document.body.classList.contains(c));
+const BUSY_SAY = 'Close what is open first (a record, the route, a list), then Globe.';
+/** (beta 7.67, the owner: "if Globe is set then these buttons … must be available always … use this project button on top to be a toolbar holding
+    the globe set of buttons") The tools are in the top bar, between the app's name and the project, all the time the Globe view shows; there is no
+    Close any more. In the Capture view, on a phone and on a tablet there are none. */
+function toolsShow(on) {
+  if (G.on === !!on) return; G.on = !!on; document.body.classList.toggle('gg-on', G.on); $('ggBtn').setAttribute('aria-pressed', String(G.on)); $('ggBar').hidden = !G.on;
+  if (G.on) log('globe.on', { items: G.items.length });
+}
+/** The Globe's tools about to be used (the big Globe button, New pin, a path gone on with): the Layers open. False where there is no Globe, or
+    while the app is in the middle of something of its own (said). */
 function globeSet(on) {
-  if (on && !shown()) return false;
-  if (on && !G.on && appBusy()) { say('Close what is open first (a record, the route, a list), then Globe.', 3600); return false; }
-  const was = G.on; G.on = !!on; document.body.classList.toggle('gg-on', G.on); $('ggBtn').setAttribute('aria-pressed', String(G.on)); $('ggBar').hidden = !G.on;
-  if (G.on) { layOpen(); if (!was) log('globe.on', { items: G.items.length }); } else if (D) drawCancel(true);
+  if (!shown()) return false; if (on && appBusy()) { say(BUSY_SAY, 3600); return false; }
+  if (on) layOpen(); else if (D) drawCancel(true);
   gDraw(); return true;
 }
 function barWire() {
-  $('ggBtn').addEventListener('click', () => { if (desk() && capView()) viewSet(false); else globeSet(!G.on); }); // (small, under the location button: back to the Globe view)
+  $('ggBtn').addEventListener('click', () => { if (desk() && capView()) viewSet(false); else globeSet(true); }); // (small, under the location button: back to the Globe view; in the middle: the Layers, opened when they are closed)
   // (beta 7.52, two views) the small camera under the location button brings the Capture view: it does not open the camera (the big Capture there does).
   // Only a click of the user's: the app's own steps that press Capture for the user (the checklist's Capture) open the camera as before.
   document.addEventListener('click', (e) => { if (!e.isTrusted || !shown()) return; const b = e.target && e.target.closest ? e.target.closest('#captureBtn') : null; if (!b || !b.closest('.mapbtns')) return; e.preventDefault(); e.stopPropagation(); viewSet(true); }, true);
   $('ggBar').addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (!b) return; const g = b.dataset.g;
-    if (g === 'close') globeSet(false); else if (g === 'folder') addFolder(); else if (g === 'kmz') kmzOpen(); else if (g === 'imp') impPick(); else if (D && D.tool === g) drawCancel(true); else toolStart(g); });
+    if (appBusy()) { say(BUSY_SAY, 3600); return; } // (always in the top bar: beside an open list, a route or a record they wait)
+    if (g === 'folder') addFolder(); else if (g === 'kmz') kmzOpen(); else if (g === 'imp') impPick(); else if (D && D.tool === g) drawCancel(true); else toolStart(g); });
 }
 
 /* ================= drawing: a pin, a path (its legs along the roads of the road packs), a polygon =================
@@ -1316,7 +1327,7 @@ async function impDo() {
     if (k.type !== 'folder') made++; if (k.type === 'pin') see(k.lat, k.lon); else if (k.pts) for (const q of k.pts) see(q[0], q[1]); }
   G.ix = null; if (G.ord) dOrd = true;
   { const c = { folder: 0, pin: 0, line: 0, poly: 0 }; for (const x of G.items) c[x.type]++; for (const t of Object.keys(c)) G.n[t] = Math.max(G.n[t], c[t]); }
-  openF(into); G.sel = top.id; G.multi.clear(); globeSet(true); layOpen(); gDraw(); layRender();
+  openF(into); G.sel = top.id; G.multi.clear(); layOpen(); gDraw(); layRender();
   if (a1 >= a0) map.fitBounds(L.latLngBounds([[a0, b0], [a1, b1]]).pad(0.15), { maxZoom: 17, animate: false });
   if (K) { const idle = [...K.fresh].filter((h) => !used.has(h)); if (idle.length) picDel(idle).catch(() => {}); for (const [h, s] of ICN) if (s.bad) ICN.delete(h); } // (kept for a description that then could not name it: not left behind) (an icon not found before may be here now)
   const n = (k, w) => `${k.toLocaleString('en')} ${w}${k === 1 ? '' : 's'}`, left = K ? [K.big && `${n(K.big, 'picture')} larger than ${sizeText(PIC.max)}`, K.odd && `${n(K.odd, 'file')} not a picture by ${K.odd === 1 ? 'its' : 'their'} first bytes`, K.bad && `${n(K.bad, 'picture')} that could not be read or kept`, long && `the pictures of ${n(long, 'description')} too long for them`].filter(Boolean) : [];
@@ -1570,17 +1581,15 @@ function keysWire() {
 
 /* ================= what is put on the page, and the start ================= */
 const TOOL = (g, svg, label, extra) => `<button type="button" data-g="${g}"${extra || ''}>${svg}${label}</button>`;
-const HTML = `
-<div id="ggBar" hidden role="toolbar" aria-label="Globe: the table-top plan"><span class="gt">GLOBE</span>
-${TOOL('folder', MI.folder, 'Folder')}
+/** (beta 7.67) The Globe's tools, in the top bar (index.html has their place, #ggBar, between the app's name and the project). */
+const BAR = `${TOOL('folder', MI.folder, 'Folder')}
 ${TOOL('pin', MI.pin, 'Pin', ' aria-pressed="false"')}
 ${TOOL('line', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m5 18 4.5-9 5 5L19 6"/><circle cx="5" cy="18" r="1.8" fill="currentColor"/><circle cx="9.5" cy="9" r="1.8" fill="currentColor"/><circle cx="14.5" cy="14" r="1.8" fill="currentColor"/><circle cx="19" cy="6" r="1.8" fill="currentColor"/></svg>', 'Path', ' aria-pressed="false"')}
 ${TOOL('poly', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 4 20 10 17 19H7L4 10Z" fill="currentColor" fill-opacity=".18"/><circle cx="12" cy="4" r="1.6" fill="currentColor"/><circle cx="20" cy="10" r="1.6" fill="currentColor"/><circle cx="17" cy="19" r="1.6" fill="currentColor"/><circle cx="7" cy="19" r="1.6" fill="currentColor"/><circle cx="4" cy="10" r="1.6" fill="currentColor"/></svg>', 'Polygon', ' aria-pressed="false"')}
 <span class="sep"></span>
 ${TOOL('imp', MI.imp, 'Import', ' title="Import a KMZ, KML or CSV file"')}
-${TOOL('kmz', MI.exp, 'Export KMZ')}
-${TOOL('close', I_X, 'Close', ' aria-label="Close the Globe tools"')}
-</div>
+${TOOL('kmz', MI.exp, 'Export KMZ', ' title="Save the whole table-top plan as a KMZ"')}`;
+const HTML = `
 <div id="ggCard" hidden role="group" aria-label="What the search found"></div>
 <div id="ggDraw" hidden role="toolbar" aria-label="Drawing">
 <b id="ggDbTitle">Path</b>
@@ -1617,7 +1626,8 @@ function layout(on, st) {
   if (on && !cv) cap.title = 'Capture view: the camera in the middle, as before'; else if (/^Capture view/.test(cap.title)) cap.removeAttribute('title');
   gb.title = cv ? 'Globe view: the Globe in the middle, its Layers' : 'Globe: table-top plan (KMZ)';
   if (!ready) return;
-  if (!on || cv) { if (D) drawCancel(true); edClose(); menuClose(); viewShut(); if (!on) findUnmark(); if (G.on) { G.on = false; document.body.classList.remove('gg-on'); gb.setAttribute('aria-pressed', 'false'); $('ggBar').hidden = true; } }
+  if (!on || cv) { if (D) drawCancel(true); edClose(); menuClose(); viewShut(); if (!on) findUnmark(); }
+  toolsShow(on && !cv);
   if (on) paneApply();
   gDraw();
 }
@@ -1631,12 +1641,16 @@ function viewSet(cap) {
   return true;
 }
 /** The tutorial is about to ring a control (its selector): the view that shows it, on a computer. */
-function forStep(hl) { if (!desk() || !hl) return; if (/#(captureBtn|mapSummary|sumRecords|sumStep)\b/.test(hl)) viewSet(true); else if (/#(gg(Btn|Lay|LayImport|Split|Rows|Bar)|ppSel)\b/.test(hl)) viewSet(false); }
-const GG = { init, layout, forStep, backupWith, restoreKind, restoreOffer: (f) => bakRestore(f, 'project'), busy: () => !!(ready && (D || G.edit || IMPR || DND.on || !$('ggCtx').hidden || !$('ggView').hidden)) };
+let stepWas = null; // ((beta 7.67) the view before the tutorial's first step that changed it: it comes back as the tour ends)
+function stepsEnd() { const w = stepWas; stepWas = null; if (w !== null && desk() && A.idle()) viewSet(w); }
+function forStep(hl) { if (!desk() || !hl) return; const was = capView(); forStepSet(hl); if (stepWas === null && capView() !== was) stepWas = was; }
+function forStepSet(hl) { if (/#(captureBtn|mapSummary|sumRecords|sumStep)\b/.test(hl)) viewSet(true); else if (/#(gg(Btn|Lay|LayImport|Split|Rows|Bar)|ppSel)\b/.test(hl)) viewSet(false); }
+const GG = { init, layout, forStep, stepsEnd, backupWith, restoreKind, restoreOffer: (f) => bakRestore(f, 'project'), busy: () => !!(ready && (D || G.edit || IMPR || DND.on || !$('ggCtx').hidden || !$('ggView').hidden)) };
 function init(api) {
   if (ready || !api || !api.map || !api.L || !C || !$('ggBtn') || !$('ggLay') || !$('ggQ')) return false;
   A = api; map = api.map; L = api.L;
   const box = document.createElement('div'); box.innerHTML = HTML; const app = $('app') || document.body; while (box.firstChild) app.appendChild(box.firstChild);
+  $('ggBar').innerHTML = BAR;
   cvWire(); gLayer = L.layerGroup().addTo(map); dLayer = L.layerGroup().addTo(map); fLayer = L.layerGroup().addTo(map);
   ready = true;
   layWire(); menuWire(); edWire(); barWire(); drawWire(); kmzWire(); impWire(); findWire(); keysWire();

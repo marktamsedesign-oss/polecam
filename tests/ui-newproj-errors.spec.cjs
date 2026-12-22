@@ -208,8 +208,11 @@ test('names made unique: a second As-Built of the same project is …_ASBUILT2, 
     const line = await page.evaluate(() => [document.getElementById('npFolderName').textContent, document.getElementById('npFolderHint').textContent]);
     assert.equal(line[0], F, 'the folder: Project Name_Serial_PLA ID_Site name');
     await page.click('#npCatCards [data-cat="survey"]'); await page.click('#npPurposeChips [data-p="As-built"]'); await page.waitForTimeout(200);
-    assert.equal(await page.evaluate(() => document.getElementById('npFolderHint').textContent), n ? 'Already in Projects: As-Built goes inside this folder.' : 'New folder in T2, with As-Built inside.');
-    await page.click('#npCreate'); await page.waitForTimeout(900);
+    assert.equal(await page.evaluate(() => document.getElementById('npFolderHint').textContent), n ? 'Already in Projects, and it has an As-Built: this would be As-Built 2 in the same folder.' : 'New folder in T2, with As-Built inside.');
+    await page.click('#npCreate'); await page.waitForTimeout(n ? 300 : 900);
+    if (n) { // ((beta 7.67, changed on purpose) a second As-Built of the same project is asked first)
+      assert.equal(await page.textContent('#askTitle'), 'This project already has an As-Built'); await page.click('#askBox button:has-text("Make As-Built 2")'); await page.waitForTimeout(900);
+    }
     const r = await page.evaluate(() => { const pc = window.__polecam, m = pc.S.meta[pc.S.project] || {}; return { open: !document.getElementById('newProj').hidden, cur: pc.S.project, bar: document.getElementById('projectName').textContent, m: { purpose: m.purpose, territory: m.territory, site: m.site } }; });
     assert.equal(r.open, false, 'the form closed');
     assert.equal(r.cur, `${F}_ASBUILT${n}`);

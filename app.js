@@ -315,6 +315,7 @@
   const alPO = (R) => allowMode() !== 'm' && !((R && R.spans) || []).some((sp) => alNorm(sp && sp.al));
   const S_NEW =(() => { try { return !localStorage.getItem(`${STORE}.settings`); } catch (e) { return true; } })(); // beta 6.7 (UX step 4): nothing saved yet
   let S = (() => { try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem(`${STORE}.settings`) || '{}')); } catch (e) { return { ...DEF }; } })();
+  if (S.pane && S.pane.gcap) delete S.pane.gcap; // (beta 7.67, the owner: "on computer setup, the default is Globe not capture") a computer opens in the Globe view; the Capture view is for as long as the app is open
   applyHand();
   let persistWarned = 0, pointsLost = false; // v2.42.4: pointsLost: the records did not load at start
   let persistHook = null; // ((beta 7.24, Drawing edits shared) drwStamp: each Drawing edit dated as it is kept)
@@ -1236,10 +1237,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.67';
+  const APP_VER = '2.45.68';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.66'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '7.67'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = window.GESAA_CHANNEL === 'beta' || STORE === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''); // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -15575,6 +15576,7 @@
       the app's folders left empty taken away. Returns true when something changed. */
   function pfAutoRun() {
     if (!pfBooted) return false;
+    pfAddedRun(); // ((beta 7.67) the day each one came: with the app's folders or without)
     const A = S.pfAuto; if (A && !A.on) return false;
     const names = allProjects(), L = pfList(); S.meta = S.meta || {};
     if (!A) {
@@ -15591,25 +15593,65 @@
     if (ch) persist();
     return ch;
   }
+  /* (beta 7.67, the owner: "add a date added sorting", "date added" on the folder) The day each project came to this phone or computer (made here,
+     received, restored): S.pfAdded = { name: date }, this phone's own (never in a share or a backup). No date was kept before 7.67: a project from
+     then has the day of its first record or its start date, with "~" before it, and reads "Started", not "Added"; with neither, no date. */
+  function pfAddedRun() {
+    if (!pfBooted) return false;
+    const first = !S.pfAdded || typeof S.pfAdded !== 'object' || Array.isArray(S.pfAdded), A = first ? (S.pfAdded = {}) : S.pfAdded; let ch = first, F = null;
+    for (const n of allProjects()) {
+      if (typeof A[n] === 'string') continue; ch = true;
+      if (!first) { A[n] = new Date().toISOString(); continue; }
+      if (!F) { F = new Map(); for (const p of points) { const c = String(p.created || p.takenAt || ''); if (c && (!F.has(p.project) || c < F.get(p.project))) F.set(p.project, c); } }
+      const m = pmeta(n), t = [F.get(n), m.startDate, m.date].filter(Boolean).map(String).sort()[0] || ''; A[n] = t ? `~${t}` : '';
+    }
+    if (ch) persist(); return ch;
+  }
+  const pfAddedOf = (n) => String((S.pfAdded || {})[n] || '').replace(/^~/, '');
+  /** Of these tasks, "Added 12 Dec 2026" (or "Started …") by the one that came first; '' with no date. */
+  function pfAddedText(T) {
+    let b = ''; for (const n of T) { const v = String((S.pfAdded || {})[n] || ''); if (v && (!b || pfAddedOf(n) < b.replace(/^~/, ''))) b = v; }
+    const s = b.replace(/^~/, ''), d = new Date(s.length === 10 ? `${s}T12:00:00` : s);
+    return !s || isNaN(d) ? '' : `${b[0] === '~' ? 'Started' : 'Added'} ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  }
+  /* (beta 7.67, the owner: "put the new project on the very top") The project just made with New project: S.pfTop = { n, at }. Its folder (and the
+     territory it is in) is first in Projects whatever the sort, marked New, until another one is made, a sort is chosen, or a day has passed. */
+  const pfTopName = () => { const t = S.pfTop; return t && t.n && Date.now() - Date.parse(t.at) < 86400000 && allProjects().includes(t.n) ? t.n : ''; };
+  function pfTopSet(name) {
+    S.pfTop = { n: name, at: new Date().toISOString() }; pfAddedRun(); pfAutoRun();
+    for (const f of PF.path(pfList(), PF.folderOf(pfList(), S.meta || {}, name))) PF.setOpen(S.projFolders, f.id, true); // (the folders it is in: open, so it is seen)
+    persist(); if (!deskOn() || !ppState().open) return;
+    $('ppQ').value = ''; ppRows(); $('ppBody').scrollTop = 0;
+  }
+  /** The order of the folders in the list: '' (Projects: as they are kept, the project just made first), or the pane's sort. tOf(name): its last edit
+      or, sorted by date added, the day it came. Last edit and name keep the territories T1 … T8; date added puts the one with the newest first. */
+  function pfFoldSort(sort, tOf) {
+    const L = pfList(), M = S.meta || {}, top = pfTopName(), topIds = new Set(PF.path(L, top ? PF.folderOf(L, M, top) : '').map((f) => f.id));
+    if (!sort) return PF.folderSort({ topIds }); if (sort === 'name') return PF.folderSort({ topIds, val: (f) => f.name, text: true });
+    const add = /^added/.test(sort), up = sort === 'old' || sort === 'addedOld', V = new Map(), put = (id, v, less) => { const w = V.get(id); if (v && (!w || (less ? v < w : v > w))) V.set(id, v); };
+    for (const n of allProjects()) for (const f of PF.path(L, PF.folderOf(L, M, n))) if (f.auto === 'proj') put(f.id, tOf(n), add); // (a project folder: its newest edit; the day its first task came)
+    if (add) for (const f of L) if (f.auto === 'proj') for (const g of PF.path(L, f.id)) if (g.auto === 'terr') put(g.id, V.get(f.id), up);
+    return PF.folderSort({ topIds, val: (f) => V.get(f.id), dir: up ? 1 : -1, terr: add });
+  }
   /** At start, once the records are read: a phone with no project begins with the app's folders on (no notice); one with projects is moved over
       then (the notice waits at the top of Projects); projects that came meanwhile are filed. */
-  function pfAutoBoot() { pfBooted = true; if (S.pfAuto == null && !allProjects().length) { S.pfAuto = { on: true, at: new Date().toISOString(), seen: {} }; persist(); } else pfAutoRun(); } // (the move-over at start, before anything reads a project's details)
+  function pfAutoBoot() { pfBooted = true; if (S.pfAuto == null && !allProjects().length) { S.pfAuto = { on: true, at: new Date().toISOString(), seen: {} }; pfAddedRun(); persist(); } else pfAutoRun(); const A = S.pfAdded || {}, here = new Set(allProjects()); for (const n of Object.keys(A)) if (!here.has(n)) delete A[n]; } // (the move-over at start, before anything reads a project's details)
   /** A project renamed: it stays where it is (the new name is not filed again). */
-  function pfAutoRenamed(old, name) { const A = S.pfAuto; if (A && A.seen) { delete A.seen[old]; A.seen[name] = 1; } }
+  function pfAutoRenamed(old, name) { const D = S.pfAdded; if (D && D[old] != null) { D[name] = D[old]; delete D[old]; } if (S.pfTop && S.pfTop.n === old) S.pfTop.n = name; const A = S.pfAuto; if (A && A.seen) { delete A.seen[old]; A.seen[name] = 1; } }
   /** Put them back: only the app's folders go (their projects to the top of the list; the user's folders in them too). Kept: nothing is filed by
       itself until Sort into project folders. */
   function pfAutoBack() {
-    const n = PF.autoUndo(pfList(), S.meta || {});
+    const s = pfSnap(), n = PF.autoUndo(pfList(), S.meta || {});
     S.pfAuto = { on: false, at: new Date().toISOString(), back: true }; pfSel = new Set(); pfClip = null;
-    persist(); pfRefresh(); LOG.info('pfold.auto.back', { folders: n });
+    persist(); pfRefresh(); pfDid('folders put back', { s }); LOG.info('pfold.auto.back', { folders: n });
     toast('Put back as they were. Sort into project folders (at the top of the list) files them again.', 4200, 'Put back');
   }
   /** Sort into project folders: the app's filing on again (the projects in the user's folders stay there). */
   function pfAutoSort() {
-    const names = allProjects(), L = pfList(); S.meta = S.meta || {};
+    const names = allProjects(), L = pfList(), s = pfSnap(); S.meta = S.meta || {};
     const r = PF.autoFile(L, S.meta, names, pfAutoInfo);
     S.pfAuto = { on: true, at: new Date().toISOString(), seen: Object.fromEntries(names.map((n) => [n, 1])) };
-    persist(); pfRefresh(); LOG.info('pfold.auto.sort', { projects: r.projects, folders: r.folders });
+    persist(); pfRefresh(); pfDid('sorted into folders', { s }); LOG.info('pfold.auto.sort', { projects: r.projects, folders: r.folders });
     toast(r.projects ? `${pfPl(r.projects, 'project')} in ${pfPl(r.folders, 'project folder')}` : 'Every project is in a folder already', 3000);
   }
   /** The notice of the move-over (#pfMoveNote), at the top of Projects until OK or Put them back. */
@@ -15642,7 +15684,7 @@
     const f = pfAutoF(id); if (!f) return;
     const T = pfTasksIn(id), n0 = T[0] || '', d = n0 ? siteDetailsOf(n0) : {}, m0 = n0 ? pmeta(n0) : {};
     const terr = (pfList().find((x) => x.id === f.parent && x.auto === 'terr') || {}).key || (n0 ? ppTerr(n0) : '');
-    const rows = [['Territory', terr || '—'], ['Project Name', d.proj], ['Serial Number', d.serial], ['PLA ID', d.pla], ['Site name', d.site], ['Sheet ID', m0.taskId], ['Tasks', T.map((n) => pfTaskLabel(n, true)).join(', ') || '—'], ['Photos', 'Counting…']];
+    const rows = [['Territory', terr || '—'], ['Project Name', d.proj], ['Serial Number', d.serial], ['PLA ID', d.pla], ['Site name', d.site], ['Sheet ID', m0.taskId], ['Tasks', T.map((n) => pfTaskLabel(n, true)).join(', ') || '—'], ['Date added', pfAddedText(T).replace(/^Added /, '') || '—'], ['Photos', 'Counting…']];
     const box = $('pfInfoRows'); box.innerHTML = ''; let phDd = null;
     for (const [k, v] of rows) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v || '—'; box.append(dt, dd); if (k === 'Photos') { phDd = dd; dd.id = 'pfInfoPh'; } }
     phStats(T).then((P) => { if (phDd && phDd.isConnected) phDd.textContent = `${P.kept} kept once, ${fmtMB(P.keptB)}${P.re ? `; ${P.re} reused between tasks saves ${fmtMB(P.reB)}` : ''}`; }, () => { if (phDd) phDd.textContent = '—'; }); // ((B8.5) each photo once: the tasks share them
@@ -15733,10 +15775,10 @@
     const now = (pfList().find((x) => x.id === f.parent && x.auto === 'terr') || {}).key || '';
     const pick = await ask('Set territory', `The territory of “${f.name}”: saved on each of its tasks.${now ? `\n(now ${now})` : ''}`, [...TERRS.filter((t) => t !== now).map((t) => ({ label: t, value: t })), ...(now ? [{ label: 'No territory', value: '-' }] : []), { label: 'Cancel', value: '' }]);
     if (!pick) return;
-    const t = pick === '-' ? '' : pick, T = pfTasksIn(id); S.meta = S.meta || {};
+    const t = pick === '-' ? '' : pick, T = pfTasksIn(id), s = pfSnap(T); S.meta = S.meta || {};
     for (const n of T) { const m = S.meta[n] || (S.meta[n] = { ...pmeta(n) }); if (t) m.territory = t; else delete m.territory; }
     PF.autoTerr(pfList(), id, t); PF.autoPrune(pfList(), S.meta, allProjects());
-    persist(); pfRefresh(); LOG.info('pfold.terr', { tasks: T.length, set: !!t });
+    persist(); pfRefresh(); pfDid('territory set', { s }); LOG.info('pfold.terr', { tasks: T.length, set: !!t });
     toast(t ? `${pfPl(T.length, 'task')} in ${t}` : `${pfPl(T.length, 'task')}: no territory`, 2200);
   }
   /** (beta 7.66, B5.4) Delete project…: asked once; then each of its tasks goes to Recently deleted (one entry each), the folder with them. */
@@ -15746,8 +15788,9 @@
     const ok = await ask(`Delete the project “${f.name}”?`, `Its ${pfPl(T.length, 'task')} (${T.map((n) => pfTaskLabel(n, true)).join(', ')}) ${T.length === 1 ? 'goes' : 'go'} to Recently deleted, each on its own, for 7 days: each can be restored there.`,
       [{ label: 'Keep', value: false }, { label: `Delete ${T.length === 1 ? 'it' : `all ${T.length}`}`, value: true, primary: true, danger: true }]);
     if (!ok) return;
-    let n = 0; for (const x of T) { if (!allProjects().includes(x)) continue; await binDelete(x); if (!allProjects().includes(x)) n++; else break; } // (no room in Recently deleted: binDelete asks, and a No stops here)
+    const had = new Set(binList().map((x) => x.k)); let n = 0; for (const x of T) { if (!allProjects().includes(x)) continue; await binDelete(x); if (!allProjects().includes(x)) n++; else break; } // (no room in Recently deleted: binDelete asks, and a No stops here)
     PF.autoPrune(pfList(), S.meta || {}, allProjects()); persist(); pfRefresh(); LOG.info('pfold.delproj', { tasks: n });
+    { const bin = binList().map((x) => x.k).filter((k) => !had.has(k)); if (bin.length) pfDid('project deleted', { bin }); }
   }
   /** (beta 7.66, B7) Add a task…: none until then (New project, its details as the folder's). */
   let pfAddHook = null, pfShareHook = null, pfShareFake = null;
@@ -15768,15 +15811,58 @@
     const L = pfList(), from = PF.kindOf(key) === 'f' ? ((L.find((f) => f.id === PF.valOf(key)) || {}).parent || '') : PF.folderOf(L, S.meta || {}, PF.valOf(key));
     return PF.path(L, from).some((f) => pfClip.keys.includes(PF.fkey(f.id)));
   }
+  /* (beta 7.67, the owner: "allow some undo function on the project pane") Undo, for what is done to the list: a move (dragged, pasted, Move to
+     folder…), a folder made, renamed or deleted, a territory set, Sort into project folders and Put them back, a task or a project deleted (back from
+     Recently deleted). pfUn: the steps, the last one last, PF_UN_MAX at most, while the app is open. A step of folders: { t, s } (the folders and which
+     project was in which before it); a delete: { t, bin } (its copies' keys). Undo never touches a record. A project that came after a step stays
+     where it is, with its folder. The Undo button (the pane, Projects), a row's or the list's right-click menu, Ctrl+Z in the pane. */
+  const pfUn = [], PF_UN_MAX = 20;
+  const pfSnap = (terr) => ({ F: JSON.stringify(pfList()), A: S.pfAuto ? JSON.stringify(S.pfAuto) : '', M: Object.fromEntries(allProjects().map((n) => [n, pmeta(n).folder || ''])), ...(terr ? { T: Object.fromEntries(terr.map((n) => [n, pmeta(n).territory || ''])) } : {}) });
+  function pfDid(t, o) { pfUn.push({ t, ...o }); while (pfUn.length > PF_UN_MAX) pfUn.shift(); pfUndoBtn(); }
+  /** The last step that can still be undone (a delete whose copy is gone, restored or removed for good, is no step any more). */
+  function pfUnLast() { const have = new Set(binList().map((x) => x.k)); for (let i = pfUn.length - 1; i >= 0; i--) if (pfUn[i].bin && !pfUn[i].bin.some((k) => have.has(k))) pfUn.splice(i, 1); return pfUn[pfUn.length - 1] || null; }
+  function pfUndoBtn() {
+    const u = pfUnLast(), tt = u ? `Undo: ${u.t}` : 'Nothing to undo';
+    for (const id of ['ppUndoBtn', 'pfUndoBtn']) { const b = $(id); if (!b) continue; b.disabled = !u; b.title = `${tt}${u && id === 'ppUndoBtn' ? ' (Ctrl+Z)' : ''}`; b.setAttribute('aria-label', tt); }
+    $('pfUndoBtn').hidden = !u;
+  }
+  async function pfUndo() {
+    const u = pfUnLast(); if (!u) { pfUndoBtn(); toast('Nothing to undo', 1800); return false; }
+    if (u.bin) { // the ones deleted: back from Recently deleted, as Restore there (a No to its question keeps the step)
+      for (const k of u.bin.slice()) { const x = binList().find((y) => y.k === k); if (x && !(await binRestore(x))) { pfUndoBtn(); return false; } }
+      const i = pfUn.indexOf(u); if (i >= 0) pfUn.splice(i, 1);
+    } else {
+      pfUn.splice(pfUn.indexOf(u), 1);
+      const s = u.s, now = pfList(), had = new Map(now.map((f) => [f.id, f])), F = JSON.parse(s.F), ids = new Set(F.map((f) => f.id)), names = allProjects(); S.meta = S.meta || {};
+      for (const f of F) if (had.has(f.id)) f.open = had.get(f.id).open; // (open or closed: as it is now)
+      for (const n of names) if (!(n in s.M)) for (const f of PF.path(now, PF.folderOf(now, S.meta, n))) if (!ids.has(f.id)) { F.push({ ...f }); ids.add(f.id); } // (came since: it keeps its folder)
+      S.projFolders = F;
+      for (const n of names) if (n in s.M) { const m = S.meta[n] || (s.M[n] ? (S.meta[n] = { ...pmeta(n) }) : null); if (m) { if (s.M[n]) m.folder = s.M[n]; else delete m.folder; } }
+      if (s.T) for (const n of names) if (n in s.T && S.meta[n]) { if (s.T[n]) S.meta[n].territory = s.T[n]; else delete S.meta[n].territory; }
+      const seen = (S.pfAuto || {}).seen || {}, A = s.A ? JSON.parse(s.A) : null; if (A) { if (A.on) A.seen = { ...(A.seen || {}), ...seen }; S.pfAuto = A; } else delete S.pfAuto;
+      pfSel = new Set(); pfClip = null; persist();
+    }
+    pfRefresh(); pfUndoBtn(); toast(`Undone: ${u.t}`, 2400, 'Undone'); LOG.info('pfold.undo', { bin: !!u.bin, left: pfUn.length });
+    return true;
+  }
+  /** (beta 7.67, the owner: "collapse or expand all folder when right clicked") Every folder open, or closed. */
+  function pfFoldAll(open) {
+    const st = ppState(), box = $('ppRows'); for (const f of pfList()) PF.setOpen(S.projFolders, f.id, open);
+    if (st.group) { st.fold = st.fold || {}; for (const h of box.querySelectorAll('.pp-grp')) { if (open) delete st.fold[h.dataset.k]; else st.fold[h.dataset.k] = true; } }
+    persist(); pfRefresh(); LOG.info('pfold.all', { open: !!open });
+  }
+  /** The last rows of a right-click menu of the list: all the folders, and Undo when there is something to undo. */
+  function pfAllRows() { const u = pfUnLast(); return ['-', { t: 'Expand all folders', do: () => pfFoldAll(true) }, { t: 'Collapse all folders', do: () => pfFoldAll(false) }, u && { t: `Undo: ${u.t}`, do: () => pfUndo() }].filter(Boolean); }
   /** One or several rows moved (dragged, pasted, Move to folder…) into a folder ('' = the top). Never a folder into itself. */
   function pfMove(keys0, to, how) {
     const L = pfList(), keys = pfKeysOk(keys0); S.meta = S.meta || {};
+    const s = pfSnap();
     for (const k of keys) if (PF.kindOf(k) === 'p' && !S.meta[PF.valOf(k)]) S.meta[PF.valOf(k)] = { ...pmeta(PF.valOf(k)) };
     const r = PF.move(L, S.meta, keys, to);
     if (!r.ok) { if (r.error === 'self') toast('It cannot go there: a folder cannot be put into itself.', 3200); return false; }
     if (!pfSelMode) pfSel = new Set(); /* moved: the picks are let go (a menu opened next is for its own row only). In Select they stay until it is over */
     persist(); pfRefresh();
-    const n = r.projects + r.folders;
+    const n = r.projects + r.folders; pfDid(`${n === 1 ? (r.projects ? 'project' : 'folder') : `${n} items`} moved`, { s });
     toast(`${n === 1 ? (r.projects ? 'Project' : 'Folder') : `${n} items`} moved to ${pfWhere(r.parent)}`, 2200, `${n} moved to a folder`); LOG.info('pfold.move', { how: how || '', projects: r.projects, folders: r.folders, top: !r.parent });
     return true;
   }
@@ -15794,16 +15880,16 @@
     pfMenuClose();
     const par = pfList().some((f) => f.id === parent) ? parent : '';
     const n = await pfNameAsk('New folder', `${par ? `In ${pfWhere(par)}.` : 'At the top of the list.'} Its name (it can be changed later). Projects go in it by dragging them, or with Move to folder….`, '', par); if (!n) return '';
-    const r = PF.add(pfList(), n, par, `pf${uid()}`); if (!r.ok) return '';
+    const s = pfSnap(), r = PF.add(pfList(), n, par, `pf${uid()}`); if (!r.ok) return '';
     if (par) PF.setOpen(S.projFolders, par, true);
     pfSel = new Set([PF.fkey(r.id)]); pfAnchor = PF.fkey(r.id);
-    persist(); pfRefresh(); LOG.info('pfold.new', { depth: PF.path(S.projFolders, r.id).length, n: S.projFolders.length }); toast(`Folder “${n}” made`, 1800, 'Folder made');
+    persist(); pfRefresh(); pfDid('folder made', { s }); LOG.info('pfold.new', { depth: PF.path(S.projFolders, r.id).length, n: S.projFolders.length }); toast(`Folder “${n}” made`, 1800, 'Folder made');
     return r.id;
   }
   async function pfRename(id) {
     const f = pfList().find((x) => x.id === id); if (!f) return;
     const n = await pfNameAsk('Rename the folder', 'Its projects stay in it.', f.name, f.parent, id); if (!n || n === f.name) return;
-    if (PF.rename(pfList(), id, n).ok) { persist(); pfRefresh(); LOG.info('pfold.rename', {}); }
+    const s = pfSnap(); if (PF.rename(pfList(), id, n).ok) { persist(); pfRefresh(); pfDid('folder renamed', { s }); LOG.info('pfold.rename', {}); }
   }
   /** A folder deleted: asked first. Only the folder goes: its projects and its folders move up to where it was. */
   async function pfDelete(id) {
@@ -15812,9 +15898,9 @@
     const ok = await ask(`Delete the folder “${f.name}”?`, what ? `Only the folder is deleted. Its ${what} ${h.projects + h.folders === 1 ? 'moves' : 'move'} up to ${pfWhere(f.parent)}. No project is deleted.` : 'It is empty. No project is deleted.',
       [{ label: 'Keep', value: false }, { label: 'Delete the folder', value: true, primary: true }]);
     if (!ok) return;
-    const r = PF.remove(pfList(), S.meta || {}, id); if (!r.ok) return;
+    const s = pfSnap(), r = PF.remove(pfList(), S.meta || {}, id); if (!r.ok) return;
     pfSel.delete(PF.fkey(id)); if (pfClip) { pfClip.keys = pfClip.keys.filter((k) => k !== PF.fkey(id)); if (!pfClip.keys.length) pfClip = null; }
-    persist(); pfRefresh(); LOG.info('pfold.delete', { projects: r.projects, folders: r.folders });
+    persist(); pfRefresh(); pfDid('folder deleted', { s }); LOG.info('pfold.delete', { projects: r.projects, folders: r.folders });
     toast(`Folder deleted${r.projects + r.folders ? `: ${[r.projects && pfPl(r.projects, 'project'), r.folders && pfPl(r.folders, 'folder')].filter(Boolean).join(' and ')} moved up` : ''}`, 2400);
   }
   /* ---- Cut and Paste: what was cut is held only while the app is open; it moves when it is pasted ---- */
@@ -15935,7 +16021,13 @@
     const mb = document.createElement('button'); mb.type = 'button'; mb.className = 'pf-more'; mb.textContent = '⋯'; mb.setAttribute('aria-haspopup', 'menu'); mb.setAttribute('aria-expanded', 'false'); mb.setAttribute('aria-label', `More for the folder ${r.name}`);
     mb.addEventListener('click', (e) => { e.stopPropagation(); pfBtnMenu(r.key, mb); });
     if (af && af.auto === 'proj') el.append(pfTickEl(pfTasksIn(r.id), r.id, r.name)); // ((beta 7.66, B11) a project folder's tick: all its tasks)
-    el.append(b, mb); pfRowMark(el, r.key, r.depth); return el;
+    el.append(b, mb);
+    if (af && af.auto === 'proj') { // (beta 7.67, the owner: "a little details on that folder when expanded … its project name and date added")
+      const T = pfTasksIn(r.id), top = pfTopName(), d = T.length ? siteDetailsOf(T.find((n) => siteDetailsOf(n).proj) || T[0]) : {}, w = [d.proj || d.site, pfAddedText(T)].filter(Boolean);
+      if (top && T.includes(top)) { const nw = document.createElement('span'); nw.className = 'pf-new'; nw.textContent = 'New'; b.insertBefore(nw, ct); }
+      if (r.open && w.length) { const dt = document.createElement('small'); dt.className = 'pf-dt'; w.forEach((x, i) => { const s = document.createElement('span'); s.textContent = x; if (i) dt.append(' · '); dt.append(s); }); el.append(dt); }
+    }
+    pfRowMark(el, r.key, r.depth); return el;
   }
   /** Projects: the open project's own row in the tree (its card is above), so its folder's count is what is seen and it can be moved too. */
   function pfCurRow(r) {
@@ -15952,6 +16044,7 @@
     const cur = S.project, ql = q.toLowerCase();
     const keep = (n) => n === cur || (!!info[n] && (tmShow === 'all' || (tmShow === 'done') === info[n].completed) && (!tmKind || projKind(n) === tmKind));
     const rows = PF.rows(pfList(), S.meta || {}, allProjects(), { keep, search: !!q, hit: (n) => projMatch(n, q), hitFolder: (f) => f.name.toLowerCase().includes(ql),
+      folderSort: pfFoldSort(''),
       sort: (a, b) => (a === cur ? -1 : b === cur ? 1 : (info[a].completed - info[b].completed) || (info[a].last < info[b].last ? 1 : -1)) });
     let n = 0;
     for (const r of rows) {
@@ -15964,10 +16057,9 @@
   /** (beta 7.66) Is this folder a project folder the app made (its tasks are named by their labels in it)? */
   const pfInProj = (id) => !!id && pfAutoOn() && (pfAutoF(id) || {}).auto === 'proj';
   /** The Projects pane, with folders (not while it is grouped by category or territory): the rows of the tree, in the pane's own sort. */
-  function pfPaneRows(q, tOf, sort) {
+  function pfPaneRows(q, tOf, sort, cmp, vOf) { // ((beta 7.67) cmp, vOf: the pane's order of the projects, and what it is by)
     if (!pfOn()) return null;
-    const cmp = (a, b) => { const x = tOf(a), y = tOf(b); return (sort === 'name' ? 0 : sort === 'new' ? (y > x) - (y < x) : (x > y) - (x < y)) || String(a).localeCompare(String(b), undefined, { numeric: true }); };
-    return PF.rows(pfList(), S.meta || {}, allProjects(), { search: !!q, hit: (n) => String(n).toUpperCase().includes(q), hitFolder: (f) => f.name.toUpperCase().includes(q), sort: cmp, reveal: ppLit ? [ppLit] : [] })
+    return PF.rows(pfList(), S.meta || {}, allProjects(), { search: !!q, hit: (n) => String(n).toUpperCase().includes(q), hitFolder: (f) => f.name.toUpperCase().includes(q), sort: cmp, folderSort: pfFoldSort(sort, vOf), reveal: ppLit ? [ppLit] : [] })
       .map((r) => (r.kind === 'f' ? { pf: r } : { name: r.name, t: tOf(r.name), d: r.depth, ip: pfInProj(r.folder) }));
   }
   /* ---- the menu of a row (a right-click, its ⋯, the keyboard's menu key): as the Globe's ---- */
@@ -15999,6 +16091,7 @@
         { t: 'New folder inside…', do: () => pfNew(id) }, { t: 'Rename…', do: () => pfRename(id) }, proj && { t: 'Delete project…', danger: true, do: () => pfDelProject(id) }, '-', { t: 'Cut', do: () => pfCut(keys) }, pfClip && { t: 'Paste into this folder', do: () => pfPaste(id) }, { t: 'Move to folder…', do: () => pfMoveAsk(keys) }, '-', { t: 'Delete the folder…', danger: true, do: () => pfDelete(id) }]
         : pfAutoOn() ? pfTaskRows(id, keys)
           : [{ t: 'Cut', do: () => pfCut(keys) }, pfClip && { t: 'Paste here', do: () => pfPaste(pfIntoOf(key)) }, { t: 'Move to folder…', do: () => pfMoveAsk(keys) }];
+    if (!from) rows.push(...pfAllRows()); // ((beta 7.67) a right-click (or the keyboard's menu key): Expand all, Collapse all, Undo. The ⋯ keeps its own rows
     pfMenuOpen(x, y, many ? `${keys.length} picked` : isF ? f.name : id, rows, from);
   }
   function pfBtnMenu(key, btn) { if (pfMenuBack === btn && !$('pfMenu').hidden) { pfMenuClose(); return; } const q = btn.getBoundingClientRect(); pfRowMenu(key, q.right - 200, q.bottom + 4, btn); }
@@ -16120,10 +16213,13 @@
   }
   document.addEventListener('pointermove', pfMoveEv); document.addEventListener('pointerup', pfUp); document.addEventListener('pointercancel', pfUp);
   // the empty part of the pane: New folder, and Paste at the top of the list
-  $('ppBody').addEventListener('contextmenu', (e) => {
-    if (!pfOn() || (e.target.closest && e.target.closest('[data-pf], input, button, .pp-row, .pp-menu'))) return;
-    e.preventDefault(); pfMenuOpen(e.clientX, e.clientY, 'Projects', [{ t: 'New folder…', do: () => pfNew('') }, pfClip && { t: 'Paste at the top of the list', do: () => pfPaste('') }], null);
-  });
+  const ppCtx = (e) => { // ((beta 7.67) the heading "Projects", its lines and the empty part of the list; grouped by category or territory: a group's heading too)
+    const g = !!ppState().group && !pfAutoOn(); if (!(pfOn() || g || pfUnLast()) || (e.target.closest && e.target.closest('[data-pf], input, button:not(.pp-grp), .pp-row, .pp-menu'))) return;
+    e.preventDefault(); pfMenuOpen(e.clientX, e.clientY, 'Projects', [{ t: 'New folder…', do: () => pfNew('') }, pfClip && { t: 'Paste at the top of the list', do: () => pfPaste('') }, ...pfAllRows()], null);
+  };
+  $('ppBody').addEventListener('contextmenu', ppCtx); document.querySelector('#projPane .pp-head').addEventListener('contextmenu', ppCtx);
+  $('ppUndoBtn').addEventListener('click', () => { ppMenuClose(); guard(() => pfUndo(), 'Not undone'); });
+  $('pfUndoBtn').addEventListener('click', () => guard(() => pfUndo(), 'Not undone')); // (nothing to undo as the app opens: index.html has the two buttons so)
   /* ---- the keys, on a computer: Ctrl+X cuts what is picked, Ctrl+V pastes (into the folder picked, the folder of the project picked, or the top),
      Esc lets go of what was cut or picked; on a folder: F2 renames, Delete deletes it (asked first). In Projects while it is open; in the pane
      while it has the focus. The map's own keys stay as they are. ---- */
@@ -16132,6 +16228,12 @@
     if (stack.length || !deskOn() || !ppState().open) return null;
     const a = document.activeElement, inPane = !!(a && a.closest && a.closest('#projPane')) && !(a.closest && a.closest('#ggLay, #ggFind'));
     return inPane || ((pfSel.size || pfClip) && (!a || a === document.body)) ? $('ppRows') : null;
+  }
+  /** (beta 7.67) Ctrl+Z is the list's: Projects open, or the pane with nothing else in hand (no cable, excavation, record or Globe drawing, whose own it is). */
+  function pfUnKey() {
+    if (!pfUnLast()) return false; const top = stack[stack.length - 1]; if (top === 'projects') return true;
+    if (stack.length || !deskOn() || !ppState().open || routeMode || ['routing', 'fixing', 'visiting', 'xcdraw', 'xfix', 'edopen', 'xcbar', 'gg-drawing'].some((c) => document.body.classList.contains(c))) return false;
+    const a = document.activeElement; return !a || a === document.body || !!(a.closest && a.closest('#projPane') && !a.closest('#ggLay, #ggFind'));
   }
   window.addEventListener('keydown', (e) => {
     const menu = $('pfMenu');
@@ -16142,7 +16244,9 @@
       return;
     }
     if (pfDnd.on && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); pfDndEnd(true); return; }
-    if (!pfOn() || typingIn(e.target) || !$('askBox').hidden || boxOpen()) return;
+    if (typingIn(e.target) || !$('askBox').hidden || boxOpen()) return;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'z' || e.key === 'Z') && pfUnKey()) { e.preventDefault(); e.stopPropagation(); guard(() => pfUndo(), 'Not undone'); return; } // ((beta 7.67)
+    if (!pfOn()) return;
     const box = pfKeyBox(); if (!box) return;
     const mod = e.ctrlKey || e.metaKey, k = e.key.length === 1 ? e.key.toLowerCase() : e.key, a = document.activeElement, row = a && a.closest ? a.closest('[data-pf]') : null, fk = row && box.contains(row) ? row.dataset.pf : '';
     if (mod && !e.altKey && !e.shiftKey && k === 'x') { const keys = pfSel.size ? pfPicked() : fk ? [fk] : []; if (!keys.length) return; e.preventDefault(); e.stopPropagation(); pfCut(keys); return; }
@@ -16308,7 +16412,8 @@
   async function deleteProject(name) {
     if (pointsLost) throw new Error('The records did not load from the phone\u2019s storage at start: close and reopen G-eSAA first'); // v2.42.4
     const ok = await ask(`Delete “${name}”?`, binText(name), [{ label: 'Keep', value: false }, { label: 'Delete', value: true, primary: true, danger: true }]);
-    if (ok) await binDelete(name);
+    if (!ok) return; const had = new Set(binList().map((x) => x.k)); await binDelete(name);
+    { const bin = binList().map((x) => x.k).filter((k) => !had.has(k)); if (bin.length) pfDid(`${pfInProj(PF.folderOf(pfList(), S.meta || {}, name)) || pfAutoOn() ? 'task' : 'project'} deleted`, { bin }); } // ((beta 7.67) Undo in the list too
   }
   /* ================= (beta 7.59) Recently deleted =================
      The owner's review (15 Dec): one wrong tap on Delete lost a day's survey. Delete keeps the project's whole-project file (bundleZip: the file Share and
@@ -16337,7 +16442,7 @@
   async function binKeep(name) {
     const m = pmeta(name), recs = points.filter((p) => p.project === name).length, photos = projPhotos(name), ownLook = !!lookOf(name).own;
     const zip = await bundleZip([name]); // (its file carries the Plan style its plans are made with: this phone's when it has none of its own (ownLook))
-    const info = { k: `${BIN_PRE}${uid()}`, name, kind: projKind(name), records: recs, photos, deletedAt: new Date().toISOString(), folder: m.folder || '', shared: binShared(m) };
+    const info = { k: `${BIN_PRE}${uid()}`, name, kind: projKind(name), records: recs, photos, deletedAt: new Date().toISOString(), folder: m.folder || '', shared: binShared(m), added: (S.pfAdded || {})[name] || '' };
     await dbPut('packs', { ...info, own: JSON.parse(JSON.stringify(Object.fromEntries(BIN_OWN.filter((k) => m[k] !== undefined).map((k) => [k, m[k]])))), ownLook, zip }); // (resolves once IndexedDB has it: the transaction completed)
     S.bin = [...binList(), info]; persist();
     LOG.info('project.bin.keep', { kind: info.kind, records: recs, photos, kb: Math.round(zip.size / 1024) });
@@ -16377,6 +16482,7 @@
       if (mode !== 'replace' && x.folder && (S.projFolders || []).some((f) => f && f.id === x.folder)) back.folder = x.folder; // (its folder when it is still there; else the top level)
       if (Object.keys(back).length) { S.meta[proj] = { ...S.meta[proj], ...back }; if (back.folder) delete S.meta[proj].pfPath; }
     }
+    if (mode !== 'replace' && x.added && S.pfAdded) S.pfAdded[proj] = x.added; // ((beta 7.67) the day it came, as it was)
     await dbDel('packs', x.k).catch(() => {}); S.bin = binList().filter((y) => y.k !== x.k); persist();
     LOG.info('project.bin.restore', { mode, kind: x.kind, records: meta.points.length });
     renderPoles(); fitProject(); renderProjects(); renderBin();
@@ -16449,7 +16555,7 @@
     if (!rep) for (const ar of (S.areas || []).filter((x) => x.project === name)) await deleteArea(ar.id);
     if (refInfo(name)) { await dbDel('packs', refKey(refInfo(name).id)).catch(() => {}); const r = { ...S.refs }; delete r[name]; S.refs = r; if (refFor === name) { refGeo = null; refFor = null; } }
     if (rep) { if (S.lookOn === name) { lookPut(S.lookMine); delete S.lookMine; delete S.lookOn; } persist(); return keep; } // (its Plan style in use: this phone's own back, until the file's project brings its own)
-    S.projects = S.projects.filter((x) => x !== name);
+    S.projects = S.projects.filter((x) => x !== name); if (S.pfAdded) delete S.pfAdded[name]; // ((beta 7.67) made again: added again)
     if (S.project === name) S.project = allProjects()[0] || '';
     persist();
     renderPoles(); drawAreas(); renderProjects();
@@ -22242,6 +22348,7 @@
     return null;
   }
   function tutEnd() {
+    try { if (window.GeGlobe && window.GeGlobe.stepsEnd) window.GeGlobe.stepsEnd(); } catch (e) { /* ((beta 7.67) the view it began in; the Globe never stops the app */ }
     clearInterval(tutTimer); tutTimer = 0; tutTour = null;
     ['tutSpot', 'tutTip'].forEach((id) => { const e = document.getElementById(id); if (e) e.remove(); });
     document.removeEventListener('click', tutTapped, true);
@@ -24616,6 +24723,55 @@
   const npKey = () => window.GeProjFold.keyOf(npDet(), npSite && npSite.id, npAutoFolder());
   /** The projects already on this phone in the folder these details make. */
   const npSame = () => { if (!npHasDet()) return []; const k = npKey(); return allProjects().filter((n) => projKeyOf(n) === k); };
+  /* (beta 7.67, the owner: "allow detecting if project are duplicate vs the current project folders") The projects in the list, one group per project
+     folder (its tasks, its details, its folder's id), and the ones these details look like (GeProjFold.lookAlikes): the same Serial Number, PLA ID or
+     Site name written another way, or the same folder name. */
+  function npGroups() {
+    const PF = window.GeProjFold, L = pfList(), M = S.meta || {}, G = new Map();
+    for (const n of allProjects()) {
+      const f = PF.path(L, PF.folderOf(L, M, n)).filter((x) => x.auto === 'proj').pop(), k = projKeyOf(n), id = f ? `f:${f.id}` : k, d = siteDetailsOf(n);
+      const g = G.get(id) || G.set(id, { fid: f ? f.id : '', name: f ? f.name : PF.folderName(d, 100) || n, key: f ? f.key : k, keys: [], tasks: [], d: { proj: '', serial: '', pla: '', site: '' } }).get(id);
+      g.tasks.push(n); if (!g.keys.includes(k)) g.keys.push(k); for (const x of Object.keys(g.d)) if (!g.d[x] && d[x]) g.d[x] = d[x];
+    }
+    return [...G.values()];
+  }
+  const npLike = () => (npHasDet() ? window.GeProjFold.lookAlikes(npDet(), npGroups(), npKey(), npFolder()) : []);
+  /** What a project that is there already holds, in words: "As-Plan, As-Built · Added 12 Dec 2026". */
+  const npHeld = (g) => [g.tasks.map((n) => pfTaskLabel(n, true)).join(', '), pfAddedText(g.tasks)].filter(Boolean).join(' · ');
+  const npSameTx = (x) => (x.same[0] === 'name' ? 'the same folder name' : `the same ${x.same.join(x.same.length > 2 ? ', ' : ' and ').replace(/, ([^,]*)$/, ' and $1')}`);
+  /** Open a project that is there already: its latest task (FAT, then Defects, PAT, As-Built, As-Plan), or the task given. */
+  const npOpenThere = (tasks) => guard(async () => { const PF = window.GeProjFold, have = tasks.slice().sort((a, b) => PF.ORDER.indexOf(PF.taskKind(pmeta(b))) - PF.ORDER.indexOf(PF.taskKind(pmeta(a))) || b.localeCompare(a))[0] || ''; if (!have) return; S.project = have; persist(); renderPoles(); await closeAll(); fitProject(); toast(`Now working on: ${projShown(have)}`); });
+  /** Add a task to a project that is there already, in place of a second one like it (the task chosen in the form comes along). */
+  const npAddThere = (g) => guard(async () => { const kind = npKindNow(); npReset(); await closeSheet(); atOpen(g.fid, { kind }); });
+  /** Create, with a project like it in the list: asked. Returns true to go on (made as the form says). */
+  async function npDupAsk(kind) {
+    const L = npLike(), ex = L.filter((x) => x.exact), PF = window.GeProjFold, lab = PF.TASK[kind][1];
+    if (ex.length) { // the same project: the new task goes in its folder; asked only when it has a task of that kind
+      const had = npSame().filter((n) => PF.taskKind(pmeta(n)) === kind); if (!had.length) return true;
+      const last = had.slice().sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))[0], next = PF.taskLabel(kind, npInner(kind).n);
+      const v = await ask(`This project already has ${/^[AF]/.test(lab) ? 'an' : 'a'} ${lab}`, `“${npFolder()}”\nIt holds: ${npHeld(ex[0].g)}`, [{ label: `Open ${pfTaskLabel(last, true)}`, value: 'open', primary: true }, { label: `Make ${next}`, value: 'go' }, { label: 'Cancel', value: '' }]);
+      LOG.info('project.new.dup', { exact: true, n: had.length, pick: v || 'cancel' }); if (v === 'open') npOpenThere([last]); return v === 'go';
+    }
+    if (!L.length) return true;
+    const x = L[0], more = L.length - 1;
+    const v = await ask('Is this project already in Projects?', `“${x.g.name}” has ${npSameTx(x)}.\nIt holds: ${npHeld(x.g)}${more ? `\n${more === 1 ? 'One more project looks' : `${more} more projects look`} like it too.` : ''}`,
+      [{ label: 'Open it', value: 'open', primary: true }, ...(x.g.fid ? [{ label: `Add ${lab} to it`, value: 'add' }] : []), { label: 'Make a new project', value: 'go' }, { label: 'Cancel', value: '' }]);
+    LOG.info('project.new.dup', { exact: false, n: L.length, pick: v || 'cancel' });
+    if (v === 'open') npOpenThere(x.g.tasks); else if (v === 'add') npAddThere(x.g); return v === 'go';
+  }
+  /** The projects that look like this one, under the folder line as the details are typed: each with Open it and Add a task…. */
+  function npDupRender() {
+    const box = $('npDup'), L = npLike().filter((x) => !x.exact); box.hidden = !L.length; box.innerHTML = ''; if (!L.length) return;
+    const h = document.createElement('b'); h.textContent = L.length === 1 ? 'A project like this is already in Projects' : `${L.length} projects like this are already in Projects`; box.append(h);
+    for (const x of L.slice(0, 3)) {
+      const r = document.createElement('div'), t = document.createElement('span'), nm = document.createElement('b'), s = document.createElement('small'), a = document.createElement('span'); r.className = 'npdr'; a.className = 'row';
+      nm.textContent = x.g.name; s.textContent = `Has ${npSameTx(x)}. ${npHeld(x.g)}`; t.append(nm, s);
+      const mk = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.textContent = label; b.setAttribute('aria-label', `${label}: ${x.g.name}`); b.addEventListener('click', fn); a.append(b); };
+      mk('Open it', () => npOpenThere(x.g.tasks)); if (x.g.fid) mk('Add a task…', () => npAddThere(x.g));
+      r.append(t, a); box.append(r);
+    }
+    if (L.length > 3) { const p = document.createElement('small'); p.textContent = `and ${L.length - 3} more`; box.append(p); }
+  }
   /** The folder's name: typed after Change, else the one its tasks already have (an inner name read back), else the details. */
   function npFolder() {
     if (npUp(npFolderOwn)) return npUp(npFolderOwn).slice(0, 100);
@@ -24680,8 +24836,9 @@
     const same = det ? npSame() : [], kind = npKindNow(), what = kind ? window.GeProjFold.TASK[kind][1] : 'the task', f = det ? npFolder() : '';
     { const fn = $('npFolderName'); fn.textContent = ''; (f || '—').split('_').forEach((part, i, a) => { fn.append(part + (i < a.length - 1 ? '_' : '')); if (i < a.length - 1) fn.append(document.createElement('wbr')); }); } $('npFolderLine').title = f; // breaks after each _ on a phone
     $('npFolderLine').hidden = npFolderEditing; $('npFolderEdit').hidden = !npFolderEditing; $('npFolderAuto').hidden = !npFolderEditing;
-    $('npFolderHint').textContent = !det ? '' : same.length ? `Already in Projects: ${what} goes inside this folder.` : `New folder in ${npTerr || 'Projects'}, with ${what} inside.`;
-    $('npSiteOpen').hidden = !same.length;
+    const again = kind && same.some((n) => window.GeProjFold.taskKind(pmeta(n)) === kind); // ((beta 7.67) it has a task of that kind: said, and asked at Create
+    $('npFolderHint').textContent = !det ? '' : again ? `Already in Projects, and it has ${/^[AF]/.test(what) ? 'an' : 'a'} ${what}: this would be ${window.GeProjFold.taskLabel(kind, npInner(kind).n)} in the same folder.` : same.length ? `Already in Projects: ${what} goes inside this folder.` : `New folder in ${npTerr || 'Projects'}, with ${what} inside.`;
+    $('npSiteOpen').hidden = !same.length; npDupRender();
   }
   /** (beta 7.66, B2) Territory: eight chips; filled in when the user has one territory in Settings. */
   function npTerrRender() {
@@ -24894,6 +25051,13 @@
   function openNewProject() { npReset(); openSheet('newProj'); cloudSync(false).then(() => { if (!$('newProj').hidden) renderSites(); }); }
   $('newProjBtn').addEventListener('click', openNewProject);
   $('npCancel').addEventListener('click', () => { npReset(); closeSheet(); }); // v2.42.19: no new project after all
+  /** (beta 7.67, the owner: "allow pressing ESC to cancel") Esc on New project: the list of sites put away first, else as Cancel. Not while it is being made. */
+  function npEsc() {
+    if ($('newProj').hidden || !$('busy').hidden || npMaking) return false;
+    if (!$('npSites').hidden) { $('npSites').hidden = true; $('npSitesBtn').focus({ preventScroll: true }); return true; }
+    $('npCancel').click(); return true;
+  }
+  let npMaking = false;
   /** No project yet: the Projects screen opens on the New project form (photos are taken inside a project). */
   function askNewProject() {
     if (!$('newProj').hidden) return;
@@ -24948,7 +25112,7 @@
     return miss;
   }
   ['npCat', 'npPurpose', 'npName', 'npStart'].forEach((id) => $(id).addEventListener(id === 'npName' ? 'input' : 'change', () => { if (npTried) npMark(); }));
-  $('npCreate').addEventListener('click', () => guard(async () => {
+  $('npCreate').addEventListener('click', () => { if (npMaking) return; npMaking = true; guard(async () => {
     const k = $('npCat').value, purpose = $('npPurpose').value, out = npOutright(), notes = $('npNotes').value.trim(), f = npFile;
     const fromFile = npStageCat() && !!f && npFileKind === 'stage', acc = k !== 'survey';
     if (tmHooks.npCheck && !tmHooks.npCheck(k)) return; // v2.43 beta 2
@@ -24958,7 +25122,8 @@
       LOG.info('project.new.check', { n: miss.length, first: miss[0][0] }); return;
     }
     if (k === 'survey' && purpose === 'CEF-plan' && !permGate('cef', 'new project')) return; // (beta 7.16, Permissions)
-    const kind = k === 'survey' ? purpose : k, inner = out ? null : npInner(kind), name = out || inner.name; // ((beta 7.66, B4.2) the folder's name and the task's code, made unique; a name given outright: as it is
+    const kind = k === 'survey' ? purpose : k; if (!out && !(await npDupAsk(kind))) return; // ((beta 7.67) one like it in the list: asked
+    const inner = out ? null : npInner(kind), name = out || inner.name; // ((beta 7.66, B4.2) the folder's name and the task's code, made unique; a name given outright: as it is
     const t = npSite, details = { site: npLocNow(), contractor: $('npVendor').value.trim(),
       ...(acc ? { vendorRep: (S.user && S.user.name) || '', globeRep: $('npGlobe').value.trim().slice(0, 100), inspTypes: npTypesChosen(), date: $('npDate').value || todayIso() } : { startDate: $('npStart').value || todayIso() }), ...(notes ? { notes } : {}) };
     const sm = { ...siteMeta(t), ...details, ...(npTerr ? { territory: npTerr } : {}) }; // ((beta 7.66, B2.3) every new project keeps its territory
@@ -24967,14 +25132,14 @@
     LOG.info('project.new', { cat: k, sheet: !!t, role: siteRole(t), kmz: f ? (fromFile ? 'stage' : 'ref') : '' });
     if (fromFile) {
       if (!(await importStageFile(f, k, sm, name || undefined))) return; // not opened (an unlocked file, cancelled) ((beta 7.66) its inner name, or the one given outright
-      npFile = null; npSite = null; await closeAll(); fitProject(); return;
+      npFile = null; npSite = null; pfTopSet(S.project); await closeAll(); fitProject(); return;
     }
     const from = k === 'survey' && purpose === 'As-built' ? $('npFromPlan').value : '', AS = from ? await asbBuild(name, from) : null; // ((beta 7.61, H) read first: nothing is made when it cannot be read
     S.projects.push(name);
     S.meta[name] = k === 'survey' ? { mode: 'survey', purpose, ...sm } : { mode: 'acceptance', stage: k, ...sm }; // ((stage 11, templates) projects no longer choose a template)
     if (k === 'survey') projKey(name); // v2.42.6: the credits' project key, with the project from the start (it travels with shares and backups)
     if (AS) await asbPut(name, AS);
-    S.project = name; persist(); renderPoles(); queueProgress(name, ['surveyStart']); // the survey start date goes to the online sheet
+    S.project = name; persist(); pfTopSet(name); renderPoles(); queueProgress(name, ['surveyStart']); // the survey start date goes to the online sheet ((beta 7.67) first in Projects)
     let refBad = ''; if (AS) { try { await asbRefPut(name, from); drawRef(false).catch(() => {}); } catch (e) { refBad = ' The As-Plan\'s reference could not be made: load its KMZ by hand.'; LOG.warn('asb.ref.fail', errInfo(e)); } } // ((beta 7.62, L6) its reference from the As-Plan (a KMZ chosen here replaces it below)
     const patAb = k === 'PAT' ? npSame().filter((n) => n !== name && window.GeProjFold.taskKind(pmeta(n)) === 'As-built' && points.some((p) => p.project === n)).sort((a, b) => atAge(b).localeCompare(atAge(a)))[0] || '' : ''; // ((beta 7.66, B9, MarkT 19 Dec) a PAT of a project with an As-Built: that As-Built its reference (view only)
     if (patAb && !f) refBad = await patRefPut(name, patAb);
@@ -24984,7 +25149,7 @@
     else { fitProject(); toast(AS ? `${label}, started from the As-Plan “${from}”.${refBad || ' Its reference is the As-Plan.'}` : patAb ? `${label}.${refBad || ` Its reference is the As-Built “${projShown(patAb)}” (view only).`}` : label, AS || patAb ? (refBad ? 9000 : 5000) : 3000); }
     if (k === 'survey' && tmHooks.created) await tmHooks.created(name); // v2.43 beta 2: Assign to → sent to the field partners
     if (k === 'survey' && purpose === 'CEF-plan' && cefHooks.open) cefHooks.open(name); // v2.44: a new CEF-Plan project opens its plan
-  }, 'Project not created'));
+  }, 'Project not created').finally(() => { npMaking = false; }); });
 
   /* ---- (beta 7.66, B7, MarkT 19 Dec) Add a task: the next task of a project folder (its ⋯, a right-click, a task's next-task item), made in that
      folder with the project's territory, details and inner name. From: the earlier task of this project it starts from (an As-Built from an
@@ -29384,6 +29549,7 @@
     if (boxOpen()) return;
     if (ppMenuClose()) { e.preventDefault(); return; }
     const top = stack[stack.length - 1];
+    if (top === 'newProj' && npEsc()) { e.preventDefault(); return; } // ((beta 7.67)
     if (top === 'editor' && !$('editor').hidden) {
       e.preventDefault();
       if (!$('edQuick').hidden) { $('edQuick').hidden = true; return; } // the small sheet of a chip first
@@ -29496,11 +29662,14 @@
   }
   const ppWhen = (t) => { const d = new Date(t); if (!t || isNaN(d)) return ''; return d.toDateString() === new Date().toDateString() ? `today, ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ppDate(t); }; // v2.43 beta 2.1: the time only for today
   const ppDate = (t) => { const d = new Date(t); if (!t || isNaN(d)) return ''; const o = { day: 'numeric', month: 'short' }; if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric'; return d.toLocaleDateString(undefined, o); };
+  /* (beta 7.67, the owner: "add a date added sorting. aside from name") */
+  const PP_SORTS = [['new', 'Last edit, newest first'], ['old', 'Last edit, oldest first'], ['added', 'Date added, newest first'], ['addedOld', 'Date added, oldest first'], ['name', 'Name, A to Z']];
+  function ppSortNow() { const s = ppState().sort; return PP_SORTS.some(([v]) => v === s) ? s : 'new'; }
   function ppRows() {
     const st = ppState(), q = $('ppQ').value.trim().toUpperCase(), box = $('ppRows'), names = allProjects();
     pfAutoRun(); const au = pfAutoOn(); $('ppGroupBtn').hidden = au; // ((beta 7.66, B5.7) the app's folders: the tree replaces Group (sorting stays); Group as before after Put them back
-    const sort = ['new', 'old', 'name'].includes(st.sort) ? st.sort : 'new', group = !au && ['cat', 'terr'].includes(st.group) ? st.group : '';
-    const SL = { new: 'Last edit, newest first', old: 'Last edit, oldest first', name: 'Name, A to Z' }, GL = { '': 'None', cat: 'Category', terr: 'Territory' };
+    const sort = ppSortNow(), group = !au && ['cat', 'terr'].includes(st.group) ? st.group : '';
+    const SL = Object.fromEntries(PP_SORTS), GL = { '': 'None', cat: 'Category', terr: 'Territory' };
     $('ppSortBtn').title = `Sort: ${SL[sort]}`; $('ppSortBtn').setAttribute('aria-label', `Sort: ${SL[sort]}`); $('ppSortBtn').classList.toggle('set', sort !== 'new');
     $('ppGroupBtn').title = `Group: ${GL[group]}`; $('ppGroupBtn').setAttribute('aria-label', `Group: ${GL[group]}`); $('ppGroupBtn').classList.toggle('set', !!group);
     $('ppN').textContent = String(names.length);
@@ -29508,15 +29677,18 @@
     box.innerHTML = '';
     const fig = ppFigures(), gview = deskOn() && !st.gcap && !!window.GeGlobe; ppHead();
     const list = names.filter((n) => !q || String(n).toUpperCase().includes(q)).map((name) => ({ name, t: fig(name).t, kind: projKind(name), terr: group === 'terr' ? ppTerr(name) : '' }));
-    list.sort((x, y) => (sort === 'name' ? 0 : sort === 'new' ? (y.t > x.t) - (y.t < x.t) : (x.t > y.t) - (x.t < y.t)) || String(x.name).localeCompare(String(y.name), undefined, { numeric: true }));
-    const pfT = group ? null : pfPaneRows(q, (n) => fig(n).t, sort); // (beta 7.57, project folders) with a folder: the list as a tree, folders first (not while grouped by category or territory)
+    // ((beta 7.67) by its last edit (a project with no record yet: the day it came), the day it came, or its name; no date: last; the project just made: first
+    const vOf = /^added/.test(sort) ? pfAddedOf : (n) => fig(n).t || pfAddedOf(n), top = pfTopName(), dir = sort === 'old' || sort === 'addedOld' ? 1 : -1;
+    const cmp = (a, b) => { if (a !== b && (a === top || b === top)) return a === top ? -1 : 1; let c = 0; if (sort !== 'name') { const x = vOf(a), y = vOf(b); c = !x || !y ? (x ? 0 : 1) - (y ? 0 : 1) : dir * ((x > y) - (x < y)); } return c || String(a).localeCompare(String(b), undefined, { numeric: true }); };
+    list.sort((x, y) => cmp(x.name, y.name));
+    const pfT = group ? null : pfPaneRows(q, (n) => fig(n).t, sort, cmp, vOf); // (beta 7.57, project folders) with a folder: the list as a tree, folders first (not while grouped by category or territory)
     const gKey = (x) => (group === 'cat' ? x.kind : group === 'terr' ? x.terr || '' : '');
     const gLbl = (k) => (group === 'cat' ? (k === 'survey' ? 'SURVEY' : k.toUpperCase()) : k || 'No territory');
     const keys = pfT ? [''] : [...new Set(list.map(gKey))].sort((a, c) => (group === 'cat' ? PP_KIND.indexOf(a) - PP_KIND.indexOf(c) : (a === '') - (c === '') || a.localeCompare(c, undefined, { numeric: true })));
     for (const k of keys) {
       const rowsOf = list.filter((x) => gKey(x) === k), fk = `${group}:${k}`, folded = !!(group && st.fold && st.fold[fk]);
       if (group) { // a group's heading folds and unfolds it (kept)
-        const h = document.createElement('button'); h.type = 'button'; h.className = 'pp-grp'; h.textContent = `${gLbl(k)} · ${rowsOf.length}`;
+        const h = document.createElement('button'); h.type = 'button'; h.className = 'pp-grp'; h.dataset.k = fk; h.textContent = `${gLbl(k)} · ${rowsOf.length}`;
         h.setAttribute('aria-expanded', String(!folded)); h.title = folded ? 'Unfold' : 'Fold';
         h.addEventListener('click', () => { st.fold = st.fold || {}; if (folded) delete st.fold[fk]; else st.fold[fk] = true; persist(); ppRows(); });
         box.appendChild(h);
@@ -29526,7 +29698,7 @@
       if (pf) { box.appendChild(pfFolderRow(pf)); continue; } // (beta 7.57) a folder's row
       const m = pmeta(name), work = name === S.project, kind = projKind(name), acc = m.mode === 'acceptance', fg = fig(name);
       const n = acc ? fg.n : fg.poles;
-      const r = document.createElement('div'); r.className = `pp-row${work ? ' on' : ''}${ppLit === name ? ' lit' : ''}`; r.style.setProperty('--c', ppColor(name)); r.dataset.name = name;
+      const r = document.createElement('div'); r.className = `pp-row${work ? ' on' : ''}${ppLit === name ? ' lit' : ''}${ip ? ' pp-t' : ''}`; /* ((beta 7.67) in a project folder: one line */ r.style.setProperty('--c', ppColor(name)); r.dataset.name = name;
       const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = work ? !workHidden() : !!st.show[name]; cb.disabled = work && !gview; // (beta 7.53) in the Globe view the project you work on can be unticked too
       cb.title = work && !gview ? 'The project you work on is always shown' : 'Show it on the map'; cb.setAttribute('aria-label', `Show ${name} on the map`);
       if (!work) { cb.className = 'pf-tk'; cb.dataset.tn = name; } // ((beta 7.66, B11) its folder's tick follows it)
@@ -29548,6 +29720,10 @@
       if (siteInfoRows(name).length > 1) { const ib = ppIcon('info', 'Site details', `Site details of ${name}: to copy`); ib.addEventListener('click', (e) => { e.stopPropagation(); siteInfoOpen(name); }); acts.appendChild(ib); }
       if (tmHooks.ppIcons) tmHooks.ppIcons(name).forEach((x) => acts.appendChild(x));
       if (au && name !== S.project && pfCanDraw(name)) { const db = ppIcon('pfdraw', 'Drawing', cefHooks.isCef && cefHooks.isCef(name) ? `Open the CEF plan of ${name}` : `Open ${name} in the Drawing`); db.classList.add('pf-draw'); db.disabled = !!routeMode; db.addEventListener('click', (e) => { e.stopPropagation(); guard(() => pfDraw(name), 'Not opened'); }); acts.appendChild(db); } // ((beta 7.66, B12) the pencil
+      if (ip) { // (beta 7.67, the owner: "compress the details so that it will not take up so much space") one line: the task's name, its poles, Open; its buttons over its figures while the row is pointed at or has the focus, always when one of them waits for the user (a badge)
+        r.title = [...meta.children].map((x) => x.textContent).join(' · '); const ic = document.createElement('span'); ic.className = 'pp-ics'; ic.append(...acts.childNodes); if (ic.childNodes.length) acts.append(ic);
+        meta.firstChild.classList.add('k'); [...meta.children].forEach((x) => { if (/^Edited /.test(x.textContent)) x.classList.add('e'); });
+      }
       acts.append(ob, mb);
       const sub2 = document.createElement('span'); sub2.className = 'pp-sub'; sub2.append(meta, acts);
       r.append(cb, sw, nb, sub2); if (pfT) pfRowMark(r, PF.pkey(name), d); box.appendChild(r);
@@ -29618,15 +29794,15 @@
   function ppPick(kind, btn) {
     const key = `:${kind}`, was = ppMenuFor === key; ppMenuClose(); if (was) return;
     ppMenuFor = key; btn.setAttribute('aria-expanded', 'true');
-    const st = ppState(), menu = $('ppMenu'), cur = kind === 'sort' ? (['new', 'old', 'name'].includes(st.sort) ? st.sort : 'new') : (['cat', 'terr'].includes(st.group) ? st.group : '');
-    const opts = kind === 'sort' ? [['new', 'Last edit, newest first'], ['old', 'Last edit, oldest first'], ['name', 'Name, A to Z']] : [['', 'None'], ['cat', 'Category'], ['terr', 'Territory']];
+    const st = ppState(), menu = $('ppMenu'), cur = kind === 'sort' ? ppSortNow() : (['cat', 'terr'].includes(st.group) ? st.group : '');
+    const opts = kind === 'sort' ? PP_SORTS : [['', 'None'], ['cat', 'Category'], ['terr', 'Territory']];
     menu.innerHTML = `<span class="mh">${kind === 'sort' ? 'Sort by' : 'Group by'}</span>`;
     for (const [v, t] of opts) {
       const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', String(v === cur)); b.dataset.v = v; b.textContent = t;
-      b.addEventListener('click', () => { ppMenuClose(); st[kind] = v; persist(); ppRows(); }); menu.appendChild(b);
+      b.addEventListener('click', () => { ppMenuClose(); st[kind] = v; if (kind === 'sort') delete S.pfTop; persist(); ppRows(); }); menu.appendChild(b);
     }
-    const pr = $('projPane').getBoundingClientRect(), br = btn.getBoundingClientRect();
-    menu.style.top = `${br.bottom - pr.top + 4}px`; menu.hidden = false;
+    const pr = $('projPane').getBoundingClientRect(), br = btn.getBoundingClientRect(); menu.hidden = false;
+    menu.style.top = `${Math.max(4, Math.min(br.bottom - pr.top + 4, pr.height - menu.offsetHeight - 6))}px`; // ((beta 7.67) all of it inside the pane: five sorts now, and the Layers above take part of the height)
     (menu.querySelector('[aria-checked="true"]') || menu.querySelector('button')).focus({ preventScroll: true });
   }
   $('ppSortBtn').addEventListener('click', (e) => { e.stopPropagation(); ppPick('sort', e.currentTarget); });

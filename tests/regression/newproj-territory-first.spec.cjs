@@ -29,8 +29,9 @@ const typeAll = async (page, vals) => { for (const [i, v] of vals.entries()) awa
 /** The red lines shown, in screen order (top to bottom), and the line by the buttons. */
 const said = (page) => page.evaluate(() => ({ err: [...document.querySelectorAll('#newProj .ferr')].filter((e) => !e.hidden && e.getClientRects().length).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((e) => e.textContent),
   foot: document.getElementById('npErr').hidden ? '' : document.getElementById('npErr').textContent }));
-async function create(page) {
+async function create(page, again) { // (again: the button of the question about a second task of the same kind, beta 7.67)
   await page.click('#npCreate');
+  if (again) { const a = await R.asked(page, 3000); assert.equal(a && a.t, 'This project already has an As-Built'); await R.press(page, again); }
   for (let i = 0; i < 60; i++) { await page.waitForTimeout(150); if (await page.evaluate(() => document.getElementById('newProj').hidden && document.getElementById('busy').hidden)) break; }
   await page.waitForTimeout(400);
   return page.evaluate(() => { const pc = window.__polecam, n = pc.S.project, m = pc.S.meta[n] || {}; return { name: n, bar: document.getElementById('projectName').textContent, m: { territory: m.territory, site: m.site, purpose: m.purpose, stage: m.stage } }; });
@@ -103,7 +104,7 @@ test('3. The folder and the tasks inside: names from the details, a second As-Bu
   for (const kind of ['As-built', 'As-built', 'Audit']) {
     await form(page); await typeAll(page, DET);
     await page.click('#npCatCards [data-cat="survey"]'); await page.click(`#npPurposeChips [data-p="${kind}"]`); await page.waitForTimeout(200);
-    made.push(await create(page));
+    made.push(await create(page, kind === 'As-built' && made.length ? 'Make As-Built 2' : '')); // ((beta 7.67, changed on purpose) a second As-Built of the same project is asked first)
   }
   assert.deepEqual(made.map((x) => x.name), [`${FOLDER}_ASBUILT`, `${FOLDER}_ASBUILT2`, `${FOLDER}_AUDIT`]);
   assert.deepEqual(made.map((x) => x.bar), ['DEMOSITE HOTEL · As-Built', 'DEMOSITE HOTEL · As-Built 2', 'DEMOSITE HOTEL · Audit']);

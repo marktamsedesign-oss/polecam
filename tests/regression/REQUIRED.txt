@@ -126,3 +126,7 @@ share-folder.spec.cjs
 pane-ticks-overlay.spec.cjs
 pane-open-in-drawing.spec.cjs
 layers-master-tick.spec.cjs
+# Beta 7.67 / 2.45.68
+newproj-top-duplicate-esc.spec.cjs
+pane-rows-menus-undo-dates.spec.cjs
+globe-tools-in-topbar.spec.cjs

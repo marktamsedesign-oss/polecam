@@ -4,6 +4,24 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.67 / 2.45.68 (on beta 7.66 / 2.45.67; main stays 2.45.66): the Projects pane, look-alike projects, the Globe's tools in the top bar
+
+The owner (22 Dec), seven points with three pictures (kept out of the repository), "push to beta for my testing after passed": a new project on
+the very top and asked when it is a duplicate; Esc cancels New project; Expand / Collapse all on a right-click; smaller rows and the details of an
+open project folder; Undo; Date added sorting; a computer opens in the Globe view with the Globe's tools always in the top bar. Each in the README's
+"What changed" (beta 7.67 / 2.45.68) and in CLAUDE.md ("Projects pane, look-alike projects and the Globe's top bar (7.67)").
+New in `tests/regression/` (under `# Beta 7.67 / 2.45.68` in `REQUIRED.txt`): `newproj-top-duplicate-esc`, `pane-rows-menus-undo-dates`,
+`globe-tools-in-topbar` (`.spec.cjs`); new `projfold-sort-lookalikes.test.cjs`. Changed on purpose (each named in the README): `globe.spec`,
+`ui-newproj-errors`, `project-folders.spec`, `project-folders-moveover`, `newproj-territory-first`, `fields-that-must-travel`, `smoke21`, `t2433c`.
+Not covered by a test (left for the owner's check): the pane with the owner's own project names and number of projects; Undo of a project deleted
+that was shared by the team mailbox.
+
+Run once, 22 Dec 2026, all 320 files in three parts side by side (each on its own copy and ports; `t229b` 20 times): 280 passed, 38 skipped (they need the private inputs),
+2 failed, both looked into and passing since: `smoke21` (a real fault of 7.67: in a narrow pane the task you work on had no name; the pane's row styles in `index.html` fixed,
+a check added to `pane-rows-menus-undo-dates`; its P3 looks for the icons in the whole row) and `t2433c` A7 (changed on purpose: the More icon is there the first time).
+That fix went into the copies while the run was on. Run again on the final version: `smoke21` (26 of 26), `t2433c` (80 of 80), `globe.spec`, the only other file about the pane
+that had run before the fix, and the new and changed pane tests. All passed.
+
 ## Beta 7.66 / 2.45.67 (on beta 7.65 / 2.45.66; main stays 2.45.66): the New project form, Projects as folders, shared photos, label lines
 
 The owner (19 Dec): the New project form and Projects demo with its prompt, the answers to the A0 questions ("i want only one beta. just give

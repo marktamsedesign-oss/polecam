@@ -231,6 +231,18 @@ README "What changed", beta 7.66 / 2.45.67 (the owner's New project form and Pro
 - **Layers heading tick (B13):** `#ggLayAll`, `G.off` and `layOff` in `vendor/globe/globe.js`: hides every layer without touching any item's `vis`; kept in the Globe's state (`off` in `layers2`) and its backup head (`bakHead` / `bakRead` in `globecore.js`).
 - **Tests:** `tests/regression/` `label-lines-off-by-default`, `newproj-territory-first`, `sheet-site-optional`, `project-folders-moveover`, `add-task-from-earlier`, `photos-shared-between-tasks`, `share-folder`, `pane-ticks-overlay`, `pane-open-in-drawing`, `layers-master-tick` (`.spec.cjs`); `project-folders.test.cjs`. Tests changed on purpose are named in the README.
 
+## Projects pane, look-alike projects and the Globe's top bar (7.67)
+
+README "What changed", beta 7.67 / 2.45.68 (the owner's seven points, 22 Dec). Keep these:
+
+- **Date added:** `S.pfAdded` (project: ISO; `~` before it: from before 7.67, a start date or first record, shown as "Started"), filled by `pfAddedRun`, moved with a rename, kept through Recently deleted. Never show a "Started" date as "Added".
+- **First in the list:** `S.pfTop` (`pfTopSet`, `pfTopName`), through `PF.folderSort` (`vendor/projfold/projfold.js`): the kept order of the folders is never changed by a sort.
+- **Look-alikes:** `PF.lookAlikes`, `npGroups`, `npLike`, `npDupRender` (`#npDup`), `npDupAsk` at Create. The Project Name alone never makes one. A name given outright (`#npName`: the team code, the tests) is not asked.
+- **Undo:** each change of the list calls `pfDid` with `pfSnap()` taken before it (a delete: the copies' keys in Recently deleted); a new kind of change must too. Undo never writes to a record.
+- **Menus:** `pfAllRows` (Expand all, Collapse all, Undo) is on right-clicks only; a row's ⋯ keeps its own rows.
+- **The Globe's tools:** `#ggBar` has its place in `#topbar` (`index.html`), is filled at start (`BAR`, `init` in `globe.js`) and shown by `toolsShow` (from `layout`) whenever the Globe view shows. `S.pane.gcap` (the Capture view) is dropped as the app starts. A tool pressed while `appBusy()` says so and does nothing.
+- **Tests:** `tests/regression/` `newproj-top-duplicate-esc`, `pane-rows-menus-undo-dates`, `globe-tools-in-topbar` (`.spec.cjs`; helpers in `_pane.cjs`), `tests/projfold-sort-lookalikes.test.cjs`.
+
 ## Work in progress
 
 - Splicing details (single line diagram and detailed, Access OSP and Broadband): in the beta app as the Ask & Draw page (`vendor/splice/splice.html`, opened from the Drawing). `vendor/splice/README.md` holds what was learned from the owner's reference drawings and the plan.

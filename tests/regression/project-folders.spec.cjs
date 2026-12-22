@@ -103,6 +103,7 @@ async function answer(page, label) {
   await page.evaluate((l) => { const b = [...document.querySelectorAll('#askBox .row button')].find((x) => x.textContent.trim() === l); b.click(); }, label); await page.waitForTimeout(350);
 }
 async function typeName(page, text) { await until(page, () => !document.getElementById('promptBox').hidden, null, 10); await page.fill('#promptInput', text); await page.click('#promptYes'); await page.waitForTimeout(300); }
+const ALLF = (undo) => ['-', 'Expand all folders', 'Collapse all folders', ...(undo ? [`Undo: ${undo}`] : [])]; // (beta 7.67) the last rows of a right-click
 const menu = (page) => page.evaluate(() => (document.getElementById('pfMenu').hidden ? null : [...document.querySelectorAll('#pfMenu button, #pfMenu hr')].map((b) => (b.tagName === 'HR' ? '-' : b.textContent))));
 async function menuPick(page, label) { await until(page, () => !document.getElementById('pfMenu').hidden, null, 10); await page.evaluate((l) => [...document.querySelectorAll('#pfMenu button')].find((b) => b.textContent === l).click(), label); await page.waitForTimeout(300); }
 async function openProjects(page) { await page.evaluate(() => document.getElementById('projectBtn').click()); await page.waitForTimeout(600); }
@@ -276,8 +277,9 @@ test('a phone: Select and Move to folder… for several, Cut and Paste, a long p
 });
 
 test('a computer, the Projects pane: as before with no folder; the tree, a mouse drag, Ctrl and Shift picks, Ctrl+X and Ctrl+V, the menus, the keys, the search', async () => {
-  const { ctx, page, errors } = await open({ desk: true, settings: { pane: { open: true, gcap: true, show: {} } } });
+  const { ctx, page, errors } = await open({ desk: true, settings: { pane: { open: true, show: {} } } });
   try {
+    await page.evaluate(() => window.GeGlobe.forStep('#mapSummary')); // the Capture view ((beta 7.67, changed on purpose) a computer opens in the Globe view; it was kept from the last time before)
     await until(page, () => document.querySelectorAll('#ppRows .pp-row').length === 6, null, 20);
     // no folder: the rows and the ⋯ menu as before, one New folder button
     const flat = await page.evaluate(() => ({ kids: [...document.getElementById('ppRows').children].map((c) => `${c.className.split(' ')[0]}:${c.dataset.name}`), pf: document.querySelectorAll('#ppRows [data-pf]').length, btn: document.getElementById('ppFoldBtn').getBoundingClientRect().width }));
@@ -327,14 +329,15 @@ test('a computer, the Projects pane: as before with no folder; the tree, a mouse
     await page.keyboard.press('Escape'); assert.equal((await state(page)).clip, null); assert.ok((await toasts(page)).some((t) => t === 'The cut was let go: nothing moves.')); assert.equal((await fold(page)).of[A1], '');
     // the right-click menus: a folder, a project, several picked, the empty part
     await page.click(`${await fRow(page, 'ppRows', 'North')} .pf-tw`, { button: 'right' });
-    assert.deepEqual(await menu(page), ['New folder inside…', 'Rename…', '-', 'Cut', 'Move to folder…', '-', 'Delete the folder…']); await page.keyboard.press('Escape'); assert.equal(await menu(page), null, 'Esc closes the menu');
+    // ((beta 7.67, changed on purpose) a right-click has Expand all, Collapse all and, after a move, Undo below what it had)
+    assert.deepEqual(await menu(page), ['New folder inside…', 'Rename…', '-', 'Cut', 'Move to folder…', '-', 'Delete the folder…', ...ALLF('2 items moved')]); await page.keyboard.press('Escape'); assert.equal(await menu(page), null, 'Esc closes the menu');
     await page.click(pRow('ppRows', B7), { button: 'right', position: { x: 150, y: 30 } });
-    assert.deepEqual(await menu(page), ['Cut', 'Move to folder…']); await menuPick(page, 'Cut');
+    assert.deepEqual(await menu(page), ['Cut', 'Move to folder…', ...ALLF('2 items moved')]); await menuPick(page, 'Cut');
     await page.click(`${await fRow(page, 'ppRows', 'South')} .pf-tw`, { button: 'right' }); await menuPick(page, 'Paste into this folder');
     assert.equal((await fold(page)).of[B7], 'South');
     await page.click(`${pRow('ppRows', D10)} .pp-name`, { modifiers: ['Control'] }); await page.click(`${pRow('ppRows', C3)} .pp-name`, { modifiers: ['Control'] });
     await page.click(pRow('ppRows', C3), { button: 'right', position: { x: 150, y: 30 } });
-    assert.deepEqual(await page.evaluate(() => [document.querySelector('#pfMenu .h').textContent, ...[...document.querySelectorAll('#pfMenu button')].map((b) => b.textContent)]), ['2 picked', 'Cut', 'Move to folder…']);
+    assert.deepEqual(await page.evaluate(() => [document.querySelector('#pfMenu .h').textContent, ...[...document.querySelectorAll('#pfMenu button')].map((b) => b.textContent)]), ['2 picked', 'Cut', 'Move to folder…', ...ALLF('project moved').slice(1)]);
     await menuPick(page, 'Move to folder…'); let q = await askShown(page); assert.match(q.text, /^2 projects go to:\n\(now in “South”\)/); assert.deepEqual(q.btns, ['Top of the list', 'North', 'North › Zone 1', '＋ New folder…', 'Cancel']);
     await answer(page, 'Top of the list'); assert.equal((await fold(page)).of[D10], ''); assert.equal((await fold(page)).of[C3], '');
     // the ⋯ of a project now has the folders' rows too, before Delete
@@ -377,8 +380,9 @@ test('a computer, the Projects pane: as before with no folder; the tree, a mouse
 });
 
 test('a computer, Projects (the sheet): Ctrl + click picks cards without opening them; Ctrl+X and Ctrl+V; a card dragged with the mouse', async () => {
-  const { ctx, page, errors } = await open({ desk: true, settings: { pane: { open: true, gcap: true, show: {} } } });
+  const { ctx, page, errors } = await open({ desk: true, settings: { pane: { open: true, show: {} } } });
   try {
+    await page.evaluate(() => window.GeGlobe.forStep('#mapSummary')); // the Capture view ((beta 7.67, changed on purpose) a computer opens in the Globe view; it was kept from the last time before)
     await page.evaluate(() => { const P = window.__polecam.pfold; P.add('North'); P.add('South'); });
     await openProjects(page);
     assert.deepEqual(await tree(page, 'taskList'), ['[North 0]', '[South 0]', `${A1} *`, D10, C3, B8, B7, A2]);

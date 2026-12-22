@@ -123,6 +123,8 @@ test('a phone with 7.64\'s projects: moved over once into Territory › project 
     await page.click(`${await fRow(page, 'taskList', F1)} .pf-nm`); await page.waitForTimeout(300);
     await until(page, () => !/Counting/.test(document.getElementById('pfInfoPh').textContent), null, 10);
     const card = await page.evaluate(() => [document.getElementById('pfInfo').hidden, document.getElementById('pfInfoT').textContent, [...document.querySelectorAll('#pfInfoRows dt')].map((x) => `${x.textContent}=${x.nextElementSibling.textContent}`)]);
+    // ((beta 7.67, changed on purpose) the card has the day the project was added: from before 7.67, the day it started)
+    assert.match(card[2].splice(card[2].findIndex((x) => /^Date added=/.test(x)), 1)[0], /^Date added=Started .*2026$/);
     assert.match(card[2].pop(), /^Photos=5 kept once, [\d.]+ MB$/, 'its photos, each kept once (B8.5: none shared between these tasks)');
     assert.deepEqual(card, [false, F1, ['Territory=T3', 'Project Name=DEMOPROJ', 'Serial Number=S01', 'PLA ID=PLA01', 'Site name=ALPHA', 'Sheet ID=—', 'Tasks=FAT, Defects, PAT, As-Built, CEF-Plan, As-Plan']]);
     await shot(page, 'mo-phone-details');

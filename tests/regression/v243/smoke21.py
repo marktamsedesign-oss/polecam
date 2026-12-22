@@ -32,10 +32,11 @@ async def main():
         await pg.screenshot(path=f'{OUT}/pane_default.png')
         fit = await pg.evaluate("""() => [...document.querySelectorAll('#ppRows .pp-row')].map((r) => { const n = r.querySelector('.pp-name'), a = r.querySelector('.pp-acts'), rb = r.getBoundingClientRect();
             const kids = [...r.querySelectorAll('button, .pp-meta, .pp-name')].map((x) => x.getBoundingClientRect());
-            return { name: n.textContent, clipped: n.scrollHeight > n.clientHeight + 1, lines: Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)), out: kids.some((k) => k.right > rb.right + 0.5 || k.left < rb.left - 0.5), acts: a ? [...a.children].map((x) => x.className.split(' ')[1] || x.className) : [] }; })""")
+            return { name: n.textContent, clipped: n.scrollHeight > n.clientHeight + 1, lines: Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)), out: kids.some((k) => k.right > rb.right + 0.5 || k.left < rb.left - 0.5), acts: a ? [...a.querySelectorAll('button, .pp-here')].map((x) => x.className.split(' ')[1] || x.className) : [] }; })""")
         print(fit)
         check('P2 every row fits the pane: nothing past its edge; names wrap (two lines at most)', all(not f['out'] for f in fit), fit)
         info_row = [f for f in fit if f['name'].startswith('SURVEY_KV')]
+        # (beta 7.67) a task in its project folder keeps its icons together in the row (.pp-ics): looked for in the whole row, not only its first level
         check('P3 the sheet project has the Site details icon in its row', info_row and 'info' in info_row[0]['acts'], info_row)
         # drag the grip wider
         g = await pg.locator('#ppGrip').bounding_box(); w0 = await pg.evaluate("document.getElementById('projPane').offsetWidth")

@@ -138,6 +138,7 @@ function counts(list, meta, names) {
       found are listed, each inside its folders, opened for the search (their own open or closed is not changed); a folder whose name
       matches is listed with all it holds.
     opts.reveal: project names whose folders are shown open this once.
+    opts.folderSort(folder, folder): (beta 7.67) the order of the folders of one place, for this list only (the kept order is not changed).
     Returns [{ kind: 'f', key, id, name, depth, open, kept, n, shown, parent }, { kind: 'p', key, name, depth, folder }]
     (n: the projects in the folder and its folders; shown: those of them that pass the filters and the search). */
 function rows(list, meta, names, opts) {
@@ -147,6 +148,7 @@ function rows(list, meta, names, opts) {
   for (const n of names || []) inF.get(folderOf(L, meta, n)).push(n);
   const sub = new Map([['', []]]); for (const f of L) sub.set(f.id, []);
   for (const f of L) (sub.get(by.has(f.parent) ? f.parent : '') || sub.get('')).push(f);
+  if (o.folderSort) for (const K of sub.values()) K.sort(o.folderSort); // (what it calls equal keeps its order)
   const reveal = new Set(); for (const n of [].concat(o.reveal || [])) for (const f of path(L, folderOf(L, meta, n))) reveal.add(f.id);
   const all = new Map(), vis = new Map(), nameHit = new Map(), listed = new Map();
   const visible = (n, named) => keep(n) && (!search || named || hit(n));
@@ -268,6 +270,36 @@ function autoTerr(list, id, terr) {
   const f = list.find((x) => x.id === id); if (!f || f.auto !== 'proj') return { ok: false };
   const tf = terrFolder(list, terr); f.parent = tf.id; autoOrder(list); return { ok: true, parent: tf.id };
 }
+/** (beta 7.67) The order of the folders in the list, for rows() (opts.folderSort). At each place: the folders of the project just made first
+    (topIds: a Set of ids), then the user's own folders in the order the user gave them, then the project folders the app made, then the territories.
+    val(folder): what the project folders are ordered by, a date ('' = none: last) or, with text on, a name; dir 1 (smallest first) or -1; the
+    territories by it too when terr is on (else T1 … T8, as they are kept). */
+function folderSort(o) {
+  const top = (o && o.topIds) || new Set(), val = (o && o.val) || null, dir = (o && o.dir) || 1, kind = (f) => (f.auto === 'proj' ? 1 : f.auto === 'terr' ? 2 : 0);
+  return (a, b) => {
+    const p = (top.has(a.id) ? 0 : 1) - (top.has(b.id) ? 0 : 1) || kind(a) - kind(b); if (p) return p;
+    if (!val || !kind(a) || (kind(a) === 2 && !(o && o.terr))) return 0;
+    const x = val(a) || '', y = val(b) || ''; if (!x || !y) return (x ? 0 : 1) - (y ? 0 : 1);
+    return dir * (o.text ? String(x).localeCompare(String(y), undefined, { numeric: true }) : x < y ? -1 : x > y ? 1 : 0);
+  };
+}
+/** (beta 7.67) Are these details (d: { proj, serial, pla, site }) those of a project that is already there? groups: [{ key, name, d, … }], one per
+    project folder; key: keyOf(d) of the new one; name: the folder's name it would get. Letters and digits only are compared (DEMO-164 = demo 164).
+    Returns [{ g, exact, same: ['Serial Number', 'PLA ID', 'Site name'] }], the surest first. exact: the same folder key (it goes in that folder).
+    Else it looks like one when two of the three are the same; or one is and none of the others differs; or the Serial Number is and one other
+    differs; or the folder's name is the same. The Project Name alone never is (many sites share one). */
+const flat = (v) => up(v).toUpperCase().replace(/[^\p{L}\p{N}]+/gu, '');
+function lookAlikes(d, groups, key, name) {
+  const W = [['serial', 'Serial Number'], ['pla', 'PLA ID'], ['site', 'Site name']], out = [], nm = flat(name);
+  for (const g of groups || []) {
+    const same = [], diff = [];
+    for (const [k, l] of W) { const a = flat(d && d[k]), b = flat(g.d && g.d[k]); if (a && b) (a === b ? same : diff).push(l); }
+    const exact = !!key && (g.key === key || (g.keys || []).includes(key)), named = !!nm && nm === flat(g.name);
+    const hit = same.length > 1 || (same.length === 1 && (!diff.length || (same[0] === 'Serial Number' && diff.length < 2)));
+    if (exact || hit || named) out.push({ g, exact, same: same.length ? same : named ? ['name'] : [] });
+  }
+  return out.sort((a, b) => b.exact - a.exact || b.same.length - a.same.length);
+}
 /* (beta 7.66, project folders and the New project form) A project's folder is named by its details and each task keeps a unique inner name.
    TASK: each kind of task (meta: a survey's purpose, an acceptance project's stage) with its code (in the inner name) and its label (on its row). */
 const TASK = { 'As-plan': ['ASPLAN', 'As-Plan'], 'As-built': ['ASBUILT', 'As-Built'], Audit: ['AUDIT', 'Audit'], 'CEF-plan': ['CEFPLAN', 'CEF-Plan'], PAT: ['PAT', 'PAT'], Cleanup: ['CLEANUP', 'Defects'], FAT: ['FAT', 'FAT'] };
@@ -301,5 +333,5 @@ function innerOf(name, kind) {
 }
 /** A task's label on its row: "As-Built", "As-Built 2". */
 function taskLabel(kind, n) { return `${(TASK[kind] || TASK['As-plan'])[1]}${n > 1 ? ` ${n}` : ''}`; }
-return { NAME_MAX, AUTO_MAX, isAuto, autoId, autoOrder, terrFolder, autoFile, autoPrune, autoUndo, autoTerr, TASK, ORDER, taskKind, keyOf, folderName, innerName, innerOf, taskLabel, fkey, pkey, kindOf, valOf, cleanName, clean, folderOf, kids, path, pathText, under, nameTaken, add, rename, setOpen, holds, remove, tops, canMove, move, dropTo, counts, rows, targets, cut, paste, pathOut, adopt };
+return { folderSort, lookAlikes, NAME_MAX, AUTO_MAX, isAuto, autoId, autoOrder, terrFolder, autoFile, autoPrune, autoUndo, autoTerr, TASK, ORDER, taskKind, keyOf, folderName, innerName, innerOf, taskLabel, fkey, pkey, kindOf, valOf, cleanName, clean, folderOf, kids, path, pathText, under, nameTaken, add, rename, setOpen, holds, remove, tops, canMove, move, dropTo, counts, rows, targets, cut, paste, pathOut, adopt };
 });
