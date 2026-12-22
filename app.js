@@ -15670,11 +15670,39 @@
     const was = S.project, cefP = !!(cefHooks.isCef && cefHooks.isCef(name));
     if (name !== was) { if (deskOn()) ppOpen(name); else openTask(name); }
     if (S.project !== name) return false;
+    if (name !== was) await tutWait(150); // (the task just opened: its spans made cables first (projOpened), which its splicing needs)
     LOG.info('pfold.draw', { tab: tab || 'plan', kind: PF.taskKind(pmeta(name)) });
-    if (tab === 'cef' || (cefP && !tab)) { if (cefP && name !== was) return true; await closeAll(); return cefHooks.open ? cefHooks.open(name) : cefOpen(name); } // (a CEF-Plan task: openTask opened its plan already)
+    if (cefP && (tab === 'cef' || !tab)) { if (name !== was) return true; await closeAll(); return cefHooks.open ? cefHooks.open(name) : cefOpen(name); } // (a CEF-Plan task: openTask opened its plan already)
     if (tab === 'splice') { await closeAll(); return spliceOpen(name); }
-    await closeAll(); $('drawBtn').click(); return true;
+    await closeAll(); pfDrwTab = name; pfDrwUp = false; pfDrwAt = Date.now(); $('drawBtn').click(); pfTabs();
+    if (tab === 'cef') { for (let i = 0; i < 60 && $('drawing').hidden; i++) await tutWait(100); if (!$('drawing').hidden) pfCefTab(name); } // (an As-Plan's or As-Built's CEF plans are its site pins': the Drawing, its sites and their plans)
+    return true;
   }
+  /** (B12) The CEF plan tab of a survey's Drawing: its site pins and their CEF plans (the Drawing's CEF list, each opened over the Drawing). */
+  function pfCefTab(name) {
+    if (drawCefOn()) { drawCefMenu(true); return true; }
+    toast(isAcc(name) ? 'No CEF plan in this task.' : 'No CEF plan yet: a CEF plan is made on a site pin. Add the site to the plan first.', 5000); return false;
+  }
+  /* (beta 7.66, B12) The Drawing opened by a task's pencil (or Open in Drawing) has tabs in its header, in the title's place: Plan, CEF plan
+     (not for a PAT, Defects or FAT) and Splicing (the kinds with a BOQ), each of that task, opened over the Drawing (back comes to it). Gone once
+     the Drawing is closed, or another task is open. */
+  let pfDrwTab = '', pfDrwUp = false, pfDrwAt = 0; // (the Drawing opens a moment after the pencil: until then, and for 15 s at most, it is awaited)
+  function pfTabs() {
+    const el = $('drwTabs'); if (!el) return;
+    const inS = stack.includes('drawing'); if (pfDrwTab && inS) pfDrwUp = true;
+    if (pfDrwTab && !inS && (pfDrwUp || Date.now() - pfDrwAt > 15000)) { pfDrwTab = ''; pfDrwUp = false; }
+    const name = pfDrwTab, on = !!name && name === S.project && allProjects().includes(name);
+    const acc = on && isAcc(name), boq = on && !acc && BOQ_PURPOSES.includes(svPurpose(name));
+    el.querySelector('[data-tab="cef"]').hidden = !on || acc; el.querySelector('[data-tab="splice"]').hidden = !boq;
+    el.hidden = !on || (acc && !boq); $('drawing').querySelector('header').classList.toggle('pf-tabs', !el.hidden);
+  }
+  $('drwTabs').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button[data-tab]'); const name = pfDrwTab; if (!b || !name || name !== S.project) return;
+    const t = b.dataset.tab; if (t === 'plan') return;
+    LOG.info('pfold.draw.tab', { tab: t });
+    if (t === 'cef') guard(() => (cefHooks.isCef && cefHooks.isCef(name) ? cefOpen(name) : pfCefTab(name)), 'CEF plan not opened'); else guard(() => spliceOpen(name), 'Splicing not opened');
+  });
+  try { new MutationObserver(pfTabs).observe($('drawing'), { attributes: true, attributeFilter: ['hidden'] }); } catch (e) { /* (the tabs then follow the next pencil) */ }
   /** The next task offered in a task's menu (B7, B9): none until then. */
   function pfNextRows(name) { return typeof pfNextHook === 'function' ? pfNextHook(name) : []; }
   let pfNextHook = null;

@@ -1696,7 +1696,10 @@ body.pp-nowork #map .leaflet-overlay-pane,body.pp-nowork #map .leaflet-shadow-pa
    look of the Globe's Layers. Until a folder is made: one "+ Folder" button in each list, nothing else. */
 .tmlisthead{display:flex;align-items:center;gap:8px}.tmlisthead .lgroup{flex:1;min-width:0}
 .pf-hb{flex:none;display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:0 11px;border-radius:9px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-weight:700;font-size:calc(12.5px * var(--fs));cursor:pointer}
-.pf-hb[hidden]{display:none}#pfMapBtn b{min-width:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:var(--accent-ink);font-size:calc(11.5px * var(--fs))}
+.pf-hb[hidden]{display:none}
+/* (beta 7.66, B12) the Drawing opened by a task's pencil: its tabs in the header, in the title's place */
+#drawing>header.pf-tabs>h2{display:none}.drw-tabs{display:flex;gap:2px;flex:0 1 auto;min-width:0;padding:2px;border-radius:10px;background:rgba(255,255,255,.14)}.drw-tabs[hidden]{display:none}
+.drw-tabs button{flex:0 1 auto;min-width:0;min-height:40px;padding:0 10px;border:0;border-radius:8px;background:none;color:#fff;font:inherit;font-weight:700;font-size:calc(13px * var(--fs));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}.drw-tabs button[hidden]{display:none}.drw-tabs button[aria-selected=true]{background:#fff;color:#1f3a68}#pfMapBtn b{min-width:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:var(--accent-ink);font-size:calc(11.5px * var(--fs))}
 /* (beta 7.66, B11) ticks: a task, or a project folder's tasks, shown on the map (view only); the legend of what is shown */
 .pf-tkw{flex:none;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;margin:0;cursor:pointer}.pf-tkw input{width:22px;height:22px;margin:0;cursor:pointer;accent-color:var(--c,var(--accent))}
 #ppRows .pf-tkw{width:26px;height:26px}#ppRows .pf-tkw input{width:16px;height:16px}.taskcard.pf-tkc{position:relative}.taskcard.pf-tkc>.pf-tkw{position:absolute;top:4px;left:0;z-index:1}.taskcard.pf-tkc>.task{padding-left:44px}
@@ -2596,6 +2599,9 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <header>
     <button class="iconbtn" data-close aria-label="Back"><svg><use href="#i-back"/></svg></button>
     <h2 id="drawTitle">Drawing</h2>
+    <div class="drw-tabs" id="drwTabs" role="tablist" aria-label="This task: its plan, CEF plan and splicing" hidden><!-- (beta 7.66, B12) opened by a task's pencil: Plan, CEF plan, Splicing -->
+      <button type="button" role="tab" data-tab="plan" aria-selected="true">Plan</button><button type="button" role="tab" data-tab="cef" aria-selected="false">CEF plan</button><button type="button" role="tab" data-tab="splice" aria-selected="false">Splicing</button>
+    </div>
     <span class="crpill" id="drawCredit" hidden></span>
     <!-- (beta 7.22, command line) Command: the list of the commands to search or scroll (a phone needs no typing; on a computer they are typed on the plan too). In the
          header beside Plan style: the round tools at the plan's right already reach its top on a short phone -->
