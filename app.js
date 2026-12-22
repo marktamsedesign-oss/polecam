@@ -15838,6 +15838,51 @@
     $('pfBarPaste').hidden = $('pfBarDrop').hidden = pfSelMode || !nc;
   }
   /** A folder's row: its arrow and name open and close it (kept), the count of its projects (the ones in its folders too), its ⋯. */
+  /* (beta 7.66, B11) Ticks: a task, or every task of a project folder, shown on the map as the computer's pane shows a project: faded, in its own
+     colour, view only (otherDraw), on a phone too, with a small legend of what is shown. A tick only shows: it never opens a task, never loads it
+     for the Drawing, the CEF plan or splicing, and never changes S.project (the task open is drawn as always, the one being edited). Kept per
+     phone in S.pane.show by the task's name. On a phone at most PF_TICK_MAX at once (the 11th is said). */
+  const PF_TICK_MAX = 10;
+  const pfTicked = () => { const st = ppState(); return allProjects().filter((n) => n !== S.project && st.show[n]); };
+  /** Ticks names on or off (the open task is always shown); on a phone no more than PF_TICK_MAX. Returns how many could not be ticked. */
+  function pfTick(names, on) {
+    const st = ppState(); let left = deskOn() ? Infinity : PF_TICK_MAX - pfTicked().length, over = 0, ch = false;
+    for (const n of names) {
+      if (n === S.project) continue;
+      if (on) { if (st.show[n]) continue; if (left <= 0) { over++; continue; } st.show[n] = true; left--; ch = true; } else if (st.show[n]) { delete st.show[n]; ch = true; }
+    }
+    if (over) toast(`At most ${PF_TICK_MAX} tasks on the map at once on a phone: untick one first.`, 5000);
+    if (ch) { persist(); otherDraw(); LOG.info('pfold.tick', { on: !!on, n: names.length, over, shown: pfTicked().length }); }
+    pfTickSync(); return over;
+  }
+  /** A tick's state: a task's own; a folder's from its tasks (all: ticked; some: a dash; only the open task: ticked and fixed). */
+  function pfTickOf(names) { const st = ppState(), L = names.filter((n) => n !== S.project), k = L.filter((n) => st.show[n]).length; return { on: L.length > 0 && k === L.length, part: k > 0 && k < L.length, fixed: !L.length && names.includes(S.project) }; }
+  function pfTickSet(cb, names) { const s = pfTickOf(names); cb.checked = s.on || s.fixed; cb.indeterminate = s.part; cb.disabled = s.fixed; }
+  function pfTickSync() {
+    document.querySelectorAll('input.pf-tk').forEach((cb) => pfTickSet(cb, cb.dataset.tf ? pfTasksIn(cb.dataset.tf) : [cb.dataset.tn]));
+    ppHead(); pfMapBtn();
+  }
+  /** A tick (a 44 px target): a task's (names: [it]) or a project folder's (fid: its tasks, read when ticked). */
+  function pfTickEl(names, fid, label) {
+    const w = document.createElement('label'); w.className = 'pf-tkw';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'pf-tk';
+    if (fid) cb.dataset.tf = fid; else { cb.dataset.tn = names[0]; w.style.setProperty('--c', ppColor(names[0])); }
+    cb.setAttribute('aria-label', `Show ${label} on the map`); w.title = fid ? `Show every task of ${label} on the map (view only)` : `Show ${label} on the map (view only): it is not opened`;
+    pfTickSet(cb, names);
+    ['click', 'pointerdown', 'mousedown', 'touchstart', 'dblclick', 'dragstart'].forEach((ev) => w.addEventListener(ev, (e) => e.stopPropagation()));
+    cb.addEventListener('change', () => pfTick(fid ? pfTasksIn(fid) : names, cb.checked));
+    w.appendChild(cb); return w;
+  }
+  /** Projects' heading: the map button with the number of ticked tasks (hidden when none). */
+  function pfMapBtn() { const b = $('pfMapBtn'); if (!b) return; const n = pfAutoOn() ? pfTicked().length : 0; b.hidden = !n; b.querySelector('b').textContent = String(n); b.setAttribute('aria-label', `Show the ${pfPl(n, 'ticked task')} on the map`); }
+  /** The map with the ticked tasks: Projects closed, the map on them (from zoom 12, where they are drawn). */
+  async function pfMapShow() {
+    const T = new Set(pfTicked()), pts = points.filter((p) => T.has(p.project) && Number.isFinite(p.lat) && Number.isFinite(p.lon));
+    await closeAll(); if (!pts.length) { toast('The ticked tasks have no place on the map yet.', 4000); return; }
+    const b = L.latLngBounds(pts.map((p) => [p.lat, p.lon])); map.fitBounds(b.pad(0.15), { maxZoom: 17, animate: false });
+    if (map.getZoom() < 12) map.setView(b.getCenter(), 12, { animate: false });
+    otherDraw(); LOG.info('pfold.tick.map', { n: T.size });
+  }
   function pfFolderRow(r) {
     const el = document.createElement('div'); el.className = `pf-row pf-fold${r.open ? ' open' : ''}`;
     const b = document.createElement('button'); b.type = 'button'; b.className = 'pf-tw'; b.setAttribute('aria-expanded', String(r.open)); b.title = PF.pathText(pfList(), r.id);
@@ -15861,6 +15906,7 @@
     });
     const mb = document.createElement('button'); mb.type = 'button'; mb.className = 'pf-more'; mb.textContent = '⋯'; mb.setAttribute('aria-haspopup', 'menu'); mb.setAttribute('aria-expanded', 'false'); mb.setAttribute('aria-label', `More for the folder ${r.name}`);
     mb.addEventListener('click', (e) => { e.stopPropagation(); pfBtnMenu(r.key, mb); });
+    if (af && af.auto === 'proj') el.append(pfTickEl(pfTasksIn(r.id), r.id, r.name)); // ((beta 7.66, B11) a project folder's tick: all its tasks)
     el.append(b, mb); pfRowMark(el, r.key, r.depth); return el;
   }
   /** Projects: the open project's own row in the tree (its card is above), so its folder's count is what is seen and it can be moved too. */
@@ -16113,7 +16159,7 @@
   $('tmListTitle').addEventListener('click', otherToggle);
   $('tmListTitle').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); otherToggle(); } });
   function renderTaskList() {
-    pfAutoRun(); pfNoteRender(); $('pfSortBtn').hidden = pfAutoOn() || !allProjects().length; // ((beta 7.66, B5.6) the app's folders: filed first; the move-over's notice; Sort into project folders after Put them back
+    pfAutoRun(); pfNoteRender(); pfMapBtn(); $('pfSortBtn').hidden = pfAutoOn() || !allProjects().length; // ((beta 7.66, B5.6) the app's folders: filed first; the move-over's notice; Sort into project folders after Put them back
     const names = allProjects().filter((n) => n !== S.project), q = $('projSearch').value.trim(), box = $('taskList'); box.innerHTML = '';
     const pfT = pfList().length > 0; pfBar(); // (beta 7.57, project folders) with a folder: the list as a tree (pfSheetRows); with none: as before
     $('tmListBox').hidden = !names.length && !pfT;
@@ -16148,6 +16194,7 @@
       b.addEventListener('click', () => openTask(name));
       const card = document.createElement('div'); card.className = `taskcard k-${k.toLowerCase()}${t.completed ? ' done' : ''}`; card.dataset.name = name;
       card.append(b, projTools(name, true)); // v2.26: Share, Folder and Delete on every project
+      if (pfAutoOn()) { card.classList.add('pf-tkc'); card.prepend(pfTickEl([name], '', name)); } // ((beta 7.66, B11) its tick first: shown on the map, not opened)
       return card;
     };
     const nListed = pfT ? pfSheetRows(box, info, q, mkCard) : (shown.forEach((name) => box.appendChild(mkCard(name))), shown.length); // (beta 7.57, project folders)
@@ -29384,7 +29431,7 @@
   function ppShown() { const st = ppState(), hid = workHidden(); let on = 0, n = 0; for (const x of allProjects()) { n++; if (x === S.project ? !hid : st.show[x]) on++; } return { on, n }; }
   function ppHead() { const b = $('ppSel'); if (!b) return; const c = ppShown(), all = c.n > 0 && c.on === c.n; b.checked = all; b.indeterminate = !all && c.on > 0; b.disabled = !c.n; b.title = all ? 'All the projects are on the map. Untick: hide them all' : 'Tick: show all the projects on the map'; }
   /** All the projects on the map, or none (in the Globe view the project you work on too). */
-  function ppShowAll(on) { const st = ppState(); if (on) { allProjects().forEach((n) => { if (n !== S.project) st.show[n] = true; }); delete st.hideWork; } else { st.show = {}; if (deskOn() && !st.gcap && window.GeGlobe && S.project) st.hideWork = S.project; } persist(); workApply(); ppRows(); otherDraw(); LOG.info('pane.all', { on: !!on }); }
+  function ppShowAll(on) { const st = ppState(); if (on) { allProjects().forEach((n) => { if (n !== S.project) st.show[n] = true; }); delete st.hideWork; } else { st.show = {}; if (deskOn() && !st.gcap && window.GeGlobe && S.project) st.hideWork = S.project; } persist(); workApply(); ppRows(); otherDraw(); pfTickSync(); LOG.info('pane.all', { on: !!on }); }
   const ppWidth = (w) => Math.round(Math.max(240, Math.min(Number(w) || 292, Math.min(640, innerWidth - 380))));
   function deskLayout() {
     const on = deskOn(), st = ppState(), b = document.body;
@@ -29397,7 +29444,7 @@
     if (was !== b.classList.contains('deskpane') + ':' + b.classList.contains('pp-closed')) map.invalidateSize({ animate: false });
   }
   function deskRender() {
-    if (!deskOn()) { if (otherLayer) otherLayer.clearLayers(); workApply(); return; }
+    if (!deskOn()) { otherDraw(); workApply(); return; } // ((beta 7.66, B11) on a phone too: the ticked tasks, faded)
     deskLayout(); // (the bars' heights: the text size may have changed)
     const st = ppState(), names = new Set(allProjects()); let gone = false;
     if (st.hideWork && st.hideWork !== S.project) { delete st.hideWork; gone = true; workApply(); } // (beta 7.53) another project opened: it is on the map
@@ -29454,7 +29501,8 @@
       const r = document.createElement('div'); r.className = `pp-row${work ? ' on' : ''}${ppLit === name ? ' lit' : ''}`; r.style.setProperty('--c', ppColor(name)); r.dataset.name = name;
       const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = work ? !workHidden() : !!st.show[name]; cb.disabled = work && !gview; // (beta 7.53) in the Globe view the project you work on can be unticked too
       cb.title = work && !gview ? 'The project you work on is always shown' : 'Show it on the map'; cb.setAttribute('aria-label', `Show ${name} on the map`);
-      cb.addEventListener('change', () => { if (work) { if (cb.checked) delete st.hideWork; else st.hideWork = name; persist(); workApply(); } else { st.show[name] = cb.checked; persist(); otherDraw(); } ppHead(); });
+      if (!work) { cb.className = 'pf-tk'; cb.dataset.tn = name; } // ((beta 7.66, B11) its folder's tick follows it)
+      cb.addEventListener('change', () => { if (work) { if (cb.checked) delete st.hideWork; else st.hideWork = name; persist(); workApply(); } else pfTick([name], cb.checked); ppHead(); });
       const sw = document.createElement('span'); sw.className = 'pp-sw'; sw.setAttribute('aria-hidden', 'true');
       const nb = document.createElement('button'); nb.type = 'button'; nb.className = 'pp-name'; nb.textContent = pfTaskLabel(name, ip); nb.title = `${name}: the map goes there`;
       nb.addEventListener('click', () => ppGo(name));
@@ -29558,8 +29606,8 @@
   function otherDraw() {
     if (!otherLayer) { map.createPane('otherPane'); map.getPane('otherPane').style.zIndex = 390; otherRenderer = L.canvas({ pane: 'otherPane', padding: 0.3 }); otherLayer = L.layerGroup().addTo(map); }
     otherLayer.clearLayers();
-    if (!deskOn()) return;
-    const st = ppState(), names = allProjects().filter((n) => n !== S.project && st.show[n]), z = map.getZoom();
+    const st = ppState(), names = allProjects().filter((n) => n !== S.project && st.show[n]).slice(0, deskOn() ? Infinity : PF_TICK_MAX), z = map.getZoom(); // ((beta 7.66, B11) on a phone too, at most PF_TICK_MAX)
+    otherLegend(names, z < 12);
     if (!names.length || z < 12) return; // far out: nothing (thousands of points); from zoom 12 the spans, from 15 the poles too
     const bb = map.getBounds().pad(0.5), poles = z >= 15;
     for (const name of names) {
@@ -29575,16 +29623,26 @@
       }
     }
   }
+  /** (beta 7.66, B11) The legend of the tasks shown faded (bottom left of the map): each in its colour; far out, that they show from zoom 12. */
+  let otherLeg = null;
+  function otherLegend(names, far) {
+    if (!names.length && !otherLeg) return;
+    if (!otherLeg) { const Ctl = L.Control.extend({ onAdd() { const d = L.DomUtil.create('div', 'pp-legend'); d.id = 'ppLegend'; L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d); return d; } }); otherLeg = new Ctl({ position: 'bottomleft' }).addTo(map); }
+    const d = otherLeg.getContainer(); d.hidden = !names.length; if (!names.length) { d.innerHTML = ''; return; }
+    const e = (x) => C.xmlEsc(String(x)), lab = (n) => { const f = pfAutoF(pmeta(n).folder || ''); return f && f.auto === 'proj' ? `${pfTaskLabel(n, true)} · ${f.name}` : n; };
+    d.setAttribute('role', 'note'); d.setAttribute('aria-label', 'Tasks shown on the map, view only');
+    d.innerHTML = `<b>Shown · view only</b>${names.map((n) => `<span class="pp-lg" title="${e(n)}"><i style="background:${ppColor(n)}"></i><span>${e(lab(n))}</span></span>`).join('')}${far ? '<em>Zoom in to see them</em>' : ''}`;
+  }
   function otherTap(x, name) {
-    ppLit = name; const st = ppState(); if (!st.open) { st.open = true; persist(); deskLayout(); }
-    ppRows(); const row = [...$('ppRows').children].find((r) => r.dataset && r.dataset.name === name); if (row) row.scrollIntoView({ block: 'nearest' });
+    ppLit = name; const st = ppState();
+    if (deskOn()) { if (!st.open) { st.open = true; persist(); deskLayout(); } ppRows(); const row = [...$('ppRows').children].find((r) => r.dataset && r.dataset.name === name); if (row) row.scrollIntoView({ block: 'nearest' }); } // ((beta 7.66, B11) on a phone: the pole's ID and Open only)
     const el = document.createElement('div'); el.innerHTML = `<b class="mono">${C.xmlEsc(recName(x) || '(no ID)')}</b><br><span>${C.xmlEsc(name)}</span>`;
     const go = document.createElement('button'); go.type = 'button'; go.className = 'pp-go'; go.textContent = 'Open this project'; go.disabled = !!routeMode; go.title = routeMode ? 'Finish the cable first (Done)' : `Work on ${name}; the map stays here`; // v2.42.28
     go.addEventListener('click', () => ppOpen(name, true, x)); el.appendChild(go);
     L.popup({ closeButton: false, autoPan: true, className: 'pp-pop', offset: [0, -4] }).setLatLng([x.lat, x.lon]).setContent(el).openOn(map);
   }
   map.on('popupclose', () => { if (ppLit) { ppLit = null; if (deskOn()) ppRows(); } });
-  map.on('moveend', () => { clearTimeout(otherT); if (deskOn() && Object.values(ppState().show).some(Boolean)) otherT = setTimeout(otherDraw, 120); }); // (once the map has stopped: not at each step of a held key)
+  map.on('moveend', () => { clearTimeout(otherT); if (Object.values(ppState().show).some(Boolean)) otherT = setTimeout(otherDraw, 120); }); // ((beta 7.66, B11) a phone's ticks too) // (once the map has stopped: not at each step of a held key)
   $('ppTog').addEventListener('click', () => { const st = ppState(); st.open = !st.open; persist(); deskLayout(); ppRows(); });
   $('ppQ').addEventListener('input', ppRows);
   $('ppAll').addEventListener('click', () => ppShowAll(true));
@@ -29592,6 +29650,7 @@
   $('ppSel').addEventListener('change', (e) => ppShowAll(e.target.checked)); // (beta 7.53) the tick on the Projects heading: all of them, or none
   try { new MutationObserver(() => { if (S.pane && S.pane.hideWork && ['routing', 'xcdraw', 'fixing', 'xfix'].some((c) => document.body.classList.contains(c))) workBack(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] }); } catch (e) { /* (a cable or a place worked on: the project is on the map again) */ }
   $('ppNew').addEventListener('click', () => { ppMenuClose(); openNewProject(); });
+  $('pfMapBtn').addEventListener('click', () => guard(pfMapShow, 'Not shown')); // ((beta 7.66, B11) Projects' heading: the ticked tasks on the map)
   $('ppOpenShared').addEventListener('click', () => { ppMenuClose(); $('openShared').click(); }); // v2.43 beta 2.1: beside + New
   $('ppShareMany').addEventListener('click', () => { ppMenuClose(); $('bulkShareBtn').click(); });
   if (deskMQ) { const ch = () => { deskLayout(); deskRender(); if (!$('drawing').hidden) setWhat(deskOn() && S.drwWhatDesk !== false, false);
@@ -31509,7 +31568,7 @@
   }
   function ppxRefresh() { if (!$('photoPane').hidden) { if (ppxFor === S.project && deskOn()) ppxOpen(); else ppxClose(); } }
   $('photosBtn').addEventListener('click', () => ($('photoPane').hidden ? ppxOpen() : ppxClose())); $('ppxClose').addEventListener('click', ppxClose);
-  window.__polecam = { admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ bin: { list: () => binList(), sweep: () => binSweep() }, /* ((beta 7.59, Recently deleted) tests) */ pfAuto: { back: () => pfAutoBack(), sort: () => pfAutoSort(), run: () => pfAutoRun(), info: (n) => pfAutoInfo(n), open: (id) => pfInfoOpen(id), tasks: (id) => pfTasksIn(id), draw: (n, t) => pfDraw(n, t), add: (id, pre) => !!atOpen(id, pre), links: () => ({ ...(S.phLinks || {}) }), shared: (pid) => phShared(pid, ''), del: (n) => deleteProject(n), photoUrl: async (id) => { const ph = await dbGet('photos', id).catch(() => null); if (!ph || !ph.clean) return ''; return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => res(''); fr.readAsDataURL(ph.clean); }); }, /* ((beta 7.66, B7, B8) tests: Add a task; the photos one task shows by another's */ accKmz: async () => { try { return await b64Of(await buildAccKmz(accModel(), true)); } finally { busy(false); } }, stageFile: (b64, stage, name) => importStageFile(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'shared.kmz'), stage, null, name) /* (the PAT shared as a file, opened as New project opens it) */, shareFake: (o) => (pfShareFake ? pfShareFake(o) : null) /* (B10, tests: field partners as given and each send recorded, no mailbox server; 'read': the sends so far) */ }, /* ((beta 7.66, B5) tests: Put them back (the flat list of 7.64), Sort into project folders, the app's filing */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
+  window.__polecam = { admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ bin: { list: () => binList(), sweep: () => binSweep() }, /* ((beta 7.59, Recently deleted) tests) */ pfAuto: { back: () => pfAutoBack(), sort: () => pfAutoSort(), run: () => pfAutoRun(), info: (n) => pfAutoInfo(n), open: (id) => pfInfoOpen(id), tasks: (id) => pfTasksIn(id), draw: (n, t) => pfDraw(n, t), add: (id, pre) => !!atOpen(id, pre), links: () => ({ ...(S.phLinks || {}) }), shared: (pid) => phShared(pid, ''), del: (n) => deleteProject(n), photoUrl: async (id) => { const ph = await dbGet('photos', id).catch(() => null); if (!ph || !ph.clean) return ''; return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => res(''); fr.readAsDataURL(ph.clean); }); }, /* ((beta 7.66, B7, B8) tests: Add a task; the photos one task shows by another's */ accKmz: async () => { try { return await b64Of(await buildAccKmz(accModel(), true)); } finally { busy(false); } }, stageFile: (b64, stage, name) => importStageFile(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'shared.kmz'), stage, null, name) /* (the PAT shared as a file, opened as New project opens it) */, shareFake: (o) => (pfShareFake ? pfShareFake(o) : null) /* (B10, tests: field partners as given and each send recorded, no mailbox server; 'read': the sends so far) */, overlay: () => (otherLayer ? otherLayer.getLayers().map((l) => ({ kind: l instanceof L.CircleMarker ? 'pole' : 'span', col: l.options.color, op: l.options.opacity })) : []) /* (B11: what the ticks draw, faded) */, color: (n) => ppColor(n) }, /* ((beta 7.66, B5) tests: Put them back (the flat list of 7.64), Sort into project folders, the app's filing */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
     /* v2.42.17 */ edTab: (k, f) => goEdTab(k, f), edTabs: () => edTabList(), edCur: () => (edTabsOn() ? edTab : ''), edMissing: () => edMissing().map((x) => `${x.req ? '!' : ''}${x.tab}:${x.k}`), edShow: (sel) => { const el = document.querySelector(sel), g = el && el.closest('#editor .edbody>[data-pane]'); if (g && edTabsOn()) goEdTab(g.dataset.pane); return !!g; }, /* v2.42.16 */ boqTable: () => boqTable(projPoints(), null), routeStats: () => { const R = routeModel(); updateRouteBar(R); return $('rbStats').textContent; }, get points() { return points; }, get S() { return S; }, drwSeq: () => (drw ? { n: drw.seq.size, max: Math.max(0, ...drw.seq.values()) } : null), get map() { return map; }, get pinMap() { return pinMap; }, get drw() { return drw; }, planRoads, get lastQr() { return lastQrText; }, get lastQrLink() { return qrLink; }, get lastQrFull() { return qrAlt ? qrAlt.full : qrLink; }, shortJoin, linkFromNative, openEditor, addEdPhoto, exportPhoto, showExport: (sel) => showExport(String(sel).replace(/^#/, '')), tilesFor, vicinityJpeg, vicinityFromRoads, closeDb: async () => (await idb()).close(), nativeWrite, grabGuideCrop, prepForOcr, ocrRun,
     packShare, unpackShare, importTeamText, readIdFrom, stackToLine, readStrip, checkQuality, makeStoredImages, poleTypes, LOG, selfTest, logReport,
     surveyQty, buildPmtiles, pmTileId, areaTiles, regionAt, regionSuggest, pmBuildUrls, PackSource, /* every pack at once */ packPicture, vicinityFromPack, roadsFromRoadPacks, adminFromRoadPacks, shownPacks, routeAdvice: () => routeAdvice(routeModel()), cloNeed: () => { cloMemo = null; return JSON.parse(JSON.stringify(cloNeed())); }, cloStretches: () => cloStretches(), cloForPage: () => cloForPage(), /* ((beta 7.59) Automatic closures) */ /* 2.44.7 */ risers: () => { routeModel(); return [...(riserAutoIds || [])]; }, renderPoles, persist, cloudSync: (f) => cloudSync(f), renderSig, // v2.42.12
