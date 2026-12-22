@@ -216,6 +216,21 @@ README "What changed", beta 7.65 / 2.45.66. Keep these:
 - **Drawing (F-a):** `drwCands` puts a NAP before its own label (`naptext` with `par`) when a tap hits both; `drwMvSay` says an app-added closure or NAP is the user's to move.
 - **Tests:** `tests/regression/` `photo-view-from-records`, `strip-count-tablet-location`, `cable-name-with-leg-as-splicing`, `splice-lit-connection-through-pass-through-closure`, `auto-closures-move-on-the-drawing` (`.spec.cjs`); `ui-records-photos`, `ui-map-tools-fold` and `theme` changed on purpose.
 
+## Project folders, the New project form and shared photos (7.66)
+
+README "What changed", beta 7.66 / 2.45.67 (the owner's New project form and Projects demo, 19 Dec; one beta). Keep these:
+
+- **Label lines (N1):** `job.leadOff` (`app.js`): a label's line back to what it names is drawn only where the item's or its kind's style says `lead: true` (the Drawing's Line, This one / All like it) or Plan style's Lines to the pole turns that kind on; `ld66` turns a pre-7.66 Plan style off once. Without `leadOff` the plan maker's output is as before, byte for byte.
+- **New project:** Territory, Project, its folder line, Task, Type, From, Start date, On the form, Reference map, Remarks, Assign to (`npTerr`, `npTerrRender`, `npKey`, `npAutoFolder`, `npInner`, `npTaskName`). The online sheet is optional: `siteReq` is not read. A name typed in `#npName` (the team code, the tests) is used as it is. Inner names: the folder name and the task's code (`_ASPLAN`, `_ASBUILT`, …; `2`, `3` for repeats); `pfTaskLabel` shows the task's part inside its folder.
+- **The tree:** the app's folders are 7.57 folders with a mark (`vendor/projfold/projfold.js`: `isAuto`, `autoId`, `terrFolder` "Territory T5", `autoFile`, `autoPrune`, `autoUndo`); `pfAutoOn`, `pfAutoRun`, `pfAutoBoot` (the move-over, once), `pfAutoBack` (Put them back), `pfAutoSort` (Sort into project folders) in `app.js`. The key: the project details first, then the sheet's row, then the name; a folder's id comes from its key. A task moved by hand stays where it was put. Keep every 7.57 menu item (Cut, Paste, Move to folder, Rename, Delete project…).
+- **Add a task:** `#addTask`, `atOpen` (`pfAddHook`). Defects and FAT made from the project go through `importStageFile`, as a shared file does. A PAT takes the project's As-Built as a view-only reference and copies no record (the owner's answer).
+- **One photo store:** a photo one task shows and another keeps is a link (`phLinkPut`, `S.phLinks`): read through in `dbGet`; any write to either id, or delete of the photo linked to, gives the link its own copy first (`phFree`; marks on a shared photo: `phShared`). Never copy a photo between tasks of a project again; never delete a photo a link still names.
+- **Share (B10):** `#shareProj` (`shOpen`, `shGo`): field partners each task through `mbxSendTask`; a coworker or a file one `bundleZip`.
+- **Ticks (B11):** `S.pane.show`, `pfTick` (a phone: `PF_TICK_MAX` 10), `otherDraw` (no computer-only gate), `otherLegend`, `#pfMapBtn`. A tick never opens a task.
+- **Drawing tabs (B12):** `pfDraw`, `pfTabs`, `#drwTabs` (Plan, CEF plan through `pfCefTab`, Splicing). After a task switch `pfDraw` waits (`tutWait(150)`) for `projOpened`'s route move before Splicing.
+- **Layers heading tick (B13):** `#ggLayAll`, `G.off` and `layOff` in `vendor/globe/globe.js`: hides every layer without touching any item's `vis`; kept in the Globe's state (`off` in `layers2`) and its backup head (`bakHead` / `bakRead` in `globecore.js`).
+- **Tests:** `tests/regression/` `label-lines-off-by-default`, `newproj-territory-first`, `sheet-site-optional`, `project-folders-moveover`, `add-task-from-earlier`, `photos-shared-between-tasks`, `share-folder`, `pane-ticks-overlay`, `pane-open-in-drawing`, `layers-master-tick` (`.spec.cjs`); `project-folders.test.cjs`. Tests changed on purpose are named in the README.
+
 ## Work in progress
 
 - Splicing details (single line diagram and detailed, Access OSP and Broadband): in the beta app as the Ask & Draw page (`vendor/splice/splice.html`, opened from the Drawing). `vendor/splice/README.md` holds what was learned from the owner's reference drawings and the plan.
