@@ -899,7 +899,7 @@ function safeTree(root, o) {
    as they are, in the order of the Layers, 1,000 a part), globe/img/<hash>.<jpg|png|gif|webp> (each picture kept with the plan, once). */
 const BAK_HEAD = 'globe/globe.json', BAK_PART = 1000, bakPart = (i) => `globe/items/${i}.json`, bakPic = (h, t) => `globe/img/${h}${PIC_EXT[t] ? `.${PIC_EXT[t]}` : ''}`;
 /** The head of a backup from what the screen gives: { made (ISO), n, sums (each part's CRC-32), seq, cnt, last, pics: [{ h, f, t, n, s, c }] }. */
-function bakHead(o) { return { app: 'G-eSAA', kind: 'globe', v: 1, made: o.made, n: o.n, sums: o.sums, seq: o.seq, cnt: o.cnt, last: o.last, pics: o.pics }; }
+function bakHead(o) { return { app: 'G-eSAA', kind: 'globe', v: 1, made: o.made, n: o.n, sums: o.sums, seq: o.seq, cnt: o.cnt, last: o.last, pics: o.pics, ...(o.off ? { off: true } : {}) }; } // ((beta 7.66, B13) off: every layer hidden for now
 /** A backup's head as read (JSON.parse of globe/globe.json): checked, or null when it is not one this app reads (another kind, a later
     version). The pictures: each a hash of 32 hex once, its file under globe/img/; the rest of what it says is checked where it is used. */
 function bakRead(h) {
@@ -907,7 +907,7 @@ function bakRead(h) {
   const int = (v) => (Number.isFinite(+v) ? Math.max(0, Math.floor(+v)) : 0), pics = [], seen = new Set();
   for (const p of h.pics) { const hh = p && String(p.h); if (!p || !/^[0-9a-f]{32}$/.test(hh) || seen.has(hh) || typeof p.f !== 'string' || !p.f.startsWith('globe/img/') || p.f.length > 300) continue; seen.add(hh); pics.push({ h: hh, f: p.f, n: String(p.n == null ? '' : p.n).slice(0, 200) }); }
   return { n: int(h.n), sums: h.sums.map((x) => int(x) >>> 0), seq: int(h.seq), cnt: h.cnt && typeof h.cnt === 'object' ? h.cnt : {}, last: h.last && typeof h.last === 'object' ? h.last : {}, pics,
-    made: typeof h.made === 'string' && h.made.length < 40 && !Number.isNaN(Date.parse(h.made)) ? h.made : '' };
+    made: typeof h.made === 'string' && h.made.length < 40 && !Number.isNaN(Date.parse(h.made)) ? h.made : '', ...(h.off === true ? { off: true } : {}) };
 }
 const fileSafe = (t) => String(t).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'plan';
 

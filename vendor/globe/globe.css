@@ -56,6 +56,9 @@ body.deskpane:not(.pp-closed) #ggLay.closed{flex:0 0 auto}
 .gg-head{flex:none;display:flex;align-items:center;gap:5px;padding:5px 8px 5px 6px;border-bottom:1px solid var(--line)}
 .gg-head b{font-size:calc(13.5px * var(--fs))}.gg-head .grow{flex:1}
 .gg-head .n{font:600 11px var(--mono);color:var(--muted)}
+/* (beta 7.66, B13) the Layers heading's tick: hide every layer for now; the rows dimmed meanwhile */
+.gg-all{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin:0 2px 0 0;cursor:pointer}.gg-all input{width:16px;height:16px;margin:0;cursor:pointer}
+#ggRows.alloff .gg-lrow{opacity:.5}
 #ggLayTog{width:24px;height:24px;border:0;background:none;border-radius:6px;color:var(--muted);padding:0;display:grid;place-items:center}
 #ggLayTog:hover{background:var(--chip)}#ggLayTog svg{width:14px;height:14px;transition:transform .12s}#ggLay.closed #ggLayTog svg{transform:rotate(-90deg)}
 .gg-hb{min-height:24px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:7px;padding:0 8px;font-size:calc(11.5px * var(--fs));font-weight:600}

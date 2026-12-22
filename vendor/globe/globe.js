@@ -89,7 +89,14 @@ const G = { items: [], seq: 0, sel: null, multi: new Set(), edit: null, on: fals
 const IX = () => G.ix || (G.ix = C.listIndex(G.items));
 const gi = (id) => IX().by.get(id);
 const kids = (pid) => IX().kids.get(pid || null) || [];
-const gVis = (it) => { for (let x = it; x; x = x.parent ? gi(x.parent) : null) if (x.vis === false) return false; return true; };
+const gVis = (it) => { if (G.off) return false; for (let x = it; x; x = x.parent ? gi(x.parent) : null) if (x.vis === false) return false; return true; };
+/* (beta 7.66, B13; MarkT: "Tick will show all ticked layers and unticked will hide all of it but after the user ticked the layer again it will retain
+   previous ticked layers") The tick on the Layers heading (#ggLayAll): unticked, nothing of the Layers is drawn (G.off, kept with the Globe's state and in
+   its backup); each layer keeps its own tick (no item's vis changes). Ticked again, or a layer ticked or shown: the same ones as before. */
+function layOff(off) {
+  const v = !!off; if (G.off === v) return false; G.off = v; saveDue = true; clearTimeout(saveT); saveT = setTimeout(gSaveNow, 350); // (only the Globe's state is written)
+  log('globe.layers.all', { off: v, n: G.items.length }); return true;
+}
 const gUnder = (it, top) => { for (let x = it; x; x = x.parent ? gi(x.parent) : null) if (x.id === top.id) return true; return false; };
 const gAdd = (o) => { const it = { id: `g${++G.seq}`, vis: true, desc: '', data: [], parent: null, ...o }; G.items.push(it);
   if (G.ix) { G.ix.by.set(it.id, it); const p = it.parent || null, a = G.ix.kids.get(p); if (a) a.push(it); else G.ix.kids.set(p, [it]); }
@@ -191,7 +198,7 @@ function gSaveNow() {
     for (const [no, a] of parts) st.put(a, `c${no}`);
     if (!all) for (const no of nos) if (!parts.has(no)) st.delete(`c${no}`);
     if (ord) { if (G.ord) { const o = new Uint32Array(G.items.length); for (let i = 0; i < o.length; i++) o[i] = idNo(G.items[i]); st.put(o, KORD); } else st.delete(KORD); }
-    st.put({ v: 2, seq: G.seq, n: G.n, last: G.last, ord: !!G.ord, count: G.items.length }, KEY2);
+    st.put({ v: 2, seq: G.seq, n: G.n, last: G.last, ord: !!G.ord, count: G.items.length, ...(G.off ? { off: true } : {}) }, KEY2);
   };
   saving = saving.then(() => dbTry('readwrite', write)).then(() => { saveOk = true; }, () => { dAll = true; dOrd = true; if (saveOk) say('The Globe’s layers could not be kept on this computer (the browser refused to store them). Export a KMZ to keep them.', 6500, 'Globe: the layers could not be kept'); saveOk = false; });
   return saving;
@@ -215,7 +222,7 @@ async function gLoad() {
         else if (v2) items.sort((a, b) => idNo(a) - idNo(b)); // (the parts come in the order of their names: c0, c1, c10, c100, c11…)
         else { for (let i = 1; i < items.length; i++) if (idNo(items[i]) < idNo(items[i - 1])) { G.ord = true; break; } }
         const c = { folder: 0, pin: 0, line: 0, poly: 0 }; let mx = numIn(o.seq, 0, 0, 1e9); for (const x of items) { c[x.type]++; if (idNo(x) > mx) mx = idNo(x); }
-        G.items = items; G.ix = null; G.seq = mx;
+        G.items = items; G.ix = null; G.seq = mx; G.off = o.off === true;
         const n = o.n || {}; G.n = { folder: numIn(n.folder, c.folder, 0, 1e9), pin: numIn(n.pin, c.pin, 0, 1e9), line: numIn(n.line, c.line, 0, 1e9), poly: numIn(n.poly, c.poly, 0, 1e9) };
         const last = LAST0(), ol = o.last || {}; for (const t of ['pin', 'line', 'poly']) { const k = gClean({ ...last[t], ...(ol[t] || {}), type: t, lat: 0, lon: 0, pts: [[0, 0], [0, 1], [1, 1]] }); if (k) for (const f of Object.keys(last[t])) last[t][f] = k[f]; } G.last = last;
         if (!v2 && items.length) { dAll = true; dOrd = true; saveDue = true; } // (kept in the way of before: written in parts at once)
@@ -294,7 +301,7 @@ function icSprite(h, px, k) {
 }
 /** What is ticked on, in the order of the Layers: the pins (each one's place as a world point), and the paths and polygons. */
 function gFlat() {
-  const P = [], V = []; if (shown()) { const walk = (pid) => { for (const it of kids(pid)) { if (it.vis === false) continue; if (it.type === 'folder') walk(it.id); else if (it.type === 'pin') P.push(it); else V.push(it); } }; walk(null); }
+  const P = [], V = []; if (shown() && !G.off) { const walk = (pid) => { for (const it of kids(pid)) { if (it.vis === false) continue; if (it.type === 'folder') walk(it.id); else if (it.type === 'pin') P.push(it); else V.push(it); } }; walk(null); }
   const n = P.length, x = new Float64Array(n), y = new Float64Array(n); for (let i = 0; i < n; i++) { x[i] = wX(P[i].lon); y[i] = wY(P[i].lat); }
   CV.P = { n, it: P, x, y }; CV.V = V;
 }
@@ -599,7 +606,10 @@ function rowHtml(r) {
 }
 const rowsDone = () => { $('ggRows').querySelectorAll('input[data-some]').forEach((b) => { b.indeterminate = true; }); if (DND.on) dndMark(); }; // (a folder with something in it unticked)
 function layRender() {
-  if (!ready) return; let n = 0; for (const x of G.items) if (x.type !== 'folder') n++; $('ggLayN').textContent = n;
+  if (!ready) return; let n = 0; for (const x of G.items) if (x.type !== 'folder') n++;
+  { let on = 0; if (!G.off) { const walk = (pid) => { for (const it of kids(pid)) { if (it.vis === false) continue; if (it.type === 'folder') walk(it.id); else on++; } }; walk(null); } // ((B13) how many are shown)
+    $('ggLayN').textContent = !n ? '0' : G.off ? 'all hidden' : on === n ? String(n) : `${on} of ${n} shown`;
+    const a = $('ggLayAll'); if (a) { a.checked = !G.off; a.disabled = !n; a.title = G.off ? 'Show the ticked layers again' : 'Hide all the layers for now (each keeps its tick)'; } $('ggRows').classList.toggle('alloff', !!G.off); }
   const R = [], box = $('ggRows'); LV.some = C.someOff(G.items, IX()); LV.multi = multiOn(); findG = null;
   const walk = (pid, d, off, cut) => { for (const it of kids(pid)) { const o2 = off || it.vis === false, c2 = cut || CLIP.set.has(it.id); R.push({ it, d, off: o2, cut: c2 }); if (it.type === 'folder' && it.open !== false) walk(it.id, d + 1, o2, c2); } };
   walk(null, 0, false, false); LV.rows = R; LV.virt = R.length > 400; box.classList.toggle('virt', LV.virt); LV.from = LV.to = -1;
@@ -678,12 +688,13 @@ function layWire() {
     const row = e.target.closest('.gg-lrow'), a = e.target.closest('[data-a]'); if (!row) return; const it = gi(row.dataset.id); if (!it) return; const act = a ? a.dataset.a : '';
     if ((act === 'go' || !act) && (e.ctrlKey || e.metaKey || e.shiftKey)) { e.preventDefault(); pickMany(it, e.shiftKey && !e.ctrlKey && !e.metaKey); return; }
     if (act === 'tw') { it.open = it.open === false; mark(it); layRender(); }
-    else if (act === 'go') { G.multi.clear(); if (it.type === 'folder') { G.sel = it.id; gDraw(); layRender(); } else { if (!gVis(it)) visSet(it.id, true); gZoom(it); gPick(it.id); } }
+    else if (act === 'go') { G.multi.clear(); if (it.type === 'folder') { G.sel = it.id; gDraw(); layRender(); } else { layOff(false); if (!gVis(it)) visSet(it.id, true); gZoom(it); gPick(it.id); } }
     else if (act === 'edit') edOpen(it.id);
     else if (act === 'del') gDelete(it.id);
   });
   // a tick: a folder's goes to everything under it, on or off (11 Dec: "deselecting a folder should deselect all under it")
-  $('ggRows').addEventListener('change', (e) => { if (e.target.dataset.a !== 'vis') return; const it = gi(e.target.closest('.gg-lrow').dataset.id); if (it) { visSet(it.id, e.target.checked); gDraw(); layRender(); } });
+  $('ggRows').addEventListener('change', (e) => { if (e.target.dataset.a !== 'vis') return; const it = gi(e.target.closest('.gg-lrow').dataset.id); if (it) { if (e.target.checked) layOff(false); visSet(it.id, e.target.checked); gDraw(); layRender(); } }); // ((B13) a layer ticked while all are hidden: the heading's tick on again)
+  { const a = $('ggLayAll'); if (a) a.addEventListener('change', () => { layOff(!a.checked); gDraw(); layRender(); }); }
   $('ggLayAdd').addEventListener('click', () => addFolder());
   $('ggLayImport').addEventListener('click', () => impPick());
   $('ggLayTog').addEventListener('click', () => { const st = A.pane(); st.gclosed = !st.gclosed; A.persist(); paneApply(); });
@@ -760,7 +771,7 @@ function folderMenu(f, x, y) {
 function itemMenu(it, x, y) {
   if (it.type === 'folder') { folderMenu(it, x, y); return; }
   menuOpen(x, y, it.name, [
-    { t: 'Edit', ico: I_ED, do: () => edOpen(it.id) }, { t: 'Show on the map', ico: MI.zoom, do: () => { if (!gVis(it)) visSet(it.id, true); gZoom(it); gPick(it.id); } },
+    { t: 'Edit', ico: I_ED, do: () => edOpen(it.id) }, { t: 'Show on the map', ico: MI.zoom, do: () => { layOff(false); if (!gVis(it)) visSet(it.id, true); gZoom(it); gPick(it.id); } },
     ...(it.type === 'line' ? ['-', { t: 'Continue from its start', ico: MI.line, do: () => contFrom(it.id, 'start') }, { t: 'Continue from its end', ico: MI.line, do: () => contFrom(it.id, 'end') }] : []),
     '-', ...clipRows([it.id], it),
     '-', { t: `Export this ${TYPE[it.type].toLowerCase()} as KMZ`, ico: MI.exp, do: () => kmzOpen(it.id) }, // (11 Dec: "allow export on each element when right clicked")
@@ -1351,7 +1362,7 @@ async function bakFiles() {
   gSaveNow(); const parts = bakParts(), hs = new Set(); for (const it of G.items) picsOf(it, hs);
   const files = [], pics = []; let lost = 0;
   for (const h of [...hs].sort()) { const r = await picGet(h); if (!r) { lost++; continue; } const f = C.bakPic(h, r.t); pics.push({ h, f, t: r.t, n: r.n || '', s: r.b.size, c: r.c }); files.push({ name: f, blob: r.b, crc: r.c }); }
-  const head = C.bakHead({ made: new Date().toISOString(), n: G.items.length, sums: parts.map((p) => p.crc), seq: G.seq, cnt: G.n, last: G.last, pics });
+  const head = C.bakHead({ made: new Date().toISOString(), n: G.items.length, sums: parts.map((p) => p.crc), seq: G.seq, cnt: G.n, last: G.last, pics, off: !!G.off });
   return { files: [{ name: C.BAK_HEAD, data: JSON.stringify(head) }, ...parts.map((p, i) => ({ name: C.bakPart(i), data: p.u8 })), ...files], n: G.items.length, pics: pics.length, lost };
 }
 /** Back up the Globe: a ZIP of its own, saved where the browser saves. */
@@ -1434,7 +1445,7 @@ async function bakRestore(file, from, dir0) {
   const how = have ? pick : 'replace', L0 = Lst.items, c = kinds(L0); let top = null;
   if (how === 'replace') {
     if (G.edit) edClose(); clipClear(); const old = new Set(); for (const it of G.items) picsOf(it, old);
-    G.items = L0; G.ix = null; G.seq = Math.max(H.seq, Lst.max); G.sel = null; G.multi.clear(); G.ord = true; G.last = lastOf(H.last);
+    G.items = L0; G.ix = null; G.seq = Math.max(H.seq, Lst.max); G.sel = null; G.multi.clear(); G.ord = true; G.last = lastOf(H.last); G.off = !!H.off; // ((B13) the heading's tick as backed up)
     const n = H.cnt || {}; G.n = { folder: Math.max(c.folder, numIn(n.folder, 0, 0, 1e9)), pin: Math.max(c.pin, numIn(n.pin, 0, 0, 1e9)), line: Math.max(c.line, numIn(n.line, 0, 0, 1e9)), poly: Math.max(c.poly, numIn(n.poly, 0, 0, 1e9)) };
     mark(); const now = new Set(); for (const it of L0) picsOf(it, now); for (const h of now) old.delete(h); if (old.size) picForget([...old]); // (the pictures of the plan that went: deleted once the new list is kept, if nothing names them)
   } else {
@@ -1483,7 +1494,7 @@ function findShow(i) {
   const Cd = $('ggCard'); Cd.className = ''; Cd.hidden = false;
   const act = e.kind === 'osite' ? `<button type="button" class="gg-b primary" data-fc="switch">Switch to ${esc(e.proj)}…</button>` : e.kind === 'globe' ? '<button type="button" class="gg-b primary" data-fc="gedit">Edit it</button>' : '<button type="button" class="gg-b primary" data-fc="form">Open its form</button>';
   Cd.innerHTML = `<div class="t"><b>◎ ${esc(e.name)}</b><button type="button" class="x" data-fc="x" aria-label="Stop marking it">✕</button></div><div class="s">${esc(e.sub)} · match ${F.i + 1} of ${F.res.length}</div><div class="row">${act}${F.res.length > 1 ? '<button type="button" class="gg-b" data-fc="next">Next match ›</button>' : ''}</div>`;
-  if (e.kind === 'globe' && gi(e.gid)) { if (!gVis(gi(e.gid))) visSet(e.gid, true); G.sel = e.gid; G.multi.clear(); gDraw(); layRender(); }
+  if (e.kind === 'globe' && gi(e.gid)) { layOff(false); if (!gVis(gi(e.gid))) visSet(e.gid, true); G.sel = e.gid; G.multi.clear(); gDraw(); layRender(); }
   else if (e.kind !== 'globe' && e.kind !== 'osite' && A.showWork) A.showWork(); // (a site of the project you work on, unticked in Projects: on the map again)
   findListRender(); log('globe.find', { kind: e.kind, n: F.res.length, rank: m.rank });
 }
