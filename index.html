@@ -1746,19 +1746,19 @@ body.pf-dnd,body.pf-dnd *{cursor:grabbing!important;-webkit-user-select:none!imp
 .pf-note .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .pf-note .btn{min-height:44px}
 .pf-scrim{position:fixed;inset:0;z-index:2455;background:rgba(16,24,32,.38)}
-#addTask{position:fixed;z-index:2458;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,calc(100vw - 16px));max-height:calc(100vh - 24px);overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px rgba(16,24,32,.35);padding:12px 14px 14px;display:flex;flex-direction:column;gap:12px}
-#addTask[hidden],.pf-scrim[hidden]{display:none}
-#addTask .pfi-h{display:flex;align-items:center;justify-content:space-between;gap:8px}#addTask .pfi-h b{font-size:calc(17px * var(--fs))}
-#addTaskX{width:44px;height:44px;border:0;background:transparent;font-size:18px;border-radius:10px;color:var(--ink)}
-#addTask .at-fold{font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+#addTask,#shareProj{position:fixed;z-index:2458;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,calc(100vw - 16px));max-height:calc(100vh - 24px);overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px rgba(16,24,32,.35);padding:12px 14px 14px;display:flex;flex-direction:column;gap:12px}
+#addTask[hidden],#shareProj[hidden],.pf-scrim[hidden]{display:none}
+#addTask .pfi-h,#shareProj .pfi-h{display:flex;align-items:center;justify-content:space-between;gap:8px}#addTask .pfi-h b,#shareProj .pfi-h b{font-size:calc(17px * var(--fs))}
+#addTaskX,#shareX{width:44px;height:44px;border:0;background:transparent;font-size:18px;border-radius:10px;color:var(--ink)}
+#addTask .at-fold,#shareProj .at-fold{font-weight:700;color:var(--ink);overflow-wrap:anywhere}
 .at-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .at-tiles button{min-height:60px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font-weight:700;font-size:calc(13.5px * var(--fs));padding:6px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .at-tiles button[aria-pressed=true]{background:#1f3a68;border-color:#1f3a68;color:#fff}
 .at-tiles button:disabled{opacity:.45}
 .at-tiles small{font-weight:600;font-size:calc(11.5px * var(--fs));opacity:.85}
-#addTask .chip{min-height:44px}
-#addTask .chip:disabled{opacity:.5}
-#addTask .at-btns{display:flex;gap:10px}#addTask .at-btns .btn{min-height:44px}#addTaskGo{flex:1}
+#addTask .chip,#shareProj .chip{min-height:44px}
+#addTask .chip:disabled,#shareProj .chip:disabled{opacity:.5}
+#addTask .at-btns,#shareProj .at-btns{display:flex;gap:10px}#addTask .at-btns .btn,#shareProj .at-btns .btn{min-height:44px}#shareGo{flex:1}#addTaskGo{flex:1}
 @media (max-width:420px){.at-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #pfInfo{position:fixed;z-index:2460;left:50%;top:50%;transform:translate(-50%,-50%);width:min(360px,calc(100vw - 24px));max-height:calc(100vh - 40px);overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-left:4px solid #1f3a68;border-radius:12px;box-shadow:0 14px 40px rgba(16,24,32,.35);padding:10px 12px 12px}
 #pfInfo[hidden]{display:none}
@@ -4313,6 +4313,12 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <p class="hint" id="addTaskHint" hidden></p>
   <div class="field" id="addTaskWhoBox" role="group" aria-labelledby="addTaskWT" hidden><span class="q" id="addTaskWT">Who does it</span><div class="chips" id="addTaskWho"></div></div>
   <div class="row at-btns"><button type="button" class="btn" id="addTaskCancel">Cancel</button><button type="button" class="btn primary" id="addTaskGo">Add</button></div>
+</div><div id="shareScrim" class="pf-scrim" hidden></div><div id="shareProj" class="pf-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="shareT"><!-- (beta 7.66, B10) Share the project / Share this task -->
+  <div class="pfi-h"><b id="shareT">Share</b><button type="button" id="shareX" aria-label="Close Share">✕</button></div>
+  <p class="hint at-fold" id="shareFold"></p>
+  <div class="field" role="group" aria-labelledby="shareWT"><span class="q" id="shareWT">What</span><div class="chips" id="shareWhat"></div><p class="ferr" id="shareWErr" role="alert" hidden>Tick a task.</p></div>
+  <div class="field" role="group" aria-labelledby="shareTT"><span class="q" id="shareTT">With</span><div class="chips" id="shareWith"></div><p class="hint" id="shareHint"></p><p class="ferr" id="shareTErr" role="alert" hidden>Choose who gets it.</p></div>
+  <div class="row at-btns"><button type="button" class="btn" id="shareCancel">Cancel</button><button type="button" class="btn primary" id="shareGo">Share</button></div>
 </div><div id="pfInfo" hidden role="dialog" aria-labelledby="pfInfoT"><div class="pfi-h"><b id="pfInfoT"></b><button type="button" id="pfInfoX" aria-label="Close the details">✕</button></div><dl id="pfInfoRows"></dl></div><!-- (beta 7.66, B5.3) a project folder's details: a tap on its name --><!-- (beta 7.57, project folders) the menu of a row: a right-click, its ⋯ -->
 <div class="overlay" id="askBox" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="askTitle" aria-describedby="askText"><h3 id="askTitle"></h3><p id="askText" style="margin:0;white-space:pre-line"></p><div class="row"><button class="btn grow" id="askNo" type="button">Cancel</button><button class="btn primary grow" id="askYes" type="button">OK</button></div></div></div>
 <!-- (beta 7.12, Drawing edit) the owner: "allow also the user to edit the text if needed. just to make everything correct before exporting": the text of an item of the

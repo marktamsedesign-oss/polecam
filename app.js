@@ -15689,7 +15689,7 @@
       ...pfNextRows(name),
       '-',
       ...(tmHooks.pfSend ? [tmHooks.pfSend(name)] : []),
-      { t: 'Share this task…', do: () => (typeof pfShareOpen === 'function' ? pfShareOpen([name], name) : shareProject(name)) },
+      { t: 'Share this task…', do: () => (pfShareHook ? pfShareHook([name], name) : shareProject(name)) },
       '-',
       { t: 'Cut', do: () => pfCut(keys) }, pfClip && { t: 'Paste here', do: () => pfPaste(pfIntoOf(k0)) }, { t: 'Move to folder…', do: () => pfMoveAsk(keys) },
       '-',
@@ -15722,10 +15722,10 @@
     PF.autoPrune(pfList(), S.meta || {}, allProjects()); persist(); pfRefresh(); LOG.info('pfold.delproj', { tasks: n });
   }
   /** (beta 7.66, B7) Add a task…: none until then (New project, its details as the folder's). */
-  let pfAddHook = null;
+  let pfAddHook = null, pfShareHook = null, pfShareFake = null;
   function pfAddTask(id) { if (typeof pfAddHook === 'function') return pfAddHook(id); openNewProject(); return null; }
-  /** (beta 7.66, B10) Share the project…: until then, its tasks in one file (Share several projects). */
-  function pfShareProj(id) { const T = pfTasksIn(id); if (!T.length) return; if (typeof pfShareOpen === 'function') return pfShareOpen(T, ''); return shareProject(T[0]); }
+  /** (beta 7.66, B10) Share the project… (#shareProj, set up with Add a task): every task of the project ticked. */
+  function pfShareProj(id) { const T = pfTasksIn(id); if (!T.length) return null; return pfShareHook ? pfShareHook(T, '') : shareProject(T[0]); }
   function pfRefresh() { if (!$('projects').hidden) { renderTaskList(); const ct = $('curTools'); if (ct && S.project) { ct.replaceWith(Object.assign(projTools(S.project, false), { id: 'curTools' })); $('curTools').hidden = false; } } else pfBar(); if (deskOn() && ppState().open) ppRows(); } // (the open project's own tools too: Move is there once there is a folder)
   const pfPl = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
   const pfWhere = (id) => (id ? `“${PF.pathText(pfList(), id)}”` : 'the top of the list');
@@ -25049,6 +25049,84 @@
   ['addTaskX', 'addTaskCancel', 'addTaskScrim'].forEach((id) => $(id).addEventListener('click', atClose));
   $('addTask').addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); atClose(); } });
   pfAddHook = (id) => atOpen(id);
+  /* (beta 7.66, B10) Share the project / Share this task (#shareProj): What (the project's tasks, every one ticked; untick any), With (the team's field
+     partners for a coordinator with the team mailbox; a coworker; as a file), Share. A field partner gets each ticked task through the team mailbox
+     (mbxSendTask, one task at a time, as Send does), after today's checks (KMZ export allowed, signal, a coordinator, the partner still in the team).
+     A coworker, or a file, gets one file with every ticked task (bundleZip, as Share several projects makes it); the phone that opens it files
+     them in one project folder by their details (B5.2). */
+  let shS = null;
+  const shEsc = (x) => C.xmlEsc(String(x == null ? '' : x));
+  const shLabel = (n) => pfTaskLabel(n, !!(pmeta(n).folder && pfAutoF(pmeta(n).folder)));
+  let shFake = null; // (tests, no mailbox server: { partners, sent }: the team's field partners as given, and each send recorded instead of made)
+  const shPartners = () => (shFake ? shFake.partners : mbxOn() && tmRole() === 'Coordinator' ? tmPartners() : []);
+  const shSend = (n, to) => (shFake ? (shFake.sent.push([n, to.slice()]), Promise.resolve({ done: to.slice(), bad: [], stopped: false })) : mbxSendTask(n, to, ''));
+  function shRender() {
+    const A = shS; if (!A) return;
+    const L = A.tasks.filter((n) => allProjects().includes(n)), what = L.filter((n) => A.what.has(n)), P = shPartners();
+    $('shareT').textContent = A.one ? `Share “${shLabel(A.one)}”` : 'Share the project';
+    $('shareFold').textContent = A.fid ? PF.pathText(pfList(), A.fid) : '';
+    $('shareFold').hidden = !A.fid;
+    $('shareWhat').innerHTML = L.map((n) => `<button type="button" class="chip" data-n="${shEsc(n)}" aria-pressed="${A.what.has(n)}" title="${shEsc(n)}">${shEsc(shLabel(n))}</button>`).join('');
+    $('shareWith').innerHTML = [...P.map((m) => `<button type="button" class="chip" data-v="${shEsc(m.email)}" aria-pressed="${A.to.has(m.email)}" title="Field partner: gets each ticked task through the team mailbox">${shEsc(m.name || tmNameOf(m.email) || m.email)}</button>`),
+      `<button type="button" class="chip" data-v="cowork" aria-pressed="${A.to.has('cowork')}" title="A colleague of your company: one file with every ticked task">Coworker</button>`,
+      `<button type="button" class="chip" data-v="file" aria-pressed="${A.to.has('file')}" title="One file with every ticked task, to save or send as you choose">As a file</button>`].join('');
+    const fp = [...A.to].filter((e) => e !== 'cowork' && e !== 'file'), one = A.to.has('cowork') || A.to.has('file'), k = what.length, tk = pfPl(k, 'task');
+    $('shareHint').textContent = !fp.length && !one
+      ? `${P.length ? 'A field partner gets each ticked task through the team mailbox; a' : 'A'} coworker, or a file, gets one file with every ticked task.`
+      : [fp.length && `${fp.map((e) => tmFirst(e)).join(' and ')} ${fp.length === 1 ? 'gets' : 'get'} ${k === 1 ? 'it' : `the ${tk}`} through the team mailbox, one task at a time.`,
+        one && `One file with ${k === 1 ? 'it' : `the ${tk}`}${A.to.has('cowork') ? ', for your coworker' : ''}.`].filter(Boolean).join(' ');
+    $('shareWErr').hidden = !(A.err === 'what' && !k); $('shareTErr').hidden = !(A.err === 'to' && !A.to.size);
+    $('shareGo').textContent = k ? `Share ${tk}` : 'Share';
+  }
+  function shOpen(tasks, one) {
+    pfMenuClose(); ppMenuClose(); pfInfoClose(); atClose();
+    const L = (tasks || []).filter((n) => allProjects().includes(n)); if (!L.length) return;
+    if (!permGate('kmz', 'share')) return; // (as Share and the team mailbox: KMZ export)
+    const f0 = pmeta(L[0]).folder || '';
+    shS = { tasks: L, what: new Set(L), to: new Set(), one: one || '', fid: f0 && pfAutoF(f0) ? f0 : '', err: '' };
+    shRender(); $('shareProj').hidden = false; $('shareScrim').hidden = false;
+    const b = $('shareWith').querySelector('button'); if (b) b.focus({ preventScroll: true });
+  }
+  function shClose() { if ($('shareProj').hidden) return false; $('shareProj').hidden = true; $('shareScrim').hidden = true; shS = null; return true; }
+  async function shGo() {
+    const A = shS; if (!A) return;
+    const what = A.tasks.filter((n) => A.what.has(n) && allProjects().includes(n));
+    if (!what.length) { A.err = 'what'; shRender(); return; }
+    if (!A.to.size) { A.err = 'to'; shRender(); return; }
+    const fp = [...A.to].filter((e) => e !== 'cowork' && e !== 'file'), one = A.to.has('cowork') || A.to.has('file');
+    if (!permOk('kmz')) { toast(`Not shared: ${permAsk('kmz')}.`, 7000); return; }
+    if (fp.length) { // (the team mailbox: today's checks first; nothing is sent when one says no)
+      if (navigator.onLine === false) { toast('No internet: the team mailbox needs signal. Share as a file, or try again with signal.', 7000); return; }
+      if (!shFake && (tmRole() !== 'Coordinator' || !mbxOn())) { toast('Only a coordinator with the team mailbox sends tasks to field partners.', 6000); return; }
+      const gone = fp.filter((e) => !shPartners().some((m) => m.email === e)); if (gone.length) { gone.forEach((e) => A.to.delete(e)); shRender(); toast('That field partner is no longer in your team.', 5000); return; }
+    }
+    if (one && !profileOk()) { toast('Enter your details first (Settings → You)'); return; }
+    const fid = A.fid; shClose();
+    LOG.info('pfold.share', { tasks: what.length, partners: fp.length, file: one, cowork: A.to.has('cowork') });
+    if (fp.length) {
+      const done = new Set(), bad = []; let k = 0;
+      for (const n of what) {
+        const r = await shSend(n, fp);
+        if (r.stopped) { toast(`Stopped: ${k ? `${pfPl(k, 'task')} sent, ` : ''}the rest not sent.`, 6000); break; }
+        if (r.done.length) k++; r.done.forEach((e) => done.add(e)); bad.push(...r.bad.map(([e, why]) => [n, e, why]));
+      }
+      if (k || bad.length) toast(bad.length ? `${k ? `${pfPl(k, 'task')} sent to ${[...done].map((e) => tmFirst(e)).join(' and ')}; ` : ''}not sent: ${shLabel(bad[0][0])} to ${tmFirst(bad[0][1])} (${bad[0][2]}).` : `${pfPl(k, 'task')} sent to ${[...done].map((e) => tmFirst(e)).join(' and ')}.`, 7000);
+      if (!$('projects').hidden) renderProjects();
+    }
+    if (one) {
+      const blob = await bundleZip(what); busy(false);
+      const base = what.length === 1 ? what[0] : (fid && (pfList().find((x) => x.id === fid) || {}).name) || 'project';
+      LOG.info('bundle.share', { projects: what.length, mb: +(blob.size / 1048576).toFixed(1), how: 'pfold' });
+      await shareFile(blob, `G-eSAA_${String(base).replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60)}${what.length > 1 ? `_${what.length}_tasks` : ''}_${todayIso()}.zip`, 'application/zip');
+    }
+  }
+  $('shareWhat').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-n]'); if (!b || !shS) return; const n = b.dataset.n; if (shS.what.has(n)) shS.what.delete(n); else shS.what.add(n); shRender(); });
+  $('shareWith').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-v]'); if (!b || !shS) return; const v = b.dataset.v; if (shS.to.has(v)) shS.to.delete(v); else shS.to.add(v); shRender(); });
+  $('shareGo').addEventListener('click', () => guard(shGo, 'Not shared'));
+  ['shareX', 'shareCancel', 'shareScrim'].forEach((id) => $(id).addEventListener('click', shClose));
+  $('shareProj').addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); shClose(); } });
+  pfShareHook = (tasks, one) => shOpen(tasks, one);
+  pfShareFake = (o) => { if (o !== 'read') shFake = o ? { partners: o.partners || [], sent: [] } : null; return shFake ? shFake.sent.map((x) => [x[0], x[1].slice()]) : null; };
   /** (B6.1, B9) A task's next-task items in its menu: an As-Plan starts its As-Built (and sends it); a PAT its Defects; a cleanup its FAT; an
       As-Built its PAT. Only inside a project folder. */
   pfNextHook = (name) => {
@@ -31431,7 +31509,7 @@
   }
   function ppxRefresh() { if (!$('photoPane').hidden) { if (ppxFor === S.project && deskOn()) ppxOpen(); else ppxClose(); } }
   $('photosBtn').addEventListener('click', () => ($('photoPane').hidden ? ppxOpen() : ppxClose())); $('ppxClose').addEventListener('click', ppxClose);
-  window.__polecam = { admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ bin: { list: () => binList(), sweep: () => binSweep() }, /* ((beta 7.59, Recently deleted) tests) */ pfAuto: { back: () => pfAutoBack(), sort: () => pfAutoSort(), run: () => pfAutoRun(), info: (n) => pfAutoInfo(n), open: (id) => pfInfoOpen(id), tasks: (id) => pfTasksIn(id), draw: (n, t) => pfDraw(n, t), add: (id, pre) => !!atOpen(id, pre), links: () => ({ ...(S.phLinks || {}) }), shared: (pid) => phShared(pid, ''), del: (n) => deleteProject(n), photoUrl: async (id) => { const ph = await dbGet('photos', id).catch(() => null); if (!ph || !ph.clean) return ''; return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => res(''); fr.readAsDataURL(ph.clean); }); }, /* ((beta 7.66, B7, B8) tests: Add a task; the photos one task shows by another's */ accKmz: async () => { try { return await b64Of(await buildAccKmz(accModel(), true)); } finally { busy(false); } }, stageFile: (b64, stage, name) => importStageFile(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'shared.kmz'), stage, null, name) /* (the PAT shared as a file, opened as New project opens it) */ }, /* ((beta 7.66, B5) tests: Put them back (the flat list of 7.64), Sort into project folders, the app's filing */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
+  window.__polecam = { admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ bin: { list: () => binList(), sweep: () => binSweep() }, /* ((beta 7.59, Recently deleted) tests) */ pfAuto: { back: () => pfAutoBack(), sort: () => pfAutoSort(), run: () => pfAutoRun(), info: (n) => pfAutoInfo(n), open: (id) => pfInfoOpen(id), tasks: (id) => pfTasksIn(id), draw: (n, t) => pfDraw(n, t), add: (id, pre) => !!atOpen(id, pre), links: () => ({ ...(S.phLinks || {}) }), shared: (pid) => phShared(pid, ''), del: (n) => deleteProject(n), photoUrl: async (id) => { const ph = await dbGet('photos', id).catch(() => null); if (!ph || !ph.clean) return ''; return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => res(''); fr.readAsDataURL(ph.clean); }); }, /* ((beta 7.66, B7, B8) tests: Add a task; the photos one task shows by another's */ accKmz: async () => { try { return await b64Of(await buildAccKmz(accModel(), true)); } finally { busy(false); } }, stageFile: (b64, stage, name) => importStageFile(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'shared.kmz'), stage, null, name) /* (the PAT shared as a file, opened as New project opens it) */, shareFake: (o) => (pfShareFake ? pfShareFake(o) : null) /* (B10, tests: field partners as given and each send recorded, no mailbox server; 'read': the sends so far) */ }, /* ((beta 7.66, B5) tests: Put them back (the flat list of 7.64), Sort into project folders, the app's filing */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
     /* v2.42.17 */ edTab: (k, f) => goEdTab(k, f), edTabs: () => edTabList(), edCur: () => (edTabsOn() ? edTab : ''), edMissing: () => edMissing().map((x) => `${x.req ? '!' : ''}${x.tab}:${x.k}`), edShow: (sel) => { const el = document.querySelector(sel), g = el && el.closest('#editor .edbody>[data-pane]'); if (g && edTabsOn()) goEdTab(g.dataset.pane); return !!g; }, /* v2.42.16 */ boqTable: () => boqTable(projPoints(), null), routeStats: () => { const R = routeModel(); updateRouteBar(R); return $('rbStats').textContent; }, get points() { return points; }, get S() { return S; }, drwSeq: () => (drw ? { n: drw.seq.size, max: Math.max(0, ...drw.seq.values()) } : null), get map() { return map; }, get pinMap() { return pinMap; }, get drw() { return drw; }, planRoads, get lastQr() { return lastQrText; }, get lastQrLink() { return qrLink; }, get lastQrFull() { return qrAlt ? qrAlt.full : qrLink; }, shortJoin, linkFromNative, openEditor, addEdPhoto, exportPhoto, showExport: (sel) => showExport(String(sel).replace(/^#/, '')), tilesFor, vicinityJpeg, vicinityFromRoads, closeDb: async () => (await idb()).close(), nativeWrite, grabGuideCrop, prepForOcr, ocrRun,
     packShare, unpackShare, importTeamText, readIdFrom, stackToLine, readStrip, checkQuality, makeStoredImages, poleTypes, LOG, selfTest, logReport,
     surveyQty, buildPmtiles, pmTileId, areaTiles, regionAt, regionSuggest, pmBuildUrls, PackSource, /* every pack at once */ packPicture, vicinityFromPack, roadsFromRoadPacks, adminFromRoadPacks, shownPacks, routeAdvice: () => routeAdvice(routeModel()), cloNeed: () => { cloMemo = null; return JSON.parse(JSON.stringify(cloNeed())); }, cloStretches: () => cloStretches(), cloForPage: () => cloForPage(), /* ((beta 7.59) Automatic closures) */ /* 2.44.7 */ risers: () => { routeModel(); return [...(riserAutoIds || [])]; }, renderPoles, persist, cloudSync: (f) => cloudSync(f), renderSig, // v2.42.12
