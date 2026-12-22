@@ -4,7 +4,10 @@ v2.42.27 (synthetic data only): the form's map that stays small until tapped; a 
  (sort, group, show on the map, ⋯ menu, + New, another project's pole lit in the pane).
  Three made-up projects that meet: SAMPLE_STREET_A (v2.42.26's made-up street of 46 poles with a tower and an ODF), RIVERSIDE_B
  (10 poles (CC-9000 to CC-9009) going on east from its end) and HILLTOP_C (6 poles south of its 10th pole, completed). The arm: a made-up corner drawn
- by the builder in Node (the local test template), v2.42.26 beside v2.42.27."""
+ by the builder in Node (the local test template), v2.42.26 beside v2.42.27.
+(beta 7.66, changed on purpose) Projects files each project into its territory and project folder, and the tree replaces the pane's Group; Put them
+ back gives the flat list of 7.64 with Sort and Group as before. This test checks that flat pane (sort, group, fold), so it puts them back first
+ (__polecam.pfAuto.back(), as the notice's Put them back); every check is as it was. The tree: tests/regression/project-folders-moveover.spec.cjs."""
 import asyncio, sys, os, json, math, subprocess, time
 import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 src = open(S + '/v24226/t24226a.py').read().split('\nasync def main():')[0].replace("S + '/v24226/out_a'", "S + '/v24228/out_227v28'").replace("/v24226/out_a", "/v24228/out_227v28")
@@ -55,7 +58,7 @@ async def main():
         lb, fb = chain([f'B{i}' for i in range(10)]); idsB = await pg.evaluate(ADD, ['RIVERSIDE_B', recsB(), lb, fb])
         await common.newproj(pg, 'survey', 'HILLTOP_C', purpose='As-plan'); await close_sheets(pg)
         lc, fc = chain([f'C{i}' for i in range(6)]); idsC = await pg.evaluate(ADD, ['HILLTOP_C', recsC(), lc, fc])
-        await pg.evaluate("""() => { const P = __polecam;
+        await pg.evaluate("""() => { const P = __polecam; P.pfAuto.back(); /* ((beta 7.66) the flat list of 7.64: Put them back) */
           const at = { SAMPLE_STREET_A: '2026-11-07T10:00:00.000Z', RIVERSIDE_B: '2026-11-05T10:00:00.000Z', HILLTOP_C: '2026-10-20T10:00:00.000Z' };
           P.points.forEach((x) => { if (at[x.project]) { x.updated = at[x.project]; x.created = at[x.project]; } });
           P.S.meta.SAMPLE_STREET_A.territory = 'T3'; P.S.meta.RIVERSIDE_B.territory = 'Territory 3'; P.S.meta.HILLTOP_C.territory = 'T5';

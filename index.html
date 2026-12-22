@@ -1720,7 +1720,7 @@ body.pp-nowork #map .leaflet-overlay-pane,body.pp-nowork #map .leaflet-shadow-pa
 #taskList.pf-selmode [data-pf]::after{content:"";position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:50%;border:2px solid var(--muted);background:var(--surface);font:800 13px/18px var(--sans,system-ui);text-align:center;color:var(--accent-ink);pointer-events:none}
 #taskList.pf-selmode [data-pf].pf-sel::after{content:"✓";background:var(--accent);border-color:var(--accent)}
 #taskList.pf-selmode .pf-ct{margin-right:40px}
-.tmtool.pfmove{color:#b7791f}
+.tmtool.pfmove{color:#b7791f}.tmtool.pfmove.pf-more-t{color:var(--ink)}
 #ppRows{--pf-ind:14px}
 #ppRows .pf-row{min-height:30px;border-radius:8px;background:none;border-color:transparent}
 #ppRows .pf-row:hover{background:var(--chip)}
@@ -1732,6 +1732,28 @@ body.pp-nowork #map .leaflet-overlay-pane,body.pp-nowork #map .leaflet-shadow-pa
 body.pf-dnd,body.pf-dnd *{cursor:grabbing!important;-webkit-user-select:none!important;user-select:none!important}
 #pfMenu{position:fixed;z-index:2450;min-width:200px;max-width:290px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 34px rgba(16,24,32,.3);padding:4px;display:grid}
 #pfMenu[hidden]{display:none}
+/* (beta 7.66, B5) the app's folders: Territory › project folder › its tasks */
+.pf-auto.pf-proj{border-left:4px solid #1f3a68}
+.pf-auto.pf-terr .pf-tw svg{color:#1f3a68}
+.pf-auto.pf-proj .pf-tw svg{color:#1f3a68}
+.pf-auto .pf-nm.pf-info{cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.pf-auto .pf-nm.pf-info:hover{text-decoration-color:currentColor}
+.pf-in.taskcard,.pf-in.pp-row{border-left:2px solid var(--line)}.pp-acts{flex-wrap:wrap;justify-content:flex-end;max-width:100%;row-gap:4px} /* ((beta 7.66, B5) a task's row set in under its folders, with its pencil: the buttons wrap in a narrow pane) */
+.pf-note{margin:6px 0 8px;padding:10px 12px;border:1px solid #1f3a68;border-left-width:4px;border-radius:var(--r,12px);background:var(--soft)}
+.pf-note[hidden]{display:none}
+.pf-note p{margin:0 0 8px;font-size:calc(13.5px * var(--fs));line-height:1.35}
+.pf-note .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.pf-note .btn{min-height:44px}
+#pfInfo{position:fixed;z-index:2460;left:50%;top:50%;transform:translate(-50%,-50%);width:min(360px,calc(100vw - 24px));max-height:calc(100vh - 40px);overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-left:4px solid #1f3a68;border-radius:12px;box-shadow:0 14px 40px rgba(16,24,32,.35);padding:10px 12px 12px}
+#pfInfo[hidden]{display:none}
+#pfInfo .pfi-h{display:flex;align-items:flex-start;gap:8px}
+#pfInfo .pfi-h b{flex:1;min-width:0;font-size:calc(14.5px * var(--fs));line-height:1.3;overflow-wrap:anywhere}
+#pfInfoX{flex:none;width:44px;height:44px;border:0;background:none;border-radius:9px;font-size:18px;color:var(--ink);cursor:pointer}
+#pfInfoX:hover{background:var(--chip)}
+#pfInfo dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:6px 0 0;font-size:calc(13px * var(--fs))}
+#pfInfo dt{color:var(--muted);font-weight:600}
+#pfInfo dd{margin:0;overflow-wrap:anywhere}
+.tmtool.pf-open,.tmtool.pf-draw{color:#1f3a68}
 #pfMenu .h{font:700 10.5px var(--mono,monospace);letter-spacing:.05em;color:var(--muted);padding:5px 9px 3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-transform:uppercase}
 #pfMenu button{display:flex;align-items:center;gap:9px;border:0;background:none;border-radius:7px;padding:7px 10px;text-align:left;font:inherit;font-size:calc(13px * var(--fs));color:var(--ink);cursor:pointer}
 #pfMenu button:hover,#pfMenu button:focus-visible{background:var(--soft);outline:0}
@@ -3578,7 +3600,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       </details>
     </section>
     <div class="tmlist" id="tmListBox">
-      <div class="tmlisthead"><h4 class="lgroup tmtoggle" id="tmListTitle" role="button" tabindex="0" aria-expanded="true" aria-controls="tmListBody"><span>Other projects</span><b id="tmListCount"></b><i></i><em class="chev" aria-hidden="true">▾</em></h4><button type="button" class="pf-hb" id="pfSelBtn" hidden aria-pressed="false" title="Select several projects and folders, to move them together">Select</button><button type="button" class="pf-hb" id="pfNewBtn" title="New folder: to keep projects together" aria-label="New folder">+ Folder</button></div><!-- (beta 7.57, project folders) -->
+      <div class="tmlisthead"><h4 class="lgroup tmtoggle" id="tmListTitle" role="button" tabindex="0" aria-expanded="true" aria-controls="tmListBody"><span>Other projects</span><b id="tmListCount"></b><i></i><em class="chev" aria-hidden="true">▾</em></h4><button type="button" class="pf-hb" id="pfSelBtn" hidden aria-pressed="false" title="Select several projects and folders, to move them together">Select</button><button type="button" class="pf-hb" id="pfSortBtn" hidden title="Sort the projects into their territory and project folders again (the ones in your own folders stay there)">Sort into project folders</button><button type="button" class="pf-hb" id="pfNewBtn" title="New folder: to keep projects together" aria-label="New folder">+ Folder</button></div><!-- (beta 7.57, project folders) ((beta 7.66, B5.6) Sort into project folders, after Put them back) -->
+      <div class="pf-note" id="pfMoveNote" hidden role="status"><p id="pfMoveTx"></p><div class="row"><button type="button" class="btn sm" id="pfMoveUndo">Put them back</button><button type="button" class="btn sm primary" id="pfMoveOk">OK</button></div></div><!-- (beta 7.66, B5.6) the move-over's notice -->
       <div id="tmListBody">
       <input type="search" id="projSearch" placeholder="Search: name, site, vendor, task ID, category" autocomplete="off" aria-label="Search the projects on this phone">
       <div class="tmfil" id="tmFilter" role="group" aria-label="Show"></div>
@@ -4264,7 +4287,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
 </div>
 <div class="overlay" id="pickMBox" hidden><div class="panel"><h3 id="pickMTitle"></h3><p class="hint" id="pickMText" style="margin:0"></p><div class="pickmlist" id="pickMList" role="group"></div><div class="row"><button class="btn grow" id="pickMNo" type="button">Cancel</button><button class="btn primary grow" id="pickMYes" type="button">OK</button></div></div></div>
 <div class="overlay" id="pickBox" hidden><div class="panel"><h3 id="pickTitle"></h3><p class="hint" id="pickText" style="margin:0"></p><select id="pickSel" aria-label="Choose"></select><div class="row"><button class="btn grow" id="pickNo" type="button">Cancel</button><button class="btn primary grow" id="pickYes" type="button">OK</button></div></div></div>
-<div id="pfMenu" hidden role="menu" aria-label="Projects and folders"></div><!-- (beta 7.57, project folders) the menu of a row: a right-click, its ⋯ -->
+<div id="pfMenu" hidden role="menu" aria-label="Projects and folders"></div>
+<div id="pfInfo" hidden role="dialog" aria-labelledby="pfInfoT"><div class="pfi-h"><b id="pfInfoT"></b><button type="button" id="pfInfoX" aria-label="Close the details">✕</button></div><dl id="pfInfoRows"></dl></div><!-- (beta 7.66, B5.3) a project folder's details: a tap on its name --><!-- (beta 7.57, project folders) the menu of a row: a right-click, its ⋯ -->
 <div class="overlay" id="askBox" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="askTitle" aria-describedby="askText"><h3 id="askTitle"></h3><p id="askText" style="margin:0;white-space:pre-line"></p><div class="row"><button class="btn grow" id="askNo" type="button">Cancel</button><button class="btn primary grow" id="askYes" type="button">OK</button></div></div></div>
 <!-- (beta 7.12, Drawing edit) the owner: "allow also the user to edit the text if needed. just to make everything correct before exporting": the text of an item of the
      plan (the plan only: its record stays) or of a text note, one line per line; Automatic: the plan's own text back.

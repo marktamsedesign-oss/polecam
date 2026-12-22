@@ -223,3 +223,57 @@ test('a backup: the folders of a project go with it and are made again', () => {
   assert.equal(PF.adopt(L, { mode: 'survey' }), false, 'nothing carried: nothing changes'); assert.equal(PF.adopt(L, null), false);
   assert.equal(PF.clean(L).changed, false);
 });
+
+/* (beta 7.66, B5: Projects as Territory › project folder › tasks) The app's own folders are 7.57 folders with a mark ({ auto: 'terr' | 'proj', key }):
+   filed by the project's key (its details, then its sheet row, then its name), each project folder in its territory's; a project in a folder the
+   user made stays there; only the projects asked for are filed (a task moved by hand stays where it was put); never an empty app folder; "Put them
+   back" takes away only the app's folders; Set territory moves a project folder; a backup's pfPath carries the mark; an older phone's clean() keeps
+   them as plain folders. */
+test('(beta 7.66) the app\'s folders: filed by key and territory, the user\'s folders untouched, only, pruned, put back, Set territory, pfPath', () => {
+  const L = [{ id: 'h1', name: 'Mine', parent: '', open: true }], meta = { A: {}, B: { folder: 'h1' }, C: {}, D: {}, E: {} };
+  const INFO = { A: { terr: 'T3', key: 'd:X', name: 'DEMO_X' }, B: { terr: 'T3', key: 'd:Y', name: 'DEMO_Y' }, C: { terr: 'T1', key: 'd:X', name: 'DEMO_X' }, D: { terr: '', key: 'n:D', name: 'D' }, E: { terr: 'T2', key: 't:DT-1', name: 'E' } };
+  const info = (n) => INFO[n];
+  const r = PF.autoFile(L, meta, ['A', 'B', 'C', 'D'], info);
+  assert.deepEqual(r, { changed: true, projects: 3, folders: 2 }, 'B stays in the user\'s folder');
+  assert.equal(meta.B.folder, 'h1');
+  const tree = () => PF.rows(L, meta, Object.keys(meta)).map((x) => `${'  '.repeat(x.depth)}${x.kind === 'f' ? `[${x.name}]` : x.name}`);
+  assert.deepEqual(tree(), ['[Mine]', '  B', '[Territory T3]', '  [DEMO_X]', '    A', '    C', '[No territory]', '  [D]', '    D', 'E'], 'the user\'s folder first, then T3 and No territory; one folder per key');
+  assert.ok(L.filter(PF.isAuto).every((f) => f.open), 'opened');
+  assert.equal(PF.clean(L).changed, false, 'the mark is kept by clean()');
+  // only: E filed; A moved by hand to the top stays there
+  PF.move(L, meta, ['p:A'], { parent: '' });
+  PF.autoFile(L, meta, Object.keys(meta), info, (n) => n === 'E');
+  assert.deepEqual(tree(), ['[Mine]', '  B', '[Territory T2]', '  [E]', '    E', '[Territory T3]', '  [DEMO_X]', '    C', '[No territory]', '  [D]', '    D', 'A'], 'T1 … T8 in order; A where it was put');
+  // never an empty app folder
+  assert.equal(PF.autoPrune(L, meta, ['A', 'B', 'C', 'E']), 2, 'D deleted: its folder and No territory go');
+  assert.ok(!L.some((f) => f.name === 'No territory'));
+  // Set territory
+  const x = L.find((f) => f.key === 'd:X'); assert.equal(PF.autoTerr(L, x.id, 'T2').ok, true);
+  assert.deepEqual(tree().slice(0, 7), ['[Mine]', '  B', '[Territory T2]', '  [DEMO_X]', '    C', '  [E]', '    E']);
+  PF.autoPrune(L, meta, ['A', 'B', 'C', 'E']); assert.ok(!L.some((f) => f.name === 'Territory T3'), 'T3 empty: gone');
+  // a long name kept to 100 for an app folder, 60 for the user's
+  const long = 'D'.repeat(120); PF.autoFile(L, meta, ['F'], () => ({ terr: 'T2', key: 'd:LONG', name: long })); assert.equal(L.find((f) => f.key === 'd:LONG').name.length, 100);
+  assert.equal(PF.rename(L, L.find((f) => f.key === 'd:LONG').id, long).ok, true); assert.equal(L.find((f) => f.key === 'd:LONG').name.length, 100);
+  // pfPath carries the mark; adopt finds the app folder of that key here, or makes it again with its mark
+  const P = PF.pathOut(L, meta, 'C'); assert.deepEqual(P.map((f) => [f.name, f.auto, f.key]), [['Territory T2', 'terr', 'T2'], ['DEMO_X', 'proj', 'd:X']]);
+  const L2 = [], m2 = { pfPath: P }; PF.adopt(L2, m2); assert.deepEqual(L2.map((f) => [f.name, f.auto, f.key]), [['Territory T2', 'terr', 'T2'], ['DEMO_X', 'proj', 'd:X']]); assert.equal(m2.folder, L2[1].id);
+  const m3 = { pfPath: P.map((f) => ({ ...f, id: `${f.id}-other` })) }; PF.adopt(L2, m3); assert.equal(m3.folder, L2[1].id, 'the same project folder (by its key), whatever its id'); assert.equal(L2.length, 2);
+  // an older phone (7.57 to 7.65): the mark is not read, the folders are plain folders and nothing fails
+  const old = L.map(({ auto, key, ...f }) => f); assert.equal(PF.clean(old).list.length, L.length);
+  // Put them back: only the app's folders go; the user's folder and what is in it stay; the projects of the app's folders at the top
+  const n = PF.autoUndo(L, meta); assert.ok(n >= 3);
+  assert.deepEqual(L.map((f) => f.name), ['Mine']); assert.equal(meta.B.folder, 'h1'); assert.ok(['A', 'C', 'E', 'F'].every((k) => !meta[k].folder));
+  assert.deepEqual(tree(), ['[Mine]', '  B', 'A', 'C', 'D', 'E', 'F'].filter((t) => t !== 'D' || 'D' in meta), 'the list as before');
+});
+test('(beta 7.66) an app folder\'s id comes from its key: the same on another phone, and again after it went and came back (a task restored)', () => {
+  const info = (n) => ({ terr: n === 'B' ? '' : 'T4', key: n === 'B' ? 'n:B' : 'd:S9_P9_ZETA', name: n === 'B' ? 'B' : 'DEMO_S9_P9_ZETA' });
+  const one = [], m1 = { A1: {}, A2: {}, B: {} }, two = [], m2 = { A2: {} };
+  PF.autoFile(one, m1, Object.keys(m1), info); PF.autoFile(two, m2, Object.keys(m2), info);
+  assert.equal(m1.A1.folder, m2.A2.folder, 'the same project folder id on both phones'); assert.equal(m1.A1.folder, m1.A2.folder);
+  assert.equal(one.find((f) => f.key === 'T4').id, two.find((f) => f.key === 'T4').id, 'the same territory folder id');
+  assert.notEqual(m1.B.folder, m1.A1.folder); assert.match(m1.A1.folder, /^pfa/); assert.match(one.find((f) => f.auto === 'terr').id, /^pft/);
+  const id = m1.A1.folder; delete m1.A1; delete m1.A2; PF.autoPrune(one, m1, Object.keys(m1)); assert.ok(!one.some((f) => f.id === id), 'gone with its tasks');
+  m1.A1 = { folder: id }; PF.autoFile(one, m1, Object.keys(m1), info, (n) => n === 'A1'); assert.equal(m1.A1.folder, id, 'filed again: the same id, so its details read as before');
+  const L = [{ id: PF.autoId([], 'proj', 'd:OTHER'), name: 'A user\'s folder', parent: '', open: true }]; const m3 = { Q: {} };
+  PF.autoFile(L, m3, ['Q'], () => ({ terr: '', key: 'd:OTHER', name: 'OTHER' })); assert.notEqual(m3.Q.folder, L[0].id, 'an id already taken: another'); assert.equal(L.length, 3);
+});

@@ -119,3 +119,4 @@ strip-count-tablet-location.spec.cjs
 label-lines-off-by-default.spec.cjs
 newproj-territory-first.spec.cjs
 sheet-site-optional.spec.cjs
+project-folders-moveover.spec.cjs

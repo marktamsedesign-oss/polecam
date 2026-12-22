@@ -15504,6 +15504,166 @@
     if (P) m.pfPath = P; else delete m.folder;
     return m;
   }
+  /* (beta 7.66, B5) The app's folders: Territory › project folder (one per project, by its details: GeProjFold.keyOf) › its tasks. They are 7.57
+     folders with a mark (auto), so every action of 7.57 works on them. S.pfAuto: { on, at, seen: { name: 1 } (the projects filed, or there when it
+     began: a task moved by hand stays where it was put), note: [projects, folders] (the notice of the move-over, until OK or Put them back) }.
+     Put them back: { on: false, back: true } (kept: nothing is filed by itself until Sort into project folders). A phone with projects from before
+     7.66 is moved over once, at start (the notice waits at the top of Projects); a phone with none starts with it on. Nothing of a name goes to the app log. */
+  let pfBooted = false;
+  const pfAutoOn = () => !!(S.pfAuto && S.pfAuto.on);
+  /** Where the app files a project: its territory, its project folder's key and name. */
+  function pfAutoInfo(n) {
+    const kind = PF.taskKind(pmeta(n)), o = PF.innerOf(n, kind), d = siteDetailsOf(n);
+    return { terr: ppTerr(n) || '', key: PF.keyOf(d, pmeta(n).taskId, n), name: PF.folderName(d, PF.AUTO_MAX) || (o && o.folder) || n };
+  }
+  /** The app's filing, before Projects or its pane is drawn: the move-over once; then each new project (made here, received, restored) filed;
+      the app's folders left empty taken away. Returns true when something changed. */
+  function pfAutoRun() {
+    if (!pfBooted) return false;
+    const A = S.pfAuto; if (A && !A.on) return false;
+    const names = allProjects(), L = pfList(); S.meta = S.meta || {};
+    if (!A) {
+      const r = PF.autoFile(L, S.meta, names, pfAutoInfo);
+      S.pfAuto = { on: true, at: new Date().toISOString(), seen: Object.fromEntries(names.map((n) => [n, 1])), ...(r.projects ? { note: [r.projects, r.folders] } : {}) };
+      LOG.info('pfold.auto.moveover', { projects: r.projects, folders: r.folders, hand: L.filter((f) => !PF.isAuto(f)).length });
+      persist(); return true;
+    }
+    let ch = false; A.seen = A.seen && typeof A.seen === 'object' ? A.seen : {};
+    const fresh = names.filter((n) => !A.seen[n]);
+    if (fresh.length) { const r = PF.autoFile(L, S.meta, names, pfAutoInfo, (n) => !A.seen[n]); fresh.forEach((n) => { A.seen[n] = 1; }); ch = true; LOG.info('pfold.auto.file', { projects: r.projects }); }
+    const here = new Set(names); for (const n of Object.keys(A.seen)) if (!here.has(n)) { delete A.seen[n]; ch = true; }
+    if (PF.autoPrune(L, S.meta, names)) ch = true;
+    if (ch) persist();
+    return ch;
+  }
+  /** At start, once the records are read: a phone with no project begins with the app's folders on (no notice); one with projects is moved over
+      then (the notice waits at the top of Projects); projects that came meanwhile are filed. */
+  function pfAutoBoot() { pfBooted = true; if (S.pfAuto == null && !allProjects().length) { S.pfAuto = { on: true, at: new Date().toISOString(), seen: {} }; persist(); } else pfAutoRun(); } // (the move-over at start, before anything reads a project's details)
+  /** A project renamed: it stays where it is (the new name is not filed again). */
+  function pfAutoRenamed(old, name) { const A = S.pfAuto; if (A && A.seen) { delete A.seen[old]; A.seen[name] = 1; } }
+  /** Put them back: only the app's folders go (their projects to the top of the list; the user's folders in them too). Kept: nothing is filed by
+      itself until Sort into project folders. */
+  function pfAutoBack() {
+    const n = PF.autoUndo(pfList(), S.meta || {});
+    S.pfAuto = { on: false, at: new Date().toISOString(), back: true }; pfSel = new Set(); pfClip = null;
+    persist(); pfRefresh(); LOG.info('pfold.auto.back', { folders: n });
+    toast('Put back as they were. Sort into project folders (at the top of the list) files them again.', 4200, 'Put back');
+  }
+  /** Sort into project folders: the app's filing on again (the projects in the user's folders stay there). */
+  function pfAutoSort() {
+    const names = allProjects(), L = pfList(); S.meta = S.meta || {};
+    const r = PF.autoFile(L, S.meta, names, pfAutoInfo);
+    S.pfAuto = { on: true, at: new Date().toISOString(), seen: Object.fromEntries(names.map((n) => [n, 1])) };
+    persist(); pfRefresh(); LOG.info('pfold.auto.sort', { projects: r.projects, folders: r.folders });
+    toast(r.projects ? `${pfPl(r.projects, 'project')} in ${pfPl(r.folders, 'project folder')}` : 'Every project is in a folder already', 3000);
+  }
+  /** The notice of the move-over (#pfMoveNote), at the top of Projects until OK or Put them back. */
+  function pfNoteRender() {
+    const box = $('pfMoveNote'); if (!box) return;
+    const nt = pfAutoOn() && Array.isArray(S.pfAuto.note) ? S.pfAuto.note : null; box.hidden = !nt; if (!nt) return;
+    const [p, f] = nt;
+    $('pfMoveTx').textContent = `${p === 1 ? 'Your project is' : `Your ${p} projects are`} now in ${f === 1 ? 'a project folder' : `${f} project folders`}. Nothing was renamed or changed inside ${p === 1 ? 'it' : 'them'}. Folders you made yourself stay as they are.`;
+  }
+  const pfAutoF = (id) => pfList().find((f) => f.id === id && PF.isAuto(f)) || null;
+  /** The tasks of a project folder (the ones in its folders too), the newest kind first: FAT, Defects, PAT, As-Built, Audit, CEF-Plan, As-Plan. */
+  function pfTasksIn(id) {
+    const L = pfList(), ids = PF.under(L, id);
+    return allProjects().filter((n) => ids.has(PF.folderOf(L, S.meta || {}, n))).sort((a, b) => PF.ORDER.indexOf(PF.taskKind(pmeta(b))) - PF.ORDER.indexOf(PF.taskKind(pmeta(a))) || b.localeCompare(a));
+  }
+  /** A task's label on its row inside a project folder: "As-Built 2" (its own name when it has no inner name, or when two would read the same). */
+  function pfTaskLabel(n, inProj) {
+    if (!inProj) return n;
+    const kind = PF.taskKind(pmeta(n)), o = PF.innerOf(n, kind); return o ? PF.taskLabel(kind, o.n) : n;
+  }
+  /** The details card of a project folder (#pfInfo): Territory, Project Name, Serial Number, PLA ID, Site name, sheet ID, its tasks, photos. */
+  function pfInfoOpen(id) {
+    const f = pfAutoF(id); if (!f) return;
+    const T = pfTasksIn(id), n0 = T[0] || '', d = n0 ? siteDetailsOf(n0) : {}, m0 = n0 ? pmeta(n0) : {};
+    const terr = (pfList().find((x) => x.id === f.parent && x.auto === 'terr') || {}).key || (n0 ? ppTerr(n0) : '');
+    const Ts = new Set(T), photos = new Set(points.filter((p) => Ts.has(p.project)).flatMap(allPids)).size; // (each photo once: B8's tasks share them)
+    const rows = [['Territory', terr || '—'], ['Project Name', d.proj], ['Serial Number', d.serial], ['PLA ID', d.pla], ['Site name', d.site], ['Sheet ID', m0.taskId], ['Tasks', T.map((n) => pfTaskLabel(n, true)).join(', ') || '—'], ['Photos', String(photos)]];
+    const box = $('pfInfoRows'); box.innerHTML = '';
+    for (const [k, v] of rows) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v || '—'; box.append(dt, dd); }
+    $('pfInfoT').textContent = f.name; $('pfInfo').hidden = false; $('pfInfoX').focus({ preventScroll: true });
+    LOG.info('pfold.info', { tasks: T.length });
+  }
+  const pfInfoClose = () => { if ($('pfInfo').hidden) return false; $('pfInfo').hidden = true; return true; };
+  /** (beta 7.66, B5.5) Open on the map: that task made the open one (as Open in the pane) and the map shown. */
+  async function pfMapOpen(name) {
+    pfMenuClose(); ppMenuClose();
+    if (routeMode) { toast('Finish the cable first: tap Done', 3000); return false; }
+    if (!name || !allProjects().includes(name)) return false;
+    if (name !== S.project) { if (deskOn()) ppOpen(name); else openTask(name); }
+    if (S.project !== name) return false;
+    if (!(cefHooks.isCef && cefHooks.isCef(name))) { await closeAll(); fitProject(); }
+    LOG.info('pfold.map', { kind: PF.taskKind(pmeta(name)) }); return true;
+  }
+  /** (beta 7.66, B12) The pencil and Open in Drawing: that task made the open one and the Drawing opened on it; tab 'cef' or 'splice' opens its
+      CEF plan or its splicing. Not while a cable is drawn. A CEF-Plan task opens its plan. */
+  const pfCanDraw = (n) => !isAcc(n) && (BOQ_PURPOSES.includes(svPurpose(n)) || !!(cefHooks.isCef && cefHooks.isCef(n)));
+  async function pfDraw(name, tab) {
+    pfMenuClose(); ppMenuClose();
+    if (routeMode) { toast('Finish the cable first: tap Done', 3000); return false; }
+    if (!name || !allProjects().includes(name)) return false;
+    const was = S.project, cefP = !!(cefHooks.isCef && cefHooks.isCef(name));
+    if (name !== was) { if (deskOn()) ppOpen(name); else openTask(name); }
+    if (S.project !== name) return false;
+    LOG.info('pfold.draw', { tab: tab || 'plan', kind: PF.taskKind(pmeta(name)) });
+    if (tab === 'cef' || (cefP && !tab)) { if (cefP && name !== was) return true; await closeAll(); return cefHooks.open ? cefHooks.open(name) : cefOpen(name); } // (a CEF-Plan task: openTask opened its plan already)
+    if (tab === 'splice') { await closeAll(); return spliceOpen(name); }
+    await closeAll(); $('drawBtn').click(); return true;
+  }
+  /** The next task offered in a task's menu (B7, B9): none until then. */
+  function pfNextRows(name) { return typeof pfNextHook === 'function' ? pfNextHook(name) : []; }
+  let pfNextHook = null;
+  /** (beta 7.66, B5.5) A task's menu (its ⋯, a right-click), once the app's folders are on. */
+  function pfTaskRows(name, keys) {
+    const k0 = PF.pkey(name), acc = isAcc(name), boq = !acc && BOQ_PURPOSES.includes(svPurpose(name));
+    return [
+      { t: 'Open on the map', do: () => pfMapOpen(name) },
+      pfCanDraw(name) && { t: 'Open in Drawing', do: () => pfDraw(name) },
+      !acc && { t: 'Open CEF plan', do: () => pfDraw(name, 'cef') },
+      boq && { t: 'Open splicing', do: () => pfDraw(name, 'splice') },
+      ...pfNextRows(name),
+      '-',
+      ...(tmHooks.pfSend ? [tmHooks.pfSend(name)] : []),
+      { t: 'Share this task…', do: () => (typeof pfShareOpen === 'function' ? pfShareOpen([name], name) : shareProject(name)) },
+      '-',
+      { t: 'Cut', do: () => pfCut(keys) }, pfClip && { t: 'Paste here', do: () => pfPaste(pfIntoOf(k0)) }, { t: 'Move to folder…', do: () => pfMoveAsk(keys) },
+      '-',
+      { t: 'Delete task…', danger: true, do: () => deleteProject(name) },
+    ];
+  }
+  let pfShareOpen = null;
+  /** (beta 7.66, B5.4) Open on the map, for a project folder: its latest task (FAT, Defects, PAT, As-Built, As-Plan). */
+  const pfLatest = (id) => pfTasksIn(id)[0] || '';
+  /** (beta 7.66, B2.4) Set territory…: saved on every task of the folder (meta.territory), and the folder moved into that territory's. */
+  async function pfSetTerr(id) {
+    const f = pfAutoF(id); if (!f || f.auto !== 'proj') return;
+    const now = (pfList().find((x) => x.id === f.parent && x.auto === 'terr') || {}).key || '';
+    const pick = await ask('Set territory', `The territory of “${f.name}”: saved on each of its tasks.${now ? `\n(now ${now})` : ''}`, [...TERRS.filter((t) => t !== now).map((t) => ({ label: t, value: t })), ...(now ? [{ label: 'No territory', value: '-' }] : []), { label: 'Cancel', value: '' }]);
+    if (!pick) return;
+    const t = pick === '-' ? '' : pick, T = pfTasksIn(id); S.meta = S.meta || {};
+    for (const n of T) { const m = S.meta[n] || (S.meta[n] = { ...pmeta(n) }); if (t) m.territory = t; else delete m.territory; }
+    PF.autoTerr(pfList(), id, t); PF.autoPrune(pfList(), S.meta, allProjects());
+    persist(); pfRefresh(); LOG.info('pfold.terr', { tasks: T.length, set: !!t });
+    toast(t ? `${pfPl(T.length, 'task')} in ${t}` : `${pfPl(T.length, 'task')}: no territory`, 2200);
+  }
+  /** (beta 7.66, B5.4) Delete project…: asked once; then each of its tasks goes to Recently deleted (one entry each), the folder with them. */
+  async function pfDelProject(id) {
+    if (pointsLost) throw new Error('The records did not load from the phone\u2019s storage at start: close and reopen G-eSAA first');
+    const f = pfAutoF(id); if (!f) return; const T = pfTasksIn(id); if (!T.length) return;
+    const ok = await ask(`Delete the project “${f.name}”?`, `Its ${pfPl(T.length, 'task')} (${T.map((n) => pfTaskLabel(n, true)).join(', ')}) ${T.length === 1 ? 'goes' : 'go'} to Recently deleted, each on its own, for 7 days: each can be restored there.`,
+      [{ label: 'Keep', value: false }, { label: `Delete ${T.length === 1 ? 'it' : `all ${T.length}`}`, value: true, primary: true, danger: true }]);
+    if (!ok) return;
+    let n = 0; for (const x of T) { if (!allProjects().includes(x)) continue; await binDelete(x); if (!allProjects().includes(x)) n++; else break; } // (no room in Recently deleted: binDelete asks, and a No stops here)
+    PF.autoPrune(pfList(), S.meta || {}, allProjects()); persist(); pfRefresh(); LOG.info('pfold.delproj', { tasks: n });
+  }
+  /** (beta 7.66, B7) Add a task…: none until then (New project, its details as the folder's). */
+  let pfAddHook = null;
+  function pfAddTask(id) { if (typeof pfAddHook === 'function') return pfAddHook(id); openNewProject(); return null; }
+  /** (beta 7.66, B10) Share the project…: until then, its tasks in one file (Share several projects). */
+  function pfShareProj(id) { const T = pfTasksIn(id); if (!T.length) return; if (typeof pfShareOpen === 'function') return pfShareOpen(T, ''); return shareProject(T[0]); }
   function pfRefresh() { if (!$('projects').hidden) { renderTaskList(); const ct = $('curTools'); if (ct && S.project) { ct.replaceWith(Object.assign(projTools(S.project, false), { id: 'curTools' })); $('curTools').hidden = false; } } else pfBar(); if (deskOn() && ppState().open) ppRows(); } // (the open project's own tools too: Move is there once there is a folder)
   const pfPl = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
   const pfWhere = (id) => (id ? `“${PF.pathText(pfList(), id)}”` : 'the top of the list');
@@ -15624,6 +15784,15 @@
     const nm = document.createElement('span'); nm.className = 'pf-nm'; nm.textContent = r.name;
     const ct = document.createElement('span'); ct.className = 'pf-ct'; ct.textContent = r.shown === r.n ? String(r.n) : `${r.shown} of ${r.n}`; ct.title = `${pfPl(r.n, 'project')} in this folder and the folders in it`;
     b.append(nm, ct);
+    const af = pfAutoF(r.id); // ((beta 7.66, B5.3) the app's folder: a territory's or a project's (navy edge, its name on one line); a tap on a project folder's name opens its details)
+    if (af) {
+      el.classList.add('pf-auto', af.auto === 'terr' ? 'pf-terr' : 'pf-proj');
+      if (af.auto === 'proj') {
+        const T = pfTasksIn(r.id); b.title = `${r.name}\n${T.map((n) => pfTaskLabel(n, true)).join(', ')}`;
+        nm.classList.add('pf-info'); nm.title = `${r.name}: its details`;
+        nm.addEventListener('click', (e) => { if (pfSelMode || e.ctrlKey || e.metaKey || e.shiftKey) return; e.stopPropagation(); pfInfoOpen(r.id); });
+      }
+    }
     b.addEventListener('click', () => {
       const box = el.parentElement; if (PF.setOpen(pfList(), r.id, !r.open)) persist(); pfRefresh();
       const again = box && [...box.querySelectorAll('.pf-fold')].find((x) => x.dataset.pf === r.key); if (again) again.querySelector('.pf-tw').focus({ preventScroll: true });
@@ -15652,16 +15821,18 @@
     for (const r of rows) {
       if (r.kind === 'f') { box.appendChild(pfFolderRow(r)); continue; }
       if (r.name === cur) { box.appendChild(pfCurRow(r)); continue; }
-      const card = mkCard(r.name); pfRowMark(card, r.key, r.depth); box.appendChild(card); n++;
+      const card = mkCard(r.name, pfInProj(r.folder)); pfRowMark(card, r.key, r.depth); box.appendChild(card); n++;
     }
     return n;
   }
+  /** (beta 7.66) Is this folder a project folder the app made (its tasks are named by their labels in it)? */
+  const pfInProj = (id) => !!id && pfAutoOn() && (pfAutoF(id) || {}).auto === 'proj';
   /** The Projects pane, with folders (not while it is grouped by category or territory): the rows of the tree, in the pane's own sort. */
   function pfPaneRows(q, tOf, sort) {
     if (!pfOn()) return null;
     const cmp = (a, b) => { const x = tOf(a), y = tOf(b); return (sort === 'name' ? 0 : sort === 'new' ? (y > x) - (y < x) : (x > y) - (x < y)) || String(a).localeCompare(String(b), undefined, { numeric: true }); };
     return PF.rows(pfList(), S.meta || {}, allProjects(), { search: !!q, hit: (n) => String(n).toUpperCase().includes(q), hitFolder: (f) => f.name.toUpperCase().includes(q), sort: cmp, reveal: ppLit ? [ppLit] : [] })
-      .map((r) => (r.kind === 'f' ? { pf: r } : { name: r.name, t: tOf(r.name), d: r.depth }));
+      .map((r) => (r.kind === 'f' ? { pf: r } : { name: r.name, t: tOf(r.name), d: r.depth, ip: pfInProj(r.folder) }));
   }
   /* ---- the menu of a row (a right-click, its ⋯, the keyboard's menu key): as the Globe's ---- */
   let pfMenuAt = null;
@@ -15686,9 +15857,12 @@
     const L = pfList(), many = pfSel.size > 1 && pfSel.has(key), keys = many ? pfPicked() : [key];
     if (!many && !pfSelMode) { pfSel = new Set([key]); pfAnchor = key; pfMarks(); }
     const isF = PF.kindOf(key) === 'f', id = PF.valOf(key), f = isF ? L.find((x0) => x0.id === id) : null; if (isF && !f) return;
+    const proj = isF && f.auto === 'proj'; // ((beta 7.66, B5.4) a project folder the app made: its own items first, then the folder's of 7.57)
     const rows = many ? [{ t: 'Cut', do: () => pfCut(keys) }, { t: 'Move to folder…', do: () => pfMoveAsk(keys) }]
-      : isF ? [{ t: 'New folder inside…', do: () => pfNew(id) }, { t: 'Rename…', do: () => pfRename(id) }, '-', { t: 'Cut', do: () => pfCut(keys) }, pfClip && { t: 'Paste into this folder', do: () => pfPaste(id) }, { t: 'Move to folder…', do: () => pfMoveAsk(keys) }, '-', { t: 'Delete the folder…', danger: true, do: () => pfDelete(id) }]
-        : [{ t: 'Cut', do: () => pfCut(keys) }, pfClip && { t: 'Paste here', do: () => pfPaste(pfIntoOf(key)) }, { t: 'Move to folder…', do: () => pfMoveAsk(keys) }];
+      : isF ? [...(proj ? [{ t: 'Add a task…', do: () => pfAddTask(id) }, { t: 'Open on the map', do: () => pfMapOpen(pfLatest(id)) }, { t: 'Share the project…', do: () => pfShareProj(id) }, { t: 'Set territory…', do: () => pfSetTerr(id) }, '-'] : []),
+        { t: 'New folder inside…', do: () => pfNew(id) }, { t: 'Rename…', do: () => pfRename(id) }, proj && { t: 'Delete project…', danger: true, do: () => pfDelProject(id) }, '-', { t: 'Cut', do: () => pfCut(keys) }, pfClip && { t: 'Paste into this folder', do: () => pfPaste(id) }, { t: 'Move to folder…', do: () => pfMoveAsk(keys) }, '-', { t: 'Delete the folder…', danger: true, do: () => pfDelete(id) }]
+        : pfAutoOn() ? pfTaskRows(id, keys)
+          : [{ t: 'Cut', do: () => pfCut(keys) }, pfClip && { t: 'Paste here', do: () => pfPaste(pfIntoOf(key)) }, { t: 'Move to folder…', do: () => pfMoveAsk(keys) }];
     pfMenuOpen(x, y, many ? `${keys.length} picked` : isF ? f.name : id, rows, from);
   }
   function pfBtnMenu(key, btn) { if (pfMenuBack === btn && !$('pfMenu').hidden) { pfMenuClose(); return; } const q = btn.getBoundingClientRect(); pfRowMenu(key, q.right - 200, q.bottom + 4, btn); }
@@ -15852,6 +16026,12 @@
   $('pfBarCut').addEventListener('click', () => pfCut(pfPicked()));
   $('pfBarPaste').addEventListener('click', () => pfPaste(''));
   $('pfBarDrop').addEventListener('click', () => { pfClipDrop(); });
+  $('pfMoveOk').addEventListener('click', () => { if (S.pfAuto) delete S.pfAuto.note; persist(); pfNoteRender(); LOG.info('pfold.auto.ok', {}); }); // ((beta 7.66, B5.6) the move-over's notice
+  $('pfMoveUndo').addEventListener('click', () => guard(() => pfAutoBack(), 'Not put back'));
+  $('pfSortBtn').addEventListener('click', () => guard(() => pfAutoSort(), 'Not sorted'));
+  $('pfInfoX').addEventListener('click', () => pfInfoClose());
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('pfInfo').hidden) { e.preventDefault(); e.stopPropagation(); pfInfoClose(); } }, true); // (Esc: the details card first)
+  document.addEventListener('pointerdown', (e) => { if (!$('pfInfo').hidden && !(e.target.closest && e.target.closest('#pfInfo, .pf-info'))) pfInfoClose(); }, true);
 
   /* v2.22: the projects on this phone as a task list (filter, search, progress); tap one to open it. */
   let tmShow = 'active', tmKind = '';
@@ -15871,6 +16051,7 @@
   $('tmListTitle').addEventListener('click', otherToggle);
   $('tmListTitle').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); otherToggle(); } });
   function renderTaskList() {
+    pfAutoRun(); pfNoteRender(); $('pfSortBtn').hidden = pfAutoOn() || !allProjects().length; // ((beta 7.66, B5.6) the app's folders: filed first; the move-over's notice; Sort into project folders after Put them back
     const names = allProjects().filter((n) => n !== S.project), q = $('projSearch').value.trim(), box = $('taskList'); box.innerHTML = '';
     const pfT = pfList().length > 0; pfBar(); // (beta 7.57, project folders) with a folder: the list as a tree (pfSheetRows); with none: as before
     $('tmListBox').hidden = !names.length && !pfT;
@@ -15888,12 +16069,12 @@
     if (kinds.length > 1) kinds.forEach((k) => chip(STAGE_LABEL[k], tmKind === k, () => { tmKind = tmKind === k ? '' : k; renderTaskList(); }, `kind k-${k.toLowerCase()}`));
     const shown = names.filter((n) => (tmShow === 'all' || (tmShow === 'done') === info[n].completed) && (!tmKind || projKind(n) === tmKind) && (!q || projMatch(n, q)))
       .sort((a, b) => (info[a].completed - info[b].completed) || (info[a].last < info[b].last ? 1 : -1));
-    const mkCard = (name) => {
+    const mkCard = (name, inProj) => { // ((beta 7.66, B5.5) in a project folder the app made: the task's label (As-Built 2), its full name on hover)
       const t = info[name], k = projKind(name), m = pmeta(name);
       const b = document.createElement('button'); b.type = 'button'; b.className = `task k-${k.toLowerCase()}${t.completed ? ' done' : ''}`; b.dataset.name = name;
       const badge = document.createElement('span'); badge.className = `badge cat ${k === 'survey' ? '' : k.toLowerCase()}`; badge.textContent = (k === 'survey' ? 'SURVEY' : k === 'Cleanup' ? 'CLEANUP' : k).toUpperCase();
       const ti = document.createElement('span'); ti.className = 'ti';
-      const tn = document.createElement('span'); tn.className = 'tn'; tn.textContent = name;
+      const tn = document.createElement('span'); tn.className = 'tn'; tn.textContent = pfTaskLabel(name, inProj); if (inProj) { b.title = name; b.classList.add('pf-task'); }
       const ts = document.createElement('span'); ts.className = 'ts'; ts.textContent = [projSummary(name), m.site && m.site !== name ? m.site : ''].filter(Boolean).join(' · ');
       const tp = document.createElement('span'); tp.className = 'tp';
       const bar = document.createElement('span'); bar.className = 'bar'; const fill = document.createElement('i'); fill.style.width = t.all ? `${Math.round((t.done / t.all) * 100)}%` : '0'; bar.appendChild(fill);
@@ -15911,6 +16092,7 @@
   }
   /* v2.26: the tools of a project, on its card: Share, Folder (its Drive folder from the online sheet) and Delete */
   const TOOL_ICON = { fix: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z', accfix: 'M22 11.08V12a10 10 0 1 1-5.93-9.14M22 4 12 14.01l-3-3', mbx: 'M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11Z', info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 16v-4M12 8h.01', send: 'M22 2 11 13M22 2l-7 20-4-9-9-4 20-7Z', ref: 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14', share: 'M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M12 3v12M7 8l5-5 5 5', folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z', del: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6' };
+  TOOL_ICON.pfopen = 'M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21ZM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z'; TOOL_ICON.pfdraw = 'M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4'; TOOL_ICON.more = 'M4 12a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0M10.4 12a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0M16.8 12a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0'; // ((beta 7.66, B5.5) map, pencil, more)
   TOOL_ICON.pfmove = 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM8.5 13.5h7M13 11l2.5 2.5L13 16'; // (beta 7.57, project folders) Move: a folder with an arrow
   function projTools(name, small) {
     const row = document.createElement('div'); row.className = 'tmtools'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', `Project ${name}`);
@@ -15929,7 +16111,9 @@
     if (m.siteLink) mk('folder', 'Folder', (n) => openExternal(pmeta(n).siteLink), 'Open its Google Drive folder');
     if (!small && name === S.project) mk('ref', refInfo(name) ? 'KMZ ✓' : 'KMZ', refTool, 'The KMZ reference of this project (e.g. the As-Plan for an As-Built): load, show or hide, replace'); // v2.28
     if (siteInfoRows(name).length > 1) mk('info', 'Site details', siteInfoOpen, 'The site details from the online sheet (OSP build ID, serial, PLA ID, site name…), to copy'); // v2.43 beta 2.1
-    if (pfOn()) { const pb = mk('pfmove', 'Move', () => pfBtnMenu(PF.pkey(name), pb), 'Cut it and Paste it in a folder, or Move to folder…'); pb.setAttribute('aria-haspopup', 'menu'); pb.setAttribute('aria-expanded', 'false'); } // (beta 7.57, project folders) once there is a folder
+    if (pfAutoOn() && name !== S.project) { const ob = mk('pfopen', 'Map', pfMapOpen, 'Open it on the map: work on it'); ob.classList.add('pf-open'); ob.disabled = !!routeMode; } // ((beta 7.66, B5.5) its map button and its pencil (B12))
+    if (pfAutoOn() && name !== S.project && pfCanDraw(name)) { const db = mk('pfdraw', 'Drawing', pfDraw, cefHooks.isCef && cefHooks.isCef(name) ? 'Open its CEF plan' : 'Open it in the Drawing'); db.classList.add('pf-draw'); db.disabled = !!routeMode; }
+    if (pfOn()) { const au = pfAutoOn(), pb = mk('pfmove', au ? 'More' : 'Move', () => pfBtnMenu(PF.pkey(name), pb), au ? 'Open it, the Drawing, its CEF plan or splicing, share it, Cut, Move to folder…, Delete' : 'Cut it and Paste it in a folder, or Move to folder…'); pb.setAttribute('aria-haspopup', 'menu'); pb.setAttribute('aria-expanded', 'false'); if (au) { pb.querySelector('path').setAttribute('d', TOOL_ICON.more); pb.classList.add('pf-more-t'); } } // (beta 7.57, project folders) once there is a folder ((beta 7.66) with the app's folders: the task's whole menu)
     mk('del', 'Delete', deleteProject, 'Delete this project from this phone');
     return row;
   }
@@ -16682,6 +16866,7 @@
     for (const p of points.filter((x) => x.project === old)) { p.project = name; await dbPut('points', p); }
     S.projects = S.projects.map((x) => (x === old ? name : x));
     if (S.meta && S.meta[old]) { S.meta[name] = S.meta[old]; delete S.meta[old]; }
+    pfAutoRenamed(old, name); // ((beta 7.66) it stays in its folder
     Object.values(S.meta || {}).forEach((m) => { if (m.fromPat === old) m.fromPat = name; });
     (S.areas || []).forEach((x) => { if (x.project === old) x.project = name; });
     if (S.refs && S.refs[old]) { S.refs[name] = S.refs[old]; delete S.refs[old]; if (refFor === old) refFor = name; }
@@ -28697,6 +28882,7 @@
     }
     if (S.project && !S.projects.includes(S.project)) S.projects.push(S.project);
     if (!S.project) S.project = allProjects()[0] || '';
+    pfAutoBoot(); // ((beta 7.66, B5.6) the app's folders: on from the start on a phone with no project; moved over as Projects is first drawn on one with projects
     persist();
     renderPoles(); drawAreas();
     if (!S.view) fitProject();
@@ -28934,7 +29120,8 @@
   const ppDate = (t) => { const d = new Date(t); if (!t || isNaN(d)) return ''; const o = { day: 'numeric', month: 'short' }; if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric'; return d.toLocaleDateString(undefined, o); };
   function ppRows() {
     const st = ppState(), q = $('ppQ').value.trim().toUpperCase(), box = $('ppRows'), names = allProjects();
-    const sort = ['new', 'old', 'name'].includes(st.sort) ? st.sort : 'new', group = ['cat', 'terr'].includes(st.group) ? st.group : '';
+    pfAutoRun(); const au = pfAutoOn(); $('ppGroupBtn').hidden = au; // ((beta 7.66, B5.7) the app's folders: the tree replaces Group (sorting stays); Group as before after Put them back
+    const sort = ['new', 'old', 'name'].includes(st.sort) ? st.sort : 'new', group = !au && ['cat', 'terr'].includes(st.group) ? st.group : '';
     const SL = { new: 'Last edit, newest first', old: 'Last edit, oldest first', name: 'Name, A to Z' }, GL = { '': 'None', cat: 'Category', terr: 'Territory' };
     $('ppSortBtn').title = `Sort: ${SL[sort]}`; $('ppSortBtn').setAttribute('aria-label', `Sort: ${SL[sort]}`); $('ppSortBtn').classList.toggle('set', sort !== 'new');
     $('ppGroupBtn').title = `Group: ${GL[group]}`; $('ppGroupBtn').setAttribute('aria-label', `Group: ${GL[group]}`); $('ppGroupBtn').classList.toggle('set', !!group);
@@ -28957,7 +29144,7 @@
         box.appendChild(h);
       }
       if (folded) continue;
-      for (const { name, t, pf, d } of pfT || rowsOf) {
+      for (const { name, t, pf, d, ip } of pfT || rowsOf) {
       if (pf) { box.appendChild(pfFolderRow(pf)); continue; } // (beta 7.57) a folder's row
       const m = pmeta(name), work = name === S.project, kind = projKind(name), acc = m.mode === 'acceptance', fg = fig(name);
       const n = acc ? fg.n : fg.poles;
@@ -28966,11 +29153,11 @@
       cb.title = work && !gview ? 'The project you work on is always shown' : 'Show it on the map'; cb.setAttribute('aria-label', `Show ${name} on the map`);
       cb.addEventListener('change', () => { if (work) { if (cb.checked) delete st.hideWork; else st.hideWork = name; persist(); workApply(); } else { st.show[name] = cb.checked; persist(); otherDraw(); } ppHead(); });
       const sw = document.createElement('span'); sw.className = 'pp-sw'; sw.setAttribute('aria-hidden', 'true');
-      const nb = document.createElement('button'); nb.type = 'button'; nb.className = 'pp-name'; nb.textContent = name; nb.title = `${name}: the map goes there`;
+      const nb = document.createElement('button'); nb.type = 'button'; nb.className = 'pp-name'; nb.textContent = pfTaskLabel(name, ip); nb.title = `${name}: the map goes there`;
       nb.addEventListener('click', () => ppGo(name));
       let ob; // v2.42.28: Open works on it at once; the project you work on says so
       if (work) { ob = document.createElement('span'); ob.className = 'pp-here'; ob.textContent = 'Working on'; ob.title = 'The project you work on'; }
-      else { ob = document.createElement('button'); ob.type = 'button'; ob.className = 'pp-open'; ob.textContent = 'Open'; ob.setAttribute('aria-label', `Open ${name}: work on it`); ob.disabled = !!routeMode; ob.title = routeMode ? 'Finish the cable first (Done)' : `Work on ${name}`; ob.addEventListener('click', () => ppOpen(name)); }
+      else { ob = document.createElement('button'); ob.type = 'button'; ob.className = `pp-open${au ? ' pf-open' : ''}`; ob.textContent = 'Open'; ob.setAttribute('aria-label', `Open ${name}: work on it`); ob.disabled = !!routeMode; ob.title = routeMode ? 'Finish the cable first (Done)' : `Work on ${name}`; ob.addEventListener('click', () => ppOpen(name)); }
       const mb = document.createElement('button'); mb.type = 'button'; mb.className = 'pp-more'; mb.textContent = '⋯'; mb.setAttribute('aria-haspopup', 'menu');
       mb.setAttribute('aria-expanded', String(ppMenuFor === name)); mb.setAttribute('aria-label', `More for ${name}`);
       mb.addEventListener('click', (e) => { e.stopPropagation(); ppMenu(name, mb); });
@@ -28981,6 +29168,7 @@
       { const fl = pmeta(name).siteLink; if (fl && /^https:\/\//.test(fl)) { const fb = ppIcon('folder', 'Folder', `Open the Google Drive folder of ${name}`); fb.addEventListener('click', (e) => { e.stopPropagation(); openExternal(fl); }); acts.appendChild(fb); } } // beta 3.9: its site's Drive folder (none without one)
       if (siteInfoRows(name).length > 1) { const ib = ppIcon('info', 'Site details', `Site details of ${name}: to copy`); ib.addEventListener('click', (e) => { e.stopPropagation(); siteInfoOpen(name); }); acts.appendChild(ib); }
       if (tmHooks.ppIcons) tmHooks.ppIcons(name).forEach((x) => acts.appendChild(x));
+      if (au && name !== S.project && pfCanDraw(name)) { const db = ppIcon('pfdraw', 'Drawing', cefHooks.isCef && cefHooks.isCef(name) ? `Open the CEF plan of ${name}` : `Open ${name} in the Drawing`); db.classList.add('pf-draw'); db.disabled = !!routeMode; db.addEventListener('click', (e) => { e.stopPropagation(); guard(() => pfDraw(name), 'Not opened'); }); acts.appendChild(db); } // ((beta 7.66, B12) the pencil
       acts.append(ob, mb);
       const sub2 = document.createElement('span'); sub2.className = 'pp-sub'; sub2.append(meta, acts);
       r.append(cb, sw, nb, sub2); if (pfT) pfRowMark(r, PF.pkey(name), d); box.appendChild(r);
@@ -29028,7 +29216,10 @@
     const was = ppMenuFor === name; ppMenuClose(); if (was) return;
     ppMenuFor = name; btn.setAttribute('aria-expanded', 'true');
     const m = pmeta(name), acc = m.mode === 'acceptance', menu = $('ppMenu'); menu.innerHTML = '';
-    const items = [...(name !== S.project ? [['Open this project', () => ppOpen(name), 'first']] : []), ['Zoom to the project', () => ppGo(name)], ['Share…', () => guard(() => shareProject(name))],
+    const items = [...(name !== S.project ? [['Open this project', () => ppOpen(name), 'first']] : []), ['Zoom to the project', () => ppGo(name)],
+      ...(pfAutoOn() ? [pfCanDraw(name) && ['Open in Drawing', () => guard(() => pfDraw(name), 'Not opened')], !acc && ['Open CEF plan', () => guard(() => pfDraw(name, 'cef'), 'Not opened')], !acc && BOQ_PURPOSES.includes(svPurpose(name)) && ['Open splicing', () => guard(() => pfDraw(name, 'splice'), 'Not opened')],
+        ...pfNextRows(name).filter((x) => x && x !== '-').map((x) => [x.t, () => guard(() => x.do(), `${x.t.replace('…', '')} failed`)])].filter(Boolean) : []), // ((beta 7.66, B5.5) the task's items too
+      ['Share…', () => guard(() => shareProject(name))],
       [acc ? 'Export…' : 'Export plan…', () => ppAct(name, () => { exportPick = acc ? null : 'doDxf'; planExport = !acc; $('exportBtn').click(); })], /* beta 6.7 (UX step 3): as the Drawing's Export plan */
       [m.completedAt ? 'Undo complete…' : 'Mark complete…', () => ppAct(name, () => $('doneBtn').click())],
       ...(pfOn() ? [['Move to folder…', () => guard(() => pfMoveAsk(pfMenuKeys(name)), 'Move to folder')], ['Cut', () => pfCut(pfMenuKeys(name))], ...(pfClip ? [['Paste here', () => pfPaste(pfIntoOf(PF.pkey(name)))]] : [])] : []), /* (beta 7.57, project folders) once there is a folder; several rows picked and this one among them: all of them */
@@ -31015,7 +31206,7 @@
   }
   function ppxRefresh() { if (!$('photoPane').hidden) { if (ppxFor === S.project && deskOn()) ppxOpen(); else ppxClose(); } }
   $('photosBtn').addEventListener('click', () => ($('photoPane').hidden ? ppxOpen() : ppxClose())); $('ppxClose').addEventListener('click', ppxClose);
-  window.__polecam = { admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ bin: { list: () => binList(), sweep: () => binSweep() }, /* ((beta 7.59, Recently deleted) tests) */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
+  window.__polecam = { admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ bin: { list: () => binList(), sweep: () => binSweep() }, /* ((beta 7.59, Recently deleted) tests) */ pfAuto: { back: () => pfAutoBack(), sort: () => pfAutoSort(), run: () => pfAutoRun(), info: (n) => pfAutoInfo(n), open: (id) => pfInfoOpen(id), tasks: (id) => pfTasksIn(id), draw: (n, t) => pfDraw(n, t) }, /* ((beta 7.66, B5) tests: Put them back (the flat list of 7.64), Sort into project folders, the app's filing */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
     /* v2.42.17 */ edTab: (k, f) => goEdTab(k, f), edTabs: () => edTabList(), edCur: () => (edTabsOn() ? edTab : ''), edMissing: () => edMissing().map((x) => `${x.req ? '!' : ''}${x.tab}:${x.k}`), edShow: (sel) => { const el = document.querySelector(sel), g = el && el.closest('#editor .edbody>[data-pane]'); if (g && edTabsOn()) goEdTab(g.dataset.pane); return !!g; }, /* v2.42.16 */ boqTable: () => boqTable(projPoints(), null), routeStats: () => { const R = routeModel(); updateRouteBar(R); return $('rbStats').textContent; }, get points() { return points; }, get S() { return S; }, drwSeq: () => (drw ? { n: drw.seq.size, max: Math.max(0, ...drw.seq.values()) } : null), get map() { return map; }, get pinMap() { return pinMap; }, get drw() { return drw; }, planRoads, get lastQr() { return lastQrText; }, get lastQrLink() { return qrLink; }, get lastQrFull() { return qrAlt ? qrAlt.full : qrLink; }, shortJoin, linkFromNative, openEditor, addEdPhoto, exportPhoto, showExport: (sel) => showExport(String(sel).replace(/^#/, '')), tilesFor, vicinityJpeg, vicinityFromRoads, closeDb: async () => (await idb()).close(), nativeWrite, grabGuideCrop, prepForOcr, ocrRun,
     packShare, unpackShare, importTeamText, readIdFrom, stackToLine, readStrip, checkQuality, makeStoredImages, poleTypes, LOG, selfTest, logReport,
     surveyQty, buildPmtiles, pmTileId, areaTiles, regionAt, regionSuggest, pmBuildUrls, PackSource, /* every pack at once */ packPicture, vicinityFromPack, roadsFromRoadPacks, adminFromRoadPacks, shownPacks, routeAdvice: () => routeAdvice(routeModel()), cloNeed: () => { cloMemo = null; return JSON.parse(JSON.stringify(cloNeed())); }, cloStretches: () => cloStretches(), cloForPage: () => cloForPage(), /* ((beta 7.59) Automatic closures) */ /* 2.44.7 */ risers: () => { routeModel(); return [...(riserAutoIds || [])]; }, renderPoles, persist, cloudSync: (f) => cloudSync(f), renderSig, // v2.42.12

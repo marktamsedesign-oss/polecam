@@ -2,6 +2,9 @@
    projects in folders; the folders survive a reload, a backup and its restore; deleting a folder never deletes a project; a search finds projects
    inside folders, closed ones too. Added in 7.57 / 2.45.58.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
+/* (beta 7.66, changed on purpose) Projects now files each project into its territory and project folder by itself (the move-over at start). Every check
+   here is of the user's own folders and the flat list of 7.64, so each phone starts as after the notice's Put them back (S.pfAuto off: nothing filed by
+   the app); every check is as it was. The same actions on the app's folders: tests/regression/project-folders-moveover.spec.cjs. */
 /* (beta 7.57, project folders) The owner (13 Dec): "Let users organize projects in folders (new, rename, delete). Folders can hold folders. Users can
    move one or several projects or folders into a folder by dragging (mouse, pen, long-press drag on phones), with multi-select (Ctrl or Shift + click
    on a computer, a Select mode on phones). Add Cut and Paste to each project's and folder's menu, Ctrl+X / Ctrl+V on a computer, and a 'Move to
@@ -73,7 +76,7 @@ async function open(o) {
     await new Promise((res, rej) => { const r = indexedDB.open('polecam', 2); r.onupgradeneeded = () => { const d = r.result; for (const [n, k] of [['points', 'id'], ['photos', 'id'], ['tiles', 'k'], ['packs', 'k']]) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath: k }); };
       r.onsuccess = () => { const d = r.result, tx = d.transaction('points', 'readwrite'), st = tx.objectStore('points'); st.clear(); RECS.filter((x) => names.includes(x.project)).forEach((x) => st.put(x)); tx.oncomplete = () => { d.close(); res(); }; tx.onerror = () => rej(tx.error); }; r.onerror = () => rej(r.error); });
     localStorage.setItem('polecam.settings', JSON.stringify({ projects: names, project: names[0], sampleDone: true, saveCheck: false, zone: 51, user: USER, v17: 1, v20: 1, v64addr: 1, plNotice: 1, routeTip: true, rtGrabTip: true, drawHintOff: true,
-      meta: Object.fromEntries(names.map((n) => [n, { ...meta }])), ...more }));
+      meta: Object.fromEntries(names.map((n) => [n, { ...meta }])), pfAuto: { on: false, at: '2026-12-19T08:00:00.000Z', back: true }, ...more })); // ((beta 7.66) as after Put them back
   }, { RECS, USER, names, meta: metaOf(), more: O.settings || {} });
   await page.goto(base + 'index.html');
   await boot(page);
