@@ -1083,6 +1083,7 @@
   })();
 
   /* ================= full-size photo (v2.14): tap any photo; tap the photo to zoom; × or Back closes ================= */
+  const PV_HINT = 'Tap the photo to zoom in or out · × or Back to close';
   let pvUrl = '', pvOpen = false, pvReadBlob = null; // pvReadBlob: a photo shown only to read the ID on it (v2.19 ID photo)
   let pvSet = null, pvRet = null, pvSeq = 0, pvBrowsing = false, pvSwipeAt = 0, pvSwp = null; // ((beta 7.65, photo flow) pvSet: the photos of Records › Photos gone through ({ L, i, q }); pvRet: where ‹ Photo goes back from (Map, Drawing, Record): pvShowAt, pvRetSync
   let edMk = null; // (beta 7.16, Photo marks) the other photo of the record whose marks the photo view and the marking screen are for (its pid; null: the main photo)
@@ -1091,24 +1092,61 @@
     if (!pvBrowsing) pvSet = null;
     if (pvUrl) URL.revokeObjectURL(pvUrl);
     pvUrl = blob ? URL.createObjectURL(blob) : '';
-    $('pvImg').src = pvUrl; $('pvCap').textContent = caption || ''; $('photoView').classList.remove('zoomed'); $('photoView').hidden = false;
-    $('pvTools').hidden = true; $('pvHint').textContent = 'Tap the photo to zoom in or out · × or Back to close';
+    $('pvImg').src = pvUrl; $('pvCap').textContent = caption || ''; pvFitNow(); $('photoView').hidden = false;
+    $('pvTools').hidden = true; $('pvHint').textContent = PV_HINT;
     $('photoView').classList.remove('reading'); $('pvMark').hidden = true; edMk = null; $('pvRead').hidden = false; // ((beta 7.16, Photo marks) the main photo's, unless another photo of the record is shown for its marks: svPhotoView)
-    if (!pvOpen) { pvOpen = true; history.pushState({ photo: 1 }, ''); }
+    if (!pvOpen) { pvOpen = true; pvAt = Date.now(); history.pushState({ photo: 1 }, ''); }
     pvChrome();
   }
-  function hidePhotoView() { pvSet = null; pvChrome(); pvReadBlob = null; $('photoView').hidden = true; $('photoView').classList.remove('zoomed', 'reading'); $('pvMark').hidden = true; $('pvImg').src = ''; if (pvUrl) { URL.revokeObjectURL(pvUrl); pvUrl = ''; } }
+  function hidePhotoView() { pvSet = null; pvChrome(); pvReadBlob = null; $('photoView').hidden = true; pvFitNow(); $('photoView').classList.remove('reading'); $('pvMark').hidden = true; $('pvImg').src = ''; if (pvUrl) { URL.revokeObjectURL(pvUrl); pvUrl = ''; } }
   const closePhotoView = () => { if (pvOpen) history.back(); else hidePhotoView(); };
   $('pvClose').addEventListener('click', (e) => { e.stopPropagation(); closePhotoView(); });
   $('photoView').addEventListener('click', (e) => { if (e.target === $('photoView') && Date.now() - pvSwipeAt > 300) closePhotoView(); }); // ((beta 7.65) a swipe there is not a tap to close)
   $('pvImg').addEventListener('click', (e) => {
     e.stopPropagation();
     if ($('photoView').classList.contains('reading')) return; // a tap reads the ID there (v2.17)
-    if (Date.now() - pvSwipeAt < 300) return; // ((beta 7.65) a swipe to the next photo is not a tap to zoom)
-    const v = $('photoView'), box = $('pvScroll'), r = $('pvImg').getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
-    v.classList.toggle('zoomed');
-    if (v.classList.contains('zoomed')) requestAnimationFrame(() => { box.scrollLeft = fx * box.scrollWidth - box.clientWidth / 2; box.scrollTop = fy * box.scrollHeight - box.clientHeight / 2; });
+    const now = Date.now(); if (now - pvSwipeAt < 300 || now - pvAt < 350 || now - pvTapAt < 350) return; // ((beta 7.65) a swipe to the next photo is not a tap to zoom; (beta 7.70) nor the double-click that opened it, nor the second tap of a double-tap)
+    pvTapAt = now; if (pvZ > 1) pvZoom(1, e.clientX, e.clientY); else pvZoom(PVZ.tap, e.clientX, e.clientY, true);
   });
+  /* ================= the photo zoomed as far as wanted (beta 7.70, the owner: "i want this photo to be zoom in an out as needed by the user") =================
+     Every full-size photo: two fingers, the mouse's wheel, − and + at the top (and the keys − + 0), or a tap (nearer there, then the whole photo again); one
+     finger or the mouse moves it. pvZ: how many times the whole photo's size on this screen (1: all of it in sight); the point under the fingers stays there. */
+  const PVZ = { max: 10, tap: 2.6, step: 1.5 }; let pvZ = 1, pvW = 0, pvAt = 0, pvTapAt = 0; const pvPt = new Map(); let pvPin = null, pvPan = null;
+  function pvZoomUi() { $('pvZOut').disabled = pvZ <= 1; $('pvZIn').disabled = pvZ >= PVZ.max; }
+  function pvFitNow() { pvZ = 1; pvPin = pvPan = null; pvPt.clear(); $('photoView').classList.remove('zoomed', 'moving'); $('pvImg').style.width = ''; pvWhole(); pvZoomUi(); }
+  /** The whole photo in the room its words and buttons leave (it was cut a little at its top and foot where they take two rows). */
+  function pvWhole() { const im = $('pvImg'), box = $('pvScroll'); im.style.maxHeight = ''; if (pvZ === 1 && !$('photoView').hidden && box.clientHeight && im.offsetHeight > box.clientHeight + 1) im.style.maxHeight = `${box.clientHeight}px`; }
+  $('pvImg').addEventListener('load', pvWhole);
+  /** Zooms to z, the photo's point at x, y (the screen; none: the middle) kept there (mid: brought to the middle, as a tap does). */
+  function pvZoom(z, x, y, mid) {
+    const v = $('photoView'), box = $('pvScroll'), im = $('pvImg'); if (v.hidden || !im.naturalWidth) return;
+    z = Math.max(1, Math.min(PVZ.max, z)); if (z < 1.03) z = 1; if (z === pvZ) return;
+    const b0 = box.getBoundingClientRect(), r = im.getBoundingClientRect(); if (pvZ === 1) pvW = r.width; if (!(pvW > 0)) return;
+    if (x == null) { x = b0.left + b0.width / 2; y = b0.top + b0.height / 2; }
+    const fx = Math.max(0, Math.min(1, (x - r.left) / r.width)), fy = Math.max(0, Math.min(1, (y - r.top) / r.height)); pvZ = z;
+    if (z === 1) { v.classList.remove('zoomed', 'moving'); im.style.width = ''; pvWhole(); } else { v.classList.add('zoomed'); im.style.maxHeight = ''; im.style.width = `${Math.round(pvW * z)}px`; }
+    if (z > 1) { const b = box.getBoundingClientRect(), q = im.getBoundingClientRect(), tx = mid ? b.left + b.width / 2 : x, ty = mid ? b.top + b.height / 2 : y; box.scrollLeft += q.left + fx * q.width - tx; box.scrollTop += q.top + fy * q.height - ty; }
+    pvZoomUi();
+  }
+  $('pvZIn').addEventListener('click', (e) => { e.stopPropagation(); pvZoom(pvZ * PVZ.step); });
+  $('pvZOut').addEventListener('click', (e) => { e.stopPropagation(); pvZoom(pvZ / PVZ.step); });
+  $('photoView').addEventListener('wheel', (e) => { e.preventDefault(); const d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY; pvZoom(pvZ * Math.exp(-Math.max(-120, Math.min(120, d)) * (e.ctrlKey ? 0.01 : 0.0022)), e.clientX, e.clientY); }, { passive: false });
+  { /* two fingers: nearer or farther, and along with them; one finger (or the mouse) on a zoomed photo: moved. While the ID is read, one finger is that */
+    const box = $('pvScroll'), two = () => { const [a, b] = [...pvPt.values()]; return { d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }, reading = () => $('photoView').classList.contains('reading');
+    box.addEventListener('dragstart', (e) => e.preventDefault());
+    box.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button) return; if (e.isPrimary) pvPt.clear(); pvPt.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pvPt.size === 2) { const t = two(); pvPin = { z: pvZ, d: t.d, x: t.x, y: t.y }; pvPan = null; pvSwp = null; pvSw = null; $('pvMark').hidden = true; } else if (pvPt.size === 1 && pvZ > 1 && !reading()) pvPan = { id: e.pointerId, x: e.clientX, y: e.clientY, l: box.scrollLeft, t: box.scrollTop, on: false };
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!pvPt.has(e.pointerId)) return; pvPt.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pvPin && pvPt.size === 2) { const t = two(); box.scrollLeft -= t.x - pvPin.x; box.scrollTop -= t.y - pvPin.y; pvPin.x = t.x; pvPin.y = t.y; pvZoom(pvPin.z * t.d / pvPin.d, t.x, t.y); pvSwipeAt = Date.now(); return; }
+      if (pvPan && pvPan.id === e.pointerId) { const dx = e.clientX - pvPan.x, dy = e.clientY - pvPan.y; if (!pvPan.on && Math.hypot(dx, dy) < 6) return; if (!pvPan.on) { pvPan.on = true; $('photoView').classList.add('moving'); } box.scrollLeft = pvPan.l - dx; box.scrollTop = pvPan.t - dy; pvSwipeAt = Date.now(); }
+    });
+    const off = (e) => { if (!pvPt.delete(e.pointerId)) return; if (pvPin || (pvPan && pvPan.on)) pvSwipeAt = Date.now(); if (pvPin && pvPt.size === 1 && pvZ > 1) { const [[id, q]] = [...pvPt]; pvPan = { id, x: q.x, y: q.y, l: box.scrollLeft, t: box.scrollTop, on: true }; } else if (!pvPt.size) pvPan = null; pvPin = null; if (!pvPan) $('photoView').classList.remove('moving'); }; // (one finger left of two: it goes on moving the photo)
+    window.addEventListener('pointerup', off, true); window.addEventListener('pointercancel', off, true); window.addEventListener('resize', () => { if (!$('photoView').hidden) pvFitNow(); });
+  }
+  document.addEventListener('keydown', (e) => { if ($('photoView').hidden || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !['+', '=', '-', '_', '0'].includes(e.key)) return; e.preventDefault(); e.stopPropagation(); if (e.key === '0') pvZoom(1); else pvZoom(e.key === '-' || e.key === '_' ? pvZ / PVZ.step : pvZ * PVZ.step); }, true);
 
   /* ================= sheets + back button ================= */
   const stack = []; const pendingClose = [];
@@ -5965,7 +6003,7 @@
   function drwTapView(e) {
     const C = drwCands(e), pt = C.find((c) => c.pt), el = C.some((c) => c.id || c.photo); drw.tapC = null; drw.tapLast = null;
     if (pt) drwPtTap(pt.pt, null); else drwTapNone(e, false);
-    if (el && drwModeOn()) drwModeSay('Tap Edit to change the plan');
+    if (el && drwModeOn()) drwModeSay(drwPhUnder(e) ? `${matchMedia('(pointer:coarse)').matches ? 'Double-tap' : 'Double-click'} a photo to open it` : 'Tap Edit to change the plan'); // ((beta 7.70) on a photo: how it opens)
   }
   /** The right-click menu in View (x, y: page pixels; hit: what is there, { clientX, clientY }, or null on the empty plan): Edit this, or Edit. */
   function drwCtxView(x, y, hit) {
@@ -6221,7 +6259,7 @@
     if (key !== drwCardKey) { drwCardKey = key; D.open = !c || drwCardOpen(info); K.scrollTop = 0; }
     if (!c) return;
     const t = drwCardName(c); if ($('drawCardT').textContent !== t) $('drawCardT').textContent = $('drawCardT').title = t;
-    $('drawCardRec').hidden = !!c.run; if (cefHooks.cardRow) cefHooks.cardRow(c); if (splHooks.cardRow) splHooks.cardRow(c);
+    $('drawCardRec').hidden = !!c.run; const nPh = c.run ? 0 : drwPhotosOf(c.rec).length; $('drawCardPh').hidden = !nPh; $('drawCardPh').textContent = nPh > 1 ? `Photos (${nPh})` : 'Photo'; if (cefHooks.cardRow) cefHooks.cardRow(c); if (splHooks.cardRow) splHooks.cardRow(c);
   }
   $('drawCardMore').addEventListener('toggle', () => { if (drw && !$('drawTb').hidden) drwTbPlace(); }); // (the selection's bar keeps clear of the card as Details opens and closes)
   $('drawCardMore').querySelector('summary').addEventListener('click', () => { if (drw) drwCardFold[drw.mode === 'edit' ? 'edit' : 'view'] = !$('drawCardMore').open; });
@@ -6273,6 +6311,15 @@
   $('drwRetMap').addEventListener('click', () => guard(drwRetGo, 'Drawing not opened'));
   $('drawCardRec').addEventListener('click', () => { const c = drwCardOf(); if (c && c.rec) guard(() => drwOpenRec(c.rec.id), 'Record not opened'); });
   $('drawCardMap').addEventListener('click', () => guard(drwShowOnMap, 'Not shown on the map'));
+  $('drawCardPh').addEventListener('click', () => { const c = drwCardOf(); if (c && c.rec) guard(() => drwPhotoOpen(String(c.it.p.id)), 'Photo not opened'); }); // ((beta 7.70)
+  /** The photo under a tap on the plan, when it is what a tap there takes first: its point's id, a photo note's, or ''. */
+  function drwPhUnder(e) {
+    if (!drw || drw.tbMore || jnPick) return ''; const c = drwCands(e)[0]; if (!c) return ''; if (c.photo) return c.photo; const m = c.id ? mvById(c.id) : null, n = m && isNote(m) ? noteNow(m) : null; return n && n.kind === 'photo' && n.photo && n.photo.pid ? String(c.id) : '';
+  }
+  /** A double-click or a double-tap on a photo of the plan: that photo full size (in Edit: it selected under it). */
+  function drwDblPhoto(e) {
+    const id = drwPhUnder(e); if (!id) return false; drw.tapC = null; drw.tapLast = null; if (drwEditing()) { if (/^note:/.test(id)) drwMvTap(id); else drwPhTap(id); } return drwPhotoOpen(id);
+  }
   /** A tap on nothing of the plan: a cable there (7.10: its run lit and said), else the selection cleared (Select more, Shift or Ctrl: kept). */
   function drwTapNone(e, add) {
     if (add && drwSels().length) { drwSelSay(); return; }
@@ -6286,6 +6333,7 @@
   /** A tap on the plan (not in Edit route): what is under the finger, tapped again on the same spot the next one under it (a point, a photo, an item), selected
    *  (add: Shift, Ctrl or Select more: added or taken off); on nothing, as 7.10 (a cable, or nothing: the selection cleared). */
   function drwTapAt(e, add0) {
+    if (e.pointerType !== 'mouse' && !add0) { const A = drw.phTap, id = drwPhUnder(e), t = Date.now(); drw.phTap = id ? { id, t, x: e.clientX, y: e.clientY } : null; if (id && A && A.id === id && t - A.t < DBL_MS && Math.hypot(A.x - e.clientX, A.y - e.clientY) < 16) { drw.phTap = null; if (drwDblPhoto(e)) return; } } // ((beta 7.70) a photo double-tapped, in View or Edit: opened)
     if (!drwEditing()) { drwTapView(e); return; } // ((beta 7.14, View / Edit) View: nothing of the plan selected)
     // ((beta 7.12, Drawing edit) a finger's second tap on the same spot within DBL_MS, on the one item the first selected, an item with texts: its text editor (a double-tap);
     // the taps kept, for a mouse's double-click (dblclick: the item the first click selected))
@@ -6766,6 +6814,7 @@
     };
     cv.addEventListener('pointerup', (e) => { up(e); drwPhNextShow(); }); cv.addEventListener('pointercancel', (e) => { up(e); drwPhNextShow(); }); // ((beta 7.11, Drawing tools) a preview kept while something was held: shown)
     cv.addEventListener('dblclick', (e) => { // ((beta 7.12, Drawing edit) a double-click on an item with texts: its text editor (the first click selected it; the second, which went on to the next one under it, is taken back). A finger: drwTapAt's double-tap)
+      if (drw && !drwEd && !drw.add && !drwCmdWants() && drw.lastPtr === 'mouse' && !e.shiftKey && !e.ctrlKey && $('drawTxtBox').hidden && drwDblPhoto(e)) { e.preventDefault(); return; } // ((beta 7.70) on a photo, in View or Edit: opened full size)
       if (!drw || drwEd || drw.add || drwCmdWants() || !drwEditing() || drw.lastPtr !== 'mouse' || !drwPlanOn() || !$('drawTxtBox').hidden) return; const A = drw.tapPrev; if (!A || Date.now() - A.t > 900 || Math.hypot(A.x - e.clientX, A.y - e.clientY) > 12) return; // ((beta 7.14, View / Edit) View: no editor)
       if (drwDblText(A) || drwDblSel(A)) e.preventDefault(); // ((stage 40, item 155) one without texts: selected, as the splicing page's double-click
     });
@@ -13173,7 +13222,7 @@
     showBlob(b, `${$('poleId').value || ''} · ${x.label || ''}`); if (ed.acc) return;
     edMk = pid; $('pvTools').hidden = false; $('pvRead').hidden = true; const n = (x.marks || []).length;
     $('pvBox').textContent = n ? '✎ Edit the marks' : '✎ Box · FOC · Text';
-    $('pvHint').textContent = n ? 'Tap a tool, then tap a mark to move, resize or delete it · tap the photo to zoom' : 'Tap the photo to zoom in or out · × or Back to close';
+    $('pvHint').textContent = n ? 'Tap a tool, then tap a mark to move, resize or delete it · tap the photo to zoom' : PV_HINT;
   }
   /** Opens the marking screen in place of the full-size photo (the same Back step closes it). ((beta 7.16, Photo marks) for the photo the view shows: edMk) */
   async function openBoxer(mode) {
@@ -13188,8 +13237,9 @@
     setBoxMode(mode === 'model' ? modelFor() : mode || (proposedPole() ? 'pole' : 'box'));
     requestAnimationFrame(() => { sizeBoxer(); drawBoxer(); });
   }
-  $('pvBox').addEventListener('click', (e) => { e.stopPropagation(); guard(() => openBoxer('box'), 'Red box not opened'); });
-  $('pvPole').addEventListener('click', (e) => { e.stopPropagation(); guard(() => openBoxer('model'), 'Model not opened'); });
+  const pvFromDrw = () => !!pvSet && pvSet.src === 'drawing'; // ((beta 7.70) no record open under it yet: opened first)
+  $('pvBox').addEventListener('click', (e) => { e.stopPropagation(); guard(() => (pvFromDrw() ? pvDrwTool('box') : openBoxer('box')), 'Red box not opened'); });
+  $('pvPole').addEventListener('click', (e) => { e.stopPropagation(); guard(() => (pvFromDrw() ? pvDrwTool('model') : openBoxer('model')), 'Model not opened'); });
   function sizeBoxer() {
     const b = boxer, wrap = $('boxWrap'), cv = $('boxCanvas'); if (!b) return;
     const r = wrap.getBoundingClientRect(), sc = Math.min(r.width / b.w, r.height / b.h), dpr = window.devicePixelRatio || 1;
@@ -14613,7 +14663,7 @@
     if (!ed.acc) { // survey photo: mark it here (red box, model pole); marks stay editable
       $('pvTools').hidden = false; const n = (ed.marks || []).length, pp = proposedPole();
       $('pvBox').textContent = n ? '✎ Edit the marks' : '✎ Box · FOC · Text'; // v2.27 $('pvPole').hidden = false; $('pvRead').hidden = false; // v2.18: models for every survey photo (pole, ODF, handhole, tower)
-      $('pvHint').textContent = n ? 'Tap a tool, then tap a mark to move, resize or delete it · tap the photo to zoom' : 'Tap the photo to zoom in or out · × or Back to close';
+      $('pvHint').textContent = n ? 'Tap a tool, then tap a mark to move, resize or delete it · tap the photo to zoom' : PV_HINT;
     }
   });
   $('defPhotoPrev').addEventListener('click', () => { if (defDraft && defDraft.blob) showBlob(defDraft.blob, 'Defect photo (not added yet)'); });
@@ -14622,14 +14672,14 @@
   const idWord = () => { const e = (typeof ed !== 'undefined' && ed && ed.element) || 'Pole'; return e === 'Pole' ? 'pole ID' : `${e} ID`; }; // v2.43 beta 2.1: the element's own word (pole ID), not "painted ID"
   function setPhotoRead(on) {
     $('photoView').classList.toggle('reading', on); $('pvMark').hidden = true;
-    $('pvHint').textContent = on ? `Tap the ${idWord()}, or draw a box round it` : 'Tap the photo to zoom in or out · × or Back to close';
+    $('pvHint').textContent = on ? `Tap the ${idWord()}, or draw a box round it` : PV_HINT;
   }
   /** Opens the editor's photo ready to read the ID on it (the scan bar's picture button). */
   function openPhotoRead() {
     if (!ed || ed.acc || !(ed.newBlob || ed.srcBlob)) { toast('No photo to read the ID from'); return; }
     $('edPhoto').click(); setPhotoRead(true);
   }
-  $('pvRead').addEventListener('click', (e) => { e.stopPropagation(); setPhotoRead(!$('photoView').classList.contains('reading')); });
+  $('pvRead').addEventListener('click', (e) => { e.stopPropagation(); if (pvFromDrw()) { guard(() => pvDrwTool('read'), 'Photo not opened'); return; } setPhotoRead(!$('photoView').classList.contains('reading')); });
   let pvSw = null;
   $('pvImg').addEventListener('pointerdown', (e) => {
     if (!$('photoView').classList.contains('reading')) return;
@@ -15285,19 +15335,21 @@
     const t = s.L[i], p = pvRecOf(t), seq = ++pvSeq, ph = await dbGet('photos', t.pid).catch(() => null), b = ph && (ph.clean || ph.thumb);
     if (seq !== pvSeq || pvSet !== s) return; // (another photo asked meanwhile)
     const when = p && (p.takenAt || p.created), day = when ? new Date(when) : null;
-    const sub = p ? [elemOf(p), isAcc() ? recStatus(p) : p.status || '', day && !isNaN(day) ? day.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }) : ''].filter(Boolean).join(' · ') : 'Its record is no longer in this project';
-    pvBrowsing = true; try { showBlob(b || null, p ? `${recName(p) || elemOf(p)} · ${t.label}` : t.label); } finally { pvBrowsing = false; }
-    $('pvSub').textContent = b ? sub : `${sub} · This photo is not on this ${DEV} yet`; pvChrome();
+    const sub = p ? [elemOf(p), isAcc() ? recStatus(p) : p.status || '', s.src !== 'drawing' && day && !isNaN(day) ? day.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }) : ''].filter(Boolean).join(' · ') : 'Its record is no longer in this project';
+    pvBrowsing = true; try { showBlob(b || null, s.src === 'drawing' ? pvDrwCap(p, t, s) : p ? `${recName(p) || elemOf(p)} · ${t.label}` : t.label); } finally { pvBrowsing = false; }
+    $('pvSub').textContent = t.note ? (b ? 'A photo added on the Drawing' : `A photo added on the Drawing · This photo is not on this ${DEV} yet`) : b ? sub : `${sub} · This photo is not on this ${DEV} yet`; pvChrome();
   }
   function pvChrome() {
     const s = pvSet, on = !!s && !$('photoView').hidden; $('photoView').classList.toggle('browse', on);
     $('pvNav').hidden = !on; $('pvGo').hidden = !on; $('pvSub').hidden = !on; $('pvPrev').hidden = !on || s.i <= 0; $('pvNext').hidden = !on || s.i >= s.L.length - 1;
     if (!on) return;
-    const p = pvRecOf(s.L[s.i]); $('pvNum').textContent = `${s.i + 1} / ${s.L.length}`;
-    $('pvDraw').hidden = !drawOn(); $('pvMap').disabled = !p; $('pvDraw').disabled = !p; $('pvRec').disabled = !p;
+    const p = pvRecOf(s.L[s.i]), dw = s.src === 'drawing'; $('pvNum').textContent = dw && s.L.length < 2 ? '' : `${s.i + 1} / ${s.L.length}`;
+    $('pvBack').textContent = dw ? '‹ Drawing' : '‹ Photos'; $('pvBack').setAttribute('aria-label', dw ? 'Back to the Drawing' : 'Back to the photos'); $('pvMap').hidden = dw; $('pvRec').textContent = dw ? 'Open record' : 'Record'; $('pvRec').hidden = dw && !p;
+    if (dw) pvDrwTools(p, s.L[s.i]); // ((beta 7.70) opened from the Drawing: the record's photos, its tools)
+    $('pvDraw').hidden = dw || !drawOn(); $('pvMap').disabled = !p; $('pvDraw').disabled = !p; $('pvRec').disabled = !p;
     $('pvHint').textContent = s.L.length > 1 ? 'Tap to zoom · swipe for the next photo' : 'Tap the photo to zoom in or out';
   }
-  const pvStep = (k) => { const s = pvSet; if (!s) return; const j = s.i + k; if (j < 0 || j >= s.L.length) return; $('photoView').classList.remove('zoomed'); pvShowAt(j); };
+  const pvStep = (k) => { const s = pvSet; if (!s) return; const j = s.i + k; if (j < 0 || j >= s.L.length) return; pvFitNow(); pvShowAt(j); };
   /** The photo full size closed, the screen under it as it was (the records stay open). */
   const pvClose = () => new Promise((r) => { if (!pvOpen) { hidePhotoView(); r(); return; } window.addEventListener('popstate', () => setTimeout(r, 0), { once: true }); history.back(); });
   const pvHere = () => { const s = pvSet, t = s && s.L[s.i], p = pvRecOf(t); return p ? { s, t, p, back: { pid: t.pid, i: s.i, q: s.q, project: S.project } } : null; };
@@ -15325,10 +15377,38 @@
     pvRetSync();
   });
   $('pvRec').addEventListener('click', async (e) => {
-    e.stopPropagation(); const h = pvHere(); if (!h) return; LOG.info('photo.record');
+    e.stopPropagation(); const h = pvHere(); if (!h) return; if (h.s.src === 'drawing') { LOG.info('photo.record', { from: 'drawing' }); await pvClose(); await drwOpenRec(h.t.rid); return; } LOG.info('photo.record');
     pvRet = { from: 'rec', ...h.back }; await pvClose(); await openEditorFor(h.p.id);
     if (!stack.includes('editor')) { pvRet = null; } pvRetSync();
   });
+  /* ================= a photo opened from the Drawing (beta 7.70) =================
+     The owner: "if the user double clicked the photo on the drawing, the app should open the photo details as shown on photo1. in the same way if a pole or pin is
+     clicked on the drawing, a option to open photos is needed for that selected pins". A photo on the plan double-clicked (a finger: double-tapped), in View and in
+     Edit, or Photos on the tapped pin's card: the photo full size over the Drawing (‹ Drawing, ×, Back: the Drawing as it was), the record's other photos beside
+     it, Open record, and the photo's tools (✎ Box · FOC · Text, ⊥ Model, Read ID), which open its record on that photo. A photo added on the Drawing: that photo. */
+  const pvDrwCap = (p, t, s) => (t.note ? t.label || 'Photo' : p ? [recName(p) || elemOf(p), s.L.length > 1 && t.label && t.label !== 'Photo' ? t.label : '', p.takenAt || p.created ? fmtTime(p.takenAt || p.created) : ''].filter(Boolean).join(' · ') : t.label);
+  /** A record's photos. One without a list of them (an old record, or a point never photographed) has its one photo under its own id, if it is kept here: looked
+   *  up once, the card told again. */
+  const drwOldPh = new Map();
+  const drwPhotosOf = (rec) => { if (!rec) return []; if (rec.photos) return photosOf(rec).filter((x) => x && x.pid); const id = String(rec.id), has = drwOldPh.get(id);
+    if (has === undefined) { drwOldPh.set(id, false); dbGet('photos', id).then((x) => { if (x && (x.clean || x.thumb)) { drwOldPh.set(id, true); drwCardSync(); } else drwOldPh.delete(id); }).catch(() => drwOldPh.delete(id)); return []; } return has ? photosOf(rec) : []; };
+  function pvDrwTools(p, t) {
+    const x = p && !isAcc() ? photosOf(p).find((y) => y.pid === t.pid) : null, first = !!x && photosOf(p)[0].pid === t.pid; $('pvTools').hidden = !x || !!rhV; if (!x) return;
+    $('pvRead').hidden = !first; $('pvPole').hidden = false; $('pvBox').textContent = ((first ? p.marks : x.marks) || []).length ? '✎ Edit the marks' : '✎ Box · FOC · Text'; pvWhole();
+  }
+  function drwPhotoOpen(id, pid) {
+    const nt = /^note:/.test(id) ? noteNow(id) : null; let L;
+    if (nt) { const f = nt.photo && nt.photo.pid; if (!f) return false; L = [{ id: '', rid: '', pid: String(f), label: nt.text || 'Photo', note: true }]; }
+    else { const it = drwEdById(id), own = it ? String(it.p.rtaOf != null ? it.p.rtaOf : it.p.id) : String(id), rec = points.find((x) => String(x.id) === own && x.project === drw.project); L = drwPhotosOf(rec).map((x, i) => ({ id: own, rid: own, pid: String(x.pid), label: x.label && x.label !== 'Photo' ? x.label : i ? 'Photo' : 'Overview' })); }
+    if (!L.length) { toast('No photo on this record'); return false; }
+    pvSet = { L, i: 0, q: '', src: 'drawing' }; LOG.info('photo.view', { n: L.length, from: 'drawing' }); pvShowAt(Math.max(0, L.findIndex((x) => x.pid === pid))); return true;
+  }
+  /** A tool of the photo shown from the Drawing: its record opened over the Drawing, that photo there, the tool on it; the record saved or closed, the Drawing again. */
+  async function pvDrwTool(how) {
+    const h = pvHere(); if (!h) return; const pid = h.t.pid; await pvClose(); await drwOpenRec(h.t.rid); if (stack[stack.length - 1] !== 'editor' || !ed) return;
+    const x = (ed.photos || []).find((y) => y.pid === pid); if (x) await svPhotoView(pid); else $('edPhoto').click(); if (!pvOpen) return;
+    if (how === 'read') setPhotoRead(true); else await openBoxer(how);
+  }
   $('pvRetMap').addEventListener('click', () => pvGoBack());
   $('hlX').addEventListener('click', () => { if (pvRet && pvRet.from === 'map') { pvRet = null; pvRetSync(); } }); // (the found pin let go: ‹ Photo too)
   /** ‹ Photo: back to the photo (Records › Photos open again, on the same photo, the search as it was). */
