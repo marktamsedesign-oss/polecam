@@ -165,7 +165,7 @@
   function startAgain() {
     if (ST.viewOnly) { toast('View only: ' + C.viewWhy() + '. Nothing is changed here.', 'bad'); return; }
     window.UIdd.ask('Start the splicing details of <b>' + esc(ST.name || 'this project') + '</b> again? Your answers, splices and changes on both drawings are cleared. The project\'s records and cables stay as they are. Undo brings it all back.', 'Start again', function () {
-      C.change('started again', function () { var D = C.PIPE.cleanD(null); ST.P._dataKey = null; C.AK.applyData(ST.P, D); ST.A = C.AK.freshAnswers(ST.P); ST.D = D; ST.E = { sld: {}, det: {} }; ST.title = {}; ST.set = { stage: ST.set.stage, tube: 'lowest' }; },
+      C.change('started again', function () { var D = C.PIPE.cleanD(null); ST.P._dataKey = null; C.AK.applyData(ST.P, D); ST.A = C.AK.freshAnswers(ST.P); ST.D = D; ST.E = { sld: {}, det: {} }; ST.title = {}; ST.set = { stage: ST.set.stage, tube: 'lowest', rows: true }; },
         { say: 'Started again · Undo brings your work back', keep: false });
       ST.sel = []; ST.path = null; P().openPanel('home');
     }, { bad: true, title: 'Start again?' });
@@ -273,12 +273,12 @@
     var E0 = ST.E.det || {}, E1 = {}, n = 0;
     Object.keys(E0).forEach(function (k) {
       var e = E0[k];
-      if (k === '@pin' || k === '@lh' || k === '@at' || k === '@sheets' || k === '@fit' || /^frm:/.test(k)) { if (k !== '@at') n++; return; } /* (placed as the app places it, where each was noted as well; the sheets laid again) */
+      if (k === '@pin' || k === '@lh' || k === '@at' || k === '@sheets' || k === '@fit' || k === '@fold' || /^frm:/.test(k)) { if (k !== '@at') n++; return; } /* (placed as the app places it, where each was noted as well; the sheets laid again) */
       if (k[0] === '@' || /^note:/.test(k) || k === 'title' || !e || typeof e !== 'object') { E1[k] = e; return; }
       var o = Object.assign({}, e), had = POS.some(function (f) { return o[f] != null; }); POS.forEach(function (f) { delete o[f]; }); if (had) n++; if (Object.keys(o).length) E1[k] = o;
     });
-    if (!n) { toast('The detailed drawing is already as the app lays it out'); return false; }
-    var ok = C.change('arranged', function () { ST.E.det = E1; ST.sel = []; ST.path = null; }, { keep: false, say: 'Arranged: straight fiber lines, everything in line, nothing over anything (Undo puts it back)' });
+    if (!n && ST.set.rows) { toast('The detailed drawing is already as the app lays it out'); return false; } /* ((beta 7.70) one drawn before 7.70: in rows from here, on fewer sheets) */
+    var ok = C.change('arranged', function () { ST.E.det = E1; ST.set = Object.assign({}, ST.set, { rows: true }); ST.sel = []; ST.path = null; }, { keep: false, say: 'Arranged: straight fiber lines, everything in line, nothing over anything, on as few sheets as it takes (Undo puts it back)' });
     if (ok) S().fit(); return ok;
   }
   /* (stage 40, item 155, the owner: "esc deselect it") Esc on the open page: a fiber picked to splice or terminate, or Several at once (its picks,

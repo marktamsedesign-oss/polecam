@@ -62,7 +62,7 @@
     v = v || ST.view; if (ST.out[v]) return ST.out[v];
     var m = Object.assign({}, ST.model, { modelSpace: true }), r = SP.build(m, [v === 'det' ? 'detailed' : 'sld']); /* (items 78, 85: model space, its sheets' frames drawn over it, [E41] [E44]) */
     var sh = r.sheets[0], pl = (r.place && r.place[v]) || { s: 1, px: 0, py: 0 }, prims = sh.prims.filter(function (p) { return p.lay !== 'GRID' && p.part !== 'title'; }); /* (item 85: no border or title block on the canvas: the A3 view and the export have them) */
-    ST.out[v] = { sheet: sh, prims: prims, place: pl, boxes: SP.partBoxes(prims), n: r.sheets.length, follow: (r.plan && r.plan.rowsFollow) || [], ms: (r.plan && r.plan.mspace && r.plan.mspace[v]) || null, auto: (r.plan && r.plan.auto && r.plan.auto[v]) || {}, picks: (r.plan && r.plan.lblPick && r.plan.lblPick[v]) || {} };
+    ST.out[v] = { sheet: sh, prims: prims, place: pl, boxes: SP.partBoxes(prims), n: r.sheets.length, follow: (r.plan && r.plan.rowsFollow) || [], fold: (v === 'det' && r.plan && r.plan.detFold) || null, ms: (r.plan && r.plan.mspace && r.plan.mspace[v]) || null, auto: (r.plan && r.plan.auto && r.plan.auto[v]) || {}, picks: (r.plan && r.plan.lblPick && r.plan.lblPick[v]) || {} };
     return ST.out[v];
   }
   /* the A3 sheets as they print: the single line diagram, then the detailed drawing (a key map and grid sheets when it is large); the FTP
@@ -168,13 +168,15 @@
       var nc = {}; O.boxes.forEach(function (e, k) { if (/^note:/.test(k)) nc[k] = [e.box[0], e.box[3]]; }); /* ((beta 7.57, E15) each text box's top left corner) */
       var k1 = { c: c, nc: nc, was: {}, added: false, E0: JSON.stringify(E0), lh: O.picks || null, ov: ov, wd: wd }; /* ([E48] where each label is now: tried first after the change) */
       Object.keys(c).concat(Object.keys(nc)).forEach(function (k) { k1.was[k] = JSON.stringify(E0[k] || null); });
-      if (!E0['@pin']) { ST.E[v] = Object.assign({}, E0, { '@pin': { s: +O.place.s.toFixed(5), px: +O.place.px.toFixed(3), py: +O.place.py.toFixed(3) } }); k1.added = true; bake(v, O.ms); k1.Eb = JSON.stringify(ST.E[v]); }
+      if (!E0['@pin']) { ST.E[v] = Object.assign({}, E0, { '@pin': { s: +O.place.s.toFixed(5), px: +O.place.px.toFixed(3), py: +O.place.py.toFixed(3) } }); foldIn(v, O); k1.added = true; bake(v, O.ms); k1.Eb = JSON.stringify(ST.E[v]); }
       K.v[v] = k1;
     });
     return Object.keys(K.v).length ? K : null;
   }
   /* (item 85, [E44]) placed by hand from now on. (stage 31, item 90, [E47]) the frames are not written down: kept where it is, they cover the
      drawing and follow it as it grows, until a frame is moved, hidden or added (frmBake) */
+  /* ((beta 7.70, [E75]) the detailed drawing's rows as they are: kept with its place) */
+  function foldIn(v, O) { if (v === 'det' && O && O.fold && !ST.E.det['@fold']) ST.E.det['@fold'] = O.fold; }
   function bake(v, ms) { delete ST.E[v]['@fit']; void ms; }
   /* (stage 31, item 90) the frames as they are now written down as set by hand, with the legend's and the CONNECTIONS box's places: before a
      frame is moved, hidden or a sheet added (E: the view's edits, changed in place) */
@@ -182,7 +184,7 @@
     var O = out(v), ms = O && O.ms; if (!ms || !(ms.auto || ms.fit)) return false;
     var E = ST.E[v]; if (!E) E = ST.E[v] = {}; if (E['@sheets'] != null || Object.keys(E).some(function (k) { return /^frm:/.test(k); })) return false;
     var r2 = function (x) { return +(+x).toFixed(3); };
-    delete E['@fit']; if (!E['@pin'] && O.place) E['@pin'] = { s: +O.place.s.toFixed(5), px: +O.place.px.toFixed(3), py: +O.place.py.toFixed(3) };
+    delete E['@fit']; if (!E['@pin'] && O.place) E['@pin'] = { s: +O.place.s.toFixed(5), px: +O.place.px.toFixed(3), py: +O.place.py.toFixed(3) }; foldIn(v, O);
     var top = Math.max.apply(null, ms.frames.map(function (f) { return f.i; })), has = {}; E['@sheets'] = top;
     ms.frames.forEach(function (f) { has[f.i] = 1; var dx = r2(f.x - f.i * ms.fw), dy = r2(f.y); if (dx || dy) E['frm:' + f.i] = { dx: dx, dy: dy }; });
     for (var fi = 0; fi < top; fi++) if (!has[fi]) E['frm:' + fi] = { hide: true }; /* ([E49] a blank frame the app left out stays out) */
