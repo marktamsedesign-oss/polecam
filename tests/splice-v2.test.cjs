@@ -38,6 +38,10 @@ test('spliceClean2: a v2 copy well formed, else none', () => {
 });
 
 /* ((beta 7.57, no merge) splMergeWhich (which copy a merge kept) is gone with the merge: a project is opened with Replace or Keep both, whole) */
+test('splBoqRows: the record\'s name on CORE and ACCESS, whatever short name the drawing gives it; on ODN a CEF plan\'s ODF by its own name (beta 7.72)', () => {
+  const { splBoqRows: r } = lib, nameOf = (id) => ({ p4: 'TP-1005' })[id] || '', b = { splices: [{ enc: 'p4', name: 'C1', n: 12 }], terminations: [{ at: 'cefodf-x', name: 'ODF-01', n: 24 }] };
+  assert.deepEqual([...r(b, nameOf)].map((x) => x.id), ['TP-1005', 'cefodf-x']); assert.deepEqual([...r({ ...b, where: 'Closure / NAP' }, nameOf)].map((x) => x.id), ['C1', 'ODF-01']);
+});
 test('splBoqRows: fiber splices by enclosure, terminations by ODF or dummy NAP, patch cords; none with a count of 0', () => {
   const { splBoqRows: r } = lib, names = { t3: 'CL-03', p4: 'DEMO-SC-01', o1: 'FDU_001' }, nameOf = (id) => names[id] || '';
   for (const bad of [null, undefined, 0, 'x', [], {}]) assert.deepEqual(J(r(bad, nameOf)), [], JSON.stringify(bad));
