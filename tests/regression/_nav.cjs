@@ -3,6 +3,7 @@
    CEDAR POINT, an existing one, joined by one 24C cable on five poles; here with a closure on a pole and an ODF, so that every step of the
    route is done). */
 'use strict';
+const fs = require('node:fs'), path = require('node:path');
 const A = require('./_app.cjs');
 const CF = require('../splice-cef-fixture.cjs');
 
@@ -54,6 +55,24 @@ async function capture(page) {
 const top = (page) => page.evaluate(() => { const L = [...document.querySelectorAll('section.sheet')].filter((s) => !s.hidden); return L.length ? L.sort((a, b) => (+getComputedStyle(a).zIndex || 0) - (+getComputedStyle(b).zIndex || 0)).pop().id : ''; });
 /** The Drawing opened from the bottom bar (its own button), as most users open it. */
 async function drawing(page) { await page.evaluate(() => document.getElementById('drawBtn').click()); if (!(await until(page, () => !document.getElementById('drawing').hidden, null, 20))) throw new Error('the Drawing did not open'); await wait(page, 700); if (await page.evaluate(() => !document.getElementById('askBox').hidden)) { await page.evaluate(() => { const b = document.querySelector('#askBox .askx') || [...document.querySelectorAll('#askBox button')].pop(); b.click(); }); await wait(page, 300); } }
+/** The made-up plan template (with its blocks) on the device: the Drawing shows the plan's preview, with View and Edit. */
+async function template(page) {
+  await page.evaluate(async (text) => {
+    await new Promise((res, rej) => { const r = indexedDB.open('polecam'); r.onsuccess = () => { const d = r.result, tx = d.transaction('packs', 'readwrite'); tx.objectStore('packs').put({ k: '~dxfseed', text }); tx.oncomplete = () => { d.close(); res(); }; tx.onerror = () => rej(tx.error); }; r.onerror = () => rej(r.error); });
+    const S = window.__polecam.S; S.dxfSeed = { name: 'plan-seed-made-up-blocks.dxf', size: text.length, at: '2026-11-01T08:00:00.000Z', from: 'file', id: '' }; S.exp = { ...(S.exp || {}), dxfMode: 'tpl' }; S.drwGuideOff = true; window.__polecam.persist();
+  }, fs.readFileSync(path.resolve(__dirname, '..', 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8'));
+}
+/** Until the plan's preview is shown and none is being made. */
+const planShown = async (page) => { if (!(await until(page, () => { const s = window.__polecam.drwPlan(); return !!(s && s.on && !s.busy); }, null, 60))) throw new Error('no plan preview'); await wait(page, 400); };
+/** The Drawing's card of what is tapped: null (none), else { t: its first line, b: its buttons as seen, open: Details open, info: the line under it, plain:
+    the line alone, in: the card on the plan, clear of the round tools, and each button whole in it (reached by scrolling when the text is large) }. */
+const card = (page) => page.evaluate(() => { const K = document.getElementById('drawCard'); if (!K.offsetParent) return null; const r = K.getBoundingClientRect(), W = document.getElementById('drawWrap').getBoundingClientRect(), B = [...K.querySelectorAll('.dcrow button')].filter((x) => x.offsetParent), T = [...document.querySelectorAll('.drwtools>button')].filter((x) => x.offsetParent).map((x) => x.getBoundingClientRect());
+  return { t: document.getElementById('drawCardT').textContent, b: B.map((x) => x.textContent), open: document.getElementById('drawCardMore').open, info: document.getElementById('drawInfo').textContent, plain: K.classList.contains('plain'),
+    in: r.left >= W.left && r.right <= W.right && r.top >= W.top && r.bottom <= W.bottom + 0.5 && T.every((t) => t.left >= r.right || t.bottom <= r.top || t.top >= r.bottom) && B.every((x) => { const q = x.getBoundingClientRect(); return q.left >= r.left && q.right <= r.right && x.scrollWidth <= x.clientWidth + 1 && (q.bottom <= r.bottom || K.scrollHeight > K.clientHeight); }) }; });
+/** Where the Drawing looks, and View or Edit. */
+const look = (page) => page.evaluate(() => { const v = window.__polecam.drawView(), M = window.__polecam.drwMode(); return { x: Math.round(v.cx * 10), y: Math.round(v.cy * 10), sc: Math.round(v.sc * 1000), mode: M ? M.mode : '' }; });
+/** The ID of the record whose form is open, as shown (its prefix and its number). */
+const recId = (page) => page.evaluate(() => document.getElementById('poleId').value); // (the page's own reading: with the prefix, which is a button beside the field)
 /** The tabs of the Drawing (page) or of a plan's page (its frame): [{ t, on, dot: 'ok' | 'miss' | '', w (its height), say }]; null: none shown. */
 const tabs = (f) => f.evaluate(() => { const T = document.getElementById('drwTabs') || document.getElementById('planTabs'); if (!T || !T.offsetParent) return null;
   return [...T.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => { const d = b.querySelector('.pdot'), c = d && getComputedStyle(d).display !== 'none' ? (d.classList.contains('ok') ? 'ok' : d.classList.contains('miss') ? 'miss' : '') : '', r = b.getBoundingClientRect(), s = b.querySelector('span') || b;
@@ -65,4 +84,4 @@ const back = (fr) => fr.evaluate(() => { const b = document.getElementById('done
 const goBack = async (page, fr) => { await fr.click('#doneBtn, #bDone'); await wait(page, 900); };
 /** The screens open, from the bottom one up. */
 const sheets = (page) => page.evaluate(() => [...document.querySelectorAll('section.sheet')].filter((s) => !s.hidden).sort((a, b) => (+a.style.zIndex || 0) - (+b.style.zIndex || 0)).map((s) => s.id));
-module.exports = { ...A, A, drawing, tabs, tabsSay, back, goBack, sheets, PHONE412: PHONE, DESK, S1, S2, P3, proj, set, until, frame, splicePage, cefPage, answer, SAVED, steps, capture, top, clone, wait };
+module.exports = { ...A, A, drawing, template, planShown, card, look, recId, tabs, tabsSay, back, goBack, sheets, PHONE412: PHONE, DESK, S1, S2, P3, proj, set, until, frame, splicePage, cefPage, answer, SAVED, steps, capture, top, clone, wait };

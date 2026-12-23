@@ -2254,7 +2254,7 @@ $('#bDone').addEventListener('click', () => { saveNow(); if (HOST && HOST.close)
 let NAV = null; const placeOf = () => ({ view, sel: sel && ['el', 'run', 'lab'].includes(sel.k) && !inId && !focus ? sel : null });
 function navShow() { const T = $('#planTabs'); if (!NAV) return; T.hidden = !NAV.tabs || !!(inId || focus); document.querySelector('.bar').classList.toggle('nav', !T.hidden); }
 function drawNav(n) {
-  if (!n) return; NAV = n; const d = $('#bDone'), l = String((n.from || {}).label || 'Back'), say = l === 'Back' ? 'Back' : 'Back to ' + (/^(splice|drawing|map)$/.test(n.from.k) ? 'the ' : '') + (n.from.k === 'splice' ? 'splicing' : l);
+  if (!n) return; NAV = n; const d = $('#bDone'), l = String((n.from || {}).label || 'Back'), say = l === 'Back' ? 'Back' : 'Back to ' + (/^(splice|drawing|map|editor)$/.test(n.from.k) ? 'the ' : '') + (n.from.k === 'splice' ? 'splicing' : l);
   d.querySelector('.lbl').textContent = l; d.setAttribute('aria-label', say); d.title = say + ' (the plan is saved as you work)';
   $('#planTabs').innerHTML = (n.tabs || []).map(t => { const w = t.label + (t.say ? ': ' + t.say : ''); return '<button type="button" role="tab" data-ptab="' + esc(t.t) + '" aria-selected="' + (t.t === n.cur) + '" aria-label="' + esc(w) + '" title="' + esc(w) + '"><span>' + esc(t.label) + '</span>' + (t.t === 'plan' ? '' : '<i class="pdot' + (t.st ? ' ' + t.st : '') + '"></i>') + '</button>'; }).join('');
   navShow();

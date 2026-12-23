@@ -143,3 +143,6 @@ plan-tabs-in-cef-and-splicing.spec.cjs
 back-says-where-it-goes.spec.cjs
 cef-riser-closure-to-splicing-and-back.spec.cjs
 drawing-tools-fold.spec.cjs
+drawing-tap-card-open-record.spec.cjs
+drawing-show-on-map-and-back.spec.cjs
+record-splicing-link.spec.cjs

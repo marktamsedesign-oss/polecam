@@ -341,7 +341,7 @@ test('a phone: a number, a pole\'s details and a cable label tapped and dragged;
     const key = { number: 'numPin', details: 'lblPin', cable: 'cabPin' }[k], pk = k === 'cable' ? m.id.slice(4) : 's3', pin = now.pins[key][pk];
     assert.ok(pin, `${k}: kept`); const at = k === 'cable' ? pin.at : pin; near(at[0], m.box[0] + dx / sc - m.anchor[0], 0.02, `${k}: pin E`); near(at[1], m.box[1] - dy / sc - m.anchor[1], 0.02, `${k}: pin N`);
     if (k !== 'number') near(k === 'cable' ? pin.rot : pin[2], m.deg, 0.01, `${k}: its angle kept`);
-    assert.match(now.info, new RegExp(`${SAY[k].source.slice(1, SAY[k].source.indexOf(' · '))} · placed by hand on the planBack to automatic$`));
+    assert.match(now.info, new RegExp(`${SAY[k].source.slice(1, SAY[k].source.indexOf(' · '))} · placed by hand on the plan${k === 'cable' ? 'Back to automatic' : ''}$`)); assert.equal(await page.evaluate((q) => { const b = document.querySelector(`${q} #drawMvAuto`); return b && b.offsetParent ? b.textContent : ''; }, k === 'cable' ? '#drawInfo' : '#drawCardRow'), 'Back to automatic', `${k}: seen`); // ((beta 7.69, changed on purpose) a point's: Back to automatic stands with its card's buttons, no more at the line's end; a cable label has no card: the line as it was)
     await shown(page, (x) => x.n > n0); now = await mvOf(page); it = now.items.find((x) => x.id === m.id);
     assert.equal(it.how, 'by hand', `${k}: by hand in the new preview`); near(it.x, m.x + dx, 1, `${k}: the new preview has it there x`); near(it.y, m.y + dy, 1, `${k}: y`);
     assert.ok(!now.lifted.some((L) => L.id === m.id), `${k}: drawn by the plan itself now`);
@@ -468,7 +468,7 @@ test('a computer: a cable label dragged into a cell with no sheet: that sheet pr
   assert.equal(D2.how, 'by hand'); assert.ok(Array.isArray(D2.cut) && D2.cut.length === 2 && D2.cut.every((nm) => s2.sheets.some((x) => x.name === nm)), `cut on two printed sheets: ${JSON.stringify(D2.cut)} / ${names(s2)}`);
   assert.deepEqual(s2.mv.items.filter((m) => m.cut).map((m) => m.id), [det.m.id], 'only that one outlined');
   await page.mouse.click(D2.x, D2.y); await page.waitForTimeout(300);
-  assert.match((await mvOf(page)).info, new RegExp(`^Pole details of CC-\\d+ · placed by hand on the plan · across the edge of sheets ${D2.cut[0]} and ${D2.cut[1]}: it prints cut on both, drag it inside oneBack to automatic$`));
+  assert.match((await mvOf(page)).info, new RegExp(`^Pole details of CC-\\d+ · placed by hand on the plan · across the edge of sheets ${D2.cut[0]} and ${D2.cut[1]}: it prints cut on both, drag it inside one$`)); assert.equal(await page.evaluate(() => { const b = document.querySelector('#drawCardRow #drawMvAuto'); return b && b.offsetParent ? b.textContent : ''; }), 'Back to automatic', 'on the card'); // ((beta 7.69, changed on purpose) Back to automatic stands with the card's buttons, no more at the line's end)
   assert.match(await page.evaluate(() => document.getElementById('drawLegendBody').textContent), /A photo across a sheet’s edge \(orange\): it prints cut on both sheets \(a label, number or pole’s details too\); drag it inside one/);
   const e2 = await exportPlan(page), M2 = by(e2.movable, det.m.id);
   assert.deepEqual(M2.cut, D2.cut, 'the export: cut on the same two'); assert.ok(e2.notes.some((t) => /^Labels, numbers or pole details placed by hand across a sheet's edge /.test(t)), JSON.stringify(e2.notes));

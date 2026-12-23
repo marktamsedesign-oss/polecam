@@ -1114,6 +1114,7 @@
     const el = $(id); el.hidden = false; el.style.zIndex = 1000 + stack.length;
     stack.push(id); if (reuse) history.replaceState({ sheet: id }, ''); else history.pushState({ sheet: id }, ''); // (reuse: it takes the place of the photo shown full size, beta 6.7)
     if (pvRet) pvRetSync(); // ((beta 7.65) ‹ Photo shown where it goes back from, only there)
+    if (drwRet) { if (id === 'drawing') drwRetDrop(); else drwRetSync(); } // ((beta 7.69) ‹ Drawing likewise; the Drawing opened: gone)
   }
   function closeSheet() {
     if (editorSaving && stack[stack.length - 1] === 'editor') return Promise.resolve();
@@ -1155,6 +1156,7 @@
     closeSheet();
   }));
   function onSheetClosed(id) {
+    if (drwRet) drwRetSync(); if (id === 'editor' && drwRec) drwRecClosed(); // ((beta 7.69, navigation 2) back on the map: ‹ Drawing; a record opened from the Drawing's card closed: the Drawing as it was)
     if (pvRet) pvRetClosed(id); // ((beta 7.65, photo flow) the record closed (Save, ×, Back, ‹ Photo): back to its photo; the Drawing closed by its own ×: ‹ Photo is gone
     if (id === 'tplReview') TPR = null; // (beta 7.15, Client templates) Back from the review: nothing saved
     if (id === 'drawing' && drwEd) drwEditSet(false); // beta 6.7: Back from the Drawing ends its Edit route
@@ -2039,7 +2041,7 @@
     renderSummary(projPoints());
   }
   function renderPoles() {
-    projOpened(); // v2.42.24
+    projOpened(); if (drwRet && drwRet.project !== S.project) drwRetSync(); // v2.42.24 ((beta 7.69) another project: no ‹ Drawing back to the one before)
     poleLayer.clearLayers(); pinMarkers.clear();
     if (routeMode && (isAcc() || routeProj !== S.project)) setRouteMode(false); // v2.42.4: + another project
     $('routeBtn').hidden = isAcc(); $('pinAddBtn').hidden = !S.project || isAcc(); // v2.36
@@ -2610,7 +2612,7 @@
     drwPhSoon(drwPhNow ? 0 : null); // (beta 7.8, Drawing photos) where the plan puts the photos, anew (the drawing, its points or the plan style changed) ((beta 7.21, fast edits) a record moved on the Drawing: at once)
     const go = () => { if (!drw) return; const pts = drw.items.map((it) => it.p), MS = dxfMarkSel(pts);
       const NUM = xNow(() => rhDrw(() => poleNums(projPoints(), routeModel()))), on = new Set(MS.ids.map(String)); // ((beta 7.24, RTA strategy) the plan shown's) // v2.42.18: the pole numbers (the same in the DXF and the CSV; beta 6.2: as the export numbers them, without the hidden poles)
-      drw.seq = new Map([...NUM.entries()].filter(([id]) => on.has(String(id))).map(([id, n]) => [String(id), n])); drawDrawing(); };
+      drw.seq = new Map([...NUM.entries()].filter(([id]) => on.has(String(id))).map(([id, n]) => [String(id), n])); drwCardSync(); drawDrawing(); };
     if (window.GeDxfTpl && window.GeDxfTpl.markOrder) go(); else loadScript('dxftpl.js').then(go).catch((e) => LOG.warn('draw.seq', errInfo(e)));
   }
   /* (beta 7.8, Drawing photos) The photos where the plan puts them: with the company template on the phone, the Drawing makes the plan of the
@@ -5157,7 +5159,7 @@
   function drwTbPlace() {
     const tb = $('drawTb'); if (!tb || tb.hidden || !drw || !drw.view) return; const wr = $('drawWrap').getBoundingClientRect(), cr = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1, sc = drw.view.sc;
     let y0 = Infinity, y1 = -Infinity; for (const id of drwSels()) { const m = mvById(id), i = mvIx(id); if (!m) continue; const B = drwMvBox(m, i), a = B[4] * Math.PI / 180, ey = (Math.abs(Math.sin(a)) * B[2] + Math.abs(Math.cos(a)) * B[3]) / 2, [, py] = drwPx([B[0], B[1]]), c = cr.top - wr.top + py / d; y0 = Math.min(y0, c - ey * sc / d - 6); y1 = Math.max(y1, c + ey * sc / d + 6); }
-    const place = (at) => { if (tb.classList.contains('bot') !== (at === 'bot')) tb.classList.toggle('bot', at === 'bot'); const h = tb.offsetHeight, info = $('drawInfo'), ih = info.hidden ? 0 : info.offsetHeight + 8, top = 14, bot = Math.max(top, wr.height - h - 12 - ih); return { at, y: at === 'bot' ? bot : top, h }; }; // (top 14 px: its ✕ badge on its corner, inside the plan)
+    const place = (at) => { if (tb.classList.contains('bot') !== (at === 'bot')) tb.classList.toggle('bot', at === 'bot'); const h = tb.offsetHeight, info = $('drawCard'), ih = info.hidden ? 0 : info.offsetHeight + 8, top = 14, bot = Math.max(top, wr.height - h - 12 - ih); return { at, y: at === 'bot' ? bot : top, h }; }; // (top 14 px: its ✕ badge on its corner, inside the plan)
     const pref = matchMedia('(max-width:699px)').matches ? 'bot' : 'top', held = !!(drw.mvDrag || drw.hDrag || drw.phDrag); // ((beta 7.21, editing aids) a phone: by the thumb)
     let at = held && drw.tbAt ? drw.tbAt : pref, p = place(at); const over = (q) => y1 > q.y && y0 < q.y + q.h;
     if (!held && over(p)) { const q = place(at === 'top' ? 'bot' : 'top'); if (!over(q)) p = q; else p = place(at); }
@@ -5952,7 +5954,7 @@
     const P = $('drawModeSay'), E = $('drawModeEdit'); if (!P) return; clearTimeout(drwModeSayT);
     if (t == null) { P.hidden = true; P.textContent = ''; if (E) E.classList.remove('nudge'); return; }
     if (!drw || drw.modeSaid) return; drw.modeSaid = true; P.textContent = t; P.hidden = false; if (E) { E.classList.remove('nudge'); void E.offsetWidth; E.classList.add('nudge'); }
-    { const I = [$('drawInfo'), $('drawHint')].find((x) => x && !x.hidden && x.offsetHeight); P.style.bottom = matchMedia('(max-width:699px)').matches && I ? `${I.offsetHeight + 22}px` : ''; } // (a phone: by the switch under the plan, above the information line)
+    drwCardSync(); { const I = [$('drawCard'), $('drawHint')].find((x) => x && !x.hidden && x.offsetHeight); P.style.bottom = matchMedia('(max-width:699px)').matches && I ? `${I.offsetHeight + 22}px` : ''; } // (a phone: by the switch under the plan, above the information line)
     LOG.info('draw.mode.say', {}); drwModeSayT = setTimeout(() => { P.hidden = true; if (E) E.classList.remove('nudge'); }, 2600);
   }
   /** A tap in View: a point says what it is (its record's line, as before the plan's tools; nothing of the plan selected), elsewhere a cable's run lit or the line put
@@ -6171,15 +6173,110 @@
     info.hidden = false; $('drawHint').hidden = true; drwTbRender();
     if (cefHooks.drawSync) cefHooks.drawSync(); if (splHooks.drawSync) splHooks.drawSync(); drawDrawing();
   }
+  /** A cable tapped (v2.42.26: its whole run lit), said on the information line. */
+  const drwRunOf = (n) => (drw && drw.R && drw.R.fib ? drw.R.fib.list.find((x) => x.n === n) || null : null);
+  function drwRunSay(n) {
+    drw.selRun = n; const f = drwRunOf(n), info = $('drawInfo'); if (!f) return;
+    const by = drw.R.fib.by, a = fibEnd(f, 'from', by), z = fibEnd(f, 'to', by); let len = 0; for (let k = 1; k < f.path.length; k++) { const p = by.get(f.path[k - 1]), q = by.get(f.path[k]); if (p && q) len += haversine(p, q); }
+    info.textContent = `RUN ${f.n} · ${fibCabName(f)} · ${a.ref || a.kind} → ${z.ref || z.kind} · ${fmtLen(len)} · ${f.path.length - 1} spans`; info.hidden = false; $('drawHint').hidden = true;
+  }
+  /* (beta 7.69, navigation 2) The owner: a pole tapped on the Drawing was a dead end, one long line and no way to its record nor to the map. What is
+     tapped is a small card now (#drawCard), the same in View and Edit, on a phone and a computer: its ID and kind ("CC-0012 · Concrete pole · Proposed ·
+     No. 12"), its buttons (Open record; Show on map; its CEF plan and its splicing details, where they apply), then all the line said, as before, under
+     Details (#drawInfo, still written by everything that says something there: the card follows it); Back to automatic stands with the buttons. Details
+     starts closed in View (open where it holds controls: a proposed pole's height, class, distance) and open in Edit on a computer (it says how to move the
+     item); closed in Edit on a phone, where the selection's bar stands above the card and the plan needs the room (its first line keeps to one line there). Several items, or a text being placed: the line alone. A cable:
+     Show on map (all of it) and its splicing. drwPlaceNow, drwPlaceBack: the Drawing's view and selection, given back by "‹ Drawing" on the map and
+     after the record opened over it (drwRec) is saved or closed. */
+  const drwCardFold = { view: false, edit: null }; // (edit, null: as the screen: open on a computer, closed on a phone)
+  const drwCardOpen = (info) => { const wide = window.innerWidth >= 700, ed = drw.mode === 'edit', f = drwCardFold[ed ? 'edit' : 'view']; return f == null ? wide : f || ((wide || !ed) && !!info.querySelector('button,select')); };
+  let drwCardKey = '', drwRet = null, drwRec = null; // (drwRet: the Drawing left by Show on map; drwRec: left under a record opened from its card)
+  /** What the card is of: { it, rec } a point and its record, { run } a cable, or null (the line alone). */
+  function drwCardOf() {
+    if (!drw || $('drawInfo').hidden || $('drawAddNo') || /^Nothing (in|wholly)/.test($('drawInfo').textContent)) return null;
+    if (drw.selRun != null) { const f = drwRunOf(drw.selRun); return f ? { run: f } : null; }
+    const L = drwSels(); if (L.length > 1) return null; let id = drw.sel != null ? drw.sel : drw.selPh;
+    if (id == null && L.length) { const m = mvById(L[0]); id = m && !isNote(m) ? pidOf(m) : null; }
+    const it = id != null ? drwEdById(id) : null, own = it ? String(it.p.rtaOf != null ? it.p.rtaOf : it.p.id) : '', rec = it ? points.find((x) => String(x.id) === own && x.project === drw.project) : null;
+    return rec ? { it, rec } : null;
+  }
+  const drwKindOf = (p) => { const el = elemOf(p), t = el === 'Pole' && p.poleType ? poleTypes().find((x) => x.p === String(p.poleType).toUpperCase() || x.n === p.poleType) : null;
+    return el === 'Pole' ? (t ? `${t.n} pole` : 'Pole') : el === 'Site' ? (p.siteKind === 'OLT' ? 'OLT site' : 'Tower site') : el === 'NAP' ? (p.boq || {}).napType || 'NAP' : el; };
+  function drwCardName(c) {
+    if (c.run) return `RUN ${c.run.n} · ${fibCabName(c.run)}`;
+    const p = c.it.p, n = drw.seq && drw.seq.get(String(p.id)), st = svStatusLabel(p.status), id = p.poleId || recName(p) || '', m = /^(.+?) on (.+?) · /.exec($('drawInfo').textContent);
+    if (p.rtaOf != null) return `Proposed pole beside ${c.rec.poleId || '(no ID)'}`;
+    if (drw.found === String(p.id) && m && (m[1] === p.closureId || m[1] === p.napId || m[1] === 'Closure' || m[1] === 'NAP')) return `${m[1]} on ${m[2]}${st ? ` · ${st}` : ''}${n ? ` · No. ${n}` : ''}`; // (shown from the splicing details: the closure or box on its pole)
+    return [id, drwKindOf(p), st, n ? `No. ${n}` : ''].filter(Boolean).join(' · ');
+  }
+  function drwCardSync() {
+    const K = $('drawCard'), info = $('drawInfo'); if (!K) return; const on = !!drw && !info.hidden; if (K.hidden === on) K.hidden = !on;
+    const row = $('drawCardRow'), au = info.querySelector('#drawMvAuto,#drawPhAuto'), old = [...row.querySelectorAll('#drawMvAuto,#drawPhAuto')];
+    if (!on) { drwCardKey = ''; old.forEach((b) => b.remove()); return; }
+    const c = drwCardOf(), key = c ? `${drw.mode}|${c.run ? `run:${c.run.n}` : c.it.p.id}|${drwSels().join()}` : 'plain', D = $('drawCardMore'); K.classList.toggle('plain', !c); K.classList.toggle('ed', drw.mode === 'edit');
+    if (c && au) { old.forEach((b) => b.remove()); row.append(au); au.of = info.textContent; } else old.forEach((b) => { if (!c || b.of !== info.textContent) b.remove(); }); // (Back to automatic, written on the line: in the card's row)
+    if (key !== drwCardKey) { drwCardKey = key; D.open = !c || drwCardOpen(info); K.scrollTop = 0; }
+    if (!c) return;
+    const t = drwCardName(c); if ($('drawCardT').textContent !== t) $('drawCardT').textContent = $('drawCardT').title = t;
+    $('drawCardRec').hidden = !!c.run; if (cefHooks.cardRow) cefHooks.cardRow(c); if (splHooks.cardRow) splHooks.cardRow(c);
+  }
+  $('drawCardMore').addEventListener('toggle', () => { if (drw && !$('drawTb').hidden) drwTbPlace(); }); // (the selection's bar keeps clear of the card as Details opens and closes)
+  $('drawCardMore').querySelector('summary').addEventListener('click', () => { if (drw) drwCardFold[drw.mode === 'edit' ? 'edit' : 'view'] = !$('drawCardMore').open; });
+  try { new MutationObserver(() => { drwCardSync(); if (drw && !$('drawTb').hidden) drwTbPlace(); }).observe($('drawInfo'), { attributes: true, attributeFilter: ['hidden'], childList: true, characterData: true, subtree: true }); } catch (e) { LOG.warn('draw.card', errInfo(e)); }
+  /** The Drawing as it is: where it looks, View or Edit, its labels, what is selected. */
+  function drwPlaceNow() { return { project: drw.project, view: drw.view ? { ...drw.view } : null, mode: drw.mode, labels: drw.labels, run: drw.selRun, sel: drw.sel, ph: drw.selPh, items: drwSels().slice() }; }
+  function drwPlaceBack(r) {
+    if (!r || !drw || drw.project !== r.project) return; const has = (id) => !!mvById(id), one = r.items.length === 1 && has(r.items[0]) ? r.items[0] : null;
+    if (r.mode === 'edit' && drw.mode !== 'edit') drwModeSet('edit', 'back'); if (r.labels != null && drw.labels !== r.labels) { drw.labels = r.labels; $('drawLabels').setAttribute('aria-pressed', String(drw.labels)); }
+    if (r.run != null && drwRunOf(r.run)) { drw.sel = null; drw.mvSels = []; drwRunSay(r.run); }
+    else if (r.items.length > 1 && r.items.every(has)) { drw.mvSels = r.items.slice(); drw.mvSel = r.items[r.items.length - 1]; drwSelSay(); drwTbRender(); }
+    else if (r.sel != null) { if (drwEdById(r.sel)) drwPtTap(r.sel, one); }
+    else if (r.ph != null && drwEdById(r.ph)) drwPhTap(r.ph); else if (one) drwMvTap(one);
+    drwCardSync(); drawDrawing();
+  }
+  const twoFrames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  /** Open record: the record's form over the Drawing; saved or closed (Save, ×, Back), the Drawing is as it was, drawn anew when the record changed. */
+  async function drwOpenRec(id) {
+    const rec = points.find((x) => String(x.id) === String(id)); if (!drw || !rec || stack.includes('editor')) return;
+    const r = { ...drwPlaceNow(), id: String(id), at: String(rec.updated || rec.created || '') }; LOG.info('draw.card', { go: 'record' });
+    drwRec = r; await openEditorFor(rec.id); if (!stack.includes('editor')) drwRec = null;
+  }
+  function drwRecClosed() {
+    const r = drwRec; drwRec = null; if (!r) return;
+    setTimeout(async () => {
+      if (stack[stack.length - 1] !== 'drawing' || !drw || drw.project !== r.project || drwEd) return;
+      const p = points.find((x) => String(x.id) === r.id); if (p && String(p.updated || p.created || '') === r.at) return; // (nothing saved: as it was)
+      openDrawing(true, r.view); await twoFrames(); if (stack[stack.length - 1] === 'drawing' && $('drawInfo').hidden) drwPlaceBack(r);
+    }, 0);
+  }
+  /** Show on map: the Drawing closes, the map centres on the pin (ringed, as Find does) or fits the whole cable, with "‹ Drawing" back to where the Drawing was. */
+  async function drwShowOnMap() {
+    const c = drwCardOf(); if (!c) return; const r = drwPlaceNow(), P = c.run ? c.run.path.map((id) => points.find((x) => String(x.id) === String(id))).filter((p) => p && Number.isFinite(+p.lat) && Number.isFinite(+p.lon)) : [c.rec];
+    if (!P.length || !Number.isFinite(+P[0].lat)) { toast('It has no position on the map', 3000); return; }
+    LOG.info('draw.card', { go: 'map', run: !!c.run }); await closeAll();
+    if (pvRet) { pvRet = null; pvRetSync(); } hlClear(); drwRet = r;
+    if (c.run) { if (!hlLayer) hlLayer = L.layerGroup().addTo(map); const ll = P.map((p) => [+p.lat, +p.lon]); L.polyline(ll, { color: '#ffd43b', weight: 11, opacity: 0.6, interactive: false, className: 'drwret-run' }).addTo(hlLayer); map.fitBounds(L.latLngBounds(ll), { paddingTopLeft: [48, 60], paddingBottomRight: [84, 60], maxZoom: 19, animate: false }); }
+    else { hlFrom = 'drawing'; hlQ = ''; hlId = c.rec.id; hlDraw(); map.setView([+c.rec.lat, +c.rec.lon], Math.max(map.getZoom(), 19), { animate: false }); mapPulse(+c.rec.lat, +c.rec.lon); }
+    drwRetSync();
+  }
+  /** "‹ Drawing" shown only on the map, for the project it was left in. */
+  function drwRetSync() { if (drwRet && drwRet.project !== S.project) drwRetDrop(); $('drwRetMap').hidden = !drwRet || stack.length > 0; }
+  function drwRetDrop() { if (!drwRet) return; const run = drwRet.run != null; drwRet = null; $('drwRetMap').hidden = true; if (run && hlLayer) { hlLayer.clearLayers(); if (hlId) hlDraw(); } }
+  async function drwRetGo() {
+    const r = drwRet; if (!r) return; if (r.project !== S.project || !drawOn()) { drwRetSync(); return; }
+    drwRetDrop(); hlClear(); const g = cloGate('drawing'); if (g !== true) await g; await splBoqLoad(S.project); openDrawing(false, r.view);
+    if (!stack.includes('drawing')) return; await twoFrames(); drwPlaceBack(r); splBackSync();
+  }
+  $('drwRetMap').addEventListener('click', () => guard(drwRetGo, 'Drawing not opened'));
+  $('drawCardRec').addEventListener('click', () => { const c = drwCardOf(); if (c && c.rec) guard(() => drwOpenRec(c.rec.id), 'Record not opened'); });
+  $('drawCardMap').addEventListener('click', () => guard(drwShowOnMap, 'Not shown on the map'));
   /** A tap on nothing of the plan: a cable there (7.10: its run lit and said), else the selection cleared (Select more, Shift or Ctrl: kept). */
   function drwTapNone(e, add) {
     if (add && drwSels().length) { drwSelSay(); return; }
     const cv = $('drawCanvas'), r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1, tx = (e.clientX - r.left) * d, ty = (e.clientY - r.top) * d, info = $('drawInfo');
     drw.sel = null; drw.selPh = null; drw.mvSel = null; drw.mvSels = []; drw.tbMore = false; drw.tbAll = false; drw.tbX = false; drw.selRun = null;
     let bc = null; (drw.hitL || []).forEach(({ n, lines }) => lines.forEach((Ln) => { for (let k = 1; k < Ln.length; k++) { const a = Ln[k - 1], b = Ln[k], vx = b[0] - a[0], vy = b[1] - a[1], t = Math.max(0, Math.min(1, ((tx - a[0]) * vx + (ty - a[1]) * vy) / (vx * vx + vy * vy || 1))), dd = Math.hypot(a[0] + vx * t - tx, a[1] + vy * t - ty); if (dd < 16 * d && (!bc || dd < bc.dd)) bc = { n, dd }; } }));
-    if (bc) { drw.selRun = bc.n; const f = drw.R && drw.R.fib ? drw.R.fib.list.find((x) => x.n === bc.n) : null; // v2.42.26: a cable tapped: its whole run lit
-      if (f) { const by = drw.R.fib.by, a = fibEnd(f, 'from', by), z = fibEnd(f, 'to', by); let len = 0; for (let k = 1; k < f.path.length; k++) { const p = by.get(f.path[k - 1]), q = by.get(f.path[k]); if (p && q) len += haversine(p, q); }
-        info.textContent = `RUN ${f.n} · ${fibCabName(f)} · ${a.ref || a.kind} → ${z.ref || z.kind} · ${fmtLen(len)} · ${f.path.length - 1} spans`; info.hidden = false; $('drawHint').hidden = true; } }
+    if (bc) drwRunSay(bc.n);
     if (drw.selRun == null) { info.hidden = true; $('drawHint').hidden = !!S.drawHintOff; } // (v2.42.26: a cable tapped keeps its line)
     drwTbRender(); if (cefHooks.drawSync) cefHooks.drawSync(); if (splHooks.drawSync) splHooks.drawSync(); drawDrawing();
   }
@@ -13485,6 +13582,7 @@
   }
   function applyElement() {
     const el = ed.element;
+    if (splHooks.pinRow) splHooks.pinRow(); // ((beta 7.69) and its splicing
     if (cefHooks.pinRow) cefHooks.pinRow(); // v2.44: a site pin of an As-Plan: its CEF plan
     if (cefHooks.odfRow) cefHooks.odfRow(); // (beta 7.61, D) an ODF record a site's CEF plan sets: its size, FDU ID and New / Existing read-only here
     if (!ed.acc) { // survey point
@@ -15209,7 +15307,7 @@
   document.addEventListener('keydown', (e) => { if (!pvSet || $('photoView').hidden || e.defaultPrevented || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return; e.preventDefault(); e.stopPropagation(); pvStep(e.key === 'ArrowRight' ? 1 : -1); }, true);
   $('pvMap').addEventListener('click', async (e) => {
     e.stopPropagation(); const h = pvHere(); if (!h) return; LOG.info('photo.map');
-    pvRet = { from: 'map', ...h.back }; hlFrom = 'photo'; hlQ = h.s.q || '';
+    drwRetDrop(); pvRet = { from: 'map', ...h.back }; hlFrom = 'photo'; hlQ = h.s.q || '';
     await closeAll(); hlId = h.p.id; hlDraw(); map.setView([h.p.lat, h.p.lon], Math.max(map.getZoom(), 19)); pvRetSync();
   });
   $('pvDraw').addEventListener('click', async (e) => {
@@ -29638,7 +29736,7 @@
     if (hlFrom === 'find') { $('findQ').value = hlQ; renderFind(); openSheet('find'); }
     else { $('listSearch').value = hlQ; renderList(); openSheet('list'); }
   });
-  $('hlX').addEventListener('click', hlClear);
+  $('hlX').addEventListener('click', () => { hlClear(); drwRetDrop(); });
 
   /* ================= v2.42.27: on a computer: keys move the map, Esc closes the pole form ================= */
   // Arrow keys or W A S D move the map a quarter of the screen (with Shift, half); E or + zooms in, Q or − out. The main map when no
@@ -30579,10 +30677,14 @@
   }
   function drawCefSync() {
     const on = drawCefOn(), old = $('drawCefGo'); if (old) old.remove(); if (!on) { $('drawCefMenu').hidden = true; return; }
-    const row = drw.sel != null ? drawCefSites().find((x) => String(x.p.id) === String(drw.sel)) : null, info = $('drawInfo'); if (!row || info.hidden) return;
-    const b = document.createElement('button'); b.type = 'button'; b.id = 'drawCefGo'; b.className = 'btn small primary'; b.textContent = row.plan ? 'Open its CEF plan' : 'Add its CEF plan'; b.dataset.pin = String(row.p.id);
-    b.addEventListener('click', () => drawCefGo(row.p.id)); info.appendChild(b);
+    drwCardSync();
   }
+  /** The card of a tower site: Open (or Add) its CEF plan. */
+  cefHooks.cardRow = (c) => {
+    const old = $('drawCefGo'); if (old) old.remove(); const row = c.rec && drawCefOn() ? drawCefSites().find((x) => String(x.p.id) === String(c.rec.id)) : null; if (!row) return;
+    const b = document.createElement('button'); b.type = 'button'; b.id = 'drawCefGo'; b.className = 'btn small'; b.textContent = row.plan ? 'Open its CEF plan' : 'Add its CEF plan'; b.dataset.pin = String(row.p.id);
+    b.addEventListener('click', () => drawCefGo(row.p.id)); $('drawCardRow').appendChild(b);
+  };
   cefHooks.drawSync = () => { try { drawCefSync(); } catch (e) { /* the drawing works without it */ } };
   $('drawCanvas').addEventListener('pointerdown', () => { if (!$('drawCefMenu').hidden) drawCefMenu(false); });
   $('drawMap').addEventListener('click', () => { if (!$('drawCefMenu').hidden) drawCefMenu(false); });
@@ -31636,12 +31738,30 @@
   function splDrawSync() {
     pfTabs(); const on = splDrawOn(), old = $('drawSplGo'); if (old) old.remove();
     if (on) splDots();
-    if (!on || drw.sel == null || $('drawInfo').hidden) return;
-    const it = drw.items.find((x) => String(x.p.id) === String(drw.sel)); if (!it || !splPin(it)) return;
-    const b = document.createElement('button'); b.type = 'button'; b.id = 'drawSplGo'; b.className = 'btn small'; b.textContent = 'Splicing details ›';
-    const focus = String(it.on && it.el !== 'Site' ? it.on.p.id : it.p.id); // (a closure or NAP pin: the pole it stands on)
-    b.addEventListener('click', () => guard(() => spliceOpen(drw.project, { focus }), 'Splicing details not opened')); $('drawInfo').appendChild(b);
+    drwCardSync();
   }
+  /** The card of what the splicing details show (a site, an ODF, a closure, a dummy NAP, a pole with one; (beta 7.69) a cable): Splicing details ›. */
+  splHooks.cardRow = (c) => {
+    const old = $('drawSplGo'); if (old) old.remove(); if (!splDrawOn()) return; const it = c.it; if (c.run ? !(c.run.path.length > 1) : !splPin(it)) return;
+    const b = document.createElement('button'); b.type = 'button'; b.id = 'drawSplGo'; b.className = 'btn small'; b.textContent = 'Splicing details ›';
+    const focus = c.run ? `cab:${fidOf(c.run)}` : String(it.on && it.el !== 'Site' ? it.on.p.id : it.p.id); // (a closure or NAP pin: the pole it stands on)
+    b.addEventListener('click', () => guard(() => spliceOpen(drw.project, { focus }), 'Splicing details not opened')); $('drawCardRow').appendChild(b);
+  };
+  /** (beta 7.69, navigation 2) A record the splicing details show (splPin's rule), of an As-Plan or As-Built with cables: Splicing details › in its form opens them
+      on it, and their back comes to the record again. */
+  splHooks.pinRow = () => {
+    const box = $('splPinBox'); if (!box) return; const p = ed && !ed.acc && ed.mode === 'edit' ? points.find((x) => x.id === ed.id) : null;
+    box.hidden = !(p && !isAcc(p.project) && BOQ_PURPOSES.includes(svPurpose(p.project)) && splCables(p.project) && splPin({ p, el: elemOf(p) }));
+  };
+  /** The pole a closure's or NAP's pin stands on, as the Drawing has it (openDrawing0): the splicing names them by it. */
+  const splPoleOf = (p) => { if (!['Closure', 'NAP'].includes(elemOf(p))) return String(p.id); const R = routeModel(), on = new Set(R.spans.flatMap((s) => [s.ia, s.ib])); let b = null, bd = 30;
+    projPoints().forEach((q) => { if (elemOf(q) !== 'Pole' || !on.has(q.id)) return; const d = haversine(p, q); if (d < bd) { bd = d; b = q; } }); return String((b || p).id); };
+  $('splPinBtn').addEventListener('click', () => guard(async () => {
+    if (!ed || ed.mode !== 'edit') return; const id = ed.id, p = points.find((x) => x.id === id); if (!p) return;
+    if (edDirty()) { toast('Save the changes of this record first, then open its splicing details', 5000); return; }
+    const name = p.project; if (!splCan(name)) return; const keep = drwRec; LOG.info('plan.link', { to: 'splice', from: 'record' }); drwRec = null; ed.closeOK = true; await planShut();
+    await spliceOpen(name, { focus: splPoleOf(p), from: { k: 'editor', label: 'Record', run: async () => { if (!points.some((x) => x.id === id)) return; drwRec = keep; await openEditorFor(id); if (!stack.includes('editor')) drwRec = null; } } });
+  }, 'Splicing details not opened'));
   splHooks.drawSync = () => { try { splDrawSync(); } catch (e) { /* the drawing works without it */ } };
   /** The splicing details' state (the Drawing's dot, the One PDF): '' no cables, 'none' not made yet, 'open' questions left, 'fix' a size or
       fibers to fix, 'ok' ready. Worked out as the page works it out (the engine in this window), kept until the answers, route or records change. */

@@ -434,7 +434,7 @@
   var NAV = null, OWN = null;
   function drawNav(n) {
     if (!n) return; NAV = n; var d = $('doneBtn'), l = String((n.from || {}).label || 'Back'), T = $('planTabs');
-    d.querySelector('.lbl').textContent = l; var say = l === 'Back' ? 'Back' : 'Back to ' + (/^(cef|drawing|map)$/.test(n.from.k) ? 'the ' : '') + l; d.setAttribute('aria-label', say); d.title = say + ' (your work is kept)';
+    d.querySelector('.lbl').textContent = l; var say = l === 'Back' ? 'Back' : 'Back to ' + (/^(cef|drawing|map|editor)$/.test(n.from.k) ? 'the ' : '') + l; d.setAttribute('aria-label', say); d.title = say + ' (your work is kept)';
     T.hidden = !n.tabs; document.querySelector('.hdr').classList.toggle('nav', !!n.tabs); if (!n.tabs) return;
     T.innerHTML = n.tabs.map(function (t) { var o = t.t === n.cur && OWN ? OWN : t, w = t.label + (o.say ? ': ' + o.say : ''); return '<button type="button" role="tab" data-ptab="' + C.esc(t.t) + '" aria-selected="' + (t.t === n.cur) + '" aria-label="' + C.esc(w) + '" title="' + C.esc(w) + '"><span>' + C.esc(t.label) + '</span>' + (t.t === 'plan' ? '' : '<i class="pdot' + (o.st ? ' ' + o.st : '') + '"></i>') + '</button>'; }).join('');
   }
@@ -445,6 +445,7 @@
      where a cable leaves the map */
   function focusOn(f0) {
     f0 = String(f0 || ''); if (!f0 || !ST.ctx) return; var B0 = ST.ctx.B, f = f0;
+    if (/^cab:/.test(f0)) { if (C.piecesOf(f0.slice(4)).length) P().openPanel(f0); return; } /* ((beta 7.69) a cable tapped on the Drawing) */
     if (!B0.ptBy[f]) f = (ST.P.folded || {})[f] || '';
     if (!f) { var oe = (B0.offEnds || []).filter(function (e) { return e.odf === f0 || e.pole === f0; })[0]; if (oe) f = oe.id; }
     var t = f ? C.ptType(f) : ''; if (t !== 'closure' && t !== 'dnap' && t !== 'site' && t !== 'meet') return;
