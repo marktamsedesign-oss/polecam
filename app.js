@@ -1216,6 +1216,7 @@
     if (id === 'tplReview') TPR = null; // (beta 7.15, Client templates) Back from the review: nothing saved
     if (id === 'drawing' && drwEd) drwEditSet(false); // beta 6.7: Back from the Drawing ends its Edit route
     if (id === 'drawing') { drwPhStop(); drwThumbsFree(); rhViewOut(); } // ((beta 7.26, RTA plans editable) the Drawing on another plan: the project's own Drawing edits again) // (beta 7.8, Drawing photos) where the plan puts the photos: no longer worked out ((beta 7.9, Drawing preview) the photos' pictures let go)
+    if (id === 'drawing' && arPick && arPick.surf === 'drawing') arEnd(); // ((beta 7.72, ODN) an area's corners were being tapped there)
     if (id === 'drawing' && jnPick && jnPick.surf === 'drawing') jnPickEnd(); // beta 6.9: its poles were being tapped there
     if (id === 'editor' && drwEd) drwEdSoon(); // beta 6.7: a tower placed on the Drawing: its record saved (or not)
     if (id === 'editor') { document.body.classList.remove('edopen'); if (typeof ppxRefresh === 'function') ppxRefresh(); } // beta 4.1
@@ -2096,7 +2097,7 @@
     renderSummary(projPoints());
   }
   function renderPoles() {
-    odnKick(); projOpened(); if (drwRet && drwRet.project !== S.project) drwRetSync(); // v2.42.24 ((beta 7.69) another project: no ‹ Drawing back to the one before)
+    odnKick(); arDraw(); projOpened(); if (drwRet && drwRet.project !== S.project) drwRetSync(); // v2.42.24 ((beta 7.69) another project: no ‹ Drawing back to the one before)
     poleLayer.clearLayers(); pinMarkers.clear();
     if (routeMode && (isAcc() || routeProj !== S.project)) setRouteMode(false); // v2.42.4: + another project
     $('routeBtn').hidden = isAcc(); $('pinAddBtn').hidden = !S.project || isAcc(); // v2.36
@@ -2111,7 +2112,7 @@
         ? L.marker([p.lat, p.lon], { keyboard: false, icon: L.divIcon({ className: 'svpin-wrap', html: `<span class="svpin${sel ? ' sel' : ''}${p.status === 'Proposed' || p.status === 'New' ? ' new' : ''}" style="--c:${pinCol(p) || SV_COLORS[el]}">${SV_SHORT[el]}</span>`, iconSize: [30, 24], iconAnchor: [15, 12] }) })
         : L.circleMarker([p.lat, p.lon], pinLook(p, sel)); // (v2.42.19: its look in pinLook)
       m._tipO = { permanent: true, direction: 'right', offset: [sy ? 16 : !acc && el !== 'Pole' ? 14 : 8, 0], className: 'pole-label' }; m._tipP = p; // v2.42.26: its label bound near the screen only (labelCull)
-      m.on('click', () => { if (XC) { if (XC.step === 'draw' && !m.options.bubblingMouseEvents) xcTap(m.getLatLng()); return; } /* (stage 11, existing cable) drawing one: a pin tapped is a place on it (a round pin's tap reaches the map's) */ if (!routeMode && jnPick && jnPick.surf === 'map') { jnPickTap(p.id); return; } /* beta 6.9: a pull-off's or cross-over's pole */ if (!routeMode && tmHooks.pinTap && tmHooks.pinTap(p.id)) return; /* v2.43 beta 3: the fix list */ if (hlId && hlId !== p.id && !routeMode) hlClear(); /* v2.42.27: the ring goes when another pole is tapped */ return routeMode ? (Date.now() - rtGestAt < 700 ? null : rtTapAny(p.id)) : visitMode() ? openVisit(p.id) : openEditorFor(p.id); }); // (v2.42.21: a tap the drawing gesture took)
+      m.on('click', () => { if (arPick) { if (!m.options.bubblingMouseEvents && arPick.surf === 'map') arTap(m.getLatLng()); return; } /* ((beta 7.72, ODN) an area's corners: a pin tapped is a place) */ if (XC) { if (XC.step === 'draw' && !m.options.bubblingMouseEvents) xcTap(m.getLatLng()); return; } /* (stage 11, existing cable) drawing one: a pin tapped is a place on it (a round pin's tap reaches the map's) */ if (!routeMode && jnPick && jnPick.surf === 'map') { jnPickTap(p.id); return; } /* beta 6.9: a pull-off's or cross-over's pole */ if (!routeMode && tmHooks.pinTap && tmHooks.pinTap(p.id)) return; /* v2.43 beta 3: the fix list */ if (hlId && hlId !== p.id && !routeMode) hlClear(); /* v2.42.27: the ring goes when another pole is tapped */ return routeMode ? (Date.now() - rtGestAt < 700 ? null : rtTapAny(p.id)) : visitMode() ? openVisit(p.id) : openEditorFor(p.id); }); // (v2.42.21: a tap the drawing gesture took)
       m.addTo(poleLayer); pinMarkers.set(p.id, m);
     }
     pinShownSel = routeMode ? routeSel : null;
@@ -4213,7 +4214,7 @@
   const drwEmptyAt = (e) => !drwCands(e).some((c) => c.id || c.photo || (c.pt && c.near));
   /** A box can be drawn by this press: Edit, the plan shown with its labels, nothing being added; a mouse's left button, else Box on (More › Box); a command
    *  waiting: only while it asks what to select. */
-  const drwBoxCan = (e, held) => !!drw && drwEditing() && !drwEd && !jnPick && !drw.add && drwPlanOn() && drw.labels !== false && !!window.GeBox
+  const drwBoxCan = (e, held) => !!drw && drwEditing() && !drwEd && !jnPick && !arPick && !drw.add && drwPlanOn() && drw.labels !== false && !!window.GeBox
     && (e.pointerType === 'mouse' ? e.button === 0 : !!drw.boxOn || !!held) && (!drwCmdWants() || drwCmdSelWaits()); // (held: a finger held still: a long press)
   /** A command asks what to select ("Select objects:"). */
   const drwCmdSelWaits = () => { const s = drwCmd && drwCmd.wants() ? drwCmd.state() : null; return !!(s && s.kind === 'select'); };
@@ -4514,7 +4515,7 @@
   const drwWholeSnap = (M) => Object.fromEntries([...DRW_ALL.filter((k) => !SNAP_KEYS.includes(k) && k !== 'planGrid'), 'lookSaid', 'fromPlan'].map((k) => [k, M[k] === undefined ? null : JSON.parse(JSON.stringify(M[k]))]));
   function drwUndoPush(what, recs, more) {
     if (!drw) return; drwLockTake(); const M = pmeta(drw.project); // ((beta 7.21, fast edits) every edit: the places of the plan shown kept first, when none are)
-    drwUndoStack.push({ project: drw.project, what, pins: drwPinsSnap(M), ...(recs ? { recs } : {}), ...(more && more.ph && more.ph.length ? { ph: more.ph } : {}), ...(more && more.route ? { route: more.route } : {}), ...(more && 'lk' in more ? { lk: more.lk } : {}) }); // ((beta 7.21, fast edits) lk: the places kept before (Re-arrange automatically))
+    drwUndoStack.push({ project: drw.project, what, pins: drwPinsSnap(M), ...(recs ? { recs } : {}), ...(more && more.ph && more.ph.length ? { ph: more.ph } : {}), ...(more && more.route ? { route: more.route } : {}), ...(more && 'lk' in more ? { lk: more.lk } : {}), ...(more && more.ar ? { ar: more.ar } : {}) }); // ((beta 7.21, fast edits) lk: the places kept before (Re-arrange automatically))
     if (drwUndoStack.length > 60) drwUndoStack.shift();
     for (let k = drwRedoStack.length - 1; k >= 0; k--) if (drwRedoStack[k].project === drw.project) drwRedoStack.splice(k, 1); // ((beta 7.12) a new change: nothing to redo)
   }
@@ -4529,6 +4530,7 @@
     if (U.route) o.route = routeSnap();
     if (U.roads) { const K = await rkGet(proj).catch(() => null); o.roads = K ? K.parts.slice() : []; } // ((beta 7.14, Roads again) the roads kept now, for the way back)
     if ('lk' in U) o.lk = planLockNow(proj) || null; // ((beta 7.21, fast edits) the places kept now, for the way back)
+    if (U.ar) o.ar = arList(proj); // ((beta 7.72, ODN) the areas as they are now)
     if (U.whole) { lookSync(); o.whole = drwWholeSnap(pmeta(proj)); } // ((beta 7.70)
     return o;
   }
@@ -4542,6 +4544,7 @@
     if (U.whole) { for (const [k, v] of Object.entries(U.whole)) if (v == null) delete m[k]; else m[k] = v; // ((beta 7.70) the As-Plan's drawing taken: the rest of the Drawing as it was, its Plan style in use with it
       if (S.lookOn === proj) { if (m.look) lookPut(m.look); else { lookPut(S.lookMine); delete S.lookMine; delete S.lookOn; } } }
     S.meta = S.meta || {}; S.meta[proj] = m; persist();
+    if (U.ar) { const o = { ...(pmeta(proj).odn || {}), areas: U.ar }; if (!U.ar.length) delete o.areas; S.meta[proj] = { ...pmeta(proj), odn: o }; persist(); const t = arStk[arStk.length - 1]; if (t && t.list === U.ar) arStk.pop(); arDraw(); if (!(U.recs && U.recs.length) && !U.route) return true; } // ((beta 7.72, ODN) an area drawn, changed or deleted)
     if (!(U.recs && U.recs.length) && !U.route) return false;
     for (const x of U.ph || []) await dbPut('photos', x).catch(() => {});
     const now = new Date().toISOString(); let del = false;
@@ -6271,7 +6274,7 @@
     if (key !== drwCardKey) { drwCardKey = key; D.open = !c || drwCardOpen(info); K.scrollTop = 0; }
     if (!c) return;
     const t = drwCardName(c); if ($('drawCardT').textContent !== t) $('drawCardT').textContent = $('drawCardT').title = t;
-    $('drawCardRec').hidden = !!c.run; const nPh = c.run ? 0 : drwPhotosOf(c.rec).length; $('drawCardPh').hidden = !nPh; $('drawCardPh').textContent = nPh > 1 ? `Photos (${nPh})` : 'Photo'; if (cefHooks.cardRow) cefHooks.cardRow(c); if (splHooks.cardRow) splHooks.cardRow(c); boxCardRow(c);
+    $('drawCardRec').hidden = !!c.run; const nPh = c.run ? 0 : drwPhotosOf(c.rec).length; $('drawCardPh').hidden = !nPh; $('drawCardPh').textContent = nPh > 1 ? `Photos (${nPh})` : 'Photo'; if (cefHooks.cardRow) cefHooks.cardRow(c); arCardRow(c.run ? null : c); if (splHooks.cardRow) splHooks.cardRow(c); boxCardRow(c);
     // ((beta 7.70) a phone in Edit: one row whatever is in it (the plan stays in view): where the buttons do not fit, their short words (data-s))
     K.classList.remove('tight'); if (drw.mode === 'edit' && matchMedia('(max-width:699px)').matches) { const B = [...row.children].filter((b) => b.offsetWidth); if (B.length > 1 && B[B.length - 1].offsetTop > B[0].offsetTop + 4) { row.querySelectorAll('#drawMvAuto,#drawPhAuto').forEach((b) => { b.dataset.s = 'Automatic'; }); K.classList.add('tight'); } }
   }
@@ -6342,7 +6345,7 @@
   $('drawCardPh').addEventListener('click', () => { const c = drwCardOf(); if (c && c.rec) guard(() => drwPhotoOpen(String(c.it.p.id)), 'Photo not opened'); }); // ((beta 7.70)
   /** The photo under a tap on the plan, when it is what a tap there takes first: its point's id, a photo note's, or ''. */
   function drwPhUnder(e) {
-    if (!drw || drw.tbMore || jnPick) return ''; const c = drwCands(e)[0]; if (!c) return ''; if (c.photo) return c.photo; const m = c.id ? mvById(c.id) : null, n = m && isNote(m) ? noteNow(m) : null; return n && n.kind === 'photo' && n.photo && n.photo.pid ? String(c.id) : '';
+    if (!drw || drw.tbMore || jnPick || arPick) return ''; const c = drwCands(e)[0]; if (!c) return ''; if (c.photo) return c.photo; const m = c.id ? mvById(c.id) : null, n = m && isNote(m) ? noteNow(m) : null; return n && n.kind === 'photo' && n.photo && n.photo.pid ? String(c.id) : '';
   }
   /** A double-click or a double-tap on a photo of the plan: that photo full size (in Edit: it selected under it). */
   function drwDblPhoto(e) {
@@ -6593,6 +6596,7 @@
     if (drw.phDrag) { const it = drwEdById(drw.phDrag.id), A = it && drwPhOf(it); if (A) drwPhFrame(g, d, it, A, []); } // (beta 7.8, Drawing photos) a photo being dragged: over everything
     drwNorthScale(g, d, cv, v);
     if (drwEd) drwEdPaint(g, d); // beta 6.7: Edit route: the line being drawn, the handles, what is dragged
+    arPaintDrw(g, d); // ((beta 7.72, ODN) the areas, where the plan is not shown, and the one being drawn)
     if (jnPick) jnPaintDrw(g, d); // beta 6.9: a pull-off's or cross-over's poles being tapped
     drwPulsePaint(g, d); // ((stage 40, item 156) what Show found, pulsing over it)
   }
@@ -6786,18 +6790,20 @@
   (() => { // pan, pinch, wheel and tap on the drawing
     const cv = $('drawCanvas'), d = () => window.devicePixelRatio || 1;
     let ctxHere = false; // ((beta 7.13, Drawing fixes) this press opened the right-click menu (a Mac's Ctrl + click too): its release is not a tap)
+    let arD = -1; const arAt = (e) => { const r = $('drawCanvas').getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }; // ((beta 7.72, ODN) an area's corner held: its number)
     let last = null, moved = 0, pinch = null, phD = null, mvD = null, hD = null, add = false, bx = null, lpT = 0, sp = false; // ((stage 32, item 91) bx: a selection box being drawn; lpT: a finger held still (a long press: then a box); sp: Space held: this press pans) (beta 7.8, Drawing photos) phD: a photo frame pressed (outside Edit route), dragged rather than the drawing ((beta 7.10, Drawing labels) mvD: a label, number or pole's details, the same) ((beta 7.11, Drawing tools) hD: a handle of the item selected (its turn, its arrow's tip); add: Shift or Ctrl held, a tap adds to the selection)
     cv.addEventListener('pointerdown', (e) => { if (!drw) return; drwNudgeEnd(); if (drw.tbX) { drw.tbX = false; drwTbRender(); } ctxHere = false; // ((beta 7.21, editing aids) a burst of nudges kept; More put away
       $('drawMapMenu').hidden = true; $('drawMap').setAttribute('aria-expanded', 'false'); drwTbPal(false); if (drw.icoPop) { drwIcoPop(null); drwIcoRender(); } drwChgOpen(false); drw.lastPtr = e.pointerType; cv.setPointerCapture(e.pointerId); drw.ptrs.set(e.pointerId, [e.clientX, e.clientY]); last = [e.clientX, e.clientY]; moved = 0; // ((beta 7.12, Drawing edit) the row's tray put away; a mouse or a finger: for a double-click)
       clearTimeout(lpT); lpT = 0; sp = drw.ptrs.size === 1 && !!drwSpace && e.pointerType === 'mouse' && e.button === 0; if (sp) { drwSpace.used = true; cv.style.cursor = 'grabbing'; } // ((stage 32) Space + the left button: the plan pans
-      if (drw.ptrs.size === 1) { const ok = !sp && !drwEd && !jnPick && !drw.add && !drwCmdWants() && drwEditing() && (e.pointerType !== 'mouse' || e.button === 0); add = !!(e.shiftKey || e.ctrlKey || e.metaKey); phD = null; mvD = null; hD = null; // ((beta 7.12) adding a text or a photo: nothing is taken, a tap places it, a drag pans) ((beta 7.14, View / Edit) View: nothing is taken, a drag pans) ((beta 7.22, command line) a command waiting (drwCmdWants): nothing taken, a tap is its answer, a drag pans)
+      if (drw.ptrs.size === 1) { const ok = !sp && !drwEd && !jnPick && !arPick && !drw.add && !drwCmdWants() && drwEditing() && (e.pointerType !== 'mouse' || e.button === 0); add = !!(e.shiftKey || e.ctrlKey || e.metaKey); phD = null; mvD = null; hD = null; // ((beta 7.12) adding a text or a photo: nothing is taken, a tap places it, a drag pans) ((beta 7.14, View / Edit) View: nothing is taken, a drag pans) ((beta 7.22, command line) a command waiting (drwCmdWants): nothing taken, a tap is its answer, a drag pans)
         const Hd = ok && drwPlanOn() ? drwHandleAt(e) : null; if (Hd) hD = drwHandleGrab(Hd, e); // ((beta 7.11, Drawing tools) a handle first)
         else if (ok) { const g = drwGrabAt(e); if (g && g.photo) phD = { id: g.photo, x0: e.clientX, y0: e.clientY }; else if (g && g.id) mvD = { id: g.id, x0: e.clientX, y0: e.clientY }; } // ((beta 7.11) a selected item under the finger first; a pole or a site only when selected)
+        arD = arPick && arPick.surf === 'drawing' && !sp && (e.pointerType !== 'mouse' || e.button === 0) ? arHit(arAt(e)) : -1; // ((beta 7.72, ODN) an area's corner under the finger: dragged)
         bx = null; if (!hD && !sp && drwBoxCan(e)) { const SL = drwSels(), onSel = (mvD && SL.includes(mvD.id)) || (phD && SL.includes(`ph:${phD.id}`)), cmd = drwCmdSelWaits(); // ((stage 32, item 91) a box: a mouse on the empty plan; Box on: anywhere but on what is selected (that moves it all)
           if (cmd ? (drw.boxOn || drwEmptyAt(e)) : drw.boxOn ? !onSel : !mvD && !phD && drwEmptyAt(e)) { mvD = null; phD = null; bx = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, add: add || !!drw.tbMore, shift: !!e.shiftKey, cmd }; } }
         if (!bx && !hD && !sp && e.pointerType !== 'mouse' && drwBoxCan(e, true)) { const SL = drwSels(), onSel = (mvD && SL.includes(mvD.id)) || (phD && SL.includes(`ph:${phD.id}`)), x0 = e.clientX, y0 = e.clientY, cmd = drwCmdSelWaits(); // ((stage 32) a finger held still, then a drag: a box (not on what is selected: that drag moves it all)
           if (!onSel) lpT = setTimeout(() => { lpT = 0; if (!drw || drw.ptrs.size !== 1 || moved >= 8 || bx) return; mvD = null; phD = null; drw.mvDrag = null; drw.phDrag = null; bx = { x0, y0, x1: x0, y1: y0, add: !!drw.tbMore, shift: false, cmd, lp: true }; try { if (navigator.vibrate) navigator.vibrate(12); } catch (x) { /* */ } LOG.info('draw.box.hold', {}); }, DRW_LP); } }
-      if (drw.ptrs.size === 2) { clearTimeout(lpT); lpT = 0; if (bx) { bx = null; drwBoxDrop(); } if (phD) { phD = null; drw.phDrag = null; } if (mvD) { mvD = null; if (drw.mvDrag) { drw.mvDrag = null; drawDrawing(); } } if (hD) { hD = null; if (drw.hDrag) { drw.hDrag = null; drawDrawing(); } } const [a, b] = [...drw.ptrs.values()]; pinch = { dist: Math.hypot(a[0] - b[0], a[1] - b[1]), sc: drw.view.sc };
+      if (drw.ptrs.size === 2) { if (arD >= 0) { if (arPick && arPick.g >= 0) { arPick.g = -1; arBack(); } arD = -1; } clearTimeout(lpT); lpT = 0; if (bx) { bx = null; drwBoxDrop(); } if (phD) { phD = null; drw.phDrag = null; } if (mvD) { mvD = null; if (drw.mvDrag) { drw.mvDrag = null; drawDrawing(); } } if (hD) { hD = null; if (drw.hDrag) { drw.hDrag = null; drawDrawing(); } } const [a, b] = [...drw.ptrs.values()]; pinch = { dist: Math.hypot(a[0] - b[0], a[1] - b[1]), sc: drw.view.sc };
         if (drwEd) { const r = cv.getBoundingClientRect(), m = [(a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top]; pinch.m = m; pinch.w = [drw.view.cx + (m[0] * d() - cv.width / 2) / drw.view.sc, drw.view.cy - (m[1] * d() - cv.height / 2) / drw.view.sc]; } } }); // (beta 6.7, Edit route: two fingers move and zoom it, about their middle)
     cv.addEventListener('pointermove', (e) => {
       if (drw && !drw.ptrs.size && e.pointerType === 'mouse') drwHover(e); // ((beta 7.21, editing aids) the pointer says what a press there does)
@@ -6808,6 +6814,7 @@
       const dx = e.clientX - last[0], dy = e.clientY - last[1]; last = [e.clientX, e.clientY]; moved += Math.abs(dx) + Math.abs(dy);
       if (ctxHere && moved >= 8) drwCtxClose(); // ((beta 7.13, Drawing fixes) the right button dragged on: the plan panned, its menu put away)
       if (lpT && moved >= 8) { clearTimeout(lpT); lpT = 0; } // ((stage 32) moved before the long press: a pan or a drag, as before
+      if (arD >= 0 && arPick) { if (moved >= 8) arMove(arD, RT_DRW.ll(arAt(e))); return; }
       if (bx) { if (bx.dead) return; bx.x1 = e.clientX; bx.y1 = e.clientY; if (moved >= 8 || drw.box === bx) { drw.box = bx; window.GeBox.show(document, bx.x0, bx.y0, bx.x1, bx.y1); } return; } // ((stage 32, item 91) the box follows the pointer; the plan stays
       if (hD) { if (moved >= 8) { drwHandleMove(hD, e); drawDrawing(); } return; } // ((beta 7.11, Drawing tools) turned by the finger, or its arrow's tip slid along its span; the drawing stays)
       if (phD) { if (moved >= 8) { let dx = (e.clientX - phD.x0) * d(), dy = (e.clientY - phD.y0) * d(), lines = null; // (beta 7.8, Drawing photos) the photo follows the finger; the drawing stays
@@ -6825,6 +6832,7 @@
     });
     const up = (e) => {
       if (!drw) return; drw.ptrs.delete(e.pointerId); if (drw.ptrs.size < 2) pinch = null; clearTimeout(lpT); lpT = 0; if (sp && !drw.ptrs.size) { sp = false; $('drawCanvas').style.cursor = drwSpace ? 'grab' : ''; if (moved < 8) { drawDrawing(); return; } } // ((stage 32) Space + a click: nothing taken
+      if (arD >= 0 && arPick && moved >= 8) { const i = arD; arD = -1; arMove(i, RT_DRW.ll(arAt(e)), true); return; }
       if (bx) { const B = bx; bx = null; const shown = drw.box === B; if (shown) { drw.box = null; window.GeBox.hide(document); } // ((stage 32, item 91) the box let go: what it takes; only a tap: a tap, as before
         if (B.dead) { drawDrawing(); return; } if (shown && e.type === 'pointerup') { B.x1 = e.clientX; B.y1 = e.clientY; B.shift = B.shift || !!e.shiftKey; drwBoxEnd(B); return; } if (shown) { drawDrawing(); return; } }
       if ((ctxHere || (e.pointerType === 'mouse' && e.button === 2)) && moved < 8) { ctxHere = false; hD = null; phD = null; mvD = null; drw.hDrag = null; drw.phDrag = null; drw.mvDrag = null; drawDrawing(); return; } // ((beta 7.13, Drawing fixes) a right-click: its menu (contextmenu below), not a tap
@@ -6835,6 +6843,7 @@
         if (e.type === 'pointerup' && moved >= 8 && G) drwMvDrop(D.id, G.dx, G.dy, G); else if (e.type === 'pointerup' && moved < 8) drwTapAt(e, add); else drawDrawing(); return; }
       if (moved < 8 && e.type === 'pointerup' && !drwEd) { // a tap: the nearest point (beta 6.7: in Edit route, Route's tap)
         if (drwCmdWants()) { drwCmd.tap(drwEN(e), e); return; } // ((beta 7.22, command line) a point, or what is under it, for the command waiting
+        if (arPick && arPick.surf === 'drawing') { arD = -1; arTap(RT_DRW.ll(arAt(e))); return; } // ((beta 7.72, ODN) an area's corner)
         if (drw.add) { drwAddAt(e); return; } // ((beta 7.12, Drawing edit) a text or a photo added where the plan is tapped)
         if (jnPick && jnPick.surf === 'drawing') { const r = cv.getBoundingClientRect(), tx = (e.clientX - r.left) * d(), ty = (e.clientY - r.top) * d(); let best = null; drw.items.forEach((it) => { const [px, py] = drwPx(drwAt(it)), dd = Math.hypot(px - tx, py - ty); if (dd < 24 * d() && (!best || dd < best.dd)) best = { it, dd }; }); if (best) jnPickTap(best.it.p.id); return; } // beta 6.9: a pull-off's or cross-over's pole
         drwTapAt(e, add); // ((beta 7.11, Drawing tools) a point, a photo, an item (tapped again on the same spot: the next under it), a cable, or nothing: the selection cleared)
@@ -6849,7 +6858,7 @@
     cv.addEventListener('contextmenu', (e) => { // ((beta 7.13, Drawing fixes) a right-click on the plan (a computer): the menu of what is under the pointer, never the browser's
       if (!drw || drwEd) return; const pt = e.pointerType || drw.lastPtr; if (pt && pt !== 'mouse') return; // (✎ Edit route: its own (a right-click undoes); a phone's long press: as before)
       e.preventDefault(); drwCtxClose(); ctxHere = true;
-      if (moved >= 8 || drw.add || jnPick || !drwPlanOn() || drw.labels === false || !drw.view) return; // (the right button dragged: the plan panned; adding a text or a photo; a pull-off's poles; no plan shown)
+      if (moved >= 8 || drw.add || jnPick || arPick || !drwPlanOn() || drw.labels === false || !drw.view) return; // (the right button dragged: the plan panned; adding a text or a photo; a pull-off's poles; no plan shown)
       const C = drwCands(e), S0 = new Set(drwSels());
       if (!drwEditing()) { drwCtxView(e.clientX, e.clientY, C.length ? { clientX: e.clientX, clientY: e.clientY } : null); return; } // ((beta 7.14, View / Edit) View: Edit this (Edit on, it selected), or Edit)
       if (!C.length) { drwCtxOpen(e.clientX, e.clientY, { clientX: e.clientX, clientY: e.clientY }); return; } // (the empty plan: Add text here)
@@ -8120,7 +8129,7 @@
     const info = refInfo(); if (!info) { toast('Load a reference KMZ first'); return; }
     const geo = await refGeoFor(S.project); if (!geo) { toast(`The reference KMZ is not on this ${DEV}: load it again`, 5000); return; }
     RP.items = refItems(geo); RP.open = new Set(); RP.find = ''; RP.kind = ''; $('rpFind').value = '';
-    refMenuOpen(false); renderRefPick(); openSheet('refPick');
+    refMenuOpen(false); renderRefPick(); $('rpTake').hidden = !isOdn() || !geo.polys.length; openSheet('refPick');
   }
   /** a change of the picks: every picked key now, one changed (on: picked) */
   function refPickChange(fn) {
@@ -8128,6 +8137,7 @@
     refPickSet(S.project, items, keys); renderRefPick(); drawRef(false); renderRefBtn();
   }
   $('rmPick').addEventListener('click', () => guard(openRefPick, 'Reference not opened'));
+  $('rpTake').addEventListener('click', () => guard(async () => { await closeSheet(); odnOpen(); await arTake(); }, 'Not taken')); // ((beta 7.72, ODN) its clusters and NAP boundaries)
   $('rpFind').addEventListener('input', () => { RP.find = $('rpFind').value; renderRefPick(); });
   $('rpAll').addEventListener('click', () => refPickChange((K) => RP.items.filter(rpShown).forEach((it) => K.add(it.k)))); // ((beta 7.24) of the kind shown)
   $('rpNone').addEventListener('click', () => refPickChange((K) => RP.items.filter(rpShown).forEach((it) => K.delete(it.k))));
@@ -10914,7 +10924,7 @@
     xcKeep(); T.push({ lat: +s.lat.toFixed(8), lon: +s.lon.toFixed(8), ...(s.pole ? { pole: s.pole } : {}), ...(T.length ? { chk: 1 } : {}) }); // ((beta 7.19, existing cable) chk: its side of the road (xcSettle); the first tap's is settled by the second)
     xcDraw(); xcBarRender(); xcWork();
   }
-  map.on('click', (e) => { if (XC && XC.step === 'draw') { xcTap(e.latlng); return; } if (XC && XC.step === 'more') { XC.step = 'draw'; xcBarRender(); return; } if (xcView != null && !XC) { xcView = null; xcDraw(); xcBarRender(); } });
+  map.on('click', (e) => { if (arPick) { if (arPick.surf === 'map') arTap(e.latlng); return; } if (XC && XC.step === 'draw') { xcTap(e.latlng); return; } if (XC && XC.step === 'more') { XC.step = 'draw'; xcBarRender(); return; } if (xcView != null && !XC) { xcView = null; xcDraw(); xcBarRender(); } });
   /* (beta 7.19, existing cable) Undo and Redo. The owner (27 Nov): "allow also right click or ctrl+z to undo the clicked or action." While drawing or
      editing one (not its ends): ↶, a right-click on the map (a mouse or a pen; a finger's long press does nothing) and Ctrl+Z (⌘Z) take back the last
      tap or change (a tap, a crossing, a side, a tap dragged or removed, aerial / underground, the distance); Ctrl+Y or Ctrl+Shift+Z (⌘⇧Z) put it back,
@@ -13847,7 +13857,7 @@
       if (!b.napType) b.napType = 'NAP 1x8';
       if (!b.napSt) b.napSt = 'New';
       fill('napTypeSel', POLE_NAP_TYPES, b.napType); $('napStSel').value = b.napSt; $('napStSel').disabled = ro;
-      boxOldRow($('napOldHint'), 'napType');
+      boxOldRow($('napOldHint'), 'napType'); $('napArea').hidden = !isOdn(ed.project || S.project) || ed.mode === 'new' || !arNaps().some((z) => z.rec.id === ed.id);
       const dn = isDummy(); $('napSzSel').hidden = !dn;
       if (dn) { if (!b.napSz) b.napSz = '12C'; fill('napSzSel', boqList('clo') || BOQ_OPT.clo, b.napSz, '— size —'); } else delete b.napSz;
       $('napId').placeholder = dn ? 'Dummy NAP ID, e.g. MIN123_C01_D01' : 'NAP ID, e.g. DVO_003_L913_N01';
@@ -19348,11 +19358,13 @@
     $('plGrpNet').hidden = !net; $('plGrpNetT').textContent = ODN.NET_LABEL[net] || ''; $('plGrpNetS').textContent = odn ? 'this project only' : net ? `nothing only for ${ODN.NET_LABEL[net]} projects yet: they use Common` : '';
     $('stOdn').hidden = !odn; PL_NOT_ODN.forEach((id) => { $(id).hidden = odn; }); if (!odn) return;
     odnChips($('psOdnVer'), ODN_VER, s.ver, (v) => odnPut({ ver: v })); odnChips($('psOdnNap'), ODN_NAP, s.nap, (v) => odnPut({ nap: v }));
+    { const D = ODN.drawOf(pmeta(S.project)); [['nap', 'N'], ['cluster', 'C']].forEach(([k, x]) => { $(`psAr${x}On`).checked = D[k].on; $(`psAr${x}Col`).value = D[k].color; $(`psAr${x}Line`).value = D[k].line; }); }
     $('psOdnLoop').checked = s.loops; $('psOdnLoopSum').textContent = 'Beside NAPs, closures, handholes, ODFs. Counted in the tables either way.';
     $('psOdnClo').checked = s.aclo; $('psOdnCloSum').textContent = s.aclo ? 'On: asks to add hybrid closures and dummy NAP boxes along the new cables, as CORE and ACCESS do.' : 'Off: the app does not ask to add closures on this project.';
     $('psOdnBlkRow').hidden = s.ver !== 2; $('psOdnBlkSum').textContent = s.block ? `The template's block \u201c${s.block}\u201d. Not in the template in use: drawn by the app.` : 'Drawn by the app: a D-shaped box with the NAP\'s ID and its splitter.';
     const ss = $('stOdn').querySelector('.secsum'); if (ss) ss.textContent = `Version ${s.ver} · NAP 1:${s.nap} · loops ${s.loops ? 'drawn' : 'counted, not drawn'}`;
   }
+  [['nap', 'N'], ['cluster', 'C']].forEach(([k, x]) => { const put = (o) => { const w = (pmeta(S.project).odn || {}).draw || {}; odnPut({ draw: { ...w, [k]: { ...(w[k] || {}), ...o } } }); arDraw(); }; $(`psAr${x}On`).addEventListener('change', (e) => put({ on: e.target.checked })); $(`psAr${x}Col`).addEventListener('change', (e) => put({ color: e.target.value })); $(`psAr${x}Line`).addEventListener('change', (e) => put({ line: e.target.value })); }); // (D16)
   $('psOdnLoop').addEventListener('change', () => odnPut({ loops: $('psOdnLoop').checked })); $('psOdnClo').addEventListener('change', () => odnPut({ aclo: $('psOdnClo').checked }));
   function renderPlanSet() {
     if (!$('psCA')) return; plNetRender();
@@ -21029,6 +21041,7 @@
       }
       roadsNote = nLoc > 1 ? notes.map((n, k) => `place ${k + 1}: ${n}`).join('; ') : notes[0];
     }
+    const AR = arPlan(proj, U); // ((beta 7.72, ODN) its NAP boundaries and clusters)
     const RF = await refPlanItems(proj, U).catch((e) => { LOG.warn('plan.refs', errInfo(e)); return null; }); // ((beta 7.24, houses and reference) what is picked of the reference KMZ for the plan; none: null)
     if (RF && !prev && RF.files) for (const f of RF.files) files.push(f); // ((beta 7.24, houses and reference) the pins' icons beside the DXF (REF_ICON_<n>.png), in its ZIP and PDF
     if (pois && pois.length) pois = pois.slice().sort((a, b) => poiRank(a.kind, a.detail) - poiRank(b.kind, b.detail)); // v2.35.5: public services, churches, health… placed first
@@ -21104,7 +21117,7 @@
     /** The job of one drawing of the export (st: one of SETS), for GeDxfTpl.build. */
     const jobOf = (st, how) => { // ((stage 29) how 'dxf': the AutoCAD file's (every sheet, on the grid of the new fiber scope's); else the printed plan's and the Drawing's)
       const ph = st.mode === 'num' ? {} : Object.fromEntries(Object.entries(photos).filter(([id]) => st.ids.some((x) => String(x) === String(id))));
-      return { pts: rows, spans, exSpans, fibs: planFibs(R), /* v2.42.23 */ ...(XJ ? { xcab: XJ } : {}), /* (stage 11, existing cable) */ ...(NS ? { newScope: how === 'dxf' ? { ...NS, all: true } : NS } : {}), /* ((stage 29) Sheets for the existing cable Off) */ ...(HO && houses.length ? { houses } : {}), ...(RF ? { refs: RF } : {}), /* ((beta 7.24, houses and reference) the houses; the reference KMZ's picks) */ clampStyle: showCT ? jobCols(PLS.clamp) : { place: 'label' }, cabLabels: PLS.cab.on, /* v2.42.21 */ cabPer: PLS.cab.per, cabH: PLS.cab.h, siteName: PLS.site.name, jnName: PLS.jn.name, /* beta 7.4 / 2.45.6 */ odfPlace: PLS.odf.place, odfLbl: PLS.odf.lbl, /* v2.42.26 */ crowd: PLS.crowd.auto ? { min: PLS.crowd.min / 100, move: PLS.crowd.move, leader: PLS.crowd.leader, streets: PLS.crowd.streets } : null, lmMode: PLS.crowd.marks, lmIcons: PLS.crowd.icons /* beta 6.7 */,
+      return { pts: rows, spans, exSpans, fibs: planFibs(R), /* v2.42.23 */ ...(XJ ? { xcab: XJ } : {}), /* (stage 11, existing cable) */ ...(NS ? { newScope: how === 'dxf' ? { ...NS, all: true } : NS } : {}), /* ((stage 29) Sheets for the existing cable Off) */ ...(HO && houses.length ? { houses } : {}), ...(RF ? { refs: RF } : {}), ...(AR ? { areas: AR } : {}), /* ((beta 7.24, houses and reference) the houses; the reference KMZ's picks) */ clampStyle: showCT ? jobCols(PLS.clamp) : { place: 'label' }, cabLabels: PLS.cab.on, /* v2.42.21 */ cabPer: PLS.cab.per, cabH: PLS.cab.h, siteName: PLS.site.name, jnName: PLS.jn.name, /* beta 7.4 / 2.45.6 */ odfPlace: PLS.odf.place, odfLbl: PLS.odf.lbl, /* v2.42.26 */ crowd: PLS.crowd.auto ? { min: PLS.crowd.min / 100, move: PLS.crowd.move, leader: PLS.crowd.leader, streets: PLS.crowd.streets } : null, lmMode: PLS.crowd.marks, lmIcons: PLS.crowd.icons /* beta 6.7 */,
         towerPlace: PLS.site.move === 'point' ? 'site' : undefined, towerArrow: PLS.site.arrow, towerArrowColor: jobCols({ c: PLS.site.acol }).c, /* beta 3.8 */ gndSet: gndOwn(), /* ((stage 36, item 135) an As-Plan: the grounding is each point's own, no more at every pole with a loop; an As-Built as before) */ runs, roads, pois: pois || [], lmBlocks, lmRefs: LM ? LM.icons.map((x) => x.ref) : [], roadsNote, values, mloopLen: ml, maxSpan: pol().maxSpan || 200, cell: CELL, viewH: CELL, vicinities: vics, photos: ph, logo, marks: st.ids, seqOf, markMode: st.mode, markNum: st.mode === 'num', /* v2.42.18: the pole numbers */
         rtaLegend, rtaLegendAt: PS.num.rta.legend, pmiExtraRows, /* beta 6.5; beta 6.6: where the legend goes, the PMI's added RTA rows */ numStyle: { ...jobCols(PS.num), leader: true }, /* ((beta 7.66) the numbers placed as before, each with its line: job.leadOff leaves it off unless turned on) */ idStyle: jobCols(PS.id), vicStyle: jobCols(PS.vic), poleStyle: jobCols((({ llForm, ...o }) => o)(PS.pole)), /* ((beta 7.23, fixes) its lat / long format: job.llForm, toolJob) */ spanStyle: jobCols(PS.span), /* beta 4.3; beta 6.0: a colour of the user's own as the colour itself */ photoStyle: { ...PS.photo, nearMm: PS.photo.near, tidyMm: phTidyMm(PS.photo.size) }, /* beta 6.4: Tidy's printed photo size */ gridStyle: jobCols(PS.grid), cableRoute: PS.cab.route, /* beta 6.1: Drawing style › Cables between points */ /* beta 6.0: Drawing style › Grid */ pmiItems: S.exp.dxfBoqGrid !== false ? pmiItems : null, /* beta 6.0: the BOQ table on each GEO sheet */ /* Drawing style › Photos: their size */ labels: S.exp.dxfLabels === 'tidy' ? 'tidy' : undefined, /* beta 4.7: Labels Standard / Tidy */ planTitle: m.purpose === 'As-built' ? 'AS-BUILT PLAN' : 'AFI PLAN', phPin, /* (beta 7.8, Drawing photos) */ numPin, lblPin, cabPin, /* (beta 7.10, Drawing labels) */  ...(gridKeep ? { gridKeep } : {}), /* (beta 7.10, Plan kept) */ ...tools, /* (beta 7.11, Drawing tools) */ ...(LOCK ? { lock: LOCK } : {}), /* ((beta 7.21, fast edits) the places kept) */ date: new Date() };
     };
@@ -21440,6 +21453,7 @@
     });
     if (odn && fill && pts.length) { // ((beta 7.72, ODN session 5) its new cables: the feeders', then the sub-feeders', metres by size with their loops (as the survey quantities count each), whole metres
       const nm = odnNames(pts[0].project).fid, by = new Map(fibers(pts[0].project).map((f) => [`FIBER_${f.n}`, f]));
+      { const A = arList(pts[0].project), cq = ODN.clusterLines(A); A.forEach((a) => { const n = a.k === 'cluster' ? ODN.lineCount(a.name) : null; if (n) add('Lines', 'In clusters', `${cq.n} with a line count in the name`, a.name, n); }); } // (D15: the clusters' lines)
       surveyQty(pts).rows.forEach(([c, q]) => { const f = by.get(c); if (!f || !(q > 0)) return; const n = nm[fidOf(f)] || ''; add(/SUB-FEEDER/.test(n) ? 'Sub-feeder cable' : /FEEDER/.test(n) ? 'Feeder cable' : 'Other cable', `${(CAB[f.cab] || {}).cores || '?'}C`, 'metres, with its loops', n, Math.ceil(q)); });
     }
     if (fill) splBoqOf(pts).forEach((x) => add(x.item, x.size, x.forWhat, x.id, x.n)); // (stage 26) the splicing details' count: splices, terminations, patch cords (v2 work only)
@@ -25272,8 +25286,9 @@
     T.legs.forEach((g) => { const c = cable.get(g.fid), G = el('div', 'group odnleg'); G.dataset.leg = g.no; G.appendChild(el('h3', '', `${g.name} \u00b7 ${c.cores}C`)); G.appendChild(el('p', 'hint', `Leg ${g.no} \u00b7 ODF fibers F${g.f0 + 1} to F${g.f0 + odnSet().rules.legFibers}`));
       g.lcps.forEach((k) => { const l = lcp.get(k), R = el('div', 'odnlcp'); R.dataset.lcp = k; const h = el('div', 'odnrow'); h.appendChild(el('b', '', l.id || 'LCP (no number)')); h.appendChild(el('span', 'grow', `F${l.f} \u00b7 ODF F${l.odf} \u00b7 at ${pn(l.pole)}${l.hold === 'closure' ? ', in its closure' : ''}${l.hand ? ' \u00b7 set by hand' : ''}${l.typed && l.typed !== l.id ? ` \u00b7 its ID is typed: ${l.typed}` : ''}`));
         const b = el('button', 'btn small', 'Change'); b.type = 'button'; b.addEventListener('click', () => guard(() => odnLcpAsk(k), 'Not changed')); h.appendChild(b); R.appendChild(h);
-        l.naps.forEach((q) => { const z = nap.get(q); R.appendChild(el('p', 'odnline nap', `${z.id || `N${String(z.n).padStart(2, '0')}`} \u00b7 1:${z.size} \u00b7 at ${pn(z.pole)}${z.fid !== g.fid ? ` \u00b7 on ${(cable.get(z.fid) || {}).name || ''}` : ''}${z.typed && z.typed !== z.id ? ` \u00b7 its ID is typed: ${z.typed}` : ''}`)); }); if (!l.naps.length) R.appendChild(el('p', 'odnline nap', 'No NAP after it yet')); G.appendChild(R); });
+        l.naps.forEach((q) => { const z = nap.get(q); const nr = el('div', 'odnrow'); nr.appendChild(el('p', 'odnline nap grow', `${z.id || `N${String(z.n).padStart(2, '0')}`} \u00b7 1:${z.size} \u00b7 at ${pn(z.pole)}${z.fid !== g.fid ? ` \u00b7 on ${(cable.get(z.fid) || {}).name || ''}` : ''}${z.typed && z.typed !== z.id ? ` \u00b7 its ID is typed: ${z.typed}` : ''}`)); const nb = el('button', 'btn small', 'Boundary'); nb.type = 'button'; nb.dataset.nap = q; nb.title = arList().some((a) => a.nap === q) ? 'Its boundary: change its points' : 'Draw the area it covers'; nb.addEventListener('click', () => guard(() => arForNap(q), 'Not drawn')); nr.appendChild(nb); R.appendChild(nr); }); if (!l.naps.length) R.appendChild(el('p', 'odnline nap', 'No NAP after it yet')); G.appendChild(R); });
       box.appendChild(G); });
+    arRender(box, el);
   }
   /** An LCP's fiber and number by hand: the leg's own five, another number typed, or automatic again. One step back: Change › Automatic. */
   async function odnLcpAsk(k) {
@@ -25285,6 +25300,140 @@
   }
   /** Show: the record on the map, the page closed. */
   async function odnShow(id) { const p = points.find((x) => String(x.id) === String(id)); if (!p) return; await closeAll(); hlClear(); hlId = p.id; hlFrom = 'odn'; hlQ = ''; hlDraw(); map.setView([+p.lat, +p.lon], Math.max(map.getZoom(), 19), { animate: false }); mapPulse(+p.lat, +p.lon); }
+  /* ---- (beta 7.72, ODN session 6; D14, D15, D16, D20) the project's areas: a NAP's boundary (the houses it covers; two may not overlap) and a cluster (its
+     lines read from its name's ending, "cluster1 - 40L"). Kept in meta.odn.areas, by id, so they travel with the project and into its As-Built; the rules
+     (overlap, line count, what a reference KMZ's polygons are) in vendor/odn/odn.js. Drawn on the map and the Drawing by tapping corners (arPick), or taken from
+     the reference KMZ (arTake). On the plan: planJob's job.areas. ---- */
+  const arList = (name) => { const a = (pmeta(name || S.project).odn || {}).areas; return Array.isArray(a) ? a : []; };
+  /** The project's NAP boxes: [{ key, id, rec }] (not its LCPs, not the dummy NAPs). */
+  function arNaps(name) {
+    const n = name || S.project, out = []; points.filter((p) => p.project === n && (p.nap || elemOf(p) === 'NAP')).forEach((p) => { const b = p.boq || {}, ok = (t) => !ODN.isLcp(t) && !ODN.isDummy(t);
+      if (elemOf(p) === 'NAP') { if (ok(b.napType)) out.push({ key: `${p.id}:0`, id: String(p.poleId || ''), rec: p }); return; }
+      if (ok(b.napType)) out.push({ key: `${p.id}:1`, id: String(p.napId || ''), rec: p }); if (p.nap2 && ok(b.nap2Type)) out.push({ key: `${p.id}:2`, id: String(p.nap2Id || ''), rec: p }); }); return out;
+  }
+  const arNapOf = (key, name) => (key ? arNaps(name).find((z) => z.key === key) || null : null);
+  /** What an area is called: a cluster's name; a boundary's NAP, else the name it came with. */
+  const arName = (a, name) => { if (a.k === 'cluster') return a.name || 'Cluster'; const z = arNapOf(a.nap, name); return z ? z.id || `the NAP at ${z.rec.poleId || '(no ID)'}` : a.name || 'a boundary with no NAP'; };
+  const arM2 = (m2) => `${Math.round(m2).toLocaleString('en-US')} m\u00b2`;
+  let arPick = null, arLayer = null, arNames = null, arEdLayer = null; const arStk = []; // (arPick: { k, id, nap, name, pts, hist, surf: 'map' | 'drawing', edit, bad, g }; arStk: the lists before, for Undo)
+  /** The list kept; Undo on the ODN network page and, with the Drawing open, on it. */
+  function arPut(list, what, noUndo) {
+    const n = S.project, was = arList(n); if (!noUndo) { arStk.push({ project: n, what, list: was }); if (arStk.length > 40) arStk.shift(); if (drw && !$('drawing').hidden) drwUndoPush(what, null, { ar: was }); }
+    changedAfterApproval(n, 'record'); S.meta[n] = { ...pmeta(n), odn: { ...(pmeta(n).odn || {}), areas: list } }; if (!list.length) delete S.meta[n].odn.areas; persist(); LOG.info('odn.areas', { what: String(what).split(':')[0], n: list.length }); arShow();
+  }
+  /** Shown again wherever they are: the map, the Drawing, the page. */
+  function arShow() { arDraw(); if (drw && !$('drawing').hidden) drwRecsShow(); if (!$('odnNet').hidden) odnRender(); }
+  function arUndo() { let j = arStk.length - 1; while (j >= 0 && arStk[j].project !== S.project) j--; if (j < 0) return; const u = arStk.splice(j, 1)[0]; arPut(u.list, 'undo', true); toast(`Undo: ${u.what}`, 3000); }
+  const AR_LINE = { thin: { weight: 1.5 }, thick: { weight: 3.5 }, dashed: { weight: 2, dashArray: '7 5' } };
+  /** On the map: under the pins and the cables, never catching a tap; a cluster's name from zoom 17 (as the reference's names). */
+  function arDraw() {
+    if (!arLayer) { map.createPane('areaPane'); map.getPane('areaPane').style.zIndex = 360; map.getPane('areaPane').style.pointerEvents = 'none'; arLayer = L.layerGroup().addTo(map); arNames = L.layerGroup().addTo(map); }
+    arLayer.clearLayers(); arNames.clearLayers(); if (!S.project || isAcc() || !isOdn()) return; const D = ODN.drawOf(pmeta(S.project));
+    arList().forEach((a) => { const d = D[a.k]; if (!d || !d.on || !a.pts || a.pts.length < 3 || (arPick && arPick.id === a.id)) return; L.polygon(a.pts, { pane: 'areaPane', interactive: false, color: d.color, ...AR_LINE[d.line], fillColor: d.color, fillOpacity: a.k === 'nap' ? 0.1 : 0.04 }).addTo(arLayer); });
+    arNamesNow();
+  }
+  function arNamesNow() { if (!arNames) return; arNames.clearLayers(); if (!S.project || isAcc() || !isOdn() || map.getZoom() < 17) return; const D = ODN.drawOf(pmeta(S.project)).cluster, b = map.getBounds().pad(0.1); if (!D.on) return;
+    arList().forEach((a) => { if (a.k !== 'cluster' || !a.name || !a.pts) return; const q = L.latLngBounds(a.pts), c = q.getNorthWest(); if (b.intersects(q)) L.marker(c, { pane: 'areaPane', interactive: false, icon: L.divIcon({ className: 'ref-label', html: C.xmlEsc(a.name), iconSize: null, iconAnchor: [0, 18] }) }) /* (over its top left corner: off the cables and the pins) */.addTo(arNames); }); }
+  map.on('moveend zoomend', arNamesNow);
+  /** The plan's areas (planJob): in its zone (U), those Plan style shows; none: null. */
+  function arPlan(proj, U) {
+    if (!isOdn(proj)) return null; const D = ODN.drawOf(pmeta(proj)), out = arList(proj).filter((a) => D[a.k] && D[a.k].on && a.pts && a.pts.length > 2).map((a) => ({ id: a.id, k: a.k, name: a.k === 'cluster' ? a.name || '' : '', pts: a.pts.map(([lat, lon]) => U({ lat, lon })), color: D[a.k].color, line: D[a.k].line })); return out.length ? out : null;
+  }
+  /* The corners tapped. The surface: the map or the Drawing (Route's own places for each: ll, pt). */
+  const arSf = () => (arPick && arPick.surf === 'drawing' ? RT_DRW : RT_MAP), arTol = (px) => (window.matchMedia('(pointer:coarse)').matches ? px * 1.5 : px);
+  async function arStart(o) {
+    if (!S.project || isAcc() || !isOdn()) return; if (!permGate('edit', 'area')) return; const lk = cefLockText(S.project); if (lk) { toast(String(lk), 6000); return; }
+    const a = o.id ? arList().find((x) => x.id === o.id) : null, z = arNapOf(a ? a.nap : o.nap), onD = !!drw && !$('drawing').hidden && o.surf === 'drawing'; if (o.id && !a) return; if (jnPick) jnPickEnd(); if (!onD) { await closeAll(); if (routeMode) setRouteMode(false); }
+    arPick = { k: a ? a.k : o.k, id: a ? a.id : '', nap: a ? a.nap || '' : o.nap || '', name: a ? a.name || '' : o.name || '', pts: a ? a.pts.map((p) => p.slice()) : [], hist: [], surf: onD ? 'drawing' : 'map', edit: !!a, bad: null, g: -1 };
+    if (!onD) { if (a) map.fitBounds(L.latLngBounds(a.pts), { padding: [70, 70], maxZoom: 20, animate: false }); else if (z) map.setView([+z.rec.lat, +z.rec.lon], Math.max(map.getZoom(), 18), { animate: false }); }
+    LOG.info('odn.area.draw', { k: arPick.k, edit: arPick.edit, on: arPick.surf }); arBar(); arPaint();
+  }
+  function arBar() {
+    const bar = $('arBar'), P = arPick; if (!P) { bar.hidden = true; return; } const host = P.surf === 'drawing' ? $('drawWrap') : $('app'); if (bar.parentNode !== host) host.appendChild(bar);
+    const who = P.k === 'nap' ? `Boundary of ${arName(P)}` : P.name ? P.name : 'Cluster', n = P.pts.length, B = P.bad;
+    $('arBarT').textContent = B ? (B.why === 'overlap' ? `It overlaps the boundary of ${arName(B.other)} by ${arM2(B.m2)} (the red place). Move the corners there` : B.why === 'crossed' ? 'Its sides cross each other: move a corner' : 'It needs 3 corners or more')
+      : P.edit ? `${who}: drag a corner; tap a side to add one, a corner to take it away (${n})` : `${who}: ${n ? 'tap the next corner' : 'tap its first corner'} (${n})`;
+    bar.classList.toggle('bad', !!B); $('arBarBack').disabled = !P.hist.length; $('arBarDone').disabled = n < 3; bar.hidden = false;
+  }
+  function arEnd() { arPick = null; $('arBar').hidden = true; if (arEdLayer) arEdLayer.clearLayers(); arDraw(); if (drw && !$('drawing').hidden) drawDrawing(); }
+  /** A corner's place, put on another area's corner or side where it is near one (so two boundaries meet along one line). */
+  function arSnap(ll) {
+    const s = arSf(), P = arPick, q = s.pt(ll), T = arTol(12); let best = null;
+    arList().forEach((a) => { if (a.id === P.id || !a.pts) return; const A = a.pts.map((p) => s.pt(L.latLng(p[0], p[1])));
+      A.forEach((c, i) => { const d = Math.hypot(c.x - q.x, c.y - q.y); if (d < T && (!best || best.side || d < best.d)) best = { d, ll: a.pts[i].slice() }; });
+      if (!best || best.side) A.forEach((c, i) => { const e = A[(i + 1) % A.length], w = (e.x - c.x) ** 2 + (e.y - c.y) ** 2, t = w ? ((q.x - c.x) * (e.x - c.x) + (q.y - c.y) * (e.y - c.y)) / w : 0; if (!(t > 0 && t < 1)) return; const d = Math.hypot(c.x + t * (e.x - c.x) - q.x, c.y + t * (e.y - c.y) - q.y); if (d < T && (!best || d < best.d)) { const u = a.pts[i], v = a.pts[(i + 1) % A.length]; best = { d, side: true, ll: [u[0] + t * (v[0] - u[0]), u[1] + t * (v[1] - u[1])] }; } }); });
+    return best ? best.ll : [ll.lat, ll.lng];
+  }
+  const arKeep = () => { const P = arPick; P.hist.push(P.pts.map((p) => p.slice())); if (P.hist.length > 80) P.hist.shift(); P.bad = null; };
+  /** Which of its corners is at a place of the screen (-1: none). */
+  function arHit(c) { const s = arSf(), T = arTol(14); let b = -1, bd = T; arPick.pts.forEach((p, i) => { const q = s.pt(L.latLng(p[0], p[1])), d = Math.hypot(q.x - c.x, q.y - c.y); if (d < bd) { bd = d; b = i; } }); return b; }
+  function arTap(ll) {
+    const P = arPick; if (!P) return; const s = arSf(), c = s.pt(ll), i = arHit(c), n = P.pts.length;
+    if (i >= 0) { if (!P.edit && i === 0 && n > 2) { guard(arDone, 'Not saved'); return; } if (P.edit) { if (n < 4) { toast('An area keeps 3 corners or more: Delete is on the ODN network page', 4000); return; } arKeep(); P.pts.splice(i, 1); arBar(); arPaint(); } return; }
+    const at = arSnap(ll); arKeep(); if (!P.edit) P.pts.push(at); else { let bi = n, bd = 1e9; P.pts.forEach((p, k) => { const a = s.pt(L.latLng(p[0], p[1])), e = P.pts[(k + 1) % n], b = s.pt(L.latLng(e[0], e[1])), w = (b.x - a.x) ** 2 + (b.y - a.y) ** 2, t = w ? Math.max(0, Math.min(1, ((c.x - a.x) * (b.x - a.x) + (c.y - a.y) * (b.y - a.y)) / w)) : 0, d = Math.hypot(a.x + t * (b.x - a.x) - c.x, a.y + t * (b.y - a.y) - c.y); if (d < bd) { bd = d; bi = k + 1; } }); P.pts.splice(bi, 0, at); }
+    arBar(); arPaint();
+  }
+  /** A corner dragged: taken (the list before kept once), moved, let go (snapped). */
+  function arMove(i, ll, end) { const P = arPick; if (!P || !P.pts[i]) return; if (P.g !== i) { arKeep(); P.g = i; } P.pts[i] = end ? arSnap(ll) : [ll.lat, ll.lng]; if (end) { P.g = -1; arBar(); arPaint(); } else arPaint(true); }
+  function arBack() { const P = arPick; if (!P || !P.hist.length) return; P.pts = P.hist.pop(); P.bad = null; arBar(); arPaint(); }
+  async function arDone() {
+    const P = arPick; if (!P) return; const all = arList(), pts = P.pts.map(([a, b]) => [+a.toFixed(7), +b.toFixed(7)]), was = P.id ? all.find((x) => x.id === P.id) : null, a = { ...(was || {}), id: P.id || uid(), k: P.k, name: P.name, nap: P.nap, pts, at: new Date().toISOString() };
+    const bad = ODN.areaBad(a, all); if (bad) { P.bad = bad; arBar(); arPaint(); LOG.info('odn.area.no', { why: bad.why }); if (bad.at && P.surf === 'map' && !map.getBounds().pad(-0.1).contains(bad.at)) map.panTo(bad.at, { animate: false }); return; }
+    if (P.k === 'cluster' && !was) { const t = await promptText('Cluster name', 'End it with its line count, as in \u201ccluster1 - 40L\u201d.', 'e.g. cluster1 - 40L', P.name, { ok: 'Keep it', empty: 'Type the cluster\u2019s name.', max: 60 }); if (!t || arPick !== P) return; a.name = String(t).trim(); }
+    if (a.k === 'nap') { const z = arNapOf(a.nap); if (z) a.name = z.id || a.name; } const say = arName(a), n = ODN.lineCount(a.name); arEnd(); arPut(was ? all.map((x) => (x.id === a.id ? a : x)) : all.concat(a), `${a.k === 'nap' ? `the boundary of ${say}` : say} ${was ? 'changed' : 'drawn'}`);
+    toast(a.k === 'nap' ? `Boundary of ${say} kept: ${arM2(ODN.areaM2(pts))}` : `${say} kept: ${n == null ? 'no line count in its name yet (end it with \u201c- 40L\u201d)' : odnMany(n, 'line')}`, 4500);
+  }
+  /** The one being drawn: its corners as handles on the map; on the Drawing, painted over it. fast: a corner on the move (its handles stay). */
+  function arPaint(fast) {
+    const P = arPick; if (!P) return; if (P.surf === 'drawing') { if (drw) drawDrawing(); return; } if (!arEdLayer) arEdLayer = L.layerGroup().addTo(map);
+    const col = ODN.drawOf(pmeta(S.project))[P.k].color, ring = (P.pts.length > 2 ? P.pts.concat([P.pts[0]]) : P.pts); if (fast && arEdLayer.ln) { arEdLayer.ln.setLatLngs(ring); return; }
+    arEdLayer.clearLayers(); arDraw(); arEdLayer.ln = L.polyline(ring, { pane: 'areaPane', interactive: false, color: col, weight: 3 }).addTo(arEdLayer);
+    if (P.bad && P.bad.at) L.circleMarker(P.bad.at, { pane: 'areaPane', interactive: false, radius: 16, color: '#e03131', weight: 3, fillColor: '#e03131', fillOpacity: 0.35 }).addTo(arEdLayer);
+    P.pts.forEach((p, i) => { const m = L.marker(p, { draggable: true, autoPan: true, zIndexOffset: 3000, icon: L.divIcon({ className: 'arc', html: '<i></i>', iconSize: [28, 28], iconAnchor: [14, 14] }) }).addTo(arEdLayer); m.on('drag', () => arMove(i, m.getLatLng())); m.on('dragend', () => arMove(i, m.getLatLng(), true)); m.on('click', () => arTap(L.latLng(p[0], p[1]))); });
+  }
+  function arPaintDrw(g, d) {
+    if (!drw || !drw.view || !isOdn(drw.project)) return; const P = arPick && arPick.surf === 'drawing' ? arPick : null, D = ODN.drawOf(pmeta(drw.project)); if (!P && drwPlanOn()) return; // (the plan shown: it has them)
+    const px = (p) => { const q = RT_DRW.pt(L.latLng(p[0], p[1])); return [q.x * d, q.y * d]; }, ring = (R, x, w) => { if (!R.length) return; g.beginPath(); R.forEach((p, i) => { const q = px(p); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); if (R.length > 2) g.closePath(); g.strokeStyle = x.color; g.lineWidth = w * d; g.setLineDash(x.line === 'dashed' ? [7 * d, 5 * d] : []); g.stroke(); };
+    g.save(); arList(drw.project).forEach((a) => { if (D[a.k] && D[a.k].on && a.pts && !(P && P.id === a.id)) ring(a.pts, D[a.k], AR_LINE[D[a.k].line].weight); });
+    if (P) { ring(P.pts, { color: D[P.k].color, line: 'thin' }, 3); g.setLineDash([]); if (P.bad && P.bad.at) { const q = px(P.bad.at); g.beginPath(); g.arc(q[0], q[1], 16 * d, 0, 2 * Math.PI); g.fillStyle = 'rgba(224,49,49,.35)'; g.fill(); g.strokeStyle = '#e03131'; g.lineWidth = 3 * d; g.stroke(); }
+      P.pts.forEach((p) => { const q = px(p); g.beginPath(); g.arc(q[0], q[1], 7 * d, 0, 2 * Math.PI); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#1c3f94'; g.lineWidth = 3 * d; g.stroke(); }); } g.restore();
+  }
+  $('arBarDone').addEventListener('click', () => guard(arDone, 'Not saved')); $('arBarBack').addEventListener('click', arBack);
+  $('arBarCancel').addEventListener('click', () => { const P = arPick; arEnd(); if (P && P.hist.length) toast('Nothing changed', 2000); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && arPick && !typingIn(e.target) && $('askBox').hidden && $('promptBox').hidden) { e.preventDefault(); e.stopPropagation(); $('arBarCancel').click(); } }, true); // (Esc: as Cancel)
+  /** The reference KMZ's polygons taken into the project: the clusters and the NAP boundaries; what was left, and why, on the page. */
+  let arSaid = null;
+  async function arTake() {
+    if (!S.project || !isOdn()) return; if (!permGate('edit', 'area')) return; const lk = cefLockText(S.project); if (lk) { toast(String(lk), 6000); return; } const geo = refInfo() ? await refGeoFor(S.project) : null, P = geo ? geo.polys || [] : [];
+    if (!geo) { toast('No reference KMZ in this project yet: Layers \u203a Reference KMZ', 5000); return; } if (!P.length) { toast('The reference KMZ has no polygons', 4000); return; }
+    const R = ODN.areasFrom(P, arNaps(), arList(), uid), cl = R.take.filter((a) => a.k === 'cluster').length, nb = R.take.length - cl; R.take.forEach((a) => { a.at = new Date().toISOString(); });
+    arSaid = { project: S.project, took: `${[cl ? odnMany(cl, 'cluster') : '', nb ? odnMany(nb, 'NAP boundary', 'NAP boundaries') : ''].filter(Boolean).join(' and ') || 'Nothing'} taken from the reference KMZ${R.noNap ? `, ${R.noNap} of the boundaries with no NAP of that name yet` : ''}.`, left: R.left };
+    if (R.take.length) arPut(arList().concat(R.take), 'taken from the reference KMZ'); else odnRender(); toast(`${arSaid.took}${R.left.length ? ` ${R.left.length} left: the page says why.` : ''}`, 5000);
+  }
+  /** A boundary with no NAP: which NAP it is for (one that has no boundary yet; those standing inside it first). */
+  async function arLink(id) {
+    const a = arList().find((x) => x.id === id); if (!a) return; const has = new Set(arList().filter((x) => x.k === 'nap' && x.id !== id).map((x) => x.nap)), L0 = arNaps().filter((z) => !has.has(z.key)).map((z) => ({ z, i: ODN.within([+z.rec.lat, +z.rec.lon], a.pts) })).sort((x, y) => y.i - x.i || x.z.id.localeCompare(y.z.id));
+    if (!L0.length) { toast('Every NAP has its boundary', 3000); return; } const v = await ask('Which NAP is this boundary for?', a.name ? `It came as \u201c${a.name}\u201d.` : '', [...L0.slice(0, 14).map((x) => ({ label: `${x.z.id || `NAP at ${x.z.rec.poleId || '(no ID)'}`}${x.i ? ' (inside it)' : ''}`, value: x.z.key })), { label: 'Cancel', value: '' }]); if (!v) return;
+    arPut(arList().map((x) => (x.id === id ? { ...x, nap: v } : x)), 'a boundary given its NAP');
+  }
+  async function arRename(id) { const a = arList().find((x) => x.id === id); if (!a) return; const t = await promptText('Cluster name', 'End it with its line count, as in \u201ccluster1 - 40L\u201d.', 'e.g. cluster1 - 40L', a.name || '', { ok: 'Keep it', empty: 'Type the cluster\u2019s name.', max: 60 }); if (!t || String(t).trim() === a.name) return; arPut(arList().map((x) => (x.id === id ? { ...x, name: String(t).trim() } : x)), `${a.name || 'a cluster'} renamed`); }
+  /** The page's part: the clusters with their lines, the boundaries, what the reference KMZ gave and left; each: Show, Points, Name or NAP, Delete. */
+  function arRender(box, el) {
+    const A = arList(), G = el('div', 'group odnareas'), cl = A.filter((a) => a.k === 'cluster'), nb = A.filter((a) => a.k === 'nap'), Q = ODN.clusterLines(A), btn = (t, go, c) => { const b = el('button', `btn small${c ? ` ${c}` : ''}`, t); b.type = 'button'; b.addEventListener('click', () => guard(go, 'Not changed')); return b; };
+    G.appendChild(el('h3', '', 'Clusters and NAP boundaries')); const row = (a, t) => { const r = el('div', 'odnrow odnarea'); r.dataset.area = a.id; r.appendChild(el('span', 'grow', t));
+      r.appendChild(btn('Points', () => arStart({ id: a.id }))); if (a.k === 'cluster') r.appendChild(btn('Name', () => arRename(a.id))); else if (!arNapOf(a.nap)) r.appendChild(btn('Which NAP', () => arLink(a.id))); r.appendChild(btn('Delete', () => { arPut(arList().filter((x) => x.id !== a.id), `${a.k === 'nap' ? `the boundary of ${arName(a)}` : arName(a)} deleted`); toast('Deleted. Undo is on this page', 3500); })); G.appendChild(r); };
+    if (cl.length) G.appendChild(el('p', 'hint', `${odnMany(cl.length, 'cluster')}, ${odnMany(Q.lines, 'line')}${Q.none ? ` (${Q.none} with no line count in the name)` : ''}`)); cl.forEach((a) => { const n = ODN.lineCount(a.name); row(a, `${a.name || '(no name)'} \u00b7 ${n == null ? 'no line count' : odnMany(n, 'line')}`); });
+    if (nb.length) G.appendChild(el('p', 'hint', odnMany(nb.length, 'NAP boundary', 'NAP boundaries'))); nb.forEach((a) => row(a, `${arNapOf(a.nap) ? arName(a) : `${a.name || '(no name)'} \u00b7 no NAP yet`} \u00b7 ${arM2(ODN.areaM2(a.pts))}`));
+    if (!A.length) G.appendChild(el('p', 'hint', 'None yet: draw them, or take them from the reference KMZ (a cluster is a polygon named like \u201ccluster1 - 40L\u201d).'));
+    if (arSaid && arSaid.project === S.project) { G.appendChild(el('p', 'odnsaid', arSaid.took)); if (arSaid.left.length) { const d = el('details', 'odnleft'); d.appendChild(el('summary', '', `${arSaid.left.length} left in the reference`)); arSaid.left.slice(0, 200).forEach((x) => d.appendChild(el('p', 'odnline', `${x.name}: ${x.why}`))); G.appendChild(d); } }
+    const B = el('div', 'odnrow odnbtns'); B.appendChild(btn('Draw a cluster', () => arStart({ k: 'cluster' }))); B.appendChild(btn('Take from the reference KMZ', arTake, 'artake')); const u = arStk.filter((x) => x.project === S.project).pop(); if (u) { const b = btn('Undo', arUndo, 'arundo'); b.title = `Undo: ${u.what}`; B.appendChild(b); } G.appendChild(B); box.appendChild(G);
+  }
+  /** The boundary button of a NAP: its boundary drawn, or its points. */
+  function arForNap(key, surf) { const a = arList().find((x) => x.k === 'nap' && x.nap === key); return arStart(a ? { id: a.id, surf } : { k: 'nap', nap: key, surf }); }
+  /** On the Drawing: the tapped point's card gets Boundary (in Edit), for its NAP. */
+  function arCardRow(c) { const old = $('drawArea'); if (old) old.remove(); if (!c || !c.rec || !isOdn(drw && drw.project) || !drwEditing()) return; const Z = arNaps(drw.project).filter((z) => z.rec.id === c.rec.id); if (!Z.length) return;
+    const b = document.createElement('button'); b.type = 'button'; b.id = 'drawArea'; b.className = 'btn small'; b.textContent = 'Boundary'; b.dataset.s = 'Boundary'; b.title = `The area ${Z[0].id || 'this NAP'} covers: tap its corners`; b.addEventListener('click', () => guard(() => arForNap(Z[0].key, 'drawing'), 'Not drawn')); $('drawCardRow').appendChild(b); }
+  $('napArea').addEventListener('click', () => guard(async () => { if (!ed || ed.mode === 'new') return; const id = ed.id; if (edDirty()) { toast('Save your changes first, then draw its boundary', 3500); return; } const z = arNaps().find((x) => x.rec.id === id); if (!z) return; ed.closeOK = true; const onD = !!drw && !$('drawing').hidden; await closeSheet(); await arForNap(z.key, onD && !$('drawing').hidden ? 'drawing' : 'map'); }, 'Not drawn'));
   $('odnNetGo').addEventListener('click', odnOpen);
   /** Plan style › ODN network › NAP block: the name of the template's own Version 2 block (empty: the app's); a name the template in use has not is said. */
   $('psOdnBlk').addEventListener('click', () => guard(async () => {
@@ -32486,7 +32635,7 @@
   }
   function ppxRefresh() { if (!$('photoPane').hidden) { if (ppxFor === S.project && deskOn()) ppxOpen(); else ppxClose(); } }
   $('photosBtn').addEventListener('click', () => ($('photoPane').hidden ? ppxOpen() : ppxClose())); $('ppxClose').addEventListener('click', ppxClose);
-  window.__polecam = { odn: { tree: (n) => odnTree(n), names: () => cabNames(S.project), sync: () => odnSync('change'), open: () => odnOpen(), put: (o) => odnPut(o), say: () => odnSay(S.project) }, boxKinds: { filter: (k, L) => boxNew(k, L), list: () => boqList('napType'), admin: () => renderAdmLists() }, admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ bin: { list: () => binList(), sweep: () => binSweep() }, /* ((beta 7.59, Recently deleted) tests) */ pfAuto: { back: () => pfAutoBack(), sort: () => pfAutoSort(), run: () => pfAutoRun(), info: (n) => pfAutoInfo(n), open: (id) => pfInfoOpen(id), tasks: (id) => pfTasksIn(id), draw: (n, t) => pfDraw(n, t), add: (id, pre) => !!atOpen(id, pre), links: () => ({ ...(S.phLinks || {}) }), shared: (pid) => phShared(pid, ''), del: (n) => deleteProject(n), photoUrl: async (id) => { const ph = await dbGet('photos', id).catch(() => null); if (!ph || !ph.clean) return ''; return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => res(''); fr.readAsDataURL(ph.clean); }); }, /* ((beta 7.66, B7, B8) tests: Add a task; the photos one task shows by another's */ accKmz: async () => { try { return await b64Of(await buildAccKmz(accModel(), true)); } finally { busy(false); } }, stageFile: (b64, stage, name) => importStageFile(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'shared.kmz'), stage, null, name) /* (the PAT shared as a file, opened as New project opens it) */, shareFake: (o) => (pfShareFake ? pfShareFake(o) : null) /* (B10, tests: field partners as given and each send recorded, no mailbox server; 'read': the sends so far) */, overlay: () => (otherLayer ? otherLayer.getLayers().map((l) => ({ kind: l instanceof L.CircleMarker ? 'pole' : 'span', col: l.options.color, op: l.options.opacity })) : []) /* (B11: what the ticks draw, faded) */, color: (n) => ppColor(n) }, /* ((beta 7.66, B5) tests: Put them back (the flat list of 7.64), Sort into project folders, the app's filing */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
+  window.__polecam = { odn: { tree: (n) => odnTree(n), names: () => cabNames(S.project), sync: () => odnSync('change'), open: () => odnOpen(), put: (o) => odnPut(o), say: () => odnSay(S.project), areas: (n) => JSON.parse(JSON.stringify(arList(n))), area: () => (arPick ? { k: arPick.k, id: arPick.id, nap: arPick.nap, n: arPick.pts.length, pts: arPick.pts.map((p) => p.slice()), surf: arPick.surf, bad: arPick.bad ? arPick.bad.why : null, bar: $('arBarT').textContent } : null), areaStart: (o) => arStart(o) }, boxKinds: { filter: (k, L) => boxNew(k, L), list: () => boqList('napType'), admin: () => renderAdmLists() }, admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ bin: { list: () => binList(), sweep: () => binSweep() }, /* ((beta 7.59, Recently deleted) tests) */ pfAuto: { back: () => pfAutoBack(), sort: () => pfAutoSort(), run: () => pfAutoRun(), info: (n) => pfAutoInfo(n), open: (id) => pfInfoOpen(id), tasks: (id) => pfTasksIn(id), draw: (n, t) => pfDraw(n, t), add: (id, pre) => !!atOpen(id, pre), links: () => ({ ...(S.phLinks || {}) }), shared: (pid) => phShared(pid, ''), del: (n) => deleteProject(n), photoUrl: async (id) => { const ph = await dbGet('photos', id).catch(() => null); if (!ph || !ph.clean) return ''; return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => res(''); fr.readAsDataURL(ph.clean); }); }, /* ((beta 7.66, B7, B8) tests: Add a task; the photos one task shows by another's */ accKmz: async () => { try { return await b64Of(await buildAccKmz(accModel(), true)); } finally { busy(false); } }, stageFile: (b64, stage, name) => importStageFile(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'shared.kmz'), stage, null, name) /* (the PAT shared as a file, opened as New project opens it) */, shareFake: (o) => (pfShareFake ? pfShareFake(o) : null) /* (B10, tests: field partners as given and each send recorded, no mailbox server; 'read': the sends so far) */, overlay: () => (otherLayer ? otherLayer.getLayers().map((l) => ({ kind: l instanceof L.CircleMarker ? 'pole' : 'span', col: l.options.color, op: l.options.opacity })) : []) /* (B11: what the ticks draw, faded) */, color: (n) => ppColor(n) }, /* ((beta 7.66, B5) tests: Put them back (the flat list of 7.64), Sort into project folders, the app's filing */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
     /* v2.42.17 */ edTab: (k, f) => goEdTab(k, f), edTabs: () => edTabList(), edCur: () => (edTabsOn() ? edTab : ''), edMissing: () => edMissing().map((x) => `${x.req ? '!' : ''}${x.tab}:${x.k}`), edShow: (sel) => { const el = document.querySelector(sel), g = el && el.closest('#editor .edbody>[data-pane]'); if (g && edTabsOn()) goEdTab(g.dataset.pane); return !!g; }, /* v2.42.16 */ boqTable: () => boqTable(projPoints(), null), routeStats: () => { const R = routeModel(); updateRouteBar(R); return $('rbStats').textContent; }, get points() { return points; }, get S() { return S; }, drwSeq: () => (drw ? { n: drw.seq.size, max: Math.max(0, ...drw.seq.values()) } : null), get map() { return map; }, get pinMap() { return pinMap; }, get drw() { return drw; }, planRoads, get lastQr() { return lastQrText; }, get lastQrLink() { return qrLink; }, get lastQrFull() { return qrAlt ? qrAlt.full : qrLink; }, shortJoin, linkFromNative, openEditor, addEdPhoto, exportPhoto, showExport: (sel) => showExport(String(sel).replace(/^#/, '')), tilesFor, vicinityJpeg, vicinityFromRoads, closeDb: async () => (await idb()).close(), nativeWrite, grabGuideCrop, prepForOcr, ocrRun,
     packShare, unpackShare, importTeamText, readIdFrom, stackToLine, readStrip, checkQuality, makeStoredImages, poleTypes, LOG, selfTest, logReport,
     surveyQty, buildPmtiles, pmTileId, areaTiles, regionAt, regionSuggest, pmBuildUrls, PackSource, /* every pack at once */ packPicture, vicinityFromPack, roadsFromRoadPacks, adminFromRoadPacks, shownPacks, routeAdvice: () => routeAdvice(routeModel()), cloNeed: () => { cloMemo = null; return JSON.parse(JSON.stringify(cloNeed())); }, cloStretches: () => cloStretches(), cloForPage: () => cloForPage(), /* ((beta 7.59) Automatic closures) */ /* 2.44.7 */ risers: () => { routeModel(); return [...(riserAutoIds || [])]; }, renderPoles, persist, cloudSync: (f) => cloudSync(f), renderSig, // v2.42.12

@@ -189,3 +189,9 @@ odn-checks-notes.spec.cjs
 odn-v2-nap-block.test.cjs
 odn-plan-labels-and-loops.spec.cjs
 odn-boq-lines-and-counts.spec.cjs
+# (ODN session 6: NAP boundaries and clusters)
+odn-nap-boundary-draw-no-overlap.spec.cjs
+odn-cluster-line-count-from-name.test.cjs
+odn-polygons-from-reference-kmz.spec.cjs
+odn-polygons-on-plan-dxf.test.cjs
+odn-polygons-travel.spec.cjs

@@ -19,6 +19,6 @@ test('an As-Built made from an As-Plan takes its network type and ODN settings, 
   const { page, errors, ctx } = await env.open({ dev: R.COMPUTER, user: R.JUAN, projects: { 'DEMO ODN PLAN': N.lineProject('DEMO ODN PLAN', 'L12', 0.5, { net: 'odn', odn: { ver: 2, nap: 8 } }) } });
   try {
     const seen = await N.newProject(page, { name: 'DEMO ODN BUILT', purpose: 'As-built', from: 'DEMO ODN PLAN', see: async (p) => [await N.chips(p, 'npNetChips'), await N.chips(p, 'npOdnNap')] });
-    assert.deepEqual(seen, [['CORE!', 'ACCESS!', 'ODN*'], ['1:16!', '1:8*']]); const m = await R.metaOf(page, 'DEMO ODN BUILT'); assert.equal(m.net, 'odn'); const { tree, ...o } = m.odn; assert.deepEqual(o, { ver: 2, nap: 8 }); // (tree: the network as the app works it out from the route, odn-nap-ids.spec.cjs) assert.deepEqual(errors, []);
+    assert.deepEqual(seen, [['CORE!', 'ACCESS!', 'ODN*'], ['1:16!', '1:8*']]); const m = await R.metaOf(page, 'DEMO ODN BUILT'); assert.equal(m.net, 'odn'); const { tree, ...o } = m.odn; assert.deepEqual(o, { ver: 2, nap: 8 }); assert.deepEqual(errors, []); // (tree: the network as the app works it out from the route, odn-nap-ids.spec.cjs)
   } finally { await ctx.close(); }
 });

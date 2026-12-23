@@ -3242,7 +3242,13 @@
       const fin = (q) => Array.isArray(q) && Number.isFinite(+q[0]) && Number.isFinite(+q[1]);
       for (const h of job.houses) { if (!Array.isArray(h) || h.length < 3 || !h.every(fin) || !h.some((q) => keepAt(+q[0], +q[1]))) continue; o.lwpoly(HLAY || (HLAY = kitLay('PLAN HOUSE')), h.map((q) => [+q[0], +q[1]]), { closed: true }); nHouses++; }
     }
-    const refDo = Array.isArray(job.refs) && job.refs.length ? { lay: null, names: [], pins: [], n: { pins: 0, lines: 0, areas: 0, outside: 0 } } : null; // (the names: placed after the landmarks, below)
+    /* (beta 7.72, ODN session 6, D16) job.areas: an ODN project's NAP boundaries and clusters, [{ id, k: 'nap' | 'cluster', name, pts, color, line }]: drawn as a reference area
+       is (cut to the plan's sheets, its name along its edge), each kind on a layer of its own, in its colour and line. Not sent: as before. */
+    const odnA = (Array.isArray(job.areas) ? job.areas : []).filter((a) => a && Array.isArray(a.pts)).map((a) => ({ kind: 'area', name: a.k === 'cluster' ? a.name : '', pts: a.pts, k: `odn-${a.id}`, odn: a })), refs0 = Array.isArray(job.refs) ? job.refs : [];
+    const odnCol = (a) => (/^#[0-9a-f]{6}$/i.test(a.color || '') ? 0x1000000 + parseInt(a.color.slice(1), 16) : null); // (its own colour)
+    const odnLay = (a) => { const nm = a.k === 'cluster' ? 'ODN CLUSTER' : 'ODN NAP BOUNDARY'; addLayer(d, S, nm, a.k === 'cluster' ? 6 : 3); return nm; }, odnLt = ['DASHED', 'HIDDEN', 'DASHED2'].find((n) => S.ltypes.has(n)) || null;
+    const odnLine = (a) => ({ ...(odnCol(a) != null ? { color: odnCol(a) } : {}), lwt: a.line === 'thick' ? 50 : 25, ...(a.line === 'dashed' && odnLt ? { lt: odnLt } : {}), gen: a.line === 'dashed' });
+    const refDo = refs0.length || odnA.length ? { lay: null, names: [], pins: [], n: { pins: 0, lines: 0, areas: 0, outside: 0 } } : null; // (the names: placed after the landmarks, below)
     if (refDo) {
       const onSheet = (q) => used.has(key(ci(q[0]), cj(q[1]))), box = [rbox[0], rbox[1], rbox[2], rbox[3]], RL = () => refDo.lay || (refDo.lay = kitLay('PLAN REFERENCE'));
       /** a ring cut to the box (Sutherland-Hodgman) */
@@ -3260,7 +3266,7 @@
       const PIN_H = 4.0 / NU, PIN_W = 3.6 / NU, pinBlk = (hex) => { const c = /^#[0-9a-f]{6}$/i.test(hex || '') ? hex.toUpperCase() : '#7048E8', nm = `G-ESAA REF PIN ${c.slice(1)}`;
         if (!S.blocks.has(nm)) { const ring = []; for (let a = -30; a <= 210; a += 15) { const t = a * Math.PI / 180; ring.push(12 + 10 * Math.cos(t), 11 - 10 * Math.sin(t)); } ring.push(12, 31); const dot = []; for (let a = 0; a < 360; a += 30) { const t = a * Math.PI / 180; dot.push(12 + 3.6 * Math.cos(t), 11 - 3.6 * Math.sin(t)); }
           fillBlocks(d, S, [{ name: nm, icon: { w: 24, h: 32, f: [{ c, l: [ring] }, { c: '#FFFFFF', l: [dot] }] } }]); } return S.blocks.has(nm) ? nm : null; };
-      for (const [xi, x] of job.refs.entries()) {
+      for (const [xi, x] of [...refs0, ...odnA].entries()) {
         const P = (Array.isArray(x && x.pts) ? x.pts : []).filter((q) => Array.isArray(q) && Number.isFinite(+q[0]) && Number.isFinite(+q[1])).map((q) => [+q[0], +q[1]]), nm = String((x && x.name) || '').replace(/[\x00-\x1f]+/g, ' ').trim().toUpperCase().slice(0, 60);
         /* (beta 7.26, grid and reference items) each one an item of its own (refpin: / refline: / refarea:<its key in the reference: x.k, as the app picks it
            (p3, l0, a2); else its place in the list>), its name another (reftx:<key>, its part, below) */
@@ -3277,6 +3283,7 @@
           const R0 = parts.map((l) => runs(x.kind === 'area' ? [...l, l[0]] : l)), at = R0.map((r) => r.best).filter(Boolean).sort((a, b) => b.len - a.len)[0];
           let inside0 = null; if (x.kind === 'area' && !at) for (const c of used.values()) { const m = [gox + (c.i + 0.5) * cell, goy + (c.j + 0.5) * cell]; if (inRing(m, P)) { inside0 = m; break; } } // (an area round the whole plan: its name on the first sheet it holds)
           if (!parts.length || (!R0.some((r) => r.any) && !inside0)) { refDo.n.outside++; continue; }
+          if (x.odn) { preOwn(rid, 'refarea', { label: nm, at: parts[0][0].slice() }, () => { const ly = odnLay(x.odn), ln = odnLine(x.odn); parts.forEach((l) => o.lwpoly(ly, l, { ...ln, closed: true })); refDo.n.odn = (refDo.n.odn || 0) + 1; }); if (nm && (at || inside0)) refDo.names.push({ nm, q: at ? at.q : inside0, kind: at ? 'area' : 'pin', u: at ? at.u : [1, 0], rw: 0, rh: 0, rid, lay: odnLay(x.odn), color: odnCol(x.odn) }); continue; }
           preOwn(rid, x.kind === 'area' ? 'refarea' : 'refline', { label: nm, at: parts[0][0].slice() }, () => { // ((beta 7.26) the item: its parts on the sheets and its holes)
             parts.forEach((l) => o.lwpoly(RL(), l, x.kind === 'area' ? { closed: true } : {})); refDo.n[x.kind === 'area' ? 'areas' : 'lines']++;
             if (x.kind === 'area' && Array.isArray(x.h)) for (const H of x.h) { const hr = Array.isArray(H) ? clipRing(H.filter((q) => Array.isArray(q) && Number.isFinite(+q[0]) && Number.isFinite(+q[1])).map((q) => [+q[0], +q[1]])) : []; if (hr.length >= 3) o.lwpoly(RL(), hr, { closed: true }); } }); // (its holes)
@@ -5919,7 +5926,7 @@
         const cs = C.map((c, i) => { const x = it.q[0] + c.d[0], y = it.q[1] + c.d[1], bx = textBoxA(x, y, RH, it.nm, rd, c.ha, 2); return { x, y, ha: c.ha, bx, i, n: spots.hitsW(bx, LL_W) + (W && !inside(bx, W, 1) ? 100 : 0) }; });
         const c = cs.find((z) => !z.n) || cs.slice().sort((a, b) => a.n - b.n || a.i - b.i)[0];
         const tid = `reftx:${it.rid.slice(it.rid.indexOf(':') + 1)}`; own(tid, 'refname', null, { label: it.nm, at: [c.x, c.y] }); // ((beta 7.26, grid and reference items) its name an item of its own, the part of its pin, line or area
-        owning(...partOwn(tid, 'refname', null, it.rid, 'refname'), () => o.text(refDo.lay, c.x, c.y, RH, it.nm, kitT('PLAN REFERENCE', { ...(rd ? { rot: rd } : {}), ha: c.ha, va: 2, style: 'arial' }))); spots.add(c.bx);
+        owning(...partOwn(tid, 'refname', null, it.rid, 'refname'), () => o.text(it.lay || refDo.lay, c.x, c.y, RH, it.nm, kitT('PLAN REFERENCE', { ...(it.color ? { color: it.color } : {}), ...(rd ? { rot: rd } : {}), ha: c.ha, va: 2, style: 'arial' }))); spots.add(c.bx);
       }
     }
     /* beta 4.7: Tidy: a loop's length, an ID or a span length the steps before left over another text (their place was worked out

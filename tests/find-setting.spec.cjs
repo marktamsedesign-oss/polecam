@@ -181,7 +181,7 @@ test('small: every row of Plan style, found by its label and tapped, is marked, 
     /* (beta 7.72, changed on purpose: the network types) the rows of another network type than the project's are not shown and not found: listed here, checked on
        an ODN project in tests/regression/plan-style-groups.spec.cjs */
     const other = await page.evaluate(() => [...document.querySelectorAll('#drwStyle [data-net] [data-find], #drwStyle [data-net][data-find]')].map((el) => [el.dataset.find, !!el.closest('[data-net]').hidden]));
-    assert.deepEqual(other, [['ODN network', true], ['ODN version', true], ['NAP size', true], ['20 m loops at boxes on ODN', true], ['Automatic closures on ODN', true], ['NAP block on ODN', true], ['ODN network: feeder, LCP and NAP numbers', true]], 'the ODN rows: not on an ACCESS project');
+    assert.deepEqual(other, [['ODN network', true], ['ODN version', true], ['NAP size', true], ['20 m loops at boxes on ODN', true], ['Automatic closures on ODN', true], ['NAP block on ODN', true], ['NAP boundaries', true], ['Clusters', true], ['ODN network: feeder, LCP and NAP numbers', true]], 'the ODN rows: not on an ACCESS project');
     const rows = await page.evaluate(() => [...document.querySelectorAll('#drwStyle [data-find], #drwStyle [data-findx]')].filter((el) => el.closest('#plCards, #plMore') && !el.closest('[data-net]')).map((el, i) => {
       el.dataset.tfa = String(i); let off = false; for (let x = el; x && !x.matches('#plCards, #plMore'); x = x.parentElement) if (x.hidden) off = true;
       return { i, label: el.dataset.find || el.dataset.findx, off };

@@ -22,6 +22,9 @@
   /** An ODN project's settings, every one with its default: Version 2, NAP 1:16, automatic closures off, the loops at boxes counted and not drawn. */
   function setOf(m) { var o = (m && m.odn) || {}, r = {}; for (var k in RULES) r[k] = o.rules && o.rules[k] != null ? o.rules[k] : RULES[k];
     return { ver: ver(o.ver), nap: size(o.nap), aclo: o.aclo === true, loops: o.loops === true, type: o.type === true, block: String(o.block || '').trim(), rules: r }; }
+  /** How the project's areas are drawn (meta.odn.draw): NAP boundaries and clusters, each shown or not, its colour and its line (thin, thick, dashed). */
+  var AREA_DRAW = { nap: { on: true, color: '#2f9e44', line: 'dashed' }, cluster: { on: true, color: '#9c36b5', line: 'thick' } };
+  function drawOf(m) { var o = (m && m.odn && m.odn.draw) || {}, r = {}; ['nap', 'cluster'].forEach(function (k) { var a = o[k] || {}, z = AREA_DRAW[k]; r[k] = { on: a.on == null ? z.on : a.on === true, color: /^#[0-9a-f]{6}$/i.test(a.color || '') ? a.color : z.color, line: ['thin', 'thick', 'dashed'].indexOf(a.line) >= 0 ? a.line : z.line }; }); return r; }
   /** The NAP type an ODN project starts a NAP with. */
   function napType(m) { return setOf(m).nap === 8 ? 'NAP 1x8' : 'NAP 1x16'; }
 
@@ -153,5 +156,59 @@
   /** What is kept in the project (meta.odn.tree): ids, numbers and fibers only. */
   function keep(T) { return { v: 1, cables: T.cables.map(function (c) { return [c.fid, c.role === 'feeder' ? 'F' : 'S', c.no]; }), lcps: T.lcps.map(function (l) { return [l.key, l.leg, l.f, l.no]; }), naps: T.naps.map(function (z) { return [z.key, z.lcp, z.n]; }) }; }
 
-  return { NETS: NETS, NET_LABEL: NET_LABEL, RULES: RULES, netOf: netOf, setOf: setOf, napType: napType, sample: sample, SAY: SAY, tree: tree, names: names, keep: keep, ports: ports, isLcp: isLcp, isDummy: isDummy, dist: dist };
+
+  /* ---- session 6: the project's areas (meta.odn.areas: [{ id, k: 'nap' | 'cluster', name, nap: the NAP's box key or '', pts: [[lat, lon] …], src }]) ---- */
+  /** A cluster's lines, from its name's ending: "cluster1 - 40L" is 40; none written: null. */
+  function lineCount(name) { var m = /[-\u2010-\u2015]\s*(\d{1,6})\s*L\s*$/i.exec(String(name || '')); return m ? +m[1] : null; }
+  var flat = function (pts, o) { var k = 111320 * Math.cos(o[0] * Math.PI / 180); return pts.map(function (p) { return [(p[1] - o[1]) * k, (p[0] - o[0]) * 110574]; }); };
+  var ringOf = function (pts) { var P = (pts || []).filter(function (p) { return p && isFinite(p[0]) && isFinite(p[1]); }), n = P.length; return n > 1 && P[0][0] === P[n - 1][0] && P[0][1] === P[n - 1][1] ? P.slice(0, n - 1) : P; };
+  var area2 = function (P) { var s = 0; for (var i = 0, j = P.length - 1; i < P.length; j = i++) s += P[j][0] * P[i][1] - P[i][0] * P[j][1]; return s / 2; }; // (signed, m2)
+  var side = function (a, b, p) { return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]); };
+  /** The ring in triangles (ears cut), counter-clockwise. */
+  function tris(P0) {
+    var P = P0.slice(), T = [], guard = 0; if (area2(P) < 0) P.reverse();
+    while (P.length > 3 && guard++ < 5000) { var cut = false;
+      for (var i = 0; i < P.length; i++) { var a = P[(i + P.length - 1) % P.length], b = P[i], c = P[(i + 1) % P.length], w = side(a, b, c); if (w <= 1e-9) { if (Math.abs(w) <= 1e-9) { P.splice(i, 1); cut = true; break; } continue; }
+        if (P.some(function (q) { return q !== a && q !== b && q !== c && side(a, b, q) > 1e-9 && side(b, c, q) > 1e-9 && side(c, a, q) > 1e-9; })) continue; T.push([a, b, c]); P.splice(i, 1); cut = true; break; }
+      if (!cut) break; }
+    if (P.length === 3 && side(P[0], P[1], P[2]) > 1e-9) T.push(P); return T;
+  }
+  var clip = function (A, B) { var P = A; for (var i = 0; i < B.length && P.length; i++) { var a = B[i], b = B[(i + 1) % B.length], out = []; for (var k = 0; k < P.length; k++) { var p = P[k], q = P[(k + 1) % P.length], sp = side(a, b, p), sq = side(a, b, q); if (sp >= 0) out.push(p); if ((sp > 0 && sq < 0) || (sp < 0 && sq > 0)) { var t = sp / (sp - sq); out.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]); } } P = out; } return P; };
+  /** What two areas share: { m2, at: [lat, lon] its middle }; nothing: m2 0. */
+  function shared(A, B) {
+    var a = ringOf(A), b = ringOf(B), r = { m2: 0, at: null }; if (a.length < 3 || b.length < 3) return r; var o = a[0], X = tris(flat(a, o)), Y = tris(flat(b, o)), s = 0, cx = 0, cy = 0;
+    X.forEach(function (p) { Y.forEach(function (q) { var c = clip(p, q); if (c.length < 3) return; var m = Math.abs(area2(c)); if (!(m > 1e-6)) return; s += m; cx += m * c.reduce(function (t, z) { return t + z[0]; }, 0) / c.length; cy += m * c.reduce(function (t, z) { return t + z[1]; }, 0) / c.length; }); });
+    r.m2 = s; if (s > 0) r.at = [o[0] + cy / s / 110574, o[1] + cx / s / (111320 * Math.cos(o[0] * Math.PI / 180))]; return r;
+  }
+  function areaM2(pts) { var P = ringOf(pts); return P.length < 3 ? 0 : Math.abs(area2(flat(P, P[0]))); }
+  /** Its sides cross each other: a shape like an 8. */
+  function crossed(pts) { var P0 = ringOf(pts), P = P0.length ? flat(P0, P0[0]) : [], n = P.length; for (var i = 0; i < n; i++) for (var j = i + 2; j < n; j++) { if (i === 0 && j === n - 1) continue; var a = P[i], b = P[(i + 1) % n], c = P[j], d = P[(j + 1) % n]; if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return true; } return false; }
+  function within(p, pts) { var R = ringOf(pts), c = false; for (var i = 0, j = R.length - 1; i < R.length; j = i++) if ((R[i][0] > p[0]) !== (R[j][0] > p[0]) && p[1] < (R[j][1] - R[i][1]) * (p[0] - R[i][0]) / (R[j][0] - R[i][0]) + R[i][1]) c = !c; return c; }
+  var OVER_M2 = 2; // (two boundaries drawn along one line: what a finger leaves between them is no overlap)
+  /** Why this area can't be kept as drawn, or null: { why: 'few' | 'crossed' | 'overlap', other, m2, at }. Only NAP boundaries may not overlap (D14). */
+  function areaBad(a, all) {
+    var P = ringOf(a.pts); if (P.length < 3) return { why: 'few' }; if (crossed(P)) return { why: 'crossed' }; if (!(areaM2(P) > 1)) return { why: 'few' }; if (a.k !== 'nap') return null; var worst = null;
+    (all || []).forEach(function (b) { if (b.k !== 'nap' || b.id === a.id) return; var s = shared(P, b.pts); if (s.m2 > OVER_M2 && (!worst || s.m2 > worst.m2)) worst = { why: 'overlap', other: b, m2: s.m2, at: s.at }; }); return worst;
+  }
+  /** One way to write a NAP's ID however it is typed: L901_N01, L901N1, l901-n01; anything else in capitals, single spaces. */
+  function napKeyName(s) { var t = String(s || '').trim().toUpperCase(), m = /(?:^|[^A-Z0-9])L?\s*(\d{3})\s*[\s_.\-\/]*N(?:AP)?\s*[\s_.\-]*0*(\d{1,2})(?!\d)/.exec(' ' + t); return m ? 'L' + m[1] + '_N' + ('0' + m[2]).slice(-2) : t.replace(/\s+/g, ' '); }
+  /** The areas of a reference KMZ (polys: [{ n: name, f: folder, c: [[lat, lon] …] }]) as the project's: a name ending "- 40L" is a cluster; one named as a NAP, or in a
+      folder or with a name that says NAP or boundary, is a NAP's boundary (matched to a NAP by its ID; none: no NAP yet); the rest is left. naps: [{ key, id }].
+      Returns { take: [areas], left: [{ name, why }], noNap: how many boundaries have no NAP yet }. */
+  function areasFrom(polys, naps, have, id) {
+    var by = {}, all = (have || []).slice(), R = { take: [], left: [], noNap: 0 }; (naps || []).forEach(function (z) { if (z.id) by[napKeyName(z.id)] = z.key; });
+    var same = function (a, b) { return a.k === b.k && a.pts.length === b.pts.length && a.pts.every(function (p, i) { return Math.abs(p[0] - b.pts[i][0]) < 2e-7 && Math.abs(p[1] - b.pts[i][1]) < 2e-7; }); };
+    (polys || []).forEach(function (g) {
+      var name = String(g.n || '').trim(), pts = ringOf(g.c).map(function (p) { return [+(+p[0]).toFixed(7), +(+p[1]).toFixed(7)]; }), kn = napKeyName(name), isN = by[kn] != null || /^L\d{3}_N\d\d$/.test(kn) || /\bNAPS?\b|BOUNDAR/i.test(name + ' ' + (g.f || '')), k = lineCount(name) != null ? 'cluster' : isN ? 'nap' : ''; var say = name || '(no name)';
+      if (!k) { R.left.push({ name: say, why: 'not a cluster (its name has no line count, as \u201c- 40L\u201d) and not named as a NAP' }); return; }
+      var a = { id: id(), k: k, name: name, nap: k === 'nap' && by[kn] != null ? by[kn] : '', pts: pts, src: 'kmz' };
+      if (all.some(function (b) { return same(a, b); })) { R.left.push({ name: say, why: 'in the project already' }); return; }
+      if (a.nap && all.some(function (b) { return b.k === 'nap' && b.nap === a.nap; })) { R.left.push({ name: say, why: 'its NAP has a boundary already' }); return; }
+      var bad = areaBad(a, all); if (bad) { R.left.push({ name: say, why: bad.why === 'overlap' ? 'overlaps the boundary ' + (bad.other.name || '(no name)') + ' by ' + Math.round(bad.m2) + ' m\u00b2' : bad.why === 'crossed' ? 'its sides cross each other' : 'too few corners' }); return; }
+      all.push(a); R.take.push(a); if (k === 'nap' && !a.nap) R.noNap++; });
+    return R;
+  }
+  /** The lines the clusters hold: { lines, n: clusters with a count, none: without }. */
+  function clusterLines(areas) { var r = { lines: 0, n: 0, none: 0 }; (areas || []).forEach(function (a) { if (a.k !== 'cluster') return; var n = lineCount(a.name); if (n == null) r.none++; else { r.lines += n; r.n++; } }); return r; }
+  return { AREA_DRAW: AREA_DRAW, drawOf: drawOf, lineCount: lineCount, shared: shared, areaM2: areaM2, crossed: crossed, within: within, areaBad: areaBad, napKeyName: napKeyName, areasFrom: areasFrom, clusterLines: clusterLines, NETS: NETS, NET_LABEL: NET_LABEL, RULES: RULES, netOf: netOf, setOf: setOf, napType: napType, sample: sample, SAY: SAY, tree: tree, names: names, keep: keep, ports: ports, isLcp: isLcp, isDummy: isDummy, dist: dist };
 });

@@ -1679,6 +1679,8 @@ body.svdrag,body.svdrag *{cursor:grabbing!important}
 #xfBar[hidden]{display:none}
 /* beta 6.9: a pull-off's or cross-over's poles, tapped on the map or the Drawing */
 #jnBar{position:absolute;top:calc(env(safe-area-inset-top,0px) + 60px);left:max(8px,env(safe-area-inset-left,0px));right:max(8px,env(safe-area-inset-right,0px));z-index:560;display:flex;align-items:center;gap:6px;background:var(--surface);color:var(--ink);border:2px solid #e03131;border-radius:var(--r);box-shadow:var(--shadow);padding:4px 4px 4px 10px}
+#arBar{position:absolute;top:calc(env(safe-area-inset-top,0px) + 60px);left:max(8px,env(safe-area-inset-left,0px));right:max(8px,env(safe-area-inset-right,0px));z-index:560;display:flex;align-items:center;gap:6px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:6px 6px 6px 12px;box-shadow:0 4px 16px rgba(0,0,0,.18)}#arBar[hidden]{display:none}#arBar span{flex:1;min-width:0;font:700 calc(13px * var(--fs))/1.3 system-ui,sans-serif}#arBar.bad span{color:var(--bad,#c92a2a)}#arBar button{flex:none;min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:inherit;font:700 calc(13px * var(--fs)) system-ui,sans-serif;cursor:pointer}#arBar button.primary{background:var(--navy);color:var(--navy-ink);border-color:var(--navy)}#arBar button:disabled{opacity:.35;cursor:default}#drawWrap #arBar{top:8px;z-index:23}body.deskpane #arBar{left:calc(var(--pw) + 12px);right:12px}body.deskpane.rpanel #arBar{right:calc(var(--rpw) + 12px)}body.deskpane #drawWrap #arBar{left:8px;right:calc(var(--drpw, 0px) + 8px)}
+.arc i{display:block;width:14px;height:14px;margin:7px;border-radius:50%;background:#fff;border:3px solid #1c3f94;box-sizing:border-box}.odnarea .grow,.odnrow .grow{flex:1;min-width:0}.odnarea{flex-wrap:wrap}.odnbtns{flex-wrap:wrap;margin-top:8px}.odnsaid{font-weight:700;margin:8px 0 2px}.odnleft summary{cursor:pointer;min-height:32px}.odnarset{flex-wrap:nowrap}.odnarset input[type=color]{width:40px;height:32px;padding:0;border:1px solid var(--line);border-radius:8px;background:none;flex:none}.odnarset select{width:auto;flex:none;min-height:36px}
 #jnBar[hidden]{display:none}#jnBar span{flex:1;min-width:0;font:700 calc(13px * var(--fs))/1.3 system-ui,sans-serif}
 #jnBar button{flex:none;min-width:44px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:inherit;font:700 calc(13px * var(--fs)) system-ui,sans-serif;cursor:pointer}
 #jnBar button.primary{background:var(--navy);color:var(--navy-ink);border-color:var(--navy)}#jnBar button:disabled{opacity:.35;cursor:default}#jnBar button[hidden]{display:none}
@@ -2240,7 +2242,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
 :root[data-theme="dark"] .plfr mark,:root[data-theme="dark"] .tutset mark,:root[data-theme="dark"] .tuttopic mark,:root[data-theme="dark"] .tutsteps mark{color:var(--mark-ink)}
 :root[data-theme="dark"] .tutsteps li::before{background:var(--accent);color:var(--accent-ink)}
 :root[data-theme="dark"] .boq .chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-:root[data-theme="dark"] #jnBar button.primary,:root[data-theme="dark"] #xfBar button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+:root[data-theme="dark"] #jnBar button.primary,:root[data-theme="dark"] #arBar button.primary,:root[data-theme="dark"] #xfBar button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 /* (beta 7.16, Theme) Dark: the map's own small boxes (its credits line, the Projects pane's box on the map) as the app's panels; the map's
    pictures, pins and labels stay as they are */
 :root[data-theme="dark"] .leaflet-control-attribution{background:rgba(10,18,32,.8);color:var(--muted)}
@@ -2447,6 +2449,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <div id="rtHint" hidden aria-live="polite"></div>
   <div id="xcBar" hidden role="region" aria-label="Existing cable"></div><!-- (stage 11, existing cable) drawing an existing cable along the road; a cable's card -->
   <div id="jnBar" hidden role="group" aria-label="Pull-off or cross-over: tap its poles"><span id="jnBarT" aria-live="polite"></span><button type="button" id="jnBarCancel">Cancel</button><button type="button" id="jnBarDone" class="primary">Done</button></div><!-- beta 6.9 -->
+  <div id="arBar" hidden role="group" aria-label="An area: tap its corners"><span id="arBarT" aria-live="polite"></span><button type="button" id="arBarBack" aria-label="Undo the last corner" title="Undo the last corner">↶</button><button type="button" id="arBarCancel">Cancel</button><button type="button" id="arBarDone" class="primary">Done</button></div><!-- (beta 7.72, ODN) a NAP boundary or a cluster -->
   <div id="xfBar" hidden role="group" aria-label="Poles on no cable: put each on a cable" tabindex="-1">
     <button type="button" id="xfPrev" aria-label="Previous pole" title="Previous pole">◀</button>
     <span id="xfNow" aria-live="polite"></span>
@@ -2611,6 +2614,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <div class="attsel"><select id="napTypeSel" aria-label="NAP type"></select><select id="napSzSel" aria-label="Dummy NAP size"></select><select id="napStSel" aria-label="NAP new or existing"><option value="New">New</option><option value="Existing">Existing</option></select></div>
         <div class="attid"><input type="text" id="napId" placeholder="NAP ID, e.g. DVO_003_L913_N01" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="NAP ID"><button class="btn small" id="napIdSug" type="button" hidden title="The dummy NAP ID: PLA ID_cable leg_number"></button></div>
         <p class="hint" id="napHint" hidden></p>
+        <button class="btn small" id="napArea" type="button" hidden>Its boundary on the map</button><!-- (beta 7.72, ODN) the area it covers -->
         <p class="hint oldbox" id="napOldHint" hidden></p>
         <p class="hint appbox" id="napAppHint" hidden>Added by the app (Plan style › Automatic closures). Change it and it is yours; switch it off and the pole is marked No closure.</p>
         <!-- v2.42: a second box on the same pole (e.g. an LCP 1:4 and a NAP 1:16), in the same small dropdowns -->
@@ -3075,6 +3079,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <label class="psrow" for="psOdnLoop" id="psOdnLoopRow" data-find="20 m loops at boxes on ODN"><span class="t"><b>20 m loops at boxes on ODN: write them on the plan</b><small id="psOdnLoopSum"></small></span><span class="swi"><input type="checkbox" id="psOdnLoop"><i aria-hidden="true"></i></span></label>
         <label class="psrow" for="psOdnClo" id="psOdnCloRow" data-find="Automatic closures on ODN"><span class="t"><b>Automatic closures on ODN</b><small id="psOdnCloSum"></small><small class="nopv">Not shown in the preview</small></span><span class="swi"><input type="checkbox" id="psOdnClo"><i aria-hidden="true"></i></span></label>
         <div class="psrow" id="psOdnBlkRow" data-find="NAP block on ODN"><span class="t"><b>NAP block</b><small id="psOdnBlkSum"></small></span><button class="btn small" id="psOdnBlk" type="button">Change</button></div>
+        <div class="psrow odnarset" data-ar="nap" data-find="NAP boundaries"><span class="t"><b>Show NAP boundaries</b><small>On the plan (layer ODN NAP BOUNDARY), the map and the Drawing.</small></span><input type="color" id="psArNCol" aria-label="NAP boundaries: colour"><select id="psArNLine" aria-label="NAP boundaries: line"><option value="thin">Thin</option><option value="thick">Thick</option><option value="dashed">Dashed</option></select><span class="swi"><input type="checkbox" id="psArNOn" aria-label="Show NAP boundaries"><i aria-hidden="true"></i></span></div>
+        <div class="psrow odnarset" data-ar="cluster" data-find="Clusters"><span class="t"><b>Show clusters</b><small>On the plan (layer ODN CLUSTER) with their names, the map and the Drawing.</small></span><input type="color" id="psArCCol" aria-label="Clusters: colour"><select id="psArCLine" aria-label="Clusters: line"><option value="thin">Thin</option><option value="thick">Thick</option><option value="dashed">Dashed</option></select><span class="swi"><input type="checkbox" id="psArCOn" aria-label="Show clusters"><i aria-hidden="true"></i></span></div>
         <div class="psrow" id="psOdnNetRow" data-find="ODN network: feeder, LCP and NAP numbers"><span class="t"><b>Feeder, LCP and NAP numbers</b><small>From the route. An LCP's fiber and number can be changed there.</small></span><button class="btn small" id="odnNetGo" type="button">Open</button></div>
         <p class="hint" style="margin:0">Kept with this project, and sent with it.</p>
       </div></details>
@@ -4057,6 +4063,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <input type="search" id="rpFind" placeholder="Find a name or folder" aria-label="Find a pin, line or area by its name or folder" autocomplete="off">
     <div class="chips" id="rpKinds" role="radiogroup" aria-label="Show" style="margin-top:8px"></div><!-- (beta 7.24, houses and reference) All, Pins, Lines, Areas with their counts -->
     <div class="chips" role="group" aria-label="Pick" style="margin-top:8px"><button type="button" class="chip small" id="rpAll" aria-pressed="false">All</button><button type="button" class="chip small" id="rpNone" aria-pressed="true">None</button></div>
+    <button type="button" class="btn small" id="rpTake" hidden>Take its polygons into the project</button><!-- (beta 7.72, ODN) clusters and NAP boundaries -->
     <div id="rpList" class="rplist"></div>
     <p class="hint">What you pick is drawn on the plan with its name (layer PLAN REFERENCE), on the plan's sheets; kept with this project. None picked: the plan as before. The Drawing's plan preview shows it once made again.</p>
   </div>
