@@ -10,7 +10,7 @@
    where it has them (half their length); 9 a proposal, with the poles it cannot reach (away). */
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./odn.js')); else root.GeOdnLink = make(root.GeOdn); })(typeof self !== 'undefined' ? self : this, function (O) {
   'use strict';
-  var SNAP = 30, LINE = 20, CROSS = 30, OFF = 60, FAR = 0.5, LONG = 80, BOTH = 3, WEAK = /^(footway|steps|path|cycleway|pedestrian|corridor|bridleway|track|platform)/, SIZES = [12, 24, 48, 72, 144];
+  var SNAP = 30, LINE = 20, CROSS = 30, OFF = 60, FAR = 0.5, LONG = 80, BOTH = 3, LOTS = 20, WEAK = /^(footway|steps|path|cycleway|pedestrian|corridor|bridleway|track|platform)/, SIZES = [12, 24, 48, 72, 144];
   var key = function (a, b) { return a < b ? a + '|' + b : b + '|' + a; }, dist = O.dist;
   /* a small heap: [[cost, value] ...] */
   function Heap() { this.a = []; }
@@ -37,8 +37,10 @@
   function edges(I, o) {
     var M = o.maxSpan, by = {}, P = I.points, p0 = P[0], k = p0 ? 111320 * Math.cos(p0.lat * Math.PI / 180) : 1, xy = function (la, lo) { return { x: (lo - p0.lon) * k, y: (la - p0.lat) * 110574 }; }, E = {}, adj = {};
     P.forEach(function (p, i) { var q = xy(p.lat, p.lon); p.x = q.x; p.y = q.y; p.i = i; by[p.id] = p; adj[p.id] = []; });
-    var put = function (p, q, c, why) { if (p === q) return; var kk = key(p.id, q.id), e = E[kk], d = Math.hypot(p.x - q.x, p.y - q.y); if (why !== 'old' && why !== 'survey') c += Math.max(0, d - LONG) + d * d / 800; if (e && e.c <= c) return; E[kk] = { a: p.id, b: q.id, d: d, c: c, why: why }; }; /* (a long span only where there is no pole on the way; no pole on the way passed over) */
+    var put = function (p, q, c, why) { if (p === q) return; var kk = key(p.id, q.id), e = E[kk], d = Math.hypot(p.x - q.x, p.y - q.y); if (why !== 'old' && why !== 'survey') c += Math.max(0, d - LONG) + d * d / 800; if (e && e.c <= c) return; if (why === 'road' || why === 'cross') { c += 5 * stray(p, q, d); if (e && e.c <= c) return; } E[kk] = { a: p.id, b: q.id, d: d, c: c, why: why }; }; /* (a long span only where there is no pole on the way; no pole on the way passed over; round a corner by the poles of the streets, not over the lots) */
     var R = roadNet(I.roads, xy), any = R.S.length > 0;
+    /* how far over the lots a span goes: from the nearest road, more than LOTS, at its farthest (between two streets, its middle) */
+    var stray = function (p, q, d) { var w = 0; if (!any || d < 2 * LOTS) return 0; for (var i = 1; i < 4; i++) { var x = p.x + (q.x - p.x) * i / 4, y = p.y + (q.y - p.y) * i / 4, m = Math.min(d / 2, 80), b = m; R.G.near(x - m, y - m, x + m, y + m).forEach(function (j) { b = Math.min(b, onSeg(R.S[j], x, y).d); }); w = Math.max(w, b); } return Math.max(0, w - LOTS); };
     /* each pole on its road (a site is not on one); a pole at a corner on both: every road about as near (BOTH) as the nearest */
     P.forEach(function (p) { if (p.t !== 'pole') return; var W = {}, b = null; R.G.near(p.x - SNAP, p.y - SNAP, p.x + SNAP, p.y + SNAP).forEach(function (i) { var s = R.S[i], q = onSeg(s, p.x, p.y), d = q.d + (s.weak ? 8 : 0); if (q.d > SNAP) return; if (!W[s.w] || d < W[s.w].d) W[s.w] = { s: s, t: q.t, d: d }; if (!b || d < b.d) b = W[s.w]; }); if (!b) return; p.road = b.s; p.on = {}; Object.keys(W).forEach(function (w) { if (W[w].d <= b.d + BOTH) { p.on[w] = 1; W[w].s.on.push({ t: W[w].t, p: p }); } }); });
     /* the roads a span crosses: the one its two poles stand on, else those of either (all: every one), a road crossed there and back again not */
@@ -160,7 +162,8 @@
       var ok = {}; inside.forEach(function (r) { if (room(r) && !r.nap && add.indexOf(r.id) < 0 && L.X.by[r.id]) ok[r.id] = 1; });
       /* the cluster's poles in the order a cable passes them, and as many of them as it needs, evenly along it */
       var olt = I.records.filter(function (r) { return r.element === 'Site' && r.siteKind === 'OLT'; })[0], g = grow(L.X, [olt.id].concat(Object.keys(L.on || {})), Object.keys(ok), L.from), W = {}, seq = [], at = 0; g.got.forEach(function (id) { W[id] = 1; });
-      var walk = function (S) { S.path.forEach(function (id, i) { if (i) at += dist(L.X.by[S.path[i - 1]], L.X.by[id]); if (ok[id] && !seq.some(function (q) { return q.id === id; })) seq.push({ id: id, s: at }); }); S.kids.forEach(function (k) { walk(k.S); }); }; strings(g.up, W).forEach(walk); inside.forEach(function (r) { if (ok[r.id] && (L.on || {})[r.id]) seq.unshift({ id: r.id, s: 0 }); });
+      var walk = function (S) { S.path.forEach(function (id, i) { if (i) at += dist(L.X.by[S.path[i - 1]], L.X.by[id]); if (ok[id] && !seq.some(function (q) { return q.id === id; })) { seq.push({ id: id, s: at, of: S }); S.has = (S.has || 0) + 1; } }); S.kids.forEach(function (k) { k.S.side = 1; walk(k.S); }); }; strings(g.up, W).forEach(function (S) { walk(S); }); inside.forEach(function (r) { if (ok[r.id] && (L.on || {})[r.id]) seq.unshift({ id: r.id, s: 0 }); });
+      for (var j = seq.length - 1; j >= 0 && seq.length > need; j--) if (seq[j].of && seq[j].of.side && seq[j].of.has === 1) seq.splice(j, 1); /* (a pole alone up a side street: only when the others are not enough) */
       var s0 = seq.length ? seq[0].s : 0, len = seq.length ? seq[seq.length - 1].s - s0 : 0, got = 0; for (var i = 0; i < need && seq.length; i++) { var want = s0 + len * (i + 0.5) / need, b = 0; seq.forEach(function (q, j) { if (Math.abs(q.s - want) < Math.abs(seq[b].s - want)) b = j; }); add.push(seq[b].id); seq.splice(b, 1); got++; }
       if (got < need) say.push('Cluster ' + a.name + ' needs ' + need + ' more NAP' + (need === 1 ? '' : 's') + ' (1:' + size0 + ') and has ' + got + ' free pole' + (got === 1 ? '' : 's') + ' inside it that can be reached.'); });
     return { add: add, say: say, more: more };
