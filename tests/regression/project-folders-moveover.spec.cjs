@@ -136,7 +136,7 @@ test('a phone with 7.64\'s projects: moved over once into Territory › project 
     await page.click(`${await fRow(page, 'taskList', F1)} .pf-ct`); await page.waitForTimeout(300);
     assert.ok((await tree(page, 'taskList')).includes(`    ${T.plan}`), 'and opens it');
     // the folder's ⋯ menu and a task's
-    assert.deepEqual(await folderMenu(page, 'taskList', F1), ['Add a task…', 'Open on the map', 'Share the project…', 'Set territory…', '-', 'New folder inside…', 'Rename…', 'Delete project…', '-', 'Cut', 'Move to folder…', '-', 'Delete the folder…']);
+    assert.deepEqual(await folderMenu(page, 'taskList', F1), ['Add a task…', 'Open on the map', 'Edit project details…', 'Share the project…', 'Set territory…', '-', 'New folder inside…', 'Rename…', 'Delete project…', '-', 'Cut', 'Move to folder…', '-', 'Delete the folder…']);
     await page.keyboard.press('Escape'); await page.waitForTimeout(150);
     const tm = await taskMenu(page, T.built);
     assert.deepEqual(tm.slice(0, 4), ['Open on the map', 'Open in Drawing', 'Open CEF plan', 'Open splicing']);
@@ -201,7 +201,7 @@ test('a phone: OK; the app\'s folders work as the user\'s: Rename, Cut and Paste
     // Delete project…: asked first, each task to Recently deleted on its own; its folder (and an empty territory) go
     await folderMenu(page, 'taskList', 'Gamma site'); await menuPick(page, 'Delete project…');
     const q2 = await A.asked(page);
-    assert.deepEqual([q2.t, q2.b], ['Delete the project “Gamma site”?', ['Keep', 'Delete it']]); assert.equal(q2.x, `Its 1 task (${T.gam}) goes to Recently deleted, each on its own, for 7 days: each can be restored there.`, 'a task of an older name: by its name');
+    assert.deepEqual([q2.t, q2.b], ['Delete the project “Gamma site”?', ['Keep', 'Delete it']]); assert.equal(q2.x, 'Its 1 task (As-Plan) goes to Recently deleted, each on its own, for 7 days: each can be restored there.', '(beta 7.68, changed on purpose) by its task, as the list names it; its own name is in the row\'s title');
     await A.press(page, 'Delete it');
     await until(page, (n) => !window.__polecam.S.projects.includes(n), T.gam, 20);
     assert.deepEqual(await page.evaluate(() => window.__polecam.bin.list().map((x) => x.name)), [T.gam], 'one entry in Recently deleted');

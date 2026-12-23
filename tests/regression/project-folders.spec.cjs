@@ -276,6 +276,7 @@ test('a phone: Select and Move to folder… for several, Cut and Paste, a long p
   } finally { await ctx.close(); }
 });
 
+// (beta 7.68, changed on purpose) with folders a row is 25 px high, as in Layers: clicked at 12 px down, not 30
 test('a computer, the Projects pane: as before with no folder; the tree, a mouse drag, Ctrl and Shift picks, Ctrl+X and Ctrl+V, the menus, the keys, the search', async () => {
   const { ctx, page, errors } = await open({ desk: true, settings: { pane: { open: true, show: {} } } });
   try {
@@ -309,7 +310,7 @@ test('a computer, the Projects pane: as before with no folder; the tree, a mouse
     await page.click(`${pRow('ppRows', D10)} .pp-name`, { modifiers: ['Control'] }); await page.click(`${pRow('ppRows', B8)} .pp-name`, { modifiers: ['Control'] });
     assert.deepEqual((await state(page)).sel, [`p:${D10}`, `p:${B8}`]); assert.equal(await page.evaluate(() => { const c = window.__polecam.map.getCenter(); return `${c.lat.toFixed(5)},${c.lng.toFixed(5)}`; }), view, 'a Ctrl + click picks: the map stays');
     await page.click(`${pRow('ppRows', D10)} .pp-name`, { modifiers: ['Control'] }); assert.deepEqual((await state(page)).sel, [`p:${B8}`], 'Ctrl + click again lets it go');
-    await page.click(pRow('ppRows', A2), { modifiers: ['Shift'], position: { x: 150, y: 30 } });
+    await page.click(pRow('ppRows', A2), { modifiers: ['Shift'], position: { x: 150, y: 12 } });
     assert.deepEqual((await state(page)).sel, [`p:${B8}`, `p:${A2}`], 'Shift + click: the rows from the last picked to this one');
     assert.equal(await page.evaluate(() => document.querySelectorAll('#ppRows .pf-sel').length), 2);
     mid = await mouseDrag(page, `${pRow('ppRows', A2)} .pp-name`, `${await fRow(page, 'ppRows', 'Zone 1')} .pf-tw`);
@@ -331,16 +332,17 @@ test('a computer, the Projects pane: as before with no folder; the tree, a mouse
     await page.click(`${await fRow(page, 'ppRows', 'North')} .pf-tw`, { button: 'right' });
     // ((beta 7.67, changed on purpose) a right-click has Expand all, Collapse all and, after a move, Undo below what it had)
     assert.deepEqual(await menu(page), ['New folder inside…', 'Rename…', '-', 'Cut', 'Move to folder…', '-', 'Delete the folder…', ...ALLF('2 items moved')]); await page.keyboard.press('Escape'); assert.equal(await menu(page), null, 'Esc closes the menu');
-    await page.click(pRow('ppRows', B7), { button: 'right', position: { x: 150, y: 30 } });
+    await page.click(pRow('ppRows', B7), { button: 'right', position: { x: 150, y: 12 } });
     assert.deepEqual(await menu(page), ['Cut', 'Move to folder…', ...ALLF('2 items moved')]); await menuPick(page, 'Cut');
     await page.click(`${await fRow(page, 'ppRows', 'South')} .pf-tw`, { button: 'right' }); await menuPick(page, 'Paste into this folder');
     assert.equal((await fold(page)).of[B7], 'South');
     await page.click(`${pRow('ppRows', D10)} .pp-name`, { modifiers: ['Control'] }); await page.click(`${pRow('ppRows', C3)} .pp-name`, { modifiers: ['Control'] });
-    await page.click(pRow('ppRows', C3), { button: 'right', position: { x: 150, y: 30 } });
+    await page.click(pRow('ppRows', C3), { button: 'right', position: { x: 150, y: 12 } });
     assert.deepEqual(await page.evaluate(() => [document.querySelector('#pfMenu .h').textContent, ...[...document.querySelectorAll('#pfMenu button')].map((b) => b.textContent)]), ['2 picked', 'Cut', 'Move to folder…', ...ALLF('project moved').slice(1)]);
     await menuPick(page, 'Move to folder…'); let q = await askShown(page); assert.match(q.text, /^2 projects go to:\n\(now in “South”\)/); assert.deepEqual(q.btns, ['Top of the list', 'North', 'North › Zone 1', '＋ New folder…', 'Cancel']);
     await answer(page, 'Top of the list'); assert.equal((await fold(page)).of[D10], ''); assert.equal((await fold(page)).of[C3], '');
     // the ⋯ of a project now has the folders' rows too, before Delete
+    await page.hover(pRow('ppRows', C3)); // ((beta 7.68) its buttons show on the row pointed at)
     await page.click(`#ppRows .pp-row[data-name="${C3}"] .pp-more`);
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#ppMenu button')].map((b) => b.textContent)), ['Open this project', 'Zoom to the project', 'Share…', 'Export plan…', 'Mark complete…', 'Move to folder…', 'Cut', 'Delete…']);
     assert.ok(await page.evaluate(() => { const m = document.getElementById('ppMenu').getBoundingClientRect(), p = document.getElementById('projPane').getBoundingClientRect(); return m.bottom <= p.bottom + 1 && m.top >= p.top; }), 'the longer menu is inside the pane');
@@ -368,6 +370,7 @@ test('a computer, the Projects pane: as before with no folder; the tree, a mouse
     assert.equal((await tree(page, 'ppRows')).length, 8);
     // the tick and Open still work on a row in a folder
     await page.click(`#ppRows .pp-row[data-name="${B8}"] input`); assert.equal(await page.evaluate((n) => window.__polecam.S.pane.show[n], B8), true);
+    await page.hover(pRow('ppRows', C3)); // ((beta 7.68) its buttons show on the row pointed at)
     await page.click(`#ppRows .pp-row[data-name="${C3}"] .pp-open`); await page.waitForTimeout(600); assert.equal(await page.evaluate(() => window.__polecam.S.project), C3);
     assert.ok(await page.evaluate((n) => document.querySelector(`#ppRows .pp-row[data-name="${n}"]`).classList.contains('on'), C3));
     // after a reload: the folders, their order, open and closed, where each project is

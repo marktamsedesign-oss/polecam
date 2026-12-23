@@ -4,6 +4,18 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.68 / 2.45.69 (on beta 7.67 / 2.45.68; main stays 2.45.66): edit project details, the As-Plan's old route, plain pane rows, the device's word
+
+The owner (23 Dec), five points with four pictures and a project file (kept out of the repository), a demo first, then "demo is very good. push it now to
+beta and then do test to be push to main". Each in the README's "What changed" (beta 7.68 / 2.45.69) and in CLAUDE.md ("Edit project details, ... (7.68)").
+New in `tests/regression/` (under `# Beta 7.68 / 2.45.69` in `REQUIRED.txt`): `edit-project-details`, `asplan-route-not-a-second-cable`,
+`projects-pane-like-layers`, `device-words` (`.spec.cjs`). Changed on purpose (each named in the README): `asbuilt-from-asplan-gets-reference`,
+`pane-ticks-overlay`, `project-folders-moveover`, `project-folders.spec`, `pane-rows-menus-undo-dates`, `recently-deleted`, `pane-open-in-drawing`,
+`globe.spec`.
+
+Pushed to beta on the owner's word with the tests nearest to the change run (the new ones, the changed ones, the offline ones, and the 28 files about the
+pane, the folders, the reference and the Globe's bar). **To run: the whole suite, once, before main.**
+
 ## Beta 7.67 / 2.45.68 (on beta 7.66 / 2.45.67; main stays 2.45.66): the Projects pane, look-alike projects, the Globe's tools in the top bar
 
 The owner (22 Dec), seven points with three pictures (kept out of the repository), "push to beta for my testing after passed": a new project on

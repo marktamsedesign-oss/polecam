@@ -243,6 +243,17 @@ README "What changed", beta 7.67 / 2.45.68 (the owner's seven points, 22 Dec). K
 - **The Globe's tools:** `#ggBar` has its place in `#topbar` (`index.html`), is filled at start (`BAR`, `init` in `globe.js`) and shown by `toolsShow` (from `layout`) whenever the Globe view shows. `S.pane.gcap` (the Capture view) is dropped as the app starts. A tool pressed while `appBusy()` says so and does nothing.
 - **Tests:** `tests/regression/` `newproj-top-duplicate-esc`, `pane-rows-menus-undo-dates`, `globe-tools-in-topbar` (`.spec.cjs`; helpers in `_pane.cjs`), `tests/projfold-sort-lookalikes.test.cjs`.
 
+## Edit project details, the As-Plan's old route, plain pane rows and the device's word (7.68)
+
+README "What changed", beta 7.68 / 2.45.69 (the owner's five points, 23 Dec). Keep these:
+
+- **Edit project details:** `#pfEdit` (`pfEditOpen`, `peRender`, `peSay`, `pfEditSave`). Only what was changed is written, on every task of the folder (`siteFields`, `siteName`, `plaId`, `serial`, `territory`); the folder's `key` follows; Undo through `s.D`. A task's name (its files) never changes here.
+- **An As-Built's As-Plan reference** (`refAsp`: named "… (As-Plan)", no `of`, an As-built project): kept for the BOQ, hidden (`S.refHidden`) from the start, and drawn thin, grey and dotted when shown. Never in a cable's look. `refAspOnce` hid the ones made before, once (`S.refAspHid`).
+- **The pane's tree** (`#ppRows.pf-tree`, `pfFolderRow(r, pane)`, `.pp-t` rows): the look of Layers. The row's buttons are pressable only while they are seen. A folder's tick counts the open task where it can be hidden (`pfWorkCan`).
+- **The map lists nothing over it:** no legend of the ticked tasks (removed on the owner's word).
+- **The device's word:** `window.GESAA_DEV` (`index.html`, before the app). In `app.js` a new text about the device in the user's hands uses `DEV` / `DEVC` / `DEVO`, not "phone"; static texts and the tutorial go through `say`. Write "phone" only for another phone, any phone or a phone number.
+- **Tests:** `tests/regression/` `edit-project-details`, `asplan-route-not-a-second-cable`, `projects-pane-like-layers`, `device-words` (`.spec.cjs`).
+
 ## Work in progress
 
 - Splicing details (single line diagram and detailed, Access OSP and Broadband): in the beta app as the Ask & Draw page (`vendor/splice/splice.html`, opened from the Drawing). `vendor/splice/README.md` holds what was learned from the owner's reference drawings and the plan.

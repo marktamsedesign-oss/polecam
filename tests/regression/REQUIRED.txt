@@ -130,3 +130,8 @@ layers-master-tick.spec.cjs
 newproj-top-duplicate-esc.spec.cjs
 pane-rows-menus-undo-dates.spec.cjs
 globe-tools-in-topbar.spec.cjs
+# Beta 7.68 / 2.45.69
+edit-project-details.spec.cjs
+asplan-route-not-a-second-cable.spec.cjs
+projects-pane-like-layers.spec.cjs
+device-words.spec.cjs

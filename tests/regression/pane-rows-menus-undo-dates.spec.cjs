@@ -114,6 +114,6 @@ test('a narrow pane: the task\'s name comes first, its figures show whole or not
       return { t: n.textContent, here: !!r.querySelector('.pp-here'), name: n.getBoundingClientRect().width, full: g.getBoundingClientRect().width, figs: figs.length, cut: figs.some((k) => k.left < q.left - 0.5 || k.right > q.right + 0.5), over: [...r.querySelectorAll('button, .pp-meta, .pp-name')].some((x) => x.getBoundingClientRect().right > b.right + 0.5) }; })); };
   for (const w of [240, 260, 300, 340]) { const L = await at(w); assert.equal(L.length, 4); assert.equal(L.filter((r) => r.here).length, 1);
     for (const r of L) { assert.ok(!r.over && !r.cut, `${w} px: ${JSON.stringify(r)}`); assert.ok(w === 240 && r.here ? r.name >= 28 : r.name >= r.full, `${w} px, the name: ${JSON.stringify(r)}`); } }
-  assert.ok((await at(340)).every((r) => r.figs >= 1), 'room beside the name: the figures show');
+  assert.ok((await at(340)).every((r) => r.here || r.figs >= 1), 'room beside the name: the figures show ((beta 7.68, changed on purpose) the task you work on says "Working on" there)');
   assert.deepEqual(errors, []); await ctx.close();
 });

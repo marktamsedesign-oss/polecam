@@ -634,7 +634,7 @@ test('Projects in the Globe view: the project you work on can be unticked too, o
   await page.click(rowIn(A)); await page.waitForTimeout(150); assert.equal((await st()).hid, true);
   await page.fill('#ggQ', 'CC-9103'); await page.keyboard.press('Enter'); await page.waitForTimeout(400); assert.equal((await st()).hid, false, 'a record of it found: shown again'); await page.keyboard.press('Escape');
   // another project opened: that one is on the map; the one left unticked stays off
-  await page.click(rowIn(A)); await page.waitForTimeout(150); await page.click(`#ppRows .pp-row[data-name="${B}"] .pp-open`); await until(page, () => window.__polecam.S.project === 'DEMO PLAN B', null, 20); await page.waitForTimeout(500);
+  await page.click(rowIn(A)); await page.waitForTimeout(150); await page.hover(`#ppRows .pp-row[data-name="${B}"]`); await page.click(`#ppRows .pp-row[data-name="${B}"] .pp-open`); await until(page, () => window.__polecam.S.project === 'DEMO PLAN B', null, 20); await page.waitForTimeout(500);
   const s2 = await st(); assert.deepEqual([s2.b, s2.a, s2.hid, s2.all], [true, false, false, 'some'], JSON.stringify(s2));
   // a phone: no pane, nothing hidden
   assert.deepEqual(errors, []); await ctx.close();

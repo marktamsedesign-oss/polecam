@@ -119,7 +119,7 @@ test('a computer: the pencil in the pane opens that task\'s Drawing with its tab
     assert.deepEqual(await shown(page), [N.pat]);
     const pen = `#ppRows .pp-row[data-name="${N.built}"] .pf-draw`;
     assert.equal(await page.evaluate((q) => !!document.querySelector(q), pen), true, 'the pane\'s pencil');
-    await page.click(pen);
+    await page.hover(`#ppRows .pp-row[data-name="${N.built}"]`); await page.click(pen);
     await until(page, () => !document.getElementById('drawing').hidden, null, 20); await page.waitForTimeout(600);
     let s = await state(page); assert.deepEqual([s.project, s.drawing], [N.built, true]);
     assert.deepEqual(await tabs(page), ['Plan*', 'CEF plan', 'Splicing']);

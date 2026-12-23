@@ -3,6 +3,7 @@
    used as it is. What differs from the demo: the sketch is kept in the project (not in the browser), photos come from the camera of the
    app, the logos come from the app, export goes through the app's save and share, and an accepted task is view-only. */
 const $ = s => document.querySelector(s);
+const DW = (() => { try { return (window.GESAA_DEV || window.parent.GESAA_DEV).kind; } catch (e) { return 'phone'; } })(); // (beta 7.68) phone, tablet or computer (index.html)
 const SVG = { top: $('#svgTop'), iso: $('#svgIso'), sheets: $('#svgSheets') }, panel = $('#panel');
 const VB = {}, needFit = { top: true, iso: true, sheets: true };
 /* ROOT is the whole plan. S is the sketch being worked on: the site itself, or the inside of one of its cabins (inId). focus: the cabinet whose rack is open. */
@@ -108,8 +109,8 @@ const tplLost = () => { const L = (CefTpl.write.last && CefTpl.write.last.lost) 
    be read or converted), by their file names: said in the note and in the README (they were left out without a word) */
 let PICMISS = [];
 const picMiss = L => { for (const w of L || []) { const n = String(w).replace(/^.*[\\/]/, '').slice(0, 80); if (n && !PICMISS.includes(n)) PICMISS.push(n); } };
-const picSaid = () => { const L = PICMISS; return L.length ? ' ' + (L.length === 1 ? 'A picture is' : L.length + ' pictures are') + ' not in the PDF (not on this phone, or it could not be read): ' + L.slice(0, 4).join(', ') + (L.length > 4 ? ' and ' + (L.length - 4) + ' more' : '') + '.' : ''; };
-const picReadme = t => (PICMISS.length ? t + '\r\nPICTURES NOT IN THE PDF\r\n  Not on this phone, or they could not be read: ' + PICMISS.join(', ') + '.\r\n' : t);
+const picSaid = () => { const L = PICMISS; return L.length ? ' ' + (L.length === 1 ? 'A picture is' : L.length + ' pictures are') + ` not in the PDF (not on this ${DW}, or it could not be read): ` + L.slice(0, 4).join(', ') + (L.length > 4 ? ' and ' + (L.length - 4) + ' more' : '') + '.' : ''; };
+const picReadme = t => (PICMISS.length ? t + `\r\nPICTURES NOT IN THE PDF\r\n  Not on this ${DW}, or they could not be read: ` + PICMISS.join(', ') + '.\r\n' : t);
 async function ownPdf(sheets, X) { const b = await toPDF(sheets, allImg(), X); picMiss(toPDF.last && toPDF.last.missing); return b; }      /* the app's own frame */
 const footLine = () => String(APP.footer || APP.ver || 'G-eSAA').replace(/[\x00-\x1F\x7F]+/g, ' ').slice(0, 220);      /* ((beta 7.57, CEF characters) its letters kept: PEÑA was "PE-A"; the PDF and the DXF print them) */
 async function tplNow() {
@@ -182,7 +183,7 @@ function dxfSaid(t) {
 }
 function appReadme(t) {
   t = dxfSaid(t);
-  { const ng = (ROOT.photos || []).filter(p => p.from === 'gallery').length; if (ng) t = t.replace('LIMITS OF THIS DEMO', 'PHOTOS FROM THE GALLERY\r\n  ' + ng + ' of the ' + ROOT.photos.length + ' photo' + (ROOT.photos.length === 1 ? ' was' : 's were') + ' added from the gallery of the phone, not taken with the camera of the app (no GPS or live check).\r\n\r\nLIMITS OF THIS DEMO'); }
+  { const ng = (ROOT.photos || []).filter(p => p.from === 'gallery').length; if (ng) t = t.replace('LIMITS OF THIS DEMO', 'PHOTOS FROM THE GALLERY\r\n  ' + ng + ' of the ' + ROOT.photos.length + ' photo' + (ROOT.photos.length === 1 ? ' was' : 's were') + ` added from the gallery of the ${DW}, not taken with the camera of the app (no GPS or live check).\r\n\r\nLIMITS OF THIS DEMO`); }
   const e = HOST && HOST.exporter ? HOST.exporter() : {}, who = ['Exported by: ' + (e.name || ''), 'Mobile: ' + (e.mobile || ''), 'Email: ' + (e.email || ''), 'Company: ' + (e.company || ''), 'App: ' + (APP.ver || 'G-eSAA')].join('\r\n');
   return t.replace('CEF PLAN - EXPORT FROM THE G-eSAA CEF-PLAN DEMO', 'CEF PLAN - EXPORT FROM G-eSAA\r\n' + who).replace('Open it again in the demo from the Export tab.', 'Open it again in G-eSAA: CEF plan, Check and export, Open a saved sketch.')
     .replace('LIMITS OF THIS DEMO', (Object.keys(LOGO).length ? 'logos/  ' + Object.keys(LOGO).map(k => k + '_logo.png').join(', ') + ': the pictures of the logo boxes of the sheets.\r\n' : '') + 'exported_by.txt\r\n  Who exported these files.\r\n\r\nLIMITS').replace('  The sheet frame is generic. It is not the official CEF template.\r\n', '');
@@ -558,7 +559,7 @@ function tabSite() {
   if (!S.room) h += tlBox();      /* (beta 7.40, CEF site label) */
   h += '<div class="row">' + F('Latitude (decimal °)', 'site.lat', s.lat, LK('type="number" step="any" inputmode="decimal" placeholder="6.198889"', 'lat')) + F('Longitude (decimal °)', 'site.lon', s.lon, LK('type="number" step="any" inputmode="decimal" placeholder="125.182306"', 'lon')) + '</div>';
   if (APP.lock) h += '<p class="hint">The coordinates come from the site pin of the project. To change them, change the pin.</p>';
-  else if (APP.gps && !S.room && !VIEW) h += '<div class="btns"><button class="b s" data-a="gps">Use this phone\'s GPS position</button></div>';
+  else if (APP.gps && !S.room && !VIEW) h += `<div class="btns"><button class="b s" data-a="gps">Use this ${DW}\'s GPS position</button></div>`;
   h += '<div class="row">' + Sel('Coordinates taken at', 'site.anchor', s.anchor, [['tower', 'Tower centre'], ['sw', 'Bottom-left corner']].concat(s.anchor === 'pt' ? [['pt', 'Site pin, set on the map (' + f1(num(s.ax, 0)) + ', ' + f1(num(s.ay, 0)) + ' m)']] : [])) + F('Top side faces (° from true north)', 'site.bearing', s.bearing, 'type="number" step="1" min="0" max="360" inputmode="decimal"') + '</div>';
   if (HOST && HOST.mapPicture && !S.room && !VIEW) h += '<div class="btns"><button class="b s" data-a="map-place">' + ico('map') + 'Set it on the map…</button></div><p class="hint">The box of the site is laid on the map. Drag it onto the site, turn it by its round handle until its sides lie on the fence (that gives true north without a compass), and pull its sides by the white squares to set its width and depth. Two fingers zoom the map.' + (APP.lock ? ' The site pin stays where the project has it: the box moves round it, and the plan keeps where the pin is in the site.' : '') + '</p>';
   h += '<p class="hint">Stand inside the site and face the side that is at the top of your sketch. Type the compass reading. 0 means the top of the sketch is north' + (b ? '; now it is ' + f1(b) + '°' : '') + '.</p>';
@@ -727,7 +728,7 @@ function tabPhotos() {
 
   S.photos.forEach((p, i) => {
     const tb = Math.round(((num(p.dir, 0) + num(S.site.bearing, 0)) % 360 + 360) % 360);
-    h += '<div class="ph">' + (IMG[p.id] ? '<img src="' + IMG[p.id] + '" alt="Photo ' + (i + 1) + '">' : '<div class="noimg">picture not on this phone</div>') + '<div><div class="n">Photo ' + (i + 1) + (p.placed ? '' : ' · not on the plan yet') + '</div><div class="one">' + F('Caption', 'photo.' + p.id + '.cap', p.cap, TXT + ' placeholder="What it shows"') + '</div>';
+    h += '<div class="ph">' + (IMG[p.id] ? '<img src="' + IMG[p.id] + '" alt="Photo ' + (i + 1) + '">' : `<div class="noimg">picture not on this ${DW}</div>`) + '<div><div class="n">Photo ' + (i + 1) + (p.placed ? '' : ' · not on the plan yet') + '</div><div class="one">' + F('Caption', 'photo.' + p.id + '.cap', p.cap, TXT + ' placeholder="What it shows"') + '</div>';
     h += '<div class="one">' + F('Title on the drawing', 'photo.' + p.id + '.title', p.title != null ? p.title : 'PHOTO ' + (i + 1), TXT + ' placeholder="no title"') + '</div>';      /* beta 4.2: it can be changed, or cleared for none */
     if (p.placed) h += '<div class="one">' + F('Camera faced (° from true north)', 'photo.' + p.id + '.dir', tb, 'type="number" step="5" min="0" max="360" inputmode="decimal"') + '</div>';
     if (p.from === 'gallery') h += '<div class="n" style="font-weight:400">From the gallery</div>';
@@ -785,7 +786,7 @@ function signBox() {
   const g = APP.sign || {}, d = signOf(), L = [['by', 'Prepared by', APP.by || 'The person who exports'], ['chk', 'Checked by', APP.checkedBy || 'Blank, to sign by hand'], ['apr', 'Approved by', 'Blank, to sign by hand']];
   let h = '<h3>Names on the sheet</h3><div class="signl">' + L.map(q => '<span><small>' + q[1] + '</small><b>' + (d[q[0]] ? esc(d[q[0]]) : '<i>blank</i>') + '</b></span>').join('') + '<button type="button" class="b s" data-a="sign-edit" aria-expanded="' + (signOpen ? 'true' : 'false') + '">' + (signOpen ? 'Done' : 'Change') + '</button></div>';
   if (signOpen) h += L.map(q => '<div class="one">' + F(q[1], 'sign.' + q[0], g[q[0]] || '', TXT + ' maxlength="80" placeholder="' + esc(q[2]) + '"') + '</div>').join('');
-  return h + '<p class="hint">The three names in the title block of every sheet. A name you type is kept on this phone and used for every CEF plan you export. Left empty: Prepared by is the person who exports, Checked by is the coordinator who accepted the task, Approved by stays blank for a signature.</p>';
+  return h + `<p class="hint">The three names in the title block of every sheet. A name you type is kept on this ${DW} and used for every CEF plan you export. Left empty: Prepared by is the person who exports, Checked by is the coordinator who accepted the task, Approved by stays blank for a signature.</p>`;
 }
 const WALLS = [['S', 'Bottom (front)'], ['N', 'Top'], ['W', 'Left'], ['E', 'Right']];
 /* inside a cabin: what this sketch is, and its door */
@@ -1830,7 +1831,7 @@ function mpNeed(force) {
   Promise.resolve(HOST.mapPicture({ lat: MP.lat + cy / G.M / D2R, lon: MP.lon + cx / G.N / D2R, size, px: 1000 })).then(q => q, () => null).then(q => {
     if (!MP || MP.n !== n) return; MP.loading = false;
     if (q && q.src) { MP.pic = { cx, cy, size, src: q.src }; MP.note = q.note || ''; mpMsg(''); }
-    else if (!MP.pic) mpMsg('No map picture for this place now (no signal, or no map of it on this phone). The box can still be moved, turned and sized: north is up.');
+    else if (!MP.pic) mpMsg(`No map picture for this place now (no signal, or no map of it on this ${DW}). The box can still be moved, turned and sized: north is up.`);
     mpDraw(); });
 }
 function mpDraw() {

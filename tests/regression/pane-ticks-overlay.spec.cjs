@@ -3,9 +3,9 @@
    Every name, email and place is made up.
    Run: node --test tests/regression/pane-ticks-overlay.spec.cjs. SHOTS_DIR=folder keeps screenshots.
    What the owner asked for (B11): a tick on every task row and every project folder (all its tasks; part ticked shows a dash), on a phone and a
-   computer. A tick only shows: the task is drawn faded on the map, in its own colour, view only, with a small legend of what is shown; it is
+   computer. A tick only shows: the task is drawn faded on the map, in its own colour, view only; it is
    never opened (S.project stays, no Drawing, CEF plan or splicing). From zoom 12 its spans, from 15 its poles too, as the computer's pane draws
-   another project. A phone: the Projects heading's map button says how many are ticked and opens the map on them; at most 10 at once (the 11th
+   another project. (beta 7.68, changed on purpose; the owner: "remove this. i do not want this") No box on the map lists what is shown. A phone: the Projects heading's map button says how many are ticked and opens the map on them; at most 10 at once (the 11th
    is said). Ticks are kept on the phone (a reload keeps them). On a computer the pane's heading tick (#ppSel), Show all and Hide all still work,
    and the folders' ticks follow them. (The Globe view's hide of the working project is guarded by its own tests.)
    No page errors. Uses isolated browser profiles and a local HTTP server on a free port. */
@@ -52,7 +52,7 @@ const foldTick = async (page, box, name) => `#${box} [data-pf="f:${await fid(pag
 const tickOf = (page, sel) => page.evaluate((q) => { const c = document.querySelector(q); return c ? (c.indeterminate ? 'part' : c.checked ? 'on' : 'off') : null; }, sel);
 const shown = (page) => page.evaluate(() => Object.keys(window.__polecam.S.pane.show || {}).filter((k) => window.__polecam.S.pane.show[k]).sort());
 const overlay = (page) => page.evaluate(() => window.__polecam.pfAuto.overlay());
-const legend = (page) => page.evaluate(() => { const d = document.getElementById('ppLegend'); return !d || d.hidden ? null : { rows: [...d.querySelectorAll('.pp-lg')].map((x) => x.textContent), far: !!d.querySelector('em') }; });
+const legend = (page) => page.evaluate(() => (document.getElementById('ppLegend') || document.querySelector('.pp-legend') || /view only/i.test(document.getElementById('map').textContent) ? 'a box on the map' : null)); // (beta 7.68) none
 const mapBtn = (page) => page.evaluate(() => { const b = document.getElementById('pfMapBtn'); return b.hidden ? null : b.querySelector('b').textContent; });
 const nothingOpened = async (page) => assert.deepEqual(await page.evaluate(() => [window.__polecam.S.project, document.getElementById('drawing').hidden]), [OTHER, true], 'nothing opened: the open task stays, no Drawing');
 const zoom = async (page, z) => { await page.evaluate((zz) => { const m = window.__polecam.map; m.setView([7.1052, 125.6014], zz, { animate: false }); }, z); await page.waitForTimeout(500); };
@@ -76,7 +76,7 @@ test('a phone: a task\'s tick and a folder\'s tick show them faded on the map, n
     assert.equal(await mapBtn(page), '3');
     await nothingOpened(page);
     await shot(page, 'ticks-phone-list');
-    // the map button: the map on them; each faded in its own colour (spans and poles), with the legend
+    // the map button: the map on them; each faded in its own colour (spans and poles); no box over the map
     await page.click('#pfMapBtn'); await until(page, () => document.getElementById('projects').hidden, null, 10); await page.waitForTimeout(600);
     let o = await overlay(page);
     assert.equal(o.filter((x) => x.kind === 'span').length, 4, 'the two surveys\' spans');
@@ -84,19 +84,18 @@ test('a phone: a task\'s tick and a folder\'s tick show them faded on the map, n
     assert.ok(o.every((x) => x.op < 1), 'faded');
     const cols = await page.evaluate((L) => L.map((n) => window.__polecam.pfAuto.color(n)), Object.values(N));
     assert.deepEqual([...new Set(o.map((x) => x.col))].sort(), [...new Set(cols)].sort(), 'each in its own colour');
-    let lg = await legend(page);
-    assert.deepEqual(lg.rows.sort(), [`As-Built · ${F}`, `As-Plan · ${F}`, `PAT · ${F}`], 'the legend says what is shown'); assert.equal(lg.far, false);
+    assert.equal(await legend(page), null, '(beta 7.68) no "Shown · view only" box');
     await nothingOpened(page);
     await shot(page, 'ticks-phone-map');
-    // the zoom limits: far out nothing (the legend says to zoom in); from 12 the spans; from 15 the poles too
-    await zoom(page, 11); o = await overlay(page); assert.equal(o.length, 0, 'zoom 11: nothing'); lg = await legend(page); assert.equal(lg.far, true, 'zoom in to see them');
+    // the zoom limits: far out nothing; from 12 the spans; from 15 the poles too
+    await zoom(page, 11); o = await overlay(page); assert.equal(o.length, 0, 'zoom 11: nothing'); assert.equal(await legend(page), null);
     await zoom(page, 13); o = await overlay(page); assert.deepEqual([o.filter((x) => x.kind === 'span').length, o.filter((x) => x.kind === 'pole').length], [4, 0], 'zoom 13: the spans');
     await zoom(page, 16); o = await overlay(page); assert.deepEqual([o.filter((x) => x.kind === 'span').length, o.filter((x) => x.kind === 'pole').length], [4, 7], 'zoom 16: the poles too');
     // at most 10 on a phone: GOLF's 11 tasks ticked: 7 more, the rest said
     await openProjects(page);
     await page.click(await foldTick(page, 'taskList', G)); await page.waitForTimeout(400);
     assert.equal((await shown(page)).length, 10, 'at most 10 at once');
-    assert.ok((await A.said(page)).some((t) => /^At most 10 tasks on the map at once on a phone/.test(t)), JSON.stringify(await A.said(page)));
+    assert.ok((await A.said(page)).some((t) => /^At most 10 tasks on the map at once: untick one first/.test(t)), JSON.stringify(await A.said(page)));
     assert.equal(await tickOf(page, await foldTick(page, 'taskList', G)), 'part');
     assert.equal(await mapBtn(page), '10');
     const ten = await shown(page);
