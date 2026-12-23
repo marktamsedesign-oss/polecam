@@ -157,7 +157,7 @@ async def main():
         await pg.click('#drawBtn'); await W(pg, 2000); await pg.click('#drawSetBtn'); await W(pg, 600)
         await pg.click('#stPole > summary'); await W(pg, 400)  # (Pole details and span lengths: Clamp types beside each pole)
         st = await pg.evaluate("""() => ({ cls: document.getElementById('drwStyle').className, w: Math.round(document.getElementById('drwStyle').getBoundingClientRect().width), rows: [...document.querySelectorAll('#plCards .plb[data-find]')].map((r) => r.dataset.find),
-          secs: [...document.querySelectorAll('#drwStyle details.stsec')].map((d) => d.dataset.find),
+          secs: [...document.querySelectorAll('#drwStyle details.stsec:not([hidden])')].map((d) => d.dataset.find),
           ca: document.getElementById('psCA').checked, num: document.getElementById('numProject').checked, tpl: document.getElementById('psTplSum').textContent, kind: document.getElementById('psKindSum').textContent,
           inside: ['numProject', 'pmiLoops', 'dxfTplInfo', 'dxfTplLoad', 'dxfLogoSet', 'dxfMode', 'setZone'].every((i) => document.getElementById(i).closest('#drwStyle')) })""")
         await pg.screenshot(path=f'{OUT}/p1_settings.png')

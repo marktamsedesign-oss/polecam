@@ -114,9 +114,9 @@ test('Plan style › Hard to acquire RTA: the card (last), off; on: whose poles 
     await page.evaluate(() => document.getElementById('goPlanStyle').click()); await page.waitForTimeout(900);
     const card = () => page.evaluate(() => { const d = document.getElementById('stHard'); return { hidden: d.hidden, sum: d.querySelector(':scope > summary .secsum').textContent, on: document.getElementById('rhOn').checked,
       owners: [...document.querySelectorAll('#rhOwners .chip')].map((b) => [b.textContent, b.getAttribute('aria-pressed') === 'true', b.disabled]), rows: ['rhOwnRow', 'rhDRow', 'rhSzRow'].map((id) => !document.getElementById(id).hidden),
-      d: [...document.querySelectorAll('#rhD .chip')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.v), cards: [...document.querySelectorAll('#plCards > details.stsec')].map((x) => x.id) }; });
+      d: [...document.querySelectorAll('#rhD .chip')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.v), cards: [...document.querySelectorAll('#plCards > details.stsec:not([hidden])')].map((x) => x.id) }; });
     let c = await card();
-    assert.equal(c.cards[c.cards.length - 1], 'stHard', 'the last card'); assert.equal(c.hidden, false);
+    assert.equal(c.cards[c.cards.length - 1], 'stHard', 'the last card shown'); assert.equal(c.hidden, false); // ((beta 7.72) the cards shown: the ODN network card is on ODN projects only)
     assert.equal(c.sum, 'Off: the RTA plan only'); assert.equal(c.on, false); assert.deepEqual(c.rows, [false, false, false]);
     await page.tap('#stHard > summary'); await page.waitForTimeout(500);
     await page.tap('#rhOnRow .swi'); await page.waitForTimeout(500);
