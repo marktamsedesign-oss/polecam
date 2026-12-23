@@ -2370,7 +2370,10 @@
           before.length ? 'ACTIVE ' + fmtRanges(before, 'F') : '', ends.length ? (ends.length > 1 && ends[0] !== ends[1] ? ends.join(' ↔ ') : ends[0]) : '', c.tbf ? String(c.tbf).toUpperCase() : ''].filter(Boolean);
         const i3 = c.name ? t1.indexOf(' · ') : -1, M1 = !CP ? [t1] : i3 > 0 ? [t1.slice(0, i3) + mt, t1.slice(i3 + 3)] : [t1 + mt], lm = Math.max(16, ...M1.map(t => textW(t, 1.15, true)));
         if (!CP) return { L1: M1, L2: t3.length ? [t3.join(' · ')] : [] };
-        const M2 = []; t3.forEach(pt => { const k = M2.length - 1; if (k >= 0 && textW(M2[k] + ' · ' + pt, 1.0) <= lm && !/^ACTIVE /.test(pt)) M2[k] += ' · ' + pt; else M2.push(pt); });
+        /* ([E76] in rows: what a cable with no work on it says goes under its name in two lines where it is wider than the name: said on every cable once the first
+           connection is made, it would need more room than the rows have, and every box would move) */
+        const nw1 = Math.max(...M1.map(t => textW(t, 1.15, true))), fold = pt => P.m.detRows === 2 && textW(pt, 1.0) > nw1 ? (pt === 'NOT SPLICED · FOR FUTURE' ? ['NOT SPLICED', 'FOR FUTURE'] : pt === 'NO LINK USES IT' ? ['NO LINK', 'USES IT'] : null) : null;
+        const M2 = []; t3.forEach(pt => { const two = fold(pt); if (two) { M2.push(...two); return; } const k = M2.length - 1; if (k >= 0 && textW(M2[k] + ' · ' + pt, 1.0) <= lm && !/^ACTIVE /.test(pt)) M2[k] += ' · ' + pt; else M2.push(pt); });
         return { L1: M1, L2: M2 };
       }
       const t2 = (W.get(c).length ? [wk.length ? 'WORKING ' + fmtRanges(wk, 'F') : '', rs.length ? 'FOR FUTURE TESTING ' + fmtRanges(rs, 'F') : ''].filter(Boolean).join(' · ') : spare(c) ? 'NOT SPLICED · FOR FUTURE' : 'NO LINK USES IT') + (before.length ? ' · IN USE BEFORE ' + fmtRanges(before, 'F') : '') + (c.tbf ? ' · ' + String(c.tbf).toUpperCase() : '');
@@ -3312,6 +3315,7 @@
       let LY = kept ? keepR2(kept, MV.size + CMV.size > 0) || keepR2(kept, false, true) : null;
       if (!LY && kept) { LY = layR2(+kept.s, kept.k); if (LY && LY.rows.some(r => r.x.some(x => x < 0))) LY = null; }
       if (!LY) for (const f of want ? [2.2, 2, 1.8, 1.6, 1.45, 1.3, 1.15, 1, 0.9, 0.8, 0.7, 0.6, 0.52, 0.45, 0.39, 0.34, 0.3, 0.26, 0.22, 0.18, 0.15] : [1.5, 1.35, 1.2, 1.1, 1]) { const o = layR2(s0 * f, want ? want[0] : 1); if (!o) continue; if (want) { LY = o; if (o.r <= want[1] && !o.big) { o.r = want[1]; break; } } else if (!LY || costR2(o) < costR2(LY)) LY = o; }
+      if (LY && !kept && want && want[0] * want[1] > 1 && !LY.big) { const g = LY.s / s0; for (const q of [1.12, 1.09, 1.06, 1.03]) { const o = layR2(s0 * g * q, want[0]); if (o && o.r <= want[1] && !o.big) { o.r = want[1]; LY = o; break; } } } /* (Fit on more than one sheet: the sizes between the steps too, so its words are as large as those sheets allow) */
       if (LY.big && !want && !kept) for (const f of [0.9, 0.8, 0.7, 0.6]) { const o = layR2(s0 * f, 1); if (o && costR2(o) < costR2(LY)) LY = o; if (!LY.big) break; } /* (a point with very many fibers: a little smaller, so that no sheet cuts through it) */
       par3 = [96, 18, 6]; FDc = { LY, s: LY.s }; const nx = f => fiberCrossings(drawAll(...par3, f, null, null, FDc).p).length; free = new Set();
       if (!P.m.noLanes && !P.m.noPortOrder && !P.m.forcePort && fduC.length) { let best = nx(free); if (best) { const all = new Set(fduC), xa = nx(all), cur = new Set(); if (fduC.length <= 24) fduC.forEach(cb => { const t = new Set(cur); t.add(cb); const x = nx(t); if (x < best) { best = x; cur.add(cb); } }); free = xa < best ? all : cur; } }
