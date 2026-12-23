@@ -35,7 +35,7 @@
       ] },
     { id: 'screen', aud: 'user', cat: 'Getting started', title: 'The main screen', kw: 'map top bar gps pill buttons bottom bar layout home find magnifier search icons only button names where is find what to do next strip next button records button round button photo gallery number of captures how many captures count map tools button fold the map buttons hide the map buttons collapse expand fewer buttons',
       steps: [
-        { t: 'The **project button** on the top bar shows the task category (SURVEY, PAT, CLEANUP, FAT) and the project name. Tap it to open Projects.', go: 'map', hl: '#projectBtn' },
+        { t: 'The **project button** on the top bar shows the task (AS-PLAN, AS-BUILT in green, AUDIT, CEF-PLAN, PAT, CLEANUP or FAT) and the project name; for a task named by the New project form, its site. Tap it to open Projects.', go: 'map', hl: '#projectBtn' },
         { t: '**Find**: the magnifier on the top bar, beside the project button, in every task. Type an ID, element, status or defect; **All records ›** opens the full list.', go: 'map', hl: '#findBtn', when: 'It shows on the top bar once a project is open.' },
         { t: 'The **GPS pill**: green ≤ 5 m, amber ≤ 15 m, red > 15 m. Wait for green when you can.', go: 'map', hl: '#gpsPill' },
         { t: 'Tap **G-eSAA** (top left) to reload the app and get the newest version: it asks first, and does nothing while the camera, a record or the marking screen is open. In the Android app it checks the website and offers the new APK when there is one. Your data stays.', go: 'map', hl: '#brandBtn' },

@@ -34,7 +34,7 @@ async function create(page, again) { // (again: the button of the question about
   if (again) { const a = await R.asked(page, 3000); assert.equal(a && a.t, 'This project already has an As-Built'); await R.press(page, again); }
   for (let i = 0; i < 60; i++) { await page.waitForTimeout(150); if (await page.evaluate(() => document.getElementById('newProj').hidden && document.getElementById('busy').hidden)) break; }
   await page.waitForTimeout(400);
-  return page.evaluate(() => { const pc = window.__polecam, n = pc.S.project, m = pc.S.meta[n] || {}; return { name: n, bar: document.getElementById('projectName').textContent, m: { territory: m.territory, site: m.site, purpose: m.purpose, stage: m.stage } }; });
+  return page.evaluate(() => { const pc = window.__polecam, n = pc.S.project, m = pc.S.meta[n] || {}; return { name: n, bar: `${document.getElementById('modeBadge').textContent} ${document.getElementById('projectName').textContent}`, m: { territory: m.territory, site: m.site, purpose: m.purpose, stage: m.stage } }; });
 }
 
 test('1. The order: Territory, Project, its folder, Task, Type, From, Start date, On the form, Reference map, Remarks; Task waits for the project', async () => {
@@ -92,7 +92,7 @@ test('2. Territory first: one in Settings is chosen; Create with nothing: the re
     const r = await create(page);
     assert.equal(r.name, `${FOLDER}_PAT`); assert.equal(r.m.stage, 'PAT');
     assert.equal(r.m.territory, terrs.length === 1 ? 'T3' : 'T2', 'meta.territory saved');
-    assert.equal(r.bar, 'DEMOSITE HOTEL · PAT', 'the top bar: <site name> · <task>');
+    assert.equal(r.bar, 'PAT DEMOSITE HOTEL', 'the top bar: its badge says the task, its title the site ((beta 7.69, changed on purpose) it was "DEMOSITE HOTEL · PAT")');
     assert.deepEqual(errors, []);
     await page.context().close();
   }
@@ -107,7 +107,7 @@ test('3. The folder and the tasks inside: names from the details, a second As-Bu
     made.push(await create(page, kind === 'As-built' && made.length ? 'Make As-Built 2' : '')); // ((beta 7.67, changed on purpose) a second As-Built of the same project is asked first)
   }
   assert.deepEqual(made.map((x) => x.name), [`${FOLDER}_ASBUILT`, `${FOLDER}_ASBUILT2`, `${FOLDER}_AUDIT`]);
-  assert.deepEqual(made.map((x) => x.bar), ['DEMOSITE HOTEL · As-Built', 'DEMOSITE HOTEL · As-Built 2', 'DEMOSITE HOTEL · Audit']);
+  assert.deepEqual(made.map((x) => x.bar), ['AS-BUILT DEMOSITE HOTEL', 'AS-BUILT DEMOSITE HOTEL (2)', 'AUDIT DEMOSITE HOTEL']); // ((beta 7.69, changed on purpose) the badge says the task, the title the site; they were "DEMOSITE HOTEL · As-Built" …)
   assert.ok(made.every((x) => x.m.site === LOC && x.m.territory === 'T3'));
   await page.evaluate(() => document.getElementById('exportBtn').click()); await page.waitForTimeout(500);
   const bk = await page.textContent('#bkName');

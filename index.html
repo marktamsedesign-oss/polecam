@@ -130,7 +130,9 @@ body:not(.deskpane) #drawBtn.navoff{visibility:hidden;pointer-events:none}
 #projectBtn .badge{order:-1}
 #projectBtn svg.i{width:18px;height:18px;opacity:.8}
 .badge{font:700 calc(11px * var(--fs))/1 var(--mono);letter-spacing:.06em;padding:5px 7px;border-radius:6px;background:var(--chip);color:var(--muted);flex:none}
-.badge.cat{background:#fff;color:var(--navy)}
+.badge.cat{background:#fff;color:var(--navy)}.badge.cat:empty{display:none}
+.badge.cat.built{background:#2b8a3e;color:#fff}/* (beta 7.69) As-Built: the splicing page's green */
+@media (max-width:699px){#topbar #modeBadge{font-size:min(calc(13px * var(--fs)),3.7vw);letter-spacing:.02em;padding:5px 6px}}/* (beta 7.69) a phone: AS-BUILT no wider than SURVEY was, so the name keeps its room at the largest text */
 .badge.cat.pat{background:#ffd43b;color:#3d2b00}
 .badge.cat.fat{background:#69db7c;color:#06290f}
 .badge.cat.cleanup{background:#ffa94d;color:#3d1a00}
@@ -2354,7 +2356,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <div id="topbar">
     <button class="brand" id="brandBtn" type="button" title="G-eSAA · tap to reload and check for a new version" aria-label="G-eSAA: reload the app and check for a new version"><span>G-e<b>SAA</b></span><small id="brandVer"></small></button>
     <div id="ggBar" hidden role="toolbar" aria-label="Globe: the table-top plan"></div><!-- (beta 7.67) the Globe's tools (vendor/globe/globe.js): a computer, the Globe view -->
-    <button id="projectBtn" aria-label="Projects: change project or task category"><span class="badge cat" id="modeBadge">SURVEY</span><span id="projectName">Project</span><svg class="i"><use href="#i-chev"/></svg><span class="mbxdot" id="mbxDot" hidden title="Something waits in the Team mailbox"></span></button>
+    <button id="projectBtn" aria-label="Projects: change project or task category"><span class="badge cat" id="modeBadge"></span><span id="projectName">Project</span><svg class="i"><use href="#i-chev"/></svg><span class="mbxdot" id="mbxDot" hidden title="Something waits in the Team mailbox"></span></button>
     <button id="findBtn" type="button" aria-label="Find" title="Find" hidden><svg aria-hidden="true"><use href="#i-find"/></svg></button><!-- B4: Find in the top bar, whenever a project is open -->
     <button id="syncBtn" type="button" aria-label="Sync with the online sheet" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg><span id="syncDot" hidden></span></button>
   </div>
@@ -3649,7 +3651,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <p class="hint" id="mbxBoxInfo" style="margin:0"></p>
     </section>
     <section class="group tmcur" id="wfBox" aria-labelledby="curName">
-      <div class="tmhead"><span class="badge cat" id="projBadge">SURVEY</span><span class="tmstate" id="tmState"></span><span class="grow"></span><span class="tmopen">Open now</span></div>
+      <div class="tmhead"><span class="badge cat" id="projBadge"></span><span class="tmstate" id="tmState"></span><span class="grow"></span><span class="tmopen">Open now</span></div>
       <h3 class="tmname" id="curName"></h3>
       <span class="tmsub" id="curSub"></span>
       <span class="tmsub pf-ph" id="curPh" hidden></span><!-- (beta 7.66, B8.5) its photos, and those it shares with which task of its project -->

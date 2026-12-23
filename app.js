@@ -1017,6 +1017,10 @@
   function byLine() { return S.user && S.user.name ? `${S.user.name}${S.user.company ? ' · ' + S.user.company : ''}` : (S.userName || ''); }
   /** Task category of a project: Survey, PAT or FAT. */
   const taskCat = (name) => (isAcc(name) ? (pmeta(name).stage || 'PAT') : 'Survey');
+  /* (beta 7.69, navigation 7) The owner: the badge said SURVEY for an As-Plan, an As-Built, an Audit and a CEF-Plan alike. A survey task's badge says which it
+     is, an As-Built's in the green the splicing page gives it; PAT, CLEANUP and FAT as they were. { t: its words, c: its classes }. */
+  const SV_BADGE = { 'As-plan': 'AS-PLAN', 'As-built': 'AS-BUILT', Audit: 'AUDIT', 'CEF-plan': 'CEF-PLAN' };
+  const taskBadge = (name) => { const c = taskCat(name), p = pmeta(name).purpose || 'As-plan'; return c === 'Survey' ? { t: SV_BADGE[p] || 'AS-PLAN', c: `badge cat survey${p === 'As-built' ? ' built' : ''}` } : { t: c.toUpperCase(), c: `badge cat ${c.toLowerCase()}` }; };
   /* v2.16: a completed PAT is a closed record. Nothing in it is added, changed or removed; its items are tagged as fixed in
      the defect cleanup and the FAT, where what came from the PAT keeps its ID, place and items. Only the company list's
      admin (or a phone without a company list) can reopen a completed PAT; (stage 11, small) any user can delete it, as any completed project.
@@ -2060,11 +2064,10 @@
       m.addTo(poleLayer); pinMarkers.set(p.id, m);
     }
     pinShownSel = routeMode ? routeSel : null;
-    $('projectName').textContent = S.project ? projShown(S.project) : 'No project · tap to add'; $('projectName').title = S.project || ''; // ((beta 7.66, B4.3) "<site name> · <task>" for a task with an inner name, its full name in the title)
+    $('projectName').textContent = S.project ? projBeside(S.project) : 'No project · tap to add'; $('projectName').title = S.project || ''; // ((beta 7.66, B4.3) the site's name for a task with an inner name ((beta 7.69) its badge says the task), its full name in the title)
     if (refFor !== S.project || !refLayer.getLayers().length) drawRef(false);
     if (drw && drw.project !== S.project) { if ($('drawing').hidden || !projPoints().length || !drawOn()) drw = null; else openDrawing(true); } // v2.42.12: the Drawing is of the project chosen (not the one before)
-    const cat = taskCat(), mb = $('modeBadge');
-    mb.textContent = cat.toUpperCase(); mb.className = `badge cat ${cat.toLowerCase()}`;
+    { const mb = $('modeBadge'), B = taskBadge(); mb.textContent = S.project ? B.t : ''; mb.className = B.c; } // ((beta 7.69) As-Plan, As-Built, Audit or CEF-Plan; no project: no badge)
     $('listLbl').textContent = 'Records';
     const dr = drawOn(); $('drawLbl').textContent = dr ? 'Drawing' : 'Find'; $('drawIco').setAttribute('href', dr ? '#i-draw' : '#i-find'); // v2.28 (B4: "Find" on a computer only)
     $('drawBtn').classList.toggle('navoff', !dr); $('findBtn').hidden = !S.project; // B4: on a phone the Drawing only where it applies; Find on the top bar
@@ -15592,7 +15595,7 @@
     $('bulkShareBtn').hidden = !allProjects().length;
     $('addSampleBtn').hidden = allProjects().some((n) => pmeta(n).sample); // v2.26
     { const pb0 = $('projBadge').parentElement, sb = pb0.querySelector('.badge.sample'); if (sb) sb.remove(); if (S.project && pmeta().sample) { const b = document.createElement('span'); b.className = 'badge sample'; b.textContent = 'SAMPLE'; $('projBadge').after(b); } }
-    $('curName').textContent = S.project ? projShown(S.project) : ''; $('curName').title = S.project || ''; // ((beta 7.66, B4.3))
+    $('curName').textContent = S.project ? projBeside(S.project) : ''; $('curName').title = S.project || ''; // ((beta 7.66, B4.3))
     { const ct = $('curTools'); ct.replaceWith(Object.assign(projTools(S.project, false), { id: 'curTools' })); $('curTools').hidden = !S.project; }
     $('curSub').textContent = [projSummary(S.project), m.site && m.site !== S.project ? m.site : '', m.contractor || ''].filter(Boolean).join(' · ');
     { const t = S.project && pfAutoOn() && PF.folderOf(pfList(), S.meta || {}, S.project) ? pfPhotoLine(S.project) : ''; $('curPh').textContent = t; $('curPh').hidden = !t; } // ((beta 7.66, B8.5)
@@ -15616,7 +15619,7 @@
     }, `Changes stay with this project on this ${DEV}: they go on the plan drawing (title blocks) and the reports.`, m.taskId ? '' : 'Site details');
     $('curFolder').hidden = !m.siteLink;
     $('accMeta').hidden = !acc;
-    const pb = $('projBadge'); pb.textContent = cat.toUpperCase(); pb.className = `badge cat ${cat.toLowerCase()}`;
+    { const pb = $('projBadge'), B = taskBadge(); pb.textContent = B.t; pb.className = B.c; }
     if (acc) {
       $('accStageInfo').textContent = m.stage === 'FAT' ? `FAT · Final Acceptance Test${m.fromPat ? ` · verifying the PAT “${m.fromPat}”${m.fromStage === 'Cleanup' ? ' after the defect cleanup' : ''}` : ''}`
         : m.stage === 'Cleanup' ? `Defect cleanup · fixing the PAT punchlist${m.fromPat ? ` of “${m.fromPat}”` : ''}` : 'PAT · Provisional Acceptance Test';
@@ -16512,7 +16515,7 @@
     const mkCard = (name, inProj) => { // ((beta 7.66, B5.5) in a project folder the app made: the task's label (As-Built 2), its full name on hover)
       const t = info[name], k = projKind(name), m = pmeta(name);
       const b = document.createElement('button'); b.type = 'button'; b.className = `task k-${k.toLowerCase()}${t.completed ? ' done' : ''}`; b.dataset.name = name;
-      const badge = document.createElement('span'); badge.className = `badge cat ${k === 'survey' ? '' : k.toLowerCase()}`; badge.textContent = (k === 'survey' ? 'SURVEY' : k === 'Cleanup' ? 'CLEANUP' : k).toUpperCase();
+      const badge = document.createElement('span'), B = taskBadge(name); badge.className = B.c; badge.textContent = B.t; // ((beta 7.69) its purpose)
       const ti = document.createElement('span'); ti.className = 'ti';
       const tn = document.createElement('span'); tn.className = 'tn'; tn.textContent = pfTaskLabel(name, inProj); if (inProj) { b.title = name; b.classList.add('pf-task'); }
       const ts = document.createElement('span'); ts.className = 'ts'; ts.textContent = [projSummary(name), m.site && m.site !== name ? m.site : ''].filter(Boolean).join(' · ');
@@ -24990,6 +24993,11 @@
     const kind = PF.taskKind(pmeta(n)), o = PF.innerOf(n, kind); if (!o) return n;
     return `${siteDetailsOf(n).site || o.folder} · ${PF.taskLabel(kind, o.n)}`;
   }
+  /** (beta 7.69, navigation 7; the owner: the site only) The same beside the badge, which says the task: the site's name, with the number of a second task of its kind. */
+  function projBeside(n) {
+    const PF = window.GeProjFold, o = n && PF ? PF.innerOf(n, PF.taskKind(pmeta(n))) : null;
+    return o ? `${siteDetailsOf(n).site || o.folder}${o.n > 1 ? ` (${o.n})` : ''}` : n || '';
+  }
   /** A territory's sites: a sheet row of that territory, or with none. */
   const npTerrOk = (t) => { if (!npTerr) return true; const c = cellCodes(t.territory || extraOfT(t, 'Territory'), terrCode); return !c.length || c.includes(npTerr); };
   const npStageCat = () => ['Cleanup', 'FAT'].includes($('npCat').value);
@@ -29917,7 +29925,7 @@
       mb.setAttribute('aria-expanded', String(ppMenuFor === name)); mb.setAttribute('aria-label', `More for ${name}`);
       mb.addEventListener('click', (e) => { e.stopPropagation(); ppMenu(name, mb); });
       const meta = document.createElement('span'); meta.className = 'pp-meta';
-      [group !== 'cat' && [kind === 'survey' ? 'SURVEY' : kind.toUpperCase(), ''], [`${n} ${acc ? 'element' : 'pole'}${n === 1 ? '' : 's'}`, ''], t && [`Edited ${ppWhen(t)}`, ''], m.completedAt && ['✓ Complete', 'done']]
+      [group !== 'cat' && [taskBadge(name).t, ''], [`${n} ${acc ? 'element' : 'pole'}${n === 1 ? '' : 's'}`, ''], t && [`Edited ${ppWhen(t)}`, ''], m.completedAt && ['✓ Complete', 'done']]
         .filter(Boolean).forEach(([tx, c]) => { const x = document.createElement('span'); x.textContent = tx; if (c) x.className = c; meta.appendChild(x); });
       const acts = document.createElement('span'); acts.className = 'pp-acts'; // v2.43 beta 2.1: Site details, the mailbox and Send, then Open and More
       { const fl = pmeta(name).siteLink; if (fl && /^https:\/\//.test(fl)) { const fb = ppIcon('folder', 'Folder', `Open the Google Drive folder of ${name}`); fb.addEventListener('click', (e) => { e.stopPropagation(); openExternal(fl); }); acts.appendChild(fb); } } // beta 3.9: its site's Drive folder (none without one)

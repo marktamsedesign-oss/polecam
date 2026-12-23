@@ -148,3 +148,4 @@ drawing-tap-card-open-record.spec.cjs
 drawing-show-on-map-and-back.spec.cjs
 record-splicing-link.spec.cjs
 splice-toolbar-fits-phone.spec.cjs
+badge-says-purpose.spec.cjs
