@@ -4,6 +4,14 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.70 / 2.45.71 (on beta 7.69 / 2.45.70; main is 2.45.69): the owner's five pictures
+
+The owner (23 Dec), five pictures (kept out of the repository) of the Drawing and the splicing details: photos opened from the Drawing and zoomed, the long
+lines of a NAP's symbol, the detailed splicing on too many sheets, the splicing page on a phone; "push to beta and let me check if all passed". The owner's
+answers: "Fold when I press Arrange", "Drawing first". Each in the README's "What changed" (beta 7.70 / 2.45.71) and in CLAUDE.md ("Photos on the Drawing,
+and the splicing's sheets (7.70)"). New in `tests/regression/` (under `# Beta 7.70 / 2.45.71` in `REQUIRED.txt`): five files, named in CLAUDE.md. Changed on
+purpose (named in the README): `splice-page`, `splice-edit`.
+
 ## Beta 7.69 / 2.45.70 (on beta 7.68 / 2.45.69; main is 2.45.69): the navigation list
 
 The owner (23 Dec), a list of six navigation gaps: "check with the current beta version and see attached file prompt if it is true, have it tested and push to

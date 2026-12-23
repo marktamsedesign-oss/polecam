@@ -169,6 +169,11 @@ All test data is made up (Juan Dela Cruz, Pedro Santos, Maria Garcia, Ana Reyes,
 | `regression/record-splicing-link.spec.cjs` | Browser test (beta 7.69, phone and computer): a closure's, ODF's, site's and dummy NAP's record on the map opens the splicing on it and comes back to the record, what was typed kept |
 | `regression/splice-toolbar-fits-phone.spec.cjs` | Browser test (beta 7.69, phone and computer): the splicing page's row fits 360 and 412 px, text 1 and 1.45, with no sideways scroll; More holds Redo, Arrange, A3 sheets and Start again; a computer's row as before |
 | `regression/badge-says-purpose.spec.cjs` | Browser test (beta 7.69, phone and computer): the badge says AS-PLAN, AS-BUILT (green), AUDIT, CEF-PLAN, PAT, CLEANUP or FAT in the top bar, on Projects, in the list and in the pane; the title beside it is the site; no project, no badge |
+| `regression/drawing-photo-opens-and-zooms.spec.cjs` | Browser test (beta 7.70, phone and computer): a double-click or double-tap on a photo of the plan, or Photos on a pin's card, opens the photo viewer; it zooms by pinch, wheel and buttons, and back is the Drawing as it was |
+| `regression/nap-symbol-lines-stay-in-its-box.test.cjs` | Beta 7.70: a NAP symbol's curved sides, lines and words stay in its small box on the single line, whichever way a side curves |
+| `regression/splice-detailed-in-rows.test.cjs` | Beta 7.70: the detailed splicing of long loops in rows: its number of sheets, words, no box across two sheets; the drawings made before are as they were; about a minute |
+| `regression/splice-arrange-lays-in-rows.spec.cjs` | Browser test (beta 7.70): a new splicing opens in rows, an older one folds at Arrange, Undo puts it back, kept when opened again; the label, the A3 sheets and the One PDF say the same number |
+| `regression/splice-phone-drawing-first.spec.cjs` | Browser test (beta 7.70, a phone): the splicing page opens with the panel low, notes of one line and a short label |
 
 `python3 tests/run_all.py --list` lists every file and what it needs. `--only t229b` runs the files whose name has that part.
 

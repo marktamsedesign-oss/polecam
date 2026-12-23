@@ -267,6 +267,17 @@ README "What changed", beta 7.69 / 2.45.70 (the owner's list of six gaps, 23 Dec
 - **The badge** comes from `taskBadge(name)` everywhere; beside it the title is `projBeside(name)` (the site only), in a message `projShown(name)` ("site · task").
 - **Tests:** `tests/regression/` `asplan-steps-cef-and-splicing`, `projects-splicing-row`, `plan-tabs-on-every-drawing`, `plan-tabs-in-cef-and-splicing`, `back-says-where-it-goes`, `cef-riser-closure-to-splicing-and-back`, `drawing-tools-fold`, `drawing-tap-card-open-record`, `drawing-show-on-map-and-back`, `record-splicing-link`, `splice-toolbar-fits-phone`, `badge-says-purpose` (`.spec.cjs`; their helpers in `_nav.cjs`).
 
+## Photos on the Drawing, and the splicing's sheets (7.70)
+
+README "What changed", beta 7.70 / 2.45.71 (the owner's five pictures, 23 Dec). Keep these:
+
+- **A photo on the Drawing** opens by a double-click or double-tap (`drwDblPhoto`, `drwPhUnder`; two quick taps count as one only within 16 px) and from the card's `#drawCardPh`. One viewer for all (`#photoView`): zoom by pinch, wheel, `#pvZoom`, keys (`PVZ`, `pvZoom`, `pvFitNow`); a swipe turns the page only while the photo is whole.
+- **A NAP's symbol** (`napShape` in `dxftpl.js`): a polyline's curved side stays on its own circle, whichever way it curves; `symOk` / `symExt` in `vendor/splice/splice.js` keep any symbol in its box. An empty block of the template: the splicing's own symbol.
+- **The detailed splicing in rows** (`[E75]` in `splice.js`): only with `model.detRows`, from the project's `set.rows`: given to a splicing not begun yet (`pipe.js` `open`), or by **Arrange** and Start again. The owner: "Nothing you already have moves by itself": without it the drawing is, to the last line, what 7.69 drew. The rows of a kept drawing: `E.det['@fold']` beside `'@pin'` (an older app ignores both and draws one row). Its smallest words print at about 1.4 mm or more.
+- **PDF: n sheets** counts every sheet the One PDF has, the CONNECTIONS table's own too.
+- **The splicing page on a phone** opens with the panel at its peek (`--peek`), notes of one line (`notesFold`), and a label of one line. A new note there folds likewise.
+- **Tests:** `tests/regression/` `drawing-photo-opens-and-zooms`, `splice-phone-drawing-first`, `splice-arrange-lays-in-rows` (`.spec.cjs`), `nap-symbol-lines-stay-in-its-box`, `splice-detailed-in-rows` (`.test.cjs`); a made-up 10 km loop in `tests/splice-loop-fixture.cjs`.
+
 ## Work in progress
 
 - Splicing details (single line diagram and detailed, Access OSP and Broadband): in the beta app as the Ask & Draw page (`vendor/splice/splice.html`, opened from the Drawing). `vendor/splice/README.md` holds what was learned from the owner's reference drawings and the plan.

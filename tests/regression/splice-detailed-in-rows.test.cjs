@@ -3,8 +3,8 @@
    a sheet, most of each sheet empty. The owner chose: "Fold when I press Arrange": what is drawn already stays as it is until Arrange; new projects fold.
    Found: 2026-12-23. Fixed in: Beta 7.70 / 2.45.71.
    The rule it guards (splice.js [E75], pipe.js): with the project's own setting (set.rows: a splicing begun in 7.70, or one Arrange was pressed on) the
-   detailed drawing is laid out in rows that fill its sheets: at most a fifth of the sheets it took on a long loop, no words smaller than before (1.5 mm; none
-   under 1.4), no words, boxes or lines over one another more than before, every box and its words within one sheet, and as quick to draw. Without the setting
+   detailed drawing is laid out in rows that fill its sheets: at most a fifth of the sheets it took on a long loop, the smallest words about 1.4 mm
+   or more, no words, boxes or lines over one another more than before, every box and its words within one sheet, and as quick to draw. Without the setting
    the drawing is what it was, to the last line. A drawing in rows, once kept (@pin, @fold), stays where it is; all on one sheet, or on the sheets asked for
    (Fit), it takes the rows that give the largest words. A small project keeps to the sheets it took, or fewer.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up.
@@ -27,7 +27,7 @@ function draw(d, A0, rows, E, set) {
 const n = (q) => q.fr.length;
 
 for (const [what, o, k, most] of [['60 poles', { poles: 60 }, 4, 3], ['125 poles', { poles: 125 }, 4, 5], ['100 poles with a branch', { poles: 100, branch: true }, 2, 4], ['10 km on 200 poles', { poles: 200 }, 4, 9]]) {
-  test(`1. a long loop, ${what}: on at most ${most} sheets; the words as large, nothing over anything, no box across two sheets`, () => {
+  test(`1. a long loop, ${what}: on at most ${most} sheets; the words large enough to read, nothing over anything, no box across two sheets`, () => {
     const d = L.hostData(L.loop(o)), A = Object.assign({}, LOOP, { count: k }), q = draw(d, A, true); assert.ok(n(q) <= most, `${n(q)} sheets`); assert.ok(q.words >= 1.39, `the smallest words ${q.words.toFixed(2)} mm`); assert.equal(q.clash, 0, 'nothing over anything'); assert.ok(q.fold && q.fold.rows.length > 1, 'in rows'); assert.ok(q.ms < 30000, `drawn in ${q.ms} ms`);
     const over = []; q.boxes.forEach((e, key) => { if (!/^sym:/.test(key)) return; const b = e.box, c = q.fr.filter((f) => { const g = f.r; return b[0] < g.x1 - 0.5 && b[2] > g.x0 + 0.5 && b[1] < g.y1 - 0.5 && b[3] > g.y0 + 0.5; }); if (c.length !== 1) over.push([key, c.length]); }); assert.deepEqual(over, [], 'each box on one sheet');
     if (o.poles === 200) return; /* (the old way takes this one too long to try twice) */
