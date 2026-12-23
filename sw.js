@@ -20,6 +20,8 @@ const SHELL = [
   'vendor/satclose/satcore.js', 'vendor/satclose/satmap.js', 'vendor/globe/globecore.js', 'vendor/globe/globe.js', 'vendor/globe/globe.css',
   // (beta 7.57, project folders) the folders of the Projects list: their logic, with no screen (under vendor/: copied with vendor/)
   'vendor/projfold/projfold.js',
+  // (beta 7.72, ODN) the network types and the ODN rules; the cable ID's letter and check (under vendor/: copied with vendor/)
+  'vendor/odn/odn.js', 'vendor/cableid/cableid.js',
   // (stage 32, item 91, box selection) the window / crossing box of the Drawing and the CEF editor (under vendor/: copied with vendor/)
   'vendor/cmd/boxsel.js',
   // (stage 37, item 138, Edit text) the Edit text dialog of the splicing details' and the CEF plan's labels (under vendor/: copied with vendor/)

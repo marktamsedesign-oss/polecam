@@ -167,3 +167,10 @@ splice-easy-to-follow-in-the-app.spec.cjs
 # (ODN session 1: what CORE and ACCESS projects make, locked before the ODN work)
 odn-guard-core-access-unchanged.test.cjs
 odn-guard-core-access-unchanged.spec.cjs
+# (ODN session 2: the network type and the ODN settings)
+cable-id-letter-and-checker.test.cjs
+network-type-on-new-project.spec.cjs
+odn-version-and-nap-size.spec.cjs
+plan-style-groups.spec.cjs
+auto-closures-off-on-odn.spec.cjs
+network-type-travels.spec.cjs

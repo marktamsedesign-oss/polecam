@@ -298,6 +298,12 @@ README "What changed", beta 7.71 / 2.45.72 (the owner, 23 Dec: "i cannot see whe
 - **What must hold on both drawings, on every sheet:** no line through words, a box or another cable's words; no box or words cut by a sheet; every cable followed by eye from end to end (straight, one turn, or a lettered tag that stands exactly twice); the legend inside the frame, only what is drawn (`gridLegend`, `[E77]`).
 - **Tests:** `tests/regression/` `splice-cables-easy-to-follow` (`.test.cjs`, on the made-up trunk of `tests/splice-trunk-fixture.cjs`, also `splice-loop-fixture.cjs`) and `splice-easy-to-follow-in-the-app` (`.spec.cjs`).
 
+## ODN (FTTH) planning (7.72)
+
+- **CORE and ACCESS stay as they are.** `tests/regression/odn-guard-core-access-unchanged` locks what they make; its fixtures (`tests/fixtures/odn-guard-*.json`) are never made again to let a change pass.
+- **The network type** is `meta.net` (`core`, `access`, `odn`; none: access), an ODN project's settings `meta.odn`; read them through `netOf`, `isOdn`, `odnSet` in `app.js`. Rules with no screen live in `vendor/odn/odn.js` (`GeOdn`) and `vendor/cableid/cableid.js` (`GeCableId`), so the tests use the same code.
+- **ODN tests** share `tests/regression/_odn.cjs`. A record's id has its project's name in it (the app keeps records by id).
+
 ## Work in progress
 
 - Splicing details (single line diagram and detailed, Access OSP and Broadband): in the beta app as the Ask & Draw page (`vendor/splice/splice.html`, opened from the Drawing). `vendor/splice/README.md` holds what was learned from the owner's reference drawings and the plan.

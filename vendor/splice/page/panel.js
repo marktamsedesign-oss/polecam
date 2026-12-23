@@ -724,7 +724,7 @@
     var h = top((full || 'TBF') + ' · ' + size + 'C ' + (R.ex ? 'existing' : 'new') + (mt ? ' ' + mt : ''), esc(pcs.map(function (p) { return nm(p.from) + ' – ' + nm(p.to) + (p.len ? ' (' + String(Math.round(p.len)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' m)' : ''); }).join(' · ')));
     /* (stage 34, item 108) its details as every element's: a card of fields, each named over a full-width box */
     var tb = (a.tbf || {})[fid], inp = function (iid, v0, ph, lab) { return '<span class="fbox"><input type="text" id="' + iid + '" class="mono" value="' + esc(v0) + '" placeholder="' + esc(ph) + '" data-fid="' + esc(fid) + '" aria-label="' + esc(lab) + '" autocomplete="off" spellcheck="false"' + (ST.viewOnly ? ' readonly' : '') + '></span>'; };
-    var F = [{ l: 'Cable ID', v: cid || 'TBF', h: R.ex ? 'as recorded' : 'prints ' + (full || (cid ? cid + '-L1' : 'TBF')), ctl: inp('cidIn', cid, R.ex ? 'e.g. 72A7Y21-001' : 'e.g. 12A7Y26-0001', 'Cable ID') }];
+    var F = [{ l: 'Cable ID', v: cid || 'TBF', h: R.ex ? 'as recorded' : 'prints ' + (full || (cid ? cid + '-L1' : 'TBF')), ctl: inp('cidIn', cid, R.ex ? 'e.g. 72A7Y21-001' : 'e.g. ' + cidEg(size), 'Cable ID'), x: R.ex ? '' : cidChk(fid, cid, size) }];
     if (R.ex) F.push({ l: 'Leg', v: C.clegOf(fid), h: 'as recorded', ctl: inp('clegIn', C.clegOf(fid), 'L1', 'Leg') });
     F.push({ l: 'Size', v: size + 'C', ctl: '<div class="chips ddrow" data-dd="Size">' + (R.sizes && R.sizes.length ? R.sizes : AK.CABLE_SIZES).map(function (n) { return '<button type="button" class="chip sm" aria-pressed="' + (size === n) + '" data-cab="size" data-id="' + esc(fid) + '" data-v="' + n + '">' + n + 'C</button>'; }).join('') + '</div>' },
       { l: 'Fibers per buffer', v: fpt + ' per buffer', ctl: '<div class="chips ddrow" data-dd="Fibers per buffer"><button type="button" class="chip sm" aria-pressed="' + (fpt === 12) + '" data-cab="fpt" data-id="' + esc(fid) + '" data-v="12">12 per buffer</button><button type="button" class="chip sm" aria-pressed="' + (fpt === 6) + '" data-cab="fpt" data-id="' + esc(fid) + '" data-v="6">6 per buffer</button></div>' });
@@ -753,10 +753,19 @@
     h += '<div class="sec">Who uses it</div>' + (who || '<div class="msg info">No connection.</div>') + (sp.length ? '<div class="msg info">' + sp.length + ' fiber' + (sp.length > 1 ? 's' : '') + ' spliced, not in a connection yet (at ' + esc(sp.map(function (x) { return nm(x.at); }).filter(function (v, i, A2) { return A2.indexOf(v) === i; }).join(', ')) + ')</div>' : '');
     return h;
   }
+  /* ((beta 7.72) an example with the project's own letter (C CORE, A ACCESS; ODN's comes later); and what an ID typed by the template
+     72A7Y25-00001 does not agree with, with the same ID put right one tap away. Said only: the ID stays as typed, free text) */
+  function cidNet() { try { return C.canHost('net') ? String(C.HOST.net() || '') : ''; } catch (e) { return ''; } }
+  function cidEg(size) { var K = window.GeCableId, y = new Date().getFullYear(); if (!K) return '12A7Y26-00001'; var t = K.suggest({ size: size, net: cidNet(), terr: 7, year: y, no: 1 }); return t; }
+  function cidChk(fid, cid, size) {
+    var K = window.GeCableId; if (!K || !cid) return ''; var r = K.check(cid, { size: size, net: cidNet(), appLeg: true }); if (!r.L.length) return '';
+    return '<div class="cidchk" id="cidChk">' + r.L.map(function (x) { return '<span>' + esc(x.say) + '</span>'; }).join('') + (r.fix && !ST.viewOnly ? '<button type="button" class="chip sm" data-cab="cidfix" data-id="' + esc(fid) + '" data-v="' + esc(r.fix) + '">Use ' + esc(r.fix) + '</button>' : '') + '</div>';
+  }
   var METH = { AE: 'Aerial (AE)', UG: 'Underground (UG)', 'AE/UG': 'Aerial and underground (AE/UG)' };
   function cabAct(a, fid, v) {
     var AA = A();
     if (a === 'meth') { v = METH[v] ? v : ''; if ((((AA.cmeth || {})[fid]) || '') === v) return; C.change('cable aerial or underground', function () { AA.cmeth = Object.assign({}, AA.cmeth); if (v) AA.cmeth[fid] = v; else delete AA.cmeth[fid]; if (!Object.keys(AA.cmeth).length) delete AA.cmeth; }, { say: 'Cable: ' + (v ? METH[v] : 'aerial or underground not known'), always: true }); return; } /* (stage 35, item 125) */
+    if (a === 'cidfix') { cidSave(fid, v); return; } /* ((beta 7.72) the ID as the check has it) */
     if (a === 'st') return window.UIenc.setCabSt(fid, v); /* (Beta 7.34, item 64) */
     if (a === 'size' || a === 'fpt') {
       var say = a === 'size' ? 'Cable: ' + v + 'C' : v + ' fibers per buffer', R0 = C.runOfApp(fid);

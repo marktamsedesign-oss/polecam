@@ -786,3 +786,5 @@ body.busy .stage,body.busy .panel{cursor:progress}
 .ptop .ptopb{display:inline-flex;gap:0;flex:none}
 .napr .napo{flex:1 1 100%;color:var(--muted,#5c636e)}.napfx select{min-height:36px;max-width:100%}
 #sv .hv.lit{fill:rgba(28,126,214,.05);stroke-dasharray:5 3}
+/* ((beta 7.72) what a cable ID typed by the template does not agree with, and the same ID put right) */
+.cidchk{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin-top:4px;color:var(--warn,#a15c00)}.cidchk .chip{font-family:var(--mono,monospace)}

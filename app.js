@@ -620,6 +620,10 @@
   const defDone = (d) => { const st = defStatusOf(d); return st === 'Rectified' || st === 'Verified'; };
   const elemOf = (r) => r.element || 'Pole';
   const svPurpose = (name) => pmeta(name).purpose || 'As-plan';
+  /* (beta 7.72, ODN session 2) The network type of a survey project: meta.net 'core' | 'access' | 'odn' (none kept: ACCESS, as every project made before);
+     an ODN project's own settings: meta.odn (vendor/odn/odn.js: setOf, with their defaults). Never the word acc: isAcc is an acceptance project.
+     Both travel with the project (DRW_PRJ, ASB_KEYS). CORE and ACCESS projects make what they made before (tests/regression/odn-guard-*). */
+  const ODN = window.GeOdn, netOf = (name) => ODN.netOf(pmeta(name)), isOdn = (name) => !isAcc(name) && netOf(name) === 'odn', odnSet = (name) => ODN.setOf(pmeta(name));
   /** Status choices of a survey element: As-plan proposed / new or existing, As-built new (built) or existing (used), Audit existing. */
   function svStatuses(el, purpose) {
     const p = purpose || svPurpose();
@@ -2826,7 +2830,7 @@
      over); only the changes: this phone's stays, as before. */
   const DRW_PRJ = ['site', 'siteExtra', 'siteName', 'serial', 'plaId', 'contractor', 'purpose', 'globeRep', 'date', 'rtaHard', 'nums', 'refPick', 'gridOff', 'look', 'region', 'startDate' /* ((beta 7.50, shares shown) the region (on the BOQ) and the start date changed later in Projects: a phone that already had the project kept its own */,
     'siteFields' /* ((beta 7.57, the Dec 14 scan, C1) the site details as Project details keeps them: the plan, the dummy NAP id and the CEF plan read them first, and a teammate who had the project kept the older ones */,
-    'poleTypes' /* ((beta 7.57, the Dec 14 scan, C5) the custom pole types its poles use, with their prefixes (typesKeep) */,
+    'poleTypes' /* ((beta 7.57, the Dec 14 scan, C5) the custom pole types its poles use, with their prefixes (typesKeep) */, 'net', 'odn' /* ((beta 7.72, D21) its network type and an ODN project's own settings */,
     'exSheets', 'exSheetsKept', 'xcPlan' /* ((beta 7.57, the Dec 14 scan, C2) “Sheets for the existing cable” (and that it was kept On for the project) and “Existing cables on the plan”: each phone worked out its own, so one project printed with other sheets and cables on another phone */], DRW_ALL = [...new Set([...DRW_SH, ...DRW_PRJ])];
   const rtaKey = (k, part, st, it) => JSON.stringify(it == null ? [k, part, st] : [k, part, st, it]); // (an item of a plan's own edits: plan, set / del / one, store, item)
   /** The plans' own edits (rtaEd) as items: each plan's each store's each item (set: its value; del: taken back), each of its own stores kept whole (one), but its places kept (plLock: the layout). */
@@ -9666,7 +9670,8 @@
      takes the pole before and names it. The app log: counts only (no pole IDs, no places). */
   const CLO_MARK = { clo: 'cloApp', n1: 'napApp', n2: 'nap2App' };
   /** The switch, for the open project: On, an As-Plan, not PAT / FAT. */
-  const cloOn = () => !!S.project && plStyle().aclo.auto && svPurpose() === 'As-plan' && !isAcc();
+  const loopsDrawn = () => (isOdn() ? odnSet().loops : plStyle().cab.boxLoops); // ((beta 7.72) 20 m loops at boxes written on the plan: an ODN project's own switch, Off to start with (counted either way)
+  const cloOn = () => !!S.project && (isOdn() ? odnSet().aclo : plStyle().aclo.auto) && svPurpose() === 'As-plan' && !isAcc(); // ((beta 7.72, D12) an ODN project: its own switch, Off to start with
   /** A box as the app wrote it (its mark), '' when it is not one the app could have written: k 'clo' | 'n1' | 'n2'. */
   function cloPrint(p, k) {
     if (!p) return ''; const b = p.boq || {}, ll = `${Math.round((+p.lat || 0) * 1e6)},${Math.round((+p.lon || 0) * 1e6)}`;
@@ -13957,6 +13962,7 @@
     else if (ed.ownerAuto && ed.boq.owner === 'Globe' && (typePrefix(ed.type) !== 'GT' || !keys.includes('owner'))) { delete ed.boq.owner; ed.ownerAuto = false; }
     // beta 4.3 (MarkT): with one owner in the list a new pole starts with it (a tap takes it off again, and it stays off); with more, the user chooses
     if (keys.includes('owner') && ed.mode === 'new' && !ed.ownerOne) { ed.ownerOne = true; if (!ed.boq.owner) { const L = ownerChoices(); if (L.length === 1) { ed.boq.owner = L[0]; ed.ownerOnly = true; } } }
+    if (isOdn() && ed.element === 'ODF' && ed.mode === 'new' && !ed.odnApc) { ed.odnApc = true; if (!ed.boq.conn) ed.boq.conn = 'APC'; } // ((beta 7.72, the owner: the ODN ODF uses APC) a new ODF record starts with it
     const own = edLoopOwn(), hwNow = edHw(); // v2.42.18: the cable hardware from the route (12C, telco arm)
     const hwRow = (h) => { const r = document.createElement('div'); r.className = 'boqrow'; r.dataset.k = 'hw'; const t = document.createElement('span'); t.className = 'lbl'; t.textContent = hasTelcoArm(edLoopRec()) ? `HARDWARE FOR THE CABLE · ${armName(edLoopRec()).toUpperCase()}` : 'HARDWARE FOR THE CABLE · FROM THE ROUTE'; r.appendChild(t);
       const ch = document.createElement('div'); ch.className = 'chips'; h.items.forEach(([i, q, sz]) => { const c = document.createElement('button'); c.type = 'button'; c.className = 'chip small'; c.textContent = `${sz.split(' · ')[0]}: ${i} ×${q}`; c.setAttribute('aria-pressed', 'true'); c.disabled = true; ch.appendChild(c); }); r.appendChild(ch);
@@ -15696,7 +15702,7 @@
     renderTaskList();
     if (cefHooks.projects) cefHooks.projects(); // v2.44: the CEF plan of the open project, or of each of its site pins
     $('renameProject').value = S.project;
-    $('purposeRow').hidden = acc || m.purpose === 'CEF-plan'; $('curPurpose').value = m.purpose || 'As-plan'; renderRefInfo();
+    $('purposeRow').hidden = acc || m.purpose === 'CEF-plan'; $('curPurpose').value = m.purpose || 'As-plan'; curNetRender(); renderRefInfo();
     $('curNotes').value = remarksOf(m); // ((beta 7.16, Fixes) the remarks, a text: never the Drawing's notes)
     { const sh = m.shares, up = (m.updates || []).slice(-4).reverse(), L = []; // v2.42.18: Share: the last one from this phone, the updates received
       if (sh && sh.n && !acc) L.push(`Shared by you: update ${sh.n}${sh.full ? ' (the whole project)' : ''} · ${fmtTime(sh.at)}`);
@@ -19303,8 +19309,21 @@
      their stamp, Clamp types, 20 m loops at boxes, BOQ table on each map sheet, Pole numbers in this project) and Advanced (12 sections,
      folded; the one opened shows its part of the plan in the preview). Every control kept its id and its stored key: nobody's setting
      changes by itself. On a computer, over the Drawing, it opens beside the plan (✎ ends first). ---- */
+  /** (beta 7.72, D17) Plan style's groups: Common, and the open project's own type. A row of another type is not shown (nor found: plFind). On an ODN
+      project its own Automatic closures switch stands in the place of the common one. */
+  const PL_NOT_ODN = ['plCloRow', 'plLoopRow']; // (common rows an ODN project has its own switch for)
+  function plNetRender() {
+    const net = S.project && !isAcc() ? netOf() : '', odn = net === 'odn', s = odnSet();
+    $('plGrpNet').hidden = !net; $('plGrpNetT').textContent = ODN.NET_LABEL[net] || ''; $('plGrpNetS').textContent = odn ? 'this project only' : net ? `nothing only for ${ODN.NET_LABEL[net]} projects yet: they use Common` : '';
+    $('stOdn').hidden = !odn; PL_NOT_ODN.forEach((id) => { $(id).hidden = odn; }); if (!odn) return;
+    odnChips($('psOdnVer'), ODN_VER, s.ver, (v) => odnPut({ ver: v })); odnChips($('psOdnNap'), ODN_NAP, s.nap, (v) => odnPut({ nap: v }));
+    $('psOdnLoop').checked = s.loops; $('psOdnLoopSum').textContent = 'Beside NAPs, closures, handholes, ODFs. Counted in the tables either way.';
+    $('psOdnClo').checked = s.aclo; $('psOdnCloSum').textContent = s.aclo ? 'On: asks to add hybrid closures and dummy NAP boxes along the new cables, as CORE and ACCESS do.' : 'Off: the app does not ask to add closures on this project.';
+    const ss = $('stOdn').querySelector('.secsum'); if (ss) ss.textContent = `Version ${s.ver} · NAP 1:${s.nap} · loops ${s.loops ? 'drawn' : 'counted, not drawn'}`;
+  }
+  $('psOdnLoop').addEventListener('change', () => odnPut({ loops: $('psOdnLoop').checked })); $('psOdnClo').addEventListener('change', () => odnPut({ aclo: $('psOdnClo').checked }));
   function renderPlanSet() {
-    if (!$('psCA')) return;
+    if (!$('psCA')) return; plNetRender();
     const ca = S.exp.dxfClampType !== false, tpl = dxfMode() === 'tpl', noProj = !S.project;
     $('psCA').checked = ca; $('psCASum').textContent = ca ? 'For example CA 8-10. Off: the sizes only.' : 'Off: the sizes only (the types stay in the BOQ, KMZ and CSV).';
     { const A = plStyle().aclo; $('psClo').checked = A.auto; $('psCloSum').textContent = A.auto ? 'On: asks to add a dummy NAP box at least every 2 km of light cable and a hybrid closure at least every 4 km of any other new cable (as the PMI counts it), in an As-Plan; nothing is added until you say Add them.' : 'Off: recommended only (Route check).'; } // ((beta 7.59) Automatic closures
@@ -19517,8 +19536,8 @@
   const plWhere = (r) => (r.off && r.e.why ? `${r.e.where} · ${r.e.why}` : r.e.where);
   /** The settings for q, the best first: [{ e (the row), score, label (words in its label), strong (every word in its label or place),
       off (hidden now: plOff; of equal scores, the rows that can be used now first) }]. */
-  function plFind(q) {
-    const T = window.GESAA_TUTORIAL, I = plIndex(); if (!T || !T.settings) return [];
+  function plFind(q) { // ((beta 7.72, D17) only the open project's groups: Common and its own type's; the common Automatic closures not on ODN
+    const T = window.GESAA_TUTORIAL, net = S.project && !isAcc() ? netOf() : '', I = plIndex().filter((r) => { const g = r.el.closest('[data-net]'); return (!g || g.dataset.net === net) && !(net === 'odn' && PL_NOT_ODN.includes(r.el.id)); }); if (!T || !T.settings) return [];
     return T.settings(q, I).map((r) => ({ ...r, e: I[r.i], off: plOff(I[r.i]) })).sort((a, b) => b.score - a.score || a.off - b.off || a.i - b.i);
   }
   const PL_FIND_N = 8;
@@ -20949,7 +20968,7 @@
     // beta 6.5: each pole number in its RTA/JPA category's colour (number and circle), and the categories on the plan for its legend
     const rtaC = rtaCats(PS.num.rta, pts), rtaN = new Map(); rows.forEach((r) => { const p = byPt.get(String(r.id)), cat = p ? rtaCatOf(p, PS.num.rta, rtaC) : null; if (!cat) return; /* (beta 6.6: Globe's, the automatic categories) */ r.numCol = jobCols({ c: cat.color }).c; rtaN.set(cat, (rtaN.get(cat) || 0) + 1); });
     // beta 6.6 (the owner: "under drawing style, let the user decide, off by default"): Drawing style › Loops at boxes and ODF entrances › Written: each such loop the PMI counts, for the plan to write beside its point
-    const boxLoopN = PS.cab.boxLoops ? (() => { const bl = new Map(); QC.loops.forEach(([id, , len]) => { const p = byPt.get(String(id)); if (p && elemOf(p) !== 'Pole') bl.set(String(id), (bl.get(String(id)) || 0) + (+len || 0)); }); rows.forEach((r) => { if (bl.has(String(r.id))) r.boxLoop = bl.get(String(r.id)); }); return bl.size; })() : 0;
+    const boxLoopN = loopsDrawn() ? (() => { const bl = new Map(); QC.loops.forEach(([id, , len]) => { const p = byPt.get(String(id)); if (p && elemOf(p) !== 'Pole') bl.set(String(id), (bl.get(String(id)) || 0) + (+len || 0)); }); rows.forEach((r) => { if (bl.has(String(r.id))) r.boxLoop = bl.get(String(r.id)); }); return bl.size; })() : 0;
     const rtaLegend = PS.num.rta.on ? [...rtaC.slice(0, 1), RTA_PROP, RTA_GT, ...rtaC.slice(1)].filter((x, i, A) => rtaN.has(x) && A.indexOf(x) === i).map((x) => ({ text: x.text, color: jobCols({ c: x.color }).c, n: rtaN.get(x) })) : null;
     const phPin = mvOk(m.phPin, isEN); // (beta 7.8, Drawing photos) the photos placed by hand on the Drawing: each one's centre from its point as drawn (E, N metres) ((beta 7.16, Fixes) whole ones only)
     const numPin = mvOk(m.numPin, isEN), lblPin = mvOk(m.lblPin, isEN), cabPin = mvOk(m.cabPin, (v) => isObj(v) && isEN(v.at)); // ((beta 7.16, Fixes) whole ones only)
@@ -21167,8 +21186,8 @@
         const entIds = [...OWN.entries()].filter(([, v]) => v === 'entrance').map(([id]) => id), nEntP = entIds.length, nOwn = (q.MLOOP_OWN || 0) - nEntP; // v2.42.18: an entrance loop is counted, not drawn
         const nEnt = entIds.reduce((t, id) => t + (LA.fib && LA.fib.list.has(id) ? LA.fib.list.get(id).length : 1), 0); // (v2.42.24: one for each cable at an entrance, as the quantities count them)
         const nb = q.MLOOP_BOX || 0, onPoles = (q.MLOOP_COUNT || 0) - nb - nEnt, own = nOwn > 0 ? ` (${nOwn} of them with a NAP, an LCP, a hybrid closure, a dummy NAP or a riser: each has its loop)` : '';
-        const box = [...(nb ? [`Handholes, manholes and service boxes: a ${BOX_LOOP_M} m loop each (${nb}), counted in the cable length (PMI, survey quantities, BOQ)${PS.cab.boxLoops ? ', written beside each box (Plan style › 20 m loops at boxes)' : ' and not drawn: a box has its loop'}.`] : []),
-          ...(nEnt ? [`Sites, ODFs and ODCs on the route: a loop at each entrance (${nEnt}${nEnt !== nEntP ? ` at ${nEntP} entrances: one for each cable there` : ''}, the cable's length), counted in the cable length (PMI, survey quantities, BOQ)${PS.cab.boxLoops ? ', written beside each (Plan style › 20 m loops at boxes)' : ' and not drawn'}.`] : [])];
+        const box = [...(nb ? [`Handholes, manholes and service boxes: a ${BOX_LOOP_M} m loop each (${nb}), counted in the cable length (PMI, survey quantities, BOQ)${loopsDrawn() ? ', written beside each box (Plan style › 20 m loops at boxes)' : ' and not drawn: a box has its loop'}.`] : []),
+          ...(nEnt ? [`Sites, ODFs and ODCs on the route: a loop at each entrance (${nEnt}${nEnt !== nEntP ? ` at ${nEntP} entrances: one for each cable there` : ''}, the cable's length), counted in the cable length (PMI, survey quantities, BOQ)${loopsDrawn() ? ', written beside each (Plan style › 20 m loops at boxes)' : ' and not drawn'}.`] : [])];
         if (svPurpose() === 'As-built') return [`Maintenance loops on poles: as recorded in the As-Built (${onPoles}${own}${q.MLOOP_UNANSWERED ? `; ${q.MLOOP_UNANSWERED} pole${q.MLOOP_UNANSWERED === 1 ? '' : 's'} on the route not answered` : ''}).`, ...box];
         return [`Maintenance loops on poles (each its own length: by default 10 m on 12C, ${mloopLen()} m on 72C): ${onPoles} on the plan${own}; ${ids.length ? `${ids.length} added by the app where the survey had none (${loopRule}): ${ids.join(', ')}` : 'none added by the app'}.`, ...box]; })(),
       // 2.45.1 / beta 6.9: the span length allowance, said (0 %: said too, no figure changed)
@@ -21184,7 +21203,7 @@
       `Poles are drawn beside the road on the side of their pin (${rp.counts.polesMoved || 0} moved by the drawing; a pin placed by hand more than 6 m from the road edge stays where it is: ${rp.counts.polesKept || 0}; the coordinates written beside each pole are its GPS position). The cable runs on the road side of the poles, through the end of an arm when the pole has one. Guys point against the pull of the cable (a head guy in line with it; a side guy never into the road; a pole-to-pole guy to its chosen pole, with a head guy there: ${rp.counts.poleToPole || 0}).`,
       `On the cable (the cable meets their two sides, the ID below): NAPs of every kind (1x8, 1x16, dummy, changed to 1:16, double; a NAP pin is drawn on its pole), LCPs (1:4 and double, a kind of NAP on its pole), the ODC (G-eSAA's cabinet symbol, layers G-ESAA PROPOSED / EXISTING ODC: the template has no ODC model), handholes, manholes and service boxes: ${rp.counts.inlineBlocks || 0}. Loops on the cable beside their pole; closures on the cable. ${gndOwn() ? `Grounding (Plan style › Automatic grounding: ${gndRule()}; and every pole marked for it): ${rp.counts.grounding || 0}${rp.counts.groundingAuto ? `, ${rp.counts.groundingAuto} added by the app` : ''}` : `Grounding at every pole with a loop or marked for it: ${rp.counts.grounding || 0}`}. Risers where the cable goes from aerial to underground (or marked): ${rp.counts.risers || 0}. Directional boring (HDD) where an underground cable crosses a road: ${rp.counts.hdd || 0}. A new tower is red; an OLT site is drawn with the OLT model (${rp.counts.olt || 0}).`,
       ...(() => { const A = routeAdvice(R); return A.length ? [`Route check (${A.length}): ${A.map((a) => a.text).join(' · ')}.`] : []; })(),
-      ...(() => { const L = cloNotes(); return svPurpose() === 'As-plan' && !isAcc() ? [`Automatic closures (Plan style › Automatic closures: ${plStyle().aclo.auto ? 'On' : 'Off, recommended only'}): ${L.length ? L.map((x) => x.t).join(' ') : 'nothing added by the app, nothing needed.'}`] : []; })(), // ((beta 7.59))
+      ...(() => { const L = cloNotes(); return svPurpose() === 'As-plan' && !isAcc() ? [`Automatic closures (Plan style › Automatic closures${isOdn() ? ' on ODN' : ''}: ${(isOdn() ? odnSet().aclo : plStyle().aclo.auto) ? 'On' : 'Off, recommended only'}): ${L.length ? L.map((x) => x.t).join(' ') : 'nothing added by the app, nothing needed.'}`] : []; })(), // ((beta 7.59))
       PS.cab.route === 'straight' ? 'Cables between points (Plan style › Cables): straight from point to point.' : (() => { const g = (k) => outs.reduce((t, o) => { const c = (o.out.report.cableRoute || {})[k]; return c ? { n: t.n + c.spans, f: t.f + c.following, s: t.s + c.straightM, d: t.d + c.drawnM } : t; }, { n: 0, f: 0, s: 0, d: 0 }), A = g('aerial'), U = g('ug'), say = (x, w) => (x.n ? `${w}: ${x.f} of ${x.n} span${x.n > 1 ? 's' : ''} follow a curve${x.f ? `, their lines ${(x.d - x.s).toFixed(1)} m longer in all than straight (${x.s ? (100 * (x.d - x.s) / x.s).toFixed(1) : 0} %)` : ''}` : ''); // beta 6.1
         if (!outs.some((o) => (o.out.report.cableRoute || {}).roads)) return 'Cables between points (Plan style › Cables): follow the road; this plan has no road lines (no OpenStreetMap roads or road pack for its area), so they are drawn straight from point to point.';
         return `Cables between points (Plan style › Cables): follow the road. Between two points along the same road (handholes, manholes, service boxes, risers and poles underground; poles aerial) the cable's line follows the road's centre line and its curves, at the cable's own side of the road; a span across a road, round a corner onto another road, along a straight road or away from any road is drawn straight. The span lengths written on the plan and the BOQ stay the surveyed ones${pctA ? ` (straight, pole to pole), with their ${pctA} % span length allowance` : ''}${[say(A, 'aerial'), say(U, 'underground')].filter(Boolean).length ? ` (${[say(A, 'aerial'), say(U, 'underground')].filter(Boolean).join('; ')})` : ''}. The app's Drawing screen still draws them straight (it has no road lines; the roads come in when the plan is exported).`; })(),
@@ -21197,7 +21216,7 @@
           + (outs.some((o) => (o.out.report.notes || []).some((n) => /^(Tidy labels|Tidy photos|Photos with no free place)/.test(n))) ? '. Where no free place was found, the label or photo is listed under Drawing checks above' : '') + '.'; })()
         : 'Labels are placed where they do not overlap, as far as the room allows: check crowded spots in AutoCAD. Each pole\'s label points straight out from the cable, and its photo or number sits beside the pole on the side toward the homing, the same at every pole where there is room (elsewhere a little further, turned, or on the other side).', '',
       ...(PS.num.rta.on ? [`Pole numbers coloured by RTA/JPA category (Plan style › Pole number colours), number and circle in one colour: ${[...rtaC.slice(0, 1), RTA_PROP, RTA_GT, ...rtaC.slice(1)].filter((x, i, A) => rtaN.has(x) && A.indexOf(x) === i).map((x) => `${x.text} ${colName(x.color)} (${rtaN.get(x)})${x.auto ? ', added for its owner' : ''}`).join(', ')}; other poles and points ${colName(PS.num.color)} (${Math.max(0, rows.filter((r) => r.el === 'Pole').length - [...rtaN.values()].reduce((t, v) => t + v, 0))} poles). A proposed or new pole is red, a Globe or Bayantel pole blue when existing (Globe's own, no RTA), the others by their pole owner as the PMI's RTA rows${pmiExtraRows.length ? ` (rows added to the PMI and the BOQ tables: ${pmiExtraRows.map(([lb]) => lb).join(', ')})` : ''}. RTA/JPA LEGEND: ${{ off: 'off (Plan style › Pole numbers › Owner colour key)', boq: 'under the BOQ table on each GEO sheet', sheet: 'on the LEGENDS sheet' }[PS.num.rta.legend]}.`] : []), // beta 6.5 (6.6: Globe, automatic owners, the legend's place)
-      `Loops at handholes, manholes, service boxes and ODF, site and ODC entrances (Plan style \u203a 20 m loops at boxes): counted in the PMI and the BOQ tables; ${PS.cab.boxLoops ? `written on the plan beside each (${boxLoopN} points), so the written numbers add up to the tables` : 'not written on the plan (as before): the tables count them all the same'}.`, // beta 6.6
+      `Loops at handholes, manholes, service boxes and ODF, site and ODC entrances (Plan style \u203a 20 m loops at boxes): counted in the PMI and the BOQ tables; ${loopsDrawn() ? `written on the plan beside each (${boxLoopN} points), so the written numbers add up to the tables` : 'not written on the plan (as before): the tables count them all the same'}.`, // beta 6.6
       ...(() => { const R0 = outs.map((o2) => o2.out.report), cnt = (k) => R0.reduce((t, r) => t + ((r.counts || {})[k] || 0), 0), cl = R0.reduce((t, r) => t + ((r.closureLabels || {}).labelled || 0), 0), gb = rows.filter((r) => r.gtbt).length, Z = PS.photo.size; // beta 6.7
         return [`Photos on the plan (Plan style \u203a Photos on the plan): every one printed ${phTidyMm(Z)} mm on its long side (${phName(Z)}) where there is room, else further out with a thin line to its pole; only where there is no place at all is that photo drawn smaller (listed with its size), never left out. The pole comes first, then its details, then its photo.`,
           ...(gb ? [`Existing Globe and Bayantel poles (${gb}): a circle filled blue, to tell them from the other telco poles.`] : []),
@@ -25120,6 +25139,7 @@
       $('npFromT').innerHTML = k === 'Cleanup' ? 'From PAT <span class="req" aria-hidden="true">*</span>' : k === 'FAT' ? 'From Defects <small>optional</small>' : 'From As-Plan <small>optional</small>';
       $('npFromFile').hidden = !stage || file; $('npFromFileRow').hidden = !file; $('npFromFileName').textContent = file ? `📎 ${npFile.name}` : '';
       $('npFromFile').textContent = 'Or a file you were sent…'; }
+    npNetRender(); // ((beta 7.72) after the As-Plan list: an As-Built takes its As-Plan's network type
     const ref = !k || k === 'survey' || k === 'PAT', refFile = kind === 'ref' && npFile; // ((beta 7.66) Reference map: Survey and PAT
     $('npKmzBox').hidden = !ref;
     $('npKmzBtn').textContent = refFile ? `📎 ${npFile.name}` : 'Choose a KMZ…';
@@ -25130,6 +25150,43 @@
     ['npLocNeed', 'npVendorNeed', 'npRepNeed'].forEach((id) => { $(id).hidden = !(k === 'PAT' && !$(id.replace(/Need$/, '')).value.trim()); }); // (B6) what completeGaps asks of a PAT, at completion: said under it when empty
     npFolderRender(); npTerrRender(); npPickers(); npMark();
   }
+  /* (beta 7.72, ODN session 2) Network type: CORE, ACCESS (to start with), ODN; ODN's version and NAP size. An As-Built started from an As-Plan takes the As-Plan's. */
+  let npNet = 'access', npOdn = { ver: 2, nap: 16 };
+  /** Chips of one choice: [[value, words, off (a reason: shown, not chosen)]], the value now, what a tap does. */
+  function odnChips(box, L, now, pick) {
+    box.textContent = ''; L.forEach(([v, t, off]) => { const b = document.createElement('button'); b.type = 'button'; b.className = box.classList.contains('seg') ? 'chip small' : 'chip'; b.dataset.v = String(v); b.textContent = t; b.disabled = !!off; if (off) b.title = off; b.setAttribute('aria-pressed', String(String(v) === String(now))); b.addEventListener('click', () => pick(v)); box.appendChild(b); });
+  }
+  const ODN_VER = [[2, 'Version 2'], [1, 'Version 1 (later)', 'Version 1 comes later']], ODN_NAP = [[16, '1:16'], [8, '1:8']];
+  function npNetRender() {
+    const on = $('npCat').value === 'survey', from = on && $('npPurpose').value === 'As-built' ? $('npFromPlan').value : '', net = from ? netOf(from) : npNet, set = from ? odnSet(from) : npOdn;
+    $('npNetBox').hidden = !on; if (!on) return;
+    odnChips($('npNetChips'), ODN.NETS.map(([v, t]) => [v, t, from && v !== net ? 'The As-Plan\u2019s network type' : '']), net, (v) => { npNet = v; npNetRender(); });
+    $('npOdnRows').hidden = net !== 'odn';
+    odnChips($('npOdnVer'), ODN_VER.map(([v, t, off]) => [v, t, off || (from && v !== set.ver ? 'As the As-Plan' : '')]), set.ver, (v) => { npOdn = { ...npOdn, ver: v }; npNetRender(); });
+    odnChips($('npOdnNap'), ODN_NAP.map(([v, t]) => [v, t, from && v !== set.nap ? 'As the As-Plan' : '']), set.nap, (v) => { npOdn = { ...npOdn, nap: v }; npNetRender(); });
+  }
+  $('npFromPlan').addEventListener('change', () => npNetRender());
+  /** What a new project keeps of it. */
+  const npNetMeta = () => ({ net: npNet, ...(npNet === 'odn' ? { odn: { ver: npOdn.ver, nap: npOdn.nap } } : {}) });
+  /** Written on the open project (or name): its network type, or some of its ODN settings; what shows it drawn again. */
+  function netPut(net, name) { const n = name || S.project; if (!n || !ODN.NET_LABEL[net] || netOf(n) === net) return; S.meta = S.meta || {}; S.meta[n] = { ...pmeta(n), net, ...(net === 'odn' && !pmeta(n).odn ? { odn: { ver: 2, nap: 16 } } : {}) }; LOG.info('project.net', { net }); netAfter(); }
+  function odnPut(o, name) { const n = name || S.project; if (!n) return; S.meta = S.meta || {}; S.meta[n] = { ...pmeta(n), odn: { ...(pmeta(n).odn || {}), ...o } }; LOG.info('project.odn', { k: Object.keys(o).join(',') }); netAfter(); }
+  function netAfter() { cloMemo = null; persist(); renderProjects(); if ($('psCA')) { plNetRender(); renderPlanSet(); } if (typeof cloKick === 'function') cloKick('edit'); }
+  /** Project details: Network type, and ODN's version and NAP size. */
+  function curNetRender() {
+    const on = !!S.project && !isAcc(); $('netRow').hidden = !on; $('curNet').value = netOf(); $('curOdnRows').hidden = !on || !isOdn(); if (!on || !isOdn()) return; const s = odnSet();
+    odnChips($('curOdnVer'), ODN_VER, s.ver, (v) => odnPut({ ver: v })); odnChips($('curOdnNap'), ODN_NAP, s.nap, (v) => odnPut({ nap: v }));
+  }
+  $('curNet').addEventListener('change', () => netPut($('curNet').value));
+  /** What each version looks like: the made-up pictures. */
+  function odnInfoOpen() {
+    const b = $('odnInfoB'); b.innerHTML = [2, 1].map((v) => `<div>${ODN.sample(v)}<p class="hint"></p></div>`).join(''); [2, 1].forEach((v, i) => { b.children[i].querySelector('p').textContent = ODN.SAY[v]; });
+    $('odnInfo').hidden = false; $('odnInfoX').focus({ preventScroll: true });
+  }
+  const odnInfoClose = () => { $('odnInfo').hidden = true; };
+  $('odnInfoX').addEventListener('click', odnInfoClose); $('odnInfo').addEventListener('click', (e) => { if (e.target === $('odnInfo')) odnInfoClose(); });
+  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-odninfo]'); if (b) { e.preventDefault(); odnInfoOpen(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('odnInfo').hidden) { e.preventDefault(); e.stopPropagation(); odnInfoClose(); } }, true);
   /** (beta 7.66, B4) The folder line: the folder these details make, "New folder in T3, with As-Built inside" or "Already in Projects: …", Change. */
   function npFolderRender() {
     const det = npHasDet(); $('npNameBox').hidden = !det && !(npTried && npMissing().some((x) => x[0] === 'npNameBox'));
@@ -25267,7 +25324,7 @@
        none of it came: other pole numbers, labels at other places, no note, two loops of 15 m fewer, other groundings. Not the project's details
        (ASB_OWN: the As-Built's own form). Of its KMZ reference, the items picked for the plan (asbRefMake).
        meta.fromPlan.drw, .gnd: 1 (it came with them). One made before 7.70: asked once at its Drawing (asbAskDrw), never by itself. */
-  const ASB_KEYS = ['cable', 'links', 'fibers', 'xc', 'xcAt', 'cef', 'cefOdfSeen', 'cefCloOff', 'xLeft', 'tplUse', 'logoUse', 'cefTplUse'];
+  const ASB_KEYS = ['net', 'odn', 'cable', 'links', 'fibers', 'xc', 'xcAt', 'cef', 'cefOdfSeen', 'cefCloOff', 'xLeft', 'tplUse', 'logoUse', 'cefTplUse'];
   const ASB_OWN = ['site', 'siteExtra', 'siteName', 'serial', 'plaId', 'contractor', 'purpose', 'globeRep', 'date', 'region', 'startDate', 'siteFields', 'refPick'];
   /** The As-Plans an As-Built can start from: the surveys of this phone with records, As-Plan. */
   const asbPlans = () => allProjects().filter((n) => !isAcc(n) && svPurpose(n) === 'As-plan' && points.some((p) => p.project === n)).sort((a, b) => a.localeCompare(b));
@@ -25532,7 +25589,7 @@
     }
     const from = k === 'survey' && purpose === 'As-built' ? $('npFromPlan').value : '', AS = from ? await asbBuild(name, from) : null; // ((beta 7.61, H) read first: nothing is made when it cannot be read
     S.projects.push(name);
-    S.meta[name] = k === 'survey' ? { mode: 'survey', purpose, ...sm } : { mode: 'acceptance', stage: k, ...sm }; // ((stage 11, templates) projects no longer choose a template)
+    S.meta[name] = k === 'survey' ? { mode: 'survey', purpose, ...npNetMeta(), ...sm } : { mode: 'acceptance', stage: k, ...sm }; // ((stage 11, templates) projects no longer choose a template)
     if (k === 'survey') projKey(name); // v2.42.6: the credits' project key, with the project from the start (it travels with shares and backups)
     if (AS) await asbPut(name, AS);
     S.project = name; persist(); pfTopSet(name); renderPoles(); queueProgress(name, ['surveyStart']); // the survey start date goes to the online sheet ((beta 7.67) first in Projects)
@@ -31791,7 +31848,7 @@
     }
     return out;
   }
-  window.__spliceHost = { init: () => spliceInit(), data: async () => { if (splNow) await splSymRead(splNow.name); return splNow ? spliceData(splNow.name) : null; }, save: (o) => spliceSave(o),
+  window.__spliceHost = { net: () => (splNow ? netOf(splNow.name) : 'access') /* ((beta 7.72) the cable ID's letter */, init: () => spliceInit(), data: async () => { if (splNow) await splSymRead(splNow.name); return splNow ? spliceData(splNow.name) : null; }, save: (o) => spliceSave(o),
     setOdfSize: (id, n) => spliceSetOdf(String(id), Math.round(+n) || 0), setRun: (fid, o) => spliceSetRun(String(fid), o && typeof o === 'object' ? { ...o } : {}),
     setEnclosure: (id, ch) => spliceSetEnc(String(id), ch && typeof ch === 'object' ? JSON.parse(JSON.stringify(ch)) : {}), setFdu: (id, name) => spliceSetFdu(String(id), name), // (stage 26)
     planEdit: (id, v) => splicePlanEdit(String(id || ''), v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : {}), // (stage 38, items 146 and 147)

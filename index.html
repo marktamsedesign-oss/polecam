@@ -689,6 +689,17 @@ details.plmore > summary small{color:var(--muted);font-size:calc(12.5px * var(--
 .tprsplit{display:flex;flex-direction:column}
 .tprsplit > .tprpicw{order:-1} /* (a phone: the sheet's picture first, its fields numbered, then the choices) */
 @media (min-width:760px){ .tprgrid{grid-template-columns:1fr 1fr} .tprkinds{grid-template-columns:1fr 1fr;column-gap:16px} .tprkinds > div:nth-child(2){border-top:0} .tprsplit{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:12px;align-items:start} .tprsplit > .tprpicw{order:0;position:sticky;top:0} }
+/* (beta 7.72, ODN session 2) the network type's rows (New project, Project details), Plan style's groups, the versions' pictures */
+.odnrows{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.odnrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.odnrow>.q,.odnrow>.lbl{min-width:104px}
+.odninfo{font-style:italic;font-weight:700}
+.plgrp{display:flex;align-items:baseline;gap:8px;margin:10px 2px 2px;color:var(--ink)}
+.plgrp[hidden]{display:none}
+.plgrp small{color:var(--muted)}
+#odnInfoB{display:flex;flex-direction:column;gap:12px;overflow:auto;max-height:62vh}
+#odnInfoB svg{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
+#odnInfoB p{margin:4px 0 0}
 /* beta 6.7 (UX step 5): Find a setting (Plan style); the ? of each Export row and Plan style section; a setting found in the Tutorial */
 .plfind{margin:2px 0 6px}
 .plfindbox{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 6px 0 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
@@ -2918,6 +2929,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <p class="plban" id="plBanSimple" hidden><span>You make the Simple drawing: these settings are for the company plan</span><button type="button" class="btn sm" id="plBanSimpleGo">Change ›</button></p>
     <!-- (beta 7.8, Plan style cards): the plan's main choices in cards, one open at a time, each saying in one line what it is set to; a card
          opened shows its part of the plan in the preview. Every row kept its id, its label and its stored key: nobody's setting changes. -->
+    <!-- (beta 7.72, ODN session 2) the settings in groups: Common (every project), then the open project's own type: CORE, ACCESS or ODN (plNetRender) -->
+    <div class="plgrp" id="plGrpCommon"><b>Common</b><small>every project</small></div>
     <div class="plcards" id="plCards">
       <!-- (stage 11, templates) the Template card (beta 7.15: the project's template, the client templates, the CEF template) moved to Administration ›
            Plan templates: the owner: "do not put it on drawing settings but rather put it on the admin settings only". Users have no template choices. -->
@@ -3049,6 +3062,14 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <!-- (beta 7.26, RTA plans editable) the owner: "allow to hide the latlong of these new propose poles on this hard to acquire plan additionals" -->
         <div class="strow" id="rhLLRow" data-find="Proposed poles' lat / long" data-findneed="rhOnRow" data-findoff="rta" data-findwhy="only with the proposed poles on" data-findhow="To use it, turn on A proposed pole beside their poles too here."><span class="lbl">Proposed poles' lat / long</span><div class="seg" id="rhLL" role="radiogroup" aria-label="Proposed poles' lat / long"><button type="button" class="chip small" data-v="1">Show</button><button type="button" class="chip small" data-v="0">Hide</button></div><small class="sthint">On the proposed poles plan and the merged plan; their poles keep theirs. One pole's own: tap it on the Drawing.</small></div>
         <p class="hint" id="rhSay" style="margin:0"></p>
+      </div></details>
+      <div class="plgrp" id="plGrpNet" hidden><b id="plGrpNetT"></b><small id="plGrpNetS"></small></div>
+      <details class="stgrp stsec plcard" id="stOdn" data-net="odn" data-find="ODN network" data-tut="planstyle" hidden><summary><span class="plci" aria-hidden="true"><svg><use href="#i-tag"/></svg></span><span class="t"><b>ODN network</b><small class="secsum"></small></span></summary><div class="secbody">
+        <div class="strow" id="psOdnVerRow" data-find="ODN version"><span class="lbl">ODN version <button type="button" class="qhelp odninfo" data-odninfo aria-label="What the ODN versions look like" title="What the ODN versions look like">i</button></span><div class="seg" id="psOdnVer" role="group" aria-label="ODN version"></div></div>
+        <div class="strow" id="psOdnNapRow" data-find="NAP size"><span class="lbl">NAP size (new boxes)</span><div class="seg" id="psOdnNap" role="group" aria-label="NAP size of new boxes"></div></div>
+        <label class="psrow" for="psOdnLoop" id="psOdnLoopRow" data-find="20 m loops at boxes on ODN"><span class="t"><b>20 m loops at boxes on ODN: write them on the plan</b><small id="psOdnLoopSum"></small></span><span class="swi"><input type="checkbox" id="psOdnLoop"><i aria-hidden="true"></i></span></label>
+        <label class="psrow" for="psOdnClo" id="psOdnCloRow" data-find="Automatic closures on ODN"><span class="t"><b>Automatic closures on ODN</b><small id="psOdnCloSum"></small><small class="nopv">Not shown in the preview</small></span><span class="swi"><input type="checkbox" id="psOdnClo"><i aria-hidden="true"></i></span></label>
+        <p class="hint" style="margin:0">Kept with this project, and sent with it.</p>
       </div></details>
     </div>
     <!-- (beta 7.8, Plan style cards): More settings: the other sections as they were, folded (Box names, Clamp types, Cables, Crowded places, Tower
@@ -3691,6 +3712,11 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
           <div class="sitefields" id="curSiteFields" hidden></div>
           <button class="btn sm" id="curFolder" type="button" hidden>Project folder (Drive)</button>
           <label class="frow" id="purposeRow" hidden><span class="lbl">PURPOSE</span><select id="curPurpose"><option value="As-plan">As-Plan Creation</option><option value="As-built">As-Built Creation</option><option value="Audit">Audit</option></select></label>
+          <label class="frow" id="netRow" hidden><span class="lbl">NETWORK TYPE</span><select id="curNet"><option value="core">CORE</option><option value="access">ACCESS</option><option value="odn">ODN</option></select></label>
+          <div class="odnrows" id="curOdnRows" hidden>
+            <div class="odnrow"><span class="lbl">ODN VERSION</span><div class="chips" id="curOdnVer" role="group" aria-label="ODN version"></div><button type="button" class="qhelp odninfo" data-odninfo aria-label="What the ODN versions look like" title="What the ODN versions look like">i</button></div>
+            <div class="odnrow"><span class="lbl">NAP SIZE</span><div class="chips" id="curOdnNap" role="group" aria-label="NAP size"></div></div>
+          </div>
           <label class="frow" id="curStartRow" hidden><span class="lbl">START DATE</span><input type="date" id="curStart"></label>
           <label class="frow" id="curRegionRow" hidden><span class="lbl">REGION (BOQ)</span><select id="curRegion" aria-label="Region of the project, for the BOQ"></select></label>
           <p class="hint" id="curRegionHint" hidden style="margin:0"></p>
@@ -3925,6 +3951,13 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <div class="field" id="npPurposeBox" role="group" aria-labelledby="npPurposeT" hidden><span class="q" id="npPurposeT">Type <span class="req" aria-hidden="true">*</span></span>
           <div class="nptype" id="npTypeRow"><div class="tilesin" id="npPurposeChips"></div></div>
           <p class="ferr" id="npPurposeErr" role="alert" hidden></p>
+        </div>
+        <div class="field" id="npNetBox" role="group" aria-labelledby="npNetT" hidden><span class="q" id="npNetT">Network type</span><!-- (beta 7.72, ODN session 2) kept in the project (meta.net); an ODN project's version and NAP size -->
+          <div class="chips" id="npNetChips"></div>
+          <div class="odnrows" id="npOdnRows" hidden>
+            <div class="odnrow"><span class="q" id="npOdnVerT">ODN version</span><div class="chips" id="npOdnVer" role="group" aria-labelledby="npOdnVerT"></div><button type="button" class="qhelp odninfo" data-odninfo aria-label="What the ODN versions look like" title="What the ODN versions look like">i</button></div>
+            <div class="odnrow"><span class="q" id="npOdnNapT">NAP size</span><div class="chips" id="npOdnNap" role="group" aria-labelledby="npOdnNapT"></div></div>
+          </div>
         </div>
         <p class="hint" id="npScope" hidden></p>
         <div class="field" id="npFromBox" hidden><span class="q" id="npFromT">From As-Plan <small>optional</small></span>
@@ -4428,6 +4461,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <div class="field" role="group" aria-labelledby="shareTT"><span class="q" id="shareTT">With</span><div class="chips" id="shareWith"></div><p class="hint" id="shareHint"></p><p class="ferr" id="shareTErr" role="alert" hidden>Choose who gets it.</p></div>
   <div class="row at-btns"><button type="button" class="btn" id="shareCancel">Cancel</button><button type="button" class="btn primary" id="shareGo">Share</button></div>
 </div><div id="pfInfo" hidden role="dialog" aria-labelledby="pfInfoT"><div class="pfi-h"><b id="pfInfoT"></b><button type="button" id="pfInfoX" aria-label="Close the details">✕</button></div><dl id="pfInfoRows"></dl><div class="row pfi-b"><button type="button" class="btn" id="pfInfoEdit">Edit details…</button></div></div><!-- (beta 7.66, B5.3) a project folder's details: a tap on its name --><!-- (beta 7.57, project folders) the menu of a row: a right-click, its ⋯ -->
+<!-- (beta 7.72, ODN session 2) what each ODN version looks like: made-up pictures drawn for the app (vendor/odn/odn.js) -->
+<div class="overlay" id="odnInfo" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="odnInfoT"><h3 id="odnInfoT">ODN versions</h3><div id="odnInfoB"></div><div class="row"><button class="btn primary grow" id="odnInfoX" type="button">Close</button></div></div></div>
 <div class="overlay" id="askBox" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="askTitle" aria-describedby="askText"><h3 id="askTitle"></h3><p id="askText" style="margin:0;white-space:pre-line"></p><div class="row"><button class="btn grow" id="askNo" type="button">Cancel</button><button class="btn primary grow" id="askYes" type="button">OK</button></div></div></div>
 <!-- (beta 7.12, Drawing edit) the owner: "allow also the user to edit the text if needed. just to make everything correct before exporting": the text of an item of the
      plan (the plan only: its record stays) or of a text note, one line per line; Automatic: the plan's own text back.
@@ -4508,6 +4543,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
 <script src="vendor/cmd/cmdline.js"></script><!-- (beta 7.22, command line) the CAD-style command line, shared with the CEF editor -->
 <script src="vendor/cmd/boxsel.js"></script><!-- (stage 32, item 91) the window / crossing selection box, shared with the CEF editor -->
 <script src="vendor/globe/globecore.js"></script><script src="vendor/globe/globe.js"></script><!-- (beta 7.51, Globe) the table-top plan on a computer: folders, pins, paths, polygons, Find, KMZ -->
+<script src="vendor/odn/odn.js"></script><script src="vendor/cableid/cableid.js"></script><!-- (beta 7.72, ODN) the network types and the ODN rules; the cable ID's letter and check: their logic, with no screen (under vendor/: copied with vendor/) -->
 <script src="vendor/projfold/projfold.js"></script><!-- (beta 7.57, project folders) the folders of the Projects list: their logic, with no screen -->
 <script src="vendor/satclose/satcore.js"></script><script src="vendor/satclose/satmap.js"></script><!-- (beta 7.60, satellite close-ups) Esri with TomTom's close-ups where Esri has none -->
 <script>window.GESAA_DEV.page();</script><!-- (beta 7.68) before the app: its own texts have the word in them -->
