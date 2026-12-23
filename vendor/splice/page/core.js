@@ -153,6 +153,8 @@
      out by the first answers, as the plan puts it */
   function firstDone() { var a = ST.A || {}; return !!(a.started && a.toDone && a.countDone); }
   function arranged(v) { var E = ST.E[v] || {}, sn = ST.seen || {}; return ST.mode === 'edit' || !!sn[v] || (!!(sn.sld || sn.det) && firstDone()) || Object.keys(E).some(function (k) { return k[0] === '@' || (E[k] && (E[k].dx || E[k].dy)); }); }
+  /** where a cable's bundle (its oval) is on a drawing: its middle; null: not drawn */
+  function cabMid(k, v) { var o = out(v).prims.filter(function (q) { return q.ov && q.part === k && q.pts; })[0]; if (!o) return null; var xs = o.pts.map(function (p) { return p[0]; }), ys = o.pts.map(function (p) { return p[1]; }); return [(Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2, (Math.min.apply(null, ys) + Math.max.apply(null, ys)) / 2]; }
   function keepStart(opt) {
     if (opt.keep === false || !ST.model) return null;
     var K = { v: {} };
@@ -162,6 +164,7 @@
       /* (stage 34, item 106) words moved by hand (opt.words): every other word on that drawing noted too, put back if the move would shift it */
       var wd = opt.words && v === ST.view ? /^(lbl|tag):/ : null; /* (an element's words: a cable's and its fibers' words lie along their stretch as it runs) */
       var E0 = ST.E[v] || {}, c = {}; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k) || ((/^lbl:/.test(k) || (v === 'det' && /^(clbl|len):/.test(k))) && E0[k] && (E0[k].dx || E0[k].dy)) || (wd && wd.test(k))) c[k] = [(e.box[0] + e.box[2]) / 2, (e.box[1] + e.box[3]) / 2]; });
+      if (v === 'det' && ST.set.rows) Object.keys(E0).forEach(function (k) { var m = /^cab:/.test(k) && E0[k] && (E0[k].dx || E0[k].dy) ? cabMid(k, v) : null; if (m) c[k] = m; }); /* ((beta 7.70) in rows a cable's bundle is midway on its run: one moved by hand is put back where it was when a box at the run's end grows) */
       Object.keys(E0).forEach(function (k) { var b = /^lbl:(off:)?[^:]+$/.test(k) && E0[k] && (E0[k].dx || E0[k].dy) ? boxK(k, v) : null; if (b) c[k] = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; }); /* ([E56] an older project's words moved as a whole; (beta 7.59) an end off the map's too, lbl:off:<pole>) */
       var ov = {}, sb = []; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k)) sb.push([k, e.box]); }); /* (the boxes on each other before the change: left as they are) */
       sb.forEach(function (a, i) { sb.slice(i + 1).forEach(function (b) { if (a[1][0] < b[1][2] && a[1][2] > b[1][0] && a[1][1] < b[1][3] && a[1][3] > b[1][1]) ov[a[0] + '|' + b[0]] = ov[b[0] + '|' + a[0]] = 1; }); });
@@ -209,14 +212,14 @@
       recompute();
       vs.forEach(function (v) {
         var k1 = K.v[v], O = out(v), E = ST.E[v] = Object.assign({}, ST.E[v]), s = ((E['@pin'] || {}).s) || O.place.s || 1;
-        Object.keys(k1.c).forEach(function (k) { var ww = w && k1.wd && k1.wd.test(k) && !Object.keys(mv[v]).length; if (!(re.test(k) || ww) || JSON.stringify(E[k] || null) !== k1.was[k]) return; if (/^(lbl|tag):/.test(k) && mv[v][pkOf(k, v).id]) return; if (gch[v][grpOf(k, v)]) return; var bx = boxK(k, v); if (!bx) return;
+        Object.keys(k1.c).forEach(function (k) { var ww = w && k1.wd && k1.wd.test(k) && !Object.keys(mv[v]).length; if (!(re.test(k) || ww) || JSON.stringify(E[k] || null) !== k1.was[k]) return; if (/^(lbl|tag):/.test(k) && mv[v][pkOf(k, v).id]) return; if (gch[v][grpOf(k, v)]) return; var cb = /^cab:/.test(k), pc = cb ? ST.ctx.B.pieces.filter(function (p) { return p.key === k.slice(4); })[0] : null; if (cb && (!pc || mv[v][pc.from] || mv[v][pc.to])) return; /* (an end of it moved by hand: it goes with it) */ var bm = cb ? cabMid(k, v) : null, bx = cb ? bm && bm.concat(bm) : boxK(k, v); if (!bx) return;
           var dx = k1.c[k][0] - (bx[0] + bx[2]) / 2, dy = k1.c[k][1] - (bx[1] + bx[3]) / 2; if (Math.abs(dx) + Math.abs(dy) < 0.02) return;
           /* (a word the app placed ([E42]) is drawn where its own place and the app's move put it: kept, its own place is where it was, less that move) */
           var o = Object.assign({}, E[k]), mine = (o.dx || o.dy) && !o.kp, au = !(o.dx || o.dy) ? (O.auto || {})[k] || (O.auto || {})[grpOf(k, v)] || null : null; o.dx = +((o.dx || 0) + dx / s + (au ? au[0] : 0)).toFixed(3); o.dy = +((o.dy || 0) + dy / s + (au ? au[1] : 0)).toFixed(3); if (!mine) o.kp = 1; /* (stage 31, item 87: kept by the app, not moved by hand) */ E[k] = o; k1.was[k] = JSON.stringify(o); });
       });
     };
     vs.forEach(function (v) { var h = K.v[v].lh; if (h && Object.keys(h).length) ST.E[v] = Object.assign({}, ST.E[v], { '@lh': h }); }); /* (stage 31, F7) [E48] */
-    pass(/^sym:/); placeNew(vs.map(function (v) { return { v: v, c: K.v[v].c, E0: JSON.parse(K.v[v].E0) }; })); unclash(K, vs.filter(function (v) { return v === 'det'; })); pass(/^(lbl|clbl|len):/, true); /* ((stage 32, item 97, Q6) a cable's words moved by hand on the detailed drawing: where they were put, whatever the change lays again; their arrow follows) */
+    pass(/^sym:/); placeNew(vs.map(function (v) { return { v: v, c: K.v[v].c, E0: JSON.parse(K.v[v].E0) }; })); unclash(K, vs.filter(function (v) { return v === 'det'; })); if (vs.some(function (v) { return Object.keys(K.v[v].c).some(function (k) { return /^cab:/.test(k); }); })) pass(/^cab:/); pass(/^(lbl|clbl|len):/, true); /* ((stage 32, item 97, Q6) a cable's words moved by hand on the detailed drawing: where they were put, whatever the change lays again; their arrow follows) */
     notesBack(K, vs);
   }
   /* (beta 7.57, E15, the owner: "Splicing text boxes drift ~2.4 mm when another is added, ~0.6 mm when a closure is hidden") each text box put

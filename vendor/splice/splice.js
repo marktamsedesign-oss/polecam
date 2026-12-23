@@ -2588,7 +2588,7 @@
       const nbox = id => { const q2 = pos.get(id), b2 = boxes.get(id); if (!q2 || !b2) return null; if (isEnd(id)) return [q2.x, b2.top - b2.h, q2.x + bwx(id), b2.top]; const ry = Math.max(8, b2.ry || 8); return [q2.x - RX, q2.y - ry, q2.x + RX, q2.y + ry + (isByp(P, id) ? 2.2 : 0)]; }; /* (a bypass: its ODF names over its panels) */
       const OB = nodes.map(id => ({ id, b: nbox(id) })).filter(o => o.b);
       const segIn = (u, v, R, g) => { const lo = [Math.min(u[0], v[0]) - g, Math.min(u[1], v[1]) - g], hi = [Math.max(u[0], v[0]) + g, Math.max(u[1], v[1]) + g]; return hi[0] > R[0] && lo[0] < R[2] && hi[1] > R[1] && lo[1] < R[3]; };
-      const routeB = (a, b, xs, ys, xt, yt, xT, w, stubB, via) => {
+      const routeB = (a, b, xs, ys, xt, yt, xT, w, stubB, via, vx) => {
         const g = w / 2 + 0.6, own = OB.filter(o => o.id === a || o.id === b), oth = OB.filter(o => o.id !== a && o.id !== b);
         const cost = R => { let len = 0, hit = 0;
           for (let j = 0; j + 1 < R.length; j++) { const u = R[j], v = R[j + 1]; if (Math.abs(u[0] - v[0]) > 1e-6 && Math.abs(u[1] - v[1]) > 1e-6) return Infinity; len += Math.abs(u[0] - v[0]) + Math.abs(u[1] - v[1]);
@@ -2631,6 +2631,7 @@
            end's words begin (else just short of its end); taken off a box it would cross, as any way */
         if (via != null) {
           const ln = R => { const o = simp(R); for (let k = o.length - 2; k >= 1; k--) { const u = o[k - 1], v = o[k], z = o[k + 1]; if ((Math.abs(u[0] - v[0]) < 1e-6 && Math.abs(v[0] - z[0]) < 1e-6) || (Math.abs(u[1] - v[1]) < 1e-6 && Math.abs(v[1] - z[1]) < 1e-6)) o.splice(k, 1); } return o; };
+          if (vx) { const R = ln([[xs, ys], [vx[0], ys], [vx[0], via], [vx[1], via], [vx[1], yt], [xt, yt]]); if (cost(R) < 400) return R; } /* ([E75] between the words at its two ends) */
           let bv = null; x1s.forEach((x1, i) => [x2, xt - g - 2].forEach((xb, j) => { if (xb < x1 + w + 2) return; const R = ln([[xs, ys], [x1, ys], [x1, via], [xb, via], [xb, yt], [xt, yt]]), v = cost(R) + (i + j) * 30; if (!bv || v < bv.v - 1e-6) bv = { v, R }; }));
           if (bv) return off(bv.R);
         }
@@ -2653,7 +2654,10 @@
           const cv = cmv && cmv.get(String(c.key)), stubB = Math.max(14, labW(d.b, c) + 10), vf = parC(d.b) === c ? FO.via.get(d.b) : null, back = y => [[xs, ys], [xT, ys], [xT, y], [xv, y], [xv, yt], [xt, yt]], fold = vf != null && xT - w > xt - FO.stub.get(d.b) + w && ys - vf > 1 && vf - yt > 1; let xv = 0; /* ([E75] to the next row; a box moved by hand out of the rows: as any other) */
           if (fold) { xT += (backW(c) - w) / 2; w = backW(c); xv = xt - FO.stub.get(d.b) - w / 2; }
           const pts0 = fold ? back(vf) : routeB(id, d.b, xs, ys, xt, yt, xT, w, stubB); /* [E46] */
-          const pts = fold ? back(cv ? Math.max(yt + 1, Math.min(ys - 1, vf + cv[1])) : vf) : cv && Math.abs(cv[1]) > 0.05 ? routeB(id, d.b, xs, ys, xt, yt, xT, w, stubB, yt + cv[1]) : pts0; /* [E51] */
+          /* ([E75] straight: from where the words at its near end stop to where those at its far end begin) */
+          const strt = ROWS && !fold && pts0.length === 2, aE = !strt ? 0 : isEnd(id) ? (capped(id, c) ? xs + 3.4 : p.x + bwx(id) + 0.5) + labW(id, c) : p.x + RX + 1 + labW(id, c), bE = !strt ? 0 : isEnd(d.b) ? (capped(d.b, c) ? xt - 3.4 : B.x - 0.5) - labW(d.b, c) : B.x - RX - 1 - labW(d.b, c);
+          const vx0 = strt ? [Math.max(xs + 0.6, aE + w / 2 + 0.5), Math.min(xt - 0.6, bE - w / 2 - 0.5)] : null, vx = vx0 && vx0[1] - vx0[0] > 3 ? vx0 : null;
+          const pts = fold ? back(cv ? Math.max(yt + 1, Math.min(ys - 1, vf + cv[1])) : vf) : cv && Math.abs(cv[1]) > 0.05 ? routeB(id, d.b, xs, ys, xt, yt, xT, w, stubB, yt + cv[1], vx) : pts0; /* [E51] */
           let restW = 0, saidA = false, saidB = false;
           L.forEach((ln, j) => {
             const o9 = ((N - 1) / 2 - j) * GAP, p9 = fold ? ((N - 1) / 2 - j) * backG(c) : 0, y9 = fold ? pts[2][1] : 0;
@@ -2682,17 +2686,18 @@
           });
           const xTn0 = pts0.length > 2 ? pts0[pts0.length - 2][0] : xT, ovR = w / 2 + 1.5;
           let ovX = Math.min(xt - 1.5, Math.max(pts0.length > 2 && mv ? xTn0 + w / 2 + 1.6 : -Infinity, Math.min(CP ? xt - 8 : xt - 18, xt - 3 - restW - 2.6))), ovY = yt, run = null; /* ([E46] on its last stretch) */
-          const strt = ROWS && !fold && pts0.length === 2, lcx = FO.lab.get(d.b), lwE = cabW(c) / 2 + 0.8;
+          const lcx = FO.lab.get(d.b), lwE = cabW(c) / 2 + 0.8;
           const offE = (x, a, b) => { if (FD) for (let j = 1; j < FD.k; j++) { const E = j * (AREA.x1 - AREA.x0) / FD.s - PADX; if (Math.abs(x - E) < lwE) { const L2 = [E - lwE, E + lwE].filter(v => v >= a && v <= b).sort((u, v) => Math.abs(u - x) - Math.abs(v - x)); return L2.length ? L2[0] : x; } } return x; }; /* (its oval, its words over it, clear of the edge between two sheets) */
           if (fold) { ovY = vf; ovX = Math.max(xv + w / 2 + 2, Math.min(xT - w / 2 - 1.6, offE(lcx != null ? lcx : xv + w / 2 + 2 + cabW(c) * 1.5 + 3, xv + w / 2 + 2, xT - w / 2 - 1.6))); }
-          else if (strt) { const tE2 = X => labW(X, c); /* ([E75] in the middle, between the words at its two ends) */
-            const aE = isEnd(id) ? (capped(id, c) ? xs + 3.4 : p.x + bwx(id) + 0.5) + tE2(id) : p.x + RX + 1 + tE2(id), bE = isEnd(d.b) ? (capped(d.b, c) ? xt - 3.4 : B.x - 0.5) - tE2(d.b) : B.x - RX - 1 - tE2(d.b); ovX = Math.max(xs + 0.6, Math.min(xt - 0.6, offE((aE + bE) / 2, aE + 1.6, bE - 1.6))); }
+          else if (strt) { /* ([E75] in the middle, between the words at its two ends) */
+            ovX = Math.max(xs + 0.6, Math.min(xt - 0.6, offE((aE + bE) / 2, aE + 1.6, bE - 1.6))); }
           if (cv) {
             /* [E51] moved by hand: on the run it was dropped on (the inner level stretch nearest that level), as far along it as it was moved;
                not moved up or down: along its last stretch, clear of the words at its two ends */
             const cl = (v, lo, hi) => lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)), n = pts.length;
             if (pts !== pts0) for (let j = 1; j + 2 < n; j++) { const u = pts[j], v = pts[j + 1]; if (Math.abs(u[1] - v[1]) > 1e-6) continue; const dd = Math.abs(u[1] - ((fold ? vf : yt) + cv[1])); if (!run || dd < run.d) run = { d: dd, a: Math.min(u[0], v[0]), b: Math.max(u[0], v[0]), y: u[1] }; }
-            if (run) { ovY = run.y; ovX = cl(ovX + cv[0], run.a + w / 2 + 1.6, run.b - w / 2 - 1.6); }
+            const near = vx && pts.length === 6 ? 1 : 1.6; /* ([E75] between the words: up to the turn, so it stays where it was put when a box beside it grows) */
+            if (run) { ovY = run.y; ovX = cl(ovX + cv[0], run.a + w / 2 + near, run.b - w / 2 - near); }
             else ovX = cl(ovX + cv[0], (n > 2 ? pts[n - 2][0] : Math.max(xs, baseOf(id))) + w / 2 + 1.6, Math.max(ovX, Math.min(xt - 1.5, xt - 3 - restW - 2.6)));
           }
           ellipse(G, ovX, ovY, 1.1, ovR, c.status === 'existing' ? 'SITE_EXIST' : 'SITE_NEW'); G.p[G.p.length - 1].ov = 1; G.u = null; /* ([E51] the oval its words' arrow ends on) */
