@@ -498,16 +498,27 @@
      spliceNapSyms) fitted in 13 x 7 (mm, times k) at x, y; without it (an old app, no template, a kind the template has no block for): the
      plan's look as the app's legend draws it (napLook). Its outline is filled white so a cable under it does not show through */
   const hexCol = h => { h = /^#[0-9a-f]{6}$/i.test(String(h || '')) ? String(h).toLowerCase() : '#111111'; if (h === '#ffffff') h = '#111111'; return { rgb: h, aci: aciNear(h) }; };
-  function symIcon(G, x, y, lay, k, sym) {
-    const s = Math.min(13 * k / sym.w, 7 * k / sym.h), at = q => [x + q[0] * s, y + q[1] * s];
-    let big = null, ba = 0; sym.prims.forEach(o => { if (o.k !== 'pl' || !o.close || !Array.isArray(o.pts)) return; const b = primBox([{ k: 'pl', pts: o.pts }]), a = (b[2] - b[0]) * (b[3] - b[1]); if (a > ba) { ba = a; big = o; } });
-    if (big) G.fl(big.pts.map(at), 'HILITE', { col: { rgb: '#ffffff', aci: 7 } });
+  /* (beta 7.70, the owner's photo: "can you fix this one? why it is happening?") the room a NAP box's symbol takes: its lines, its rounded ends and its words
+     (a 1:16's 16 stands beside its triangle), [middle x, middle y, w, h] in its own units; a point thrown far past its box (more than 3 times it, a fault in
+     its shape) is never drawn nor counted, so no box can run over the other sheets */
+  const symOk = (sym, p) => Math.abs(p[0]) <= 1.5 * Math.max(sym.w, sym.h) && Math.abs(p[1]) <= 1.5 * Math.max(sym.w, sym.h);
+  const symExt = sym => {
+    let b = [Infinity, Infinity, -Infinity, -Infinity]; const add = (x, y) => { b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)]; };
+    sym.prims.forEach(o => { if (Array.isArray(o.pts)) o.pts.forEach(p => { if (symOk(sym, p)) add(p[0], p[1]); });
+      else if (o.k === 'tx' && Array.isArray(o.p) && String(o.s || '').trim()) { const w = textW(String(o.s), +o.h || 1, !!o.bold), h = +o.h || 1, up = Math.abs(Math.sin((+o.rot || 0) * Math.PI / 180)) > 0.7, ha = +o.ha || 0, va = +o.va || 0;
+        const l = ha === 1 || ha === 4 ? -w / 2 : ha === 2 ? -w : 0, d = ha === 4 || va === 2 ? -h / 2 : va === 3 ? -h : 0, B = up ? [-d - h, l, -d, l + w] : [l, d, l + w, d + h]; add(o.p[0] + B[0], o.p[1] + B[1]); add(o.p[0] + B[2], o.p[1] + B[3]); } });
+    return isFinite(b[0]) && b[2] > b[0] && b[3] > b[1] ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, b[2] - b[0], b[3] - b[1]] : [0, 0, sym.w, sym.h]; };
+  function symIcon(G, x, y, lay, k, sym0) {
+    const sym = Object.assign({}, sym0, { prims: sym0.prims.map(o => !Array.isArray(o.pts) ? o : Object.assign({}, o, { pts: o.pts.filter(p => symOk(sym0, p)) })) });
+    const E = symExt(sym), s = Math.min(13 * k / E[2], 7 * k / E[3]), at = q => [x + (q[0] - E[0]) * s, y + (q[1] - E[1]) * s];
+    let big = null, ba = 0; sym.prims.forEach(o => { if (o.k !== 'pl' || !o.close || !Array.isArray(o.pts)) return; if (o.pts.length < 3) return; const b = primBox([{ k: 'pl', pts: o.pts }]), a = (b[2] - b[0]) * (b[3] - b[1]); if (a > ba) { ba = a; big = o; } });
+    if (big && ba > 0.6 * E[2] * E[3]) G.fl(big.pts.map(at), 'HILITE', { col: { rgb: '#ffffff', aci: 7 } }); else G.frect(x - E[2] * s / 2, y - E[3] * s / 2, E[2] * s, E[3] * s, 'HILITE', { col: { rgb: '#ffffff', aci: 7 } }); /* ((beta 7.70) no outline round it all, a 1:16's triangle and its 16: white behind them, so its cable does not run through the 16) */
     sym.prims.forEach(o => {
       if ((o.k === 'pl' || o.k === 'fl') && Array.isArray(o.pts) && o.pts.length > 1) {
         if (o.k === 'fl') { G.fl(o.pts.map(at), lay, { col: hexCol(o.col) }); return; }
         G.pl(o.pts.map(at), lay, { close: !!o.close, col: hexCol(o.col), lw: +sym.lw > 0 ? Math.min(1, +sym.lw) : Math.min(0.5, Math.max(0.18, (+o.lw || 0) * s)) }); if (o.dash) G.p[G.p.length - 1].dash = true;
       } else if (o.k === 'tx' && Array.isArray(o.p) && String(o.s || '').trim()) { const ha = +o.ha || 0, va = +o.va || 0; /* (a TEXT's own alignment: 1 centre, 2 right, 4 middle; 2 middle, 3 top) */
-        G.tx(x + o.p[0] * s, y + o.p[1] * s, String(o.s), Math.max(0.5, (+o.h || 1) * s), lay, { rot: +o.rot || 0, bold: !!o.bold, col: hexCol(o.col), al: ha === 1 || ha === 4 ? 'c' : ha === 2 ? 'r' : 'l', va: ha === 4 || va === 2 ? 'm' : va === 3 ? 't' : '' }); }
+        G.tx(at(o.p)[0], at(o.p)[1], String(o.s), Math.max(0.5, (+o.h || 1) * s), lay, { rot: +o.rot || 0, bold: !!o.bold, col: hexCol(o.col), al: ha === 1 || ha === 4 ? 'c' : ha === 2 ? 'r' : 'l', va: ha === 4 || va === 2 ? 'm' : va === 3 ? 't' : '' }); }
     });
   }
   /* the kind of a NAP box (point.nap.kind, the app's type; else from its splitters) */
@@ -532,7 +543,7 @@
   /* [E74] the half size of a NAP box's or a dummy NAP's symbol on the single line (its cables end at its edge, its words beside it): the
      plan's NAP box as fitted (13 x 7 at most), else the plan's look; a dummy NAP of its own look 12 x 8 as before */
   function boxHalf(p) {
-    if (p.sym && Array.isArray(p.sym.prims) && p.sym.w > 0 && p.sym.h > 0) { const s = Math.min(13 / p.sym.w, 7 / p.sym.h); return [Math.max(2.5, p.sym.w * s / 2), Math.max(2, p.sym.h * s / 2)]; }
+    if (p.sym && Array.isArray(p.sym.prims) && p.sym.w > 0 && p.sym.h > 0) { const E = symExt(p.sym), s = Math.min(13 / E[2], 7 / E[3]); return [Math.max(2.5, E[2] * s / 2), Math.max(2, E[3] * s / 2)]; }
     if (!p.nap) return [6, 4]; const t = napType(p.nap); return /16|double/i.test(t) && !/lcp/i.test(t) ? [6.5, 3.4] : [6.5, 2.9];
   }
   /* a NAP box or a dummy NAP on the drawings: the plan's NAP box (napShape), else the plan's look */
