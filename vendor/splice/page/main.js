@@ -67,8 +67,8 @@
   function openPanel(at, o) { if (at === 'title') { T().openTitle(); return; } P().openPanel(at, o); }
   /* (item 85) how many sheets the PDF takes, always in sight: this drawing's frames and the other's */
   function shCount() {
-    try { var a = C.out('sld').ms, b = C.out('det').ms, n = (a ? a.n : 1) + (b ? b.n : 1), m = (ST.view === 'det' ? b : a) || { n: 1 };
-      return '<span class="shcount" title="This drawing prints on ' + m.n + ' sheet' + (m.n > 1 ? 's' : '') + '; the PDF has ' + n + ' (the single line and the detailed drawing; the FTP apart)">PDF: ' + n + ' sheet' + (n > 1 ? 's' : '') + '</span>' +
+    try { var cnt = function (v) { var o = C.out(v); return (o.ms ? o.ms.n : 1) + Math.max(0, (o.n || 1) - 1); }, /* ((beta 7.70) and a CONNECTIONS table or a legend too long for the drawing's sheet, on its own: printed, so counted) */ here = cnt(ST.view === 'det' ? 'det' : 'sld'), n = cnt('sld') + cnt('det'), m = C.out(ST.view === 'det' ? 'det' : 'sld').ms || { n: 1 };
+      return '<span class="shcount" title="This drawing prints on ' + here + ' sheet' + (here > 1 ? 's' : '') + '; the PDF has ' + n + ' (the single line and the detailed drawing; the FTP apart)">PDF: ' + n + ' sheet' + (n > 1 ? 's' : '') + '</span>' +
         /* (stage 31, item 90, [E47]) frames set by hand with something outside them: said quietly, Fit at hand (never cut silently) */
         (m.outside ? ' <button type="button" class="chip sm shout" data-a="fit" title="Outside every sheet\'s frame: not printed. Fit lays the sheets over the whole drawing again">' + m.outside + (C.phone() ? ' outside' : ' item' + (m.outside > 1 ? 's' : '') + ' outside the sheets') + ' · Fit</button>' : ''); } catch (e) { return ''; }
   }

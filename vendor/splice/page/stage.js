@@ -27,7 +27,7 @@
   function renderStage() {
     var O = C.out(), sv = $('sv');
     /* (item 85) model space: an open canvas (no border, no title block), the sheets' frames drawn on it */
-    sv.innerHTML = '<g class="sheet"><rect x="-6000" y="-6000" width="12000" height="12000" fill="#ffffff"/>' + sheetSVG(O.prims) + '</g><g id="selL"></g>';
+    sv.innerHTML = '<g class="sheet"><rect x="-30000" y="-30000" width="60000" height="60000" fill="#ffffff"/>' + sheetSVG(O.prims) + '</g><g id="selL"></g>';
     if (!ST.vb[ST.view]) fit(); else applyVB(); drawSel();
   }
   /* ---------- the view: the sheet in the stage, zoomed and panned (screen mm: x right, y down) ---------- */
