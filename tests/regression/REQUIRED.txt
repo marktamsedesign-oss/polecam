@@ -205,3 +205,5 @@ odn-splice-closure-by-hand.spec.cjs
 odn-sld-v2.test.cjs
 odn-detailed-v2.test.cjs
 odn-splice-export.spec.cjs
+# (ODN session 9: a CEF plan on the OLT site)
+odn-cef-on-olt-site.spec.cjs
