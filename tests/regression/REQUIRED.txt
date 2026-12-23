@@ -163,3 +163,7 @@ asbuilt-plan-same-as-asplan.spec.cjs
 # (the owner's splicing PDF, 23 Dec 2026: the legends, and every cable easy to follow)
 splice-cables-easy-to-follow.test.cjs
 splice-easy-to-follow-in-the-app.spec.cjs
+# Beta 7.72 / 2.45.73
+# (ODN session 1: what CORE and ACCESS projects make, locked before the ODN work)
+odn-guard-core-access-unchanged.test.cjs
+odn-guard-core-access-unchanged.spec.cjs
