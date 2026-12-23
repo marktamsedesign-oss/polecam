@@ -185,3 +185,7 @@ odn-lcp-numbers-from-odf-fiber.test.cjs
 odn-second-cable-first-lcp.test.cjs
 odn-nap-ids.spec.cjs
 odn-checks-notes.spec.cjs
+# (ODN session 5: the plan drawing, Version 2)
+odn-v2-nap-block.test.cjs
+odn-plan-labels-and-loops.spec.cjs
+odn-boq-lines-and-counts.spec.cjs

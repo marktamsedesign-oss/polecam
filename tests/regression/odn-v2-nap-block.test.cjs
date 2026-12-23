@@ -1,0 +1,41 @@
+/* Regression: on ODN Version 2 a NAP is drawn with the template's own block when the project names one, else with the app's D-shaped box; no LCP box of its own.
+   Found: 2026-12-23. Fixed in: Beta 7.72 / 2.45.73. The owner (D13): "From the company template, with an app-drawn one when the template has none."
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README.
+   Checked on the plan builder with a made-up template and a made-up line: the app's box (two lines: the ID and the splitter, new red, existing blue, 0.50 mm lines, turned
+   along the cable, the LCP in its N01's box); an LCP with no NAP on its pole still drawn; a dummy NAP as before; the template's block used when named and there, the
+   app's when it is not; a job without job.odn (CORE, ACCESS) draws NAP and LCP boxes as before. */
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const B = require('../seed-blocks.cjs'), P = require('./_plan.cjs');
+const SEED = B.withText(B.withBlocks(B.withBlocks(P.SEED_BL, 'proposed NAP', [...B.NAP_BLOCKS, 'DEMO NAP V2']), 'existing NAP', ['existing LCP']), 'proposed LCP', 'NAP', 'L4');
+const { job } = JSON.parse(JSON.stringify(require('../fixtures/odn-guard-inputs.json')));
+
+/** The plan of the kept made-up job with these boxes on its first poles: { ins: [[block, layer, colour, weight, turn]], tx: [[text, colour, turn]] } */
+function plan(boxes, odn) {
+  const J = JSON.parse(JSON.stringify(job)); J.date = new Date('2026-11-20T08:00:00Z'); const poles = J.pts.filter((p) => p.el === 'Pole');
+  J.pts.forEach((p) => { Object.assign(p, { nap: false, napId: '', napType: '', nap2: false, nap2Id: '', nap2Type: '', closure: false, closureId: '' }); }); boxes.forEach((b, i) => Object.assign(poles[i + 1], b)); if (odn) J.odn = odn;
+  const L = P.T.build(SEED, J).text.split(/\r?\n/), out = { ins: [], tx: [] }; let sec = '', e = null; const end = () => { if (!e || sec !== 'ENTITIES') return; const g = (c) => (e.find((q) => q[0] === c) || [])[1];
+    if (e[0][1] === 'INSERT') out.ins.push([g('2'), g('8'), g('62'), g('370'), +(g('50') || 0)]); if (/TEXT$/.test(e[0][1])) out.tx.push([g('1'), g('62'), +(g('50') || 0)]); };
+  for (let i = 0; i + 1 < L.length; i += 2) { const c = L[i].trim(), v = L[i + 1]; if (c === '0') { end(); e = [[c, v.trim()]]; if (v.trim() === 'ENDSEC') sec = ''; } else { if (e && e[0][1] === 'SECTION' && c === '2') sec = v.trim(); if (e) e.push([c, v.trim()]); } } return out;
+}
+const naps = (r) => r.ins.filter((x) => /NAP|LCP|nap/.test(x[0])), has = (r, t) => r.tx.filter((x) => x[0] === t);
+const V2 = { ver: 2, nap: 16 }, N1 = { nap: true, napId: 'L901', napType: 'LCP 1x4', nap2: true, nap2Id: 'L901_N01', nap2Type: 'NAP 1x16' }, N2 = { nap: true, napId: 'L901_N02', napType: 'NAP 1x8' }, OLD = { nap: true, napId: 'L950_N03', napType: 'NAP 1x16', napOld: true };
+
+test('the app\'s box: one per NAP, the LCP in its N01\'s, new red and existing blue, thick', () => {
+  const r = plan([N1, N2, OLD], V2), n = naps(r); assert.deepEqual(n.map((x) => [x[0], x[2], x[3]]), [['G-ESAA ODN NAP V2', '1', '50'], ['G-ESAA ODN NAP V2', '1', '50'], ['G-ESAA ODN NAP V2', '5', '50']]);
+  assert.deepEqual([has(r, '1:4 + 1:16').length, has(r, '1:8').length, has(r, '1:16').length], [1, 1, 1], 'the second line'); for (const id of ['L901_N01', 'L901_N02', 'L950_N03']) assert.equal(has(r, id).length, 2, `${id}: in the box, and beside it`);
+  assert.equal(has(r, 'L901').length, 0, 'no LCP of its own'); assert.ok(!r.tx.some((t) => t[0] === 'L4' || t[0] === 'NAP'));
+  const inBox = has(r, 'L901_N02').find((t) => t[1] === '1'); assert.ok(Math.abs(((inBox[2] - n[1][4]) % 180 + 180) % 180) < 0.01, 'written along its box'); assert.equal(has(r, 'L950_N03').some((t) => t[1] === '5'), true, 'its words blue as its box');
+});
+test('no type yet: the project\'s NAP size; an LCP with no NAP on its pole: said in its own box; a dummy NAP as before', () => {
+  const r = plan([{ nap: true, napId: 'L901_N03', napType: '' }, { nap: true, napId: 'L902', napType: 'LCP 1x4' }, { nap: true, napId: 'DN-1', napType: 'Dummy NAP' }], { ver: 2, nap: 8 });
+  assert.equal(has(r, '1:8').length, 1); assert.equal(has(r, '1:4').length, 1); assert.deepEqual(naps(r).map((x) => x[0]), ['G-ESAA ODN NAP V2', 'G-ESAA ODN NAP V2', 'G-ESAA dummy nap']);
+});
+test('the template\'s block when the project names one and it is there; the app\'s when it is not', () => {
+  const r = plan([N1, N2], { ...V2, block: 'DEMO NAP V2' }); assert.deepEqual(naps(r).map((x) => x[0]), ['G-ESAA DEMO NAP V2', 'G-ESAA DEMO NAP V2']); assert.equal(has(r, 'L901_N02').length, 2, 'the ID in the block\'s own text, and beside it'); assert.equal(has(r, 'NAP').length, 0);
+  assert.deepEqual(naps(plan([N2], { ...V2, block: 'NOT THERE' })).map((x) => x[0]), ['G-ESAA ODN NAP V2']);
+});
+test('CORE and ACCESS (no job.odn): the LCP and the NAP boxes as before', () => {
+  const r = plan([N1, N2, OLD]); assert.deepEqual(naps(r).map((x) => x[0]), ['G-ESAA proposed LCP', 'G-ESAA 1_16NAP', 'G-ESAA proposed NAP', 'G-ESAA 1_16NAP']); assert.equal(has(r, 'L4').length, 1); assert.equal(has(r, 'L901').length, 1); assert.ok(!r.ins.some((x) => /ODN/.test(x[0])));
+});

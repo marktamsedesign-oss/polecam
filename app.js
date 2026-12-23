@@ -3945,6 +3945,7 @@
     if (P && P.lead) { o.leadOff = true; o.leaders = { photo: !!P.lead.photo, details: !!P.lead.details, number: !!P.num.leader, labels: !!P.lead.labels }; }
     if (P && P.clo && P.clo.style === 'bubble') o.cloStyle = 'bubble';
     if (P && P.nap && (P.nap.lw !== 50 || P.nap.ta !== 'along')) o.napBox = { lw: P.nap.lw, ta: P.nap.ta }; // ((stage 40, item 157) Plan style › NAP boxes: their lines and their label, sent when not the default)
+    if (ODN && ODN.netOf(m) === 'odn') { const s = ODN.setOf(m); if (s.ver === 2) o.odn = { ver: 2, nap: s.nap, ...(s.block ? { block: s.block } : {}) }; } // ((beta 7.72, ODN session 5) Version 2's NAP block)
     if (P && P.pole && P.pole.llForm === 'one') o.llForm = 'one'; // ((beta 7.23, fixes) Plan style › Lat / long: Lat, Long, on one line)
     const go = m && m.gridOff; if (isObj(go) && Number.isFinite(+go.e) && Number.isFinite(+go.n) && (+go.e || +go.n)) o.gridOff = [+go.e, +go.n]; // ((beta 7.29, grid moved) the map sheets' grid moved on the Drawing
     const tx = mvOk(m && m.mvText, Array.isArray); if (Object.keys(tx).length) o.text = Object.fromEntries(Object.entries(tx).map(([k, L]) => [k, L.map((x) => (x == null ? '' : String(x)))])); // ((beta 7.12, Drawing edit) the texts edited, the notes added, the draw order: only those set)
@@ -19349,6 +19350,7 @@
     odnChips($('psOdnVer'), ODN_VER, s.ver, (v) => odnPut({ ver: v })); odnChips($('psOdnNap'), ODN_NAP, s.nap, (v) => odnPut({ nap: v }));
     $('psOdnLoop').checked = s.loops; $('psOdnLoopSum').textContent = 'Beside NAPs, closures, handholes, ODFs. Counted in the tables either way.';
     $('psOdnClo').checked = s.aclo; $('psOdnCloSum').textContent = s.aclo ? 'On: asks to add hybrid closures and dummy NAP boxes along the new cables, as CORE and ACCESS do.' : 'Off: the app does not ask to add closures on this project.';
+    $('psOdnBlkRow').hidden = s.ver !== 2; $('psOdnBlkSum').textContent = s.block ? `The template's block \u201c${s.block}\u201d. Not in the template in use: drawn by the app.` : 'Drawn by the app: a D-shaped box with the NAP\'s ID and its splitter.';
     const ss = $('stOdn').querySelector('.secsum'); if (ss) ss.textContent = `Version ${s.ver} · NAP 1:${s.nap} · loops ${s.loops ? 'drawn' : 'counted, not drawn'}`;
   }
   $('psOdnLoop').addEventListener('change', () => odnPut({ loops: $('psOdnLoop').checked })); $('psOdnClo').addEventListener('change', () => odnPut({ aclo: $('psOdnClo').checked }));
@@ -20854,11 +20856,12 @@
     // v2.31: what the template's pole models show: proposed pole (its ID unless generic) / height / clamp; an existing pole's material
     // and pole tag (electric) or material and ID (telco pole: Globe, Bayantel, or a telco owner); the new arm and guying
     const TELCO_TYPES = new Set(['GT', 'BT']);
+    const odnNoLoops = isOdn() && !odnSet().loops;
     const rows = pts.map((p) => { const [E, N] = U(p), el = elemOf(p), b = p.boq || {}, pre = recPre(p), own = String(b.owner || '').trim(), generic = !p.poleId || /^P{1,2}-?\d+$/i.test(p.poleId);
       return { ...(JN[el] ? { att: jnAtt(p).filter((q) => pts.includes(q)).map((q) => q.id) } : {}), /* beta 6.9: a pull-off's or cross-over's poles (on this plan) */ id: p.id, poleId: p.poleId || '', el, status: p.status || '', mat: el === 'Pole' ? (TELCO_TYPES.has(pre) ? '' : pre) : '', tag: el === 'Pole' ? (!p.poleId || /^NPT/i.test(p.poleId) ? 'NPT' : p.poleId) : '',
         telco: el === 'Pole' && (TELCO_TYPES.has(pre) || (!!own && !/electric|coop|power/i.test(own))), gtbt: el === 'Pole' && !['Proposed', 'New'].includes(p.status) && isGlobePole(p), /* (beta 6.7: Bayantel's as Globe's) */ /* beta 6.7: an existing Globe or Bayantel pole: a circle filled blue */ label1: generic ? 'PROP.POLE' : `PROP.POLE ${p.poleId}`, height: b.height || '', clamp: el === 'Pole' && hwOf(p, R).noClamp ? '' : b.clamp || '', /* 2.44.9: the light cable's pole: its retractors and span clamps, no clamp size */
         armType: b.arm || '', guy: b.guy || '', E, N, lat: p.lat, lon: p.lon, telcoArm: el === 'Pole' && hasTelcoArm(p), armText: el === 'Pole' && hasTelcoArm(p) ? armOnPole(p)[2] : '', // v2.42.1: the plan draws it (beta 6.3: with its own name)
-        mloop: el === 'Pole' && !!(p.mloop || loopYes(b) || LA.has(p.id) || OWN.has(p.id) || (LA.fib && LA.fib.list.has(p.id))), mloopM: el === 'Pole' ? (LA.fib && LA.fib.list.has(p.id) ? LA.fib.list.get(p.id)[0].len : loopLenAt(p, R, LA, OWN.get(p.id))) : 0,
+        mloop: el === 'Pole' && !!(p.mloop || loopYes(b) || (!odnNoLoops && (LA.has(p.id) || OWN.has(p.id) || (LA.fib && LA.fib.list.has(p.id))))), /* ((beta 7.72, ODN) a loop the app puts is counted and not drawn, unless ODN \u203a Loops is on; one entered on the record is drawn) */ mloopM: el === 'Pole' ? (LA.fib && LA.fib.list.has(p.id) ? LA.fib.list.get(p.id)[0].len : loopLenAt(p, R, LA, OWN.get(p.id))) : 0,
         mloopL: el === 'Pole' && LA.fib && LA.fib.list.has(p.id) ? LA.fib.list.get(p.id).map((x) => x.len) : null, mloopR: el === 'Pole' && LA.fib && LA.fib.list.has(p.id) ? LA.fib.list.get(p.id).map((x) => x.n) : null, /* v2.42.25: each loop's cable (RUN) */ /* v2.42.20: a loop for each fiber there */ /* v2.42.17: + a closure's, a dummy NAP's, a riser's; v2.42.18: every NAP, LCP, pin; its own length */ nap: !!p.nap, napId: p.napId || '', nap2: el === 'Pole' && !!p.nap2, nap2Id: el === 'Pole' && p.nap2 ? p.nap2Id || '' : '', nap2Type: el === 'Pole' && p.nap2 ? b.nap2Type || '' : '', nap2Old: el === 'Pole' && !!p.nap2 && b.nap2St === 'Existing', closure: el === 'Pole' && !!p.closure, /* v2.42.17: (a box's closure is not a pole's: (stage 37, item 142) the plan draws it beside its box, from boxClo below) */ closureId: p.closureId || '', siteName: el === 'Site' ? (p.poleId || m.site || '') : '', plaId: '',
         adjusted: !!p.adjusted, color: p.color || '', // v2.36: a pin set by hand stays where it is on the drawing; a map pin's colour
         // v2.37: the NAP's kind, a double LCP, the site's kind, grounding, a riser, the pole a pole-to-pole guy goes to
@@ -21396,6 +21399,8 @@
     const GOWN = gndOwn(); // ((stage 36, item 135) the Grounding row: an As-Plan's (an As-Built's BOQ as before)
     const TK = fill && pts.length ? cefTakes(pts[0].project) : null, cefEnt = (p) => !!(TK && TK.ent && TK.ent.has(String(p.id))); // ((beta 7.61, E) what the sites' CEF plans take over; (beta 7.63, G3-2) their entrances: the CEF plan's riser loop in place of the route's
     const add = (item, size, forWhat, id, n) => { const k = [item, size, forWhat].join('|'), g = groups.get(k) || { item, size, forWhat, qty: 0, ids: [] }; g.qty += n || 1; if (id) g.ids.push(id); groups.set(k, g); }; // (v2.42.18: n each)
+    /* (beta 7.72, ODN session 5) an ODN project's rows: each LCP 1x4, each NAP by its size, and its lines (a line for each port of a NAP's splitter: 16 or 8) */
+    const odn = isOdn(), napRow = (t, st, id) => { if (!odn) { add('NAP', t || 'NAP', st, id); return; } if (/LCP/.test(t)) { add('LCP', t.replace(/^LCP /, ''), st, id); return; } const n = ODN.ports(t || ODN.napType(pmeta())); add('NAP', /changed|Double/.test(t) ? t : `1:${n}`, st, id); add('Lines', `NAP 1:${n}, ${n} each`, st, '', n); };
     pts.forEach((p) => {
       const el = elemOf(p), b = p.boq || {}, id = p.poleId && !DREF_RE.test(p.poleId) ? p.poleId : p.rtaName || '', stn = boqStNorm(p.status); // ((beta 7.24, RTA strategy) a proposed pole of plan (b): PP_ and its pole's ID)
       if (el === 'Pole') {
@@ -21418,12 +21423,13 @@
         if (Array.isArray(fbp.mloopL)) fbp.mloopL.forEach((v) => add('Maintenance loop', `${v} m`, 'Pole', id)); // v2.42.20: one for each fiber there
         else if (loopYes(fbp) || loopOwnOf(p)) add('Maintenance loop', `${+fbp.mloopM || +b.mloopM || mloopLen()} m`, 'Pole', id); // v2.42.16: and the app's (As-Plan); v2.42.17: a pole's own (closure, dummy NAP, riser)
         // v2.41: the NAP and the hybrid closure on the pole (New unless set Existing)
-        if (p.nap || p.napId) { if (b.napType === 'Dummy NAP') add('Dummy NAP', b.napSz || 'size not set', b.napSt || 'New', p.napId || id); else add('NAP', b.napType || 'NAP', b.napSt || 'New', p.napId || id); }
-        if (p.nap2 || p.nap2Id) { if (b.nap2Type === 'Dummy NAP') add('Dummy NAP', b.nap2Sz || 'size not set', b.nap2St || 'New', p.nap2Id || id); else add('NAP', b.nap2Type || 'NAP', b.nap2St || 'New', p.nap2Id || id); } // v2.42: its second box
+        if (p.nap || p.napId) { if (b.napType === 'Dummy NAP') add('Dummy NAP', b.napSz || 'size not set', b.napSt || 'New', p.napId || id); else napRow(b.napType || '', b.napSt || 'New', p.napId || id); }
+        if (p.nap2 || p.nap2Id) { if (b.nap2Type === 'Dummy NAP') add('Dummy NAP', b.nap2Sz || 'size not set', b.nap2St || 'New', p.nap2Id || id); else napRow(b.nap2Type || '', b.nap2St || 'New', p.nap2Id || id); } // v2.42: its second box
         if (p.closure || p.closureId) { if (b.clo) add('Closure', b.clo, b.cloSt || 'New', p.closureId || id); else missing.closure++; }
       } else if (JN[el]) { // beta 6.9: one pull-off or cross-over assembly each, and its extended messenger with no cable on it (whole metres, as the plan writes lengths)
         add(`${JN[el].Name} assembly`, `${JN[el].n} poles`, stn || 'New', id); const mm = jnMsgM(p, L0); if (mm.m) add('Extended messenger', 'metres (no cable on it)', JN[el].Name, id, mm.m);
       } else if (el === 'ODF') { if (b.odf || b.conn) add('ODF', [b.odf, b.conn].filter(Boolean).join(' '), stn, id); else missing.ODF++; }
+      else if (odn && el === 'NAP') { if (!/dummy/i.test(b.napType || '')) napRow(b.napType || '', stn || 'New', id); }
       else if (el === 'Closure' || boxClo(p)) { if (b.clo) add('Closure', b.clo, el === 'Closure' ? stn : boqStNorm(b.cloSt) || stn, el === 'Closure' ? id : p.closureId || id); else missing.closure++; } // v2.42.17: a box's closure is new or existing of its own
       const fL = (fb(p) || {}).mloopL; // v2.42.20: a loop for each fiber there
       if (ENTRANCE_ELS.includes(el) && cefEnt(p)) { /* (beta 7.63, G3-2) the CEF plan's riser loop, below */ }
@@ -21432,6 +21438,10 @@
       if (UG_BOXES.has(el) && Array.isArray(fL)) fL.forEach((v) => add('Maintenance loop', `${v} m`, el, id));
       else if (UG_BOXES.has(el) && (fill ? (fb(p) || {}).mloopBox : true)) add('Maintenance loop', `${BOX_LOOP_M} m`, el, id); // v2.42.16: the loop each handhole, manhole and service box (on the route) has
     });
+    if (odn && fill && pts.length) { // ((beta 7.72, ODN session 5) its new cables: the feeders', then the sub-feeders', metres by size with their loops (as the survey quantities count each), whole metres
+      const nm = odnNames(pts[0].project).fid, by = new Map(fibers(pts[0].project).map((f) => [`FIBER_${f.n}`, f]));
+      surveyQty(pts).rows.forEach(([c, q]) => { const f = by.get(c); if (!f || !(q > 0)) return; const n = nm[fidOf(f)] || ''; add(/SUB-FEEDER/.test(n) ? 'Sub-feeder cable' : /FEEDER/.test(n) ? 'Feeder cable' : 'Other cable', `${(CAB[f.cab] || {}).cores || '?'}C`, 'metres, with its loops', n, Math.ceil(q)); });
+    }
     if (fill) splBoqOf(pts).forEach((x) => add(x.item, x.size, x.forWhat, x.id, x.n)); // (stage 26) the splicing details' count: splices, terminations, patch cords (v2 work only)
     if (TK) TK.clos.forEach((c) => (c.size ? add('Closure', c.size, c.st, c.id) : missing.closure++));
     if (TK && TK.loops) TK.loops.forEach((l) => { if (l.len > 0) add('Maintenance loop', `${l.len} m`, `CEF riser, ${l.cable || 'cable'}`, l.site); }); // ((beta 7.63, G3-2) each site's CEF plan's loop at the riser, on its aerial cable, once // ((beta 7.61, E) a CEF plan's riser closure on a pole of its own (one on a survey pole: its record's, above)
@@ -21451,7 +21461,8 @@
     // v2.40: an As-Plan KMZ made before v2.40 has no clamp types: they are not compared (the clamp sizes are)
     const noPlanTypes = compare && ![...P.groups.values()].some((x) => x.item === 'Pole clamp type');
     if (noPlanTypes) [...B.groups.keys()].forEach((k) => { if (B.groups.get(k).item === 'Pole clamp type') B.groups.delete(k); });
-    const order = ['New Globe pole', 'Concrete service entrance post', 'G.I. pipe on post', 'Pole clamp', 'Pole clamp type', 'Retractor', 'Span clamp', 'J-hook', 'Suspension clamp', 'New arm', 'Guying', 'Grounding', 'Pull-off assembly', 'Cross-over assembly', 'Extended messenger', 'Maintenance loop', 'ODF', 'Closure', 'Dummy NAP', 'NAP', 'Fiber splice', 'Fiber termination', 'Patch cord']; // (beta 6.9: + pull-off, cross-over, their messenger; stage 26: + the splicing)
+    const order = ['New Globe pole', 'Concrete service entrance post', 'G.I. pipe on post', 'Pole clamp', 'Pole clamp type', 'Retractor', 'Span clamp', 'J-hook', 'Suspension clamp', 'New arm', 'Guying', 'Grounding', 'Pull-off assembly', 'Cross-over assembly', 'Extended messenger', 'Maintenance loop', 'ODF', 'Closure', 'Dummy NAP', 'LCP', 'NAP', 'Lines', 'Feeder cable', 'Sub-feeder cable', 'Other cable', 'Fiber splice', 'Fiber termination', 'Patch cord']; // (beta 7.72: LCP, Lines, the cables: ODN) (beta 6.9: + pull-off, cross-over, their messenger; stage 26: + the splicing)
+    if (compare) ['Feeder cable', 'Sub-feeder cable', 'Other cable'].forEach((it) => [...B.groups.keys()].forEach((k) => { if (B.groups.get(k).item === it) B.groups.delete(k); })); // ((beta 7.72, ODN) an As-Plan KMZ has no cable lengths by feeder: not compared)
     const keys = [...new Set([...B.groups.keys(), ...(P ? P.groups.keys() : [])])];
     const g = (k) => B.groups.get(k) || P.groups.get(k);
     keys.sort((a, c) => { const x = g(a), y = g(c); return order.indexOf(x.item) - order.indexOf(y.item) || String(x.size).localeCompare(String(y.size), undefined, { numeric: true }) || String(x.forWhat).localeCompare(String(y.forWhat)); });
@@ -25275,6 +25286,11 @@
   /** Show: the record on the map, the page closed. */
   async function odnShow(id) { const p = points.find((x) => String(x.id) === String(id)); if (!p) return; await closeAll(); hlClear(); hlId = p.id; hlFrom = 'odn'; hlQ = ''; hlDraw(); map.setView([+p.lat, +p.lon], Math.max(map.getZoom(), 19), { animate: false }); mapPulse(+p.lat, +p.lon); }
   $('odnNetGo').addEventListener('click', odnOpen);
+  /** Plan style › ODN network › NAP block: the name of the template's own Version 2 block (empty: the app's); a name the template in use has not is said. */
+  $('psOdnBlk').addEventListener('click', () => guard(async () => {
+    const now = odnSet().block; if (now) { const v = await ask('NAP block', `Now the template\u2019s block \u201c${now}\u201d.`, [{ label: 'Drawn by the app', value: 'app' }, { label: 'Another block\u2026', value: 'name' }, { label: 'Cancel', value: '' }]); if (!v) return; if (v === 'app') { odnPut({ block: '' }); return; } }
+    const t = await promptText('NAP block in the plan template', 'The block\u2019s name as it is in the template (DXF).', 'e.g. NAP V2', now, { ok: 'Use it', empty: 'Type the block\u2019s name.', max: 60 }); const b = String(t || '').trim(); if (!b) return; odnPut({ block: b }); const txt = dxfMode() === 'tpl' ? await seedText(S.project).catch(() => '') : ''; if (!String(txt || '').split(/\r?\n/).some((x) => x.trim() === b)) toast(`No block \u201c${b}\u201d in the template in use: the app draws the NAPs until it has one`, 6000);
+  }, 'Not changed'));
   /** Project details: Network type, and ODN's version and NAP size. */
   function curNetRender() {
     const on = !!S.project && !isAcc(); $('netRow').hidden = !on; $('curNet').value = netOf(); $('curOdnRows').hidden = !on || !isOdn(); if (!on || !isOdn()) return; const s = odnSet();

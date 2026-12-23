@@ -21,7 +21,7 @@
   var ver = function (v) { return +v === 1 ? 1 : 2; }, size = function (v) { return +v === 8 ? 8 : 16; };
   /** An ODN project's settings, every one with its default: Version 2, NAP 1:16, automatic closures off, the loops at boxes counted and not drawn. */
   function setOf(m) { var o = (m && m.odn) || {}, r = {}; for (var k in RULES) r[k] = o.rules && o.rules[k] != null ? o.rules[k] : RULES[k];
-    return { ver: ver(o.ver), nap: size(o.nap), aclo: o.aclo === true, loops: o.loops === true, type: o.type === true, rules: r }; }
+    return { ver: ver(o.ver), nap: size(o.nap), aclo: o.aclo === true, loops: o.loops === true, type: o.type === true, block: String(o.block || '').trim(), rules: r }; }
   /** The NAP type an ODN project starts a NAP with. */
   function napType(m) { return setOf(m).nap === 8 ? 'NAP 1x8' : 'NAP 1x16'; }
 
