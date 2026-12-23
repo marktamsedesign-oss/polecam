@@ -195,3 +195,13 @@ odn-cluster-line-count-from-name.test.cjs
 odn-polygons-from-reference-kmz.spec.cjs
 odn-polygons-on-plan-dxf.test.cjs
 odn-polygons-travel.spec.cjs
+# (ODN session 7: splicing rules and the LCP step)
+odn-splice-rules-default.test.cjs
+odn-splice-rules-changed.test.cjs
+odn-splice-two-lights-check.test.cjs
+odn-splice-lcp-step.spec.cjs
+odn-splice-closure-by-hand.spec.cjs
+# (ODN session 8: single line and detailed splicing, Version 2)
+odn-sld-v2.test.cjs
+odn-detailed-v2.test.cjs
+odn-splice-export.spec.cjs

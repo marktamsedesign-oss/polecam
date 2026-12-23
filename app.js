@@ -25237,7 +25237,7 @@
     return { records: recs, runs };
   }
   function odnTree(name) {
-    name = name || S.project; if (!isOdn(name)) return null; const o = pmeta(name).odn || {}, k = `${splKey(name)}|${JSON.stringify([o.lcp || {}, o.rules || {}])}|${fibers(name).map((f) => `${fidOf(f)}${f.cab || ''}${f.cores || ''}${f.cableId || ''}:${(f.path || []).length}`).join(',')}`;
+    name = name || S.project; if (!isOdn(name)) return null; const o = pmeta(name).odn || {}, k = `${splKey(name)}|${JSON.stringify([o.lcp || {}, o.rules || {}, o.lock || {}])}|${fibers(name).map((f) => `${fidOf(f)}${f.cab || ''}${f.cores || ''}${f.cableId || ''}:${(f.path || []).length}`).join(',')}`;
     if (odnMemo.k === k) return odnMemo.v; const I = odnIn(name), v = ODN.tree(I, pmeta(name)); odnMemo = { k, v, runs: I.runs }; return v;
   }
   /** As cabNames: { fid: each RUN's name, cef: each CEF plan's cables }: a CEF plan's UG cable is the feeder it goes on as. */
@@ -31224,7 +31224,7 @@
      Exports go through the app's save and share. An accepted task is view-only.
      meta.splice = { v: 1, A: the page's answers, tube: 'lowest' | 'fresh', at, by, o (who saved it), made }
      A phone on an older version keeps meta.splice as it came (it does not know it) and sends it back unchanged. */
-  const SPL_PAGE = 'vendor/splice/splice.html', SPL_MAX = 200000, SPL_NEW_SIZES = [...new Set(Object.values(CAB).map((c) => c.cores))].sort((a, b) => a - b);
+  const SPL_PAGE = 'vendor/splice/splice.html', ODN_SPL_PAGE = 'vendor/odn/splice.html', /* (beta 7.72, ODN session 7) an ODN project's own splicing page: the company's rules, the LCPs, the closures */ SPL_MAX = 200000, SPL_NEW_SIZES = [...new Set(Object.values(CAB).map((c) => c.cores))].sort((a, b) => a - b);
   let splNow = null; // { name, focus, wrote }: the project open on the page; wrote: a record or a cable was changed there
   /** A project's splicing answers, well formed (null: none, or not readable). */
   function spliceClean(s) {
@@ -31254,8 +31254,8 @@
       [{ item, size, forWhat, id, n }], none with a count of 0. (Closures by size stay the records' own, as before.) */
   function splBoqRows(b, nameOf) {
     const B = splObj(b) || {}, out = [], num = (v) => Math.max(0, Math.round(+v || 0)), nm = (v) => String((nameOf && nameOf(v)) || (v == null ? '' : v));
-    (Array.isArray(B.splices) ? B.splices : []).forEach((x) => { const n = num(x && x.n); if (n) out.push({ item: 'Fiber splice', size: 'Fusion', forWhat: 'Closure / dummy NAP', id: nm(x.enc), n }); });
-    (Array.isArray(B.terminations) ? B.terminations : []).forEach((x) => { const n = num(x && x.n); if (n) out.push({ item: 'Fiber termination', size: 'Port', forWhat: 'ODF / dummy NAP', id: nm(x.at), n }); });
+    (Array.isArray(B.splices) ? B.splices : []).forEach((x) => { const n = num(x && x.n); if (n) out.push({ item: 'Fiber splice', size: 'Fusion', forWhat: B.where || 'Closure / dummy NAP', id: nm(x.enc), n }); }); // ((beta 7.72) where: an ODN's are in closures and NAPs
+    (Array.isArray(B.terminations) ? B.terminations : []).forEach((x) => { const n = num(x && x.n); if (n) out.push({ item: 'Fiber termination', size: 'Port', forWhat: B.where ? 'ODF' : 'ODF / dummy NAP', id: nm(x.at), n }); });
     const pc = num(B.patchCords); if (pc) out.push({ item: 'Patch cord', size: 'ODF to ODF', forWhat: 'Bypass', id: '', n: pc });
     return out;
   }
@@ -31735,7 +31735,7 @@
     splNow = { name: nm, from: planFrom(opt), focus: String(opt.focus || ''), back: opt.back && typeof opt.back === 'object' ? opt.back : null, wrote: false, had: splPids(nm), taken: [] }; splBack = null; try { splBackSync(); } catch (e) { /* the Drawing not there */ } // ((stage 29, item 71) where the page was: given back (opt.back) or let go) // ((stage 28) the photos it had and those added: swept at the close when nothing uses them)
     LOG.info('splice.open', { view: !!cefLockText(nm), focus: !!opt.focus });
     openSheet('spliceSheet');
-    const f = $('spliceFrame'); try { f.contentWindow.location.replace(new URL(SPL_PAGE, location.href).href); } catch (e) { f.src = SPL_PAGE; } // (replace: the phone's Back closes the page, it does not go back inside the frame)
+    const f = $('spliceFrame'); try { f.contentWindow.location.replace(new URL(isOdn(nm) ? ODN_SPL_PAGE : SPL_PAGE, location.href).href); } catch (e) { f.src = isOdn(nm) ? ODN_SPL_PAGE : SPL_PAGE; } // (replace: the phone's Back closes the page, it does not go back inside the frame)
     return true;
   }
   /** (beta 7.59, the owner: "can you add a Vendor or Contractor Logo to splicing details on the PDF and dxf lower left?" and "Same Company logo") The
@@ -31756,7 +31756,7 @@
     const cefPut = await cefRiserSync(c.name).catch((e) => { LOG.warn('cef.clo.sync', errInfo(e)); return []; }); if (splNow !== c) return null; // ((beta 7.61, E) the riser closures saved on their pole records: the page's Undo takes one back off
     const pd = spliceData(c.name), cefNote = cefOwnPoleText(c.name, pd);
     const fp = pmeta(c.name).fromPlan, fromPlan = fp && fp.A && typeof fp.A === 'object' && svPurpose(c.name) === 'As-built' ? { name: String(fp.name || ''), A: fp.A, names: fp.names || {} } : null; // ((beta 7.61, H) the As-Plan's answers it started from
-    return { project: pd, cefDown, cefPut, cefNote, cefSwap: cefSwapText(c.name), fromPlan, saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, back: c.back, cefPins: planPins(c.name), /* (beta 7.69: its sites with a CEF plan to open) */ ver: `${APP_NAME} ${VER_LABEL}`, logo,
+    return { project: pd, cefDown, cefPut, cefNote, cefSwap: cefSwapText(c.name), fromPlan, saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, back: c.back, cefPins: planPins(c.name), /* (beta 7.69: its sites with a CEF plan to open) */ ver: `${APP_NAME} ${VER_LABEL}`, logo, ...(isOdn(c.name) ? { odn: pmeta(c.name).odn || {} } : {}), /* (beta 7.72, ODN session 7) its rules, LCPs set by hand, lock */
       saved2: s2 ? { v: 2, A: s2.A, D: s2.D, E: s2.E, title: s2.title, set: s2.set, at: s2.at } : null }; // (stage 26: the v2 work first; saved (v1) kept for the page to upgrade a v1 project once)
   }
   /** (stage 26) The redesigned page's save: { v: 2, A, D, E, title, set } to meta.splice2 (meta.splice, v1, left as it is: an older phone keeps
@@ -31776,7 +31776,7 @@
     const old = spliceOf2(c.name), was = old ? JSON.stringify({ A: old.A, D: old.D, E: old.E, title: old.title, set: old.set }) : '';
     if (was === txt) return { ok: true, msg: '' };
     if (!old && !nw.A.started && !splPhotoIds(nw).length && !splDrawn(nw)) return { ok: true, msg: '' }; // (nothing saved yet and nothing started: a look is not kept) ((stage 28) photos added are kept all the same, still not started) ((stage 31, F12) so is anything drawn or added before a question is answered)
-    const strip = (x) => { const L = {}; Object.entries((x.A && x.A.legs) || {}).forEach(([k, v]) => { const { fix, ...r } = v || {}; if (Object.keys(r).length) L[k] = r; }); return JSON.stringify({ ...x, A: { ...x.A, locked: false, legs: L } }); };
+    const strip = (x) => { const L = {}; Object.entries((x.A && x.A.legs) || {}).forEach(([k, v]) => { const { fix, ...r } = v || {}; if (Object.keys(r).length) L[k] = r; }); return JSON.stringify({ ...x, A: { ...x.A, locked: false, kept: undefined, legs: L } }); }; // ((beta 7.72) kept: an ODN project's outputs as an export locked them)
     const lockOnly = !!old && strip(JSON.parse(was)) === strip(nw), now = new Date().toISOString(), v1 = spliceOf(c.name);
     splicePut2(c.name, { v: 2, ...JSON.parse(txt), at: now, by: (S.user && S.user.name) || '', o: cefMe(), made: (old && old.made) || (v1 && v1.made) || now });
     if (!lockOnly) changedAfterApproval(c.name, 'splice');
@@ -32016,6 +32016,14 @@
     LOG.info('splice.export', { kind: kind || '', mb: +(blob.size / 1048576).toFixed(2) });
     await shareFile(blob, `${fn.slice(0, -(e.length + 1)).replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 115)}.${e}`, type);
   }
+  /** (beta 7.72, ODN session 7) The ODN splicing page's changes that are the network's own, kept in meta.odn: the rules, an LCP's fiber (its number follows,
+      and the NAPs' IDs on their records), what an export locks. o: { rules, lcp, lock }, each whole (null: none). { ok, msg, project, odn }. */
+  async function odnSplSave(o) {
+    const c = splNow, no = splWriteNo(); if (no) return { ok: false, msg: no }; if (!isOdn(c.name)) return { ok: false, msg: 'This project is not an ODN' };
+    const was = pmeta(c.name).odn || {}, nw = { ...was }; let real = false; ['rules', 'lcp', 'lock'].forEach((k) => { if (!Object.prototype.hasOwnProperty.call(o || {}, k)) return; const v = splObj(o[k]) && Object.keys(o[k]).length ? JSON.parse(JSON.stringify(o[k])) : null; if (JSON.stringify(v) === JSON.stringify(was[k] || null)) return; if (v) nw[k] = v; else delete nw[k]; if (k !== 'lock') real = true; });
+    if (JSON.stringify(nw) !== JSON.stringify(was)) { S.meta[c.name] = { ...pmeta(c.name), odn: nw }; LOG.info('project.odn', { k: 'splice' }); if (real) changedAfterApproval(c.name, 'splice'); netAfter(); if (await odnSync('splice')) c.wrote = true; if (real) c.wrote = true; }
+    return { ok: true, msg: '', project: spliceData(c.name), odn: pmeta(c.name).odn || {} };
+  }
   /** The page closed (Done, or the phone's Back): its last change is saved, the frame is emptied, the Drawing drawn anew when a record changed. */
   function spliceClosed() {
     const f = $('spliceFrame'), c = splNow;
@@ -32119,7 +32127,7 @@
     }
     return out;
   }
-  window.__spliceHost = { net: () => (splNow ? netOf(splNow.name) : 'access') /* ((beta 7.72) the cable ID's letter */, init: () => spliceInit(), data: async () => { if (splNow) await splSymRead(splNow.name); return splNow ? spliceData(splNow.name) : null; }, save: (o) => spliceSave(o),
+  window.__spliceHost = { net: () => (splNow ? netOf(splNow.name) : 'access') /* ((beta 7.72) the cable ID's letter */, init: () => spliceInit(), data: async () => { if (splNow) await splSymRead(splNow.name); return splNow ? spliceData(splNow.name) : null; }, save: (o) => spliceSave(o), odnSave: (o) => odnSplSave(o && typeof o === 'object' ? o : {}), // (beta 7.72, ODN session 7)
     setOdfSize: (id, n) => spliceSetOdf(String(id), Math.round(+n) || 0), setRun: (fid, o) => spliceSetRun(String(fid), o && typeof o === 'object' ? { ...o } : {}),
     setEnclosure: (id, ch) => spliceSetEnc(String(id), ch && typeof ch === 'object' ? JSON.parse(JSON.stringify(ch)) : {}), setFdu: (id, name) => spliceSetFdu(String(id), name), // (stage 26)
     planEdit: (id, v) => splicePlanEdit(String(id || ''), v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : {}), // (stage 38, items 146 and 147)
@@ -32291,7 +32299,7 @@
   const splReadyMemo = new Map(); // ((beta 7.69) per project: { k, r }: the steps of every task in Projects read theirs)
   /** What the splicing details are worked out from, as one key (the answers v1 and v2, the route, the records, the purpose): kept results stay until it changes. */
   const splKey = (name) => { const P = points.filter((p) => p.project === name), up = P.reduce((t, p) => (String(p.updated || p.created || '') > t ? String(p.updated || p.created || '') : t), ''), s = spliceOf(name), s2 = spliceOf2(name);
-    return `${name}|${s ? s.at : ''}|${s2 ? s2.at : ''}|${pmeta(name).linksAt || ''}|${P.length}|${up}|${svPurpose(name)}|${splCefW ? cefPlans(name).map((p) => p.at).join(',') : ''}`; }; // ((stage 36) and its sites' CEF plans)
+    return `${name}|${s ? s.at : ''}|${s2 ? s2.at : ''}|${pmeta(name).linksAt || ''}|${P.length}|${up}|${svPurpose(name)}|${splCefW ? cefPlans(name).map((p) => p.at).join(',') : ''}${isOdn(name) ? `|${JSON.stringify([(pmeta(name).odn || {}).rules || {}, (pmeta(name).odn || {}).lcp || {}, (pmeta(name).odn || {}).lock || {}])}` : ''}`; }; // ((beta 7.72) an ODN project's rules, its LCPs set by hand and what an export locked) ((stage 36) and its sites' CEF plans)
   const splReadyKey = (name) => `${splKey(name)}|${(splPipe() || {}).version || ''}`;
   const splReadyKept = (name) => { const M = splReadyMemo.get(name); return M && M.r && M.k === splReadyKey(name) ? M.r : null; };
   async function splReady(name) {
@@ -32302,6 +32310,7 @@
     try { S.project = name; return splReadyNow(name); } finally { S.project = was; } // ((beta 7.69) worked out with that project the open one, at once, as taskInfo does its steps: its route (spliceData) and photos are read as the open project's)
   }
   function splReadyNow(name) {
+    if (isOdn(name)) { const r2 = splPipeRun(name); if (!r2) throw new Error('the ODN splicing was not worked out'); const n = Math.max(0, +r2.issues || 0), r = { st: n ? 'fix' : 'ok', left: 0, fix: n, issues: n, notSet: 0, small: 0, short: 0 }; splReadyMemo.set(name, { k: splReadyKey(name), r }); return r; } // (beta 7.72, ODN session 7)
     const k = splReadyKey(name), c = splState(name).ctx, sizes = c.sizeIssues || [], short = c.shortOwn || [];
     // (stage 26) with the splicing pipeline: its questions left and its issues (the joins, the enclosures' limits, the sizes…), as the page counts them
     const r2 = splPipeRun(name); if (r2) { const left = splLeftOf(r2, c), n = Math.max(0, Math.round(+r2.issues || 0)), r = { st: left ? 'open' : n ? 'fix' : 'ok', left, fix: n, issues: n, notSet: 0, small: 0, short: 0 }; splReadyMemo.set(name, { k, r }); return r; }
@@ -32419,6 +32428,7 @@
     if (!window.Ask) await loadScript('vendor/splice/ask.js');
     if (!window.Splice || !window.Ask || !window.Ask.locks) throw new Error('the splicing details could not be loaded');
     // (stage 26) then the splicing pipeline (pipe.js: the page's own model, headless), tried once: without it (an older copy, or it failed to load) the old path
+    if (isOdn(name || S.project)) { if (!window.GeOdnSpl) await loadScript('vendor/odn/spl.js'); if (!window.GeOdnDraw) await loadScript('vendor/odn/spldraw.js'); if (!window.GeOdnSpl || !window.GeOdnDraw) throw new Error('the ODN splicing could not be loaded'); } // (beta 7.72, ODN session 7)
     if (!window.SplicePipe && (!splPipeTried || again)) { splPipeTried = true; try { await loadScript('vendor/splice/pipe.js'); } catch (e) { LOG.warn('splice.pipe', errInfo(e)); } if (!window.SplicePipe) delete scripts['vendor/splice/pipe.js']; } // ((beta 7.57, E16) one that loaded but did not start: asked for again next time)
   }
   /* (stage 26) The splicing pipeline (window.SplicePipe, vendor/splice/pipe.js): recompute(Ask.fromApp(the project), saved2 { A, D, E, title, set },
@@ -32432,7 +32442,7 @@
   function splPipeRun(name, o) {
     const PP = splPipe(), sv = PP ? splSaved2(name) : null; if (!sv) return null;
     const own = !!(o && (o.fresh || o.A)), k = `${splKey(name)}|${PP.version || ''}`; if (!own && splPipeMemo.k === k) return splPipeMemo.r;
-    let r = null;
+    let r = null; if (isOdn(name)) { try { r = window.GeOdnSpl ? window.GeOdnSpl.recompute(spliceData(name), pmeta(name), JSON.parse(JSON.stringify({ ...sv, ...(o && o.A ? { A: o.A } : {}) }))) : null; } catch (e) { LOG.warn('odn.spl.run', errInfo(e)); } if (!own && r) splPipeMemo = { k, r }; return r; } // (beta 7.72, ODN session 7) an ODN project: by its own rules (vendor/odn/spl.js)
     try { r = PP.recompute(window.Ask.fromApp(spliceData(name)), JSON.parse(JSON.stringify({ ...sv, ...(o && o.A ? { A: o.A } : {}) })), { stage: svPurpose(name) === 'As-built' ? 'built' : 'plan', app: true }); if (!r || !r.model) r = null; }
     catch (e) { LOG.warn('splice.pipe.run', errInfo(e)); r = null; }
     if (!own) splPipeMemo = { k, r }; return r;
@@ -32467,6 +32477,7 @@
     await splLibs(name, !!spliceOf2(name));
     if (name === S.project) await splSymRead(name); // ((beta 7.57, E8, the owner: "Splicing One PDF uses template NAP boxes only if splicing was opened this session") the NAP boxes as the plan draws them (the template's block), read here too: a One PDF made before the splicing page was opened draws them as the page does; never fails (splSymRead: none, the splicing's own look). The template is the open project's (spliceNapSyms: seedText(S.project))
     const logo = await splLogo(name); // ((beta 7.59) the Company logo in the title blocks, as the page prints it)
+    if (isOdn(name)) return odnSplPdf(name, lock, logo); // (beta 7.72, ODN session 7)
     const K = window.Ask, SP = window.Splice, st = splState(name), A = JSON.parse(JSON.stringify(st.A)); let add = 0;
     if (lock && st.s && !cefLockText(name)) { const lk = K.locks(st.ctx, A); if (lk.add || !A.locked) { A.locked = true; lk.apply(A); add = lk.add || 0; } }
     const keep = lock && st.s && !cefLockText(name) && JSON.stringify(A) !== JSON.stringify(st.A) ? () => {
@@ -32479,6 +32490,15 @@
     if (st.s2) throw new Error('the splicing details could not be drawn');
     const r = SP.build({ ...K.modelOf(st.P, A, st.set).model, logo }, ['sld', 'detailed']);
     return { bytes: SP.toPDF(r.sheets, { title: `${fileBase()}_SPLICING`, creator: `${APP_NAME} ${VER_LABEL}` }), sheets: r.sheets.length, labels: r.sheets.map((x) => x.label || ''), left: st.ctx.left, keep, locked: !!(lock && st.s && !cefLockText(name) && A.locked) };
+  }
+  /** (beta 7.72, ODN sessions 7 and 8) An ODN project's splicing sheets as a PDF, as splicePdf gives them: its own rules and drawings (vendor/odn/spl.js, spldraw.js);
+      lock: its legs, LCPs, outputs and closures kept as issued (keep() saves that). */
+  function odnSplPdf(name, lock, logo) {
+    const SP = window.Splice, X = window.GeOdnSpl, s2 = spliceOf2(name), sv = splSaved2(name) || { A: {}, D: {}, E: {}, title: {}, set: {} }, ro = cefLockText(name), res = X.recompute(spliceData(name), pmeta(name), JSON.parse(JSON.stringify(sv)));
+    const r = SP.build({ ...res.model, logo: logo || null }, ['sld', 'detailed']); let keep = null;
+    if (lock && !ro && res.plan.legs.length) { const L = X.lock(res.plan), A = { ...L.A, started: true }, o = pmeta(name).odn || {}; if (JSON.stringify(A) !== JSON.stringify(sv.A) || JSON.stringify(o.lock || null) !== JSON.stringify(L.odn)) keep = () => { S.meta[name] = { ...pmeta(name), odn: { ...(pmeta(name).odn || {}), lock: L.odn } };
+      splicePut2(name, { v: 2, ...sv, A, at: new Date().toISOString(), by: (S.user && S.user.name) || '', o: cefMe(), made: (s2 && s2.made) || new Date().toISOString() }); LOG.info('splice.lock', { from: 'onepdf', odn: true }); }; }
+    return { bytes: SP.toPDF(r.sheets, { title: `${fileBase()}_SPLICING`, creator: `${APP_NAME} ${VER_LABEL}` }), sheets: r.sheets.length, labels: r.sheets.map((x) => x.label || ''), left: 0, keep, locked: !!(lock && !ro), pipe: true };
   }
   /** (stage 26) The sheets from the pipeline's model (null: none, or it could not be drawn: the old path). v1 work: its fibers locked as
       before (A, by the Ask core's locks) and drawn with them; v2 work: locked by the pipeline's own lock(result) → { A, add } when it has one
@@ -32872,6 +32892,7 @@
     drwPt: (id) => { const it = drw && drw.items.find((x) => String(x.p.id) === String(id)); if (!it) return null; const [x, y] = drwPx(it.xy), r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1; return [r.left + x / d, r.top + y / d]; },
     /* the One PDF: the splicing sheets as the One PDF draws them (not locked, not saved); the project's state as the One PDF question reads it */
     pdf: (n) => splicePdf(n || S.project, false).then((r) => { let b = ''; for (let i = 0; i < r.bytes.length; i += 0x8000) b += String.fromCharCode.apply(null, r.bytes.subarray(i, i + 0x8000)); return { b64: btoa(b), sheets: r.sheets, labels: r.labels, left: r.left, pipe: !!r.pipe }; }),
+    run: async (n) => { await splLibs(n || S.project); return splPipeRun(n || S.project); }, // ((beta 7.72) for tests: a project's splicing as the drawings and the BOQ take it)
     left: async (n) => { await splLibs(n || S.project); return splState(n || S.project).ctx.left; }, onePending: () => onePending,
     onePdf: (parts) => onePdfFinish((parts || []).map((x) => ({ label: x.label, data: Uint8Array.from(atob(x.b64), (c) => c.charCodeAt(0)) })), []).then(() => ({ toast: $('toast').textContent, inside: $('resultInsideBox').hidden ? '' : $('resultInside').textContent, sum: $('resultInsideSum').textContent })), // ((beta 7.57, E16) the One PDF from these plan PDFs (base64) and the splicing details, as made after Export the plan: what it said)
     /* (stage 26) meta.splice2 as kept; started as the Drawing and the One PDF read it; the state the Drawing's dot shows */
