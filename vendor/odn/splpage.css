@@ -1,0 +1,64 @@
+/* (beta 7.72, ODN session 7) The ODN splicing page (splice.html): on top of the splicing page's own look (../splice/page/splice.css: its header, tools, buttons, boxes). */
+.ob{flex:1;min-height:0;overflow:auto;padding:12px 14px calc(28px + env(safe-area-inset-bottom,0px));-webkit-overflow-scrolling:touch}
+.ob>*{max-width:1080px;margin-left:auto;margin-right:auto}
+.osum{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin:0 auto 10px;color:var(--muted)}
+.osum b{color:var(--ink)}
+.ochip{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--chip);font-weight:700;font-size:calc(12px * var(--fs));color:var(--ink)}
+.ochip.hand{background:#fff4e6;color:#a34700}.ochip.lock{background:#ebfbee;color:#1b6b2a}
+.okeep{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid #c5d6f5;border-radius:12px;background:var(--soft);margin-bottom:12px}
+.okeep p{margin:0;flex:1 1 240px}
+.onotes{margin-bottom:12px}
+.onote{display:flex;gap:10px;align-items:center;width:100%;min-height:44px;padding:8px 12px;margin:0 0 6px;border:1px solid var(--line);border-radius:12px;background:var(--surface);text-align:left;cursor:pointer}
+.onote.bad{border-color:#ffa8a8;background:#fff5f5;color:#8f1414}.onote .d{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:var(--chip)}
+.onote.bad .d{background:#ffe3e3;color:var(--bad)}.onote span{flex:1;min-width:0}
+details.oinfo>summary{cursor:pointer;min-height:40px;padding:9px 4px;color:var(--muted);font-weight:600}
+.oleg{border:1px solid var(--line);border-radius:14px;background:var(--surface);margin-bottom:14px;overflow:hidden}
+.olegh{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;padding:10px 14px;border-bottom:1px solid var(--line2);background:var(--soft)}
+.olegh h2{margin:0;font-size:calc(16px * var(--fs))}.olegh small{color:var(--muted)}
+.ostrip{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;padding:10px 14px 4px}
+.of{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;font-size:calc(10px * var(--fs));color:var(--muted);line-height:1.15;text-align:center}
+.of i{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;font:700 calc(11px * var(--fs))/1 var(--sans);font-style:normal;background:var(--fc);color:var(--ft);border:1.5px solid rgba(0,0,0,.28)}
+.of.no i{opacity:.38}.of b{color:var(--ink);font-size:calc(10px * var(--fs));overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.ojoin{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;padding:8px 14px;border-top:1px solid var(--line2)}
+.ojoin p{margin:0;flex:1 1 220px}.ojoin small{color:var(--muted);display:block}
+.olcps{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;padding:12px 14px 14px;border-top:1px solid var(--line2)}
+.olcp{border:1px solid var(--line);border-radius:12px;padding:10px;min-width:0}
+.olcp.flash,.oleg.flash{outline:3px solid #f08c00}
+.olcp h3{margin:0 0 2px;font-size:calc(15px * var(--fs))}.olcp h3 small{font-weight:400;color:var(--muted)}
+.orow{display:flex;align-items:center;gap:9px;width:100%;min-height:48px;padding:5px 8px;margin-top:5px;border:1px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer;text-align:left}
+.orow:hover{border-color:#1c7ed6}.orow[disabled]{cursor:default}.orow:hover[disabled]{border-color:var(--line)}
+.orow .n{flex:none;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;font-weight:800;background:var(--chip)}
+.orow .tx{flex:1;min-width:0}.orow .tx b{display:block}.orow .tx small{display:block;color:var(--muted);line-height:1.25}.orow .go{color:var(--muted)}
+.orow.hand{border-left:4px solid #f08c00}.orow.bad{border-color:#ffa8a8;background:#fff5f5}.orow.cap .tx b{color:var(--muted)}
+.fd{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--fc);color:var(--ft);border:1.5px solid rgba(0,0,0,.28);font:700 calc(11.5px * var(--fs))/1 var(--sans)}
+.fd.none{background:none;color:var(--muted);border-style:dashed}
+.obtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+/* the boxes: an output, a feed, a closure, the rules */
+.dlg h2{padding-right:44px}.dlg .lead{color:var(--muted);margin:0 0 10px}.dlg .sec{font-weight:700;margin:12px 0 6px}.dlg .sec small{font-weight:400;color:var(--muted)}
+.opick{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;padding:6px 10px;margin:0 0 5px;border:1px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer;text-align:left}
+.opick .r{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--muted)}.opick[aria-checked=true]{border-color:#1c7ed6;background:var(--soft)}.opick[aria-checked=true] .r{border:6px solid #1c7ed6}
+.opick span{flex:1;min-width:0}.opick small{display:block;color:var(--muted)}
+.odots{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.odot{display:flex;flex-direction:column;align-items:center;gap:3px;min-height:62px;padding:5px 2px;border:1px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer;font-size:calc(10.5px * var(--fs));line-height:1.15;color:var(--muted);text-align:center;min-width:0}
+.odot[aria-checked=true]{border-color:#1c7ed6;box-shadow:inset 0 0 0 1.5px #1c7ed6;color:var(--ink);font-weight:700}.odot.lit{background:#fff4e6}
+.odot .fd{width:26px;height:26px}
+.oclo{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 84px minmax(0,1fr);margin:6px 0}
+.oclo svg{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+.oclo .col{display:flex;flex-direction:column;gap:4px}.oclo .col.b{grid-column:3}
+.ofb{display:flex;align-items:center;gap:8px;min-height:40px;padding:3px 8px;border:1px solid var(--line);border-radius:9px;background:var(--surface);cursor:pointer;min-width:0}
+.ofb.b{flex-direction:row-reverse}.ofb[aria-pressed=true]{border-color:#1c7ed6;box-shadow:inset 0 0 0 1.5px #1c7ed6}
+.ofb small{flex:1;min-width:0;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ofb.b small{text-align:right}
+.otubes{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.otubes .btn[aria-pressed=true]{background:var(--ink);color:var(--surface)}
+.orule{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 0;border-bottom:1px solid var(--line2)}.orule .t{flex:1 1 210px}.orule .t small{display:block;color:var(--muted)}
+.ostep{display:inline-flex;align-items:center;gap:4px}.ostep button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-size:20px;cursor:pointer}.ostep button[disabled]{opacity:.35}.ostep b{min-width:64px;display:grid;place-items:center}
+/* the drawings: the sheets one under the other, as they print */
+.osheets{flex:1;min-height:0;position:relative;background:var(--desk);display:flex}
+.osheets[hidden],.ob[hidden]{display:none}
+.ospage{flex:1;min-width:0;overflow:auto;padding:14px;outline:0;-webkit-overflow-scrolling:touch}
+.osh{margin:0 auto 16px;background:#fff;box-shadow:var(--shadow)}.osh svg{display:block;width:100%;height:auto}
+.osl{margin:0 auto 4px;color:var(--muted);font-weight:700;font-size:calc(12px * var(--fs))}
+.ozoom{position:absolute;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px;z-index:3}
+.oempty{padding:30px 14px;text-align:center;color:var(--muted)}
+:root[data-theme="dark"] .onote.bad,:root[data-theme="dark"] .orow.bad{background:#3a1619;color:#ffb3b3;border-color:#a33a3a}
+:root[data-theme="dark"] .odot.lit,:root[data-theme="dark"] .ochip.hand{background:#3a2a12;color:#ffc078}
+@media (max-width:599px){.ob{padding:10px 8px 24px}.ostrip{gap:1px;padding:8px 6px 2px}.of i{width:21px;height:21px}.olcps{grid-template-columns:minmax(0,1fr);padding:10px 8px}.olegh,.ojoin{padding-left:10px;padding-right:10px}.drwrow{gap:0;padding:4px}.vseg button{min-width:0;padding:3px 6px}.drwrow .rb{min-width:44px;padding:3px}.rsep{margin:6px 1px}.oclo{grid-template-columns:minmax(0,1fr) 54px minmax(0,1fr)}.ospage{padding:8px}}

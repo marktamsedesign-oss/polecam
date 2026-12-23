@@ -2191,8 +2191,8 @@
     const ord = new Map(P.pts.map((p, i) => [p.id, i])); R.sort((a, b) => ord.get(a.at) - ord.get(b.at) || a.port - b.port);
     return R;
   }
-  function accessFTP(P) {
-    const rows = ftpRows(P); if (!rows.length) return [];
+  function accessFTP(P, given) {
+    const rows = given || ftpRows(P); if (!rows.length) return [];
     /* [E63] a NOTES column (a reserve port's site, ID, project and date; a broken port's break and remarks) when a row has one */
     const nt = rows.some(r => r.note), W = AREA.x1 - AREA.x0, fr = nt ? [0.15, 0.04, 0.04, 0.13, 0.16, 0.1, 0.07, 0.06, 0.07, 0.18] : [0.17, 0.05, 0.05, 0.15, 0.2, 0.12, 0.09, 0.09, 0.08], heads = ['SITE / ODF (FDU ID)', 'PORT', 'FIBER', 'CABLE ID / LEG', 'GOES TO (SITE, PORT)', 'STATE', 'OTDR', 'OPM', 'DATE'].concat(nt ? ['NOTES (RESERVE / BREAK)'] : []);
     const cols = fr.map((f, i) => ({ t: heads[i], w: W * f, al: i === 1 || i === 2 ? 'c' : 'l' })), per = Math.max(10, Math.floor((AREA.y1 - AREA.y0 - 22) / 5.2)), pages = [];
@@ -4166,7 +4166,15 @@
 
   /* ---------- build: the sheets of a drawing ---------- */
   const HEADS = { access: { sld: 'SINGLE LINE DIAGRAM', detailed: 'SPLICING DETAILS', ftp: 'FIBER TERMINATION PLAN' }, broadband: { sld: 'SPLICING SINGLE LINE DIAGRAM', detailed: 'SPLICING DETAILS' } };
+  /* (beta 7.72, ODN session 8) an ODN's drawings: worked out and laid out in ../odn/spldraw.js with this kit; the title block, the logo, the sheet numbers and the files are these */
+  const KIT = { Gfx, textW, wrap, table, xf, block, primBox, flowLegend, AREA, SH };
+  function buildOdn(model, views) {
+    const D = (typeof self !== 'undefined' ? self : globalThis).GeOdnDraw || (typeof module === 'object' && typeof require === 'function' ? require('../odn/spldraw.js') : null), plan = model.plan, list = [];
+    views.forEach(v => { if (v === 'ftp') accessFTP(plan, model.ftp).forEach((prims, i, A) => list.push({ head: 'FIBER TERMINATION PLAN', prims, vw: 'ftp', label: 'FTP' + (A.length > 1 ? ' ' + (i + 1) : '') })); else list.push(...D.sheets(plan, v, KIT, list.length)); });
+    return { sheets: finishSheets(list, model.title, logo(model.logo)), plan, warnings: [], grids: [], place: {} };
+  }
   function build(model, views) {
+    if (model.kind === 'odn') return buildOdn(model, [].concat(views || 'sld'));
     slimOff = !!model.noSlim; /* [E18] */
     views = [].concat(views || 'sld'); const kind = model.kind === 'broadband' ? 'broadband' : 'access', list = [], grids = [];
     const gopt = Object.assign({}, GRID, model.grid === false ? { text: 0 } : model.grid, model.noCompact ? { key2: true } : {});
