@@ -1,12 +1,15 @@
-/* (Beta 7.70 / 2.45.71, the owner: "can you fix this one? why it is happening?", a NAP changed to 1:16 on the splicing's single line drew two long lines
-   straight up through the sheets) The NAP box as the splicing draws it (GeDxfTpl.napShape, then Splice's point.sym):
+/* What the owner saw (23 Dec 2026, a picture of the splicing's single line): "can you fix this one? why it is happening?": a NAP changed to 1:16 drew two
+   long lines straight up through the sheets.
+   Found: 2026-12-23. Fixed in: Beta 7.70 / 2.45.71.
+   The rule it guards: the NAP box as the splicing draws it (GeDxfTpl.napShape, then Splice's point.sym):
    1. a side of the template's box that curves slightly the other way (a negative bulge) stays a slight curve: its points were mirrored through the
       curve's centre, and the straighter the side, the further away they were (a bulge of -0.007 on a side 3.4 long: about 240 away);
    2. its words where the template has them: an MTEXT by its corner, a TEXT by its own alignment and turn, and the changed-to-1:16 box, which the plan
       inserts turned half round, turned here too;
    3. on the drawing nothing of a symbol leaves its own small box, whatever its shape says, and the box holds its words too, white behind them, so its
       cable does not run through the 16.
-   Everything is made up. Run: node --test tests/regression/nap-symbol-lines-stay-in-its-box.test.cjs */
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Everything is made up.
+   Run: node --test tests/regression/nap-symbol-lines-stay-in-its-box.test.cjs */
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

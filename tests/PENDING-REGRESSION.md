@@ -16,6 +16,13 @@ Then, for the same push (two PDFs, kept out of the repository): "why is the aspl
 push to beta at the same time". In the README ("The As-Built draws the same plan as its As-Plan") and in CLAUDE.md ("The As-Built's plan is the As-Plan's
 (7.70)"). New: `asbuilt-plan-same-as-asplan.spec.cjs`.
 
+The whole suite on this release (23 Dec, before the push to beta): 342 files, 38 skipped (they need an older build or the private inputs, which never go
+into the repository; `t24333e` skipped two of its parts for the same reason), 301 passed, 3 failed, 3862 checks in all. The three: `drawing-tools` and
+`drawing-labels` (a real fault: with its new Photo button the pole's card on a phone in Edit took two rows; it stays one row now, in short words where
+the whole ones do not fit) and `regression-suite-intact` (the first comment of two new test files, without the words Found and Fixed in). All three pass
+since. After that fix every browser test that touches the card or the selection on the Drawing ran again (37 files, and the offline and records ones),
+not the whole suite: the fix is in the card's row only.
+
 ## Beta 7.69 / 2.45.70 (on beta 7.68 / 2.45.69; main is 2.45.69): the navigation list
 
 The owner (23 Dec), a list of six navigation gaps: "check with the current beta version and see attached file prompt if it is true, have it tested and push to

@@ -2,7 +2,7 @@
    the photo details as shown on photo1. in the same way if a pole or pin is clicked on the drawing, a option to open photos is needed for that selected pins.
    i want this photo to be zoom in an out as needed by the user". Until then a double-click on a photo of the Drawing did nothing but select it, the tapped
    pin's card had no way to its photos, and a photo full size had two sizes only (a tap: nearer, a tap: whole).
-   Asked: 2026-12-23. In: Beta 7.70 / 2.45.71.
+   Found: 2026-12-23. Fixed in: Beta 7.70 / 2.45.71.
    The rule it guards (app.js drwDblPhoto / drwPhotoOpen / pvZoom): on the Drawing, in View and in Edit, a photo double-clicked (a finger: double-tapped; one
    tap does not) opens it full size over the Drawing: its ID, date and time, ‹ Drawing, the record's other photos, Open record, and its tools (✎ Box · FOC ·
    Text, ⊥ Model, Read ID: the record opens over the Drawing on that photo). ‹ Drawing, × and Back: the Drawing where it was. The tapped pin's card has
