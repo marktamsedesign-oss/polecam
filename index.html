@@ -1423,6 +1423,7 @@ body.deskpane #cloBar{left:calc(var(--pw, 0px) + (100% - var(--pw, 0px)) / 2);ma
 #rtBar .ib.clone{border-color:var(--tx-amber,#b35c00);color:var(--tx-amber,#b35c00);font-weight:700}
 #drawWrap > #drawCloNote{top:auto!important;bottom:calc(env(safe-area-inset-bottom,0px) + 86px);left:12px;transform:none;max-width:min(560px,calc(100% - 110px));border-color:var(--tx-amber,#b35c00)} /* (beta 7.59) at the bottom left: clear of the notes and chips at the top */
 .hint.appbox{color:var(--tx-amber,#b35c00)}
+.hint.oldbox{flex:1 1 100%;margin:4px 0 0}.hint.oldbox .btn{margin-left:4px;white-space:nowrap}
 #binBar[hidden]{display:none}#binBar span{overflow-wrap:anywhere}#binBar button{flex:none;background:none;border:0;color:var(--accent);font:inherit;font-weight:700;padding:8px 10px;min-height:40px;cursor:pointer;filter:brightness(1.4)}
 #toast{pointer-events:none;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 160px);z-index:3000;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-weight:600;max-width:calc(100% - 32px);text-align:center;box-shadow:var(--shadow)}
 body.visiting #toast{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 64px);border-radius:14px} /* keep the card's buttons free */
@@ -2608,12 +2609,14 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <div class="attsel"><select id="napTypeSel" aria-label="NAP type"></select><select id="napSzSel" aria-label="Dummy NAP size"></select><select id="napStSel" aria-label="NAP new or existing"><option value="New">New</option><option value="Existing">Existing</option></select></div>
         <div class="attid"><input type="text" id="napId" placeholder="NAP ID, e.g. DVO_003_L913_N01" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="NAP ID"><button class="btn small" id="napIdSug" type="button" hidden title="The dummy NAP ID: PLA ID_cable leg_number"></button></div>
         <p class="hint" id="napHint" hidden></p>
+        <p class="hint oldbox" id="napOldHint" hidden></p>
         <p class="hint appbox" id="napAppHint" hidden>Added by the app (Plan style › Automatic closures). Change it and it is yours; switch it off and the pole is marked No closure.</p>
         <!-- v2.42: a second box on the same pole (e.g. an LCP 1:4 and a NAP 1:16), in the same small dropdowns -->
         <button class="btn small nap2add" id="nap2Add" type="button">+ 2nd box on this pole</button>
         <div class="nap2row" id="nap2Row" hidden>
           <div class="attsel"><span class="attlbl">2nd box</span><select id="nap2TypeSel" aria-label="Second box type"></select><select id="nap2SzSel" aria-label="Second box: dummy NAP size"></select><select id="nap2StSel" aria-label="Second box new or existing"><option value="New">New</option><option value="Existing">Existing</option></select><button class="btn small nap2del" id="nap2Del" type="button" aria-label="Remove the second box" title="Remove the second box">✕</button></div>
           <div class="attid"><input type="text" id="nap2Id" placeholder="2nd box ID" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Second box ID"><button class="btn small" id="nap2IdSug" type="button" hidden title="The dummy NAP ID: PLA ID_cable leg_number"></button></div>
+          <p class="hint oldbox" id="nap2OldHint" hidden></p>
           <p class="hint appbox" id="nap2AppHint" hidden>Added by the app (Plan style › Automatic closures). Change it and it is yours; remove it and the pole is marked No closure.</p>
         </div>
       </div>

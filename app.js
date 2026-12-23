@@ -657,9 +657,18 @@
     // v2.29: from the legend of the drawing template: a new arm on the pole, its guying (several), a maintenance loop
     arm: ['Single arm', 'Double arm', 'Extension arm 26"', 'Extension arm 44.5"', '10-pin alley arm'], guy: ['Head guy', 'Side guy', 'Sidewalk guy', 'Sidewalk head guy', 'Pole-to-pole guy', 'Down guy'], mloop: ['Yes'],
     // v2.37: the NAP's kind, a double LCP, grounding and a riser on the pole (drawn with their models on the plan)
-    napType: ['NAP 1x8', 'NAP 1x16', 'Dummy NAP', 'NAP changed to 1:16', 'Double NAP', 'LCP 1x4', 'LCP 1x8', 'LCP 1x16', 'Double LCP 2x1:8'], lcp: ['Single LCP', 'Double LCP'], ground: ['Yes', 'No'], riser: ['Yes'], // v2.41: the LCP (local convergence point, 1:4 splitter) is a box on the pole like a NAP ((stage 39, item 148) and its 1:8 and 1:16)
+    napType: ['NAP 1x8', 'NAP 1x16', 'Dummy NAP', 'NAP changed to 1:16', 'LCP 1x4'], lcp: ['Single LCP'], ground: ['Yes', 'No'], riser: ['Yes'], // v2.41: the LCP (local convergence point, 1:4 splitter) is a box on the pole like a NAP ((stage 39, item 148) and its 1:8 and 1:16)
     // v2.39: the pole clamps (figure 8, messenger and guys); left blank, the plan picks them from the route, the guys and the arm
     clampType: ['CA', 'GCA', '2A', 'DEG', 'RL'] };
+  /* (beta 7.72, ODN) The owner: "remove Double NAP", "there is no Double LCP", LCP: "Always 1x4, offer change": kinds of box no longer offered for a new one,
+     whatever list names them (the built-in one, the company list's, the online sheet's). A box that is one keeps its kind: it draws, counts and splices as before;
+     to: the kind its one-tap offer changes it to (Change to NAP 1x16, Change to LCP 1x4). */
+  const BOX_OLD = [[/^double\s*nap\b/i, 'NAP 1x16'], [/^double\s*lcp\b/i, ''], [/^lcp\s*1\s*[x:]\s*(8|16)$/i, 'LCP 1x4']];
+  const boxOld = (v) => { const r = BOX_OLD.find(([re]) => re.test(String(v || '').trim())); return r ? { to: r[1] } : null; };
+  const BOX_LISTS = ['napType', 'lcp'], boxNew = (k, L) => { if (!BOX_LISTS.includes(k)) return L; const n = (L || []).filter((v) => !boxOld(v)); return n.length ? n : BOQ_OPT[k]; };
+  /** A record's boxes with a one-tap offer: [[the size's name, the kind it is, the kind it becomes]] (its NAP or LCP, a pole's second box too). */
+  const boxOffers = (p) => { const b = (p && p.boq) || {}, el = elemOf(p), O = []; if (el === 'NAP' || (el === 'Pole' && p.nap)) O.push('napType'); if (el === 'Pole' && p.nap && p.nap2) O.push('nap2Type');
+    return O.map((k) => [k, b[k], (boxOld(b[k]) || {}).to]).filter((x) => x[2]); };
   const BOQ_MULTI = new Set(['guy', 'clampType']); // several at once: "Head guy + Side guy", "DEG + GCA" (v2.39)
   const loopYes = (b) => !!b && !!b.mloop && b.mloop !== 'No'; // v2.42.16: an As-Built record answers Yes or No
   const groundYes = (b) => !!b && !!b.ground && b.ground !== 'No'; // v2.42.26: grounding answered Yes or No (No: none on the pole)
@@ -734,7 +743,7 @@
   const polList = (k) => { const L = pol().boqLists; return L && Array.isArray(L[k]) && L[k].length ? L[k] : k === 'owner' ? [...BOQ_OPT.owner, ...(Array.isArray(pol().poleOwners) ? pol().poleOwners : [])] : BOQ_OPT[k]; };
   const polDetails = () => (Array.isArray(pol().detailItems) && pol().detailItems.length ? pol().detailItems : POLE_DETAIL_ITEMS);
   /** (beta 7.59, lists) A list: the online sheet's, else the company list's, else the built-in one. */
-  const boqList = (k) => sheetList(k) || polList(k);
+  const boqList = (k) => boxNew(k, sheetList(k) || polList(k)); // ((beta 7.72, ODN) without the kinds of box no longer offered)
   const detailItems = () => sheetList('details') || polDetails();
   /** (beta 7.59, lists) Where a list comes from: 'sheet', 'company' (kept in the company list) or 'built' (the built-in list). */
   const listSrc = (k) => { if (k === 'prefix') return sheetPrefixes() ? 'sheet' : Array.isArray(pol().poleTypes) && pol().poleTypes.length ? 'company' : 'built';
@@ -2274,7 +2283,7 @@
      no pin for (it was recorded with the camera only), until one is picked on this phone. Each kind is a record the app already has:
      a pole (as before: Proposed in an As-Plan, New in an As-Built, a Globe pole, put on a cable's span it is offered onto that cable,
      ppOnCable; but no PP- number given: an ID typed, or the generic P- number at Save), a pull-off or cross-over (beta 6.9, jnPlaced),
-     a closure pin (CL-) and a NAP pin of the kind Dummy NAP or LCP 1x4 (stage 39: or 1x8, 1x16) (NAP-): they stand on their pole, the nearest pole of the
+     a closure pin (CL-) and a NAP pin of the kind Dummy NAP or LCP 1x4 ((beta 7.72, ODN) the owner: "Always 1x4"; from stage 39 it asked 1:4, 1:8 or 1:16) (NAP-): they stand on their pole, the nearest pole of the
      route within 30 m, as the Drawing, the plan, the loops and the route check take NAP and closure pins; a handhole, manhole or
      service box (UG_BOXES); a tower or OLT site, an ODC. The closure, NAP and box kinds start Proposed (an As-Built: New; an Audit:
      Existing). Not in the list: a hybrid closure (the app's closure is the hybrid closure: one kind in the plan, the BOQ and the PMI),
@@ -2284,15 +2293,12 @@
     ['Poles and corners', [{ k: 'pole', n: 'Pole', sub: 'new', el: 'Pole', pole: true }, { k: 'po', n: 'Pull-off', sub: '3 poles', el: 'Pull-off', pole: true },
       { k: 'co', n: 'Cross-over', sub: '4 poles', el: 'Cross-over', pole: true }]],
     ['On the cable', [{ k: 'cl', n: 'Hybrid closure', sub: 'CL · on its pole', el: 'Closure', nw: true } /* (the owner: one kind of closure, the hybrid closure, named so) */, { k: 'dnap', n: 'Dummy NAP box', sub: 'DN · on its pole', el: 'NAP', boq: { napType: 'Dummy NAP' }, nw: true, size: true },
-      { k: 'lcp', n: 'LCP', sub: '1:4 · 1:8 · 1:16', el: 'NAP', boq: { napType: 'LCP 1x4' }, nw: true, size: true, more: 'lcp' }]],
+      { k: 'lcp', n: 'LCP', sub: '1:4 · on its pole', el: 'NAP', boq: { napType: 'LCP 1x4' }, nw: true, size: true }]],
     ['Boxes underground', [{ k: 'hh', n: 'Handhole', sub: 'HH', el: 'Handhole', nw: true }, { k: 'mh', n: 'Manhole', sub: 'MH', el: 'Manhole', nw: true },
       { k: 'sb', n: 'Service box', sub: 'SB', el: 'Service box', nw: true }]],
     ['Sites', [{ k: 'tower', n: 'Tower', sub: 'site', el: 'Site', site: 'Tower' }, { k: 'odc', n: 'ODC', sub: 'cabinet', el: 'ODC' }, { k: 'olt', n: 'OLT', sub: 'site', el: 'Site', site: 'OLT' }]],
   ];
-  /* (stage 39, item 148) the owner: "i cannot see 1:8 or 1:16 on the pin selection": LCP asks which splitter next (1:4 as before, 1:8, 1:16), its symbol
-     L4, L8 or L16 (one tile in the list: the phone's list is full) */
-  const PIN_MORE = { lcp: ['LCP: which splitter?', [['lcp', '1:4'], ['lcp8', '1:8'], ['lcp16', '1:16']].map(([k, r]) => ({ k, n: `LCP ${r}`, sub: 'on its pole', el: 'NAP', boq: { napType: `LCP 1x${r.slice(2)}` }, size: true }))] };
-  const PIN_BY = new Map(PIN_KINDS.flatMap(([, L]) => L).concat(PIN_MORE.lcp[1].slice(1)).map((x) => [x.k, x]));
+  const PIN_BY = new Map(PIN_KINDS.flatMap(([, L]) => L).map((x) => [x.k, x]));
   /** (beta 7.9, Add Pin) the status a pin of kind x starts with ('' : the survey has none, or its usual one, svDefaultStatus): a pole, pull-off or
       cross-over as before (ppStatus); a tower, OLT or ODC its usual one (Existing is set for the homing site); the others proposed. */
   function pinStatus(x) {
@@ -2317,13 +2323,8 @@
       btns.push({ label: `${x.n} (${x.sub})`, value: x.k, group: first ? g : '', pin: { svg: symSvg(sy.kind, sy.isNew, 40), name: x.n, sub: x.sub, isNew: !!x.nw && !seen[x.k] } }); first = false; }); });
     btns.push({ label: 'Cancel', value: '' });
     const k = await ask('Add Pin: what is it?', where === 'draw' ? 'Pick one, then tap the Drawing where it goes. Its record opens for its name; no photo needed.' : 'Pick one, then drag the map so the pin is where it goes. Its record opens for its name; no photo needed.', btns);
-    let x = PIN_BY.get(k) || null;
+    const x = PIN_BY.get(k) || null;
     if (x && x.nw && !seen[x.k]) { S.pinSeen = { ...seen, [x.k]: 1 }; persist(); } // (its NEW goes once it was picked on this phone)
-    if (x && x.more && PIN_MORE[x.more]) { // ((stage 39, item 148) an LCP: which splitter)
-      const [q, L] = PIN_MORE[x.more], st = pinStatus(x) || (svStatuses(x.el).length ? svDefaultStatus(x.el) : '');
-      const k2 = await ask(q, 'Its record can change it later (NAP TYPE).', L.map((y, i) => { const sy = symOfRec(y.el, st, '', y.boq, globeType()); return { label: `${y.n} (${y.sub})`, value: y.k, group: i ? '' : 'LCP', pin: { svg: symSvg(sy.kind, sy.isNew, 40), name: y.n, sub: y.sub, isNew: false } }; }).concat([{ label: 'Cancel', value: '' }]));
-      x = PIN_BY.get(k2) || null;
-    }
     return x;
   }
   async function pinAddAt(at) {
@@ -6269,9 +6270,23 @@
     if (key !== drwCardKey) { drwCardKey = key; D.open = !c || drwCardOpen(info); K.scrollTop = 0; }
     if (!c) return;
     const t = drwCardName(c); if ($('drawCardT').textContent !== t) $('drawCardT').textContent = $('drawCardT').title = t;
-    $('drawCardRec').hidden = !!c.run; const nPh = c.run ? 0 : drwPhotosOf(c.rec).length; $('drawCardPh').hidden = !nPh; $('drawCardPh').textContent = nPh > 1 ? `Photos (${nPh})` : 'Photo'; if (cefHooks.cardRow) cefHooks.cardRow(c); if (splHooks.cardRow) splHooks.cardRow(c);
+    $('drawCardRec').hidden = !!c.run; const nPh = c.run ? 0 : drwPhotosOf(c.rec).length; $('drawCardPh').hidden = !nPh; $('drawCardPh').textContent = nPh > 1 ? `Photos (${nPh})` : 'Photo'; if (cefHooks.cardRow) cefHooks.cardRow(c); if (splHooks.cardRow) splHooks.cardRow(c); boxCardRow(c);
     // ((beta 7.70) a phone in Edit: one row whatever is in it (the plan stays in view): where the buttons do not fit, their short words (data-s))
     K.classList.remove('tight'); if (drw.mode === 'edit' && matchMedia('(max-width:699px)').matches) { const B = [...row.children].filter((b) => b.offsetWidth); if (B.length > 1 && B[B.length - 1].offsetTop > B[0].offsetTop + 4) { row.querySelectorAll('#drawMvAuto,#drawPhAuto').forEach((b) => { b.dataset.s = 'Automatic'; }); K.classList.add('tight'); } }
+  }
+  /** (beta 7.72, ODN) The card of a box of a kind no longer offered: Change to NAP 1x16 / LCP 1x4 (its record saved; one step of Undo). */
+  function boxCardRow(c) {
+    const old = $('drawBoxNow'); if (old) old.remove(); const O = c.rec ? boxOffers(c.rec) : []; if (!O.length || (tmHooks.locked && tmHooks.locked(c.rec.id, 'edit'))) return;
+    const b = document.createElement('button'); b.type = 'button'; b.id = 'drawBoxNow'; b.className = 'btn small'; b.textContent = `Change to ${O[0][2]}`; b.dataset.s = O[0][2]; b.title = `${O[0][1]} is no longer offered for a new box`;
+    b.addEventListener('click', () => guard(() => boxNowSet(c.rec.id), 'Not changed')); $('drawCardRow').appendChild(b);
+  }
+  async function boxNowSet(id) {
+    const p = points.find((x) => String(x.id) === String(id)), O = p ? boxOffers(p) : []; if (!drw || !O.length) return;
+    const to = O[0][2], what = [...new Set(O.map((x) => x[2]))].join(' and ');
+    if (pmeta(p.project).approval && !await ask(`Change to ${what}?`, `${recName(p) || 'This box'} is a ${O.map((x) => x[1]).join(' and a ')}. This project is approved: a change to a record ends the approval.`, [{ label: 'Not now', value: false }, { label: `Change to ${what} (this ends the approval)`, value: true, primary: true }])) return;
+    const prev = JSON.parse(JSON.stringify(p)), boq = { ...p.boq }; O.forEach(([k, , t]) => { boq[k] = t; });
+    drwUndoPush(`changed to ${to}`, [prev]); LOG.info('draw.box.now', { to, n: O.length });
+    if (await drwRecsPut([{ ...p, boq, updated: new Date().toISOString(), updatedBy: byLine() }])) toast(`${recName(p) || 'The box'} is ${/^LCP/.test(to) ? 'an' : 'a'} ${what} now: its record, the BOQ and the plan (\u21b6 undoes)`, 3500);
   }
   $('drawCardMore').addEventListener('toggle', () => { if (drw && !$('drawTb').hidden) drwTbPlace(); }); // (the selection's bar keeps clear of the card as Details opens and closes)
   $('drawCardMore').querySelector('summary').addEventListener('click', () => { if (drw) drwCardFold[drw.mode === 'edit' ? 'edit' : 'view'] = !$('drawCardMore').open; });
@@ -13795,7 +13810,7 @@
      kind (NAP, dummy NAP for the 12C light cable, LCP…), a dummy NAP's size, New or Existing; the closure's size (12C to 288C) and New or
      Existing; then their IDs. A NAP ID is typed (e.g. DVO_003_L913_N01); a dummy NAP's is offered: PLA ID_cable leg_number
      (MIN123_C01_D01). Kept in the record's sizes (napType, napSz, napSt, clo, cloSt): the BOQ, the KMZ and the plan use them. */
-  const POLE_NAP_TYPES = ['NAP 1x8', 'NAP 1x16', 'Dummy NAP', 'NAP changed to 1:16', 'Double NAP', 'LCP 1x4', 'LCP 1x8', 'LCP 1x16', 'Double LCP 2x1:8']; // ((stage 39, item 148) + the LCP 1:8 and 1:16)
+  const POLE_NAP_TYPES = BOQ_OPT.napType; // ((beta 7.72, ODN) no Double NAP, no Double LCP, an LCP always 1x4: a box that is one keeps it, boxOld)
   const isDummy = () => !!ed && (ed.boq || {}).napType === 'Dummy NAP';
   /** v2.42.17: the open pole's own loop, as it would be saved ('closure', 'dummy NAP', 'riser' or ''). */
   const edLoopRec = () => ({ id: ed.id, element: 'Pole', closure: !!ed.closure, nap: !!ed.nap, nap2: !!ed.nap && !!ed.nap2, details: ed.details || [], boq: boqPick(ed.boq, edBoqKeys().concat(attKeys())) });
@@ -13827,6 +13842,7 @@
       if (!b.napType) b.napType = 'NAP 1x8';
       if (!b.napSt) b.napSt = 'New';
       fill('napTypeSel', POLE_NAP_TYPES, b.napType); $('napStSel').value = b.napSt; $('napStSel').disabled = ro;
+      boxOldRow($('napOldHint'), 'napType');
       const dn = isDummy(); $('napSzSel').hidden = !dn;
       if (dn) { if (!b.napSz) b.napSz = '12C'; fill('napSzSel', boqList('clo') || BOQ_OPT.clo, b.napSz, '— size —'); } else delete b.napSz;
       $('napId').placeholder = dn ? 'Dummy NAP ID, e.g. MIN123_C01_D01' : 'NAP ID, e.g. DVO_003_L913_N01';
@@ -13844,11 +13860,20 @@
       if (!b.nap2Type) b.nap2Type = /LCP/i.test(b.napType || '') ? 'NAP 1x16' : 'LCP 1x4';
       if (!b.nap2St) b.nap2St = 'New';
       fill('nap2TypeSel', POLE_NAP_TYPES, b.nap2Type); $('nap2StSel').value = b.nap2St; $('nap2StSel').disabled = ro; $('nap2Del').disabled = ro;
+      boxOldRow($('nap2OldHint'), 'nap2Type');
       const dn2 = b.nap2Type === 'Dummy NAP'; $('nap2SzSel').hidden = !dn2;
       if (dn2) { if (!b.nap2Sz) b.nap2Sz = '12C'; fill('nap2SzSel', boqList('clo') || BOQ_OPT.clo, b.nap2Sz, '— size —'); } else delete b.nap2Sz;
       $('nap2Id').placeholder = dn2 ? 'Dummy NAP ID, e.g. MIN123_C01_D02' : /LCP/i.test(b.nap2Type) ? '2nd box ID (the LCP)' : '2nd box ID, e.g. DVO_003_L913_N02';
       const sug2 = dn2 ? dummyNapId(true) : ''; $('nap2IdSug').hidden = !sug2 || ro || $('nap2Id').value.trim().toUpperCase() === sug2; $('nap2IdSug').textContent = sug2 ? `Use ${sug2}` : '';
     }
+  }
+  /** (beta 7.72, ODN) A box of a kind no longer offered: what it is, and its one-tap change (in the form: kept with Save). k 'napType' or 'nap2Type'. */
+  function boxOldRow(host, k) {
+    if (!host) return; host.innerHTML = ''; const was = ed && ed.boq ? ed.boq[k] : '', o = boxOld(was); host.hidden = !o; if (!o) return;
+    const appr = !!(pmeta(ed.project || S.project) || {}).approval, t = document.createElement('span'); t.textContent = `${was} is no longer offered for a new box. This one stays as it is and counts as before.${o.to && appr ? ' Saving the change ends the approval.' : ''} `; host.appendChild(t);
+    if (!o.to || ed.lock === 'closed') return;
+    const c = document.createElement('button'); c.type = 'button'; c.className = 'btn small'; c.dataset.box = k; c.textContent = `Change to ${o.to}`; host.appendChild(c);
+    c.addEventListener('click', () => { if (!ed) return; ed.boq[k] = o.to; ed.boqTouched = true; renderAttach(); renderEdSym(); renderBoq(); toast(`${o.to} now: Save keeps it`, 2600); });
   }
   /** The cable of the spans at a pole (the first one), or ''. */
   function cableAt(id) { const R = routeModel(), s = R.spans.find((x) => x.ia === id || x.ib === id); return s ? s.cable || '' : ''; }
@@ -14113,6 +14138,7 @@
       }
       row.appendChild(chips); rows.appendChild(row);
     });
+    { const row = shown.includes('napType') ? host('napType').querySelector('[data-k="napType"].boqrow') : null; if (row) { const h = document.createElement('p'); h.className = 'hint oldbox'; row.appendChild(h); boxOldRow(h, 'napType'); } } // ((beta 7.72, ODN) a NAP pin of a kind no longer offered)
     renderPlanLine(keys, ro);
     edRefreshSoon(); // v2.42.17: the tabs' ✓ and counts, the line of what is set
   }
@@ -26168,6 +26194,8 @@
         : `\u201c${n}\u201d is not a list name, so phones ignore it.${g ? ` Did you mean \u201c${g}\u201d?` : ''}`); });
     { const L = has && sheetLists() && Array.isArray(sheetLists().prefix) ? sheetLists().prefix : [], ok = new Set((sheetPrefixes() || []).map((t) => t.p)); // a prefix cell the phones cannot read
       L.forEach((x) => { const m = /^\s*([A-Za-z]{2,6})(?![A-Za-z])/.exec(x); if (!m || !ok.has(m[1].toUpperCase())) warn(`\u201c${x}\u201d (Extra pole prefixes) is not used: a prefix is 2 to 6 letters, then a name (FDU and the built-in CC, WP, SP, GT, BT are not added again).`); }); }
+    { const O = [...new Set(BOX_LISTS.flatMap((k) => sheetList(k) || polList(k) || []).filter(boxOld))]; // ((beta 7.72, ODN) said once: a list that still names a kind of box no longer offered)
+      if (O.length) warn(`${O.map((x) => `\u201c${x}\u201d`).join(', ')}: no longer offered for a new box (no Double NAP, no Double LCP, an LCP is always 1x4). Boxes that are one keep it. Take ${O.length === 1 ? 'it' : 'them'} off the list.`); }
     wb.hidden = !wb.childElementCount;
     { // under the company list's own boxes (Company look, Field rules): which of them the Lists tab overrides now
       const note = (id, t) => { $(id).textContent = t; $(id).hidden = !t; }, dc = Object.keys(defChecklist()).filter((x) => defSrc(x) === 'sheet');
@@ -32364,7 +32392,7 @@
   }
   function ppxRefresh() { if (!$('photoPane').hidden) { if (ppxFor === S.project && deskOn()) ppxOpen(); else ppxClose(); } }
   $('photosBtn').addEventListener('click', () => ($('photoPane').hidden ? ppxOpen() : ppxClose())); $('ppxClose').addEventListener('click', ppxClose);
-  window.__polecam = { admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ bin: { list: () => binList(), sweep: () => binSweep() }, /* ((beta 7.59, Recently deleted) tests) */ pfAuto: { back: () => pfAutoBack(), sort: () => pfAutoSort(), run: () => pfAutoRun(), info: (n) => pfAutoInfo(n), open: (id) => pfInfoOpen(id), tasks: (id) => pfTasksIn(id), draw: (n, t) => pfDraw(n, t), add: (id, pre) => !!atOpen(id, pre), links: () => ({ ...(S.phLinks || {}) }), shared: (pid) => phShared(pid, ''), del: (n) => deleteProject(n), photoUrl: async (id) => { const ph = await dbGet('photos', id).catch(() => null); if (!ph || !ph.clean) return ''; return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => res(''); fr.readAsDataURL(ph.clean); }); }, /* ((beta 7.66, B7, B8) tests: Add a task; the photos one task shows by another's */ accKmz: async () => { try { return await b64Of(await buildAccKmz(accModel(), true)); } finally { busy(false); } }, stageFile: (b64, stage, name) => importStageFile(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'shared.kmz'), stage, null, name) /* (the PAT shared as a file, opened as New project opens it) */, shareFake: (o) => (pfShareFake ? pfShareFake(o) : null) /* (B10, tests: field partners as given and each send recorded, no mailbox server; 'read': the sends so far) */, overlay: () => (otherLayer ? otherLayer.getLayers().map((l) => ({ kind: l instanceof L.CircleMarker ? 'pole' : 'span', col: l.options.color, op: l.options.opacity })) : []) /* (B11: what the ticks draw, faded) */, color: (n) => ppColor(n) }, /* ((beta 7.66, B5) tests: Put them back (the flat list of 7.64), Sort into project folders, the app's filing */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
+  window.__polecam = { boxKinds: { filter: (k, L) => boxNew(k, L), list: () => boqList('napType'), admin: () => renderAdmLists() }, admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ bin: { list: () => binList(), sweep: () => binSweep() }, /* ((beta 7.59, Recently deleted) tests) */ pfAuto: { back: () => pfAutoBack(), sort: () => pfAutoSort(), run: () => pfAutoRun(), info: (n) => pfAutoInfo(n), open: (id) => pfInfoOpen(id), tasks: (id) => pfTasksIn(id), draw: (n, t) => pfDraw(n, t), add: (id, pre) => !!atOpen(id, pre), links: () => ({ ...(S.phLinks || {}) }), shared: (pid) => phShared(pid, ''), del: (n) => deleteProject(n), photoUrl: async (id) => { const ph = await dbGet('photos', id).catch(() => null); if (!ph || !ph.clean) return ''; return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => res(''); fr.readAsDataURL(ph.clean); }); }, /* ((beta 7.66, B7, B8) tests: Add a task; the photos one task shows by another's */ accKmz: async () => { try { return await b64Of(await buildAccKmz(accModel(), true)); } finally { busy(false); } }, stageFile: (b64, stage, name) => importStageFile(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'shared.kmz'), stage, null, name) /* (the PAT shared as a file, opened as New project opens it) */, shareFake: (o) => (pfShareFake ? pfShareFake(o) : null) /* (B10, tests: field partners as given and each send recorded, no mailbox server; 'read': the sends so far) */, overlay: () => (otherLayer ? otherLayer.getLayers().map((l) => ({ kind: l instanceof L.CircleMarker ? 'pole' : 'span', col: l.options.color, op: l.options.opacity })) : []) /* (B11: what the ticks draw, faded) */, color: (n) => ppColor(n) }, /* ((beta 7.66, B5) tests: Put them back (the flat list of 7.64), Sort into project folders, the app's filing */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
     /* v2.42.17 */ edTab: (k, f) => goEdTab(k, f), edTabs: () => edTabList(), edCur: () => (edTabsOn() ? edTab : ''), edMissing: () => edMissing().map((x) => `${x.req ? '!' : ''}${x.tab}:${x.k}`), edShow: (sel) => { const el = document.querySelector(sel), g = el && el.closest('#editor .edbody>[data-pane]'); if (g && edTabsOn()) goEdTab(g.dataset.pane); return !!g; }, /* v2.42.16 */ boqTable: () => boqTable(projPoints(), null), routeStats: () => { const R = routeModel(); updateRouteBar(R); return $('rbStats').textContent; }, get points() { return points; }, get S() { return S; }, drwSeq: () => (drw ? { n: drw.seq.size, max: Math.max(0, ...drw.seq.values()) } : null), get map() { return map; }, get pinMap() { return pinMap; }, get drw() { return drw; }, planRoads, get lastQr() { return lastQrText; }, get lastQrLink() { return qrLink; }, get lastQrFull() { return qrAlt ? qrAlt.full : qrLink; }, shortJoin, linkFromNative, openEditor, addEdPhoto, exportPhoto, showExport: (sel) => showExport(String(sel).replace(/^#/, '')), tilesFor, vicinityJpeg, vicinityFromRoads, closeDb: async () => (await idb()).close(), nativeWrite, grabGuideCrop, prepForOcr, ocrRun,
     packShare, unpackShare, importTeamText, readIdFrom, stackToLine, readStrip, checkQuality, makeStoredImages, poleTypes, LOG, selfTest, logReport,
     surveyQty, buildPmtiles, pmTileId, areaTiles, regionAt, regionSuggest, pmBuildUrls, PackSource, /* every pack at once */ packPicture, vicinityFromPack, roadsFromRoadPacks, adminFromRoadPacks, shownPacks, routeAdvice: () => routeAdvice(routeModel()), cloNeed: () => { cloMemo = null; return JSON.parse(JSON.stringify(cloNeed())); }, cloStretches: () => cloStretches(), cloForPage: () => cloForPage(), /* ((beta 7.59) Automatic closures) */ /* 2.44.7 */ risers: () => { routeModel(); return [...(riserAutoIds || [])]; }, renderPoles, persist, cloudSync: (f) => cloudSync(f), renderSig, // v2.42.12

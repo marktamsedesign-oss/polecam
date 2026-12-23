@@ -174,3 +174,7 @@ odn-version-and-nap-size.spec.cjs
 plan-style-groups.spec.cjs
 auto-closures-off-on-odn.spec.cjs
 network-type-travels.spec.cjs
+# (ODN session 3: the kinds of box offered)
+no-double-nap-for-new-boxes.spec.cjs
+old-double-nap-keeps-drawing-and-counting.spec.cjs
+lcp-pin-always-1x4.spec.cjs

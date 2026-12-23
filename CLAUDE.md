@@ -302,6 +302,7 @@ README "What changed", beta 7.71 / 2.45.72 (the owner, 23 Dec: "i cannot see whe
 
 - **CORE and ACCESS stay as they are.** `tests/regression/odn-guard-core-access-unchanged` locks what they make; its fixtures (`tests/fixtures/odn-guard-*.json`) are never made again to let a change pass.
 - **The network type** is `meta.net` (`core`, `access`, `odn`; none: access), an ODN project's settings `meta.odn`; read them through `netOf`, `isOdn`, `odnSet` in `app.js`. Rules with no screen live in `vendor/odn/odn.js` (`GeOdn`) and `vendor/cableid/cableid.js` (`GeCableId`), so the tests use the same code.
+- **Kinds of box no longer offered** (Double NAP, Double LCP, LCP 1x8 / 1x16): `boxOld` in `app.js`. `boqList('napType')` leaves them out; a box that is one keeps drawing, counting and splicing (don't take their blocks or cases away).
 - **ODN tests** share `tests/regression/_odn.cjs`. A record's id has its project's name in it (the app keeps records by id).
 
 ## Work in progress

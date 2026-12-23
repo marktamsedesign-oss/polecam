@@ -41,4 +41,12 @@ async function openStyle(page) { await R.closeAll(page); await page.evaluate(() 
 async function findSetting(page, q) { await page.fill('#plFindQ', q); await page.waitForTimeout(250); return page.evaluate(() => [...document.querySelectorAll('#plFindRes .plfr:not([data-app]) b')].map((b) => b.textContent)); }
 /** Projects › the open project's details, opened. */
 async function openDetails(page) { await R.closeAll(page); await page.click('#projectBtn'); await page.waitForSelector('#projects:not([hidden])'); await page.evaluate(() => { const e = document.getElementById('netRow'); for (let d = e.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; }); await page.waitForTimeout(300); }
-module.exports = { T0, at, pole, site, lineProject, newProject, chips, shown, openStyle, findSetting, openDetails };
+const V = require('./_nav.cjs');
+/** The made-up template with the plan's blocks, for env.open's seed. */
+const B = require('../seed-blocks.cjs'), SEED = [B.withText(B.withBlocks(B.withBlocks(require('./_plan.cjs').SEED_BL, 'proposed NAP', B.NAP_BLOCKS), 'existing NAP', ['existing LCP', 'existing Double NAP']), 'proposed LCP', 'NAP', 'L4'), 'plan-seed-made-up-blocks.dxf'];
+/** The Drawing opened with its plan made; again(page): after a change, once its plan is made anew. */
+async function drawing(page) { await R.closeAll(page); await page.evaluate(() => { const S = window.__polecam.S; S.exp = { ...(S.exp || {}), dxfMode: 'tpl' }; S.drwGuideOff = true; window.__polecam.persist(); }); await V.drawing(page); await V.planShown(page); }
+const items = (page) => page.evaluate(() => window.__polecam.drwMv().items.map((m) => m.id));
+/** A record picked on the Drawing, as the app's own links pick it; its card's words. */
+async function pick(page, id) { await page.evaluate((i) => window.__polecam.drwShow(i), id); await page.waitForTimeout(350); return V.card(page); }
+module.exports = { SEED, drawing, items, pick, planShown: V.planShown, T0, at, pole, site, lineProject, newProject, chips, shown, openStyle, findSetting, openDetails };
