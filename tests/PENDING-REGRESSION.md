@@ -10,7 +10,10 @@ The owner (23 Dec), with the splicing PDF of an As-Plan (kept out of the reposit
 cannot see where the wires is going". In the README's "What changed" (beta 7.71 / 2.45.72) and in CLAUDE.md ("Splicing drawings that can be followed (7.71)").
 New: `splice-cables-easy-to-follow.test.cjs`, `splice-easy-to-follow-in-the-app.spec.cjs`. Changed on purpose: named in the README.
 
-RESULT71
+The whole suite on this release (23 Dec, before the push to beta): 344 files, 38 skipped (they need an older build or the private inputs, which never go into the
+repository), 305 passed, 1 failed, 3883 checks in all. The one: `splice-cables-easy-to-follow` (a real fault: the ratio printed in a splitter's wedge, `1:8`, was a
+little smaller than the smallest words the drawings may have). It is fixed since. After that fix the 35 files that draw or open the splicing details (197 checks,
+the browser ones included) ran again and all pass, not the whole suite: the fix is that one text's size.
 
 ## Beta 7.70 / 2.45.71 (on beta 7.69 / 2.45.70; main is 2.45.69): the owner's five pictures, the As-Built's plan
 
