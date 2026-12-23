@@ -179,6 +179,15 @@
     if (!pop) return; var p = pop; pop = null; p.btn.setAttribute('aria-expanded', 'false'); p.tx.hidden = true; p.tx.classList.remove('popover');
     if (p.home && p.home.isConnected) p.home.appendChild(p.tx); else if (p.tx.parentNode) p.tx.parentNode.removeChild(p.tx);
   }
+  /* (beta 7.69, navigation 6) The owner: on a phone the strip of tools scrolled sideways, Export and the Splicing panel off the screen, Start again in
+     the main row. Under 900 px the row keeps View / Edit, Add, Undo, Single line / Detailed, Export, the Splicing panel and More, and fits the screen; More holds
+     the others, the same buttons (their ids, keys and hidden rules), Start again last. A tool added to the row goes in ROWMORE when the row would not fit. */
+  var ROWMORE = ['redoBtn', 'arrBtn', 'sheetsBtn', 'resetBtn'];
+  function bindRow() {
+    var mq = window.matchMedia('(max-width:899px)'), at = ROWMORE.map(function (id) { var b = $(id), m = document.createComment(id); b.parentNode.insertBefore(m, b); return { b: b, m: m }; }), menu = $('moreMenu');
+    var put = function () { closePop(); at.forEach(function (o) { if (mq.matches) menu.appendChild(o.b); else o.m.parentNode.insertBefore(o.b, o.m.nextSibling); }); $('moreW').hidden = !mq.matches; };
+    put(); if (mq.addEventListener) mq.addEventListener('change', put); else mq.addListener(put);
+  }
   function openPop(btn) {
     var same = pop && pop.btn === btn; closePop(); if (same) return;
     var w = btn.closest('.ibw'), tx = w && w.querySelector('.poptx'); if (!tx) return;
@@ -187,7 +196,7 @@
     var r = btn.getBoundingClientRect(), W = window.innerWidth, Hh = window.innerHeight, cw = Math.min(+tx.getAttribute('data-w') || 320, W - 24); tx.style.width = cw + 'px'; /* (Add's palette: wider, one row on a computer) */
     var ch = tx.offsetHeight, x = Math.max(12, Math.min(W - cw - 12, r.left + r.width / 2 - cw / 2)), y = r.bottom + 8 + ch < Hh ? r.bottom + 8 : Math.max(12, r.top - ch - 8);
     tx.style.left = x + 'px'; tx.style.top = y + 'px';
-    var f = tx.querySelector('button, [tabindex], input'); if (f && btn.getAttribute('data-menu')) setTimeout(function () { try { f.focus(); } catch (x2) { /* none */ } }, 0);
+    var f = tx.querySelector('button:not([disabled]):not([hidden]), [tabindex], input'); if (f && btn.getAttribute('data-menu')) setTimeout(function () { try { f.focus(); } catch (x2) { /* none */ } }, 0);
   }
   function foldAt(key) { var sc = $('pbody').scrollTop, on = C.isOpen(key, false); C.setOpen(key, !on); closePop(); P().renderPanel(); $('pbody').scrollTop = sc; var b = document.querySelector('[data-fold="' + key + '"]'); if (b) try { b.focus({ preventScroll: true }); } catch (x) { /* none */ } }
   function onClick(e) {
@@ -509,7 +518,7 @@
     /* (demo 6, item 20) where the person last acted: Delete takes the drawing's selection after a tap on the drawing, the panel's after one there */
     document.addEventListener('pointerdown', function (e) { var t = e.target; if (!t || !t.closest) return; if (t.closest('#panel')) ST.lastIn = 'panel'; else if (t.closest('#stage')) ST.lastIn = 'stage'; }, true);
     document.addEventListener('click', onClick); document.addEventListener('keydown', onKey); document.addEventListener('change', onChange);
-    S().bind(); bindSheet(); bindSize(); $('pbody').addEventListener('scroll', function () { if (pop && Date.now() - pop.t < 250) return; /* (a scroll that brought its button into view, said just after it opened) */ closePop(); }, { passive: true }); window.addEventListener('resize', closePop);
+    bindRow(); S().bind(); bindSheet(); bindSize(); $('pbody').addEventListener('scroll', function () { if (pop && Date.now() - pop.t < 250) return; /* (a scroll that brought its button into view, said just after it opened) */ closePop(); }, { passive: true }); window.addEventListener('resize', closePop);
     navRead(); if (C.phone()) { ST.panelOn = true; ST.sheetH = 'half'; }
     Promise.resolve(H.init()).then(function (d) {
       if (!d || !d.project) { none(); return; }

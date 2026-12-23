@@ -327,7 +327,17 @@ body.psize,body.psize *{cursor:col-resize!important;user-select:none!important}
 .fsec.ends .lrs{flex:none;color:var(--muted)}
 .splhd .lrx{color:var(--muted);text-align:center}
 .ibw{display:inline-flex;align-items:center;position:relative}
-.drwrow .ibw{flex:none;align-items:stretch}.rb[hidden]{display:none}
+.drwrow .ibw{flex:none;align-items:stretch}.rb[hidden],.ibw[hidden]{display:none}
+/* (beta 7.69, navigation 6) under 900 px the row of tools fits the screen, at any text size (its words no wider than the screen allows), and More holds the rest as a list */
+@media (max-width:899px){
+  .drwrow{padding:4px;gap:1px}.drwrow .rsep{display:none}
+  .drwrow .rb,.drwrow .vseg button,.drwrow>.ibw{flex:1 1 0;min-width:min-content}.drwrow>.vseg{flex:2 1 0;min-width:min-content}.drwrow .rb,.drwrow .vseg button{padding:3px 2px;white-space:nowrap;font-size:min(calc(10.5px * var(--fs)),2.85vw)} /* (as wide as each other, as far as their words allow) */
+  .drwrow>.vseg{align-self:stretch}
+  .rowmore .rb{display:flex;flex-direction:row;justify-content:flex-start;gap:12px;width:100%;min-height:48px;padding:6px 10px;font-size:calc(14px * var(--fs))}.rowmore .rb[hidden]{display:none}
+  .rowmore #resetBtn{color:#c92a2a;border-top:1px solid var(--line);border-radius:0 0 9px 9px;margin-top:4px}
+}
+@media (min-width:600px) and (max-width:899px){.drwrow>.rb,.drwrow>.ibw,.drwrow>.vseg{flex:0 1 auto}.drwrow .rb,.drwrow .vseg button{min-width:58px}}
+[data-theme="dark"] .rowmore #resetBtn{color:#ff8787}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .rowmore #resetBtn{color:#ff8787}}
 .ib{flex:none;display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 6px;margin:0 0 0 6px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--accent);font:700 italic calc(13px * var(--fs))/1 Georgia,serif;cursor:pointer;text-transform:none;letter-spacing:0}
 .ib:hover,.ib[aria-expanded=true]{background:var(--soft);border-color:#9cc1ff}
 .ib:focus-visible{outline:2px solid #1c7ed6;outline-offset:1px}
@@ -481,7 +491,7 @@ small.mut{color:var(--muted);align-self:center}
 .hdr .ptabs{display:flex;gap:2px;flex:0 1 auto;min-width:0;padding:2px;border-radius:10px;background:rgba(255,255,255,.14)}.hdr .ptabs[hidden]{display:none}
 .ptabs button{flex:0 1 auto;min-width:0;min-height:40px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--navy-ink);font:inherit;font-weight:700;font-size:calc(13px * var(--fs));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}.ptabs button[aria-selected=true]{background:#fff;color:#1f3a68}
 .ptabs button{display:inline-flex;align-items:center;justify-content:center}.ptabs button>span{min-width:0;overflow:hidden;text-overflow:ellipsis}.ptabs .pdot{display:none;flex:none;width:9px;height:9px;margin:0 1px 0 5px;border-radius:50%;box-shadow:0 0 0 1.5px rgba(255,255,255,.9)}.ptabs .pdot.ok{display:block;background:#2b8a3e}.ptabs .pdot.miss{display:block;background:#e67700}
-.hbtn.done{min-height:44px;min-width:44px;gap:5px}.hbtn.done .chv{font-size:1.35em;line-height:1;margin-top:-.12em}
+.hbtn.done{min-height:44px;min-width:44px;gap:5px;flex:none}.hbtn.done .chv{font-size:1.35em;line-height:1;margin-top:-.12em}
 @media (max-width:899px){.hbtn.done .lbl{display:inline}.hbtn.done{padding:0 9px}.hdr .ptabs button{padding:0 8px;font-size:calc(12.5px * var(--fs))}}
 @media (max-width:699px){.hdr.nav .ttl{display:none}.hdr.nav .ptabs{margin-right:auto}}
 @media (max-width:439px){.hdr.nav .stbadge{display:none}} /* (its stage is said over the drawing: "Single line · As-Plan") */

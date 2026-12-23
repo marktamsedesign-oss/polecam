@@ -97,6 +97,8 @@
         <button class="rb" type="button" id="exportBtn" title="Export: PDF, DXF, both, or the FTP"><svg class="i"><use href="#ce-export"/></svg>Export</button>
         <button class="rb" type="button" id="panelBtn" title="Show or hide the splicing panel"><svg class="i"><use href="#ce-panel"/></svg>Splicing</button>
         <button class="rb" type="button" id="resetBtn" title="Start the splicing of this project again (asked first)"><svg class="i"><use href="#ce-reset"/></svg>Start again</button>
+        <!-- (beta 7.69, navigation 6) under 900 px: Redo, Arrange, A3 sheets and Start again are in here (main.js, bindRow), so the row fits a phone; on a computer it is not there and they are in the row -->
+        <span class="ibw morew" id="moreW" hidden><button class="rb" type="button" id="moreBtn" data-pop="1" data-menu="1" aria-haspopup="true" aria-expanded="false" aria-label="More tools" title="More tools: Redo, Arrange, A3 sheets, Start again"><svg class="i"><use href="#ce-more"/></svg>More</button><span class="poptx menu rowmore" id="moreMenu" data-w="230" hidden></span></span>
       </div>
       <div class="stage" id="stage">
         <svg id="sv" xmlns="http://www.w3.org/2000/svg"></svg>

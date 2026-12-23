@@ -46,7 +46,10 @@ test('3. a 360 px phone: both headers fit, the word and the tabs whole', async (
   for (const kind of ['splice', 'cef']) {
     await FROM.Projects[kind](page); const fr = await (kind === 'splice' ? N.splicePage : N.cefPage)(page); await N.wait(page, 500); const b = await N.back(fr), T = await N.tabs(fr);
     assert.equal(b.t, '\u2039 Projects', 'the longest word'); assert.ok(b.h >= 44 && !b.out, JSON.stringify(b)); assert.ok(T.every((x) => !x.cut && !x.out), `${kind}: ${JSON.stringify(T)}`);
-    assert.ok(await fr.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${kind}: no sideways scroll`); await N.goBack(page, fr); await N.closeAll(page);
+    assert.ok(await fr.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${kind}: no sideways scroll`);
+    await fr.evaluate(() => document.documentElement.style.setProperty('--fs', '1.45')); await N.wait(page, 200); // the largest text of the app: the way back whole, nothing over it, no sideways scroll (the tabs' words may shorten)
+    const big = await fr.evaluate(() => { const b = document.getElementById('doneBtn') || document.getElementById('bDone'), r = b.getBoundingClientRect(), l = b.querySelector('.lbl').getBoundingClientRect(), t = document.getElementById('planTabs').getBoundingClientRect(); return { btn: [r.left, r.right], word: [l.left, l.right], tabs: [t.left, t.right, t.top - r.bottom], sc: document.documentElement.scrollWidth - innerWidth }; });
+    assert.ok(big.word[1] <= big.btn[1] && (big.btn[1] <= big.tabs[0] || big.tabs[2] >= -0.5) && big.tabs[1] <= 360 && big.sc <= 0, `${kind}, largest text: ${JSON.stringify(big)}`); await N.goBack(page, fr); await N.closeAll(page);
   }
   assert.deepEqual(errors, []); await ctx.close();
 });
