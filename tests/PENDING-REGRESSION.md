@@ -4,6 +4,17 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.72 / 2.45.73 (on beta 7.71 / 2.45.72; main is 2.45.69): ODN (FTTH) planning
+
+The owner's ODN prompts of 21 Dec, sessions 1 to 11, as one beta (the owner, 23 Dec). In the README's "What changed" (beta 7.72 / 2.45.73) and in CLAUDE.md
+("ODN (FTTH) planning (7.72)"). New: the files under "Beta 7.72 / 2.45.73" in `tests/regression/REQUIRED.txt`. Changed on purpose: named in the README.
+
+The whole suite on this release (23 Dec, before the push to beta): 384 files, 38 skipped (they need an older build or the private inputs, which never go into the
+repository), 339 passed, 7 failed. Two real faults, fixed: the BOQ's splicing rows on CORE and ACCESS had the drawing's short names (`splice-s36`; now also held by
+`splice-v2`), and the network type's chips on New project were 42 px high (`ui-text-size`, `newproj-territory-first`). Four older tests followed a change made on
+purpose: `plan-export`, `rta-strategy`, `plan-templates` (the ODN card is hidden on ACCESS) and `fields-that-must-travel` (Export's cable route tick, listed). Then
+beta 7.71's last fixes were put under this release, and the 156 files that touch splicing or the ODN work, the seven among them, were run on the result: all passed.
+
 ## Beta 7.71 / 2.45.72 (on beta 7.70 / 2.45.71; main is 2.45.69): splicing drawings that can be followed
 
 The owner (23 Dec), with the splicing PDF of an As-Plan (kept out of the repository): "Single Line diagram legends is a mess", "Details splicing is a mess. i
