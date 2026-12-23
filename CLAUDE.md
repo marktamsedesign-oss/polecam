@@ -254,6 +254,19 @@ README "What changed", beta 7.68 / 2.45.69 (the owner's five points, 23 Dec). Ke
 - **The device's word:** `window.GESAA_DEV` (`index.html`, before the app). In `app.js` a new text about the device in the user's hands uses `DEV` / `DEVC` / `DEVO`, not "phone"; static texts and the tutorial go through `say`. Write "phone" only for another phone, any phone or a phone number.
 - **Tests:** `tests/regression/` `edit-project-details`, `asplan-route-not-a-second-cable`, `projects-pane-like-layers`, `device-words` (`.spec.cjs`).
 
+## Navigation: the plans, the records and the way back (7.69)
+
+README "What changed", beta 7.69 / 2.45.70 (the owner's list of six gaps, 23 Dec). Route is not part of it (its own list). Keep these:
+
+- **Steps:** the CEF plan of each new tower site and the splicing details are As-Plan steps after Link the route. They never block "Mark task complete" (the owner: steps only).
+- **One way between the plans:** `planFrom`, `planRun`, `planClosed`, `planGo`, `planShut` (`PLAN_SHEETS`). The CEF plan and the splicing page are told where they were opened from; their back button says it (**‹ Drawing**, Export, Projects, Map, Record) and the tabs Plan · CEF plan · Splicing go between them. A new way into either page goes through `planFrom`. The CEF header keeps its height: the back button is 44 px to press, not to look at.
+- **The Drawing's round buttons:** a new one goes under the fold (`#drawToolsBtn`), not in the column; no button for a plan (the tabs).
+- **What is tapped on the Drawing** is said in `#drawInfo` as before (tests and other code read it); `#drawCard` follows it (`drwCardSync`) and holds the buttons. A new action for a tapped item is a button in the card's row (`cardRow` hooks), never a second line. On a phone in Edit the card stays one line and one row (at most 84 px): the selection's bar stands above it.
+- **The map's way back** (`#pvRetMap`, `#drwRetMap`): one look, one place, beside a computer's Projects pane.
+- **The splicing page's row** under 900 px: a new tool goes under **More** (`ROWMORE` in `vendor/splice/page/main.js`) unless the row still fits 360 px at text 1.45.
+- **The badge** comes from `taskBadge(name)` everywhere; beside it the title is `projBeside(name)` (the site only), in a message `projShown(name)` ("site · task").
+- **Tests:** `tests/regression/` `asplan-steps-cef-and-splicing`, `projects-splicing-row`, `plan-tabs-on-every-drawing`, `plan-tabs-in-cef-and-splicing`, `back-says-where-it-goes`, `cef-riser-closure-to-splicing-and-back`, `drawing-tools-fold`, `drawing-tap-card-open-record`, `drawing-show-on-map-and-back`, `record-splicing-link`, `splice-toolbar-fits-phone`, `badge-says-purpose` (`.spec.cjs`; their helpers in `_nav.cjs`).
+
 ## Work in progress
 
 - Splicing details (single line diagram and detailed, Access OSP and Broadband): in the beta app as the Ask & Draw page (`vendor/splice/splice.html`, opened from the Drawing). `vendor/splice/README.md` holds what was learned from the owner's reference drawings and the plan.

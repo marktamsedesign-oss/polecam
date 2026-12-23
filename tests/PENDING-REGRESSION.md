@@ -4,6 +4,16 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.69 / 2.45.70 (on beta 7.68 / 2.45.69; main is 2.45.69): the navigation list
+
+The owner (23 Dec), a list of six navigation gaps: "check with the current beta version and see attached file prompt if it is true, have it tested and push to
+beta for my testing after passed". All six were true on beta 7.68. Each in the README's "What changed" (beta 7.69 / 2.45.70) and in CLAUDE.md ("Navigation: the
+plans, the records and the way back (7.69)"). New in `tests/regression/` (under `# Beta 7.69 / 2.45.70` in `REQUIRED.txt`): twelve files, named in CLAUDE.md.
+Changed on purpose (each named in the README): `asbuilt-projects-lists-cef-plans`, `pane-open-in-drawing`, `splice-page`, `asbuilt-starts-from-asplan`,
+`roads-again`, `drawing-labels`, `newproj-territory-first`, `ui-newproj-errors`.
+
+The whole suite on this release: its result is written here before the push to beta.
+
 ## Beta 7.68 / 2.45.69 (on beta 7.67 / 2.45.68; main stays 2.45.66): edit project details, the As-Plan's old route, plain pane rows, the device's word
 
 The owner (23 Dec), five points with four pictures and a project file (kept out of the repository), a demo first, then "demo is very good. push it now to
