@@ -15,6 +15,11 @@ test('1: the poles are joined in the order they stand on their road, not the ord
   assert.deepEqual(R.runs.map((r) => [r.role, r.cores, r.path.join(' ')]), [['feeder', 72, 'olt p1 p2 p3 p4 p5 p6 p7']]); assert.equal(R.away.length, 0); assert.ok(R.n.long <= 45, 'no jump over a pole');
   assert.equal(recs.every((r) => !r.closure), true, 'a proposal: the records are not touched');
 });
+test('1b: a pole at a street corner is on both streets: the cable goes over it, not past it', () => {
+  /* p3 stands on the corner with a cross street, as near to it as to its own */
+  const recs = [olt(-6, -10), ...[20, 60, 100, 140, 180].map((y, i) => rec(`p${i + 1}`, -5, y))], roads = [road([[0, -20], [0, 105], [0, 220]], 'Demo Street'), road([[-90, 105], [0, 105], [90, 105]], 'Demo Cross')], R = L.link(net(recs, roads), {});
+  assert.deepEqual(R.runs.map((r) => r.path.join(' ')), ['olt p1 p2 p3 p4 p5']); assert.equal(R.n.long <= 41, true);
+});
 test('2: a road is crossed only where needed, by the shortest crossing', () => {
   /* poles on the south side of a wide road; one NAP on the north side, across from p3 (18 m), p2 and p4 farther */
   const recs = [olt(-10, -9)].concat([1, 2, 3, 4, 5].map((i) => rec(`p${i}`, i * 40 - 20, -9)), [rec('n3', 102, 9, NAP), rec('p6', 220, -9, NAP)]), R = L.link(net(recs, [road([[-20, 0], [120, 0], [260, 0]], 'Demo Highway', 'primary')]), {});

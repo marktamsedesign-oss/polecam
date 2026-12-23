@@ -212,3 +212,6 @@ odn-link-like-planner.test.cjs
 odn-link-proposal-undo.spec.cjs
 odn-auto-design-scenario1.test.cjs
 odn-auto-design-scenario2.test.cjs
+# (ODN session 11: KMZ in and out)
+odn-kmz-import.spec.cjs
+odn-kmz-export-folders.test.cjs

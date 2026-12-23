@@ -10,7 +10,7 @@
    where it has them (half their length); 9 a proposal, with the poles it cannot reach (away). */
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./odn.js')); else root.GeOdnLink = make(root.GeOdn); })(typeof self !== 'undefined' ? self : this, function (O) {
   'use strict';
-  var SNAP = 30, LINE = 20, CROSS = 30, OFF = 60, FAR = 0.5, LONG = 80, WEAK = /^(footway|steps|path|cycleway|pedestrian|corridor|bridleway|track|platform)/, SIZES = [12, 24, 48, 72, 144];
+  var SNAP = 30, LINE = 20, CROSS = 30, OFF = 60, FAR = 0.5, LONG = 80, BOTH = 3, WEAK = /^(footway|steps|path|cycleway|pedestrian|corridor|bridleway|track|platform)/, SIZES = [12, 24, 48, 72, 144];
   var key = function (a, b) { return a < b ? a + '|' + b : b + '|' + a; }, dist = O.dist;
   /* a small heap: [[cost, value] ...] */
   function Heap() { this.a = []; }
@@ -37,12 +37,12 @@
   function edges(I, o) {
     var M = o.maxSpan, by = {}, P = I.points, p0 = P[0], k = p0 ? 111320 * Math.cos(p0.lat * Math.PI / 180) : 1, xy = function (la, lo) { return { x: (lo - p0.lon) * k, y: (la - p0.lat) * 110574 }; }, E = {}, adj = {};
     P.forEach(function (p, i) { var q = xy(p.lat, p.lon); p.x = q.x; p.y = q.y; p.i = i; by[p.id] = p; adj[p.id] = []; });
-    var put = function (p, q, c, why) { if (p === q) return; var kk = key(p.id, q.id), e = E[kk], d = Math.hypot(p.x - q.x, p.y - q.y); if (why !== 'old' && why !== 'survey') c += Math.max(0, d - LONG); if (e && e.c <= c) return; E[kk] = { a: p.id, b: q.id, d: d, c: c, why: why }; }; /* (a long span only where there is no pole on the way) */
+    var put = function (p, q, c, why) { if (p === q) return; var kk = key(p.id, q.id), e = E[kk], d = Math.hypot(p.x - q.x, p.y - q.y); if (why !== 'old' && why !== 'survey') c += Math.max(0, d - LONG) + d * d / 800; if (e && e.c <= c) return; E[kk] = { a: p.id, b: q.id, d: d, c: c, why: why }; }; /* (a long span only where there is no pole on the way; no pole on the way passed over) */
     var R = roadNet(I.roads, xy), any = R.S.length > 0;
-    /* each pole on its road (a site is not on one) */
-    P.forEach(function (p) { if (p.t !== 'pole') return; var b = null; R.G.near(p.x - SNAP, p.y - SNAP, p.x + SNAP, p.y + SNAP).forEach(function (i) { var s = R.S[i], q = onSeg(s, p.x, p.y), d = q.d + (s.weak ? 8 : 0); if (q.d <= SNAP && (!b || d < b.d)) b = { s: s, t: q.t, d: d }; }); if (b) { p.road = b.s; b.s.on.push({ t: b.t, p: p }); } });
-    /* the roads a span crosses: those of its two poles (all: every one), a road crossed there and back again not */
-    var cross = function (p, q, all) { var C = {}, x = 0; R.G.near(p.x, p.y, q.x, q.y).forEach(function (i) { var s = R.S[i]; if (s.weak || (!all && s.w !== (p.road || {}).w && s.w !== (q.road || {}).w)) return; if (hits(p, q, s)) C[s.w] = { n: ((C[s.w] || {}).n || 0) + 1, big: s.big }; }); Object.keys(C).forEach(function (w) { if (C[w].n % 2) x = Math.max(x, C[w].big ? 2 : 1); }); return x; };
+    /* each pole on its road (a site is not on one); a pole at a corner on both: every road about as near (BOTH) as the nearest */
+    P.forEach(function (p) { if (p.t !== 'pole') return; var W = {}, b = null; R.G.near(p.x - SNAP, p.y - SNAP, p.x + SNAP, p.y + SNAP).forEach(function (i) { var s = R.S[i], q = onSeg(s, p.x, p.y), d = q.d + (s.weak ? 8 : 0); if (q.d > SNAP) return; if (!W[s.w] || d < W[s.w].d) W[s.w] = { s: s, t: q.t, d: d }; if (!b || d < b.d) b = W[s.w]; }); if (!b) return; p.road = b.s; p.on = {}; Object.keys(W).forEach(function (w) { if (W[w].d <= b.d + BOTH) { p.on[w] = 1; W[w].s.on.push({ t: W[w].t, p: p }); } }); });
+    /* the roads a span crosses: the one its two poles stand on, else those of either (all: every one), a road crossed there and back again not */
+    var cross = function (p, q, all) { var C = {}, x = 0, a = p.on || {}, b = q.on || {}, two = Object.keys(a).some(function (w) { return b[w]; }); R.G.near(p.x, p.y, q.x, q.y).forEach(function (i) { var s = R.S[i]; if (s.weak || (!all && !(two ? a[s.w] && b[s.w] : a[s.w] || b[s.w]))) return; if (hits(p, q, s)) C[s.w] = { n: ((C[s.w] || {}).n || 0) + 1, big: s.big }; }); Object.keys(C).forEach(function (w) { if (C[w].n % 2) x = Math.max(x, C[w].big ? 2 : 1); }); return x; };
     if (any) {
       var A = {}, tie = function (a, b, l) { (A[a] = A[a] || []).push([b, l]); (A[b] = A[b] || []).push([a, l]); };
       R.S.forEach(function (s) { var L = [{ t: 0, n: s.a }].concat(s.on.sort(function (a, b) { return a.t - b.t; }), [{ t: 1, n: s.b }]); for (var i = 1; i < L.length; i++) tie(L[i - 1].p ? 'p' + L[i - 1].p.i : L[i - 1].n, L[i].p ? 'p' + L[i].p.i : L[i].n, (L[i].t - L[i - 1].t) * s.len); });
