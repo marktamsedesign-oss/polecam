@@ -52,7 +52,7 @@ let dump = '', dl = null, dlReady = false, busy = false, msg = null, hist = [], 
    can only be looked at. VIEW: why it is view-only ('' when it can be changed). SNAP: the plan as it was opened, for a view-only plan. */
 const HOST = (() => { try { return window.parent !== window && window.parent.__cefHost ? window.parent.__cefHost : null; } catch (e) { return null; } })();
 let APP = { by: '', checkedBy: '', org: '', link: '', footer: '', ver: 'G-eSAA', lock: false, fix: null, viewOnly: '', gps: false, canLogo: false, guide: true }, VIEW = '', SNAP = '', LAST = '', READY = false;
-const VIEW_OK = ['sel', 'room-in', 'focus-in', 'back', 'go-route', 'go-tab', 'guide-off', 'export-zip', 'export-pdf', 'export-dxf', 'open-tab', 'lab-item', 'sign-edit', 'cab-go'];
+const VIEW_OK = ['sel', 'room-in', 'focus-in', 'back', 'go-route', 'go-tab', 'guide-off', 'export-zip', 'export-pdf', 'export-dxf', 'open-tab', 'lab-item', 'sign-edit', 'cab-go', 'to-splice'];
 const DEMO_LINE = 'G-eSAA CEF-PLAN DEMO - GENERIC FRAME, NOT THE OFFICIAL TEMPLATE';
 /* the sketch as the sheets take it: PREPARED BY is the person who exports, the company and the project line come from the app */
 /* beta 4.2 (22:24): the three names of the title block. APP.sign: { by, chk, apr }, typed in the editor and kept by the app on this phone, for every CEF plan
@@ -310,7 +310,7 @@ function setLogos(Lg) {
 
 let saveT = 0;
 function save() { if (VIEW || !HOST || !ROOT || !READY) return; clearTimeout(saveT); saveT = setTimeout(saveNow, 400); }
-function saveNow() { clearTimeout(saveT); saveT = 0; if (VIEW || !HOST || !ROOT || !READY) return; const s = JSON.stringify(ROOT); if (s === LAST) return; try { if (HOST.save(s) !== false) LAST = s; saveNote = ''; } catch (e) { saveNote = 'none'; } }
+function saveNow() { clearTimeout(saveT); saveT = 0; if (VIEW || !HOST || !ROOT || !READY) return; const s = JSON.stringify(ROOT); if (s === LAST) return; try { if (HOST.save(s) !== false) { LAST = s; navRead(); } saveNote = ''; } catch (e) { saveNote = 'none'; } }
 function push(k) { const now = Date.now(); if (k && k === lastPush.k && now - lastPush.t < 1500) { lastPush.t = now; return; } hist.push(JSON.stringify(ROOT)); fut = []; if (hist.length > 80) hist.shift(); lastPush = { k: k || '', t: now }; }
 /* a whole new plan: the editor goes back to the site */
 function setRoot(o) { ROOT = o; S = o; inId = null; sheetCk = null; joinSeen = null; pen = false; penStart = null; penN = 0; if (focus) { focus = null; view = backView || 'top'; } needFit.top = needFit.iso = needFit.sheets = true; }
@@ -466,7 +466,7 @@ function drawChrome() {
   const g = routeGeom(S), cab = cabinNow(), room = !!S.room, odc = focus ? elById(focus) : null;
   $('#who').textContent = [ROOT.site.name, ROOT.site.id].filter(Boolean).join(' · ') + (cab ? '  ›  inside ' + elLabel(ROOT, cab) : odc ? '  ›  ' + elLabel(S, odc) : '');
   $('#bUndo').disabled = !hist.length; $('#views').dataset.v = view; $('#bTurn').hidden = view === 'top';
-  $('#bBack').hidden = !(cab || odc); $('#bDone').hidden = !!(cab || odc); drawGuide();
+  $('#bBack').hidden = !(cab || odc); $('#bDone').hidden = !!(cab || odc); navShow(); drawGuide();
   $('#segView').hidden = !!focus; $('#tabs').hidden = true; { const dk = document.querySelector('.desk'); if (dk) dk.classList.toggle('slim', !focus && tab === 'home' && !(sel && (sel.k === 'lab' || sel.k === 'stx'))); }      /* (19:25) no tabs; with only the short menu the drawing takes the room */
   for (const b of document.querySelectorAll('#segView button')) { b.setAttribute('aria-selected', b.dataset.v === view); if (b.dataset.v === 'sheets') b.hidden = room; }
   for (const b of document.querySelectorAll('#tabs button')) { const t = b.dataset.tab; b.setAttribute('aria-selected', t === tab); b.hidden = room && (t === 'photos' || t === 'table' || t === 'export'); if (t === 'site') b.textContent = room ? 'Cabin' : 'Site'; if (t === 'route') b.textContent = room ? 'Cable' : 'Route'; }
@@ -631,6 +631,7 @@ function inspector(e) {
   }
   let h = '<div class="insp"><div class="insp-h"><b>' + esc(T.n) + '</b><span class="ibs">' + (e.t === 'odc' && !S.room ? IB('focus-in', 'rack', 'Rack', 'Open the rack of the cabinet', 'pri') : '') + (e.t === 'cabin' && !S.room ? IB('room-in', 'inside', 'Inside', 'Open the inside of the ' + roomWord(e), 'pri') : '')
     + (e.hid ? IB('it-eye', 'eye', 'Show', 'Hidden on the drawings and the sheets. Tap to show it again.', 'pri', ' data-kind="el" data-id="' + e.id + '"') : IB('rot', 'turn', 'Turn', 'Turn it 90°') + IB('dup', 'copy', 'Copy', 'Copy it')) + IB('del', 'bin', 'Delete', 'Delete it', 'd') + '</span></div>' + (e.hid ? hidBar(null) : '');      /* (15 Nov) a hidden item: Show in place of Turn and Copy */
+  if (!S.room && (e.t === 'clo' || (isPole(e) && routeGeom(S).joins.some(q => q.auto && q.pole === e)))) h += toSplice(e.t === 'clo' ? '' : e.id, e.t === 'clo' ? e.id : '');      /* (beta 7.69, navigation 3) the riser closure (on its pole: the one the app adds) in the splicing details */
   if (e.t === 'cabin' && !S.room) h += '<div class="one">' + Sel('Kind', 'el.tr', e.tr ? '1' : '0', [['0', 'Cabin'], ['1', 'Telco room (in-building solution)']]) + '</div>';      /* (fix 47) */
   if (e.t === 'cabin' && !S.room) { const I = e.inside, n = I ? I.els.filter(q => q.t !== 'port' && q.t !== 'ac').length : 0; h += ('<p class="hint">' + (n ? 'Inside: ' + n + ' item' + (n === 1 ? '' : 's') + (routeGeom(I).sum.ugt > 0.05 ? ', ' + f1(routeGeom(I).sum.ugt) + ' m of cable' : '') + '. ' : '') + '<b>Inside</b>, at the top, opens the floor of the cabin to sketch: racks, the ODF at its rack units, the porthole and the indoor cable ladder. The app draws the inside view and puts it on the Details sheet. On the site plan and in the isometric the racks and the ODF show dashed, as seen through the cabin.</p><p class="hint"><b>Porthole:</b> the round blue handle on the wall of the cabin. Drag it along the walls; it snaps to the end of a cable ladder or of the UG fiber. A cable ladder drawn to the cabin stops at its wall, and what is sketched inside shows in grey.</p>').replace(/\bcabin\b/g, roomWord(e)); }
   if (e.t === 'cabin' && !S.room) h += cabinParts(e);      /* its doors and aircon units */
@@ -898,6 +899,7 @@ function labBox() {
   if (sel && sel.k === 'stx' && !S.room) return stxBox();      /* (beta 7.41, item 114) */
   if (!sel || sel.k !== 'lab') return ''; const q = labInfo(sel.key), rec = S.lab[sel.key] || {}, moved = ['p', 'i0', 'i1', 'i2', 'i3'].some(v => Array.isArray(rec[v]));
   let h = '<div class="insp"><div class="insp-h"><b>Label · ' + esc(q.name) + '</b>' + eyeBtn(sel.key) + (VIEW ? '' : '<button class="b s" data-a="txt-edit" title="Edit text: its words, font, bold, italic, underline, colour, highlight and shadow">' + ico('pen') + 'Edit text</button>') + (q.item ? '<button class="b s" data-a="lab-item">Edit the item</button>' : '') + '<button class="b s" data-a="lab-reset"' + (moved ? '' : ' disabled') + '>Put it back</button></div>';      /* (stage 37, item 138: Edit text) */
+  if (/^clo(~.+)?$/.test(sel.key)) h += toSplice(joinPole(sel.key), '');      /* (beta 7.69, navigation 3) */
   if (q.fixed) h += '<p class="hint">This is a length the app measured, so its text cannot be retyped. You can drag it.</p>';
   else h += '<div class="one">' + F('Text on the drawing (empty = the usual name)', 'lab.t', q.cur, TXT + ' placeholder="' + esc(q.def) + '"') + '</div>';
   h += '<div class="lsz"><span>Size of this name</span>' + labKGroup(sel.key) + '</div>';      /* (fix 47) */
@@ -1590,6 +1592,7 @@ function action(a, b) {
     case 'room-in': { const id = d.id || (sel && sel.k === 'el' ? sel.id : null); if (!id) return; if (focus) { cabDraw = false; goBack(); } roomIn(id); return; }      /* (15 Nov) also from a row of the card of what is hidden (from an opened rack too: it is closed first) */
     case 'focus-in': if (d.id) focusIn(d.id); else if (sel && sel.k === 'el') focusIn(sel.id); return;
     case 'back': cabDraw = false; goBack(); return;
+    case 'to-splice': saveNow(); if (HOST && HOST.toSplice) HOST.toSplice({ pole: d.pole || '', el: d.el || '', at: placeOf() }); return;      /* (beta 7.69, navigation 3) */
     case 'pin-on': { const p = phById(d.id); if (!p) return; push(); if (p.pin === false) delete p.pin; else p.pin = false; if (sel && sel.k === 'photo' && sel.id === p.id) { sel = p.ct ? { k: 'pic', id: p.id, v: 't' } : p.ci ? { k: 'pic', id: p.id, v: 'i' } : null; if (!sel) openTab = 'photos'; } needFit.sheets = true; refresh(true); return; }      /* beta 4.2: the number of a photo on the plan, shown or hidden */
     case 'stair-add': { const e = sel && sel.k === 'el' ? elById(sel.id) : null; if (!e || e.t !== 'pad' || num(e.h, 0) < STEP_MIN) return; push(); const L = Array.isArray(e.steps) ? e.steps.slice() : [], sd = ['S', 'E', 'N', 'W'].find(s => !L.some(q => q.side === s)) || 'S', len = sd === 'S' || sd === 'N' ? e.w : e.d, w = Math.min(1, len); L.push({ side: sd, off: r2(Math.max(0, (len - w) / 2)), w }); e.steps = L; needFit.iso = needFit.sheets = true; refresh(true); return; }      /* beta 4.2: stairs at a raised pad */
     case 'stair-del': { const e = sel && sel.k === 'el' ? elById(sel.id) : null; if (!e || !Array.isArray(e.steps)) return; push(); e.steps = e.steps.filter((q, i) => i !== +d.i); if (!e.steps.length) delete e.steps; needFit.iso = needFit.sheets = true; refresh(true); return; }
@@ -2245,6 +2248,22 @@ $('#segView').addEventListener('click', e => { const b = e.target.closest('[data
 $('#bUndo').addEventListener('click', undo);
 $('#guide').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) action(b.dataset.a, b); });
 $('#bDone').addEventListener('click', () => { saveNow(); if (HOST && HOST.close) HOST.close(); });
+/* (beta 7.69, navigation 3) The header: where the back button goes (the app knows what the plan was opened from) and the task's three plans with their dots
+   (HOST.nav; a CEF-Plan task has no tabs), read again after a save. A tab, or a riser closure's Open in splicing: the plan is saved, the app closes the page
+   and opens the other one over the same screen; it comes back where it was (placeOf: the view and what is picked, given back in A.at). */
+let NAV = null; const placeOf = () => ({ view, sel: sel && ['el', 'run', 'lab'].includes(sel.k) && !inId && !focus ? sel : null });
+function navShow() { const T = $('#planTabs'); if (!NAV) return; T.hidden = !NAV.tabs || !!(inId || focus); document.querySelector('.bar').classList.toggle('nav', !T.hidden); }
+function drawNav(n) {
+  if (!n) return; NAV = n; const d = $('#bDone'), l = String((n.from || {}).label || 'Back'), say = l === 'Back' ? 'Back' : 'Back to ' + (/^(splice|drawing|map)$/.test(n.from.k) ? 'the ' : '') + (n.from.k === 'splice' ? 'splicing' : l);
+  d.querySelector('.lbl').textContent = l; d.setAttribute('aria-label', say); d.title = say + ' (the plan is saved as you work)';
+  $('#planTabs').innerHTML = (n.tabs || []).map(t => { const w = t.label + (t.say ? ': ' + t.say : ''); return '<button type="button" role="tab" data-ptab="' + esc(t.t) + '" aria-selected="' + (t.t === n.cur) + '" aria-label="' + esc(w) + '" title="' + esc(w) + '"><span>' + esc(t.label) + '</span>' + (t.t === 'plan' ? '' : '<i class="pdot' + (t.st ? ' ' + t.st : '') + '"></i>') + '</button>'; }).join('');
+  navShow();
+}
+function navRead() { if (!HOST || typeof HOST.nav !== 'function') return; try { drawNav(HOST.nav(drawNav)); } catch (e) { /* the app is gone */ } }
+$('#planTabs').addEventListener('click', e => { const b = e.target.closest('[data-ptab]'); if (!b || !NAV || b.dataset.ptab === NAV.cur || !HOST.goTab) return; saveNow(); HOST.goTab(b.dataset.ptab, placeOf()); });
+/** The riser closure's way to the splicing: a closure drawn on the plan (el), or the one the app adds on its riser pole. '' : not on this plan's splicing (a CEF-Plan task). */
+function toSplice(pole, el) { return NAV && NAV.tabs && HOST.toSplice && !S.room && (pole || el) ? '<div class="btns"><button class="b s" data-a="to-splice" data-pole="' + esc(pole || '') + '" data-el="' + esc(el || '') + '" title="This closure in the splicing details (the plan is saved, back comes here)">Open in splicing \u203a</button></div>' : ''; }
+const joinPole = key => { const j = routeGeom(S).joins.find(q => q.auto && q.pole && 'clo' + (q.ck || '') === key); return j ? j.pole.id : ''; };
 $('#bBack').addEventListener('click', goBack);
 $('#bTurn').addEventListener('click', () => { if (focus) { focusTurn = focusTurn ? 0 : 1; needFit.iso = true; refresh(false); return; } push(); S.iso = ((S.iso | 0) + 1) % 4; needFit.iso = needFit.sheets = true; if (VIEW) SNAP = JSON.stringify(ROOT); refresh(false); });
 $('#bIn').addEventListener('click', () => zoomAt(view === 'both' ? active : view, 1 / 1.3));
@@ -2364,7 +2383,9 @@ async function start() {
   hist = []; sel = null; mode = 'select'; openTab = A.tab && TABS[A.tab] ? A.tab : !(o && o.site) || !(ROOT.site.name || ROOT.site.id) ? 'site' : null; tab = tabSync = openTab || 'home'; SNAP = JSON.stringify(ROOT);      /* (19:25) a plan with no site name yet opens on the site form */ LAST = o && o.site ? SNAP : ''; READY = true;
   if (JOB && APP.job === JOB) { READY = false; try { HOST.jobDone(JOB, await planFiles()); } catch (e) { HOST.jobDone(JOB, { err: String((e && e.message) || e) }); } return; }
   document.body.classList.toggle('viewonly', !!VIEW); $('#bUndo').hidden = !!VIEW;
-  needFit.top = needFit.iso = needFit.sheets = true; refresh(true);
+  needFit.top = needFit.iso = needFit.sheets = true; navRead(); refresh(true);
+  if (A.at && typeof A.at === 'object') { const q = A.at.sel, v = A.at.view; if (v && v !== view && ['top', 'iso', 'both', 'sheets'].includes(v)) setView(v);      /* (beta 7.69) back from the splicing: where it was */
+    if (q && view !== 'sheets' && (q.k === 'lab' || (q.k === 'el' ? elById(q.id) : q.k === 'run' && runById(q.id)))) { pick(q, true); refresh(true); } }
 }
 /* ---------- (beta 7.22, command line) ----------
    The owner: "allow to use a commands by typing the command and appear the text on cursor+selectables list of function related to what was typed,. same as any

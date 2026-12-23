@@ -34,7 +34,7 @@ async function frame(page, re, ready) {
   throw new Error(`${re} did not open: ${page.frames().map((x) => x.url()).join(', ')}`);
 }
 const splicePage = (page) => frame(page, /splice\.html/, () => !!(window.UIpanel && window.AskPage && window.AskPage.state && window.AskPage.state.ctx));
-const cefPage = (page) => frame(page, /cef\.html/, () => !!(window.CEF && document.getElementById('bDone') && document.getElementById('bDone').offsetParent));
+const cefPage = (page) => frame(page, /cef\.html/, () => !!(window.CEF && window.CEF.ready() && document.getElementById('bDone') && document.getElementById('bDone').offsetParent));
 /** The splicing questions answered as a user does on its panel: MAPLE HILL to CEDAR POINT, 12 fibers. begun: the first is answered already. */
 const answer = (fr, begun) => fr.evaluate((b) => { const U = window.UIpanel; if (!b) U.qAct('start', 'cfsite01'); U.qAct('to', 'cfsite02'); U.qAct('toDone'); U.qAct('count', '12'); }, !!begun);
 /** Saved splicing work, all answered as answer() does, as the app keeps it (meta.splice2): ready. */
@@ -52,4 +52,17 @@ async function capture(page) {
 }
 /** The sheet on top (its id), '' none. */
 const top = (page) => page.evaluate(() => { const L = [...document.querySelectorAll('section.sheet')].filter((s) => !s.hidden); return L.length ? L.sort((a, b) => (+getComputedStyle(a).zIndex || 0) - (+getComputedStyle(b).zIndex || 0)).pop().id : ''; });
-module.exports = { ...A, A, PHONE412: PHONE, DESK, S1, S2, P3, proj, set, until, frame, splicePage, cefPage, answer, SAVED, steps, capture, top, clone, wait };
+/** The Drawing opened from the bottom bar (its own button), as most users open it. */
+async function drawing(page) { await page.evaluate(() => document.getElementById('drawBtn').click()); if (!(await until(page, () => !document.getElementById('drawing').hidden, null, 20))) throw new Error('the Drawing did not open'); await wait(page, 700); if (await page.evaluate(() => !document.getElementById('askBox').hidden)) { await page.evaluate(() => { const b = document.querySelector('#askBox .askx') || [...document.querySelectorAll('#askBox button')].pop(); b.click(); }); await wait(page, 300); } }
+/** The tabs of the Drawing (page) or of a plan's page (its frame): [{ t, on, dot: 'ok' | 'miss' | '', w (its height), say }]; null: none shown. */
+const tabs = (f) => f.evaluate(() => { const T = document.getElementById('drwTabs') || document.getElementById('planTabs'); if (!T || !T.offsetParent) return null;
+  return [...T.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => { const d = b.querySelector('.pdot'), c = d && getComputedStyle(d).display !== 'none' ? (d.classList.contains('ok') ? 'ok' : d.classList.contains('miss') ? 'miss' : '') : '', r = b.getBoundingClientRect(), s = b.querySelector('span') || b;
+    return { t: b.textContent, on: b.getAttribute('aria-selected') === 'true', dot: c, h: Math.round(r.height), say: b.getAttribute('aria-label') || '', cut: s.scrollWidth > s.clientWidth + 1 && getComputedStyle(s).display !== 'inline', out: r.left < -0.5 || r.right > innerWidth + 0.5 }; }); });
+/** The tabs in short: ['Plan*', 'CEF plan ok', 'Splicing miss']. */
+const tabsSay = async (f) => { const L = await tabs(f); return L && L.map((x) => `${x.t}${x.on ? '*' : ''}${x.dot ? ` ${x.dot}` : ''}`); };
+/** The back button of a plan's page: its words as shown, its size, what it says to a screen reader. */
+const back = (fr) => fr.evaluate(() => { const b = document.getElementById('doneBtn') || document.getElementById('bDone'), l = b.querySelector('.lbl'), r = b.getBoundingClientRect(); return { t: l && l.offsetParent && l.getBoundingClientRect().width > 8 ? b.innerText.replace(/\s+/g, ' ').trim() : '(no word)', w: Math.round(r.width), h: Math.round(r.height), say: `${b.getAttribute('aria-label')} · ${b.title}`, out: r.left < 0 || r.right > innerWidth }; });
+const goBack = async (page, fr) => { await fr.click('#doneBtn, #bDone'); await wait(page, 900); };
+/** The screens open, from the bottom one up. */
+const sheets = (page) => page.evaluate(() => [...document.querySelectorAll('section.sheet')].filter((s) => !s.hidden).sort((a, b) => (+a.style.zIndex || 0) - (+b.style.zIndex || 0)).map((s) => s.id));
+module.exports = { ...A, A, drawing, tabs, tabsSay, back, goBack, sheets, PHONE412: PHONE, DESK, S1, S2, P3, proj, set, until, frame, splicePage, cefPage, answer, SAVED, steps, capture, top, clone, wait };

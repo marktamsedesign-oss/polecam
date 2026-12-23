@@ -306,17 +306,25 @@ body.phone #tb [data-a="tool-txt"],body.phone #tb [data-a="tool-txt"]+i{display:
 body.phone .modebar{left:8px;right:60px;transform:none;width:auto;max-width:none;justify-content:flex-start;bottom:8px}
 body.phone .tbopt{top:6px;max-width:calc(100% - 12px);padding:3px 4px;gap:6px}
 @media (max-width:400px){body.phone .seg button[data-v="iso"]{font-size:0}body.phone .seg button[data-v="iso"]::after{content:'Iso';font-size:13px}body.phone .bar .seg button{padding:0 9px}}
-.row>.full{grid-column:1/-1}.pal.pk{grid-template-columns:58px repeat(2,minmax(0,1fr));margin-bottom:6px}.pal>.palk{align-self:center;font:600 13px var(--f-ui)}</style>
+.row>.full{grid-column:1/-1}.pal.pk{grid-template-columns:58px repeat(2,minmax(0,1fr));margin-bottom:6px}.pal>.palk{align-self:center;font:600 13px var(--f-ui)}
+/* (beta 7.69, navigation 3) the way back says where it goes ("‹ Drawing"), and the task's three plans, the page's own marked: the Drawing's tabs, their dots */
+#bDone,#bBack{min-height:44px;min-width:44px}#bDone .chv{font-size:1.35em;line-height:1;margin:-.12em 5px 0 0}#bDone{display:inline-flex;align-items:center;font-weight:700}
+.ptabs{display:flex;gap:2px;flex:0 1 auto;min-width:0;padding:2px;border-radius:10px;background:var(--chip);border:1px solid var(--line)}
+.ptabs button{flex:0 1 auto;min-width:0;min-height:40px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--ink);font:700 13px var(--f-ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}.ptabs button[aria-selected=true]{background:var(--btn);color:var(--btn-ink)}
+.ptabs button{display:inline-flex;align-items:center;justify-content:center}.ptabs button>span{min-width:0;overflow:hidden;text-overflow:ellipsis}.ptabs .pdot{display:none;flex:none;width:9px;height:9px;margin:0 1px 0 5px;border-radius:50%;box-shadow:0 0 0 1.5px var(--surf)}.ptabs .pdot.ok{display:block;background:#2b8a3e}.ptabs .pdot.miss{display:block;background:#e67700}
+body.phone #bDone,body.phone #bBack{height:44px;padding:0 9px}body.phone .bar.nav{flex-wrap:wrap}body.phone .bar.nav .brand{display:none}body.phone .bar.nav .ptabs{order:2;margin-right:auto}body.phone .bar.nav .seg{order:3}body.phone .bar.nav #bUndo{order:4}body.phone .ptabs button{padding:0 8px;font-size:12.5px}
+@media (max-width:420px){body.phone .brand{display:none}}</style>
 </head>
 <body>
 <div id="nohost" hidden><h2>CEF Plan</h2><p>This page is part of G-eSAA. Open a CEF plan from the app: Projects, then a CEF-Plan project, or the site pin of an As-Plan project.</p></div>
 <div class="app">
   <header class="bar">
+    <button class="b s p" id="bBack" hidden>&larr; Back to the site</button>
+    <button class="b s p" id="bDone" title="Back (it is saved as you work)" aria-label="Back"><span class="chv" aria-hidden="true">&#8249;</span> <span class="lbl">Back</span></button>
     <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l4 18H5L9 3zM7.6 9.5h8.8M6.4 15h11.2M9 3l7.4 6.5L6.4 15M15 3L7.6 9.5 17.6 15"/></svg>CEF Plan<span class="chip vo">view only</span></div>
     <div class="who" id="who"></div>
-    <button class="b s p" id="bBack" hidden>&larr; Back to the site</button>
+    <div class="ptabs" id="planTabs" role="tablist" aria-label="This task: its plan, CEF plan and splicing" hidden></div>
     <button class="b s" id="bUndo" disabled>Undo</button>
-    <button class="b s p" id="bDone" title="Close the CEF plan. It is saved as you work.">Done</button>
   </header>
   <div class="guide" id="guide" hidden></div>
   <div class="desk">

@@ -138,3 +138,7 @@ device-words.spec.cjs
 # Beta 7.69 / 2.45.70 (the owner's navigation list, 23 Dec 2026)
 asplan-steps-cef-and-splicing.spec.cjs
 projects-splicing-row.spec.cjs
+plan-tabs-on-every-drawing.spec.cjs
+plan-tabs-in-cef-and-splicing.spec.cjs
+back-says-where-it-goes.spec.cjs
+cef-riser-closure-to-splicing-and-back.spec.cjs

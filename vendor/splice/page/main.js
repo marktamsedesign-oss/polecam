@@ -241,6 +241,8 @@
     if (g('data-view')) { setView(g('data-view')); return; }
     var id = el.id;
     if (id === 'doneBtn') { done(); return; }
+    if (g('data-ptab')) { goTab(g('data-ptab')); return; }
+    if (g('data-cefgo')) { var H0 = C.HOST; if (H0 && H0.toCef) { closePop(); C.flush(); H0.toCef(g('data-cefgo'), placeOf()); } return; }
     if (id === 'lanesBtn') { if (ST.view !== 'det') return; lanesSet(!ST.set.lanesOff); return; }
     if (id === 'undoBtn') { C.undo(); return; }
     if (id === 'redoBtn') { C.redo(); return; }
@@ -388,7 +390,7 @@
     hd.addEventListener('pointerup', end); hd.addEventListener('pointercancel', end);
   }
 
-  window.UI = { render: render, fit: function () { S().fit(); }, toast: toast, openPanel: openPanel, renderTb: function () { T().renderTb(); }, renderInfo: function () { T().renderInfo(); },
+  window.UI = { navOwn: navOwn, render: render, fit: function () { S().fit(); }, toast: toast, openPanel: openPanel, renderTb: function () { T().renderTb(); }, renderInfo: function () { T().renderInfo(); },
     arrange: arrange, showOnMap: showOnMap, showOnDrawing: showOnDrawing, placeOf: placeOf, placeBack: placeBack, sheetCount: sheetCount, closePop: closePop, openPop: openPop, overlay: overlay, closeOverlay: closeOverlay, setView: setView, setMode: setMode, sheetTo: sheetTo, openSheets: openSheets, openExport: openExport, exportAs: exportAs, deliver: deliver, startAgain: startAgain };
 
   /* ---------- Done (and the phone's Back with nothing open): the work saved now, the app closes the page ---------- */
@@ -426,6 +428,19 @@
     } catch (e) { return false; }
   }
   function done() { C.flush(); try { if (C.HOST && C.HOST.close) C.HOST.close(); } catch (e) { /* closed already */ } }
+  /* (beta 7.69, navigation 3) the header: where the back button goes (the app knows what the page was opened from), and the task's three plans with their
+     dots (C.HOST.nav; the splicing's own dot as the page counts it: navOwn, at each change). A tab: the work saved, the app closes the page and
+     opens the other one over the same screen */
+  var NAV = null, OWN = null;
+  function drawNav(n) {
+    if (!n) return; NAV = n; var d = $('doneBtn'), l = String((n.from || {}).label || 'Back'), T = $('planTabs');
+    d.querySelector('.lbl').textContent = l; var say = l === 'Back' ? 'Back' : 'Back to ' + (/^(cef|drawing|map)$/.test(n.from.k) ? 'the ' : '') + l; d.setAttribute('aria-label', say); d.title = say + ' (your work is kept)';
+    T.hidden = !n.tabs; document.querySelector('.hdr').classList.toggle('nav', !!n.tabs); if (!n.tabs) return;
+    T.innerHTML = n.tabs.map(function (t) { var o = t.t === n.cur && OWN ? OWN : t, w = t.label + (o.say ? ': ' + o.say : ''); return '<button type="button" role="tab" data-ptab="' + C.esc(t.t) + '" aria-selected="' + (t.t === n.cur) + '" aria-label="' + C.esc(w) + '" title="' + C.esc(w) + '"><span>' + C.esc(t.label) + '</span>' + (t.t === 'plan' ? '' : '<i class="pdot' + (o.st ? ' ' + o.st : '') + '"></i>') + '</button>'; }).join('');
+  }
+  function navOwn(left) { var o = left ? { st: 'miss', say: left + ' to do or to fix' } : { st: 'ok', say: 'ready' }, was = OWN; OWN = o; if (NAV && (!was || was.st !== o.st || was.say !== o.say)) drawNav(NAV); }
+  function navRead() { var H = C.HOST; if (!H || typeof H.nav !== 'function') return; try { drawNav(H.nav(drawNav)); } catch (e) { /* the app is gone */ } }
+  function goTab(t) { var H = C.HOST; if (!H || !H.goTab || (NAV && t === NAV.cur)) return; closePop(); C.flush(); H.goTab(t, placeOf()); }
   /* the point the app asked to show first (a pin tapped on the Drawing): a closure or dummy NAP pin is its pole, an ODF its site, or the end
      where a cable leaves the map */
   function focusOn(f0) {
@@ -494,11 +509,11 @@
     document.addEventListener('pointerdown', function (e) { var t = e.target; if (!t || !t.closest) return; if (t.closest('#panel')) ST.lastIn = 'panel'; else if (t.closest('#stage')) ST.lastIn = 'stage'; }, true);
     document.addEventListener('click', onClick); document.addEventListener('keydown', onKey); document.addEventListener('change', onChange);
     S().bind(); bindSheet(); bindSize(); $('pbody').addEventListener('scroll', function () { if (pop && Date.now() - pop.t < 250) return; /* (a scroll that brought its button into view, said just after it opened) */ closePop(); }, { passive: true }); window.addEventListener('resize', closePop);
-    if (C.phone()) { ST.panelOn = true; ST.sheetH = 'half'; }
+    navRead(); if (C.phone()) { ST.panelOn = true; ST.sheetH = 'half'; }
     Promise.resolve(H.init()).then(function (d) {
       if (!d || !d.project) { none(); return; }
       var s2 = d.saved2 && typeof d.saved2 === 'object' && d.saved2.A ? d.saved2 : null, s1 = !s2 && d.saved && d.saved.A ? { A: d.saved.A, tube: d.saved.tube } : null, o = { stage: d.stage, viewOnly: d.viewOnly };
-      ST.cefDown = String(d.cefDown || ''); ST.cefNote = String(d.cefNote || ''); ST.cefSwap = String(d.cefSwap || '');
+      ST.cefPins = d.cefPins && typeof d.cefPins === 'object' ? d.cefPins : {}; /* (beta 7.69) the sites whose CEF plan opens from here */ ST.cefDown = String(d.cefDown || ''); ST.cefNote = String(d.cefNote || ''); ST.cefSwap = String(d.cefSwap || '');
       ST.asb = d.fromPlan && d.fromPlan.A && typeof d.fromPlan.A === 'object' ? { name: String(d.fromPlan.name || ''), raw: d.fromPlan.A, names: d.fromPlan.names || {}, proj: d.project, norm: null } : null; /* ((beta 7.61, H)) */
       var sw = $('cefSwapOk'); if (sw) sw.onclick = function () { var ok = false; try { ok = !!(C.HOST && C.HOST.cefSwapOk && C.HOST.cefSwapOk()); } catch (e) { /* the app is gone */ } ST.cefSwap = ''; $('cefSwap').hidden = true; if (ok) toast('Checked: the CEF plans\' sites'); }; /* ((beta 7.61, C) the app's banner text: '' when every CEF plan was read) */
       ST.logo = SP.logo ? SP.logo(d.logo) : null; /* ((beta 7.59) the Company logo for the title block, read (a PNG or a JPEG only); none: the company name) */

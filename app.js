@@ -1144,6 +1144,7 @@
     }
     // (beta 7.59, admin) Admin settings: Back on a page goes to Admin home; on Admin home with changes not sent it asks first
     if (!pendingClose.length && stack[stack.length - 1] === 'admin' && admBackStays()) { history.pushState({ sheet: 'admin' }, ''); return; }
+    planOwnBack = !pendingClose.length; // ((beta 7.69, navigation 3) the phone's Back on a plan's page goes where its button says, as the button does)
     const id = stack.pop();
     if (id) { $(id).hidden = true; onSheetClosed(id); }
     const r = pendingClose.shift(); if (r) r();
@@ -15741,7 +15742,7 @@
     LOG.info('pfold.draw', { tab: tab || 'plan', kind: PF.taskKind(pmeta(name)) });
     if (cefP && (tab === 'cef' || !tab)) { if (name !== was) return true; await closeAll(); return cefHooks.open ? cefHooks.open(name) : cefOpen(name); } // (a CEF-Plan task: openTask opened its plan already)
     if (tab === 'splice') { await closeAll(); return spliceOpen(name); }
-    await closeAll(); pfDrwTab = name; pfDrwUp = false; pfDrwAt = Date.now(); $('drawBtn').click(); pfTabs();
+    await closeAll(); $('drawBtn').click(); pfTabs();
     if (tab === 'cef') { for (let i = 0; i < 60 && $('drawing').hidden; i++) await tutWait(100); if (!$('drawing').hidden) pfCefTab(name); } // (an As-Plan's or As-Built's CEF plans are its site pins': the Drawing, its sites and their plans)
     return true;
   }
@@ -15750,26 +15751,21 @@
     if (drawCefOn()) { drawCefMenu(true); return true; }
     toast(isAcc(name) ? 'No CEF plan in this task.' : 'No CEF plan yet: a CEF plan is made on a site pin. Add the site to the plan first.', 5000); return false;
   }
-  /* (beta 7.66, B12) The Drawing opened by a task's pencil (or Open in Drawing) has tabs in its header, in the title's place: Plan, CEF plan
-     (not for a PAT, Defects or FAT) and Splicing (the kinds with a BOQ), each of that task, opened over the Drawing (back comes to it). Gone once
-     the Drawing is closed, or another task is open. */
-  let pfDrwTab = '', pfDrwUp = false, pfDrwAt = 0; // (the Drawing opens a moment after the pencil: until then, and for 15 s at most, it is awaited)
+  /* (beta 7.66, B12) The Drawing of an As-Plan or As-Built has tabs in its header, in the title's place (a computer has both): Plan, CEF plan and
+     Splicing of that task, opened over the Drawing (back comes to it). ((beta 7.69, navigation 3) whichever way the Drawing was opened: until 7.68
+     only by a task's pencil or Open in Drawing; each with its dot, green made or ready, amber not made yet or not finished: splDots) */
+  const planTabsOn = (name) => !!name && allProjects().includes(name) && !isAcc(name) && BOQ_PURPOSES.includes(svPurpose(name));
   function pfTabs() {
-    const el = $('drwTabs'); if (!el) return;
-    const inS = stack.includes('drawing'); if (pfDrwTab && inS) pfDrwUp = true;
-    if (pfDrwTab && !inS && (pfDrwUp || Date.now() - pfDrwAt > 15000)) { pfDrwTab = ''; pfDrwUp = false; }
-    const name = pfDrwTab, on = !!name && name === S.project && allProjects().includes(name);
-    const acc = on && isAcc(name), boq = on && !acc && BOQ_PURPOSES.includes(svPurpose(name));
-    el.querySelector('[data-tab="cef"]').hidden = !on || acc; el.querySelector('[data-tab="splice"]').hidden = !boq;
-    el.hidden = !on || (acc && !boq); $('drawing').querySelector('header').classList.toggle('pf-tabs', !el.hidden);
+    const el = $('drwTabs'); if (!el) return; const on = stack.includes('drawing') && planTabsOn(S.project);
+    el.hidden = !on; $('drawing').querySelector('header').classList.toggle('pf-tabs', on);
   }
   $('drwTabs').addEventListener('click', (ev) => {
-    const b = ev.target.closest('button[data-tab]'); const name = pfDrwTab; if (!b || !name || name !== S.project) return;
+    const b = ev.target.closest('button[data-tab]'); const name = S.project; if (!b || !planTabsOn(name)) return;
     const t = b.dataset.tab; if (t === 'plan') return;
     LOG.info('pfold.draw.tab', { tab: t });
     if (t === 'cef') guard(() => (cefHooks.isCef && cefHooks.isCef(name) ? cefOpen(name) : pfCefTab(name)), 'CEF plan not opened'); else guard(() => spliceOpen(name), 'Splicing not opened');
   });
-  try { new MutationObserver(pfTabs).observe($('drawing'), { attributes: true, attributeFilter: ['hidden'] }); } catch (e) { /* (the tabs then follow the next pencil) */ }
+  try { new MutationObserver(pfTabs).observe($('drawing'), { attributes: true, attributeFilter: ['hidden'] }); } catch (e) { /* (the tabs then follow the next drawing: splDrawSync) */ }
   /** The next task offered in a task's menu (B7, B9): none until then. */
   function pfNextRows(name) { return typeof pfNextHook === 'function' ? pfNextHook(name) : []; }
   let pfNextHook = null;
@@ -29622,7 +29618,7 @@
   $('hlGo').addEventListener('click', () => { const p = hlRec(); if (p) map.setView([p.lat, p.lon], Math.max(map.getZoom(), 18)); });
   $('hlEdit').addEventListener('click', () => { const p = hlRec(); if (p) hlOpen(p); });
   $('hlList').addEventListener('click', () => {
-    if (hlFrom === 'splice' && hlSpl) { const id = hlId ? String(hlId) : '', bk = splBack && splBack.name === hlSpl ? splBack.place : null; splBack = null; guard(() => spliceOpen(hlSpl, { focus: id, back: bk }), 'Splicing details not opened'); return; } // ((stage 29, item 71) back where the page was)
+    if (hlFrom === 'splice' && hlSpl) { const id = hlId ? String(hlId) : '', B = splBack && splBack.name === hlSpl ? splBack : null; splBack = null; guard(() => spliceOpen(hlSpl, { focus: id, back: B ? B.place : null, from: B ? B.from : null }), 'Splicing details not opened'); return; } // ((stage 29, item 71) back where the page was)
     if (hlFrom === 'find') { $('findQ').value = hlQ; renderFind(); openSheet('find'); }
     else { $('listSearch').value = hlQ; renderList(); openSheet('list'); }
   });
@@ -30105,7 +30101,7 @@
     const plan = opt.id ? L.find((p) => p.id === opt.id) : pin ? L.find((p) => p.pin === pin) : isCefProj(nm) ? L[0] : null;
     if (!plan && !pin && !isCefProj(nm)) return false; // an As-Plan's plan belongs to a site pin
     if (plan && plan.pin) cefSiteFollow(nm, plan); // ((beta 7.61, E) a site pin moved since the plan was saved: its sketch at the pin (as the editor puts it), the Drawing's flag gone
-    cefNow = { name: nm, id: plan ? plan.id : `cef${uid()}`, pin: plan ? plan.pin || '' : pin, tab: opt.tab || '', had: plan ? cefPhotoIds(plan) : [], taken: [], over: opt.app && typeof opt.app === 'object' ? { ...opt.app } : null }; // (over: a test's own details for the sheets)
+    cefNow = { name: nm, from: planFrom(opt), at: opt.at && typeof opt.at === 'object' ? opt.at : null, id: plan ? plan.id : `cef${uid()}`, pin: plan ? plan.pin || '' : pin, tab: opt.tab || '', had: plan ? cefPhotoIds(plan) : [], taken: [], over: opt.app && typeof opt.app === 'object' ? { ...opt.app } : null }; // (over: a test's own details for the sheets)
     LOG.info('cef.open', { isNew: !plan, addOn: !!cefNow.pin, view: !!cefLockText(nm) });
     openSheet('cefSheet');
     const f = $('cefFrame'); try { f.contentWindow.location.replace(new URL(CEF_PAGE, location.href).href); } catch (e) { f.src = CEF_PAGE; } // (replace: the phone's Back closes the plan, it does not go back inside the frame)
@@ -30159,7 +30155,7 @@
     const T = tmTeam(c.name), ck = T && T.accepted ? String(T.accepted.byName || T.accepted.by || '') : '';
     const foot = `EXPORTED BY ${[e.name, e.mobile, e.email, e.company].filter(Boolean).join(' - ').toUpperCase()} - G-eSAA ${VER_LABEL}`; // the line under the frame of every sheet
     let cabIds = []; try { await splBoqLoad(c.name); const N = cabNames(c.name); cabIds = (N && N.cef[c.id]) || []; } catch (x) { cabIds = []; } // ((beta 7.65, F-b) its cables as the splicing names them: [{ ae: the RUN's, ug: its UG cable's }], one per cable of the plan
-    return { sketch: plan ? JSON.stringify(plan.sk) : null, photos, logos: await cefLogos(), tab: c.tab || '',
+    return { sketch: plan ? JSON.stringify(plan.sk) : null, photos, logos: await cefLogos(), tab: c.tab || '', at: c.at || null, /* (beta 7.69: where the editor was, back from the splicing) */
       app: { job: job && cefJobCtx[job] ? job : '', by: u.name || '', checkedBy: ck, org: m.contractor || u.company || '', link, /* beta 7.6 / 2.45.8: Project details' Project Name (as the plan's PROJECT_TYPE) wins over the plan's own text; (beta 7.21, CEF site details) until the CEF has a project name of its own; the project's serial number is no longer given: the CEF's Serial / reference is its own */ footer: foot, ver: `${APP_NAME} ${VER_LABEL}`, mloopLen: mloopLen(), /* beta 7.2 / 2.45.3: the pole loop length (15 m unless the admin set another): the loop at a closure on a pole of the CEF plan */ focPct: allowPct(), /* 2.45.1 / beta 6.9: the span length allowance (Plan style › Cables) on its UG cable */ lock: !!pinRec, fix: site0, viewOnly: cefLockText(c.name),
         proj: own ? {} : (({ site, pla, serial }) => ({ name: site, pla, ser: serial }))(siteDetailsOf(c.name)), /* (beta 7.40, CEF site label) Project details' Site name, PLA ID and Serial Number, for the CEF's site label only (its cover and title block print the CEF's own details); ((stage 36, item 129) none for a site with a SITE NAME / ID of its own: they are the project's site's) */
         gps: 'geolocation' in navigator, canLogo: cefCanLogo(), logoNote: cefLogoNote(), guide: S.cefGuide !== false, sign: cefSign(), dxf: cefDxfSet(), cabIds: cabIds.map((x) => ({ ae: (x && x.ae) || '', ug: (x && x.ug) || '' })), ...(c.over || {}) } }; // (beta 4.2: sign, the names on the sheet; beta 4.3: dxf, the choices of the DXF)
@@ -30401,14 +30397,17 @@
     const f = $('cefFrame'), c = cefNow;
     try { if (f.contentWindow && f.contentWindow.CEF) f.contentWindow.CEF.flush(); } catch (e) { /* closed already */ }
     cefNow = null;
-    try { f.contentWindow.location.replace('about:blank'); } catch (e) { f.removeAttribute('src'); }
+    // ((beta 7.69, navigation 3) a new, empty frame in its place, as the splicing's: the old one is sent back by the history while the next page opens (a tab, a link), and an entry was lost: the next Back closed two screens)
+    { const nf = document.createElement('iframe'); nf.id = 'cefFrame'; nf.title = f.title || 'CEF plan'; for (const a of f.attributes) if (!['id', 'title', 'src'].includes(a.name)) nf.setAttribute(a.name, a.value); try { f.contentWindow.location.replace('about:blank'); } catch (e) { /* closed already */ } f.replaceWith(nf); }
     if (cefShot) { const w = cefShot; cefShot = null; w.res(null); }
     if (c) { const now = new Set(cefPids(c.name)); cefSweep([...c.had, ...c.taken].filter((x) => !now.has(x)), '').catch(() => {}); }
     renderPoles(); if (!$('projects').hidden) renderProjects();
     if (cefHooks.drawSync) cefHooks.drawSync(); // beta 4.3: back on the Drawing: the site's button says Open now
+    planClosed(c);
   }
   window.__cefHost = { init: (job) => cefInit(job), jobDone: (job, r) => { const c = cefJobCtx[job]; if (c) c.done(r); }, addPicture: (f) => cefAddPicture(f), save: (s) => cefSave(s), takePhoto: () => cefTakePhoto(), zip: (files) => cefZip(files), deliver: (n, d, k) => cefDeliver(n, d, k),
-    close: () => { if (stack[stack.length - 1] === 'cefSheet') closeSheet(); }, exporter: () => exporterInfo(), gps: () => cefGps(), logo: (how) => cefLogo(how),
+    close: () => { if (stack[stack.length - 1] === 'cefSheet') { if (cefNow) cefNow.done = true; closeSheet(); } }, exporter: () => exporterInfo(), gps: () => cefGps(), logo: (how) => cefLogo(how),
+    nav: (cb) => planNav(cefNow, cb), goTab: (t, at) => guard(() => planGo(String(t || ''), at), 'Not opened'), toSplice: (o) => guard(() => cefToSplice(o && typeof o === 'object' ? o : {}), 'Splicing details not opened'), // (beta 7.69, navigation 3)
     mapPicture: (o) => cefMapPicture(o), setSign: (g) => cefSetSign(g), // beta 4.2
     photoDims: (ids) => cefPhotoDims(ids), // beta 4.3
     cefTpl: (job) => cefTplOf(job), dxfLib: () => cefDxfLib(), cefPdf: (text, o) => cefTplPdf(text, o), // (beta 7.15, CEF template)
@@ -30498,7 +30497,7 @@
     rows.forEach((r) => {
       const d = document.createElement('div'); d.className = 'cefrow'; const s = document.createElement('span'); s.textContent = r.t;
       const b = document.createElement('button'); b.type = 'button'; b.className = `btn small${r.primary ? ' primary' : ''}`; b.textContent = r.b; if (r.spl) { d.dataset.spl = r.spl; b.dataset.spl = 'open'; } else b.dataset.cef = 'open';
-      b.addEventListener('click', () => guard(async () => { await closeAll(); await r.go(); }, r.spl ? 'Splicing details not opened' : 'CEF plan not opened'));
+      b.addEventListener('click', () => guard(() => r.go(), r.spl ? 'Splicing details not opened' : 'CEF plan not opened'));
       d.append(s, b);
       if (r.del) { const x = document.createElement('button'); x.type = 'button'; x.className = 'btn small'; x.textContent = 'Delete'; x.dataset.cef = 'del'; x.addEventListener('click', () => guard(() => cefDelete(name, r.del), 'CEF plan not deleted')); d.appendChild(x); }
       box.appendChild(d);
@@ -31093,7 +31092,7 @@
     await cloGate('splice'); // ((beta 7.59) Automatic closures: asked first (Not now goes on)
     await cefOdfSync(nm).catch((e) => LOG.warn('cef.odf.sync', errInfo(e))); // ((beta 7.61, D) each site's ODF record as its CEF plan has it
     if (stack.includes('spliceSheet') || stack.includes('cefSheet') || splNow) return false;
-    splNow = { name: nm, focus: String(opt.focus || ''), back: opt.back && typeof opt.back === 'object' ? opt.back : null, wrote: false, had: splPids(nm), taken: [] }; splBack = null; try { splBackSync(); } catch (e) { /* the Drawing not there */ } // ((stage 29, item 71) where the page was: given back (opt.back) or let go) // ((stage 28) the photos it had and those added: swept at the close when nothing uses them)
+    splNow = { name: nm, from: planFrom(opt), focus: String(opt.focus || ''), back: opt.back && typeof opt.back === 'object' ? opt.back : null, wrote: false, had: splPids(nm), taken: [] }; splBack = null; try { splBackSync(); } catch (e) { /* the Drawing not there */ } // ((stage 29, item 71) where the page was: given back (opt.back) or let go) // ((stage 28) the photos it had and those added: swept at the close when nothing uses them)
     LOG.info('splice.open', { view: !!cefLockText(nm), focus: !!opt.focus });
     openSheet('spliceSheet');
     const f = $('spliceFrame'); try { f.contentWindow.location.replace(new URL(SPL_PAGE, location.href).href); } catch (e) { f.src = SPL_PAGE; } // (replace: the phone's Back closes the page, it does not go back inside the frame)
@@ -31117,7 +31116,7 @@
     const cefPut = await cefRiserSync(c.name).catch((e) => { LOG.warn('cef.clo.sync', errInfo(e)); return []; }); if (splNow !== c) return null; // ((beta 7.61, E) the riser closures saved on their pole records: the page's Undo takes one back off
     const pd = spliceData(c.name), cefNote = cefOwnPoleText(c.name, pd);
     const fp = pmeta(c.name).fromPlan, fromPlan = fp && fp.A && typeof fp.A === 'object' && svPurpose(c.name) === 'As-built' ? { name: String(fp.name || ''), A: fp.A, names: fp.names || {} } : null; // ((beta 7.61, H) the As-Plan's answers it started from
-    return { project: pd, cefDown, cefPut, cefNote, cefSwap: cefSwapText(c.name), fromPlan, saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, back: c.back, ver: `${APP_NAME} ${VER_LABEL}`, logo,
+    return { project: pd, cefDown, cefPut, cefNote, cefSwap: cefSwapText(c.name), fromPlan, saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, back: c.back, cefPins: planPins(c.name), /* (beta 7.69: its sites with a CEF plan to open) */ ver: `${APP_NAME} ${VER_LABEL}`, logo,
       saved2: s2 ? { v: 2, A: s2.A, D: s2.D, E: s2.E, title: s2.title, set: s2.set, at: s2.at } : null }; // (stage 26: the v2 work first; saved (v1) kept for the page to upgrade a v1 project once)
   }
   /** (stage 26) The redesigned page's save: { v: 2, A, D, E, title, set } to meta.splice2 (meta.splice, v1, left as it is: an older phone keeps
@@ -31389,6 +31388,7 @@
     renderPoles(); if (!$('projects').hidden) renderProjects();
     if (c && c.wrote && stack.includes('drawing') && drw && drw.project === S.project) openDrawing(true, drw.view ? { ...drw.view } : null); // the records changed: drawn anew, where it was
     else { if (cefHooks.drawSync) cefHooks.drawSync(); splDrawSync(); }
+    planClosed(c);
   }
   /** Show on the map (a map pin on the page's cards and warnings): the page closes (its answers saved) and the map shows that record,
       centred and ringed as a pick in Records is, so the user can fix it there (add the site, move the pin). false: no such record or position. */
@@ -31397,7 +31397,7 @@
     const p = points.find((x) => String(x.id) === id && x.project === c.name);
     if (!p || !Number.isFinite(+p.lat) || !Number.isFinite(+p.lon)) return false;
     LOG.info('splice.map', { el: elemOf(p) });
-    splBack = { name: c.name, place: splPlace(place) }; // (stage 29, item 71) where the page was, for ‹ Back to splicing
+    splBack = { name: c.name, place: splPlace(place), from: planRun(c) }; c.go = true; // (stage 29, item 71) where the page was, for ‹ Back to splicing ((beta 7.69) and what its own back goes to, when that is a CEF plan)
     await closeAll(); hlId = p.id; hlFrom = 'splice'; hlQ = ''; hlSpl = c.name; hlDraw();
     map.setView([+p.lat, +p.lon], Math.max(map.getZoom(), 19)); mapPulse(+p.lat, +p.lon); // ((stage 40, item 156) it pulses)
     return true;
@@ -31416,7 +31416,7 @@
      given back to it by "‹ Back to splicing" (on the map: the found record's chip; on the Drawing: a button over it) */
   let splBack = null;
   const splPlace = (o) => { try { const t = JSON.stringify(o); return o && typeof o === 'object' && t.length < 200000 ? JSON.parse(t) : null; } catch (e) { return null; } };
-  function splBackGo() { const b = splBack; if (!b) return; splBack = null; splBackSync(); guard(() => spliceOpen(b.name, { back: b.place }), 'Splicing details not opened'); }
+  function splBackGo() { const b = splBack; if (!b) return; splBack = null; splBackSync(); guard(() => spliceOpen(b.name, { back: b.place, from: b.from }), 'Splicing details not opened'); }
   function splBackSync() {
     const w = $('drawWrap'); if (!w) return; let b = $('drawSplBack');
     const on = !!splBack && !!drw && drw.project === splBack.name && stack[stack.length - 1] === 'drawing';
@@ -31430,7 +31430,7 @@
     const c = splNow; if (!c || c.name !== S.project) return false;
     const p = points.find((x) => String(x.id) === id && x.project === c.name); if (!p) return false;
     LOG.info('splice.drawing', { el: elemOf(p) });
-    splBack = { name: c.name, place: splPlace(place) };
+    splBack = { name: c.name, place: splPlace(place), from: planRun(c) }; c.go = true;
     await closeAll(); openDrawing();
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const it = drw && drw.items.find((x) => String(x.p.id) === id); if (!it) { splBackSync(); return false; }
@@ -31485,7 +31485,8 @@
     planEdit: (id, v) => splicePlanEdit(String(id || ''), v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : {}), // (stage 38, items 146 and 147)
     cefSwapOk: () => { const n = splNow && splNow.name; if (!n || !pmeta(n).cefSwap) return false; const { cefSwap, ...m } = pmeta(n); S.meta[n] = m; persist(); LOG.info('cef.swap.ok', { n: (cefSwap.sites || []).length }); return true; }, // ((beta 7.61, G) the sites checked after CEF plans were taken alone
     cloNeed: () => (splNow && splNow.name === S.project ? cloForPage() : null), cloAdd: (id, v) => cloFromPage(v && typeof v === 'object' ? v : {}), // ((beta 7.59) Automatic closures: the button, Add them, its Undo and Redo
-    deliver: (n, d, k) => spliceDeliver(n, d, k), close: () => { if (stack[stack.length - 1] === 'spliceSheet') closeSheet(); }, exporter: () => exporterInfo(),
+    deliver: (n, d, k) => spliceDeliver(n, d, k), close: () => { if (stack[stack.length - 1] === 'spliceSheet') { if (splNow) splNow.done = true; closeSheet(); } }, exporter: () => exporterInfo(),
+    nav: (cb) => planNav(splNow, cb), goTab: (t, at) => guard(() => planGo(String(t || ''), at), 'Not opened'), toCef: (id, at) => guard(() => spliceToCef(String(id || ''), at), 'CEF plan not opened'), // (beta 7.69, navigation 3)
     showOnMap: (id, place) => spliceShowOnMap(String(id || ''), place), showOnDrawing: (id, place) => spliceShowOnDrawing(String(id || ''), place), addPhoto: (f) => splAddPhoto(f), photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
   /* (stage 28, item 68) Photos on an element of the splicing (a closure, an ODF, a dummy NAP, a bypass, a cable): kept in the photo store
      as the Drawing's photo notes are (splp…); meta.splice2.A.photos holds only references: { 'pt:<id>' | 'cab:<fid>': [{ id, at, w, h }] }.
@@ -31534,6 +31535,83 @@
   splHooks.closed = spliceClosed; splHooks.take = spliceTake; splHooks.changed = spliceChanged;
   splHooks.inFile = (fm) => { const a = spliceClean(fm && fm.splice), b = spliceClean2(fm && fm.splice2); return (a && a.A && a.A.started) || (b && b.A && b.A.started) ? 1 : 0; }; // ((beta 7.57, no merge) a file's project has splicing details started (said before it is opened))
 
+  /* (beta 7.69, navigation 3) The owner: the Drawing, the CEF plan and the splicing details were three rooms with no doors between them, and their Done
+     said "back to the Drawing" wherever they were opened from. The CEF plan's and the splicing's pages now have the Drawing's tabs (planNav: Plan, CEF
+     plan, Splicing, each with its dot, the page's own marked) and a back button that says where it goes.
+     Where a page was opened from: { k, label, run }: the screen under it (planFrom, by its sheet: closing the page shows it), or, given by who opens
+     it (o.from), a page of its own that run() opens again once this one is closed (the item left there with it: the CEF plan's closure, the
+     splicing's ODF). A new way in (the cable route's "‹ Route") gives its own { k, label, run }, or its sheet's name here.
+     A tab: the page closes as its back button closes it (its work saved), then the other opens over the same screen, where it was left (planAt). */
+  const PLAN_SHEETS = { drawing: 'Drawing', export: 'Export', projects: 'Projects', list: 'Records', editor: 'Record' };
+  let planOwnBack = false, planBusy = false, planAt = null; // (planAt: { name, cef, spl }: where each page was left by a tab, until one of them is closed by its back)
+  function planFrom(o) { if (o && o.from && o.from.run) return o.from; const t = stack[stack.length - 1]; return { k: t || 'map', label: t ? PLAN_SHEETS[t] || 'Back' : 'Map' }; }
+  /** What the page's back goes to when that is a page of its own (null: the screen under it). */
+  const planRun = (c) => (c && c.from && c.from.run ? c.from : null);
+  /** The page on top closed, its history step done with, before another opens. */
+  const planShut = async () => { await closeSheet(); await new Promise((r) => setTimeout(r, 0)); };
+  /** A plan's page closed (cefClosed, spliceClosed): by its back button or the phone's Back, it goes back to the page it was opened from. */
+  function planClosed(c) {
+    if (!c || c.go) return; planAt = null; const f = planRun(c); if (!f || !(c.done || planOwnBack)) return;
+    setTimeout(() => guard(f.run, 'Not opened'), 0);
+  }
+  /** What a plan's page shows in its header: { cur, from, tabs: [{ t, label, st, say }] or null (a CEF-Plan task: none) }. cb: again, once the splicing's state is worked out. */
+  function planNav(c, cb) {
+    if (!c) return null; const name = c.name, cur = c === cefNow ? 'cef' : 'splice', from = { k: c.from.k, label: c.from.label }, make = (P) => ({ cur, from, tabs: planTabsOn(name) ? [{ t: 'plan', label: 'Plan', st: '', say: '' }, { t: 'cef', label: 'CEF plan', ...P.cef }, { t: 'splice', label: 'Splicing', ...P.spl }] : null });
+    const P = planState(name); if (P.spl.wait && planTabsOn(name) && typeof cb === 'function') splReady(name).then((r) => { if (c === cefNow || c === splNow) cb(make({ ...planState(name), spl: splSay(r) })); }).catch((e) => LOG.warn('splice.state', errInfo(e)));
+    return make(P);
+  }
+  /** The site whose CEF plan the CEF plan tab opens: the one it was left at, else the task's only site, else asked. '' : none (said). */
+  async function planSite(name) {
+    if (planAt && planAt.name === name && planAt.cefPin && points.some((p) => String(p.id) === planAt.cefPin && p.project === name)) return planAt.cefPin;
+    const L = cefOnFor(name) ? points.filter((p) => p.project === name && elemOf(p) === 'Site') : [];
+    if (!L.length) { toast('No CEF plan yet: a CEF plan is made on a site pin. Add the site to the plan first.', 5000); return ''; }
+    if (L.length === 1) return String(L[0].id);
+    const made = new Set(cefPlans(name).map((x) => String(x.pin)));
+    return String((await ask('Which CEF plan?', 'One for each tower site of this task.', [...L.map((p) => ({ label: `${siteNameOf(name, p) || p.poleId || 'Tower site'} · ${made.has(String(p.id)) ? 'open' : 'not made yet'}`, value: String(p.id) })), { label: 'Cancel', value: '' }])) || '');
+  }
+  const splCan = (name) => { if (!permGate('plan', 'splice')) return false; if (splCables(name)) return true; toast('Draw the cables first (Route → Cables): the splicing details follow them', 5000); return false; };
+  async function planGo(t, at) {
+    const sh = stack[stack.length - 1], c = sh === 'cefSheet' ? cefNow : sh === 'spliceSheet' ? splNow : null; if (!c || planBusy || !planTabsOn(c.name) || (t === 'cef') === (c === cefNow) && t !== 'plan') return false;
+    const name = c.name; planBusy = true;
+    try {
+      if (t === 'splice' && !splCan(name)) return false;
+      let pin = ''; if (t === 'cef') { pin = await planSite(name); if (!pin || !permGate('cef', 'open') || (c !== splNow)) return false; }
+      LOG.info('plan.tab', { tab: t, from: sh }); c.go = true; const A = planAt && planAt.name === name ? planAt : { name };
+      if (c === cefNow) { A.cefPin = String(c.pin || ''); A.cef = splPlace(at); } else A.spl = splPlace(at);
+      await planShut(); planAt = t === 'plan' ? null : A;
+      if (t === 'cef') return await cefOpen(name, { pin, at: A.cefPin === pin ? A.cef : null });
+      if (t === 'splice') return await spliceOpen(name, { back: A.spl || null });
+      if (stack.includes('drawing')) { while (stack.length && stack[stack.length - 1] !== 'drawing' && !$(stack[stack.length - 1]).classList.contains('side')) await closeSheet(); return true; }
+      if (stack.includes('export')) await closeAll(); // (Export is opened from the Drawing too: never twice)
+      $('drawBtn').click(); return true;
+    } finally { planBusy = false; }
+  }
+  /** The CEF plan's riser closure › Open in splicing: the splicing on that closure (o.pole: its riser pole on the plan, o.el: a closure drawn there); its back comes to the CEF plan, where it was (o.at). */
+  async function cefToSplice(o) {
+    const c = cefNow; if (!c || stack[stack.length - 1] !== 'cefSheet' || !planTabsOn(c.name) || !splCan(c.name)) return false;
+    const { name, id, pin } = c, up = planRun(c), at = splPlace(o.at); LOG.info('plan.link', { to: 'splice' }); c.go = true; await planShut(); await splCefNeed(name);
+    let focus = pin; try { const d = spliceData(name), q = (d.cef || []).find((x) => x.plan === id), of = (cid) => { const r = d.records.find((x) => x.id === cid); return (r && r.cef) || {}; };
+      if (q) focus = q.clos.find((cid) => (o.el ? of(cid).el === String(o.el) : !!o.pole && of(cid).rp === String(o.pole))) || q.clos[0] || pin; } catch (e) { LOG.warn('plan.link', errInfo(e)); }
+    const from = { k: 'cef', label: 'CEF plan', run: () => cefOpen(name, { id, pin, at, from: up }) };
+    const ok = await spliceOpen(name, { focus, from }); if (!ok) await from.run(); return ok;
+  }
+  /** The sites of the splicing whose CEF plan can be opened from there: { a site's or its ODF's id on the page: { pin, made } }. */
+  function planPins(name) {
+    const o = {}; if (!cefOnFor(name)) return o; const L = cefPlans(name), all = points.filter((p) => p.project === name), sites = all.filter((p) => elemOf(p) === 'Site' && p.siteKind !== 'OLT'), lock = !!cefLockText(name);
+    const add = (id, s) => { const pl = L.find((x) => x.pin === s.id); if (pl || (!lock && s.status !== 'Existing')) o[String(id)] = { pin: String(s.id), made: !!pl }; if (pl) o[`cefodf-${String(pl.id).replace(/[^A-Za-z0-9_-]+/g, '').slice(0, 40)}`] = { pin: String(s.id), made: true }; };
+    sites.forEach((s) => add(s.id, s));
+    all.filter((p) => elemOf(p) === 'ODF').forEach((p) => { let b = null, bd = 45; sites.forEach((s) => { const d = haversine(p, s); if (d <= bd) { bd = d; b = s; } }); if (b) add(p.id, b); });
+    return o;
+  }
+  /** A site's ODF in the splicing › Open its CEF plan: its back comes to the splicing, where it was (at). */
+  async function spliceToCef(id, at) {
+    const c = splNow; if (!c || stack[stack.length - 1] !== 'spliceSheet' || !permGate('cef', 'open')) return false;
+    const name = c.name, P = planPins(name)[id]; if (!P) return false;
+    const up = planRun(c), place = splPlace(at); LOG.info('plan.link', { to: 'cef' }); c.go = true; await planShut();
+    const from = { k: 'splice', label: 'Splicing', run: () => spliceOpen(name, { back: place, focus: id, from: up }) };
+    const ok = await cefOpen(name, { pin: P.pin, from }); if (!ok) await from.run(); return ok;
+  }
+
   /* On the Drawing: the two plans made from it, side by side at the top of the round buttons, each with its name: CEF plan (As-Plan) and
      Splicing details (As-Plan and As-Built). A site, ODF, closure or dummy NAP tapped on the drawing offers Splicing details › in its line. */
   const splDrawOn = () => !!drw && !!drw.project && !isAcc(drw.project) && BOQ_PURPOSES.includes(svPurpose(drw.project));
@@ -31541,7 +31619,7 @@
     return (el === 'Site' && p.siteKind !== 'OLT') || el === 'ODF' || el === 'Closure' || (el === 'NAP' && dn(b.napType)) || (['Pole', 'Handhole', 'Manhole', 'Service box'].includes(el) && !!(p.closure || p.closureId))
       || (el === 'Pole' && (((p.nap || p.napId) && dn(b.napType)) || ((p.nap2 || p.nap2Id) && dn(b.nap2Type)))); };
   function splDrawSync() {
-    const btn = $('drawSpl'); if (!btn) return; const on = splDrawOn(); btn.hidden = !on; const old = $('drawSplGo'); if (old) old.remove();
+    pfTabs(); const btn = $('drawSpl'); if (!btn) return; const on = splDrawOn(); btn.hidden = !on; const old = $('drawSplGo'); if (old) old.remove();
     if (on) splDots();
     if (!on || drw.sel == null || $('drawInfo').hidden) return;
     const it = drw.items.find((x) => String(x.p.id) === String(drw.sel)); if (!it || !splPin(it)) return;
@@ -31577,15 +31655,21 @@
     r.small ? (r.small === 1 ? 'a size is too small' : `${r.small} sizes are too small`) : '', r.short ? `not enough free fibers on ${r.short === 1 ? 'a leg' : `${r.short} legs`}` : '',
     r.issues ? (r.issues === 1 ? 'one thing to fix' : `${r.issues} things to fix`) : ''].filter(Boolean).join(', ');
   let splDotTok = 0;
-  /** The dots on the Drawing's CEF plan and Splicing details buttons: green made, amber still to make (or to finish); said in their names. */
+  /** The state of a task's two plans, as their dots show it: { cef, spl }, each { st: 'ok' made or ready, 'miss' not made yet or not finished, '' nothing
+      to say; say: in words }; spl.wait: its engine has still to work it out (splReady). */
+  function planState(name) {
+    const M = plansMissing(name), n = cefPlans(name).length, r = M.cab && !M.spl ? splReadyKept(name) : null;
+    return { cef: { st: M.cef.length ? 'miss' : n ? 'ok' : '', say: M.cef.length ? `${M.cef.length} not made yet` : n ? 'made' : '' },
+      spl: !M.cab ? { st: '', say: '' } : M.spl ? { st: 'miss', say: 'not made yet' } : r ? splSay(r) : { st: '', say: '', wait: true } };
+  }
+  const splSay = (r) => (r.st === 'ok' ? { st: 'ok', say: 'made' } : { st: 'miss', say: `not finished: ${splTodo(r)}` });
+  /** The dots on the Drawing's CEF plan and Splicing details buttons and tabs: green made, amber still to make (or to finish); said in their names. */
   function splDots() {
-    if (!drw || !drw.project) return; const name = drw.project, M = plansMissing(name);
-    const set = (id, st, base, w) => { const b = $(id); if (!b) return; const d = b.querySelector('.pdot'); if (d) d.className = `pdot${st ? ` ${st}` : ''}`; const t = `${base}${w ? `: ${w}` : ''}`; b.setAttribute('aria-label', t); b.title = t; };
-    set('drawCef', M.cef.length ? 'miss' : cefPlans(name).length ? 'ok' : '', 'CEF plans of the tower sites', M.cef.length ? `${M.cef.length} not made yet` : cefPlans(name).length ? 'made' : '');
-    if (!M.cab) { set('drawSpl', '', 'Splicing details', ''); return; }
-    if (M.spl) { set('drawSpl', 'miss', 'Splicing details', 'not made yet'); return; }
-    const tok = ++splDotTok;
-    splReady(name).then((r) => { if (tok !== splDotTok || !drw || drw.project !== name) return; set('drawSpl', r.st === 'ok' ? 'ok' : 'miss', 'Splicing details', r.st === 'ok' ? 'made' : `not finished: ${splTodo(r)}`); },
+    if (!drw || !drw.project) return; const name = drw.project, P = planState(name), tab = (t) => $('drwTabs').querySelector(`[data-tab="${t}"]`);
+    const set = (L, x) => L.forEach(([b, base]) => { if (!b) return; const d = b.querySelector('.pdot'); if (d) d.className = `pdot${x.st ? ` ${x.st}` : ''}`; const t = `${base}${x.say ? `: ${x.say}` : ''}`; b.setAttribute('aria-label', t); b.title = t; });
+    set([[$('drawCef'), 'CEF plans of the tower sites'], [tab('cef'), 'CEF plan']], P.cef);
+    const spl = [[$('drawSpl'), 'Splicing details'], [tab('splice'), 'Splicing']], tok = ++splDotTok; if (!P.spl.wait) { set(spl, P.spl); return; }
+    splReady(name).then((r) => { if (tok !== splDotTok || !drw || drw.project !== name) return; set(spl, splSay(r)); },
       (e) => { LOG.warn('splice.state', errInfo(e)); });
   }
   $('drawSpl').addEventListener('click', () => {
@@ -31634,9 +31718,9 @@
   splHooks.steps = (name) => {
     const out = [], L = cefPlans(name), up1 = (t) => `${t[0].toUpperCase()}${t.slice(1)}`;
     if (permOk('cef') && cefOnFor(name)) cefNewSites(name).forEach((p) => { const pl = L.find((x) => x.pin === p.id), nm = String(siteNameOf(name, p) || recName(p) || 'the tower site').split(' / ')[0];
-      out.push({ t: `CEF plan · ${nm}`, s: pl ? `Made · saved ${fmtTime(pl.at)}` : 'Not made yet: how the cable enters this site.', done: !!pl, go: `cef:${p.id}`, label: pl ? 'Open' : 'Start', ico: 'i-cef', later: true, run: () => closeAll().then(() => cefHooks.open(name, { pin: p.id })) }); });
+      out.push({ t: `CEF plan · ${nm}`, s: pl ? `Made · saved ${fmtTime(pl.at)}` : 'Not made yet: how the cable enters this site.', done: !!pl, go: `cef:${p.id}`, label: pl ? 'Open' : 'Start', ico: 'i-cef', later: true, run: () => cefHooks.open(name, { pin: p.id }) }); });
     const q = permOk('plan') ? splStepOf(name) : null;
-    if (q) out.push({ t: 'Splicing details', s: q.st === 'none' ? 'Not made yet: every fiber, splice and port on the cables.' : `${up1(q.say)}${/[.…]$/.test(q.say) ? '' : '.'}`, done: q.st === 'ok', go: 'splice', label: q.st === 'none' ? 'Start' : 'Open', ico: 'i-splice', later: true, check: q.st === 'wait', run: () => closeAll().then(() => splGo(name)) });
+    if (q) out.push({ t: 'Splicing details', s: q.st === 'none' ? 'Not made yet: every fiber, splice and port on the cables.' : `${up1(q.say)}${/[.…]$/.test(q.say) ? '' : '.'}`, done: q.st === 'ok', go: 'splice', label: q.st === 'none' ? 'Start' : 'Open', ico: 'i-splice', later: true, check: q.st === 'wait', run: () => splGo(name) }); // ((beta 7.69, navigation 3) over the screen it is on: its back goes there)
     return out;
   };
   /** Projects: the splicing details' row beside the CEF plans' (cefHooks.projects), only where the step is. */

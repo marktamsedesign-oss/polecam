@@ -77,9 +77,9 @@ test('a phone: the pencil opens that task\'s Drawing with its tabs; back keeps i
     s = await state(page); assert.deepEqual([s.project, s.drawing], [N.plan, false]);
     assert.deepEqual(await shown(page), [N.built], 'the ticks as they were');
     assert.equal(await page.evaluate(() => document.getElementById('drwTabs').hidden), true, 'the tabs go with the Drawing');
-    // the Drawing from its own button: no tabs
+    // the Drawing from its own button: the same tabs (changed on purpose in Beta 7.69 / 2.45.70, the owner's navigation list, gap 3: until then none; see plan-tabs-on-every-drawing.spec.cjs)
     await page.evaluate(() => document.getElementById('drawBtn').click()); await until(page, () => !document.getElementById('drawing').hidden, null, 20);
-    assert.equal(await tabs(page), null, 'the Drawing button: as before, no tabs'); await A.closeAll(page);
+    assert.deepEqual(await tabs(page), ['Plan*', 'CEF plan', 'Splicing'], 'the Drawing button: the tabs too'); await A.closeAll(page);
     // the ⋯: Open CEF plan and Open splicing open those of that task (another task open first, so this one has its row)
     await A.openProject(page, OTHER);
     await openProjects(page);

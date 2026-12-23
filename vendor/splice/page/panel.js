@@ -89,7 +89,7 @@
       (fq ? '<button type="button" class="next" data-p="next" title="' + esc(fq.title + (fq.sub ? ' · ' + fq.sub : '')) + '"><span>' + esc(fq.title) + '</span><span aria-hidden="true">›</span></button>' : '') + '</div>';
     if (op) { var L = k.bad.concat(k.todo).concat(soft); h += '<div class="misslist" id="missList">' + (L.length ? more('items', L, itemHtml) : '<div class="msg ok"><b>Everything is answered.</b> See the A3 sheets, or export.</div>') +
       (k.done.length ? C.fold('h.done', 'What the project already says', k.done.length + ' answered', k.done.map(itemHtml).join(''), false) : '') + '</div>'; }
-    el.innerHTML = h;
+    el.innerHTML = h; if (window.UI && window.UI.navOwn) window.UI.navOwn(n);
   }
   function goNext() { var nx = firstQ() || nextOf(); if (!nx) { window.UI.openSheets(); return; } openPanel(nx.go, { from: 'next' }); }
 
@@ -359,7 +359,12 @@
   function elPage(at, h) {
     var m = /^<div class="ptop"><button[^>]*>[^<]*<\/button><h3>([\s\S]*?)<\/h3><\/div>(?:<p class="lead">([\s\S]*?)<\/p>)?/.exec(h); if (!m) return h;
     var id = at.slice(4), phk = window.UIph ? window.UIph.keyOfAt(at) : '', phn = phk ? window.UIph.list(phk).length : 0;
-    return elHead(at, m[1], m[2] || '', phk, phn) + (phk && (phn || ST.phOpen === at) ? PH(at) : '') + detCard(id, fieldsOf(id)) + h.slice(m[0].length);
+    return elHead(at, m[1], m[2] || '', phk, phn) + cefLink(id) + (phk && (phn || ST.phOpen === at) ? PH(at) : '') + detCard(id, fieldsOf(id)) + h.slice(m[0].length);
+  }
+  /* (beta 7.69, navigation 3) a site's ODF: the CEF plan it comes from, opened from here (its back comes to this ODF) */
+  function cefLink(id) {
+    var q = (ST.cefPins || {})[id]; if (!q || C.ptType(id) !== 'site' || !C.HOST || typeof C.HOST.toCef !== 'function') return '';
+    return '<div class="btnrow ceflink"><button type="button" class="btn sm" data-cefgo="' + esc(id) + '" title="' + (q.made ? 'Its CEF plan: how the cable enters the site' : 'No CEF plan yet: make it') + ' (your work here is kept, back comes to this ODF)">' + (q.made ? 'Open its CEF plan ›' : 'Add its CEF plan ›') + '</button></div>';
   }
   function elHead(at, title, sub, phk, phn) {
     var id = at.slice(4), ex = C.ptSt(id) === 'existing', f = window.UIenc.recField(id), t0 = C.ptType(id), rec = t0 === 'closure' || t0 === 'dnap' ? C.showRec(id) || (f && f.rec) : (f && f.rec) || C.showRec(id), ro = !!ST.viewOnly /* ((stage 40, item 156) a closure or dummy NAP: its pin, else its own record; an ODF: its record) */, byp = window.UIbyp && window.UIbyp.isByp(id);

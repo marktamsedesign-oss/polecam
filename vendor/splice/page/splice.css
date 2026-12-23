@@ -477,6 +477,14 @@ small.mut{color:var(--muted);align-self:center}
 /* ---------- the app's page (beta 7.33): Done, the project's stage, view only, opened without the app ---------- */
 .app[hidden]{display:none}
 .hbtn.done{font-weight:800;background:rgba(255,255,255,.14)}
+/* (beta 7.69, navigation 3) the way back says where it goes ("‹ Drawing"), and the task's three plans, the page's own marked: the Drawing's tabs, their dots */
+.hdr .ptabs{display:flex;gap:2px;flex:0 1 auto;min-width:0;padding:2px;border-radius:10px;background:rgba(255,255,255,.14)}.hdr .ptabs[hidden]{display:none}
+.ptabs button{flex:0 1 auto;min-width:0;min-height:40px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--navy-ink);font:inherit;font-weight:700;font-size:calc(13px * var(--fs));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}.ptabs button[aria-selected=true]{background:#fff;color:#1f3a68}
+.ptabs button{display:inline-flex;align-items:center;justify-content:center}.ptabs button>span{min-width:0;overflow:hidden;text-overflow:ellipsis}.ptabs .pdot{display:none;flex:none;width:9px;height:9px;margin:0 1px 0 5px;border-radius:50%;box-shadow:0 0 0 1.5px rgba(255,255,255,.9)}.ptabs .pdot.ok{display:block;background:#2b8a3e}.ptabs .pdot.miss{display:block;background:#e67700}
+.hbtn.done{min-height:44px;min-width:44px;gap:5px}.hbtn.done .chv{font-size:1.35em;line-height:1;margin-top:-.12em}
+@media (max-width:899px){.hbtn.done .lbl{display:inline}.hbtn.done{padding:0 9px}.hdr .ptabs button{padding:0 8px;font-size:calc(12.5px * var(--fs))}}
+@media (max-width:699px){.hdr.nav .ttl{display:none}.hdr.nav .ptabs{margin-right:auto}}
+@media (max-width:439px){.hdr.nav .stbadge{display:none}} /* (its stage is said over the drawing: "Single line · As-Plan") */
 .stbadge{flex:none;padding:4px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.35);font:800 calc(11px * var(--fs))/1.2 var(--sans);letter-spacing:.04em;white-space:nowrap}
 .stbadge[data-stage="built"]{background:#2b8a3e;border-color:#2b8a3e;color:#fff}
 .vonly{flex:none;background:#fff4e5;color:#7a4300;padding:8px 14px;font-size:calc(13px * var(--fs));line-height:1.4;border-bottom:1px solid #f3d9b1}
