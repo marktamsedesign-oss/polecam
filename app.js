@@ -1105,13 +1105,13 @@
   $('pvImg').addEventListener('click', (e) => {
     e.stopPropagation();
     if ($('photoView').classList.contains('reading')) return; // a tap reads the ID there (v2.17)
-    const now = Date.now(); if (now - pvSwipeAt < 300 || now - pvAt < 350 || now - pvTapAt < 350) return; // ((beta 7.65) a swipe to the next photo is not a tap to zoom; (beta 7.70) nor the double-click that opened it, nor the second tap of a double-tap)
-    pvTapAt = now; if (pvZ > 1) pvZoom(1, e.clientX, e.clientY); else pvZoom(PVZ.tap, e.clientX, e.clientY, true);
+    const now = Date.now(); if (now - pvSwipeAt < 300 || now - pvAt < 350 || (now - pvTapAt.t < 350 && Math.hypot(e.clientX - pvTapAt.x, e.clientY - pvTapAt.y) < 16)) return; // ((beta 7.65) a swipe to the next photo is not a tap to zoom; (beta 7.70) nor the double-click that opened it, nor the second tap of a double-tap)
+    pvTapAt = { t: now, x: e.clientX, y: e.clientY }; if (pvZ > 1) pvZoom(1, e.clientX, e.clientY); else pvZoom(PVZ.tap, e.clientX, e.clientY, true);
   });
   /* ================= the photo zoomed as far as wanted (beta 7.70, the owner: "i want this photo to be zoom in an out as needed by the user") =================
      Every full-size photo: two fingers, the mouse's wheel, − and + at the top (and the keys − + 0), or a tap (nearer there, then the whole photo again); one
      finger or the mouse moves it. pvZ: how many times the whole photo's size on this screen (1: all of it in sight); the point under the fingers stays there. */
-  const PVZ = { max: 10, tap: 2.6, step: 1.5 }; let pvZ = 1, pvW = 0, pvAt = 0, pvTapAt = 0; const pvPt = new Map(); let pvPin = null, pvPan = null;
+  const PVZ = { max: 10, tap: 2.6, step: 1.5 }; let pvZ = 1, pvW = 0, pvAt = 0, pvTapAt = { t: 0, x: 0, y: 0 }; const pvPt = new Map(); let pvPin = null, pvPan = null;
   function pvZoomUi() { $('pvZOut').disabled = pvZ <= 1; $('pvZIn').disabled = pvZ >= PVZ.max; }
   function pvFitNow() { pvZ = 1; pvPin = pvPan = null; pvPt.clear(); $('photoView').classList.remove('zoomed', 'moving'); $('pvImg').style.width = ''; pvWhole(); pvZoomUi(); }
   /** The whole photo in the room its words and buttons leave (it was cut a little at its top and foot where they take two rows). */
