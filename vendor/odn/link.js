@@ -147,7 +147,7 @@
     /* in numbers */
     var seen = {}; out.spans = []; out.runs.forEach(function (r) { r.path.slice(1).forEach(function (b, i) { var k = key(r.path[i], b); if (!seen[k]) { seen[k] = 1; out.spans.push([r.path[i], b]); } }); });
     var E = out.spans.map(function (q) { return X.E[key(q[0], q[1])] || { d: span(q[0], q[1]), why: 'old' }; }), kind = function (w) { return E.filter(function (e) { return e.why === w; }).length; }; out.n = { spans: E.length, m: Math.round(E.reduce(function (t, e) { return t + e.d; }, 0)), long: Math.round(E.reduce(function (t, e) { return Math.max(t, e.d); }, 0)), cross: kind('cross'), survey: kind('survey'), near: kind('near'), reached: g.got.length };
-    if (!X.roads && E.length) notes.push('No road pack for this place on this phone: linked by the nearest poles. Check the corners and the crossings.'); return out;
+    if (!X.roads && E.length) notes.push('No roads found for this place (no road pack, none online): linked by the nearest poles. Check the corners and the crossings.'); return out;
   }
 
   /* ---- the auto design ---- */
