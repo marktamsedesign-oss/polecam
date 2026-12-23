@@ -6266,6 +6266,8 @@
     if (!c) return;
     const t = drwCardName(c); if ($('drawCardT').textContent !== t) $('drawCardT').textContent = $('drawCardT').title = t;
     $('drawCardRec').hidden = !!c.run; const nPh = c.run ? 0 : drwPhotosOf(c.rec).length; $('drawCardPh').hidden = !nPh; $('drawCardPh').textContent = nPh > 1 ? `Photos (${nPh})` : 'Photo'; if (cefHooks.cardRow) cefHooks.cardRow(c); if (splHooks.cardRow) splHooks.cardRow(c);
+    // ((beta 7.70) a phone in Edit: one row whatever is in it (the plan stays in view): where the buttons do not fit, their short words (data-s))
+    K.classList.remove('tight'); if (drw.mode === 'edit' && matchMedia('(max-width:699px)').matches) { const B = [...row.children].filter((b) => b.offsetWidth); if (B.length > 1 && B[B.length - 1].offsetTop > B[0].offsetTop + 4) { row.querySelectorAll('#drawMvAuto,#drawPhAuto').forEach((b) => { b.dataset.s = 'Automatic'; }); K.classList.add('tight'); } }
   }
   $('drawCardMore').addEventListener('toggle', () => { if (drw && !$('drawTb').hidden) drwTbPlace(); }); // (the selection's bar keeps clear of the card as Details opens and closes)
   $('drawCardMore').querySelector('summary').addEventListener('click', () => { if (drw) drwCardFold[drw.mode === 'edit' ? 'edit' : 'view'] = !$('drawCardMore').open; });
@@ -30875,7 +30877,7 @@
   /** The card of a tower site: Open (or Add) its CEF plan. */
   cefHooks.cardRow = (c) => {
     const old = $('drawCefGo'); if (old) old.remove(); const row = c.rec && drawCefOn() ? drawCefSites().find((x) => String(x.p.id) === String(c.rec.id)) : null; if (!row) return;
-    const b = document.createElement('button'); b.type = 'button'; b.id = 'drawCefGo'; b.className = 'btn small'; b.textContent = row.plan ? 'Open its CEF plan' : 'Add its CEF plan'; b.dataset.pin = String(row.p.id);
+    const b = document.createElement('button'); b.type = 'button'; b.id = 'drawCefGo'; b.className = 'btn small'; b.textContent = row.plan ? 'Open its CEF plan' : 'Add its CEF plan'; b.dataset.s = 'CEF plan'; b.dataset.pin = String(row.p.id);
     b.addEventListener('click', () => drawCefGo(row.p.id)); $('drawCardRow').appendChild(b);
   };
   cefHooks.drawSync = () => { try { drawCefSync(); } catch (e) { /* the drawing works without it */ } };
@@ -31936,7 +31938,7 @@
   /** The card of what the splicing details show (a site, an ODF, a closure, a dummy NAP, a pole with one; (beta 7.69) a cable): Splicing details ›. */
   splHooks.cardRow = (c) => {
     const old = $('drawSplGo'); if (old) old.remove(); if (!splDrawOn()) return; const it = c.it; if (c.run ? !(c.run.path.length > 1) : !splPin(it)) return;
-    const b = document.createElement('button'); b.type = 'button'; b.id = 'drawSplGo'; b.className = 'btn small'; b.textContent = 'Splicing details ›';
+    const b = document.createElement('button'); b.type = 'button'; b.id = 'drawSplGo'; b.className = 'btn small'; b.textContent = 'Splicing details ›'; b.dataset.s = 'Splicing';
     const focus = c.run ? `cab:${fidOf(c.run)}` : String(it.on && it.el !== 'Site' ? it.on.p.id : it.p.id); // (a closure or NAP pin: the pole it stands on)
     b.addEventListener('click', () => guard(() => spliceOpen(drw.project, { focus }), 'Splicing details not opened')); $('drawCardRow').appendChild(b);
   };

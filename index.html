@@ -370,6 +370,7 @@ details.help{margin:0}details.help>summary{list-style:none;cursor:pointer;font-s
 #drawCardMore>summary{position:absolute;top:0;right:0;list-style:none;cursor:pointer;display:flex;align-items:center;min-height:36px;padding:0 12px;color:var(--muted);font-weight:700}#drawCardMore[open]>#drawInfo{padding-top:4px}#drawCard.plain #drawInfo{padding:0}#drawCardMore>summary::-webkit-details-marker{display:none}#drawCardMore>summary::after{content:'▾';margin-left:5px}#drawCardMore[open]>summary::after{content:'▴'}
 @media (max-width:699px){#drawCard.ed:not(.plain){padding:6px 7px}#drawCard.ed:not(.plain)>b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:4px}#drawCard.ed .dcrow{gap:5px;margin:5px 0 1px}#drawCard.ed .dcrow .btn{padding:0 7px}#drawCard.ed #drawCardMore>summary{min-height:32px}#drawCard.ed:not(.plain) #drawInfo{padding:4px 4px 2px}}
 @media (max-width:411px){#drawCard.ed .dcrow .btn{font-size:calc(12px * var(--fs))}} /* (its three buttons in one row on a 390 px phone too) */
+#drawCard.tight .dcrow{flex-wrap:nowrap;overflow-x:auto}#drawCard.tight .dcrow .btn{flex:none;font-size:calc(12px * var(--fs))}#drawCard.tight .dcrow .btn[data-s]{font-size:0;gap:0}#drawCard.tight .dcrow .btn[data-s]::after{content:attr(data-s);content:attr(data-s) / "";font-size:calc(12px * var(--fs))} /* (beta 7.70) four or more: one row still, in short words (drwCardSync) */
 #drawCard.plain{max-width:none}#drawCard.plain>b,#drawCard.plain>.dcrow,#drawCard.plain summary{display:none}
 /* v2.41: the Drawing screen: tools on the drawing (as on the map), legend, information line, the plan's options at the bottom */
 .drwtools{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:10px;z-index:5}
@@ -2763,7 +2764,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <!-- (beta 7.69, navigation 2) what was tapped, as a small card: its ID and kind, what can be done with it, then its other details (#drawInfo: the information line as it was) -->
     <div id="drawCard" hidden role="group" aria-label="What is selected on the drawing">
       <b id="drawCardT"></b>
-      <div class="dcrow" id="drawCardRow"><button type="button" class="btn small primary" id="drawCardRec">Open record</button><button type="button" class="btn small" id="drawCardPh" hidden title="This record's photos, full size">Photos</button><button type="button" class="btn small" id="drawCardMap">Show on map</button></div>
+      <div class="dcrow" id="drawCardRow"><button type="button" class="btn small primary" id="drawCardRec" data-s="Record">Open record</button><button type="button" class="btn small" id="drawCardPh" hidden title="This record's photos, full size">Photos</button><button type="button" class="btn small" id="drawCardMap" data-s="Map">Show on map</button></div>
       <details id="drawCardMore"><summary>Details</summary><div id="drawInfo" hidden></div></details>
     </div>
     <!-- (beta 7.11, Drawing tools) the owner: "Adjust Font size, Style and Color. Also rotate the elements, models and labels as necessary. This will be put as a toolbar
