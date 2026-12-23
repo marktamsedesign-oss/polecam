@@ -4,7 +4,10 @@ v2.42.27 (synthetic data only): the form's map that stays small until tapped; a 
  (sort, group, show on the map, ⋯ menu, + New, another project's pole lit in the pane).
  Three made-up projects that meet: SAMPLE_STREET_A (v2.42.26's made-up street of 46 poles with a tower and an ODF), RIVERSIDE_B
  (10 poles (CC-9000 to CC-9009) going on east from its end) and HILLTOP_C (6 poles south of its 10th pole, completed). The arm: a made-up corner drawn
- by the builder in Node (the local test template), v2.42.26 beside v2.42.27."""
+ by the builder in Node (the local test template), v2.42.26 beside v2.42.27.
+(beta 7.66, changed on purpose) Projects files each project into its territory and project folder, and the tree replaces the pane's Group; Put them
+ back gives the flat list of 7.64 with Sort and Group as before. This test checks that flat pane (sort, group, fold), so it puts them back first
+ (__polecam.pfAuto.back(), as the notice's Put them back); every check is as it was. The tree: tests/regression/project-folders-moveover.spec.cjs."""
 import asyncio, sys, os, json, math, subprocess, time
 import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 src = open(S + '/v24226/t24226a.py').read().split('\nasync def main():')[0].replace("S + '/v24226/out_a'", "S + '/v24228/out_227v28'").replace("/v24226/out_a", "/v24228/out_227v28")
@@ -55,7 +58,7 @@ async def main():
         lb, fb = chain([f'B{i}' for i in range(10)]); idsB = await pg.evaluate(ADD, ['RIVERSIDE_B', recsB(), lb, fb])
         await common.newproj(pg, 'survey', 'HILLTOP_C', purpose='As-plan'); await close_sheets(pg)
         lc, fc = chain([f'C{i}' for i in range(6)]); idsC = await pg.evaluate(ADD, ['HILLTOP_C', recsC(), lc, fc])
-        await pg.evaluate("""() => { const P = __polecam;
+        await pg.evaluate("""() => { const P = __polecam; P.pfAuto.back(); /* ((beta 7.66) the flat list of 7.64: Put them back) */
           const at = { SAMPLE_STREET_A: '2026-11-07T10:00:00.000Z', RIVERSIDE_B: '2026-11-05T10:00:00.000Z', HILLTOP_C: '2026-10-20T10:00:00.000Z' };
           P.points.forEach((x) => { if (at[x.project]) { x.updated = at[x.project]; x.created = at[x.project]; } });
           P.S.meta.SAMPLE_STREET_A.territory = 'T3'; P.S.meta.RIVERSIDE_B.territory = 'Territory 3'; P.S.meta.HILLTOP_C.territory = 'T5';
@@ -110,10 +113,10 @@ async def main():
         await pg.click('#ppTog'); await W(pg, 400); cl3 = await pg.evaluate("() => document.getElementById('projPane').offsetWidth")
         check('P5. « closes the pane to a 48 px strip (the map wider), » opens it; kept in the settings', cl == [True, 48, 48, '»'] and cl2 == [False, 48] and cl3 == 292, (cl, cl2, cl3))
         # ⋯: its items; Esc closes it; Mark complete works on that project (it is opened first) and asks; Esc answers Cancel / OK
-        await pg.click('#ppRows .pp-row[data-name="RIVERSIDE_B"] .pp-more'); await W(pg, 200)
+        await pg.hover('#ppRows .pp-row[data-name="RIVERSIDE_B"]'); await pg.click('#ppRows .pp-row[data-name="RIVERSIDE_B"] .pp-more'); await W(pg, 200)
         items = await pg.evaluate("() => [...document.querySelectorAll('#ppMenu button')].map((b) => b.textContent)")
         await pg.keyboard.press('Escape'); await W(pg, 150); mh = await pg.evaluate("document.getElementById('ppMenu').hidden")
-        await pg.click('#ppRows .pp-row[data-name="RIVERSIDE_B"] .pp-more'); await W(pg, 150); await pg.click('#ppMenu button:text-is("Mark complete…")'); await W(pg, 700)
+        await pg.hover('#ppRows .pp-row[data-name="RIVERSIDE_B"]'); await pg.click('#ppRows .pp-row[data-name="RIVERSIDE_B"] .pp-more'); await W(pg, 150); await pg.click('#ppMenu button:text-is("Mark complete…")'); await W(pg, 700)
         mc = await pg.evaluate("() => [__polecam.S.project, !document.getElementById('askBox').hidden, document.getElementById('askTitle').textContent]")
         await pg.keyboard.press('Escape'); await W(pg, 300); mc2 = await pg.evaluate("() => [document.getElementById('askBox').hidden, !!__polecam.S.meta.RIVERSIDE_B.completedAt]")
         check('P6. ⋯: Open this project, Zoom to the project, Share, Export DXF, Mark complete, Delete; Esc closes it. Mark complete opens that project and asks as in Projects; Esc: cancelled',
@@ -181,7 +184,7 @@ async def main():
         check('K4. after a tick in the pane (the focus on the tick box), the arrow keys still move the map', k4 == 25, k4)
         check('P7. + New opens the New project form', npv, npv)
         # Delete… from the pane (asks as in Projects)
-        await pg.click('#ppRows .pp-row[data-name="RIVERSIDE_B"] .pp-more'); await W(pg, 150); await pg.click('#ppMenu button:text-is("Delete…")'); await W(pg, 500)
+        await pg.hover('#ppRows .pp-row[data-name="RIVERSIDE_B"]'); await pg.click('#ppRows .pp-row[data-name="RIVERSIDE_B"] .pp-more'); await W(pg, 150); await pg.click('#ppMenu button:text-is("Delete…")'); await W(pg, 500)
         dq = await pg.evaluate("document.getElementById('askTitle').textContent"); await pg.click('#askBox button:text-is("Delete")'); await pg.wait_for_function("() => !__polecam.S.projects.includes('RIVERSIDE_B')", timeout=30000); await W(pg, 800)  # ((beta 7.59, Recently deleted) on purpose: the button was "Delete project"; the project is kept in Recently deleted first, so it is gone a moment later)
         dl = await pg.evaluate(ROWS)
         check('P8. Delete… asks first, as in Projects; then the project is gone from the pane', dq == 'Delete “RIVERSIDE_B”?' and dl == ['SAMPLE_STREET_A', 'HILLTOP_C'], (dq, dl))

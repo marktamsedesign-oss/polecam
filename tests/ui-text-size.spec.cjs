@@ -12,6 +12,12 @@
    - (the Outdoor look) Settings › Theme › Outdoor (bright sun): the page stays Light (data-theme="light") with data-look="outdoor": a pure white
      page and panels, black text, the edges of buttons, chips and fields 2px and dark; kept, and on the page from its first frame after a reload;
      Light again takes it away.
+   - (beta 7.66: changed on purpose) At the largest size (1.45, 360 x 740), 44px or more tall and on the screen (a tick: 24px or more, in a row
+     44px or more): New project's territory chips, its Task tiles and Type row; the Projects tree's ticks, Map, ⋯ and each task's buttons; Add a
+     task's seven tiles; and on a computer (1366 x 768) the Globe's Layers heading tick, 24px or more.
+   - (beta 7.66, the New project form: changed on purpose) New project is measured empty (the territory chips and the project details), with
+     the territory and project errors, with a Survey (the Task tiles and the Type row) and as a PAT with its errors; the Location joins the vendor
+     and the representative as read-only plain text ("On the form").
    - (beta 7.64, gallery button: changed on purpose) On a phone the strip shows no words: its round button (#sumIcon) opens Records and the next
      step is at their top, so the walk opens Records and runs the cleanup's step through it (openRecords, runStep: tests/regression/_app.cjs); the
      map's measures include the round button and its number. At the largest size (1.45, 360 x 740): the round button is 44px or more, on the
@@ -45,7 +51,7 @@ const SETTINGS = { projects: Object.values(P), project: P.plan, sampleDone: true
 const EXCEPT = [
   ['.leaflet-control-attribution', 'the map\'s credits line: the map library\'s own, drawn as the map draws it'],
   ['.sr', 'words for screen readers only (1px, not seen)'],
-  ['#npVendor, #npRep', 'read-only, shown as plain text on New project (B6): not a control'],
+  ['#npVendor, #npRep, #npLoc', 'read-only, shown as plain text on New project (B6; beta 7.66: the Location too, "On the form"): not a control'],
 ];
 
 before(async () => {
@@ -133,6 +139,8 @@ async function walk(page) {
   assert.ok(await page.evaluate(() => [...document.querySelectorAll('#projects .pf-row')].some((r) => r.getClientRects().length > 0)), 'a folder row shows');
   await at('Projects with a folder', '#projects');
   await page.click('#newProjBtn'); await page.waitForSelector('#newProj:not([hidden])'); await page.waitForTimeout(300); await at('New project', '#newProj');
+  await page.click('#npCreate'); await page.waitForTimeout(300); await at('New project with its errors (territory, project)', '#newProj'); // ((beta 7.66) the territory chips and the details first
+  await page.fill('#npSiteFields input >> nth=0', 'DEMO-T'); await page.click('#npCatCards [data-cat="survey"]'); await page.waitForTimeout(300); await at('New project, a Survey: the Task tiles and the Type row', '#newProj');
   await page.click('#npCatCards [data-cat="PAT"]'); await page.click('#npCreate'); await page.waitForTimeout(300); await at('New project, a PAT with its errors', '#newProj');
   await closeAll(page);
   await page.click('#settingsBtn'); await page.waitForSelector('#settings:not([hidden])'); await page.click('#editMe'); await page.waitForSelector('#profile:not([hidden])'); await page.waitForTimeout(300); await at('Profile', '#profile');
@@ -228,6 +236,51 @@ test('(beta 7.64) the largest size, 360 x 740: the round button and its number o
   const tabs = await page.evaluate(() => ['listViewList', 'listViewPhotos'].map((id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(); return { id, h: r.height, l: r.left, r: r.right, w: innerWidth, cut: e.scrollWidth > e.clientWidth + 1, text: e.textContent }; }));
   for (const t of tabs) assert.ok(t.h >= 44 && t.l >= 0 && t.r <= t.w && !t.cut, `(beta 7.64) Records' ${t.text} tab 44px or more, whole, on the screen: ${JSON.stringify(t)}`);
   await ctx.close();
+});
+
+/** (beta 7.66) Each visible control under the roots given: its box, and for a tick (a label round a checkbox) the height of its row. */
+const boxes = (page, sel) => page.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').map((e) => {
+  const r = e.getBoundingClientRect(), tick = e.matches('label') && !!e.querySelector('input[type=checkbox]'), row = tick ? e.parentElement.getBoundingClientRect().height : 0;
+  return { n: `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}.${String(e.className).trim().split(/\s+/).join('.')} «${(e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 24)}»`, w: Math.round(r.width), h: Math.round(r.height), l: r.left, r: r.right, tick, row: Math.round(row), vw: innerWidth };
+}), sel);
+/** 44px or more tall; a tick 24px or more in a row 44px or more; on the screen. */
+const small44 = (L) => L.filter((b) => (b.tick ? b.w < 24 || b.h < 24 || b.row < 43.5 : b.h < 43.5) || b.l < -0.5 || b.r > b.vw + 0.5).map((b) => `${b.n} ${b.w}x${b.h}${b.tick ? ` row ${b.row}` : ''}`);
+
+test('(beta 7.66, changed on purpose) the largest size, 360 x 740: New project\'s territory chips, Task tiles and Type row; the Projects tree\'s ticks and row buttons; Add a task\'s tiles: 44px or more (a tick 24px or more in a 44px row); on a computer, the Layers heading\'s tick', async () => {
+  const { ctx, page } = await phone({ ...SETTINGS, textScale: 1.45, user: { ...USER, regions: ['MIN'], terrs: ['T5', 'T6'] } }, { width: 360, height: 740 });
+  assert.equal((await size(page)).fs, '1.45');
+  await closeAll(page); await page.click('#projectBtn'); await page.waitForSelector('#projects:not([hidden])');
+  await page.click('#newProjBtn'); await page.waitForSelector('#newProj:not([hidden])'); await page.waitForTimeout(300);
+  const terr = await boxes(page, '#npTerrChips .chip'); assert.ok(terr.length >= 2, `the territory chips: ${JSON.stringify(terr)}`);
+  assert.deepEqual(small44(terr), [], 'the territory chips');
+  await page.click('#npTerrChips .chip:has-text("T5")');
+  for (const [i, v] of ['DEMO-Z', 'TRS-DEMO-0090', 'MIN0090', 'DEMO SITE Z'].entries()) await page.fill(`#npSiteFields input >> nth=${i}`, v);
+  await page.click('#npCatCards [data-cat="survey"]'); await page.waitForTimeout(300);
+  const tiles = await boxes(page, '#npCatCards .catcard, #npTaskTiles button, #npPurposeChips .chip, #npTypeRow button'); assert.ok(tiles.length >= 4, `the Task tiles and the Type row: ${JSON.stringify(tiles)}`);
+  assert.deepEqual(small44(tiles), [], 'the Task tiles and the Type row');
+  await page.click('#npPurposeChips .chip >> nth=0'); await page.click('#npCreate');
+  await page.waitForFunction(() => document.getElementById('newProj').hidden && document.getElementById('busy').hidden, null, { timeout: 15000 }); await page.waitForTimeout(400);
+  await closeAll(page); await page.click('#projectBtn'); await page.waitForSelector('#projects:not([hidden])'); await page.waitForTimeout(400);
+  await page.evaluate(() => { for (const b of document.querySelectorAll('#taskList .pf-row .pf-tw[aria-expanded="false"]')) b.click(); }); await page.waitForTimeout(300);
+  const rows = await boxes(page, '#pfMapBtn, #taskList .pf-row button, #taskList .pf-tkw, #taskList .tmtool');
+  assert.ok(rows.some((b) => b.tick) && rows.some((b) => /pf-more/.test(b.n)) && rows.some((b) => /tmtool/.test(b.n)), `ticks, ⋯ and the task's buttons: ${JSON.stringify(rows)}`);
+  assert.deepEqual(small44(rows), [], 'the Projects tree: ticks, Map, ⋯, the task\'s buttons');
+  const fold = await page.evaluate(() => { const r = [...document.querySelectorAll('#taskList .pf-row.pf-proj')].find((x) => x.getClientRects().length); return r ? r.dataset.fid || '' : null; });
+  assert.notEqual(fold, null, 'the project folder shows');
+  await page.click('#taskList .pf-row.pf-proj .pf-more'); await page.waitForTimeout(250);
+  await page.evaluate(() => [...document.querySelectorAll('#pfMenu button')].find((x) => x.textContent === 'Add a task…').click()); await page.waitForSelector('#addTask:not([hidden])'); await page.waitForTimeout(300);
+  const at = await boxes(page, '#addTaskTiles button'); assert.equal(at.length, 7, 'Add a task\'s seven tiles');
+  assert.deepEqual(small44(at), [], 'Add a task\'s tiles');
+  await ctx.close();
+  // a computer: the Layers heading's tick (beta 7.66, B13)
+  const dc = await browser.newContext({ viewport: { width: 1366, height: 768 }, deviceScaleFactor: 1, serviceWorkers: 'block' }); await dc.route('**/*', (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+  const dp = await dc.newPage(); dp.on('pageerror', (e) => errors.push(e.message)); await dp.goto(base + 'manifest.json');
+  await dp.evaluate((st) => localStorage.setItem('polecam.settings', JSON.stringify(st)), { ...SETTINGS, textScale: 1.45 });
+  await dp.goto(base + 'index.html'); await dp.waitForFunction(() => !!window.GeGlobe && !!window.GeGlobe.loaded, null, { timeout: 60000 }); await dp.evaluate(() => window.GeGlobe.loaded); await dp.waitForTimeout(1200);
+  await dp.evaluate(() => { const d = document.querySelector('dialog[open]'); if (d) d.close(); }); await dp.click('#ggBtn').catch(() => {}); await dp.waitForTimeout(400);
+  const lay = await boxes(dp, '#ggLay .gg-head > label.gg-all');
+  assert.equal(lay.length, 1, 'the Layers heading\'s tick shows'); assert.ok(lay[0].w >= 24 && lay[0].h >= 24, `24px or more: ${JSON.stringify(lay[0])}`);
+  await dc.close();
 });
 
 test('360 x 640 with the text size at 1.45: the field screens do not overflow sideways', async () => {

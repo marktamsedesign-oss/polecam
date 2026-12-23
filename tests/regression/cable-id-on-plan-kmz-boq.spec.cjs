@@ -76,7 +76,10 @@ async function load(edit, block) {
 
 const sha = (x) => crypto.createHash('sha256').update(x).digest('hex').slice(0, 16);
 /* what beta 7.60 (2.45.61) made of the same project, its RUN without a cable ID (the job's EXPORTED_BY line and date set to made-up ones, as below) */
-const BEFORE = { dxf: '9c34d5f5a50fc6c3', pdf: '2e639745d3057d39', kml1: 'f6b4364c2268d83e', kml2: '8cc5c064af0478bb' };
+/* (beta 7.66, N1, changed on purpose: the owner asked on 19 Dec for the label lines to be off by default. The plan of a RUN without a cable ID is
+   7.60's less its 10 label lines (two-point LWPOLYLINEs; no other entity added, moved or changed), so its DXF hash is of that plan, and its PDF's (printed from that DXF by dxfpdf.js).
+   7.60's were dxf 9c34d5f5a50fc6c3, pdf 2e639745d3057d39.) */
+const BEFORE = { dxf: '2d78462ec08f405e', pdf: '23632337f4e102ee', kml1: 'f6b4364c2268d83e', kml2: '8cc5c064af0478bb' };
 const LBL = 'PROPOSED 24C FIG-8 AE';
 const two = (b) => b.meta.fibers.push({ ...b.meta.fibers[0], n: 2, fid: 'cff2', path: ['cftp02', 'cftp03', 'cftp04'] }); // (a second RUN, on part of the first's way)
 const cid = (id) => (b) => { b.meta.fibers[0].cableId = id; };
@@ -103,7 +106,7 @@ test('1. a RUN with the cable ID C-12: its label on the plan (DXF) and on the PD
   assert.ok(cabItems(p.out).every((m) => /RUN 1\|/.test(m.id)), 'its id is still its RUN and span (a label placed by hand keeps its place)');
 });
 
-test('2. a RUN without a cable ID: the plan\'s DXF and PDF byte for byte as beta 7.60 made them', async () => {
+test('2. a RUN without a cable ID: the plan\'s DXF and PDF byte for byte as beta 7.60 made them, less the label lines (off by default since 7.66)', async () => {
   const o = await outputs();
   assert.equal(o.job.fibs[0].lbl, LBL, 'the label as before');
   const p = await plan(o.job);

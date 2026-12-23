@@ -55,25 +55,25 @@ async function deleteIt(page, n) {
 const binShown = (page) => page.evaluate(() => [...document.querySelectorAll('#binList .binrow')].map((r) => ({ name: r.querySelector('b').textContent, n: r.querySelector('.bn').textContent, when: r.querySelector('.bw').textContent, btn: r.querySelector('button').textContent })));
 async function binScreen(page) { await projectsScreen(page); await page.click('#binRow'); await until(page, () => !document.getElementById('binSheet').hidden, null, 10); await page.waitForTimeout(400); }
 const D = '(?:\\w{3} \\d{1,2}, \\d{4}|\\d{1,2} \\w{3} \\d{4})'; // (a date as the phone writes it)
-const TEXT = 'It moves to Recently deleted for 7 days, then it\'s removed from this phone.';
+const TEXT = 'It moves to Recently deleted for 7 days, then it\'s removed from this phone.', TEXTC = TEXT.replace('phone', 'computer'); // ((beta 7.68, changed on purpose) on a computer the app says "this computer")
 
 test('Delete from the project card, from Project details and from the ⋯ menu: each asks with the new words (Keep, Delete in red), no PIN', async () => {
   const { ctx, page, errors } = await phone({ dev: R.COMPUTER });
   try {
     await projectsScreen(page); await page.click(del(NAME));
     const q = await R.asked(page);
-    assert.deepEqual(q && [q.t, q.x, q.b], [`Delete “${NAME}”?`, TEXT, ['Keep', 'Delete']]);
+    assert.deepEqual(q && [q.t, q.x, q.b], [`Delete “${NAME}”?`, TEXTC, ['Keep', 'Delete']]);
     assert.equal(await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((b) => b.textContent === 'Delete').classList.contains('danger')), true, 'Delete in the danger style');
     await R.press(page, 'Keep'); assert.ok((await R.projects(page)).includes(NAME), 'Keep: kept');
     // Project details
     await page.evaluate(() => document.getElementById('delProject').click()); await page.waitForTimeout(300);
-    assert.deepEqual(await page.evaluate(() => [document.getElementById('delProjConfirm').hidden, document.getElementById('delProjText').textContent, document.getElementById('delProjYes').textContent]), [false, `Delete “${NAME}”? ${TEXT}`, 'Delete']);
+    assert.deepEqual(await page.evaluate(() => [document.getElementById('delProjConfirm').hidden, document.getElementById('delProjText').textContent, document.getElementById('delProjYes').textContent]), [false, `Delete “${NAME}”? ${TEXTC}`, 'Delete']);
     await page.evaluate(() => document.getElementById('delProjNo').click());
     // the ⋯ menu of the project pane (a computer)
     await R.closeAll(page);
-    await page.click(`#ppRows .pp-row[data-name="${NAME2}"] .pp-more`); await page.waitForTimeout(150); await page.click('#ppMenu button:text-is("Delete…")');
+    await page.hover(`#ppRows .pp-row[data-name="${NAME2}"]`); await page.click(`#ppRows .pp-row[data-name="${NAME2}"] .pp-more`); await page.waitForTimeout(150); await page.click('#ppMenu button:text-is("Delete…")');
     const q2 = await R.asked(page);
-    assert.deepEqual(q2 && [q2.t, q2.x, q2.b], [`Delete “${NAME2}”?`, TEXT, ['Keep', 'Delete']]);
+    assert.deepEqual(q2 && [q2.t, q2.x, q2.b], [`Delete “${NAME2}”?`, TEXTC, ['Keep', 'Delete']]);
     await R.press(page, 'Keep');
     assert.deepEqual(await R.projects(page), [NAME2, NAME].sort());
     assert.deepEqual(await page.evaluate(() => window.__pinAsked), [], 'no PIN asked');

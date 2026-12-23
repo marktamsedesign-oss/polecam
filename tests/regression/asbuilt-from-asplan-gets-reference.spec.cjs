@@ -10,6 +10,10 @@
    Found with it: a KMZ loaded by hand over a hidden reference stayed hidden, and was saved only with the next change (beta 7.57 had put a
    comment before "S.refHidden = …; persist();" on the same line); case 6 checks it is shown and kept at once.
    Every name, number and place is made up (tests/splice-cef-fixture.cjs).
+   (beta 7.66, the New project form: changed on purpose) The name is given before the Task tile is tapped: the form shows Task once the
+   project has details or a name given outright (#npName, out of sight, as the team code sets it). Nothing else in this test changed.
+   (beta 7.68: changed on purpose; the owner took the As-Plan's old route for a second cable) That reference is kept and compared as before, and
+   not drawn on the map until its button is pressed (case 1; asplan-route-not-a-second-cable.spec.cjs has the drawing).
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -91,9 +95,9 @@ async function create(page, name, from) {
   await page.click('#projectBtn'); await page.waitForSelector('#projects:not([hidden])');
   await page.click('#newProjBtn'); await page.waitForSelector('#newProj:not([hidden])'); await wait(page, 300);
   const before = await page.evaluate(() => !document.getElementById('npFromBox').hidden);
+  await page.fill('#npName', name); // ((beta 7.66) first: Task shows once the project has details or a name given outright
   await page.click('#npCatCards [data-cat="survey"]'); await wait(page, 200);
   await page.click('#npPurposeChips .chip[data-p="As-built"]'); await wait(page, 200);
-  await page.fill('#npName', name);
   const offer = await page.evaluate(() => ({ shown: !document.getElementById('npFromBox').hidden, label: document.querySelector('#npFromBox > span').textContent, opts: [...document.getElementById('npFromPlan').options].map((o) => o.value), value: document.getElementById('npFromPlan').value }));
   if (from) await page.selectOption('#npFromPlan', from);
   await page.evaluate(() => { window.__toasts = []; });
@@ -136,13 +140,13 @@ const of = (recs, old) => { const r = recs.find((x) => x.fromPlan === old); asse
 
 test('1. An As-Built started from its As-Plan has the As-Plan as its reference: kept on the phone, named "<As-Plan> (As-Plan)", with the As-Plan\'s elements and sizes', async () => {
   const { page, errors } = await setup();
-  assert.ok(made.toasts.some((t) => t.includes(`As-Built Creation “${AB}” created, started from the As-Plan “${NAME}”. Its reference is the As-Plan.`)), made.toasts.join(' | '));
+  assert.ok(made.toasts.some((t) => t.includes(`As-Built Creation “${AB}” created, started from the As-Plan “${NAME}”. The As-Plan is kept for its BOQ (not drawn: the Reference KMZ button shows it).`)), made.toasts.join(' | '));
   const r = (await refs(page))[AB];
   assert.ok(r, 'the As-Built has a reference');
   assert.equal(r.name, REF);
   assert.deepEqual([r.n.plan, r.n.sized > 0, r.n.lines > 0], [PLAN0.recs.length, true, true], `every element of the As-Plan, with sizes, and its route (${JSON.stringify(r.n)})`);
   assert.deepEqual((await savedSettings(page)).refs[AB], r, 'kept at once (saved on the phone)');
-  assert.equal((await page.evaluate(() => window.__polecam.S.refHidden || {}))[AB], false, 'shown on the map');
+  assert.equal((await page.evaluate(() => window.__polecam.S.refHidden || {}))[AB], true, '(beta 7.68, changed on purpose) kept, not drawn on the map until the Reference button is pressed');
   const pk = await packRef(page, AB);
   assert.ok(pk, 'it goes with the project when it is shared or sent to the team (its Drawing pack)');
   assert.equal(pk.name, REF);

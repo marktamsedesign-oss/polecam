@@ -4,6 +4,83 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.68 / 2.45.69 (on beta 7.67 / 2.45.68; main stays 2.45.66): edit project details, the As-Plan's old route, plain pane rows, the device's word
+
+The owner (23 Dec), five points with four pictures and a project file (kept out of the repository), a demo first, then "demo is very good. push it now to
+beta and then do test to be push to main". Each in the README's "What changed" (beta 7.68 / 2.45.69) and in CLAUDE.md ("Edit project details, ... (7.68)").
+New in `tests/regression/` (under `# Beta 7.68 / 2.45.69` in `REQUIRED.txt`): `edit-project-details`, `asplan-route-not-a-second-cable`,
+`projects-pane-like-layers`, `device-words` (`.spec.cjs`). Changed on purpose (each named in the README): `asbuilt-from-asplan-gets-reference`,
+`pane-ticks-overlay`, `project-folders-moveover`, `project-folders.spec`, `pane-rows-menus-undo-dates`, `recently-deleted`, `pane-open-in-drawing`,
+`globe.spec`.
+
+Pushed to beta on the owner's word with the tests nearest to the change run (the new ones, the changed ones, the offline ones, and the 28 files about the
+pane, the folders, the reference and the Globe's bar).
+
+Run once, 23 Dec 2026, all 324 files in parts side by side (each on its own copy and ports): 270 passed, 38 skipped (they need the private inputs), 16 failed,
+each looked into: all were tests written for the words or the pane before 7.68, no fault of the app. The app's files are the same as pushed. Updated on
+purpose, never loosened, and passing since:
+- The browser is a computer's, so the words are "this computer" (they were "this phone"): `plan-keep.spec`, `roads-again.spec`, `plan-export.spec` (the phone cases
+  still read "phone"), `cef-company.spec`, `client-plan-template.spec`, `share-take-cef-plans-only.spec`, `plan-export-leaves-out-pictures-silently.spec`,
+  `globe-backup-and-restore.spec` (its computer case), `t24333a.py`, `t24333e.py`, `t2433c.py` (its helper is used by `t24332e.py`, `t24333c.py`, `t24333f.py`,
+  `t2433d.py`: the same failure, those files unchanged).
+- The device's word is now in the source as `${DEV}`: `image-preparation.test` (its sandbox gets the word), `share-replace-keepboth.test`,
+  `team-mailbox-put-two-copies-together.spec`.
+- The pane: `smoke21.py` (a task in its folder is named by its kind, so it is found by its project; a row's buttons are pressed on the row pointed at;
+  what is hidden is not measured).
+- Changed the same way but **not run** (they need the private inputs): `t24220b.py`, `t24220b_v25.py`, `t24218a_v28.py`, `t235c.py` (the word), `t24228a_v243.py`,
+  `t24227a_v28.py` (the row pointed at first).
+Not covered by a test (left for the owner's check): the owner's own project with the two routes at a moved pole; a real tablet and a real phone's browser in
+desktop mode; the pane with the owner's own project names.
+
+## Beta 7.67 / 2.45.68 (on beta 7.66 / 2.45.67; main stays 2.45.66): the Projects pane, look-alike projects, the Globe's tools in the top bar
+
+The owner (22 Dec), seven points with three pictures (kept out of the repository), "push to beta for my testing after passed": a new project on
+the very top and asked when it is a duplicate; Esc cancels New project; Expand / Collapse all on a right-click; smaller rows and the details of an
+open project folder; Undo; Date added sorting; a computer opens in the Globe view with the Globe's tools always in the top bar. Each in the README's
+"What changed" (beta 7.67 / 2.45.68) and in CLAUDE.md ("Projects pane, look-alike projects and the Globe's top bar (7.67)").
+New in `tests/regression/` (under `# Beta 7.67 / 2.45.68` in `REQUIRED.txt`): `newproj-top-duplicate-esc`, `pane-rows-menus-undo-dates`,
+`globe-tools-in-topbar` (`.spec.cjs`); new `projfold-sort-lookalikes.test.cjs`. Changed on purpose (each named in the README): `globe.spec`,
+`ui-newproj-errors`, `project-folders.spec`, `project-folders-moveover`, `newproj-territory-first`, `fields-that-must-travel`, `smoke21`, `t2433c`.
+Not covered by a test (left for the owner's check): the pane with the owner's own project names and number of projects; Undo of a project deleted
+that was shared by the team mailbox.
+
+Run once, 22 Dec 2026, all 320 files in three parts side by side (each on its own copy and ports; `t229b` 20 times): 280 passed, 38 skipped (they need the private inputs),
+2 failed, both looked into and passing since: `smoke21` (a real fault of 7.67: in a narrow pane the task you work on had no name; the pane's row styles in `index.html` fixed,
+a check added to `pane-rows-menus-undo-dates`; its P3 looks for the icons in the whole row) and `t2433c` A7 (changed on purpose: the More icon is there the first time).
+That fix went into the copies while the run was on. Run again on the final version: `smoke21` (26 of 26), `t2433c` (80 of 80), `globe.spec`, the only other file about the pane
+that had run before the fix, and the new and changed pane tests. All passed.
+
+## Beta 7.66 / 2.45.67 (on beta 7.65 / 2.45.66; main stays 2.45.66): the New project form, Projects as folders, shared photos, label lines
+
+The owner (19 Dec): the New project form and Projects demo with its prompt, the answers to the A0 questions ("i want only one beta. just give
+me all test needed after its release"; a PAT "will use the asbuilt as reference but it will not create a new plan from that as build"; keep
+every folder menu item and add Delete project, Cut, Paste or Move to folder), and the label lines ("can you disable by default all line pointing
+same as this one? ... allow user to turn it on one by one or all similar as needed. Push to include on the new beta."). Each in the README's
+"What changed" (beta 7.66 / 2.45.67) and in CLAUDE.md ("Project folders, the New project form and shared photos (7.66)"):
+- N1: a label's line back to what it names off by default; the Drawing's Line (This one, All like it) and Plan style's Lines to the pole.
+- B1-B4: New project as Territory, Project, Task, Type; the online sheet optional; folder and task names.
+- B5: Projects as Territory › project folder › tasks; the move-over (OK, Put them back), Sort into project folders; folders readable in Dark.
+- B6-B9: Add a task; an As-Built with the As-Plan's photos by their ids (one photo store, copy on write); Defects and FAT from the project;
+  a PAT with the As-Built as a view-only reference.
+- B10: Share the project / Share this task. B11: ticks show other tasks on the map, a phone too (at most 10). B12: the pencil opens the
+  task's Drawing with Plan, CEF plan and Splicing tabs. B13: the Globe's Layers heading tick.
+New in `tests/regression/` (under `# Beta 7.66 / 2.45.67` in `REQUIRED.txt`): `label-lines-off-by-default`, `newproj-territory-first`,
+`sheet-site-optional`, `project-folders-moveover`, `add-task-from-earlier`, `photos-shared-between-tasks`, `share-folder`, `pane-ticks-overlay`,
+`pane-open-in-drawing`, `layers-master-tick` (`.spec.cjs`). Changed on purpose (each named in the README): `drawing-labels`, `drawing-notes`,
+`drawing-photos`, `drawing-tools`, `drawing-napbox`, `drawing-menu`, `ui-newproj-errors`, `ui-text-size`, `tutorial-search`, `t24219b.py`,
+`t24227a_v28.py`, `project-folders.spec`, `asbuilt-starts-from-asplan`, `asbuilt-from-asplan-gets-reference`, `asbuilt-cef-copies-run`,
+`cef-ug-locked-fibers-kept-on-reopen`, `cable-id-on-plan-kmz-boq`, `project-folders-moveover`; `project-folders.test` got new cases.
+Not covered by a test (left for the owner's check): Add and send through the team mailbox (Who does it) and Share the project to field
+partners through a real mailbox; crop, rotate or stamp on a photo two tasks share, Recently deleted's Restore and Empty for such a photo, and a
+share of the As-Built alone opened on a phone that never had the As-Plan; the Globe view's hiding of the working project (its older tests).
+
+Run (22 Dec), on the copy of beta a1ba2a3 with the changes (e94721b): each part's own and related tests while it was made, a quick suite on the
+B5 step (1,212 of 1,218 passed then, 3 skipped; its 3 failures, the cable-ID plan hashes and the Dark contrast of the new folders, fixed and run again: the theme
+and Globe files 34 of 34), then the whole suite once: `python3 tests/run_all.py`, **316 files: 278 passed, 0 failed, 38 skipped (the private
+inputs, as before) · 3,759 of 3,759 checks**. The container restarted at about 04:02 after 110 files (109 passed, 1 skipped; 1,958 checks);
+the other 206 ran then with `--only` and `--repeat t229b=20` (169 passed, 37 skipped; 1,801 checks; t229b 20 of 20 runs; 160 min), so every
+file ran once. Still to run: the 38 files that need the private inputs.
+
 ## Beta 7.65 / 2.45.66 (on beta 7.64 / 2.45.65), then main 2.45.66: the photo viewer, the owner's five answers, F-a, F-b, F-c
 
 The owner (19 Dec): the photo-tap flow drawn for them, the five answers to 7.64's questions and three fixes, "rectify and build these, have it

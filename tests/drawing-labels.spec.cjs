@@ -21,6 +21,8 @@
      placed by hand; exported, AutoCAD files and PDF; another project; back): the same preview, its sheets, names and display list, and the
      export is the preview, the roads got once; Tidy keeps its grid (without it, the same job's plan would find 220 m sheets for its 440 m).
      No page errors, no page sideways.
+   (beta 7.66, changed on purpose) lines to the pole are off by default (the owner, 19 Dec 2026): a number placed by hand is drawn with no line
+   unless Line is turned on for it (tests/regression/label-lines-off-by-default.spec.cjs); the cable label keeps its arrow.
    Uses an isolated browser profile and a local HTTP server; every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -355,7 +357,7 @@ test('a phone: a number, a pole\'s details and a cable label tapped and dragged;
     assert.equal(m.how, 'by hand', id); near(m.box[0] - m.anchor[0], pin[0], 1e-6, `${id}: E`); near(m.box[1] - m.anchor[1], pin[1], 1e-6, `${id}: N`);
     const types = m.handles.map((h) => E.get(h).type);
     if (k === 'cable') assert.deepEqual(types, ['TEXT', 'LWPOLYLINE', 'SOLID'], 'the cable label: its arrow to its span');
-    if (k === 'number') assert.ok(types.includes('LWPOLYLINE'), `the number: its line to the pole (${types})`);
+    if (k === 'number') assert.ok(!types.includes('LWPOLYLINE'), `the number: no line to the pole, lines to the pole are off by default since beta 7.66 (${types})`); // ((beta 7.66) changed on purpose: was its line)
     if (k !== 'details') assert.deepEqual(e1.movable.filter((x) => x.how === 'auto' && x.kind !== 'details' && over(x.box, m.box)).map((x) => x.id), [], `${id}: nothing over it`);
   }
   // Undo: the cable label, then the details, then the number back where they were

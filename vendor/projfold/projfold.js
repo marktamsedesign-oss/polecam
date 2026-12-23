@@ -9,11 +9,13 @@
    are never touched. A row's key: 'f:' + a folder's id, 'p:' + a project's name. */
 (function (root, make) { const api = make(); if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GeProjFold = api; })(typeof self !== 'undefined' ? self : this, function () {
 'use strict';
-const NAME_MAX = 60, PATH_MAX = 40;
+const NAME_MAX = 60, PATH_MAX = 40, AUTO_MAX = 100; // (beta 7.66) a folder the app makes is named by the project's details: 100 at most
 const fkey = (id) => `f:${id}`, pkey = (name) => `p:${name}`;
 const kindOf = (key) => String(key).slice(0, 1), valOf = (key) => String(key).slice(2);
 /** A folder's name as it is kept: one line, no spaces at its ends, 60 characters at most. */
-function cleanName(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim(); }
+function cleanName(s, max) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, max || NAME_MAX).trim(); }
+/** (beta 7.66) A folder the app made (auto: 'terr', a territory's; 'proj', a project's, by its key), not one the user made. */
+const isAuto = (f) => !!f && (f.auto === 'terr' || f.auto === 'proj');
 const index = (list) => new Map((list || []).map((f) => [f.id, f]));
 
 /** The list made safe: every folder with an id of its own and a name, in a folder that is there, and none inside itself. Returns
@@ -23,7 +25,8 @@ function clean(list) {
   for (const f of src) {
     if (!f || typeof f !== 'object') continue;
     const id = String(f.id == null ? '' : f.id); if (!id || seen.has(id)) continue; seen.add(id);
-    out.push({ id, name: cleanName(f.name) || 'Folder', parent: String(f.parent == null ? '' : f.parent), open: f.open !== false });
+    const au = f.auto === 'terr' || f.auto === 'proj';
+    out.push({ id, name: cleanName(f.name, au ? AUTO_MAX : NAME_MAX) || 'Folder', parent: String(f.parent == null ? '' : f.parent), open: f.open !== false, ...(au ? { auto: f.auto, key: String(f.key == null ? '' : f.key) } : {}) });
   }
   const by = index(out);
   for (const f of out) if (f.parent && (f.parent === f.id || !by.has(f.parent))) f.parent = '';
@@ -54,7 +57,7 @@ function add(list, name, parent, id) {
   return { ok: true, id: nid };
 }
 function rename(list, id, name) {
-  const f = index(list).get(id), n = cleanName(name); if (!f) return { ok: false, error: 'gone' }; if (!n) return { ok: false, error: 'name' };
+  const f = index(list).get(id), n = cleanName(name, isAuto(f) ? AUTO_MAX : NAME_MAX); if (!f) return { ok: false, error: 'gone' }; if (!n) return { ok: false, error: 'name' };
   if (nameTaken(list, f.parent, n, id)) return { ok: false, error: 'taken' };
   f.name = n; return { ok: true };
 }
@@ -135,6 +138,7 @@ function counts(list, meta, names) {
       found are listed, each inside its folders, opened for the search (their own open or closed is not changed); a folder whose name
       matches is listed with all it holds.
     opts.reveal: project names whose folders are shown open this once.
+    opts.folderSort(folder, folder): (beta 7.67) the order of the folders of one place, for this list only (the kept order is not changed).
     Returns [{ kind: 'f', key, id, name, depth, open, kept, n, shown, parent }, { kind: 'p', key, name, depth, folder }]
     (n: the projects in the folder and its folders; shown: those of them that pass the filters and the search). */
 function rows(list, meta, names, opts) {
@@ -144,6 +148,7 @@ function rows(list, meta, names, opts) {
   for (const n of names || []) inF.get(folderOf(L, meta, n)).push(n);
   const sub = new Map([['', []]]); for (const f of L) sub.set(f.id, []);
   for (const f of L) (sub.get(by.has(f.parent) ? f.parent : '') || sub.get('')).push(f);
+  if (o.folderSort) for (const K of sub.values()) K.sort(o.folderSort); // (what it calls equal keeps its order)
   const reveal = new Set(); for (const n of [].concat(o.reveal || [])) for (const f of path(L, folderOf(L, meta, n))) reveal.add(f.id);
   const all = new Map(), vis = new Map(), nameHit = new Map(), listed = new Map();
   const visible = (n, named) => keep(n) && (!search || named || hit(n));
@@ -185,7 +190,7 @@ function paste(list, meta, clip, parent, alive) {
 }
 /** The folders of a project as its backup carries them: the folder it is in and the ones that one is in, the outermost first
     ([{ id, name, parent }]), or null at the top. */
-function pathOut(list, meta, name) { const p = path(list, folderOf(list, meta, name)); return p.length ? p.map((f) => ({ id: f.id, name: f.name, parent: f.parent })) : null; }
+function pathOut(list, meta, name) { const p = path(list, folderOf(list, meta, name)); return p.length ? p.map((f) => ({ id: f.id, name: f.name, parent: f.parent, ...(isAuto(f) ? { auto: f.auto, key: f.key } : {}) })) : null; } // ((beta 7.66) an app-made folder says so: an older phone reads it as a plain folder
 /** A project back from a backup: the folders its backup carried (m.pfPath) are made again where they are no longer there, and the project is
     in the innermost. Returns true when the list or the project's details changed. m.pfPath is taken out. */
 function adopt(list, m) {
@@ -196,11 +201,137 @@ function adopt(list, m) {
     const id = x && x.id != null ? String(x.id) : ''; if (!id) break;
     const had = index(list).get(id);
     if (had) { par = had.id; continue; } // (still there, as this phone has it now: its name and its place stay)
-    const name = cleanName(x.name) || 'Folder'; if (nameTaken(list, par, name)) { const same = kids(list, par).find((f) => f.name.toLowerCase() === name.toLowerCase()); par = same.id; continue; } // (a folder of that name is there: the project goes in it)
+    const au = x.auto === 'terr' || x.auto === 'proj', name = cleanName(x.name, au ? AUTO_MAX : NAME_MAX) || 'Folder';
+    if (au) { const same = list.find((f) => f.auto === x.auto && f.key === String(x.key || '') && (x.auto === 'proj' || !f.parent)); if (same) { par = same.id; continue; } list.push({ id, name, parent: par, open: true, auto: x.auto, key: String(x.key || '') }); par = id; continue; } // ((beta 7.66) the app's folder of that territory or project: the one here
+    if (nameTaken(list, par, name)) { const same = kids(list, par).find((f) => f.name.toLowerCase() === name.toLowerCase()); par = same.id; continue; } // (a folder of that name is there: the project goes in it)
     list.push({ id, name, parent: par, open: true }); par = id;
   }
   if (par) m.folder = par; else if (m.folder && !index(list).has(String(m.folder))) delete m.folder;
   return true;
 }
-return { NAME_MAX, fkey, pkey, kindOf, valOf, cleanName, clean, folderOf, kids, path, pathText, under, nameTaken, add, rename, setOpen, holds, remove, tops, canMove, move, dropTo, counts, rows, targets, cut, paste, pathOut, adopt };
+/* (beta 7.66, B5) The app's folders: Territory › project folder › its tasks, as 7.57 folders with a mark ({ auto: 'terr' | 'proj', key }), so every
+   7.57 action works on them (Cut, Paste, Move to folder, rename, drag, search, a backup's pfPath). A territory folder's key: 'T1' … 'T8' ('' = no
+   territory); a project folder's key: keyOf below. Folders the user made, and what is in them, are never touched. */
+const terrRank = (k) => (k ? Number(String(k).replace(/\D/g, '')) || 50 : 99);
+/** The app's folders in their order (each among the folders of the same place, after the ones the user made): the territories T1 … T8, then
+    "No territory"; the project folders by name. The list given is put in that order. */
+function autoOrder(list) {
+  const idx = new Map(list.map((f, i) => [f, i])), k = (f) => (f.auto === 'terr' ? [1, terrRank(f.key), ''] : f.auto === 'proj' ? [1, 0, f.name.toLowerCase()] : [0, idx.get(f), '']);
+  const s = list.slice().sort((a, b) => { const x = k(a), y = k(b); return x[0] - y[0] || x[1] - y[1] || x[2].localeCompare(y[2], undefined, { numeric: true }) || idx.get(a) - idx.get(b); });
+  list.splice(0, list.length, ...s);
+}
+/** The id of an app's folder, made from its key (the same on every phone: a task received, restored or filed again lands in a folder of the same
+    id); another folder already of that id: a new one. */
+function autoId(list, kind, key) {
+  let h = 0x811c9dc5; const t = `${kind}:${key}`; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  const id = `${kind === 'terr' ? 'pft' : 'pfa'}${h.toString(36)}`; return index(list).has(id) ? newId() : id;
+}
+/** A territory's folder at the top of the list (made when it is not there). */
+function terrFolder(list, terr) {
+  const t = String(terr || ''); let f = list.find((x) => x.auto === 'terr' && x.key === t && !x.parent);
+  if (!f) { f = { id: autoId(list, 'terr', t), name: t ? `Territory ${t}` : 'No territory', parent: '', open: true, auto: 'terr', key: t }; list.push(f); }
+  return f;
+}
+/** The projects named filed into their territory and project folders: info(name) → { terr, key, name } (the project folder's key and name).
+    A project in a folder the user made stays there. only(name): file only these (the rest are left where they are: a task moved by hand stays).
+    Returns { changed, projects, folders } (the projects filed, the project folders they are in). */
+function autoFile(list, meta, names, info, only) {
+  let changed = false, filed = 0; const used = new Set();
+  for (const n of names || []) {
+    if (only && !only(n)) continue;
+    const cur = folderOf(list, meta, n), cf = cur ? list.find((f) => f.id === cur) : null;
+    if (cf && !isAuto(cf)) continue; // (in a folder the user made: it stays)
+    const i = (info && info(n)) || {}, key = String(i.key || `n:${n}`);
+    let pf = list.find((f) => f.auto === 'proj' && f.key === key);
+    if (!pf) { const before = list.length, tf = terrFolder(list, i.terr); pf = { id: autoId(list, 'proj', key), name: cleanName(i.name || n, AUTO_MAX) || 'Project', parent: tf.id, open: true, auto: 'proj', key }; list.push(pf); changed = changed || list.length > before; }
+    used.add(pf.id); filed++;
+    const m = meta[n] || (meta[n] = {}); if (m.folder !== pf.id) { m.folder = pf.id; changed = true; }
+  }
+  if (changed) autoOrder(list);
+  return { changed, projects: filed, folders: used.size };
+}
+/** The app's folders that hold nothing (no project of names, no folder) taken away: never an empty task folder. Returns how many went. */
+function autoPrune(list, meta, names) {
+  let gone = 0, again = true;
+  while (again) { again = false; for (const f of list.slice()) if (isAuto(f)) { const h = holds(list, meta, names, f.id); if (!h.folders && !h.projects) { list.splice(list.indexOf(f), 1); gone++; again = true; } } }
+  return gone;
+}
+/** "Put them back": the app's folders taken away; their projects go to the top of the list and the folders the user made in them too. Nothing
+    else changes. Returns how many folders went. */
+function autoUndo(list, meta) {
+  const A = new Set(list.filter(isAuto).map((f) => f.id)); if (!A.size) return 0;
+  for (const f of list) if (!A.has(f.id) && A.has(f.parent)) f.parent = '';
+  for (const n of Object.keys(meta || {})) { const m = meta[n]; if (m && A.has(m.folder)) delete m.folder; }
+  list.splice(0, list.length, ...list.filter((f) => !A.has(f.id)));
+  return A.size;
+}
+/** A project folder moved into a territory's folder (Set territory…). Returns { ok, parent } or { ok: false }. */
+function autoTerr(list, id, terr) {
+  const f = list.find((x) => x.id === id); if (!f || f.auto !== 'proj') return { ok: false };
+  const tf = terrFolder(list, terr); f.parent = tf.id; autoOrder(list); return { ok: true, parent: tf.id };
+}
+/** (beta 7.67) The order of the folders in the list, for rows() (opts.folderSort). At each place: the folders of the project just made first
+    (topIds: a Set of ids), then the user's own folders in the order the user gave them, then the project folders the app made, then the territories.
+    val(folder): what the project folders are ordered by, a date ('' = none: last) or, with text on, a name; dir 1 (smallest first) or -1; the
+    territories by it too when terr is on (else T1 … T8, as they are kept). */
+function folderSort(o) {
+  const top = (o && o.topIds) || new Set(), val = (o && o.val) || null, dir = (o && o.dir) || 1, kind = (f) => (f.auto === 'proj' ? 1 : f.auto === 'terr' ? 2 : 0);
+  return (a, b) => {
+    const p = (top.has(a.id) ? 0 : 1) - (top.has(b.id) ? 0 : 1) || kind(a) - kind(b); if (p) return p;
+    if (!val || !kind(a) || (kind(a) === 2 && !(o && o.terr))) return 0;
+    const x = val(a) || '', y = val(b) || ''; if (!x || !y) return (x ? 0 : 1) - (y ? 0 : 1);
+    return dir * (o.text ? String(x).localeCompare(String(y), undefined, { numeric: true }) : x < y ? -1 : x > y ? 1 : 0);
+  };
+}
+/** (beta 7.67) Are these details (d: { proj, serial, pla, site }) those of a project that is already there? groups: [{ key, name, d, … }], one per
+    project folder; key: keyOf(d) of the new one; name: the folder's name it would get. Letters and digits only are compared (DEMO-164 = demo 164).
+    Returns [{ g, exact, same: ['Serial Number', 'PLA ID', 'Site name'] }], the surest first. exact: the same folder key (it goes in that folder).
+    Else it looks like one when two of the three are the same; or one is and none of the others differs; or the Serial Number is and one other
+    differs; or the folder's name is the same. The Project Name alone never is (many sites share one). */
+const flat = (v) => up(v).toUpperCase().replace(/[^\p{L}\p{N}]+/gu, '');
+function lookAlikes(d, groups, key, name) {
+  const W = [['serial', 'Serial Number'], ['pla', 'PLA ID'], ['site', 'Site name']], out = [], nm = flat(name);
+  for (const g of groups || []) {
+    const same = [], diff = [];
+    for (const [k, l] of W) { const a = flat(d && d[k]), b = flat(g.d && g.d[k]); if (a && b) (a === b ? same : diff).push(l); }
+    const exact = !!key && (g.key === key || (g.keys || []).includes(key)), named = !!nm && nm === flat(g.name);
+    const hit = same.length > 1 || (same.length === 1 && (!diff.length || (same[0] === 'Serial Number' && diff.length < 2)));
+    if (exact || hit || named) out.push({ g, exact, same: same.length ? same : named ? ['name'] : [] });
+  }
+  return out.sort((a, b) => b.exact - a.exact || b.same.length - a.same.length);
+}
+/* (beta 7.66, project folders and the New project form) A project's folder is named by its details and each task keeps a unique inner name.
+   TASK: each kind of task (meta: a survey's purpose, an acceptance project's stage) with its code (in the inner name) and its label (on its row). */
+const TASK = { 'As-plan': ['ASPLAN', 'As-Plan'], 'As-built': ['ASBUILT', 'As-Built'], Audit: ['AUDIT', 'Audit'], 'CEF-plan': ['CEFPLAN', 'CEF-Plan'], PAT: ['PAT', 'PAT'], Cleanup: ['CLEANUP', 'Defects'], FAT: ['FAT', 'FAT'] };
+const ORDER = ['As-plan', 'CEF-plan', 'As-built', 'Audit', 'PAT', 'Cleanup', 'FAT'];
+const up = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+/** A task's kind from its project's details (meta): 'As-plan' … 'FAT' (a survey with no purpose: an As-Plan, as the app reads it). */
+function taskKind(m) { if (m && m.mode === 'acceptance') return TASK[m.stage] ? m.stage : 'PAT'; const p = m && m.purpose; return TASK[p] ? p : 'As-plan'; }
+/** The folder key of a project (the owner, 19 Dec 2026: its details first, then its sheet row, then its own name): 'd:' + Serial Number_PLA ID_
+    Site name (upper case, spaces as one; only a Project Name: that), else 't:' + the sheet row (meta.taskId), else 'n:' + the project's name. d: { serial, pla, site }. */
+function keyOf(d, taskId, name) {
+  const x = [d && d.serial, d && d.pla, d && d.site].map((v) => up(v).toUpperCase()).filter(Boolean).join('_') || up(d && d.proj).toUpperCase(); // (only a Project Name: that)
+  return x ? `d:${x}` : taskId ? `t:${String(taskId)}` : `n:${String(name || '')}`;
+}
+/** A project folder's name from the details: Project Name_Serial Number_PLA ID_Site name (the parts there, as the app joins them), at most max. */
+function folderName(d, max) { return [d && d.proj, d && d.serial, d && d.pla, d && d.site].map(up).filter(Boolean).join('_').slice(0, max || 100).trim(); }
+/** The unique inner name of a new task: folder + '_' + its code, with 2, 3… for the second, third of that kind in the folder (nOfKind: how many
+    are there already); never a name taken (taken(name)); at most max letters (the folder's part cut). Returns { name, n }. */
+function innerName(folder, kind, nOfKind, taken, max) {
+  const code = (TASK[kind] || TASK['As-plan'])[0], M = max || 100, is = taken || (() => false);
+  for (let n = Math.max(1, (nOfKind || 0) + 1); n < 10000; n++) {
+    const suf = `_${code}${n > 1 ? n : ''}`, f = up(folder).slice(0, Math.max(1, M - suf.length)).replace(/[\s_]+$/, ''), nm = `${f}${suf}`;
+    if (!is(nm)) return { name: nm, n };
+  }
+  return { name: `${up(folder).slice(0, M - 14)}_${code}${Date.now().toString(36)}`, n: 0 };
+}
+/** A task's inner name read back: { folder, kind, n } when name is folder + '_' + the code of kind (+ a number), else null (an older name). */
+function innerOf(name, kind) {
+  const code = (TASK[kind] || [])[0]; if (!code) return null;
+  const m = new RegExp(`^(.+)_${code}(\\d*)$`).exec(String(name || '')); if (!m) return null;
+  const n = m[2] ? Number(m[2]) : 1; return n >= 1 && (m[2] === '' || n >= 2) ? { folder: m[1], kind, n } : null;
+}
+/** A task's label on its row: "As-Built", "As-Built 2". */
+function taskLabel(kind, n) { return `${(TASK[kind] || TASK['As-plan'])[1]}${n > 1 ? ` ${n}` : ''}`; }
+return { folderSort, lookAlikes, NAME_MAX, AUTO_MAX, isAuto, autoId, autoOrder, terrFolder, autoFile, autoPrune, autoUndo, autoTerr, TASK, ORDER, taskKind, keyOf, folderName, innerName, innerOf, taskLabel, fkey, pkey, kindOf, valOf, cleanName, clean, folderOf, kids, path, pathText, under, nameTaken, add, rename, setOpen, holds, remove, tops, canMove, move, dropTo, counts, rows, targets, cut, paste, pathOut, adopt };
 });

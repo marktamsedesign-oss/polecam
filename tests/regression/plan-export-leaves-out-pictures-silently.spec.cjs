@@ -31,9 +31,9 @@ test('a plan export names the photo it could not read and the Drawing photo not 
     await damage(A.page, recs[1].id);
     const e = await R.exportPlan(A.page);
     assert.ok(e.readme, `the export made its README (files: ${e.names.join(', ')})`);
-    assert.match(e.readme, /Photos left out \(1\): the photo of CC-9102 could not be read on this phone/, 'the README names the pole whose photo could not be read');
+    assert.match(e.readme, /Photos left out \(1\): the photo of CC-9102 could not be read on this computer/, 'the README names the pole whose photo could not be read');
     assert.doesNotMatch((/Photos left out[^\n]*/.exec(e.readme) || [''])[0], /CC-9105/, 'a pole with no photo at all is not "left out"');
-    assert.match(e.readme, /Photos added on the Drawing left out \(1\): its picture is not on this phone/, 'the README says the Drawing photo was left out');
+    assert.match(e.readme, /Photos added on the Drawing left out \(1\): its picture is not on this computer/, 'the README says the Drawing photo was left out');
     assert.match(e.result, /left out: 1 photo, 1 photo added on the Drawing/, `the export result says it (result: ${e.result.slice(0, 600)})`);
     assert.ok(e.said.some((s) => /left out: 1 photo, 1 photo added on the Drawing/.test(s)), `the message after the export says so (said: ${JSON.stringify(e.said)})`);
     assert.ok(e.names.some((n) => /CC-9101\.jpg$/.test(n)) && !e.names.some((n) => /CC-9102\.jpg$/.test(n)), 'the readable photos are in the ZIP, the damaged one is not');

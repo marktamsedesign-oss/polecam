@@ -4,6 +4,8 @@
   'use strict';
   /* ((2.45.45, offline) A whole newer version waiting on the phone (sw.js): taken first thing, before anything is shown or can stop, also
      under a page kept by a version before 2.45.45 (which kept each file as it came: a page and code of two versions). Once a minute at most; not when it was opened with a link or a shared file (kept for the next start). */
+  /* (beta 7.68) what this is: 'phone', 'tablet' or 'computer' (index.html, GESAA_DEV): the word the app's texts say. */
+  const DEV = (window.GESAA_DEV || {}).kind || 'phone', DEVC = DEV[0].toUpperCase() + DEV.slice(1), DEVO = DEV === 'phone' ? 'phone' : 'device'; // (DEVO: "another phone")
   try { const sw = navigator.serviceWorker; if (sw && sw.controller && sw.getRegistration && !location.hash && !location.search && Date.now() - (+sessionStorage.getItem('gesaa.swUse') || 0) > 60000) sw.getRegistration().then((r) => { if (!r || !r.waiting || !r.active) return; sessionStorage.setItem('gesaa.swUse', String(Date.now())); let done = false; const go = () => { if (!done) { done = true; location.reload(); } }; sw.addEventListener('controllerchange', go); r.waiting.postMessage({ type: 'gesaa-activate' }); setTimeout(go, 5000); }).catch(() => {}); } catch (e) { /* none */ }
   /* A join link (…/polecam/#join=…) carries the signed company list: read it before anything else, then clear the address. */
   const H0 = location.hash, pendingJoin = (/[#&]join=([^&#]+)/.exec(H0) || [])[1] || null, pendingKey = (/[#&](ck=[A-Za-z0-9-]+|ci=[A-Za-z0-9_-]+)/.exec(H0) || [])[1] || null; // v2.24: ci= (the key masked) or the old ck=
@@ -58,7 +60,7 @@
   const errInfo = (e) => (e ? { name: e.name || '', msg: String(e.message || e).slice(0, 300), stack: e.stack ? String(e.stack).split('\n').slice(0, 4).join(' | ').slice(0, 500) : undefined } : null);
   window.addEventListener('error', (ev) => LOG.error('js.error', { msg: String(ev.message || '').slice(0, 300), src: String(ev.filename || '').split('/').pop(), line: ev.lineno, col: ev.colno, stack: ev.error && ev.error.stack ? String(ev.error.stack).split('\n').slice(0, 4).join(' | ') : undefined }));
   window.addEventListener('unhandledrejection', (ev) => LOG.error('js.unhandled', errInfo(ev.reason)));
-  { const ce = console.error.bind(console); console.error = (...a) => { try { LOG.error('console.error', { msg: a.map((x) => (x && x.message) || (typeof x === 'string' ? x : JSON.stringify(x))).join(' ').slice(0, 400) }); if (typeof a[0] === 'string' && /canvas context/i.test(a[0]) && window.__offlineProblem) window.__offlineProblem('the phone gave no drawing surface (canvas memory full)'); } catch (e) { /* ignore */ } ce(...a); }; }
+  { const ce = console.error.bind(console); console.error = (...a) => { try { LOG.error('console.error', { msg: a.map((x) => (x && x.message) || (typeof x === 'string' ? x : JSON.stringify(x))).join(' ').slice(0, 400) }); if (typeof a[0] === 'string' && /canvas context/i.test(a[0]) && window.__offlineProblem) window.__offlineProblem(`the ${DEV} gave no drawing surface (canvas memory full)`); } catch (e) { /* ignore */ } ce(...a); }; }
   window.addEventListener('pagehide', () => LOG.flush());
   document.addEventListener('visibilitychange', () => { LOG.info(document.hidden ? 'app.hidden' : 'app.visible'); if (document.hidden) LOG.flush(); });
   for (const lo of LOG.leftover()) LOG.warn('previous.session.stopped.during', { step: lo.step, secondsAgo: Math.round((Date.now() - lo.t) / 1000), d: lo.d }); // the app was closed or crashed in the middle of it
@@ -315,13 +317,14 @@
   const alPO = (R) => allowMode() !== 'm' && !((R && R.spans) || []).some((sp) => alNorm(sp && sp.al));
   const S_NEW =(() => { try { return !localStorage.getItem(`${STORE}.settings`); } catch (e) { return true; } })(); // beta 6.7 (UX step 4): nothing saved yet
   let S = (() => { try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem(`${STORE}.settings`) || '{}')); } catch (e) { return { ...DEF }; } })();
+  if (S.pane && S.pane.gcap) delete S.pane.gcap; // (beta 7.67, the owner: "on computer setup, the default is Globe not capture") a computer opens in the Globe view; the Capture view is for as long as the app is open
   applyHand();
   let persistWarned = 0, pointsLost = false; // v2.42.4: pointsLost: the records did not load at start
   let persistHook = null; // ((beta 7.24, Drawing edits shared) drwStamp: each Drawing edit dated as it is kept)
   const persist = () => {
     if (persistHook) try { persistHook(); } catch (e) { /* (never in the way of keeping the settings) */ }
     try { localStorage.setItem(`${STORE}.settings`, JSON.stringify(S)); } catch (e) { // storage full or blocked (v2.42.4: said, at most once a minute; it was silent)
-      if (Date.now() - persistWarned > 60000) { persistWarned = Date.now(); setTimeout(() => { try { LOG.error('persist.fail', errInfo(e)); } catch (x) { /* early */ } toast('The phone did not keep the app\u2019s settings and project details (storage full or blocked): free some space, or the last changes may be lost when the app closes.', 8000); }, 0); }
+      if (Date.now() - persistWarned > 60000) { persistWarned = Date.now(); setTimeout(() => { try { LOG.error('persist.fail', errInfo(e)); } catch (x) { /* early */ } toast(`The ${DEV} did not keep the app\u2019s settings and project details (storage full or blocked): free some space, or the last changes may be lost when the app closes.`, 8000); }, 0); }
     }
   };
   // v1.7: fixed pole types, strict photo check, 200 m maximum span, satellite imagery no longer kept on the phone
@@ -401,7 +404,7 @@
         if (req) req.onsuccess = () => { out = req.result; };
         t.oncomplete = () => res(out);
         t.onerror = () => rej(t.error);
-        t.onabort = () => rej(t.error || new Error('Storage aborted (phone storage may be full)'));
+        t.onabort = () => rej(t.error || new Error(`Storage aborted (${DEV} storage may be full)`));
       });
     } catch (e) {
       if (!retried && isClosedErr(e)) { dbp = null; return tx(store, mode, fn, true); }
@@ -418,14 +421,35 @@
     for (const k of Object.keys(v)) { const x = v[k]; if (x && x.__ab) v[k] = new Blob([x.__ab], { type: x.type }); }
     return v;
   }
-  const dbGet = async (st, k) => unpack(await tx(st, 'readonly', (s) => s.get(k)));
-  const dbPut = async (st, v) => { try { if (st === 'points' && v && S.pane && S.pane.hideWork && v.project === S.project) workBack(); } catch (e) { /* (before the settings are read: nothing to put back) */ } const p = await pack(v); return tx(st, 'readwrite', (s) => s.put(p)); }; // ((beta 7.53) a record saved in a project unticked in the Globe view: it is on the map again)
-  const dbDel = (st, k) => tx(st, 'readwrite', (s) => s.delete(k));
+  /* (beta 7.66, B8: one photo store) A photo one task shows that another task keeps already (an As-Built started from its As-Plan: each record's own
+     photo is stored under its record's id) is kept as a link to it, { id, link: the photo's id }, in place of a second copy: read through (dbGet), and any
+     write to either id (a photo retaken, marked, restored) or delete of the photo linked to gives the link its own copy first (copy on write).
+     S.phLinks: each link's id → the photo's id. */
+  const phRaw = (k) => tx('photos', 'readonly', (s) => s.get(k));
+  async function phFree(ids) {
+    const L = S.phLinks; if (!L || !ids || !ids.length) return; const set = new Set([...ids].map(String)); let ch = false;
+    for (const [a, t] of Object.entries(L)) {
+      if (set.has(a)) { delete L[a]; ch = true; continue; } // (the link itself written over or deleted)
+      if (!set.has(t)) continue;
+      try { const raw = await phRaw(a); if (raw && raw.link === t && !raw.clean && !raw.thumb) { const T = await phRaw(t); if (T && (T.clean || T.thumb)) { const { link, ...own } = T; await tx('photos', 'readwrite', (s) => s.put({ ...own, id: a })); } } } catch (e) { /* (kept as a link: tried again at the next write) */ continue; }
+      delete L[a]; ch = true;
+    }
+    if (ch) persist();
+  }
+  /** id shows the photo target keeps (target: a link's own photo, not another link); nothing when target is not stored. */
+  async function phLinkPut(id, target) {
+    const T = await phRaw(target).catch(() => null); if (!T) return false;
+    const to = T.link && !T.clean && !T.thumb ? T.link : target; if (to === id) return false;
+    await tx('photos', 'readwrite', (s) => s.put({ id, link: to })); S.phLinks = { ...(S.phLinks || {}), [id]: to }; return true;
+  }
+  const dbGet = async (st, k) => { const v = unpack(await tx(st, 'readonly', (s) => s.get(k))); if (st !== 'photos' || !v || !v.link || v.clean || v.thumb) return v; const t = unpack(await phRaw(v.link)); return t ? { ...t, id: v.id, link: v.link } : null; }; // ((beta 7.66, B8) a link read through
+  const dbPut = async (st, v) => { if (st === 'photos' && v && v.id != null && !(v.link && !v.clean && !v.thumb)) await phFree([v.id]); try { if (st === 'points' && v && S.pane && S.pane.hideWork && v.project === S.project) workBack(); } catch (e) { /* (before the settings are read: nothing to put back) */ } const p = await pack(v); return tx(st, 'readwrite', (s) => s.put(p)); }; // ((beta 7.53) a record saved in a project unticked in the Globe view: it is on the map again)
+  const dbDel = async (st, k) => { if (st === 'photos') await phFree([k]); return tx(st, 'readwrite', (s) => s.delete(k)); };
   const dbAll = async (st) => (await tx(st, 'readonly', (s) => s.getAll())).map(unpack);
   const dbKeys = (st) => tx(st, 'readonly', (s) => s.getAllKeys()); // v2.42.4
   const dbCount = (st, range) => tx(st, 'readonly', (s) => s.count(range));
   const dbClear = (st) => tx(st, 'readwrite', (s) => s.clear());
-  const dbDelMany = (st, keys) => tx(st, 'readwrite', (s) => { keys.forEach((k) => s.delete(k)); });
+  const dbDelMany = async (st, keys) => { if (st === 'photos') await phFree(keys); return tx(st, 'readwrite', (s) => { keys.forEach((k) => s.delete(k)); }); };
 
   /** Commit an element and its photos together. Prepare bytes before opening the transaction:
       awaiting image work inside IndexedDB would let the transaction close prematurely. */
@@ -437,6 +461,7 @@
       }
       packed.push(await withTimeout(pack(photo), 10000, 'The photo could not be read. Keep this screen open and tap Save again.'));
     }
+    await phFree(packed.map((x) => x.id)); // ((beta 7.66, B8.2) another task's link to a photo written over here keeps the photo as it was
     for (let attempt = 0; attempt < 2; attempt++) {
       const d = await idb();
       try {
@@ -833,8 +858,8 @@
     box.innerHTML = ''; const G = coopGroups();
     const chip = (v) => { const c = document.createElement('button'); c.type = 'button'; c.className = 'chip small'; c.textContent = v; c.setAttribute('aria-pressed', String(ed.boq.ownerName === v)); c.disabled = ro;
       c.addEventListener('click', () => { if (ed.boq.ownerName === v) delete ed.boq.ownerName; else ed.boq.ownerName = v; ed.boqTouched = true; renderBoq(); foldSum(); });
-      if ((S.myCoops || []).includes(v) && !ro) { c.dataset.kept = '1'; c.title = 'Added on this phone: long-press to take it off the list'; // v2.43.0
-        c.addEventListener('contextmenu', async (e) => { e.preventDefault(); if (!await ask('Take it off the list?', `“${v}” goes off this phone's list of coops. Poles that have it keep it.`, [{ label: 'Cancel', value: false }, { label: 'Take it off', value: true, primary: true }])) return;
+      if ((S.myCoops || []).includes(v) && !ro) { c.dataset.kept = '1'; c.title = `Added on this ${DEV}: long-press to take it off the list`; // v2.43.0
+        c.addEventListener('contextmenu', async (e) => { e.preventDefault(); if (!await ask('Take it off the list?', `“${v}” goes off this ${DEV}'s list of coops. Poles that have it keep it.`, [{ label: 'Cancel', value: false }, { label: 'Take it off', value: true, primary: true }])) return;
           S.myCoops = (S.myCoops || []).filter((x) => x !== v); const U = { ...ownUseOf('ownerName') }; delete U[v]; S.ownUse = { ...(S.ownUse || {}), ownerName: U }; persist(); renderBoq(); toast(`${v}: off the list`, 1500); }); }
       return c; };
     if (typed && !G.all.includes(typed)) { G.all.filter((v) => v.includes(typed)).slice(0, 12).forEach((v) => box.appendChild(chip(v))); return; } // typing: any coop that matches
@@ -907,6 +932,30 @@
   /** beta 3.5: a defect's photos at one stage (found, after, verify): the main one, then the others. */
   const defPh = (d, st) => { const m = st === 'after' ? d.afterPid : st === 'verify' ? d.verifyPid : d.pid, x = d[st === 'after' ? 'xafter' : st === 'verify' ? 'xverify' : 'xpids'] || [];
     return (m ? [{ pid: m, label: '' }] : []).concat(x.filter((y) => y && y.pid)); };
+  /** (beta 7.66, B8.2) Whether a stored photo is shown by a record other than exceptId, or is a link's photo: then it is never changed in place. */
+  const phShared = (pid, exceptId) => Object.values(S.phLinks || {}).includes(pid) || points.some((r) => r.id !== exceptId && allPids(r).includes(pid));
+  /** (beta 7.66, B6.2) The task a photo of the record open comes from, as its tag says ("As-Plan"): another task's record that keeps it; '' for its own. */
+  function phFromTask(pid) {
+    if (!ed || !pid) return '';
+    const r = points.find((q) => q.project !== ed.project && q.id !== ed.id && allPids(q).includes(pid)); if (!r) return '';
+    const PF = window.GeProjFold, T = PF && PF.TASK[PF.taskKind(pmeta(r.project))]; return T ? T[1] : '';
+  }
+  /** (B8.5) A task's photos, each once (a link counted as the photo it shows): its records', its CEF plans' and its splicing's. */
+  let phIdx = null, phIdxAt = 0;
+  function phOfTask(n) {
+    if (!phIdx || Date.now() - phIdxAt > 1500) { phIdx = new Map(); phIdxAt = Date.now(); for (const r of points) { let o = phIdx.get(r.project); if (!o) phIdx.set(r.project, (o = [])); o.push(...allPids(r)); } }
+    const L = S.phLinks || {}, o = new Set();
+    for (const pid of [...(phIdx.get(n) || []), ...(cefHooks.pids ? cefHooks.pids(n) : []), ...(splHooks.pids ? splHooks.pids(n) : [])]) o.add(L[pid] || pid);
+    return o;
+  }
+  /** (B8.5) The photos of tasks T: each kept once (its MB), and those two or more of them use (what keeping them once saves). */
+  async function phStats(T) {
+    const use = new Map(); for (const n of T) for (const x of phOfTask(n)) use.set(x, (use.get(x) || 0) + 1);
+    const sz = (v) => (v && v.__ab ? v.__ab.byteLength : v instanceof Blob ? v.size : 0);
+    let kept = 0, keptB = 0, re = 0, reB = 0;
+    for (const [pid, k] of use) { const raw = await tx('photos', 'readonly', (st) => st.get(pid)).catch(() => null); if (!raw || !(raw.clean || raw.thumb)) continue; const b = sz(raw.clean) + sz(raw.thumb); kept++; keptB += b; if (k > 1) { re++; reB += b * (k - 1); } }
+    return { kept, keptB, re, reB };
+  }
   /** Delete stored photos that no record (other than the excluded ones) still uses — PAT and FAT share photos. */
   async function deletePhotosIfUnused(pids, excludeIds) {
     const used = new Set();
@@ -1190,10 +1239,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.66';
+  const APP_VER = '2.45.69';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.65'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '7.68'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = window.GESAA_CHANNEL === 'beta' || STORE === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''); // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -1334,7 +1383,7 @@
     if (ttTermsOpen) return ttTermsOpen;
     ttTermsOpen = (async () => {
       for (;;) {
-        const v = await ask('TomTom close-ups', `Where Esri has no closer imagery, the satellite map can show TomTom's satellite close-ups, with roads and names. They need internet and are never kept on this phone or put in any export. TomTom's end-user terms apply: ${SAT.TERMS_URL}\n\nAgree to use TomTom's close-ups? (Not now: Esri only; Settings → Maps asks again.)`,
+        const v = await ask('TomTom close-ups', `Where Esri has no closer imagery, the satellite map can show TomTom's satellite close-ups, with roads and names. They need internet and are never kept on this ${DEV} or put in any export. TomTom's end-user terms apply: ${SAT.TERMS_URL}\n\nAgree to use TomTom's close-ups? (Not now: Esri only; Settings → Maps asks again.)`,
           [{ label: 'Read the terms', value: 'read', row: true }, { label: 'Not now', value: false, row: true }, { label: 'Agree', value: true, primary: true, row: true }]);
         if (v === 'read') { try { openExternal(SAT.TERMS_URL); } catch (e) { window.open(SAT.TERMS_URL, '_blank', 'noopener'); } continue; }
         if (v === true) { S.ttTerms = { ...(S.ttTerms || {}), [ttTermsKey()]: SAT.TERMS_URL }; if (S.ttTermsNo) delete S.ttTermsNo[ttTermsKey()]; persist(); LOG.info('sat.tomtom.terms', { agreed: true }); }
@@ -1462,7 +1511,7 @@
     let t = 0;
     return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error(msg)), ms); })]).finally(() => clearTimeout(t));
   }
-  const STORE_ERR = 'Phone storage did not respond. Free some space or restart the app, then tap Resume.';
+  const STORE_ERR = `${DEVC} storage did not respond. Free some space or restart the app, then tap Resume.`;
   async function packDir() { const root = await navigator.storage.getDirectory(); return root.getDirectoryHandle('mappacks', { create: true }); }
   const OPFS_PART = 8 * 1024 * 1024; // OPFS packs are stored as part files <id>.0, <id>.1, … of 8 MB
   class PackSource {
@@ -1749,7 +1798,7 @@
     return h;
   }
   async function gunzipJson(u8) {
-    if (typeof DecompressionStream === 'undefined') throw new Error('This phone\'s browser cannot read road packs (no gzip support): update Android System WebView or Chrome');
+    if (typeof DecompressionStream === 'undefined') throw new Error(`This ${DEV}\'s browser cannot read road packs (no gzip support): update Android System WebView or Chrome`);
     return JSON.parse(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
   }
   async function roadPackChunk(id, h, [off, len]) { return gunzipJson(new Uint8Array((await new PackSource(id).getBytes(h.base + off, len)).data)); }
@@ -1899,7 +1948,7 @@
     if (Date.now() - offlineProblemAt < 60000 || S.base !== 'offline') return;
     offlineProblemAt = Date.now();
     const ap = (what && what.packId && S.packs[what.packId]) || shownPacks().find((p) => p.damaged); // (the pack that failed, else a damaged one)
-    if (ap && ap.damaged) { toast(ap.damaged === 'parts' ? `${ap.name} was saved wrongly by this phone's browser (an iPhone bug): close up it cannot be drawn. Maps → Repair (on the phone, no download).` : `${ap.name} cannot be read in places (damaged). Maps → Download again.`, 9000); return; }
+    if (ap && ap.damaged) { toast(ap.damaged === 'parts' ? `${ap.name} was saved wrongly by this ${DEV}'s browser (an iPhone bug): close up it cannot be drawn. Maps → Repair (on the ${DEV}, no download).` : `${ap.name} cannot be read in places (damaged). Maps → Download again.`, 9000); return; }
     toast(`The offline map could not draw this part${z ? ` (zoom ${z})` : ''}: ${msg}. Please send Settings → App log.`, 9000);
   }
   function watchOfflineDraw(lyr) {
@@ -1947,7 +1996,7 @@
   map.on('movestart', () => { lastAct = 'moving the map'; }); map.on('zoomstart', () => { lastAct = 'zooming the map'; });
   try { new PerformanceObserver((l) => l.getEntries().forEach((e) => { if (e.duration >= 2000) LOG.warn('slow.step', { ms: Math.round(e.duration), during: lastAct, zoom: map.getZoom(), pins: pinMarkers.size, labels: document.querySelectorAll('#map .leaflet-tooltip').length }); })).observe({ type: 'longtask' }); } catch (e) { /* not on this browser */ }
   { const AK = `${STORE}.alive`;
-    try { const prev = JSON.parse(localStorage.getItem(AK) || 'null'); if (prev && prev.vis && !prev.clean && Date.now() - prev.t < 7 * 864e5) LOG.warn('app.stopped', { at: new Date(prev.t).toISOString(), during: prev.act, note: 'the app stopped while on the screen (closed as not answering, or ended by the phone)' }); } catch (e) { /* none */ }
+    try { const prev = JSON.parse(localStorage.getItem(AK) || 'null'); if (prev && prev.vis && !prev.clean && Date.now() - prev.t < 7 * 864e5) LOG.warn('app.stopped', { at: new Date(prev.t).toISOString(), during: prev.act, note: `the app stopped while on the screen (closed as not answering, or ended by the ${DEV})` }); } catch (e) { /* none */ }
     const beat = (clean) => { try { localStorage.setItem(AK, JSON.stringify({ t: Date.now(), act: lastAct, vis: document.visibilityState === 'visible', clean: !!clean })); } catch (e) { /* storage blocked */ } };
     beat(false); setInterval(() => beat(false), 5000); document.addEventListener('visibilitychange', () => beat(false)); window.addEventListener('pagehide', () => beat(true)); }
 
@@ -2008,7 +2057,7 @@
       m.addTo(poleLayer); pinMarkers.set(p.id, m);
     }
     pinShownSel = routeMode ? routeSel : null;
-    $('projectName').textContent = S.project || 'No project · tap to add';
+    $('projectName').textContent = S.project ? projShown(S.project) : 'No project · tap to add'; $('projectName').title = S.project || ''; // ((beta 7.66, B4.3) "<site name> · <task>" for a task with an inner name, its full name in the title)
     if (refFor !== S.project || !refLayer.getLayers().length) drawRef(false);
     if (drw && drw.project !== S.project) { if ($('drawing').hidden || !projPoints().length || !drawOn()) drw = null; else openDrawing(true); } // v2.42.12: the Drawing is of the project chosen (not the one before)
     const cat = taskCat(), mb = $('modeBadge');
@@ -2652,7 +2701,7 @@
      drwJobKey), the last job with the edits as they are now (drwJobQuick: the same job planJob makes, without making it again on the screen's thread); else made
      anew. drwPhFull: a preview asked for since the last one that needs the job made anew. */
   let drwPhFull = true, drwJobC = null;
-  const JOB_TOOLS = ['pins', 'poleAt', 'style', 'styleKind', 'leaders', 'cloStyle', 'text', 'notes', 'order', 'hide', 'llForm', 'gridOff']; // (toolJob's fields) ((beta 7.23, fixes) llForm)
+  const JOB_TOOLS = ['pins', 'poleAt', 'style', 'styleKind', 'leaders', 'leadOff', 'cloStyle', 'text', 'notes', 'order', 'hide', 'llForm', 'gridOff']; // (toolJob's fields) ((beta 7.23, fixes) llForm)
   const drwBubOn = (t) => t.cloStyle === 'bubble' || Object.values(t.style || {}).some((x) => x && x.callout === 'bubble') || ((t.styleKind || {}).closurelabel || {}).callout === 'bubble'; // (as planJob: a closure's bubble says its size)
   /** What planJob reads that the Drawing's edits do not change: the project's records, its other settings, the export's options and the plan style (a hash). */
   function drwJobKey(proj) {
@@ -2910,7 +2959,7 @@
   /** (beta 7.29) A KMZ reference that came with a project (R: { name, at, n, geo }) kept as its reference on this phone (as Projects › KMZ keeps one). */
   async function refTake(proj, R) {
     const old = refInfo(proj), id = uid(); await dbPut('packs', { k: refKey(id), geo: R.geo }); if (old) await dbDel('packs', refKey(old.id)).catch(() => {});
-    S.refs = { ...(S.refs || {}), [proj]: { id, name: String(R.name || 'reference').slice(0, 120), at: R.at || new Date().toISOString(), n: R.n || {} } }; S.refHidden = { ...(S.refHidden || {}), [proj]: false };
+    S.refs = { ...(S.refs || {}), [proj]: { id, name: String(R.name || 'reference').slice(0, 120), at: R.at || new Date().toISOString(), n: R.n || {} } }; S.refHidden = { ...(S.refHidden || {}), [proj]: refAsp(proj) };
     if (refFor === proj) { refGeo = null; refFor = null; } persist();
   }
   /* (beta 7.29, the Drawing shared whole) Plan style with the project. The owner's plans on the other phone were made with that phone's Plan style (S.plStyle)
@@ -3752,7 +3801,7 @@
     if (!why || (why === 'simple' && !n)) { ln.hidden = true; return; } // (the Simple drawing by choice and nothing edited on the plan: nothing to say)
     const ed = n ? ` This project’s ${n} Drawing edit${n === 1 ? '' : 's'} (places, turns, colours) ${n === 1 ? 'is' : 'are'} kept` : '', get = why === 'tpl' && !seedBusy && (!!seedId() || viaSheet());
     const t = why === 'simple' ? `The Simple drawing is on (Export › Plan drawing).${ed}: ${n === 1 ? 'it shows' : 'they show'} on the plan made on the template.`
-      : seedBusy ? `Getting the plan template from your admin…${ed ? `${ed} and will show on the plan.` : ''}` : `No plan template on this phone yet: this is the simple drawing.${ed ? `${ed} and will show on the plan.` : ''}`;
+      : seedBusy ? `Getting the plan template from your admin…${ed ? `${ed} and will show on the plan.` : ''}` : `No plan template on this ${DEV} yet: this is the simple drawing.${ed ? `${ed} and will show on the plan.` : ''}`;
     if (ln.querySelector('span').textContent !== t) ln.querySelector('span').textContent = t;
     ln.querySelector('[data-a="get"]').hidden = !get; ln.querySelector('[data-a="load"]').hidden = why !== 'tpl' || !!seedBusy; ln.hidden = false;
   }
@@ -3841,7 +3890,8 @@
     const pa = mvOk(m && m.poleAt, isEN); if (Object.keys(pa).length) o.poleAt = cp(pa);
     const st = mvOk(m && m.mvStyle, isObj); if (Object.keys(st).length) o.style = cp(st);
     const sk = mvOk(m && m.mvKind, isObj); if (Object.keys(sk).length) o.styleKind = cp(sk);
-    if (P && P.lead && (!P.lead.photo || !P.lead.details || !P.num.leader)) o.leaders = { photo: !!P.lead.photo, details: !!P.lead.details, number: !!P.num.leader };
+    // ((beta 7.66) the owner: the lines from a label to what it names off by default (job.leadOff), each kind on from Plan style › Lines to the pole, each item from its Line)
+    if (P && P.lead) { o.leadOff = true; o.leaders = { photo: !!P.lead.photo, details: !!P.lead.details, number: !!P.num.leader, labels: !!P.lead.labels }; }
     if (P && P.clo && P.clo.style === 'bubble') o.cloStyle = 'bubble';
     if (P && P.nap && (P.nap.lw !== 50 || P.nap.ta !== 'along')) o.napBox = { lw: P.nap.lw, ta: P.nap.ta }; // ((stage 40, item 157) Plan style › NAP boxes: their lines and their label, sent when not the default)
     if (P && P.pole && P.pole.llForm === 'one') o.llForm = 'one'; // ((beta 7.23, fixes) Plan style › Lat / long: Lat, Long, on one line)
@@ -4845,7 +4895,8 @@
   const drwStyNow = (m) => { if (isNote(m)) { const n = noteNow(m) || {}; return { h: n.h, bold: n.bold, italic: n.italic, color: n.color, hl: n.hl }; } const M = pmeta(drw.project); return styOf(m, M.mvStyle, M.mvKind); }; // ((beta 7.12, Drawing edit) a note: its own)
   const drwBoldNow = (m) => { const s = drwStyNow(m); if (s.bold != null) return !!s.bold; const T = drwOwnTexts(m); return T.length > 0 && T.every((t) => (t.f & 1) === 1); };
   const drwItalNow = (m) => { const s = drwStyNow(m); if (s.italic != null) return !!s.italic; const T = drwOwnTexts(m); return T.length > 0 && T.every((t) => (t.f & 2) === 2); };
-  const drwLeadNow = (m) => { const s = drwStyNow(m), P = plStyle(); if (s.lead === false) return false; return m.kind === 'photo' ? P.lead.photo : m.kind === 'details' ? P.lead.details : m.kind === 'number' ? P.num.leader : true; };
+  const drwLeadDef = (m) => { const P = plStyle(); return isNote(m) || m.kind === 'closurelabel' || m.kind === 'cable' ? true : m.kind === 'photo' ? P.lead.photo : m.kind === 'details' ? P.lead.details : m.kind === 'number' ? P.num.leader : P.lead.labels; }; // ((beta 7.66) an item's line with no style of its own: Plan style's for its kind)
+  const drwLeadNow = (m) => { const s = drwStyNow(m); if (s.lead === false) return false; if (s.lead === true) return true; return drwLeadDef(m); }; // ((beta 7.66) a label's line off by default: an arrow or callout (a closure's label, a cable's) and the user's notes as before)
   /* (stage 40, item 157) The owner: "increase the thickness of the NAP box model for all (dummy NAP, 1:4, 1:8, 1:16) and if possible its label parallel to the
      orientation of its model by default. allow the user to adjust it as needed". A NAP box's lines: Plan style › NAP boxes › Lines (Thin: the template's own; else
      a weight, Thick by default), the box's own Line (Thinner / Thicker: its style lw); its label (naptext, napt:<pid>): Along the box (reading upright) or Level,
@@ -4900,7 +4951,7 @@
       else if (a === 'hlpal') { const hx = hlHex(v); if (hx) o.hl = hx; else if (inh.hl) o.hl = ''; else delete o.hl; } // ((beta 7.30, text highlight) '': none, with its kind's
       else if (a === 'callout') put('callout', v === 'bubble' ? 'bubble' : 'arrow', plStyle().clo.style);
       else if (a === 'llform') put('ll', v === 'one' ? 'one' : 'over', plStyle().pole.llForm); // ((beta 7.23, fixes) its lat / long's format; Plan style's: none of its own)
-      else if (a === 'lead') put('lead', !!tgt, true);
+      else if (a === 'lead') put('lead', !!tgt, drwLeadDef(m)); // ((beta 7.66) kept when it differs from Plan style's for its kind: on, now that the lines are off by default)
       else if (a === 'lw-' || a === 'lw+') { const w0 = +eff.lw || (m.kind === 'nap' ? napLw0() : LW_BASE[m.kind]) || 35, w = stepOf(LW_STEPS, w0, a === 'lw+' ? 1 : -1); if (w !== w0) o.lw = w; } // ((beta 7.12) thinner, thicker)
       if (JSON.stringify(o) !== js) n++; if (Object.keys(o).length) B[key] = o; else delete B[key];
     }
@@ -5529,7 +5580,7 @@
     if (T.every((x) => x.d.how === 'note')) { drwNotesDel(T.map((x) => x.m)); return; }
     const proj = drw.project, pts = [...new Set(T.filter((x) => x.d.how === 'point').flatMap((x) => x.d.pins || [x.d.point]))], nameOf = (pid) => { const p = points.find((q) => String(q.id) === pid); return p ? recName(p) || p.poleId || elemOf(p) : pid; };
     for (const pid of new Set(T.filter((x) => x.d.how === 'field' || x.d.how === 'point').flatMap((x) => [x.d.point, ...(x.d.pins || []), ...(x.d.pole ? [x.d.pole] : [])]))) { const lk = tmHooks.locked ? tmHooks.locked(pid, 'edit') : ''; if (lk) { toast(lk, 6500); return; } }
-    if (pts.length) { const nm1 = pts.map(nameOf); if (!(await ask(`Delete ${nm1.length === 1 ? nm1[0] : `${nm1.length} points`}?`, `${nm1.length === 1 ? 'Its record and its photos are' : `${nm1.join(', ')}: their records and photos are`} removed from this phone, as Delete in ${nm1.length === 1 ? 'its record' : 'their records'} does: the KMZ, the BOQ and the plan follow; a cable through ${nm1.length === 1 ? 'it' : 'them'} stays joined. ↶ Undo brings ${nm1.length === 1 ? 'it' : 'them'} back.`, [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, primary: true }])) || !drw || drw.project !== proj) return; }
+    if (pts.length) { const nm1 = pts.map(nameOf); if (!(await ask(`Delete ${nm1.length === 1 ? nm1[0] : `${nm1.length} points`}?`, `${nm1.length === 1 ? 'Its record and its photos are' : `${nm1.join(', ')}: their records and photos are`} removed from this ${DEV}, as Delete in ${nm1.length === 1 ? 'its record' : 'their records'} does: the KMZ, the BOQ and the plan follow; a cable through ${nm1.length === 1 ? 'it' : 'them'} stays joined. ↶ Undo brings ${nm1.length === 1 ? 'it' : 'them'} back.`, [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, primary: true }])) || !drw || drw.project !== proj) return; }
     // the records' fields off, as their forms set them off; what its record cannot say (the plan puts it there by its own rule) left off the plan too, said why
     const recs = new Map(), why = [];
     for (const x of T) {
@@ -6646,7 +6697,7 @@
     if (!drw || e.target.name !== 'drawMapKind') return;
     const k = e.target.value; drw.mapKind = k; S.drawMapKind = k; persist(); drw.under = null; drw.underKey = ''; drw.underWarned = false; renderDrawMap();
     $('drawMapMenu').hidden = true; $('drawMap').setAttribute('aria-expanded', 'false'); drawDrawing();
-    if (k === 'offline' && !shownPacks().length) toast(installedPacks().length ? 'Every offline map pack is hidden: show one in Maps → Offline map packs (the eye), or choose Satellite or Street map (online)' : 'No offline map pack on this phone: add one in Maps → Offline map packs, or choose Satellite or Street map (online)', 6000);
+    if (k === 'offline' && !shownPacks().length) toast(installedPacks().length ? 'Every offline map pack is hidden: show one in Maps → Offline map packs (the eye), or choose Satellite or Street map (online)' : `No offline map pack on this ${DEV}: add one in Maps → Offline map packs, or choose Satellite or Street map (online)`, 6000);
   });
   let underTimer = 0;
   const underlaySoon = () => { clearTimeout(underTimer); underTimer = setTimeout(() => refreshUnderlay().catch((e) => LOG.warn('draw.map', errInfo(e))), 350); };
@@ -6679,7 +6730,7 @@
     if (base === 'offline') pic = await packPicture(ext, Math.max(cv.width, cv.height) * 1.4, shownPacks()).catch(() => null); // (every pack at once)
     else pic = await tilePicture(base === 'satellite' ? SAT_SOURCE : streetSource(), ext, v.sc).catch(() => null);
     if (!drw || drw.underSeq !== seq || drw.underKey === want) return; // a newer view asked meanwhile
-    if (!pic) { drw.underKey = key; if (!drw.underWarned) { drw.underWarned = true; toast(base === 'offline' ? 'The offline map pack does not cover this area: choose Satellite or Street map (online), or add a map pack (Maps)' : navigator.onLine === false ? 'No map under the drawing: no internet. Choose Offline map (a map pack on this phone)' : 'The map did not load under the drawing', 4500); } return; }
+    if (!pic) { drw.underKey = key; if (!drw.underWarned) { drw.underWarned = true; toast(base === 'offline' ? 'The offline map pack does not cover this area: choose Satellite or Street map (online), or add a map pack (Maps)' : navigator.onLine === false ? `No map under the drawing: no internet. Choose Offline map (a map pack on this ${DEV})` : 'The map did not load under the drawing', 4500); } return; }
     const lats = ext.map((q) => q[0]), lons = ext.map((q) => q[1]);
     drw.under = { ...pic, base, sc: v.sc, ll: [Math.max(...lats), Math.min(...lons), Math.min(...lats), Math.max(...lons)] }; drw.underKey = key;
     drawDrawing();
@@ -6785,12 +6836,12 @@
      pole first, a Globe pole none, then the first category whose owner the pole owner contains. Other poles and points as set above. */
   const RTA_STD = [{ k: 'proposed', text: 'PROPOSED POLES', color: 1 }, { k: 'owner', owner: 'Electric', text: 'RTA-ELECTRIC', color: 3 }, { k: 'owner', owner: 'CONVERGE', text: 'RTA-CONVERGE', color: 6 }, { k: 'owner', owner: 'PLDT', text: 'RTA-PLDT', color: 4 }];
   const NAP_LWS = [35, 50, 70]; // ((stage 40, item 157) Plan style › NAP boxes › Lines: Medium, Thick (the default), Extra thick; or 'thin', the template's own)
-  const PL_DEF = { num: { color: 2, bcolor: 0, h: 3, d: 7, g: 2, leader: true, place: 'auto', rta: { on: true, cats: RTA_STD, off: [], legend: 'off' } }, id: { bold: false, color: 0, h: 2.5 }, vic: { circle: 2, circleW: 7, route: 0, routeW: 16.5, area: true, zoom: true, label: 'PROJECT AREA', lh: 18 }, /* (beta 3.9: the project area shown, its label and its height) */
+  const PL_DEF = { num: { color: 2, bcolor: 0, h: 3, d: 7, g: 2, leader: false, place: 'auto', rta: { on: true, cats: RTA_STD, off: [], legend: 'off' } }, id: { bold: false, color: 0, h: 2.5 }, vic: { circle: 2, circleW: 7, route: 0, routeW: 16.5, area: true, zoom: true, label: 'PROJECT AREA', lh: 18 }, /* (beta 3.9: the project area shown, its label and its height) */
     clamp: { place: 'label', pos: 'auto', color: 0, h: 2, box: true, hw: true }, cab: { on: true, word: 'a', per: 3, h: 0, w: { prop: true, size: true, type: true, place: true, foc: false, run: true }, route: 'road', boxLoops: false }, /* v2.42.26: labels for each cable in a grid, their height (0: by the poles' spacing), their words; beta 6.1: a cable's line between two points follows the road (or straight) */
     site: { name: 'bottom', onKeep: false, move: 'auto', arrow: true, acol: 7 }, odf: { place: 'auto', lbl: 'size' }, /* v2.42.26: the tower's name; the ODF beside the tower, its label (beta 3.8: the name on the tower; moved aside in its sheet; the arrow) (beta 7.4 / 2.45.6: Bottom, its lat / long under it, as the owner's drafter wrote it) */
     jn: { name: 'text' }, /* beta 7.4 / 2.45.6: Cables › Pull-off / cross-over name: small text beside it (as the owner's drafter wrote it) or in a dashed bubble (beta 6.9) */
     crowd: { auto: true, min: 75, move: 15, leader: true, streets: 'slide', marks: 'room', icons: true }, /* beta 6.7: icons: Drawing style › Landmarks › Icons */
-    pole: { idH: 0, idColor: 0, ownH: 0, ownColor: 0, llH: 0, llColor: 0, idForm: 'auto', llForm: 'over' }, span: { h: 0, color: 0 }, photo: { size: 18, near: 16, stamp: 'addr' }, grid: { split: 0, pos: 'tr', h: 0, color: 0, leaders: 'auto' }, lead: { photo: true, details: true }, clo: { style: 'arrow' }, gnd: { auto: true, light: false }, aclo: { auto: true }, nap: { lw: 50, ta: 'along' } }; /* ((stage 40, item 157) NAP boxes: their lines (thin: the template's own; or a weight in 1/100 mm, 50 by default, about twice the plan's usual 0.25 mm) and their label (along the box, or level) */ /* (beta 7.11, Drawing tools) Lines to the pole (the photos', the pole details'; the numbers': num.leader) and the closure labels (arrow or bubble) */ /* beta 6.0: Photos: near its pole within 8-40 mm on the A3 sheet; Grid: leader lines only when there is no other way (auto) or allowed */ /* beta 6.0: Grid: the split (0: Auto, 1/1 to 1/4; or the user's 1 to 6, Tidy), the sheets' names (corner, height in mm on the A3 PDF, 0: Auto; colour, 0: by layer) */ /* Photos: the long side of the photos on the plan (m; 18: Normal, as before) */ /* beta 4.3: a pole's details (its ID, its owner's name, its lat/long) and the span lengths: 0 is Auto, as before */ /* beta 3.8: labels in crowded places */ // v2.42.21: the clamp types (in the pole label, as before; or a tag or a callout) and the cable label on the spans
+    pole: { idH: 0, idColor: 0, ownH: 0, ownColor: 0, llH: 0, llColor: 0, idForm: 'auto', llForm: 'over' }, span: { h: 0, color: 0 }, photo: { size: 18, near: 16, stamp: 'addr' }, grid: { split: 0, pos: 'tr', h: 0, color: 0, leaders: 'auto' }, lead: { photo: false, details: false, labels: false }, clo: { style: 'arrow' }, gnd: { auto: true, light: false }, aclo: { auto: true }, nap: { lw: 50, ta: 'along' } }; /* ((stage 40, item 157) NAP boxes: their lines (thin: the template's own; or a weight in 1/100 mm, 50 by default, about twice the plan's usual 0.25 mm) and their label (along the box, or level) */ /* (beta 7.11, Drawing tools) Lines to the pole (the photos', the pole details'; the numbers': num.leader) and the closure labels (arrow or bubble) */ /* beta 6.0: Photos: near its pole within 8-40 mm on the A3 sheet; Grid: leader lines only when there is no other way (auto) or allowed */ /* beta 6.0: Grid: the split (0: Auto, 1/1 to 1/4; or the user's 1 to 6, Tidy), the sheets' names (corner, height in mm on the A3 PDF, 0: Auto; colour, 0: by layer) */ /* Photos: the long side of the photos on the plan (m; 18: Normal, as before) */ /* beta 4.3: a pole's details (its ID, its owner's name, its lat/long) and the span lengths: 0 is Auto, as before */ /* beta 3.8: labels in crowded places */ // v2.42.21: the clamp types (in the pole label, as before; or a tag or a callout) and the cable label on the spans
   /* (PL_STD, the company standard, is defined beside DEF: beta 6.7, UX step 4) */
   /** What differs from the company standard: [[setting, now]] (the look only: pole numbers are the project's). */
   function plStdDiff() {
@@ -6818,10 +6869,11 @@
      size of 300 gave: 40 m, the most then), Extra large 48 mm on the long side; your own size in metres at 1:1100 (6 to 53 m). */
   const phTidyMm = (m) => ({ 12: 9, 18: 18, 24: 36, 30: 48 }[m] || Math.min(48, Math.max(4, Math.round(m / 1.1 * 10) / 10)));
   function plStyle() {
-    const u = S.plStyle || {}, n = (v, lo, hi, d) => (Number.isFinite(+v) && +v >= lo && +v <= hi ? +v : d), c = (v, d, z) => (isHexCol(v) ? v.toLowerCase() : Number.isInteger(+v) && +v >= (z ? 0 : 1) && +v <= 7 ? +v : d); // (beta 6.0: or a colour of the user's own)
+    // ((beta 7.66) the owner: "disable by default all line pointing": a style saved before 7.66 (no ld66) starts with every line to the pole off, once)
+    const u0 = S.plStyle || {}, u = u0.ld66 ? u0 : { ...u0, lead: { ...(u0.lead || {}), photo: false, details: false, labels: false }, num: { ...(u0.num || {}), leader: false } }, n = (v, lo, hi, d) => (Number.isFinite(+v) && +v >= lo && +v <= hi ? +v : d), c = (v, d, z) => (isHexCol(v) ? v.toLowerCase() : Number.isInteger(+v) && +v >= (z ? 0 : 1) && +v <= 7 ? +v : d); // (beta 6.0: or a colour of the user's own)
     const N = { ...PL_DEF.num, ...(u.num || {}) }, I = { ...PL_DEF.id, ...(u.id || {}) }, V = { ...PL_DEF.vic, ...(u.vic || {}) }, Cl = { ...PL_DEF.clamp, ...(u.clamp || {}) }, Cb = { ...PL_DEF.cab, ...(u.cab || {}) }, Cw = { ...PL_DEF.cab.w, ...((u.cab || {}).w || {}) }, St = { ...PL_DEF.site, ...(u.site || {}) }, Jn = { ...PL_DEF.jn, ...(u.jn || {}) }, Of = { ...PL_DEF.odf, ...(u.odf || {}) }, Cr = { ...PL_DEF.crowd, ...(u.crowd || {}) }, Po = { ...PL_DEF.pole, ...(u.pole || {}) }, Sp = { ...PL_DEF.span, ...(u.span || {}) }, Ph = { ...PL_DEF.photo, ...(u.photo || {}) }, Gr = { ...PL_DEF.grid, ...(u.grid || {}) }, Ld = { ...PL_DEF.lead, ...(u.lead || {}) }, Co = { ...PL_DEF.clo, ...(u.clo || {}) }, Ac = { ...PL_DEF.aclo, ...(u.aclo || {}) }, Gd = { ...PL_DEF.gnd, ...(u.gnd || {}) }, Nb = { ...PL_DEF.nap, ...(u.nap || {}) }, hz = (v, lo, hi) => (+v ? n(v, lo, hi, 0) : 0);
     const Rt = { ...PL_DEF.num.rta, ...(N.rta || {}) }, rtaCats = (Array.isArray(Rt.cats) ? Rt.cats : RTA_STD).filter((x) => x && (x.k === 'proposed' || (x.k === 'owner' && String(x.owner || '').trim()))).slice(0, 16).map((x) => ({ k: x.k, ...(x.k === 'owner' ? { owner: String(x.owner).trim().slice(0, 40) } : {}), text: String(x.text || '').replace(/\s+/g, ' ').trim().slice(0, 32) || (x.k === 'proposed' ? 'PROPOSED POLES' : `RTA-${String(x.owner).trim().toUpperCase()}`), color: x.k === 'proposed' ? 1 : c(x.color, 2) })); // (beta 6.5: the proposed red stays the legend's)
-    return { num: { color: c(N.color, 2), bcolor: c(N.bcolor, 0, true), h: n(N.h, 1, 12, 3), d: n(N.d, 0, 25, 7), g: n(N.g, 0, 25, 2), leader: N.leader !== false, place: N.place === 'out' ? 'out' : 'auto', rta: { on: Rt.on !== false, cats: rtaCats, off: (Array.isArray(Rt.off) ? Rt.off : []).map((x) => String(x || '').trim()).filter(Boolean).slice(0, 30), legend: ['boq', 'sheet'].includes(Rt.legend) ? Rt.legend : 'off' } }, // (beta 6.6: off: the automatic categories removed; legend: where it goes, off by default)
+    return { ld66: true, num: { color: c(N.color, 2), bcolor: c(N.bcolor, 0, true), h: n(N.h, 1, 12, 3), d: n(N.d, 0, 25, 7), g: n(N.g, 0, 25, 2), leader: N.leader === true, place: N.place === 'out' ? 'out' : 'auto', rta: { on: Rt.on !== false, cats: rtaCats, off: (Array.isArray(Rt.off) ? Rt.off : []).map((x) => String(x || '').trim()).filter(Boolean).slice(0, 30), legend: ['boq', 'sheet'].includes(Rt.legend) ? Rt.legend : 'off' } }, // (beta 6.6: off: the automatic categories removed; legend: where it goes, off by default)
       id: { bold: !!I.bold, color: c(I.color, 0, true), h: n(I.h, 1, 6, 2.5) }, vic: { circle: c(V.circle, 2), circleW: n(V.circleW, 1, 30, 7), route: c(V.route, 0, true), routeW: n(V.routeW, 3, 60, 16.5), area: V.area !== false, zoom: V.zoom !== false, label: typeof V.label === 'string' ? V.label.replace(/\s+/g, ' ').slice(0, 40) : 'PROJECT AREA', lh: n(V.lh, 8, 40, 18) },
       clamp: { place: ['label', 'tag', 'callout'].includes(Cl.place) ? Cl.place : 'label', pos: ['auto', 'up', 'down', 'left', 'right'].includes(Cl.pos) ? Cl.pos : 'auto', color: c(Cl.color, 0, true), h: n(Cl.h, 1, 5, 2), box: Cl.box !== false, hw: Cl.hw !== false },
       cab: { on: Cb.on !== false, word: Cb.word === 'b' ? 'b' : 'a', per: [1, 2, 3].includes(+Cb.per) ? +Cb.per : 3, h: +Cb.h ? n(Cb.h, 0.8, 3, 0) : 0, w: Object.fromEntries(Object.keys(PL_DEF.cab.w).map((k) => [k, !!Cw[k]])), route: Cb.route === 'straight' ? 'straight' : 'road', boxLoops: Cb.boxLoops === true },
@@ -6829,7 +6881,7 @@
       jn: { name: Jn.name === 'bubble' ? 'bubble' : 'text' }, /* beta 7.4 / 2.45.6 */
       crowd: { auto: Cr.auto !== false, min: n(Cr.min, 50, 100, 75), move: n(Cr.move, 4, 30, 15), leader: Cr.leader !== false, streets: Cr.streets === 'fixed' ? 'fixed' : 'slide', marks: ['room', 'always', 'hide'].includes(Cr.marks) ? Cr.marks : 'room', icons: Cr.icons !== false }, odf: { place: ['auto', 'left', 'right', 'below'].includes(Of.place) ? Of.place : 'auto', lbl: ['id', 'size', 'conn'].includes(Of.lbl) ? Of.lbl : 'size' },
       pole: { idH: hz(Po.idH, 1, 5), idColor: c(Po.idColor, 0, true), ownH: hz(Po.ownH, 1, 5), ownColor: c(Po.ownColor, 0, true), llH: hz(Po.llH, 0.6, 3), llColor: c(Po.llColor, 0, true), idForm: ['stack', 'line'].includes(Po.idForm) ? Po.idForm : 'auto', llForm: Po.llForm === 'one' ? 'one' : 'over' }, span: { h: hz(Sp.h, 1, 4), color: c(Sp.color, 0, true) }, photo: { size: phSize(Ph.size), near: n(Ph.near, 8, 40, 16), stamp: ['off', 'll', 'addr'].includes(Ph.stamp) ? Ph.stamp : 'addr' }, /* (beta 6.4: the stamp on the plan's photos) */
-      grid: { split: Number.isInteger(+Gr.split) && +Gr.split >= 1 && +Gr.split <= 6 ? +Gr.split : 0, pos: ['tr', 'tl', 'br', 'bl'].includes(Gr.pos) ? Gr.pos : 'tr', h: hz(Gr.h, 4, 30), color: c(Gr.color, 0, true), leaders: Gr.leaders === 'allow' ? 'allow' : 'auto' }, lead: { photo: Ld.photo !== false, details: Ld.details !== false }, clo: { style: Co.style === 'bubble' ? 'bubble' : 'arrow' }, gnd: { auto: Gd.auto !== false, light: Gd.light === true }, aclo: { auto: Ac.auto !== false } /* (beta 7.59) Automatic closures: On by default, an older style reads On */, nap: { lw: Nb.lw === 'thin' ? 'thin' : NAP_LWS.includes(+Nb.lw) ? +Nb.lw : 50, ta: Nb.ta === 'level' ? 'level' : 'along' } }; // beta 6.0 (beta 6.0: leaders) ((beta 7.11, Drawing tools) lead, clo)
+      grid: { split: Number.isInteger(+Gr.split) && +Gr.split >= 1 && +Gr.split <= 6 ? +Gr.split : 0, pos: ['tr', 'tl', 'br', 'bl'].includes(Gr.pos) ? Gr.pos : 'tr', h: hz(Gr.h, 4, 30), color: c(Gr.color, 0, true), leaders: Gr.leaders === 'allow' ? 'allow' : 'auto' }, lead: { photo: Ld.photo === true, details: Ld.details === true, labels: Ld.labels === true }, clo: { style: Co.style === 'bubble' ? 'bubble' : 'arrow' }, gnd: { auto: Gd.auto !== false, light: Gd.light === true }, aclo: { auto: Ac.auto !== false } /* (beta 7.59) Automatic closures: On by default, an older style reads On */, nap: { lw: Nb.lw === 'thin' ? 'thin' : NAP_LWS.includes(+Nb.lw) ? +Nb.lw : 50, ta: Nb.ta === 'level' ? 'level' : 'along' } }; // beta 6.0 (beta 6.0: leaders) ((beta 7.11, Drawing tools) lead, clo)
   }
   const setPl = (part, k, v) => { const cur = plStyle(); S.plStyle = { ...cur, [part]: { ...cur[part], [k]: v } }; persist(); renderStyle(); };
   const mmOf = (m) => (m / 1.1).toFixed(1);
@@ -7515,6 +7567,12 @@
   const refKey = (id) => `~ref:${id}`;
   let refGeo = null, refFor = null;
   const refInfo = (name) => (S.refs || {})[name || S.project] || null;
+  /* (beta 7.68, the owner: "the plan as 2 cables passing thru a pole during as plan, when i moved the poles pins") The second line was no cable: it was the
+     As-Plan the As-Built started from, kept as its KMZ reference since 7.62 (its BOQ compares with it) and drawn over the map in nearly the colour
+     of a cable: under the cable until a pole was moved. That reference is kept, and not drawn: the Reference button shows it, thin and grey, with no
+     pole numbers. The ones made before 7.68 too (refAspOnce). A KMZ loaded by hand, and a PAT's As-Built, are drawn as before. */
+  const refAsp = (name) => { const i = refInfo(name); return !!i && !i.of && /\(As-Plan\)$/.test(i.name || '') && svPurpose(name || S.project) === 'As-built'; };
+  function refAspOnce() { if (S.refAspHid) return; S.refAspHid = 1; for (const n of Object.keys(S.refs || {})) if (refAsp(n)) S.refHidden = { ...(S.refHidden || {}), [n]: true }; persist(); }
   /* v2.30: what shows on the map: the reference's pins and its lines (route, areas), and this project's pins and route */
   const refParts = (name) => ({ pins: true, lines: true, ...((S.refParts || {})[name || S.project] || {}) });
   const viewHide = (name) => ({ pins: false, route: false, ...((S.viewHide || {})[name || S.project] || {}) });
@@ -7670,8 +7728,12 @@
     refGeo = rec ? rec.geo : null; refFor = name; return refGeo;
   }
   const refRenderer = L.canvas({ pane: 'refPane', padding: 0.3 });
-  function addRefShapes(group, geo, renderer, pane) {
+  function addRefShapes(group, geo, renderer, pane, asp) {
     const o = { renderer, pane, interactive: false };
+    if (asp) { // ((beta 7.68) the As-Plan behind its As-Built: thin and grey, never taken for a cable)
+      geo.lines.forEach((g) => L.polyline(g.c, { ...o, color: '#6c757d', weight: 2, opacity: 0.8, dashArray: '2 6' }).addTo(group));
+      geo.points.forEach((g) => L.circleMarker(g.c, { ...o, radius: 3, color: '#fff', weight: 1, fillColor: '#6c757d', fillOpacity: 0.85 }).addTo(group)); return;
+    }
     geo.polys.forEach((g) => L.polygon(g.h ? [g.c, ...g.h] : g.c, { ...o, color: g.col || REF_COL, weight: 2, opacity: 0.8, dashArray: '4 6', fill: false }).addTo(group)); // ((beta 7.24) with its holes)
     geo.lines.forEach((g) => L.polyline(g.c, { ...o, color: g.col || REF_COL, weight: Math.min(5, Math.max(2, g.w || 3)), opacity: 0.85, dashArray: '8 6' }).addTo(group));
     geo.points.forEach((g) => L.circleMarker(g.c, { ...o, radius: 4, color: '#fff', weight: 1, fillColor: g.col || REF_COL, fillOpacity: 0.95 }).addTo(group));
@@ -7681,7 +7743,7 @@
     refLayer.clearLayers(); refLabels.clearLayers();
     const info = refInfo(); if (!info || (S.refHidden || {})[S.project]) return;
     const geo = await refGeoFor(S.project); if (!geo || refFor !== S.project) return;
-    addRefShapes(refLayer, refShown(geo), refRenderer, 'refPane');
+    addRefShapes(refLayer, refShown(geo), refRenderer, 'refPane', refAsp(S.project));
     if (refPickOf(S.project)) refPickDraw(refLayer, geo, refRenderer, 'refPane'); // ((beta 7.24, houses and reference) what is picked for the plan, over it)
     if (fit) { const b = L.latLngBounds([...geo.points.map((g) => g.c), ...geo.lines.flatMap((g) => g.c), ...geo.polys.flatMap((g) => g.c)]); if (b.isValid()) map.fitBounds(b, { padding: [30, 30], maxZoom: 18 }); }
     refLabelUpdate();
@@ -7689,7 +7751,7 @@
   /** Names of the reference pins and lines, only when zoomed in (there can be thousands of homing pins). */
   function refLabelUpdate() {
     refLabels.clearLayers();
-    if (!refGeo || refFor !== S.project || (S.refHidden || {})[S.project] || !refInfo() || !refParts().pins || map.getZoom() < 18) return;
+    if (!refGeo || refFor !== S.project || (S.refHidden || {})[S.project] || !refInfo() || refAsp(S.project) || !refParts().pins || map.getZoom() < 18) return;
     const b = map.getBounds().pad(0.1); let k = 0;
     for (const g of refGeo.points) { if (!g.n || !b.contains(g.c)) continue; if (++k > 120) break;
       L.marker(g.c, { pane: 'refPane', interactive: false, icon: L.divIcon({ className: 'ref-label', html: C.xmlEsc(g.n), iconSize: null, iconAnchor: [-6, 8] }) }).addTo(refLabels); }
@@ -7703,7 +7765,7 @@
     pinRefLayer.clearLayers();
     if (!refInfo() || (S.refHidden || {})[S.project]) return;
     const geo = await refGeoFor(S.project); if (!geo) return;
-    addRefShapes(pinRefLayer, refShown(geo), pinRefRenderer, 'refPane');
+    addRefShapes(pinRefLayer, refShown(geo), pinRefRenderer, 'refPane', refAsp(S.project));
   }
   function renderRefInfo() {
     const info = refInfo(), hidden = (S.refHidden || {})[S.project];
@@ -7719,10 +7781,10 @@
     const b = $('refBtn'), info = refInfo(), pt = refParts(), vh = viewHide(), hid = !!(S.refHidden || {})[S.project];
     b.hidden = !S.project;
     b.dataset.state = info ? (hid ? 'hidden' : 'shown') : 'none';
-    b.classList.toggle('partial', !!((info && (hid || !pt.pins || !pt.lines)) || vh.pins || vh.route));
+    b.classList.toggle('partial', !!((info && !(hid && refAsp(S.project)) && (hid || !pt.pins || !pt.lines)) || vh.pins || vh.route)); // ((beta 7.68) an As-Plan hidden is as it should be: no dot
     b.setAttribute('aria-label', info ? `Reference KMZ ${info.name}: show or hide it, its pins or its lines` : 'Load a reference KMZ (design route, homing, POI)');
     $('rmName').textContent = info ? info.name : 'No reference KMZ loaded.';
-    $('rmRefRow').hidden = !info;
+    $('rmRefRow').hidden = !info; $('rmRef').textContent = refAsp(S.project) ? 'The As-Plan' : 'Reference';
     const set = (id, on) => $(id).setAttribute('aria-pressed', String(on));
     set('rmRef', !hid); set('rmRefPins', pt.pins); set('rmRefLines', pt.lines); set('rmPins', !vh.pins); set('rmRoute', !vh.route);
     $('rmRefPins').disabled = $('rmRefLines').disabled = hid;
@@ -7863,7 +7925,7 @@
   }
   async function openRefPick() {
     const info = refInfo(); if (!info) { toast('Load a reference KMZ first'); return; }
-    const geo = await refGeoFor(S.project); if (!geo) { toast('The reference KMZ is not on this phone: load it again', 5000); return; }
+    const geo = await refGeoFor(S.project); if (!geo) { toast(`The reference KMZ is not on this ${DEV}: load it again`, 5000); return; }
     RP.items = refItems(geo); RP.open = new Set(); RP.find = ''; RP.kind = ''; $('rpFind').value = '';
     refMenuOpen(false); renderRefPick(); openSheet('refPick');
   }
@@ -7921,7 +7983,7 @@
      update never changes only part of the route. lsrc { span: { o: who made it, t: its time } }, lgone { span: { o, by: who removed it,
      t } }; each cable (fiber) its own permanent id (fid) with o and t, fgone { fid: { o, by, t } }. A span or cable from before beta 3.3
      has no maker (o ''). */
-  function routeWho() { const u = S.user || {}; return String(u.email || u.mobile || u.name || '').trim().toLowerCase() || 'this phone'; }
+  function routeWho() { const u = S.user || {}; return String(u.email || u.mobile || u.name || '').trim().toLowerCase() || `this ${DEV}`; }
   function legacyFid(f) { return `L${f.n}-${(Array.isArray(f.path) && f.path[0]) || ''}`; }
   function fidOf(f) { return f.fid || legacyFid(f); }
   function linkSig(q) { const a = alNorm(q[4]); return JSON.stringify(a ? [q[2] || '', Array.isArray(q[3]) ? q[3] : [], a] : [q[2] || '', Array.isArray(q[3]) ? q[3] : []]); } // ((beta 7.16, Span allowance) + its own allowance: a change of it is the span's change (an update's newer one is taken))
@@ -12152,7 +12214,7 @@
         im.onload = im.onerror = null; URL.revokeObjectURL(u);
         if (err) { im.src = ''; rej(err); } else { if (bitmapTimedOut) preferImageDecoder = true; res(im); }
       };
-      const timer = setTimeout(() => finish(new Error('The phone could not open the photo in time. Tap Save to try again.')), IMAGE_LOAD_MS);
+      const timer = setTimeout(() => finish(new Error(`The ${DEV} could not open the photo in time. Tap Save to try again.`)), IMAGE_LOAD_MS);
       im.onload = () => finish(im.naturalWidth > 0 && im.naturalHeight > 0 ? null : new Error('Could not read this image'));
       im.onerror = () => finish(new Error('Could not read this image'));
       im.src = u;
@@ -12186,7 +12248,7 @@
           const bytes = new Uint8Array(raw.length);
           for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
           finish(new Blob([bytes], { type: 'image/jpeg' }));
-        } catch (e) { finish(null, new Error('The phone could not prepare the photo. Tap Save to try again.')); }
+        } catch (e) { finish(null, new Error(`The ${DEV} could not prepare the photo. Tap Save to try again.`)); }
       };
       if (preferCanvasDataURL) { fallback(); return; }
       timer = setTimeout(() => { preferCanvasDataURL = true; LOG.warn('image.encode.stalled', { w: cv.width, h: cv.height }); fallback(); }, IMAGE_ENCODE_MS);
@@ -12203,7 +12265,7 @@
     let p = prepCache.get(blob);
     if (!p) {
       const t0 = Date.now(); LOG.step('photo.prepare', { kb: Math.round(blob.size / 1024), mem: memMB() });
-      p = withTimeout(makeStoredImages(blob), PHOTO_PREP_MS, 'The phone took too long to prepare the photo. Tap Save to try again.')
+      p = withTimeout(makeStoredImages(blob), PHOTO_PREP_MS, `The ${DEV} took too long to prepare the photo. Tap Save to try again.`)
         .then((r) => { perf.prepare = Date.now() - t0; LOG.done('photo.prepare'); return r; });
       prepCache.set(blob, p);
       p.catch((e) => { LOG.done('photo.prepare'); LOG.error('photo.prepare.fail', { ms: Date.now() - t0, ...errInfo(e) }); if (prepCache.get(blob) === p) prepCache.delete(blob); }); // background calls also have a rejection handler
@@ -12226,7 +12288,7 @@
       cv = document.createElement('canvas');
       cv.width = Math.max(1, Math.round(w * sc)); cv.height = Math.max(1, Math.round(h * sc));
       const g = cv.getContext('2d');
-      if (!g) throw new Error('The phone could not prepare the photo. Close other apps and tap Save again.');
+      if (!g) throw new Error(`The ${DEV} could not prepare the photo. Close other apps and tap Save again.`);
       g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, cv.width, cv.height);
       const te = Date.now();
       let clean;
@@ -12239,7 +12301,7 @@
       const T = 160, side = Math.min(w, h); tc = document.createElement('canvas');
       tc.width = tc.height = T;
       const tg = tc.getContext('2d');
-      if (!tg) throw new Error('The phone could not prepare the thumbnail. Close other apps and tap Save again.');
+      if (!tg) throw new Error(`The ${DEV} could not prepare the thumbnail. Close other apps and tap Save again.`);
       tg.imageSmoothingQuality = 'high';
       tg.drawImage(im, (w - side) / 2, (h - side) / 2, side, side, 0, 0, T, T);
       tg.strokeStyle = '#0f2547'; tg.lineWidth = 8; tg.strokeRect(4, 4, T - 8, T - 8);
@@ -12387,19 +12449,20 @@
     const total = 1 + X.length; $('phHeadT').textContent = `Photos · ${total} of ${Math.max(N, total)}`; $('phHeadS').textContent = total < N && !lock ? '' : '';
     const sel = (cur, onCh) => { const s0 = document.createElement('select'); s0.setAttribute('aria-label', 'Photo label'); const L = PHOTO_LABELS.includes(cur) ? PHOTO_LABELS : PHOTO_LABELS.concat(cur);
       s0.innerHTML = L.map((l) => `<option${l === cur ? ' selected' : ''}>${C.xmlEsc(l)}</option>`).join(''); s0.disabled = lock; s0.addEventListener('change', () => { onCh(s0.value); scheduleDraft(); }); return s0; };
-    const cell = (src, n, isMain, label, onCh, onX, onOpen) => {
+    const cell = (src, n, isMain, label, onCh, onX, onOpen, from) => {
       const c = document.createElement('div'); c.className = 'ph'; const w = document.createElement('div'); w.className = 'phwrap';
       const img = document.createElement('img'); img.alt = label || 'Photo'; if (typeof src === 'string') img.src = src; else src.then((u) => { img.src = u; });
       img.addEventListener('click', onOpen); w.appendChild(img);
       if (isMain) w.insertAdjacentHTML('beforeend', '<span class="phmain">MAIN</span>');
       w.insertAdjacentHTML('beforeend', `<span class="phno">${n}</span>`);
+      if (from) { const t = document.createElement('span'); t.className = 'phfrom'; t.textContent = from; t.title = `The ${from}’s photo, not copied: a change to it here makes a new photo of this task`; w.appendChild(t); } // ((beta 7.66, B6.2) the owner's point g: an earlier task's photo
       if (onX && !lock) { const x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', `Remove photo ${n}`); x.addEventListener('click', onX); w.appendChild(x); }
       c.append(w, sel(label, onCh)); return c;
     };
-    box.appendChild(cell($('edPhoto').src, 1, true, ed.mainLabel || 'Overview', (v) => { ed.mainLabel = v; }, X.length ? () => guard(() => svMakeMain(0, true), 'Not removed') : null, () => $('edPhoto').click()));
+    box.appendChild(cell($('edPhoto').src, 1, true, ed.mainLabel || 'Overview', (v) => { ed.mainLabel = v; }, X.length ? () => guard(() => svMakeMain(0, true), 'Not removed') : null, () => $('edPhoto').click(), !ed.newBlob && S.phLinks && S.phLinks[ed.id] ? phFromTask(S.phLinks[ed.id]) : ''));
     X.forEach((p, i) => {
       const c = cell(thumbUrl(p.pid), i + 2, false, p.label, (v) => { p.label = v; }, () => { X.splice(i, 1); const nw = ed.pending[p.pid] && !p.marks && !(ed.phMk && ed.phMk[p.pid]); delete ed.pending[p.pid]; if (!nw) ed.removed.push(p.pid); if (p.origPid) ed.removed.push(p.origPid); if (ed.phMk) delete ed.phMk[p.pid]; renderSvPhotos(); renderBoxInfo(); scheduleDraft(); }, // ((beta 7.16, Photo marks) and its unmarked one)
-        () => guard(() => svPhotoView(p.pid), 'Photo not opened')); // ((beta 7.16, Photo marks) the owner: "multiple images cannot draw on other photos inside": each photo opens with its marks, as the main one)
+        () => guard(() => svPhotoView(p.pid), 'Photo not opened'), ed.pending[p.pid] ? '' : phFromTask(p.pid)); // ((beta 7.16, Photo marks) the owner: "multiple images cannot draw on other photos inside": each photo opens with its marks, as the main one)
       if (!lock) { const mk = document.createElement('button'); mk.type = 'button'; mk.className = 'btn sm phmk'; mk.textContent = 'Make main'; mk.addEventListener('click', () => guard(() => svMakeMain(i), 'Not changed')); c.appendChild(mk); }
       box.appendChild(c);
     });
@@ -12412,7 +12475,7 @@
     if ((x.marks || []).length || x.old) { toast(`Photo ${i + 2} has marks: remove them first (tap the photo), then make it main.`, 5500); return; } // ((beta 7.16, Photo marks) its marks stay its own)
     const getB = async (pid) => { if (ed.pending[pid]) return ed.pending[pid]; const ph = await dbGet('photos', pid).catch(() => null); return ph && (ph.clean || ph.thumb); };
     const xb = await getB(x.pid), mb = ed.newBlob || ed.srcBlob || await getB(ed.id);
-    if (!xb || !mb) { toast('Photo not found on this phone'); return; }
+    if (!xb || !mb) { toast(`Photo not found on this ${DEV}`); return; }
     if (ed.pending[x.pid]) delete ed.pending[x.pid]; else ed.removed.push(x.pid);
     if (drop) X.splice(i, 1);
     else { const npid = uid(); X[i] = { pid: npid, label: ed.mainLabel || 'Overview', at: ed.photoAt || ed.takenAt || new Date().toISOString(), ...(ed.q ? { q: ed.q } : {}), by: byLine() }; ed.pending[npid] = mb; prepImages(mb); }
@@ -12424,7 +12487,7 @@
   $('idPh2Btn').addEventListener('click', () => guard(async () => { // beta 3.5: read the ID from photo 2 (tap the ID on it)
     if (!ed) return; const x = (ed.photos || []).find((p) => p.label === 'Pole tag'); if (!x) return;
     let b = ed.pending[x.pid]; if (!b) { const ph = await dbGet('photos', x.pid).catch(() => null); b = ph && ph.clean; }
-    if (!b) { toast('Photo not found on this phone'); return; }
+    if (!b) { toast(`Photo not found on this ${DEV}`); return; }
     pvReadBlob = null; showBlob(b, 'Pole tag'); pvReadBlob = b; setPhotoRead(true);
     toast('Tap the ID on the photo, or draw a box round it', 3500);
   }, 'Not opened'));
@@ -12455,7 +12518,7 @@
     if (have) { setPoleType(have.n); toast(`${p} is already on the list (${have.n})`); return; }
     if (poleTypes().some((t) => t.n.toLowerCase() === n.toLowerCase())) { toast(`“${n}” is already a pole type: use another name`); return; }
     S.myTypes = (S.myTypes || []).concat({ n, p }); persist(); refreshTypes();
-    setPoleType(n); toast(`${n} (${p}-) added on this phone`, 3000);
+    setPoleType(n); toast(`${n} (${p}-) added on this ${DEV}`, 3000);
   }
   /** Choosing a pole type sets the ID prefix: a suggested ID is re-suggested, a typed/scanned one keeps its number. */
   function setPoleType(t, auto) {
@@ -12990,7 +13053,7 @@
   async function svPhotoView(pid) {
     const x = ed && (ed.photos || []).find((y) => y.pid === pid); if (!x) return;
     let b = ed.pending[pid]; if (!b) { const ph = await dbGet('photos', pid).catch(() => null); b = ph && (ph.clean || ph.thumb); }
-    if (!b) { toast('Photo not found on this phone'); return; }
+    if (!b) { toast(`Photo not found on this ${DEV}`); return; }
     showBlob(b, `${$('poleId').value || ''} · ${x.label || ''}`); if (ed.acc) return;
     edMk = pid; $('pvTools').hidden = false; $('pvRead').hidden = true; const n = (x.marks || []).length;
     $('pvBox').textContent = n ? '✎ Edit the marks' : '✎ Box · FOC · Text';
@@ -13350,7 +13413,13 @@
       const k = ed.phMk[X.pid] || (ed.phMk[X.pid] = { base: null, baseNew: false, dropOrig: false }), kept = !!(X.origPid && !k.dropOrig);
       if (marks.length && !k.base) { k.base = b.base; k.baseNew = !kept; }
       if (!marks.length && kept) k.dropOrig = true; else if (marks.length && k.dropOrig && X.origPid && !k.baseNew) k.dropOrig = false; // (marks again in the same edit: its unmarked copy, still stored, kept after all)
-      if (marks.length) X.marks = marks; else delete X.marks; ed.pending[X.pid] = blob; prepImages(blob);
+      if (marks.length) X.marks = marks; else delete X.marks;
+      if (!ed.pending[X.pid] && phShared(X.pid, ed.id)) { // ((beta 7.66, B8.2) copy on write: a photo another record shows too (an As-Built's from its As-Plan) stays as it was; the marked one is a new photo
+        const old = X.pid, npid = uid(); X.pid = npid; ed.phMk[npid] = k; delete ed.phMk[old];
+        if (marks.length && !kept && k.baseNew) { X.origPid = old; k.baseNew = false; k.dropOrig = false; } // (its first marks: the photo it was is its unmarked one, not copied)
+        else ed.removed.push(old); // (let go at Save when nothing else shows it)
+      }
+      ed.pending[X.pid] = blob; prepImages(blob);
       LOG.info('photo.marks', { n: marks.length, photo: (ed.photos || []).indexOf(X) + 2, models: marks.filter((m) => (isModel(m) && m.k !== 'pole') || DRAWN.has(m.k)).map((m) => m.k) });
       busy(false); await closeSheet(); renderSvPhotos(); renderBoxInfo(); scheduleDraft();
       const at = (ed.photos || []).indexOf(X) + 2;
@@ -13360,6 +13429,7 @@
     if (ed.mode === 'edit' && !ed.newBlob) ed.keepQ = true; // the stored photo, only marked: its camera check stays
     const stored = !!(ed.origPid && !ed.dropOrig);
     if (marks.length && !ed.base) { ed.base = b.base; ed.baseNew = !stored; } // the unmarked photo is kept with the record
+    if (marks.length && ed.baseNew && !ed.newBlob && !stored && S.phLinks && S.phLinks[ed.id]) { ed.origPid = S.phLinks[ed.id]; ed.baseNew = false; ed.dropOrig = false; } // ((beta 7.66, B8) its photo a link (an As-Built's, from its As-Plan): the photo linked to is its unmarked one, not copied
     if (!marks.length && stored) ed.dropOrig = true; else if (marks.length && ed.dropOrig && ed.origPid && !ed.baseNew) ed.dropOrig = false; // ((beta 7.16, Photo marks) marks taken off, then drawn again in the same edit: the unmarked photo, still stored, kept (it was let go at Save))
     ed.marks = marks; ed.newBlob = blob; prepImages(blob); showEdPhoto(blob);
     const poles = marks.filter((m) => m.k === 'pole').length;
@@ -13725,7 +13795,7 @@
       const opts = ((k === 'owner' ? ownerChoices() : boqList(k)) || []).slice(); // (v2.37: the pole-to-pole guy's pole has no list; v2.43.0: owners in the user's order)
       if (ed.boq[k] && !opts.includes(ed.boq[k]) && !BOQ_MULTI.has(k)) opts.push(ed.boq[k]); // a value from another phone's list (v2.41: not the joined value of a multiple choice, e.g. "GCA + DEG")
       const other = async () => {
-        let v = await promptText('Pole owner', 'Whose pole is it? It is kept on this phone for the next poles (your admin can add owners for everyone).', 'e.g. SKYCABLE');
+        let v = await promptText('Pole owner', `Whose pole is it? It is kept on this ${DEV} for the next poles (your admin can add owners for everyone).`, 'e.g. SKYCABLE');
         v = String(v || '').trim().replace(/\s+/g, ' ').slice(0, 30); if (!v) { renderBoq(); return; }
         if (!boqOwners().some((x) => x.toLowerCase() === v.toLowerCase())) { S.myOwners = (S.myOwners || []).concat(v).slice(-20); persist(); }
         ed.boq.owner = boqOwners().find((x) => x.toLowerCase() === v.toLowerCase()) || v; ed.boqTouched = true; renderBoq(); foldSum();
@@ -14156,7 +14226,7 @@
   async function showPhoto(pid, caption) {
     let b = ed && ed.pending && ed.pending[pid];
     if (!b) { const ph = await dbGet('photos', pid).catch(() => null); b = ph && (ph.clean || ph.thumb); }
-    if (!b) { toast('Photo not found on this phone'); return; }
+    if (!b) { toast(`Photo not found on this ${DEV}`); return; }
     showBlob(b, caption);
   }
   function figure(pid, label, caption) {
@@ -14252,7 +14322,7 @@
       if (blob) { busy('Preparing photo…'); const pid = uid(); photos.push({ id: pid, ...await storedImages(blob) }); change(d, pid, meta); }
       else change(d);
       rec.updated = new Date().toISOString(); rec.updatedBy = byLine();
-      busy('Writing to phone storage…');
+      busy(`Writing to ${DEV} storage…`);
       await saveRecord(rec, photos);
       points[points.indexOf(cur)] = rec; changedAfterApproval(rec.project, 'item'); // v2.42.5: a change after the approval cancels it
       persist(); notePerson();
@@ -14518,7 +14588,7 @@
     const idv = $('poleId').value.trim(), what = ed.acc ? 'element' : (ed.element || 'Pole') === 'Pole' ? 'pole' : (ed.element || '').toLowerCase();
     const name = idv && !/[-_]$/.test(idv) ? idv : `this ${what}`;
     const un = routeMode && !ed.acc && ed.mode === 'edit', thru = !ed.acc && fibers().some((f) => !f.ex && f.path.indexOf(ed.id) > 0 && f.path.indexOf(ed.id) < f.path.length - 1); // beta 6.8: in Route (on the map or the Drawing) ↶ brings it back; a cable through it
-    const go = await ask(`Delete ${name}?`, `The record and its ${ed.acc || (ed.photos || []).length ? 'photos' : 'photo'} are removed from this phone. ${un ? 'Undo (↶) in Route brings it back, with its spans and cables.' : 'This can\'t be undone.'}${thru ? ' The cable through it stays joined, from the point before it to the point after it.' : ''}`, [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, primary: true }]);
+    const go = await ask(`Delete ${name}?`, `The record and its ${ed.acc || (ed.photos || []).length ? 'photos' : 'photo'} are removed from this ${DEV}. ${un ? 'Undo (↶) in Route brings it back, with its spans and cables.' : 'This can\'t be undone.'}${thru ? ' The cable through it stays joined, from the point before it to the point after it.' : ''}`, [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, primary: true }]);
     if (!go || !ed) return;
     const id = ed.id, rec = points.find((p) => p.id === id);
     const keep = un && rec && !isAcc(rec.project) ? { rec: JSON.parse(JSON.stringify(rec)), ph: (await Promise.all(allPids(rec).map((pid) => dbGet('photos', pid).catch(() => null)))).filter(Boolean), route: routeSnap() } : null; // (its photos kept for ↶)
@@ -14649,7 +14719,7 @@
       if (!rec.poleModel) delete rec.poleModel;
       if (!Object.keys(rec.boq || {}).length) delete rec.boq; // v2.26
       if (!rec.models.length) delete rec.models;
-      busy('Writing to phone storage…');
+      busy(`Writing to ${DEV} storage…`);
       await saveRecord(rec, photos); // photo and record together, or neither
       if (dirty0) changedAfterApproval(rec.project, 'record'); // v2.42.5: a change after the approval cancels it (a Save with no change does not)
       if (!p) points.push(rec); else points[points.indexOf(p)] = rec;
@@ -15024,7 +15094,7 @@
         const tp = Date.now(); photos.push({ id: pend[i], ...await storedImages(ed.pending[pend[i]]) });
         LOG.info('save.imagesReady', { i, waited: Date.now() - tp });
       }
-      busy('Writing to phone storage…');
+      busy(`Writing to ${DEV} storage…`);
       await saveRecord(rec, photos); // all photos and the record together, or none
       if (dirty0) changedAfterApproval(rec.project, 'record'); // v2.42.5
       if (!p) points.push(rec); else points[points.indexOf(p)] = rec;
@@ -15050,7 +15120,7 @@
   }
 
   function saveError(e) {
-    if (e && e.name === 'QuotaExceededError') return 'Not saved: phone storage is full. Keep this screen open, free space in another app, then tap Save again.';
+    if (e && e.name === 'QuotaExceededError') return `Not saved: ${DEV} storage is full. Keep this screen open, free space in another app, then tap Save again.`;
     return 'Not saved: ' + ((e && e.message) || e) + ' Your photo is kept on this screen; do not close or reload it. (Details: Settings → App log)';
   }
   function showSaveError(e) {
@@ -15100,7 +15170,7 @@
     const when = p && (p.takenAt || p.created), day = when ? new Date(when) : null;
     const sub = p ? [elemOf(p), isAcc() ? recStatus(p) : p.status || '', day && !isNaN(day) ? day.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }) : ''].filter(Boolean).join(' · ') : 'Its record is no longer in this project';
     pvBrowsing = true; try { showBlob(b || null, p ? `${recName(p) || elemOf(p)} · ${t.label}` : t.label); } finally { pvBrowsing = false; }
-    $('pvSub').textContent = b ? sub : `${sub} · This photo is not on this phone yet`; pvChrome();
+    $('pvSub').textContent = b ? sub : `${sub} · This photo is not on this ${DEV} yet`; pvChrome();
   }
   function pvChrome() {
     const s = pvSet, on = !!s && !$('photoView').hidden; $('photoView').classList.toggle('browse', on);
@@ -15311,14 +15381,14 @@
       steps.push({ t: 'Record the defects', s: none ? 'No defects found · site photo taken' : n ? `${n} element${n === 1 ? '' : 's'} · ${items.length} deficienc${items.length === 1 ? 'y' : 'ies'} · ${open} open` : 'Photo each defect (not the pole or ODF); tag it N, D or MD — or No defects found', done: n > 0, go: 'capture', label: 'Capture' });
       steps.push({ t: 'Export the Deficiency List', s: fresh(['pdf', 'xlsx']) ? 'PDF / Excel made after the last change' : 'PDF (form + annexes) and Excel for signing and tracking', done: n > 0 && fresh(['pdf', 'xlsx']), go: 'export', label: 'Export' });
       if (none || m.noDefects) steps.push({ t: 'No defect cleanup or FAT needed', s: 'No deficiencies: the FAT is recorded as done with the PAT', done: true, go: 'export', label: 'Export' });
-      else steps.push({ t: 'Share the PAT KMZ for the defect cleanup', s: handed ? (ex.sent ? `PAT KMZ shared ${fmtTime(ex.sent)}` : 'FAT started on this phone') : 'One KMZ with the defect pins and photos, for the defect cleanup and the FAT', done: handed, go: 'share', label: 'Share KMZ' });
+      else steps.push({ t: 'Share the PAT KMZ for the defect cleanup', s: handed ? (ex.sent ? `PAT KMZ shared ${fmtTime(ex.sent)}` : `FAT started on this ${DEV}`) : 'One KMZ with the defect pins and photos, for the defect cleanup and the FAT', done: handed, go: 'share', label: 'Share KMZ' });
     } else if (cat === 'Cleanup') {
       const items = pts.flatMap((p) => counting(p)), open = items.filter((d) => defStatusOf(d) === 'Open'), noPhoto = items.filter((d) => defDone(d) && !d.afterPid).length;
       steps.push({ t: 'Started from the PAT KMZ', s: `${m.fromPat || 'PAT'} · ${n} pin${n === 1 ? '' : 's'} · ${items.length} item${items.length === 1 ? '' : 's'}`, done: true, go: 'records', label: 'Records' });
       steps.push({ t: 'Fix each defect and photo it', s: items.length ? `${items.length - open.length} of ${items.length} fixed · ${open.length} open${noPhoto ? ` · ${noPhoto} without photo` : ''}` : 'No deficiencies to fix', done: items.length > 0 && !open.length, go: 'next', label: 'Next defect' });
       // v2.23: completed first: the FAT starts only from a completed cleanup
       steps.push({ t: 'Complete the cleanup', s: m.completedAt ? `Completed ${longDate(m.completedAt)}` : 'When every item is fixed: Mark task complete', done: !!m.completedAt, go: 'complete', label: 'Complete' });
-      steps.push({ t: 'Share the cleanup KMZ for the FAT', s: fresh(['sent']) && m.completedAt ? `Shared ${fmtTime(ex.sent)}` : 'One KMZ with the fixed items and photos, for the inspector (or start the FAT on this phone)', done: !!m.completedAt && (fresh(['sent']) || !!childOf(S.project, 'FAT')), go: 'share', label: 'Share KMZ' });
+      steps.push({ t: 'Share the cleanup KMZ for the FAT', s: fresh(['sent']) && m.completedAt ? `Shared ${fmtTime(ex.sent)}` : `One KMZ with the fixed items and photos, for the inspector (or start the FAT on this ${DEV})`, done: !!m.completedAt && (fresh(['sent']) || !!childOf(S.project, 'FAT')), go: 'share', label: 'Share KMZ' });
     } else {
       const items = pts.flatMap((p) => counting(p)), open = items.filter((d) => defStatusOf(d) === 'Open'), rect = items.filter((d) => defStatusOf(d) === 'Rectified'), ver = items.filter((d) => defStatusOf(d) === 'Verified');
       steps.push({ t: m.fromStage === 'Cleanup' ? 'Started from the cleanup KMZ' : 'Started from the PAT', s: m.fromPat ? `${m.fromPat} · ${n} element${n === 1 ? '' : 's'} · ${items.length} item${items.length === 1 ? '' : 's'}` : `Started empty · ${n} element${n === 1 ? '' : 's'}`, done: true, go: 'records', label: 'Records' });
@@ -15394,9 +15464,10 @@
     $('bulkShareBtn').hidden = !allProjects().length;
     $('addSampleBtn').hidden = allProjects().some((n) => pmeta(n).sample); // v2.26
     { const pb0 = $('projBadge').parentElement, sb = pb0.querySelector('.badge.sample'); if (sb) sb.remove(); if (S.project && pmeta().sample) { const b = document.createElement('span'); b.className = 'badge sample'; b.textContent = 'SAMPLE'; $('projBadge').after(b); } }
-    $('curName').textContent = S.project || '';
+    $('curName').textContent = S.project ? projShown(S.project) : ''; $('curName').title = S.project || ''; // ((beta 7.66, B4.3))
     { const ct = $('curTools'); ct.replaceWith(Object.assign(projTools(S.project, false), { id: 'curTools' })); $('curTools').hidden = !S.project; }
     $('curSub').textContent = [projSummary(S.project), m.site && m.site !== S.project ? m.site : '', m.contractor || ''].filter(Boolean).join(' · ');
+    { const t = S.project && pfAutoOn() && PF.folderOf(pfList(), S.meta || {}, S.project) ? pfPhotoLine(S.project) : ''; $('curPh').textContent = t; $('curPh').hidden = !t; } // ((beta 7.66, B8.5)
     { const L = S.project ? taskInfo(S.project).last : ''; $('curLast').textContent = L ? `Last edit ${fmtTime(L)}` : ''; $('curLast').hidden = !L; } // v2.41
     { const st = $('tmState'); st.textContent = m.completedAt ? `${patClosed() ? '🔒 ' : '✓ '}Completed ${dateOnly(m.completedAt)}${m.noDefects ? ' · no defects, FAT done' : ''}` : nrec ? 'In progress' : 'Not started'; st.className = `tmstate${m.completedAt ? ' done' : nrec ? ' wip' : ''}`; }
     { const W = S.project ? workflowModel() : null, done = W ? W.steps.filter((x) => x.done).length : 0, all = W ? W.steps.length : 0;
@@ -15416,7 +15487,7 @@
     renderFieldBox($('curSiteFields'), sfOf(S.project), (i, v) => { // v2.41: the site's details, editable
       const name = S.project, F = sfOf(name); F[i] = [F[i][0], v];
       S.meta[name] = { ...pmeta(name), siteFields: F, ...Object.fromEntries(Object.entries(sfMeta(F)).filter(([, x]) => x)) }; persist();
-    }, 'Changes stay with this project on this phone: they go on the plan drawing (title blocks) and the reports.', m.taskId ? '' : 'Site details');
+    }, `Changes stay with this project on this ${DEV}: they go on the plan drawing (title blocks) and the reports.`, m.taskId ? '' : 'Site details');
     $('curFolder').hidden = !m.siteLink;
     $('accMeta').hidden = !acc;
     const pb = $('projBadge'); pb.textContent = cat.toUpperCase(); pb.className = `badge cat ${cat.toLowerCase()}`;
@@ -15501,6 +15572,295 @@
     if (P) m.pfPath = P; else delete m.folder;
     return m;
   }
+  /* (beta 7.66, B5) The app's folders: Territory › project folder (one per project, by its details: GeProjFold.keyOf) › its tasks. They are 7.57
+     folders with a mark (auto), so every action of 7.57 works on them. S.pfAuto: { on, at, seen: { name: 1 } (the projects filed, or there when it
+     began: a task moved by hand stays where it was put), note: [projects, folders] (the notice of the move-over, until OK or Put them back) }.
+     Put them back: { on: false, back: true } (kept: nothing is filed by itself until Sort into project folders). A phone with projects from before
+     7.66 is moved over once, at start (the notice waits at the top of Projects); a phone with none starts with it on. Nothing of a name goes to the app log. */
+  let pfBooted = false;
+  const pfAutoOn = () => !!(S.pfAuto && S.pfAuto.on);
+  /** Where the app files a project: its territory, its project folder's key and name. */
+  function pfAutoInfo(n) {
+    const kind = PF.taskKind(pmeta(n)), o = PF.innerOf(n, kind), d = siteDetailsOf(n);
+    return { terr: ppTerr(n) || '', key: PF.keyOf(d, pmeta(n).taskId, n), name: PF.folderName(d, PF.AUTO_MAX) || (o && o.folder) || n };
+  }
+  /** The app's filing, before Projects or its pane is drawn: the move-over once; then each new project (made here, received, restored) filed;
+      the app's folders left empty taken away. Returns true when something changed. */
+  function pfAutoRun() {
+    if (!pfBooted) return false;
+    pfAddedRun(); // ((beta 7.67) the day each one came: with the app's folders or without)
+    const A = S.pfAuto; if (A && !A.on) return false;
+    const names = allProjects(), L = pfList(); S.meta = S.meta || {};
+    if (!A) {
+      const r = PF.autoFile(L, S.meta, names, pfAutoInfo);
+      S.pfAuto = { on: true, at: new Date().toISOString(), seen: Object.fromEntries(names.map((n) => [n, 1])), ...(r.projects ? { note: [r.projects, r.folders] } : {}) };
+      LOG.info('pfold.auto.moveover', { projects: r.projects, folders: r.folders, hand: L.filter((f) => !PF.isAuto(f)).length });
+      persist(); return true;
+    }
+    let ch = false; A.seen = A.seen && typeof A.seen === 'object' ? A.seen : {};
+    const fresh = names.filter((n) => !A.seen[n]);
+    if (fresh.length) { const r = PF.autoFile(L, S.meta, names, pfAutoInfo, (n) => !A.seen[n]); fresh.forEach((n) => { A.seen[n] = 1; }); ch = true; LOG.info('pfold.auto.file', { projects: r.projects }); }
+    const here = new Set(names); for (const n of Object.keys(A.seen)) if (!here.has(n)) { delete A.seen[n]; ch = true; }
+    if (PF.autoPrune(L, S.meta, names)) ch = true;
+    if (ch) persist();
+    return ch;
+  }
+  /* (beta 7.67, the owner: "add a date added sorting", "date added" on the folder) The day each project came to this phone or computer (made here,
+     received, restored): S.pfAdded = { name: date }, this phone's own (never in a share or a backup). No date was kept before 7.67: a project from
+     then has the day of its first record or its start date, with "~" before it, and reads "Started", not "Added"; with neither, no date. */
+  function pfAddedRun() {
+    if (!pfBooted) return false;
+    const first = !S.pfAdded || typeof S.pfAdded !== 'object' || Array.isArray(S.pfAdded), A = first ? (S.pfAdded = {}) : S.pfAdded; let ch = first, F = null;
+    for (const n of allProjects()) {
+      if (typeof A[n] === 'string') continue; ch = true;
+      if (!first) { A[n] = new Date().toISOString(); continue; }
+      if (!F) { F = new Map(); for (const p of points) { const c = String(p.created || p.takenAt || ''); if (c && (!F.has(p.project) || c < F.get(p.project))) F.set(p.project, c); } }
+      const m = pmeta(n), t = [F.get(n), m.startDate, m.date].filter(Boolean).map(String).sort()[0] || ''; A[n] = t ? `~${t}` : '';
+    }
+    if (ch) persist(); return ch;
+  }
+  const pfAddedOf = (n) => String((S.pfAdded || {})[n] || '').replace(/^~/, '');
+  /** Of these tasks, "Added 12 Dec 2026" (or "Started …") by the one that came first; '' with no date. */
+  function pfAddedText(T) {
+    let b = ''; for (const n of T) { const v = String((S.pfAdded || {})[n] || ''); if (v && (!b || pfAddedOf(n) < b.replace(/^~/, ''))) b = v; }
+    const s = b.replace(/^~/, ''), d = new Date(s.length === 10 ? `${s}T12:00:00` : s);
+    return !s || isNaN(d) ? '' : `${b[0] === '~' ? 'Started' : 'Added'} ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  }
+  /* (beta 7.67, the owner: "put the new project on the very top") The project just made with New project: S.pfTop = { n, at }. Its folder (and the
+     territory it is in) is first in Projects whatever the sort, marked New, until another one is made, a sort is chosen, or a day has passed. */
+  const pfTopName = () => { const t = S.pfTop; return t && t.n && Date.now() - Date.parse(t.at) < 86400000 && allProjects().includes(t.n) ? t.n : ''; };
+  function pfTopSet(name) {
+    S.pfTop = { n: name, at: new Date().toISOString() }; pfAddedRun(); pfAutoRun();
+    for (const f of PF.path(pfList(), PF.folderOf(pfList(), S.meta || {}, name))) PF.setOpen(S.projFolders, f.id, true); // (the folders it is in: open, so it is seen)
+    persist(); if (!deskOn() || !ppState().open) return;
+    $('ppQ').value = ''; ppRows(); $('ppBody').scrollTop = 0;
+  }
+  /** The order of the folders in the list: '' (Projects: as they are kept, the project just made first), or the pane's sort. tOf(name): its last edit
+      or, sorted by date added, the day it came. Last edit and name keep the territories T1 … T8; date added puts the one with the newest first. */
+  function pfFoldSort(sort, tOf) {
+    const L = pfList(), M = S.meta || {}, top = pfTopName(), topIds = new Set(PF.path(L, top ? PF.folderOf(L, M, top) : '').map((f) => f.id));
+    if (!sort) return PF.folderSort({ topIds }); if (sort === 'name') return PF.folderSort({ topIds, val: (f) => f.name, text: true });
+    const add = /^added/.test(sort), up = sort === 'old' || sort === 'addedOld', V = new Map(), put = (id, v, less) => { const w = V.get(id); if (v && (!w || (less ? v < w : v > w))) V.set(id, v); };
+    for (const n of allProjects()) for (const f of PF.path(L, PF.folderOf(L, M, n))) if (f.auto === 'proj') put(f.id, tOf(n), add); // (a project folder: its newest edit; the day its first task came)
+    if (add) for (const f of L) if (f.auto === 'proj') for (const g of PF.path(L, f.id)) if (g.auto === 'terr') put(g.id, V.get(f.id), up);
+    return PF.folderSort({ topIds, val: (f) => V.get(f.id), dir: up ? 1 : -1, terr: add });
+  }
+  /** At start, once the records are read: a phone with no project begins with the app's folders on (no notice); one with projects is moved over
+      then (the notice waits at the top of Projects); projects that came meanwhile are filed. */
+  function pfAutoBoot() { pfBooted = true; if (S.pfAuto == null && !allProjects().length) { S.pfAuto = { on: true, at: new Date().toISOString(), seen: {} }; pfAddedRun(); persist(); } else pfAutoRun(); const A = S.pfAdded || {}, here = new Set(allProjects()); for (const n of Object.keys(A)) if (!here.has(n)) delete A[n]; } // (the move-over at start, before anything reads a project's details)
+  /** A project renamed: it stays where it is (the new name is not filed again). */
+  function pfAutoRenamed(old, name) { const D = S.pfAdded; if (D && D[old] != null) { D[name] = D[old]; delete D[old]; } if (S.pfTop && S.pfTop.n === old) S.pfTop.n = name; const A = S.pfAuto; if (A && A.seen) { delete A.seen[old]; A.seen[name] = 1; } }
+  /** Put them back: only the app's folders go (their projects to the top of the list; the user's folders in them too). Kept: nothing is filed by
+      itself until Sort into project folders. */
+  function pfAutoBack() {
+    const s = pfSnap(), n = PF.autoUndo(pfList(), S.meta || {});
+    S.pfAuto = { on: false, at: new Date().toISOString(), back: true }; pfSel = new Set(); pfClip = null;
+    persist(); pfRefresh(); pfDid('folders put back', { s }); LOG.info('pfold.auto.back', { folders: n });
+    toast('Put back as they were. Sort into project folders (at the top of the list) files them again.', 4200, 'Put back');
+  }
+  /** Sort into project folders: the app's filing on again (the projects in the user's folders stay there). */
+  function pfAutoSort() {
+    const names = allProjects(), L = pfList(), s = pfSnap(); S.meta = S.meta || {};
+    const r = PF.autoFile(L, S.meta, names, pfAutoInfo);
+    S.pfAuto = { on: true, at: new Date().toISOString(), seen: Object.fromEntries(names.map((n) => [n, 1])) };
+    persist(); pfRefresh(); pfDid('sorted into folders', { s }); LOG.info('pfold.auto.sort', { projects: r.projects, folders: r.folders });
+    toast(r.projects ? `${pfPl(r.projects, 'project')} in ${pfPl(r.folders, 'project folder')}` : 'Every project is in a folder already', 3000);
+  }
+  /** The notice of the move-over (#pfMoveNote), at the top of Projects until OK or Put them back. */
+  function pfNoteRender() {
+    const box = $('pfMoveNote'); if (!box) return;
+    const nt = pfAutoOn() && Array.isArray(S.pfAuto.note) ? S.pfAuto.note : null; box.hidden = !nt; if (!nt) return;
+    const [p, f] = nt;
+    $('pfMoveTx').textContent = `${p === 1 ? 'Your project is' : `Your ${p} projects are`} now in ${f === 1 ? 'a project folder' : `${f} project folders`}. Nothing was renamed or changed inside ${p === 1 ? 'it' : 'them'}. Folders you made yourself stay as they are.`;
+  }
+  const pfAutoF = (id) => pfList().find((f) => f.id === id && PF.isAuto(f)) || null;
+  /** The tasks of a project folder (the ones in its folders too), the newest kind first: FAT, Defects, PAT, As-Built, Audit, CEF-Plan, As-Plan. */
+  function pfTasksIn(id) {
+    const L = pfList(), ids = PF.under(L, id);
+    return allProjects().filter((n) => ids.has(PF.folderOf(L, S.meta || {}, n))).sort((a, b) => PF.ORDER.indexOf(PF.taskKind(pmeta(b))) - PF.ORDER.indexOf(PF.taskKind(pmeta(a))) || b.localeCompare(a));
+  }
+  /** A task's label on its row inside a project folder: "As-Built 2" (its own name when it has no inner name, or when two would read the same). */
+  /** (B8.5) A task's row in its project folder: its photos, and how many it shares with each other task of the folder. */
+  function pfPhotoLine(name) {
+    const mine = phOfTask(name); if (!mine.size) return '';
+    const fid = PF.folderOf(pfList(), S.meta || {}, name), sh = [];
+    if (fid) for (const n of pfTasksIn(fid)) { if (n === name) continue; const o = phOfTask(n); let k = 0; for (const x of mine) if (o.has(x)) k++; if (k) sh.push(`${k} with ${pfTaskLabel(n, true)}`); }
+    return `${pfPl(mine.size, 'photo')}${sh.length ? ` · shared: ${sh.join(', ')}` : ''}`;
+  }
+  /* (beta 7.68) a project from before 7.66 too (it has a name of its own): "As-Plan"; with another of that kind beside it, its own name after it. */
+  function pfTaskLabel(n, inProj) {
+    if (!inProj) return n;
+    const kind = PF.taskKind(pmeta(n)), o = PF.innerOf(n, kind); if (o) return PF.taskLabel(kind, o.n);
+    const fid = pmeta(n).folder || '', b = PF.taskLabel(kind, 1);
+    return fid && !allProjects().some((x) => x !== n && pmeta(x).folder === fid && PF.taskKind(pmeta(x)) === kind) ? b : `${b} · ${n}`;
+  }
+  /** The details card of a project folder (#pfInfo): Territory, Project Name, Serial Number, PLA ID, Site name, sheet ID, its tasks, photos. */
+  function pfInfoOpen(id) {
+    const f = pfAutoF(id); if (!f) return;
+    const T = pfTasksIn(id), n0 = T[0] || '', d = n0 ? siteDetailsOf(n0) : {}, m0 = n0 ? pmeta(n0) : {};
+    const terr = (pfList().find((x) => x.id === f.parent && x.auto === 'terr') || {}).key || (n0 ? ppTerr(n0) : '');
+    const rows = [['Territory', terr || '—'], ['Project Name', d.proj], ['Serial Number', d.serial], ['PLA ID', d.pla], ['Site name', d.site], ['Sheet ID', m0.taskId], ['Tasks', T.map((n) => pfTaskLabel(n, true)).join(', ') || '—'], ['Date added', pfAddedText(T).replace(/^Added /, '') || '—'], ['Photos', 'Counting…']];
+    const box = $('pfInfoRows'); box.innerHTML = ''; let phDd = null;
+    for (const [k, v] of rows) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v || '—'; box.append(dt, dd); if (k === 'Photos') { phDd = dd; dd.id = 'pfInfoPh'; } }
+    phStats(T).then((P) => { if (phDd && phDd.isConnected) phDd.textContent = `${P.kept} kept once, ${fmtMB(P.keptB)}${P.re ? `; ${P.re} reused between tasks saves ${fmtMB(P.reB)}` : ''}`; }, () => { if (phDd) phDd.textContent = '—'; }); // ((B8.5) each photo once: the tasks share them
+    $('pfInfoT').textContent = f.name; $('pfInfo').dataset.id = id; $('pfInfo').hidden = false; $('pfInfoX').focus({ preventScroll: true });
+    LOG.info('pfold.info', { tasks: T.length });
+  }
+  const pfInfoClose = () => { if ($('pfInfo').hidden) return false; $('pfInfo').hidden = true; return true; };
+  /** (beta 7.66, B5.5) Open on the map: that task made the open one (as Open in the pane) and the map shown. */
+  async function pfMapOpen(name) {
+    pfMenuClose(); ppMenuClose();
+    if (routeMode) { toast('Finish the cable first: tap Done', 3000); return false; }
+    if (!name || !allProjects().includes(name)) return false;
+    if (name !== S.project) { if (deskOn()) ppOpen(name); else openTask(name); }
+    if (S.project !== name) return false;
+    if (!(cefHooks.isCef && cefHooks.isCef(name))) { await closeAll(); fitProject(); }
+    LOG.info('pfold.map', { kind: PF.taskKind(pmeta(name)) }); return true;
+  }
+  /** (beta 7.66, B12) The pencil and Open in Drawing: that task made the open one and the Drawing opened on it; tab 'cef' or 'splice' opens its
+      CEF plan or its splicing. Not while a cable is drawn. A CEF-Plan task opens its plan. */
+  const pfCanDraw = (n) => !isAcc(n) && (BOQ_PURPOSES.includes(svPurpose(n)) || !!(cefHooks.isCef && cefHooks.isCef(n)));
+  async function pfDraw(name, tab) {
+    pfMenuClose(); ppMenuClose();
+    if (routeMode) { toast('Finish the cable first: tap Done', 3000); return false; }
+    if (!name || !allProjects().includes(name)) return false;
+    const was = S.project, cefP = !!(cefHooks.isCef && cefHooks.isCef(name));
+    if (name !== was) { if (deskOn()) ppOpen(name); else openTask(name); }
+    if (S.project !== name) return false;
+    if (name !== was) await tutWait(150); // (the task just opened: its spans made cables first (projOpened), which its splicing needs)
+    LOG.info('pfold.draw', { tab: tab || 'plan', kind: PF.taskKind(pmeta(name)) });
+    if (cefP && (tab === 'cef' || !tab)) { if (name !== was) return true; await closeAll(); return cefHooks.open ? cefHooks.open(name) : cefOpen(name); } // (a CEF-Plan task: openTask opened its plan already)
+    if (tab === 'splice') { await closeAll(); return spliceOpen(name); }
+    await closeAll(); pfDrwTab = name; pfDrwUp = false; pfDrwAt = Date.now(); $('drawBtn').click(); pfTabs();
+    if (tab === 'cef') { for (let i = 0; i < 60 && $('drawing').hidden; i++) await tutWait(100); if (!$('drawing').hidden) pfCefTab(name); } // (an As-Plan's or As-Built's CEF plans are its site pins': the Drawing, its sites and their plans)
+    return true;
+  }
+  /** (B12) The CEF plan tab of a survey's Drawing: its site pins and their CEF plans (the Drawing's CEF list, each opened over the Drawing). */
+  function pfCefTab(name) {
+    if (drawCefOn()) { drawCefMenu(true); return true; }
+    toast(isAcc(name) ? 'No CEF plan in this task.' : 'No CEF plan yet: a CEF plan is made on a site pin. Add the site to the plan first.', 5000); return false;
+  }
+  /* (beta 7.66, B12) The Drawing opened by a task's pencil (or Open in Drawing) has tabs in its header, in the title's place: Plan, CEF plan
+     (not for a PAT, Defects or FAT) and Splicing (the kinds with a BOQ), each of that task, opened over the Drawing (back comes to it). Gone once
+     the Drawing is closed, or another task is open. */
+  let pfDrwTab = '', pfDrwUp = false, pfDrwAt = 0; // (the Drawing opens a moment after the pencil: until then, and for 15 s at most, it is awaited)
+  function pfTabs() {
+    const el = $('drwTabs'); if (!el) return;
+    const inS = stack.includes('drawing'); if (pfDrwTab && inS) pfDrwUp = true;
+    if (pfDrwTab && !inS && (pfDrwUp || Date.now() - pfDrwAt > 15000)) { pfDrwTab = ''; pfDrwUp = false; }
+    const name = pfDrwTab, on = !!name && name === S.project && allProjects().includes(name);
+    const acc = on && isAcc(name), boq = on && !acc && BOQ_PURPOSES.includes(svPurpose(name));
+    el.querySelector('[data-tab="cef"]').hidden = !on || acc; el.querySelector('[data-tab="splice"]').hidden = !boq;
+    el.hidden = !on || (acc && !boq); $('drawing').querySelector('header').classList.toggle('pf-tabs', !el.hidden);
+  }
+  $('drwTabs').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button[data-tab]'); const name = pfDrwTab; if (!b || !name || name !== S.project) return;
+    const t = b.dataset.tab; if (t === 'plan') return;
+    LOG.info('pfold.draw.tab', { tab: t });
+    if (t === 'cef') guard(() => (cefHooks.isCef && cefHooks.isCef(name) ? cefOpen(name) : pfCefTab(name)), 'CEF plan not opened'); else guard(() => spliceOpen(name), 'Splicing not opened');
+  });
+  try { new MutationObserver(pfTabs).observe($('drawing'), { attributes: true, attributeFilter: ['hidden'] }); } catch (e) { /* (the tabs then follow the next pencil) */ }
+  /** The next task offered in a task's menu (B7, B9): none until then. */
+  function pfNextRows(name) { return typeof pfNextHook === 'function' ? pfNextHook(name) : []; }
+  let pfNextHook = null;
+  /** (beta 7.66, B5.5) A task's menu (its ⋯, a right-click), once the app's folders are on. */
+  function pfTaskRows(name, keys) {
+    const k0 = PF.pkey(name), acc = isAcc(name), boq = !acc && BOQ_PURPOSES.includes(svPurpose(name));
+    return [
+      { t: 'Open on the map', do: () => pfMapOpen(name) },
+      pfCanDraw(name) && { t: 'Open in Drawing', do: () => pfDraw(name) },
+      !acc && { t: 'Open CEF plan', do: () => pfDraw(name, 'cef') },
+      boq && { t: 'Open splicing', do: () => pfDraw(name, 'splice') },
+      ...pfNextRows(name),
+      '-',
+      ...(tmHooks.pfSend ? [tmHooks.pfSend(name)] : []),
+      { t: 'Share this task…', do: () => (pfShareHook ? pfShareHook([name], name) : shareProject(name)) },
+      '-',
+      { t: 'Cut', do: () => pfCut(keys) }, pfClip && { t: 'Paste here', do: () => pfPaste(pfIntoOf(k0)) }, { t: 'Move to folder…', do: () => pfMoveAsk(keys) },
+      '-',
+      { t: 'Delete task…', danger: true, do: () => deleteProject(name) },
+    ];
+  }
+  let pfShareOpen = null;
+  /** (beta 7.66, B5.4) Open on the map, for a project folder: its latest task (FAT, Defects, PAT, As-Built, As-Plan). */
+  const pfLatest = (id) => pfTasksIn(id)[0] || '';
+  /** (beta 7.66, B2.4) Set territory…: saved on every task of the folder (meta.territory), and the folder moved into that territory's. */
+  /* (beta 7.68, the owner: "allow the user to edit project details", on the project folder's menu) #pfEdit: the territory and the site's details
+     (the sheet's columns, else Project Name, Serial Number, PLA ID, Site name) of a project folder, saved on every one of its tasks at once, as
+     Projects › Project details does for the task open. Only what was changed is written: a detail two tasks have different stays so until it is typed.
+     The folder's name follows its details (as New project makes it) unless the user gave it one of their own; its key follows them too, so the next
+     task of that project comes here. Another folder that already has these details is said, and nothing is joined. No record, photo or task name
+     changes. Undo brings the details back. */
+  let peS = null;
+  const peName = (F) => { const g = (re) => sfGet(F, re), M = sfMeta(F); return PF.folderName({ proj: g(/project\s*name/i), serial: M.serial, pla: M.plaId, site: M.siteName }, PF.AUTO_MAX); };
+  function pfEditOpen(id) {
+    const f = pfAutoF(id); if (!f || f.auto !== 'proj') return; const T = pfTasksIn(id); if (!T.length) return;
+    pfMenuClose(); pfInfoClose();
+    const n0 = T.find((n) => siteFieldsOf(n).length) || T[0], d = siteDetailsOf(n0), F = (siteFieldsOf(n0).length ? siteFieldsOf(n0) : sfBlank()).map((x) => [x[0], String(x[1] == null ? '' : x[1])]);
+    for (const [re, k, v] of [[/project\s*name/i, 'Project Name', d.proj], [/serial/i, 'Serial Number', d.serial], [/pla\s*id/i, 'PLA ID', d.pla], [/site\s*name|searchring|segment/i, 'Site name', d.site]]) { const x = F.find((y) => re.test(y[0])); if (!x) F.push([k, v || '']); else if (!x[1] && v) x[1] = v; } // (the four the folder is made of, always there)
+    peS = { id, T, F, was: F.map((x) => x.slice()), terr: (pfList().find((x) => x.id === f.parent && x.auto === 'terr') || {}).key || ppTerr(T[0]) || '', own: f.name !== PF.cleanName(peName(F), PF.AUTO_MAX) && !!peName(F), name: f.name };
+    peS.terr0 = peS.terr; peRender(); $('pfEdit').hidden = $('pfEditScrim').hidden = false;
+    const i1 = $('pfEditFields').querySelector('input'); if (i1) i1.focus({ preventScroll: true });
+    LOG.info('pfold.edit.open', { tasks: T.length });
+  }
+  function peRender() {
+    const box = $('pfEditTerr'); box.innerHTML = '';
+    TERRS.forEach((t) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip small'; b.dataset.t = t; b.textContent = t; b.setAttribute('aria-pressed', String(peS.terr === t)); box.appendChild(b); });
+    renderFieldBox($('pfEditFields'), peS.F, (i, v) => { peS.F[i] = [peS.F[i][0], v]; peSay(); }, '', 'Site details');
+    peSay();
+  }
+  function peSay() {
+    const nm = peS.own ? peS.name : PF.cleanName(peName(peS.F), PF.AUTO_MAX) || peS.name, k = PF.keyOf({ proj: sfGet(peS.F, /project\s*name/i), serial: sfMeta(peS.F).serial, pla: sfMeta(peS.F).plaId, site: sfMeta(peS.F).siteName }, pmeta(peS.T[0]).taskId, peS.T[0]);
+    const same = pfList().find((x) => x.auto === 'proj' && x.id !== peS.id && x.key === k);
+    $('pfEditName').textContent = nm; $('pfEditOwn').hidden = !peS.own;
+    $('pfEditSame').hidden = !same; $('pfEditSame').textContent = same ? `Another project has these details already: “${same.name}”. Both stay, each with its own tasks.` : '';
+    $('pfEditFor').textContent = `Saved on ${peS.T.length === 1 ? 'its task' : `all ${peS.T.length} of its tasks`}: ${peS.T.map((n) => pfTaskLabel(n, true)).join(', ')}. They go on the plan’s title blocks and the reports.`;
+  }
+  function pfEditClose() { if ($('pfEdit').hidden) return false; $('pfEdit').hidden = $('pfEditScrim').hidden = true; peS = null; return true; }
+  function pfEditSave() {
+    const E = peS; if (!E) return; const f = pfList().find((x) => x.id === E.id); if (!f) { pfEditClose(); return; }
+    const F = E.F.map(([k, v]) => [k, String(v).replace(/\s+/g, ' ').trim()]), ch = F.filter(([, v], i) => v !== E.was[i][1]), T = E.T.filter((n) => allProjects().includes(n));
+    if (!ch.length && E.terr === E.terr0) { pfEditClose(); return; }
+    const s = pfSnap(T), KEYS = ['siteFields', 'siteName', 'plaId', 'serial']; s.D = Object.fromEntries(T.map((n) => { const m = pmeta(n); return [n, Object.fromEntries(KEYS.filter((k) => k in m).map((k) => [k, JSON.parse(JSON.stringify(m[k]))]))]; })); S.meta = S.meta || {};
+    for (const n of T) {
+      const m = S.meta[n] || (S.meta[n] = { ...pmeta(n) });
+      if (ch.length) { const own = siteFieldsOf(n), G = (own.length ? own : F.map(([k]) => [k, ''])).map((x) => x.slice()); for (const [k, v] of ch) { const g = G.find((x) => x[0] === k); if (g) g[1] = v; else G.push([k, v]); } m.siteFields = G; Object.assign(m, sfMeta(G)); }
+      if (E.terr !== E.terr0) { if (E.terr) m.territory = E.terr; else delete m.territory; }
+    }
+    if (ch.length) { const i = pfAutoInfo(T[0]); f.key = i.key; if (!E.own && i.name) PF.rename(pfList(), E.id, PF.cleanName(i.name, PF.AUTO_MAX)); }
+    if (E.terr !== E.terr0) { PF.autoTerr(pfList(), E.id, E.terr); PF.autoPrune(pfList(), S.meta, allProjects()); } else PF.autoOrder(pfList());
+    persist(); pfEditClose(); pfRefresh(); pfDid('project details edited', { s });
+    if (!$('projects').hidden) renderProjects(); if (drw && T.includes(drw.project)) openDrawing(true);
+    LOG.info('pfold.edit', { tasks: T.length, fields: ch.length, terr: E.terr !== E.terr0 });
+    toast(`Project details saved on ${pfPl(T.length, 'task')}`, 2600);
+  }
+  async function pfSetTerr(id) {
+    const f = pfAutoF(id); if (!f || f.auto !== 'proj') return;
+    const now = (pfList().find((x) => x.id === f.parent && x.auto === 'terr') || {}).key || '';
+    const pick = await ask('Set territory', `The territory of “${f.name}”: saved on each of its tasks.${now ? `\n(now ${now})` : ''}`, [...TERRS.filter((t) => t !== now).map((t) => ({ label: t, value: t })), ...(now ? [{ label: 'No territory', value: '-' }] : []), { label: 'Cancel', value: '' }]);
+    if (!pick) return;
+    const t = pick === '-' ? '' : pick, T = pfTasksIn(id), s = pfSnap(T); S.meta = S.meta || {};
+    for (const n of T) { const m = S.meta[n] || (S.meta[n] = { ...pmeta(n) }); if (t) m.territory = t; else delete m.territory; }
+    PF.autoTerr(pfList(), id, t); PF.autoPrune(pfList(), S.meta, allProjects());
+    persist(); pfRefresh(); pfDid('territory set', { s }); LOG.info('pfold.terr', { tasks: T.length, set: !!t });
+    toast(t ? `${pfPl(T.length, 'task')} in ${t}` : `${pfPl(T.length, 'task')}: no territory`, 2200);
+  }
+  /** (beta 7.66, B5.4) Delete project…: asked once; then each of its tasks goes to Recently deleted (one entry each), the folder with them. */
+  async function pfDelProject(id) {
+    if (pointsLost) throw new Error(`The records did not load from the ${DEV}\u2019s storage at start: close and reopen G-eSAA first`);
+    const f = pfAutoF(id); if (!f) return; const T = pfTasksIn(id); if (!T.length) return;
+    const ok = await ask(`Delete the project “${f.name}”?`, `Its ${pfPl(T.length, 'task')} (${T.map((n) => pfTaskLabel(n, true)).join(', ')}) ${T.length === 1 ? 'goes' : 'go'} to Recently deleted, each on its own, for 7 days: each can be restored there.`,
+      [{ label: 'Keep', value: false }, { label: `Delete ${T.length === 1 ? 'it' : `all ${T.length}`}`, value: true, primary: true, danger: true }]);
+    if (!ok) return;
+    const had = new Set(binList().map((x) => x.k)); let n = 0; for (const x of T) { if (!allProjects().includes(x)) continue; await binDelete(x); if (!allProjects().includes(x)) n++; else break; } // (no room in Recently deleted: binDelete asks, and a No stops here)
+    PF.autoPrune(pfList(), S.meta || {}, allProjects()); persist(); pfRefresh(); LOG.info('pfold.delproj', { tasks: n });
+    { const bin = binList().map((x) => x.k).filter((k) => !had.has(k)); if (bin.length) pfDid('project deleted', { bin }); }
+  }
+  /** (beta 7.66, B7) Add a task…: none until then (New project, its details as the folder's). */
+  let pfAddHook = null, pfShareHook = null, pfShareFake = null;
+  function pfAddTask(id) { if (typeof pfAddHook === 'function') return pfAddHook(id); openNewProject(); return null; }
+  /** (beta 7.66, B10) Share the project… (#shareProj, set up with Add a task): every task of the project ticked. */
+  function pfShareProj(id) { const T = pfTasksIn(id); if (!T.length) return null; return pfShareHook ? pfShareHook(T, '') : shareProject(T[0]); }
   function pfRefresh() { if (!$('projects').hidden) { renderTaskList(); const ct = $('curTools'); if (ct && S.project) { ct.replaceWith(Object.assign(projTools(S.project, false), { id: 'curTools' })); $('curTools').hidden = false; } } else pfBar(); if (deskOn() && ppState().open) ppRows(); } // (the open project's own tools too: Move is there once there is a folder)
   const pfPl = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
   const pfWhere = (id) => (id ? `“${PF.pathText(pfList(), id)}”` : 'the top of the list');
@@ -15515,15 +15875,59 @@
     const L = pfList(), from = PF.kindOf(key) === 'f' ? ((L.find((f) => f.id === PF.valOf(key)) || {}).parent || '') : PF.folderOf(L, S.meta || {}, PF.valOf(key));
     return PF.path(L, from).some((f) => pfClip.keys.includes(PF.fkey(f.id)));
   }
+  /* (beta 7.67, the owner: "allow some undo function on the project pane") Undo, for what is done to the list: a move (dragged, pasted, Move to
+     folder…), a folder made, renamed or deleted, a territory set, Sort into project folders and Put them back, a task or a project deleted (back from
+     Recently deleted). pfUn: the steps, the last one last, PF_UN_MAX at most, while the app is open. A step of folders: { t, s } (the folders and which
+     project was in which before it); a delete: { t, bin } (its copies' keys). Undo never touches a record. A project that came after a step stays
+     where it is, with its folder. The Undo button (the pane, Projects), a row's or the list's right-click menu, Ctrl+Z in the pane. */
+  const pfUn = [], PF_UN_MAX = 20;
+  const pfSnap = (terr) => ({ F: JSON.stringify(pfList()), A: S.pfAuto ? JSON.stringify(S.pfAuto) : '', M: Object.fromEntries(allProjects().map((n) => [n, pmeta(n).folder || ''])), ...(terr ? { T: Object.fromEntries(terr.map((n) => [n, pmeta(n).territory || ''])) } : {}) });
+  function pfDid(t, o) { pfUn.push({ t, ...o }); while (pfUn.length > PF_UN_MAX) pfUn.shift(); pfUndoBtn(); }
+  /** The last step that can still be undone (a delete whose copy is gone, restored or removed for good, is no step any more). */
+  function pfUnLast() { const have = new Set(binList().map((x) => x.k)); for (let i = pfUn.length - 1; i >= 0; i--) if (pfUn[i].bin && !pfUn[i].bin.some((k) => have.has(k))) pfUn.splice(i, 1); return pfUn[pfUn.length - 1] || null; }
+  function pfUndoBtn() {
+    const u = pfUnLast(), tt = u ? `Undo: ${u.t}` : 'Nothing to undo';
+    for (const id of ['ppUndoBtn', 'pfUndoBtn']) { const b = $(id); if (!b) continue; b.disabled = !u; b.title = `${tt}${u && id === 'ppUndoBtn' ? ' (Ctrl+Z)' : ''}`; b.setAttribute('aria-label', tt); }
+    $('pfUndoBtn').hidden = !u;
+  }
+  async function pfUndo() {
+    const u = pfUnLast(); if (!u) { pfUndoBtn(); toast('Nothing to undo', 1800); return false; }
+    if (u.bin) { // the ones deleted: back from Recently deleted, as Restore there (a No to its question keeps the step)
+      for (const k of u.bin.slice()) { const x = binList().find((y) => y.k === k); if (x && !(await binRestore(x))) { pfUndoBtn(); return false; } }
+      const i = pfUn.indexOf(u); if (i >= 0) pfUn.splice(i, 1);
+    } else {
+      pfUn.splice(pfUn.indexOf(u), 1);
+      const s = u.s, now = pfList(), had = new Map(now.map((f) => [f.id, f])), F = JSON.parse(s.F), ids = new Set(F.map((f) => f.id)), names = allProjects(); S.meta = S.meta || {};
+      for (const f of F) if (had.has(f.id)) f.open = had.get(f.id).open; // (open or closed: as it is now)
+      for (const n of names) if (!(n in s.M)) for (const f of PF.path(now, PF.folderOf(now, S.meta, n))) if (!ids.has(f.id)) { F.push({ ...f }); ids.add(f.id); } // (came since: it keeps its folder)
+      S.projFolders = F;
+      for (const n of names) if (n in s.M) { const m = S.meta[n] || (s.M[n] ? (S.meta[n] = { ...pmeta(n) }) : null); if (m) { if (s.M[n]) m.folder = s.M[n]; else delete m.folder; } }
+      if (s.D) for (const n of names) if (s.D[n] && S.meta[n]) { for (const k of ['siteFields', 'siteName', 'plaId', 'serial']) delete S.meta[n][k]; Object.assign(S.meta[n], s.D[n]); } // ((beta 7.68) Edit project details
+      if (s.T) for (const n of names) if (n in s.T && S.meta[n]) { if (s.T[n]) S.meta[n].territory = s.T[n]; else delete S.meta[n].territory; }
+      const seen = (S.pfAuto || {}).seen || {}, A = s.A ? JSON.parse(s.A) : null; if (A) { if (A.on) A.seen = { ...(A.seen || {}), ...seen }; S.pfAuto = A; } else delete S.pfAuto;
+      pfSel = new Set(); pfClip = null; persist();
+    }
+    pfRefresh(); pfUndoBtn(); toast(`Undone: ${u.t}`, 2400, 'Undone'); LOG.info('pfold.undo', { bin: !!u.bin, left: pfUn.length });
+    return true;
+  }
+  /** (beta 7.67, the owner: "collapse or expand all folder when right clicked") Every folder open, or closed. */
+  function pfFoldAll(open) {
+    const st = ppState(), box = $('ppRows'); for (const f of pfList()) PF.setOpen(S.projFolders, f.id, open);
+    if (st.group) { st.fold = st.fold || {}; for (const h of box.querySelectorAll('.pp-grp')) { if (open) delete st.fold[h.dataset.k]; else st.fold[h.dataset.k] = true; } }
+    persist(); pfRefresh(); LOG.info('pfold.all', { open: !!open });
+  }
+  /** The last rows of a right-click menu of the list: all the folders, and Undo when there is something to undo. */
+  function pfAllRows() { const u = pfUnLast(); return ['-', { t: 'Expand all folders', do: () => pfFoldAll(true) }, { t: 'Collapse all folders', do: () => pfFoldAll(false) }, u && { t: `Undo: ${u.t}`, do: () => pfUndo() }].filter(Boolean); }
   /** One or several rows moved (dragged, pasted, Move to folder…) into a folder ('' = the top). Never a folder into itself. */
   function pfMove(keys0, to, how) {
     const L = pfList(), keys = pfKeysOk(keys0); S.meta = S.meta || {};
+    const s = pfSnap();
     for (const k of keys) if (PF.kindOf(k) === 'p' && !S.meta[PF.valOf(k)]) S.meta[PF.valOf(k)] = { ...pmeta(PF.valOf(k)) };
     const r = PF.move(L, S.meta, keys, to);
     if (!r.ok) { if (r.error === 'self') toast('It cannot go there: a folder cannot be put into itself.', 3200); return false; }
     if (!pfSelMode) pfSel = new Set(); /* moved: the picks are let go (a menu opened next is for its own row only). In Select they stay until it is over */
     persist(); pfRefresh();
-    const n = r.projects + r.folders;
+    const n = r.projects + r.folders; pfDid(`${n === 1 ? (r.projects ? 'project' : 'folder') : `${n} items`} moved`, { s });
     toast(`${n === 1 ? (r.projects ? 'Project' : 'Folder') : `${n} items`} moved to ${pfWhere(r.parent)}`, 2200, `${n} moved to a folder`); LOG.info('pfold.move', { how: how || '', projects: r.projects, folders: r.folders, top: !r.parent });
     return true;
   }
@@ -15541,16 +15945,16 @@
     pfMenuClose();
     const par = pfList().some((f) => f.id === parent) ? parent : '';
     const n = await pfNameAsk('New folder', `${par ? `In ${pfWhere(par)}.` : 'At the top of the list.'} Its name (it can be changed later). Projects go in it by dragging them, or with Move to folder….`, '', par); if (!n) return '';
-    const r = PF.add(pfList(), n, par, `pf${uid()}`); if (!r.ok) return '';
+    const s = pfSnap(), r = PF.add(pfList(), n, par, `pf${uid()}`); if (!r.ok) return '';
     if (par) PF.setOpen(S.projFolders, par, true);
     pfSel = new Set([PF.fkey(r.id)]); pfAnchor = PF.fkey(r.id);
-    persist(); pfRefresh(); LOG.info('pfold.new', { depth: PF.path(S.projFolders, r.id).length, n: S.projFolders.length }); toast(`Folder “${n}” made`, 1800, 'Folder made');
+    persist(); pfRefresh(); pfDid('folder made', { s }); LOG.info('pfold.new', { depth: PF.path(S.projFolders, r.id).length, n: S.projFolders.length }); toast(`Folder “${n}” made`, 1800, 'Folder made');
     return r.id;
   }
   async function pfRename(id) {
     const f = pfList().find((x) => x.id === id); if (!f) return;
     const n = await pfNameAsk('Rename the folder', 'Its projects stay in it.', f.name, f.parent, id); if (!n || n === f.name) return;
-    if (PF.rename(pfList(), id, n).ok) { persist(); pfRefresh(); LOG.info('pfold.rename', {}); }
+    const s = pfSnap(); if (PF.rename(pfList(), id, n).ok) { persist(); pfRefresh(); pfDid('folder renamed', { s }); LOG.info('pfold.rename', {}); }
   }
   /** A folder deleted: asked first. Only the folder goes: its projects and its folders move up to where it was. */
   async function pfDelete(id) {
@@ -15559,9 +15963,9 @@
     const ok = await ask(`Delete the folder “${f.name}”?`, what ? `Only the folder is deleted. Its ${what} ${h.projects + h.folders === 1 ? 'moves' : 'move'} up to ${pfWhere(f.parent)}. No project is deleted.` : 'It is empty. No project is deleted.',
       [{ label: 'Keep', value: false }, { label: 'Delete the folder', value: true, primary: true }]);
     if (!ok) return;
-    const r = PF.remove(pfList(), S.meta || {}, id); if (!r.ok) return;
+    const s = pfSnap(), r = PF.remove(pfList(), S.meta || {}, id); if (!r.ok) return;
     pfSel.delete(PF.fkey(id)); if (pfClip) { pfClip.keys = pfClip.keys.filter((k) => k !== PF.fkey(id)); if (!pfClip.keys.length) pfClip = null; }
-    persist(); pfRefresh(); LOG.info('pfold.delete', { projects: r.projects, folders: r.folders });
+    persist(); pfRefresh(); pfDid('folder deleted', { s }); LOG.info('pfold.delete', { projects: r.projects, folders: r.folders });
     toast(`Folder deleted${r.projects + r.folders ? `: ${[r.projects && pfPl(r.projects, 'project'), r.folders && pfPl(r.folders, 'folder')].filter(Boolean).join(' and ')} moved up` : ''}`, 2400);
   }
   /* ---- Cut and Paste: what was cut is held only while the app is open; it moves when it is pasted ---- */
@@ -15613,21 +16017,93 @@
     $('pfBarPaste').hidden = $('pfBarDrop').hidden = pfSelMode || !nc;
   }
   /** A folder's row: its arrow and name open and close it (kept), the count of its projects (the ones in its folders too), its ⋯. */
-  function pfFolderRow(r) {
+  /* (beta 7.66, B11) Ticks: a task, or every task of a project folder, shown on the map as the computer's pane shows a project: faded, in its own
+     colour, view only (otherDraw), on a phone too, with a small legend of what is shown. A tick only shows: it never opens a task, never loads it
+     for the Drawing, the CEF plan or splicing, and never changes S.project (the task open is drawn as always, the one being edited). Kept per
+     phone in S.pane.show by the task's name. On a phone at most PF_TICK_MAX at once (the 11th is said). */
+  const PF_TICK_MAX = 10;
+  const pfTicked = () => { const st = ppState(); return allProjects().filter((n) => n !== S.project && st.show[n]); };
+  /** Ticks names on or off (the open task is always shown); on a phone no more than PF_TICK_MAX. Returns how many could not be ticked. */
+  function pfTick(names, on) {
+    const st = ppState(); let left = deskOn() ? Infinity : PF_TICK_MAX - pfTicked().length, over = 0, ch = false;
+    for (const n of names) {
+      if (n === S.project) { if (pfWorkCan() && workHidden() === !!on) { if (on) delete st.hideWork; else st.hideWork = n; ch = true; } continue; } // ((beta 7.68) in the Globe view its folder's tick hides the open task too, as its own tick does)
+      if (on) { if (st.show[n]) continue; if (left <= 0) { over++; continue; } st.show[n] = true; left--; ch = true; } else if (st.show[n]) { delete st.show[n]; ch = true; }
+    }
+    if (over) toast(`At most ${PF_TICK_MAX} tasks on the map at once: untick one first.`, 5000);
+    if (ch) { persist(); if (pfWorkCan()) workApply(); otherDraw(); LOG.info('pfold.tick', { on: !!on, n: names.length, over, shown: pfTicked().length }); }
+    pfTickSync(); return over;
+  }
+  /** A tick's state: a task's own; a folder's from its tasks (all: ticked; some: a dash; only the open task: ticked and fixed). */
+  const pfWorkCan = () => deskOn() && !ppState().gcap && !!window.GeGlobe; // (the open task can be unticked: the computer's Globe view)
+  function pfTickOf(names) {
+    const st = ppState(), w = names.includes(S.project), L = names.filter((n) => n !== S.project), k = L.filter((n) => st.show[n]).length;
+    if (w && pfWorkCan()) { const t = k + (workHidden() ? 0 : 1); return { on: t === names.length, part: t > 0 && t < names.length, fixed: false }; } // ((beta 7.68) as a folder of Layers: every task counts)
+    return { on: L.length > 0 && k === L.length, part: k > 0 && k < L.length, fixed: !L.length && w };
+  }
+  function pfTickSet(cb, names) { const s = pfTickOf(names); cb.checked = s.on || s.fixed; cb.indeterminate = s.part; cb.disabled = s.fixed; }
+  function pfTickSync() {
+    document.querySelectorAll('input.pf-tk').forEach((cb) => pfTickSet(cb, cb.dataset.tf ? pfTasksIn(cb.dataset.tf) : [cb.dataset.tn]));
+    if (pfWorkCan()) document.querySelectorAll('#ppRows input.pp-wk').forEach((cb) => { cb.checked = !workHidden(); }); // ((beta 7.68) the open task's own tick follows its folder's)
+    ppHead(); pfMapBtn();
+  }
+  /** A tick (a 44 px target): a task's (names: [it]) or a project folder's (fid: its tasks, read when ticked). */
+  function pfTickEl(names, fid, label) {
+    const w = document.createElement('label'); w.className = 'pf-tkw';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'pf-tk';
+    if (fid) cb.dataset.tf = fid; else { cb.dataset.tn = names[0]; w.style.setProperty('--c', ppColor(names[0])); }
+    cb.setAttribute('aria-label', `Show ${label} on the map`); w.title = fid ? `Show every task of ${label} on the map (view only)` : `Show ${label} on the map (view only): it is not opened`;
+    pfTickSet(cb, names);
+    ['click', 'pointerdown', 'mousedown', 'touchstart', 'dblclick', 'dragstart'].forEach((ev) => w.addEventListener(ev, (e) => e.stopPropagation()));
+    cb.addEventListener('change', () => pfTick(fid ? pfTasksIn(fid) : names, cb.checked));
+    w.appendChild(cb); return w;
+  }
+  /** Projects' heading: the map button with the number of ticked tasks (hidden when none). */
+  function pfMapBtn() { const b = $('pfMapBtn'); if (!b) return; const n = pfAutoOn() ? pfTicked().length : 0; b.hidden = !n; b.querySelector('b').textContent = String(n); b.setAttribute('aria-label', `Show the ${pfPl(n, 'ticked task')} on the map`); }
+  /** The map with the ticked tasks: Projects closed, the map on them (from zoom 12, where they are drawn). */
+  async function pfMapShow() {
+    const T = new Set(pfTicked()), pts = points.filter((p) => T.has(p.project) && Number.isFinite(p.lat) && Number.isFinite(p.lon));
+    await closeAll(); if (!pts.length) { toast('The ticked tasks have no place on the map yet.', 4000); return; }
+    const b = L.latLngBounds(pts.map((p) => [p.lat, p.lon])); map.fitBounds(b.pad(0.15), { maxZoom: 17, animate: false });
+    if (map.getZoom() < 12) map.setView(b.getCenter(), 12, { animate: false });
+    otherDraw(); LOG.info('pfold.tick.map', { n: T.size });
+  }
+  /* (beta 7.68, the owner: "the layers is much more intuitive and easily understood while the expanded project folders is very not good. have it fix")
+     pane: the computer's pane, whose rows look and work as the rows of Layers: one plain line each, the arrow, a tick (every folder has one: all in it),
+     the folder, its name, how many. The ⋯ and a task's buttons show when the row is pointed at, picked or has the focus. */
+  const PF_ICO2 = '<svg viewBox="0 0 24 24" fill="#f2b705" stroke="#b58900" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+  function pfFolderRow(r, pane) {
     const el = document.createElement('div'); el.className = `pf-row pf-fold${r.open ? ' open' : ''}`;
     const b = document.createElement('button'); b.type = 'button'; b.className = 'pf-tw'; b.setAttribute('aria-expanded', String(r.open)); b.title = PF.pathText(pfList(), r.id);
     b.setAttribute('aria-label', `Folder ${r.name}, ${pfPl(r.n, 'project')}${r.shown === r.n ? '' : `, ${r.shown} listed`}: ${r.open ? 'close' : 'open'} it`);
-    b.innerHTML = `<i class="pf-chev" aria-hidden="true">▾</i>${PF_ICO}`;
+    b.innerHTML = pane ? PF_ICO2 : `<i class="pf-chev" aria-hidden="true">▾</i>${PF_ICO}`;
     const nm = document.createElement('span'); nm.className = 'pf-nm'; nm.textContent = r.name;
     const ct = document.createElement('span'); ct.className = 'pf-ct'; ct.textContent = r.shown === r.n ? String(r.n) : `${r.shown} of ${r.n}`; ct.title = `${pfPl(r.n, 'project')} in this folder and the folders in it`;
     b.append(nm, ct);
+    const af = pfAutoF(r.id); // ((beta 7.66, B5.3) the app's folder: a territory's or a project's (navy edge, its name on one line); a tap on a project folder's name opens its details)
+    if (af) {
+      el.classList.add('pf-auto', af.auto === 'terr' ? 'pf-terr' : 'pf-proj');
+      if (af.auto === 'proj') {
+        const T = pfTasksIn(r.id); b.title = `${r.name}\n${T.map((n) => pfTaskLabel(n, true)).join(', ')}`;
+        nm.classList.add('pf-info'); nm.title = `${r.name}: its details`;
+        nm.addEventListener('click', (e) => { if (pfSelMode || e.ctrlKey || e.metaKey || e.shiftKey) return; e.stopPropagation(); pfInfoOpen(r.id); });
+      }
+    }
     b.addEventListener('click', () => {
       const box = el.parentElement; if (PF.setOpen(pfList(), r.id, !r.open)) persist(); pfRefresh();
       const again = box && [...box.querySelectorAll('.pf-fold')].find((x) => x.dataset.pf === r.key); if (again) again.querySelector('.pf-tw').focus({ preventScroll: true });
     });
     const mb = document.createElement('button'); mb.type = 'button'; mb.className = 'pf-more'; mb.textContent = '⋯'; mb.setAttribute('aria-haspopup', 'menu'); mb.setAttribute('aria-expanded', 'false'); mb.setAttribute('aria-label', `More for the folder ${r.name}`);
     mb.addEventListener('click', (e) => { e.stopPropagation(); pfBtnMenu(r.key, mb); });
-    el.append(b, mb); pfRowMark(el, r.key, r.depth); return el;
+    if (pane) { const ch = document.createElement('span'); ch.className = 'pf-chb'; ch.setAttribute('aria-hidden', 'true'); ch.textContent = r.open ? '▾' : '▸'; ch.addEventListener('click', (e) => { if (!(e.ctrlKey || e.metaKey || e.shiftKey)) b.click(); }); el.append(ch); }
+    if (pane || (af && af.auto === 'proj')) el.append(pfTickEl(pfTasksIn(r.id), r.id, r.name)); // ((beta 7.66, B11) a project folder's tick: all its tasks)
+    el.append(b, mb);
+    if (af && af.auto === 'proj') { // (beta 7.67, the owner: "a little details on that folder when expanded … its project name and date added")
+      const T = pfTasksIn(r.id), top = pfTopName(), d = T.length ? siteDetailsOf(T.find((n) => siteDetailsOf(n).proj) || T[0]) : {}, w = [d.proj || d.site, pfAddedText(T)].filter(Boolean);
+      if (top && T.includes(top)) { const nw = document.createElement('span'); nw.className = 'pf-new'; nw.textContent = 'New'; b.insertBefore(nw, ct); }
+      if (r.open && w.length) { const dt = document.createElement('small'); dt.className = 'pf-dt'; w.forEach((x, i) => { const s = document.createElement('span'); if (i && pane) s.textContent = ` · ${x}`; else { s.textContent = x; if (i) dt.append(' · '); } dt.append(s); }); if (pane) dt.title = w.join(' · '); el.append(dt); }
+    }
+    pfRowMark(el, r.key, r.depth); return el;
   }
   /** Projects: the open project's own row in the tree (its card is above), so its folder's count is what is seen and it can be moved too. */
   function pfCurRow(r) {
@@ -15644,21 +16120,23 @@
     const cur = S.project, ql = q.toLowerCase();
     const keep = (n) => n === cur || (!!info[n] && (tmShow === 'all' || (tmShow === 'done') === info[n].completed) && (!tmKind || projKind(n) === tmKind));
     const rows = PF.rows(pfList(), S.meta || {}, allProjects(), { keep, search: !!q, hit: (n) => projMatch(n, q), hitFolder: (f) => f.name.toLowerCase().includes(ql),
+      folderSort: pfFoldSort(''),
       sort: (a, b) => (a === cur ? -1 : b === cur ? 1 : (info[a].completed - info[b].completed) || (info[a].last < info[b].last ? 1 : -1)) });
     let n = 0;
     for (const r of rows) {
       if (r.kind === 'f') { box.appendChild(pfFolderRow(r)); continue; }
       if (r.name === cur) { box.appendChild(pfCurRow(r)); continue; }
-      const card = mkCard(r.name); pfRowMark(card, r.key, r.depth); box.appendChild(card); n++;
+      const card = mkCard(r.name, pfInProj(r.folder)); pfRowMark(card, r.key, r.depth); box.appendChild(card); n++;
     }
     return n;
   }
+  /** (beta 7.66) Is this folder a project folder the app made (its tasks are named by their labels in it)? */
+  const pfInProj = (id) => !!id && pfAutoOn() && (pfAutoF(id) || {}).auto === 'proj';
   /** The Projects pane, with folders (not while it is grouped by category or territory): the rows of the tree, in the pane's own sort. */
-  function pfPaneRows(q, tOf, sort) {
+  function pfPaneRows(q, tOf, sort, cmp, vOf) { // ((beta 7.67) cmp, vOf: the pane's order of the projects, and what it is by)
     if (!pfOn()) return null;
-    const cmp = (a, b) => { const x = tOf(a), y = tOf(b); return (sort === 'name' ? 0 : sort === 'new' ? (y > x) - (y < x) : (x > y) - (x < y)) || String(a).localeCompare(String(b), undefined, { numeric: true }); };
-    return PF.rows(pfList(), S.meta || {}, allProjects(), { search: !!q, hit: (n) => String(n).toUpperCase().includes(q), hitFolder: (f) => f.name.toUpperCase().includes(q), sort: cmp, reveal: ppLit ? [ppLit] : [] })
-      .map((r) => (r.kind === 'f' ? { pf: r } : { name: r.name, t: tOf(r.name), d: r.depth }));
+    return PF.rows(pfList(), S.meta || {}, allProjects(), { search: !!q, hit: (n) => String(n).toUpperCase().includes(q), hitFolder: (f) => f.name.toUpperCase().includes(q), sort: cmp, folderSort: pfFoldSort(sort, vOf), reveal: ppLit ? [ppLit] : [] })
+      .map((r) => (r.kind === 'f' ? { pf: r } : { name: r.name, t: tOf(r.name), d: r.depth, ip: pfInProj(r.folder) }));
   }
   /* ---- the menu of a row (a right-click, its ⋯, the keyboard's menu key): as the Globe's ---- */
   let pfMenuAt = null;
@@ -15683,9 +16161,13 @@
     const L = pfList(), many = pfSel.size > 1 && pfSel.has(key), keys = many ? pfPicked() : [key];
     if (!many && !pfSelMode) { pfSel = new Set([key]); pfAnchor = key; pfMarks(); }
     const isF = PF.kindOf(key) === 'f', id = PF.valOf(key), f = isF ? L.find((x0) => x0.id === id) : null; if (isF && !f) return;
+    const proj = isF && f.auto === 'proj'; // ((beta 7.66, B5.4) a project folder the app made: its own items first, then the folder's of 7.57)
     const rows = many ? [{ t: 'Cut', do: () => pfCut(keys) }, { t: 'Move to folder…', do: () => pfMoveAsk(keys) }]
-      : isF ? [{ t: 'New folder inside…', do: () => pfNew(id) }, { t: 'Rename…', do: () => pfRename(id) }, '-', { t: 'Cut', do: () => pfCut(keys) }, pfClip && { t: 'Paste into this folder', do: () => pfPaste(id) }, { t: 'Move to folder…', do: () => pfMoveAsk(keys) }, '-', { t: 'Delete the folder…', danger: true, do: () => pfDelete(id) }]
-        : [{ t: 'Cut', do: () => pfCut(keys) }, pfClip && { t: 'Paste here', do: () => pfPaste(pfIntoOf(key)) }, { t: 'Move to folder…', do: () => pfMoveAsk(keys) }];
+      : isF ? [...(proj ? [{ t: 'Add a task…', do: () => pfAddTask(id) }, { t: 'Open on the map', do: () => pfMapOpen(pfLatest(id)) }, { t: 'Edit project details…', do: () => pfEditOpen(id) }, { t: 'Share the project…', do: () => pfShareProj(id) }, { t: 'Set territory…', do: () => pfSetTerr(id) }, '-'] : []),
+        { t: 'New folder inside…', do: () => pfNew(id) }, { t: 'Rename…', do: () => pfRename(id) }, proj && { t: 'Delete project…', danger: true, do: () => pfDelProject(id) }, '-', { t: 'Cut', do: () => pfCut(keys) }, pfClip && { t: 'Paste into this folder', do: () => pfPaste(id) }, { t: 'Move to folder…', do: () => pfMoveAsk(keys) }, '-', { t: 'Delete the folder…', danger: true, do: () => pfDelete(id) }]
+        : pfAutoOn() ? pfTaskRows(id, keys)
+          : [{ t: 'Cut', do: () => pfCut(keys) }, pfClip && { t: 'Paste here', do: () => pfPaste(pfIntoOf(key)) }, { t: 'Move to folder…', do: () => pfMoveAsk(keys) }];
+    if (!from) rows.push(...pfAllRows()); // ((beta 7.67) a right-click (or the keyboard's menu key): Expand all, Collapse all, Undo. The ⋯ keeps its own rows
     pfMenuOpen(x, y, many ? `${keys.length} picked` : isF ? f.name : id, rows, from);
   }
   function pfBtnMenu(key, btn) { if (pfMenuBack === btn && !$('pfMenu').hidden) { pfMenuClose(); return; } const q = btn.getBoundingClientRect(); pfRowMenu(key, q.right - 200, q.bottom + 4, btn); }
@@ -15807,10 +16289,13 @@
   }
   document.addEventListener('pointermove', pfMoveEv); document.addEventListener('pointerup', pfUp); document.addEventListener('pointercancel', pfUp);
   // the empty part of the pane: New folder, and Paste at the top of the list
-  $('ppBody').addEventListener('contextmenu', (e) => {
-    if (!pfOn() || (e.target.closest && e.target.closest('[data-pf], input, button, .pp-row, .pp-menu'))) return;
-    e.preventDefault(); pfMenuOpen(e.clientX, e.clientY, 'Projects', [{ t: 'New folder…', do: () => pfNew('') }, pfClip && { t: 'Paste at the top of the list', do: () => pfPaste('') }], null);
-  });
+  const ppCtx = (e) => { // ((beta 7.67) the heading "Projects", its lines and the empty part of the list; grouped by category or territory: a group's heading too)
+    const g = !!ppState().group && !pfAutoOn(); if (!(pfOn() || g || pfUnLast()) || (e.target.closest && e.target.closest('[data-pf], input, button:not(.pp-grp), .pp-row, .pp-menu'))) return;
+    e.preventDefault(); pfMenuOpen(e.clientX, e.clientY, 'Projects', [{ t: 'New folder…', do: () => pfNew('') }, pfClip && { t: 'Paste at the top of the list', do: () => pfPaste('') }, ...pfAllRows()], null);
+  };
+  $('ppBody').addEventListener('contextmenu', ppCtx); document.querySelector('#projPane .pp-head').addEventListener('contextmenu', ppCtx);
+  $('ppUndoBtn').addEventListener('click', () => { ppMenuClose(); guard(() => pfUndo(), 'Not undone'); });
+  $('pfUndoBtn').addEventListener('click', () => guard(() => pfUndo(), 'Not undone')); // (nothing to undo as the app opens: index.html has the two buttons so)
   /* ---- the keys, on a computer: Ctrl+X cuts what is picked, Ctrl+V pastes (into the folder picked, the folder of the project picked, or the top),
      Esc lets go of what was cut or picked; on a folder: F2 renames, Delete deletes it (asked first). In Projects while it is open; in the pane
      while it has the focus. The map's own keys stay as they are. ---- */
@@ -15819,6 +16304,12 @@
     if (stack.length || !deskOn() || !ppState().open) return null;
     const a = document.activeElement, inPane = !!(a && a.closest && a.closest('#projPane')) && !(a.closest && a.closest('#ggLay, #ggFind'));
     return inPane || ((pfSel.size || pfClip) && (!a || a === document.body)) ? $('ppRows') : null;
+  }
+  /** (beta 7.67) Ctrl+Z is the list's: Projects open, or the pane with nothing else in hand (no cable, excavation, record or Globe drawing, whose own it is). */
+  function pfUnKey() {
+    if (!pfUnLast()) return false; const top = stack[stack.length - 1]; if (top === 'projects') return true;
+    if (stack.length || !deskOn() || !ppState().open || routeMode || ['routing', 'fixing', 'visiting', 'xcdraw', 'xfix', 'edopen', 'xcbar', 'gg-drawing'].some((c) => document.body.classList.contains(c))) return false;
+    const a = document.activeElement; return !a || a === document.body || !!(a.closest && a.closest('#projPane') && !a.closest('#ggLay, #ggFind'));
   }
   window.addEventListener('keydown', (e) => {
     const menu = $('pfMenu');
@@ -15829,7 +16320,9 @@
       return;
     }
     if (pfDnd.on && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); pfDndEnd(true); return; }
-    if (!pfOn() || typingIn(e.target) || !$('askBox').hidden || boxOpen()) return;
+    if (typingIn(e.target) || !$('askBox').hidden || boxOpen()) return;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'z' || e.key === 'Z') && pfUnKey()) { e.preventDefault(); e.stopPropagation(); guard(() => pfUndo(), 'Not undone'); return; } // ((beta 7.67)
+    if (!pfOn()) return;
     const box = pfKeyBox(); if (!box) return;
     const mod = e.ctrlKey || e.metaKey, k = e.key.length === 1 ? e.key.toLowerCase() : e.key, a = document.activeElement, row = a && a.closest ? a.closest('[data-pf]') : null, fk = row && box.contains(row) ? row.dataset.pf : '';
     if (mod && !e.altKey && !e.shiftKey && k === 'x') { const keys = pfSel.size ? pfPicked() : fk ? [fk] : []; if (!keys.length) return; e.preventDefault(); e.stopPropagation(); pfCut(keys); return; }
@@ -15849,6 +16342,17 @@
   $('pfBarCut').addEventListener('click', () => pfCut(pfPicked()));
   $('pfBarPaste').addEventListener('click', () => pfPaste(''));
   $('pfBarDrop').addEventListener('click', () => { pfClipDrop(); });
+  $('pfMoveOk').addEventListener('click', () => { if (S.pfAuto) delete S.pfAuto.note; persist(); pfNoteRender(); LOG.info('pfold.auto.ok', {}); }); // ((beta 7.66, B5.6) the move-over's notice
+  $('pfMoveUndo').addEventListener('click', () => guard(() => pfAutoBack(), 'Not put back'));
+  $('pfSortBtn').addEventListener('click', () => guard(() => pfAutoSort(), 'Not sorted'));
+  $('pfInfoX').addEventListener('click', () => pfInfoClose());
+  $('pfInfoEdit').addEventListener('click', () => { const id = $('pfInfo').dataset.id; pfInfoClose(); pfEditOpen(id); }); // (beta 7.68)
+  ['pfEditX', 'pfEditCancel', 'pfEditScrim'].forEach((id) => $(id).addEventListener('click', () => pfEditClose()));
+  $('pfEditSave').addEventListener('click', () => pfEditSave());
+  $('pfEditTerr').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b) return; peS.terr = peS.terr === b.dataset.t ? '' : b.dataset.t; $('pfEditTerr').querySelectorAll('.chip').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.t === peS.terr))); });
+  $('pfEdit').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); pfEditClose(); } else if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); pfEditSave(); } });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('pfInfo').hidden) { e.preventDefault(); e.stopPropagation(); pfInfoClose(); } }, true); // (Esc: the details card first)
+  document.addEventListener('pointerdown', (e) => { if (!$('pfInfo').hidden && !(e.target.closest && e.target.closest('#pfInfo, .pf-info'))) pfInfoClose(); }, true);
 
   /* v2.22: the projects on this phone as a task list (filter, search, progress); tap one to open it. */
   let tmShow = 'active', tmKind = '';
@@ -15868,6 +16372,7 @@
   $('tmListTitle').addEventListener('click', otherToggle);
   $('tmListTitle').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); otherToggle(); } });
   function renderTaskList() {
+    pfAutoRun(); pfNoteRender(); pfMapBtn(); $('pfSortBtn').hidden = pfAutoOn() || !allProjects().length; // ((beta 7.66, B5.6) the app's folders: filed first; the move-over's notice; Sort into project folders after Put them back
     const names = allProjects().filter((n) => n !== S.project), q = $('projSearch').value.trim(), box = $('taskList'); box.innerHTML = '';
     const pfT = pfList().length > 0; pfBar(); // (beta 7.57, project folders) with a folder: the list as a tree (pfSheetRows); with none: as before
     $('tmListBox').hidden = !names.length && !pfT;
@@ -15885,22 +16390,24 @@
     if (kinds.length > 1) kinds.forEach((k) => chip(STAGE_LABEL[k], tmKind === k, () => { tmKind = tmKind === k ? '' : k; renderTaskList(); }, `kind k-${k.toLowerCase()}`));
     const shown = names.filter((n) => (tmShow === 'all' || (tmShow === 'done') === info[n].completed) && (!tmKind || projKind(n) === tmKind) && (!q || projMatch(n, q)))
       .sort((a, b) => (info[a].completed - info[b].completed) || (info[a].last < info[b].last ? 1 : -1));
-    const mkCard = (name) => {
+    const mkCard = (name, inProj) => { // ((beta 7.66, B5.5) in a project folder the app made: the task's label (As-Built 2), its full name on hover)
       const t = info[name], k = projKind(name), m = pmeta(name);
       const b = document.createElement('button'); b.type = 'button'; b.className = `task k-${k.toLowerCase()}${t.completed ? ' done' : ''}`; b.dataset.name = name;
       const badge = document.createElement('span'); badge.className = `badge cat ${k === 'survey' ? '' : k.toLowerCase()}`; badge.textContent = (k === 'survey' ? 'SURVEY' : k === 'Cleanup' ? 'CLEANUP' : k).toUpperCase();
       const ti = document.createElement('span'); ti.className = 'ti';
-      const tn = document.createElement('span'); tn.className = 'tn'; tn.textContent = name;
+      const tn = document.createElement('span'); tn.className = 'tn'; tn.textContent = pfTaskLabel(name, inProj); if (inProj) { b.title = name; b.classList.add('pf-task'); }
       const ts = document.createElement('span'); ts.className = 'ts'; ts.textContent = [projSummary(name), m.site && m.site !== name ? m.site : ''].filter(Boolean).join(' · ');
+      const phL = inProj ? pfPhotoLine(name) : '', tq = phL ? document.createElement('span') : null; if (tq) { tq.className = 'ts pf-ph'; tq.textContent = phL; } // ((beta 7.66, B8.5) its photos, and those it shares with which task
       const tp = document.createElement('span'); tp.className = 'tp';
       const bar = document.createElement('span'); bar.className = 'bar'; const fill = document.createElement('i'); fill.style.width = t.all ? `${Math.round((t.done / t.all) * 100)}%` : '0'; bar.appendChild(fill);
       const tx = document.createElement('span'); tx.textContent = t.completed ? `${patClosed(name) ? '🔒 ' : '✓ '}Completed ${dateOnly(m.completedAt)}${m.noDefects ? ' · no defects, FAT done' : ''}` : !t.n ? 'Not started' : t.next ? `Next: ${t.next}` : `${t.done} of ${t.all} steps`;
-      tp.append(bar, tx); ti.append(tn, ts, tp); b.append(badge, ti);
+      tp.append(bar, tx); ti.append(tn, ts, ...(tq ? [tq] : []), tp); b.append(badge, ti);
       if (t.last) { const tl = document.createElement('span'); tl.className = 'tl'; tl.textContent = `Last edit ${fmtTime(t.last)}`; ti.insertBefore(tl, tp); } // v2.41
       if (m.sample) { const sb = document.createElement('span'); sb.className = 'badge sample'; sb.textContent = 'SAMPLE'; ti.prepend(sb); }
       b.addEventListener('click', () => openTask(name));
       const card = document.createElement('div'); card.className = `taskcard k-${k.toLowerCase()}${t.completed ? ' done' : ''}`; card.dataset.name = name;
       card.append(b, projTools(name, true)); // v2.26: Share, Folder and Delete on every project
+      if (pfAutoOn()) { card.classList.add('pf-tkc'); card.prepend(pfTickEl([name], '', name)); } // ((beta 7.66, B11) its tick first: shown on the map, not opened)
       return card;
     };
     const nListed = pfT ? pfSheetRows(box, info, q, mkCard) : (shown.forEach((name) => box.appendChild(mkCard(name))), shown.length); // (beta 7.57, project folders)
@@ -15908,6 +16415,7 @@
   }
   /* v2.26: the tools of a project, on its card: Share, Folder (its Drive folder from the online sheet) and Delete */
   const TOOL_ICON = { fix: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z', accfix: 'M22 11.08V12a10 10 0 1 1-5.93-9.14M22 4 12 14.01l-3-3', mbx: 'M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11Z', info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 16v-4M12 8h.01', send: 'M22 2 11 13M22 2l-7 20-4-9-9-4 20-7Z', ref: 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14', share: 'M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M12 3v12M7 8l5-5 5 5', folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z', del: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6' };
+  TOOL_ICON.pfopen = 'M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21ZM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z'; TOOL_ICON.pfdraw = 'M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4'; TOOL_ICON.more = 'M4 12a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0M10.4 12a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0M16.8 12a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0'; // ((beta 7.66, B5.5) map, pencil, more)
   TOOL_ICON.pfmove = 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM8.5 13.5h7M13 11l2.5 2.5L13 16'; // (beta 7.57, project folders) Move: a folder with an arrow
   function projTools(name, small) {
     const row = document.createElement('div'); row.className = 'tmtools'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', `Project ${name}`);
@@ -15926,8 +16434,10 @@
     if (m.siteLink) mk('folder', 'Folder', (n) => openExternal(pmeta(n).siteLink), 'Open its Google Drive folder');
     if (!small && name === S.project) mk('ref', refInfo(name) ? 'KMZ ✓' : 'KMZ', refTool, 'The KMZ reference of this project (e.g. the As-Plan for an As-Built): load, show or hide, replace'); // v2.28
     if (siteInfoRows(name).length > 1) mk('info', 'Site details', siteInfoOpen, 'The site details from the online sheet (OSP build ID, serial, PLA ID, site name…), to copy'); // v2.43 beta 2.1
-    if (pfOn()) { const pb = mk('pfmove', 'Move', () => pfBtnMenu(PF.pkey(name), pb), 'Cut it and Paste it in a folder, or Move to folder…'); pb.setAttribute('aria-haspopup', 'menu'); pb.setAttribute('aria-expanded', 'false'); } // (beta 7.57, project folders) once there is a folder
-    mk('del', 'Delete', deleteProject, 'Delete this project from this phone');
+    if (pfAutoOn() && name !== S.project) { const ob = mk('pfopen', 'Map', pfMapOpen, 'Open it on the map: work on it'); ob.classList.add('pf-open'); ob.disabled = !!routeMode; } // ((beta 7.66, B5.5) its map button and its pencil (B12))
+    if (pfAutoOn() && name !== S.project && pfCanDraw(name)) { const db = mk('pfdraw', 'Drawing', pfDraw, cefHooks.isCef && cefHooks.isCef(name) ? 'Open its CEF plan' : 'Open it in the Drawing'); db.classList.add('pf-draw'); db.disabled = !!routeMode; }
+    if (pfOn()) { const au = pfAutoOn(), pb = mk('pfmove', au ? 'More' : 'Move', () => pfBtnMenu(PF.pkey(name), pb), au ? 'Open it, the Drawing, its CEF plan or splicing, share it, Cut, Move to folder…, Delete' : 'Cut it and Paste it in a folder, or Move to folder…'); pb.setAttribute('aria-haspopup', 'menu'); pb.setAttribute('aria-expanded', 'false'); if (au) { pb.querySelector('path').setAttribute('d', TOOL_ICON.more); pb.classList.add('pf-more-t'); } } // (beta 7.57, project folders) once there is a folder ((beta 7.66) with the app's folders: the task's whole menu)
+    mk('del', 'Delete', deleteProject, `Delete this project from this ${DEV}`);
     return row;
   }
   /** v2.28: the KMZ reference from the open project's card: load one, or show / hide, replace or remove it. */
@@ -15981,9 +16491,10 @@
       owner: "remove the PIN requirement for deletion of completed sites. allow each user to delete as they needed."; from v2.22 it took an
       approval code or the admin PIN). (beta 7.59) It moves to Recently deleted for 7 days (binDelete). */
   async function deleteProject(name) {
-    if (pointsLost) throw new Error('The records did not load from the phone\u2019s storage at start: close and reopen G-eSAA first'); // v2.42.4
+    if (pointsLost) throw new Error(`The records did not load from the ${DEV}\u2019s storage at start: close and reopen G-eSAA first`); // v2.42.4
     const ok = await ask(`Delete “${name}”?`, binText(name), [{ label: 'Keep', value: false }, { label: 'Delete', value: true, primary: true, danger: true }]);
-    if (ok) await binDelete(name);
+    if (!ok) return; const had = new Set(binList().map((x) => x.k)); await binDelete(name);
+    { const bin = binList().map((x) => x.k).filter((k) => !had.has(k)); if (bin.length) pfDid(`${pfInProj(PF.folderOf(pfList(), S.meta || {}, name)) || pfAutoOn() ? 'task' : 'project'} deleted`, { bin }); } // ((beta 7.67) Undo in the list too
   }
   /* ================= (beta 7.59) Recently deleted =================
      The owner's review (15 Dec): one wrong tap on Delete lost a day's survey. Delete keeps the project's whole-project file (bundleZip: the file Share and
@@ -15998,7 +16509,7 @@
   const binEnds = (x) => (Date.parse(x.deletedAt) || 0) + BIN_DAYS * 86400000;
   const binShared = (m) => !!(m && (m.shares || m.recv || m.team));
   /** What the question says (also in Project details). */
-  const binText = (name) => `It moves to Recently deleted for ${BIN_DAYS} days, then it's removed from this phone.${binShared(pmeta(name)) ? ' Teammates keep their own copy.' : ''}`;
+  const binText = (name) => `It moves to Recently deleted for ${BIN_DAYS} days, then it's removed from this ${DEV}.${binShared(pmeta(name)) ? ' Teammates keep their own copy.' : ''}`;
   /** Keeps the project in Recently deleted, then deletes it as before (with no room: asked whether to delete it for good). Returns whether it was deleted. */
   async function binDelete(name) {
     let kept = null;
@@ -16012,7 +16523,7 @@
   async function binKeep(name) {
     const m = pmeta(name), recs = points.filter((p) => p.project === name).length, photos = projPhotos(name), ownLook = !!lookOf(name).own;
     const zip = await bundleZip([name]); // (its file carries the Plan style its plans are made with: this phone's when it has none of its own (ownLook))
-    const info = { k: `${BIN_PRE}${uid()}`, name, kind: projKind(name), records: recs, photos, deletedAt: new Date().toISOString(), folder: m.folder || '', shared: binShared(m) };
+    const info = { k: `${BIN_PRE}${uid()}`, name, kind: projKind(name), records: recs, photos, deletedAt: new Date().toISOString(), folder: m.folder || '', shared: binShared(m), added: (S.pfAdded || {})[name] || '' };
     await dbPut('packs', { ...info, own: JSON.parse(JSON.stringify(Object.fromEntries(BIN_OWN.filter((k) => m[k] !== undefined).map((k) => [k, m[k]])))), ownLook, zip }); // (resolves once IndexedDB has it: the transaction completed)
     S.bin = [...binList(), info]; persist();
     LOG.info('project.bin.keep', { kind: info.kind, records: recs, photos, kb: Math.round(zip.size / 1024) });
@@ -16030,9 +16541,9 @@
   }, 'Not restored'));
   /** Opens a kept project through the path of a shared file (restoreMeta); a project of that name here: 7.57's Replace / Keep both / Cancel. Then its copy goes. */
   async function binRestore(x) {
-    if (pointsLost) throw new Error('The records did not load from the phone\u2019s storage at start: close and reopen G-eSAA first');
+    if (pointsLost) throw new Error(`The records did not load from the ${DEV}\u2019s storage at start: close and reopen G-eSAA first`);
     const rec = await dbGet('packs', x.k).catch(() => null);
-    if (!rec || !(rec.zip instanceof Blob)) { S.bin = binList().filter((y) => y.k !== x.k); persist(); renderBin(); renderBinRow(); throw new Error('its kept copy is no longer on this phone'); }
+    if (!rec || !(rec.zip instanceof Blob)) { S.bin = binList().filter((y) => y.k !== x.k); persist(); renderBin(); renderBinRow(); throw new Error(`its kept copy is no longer on this ${DEV}`); }
     let z, b, meta;
     busy('Reading file…');
     try { const dec = (u) => new TextDecoder().decode(u); z = await zipReader(rec.zip); b = JSON.parse(dec(await z.get('bundle.json'))); meta = JSON.parse(dec(await z.get(b.projects[0].file))); } finally { busy(false); }
@@ -16052,6 +16563,7 @@
       if (mode !== 'replace' && x.folder && (S.projFolders || []).some((f) => f && f.id === x.folder)) back.folder = x.folder; // (its folder when it is still there; else the top level)
       if (Object.keys(back).length) { S.meta[proj] = { ...S.meta[proj], ...back }; if (back.folder) delete S.meta[proj].pfPath; }
     }
+    if (mode !== 'replace' && x.added && S.pfAdded) S.pfAdded[proj] = x.added; // ((beta 7.67) the day it came, as it was)
     await dbDel('packs', x.k).catch(() => {}); S.bin = binList().filter((y) => y.k !== x.k); persist();
     LOG.info('project.bin.restore', { mode, kind: x.kind, records: meta.points.length });
     renderPoles(); fitProject(); renderProjects(); renderBin();
@@ -16124,7 +16636,7 @@
     if (!rep) for (const ar of (S.areas || []).filter((x) => x.project === name)) await deleteArea(ar.id);
     if (refInfo(name)) { await dbDel('packs', refKey(refInfo(name).id)).catch(() => {}); const r = { ...S.refs }; delete r[name]; S.refs = r; if (refFor === name) { refGeo = null; refFor = null; } }
     if (rep) { if (S.lookOn === name) { lookPut(S.lookMine); delete S.lookMine; delete S.lookOn; } persist(); return keep; } // (its Plan style in use: this phone's own back, until the file's project brings its own)
-    S.projects = S.projects.filter((x) => x !== name);
+    S.projects = S.projects.filter((x) => x !== name); if (S.pfAdded) delete S.pfAdded[name]; // ((beta 7.67) made again: added again)
     if (S.project === name) S.project = allProjects()[0] || '';
     persist();
     renderPoles(); drawAreas(); renderProjects();
@@ -16289,7 +16801,7 @@
     for (let i = 0; i < 3; i++) if (fb[i] !== mb[i]) return fb[i] > mb[i]; return false;
   }
   /** The line said for a file from a newer app ('' when it is not). */
-  const fileNewerSay = (by) => (fileNewer(by) ? `This file was made with a newer G-eSAA (${String(by.app).replace(/^G-eSAA\s*/, '')}${by.beta ? ` · Beta ${by.beta}` : ''}) than this phone’s (${APP_VER}${BETA ? ` · Beta ${APP_BETA}` : ''}). Update G-eSAA on this phone first: an older app leaves out what the newer one added (Drawing edits, the CEF plan, the splicing details).` : '');
+  const fileNewerSay = (by) => (fileNewer(by) ? `This file was made with a newer G-eSAA (${String(by.app).replace(/^G-eSAA\s*/, '')}${by.beta ? ` · Beta ${by.beta}` : ''}) than this ${DEV}’s (${APP_VER}${BETA ? ` · Beta ${APP_BETA}` : ''}). Update G-eSAA on this ${DEV} first: an older app leaves out what the newer one added (Drawing edits, the CEF plan, the splicing details).` : '');
   /* ================= (beta 7.57, no merge) A project that comes in a file is never put together with the one on this phone =================
      The owner: "two users' edits are never merged." A project in a file (Share, a backup) under a name this phone already has is asked about, with what
      the file holds (fileHolds): Replace (this phone's copy goes, deleteProjectNow, and the file's opens exactly as sent), Keep both (the file's opens as
@@ -16322,7 +16834,7 @@
     if (!fileNewer(by)) return false;
     const x = fileApp(by), can = navigator.onLine !== false; // (no internet: nothing to update from)
     LOG.info('share.locked', { file: x, app: APP_VER, ...(BETA ? { beta: APP_BETA } : {}) });
-    const up = await ask('Update G-eSAA first', `This file was made with G-eSAA ${x}. Update G-eSAA on this phone to ${x} or newer to open it.${can ? '' : '\n\nNo internet now: update when you have a signal.'}`,
+    const up = await ask('Update G-eSAA first', `This file was made with G-eSAA ${x}. Update G-eSAA on this ${DEV} to ${x} or newer to open it.${can ? '' : '\n\nNo internet now: update when you have a signal.'}`,
       [{ label: 'Close', value: false }, ...(can ? [{ label: 'Update', value: true, primary: true }] : [])]);
     if (up) await appUpdate();
     return true;
@@ -16345,25 +16857,25 @@
     H.app ? `Made with G-eSAA ${H.app}` : 'Made with an older G-eSAA',
     '',
     `${STAGE_LABEL[H.kind] || H.kind} · ${pl1(H.records, H.acc ? 'element' : 'record')} · ${pl1(H.photos, 'photo')}`,
-    ...(H.acc ? [] : [`Drawing edits: ${H.drw || 'none'}`, `Plan style: ${H.look ? 'comes with it' : 'none in the file (this phone’s is used)'}`,
-      `Plan template: ${H.tpl ? `${H.tpl.name}${H.tpl.same ? ' (the same as this phone’s)' : ' (comes with it)'}` : H.tplHere ? 'none in the file (this phone’s is used)' : 'none in the file, and this phone has no plan template yet. The Drawing’s edits are kept, and show on the plan once it has one'}`, `Splicing details: ${H.spl ? 'yes' : 'none'}`]),
-    `CEF plans: ${H.cef || 'none'}${H.cefTpl ? ` · CEF template: ${H.cefTpl.name}${H.cefTpl.same ? ' (the same as this phone’s)' : ' (comes with it)'}` : ''}`,
+    ...(H.acc ? [] : [`Drawing edits: ${H.drw || 'none'}`, `Plan style: ${H.look ? 'comes with it' : `none in the file (this ${DEV}’s is used)`}`,
+      `Plan template: ${H.tpl ? `${H.tpl.name}${H.tpl.same ? ` (the same as this ${DEV}’s)` : ' (comes with it)'}` : H.tplHere ? `none in the file (this ${DEV}’s is used)` : `none in the file, and this ${DEV} has no plan template yet. The Drawing’s edits are kept, and show on the plan once it has one`}`, `Splicing details: ${H.spl ? 'yes' : 'none'}`]),
+    `CEF plans: ${H.cef || 'none'}${H.cefTpl ? ` · CEF template: ${H.cefTpl.name}${H.cefTpl.same ? ` (the same as this ${DEV}’s)` : ' (comes with it)'}` : ''}`,
   ].join('\n');
   /** One line of it (a file of several projects). */
   const holdsLine = (H) => [STAGE_LABEL[H.kind] || H.kind, pl1(H.records, H.acc ? 'element' : 'record'), pl1(H.photos, 'photo'), H.drw && pl1(H.drw, 'Drawing edit'), H.look && 'Plan style', H.tpl && 'plan template', H.spl && 'splicing details', H.cef && pl1(H.cef, 'CEF plan'), H.cefTpl && 'CEF template'].filter(Boolean).join(' · ');
   /** This phone's copy of a project, in one line. */
   const hereLine = (name) => { const pts = points.filter((p) => p.project === name), last = pts.reduce((t, p) => (String(p.updated || p.created || '') > t ? String(p.updated || p.created || '') : t), '');
-    return `On this phone: ${pl1(pts.length, isAcc(name) ? 'element' : 'record')} · ${pl1(projPhotos(name), 'photo')}${last ? `, last changed ${fmtTime(last)}` : ''}.`; };
+    return `On this ${DEV}: ${pl1(pts.length, isAcc(name) ? 'element' : 'record')} · ${pl1(projPhotos(name), 'photo')}${last ? `, last changed ${fmtTime(last)}` : ''}.`; };
   /** The name a project from a file opens under beside the one already here: "<name> (from <who>)", then "(from <who> 2)"… */
   const bothName = (name, who) => bothNameOf(name, who, (nm) => allProjects().includes(nm) || !!(S.meta && S.meta[nm]));
   /** Asked before a project from a file is opened (H: fileHolds'): '' (Cancel: nothing changes), 'new' (not on this phone: Open), 'replace' or 'both'. */
   async function openAsk(name, H, extra, can) {
     if (!allProjects().includes(name)) return (await ask(H.backup ? 'Project from your backup' : `Project from ${H.who}`, `${name}\n${holdsText(H)}${extra || ''}`, [{ label: 'Cancel', value: '' }, { label: 'Open', value: 'new', primary: true }])) || '';
-    const r = H.n && H.sender ? (pmeta(name).recv || {})[H.sender] : null, older = r && +r.n > +H.n ? `\n\n⚠ This is update ${H.n}, older than update ${r.n} from ${H.first || H.who}, opened on this phone${r.at ? ` (shared ${fmtTime(r.at) || dateOnly(r.at)})` : ''}. Replace would bring back the older copy.` : ''; // ((beta 7.57, no merge) an older update opened after a newer one: said before Replace)
+    const r = H.n && H.sender ? (pmeta(name).recv || {})[H.sender] : null, older = r && +r.n > +H.n ? `\n\n⚠ This is update ${H.n}, older than update ${r.n} from ${H.first || H.who}, opened on this ${DEV}${r.at ? ` (shared ${fmtTime(r.at) || dateOnly(r.at)})` : ''}. Replace would bring back the older copy.` : ''; // ((beta 7.57, no merge) an older update opened after a newer one: said before Replace)
     const cefOnlyOk = !!(can && can.cef) && H.cef > 0 && !H.acc && !H.backup && !isAcc(name); // ((beta 7.61, G) a shared file (not your own backup) with CEF plans, the project here: its CEF plans alone can be taken
-    const text = `${holdsText(H)}${older}\n\n${hereLine(name)}\n\nReplace: this phone’s copy is overwritten by the one in the file. Changes made on this phone that were never shared are lost.\n\nKeep both: the one in the file opens as “${bothName(name, H.first)}”, with its own copy of everything. This phone’s copy is not touched.${cefOnlyOk ? `\n\nTake its CEF plans only: this phone’s CEF plans are replaced by the file’s ${pl1(H.cef, 'CEF plan')}, whole (none of this phone’s is kept beside them). The survey, the route, the photos, the Drawing and the splicing details on this phone stay as they are.` : ''}\n\nCancel: nothing changes.${extra || ''}`;
+    const text = `${holdsText(H)}${older}\n\n${hereLine(name)}\n\nReplace: this ${DEV}’s copy is overwritten by the one in the file. Changes made on this ${DEV} that were never shared are lost.\n\nKeep both: the one in the file opens as “${bothName(name, H.first)}”, with its own copy of everything. This ${DEV}’s copy is not touched.${cefOnlyOk ? `\n\nTake its CEF plans only: this ${DEV}’s CEF plans are replaced by the file’s ${pl1(H.cef, 'CEF plan')}, whole (none of this ${DEV}’s is kept beside them). The survey, the route, the photos, the Drawing and the splicing details on this ${DEV} stay as they are.` : ''}\n\nCancel: nothing changes.${extra || ''}`;
     const B = [{ label: 'Cancel', value: '', row: true }, { label: 'Keep both', value: 'both', primary: true }, { label: 'Replace', value: 'replace' }]; if (cefOnlyOk) B.push({ label: 'Take its CEF plans only', value: 'cef', full: true }); // ((beta 7.61, G) after Replace
-    return (await ask(`${name} is already on this phone`, text, B)) || '';
+    return (await ask(`${name} is already on this ${DEV}`, text, B)) || '';
   }
   /** What was opened, said after (mode: how; name: as it is called now). */
   const openedSay = (mode, name, H) => (mode === 'cef' ? cefOnlySay(H) : `${mode === 'replace' ? `“${name}” replaced with the one ${H.backup ? 'from your backup' : `from ${H.first}`}` : `“${name}” opened`}${H.n ? ` (update ${H.n})` : ''}: ${holdsLine(H)}`);
@@ -16391,7 +16903,7 @@
     if (!L.length) throw new Error('This file has no project in it');
     if ((U && !U.full) || L.some((x) => x.meta.update && x.meta.update.full === false)) { // (a file of an app before this one, or of the team mailbox, with only the changes: not applied)
       LOG.info('share.changes.refused', { n: U ? U.n : 0 });
-      await ask('Only the changes', `This file holds only the changes of “${L[0].name}”${U ? ` (update ${U.n} from ${who})` : ''}, not the project. Changes are no longer added to a project on this phone. Ask ${first} to share the whole project (Projects → Share), then open that file.`, [{ label: 'Close', value: false, primary: true }]);
+      await ask('Only the changes', `This file holds only the changes of “${L[0].name}”${U ? ` (update ${U.n} from ${who})` : ''}, not the project. Changes are no longer added to a project on this ${DEV}. Ask ${first} to share the whole project (Projects → Share), then open that file.`, [{ label: 'Close', value: false, primary: true }]);
       return;
     }
     const warn = other ? `\n\n⚠ This file is from ${from.company}, not from your company (${mine}).` : '', picks = new Map();
@@ -16400,11 +16912,11 @@
       const clash = L.filter((x) => allProjects().includes(x.name));
       const lines = L.slice(0, 8).map((x) => `• ${x.name} · ${holdsLine(x.H)}`).join('\n') + (L.length > 8 ? `\n• and ${L.length - 8} more` : '');
       const text = `${L.length} projects from ${who}${from.company ? ` · ${from.company}` : ''}, shared ${fmtTime(b.exported) || dateOnly(b.exported)}${fileApp(from) ? ` · made with G-eSAA ${fileApp(from)}` : ''}:\n${lines}`
-        + (clash.length ? `\n\n${clash.length} of them ${clash.length === 1 ? 'is' : 'are'} already on this phone: you are asked about ${clash.length === 1 ? 'it' : 'each'} next (Replace, Keep both or Cancel). Nothing changes before you have answered.` : '') + warn;
+        + (clash.length ? `\n\n${clash.length} of them ${clash.length === 1 ? 'is' : 'are'} already on this ${DEV}: you are asked about ${clash.length === 1 ? 'it' : 'each'} next (Replace, Keep both or Cancel). Nothing changes before you have answered.` : '') + warn;
       if (!(await ask(`Projects from ${who}`, text, [{ label: 'Cancel', value: false }, { label: `Open the ${L.length} projects`, value: true, primary: true }]))) return;
       for (const x of L) { const pick = clash.includes(x) ? await openAsk(x.name, x.H, '', { cef: true }) : 'new'; if (!pick) return; picks.set(x, pick); }
     }
-    if (other && !(await ask('Another company’s projects', `Open projects of ${from.company} on your phone? Only do this if you are allowed to keep them.`, [{ label: 'Cancel', value: false }, { label: 'Open anyway', value: true, primary: true }]))) return;
+    if (other && !(await ask('Another company’s projects', `Open projects of ${from.company} on your ${DEV}? Only do this if you are allowed to keep them.`, [{ label: 'Cancel', value: false }, { label: 'Open anyway', value: true, primary: true }]))) return;
     if (f && sharedDefer(f)) return;
     await closeAll(); // (no screen of a project that is about to be replaced stays open)
     let n = 0, recs = 0, last = ''; const cnt = { replace: 0, both: 0, new: 0, cef: 0 };
@@ -16447,7 +16959,7 @@
     if (m.completedAt && S.team && !isAdmin() && !(await adminApproves(`Reopening the completed project “${S.project}”`))) return;
     const ok = m.completedAt
       ? await ask('Undo complete?', `The task is no longer marked complete${col ? `, and the ${col} is cleared in the online sheet` : ''}.${pat ? ' The PAT is unlocked: its elements and items can be changed and removed again.' : ''}`, [{ label: 'Cancel', value: false }, { label: 'Undo', value: true, primary: true }])
-      : await ask(pat ? 'Complete and lock the PAT?' : 'Mark the task complete?', `Today is recorded as the completion date${col ? ` (${col} in the online sheet)` : ''}. The Completion report does this too (Export › Completion report).${pat ? `\n\nThe PAT is then locked: no element or item can be added, changed or removed, by anyone on this phone. Items are tagged as fixed in the defect cleanup and the FAT.${S.team ? ' Only the admin of the company list can reopen it.' : ''}` : ''}`, [{ label: 'Cancel', value: false }, { label: pat ? 'Complete and lock' : 'Mark complete', value: true, primary: true }]);
+      : await ask(pat ? 'Complete and lock the PAT?' : 'Mark the task complete?', `Today is recorded as the completion date${col ? ` (${col} in the online sheet)` : ''}. The Completion report does this too (Export › Completion report).${pat ? `\n\nThe PAT is then locked: no element or item can be added, changed or removed, by anyone on this ${DEV}. Items are tagged as fixed in the defect cleanup and the FAT.${S.team ? ' Only the admin of the company list can reopen it.' : ''}` : ''}`, [{ label: 'Cancel', value: false }, { label: pat ? 'Complete and lock' : 'Mark complete', value: true, primary: true }]);
     if (!ok) return;
     if (pat) LOG.info('pat.lock', { on: !m.completedAt, admin: isAdmin() });
     markComplete(!m.completedAt, 'tagged'); renderProjects(); renderPoles();
@@ -16545,7 +17057,7 @@
       const n = (S.syncQ || []).length, sent = n ? await flushProgress(true) : false, ok = await cloudSync(true), mb = await mbP.catch(() => null);
       if (!$('newProj').hidden) renderSites(); if (!$('projects').hidden) renderProjects();
       const mbSay = !mb ? '' : mb.ok ? ` · team mailbox: ${[mb.say, mb.n ? `${mb.n} waiting (Projects)` : mb.say ? '' : 'nothing waiting'].filter(Boolean).join(' · ')}` : ` · team mailbox not checked (${mb.why})`; // (beta 3.4: what Sync brought in and sent)
-      toast(!navigator.onLine ? `No internet${n ? `: ${n} update${n === 1 ? '' : 's'} wait on this phone` : ''}`
+      toast(!navigator.onLine ? `No internet${n ? `: ${n} update${n === 1 ? '' : 's'} wait on this ${DEV}` : ''}`
         : ok ? `Synced with the online sheet${n ? ` · ${sent ? `${n} update${n === 1 ? '' : 's'} sent` : `updates not sent: ${syncErr}`}` : ''}${sent && syncErr ? ` (${syncErr})` : ''}${mbSay}`
           : `Not synced: ${cloudErr || syncErr || 'no answer'}${mbSay}`, mb && mb.say ? 8000 : 5000);
     } finally { b.classList.remove('spin'); renderSyncBtn(); }
@@ -16569,7 +17081,7 @@
     if (poles.length) sections.push({ title: 'Poles', layout: 'collage', sub: 'One tile per photo, in capture order.', items: poles });
     if (other.length) sections.push({ title: 'Site, ODC, ODF, NAP, closures, handholes', layout: 'collage', sub: 'Each with its element and status (proposed, new or existing); red boxes mark the spot.', items: other });
     const parts = [poles.length && `${poles.length} pole photo${poles.length === 1 ? '' : 's'}`, other.length && `${other.length} other photo${other.length === 1 ? '' : 's'}`].filter(Boolean);
-    return { sections, line: parts.length ? `${parts.join(' · ')} (from page 2)` : 'No photos on this phone', missing };
+    return { sections, line: parts.length ? `${parts.join(' · ')} (from page 2)` : `No photos on this ${DEV}`, missing };
   }
   /** PAT, defect cleanup and FAT (v2.12.1): only the deficiency photos of each punchlist item — as found, rectified (or the
       rejected fix) and verified — with the item, element and time burned in, as in Annex A of the Deficiency List. */
@@ -16590,7 +17102,7 @@
     busy(false);
     const parts = [[n.found, 'as found'], [n.fixed, 'rectified'], [n.rejected, `rejected fix${n.rejected === 1 ? '' : 'es'}`], [n.verified, 'verified']].filter(([c]) => c).map(([c, t]) => `${c} ${t}`);
     const noneTxt = none.length ? ` · no photo: item ${none.join(', ')}` : '';
-    if (!parts.length) return { sections: [], line: (items.length ? 'No deficiency photos on this phone' : 'No deficiencies recorded') + noneTxt, missing: 0 };
+    if (!parts.length) return { sections: [], line: (items.length ? `No deficiency photos on this ${DEV}` : 'No deficiencies recorded') + noneTxt, missing: 0 };
     return { sections: [{ title: 'Deficiencies', count: `${items.length} item${items.length === 1 ? '' : 's'}`, layout: 'chain', items,
       sub: 'Each punchlist item as found, rectified and verified (the photos taken so far), with the item, element and time burned into each photo.' }],
       line: `${parts.join(' · ')} (from page 2)${noneTxt}`, missing: 0 };
@@ -16604,7 +17116,7 @@
       if (taskCat() === 'PAT' && patNoDefects()) { await completeNoDefects(); if (!pmeta().completedAt) return; } // v2.23: no defects: PAT and FAT done
       else if (taskCat() === 'FAT') { if (!(await completeFat('report'))) return; } // v2.42.5: the FAT is completed with the inspector's approval QR
       else if (taskCat() !== 'PAT' && !(await ask('Finish the task?', `The completion report marks “${S.project}” complete${progressFields(S.project).some(([f]) => f === 'surveyDone') ? ' and sends today\u2019s date to the online sheet' : ''}. It can be undone in Projects (Undo complete).`, [{ label: 'Cancel', value: false }, { label: 'Finish and make the report', value: true, primary: true }]))) return; // beta 6.7 (UX step 3): asked first, as in a PAT
-      else if (taskCat() === 'PAT' && !(await ask('Complete and lock the PAT?', `The completion report marks the PAT complete. It is then locked: no element or item can be added, changed or removed, by anyone on this phone. Items are tagged as fixed in the defect cleanup and the FAT.${S.team ? ' Only the admin of the company list can reopen it.' : ''}`, [{ label: 'Cancel', value: false }, { label: 'Complete and lock', value: true, primary: true }]))) return;
+      else if (taskCat() === 'PAT' && !(await ask('Complete and lock the PAT?', `The completion report marks the PAT complete. It is then locked: no element or item can be added, changed or removed, by anyone on this ${DEV}. Items are tagged as fixed in the defect cleanup and the FAT.${S.team ? ' Only the admin of the company list can reopen it.' : ''}`, [{ label: 'Cancel', value: false }, { label: 'Complete and lock', value: true, primary: true }]))) return;
       markComplete(true, 'report');
     }
     if (taskCat() === 'FAT' && !pmeta().approval) { // v2.42.5: a FAT completed before (or its approval cancelled since): the report waits for the inspector's approval
@@ -16622,7 +17134,7 @@
     const info = [['Project', S.project], ['Task category', catLabel], ['Location / site', m.site || ''], ['Purpose', purpose], ['Vendor (contractor)', m.contractor || (S.user && S.user.company) || ''], ['Site ID (online sheet)', m.taskId || '—'],
       [acc ? 'Inspection date' : 'Started', longDate(acc ? m.date : m.startDate) || '—'], ['Completed', longDate(m.completedAt)]];
     const ph = $('complPhotos').checked && pts.length ? await (acc ? defectPhotos(accModel()) : polePhotos(pts)) : null;
-    const photoLine = ph ? ph.line + (ph.missing ? ` · ${ph.missing} record photo${ph.missing === 1 ? '' : 's'} missing on this phone` : '') : pts.length ? 'Not included' : '—';
+    const photoLine = ph ? ph.line + (ph.missing ? ` · ${ph.missing} record photo${ph.missing === 1 ? '' : 's'} missing on this ${DEV}` : '') : pts.length ? 'Not included' : '—';
     const npl = pts.filter((p) => elemOf(p) === 'Pole').length;
     if (!acc && boqOn()) await splBoqLoad(S.project); // (stage 26: the splicing group)
     const boqT = !acc && boqOn() && pts.length ? boqTable(pts, await planFor()) : null; // v2.26.1: the BOQ of the As-Plan / As-Built, on its own page
@@ -16679,6 +17191,7 @@
     for (const p of points.filter((x) => x.project === old)) { p.project = name; await dbPut('points', p); }
     S.projects = S.projects.map((x) => (x === old ? name : x));
     if (S.meta && S.meta[old]) { S.meta[name] = S.meta[old]; delete S.meta[old]; }
+    pfAutoRenamed(old, name); // ((beta 7.66) it stays in its folder
     Object.values(S.meta || {}).forEach((m) => { if (m.fromPat === old) m.fromPat = name; });
     (S.areas || []).forEach((x) => { if (x.project === old) x.project = name; });
     if (S.refs && S.refs[old]) { S.refs[name] = S.refs[old]; delete S.refs[old]; if (refFor === old) refFor = name; }
@@ -16694,7 +17207,7 @@
   $('delProjNo').addEventListener('click', () => { $('delProjConfirm').hidden = true; $('delProject').hidden = false; });
   $('delProjYes').addEventListener('click', () => guard(async () => {
     const name = S.project;
-    if (pointsLost) throw new Error('The records did not load from the phone\u2019s storage at start: close and reopen G-eSAA first'); // ((beta 7.59) as the card's Delete)
+    if (pointsLost) throw new Error(`The records did not load from the ${DEV}\u2019s storage at start: close and reopen G-eSAA first`); // ((beta 7.59) as the card's Delete)
     await binDelete(name); // v2.26: the same as Delete on the project card ((beta 7.59) Recently deleted)
   }, 'Delete failed'));
 
@@ -16785,7 +17298,7 @@
         $('resultInsideSum').textContent = /\.pdf$/i.test(name) ? `What's in the PDF: ${ins.filter((x) => !x[3]).map((x) => x[1]).join(' · ')}${ins.some((x) => x[3]) ? ` · not in it: ${ins.filter((x) => x[3]).map((x) => x[1]).filter((v, i, a) => a.indexOf(v) === i).join(', ')}` : ''}` // beta 4.6: the One PDF, its parts in order (x[3]: a plan not in it, said too)
           : `What's in the ZIP: ${[n('DXF') ? `${n('DXF')} DXF` : '', n('PDF') ? `${n('PDF')} PDF` : '', n('JPG') ? 'photos' : '', n('CEF') ? 'CEF plans' : '', n('TXT') ? 'README' : '', ...ins.filter((x) => x[0] === 'OUT').map((x) => x[1].replace(/^Left/, 'left'))].filter(Boolean).join(' · ')}`; // ((beta 7.57, C10, C11) what the export left out: on the folded line too
       } }
-    $('resSave').textContent = NATIVE ? 'Save to Documents' : 'Save to phone';
+    $('resSave').textContent = NATIVE ? 'Save to Documents' : `Save to ${DEV}`;
     $('resShare').hidden = false; // v2.30: always offered; a browser that cannot share this kind of file says what to do instead
     // beta 6.7 (UX step 3 fixes; review): Your file is ready stays under the row it came from (the row whose button made it, else the open
     // row; Several at once: at the foot), not under whichever row is opened next (a CSV under Make the Google Earth map)
@@ -16875,11 +17388,11 @@
     if (N && N.roads && (tpl || $('dxfRoads').checked)) {
       N.roads.regions.forEach((rg) => {
         const R = REGION_BY[rg], nm = R ? `Roads · ${R[2]}` : 'A road pack for this area';
-        H.push(`<div class="r"><span class="ic" aria-hidden="true">🛣</span><span class="tx"><b>${e(nm)}</b> is not on this phone. Without it ${tpl ? 'the barangay and city / municipality table stays blank, and ' : ''}the roads come from the internet (none without signal).</span><button class="btn sm primary" type="button" data-need="roads" data-region="${e(rg)}">Get the roads</button></div>`);
+        H.push(`<div class="r"><span class="ic" aria-hidden="true">🛣</span><span class="tx"><b>${e(nm)}</b> is not on this ${DEV}. Without it ${tpl ? 'the barangay and city / municipality table stays blank, and ' : ''}the roads come from the internet (none without signal).</span><button class="btn sm primary" type="button" data-need="roads" data-region="${e(rg)}">Get the roads</button></div>`);
       });
     }
-    if (tpl && !S.dxfSeed && !seedBusy && !tplTestFor('geo') && !projTpl(S.project)) H.push(`<div class="r"><span class="ic" aria-hidden="true">📐</span><span class="tx"><b>No company template on this phone</b>${seedId() ? ': your admin shares it. Get it now (once: it stays on this phone), or the plan drawing gets it first.' : ': the plan is drawn on it. Ask your admin to share it, or load the file they sent you.'}</span><button class="btn sm primary" type="button" data-need="tpl">Get it</button></div>`); // beta 6.7 (UX step 3)
-    if (N && N.map && tpl) H.push(`<div class="r"><span class="ic" aria-hidden="true">🗺</span><span class="tx"><b>The offline map of this area</b> is not on this phone. The vicinity map then needs the internet${navigator.onLine === false ? ' (offline now: it is drawn from the roads only)' : '; without signal it is drawn from the roads only'}.</span><button class="btn sm" type="button" data-need="map">Download the map</button></div>`);
+    if (tpl && !S.dxfSeed && !seedBusy && !tplTestFor('geo') && !projTpl(S.project)) H.push(`<div class="r"><span class="ic" aria-hidden="true">📐</span><span class="tx"><b>No company template on this ${DEV}</b>${seedId() ? `: your admin shares it. Get it now (once: it stays on this ${DEV}), or the plan drawing gets it first.` : ': the plan is drawn on it. Ask your admin to share it, or load the file they sent you.'}</span><button class="btn sm primary" type="button" data-need="tpl">Get it</button></div>`); // beta 6.7 (UX step 3)
+    if (N && N.map && tpl) H.push(`<div class="r"><span class="ic" aria-hidden="true">🗺</span><span class="tx"><b>The offline map of this area</b> is not on this ${DEV}. The vicinity map then needs the internet${navigator.onLine === false ? ' (offline now: it is drawn from the roads only)' : '; without signal it is drawn from the roads only'}.</span><button class="btn sm" type="button" data-need="map">Download the map</button></div>`);
     box.innerHTML = H.length ? `<p class="hd">Not downloaded yet for this drawing</p>${H.join('')}` : '';
     box.hidden = !H.length;
   }
@@ -17075,10 +17588,10 @@
         const ctp = tplTestFor('geo'); // ((stage 11, templates) the testing template on this admin phone)
         if (tpl && ctp) L.push(['no', `${TPL_TEST_SAY}: on ${ctp.name} (its files say TEST)`]); // (a warning, not a tick: a calibration plan)
         else if (tpl && projTpl(S.project)) L.push(['ok', 'On the plan template that came with this project']); // ((beta 7.57, matching shares))
-        else if (tpl && !S.dxfSeed && !seedBusy) L.push(['no', 'No company template on this phone', 'Get it ›', 'tpl']);
+        else if (tpl && !S.dxfSeed && !seedBusy) L.push(['no', `No company template on this ${DEV}`, 'Get it ›', 'tpl']);
         else if (tpl && S.dxfSeed) L.push(['ok', 'On your company’s plan template']);
-        if (N && N.roads && (tpl || $('dxfRoads').checked)) L.push(['no', `The road pack of ${N.roads.regions.length === 1 && REGION_BY[N.roads.regions[0]] ? REGION_BY[N.roads.regions[0]][2] : 'this area'} is not on this phone`, 'Get it ›', 'roads', N.roads.regions[0] || '']);
-        if (N && N.map && tpl) L.push(['no', 'The offline map of this area is not on this phone', 'Get it ›', 'map']);
+        if (N && N.roads && (tpl || $('dxfRoads').checked)) L.push(['no', `The road pack of ${N.roads.regions.length === 1 && REGION_BY[N.roads.regions[0]] ? REGION_BY[N.roads.regions[0]][2] : 'this area'} is not on this ${DEV}`, 'Get it ›', 'roads', N.roads.regions[0] || '']);
+        if (N && N.map && tpl) L.push(['no', `The offline map of this area is not on this ${DEV}`, 'Get it ›', 'map']);
         const RK = tpl && $('dxfRoads').checked ? rkKnown(S.project) : null; // ((beta 7.14, Roads again) the roads the plan keeps (since its first preview or export), got again from here too)
         if (RK) L.push(['ok', `Roads kept with this project since ${dateOnly(RK.at)} (${RK.from})`, 'Get again ›', 'roadsAgain']);
       }
@@ -18215,9 +18728,9 @@
     ['dxfPhotos', 'dxfPhotoW', 'setSym'].forEach((k) => { const el = $(k); const row = el && (el.closest('.opt2') || el.closest('label')); if (row) row.hidden = tpl; });
     const tt = tplTestFor('geo'), PT = tt ? null : projTpl(S.project); // ((stage 11, templates) the testing template, said first) ((beta 7.57, matching shares) then the one that came with the open project)
     const el = $('dxfTplInfo'); el.classList.toggle('ok', !!PT || (!!info && !stale && !seedBusy));
-    el.textContent = PT ? `✓ “${S.project}” came with its plan template (${PT.name}${PT.from ? `, from ${PT.from}` : ''}): its plans are made on it. This phone’s own template stays for your other projects.` : tt ? `${TPL_TEST_SAY}: this phone's plans are made on ${tt.name} and say TEST in their file names (Admin settings › Company look › Plan templates).` : seedBusy ? 'Getting the plan template from your admin…'
-      : info ? `✓ Plan template ready on this phone (${info.name})${stale ? ' — your admin has shared a newer one: tap Update' : ''}. Export → Plan drawing uses it.`
-        : id ? 'Your admin has shared the plan template. Tap Get the template (once: it stays on this phone), or just make the plan drawing (Export → Plan drawing).'
+    el.textContent = PT ? `✓ “${S.project}” came with its plan template (${PT.name}${PT.from ? `, from ${PT.from}` : ''}): its plans are made on it. This ${DEV}’s own template stays for your other projects.` : tt ? `${TPL_TEST_SAY}: this ${DEV}'s plans are made on ${tt.name} and say TEST in their file names (Admin settings › Company look › Plan templates).` : seedBusy ? 'Getting the plan template from your admin…'
+      : info ? `✓ Plan template ready on this ${DEV} (${info.name})${stale ? ' — your admin has shared a newer one: tap Update' : ''}. Export → Plan drawing uses it.`
+        : id ? `Your admin has shared the plan template. Tap Get the template (once: it stays on this ${DEV}), or just make the plan drawing (Export → Plan drawing).`
           : 'No plan template yet. Ask your admin to share it, or load the template file they sent you.';
     $('dxfTplGet').hidden = !id || (!!info && !stale); $('dxfTplGet').disabled = !!seedBusy;
     $('dxfTplGet').textContent = stale ? 'Update the template' : 'Get the template';
@@ -18491,7 +19004,7 @@
     renderSig(); renderNums();
     if (!$('dxfFiles')) return;
     const tpl = dxfMode() === 'tpl', R = dxfRows(), pts = xNow(projPoints), np = pts.filter((p) => elemOf(p) === 'Pole').length, RM = xNow(routeModel), info = S.dxfSeed, stale = seedStale(); // (what the export makes: not the poles hidden from it)
-    const pu = svPurpose(), tt = tplTestFor('geo'), st = !tpl ? ['ok', `Simple DXF: points and photos at UTM ${S.zone}N`] : tt ? ['mt', `${TPL_TEST_SAY}: on ${tt.name} (its files say TEST)`] /* (stage 11, templates) */ : seedBusy ? ['mt', 'Getting the plan template from your admin…'] : info ? ['ok', `✓ On your company’s plan template${stale ? ' (your admin shares a newer one: Plan style › More settings › Plan file)' : ''}`] : seedId() ? ['mt', 'Your admin shares the plan template: Export gets it first (once).'] : ['warn', 'No plan template on this phone yet: ask your admin, or Plan style › More settings › Plan file.'];
+    const pu = svPurpose(), tt = tplTestFor('geo'), st = !tpl ? ['ok', `Simple DXF: points and photos at UTM ${S.zone}N`] : tt ? ['mt', `${TPL_TEST_SAY}: on ${tt.name} (its files say TEST)`] /* (stage 11, templates) */ : seedBusy ? ['mt', 'Getting the plan template from your admin…'] : info ? ['ok', `✓ On your company’s plan template${stale ? ' (your admin shares a newer one: Plan style › More settings › Plan file)' : ''}`] : seedId() ? ['mt', 'Your admin shares the plan template: Export gets it first (once).'] : ['warn', `No plan template on this ${DEV} yet: ask your admin, or Plan style › More settings › Plan file.`];
     $('dxfSum').innerHTML = `<span class="nm">${C.xmlEsc(S.project || '')}</span><span class="mt">${C.xmlEsc([pu === 'As-built' ? 'As-Built' : pu === 'As-plan' ? 'As-Plan' : pu, `${np} pole${np === 1 ? '' : 's'}`, `${RM.spans.length} span${RM.spans.length === 1 ? '' : 's'}`, fmtLen(RM.total)].filter(Boolean).join(' · '))}</span><span class="${st[0]}">${C.xmlEsc(st[1])}</span>`;
     $('dxfFilesBox').hidden = !tpl; $('dxfWhatRow').hidden = !tpl; $('dxfWhat').hidden = !drawOn(); $('sigBox').hidden = !tpl; $('dxfPdfRow').hidden = !tpl; $('dxfCefRow').hidden = !tpl || !(cefHooks.plansN && cefHooks.plansN(S.project)); // (beta 4.1: shown when the project holds a CEF plan)
     // beta 6.7 (UX step 3): Drawings (1 · Every point · Photo) and Look (the company standard, or what differs from it)
@@ -18588,7 +19101,7 @@
     $('psNumSum').textContent = noProj ? 'Open a project to set its pole numbers.' : 'Each owner from 1 gives one RTA list per owner. Saved in this project.';
     $('psLoopSum').textContent = S.exp.pmiLoops !== false ? 'On: counted in the total, aerial and underground lengths.' : 'Off: the spans only.';
     $('psBoxLoop').checked = plStyle().cab.boxLoops; $('psBoxLoopSum').textContent = 'Beside handholes, manholes, service boxes, ODFs. Counted in the tables either way.';
-    $('psTplSum').textContent = !tpl ? 'not used by the Simple drawing' : projTpl(S.project) ? `✓ ${projTpl(S.project).name} · came with this project` : seedBusy ? 'getting it from your admin…' : S.dxfSeed ? `✓ ${S.dxfSeed.name}${seedStale() ? ' · a newer one is shared' : ''}` : seedId() ? 'shared by your admin: got at the first export' : 'none on this phone yet';
+    $('psTplSum').textContent = !tpl ? 'not used by the Simple drawing' : projTpl(S.project) ? `✓ ${projTpl(S.project).name} · came with this project` : seedBusy ? 'getting it from your admin…' : S.dxfSeed ? `✓ ${S.dxfSeed.name}${seedStale() ? ' · a newer one is shared' : ''}` : seedId() ? 'shared by your admin: got at the first export' : `none on this ${DEV} yet`;
     $('psKindSum').textContent = tpl ? 'Company plan' : 'Simple';
     renderDxfLbl(tpl);
     // the banners: no template on this phone (Get it); the Simple drawing (Basic's look is the company plan's: greyed, no company standard card)
@@ -18653,12 +19166,12 @@
     const on = (b) => (b ? 'on' : 'off'), c = numCfg(), set = (id, t) => { const d = $(id), x = d && d.querySelector(':scope > summary .secsum'); if (x) x.textContent = t; };
     const tidy = S.exp.dxfLabels === 'tidy', key = { off: '', boq: 'key under the BOQ tables', sheet: 'key on the LEGENDS sheet' }[P.num.rta.legend];
     set('stNum', [S.project ? (c.mode === 'owner' ? 'Each owner from 1' : '1, 2, 3… for the whole project') : '', S.project ? (c.keep ? 'numbers kept' : 'renumbered at each export') : '', P.num.rta.on ? 'colours by pole owner' : 'one colour', P.num.rta.on ? key : ''].filter(Boolean).join(' · '));
-    set('stPole', `${tidy ? 'Tidy labels' : 'Standard labels'} · clamp types ${on(S.exp.dxfClampType !== false)} · pole ID ${{ auto: 'Auto', stack: 'CC over 123456', line: 'CC-123456' }[P.pole.idForm]}${[P.pole.idH, P.pole.ownH, P.pole.llH, P.span.h].some(Boolean) ? ' · your own sizes' : ''}${P.pole.llForm === 'one' ? ' · lat, long on one line' : ''}${(() => { const off = [['photos', P.lead.photo], ['pole details', P.lead.details], ['numbers', P.num.leader]].filter((x) => !x[1]).map((x) => x[0]); return off.length ? ` · no lines to the pole from the ${off.length > 1 ? `${off.slice(0, -1).join(', ')} and ${off[off.length - 1]}` : off[0]}` : ''; })()}${!P.aclo.auto ? ' · automatic closures off' : ''}${!P.gnd.auto ? ' · automatic grounding off' : P.gnd.light ? ' · grounding on the light cables too' : ''}`); // ((stage 36, item 135) said when not as it comes: On, light cables Off) ((beta 7.11, Drawing tools) Lines to the pole)
+    set('stPole', `${tidy ? 'Tidy labels' : 'Standard labels'} · clamp types ${on(S.exp.dxfClampType !== false)} · pole ID ${{ auto: 'Auto', stack: 'CC over 123456', line: 'CC-123456' }[P.pole.idForm]}${[P.pole.idH, P.pole.ownH, P.pole.llH, P.span.h].some(Boolean) ? ' · your own sizes' : ''}${P.pole.llForm === 'one' ? ' · lat, long on one line' : ''}${(() => { const on = [['photos', P.lead.photo], ['pole details', P.lead.details], ['numbers', P.num.leader], ['IDs and labels', P.lead.labels]].filter((x) => x[1]).map((x) => x[0]); return on.length ? ` · lines to the pole from the ${on.length > 1 ? `${on.slice(0, -1).join(', ')} and ${on[on.length - 1]}` : on[0]}` : ''; })()}${!P.aclo.auto ? ' · automatic closures off' : ''}${!P.gnd.auto ? ' · automatic grounding off' : P.gnd.light ? ' · grounding on the light cables too' : ''}`); // ((stage 36, item 135) said when not as it comes: On, light cables Off) ((beta 7.11, Drawing tools) Lines to the pole)
     set('stCab', `${P.cab.on ? `Along each cable: ${runLbl(cabWords('F72'), 1) || 'nothing'}` : 'No cable names'}${P.cab.boxLoops ? ' · 20 m loops written' : ''}${P.clo.style === 'bubble' ? ' · closure labels in a bubble' : ''}`); // ((beta 7.11, Drawing tools) Closure labels)
     set('stId', `${P.id.bold ? 'Bold' : 'Normal'} · ${mmOf(P.id.h)} mm high`); // (beta 6.8, UX step 6: mm on the printed sheet, as its row)
     set('stCl', S.exp.dxfClampType === false ? 'Clamp types off (Pole details and span lengths)' : tidy ? 'In the pole block (Tidy labels)' : `${{ label: 'In the pole label', tag: 'Small box (tag)', callout: 'Box with a line (callout)' }[P.clamp.place]}${P.clamp.place !== 'label' ? ` · side ${{ auto: 'Auto', up: 'above', down: 'below', left: 'left', right: 'right' }[P.clamp.pos]}` : ''}`);
     set('stRoute', `${P.cab.route === 'straight' ? 'Straight from point to point' : 'Follows the road'} · allowance ${alTxt((pmeta().links || []).map((q) => ({ al: q[4] })))}`); // ((beta 7.16, Span allowance) in metres a span too; the spans with their own) // (2.45.1 / beta 6.9; (beta 7.8, Plan style cards): the cable's name is in Cable labels)
-    set('stPh', `${phName(P.photo.size)} (${phTidyMm(P.photo.size)} mm) · ${geoOnPlan() ? 'the geotag stamp' : { off: 'no stamp', ll: 'stamped lat-long', addr: 'stamped lat-long + address' }[P.photo.stamp] || 'no stamp'}${P.lead.photo ? '' : ' · no line to the pole'}`); // ((beta 7.12, Drawing edit) Line to its pole off: said)
+    set('stPh', `${phName(P.photo.size)} (${phTidyMm(P.photo.size)} mm) · ${geoOnPlan() ? 'the geotag stamp' : { off: 'no stamp', ll: 'stamped lat-long', addr: 'stamped lat-long + address' }[P.photo.stamp] || 'no stamp'}${P.lead.photo ? ' · a line to the pole' : ''}`); // ((beta 7.12, Drawing edit) Line to its pole off: said) ((beta 7.66) off by default: said when on)
     set('stCrowd', P.crowd.auto ? 'Fit automatically' : 'Leave as they are');
     set('stLm', `Icons ${on(P.crowd.icons)} · names ${{ room: 'where there is room', always: 'always', hide: 'hidden' }[P.crowd.marks]}`);
     set('stSite', `Name ${{ on: 'on the tower', top: 'top', side: 'side', bottom: 'bottom' }[P.site.name]} · ${P.site.move === 'point' ? 'kept at its point' : 'moved aside'} · ODF ${P.odf.place === 'auto' ? 'Auto' : P.odf.place}`);
@@ -18798,7 +19311,7 @@
   const PL_FIND_N = 8;
   /* (beta 7.16, Theme) Find a setting finds the app's Theme too (it is in Settings, not in Plan style): after Plan style's rows, where it is; a tap
      opens Settings with its row marked. */
-  const APP_FIND = [{ label: 'Theme', where: 'Settings, at the bottom', text: 'Light, Dark, Same as the phone, Outdoor: dark mode, light mode, night mode, dark theme, light theme, black background, appearance, outdoor, bright sun, sunlight, high contrast', row: 'setThemeRow', ctl: 'setTheme' }];
+  const APP_FIND = [{ label: 'Theme', where: 'Settings, at the bottom', text: `Light, Dark, Same as the ${DEV}, Outdoor: dark mode, light mode, night mode, dark theme, light theme, black background, appearance, outdoor, bright sun, sunlight, high contrast`, row: 'setThemeRow', ctl: 'setTheme' }];
   const appFind = (q) => { const T = window.GESAA_TUTORIAL; return T && T.settings ? T.settings(q, APP_FIND).map((r) => APP_FIND[r.i]) : []; };
   function appFindGo(e) {
     $('plFindQ').value = ''; plFindRender(); $('settingsBtn').click();
@@ -18964,7 +19477,7 @@
         if (!r || !r.ok) {
           busy(false);
           const why = sheetErr ? `\n\n(${sheetErr.message || sheetErr})` : viaSheet() ? '\n\nFor your admin: with the online sheet script v2.32 the template comes by itself.' : '';
-          const how = await ask('Get the plan template', `This browser is not allowed to read the file from Google Drive by itself (the Android app can).\n\n1. Open in Drive and download the file.\n2. Come back and tap Load the downloaded file.\n\nIt stays on this phone afterwards.${why}`, [{ label: 'Cancel', value: '' }, { label: 'Load the downloaded file', value: 'load' }, { label: 'Open in Drive', value: 'drive', primary: true }]);
+          const how = await ask('Get the plan template', `This browser is not allowed to read the file from Google Drive by itself (the Android app can).\n\n1. Open in Drive and download the file.\n2. Come back and tap Load the downloaded file.\n\nIt stays on this ${DEV} afterwards.${why}`, [{ label: 'Cancel', value: '' }, { label: 'Load the downloaded file', value: 'load' }, { label: 'Open in Drive', value: 'drive', primary: true }]);
           if (how === 'drive') openExternal(driveViewUrl(id)); else if (how === 'load') { $('dxfTplFile').value = ''; $('dxfTplFile').click(); }
           return false;
         }
@@ -19086,8 +19599,8 @@
     if ((!t || cefSeedStale()) && cefSeedId() && navigator.onLine !== false) {
       try { const st = cefState(); if (st.busy) await st.busy.catch(() => {}); else await downloadCefSeed(true); t = await cefSeedText(); } catch (e) { LOG.warn('cef.seed.now', errInfo(e)); }
     }
-    if (t) return { kind: 'company', name: (S.cefSeed && S.cefSeed.name) || 'Company CEF template', text: t, look: (S.cefSeed && S.cefSeed.look) || null, client: (S.cefSeed && S.cefSeed.client) || '', note: cefSeedStale() ? 'A newer company CEF template is shared but could not be got yet: on the one this phone has.' : '' };
-    if (cefSeedId()) note = 'The company CEF template is not on this phone yet (it comes with a signal): on the generic one.';
+    if (t) return { kind: 'company', name: (S.cefSeed && S.cefSeed.name) || 'Company CEF template', text: t, look: (S.cefSeed && S.cefSeed.look) || null, client: (S.cefSeed && S.cefSeed.client) || '', note: cefSeedStale() ? `A newer company CEF template is shared but could not be got yet: on the one this ${DEV} has.` : '' };
+    if (cefSeedId()) note = `The company CEF template is not on this ${DEV} yet (it comes with a signal): on the generic one.`;
     return { kind: 'generic', name: 'G-eSAA generic CEF template', text: await cefGeneric(), look: null, client: '', note };
   }
   /** The CEF template as downloaded: its style kit completed (the kit pieces it lacks and the STYLE KEY from the generic one); none: the generic one. */
@@ -19184,12 +19697,12 @@
   /** The plain banners ("Testing template: not published") where plans are made and shown: Plan style, the Drawing, Export's plan card. */
   function tplTestBanners() {
     const on = !!(tplTestFor('geo') || tplTestFor('cef')), g = tplTestFor('geo');
-    const ban = $('plBanTest'); if (ban) { ban.hidden = !on; ban.querySelector('span').textContent = `${TPL_TEST_SAY}${g ? ` (${g.name})` : ''}: this phone's plans say TEST.`; }
+    const ban = $('plBanTest'); if (ban) { ban.hidden = !on; ban.querySelector('span').textContent = `${TPL_TEST_SAY}${g ? ` (${g.name})` : ''}: this ${DEV}'s plans say TEST.`; }
     const dw = $('drawTestBan'); if (dw) dw.hidden = !on;
   }
   async function tplTestClear(kind) {
     const T = (S.tplTest || {})[kind]; if (!T) return;
-    if (!(await ask(`Clear the testing ${TPL_KINDS[kind].n} template?`, `${T.name} is deleted from this phone. ${tplTestFor(kind) ? `This phone's ${TPL_KINDS[kind].plans} go back to the published template.` : ''}`.trim(), [{ label: 'Cancel', value: false }, { label: 'Clear', value: true, primary: true }]))) return;
+    if (!(await ask(`Clear the testing ${TPL_KINDS[kind].n} template?`, `${T.name} is deleted from this ${DEV}. ${tplTestFor(kind) ? `This ${DEV}'s ${TPL_KINDS[kind].plans} go back to the published template.` : ''}`.trim(), [{ label: 'Cancel', value: false }, { label: 'Clear', value: true, primary: true }]))) return;
     await dbDel('packs', `~tpltest:${kind}`).catch(() => {});
     const o = { ...(S.tplTest || {}) }; delete o[kind]; S.tplTest = o; persist(); LOG.info('tpl.test.clear', { kind });
     tplTestChanged(); toast('Testing template cleared', 2500);
@@ -19223,7 +19736,7 @@
     if (ck && !ck.ok) { LOG.info('tpl.back', { ok: false, problems: ck.problems.length }); await ask('This template cannot be used', `${ck.problems.join('\n')}\n\nIn AutoCAD: keep its GEO sheet, its square map viewport and its @@ fields; save it as DXF (2000 or later).`, [{ label: 'OK', value: true, primary: true }]); return; }
     if (kind === 'geo' && !seedOk(rd.text)) { await ask('This is not a G-eSAA plan template', 'It has no @@ fields or no GEO sheet. A client\'s own template or a finished plan of theirs: use Make from a client\'s file… (the app makes the template from it). The company\'s AutoCAD template: the seed made from it by tools/dxf-seed.', [{ label: 'OK', value: true, primary: true }]); return; }
     const T = (S.tplTest || {})[kind];
-    if (T && !(await ask(`Replace the testing ${K.n} template?`, `${f.name} replaces ${T.name} (the testing template on this phone).`, [{ label: 'Cancel', value: false }, { label: 'Replace', value: true, primary: true }]))) return;
+    if (T && !(await ask(`Replace the testing ${K.n} template?`, `${f.name} replaces ${T.name} (the testing template on this ${DEV}).`, [{ label: 'Cancel', value: false }, { label: 'Replace', value: true, primary: true }]))) return;
     busy('Checking the template…'); let c2 = null;
     try { c2 = await tplTestSet(kind, rd.text, { name: f.name, from: back ? 'back' : 'file', ...(look !== undefined ? { look } : {}) }); } finally { busy(false); }
     const kitS = kit && Array.isArray(kit.text) ? ` Its style kit: ${kit.text.filter((x) => x.has).length} of ${kit.text.length} text styles, ${(kit.layers || []).filter((x) => x.has).length} of ${(kit.layers || []).length} layers.`
@@ -19231,7 +19744,7 @@
     const fl = await tplFontsLine([ck && ck.built ? ck.built.text : rd.text]); // ((beta 7.57, the template's fonts) the fonts it uses that the app does not carry)
     const notes = [...(ck ? ck.notes.filter((t) => !/^Made-up plan:/.test(t)) : []), ...(c2 ? c2.notes : []), ...(fl ? [fl] : [])];
     LOG.info(back ? 'tpl.back' : 'tpl.test.load', { kind, ok: true, kit: !!(kit || (c2 && c2.kit)), ...(fl ? { fonts: 1 } : {}) });
-    await ask('Testing template ready', `${f.name}${ck ? ': a made-up plan was drawn on it, no problem found' : ''}.${kitS}${notes.length ? `\n${notes.join('\n')}` : ''}\n\n${tplTestFor(kind) ? `This phone's ${K.plans} use it now (TEST in their file names).` : 'Tick Use the testing templates on this phone to make plans with it here.'} Publish it when it is right.`, [{ label: 'OK', value: true, primary: true }]);
+    await ask('Testing template ready', `${f.name}${ck ? ': a made-up plan was drawn on it, no problem found' : ''}.${kitS}${notes.length ? `\n${notes.join('\n')}` : ''}\n\n${tplTestFor(kind) ? `This ${DEV}'s ${K.plans} use it now (TEST in their file names).` : `Tick Use the testing templates on this ${DEV} to make plans with it here.`} Publish it when it is right.`, [{ label: 'OK', value: true, primary: true }]);
   }
   /** Make from a client's file… (testing): the 7.17 digester (their empty template or a finished plan, the review, the made-up plan), saved as the testing template. */
   function tplTestMake(kind, f) { if (!tplAdminOk()) { toast('Only the admin makes the plan templates (Admin settings)', 4500); return Promise.resolve(); } return tplAddFile(f, kind); }
@@ -19251,9 +19764,9 @@
       await sleep(30);
       if (kind === 'geo') {
         const P = which === 'test' ? (S.tplTest || {}).geo : S.dxfSeed, t = which === 'test' ? await tplTestText('geo') : ((await dbGet('packs', SEED_KEY).catch(() => null)) || {}).text;
-        if (!t) throw new Error(which === 'test' ? 'No testing template on this phone' : 'No company template on this phone yet');
+        if (!t) throw new Error(which === 'test' ? `No testing template on this ${DEV}` : `No company template on this ${DEV} yet`);
         o = await tplDownGeo(t, (P && P.name) || 'Company template');
-      } else { const T = (S.tplTest || {}).cef, t = await tplTestText('cef'); if (!t) throw new Error('No testing CEF template on this phone'); const r = await cefTplDownText(t, T && T.name); o = { name: r.name, text: r.text, kit: true }; added = r.added; }
+      } else { const T = (S.tplTest || {}).cef, t = await tplTestText('cef'); if (!t) throw new Error(`No testing CEF template on this ${DEV}`); const r = await cefTplDownText(t, T && T.name); o = { name: r.name, text: r.text, kit: true }; added = r.added; }
     } finally { busy(false); }
     const blob = new Blob([o.text], { type: 'application/dxf' });
     if (NATIVE) { const r = await nativeSave({ blob, name: o.name }); toast(`Saved to ${r.where}${o.kit ? '' : ' (its style kit is added when the app has it)'}`, 5000); } else saveBlob(blob, o.name);
@@ -19267,9 +19780,9 @@
     if (!tplAdminOk()) { toast('Only the admin publishes the plan templates', 4500); return; }
     if (!T) { toast('No testing template to publish', 3000); return; }
     const url = (admDraft && admDraft.src && admDraft.src.url) || (S.team && S.team.src && S.team.src.url) || '';
-    if (!url || !S.onlineAdminKey) { await ask('Publish needs the online sheet', `Publishing sends the template through the company list's online Google Sheet (its script v2.43.7 or later), with the sheet's Admin key on this phone (Online Google Sheet, below). Without it: Download the testing template, put it on Google Drive (shared: Anyone with the link) and paste its link under Published.`, [{ label: 'OK', value: true, primary: true }]); return; }
+    if (!url || !S.onlineAdminKey) { await ask('Publish needs the online sheet', `Publishing sends the template through the company list's online Google Sheet (its script v2.43.7 or later), with the sheet's Admin key on this ${DEV} (Online Google Sheet, below). Without it: Download the testing template, put it on Google Drive (shared: Anyone with the link) and paste its link under Published.`, [{ label: 'OK', value: true, primary: true }]); return; }
     if (navigator.onLine === false) { toast('Publishing needs a signal', 4000); return; }
-    const text = await tplTestText(kind); if (!text) throw new Error('The testing template is not on this phone any more');
+    const text = await tplTestText(kind); if (!text) throw new Error(`The testing template is not on this ${DEV} any more`);
     const P = kind === 'geo' ? S.dxfSeed : S.cefSeed, list = (S.team && S.team.name) || 'the company list';
     const go = await ask(`Publish the ${K.n} template?`, `${T.name} becomes the ${K.n} template of every phone of ${list}: each gets it by itself (at its next start or Refresh list) and prints its ${K.plans} on it from then on.${kind === 'geo' ? ' Phones with an older G-eSAA get it too.' : ''}${P ? `\n\nThe one published now (${P.name}) is kept in the Google Drive folder "G-eSAA templates" of the online sheet's owner, renamed "… (replaced <date>)": you can go back to it.` : ''}\n\nThe company list is then saved and shared with its link (with the changes made on this screen).`, [{ label: 'Cancel', value: false }, { label: 'Publish', value: true, primary: true }]);
     if (!go) return;
@@ -19277,7 +19790,7 @@
     try { j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.onlineAdminKey, action: 'publishTemplate', kind, name: T.name, text, by: tplWho(), client: T.client || '' }) }, null, 300000); }
     catch (e) { j = { ok: false, error: e.message || String(e) }; }
     finally { busy(false); }
-    if (!j || !j.ok) { LOG.warn('tpl.publish.fail', { kind, error: String((j && j.error) || '').slice(0, 120) }); await ask('Not published', j && j.error === 'action' ? 'The online sheet\'s script is older: update it to v2.43.7 (paste it, Save, run setup once and allow Google Drive; Deploy → Manage deployments → Edit → New version), then publish again.' : j && j.error === 'key' ? 'The online sheet refused this phone\'s Admin key (Online Google Sheet, below).' : `The online sheet answered: ${(j && j.error) || 'nothing'}.`, [{ label: 'OK', value: true, primary: true }]); return; }
+    if (!j || !j.ok) { LOG.warn('tpl.publish.fail', { kind, error: String((j && j.error) || '').slice(0, 120) }); await ask('Not published', j && j.error === 'action' ? 'The online sheet\'s script is older: update it to v2.43.7 (paste it, Save, run setup once and allow Google Drive; Deploy → Manage deployments → Edit → New version), then publish again.' : j && j.error === 'key' ? `The online sheet refused this ${DEV}\'s Admin key (Online Google Sheet, below).` : `The online sheet answered: ${(j && j.error) || 'nothing'}.`, [{ label: 'OK', value: true, primary: true }]); return; }
     const info = { pub: true, at: j.at, by: j.by, client: T.client || '', look: T.look || null };
     if (kind === 'geo') await storeSeed(text, j.name || T.name, 'drive', j.id, info); else await storeCefSeed(text, j.name || T.name, 'drive', j.id, info);
     if (S.cloud && S.cloud.src === url) { S.cloud[kind === 'geo' ? 'dxfSeed' : 'cefSeed'] = j.id; persist(); } // (the sheet names it from now on)
@@ -19289,9 +19802,9 @@
   }
   /** Use as testing: a 7.17 client template kept on this phone (its as-plan, and its CEF sheet when it has one), as the testing template(s). */
   async function tplOldUse(id) {
-    const t = tplById(id), r = await tplGet(id); if (!t || !r || !r.plan) throw new Error('This template is not on this phone any more');
+    const t = tplById(id), r = await tplGet(id); if (!t || !r || !r.plan) throw new Error(`This template is not on this ${DEV} any more`);
     const has = (k) => !!(S.tplTest && S.tplTest[k]), both = !!r.cef;
-    if (!(await ask(`Use ${t.name} as testing?`, `Its as-plan${both ? ' and its CEF sheet become the testing templates' : ' becomes the testing template'} on this phone${has('geo') || (both && has('cef')) ? ', in place of the testing ones there now' : ''}. Projects no longer choose a client template: publish it to give it to everyone.`, [{ label: 'Cancel', value: false }, { label: 'Use as testing', value: true, primary: true }]))) return;
+    if (!(await ask(`Use ${t.name} as testing?`, `Its as-plan${both ? ' and its CEF sheet become the testing templates' : ' becomes the testing template'} on this ${DEV}${has('geo') || (both && has('cef')) ? ', in place of the testing ones there now' : ''}. Projects no longer choose a client template: publish it to give it to everyone.`, [{ label: 'Cancel', value: false }, { label: 'Use as testing', value: true, primary: true }]))) return;
     const cl = r.client || t.client || '';
     await tplTestSet('geo', r.plan, { name: t.name, from: 'client', client: cl, look: r.look || t.look || null });
     if (both) await tplTestSet('cef', r.cef, { name: t.name, from: 'client', client: cl, look: r.cefLook || r.look || null, checked: true });
@@ -19299,7 +19812,7 @@
   }
   async function tplOldRemove(id) {
     const t = tplById(id); if (!t) return;
-    if (!(await ask(`Remove ${t.name}?`, 'It is deleted from this phone (a client template of beta 7.17: projects no longer use it).', [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, primary: true }]))) return;
+    if (!(await ask(`Remove ${t.name}?`, `It is deleted from this ${DEV} (a client template of beta 7.17: projects no longer use it).`, [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, primary: true }]))) return;
     S.tpls = tplList().filter((x) => x.id !== id); if (S.tplLast === id) S.tplLast = ''; persist();
     await dbDel('packs', tplKey(id)).catch(() => {});
     LOG.info('tpl.remove', { old: true }); renderAdmTpl(); toast('Template removed', 2500);
@@ -19307,7 +19820,7 @@
   const tplKb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round((n || 0) / 1024))} KB`);
   /** A slot in words: its name, size, date and who set it. */
   function tplSlotSay(i, stale) {
-    const who = i.by ? `by ${i.by}` : i.from === 'drive' ? 'from the online sheet' : i.from === 'client' ? 'from a client template of this phone' : 'loaded on this phone';
+    const who = i.by ? `by ${i.by}` : i.from === 'drive' ? 'from the online sheet' : i.from === 'client' ? `from a client template of this ${DEV}` : `loaded on this ${DEV}`;
     return `${i.name} · ${tplKb(i.size)} · ${String(i.pub || i.at || '').slice(0, 10)} · ${who}${i.client ? ` · client ${i.client}` : ''}${stale ? ' · a newer one is shared' : ''}`;
   }
   /** Administration › Plan templates: the four slots, Use the testing templates, the 7.17 client templates of this phone. */
@@ -19316,10 +19829,10 @@
     $('admTplTest').checked = S.tplTestUse === true;
     for (const kind of ['geo', 'cef']) {
       const K = TPL_KINDS[kind], geo = kind === 'geo', P = geo ? S.dxfSeed : S.cefSeed, T = (S.tplTest || {})[kind], id = geo ? seedId() : cefSeedId(), stale = geo ? seedStale() : cefSeedStale(), getting = geo ? !!seedBusy : !!cefState().busy;
-      $(`admTpl${K.id}PubSum`).textContent = getting ? 'Getting it from the online sheet…' : P ? tplSlotSay(P, stale) : id ? 'Shared: not on this phone yet (Get it).' : geo ? 'None yet: publish a testing template (or paste a Google Drive link below).' : 'None: CEF plans are printed on the app\'s generic CEF template.';
+      $(`admTpl${K.id}PubSum`).textContent = getting ? 'Getting it from the online sheet…' : P ? tplSlotSay(P, stale) : id ? `Shared: not on this ${DEV} yet (Get it).` : geo ? 'None yet: publish a testing template (or paste a Google Drive link below).' : 'None: CEF plans are printed on the app\'s generic CEF template.';
       $(`admTpl${K.id}PubGet`).hidden = !id || (!!P && !stale); $(`admTpl${K.id}PubGet`).disabled = getting; $(`admTpl${K.id}PubGet`).textContent = stale ? 'Get the newer one' : 'Get it';
       $(`admTpl${K.id}PubDown`).disabled = geo && !P; $(`admTpl${K.id}PubDown`).textContent = !geo && !P ? 'Download the generic one' : 'Download';
-      $(`admTpl${K.id}TestSum`).textContent = T ? `${tplSlotSay(T)}${tplTestFor(kind) ? ' · this phone\'s plans use it now' : ''}` : 'None: Load a DXF, or make one from a client\'s file.';
+      $(`admTpl${K.id}TestSum`).textContent = T ? `${tplSlotSay(T)}${tplTestFor(kind) ? ` · this ${DEV}\'s plans use it now` : ''}` : 'None: Load a DXF, or make one from a client\'s file.';
       ['Down', 'Back', 'Publish', 'Clear'].forEach((b) => { $(`admTpl${K.id}${b}`).disabled = !T; });
     }
     const L = tplList(), box = $('admTplOldList'); $('admTplOld').hidden = !L.length; box.innerHTML = '';
@@ -19372,7 +19885,7 @@
     TPR = { ...st, made: null, check: null, pics: new Map(), pic: st.map.plan };
     const { dg, map } = TPR, sheets = dg.sheets.map((s) => [s.name, `${s.name} (${s.units === 'in' ? `${s.paper[0]} × ${s.paper[1]} in` : `${Math.round(s.paper[0])} × ${Math.round(s.paper[1])} mm`}${s.vps.length ? '' : ', no viewport'})`]);
     $('tplRevTitle').textContent = st.id ? 'Make the template again' : 'Client template';
-    $('tplRevFrom').textContent = `${st.file || 'The client\'s DXF'} · AutoCAD ${dg.release} · model space in ${dg.units} · ${dg.sheets.length} sheet${dg.sheets.length === 1 ? '' : 's'}, ${dg.blocks.length} block${dg.blocks.length === 1 ? '' : 's'}, ${dg.layers.length} layers. Read on this phone; nothing is uploaded.`;
+    $('tplRevFrom').textContent = `${st.file || 'The client\'s DXF'} · AutoCAD ${dg.release} · model space in ${dg.units} · ${dg.sheets.length} sheet${dg.sheets.length === 1 ? '' : 's'}, ${dg.blocks.length} block${dg.blocks.length === 1 ? '' : 's'}, ${dg.layers.length} layers. Read on this ${DEV}; nothing is uploaded.`;
     $('tplName').value = map.name || ''; $('tplClient').value = map.client || '';
     tprOpt($('tplPlan'), sheets, map.plan); tprOpt($('tplKey'), [['', 'A copy of the plan sheet'], ...sheets], map.keymap || ''); tprOpt($('tplCef'), [['', 'None: the CEF plan keeps its own frame'], ...sheets], map.cef || '');
     $('tplExported').checked = map.exported !== false;
@@ -19726,7 +20239,7 @@
   const rkSay = (n) => `${n.r} road${n.r === 1 ? '' : 's'}${n.p ? ` and ${n.p} named place${n.p === 1 ? '' : 's'}` : ''}${n.h ? ` and ${n.h} house${n.h === 1 ? '' : 's'}` : ''}`;
   const rkFrom = (parts) => { const s = new Set(parts.map((x) => x.src)); return [...(s.has('pack') ? ['a road pack'] : []), ...(s.has('osm') ? ['OpenStreetMap'] : [])].join(' and ') || 'OpenStreetMap'; };
   /** Why the roads did not come (planRoads' answer), in the app's words. */
-  const rkWhy = (r) => (r && r.src === 'osm-part' ? 'OpenStreetMap was busy and sent only part of them (try again later)' : navigator.onLine === false ? 'this phone is offline, and no road pack on it covers the area' : 'OpenStreetMap did not answer, and no road pack on this phone covers the area');
+  const rkWhy = (r) => (r && r.src === 'osm-part' ? 'OpenStreetMap was busy and sent only part of them (try again later)' : navigator.onLine === false ? `this ${DEV} is offline, and no road pack on it covers the area` : `OpenStreetMap did not answer, and no road pack on this ${DEV} covers the area`);
   /** The roads kept with a project's plan as far as known now, without waiting (Export's checks): { n, at: the oldest part's, from }, or null; read for next time. */
   const rkReading = new Set();
   function rkKnown(proj) {
@@ -19742,8 +20255,8 @@
     const zone = S.zone, K0 = await rkGet(proj).catch(() => null), had = K0 ? K0.parts.filter((x) => x.zone === zone) : [], HO = housesOn(); // ((beta 7.24, houses and reference) HO: the houses got again too)
     const keptNow = had.length ? `\nKept now: ${rkSay(rkCount(had, HO))} from ${rkFrom(had)}, since ${dateOnly(had.map((x) => x.at).sort()[0])}.` : '';
     if (!(await ask(had.length ? 'Get the roads again?' : 'Get the roads?', had.length
-      ? `The roads of this project's plan are got again: from a road pack on this phone, else from OpenStreetMap (internet).${keptNow}\nThe plan may change once: poles on a road that moved follow it. The changes made by hand stay.\nUndo (↶) on the Drawing puts the roads back as they were.`
-      : 'This project\'s plan has no roads kept yet: they are got now, from a road pack on this phone, else from OpenStreetMap (internet), and kept with the project.\nThe plan may change once: poles follow their road. The changes made by hand stay.',
+      ? `The roads of this project's plan are got again: from a road pack on this ${DEV}, else from OpenStreetMap (internet).${keptNow}\nThe plan may change once: poles on a road that moved follow it. The changes made by hand stay.\nUndo (↶) on the Drawing puts the roads back as they were.`
+      : `This project\'s plan has no roads kept yet: they are got now, from a road pack on this ${DEV}, else from OpenStreetMap (internet), and kept with the project.\nThe plan may change once: poles follow their road. The changes made by hand stay.`,
     [{ label: 'Cancel', value: false }, { label: had.length ? 'Get the roads again' : 'Get the roads', value: true, primary: true }]))) return;
     if (S.project !== proj || rkAgainOn) return; // (another project open meanwhile, or under way already)
     rkAgainOn = proj; if (drw) drwPlanUi(); LOG.info('plan.roads.again', { from, parts: had.length });
@@ -20258,7 +20771,7 @@
     if (pois && pois.length && LM) { pois = pois.map((q) => ({ ...q, icon: lmIcon(q.kind, q.detail) })); if (pois.some((q) => q.icon >= 0)) lmBlocks = await loadLandmarkBlocks(); }
     // v2.35: the ROW AREA COVERAGE sheet: the cities / municipalities and barangays the route passes (every 20 m of each span and
     // every point), from the boundaries in a road pack on this phone
-    let rowNote = 'no road pack on this phone covers the route, so the table is left blank (Maps → Offline map packs → Roads · your region)';
+    let rowNote = `no road pack on this ${DEV} covers the route, so the table is left blank (Maps → Offline map packs → Roads · your region)`;
     if (!prev) try {
       const samp = [];
       for (const s of R.spans) { const n = Math.max(1, Math.ceil((s.len || 0) / 20)); for (let k = 0; k <= n; k++) samp.push({ lat: s.a.lat + (s.b.lat - s.a.lat) * k / n, lon: s.a.lon + (s.b.lon - s.a.lon) * k / n }); }
@@ -20273,7 +20786,7 @@
           : `the route is in no city / municipality or barangay boundary of the road pack (${A.src}): the table is left blank`;
       }
     } catch (e) { LOG.warn('plan.row', errInfo(e)); rowNote = `not filled: ${e.message || e}`; }
-    if (noPack.length) rowNote += ` · ${noPack.map(({ k, region }) => `${nLoc > 1 ? `place ${k + 1}` : 'the route'} is in no road pack on this phone, so its city / municipality and barangays are not in the table: add Maps → Offline map packs → Roads · ${region || 'its region'} and export again`).join(' · ')}`;
+    if (noPack.length) rowNote += ` · ${noPack.map(({ k, region }) => `${nLoc > 1 ? `place ${k + 1}` : 'the route'} is in no road pack on this ${DEV}, so its city / municipality and barangays are not in the table: add Maps → Offline map packs → Roads · ${region || 'its region'} and export again`).join(' · ')}`;
     const LOC = !prev && PST === 'addr' && withPh.length ? await poleLocations(withPh, true).catch(() => new Map()) : new Map();
     const phLeft = [], noteLeft = []; // ((beta 7.57, the Dec 14 scan, C11) a photo that could not be made, a note whose photo is not on this phone: left out, and now said (the README, the result, the message))
     const phHad = async (q, pid) => { const ph = await dbGet('photos', pid).catch(() => null); return !!(ph && ph.clean instanceof Blob && ph.clean.size) || !!(Array.isArray(q.photos) && q.photos.length); }; // (a pole with no photo at all, as a pole added on the Globe: none to leave out)
@@ -20328,7 +20841,7 @@
       const ph = st.mode === 'num' ? {} : Object.fromEntries(Object.entries(photos).filter(([id]) => st.ids.some((x) => String(x) === String(id))));
       return { pts: rows, spans, exSpans, fibs: planFibs(R), /* v2.42.23 */ ...(XJ ? { xcab: XJ } : {}), /* (stage 11, existing cable) */ ...(NS ? { newScope: how === 'dxf' ? { ...NS, all: true } : NS } : {}), /* ((stage 29) Sheets for the existing cable Off) */ ...(HO && houses.length ? { houses } : {}), ...(RF ? { refs: RF } : {}), /* ((beta 7.24, houses and reference) the houses; the reference KMZ's picks) */ clampStyle: showCT ? jobCols(PLS.clamp) : { place: 'label' }, cabLabels: PLS.cab.on, /* v2.42.21 */ cabPer: PLS.cab.per, cabH: PLS.cab.h, siteName: PLS.site.name, jnName: PLS.jn.name, /* beta 7.4 / 2.45.6 */ odfPlace: PLS.odf.place, odfLbl: PLS.odf.lbl, /* v2.42.26 */ crowd: PLS.crowd.auto ? { min: PLS.crowd.min / 100, move: PLS.crowd.move, leader: PLS.crowd.leader, streets: PLS.crowd.streets } : null, lmMode: PLS.crowd.marks, lmIcons: PLS.crowd.icons /* beta 6.7 */,
         towerPlace: PLS.site.move === 'point' ? 'site' : undefined, towerArrow: PLS.site.arrow, towerArrowColor: jobCols({ c: PLS.site.acol }).c, /* beta 3.8 */ gndSet: gndOwn(), /* ((stage 36, item 135) an As-Plan: the grounding is each point's own, no more at every pole with a loop; an As-Built as before) */ runs, roads, pois: pois || [], lmBlocks, lmRefs: LM ? LM.icons.map((x) => x.ref) : [], roadsNote, values, mloopLen: ml, maxSpan: pol().maxSpan || 200, cell: CELL, viewH: CELL, vicinities: vics, photos: ph, logo, marks: st.ids, seqOf, markMode: st.mode, markNum: st.mode === 'num', /* v2.42.18: the pole numbers */
-        rtaLegend, rtaLegendAt: PS.num.rta.legend, pmiExtraRows, /* beta 6.5; beta 6.6: where the legend goes, the PMI's added RTA rows */ numStyle: jobCols(PS.num), idStyle: jobCols(PS.id), vicStyle: jobCols(PS.vic), poleStyle: jobCols((({ llForm, ...o }) => o)(PS.pole)), /* ((beta 7.23, fixes) its lat / long format: job.llForm, toolJob) */ spanStyle: jobCols(PS.span), /* beta 4.3; beta 6.0: a colour of the user's own as the colour itself */ photoStyle: { ...PS.photo, nearMm: PS.photo.near, tidyMm: phTidyMm(PS.photo.size) }, /* beta 6.4: Tidy's printed photo size */ gridStyle: jobCols(PS.grid), cableRoute: PS.cab.route, /* beta 6.1: Drawing style › Cables between points */ /* beta 6.0: Drawing style › Grid */ pmiItems: S.exp.dxfBoqGrid !== false ? pmiItems : null, /* beta 6.0: the BOQ table on each GEO sheet */ /* Drawing style › Photos: their size */ labels: S.exp.dxfLabels === 'tidy' ? 'tidy' : undefined, /* beta 4.7: Labels Standard / Tidy */ planTitle: m.purpose === 'As-built' ? 'AS-BUILT PLAN' : 'AFI PLAN', phPin, /* (beta 7.8, Drawing photos) */ numPin, lblPin, cabPin, /* (beta 7.10, Drawing labels) */  ...(gridKeep ? { gridKeep } : {}), /* (beta 7.10, Plan kept) */ ...tools, /* (beta 7.11, Drawing tools) */ ...(LOCK ? { lock: LOCK } : {}), /* ((beta 7.21, fast edits) the places kept) */ date: new Date() };
+        rtaLegend, rtaLegendAt: PS.num.rta.legend, pmiExtraRows, /* beta 6.5; beta 6.6: where the legend goes, the PMI's added RTA rows */ numStyle: { ...jobCols(PS.num), leader: true }, /* ((beta 7.66) the numbers placed as before, each with its line: job.leadOff leaves it off unless turned on) */ idStyle: jobCols(PS.id), vicStyle: jobCols(PS.vic), poleStyle: jobCols((({ llForm, ...o }) => o)(PS.pole)), /* ((beta 7.23, fixes) its lat / long format: job.llForm, toolJob) */ spanStyle: jobCols(PS.span), /* beta 4.3; beta 6.0: a colour of the user's own as the colour itself */ photoStyle: { ...PS.photo, nearMm: PS.photo.near, tidyMm: phTidyMm(PS.photo.size) }, /* beta 6.4: Tidy's printed photo size */ gridStyle: jobCols(PS.grid), cableRoute: PS.cab.route, /* beta 6.1: Drawing style › Cables between points */ /* beta 6.0: Drawing style › Grid */ pmiItems: S.exp.dxfBoqGrid !== false ? pmiItems : null, /* beta 6.0: the BOQ table on each GEO sheet */ /* Drawing style › Photos: their size */ labels: S.exp.dxfLabels === 'tidy' ? 'tidy' : undefined, /* beta 4.7: Labels Standard / Tidy */ planTitle: m.purpose === 'As-built' ? 'AS-BUILT PLAN' : 'AFI PLAN', phPin, /* (beta 7.8, Drawing photos) */ numPin, lblPin, cabPin, /* (beta 7.10, Drawing labels) */  ...(gridKeep ? { gridKeep } : {}), /* (beta 7.10, Plan kept) */ ...tools, /* (beta 7.11, Drawing tools) */ ...(LOCK ? { lock: LOCK } : {}), /* ((beta 7.21, fast edits) the places kept) */ date: new Date() };
     };
     const roadsKept = keptAt.length && keptAt.every(Boolean) ? keptAt.slice().sort()[0] : ''; // ((beta 7.10, Plan kept) the roads kept with the project: since when)
     const housesNote = HO ? `${houses.length} house${houses.length === 1 ? '' : 's'} (OpenStreetMap buildings), kept with the roads` : ''; // ((beta 7.24, houses and reference))
@@ -21053,9 +21566,10 @@
     if (ok && f) f._unsealedOk = true;
     return !!ok;
   }
-  async function importPhotos(z, pre, recs) {
-    const pids = [...new Set(recs.flatMap(allPids))];
+  async function importPhotos(z, pre, recs, have) {
+    const pids = [...new Set(recs.flatMap(allPids))], had = have ? new Set((await dbKeys('photos')).map(String)) : null; // ((beta 7.66, B8.1) have: the photos of this phone: one copy each, by its id
     for (let i = 0; i < pids.length; i++) {
+      if (had && had.has(String(pids[i]))) continue;
       busy(`Copying photos ${i + 1} / ${pids.length}`, i / pids.length);
       const clean = await z.get(`${pre}photos/${pids[i]}.jpg`), thumb = await z.get(`${pre}thumbs/${pids[i]}.jpg`);
       if (clean || thumb) await dbPut('photos', { id: pids[i], clean: clean && new Blob([clean], { type: 'image/jpeg' }), thumb: thumb && new Blob([thumb], { type: 'image/jpeg' }) });
@@ -21064,7 +21578,7 @@
   const STAGE_FROM = { Cleanup: ['PAT', 'Cleanup'], FAT: ['PAT', 'Cleanup', 'FAT'] };
   const STAGE_NAME = { PAT: 'PAT', Cleanup: 'defect cleanup', FAT: 'FAT', survey: 'survey' };
   /** Starts a defect cleanup or a FAT from a PAT / cleanup KMZ (or an older PAT ZIP) made on another phone. */
-  async function importStageFile(f, stage, extraMeta, wantName) {
+  async function importStageFile(f, stage, extraMeta, wantName, opt) { // ((beta 7.66, B7.2) opt.fromProject: the PAT or cleanup of this phone (Add a task): its photos are this phone's already, used by their ids
     busy('Reading file…');
     const rp = await readPackage(await zipReader(f)), { meta, pre, z } = rp;
     if (!(await unsealedOk(f, rp))) { busy(false); return null; }
@@ -21077,7 +21591,7 @@
     const pat = fm.fromPat || meta.project || 'PAT', base = wantName || `${pat} – ${stage}`;
     let name = base, k = 2;
     while (allProjects().includes(name)) name = `${base} (${k++})`;
-    await importPhotos(z, pre, meta.points);
+    await importPhotos(z, pre, meta.points, !!(opt && opt.fromProject));
     const now = new Date().toISOString();
     const copies = meta.points.map((r) => ({ ...r, id: uid(), project: name, updated: now, patId: r.patId || r.id }));
     busy('Saving…');
@@ -21086,7 +21600,7 @@
     const extra = Object.fromEntries(Object.entries(extraMeta || {}).filter(([, v]) => v !== '' && v != null));
     S.meta = S.meta || {};
     // v2.23: started straight from the file: the same site row of the online sheet (its task ID) is kept
-    S.meta[name] = { ...rest, ...(!extraMeta && taskId ? { taskId } : {}), mode: 'acceptance', stage, fromPat: pat, fromStage: from, fromFile: f.name || '', vendorRep: (S.user && S.user.name) || rest.vendorRep || '', date: todayIso(), ...extra };
+    S.meta[name] = { ...rest, ...(!extraMeta && taskId ? { taskId } : {}), mode: 'acceptance', stage, fromPat: pat, fromStage: from, ...(opt && opt.fromProject ? { fromProject: opt.fromProject } : { fromFile: f.name || '' }), vendorRep: (S.user && S.user.name) || rest.vendorRep || '', date: todayIso(), ...extra };
     S.projects.push(name); S.project = name; persist();
     renderPoles(); fitProject(); busy(false);
     const open = copies.reduce((t, r) => t + openCount(r), 0), toCheck = copies.reduce((t, r) => t + counting(r).filter((d) => defStatusOf(d) === 'Rectified').length, 0);
@@ -21122,12 +21636,12 @@
     const rp = await readPackage(await zipReader(f)), { meta, pre, z } = rp;
     if (!(await unsealedOk(f, rp))) { busy(false); return null; }
     const fm = meta.meta || {}, kind = (m) => (m.mode === 'acceptance' ? m.stage || 'PAT' : 'survey');
-    if (o.expectPat && kind(fm) !== 'PAT') throw new Error(`This file is ${kind(fm) === 'survey' ? 'a survey backup' : `a ${kind(fm)} project`}, not a PAT. On the PAT phone use Projects → Send this PAT to another phone.`);
+    if (o.expectPat && kind(fm) !== 'PAT') throw new Error(`This file is ${kind(fm) === 'survey' ? 'a survey backup' : `a ${kind(fm)} project`}, not a PAT. On the PAT phone use Projects → Send this PAT to another ${DEVO}.`);
     if (!o.mode) {
       busy(false);
       const by = meta.exportedBy || {}, name = meta.project || (meta.points[0] && meta.points[0].project) || '';
       if (await fileLocked(by)) return null;
-      if (meta.update && meta.update.full === false) { await ask('Only the changes', `This file holds only the changes of “${name}”, not the project. Changes are no longer added to a project on this phone. Ask the sender to share the whole project (Projects → Share), then open that file.`, [{ label: 'Close', value: false, primary: true }]); return null; }
+      if (meta.update && meta.update.full === false) { await ask('Only the changes', `This file holds only the changes of “${name}”, not the project. Changes are no longer added to a project on this ${DEV}. Ask the sender to share the whole project (Projects → Share), then open that file.`, [{ label: 'Close', value: false, primary: true }]); return null; }
       const backup = !!o.backup || fileMine(by) || !by.name, first = backup ? 'your backup' : String(by.name).trim().split(/\s+/)[0].slice(0, 30);
       const H = fileHolds(meta, { who: by.name || 'a colleague', first, company: by.company || '', at: meta.exported || by.at || '', by, n: 0, backup, tplHere: await tplHashHere(), cefHere: await cefHashHere(), has: (pid) => z.has(`${pre}photos/${pid}.jpg`) || z.has(`${pre}thumbs/${pid}.jpg`) });
       const pick = name ? await openAsk(name, H, o.note ? `\n\n${o.note}` : '', { cef: true }) : 'new'; if (!pick) return null;
@@ -21168,7 +21682,7 @@
     const mode = o.mode || 'new';
     if (mode === 'cef') return cefOnly(z, meta, pre, o); // ((beta 7.61, G) "Take its CEF plans only": nothing else of the file is taken
     let proj = meta.project || (meta.points[0] && meta.points[0].project), keep = null;
-    if (mode === 'new' && proj && (allProjects().includes(proj) || (S.meta && S.meta[proj]))) throw new Error(`“${proj}” is already on this phone: it is opened only after you chose Replace or Keep both`); // ((beta 7.57, no merge) no path puts a file's project together with the one here: whoever calls this has asked first)
+    if (mode === 'new' && proj && (allProjects().includes(proj) || (S.meta && S.meta[proj]))) throw new Error(`“${proj}” is already on this ${DEV}: it is opened only after you chose Replace or Keep both`); // ((beta 7.57, no merge) no path puts a file's project together with the one here: whoever calls this has asked first)
     if (proj) {
       if (mode === 'both') proj = bothName(proj, o.who);
       else if (allProjects().includes(proj) || (S.meta && S.meta[proj])) { o.lookWas = JSON.stringify(pmeta(proj).look || null); keep = await deleteProjectNow(proj, { replace: true }); } // (Replace; or what was left of a project of that name)
@@ -21233,7 +21747,7 @@
   /** The CEF plans of a file alone, whole, into the project of that name here (o: restoreMeta's; o.said: what the file holds). Returns the project. */
   async function cefOnly(z, meta, pre, o) {
     const proj = meta.project || (meta.points[0] && meta.points[0].project) || '';
-    if (!proj || !allProjects().includes(proj) || !S.meta || !S.meta[proj]) throw new Error(`“${proj}” is not on this phone: open the whole project`);
+    if (!proj || !allProjects().includes(proj) || !S.meta || !S.meta[proj]) throw new Error(`“${proj}” is not on this ${DEV}: open the whole project`);
     if (isAcc(proj)) throw new Error('An acceptance project has no CEF plans to take');
     const fm = meta.meta || {}, was = cefPlans(proj), wasPids = cefPids(proj);
     S.meta[proj] = { ...pmeta(proj), cef: { plans: [], gone: {} } }; // (none of this phone's kept: the file's, whole)
@@ -21661,7 +22175,7 @@
   async function refreshStorageInfo() {
     try { const n = await dbCount('tiles'); $('tileInfo').textContent = n ? `${n.toLocaleString()} street-map tiles kept from online use (refreshed after 7 days).` : 'No street-map tiles kept yet.'; } catch (e) { $('tileInfo').textContent = '–'; }
     const packs = Object.values(S.packs || {}).filter((p) => p.done), packMB = packs.reduce((a, p) => a + (p.size || 0), 0);
-    $('packInfo').textContent = packs.length ? `${packs.length} offline map pack${packs.length === 1 ? '' : 's'} (${fmtMB(packMB)}): ${packs.map((p) => p.name).join(', ')}.` : 'No offline map pack on this phone.';
+    $('packInfo').textContent = packs.length ? `${packs.length} offline map pack${packs.length === 1 ? '' : 's'} (${fmtMB(packMB)}): ${packs.map((p) => p.name).join(', ')}.` : `No offline map pack on this ${DEV}.`;
     const P = S.perf;
     $('perfInfo').hidden = !P;
     if (P) $('perfInfo').textContent = `Last photo (${fmtTime(P.at)}): camera ${((P.capture || 0) / 1000).toFixed(1)} s${P.px ? ` (${P.px})` : ''} · check ${((P.check || 0) / 1000).toFixed(1)} s · prepare ${P.prepare != null ? (P.prepare / 1000).toFixed(1) + ' s' : '–'} · save ${((P.save || 0) / 1000).toFixed(1)} s`;
@@ -21670,7 +22184,7 @@
       try {
         const est = await navigator.storage.estimate();
         const per = navigator.storage.persisted ? await navigator.storage.persisted() : false;
-        $('storeInfo').textContent = `${n} record${n === 1 ? '' : 's'} in ${np} project${np === 1 ? '' : 's'}. Using ${fmtMB(est.usage || 0)}; this phone currently lets G-eSAA use up to about ${fmtMB(est.quota || 0)}. ${per ? 'Protected from automatic cleanup.' : 'Not yet protected from automatic cleanup.'}`;
+        $('storeInfo').textContent = `${n} record${n === 1 ? '' : 's'} in ${np} project${np === 1 ? '' : 's'}. Using ${fmtMB(est.usage || 0)}; this ${DEV} currently lets G-eSAA use up to about ${fmtMB(est.quota || 0)}. ${per ? 'Protected from automatic cleanup.' : 'Not yet protected from automatic cleanup.'}`;
         $('storeSub').textContent = `${n} record${n === 1 ? '' : 's'} · ${fmtMB(est.usage || 0)} used of about ${fmtMB(est.quota || 0)}`;
       } catch (e) { $('storeSub').textContent = `${n} record${n === 1 ? '' : 's'} in ${np} project${np === 1 ? '' : 's'}`; }
     } else $('storeSub').textContent = `${n} record${n === 1 ? '' : 's'} in ${np} project${np === 1 ? '' : 's'}`;
@@ -21737,7 +22251,7 @@
     [...$('tutAud').children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.aud === tutAudSel)));
     $('tutWho').textContent = words || noWord ? '' : adm ? `You are a user of the admin company${pol().owner ? ` (${pol().owner})` : ''}: the user guide and the admin guide.` : 'How to use G-eSAA. Tap a topic; “Show me” opens the screen and points at the button.';
     const all = tutTopics(), L = $('tutList'); L.innerHTML = '';
-    if (!all.length) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'The tutorial is not loaded on this phone: open G-eSAA once with internet.'; L.appendChild(p); return; }
+    if (!all.length) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = `The tutorial is not loaded on this ${DEV}: open G-eSAA once with internet.`; L.appendChild(p); return; }
     const byId = new Map(all.map((t) => [t.id, t])), at = new Map();
     let list = noWord ? [] : all.filter((t) => t.aud === tutAudSel);
     if (words) list = TUT.search(q, { admin: adm }).filter((r) => byId.has(r.id)).map((r) => { at.set(r.id, r.step); return byId.get(r.id); });
@@ -21915,6 +22429,7 @@
     return null;
   }
   function tutEnd() {
+    try { if (window.GeGlobe && window.GeGlobe.stepsEnd) window.GeGlobe.stepsEnd(); } catch (e) { /* ((beta 7.67) the view it began in; the Globe never stops the app */ }
     clearInterval(tutTimer); tutTimer = 0; tutTour = null;
     ['tutSpot', 'tutTip'].forEach((id) => { const e = document.getElementById(id); if (e) e.remove(); });
     document.removeEventListener('click', tutTapped, true);
@@ -22037,7 +22552,7 @@
     const role = typeof tmRole === 'function' ? tmRole() : '', co = allProjects().filter((x) => { const T = typeof tmTeam === 'function' ? tmTeam(x) : null; return T && T.role === 'fp' && pmeta(x).phSet && !pmeta(x).phSet.free; });
     $('setPhBy').closest('label').hidden = role !== 'Coordinator'; // (only the coordinator chooses: on his partners' phones his setting is locked for his projects)
     $('phByInfo').textContent = role === 'Coordinator' ? (S.phBy === 'phone' ? 'Each field partner’s phone uses its own setting, also on the projects you send.' : 'Your setting goes with the projects you send: your field partners’ phones use it for them, locked there.')
-      : co.length ? `${co.length === 1 ? `“${co[0]}” uses` : `${co.length} projects use`} the setting of the coordinator who sent ${co.length === 1 ? 'it' : 'them'} (${phSetOf(co[0]).n} photos per pin). This phone’s setting is for your other projects.` : 'This phone’s setting is used for every project.';
+      : co.length ? `${co.length === 1 ? `“${co[0]}” uses` : `${co.length} projects use`} the setting of the coordinator who sent ${co.length === 1 ? 'it' : 'them'} (${phSetOf(co[0]).n} photos per pin). This ${DEV}’s setting is for your other projects.` : `This ${DEV}’s setting is used for every project.`;
     $('setPhDocs').innerHTML = PH_DOCS.map(([k, t]) => `<div class="phd"><b>${C.xmlEsc(t)}</b>${k === 'dxf' ? '<span class="lockd">🔒 Main only</span>' : `<span class="seg2" role="group" aria-label="${C.xmlEsc(t)}">${['all', 'main'].map((v) => `<button type="button" data-k="${k}" data-v="${v}" aria-pressed="${(((S.phDocs || {})[k]) || PH_DOC_DEF[k]) === v}">${v === 'all' ? 'All' : 'Main'}</button>`).join('')}</span>`}</div>`).join('');
   }
   $('setPhN').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; S.phN = +b.dataset.v; persist(); renderPhSet(); LOG.info('settings.phN', { n: S.phN }); });
@@ -22059,7 +22574,7 @@
     $('setMyTypes').value = typeLines(S.myTypes); renderTypeInfo();
     $('setReadId').checked = S.readId !== false; $('setReadIdAcc').checked = S.readIdAcc === true; $('setSaveCheck').checked = S.saveCheck !== false; $('setIdAuto').checked = S.idAuto !== false; $('setOrient').value = S.idOrient === 'v' ? 'v' : 'h'; $('setHand').value = handOf();
     $('setQuality').value = effectiveQuality(); $('setQuality').disabled = !!S.team;
-    $('qualityNote').textContent = S.team ? `Set by the admin in the company list “${S.team.name}” — the same on every phone.` : 'Until this phone takes a company list, you can choose this yourself.';
+    $('qualityNote').textContent = S.team ? `Set by the admin in the company list “${S.team.name}” — the same on every phone.` : `Until this ${DEV} takes a company list, you can choose this yourself.`;
     openSheet('setCamera');
   });
   $('setReadId').addEventListener('change', () => { S.readId = $('setReadId').checked; persist(); });
@@ -22342,7 +22857,7 @@
   }
   function renderCoSelect(sel) {
     const cos = teamCos(), box = $('pfCompany'), lock = lockedCo();
-    if (!cos.length) { box.innerHTML = '<option value="">No company list on this phone yet</option>'; box.disabled = true; }
+    if (!cos.length) { box.innerHTML = `<option value="">No company list on this ${DEV} yet</option>`; box.disabled = true; }
     else if (lock) { box.innerHTML = `<option selected>${C.xmlEsc(lock)}</option>`; box.disabled = true; }
     else {
       box.disabled = false;
@@ -22397,7 +22912,7 @@
     if (st === 2) $('pfKeyBox').hidden = true; // (the invite is here: ✓ says so)
     $('pfCoBox').classList.toggle('pf-lock', st === 2 && (!!co || (keyOffered() && !keyMode()))); // (no real choice: the line above names the company)
     if (profileFirst) $('profIntro').textContent = st === 1 ? 'Join your company with the invite from your admin or a coworker: its QR code or its link.'
-      : 'Before the first photo, enter your details. They are recorded on every photo and report, and stay on this phone.';
+      : `Before the first photo, enter your details. They are recorded on every photo and report, and stay on this ${DEV}.`;
   }
   /** (beta 7.24, team setup) Your details with a Coordinator link: the joiner chooses Coordinator or Field partner (the owner: "a link from
       coordinator can select either coordinator or field partner while link for field partner only automatically select field partner");
@@ -22423,7 +22938,7 @@
     $('profBack').hidden = profileFirst;
     $('profTitle').textContent = profileFirst ? 'Welcome to G-eSAA' : 'Your details';
     $('profIntro').textContent = profileFirst
-      ? 'Before the first photo, enter your details. They are recorded on every photo and report, and stay on this phone.'
+      ? `Before the first photo, enter your details. They are recorded on every photo and report, and stay on this ${DEV}.`
       : 'Recorded on every photo, pole and punchlist item from now on. Records already saved keep the name they were saved with.';
     $('pfErr').hidden = true;
     pfStepShow();
@@ -22575,7 +23090,7 @@
       const co = S.user.company, r = isAdmin() ? await sheetInvite([co]) : { noKey: true, why: 'not an admin phone' }; // (the admin phone, which reads with the Admin key): an invite the sheet keeps (v2.42.4: an admin's only)
       LOG.info('invite.coworker.sheet', { code: !!r.code });
       if (!r.code) {
-        await ask('No invite made', `Your organisation’s online sheet uses company keys: a coworker needs one to join, and this phone has none to pass on. ${r.noKey ? 'On the admin phone, enter the sheet’s Admin key once (Admin settings › Setup → Online Google Sheet → Admin key) and try again; or ask your admin for an invite (Settings → Invite admin staff or Invite a vendor).' : `The online sheet did not make the invite: ${r.why}.`}`, [{ label: 'OK', value: true, primary: true }]);
+        await ask('No invite made', `Your organisation’s online sheet uses company keys: a coworker needs one to join, and this ${DEV} has none to pass on. ${r.noKey ? 'On the admin phone, enter the sheet’s Admin key once (Admin settings › Setup → Online Google Sheet → Admin key) and try again; or ask your admin for an invite (Settings → Invite admin staff or Invite a vendor).' : `The online sheet did not make the invite: ${r.why}.`}`, [{ label: 'OK', value: true, primary: true }]);
         return;
       }
       await showTeamQr(undefined, [co], r.code, '', null, r.inv); return;
@@ -22593,7 +23108,7 @@
       : `A coworker scans this with the phone's camera (or you send the link), then enters their name, mobile and email. The invite names ${co}: they do not choose the company.`, link);
   }, 'No invite'));
   $('resetUser').addEventListener('click', async () => {
-    const ok = await ask('Reset the user of this phone?', 'Your name, mobile, email, company and company key are removed from this phone, and the welcome screen asks for them again. Projects and photos stay on the phone, with the names they were recorded with.',
+    const ok = await ask(`Reset the user of this ${DEV}?`, `Your name, mobile, email, company and company key are removed from this ${DEV}, and the welcome screen asks for them again. Projects and photos stay on the ${DEV}, with the names they were recorded with.`,
       [{ label: 'Cancel', value: false }, { label: 'Reset user', value: true, primary: true }]);
     if (!ok) return;
     LOG.info('user.reset', { keyed: keyMode() });
@@ -22623,15 +23138,15 @@
       link = `${base}#${list ? `${list}&` : ''}mv=${mv}`;
     }
     qrLink = link; qrAlt = null;
-    await showQr('Move to another phone', `${/#m=/.test(link) ? 'This link works for 6 hours, and for 10 minutes after it is first opened; the new phone needs internet. ' : ''}On the new phone, open G-eSAA and tap Scan QR code on its first screen (already set up: Settings → Update the company list → Scan QR), then point it at this code. G-eSAA reads it with its own camera; “From a picture” reads a screenshot of it. Or send yourself the link and open it there. Your company list and details (name, mobile, email, company) are filled in for a check: tap Save. Projects and photos: Export → Backup on this phone, then on the new phone Projects → Open shared projects. Admins enter the admin PIN again. The link carries your details: send it only to yourself.`, link);
+    await showQr(`Move to another ${DEVO}`, `${/#m=/.test(link) ? 'This link works for 6 hours, and for 10 minutes after it is first opened; the new phone needs internet. ' : ''}On the new phone, open G-eSAA and tap Scan QR code on its first screen (already set up: Settings → Update the company list → Scan QR), then point it at this code. G-eSAA reads it with its own camera; “From a picture” reads a screenshot of it. Or send yourself the link and open it there. Your company list and details (name, mobile, email, company) are filled in for a check: tap Save. Projects and photos: Export → Backup on this ${DEV}, then on the new phone Projects → Open shared projects. Admins enter the admin PIN again. The link carries your details: send it only to yourself.`, link);
     $('qrLinkBtn').textContent = 'Send the link to myself';
   }, 'Not ready'));
   async function applyMove(code) {
     let o = null;
     try { o = JSON.parse(new TextDecoder().decode(b64u.dec(code))); } catch (e) { o = null; }
-    if (!o || !o.n || !o.e) { toast('That move link is damaged. Make a new one on the old phone (Settings → Move to another phone).', 5500); return false; }
+    if (!o || !o.n || !o.e) { toast(`That move link is damaged. Make a new one on the old phone (Settings → Move to another ${DEVO}).`, 5500); return false; }
     if (S.user && S.user.email && S.user.email !== String(o.e).toLowerCase()) {
-      const ok = await ask('Use these details on this phone?', `This phone is set up for ${S.user.name}. Replace with ${o.n}? Projects and photos stay on the phone.`, [{ label: 'Cancel', value: false }, { label: 'Replace', value: true, primary: true }]);
+      const ok = await ask(`Use these details on this ${DEV}?`, `This ${DEV} is set up for ${S.user.name}. Replace with ${o.n}? Projects and photos stay on the ${DEV}.`, [{ label: 'Cancel', value: false }, { label: 'Replace', value: true, primary: true }]);
       if (!ok) return false;
       if (keyMode() && normCo(String(o.c || '')) !== normCo(S.keyCompany)) { S.companyKey = ''; S.keyCompany = ''; S.cloud = null; S.adminKey = null; persist(); } // v2.42.4: the phone's key was another company's (kept, it stamped the new user's records with it)
     }
@@ -22713,7 +23228,7 @@
   }
   /** Does a decrypted key belong to this public key (raw P-256, base64url)? A wrong copy then counts as a wrong PIN. */
   const jwkIsKey = (jwk, pub) => { try { const r = b64u.dec(pub); return !!jwk && r.length === 65 && b64u.enc(r.slice(1, 33)) === jwk.x && b64u.enc(r.slice(33, 65)) === jwk.y; } catch (e) { return false; } };
-  const NO_KE = () => `This phone does not have the admin key of \u201c${(S.team && S.team.name) || 'the list'}\u201d: since v2.42.5 it is no longer in the join links. Ask your admin for an invite for admin staff (Settings \u2192 Invite admin staff, or Share list with only your admin company ticked), or a coworker of the admin company for theirs (Settings \u2192 Invite a coworker).`;
+  const NO_KE = () => `This ${DEV} does not have the admin key of \u201c${(S.team && S.team.name) || 'the list'}\u201d: since v2.42.5 it is no longer in the join links. Ask your admin for an invite for admin staff (Settings \u2192 Invite admin staff, or Share list with only your admin company ticked), or a coworker of the admin company for theirs (Settings \u2192 Invite a coworker).`;
   /** v2.42.5: the list's admin key with the PIN: null for a wrong PIN; throws when this phone has no encrypted copy. */
   async function unlockListKey(pin) {
     const ke = listKeyEnc(); if (!ke) throw new Error(NO_KE());
@@ -22831,7 +23346,7 @@
     }
     if (!key) {
       LOG.warn('seal.nokey', { org: head.orgName || '', mine: (S.team && S.team.name) || '' });
-      throw new Error(S.team && head.org === S.team.id ? 'This KMZ is locked with a KMZ password this phone does not have (or its data was changed): update the company list (Settings → Update list, or Sync), then open it again.'
+      throw new Error(S.team && head.org === S.team.id ? `This KMZ is locked with a KMZ password this ${DEV} does not have (or its data was changed): update the company list (Settings → Update list, or Sync), then open it again.`
         : `This KMZ is locked by “${head.orgName || 'another organisation'}”. Only phones with that organisation's company list can open it.`);
     }
     const ivs = (man && man.files) || {}, files = new Set(Object.keys(ivs));
@@ -22907,10 +23422,10 @@
     const signer = obj.k === -1 ? (body.key ? { n: 'admin company', k: body.key } : null) : obj.k === -2 ? (body.prevKey ? { n: 'admin company', k: body.prevKey } : null) : Number.isInteger(obj.k) ? body.admins[obj.k] : null;
     if (!signer || !(await verifyText(obj.b, obj.s, signer.k))) throw new Error('Not accepted: this company list is damaged or was changed after it was signed');
     const seen = (S.teamSeen = S.teamSeen || {})[body.id] || 0;
-    if (body.rev < seen) throw new Error(`Not accepted: this is version ${body.rev} of “${body.name}”, older than version ${seen} this phone already had`);
+    if (body.rev < seen) throw new Error(`Not accepted: this is version ${body.rev} of “${body.name}”, older than version ${seen} this ${DEV} already had`);
     const cur = S.team;
     if (cur && cur.id === body.id) {
-      if (body.rev <= cur.rev) return { same: true, msg: `This phone already has the latest list (version ${cur.rev})` };
+      if (body.rev <= cur.rev) return { same: true, msg: `This ${DEV} already has the latest list (version ${cur.rev})` };
       const trusted = [cur.key, ...(cur.admins || []).map((a) => a.k)].filter(Boolean);
       if (!trusted.includes(signer.k)) throw new Error(`Not accepted: this update of “${cur.name}” was not made with its admin PIN${signer.n !== 'admin company' ? ` (signed by ${signer.n})` : ''}`);
     } else {
@@ -22964,7 +23479,7 @@
     const t = S.team;
     const own = t && t.pol && t.pol.owner;
     $('teamInfo').textContent = t ? `“${t.name}” v${t.rev} · ${isAdmin() ? `${teamCos().length} compan${teamCos().length === 1 ? 'y' : 'ies'} · ` : ''}${own ? `admin company ${own}` : t.key ? 'no admin company' : `admin${t.admins.length === 1 ? '' : 's'}: ${t.admins.map((a) => a.n).join(', ')}`}${isAdmin() ? ' · you are an admin' : isInspector() && own ? ' · your company' : ' · contractor user'}`
-      : ORG ? `Not joined yet. Open the join link from your ${ORG.name} admin.` : 'No company list on this phone yet. Open the join link from your admin.';
+      : ORG ? `Not joined yet. Open the join link from your ${ORG.name} admin.` : `No company list on this ${DEV} yet. Open the join link from your admin.`;
     // v2.15: the list's details and its sharing are for the admin company; others see its name and keep it up to date
     const listAdmin = !t || isAdmin() || canManage();
     // v2.42: on the admin phone with an online sheet: Invite a vendor (the vendor companies only, the key from the sheet) and Invite admin
@@ -22978,7 +23493,7 @@
     $('teamMini').hidden = true; if (t && !listAdmin) $('teamMini').textContent = `Company list “${t.name}” version ${t.rev}${t.src ? ' · updates from the online sheet' : ''}.`; // (beta 7.59: the Your company card says it)
     $('adminLock').textContent = isAdmin() ? 'ADMIN' : canManage() ? 'PIN' : t ? 'VIEW' : 'SET UP';
     const foreign = !!(ORG && t && t.id !== ORG.id); // e.g. a list made on this phone before the app was tied to the organisation
-    if (foreign) $('teamInfo').textContent = `This phone has another list (“${t.name}”). Open the join link from your ${ORG.name} admin to switch.`;
+    if (foreign) $('teamInfo').textContent = `This ${DEV} has another list (“${t.name}”). Open the join link from your ${ORG.name} admin to switch.`;
     $('teamManage').hidden = !canManage() || foreign || !$('goAdmin').hidden; // (beta 7.59, admin) one way in: Admin settings (#goAdmin)
     $('teamCreate').hidden = !!t || !!ORG;
     $('teamSwitch').hidden = !t || !listAdmin;
@@ -23015,7 +23530,7 @@
   function coMoreSet(on) { $('coMoreBox').hidden = !on; $('coMore').setAttribute('aria-expanded', String(!!on)); $('coMore').textContent = on ? 'Less' : 'More'; }
   $('coMore').addEventListener('click', () => coMoreSet($('coMoreBox').hidden));
   async function scanTeamQr(sw) {
-    const t = await scanQr('Point the camera at the QR code: the company list on the admin’s phone, an invite, or your own “Move to another phone” code');
+    const t = await scanQr(`Point the camera at the QR code: the company list on the admin’s phone, an invite, or your own “Move to another ${DEVO}” code`);
     if (!t) return;
     await handleInvite(t, sw);
   }
@@ -23047,7 +23562,7 @@
       return applyMove(mv);
     }
     if ((jqo || got) && !hasList) { const ok = got ? await takeSheetList(got.url, got.list, got.fp, '', sw, !!ck) : await joinShort(jqo, sw, !!ck); if (!ok) undoInv(); else keKeep();
-      if (ok && gi && keyMode()) { undoInv(); toast(`This phone already belongs to ${S.keyCompany}. To join another company: Settings → Reset user.`, 6000); return true; } // v2.42.6 (as a key invite says)
+      if (ok && gi && keyMode()) { undoInv(); toast(`This ${DEV} already belongs to ${S.keyCompany}. To join another company: Settings → Reset user.`, 6000); return true; } // v2.42.6 (as a key invite says)
       if (!ok || !ck) { if (ok) await inviteDone(co); return ok; } } // v2.26: a short invite: the list from the sheet, then its key
     else {
       if (!hasList && !ck) { toast('That is not a G-eSAA invite or join link', 4000); return false; }
@@ -23057,7 +23572,7 @@
     }
     let key = ck; try { key = decodeURIComponent(ck); } catch (e) { /* as is */ }
     if (normKey(key).length < 8) { toast('That invite link is damaged. Ask for a new one.', 5000); return false; }
-    if (keyMode()) { if (normKey(key) !== normKey(S.companyKey)) toast(`This phone already belongs to ${S.keyCompany}. To join another company: Settings → Reset user.`, 6000); return true; }
+    if (keyMode()) { if (normKey(key) !== normKey(S.companyKey)) toast(`This ${DEV} already belongs to ${S.keyCompany}. To join another company: Settings → Reset user.`, 6000); return true; }
     keyIn = normKey(key);
     if ($('profile').hidden) openProfile(!profileOk());
     renderProfileMode();
@@ -23087,7 +23602,7 @@
   /** Welcome screen: join first; creating a new organisation only where this app is not tied to one. */
   function renderJoin() {
     $('pfCreateBox').hidden = !!ORG;
-    $('pfJoinText').textContent = 'Opening the invite link on this phone joins you with nothing to scan.'; // (B1, join first)
+    $('pfJoinText').textContent = `Opening the invite link on this ${DEV} joins you with nothing to scan.`; // (B1, join first)
   }
   renderJoin();
   $('pfCreateBox').addEventListener('toggle', () => { if (!profileFirst) return; pfOrg = $('pfCreateBox').open; pfStepShow(); }); // (B1) the one who sets up the organisation: the details first, as before
@@ -23121,7 +23636,7 @@
   /** v2.42: an invite kept by the online sheet (script v2.41+): the new phone gets its company's key from the sheet with the code. */
   async function sheetInvite(cos, role) { // ((beta 7.24, team setup) role: 'coord' or 'fp', a link for one company)
     if (!sheetUrl()) return { why: 'no online sheet' };
-    if (!S.onlineAdminKey) return { why: 'no Admin key on this phone (Admin settings › Setup → Online sheet)', noKey: true };
+    if (!S.onlineAdminKey) return { why: `no Admin key on this ${DEV} (Admin settings › Setup → Online sheet)`, noKey: true };
     if (!navigator.onLine) return { why: 'no internet' };
     try {
       const j = await cloudRequest({ url: sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'makeInvite', key: S.onlineAdminKey, cos, days: 14, by: (S.user && S.user.email) || '', ...(role ? { role } : {}) }) });
@@ -23177,7 +23692,7 @@
     if (!navigator.onLine) { toast('Connect to the internet: the online sheet keeps the invite', 4500); return; }
     let cos = P.cos, body;
     if (P.admin) {
-      if (!S.onlineAdminKey) { await ask('Admin key needed', 'The online sheet makes the invite with its Admin key. Enter it once on this phone: Admin settings › Setup → Online Google Sheet → Admin key, then Send to all phones.', [{ label: 'OK', value: true, primary: true }]); return; }
+      if (!S.onlineAdminKey) { await ask('Admin key needed', `The online sheet makes the invite with its Admin key. Enter it once on this ${DEV}: Admin settings › Setup → Online Google Sheet → Admin key, then Send to all phones.`, [{ label: 'OK', value: true, primary: true }]); return; }
       cos = P.kind === 'any' ? ['*'] : P.kind === 'staff' ? adminCos() : [P.kind.slice(3)];
       body = { action: 'makeInvite', key: S.onlineAdminKey, cos, days: P.days, by, byName };
     } else if (keyMode()) body = { action: 'makeInvite', ckey: S.companyKey, days: P.days, by, byName };
@@ -23188,7 +23703,7 @@
     LOG.info('invite.make', { admin: P.admin, kind: P.admin ? P.kind.split(':')[0] : 'own', days: P.days, ok: !!(j && j.ok) });
     if (!j || !j.ok || !/^[A-Za-z0-9]{8,24}$/.test(String(j.code || ''))) { await ask('No invite made', `The online sheet did not make the invite: ${invWhy(j)}.`, [{ label: 'OK', value: true, primary: true }]); return; }
     let link = await shortCodeLink(j.code);
-    if (!link) { await ask('No invite link', 'This phone’s company list is not the version the online sheet holds. Tap Sync now, then make the invite again.', [{ label: 'OK', value: true, primary: true }]); return; }
+    if (!link) { await ask('No invite link', `This ${DEV}’s company list is not the version the online sheet holds. Tap Sync now, then make the invite again.`, [{ label: 'OK', value: true, primary: true }]); return; }
     // only the admin staff invite carries the encrypted admin key (where the sheet does not hand it out: no company keys, or the company not marked ADMIN)
     if (P.admin && P.kind === 'staff' && (!(S.cloud && S.cloud.strict) || !cos.every((c) => ((S.cloud && S.cloud.admins) || []).some((a) => normCo(a) === normCo(c))))) link += keTail(cos);
     const co = cos[0] === '*' ? 'a vendor' : cos.join(', ') || (keyMode() ? S.keyCompany : '');
@@ -23272,7 +23787,7 @@
     let j = null;
     try { j = await cloudRequest({ url: sheetUrl(), key: (S.team && S.team.src && S.team.src.key) || '' }, null, { credits: true }); } catch (e) { j = { ok: false, error: e.message || String(e) }; }
     if (!j || !j.ok || !Array.isArray(j.users)) {
-      $('crInfo').textContent = j && j.ok ? 'The online sheet’s script is older than v2.42.7: update it to manage credits here (or edit its Credits tab).' : j && j.error === 'key' ? 'The online sheet refused this phone’s Admin key (Admin settings › Setup → Online Google Sheet → Admin key).' : `The online sheet did not answer${j && j.error ? ` (${j.error})` : ''}.`;
+      $('crInfo').textContent = j && j.ok ? 'The online sheet’s script is older than v2.42.7: update it to manage credits here (or edit its Credits tab).' : j && j.error === 'key' ? `The online sheet refused this ${DEV}’s Admin key (Admin settings › Setup → Online Google Sheet → Admin key).` : `The online sheet did not answer${j && j.error ? ` (${j.error})` : ''}.`;
       return;
     }
     crUsers = j.users.filter((u) => u && typeof u.email === 'string').slice(0, 3000).map((u) => ({ email: s100(u.email, 120).toLowerCase(), company: s100(u.company), credits: +u.credits || 0, used: +u.used || 0, bal: +u.bal || 0, unl: !!u.unl, until: /^\d{4}-\d{2}-\d{2}$/.test(String(u.until || '')) ? u.until : '', last: s100(u.last, 30) }));
@@ -23328,7 +23843,7 @@
     if (sheetV10()) { openInvite(true, 'any'); return; } // (beta 7.59, invites) Invite people, Any vendor chosen
     const V = vendorCos();
     if (!V.length) { toast('No vendor companies on the list yet: add them to the online sheet (Companies tab), then Sync', 5000); return; }
-    if (!S.onlineAdminKey) { await ask('Admin key needed', 'A vendor invite takes the company\u2019s key from the online sheet. Enter the sheet\u2019s Admin key once on this phone: Admin settings › Setup → Online Google Sheet → Admin key, then Send to all phones.', [{ label: 'OK', value: true, primary: true }]); return; }
+    if (!S.onlineAdminKey) { await ask('Admin key needed', `A vendor invite takes the company\u2019s key from the online sheet. Enter the sheet\u2019s Admin key once on this ${DEV}: Admin settings › Setup → Online Google Sheet → Admin key, then Send to all phones.`, [{ label: 'OK', value: true, primary: true }]); return; }
     const picked = await pickMany('Invite a vendor', 'Tick the vendor whose users you invite. Tick several, or let the user choose, and the new user picks their company the first time (it cannot be changed afterwards). The phone then gets that company\u2019s key from the online sheet by itself, and the user can invite coworkers. Admin staff: Invite admin staff.', V, 'Let the user choose their company (any vendor)');
     if (picked == null) return;
     // any vendor: the sheet (script v2.42) keeps it as '*', checked when the invite is used (a vendor added later can use it too); a
@@ -23404,7 +23919,7 @@
     qrMaking = true; $('qrTitle').textContent = title; $('qrText').textContent = '';
     $('qrImg').classList.remove('drawin'); $('qrImg').innerHTML = '<div class="qrmaking"><span class="mbxspin"></span><span>Making the QR code…</span></div>';
     $('qrLinkBtn').hidden = true; $('qrFull').hidden = true; $('qrMore').hidden = true;
-    $('qrState').hidden = false; $('qrState').className = 'qrstate'; $('qrState').textContent = navigator.onLine === false ? 'Making the code on this phone…' : 'Asking the online sheet for a code…';
+    $('qrState').hidden = false; $('qrState').className = 'qrstate'; $('qrState').textContent = navigator.onLine === false ? `Making the code on this ${DEV}…` : 'Asking the online sheet for a code…';
     openSheet('qrShow');
   }
   /** After the button's work: a QR screen opened for nothing (an error, a question instead) closes again. */
@@ -23438,7 +23953,7 @@
     return m && /^[A-Za-z0-9]{8,24}$/.test(String(code || '')) ? `${webBase()}#${kind || 'i'}=${m[1]}.${code}.${m[2]}` : '';
   }
   async function showTeamQr(note, co, code, why, anyOf, inv, role, mine) { // ((beta 7.24, team setup) role: a Coordinator (coord) or Field partner (fp) link; mine: a coordinator's own)
-    if (!S.team) { toast('No company list on this phone yet'); return; }
+    if (!S.team) { toast(`No company list on this ${DEV} yet`); return; }
     const cos = Array.isArray(co) ? co : co ? [co] : [];
     let iLink = code && inv ? await shortCodeLink(code) : ''; // v2.42.6: the sheet keeps the invite: the link names only its code
     // the admin company's staff get the encrypted admin key from the sheet with their company's key, where the sheet marks the company
@@ -23538,7 +24053,7 @@
   /** v2.42.5: the inspector's approval that completes a FAT: their approval QR scanned on this phone or, on an inspector's own
       phone, their own approval. [approval, how], or null when not given. */
   async function fatApproval() {
-    if (!S.team || !S.team.key) { await ask('The inspector approves the FAT', 'A FAT is completed with the inspector\u2019s on-site approval QR, which needs the company list on this phone: join it first (Settings).', [{ label: 'OK', value: true, primary: true }]); return null; }
+    if (!S.team || !S.team.key) { await ask('The inspector approves the FAT', `A FAT is completed with the inspector\u2019s on-site approval QR, which needs the company list on this ${DEV}: join it first (Settings).`, [{ label: 'OK', value: true, primary: true }]); return null; }
     if (!cryptoOk()) return null;
     const name = S.project;
     if (canShowAppr() && mayApprove(S.user.email, taskJob(name))) {
@@ -23587,7 +24102,7 @@
      Copy (and Open for a web address). */
   const qrKind = (t) => (String(t).startsWith(APPR_TAG) ? 'approval' : /[#&?](join|j|jq|i|m|mv|ck|ci)=|^PC[TA][01]:/.test(String(t)) ? 'team' : /^https?:\/\/\S+$/i.test(String(t)) ? 'web' : 'text');
   async function scanAny() {
-    const t = await scanQr('Point the camera at a G-eSAA QR code: an invite or a team link, the company list, Move to another phone, or the inspector\u2019s approval');
+    const t = await scanQr(`Point the camera at a G-eSAA QR code: an invite or a team link, the company list, Move to another ${DEVO}, or the inspector\u2019s approval`);
     if (!t) return;
     const s = String(t).trim(), kind = qrKind(s); LOG.info('qr.any', { kind });
     if (kind === 'team') { closeSheet(); await handleInvite(s, !!S.team); return; }
@@ -23598,7 +24113,7 @@
   }
   /** The inspector's approval QR scanned from Settings: recorded on a completed task (the one open, or picked among them). */
   async function scanApproval(text) {
-    if (!S.team || !S.team.key) { await ask('An inspector\u2019s approval', 'The on-site approval needs the company list on this phone: join it first (Settings).', [{ label: 'OK', value: true, primary: true }]); return; }
+    if (!S.team || !S.team.key) { await ask('An inspector\u2019s approval', `The on-site approval needs the company list on this ${DEV}: join it first (Settings).`, [{ label: 'OK', value: true, primary: true }]); return; }
     if (!cryptoOk()) return;
     const done = allProjects().filter((n) => pmeta(n).completedAt);
     if (!done.length) { await ask('An inspector\u2019s approval', 'The approval is recorded on a completed task: complete the task first (its completion report), then scan the code again.', [{ label: 'OK', value: true, primary: true }]); return; }
@@ -23613,7 +24128,7 @@
     const jobN = a.job === 'acc' ? JOB_NAME.acc : JOB_NAME[a.job] || a.job;
     return [`${a.n} \u00b7 ${jobN}${a.c ? ` \u00b7 ${a.c}` : ''}`, `Company ID no. ${a.i} \u00b7 mobile ${a.m || '\u2014'} \u00b7 ${a.e}`,
       `Scanned ${shortTime(a.at)}${a.gps ? ` at ${a.gps.lat.toFixed(6)}, ${a.gps.lon.toFixed(6)} (\u00b1${a.gps.acc} m)` : ' (no GPS fix)'} \u00b7 QR code made ${shortTime(a.qrAt)}`,
-      `${a.how === 'self' ? 'Approved on the inspector\u2019s own phone' : 'QR code signed with the admin key of the company list and checked on this phone'} \u00b7 verification ${a.code}`];
+      `${a.how === 'self' ? 'Approved on the inspector\u2019s own phone' : `QR code signed with the admin key of the company list and checked on this ${DEV}`} \u00b7 verification ${a.code}`];
   }
   function renderAppr(m) {
     const on = !!(S.project && m.completedAt && S.team && S.team.key);
@@ -24253,23 +24768,110 @@
   /** v2.42.19: the site details of a project with no site of the sheet: the sheet's columns (as its sites have them), else these. */
   const SF_DEFAULT = ['Project Name', 'Serial Number', 'PLA ID', 'Site name'];
   function sfBlank() { const t = ((S.cloud && S.cloud.tasks) || []).find((x) => Array.isArray(x.cols) && x.cols.length); return (t ? t.cols.map(([k]) => String(k).slice(0, 40)) : SF_DEFAULT).slice(0, 12).map((k) => [k, '']); }
-  /** v2.42.19: with the sheet's Site required on, a field that is filled cannot be changed (an empty one can be filled in); off, all can. */
+  /** v2.42.19: the site's details as boxes, each editable. (beta 7.66, B3) No field is locked any more, whatever the sheet or the company says
+      (siteReq is no longer read): a site of the online sheet is a shortcut, and its details can always be typed or corrected. */
   function renderFieldBox(box, F, onEdit, note, head) {
     box.innerHTML = ''; box.hidden = !F || !F.length; if (box.hidden) return;
     const h = document.createElement('b'); h.textContent = head || 'Site details · Project Data sheet'; box.appendChild(h);
-    const lock = siteReq(); let nLocked = 0;
     F.forEach(([k, v], i) => {
       const row = document.createElement('label'), t = document.createElement('span'), inp = document.createElement('input');
       row.className = 'sf'; t.textContent = k; inp.type = 'text'; inp.value = v || ''; inp.maxLength = 100; inp.setAttribute('aria-label', k); inp.dataset.i = String(i);
-      if (lock && String(v || '').trim()) { inp.readOnly = true; inp.classList.add('locked'); inp.title = 'Set by the online sheet (your admin requires its sites): it cannot be changed here'; nLocked++; }
-      else inp.addEventListener('input', () => onEdit(i, inp.value.replace(/\s+/g, ' ').trimStart().slice(0, 100)));
+      inp.addEventListener('input', () => onEdit(i, inp.value.replace(/\s+/g, ' ').trimStart().slice(0, 100)));
       row.append(t, inp); box.appendChild(row);
     });
-    const txt = lock && nLocked ? 'Your admin requires the sites of the online sheet: the filled fields are locked; fill in the empty ones. They go on the plan drawing (title blocks) and the reports of this project.' : note;
-    if (txt) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = txt; box.appendChild(p); }
+    if (note) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = note; box.appendChild(p); }
   }
   let npFields = null;
   let npFile = null, npFileKind = '', npSite = null, npAuto = '', npTried = false;
+  /* (beta 7.66, the New project form) Territory (npTerr: T1…T8), the project's details (a site of the sheet, npSite, or typed: npFields), the
+     folder they make (its name from the details, or typed after Change: npFolderOwn), then Task and Type. The task's name inside is the folder's
+     name and its code, made unique (GeProjFold.innerName). A name given outright in #npName (out of sight: the team code and the tests set it) is
+     the project's name as before 7.66, with the territory and the details optional. */
+  let npTerr = '', npFolderOwn = '', npFolderEditing = false, npSiteEdit = false;
+  const npUp = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  /** The project's details as the form has them: { proj, serial, pla, site } from its boxes (a site's own where a box is empty). */
+  function npDet() {
+    const F = npFields || [], t = npSite, g = (re) => npUp(sfGet(F, re));
+    return { proj: g(/project\s*name/i) || npUp(t && extraOf(t, 'Project Name')), serial: g(/serial/i) || npUp(t && extraOf(t, 'Serial Number')), pla: g(/pla\s*id/i) || npUp(t && t.site), site: g(/site\s*name|searchring|segment/i) || npUp(t && t.project) };
+  }
+  const npHasDet = () => !!npSite || (npFields || []).some(([, v]) => npUp(v));
+  const npOutright = () => $('npName').value.trim().slice(0, 100);
+  const npKindNow = () => { const k = $('npCat').value; return k === 'survey' ? $('npPurpose').value || '' : k || ''; };
+  const npAutoFolder = () => window.GeProjFold.folderName(npDet(), 100) || npUp(npSite && (siteName(npSite) || npSite.id)).slice(0, 100);
+  const npLocNow = () => { const d = npDet(); return joinParts([d.serial, d.pla, d.site]).slice(0, 120); };
+  /** A project's folder key (GeProjFold.keyOf: its details, else its sheet row, else its name). */
+  const projKeyOf = (n) => window.GeProjFold.keyOf(siteDetailsOf(n), pmeta(n).taskId, n);
+  const npKey = () => window.GeProjFold.keyOf(npDet(), npSite && npSite.id, npAutoFolder());
+  /** The projects already on this phone in the folder these details make. */
+  const npSame = () => { if (!npHasDet()) return []; const k = npKey(); return allProjects().filter((n) => projKeyOf(n) === k); };
+  /* (beta 7.67, the owner: "allow detecting if project are duplicate vs the current project folders") The projects in the list, one group per project
+     folder (its tasks, its details, its folder's id), and the ones these details look like (GeProjFold.lookAlikes): the same Serial Number, PLA ID or
+     Site name written another way, or the same folder name. */
+  function npGroups() {
+    const PF = window.GeProjFold, L = pfList(), M = S.meta || {}, G = new Map();
+    for (const n of allProjects()) {
+      const f = PF.path(L, PF.folderOf(L, M, n)).filter((x) => x.auto === 'proj').pop(), k = projKeyOf(n), id = f ? `f:${f.id}` : k, d = siteDetailsOf(n);
+      const g = G.get(id) || G.set(id, { fid: f ? f.id : '', name: f ? f.name : PF.folderName(d, 100) || n, key: f ? f.key : k, keys: [], tasks: [], d: { proj: '', serial: '', pla: '', site: '' } }).get(id);
+      g.tasks.push(n); if (!g.keys.includes(k)) g.keys.push(k); for (const x of Object.keys(g.d)) if (!g.d[x] && d[x]) g.d[x] = d[x];
+    }
+    return [...G.values()];
+  }
+  const npLike = () => (npHasDet() ? window.GeProjFold.lookAlikes(npDet(), npGroups(), npKey(), npFolder()) : []);
+  /** What a project that is there already holds, in words: "As-Plan, As-Built · Added 12 Dec 2026". */
+  const npHeld = (g) => [g.tasks.map((n) => pfTaskLabel(n, true)).join(', '), pfAddedText(g.tasks)].filter(Boolean).join(' · ');
+  const npSameTx = (x) => (x.same[0] === 'name' ? 'the same folder name' : `the same ${x.same.join(x.same.length > 2 ? ', ' : ' and ').replace(/, ([^,]*)$/, ' and $1')}`);
+  /** Open a project that is there already: its latest task (FAT, then Defects, PAT, As-Built, As-Plan), or the task given. */
+  const npOpenThere = (tasks) => guard(async () => { const PF = window.GeProjFold, have = tasks.slice().sort((a, b) => PF.ORDER.indexOf(PF.taskKind(pmeta(b))) - PF.ORDER.indexOf(PF.taskKind(pmeta(a))) || b.localeCompare(a))[0] || ''; if (!have) return; S.project = have; persist(); renderPoles(); await closeAll(); fitProject(); toast(`Now working on: ${projShown(have)}`); });
+  /** Add a task to a project that is there already, in place of a second one like it (the task chosen in the form comes along). */
+  const npAddThere = (g) => guard(async () => { const kind = npKindNow(); npReset(); await closeSheet(); atOpen(g.fid, { kind }); });
+  /** Create, with a project like it in the list: asked. Returns true to go on (made as the form says). */
+  async function npDupAsk(kind) {
+    const L = npLike(), ex = L.filter((x) => x.exact), PF = window.GeProjFold, lab = PF.TASK[kind][1];
+    if (ex.length) { // the same project: the new task goes in its folder; asked only when it has a task of that kind
+      const had = npSame().filter((n) => PF.taskKind(pmeta(n)) === kind); if (!had.length) return true;
+      const last = had.slice().sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))[0], next = PF.taskLabel(kind, npInner(kind).n);
+      const v = await ask(`This project already has ${/^[AF]/.test(lab) ? 'an' : 'a'} ${lab}`, `“${npFolder()}”\nIt holds: ${npHeld(ex[0].g)}`, [{ label: `Open ${pfTaskLabel(last, true)}`, value: 'open', primary: true }, { label: `Make ${next}`, value: 'go' }, { label: 'Cancel', value: '' }]);
+      LOG.info('project.new.dup', { exact: true, n: had.length, pick: v || 'cancel' }); if (v === 'open') npOpenThere([last]); return v === 'go';
+    }
+    if (!L.length) return true;
+    const x = L[0], more = L.length - 1;
+    const v = await ask('Is this project already in Projects?', `“${x.g.name}” has ${npSameTx(x)}.\nIt holds: ${npHeld(x.g)}${more ? `\n${more === 1 ? 'One more project looks' : `${more} more projects look`} like it too.` : ''}`,
+      [{ label: 'Open it', value: 'open', primary: true }, ...(x.g.fid ? [{ label: `Add ${lab} to it`, value: 'add' }] : []), { label: 'Make a new project', value: 'go' }, { label: 'Cancel', value: '' }]);
+    LOG.info('project.new.dup', { exact: false, n: L.length, pick: v || 'cancel' });
+    if (v === 'open') npOpenThere(x.g.tasks); else if (v === 'add') npAddThere(x.g); return v === 'go';
+  }
+  /** The projects that look like this one, under the folder line as the details are typed: each with Open it and Add a task…. */
+  function npDupRender() {
+    const box = $('npDup'), L = npLike().filter((x) => !x.exact); box.hidden = !L.length; box.innerHTML = ''; if (!L.length) return;
+    const h = document.createElement('b'); h.textContent = L.length === 1 ? 'A project like this is already in Projects' : `${L.length} projects like this are already in Projects`; box.append(h);
+    for (const x of L.slice(0, 3)) {
+      const r = document.createElement('div'), t = document.createElement('span'), nm = document.createElement('b'), s = document.createElement('small'), a = document.createElement('span'); r.className = 'npdr'; a.className = 'row';
+      nm.textContent = x.g.name; s.textContent = `Has ${npSameTx(x)}. ${npHeld(x.g)}`; t.append(nm, s);
+      const mk = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.textContent = label; b.setAttribute('aria-label', `${label}: ${x.g.name}`); b.addEventListener('click', fn); a.append(b); };
+      mk('Open it', () => npOpenThere(x.g.tasks)); if (x.g.fid) mk('Add a task…', () => npAddThere(x.g));
+      r.append(t, a); box.append(r);
+    }
+    if (L.length > 3) { const p = document.createElement('small'); p.textContent = `and ${L.length - 3} more`; box.append(p); }
+  }
+  /** The folder's name: typed after Change, else the one its tasks already have (an inner name read back), else the details. */
+  function npFolder() {
+    if (npUp(npFolderOwn)) return npUp(npFolderOwn).slice(0, 100);
+    const had = npSame().map((n) => { const o = window.GeProjFold.innerOf(n, window.GeProjFold.taskKind(pmeta(n))); return o && o.folder; }).find(Boolean);
+    return had || npAutoFolder();
+  }
+  /** The new task's name inside: { name, n } (B4.2). */
+  function npInner(kind) {
+    const PF = window.GeProjFold, nOf = npSame().filter((n) => PF.taskKind(pmeta(n)) === kind).length;
+    return PF.innerName(npFolder(), kind, nOf, (x) => allProjects().includes(x) || !!(S.meta && S.meta[x]), 100);
+  }
+  /** (beta 7.66, B4.3) The open project as the screen names it: "<site name> · <task>" for a task with an inner name, else its own name. */
+  function projShown(n) {
+    const PF = window.GeProjFold; if (!n || !PF) return n || '';
+    const kind = PF.taskKind(pmeta(n)), o = PF.innerOf(n, kind); if (!o) return n;
+    return `${siteDetailsOf(n).site || o.folder} · ${PF.taskLabel(kind, o.n)}`;
+  }
+  /** A territory's sites: a sheet row of that territory, or with none. */
+  const npTerrOk = (t) => { if (!npTerr) return true; const c = cellCodes(t.territory || extraOfT(t, 'Territory'), terrCode); return !c.length || c.includes(npTerr); };
   const npStageCat = () => ['Cleanup', 'FAT'].includes($('npCat').value);
   const npRow = () => npSite;
   /** Category and purpose follow each other within the user's part of the site; the rest of the form follows them. */
@@ -24287,25 +24889,53 @@
     const role = siteRole(npSite);
     $('npScope').hidden = role === 'all';
     $('npScope').textContent = role === 'plan' ? 'Your part of this site: the survey for the As-Plan.' : role === 'build' ? 'Your part of this site: As-Built, PAT, defect cleanup and FAT.' : '';
-    const k = cat.value, kind = npStageCat() ? 'stage' : 'ref', acc = !!k && k !== 'survey';
+    const k = cat.value, kind = npStageCat() ? 'stage' : 'ref', acc = !!k && k !== 'survey', out = !!npOutright();
+    $('npRest').hidden = !npHasDet() && !out; // ((beta 7.66, B1.1) Task and what follows: once the project has details (or a name is given outright)
+    $('npPurposeBox').hidden = k !== 'survey'; // (Type: a Survey's; PAT, Defects and FAT keep their one purpose, saved as before)
     $('npStartBox').hidden = k !== 'survey';
-    { const fp = $('npFromPlan'), L = k === 'survey' && pur.value === 'As-built' ? asbPlans() : [], was = fp.value; // ((beta 7.61, H) Start from this As-Plan
-      fp.innerHTML = '<option value="">No: start empty</option>'; L.forEach((n) => fp.add(new Option(n, n))); fp.value = L.includes(was) ? was : ''; $('npFromBox').hidden = !L.length; }
+    $('npPatEmpty').hidden = k !== 'PAT'; // ((B9) a PAT starts empty)
     if (npFile && npFileKind !== kind) { npFile = null; $('npKmzInput').value = ''; }
-    $('npKmzLbl').textContent = k === 'Cleanup' ? 'PAT KMZ' : k === 'FAT' ? 'PAT / CLEANUP KMZ' : 'KMZ REFERENCE';
-    $('npKmzBtn').textContent = npFile ? `📎 ${npFile.name}` : kind === 'stage' ? 'Choose KMZ…' : 'Choose KMZ… (optional)';
-    $('npKmzBtn').classList.toggle('primary', k === 'Cleanup' && !npFile);
-    $('npKmzClear').hidden = !npFile;
-    if (npSite) { const a = autoName(npSite, k); if (!$('npName').value.trim() || $('npName').value === npAuto) $('npName').value = a; npAuto = a; }
-    $('npName').placeholder = kind === 'stage' && npFile ? 'Optional: taken from the KMZ' : 'Type a name';
+    { const fp = $('npFromPlan'), L = k === 'survey' && pur.value === 'As-built' ? npFromPlans() : [], was = fp.value, stage = kind === 'stage', file = !!(stage && npFile); // ((beta 7.61, H) From As-Plan; ((beta 7.66) Defects and FAT: from a file you were sent)
+      fp.innerHTML = '<option value="">No: start empty</option>'; L.forEach((n) => fp.add(new Option(npTaskName(n), n))); fp.value = L.includes(was) ? was : '';
+      $('npFromBox').hidden = !L.length && !stage; fp.hidden = !L.length; $('npFromHint').hidden = !L.length;
+      $('npFromT').innerHTML = k === 'Cleanup' ? 'From PAT <span class="req" aria-hidden="true">*</span>' : k === 'FAT' ? 'From Defects <small>optional</small>' : 'From As-Plan <small>optional</small>';
+      $('npFromFile').hidden = !stage || file; $('npFromFileRow').hidden = !file; $('npFromFileName').textContent = file ? `📎 ${npFile.name}` : '';
+      $('npFromFile').textContent = 'Or a file you were sent…'; }
+    const ref = !k || k === 'survey' || k === 'PAT', refFile = kind === 'ref' && npFile; // ((beta 7.66) Reference map: Survey and PAT
+    $('npKmzBox').hidden = !ref;
+    $('npKmzBtn').textContent = refFile ? `📎 ${npFile.name}` : 'Choose a KMZ…';
+    $('npKmzBtn').classList.remove('primary'); $('npKmzClear').hidden = !refFile;
     $('npVendor').value = vendorFor(npSite, pur.value);
-    $('npAcc').hidden = !acc;
-    ['npLocNeed', 'npVendorNeed', 'npRepNeed'].forEach((id) => { $(id).hidden = k !== 'PAT'; }); // (B6) what completeGaps asks of a PAT, at completion
-    npPickers(); npMark();
+    $('npLoc').value = npLocNow(); // ((beta 7.66, B1.3) Location: Serial Number_PLA ID_Site name, from the project's details (still editable in Project details)
+    $('npAcc').hidden = !acc; $('npRepLine').hidden = !acc;
+    ['npLocNeed', 'npVendorNeed', 'npRepNeed'].forEach((id) => { $(id).hidden = !(k === 'PAT' && !$(id.replace(/Need$/, '')).value.trim()); }); // (B6) what completeGaps asks of a PAT, at completion: said under it when empty
+    npFolderRender(); npTerrRender(); npPickers(); npMark();
   }
+  /** (beta 7.66, B4) The folder line: the folder these details make, "New folder in T3, with As-Built inside" or "Already in Projects: …", Change. */
+  function npFolderRender() {
+    const det = npHasDet(); $('npNameBox').hidden = !det && !(npTried && npMissing().some((x) => x[0] === 'npNameBox'));
+    const same = det ? npSame() : [], kind = npKindNow(), what = kind ? window.GeProjFold.TASK[kind][1] : 'the task', f = det ? npFolder() : '';
+    { const fn = $('npFolderName'); fn.textContent = ''; (f || '—').split('_').forEach((part, i, a) => { fn.append(part + (i < a.length - 1 ? '_' : '')); if (i < a.length - 1) fn.append(document.createElement('wbr')); }); } $('npFolderLine').title = f; // breaks after each _ on a phone
+    $('npFolderLine').hidden = npFolderEditing; $('npFolderEdit').hidden = !npFolderEditing; $('npFolderAuto').hidden = !npFolderEditing;
+    const again = kind && same.some((n) => window.GeProjFold.taskKind(pmeta(n)) === kind); // ((beta 7.67) it has a task of that kind: said, and asked at Create
+    $('npFolderHint').textContent = !det ? '' : again ? `Already in Projects, and it has ${/^[AF]/.test(what) ? 'an' : 'a'} ${what}: this would be ${window.GeProjFold.taskLabel(kind, npInner(kind).n)} in the same folder.` : same.length ? `Already in Projects: ${what} goes inside this folder.` : `New folder in ${npTerr || 'Projects'}, with ${what} inside.`;
+    $('npSiteOpen').hidden = !same.length; npDupRender();
+  }
+  /** (beta 7.66, B2) Territory: eight chips; filled in when the user has one territory in Settings. */
+  function npTerrRender() {
+    const box = $('npTerrChips');
+    if (!box.children.length) TERRS.forEach((t) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.dataset.t = t; b.textContent = t; box.appendChild(b); });
+    box.querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.t === npTerr)));
+  }
+  /** The As-Plans an As-Built of this project can start from: those of its folder; none there (or no details): every As-Plan on the phone. */
+  function npFromPlans() { const L = asbPlans(), same = new Set(npSame()), mine = L.filter((n) => same.has(n)); return mine.length ? mine : L; }
+  /** A task in a list: its folder's task label for an inner name ("As-Plan · <folder>"), else its own name. */
+  function npTaskName(n) { const PF = window.GeProjFold, kind = PF.taskKind(pmeta(n)), o = PF.innerOf(n, kind); return o ? `${PF.taskLabel(kind, o.n)} · ${o.folder}` : n; }
   /** (B6, new project) the four cards and the purpose chips follow #npCat and #npPurpose, which stay (out of sight) as what is read,
       and what the team code (a field partner's Survey) and the tests set. */
-  const NP_CARD = { survey: 'Survey', PAT: 'PAT', Cleanup: 'Defect cleanup', FAT: 'FAT' };
+  const NP_CARD = { survey: 'Survey', PAT: 'PAT', Cleanup: 'Defects', FAT: 'FAT' }; // ((beta 7.66) Task tiles: one word each)
+  const NP_TYPE = { 'As-plan': ['As-Plan', '<path d="M4 18 9 6l6 9 5-6"/><circle cx="4" cy="18" r="1.4"/><circle cx="20" cy="9" r="1.4"/>'], 'As-built': ['As-Built', '<path d="M4 18 9 6l6 9 5-6"/><path d="m14 20 2 2 4-4"/>'],
+    Audit: ['Audit', '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>'], 'CEF-plan': ['CEF-Plan', '<circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/><path d="M9.5 7H14a3 3 0 0 1 3 3v4.5"/>'] };
   function npPickers() {
     const cat = $('npCat'), pur = $('npPurpose');
     $('npCatCards').querySelectorAll('.catcard').forEach((b) => {
@@ -24315,17 +24945,19 @@
     });
     const box = $('npPurposeChips'), opts = [...pur.options].filter((o) => o.value); box.innerHTML = '';
     if (!opts.length) { const h = document.createElement('span'); h.className = 'hint'; h.textContent = 'Choose the task category first.'; box.appendChild(h); return; }
-    opts.forEach((o) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.dataset.p = o.value; b.textContent = o.textContent; b.disabled = pur.disabled; b.setAttribute('aria-pressed', String(pur.value === o.value)); box.appendChild(b); });
+    opts.forEach((o) => { const b = document.createElement('button'), T = NP_TYPE[o.value]; b.type = 'button'; b.className = 'chip'; b.dataset.p = o.value; b.disabled = pur.disabled; b.setAttribute('aria-pressed', String(pur.value === o.value));
+      if (T) { b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${T[1]}</svg><span></span>`; b.lastChild.textContent = T[0] + (/🔒$/.test(o.textContent) ? ' 🔒' : ''); b.title = o.textContent; } else b.textContent = o.textContent; // ((beta 7.66) Type: an icon and a short word
+      box.appendChild(b); });
   }
   function npSetSel(id, v) { const el = $(id); if (el.value === v) return; el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }
   $('npCatCards').addEventListener('click', (e) => { const b = e.target.closest('.catcard'); if (b && !b.disabled) npSetSel('npCat', b.dataset.cat); });
   $('npPurposeChips').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b && !b.disabled) npSetSel('npPurpose', b.dataset.p); });
   function renderSites() {
-    const src = S.team && S.team.src, rows = src ? visibleTasks() : [];
+    const src = S.team && S.team.src, all = src ? visibleTasks() : [], rows = all.filter(npTerrOk); // ((beta 7.66, B2.2) the sites of the territory chosen
     $('npSiteBox').hidden = !src;
-    if (npSite && !rows.some((t) => t.id === npSite.id)) npSite = null;
-    const req = siteReq(); // v2.41: the admin requires a site of the sheet (Survey and PAT); v2.42.18: set in the sheet
-    $('npSiteLbl').textContent = npSite ? siteLabel(npSite) : rows.length ? (req ? 'Choose a site… (required by your admin)' : 'Choose a site…') : src && !areaSet() ? `No site for you: tick your Region and Territory (Settings \u2192 your name)${req ? '' : ', or type a name below'}` : req ? 'No site listed for you: ask your admin (a site from the online sheet is required)' : 'No site listed for you: type a name below'; // v2.27
+    if (npSite && !all.some((t) => t.id === npSite.id)) npSite = null;
+    // ((beta 7.66, B3) a site of the sheet is a shortcut, never required: siteReq is no longer read
+    $('npSiteLbl').textContent = npSite ? siteLabel(npSite) : rows.length ? 'From the online sheet (optional)' : src && !areaSet() ? 'No site for you: tick your Region and Territory (Settings \u2192 your name), or type the details below' : `No site listed${npTerr && all.length ? ` in ${npTerr}` : ' for you'}: type the details below`; // v2.27
     $('npSitesBtn').disabled = !!src && !rows.length && !!(S.cloud && S.cloud.src === src.url);
     if (!$('npSites').hidden) showSites(true);
     npSync(); renderSiteRow();
@@ -24333,14 +24965,14 @@
   function showSites(on) {
     const box = $('npSites'), src = S.team && S.team.src;
     if (!on || !src) { box.hidden = true; return; }
-    const rows = visibleTasks(), read = !!(S.cloud && S.cloud.src === src.url), q = $('npSiteQ').value.trim().toLowerCase();
+    const rows = visibleTasks().filter(npTerrOk), read = !!(S.cloud && S.cloud.src === src.url), q = $('npSiteQ').value.trim().toLowerCase(); // ((beta 7.66, B2.2) the territory's
     const list = (q ? rows.filter((t) => [siteLabel(t), t.id, t.contractor].some((x) => x && String(x).toLowerCase().includes(q))) : rows).slice(0, 60);
     const L = $('npSiteList'); L.innerHTML = '';
     for (const t of list) {
       const b = document.createElement('button'); b.type = 'button';
       const n = document.createElement('b'); n.textContent = siteLabel(t); b.append(n);
       const role = siteRole(t);
-      const sub = [rowCat(t) && STAGE_LABEL[rowCat(t)], t.status && t.status !== 'Active' ? t.status : '', vendorsOf(t).join(', '), role === 'plan' ? 'your part: As-Plan survey' : role === 'build' ? 'your part: construction' : '', taskProject(t.id) && 'on this phone'].filter(Boolean).join(' · ');
+      const sub = [rowCat(t) && STAGE_LABEL[rowCat(t)], t.status && t.status !== 'Active' ? t.status : '', vendorsOf(t).join(', '), role === 'plan' ? 'your part: As-Plan survey' : role === 'build' ? 'your part: construction' : '', taskProject(t.id) && `on this ${DEV}`].filter(Boolean).join(' · ');
       if (sub) { const s = document.createElement('span'); s.textContent = sub; b.append(s); }
       b.addEventListener('click', () => pickSite(t));
       L.appendChild(b);
@@ -24348,7 +24980,7 @@
     const foot = document.createElement('div'); foot.className = 'foot';
     const info = document.createElement('span');
     const area = [...myRegions(), ...myTerrs()].join(', '), hid = area ? visibleTasks(true).length - rows.length : 0; // v2.25
-    info.textContent = (!read ? (cloudErr ? `Sheet not read (${cloudErr})` : navigator.onLine ? 'Reading the online sheet…' : 'Offline: type a name below') : !areaSet() ? 'No site for you: tick your Region and Territory (Settings \u2192 your name), or type a name below' : !rows.length ? 'No site listed for you: type a name below' : q && !list.length ? 'No match' : `${list.length < rows.length ? `${list.length} of ` : ''}${rows.length} from the online sheet`)
+    info.textContent = (!read ? (cloudErr ? `Sheet not read (${cloudErr})` : navigator.onLine ? 'Reading the online sheet…' : 'Offline: type the details below') : !areaSet() ? 'No site for you: tick your Region and Territory (Settings \u2192 your name), or type the details below' : !rows.length ? 'No site listed: type the details below' : q && !list.length ? 'No match' : `${list.length < rows.length ? `${list.length} of ` : ''}${rows.length} from the online sheet${npTerr ? ` in ${npTerr}` : ''}`)
       + (area ? ` · your area: ${area}${hid > 0 ? ` (${hid} other${hid === 1 ? '' : 's'} hidden)` : ''}` : '');
     const r = document.createElement('button'); r.type = 'button'; r.className = 'btn sm'; r.textContent = '↻'; r.setAttribute('aria-label', 'Read the online sheet again');
     r.addEventListener('click', async () => { info.textContent = 'Reading the online sheet…'; await cloudSync(true); renderSites(); showSites(true); });
@@ -24356,22 +24988,30 @@
     box.hidden = false;
   }
   function pickSite(t) {
-    npSite = t; npAuto = '';
+    npSite = t; npAuto = ''; npSiteEdit = false;
+    { const tc = cellCodes(t.territory || extraOfT(t, 'Territory'), terrCode).find((c) => TERRS.includes(c)); if (tc) npTerr = tc; } // ((beta 7.66, B2.2) the site's territory
     const k = rowCat(t); if (k && CAT_PURPOSES[k].some((x) => ROLE_PURPOSES[siteRole(t)].includes(x))) $('npCat').value = k;
-    $('npName').value = ''; $('npLoc').value = siteLoc(t);
+    $('npName').value = '';
     if (t.notes && !$('npNotes').value.trim()) $('npNotes').value = t.notes;
     if (t.globeRep && !$('npGlobe').value.trim()) $('npGlobe').value = t.globeRep;
     $('npSites').hidden = true; $('npSiteLbl').textContent = siteLabel(t);
     npSync(); renderSiteRow();
   }
+  /** (beta 7.66, B1.1) A site picked: one card (site name, serial, PLA ID, project) with Edit, which shows its boxes; none: the boxes to type. */
   function renderSiteRow() {
-    const t = npSite, have = t && taskProject(t.id);
-    $('npSiteRow').hidden = !t; $('npSiteInfo').textContent = t ? siteDetail(t) : '';
-    $('npSiteFolder').hidden = !(t && t.link); $('npSiteOpen').hidden = !have;
+    const t = npSite;
     if (!t) { if (!npFields || npFields.tid) { npFields = sfBlank(); npFields.tid = ''; } } // v2.42.19: no site of the sheet: typed in
     else if (!npFields || npFields.tid !== t.id) { npFields = taskFields(t); npFields.tid = t.id; }
-    renderFieldBox($('npSiteFields'), npFields, (i, v) => { npFields[i] = [npFields[i][0], v]; }, t ? 'Correct them here if needed: they go on the plan drawing and the reports of this project.' : 'Optional: they go on the plan drawing (title blocks) and the reports of this project.', t ? '' : 'Site details');
+    $('npSiteRow').hidden = !t; $('npSiteInfo').textContent = t ? siteDetail(t) : '';
+    if (t) { const d = npDet(), dl = $('npSiteDl'); $('npSiteName').textContent = d.site || siteName(t) || siteLabel(t); dl.innerHTML = '';
+      [['Serial', d.serial], ['PLA ID', d.pla], ['Project', d.proj]].forEach(([a, b]) => { if (!b) return; const x = document.createElement('dt'), y = document.createElement('dd'); x.textContent = a; y.textContent = b; dl.append(x, y); });
+      $('npSiteEdit').textContent = npSiteEdit ? 'Done' : 'Edit'; $('npSiteEdit').setAttribute('aria-expanded', String(npSiteEdit)); }
+    $('npSiteFolder').hidden = !(t && t.link);
+    const src = S.team && S.team.src;
+    renderFieldBox($('npSiteFields'), npFields, (i, v) => { npFields[i] = [npFields[i][0], v]; npSync(); if (t) renderSiteCard(); }, t ? 'Correct them here if needed: they go on the plan drawing and the reports of this project.' : 'They name the project folder, and go on the plan drawing (title blocks) and the reports of this project.', t ? 'Edit' : src ? 'Or type them' : 'Project details');
+    if (t && !npSiteEdit) $('npSiteFields').hidden = true;
   }
+  function renderSiteCard() { const d = npDet(); $('npSiteName').textContent = d.site || siteName(npSite) || siteLabel(npSite); const dd = $('npSiteDl').querySelectorAll('dd'), v = [d.serial, d.pla, d.proj].filter(Boolean); dd.forEach((e, i) => { e.textContent = v[i] || ''; }); }
   function renderNpTypes(chosen) {
     const box = $('npTypes'); box.innerHTML = '';
     allInspTypes().forEach((t) => {
@@ -24385,8 +25025,9 @@
      Until then an As-Built read its As-Plan only as a reference KMZ (planFor): nothing of the As-Plan's work was copied. A new As-Built can
      now start from an As-Plan on this phone (New project › START FROM THIS AS-PLAN; none chosen: as before). Its starting answers, which the
      team changes as found on site:
-     - the records, each with a new id (fromPlan: the As-Plan record's id), its IDs, element, kind, sizes and remarks; not its photos, marks or
-       GPS (the As-Built's own are taken on site); Proposed becomes New (an As-Built's statuses are New and Existing);
+     - the records, each with a new id (fromPlan: the As-Plan record's id), its IDs, element, kind, sizes and remarks; its photos and their
+       marks, by their ids ((beta 7.66, B6.2) not copied: its own photo, kept under its id, a link to the As-Plan record's (phLinkPut); a photo
+       changed on the As-Built is a new photo of it); not its GPS (taken on site); Proposed becomes New (an As-Built's statuses are New and Existing);
      - the route and its cables (RUNs): spans, size, fibers per buffer, cable ID, with their own ids (fid), on the new record ids.
      Every id of a copied record is swapped wherever the copy names it (asbSwap): as a whole text, or as a whole run of 6 or more letters and
      digits inside one (a span "a|b", a piece "<fid>~<a>~<b>"). meta.fromPlan: { name: the As-Plan's, at, records }. The As-Plan is read, never
@@ -24411,15 +25052,19 @@
   }
   /** What a new As-Built (name) takes from the As-Plan from: { recs, meta } (nothing written yet). */
   async function asbBuild(name, from) {
-    if (!asbPlans().includes(from)) throw new Error(`“${from}” is not an As-Plan on this phone`);
+    if (!asbPlans().includes(from)) throw new Error(`“${from}” is not an As-Plan on this ${DEV}`);
     const src = points.filter((p) => p.project === from), map = new Map(), now = new Date().toISOString(), by = byLine();
     src.forEach((p, i) => map.set(String(p.id), `${uid()}${i.toString(36)}`));
-    const ph = new Map(); cefPids(from).forEach((pid, i) => { if (!ph.has(pid)) ph.set(pid, `cefp${uid()}${i.toString(36)}`); }); ph.forEach((v, k) => map.set(k, v)); // (the CEF plans' photos: copies of their own)
+    const ph = new Map(); // ((beta 7.66, B6.2 / B8.1) the CEF plans' photos: the As-Plan's, by their ids (no copies; a photo changed in either is a new photo of that one)
     const m0 = JSON.parse(JSON.stringify(pmeta(from))), meta = {};
     ASB_KEYS.forEach((k) => { if (m0[k] != null) meta[k] = asbSwap(m0[k], map); });
     if (meta.links) meta.linksAt = now;
-    const recs = src.map((p) => { const r = asbSwap(JSON.parse(JSON.stringify(p)), map);
-      Object.assign(r, { id: map.get(String(p.id)), project: name, fromPlan: String(p.id), created: now, takenAt: now, updated: now, by, photos: [], marks: [], boxes: 0, poleModel: false, models: [], gpsLat: null, gpsLon: null, accuracy: null, alt: null, adjusted: true });
+    const links = []; // ((beta 7.66, B6.2, MarkT 19 Dec) each record starts with the As-Plan record's photos, by their ids: its own photo (kept under the record's id) a link to the As-Plan's
+    const recs = src.map((p) => { const r = asbSwap(JSON.parse(JSON.stringify(p)), map), id = map.get(String(p.id));
+      Object.assign(r, { id, project: name, fromPlan: String(p.id), created: now, takenAt: now, updated: now, by, gpsLat: null, gpsLon: null, accuracy: null, alt: null, adjusted: true });
+      if (Array.isArray(p.photos)) r.photos = JSON.parse(JSON.stringify(p.photos)).map((x) => (x && String(x.pid) === String(p.id) ? { ...x, pid: id } : x)); else delete r.photos; // (the other photos and their unmarked ones: the same ids)
+      if (p.origPid) r.origPid = p.origPid; else delete r.origPid; // (its unmarked photo: the As-Plan's)
+      links.push([id, String(p.id)]);
       if (r.status === 'Proposed') r.status = 'New';
       return r; });
     const odf = {}; recs.forEach((r) => { if (elemOf(r) === 'ODF') odf[r.id] = asbOdfOf(r); }); // ((beta 7.62, L2) each ODF record as it came from the As-Plan (asbOnSite)
@@ -24437,18 +25082,19 @@
       ids.forEach((id) => { const r = by.get(id); if (r) names[id] = String(recName(r) || r.poleId || '').slice(0, 60); });
       meta.fromPlan.A = JSON.parse(JSON.stringify(sa)); meta.fromPlan.names = names;
     }
-    return { recs, meta, map, ph };
+    return { recs, meta, map, ph, links };
   }
   /** Puts it on this phone, in the new project. */
   async function asbPut(name, AS) {
     let nPh = 0; for (const [a, b] of AS.ph || []) { const x = await dbGet('photos', a).catch(() => null); if (x) { await dbPut('photos', { ...x, id: b }); nPh++; } }
+    for (const [a, b] of AS.links || []) if (await phLinkPut(a, b).catch(() => false)) nPh++; // ((beta 7.66, B8) its records' own photos: links to the As-Plan's
     for (const r of AS.recs) { await dbPut('points', r); points.push(r); }
     S.meta[name] = { ...pmeta(name), ...AS.meta }; persist();
     LOG.info('asb.start', { records: AS.recs.length, runs: (AS.meta.fibers || []).length, spans: (AS.meta.links || []).length, cef: ((AS.meta.cef || {}).plans || []).length, photos: nPh, spl: !!(AS.meta.splice2 || AS.meta.splice) });
   }
   /** (beta 7.62, the owner's leftover list, L6) The As-Plan from as its own G-eSAA KMZ export gives it (its pins with their data, its route and
       cables; no photos), read back as a reference KMZ is (parseKml): geo. Read only: S.project is from only while the KML is written, with no wait. */
-  function asbRefGeo(from) {
+  function asbRefGeo(from, lab) {
     const was = S.project; let kml;
     try {
       S.project = from;
@@ -24456,27 +25102,28 @@
       const rows = pts.map((p0) => { const p = fb(p0) === p0.boq ? p0 : { ...p0, boq: fb(p0) }, r = { ...p, element: elemOf(p), statusLabel: svStatusLabel(p.status), detailsText: detailsText(p.details), boqText: boqText(p) };
         if (isJn(p)) { const A = jnAtt(p).filter((q) => pts.includes(q)); r.attIds = A.map((q) => q.poleId || '(no ID)').join('; '); r.attPts = A.map((q) => ({ lat: q.lat, lon: q.lon, poleId: q.poleId || '' })); }
         return r; });
-      kml = C.buildKml(rows, { project: `${from} · As-plan`, photoIcons: false, spans: routeModel().spans, fibers: kmzFibers(), ...(xcList(from).length ? { excab: xcKml() } : {}), stamped: false, exportedBy: exporterLine() });
+      kml = C.buildKml(rows, { project: `${from} · ${lab || 'As-plan'}`, photoIcons: false, spans: routeModel().spans, fibers: kmzFibers(), ...(xcList(from).length ? { excab: xcKml() } : {}), stamped: false, exportedBy: exporterLine() });
     } finally { S.project = was; try { routeModel(); } catch (e) { /* (the project's own, at its next drawing) */ } }
     return parseKml(kml);
   }
   /** The new As-Built name's reference: its As-Plan from (asbRefGeo), kept as a KMZ loaded by hand is (packs and S.refs, named "<from> (As-Plan)")
       and sent to the team the same way (tmHooks.refAdded; the owner, 18 Dec). A KMZ loaded by hand later replaces it, as any reference. */
-  async function asbRefPut(name, from) {
-    const geo = asbRefGeo(from), pr = planRecsOf(geo);
+  async function asbRefPut(name, from, lab) { // ((beta 7.66, B9, MarkT 19 Dec) lab 'As-Built': a PAT's reference, its project's As-Built (view only)
+    const geo = asbRefGeo(from, lab), pr = planRecsOf(geo);
     const n = { pins: geo.points.length, lines: geo.lines.length, areas: geo.polys.length, km: +(geo.lines.reduce((t, l) => t + lineLen(l.c), 0) / 1000).toFixed(2), plan: pr.length, sized: pr.filter((r) => Object.keys(r.boq).length).length };
-    if (!n.plan) throw new Error('no element of the As-Plan in it');
+    if (!n.plan) throw new Error(`no element of the ${lab || 'As-Plan'} in it`);
     const old = refInfo(name), id = uid();
     await dbPut('packs', { k: refKey(id), geo });
     if (old) await dbDel('packs', refKey(old.id)).catch(() => {});
-    S.refs = { ...(S.refs || {}), [name]: { id, name: `${from} (As-Plan)`.slice(0, 120), at: new Date().toISOString(), n } }; S.refHidden = { ...(S.refHidden || {}), [name]: false }; persist();
+    S.refs = { ...(S.refs || {}), [name]: { id, name: `${from} (${lab || 'As-Plan'})`.slice(0, 120), at: new Date().toISOString(), n, ...(lab ? { of: lab } : {}) } }; S.refHidden = { ...(S.refHidden || {}), [name]: !lab }; persist(); // ((beta 7.68) an As-Plan's: hidden until asked for, see refAsp)
     if (refFor === name) refGeo = geo;
     LOG.info('asb.ref', n);
-    if (tmHooks.refAdded) tmHooks.refAdded(name).catch((e) => { busy(false); toast(`The As-Plan's reference is made, but not sent: ${e.message || e}`, 6000); });
+    if (tmHooks.refAdded) tmHooks.refAdded(name).catch((e) => { busy(false); toast(`The ${lab || 'As-Plan'}'s reference is made, but not sent: ${e.message || e}`, 6000); });
   }
   function npReset() {
     ['npName', 'npNotes', 'npLoc', 'npGlobe', 'npSiteQ', 'npFromPlan'].forEach((id) => { $(id).value = ''; }); // ((beta 7.61, H) Start from this As-Plan: no)
     $('npKmzInput').value = ''; npFile = null; npSite = null; npAuto = ''; npTried = false; npFields = null; // (v2.42.19: the typed site details too)
+    { const T = myTerrs(); npTerr = T.length === 1 ? T[0] : ''; } npFolderOwn = ''; npFolderEditing = false; npSiteEdit = false; $('npFolderIn').value = ''; // ((beta 7.66, B2.1) the territory filled in when the user has one
     $('npCat').value = ''; // the user chooses the task category
     $('npRep').value = (S.user && S.user.name) || ''; $('npDate').value = todayIso(); $('npStart').value = todayIso(); renderNpTypes(allInspTypes());
     $('npSites').hidden = true; npSync(); renderSites();
@@ -24485,6 +25132,13 @@
   function openNewProject() { npReset(); openSheet('newProj'); cloudSync(false).then(() => { if (!$('newProj').hidden) renderSites(); }); }
   $('newProjBtn').addEventListener('click', openNewProject);
   $('npCancel').addEventListener('click', () => { npReset(); closeSheet(); }); // v2.42.19: no new project after all
+  /** (beta 7.67, the owner: "allow pressing ESC to cancel") Esc on New project: the list of sites put away first, else as Cancel. Not while it is being made. */
+  function npEsc() {
+    if ($('newProj').hidden || !$('busy').hidden || npMaking) return false;
+    if (!$('npSites').hidden) { $('npSites').hidden = true; $('npSitesBtn').focus({ preventScroll: true }); return true; }
+    $('npCancel').click(); return true;
+  }
+  let npMaking = false;
   /** No project yet: the Projects screen opens on the New project form (photos are taken inside a project). */
   function askNewProject() {
     if (!$('newProj').hidden) return;
@@ -24496,36 +25150,52 @@
   $('npSitesBtn').addEventListener('click', () => { const open = $('npSites').hidden; showSites(open); if (open && visibleTasks().length > 8) setTimeout(() => $('npSiteQ').focus(), 50); });
   $('npSiteQ').addEventListener('input', () => showSites(true));
   $('newProj').addEventListener('click', (e) => { if (!e.target.closest('#npSites, #npSitesBtn')) $('npSites').hidden = true; });
-  $('npSiteClear').addEventListener('click', () => { npSite = null; if ($('npName').value === npAuto) $('npName').value = ''; npAuto = ''; $('npLoc').value = ''; renderSites(); });
+  $('npSiteClear').addEventListener('click', () => { npSite = null; npSiteEdit = false; if ($('npName').value === npAuto) $('npName').value = ''; npAuto = ''; renderSites(); });
+  $('npSiteEdit').addEventListener('click', () => { npSiteEdit = !npSiteEdit; renderSiteRow(); if (npSiteEdit) { const i = $('npSiteFields').querySelector('input'); if (i) i.focus(); } });
+  $('npTerrChips').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b) return; npTerr = b.dataset.t; renderSites(); if (npTried) npMark(); });
+  $('npFolderChange').addEventListener('click', () => { npFolderEditing = true; $('npFolderIn').value = npFolder(); npFolderOwn = $('npFolderIn').value; npFolderRender(); $('npFolderIn').focus(); });
+  $('npFolderIn').addEventListener('input', () => { npFolderOwn = $('npFolderIn').value.replace(/\s+/g, ' ').trimStart().slice(0, 100); if (npTried) npMark(); });
+  $('npFolderAuto').addEventListener('click', () => { npFolderOwn = ''; npFolderEditing = false; $('npFolderIn').value = ''; npSync(); });
+  $('npFromFile').addEventListener('click', () => { $('npKmzInput').value = ''; $('npKmzInput').click(); });
+  $('npFromFileClear').addEventListener('click', () => { npFile = null; $('npKmzInput').value = ''; npSync(); });
+  $('npName').addEventListener('input', () => { $('npRest').hidden = !npHasDet() && !npOutright(); }); // (a name given outright: the rows below show; nothing else is redone, as before 7.66)
   $('npSiteFolder').addEventListener('click', () => { if (npSite && npSite.link) openExternal(npSite.link); });
-  $('npSiteOpen').addEventListener('click', () => guard(async () => { const have = npSite && taskProject(npSite.id); if (!have) return; S.project = have; persist(); renderPoles(); await closeAll(); fitProject(); toast(`Now working on: ${have}`); }));
+  /** ((beta 7.66) "Open it" beside "Already in Projects": the folder's latest task (FAT, then Defects, PAT, As-Built, As-Plan). */
+  const npLatest = () => { const PF = window.GeProjFold, L = npSame(); return L.sort((a, b) => PF.ORDER.indexOf(PF.taskKind(pmeta(b))) - PF.ORDER.indexOf(PF.taskKind(pmeta(a))) || b.localeCompare(a))[0] || ''; };
+  $('npSiteOpen').addEventListener('click', () => guard(async () => { const have = npLatest(); if (!have) return; S.project = have; persist(); renderPoles(); await closeAll(); fitProject(); toast(`Now working on: ${have}`); }));
   $('npKmzBtn').addEventListener('click', () => { $('npKmzInput').value = ''; $('npKmzInput').click(); });
   $('npKmzInput').addEventListener('change', (e) => { const f = e.target.files[0]; if (!f) return; npFile = f; npFileKind = npStageCat() ? 'stage' : 'ref'; npSync(); });
   $('npKmzClear').addEventListener('click', () => { npFile = null; $('npKmzInput').value = ''; npSync(); });
   /** Required fields (v2.15): marked with *, outlined in red when empty after Create was tapped. (B6) Every check of Create is said
-      under its field, in the form's order (no toasts): [box, what to say, what to focus]; #npErr is one line under them all. */
+      under its field, in the form's order (no toasts): [box, what to say, what to focus]; #npErr is one line by the buttons.
+      (beta 7.66, B1.4) The new order and words: Territory, Project, (the folder's name), Task, Type, From, Start date. A name given outright
+      (#npName: the team code, the tests) is checked as before 7.66 (not on this phone already) and needs no territory or details. */
   function npMissing() {
-    const k = $('npCat').value, purpose = $('npPurpose').value, name = $('npName').value.trim().slice(0, 100), fromFile = npStageCat() && !!npFile, miss = [];
+    const k = $('npCat').value, purpose = $('npPurpose').value, out = npOutright(), fromFile = npStageCat() && !!npFile && npFileKind === 'stage', miss = [];
     if (purpose && !ROLE_PURPOSES[siteRole(npSite)].includes(purpose)) miss.push(['npSiteBox', 'That is not your part of this site.', '#npSitesBtn']);
-    else if (siteReq() && (k === 'survey' || k === 'PAT') && S.team && S.team.src && !npSite) miss.push(['npSiteBox', 'Your admin requires a site from the online sheet for a new Survey or PAT: choose it here.', '#npSitesBtn']); // v2.41
-    if (!k) miss.push(['npCatBox', 'Choose what kind of task this is.', '#npCatCards .catcard:not(:disabled)']);
-    if (k && !purpose) miss.push(['npPurposeBox', 'Choose the purpose.', '#npPurposeChips .chip:not(:disabled)']);
-    if (!name && !fromFile) miss.push(['npNameBox', 'Type a name for the project.', '#npName']);
-    else if (name && !fromFile && allProjects().includes(name)) miss.push(['npNameBox', `“${name}” is already a project on this phone. Add a number or the date.`, '#npName']);
-    if (k === 'Cleanup' && !npFile) miss.push(['npKmzBox', 'Choose the PAT KMZ you were sent. The cleanup starts from its pins.', '#npKmzBtn']);
+    if (!out) {
+      if (!npTerr) miss.push(['npTerrBox', 'Choose the territory.', '#npTerrChips .chip']);
+      if (!npHasDet()) { miss.push(['npDetBox', 'Pick a site or type the project details.', $('npSiteBox').hidden ? '#npSiteFields input' : '#npSitesBtn']); return miss; }
+      if (npFolderEditing && !npUp(npFolderOwn)) miss.push(['npNameBox', 'Type a name, or use the project details.', '#npFolderIn']);
+    } else if (!fromFile && allProjects().includes(out)) miss.push(['npNameBox', `“${out}” is already a project on this ${DEV}. Add a number or the date.`, '#npName']);
+    if (!k) { miss.push(['npCatBox', 'Choose a task.', '#npCatCards .catcard:not(:disabled)']); return miss; }
+    if (k === 'survey' && !purpose) miss.push(['npPurposeBox', 'Choose a type.', '#npPurposeChips .chip:not(:disabled)']);
+    if (k === 'Cleanup' && !fromFile) miss.push(['npFromBox', 'Choose the PAT it starts from.', '#npFromFile']);
     if (k === 'survey' && !$('npStart').value) miss.push(['npStartBox', 'Choose the day the survey starts.', '#npStart']);
     return miss;
   }
+  const NP_BOXES = ['npSiteBox', 'npTerrBox', 'npDetBox', 'npNameBox', 'npCatBox', 'npPurposeBox', 'npFromBox', 'npKmzBox', 'npStartBox'];
   function npMark() {
     const miss = npTried ? npMissing() : [];
-    ['npSiteBox', 'npCatBox', 'npPurposeBox', 'npNameBox', 'npKmzBox', 'npStartBox'].forEach((id) => { const m = miss.find((x) => x[0] === id), e = $(id.replace(/Box$/, 'Err')); $(id).classList.toggle('invalid', !!m); e.textContent = m ? m[1] : ''; e.hidden = !m; });
-    $('npErr').hidden = !miss.length; $('npErr').textContent = miss.length ? 'Fix the fields marked in red.' : '';
+    NP_BOXES.forEach((id) => { const m = miss.find((x) => x[0] === id), e = $(id.replace(/Box$/, 'Err')); $(id).classList.toggle('invalid', !!m); e.textContent = m ? m[1] : ''; e.hidden = !m; });
+    if (miss.some((x) => x[0] === 'npNameBox')) $('npNameBox').hidden = false;
+    $('npErr').hidden = !miss.length; $('npErr').textContent = !miss.length ? '' : miss.length === 1 ? '1 thing to fill in, marked in red.' : `${miss.length} things to fill in, marked in red.`; // ((beta 7.66, B1.4) one line by the buttons
     return miss;
   }
   ['npCat', 'npPurpose', 'npName', 'npStart'].forEach((id) => $(id).addEventListener(id === 'npName' ? 'input' : 'change', () => { if (npTried) npMark(); }));
-  $('npCreate').addEventListener('click', () => guard(async () => {
-    const k = $('npCat').value, purpose = $('npPurpose').value, name = $('npName').value.trim().slice(0, 100), notes = $('npNotes').value.trim(), f = npFile;
-    const fromFile = npStageCat() && !!f, acc = k !== 'survey';
+  $('npCreate').addEventListener('click', () => { if (npMaking) return; npMaking = true; guard(async () => {
+    const k = $('npCat').value, purpose = $('npPurpose').value, out = npOutright(), notes = $('npNotes').value.trim(), f = npFile;
+    const fromFile = npStageCat() && !!f && npFileKind === 'stage', acc = k !== 'survey';
     if (tmHooks.npCheck && !tmHooks.npCheck(k)) return; // v2.43 beta 2
     npTried = true; const miss = npMark();
     if (miss.length) { // (B6) said under the fields: the first one is brought into view
@@ -24533,30 +25203,265 @@
       LOG.info('project.new.check', { n: miss.length, first: miss[0][0] }); return;
     }
     if (k === 'survey' && purpose === 'CEF-plan' && !permGate('cef', 'new project')) return; // (beta 7.16, Permissions)
-    const t = npSite, details = { site: $('npLoc').value.trim().slice(0, 120), contractor: $('npVendor').value.trim(),
+    const kind = k === 'survey' ? purpose : k; if (!out && !(await npDupAsk(kind))) return; // ((beta 7.67) one like it in the list: asked
+    const inner = out ? null : npInner(kind), name = out || inner.name; // ((beta 7.66, B4.2) the folder's name and the task's code, made unique; a name given outright: as it is
+    const t = npSite, details = { site: npLocNow(), contractor: $('npVendor').value.trim(),
       ...(acc ? { vendorRep: (S.user && S.user.name) || '', globeRep: $('npGlobe').value.trim().slice(0, 100), inspTypes: npTypesChosen(), date: $('npDate').value || todayIso() } : { startDate: $('npStart').value || todayIso() }), ...(notes ? { notes } : {}) };
-    const sm = { ...siteMeta(t), ...details };
+    const sm = { ...siteMeta(t), ...details, ...(npTerr ? { territory: npTerr } : {}) }; // ((beta 7.66, B2.3) every new project keeps its territory
     if (npFields && npFields.length && (t || npFields.some(([, b]) => String(b || '').trim()))) { const F = npFields.map(([a, b]) => [a, String(b || '').trim()]); Object.assign(sm, { siteFields: F }, Object.fromEntries(Object.entries(sfMeta(F)).filter(([, v]) => v))); } // v2.41 (v2.42.19: also typed in)
     S.meta = S.meta || {};
     LOG.info('project.new', { cat: k, sheet: !!t, role: siteRole(t), kmz: f ? (fromFile ? 'stage' : 'ref') : '' });
     if (fromFile) {
-      if (!(await importStageFile(f, k, sm, name || undefined))) return; // not opened (an unlocked file, cancelled)
-      npFile = null; npSite = null; await closeAll(); fitProject(); return;
+      if (!(await importStageFile(f, k, sm, name || undefined))) return; // not opened (an unlocked file, cancelled) ((beta 7.66) its inner name, or the one given outright
+      npFile = null; npSite = null; pfTopSet(S.project); await closeAll(); fitProject(); return;
     }
     const from = k === 'survey' && purpose === 'As-built' ? $('npFromPlan').value : '', AS = from ? await asbBuild(name, from) : null; // ((beta 7.61, H) read first: nothing is made when it cannot be read
     S.projects.push(name);
     S.meta[name] = k === 'survey' ? { mode: 'survey', purpose, ...sm } : { mode: 'acceptance', stage: k, ...sm }; // ((stage 11, templates) projects no longer choose a template)
     if (k === 'survey') projKey(name); // v2.42.6: the credits' project key, with the project from the start (it travels with shares and backups)
     if (AS) await asbPut(name, AS);
-    S.project = name; persist(); renderPoles(); queueProgress(name, ['surveyStart']); // the survey start date goes to the online sheet
+    S.project = name; persist(); pfTopSet(name); renderPoles(); queueProgress(name, ['surveyStart']); // the survey start date goes to the online sheet ((beta 7.67) first in Projects)
     let refBad = ''; if (AS) { try { await asbRefPut(name, from); drawRef(false).catch(() => {}); } catch (e) { refBad = ' The As-Plan\'s reference could not be made: load its KMZ by hand.'; LOG.warn('asb.ref.fail', errInfo(e)); } } // ((beta 7.62, L6) its reference from the As-Plan (a KMZ chosen here replaces it below)
+    const patAb = k === 'PAT' ? npSame().filter((n) => n !== name && window.GeProjFold.taskKind(pmeta(n)) === 'As-built' && points.some((p) => p.project === n)).sort((a, b) => atAge(b).localeCompare(atAge(a)))[0] || '' : ''; // ((beta 7.66, B9, MarkT 19 Dec) a PAT of a project with an As-Built: that As-Built its reference (view only)
+    if (patAb && !f) refBad = await patRefPut(name, patAb);
     npFile = null; npSite = null; await closeAll();
-    const label = `${PURPOSE_LABEL[k === 'survey' ? purpose : k]} “${name}” created`;
+    const label = `${PURPOSE_LABEL[k === 'survey' ? purpose : k]} “${projShown(name)}” created`; // ((beta 7.66, B4.3) "<site name> · <task>" for an inner name
     if (f) { try { await loadRefFile(f); } catch (e) { busy(false); LOG.warn('ref.fail', errInfo(e)); toast(`${label}. The KMZ could not be read: ${e.message || e}`, 7000); } }
-    else { fitProject(); toast(AS ? `${label}, started from the As-Plan “${from}”.${refBad || ' Its reference is the As-Plan.'}` : label, AS ? (refBad ? 9000 : 5000) : 3000); }
+    else { fitProject(); toast(AS ? `${label}, started from the As-Plan “${from}”.${refBad || ' The As-Plan is kept for its BOQ (not drawn: the Reference KMZ button shows it).'}` : patAb ? `${label}.${refBad || ` Its reference is the As-Built “${projShown(patAb)}” (view only).`}` : label, AS || patAb ? (refBad ? 9000 : 5000) : 3000); }
     if (k === 'survey' && tmHooks.created) await tmHooks.created(name); // v2.43 beta 2: Assign to → sent to the field partners
     if (k === 'survey' && purpose === 'CEF-plan' && cefHooks.open) cefHooks.open(name); // v2.44: a new CEF-Plan project opens its plan
-  }, 'Project not created'));
+  }, 'Project not created').finally(() => { npMaking = false; }); });
+
+  /* ---- (beta 7.66, B7, MarkT 19 Dec) Add a task: the next task of a project folder (its ⋯, a right-click, a task's next-task item), made in that
+     folder with the project's territory, details and inner name. From: the earlier task of this project it starts from (an As-Built from an
+     As-Plan, by the As-Plan's records and photos; Defects from a completed PAT and FAT from a completed cleanup, as their files do: importStageFile).
+     Who does it (a survey, for a coordinator with field partners): Me, or a field partner (Add and send: made and sent in one step). ---- */
+  const AT_KINDS = ['As-built', 'PAT', 'Cleanup', 'FAT', 'Audit', 'CEF-plan', 'As-plan'];
+  const AT_SURVEY = new Set(['As-built', 'Audit', 'CEF-plan', 'As-plan']);
+  const AT_FROM = { 'As-built': 'As-plan', Cleanup: 'PAT', FAT: 'Cleanup' };
+  let atS = null; // { fid, kind, from, who, err }
+  const atAge = (n) => pmeta(n).completedAt || points.reduce((t, p) => (p.project === n && String(p.updated || '') > t ? String(p.updated) : t), '') || '';
+  /** The tasks of folder fid a new task of kind can start from, the newest first: [{ n, ok, why }] (why: what keeps it from being chosen). */
+  function atFroms(fid, kind) {
+    const fk = AT_FROM[kind]; if (!fk) return [];
+    return pfTasksIn(fid).filter((n) => PF.taskKind(pmeta(n)) === fk).sort((a, b) => atAge(b).localeCompare(atAge(a)) || b.localeCompare(a)).map((n) => {
+      const m = pmeta(n), recs = points.some((p) => p.project === n);
+      const why = kind === 'As-built' ? (isAcc(n) || !recs ? 'no records' : '') : !m.completedAt ? 'not completed' : kind === 'Cleanup' && m.noDefects ? 'no defects' : '';
+      return { n, ok: !why, why };
+    });
+  }
+  const atWhoOn = (kind) => AT_SURVEY.has(kind) && mbxOn() && tmRole() === 'Coordinator' && tmPartners().length > 0;
+  /** The As-Built a PAT of folder fid takes as its reference (view only): the newest with records. */
+  const atBuiltOf = (fid) => pfTasksIn(fid).filter((n) => PF.taskKind(pmeta(n)) === 'As-built' && points.some((p) => p.project === n)).sort((a, b) => atAge(b).localeCompare(atAge(a)))[0] || '';
+  function atRender() {
+    const A = atS; if (!A) return;
+    const f = pfList().find((x) => x.id === A.fid) || {};
+    $('addTaskFold').textContent = f.name || '';
+    const tiles = $('addTaskTiles'); tiles.innerHTML = '';
+    for (const k of AT_KINDS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k; b.setAttribute('aria-pressed', String(A.kind === k)); b.innerHTML = `<b></b>`; b.firstChild.textContent = PF.TASK[k][1]; tiles.appendChild(b); }
+    $('addTaskKErr').hidden = A.err !== 'kind';
+    const F = A.kind ? atFroms(A.fid, A.kind) : [], fk = AT_FROM[A.kind], fb = $('addTaskFromBox'), box = $('addTaskFrom'); box.innerHTML = '';
+    fb.hidden = !fk;
+    if (fk) {
+      $('addTaskFT').textContent = `From ${PF.TASK[fk][1]}`;
+      for (const x of F) { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip small'; b.dataset.v = x.n; b.disabled = !x.ok; b.setAttribute('aria-pressed', String(A.from === x.n)); b.textContent = `${pfTaskLabel(x.n, true)}${x.ok ? '' : ` (${x.why})`}`; box.appendChild(b); }
+      if (A.kind === 'As-built') { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip small'; b.dataset.v = ''; b.setAttribute('aria-pressed', String(!A.from)); b.textContent = 'Start empty'; box.appendChild(b); }
+      const okN = F.filter((x) => x.ok).length, fromL = PF.TASK[fk][1];
+      $('addTaskFromHint').textContent = !F.length ? `No ${fromL} in this project${A.kind === 'As-built' ? ': it starts empty.' : ': start it from the file you were sent (New project).'}`
+        : !okN && A.kind !== 'As-built' ? `The ${A.kind === 'Cleanup' ? 'PAT' : 'defect cleanup'} must be completed first.`
+        : A.kind === 'As-built' && A.from ? 'Starts with the As-Plan’s records, route and cables. Its photos are used as they are, not copied: replace or add photos, or add new pins.'
+        : A.kind === 'Cleanup' && A.from ? 'Uses the PAT’s defects and photos, not copied. You add a photo of each fix.'
+        : A.kind === 'FAT' && A.from ? 'Uses the cleanup’s fixes and photos, not copied. You check each one.' : '';
+      $('addTaskFErr').hidden = A.err !== 'from'; $('addTaskFErr').textContent = 'Choose what it starts from.';
+    }
+    const ab = A.kind === 'PAT' ? atBuiltOf(A.fid) : '';
+    $('addTaskHint').hidden = A.kind !== 'PAT';
+    $('addTaskHint').textContent = A.kind !== 'PAT' ? '' : `Starts empty: only the defects you find, with their photos.${ab ? ` Its reference on the map is the As-Built “${pfTaskLabel(ab, true)}” (view only).` : ''} The defects go on to the defect cleanup, then the FAT.`;
+    const wb = $('addTaskWhoBox'), on = atWhoOn(A.kind); wb.hidden = !on; if (!on) A.who = '';
+    const wbox = $('addTaskWho'); wbox.innerHTML = '';
+    if (on) { const chip = (v, t) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip small'; b.dataset.v = v; b.textContent = t; b.setAttribute('aria-pressed', String((A.who || '') === v)); wbox.appendChild(b); }; chip('', 'Me'); tmPartners().forEach((m) => chip(m.email, m.name || m.email)); }
+    $('addTaskGo').textContent = A.who ? 'Add and send' : 'Add';
+  }
+  /** Opens Add a task on folder fid; pre: { kind, from, who: true (the first field partner) or an email }. */
+  function atOpen(fid, pre) {
+    pfMenuClose(); ppMenuClose(); pfInfoClose();
+    const f = pfList().find((x) => x.id === fid); if (!f || !pfTasksIn(fid).length) { openNewProject(); return null; }
+    const o = pre || {}, kind = AT_KINDS.includes(o.kind) ? o.kind : '';
+    atS = { fid, kind, from: '', who: '', err: '' };
+    if (kind) { const F = atFroms(fid, kind); atS.from = o.from && F.some((x) => x.n === o.from && x.ok) ? o.from : ((F.find((x) => x.ok) || {}).n || ''); }
+    if (o.who && atWhoOn(kind)) atS.who = o.who === true ? (tmPartners()[0] || {}).email || '' : tmPartners().some((m) => m.email === o.who) ? o.who : '';
+    atRender(); $('addTask').hidden = false; $('addTaskScrim').hidden = false;
+    const t = $('addTaskTiles').querySelector('[aria-pressed="true"]') || $('addTaskTiles').querySelector('button'); if (t) t.focus({ preventScroll: true });
+    LOG.info('pfold.add.open', { kind: kind || '', pre: !!o.kind });
+    return atS;
+  }
+  function atClose() { if ($('addTask').hidden) return false; $('addTask').hidden = true; $('addTaskScrim').hidden = true; atS = null; return true; }
+  /** The project's details a new task of folder fid takes: those of its newest task, and the folder's territory. */
+  function atDetails(fid) {
+    const T = pfTasksIn(fid), m0 = T.length ? pmeta(T[0]) : {}, sm = {};
+    for (const k of ['taskId', 'siteLink', 'siteExtra', 'globeRep', 'siteName', 'plaId', 'serial', 'territory', 'siteFields', 'site', 'contractor']) if (m0[k] != null && m0[k] !== '') sm[k] = JSON.parse(JSON.stringify(m0[k]));
+    const f = pfList().find((x) => x.id === fid) || {}, terr = (pfList().find((x) => x.id === f.parent && x.auto === 'terr') || {}).key; if (terr) sm.territory = terr;
+    return sm;
+  }
+  /** Files task name into folder fid (and the app does not move it: a task put somewhere stays there). */
+  function atFile(name, fid) {
+    S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), folder: fid };
+    if (S.pfAuto && S.pfAuto.on) { S.pfAuto.seen = { ...(S.pfAuto.seen || {}), [name]: 1 }; }
+    persist();
+  }
+  /** (B7.2) Defects or a FAT started from the PAT or cleanup from of this phone: the same as opening it shared as a file (importStageFile, its checks
+      and results), its photos used by their ids. */
+  async function stageFromProject(from, stage, sm, name) {
+    const files = await projectFiles(from, 'polecam/'), blob = new Blob(C.makeZipParts(files), { type: 'application/zip' });
+    return importStageFile(blob, stage, sm, name, { fromProject: from });
+  }
+  /** The PAT name's reference: the As-Built ab of its project (view only; no record copied). */
+  async function patRefPut(name, ab) {
+    if (!ab) return '';
+    try { await asbRefPut(name, ab, 'As-Built'); drawRef(false).catch(() => {}); return ''; } catch (e) { LOG.warn('pat.ref.fail', errInfo(e)); return ' The As-Built\u2019s reference could not be made: load its KMZ by hand.'; }
+  }
+  async function atAdd() {
+    const A = atS; if (!A) return;
+    if (!A.kind) { A.err = 'kind'; atRender(); return; }
+    const kind = A.kind, F = atFroms(A.fid, kind), from = AT_FROM[kind] && F.some((x) => x.n === A.from && x.ok) ? A.from : '';
+    if ((kind === 'Cleanup' || kind === 'FAT') && !from) { A.err = 'from'; atRender(); return; }
+    if (kind === 'CEF-plan' && !permGate('cef', 'new project')) return;
+    const who = A.who && atWhoOn(kind) ? A.who : '';
+    if (who) { // (Add and send: today's checks first; nothing is made when one says no)
+      if (!permOk('kmz')) { toast(`Not added: ${permAsk('kmz')} (the team mailbox).`, 7000); LOG.info('perm.refused', { k: 'kmz', how: 'addtask' }); return; }
+      if (navigator.onLine === false) { toast('No internet: Add and send needs signal. Add it for yourself, or try again with signal.', 7000); return; }
+      if (!tmPartners().some((m) => m.email === who)) { toast('That field partner is no longer in your team.', 5000); A.who = ''; atRender(); return; }
+    }
+    if (pointsLost) throw new Error(`The records did not load from the ${DEV}\u2019s storage at start: close and reopen G-eSAA first`);
+    const fid = A.fid, f = pfList().find((x) => x.id === fid) || {}, T = pfTasksIn(fid), sm = atDetails(fid);
+    const folderNm = T.map((n) => { const o = PF.innerOf(n, PF.taskKind(pmeta(n))); return o && o.folder; }).find(Boolean) || f.name || 'Project';
+    const nOf = T.filter((n) => PF.taskKind(pmeta(n)) === kind).length;
+    const name = PF.innerName(folderNm, kind, nOf, (x) => allProjects().includes(x) || !!(S.meta && S.meta[x]), 100).name;
+    const acc = !AT_SURVEY.has(kind); Object.assign(sm, acc ? { vendorRep: (S.user && S.user.name) || '', date: todayIso() } : { startDate: todayIso() });
+    LOG.info('pfold.add', { kind, from: !!from, send: !!who, n: nOf + 1 });
+    if (kind === 'Cleanup' || kind === 'FAT') {
+      atClose();
+      const nm = await stageFromProject(from, kind, sm, name); if (!nm) return;
+      atFile(nm, fid); await closeAll(); fitProject(); pfRefresh(); return;
+    }
+    const AS = kind === 'As-built' && from ? await asbBuild(name, from) : null; // (read first: nothing is made when it cannot be read)
+    atClose(); S.projects.push(name); S.meta = S.meta || {};
+    S.meta[name] = acc ? { mode: 'acceptance', stage: kind, ...sm } : { mode: 'survey', purpose: kind, ...sm };
+    if (!acc) projKey(name);
+    atFile(name, fid);
+    if (AS) await asbPut(name, AS);
+    S.project = name; persist(); renderPoles(); if (!acc) queueProgress(name, ['surveyStart']);
+    let refBad = '';
+    if (AS) { try { await asbRefPut(name, from); drawRef(false).catch(() => {}); } catch (e) { refBad = ' The As-Plan\'s reference could not be made: load its KMZ by hand.'; LOG.warn('asb.ref.fail', errInfo(e)); } }
+    const ab = kind === 'PAT' ? atBuiltOf(fid) : ''; if (ab) refBad = await patRefPut(name, ab);
+    await closeAll(); fitProject(); pfRefresh();
+    const label = `${PURPOSE_LABEL[kind]} “${projShown(name)}” added`;
+    toast(AS ? `${label}, started from the As-Plan “${pfTaskLabel(from, true)}”.${refBad || ' The As-Plan is kept for its BOQ (not drawn: the Reference KMZ button shows it).'}` : ab ? `${label}.${refBad || ` Its reference is the As-Built “${pfTaskLabel(ab, true)}” (view only).`}` : label, AS || ab ? (refBad ? 9000 : 5000) : 3000);
+    if (who) {
+      try { const r = await mbxSendTask(name, [who], ''); mbxSaidSent(r, name); }
+      catch (e) { busy(false); toast(`“${projShown(name)}” added, but not sent: ${e.message || e}. Send it from the project (Send).`, 8000); LOG.warn('mbx.assign.fail', { msg: String(e.message || e).slice(0, 120) }); }
+    }
+    if (kind === 'CEF-plan' && cefHooks.open) cefHooks.open(name);
+  }
+  $('addTaskTiles').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (!b || !atS) return; const k = b.dataset.k; atS.kind = k; atS.err = ''; const F = atFroms(atS.fid, k); atS.from = (F.find((x) => x.ok) || {}).n || ''; atRender(); });
+  $('addTaskFrom').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (!b || b.disabled || !atS) return; atS.from = b.dataset.v || ''; atS.err = ''; atRender(); });
+  $('addTaskWho').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (!b || !atS) return; atS.who = b.dataset.v || ''; atRender(); });
+  $('addTaskGo').addEventListener('click', () => guard(atAdd, 'Task not added'));
+  ['addTaskX', 'addTaskCancel', 'addTaskScrim'].forEach((id) => $(id).addEventListener('click', atClose));
+  $('addTask').addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); atClose(); } });
+  pfAddHook = (id) => atOpen(id);
+  /* (beta 7.66, B10) Share the project / Share this task (#shareProj): What (the project's tasks, every one ticked; untick any), With (the team's field
+     partners for a coordinator with the team mailbox; a coworker; as a file), Share. A field partner gets each ticked task through the team mailbox
+     (mbxSendTask, one task at a time, as Send does), after today's checks (KMZ export allowed, signal, a coordinator, the partner still in the team).
+     A coworker, or a file, gets one file with every ticked task (bundleZip, as Share several projects makes it); the phone that opens it files
+     them in one project folder by their details (B5.2). */
+  let shS = null;
+  const shEsc = (x) => C.xmlEsc(String(x == null ? '' : x));
+  const shLabel = (n) => pfTaskLabel(n, !!(pmeta(n).folder && pfAutoF(pmeta(n).folder)));
+  let shFake = null; // (tests, no mailbox server: { partners, sent }: the team's field partners as given, and each send recorded instead of made)
+  const shPartners = () => (shFake ? shFake.partners : mbxOn() && tmRole() === 'Coordinator' ? tmPartners() : []);
+  const shSend = (n, to) => (shFake ? (shFake.sent.push([n, to.slice()]), Promise.resolve({ done: to.slice(), bad: [], stopped: false })) : mbxSendTask(n, to, ''));
+  function shRender() {
+    const A = shS; if (!A) return;
+    const L = A.tasks.filter((n) => allProjects().includes(n)), what = L.filter((n) => A.what.has(n)), P = shPartners();
+    $('shareT').textContent = A.one ? `Share “${shLabel(A.one)}”` : 'Share the project';
+    $('shareFold').textContent = A.fid ? PF.pathText(pfList(), A.fid) : '';
+    $('shareFold').hidden = !A.fid;
+    $('shareWhat').innerHTML = L.map((n) => `<button type="button" class="chip" data-n="${shEsc(n)}" aria-pressed="${A.what.has(n)}" title="${shEsc(n)}">${shEsc(shLabel(n))}</button>`).join('');
+    $('shareWith').innerHTML = [...P.map((m) => `<button type="button" class="chip" data-v="${shEsc(m.email)}" aria-pressed="${A.to.has(m.email)}" title="Field partner: gets each ticked task through the team mailbox">${shEsc(m.name || tmNameOf(m.email) || m.email)}</button>`),
+      `<button type="button" class="chip" data-v="cowork" aria-pressed="${A.to.has('cowork')}" title="A colleague of your company: one file with every ticked task">Coworker</button>`,
+      `<button type="button" class="chip" data-v="file" aria-pressed="${A.to.has('file')}" title="One file with every ticked task, to save or send as you choose">As a file</button>`].join('');
+    const fp = [...A.to].filter((e) => e !== 'cowork' && e !== 'file'), one = A.to.has('cowork') || A.to.has('file'), k = what.length, tk = pfPl(k, 'task');
+    $('shareHint').textContent = !fp.length && !one
+      ? `${P.length ? 'A field partner gets each ticked task through the team mailbox; a' : 'A'} coworker, or a file, gets one file with every ticked task.`
+      : [fp.length && `${fp.map((e) => tmFirst(e)).join(' and ')} ${fp.length === 1 ? 'gets' : 'get'} ${k === 1 ? 'it' : `the ${tk}`} through the team mailbox, one task at a time.`,
+        one && `One file with ${k === 1 ? 'it' : `the ${tk}`}${A.to.has('cowork') ? ', for your coworker' : ''}.`].filter(Boolean).join(' ');
+    $('shareWErr').hidden = !(A.err === 'what' && !k); $('shareTErr').hidden = !(A.err === 'to' && !A.to.size);
+    $('shareGo').textContent = k ? `Share ${tk}` : 'Share';
+  }
+  function shOpen(tasks, one) {
+    pfMenuClose(); ppMenuClose(); pfInfoClose(); atClose();
+    const L = (tasks || []).filter((n) => allProjects().includes(n)); if (!L.length) return;
+    if (!permGate('kmz', 'share')) return; // (as Share and the team mailbox: KMZ export)
+    const f0 = pmeta(L[0]).folder || '';
+    shS = { tasks: L, what: new Set(L), to: new Set(), one: one || '', fid: f0 && pfAutoF(f0) ? f0 : '', err: '' };
+    shRender(); $('shareProj').hidden = false; $('shareScrim').hidden = false;
+    const b = $('shareWith').querySelector('button'); if (b) b.focus({ preventScroll: true });
+  }
+  function shClose() { if ($('shareProj').hidden) return false; $('shareProj').hidden = true; $('shareScrim').hidden = true; shS = null; return true; }
+  async function shGo() {
+    const A = shS; if (!A) return;
+    const what = A.tasks.filter((n) => A.what.has(n) && allProjects().includes(n));
+    if (!what.length) { A.err = 'what'; shRender(); return; }
+    if (!A.to.size) { A.err = 'to'; shRender(); return; }
+    const fp = [...A.to].filter((e) => e !== 'cowork' && e !== 'file'), one = A.to.has('cowork') || A.to.has('file');
+    if (!permOk('kmz')) { toast(`Not shared: ${permAsk('kmz')}.`, 7000); return; }
+    if (fp.length) { // (the team mailbox: today's checks first; nothing is sent when one says no)
+      if (navigator.onLine === false) { toast('No internet: the team mailbox needs signal. Share as a file, or try again with signal.', 7000); return; }
+      if (!shFake && (tmRole() !== 'Coordinator' || !mbxOn())) { toast('Only a coordinator with the team mailbox sends tasks to field partners.', 6000); return; }
+      const gone = fp.filter((e) => !shPartners().some((m) => m.email === e)); if (gone.length) { gone.forEach((e) => A.to.delete(e)); shRender(); toast('That field partner is no longer in your team.', 5000); return; }
+    }
+    if (one && !profileOk()) { toast('Enter your details first (Settings → You)'); return; }
+    const fid = A.fid; shClose();
+    LOG.info('pfold.share', { tasks: what.length, partners: fp.length, file: one, cowork: A.to.has('cowork') });
+    if (fp.length) {
+      const done = new Set(), bad = []; let k = 0;
+      for (const n of what) {
+        const r = await shSend(n, fp);
+        if (r.stopped) { toast(`Stopped: ${k ? `${pfPl(k, 'task')} sent, ` : ''}the rest not sent.`, 6000); break; }
+        if (r.done.length) k++; r.done.forEach((e) => done.add(e)); bad.push(...r.bad.map(([e, why]) => [n, e, why]));
+      }
+      if (k || bad.length) toast(bad.length ? `${k ? `${pfPl(k, 'task')} sent to ${[...done].map((e) => tmFirst(e)).join(' and ')}; ` : ''}not sent: ${shLabel(bad[0][0])} to ${tmFirst(bad[0][1])} (${bad[0][2]}).` : `${pfPl(k, 'task')} sent to ${[...done].map((e) => tmFirst(e)).join(' and ')}.`, 7000);
+      if (!$('projects').hidden) renderProjects();
+    }
+    if (one) {
+      const blob = await bundleZip(what); busy(false);
+      const base = what.length === 1 ? what[0] : (fid && (pfList().find((x) => x.id === fid) || {}).name) || 'project';
+      LOG.info('bundle.share', { projects: what.length, mb: +(blob.size / 1048576).toFixed(1), how: 'pfold' });
+      await shareFile(blob, `G-eSAA_${String(base).replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60)}${what.length > 1 ? `_${what.length}_tasks` : ''}_${todayIso()}.zip`, 'application/zip');
+    }
+  }
+  $('shareWhat').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-n]'); if (!b || !shS) return; const n = b.dataset.n; if (shS.what.has(n)) shS.what.delete(n); else shS.what.add(n); shRender(); });
+  $('shareWith').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-v]'); if (!b || !shS) return; const v = b.dataset.v; if (shS.to.has(v)) shS.to.delete(v); else shS.to.add(v); shRender(); });
+  $('shareGo').addEventListener('click', () => guard(shGo, 'Not shared'));
+  ['shareX', 'shareCancel', 'shareScrim'].forEach((id) => $(id).addEventListener('click', shClose));
+  $('shareProj').addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); shClose(); } });
+  pfShareHook = (tasks, one) => shOpen(tasks, one);
+  pfShareFake = (o) => { if (o !== 'read') shFake = o ? { partners: o.partners || [], sent: [] } : null; return shFake ? shFake.sent.map((x) => [x[0], x[1].slice()]) : null; };
+  /** (B6.1, B9) A task's next-task items in its menu: an As-Plan starts its As-Built (and sends it); a PAT its Defects; a cleanup its FAT; an
+      As-Built its PAT. Only inside a project folder. */
+  pfNextHook = (name) => {
+    const fid = PF.folderOf(pfList(), S.meta || {}, name); if (!fid || !pfAutoOn()) return [];
+    const kind = PF.taskKind(pmeta(name)), m = pmeta(name), R = [];
+    if (kind === 'As-plan' && points.some((p) => p.project === name)) {
+      R.push({ t: 'Start As-Built from this', do: () => atOpen(fid, { kind: 'As-built', from: name }) });
+      if (atWhoOn('As-built')) R.push({ t: 'Start As-Built and send…', do: () => atOpen(fid, { kind: 'As-built', from: name, who: true }) });
+    }
+    if (kind === 'As-built') R.push({ t: 'Add a PAT', do: () => atOpen(fid, { kind: 'PAT' }) });
+    if (kind === 'PAT' && m.completedAt && !m.noDefects) R.push({ t: 'Start Defects from this', do: () => atOpen(fid, { kind: 'Cleanup', from: name }) });
+    if (kind === 'Cleanup' && m.completedAt) R.push({ t: 'Start FAT from this', do: () => atOpen(fid, { kind: 'FAT', from: name }) });
+    return R;
+  };
 
   /* ---- v2.19: opening a shared file: Projects → Open shared projects, Android "Open with G-eSAA" / Share to G-eSAA, or Share to the
      installed web app. What the file is decides what happens: a PAT starts the defect cleanup (or the FAT), a cleanup the FAT; any
@@ -24644,7 +25549,7 @@
     const fromName = fm.fromPat || meta.project;
     const have = allProjects().find((x) => { const mx = pmeta(x); return mx.mode === 'acceptance' && mx.stage === pick && mx.fromPat === fromName && (pick === 'Cleanup' || mx.fromStage === kind); });
     if (have) {
-      const c = await ask(`${pick === 'FAT' ? 'FAT' : 'Defect cleanup'} already on this phone`, `“${have}” was started from this ${STAGE_NAME[kind]} before. Open it, or start a new one?`,
+      const c = await ask(`${pick === 'FAT' ? 'FAT' : 'Defect cleanup'} already on this ${DEV}`, `“${have}” was started from this ${STAGE_NAME[kind]} before. Open it, or start a new one?`,
         [{ label: 'Cancel', value: '' }, { label: 'Open it', value: 'have', primary: true }, { label: 'Start a new one', value: 'new' }]);
       if (!c) return;
       if (c === 'have') { if (!$('newProj').hidden || !$('projects').hidden) await closeAll(); S.project = have; persist(); renderPoles(); fitProject(); toast(`Now working on: ${have}`); return; }
@@ -24682,7 +25587,7 @@
     if (NATIVE || !/Android/i.test(navigator.userAgent || '') || /[?&]web=1/.test(location.search) || S.linkWeb) return false;
     if (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches)) return false; // the installed web app
     const h = linkHashNow(); if (!h) return false;
-    const pick = await ask('Open in the G-eSAA app?', 'This is a G-eSAA link. If the G-eSAA app is installed on this phone, open it there: your details, company and projects are kept in the app. Otherwise continue here in the browser.',
+    const pick = await ask('Open in the G-eSAA app?', `This is a G-eSAA link. If the G-eSAA app is installed on this ${DEV}, open it there: your details, company and projects are kept in the app. Otherwise continue here in the browser.`,
       [{ label: 'Continue in this browser', value: 'web' }, { label: 'Open in the G-eSAA app', value: 'app', primary: true }]);
     if (pick !== 'app') { S.linkWeb = true; persist(); return false; }
     const back = `${location.origin}${location.pathname}?web=1${h.startsWith('#') ? h : `#${h.slice(1)}`}`;
@@ -24739,7 +25644,7 @@
       const t0 = Date.now(); LOG.step('file.share', { mb: +(blob.size / 1048576).toFixed(2), kind: (name.split('.').pop() || '').toLowerCase() });
       try { const r = await nativePrivate({ blob, name }); await nativeCall('Share', 'share', { title: name, dialogTitle: `Send ${name}`, files: [r.cacheUri] }); LOG.done('file.share'); sent(); return; }
       catch (e) { LOG.done('file.share'); if (/cancel/i.test(String(e && e.message))) return; LOG.error('file.share.fail', { ms: Date.now() - t0, ...errInfo(e) }); }
-      try { const r = await nativeSave({ blob, name }); toast(`Sharing did not open on this phone; the file is saved to ${r.where} instead. Send it from the Files app.`, 7000); sent(); }
+      try { const r = await nativeSave({ blob, name }); toast(`Sharing did not open on this ${DEV}; the file is saved to ${r.where} instead. Send it from the Files app.`, 7000); sent(); }
       catch (e) { toast(`Could not share or save the file: ${e.message || e}`, 6000); }
       return;
     }
@@ -24755,10 +25660,10 @@
     // v2.41: when the browser cannot pass the file to another app, three plain steps (save, open the chat app, attach the file)
     const steps = (why) => {
       $('sendTitle').textContent = 'Send it in 3 steps'; $('sendNote').textContent = why; $('sendGo').hidden = true; $('sendSteps').hidden = false; $('sendTip').hidden = false;
-      $('sendSave').hidden = true; $('sendNo').textContent = 'Close'; $('sendFileName').textContent = file.name; $('sendStep1').classList.remove('done'); $('sendSave2').textContent = 'Save to phone'; $('sendSave2').disabled = false;
+      $('sendSave').hidden = true; $('sendNo').textContent = 'Close'; $('sendFileName').textContent = file.name; $('sendStep1').classList.remove('done'); $('sendSave2').textContent = `Save to ${DEV}`; $('sendSave2').disabled = false;
     };
     $('sendTitle').textContent = 'Ready to send'; $('sendSteps').hidden = true; $('sendTip').hidden = true; $('sendSave').hidden = false; $('sendNo').textContent = 'Close';
-    if (can) { $('sendNote').textContent = 'Share opens the phone’s own share sheet: a chat app, AirDrop (iPhone) or Quick Share (Android) to a phone nearby, email, or Save to Files.'; $('sendGo').hidden = false; }
+    if (can) { $('sendNote').textContent = `Share opens the ${DEV}’s own share sheet: a chat app, AirDrop (iPhone) or Quick Share (Android) to a phone nearby, email, or Save to Files.`; $('sendGo').hidden = false; }
     else steps(`This browser cannot pass a .${ext} file straight to another app (Chrome on Android shares only pictures, PDF and text from a website).`);
     const close = () => { $('sendBox').hidden = true; $('sendGo').onclick = $('sendSave').onclick = $('sendSave2').onclick = $('sendNo').onclick = null; };
     $('sendGo').onclick = () => {
@@ -25053,7 +25958,7 @@
     } else {
       $('admUnlock').disabled = true;
       try {
-        if (!listKeyEnc()) { await ask('No admin key on this phone', NO_KE(), [{ label: 'OK', value: true, primary: true }]); return; } // v2.42.5
+        if (!listKeyEnc()) { await ask(`No admin key on this ${DEV}`, NO_KE(), [{ label: 'OK', value: true, primary: true }]); return; } // v2.42.5
         const jwk = await unlockListKey(pin); // the PIN is checked every time, even on a phone that already holds the key (v2.42.5: this phone's copy)
         if (!jwk) { toast('Wrong admin PIN'); $('admPin').value = ''; return; }
         S.adminKey = { pub: S.team.key, priv: jwk }; persist(); admPinCache = pin;
@@ -25294,7 +26199,7 @@
     try {
       const list = await packShare('PCT', { b: S.team.b, s: S.team.s, k: S.team.k });
       const j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.onlineAdminKey, action: 'setList', list, id: S.team.id, rev: S.team.rev, ...(listKeyEnc() && keApart(S.team) ? { ke: listKeyEnc() } : {}), /* v2.42.5 */ dxfSeed: driveId(pol().dxfSeed || '') || '', cefSeed: driveId(pol().cefSeed || '') || '' }) }); // v2.32: and its plan template; ((templates, company CEF template) and its CEF template: sheet script v2.43.6)
-      if (!j || !j.ok) throw new Error(j && j.error === 'action' ? 'update the Apps Script in the sheet (v2.9) so phones get the list from it' : j && j.error === 'same version' ? `another admin phone already saved version ${S.team.rev} with other changes: update this phone's list (Settings → Update list), then save your change again` : (j && j.error) || 'no answer'); // v2.42.4: same version
+      if (!j || !j.ok) throw new Error(j && j.error === 'action' ? 'update the Apps Script in the sheet (v2.9) so phones get the list from it' : j && j.error === 'same version' ? `another admin phone already saved version ${S.team.rev} with other changes: update this ${DEV}'s list (Settings → Update list), then save your change again` : (j && j.error) || 'no answer'); // v2.42.4: same version
       LOG.info('sheet.list', { rev: S.team.rev }); S.sheetListAt = { url, id: S.team.id, rev: S.team.rev }; persist();
     } catch (e) { LOG.warn('sheet.list.fail', errInfo(e)); toast(`The list was not sent to the online sheet: ${e.message || e}. Phones still get it from the join link or QR code.`, 7000); }
   }
@@ -25349,7 +26254,7 @@
     if (!j || !j.ok || (mvK ? typeof j.mv !== 'string' || !/^[A-Za-z0-9_-]{8,6000}$/.test(j.mv) : typeof j.list !== 'string')) {
       LOG.warn('link.short.fail', { kind, err: String(e || 'answer').slice(0, 60) });
       toast(e === 'key' || e === 'action' ? 'The online sheet cannot read this short link (its script is older than v2.42.6): ask your admin to update it, or for a new link.'
-        : mvK ? (e === 'move' ? 'This move link was used already, or is older than 6 hours: make a new one on the old phone (Settings → Move to another phone).' : `Your details could not be downloaded${e ? ` (${e})` : ''}. Try again, or make a new link on the old phone.`)
+        : mvK ? (e === 'move' ? `This move link was used already, or is older than 6 hours: make a new one on the old phone (Settings → Move to another ${DEVO}).` : `Your details could not be downloaded${e ? ` (${e})` : ''}. Try again, or make a new link on the old phone.`)
           : e === 'expired' ? `This invite ended${j.until ? ` on ${dayText(j.until)}` : ''}. Ask for a new one.` : e === 'closed' ? 'This invite was stopped. Ask for a new one.' : e === 'used' ? `This invite has been used by ${+j.max || 50} people. Ask for a new one.` : e === 'invite' ? 'The online sheet does not know this invite: ask for a new one.'
             : `The invite could not be downloaded${e ? ` (${e})` : ''}. Try again, or ask for a new invite.`, 7000);
       return null;
@@ -25481,7 +26386,7 @@
     try {
       const res = await mapCheck();
       out.textContent = res.map((r) => `${r.src.name}: ${r.ok ? `OK, ${r.ms} ms` : `FAILED (${r.err || 'no image'})`}`).join('\n')
-        + `\n${navigator.onLine === false ? 'The phone reports no internet connection.' : ''}${res.some((r) => r.ok) ? '' : 'No map server answered: check mobile data / Wi-Fi, or use an offline map pack.'}`;
+        + `\n${navigator.onLine === false ? `The ${DEV} reports no internet connection.` : ''}${res.some((r) => r.ok) ? '' : 'No map server answered: check mobile data / Wi-Fi, or use an offline map pack.'}`;
       const firstOk = res.findIndex((r) => r.ok && r.src.id !== 'sat');
       if (firstOk >= 0 && (!S.streetSrc || S.streetSrc === 'auto')) { streetState.auto = firstOk; streetState.fails = 0; if (mainBase && mainBase.options.src === 'street') mainBase.redraw(); }
     } finally { $('mapCheckBtn').disabled = false; renderStreetInfo(); }
@@ -25490,7 +26395,7 @@
   function renderTTUse() {
     if (!SAT || !$('ttUseLine')) return;
     const c = ttCfg(), u = SAT.useRoll(S.ttUse, Date.now());
-    $('ttUseLine').textContent = `TomTom close-ups used today: ${u.d.sat} of ${c ? c.satDay : SAT.DEFAULTS.satDay} on this phone${u.d.vec ? ` (roads and names: ${u.d.vec} of ${c ? c.vecDay : SAT.DEFAULTS.vecDay})` : ''}`;
+    $('ttUseLine').textContent = `TomTom close-ups used today: ${u.d.sat} of ${c ? c.satDay : SAT.DEFAULTS.satDay} on this ${DEV}${u.d.vec ? ` (roads and names: ${u.d.vec} of ${c ? c.vecDay : SAT.DEFAULTS.vecDay})` : ''}`;
   }
   function renderTT() {
     if (!SAT || !$('ttClose')) return;
@@ -25498,7 +26403,7 @@
     const avail = !!(c && c.on && ttKey), on = avail && S.ttClose !== false && ttAgreed(); // (on once the admin turned it on and the user agreed to the terms)
     $('ttClose').checked = on; $('ttClose').disabled = !avail; $('ttRoads').checked = S.ttRoads !== false; $('ttRoads').disabled = !on;
     $('ttState').textContent = !c || !c.on || !ttKey ? 'Your admin has not turned TomTom close-ups on: the satellite map is Esri only.'
-      : S.ttClose === false ? 'Off on this phone: Esri only.' : !ttAgreed() ? (ttDeclined() ? 'TomTom\'s terms not agreed (Not now): Esri only. Tick the switch to read them again.' : 'TomTom\'s terms are asked the first time a close-up is needed.') : p ? `TomTom close-ups are ${SAT.pauseWhy(p)}.` : 'On: TomTom shows where Esri has no closer imagery.';
+      : S.ttClose === false ? `Off on this ${DEV}: Esri only.` : !ttAgreed() ? (ttDeclined() ? 'TomTom\'s terms not agreed (Not now): Esri only. Tick the switch to read them again.' : 'TomTom\'s terms are asked the first time a close-up is needed.') : p ? `TomTom close-ups are ${SAT.pauseWhy(p)}.` : 'On: TomTom shows where Esri has no closer imagery.';
     renderTTUse();
     if ($('admMapsInfo')) renderAdmMaps();
   }
@@ -25509,8 +26414,8 @@
       `TomTom close-ups: ${!c ? 'off (the online sheet sends no TomTom settings: script older than v2.43.12, or not read yet)' : c.on ? 'on' : 'off (online sheet: TomTom satellite is not Yes, or no key)'}`,
       `Key: ${ttKey ? SAT.keyTail(ttKey) : 'none'}${refused ? ' · TomTom refused the key' : ''}`,
       `Pause: ${SAT.pauseWhy(p)}`,
-      `This phone today: ${u.d.sat} satellite, ${u.d.vec} roads, ${u.d.oth} other (caps ${c ? c.satDay : SAT.DEFAULTS.satDay} / ${c ? c.vecDay : SAT.DEFAULTS.vecDay})`,
-      `This phone this month: ${u.m.sat} satellite, ${u.m.vec} roads, ${u.m.oth} other`,
+      `This ${DEV} today: ${u.d.sat} satellite, ${u.d.vec} roads, ${u.d.oth} other (caps ${c ? c.satDay : SAT.DEFAULTS.satDay} / ${c ? c.vecDay : SAT.DEFAULTS.vecDay})`,
+      `This ${DEV} this month: ${u.m.sat} satellite, ${u.m.vec} roads, ${u.m.oth} other`,
       `Company this month: ${c ? c.monthSat + um.sat : um.sat} satellite, ${c ? c.monthVec + um.vec : um.vec} roads (caps ${c ? c.satMonth : SAT.DEFAULTS.satMonth} / ${c ? c.vecMonth : SAT.DEFAULTS.vecMonth})`,
       `Esri's tile map: ${er === null ? 'not read yet this session' : er ? 'readable' : 'could not be read (using "Esri ends at zoom")'}`,
       `From zoom ${c ? c.fromZoom : SAT.DEFAULTS.fromZoom}; never add a card and never buy a Prepaid Package.`,
@@ -25550,15 +26455,15 @@
     const items = packCatalog();
     const listPacks = (pol().packs || []).length, sheetPacks = (S.cloud && S.cloud.packs && S.cloud.packs.length) || 0, own = !S.team || isAdmin();
     $('packSource').textContent = packIndexErr || (listPacks || sheetPacks ? `Map packs from the admin${S.team ? ` (list “${S.team.name}” v${S.team.rev}${sheetPacks ? ` · online sheet read ${fmtTime(S.cloud.at)}` : ''})` : ''}. Tap Refresh list for new ones.`
-      : S.team ? 'No map packs from the admin yet. Tap Refresh list later, or ask your admin.' : 'Map packs: import a file from this phone, or add a Google Drive link.');
+      : S.team ? 'No map packs from the admin yet. Tap Refresh list later, or ask your admin.' : `Map packs: import a file from this ${DEV}, or add a Google Drive link.`);
     $('packLinkBox').hidden = true; // v2.41: no Google Drive links typed on the phone (map packs come from the admin, or Import a pack file)
-    if (own && S.team) $('packLinkHint').textContent = 'Links added here stay on this phone. To give a pack to everyone: Settings → Admin settings › Setup → Offline map packs.';
+    if (own && S.team) $('packLinkHint').textContent = `Links added here stay on this ${DEV}. To give a pack to everyone: Settings → Admin settings › Setup → Offline map packs.`;
     if (!items.length) list.innerHTML = '<p class="hint" style="margin:0">No map packs yet.</p>';
     // beta 3.7: two groups, the map packs (the map with no signal) and the road packs (for the plan drawings); in each, the packs on
     //           this phone first
     const isRoadItem = (p) => isRoadPack(p.installed) || (!p.installed && /^roads\b/i.test(p.name || ''));
     const onPhone = (p) => (p.installed && p.installed.done ? 0 : p.installed ? 1 : 2);
-    const groups = [['map', 'Map packs', 'The map you see with no signal: every pack on this phone, together'], ['road', 'Road packs', 'Roads, street names and towns for the plan drawings: every pack that covers the project']]
+    const groups = [['map', 'Map packs', `The map you see with no signal: every pack on this ${DEV}, together`], ['road', 'Road packs', 'Roads, street names and towns for the plan drawings: every pack that covers the project']]
       .map(([k, t, sub]) => ({ k, t, sub, items: items.map((p, i) => [p, i]).filter(([p]) => (k === 'road') === isRoadItem(p)).sort((a, b) => onPhone(a[0]) - onPhone(b[0]) || a[1] - b[1]).map(([p]) => p) }))
       .filter((g) => g.items.length);
     for (const g of groups) {
@@ -25574,10 +26479,10 @@
       const cn = inst && inst.counts;
       s2.textContent = [road ? 'road pack for the plan drawings' : '', size ? fmtMB(size) : '', p.date || (inst && inst.date) ? `${road ? 'OpenStreetMap' : 'map data'} ${fmtDate8((inst && inst.date) || p.date)}` : '',
         done && road && cn ? `${(cn.roads || 0).toLocaleString()} roads · ${(cn.landmarks || 0).toLocaleString()} landmarks · ${cn.municipalities || 0} cities / municipalities · ${cn.barangays || 0} barangays${inst.barangays && inst.barangays !== 'OpenStreetMap' ? ` (${inst.barangays})` : ''}` : '',
-        done && inst.short ? `INCOMPLETE: ${fmtMB(inst.have || 0)} of ${fmtMB(inst.need || 0)} on this phone, close up parts are missing · download it again` :
-        done && inst.damaged === 'parts' ? `DAMAGED: saved wrongly by this phone's browser (an iPhone bug), close up the ${road ? 'roads could not be read' : 'map was blank'} · tap Repair (on the phone, no download)` : // v2.35.7
+        done && inst.short ? `INCOMPLETE: ${fmtMB(inst.have || 0)} of ${fmtMB(inst.need || 0)} on this ${DEV}, close up parts are missing · download it again` :
+        done && inst.damaged === 'parts' ? `DAMAGED: saved wrongly by this ${DEV}'s browser (an iPhone bug), close up the ${road ? 'roads could not be read' : 'map was blank'} · tap Repair (on the ${DEV}, no download)` : // v2.35.7
         done && inst.damaged ? 'DAMAGED: parts of it cannot be read · download it again' :
-        done ? (road ? 'on this phone' : packHidden(inst) ? 'on this phone · hidden on the map' : 'on this phone · used') : partial ? `${size ? Math.round((inst.bytes / size) * 100) + '% ' : fmtMB(inst.bytes) + ' '}downloaded` : 'not on this phone',
+        done ? (road ? `on this ${DEV}` : packHidden(inst) ? `on this ${DEV} · hidden on the map` : `on this ${DEV} · used`) : partial ? `${size ? Math.round((inst.bytes / size) * 100) + '% ' : fmtMB(inst.bytes) + ' '}downloaded` : `not on this ${DEV}`,
         p.drive && !done ? 'Google Drive' : '', p.notes || ''].filter(Boolean).join(' · ');
       d.append(t, s2);
       const mk = (label, cls, fn) => { // beta 3.7: an icon; its name on a long-press (and for screen readers)
@@ -25627,7 +26532,7 @@
       const tools = document.createElement('div'); tools.className = 'tmtools pkt'; tools.setAttribute('role', 'group'); tools.setAttribute('aria-label', p.name || p.id); tools.append(...btns);
       row.append(d, tools); list.appendChild(row);
     } }
-    try { const n = await dbCount('tiles'); $('offTotal').textContent = `${n.toLocaleString()} viewed street-map tiles kept on this phone.`; } catch (e) { /* ignore */ }
+    try { const n = await dbCount('tiles'); $('offTotal').textContent = `${n.toLocaleString()} viewed street-map tiles kept on this ${DEV}.`; } catch (e) { /* ignore */ }
     try { renderDxfNeed(); } catch (e) { /* not shown */ } // v2.43 beta 2.1: a pack just downloaded
   }
   /** v2.35.4: the packs on this phone that were saved before this check are checked once; an incomplete one says so. */
@@ -25647,9 +26552,9 @@
       if (st.damaged && !packHidden(st)) dmg = dmg || st;
     }
     persist();
-    if (dmg) toast(dmg.damaged === 'parts' ? `${dmg.name} was saved wrongly by this phone's browser (an iPhone bug), so close up the ${isRoadPack(dmg) ? 'roads could not be read' : 'map was blank'}. Maps → Repair: it is fixed on the phone, no download.`
-      : `${dmg.name} on this phone cannot be read in places (damaged). Maps → Download again.`, 10000);
-    else if (warn) toast(`${warn.name} on this phone is incomplete (${fmtMB(warn.have)} of ${fmtMB(warn.need)}): close up, parts of the ${isRoadPack(warn) ? 'roads' : 'map'} are missing. Maps → Download again.`, 9000);
+    if (dmg) toast(dmg.damaged === 'parts' ? `${dmg.name} was saved wrongly by this ${DEV}'s browser (an iPhone bug), so close up the ${isRoadPack(dmg) ? 'roads could not be read' : 'map was blank'}. Maps → Repair: it is fixed on the ${DEV}, no download.`
+      : `${dmg.name} on this ${DEV} cannot be read in places (damaged). Maps → Download again.`, 10000);
+    else if (warn) toast(`${warn.name} on this ${DEV} is incomplete (${fmtMB(warn.have)} of ${fmtMB(warn.need)}): close up, parts of the ${isRoadPack(warn) ? 'roads' : 'map'} are missing. Maps → Download again.`, 9000);
     if (!$('offline').hidden) renderOffline();
   }
   setTimeout(() => checkPacks().catch((e) => LOG.warn('pack.check', errInfo(e))), 2500);
@@ -25689,10 +26594,10 @@
       const total = () => st.size || meta.size || 0;
       const progress = (pos) => { if (!job.cancelled) say(`${verb} ${st.name}: ${fmtMB(pos)}${total() ? ` of ${fmtMB(total())}` : ''}`, total() ? Math.min(1, pos / total()) : null, true); };
       progress(st.bytes);
-      const getWriter = async () => { if (!wr) { job.step = 'opening phone storage'; wr = await packWriter(st); } return wr; };
+      const getWriter = async () => { if (!wr) { job.step = `opening ${DEV} storage`; wr = await packWriter(st); } return wr; };
       const size = await pump(st, getWriter, job, progress);
       if (job.cancelled) throw CANCEL;
-      job.step = 'saving to phone storage';
+      job.step = `saving to ${DEV} storage`;
       await (await getWriter()).finish(size);
       st.size = size; st.bytes = size;
       const head = new Uint8Array((await new PackSource(st.id).getBytes(0, 127)).data), hdr = pmtilesHeader(head);
@@ -25702,12 +26607,12 @@
         if (w) { st.checked = size; st.chkv = PACK_CHECK; delete st.short; delete st.need; delete st.have; delete st.damaged; }
         if (w && w.over) { // v2.35.7: should not happen any more (ownBytes)
           LOG.warn('pack.over', { id: st.id, parts: w.parts });
-          try { await repairPack(st); } catch (e) { await removePackData(st); delete S.packs[st.id]; persist(); throw new Error(`${st.name} could not be saved correctly on this phone (${e.message || e}). Try again; if it happens again, send Settings → App log.`); }
+          try { await repairPack(st); } catch (e) { await removePackData(st); delete S.packs[st.id]; persist(); throw new Error(`${st.name} could not be saved correctly on this ${DEV} (${e.message || e}). Try again; if it happens again, send Settings → App log.`); }
           say(`${verb} ${st.name}…`, 1, false);
         }
         const v = await packVerify(st).catch((e) => ({ checked: 0, bad: [{ why: String(e.message || e).slice(0, 80) }] })); // v2.35.7: the data can be read
         if (v && v.bad.length) { LOG.warn('pack.unreadable', { id: st.id, checked: v.checked, bad: v.bad.slice(0, 3), ua: navigator.userAgent.slice(0, 120) }); await removePackData(st); delete S.packs[st.id]; persist();
-          throw new Error(`${st.name} could not be saved correctly on this phone (${v.bad.length} of ${v.checked} checked pieces unreadable). ${verb === 'Importing' ? 'The file may be damaged: download it again, then import it.' : 'Tap Download to try again.'} If it happens again, send Settings → App log.`); } }
+          throw new Error(`${st.name} could not be saved correctly on this ${DEV} (${v.bad.length} of ${v.checked} checked pieces unreadable). ${verb === 'Importing' ? 'The file may be damaged: download it again, then import it.' : 'Tap Download to try again.'} If it happens again, send Settings → App log.`); } }
       if (!hdr && roadPackMagic(head)) { // v2.35: a road pack: roads, landmarks and boundaries for the plan drawings
         st.done = true; const h = await roadPackHead(st.id).catch(() => null); st.done = false;
         if (!h || !h.tiles) { await removePackData(st); delete S.packs[st.id]; persist(); throw new Error('This road pack is damaged: download it again'); }
@@ -25723,7 +26628,7 @@
       Object.assign(st, { bbox: st.bbox || hdr.bbox, maxzoom: hdr.maxzoom, done: true });
       if (S.packOff && S.packOff[st.id]) { S.packOff = { ...S.packOff }; delete S.packOff[st.id]; } // (a new copy is shown)
       persist(); say(false);
-      toast(`${st.name} is ready: the offline map now uses it${installedPacks().length > 1 ? ', with the other map packs on this phone' : ''}`, 3500);
+      toast(`${st.name} is ready: the offline map now uses it${installedPacks().length > 1 ? `, with the other map packs on this ${DEV}` : ''}`, 3500);
       if (S.base === 'offline') setBase('offline', true);
     } catch (e) {
       if (wr) await wr.stop().catch(() => {});
@@ -25856,10 +26761,10 @@
   }
   const bboxKm = (b) => { const k = Math.cos(((b[1] + b[3]) / 2) * Math.PI / 180); return [Math.abs(b[2] - b[0]) * 111.32 * k, Math.abs(b[3] - b[1]) * 110.57]; };
   async function downloadArea() {
-    if (!window.protomapsL || !window.protomapsL.PMTiles) { toast('The offline map reader is not loaded on this phone: open G-eSAA once with internet.', 5000); return; }
+    if (!window.protomapsL || !window.protomapsL.PMTiles) { toast(`The offline map reader is not loaded on this ${DEV}: open G-eSAA once with internet.`, 5000); return; }
     if (navigator.onLine === false) { toast('Connect to the internet (Wi-Fi is best) to download an area', 4000); return; }
     const hasProj = !!(S.project && projPoints().length);
-    const which = await ask('Download an area for offline use', `The street map of the area is cut from the Protomaps basemap build (OpenStreetMap data) and kept on this phone as an offline map pack. Zoom 0 to ${AREA_MAXZ}; the map stays sharp closer in.\n\nThe map view: about ${bboxKm(areaBbox('view')).map((v) => v.toFixed(1)).join(' × ')} km.${hasProj ? `\nThe project “${S.project}”: about ${bboxKm(areaBbox('project')).map((v) => v.toFixed(1)).join(' × ')} km.` : ''}`,
+    const which = await ask('Download an area for offline use', `The street map of the area is cut from the Protomaps basemap build (OpenStreetMap data) and kept on this ${DEV} as an offline map pack. Zoom 0 to ${AREA_MAXZ}; the map stays sharp closer in.\n\nThe map view: about ${bboxKm(areaBbox('view')).map((v) => v.toFixed(1)).join(' × ')} km.${hasProj ? `\nThe project “${S.project}”: about ${bboxKm(areaBbox('project')).map((v) => v.toFixed(1)).join(' × ')} km.` : ''}`,
       [{ label: 'Cancel', value: null }, ...(hasProj ? [{ label: 'The project’s area', value: 'project' }] : []), { label: 'The map view', value: 'view', primary: true }]);
     if (!which) return;
     const bbox = areaBbox(which), tiles = areaTiles(bbox, AREA_MAXZ);
@@ -25936,7 +26841,7 @@
         const buf = new Uint8Array(await withTimeout(r.arrayBuffer(), 120000, 'The download stalled'));
         if (job.cancelled) throw CANCEL;
         if (buf.length !== +cr[2] - +cr[1] + 1) { if (++tries > 4) throw new Error('The server keeps sending incomplete pieces. Tap Resume later.'); continue; }
-        job.step = 'saving to phone storage'; await w.write(buf); tries = 0;
+        job.step = `saving to ${DEV} storage`; await w.write(buf); tries = 0;
         if (job.cancelled) throw CANCEL;
         progress(w.pos);
       } else if (r.status === 200) { r.body && r.body.cancel().catch(() => {}); return streamFrom(url, w, job, progress); } // no range support
@@ -25958,7 +26863,7 @@
       size += value.length;
       let v = value;
       if (skip) { const n = Math.min(skip, v.length); skip -= n; v = v.subarray(n); if (!v.length) continue; }
-      job.step = 'saving to phone storage'; await w.write(v);
+      job.step = `saving to ${DEV} storage`; await w.write(v);
       if (job.cancelled) throw CANCEL;
       progress(w.pos);
     }
@@ -25993,7 +26898,7 @@
       if (r.status !== 206) throw new Error(r.status === 200 ? 'Google Drive sent the whole file at once; use Open in Drive and Import a pack file' : `Google Drive download failed (HTTP ${r.status})`);
       const bytes = nativeBytes(r.data);
       if (bytes.length !== to - from + 1) { if (++tries > 4) throw new Error('Google Drive sent an incomplete piece. Tap Resume.'); continue; }
-      job.step = 'saving to phone storage'; await w.write(bytes); tries = 0;
+      job.step = `saving to ${DEV} storage`; await w.write(bytes); tries = 0;
       if (job.cancelled) throw CANCEL;
       progress(w.pos);
     }
@@ -26026,7 +26931,7 @@
       const { done, value } = await withTimeout(rd.read(), 60000, 'The file could not be read');
       if (job.cancelled) throw CANCEL;
       if (done) break;
-      job.step = 'saving to phone storage'; await w.write(value);
+      job.step = `saving to ${DEV} storage`; await w.write(value);
       if (job.cancelled) throw CANCEL;
       progress(w.pos);
     }
@@ -26120,7 +27025,7 @@
   function packPopRender() {
     const box = $('packPop'); if (!box || !pkpNow) return;
     const R = pkpNow.reg, rn = REGION_BY[R] ? `${REGION_BY[R][2]} (${REGION_BY[R][1]})` : R;
-    $('pkpSub').textContent = `${rn} is not on this phone yet.`;
+    $('pkpSub').textContent = `${rn} is not on this ${DEV} yet.`;
     const rows = $('pkpRows'); rows.innerHTML = '';
     pkpNow.list.forEach((p) => { const r = document.createElement('div'); r.className = 'pkprow'; const road = packIsRoad(p);
       const ic = document.createElement('span'); ic.className = 'pkpic'; ic.innerHTML = road ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3 4 21M16 3l4 18M12 4v3M12 11v3M12 18v2"/></svg>'
@@ -26210,7 +27115,7 @@
       const g = cv.getContext('2d');
       for (let i = 0; i < 1200; i++) { g.fillStyle = `hsl(${(i * 37) % 360},55%,${25 + (i * 7) % 50}%)`; g.fillRect((i * 331) % 4000, (i * 197) % 3000, 40 + (i % 9) * 30, 30 + (i % 7) * 25); }
       const big = await toBlob(cv, 0.92); cv.width = cv.height = 0;
-      if (!big) throw new Error('The phone could not make a test JPEG');
+      if (!big) throw new Error(`The ${DEV} could not make a test JPEG`);
       out.make = Date.now() - t; out.kb = Math.round(big.size / 1024);
       t = Date.now(); const { clean, thumb } = await makeStoredImages(big); out.prepare = Date.now() - t;
       t = Date.now(); await withTimeout(dbPut('photos', { id: '__selftest', clean, thumb }), STORE_MS, 'write timeout'); out.write = Date.now() - t;
@@ -26393,11 +27298,11 @@
     const st = permState(), row = (st && st.row) || {}, e = tmEsc;
     const who = st.why === 'team' ? 'your coordinator' : st.why === 'sheet' ? 'your coordinator or your admin (the online sheet)' : st.why === 'list' ? 'your admin' : '';
     const noTpl = !(S.dxfSeed || tplTestFor('geo'));
-    $('tmMyFeatInfo').textContent = !st.on ? 'Every feature is allowed: nobody has limited yours.' : `Set by ${who}. A change reaches this phone at its next sync (Sync, opening the app, or Refresh here).`;
+    $('tmMyFeatInfo').textContent = !st.on ? 'Every feature is allowed: nobody has limited yours.' : `Set by ${who}. A change reaches this ${DEV} at its next sync (Sync, opening the app, or Refresh here).`;
     $('tmMyFeatList').innerHTML = PERM_F.filter((f) => !f.gone).map((f) => {
       const ok = permOk(f.k), set = typeof row[f.k] === 'boolean';
       const note = f.always ? 'always' : !st.on ? 'allowed' : set ? (ok ? 'allowed' : 'not allowed') : ok ? 'allowed (not set)' : 'not allowed (not set)';
-      const extra = f.k === 'edit' && ok && noTpl ? ' · the Drawing’s Edit needs the company plan template on this phone (it comes by itself once your admin publishes it; Sync)' : f.k === 'edit' && ok ? ' · Edit on the Drawing' : f.k === 'plan' && ok ? ' · the plan’s files (Export plan on the Drawing)' : '';
+      const extra = f.k === 'edit' && ok && noTpl ? ` · the Drawing’s Edit needs the company plan template on this ${DEV} (it comes by itself once your admin publishes it; Sync)` : f.k === 'edit' && ok ? ' · Edit on the Drawing' : f.k === 'plan' && ok ? ' · the plan’s files (Export plan on the Drawing)' : '';
       return `<div class="tmrow myfeat${ok ? '' : ' no'}" role="listitem"><span class="t"><b>${ok ? '✓' : '🔒'} ${e(f.n)}</b><small>${e(note + extra)}</small></span></div>`;
     }).join('');
   }
@@ -26501,7 +27406,7 @@
     $('tmMbxState').textContent = mbxStateLine();
     $('tmMbxInfo').textContent = S.mbx ? `${S.mbx.checked ? `Last checked ${tmWhen(S.mbx.checked)}. ` : ''}Sending goes straight to Google; downloads come through the mailbox.`
       : co ? 'One coordinator sets it up once for the whole company, on a computer (about 10 minutes).'
-        : t && t.mailboxSet ? 'Your phone gets it once a coordinator accepts you into a team.' : 'A coordinator of your company sets it up once. Nothing to do on your phone.';
+        : t && t.mailboxSet ? `Your ${DEV} gets it once a coordinator accepts you into a team.` : `A coordinator of your company sets it up once. Nothing to do on your ${DEV}.`;
     $('tmMbxSetup').hidden = !co; $('tmMbxSetup').textContent = S.mbx ? 'Set up again' : 'Set up the mailbox';
     $('tmMbxCheck').hidden = !(S.mbx && ver); $('tmMbxRekey').hidden = !(S.mbx && co);
     $('mbxSetErr').hidden = true;
@@ -26630,7 +27535,7 @@
     if (j) tmDo('Asking to join…', () => tmPost('teamJoin', { name: (S.user && S.user.name) || '', coordinator: j.dataset.join }));
     else if (l) guard(async () => {
       const t = tmSnap(), c = ((t && t.coordinators) || []).find((x) => x.email === l.dataset.leave), st = (((t && t.myTeams) || []).find((x) => x.coordinator === l.dataset.leave) || {}).status;
-      if (st === 'in' && !(await ask(`Leave ${(c && c.name) || 'this'} team?`, 'You stop getting projects from this coordinator. Projects already on this phone stay here; next, you can send the tasks you have not finished back to the coordinator.', [{ label: 'Cancel', value: false }, { label: 'Leave the team', value: true, primary: true }]))) return;
+      if (st === 'in' && !(await ask(`Leave ${(c && c.name) || 'this'} team?`, `You stop getting projects from this coordinator. Projects already on this ${DEV} stay here; next, you can send the tasks you have not finished back to the coordinator.`, [{ label: 'Cancel', value: false }, { label: 'Leave the team', value: true, primary: true }]))) return;
       if (st === 'in' && !(await mbxLeaveSend(l.dataset.leave))) return; // v2.43 beta 2
       await tmDo('Leaving the team…', () => tmPost('teamLeave', { coordinator: l.dataset.leave }));
     }, 'Not left');
@@ -26651,7 +27556,7 @@
     // beta 3.3 (QA-10): Google's limits and the mailbox's own answers, in plain words (full: see mbxWhy)
     rate: 'Google is limiting how fast the mailbox can work right now. It was tried again several times; try again in a few minutes',
     nojson: 'Google is busy: try again in a minute',
-    busy: 'the mailbox is busy with another phone: try again in a minute',
+    busy: `the mailbox is busy with another ${DEVO}: try again in a minute`,
     drive: 'Google Drive did not answer the mailbox: try again in a minute',
     server: 'the mailbox script ran into an error: try again; if it happens again, send the App log (Settings → App log)',
     gone: 'that file is no longer in the mailbox (it was taken back, picked up, or cleared after 7 days)',
@@ -26697,7 +27602,7 @@
       tid = `chk${Date.now().toString(36)}${mbxRid(6)}`;
       await mbxPost(url, 'put', { k: key, box, tid, n: 1, data: mbxB64(data) });
     }
-    step(true, how === 'direct' ? 'Test file sent straight to Google' : 'Test file sent through the mailbox script (Google refused the direct send on this phone; the app will use this way)');
+    step(true, how === 'direct' ? 'Test file sent straight to Google' : `Test file sent through the mailbox script (Google refused the direct send on this ${DEV}; the app will use this way)`);
     await mbxPost(url, 'done', { k: key, box, tid, meta: { kind: 'check', from: box, sha256: sha, size: data.length } });
     const L = await mbxPost(url, 'list', { k: key, box }), m = (L.items || []).find((x) => x.tid === tid);
     if (!m) throw new Error('the test file did not show in the mailbox');
@@ -26810,7 +27715,7 @@
   async function mbxCall(action, body, ms, tries, x) {
     let rekeyed = false, slow = 0;
     for (let i = 0; ; i++) {
-      if (!S.mbx) throw new Error('no team mailbox on this phone (Settings → Team)');
+      if (!S.mbx) throw new Error(`no team mailbox on this ${DEV} (Settings → Team)`);
       try { return await mbxPost(S.mbx.url, action, { k: S.mbx.key, ...(body || {}) }, ms); }
       catch (e) {
         if (cancelFlag) throw mbxStopErr();
@@ -27122,14 +28027,14 @@
     const note = /** @type {HTMLTextAreaElement} */ ($('mbxNote')).value.trim().slice(0, 600), name = s.name;
     if (s.mode === 'fix' && !note) { $('mbxSendErr').textContent = 'Write what to fix.'; $('mbxSendErr').hidden = false; return; }
     if (navigator.onLine === false) { toast('No internet: try again with signal.'); return; }
-    if (!mbxOn()) { toast('The team mailbox is not on this phone (Settings → Team).'); return; }
+    if (!mbxOn()) { toast(`The team mailbox is not on this ${DEV} (Settings → Team).`); return; }
     $('mbxSendErr').hidden = true; cancelFlag = false;
-    const fail = (e) => { LOG.warn('mbx.send.fail', { code: e.code || '', msg: String(e.message || e).slice(0, 120) }); if (e.code === 'stop') { mbxProgShow(false); toast('Stopped: not sent.'); } else mbxProgEnd(false, `Not sent: ${e.message || e}`, 'Your copy is on this phone: try again with Back, then Send.'); };
+    const fail = (e) => { LOG.warn('mbx.send.fail', { code: e.code || '', msg: String(e.message || e).slice(0, 120) }); if (e.code === 'stop') { mbxProgShow(false); toast('Stopped: not sent.'); } else mbxProgEnd(false, `Not sent: ${e.message || e}`, `Your copy is on this ${DEV}: try again with Back, then Send.`); };
     if (s.mode === 'co') {
       mbxProgStart('Packing…');
       const r = await mbxSendTask(name, [...s.to], note, { ui: (of) => mbxSheetUi(of) });
       if (r.stopped) { mbxProgShow(false); toast('Stopped: not sent.'); return; }
-      if (!r.done.length) { mbxProgEnd(false, `Not sent: ${r.bad.length ? r.bad[0][1] : 'no answer'}`, 'Your copy is on this phone: try again with Back, then Send.'); return; }
+      if (!r.done.length) { mbxProgEnd(false, `Not sent: ${r.bad.length ? r.bad[0][1] : 'no answer'}`, `Your copy is on this ${DEV}: try again with Back, then Send.`); return; }
       const who = r.done.map((x) => tmFirst(x)).join(' and ');
       mbxProgEnd(true, `Sent to ${who}. Waiting for ${r.done.length === 1 ? 'the download' : 'their downloads'}.`, `${tmWhen(new Date().toISOString())}${r.bad.length ? ` · not to ${r.bad.map(([e]) => tmFirst(e)).join(', ')} (${r.bad[0][1]})` : ''} · under Sent by you`);
       mbxSaidSent(r, name); return;
@@ -27266,7 +28171,7 @@
     const id = uid(); await dbPut('packs', { k: refKey(id), geo: R.geo });
     if (old) await dbDel('packs', refKey(old.id)).catch(() => {});
     S.refs = { ...(S.refs || {}), [proj]: { id, name: String(R.name || 'reference').slice(0, 120), at: R.at || new Date().toISOString(), n: R.n || {} } };
-    S.refHidden = { ...(S.refHidden || {}), [proj]: false };
+    S.refHidden = { ...(S.refHidden || {}), [proj]: refAsp(proj) };
     if (refFor === proj) { refGeo = null; refFor = null; }
     persist(); return true;
   }
@@ -27310,7 +28215,7 @@
     if (mbxJob && !['done', 'fail'].includes(mbxJob.stage)) { toast('One download at a time: this one starts when the other is done.', 4000); return null; }
     const onlyChanges = async () => { // (sent by an app before beta 7.57: it cannot be opened without putting two copies together)
       LOG.info('mbx.changes.refused', { n: M.n || 0 });
-      const rm = await ask('Only the changes', `This update from ${who} holds only the changes of “${M.project || 'the project'}”, not the project. Changes are no longer added to a project on this phone. Ask ${first} to update G-eSAA and send the project again (Projects → Send), then open that one.`,
+      const rm = await ask('Only the changes', `This update from ${who} holds only the changes of “${M.project || 'the project'}”, not the project. Changes are no longer added to a project on this ${DEV}. Ask ${first} to update G-eSAA and send the project again (Projects → Send), then open that one.`,
         [{ label: 'Remove it from the mailbox', value: true }, { label: 'Close', value: false, primary: true }]);
       mbxJob = null; if (rm) { await mbxPicked(it.tid); persist(); } renderProjects(); return null;
     };
@@ -27337,7 +28242,7 @@
     const late = M.kind === 'update' && TA && TA.role === 'co' && TA.accepted ? `\n\n⚠ You accepted “${L.name}” ${tmWhen(TA.accepted.at)}. ${first} sent update ${M.n || ''} too (it may have been sent before ${first} saw your acceptance).` : ''; // beta 3.3 (QA-09)
     const H = fileHolds(meta, { who, first, company: from.company || '', at: M.at || b.exported || it.created || '', by: from, n: M.kind === 'update' ? M.n || 0 : 0, sender: M.kind === 'update' && M.from ? `mbx:${M.from}` : '', tplHere: await tplHashHere(), cefHere: await cefHashHere(), has: (pid) => z.has(`photos/${pid}.jpg`) || z.has(`thumbs/${pid}.jpg`) });
     if (L.name !== meta.project) { meta.project = L.name; meta.points = meta.points.map((p) => ({ ...p, project: L.name })); }
-    mbxJob.stage = 'check'; mbxJob.line = 'Downloaded'; mbxJob.sub = L.here ? 'It is already on this phone: Replace, Keep both or Cancel' : 'What it holds'; mbxJobPaint();
+    mbxJob.stage = 'check'; mbxJob.line = 'Downloaded'; mbxJob.sub = L.here ? `It is already on this ${DEV}: Replace, Keep both or Cancel` : 'What it holds'; mbxJobPaint();
     const mode = await openAsk(L.name, H, late); // ('' | 'new' | 'replace' | 'both')
     if (!mode) { mbxJob = null; renderProjects(); LOG.info('mbx.open.cancel', { kind: M.kind, n: M.n || 0, here: L.here }); toast('Nothing changed: it stays in the team mailbox.', 3500); return null; }
     if (L.here && late) LOG.info('mbx.late', { mode, n: M.n || 0 });
@@ -27413,8 +28318,8 @@
       LOG.info('mbx.open', { kind: M.kind, here: !!proj, auto: !!auto });
       if (auto) { if (M.kind === 'accept' && fx && fx.mode === 'fp' && fx.name === proj) fxClose(); renderProjects(); return { kind: M.kind, proj, said: M.kind === 'fix' ? `fixes asked by ${first} for “${proj}”` : `${first} accepted “${proj}”`, note: M.kind === 'fix' ? M.note || '' : '' }; }
       if (proj && proj !== S.project) openTask(proj); else renderProjects();
-      if (M.kind === 'fix') await ask(`Fixes for “${M.project}”`, `${who} asks:\n\n${M.note || ''}${proj ? '' : '\n\n(This project is not on this phone.)'}\n\nFix them, then Send to coordinator.`, [{ label: 'OK', value: true, primary: true }]);
-      else toast(`${first} accepted your survey of “${M.project}”: it is done on this phone.`, 6500);
+      if (M.kind === 'fix') await ask(`Fixes for “${M.project}”`, `${who} asks:\n\n${M.note || ''}${proj ? '' : `\n\n(This project is not on this ${DEV}.)`}\n\nFix them, then Send to coordinator.`, [{ label: 'OK', value: true, primary: true }]);
+      else toast(`${first} accepted your survey of “${M.project}”: it is done on this ${DEV}.`, 6500);
       return { kind: M.kind, proj, said: '' };
     }
     if (auto && M.kind !== 'note') return null; // (anything else stays in the mailbox)
@@ -27520,7 +28425,7 @@
       else if (T.fix) H.push(`<p class="tfix"><b>Fixes asked by ${first(T.fix.from, T.fix.fromName)}</b> (${tmEsc(tmWhen(T.fix.at))}): ${tmEsc(T.fix.note)}</p>`);
       if (pmeta(name).chg) H.push(`<p class="tl">Last update from ${first(pmeta(name).chg.from, pmeta(name).chg.fromName)}: ${tmEsc(chgSay(pmeta(name).chg))} · <button class="linkbtn" type="button" data-ct="chg">What changed</button></p>`);
       if (T.lastNote && T.lastNote.note) H.push(`<p class="tnote">${first(T.lastNote.from, T.lastNote.fromName)}: ${tmEsc(T.lastNote.note)}</p>`);
-      if (T.accepted) H.push(`<p class="okline">✓ Accepted by ${tmEsc(T.accepted.byName || T.accepted.by)} on ${tmEsc(tmWhen(T.accepted.at))}${T.reopen ? '' : ': this task is done on this phone.'}</p>`);
+      if (T.accepted) H.push(`<p class="okline">✓ Accepted by ${tmEsc(T.accepted.byName || T.accepted.by)} on ${tmEsc(tmWhen(T.accepted.at))}${T.reopen ? '' : `: this task is done on this ${DEV}.`}</p>`);
       if (T.accepted && T.reopen) H.push(`<p class="tfix"><b>${first(T.accepted.by, T.accepted.byName)} sent more fixes after accepting.</b> Only those poles can change until they are done.</p>`); // beta 3.4
       const o = (S.mbxOut || []).find((x) => x.kind === 'update' && x.tk === T.tk);
       if (o) H.push(`<p class="tl">Last sent: ${tmEsc(`${o.full ? `update ${o.n} (whole)` : `update ${o.n}`} to ${tmFirst(o.to, o.toName)} · ${mbxStText(o)}`)}</p>`);
@@ -27587,7 +28492,7 @@
     if (r) guard(() => mbxResend(r.dataset.mbxresend), 'Not sent');
     else if (k) guard(async () => {
       const o = (S.mbxOut || []).find((x) => x.tid === k.dataset.mbxback); if (!o) return;
-      if (!(await ask('Take it back?', `It is deleted from the mailbox before ${tmFirst(o.to, o.toName)} downloads it. Your copy stays on this phone.`, [{ label: 'Cancel', value: false }, { label: 'Take back', value: true, primary: true }]))) return;
+      if (!(await ask('Take it back?', `It is deleted from the mailbox before ${tmFirst(o.to, o.toName)} downloads it. Your copy stays on this ${DEV}.`, [{ label: 'Cancel', value: false }, { label: 'Take back', value: true, primary: true }]))) return;
       busy('Taking it back…');
       try { await mbxCall('cancel', { box: o.to, tid: o.tid }); o.st = 'cancelled'; }
       catch (e) { if (e.code === 'picked') { o.st = 'picked'; toast(`Too late: ${tmFirst(o.to, o.toName)} already has it.`); } else throw e; }
@@ -27599,7 +28504,7 @@
   async function mbxResend(tid) {
     const o = (S.mbxOut || []).find((x) => x.tid === tid); if (!o) return;
     const name = mbxLocalByTk(o.tk) || (allProjects().includes(o.project) ? o.project : '');
-    if (!name) { toast(`“${o.project}” is no longer on this phone.`); return; }
+    if (!name) { toast(`“${o.project}” is no longer on this ${DEV}.`); return; }
     if (navigator.onLine === false) { toast('No internet: try again with signal.'); return; }
     if (o.kind === 'task') { const r = await mbxSendTask(name, [o.to], o.note || ''); if (r.done.length) { o.st = 'resent'; persist(); } renderProjects(); mbxSaidSent(r, name); return; }
     if (o.kind === 'update') { const T = tmTeam(name) || {}; if (T.sent && T.sent[o.to]) setTeam(name, { ...T, sent: { ...T.sent, [o.to]: { ...T.sent[o.to], gap: true } } }); openMbxSend(name, 'fp'); mbxSend.to = new Set([o.to]); mbxSend.what = 'full'; renderMbxSend(); o.st = 'resent'; persist(); return; }
@@ -27733,7 +28638,7 @@
   tmHooks.locked = (rid, what) => { // what: 'capture' (a new record), 'edit' (the record rid), or nothing (the route, a pin by hand)
     const T = S.project ? tmTeam(S.project) : null; if (!(T && T.role === 'fp' && T.accepted)) return '';
     const co = tmFirst(T.accepted.by, T.accepted.byName), R = T.reopen;
-    if (!R) return `“${S.project}” was accepted by ${T.accepted.byName || T.accepted.by}: it is done on this phone. If more is needed, ${co} sends it back for fixes.`;
+    if (!R) return `“${S.project}” was accepted by ${T.accepted.byName || T.accepted.by}: it is done on this ${DEV}. If more is needed, ${co} sends it back for fixes.`;
     if (what === 'capture' && R.spot) return ''; // beta 3.4: a fix at a spot (a missing pole) after Accept
     if (what === 'edit' && rid) { const p = points.find((x) => x.id === rid); if ((R.rids || []).includes(rid) || (p && R.spot && String(p.created || '') > String(R.at || ''))) return ''; }
     return `“${S.project}” was accepted by ${T.accepted.byName || T.accepted.by}. Only the poles of ${co}’s later fixes can change now (Fixes, on the project).`;
@@ -27767,7 +28672,7 @@
     const open = allProjects().filter((n) => { const T = tmTeam(n); return T && T.role === 'fp' && T.by === coord && !T.accepted && !(T.leftAt); });
     if (!open.length || !mbxOn()) return true;
     const first = tmFirst(coord);
-    const pick = await ask(`Send your tasks back to ${first}?`, `${pl2(open.length, 'task')} from ${first} ${open.length === 1 ? 'is' : 'are'} not accepted yet: ${open.slice(0, 5).map((x) => `“${x}”`).join(', ')}${open.length > 5 ? '…' : ''}. Each goes back as the whole project, with what you surveyed, so nothing is lost. Your copies stay on this phone.`,
+    const pick = await ask(`Send your tasks back to ${first}?`, `${pl2(open.length, 'task')} from ${first} ${open.length === 1 ? 'is' : 'are'} not accepted yet: ${open.slice(0, 5).map((x) => `“${x}”`).join(', ')}${open.length > 5 ? '…' : ''}. Each goes back as the whole project, with what you surveyed, so nothing is lost. Your copies stay on this ${DEV}.`,
       [{ label: 'Cancel', value: '' }, { label: 'Leave without sending', value: 'no' }, { label: 'Send back and leave', value: 'send', primary: true }]);
     if (!pick) return false;
     if (pick === 'no') return true;
@@ -27806,7 +28711,7 @@
   }
   async function siteCopy(text, what, el) {
     try { await navigator.clipboard.writeText(text); toast(`${what} copied`, 2500); }
-    catch (e) { if (el) { const r = document.createRange(); r.selectNodeContents(el); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } toast('Copy is blocked here: the text is selected, copy it with the phone’s menu', 4500); }
+    catch (e) { if (el) { const r = document.createRange(); r.selectNodeContents(el); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } toast(`Copy is blocked here: the text is selected, copy it with the ${DEV}’s menu`, 4500); }
   }
   $('siteInfoList').addEventListener('click', (ev) => {
     const o = ev.target.closest('[data-open]'); if (o) { const r = siteInfoRows(siteInfoFor)[+o.dataset.open]; if (r && /^https:\/\//.test(r[1])) openExternal(r[1]); return; } // beta 3.8: the Drive folder
@@ -27817,7 +28722,7 @@
   $('siteInfoAll').addEventListener('click', () => siteCopy(siteInfoRows(siteInfoFor).map(([k, v]) => `${k}: ${v}`).join('\n'), 'Site details', $('siteInfoList')));
   $('siteInfoClose').addEventListener('click', () => closeSheet());
   /* ---- beta 2.1: a QR button answers the tap at once (Making the QR…), and a second tap does nothing until it is done ---- */
-  const QR_BTNS = { inviteBtn: 'Invite a coworker', moveBtn: 'Move to another phone', admInvMake: '', teamShare: '', inviteVendor: '', inviteAdminStaff: '', apprShowBtn: '' };
+  const QR_BTNS = { inviteBtn: 'Invite a coworker', moveBtn: `Move to another ${DEVO}`, admInvMake: '', teamShare: '', inviteVendor: '', inviteAdminStaff: '', apprShowBtn: '' };
   document.addEventListener('click', (ev) => {
     const b = ev.target instanceof Element ? ev.target.closest('button') : null; if (!b || !(b.id in QR_BTNS)) return;
     if (b.getAttribute('aria-busy') === 'true') { ev.stopImmediatePropagation(); ev.preventDefault(); return; }
@@ -28041,8 +28946,8 @@
     const o = opt || {}, T = tmTeam(name) || {}, to = o.to || fx && fx.to || fxPartners(name).filter((p) => p.has).map((p) => p.email);
     if (!items.length) return false;
     if (!to.length) { toast('Nobody has this project from you yet: send it to a field partner first.', 5000); return false; }
-    if (navigator.onLine === false) { toast('No internet: the fix list stays on this phone. Send it with signal.', 5000); return false; }
-    if (!mbxOn()) { toast('The team mailbox is not on this phone (Settings → Team).'); return false; }
+    if (navigator.onLine === false) { toast(`No internet: the fix list stays on this ${DEV}. Send it with signal.`, 5000); return false; }
+    if (!mbxOn()) { toast(`The team mailbox is not on this ${DEV} (Settings → Team).`); return false; }
     const O = T.fixOut || { items: [], round: 0 }, round = (O.round || 0) + 1;
     let nMax = O.items.reduce((m, x) => Math.max(m, x.n || 0), 0);
     const now = new Date().toISOString();
@@ -28296,7 +29201,7 @@
       const D = fxDraft(fx.name), Pt = fxPartners(fx.name), first = Pt.filter((p) => fx.to.includes(p.email)).map((p) => tmFirst(p.email, p.name)).join(' and ') || 'nobody';
       const sel = fx.sel.filter((id) => fxRec(id));
       $('fxTitle').textContent = `Fixes for ${first} · ${fx.name}`;
-      $('fxSub').textContent = D.length ? `${nFix(D.length)} · kept on this phone until you send` : 'Tap the poles on the map, then tap what is wrong';
+      $('fxSub').textContent = D.length ? `${nFix(D.length)} · kept on this ${DEV} until you send` : 'Tap the poles on the map, then tap what is wrong';
       if (fx.view === 'edit' && fx.edit) { // one fix of the list: change what is asked, or its note
         const e = fx.edit, W = e.kind === 'spot' ? FX_SPOT : FX_POLE;
         H.push(`<b class="fx-title">${tmEsc(e.kind === 'spot' ? 'A spot on the map' : `Pole ${recName(fxRec(e.rids[0])) || '(no ID)'}`)}</b><span class="hint" style="margin:0">${e.kind === 'spot' ? 'What should they do here?' : 'Tap what’s wrong (one or more).'}</span>`);
@@ -28359,7 +29264,7 @@
           H.push(`<div class="row">${fxBtn('cantback', 'Back', 'grow')}${fxBtn('cantsave', 'Save, next fix', 'primary grow', fxCantOk(C) ? '' : ' disabled')}</div>`);
         } else if (it.status === 'open') {
           const p = fxRec(it.rid), gone = it.kind === 'pole' && !p && !it.base;
-          if (gone) H.push(`<p class="fx-again">${tmEsc(`This pole is not on your phone. Tell ${who} with Can’t do (Pole not there).`)}</p>`);
+          if (gone) H.push(`<p class="fx-again">${tmEsc(`This pole is not on your ${DEV}. Tell ${who} with Can’t do (Pole not there).`)}</p>`);
           fxWhys(it).forEach((w) => {
             const ok = fxProof(w, it, fx.name), d = FX_DO[w] || FX_DO.Other, act = it.kind !== 'pole' && d[2] === 'open' ? 'goto' : d[2];
             const btn = gone || (w === 'Delete it' && ok) ? '' : fxBtn(act, act === 'goto' && it.kind !== 'pole' && w === 'Other' ? 'Show on the map' : ok && act === 'photo' ? 'Take it again' : d[1], ok ? 'sm' : 'sm primary', ` data-w="${tmEsc(w)}"`);
@@ -28386,7 +29291,7 @@
   function fxDoIt(act, it, name) {
     if (act === 'goto') { fxGoCur(); return; }
     if (act === 'capture') { fx.min = true; fxRender(); fxGoCur(); guard(() => openCamera('new'), 'Camera not opened'); return; }
-    if (!it || !fxRec(it.rid)) { toast('This pole is not on your phone.'); return; }
+    if (!it || !fxRec(it.rid)) { toast(`This pole is not on your ${DEV}.`); return; }
     fx.min = true; fxRender();
     if (act === 'photo') guard(async () => { await openEditorFor(it.rid); if (ed && ed.id === it.rid) openCamera('replace'); }, 'Not opened');
     else guard(() => openEditorFor(it.rid), 'Not opened');
@@ -28400,7 +29305,7 @@
     else if (t.id === 'fxFoundNote' && fx.found) { fx.found.note = t.value; const b = $('fxBody').querySelector('[data-fx="foundsave"]'); if (b) b.disabled = !(fx.found.why.length || t.value.trim()); }
   });
   $('fxMin').addEventListener('click', () => { if (!fx) return; fx.min = !fx.min; fxRender(); });
-  $('fxClose').addEventListener('click', () => { const was = fx; fxClose(); if (was && was.mode === 'co' && fxDraft(was.name).length) toast('The fix list is kept on this phone: Fixes (the wrench) on the project.', 4500); });
+  $('fxClose').addEventListener('click', () => { const was = fx; fxClose(); if (was && was.mode === 'co' && fxDraft(was.name).length) toast(`The fix list is kept on this ${DEV}: Fixes (the wrench) on the project.`, 4500); });
   $('fixPanel').addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-fx]'); if (!b || !fx || b.disabled) return;
     const k = b.dataset.fx, name = fx.name;
@@ -28574,7 +29479,7 @@
   }
   $('brandBtn').addEventListener('click', () => guard(async () => {
     if (reloadBlocked()) return; // capture or editing in progress: the tap does nothing
-    if (!(await ask(`Reload ${APP_NAME}?`, `Version ${VER_LABEL}. The app reloads${NATIVE ? ' and checks the website for a newer version' : ' and takes the newest version from the website'}. Your projects, photos and settings stay on this phone.`,
+    if (!(await ask(`Reload ${APP_NAME}?`, `Version ${VER_LABEL}. The app reloads${NATIVE ? ' and checks the website for a newer version' : ' and takes the newest version from the website'}. Your projects, photos and settings stay on this ${DEV}.`,
       [{ label: 'Cancel', value: false }, { label: 'Reload', value: true, primary: true }]))) return;
     await appUpdate();
   }, 'Not reloaded'));
@@ -28601,6 +29506,8 @@
     }
     if (S.project && !S.projects.includes(S.project)) S.projects.push(S.project);
     if (!S.project) S.project = allProjects()[0] || '';
+    refAspOnce();
+    pfAutoBoot(); // ((beta 7.66, B5.6) the app's folders: on from the start on a phone with no project; moved over as Projects is first drawn on one with projects
     persist();
     renderPoles(); drawAreas();
     if (!S.view) fitProject();
@@ -28724,6 +29631,7 @@
     if (boxOpen()) return;
     if (ppMenuClose()) { e.preventDefault(); return; }
     const top = stack[stack.length - 1];
+    if (top === 'newProj' && npEsc()) { e.preventDefault(); return; } // ((beta 7.67)
     if (top === 'editor' && !$('editor').hidden) {
       e.preventDefault();
       if (!$('edQuick').hidden) { $('edQuick').hidden = true; return; } // the small sheet of a chip first
@@ -28799,7 +29707,7 @@
   function ppShown() { const st = ppState(), hid = workHidden(); let on = 0, n = 0; for (const x of allProjects()) { n++; if (x === S.project ? !hid : st.show[x]) on++; } return { on, n }; }
   function ppHead() { const b = $('ppSel'); if (!b) return; const c = ppShown(), all = c.n > 0 && c.on === c.n; b.checked = all; b.indeterminate = !all && c.on > 0; b.disabled = !c.n; b.title = all ? 'All the projects are on the map. Untick: hide them all' : 'Tick: show all the projects on the map'; }
   /** All the projects on the map, or none (in the Globe view the project you work on too). */
-  function ppShowAll(on) { const st = ppState(); if (on) { allProjects().forEach((n) => { if (n !== S.project) st.show[n] = true; }); delete st.hideWork; } else { st.show = {}; if (deskOn() && !st.gcap && window.GeGlobe && S.project) st.hideWork = S.project; } persist(); workApply(); ppRows(); otherDraw(); LOG.info('pane.all', { on: !!on }); }
+  function ppShowAll(on) { const st = ppState(); if (on) { allProjects().forEach((n) => { if (n !== S.project) st.show[n] = true; }); delete st.hideWork; } else { st.show = {}; if (deskOn() && !st.gcap && window.GeGlobe && S.project) st.hideWork = S.project; } persist(); workApply(); ppRows(); otherDraw(); pfTickSync(); LOG.info('pane.all', { on: !!on }); }
   const ppWidth = (w) => Math.round(Math.max(240, Math.min(Number(w) || 292, Math.min(640, innerWidth - 380))));
   function deskLayout() {
     const on = deskOn(), st = ppState(), b = document.body;
@@ -28812,7 +29720,7 @@
     if (was !== b.classList.contains('deskpane') + ':' + b.classList.contains('pp-closed')) map.invalidateSize({ animate: false });
   }
   function deskRender() {
-    if (!deskOn()) { if (otherLayer) otherLayer.clearLayers(); workApply(); return; }
+    if (!deskOn()) { otherDraw(); workApply(); return; } // ((beta 7.66, B11) on a phone too: the ticked tasks, faded)
     deskLayout(); // (the bars' heights: the text size may have changed)
     const st = ppState(), names = new Set(allProjects()); let gone = false;
     if (st.hideWork && st.hideWork !== S.project) { delete st.hideWork; gone = true; workApply(); } // (beta 7.53) another project opened: it is on the map
@@ -28836,10 +29744,14 @@
   }
   const ppWhen = (t) => { const d = new Date(t); if (!t || isNaN(d)) return ''; return d.toDateString() === new Date().toDateString() ? `today, ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ppDate(t); }; // v2.43 beta 2.1: the time only for today
   const ppDate = (t) => { const d = new Date(t); if (!t || isNaN(d)) return ''; const o = { day: 'numeric', month: 'short' }; if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric'; return d.toLocaleDateString(undefined, o); };
+  /* (beta 7.67, the owner: "add a date added sorting. aside from name") */
+  const PP_SORTS = [['new', 'Last edit, newest first'], ['old', 'Last edit, oldest first'], ['added', 'Date added, newest first'], ['addedOld', 'Date added, oldest first'], ['name', 'Name, A to Z']];
+  function ppSortNow() { const s = ppState().sort; return PP_SORTS.some(([v]) => v === s) ? s : 'new'; }
   function ppRows() {
     const st = ppState(), q = $('ppQ').value.trim().toUpperCase(), box = $('ppRows'), names = allProjects();
-    const sort = ['new', 'old', 'name'].includes(st.sort) ? st.sort : 'new', group = ['cat', 'terr'].includes(st.group) ? st.group : '';
-    const SL = { new: 'Last edit, newest first', old: 'Last edit, oldest first', name: 'Name, A to Z' }, GL = { '': 'None', cat: 'Category', terr: 'Territory' };
+    pfAutoRun(); const au = pfAutoOn(); $('ppGroupBtn').hidden = au; // ((beta 7.66, B5.7) the app's folders: the tree replaces Group (sorting stays); Group as before after Put them back
+    const sort = ppSortNow(), group = !au && ['cat', 'terr'].includes(st.group) ? st.group : '';
+    const SL = Object.fromEntries(PP_SORTS), GL = { '': 'None', cat: 'Category', terr: 'Territory' };
     $('ppSortBtn').title = `Sort: ${SL[sort]}`; $('ppSortBtn').setAttribute('aria-label', `Sort: ${SL[sort]}`); $('ppSortBtn').classList.toggle('set', sort !== 'new');
     $('ppGroupBtn').title = `Group: ${GL[group]}`; $('ppGroupBtn').setAttribute('aria-label', `Group: ${GL[group]}`); $('ppGroupBtn').classList.toggle('set', !!group);
     $('ppN').textContent = String(names.length);
@@ -28847,34 +29759,40 @@
     box.innerHTML = '';
     const fig = ppFigures(), gview = deskOn() && !st.gcap && !!window.GeGlobe; ppHead();
     const list = names.filter((n) => !q || String(n).toUpperCase().includes(q)).map((name) => ({ name, t: fig(name).t, kind: projKind(name), terr: group === 'terr' ? ppTerr(name) : '' }));
-    list.sort((x, y) => (sort === 'name' ? 0 : sort === 'new' ? (y.t > x.t) - (y.t < x.t) : (x.t > y.t) - (x.t < y.t)) || String(x.name).localeCompare(String(y.name), undefined, { numeric: true }));
-    const pfT = group ? null : pfPaneRows(q, (n) => fig(n).t, sort); // (beta 7.57, project folders) with a folder: the list as a tree, folders first (not while grouped by category or territory)
+    // ((beta 7.67) by its last edit (a project with no record yet: the day it came), the day it came, or its name; no date: last; the project just made: first
+    const vOf = /^added/.test(sort) ? pfAddedOf : (n) => fig(n).t || pfAddedOf(n), top = pfTopName(), dir = sort === 'old' || sort === 'addedOld' ? 1 : -1;
+    const cmp = (a, b) => { if (a !== b && (a === top || b === top)) return a === top ? -1 : 1; let c = 0; if (sort !== 'name') { const x = vOf(a), y = vOf(b); c = !x || !y ? (x ? 0 : 1) - (y ? 0 : 1) : dir * ((x > y) - (x < y)); } return c || String(a).localeCompare(String(b), undefined, { numeric: true }); };
+    list.sort((x, y) => cmp(x.name, y.name));
+    const pfT = group ? null : pfPaneRows(q, (n) => fig(n).t, sort, cmp, vOf); // (beta 7.57, project folders) with a folder: the list as a tree, folders first (not while grouped by category or territory)
+    box.classList.toggle('pf-tree', !!pfT); // ((beta 7.68) its rows' look: from the first time it is drawn)
     const gKey = (x) => (group === 'cat' ? x.kind : group === 'terr' ? x.terr || '' : '');
     const gLbl = (k) => (group === 'cat' ? (k === 'survey' ? 'SURVEY' : k.toUpperCase()) : k || 'No territory');
     const keys = pfT ? [''] : [...new Set(list.map(gKey))].sort((a, c) => (group === 'cat' ? PP_KIND.indexOf(a) - PP_KIND.indexOf(c) : (a === '') - (c === '') || a.localeCompare(c, undefined, { numeric: true })));
     for (const k of keys) {
       const rowsOf = list.filter((x) => gKey(x) === k), fk = `${group}:${k}`, folded = !!(group && st.fold && st.fold[fk]);
       if (group) { // a group's heading folds and unfolds it (kept)
-        const h = document.createElement('button'); h.type = 'button'; h.className = 'pp-grp'; h.textContent = `${gLbl(k)} · ${rowsOf.length}`;
+        const h = document.createElement('button'); h.type = 'button'; h.className = 'pp-grp'; h.dataset.k = fk; h.textContent = `${gLbl(k)} · ${rowsOf.length}`;
         h.setAttribute('aria-expanded', String(!folded)); h.title = folded ? 'Unfold' : 'Fold';
         h.addEventListener('click', () => { st.fold = st.fold || {}; if (folded) delete st.fold[fk]; else st.fold[fk] = true; persist(); ppRows(); });
         box.appendChild(h);
       }
       if (folded) continue;
-      for (const { name, t, pf, d } of pfT || rowsOf) {
-      if (pf) { box.appendChild(pfFolderRow(pf)); continue; } // (beta 7.57) a folder's row
+      for (const { name, t, pf, d, ip } of pfT || rowsOf) {
+      if (pf) { box.appendChild(pfFolderRow(pf, true)); continue; } // (beta 7.57) a folder's row
       const m = pmeta(name), work = name === S.project, kind = projKind(name), acc = m.mode === 'acceptance', fg = fig(name);
       const n = acc ? fg.n : fg.poles;
-      const r = document.createElement('div'); r.className = `pp-row${work ? ' on' : ''}${ppLit === name ? ' lit' : ''}`; r.style.setProperty('--c', ppColor(name)); r.dataset.name = name;
+      const r = document.createElement('div'); r.className = `pp-row${work ? ' on' : ''}${ppLit === name ? ' lit' : ''}${pfT ? ' pp-t' : ''}`; /* ((beta 7.67) in a project folder: one line ((beta 7.68) every row of the tree) */ r.style.setProperty('--c', ppColor(name)); r.dataset.name = name;
       const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = work ? !workHidden() : !!st.show[name]; cb.disabled = work && !gview; // (beta 7.53) in the Globe view the project you work on can be unticked too
       cb.title = work && !gview ? 'The project you work on is always shown' : 'Show it on the map'; cb.setAttribute('aria-label', `Show ${name} on the map`);
-      cb.addEventListener('change', () => { if (work) { if (cb.checked) delete st.hideWork; else st.hideWork = name; persist(); workApply(); } else { st.show[name] = cb.checked; persist(); otherDraw(); } ppHead(); });
+      if (!work) { cb.className = 'pf-tk'; cb.dataset.tn = name; } else cb.className = 'pp-wk'; // ((beta 7.66, B11) its folder's tick follows it)
+      cb.addEventListener('change', () => { if (work) { if (cb.checked) delete st.hideWork; else st.hideWork = name; persist(); workApply(); pfTickSync(); } else pfTick([name], cb.checked); ppHead(); }); // ((beta 7.68) its folders' ticks follow)
       const sw = document.createElement('span'); sw.className = 'pp-sw'; sw.setAttribute('aria-hidden', 'true');
-      const nb = document.createElement('button'); nb.type = 'button'; nb.className = 'pp-name'; nb.textContent = name; nb.title = `${name}: the map goes there`;
+      const nb = document.createElement('button'); nb.type = 'button'; nb.className = 'pp-name'; nb.textContent = pfTaskLabel(name, ip); nb.title = `${name}: the map goes there`;
+      if (ip && q && !nb.textContent.toUpperCase().includes(q) && name.toUpperCase().includes(q)) nb.textContent += ` · ${name}`; // ((beta 7.68) found by its own name: that is said)
       nb.addEventListener('click', () => ppGo(name));
       let ob; // v2.42.28: Open works on it at once; the project you work on says so
       if (work) { ob = document.createElement('span'); ob.className = 'pp-here'; ob.textContent = 'Working on'; ob.title = 'The project you work on'; }
-      else { ob = document.createElement('button'); ob.type = 'button'; ob.className = 'pp-open'; ob.textContent = 'Open'; ob.setAttribute('aria-label', `Open ${name}: work on it`); ob.disabled = !!routeMode; ob.title = routeMode ? 'Finish the cable first (Done)' : `Work on ${name}`; ob.addEventListener('click', () => ppOpen(name)); }
+      else { ob = document.createElement('button'); ob.type = 'button'; ob.className = `pp-open${au ? ' pf-open' : ''}`; ob.textContent = 'Open'; ob.setAttribute('aria-label', `Open ${name}: work on it`); ob.disabled = !!routeMode; ob.title = routeMode ? 'Finish the cable first (Done)' : `Work on ${name}`; ob.addEventListener('click', () => ppOpen(name)); }
       const mb = document.createElement('button'); mb.type = 'button'; mb.className = 'pp-more'; mb.textContent = '⋯'; mb.setAttribute('aria-haspopup', 'menu');
       mb.setAttribute('aria-expanded', String(ppMenuFor === name)); mb.setAttribute('aria-label', `More for ${name}`);
       mb.addEventListener('click', (e) => { e.stopPropagation(); ppMenu(name, mb); });
@@ -28885,7 +29803,12 @@
       { const fl = pmeta(name).siteLink; if (fl && /^https:\/\//.test(fl)) { const fb = ppIcon('folder', 'Folder', `Open the Google Drive folder of ${name}`); fb.addEventListener('click', (e) => { e.stopPropagation(); openExternal(fl); }); acts.appendChild(fb); } } // beta 3.9: its site's Drive folder (none without one)
       if (siteInfoRows(name).length > 1) { const ib = ppIcon('info', 'Site details', `Site details of ${name}: to copy`); ib.addEventListener('click', (e) => { e.stopPropagation(); siteInfoOpen(name); }); acts.appendChild(ib); }
       if (tmHooks.ppIcons) tmHooks.ppIcons(name).forEach((x) => acts.appendChild(x));
-      acts.append(ob, mb);
+      if (au && name !== S.project && pfCanDraw(name)) { const db = ppIcon('pfdraw', 'Drawing', cefHooks.isCef && cefHooks.isCef(name) ? `Open the CEF plan of ${name}` : `Open ${name} in the Drawing`); db.classList.add('pf-draw'); db.disabled = !!routeMode; db.addEventListener('click', (e) => { e.stopPropagation(); guard(() => pfDraw(name), 'Not opened'); }); acts.appendChild(db); } // ((beta 7.66, B12) the pencil
+      if (pfT) { // (beta 7.67, the owner: "compress the details so that it will not take up so much space") one line: the task's name, its poles, Open; its buttons over its figures while the row is pointed at or has the focus, always when one of them waits for the user (a badge)
+        r.title = [...meta.children].map((x) => x.textContent).join(' · '); const ic = document.createElement('span'); ic.className = 'pp-ics'; ic.append(...acts.childNodes); if (!work) ic.append(ob); ic.append(mb); acts.append(ic); // ((beta 7.68) Open and ⋯ with them
+        { const nx = [...meta.children].find((x) => /^\d+ (pole|element)s?$/.test(x.textContent)); if (nx) nx.className = 'n'; const dn = [...meta.children].find((x) => x.className === 'done'); if (dn && nx) { nx.textContent = `✓ ${nx.textContent}`; dn.remove(); } } // ((beta 7.68) one figure beside the name; ✓: complete)
+      }
+      if (!pfT) acts.append(ob, mb); else if (work) acts.append(ob);
       const sub2 = document.createElement('span'); sub2.className = 'pp-sub'; sub2.append(meta, acts);
       r.append(cb, sw, nb, sub2); if (pfT) pfRowMark(r, PF.pkey(name), d); box.appendChild(r);
       }
@@ -28932,7 +29855,10 @@
     const was = ppMenuFor === name; ppMenuClose(); if (was) return;
     ppMenuFor = name; btn.setAttribute('aria-expanded', 'true');
     const m = pmeta(name), acc = m.mode === 'acceptance', menu = $('ppMenu'); menu.innerHTML = '';
-    const items = [...(name !== S.project ? [['Open this project', () => ppOpen(name), 'first']] : []), ['Zoom to the project', () => ppGo(name)], ['Share…', () => guard(() => shareProject(name))],
+    const items = [...(name !== S.project ? [['Open this project', () => ppOpen(name), 'first']] : []), ['Zoom to the project', () => ppGo(name)],
+      ...(pfAutoOn() ? [pfCanDraw(name) && ['Open in Drawing', () => guard(() => pfDraw(name), 'Not opened')], !acc && ['Open CEF plan', () => guard(() => pfDraw(name, 'cef'), 'Not opened')], !acc && BOQ_PURPOSES.includes(svPurpose(name)) && ['Open splicing', () => guard(() => pfDraw(name, 'splice'), 'Not opened')],
+        ...pfNextRows(name).filter((x) => x && x !== '-').map((x) => [x.t, () => guard(() => x.do(), `${x.t.replace('…', '')} failed`)])].filter(Boolean) : []), // ((beta 7.66, B5.5) the task's items too
+      ['Share…', () => guard(() => shareProject(name))],
       [acc ? 'Export…' : 'Export plan…', () => ppAct(name, () => { exportPick = acc ? null : 'doDxf'; planExport = !acc; $('exportBtn').click(); })], /* beta 6.7 (UX step 3): as the Drawing's Export plan */
       [m.completedAt ? 'Undo complete…' : 'Mark complete…', () => ppAct(name, () => $('doneBtn').click())],
       ...(pfOn() ? [['Move to folder…', () => guard(() => pfMoveAsk(pfMenuKeys(name)), 'Move to folder')], ['Cut', () => pfCut(pfMenuKeys(name))], ...(pfClip ? [['Paste here', () => pfPaste(pfIntoOf(PF.pkey(name)))]] : [])] : []), /* (beta 7.57, project folders) once there is a folder; several rows picked and this one among them: all of them */
@@ -28952,15 +29878,15 @@
   function ppPick(kind, btn) {
     const key = `:${kind}`, was = ppMenuFor === key; ppMenuClose(); if (was) return;
     ppMenuFor = key; btn.setAttribute('aria-expanded', 'true');
-    const st = ppState(), menu = $('ppMenu'), cur = kind === 'sort' ? (['new', 'old', 'name'].includes(st.sort) ? st.sort : 'new') : (['cat', 'terr'].includes(st.group) ? st.group : '');
-    const opts = kind === 'sort' ? [['new', 'Last edit, newest first'], ['old', 'Last edit, oldest first'], ['name', 'Name, A to Z']] : [['', 'None'], ['cat', 'Category'], ['terr', 'Territory']];
+    const st = ppState(), menu = $('ppMenu'), cur = kind === 'sort' ? ppSortNow() : (['cat', 'terr'].includes(st.group) ? st.group : '');
+    const opts = kind === 'sort' ? PP_SORTS : [['', 'None'], ['cat', 'Category'], ['terr', 'Territory']];
     menu.innerHTML = `<span class="mh">${kind === 'sort' ? 'Sort by' : 'Group by'}</span>`;
     for (const [v, t] of opts) {
       const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', String(v === cur)); b.dataset.v = v; b.textContent = t;
-      b.addEventListener('click', () => { ppMenuClose(); st[kind] = v; persist(); ppRows(); }); menu.appendChild(b);
+      b.addEventListener('click', () => { ppMenuClose(); st[kind] = v; if (kind === 'sort') delete S.pfTop; persist(); ppRows(); }); menu.appendChild(b);
     }
-    const pr = $('projPane').getBoundingClientRect(), br = btn.getBoundingClientRect();
-    menu.style.top = `${br.bottom - pr.top + 4}px`; menu.hidden = false;
+    const pr = $('projPane').getBoundingClientRect(), br = btn.getBoundingClientRect(); menu.hidden = false;
+    menu.style.top = `${Math.max(4, Math.min(br.bottom - pr.top + 4, pr.height - menu.offsetHeight - 6))}px`; // ((beta 7.67) all of it inside the pane: five sorts now, and the Layers above take part of the height)
     (menu.querySelector('[aria-checked="true"]') || menu.querySelector('button')).focus({ preventScroll: true });
   }
   $('ppSortBtn').addEventListener('click', (e) => { e.stopPropagation(); ppPick('sort', e.currentTarget); });
@@ -28968,8 +29894,7 @@
   function otherDraw() {
     if (!otherLayer) { map.createPane('otherPane'); map.getPane('otherPane').style.zIndex = 390; otherRenderer = L.canvas({ pane: 'otherPane', padding: 0.3 }); otherLayer = L.layerGroup().addTo(map); }
     otherLayer.clearLayers();
-    if (!deskOn()) return;
-    const st = ppState(), names = allProjects().filter((n) => n !== S.project && st.show[n]), z = map.getZoom();
+    const st = ppState(), names = allProjects().filter((n) => n !== S.project && st.show[n]).slice(0, deskOn() ? Infinity : PF_TICK_MAX), z = map.getZoom(); // ((beta 7.66, B11) on a phone too, at most PF_TICK_MAX)
     if (!names.length || z < 12) return; // far out: nothing (thousands of points); from zoom 12 the spans, from 15 the poles too
     const bb = map.getBounds().pad(0.5), poles = z >= 15;
     for (const name of names) {
@@ -28986,15 +29911,15 @@
     }
   }
   function otherTap(x, name) {
-    ppLit = name; const st = ppState(); if (!st.open) { st.open = true; persist(); deskLayout(); }
-    ppRows(); const row = [...$('ppRows').children].find((r) => r.dataset && r.dataset.name === name); if (row) row.scrollIntoView({ block: 'nearest' });
+    ppLit = name; const st = ppState();
+    if (deskOn()) { if (!st.open) { st.open = true; persist(); deskLayout(); } ppRows(); const row = [...$('ppRows').children].find((r) => r.dataset && r.dataset.name === name); if (row) row.scrollIntoView({ block: 'nearest' }); } // ((beta 7.66, B11) on a phone: the pole's ID and Open only)
     const el = document.createElement('div'); el.innerHTML = `<b class="mono">${C.xmlEsc(recName(x) || '(no ID)')}</b><br><span>${C.xmlEsc(name)}</span>`;
     const go = document.createElement('button'); go.type = 'button'; go.className = 'pp-go'; go.textContent = 'Open this project'; go.disabled = !!routeMode; go.title = routeMode ? 'Finish the cable first (Done)' : `Work on ${name}; the map stays here`; // v2.42.28
     go.addEventListener('click', () => ppOpen(name, true, x)); el.appendChild(go);
     L.popup({ closeButton: false, autoPan: true, className: 'pp-pop', offset: [0, -4] }).setLatLng([x.lat, x.lon]).setContent(el).openOn(map);
   }
   map.on('popupclose', () => { if (ppLit) { ppLit = null; if (deskOn()) ppRows(); } });
-  map.on('moveend', () => { clearTimeout(otherT); if (deskOn() && Object.values(ppState().show).some(Boolean)) otherT = setTimeout(otherDraw, 120); }); // (once the map has stopped: not at each step of a held key)
+  map.on('moveend', () => { clearTimeout(otherT); if (Object.values(ppState().show).some(Boolean)) otherT = setTimeout(otherDraw, 120); }); // ((beta 7.66, B11) a phone's ticks too) // (once the map has stopped: not at each step of a held key)
   $('ppTog').addEventListener('click', () => { const st = ppState(); st.open = !st.open; persist(); deskLayout(); ppRows(); });
   $('ppQ').addEventListener('input', ppRows);
   $('ppAll').addEventListener('click', () => ppShowAll(true));
@@ -29002,6 +29927,7 @@
   $('ppSel').addEventListener('change', (e) => ppShowAll(e.target.checked)); // (beta 7.53) the tick on the Projects heading: all of them, or none
   try { new MutationObserver(() => { if (S.pane && S.pane.hideWork && ['routing', 'xcdraw', 'fixing', 'xfix'].some((c) => document.body.classList.contains(c))) workBack(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] }); } catch (e) { /* (a cable or a place worked on: the project is on the map again) */ }
   $('ppNew').addEventListener('click', () => { ppMenuClose(); openNewProject(); });
+  $('pfMapBtn').addEventListener('click', () => guard(pfMapShow, 'Not shown')); // ((beta 7.66, B11) Projects' heading: the ticked tasks on the map)
   $('ppOpenShared').addEventListener('click', () => { ppMenuClose(); $('openShared').click(); }); // v2.43 beta 2.1: beside + New
   $('ppShareMany').addEventListener('click', () => { ppMenuClose(); $('bulkShareBtn').click(); });
   if (deskMQ) { const ch = () => { deskLayout(); deskRender(); if (!$('drawing').hidden) setWhat(deskOn() && S.drwWhatDesk !== false, false);
@@ -29115,14 +30041,14 @@
           shared = !!(j && j.ok); if (!shared) LOG.warn('logo.share', { error: j && j.error });
         } catch (e2) { LOG.warn('logo.share', errInfo(e2)); }
       }
-      toast(shared ? `Logo saved and shared with ${co} users` : 'Logo saved on this phone (not shared: the online sheet did not take it)', 4500);
+      toast(shared ? `Logo saved and shared with ${co} users` : `Logo saved on this ${DEV} (not shared: the online sheet did not take it)`, 4500);
     } finally { busy(false); cefSetLogoRow(); }
   }
   /** Remove: off this phone's sheets and drawings. For the whole company the admin deletes its row in the sheet's Logos tab, as before. */
   async function cefLogoRemove() {
     await dbDel('packs', LOGO_KEY).catch(() => {});
     S.logoInfo = { ...(S.logoInfo || {}), co: (S.user && S.user.company) || '', off: true }; persist(); renderLogo(); cefSetLogoRow();
-    toast('Company logo removed from this phone. For the whole company, the admin deletes its row in the online sheet (Logos tab).', 7000);
+    toast(`Company logo removed from this ${DEV}. For the whole company, the admin deletes its row in the online sheet (Logos tab).`, 7000);
   }
   function cefPickFile() {
     return new Promise((res) => {
@@ -29150,7 +30076,7 @@
     }).catch(() => {});
   }
   $('setLogoSet').addEventListener('click', () => { if (cefCanLogo()) cefPickFile().then((f) => { if (f) guard(() => cefLogoSet(f), 'Logo not saved'); }); });
-  $('setLogoDel').addEventListener('click', () => guard(async () => { if (cefCanLogo() && await ask('Remove the company logo?', 'It is taken off this phone: your CEF plan sheets, plan drawings and splicing details show the company name only. For the whole company, the admin deletes its row in the online sheet (Logos tab).', [{ label: 'Keep', value: false }, { label: 'Remove', value: true, primary: true }])) await cefLogoRemove(); }, 'Logo not removed'));
+  $('setLogoDel').addEventListener('click', () => guard(async () => { if (cefCanLogo() && await ask('Remove the company logo?', `It is taken off this ${DEV}: your CEF plan sheets, plan drawings and splicing details show the company name only. For the whole company, the admin deletes its row in the online sheet (Logos tab).`, [{ label: 'Keep', value: false }, { label: 'Remove', value: true, primary: true }])) await cefLogoRemove(); }, 'Logo not removed'));
   /* Administration → logos: the client's logo of the CEF plan sheets (the admin uploads it; it goes to every phone with the list). */
   $('admLogoC').addEventListener('click', () => { logoSide = 'cef'; $('admLogoInput').value = ''; $('admLogoInput').click(); });
   $('admLogoCReset').addEventListener('click', () => { if (!admDraft) return; delete admDraft.pol.cefLogo; renderLogoPick(); });
@@ -29311,7 +30237,7 @@
     const w = cefShot, c = cefNow; if (!w || !c || w.busy) return;
     w.busy = true; busy('Adding the photo…');
     try {
-      const st = await dbGet('photos', x.pid), clean = st && (st.clean || st.thumb); if (!clean) throw new Error('that photo is not on this phone');
+      const st = await dbGet('photos', x.pid), clean = st && (st.clean || st.thumb); if (!clean) throw new Error(`that photo is not on this ${DEV}`);
       const id = `cefp${uid()}`; await dbPut('photos', { id, clean, thumb: st.thumb || clean, from: x.pid });
       const s = await cefPhotoSrc(clean); c.taken.push(id);
       const main = x.pid === r.id, la = main ? (r.gpsLat != null ? r.gpsLat : r.lat) : x.lat, lo = main ? (r.gpsLon != null ? r.gpsLon : r.lon) : x.lon;
@@ -29392,8 +30318,8 @@
   async function cefDxfLib() { if (!window.GeDxfTpl) await loadScript('dxftpl.js'); return window.GeDxfTpl; }
   /** ((beta 7.57, the Dec 14 scan, C10, C11) what an export left out, in words: in a line ('' when nothing), and for the README (each name). */
   const leftSay = (ph, nt, miss) => [ph.length ? `${ph.length} photo${ph.length === 1 ? '' : 's'}` : '', nt.length ? `${nt.length} photo${nt.length === 1 ? '' : 's'} added on the Drawing` : '', miss.size ? `${miss.size} picture${miss.size === 1 ? '' : 's'} in the PDF` : ''].filter(Boolean).join(', ');
-  const leftLines = (ph, nt, miss) => [...(ph.length ? [`Photos left out (${ph.length}): the photo of ${ph.join(', ')} could not be read on this phone (missing or damaged): the plan has none for ${ph.length === 1 ? 'it' : 'them'}. Take it again or get the project again with its photos.`] : []),
-    ...(nt.length ? [`Photos added on the Drawing left out (${nt.length}): ${nt.length === 1 ? 'its picture is' : 'their pictures are'} not on this phone (added on another phone, or deleted). Get the project again with its photos, or add ${nt.length === 1 ? 'it' : 'them'} again on the Drawing.`] : []),
+  const leftLines = (ph, nt, miss) => [...(ph.length ? [`Photos left out (${ph.length}): the photo of ${ph.join(', ')} could not be read on this ${DEV} (missing or damaged): the plan has none for ${ph.length === 1 ? 'it' : 'them'}. Take it again or get the project again with its photos.`] : []),
+    ...(nt.length ? [`Photos added on the Drawing left out (${nt.length}): ${nt.length === 1 ? 'its picture is' : 'their pictures are'} not on this ${DEV} (added on another ${DEVO}, or deleted). Get the project again with its photos, or add ${nt.length === 1 ? 'it' : 'them'} again on the Drawing.`] : []),
     ...(miss.size ? [`Pictures the PDF could not use (${miss.size}): ${[...miss].join(', ')}: an empty frame in the PDF (the DXF names them: keep the JPGs next to it).`] : [])];
   /** A DXF the editor made on the CEF template, printed as the plan's PDF (o.images: the photos and logos by file name, JPEG or PNG). */
   async function cefTplPdf(text, o) {
@@ -29508,7 +30434,7 @@
   async function cefDelete(name, id) {
     const G = cefOf(name), p = G.plans.find((x) => x.id === id); if (!p) return;
     if (cefLockText(name)) { toast(cefLockText(name), 6500); return; }
-    if (!(await ask(`Delete the CEF plan of ${cefLabel(p)}?`, 'Its sketch and its photos are removed from this phone. Export it or share the project first if you still need it. This can\'t be undone.', [{ label: 'Keep', value: false }, { label: 'Delete the plan', value: true, primary: true }]))) return;
+    if (!(await ask(`Delete the CEF plan of ${cefLabel(p)}?`, `Its sketch and its photos are removed from this ${DEV}. Export it or share the project first if you still need it. This can\'t be undone.`, [{ label: 'Keep', value: false }, { label: 'Delete the plan', value: true, primary: true }]))) return;
     const pids = cefPhotoIds(p); G.plans = G.plans.filter((x) => x.id !== id); G.gone[id] = new Date().toISOString(); cefPut(name, G);
     await cefSweep(pids, ''); LOG.info('cef.delete'); renderProjects(); renderPoles(); toast('CEF plan deleted');
   }
@@ -30226,7 +31152,7 @@
   /** Why a size cannot be written now ('' when it can). */
   function splWriteNo() {
     const c = splNow; if (!c || c.name !== S.project) return 'The project is not open any more: close the splicing details and open them again';
-    if (pointsLost) return 'The records did not load from the phone’s storage at start: close and reopen G-eSAA first';
+    if (pointsLost) return `The records did not load from the ${DEV}’s storage at start: close and reopen G-eSAA first`;
     if (isAcc(c.name) || !drawOn()) return 'Only an As-Plan or As-Built survey has splicing details';
     return cefLockText(c.name);
   }
@@ -30919,7 +31845,7 @@
   }
   function ppxRefresh() { if (!$('photoPane').hidden) { if (ppxFor === S.project && deskOn()) ppxOpen(); else ppxClose(); } }
   $('photosBtn').addEventListener('click', () => ($('photoPane').hidden ? ppxOpen() : ppxClose())); $('ppxClose').addEventListener('click', ppxClose);
-  window.__polecam = { admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ bin: { list: () => binList(), sweep: () => binSweep() }, /* ((beta 7.59, Recently deleted) tests) */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
+  window.__polecam = { admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ bin: { list: () => binList(), sweep: () => binSweep() }, /* ((beta 7.59, Recently deleted) tests) */ pfAuto: { back: () => pfAutoBack(), sort: () => pfAutoSort(), run: () => pfAutoRun(), info: (n) => pfAutoInfo(n), open: (id) => pfInfoOpen(id), tasks: (id) => pfTasksIn(id), draw: (n, t) => pfDraw(n, t), add: (id, pre) => !!atOpen(id, pre), links: () => ({ ...(S.phLinks || {}) }), shared: (pid) => phShared(pid, ''), del: (n) => deleteProject(n), photoUrl: async (id) => { const ph = await dbGet('photos', id).catch(() => null); if (!ph || !ph.clean) return ''; return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => res(''); fr.readAsDataURL(ph.clean); }); }, /* ((beta 7.66, B7, B8) tests: Add a task; the photos one task shows by another's */ accKmz: async () => { try { return await b64Of(await buildAccKmz(accModel(), true)); } finally { busy(false); } }, stageFile: (b64, stage, name) => importStageFile(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'shared.kmz'), stage, null, name) /* (the PAT shared as a file, opened as New project opens it) */, shareFake: (o) => (pfShareFake ? pfShareFake(o) : null) /* (B10, tests: field partners as given and each send recorded, no mailbox server; 'read': the sends so far) */, overlay: () => (otherLayer ? otherLayer.getLayers().map((l) => ({ kind: l instanceof L.CircleMarker ? 'pole' : 'span', col: l.options.color, op: l.options.opacity })) : []) /* (B11: what the ticks draw, faded) */, color: (n) => ppColor(n) }, /* ((beta 7.66, B5) tests: Put them back (the flat list of 7.64), Sort into project folders, the app's filing */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
     /* v2.42.17 */ edTab: (k, f) => goEdTab(k, f), edTabs: () => edTabList(), edCur: () => (edTabsOn() ? edTab : ''), edMissing: () => edMissing().map((x) => `${x.req ? '!' : ''}${x.tab}:${x.k}`), edShow: (sel) => { const el = document.querySelector(sel), g = el && el.closest('#editor .edbody>[data-pane]'); if (g && edTabsOn()) goEdTab(g.dataset.pane); return !!g; }, /* v2.42.16 */ boqTable: () => boqTable(projPoints(), null), routeStats: () => { const R = routeModel(); updateRouteBar(R); return $('rbStats').textContent; }, get points() { return points; }, get S() { return S; }, drwSeq: () => (drw ? { n: drw.seq.size, max: Math.max(0, ...drw.seq.values()) } : null), get map() { return map; }, get pinMap() { return pinMap; }, get drw() { return drw; }, planRoads, get lastQr() { return lastQrText; }, get lastQrLink() { return qrLink; }, get lastQrFull() { return qrAlt ? qrAlt.full : qrLink; }, shortJoin, linkFromNative, openEditor, addEdPhoto, exportPhoto, showExport: (sel) => showExport(String(sel).replace(/^#/, '')), tilesFor, vicinityJpeg, vicinityFromRoads, closeDb: async () => (await idb()).close(), nativeWrite, grabGuideCrop, prepForOcr, ocrRun,
     packShare, unpackShare, importTeamText, readIdFrom, stackToLine, readStrip, checkQuality, makeStoredImages, poleTypes, LOG, selfTest, logReport,
     surveyQty, buildPmtiles, pmTileId, areaTiles, regionAt, regionSuggest, pmBuildUrls, PackSource, /* every pack at once */ packPicture, vicinityFromPack, roadsFromRoadPacks, adminFromRoadPacks, shownPacks, routeAdvice: () => routeAdvice(routeModel()), cloNeed: () => { cloMemo = null; return JSON.parse(JSON.stringify(cloNeed())); }, cloStretches: () => cloStretches(), cloForPage: () => cloForPage(), /* ((beta 7.59) Automatic closures) */ /* 2.44.7 */ risers: () => { routeModel(); return [...(riserAutoIds || [])]; }, renderPoles, persist, cloudSync: (f) => cloudSync(f), renderSig, // v2.42.12
@@ -30940,7 +31866,7 @@
     /* v2.42.27 */ ask: (t, x, b) => ask(t, x, b), hl: () => hlId, paneOn: () => document.body.classList.contains('deskpane'), otherN: () => (otherLayer ? otherLayer.getLayers().length : 0), drwView: () => (drw && drw.view ? { ...drw.view, w: $('drawCanvas').width, h: $('drawCanvas').height } : null),
     fibLanes: () => fibLayer.getLayers().map((l) => (l.getLatLngs ? { ll: l.getLatLngs().map((q) => [q.lat, q.lng]), color: l.options.color, w: l.options.weight, op: l.options.opacity, dash: l.options.dashArray || '' } : { arrow: true })), kmzFibers: () => kmzFibers(),
     packs: { here: (lat, lon) => { const h = packsHere(lat, lon); return h ? { reg: h.reg, road: { have: h.road.have, get: h.road.get && h.road.get.name }, map: { have: h.map.have, get: h.map.get && h.map.get.name } } : null; }, regions: (p) => packRegions(p), pop: () => (pkpNow ? { reg: pkpNow.reg, list: pkpNow.list.map((p) => p.name) } : null), check: () => packPopCheck(), index: () => loadPackIndex(), prog: () => Object.fromEntries(packProg), get: (name) => { const p = packCatalog().find((x) => x.name === name); if (p) startPackDl(p); return !!p; } }, // beta 3.8 (tests)
-    style: { scene: (sn) => { if (sn) DSP.setScene(sn); return DSP.stats(); }, compact: () => DSP.compact(), pl: () => plStyle(), pick: (k) => DSP.pick(k), picked: () => DSP.picked(), sceneNow: () => DSP.scene() }, // beta 3.8 (tests; beta 4.3: pick)
+    style: { scene: (sn) => { if (sn) DSP.setScene(sn); return DSP.stats(); }, compact: () => DSP.compact(), pl: () => plStyle(), set: (part, k, v) => setPl(part, k, v), /* ((beta 7.66) tests) */ pick: (k) => DSP.pick(k), picked: () => DSP.picked(), sceneNow: () => DSP.scene() }, // beta 3.8 (tests; beta 4.3: pick)
     folder: { links: () => folderLinks(), rows: (n) => siteInfoRows(n || S.project) }, // beta 3.8 (tests)
     own: { groups: () => { const g = coopGroups(); return { first: g.first, more: g.more, town: !!g.town }; }, place: () => coopPlaceText(), info: () => (S.cloud ? coopInfoText(S.cloud) : ''), owners: () => ownerChoices(), coops: () => coopChoices(), area: () => { const a = coopArea(); return a ? { ...a } : null; }, sheet: () => sheetCoops().map((c) => c.n), regionKey, townKey, first: () => coopFirstNote(), use: () => JSON.parse(JSON.stringify(S.ownUse || {})), kept: () => (S.myCoops || []).slice() }, // v2.43.0 (tests)
     ph: { setOf: (n) => JSON.parse(JSON.stringify(phSetOf(n || S.project))), n: (n) => phN(n), doc: (k, n) => phDoc(k, n), mine: () => phMine() }, // beta 3.5 (tests)

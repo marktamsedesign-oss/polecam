@@ -14,6 +14,7 @@ function context(overrides = {}) {
     // Preserve relative deadlines while keeping failure-path tests quick.
     setTimeout: (fn, ms) => setTimeout(fn, Math.max(1, ms / 100)), clearTimeout,
     URL: { createObjectURL: () => 'blob:test', revokeObjectURL: () => {} },
+    DEV: 'phone', DEVC: 'Phone', DEVO: 'phone', // (beta 7.68) the device's word, as app.js has it
     window: {}, STORE_MAX_PX: 2048, S: {}, persist: () => {}, document: {},
     // v2.3 app log: quiet stand-ins (the log itself is tested in the browser suite)
     LOG: { info() {}, warn() {}, error() {}, mark() {}, step() {}, done() {} },

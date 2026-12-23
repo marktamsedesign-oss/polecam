@@ -56,7 +56,7 @@ async def share_get(pg, choice, name):
     if await pg.is_visible('#sendNo'): await pg.click('#sendNo')
     await W(pg, 300); return f, dlg
 async def open_file(pg, f, choose=None):
-    """Opens a shared file: the first question (beta 7.57: what it holds; "Project from …" with Open, or "… is already on this phone" with
+    """Opens a shared file: the first question (beta 7.57: what it holds; "Project from …" with Open, or "… is already on this computer" with
     Replace / Keep both / Cancel) answered with the button named, else its primary button. Returns (the toast, the question's title)."""
     await pg.set_input_files('#sharedInput', f); await pg.wait_for_selector('#askBox:not([hidden])', timeout=30000); await W(pg, 300)
     title = await pg.text_content('#askTitle') or ''
@@ -106,7 +106,7 @@ async def main():
         t2, a2 = await open_file(pT, f2, 'Replace')
         F3 = [f for f in await pT.evaluate("(__polecam.S.meta.FIBERS_PLAN || {}).fibers || []") if f['n'] == 3][0]
         check('E2. a fiber changed, the whole project shared again (Share offers no Only the changes), opened with Replace: the other phone has it (Fiber 3 set right, its end New)',
-              F3['side'] == 'right' and F3['toSt'] == 'New' and 'Only the changes' not in d2['b'] and a2 == 'FIBERS_PLAN is already on this phone' and '“FIBERS_PLAN” replaced with the one from Juan' in t2, (t2, a2, d2['b'], F3.get('side'), F3.get('toSt')))
+              F3['side'] == 'right' and F3['toSt'] == 'New' and 'Only the changes' not in d2['b'] and a2 == 'FIBERS_PLAN is already on this computer' and '“FIBERS_PLAN” replaced with the one from Juan' in t2, (t2, a2, d2['b'], F3.get('side'), F3.get('toSt')))
         await pg.evaluate("(id) => __polecam.openEditorFor(id)", ids['L5']); await pg.wait_for_selector('#editor:not([hidden])'); await W(pg, 600)
         await pg.click('#edTrash'); await pg.wait_for_selector('#askBox:not([hidden])'); await pg.locator('#askBox button', has_text='Delete').click(); await W(pg, 900); await close_sheets(pg)
         mine = [f for f in await pg.evaluate("__polecam.fibers()") if f['n'] == 3][0]
@@ -116,7 +116,7 @@ async def main():
         F3b = [f for f in await pT.evaluate("(__polecam.S.meta.FIBERS_PLAN || {}).fibers || []") if f['n'] == 3][0]
         LJ, LT = [await x.evaluate("(__polecam.S.meta.FIBERS_PLAN || {}).links || []") for x in (pg, pT)]; j46 = lambda L: any({l[0], l[1]} == {ids['L4'], ids['L6']} for l in L)
         check('E3. a pole of Fiber 3 deleted, the whole project shared, Replace: off the fiber here and on the other phone (and its record gone there); the RUN goes on from CC-4004 to CC-4006 on a span, here and there (beta 6.8; the check no longer asks to link them)',
-              ids['L5'] not in mine['path'] and ids['L5'] not in F3b['path'] and len(F3b['path']) == 14 and gone and a3 == 'FIBERS_PLAN is already on this phone' and j46(LJ) and j46(LT) and not any('CC-4004 → CC-4006' in a for a in adv), (len(mine['path']), len(F3b['path']), gone, a3, t3, j46(LJ), j46(LT), adv))
+              ids['L5'] not in mine['path'] and ids['L5'] not in F3b['path'] and len(F3b['path']) == 14 and gone and a3 == 'FIBERS_PLAN is already on this computer' and j46(LJ) and j46(LT) and not any('CC-4004 → CC-4006' in a for a in adv), (len(mine['path']), len(F3b['path']), gone, a3, t3, j46(LJ), j46(LT), adv))
         check('E9. no page errors', not errs and not eT, (errs[:4], eT[:4]))
         await ctx.close(); await cT.close()
     print(f'{sum(checks)}/{len(checks)} passed' if all(checks) else f'FAILED {len(checks) - sum(checks)} of {len(checks)}', flush=True)

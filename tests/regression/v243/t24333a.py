@@ -42,8 +42,8 @@ async def main():
             recs0 = sorted((r['poleId'], r.get('updated', '')) for r in await mbx(A, 'recs', PROJ))
             await projects(A); ia = await inbox(A); files0 = sorted(e2e('/drive'))
             await A.locator('#mbxIn [data-mbxopen]').first.click(); t = await ask_text(A, 40000)
-            check('L1 Juan is asked before anything changes: the project is already on this phone (Replace / Keep both / Cancel), and the question says he accepted it and Pedro sent update 2 too',
-                  t.startswith(f'{PROJ} is already on this phone | ') and f'You accepted “{PROJ}”' in t and 'sent update 2 too' in t and 'Cancel: nothing changes' in t, t)
+            check('L1 Juan is asked before anything changes: the project is already on this computer (Replace / Keep both / Cancel), and the question says he accepted it and Pedro sent update 2 too',
+                  t.startswith(f'{PROJ} is already on this computer | ') and f'You accepted “{PROJ}”' in t and 'sent update 2 too' in t and 'Cancel: nothing changes' in t, t)
             await answer(A, 'Cancel'); await idle(A); await W(A, 300); tC = await toast(A)
             recs1 = sorted((r['poleId'], r.get('updated', '')) for r in await mbx(A, 'recs', PROJ))
             check('L2 Cancel: the project is unchanged (3 records, the same saved times), still accepted; it says the update stays in the team mailbox', recs1 == recs0 and len(recs1) == 3 and 'Accepted on' in await txt(A, '#curTeam') and 'stays in the team mailbox' in tC, (recs0, recs1, tC))

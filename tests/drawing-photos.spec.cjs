@@ -12,7 +12,9 @@
      it and the plan has the photo there, by hand; a tap on it says placed by hand, and Back to automatic takes the pin away (the export's job
      has none, the photo back where it was). In Edit route a drag moves no photo. Without the template on the phone, no plan places (the
      Drawing as before). No page errors.
-   Uses an isolated browser profile and a local HTTP server; every name, number and place is made up. */
+   Uses an isolated browser profile and a local HTTP server; every name, number and place is made up. 
+   (beta 7.66, changed on purpose) lines to the pole are off by default (the owner, 19 Dec 2026): in the app a photo dragged by hand has no line
+   to its pole unless Line is turned on (tests/regression/label-lines-off-by-default.spec.cjs); the builder's own tests here are as before. */
 'use strict';
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -206,7 +208,7 @@ test('the Drawing: each photo where the plan puts it (the export\'s places); dra
   assert.equal(JSON.stringify(await page.evaluate(() => JSON.parse(localStorage.getItem('polecam.settings')).meta['DEMO DRAW TEST'].phPin)), JSON.stringify({ s2: pin }), 'saved');
   const info = await page.evaluate(() => ({ t: document.getElementById('drawInfo').textContent, shown: !document.getElementById('drawInfo').hidden, b: !!document.getElementById('drawPhAuto') }));
   assert.ok(info.shown && /^Photo of CC-9002 \(No\. 2\) · placed by hand on the plan/.test(info.t) && info.b, JSON.stringify(info));
-  const s2 = await settled(page, (s) => s.at.s2.how === 'by hand' && !!s.at.s2.line);
+  const s2 = await settled(page, (s) => s.at.s2.how === 'by hand' && !s.at.s2.line); // ((beta 7.66, changed on purpose) no line to its pole: lines to the pole are off by default (it had its line until 7.65))
   near(s2.at.s2.x, s2.at.s2.dp[0] + pin[0], 1e-6, 'by hand: x'); near(s2.at.s2.y, s2.at.s2.dp[1] + pin[1], 1e-6, 'by hand: y');
   for (const id of Object.keys(s2.at)) if (id !== 's2') assert.ok(!overlap(s2.at[id], s2.at.s2), `${id}'s photo keeps off it`);
   await framesAtPlan(page, s2);

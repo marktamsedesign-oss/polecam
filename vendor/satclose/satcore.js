@@ -111,6 +111,7 @@ const utcMonth = (t) => new Date(t).toISOString().slice(0, 7);
 const nextUtcDay = (t) => { const d = new Date(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1); };
 const nextUtcMonth = (t) => { const d = new Date(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1); };
 
+const DW = () => ((typeof window !== 'undefined' && window.GESAA_DEV) || {}).kind || 'phone'; // (beta 7.68) phone, tablet or computer (index.html)
 /* ---- the counters: this phone's requests per UTC day and month, and the ones not yet sent to the sheet (no place, key or URL) ---- */
 const KINDS = ['sat', 'vec', 'oth'];
 const zero = () => ({ sat: 0, vec: 0, oth: 0 });
@@ -187,7 +188,7 @@ function pauseWhy(p) {
   if (!p) return 'not paused';
   if (p.why === 'key') return 'paused: TomTom refused the key';
   if (p.why === 'month') return 'paused until next month (the month\'s cap is reached)';
-  if (p.why === 'day') return 'paused until tomorrow (this phone\'s cap for today is reached)';
+  if (p.why === 'day') return `paused until tomorrow (this ${DW()}\'s cap for today is reached)`;
   if (p.why === 'quota') return 'paused until tomorrow (TomTom said the free use is used up)';
   if (p.why === 'rate') return 'paused for 15 minutes (TomTom refused 3 tiles in a row: too many at once)';
   if (p.why === 'rateday') return 'paused until tomorrow (3 pauses for too many at once today)';

@@ -135,7 +135,7 @@ async def dl(pg, i=0, ms=60000, card=False, choose='Replace'):
         if not j or j['stage'] in ('done', 'fail'): break
         if j['stage'] == 'check' and await pg.locator('#askBox:not([hidden])').count():
             a = await ask_text(pg); DL_ASKED.append(a)
-            await answer(pg, choose if 'is already on this phone' in a else 'Open'); continue
+            await answer(pg, choose if 'is already on this computer' in a else 'Open'); continue
         await W(pg, 60)
     await idle(pg, 20000); await W(pg, 300)
     return j, stages
@@ -224,7 +224,8 @@ async def main():
             # (beta 7.8: the project's mailbox icon went in the 12 Nov 2026 upload (beta 3.4). The Fixes icon (the wrench) comes first;
             # nothing waiting shows as no dot on Projects)
             tools = await A.eval_on_selector_all('#curTools .tmtool', "(d) => d.map((x) => x.dataset.tool)"); fi = await A.evaluate(FIX_ICON_JS); dot = await A.evaluate(DOT_JS)
-            check('A7 the project tools (icons): Fixes (nothing asked yet), Send, Share, KMZ, Delete; no mailbox icon, and no dot on Projects (nothing waiting)', tools == ['fix', 'send', 'share', 'ref', 'del'] and fi == ['', False, True] and not dot, (tools, fi, dot))
+            # (beta 7.67: a new project is filed in its folder as it is made, so its More icon (pfmove) is there the first time Projects opens; in 7.66 from the second)
+            check('A7 the project tools (icons): Fixes (nothing asked yet), Send, Share, KMZ, More, Delete; no mailbox icon, and no dot on Projects (nothing waiting)', tools == ['fix', 'send', 'share', 'ref', 'pfmove', 'del'] and fi == ['', False, True] and not dot, (tools, fi, dot))
             # ---------- 2. Pedro downloads his task
             await projects(B)
             ib = await inbox(B); await B.screenshot(path=f'{OUT}/p_inbox.png')
@@ -276,7 +277,7 @@ async def main():
                   'Update 1 (the whole project) from Pedro is waiting' in ct and await A.is_visible('#curTeam [data-ct="dl"]') and acc is True and dot, (ct, acc, dot))
             n0 = len(DL_ASKED); j, _ = await dl(A, card=True, ms=60000, choose='Replace'); tR = await toast(A); asked = DL_ASKED[n0:]
             check('G2 Download on the card: what it holds is shown first; the project is on this phone, so Replace / Keep both / Cancel (from Pedro Santos, update 1, Survey · 3 records · 3 photos)',
-                  len(asked) == 1 and asked[0].startswith(f'{PROJ} is already on this phone | ') and 'From Pedro Santos' in asked[0] and 'update 1' in asked[0] and 'Survey · 3 records · 3 photos' in asked[0] and 'Keep both:' in asked[0] and 'Cancel: nothing changes' in asked[0], asked)
+                  len(asked) == 1 and asked[0].startswith(f'{PROJ} is already on this computer | ') and 'From Pedro Santos' in asked[0] and 'update 1' in asked[0] and 'Survey · 3 records · 3 photos' in asked[0] and 'Keep both:' in asked[0] and 'Cancel: nothing changes' in asked[0], asked)
             ct = await txt(A, '#curTeam'); acc = await A.evaluate(ACC_JS); dot = await A.evaluate(DOT_JS)
             await A.locator('#wfBox').screenshot(path=f'{OUT}/j_card_replaced.png')
             check('G2b Replace: the card says Replaced, the toast names the one from Pedro (update 1); nothing waits (no Download, no dot); Accept is on',
@@ -334,7 +335,7 @@ async def main():
             await projects(A); n0 = len(DL_ASKED); await dl(A, ms=60000, choose='Replace')
             recsA = await mbx(A, 'recs', PROJ); recsB = await mbx(B, 'recs', PROJ)
             check('J4b Juan opens it from Projects and chooses Replace: his copy is Pedro\'s (CC-1001A changed, CC-1003 deleted), the same records as on Pedro\'s phone',
-                  sorted(r['poleId'] for r in recsA) == ['CC-1001A', 'CC-1002'] and same(recsA) == same(recsB) and len(DL_ASKED) == n0 + 1 and 'update 2' in DL_ASKED[-1] and 'is already on this phone' in DL_ASKED[-1], (same(recsA), same(recsB), DL_ASKED[n0:]))
+                  sorted(r['poleId'] for r in recsA) == ['CC-1001A', 'CC-1002'] and same(recsA) == same(recsB) and len(DL_ASKED) == n0 + 1 and 'update 2' in DL_ASKED[-1] and 'is already on this computer' in DL_ASKED[-1], (same(recsA), same(recsB), DL_ASKED[n0:]))
             # ---------- 6b. Juan adds a pole and a new KMZ: the whole project to Pedro (an update) and to Maria (her waiting task is replaced)
             await mbx(A, 'seed', PROJ, 1, {'from': 60, 'prefix': 'JD-'})
             mt0 = [o for o in await mbx(A, 'out') if o['to'] == MARIA and o['kind'] == 'task'][0]
@@ -354,7 +355,7 @@ async def main():
             refsB = await mbx(B, 'refs'); tB = await mbx(B, 'team', PROJ); ct = await txt(B, '#curTeam'); recsA = await mbx(A, 'recs', PROJ); recsB = await mbx(B, 'recs', PROJ)
             check('C5 Replace on Pedro\'s phone: his copy is Juan\'s (JD-1061 and the new KMZ with 2 lines, the same records as Juan\'s); still his task from Juan; asked first (from Juan Dela Cruz, update 2)',
                   same(recsB) == same(recsA) and any(r['poleId'] == 'JD-1061' for r in recsB) and refsB[PROJ]['n']['lines'] == 2 and tB['role'] == 'fp' and tB['by'] == JUAN
-                  and len(DL_ASKED) == n0 + 1 and DL_ASKED[-1].startswith(f'{PROJ} is already on this phone | From Juan Dela Cruz') and 'update 2' in DL_ASKED[-1] and f'“{PROJ}” replaced with the one from Juan (update 2)' in tR, (same(recsB), same(recsA), refsB.get(PROJ), tB and tB.get('role'), DL_ASKED[n0:], tR))
+                  and len(DL_ASKED) == n0 + 1 and DL_ASKED[-1].startswith(f'{PROJ} is already on this computer | From Juan Dela Cruz') and 'update 2' in DL_ASKED[-1] and f'“{PROJ}” replaced with the one from Juan (update 2)' in tR, (same(recsB), same(recsA), refsB.get(PROJ), tB and tB.get('role'), DL_ASKED[n0:], tR))
             check('C6 the card says it in place: Update 2 from Juan opened (not "merged by Sync")', re.search(r'Update 2 from Juan opened ', ct) and 'by Sync' not in ct and 'merged' not in ct, ct)
             cg = await fxh(B, 'chg', PROJ); ct = await txt(B, '#curTeam')
             check('C6b what changed works both ways: Pedro sees what Juan\'s update 2 changed (JD-1061 new) on his card', cg and cg['n'] == 2 and any(x['kind'] == 'new' and 'JD-1061' in str(x) for x in cg['items']) and 'Last update from Juan' in ct and 'What changed' in ct, (cg, ct))
@@ -465,7 +466,7 @@ async def main():
             except Exception: t = ''
             check('L3 Juan\'s Sync does not bring Maria\'s whole project in (1 project waits; no note yet); his Team mailbox lists it (from Maria Garcia · left the team); opened with Replace, her note shows: she left the team',
                   '1 project from your team waiting in Projects' in tA and not notes and len(ia) == 1 and 'Update 1 (the whole project) from Maria Garcia · left the team' in ia[0]
-                  and DL_ASKED[n0:] and DL_ASKED[-1].startswith(f'{PROJ} is already on this phone | From Maria Garcia') and t.startswith('Update from Maria Garcia | ') and 'left the team' in t, (tA, notes, ia, DL_ASKED[n0:], t))
+                  and DL_ASKED[n0:] and DL_ASKED[-1].startswith(f'{PROJ} is already on this computer | From Maria Garcia') and t.startswith('Update from Maria Garcia | ') and 'left the team' in t, (tA, notes, ia, DL_ASKED[n0:], t))
             await close_sheets(A); await A.click('#projectBtn'); await W(A, 400); ct = await txt(A, '#curTeam'); recsA = await mbx(A, 'recs', PROJ); recsM = await mbx(M, 'recs', PROJ)
             check('L4 Replace: Juan\'s copy is the one Maria sent back (MG-1041 too: 12 records, the same as on her phone); the card says Maria left the team', any(r['poleId'] == 'MG-1041' for r in recsA) and len(recsA) == 12 and same(recsA) == same(recsM) and 'left the team' in ct, (ct, len(recsA), same(recsA) == same(recsM)))
             # ---------- 12. Take back, and the start-up reminder (beta 7.8: since the 12 Nov 2026 upload Pedro's start check would bring the

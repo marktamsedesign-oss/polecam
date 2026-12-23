@@ -18,7 +18,8 @@ const IN_FILE = ['mode', 'stage', 'links', 'linksAt', 'lsrc', 'lgone', 'fibers',
   'people', 'approval', 'completedAt', 'completedHow', 'noDefects', 'fromPat', 'fromStage', 'inspTypes', 'taskId', 'cid', 'creditM', 'sample', 'siteLink', 'xLeft',
   'planAt', 'exports', 'phSet', 'dupWait', 'syncIn' /* (what Sync brought in last: goes as it is, read only for a team project) */,
   'cefOdfSeen', 'cefCloOff' /* ((beta 7.61, D, E) what the CEF plans last put on the ODF records; the riser closures taken off: the project's, on every phone) */,
-  'fromPlan' /* ((beta 7.61, H) the As-Plan an As-Built started from and its answers: the other phone's splicing says the same changes) */];
+  'fromPlan' /* ((beta 7.61, H) the As-Plan an As-Built started from and its answers: the other phone's splicing says the same changes) */,
+  'territory' /* ((beta 7.66, New project; listed in 7.67, when Undo first wrote it by name) the project's territory: the other phone files it in the same one) */];
 /* Kept in the file's Drawing pack beside DRW_SH and DRW_PRJ (drwPack): the dates of the Drawing's edits, the roads, the KMZ reference. */
 const IN_DRAWING = ['drwAt', 'drwGone', 'planRoads' /* (as drawing.roads) */];
 

@@ -335,7 +335,7 @@ test('the pins, the grid kept and the roads survive a reload and a teammate\'s c
   await page.setInputFiles('#sharedInput', { name: 'G-eSAA_DEMO_PLAN_A.zip', mimeType: 'application/zip', buffer: Buffer.from(zip, 'base64') });
   for (let i = 0; i < 40 && (await page.evaluate(() => document.getElementById('askBox').hidden)); i++) await page.waitForTimeout(250);
   const q = await page.evaluate(() => ({ t: document.getElementById('askTitle').textContent, x: document.getElementById('askText').textContent, b: [...document.querySelectorAll('#askBox button')].map((b) => b.textContent) }));
-  assert.equal(q.t, `${A} is already on this phone`, JSON.stringify(q)); assert.deepEqual(q.b, ['Cancel', 'Keep both', 'Replace']); assert.match(q.x, /^From Pedro Santos/);
+  assert.equal(q.t, `${A} is already on this computer`, JSON.stringify(q)); assert.deepEqual(q.b, ['Cancel', 'Keep both', 'Replace']); assert.match(q.x, /^From Pedro Santos/);
   await page.evaluate(() => [...document.querySelectorAll('#askBox button')].find((b) => b.textContent === 'Replace').click());
   for (let i = 0; i < 40 && (await page.evaluate((A) => ((window.__polecam.points.find((p) => p.project === A && p.poleId === 'CC-9105') || {}).boq || {}).height !== '9', A)); i++) await page.waitForTimeout(250);
   assert.equal(await page.evaluate((A) => window.__polecam.points.find((p) => p.project === A && p.poleId === 'CC-9105').boq.height, A), '9', 'Replace: the teammate\'s height');

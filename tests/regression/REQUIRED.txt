@@ -115,3 +115,23 @@ auto-closures-move-on-the-drawing.spec.cjs
 cable-name-with-leg-as-splicing.spec.cjs
 photo-view-from-records.spec.cjs
 strip-count-tablet-location.spec.cjs
+# Beta 7.66 / 2.45.67
+label-lines-off-by-default.spec.cjs
+newproj-territory-first.spec.cjs
+sheet-site-optional.spec.cjs
+project-folders-moveover.spec.cjs
+add-task-from-earlier.spec.cjs
+photos-shared-between-tasks.spec.cjs
+share-folder.spec.cjs
+pane-ticks-overlay.spec.cjs
+pane-open-in-drawing.spec.cjs
+layers-master-tick.spec.cjs
+# Beta 7.67 / 2.45.68
+newproj-top-duplicate-esc.spec.cjs
+pane-rows-menus-undo-dates.spec.cjs
+globe-tools-in-topbar.spec.cjs
+# Beta 7.68 / 2.45.69
+edit-project-details.spec.cjs
+asplan-route-not-a-second-cable.spec.cjs
+projects-pane-like-layers.spec.cjs
+device-words.spec.cjs

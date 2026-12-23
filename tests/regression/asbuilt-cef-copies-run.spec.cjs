@@ -11,6 +11,8 @@
    The list's case 1 reads 96F; the made-up As-Plan's CEF plan (tests/splice-cef-fixture.cjs, CEDAR POINT's set to a 72F ODF, FDU ID
    CDR02_FDU-001, proposed, its ODF record still 48F, no ID, existing) is changed to 96F on the As-Built here. The field team's change on site
    is made on the record as their phone would send it back (the form there not locked: beta 7.61 or older). Every name, number and place is made up.
+   (beta 7.66, the New project form: changed on purpose) The name is given before the Task tile is tapped: the form shows Task once the
+   project has details or a name given outright (#npName, out of sight, as the team code sets it). Nothing else in this test changed.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -107,9 +109,9 @@ async function create(page, name, from) {
   await page.click('#projectBtn'); await page.waitForSelector('#projects:not([hidden])');
   await page.click('#newProjBtn'); await page.waitForSelector('#newProj:not([hidden])'); await wait(page, 300);
   const before = await page.evaluate(() => !document.getElementById('npFromBox').hidden);
+  await page.fill('#npName', name); // ((beta 7.66) first: Task shows once the project has details or a name given outright
   await page.click('#npCatCards [data-cat="survey"]'); await wait(page, 200);
   await page.click('#npPurposeChips .chip[data-p="As-built"]'); await wait(page, 200);
-  await page.fill('#npName', name);
   const offer = await page.evaluate(() => ({ shown: !document.getElementById('npFromBox').hidden, label: document.querySelector('#npFromBox > span').textContent, opts: [...document.getElementById('npFromPlan').options].map((o) => o.value), value: document.getElementById('npFromPlan').value }));
   if (from) await page.selectOption('#npFromPlan', from);
   await page.evaluate(() => { window.__toasts = []; });
