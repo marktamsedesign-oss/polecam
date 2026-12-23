@@ -40,7 +40,7 @@
     /* (Beta 7.33) placing what Add gave: the banner says what and where to tap, with ✕ to cancel (Esc too) */
     var pk = ST.place && PLS[ST.place.kind]; if (pk) $('viewChip').innerHTML = '<b>Add ' + pk[0] + '</b> · ' + (ST.place.pts && ST.place.pts.length && ST.place.kind === 'cab' ? esc(ST.place.pts.map(C.ptName).join(' → ')) + ' · the next one; the last one twice' : pk[1]) + '<button type="button" class="ib" data-plx="1" aria-label="Cancel: add nothing" title="Cancel: add nothing (Esc)">✕</button>';
     $('viewChip').classList.toggle('placing', !!pk);
-    var lb = $('lanesBtn'); lb.disabled = ST.view !== 'det'; var ab = $('arrBtn'); if (ab) ab.hidden = ST.view !== 'det' || !!ST.viewOnly; /* (item 99) */
+    var lb = $('lanesBtn'); lb.disabled = ST.view !== 'det'; var ab = $('arrBtn'); if (ab) ab.hidden = !!ST.viewOnly || (ST.view !== 'det' && !toArrange()); /* (item 99; (beta 7.71) the single line's too, while it has something to arrange) */
     lb.innerHTML = '<b>Fiber order</b><small>' + (ST.view !== 'det' ? 'on the detailed drawing' : ST.set.lanesOff ? 'by number · tap: fewer crossings' : 'fewer crossings · tap: by number') + '</small>'; lb.setAttribute('aria-pressed', String(!ST.set.lanesOff));
     P().renderPanel();
   }
@@ -74,7 +74,12 @@
   }
   /* (beta 7.70, the owner: "is there a way we can compress this detailed splicing details? it takes up too many sheet"; "Fold when I press Arrange") a detailed
      drawing laid out before 7.70 stays as it is; on more than two sheets, the label's (i) says how it takes fewer */
-  function fewer() { try { var m = C.out('det').ms; return ST.view === 'det' && !ST.set.rows && !ST.viewOnly && m && m.n > 2 ? '<b>Fewer sheets:</b> Arrange' + (C.phone() ? ' (in More)' : '') + ' lays this drawing out in rows that fill its sheets. What was moved by hand is laid out again too; one Undo puts it all back.<br>' : ''; } catch (e) { return ''; } }
+  /* (beta 7.71, the owner: "i cannot see where the wires is going", "Single Line diagram legends is a mess") one kept as an earlier version laid it out, of either drawing */
+  function fewer() { try { var own = ST.view === 'det' && ST.set.rows === 2 && !ST.viewOnly && ((ST.E.det || {})['@fold'] || {}).rows; own = Array.isArray(own) ? own.filter(function (r) { return r && r.add; }).length : 0;
+    if (own) return '<b>New ' + (own > 1 ? 'points' : 'point') + ' below the others:</b> nothing already drawn was moved. Arrange' + (C.phone() ? ' (in More)' : '') + ' puts ' + (own > 1 ? 'them' : 'it') + ' in line with the rest; one Undo puts it all back.<br>'; /* ((beta 7.71) added where its row had no room) */
+    var det = ST.view === 'det', old = det ? ST.set.rows !== 2 : ST.set.sldRows !== 2, m = C.out(ST.view).ms; return old && !ST.viewOnly && m && m.n > (det && !ST.set.rows ? 2 : 1) ? '<b>' + (det ? (ST.set.rows ? 'Easier to follow:' : 'Fewer sheets:') : 'Whole rows on each sheet:') + '</b> Arrange' + (C.phone() ? ' (in More)' : '') + (det ? ' lays this drawing out in rows that fill its sheets, from left to right and back: each cable runs along its row, or stops at a lettered tag and goes on at the same letter.' : ' lays this diagram out so that no sheet cuts through a row.') + ' What was moved by hand is laid out again too; one Undo puts it all back.<br>' : ''; } catch (e) { return ''; } }
+  /* (beta 7.71) the single line: kept as an earlier version laid it out, or a part moved by hand */
+  function toArrange() { var E = ST.E.sld || {}; return ST.set.sldRows !== 2 || Object.keys(E).some(function (k) { return k[0] !== '@' && !/^(note:|title$|frm:)/.test(k) && E[k] && (E[k].dx || E[k].dy) && !E[k].kp; }); }
   function sheetTo(h) { var pn = $('panel'), was = pn.classList.contains('peek') ? 'peek' : pn.classList.contains('full') ? 'full' : 'half'; if (h !== 'peek') ST.sheetH = h; pn.classList.remove('peek', 'half', 'full'); pn.classList.add(h); sizeApply(); if (was !== h && (h === 'peek' || was === 'peek' || !ST.vb[ST.view])) setTimeout(function () { S().fit(); S().drawSel(); }, 240); }
   function togglePanel() {
     if (C.phone()) { var h = $('panel').classList.contains('peek') ? 'half' : 'peek'; ST.panelOn = h !== 'peek'; sheetTo(h); return; }
@@ -179,7 +184,7 @@
   function startAgain() {
     if (ST.viewOnly) { toast('View only: ' + C.viewWhy() + '. Nothing is changed here.', 'bad'); return; }
     window.UIdd.ask('Start the splicing details of <b>' + esc(ST.name || 'this project') + '</b> again? Your answers, splices and changes on both drawings are cleared. The project\'s records and cables stay as they are. Undo brings it all back.', 'Start again', function () {
-      C.change('started again', function () { var D = C.PIPE.cleanD(null); ST.P._dataKey = null; C.AK.applyData(ST.P, D); ST.A = C.AK.freshAnswers(ST.P); ST.D = D; ST.E = { sld: {}, det: {} }; ST.title = {}; ST.set = { stage: ST.set.stage, tube: 'lowest', rows: true }; },
+      C.change('started again', function () { var D = C.PIPE.cleanD(null); ST.P._dataKey = null; C.AK.applyData(ST.P, D); ST.A = C.AK.freshAnswers(ST.P); ST.D = D; ST.E = { sld: {}, det: {} }; ST.title = {}; ST.set = { stage: ST.set.stage, tube: 'lowest', rows: 2, sldRows: 2 }; },
         { say: 'Started again · Undo brings your work back', keep: false });
       ST.sel = []; ST.path = null; P().openPanel('home');
     }, { bad: true, title: 'Start again?' });
@@ -284,16 +289,16 @@
      highlights, what is hidden or in front, and your text boxes stay. One Undo puts it all back ---------- */
   var POS = ['dx', 'dy', 's', 'rot', 'at', 'pl', 'kp'];
   function arrange() {
-    if (ST.view !== 'det' || ST.viewOnly || !ST.model) return false;
-    var E0 = ST.E.det || {}, E1 = {}, n = 0;
+    var v = ST.view === 'det' ? 'det' : 'sld', det = v === 'det'; if (ST.viewOnly || !ST.model || (!det && !toArrange())) return false; /* ((beta 7.71) the single line too: its rows whole on each sheet) */
+    var E0 = ST.E[v] || {}, E1 = {}, n = 0;
     Object.keys(E0).forEach(function (k) {
       var e = E0[k];
       if (k === '@pin' || k === '@lh' || k === '@at' || k === '@sheets' || k === '@fit' || k === '@fold' || /^frm:/.test(k)) { if (k !== '@at') n++; return; } /* (placed as the app places it, where each was noted as well; the sheets laid again) */
       if (k[0] === '@' || /^note:/.test(k) || k === 'title' || !e || typeof e !== 'object') { E1[k] = e; return; }
       var o = Object.assign({}, e), had = POS.some(function (f) { return o[f] != null; }); POS.forEach(function (f) { delete o[f]; }); if (had) n++; if (Object.keys(o).length) E1[k] = o;
     });
-    if (!n && ST.set.rows) { toast('The detailed drawing is already as the app lays it out'); return false; } /* ((beta 7.70) one drawn before 7.70: in rows from here, on fewer sheets) */
-    var ok = C.change('arranged', function () { ST.E.det = E1; ST.set = Object.assign({}, ST.set, { rows: true }); ST.sel = []; ST.path = null; }, { keep: false, say: 'Arranged: straight fiber lines, everything in line, nothing over anything, on as few sheets as it takes (Undo puts it back)' });
+    if (det && !n && ST.set.rows === 2) { toast('The detailed drawing is already as the app lays it out'); return false; } /* ((beta 7.70) one drawn before 7.70: in rows from here, on fewer sheets) */
+    var ok = C.change('arranged', function () { ST.E[v] = E1; ST.set = Object.assign({}, ST.set, det ? { rows: 2 } : { sldRows: 2 }); ST.sel = []; ST.path = null; }, { keep: false, say: det ? 'Arranged: each cable straight along its row, nothing over anything, on as few sheets as it takes (Undo puts it back)' : 'Arranged: whole rows on each sheet, every word in its place (Undo puts it back)' });
     if (ok) S().fit(); return ok;
   }
   /* (stage 40, item 155, the owner: "esc deselect it") Esc on the open page: a fiber picked to splice or terminate, or Several at once (its picks,

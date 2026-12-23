@@ -163,15 +163,16 @@
       var O = out(v); if (!O || O.n > 1 || !O.place) return;
       /* (stage 34, item 106) words moved by hand (opt.words): every other word on that drawing noted too, put back if the move would shift it */
       var wd = opt.words && v === ST.view ? /^(lbl|tag):/ : null; /* (an element's words: a cable's and its fibers' words lie along their stretch as it runs) */
-      var E0 = ST.E[v] || {}, c = {}; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k) || ((/^lbl:/.test(k) || (v === 'det' && /^(clbl|len):/.test(k))) && E0[k] && (E0[k].dx || E0[k].dy)) || (wd && wd.test(k))) c[k] = [(e.box[0] + e.box[2]) / 2, (e.box[1] + e.box[3]) / 2]; });
-      if (v === 'det' && ST.set.rows) Object.keys(E0).forEach(function (k) { var m = /^cab:/.test(k) && E0[k] && (E0[k].dx || E0[k].dy) ? cabMid(k, v) : null; if (m) c[k] = m; }); /* ((beta 7.70) in rows a cable's bundle is midway on its run: one moved by hand is put back where it was when a box at the run's end grows) */
+      var r2 = rows2(v), sc = {}, E0 = ST.E[v] || {}, c = {}; if (r2) O.boxes.forEach(function (e, k) { if (/^sym:/.test(k)) sc[k.slice(4)] = [(e.box[0] + e.box[2]) / 2, (e.box[1] + e.box[3]) / 2]; });
+      O.boxes.forEach(function (e, k) { if ((/^sym:/.test(k) && !r2) || ((/^lbl:/.test(k) || (v === 'det' && /^(clbl|len):/.test(k))) && E0[k] && (E0[k].dx || E0[k].dy)) || (wd && wd.test(k))) c[k] = [(e.box[0] + e.box[2]) / 2, (e.box[1] + e.box[3]) / 2]; });
+      if (v === 'det' && ST.set.rows && !r2) Object.keys(E0).forEach(function (k) { var m = /^cab:/.test(k) && E0[k] && (E0[k].dx || E0[k].dy) ? cabMid(k, v) : null; if (m) c[k] = m; }); /* ((beta 7.70) in rows a cable's bundle is midway on its run: one moved by hand is put back where it was when a box at the run's end grows) */
       Object.keys(E0).forEach(function (k) { var b = /^lbl:(off:)?[^:]+$/.test(k) && E0[k] && (E0[k].dx || E0[k].dy) ? boxK(k, v) : null; if (b) c[k] = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; }); /* ([E56] an older project's words moved as a whole; (beta 7.59) an end off the map's too, lbl:off:<pole>) */
       var ov = {}, sb = []; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k)) sb.push([k, e.box]); }); /* (the boxes on each other before the change: left as they are) */
       sb.forEach(function (a, i) { sb.slice(i + 1).forEach(function (b) { if (a[1][0] < b[1][2] && a[1][2] > b[1][0] && a[1][1] < b[1][3] && a[1][3] > b[1][1]) ov[a[0] + '|' + b[0]] = ov[b[0] + '|' + a[0]] = 1; }); });
       var nc = {}; O.boxes.forEach(function (e, k) { if (/^note:/.test(k)) nc[k] = [e.box[0], e.box[3]]; }); /* ((beta 7.57, E15) each text box's top left corner) */
-      var k1 = { c: c, nc: nc, was: {}, added: false, E0: JSON.stringify(E0), lh: O.picks || null, ov: ov, wd: wd }; /* ([E48] where each label is now: tried first after the change) */
+      var k1 = { c: c, nc: nc, was: {}, added: false, E0: JSON.stringify(E0), lh: O.picks || null, ov: ov, wd: wd, r2: r2, sc: sc }; /* ([E48] where each label is now: tried first after the change) */
       Object.keys(c).concat(Object.keys(nc)).forEach(function (k) { k1.was[k] = JSON.stringify(E0[k] || null); });
-      if (!E0['@pin']) { ST.E[v] = Object.assign({}, E0, { '@pin': { s: +O.place.s.toFixed(5), px: +O.place.px.toFixed(3), py: +O.place.py.toFixed(3) } }); foldIn(v, O); k1.added = true; bake(v, O.ms); k1.Eb = JSON.stringify(ST.E[v]); }
+      if (!E0['@pin']) { ST.E[v] = Object.assign({}, E0, { '@pin': pinOf(O.place) }); foldIn(v, O); k1.added = true; bake(v, O.ms); k1.Eb = JSON.stringify(ST.E[v]); }
       K.v[v] = k1;
     });
     return Object.keys(K.v).length ? K : null;
@@ -180,6 +181,12 @@
      drawing and follow it as it grows, until a frame is moved, hidden or added (frmBake) */
   /* ((beta 7.70, [E75]) the detailed drawing's rows as they are: kept with its place) */
   function foldIn(v, O) { if (v === 'det' && O && O.fold && !ST.E.det['@fold']) ST.E.det['@fold'] = O.fold; }
+  /* ((beta 7.71) its place on the sheet; the single line's with how many sheets its rows are on, the engine's [E78]) */
+  function pinOf(pl) { var p = { s: +pl.s.toFixed(5), px: +pl.px.toFixed(3), py: +pl.py.toFixed(3) }; if (pl.r > 1) p.r = pl.r; return p; }
+  /* ((beta 7.71, the engine's [E76]) the detailed drawing in rows from left to right and back: the engine keeps each point where it is on its row, and lays the rows out again only
+     when something no longer has its room: its boxes are not put back one by one) */
+  function rows2(v) { var O = v === 'det' ? out(v) : null; return !!(O && O.fold && O.fold.v === 2); }
+  function foldNow() { var O = out('det'), E = ST.E.det; if (!E || !E['@pin'] || !O || !O.fold || O.fold.v !== 2) return; if (JSON.stringify(E['@fold']) !== JSON.stringify(O.fold)) { E = ST.E.det = Object.assign({}, E); E['@fold'] = O.fold; } if (Math.abs(E['@pin'].s - O.fold.s) > 1e-4 && Math.abs(E['@pin'].px - O.place.px) < 0.5) E['@pin'] = Object.assign({}, E['@pin'], { s: +O.fold.s.toFixed(5) }); }
   function bake(v, ms) { delete ST.E[v]['@fit']; void ms; }
   /* (stage 31, item 90) the frames as they are now written down as set by hand, with the legend's and the CONNECTIONS box's places: before a
      frame is moved, hidden or a sheet added (E: the view's edits, changed in place) */
@@ -187,7 +194,7 @@
     var O = out(v), ms = O && O.ms; if (!ms || !(ms.auto || ms.fit)) return false;
     var E = ST.E[v]; if (!E) E = ST.E[v] = {}; if (E['@sheets'] != null || Object.keys(E).some(function (k) { return /^frm:/.test(k); })) return false;
     var r2 = function (x) { return +(+x).toFixed(3); };
-    delete E['@fit']; if (!E['@pin'] && O.place) E['@pin'] = { s: +O.place.s.toFixed(5), px: +O.place.px.toFixed(3), py: +O.place.py.toFixed(3) }; foldIn(v, O);
+    delete E['@fit']; if (!E['@pin'] && O.place) E['@pin'] = pinOf(O.place); foldIn(v, O);
     var top = Math.max.apply(null, ms.frames.map(function (f) { return f.i; })), has = {}; E['@sheets'] = top;
     ms.frames.forEach(function (f) { has[f.i] = 1; var dx = r2(f.x - f.i * ms.fw), dy = r2(f.y); if (dx || dy) E['frm:' + f.i] = { dx: dx, dy: dy }; });
     for (var fi = 0; fi < top; fi++) if (!has[fi]) E['frm:' + fi] = { hide: true }; /* ([E49] a blank frame the app left out stays out) */
@@ -212,15 +219,18 @@
       recompute();
       vs.forEach(function (v) {
         var k1 = K.v[v], O = out(v), E = ST.E[v] = Object.assign({}, ST.E[v]), s = ((E['@pin'] || {}).s) || O.place.s || 1;
-        Object.keys(k1.c).forEach(function (k) { var ww = w && k1.wd && k1.wd.test(k) && !Object.keys(mv[v]).length; if (!(re.test(k) || ww) || JSON.stringify(E[k] || null) !== k1.was[k]) return; if (/^(lbl|tag):/.test(k) && mv[v][pkOf(k, v).id]) return; if (gch[v][grpOf(k, v)]) return; var cb = /^cab:/.test(k), pc = cb ? ST.ctx.B.pieces.filter(function (p) { return p.key === k.slice(4); })[0] : null; if (cb && (!pc || mv[v][pc.from] || mv[v][pc.to])) return; /* (an end of it moved by hand: it goes with it) */ var bm = cb ? cabMid(k, v) : null, bx = cb ? bm && bm.concat(bm) : boxK(k, v); if (!bx) return;
+        /* ((beta 7.71) in rows the engine keeps: words moved by hand go with their point where its rows were laid again) */
+        var went = {}; if (k1.r2) { var cc = function (id) { var b = O.boxes.get('sym:' + id); return b ? [(b.box[0] + b.box[2]) / 2, (b.box[1] + b.box[3]) / 2] : null; }; Object.keys(k1.sc).forEach(function (id) { var q = cc(id), a = k1.sc[id]; if (!q || Math.abs(q[0] - a[0]) + Math.abs(q[1] - a[1]) > 0.3) went[id] = 1; }); }
+        var gone = function (k) { if (!k1.r2) return false; var a = pkOf(k, v), pc = ST.ctx.B.pieces.filter(function (p) { return p.key === (a.cab || (/^cab:/.test(k) ? k.slice(4) : '')); })[0]; return !!(went[a.id] || (pc && (went[pc.from] || went[pc.to]))); };
+        Object.keys(k1.c).forEach(function (k) { if (gone(k)) return; var ww = w && k1.wd && k1.wd.test(k) && !Object.keys(mv[v]).length; if (!(re.test(k) || ww) || JSON.stringify(E[k] || null) !== k1.was[k]) return; if (/^(lbl|tag):/.test(k) && mv[v][pkOf(k, v).id]) return; if (gch[v][grpOf(k, v)]) return; var cb = /^cab:/.test(k), pc = cb ? ST.ctx.B.pieces.filter(function (p) { return p.key === k.slice(4); })[0] : null; if (cb && (!pc || mv[v][pc.from] || mv[v][pc.to])) return; /* (an end of it moved by hand: it goes with it) */ var bm = cb ? cabMid(k, v) : null, bx = cb ? bm && bm.concat(bm) : boxK(k, v); if (!bx) return;
           var dx = k1.c[k][0] - (bx[0] + bx[2]) / 2, dy = k1.c[k][1] - (bx[1] + bx[3]) / 2; if (Math.abs(dx) + Math.abs(dy) < 0.02) return;
           /* (a word the app placed ([E42]) is drawn where its own place and the app's move put it: kept, its own place is where it was, less that move) */
           var o = Object.assign({}, E[k]), mine = (o.dx || o.dy) && !o.kp, au = !(o.dx || o.dy) ? (O.auto || {})[k] || (O.auto || {})[grpOf(k, v)] || null : null; o.dx = +((o.dx || 0) + dx / s + (au ? au[0] : 0)).toFixed(3); o.dy = +((o.dy || 0) + dy / s + (au ? au[1] : 0)).toFixed(3); if (!mine) o.kp = 1; /* (stage 31, item 87: kept by the app, not moved by hand) */ E[k] = o; k1.was[k] = JSON.stringify(o); });
       });
     };
     vs.forEach(function (v) { var h = K.v[v].lh; if (h && Object.keys(h).length) ST.E[v] = Object.assign({}, ST.E[v], { '@lh': h }); }); /* (stage 31, F7) [E48] */
-    pass(/^sym:/); placeNew(vs.map(function (v) { return { v: v, c: K.v[v].c, E0: JSON.parse(K.v[v].E0) }; })); unclash(K, vs.filter(function (v) { return v === 'det'; })); if (vs.some(function (v) { return Object.keys(K.v[v].c).some(function (k) { return /^cab:/.test(k); }); })) pass(/^cab:/); pass(/^(lbl|clbl|len):/, true); /* ((stage 32, item 97, Q6) a cable's words moved by hand on the detailed drawing: where they were put, whatever the change lays again; their arrow follows) */
-    notesBack(K, vs);
+    pass(/^sym:/); placeNew(vs.filter(function (v) { return !K.v[v].r2; }).map(function (v) { return { v: v, c: K.v[v].c, E0: JSON.parse(K.v[v].E0) }; })); unclash(K, vs.filter(function (v) { return v === 'det' && !K.v[v].r2; })); if (vs.some(function (v) { return Object.keys(K.v[v].c).some(function (k) { return /^cab:/.test(k); }); })) pass(/^cab:/); pass(/^(lbl|clbl|len):/, true); /* ((stage 32, item 97, Q6) a cable's words moved by hand on the detailed drawing: where they were put, whatever the change lays again; their arrow follows) */
+    notesBack(K, vs); if (K.v.det && K.v.det.r2) { recompute(); foldNow(); }
   }
   /* (beta 7.57, E15, the owner: "Splicing text boxes drift ~2.4 mm when another is added, ~0.6 mm when a closure is hidden") each text box put
      back where it was on the sheet (its top left corner, so new words grow to the right) after a change that did not move it itself: its own
@@ -365,22 +375,26 @@
       var E = ST.E.det = Object.assign({}, ST.E.det);
       /* (never onto another box there: where the scaled move would land on one, a little further the same way) */
       var taken = [], m = 3 * sb; B.boxes.forEach(function (e, k) { if (/^sym:/.test(k) && !D.some(function (d) { return d[0] === k; })) taken.push(e.box); });
-      var hit = function (b) { return taken.some(function (t) { return b[0] < t[2] + m && b[2] > t[0] - m && b[1] < t[3] + m && b[3] > t[1] - m; }); };
+      var close = false, hit = function (b, g) { g = g == null ? m : g; return taken.some(function (t) { return b[0] < t[2] + g && b[2] > t[0] - g && b[1] < t[3] + g && b[3] > t[1] - g; }); };
       D.forEach(function (d) { if (!B.boxes.has(d[0])) return; var b0 = B.boxes.get(d[0]).box, mx = d[1] * rx * sb, my = d[2] * ry * sb, w = b0[2] - b0[0], h = b0[3] - b0[1], at = function (x, y) { return [b0[0] + x, b0[1] + y, b0[2] + x, b0[3] + y]; };
         if (hit(at(mx, my))) { var L = Math.hypot(mx, my) || 1, ux = mx / L, uy = my / L, st = (Math.abs(ux) * (w + m) + Math.abs(uy) * (h + m)) / 2; for (var t = 1; t <= 16; t++) { var x = mx + ux * st * t, y = my + uy * st * t; if (!hit(at(x, y))) { mx = x; my = y; break; } } }
-        taken.push(at(mx, my)); var o = Object.assign({}, E[d[0]]); delete o.kp; o.dx = +((o.dx || 0) + mx / sb).toFixed(3); o.dy = +((o.dy || 0) + my / sb).toFixed(3); E[d[0]] = o; });
+        if (hit(at(mx, my), 14 * sb)) close = true; taken.push(at(mx, my)); var o = Object.assign({}, E[d[0]]); delete o.kp; o.dx = +((o.dx || 0) + mx / sb).toFixed(3); o.dy = +((o.dy || 0) + my / sb).toFixed(3); E[d[0]] = o; });
+      /* (beta 7.71: a box grows as its cables come in on another side of it: one that grew onto its neighbour a little further on, up or down as it went) */
+      for (var g = 0; close && g < 4; g++) { recompute(); var O2 = out('det'), did = false; D.forEach(function (d) { var e = O2.boxes.get(d[0]); if (!e) return; var b = e.box, dn = d[2] < 0, by = 0;
+        O2.boxes.forEach(function (f, k) { if (k === d[0] || !/^sym:/.test(k)) return; var t = f.box; if (b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1]) by = Math.max(by, dn ? b[3] - t[1] : t[3] - b[1]); });
+        if (by) { var o = Object.assign({}, ST.E.det[d[0]]); o.dy = +((o.dy || 0) + (dn ? -1 : 1) * (by + m) / sb).toFixed(3); ST.E.det = Object.assign({}, ST.E.det); ST.E.det[d[0]] = o; did = true; } }); if (!did) break; }
     } catch (e) { /* (the single line's move stands) */ }
   }
   /* (stage 31, item 86, the As-Plan: "sync with the As-Plan as well") where each point is on a drawing kept where it is (E[view]['@at'], sheet
      mm), written when the work is saved; opened again after the survey changed (a closure added, moved or removed, a cable re-routed): each
      point put back there, a new one beside its neighbours, one removed gone; never a reshuffle */
   function atRec() {
-    VIEWS.forEach(function (v) { var E = ST.E[v]; if (!E || !E['@pin']) return; var O = out(v); if (!O) return; var at = {}; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k)) at[k] = [+((e.box[0] + e.box[2]) / 2).toFixed(2), +((e.box[1] + e.box[3]) / 2).toFixed(2)]; }); E['@at'] = at; });
+    VIEWS.forEach(function (v) { var E = ST.E[v]; if (!E || !E['@pin']) return; if (rows2(v)) { delete E['@at']; foldNow(); return; } var O = out(v); if (!O) return; var at = {}; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k)) at[k] = [+((e.box[0] + e.box[2]) / 2).toFixed(2), +((e.box[1] + e.box[3]) / 2).toFixed(2)]; }); E['@at'] = at; });
   }
   function syncOpen() {
     var L = [];
     VIEWS.forEach(function (v) {
-      var E = ST.E[v]; if (!E || !E['@pin'] || !E['@at']) return; var O = out(v); if (!O || !O.place) return; var s = E['@pin'].s || O.place.s || 1, at = E['@at'], E2 = ST.E[v] = Object.assign({}, E), n = 0;
+      var E = ST.E[v]; if (!E || !E['@pin'] || !E['@at'] || rows2(v)) return; var O = out(v); if (!O || !O.place) return; var s = E['@pin'].s || O.place.s || 1, at = E['@at'], E2 = ST.E[v] = Object.assign({}, E), n = 0;
       Object.keys(at).forEach(function (k) { var e = O.boxes.get(k); if (!e) return; var dx = at[k][0] - (e.box[0] + e.box[2]) / 2, dy = at[k][1] - (e.box[1] + e.box[3]) / 2; if (Math.abs(dx) + Math.abs(dy) < 0.05) return;
         var o = Object.assign({}, E2[k]), mine = (o.dx || o.dy) && !o.kp; o.dx = +((o.dx || 0) + dx / s).toFixed(3); o.dy = +((o.dy || 0) + dy / s).toFixed(3); if (!mine) o.kp = 1; E2[k] = o; n++; });
       L.push({ v: v, c: at, E0: E2 });

@@ -4,6 +4,14 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.71 / 2.45.72 (on beta 7.70 / 2.45.71; main is 2.45.69): splicing drawings that can be followed
+
+The owner (23 Dec), with the splicing PDF of an As-Plan (kept out of the repository): "Single Line diagram legends is a mess", "Details splicing is a mess. i
+cannot see where the wires is going". In the README's "What changed" (beta 7.71 / 2.45.72) and in CLAUDE.md ("Splicing drawings that can be followed (7.71)").
+New: `splice-cables-easy-to-follow.test.cjs`, `splice-easy-to-follow-in-the-app.spec.cjs`. Changed on purpose: named in the README.
+
+RESULT71
+
 ## Beta 7.70 / 2.45.71 (on beta 7.69 / 2.45.70; main is 2.45.69): the owner's five pictures, the As-Built's plan
 
 The owner (23 Dec), five pictures (kept out of the repository) of the Drawing and the splicing details: photos opened from the Drawing and zoomed, the long

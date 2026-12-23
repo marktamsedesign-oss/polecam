@@ -977,6 +977,11 @@
     var ends = [endOf(b), endOf(a)], steps = b.steps.slice(1).reverse().map(function (s0) { return { k: s0.k, f: s0.f, from: s0.to, to: s0.from }; }).concat(a.steps);
     return { k: k, f: f, steps: steps, joins: b.joins.concat(a.joins), ends: ends, color: LIVE_BLUE, say: 'F' + f + ' ends at ' + ends[0].words + ' and at ' + ends[1].words };
   }
+  /* (beta 7.71) on the detailed drawing a cable may run as one line between its two ends, or to its lettered tags: that line, and the tags, with any of its fibers */
+  function withWay(parts, view) {
+    if (view !== 'det') return parts; var way = {}, out = parts.slice(); C.out(view).prims.forEach(function (q) { if (q.way && q.part) way[q.part] = 1; });
+    parts.forEach(function (k) { var m = /^(?:fib|lane|cab):(.+?)(?:\|\d+|@.+)?$/.exec(k), w = m && 'cab:' + m[1]; if (w && way[w]) { way[w] = 0; out.push(w + '@way'); } }); return out;
+  }
   /* what a trace lights on a drawing: on the detailed one each fiber's own line where it is drawn, else its cable's in-use or spare bundle, the
      splices and passes it goes through, its port's line at a site; on the single line its cables (the two ends: a halo, endsOf) */
   function traceParts(T, view) {
@@ -995,7 +1000,7 @@
         if (hit) add(hit);
       });
     });
-    return Object.keys(out);
+    return withWay(Object.keys(out), view);
   }
   var endsOf = function (Ts) { var o = []; Ts.forEach(function (T) { T.ends.forEach(function (e) { var q = 'sym:' + (String(e.at).indexOf('off:') === 0 ? String(e.at).slice(4) : e.at); if (o.indexOf(q) < 0) o.push(q); }); }); return o; };
   /* a trace as the drawing's moving dash (ST.path), said; null: nothing to trace */
@@ -1019,7 +1024,7 @@
     });
     if (!hits.length) return own ? null : exPath(a, view, key);
     hits.forEach(function (h) { h.parts.forEach(function (k) { set[k] = 1; }); });
-    return { key: key, parts: Object.keys(set), ends: ends.length ? ends : undefined, color: hits[0].cn.color, conns: hits.map(function (h) { return h.cn.id; }).filter(function (v, i, A2) { return A2.indexOf(v) === i; }),
+    return { key: key, parts: withWay(Object.keys(set), view), ends: ends.length ? ends : undefined, color: hits[0].cn.color, conns: hits.map(function (h) { return h.cn.id; }).filter(function (v, i, A2) { return A2.indexOf(v) === i; }),
       say: hits.map(function (h) { return h.cn.label + (h.f != null ? ' F' + h.f : '') + ': ' + nm(h.cn.start) + ' → ' + nm(h.cn.end); }).filter(function (v, i, A2) { return A2.indexOf(v) === i; }).join(' · ') };
   }
 

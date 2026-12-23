@@ -42,6 +42,6 @@ test('2. a drawing in rows, once kept, stays where it is; on one sheet, or the s
 
 test('3. a small project: never more sheets than before; a splicing not begun (or begun in 7.70) is in rows, one begun before is not until Arrange', () => {
   for (const A of [SMALL, Object.assign({}, SMALL, { to: ['d7site01', 'd7site02'], count: 6, live: { d7site01: '1-12,25-30', d7site02: '1-8' } })]) { const d = F.hostData(), a = draw(d, A, false), b = draw(d, A, true); assert.ok(n(b) <= n(a), `${n(a)} → ${n(b)}`); assert.ok(b.clash <= a.clash, `${a.clash} → ${b.clash}`); assert.ok(b.words >= 1.39); assert.equal(a.model.detRows, undefined); assert.equal(b.model.detRows, true); }
-  const P = AK.fromApp(L.hostData(L.loop({ poles: 20 }))), fresh = PIPE.open(P, null), A = Object.assign(AK.freshAnswers(P), LOOP); assert.equal(fresh.set.rows, true, 'nothing kept yet');
+  const P = AK.fromApp(L.hostData(L.loop({ poles: 20 }))), fresh = PIPE.open(P, null), A = Object.assign(AK.freshAnswers(P), LOOP); assert.equal(fresh.set.rows, 2, 'nothing kept yet: the rows of beta 7.71 (splice-cables-easy-to-follow)');
   const old = PIPE.open(P, { v: 2, A, D: {}, E: { sld: {}, det: {} }, title: {}, set: { tube: 'lowest' } }); assert.equal(old.set.rows, undefined, 'answered before 7.70: as it was'); const arr = PIPE.open(P, { v: 2, A, D: {}, E: { sld: {}, det: {} }, title: {}, set: { tube: 'lowest', rows: true } }); assert.equal(arr.set.rows, true, 'the setting kept');
 });

@@ -289,6 +289,15 @@ README "What changed", beta 7.70 / 2.45.71 (the owner, 23 Dec: "why is the aspla
 - **The CEF pages** say what the project is (`planKind`): AS-PLAN or AS-BUILT.
 - **Test:** `tests/regression/asbuilt-plan-same-as-asplan.spec.cjs`.
 
+## Splicing drawings that can be followed (7.71)
+
+README "What changed", beta 7.71 / 2.45.72 (the owner, 23 Dec: "i cannot see where the wires is going"). Keep these:
+
+- **Two marks say how a drawing is laid out:** `set.rows` (the detailed drawing: none, one long row; `true`, 7.70's rows; `2`, 7.71's `[E76]`) and `set.sldRows` (the single line: `2`, `[E78]`). A splicing not begun yet gets both; **Arrange** and Start again set the one of the drawing shown. Without them a drawing is, to the last line but its legend's, what the version that made it drew (`legendWas` keeps the room its old legend took; test 6 of `splice-cables-easy-to-follow` holds the marks of 7.70's own drawings): a change to the layout goes behind the mark, or gets a new one.
+- **The kept rows** (`E.det['@fold']`, `v: 2`) are read by `keepR2` in `splice.js`: the same work draws the same drawing to the hundredth of a millimetre. A point added takes a free place or a row of its own (`add`), and moves nothing that is there; only where there is truly no room is it laid out again.
+- **What must hold on both drawings, on every sheet:** no line through words, a box or another cable's words; no box or words cut by a sheet; every cable followed by eye from end to end (straight, one turn, or a lettered tag that stands exactly twice); the legend inside the frame, only what is drawn (`gridLegend`, `[E77]`).
+- **Tests:** `tests/regression/` `splice-cables-easy-to-follow` (`.test.cjs`, on the made-up trunk of `tests/splice-trunk-fixture.cjs`, also `splice-loop-fixture.cjs`) and `splice-easy-to-follow-in-the-app` (`.spec.cjs`).
+
 ## Work in progress
 
 - Splicing details (single line diagram and detailed, Access OSP and Broadband): in the beta app as the Ask & Draw page (`vendor/splice/splice.html`, opened from the Drawing). `vendor/splice/README.md` holds what was learned from the owner's reference drawings and the plan.

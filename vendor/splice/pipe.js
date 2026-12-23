@@ -757,7 +757,11 @@
     if (v2 && set0.lanesOff) set.lanesOff = true; /* (beta 7.57, E7: the detailed drawing's fiber order by number, kept with the work) */
     /* (beta 7.70, the owner: "it takes up too many sheet", and "Fold when I press Arrange") the detailed drawing in rows (the engine's [E75]): a splicing whose
        first questions are not answered yet starts so; one drawn before stays as it is until Arrange (set.rows, kept with the work) */
-    if ((v2 && set0.rows) || !(raw && raw.started && raw.toDone && raw.countDone) && !(isObj(sE) && isObj(sE.det) && Object.keys(sE.det).length)) set.rows = true;
+    /* ((beta 7.71, the owner: "i cannot see where the wires is going", "Single Line diagram legends is a mess") 2: in rows from left to right and back, as the single line folds: the
+       engine's [E76]; sldRows 2: the single line's rows whole on each sheet, [E78]. One 7.70 laid in rows (true) and kept, or a single line kept: as it was, until Arrange) */
+    var none = function (v) { return !(raw && raw.started && raw.toDone && raw.countDone) && !(isObj(sE) && isObj(sE[v]) && Object.keys(sE[v]).length); };
+    if ((v2 && set0.rows === 2) || none('det')) set.rows = 2; else if (v2 && set0.rows) set.rows = true;
+    if ((v2 && set0.sldRows === 2) || none('sld')) set.sldRows = 2;
     if (!v2 || +set0.ek >= EKEYS || (cv && cv.ek)) set.ek = EKEYS; /* (beta 7.57, E2: its edits' keys are 7.57's; else read once, keysNow) */
     return { P: P, A: A, D: D, set: set, E: isObj(sE) ? { sld: Object.assign({}, sE.sld), det: Object.assign({}, sE.det) } : { sld: {}, det: {} }, title: v2 && isObj(s.title) ? clone(s.title) : {}, v: v2 ? 2 : s && s.A ? 1 : 0 };
   }
@@ -806,7 +810,7 @@
     var J = JC.derive(base, A, set);
     J.model.title = Object.assign({}, J.model.title, o.title); J.model.edits = o.E || { sld: {}, det: {} }; if (o.lanesOff || set.lanesOff) J.model.noLanes = true; /* (beta 7.57, E7: set.lanesOff, as saved) */ J.model.texts = (A.texts || []).slice();
     J.model.points = (J.model.points || []).concat(looseOf(A, J.model, B));
-    if (set.rows) J.model.detRows = true;
+    if (set.rows) J.model.detRows = set.rows === 2 ? 2 : true; if (set.sldRows === 2) J.model.sldRows = 2;
     if (set.detOne) J.model.grid = false; /* the detailed drawing on one sheet, its words smaller */
     J.model.ctbf = Object.keys(A.ctbf || {}).map(function (k) { var t = A.ctbf[k], q = k.split('|'); return { at: q[0], key: q[1], kind: t.kind, n: t.n }; });
     /* (Beta 7.33, the owner: "dummy nap was set to have 8 pigtails but details says P1-P24") a dummy NAP's pigtails and splices on the drawings

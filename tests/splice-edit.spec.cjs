@@ -1575,7 +1575,7 @@ test('the panel\'s size (stage 33, item 100): its edge dragged on a computer (th
   await P.ctx.close();
 });
 
-test('Arrange (stage 33, item 99): a button on the detailed drawing (not the single line, not in view only); straight fiber lines, everything in line, nothing over anything, as the app lays it out, what was moved by hand too; words, highlights and text boxes kept; one Undo puts it all back', async () => {
+test('Arrange (stage 33, item 99): a button on the detailed drawing (on the single line only while it has something to arrange, beta 7.71; not in view only); straight fiber lines, everything in line, nothing over anything, as the app lays it out, what was moved by hand too; words, highlights and text boxes kept; one Undo puts it all back', async () => {
   const { ctx, page, fr, errors } = await openPage();
   await answer(fr); await wait(page, 300);
   await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); }); await wait(page, 300);

@@ -144,6 +144,7 @@
       C.change('fitted to ' + (g ? g[1] + ' × ' + g[2] + ' sheets' : 'readable sheets'), function () {
         var E = ST.E[fv] = Object.assign({}, ST.E[fv]); delete E['@pin']; delete E['@sheets']; Object.keys(E).forEach(function (k) { if (/^frm:/.test(k)) delete E[k]; });
         if (!Object.keys(E).some(function (k) { return k[0] !== '@' && E[k] && (E[k].dx || E[k].dy); })) delete E['@fold']; /* ((beta 7.70) its rows laid again for those sheets, unless something was moved by hand) */
+        else if (!g && E['@fold'] && E['@fold'].v === 2) { var ar = (C.out(fv).ms || {}).area; if (ar) E['@pin'] = { s: E['@fold'].s, px: ar.x0, py: ar.y1 }; } /* ((beta 7.71) moved by hand: its rows as they are, sheets over all of it) */
         if (g) E['@fit'] = [+g[1], +g[2]]; else delete E['@fit'];
       }, { keep: false, say: nm + ' fitted: ' + (g ? (g[1] * g[2] === 1 ? 'one sheet' : g[1] + ' × ' + g[2] + ' sheets') : 'as few sheets as it takes to read') });
       return;

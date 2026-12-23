@@ -29,7 +29,7 @@ for (const [w, h] of [[360, 740], [412, 915]]) {
   test(`1. ${w} px: the strip fits, at the usual and the largest text; More holds the rest; Start again asks; view only`, async () => {
     const P = N.proj({ splice2: N.SAVED }), { ctx, page, errors } = await N.open(env, { projects: N.set(P), dev: phone(w, h) }); const fr = await splice(page);
     for (const fs of ['1', '1.45', '1']) { await fr.evaluate((v) => document.documentElement.style.setProperty('--fs', v), fs); await N.wait(page, 150); const s = await row(fr); assert.deepEqual(s.t, PHONE_ROW, fs); fits(s, `${w} px, text ${fs}`); }
-    assert.equal(await more(fr), null); await fr.click('#moreBtn'); await N.wait(page, 250); assert.deepEqual(await more(fr), [['redoBtn', 'Redo', false], ['sheetsBtn', 'A3 sheets', true], ['resetBtn', 'Start again', true]], 'Single line: nothing to arrange');
+    assert.equal(await more(fr), null); await fr.click('#moreBtn'); await N.wait(page, 250); assert.deepEqual(await more(fr), [['redoBtn', 'Redo', false], ['arrBtn', 'Arrange', true], ['sheetsBtn', 'A3 sheets', true], ['resetBtn', 'Start again', true]], 'Single line, begun before 7.71: Arrange puts its rows whole on the sheets');
     await page.goBack(); await N.wait(page, 300); assert.equal(await more(fr), null, 'the phone\'s Back closes the list'); assert.deepEqual(await N.sheets(page), ['projects', 'spliceSheet'], 'not the page');
     await fr.click('[data-view="det"]'); await N.wait(page, 400); fits(await row(fr), 'Detailed'); await fr.click('#moreBtn'); await N.wait(page, 250); assert.deepEqual((await more(fr)).map((x) => x[0]), ['redoBtn', 'arrBtn', 'sheetsBtn', 'resetBtn'], 'Detailed: Arrange too, Start again last');
     assert.ok(await fr.evaluate(() => { const c = getComputedStyle(document.getElementById('resetBtn')).color.match(/\d+/g).map(Number); return c[0] > 180 && c[1] < 90 && c[2] < 90; }), 'red');
@@ -49,7 +49,9 @@ for (const [w, h] of [[360, 740], [412, 915]]) {
 
 test('2. a computer: the strip as it was; a window made narrow and wide again moves them, and back', async () => {
   const P = N.proj({ splice2: N.SAVED }), { ctx, page, errors } = await N.open(env, { projects: N.set(P), dev: N.DESK }); const fr = await splice(page);
-  const all = () => fr.evaluate(() => [...document.querySelectorAll('#drwRow > *:not([hidden])')].map((x) => x.id || x.className)), ids = await all(); assert.deepEqual(ids, ['vseg', 'ibw addw', 'rsep', 'undoBtn', 'redoBtn', 'rsep', 'vseg v2', 'rsep', 'sheetsBtn', 'exportBtn', 'panelBtn', 'resetBtn']);
+  const all = () => fr.evaluate(() => [...document.querySelectorAll('#drwRow > *:not([hidden])')].map((x) => x.id || x.className)), ids = await all(), ROW = ['vseg', 'ibw addw', 'rsep', 'undoBtn', 'redoBtn', 'rsep', 'vseg v2', 'rsep', 'sheetsBtn', 'exportBtn', 'panelBtn', 'resetBtn'];
+  /* (beta 7.71: the single line of a splicing kept by an earlier version has something to arrange: Arrange is there until it is pressed) */
+  assert.deepEqual(ids, [...ROW.slice(0, 7), 'arrBtn', ...ROW.slice(7)]); fits(await row(fr), 'a computer, with Arrange'); await fr.click('#arrBtn'); await N.wait(page, 400); assert.deepEqual(await all(), ROW);
   let s = await row(fr); assert.deepEqual(s.t, DESK_ROW); fits(s, 'a computer'); await fr.click('[data-view="det"]'); await N.wait(page, 400); s = await row(fr); assert.deepEqual(s.t, [...DESK_ROW.slice(0, 7), 'Arrange', ...DESK_ROW.slice(7)]);
   await page.setViewportSize({ width: 412, height: 860 }); await N.wait(page, 500); s = await row(fr); assert.deepEqual(s.t, PHONE_ROW); fits(s, 'made narrow'); await fr.click('#moreBtn'); await N.wait(page, 200); assert.equal((await more(fr)).length, 4);
   await page.setViewportSize({ width: 1280, height: 900 }); await N.wait(page, 500); assert.equal(await more(fr), null); s = await row(fr); assert.deepEqual(s.t, [...DESK_ROW.slice(0, 7), 'Arrange', ...DESK_ROW.slice(7)], 'in their places again'); assert.deepEqual(errors, []); await ctx.close();
