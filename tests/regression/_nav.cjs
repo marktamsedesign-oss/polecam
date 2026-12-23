@@ -1,0 +1,55 @@
+/* Shared by the navigation regression tests (Beta 7.69): made-up projects of a survey with the plans made from it, on a phone (412 x 915) and a
+   computer (1280 x 900). Not a test itself. Every name, number and place is made up (tests/splice-cef-fixture.cjs: MAPLE HILL, a new tower site, and
+   CEDAR POINT, an existing one, joined by one 24C cable on five poles; here with a closure on a pole and an ODF, so that every step of the
+   route is done). */
+'use strict';
+const A = require('./_app.cjs');
+const CF = require('../splice-cef-fixture.cjs');
+
+const PHONE = { viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true }, DESK = { viewport: { width: 1280, height: 900 } };
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const BASE = CF.build();
+const S1 = 'cfsite01', S2 = 'cfsite02', P3 = 'cftp03';
+/** The made-up project. o: { name, purpose ('As-plan' when not given), plans: the CEF plans it has (both when not given: [] none), splice2: saved splicing
+    work, cables: false (no route), edit(b) }. The ids are the same in each: one project of these on a phone at a time, or o.tag before each id. */
+function proj(o) {
+  o = o || {}; let b = clone(BASE); const at = b.recs.find((r) => r.id === P3), s2 = b.recs.find((r) => r.id === S2);
+  b.recs.push({ ...at, id: 'cfcl01', element: 'Closure', poleId: 'CL-0701', poleType: undefined, boq: undefined }, { ...s2, id: 'cfodf1', element: 'ODF', poleId: 'ODF-0701', siteKind: undefined });
+  b.meta.links.push([S2, 'cfodf1', 'F24']);
+  b.meta.purpose = o.purpose || 'As-plan'; const keep = o.plans || ['cefmpl01', 'cefcdr02']; b.meta.cef.plans = b.meta.cef.plans.filter((p) => keep.includes(p.id));
+  if (o.splice2) b.meta.splice2 = clone(o.splice2); if (o.cables === false) { b.meta.links = []; b.meta.fibers = []; }
+  if (o.edit) o.edit(b);
+  if (o.tag) b = JSON.parse(JSON.stringify(b).replace(/"(cf(?:site|tp|cl|odf)\d+)"/g, (_, i) => `"${o.tag}${i}"`));
+  const name = o.name || b.name; b.recs.forEach((r) => { r.project = name; });
+  return { name, recs: b.recs, meta: b.meta };
+}
+/** { name: { recs, meta } } of the projects given, as _app.cjs opens them. */
+const set = (...L) => Object.fromEntries(L.map((p) => [p.name, { recs: p.recs, meta: p.meta }]));
+const wait = (page, ms) => page.waitForTimeout(ms);
+/** Waited for: f in the page, true within s seconds. */
+async function until(page, f, arg, s) { for (let i = 0; i < (s || 20) * 10; i++) { if (await page.evaluate(f, arg)) return true; await wait(page, 100); } return false; }
+/** A page of the plans (/splice\.html/ or /cef\.html/) once it is ready: its frame. */
+async function frame(page, re, ready) {
+  for (let i = 0; i < 300; i++) { const f = page.frames().find((x) => re.test(x.url())); if (f && await f.evaluate(ready).catch(() => false)) return f; await wait(page, 100); }
+  throw new Error(`${re} did not open: ${page.frames().map((x) => x.url()).join(', ')}`);
+}
+const splicePage = (page) => frame(page, /splice\.html/, () => !!(window.UIpanel && window.AskPage && window.AskPage.state && window.AskPage.state.ctx));
+const cefPage = (page) => frame(page, /cef\.html/, () => !!(window.CEF && document.getElementById('bDone') && document.getElementById('bDone').offsetParent));
+/** The splicing questions answered as a user does on its panel: MAPLE HILL to CEDAR POINT, 12 fibers. begun: the first is answered already. */
+const answer = (fr, begun) => fr.evaluate((b) => { const U = window.UIpanel; if (!b) U.qAct('start', 'cfsite01'); U.qAct('to', 'cfsite02'); U.qAct('toDone'); U.qAct('count', '12'); }, !!begun);
+/** Saved splicing work, all answered as answer() does, as the app keeps it (meta.splice2): ready. */
+const SAVED = { v: 2, A: { v: 1, start: S1, started: true, off: {}, to: [S2], later: [], toDone: true, count: 12, counts: {}, countDone: true, size: {}, split: {}, testedDone: false, live: {}, tubes: {}, draft: { live: {}, tubes: {} }, legs: {}, ids: {}, coords: {}, locked: false, tfpt: {} },
+  D: {}, E: { sld: {}, det: {} }, title: {}, set: { tube: 'lowest' }, at: '2026-12-02T03:00:00.000Z', by: 'Juan Demo', o: 'demo-phone', made: '2026-12-02T03:00:00.000Z' };
+/** The steps on the Projects screen (opened when it is not): [{ t (title), s (its line), done, now (the next one) }]. */
+async function steps(page) {
+  await page.evaluate(() => { if (document.getElementById('projects').hidden) document.getElementById('projectBtn').click(); }); await wait(page, 500);
+  return page.evaluate(() => [...document.querySelectorAll('#wfSteps .step')].map((s) => ({ t: s.querySelector('.t b').textContent, s: s.querySelector('.t span').textContent, done: s.classList.contains('done'), now: s.classList.contains('now') })));
+}
+/** A computer's Capture view (it opens in the Globe view, which has no strip): the small camera, as a user does. On a phone: nothing to do. */
+async function capture(page) {
+  if (!(await page.evaluate(() => document.body.classList.contains('gg-on')))) return;
+  await page.click('#captureBtn'); await until(page, () => document.body.classList.contains('gg-cap'), null, 5); await wait(page, 300);
+}
+/** The sheet on top (its id), '' none. */
+const top = (page) => page.evaluate(() => { const L = [...document.querySelectorAll('section.sheet')].filter((s) => !s.hidden); return L.length ? L.sort((a, b) => (+getComputedStyle(a).zIndex || 0) - (+getComputedStyle(b).zIndex || 0)).pop().id : ''; });
+module.exports = { ...A, A, PHONE412: PHONE, DESK, S1, S2, P3, proj, set, until, frame, splicePage, cefPage, answer, SAVED, steps, capture, top, clone, wait };

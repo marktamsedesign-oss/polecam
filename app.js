@@ -2085,7 +2085,7 @@
   function renderSummary(pts) {
     renderSummary0(pts);
     const W = pts.length && S.project ? workflowModel() : null, ready = !!(W && W.next && W.next.go === 'complete');
-    $('mapSummary').dataset.complete = ready ? '1' : '';
+    $('mapSummary').dataset.complete = ready ? '1' : ''; if (W && W.next && W.next.check) splHooks.check(S.project); // ((beta 7.69) the splicing's state, worked out where it shows)
     if (ready) $('sumPills').insertAdjacentHTML('afterbegin', '<span class="pill ok done">✓ Complete</span>'); // every step done but the last: one tap to complete
     stripStep(W);
     if (!$('legend').hidden) renderLegend();
@@ -2177,6 +2177,7 @@
   /** The icon of the next step's button (a symbol of index.html): the camera for a capture step, the route, the plan, the backup's box… */
   function stripIcoOf(W) {
     const n = W && W.next; if (!n) return 'i-export'; // (no step left: Export again)
+    if (n.ico) return n.ico; // ((beta 7.69) the CEF plan's and the splicing details': the Drawing's own)
     if (n.go === 'export') return n.t === 'Export the plan drawing' ? 'i-draw' : 'i-export';
     return { capture: 'i-cam', route: 'i-route', backup: 'i-inbox', complete: 'i-check', form: 'i-pdf', share: 'i-map', next: 'i-pin', records: 'i-list', cef: 'i-cef', cefx: 'i-cef', fat: 'i-flag' }[n.go] || 'i-chev';
   }
@@ -15368,6 +15369,7 @@
         steps.push({ t: 'Site, ODF / ODC and POI', s: `${tick(g.site)} site · ${tick(g.odf)} ODF / ODC · ${tick(g.poi)} POI (closure or handhole)${g.nap ? ` · ${g.nap} NAP` : ''} · needed to complete`, done: g.site && g.odf && g.poi, go: 'capture', label: 'Capture' });
       } else steps.push({ t: purpose === 'Audit' ? 'Audit the network elements' : 'Site, ODC / ODF, NAP and closures as built', s: others ? svCountText(pts) : purpose === 'Audit' ? 'Closures, NAP, ODF, handholes… with remarks on what you find' : 'Photo of the site, ODC / ODF, NAP and closures used in the build', done: others > 0, go: 'capture', label: 'Capture' });
       steps.push({ t: 'Link the route', s: !R.spans.length ? 'Tap the route button: link in capture order, then fix branches' : `${R.spans.length} span${R.spans.length === 1 ? '' : 's'} · ${R.long} over ${pol().maxSpan} m · ${R.off} not linked`, done: routePts().length > 1 && R.spans.length > 0 && R.off === 0 && !R.long, go: 'route', label: 'Route' });
+      if (BOQ_PURPOSES.includes(purpose) && splHooks.steps) splHooks.steps(S.project).forEach((x) => { steps.push(x); go[x.go] = x.run; }); // (beta 7.69, navigation 1) the plans made from the route: each new site's CEF plan, the splicing details
       // beta 6.7 (UX step 3; critic): As-Plan and As-Built: the plan drawing (its template ZIP or One PDF: planAt; the simple DXF: dxf); Audit: the Google Earth map (or the DXF, the CSV)
       if (BOQ_PURPOSES.includes(purpose)) { const pl = (!!m.planAt && m.planAt > last) || fresh(['dxf']); steps.push({ t: 'Export the plan drawing', s: pl ? 'Plan drawing made after the last change' : 'Export → Plan drawing: AutoCAD files (ZIP) or One PDF to print', done: n > 0 && pl, go: 'export', label: 'Export' }); }
       else steps.push({ t: 'Export the Google Earth map', s: fresh(['kmz', 'dxf', 'csv']) ? 'KMZ / DXF / CSV made after the last change' : 'Export → Google Earth map (KMZ), the plan drawing or the pole list', done: n > 0 && fresh(['kmz', 'dxf', 'csv']), go: 'export', label: 'Export' });
@@ -15398,7 +15400,7 @@
     }
     if (cat !== 'Cleanup') steps.push({ t: 'Complete the task', s: m.completedAt ? `Completed ${longDate(m.completedAt)}` : 'Completion report (PDF), or Mark task complete', done: !!m.completedAt, go: 'complete', label: 'Complete' });
     go.complete = () => closeAll().then(() => { exportPick = 'doCompletion'; $('exportBtn').click(); });
-    const next = steps.find((x) => !x.done) || null;
+    const next = steps.find((x) => !x.done && !(x.later && m.completedAt)) || null; // ((beta 7.69) a completed task: a CEF plan or splicing details not made are not its next step)
     return { cat, steps, next, go };
   }
   async function closeAll() { while (stack.length) await closeSheet(); }
@@ -15457,6 +15459,19 @@
     const open = pts.reduce((t, p) => t + openCount(p), 0);
     return `${PURPOSE_LABEL[k]} · ${n} element${n === 1 ? '' : 's'} · ${open} open`;
   }
+  /** The bar and the words of the steps done (drawn again too when the splicing's state is known). */
+  function renderProg() {
+    const W = S.project ? workflowModel() : null, done = W ? W.steps.filter((x) => x.done).length : 0, all = W ? W.steps.length : 0;
+    $('tmBar').style.width = all ? `${Math.round((done / all) * 100)}%` : '0'; $('tmProgTxt').textContent = all ? `${done} of ${all} steps done · ${S.tmSteps ? 'hide' : 'show'} steps` : '';
+    $('wfSteps').hidden = !S.tmSteps; $('tmStepsBtn').setAttribute('aria-expanded', String(!!S.tmSteps));
+  }
+  /** What the Mark task complete button's line says. */
+  function renderDoneHint() {
+    const m = pmeta(), acc = isAcc(), nrec = projPoints().length || (cefHooks.started ? cefHooks.started(S.project) : 0), W = S.project ? workflowModel() : null, left = W ? W.steps.filter((x) => !x.done && x.go !== 'complete').length : 0;
+    $('doneBtn').classList.toggle('ready', !m.completedAt && !!nrec && !left);
+    $('doneHint').textContent = m.completedAt ? '' : !nrec && cefHooks.isCef && cefHooks.isCef() ? 'Nothing on the plan yet: open the CEF plan and sketch the site before the task can be completed.' : !nrec ? `Nothing recorded yet: capture at least one ${acc ? 'element' : 'pole'} before the task can be completed.`
+      : left ? `${left} step${left === 1 ? '' : 's'} still open; complete the task when it is finished.` : 'Every step is done: mark the task complete, or export the completion report.';
+  }
   function renderProjects() {
     renderWorkflow(); renderBinRow(); // ((beta 7.59) Recently deleted · N)
     const m = pmeta(), acc = isAcc(), cat = taskCat(), nrec = projPoints().length || (cefHooks.started ? cefHooks.started(S.project) : 0); // (v2.44: a CEF-Plan project: what is on its plan)
@@ -15470,9 +15485,7 @@
     { const t = S.project && pfAutoOn() && PF.folderOf(pfList(), S.meta || {}, S.project) ? pfPhotoLine(S.project) : ''; $('curPh').textContent = t; $('curPh').hidden = !t; } // ((beta 7.66, B8.5)
     { const L = S.project ? taskInfo(S.project).last : ''; $('curLast').textContent = L ? `Last edit ${fmtTime(L)}` : ''; $('curLast').hidden = !L; } // v2.41
     { const st = $('tmState'); st.textContent = m.completedAt ? `${patClosed() ? '🔒 ' : '✓ '}Completed ${dateOnly(m.completedAt)}${m.noDefects ? ' · no defects, FAT done' : ''}` : nrec ? 'In progress' : 'Not started'; st.className = `tmstate${m.completedAt ? ' done' : nrec ? ' wip' : ''}`; }
-    { const W = S.project ? workflowModel() : null, done = W ? W.steps.filter((x) => x.done).length : 0, all = W ? W.steps.length : 0;
-      $('tmBar').style.width = all ? `${Math.round((done / all) * 100)}%` : '0'; $('tmProgTxt').textContent = all ? `${done} of ${all} steps done · ${S.tmSteps ? 'hide' : 'show'} steps` : '';
-      $('wfSteps').hidden = !S.tmSteps; $('tmStepsBtn').setAttribute('aria-expanded', String(!!S.tmSteps)); }
+    renderProg();
     renderTaskList();
     if (cefHooks.projects) cefHooks.projects(); // v2.44: the CEF plan of the open project, or of each of its site pins
     $('renameProject').value = S.project;
@@ -15519,10 +15532,7 @@
       if (pat0) $('noDefBtn').textContent = nrec ? '✓ No defects found · complete the PAT (FAT done)' : '✓ No defects found · take the site photo, complete the PAT (FAT done)';
       if (pat0 && !nrec) $('doneBtn').hidden = true; }
     if (locked) $('doneInfo').textContent += ` · 🔒 locked: items are tagged as fixed in the defect cleanup and the FAT${canReopenPat() ? '' : ' (only the admin can reopen it)'}`;
-    { const W = S.project ? workflowModel() : null, left = W ? W.steps.filter((x) => !x.done && x.go !== 'complete').length : 0;
-      $('doneBtn').classList.toggle('ready', !m.completedAt && !!nrec && !left);
-      $('doneHint').textContent = m.completedAt ? '' : !nrec && cefHooks.isCef && cefHooks.isCef() ? 'Nothing on the plan yet: open the CEF plan and sketch the site before the task can be completed.' : !nrec ? `Nothing recorded yet: capture at least one ${acc ? 'element' : 'pole'} before the task can be completed.`
-        : left ? `${left} step${left === 1 ? '' : 's'} still open; complete the task when it is finished.` : 'Every step is done: mark the task complete, or export the completion report.'; }
+    renderDoneHint();
     $('doneBox').hidden = !S.project;
     $('curStartRow').hidden = acc; $('curStart').value = m.startDate || '';
     { // v2.29: the region for the BOQ, suggested from the GPS (approximate), set by the user
@@ -16359,7 +16369,7 @@
   const tmCache = {};
   function taskInfo(name) {
     const pts = points.filter((p) => p.project === name), m = pmeta(name);
-    const key = `${pts.length}|${pts.reduce((t, p) => (p.updated > t ? p.updated : t), '')}|${JSON.stringify(m)}|${allProjects().length}`;
+    const key = `${pts.length}|${pts.reduce((t, p) => (p.updated > t ? p.updated : t), '')}|${JSON.stringify(m)}|${allProjects().length}|${splHooks.stepSay ? splHooks.stepSay(name) : ''}`;
     if (tmCache[name] && tmCache[name].key === key) return tmCache[name];
     const was = S.project; let W = null;
     try { S.project = name; W = workflowModel(); } catch (e) { W = null; } finally { S.project = was; }
@@ -16379,7 +16389,7 @@
     if (!names.length && !pfT) return;
     $('tmListCount').textContent = String(names.length); $('tmListBox').classList.toggle('shut', !!S.otherShut); $('tmListTitle').setAttribute('aria-expanded', String(!S.otherShut)); // v2.28
     $('projSearch').hidden = names.length < 4 && !q;
-    const info = Object.fromEntries(names.map((n) => [n, taskInfo(n)]));
+    const info = Object.fromEntries(names.map((n) => [n, taskInfo(n)])); if (splHooks.stepSay) names.forEach((n) => { if (!info[n].completed && splHooks.stepSay(n) === 'checking…') splHooks.check(n); }); // ((beta 7.69) its steps done count the splicing too)
     const nAct = names.filter((n) => !info[n].completed).length, nDone = names.length - nAct;
     if (tmShow === 'active' && !nAct && nDone) tmShow = 'all';
     const kinds = ['survey', 'PAT', 'Cleanup', 'FAT'].filter((k) => names.some((n) => projKind(n) === k));
@@ -17441,7 +17451,7 @@
   const wfExportKey = () => (isAcc() ? 'doPdf' : drawOn() ? 'doDxf' : 'doKmz');
   function xNextKey() {
     let W = null; try { W = workflowModel(); } catch (e) { return ''; }
-    const n = W && W.next; if (!n) return '';
+    const n = W && W.next && W.next.later ? W.steps.find((x) => !x.done && !x.later) : W && W.next; if (!n) return ''; // ((beta 7.69) a CEF plan or splicing details to make: not an export; the mark stays on the next export)
     return { export: wfExportKey(), backup: 'doBackup', complete: 'doCompletion', share: 'xShare', cef: 'doCef', cefx: 'doCef' }[n.go] || '';
   }
   /** beta 6.8 (UX step 6; reviewer): does an export of this project use credits (credits on, not the sample, not free, not acceptance)?
@@ -30483,11 +30493,12 @@
       sites.forEach((p) => { const pl = L.find((x) => x.pin === p.id); rows.push({ t: pl ? `CEF plan of ${recName(p) || cefLabel(pl)} · ${saved(pl)}` : `CEF plan of ${recName(p) || 'the site'} · none yet`, b: pl ? 'Open' : 'Add', go: () => cefOpen(name, { pin: p.id }), del: pl ? pl.id : '' }); });
       L.filter((x) => !sites.some((p) => p.id === x.pin)).forEach((pl) => rows.push({ t: `CEF plan of ${cefLabel(pl)} · its site pin is not in the project`, b: 'Open', go: () => cefOpen(name, { id: pl.id }), del: pl.id }));
     }
+    { const q = splHooks.row ? splHooks.row(name) : null; if (q) rows.push(q); } // ((beta 7.69, navigation 1) the splicing details beside them, with their step's state
     box.hidden = !rows.length;
     rows.forEach((r) => {
       const d = document.createElement('div'); d.className = 'cefrow'; const s = document.createElement('span'); s.textContent = r.t;
-      const b = document.createElement('button'); b.type = 'button'; b.className = `btn small${r.primary ? ' primary' : ''}`; b.textContent = r.b; b.dataset.cef = 'open';
-      b.addEventListener('click', () => guard(async () => { await closeAll(); await r.go(); }, 'CEF plan not opened'));
+      const b = document.createElement('button'); b.type = 'button'; b.className = `btn small${r.primary ? ' primary' : ''}`; b.textContent = r.b; if (r.spl) { d.dataset.spl = r.spl; b.dataset.spl = 'open'; } else b.dataset.cef = 'open';
+      b.addEventListener('click', () => guard(async () => { await closeAll(); await r.go(); }, r.spl ? 'Splicing details not opened' : 'CEF plan not opened'));
       d.append(s, b);
       if (r.del) { const x = document.createElement('button'); x.type = 'button'; x.className = 'btn small'; x.textContent = 'Delete'; x.dataset.cef = 'del'; x.addEventListener('click', () => guard(() => cefDelete(name, r.del), 'CEF plan not deleted')); d.appendChild(x); }
       box.appendChild(d);
@@ -31541,19 +31552,25 @@
   splHooks.drawSync = () => { try { splDrawSync(); } catch (e) { /* the drawing works without it */ } };
   /** The splicing details' state (the Drawing's dot, the One PDF): '' no cables, 'none' not made yet, 'open' questions left, 'fix' a size or
       fibers to fix, 'ok' ready. Worked out as the page works it out (the engine in this window), kept until the answers, route or records change. */
-  let splReadyMemo = { k: '', r: null };
+  const splReadyMemo = new Map(); // ((beta 7.69) per project: { k, r }: the steps of every task in Projects read theirs)
   /** What the splicing details are worked out from, as one key (the answers v1 and v2, the route, the records, the purpose): kept results stay until it changes. */
   const splKey = (name) => { const P = points.filter((p) => p.project === name), up = P.reduce((t, p) => (String(p.updated || p.created || '') > t ? String(p.updated || p.created || '') : t), ''), s = spliceOf(name), s2 = spliceOf2(name);
     return `${name}|${s ? s.at : ''}|${s2 ? s2.at : ''}|${pmeta(name).linksAt || ''}|${P.length}|${up}|${svPurpose(name)}|${splCefW ? cefPlans(name).map((p) => p.at).join(',') : ''}`; }; // ((stage 36) and its sites' CEF plans)
+  const splReadyKey = (name) => `${splKey(name)}|${(splPipe() || {}).version || ''}`;
+  const splReadyKept = (name) => { const M = splReadyMemo.get(name); return M && M.r && M.k === splReadyKey(name) ? M.r : null; };
   async function splReady(name) {
     if (!splCables(name)) return { st: '' };
     if (!spliceStarted(name)) return { st: 'none' }; // (stage 26: the v2 work first)
-    const k = `${splKey(name)}|${(splPipe() || {}).version || ''}`; if (splReadyMemo.k === k && splReadyMemo.r) return splReadyMemo.r;
-    await splLibs(name); const c = splState(name).ctx, sizes = c.sizeIssues || [], short = c.shortOwn || [];
+    { const r0 = splReadyKept(name); if (r0) return r0; }
+    await splLibs(name); const was = S.project;
+    try { S.project = name; return splReadyNow(name); } finally { S.project = was; } // ((beta 7.69) worked out with that project the open one, at once, as taskInfo does its steps: its route (spliceData) and photos are read as the open project's)
+  }
+  function splReadyNow(name) {
+    const k = splReadyKey(name), c = splState(name).ctx, sizes = c.sizeIssues || [], short = c.shortOwn || [];
     // (stage 26) with the splicing pipeline: its questions left and its issues (the joins, the enclosures' limits, the sizes…), as the page counts them
-    const r2 = splPipeRun(name); if (r2) { const left = splLeftOf(r2, c), n = Math.max(0, Math.round(+r2.issues || 0)), r = { st: left ? 'open' : n ? 'fix' : 'ok', left, fix: n, issues: n, notSet: 0, small: 0, short: 0 }; splReadyMemo = { k, r }; return r; }
+    const r2 = splPipeRun(name); if (r2) { const left = splLeftOf(r2, c), n = Math.max(0, Math.round(+r2.issues || 0)), r = { st: left ? 'open' : n ? 'fix' : 'ok', left, fix: n, issues: n, notSet: 0, small: 0, short: 0 }; splReadyMemo.set(name, { k, r }); return r; }
     const r = { st: c.left ? 'open' : sizes.length || short.length ? 'fix' : 'ok', left: c.left, fix: sizes.length + short.length, notSet: sizes.filter((x) => x.notSet).length, small: sizes.filter((x) => !x.notSet).length, short: short.length };
-    splReadyMemo = { k, r }; return r;
+    splReadyMemo.set(name, { k, r }); return r;
   }
   /** What is still to do on the splicing details, in a few words ('2 questions to answer', 'a cable has no type yet'…). */
   const splTodo = (r) => [r.left ? `${r.left} question${r.left === 1 ? '' : 's'} to answer` : '', r.notSet ? (r.notSet === 1 ? 'a cable has no type yet' : `${r.notSet} cables have no type yet`) : '',
@@ -31579,9 +31596,11 @@
   /* The reminder: the Drawing of a project with a route that has no CEF plan (As-Plan: a new tower site without one) or no splicing
      details yet. Once per project each time the app is opened (Later: until the next time); Export the plan says it again, softly. */
   const splRemindSaid = new Set();
+  /** The new tower sites, each of which needs a CEF plan (an OLT or an existing site does not). */
+  const cefNewSites = (name) => points.filter((p) => p.project === name && elemOf(p) === 'Site' && p.siteKind !== 'OLT' && p.status !== 'Existing');
   function plansMissing(name) {
     const cab = splCables(name), L = cefPlans(name), route = cab || (pmeta(name).links || []).length > 0;
-    const cef = svPurpose(name) === 'As-plan' ? points.filter((p) => p.project === name && elemOf(p) === 'Site' && p.siteKind !== 'OLT' && p.status !== 'Existing' && !L.some((x) => x.pin === p.id)) : [];
+    const cef = svPurpose(name) === 'As-plan' ? cefNewSites(name).filter((p) => !L.some((x) => x.pin === p.id)) : [];
     return { route, cab, cef, spl: cab && !spliceStarted(name) };
   }
   async function splRemind() {
@@ -31597,6 +31616,39 @@
       [...(M.cef.length ? [{ label: 'Make the CEF plan', caption: 'CEF plan', value: 'cef', primary: true, tile: true, icon: 'i-cef' }] : []), ...(M.spl ? [{ label: 'Make the splicing details', caption: 'Splicing details', value: 'spl', primary: !M.cef.length, tile: true, icon: 'i-splice' }] : []), { label: 'Later', value: '', x: true }]);
     if (v === 'cef') { if (M.cef.length === 1 || !stack.includes('drawing')) await cefOpen(name, { pin: M.cef[0].id }); else drawCefMenu(true); }
     else if (v === 'spl') await spliceOpen(name);
+  }
+  /* (beta 7.69, navigation 1) The owner: the CEF plan and the splicing details were not among an As-Plan's steps: a field user met them only through two
+     small round buttons on the Drawing. They are steps now, right after Link the route (workflowModel), of an As-Plan and an As-Built only: "CEF plan ·
+     <site>" for each new tower site (an As-Built: where it has CEF plans, cefOnFor), done once that site has one; "Splicing details" with cables, done
+     when ready. They never keep a task from being completed, and are not the next step of a completed one. What this user may not open (Permissions) is
+     no step of theirs. The splicing's state is worked out by its engine (splReady: not at once): the kept result while nothing changed, else
+     "checking…", worked out where it shows (Projects, or it is the next step), then the steps, the strip and the records' Next drawn again. */
+  function splStepOf(name) {
+    if (!name || isAcc(name) || !BOQ_PURPOSES.includes(svPurpose(name)) || !splCables(name)) return null;
+    if (!spliceStarted(name)) return { st: 'none', say: 'not made yet' };
+    const r = splReadyKept(name); if (r) return r.st === 'ok' ? { st: 'ok', say: 'ready' } : { st: r.st, say: splTodo(r) || 'not finished' };
+    return splChkBad.get(name) === splReadyKey(name) ? { st: 'bad', say: 'open them to see what is left' } : { st: 'wait', say: 'checking…' };
+  }
+  const splGo = (name) => guard(() => spliceOpen(name), 'Splicing details not opened');
+  splHooks.stepSay = (name) => { const q = splStepOf(name); return q ? q.say : ''; };
+  splHooks.steps = (name) => {
+    const out = [], L = cefPlans(name), up1 = (t) => `${t[0].toUpperCase()}${t.slice(1)}`;
+    if (permOk('cef') && cefOnFor(name)) cefNewSites(name).forEach((p) => { const pl = L.find((x) => x.pin === p.id), nm = String(siteNameOf(name, p) || recName(p) || 'the tower site').split(' / ')[0];
+      out.push({ t: `CEF plan · ${nm}`, s: pl ? `Made · saved ${fmtTime(pl.at)}` : 'Not made yet: how the cable enters this site.', done: !!pl, go: `cef:${p.id}`, label: pl ? 'Open' : 'Start', ico: 'i-cef', later: true, run: () => closeAll().then(() => cefHooks.open(name, { pin: p.id })) }); });
+    const q = permOk('plan') ? splStepOf(name) : null;
+    if (q) out.push({ t: 'Splicing details', s: q.st === 'none' ? 'Not made yet: every fiber, splice and port on the cables.' : `${up1(q.say)}${/[.…]$/.test(q.say) ? '' : '.'}`, done: q.st === 'ok', go: 'splice', label: q.st === 'none' ? 'Start' : 'Open', ico: 'i-splice', later: true, check: q.st === 'wait', run: () => closeAll().then(() => splGo(name)) });
+    return out;
+  };
+  /** Projects: the splicing details' row beside the CEF plans' (cefHooks.projects), only where the step is. */
+  splHooks.row = (name) => { const q = permOk('plan') ? splStepOf(name) : null; if (q && q.st === 'wait') splHooks.check(name); return q ? { t: `Splicing details · ${q.say}`, b: q.st === 'none' ? 'Start' : 'Open', go: () => splGo(name), spl: q.st } : null; };
+  const splChkQ = new Set(), splChkBad = new Map(), splChkN = new Map(); let splChkT = 0; // (asked for; could not be worked out, at that key; times in a row it changed meanwhile; the wait)
+  splHooks.check = (name) => { splChkQ.add(name); if (!splChkT) splChkT = setTimeout(splChkRun, 400); };
+  async function splChkRun() {
+    const names = [...splChkQ]; splChkQ.clear(); if (routeMode) { splChkT = 0; return; } // (a cable being drawn: asked again when it is done)
+    for (const name of names) { if (name !== S.project && $('projects').hidden) continue; await new Promise((r) => setTimeout(r, 30)); try { // (one at a time, a breath between: the screen goes on answering)
+       await splReady(name); const n = splReadyKept(name) ? 0 : (splChkN.get(name) || 0) + 1; splChkN.set(name, n); if (n > 3) splChkBad.set(name, splReadyKey(name)); } catch (e) { splChkBad.set(name, splReadyKey(name)); LOG.warn('splice.state', errInfo(e)); } }
+    splChkT = 0; if (S.project && projPoints().length) renderSummary(projPoints());
+    if (!$('projects').hidden) { renderWorkflow(); renderProg(); renderDoneHint(); cefHooks.projects(); if (names.some((n) => n !== S.project && splReadyKept(n))) renderTaskList(); } // (not the whole screen: a field may be being typed in)
   }
   splHooks.remind = () => setTimeout(() => { if (stack[stack.length - 1] === 'drawing') guard(splRemind, 'Reminder not shown'); }, 400);
   /** Export the plan: the plans still to make for this project, with a button to each (softer than a download warning). */
