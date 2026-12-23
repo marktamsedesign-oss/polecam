@@ -156,3 +156,5 @@ drawing-photo-opens-and-zooms.spec.cjs
 splice-phone-drawing-first.spec.cjs
 splice-detailed-in-rows.test.cjs
 splice-arrange-lays-in-rows.spec.cjs
+# (the owner's two PDFs, 23 Dec 2026: the As-Built's plan is the As-Plan's)
+asbuilt-plan-same-as-asplan.spec.cjs

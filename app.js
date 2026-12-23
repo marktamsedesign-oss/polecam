@@ -2644,6 +2644,7 @@
     try { tplTestBanners(); } catch (e) { /* not ready */ } // ((stage 11, templates) Testing template: not published, over the plan)
     if (!again) openSheet('drawing');
     setTimeout(cefMovedNote, 0); // ((beta 7.61, E) a site pin moved since its CEF plan took it
+    if (!again) { const nm = S.project; setTimeout(() => { asbAskDrw(nm).catch((e) => LOG.warn('asb.ask', errInfo(e))); }, 400); } // ((beta 7.70) an As-Built made before its As-Plan's drawing came with it: asked once
     setTimeout(cloDrawNote, 0); // ((beta 7.59) Automatic closures: what the plan needs (its button), what can't be met)
     requestAnimationFrame(() => { sizeDrawing(); if (view && drw && view.sc > 0) drw.view = { ...drw.view, cx: view.cx, cy: view.cy, sc: view.sc }; else fitDrawing(); drawDrawing(); drawSeqSoon(); });
   }
@@ -2938,7 +2939,7 @@
     const hasRta = Object.keys(rta.items).length || Object.keys(rta.gone).length;
     if (hasRta && m.rtaEd) { stores.rtaEd = m.rtaEd; at.rtaEd = { '*': Object.values(rta.at).sort().pop() || '' }; } // (as one, for the apps of 7.26 to 7.28)
     const LK = lookOf(name), lookT = String(LK.t || ''); if (!since || lookT > since) { stores.look = LK.v; if (lookT) at.look = { '*': lookT }; n++; } // ((beta 7.29) the Plan style the project's plans are made with)
-    if (!LK.own && m.lookOut !== lookT) { m.lookOut = lookT; persist(); } // ((stage 40, item 159) this phone's own Plan style went with it: when it comes back, the later of the two is used (drwMerge))
+    if (!LK.own && m.lookOut !== lookT && !(U && U.copy)) { m.lookOut = lookT; persist(); } // ((stage 40, item 159) this phone's own Plan style went with it: when it comes back, the later of the two is used (drwMerge))
     let lock = null; const P = m.plLock; if (P && P.id && (!since || String(P.at || '') > since)) { const L = await planLockOf(name, m).catch(() => null); if (L) lock = { at: String(P.at || ''), n: Object.keys(L.at || {}).length, lock: L }; }
     const plocks = {}; for (const k of ['b', 'm']) { const Q = ((((m.rtaEd || {})[k] || {}).one) || {}).plLock; if (!Q || !Q.id || (since && !(String(Q.at || '') > since))) continue; const L = await planLockOf(name, { plLock: Q }).catch(() => null); if (L) plocks[k] = { at: String(Q.at || ''), n: Object.keys(L.at || {}).length, lock: L }; } // ((beta 7.26, RTA plans editable) the proposed poles plan's and the merged plan's own places)
     let roads = null; if (m.planRoads && m.planRoads.id) { const K = await rkGet(name).catch(() => null), P = K ? K.parts.filter((x) => x && (!since || String(x.at || '') > since)) : []; if (P.length) roads = { parts: P }; } // ((beta 7.50, shares shown) only the changes: the roads kept or got again since the last share too (before: none, so the other phone got its own, or had none offline))
@@ -2978,7 +2979,7 @@
       else { const o = Object.fromEntries(val); if (Object.keys(o).length) m[k] = o; else delete m[k]; }
       if (Object.keys(TAk).length) A[k] = { ...TAk }; else delete A[k]; if (Object.keys(TGk).length) G[k] = { ...TGk }; else delete G[k];
     }
-    if (ST.look && typeof ST.look === 'object') { if (JSON.stringify(m.look) !== JSON.stringify(ST.look)) { m.look = ST.look; delete m.lookSaid; out.look = true; } const tT = String((TA.look || {})['*'] || ''); if (tT) A.look = { '*': tT }; else delete A.look; } // ((beta 7.29) its Plan style)
+    if (ST.look && typeof ST.look === 'object') { if (JSON.stringify(m.look) !== JSON.stringify(ST.look)) { m.look = ST.look; if (D.mine) m.lookSaid = 1; else delete m.lookSaid; out.look = true; } const tT = String((TA.look || {})['*'] || ''); if (tT) A.look = { '*': tT }; else delete A.look; } // ((beta 7.29) its Plan style; ((beta 7.70) mine: from this device's own As-Plan (asbDrw), not said as one that came))
     if (Object.keys(A).length) m.drwAt = A; else delete m.drwAt; if (Object.keys(G).length) m.drwGone = G; else delete m.drwGone;
     for (const pid of pids) { const clean = await z.get(`${pre}photos/${pid}.jpg`), thumb = await z.get(`${pre}thumbs/${pid}.jpg`); if (clean || thumb) await dbPut('photos', { id: pid, clean: clean && new Blob([clean], { type: 'image/jpeg' }), thumb: thumb && new Blob([thumb], { type: 'image/jpeg' }) }); }
     const TL = D.lock && D.lock.lock && D.lock.lock.at && typeof D.lock.lock.at === 'object' ? D.lock : null;
@@ -4503,6 +4504,8 @@
   const drwRedoStack = [];
   const SNAP_KEYS = [...MV_KEYS, 'mvTurn', 'mvRec']; // ((beta 7.14, Changed by hand) and what tells a label turned from one moved, the records the Drawing changed)
   const drwPinsSnap = (M) => Object.fromEntries([...SNAP_KEYS, 'planGrid'].map((k) => [k, M[k] ? JSON.parse(JSON.stringify(M[k])) : null])); // ((beta 7.10, Plan kept) the grid kept with them, as it was)
+  /** (beta 7.70) The rest of a project's Drawing (what a step's pins do not have: its Plan style, pole numbers, the RTA plans' edits …) and where it started from, as they are: for the step of the As-Plan's drawing taken. */
+  const drwWholeSnap = (M) => Object.fromEntries([...DRW_ALL.filter((k) => !SNAP_KEYS.includes(k) && k !== 'planGrid'), 'lookSaid', 'fromPlan'].map((k) => [k, M[k] === undefined ? null : JSON.parse(JSON.stringify(M[k]))]));
   function drwUndoPush(what, recs, more) {
     if (!drw) return; drwLockTake(); const M = pmeta(drw.project); // ((beta 7.21, fast edits) every edit: the places of the plan shown kept first, when none are)
     drwUndoStack.push({ project: drw.project, what, pins: drwPinsSnap(M), ...(recs ? { recs } : {}), ...(more && more.ph && more.ph.length ? { ph: more.ph } : {}), ...(more && more.route ? { route: more.route } : {}), ...(more && 'lk' in more ? { lk: more.lk } : {}) }); // ((beta 7.21, fast edits) lk: the places kept before (Re-arrange automatically))
@@ -4520,6 +4523,7 @@
     if (U.route) o.route = routeSnap();
     if (U.roads) { const K = await rkGet(proj).catch(() => null); o.roads = K ? K.parts.slice() : []; } // ((beta 7.14, Roads again) the roads kept now, for the way back)
     if ('lk' in U) o.lk = planLockNow(proj) || null; // ((beta 7.21, fast edits) the places kept now, for the way back)
+    if (U.whole) { lookSync(); o.whole = drwWholeSnap(pmeta(proj)); } // ((beta 7.70)
     return o;
   }
   /** (beta 7.12, Drawing edit) A step applied: the pins, then each record as it was (one marked gone: deleted, as its record's Delete does), its photos back, the route. */
@@ -4529,6 +4533,8 @@
     const m = { ...pmeta(proj) };
     for (const k of SNAP_KEYS) { if (U.pins[k] && Object.keys(U.pins[k]).length) m[k] = U.pins[k]; else delete m[k]; }
     if (!pinsAny(m)) delete m.planGrid; else if (U.pins.planGrid) m.planGrid = U.pins.planGrid; // ((beta 7.10, Plan kept) the grid as it was kept then (none kept then: the one kept now); none placed by hand: worked out again)
+    if (U.whole) { for (const [k, v] of Object.entries(U.whole)) if (v == null) delete m[k]; else m[k] = v; // ((beta 7.70) the As-Plan's drawing taken: the rest of the Drawing as it was, its Plan style in use with it
+      if (S.lookOn === proj) { if (m.look) lookPut(m.look); else { lookPut(S.lookMine); delete S.lookMine; delete S.lookOn; } } }
     S.meta = S.meta || {}; S.meta[proj] = m; persist();
     if (!(U.recs && U.recs.length) && !U.route) return false;
     for (const x of U.ph || []) await dbPut('photos', x).catch(() => {});
@@ -6096,7 +6102,7 @@
     if (r.did.has('moved') || r.rec.has('moved')) return 'moved'; if (r.did.has('turned')) return 'turned'; if (r.did.has('style')) return sz ? 'size' : 'style'; if (r.did.has('text') || r.rec.has('text')) return 'text';
     if (r.did.has('hide')) return 'hide'; if (r.did.has('order')) return 'order'; if (r.did.has('added')) return 'added'; return 'rec'; };
   /** What the foot of the list offers besides All back to automatic (a place kept for the layout lock's Re-arrange automatically: its buttons' HTML, data-c of its own). */
-  const drwChgSlotHtml = () => drwLockOn() ? `<button type="button" data-c="rearrange" title="Re-arrange automatically: the plan places again everything you have not placed yourself (asked first; ↶ Undo puts it back)" aria-label="Re-arrange automatically">Re-arrange automatically</button>` : ''; // (beta 7.21, fast edits) the layout lock's Re-arrange automatically, in the slot the editing aids keep for it
+  const drwChgSlotHtml = () => (drw && asbOld(drw.project) ? '<button type="button" data-c="asplan" title="Take the As-Plan’s drawing: its pole numbers, label places, notes, text sizes and Plan style in place of this plan’s (↶ Undo puts it back)">Take the As-Plan’s drawing</button> ' : '') /* ((beta 7.70) an As-Built made before its As-Plan's drawing came with it) */ + (drwLockOn() ? `<button type="button" data-c="rearrange" title="Re-arrange automatically: the plan places again everything you have not placed yourself (asked first; ↶ Undo puts it back)" aria-label="Re-arrange automatically">Re-arrange automatically</button>` : ''); // (beta 7.21, fast edits) the layout lock's Re-arrange automatically, in the slot the editing aids keep for it
   /** Its rows, as the plan's edits are now. */
   function drwChgList() {
     const B = $('drawChgBox'); if (!B || B.hidden || !drw) return; const C = drwChgCount(drw.project), back = C.rows.some((r) => r.did.size && !r.note), m = pmeta(drw.project);
@@ -6149,7 +6155,7 @@
   }
   $('drawChg').addEventListener('click', () => { if (drw) drwChgOpen($('drawChgBox').hidden); });
   $('drawChgBox').addEventListener('click', (e) => { const b = e.target.closest('button[data-c]'); if (!b || b.disabled || !drw) return; e.preventDefault(); const c = b.dataset.c, id = b.dataset.id;
-    if (c === 'close') drwChgOpen(false); else if (c === 'show') drwChgShow(id); else if (c === 'back') drwChgBack(id); else if (c === 'all') drwChgAllBack(); else if (c === 'rearrange') { drwChgOpen(false); drwRearrange(); } }); // ((beta 7.21, fast edits) Re-arrange automatically)
+    if (c === 'close') drwChgOpen(false); else if (c === 'show') drwChgShow(id); else if (c === 'back') drwChgBack(id); else if (c === 'all') drwChgAllBack(); else if (c === 'rearrange') { drwChgOpen(false); drwRearrange(); } else if (c === 'asplan') { drwChgOpen(false); guard(() => asbTakeDrw(drw.project), 'Not taken'); } }); // ((beta 7.21, fast edits) Re-arrange automatically)
   /* (beta 7.12, Drawing edit) The Drawing's own tools in a row (the CEF editor's look): Select (pressed while nothing is being added), Add text, Add photo (its tray: the
      camera, the gallery), Undo (while there is a change to take back), More (its tray: select several, the photos' lines, everything back to automatic).
      ((beta 7.14, View / Edit) the switch in Select's place; in View only Undo and Redo) */
@@ -8742,6 +8748,7 @@
   /** v2.42.18: the cable a loop is on (the app's: its run's; a NAP's or LCP's: the 12C first; else the 72C first). */
   function loopCab(p, R, LA, kind) {
     if (LA && LA.has(p.id)) return LA.get(p.id);
+    if (Array.isArray(p.loopF) && LA && LA.fib && LA.fib.list.has(p.id)) return LA.fib.list.get(p.id)[0].cab; // ((beta 7.70) an As-Built's, on the cable the As-Plan's plan put it on
     const cabs = new Set((R ? R.spans : []).filter((s) => s.ia === p.id || s.ib === p.id).map((s) => s.cable).filter(Boolean));
     const keys = Object.keys(CAB), f8 = keys.filter(isFig8), ug = keys.filter(isUG), li = keys.filter(isLight);
     const pref = /NAP|LCP/.test(kind || loopOwnOf(p)) ? [...li, ...f8, ...ug] : [...f8.slice().reverse(), ...li, ...ug.slice().reverse()]; // (v2.42.24: by family)
@@ -8762,6 +8769,8 @@
     const lenAt = (p, cab) => { const b = p.boq || {}; if (+b.mloopM > 0) return +b.mloopM; if (UG_BOXES.has(elemOf(p))) return BOX_LOOP_M; return cabLoopLen(cab); };
     const F = R.fib.planned, one = new Map(); // the fiber with the one loop of a NAP, LCP, dummy NAP or riser
     const PREF = ((K) => [...K.filter(isFig8).reverse(), ...K.filter(isLight), ...K.filter(isUG).reverse()])(Object.keys(CAB)), rk = (k) => { const i = PREF.indexOf(k); return i < 0 ? 99 : i; };
+    const kept = new Map(); pts.forEach((p) => { if (!Array.isArray(p.loopF)) return; const L = F.filter((f) => p.loopF.includes(String(f.fid)) && f.path.includes(p.id)); if (L.length) kept.set(p.id, new Set(L)); }); // ((beta 7.70) an As-Built started from an As-Plan: the cables with a loop there on its plan (asbAuto); none of them there any more: as any surveyor's loop
+    const onIt = (id, f) => (kept.has(id) ? kept.get(id).has(f) : surv.get(id) === f);
     const surv = new Map(); F.forEach((f) => f.path.forEach((id) => { const cur = surv.get(id); if (!cur || rk(f.cab) < rk(cur.cab) || (rk(f.cab) === rk(cur.cab) && f.n < cur.n)) surv.set(id, f); })); // v2.42.25: the surveyor's loop on a pole is one loop: on its largest figure 8, else its light cable (the lowest RUN); the others keep their own spacing
     F.forEach((f) => f.path.forEach((id) => { const k = OWN.get(id); if (!k || k === 'closure' || k === 'entrance') return; const ok = k === 'riser' ? isFig8 : isLight, cur = one.get(id); if (!cur || (ok(f.cab) && !ok(cur.cab))) one.set(id, f); })); // (v2.42.24: a riser's on a figure 8, the others' on the light cable)
     const isPole = (id) => { const p = by.get(id); return !!p && elemOf(p) === 'Pole'; }, isGT = (id) => markKey(by.get(id)) === 'GT';
@@ -8774,7 +8783,7 @@
         if (UG_BOXES.has(el)) why = 'box';
         else if (k === 'closure') why = 'closure';
         else if (ENTRANCE_ELS.includes(el)) why = i === 0 || i === P.length - 1 ? 'entrance' : '';
-        else if (el === 'Pole' && (p.mloop || loopYes(p.boq)) && surv.get(id) === f) why = 'surveyor'; // (v2.42.25: on one cable)
+        else if (el === 'Pole' && (p.mloop || loopYes(p.boq)) && onIt(id, f)) why = 'surveyor'; // (v2.42.25: on one cable)
         else if (k && one.get(id) === f) why = k;
         if (why) { has.add(i); put(id, { n: f.n, cab: f.cab, len: lenAt(p, f.cab), why }); }
       });
@@ -8819,7 +8828,7 @@
      RUN each stretch from its end nearer the site or ODF along the route (before: only a stretch that ends at one), so a branch starts at its pole.
      Returns Map id -> cable of the poles the app grounds (not the ones marked), .over: the stretches still longer than 300 m (a span longer, no pole). */
   const GND_M = (C.along && C.along.GND_M) || [250, 300];
-  const gndOwn = () => !isAcc() && svPurpose() === 'As-plan'; // (an As-Built, a PAT or a cleanup: grounding as before stage 36, at every pole with a loop or marked for it)
+  const gndOwn = () => !isAcc() && (svPurpose() === 'As-plan' || (svPurpose() === 'As-built' && !!(pmeta().fromPlan || {}).gnd)); // (an As-Built, a PAT or a cleanup: grounding as before stage 36, at every pole with a loop or marked for it; ((beta 7.70) an As-Built that took its As-Plan's groundings (asbAuto): those marked, as on the As-Plan's plan)
   const gndRule = (G) => { G = G || plStyle().gnd; return G.auto ? `aerial cables every ${GND_M[0]}–${GND_M[1]} m${G.light ? ', light cables too' : ' (not the light cable)'}` : 'off'; };
   function gndAuto(pts, R, LA) {
     const out = new Map(); out.over = [];
@@ -14847,7 +14856,7 @@
         accuracy: g && Number.isFinite(g.acc) ? g.acc : null,
         gpsAge: g && Number.isFinite(g.age) ? g.age : null, gpsRef: g && Number.isFinite(g.ref) ? g.ref : null, // beta 5.9: the fix's age at the shutter (s) and, when it was refined after it, how long after (s)
         alt: g && Number.isFinite(g.alt) ? g.alt : null,
-        adjusted: g ? haversine(g, pos) > 0.5 : true,
+        adjusted: g ? haversine(g, pos) > 0.5 : !(p && p.fromPlan && p.adjusted === false && haversine(p, pos) <= 0.5), // ((beta 7.70) an As-Built's pin where its As-Plan has it: as it was
         color: ed.color || '', // v2.36: the pin's own colour ('' = by its status)
         siteKind: ed.element === 'Site' ? (ed.siteKind === 'OLT' ? 'OLT' : 'Tower') : '', // v2.37
       });
@@ -15248,7 +15257,7 @@
         boq: boqPick(ed.boq, edBoqKeys().concat(attKeys())), // v2.41: + the NAP's and the closure's kind, size and status
         gpsLat: g ? g.lat : null, gpsLon: g ? g.lon : null,
         accuracy: g && Number.isFinite(g.acc) ? g.acc : null, alt: g && Number.isFinite(g.alt) ? g.alt : null,
-        adjusted: g ? haversine(g, pos) > 0.5 : true,
+        adjusted: g ? haversine(g, pos) > 0.5 : !(p && p.fromPlan && p.adjusted === false && haversine(p, pos) <= 0.5), // ((beta 7.70) an As-Built's pin where its As-Plan has it: as it was
       });
       recTypeP(rec, p); // ((beta 7.57, C5) a custom type's prefix kept with the pole
       if (ed.noDef && !ed.defs.length) rec.noDef = true; else delete rec.noDef; // v2.23: the site photo of a PAT with no defects
@@ -21519,7 +21528,7 @@
     cnt(poles, (p) => p.boq && p.boq.arm).forEach(([v, n]) => add(`ARM_${slug(v)}`, n, 'each', `New arm: ${v}`));
     cnt(poles, (p) => p.boq && p.boq.guy).forEach(([v, n]) => add(`GUY_${slug(v)}`, n, 'each', `Guying: ${v}`));
     { const GA = gndAuto(pts, R, LA), nA = poles.filter((p) => GA.has(p.id)).length; // ((stage 36, item 135) the poles grounded: marked, and the app's
-      const nG = poles.filter((p) => groundYes(p.boq) || GA.has(p.id)).length; if (nG && gndOwn()) add('GROUNDING', nG, 'each', `Poles with a grounding (its rod and wire): the ones marked Grounding${nA ? `, and ${nA} added by the app` : ''} (Plan style › Automatic grounding: ${gndRule()})`);
+      const nG = poles.filter((p) => groundYes(p.boq) || GA.has(p.id)).length; if (nG && gndOwn()) add('GROUNDING', nG, 'each', `Poles with a grounding (its rod and wire): the ones marked Grounding${nA ? `, and ${nA} added by the app` : ''}${svPurpose() === 'As-plan' ? ` (Plan style › Automatic grounding: ${gndRule()})` : ''}`);
       if (nA) add('GROUNDING_AUTO', nA, 'each', `Groundings added by the app where the survey has none: ${gndRule()}, from each cable's start; a pole marked No grounding gets none`); }
     const fbq = boqFilled(pts), clampOk = (p) => p.boq && p.boq.clamp && !(fbq(p) || {}).noClamp; // v2.42.18: none on a 12C-only pole or a telco arm
     cnt(poles.filter(clampOk), (p) => `${p.boq.clamp}`).forEach(([v, n]) => add(`CLAMP_${slug(v)}`, n, 'each', `Pole clamp ${v}`));
@@ -25247,36 +25256,83 @@
        them (A.legs[].fix), so the As-Built takes the same fibers; not locked (A.locked false: the As-Built's own export locks them), no leg's
        test results (the As-Built's own testing), no title block (the As-Built's own). A piece's ends may now sort the other way: the page puts
        them back in order when it reads the work, as for Keep both (SplicePipe's endsNow). meta.fromPlan.A keeps the As-Plan's answers (and
-       .names: the names of their records), so the splicing page says what was changed as found and what no longer matches the route. */
-  const ASB_KEYS = ['cable', 'links', 'fibers', 'xc', 'xcAt', 'cef', 'cefOdfSeen', 'cefCloOff'];
+       .names: the names of their records), so the splicing page says what was changed as found and what no longer matches the route.
+     - ((beta 7.70, the owner's two PDFs of 23 Dec 2026: "why is the asplan and asbuilt differ? the asbuilt is started from the asplan") its Drawing, as a
+       whole share gives it (drwPack): the places moved by hand, styles, texts, what is hidden, the notes (their photos by their ids), the draw order, the
+       pole numbers, Hard to acquire RTA, the map sheets, the RTA plans' own edits, the existing cable's sheets, its Plan style, the places kept and the
+       roads kept; the loops and groundings the As-Plan's plan adds by itself (asbAuto), as answers on the records (an As-Built adds none); a pin the
+       drawing puts beside the road there is put there here too (adjusted, as on the As-Plan's record); the template and logo it came with. Until then
+       none of it came: other pole numbers, labels at other places, no note, two loops of 15 m fewer, other groundings. Not the project's details
+       (ASB_OWN: the As-Built's own form). Of its KMZ reference, the items picked for the plan (asbRefMake).
+       meta.fromPlan.drw, .gnd: 1 (it came with them). One made before 7.70: asked once at its Drawing (asbAskDrw), never by itself. */
+  const ASB_KEYS = ['cable', 'links', 'fibers', 'xc', 'xcAt', 'cef', 'cefOdfSeen', 'cefCloOff', 'xLeft', 'tplUse', 'logoUse', 'cefTplUse'];
+  const ASB_OWN = ['site', 'siteExtra', 'siteName', 'serial', 'plaId', 'contractor', 'purpose', 'globeRep', 'date', 'region', 'startDate', 'siteFields', 'refPick'];
   /** The As-Plans an As-Built can start from: the surveys of this phone with records, As-Plan. */
   const asbPlans = () => allProjects().filter((n) => !isAcc(n) && svPurpose(n) === 'As-plan' && points.some((p) => p.project === n)).sort((a, b) => a.localeCompare(b));
-  /** v with the ids of map (old → new) swapped: whole texts, keys too, and runs of 6 or more letters and digits; a number only when its whole text is an id. */
-  function asbSwap(v, map) {
-    const one = (s) => (map.has(s) ? map.get(s) : s.replace(/[A-Za-z0-9]+/g, (t) => (t.length >= 6 && map.get(t)) || t));
+  /** v with the ids of map (old → new) swapped: whole texts, keys too, and runs of 6 or more letters and digits; a number only when its whole text is an id.
+      ((beta 7.70) sort: two ids side by side that were in order ("a|b", the lower first: a span, a cable's label) put in order again; not a chain of the route's, by its ends) */
+  function asbSwap(v, map, sort) {
+    const pair = (s) => (/^(cn|cabname):/.test(s) ? s : s.replace(/([A-Za-z0-9]{6,})\|([A-Za-z0-9]{6,})/g, (t, a, b) => { const x = map.get(a), y = map.get(b); return x && y && a < b && y < x ? `${b}|${a}` : t; }));
+    const one = (s0) => { const s = sort ? pair(s0) : s0; return map.has(s) ? map.get(s) : s.replace(/[A-Za-z0-9]+/g, (t) => (t.length >= 6 && map.get(t)) || t); };
     const walk = (x) => (typeof x === 'string' ? one(x) : typeof x === 'number' ? (map.has(String(x)) && String(x).length >= 6 ? map.get(String(x)) : x)
       : Array.isArray(x) ? x.map(walk) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [one(k), walk(y)])) : x);
     return walk(v);
+  }
+  /** (beta 7.70) fn() with the As-Plan from as the open project and its own Plan style in use (read only: nothing is saved, and fn has no wait in it). */
+  function asPlanIn(from, fn) {
+    const was = S.project, ps = S.plStyle, ex = S.exp, L = from === was ? null : lookOf(from).v;
+    try { S.project = from; if (L) { S.plStyle = L.plStyle || {}; S.exp = { ...(S.exp || {}), ...(L.exp || {}) }; } return fn(); }
+    finally { S.project = was; if (L) { S.plStyle = ps; S.exp = ex; } try { routeModel(); } catch (e) { /* (the project's own, at its next drawing) */ } }
+  }
+  /** (beta 7.70) What the As-Plan from's plan adds by itself: { loops: Map record id → { f: the cables (fid) with a loop there, m: its length where it is not
+      the one an As-Built gives }, gnd: Set of the record ids it grounds }. An As-Built has them as answers on its records (asbAns). */
+  function asbAuto(from) {
+    return asPlanIn(from, () => {
+      const pts = projPoints(), R = routeModel(), LA = autoLoops(pts, R), GA = gndAuto(pts, R, LA), loops = new Map(), by = new Map(pts.map((p) => [p.id, p]));
+      const fid = new Map(((R.fib && R.fib.planned) || []).map((f) => [f.n, String(f.fid || '')])), list = LA.fib ? LA.fib.list : new Map();
+      for (const [id, E] of list) if (E.some((e) => e.why === 'auto')) loops.set(String(id), { f: [...new Set(E.filter((e) => e.why === 'auto' || e.why === 'surveyor').map((e) => fid.get(e.n)).filter(Boolean))] });
+      for (const id of LA.keys()) { if (loops.has(String(id)) || list.has(id)) continue; const p = by.get(id); if (!p) continue; const m = loopLenAt(p, R, LA), d = loopLenAt(p, R, null); loops.set(String(id), m !== d ? { m: String(m) } : {}); } // (a cable on no RUN)
+      return { loops, gnd: new Set([...GA.keys()].map(String)) };
+    });
+  }
+  /** (beta 7.70) The As-Built's record r (of the As-Plan's id pid) with the loop and the grounding its plan has there (AU: asbAuto; map: the ids); only: where the record has no answer yet. Returns whether it changed. */
+  function asbAns(r, pid, AU, map, only) {
+    const L = AU.loops.get(pid), b = { ...(r.boq || {}) }; let n = 0;
+    if (L && !(only && (b.mloop || r.mloop))) { b.mloop = 'Yes'; if (L.m) b.mloopM = L.m; if (L.f && L.f.length) r.loopF = asbSwap(L.f, map); n++; }
+    if (AU.gnd.has(pid) && !(only && b.ground)) { b.ground = 'Yes'; n++; }
+    if (n) r.boq = b; return n > 0;
+  }
+  /** (beta 7.70) The As-Plan from's Drawing on the As-Built's record ids (map: As-Plan's id → the As-Built's): a Drawing pack for drwTake; null: it has none.
+      ren: the items picked of its KMZ reference, by their new keys (asbRefMake). */
+  async function asbDrw(from, map, ren) {
+    const own = lookOf(from).own, D0 = await drwPack(from, { full: true, copy: true }); if (!D0) return null;
+    const { roads, ref, gone, ...D1 } = JSON.parse(JSON.stringify(D0)); // (the roads have no record id; the reference: asbRefPut; what was taken back stays with the As-Plan)
+    if (D1.rta) D1.rta.gone = {};
+    for (const k of [...ASB_OWN, ...(own ? [] : ['look'])]) { delete D1.stores[k]; delete D1.at[k]; } // (no Plan style of its own: this device's makes both)
+    let D = asbSwap(D1, map, true); if (ren && ren.size) D = JSON.parse(JSON.stringify(D).replace(/"(refpin|refline|refarea|reftx):([pla]\d+)/g, (t, a, k) => (ren.has(k) ? `"${a}:${ren.get(k)}` : t)));
+    return { ...D, mine: true, gone: {}, ...(roads ? { roads } : {}) };
   }
   /** What a new As-Built (name) takes from the As-Plan from: { recs, meta } (nothing written yet). */
   async function asbBuild(name, from) {
     if (!asbPlans().includes(from)) throw new Error(`“${from}” is not an As-Plan on this ${DEV}`);
     const src = points.filter((p) => p.project === from), map = new Map(), now = new Date().toISOString(), by = byLine();
-    src.forEach((p, i) => map.set(String(p.id), `${uid()}${i.toString(36)}`));
+    const base = uid(); src.map((p) => String(p.id)).sort().forEach((id, i) => map.set(id, `${base}${i.toString(36).padStart(4, '0')}`)); // ((beta 7.70) in the As-Plan's own order, so what the Drawing keeps by two poles (a span, a cable's piece: the lower id first) stays found
     const ph = new Map(); // ((beta 7.66, B6.2 / B8.1) the CEF plans' photos: the As-Plan's, by their ids (no copies; a photo changed in either is a new photo of that one)
     const m0 = JSON.parse(JSON.stringify(pmeta(from))), meta = {};
     ASB_KEYS.forEach((k) => { if (m0[k] != null) meta[k] = asbSwap(m0[k], map); });
     if (meta.links) meta.linksAt = now;
+    let AU = { loops: new Map(), gnd: new Set() }; try { AU = asbAuto(from); meta.fromPlan = { gnd: 1 }; } catch (e) { LOG.warn('asb.auto', errInfo(e)); }
     const links = []; // ((beta 7.66, B6.2, MarkT 19 Dec) each record starts with the As-Plan record's photos, by their ids: its own photo (kept under the record's id) a link to the As-Plan's
     const recs = src.map((p) => { const r = asbSwap(JSON.parse(JSON.stringify(p)), map), id = map.get(String(p.id));
-      Object.assign(r, { id, project: name, fromPlan: String(p.id), created: now, takenAt: now, updated: now, by, gpsLat: null, gpsLon: null, accuracy: null, alt: null, adjusted: true });
+      Object.assign(r, { id, project: name, fromPlan: String(p.id), created: now, takenAt: now, updated: now, by, gpsLat: null, gpsLon: null, accuracy: null, alt: null, adjusted: !!p.adjusted }); // ((beta 7.70) adjusted: as on the As-Plan's record (a pin set by hand stays where it is on the plan, another is drawn beside the road)
+      asbAns(r, String(p.id), AU, map); // ((beta 7.70) the loops and groundings the As-Plan's plan adds
       if (Array.isArray(p.photos)) r.photos = JSON.parse(JSON.stringify(p.photos)).map((x) => (x && String(x.pid) === String(p.id) ? { ...x, pid: id } : x)); else delete r.photos; // (the other photos and their unmarked ones: the same ids)
       if (p.origPid) r.origPid = p.origPid; else delete r.origPid; // (its unmarked photo: the As-Plan's)
       links.push([id, String(p.id)]);
       if (r.status === 'Proposed') r.status = 'New';
       return r; });
     const odf = {}; recs.forEach((r) => { if (elemOf(r) === 'ODF') odf[r.id] = asbOdfOf(r); }); // ((beta 7.62, L2) each ODF record as it came from the As-Plan (asbOnSite)
-    meta.fromPlan = { name: from, at: now, records: recs.length, ...(Object.keys(odf).length ? { odf } : {}) };
+    meta.fromPlan = { ...(meta.fromPlan || {}), name: from, at: now, records: recs.length, ...(Object.keys(odf).length ? { odf } : {}) };
     for (const k of ['splice2', 'splice']) {
       if (!m0[k] || typeof m0[k] !== 'object' || !m0[k].A || typeof m0[k].A !== 'object') continue;
       const s = asbSwap(m0[k], map); s.A.locked = false; Object.values(s.A.legs || {}).forEach((L) => { if (L && typeof L === 'object') delete L.test; });
@@ -25290,7 +25346,9 @@
       ids.forEach((id) => { const r = by.get(id); if (r) names[id] = String(recName(r) || r.poleId || '').slice(0, 60); });
       meta.fromPlan.A = JSON.parse(JSON.stringify(sa)); meta.fromPlan.names = names;
     }
-    return { recs, meta, map, ph, links };
+    let ref = null; try { ref = await asbRefMake(from); } catch (e) { LOG.warn('asb.ref.make', errInfo(e)); }
+    const D = await asbDrw(from, map, ref && ref.ren).catch((e) => { LOG.warn('asb.drw.read', errInfo(e)); return false; }); if (D !== false) meta.fromPlan.drw = 1;
+    return { recs, meta, map, ph, links, drw: D, ref };
   }
   /** Puts it on this phone, in the new project. */
   async function asbPut(name, AS) {
@@ -25298,26 +25356,72 @@
     for (const [a, b] of AS.links || []) if (await phLinkPut(a, b).catch(() => false)) nPh++; // ((beta 7.66, B8) its records' own photos: links to the As-Plan's
     for (const r of AS.recs) { await dbPut('points', r); points.push(r); }
     S.meta[name] = { ...pmeta(name), ...AS.meta }; persist();
-    LOG.info('asb.start', { records: AS.recs.length, runs: (AS.meta.fibers || []).length, spans: (AS.meta.links || []).length, cef: ((AS.meta.cef || {}).plans || []).length, photos: nPh, spl: !!(AS.meta.splice2 || AS.meta.splice) });
+    const dn = AS.drw ? await asbDrwPut(name, AS.drw).catch((e) => { LOG.warn('asb.drw.put', errInfo(e)); return -1; }) : 0; // ((beta 7.70) its Drawing
+    LOG.info('asb.start', { records: AS.recs.length, runs: (AS.meta.fibers || []).length, spans: (AS.meta.links || []).length, cef: ((AS.meta.cef || {}).plans || []).length, photos: nPh, spl: !!(AS.meta.splice2 || AS.meta.splice), drw: dn });
+  }
+  /** (beta 7.70) The As-Plan's Drawing D (asbDrw) put in the As-Built name (its notes' photos: the same, by their ids). Returns how many items. */
+  async function asbDrwPut(name, D) {
+    const o = await drwTake({ get: async () => null }, '', name, D);
+    return (o && o.took) || 0;
+  }
+  /* (beta 7.70, the owner: "why is the asplan and asbuilt differ? the asbuilt is started from the asplan. fix it") The As-Builts made before 7.70 have
+     their As-Plan's records but not its Drawing. Nothing a user already has changes by itself: with the As-Plan still on this device, asked once when the
+     As-Built's Drawing opens (asbAskDrw), and offered at the foot of Changes on this plan after a "Not now". Taken: the As-Plan's Drawing in place of the
+     As-Built's own; the loops and groundings its plan adds, only where the As-Built's record has no answer; a pin not moved since drawn as on the As-Plan.
+     One Undo step puts all of it back. */
+  /** The As-Plan whose Drawing the As-Built name can take ('': none). */
+  const asbOld = (name) => { const F = pmeta(name).fromPlan; return F && F.name && !F.drw && !isAcc(name) && svPurpose(name) === 'As-built' && asbPlans().includes(F.name) && points.some((p) => p.project === name && p.fromPlan) ? String(F.name) : ''; };
+  /** Whether the As-Plan from has something of its own to take (its Drawing or its Plan style). */
+  const asbHasDrw = (from) => { const m = pmeta(from); return DRW_ALL.some((k) => !ASB_OWN.includes(k) && k !== 'parts' && m[k] != null && (typeof m[k] !== 'object' || Object.keys(m[k]).length)); };
+  async function asbTakeDrw(name) {
+    const from = asbOld(name); if (!from || !drw || drw.project !== name || !permGate('edit', 'the As-Plan\'s drawing')) return false;
+    const map = new Map(points.filter((p) => p.project === name && p.fromPlan).map((p) => [String(p.fromPlan), String(p.id)])), AU = asbAuto(from), D = await asbDrw(from, map); if (!D) return false;
+    const src = new Map(points.filter((p) => p.project === from).map((p) => [String(p.id), p])), recs = [], was = [], now = new Date().toISOString();
+    for (const p of points.filter((x) => x.project === name && x.fromPlan)) { const q = src.get(String(p.fromPlan)); if (!q) continue; const r = JSON.parse(JSON.stringify(p)); let n = asbAns(r, String(p.fromPlan), AU, map, true) ? 1 : 0;
+      if (p.gpsLat == null && p.adjusted && !q.adjusted && haversine(p, q) < 0.5) { r.adjusted = false; n = 1; } if (n) { was.push(JSON.parse(JSON.stringify(p))); recs.push({ ...r, updated: now, updatedBy: byLine() }); } }
+    const lk = planLockNow(name) || (await planLockOf(name).catch(() => null)) || null, K = await rkGet(name).catch(() => null), m0 = pmeta(name);
+    drwUndoPush('the As-Plan\'s drawing taken', was, { lk });
+    Object.assign(drwUndoStack[drwUndoStack.length - 1], { roads: K ? K.parts.slice() : [], whole: drwWholeSnap(m0) });
+    for (const r of recs) { await dbPut('points', r); const i = points.findIndex((x) => x.id === r.id); if (i >= 0) points[i] = r; }
+    const n = await asbDrwPut(name, D); S.meta[name] = { ...pmeta(name), fromPlan: { ...pmeta(name).fromPlan, drw: 1, gnd: 1 } }; persist();
+    LOG.info('asb.drw.take', { items: n, records: recs.length }); changedAfterApproval(name, 'record'); renderPoles();
+    if (drw && drw.project === name) { drwPhMem.delete(name); psDrop(name); openDrawing(true); }
+    toast(`The drawing of “${projShown(from)}” is on this As-Built now. Undo (↶, in Edit) puts back the one it had.`, 6000); return true;
+  }
+  /** Asked once, when the Drawing of such an As-Built opens. */
+  async function asbAskDrw(name) {
+    const from = asbOld(name), F = pmeta(name).fromPlan || {}; if (!from || F.asked || tutTour || !drw || drw.project !== name || drw.plan !== 'a' || $('drawing').hidden || !permOk('edit') || pmeta(name).completedAt || !asbHasDrw(from)) return;
+    if (!$('askBox').hidden || !$('busy').hidden) { setTimeout(() => { asbAskDrw(name).catch(() => {}); }, 1500); return; } // (another question is open: after it)
+    const n = drwChgCount(name).all;
+    const yes = await ask('Take the As-Plan’s drawing?', `This As-Built was made before its As-Plan’s drawing came with it, so the two plans differ. Take it from “${projShown(from)}” now: its pole numbers, label places, notes, text sizes and Plan style, and the loops and groundings its plan adds where this As-Built has no answer yet. Your records, photos and answers stay${n ? `; the ${n} change${n === 1 ? '' : 's'} made on this As-Built’s own plan ${n === 1 ? 'is' : 'are'} replaced` : ''}. Undo puts it back.`, [{ label: 'Not now', value: false }, { label: 'Take it', value: true, primary: true }]);
+    if (!pmeta(name).fromPlan) return; S.meta[name] = { ...pmeta(name), fromPlan: { ...pmeta(name).fromPlan, asked: 1 } }; persist();
+    if (yes) await guard(() => asbTakeDrw(name), 'Not taken'); else toast('Later: the Drawing, Edit, “Changes on this plan”, “Take the As-Plan’s drawing”.', 5000);
   }
   /** (beta 7.62, the owner's leftover list, L6) The As-Plan from as its own G-eSAA KMZ export gives it (its pins with their data, its route and
       cables; no photos), read back as a reference KMZ is (parseKml): geo. Read only: S.project is from only while the KML is written, with no wait. */
   function asbRefGeo(from, lab) {
-    const was = S.project; let kml;
-    try {
-      S.project = from;
+    let kml; asPlanIn(from, () => { // ((beta 7.70) with its own Plan style: its loops and groundings are the ones its plan has
       const pts = projPoints(), fb = boqFilled(pts);
       const rows = pts.map((p0) => { const p = fb(p0) === p0.boq ? p0 : { ...p0, boq: fb(p0) }, r = { ...p, element: elemOf(p), statusLabel: svStatusLabel(p.status), detailsText: detailsText(p.details), boqText: boqText(p) };
         if (isJn(p)) { const A = jnAtt(p).filter((q) => pts.includes(q)); r.attIds = A.map((q) => q.poleId || '(no ID)').join('; '); r.attPts = A.map((q) => ({ lat: q.lat, lon: q.lon, poleId: q.poleId || '' })); }
         return r; });
       kml = C.buildKml(rows, { project: `${from} · ${lab || 'As-plan'}`, photoIcons: false, spans: routeModel().spans, fibers: kmzFibers(), ...(xcList(from).length ? { excab: xcKml() } : {}), stamped: false, exportedBy: exporterLine() });
-    } finally { S.project = was; try { routeModel(); } catch (e) { /* (the project's own, at its next drawing) */ } }
+    });
     return parseKml(kml);
+  }
+  /** (beta 7.70) The new As-Built's reference, read before it is made: { geo: the As-Plan from (asbRefGeo), ren, keys }. A project has one reference: where the
+      As-Plan's plan draws items picked of its own KMZ (refPick), those items go with it, after its own (their new keys in keys; ren: old → new), so the
+      As-Built's plan draws them too. */
+  async function asbRefMake(from) {
+    const geo = asbRefGeo(from), pick = refPickOf(from), ren = new Map(), keys = new Set(), G0 = pick ? await refGeoFor(from) : null;
+    if (G0) { const IC = G0.icons || {}; for (const it of refItems(G0).filter(refPickTest(pick))) { const c = { pin: 'p', line: 'l', area: 'a' }[it.kind], L = geo[{ pin: 'points', line: 'lines', area: 'polys' }[it.kind]], g = JSON.parse(JSON.stringify(it.g)); delete g.x; // (x: another G-eSAA KMZ's pole data: the As-Plan's records are the plan here)
+      if (g.ic && IC[g.ic]) geo.icons = { ...(geo.icons || {}), [g.ic]: IC[g.ic] }; ren.set(it.k, `${c}${L.length}`); keys.add(`${c}${L.length}`); L.push(g); } }
+    return { geo, ren, keys };
   }
   /** The new As-Built name's reference: its As-Plan from (asbRefGeo), kept as a KMZ loaded by hand is (packs and S.refs, named "<from> (As-Plan)")
       and sent to the team the same way (tmHooks.refAdded; the owner, 18 Dec). A KMZ loaded by hand later replaces it, as any reference. */
-  async function asbRefPut(name, from, lab) { // ((beta 7.66, B9, MarkT 19 Dec) lab 'As-Built': a PAT's reference, its project's As-Built (view only)
-    const geo = asbRefGeo(from, lab), pr = planRecsOf(geo);
+  async function asbRefPut(name, from, lab, made) { // ((beta 7.66, B9, MarkT 19 Dec) lab 'As-Built': a PAT's reference, its project's As-Built (view only); ((beta 7.70) made: asbRefMake's
+    const geo = made ? made.geo : asbRefGeo(from, lab), pr = planRecsOf(geo);
     const n = { pins: geo.points.length, lines: geo.lines.length, areas: geo.polys.length, km: +(geo.lines.reduce((t, l) => t + lineLen(l.c), 0) / 1000).toFixed(2), plan: pr.length, sized: pr.filter((r) => Object.keys(r.boq).length).length };
     if (!n.plan) throw new Error(`no element of the ${lab || 'As-Plan'} in it`);
     const old = refInfo(name), id = uid();
@@ -25325,6 +25429,7 @@
     if (old) await dbDel('packs', refKey(old.id)).catch(() => {});
     S.refs = { ...(S.refs || {}), [name]: { id, name: `${from} (${lab || 'As-Plan'})`.slice(0, 120), at: new Date().toISOString(), n, ...(lab ? { of: lab } : {}) } }; S.refHidden = { ...(S.refHidden || {}), [name]: !lab }; persist(); // ((beta 7.68) an As-Plan's: hidden until asked for, see refAsp)
     if (refFor === name) refGeo = geo;
+    if (made && made.keys.size) refPickSet(name, refItems(geo), made.keys); // ((beta 7.70) the items of the As-Plan's own KMZ on its plan
     LOG.info('asb.ref', n);
     if (tmHooks.refAdded) tmHooks.refAdded(name).catch((e) => { busy(false); toast(`The ${lab || 'As-Plan'}'s reference is made, but not sent: ${e.message || e}`, 6000); });
   }
@@ -25429,7 +25534,7 @@
     if (k === 'survey') projKey(name); // v2.42.6: the credits' project key, with the project from the start (it travels with shares and backups)
     if (AS) await asbPut(name, AS);
     S.project = name; persist(); pfTopSet(name); renderPoles(); queueProgress(name, ['surveyStart']); // the survey start date goes to the online sheet ((beta 7.67) first in Projects)
-    let refBad = ''; if (AS) { try { await asbRefPut(name, from); drawRef(false).catch(() => {}); } catch (e) { refBad = ' The As-Plan\'s reference could not be made: load its KMZ by hand.'; LOG.warn('asb.ref.fail', errInfo(e)); } } // ((beta 7.62, L6) its reference from the As-Plan (a KMZ chosen here replaces it below)
+    let refBad = ''; if (AS) { try { await asbRefPut(name, from, '', AS.ref); drawRef(false).catch(() => {}); } catch (e) { refBad = ' The As-Plan\'s reference could not be made: load its KMZ by hand.'; LOG.warn('asb.ref.fail', errInfo(e)); } } // ((beta 7.62, L6) its reference from the As-Plan (a KMZ chosen here replaces it below)
     const patAb = k === 'PAT' ? npSame().filter((n) => n !== name && window.GeProjFold.taskKind(pmeta(n)) === 'As-built' && points.some((p) => p.project === n)).sort((a, b) => atAge(b).localeCompare(atAge(a)))[0] || '' : ''; // ((beta 7.66, B9, MarkT 19 Dec) a PAT of a project with an As-Built: that As-Built its reference (view only)
     if (patAb && !f) refBad = await patRefPut(name, patAb);
     npFile = null; npSite = null; await closeAll();
@@ -25560,7 +25665,7 @@
     if (AS) await asbPut(name, AS);
     S.project = name; persist(); renderPoles(); if (!acc) queueProgress(name, ['surveyStart']);
     let refBad = '';
-    if (AS) { try { await asbRefPut(name, from); drawRef(false).catch(() => {}); } catch (e) { refBad = ' The As-Plan\'s reference could not be made: load its KMZ by hand.'; LOG.warn('asb.ref.fail', errInfo(e)); } }
+    if (AS) { try { await asbRefPut(name, from, '', AS.ref); drawRef(false).catch(() => {}); } catch (e) { refBad = ' The As-Plan\'s reference could not be made: load its KMZ by hand.'; LOG.warn('asb.ref.fail', errInfo(e)); } }
     const ab = kind === 'PAT' ? atBuiltOf(fid) : ''; if (ab) refBad = await patRefPut(name, ab);
     await closeAll(); fitProject(); pfRefresh();
     const label = `${PURPOSE_LABEL[kind]} “${projShown(name)}” added`;
@@ -30358,7 +30463,7 @@
     const foot = `EXPORTED BY ${[e.name, e.mobile, e.email, e.company].filter(Boolean).join(' - ').toUpperCase()} - G-eSAA ${VER_LABEL}`; // the line under the frame of every sheet
     let cabIds = []; try { await splBoqLoad(c.name); const N = cabNames(c.name); cabIds = (N && N.cef[c.id]) || []; } catch (x) { cabIds = []; } // ((beta 7.65, F-b) its cables as the splicing names them: [{ ae: the RUN's, ug: its UG cable's }], one per cable of the plan
     return { sketch: plan ? JSON.stringify(plan.sk) : null, photos, logos: await cefLogos(), tab: c.tab || '', at: c.at || null, /* (beta 7.69: where the editor was, back from the splicing) */
-      app: { job: job && cefJobCtx[job] ? job : '', by: u.name || '', checkedBy: ck, org: m.contractor || u.company || '', link, /* beta 7.6 / 2.45.8: Project details' Project Name (as the plan's PROJECT_TYPE) wins over the plan's own text; (beta 7.21, CEF site details) until the CEF has a project name of its own; the project's serial number is no longer given: the CEF's Serial / reference is its own */ footer: foot, ver: `${APP_NAME} ${VER_LABEL}`, mloopLen: mloopLen(), /* beta 7.2 / 2.45.3: the pole loop length (15 m unless the admin set another): the loop at a closure on a pole of the CEF plan */ focPct: allowPct(), /* 2.45.1 / beta 6.9: the span length allowance (Plan style › Cables) on its UG cable */ lock: !!pinRec, fix: site0, viewOnly: cefLockText(c.name),
+      app: { job: job && cefJobCtx[job] ? job : '', planKind: svPurpose(c.name) === 'As-built' && !isAcc(c.name) ? 'AS-BUILT' : '', /* ((beta 7.70) an As-Built's CEF pages say so (before: AS-PLAN on every one) */ by: u.name || '', checkedBy: ck, org: m.contractor || u.company || '', link, /* beta 7.6 / 2.45.8: Project details' Project Name (as the plan's PROJECT_TYPE) wins over the plan's own text; (beta 7.21, CEF site details) until the CEF has a project name of its own; the project's serial number is no longer given: the CEF's Serial / reference is its own */ footer: foot, ver: `${APP_NAME} ${VER_LABEL}`, mloopLen: mloopLen(), /* beta 7.2 / 2.45.3: the pole loop length (15 m unless the admin set another): the loop at a closure on a pole of the CEF plan */ focPct: allowPct(), /* 2.45.1 / beta 6.9: the span length allowance (Plan style › Cables) on its UG cable */ lock: !!pinRec, fix: site0, viewOnly: cefLockText(c.name),
         proj: own ? {} : (({ site, pla, serial }) => ({ name: site, pla, ser: serial }))(siteDetailsOf(c.name)), /* (beta 7.40, CEF site label) Project details' Site name, PLA ID and Serial Number, for the CEF's site label only (its cover and title block print the CEF's own details); ((stage 36, item 129) none for a site with a SITE NAME / ID of its own: they are the project's site's) */
         gps: 'geolocation' in navigator, canLogo: cefCanLogo(), logoNote: cefLogoNote(), guide: S.cefGuide !== false, sign: cefSign(), dxf: cefDxfSet(), cabIds: cabIds.map((x) => ({ ae: (x && x.ae) || '', ug: (x && x.ug) || '' })), ...(c.over || {}) } }; // (beta 4.2: sign, the names on the sheet; beta 4.3: dxf, the choices of the DXF)
   }

@@ -278,6 +278,17 @@ README "What changed", beta 7.70 / 2.45.71 (the owner's five pictures, 23 Dec). 
 - **The splicing page on a phone** opens with the panel at its peek (`--peek`), notes of one line (`notesFold`), and a label of one line. A new note there folds likewise.
 - **Tests:** `tests/regression/` `drawing-photo-opens-and-zooms`, `splice-phone-drawing-first`, `splice-arrange-lays-in-rows` (`.spec.cjs`), `nap-symbol-lines-stay-in-its-box`, `splice-detailed-in-rows` (`.test.cjs`); a made-up 10 km loop in `tests/splice-loop-fixture.cjs`.
 
+## The As-Built's plan is the As-Plan's (7.70)
+
+README "What changed", beta 7.70 / 2.45.71 (the owner, 23 Dec: "why is the asplan and asbuilt differ?"). Keep these:
+
+- **An As-Built just started draws what its As-Plan draws**, to the last item: `asbDrw` makes the As-Plan's Drawing pack (`drwPack`) on the new record ids and `asbDrwPut` puts it in (`drwTake`), the places kept and the roads too. A new project field of the Drawing goes in `drwPack` as always, and then comes along. `ASB_OWN` lists what stays the As-Built's own (its details, its date, its picks of a KMZ, which `asbRefMake` carries).
+- **What an As-Plan's plan adds by itself** (loops, groundings: rules that run on an As-Plan only) is written on the As-Built's records as answers (`asbAuto`, `asbAns`; a loop on some of the cables: the record's `loopF`). A new automatic rule for As-Plans needs its answer there. `fromPlan.gnd`: an As-Built whose plan grounds only the marked poles.
+- **The new ids keep the As-Plan's id order** (`asbBuild`): a pair of poles is kept as "a|b" in that order.
+- **An As-Built made before 7.70** is never changed by itself (`asbOld`, `asbAskDrw` once, `asbTakeDrw`: one Undo step, `whole`). It keeps the answers it already has.
+- **The CEF pages** say what the project is (`planKind`): AS-PLAN or AS-BUILT.
+- **Test:** `tests/regression/asbuilt-plan-same-as-asplan.spec.cjs`.
+
 ## Work in progress
 
 - Splicing details (single line diagram and detailed, Access OSP and Broadband): in the beta app as the Ask & Draw page (`vendor/splice/splice.html`, opened from the Drawing). `vendor/splice/README.md` holds what was learned from the owner's reference drawings and the plan.

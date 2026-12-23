@@ -174,6 +174,7 @@ All test data is made up (Juan Dela Cruz, Pedro Santos, Maria Garcia, Ana Reyes,
 | `regression/splice-detailed-in-rows.test.cjs` | Beta 7.70: the detailed splicing of long loops in rows: its number of sheets, words, no box across two sheets; the drawings made before are as they were; about a minute |
 | `regression/splice-arrange-lays-in-rows.spec.cjs` | Browser test (beta 7.70): a new splicing opens in rows, an older one folds at Arrange, Undo puts it back, kept when opened again; the label, the A3 sheets and the One PDF say the same number |
 | `regression/splice-phone-drawing-first.spec.cjs` | Browser test (beta 7.70, a phone): the splicing page opens with the panel low, notes of one line and a short label |
+| `regression/asbuilt-plan-same-as-asplan.spec.cjs` | Browser test (beta 7.70): an As-Built just started from an As-Plan draws the same plan, item by item, with the same BOQ and pole numbers, the picked items of a client's KMZ too; one made before 7.70 is asked once and changed only by Take it, its own answers kept, one Undo puts it back; its CEF pages say AS-BUILT |
 
 `python3 tests/run_all.py --list` lists every file and what it needs. `--only t229b` runs the files whose name has that part.
 

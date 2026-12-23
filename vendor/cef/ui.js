@@ -68,7 +68,7 @@ function signSave() { try { if (HOST && HOST.setSign) HOST.setSign(Object.assign
    needed including the Project name w/ initial value from the project details." The sheets print the CEF's own site details: its Project
    name (linkOf: the project's, APP.link, until one is typed in Site details, site.own.link), its site name and ID, and its Serial / reference
    (site.serial, typed in Site details: blank unless typed). The project's serial number is no longer given to the editor nor printed. */
-function appSketch(S0) { const X = Object.assign({}, S0), g = signOf(); X.site = Object.assign({}, S0.site, { by: g.by, chk: g.chk, apr: g.apr, org: APP.org || S0.site.org || '', link: linkOf(S0.site), serial: String(S0.site.serial == null ? '' : S0.site.serial).trim() }); return X; }
+function appSketch(S0) { const X = Object.assign({}, S0), g = signOf(); X.site = Object.assign({}, S0.site, { by: g.by, chk: g.chk, apr: g.apr, org: APP.org || S0.site.org || '', link: linkOf(S0.site), serial: String(S0.site.serial == null ? '' : S0.site.serial).trim(), ...(APP.planKind ? { planKind: APP.planKind } : {}) }); return X; }
 /* the sheets of the engine, with the app's own line under the frame instead of the demo's, and CHECKED BY filled in */
 function appSheets(X, opt, sd) {      /* (beta 7.15, CEF template) sd: the project's CEF template read (CefTpl.seed): the sheets laid out for its drawing area */
   const sh = sd ? tplSheets(X, sd, opt) : buildSheets(X, opt), foot = footLine();

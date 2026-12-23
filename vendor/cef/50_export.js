@@ -68,7 +68,7 @@ const SH = { W: 420, H: 297, M: 8, TB: 141, SW: 92, GAP: 4 };
 const FR = { x0: SH.M, x1: SH.W - SH.M - SH.SW - SH.GAP, y0: SH.M, y1: SH.H - SH.M, sx0: SH.W - SH.M - SH.SW, sx1: SH.W - SH.M };
 const PAN = { x: FR.sx0 + 2, w: SH.SW - 4, y1: FR.y1 - 2.5, y0: FR.y0 + SH.TB + 2 };       /* the room above the title block */
 const AREA = { x0: FR.x0 + 3, x1: FR.x1 - 3, y0: FR.y0 + 3, y1: FR.y1 - 3, tz: 19 };         /* the drawing area. tz: the height the view title takes at its foot */
-const PLAN_KIND = 'AS-PLAN';
+const PLAN_KIND = 'AS-PLAN', planKind = si => (si && si.planKind ? String(si.planKind) : PLAN_KIND);      /* (beta 7.70) an As-Built's pages: AS-BUILT (the app says it: APP.planKind, appSketch) */
 /* Logos on the cover and in the title block, as on the hand-made plans: the vendor's own and the client's. The sheets only know the size of each picture and where it goes;
    the picture itself is kept by whoever shows or exports the sheets, under the ids logo_vendor and logo_client. No logo is drawn by this code: in the app the client's is a file of the app, and each vendor sets its own. */
 let LOGOS = {};
@@ -163,7 +163,7 @@ const FRAME_CAP = { DWG_NO: 'DWG. No.', SHEET_NO: 'SHEET No.', DATE: 'DATE', ISS
 const FRAME_FOOT = 'G-eSAA CEF-PLAN DEMO - GENERIC FRAME, NOT THE OFFICIAL TEMPLATE';
 function frameVals(S, o, cover) {
   const si = S.site, up = v => String(v || '').trim().toUpperCase(); o = o || {};
-  return { SHEET_NO: o.n + ' OF ' + o.N, DATE: isoDate(), SCALE: o.scale, LINK: up(si.link), SITE: [up(si.id), up(si.name)].filter(Boolean).join(cover ? ' - ' : ' '), SERIAL: up(si.serial), SHEET_TITLE: up(o.sheet), PLAN_KIND: PLAN_KIND,
+  return { SHEET_NO: o.n + ' OF ' + o.N, DATE: isoDate(), SCALE: o.scale, LINK: up(si.link), SITE: [up(si.id), up(si.name)].filter(Boolean).join(cover ? ' - ' : ' '), SERIAL: up(si.serial), SHEET_TITLE: up(o.sheet), PLAN_KIND: planKind(si),
     COORDINATES: coordText(S), PREPARED_BY: up(si.by), CHECKED_BY: up(si.chk), APPROVED_BY: up(si.apr), COMPANY_NAME: up(si.org), EXPORTED_BY: FRAME_FOOT };
 }
 function sheetFrame(S, G, o) {
@@ -1010,7 +1010,7 @@ const TPL_ALIAS = { DRAWN_BY: 'PREPARED_BY', DESIGNED_BY: 'PREPARED_BY', REV: 'I
 function cefFields(S, tb, o) {
   o = o || {}; tb = tb || {}; const si = S.site, up = v => String(v == null ? '' : v).trim().toUpperCase(), V = o.vals || {};
   const F = { DWG_NO: '', SHEET_NO: tb.n ? tb.n + ' OF ' + tb.N : '', DATE: isoDate(), ISSUE_NO: '', SCALE: up(tb.scale), LINK: up(si.link), SITE_ID: up(si.id), SITE_NAME: up(si.name), SERIAL: up(si.serial), SHEET_TITLE: up(tb.sheet),
-    PLAN_KIND: PLAN_KIND, COORDINATES: coordText(S), PREPARED_BY: up(si.by), CHECKED_BY: up(si.chk), APPROVED_BY: up(si.apr), COMPANY_NAME: up(si.org), PROJECT_TYPE: up(si.link), LOCATION: [up(si.name), up(si.id)].filter(Boolean).join('_'), EXPORTED_BY: String(o.foot || '') };
+    PLAN_KIND: planKind(si), COORDINATES: coordText(S), PREPARED_BY: up(si.by), CHECKED_BY: up(si.chk), APPROVED_BY: up(si.apr), COMPANY_NAME: up(si.org), PROJECT_TYPE: up(si.link), LOCATION: [up(si.name), up(si.id)].filter(Boolean).join('_'), EXPORTED_BY: String(o.foot || '') };
   return k => { const a = TPL_ALIAS[k] || k; let v = F[a]; if ((v == null || v === '') && (V[k] != null || V[a] != null)) v = String(V[k] != null ? V[k] : V[a]); return v == null ? '' : String(v); };
 }
 /* The CEF template read (seed) and the DXF made on it (write). The DXF records are read and written with the plan builder's (dxftpl.js: T, its

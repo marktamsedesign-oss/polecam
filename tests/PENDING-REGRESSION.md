@@ -4,13 +4,17 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
-## Beta 7.70 / 2.45.71 (on beta 7.69 / 2.45.70; main is 2.45.69): the owner's five pictures
+## Beta 7.70 / 2.45.71 (on beta 7.69 / 2.45.70; main is 2.45.69): the owner's five pictures, the As-Built's plan
 
 The owner (23 Dec), five pictures (kept out of the repository) of the Drawing and the splicing details: photos opened from the Drawing and zoomed, the long
 lines of a NAP's symbol, the detailed splicing on too many sheets, the splicing page on a phone; "push to beta and let me check if all passed". The owner's
 answers: "Fold when I press Arrange", "Drawing first". Each in the README's "What changed" (beta 7.70 / 2.45.71) and in CLAUDE.md ("Photos on the Drawing,
 and the splicing's sheets (7.70)"). New in `tests/regression/` (under `# Beta 7.70 / 2.45.71` in `REQUIRED.txt`): five files, named in CLAUDE.md. Changed on
 purpose (named in the README): `splice-page`, `splice-edit`.
+
+Then, for the same push (two PDFs, kept out of the repository): "why is the asplan and asbuilt differ? the asbuilt is started from the asplan. fix it and
+push to beta at the same time". In the README ("The As-Built draws the same plan as its As-Plan") and in CLAUDE.md ("The As-Built's plan is the As-Plan's
+(7.70)"). New: `asbuilt-plan-same-as-asplan.spec.cjs`.
 
 ## Beta 7.69 / 2.45.70 (on beta 7.68 / 2.45.69; main is 2.45.69): the navigation list
 
