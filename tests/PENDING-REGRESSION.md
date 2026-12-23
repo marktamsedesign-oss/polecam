@@ -12,7 +12,9 @@ plans, the records and the way back (7.69)"). New in `tests/regression/` (under 
 Changed on purpose (each named in the README): `asbuilt-projects-lists-cef-plans`, `pane-open-in-drawing`, `splice-page`, `asbuilt-starts-from-asplan`,
 `roads-again`, `drawing-labels`, `newproj-territory-first`, `ui-newproj-errors`.
 
-The whole suite on this release: its result is written here before the push to beta.
+The whole suite on this release (23 Dec, before the push to beta): 336 files, 298 passed (3857 of 3857 checks), none failed, 38 skipped (they need an older build or the
+private inputs, which never go into the repository; `t24333e` skipped two of its parts for the same reason). It was run once on fix 1 alone and once on the finished
+release, not after each fix; each fix ran its own tests and those of the screens it touches.
 
 ## Beta 7.68 / 2.45.69 (on beta 7.67 / 2.45.68; main stays 2.45.66): edit project details, the As-Plan's old route, plain pane rows, the device's word
 
