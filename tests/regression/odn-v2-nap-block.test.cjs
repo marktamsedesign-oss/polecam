@@ -15,16 +15,19 @@ const { job } = JSON.parse(JSON.stringify(require('../fixtures/odn-guard-inputs.
 function plan(boxes, odn) {
   const J = JSON.parse(JSON.stringify(job)); J.date = new Date('2026-11-20T08:00:00Z'); const poles = J.pts.filter((p) => p.el === 'Pole');
   J.pts.forEach((p) => { Object.assign(p, { nap: false, napId: '', napType: '', nap2: false, nap2Id: '', nap2Type: '', closure: false, closureId: '' }); }); boxes.forEach((b, i) => Object.assign(poles[i + 1], b)); if (odn) J.odn = odn;
-  const L = P.T.build(SEED, J).text.split(/\r?\n/), out = { ins: [], tx: [] }; let sec = '', e = null; const end = () => { if (!e || sec !== 'ENTITIES') return; const g = (c) => (e.find((q) => q[0] === c) || [])[1];
+  const text = P.T.build(SEED, J).text, L = text.split(/\r?\n/), out = { ins: [], tx: [], text }; let sec = '', e = null; const end = () => { if (!e || sec !== 'ENTITIES') return; const g = (c) => (e.find((q) => q[0] === c) || [])[1];
     if (e[0][1] === 'INSERT') out.ins.push([g('2'), g('8'), g('62'), g('370'), +(g('50') || 0)]); if (/TEXT$/.test(e[0][1])) out.tx.push([g('1'), g('62'), +(g('50') || 0)]); };
   for (let i = 0; i + 1 < L.length; i += 2) { const c = L[i].trim(), v = L[i + 1]; if (c === '0') { end(); e = [[c, v.trim()]]; if (v.trim() === 'ENDSEC') sec = ''; } else { if (e && e[0][1] === 'SECTION' && c === '2') sec = v.trim(); if (e) e.push([c, v.trim()]); } } return out;
 }
+/** (every object's own number, its handle: one each, in the whole file) the numbers given twice */
+const twice = (text) => { const L = text.split(/\r?\n/), n = new Map(); let t = '', head = true; for (let i = 0; i + 1 < L.length; i += 2) { const c = L[i].trim(), v = L[i + 1].trim(); if (c === '0') { t = v; if (v === 'ENDSEC') head = false; } else if (!head && (c === '5' || c === '105') && !(c === '5' && t === 'DIMSTYLE')) n.set(v, (n.get(v) || 0) + 1); } assert.ok(n.size > 100); return [...n].filter((x) => x[1] > 1).map((x) => x[0]); };
 const naps = (r) => r.ins.filter((x) => /NAP|LCP|nap/.test(x[0])), has = (r, t) => r.tx.filter((x) => x[0] === t);
 const V2 = { ver: 2, nap: 16 }, N1 = { nap: true, napId: 'L901', napType: 'LCP 1x4', nap2: true, nap2Id: 'L901_N01', nap2Type: 'NAP 1x16' }, N2 = { nap: true, napId: 'L901_N02', napType: 'NAP 1x8' }, OLD = { nap: true, napId: 'L950_N03', napType: 'NAP 1x16', napOld: true };
 
 test('the app\'s box: one per NAP, the LCP in its N01\'s, new red and existing blue, thick', () => {
   const r = plan([N1, N2, OLD], V2), n = naps(r); assert.deepEqual(n.map((x) => [x[0], x[2], x[3]]), [['G-ESAA ODN NAP V2', '1', '50'], ['G-ESAA ODN NAP V2', '1', '50'], ['G-ESAA ODN NAP V2', '5', '50']]);
   assert.deepEqual([has(r, '1:4 + 1:16').length, has(r, '1:8').length, has(r, '1:16').length], [1, 1, 1], 'the second line'); for (const id of ['L901_N01', 'L901_N02', 'L950_N03']) assert.equal(has(r, id).length, 2, `${id}: in the box, and beside it`);
+  assert.deepEqual(twice(r.text), [], 'AutoCAD opens it: no handle given twice');
   assert.equal(has(r, 'L901').length, 0, 'no LCP of its own'); assert.ok(!r.tx.some((t) => t[0] === 'L4' || t[0] === 'NAP'));
   const inBox = has(r, 'L901_N02').find((t) => t[1] === '1'); assert.ok(Math.abs(((inBox[2] - n[1][4]) % 180 + 180) % 180) < 0.01, 'written along its box'); assert.equal(has(r, 'L950_N03').some((t) => t[1] === '5'), true, 'its words blue as its box');
 });

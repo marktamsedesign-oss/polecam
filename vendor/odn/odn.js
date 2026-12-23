@@ -33,7 +33,7 @@
   function sample(v) {
     var T = function (x, y, s, o) { o = o || {}; return '<text x="' + x + '" y="' + y + '" font-size="' + (o.h || 8) + '" fill="' + (o.c || '#1d2733') + '" text-anchor="' + (o.a || 'middle') + '" font-family="sans-serif"' + (o.b ? ' font-weight="700"' : '') + '>' + s + '</text>'; };
     var pole = function (x, y) { return '<circle cx="' + x + '" cy="' + y + '" r="2.6" fill="#fff" stroke="#1d2733" stroke-width="1.2"/>'; };
-    var dbox = function (x, y, id, l2) { return '<path d="M' + (x - 19) + ' ' + (y - 9) + 'h26a9 9 0 0 1 0 18h-26z" fill="#fff" stroke="#d62828" stroke-width="2"/>' + T(x - 4, y - 0.6, id, { h: 6.2, b: 1, c: '#d62828' }) + T(x - 4, y + 6, l2, { h: 5, c: '#d62828' }); };
+    var dbox = function (x, y, id, l2) { return '<path d="M' + (x - 23) + ' ' + (y - 9) + 'h32a9 9 0 0 1 0 18h-32z" fill="#fff" stroke="#d62828" stroke-width="2"/>' + T(x - 4, y - 0.6, id, { h: 6.2, b: 1, c: '#d62828' }) + T(x - 4, y + 6, l2, { h: 5, c: '#d62828' }); };
     var h = '<svg viewBox="0 0 320 128" role="img" aria-label="A made-up sample of ODN Version ' + v + '" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="128" fill="#fff"/><path d="M0 92h320M0 108h320" stroke="#c9d2dc" stroke-width="1"/>' + T(286, 103, 'MADE-UP ST', { h: 6, c: '#8a97a6' });
     h += '<path d="M14 74H306" stroke="' + (v === 2 ? '#d62828' : '#7b2cbf') + '" stroke-width="1.8" fill="none"/>';
     var X = [40, 116, 192, 268]; X.forEach(function (x) { h += pole(x, 74); });
