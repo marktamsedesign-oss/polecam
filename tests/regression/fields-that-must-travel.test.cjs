@@ -36,7 +36,7 @@ const PHONE_ONLY = [
   'cefSwap', // (beta 7.61, G) the sites to check after this phone took a file's CEF plans alone: this phone's user's to-do
 ];
 /* The exports' choices that are not the plan's look (what is exported, in which files, how big): each user's own. */
-const EXP_PHONE_ONLY = ['dxfCef' /* (also the CEF plans in the plan's ZIP) */, 'dxfPdf' /* (also a PDF of the sheets) */, 'planOut', 'kmzData', 'maxPx', 'quality', 'naming'];
+const EXP_PHONE_ONLY = ['dxfCef' /* (also the CEF plans in the plan's ZIP) */, 'dxfPdf' /* (also a PDF of the sheets) */, 'planOut', 'kmzData', 'kmzRoute' /* (beta 7.72: Export's tick Include the cable route, as before; the ODN KMZ reads it too) */, 'maxPx', 'quality', 'naming'];
 /* Settings of the phone (not of a project) that change what is printed, and how each is handled. */
 const PHONE_LEVEL = {
   dxfSeed: 'the plan template: goes with a whole share and is used for that project (tpl, 7.57 part 3)',
