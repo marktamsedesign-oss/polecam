@@ -494,7 +494,7 @@ small.mut{color:var(--muted);align-self:center}
 .hbtn.done{min-height:44px;min-width:44px;gap:5px;flex:none}.hbtn.done .chv{font-size:1.35em;line-height:1;margin-top:-.12em}
 @media (max-width:899px){.hbtn.done .lbl{display:inline}.hbtn.done{padding:0 9px}.hdr .ptabs button{padding:0 8px;font-size:calc(12.5px * var(--fs))}}
 @media (max-width:699px){.hdr.nav .ttl{display:none}.hdr.nav .ptabs{margin-right:auto}}
-@media (max-width:439px){.hdr.nav .stbadge{display:none}} /* (its stage is said over the drawing: "Single line · As-Plan") */
+@media (max-width:439px){.hdr.nav .stbadge{display:none}.hdr .ptabs button{position:relative}.ptabs .pdot{position:absolute;top:3px;right:2px;width:8px;height:8px;margin:0}} /* (its stage is said over the drawing: "Single line · As-Plan") */
 .stbadge{flex:none;padding:4px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.35);font:800 calc(11px * var(--fs))/1.2 var(--sans);letter-spacing:.04em;white-space:nowrap}
 .stbadge[data-stage="built"]{background:#2b8a3e;border-color:#2b8a3e;color:#fff}
 .vonly{flex:none;background:#fff4e5;color:#7a4300;padding:8px 14px;font-size:calc(13px * var(--fs));line-height:1.4;border-bottom:1px solid #f3d9b1}

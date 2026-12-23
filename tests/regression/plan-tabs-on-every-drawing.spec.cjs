@@ -69,3 +69,14 @@ test('3. a 360 px phone: the tabs and their dots are whole; at the largest text 
   }
   assert.deepEqual(errors, []); await ctx.close();
 });
+
+test('4. with the plan template on the phone (Command and Plan style beside the tabs): the words and the dots whole at 412, 390 and 360 px', async () => {
+  const P = N.proj({ splice2: N.SAVED }), { ctx, page, errors } = await N.open(env, { projects: N.set(P), dev: N.PHONE412 });
+  await N.template(page); await N.drawing(page); await N.planShown(page); await N.until(page, () => !!document.querySelector('#drwTabs [data-tab="splice"] .pdot.ok'), null, 15);
+  for (const width of [412, 390, 360]) {
+    await page.setViewportSize({ width, height: 800 }); await N.wait(page, 300); const T = await N.tabs(page), H = await page.evaluate(() => { const h = document.querySelector('#drawing>header'), B = [...h.querySelectorAll('.drwsetbtn')].filter((b) => b.offsetParent); return { over: h.scrollWidth - h.clientWidth, b: B.map((b) => [b.id, b.innerText.trim(), Math.round(b.getBoundingClientRect().right)]) }; });
+    assert.deepEqual(T.map((x) => [x.t, x.dot, x.cut, x.out]), [['Plan', '', false, false], ['CEF plan', 'ok', false, false], ['Splicing', 'ok', false, false]], `${width} px: ${JSON.stringify([T, H])}`);
+    assert.deepEqual(H.b.map((x) => x[0]), ['drawCmd', 'drawSetBtn'], 'both buttons beside them'); assert.ok(H.over <= 1 && H.b.every((x) => x[2] <= width), `${width} px: ${JSON.stringify(H)}`);
+  }
+  assert.deepEqual(errors, []); await ctx.close();
+});
