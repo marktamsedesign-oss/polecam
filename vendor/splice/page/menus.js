@@ -185,7 +185,7 @@
   }
   document.addEventListener('click', function (e) {
     if (!CM) return; var b = e.target.closest && e.target.closest('.ctxm .cmi');
-    if (!b) { if (!(e.target.closest && e.target.closest('.ctxm'))) cmClose(); return; }
+    if (!b) { if (!(e.target.closest && e.target.closest('.ctxm')) && Date.now() - CM.t > 300) cmClose(); return; } /* ((beta 7.70) not by the click of the finger that opened it, beside its corner) */
     e.stopPropagation(); e.preventDefault(); if (e.detail > 0 && !CM.down) return; /* (stage 32: the finger that opened it lifted over an item: not a choice) */ if (b.getAttribute('aria-disabled') === 'true') { window.UI.toast(b.getAttribute('title'), b.getAttribute('data-soft') ? '' : 'bad', { always: true }); return; } /* ((stage 40, item 156) said each time; plain words for what is only on this page) */
     var a = b.getAttribute('data-cm'); if (a === 'addm') { cmSub(!CM.sub); return; } cmDo(a, b.getAttribute('data-v'));
   }, true);
