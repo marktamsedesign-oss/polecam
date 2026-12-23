@@ -150,7 +150,9 @@
     return R.sort(function (a, b) { return a.port - b.port; });
   }
   /** The BOQ's counts, as SplicePipe gives them for CORE and ACCESS. */
-  function boq(B) { return { where: 'Closure / NAP', splices: B.splices.map(function (x) { return { enc: x.id, n: x.n }; }), terminations: B.legs.length ? [{ at: B.odf.rec || B.olt.id, n: B.legs.length * B.U.legFibers }] : [], patchCords: 0 }; }
+  /* (what stands only in a CEF plan has no record to name it by: its name with it) */
+  function cefNm(q, id, f) { if (/^cef/.test(String(id || ''))) { var n = f(); if (n && n !== id) q.name = n; } return q; }
+  function boq(B) { return { where: 'Closure / NAP', splices: B.splices.map(function (x) { return cefNm({ enc: x.id, n: x.n }, x.id, function () { return B.name(x.id); }); }), terminations: B.legs.length ? [cefNm({ at: B.odf.rec || B.olt.id, n: B.legs.length * B.U.legFibers }, B.odf.rec, function () { return B.odf.name; })] : [], patchCords: 0 }; }
   /** What the app asks for: { P, plan, model (Splice.build draws it), left, issues, fix, boq, ftp }. */
   function recompute(P, m, saved) { var A = (saved && saved.A) || {}, B = plan(P, m, A), F = ftpRows(B); return { P: P, A: A, plan: B, model: { kind: 'odn', plan: B, ftp: F, title: Object.assign({}, P.title || {}, (saved && saved.title) || {}) }, left: 0, issues: B.bad, fix: B.bad, boq: boq(B), ftp: F }; }
 

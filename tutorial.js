@@ -1071,5 +1071,5 @@
   }
   /* (beta 7.68) on a tablet or a computer: its own word for "this phone" in every text (index.html, GESAA_DEV) */
   if (root.GESAA_DEV && root.GESAA_DEV.kind !== 'phone') { const go = (o) => { for (const k of Object.keys(o)) { const v = o[k]; if (typeof v === 'string') { const w = root.GESAA_DEV.say(v); if (w !== v) o[k] = w; } else if (v && typeof v === 'object') go(v); } }; go(T); }
-  root.GESAA_TUTORIAL = { version: '2.45.72', topics: T, search, query, settings, help }; // beta 6.7 (UX step 2): version = app.js APP_VER (no beta part, so main needs no change)
+  root.GESAA_TUTORIAL = { version: '2.45.73', topics: T, search, query, settings, help }; // beta 6.7 (UX step 2): version = app.js APP_VER (no beta part, so main needs no change)
 })(typeof self !== 'undefined' ? self : this);

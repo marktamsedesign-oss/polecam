@@ -1298,10 +1298,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.72';
+  const APP_VER = '2.45.73';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.71'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '7.72'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = window.GESAA_CHANNEL === 'beta' || STORE === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''); // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -31390,8 +31390,8 @@
       [{ item, size, forWhat, id, n }], none with a count of 0. (Closures by size stay the records' own, as before.) */
   function splBoqRows(b, nameOf) {
     const B = splObj(b) || {}, out = [], num = (v) => Math.max(0, Math.round(+v || 0)), nm = (v) => String((nameOf && nameOf(v)) || (v == null ? '' : v));
-    (Array.isArray(B.splices) ? B.splices : []).forEach((x) => { const n = num(x && x.n); if (n) out.push({ item: 'Fiber splice', size: 'Fusion', forWhat: B.where || 'Closure / dummy NAP', id: nm(x.enc), n }); }); // ((beta 7.72) where: an ODN's are in closures and NAPs
-    (Array.isArray(B.terminations) ? B.terminations : []).forEach((x) => { const n = num(x && x.n); if (n) out.push({ item: 'Fiber termination', size: 'Port', forWhat: B.where ? 'ODF' : 'ODF / dummy NAP', id: nm(x.at), n }); });
+    (Array.isArray(B.splices) ? B.splices : []).forEach((x) => { const n = num(x && x.n); if (n) out.push({ item: 'Fiber splice', size: 'Fusion', forWhat: B.where || 'Closure / dummy NAP', id: x.name || nm(x.enc), n }); }); // ((beta 7.72) where: an ODN's are in closures and NAPs
+    (Array.isArray(B.terminations) ? B.terminations : []).forEach((x) => { const n = num(x && x.n); if (n) out.push({ item: 'Fiber termination', size: 'Port', forWhat: B.where ? 'ODF' : 'ODF / dummy NAP', id: x.name || nm(x.at), n }); });
     const pc = num(B.patchCords); if (pc) out.push({ item: 'Patch cord', size: 'ODF to ODF', forWhat: 'Bypass', id: '', n: pc });
     return out;
   }

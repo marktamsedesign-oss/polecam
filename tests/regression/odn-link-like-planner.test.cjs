@@ -20,6 +20,11 @@ test('1b: a pole at a street corner is on both streets: the cable goes over it, 
   const recs = [olt(-6, -10), ...[20, 60, 100, 140, 180].map((y, i) => rec(`p${i + 1}`, -5, y))], roads = [road([[0, -20], [0, 105], [0, 220]], 'Demo Street'), road([[-90, 105], [0, 105], [90, 105]], 'Demo Cross')], R = L.link(net(recs, roads), {});
   assert.deepEqual(R.runs.map((r) => r.path.join(' ')), ['olt p1 p2 p3 p4 p5']); assert.equal(R.n.long <= 41, true);
 });
+test('1c: round a corner by the poles of its streets, not over the lots', () => {
+  /* the NAP's street leaves the first one at x = 100; the straight way from p2 to it is over the lot, p3 stands at the corner */
+  const recs = [olt(-10, 6), rec('p1', 0, -5), rec('p2', 43, -5), rec('p3', 88, -5), rec('q1', 95, 57), rec('q2', 95, 97, NAP)], roads = [road([[-20, 0], [100, 0], [180, 0]], 'Demo Street'), road([[100, 0], [100, 60], [100, 160]], 'Demo Side')], R = L.link(net(recs, roads), {});
+  const F = R.runs.flatMap((r) => r.path); assert.ok(F.includes('p3') && F.includes('q1'), F.join(' ')); assert.equal(R.away.length, 0);
+});
 test('2: a road is crossed only where needed, by the shortest crossing', () => {
   /* poles on the south side of a wide road; one NAP on the north side, across from p3 (18 m), p2 and p4 farther */
   const recs = [olt(-10, -9)].concat([1, 2, 3, 4, 5].map((i) => rec(`p${i}`, i * 40 - 20, -9)), [rec('n3', 102, 9, NAP), rec('p6', 220, -9, NAP)]), R = L.link(net(recs, [road([[-20, 0], [120, 0], [260, 0]], 'Demo Highway', 'primary')]), {});

@@ -25,4 +25,8 @@ test('a cluster that has some NAPs by hand is left as it is, and said; the missi
   const I = W.nap(W.town({ nx: 1, ny: 3 }), ['s1_2', 's1_6']); I.areas = [cluster('c1', 'cluster1 - 60L', [100, 30, 200, 490])]; const D = L.design(I, {}); assert.equal(D.n.naps, 0); assert.equal(D.more, 2); assert.ok(D.notes.some((t) => /has 2 of the 4 NAPs its 60 lines need/.test(t))); assert.equal(D.T.lcps.length >= 1, true);
   const E = L.design(I, { clusters: 'all' }); assert.equal(E.n.naps, 2); assert.equal(naps(inside(E, I.areas[0])), 4); assert.ok(W.pole({ records: E.P.records }, 's1_2').nap && W.pole({ records: E.P.records }, 's1_6').nap);
 });
+test('a pole alone up a short side road is left out while the poles of the street are enough; used when they are not', () => {
+  const make = (n) => { const I = W.town({ nx: 1, ny: 2 }); I.records.push(W.rec('up', 215, 125)); I.roads.push(W.road([[160, 120], [180, 120], [235, 120]], 'Demo Alley')); I.areas = [cluster('c1', `cluster1 - ${n}L`, [140, 30, 230, 340])]; return I; };
+  const few = L.design(make(80), {}), all = L.design(make(128), {}), has = (D) => !!D.P.records.find((r) => r.id === 'up').nap; assert.equal(few.n.naps, 5); assert.equal(has(few), false); assert.equal(all.n.naps, 8); assert.equal(has(all), true); assert.ok(few.n.m < all.n.m); assert.deepEqual(few.away, []);
+});
 test('no NAP and no cluster: it says what to do, and proposes nothing', () => { const D = L.design(W.town({}), {}); assert.match(D.why, /No NAPs yet/); assert.deepEqual(D.runs, []); });
