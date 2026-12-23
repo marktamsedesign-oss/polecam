@@ -7811,6 +7811,20 @@
   }
   $('mapToolsBtn').addEventListener('click', () => mapToolsSet(S.mapTools === 'shut'));
   mapToolsSync();
+  /* (beta 7.69, navigation 4) The Drawing's round tools on a phone or a tablet: Edit route, Fit and Map always show; #drawToolsBtn, the last of the
+     column, folds Labels, Street View, Information, Regenerate and Get the roads (.tfold; index.html), as #mapToolsBtn does on the map. They start
+     closed; the device remembers (S.drawTools). Edit route and a computer show their own column whatever the setting. */
+  function drawToolsSync() {
+    const on = S.drawTools === 'open', b = $('drawToolsBtn'), l = on ? 'Hide more drawing tools' : 'Show more drawing tools';
+    $('drwtools').classList.toggle('shut', !on); b.setAttribute('aria-expanded', String(on)); b.setAttribute('aria-label', l); b.title = on ? l : 'More drawing tools';
+    b.querySelector('use').setAttribute('href', on ? '#i-chev' : '#i-tools');
+  }
+  function drawToolsSet(on) {
+    if ((S.drawTools === 'open') === on) return; S.drawTools = on ? 'open' : 'shut'; persist(); drawToolsSync();
+    if (on) { const T = $('drwtools'); T.classList.remove('rise'); void T.offsetWidth; T.classList.add('rise'); setTimeout(() => T.classList.remove('rise'), 400); }
+  }
+  $('drawToolsBtn').addEventListener('click', () => drawToolsSet(S.drawTools !== 'open'));
+  drawToolsSync();
   $('refBtn').addEventListener('click', () => {
     if (!refInfo() && !$('refMenu').hidden) { refMenuOpen(false); return; }
     if (!refInfo() && !viewHide().pins && !viewHide().route) { $('refInput').value = ''; $('refInput').click(); return; } // nothing loaded: load one
@@ -15763,7 +15777,8 @@
     const b = ev.target.closest('button[data-tab]'); const name = S.project; if (!b || !planTabsOn(name)) return;
     const t = b.dataset.tab; if (t === 'plan') return;
     LOG.info('pfold.draw.tab', { tab: t });
-    if (t === 'cef') guard(() => (cefHooks.isCef && cefHooks.isCef(name) ? cefOpen(name) : pfCefTab(name)), 'CEF plan not opened'); else guard(() => spliceOpen(name), 'Splicing not opened');
+    if (t === 'cef' && !$('drawCefMenu').hidden) { drawCefMenu(false); return; } // (again: the list closes)
+    if (t === 'cef') guard(() => (cefHooks.isCef && cefHooks.isCef(name) ? cefOpen(name) : pfCefTab(name)), 'CEF plan not opened'); else { drawCefMenu(false); $('drawMapMenu').hidden = true; guard(() => spliceOpen(name), 'Splicing not opened'); }
   });
   try { new MutationObserver(pfTabs).observe($('drawing'), { attributes: true, attributeFilter: ['hidden'] }); } catch (e) { /* (the tabs then follow the next drawing: splDrawSync) */ }
   /** The next task offered in a task's menu (B7, B9): none until then. */
@@ -22424,6 +22439,7 @@
       }
       if (el.closest('#coMoreBox') && $('coMoreBox').hidden && !$('settings').hidden) coMoreSet(true); // (beta 7.59) Settings › Your company › More
       if (el.closest('#mapbtns') && el.id !== 'mapToolsBtn' && $('mapbtns').classList.contains('shut') && !deskOn()) mapToolsSet(true); // ((beta 7.64) a step on the map buttons: the folded tools open first, on a phone)
+      if (el.closest('#drwtools') && el.classList.contains('tfold') && S.drawTools !== 'open' && !deskOn() && !$('drawing').hidden) drawToolsSet(true); // ((beta 7.69) the Drawing's too)
       if (cur && tour.unfolded !== tour.i && tutUnfold(el)) tour.unfolded = tour.i; // beta 6.7: once per step (the user may fold it again)
       if (!el.getClientRects().length || el.closest('[hidden]')) continue;
       if (onTop(el)) return el;
@@ -30542,7 +30558,7 @@
   // (the plan opens over the Drawing: Done, or the phone's Back, comes back to the Drawing, where the site now says Open its CEF plan)
   const drawCefGo = (pin) => guard(async () => { drawCefMenu(false); await cefOpen(drawCefName(), { pin }); }, 'CEF plan not opened');
   function drawCefMenu(on) {
-    const m = $('drawCefMenu'), box = $('drawCefList'); m.hidden = !on; $('drawCef').setAttribute('aria-expanded', String(!!on)); if (!on) return;
+    const m = $('drawCefMenu'), box = $('drawCefList'); m.hidden = !on; $('drwTabs').querySelector('[data-tab="cef"]').setAttribute('aria-expanded', String(!!on)); if (!on) return;
     $('drawMapMenu').hidden = true; $('drawMap').setAttribute('aria-expanded', 'false'); box.textContent = '';
     const R = drawCefSites();
     if (!R.length) { const p = document.createElement('p'); p.textContent = 'No tower site in this project yet. Add a point with the element Site on the map; its CEF plan is made from here, or from its record.'; box.appendChild(p); return; }
@@ -30562,13 +30578,12 @@
     info.textContent = `${own ? `${own} on ${it.p.poleId || elemOf(it.p)}` : it.p.poleId || elemOf(it.p)} · ${svDesc(it.p)} · E ${it.xy[0].toFixed(1)} N ${it.xy[1].toFixed(1)}`; info.hidden = false; $('drawHint').hidden = true; drawCefSync(); if (splHooks.drawSync) splHooks.drawSync(); drawDrawing();
   }
   function drawCefSync() {
-    const btn = $('drawCef'); if (!btn) return; const on = drawCefOn(); btn.hidden = !on; const old = $('drawCefGo'); if (old) old.remove(); if (!on) { $('drawCefMenu').hidden = true; return; }
+    const on = drawCefOn(), old = $('drawCefGo'); if (old) old.remove(); if (!on) { $('drawCefMenu').hidden = true; return; }
     const row = drw.sel != null ? drawCefSites().find((x) => String(x.p.id) === String(drw.sel)) : null, info = $('drawInfo'); if (!row || info.hidden) return;
     const b = document.createElement('button'); b.type = 'button'; b.id = 'drawCefGo'; b.className = 'btn small primary'; b.textContent = row.plan ? 'Open its CEF plan' : 'Add its CEF plan'; b.dataset.pin = String(row.p.id);
     b.addEventListener('click', () => drawCefGo(row.p.id)); info.appendChild(b);
   }
   cefHooks.drawSync = () => { try { drawCefSync(); } catch (e) { /* the drawing works without it */ } };
-  $('drawCef').addEventListener('click', () => drawCefMenu($('drawCefMenu').hidden));
   $('drawCanvas').addEventListener('pointerdown', () => { if (!$('drawCefMenu').hidden) drawCefMenu(false); });
   $('drawMap').addEventListener('click', () => { if (!$('drawCefMenu').hidden) drawCefMenu(false); });
   try { cefHooks.main(); } catch (e) { /* at start */ }
@@ -31619,7 +31634,7 @@
     return (el === 'Site' && p.siteKind !== 'OLT') || el === 'ODF' || el === 'Closure' || (el === 'NAP' && dn(b.napType)) || (['Pole', 'Handhole', 'Manhole', 'Service box'].includes(el) && !!(p.closure || p.closureId))
       || (el === 'Pole' && (((p.nap || p.napId) && dn(b.napType)) || ((p.nap2 || p.nap2Id) && dn(b.nap2Type)))); };
   function splDrawSync() {
-    pfTabs(); const btn = $('drawSpl'); if (!btn) return; const on = splDrawOn(); btn.hidden = !on; const old = $('drawSplGo'); if (old) old.remove();
+    pfTabs(); const on = splDrawOn(), old = $('drawSplGo'); if (old) old.remove();
     if (on) splDots();
     if (!on || drw.sel == null || $('drawInfo').hidden) return;
     const it = drw.items.find((x) => String(x.p.id) === String(drw.sel)); if (!it || !splPin(it)) return;
@@ -31663,19 +31678,15 @@
       spl: !M.cab ? { st: '', say: '' } : M.spl ? { st: 'miss', say: 'not made yet' } : r ? splSay(r) : { st: '', say: '', wait: true } };
   }
   const splSay = (r) => (r.st === 'ok' ? { st: 'ok', say: 'made' } : { st: 'miss', say: `not finished: ${splTodo(r)}` });
-  /** The dots on the Drawing's CEF plan and Splicing details buttons and tabs: green made, amber still to make (or to finish); said in their names. */
+  /** The dots on the Drawing's CEF plan and Splicing tabs: green made, amber still to make (or to finish); said in their names. */
   function splDots() {
     if (!drw || !drw.project) return; const name = drw.project, P = planState(name), tab = (t) => $('drwTabs').querySelector(`[data-tab="${t}"]`);
     const set = (L, x) => L.forEach(([b, base]) => { if (!b) return; const d = b.querySelector('.pdot'); if (d) d.className = `pdot${x.st ? ` ${x.st}` : ''}`; const t = `${base}${x.say ? `: ${x.say}` : ''}`; b.setAttribute('aria-label', t); b.title = t; });
-    set([[$('drawCef'), 'CEF plans of the tower sites'], [tab('cef'), 'CEF plan']], P.cef);
-    const spl = [[$('drawSpl'), 'Splicing details'], [tab('splice'), 'Splicing']], tok = ++splDotTok; if (!P.spl.wait) { set(spl, P.spl); return; }
+    set([[tab('cef'), 'CEF plan']], P.cef);
+    const spl = [[tab('splice'), 'Splicing']], tok = ++splDotTok; if (!P.spl.wait) { set(spl, P.spl); return; }
     splReady(name).then((r) => { if (tok !== splDotTok || !drw || drw.project !== name) return; set(spl, splSay(r)); },
       (e) => { LOG.warn('splice.state', errInfo(e)); });
   }
-  $('drawSpl').addEventListener('click', () => {
-    if ($('drawCefMenu') && !$('drawCefMenu').hidden) drawCefMenu(false); $('drawMapMenu').hidden = true;
-    guard(() => spliceOpen(drw ? drw.project : S.project), 'Splicing details not opened');
-  });
 
   /* The reminder: the Drawing of a project with a route that has no CEF plan (As-Plan: a new tower site without one) or no splicing
      details yet. Once per project each time the app is opened (Later: until the next time); Export the plan says it again, softly. */
@@ -31696,7 +31707,7 @@
     const at = M.cef.length === 1 ? recName(M.cef[0]) || 'the tower site' : `each of the ${M.cef.length} new tower sites`;
     LOG.info('splice.remind', { cef: M.cef.length, spl: !!M.spl });
     const v = await ask(both ? 'Two plans to make' : M.cef.length ? 'CEF plan to make' : 'Splicing details to make',
-      `Please create ${what} for this project.${M.cef.length ? ` The CEF plan shows how the cable enters ${at}.` : ''}${M.spl ? ' The splicing details show every fiber, splice and port on the cables.' : ''}\n\n${both ? 'Both buttons are' : 'Its button is'} also on the Drawing (amber dot: still to make).`,
+      `Please create ${what} for this project.${M.cef.length ? ` The CEF plan shows how the cable enters ${at}.` : ''}${M.spl ? ' The splicing details show every fiber, splice and port on the cables.' : ''}\n\n${both ? 'Both are also tabs' : 'It is also a tab'} at the top of the Drawing (amber dot: still to make).`,
       [...(M.cef.length ? [{ label: 'Make the CEF plan', caption: 'CEF plan', value: 'cef', primary: true, tile: true, icon: 'i-cef' }] : []), ...(M.spl ? [{ label: 'Make the splicing details', caption: 'Splicing details', value: 'spl', primary: !M.cef.length, tile: true, icon: 'i-splice' }] : []), { label: 'Later', value: '', x: true }]);
     if (v === 'cef') { if (M.cef.length === 1 || !stack.includes('drawing')) await cefOpen(name, { pin: M.cef[0].id }); else drawCefMenu(true); }
     else if (v === 'spl') await spliceOpen(name);

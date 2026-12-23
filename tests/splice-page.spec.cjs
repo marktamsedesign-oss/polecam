@@ -76,10 +76,10 @@ async function ready(page) {
   await fr.waitForFunction(() => window.AskPage && window.AskPage.state && window.AskPage.state.A && window.AskPage.state.model, null, { timeout: 30000 });
   await wait(page, 400); return fr;
 }
-/** The Drawing open (its Splicing details button shown), the reminder (the splicing details to make) answered Later. */
+/** The Drawing open (its Splicing tab shown; until Beta 7.69 / 2.45.70 a round button, #drawSpl), the reminder (the splicing details to make) answered Later. */
 async function drawing(page) {
   await page.evaluate(() => document.getElementById('drawBtn').click());
-  await until(() => page.evaluate(() => { const b = document.getElementById('drawSpl'); return !!b && !b.hidden && !!b.offsetParent; }), 'the Drawing\'s Splicing details button', 60000);
+  await until(() => page.evaluate(() => { const b = document.querySelector('#drwTabs [data-tab="splice"]'); return !!b && !b.hidden && !!b.offsetParent; }), 'the Drawing\'s Splicing tab', 60000);
   await wait(page, 700);
   if (await page.evaluate(() => !document.getElementById('askBox').hidden)) { await page.evaluate(() => { const x = document.querySelector('#askBox .askx') || [...document.querySelectorAll('#askBox button')].pop(); x.click(); }); await wait(page, 300); }
 }
@@ -94,7 +94,7 @@ const J = (j) => [j.a.k, j.a.f, j.b.k, j.b.f].join(' ');
 test('from the Drawing: the questions, one splice, Done; opened again the work is there; the Drawing\'s dot counts as the page; Export › PDF through the app', async () => {
   const { ctx, page, errors } = await open();
   await drawing(page);
-  await page.click('#drawSpl');
+  await page.click('#drwTabs [data-tab="splice"]');
   let fr = await ready(page);
   const head = await fr.evaluate(() => ({ name: document.getElementById('projName').textContent, stage: document.getElementById('stageBadge').textContent, vonly: document.getElementById('viewOnly').hidden, nohost: document.getElementById('nohost').hidden, sheet: document.querySelectorAll('#sv rect').length }));
   assert.deepEqual(head, { name: F.NAME, stage: 'AS-PLAN', vonly: true, nohost: true, sheet: head.sheet }, 'the project, As-Plan, not view-only');
@@ -130,7 +130,7 @@ test('from the Drawing: the questions, one splice, Done; opened again the work i
   assert.equal(await hook(page, 'started'), true);
   const rd = await hook(page, 'ready'); assert.equal(rd.issues, counts, `the Drawing's dot: what the page counts still to answer or fix (${JSON.stringify(rd)})`);
   // opened again from the Drawing: the work is there
-  await page.click('#drawSpl'); fr = await ready(page);
+  await page.click('#drwTabs [data-tab="splice"]'); fr = await ready(page);
   s = await state(fr);
   assert.deepEqual(s.A.spl.d7tn20.joins.map(J), joins.map(J), 'the splice is there');
   assert.deepEqual([s.A.start, s.A.to, s.A.count], ['d7pp20', ['d7site01'], 2], 'the answers are there');

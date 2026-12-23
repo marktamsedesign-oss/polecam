@@ -142,3 +142,4 @@ plan-tabs-on-every-drawing.spec.cjs
 plan-tabs-in-cef-and-splicing.spec.cjs
 back-says-where-it-goes.spec.cjs
 cef-riser-closure-to-splicing-and-back.spec.cjs
+drawing-tools-fold.spec.cjs
