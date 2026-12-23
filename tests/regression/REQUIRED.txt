@@ -178,3 +178,10 @@ network-type-travels.spec.cjs
 no-double-nap-for-new-boxes.spec.cjs
 old-double-nap-keeps-drawing-and-counting.spec.cjs
 lcp-pin-always-1x4.spec.cjs
+# (ODN session 4: the network's numbers from the route)
+odn-feeder-names.test.cjs
+odn-feeder-names.spec.cjs
+odn-lcp-numbers-from-odf-fiber.test.cjs
+odn-second-cable-first-lcp.test.cjs
+odn-nap-ids.spec.cjs
+odn-checks-notes.spec.cjs

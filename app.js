@@ -2096,7 +2096,7 @@
     renderSummary(projPoints());
   }
   function renderPoles() {
-    projOpened(); if (drwRet && drwRet.project !== S.project) drwRetSync(); // v2.42.24 ((beta 7.69) another project: no ‹ Drawing back to the one before)
+    odnKick(); projOpened(); if (drwRet && drwRet.project !== S.project) drwRetSync(); // v2.42.24 ((beta 7.69) another project: no ‹ Drawing back to the one before)
     poleLayer.clearLayers(); pinMarkers.clear();
     if (routeMode && (isAcc() || routeProj !== S.project)) setRouteMode(false); // v2.42.4: + another project
     $('routeBtn').hidden = isAcc(); $('pinAddBtn').hidden = !S.project || isAcc(); // v2.36
@@ -6665,7 +6665,7 @@
       if (l1) { g.fillText(l1, x0, y0 - t * 0.62); g.fillText(l2, x0, y0 + t * 0.62); } else g.fillText(l2, x0, y0); occ.add(best.b, 'text'); kb(best.b, l2); });
     // the spans with something to label: the route spans (their fibers' lanes, else their own cable and runs) and the existing cables off the route
     const CBL = plStyle().cab, nFb = (drw.fibs || []).length, items = [];
-    const lblOfF = (f) => runLbl((cabLabelOf({ lanes: [f] }, 'a')[0] || {}).t || '', nFb > 1 ? f.n : 0);
+    const lblOfF = (f) => (isOdn() ? fibIdLbl(runLbl((cabLabelOf({ lanes: [f] }, 'a')[0] || {}).t || '', runNo(f, nFb > 1 ? f.n : 0)), f) : runLbl((cabLabelOf({ lanes: [f] }, 'a')[0] || {}).t || '', nFb > 1 ? f.n : 0));
     const add = (ia, ib, a, b, lines, len, long) => { const P0 = drwPx(a), P1 = drwPx(b), A = endAt(ia, P0, P1), B = endAt(ib, P1, P0);
       if (Math.max(A[0], B[0]) < 0 || Math.min(A[0], B[0]) > Wv || Math.max(A[1], B[1]) < 0 || Math.min(A[1], B[1]) > Hv) return; // (off the screen)
       const Ls = Math.hypot(B[0] - A[0], B[1] - A[1]); if (Ls < 1) return; /* (shorter than 24 px: no label of its own, but part of a straight run's) */
@@ -7054,7 +7054,7 @@
     return { ld66: true, num: { color: c(N.color, 2), bcolor: c(N.bcolor, 0, true), h: n(N.h, 1, 12, 3), d: n(N.d, 0, 25, 7), g: n(N.g, 0, 25, 2), leader: N.leader === true, place: N.place === 'out' ? 'out' : 'auto', rta: { on: Rt.on !== false, cats: rtaCats, off: (Array.isArray(Rt.off) ? Rt.off : []).map((x) => String(x || '').trim()).filter(Boolean).slice(0, 30), legend: ['boq', 'sheet'].includes(Rt.legend) ? Rt.legend : 'off' } }, // (beta 6.6: off: the automatic categories removed; legend: where it goes, off by default)
       id: { bold: !!I.bold, color: c(I.color, 0, true), h: n(I.h, 1, 6, 2.5) }, vic: { circle: c(V.circle, 2), circleW: n(V.circleW, 1, 30, 7), route: c(V.route, 0, true), routeW: n(V.routeW, 3, 60, 16.5), area: V.area !== false, zoom: V.zoom !== false, label: typeof V.label === 'string' ? V.label.replace(/\s+/g, ' ').slice(0, 40) : 'PROJECT AREA', lh: n(V.lh, 8, 40, 18) },
       clamp: { place: ['label', 'tag', 'callout'].includes(Cl.place) ? Cl.place : 'label', pos: ['auto', 'up', 'down', 'left', 'right'].includes(Cl.pos) ? Cl.pos : 'auto', color: c(Cl.color, 0, true), h: n(Cl.h, 1, 5, 2), box: Cl.box !== false, hw: Cl.hw !== false },
-      cab: { on: Cb.on !== false, word: Cb.word === 'b' ? 'b' : 'a', per: [1, 2, 3].includes(+Cb.per) ? +Cb.per : 3, h: +Cb.h ? n(Cb.h, 0.8, 3, 0) : 0, w: Object.fromEntries(Object.keys(PL_DEF.cab.w).map((k) => [k, !!Cw[k]])), route: Cb.route === 'straight' ? 'straight' : 'road', boxLoops: Cb.boxLoops === true },
+      cab: { on: Cb.on !== false, word: Cb.word === 'b' ? 'b' : 'a', per: [1, 2, 3].includes(+Cb.per) ? +Cb.per : 3, h: +Cb.h ? n(Cb.h, 0.8, 3, 0) : 0, w: Object.fromEntries(Object.keys(PL_DEF.cab.w).map((k) => [k, k === 'type' && ODN && isOdn() ? odnSet().type : !!Cw[k]])), /* ((beta 7.72, ODN) PROPOSED 72C AE FEEDER 1: the type word is an ODN project's own, off to start with) */ route: Cb.route === 'straight' ? 'straight' : 'road', boxLoops: Cb.boxLoops === true },
       site: { name: St.name === 'on' && !St.onKeep ? 'bottom' : ['on', 'top', 'side', 'bottom'].includes(St.name) ? St.name : 'bottom', onKeep: St.name === 'on' && !!St.onKeep, move: St.move === 'point' ? 'point' : 'auto', arrow: St.arrow !== false, acol: c(St.acol, 7, true) }, /* (beta 3.8: Auto is now On the tower) (beta 7.4 / 2.45.6: On the tower, the old default, is now Bottom, the name and lat / long under the tower, unless picked again since: onKeep) */
       jn: { name: Jn.name === 'bubble' ? 'bubble' : 'text' }, /* beta 7.4 / 2.45.6 */
       crowd: { auto: Cr.auto !== false, min: n(Cr.min, 50, 100, 75), move: n(Cr.move, 4, 30, 15), leader: Cr.leader !== false, streets: Cr.streets === 'fixed' ? 'fixed' : 'slide', marks: ['room', 'always', 'hide'].includes(Cr.marks) ? Cr.marks : 'room', icons: Cr.icons !== false }, odf: { place: ['auto', 'left', 'right', 'below'].includes(Of.place) ? Of.place : 'auto', lbl: ['id', 'size', 'conn'].includes(Of.lbl) ? Of.lbl : 'size' },
@@ -7203,7 +7203,7 @@
   $('stSiteName').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b) return; const cur = plStyle(); S.plStyle = { ...cur, site: { ...cur.site, name: b.dataset.v, onKeep: b.dataset.v === 'on' } }; persist(); renderStyle(); }); // v2.42.26 (beta 7.4 / 2.45.6: On the tower picked again: kept)
   [['stPoleIdH', 'pole', 'idH'], ['stPoleOwnH', 'pole', 'ownH'], ['stPoleLlH', 'pole', 'llH'], ['stSpanH', 'span', 'h']].forEach(([id, part, key]) => { $(id).addEventListener('input', () => setPl(part, key, +$(id).value)); $(id + 'Auto').addEventListener('click', () => setPl(part, key, 0)); }); // beta 4.3
   $('stCabH').addEventListener('input', () => setPl('cab', 'h', +$('stCabH').value)); $('stCabHAuto').addEventListener('click', () => setPl('cab', 'h', 0));
-  $('stCabW').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b) return; const w = { ...plStyle().cab.w, [b.dataset.k]: !plStyle().cab.w[b.dataset.k] }; setPl('cab', 'w', w); });
+  $('stCabW').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b) return; if (b.dataset.k === 'type' && isOdn()) { odnPut({ type: !odnSet().type }); return; } const w = { ...plStyle().cab.w, [b.dataset.k]: !plStyle().cab.w[b.dataset.k] }; if (isOdn()) w.type = ((S.plStyle || {}).cab || {}).w ? S.plStyle.cab.w.type !== false : true; setPl('cab', 'w', w); });
   /* (beta 7.11, Drawing tools) Lines to the pole: the photos', the pole details' (job.leaders) and the numbers' (the same setting as Pole numbers › Line from the number
      to its pole); Closure labels: Arrow or Bubble (job.cloStyle). The Drawing's preview made again with them at once (beside it on a computer). */
   $('stLead').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b) return; const k = b.dataset.k, P = plStyle(); if (k === 'number') setPl('num', 'leader', !P.num.leader); else setPl('lead', k, !P.lead[k]); LOG.info('plan.lead', { k, on: k === 'number' ? plStyle().num.leader : plStyle().lead[k] }); if (drw && !$('drawing').hidden) drwPhSoon(); });
@@ -8465,7 +8465,9 @@
   /** v2.42.23: a cable's label with its run (PROPOSED 12C (RUN 1)): the same number all along the cable, to follow it on the DXF/DWG and PDF. */
   const runLbl = (t, n) => [t, n && plStyle().cab.w.run ? `(RUN ${n})` : ''].filter(Boolean).join(' '); // (v2.42.26: the run as chosen in Drawing style)
   /** (beta 7.61, F) a RUN's cable ID (set on the splicing page: cableId) after its label: 48C ADSS · C-12. None: the label as it was. */
-  const fibIdLbl = (t, f) => { const id = cabNameOf(f); return id && t ? `${t} \u00b7 ${id}` : t; };
+  const fibIdLbl = (t, f) => { const id = cabNameOf(f); return id && t ? `${t}${isOdn() && !String(f.cableId || '').trim() ? ' ' : ' \u00b7 '}${id}` : t; }; // ((beta 7.72, ODN) PROPOSED 72C AE FEEDER 1; with an ID of its own: PROPOSED 72C AE · C-1234 FEEDER 1)
+  /** The run's number in its label: none on an ODN cable with its feeder's number. */
+  const runNo = (f, n) => (n && f && isOdn() && cabNameOf(f) ? 0 : n);
   /* ((beta 7.65, F-b) the owner: "As plan shows "PROPOSED 24C FIG-8 FOC AE · C-1234" and splicing shows "24C FOC AE C-1234-L1". Can we add L1
      on asplan/asbuilt same as the splicing, so that the cable lables on the plan will be "PROPOSED 24C FIG-8 FOC AE · C-1234-L1". includes the CEF
      also.") each RUN's cable as the splicing details name it, its ID and its leg (vendor/splice/pipe.js names(): an existing RUN its ID and leg as
@@ -8475,6 +8477,7 @@
      the CEF plans' cables say the same. The pipeline not loaded (splBoqLoad loads it before the Drawing and the exports): the RUN's own ID, as 7.61 */
   let cabNmMemo = { k: '', v: null };
   function cabNames(name) {
+    if (isOdn(name)) return odnNames(name); // ((beta 7.72, ODN session 4) FEEDER 1, SUB-FEEDER 2 … where CORE and ACCESS have a leg number)
     const PP = splPipe(); if (!PP || !window.Ask || !name) return null;
     const k = `${splKey(name)}|${PP.version || ''}`; if (cabNmMemo.k === k) return cabNmMemo.v;
     let r = splSaved2(name) ? splPipeRun(name) : null;
@@ -8501,7 +8504,7 @@
   function planFibs(R) {
     if (!R || !R.fib || !R.fib.list.length) return [];
     const many = R.fib.list.filter((f) => f.path.length > 1).length > 1;
-    return R.fib.list.filter((f) => f.path.length > 1).map((f) => ({ n: f.n, cab: f.cab || '', ex: !!f.ex, ...(f.ex ? { cores: exCores(f) } : {}), path: f.path.map(String), lbl: fibIdLbl(runLbl((cabLabelOf({ lanes: [f] }, 'a')[0] || {}).t || '', many ? f.n : 0), f), // ((beta 7.61, F) its cable ID after it
+    return R.fib.list.filter((f) => f.path.length > 1).map((f) => ({ n: f.n, cab: f.cab || '', ex: !!f.ex, ...(f.ex ? { cores: exCores(f) } : {}), path: f.path.map(String), lbl: fibIdLbl(runLbl((cabLabelOf({ lanes: [f] }, 'a')[0] || {}).t || '', runNo(f, many ? f.n : 0)), f), // ((beta 7.61, F) its cable ID after it
       steps: f.path.slice(1).map((b, i) => { const a = f.path[i], h = R.fib.hops.get(spanKey(a, b)); if (!h || (!h.s && !f.ex)) return { a: String(h ? h.a : a), b: String(h ? h.b : b), k: 0, n: 1, gap: true }; // (a new fiber's gap: not drawn)
         const k = Math.max(0, h.fs.indexOf(f)), z = !!h.s && !h.fs.some((x) => !x.ex); return { a: String(h.a), b: String(h.b), k: z ? k + 1 : k, n: z ? h.fs.length + 1 : h.fs.length, ...(z ? { z: true } : {}) }; }) })); // (a route span with only existing fibers: its own cable on lane 0; beta 6.8: z, the plan counts these lanes from it toward the road)
   }
@@ -9628,7 +9631,8 @@
   }
   const cloOld = (p) => (elemOf(p) === 'Closure' ? p.status === 'Existing' : (p.boq || {}).cloSt === 'Existing');
   /** The closures of the open project whose size is the app's (or not set): set to their largest cable's. Returns how many changed. */
-  async function cloSync(why) {
+  async function cloSync(why) { const n = await cloSync0(why); try { return n + await odnSync(why); } catch (e) { LOG.warn('odn.sync', errInfo(e)); return n; } } // ((beta 7.72, ODN session 4) then the network's IDs)
+  async function cloSync0(why) {
     const proj = S.project; if (!proj || pointsLost) return 0; const m = (S.meta || {})[proj] || {};
     await cloCefMigrate(proj); // ((beta 7.63, G3-1) before the approval check: only the mark changes
     if (why === 'open' && m.approval) return 0; // (an approved project is not changed on opening)
@@ -14897,7 +14901,7 @@
       recTypeP(rec, p); // ((beta 7.57, C5) a custom type's prefix kept with the pole
       if (p && p.cefClo) { if (!rec.closure) { const m0 = pmeta(rec.project); delete rec.cefClo; S.meta[rec.project] = { ...m0, cefCloOff: { ...(m0.cefCloOff || {}), [`${p.cefClo.plan}|${p.id}`]: 1 } }; persist(); } else if ((rec.closureId || '') !== (p.closureId || '')) cefCloName(rec.project, p.cefClo, rec.closureId); } // ((beta 7.61, E) a riser closure from the CEF plan: its ID there too; switched off, kept off
       if (p && p.cefClo && rec.cefClo && rec.closure && ed.boq && ed.boq.cloCef && (rec.boq || {}).clo === ed.boq.clo) rec.boq = { ...rec.boq, cloCef: true }; // ((beta 7.63, G3-1) saved with no size or New / Existing chosen: still the CEF plan's
-      cloFormMarks(p, rec); // ((beta 7.59) Automatic closures: the app's boxes as written keep their mark; one taken off: No closure on the pole
+      odnFormMarks(p, rec); cloFormMarks(p, rec); // ((beta 7.59) Automatic closures: the app's boxes as written keep their mark; one taken off: No closure on the pole
       if (xcOn) rec.xcOn = xcOn.id; else if (rec.xcOn && (ed.mapPin || ed.dragged)) delete rec.xcOn; // (stage 11, existing cable) the record remembers the existing cable it sits on (moved off it: no longer)
       if (!rec.color) delete rec.color; if (!rec.siteKind) delete rec.siteKind; if (rec.gpsAge == null) delete rec.gpsAge; if (rec.gpsRef == null) delete rec.gpsRef;
       if (ed.riserDetSet) { const o = riserOk(ed.riserDet); if (o && rec.element === 'Pole') rec.riserDet = o; else delete rec.riserDet; } // ((stage 11, riser detail) as set in the form; its record's otherwise, kept as it was)
@@ -25198,6 +25202,79 @@
   function netPut(net, name) { const n = name || S.project; if (!n || !ODN.NET_LABEL[net] || netOf(n) === net) return; S.meta = S.meta || {}; S.meta[n] = { ...pmeta(n), net, ...(net === 'odn' && !pmeta(n).odn ? { odn: { ver: 2, nap: 16 } } : {}) }; LOG.info('project.net', { net }); netAfter(); }
   function odnPut(o, name) { const n = name || S.project; if (!n) return; S.meta = S.meta || {}; S.meta[n] = { ...pmeta(n), odn: { ...(pmeta(n).odn || {}), ...o } }; LOG.info('project.odn', { k: Object.keys(o).join(',') }); netAfter(); }
   function netAfter() { cloMemo = null; persist(); renderProjects(); if ($('psCA')) { plNetRender(); renderPlanSet(); } if (typeof cloKick === 'function') cloKick('edit'); }
+  /* ---- (beta 7.72, ODN session 4) the network from the route (vendor/odn/odn.js tree: FEEDER and SUB-FEEDER, L901 …, N01 to N04, the second cable, the
+     notes). Worked out from the records and the cables, never by hand; what a person sets (an LCP's fiber or number) is in meta.odn.lcp. ---- */
+  let odnMemo = { k: '', v: null, runs: [] };
+  function odnIn(name) {
+    const recs = points.filter((p) => p.project === name && (SV_ELEMENTS.includes(elemOf(p)) || isJn(p))).map((p) => { const b = p.boq || {}; return { id: String(p.id), element: elemOf(p), poleId: elemOf(p) === 'Site' ? siteNameOf(name, p) : String(p.poleId || ''), status: p.status || '', siteKind: p.siteKind || '', closure: !!p.closure, closureId: p.closureId || '',
+      nap: !!p.nap, napId: p.napId || '', nap2: !!p.nap2, nap2Id: p.nap2Id || '', lat: +p.lat, lon: +p.lon, boq: { napType: b.napType || '', napSt: b.napSt || '', nap2Type: b.nap2Type || '', nap2St: b.nap2St || '' } }; });
+    const has = new Set(recs.map((r) => r.id)), runs = fibers(name).map((f) => ({ fid: String(fidOf(f)), n: f.n, ex: !!f.ex, size: f.ex ? exCores(f) : (CAB[f.cab] || {}).cores || 0, cid: String(f.cableId || ''), path: (f.path || []).map(String).filter((id) => has.has(id)) }));
+    return { records: recs, runs };
+  }
+  function odnTree(name) {
+    name = name || S.project; if (!isOdn(name)) return null; const o = pmeta(name).odn || {}, k = `${splKey(name)}|${JSON.stringify([o.lcp || {}, o.rules || {}])}|${fibers(name).map((f) => `${fidOf(f)}${f.cab || ''}${f.cores || ''}${f.cableId || ''}:${(f.path || []).length}`).join(',')}`;
+    if (odnMemo.k === k) return odnMemo.v; const I = odnIn(name), v = ODN.tree(I, pmeta(name)); odnMemo = { k, v, runs: I.runs }; return v;
+  }
+  /** As cabNames: { fid: each RUN's name, cef: each CEF plan's cables }: a CEF plan's UG cable is the feeder it goes on as. */
+  function odnNames(name) {
+    const T = odnTree(name), v = { fid: Object.fromEntries(Object.entries(ODN.names(T, odnMemo.runs)).filter(([, n]) => n)), cef: {} };
+    if (cefPlans(name).some((pl) => pl.pin) && splPipe() && window.Ask) { let r = null; try { r = splSaved2(name) ? splPipeRun(name) : null; if (!r) r = splPipe().recompute(window.Ask.fromApp(spliceData(name)), null, { stage: svPurpose(name) === 'As-built' ? 'built' : 'plan', app: true }); } catch (e) { r = null; }
+      ((r && r.P && r.P.runs) || []).forEach((R) => { if (!R || !R.cef) return; const m = /-(\d+)$/.exec(String(R.fid).replace(/^cefug-/, '')), i = m && String(R.fid) !== `cefug-${R.cef}` ? +m[1] - 1 : 0, ae = (R.cut && v.fid[String(R.cut.run)]) || ''; (v.cef[R.cef] = v.cef[R.cef] || [])[i] = { ae, ug: ae }; }); }
+    return v;
+  }
+  const odnMany = (n, w, p) => `${n} ${n === 1 ? w : p || `${w}s`}`;
+  function odnSay(name) { const T = odnTree(name); if (!T || !T.cables.length) return 'draw the feeder from the OLT site (Route)'; const f = T.cables.filter((c) => c.role === 'feeder').length, s = T.cables.length - f;
+    return [odnMany(f, 'feeder'), s ? odnMany(s, 'sub-feeder') : '', odnMany(T.n.lcps, 'LCP'), odnMany(T.n.naps, 'NAP'), T.notes.length ? odnMany(T.notes.length, 'note') : ''].filter(Boolean).join(', '); }
+  /* The IDs: an LCP's (L901) and a NAP's (L901_N01) written on its record where it has none, or has the one the app wrote (the record's mark: boq.napOdn, nap2Odn,
+     idOdn, as written), or, for a pin, the generic number the app gives (NAP-0001). An ID a person typed stays. An As-Built only fills the empty ones: what was
+     planned keeps its number. */
+  const ODN_ID = { 1: ['napId', 'napOdn'], 2: ['nap2Id', 'nap2Odn'], 0: ['poleId', 'idOdn'] };
+  async function odnSync(why) {
+    const proj = S.project; if (!proj || pointsLost || !isOdn(proj) || pmeta(proj).approval) return 0; const T = odnTree(proj); if (!T) return 0;
+    const want = new Map(); T.lcps.concat(T.naps).forEach((x) => want.set(x.key, x.id)); const built = svPurpose(proj) === 'As-built', out = new Map(); let n = 0;
+    for (const p0 of points.filter((x) => x.project === proj && (x.nap || elemOf(x) === 'NAP'))) for (const s of elemOf(p0) === 'NAP' ? [0] : [1, 2]) {
+      const [fld, mk] = ODN_ID[s], p = out.get(p0.id) || p0, b = p.boq || {}, cur = String(p[fld] || ''), w = want.get(`${p.id}:${s}`) || '', mine = !!cur && cur === b[mk], gen = s === 0 && /^NAP-\d{4}$/.test(cur);
+      if (s === 2 && !p.nap2) continue; if (built ? cur || !w : !(mine || !cur || gen) || cur === w || (!w && !mine)) continue; if (!w && s === 0) continue; if (tmHooks.locked && tmHooks.locked(p.id, 'edit')) continue;
+      const nb = { ...b }; if (w) nb[mk] = w; else delete nb[mk]; out.set(p.id, { ...p, [fld]: w, boq: nb });
+    }
+    for (const r of out.values()) { const rec = { ...r, updated: new Date().toISOString() }; try { await dbPut('points', rec); } catch (e) { LOG.warn('odn.sync', errInfo(e)); continue; } const i = points.findIndex((x) => x.id === rec.id); if (i >= 0) points[i] = rec; n++; }
+    const kept = T.cables.length ? ODN.keep(T) : null, m = pmeta(proj), { tree: was, ...rest } = m.odn || {}; if (JSON.stringify(was || null) !== JSON.stringify(kept)) { S.meta[proj] = { ...m, odn: { ...rest, ...(kept ? { tree: kept } : {}) } }; persist(); }
+    if (n) LOG.info('odn.sync', { n, why }); return n;
+  }
+  /** The record form saved: an ID still as the app wrote it keeps its mark (the form keeps no mark); one typed is the user's. */
+  function odnFormMarks(p, rec) { if (!p || !rec) return; const b0 = p.boq || {}; Object.values(ODN_ID).forEach(([fld, mk]) => { if (b0[mk] && b0[mk] === p[fld] && rec[fld] === p[fld]) rec.boq = { ...(rec.boq || {}), [mk]: b0[mk] }; }); }
+  /** After any change (the map drawn again), in a moment; not under a form, a question or a cable being drawn. */
+  let odnT = 0;
+  function odnKick() {
+    if (!S.project || !isOdn()) return; clearTimeout(odnT); const proj = S.project;
+    odnT = setTimeout(() => { if (S.project !== proj) return; if (ed || !$('askBox').hidden || fibAdd != null || rtDraft || rtGrab || splNow) { odnKick(); return; }
+      odnSync('change').then((n) => { if (n && S.project === proj) { renderPoles(); if (drw && !$('drawing').hidden) drwRecsShow(); } if (!$('odnNet').hidden) odnRender(); }).catch((e) => LOG.warn('odn.sync', errInfo(e))); }, 900);
+  }
+  /* The page: Projects › ODN network, Plan style › ODN network. Its notes (said, never stopping anything), then each leg with its LCPs and NAPs. */
+  function odnOpen() { if (!isOdn()) return; openSheet('odnNet'); odnRender(); odnSync('open').then((n) => { if (n) { renderPoles(); odnRender(); } }).catch((e) => LOG.warn('odn.sync', errInfo(e))); }
+  function odnRender() {
+    const T = odnTree(), box = $('odnNetB'); if (!T || !box) return; box.innerHTML = ''; const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+    const by = new Map(points.filter((p) => p.project === S.project).map((p) => [String(p.id), p])), pn = (id) => { const p = by.get(String(id)); return p ? p.poleId || (elemOf(p) === 'Site' ? siteNameOf(S.project, p) : '') || '(no ID)' : ''; }, cable = new Map(T.cables.map((c) => [c.fid, c])), nap = new Map(T.naps.map((z) => [z.key, z])), lcp = new Map(T.lcps.map((l) => [l.key, l]));
+    box.appendChild(el('p', 'hint', T.cables.length ? odnSay() : 'No feeder yet: put the OLT site (Add Pin \u203a OLT), then draw the feeder from it in Route.'));
+    if (T.notes.length) { const N = el('div', 'group odnnotes'); N.appendChild(el('h3', '', `${odnMany(T.notes.length, 'note')} to look at`)); T.notes.forEach((x) => { const r = el('div', 'odnnote'); r.appendChild(el('span', '', x.t)); if (x.rec && by.has(String(x.rec))) { const b = el('button', 'btn small', 'Show'); b.type = 'button'; b.addEventListener('click', () => guard(() => odnShow(x.rec), 'Not shown')); r.appendChild(b); } N.appendChild(r); }); N.appendChild(el('p', 'hint', 'Notes only: nothing is stopped by them.')); box.appendChild(N); }
+    const F = T.cables.filter((c) => !c.leg && !c.second); if (F.length) { const G = el('div', 'group'); G.appendChild(el('h3', '', 'Cables')); F.forEach((c) => G.appendChild(el('p', 'odnline', `${c.name} \u00b7 ${c.cores}C${c.up ? ` \u00b7 from ${(cable.get(c.up) || {}).name || ''}` : ''}`))); box.appendChild(G); }
+    T.legs.forEach((g) => { const c = cable.get(g.fid), G = el('div', 'group odnleg'); G.dataset.leg = g.no; G.appendChild(el('h3', '', `${g.name} \u00b7 ${c.cores}C`)); G.appendChild(el('p', 'hint', `Leg ${g.no} \u00b7 ODF fibers F${g.f0 + 1} to F${g.f0 + odnSet().rules.legFibers}`));
+      g.lcps.forEach((k) => { const l = lcp.get(k), R = el('div', 'odnlcp'); R.dataset.lcp = k; const h = el('div', 'odnrow'); h.appendChild(el('b', '', l.id || 'LCP (no number)')); h.appendChild(el('span', 'grow', `F${l.f} \u00b7 ODF F${l.odf} \u00b7 at ${pn(l.pole)}${l.hold === 'closure' ? ', in its closure' : ''}${l.hand ? ' \u00b7 set by hand' : ''}${l.typed && l.typed !== l.id ? ` \u00b7 its ID is typed: ${l.typed}` : ''}`));
+        const b = el('button', 'btn small', 'Change'); b.type = 'button'; b.addEventListener('click', () => guard(() => odnLcpAsk(k), 'Not changed')); h.appendChild(b); R.appendChild(h);
+        l.naps.forEach((q) => { const z = nap.get(q); R.appendChild(el('p', 'odnline nap', `${z.id || `N${String(z.n).padStart(2, '0')}`} \u00b7 1:${z.size} \u00b7 at ${pn(z.pole)}${z.fid !== g.fid ? ` \u00b7 on ${(cable.get(z.fid) || {}).name || ''}` : ''}${z.typed && z.typed !== z.id ? ` \u00b7 its ID is typed: ${z.typed}` : ''}`)); }); if (!l.naps.length) R.appendChild(el('p', 'odnline nap', 'No NAP after it yet')); G.appendChild(R); });
+      box.appendChild(G); });
+  }
+  /** An LCP's fiber and number by hand: the leg's own five, another number typed, or automatic again. One step back: Change › Automatic. */
+  async function odnLcpAsk(k) {
+    const T = odnTree(), l = T && T.lcps.find((x) => x.key === k); if (!l) return; const U = odnSet().rules, lk = cefLockText(S.project); if (lk) { toast(String(lk), 6000); return; }
+    const F = []; for (let i = 0; i < U.perLeg; i++) { const f = U.feed + i; F.push({ label: `F${f} \u00b7 L${U.no0 + (l.leg - 1) * U.perLeg + i}${f === l.f ? ' (now)' : ''}`, value: `f${f}` }); }
+    const v = await ask(`${l.id || 'This LCP'}: its fiber and number`, `Leg ${l.leg}: the number follows the fiber. A fiber skipped skips its number, and the LCPs after it follow.`, [...F, { label: 'Another number\u2026', value: 'no' }, ...(l.hand ? [{ label: 'Automatic', value: 'auto' }] : []), { label: 'Cancel', value: '' }]); if (!v) return;
+    const o = { ...((pmeta(S.project).odn || {}).lcp || {}) }; if (v === 'auto') delete o[k]; else if (v === 'no') { const t = await promptText('LCP number', `L${U.no0} to L${U.noMax}.`, 'e.g. L907'), n = parseInt(String(t || '').replace(/\D/g, ''), 10); if (!n) return; if (n < U.no0 || n > U.noMax) { toast(`An LCP number is L${U.no0} to L${U.noMax}`, 4000); return; } o[k] = { ...(o[k] || {}), no: n }; } else o[k] = { f: +v.slice(1) };
+    changedAfterApproval(S.project, 'record'); odnPut({ lcp: o }); LOG.info('odn.lcp', { how: v }); if (await odnSync('lcp')) renderPoles(); odnRender();
+  }
+  /** Show: the record on the map, the page closed. */
+  async function odnShow(id) { const p = points.find((x) => String(x.id) === String(id)); if (!p) return; await closeAll(); hlClear(); hlId = p.id; hlFrom = 'odn'; hlQ = ''; hlDraw(); map.setView([+p.lat, +p.lon], Math.max(map.getZoom(), 19), { animate: false }); mapPulse(+p.lat, +p.lon); }
+  $('odnNetGo').addEventListener('click', odnOpen);
   /** Project details: Network type, and ODN's version and NAP size. */
   function curNetRender() {
     const on = !!S.project && !isAcc(); $('netRow').hidden = !on; $('curNet').value = netOf(); $('curOdnRows').hidden = !on || !isOdn(); if (!on || !isOdn()) return; const s = odnSet();
@@ -30886,12 +30963,13 @@
       sites.forEach((p) => { const pl = L.find((x) => x.pin === p.id); rows.push({ t: pl ? `CEF plan of ${recName(p) || cefLabel(pl)} · ${saved(pl)}` : `CEF plan of ${recName(p) || 'the site'} · none yet`, b: pl ? 'Open' : 'Add', go: () => cefOpen(name, { pin: p.id }), del: pl ? pl.id : '' }); });
       L.filter((x) => !sites.some((p) => p.id === x.pin)).forEach((pl) => rows.push({ t: `CEF plan of ${cefLabel(pl)} · its site pin is not in the project`, b: 'Open', go: () => cefOpen(name, { id: pl.id }), del: pl.id }));
     }
+    if (isOdn(name)) rows.push({ t: `ODN network \u00b7 ${odnSay(name)}`, b: 'Open', go: () => odnOpen(), odn: true }); // ((beta 7.72, ODN session 4))
     { const q = splHooks.row ? splHooks.row(name) : null; if (q) rows.push(q); } // ((beta 7.69, navigation 1) the splicing details beside them, with their step's state
     box.hidden = !rows.length;
     rows.forEach((r) => {
       const d = document.createElement('div'); d.className = 'cefrow'; const s = document.createElement('span'); s.textContent = r.t;
-      const b = document.createElement('button'); b.type = 'button'; b.className = `btn small${r.primary ? ' primary' : ''}`; b.textContent = r.b; if (r.spl) { d.dataset.spl = r.spl; b.dataset.spl = 'open'; } else b.dataset.cef = 'open';
-      b.addEventListener('click', () => guard(() => r.go(), r.spl ? 'Splicing details not opened' : 'CEF plan not opened'));
+      const b = document.createElement('button'); b.type = 'button'; b.className = `btn small${r.primary ? ' primary' : ''}`; b.textContent = r.b; if (r.spl) { d.dataset.spl = r.spl; b.dataset.spl = 'open'; } else if (r.odn) b.dataset.odn = 'open'; else b.dataset.cef = 'open';
+      b.addEventListener('click', () => guard(() => r.go(), r.spl ? 'Splicing details not opened' : r.odn ? 'ODN network not opened' : 'CEF plan not opened'));
       d.append(s, b);
       if (r.del) { const x = document.createElement('button'); x.type = 'button'; x.className = 'btn small'; x.textContent = 'Delete'; x.dataset.cef = 'del'; x.addEventListener('click', () => guard(() => cefDelete(name, r.del), 'CEF plan not deleted')); d.appendChild(x); }
       box.appendChild(d);
@@ -32392,7 +32470,7 @@
   }
   function ppxRefresh() { if (!$('photoPane').hidden) { if (ppxFor === S.project && deskOn()) ppxOpen(); else ppxClose(); } }
   $('photosBtn').addEventListener('click', () => ($('photoPane').hidden ? ppxOpen() : ppxClose())); $('ppxClose').addEventListener('click', ppxClose);
-  window.__polecam = { boxKinds: { filter: (k, L) => boxNew(k, L), list: () => boqList('napType'), admin: () => renderAdmLists() }, admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ bin: { list: () => binList(), sweep: () => binSweep() }, /* ((beta 7.59, Recently deleted) tests) */ pfAuto: { back: () => pfAutoBack(), sort: () => pfAutoSort(), run: () => pfAutoRun(), info: (n) => pfAutoInfo(n), open: (id) => pfInfoOpen(id), tasks: (id) => pfTasksIn(id), draw: (n, t) => pfDraw(n, t), add: (id, pre) => !!atOpen(id, pre), links: () => ({ ...(S.phLinks || {}) }), shared: (pid) => phShared(pid, ''), del: (n) => deleteProject(n), photoUrl: async (id) => { const ph = await dbGet('photos', id).catch(() => null); if (!ph || !ph.clean) return ''; return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => res(''); fr.readAsDataURL(ph.clean); }); }, /* ((beta 7.66, B7, B8) tests: Add a task; the photos one task shows by another's */ accKmz: async () => { try { return await b64Of(await buildAccKmz(accModel(), true)); } finally { busy(false); } }, stageFile: (b64, stage, name) => importStageFile(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'shared.kmz'), stage, null, name) /* (the PAT shared as a file, opened as New project opens it) */, shareFake: (o) => (pfShareFake ? pfShareFake(o) : null) /* (B10, tests: field partners as given and each send recorded, no mailbox server; 'read': the sends so far) */, overlay: () => (otherLayer ? otherLayer.getLayers().map((l) => ({ kind: l instanceof L.CircleMarker ? 'pole' : 'span', col: l.options.color, op: l.options.opacity })) : []) /* (B11: what the ticks draw, faded) */, color: (n) => ppColor(n) }, /* ((beta 7.66, B5) tests: Put them back (the flat list of 7.64), Sort into project folders, the app's filing */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
+  window.__polecam = { odn: { tree: (n) => odnTree(n), names: () => cabNames(S.project), sync: () => odnSync('change'), open: () => odnOpen(), put: (o) => odnPut(o), say: () => odnSay(S.project) }, boxKinds: { filter: (k, L) => boxNew(k, L), list: () => boqList('napType'), admin: () => renderAdmLists() }, admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ bin: { list: () => binList(), sweep: () => binSweep() }, /* ((beta 7.59, Recently deleted) tests) */ pfAuto: { back: () => pfAutoBack(), sort: () => pfAutoSort(), run: () => pfAutoRun(), info: (n) => pfAutoInfo(n), open: (id) => pfInfoOpen(id), tasks: (id) => pfTasksIn(id), draw: (n, t) => pfDraw(n, t), add: (id, pre) => !!atOpen(id, pre), links: () => ({ ...(S.phLinks || {}) }), shared: (pid) => phShared(pid, ''), del: (n) => deleteProject(n), photoUrl: async (id) => { const ph = await dbGet('photos', id).catch(() => null); if (!ph || !ph.clean) return ''; return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => res(''); fr.readAsDataURL(ph.clean); }); }, /* ((beta 7.66, B7, B8) tests: Add a task; the photos one task shows by another's */ accKmz: async () => { try { return await b64Of(await buildAccKmz(accModel(), true)); } finally { busy(false); } }, stageFile: (b64, stage, name) => importStageFile(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'shared.kmz'), stage, null, name) /* (the PAT shared as a file, opened as New project opens it) */, shareFake: (o) => (pfShareFake ? pfShareFake(o) : null) /* (B10, tests: field partners as given and each send recorded, no mailbox server; 'read': the sends so far) */, overlay: () => (otherLayer ? otherLayer.getLayers().map((l) => ({ kind: l instanceof L.CircleMarker ? 'pole' : 'span', col: l.options.color, op: l.options.opacity })) : []) /* (B11: what the ticks draw, faded) */, color: (n) => ppColor(n) }, /* ((beta 7.66, B5) tests: Put them back (the flat list of 7.64), Sort into project folders, the app's filing */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
     /* v2.42.17 */ edTab: (k, f) => goEdTab(k, f), edTabs: () => edTabList(), edCur: () => (edTabsOn() ? edTab : ''), edMissing: () => edMissing().map((x) => `${x.req ? '!' : ''}${x.tab}:${x.k}`), edShow: (sel) => { const el = document.querySelector(sel), g = el && el.closest('#editor .edbody>[data-pane]'); if (g && edTabsOn()) goEdTab(g.dataset.pane); return !!g; }, /* v2.42.16 */ boqTable: () => boqTable(projPoints(), null), routeStats: () => { const R = routeModel(); updateRouteBar(R); return $('rbStats').textContent; }, get points() { return points; }, get S() { return S; }, drwSeq: () => (drw ? { n: drw.seq.size, max: Math.max(0, ...drw.seq.values()) } : null), get map() { return map; }, get pinMap() { return pinMap; }, get drw() { return drw; }, planRoads, get lastQr() { return lastQrText; }, get lastQrLink() { return qrLink; }, get lastQrFull() { return qrAlt ? qrAlt.full : qrLink; }, shortJoin, linkFromNative, openEditor, addEdPhoto, exportPhoto, showExport: (sel) => showExport(String(sel).replace(/^#/, '')), tilesFor, vicinityJpeg, vicinityFromRoads, closeDb: async () => (await idb()).close(), nativeWrite, grabGuideCrop, prepForOcr, ocrRun,
     packShare, unpackShare, importTeamText, readIdFrom, stackToLine, readStrip, checkQuality, makeStoredImages, poleTypes, LOG, selfTest, logReport,
     surveyQty, buildPmtiles, pmTileId, areaTiles, regionAt, regionSuggest, pmBuildUrls, PackSource, /* every pack at once */ packPicture, vicinityFromPack, roadsFromRoadPacks, adminFromRoadPacks, shownPacks, routeAdvice: () => routeAdvice(routeModel()), cloNeed: () => { cloMemo = null; return JSON.parse(JSON.stringify(cloNeed())); }, cloStretches: () => cloStretches(), cloForPage: () => cloForPage(), /* ((beta 7.59) Automatic closures) */ /* 2.44.7 */ risers: () => { routeModel(); return [...(riserAutoIds || [])]; }, renderPoles, persist, cloudSync: (f) => cloudSync(f), renderSig, // v2.42.12

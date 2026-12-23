@@ -693,6 +693,8 @@ details.plmore > summary small{color:var(--muted);font-size:calc(12.5px * var(--
 .odnrows{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .odnrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .odnrow>.q,.odnrow>.lbl{min-width:104px}
+.odnnote{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--line)}.odnnote:first-of-type{border-top:0}.odnnote span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;font-size:calc(14px * var(--fs,1))}
+.odnlcp{padding:8px 0;border-top:1px solid var(--line)}.odnlcp .grow{flex:1 1 140px;min-width:0;overflow-wrap:anywhere;font-size:calc(13px * var(--fs,1))}.odnline{margin:4px 0 0;font-size:calc(13px * var(--fs,1));overflow-wrap:anywhere}.odnline.nap{padding-left:12px}
 .odninfo{font-style:italic;font-weight:700}
 .plgrp{display:flex;align-items:baseline;gap:8px;margin:10px 2px 2px;color:var(--ink)}
 .plgrp[hidden]{display:none}
@@ -3072,6 +3074,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <div class="strow" id="psOdnNapRow" data-find="NAP size"><span class="lbl">NAP size (new boxes)</span><div class="seg" id="psOdnNap" role="group" aria-label="NAP size of new boxes"></div></div>
         <label class="psrow" for="psOdnLoop" id="psOdnLoopRow" data-find="20 m loops at boxes on ODN"><span class="t"><b>20 m loops at boxes on ODN: write them on the plan</b><small id="psOdnLoopSum"></small></span><span class="swi"><input type="checkbox" id="psOdnLoop"><i aria-hidden="true"></i></span></label>
         <label class="psrow" for="psOdnClo" id="psOdnCloRow" data-find="Automatic closures on ODN"><span class="t"><b>Automatic closures on ODN</b><small id="psOdnCloSum"></small><small class="nopv">Not shown in the preview</small></span><span class="swi"><input type="checkbox" id="psOdnClo"><i aria-hidden="true"></i></span></label>
+        <div class="psrow" id="psOdnNetRow" data-find="ODN network: feeder, LCP and NAP numbers"><span class="t"><b>Feeder, LCP and NAP numbers</b><small>From the route. An LCP's fiber and number can be changed there.</small></span><button class="btn small" id="odnNetGo" type="button">Open</button></div>
         <p class="hint" style="margin:0">Kept with this project, and sent with it.</p>
       </div></details>
     </div>
@@ -3767,6 +3770,14 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
 </section>
 
 <!-- (beta 7.59) Recently deleted: each deleted project for 7 days, Restore; Empty now -->
+<!-- (beta 7.72, ODN session 4) the ODN network: its notes, each sub-feeder with its LCPs and NAPs (app.js odnRender) -->
+<section class="sheet" id="odnNet" hidden aria-labelledby="odnNetT">
+  <header>
+    <button class="iconbtn" data-close aria-label="Back"><svg><use href="#i-back"/></svg></button>
+    <h2 id="odnNetT">ODN network</h2>
+  </header>
+  <div class="body" id="odnNetB"></div>
+</section>
 <section class="sheet" id="binSheet" hidden aria-labelledby="binTitle">
   <header>
     <button class="iconbtn" data-close aria-label="Back"><svg><use href="#i-back"/></svg></button>

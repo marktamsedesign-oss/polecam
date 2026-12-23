@@ -49,4 +49,6 @@ async function drawing(page) { await R.closeAll(page); await page.evaluate(() =>
 const items = (page) => page.evaluate(() => window.__polecam.drwMv().items.map((m) => m.id));
 /** A record picked on the Drawing, as the app's own links pick it; its card's words. */
 async function pick(page, id) { await page.evaluate((i) => window.__polecam.drwShow(i), id); await page.waitForTimeout(350); return V.card(page); }
-module.exports = { SEED, drawing, items, pick, planShown: V.planShown, T0, at, pole, site, lineProject, newProject, chips, shown, openStyle, findSetting, openDetails };
+/** Until the app has written what the network gives (it does so a moment after a change). */
+async function synced(page) { await page.waitForTimeout(300); await page.evaluate(() => window.__polecam.odn.sync()); await page.waitForTimeout(200); }
+module.exports = { synced, SEED, drawing, items, pick, planShown: V.planShown, T0, at, pole, site, lineProject, newProject, chips, shown, openStyle, findSetting, openDetails };
