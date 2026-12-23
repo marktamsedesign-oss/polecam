@@ -183,6 +183,8 @@ const LINES = [
   ['Stage 29', '!sheets for the existing cable · !new fiber scope only · !grid of the existing cable · existing cable on the key map only · print only the new fiber', 'planstyle excable'],
   // (stage 32, item 91, box selection): a drag on empty space selects by a window (left to right) or a crossing (right to left), on the Drawing and the CEF plan
   ['Box selection', '!select with a box · !box select · !window selection · !crossing selection · drag a box · marquee · move a group · copy a group · copy without overlap · space pan · middle button pan', 'drawing cef'],
+  // (beta 7.72): ODN (FTTH) planning
+  ['ODN', '!odn · !ftth · !link like a planner · !auto design · !design for me · nap boundary · cluster lines · lcp number · l901_n01 · sub-feeder · nap size · odn version · double nap', 'odn'],
   ['Box selection', 'cef box select · long press box', 'cef drawing'],
   // (stage 36, item 128, Route): pick a cable by a tap (map, Drawing, list); spans with a cable type on no RUN: not a cable yet, Make cable; a gap, Join; Split
   ['Stage 36', '!not a cable yet · !make cable · !pick a cable · select a cable · tap a cable · split a cable · join a gap · cable drawn but not in the list', 'route fibers'],
@@ -441,9 +443,9 @@ test('(c) every Plan style row (.strow, .psrow, .swrow) and section carries its 
   // sheets) and 6 sections in More settings; the main choices (.plb, the rows of Basic before) in their cards. (beta 7.15, Client templates) + the
   // Template card first (the project's template: the company's or a client's); (stage 11, templates) that card moved to Administration › Plan templates
   const secs = [...styleHtml.matchAll(/<details class="stgrp stsec(?: plcard)?"[^>]*data-find="([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(secs.length, 14, secs.join(', ')); // (beta 7.24: Hard to acquire RTA)
+  assert.equal(secs.length, 15, secs.join(', ')); // (beta 7.24: Hard to acquire RTA; beta 7.72: ODN network, on an ODN project only)
   const cards = [...styleHtml.slice(styleHtml.indexOf('id="plCards"'), styleHtml.indexOf('id="plMore"')).matchAll(/<details class="stgrp stsec plcard"[^>]*data-find="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(cards, ['Pole numbers', 'Pole details and span lengths', 'Cable labels (FOC)', 'Photos', 'Landmarks', 'Location map (vicinity map)', 'Map sheets', 'Hard to acquire RTA']); // (beta 7.24, RTA strategy: its card last)
+  assert.deepEqual(cards, ['Pole numbers', 'Pole details and span lengths', 'Cable labels (FOC)', 'Photos', 'Landmarks', 'Location map (vicinity map)', 'Map sheets', 'Hard to acquire RTA', 'ODN network']); // (beta 7.24, RTA strategy: its card last; beta 7.72: ODN network, on an ODN project only)
   const bl = [...styleHtml.matchAll(/<(?:div|label)\b[^>]*\bclass="(?:[^"]*\s)?plb(?:\s[^"]*)?"[^>]*\bdata-find="([^"]+)"/g)].map((m) => m[1].replace(/&#39;/g, "'"));
   assert.deepEqual(bl, ['Pole numbers in this project', 'Pole number colours', 'Pole labels', 'Clamp types beside each pole', '20 m loops at boxes', 'Photos on the plan', 'Stamp on the plan\'s photos', 'BOQ table on each map sheet', 'A proposed pole beside their poles too']); // (beta 7.24: the Hard to acquire RTA card's main choice)
 });

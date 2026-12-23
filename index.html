@@ -1417,6 +1417,11 @@ details.xmoret > .xtiles{padding:0 0 12px}
 /* (beta 7.59) Recently deleted: its rows, the bar with Undo after Delete */
 .binlist{display:flex;flex-direction:column}.binrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.binrow .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}.binrow .bn,.binrow .bw{font-size:calc(13px * var(--fs));color:var(--muted)}
 #binBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 92px);z-index:3100;display:flex;align-items:center;gap:14px;background:var(--ink);color:var(--bg);padding:8px 8px 8px 16px;border-radius:14px;max-width:calc(100% - 32px);box-shadow:var(--shadow);font-weight:600}
+#odlCard{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 10px);z-index:3080;width:min(560px,calc(100% - 20px));max-height:min(46vh,430px);display:flex;flex-direction:column;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 34px rgba(16,24,40,.28);padding:10px 14px 12px}
+#odlCard[hidden]{display:none}#odlCard .odlh{display:flex;align-items:center;gap:8px}#odlCard h3{margin:0;flex:1;font-size:17px}#odlB{overflow:auto;min-height:0}#odlB .odlsay{margin:4px 0 8px;font-weight:600}#odlB .hint{margin:4px 0}#odlB details{margin:4px 0}#odlB summary{cursor:pointer;padding:8px 0;font-weight:600;color:#a15c00}#odlB details .btn{display:block;width:100%;text-align:left;margin:4px 0;white-space:normal}
+#odlCard .odlf{display:flex;align-items:center;gap:8px;white-space:nowrap;padding-top:8px;border-top:1px solid var(--line)}#odlCard .odlf .grow{flex:1}#odlCard .odlf label{font-size:13px;display:inline-flex;align-items:center;gap:6px}body.odlon .leaflet-tooltip-pane{display:none}#odlMax{width:66px;min-height:40px;padding:4px 8px;font:inherit}
+@media (max-width:460px){#odlCard .odlf{gap:6px}#odlCard .odlf .btn{padding-left:13px;padding-right:13px}#odlMax{width:58px;padding:4px 6px}}
+body.deskpane #odlCard{left:calc(var(--pw, 0px) + (100% - var(--pw, 0px)) / 2)}.odlgo .odnrow{flex-wrap:wrap}.odlgo .odnrow .grow{min-width:210px}.odlgo .odnrow .btn{flex:none;min-width:168px}
 #cloBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 92px);z-index:3090;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;background:var(--ink);color:var(--bg);padding:9px 10px 9px 16px;border-radius:14px;width:max-content;max-width:min(640px,calc(100% - 32px));box-shadow:var(--shadow);font-size:calc(13.5px * var(--fs));line-height:1.35}
 #cloBar[hidden]{display:none}#cloBar>span:first-child{flex:1 1 260px;overflow-wrap:anywhere}#cloBar .acts{display:flex;flex-wrap:wrap;gap:4px;margin-left:auto}#cloBar button{flex:none;background:none;border:0;color:var(--accent);font:inherit;font-weight:700;padding:8px 10px;min-height:40px;cursor:pointer;filter:brightness(1.4)}#cloBar button.primary{background:var(--accent);color:#fff;filter:none;border-radius:10px}
 body.routing #cloBar{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 64px)}
@@ -3073,7 +3078,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <p class="hint" id="rhSay" style="margin:0"></p>
       </div></details>
       <div class="plgrp" id="plGrpNet" hidden><b id="plGrpNetT"></b><small id="plGrpNetS"></small></div>
-      <details class="stgrp stsec plcard" id="stOdn" data-net="odn" data-find="ODN network" data-tut="planstyle" hidden><summary><span class="plci" aria-hidden="true"><svg><use href="#i-tag"/></svg></span><span class="t"><b>ODN network</b><small class="secsum"></small></span></summary><div class="secbody">
+      <details class="stgrp stsec plcard" id="stOdn" data-net="odn" data-find="ODN network" data-tut="odn" hidden><summary><span class="plci" aria-hidden="true"><svg><use href="#i-tag"/></svg></span><span class="t"><b>ODN network</b><small class="secsum"></small></span></summary><div class="secbody">
         <div class="strow" id="psOdnVerRow" data-find="ODN version"><span class="lbl">ODN version <button type="button" class="qhelp odninfo" data-odninfo aria-label="What the ODN versions look like" title="What the ODN versions look like">i</button></span><div class="seg" id="psOdnVer" role="group" aria-label="ODN version"></div></div>
         <div class="strow" id="psOdnNapRow" data-find="NAP size"><span class="lbl">NAP size (new boxes)</span><div class="seg" id="psOdnNap" role="group" aria-label="NAP size of new boxes"></div></div>
         <label class="psrow" for="psOdnLoop" id="psOdnLoopRow" data-find="20 m loops at boxes on ODN"><span class="t"><b>20 m loops at boxes on ODN: write them on the plan</b><small id="psOdnLoopSum"></small></span><span class="swi"><input type="checkbox" id="psOdnLoop"><i aria-hidden="true"></i></span></label>
@@ -3799,6 +3804,10 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
 </section>
 <div id="binBar" hidden role="status"><span id="binBarText"></span><button type="button" id="binUndo">Undo</button></div>
 <!-- (beta 7.59) Automatic closures: the ask (Add them / Not now) and what Add them did (Undo) -->
+<!-- (beta 7.72, ODN session 10) Link like a planner and Auto design: the proposal (its cables dashed on the map) -->
+<div id="odlCard" hidden role="region" aria-labelledby="odlT"><div class="odlh"><h3 id="odlT">Link like a planner</h3><button type="button" class="iconbtn" id="odlX" aria-label="Close, nothing changed"><svg><use href="#i-close"/></svg></button></div>
+  <div id="odlB" aria-live="polite"></div>
+  <div class="odlf"><label>Longest span <input type="number" id="odlMax" min="30" max="1000" step="10" inputmode="numeric"> m</label><span class="grow"></span><button type="button" class="btn" id="odlNo">Cancel</button><button type="button" class="btn primary" id="odlOk">Accept</button></div></div>
 <div id="cloBar" hidden role="status" aria-live="polite"><span id="cloBarText"></span><span class="acts" id="cloBarActs"></span></div>
 <!-- v2.21: several projects in one file -->
 <!-- v2.42.7: the admin phone manages the users' credits (the online sheet's Credits tab) -->
@@ -4565,7 +4574,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
 <script src="vendor/cmd/cmdline.js"></script><!-- (beta 7.22, command line) the CAD-style command line, shared with the CEF editor -->
 <script src="vendor/cmd/boxsel.js"></script><!-- (stage 32, item 91) the window / crossing selection box, shared with the CEF editor -->
 <script src="vendor/globe/globecore.js"></script><script src="vendor/globe/globe.js"></script><!-- (beta 7.51, Globe) the table-top plan on a computer: folders, pins, paths, polygons, Find, KMZ -->
-<script src="vendor/odn/odn.js"></script><script src="vendor/cableid/cableid.js"></script><!-- (beta 7.72, ODN) the network types and the ODN rules; the cable ID's letter and check: their logic, with no screen (under vendor/: copied with vendor/) -->
+<script src="vendor/odn/odn.js"></script><script src="vendor/odn/link.js"></script><script src="vendor/cableid/cableid.js"></script><!-- (beta 7.72, ODN) the network types and the ODN rules; the cable ID's letter and check: their logic, with no screen (under vendor/: copied with vendor/) -->
 <script src="vendor/projfold/projfold.js"></script><!-- (beta 7.57, project folders) the folders of the Projects list: their logic, with no screen -->
 <script src="vendor/satclose/satcore.js"></script><script src="vendor/satclose/satmap.js"></script><!-- (beta 7.60, satellite close-ups) Esri with TomTom's close-ups where Esri has none -->
 <script>window.GESAA_DEV.page();</script><!-- (beta 7.68) before the app: its own texts have the word in them -->

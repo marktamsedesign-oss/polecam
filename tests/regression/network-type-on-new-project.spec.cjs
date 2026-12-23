@@ -45,7 +45,13 @@ test('the splicing page: the cable ID\'s example has the network type\'s letter;
     await fr.click('#cidChk button'); await page.waitForTimeout(900);
     assert.deepEqual(await fr.evaluate(() => [document.getElementById('cidIn').value, !!document.getElementById('cidChk')]), ['12C7Y25-00001', false], 'one tap puts it right');
     assert.deepEqual(await type('MY OWN CABLE'), { v: 'MY OWN CABLE', say: [], fix: '' }, 'a name of the user\'s own: nothing said');
-    await R.closeAll(page); fr = await cable('DEMO O'); assert.equal(await eg(), `e.g. 127Y${y}-00001`, 'ODN: its letter comes later');
-    assert.deepEqual((await type('12D7Y25-00001')).say, [], 'ODN: no letter asked for'); assert.deepEqual(errors, []);
+    /* an ODN project has its own splicing page (vendor/odn/splice.html, session 8): its cable IDs in one folded list, checked the same way, with one Undo each, and written on the RUN */
+    await R.closeAll(page); await R.openProject(page, 'DEMO O'); await page.evaluate(() => { window.__polecam.splice.open(); }); fr = null; for (let i = 0; i < 120 && !fr; i++) { await page.waitForTimeout(250); fr = page.frames().find((f) => /vendor\/odn\/splice\.html/.test(f.url())); }
+    await fr.waitForSelector('#oCids', { timeout: 30000 }); await fr.click('#oCids > summary'); const I = '.ocidin >> nth=0', odn = () => fr.evaluate(() => ({ v: document.querySelector('.ocidin').value, say: [...document.querySelectorAll('.ocidchk span')].map((e) => e.textContent), fix: (document.querySelector('.ocidchk button') || {}).textContent || '' }));
+    assert.equal(await fr.getAttribute(I, 'placeholder'), `e.g. 127Y${y}-00001`, 'ODN: its letter comes later'); const put = async (v) => { await fr.fill(I, v); await fr.press(I, 'Enter'); await page.waitForTimeout(900); return odn(); }, run = () => page.evaluate(() => window.__polecam.fibers()[0].cableId || '');
+    assert.deepEqual((await put('12D7Y25-00001')).say, [], 'ODN: no letter asked for'); assert.equal(await run(), '12D7Y25-00001', 'written on the RUN');
+    assert.deepEqual(await put('24D7Y25-2'), { v: '24D7Y25-2', say: ['It says 24C; the cable is 12C', 'The number of the year is five digits (00001)'], fix: 'Use 12D7Y25-00002' }, 'said, and kept as typed');
+    await fr.click('.ocidchk button'); await page.waitForTimeout(900); assert.deepEqual([await odn(), await run()], [{ v: '12D7Y25-00002', say: [], fix: '' }, '12D7Y25-00002'], 'one tap puts it right');
+    await fr.click('#undoBtn'); await page.waitForTimeout(900); assert.equal(await run(), '24D7Y25-2', 'Undo'); assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });

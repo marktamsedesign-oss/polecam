@@ -6,30 +6,32 @@
   var $ = function (id) { return document.getElementById(id); }, X = window.GeOdnSpl, O = window.GeOdn, SP = window.Splice, PIPE = window.SplicePipe, HOST = null;
   try { HOST = window.parent !== window ? window.parent.__spliceHost : null; } catch (e) { HOST = null; }
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }, js = function (o) { return JSON.stringify(o === undefined ? null : o); }, clone = function (o) { return o == null ? o : JSON.parse(js(o)); };
-  var ST = { ready: false, view: 'fib', A: {}, O: {}, undo: [], redo: [], P: null, B: null, viewOnly: '', stage: 'plan', name: '', zoom: 1, logo: null, D: {}, E: {}, title: {}, set: { tube: 'lowest' } }, BOX = null;
+  var ST = { ready: false, view: 'fib', A: {}, O: {}, C: {}, undo: [], redo: [], P: null, B: null, viewOnly: '', stage: 'plan', name: '', zoom: 1, logo: null, D: {}, E: {}, title: {}, set: { tube: 'lowest' } }, BOX = null;
 
   /* ---- the state and its steps ---- */
   var OK = ['rules', 'lcp', 'lock'], pickO = function (o) { var r = {}; OK.forEach(function (k) { if (o && o[k] && Object.keys(o[k]).length) r[k] = clone(o[k]); }); return r; };
   function meta() { return { odn: Object.assign({}, ST.odn0 || {}, { rules: ST.O.rules, lcp: ST.O.lcp, lock: ST.O.lock }) }; }
-  function compute() { ST.R = X.recompute(ST.P, meta(), { A: ST.A, title: ST.title }); ST.B = ST.R.plan; if (ST.logo) ST.R.model.logo = ST.logo; ST.sheets = {}; }
-  var snap = function () { return js({ A: ST.A, O: ST.O }); };
+  function cidsOf(P) { var m = {}; ((P && P.runs) || []).forEach(function (r) { m[r.fid] = String(r.cid || ''); }); return m; }
+  function compute() { ((ST.P && ST.P.runs) || []).forEach(function (r) { if (ST.C[r.fid] != null) r.cid = ST.C[r.fid]; }); ST.R = X.recompute(ST.P, meta(), { A: ST.A, title: ST.title }); ST.B = ST.R.plan; if (ST.logo) ST.R.model.logo = ST.logo; ST.sheets = {}; }
+  var snap = function () { return js({ A: ST.A, O: ST.O, C: ST.C }); }; /* (C: the cable IDs, by RUN) */
   /** One step: ch { A, O } (each whole; O merged by key, null takes a key off). say: what changed, in a few words. */
   function change(say, ch, o) {
     if (ST.viewOnly) { toast('View only: ' + ST.viewOnly + '. Nothing is changed here.', 'bad'); return false; }
-    var was = snap(); if (ch.A) ST.A = ch.A; if (ch.O) { var n = Object.assign({}, ST.O); Object.keys(ch.O).forEach(function (k) { if (ch.O[k] && Object.keys(ch.O[k]).length) n[k] = ch.O[k]; else delete n[k]; }); ST.O = n; } if (!(o && o.look)) ST.A = Object.assign({}, ST.A, { started: true });
+    var was = snap(); if (ch.A) ST.A = ch.A; if (ch.C) ST.C = Object.assign({}, ST.C, ch.C); if (ch.O) { var n = Object.assign({}, ST.O); Object.keys(ch.O).forEach(function (k) { if (ch.O[k] && Object.keys(ch.O[k]).length) n[k] = ch.O[k]; else delete n[k]; }); ST.O = n; } if (!(o && o.look)) ST.A = Object.assign({}, ST.A, { started: true });
     if (snap() === was) return false; ST.undo.push(was); if (ST.undo.length > 100) ST.undo.shift(); ST.redo = []; after(say); return true;
   }
-  function step(from, to, w) { if (!from.length || ST.viewOnly) return; to.push(snap()); var s = JSON.parse(from.pop()); ST.A = s.A; ST.O = s.O; if (BOX) closeBox(); after(w); }
+  function step(from, to, w) { if (!from.length || ST.viewOnly) return; to.push(snap()); var s = JSON.parse(from.pop()); ST.A = s.A; ST.O = s.O; ST.C = s.C || {}; if (BOX) closeBox(); after(w); }
   function undo() { step(ST.undo, ST.redo, 'Undone'); } function redo() { step(ST.redo, ST.undo, 'Done again'); }
   function after(say) { compute(); render(); if (say) toast(say); saveSoon(); }
-  var sT = 0, sO = '', busy = Promise.resolve();
+  var sT = 0, sO = '', sC = {}, busy = Promise.resolve();
   function saveSoon() { clearTimeout(sT); sT = setTimeout(save, 350); }
   /** Saved as it changes: the network's own part first (its LCP numbers and IDs can change on the plan), then the splicing work. */
   function save() {
     clearTimeout(sT); sT = 0; if (!HOST || ST.viewOnly) return busy; var o = js(ST.O), p = null, bad = function (r) { if (r && r.ok === false) toast('Not saved: ' + (r.msg || 'try again'), 'bad'); };
+    var C0 = ST.C, W = Object.keys(C0).filter(function (f) { return C0[f] !== (sC[f] || ''); }); sC = clone(C0); if (HOST.setRun) W.forEach(function (f) { busy = busy.then(function () { return HOST.setRun(f, { cid: C0[f] }); }).then(bad, function (e) { bad({ ok: false, msg: e && e.message }); }); });
     if (o !== sO && HOST.odnSave) { sO = o; p = HOST.odnSave({ rules: ST.O.rules || null, lcp: ST.O.lcp || null, lock: ST.O.lock || null }); }
     try { bad(HOST.save({ v: 2, A: clone(ST.A), D: ST.D, E: ST.E, title: ST.title, set: ST.set })); } catch (e) { bad({ ok: false, msg: e.message }); }
-    if (p && p.then) busy = p.then(function (r) { bad(r); if (r && r.ok && r.project && js(ST.O) === o) { ST.P = r.project; compute(); render(); } }, function (e) { bad({ ok: false, msg: e && e.message }); }); return busy;
+    if (p && p.then) busy = p.then(function (r) { bad(r); if (r && r.ok && r.project && js(ST.O) === o) { ST.P = r.project; sC = cidsOf(ST.P); compute(); render(); } }, function (e) { bad({ ok: false, msg: e && e.message }); }); return busy;
   }
   function flush() { if (sT) save(); }
 
@@ -55,9 +57,17 @@
     if (!ST.A.started && !ST.viewOnly && B.lcps.length) H.push('<div class="okeep"><p><b>Filled in by the rules.</b> Look at each LCP below. Tap an output to change where it goes.</p><button type="button" class="btn primary" data-act="keep">Keep these splices</button></div>');
     var bad = B.issues.filter(function (x) { return x.bad; }), info = B.issues.filter(function (x) { return !x.bad; }), row = function (x) { return '<button type="button" class="onote' + (x.bad ? ' bad' : '') + '" data-k="' + x.k + '" data-note="' + B.issues.indexOf(x) + '"><i class="d" aria-hidden="true">' + (x.bad ? '!' : 'i') + '</i><span>' + esc(x.t) + '</span></button>'; };
     if (bad.length) H.push('<div class="onotes" id="oBad" role="alert">' + bad.map(row).join('') + '</div>'); if (info.length) H.push('<details class="oinfo" id="oInfo"' + (ST.infoOn ? ' open' : '') + '><summary>' + many(info.length, 'thing') + ' to know</summary>' + info.map(row).join('') + '</details>');
-    B.legs.forEach(function (g) { H.push(legHtml(g)); });
-    $('fib').innerHTML = H.join(''); $('fib').scrollTop = at; var d = $('oInfo'); if (d) d.addEventListener('toggle', function () { ST.infoOn = d.open; });
+    H.push(cidHtml()); B.legs.forEach(function (g) { H.push(legHtml(g)); });
+    $('fib').innerHTML = H.join(''); $('fib').scrollTop = at; var cd = $('oCids'); if (cd) cd.addEventListener('toggle', function () { ST.cidsOn = cd.open; }); var d = $('oInfo'); if (d) d.addEventListener('toggle', function () { ST.infoOn = d.open; });
   }
+  /* (D2) the cables' own IDs: free text; one typed by the template 72D7Y25-00001 is looked at, with the fix one tap away. A leg (L1) is not asked for, the sub-feeder's number tells it; one typed is left */
+  function cidHtml() {
+    var B = ST.B, K = window.GeCableId, net = 'odn', L = B.cables.filter(function (c) { return !c.ug || c.fid.indexOf('cefug-') < 0; }), n = L.filter(function (c) { return ST.C[c.fid]; }).length; if (!L.length) return '';
+    return '<details class="oinfo" id="oCids"' + (ST.cidsOn ? ' open' : '') + '><summary>Cable IDs' + (n ? ' · ' + n + ' of ' + L.length : ' · none typed') + '</summary>' + L.map(function (c) { var v = ST.C[c.fid] || '', r = K && v ? K.check(v, { size: c.cores, net: net, appLeg: !/L\s*\d*$/i.test(v) }) : { L: [] };
+      return '<div class="ocid"><label for="cid-' + esc(c.fid) + '">' + esc(c.name.replace(v, '').trim() || c.name) + ' <small>' + c.cores + 'C</small></label><input class="ocidin" id="cid-' + esc(c.fid) + '" data-cid="' + esc(c.fid) + '" value="' + esc(v) + '" maxlength="24" autocomplete="off" autocapitalize="characters" placeholder="' + esc(K ? 'e.g. ' + K.suggest({ size: c.cores, net: net, terr: 7, year: new Date().getFullYear(), no: 1 }) : 'Cable ID') + '"' + (ST.viewOnly ? ' disabled' : '') + '>'
+        + (r.L.length ? '<div class="ocidchk">' + r.L.map(function (x) { return '<span>' + esc(x.say) + '</span>'; }).join('') + (r.fix && !ST.viewOnly ? '<button type="button" class="btn sm" data-act="cidfix" data-fid="' + esc(c.fid) + '" data-v="' + esc(r.fix) + '">Use ' + esc(r.fix) + '</button>' : '') + '</div>' : '') + '</div>'; }).join('') + '</details>';
+  }
+  function setCid(fid, v) { v = String(v || '').trim().toUpperCase().slice(0, 24); if (v === (ST.C[fid] || '')) return; var c = {}; c[fid] = v; change(v ? 'Cable ID ' + v : 'Cable ID taken off', { C: c }, { look: true }); }
   function legHtml(g) {
     var B = ST.B, c = B.cab[g.fid], j = B.joint[g.fid], L = B.U.legFibers, H = '<section class="oleg" data-leg="' + esc(g.fid) + '"><div class="olegh"><h2>' + esc(g.name) + '</h2><small>' + c.cores + 'C · leg ' + g.no + ' · ODF ports ' + (g.f0 + 1) + ' to ' + (g.f0 + L) + '</small></div><div class="ostrip" aria-label="What its fibers feed">';
     for (var f = 1; f <= Math.min(L, 12); f++) { var l = g.lcps.filter(function (x) { return x.f === f; })[0], u = (c.used[f] || []).some(function (x) { return x.out; }); H += '<span class="of' + (l || u ? '' : ' no') + '"><i style="' + fcol(f) + '">' + f + '</i><b>' + esc(l ? l.id || 'LCP' : '') + '</b>' + (l ? '' : u ? 'NAPs' : f > B.U.feed + B.U.perLeg - 1 ? 'spare' : '') + '</span>'; }
@@ -152,7 +162,7 @@
     else if (a === 'setfeed') { if (+g('f') !== l.f) change('Fed on F' + g('f'), { O: { lcp: X.setFeed(B, ST.O, key, +g('f')) } }); }
     else if (a === 'feedauto') { var H = clone(ST.O.lcp || {}); delete H[key]; change('By the rules', { O: { lcp: H } }); }
     else if (a === 'byrules') change('By the rules', { A: X.byRules(B, key) }); else if (a === 'spares') change('The spares spliced too', { A: X.joinAll(B, g('fid'), true) }); else if (a === 'joinrules') change('By the rules', { A: X.joinAll(B, g('fid'), false) });
-    else if (a === 'fb') BOX.pick(g('side'), +g('f')); else if (a === 'tube') BOX.tube(+g('t'));
+    else if (a === 'fb') BOX.pick(g('side'), +g('f')); else if (a === 'tube') BOX.tube(+g('t')); else if (a === 'cidfix') setCid(g('fid'), g('v'));
     else if (a === 'rstep') { var c = {}; c[g('rk')] = B.U[g('rk')] + (+g('d')); rulePut(c); } else if (a === 'rfib') { var v = B.U[g('rk')].slice(), i = +g('i'); v[i] += +g('d'); var o = {}; o[g('rk')] = v; rulePut(o); }
     else if (a === 'rdef') change('The company’s rules', { O: { rules: null } }); else if (a === 'afresh') { change('Given again by the rules', { A: X.afresh(ST.A), O: { lcp: null, lock: null } }); }
   }
@@ -161,7 +171,7 @@
     if (t.disabled) return; if (t.hasAttribute('data-act')) return act(t); if (t.hasAttribute('data-ex')) return exportAs(t.getAttribute('data-ex')); if (t.hasAttribute('data-note')) return toNote(ST.B.issues[+t.getAttribute('data-note')]); if (t.hasAttribute('data-ptab')) return goTab(t.getAttribute('data-ptab'));
     if (t.hasAttribute('data-view')) { ST.view = t.getAttribute('data-view'); render(); return; } if (t.id === 'undoBtn') undo(); else if (t.id === 'redoBtn') redo(); else if (t.id === 'rulesBtn') boxRules(); else if (t.id === 'exportBtn') boxExport(); else if (t.id === 'doneBtn') { flush(); try { HOST.close(); } catch (x) { /* closed already */ } }
   }
-  function onKey(e) { var k = (e.key || '').toLowerCase(); if (k === 'escape' && BOX) { closeBox(); e.preventDefault(); } else if ((e.ctrlKey || e.metaKey) && k === 'z' && !e.shiftKey) { undo(); e.preventDefault(); } else if ((e.ctrlKey || e.metaKey) && (k === 'y' || (k === 'z' && e.shiftKey))) { redo(); e.preventDefault(); } }
+  function onKey(e) { var k = (e.key || '').toLowerCase(); if (k === 'escape' && BOX) { closeBox(); e.preventDefault(); } else if (e.target && e.target.getAttribute && e.target.getAttribute('data-cid')) { if (k === 'enter') e.target.blur(); } else if ((e.ctrlKey || e.metaKey) && k === 'z' && !e.shiftKey) { undo(); e.preventDefault(); } else if ((e.ctrlKey || e.metaKey) && (k === 'y' || (k === 'z' && e.shiftKey))) { redo(); e.preventDefault(); } }
   function focusOn(f) { f = String(f || ''); if (!f || !ST.B) return; var B = ST.B; if (/^cab:/.test(f)) { var c = B.cables.filter(function (x) { return x.fids.indexOf(f.slice(4)) >= 0; })[0]; if (c) flash(q('data-leg', c.leg ? c.fid : c.second ? B.lcp[c.second].fid : c.fid)); return; }
     var l = B.lcps.filter(function (x) { return x.pole === f || x.rec === f; })[0], z = B.naps.filter(function (x) { return x.pole === f || x.rec === f; })[0], j = B.joints.filter(function (x) { return x.node === f; })[0]; if (l) flash(q('data-lcp', l.key)); else if (z && z.lcp) flash(q('data-lcp', z.lcp)); else if (j) flash(q('data-leg', j.fid)); }
 
@@ -170,10 +180,10 @@
   function boot() {
     var none = function (t) { if (t) $('nohost').innerHTML = t; $('nohost').hidden = false; document.querySelector('.app').hidden = true; }; if (!HOST || typeof HOST.init !== 'function') { none(); return; }
     if (!X || !O || !SP || !window.GeOdnDraw) { none('<p>Part of the splicing details did not load. Close this page and open it again with a signal. Your splicing work is kept as it was.</p><p><button class="btn primary" type="button" id="nhDone">Done</button></p>'); $('nhDone').onclick = function () { try { HOST.close(); } catch (e) { /* closed already */ } }; return; }
-    document.addEventListener('click', onClick); document.addEventListener('keydown', onKey); bindZoom(); try { if (HOST.nav) drawNav(HOST.nav(drawNav)); } catch (e) { /* the app is gone */ }
+    document.addEventListener('click', onClick); document.addEventListener('change', function (e) { var f = e.target && e.target.getAttribute && e.target.getAttribute('data-cid'); if (f) setCid(f, e.target.value); }); document.addEventListener('keydown', onKey); bindZoom(); try { if (HOST.nav) drawNav(HOST.nav(drawNav)); } catch (e) { /* the app is gone */ }
     Promise.resolve(HOST.init()).then(function (d) {
       if (!d || !d.project) { none(); return; } var s = d.saved2 && d.saved2.A ? d.saved2 : null; ST.P = d.project; ST.name = d.project.name || ''; ST.stage = d.stage === 'built' ? 'built' : 'plan'; ST.viewOnly = String(d.viewOnly || ''); ST.cefDown = String(d.cefDown || ''); ST.cefNote = String(d.cefNote || ''); ST.odn0 = d.odn || {};
-      ST.A = s ? clone(s.A) : {}; ST.D = (s && s.D) || {}; ST.E = (s && s.E) || {}; ST.title = (s && s.title) || {}; ST.set = (s && s.set) || { tube: 'lowest' }; ST.O = pickO(d.odn); sO = js(ST.O); ST.logo = SP.logo ? SP.logo(d.logo) : null; compute(); ST.ready = true; render(); focusOn(d.focus);
+      ST.A = s ? clone(s.A) : {}; ST.D = (s && s.D) || {}; ST.E = (s && s.E) || {}; ST.title = (s && s.title) || {}; ST.set = (s && s.set) || { tube: 'lowest' }; ST.O = pickO(d.odn); sO = js(ST.O); ST.C = cidsOf(ST.P); sC = clone(ST.C); ST.logo = SP.logo ? SP.logo(d.logo) : null; compute(); ST.ready = true; render(); focusOn(d.focus);
     }, function (e) { toast('The project could not be read (' + ((e && e.message) || 'try again') + '). Close this page and open it again.', 'bad'); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
