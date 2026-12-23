@@ -207,3 +207,8 @@ odn-detailed-v2.test.cjs
 odn-splice-export.spec.cjs
 # (ODN session 9: a CEF plan on the OLT site)
 odn-cef-on-olt-site.spec.cjs
+# (ODN session 10: Link like a planner, Auto design)
+odn-link-like-planner.test.cjs
+odn-link-proposal-undo.spec.cjs
+odn-auto-design-scenario1.test.cjs
+odn-auto-design-scenario2.test.cjs

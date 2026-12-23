@@ -63,3 +63,7 @@ details.oinfo>summary{cursor:pointer;min-height:40px;padding:9px 4px;color:var(-
 :root[data-theme="dark"] .odot.lit,:root[data-theme="dark"] .ochip.hand{background:#3a2a12;color:#ffc078}
 @media (max-width:599px){.ob{padding:10px 8px 24px}.ostrip{gap:1px;padding:8px 6px 2px}.of i{width:21px;height:21px}.olcps{grid-template-columns:minmax(0,1fr);padding:10px 8px}.olegh,.ojoin{padding-left:10px;padding-right:10px}.drwrow{gap:0;padding:4px}.vseg button{min-width:0;padding:3px 6px}.drwrow .rb{min-width:44px;padding:3px}.rsep{margin:6px 1px}.oclo{grid-template-columns:minmax(0,1fr) 54px minmax(0,1fr)}.ospage{padding:8px}}
 .ocef{margin:-4px auto 12px;font-size:calc(13px * var(--fs));color:var(--muted)}
+/* (D2) the cables' own IDs */
+.ocid{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:6px 4px;border-top:1px solid var(--line)}.ocid label{flex:1 1 150px;font-weight:600}.ocid small{color:var(--muted);font-weight:400}
+.ocidin{flex:1 1 190px;max-width:280px;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface,#fff);color:inherit;font:inherit;font-family:ui-monospace,monospace}
+.ocidchk{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;color:var(--warn,#a15c00)}
