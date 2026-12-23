@@ -216,5 +216,5 @@
   }
   /** The lines the clusters hold: { lines, n: clusters with a count, none: without }. */
   function clusterLines(areas) { var r = { lines: 0, n: 0, none: 0 }; (areas || []).forEach(function (a) { if (a.k !== 'cluster') return; var n = lineCount(a.name); if (n == null) r.none++; else { r.lines += n; r.n++; } }); return r; }
-  return { AREA_DRAW: AREA_DRAW, drawOf: drawOf, lineCount: lineCount, shared: shared, areaM2: areaM2, crossed: crossed, within: within, areaBad: areaBad, napKeyName: napKeyName, areasFrom: areasFrom, clusterLines: clusterLines, NETS: NETS, NET_LABEL: NET_LABEL, RULES: RULES, netOf: netOf, setOf: setOf, napType: napType, sample: sample, SAY: SAY, tree: tree, names: names, keep: keep, ports: ports, isLcp: isLcp, isDummy: isDummy, dist: dist };
+  return { dist: dist, AREA_DRAW: AREA_DRAW, drawOf: drawOf, lineCount: lineCount, shared: shared, areaM2: areaM2, crossed: crossed, within: within, areaBad: areaBad, napKeyName: napKeyName, areasFrom: areasFrom, clusterLines: clusterLines, NETS: NETS, NET_LABEL: NET_LABEL, RULES: RULES, netOf: netOf, setOf: setOf, napType: napType, sample: sample, SAY: SAY, tree: tree, names: names, keep: keep, ports: ports, isLcp: isLcp, isDummy: isDummy, dist: dist };
 });
