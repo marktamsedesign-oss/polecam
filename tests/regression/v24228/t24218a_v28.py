@@ -158,7 +158,7 @@ async def share_get(pg, choice, name):
     return f, dlg
 
 async def open_file(pg, f, button=None):
-    """Opens a shared file; the first question (beta 7.57: "Project from …": Cancel / Open; "… is already on this phone": Cancel / Keep both /
+    """Opens a shared file; the first question (beta 7.57: "Project from …": Cancel / Open; "… is already on this computer": Cancel / Keep both /
     Replace) answered with the button named, else its primary one. Returns the question and the toast."""
     await pg.evaluate("document.getElementById('sharedInput').value = ''")  # (the same file twice: Cancel, then Keep both)
     await pg.set_input_files('#sharedInput', f); await pg.wait_for_selector('#askBox:not([hidden])', timeout=30000); await W(pg, 300)
@@ -352,8 +352,8 @@ async def main():
         st = await pT.evaluate("""(ids) => { const P = __polecam.points.filter((x) => x.project === 'SHARE_PLAN'), m = __polecam.S.meta.SHARE_PLAN;
           return { n: P.length, rem: (P.find((x) => x.id === ids[0]) || {}).remarks, gone: !P.some((x) => x.id === ids[1]), runs: (m.links || []).filter((l) => l.length === 4).length, nLinks: (m.links || []).length,
             recv: m.recv, up: (m.updates || []).map((u) => [u.n, u.full, u.from, u.recs, u.gone, u.route]) }; }""", [sids['P100'], sids['P250']])
-        check('B4. the leader has the project: "SHARE_PLAN is already on this phone" (update 2; Cancel / Keep both / Replace); Replace: the edit is there, the new pole, the deleted pole gone, the route with its run (and without the deleted pole\'s span)',
-              g2['t'] == 'SHARE_PLAN is already on this phone' and 'update 2' in g2['x'] and g2['b'] == ['Cancel', 'Keep both', 'Replace'] and 'replaced with the one from Juan (update 2)' in t2
+        check('B4. the leader has the project: "SHARE_PLAN is already on this computer" (update 2; Cancel / Keep both / Replace); Replace: the edit is there, the new pole, the deleted pole gone, the route with its run (and without the deleted pole\'s span)',
+              g2['t'] == 'SHARE_PLAN is already on this computer' and 'update 2' in g2['x'] and g2['b'] == ['Cancel', 'Keep both', 'Replace'] and 'replaced with the one from Juan (update 2)' in t2
               and st['n'] == 6 and st['rem'] == 'leaning, check' and st['gone'] and st['runs'] == 2 and st['nLinks'] == 4 and st['up'][-1][:2] == [2, True], (g2, t2, st))
         # update 3 is made but not opened by the leader; the leader edits P200 (newer there); the surveyor edits P200 and P50 and sends update 4
         await pS.evaluate("(id) => { const p = __polecam.points.find((x) => x.id === id); p.remarks = 'u3'; p.updated = new Date().toISOString(); __polecam.persist(); }", sids['P150'])
@@ -365,7 +365,7 @@ async def main():
         f4, d4 = await share_get(pS, 'The whole project', 'share4.zip')
         g4, t4 = await open_file(pT, f4, 'Cancel'); st4c = await pT.evaluate(REM, ['SHARE_PLAN', PIDS])
         check('B5. update 4 (update 3 never opened here): the question says what is on this phone and that Replace loses what was never shared, or Keep both opens it as “SHARE_PLAN (from Juan)”; Cancel: nothing changes (the leader\'s edit stays)',
-              g4['t'] == 'SHARE_PLAN is already on this phone' and 'update 4' in g4['x'] and 'On this phone: 6 records' in g4['x'] and 'never shared are lost' in g4['x'] and '“SHARE_PLAN (from Juan)”' in g4['x'] and st4c == ['leader edit', '', ''], (g4, t4, st4c))
+              g4['t'] == 'SHARE_PLAN is already on this computer' and 'update 4' in g4['x'] and 'On this computer: 6 records' in g4['x'] and 'never shared are lost' in g4['x'] and '“SHARE_PLAN (from Juan)”' in g4['x'] and st4c == ['leader edit', '', ''], (g4, t4, st4c))
         g4b, t4b = await open_file(pT, f4, 'Keep both'); st4 = await pT.evaluate(REM, ['SHARE_PLAN', PIDS]); st4b = await pT.evaluate(REM, ['SHARE_PLAN (from Juan)', PIDS])
         check('B5b. the same file, Keep both: it opens beside the leader\'s copy as “SHARE_PLAN (from Juan)”, as the surveyor has it (update 3\'s and 4\'s changes); the leader\'s copy keeps its own edit; nothing put together',
               st4 == ['leader edit', '', ''] and st4b == ['u4 surveyor', 'u4 surveyor', 'u3'] and '“SHARE_PLAN (from Juan)” opened (update 4)' in t4b, (t4b, st4, st4b))

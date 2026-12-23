@@ -31,11 +31,11 @@ async def main():
         check('P1 the desktop pane is on with the projects', pane['on'] and pane['rows'] >= 3, pane)
         await pg.screenshot(path=f'{OUT}/pane_default.png')
         fit = await pg.evaluate("""() => [...document.querySelectorAll('#ppRows .pp-row')].map((r) => { const n = r.querySelector('.pp-name'), a = r.querySelector('.pp-acts'), rb = r.getBoundingClientRect();
-            const kids = [...r.querySelectorAll('button, .pp-meta, .pp-name')].map((x) => x.getBoundingClientRect());
-            return { name: n.textContent, clipped: n.scrollHeight > n.clientHeight + 1, lines: Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)), out: kids.some((k) => k.right > rb.right + 0.5 || k.left < rb.left - 0.5), acts: a ? [...a.querySelectorAll('button, .pp-here')].map((x) => x.className.split(' ')[1] || x.className) : [] }; })""")
+            const kids = [...r.querySelectorAll('button, .pp-meta, .pp-name')].map((x) => x.getBoundingClientRect()).filter((k) => k.width); // (beta 7.68) what is hidden has no place (the open task's figures)
+            return { proj: r.dataset.name, name: n.textContent, clipped: n.scrollHeight > n.clientHeight + 1, lines: Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)), out: kids.some((k) => k.right > rb.right + 0.5 || k.left < rb.left - 0.5), acts: a ? [...a.querySelectorAll('button, .pp-here')].map((x) => x.className.split(' ')[1] || x.className) : [] }; })""")
         print(fit)
         check('P2 every row fits the pane: nothing past its edge; names wrap (two lines at most)', all(not f['out'] for f in fit), fit)
-        info_row = [f for f in fit if f['name'].startswith('SURVEY_KV')]
+        info_row = [f for f in fit if f['proj'].startswith('SURVEY_KV')]  # (beta 7.68, changed on purpose) in its folder a task is named by its kind: found by its project
         # (beta 7.67) a task in its project folder keeps its icons together in the row (.pp-ics): looked for in the whole row, not only its first level
         check('P3 the sheet project has the Site details icon in its row', info_row and 'info' in info_row[0]['acts'], info_row)
         # drag the grip wider
@@ -69,7 +69,7 @@ async def main():
         check('H3 the share icon opens Share several projects', await pg.is_visible('#bulkShare'))
         await pg.screenshot(path=f'{OUT}/pane_share.png'); await close_sheets(pg)
         # site details
-        await pg.locator('#ppRows .pp-row', has_text='SURVEY_KV').locator('.ppi.info').click(); await pg.wait_for_timeout(400)
+        await pg.hover('#ppRows .pp-row[data-name^="SURVEY_KV"]'); await pg.locator('#ppRows .pp-row[data-name^="SURVEY_KV"] .ppi.info').click(); await pg.wait_for_timeout(400)
         rows = await pg.eval_on_selector_all('#siteInfoList .r', "(d) => d.map((x) => [x.querySelector('.k').textContent, x.querySelector('.v').textContent])")
         check('I1 Site details: project, OSP Build ID, Project Name, Serial, PLA ID, Site name, Territory', [r[0] for r in rows] == ['Project', 'OSP Build ID', 'Project Name', 'Serial Number', 'PLA ID', 'Site name', 'Territory'] and rows[1][1] == 'OSPB-2026-0042', rows)
         await ctx.grant_permissions(['clipboard-read', 'clipboard-write'])
@@ -81,7 +81,7 @@ async def main():
         await pg.screenshot(path=f'{OUT}/siteinfo.png'); await pg.click('#siteInfoClose'); await pg.wait_for_timeout(300)
         # ---- beta 2.1: Export the plan says what is not downloaded yet (the region's road pack, the area's offline map), and leads to it
         await close_sheets(pg)
-        await pg.locator('#ppRows .pp-row', has_text='SURVEY_KV').locator('.pp-open').click(); await pg.wait_for_timeout(600)
+        await pg.hover('#ppRows .pp-row[data-name^="SURVEY_KV"]'); await pg.locator('#ppRows .pp-row[data-name^="SURVEY_KV"] .pp-open').click(); await pg.wait_for_timeout(600)
         await pg.evaluate("async (n) => { await __polecam.team.mbx.seed(n, 2, {}); __polecam.S.exp.dxfMode = 'tpl'; __polecam.persist(); }", LONG[0])
         NEED = "() => ({ shown: !document.getElementById('dxfNeed').hidden, text: document.getElementById('dxfNeed').innerText, btns: [...document.querySelectorAll('#dxfNeed [data-need]')].map((b) => [b.dataset.need, b.dataset.region, b.textContent]) })"
         GUIDE = "() => ({ maps: !document.getElementById('offline').hidden, guide: document.getElementById('offGuide').textContent, on: [...document.querySelectorAll('#offline .guide')].map((x) => x.id || x.className) })"

@@ -92,9 +92,10 @@ test('what the app keeps: the whole project only, no merge when a file is opened
   assert.match(ob, /if \(!pick\) return;/, 'Cancel changes nothing');
   const oa = fn('openAsk');
   assert.match(oa, /\[\{ label: 'Cancel', value: '', row: true \}, \{ label: 'Keep both', value: 'both', primary: true \}, \{ label: 'Replace', value: 'replace' \}\]/, 'Cancel | Keep both | Replace');
-  assert.match(oa, /is already on this phone/); assert.match(oa, /Changes made on this phone that were never shared are lost\./);
+  // ((beta 7.68, changed on purpose) DEV: phone, tablet or computer, the device's own word)
+  assert.match(oa, /is already on this \$\{DEV\}/); assert.match(oa, /Changes made on this \$\{DEV\} that were never shared are lost\./);
   const fl = fn('fileLocked');
-  assert.match(fl, /This file was made with G-eSAA \$\{x\}\. Update G-eSAA on this phone to \$\{x\} or newer to open it\./); assert.match(fl, /label: 'Close'/); assert.match(fl, /label: 'Update'/);
+  assert.match(fl, /This file was made with G-eSAA \$\{x\}\. Update G-eSAA on this \$\{DEV\} to \$\{x\} or newer to open it\./); assert.match(fl, /label: 'Close'/); assert.match(fl, /label: 'Update'/);
   const rz = fn('restoreZip');
   assert.match(rz, /fileLocked\(/, 'a backup of a newer app too'); assert.match(rz, /openAsk\(/, 'and a backup asks the same question');
   assert.match(SRC, /restoreZip\(f, \{ backup: true \}\)/, 'Export › Restore backup');

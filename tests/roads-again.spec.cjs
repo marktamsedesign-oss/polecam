@@ -208,7 +208,7 @@ test('Get the roads again: asked first; the kept part got again for its own area
   net.mode = 'B'; const c0 = net.calls.length;
   await page.click('#drawRoads'); const q = await answer(page, 'Cancel');
   assert.equal(q.title, 'Get the roads again?'); assert.deepEqual(q.buttons, ['Cancel', 'Get the roads again']);
-  assert.match(q.text, /^The roads of this project's plan are got again: from a road pack on this phone, else from OpenStreetMap \(internet\)\./);
+  assert.match(q.text, /^The roads of this project's plan are got again: from a road pack on this computer, else from OpenStreetMap \(internet\)\./);
   assert.match(q.text, /\nKept now: 3 roads and 1 named place from OpenStreetMap, since \w+/);
   assert.match(q.text, /The plan may change once: poles on a road that moved follow it\. The changes made by hand stay\./);
   assert.match(q.text, /Undo \(↶\) on the Drawing puts the roads back as they were\.$/);
@@ -260,10 +260,10 @@ test('Get the roads again: asked first; the kept part got again for its own area
 test('not got: no answer, an error, an answer cut short, offline: the roads kept stay as they were, why said, no Undo step, the preview not made again', async () => {
   const { ctx, page, errors, net } = await open();
   await drawing(page); const s0 = await shown(page); const k0 = await kept(page, A);
-  const WHY = [['down', 1, /^Roads not got again: OpenStreetMap did not answer, and no road pack on this phone covers the area\. The plan keeps the roads it has\.$/],
-    ['error', 1, /^Roads not got again: OpenStreetMap did not answer, and no road pack on this phone covers the area\. The plan keeps the roads it has\.$/],
+  const WHY = [['down', 1, /^Roads not got again: OpenStreetMap did not answer, and no road pack on this computer covers the area\. The plan keeps the roads it has\.$/],
+    ['error', 1, /^Roads not got again: OpenStreetMap did not answer, and no road pack on this computer covers the area\. The plan keeps the roads it has\.$/],
     ['part', 1, /^Roads not got again: OpenStreetMap was busy and sent only part of them \(try again later\)\. The plan keeps the roads it has\.$/],
-    ['offline', 0, /^Roads not got again: this phone is offline, and no road pack on it covers the area\. The plan keeps the roads it has\.$/]];
+    ['offline', 0, /^Roads not got again: this computer is offline, and no road pack on it covers the area\. The plan keeps the roads it has\.$/]];
   for (const [mode, nCalls, why] of WHY) {
     if (mode === 'offline') await page.evaluate(() => { window.__offline = true; }); else net.mode = mode;
     const c0 = net.calls.length, n = await made(page);
@@ -289,7 +289,7 @@ test('no roads kept yet (the first quiet try failed; Regenerate within 3 minutes
   net.mode = 'A'; n = await made(page);
   const { q, said } = await getAgain(page, 'Get the roads');
   assert.equal(q.title, 'Get the roads?'); assert.deepEqual(q.buttons, ['Cancel', 'Get the roads']);
-  assert.match(q.text, /^This project's plan has no roads kept yet: they are got now, from a road pack on this phone, else from OpenStreetMap \(internet\), and kept with the project\./);
+  assert.match(q.text, /^This project's plan has no roads kept yet: they are got now, from a road pack on this computer, else from OpenStreetMap \(internet\), and kept with the project\./);
   assert.equal(said, 'Roads got: 3 roads and 1 named place from OpenStreetMap, kept with this project.');
   const k = await kept(page, A); assert.ok(k.roads && k.roads.length === 1 && k.roads[0].src === 'osm', JSON.stringify(k)); assert.deepEqual(k.roads[0].names, NAMES_A);
   const bbA = k.roads[0].bb.map((v) => v.toFixed(6)).join(','); assert.deepEqual(net.calls, [bbA, bbA], 'the quiet try, then got');
@@ -386,7 +386,7 @@ test('two places 2 km apart: every kept part got again, kept only when every one
   // the first place answered, the second not: neither part replaced
   net.seq = ['B', 'down']; let c0 = net.calls.length, n = await made(page);
   const r1 = await getAgain(page);
-  assert.equal(r1.said, 'Roads not got again: OpenStreetMap did not answer, and no road pack on this phone covers the area. The plan keeps the roads it has.');
+  assert.equal(r1.said, 'Roads not got again: OpenStreetMap did not answer, and no road pack on this computer covers the area. The plan keeps the roads it has.');
   assert.deepEqual(net.calls.slice(c0), k0.roads.map((x) => x.bb.map((v) => v.toFixed(6)).join(',')), 'each place asked, for its own area');
   assert.deepEqual((await kept(page, C)).roads, k0.roads, 'neither part replaced');
   await page.waitForTimeout(800); assert.equal(await made(page), n, 'the preview not made again');

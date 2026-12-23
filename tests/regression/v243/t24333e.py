@@ -37,7 +37,7 @@ async def send_up(pg, ms=60000):
     await close_sheets(pg); await pg.click('#projectBtn'); await W(pg, 300); await send_sheet(pg); st = await send_go(pg, ms); await W(pg, 300); return st
 async def open_from(pg, who, choose, ms=60000):
     """Download the update from that person (the inbox row with his name) and open it (beta 7.57): choose 'Replace' or 'Keep both'
-    (it is already on this phone). Before 7.57 this was Download and merge."""
+    (it is already on this computer). Before 7.57 this was Download and merge."""
     await mbx(pg, 'noAuto', True)  # (the manual Download; noAuto keeps the Check to the listing)
     try:
         await projects(pg); rows = await inbox(pg); i = next((k for k, r in enumerate(rows) if who in r), None)
@@ -146,7 +146,7 @@ async def main():
             check('R1 Juan\'s project is Pedro\'s copy (Replace: 3 records, his 2 spans, each Pedro\'s); Maria\'s copy is kept beside it as “… (from Maria)” (her 3 records, her 2 spans, each hers); nothing put together',
                   await recs(A, P1) == ['CC-1011', 'CC-1012', 'CC-1013'] and spans(rA) == ['CC-1011-CC-1012', 'CC-1012-CC-1013'] and sorted(x[3] for x in rA['links']) == [PEDRO, PEDRO]
                   and await recs(A, P1M) == ['MG-1021', 'MG-1022', 'MG-1023'] and spans(rAm) == ['MG-1021-MG-1022', 'MG-1022-MG-1023'] and sorted(x[3] for x in rAm['links']) == [MARIA, MARIA]
-                  and len(DL_ASKED) == n0 + 2 and all('is already on this phone' in a for a in DL_ASKED[n0:]) and f'“{P1M}”' in DL_ASKED[-1], (await recs(A, P1), rA['links'], await recs(A, P1M), rAm['links'], DL_ASKED[n0:]))
+                  and len(DL_ASKED) == n0 + 2 and all('is already on this computer' in a for a in DL_ASKED[n0:]) and f'“{P1M}”' in DL_ASKED[-1], (await recs(A, P1), rA['links'], await recs(A, P1M), rAm['links'], DL_ASKED[n0:]))
             check('R1b each line says how it was opened and what it holds (Replaced / Kept beside yours: Survey · 3 records), never what was merged into the route',
                   jb.get('line', '').startswith('Replaced: ') and jm.get('line', '').startswith(f'Kept beside yours: {P1M}') and 'Survey · 3 records' in jb.get('sub', '') and 'Survey · 3 records' in jm.get('sub', '') and 'the route' not in jb.get('sub', '') + jm.get('sub', ''), (jb, jm))
             await mbx(B, 'seed', P1, 1, {'from': 13}); await mbx(B, 'link', P1, [['CC-1013', 'CC-1014']]); await send_up(B)

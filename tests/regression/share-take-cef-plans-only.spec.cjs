@@ -153,9 +153,9 @@ test('1. Take its CEF plans only: meta.cef is the file\'s exactly; the records, 
   const m0 = await metaOf(J.page), r0 = await recsOf(J.page), ph0 = await photosOf(J.page);
   assert.deepEqual(cefIds(m0), ['cefcdr02', 'cefmpl01'], 'Juan: two CEF plans');
   const a = await offer(J.page, P.f);
-  assert.equal(a.t, `${NAME} is already on this phone`);
+  assert.equal(a.t, `${NAME} is already on this computer`);
   assert.deepEqual(a.b, ['Cancel', 'Keep both', 'Replace', TAKE], 'the choice beside Replace and Keep both');
-  assert.match(a.x, /CEF plans: 3/); assert.match(a.x, /Take its CEF plans only: this phone’s CEF plans are replaced by the file’s 3 CEF plans, whole \(none of this phone’s is kept beside them\)\. The survey, the route, the photos, the Drawing and the splicing details on this phone stay as they are\./);
+  assert.match(a.x, /CEF plans: 3/); assert.match(a.x, /Take its CEF plans only: this computer’s CEF plans are replaced by the file’s 3 CEF plans, whole \(none of this computer’s is kept beside them\)\. The survey, the route, the photos, the Drawing and the splicing details on this computer stay as they are\./);
   await press(J.page, TAKE); await settled(J.page);
   const m1 = await metaOf(J.page);
   assert.deepEqual(m1.cef, P.cef, 'meta.cef: the file\'s, exactly');

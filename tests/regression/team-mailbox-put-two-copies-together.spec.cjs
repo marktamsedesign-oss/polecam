@@ -26,7 +26,7 @@ test('the app has no way left to put a file’s project together with the one on
   const app = R.src('app.js');
   const has = (re) => re.test(app); // (not assert.match: a failure would print the whole file)
   assert.equal(has(/mode === 'merge'|mode !== 'merge'|o\.mode \|\| 'merge'/), false, 'the writing has no merge mode');
-  assert.equal(has(/is already on this phone: it is opened only after you chose Replace or Keep both/), true, 'and refuses a project of a name that is here when nobody was asked');
+  assert.equal(has(/is already on this \$\{DEV\}: it is opened only after you chose Replace or Keep both/), true, 'and refuses a project of a name that is here when nobody was asked');
   assert.equal(has(/Download and merge|Merge anyway|merged into “/), false, 'no word on the screen says a project is merged');
   assert.equal(has(/Only the changes · for your team leader/), false);
 });

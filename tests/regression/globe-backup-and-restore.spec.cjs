@@ -109,14 +109,14 @@ test('the project\'s backup made on a computer holds the Globe and gives it back
   await page.setInputFiles('#restoreInput', { name: 'DEMO_PLAN_A_BACKUP.zip', mimeType: 'application/zip', buffer: BAK });
   // (7.57, no merge) the project is on this computer already: the backup asks first, like any backup of a project already here
   await T.until(page, () => !document.getElementById('askBox').hidden, null, 60);
-  const q0 = await asked(page); assert.equal(q0.title, `${T.A} is already on this phone`); assert.deepEqual(q0.btns, ['Cancel', 'Keep both', 'Replace']);
+  const q0 = await asked(page); assert.equal(q0.title, `${T.A} is already on this computer`); assert.deepEqual(q0.btns, ['Cancel', 'Keep both', 'Replace']);
   await answer(page, 'Replace'); await T.until(page, () => !document.getElementById('askBox').hidden && /Globe/.test(document.getElementById('askTitle').textContent), null, 60);
   const q = await asked(page); assert.equal(q.title, 'This backup holds the Globe too'); assert.deepEqual(q.btns, ['Cancel', 'Restore']);
   await answer(page, 'Restore'); await quiet(page); await page.evaluate(() => window.__polecam.globe.saveNow());
   assert.deepEqual(plain(await T.G(page)), G1); assert.deepEqual((await T.kept(page)).map((k) => k.h).sort(), [P.hP, P.hI].sort());
   // an older backup (no Globe in it): restored as before, nothing asked, the Globe as it is
   await page.setInputFiles('#restoreInput', { name: 'DEMO_OLD_BACKUP.zip', mimeType: 'application/zip', buffer: OLD });
-  await T.until(page, () => !document.getElementById('askBox').hidden, null, 60); assert.equal((await asked(page)).title, `${T.A} is already on this phone`);
+  await T.until(page, () => !document.getElementById('askBox').hidden, null, 60); assert.equal((await asked(page)).title, `${T.A} is already on this computer`);
   await answer(page, 'Replace'); await page.waitForTimeout(2500);
   assert.equal(await asked(page), null, 'nothing of the Globe asked'); assert.deepEqual(plain(await T.G(page)), G1);
   assert.deepEqual(two.errors, []); await two.ctx.close();

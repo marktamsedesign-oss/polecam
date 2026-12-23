@@ -14,7 +14,23 @@ New in `tests/regression/` (under `# Beta 7.68 / 2.45.69` in `REQUIRED.txt`): `e
 `globe.spec`.
 
 Pushed to beta on the owner's word with the tests nearest to the change run (the new ones, the changed ones, the offline ones, and the 28 files about the
-pane, the folders, the reference and the Globe's bar). **To run: the whole suite, once, before main.**
+pane, the folders, the reference and the Globe's bar).
+
+Run once, 23 Dec 2026, all 324 files in parts side by side (each on its own copy and ports): 270 passed, 38 skipped (they need the private inputs), 16 failed,
+each looked into: all were tests written for the words or the pane before 7.68, no fault of the app. The app's files are the same as pushed. Updated on
+purpose, never loosened, and passing since:
+- The browser is a computer's, so the words are "this computer" (they were "this phone"): `plan-keep.spec`, `roads-again.spec`, `plan-export.spec` (the phone cases
+  still read "phone"), `cef-company.spec`, `client-plan-template.spec`, `share-take-cef-plans-only.spec`, `plan-export-leaves-out-pictures-silently.spec`,
+  `globe-backup-and-restore.spec` (its computer case), `t24333a.py`, `t24333e.py`, `t2433c.py` (its helper is used by `t24332e.py`, `t24333c.py`, `t24333f.py`,
+  `t2433d.py`: the same failure, those files unchanged).
+- The device's word is now in the source as `${DEV}`: `image-preparation.test` (its sandbox gets the word), `share-replace-keepboth.test`,
+  `team-mailbox-put-two-copies-together.spec`.
+- The pane: `smoke21.py` (a task in its folder is named by its kind, so it is found by its project; a row's buttons are pressed on the row pointed at;
+  what is hidden is not measured).
+- Changed the same way but **not run** (they need the private inputs): `t24220b.py`, `t24220b_v25.py`, `t24218a_v28.py`, `t235c.py` (the word), `t24228a_v243.py`,
+  `t24227a_v28.py` (the row pointed at first).
+Not covered by a test (left for the owner's check): the owner's own project with the two routes at a moved pole; a real tablet and a real phone's browser in
+desktop mode; the pane with the owner's own project names.
 
 ## Beta 7.67 / 2.45.68 (on beta 7.66 / 2.45.67; main stays 2.45.66): the Projects pane, look-alike projects, the Globe's tools in the top bar
 
