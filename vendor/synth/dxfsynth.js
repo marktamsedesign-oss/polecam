@@ -1084,9 +1084,9 @@
   /* ---------------- the client's symbols as the plan's ---------------- */
   /** The plan's symbols in the seed: the client's block chosen for each, renamed to the plan's block name (its inserts and attribute tags with it),
       its drawing on its base point and at the size the plan places its own at; or the app's own plain shape. → look.blocks */
-  /** Block names dxftpl.js uses as the company template's own (other kinds of NAP, LCP, manhole, service box, OLT, HDD, the title block PAGING, its own
+  /** Block names dxftpl.js uses as the company template's own (other kinds of NAP, LCP ((stage 39) its 1:8 and 1:16), manhole, service box, OLT, HDD, the title block PAGING, its own
       G-ESAA blocks): a client block of such a name would be drawn as one of them at the company's scale, or filled as the company's title block. */
-  const BUILDER_NAMES = /^(1_16NAP|dummy nap|AUGMENT NAP 1X16|proposed Double NAP|existing Double NAP|proposed LCP|existing LCP|LCP 2|HANDHOLE|PROPOSED MAN HOLE|MH|proposed service box|SB|7|proposed HDD Directional Boring|existing HDD Directional Boring|PAGING|G-ESAA .*)$/;
+  const BUILDER_NAMES = /^(1_16NAP|dummy nap|AUGMENT NAP 1X16|proposed Double NAP|existing Double NAP|proposed LCP|existing LCP|proposed LCP 1x8|existing LCP 1x8|proposed LCP 1x16|existing LCP 1x16|LCP 2|HANDHOLE|PROPOSED MAN HOLE|MH|proposed service box|SB|7|proposed HDD Directional Boring|existing HDD Directional Boring|PAGING|G-ESAA .*)$/;
   function applySymbols(d, map, style, notes) {
     const T = TPL(), done = new Map(), rec = {};
     const exists = (n) => T.structure(d).blocks.has(n);

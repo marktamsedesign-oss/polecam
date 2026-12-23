@@ -9,6 +9,8 @@
    - a pole's number dragged on the Drawing (Standard and Tidy, green numbers over their dark shadow): nothing of it left where it was while it is dragged and
      once it is let go; when the plan is made again with it there: drawn once, as large as before, its shadow under it as far off as its size makes it
      (beta 7.12, Tidy: a larger or smaller circle, and its shadow a dark copy beside it).
+   (beta 7.66, changed on purpose) lines to the pole are off by default (the owner, 19 Dec 2026): a pole's details show Line in the menu unticked until
+   it is turned on (tests/regression/label-lines-off-by-default.spec.cjs).
    Uses an isolated browser profile and a local HTTP server; every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -140,7 +142,7 @@ test('a right-click on the plan: the tools of what is under the pointer as a men
   const T = await tbTools(page); assert.deepEqual(C.items.map(keyOf), T.map((t) => t.k), 'the toolbar\'s tools it can take, in its order');
   for (const k of ['h-', 'h+', 'bold', 'italic', 'color', 'text', 'rot+', 'rot-', 'lead', 'front', 'forward', 'backward', 'back', 'auto', 'del']) assert.ok(C.items.some((x) => keyOf(x) === k), `${k}: in the menu`);
   for (const x of C.items) { const t = T.find((y) => y.k === keyOf(x)); assert.equal(x.cap, t.cap, `${keyOf(x)}: its words`); assert.equal(x.icon, t.icon, `${keyOf(x)}: its icon`); assert.ok(x.icon, `${keyOf(x)}: an icon`); }
-  assert.equal(C.items.find((x) => x.a === 'lead').checked, 'true', 'Line: on, ticked'); assert.equal(C.items.find((x) => x.a === 'bold').checked, 'false', 'Bold: off');
+  assert.equal(C.items.find((x) => x.a === 'lead').checked, 'false', 'Line: off, unticked ((beta 7.66) off by default)'); assert.equal(C.items.find((x) => x.a === 'bold').checked, 'false', 'Bold: off');
   assert.equal(C.items.find((x) => x.a === 'auto').disabled, true, 'Automatic greyed: where the plan puts it');
   assert.ok(C.rect.left >= 0 && C.rect.top >= 0 && C.rect.right <= 1280 && C.rect.bottom <= 900, `inside the window: ${JSON.stringify(C.rect)}`);
   assert.ok(Math.abs(C.rect.left - m.x) <= 4 || Math.abs(C.rect.right - m.x) <= 4, 'at the pointer'); assert.equal(C.focus, T[0].k, 'its first tool ready for the keys'); // ((beta 7.21, editing aids) the bar's first: Edit text)

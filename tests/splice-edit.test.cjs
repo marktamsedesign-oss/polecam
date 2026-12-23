@@ -21,6 +21,12 @@
    - The owner's 18th feedback (stage 34): the fibers' ranges on the sides of the cables they are spliced into (item 107); a reserve port's
      site name, site ID, project and date in PORT NOTES, an older note's project (item 109); a highlight in any colour turned with its words,
      in the DXF (item 110); no EXIST. ODF / PROP. ODF in an ODF's box, every kind in the legend, Broadband's kept (item 115).
+   - Edits stay on their cable (beta 7.57, E2): a cable's length words, its words, its line, a fiber and a splice edited by hand stay on that
+     cable when a closure before it is hidden (their keys name the cable by its own key, never by its place in the list).
+   - An As-Built tag stays on its leg (beta 7.57, E19): a tag is named by its homing and the leg's other end, so a leg before it not built yet
+     moves no edit; a tag edited on 7.56 (tag:<point>:<place>) is read once.
+   - A text box stays where it was put (beta 7.57, E15): each its own place (A.texts[i].at), given as it is added; another added, or a closure
+     hidden, moves none; an older project's (an offset from a place stacked by order and count) given its place once, drawn where it was.
    Run: node --test tests/splice-edit.test.cjs */
 'use strict';
 const { test } = require('node:test');
@@ -235,8 +241,10 @@ const centre = (b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
 
 test('the fibers\' ranges on their sides (item 107): at CL-0720 the cable from the small cell carries F1-3 (to PINEWOOD, by CL-0712) and F4-6 (to RIVERSIDE): each its own words, no comma, beside the line on the side of the cable it is spliced into; one range alone stays where it was', () => {
   const SP = globalThis.Splice, r = run2(), sh = sheetsOf(r.model, 'sld')[0], P = sh.prims;
-  const at = P.filter((q) => q.k === 'tx' && /^fib:[^:]+:d7tp20:/.test(q.part || ''));
-  const byCab = {}; at.forEach((q) => { const c = q.part.split(':')[1]; (byCab[c] = byCab[c] || []).push(q); });
+  // (beta 7.57, E2: the fibers' words at a point are fib:<their cable's own key>|<the point>|<the piece>, read by Splice.partParse)
+  const fibAt = (q) => { const a = SP.partParse(q.part || '', 'sld'); return q.k === 'tx' && a.kind === 'fib' && a.id === 'd7tp20' && a.pc != null; };
+  const at = P.filter(fibAt);
+  const byCab = {}; at.forEach((q) => { const c = SP.partParse(q.part, 'sld').cab; (byCab[c] = byCab[c] || []).push(q); });
   const two = Object.values(byCab).find((L) => L.length === 2); assert.ok(two, 'a cable end with two ranges: ' + at.map((q) => q.part + ' ' + q.s).join(' | '));
   two.sort((a, b) => String(a.s).localeCompare(String(b.s)));
   assert.deepEqual(two.map((q) => q.s), ['F1-3', 'F4-6'], 'each range its own words, no comma');
@@ -254,14 +262,16 @@ test('the fibers\' ranges on their sides (item 107): at CL-0720 the cable from t
   // the words never on the line
   two.forEach((q) => { const b = SP.primBox([q]); assert.ok(!cab.pts.some((p, i) => i && segHits(cab.pts[i - 1], p, b)), q.s + ' clear of the line'); });
   // one connection only: its range as before (one piece, beside the line where the app put it)
-  const r1 = run2({ to: ['d7site01'], count: 3 }), P1 = sheetsOf(r1.model, 'sld')[0].prims.filter((q) => q.k === 'tx' && /^fib:[^:]+:d7tp20:/.test(q.part || ''));
+  const r1 = run2({ to: ['d7site01'], count: 3 }), P1 = sheetsOf(r1.model, 'sld')[0].prims.filter(fibAt);
   assert.ok(P1.every((q) => !/,/.test(q.s)), 'no comma: ' + P1.map((q) => q.s));
 });
 /** a segment a-b through box b (x0, y0, x1, y1) */
 function segHits(a, c, b) { for (let t = 0; t <= 1; t += 0.02) { const x = a[0] + (c[0] - a[0]) * t, y = a[1] + (c[1] - a[1]) * t; if (x > b[0] + 0.05 && x < b[2] - 0.05 && y > b[1] + 0.05 && y < b[3] - 0.05) return true; } return false; }
 
 test('reserve ports\' details (item 109): site name, site ID (PLA ID), project, reserve date; PORT NOTES print P13-16 RESERVED 2026-12-08: SAMPLE SITE (PLA-0000) / SAMPLE PROJECT; an older note (site, proj) reads its project; no date: RESERVED:; a broken port as before', () => {
-  const notes = (pn, pst) => { const r = run2({ term: { d7site01: { pst, pn } } }), P = sheetsOf(r.model, 'detailed').flatMap((s) => s.prims); return { pnote: r.model.points.find((p) => p.id === 'd7site01').pnote, lines: P.filter((q) => q.k === 'tx' && q.part === 'lbl:d7site01:pn').map((q) => q.s) }; };
+  /* ((beta 7.57, E22) each note wrapped to its box's width: its lines read together, each one a note's start (P…) or the rest of the one before) */
+  const pnJoin = (L) => L.reduce((o, t) => { if (o.length && !/^(PORT NOTES|P\d)/.test(t)) o[o.length - 1] += ' ' + t; else o.push(t); return o; }, []);
+  const notes = (pn, pst) => { const r = run2({ term: { d7site01: { pst, pn } } }), P = sheetsOf(r.model, 'detailed').flatMap((s) => s.prims); return { pnote: r.model.points.find((p) => p.id === 'd7site01').pnote, lines: pnJoin(P.filter((q) => q.k === 'tx' && q.part === 'lbl:d7site01:pn').map((q) => q.s)) }; };
   const R = { site: 'Sample Site', siteId: 'PLA-0000', project: 'Sample Project', date: '2026-12-08' }, pst = { 13: 'reserve', 14: 'reserve', 15: 'reserve', 16: 'reserve', 20: 'broken' };
   const a = notes({ 13: R, 14: R, 15: R, 16: R, 20: { m: 1250, rem: 'Cut near pole 12' } }, pst);
   assert.deepEqual(a.pnote[13], R, 'the model: the four details');
@@ -290,7 +300,7 @@ test('a highlight (item 110) as the Drawing\'s: any colour (the nearest of the D
   assert.ok(ar < aa * 0.8, 'not the larger level box round it');
   const g = sh.prims.find((q) => q.k === 'fl' && q.lay === 'HILITE' && q.part === 'lbl:d7site01:r'); assert.ok(g && g.col.rgb === '#FFFF00' && g.col.aci === 2, 'yellow: ACI 2');
   assert.ok(g.pts[0][1] === g.pts[1][1], 'level words: a level box');
-  const dxf = SP.toDXF([sh]); assert.ok((dxf.match(/\nSOLID\r?\n\s*8\r?\nSPL_HILITE\r?\n/g) || []).length >= 4, 'SOLIDs on its HILITE layer');
+  const dxf = SP.toDXF([sh]); assert.ok((dxf.match(/\nSOLID\r?\n\s*5\r?\n[0-9A-F]+\r?\n\s*330\r?\n17\r?\n\s*100\r?\nAcDbEntity\r?\n\s*8\r?\nSPL_HILITE\r?\n/g) || []).length >= 4, 'SOLIDs on its HILITE layer'); /* ((beta 7.59) the DXF is AutoCAD 2000's: a SOLID's handle, owner and AcDbEntity before its layer) */
 });
 
 test('the detailed drawing\'s boxes (item 115): no EXIST. ODF or PROP. ODF in an ODF\'s box (the legend says it: NEW ODF, EXISTING ODF); a dummy NAP keeps DUMMY NAP (its box looks like an ODF\'s); an existing dummy NAP has its own legend entry; the Broadband drawing keeps PROP. ODF', () => {
@@ -310,4 +320,69 @@ test('the detailed drawing\'s boxes (item 115): no EXIST. ODF or PROP. ODF in an
   // Broadband: the ODF's box and the NAPs' are the same black box, its legend has no ODF: PROP. ODF kept
   const bb = SP.build(clone(SP.samples.broadband.model), ['detailed']).sheets.flatMap((s) => s.prims).filter((q) => q.k === 'tx').map((q) => q.s);
   assert.ok(bb.includes('PROP. ODF'), 'Broadband: kept');
+});
+
+test('edits stay on their cable (beta 7.57, E2): len, clbl, cab, fib and spl edited on one cable, a closure before it hidden: every edit is still on that cable', () => {
+  const SP = globalThis.Splice, PK = SP.partKey, C = 'd7f2~d7tn20~d7tp20', MARK = { col: { rgb: '#ff00ff', aci: 6 } };
+  const E = { sld: { [PK.len(C)]: MARK, ['clbl:' + C]: MARK, ['cab:' + C]: MARK, [PK.fibS(C, 'd7tp20')]: MARK }, det: { ['cab:' + C]: MARK, ['clbl:' + C]: MARK, [PK.fibD(C, 1)]: MARK, [PK.spl('d7tp20', C, 1)]: MARK } };
+  const go = (A) => { const P = proj(); return PIPE.recompute(P, { v: 2, A: Object.assign(answered(P), A), E: clone(E), set: { tube: 'lowest', ek: 2 } }, { stage: 'plan' }); };
+  const look = (r, v) => SP.build(Object.assign({}, r.model, { modelSpace: true }), [v === 'det' ? 'detailed' : 'sld']).sheets[0].prims.filter((q) => q.col && q.col.rgb === '#ff00ff');
+  const sum = (r) => ['sld', 'det'].map((v) => { const m = look(r, v); m.forEach((q) => assert.equal(SP.partParse(q.part || q.ldr, v).cab, C, v + ' ' + (q.part || q.ldr) + ': on the cable edited')); /* (ldr: the arrow of the cable's words, drawn with them) */
+    return { parts: [...new Set(m.map((q) => q.part).filter(Boolean))].sort(), words: m.filter((q) => q.k === 'tx').map((q) => q.s).sort() }; });
+  const r0 = go({}), r1 = go({ hide: { d7tp12: true } });
+  assert.equal(r0.ctx.kmap[3], C); assert.equal(r1.ctx.kmap[2], C, 'CL-0712 hidden: the cable is one place earlier in the list');
+  const s0 = sum(r0), s1 = sum(r1);
+  assert.deepEqual(s0[0].parts, Object.keys(E.sld).map((k) => (k === PK.fibS(C, 'd7tp20') ? PK.fibS(C, 'd7tp20', 'd7site01') : k)).sort(), 'the single line: the four edits drawn');
+  assert.deepEqual(s0[1].parts, Object.keys(E.det).sort(), 'the detailed drawing: the four edits drawn');
+  assert.deepEqual(s1, s0, 'the same parts and the same words after CL-0712 is hidden');
+  assert.ok(s1[0].words.includes('1,001m') && !s1[0].words.includes('1,000m'), 'its own length, not the next cable\'s: ' + s1[0].words);
+  assert.deepEqual(r1.E, E, 'the edits as they were (nothing renamed)');
+});
+
+test('an As-Built tag stays on its leg (beta 7.57, E19): tags named by the leg\'s other end; a leg before it not built yet moves no edit; a tag edited on 7.56 read once', () => {
+  const SP = globalThis.Splice, MARK = { col: { rgb: '#ff00ff', aci: 6 } };
+  /* the engine's made-up sample "Ask 2" with two new sites more, each with a leg to BALIWAG (l) */
+  const model = (st) => { const m = clone(SP.samples.ask2.model); m.stage = 'built';
+    m.points.push({ id: 'm', type: 'site', name: 'DEMO MAGSAYSAY', status: 'new', ports: 24 }, { id: 'n', type: 'site', name: 'DEMO NARRA', status: 'new', ports: 24 });
+    m.cables.push({ id: 'k6', fid: 'r5', from: 'c1', to: 'm', size: 24, status: 'new', length: 300, used: '' }, { id: 'k7', fid: 'r6', from: 'c2', to: 'n', size: 24, status: 'new', length: 400, used: '' });
+    m.links = [{ id: 'g1', a: 'k', b: 'l', fibers: 2, state: st[0] }, { id: 'g3', a: 'm', b: 'l', fibers: 2, state: st[1] }, { id: 'g4', a: 'n', b: 'l', fibers: 2, state: st[2] }]; return m; };
+  const marked = (m, E) => SP.build(Object.assign({}, m, { modelSpace: true, edits: { sld: E, det: {} } }), ['sld']).sheets[0].prims.filter((q) => q.k === 'tx' && q.col && q.col.rgb === '#ff00ff').map((q) => q.part + ' ' + q.s);
+  assert.deepEqual(marked(model(['spliced', 'tested', 'spliced']), { 'tag:l|m': MARK }), ['tag:l|m TESTED END TO END']);
+  assert.deepEqual(marked(model(['future', 'tested', 'spliced']), { 'tag:l|m': MARK }), ['tag:l|m TESTED END TO END'], 'MABINI\'s leg not built yet: the edit stays on DEMO MAGSAYSAY\'s tag');
+  const r = SP.editsNow({ sld: { 'tag:l:1': MARK }, det: {} }, model(['spliced', 'tested', 'spliced']));
+  assert.deepEqual(r.E.sld, { 'tag:l|m': MARK }, '7.56\'s tag:l:1 (the second tag there) on its leg');
+  const P = proj(), o = PIPE.recompute(P, { v: 2, A: answered(P), E: { sld: { 'tag:d7site01:0': MARK }, det: {} }, set: { tube: 'lowest' } }, { stage: 'built' });
+  assert.deepEqual(o.E.sld, { 'tag:d7site01|d7pp20': MARK }, 'the made-up project: PINEWOOD\'s tag by the small cell');
+});
+
+test('a text box stays where it was put (beta 7.57, E15): its own place (A.texts[i].at) given as it is added; another added, or a closure hidden, moves none; an older project\'s offset read once, drawn where it was', () => {
+  const SP = globalThis.Splice;
+  const go = (A, E) => { const P = proj(); return PIPE.recompute(P, { v: 2, A: Object.assign(answered(P), A), E: clone(E || { sld: {}, det: {} }), set: { tube: 'lowest', ek: 2 } }, { stage: 'plan' }); };
+  /* as the page does on each change: a text box with no place given the place it is drawn at */
+  const placed = (A, E) => { const r = go(A, E), st = { A: r.A, E: r.E }; return PIPE.notesAt(st, r.ctx) ? go(st.A, st.E) : r; };
+  /* where a part is on the single line, in the drawing's units, from a symbol that stays (PINEWOOD EXCHANGE's) */
+  const at = (r, k) => { const b = SP.build(Object.assign({}, r.model, { modelSpace: true }), ['sld']), pl = b.place.sld, S = b.sheets[0].prims;
+    const one = (key) => { const Q = S.filter((q) => q.part === key).flatMap((q) => (q.k === 'tx' ? [q.p] : q.pts || [])); return [Math.min(...Q.map((p) => p[0])), Math.min(...Q.map((p) => p[1]))]; };
+    const a = one(k), s = one('sym:d7site01'); return [+((a[0] - s[0]) / pl.s).toFixed(3), +((a[1] - s[1]) / pl.s).toFixed(3)]; };
+  const T1 = { id: 't1', s: 'DEMO NOTE ONE' }, T2 = { id: 't2', s: 'DEMO NOTE TWO' }, MOVE = { sld: { 'note:t1': { dx: 10, dy: -3, pl: 1 } }, det: {} };
+  /* (drawn exactly as before it had a place: the drawing's parts where they were, to the hundredth of a millimetre) */
+  const all = (r) => JSON.stringify(SP.build(Object.assign({}, r.model, { modelSpace: true }), ['sld']).sheets[0].prims.map((q) => (q.p || (q.pts || [])[0] || []).map((v) => v.toFixed(2))));
+  /* added: its place given (where it is stacked), its move by hand kept as its edit, from that place now */
+  const r1 = placed({ texts: [T1] }, MOVE), p1 = at(r1, 'note:t1');
+  assert.ok(Array.isArray(r1.A.texts[0].at) && r1.A.texts[0].at.length === 2, 'its own place: ' + JSON.stringify(r1.A.texts[0]));
+  assert.deepEqual(r1.E.sld['note:t1'], MOVE.sld['note:t1'], 'its move by hand kept as it was');
+  assert.deepEqual(p1, at(go({ texts: [T1] }, MOVE), 'note:t1'), 'drawn where it was');
+  assert.equal(all(r1), all(go({ texts: [T1] }, MOVE)), 'the whole drawing as before');
+  /* another added: the first stays; the second above the drawing, on a row of its own */
+  const r2 = placed({ texts: [r1.A.texts[0], T2] }, r1.E), p2 = at(r2, 'note:t2');
+  assert.deepEqual(at(r2, 'note:t1'), p1, 'another text box added: the first one stays');
+  assert.ok(Math.abs(p2[1] - p1[1]) >= 4.5 || Math.abs(p2[0] - p1[0]) > 40, 'the second not on the first: ' + p1 + ' / ' + p2);
+  /* a closure hidden (CL-0720, the drawing's top lower): none moves */
+  const h = placed({ texts: r2.A.texts, hide: { d7tp20: true } }, r2.E);
+  assert.deepEqual([at(h, 'note:t1'), at(h, 'note:t2')], [p1, p2], 'CL-0720 hidden: the text boxes stay');
+  assert.deepEqual(h.A.texts, r2.A.texts, 'their places as saved');
+  /* (before: a place stacked by order and count, an offset from it: they moved) */
+  assert.notDeepEqual(at(go({ texts: [T1, T2] }, MOVE), 'note:t1'), at(go({ texts: [T1] }, MOVE), 'note:t1'), '(an older project: the first moved when another was added)');
+  /* read once: given its place, nothing more to give */
+  assert.equal(PIPE.notesAt({ A: h.A, E: h.E }, h.ctx), false);
 });

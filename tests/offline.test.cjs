@@ -5,6 +5,8 @@
    - sw.js: a new version waits, whole, until the app takes it ('gesaa-activate'); the app's own files from the copy in use.
    - index.html: the start check (GESAA_START) before the app's scripts, asked right after app.js; no "v2.15.0" placeholder.
    - app.js: says it started on its last line (window.__gesaaUp); takes a waiting version first thing.
+   - (beta 7.51, one reload) app.js: a version that comes whole while the app is open is taken by itself, and the app loads again, only when the
+     app has just started (or been come back to) and nothing is open; never twice within a minute (no loop of reloads).
    Run: node --test tests/offline.test.cjs */
 'use strict';
 const { test } = require('node:test');
@@ -43,4 +45,17 @@ test('app.js: says it started on its last line, and takes a waiting whole versio
   assert.match(app, /\n {2}window\.__gesaaUp = true;[^\n]*\n\}\)\(\);\s*$/, 'window.__gesaaUp = true is the last line of app.js');
   const top = app.slice(0, 2500);
   assert.match(top, /'gesaa-activate'/, 'a waiting version taken before anything else');
+});
+
+test('(beta 7.51) app.js: a version that has come whole is taken by itself only just after a start, with nothing open, and never twice within a minute', () => {
+  const a = app.indexOf("sw.register('sw.js')"), blk = app.slice(app.lastIndexOf('(beta 7.51, one reload)', a), a + 700);
+  assert.ok(a > 0 && blk.length > 700, 'the registration');
+  assert.match(blk, /w\.state === 'installed'\) take\(reg\)/, 'taken when it has come whole');
+  const take = /const take = \(reg\) => \{[\s\S]*?\n {4}\};/.exec(blk); assert.ok(take, 'take');
+  assert.match(take[0], /if \(!\(reg\.waiting && reg\.active\)\) return;/, 'only a newer version over one in use (not the first copy kept)');
+  assert.match(take[0], /if \(swLately\(\) \|\| !swSoon\(\)\) \{ told\(false\); return; \}/, 'not twice within a minute, not long after the start: said, and left for the next start');
+  assert.match(take[0], /if \(!swIdle\(\)\) \{ told\(true\);/, 'never under an open screen');
+  assert.ok(take[0].indexOf('swIdle()') < take[0].indexOf('swUse(reg)'), 'the check before the take');
+  assert.match(blk, /const swIdle = \(\) => !stack\.length && \$\('busy'\)\.hidden/, 'nothing open, nothing being done');
+  assert.match(app, /function swUse\(reg\) \{[\s\S]{0,400}sessionStorage\.setItem\('gesaa\.swUse'/, 'each take noted (the one-minute rule)');
 });

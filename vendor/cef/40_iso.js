@@ -112,7 +112,7 @@ function isoGround(S, sc, A, O) {
       const w = g1 - g0, gh = Math.max(1, fh - 0.25), gi = gates.findIndex(q => q[0] === g0), leaf = (a, b) => { sc.poly([pt(a, 0.1), pt(b, 0.1), pt(b, gh), pt(a, gh)], 'bl', 1); for (const f of [1 / 3, 2 / 3]) sc.line(pt(a, 0.1 + (gh - 0.1) * f), pt(b, 0.1 + (gh - 0.1) * f), 'bl'); for (let t = a + 0.25; t < b - 0.1; t += 0.25) sc.line(pt(t, 0.1), pt(t, gh), 'dt'); };
       if (low) sc.line(pt(g0, 0), pt(g1, 0), 'dt');               /* a gate in a side that is cut: the opening only */
       else { if (w > 1.6) { leaf(g0 + 0.04, (g0 + g1) / 2 - 0.02); leaf((g0 + g1) / 2 + 0.02, g1 - 0.04); } else leaf(g0 + 0.04, g1 - 0.04); O.push([pt(g0, 0), pt(g1, 0), pt(g1, gh), pt(g0, gh)]); }
-      A.push({ k: 'seg', grp: 'gate', key: 'gate' + sd + gi, p: pt((g0 + g1) / 2, low ? 0 : gh), s: labText(S, 'gate' + sd + gi, 'GATE'), st: 'E', a: pt(g0, 0), b: pt(g1, 0), out: g.n, gap: 0.5 });
+      A.push({ k: 'seg', grp: 'gate', key: gateKey(sd, gi, gates[gi]), p: pt((g0 + g1) / 2, low ? 0 : gh), s: labText(S, gateKey(sd, gi, gates[gi]), 'GATE'), st: 'E', a: pt(g0, 0), b: pt(g1, 0), out: g.n, gap: 0.5 });
     }
   }
 }
@@ -226,7 +226,7 @@ function roomShell(S, sc, A, O) {
       else O.push([c3(e0, 0, 0), c3(e1, 0, 0), c3(e1, t, 0), c3(e0, t, 0), c3(e0, 0, 0.12), c3(e1, 0, 0.12), c3(e1, t, 0.12), c3(e0, t, 0.12)]);
     }
     gates.forEach(([g0, g1], gi) => {
-      const key = 'gate' + sd + gi; if (back) slab(g0, g1, dh, fh);
+      const key = gateKey(sd, gi, gates[gi]); if (back) slab(g0, g1, dh, fh);
       A.push({ k: 'seg', key, p: p3((g0 + g1) / 2, 0), s: labText(S, key, 'DOOR'), st: 'E', a: p3(g0, 0), b: p3(g1, 0), out: back ? [-g.n[0], -g.n[1]] : g.n, gap: 0.2 });
     });
   }
@@ -487,8 +487,8 @@ function isoEl(S, el, sc, A, rg, X) {
         const hz = D.face === 'F' || D.face === 'B', c = faceXY(el, D.face, D.u, -0.3);
         faceRect(sc, el, D.face, D.u - D.w / 2, D.u + D.w / 2, z0 + 0.02, z0 + dh, lay); faceLine(sc, el, D.face, D.u + D.w / 2 - 0.13, z0 + dh * 0.48, D.u + D.w / 2 - 0.13, z0 + dh * 0.58, lay); if (!tr) prism(sc, rectAt(c, hz ? D.w + 0.2 : 0.5, hz ? 0.5 : D.w + 0.2, rot), z0, z0 + 0.12, lay);
       }
-      cabinPorts(el).forEach((q, i) => {                              /* the portholes, where the sketch of the inside has them */
-        const key = 'port' + el.id + '_' + i, u = portPlate(sc, el, q.face, q.u, z0 + q.z, q.st === 'P' ? 'pp' : lay);
+      cabinPorts(el).forEach((q, i, PS) => {                              /* the portholes, where the sketch of the inside has them */
+        const key = portKey(el, q, i, PS.some(x => x.id) ? PS : null), u = portPlate(sc, el, q.face, q.u, z0 + q.z, q.st === 'P' ? 'pp' : lay);
         const len = q.face === 'F' || q.face === 'B' ? w : d, hw2 = Math.max(0.05, Math.min(0.25, len / 2 - 0.02)), zc = z0 + q.z, seen = facing(sc, faceN(el, q.face)) > 0.05;
         if (!seen) {                                        /* on a wall that faces away: drawn dashed, as seen through the cabin */
           const hl = q.st === 'P' ? 'hp' : 'hd', ring = (uu, zz, rr) => { const o = []; for (let i = 0; i < 8; i++) { const an = i * Math.PI / 4; o.push(onFace(el, q.face, uu + rr * Math.cos(an), zz + rr * Math.sin(an))); } return o; };
@@ -780,7 +780,7 @@ function buildIso0(S, o) {
   });
   X.pin = [];
   rg.padx.forEach((x, i) => {      /* (14 Nov 17:00) the exit pipe built into a base pad: through the pad and the ground dashed, as what they hide, and the bend under the pad */
-    const key = 'padx' + i, lay = x.st === 'P' ? 'pp' : 'ex', hid = x.st === 'P' ? 'hp' : 'hd', s0 = sc.sid, r = STD.hdpe / 2, sp = [x.at[0] + x.u[0] * STD.hdpe, x.at[1] + x.u[1] * STD.hdpe];
+    const key = padxKey(x, i), lay = x.st === 'P' ? 'pp' : 'ex', hid = x.st === 'P' ? 'hp' : 'hd', s0 = sc.sid, r = STD.hdpe / 2, sp = [x.at[0] + x.u[0] * STD.hdpe, x.at[1] + x.u[1] * STD.hdpe];
     frustum(sc, x.at, x.zt, x.zt + 0.04, r, r, lay, 8);
     if (x.n > 1) { frustum(sc, sp, x.zt, x.zt + 0.02, r, r, lay, 8); for (const a of [0, 90]) { const c = Math.cos(a * D2R) * r, sn = Math.sin(a * D2R) * r; sc.line([sp[0] - c, sp[1] - sn, x.zt + 0.022], [sp[0] + c, sp[1] + sn, x.zt + 0.022], lay); } }
     for (let k = s0 + 1; k <= sc.sid; k++) sc.thru.add(k);
@@ -799,10 +799,10 @@ function buildIso0(S, o) {
   }
   for (const j of rg.joins) if (j.auto) {
     const ck = 'clo' + (j.ck || ''); domeClosure(sc, j.c, j.z, 'pp'); X.cm.push({ c: j.c, z: j.z, at: [j.pole.x, j.pole.y], u: j.u });
-    A3.push({ k: 'el', key: ck, kind: 'lead', p: [j.c[0], j.c[1], j.z + STD.cloH * 0.6], s: labText(S, ck, 'PROPOSED CLOSURE'), st: 'P', fp: sqr(j.c, 0.15, 0), z: j.z, pts: cloPts(j.c, j.z) });
+    A3.push({ k: 'el', key: ck, kind: 'lead', p: [j.c[0], j.c[1], j.z + STD.cloH * 0.6], s: labText(S, ck, autoCloName(S, j)), st: 'P', fp: sqr(j.c, 0.15, 0), z: j.z, pts: cloPts(j.c, j.z) });
   }
   }
-  const R0 = sc.render(), GT = new Gfx(), LB = new Labeler(GT); if (labKs(S)) LB.kf = key => labK(S, key); if (labHls(S)) LB.hf = key => labHl(S, key);      /* (fix 47) the size of one name (beta 7.41, item 113: its highlight) */
+  const R0 = sc.render(), GT = new Gfx(), LB = new Labeler(GT); if (labKs(S)) LB.kf = key => labK(S, key); if (labHls(S)) LB.hf = key => labHl(S, key); if (labFmts(S)) LB.ff = key => labFmt(S, key);      /* (fix 47) the size of one name (beta 7.41, item 113: its highlight) (stage 37, item 138: its format) */
   const FB = [], fibP = [], fibH = [], legs2 = [], far = [], quads = []; let skipped = 0, strict = 0;
   if (!one) for (const q of X.pin || []) FB.push({ k: 'pl', pts: [P3(q[0]), P3(q[1])], lay: q[2], close: false, g: q[3] });      /* (14 Nov 17:00) the pipe in the pad */
   let CTX = [], fb = null;
@@ -943,7 +943,7 @@ function buildIso0(S, o) {
       for (const k of [3, 4.6, 6.4, 8.5]) { for (const t of [0.5, 0.36, 0.64, 0.22, 0.78]) { const m = at(t), p = [m[0] + dx * k * th, m[1] - C30 * k * th], box = obb([p[0] + bx * th, p[1] + 0.43 * th], textW(txt, th) + th, th * 1.6, ang); if (!best) best = { p, box }; if (!busy.some(q => polysHit(box, q))) { best = { p, box }; k0 = 1; break; } } if (k0) break; }
       GT.tx(best.p, txt, th, 'dm', 'c', ang); LB.block(best.box);
     };
-    let k0 = 0; dim(f1(X1 - X0) + ' m', t => proj([X0 + (X1 - X0) * t, Y0, 0]), -0.5, -30, 0.25); k0 = 0; dim(f1(Y1 - Y0) + ' m', t => proj([X1, Y0 + (Y1 - Y0) * t, 0]), 0.5, 30, -0.25);
+    let k0 = 0; rk('dim:L', () => dim(f1(X1 - X0) + ' m', t => proj([X0 + (X1 - X0) * t, Y0, 0]), -0.5, -30, 0.25)); k0 = 0; rk('dim:W', () => dim(f1(Y1 - Y0) + ' m', t => proj([X1, Y0 + (Y1 - Y0) * t, 0]), 0.5, 30, -0.25));      /* ((beta 7.57, E5) the site's two sizes: their roles) */
   }
   if (o.north !== false && !one && !S.room) {
     const b = num(si.bearing, 0) * D2R, p0 = sc.P([L / 2, W / 2, 0]), p1 = sc.P([L / 2 - Math.sin(b), W / 2 + Math.cos(b), 0]), cn = proj([X1, Y0, 0]), lf = proj([X0, Y0, 0]), base = [lf[0] + 3 * th, cn[1] + 3 * th], dv = [p1[0] - p0[0], p1[1] - p0[1]], dl = Math.hypot(dv[0], dv[1]) || 1;   /* in the empty corner below the left edge */
@@ -974,7 +974,7 @@ function buildIso0(S, o) {
         const dpT = a.run && a.run.kind === 'trench' ? runDepthD(a.run) : 0, inn = dpT ? a.run.pts.slice(0, -1).map((u, i) => [P3([u[0], u[1], a.a[2] - dpT / 2]), P3([a.run.pts[i + 1][0], a.run.pts[i + 1][1], a.a[2] - dpT / 2])]).sort((x, y) => len2(y[0], y[1]) - len2(x[0], x[1])).slice(0, 2) : null;
         jobs.push({ o: 2, key: a.key, s: a.s, st: a.st, ap, kind: 'along', pcs, out, gap: (a.gap || 0.3) * 0.9 + gap, fit: a.run ? 1.1 : 0, inn, innH: dpT - 0.45 });
         if (dimRun(a.run) && nameOn(S, 'dim')) a.run.pts.slice(0, -1).forEach((u, i) => { const v = a.run.pts[i + 1], len = Math.hypot(v[0] - u[0], v[1] - u[1]), t = f1(len) + 'm'; if (len < 0.3 || lenDup(S, rgT, a.run, u, v, t)) return; const pa = P3([u[0], u[1], a.a[2]]), pb = P3([v[0], v[1], a.a[2]]);      /* beta 4.1: the length of each straight piece of a proposed conduit or trench */
-          jobs.push({ o: 2.8, key: 'lenr' + a.run.id + '_' + i, s: t, st: 'L', opt: len < 1 ? 1 : 0, ap: [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2], kind: 'along', pcs: [[pa, pb]], gap, fit: 1.05, ts: [0.5, 0.35, 0.65, 0.2, 0.8] }); });
+          jobs.push({ o: 2.8, key: lenrKey(a.run, i), s: t, st: 'L', opt: len < 1 ? 1 : 0, ap: [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2], kind: 'along', pcs: [[pa, pb]], gap, fit: 1.05, ts: [0.5, 0.35, 0.65, 0.2, 0.8] }); });
       }
       else if (a.kind === 'axis') jobs.push({ o: 3, key: a.key, s: a.s, st: a.st, ap, kind: 'along', near: polyBox([P3(a.axis[0]), P3(a.axis[1])]), pcs: [[P3(a.axis[0]), P3(a.axis[1])]], gap: a.r + gap, ts: [0.5, 0.6, 0.7, 0.78, 0.4, 0.3], fit: 1 });
       else if (a.kind === 'box') jobs.push({ o: 1, key: a.key, s: a.s, st: a.st, ap, kind: 'box', a });
@@ -988,10 +988,10 @@ function buildIso0(S, o) {
       jobs.push({ o: 2.5, key: fk, s: labText(S, fk, o.short ? 'FOC ' + f.toUpperCase() + (rgT.parts.filter(p => p.sum.total > 0.05).length > 1 ? ' ' + (cn + 1) : '') : focName(S, rgT, f, cn)), st: 'P', ap: at(own[0], 0.4), kind: 'along', pcs: own.map(q => [q.a, q.b]), gap, fit: 1.05, ts: [0.4, 0.6, 0.5, 0.25, 0.75], inn, innH: tr.length ? tr[0].l.g - tr[0].l.za - 0.4 : 0, its: [0.22, 0.78, 0.5] });
     }
     { /* the length of each leg of a cable, in green beside it, as on the hand-made plans. Left out where there is no room: the tables have every length. */
-      const grp = {}, real = {}, kk = l => l.f + l.i + (l.ck || ''); for (const l of rgT.legs) real[kk(l)] = (real[kk(l)] || 0) + l.len;
+      const grp = {}, real = {}, kk = legKey;      /* ((beta 7.57, E6) by the leg's point) */ for (const l of rgT.legs) real[kk(l)] = (real[kk(l)] || 0) + l.len;
       for (const q of legs2) { const k = kk(q.l), c = grp[k]; if (!c || len2(q.a, q.b) > len2(c.a, c.b)) grp[k] = q; }
       const same = rgT.legs.length === rg.legs.length && rg.legs.every((l, i) => l.f === rgT.legs[i].f && l.i === rgT.legs[i].i && (l.cn || 0) === (rgT.legs[i].cn || 0));
-      if (nameOn(S, 'dim') && same) { const LK = lenKeys(rg.legs); for (const q of legs2) { if (!q.l.f || q.l.f === 'ae' || q.l.inside) continue; const len = rgT.legs[rg.legs.indexOf(q.l)].len; if (!(len >= 0.3)) continue;      /* beta 4.1: the length of each straight piece of a cable (its real length, depth and all) */
+      if (nameOn(S, 'dim') && same) { const LK = lenKeys(rg.legs), seen = []; for (const q of legs2) { if (!q.l.f || q.l.f === 'ae' || q.l.inside) continue; const len = rgT.legs[rg.legs.indexOf(q.l)].len; if (!(len >= 0.3) || !lenOnce(seen, q.a, q.b, f1(len) + 'm')) continue;      /* (stage 35, item 118) one length where cables lie together */      /* beta 4.1: the length of each straight piece of a cable (its real length, depth and all) */
         jobs.push({ o: 2.7, key: LK.get(q.l), s: f1(len) + 'm', st: 'L', opt: len >= 1 ? 0 : 1, ap: at(q, 0.5), kind: 'along', pcs: [[q.a, q.b]], gap, fit: 1.05, ts: [0.5, 0.35, 0.65, 0.2, 0.8] }); } }
       else for (const k in grp) { const q = grp[k]; if (q.l.f !== 'ae' && real[k] > 0.25) jobs.push({ o: 2.7, key: 'len' + k, s: f1(real[k]) + 'm', st: 'L', opt: 1, ap: at(q, 0.5), kind: 'along', pcs: [[q.a, q.b]], gap, fit: 1.05, ts: [0.5, 0.35, 0.65, 0.2, 0.8] }); }
     }
@@ -1002,10 +1002,10 @@ function buildIso0(S, o) {
       const a = r.pts[bi], b = r.pts[bi + 1], m = [a[0] + (b[0] - a[0]) * 0.72, a[1] + (b[1] - a[1]) * 0.72], dp = runDepth(r), key = 'dep' + r.id;
       jobs.push({ o: 3.2, key, s: labText(S, key, 'TRENCH ' + f1(dp) + ' m DEEP'), st: 'P', ap: P3([m[0], m[1], groundZ(S, m) - dp * 0.6]), alt: [0.5, 0.3, 0.12].map(t => { const q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; return P3([q[0], q[1], groundZ(S, q) - dp * 0.6]); }), kind: 'lead', opt: 0 });
     }
-    risers.forEach((q, i) => { if (!q.ped && q.post !== 'C') jobs.push({ o: 3, key: 'riser' + i, s: labText(S, 'riser' + i, q.post ? 'PROPOSED ' + (q.n > 1 ? q.n + ' x ' : '') + 'G.I. PIPE ON POST' : 'PROPOSED G.I. RISER PIPE'), st: 'P', ap: at(q, 0.5), kind: 'along', near: polyBox([q.a, q.b]), pcs: [[q.a, q.b]], gap: gap + 0.5, fit: 1.15, ts: [0.5, 0.35, 0.65, 0.2] }); if (q.ug) jobs.push({ o: 3, key: 'ugd' + i, s: labText(S, 'ugd' + i, 'PROPOSED U-GUARD'), st: 'P', ap: [q.c[0] + (q.d[0] - q.c[0]) * 0.5, q.c[1] + (q.d[1] - q.c[1]) * 0.5], kind: 'along', near: polyBox([q.c, q.d]), pcs: [[q.c, q.d]], gap: gap + 0.5, fit: 1.15, ts: [0.5, 0.35, 0.65, 0.2] }); });
+    risers.forEach((q, i) => { if (!q.ped && q.post !== 'C') jobs.push({ o: 3, key: riserKey(q.v, i), s: labText(S, riserKey(q.v, i), q.post ? 'PROPOSED ' + (q.n > 1 ? q.n + ' x ' : '') + 'G.I. PIPE ON POST' : 'PROPOSED G.I. RISER PIPE'), st: 'P', ap: at(q, 0.5), kind: 'along', near: polyBox([q.a, q.b]), pcs: [[q.a, q.b]], gap: gap + 0.5, fit: 1.15, ts: [0.5, 0.35, 0.65, 0.2] }); if (q.ug) jobs.push({ o: 3, key: riserKey(q.v, i, 'ugd'), s: labText(S, riserKey(q.v, i, 'ugd'), 'PROPOSED U-GUARD'), st: 'P', ap: [q.c[0] + (q.d[0] - q.c[0]) * 0.5, q.c[1] + (q.d[1] - q.c[1]) * 0.5], kind: 'along', near: polyBox([q.c, q.d]), pcs: [[q.c, q.d]], gap: gap + 0.5, fit: 1.15, ts: [0.5, 0.35, 0.65, 0.2] }); });
     for (const k of inLab) jobs.push({ o: 4, key: k.q.key, s: labText(S, k.q.key, k.q.s), st: k.q.st, ap: k.ap, kind: 'lead' });
-    for (const q of loops) jobs.push({ o: 5, key: 'loop' + q.lp.i + (q.lp.ck || ''), s: labText(S, 'loop' + q.lp.i + (q.lp.ck || ''), loopName(q.lp.len)), st: 'P', ap: q.c, kind: 'lead' });
-    for (const q of loops) if (q.b) { const kb = 'loopb' + q.lp.i + (q.lp.ck || ''); jobs.push({ o: 5, key: kb, s: labText(S, kb, LOOPBAND), st: 'P', ap: q.b, kind: 'lead' }); }      /* beta 7.3 / 2.45.5: the bands of the loop holder */
+    for (const q of loops) jobs.push({ o: 5, key: loopKey(q.lp), s: labText(S, loopKey(q.lp), loopName(q.lp.len)), st: 'P', ap: q.c, kind: 'lead' });      /* ((beta 7.57, E6) by its point: loopKey) */
+    for (const q of loops) if (q.b) { const kb = loopKey(q.lp, 1); jobs.push({ o: 5, key: kb, s: labText(S, kb, LOOPBAND), st: 'P', ap: q.b, kind: 'lead' }); }      /* beta 7.3 / 2.45.5: the bands of the loop holder */
     /* When the size is automatic, a name that finds no room is tried again smaller, down to what is still easy to read (1.8 mm on the sheet). Only then does it get a leader. */
     const HS = txAuto(S) ? TXS.map(k => h * k) : [h], KMIN = txAuto(S) ? TXS[TXS.length - 1] : (o.screen ? 0.4 : 0.55), KFACE = Math.min(KMIN, 0.68);      /* beta 4.1: on its own face a name may be as small as 1.5 mm on the sheet */
     const free2 = quad => { if (LB.strict && !LB.inR(quad)) return false; for (const b of LB.labs) if (polysHit(quad, b)) return false; for (const b of fibP) if (polysHit(quad, b)) return false; if (strict) for (const b of fibH) if (polysHit(quad, b)) return false; return true; };
@@ -1013,9 +1013,10 @@ function buildIso0(S, o) {
     /* the letters are drawn the way isometric lettering is drawn by hand and in CAD: turned to the face, slanted with it, and not stretched.
        In DXF that is plain TEXT with a rotation and an oblique angle. tb: how much narrower that makes a line of text than its true projection. */
     const tb = (U, V) => { const ul = Math.hypot(U[0], U[1]) || 1; return { ul, u: [U[0] / ul, U[1] / ul], b: (-V[0] * U[1] + V[1] * U[0]) / ul }; };
-    const half = (s, H, U, V) => { const Q = tb(U, V); return textW(s, H) * Q.b / (2 * Q.ul) + 0.35 * H; };
+    const half = (s, H, U, V, key) => { const Q = tb(U, V), F = LB.fm(key); return (F ? fmtW(s, H, !!F.b, F) : textW(s, H)) * Q.b / (2 * Q.ul) + 0.35 * H; };      /* (stage 37, item 138: in its font) */
+    const multi = jb => /\n/.test(jb.s) || ((LB.fm(jb.key) || {}).wr > 0);      /* (stage 37, item 138) lines of its own or a wrap width: not a one-line sticker on a face, a name like the others */
     const sticker = (jb, c, U, V, H, fixed) => {
-      const Q = tb(U, V), hw = half(jb.s, H, U, V), hh = 0.85 * H, q = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(k => [c[0] + U[0] * k[0] + V[0] * k[1], c[1] + U[1] * k[0] + V[1] * k[1]]), lay = tl(jb.st);
+      const Q = tb(U, V), hw = half(jb.s, H, U, V, jb.key), hh = 0.85 * H, q = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(k => [c[0] + U[0] * k[0] + V[0] * k[1], c[1] + U[1] * k[0] + V[1] * k[1]]), lay = tl(jb.st);
       if (LB.strict && !LB.inR(q)) return false;      /* (beta 7.40, past Fill) */
       LB.w0 = GT.p.length; GT.tx([c[0] - V[0] * H / 2, c[1] - V[1] * H / 2], jb.s, H, lay, 'c', 0, false, [Q.u[0] * Q.b, Q.u[1] * Q.b, V[0], V[1]]); GT.pl(q, lay, 1); quads.push(q);
       if (fixed && !inPoly(jb.ap, q) && len2(jb.ap, c) > hw + 2 * H) { const e = edgeOut(c, jb.ap, q); LB.arrow(e, jb.ap, h, lay); LB.leads.push([jb.ap, e]); }
@@ -1024,9 +1025,9 @@ function buildIso0(S, o) {
     const boxAuto = jb => {
       const hj = h * LB.k(jb.key);      /* (fix 47) */
       for (const fr of faceFrames(sc, jb.a)) {
-        const B = frameBasis(sc, fr), need1 = 2 * half(jb.s, 1, B.U, B.V), k0 = Math.min(1, (fr.len - 0.08) / (need1 * hj), (fr.ht - 0.08) / (1.7 * hj));      /* the standard size, made smaller only to fit the face */
+        const B = frameBasis(sc, fr), need1 = 2 * half(jb.s, 1, B.U, B.V, jb.key), k0 = Math.min(1, (fr.len - 0.08) / (need1 * hj), (fr.ht - 0.08) / (1.7 * hj));      /* the standard size, made smaller only to fit the face */
         for (const H of k0 < KFACE ? [] : [hj * k0]) {
-        const hw = half(jb.s, H, B.U, B.V), hh = 0.85 * H, ms = Math.max(0, fr.len / 2 - hw - 0.04), mt = Math.max(0, fr.ht / 2 - hh - 0.04), P = (s, t) => fr.pt(B.ss * s, B.ts * t);
+        const hw = half(jb.s, H, B.U, B.V, jb.key), hh = 0.85 * H, ms = Math.max(0, fr.len / 2 - hw - 0.04), mt = Math.max(0, fr.ht / 2 - hh - 0.04), P = (s, t) => fr.pt(B.ss * s, B.ts * t);
         let ts = fr.top ? [-mt, mt, 0] : [0.12 * fr.ht, 0, -0.25 * fr.ht, 0.3 * fr.ht].map(t => clamp(t, -mt, mt));
         if (fr.top) ts.sort((p, q) => sc.P(P(0, p))[1] - sc.P(P(0, q))[1]);          /* on a top face, the strip nearest the viewer first: it is the one most often clear */
         for (const t of ts) for (const s of [0, 0.7 * ms, -0.7 * ms]) {
@@ -1060,7 +1061,7 @@ function buildIso0(S, o) {
     /* 1. labels the user moved */
     for (const jb of jobs) {
       const off = labOff(S, jb.key, VK); if (!off) continue; const c = [jb.ap[0] + off[0], jb.ap[1] + off[1]]; jb.done = 1;
-      if (jb.kind === 'box') { const fr = faceFrames(sc, jb.a)[0]; if (fr) { const B = frameBasis(sc, fr); if (!sticker(jb, c, B.U, B.V, h * LB.k(jb.key), 1)) jb.done = 0; continue; } }
+      if (jb.kind === 'box' && !multi(jb)) { const fr = faceFrames(sc, jb.a)[0]; if (fr) { const B = frameBasis(sc, fr); if (!sticker(jb, c, B.U, B.V, h * LB.k(jb.key), 1)) jb.done = 0; continue; } }
       if (!LB.fixed(jb.key, jb.wrap ? wrap(jb.s, jb.wrap) : [jb.s], h, tl(jb.st), c, jb.kind === 'along' ? angOf(jb.pcs[0][0], jb.pcs[0][1]) : jb.kind === 'ground' ? -30 : 0, jb.ap)) jb.done = 0;      /* (past Fill: where it was put is cut off: it finds a place in view) */
     }
     /* the site name and ID: beside the top of the tower, bold, larger than the other names. Level with the top, on the right, then the left, then above, then lower down the sides. */
@@ -1076,7 +1077,7 @@ function buildIso0(S, o) {
     jobs.sort((p, q) => p.o - q.o);
     /* (beta 4.2, 22:24: in the detail of one cabinet the name of a rack item is no longer written on the side wall, slanted and in a box: it is level text with an arrow, like every other note) */
     /* 2. stickers on the bodies */
-    for (const jb of jobs) if (!jb.done && jb.kind === 'box') { strict = 1; let ok = boxAuto(jb); strict = 0; if (ok || boxAuto(jb)) jb.done = 1; }      /* (beta 4.2: first where no hidden part of the cable runs under the name) */
+    for (const jb of jobs) if (!jb.done && jb.kind === 'box' && !multi(jb)) { strict = 1; let ok = boxAuto(jb); strict = 0; if (ok || boxAuto(jb)) jb.done = 1; }      /* (beta 4.2: first where no hidden part of the cable runs under the name) */
     /* level text right beside a small thing: on its four sides and at its corners */
     const beside = jb => (w, hh) => { const b = jb.bb || [jb.ap[0] - 0.12, jb.ap[1] - 0.12, jb.ap[0] + 0.12, jb.ap[1] + 0.12], cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, g2 = gap * 0.8; return [{ p: [b[2] + g2 + w / 2, cy], a: 0 }, { p: [b[0] - g2 - w / 2, cy], a: 0 }, { p: [cx, b[3] + g2 + hh / 2], a: 0 }, { p: [cx, b[1] - g2 - hh / 2], a: 0 }, { p: [b[2] + g2 + w / 2, b[3]], a: 0 }, { p: [b[0] - g2 - w / 2, b[3]], a: 0 }, { p: [b[2] + g2 + w / 2, b[1]], a: 0 }, { p: [b[0] - g2 - w / 2, b[1]], a: 0 }]; };
     /* 3. text along lines: gates, ladders and pipes, the two fibers, poles and the riser pipe */

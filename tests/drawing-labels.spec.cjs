@@ -21,6 +21,8 @@
      placed by hand; exported, AutoCAD files and PDF; another project; back): the same preview, its sheets, names and display list, and the
      export is the preview, the roads got once; Tidy keeps its grid (without it, the same job's plan would find 220 m sheets for its 440 m).
      No page errors, no page sideways.
+   (beta 7.66, changed on purpose) lines to the pole are off by default (the owner, 19 Dec 2026): a number placed by hand is drawn with no line
+   unless Line is turned on for it (tests/regression/label-lines-off-by-default.spec.cjs); the cable label keeps its arrow.
    Uses an isolated browser profile and a local HTTP server; every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -86,7 +88,7 @@ test('report.movable: every cable label, number, pole\'s details and photo the p
     if (v.labels) { assert.ok(M.filter((m) => m.kind === 'number').every((m) => m.block && by(M, `lbl:${m.point}`).with.includes(m.id)), 'Tidy: each number in its block, carried with it'); assert.ok(n.cable >= 1); assert.ok(M.filter((m) => m.kind === 'details').every((m) => m.number && m.seq), 'each block with its number'); }
     for (const m of M) for (const h of m.handles) { assert.ok(E.has(h), `${m.id}: ${h} in the DXF`); assert.ok(!seen.has(h), `${h} drawn by one item only`); seen.add(h); }
     for (const m of M.filter((x) => ['number', 'details', 'photo', 'cable'].includes(x.kind))) {
-      assert.match(m.id, /^(num|lbl|ph):s\d+$|^cab:PROPOSED 12C FIG-8 AE\|s\d+\|s\d+$/, m.id); assert.equal(m.how, 'auto');
+      assert.match(m.id, /^(num|lbl|ph):s\d+$|^cab:LINE 1\|s\d+\|s\d+$/, m.id); assert.equal(m.how, 'auto'); // ((beta 7.57, cable label edits) a cable label's id: its span and its place there, not its words)
       assert.ok(m.box.length === 5 && m.box[2] > 0.5 && m.box[3] > 0.5 && m.handles.length > 0, JSON.stringify(m));
       if (m.kind !== 'cable') assert.deepEqual(m.anchor, out.report.drawnAt[m.point], `${m.id}: measured from its pole as drawn`);
       const types = m.handles.map((h) => E.get(h).type);
@@ -160,8 +162,9 @@ test('the builder, Tidy: a pole\'s block placed by hand (its number in it) is wh
 
 test('byte for byte: with no pin (none, empty, naming nothing) the DXF and its PDF as beta 7.9 made them', async () => {
   // [template, job, labels, DXF, PDF]: the SHA-256 (first 16) beta 7.9's dxftpl.js and dxfpdf.js make of them (the PDF with the made-up photos, uncompressed)
-  const WANT = [['square', '12', 'std', '07bed5380e87197d', 'c66935f9d81efa72'], ['square', '12', 'tidy', 'ca30217c6527a840', 'aae4869f0aacdbbc'], ['square', '12', 'num', '6c8ed89f2968ec0b', 'ed5d7d16292c2479'],
-    ['square', '300', 'std', '606e2a5b5aa26080', '03f64afd55ae8cd4'], ['made-up', '12', 'std', '83bc0df6defcc599', '75e7db14dd22da59'], ['made-up', '12', 'tidy', '05dcfe064f85d327', '0c1fd5fdc37cbe09'], ['made-up', '12', 'num', '3b1dd35e0e5ad30e', '75e7db14dd22da59']];
+  // ((beta 7.57, the template's fonts) the PDF's on purpose as 7.57 makes it: its texts in the bundled fonts it embeds, not Helvetica named; the DXF's as 7.9's)
+  const WANT = [['square', '12', 'std', '07bed5380e87197d', '58941ae8991d2294'], ['square', '12', 'tidy', 'ca30217c6527a840', 'b2217ba81428d4b3'], ['square', '12', 'num', '6c8ed89f2968ec0b', '846f680a4032cd60'],
+    ['square', '300', 'std', '606e2a5b5aa26080', '26c31026822e1202'], ['made-up', '12', 'std', '83bc0df6defcc599', '9b495126e9dcd1e7'], ['made-up', '12', 'tidy', '05dcfe064f85d327', 'e0dbb5b40c5c9e79'], ['made-up', '12', 'num', '3b1dd35e0e5ad30e', '9b495126e9dcd1e7']];
   const V = { std: {}, tidy: { labels: 'tidy' }, num: { markMode: 'num', markNum: true } }, none = { numPin: {}, lblPin: {}, cabPin: {} }, ghost = { numPin: { x99: [5, 5] }, lblPin: { x98: [3, 4, 0] }, cabPin: { 'NOTHING|x1|x2': { at: [1, 1], rot: 0 } } };
   const got = [];
   for (const [sn, jn, vn] of WANT) {
@@ -338,7 +341,7 @@ test('a phone: a number, a pole\'s details and a cable label tapped and dragged;
     const key = { number: 'numPin', details: 'lblPin', cable: 'cabPin' }[k], pk = k === 'cable' ? m.id.slice(4) : 's3', pin = now.pins[key][pk];
     assert.ok(pin, `${k}: kept`); const at = k === 'cable' ? pin.at : pin; near(at[0], m.box[0] + dx / sc - m.anchor[0], 0.02, `${k}: pin E`); near(at[1], m.box[1] - dy / sc - m.anchor[1], 0.02, `${k}: pin N`);
     if (k !== 'number') near(k === 'cable' ? pin.rot : pin[2], m.deg, 0.01, `${k}: its angle kept`);
-    assert.match(now.info, new RegExp(`${SAY[k].source.slice(1, SAY[k].source.indexOf(' · '))} · placed by hand on the planBack to automatic$`));
+    assert.match(now.info, new RegExp(`${SAY[k].source.slice(1, SAY[k].source.indexOf(' · '))} · placed by hand on the plan${k === 'cable' ? 'Back to automatic' : ''}$`)); assert.equal(await page.evaluate((q) => { const b = document.querySelector(`${q} #drawMvAuto`); return b && b.offsetParent ? b.textContent : ''; }, k === 'cable' ? '#drawInfo' : '#drawCardRow'), 'Back to automatic', `${k}: seen`); // ((beta 7.69, changed on purpose) a point's: Back to automatic stands with its card's buttons, no more at the line's end; a cable label has no card: the line as it was)
     await shown(page, (x) => x.n > n0); now = await mvOf(page); it = now.items.find((x) => x.id === m.id);
     assert.equal(it.how, 'by hand', `${k}: by hand in the new preview`); near(it.x, m.x + dx, 1, `${k}: the new preview has it there x`); near(it.y, m.y + dy, 1, `${k}: y`);
     assert.ok(!now.lifted.some((L) => L.id === m.id), `${k}: drawn by the plan itself now`);
@@ -354,7 +357,7 @@ test('a phone: a number, a pole\'s details and a cable label tapped and dragged;
     assert.equal(m.how, 'by hand', id); near(m.box[0] - m.anchor[0], pin[0], 1e-6, `${id}: E`); near(m.box[1] - m.anchor[1], pin[1], 1e-6, `${id}: N`);
     const types = m.handles.map((h) => E.get(h).type);
     if (k === 'cable') assert.deepEqual(types, ['TEXT', 'LWPOLYLINE', 'SOLID'], 'the cable label: its arrow to its span');
-    if (k === 'number') assert.ok(types.includes('LWPOLYLINE'), `the number: its line to the pole (${types})`);
+    if (k === 'number') assert.ok(!types.includes('LWPOLYLINE'), `the number: no line to the pole, lines to the pole are off by default since beta 7.66 (${types})`); // ((beta 7.66) changed on purpose: was its line)
     if (k !== 'details') assert.deepEqual(e1.movable.filter((x) => x.how === 'auto' && x.kind !== 'details' && over(x.box, m.box)).map((x) => x.id), [], `${id}: nothing over it`);
   }
   // Undo: the cable label, then the details, then the number back where they were
@@ -465,7 +468,7 @@ test('a computer: a cable label dragged into a cell with no sheet: that sheet pr
   assert.equal(D2.how, 'by hand'); assert.ok(Array.isArray(D2.cut) && D2.cut.length === 2 && D2.cut.every((nm) => s2.sheets.some((x) => x.name === nm)), `cut on two printed sheets: ${JSON.stringify(D2.cut)} / ${names(s2)}`);
   assert.deepEqual(s2.mv.items.filter((m) => m.cut).map((m) => m.id), [det.m.id], 'only that one outlined');
   await page.mouse.click(D2.x, D2.y); await page.waitForTimeout(300);
-  assert.match((await mvOf(page)).info, new RegExp(`^Pole details of CC-\\d+ · placed by hand on the plan · across the edge of sheets ${D2.cut[0]} and ${D2.cut[1]}: it prints cut on both, drag it inside oneBack to automatic$`));
+  assert.match((await mvOf(page)).info, new RegExp(`^Pole details of CC-\\d+ · placed by hand on the plan · across the edge of sheets ${D2.cut[0]} and ${D2.cut[1]}: it prints cut on both, drag it inside one$`)); assert.equal(await page.evaluate(() => { const b = document.querySelector('#drawCardRow #drawMvAuto'); return b && b.offsetParent ? b.textContent : ''; }), 'Back to automatic', 'on the card'); // ((beta 7.69, changed on purpose) Back to automatic stands with the card's buttons, no more at the line's end)
   assert.match(await page.evaluate(() => document.getElementById('drawLegendBody').textContent), /A photo across a sheet’s edge \(orange\): it prints cut on both sheets \(a label, number or pole’s details too\); drag it inside one/);
   const e2 = await exportPlan(page), M2 = by(e2.movable, det.m.id);
   assert.deepEqual(M2.cut, D2.cut, 'the export: cut on the same two'); assert.ok(e2.notes.some((t) => /^Labels, numbers or pole details placed by hand across a sheet's edge /.test(t)), JSON.stringify(e2.notes));

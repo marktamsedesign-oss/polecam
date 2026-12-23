@@ -72,9 +72,36 @@ const LINES = [
   ['UX', '!which export · export button · plan pdf · send to client · what do you need', 'whichexport'],
   ['UX', '!several at once · one zip · again', 'whichexport surveyexport'],
   ['UX', 'one pdf to print · what to make · make the one pdf', 'whichexport splice'],
+  ['36', 'splicing cef odf · riser pole closure splicing', 'splice'],
+  ['36', 'splicing carried over cef · check at checked splicing', 'splice'],
+  ['37', 'cables meet here no closure · put a closure here splicing', 'splice'],
+  ['37', 'leave the spares unspliced · splice the spares through', 'splice'],
+  ['37', 'fiber words end to end · fibers site to site', 'splice'],
+  ['37', 'unterminate several fibers · pick several ports · type a change f13-24', 'splice'],
   ['UX', '!export plan', 'whichexport plandxf drawing'],
   ['UX', '!hand on · share pat kmz', 'whichexport patdone'],
   ['UX', '!restore a backup · backup of the project', 'share whichexport'],
+  ['stage 40', '!share back edits lost · both phones edits kept · merged drawing edits', 'share'],
+  ['7.50', '!shared drawing edits not shown · shared project new drawing · file made with a newer app · roads shared · plan style shared', 'share'],
+  // (beta 7.57) shares and the team mailbox never merge: Replace, Keep both or Cancel; what a file holds; the version lock; project folders
+  ['7.57', '!already on this phone · keep both · !replace a shared project · !update g-esaa first · changes only file · never merged · from your backup', 'share'],
+  ['7.57', '!project folders · !new folder · !move to folder · folders inside folders · delete a folder', 'projects'],
+  ['7.57', '!waiting in projects · update not sent yet · two partners one project', 'mbxsend'],
+  ['7.57', '!kmz photos · !back up the globe · polygon holes · restore the globe · own icon', 'globe'],
+  ['7.57', '!turned label · rotate label block · turned pole label', 'tidy'],
+  ['7.57', '!template fonts · font not bundled · calibri cambria', 'plandxf'],
+  ['7.57', '!cef edits stay · 500 cef · blank cef', 'cef'],
+  ['7.57', '!edits stay on their cable · fiber order by number · use the new value', 'splice'],
+  // (beta 7.51, Globe): the table-top plan on a computer, its Layers pane, the path along the roads, Find (Ctrl+F)
+  ['7.51', '!globe · !table top plan · !high level plan kmz · !layers pane · !path along the roads · !find a lat long · !ctrl f · export one pin as kmz · import csv pins · folder tick · temporary pin', 'globe'],
+  ['7.52', '!capture view · !globe view · !swap the view · two views · small camera under my location', 'globe'],
+  // (beta 7.53) large plans (no import limit, names as the map is zoomed in), rows dragged in the Layers, the projects' ticks in the Globe view
+  ['7.53', '!large kmz · !import limit 30 mb · !drag and drop layers · !move a folder into a folder · !deselect projects · too many labels · show labels when zoomed · thousands of pins · ctrl click several rows · untick the project · tick for all projects', 'globe'],
+  // (beta 7.54) the balloon: the map stays, a description's table and links, the extended data, scrolling
+  ['7.54', '!extended data not readable · !link in the balloon · !balloon cannot scroll · map moves when clicked · open the gdrive link · description table · click an item', 'globe'],
+  // (beta 7.55) Copy, Cut and Paste in the Globe's right-click menus
+  ['7.55', '!copy and paste a pin · !cut and paste a folder · !duplicate a folder · copy a path · paste into a folder · right click copy · move with cut', 'globe'],
+  ['7.52', 'riser detail on the plan · riser detail own sheet · riser sheet', 'drawing'],
   ['UX', 'pole list for the rta · material list · route and span lengths', 'whichexport surveyexport'], // (rta, the RTA colours, may come first)
   ['UX', 'next step · uses credits · finishes the task', 'whichexport surveyexport'],
   ['6.1/6.2', '!pole on no cable · export warning · leave out · hidden poles · unhide · not exported · show in exports · fix now · export as they are', 'nocable'],
@@ -125,6 +152,13 @@ const LINES = [
   ['Drawing edit', '!line to its pole · photo lines · remove photo line', 'planstyle drawing'],
   // (beta 7.12, Drawing edit, the owner's later asks): the keys and Redo, a pole moved on the Drawing moves its record (the KMZ follows), a closure and a loop slide along their cable
   ['Drawing edit', '!redo on the drawing · !ctrl z · cmd z · ctrl y · !move pole record · snap closure · !slide along the cable', 'drawing'],
+  // (stage 37, item 143): a closure or a dummy NAP box dragged on the Drawing snaps onto where the cables meet at its pole (More › Snap › Cable ends)
+  ['Closure snap', '!snap to cable ends · cables meet · dummy nap snap · branch closure snap', 'drawing'],
+  // (stage 38, item 144): every NAP box (a NAP of any kind, an LCP, a dummy NAP) snaps the same way
+  ['NAP snap', '!nap box snap · nap snap · lcp snap · snap nap to cable ends', 'drawing'],
+  ['LCP 1:8 and 1:16', 'lcp 1:8 · lcp 1:16 · lcp splitter · lcp 1x16', 'mappin plandxf boq'],
+  // (stage 40, item 157): every NAP box's lines thick and its label along the box; Plan style › NAP boxes: lines, NAP box labels; on the Drawing: Line, More › Label
+  ['NAP box lines', '!nap box lines · nap box thickness · thick nap box · !nap box labels · nap label level · nap label along the box', 'planstyle drawing'],
   ['Drawing edit', '!delete on the drawing · delete from the plan · delete a guy on the drawing · !edit text record', 'drawing'],
   // (beta 7.13, Drawing fixes): a right-click on the plan, on a computer: the tools of what is under the pointer as a menu there
   ['Drawing fixes', '!right-click on the plan · !context menu on the drawing · right click menu · options menu on the drawing', 'drawing'],
@@ -150,6 +184,75 @@ const LINES = [
   // (stage 32, item 91, box selection): a drag on empty space selects by a window (left to right) or a crossing (right to left), on the Drawing and the CEF plan
   ['Box selection', '!select with a box · !box select · !window selection · !crossing selection · drag a box · marquee · move a group · copy a group · copy without overlap · space pan · middle button pan', 'drawing cef'],
   ['Box selection', 'cef box select · long press box', 'cef drawing'],
+  // (stage 36, item 128, Route): pick a cable by a tap (map, Drawing, list); spans with a cable type on no RUN: not a cable yet, Make cable; a gap, Join; Split
+  ['Stage 36', '!not a cable yet · !make cable · !pick a cable · select a cable · tap a cable · split a cable · join a gap · cable drawn but not in the list', 'route fibers'],
+  // (stage 36, item 135, automatic grounding): Plan style › Pole details and span lengths › Automatic grounding (every 250–300 m on aerial cables) and Light cables: grounding
+  ['Stage 36', '!automatic grounding · !light cables grounding · grounding every 300 m · earthing · ground rod on poles', 'planstyle'],
+  // (stage 37, item 138, Edit text): the CEF plan's names and the splicing details' texts: their words and format (font, bold, italic, underline, colour, highlight, shadow), this one or all like it
+  ['Stage 37', '!edit text on the cef plan · !cef text shadow · cef font bold italic · cef highlight a name · shadow on a name cef', 'cef'],
+  ['Stage 37', '!edit text on the splicing details · !splicing text shadow · splicing font bold italic · highlight splicing text', 'splice'],
+  // (stage 38, items 145-147): an ODF's ports and a closure's or dummy NAP's fibers several at once (a drag, Pick several, typed); a plan closure deleted on the splicing details: from the plan too; where the same cable meets: Connected
+  ['Stage 38', '!reserve ports by dragging · !paint ports · reserve a range of ports · several ports reserve', 'splice'],
+  ['Stage 38', '!mark a fiber broken · !spare fiber · unsplice several fibers · mark fibers spare · express fibers cut', 'splice'],
+  ['Stage 38', '!closure from the plan too', 'splice'],
+  ['Stage 38', 'runs connected no closure · two cables connected', 'route splice'],
+  // (stage 39, items 149, 151, 152): NAP boxes on the splicing details; an ODF's reservations removed, changed, joined; not live, not broken, clear; AE to UG connected
+  ['Stage 39', '!nap box on the splicing · !lcp on the splicing details · splitter 1:4 · drop fiber of the nap', 'splice'],
+  ['Stage 39', '!remove reservation · !delete a reservation · change reserved ports · join reservations · not broken · not live · clear vacant brush', 'splice'],
+  ['Stage 39', 'ae to ug connected · aerial to underground connected no closure', 'route splice'],
+  // (stage 40, items 153-156): NAP boxes with the Drawing's symbols, splitter triangles, an LCP feeding the boxes after it; select by double-click, Esc; Show with a pulse
+  ['Stage 40', '!lcp feeds the nap · !fed from an lcp · nap symbol on the single line · splitter triangle · lcp outputs', 'splice'],
+  ['Stage 40', '!select with a double click · !esc to deselect · double tap to select · show on the drawing pulses', 'splice'],
+  // (the owner's interface review, B1 to B7): the new buttons and lines, in the user's words
+  ['7.58', '!scan the invite qr code · !paste the invite link · !join your company · joined my company · new organisation', 'join'],
+  // (B2) the defect form: the photo first, how serious it is (Note, Minor, Major), nothing chosen for you
+  ['7.58', '!how serious is it · !take the defect photo · major or minor defect · choose the severity', 'pat'],
+  // (B3) the defect cleanup: one photo button; fixed without a photo needs a reason
+  ['7.58', '!fixed without a photo · fixed but no photo · take the photo of the fix · reason why no photo · mark fixed', 'cleanup'],
+  // (B4) the map buttons icons only; Find on the top bar in every task; Drawing only in As-Plan and As-Built
+  ['7.58', 'find button · !magnifier · where is find · map button names · icons only', 'screen'],
+  // (B5) the strip says the next step, its own button, Records on the right
+  ['7.58', '!what to do next · strip above the bottom bar · records button · next button on the map', 'screen'],
+  // (B6) the new project form: the task category as cards, errors under the fields
+  ['7.58', '!kind of task · !already a project on this phone · task category cards · needed before you complete', 'newproject'],
+  // (B7) Normal text size to start with
+  ['7.58', '!bigger text · !normal text size', 'fieldsettings'],
+  // (B7) the Outdoor look
+  ['7.58', '!outdoor theme · high contrast · screen in the sun', 'theme'],
+  // (beta 7.59, B1) Admin settings: Admin home and its pages, All settings on one page, Send to all phones
+  ['7.59', '!admin settings · !admin home · all settings on one page · changes not sent', 'adm-open', true],
+  ['7.59', '!send to all phones · save and share the list', 'adm-save adm-open', true],
+  // (beta 7.59, B2) one kind of invite: the Invite screen, Stop, who joined; the joining phone's welcome
+  ['7.59', '!stop an invite · !invite people · open invites · who joined lately · invite works for 7 days', 'adm-invite account', true],
+  ['7.59', '!invite a coworker · !stop my invite · your open invites', 'account'],
+  ['7.59', '!not my company · you are joining · who invited me', 'join'],
+  // (beta 7.59, B3) the dropdown lists kept in the online sheet's Lists tab
+  ['7.59', '!dropdown lists · !lists tab · copy these lists into the sheet · read the sheet now · did you mean · clamp sizes in the sheet', 'adm-lists', true],
+  ['7.59', 'deficiency checklist in the sheet · inspection types in the sheet · extra pole prefixes in the sheet', 'adm-lists', true], // (the owner, 16 Dec: these three in the same Lists tab)
+  ['7.59', '!lists from the online sheet · lists up to date · keeping the lists', 'sync'],
+  // (beta 7.59, B4) Recently deleted: Undo, Restore within 7 days, Empty now
+  ['7.59', '!recently deleted · !restore a deleted project · undo delete · empty now · removed for good · deleted by mistake', 'delete'],
+  // (beta 7.60, satellite close-ups) Esri with TomTom's close-ups where Esri has none
+  ['7.60', '!satellite close up · !tomtom close ups · gray tile on satellite · map data not yet available · satellite tomtom', 'satclose'],
+  ['7.60', '!tomtom close ups paused · free use for today is used up', 'satclose'],
+  ['7.60', '!tomtom key · !tomtom api key · my.tomtom.com · prepaid package', 'adm-tomtom', true],
+  // (beta 7.61, the owner's fix list of 17 Dec, groups D, E, F, G) the ODF set by the CEF plan; site moved; the riser closure on its pole record; Take its CEF plans only; the cable ID on the plan
+  ['7.61', '!odf set in the cef plan · odf size from the cef · fdu id from the cef', 'cef'],
+  ['7.61', '!site moved · !riser closure from the cef plan · closure on the riser pole record', 'cef'],
+  ['7.61', '!take its cef plans only · only the cef plans from a file', 'share cef'],
+  ['7.61', '!cable id on the plan · cable id in the kmz · cable id column', 'fibers splice'],
+  // (beta 7.61, the owner's fix list of 17 Dec, group H) an As-Built started from an As-Plan on this phone
+  ['7.61', '!start from this as-plan · as-built from the as-plan · copy the as-plan into the as-built', 'newproject'],
+  // (beta 7.61, group H) the splicing of an As-Built started from its As-Plan: what changed, what no longer matches
+  ['7.61', '!changed from the as-plan · not matched the route differs · as-built splicing as found', 'splice'],
+  // (beta 7.64, third interface demo) the phone's round photo gallery button with the number of captures, the next step at the top of the records
+  ['7.64', '!gallery button · !number of captures · round button bottom right · how many captures', 'screen'],
+  // (beta 7.64) Records' Photos view: every photo of the project in one place
+  ['7.64', '!photos view · !every photo of the project · records photos · photo grid', 'records'],
+  // (beta 7.64) the phone's map tools button: fold the map buttons away, bring them back
+  ['7.64', '!map tools button · !fold the map buttons · hide the map buttons', 'screen'],
+  // (beta 7.66, the New project form) territory first, the project's details make its folder, four task tiles, the Location on the form
+  ['7.66', '!new project territory · !task tiles · !on the form location · folder name from the project details · second as-built', 'newproject'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];

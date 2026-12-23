@@ -42,7 +42,7 @@ async def wait_job(pg):
         await W(pg, 500)
     await W(pg, 300)
 async def admin(pg, key):
-    await close_sheets(pg); await pg.click('#settingsBtn'); await W(pg, 400); await pg.click('#teamManage'); await W(pg, 300)
+    await close_sheets(pg); await pg.click('#settingsBtn'); await W(pg, 400); await pg.click('#goAdmin'); await W(pg, 300)  # (beta 7.59) one way in: Admin settings (#teamManage hidden)
     if await pg.locator('#admPin').is_visible(): await pg.fill('#admPin', '1234'); await pg.click('#admUnlock'); await W(pg, 900)
     await pg.fill('#admDriveKey', key); await pg.click('#admSave'); await after_save(pg); await close_sheets(pg)
 
@@ -76,8 +76,8 @@ async def main():
         await ctx.route('https://script.google.com/**', sheet)
         await ctx.route('https://www.googleapis.com/drive/v3/files/**', drive_api)
         pg.on('console', lambda m: st['toasts'].append(m.text) if 'toast' in m.text else None)
-        await pg.fill('#pfName', 'Mark Tamse'); await pg.fill('#pfMobile', '09171234567'); await pg.fill('#pfEmail', 'mark@example.com')
-        await pg.click('#pfCreateBox summary'); await pg.click('#pfCreate'); await W(pg, 400); await pg.fill('#admPin', '1234'); await pg.fill('#admPin2', '1234'); await pg.click('#admUnlock'); await W(pg, 600)
+        await pg.click('#pfCreateBox summary'); await pg.fill('#pfName', 'Mark Tamse'); await pg.fill('#pfMobile', '09171234567'); await pg.fill('#pfEmail', 'mark@example.com')  # (B1, join first: a new phone opens on step 1; the organisation's box opened first shows the details)
+        await pg.click('#pfCreate'); await W(pg, 400); await pg.fill('#admPin', '1234'); await pg.fill('#admPin2', '1234'); await pg.click('#admUnlock'); await W(pg, 600)
         await pg.fill('#admName', 'Globe OSP'); await sheet_companies(pg, ['GLOBE', 'FADI'], admins=['GLOBE'])
         await pg.fill('#admWriteKey', 'ADMIN-KEY-TEST')
         lines = [f'Roads · Davao Region · 2026-08-19 | https://drive.google.com/file/d/{IDR}/view?usp=sharing | 8.3',
@@ -110,7 +110,7 @@ async def main():
         check('road pack: one tap downloads it from the Drive API (alt=media, the key) in 4 MB pieces and makes it ready for the plan drawings; the offline map is not changed',
               rp and rp['kind'] == 'roads' and rp['done'] and rp['size'] == len(ROAD) and rp['region'] == 'Davao Region' and rp['roads'] > 100000 and act4 is None
               and len(api4) == 3 and all(a['id'] == IDR and a['key'] == KEY and a['alt'] == 'media' and a['range'].startswith('bytes=') for a in api4)
-              and r4 and 'on this phone' in r4['s'] and r4['btns'] == ['Delete'], (rp, act4, api4, r4))
+              and r4 and 'on this computer' in r4['s'] and r4['btns'] == ['Delete'], (rp, act4, api4, r4))
         # ===== 5. map pack: one tap -> downloaded (one stream when the range answer is not readable) and made the map in use
         st['api'].clear()
         await tap(pg, 'Mindanao', 'Download'); await wait_job(pg)
@@ -121,7 +121,7 @@ async def main():
         # (every pack at once: no pack "in use" any more; each map pack on the phone is used, the eye hides one on the map)
         check('map pack: one tap downloads it (a Range answer the page cannot read -> one stream) and the offline map uses it',
               mp and mp['done'] and mp['size'] == len(MAP) and not mp['kind'] and act5 is None and 'now uses it' in (toast5 or '')
-              and any(not a['range'] for a in api5) and r5 and 'on this phone · used' in r5['s'] and 'Hide on the map' in r5['btns'], (mp, act5, toast5, api5, r5))
+              and any(not a['range'] for a in api5) and r5 and 'on this computer · used' in r5['s'] and 'Hide on the map' in r5['btns'], (mp, act5, toast5, api5, r5))
         # the offline map really draws from it
         await close_sheets(pg)
         await pg.evaluate("document.getElementById('offlineBtn').click()"); await W(pg, 800)

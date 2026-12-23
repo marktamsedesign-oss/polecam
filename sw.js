@@ -1,7 +1,7 @@
 /* G-eSAA (PoleCam) offline cache: keeps the app itself available with no signal.
    Map tiles are cached separately by the app (IndexedDB). Bump VERSION after editing any file (and APP_VER in app.js with it, the same
    number: a version whose app.js is another number is not kept, see install). */
-const VERSION = 'polecam-v2.45.45';
+const VERSION = 'polecam-v2.45.72-b7.71';
 /* v2.43: the beta website (…/polecam/beta/) shares the address of G-eSAA's: its offline copy has its own names, and each
    cleans up only its own copies. */
 const BETA_WEB = /\/beta\/sw\.js$/.test(self.location.pathname);
@@ -16,13 +16,28 @@ const SHELL = [
   'vendor/cef/cef.html', 'vendor/cef/20_isokit.js' /* (beta 7.19, riser detail) the CEF's isometric model, shared with the plan's riser detail (dxftpl.js) */, 'vendor/cef/30_core.js', 'vendor/cef/40_iso.js', 'vendor/cef/50_export.js', 'vendor/cef/ui.js', 'vendor/pdf-lib/pdf-lib.min.js', 'vendor/cef/cef-template-generic.dxf' /* (beta 7.15, CEF template kit) the generic CEF template (tools/cef-template) */, 'vendor/cef/cefkit.js' /* (templates, company CEF template) its check and kit, for Plan style › Template */,
   // (beta 7.22, command line) the CAD-style command line of the Drawing and the CEF editor (under vendor/: the APK workflows copy it with vendor/, unchanged)
   'vendor/cmd/cmdline.js',
+  // (beta 7.51, Globe) the table-top plan on a computer: its logic, its screen and its styles (under vendor/: copied with vendor/)
+  'vendor/satclose/satcore.js', 'vendor/satclose/satmap.js', 'vendor/globe/globecore.js', 'vendor/globe/globe.js', 'vendor/globe/globe.css',
+  // (beta 7.57, project folders) the folders of the Projects list: their logic, with no screen (under vendor/: copied with vendor/)
+  'vendor/projfold/projfold.js',
+  // (beta 7.72, ODN) the network types and the ODN rules; the cable ID's letter and check (under vendor/: copied with vendor/)
+  'vendor/odn/odn.js', 'vendor/cableid/cableid.js',
   // (stage 32, item 91, box selection) the window / crossing box of the Drawing and the CEF editor (under vendor/: copied with vendor/)
   'vendor/cmd/boxsel.js',
+  // (stage 37, item 138, Edit text) the Edit text dialog of the splicing details' and the CEF plan's labels (under vendor/: copied with vendor/)
+  'vendor/cmd/txtedit.js',
   // v2.44.3 beta 4.6: the splicing details (their own page, shown in a frame: the page, its style, the questions and the drawing engine)
   'vendor/splice/splice.html', 'vendor/splice/ask.js', 'vendor/splice/splice.js',
   // (beta 7.33, the redesigned splicing details) the headless pipe the One PDF and the BOQ also use, and the page's own files
   'vendor/splice/pipe.js', 'vendor/splice/page/splice.css', 'vendor/splice/page/core.js', 'vendor/splice/page/stage.js', 'vendor/splice/page/toolbar.js',
   'vendor/splice/page/panel.js', 'vendor/splice/page/splices.js', 'vendor/splice/page/enclosures.js', 'vendor/splice/page/term.js', 'vendor/splice/page/bypass.js', 'vendor/splice/page/edit.js', 'vendor/splice/page/menus.js', 'vendor/splice/page/main.js',
+  // (beta 7.57, the template's fonts) the fonts of the plan PDF and the Drawing: the one font map, the fonts' measures and Hershey strokes, and the open
+  // fonts themselves (vendor/fonts/README.md: where each comes from, its licence). Under vendor/: copied with vendor/.
+  'vendor/fonts/fontdata.js', 'vendor/fonts/gefonts.js',
+  'vendor/fonts/f1/GeSans-Regular.ttf', 'vendor/fonts/f1/GeSans-Bold.ttf', 'vendor/fonts/f1/GeSans-Italic.ttf', 'vendor/fonts/f1/GeSans-BoldItalic.ttf', 'vendor/fonts/f1/GeSerif-Regular.ttf', 'vendor/fonts/f1/GeSerif-Bold.ttf',
+  'vendor/fonts/f1/GeSerif-Italic.ttf', 'vendor/fonts/f1/GeSerif-BoldItalic.ttf', 'vendor/fonts/f1/GeMono-Regular.ttf', 'vendor/fonts/f1/GeMono-Bold.ttf', 'vendor/fonts/f1/GeMono-Italic.ttf', 'vendor/fonts/f1/GeMono-BoldItalic.ttf',
+  'vendor/fonts/f1/GeSansC-Regular.ttf', 'vendor/fonts/f1/GeSansC-Bold.ttf', 'vendor/fonts/f1/GeSansC-Italic.ttf', 'vendor/fonts/f1/GeSansC-BoldItalic.ttf', 'vendor/fonts/f1/GeSerifC-Regular.ttf', 'vendor/fonts/f1/GeSerifC-Bold.ttf',
+  'vendor/fonts/f1/GeSerifC-Italic.ttf', 'vendor/fonts/f1/GeSerifC-BoldItalic.ttf', 'vendor/fonts/f1/GeSansV-Regular.ttf', 'vendor/fonts/f1/GeSansV-Bold.ttf',
   // offline Pole ID reader (about 7 MB)
   'ocr-worker.js', 'vendor/tesseract/tesseract-core-lstm.js', 'vendor/tesseract/tesseract-core-lstm.wasm', 'vendor/tesseract/eng.traineddata',
 ];
@@ -32,7 +47,8 @@ const SHELL = [
    code of another, kept for offline too, and the app did not start (an empty screen with "v2.15.0"). Now:
    - a new version is downloaded whole into its own copy (every file of SHELL, from the server), and kept only if its app.js is this VERSION
      (not a mix of two releases while the site was changing); else nothing is kept and it is tried again at the next check;
-   - it then waits, complete, until the app takes it: as G-eSAA starts, or with Reload (the message 'gesaa-activate'); never under an open page;
+   - it then waits, complete, until the app takes it (the message 'gesaa-activate'): as G-eSAA starts, or with Reload, or ((beta 7.51, one reload) by
+     itself when the app has just started and nothing is open: the app then loads again with it at once); never under a page that goes on running;
    - the app's own files (SHELL) always come from the copy of the version in use, with a signal or without. */
 const SHELL_PATHS = new Set(SHELL.map((u) => new URL(u, self.location).pathname));
 self.addEventListener('install', (e) => {

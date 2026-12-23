@@ -1,7 +1,11 @@
 """v2.43.0 beta 3 (synthetic data only; from t2432c, beta 2.2): the fixes now go as a fix list over the map: projects through the company mailbox, end to end, on four phones of DEMO CONTRACTOR:
 Juan and Ana (coordinators), Pedro and Maria (field partners). The app talks to the REAL v2.43 sheet script and the REAL mailbox
 Code.gs on their in-memory stand-ins (e2e/servers.js); direct uploads go to the local upload server, which answers as Google's
-resumable upload does (308 and Range per 4 MB piece) and can drop a connection mid-piece or refuse the direct send."""
+resumable upload does (308 and Range per 4 MB piece) and can drop a connection mid-piece or refuse the direct send.
+Beta 7.57 (the owner, 14 Dec 2026: "two users' edits are never merged"): a task or an update is always the whole project. Sync brings in
+by itself only fixes, Accept and notes; a project waits in the team mailbox until it is opened from Projects, where what it holds is
+shown first: Open, or (already on the phone) Replace / Keep both / Cancel. Here each update is opened with Replace: the copy becomes
+the one sent, identical to the sender's. Before 7.57 the updates were "only the changes", merged (by Sync since beta 3.4)."""
 import asyncio, sys, os, json, shutil, subprocess, urllib.request, urllib.parse, time, re
 import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17')
@@ -55,8 +59,8 @@ async def close_sheets(pg):
         await pg.go_back(); await W(pg, 250)
 async def setup(pg, name, email):
     await pg.goto(BASE + '/index.html'); await W(pg, 1500)
-    await pg.fill('#pfName', name); await pg.fill('#pfMobile', '09171234567'); await pg.fill('#pfEmail', email)
-    await pg.click('#pfCreateBox summary'); await pg.click('#pfCreate'); await W(pg, 400); await pg.fill('#admPin', '1234'); await pg.fill('#admPin2', '1234'); await pg.click('#admUnlock'); await W(pg, 600)
+    await pg.click('#pfCreateBox summary'); await pg.fill('#pfName', name); await pg.fill('#pfMobile', '09171234567'); await pg.fill('#pfEmail', email)  # (B1, join first: a new phone opens on step 1; the organisation's box opened first shows the details)
+    await pg.click('#pfCreate'); await W(pg, 400); await pg.fill('#admPin', '1234'); await pg.fill('#admPin2', '1234'); await pg.click('#admUnlock'); await W(pg, 600)
     await pg.fill('#admName', 'Globe OSP'); await common.sheet_companies(pg, ['GLOBE', 'DEMO CONTRACTOR'], admins=['GLOBE'])
     await pg.click('#admSave'); await pg.wait_for_selector('#askBox:not([hidden]), #qrShow:not([hidden])', timeout=30000); await W(pg, 500)
     if await pg.locator('#qrShow:not([hidden])').count(): await pg.click('#qrClose'); await W(pg, 300)
@@ -116,8 +120,12 @@ async def send_go(pg, ms=60000):
     st['seen'] = seen
     if st.get('done'): await pg.click('#mbxDone'); await W(pg, 400)
     return st
-async def dl(pg, i=0, ms=60000, card=False):
-    """Download and merge (beta 2.1): from the inbox, or from the project's card; its progress shows in place. The job at the end."""
+DL_ASKED = []  # beta 7.57: what each download asked (title | text), in order
+async def dl(pg, i=0, ms=60000, card=False, choose='Replace'):
+    """Download and open (beta 2.1; beta 7.57: nothing is merged): from the inbox, or from the project's card; its progress shows in
+    place. Since beta 7.57 (the owner, 14 Dec 2026: "two users' edits are never merged") what the file holds is shown first: a project
+    not on this phone gets Open; one that is gets Replace / Keep both / Cancel (choose: the button; 'Replace' is the old merge's
+    nearest: the copy here becomes the one sent). What was asked is kept in DL_ASKED. The job at the end."""
     if card: await pg.locator('#curTeam [data-ct="dl"]').nth(i).click()
     else: await pg.locator('#mbxIn [data-mbxopen]').nth(i).click()
     t = time.time(); stages = set(); j = None
@@ -125,12 +133,17 @@ async def dl(pg, i=0, ms=60000, card=False):
         j = await pg.evaluate("() => __polecam.team.mbx.job()")
         if j: stages.add(j['stage'])
         if not j or j['stage'] in ('done', 'fail'): break
+        if j['stage'] == 'check' and await pg.locator('#askBox:not([hidden])').count():
+            a = await ask_text(pg); DL_ASKED.append(a)
+            await answer(pg, choose if 'is already on this computer' in a else 'Open'); continue
         await W(pg, 60)
     await idle(pg, 20000); await W(pg, 300)
     return j, stages
 async def sync_now(pg, ms=150000):
-    """beta 7.8: Sync (top bar). Since beta 3.4 (the 12 Nov 2026 upload) it brings in what came for a project on this phone (an update,
-    merged; a fix list; Accept; a note) and sends a field partner's changes; only a new task waits in the team mailbox for Download.
+    """beta 7.8: Sync (top bar). Since beta 7.57 (no merge) it brings in by itself only what came for a project on this phone that is
+    not a project: a fix list, Accept, a note. A task or an update (a whole project) waits in the team mailbox, and Sync says so
+    ("N project(s) from your team waiting in Projects: open it and choose Replace or Keep both"); a field partner's Sync sends nothing
+    and says which work is not sent yet. (Beta 3.4 to 7.56: Sync merged an update by itself and sent a field partner's changes.)
     Waits until Sync is done (a note that came with it is shown: OK); returns (its toast, the notes shown)."""
     await close_sheets(pg); await pg.click('#syncBtn'); await W(pg, 200); notes = []; t = time.time()
     while time.time() - t < ms / 1000:
@@ -207,33 +220,37 @@ async def main():
             check('A5 Juan\'s project keeps its KMZ (1 line, 2 pins)', PROJ in refsA and refsA[PROJ]['n']['lines'] == 1 and refsA[PROJ]['n']['pins'] == 2, refsA)
             await close_sheets(A); await A.click('#projectBtn'); await W(A, 400)
             ct = await txt(A, '#curTeam')
-            check('A6 Juan\'s project: Assigned to Pedro and Maria, task waiting; Ask for fixes; no Accept before an update is merged, and it says so', 'Assigned to' in ct and 'Pedro Santos: task waiting' in ct and 'Maria Garcia: task waiting' in ct and await A.is_visible('#curTeam [data-ct="fix"]') and not await A.is_visible('#curTeam [data-ct="accept"]') and 'Waiting for Pedro and Maria’s first update' in ct, ct)
-            # (beta 7.8: the project's mailbox icon went in the 12 Nov 2026 upload (beta 3.4): Sync brings in what is for a project on the
-            # phone. The Fixes icon (the wrench) comes first; nothing waiting shows as no dot on Projects)
+            check('A6 Juan\'s project: Assigned to Pedro and Maria, task waiting; Ask for fixes; no Accept before an update is opened, and it says so', 'Assigned to' in ct and 'Pedro Santos: task waiting' in ct and 'Maria Garcia: task waiting' in ct and await A.is_visible('#curTeam [data-ct="fix"]') and not await A.is_visible('#curTeam [data-ct="accept"]') and 'Waiting for Pedro and Maria’s first update' in ct, ct)
+            # (beta 7.8: the project's mailbox icon went in the 12 Nov 2026 upload (beta 3.4). The Fixes icon (the wrench) comes first;
+            # nothing waiting shows as no dot on Projects)
             tools = await A.eval_on_selector_all('#curTools .tmtool', "(d) => d.map((x) => x.dataset.tool)"); fi = await A.evaluate(FIX_ICON_JS); dot = await A.evaluate(DOT_JS)
-            check('A7 the project tools (icons): Fixes (nothing asked yet), Send, Share, KMZ, Delete; no mailbox icon, and no dot on Projects (nothing waiting)', tools == ['fix', 'send', 'share', 'ref', 'del'] and fi == ['', False, True] and not dot, (tools, fi, dot))
+            # (beta 7.67: a new project is filed in its folder as it is made, so its More icon (pfmove) is there the first time Projects opens; in 7.66 from the second)
+            check('A7 the project tools (icons): Fixes (nothing asked yet), Send, Share, KMZ, More, Delete; no mailbox icon, and no dot on Projects (nothing waiting)', tools == ['fix', 'send', 'share', 'ref', 'pfmove', 'del'] and fi == ['', False, True] and not dot, (tools, fi, dot))
             # ---------- 2. Pedro downloads his task
             await projects(B)
             ib = await inbox(B); await B.screenshot(path=f'{OUT}/p_inbox.png')
             check('P1 Pedro\'s Team mailbox: Task from Juan Dela Cruz, with Download', len(ib) == 1 and 'Task from Juan Dela Cruz' in ib[0] and 'Download' in ib[0] and PROJ in ib[0], ib)
             await dl(B, ms=40000); await W(B, 500)
             tB = await mbx(B, 'team', PROJ); refsB = await mbx(B, 'refs')
-            check('P2 the task is on Pedro\'s phone, open, from Juan, with the KMZ reference', await B.evaluate("__polecam.S.project") == PROJ and tB and tB['role'] == 'fp' and tB['by'] == JUAN and PROJ in refsB and refsB[PROJ]['n']['lines'] == 1, (tB, refsB, await toast(B)))
+            check('P2 the task is on Pedro\'s phone, open, from Juan, with the KMZ reference (beta 7.57: what it holds was asked first: Project from Juan Dela Cruz, Open)', await B.evaluate("__polecam.S.project") == PROJ and tB and tB['role'] == 'fp' and tB['by'] == JUAN and PROJ in refsB and refsB[PROJ]['n']['lines'] == 1
+                  and len(DL_ASKED) == 1 and DL_ASKED[0].startswith('Project from Juan Dela Cruz | ' + PROJ), (tB, refsB, await toast(B), DL_ASKED))
             check('P3 its mailbox copy is deleted for good (Maria\'s is still there)', len([f for f in e2e('/drive') if f.endswith('.json') and f.startswith('g')]) == 1, e2e('/drive'))
             ct = await txt(B, '#curTeam')
             check('P4 Pedro\'s card: Task from Juan Dela Cruz, Send to coordinator; Juan marks it complete', 'Task from Juan Dela Cruz' in ct and await B.is_visible('#curTeam [data-ct="send"]') and not await B.is_visible('#doneBtn') and 'Juan marks this task complete' in await txt(B, '#doneHint'), (ct, await txt(B, '#doneHint')))
-            # ---------- 3. Pedro surveys 3 poles and sends only the changes
+            # ---------- 3. Pedro surveys 3 poles and sends the whole project (update 1; beta 7.57: Send no longer offers "Only the changes")
             await mbx(B, 'seed', PROJ, 3, {})
             await send_sheet(B)
             to = await B.eval_on_selector_all('#mbxTo label', "(d) => d.map((x) => [x.textContent, x.querySelector('input').checked])")
             what = await B.eval_on_selector_all('#mbxWhat label', "(d) => d.map((x) => [x.textContent, x.querySelector('input').checked, x.querySelector('input').disabled])")
             check('U1 To: Juan (sent you this task) chosen; Ana listed as another coordinator who takes it over', len(to) == 2 and 'Juan Dela Cruz' in to[0][0] and 'sent you this task' in to[0][0] and to[0][1] and 'Ana Reyes' in to[1][0] and 'takes it over' in to[1][0], to)
             await B.screenshot(path=f'{OUT}/p_send.png')
-            check('U2 What: Only the changes (3 new · 3 photos, since the task arrived) chosen; The whole project', len(what) == 2 and what[0][1] and '3 new' in what[0][0] and '3 photos' in what[0][0] and 'since the task arrived' in what[0][0] and 'The whole project' in what[1][0], what)
+            info = await txt(B, '#mbxSendInfo')
+            check('U2 nothing to choose (no Only the changes / The whole project): the whole project goes to Juan (3 records · 3 photos), what changed since the task arrived (3 new), and Juan chooses Replace or Keep both: nothing is put together',
+                  not what and await B.is_hidden('#mbxWhatBox') and 'The whole project goes to Juan: 3 records · 3 photos' in info and 'Since the task arrived' in info and '3 new' in info and 'Nothing is put together' in info, (what, info))
             sg = await send_go(B, 40000); await W(B, 400)
             tb = await toast(B); outB = await mbx(B, 'out')
             check('S1 the Send screen showed the send: the stages, 100 %, then Sent to Juan with Done', 'Sent to Juan' in sg['line'] and sg['pct'] == '100%' and any('Packing' in x[1] or 'Sending' in x[1] for x in sg['seen']) and 'Saving in the mailbox' in sg['steps'], {k: v for k, v in sg.items() if k != 'seen'})
-            check('U3 Update 1 sent to Juan straight to Google', 'Update 1 sent to Juan: 3 records' in tb and outB[0]['kind'] == 'update' and outB[0]['n'] == 1 and outB[0]['how'] == 'direct' and outB[0]['st'] == 'waiting', (tb, outB[:1]))
+            check('U3 the whole project (update 1) sent to Juan straight to Google', 'The whole project (update 1) sent to Juan: 3 records' in tb and outB[0]['kind'] == 'update' and outB[0]['n'] == 1 and outB[0]['full'] and outB[0]['how'] == 'direct' and outB[0]['st'] == 'waiting', (tb, outB[:1]))
             # ---------- beta 2.2: on a computer, the Projects pane checks the team mailbox
             await close_sheets(A); await A.set_viewport_size({'width': 1440, 'height': 900}); await W(A, 800)
             vis = await A.is_visible('#ppMbx'); await A.click('#ppMbx'); await W(A, 300)
@@ -243,35 +260,45 @@ async def main():
             await W(A, 700)
             st = await A.evaluate("() => ({ n: document.getElementById('ppMbxN').textContent, nh: document.getElementById('ppMbxN').hidden, wait: document.getElementById('ppMbx').classList.contains('wait'), proj: !document.getElementById('projects').hidden, box: !document.getElementById('mbxBox').hidden })")
             tA = await toast(A); await A.screenshot(path=f'{OUT}/j_pane_mbx.png')
-            # (beta 7.8: since the 12 Nov 2026 upload (beta 3.4) the check brings in by itself what is for a project on this phone: update 1
-            # is merged at once, so nothing is left waiting and the Team mailbox does not open; the pane's rows have no mailbox icon)
-            check('H1 Juan on a computer: Check the team mailbox in the Projects pane brings update 1 in by itself (brought in: update 1 of “DEMO SITE MINTAL” from Pedro); nothing left waiting, so the Team mailbox does not open',
-                  vis and st['nh'] and not st['wait'] and not st['proj'] and f'brought in: update 1 of “{PROJ}” from Pedro' in tA and len(await mbx(A, 'recs', PROJ)) == 3, (vis, st, tA))
-            row = await A.evaluate("(n) => { const r = [...document.querySelectorAll('#ppRows .pp-row')].find((x) => x.dataset.name === n); return r ? [r.querySelector('.pp-meta').textContent, [...r.querySelectorAll('.ppi')].map((b) => b.classList[1])] : null; }", PROJ)
-            check('H2 the project\'s row in the pane shows the merged poles (3 poles), with Fixes and Send (no mailbox icon)', row and '3 poles' in row[0] and 'fix' in row[1] and 'send' in row[1] and 'mbx' not in row[1], row)
+            # (beta 7.57, no merge: the check brings nothing of a project in by itself; update 1 waits for Juan's choice: the toast says so and
+            # the Team mailbox opens with it. Beta 3.4 to 7.56: the check merged it at once)
+            check('H1 Juan on a computer: Check the team mailbox in the Projects pane does not bring update 1 in: it says 1 project from his team waits in Projects (open it, Replace or Keep both); the pane shows 1 waiting and the Team mailbox opens',
+                  vis and st['n'] == '1' and not st['nh'] and st['wait'] and st['proj'] and st['box'] and '1 project from your team waiting in Projects: open it and choose Replace or Keep both' in tA and len(await mbx(A, 'recs', PROJ)) == 0, (vis, st, tA))
             await close_sheets(A); await A.set_viewport_size({'width': 412, 'height': 900}); await W(A, 600)
-            # ---------- 4. Juan: update 1 is merged (beta 7.8: Sync and the team mailbox checks bring it in since the 12 Nov 2026 upload;
-            # the project's card says Merged by Sync, with What changed, where it said "is waiting" with Download and merge)
+            # ---------- 4. Juan opens update 1 from Projects and chooses Replace (beta 7.57: his copy becomes the one Pedro sent, exactly;
+            # before, Sync and the team mailbox checks merged it by themselves and the card said Merged by Sync)
             await projects(A)
-            ia = await inbox(A); mi = await txt(A, '#mbxIn')
-            check('J1 Juan\'s Team mailbox: nothing left waiting there (it says Sync brings in what is for his projects; only new tasks wait)', not ia and 'Sync brings in what is for your projects' in mi, (ia, mi))
-            await close_sheets(A); await A.click('#projectBtn'); await W(A, 400)
+            ia = await inbox(A); tI = await toast(A)
+            check('J1 Juan\'s Team mailbox lists it: Update 1 (the whole project) from Pedro Santos, 3 records, with Download; its Check said it waits',
+                  len(ia) == 1 and 'Update 1 (the whole project) from Pedro Santos' in ia[0] and '3 records' in ia[0] and 'Download' in ia[0] and 'waiting in Projects' in tI, (ia, tI))
             ct = await txt(A, '#curTeam'); acc = await A.evaluate(ACC_JS); dot = await A.evaluate(DOT_JS)
-            await A.locator('#wfBox').screenshot(path=f'{OUT}/j_card_merged.png')
-            check('G1 Juan\'s card: Update 1 from Pedro: 3 records, Merged by Sync, with What changed; Accept is on (it is merged)', 'Update 1 from Pedro: 3 records' in ct and 'Merged by Sync' in ct and await A.is_visible('#curTeam .ctsync [data-ct="chg"]') and acc is False, (ct, acc))
-            check('G2 nothing waits for the project: no Download and merge on the card, no dot on Projects', not await A.is_visible('#curTeam [data-ct="dl"]') and 'is waiting' not in ct and not dot, (ct, dot))
-            await A.click('#curTeam .ctsync [data-ct="chg"]'); await W(A, 500)
+            await A.locator('#wfBox').screenshot(path=f'{OUT}/j_card_waiting.png')
+            check('G1 Juan\'s card: Update 1 (the whole project) from Pedro is waiting, with Download; Accept is off while it waits; the dot on Projects',
+                  'Update 1 (the whole project) from Pedro is waiting' in ct and await A.is_visible('#curTeam [data-ct="dl"]') and acc is True and dot, (ct, acc, dot))
+            n0 = len(DL_ASKED); j, _ = await dl(A, card=True, ms=60000, choose='Replace'); tR = await toast(A); asked = DL_ASKED[n0:]
+            check('G2 Download on the card: what it holds is shown first; the project is on this phone, so Replace / Keep both / Cancel (from Pedro Santos, update 1, Survey · 3 records · 3 photos)',
+                  len(asked) == 1 and asked[0].startswith(f'{PROJ} is already on this computer | ') and 'From Pedro Santos' in asked[0] and 'update 1' in asked[0] and 'Survey · 3 records · 3 photos' in asked[0] and 'Keep both:' in asked[0] and 'Cancel: nothing changes' in asked[0], asked)
+            ct = await txt(A, '#curTeam'); acc = await A.evaluate(ACC_JS); dot = await A.evaluate(DOT_JS)
+            await A.locator('#wfBox').screenshot(path=f'{OUT}/j_card_replaced.png')
+            check('G2b Replace: the card says Replaced, the toast names the one from Pedro (update 1); nothing waits (no Download, no dot); Accept is on',
+                  j and j['stage'] == 'done' and 'Replaced' in ct and f'“{PROJ}” replaced with the one from Pedro (update 1)' in tR and not await A.is_visible('#curTeam [data-ct="dl"]') and 'is waiting' not in ct and not dot and acc is False, (j, ct, tR, dot, acc))
+            await A.click('#curTeam [data-ct="chg"]'); await W(A, 500)
             sub = await txt(A, '#chgSub'); cl = await txt(A, '#chgList'); await A.screenshot(path=f'{OUT}/j_chg.png')
-            check('G3 What changed on the card shows the merge: 3 new poles, update 1 from Pedro', await A.is_visible('#chgSheet') and cl.count('New') == 3 and 'Update 1 from Pedro Santos' in sub, (sub, cl[:200]))
+            check('G3 What changed on the card shows what Replace changed: 3 new poles, the whole project (update 1) from Pedro', await A.is_visible('#chgSheet') and cl.count('New') == 3 and '(update 1) from Pedro Santos' in sub, (sub, cl[:200]))
             await close_sheets(A)
-            recsA = await mbx(A, 'recs', PROJ); ph = await mbx(A, 'photo', recsA[0]['id']) if recsA else 0
-            check('J2 merged: 3 records with their photos on Juan\'s phone; the check said so (update 1 from Pedro)', len(recsA) == 3 and ph > 0 and f'update 1 of “{PROJ}” from Pedro' in tA, (recsA, ph, tA))
+            recsA = await mbx(A, 'recs', PROJ); recsB = await mbx(B, 'recs', PROJ); ph = await mbx(A, 'photo', recsA[0]['id']) if recsA else 0
+            same = lambda X: sorted((r['id'], r['poleId'], r['updated']) for r in X)
+            check('J2 Replace: Juan\'s copy is the one Pedro sent: 3 records with their photos, the same records as on Pedro\'s phone (ids, pole IDs, saved times)', len(recsA) == 3 and ph > 0 and same(recsA) == same(recsB), (same(recsA), same(recsB), ph))
             await A.click('#projectBtn'); await W(A, 400)
             ct = await txt(A, '#curTeam'); await A.locator('#wfBox').screenshot(path=f'{OUT}/j_card.png')
-            check('J3 Juan\'s card: Pedro has it, update 1 merged; Maria\'s task still waiting', 'Pedro Santos: has it' in ct and 'update 1 merged' in ct and 'Maria Garcia: task waiting' in ct, ct)
+            check('J3 Juan\'s card: Pedro has it, update 1; Maria\'s task still waiting', re.search(r'Pedro Santos: has it \(.*?\) · update 1\b', ct) and 'Maria Garcia: task waiting' in ct, ct)
             acc = await A.evaluate(ACC_JS); fi = await A.evaluate(FIX_ICON_JS); dot = await A.evaluate(DOT_JS)
             tools = await A.eval_on_selector_all('#curTools .tmtool', "(d) => d.map((x) => x.dataset.tool)")
-            check('G4 merged: Accept is on; the project\'s Fixes icon shows nothing asked yet (no mailbox icon); no dot on Projects', acc is False and fi == ['', False, True] and 'mbx' not in tools and not dot, (acc, fi, tools, dot))
+            check('G4 opened: Accept is on; the project\'s Fixes icon shows nothing asked yet (no mailbox icon); no dot on Projects', acc is False and fi == ['', False, True] and 'mbx' not in tools and not dot, (acc, fi, tools, dot))
+            await close_sheets(A); await A.set_viewport_size({'width': 1440, 'height': 900}); await W(A, 800)
+            row = await A.evaluate("(n) => { const r = [...document.querySelectorAll('#ppRows .pp-row')].find((x) => x.dataset.name === n); return r ? [r.querySelector('.pp-meta').textContent, [...r.querySelectorAll('.ppi')].map((b) => b.classList[1])] : null; }", PROJ)
+            check('H2 on the computer, the project\'s row in the pane shows the poles Replace brought (3 poles), with Fixes and Send (no mailbox icon)', row and '3 poles' in row[0] and 'fix' in row[1] and 'send' in row[1] and 'mbx' not in row[1], row)
+            await close_sheets(A); await A.set_viewport_size({'width': 412, 'height': 900}); await W(A, 600); await A.click('#projectBtn'); await W(A, 400)
             # ---------- 5. Ask for fixes
             await A.click('#curTeam [data-ct="fix"]'); await W(A, 800)
             await fxitem(A, 'CC-1001', 'Owner', 'CC-1001: owner name'); await fxitem(A, 'CC-1003', 'Delete it', 'wrong pole, delete it')
@@ -291,51 +318,63 @@ async def main():
             t = await txt(B, '#fxBody')
             await close_sheets(B); await B.click('#projectBtn'); await W(B, 400)
             check('F4 Open: the fix list opens over the map with Juan’s note; the card keeps it until it is done', 'CC-1001: owner name' in t and 'Fixes from Juan · 0 of 2 done' in await txt(B, '#curTeam'), (t, await txt(B, '#curTeam')))
-            # ---------- 6. Pedro fixes (one edited, one deleted) and sends update 2
+            # ---------- 6. Pedro fixes (one edited, one deleted) and sends update 2 (the whole project)
             await mbx(B, 'edit', PROJ, 'CC-1001', 'CC-1001A'); await mbx(B, 'del', PROJ, 'CC-1003'); await W(B, 200)
             await send_sheet(B)
-            what = await B.eval_on_selector_all('#mbxWhat label', "(d) => d.map((x) => [x.textContent, x.querySelector('input').checked])")
-            check('U4 Only the changes: 1 record changed · 1 deleted, since update 1', what[0][1] and '1 record changed' in what[0][0] and '1 deleted' in what[0][0] and 'since update 1' in what[0][0], what)
+            what = await B.eval_on_selector_all('#mbxWhat label', "(d) => d.map((x) => [x.textContent, x.querySelector('input').checked])"); info = await txt(B, '#mbxSendInfo')
+            check('U4 the Send screen: the whole project (2 records), with what changed since update 1 (1 record changed · 1 deleted); nothing to choose', not what and 'The whole project goes to Juan: 2 records' in info and 'Since update 1' in info and '1 record changed' in info and '1 deleted' in info, (what, info))
             sg = await send_go(B, 40000); await W(B, 400)
             # (beta 7.8: the fixes come as a fix list (the 12 Nov 2026 upload): each fix is answered on the list (✓ Done, Can't do) and its
             # answer goes with the next send; a send clears the fixes note, and the list stays on the card until each fix is answered)
             tb = await toast(B); ct = await txt(B, '#curTeam'); tmB = await mbx(B, 'team', PROJ)
-            check('U5 update 2 sent; the fixes note is cleared on Pedro\'s card (the fix list stays there until each fix is answered: Fixes from Juan · 0 of 2 done)', 'Update 2 sent to Juan' in tb and not tmB.get('fix') and 'Fixes asked' not in ct and 'Fixes from Juan · 0 of 2 done' in ct, (tb, ct, tmB.get('fix')))
-            tA, _ = await sync_now(A)  # (beta 7.8: Sync brings the update in, since the 12 Nov 2026 upload)
-            ids = sorted(r['poleId'] for r in await mbx(A, 'recs', PROJ))
-            check('J4 update 2 merged (Juan\'s Sync brings it in): CC-1001A changed, CC-1003 deleted on Juan\'s phone too', ids == ['CC-1001A', 'CC-1002'] and f'brought in: update 2 of “{PROJ}” from Pedro' in tA, (ids, tA))
-            # ---------- 6b. Juan adds a pole and a new KMZ: only the changes to Pedro; Maria's waiting task is replaced by the whole project
+            check('U5 update 2 (the whole project) sent; the fixes note is cleared on Pedro\'s card (the fix list stays there until each fix is answered: Fixes from Juan · 0 of 2 done)', 'The whole project (update 2) sent to Juan' in tb and not tmB.get('fix') and 'Fixes asked' not in ct and 'Fixes from Juan · 0 of 2 done' in ct, (tb, ct, tmB.get('fix')))
+            ids0 = sorted(r['poleId'] for r in await mbx(A, 'recs', PROJ))
+            tA, _ = await sync_now(A)  # (beta 7.57: Sync leaves it waiting and says so)
+            ids1 = sorted(r['poleId'] for r in await mbx(A, 'recs', PROJ))
+            check('J4 Juan\'s Sync does not bring update 2 in: his copy is as it was (CC-1001, CC-1002, CC-1003) and Sync says 1 project from his team waits in Projects', ids0 == ids1 == ['CC-1001', 'CC-1002', 'CC-1003'] and '1 project from your team waiting in Projects: open it and choose Replace or Keep both' in tA, (ids0, ids1, tA))
+            await projects(A); n0 = len(DL_ASKED); await dl(A, ms=60000, choose='Replace')
+            recsA = await mbx(A, 'recs', PROJ); recsB = await mbx(B, 'recs', PROJ)
+            check('J4b Juan opens it from Projects and chooses Replace: his copy is Pedro\'s (CC-1001A changed, CC-1003 deleted), the same records as on Pedro\'s phone',
+                  sorted(r['poleId'] for r in recsA) == ['CC-1001A', 'CC-1002'] and same(recsA) == same(recsB) and len(DL_ASKED) == n0 + 1 and 'update 2' in DL_ASKED[-1] and 'is already on this computer' in DL_ASKED[-1], (same(recsA), same(recsB), DL_ASKED[n0:]))
+            # ---------- 6b. Juan adds a pole and a new KMZ: the whole project to Pedro (an update) and to Maria (her waiting task is replaced)
             await mbx(A, 'seed', PROJ, 1, {'from': 60, 'prefix': 'JD-'})
             mt0 = [o for o in await mbx(A, 'out') if o['to'] == MARIA and o['kind'] == 'task'][0]
             await close_sheets(A); await A.click('#projectBtn'); await W(A, 300); await close_sheets(A)
             await A.set_input_files('#refInput', OUT + '/asplan2.kml'); t = await ask_text(A, 20000)
-            check('C1 a new KMZ on a sent project: Juan is asked to send it to Pedro and Maria, with the changes', 'Send the new KMZ' in t and 'Pedro and Maria' in t and 'changes since your last send' in t, t)
+            check('C1 a new KMZ on a sent project: Juan is asked to send it to Pedro and Maria', 'Send the new KMZ' in t and 'Pedro and Maria' in t, t)
             await answer(A, 'Send'); await idle(A, 60000); await W(A, 400)
             out = await mbx(A, 'out'); toP = [o for o in out if o['to'] == PEDRO][0]; toM = [o for o in out if o['to'] == MARIA]
-            check('C2 to Pedro: only the changes (update 2: 1 record, the KMZ); to Maria: the whole project again, the waiting task replaced', toP['kind'] == 'update' and not toP['full'] and toP['n'] == 2 and toP['recs'] == 1 and toM[0]['kind'] == 'task' and toM[0]['full'] and [o['st'] for o in toM if o['tid'] == mt0['tid']] == ['replaced'], (toP, toM[:2]))
+            check('C2 to Pedro: the whole project as update 2 (3 records, with the KMZ); to Maria: the whole project again, the waiting task replaced', toP['kind'] == 'update' and toP['full'] and toP['n'] == 2 and toP['recs'] == 3 and toM[0]['kind'] == 'task' and toM[0]['full'] and [o['st'] for o in toM if o['tid'] == mt0['tid']] == ['replaced'], (toP, toM[:2]))
             check('C3 the replaced task left the mailbox', not [f for f in e2e('/drive') if f.startswith(mt0['tid'])], e2e('/drive'))
-            # (beta 7.8: since the 12 Nov 2026 upload (beta 3.4) Pedro's Sync brings Juan's update in and merges it by itself; his card
-            # says it was merged by Sync, where the inbox row showed the download in place)
+            # (beta 7.57: Pedro's Sync leaves Juan's update in the team mailbox and says so; Pedro opens it from Projects and chooses Replace.
+            # Before, his Sync merged it by itself and his card said merged by Sync)
             tb, _ = await sync_now(B); ib = await mbx(B, 'inbox')
-            check('C4 Pedro\'s Sync brings in Juan\'s update 2 by itself (update 2 of “DEMO SITE MINTAL” from Juan); nothing waits in his mailbox', f'brought in: update 2 of “{PROJ}” from Juan' in tb and ib == [], (tb, ib))
-            await B.click('#projectBtn'); await W(B, 400); await B.locator('#wfBox').screenshot(path=f'{OUT}/p_merged.png')
-            refsB = await mbx(B, 'refs'); tB = await mbx(B, 'team', PROJ); ct = await txt(B, '#curTeam')
-            check('C5 merged on Pedro\'s phone: JD-1061 and the new KMZ (2 lines); still his task from Juan; the card says update 2 merged', any(r['poleId'] == 'JD-1061' for r in await mbx(B, 'recs', PROJ)) and refsB[PROJ]['n']['lines'] == 2 and tB['role'] == 'fp' and tB['by'] == JUAN and 'Update 2 from Juan merged' in ct, (refsB.get(PROJ), tB and tB.get('role'), ct))
-            check('C6 the card shows the merge in place: update 2 from Juan merged by Sync', re.search(r'Update 2 from Juan merged [^·]*? by Sync', ct), ct)
+            check('C4 Pedro\'s Sync does not bring Juan\'s update 2 in: it waits in his team mailbox, and Sync says so', '1 project from your team waiting in Projects' in tb and len(ib) == 1 and ib[0]['meta']['kind'] == 'update' and ib[0]['meta']['n'] == 2 and not any(r['poleId'] == 'JD-1061' for r in await mbx(B, 'recs', PROJ)), (tb, ib))
+            await projects(B); n0 = len(DL_ASKED); await dl(B, ms=60000, choose='Replace'); tR = await toast(B)
+            await B.locator('#wfBox').screenshot(path=f'{OUT}/p_replaced.png')
+            refsB = await mbx(B, 'refs'); tB = await mbx(B, 'team', PROJ); ct = await txt(B, '#curTeam'); recsA = await mbx(A, 'recs', PROJ); recsB = await mbx(B, 'recs', PROJ)
+            check('C5 Replace on Pedro\'s phone: his copy is Juan\'s (JD-1061 and the new KMZ with 2 lines, the same records as Juan\'s); still his task from Juan; asked first (from Juan Dela Cruz, update 2)',
+                  same(recsB) == same(recsA) and any(r['poleId'] == 'JD-1061' for r in recsB) and refsB[PROJ]['n']['lines'] == 2 and tB['role'] == 'fp' and tB['by'] == JUAN
+                  and len(DL_ASKED) == n0 + 1 and DL_ASKED[-1].startswith(f'{PROJ} is already on this computer | From Juan Dela Cruz') and 'update 2' in DL_ASKED[-1] and f'“{PROJ}” replaced with the one from Juan (update 2)' in tR, (same(recsB), same(recsA), refsB.get(PROJ), tB and tB.get('role'), DL_ASKED[n0:], tR))
+            check('C6 the card says it in place: Update 2 from Juan opened (not "merged by Sync")', re.search(r'Update 2 from Juan opened ', ct) and 'by Sync' not in ct and 'merged' not in ct, ct)
             cg = await fxh(B, 'chg', PROJ); ct = await txt(B, '#curTeam')
-            check('C6b what changed works both ways: Pedro sees Juan\'s update 2 (JD-1061 new) on his card', cg and cg['n'] == 2 and any(x['kind'] == 'new' and 'JD-1061' in str(x) for x in cg['items']) and 'Last update from Juan' in ct and 'What changed' in ct, (cg, ct))
+            check('C6b what changed works both ways: Pedro sees what Juan\'s update 2 changed (JD-1061 new) on his card', cg and cg['n'] == 2 and any(x['kind'] == 'new' and 'JD-1061' in str(x) for x in cg['items']) and 'Last update from Juan' in ct and 'What changed' in ct, (cg, ct))
             await mbx(A, 'seed', PROJ, 1, {'from': 61, 'prefix': 'JD-'})
             await close_sheets(A); await A.click('#projectBtn'); await W(A, 300); await A.click('#curTools .tmtool[data-tool="send"]'); await W(A, 500)
             to = await A.eval_on_selector_all('#mbxTo label', "(d) => d.map((x) => [x.textContent, x.querySelector('input').checked])")
             what = await A.eval_on_selector_all('#mbxWhat label', "(d) => d.map((x) => [x.textContent, x.querySelector('input').checked, x.querySelector('input').disabled])")
-            info = await txt(A, '#mbxSendInfo'); await A.screenshot(path=f'{OUT}/j_send_changes.png')
-            check('C7 Juan\'s Send: Pedro and Maria chosen; What: Only the changes (1 new, since your last send) by default; Maria gets the whole project in place of the waiting one', len(to) == 2 and all(x[1] for x in to) and what and what[0][1] and 'Only the changes' in what[0][0] and '1 new' in what[0][0] and 'since your last send' in what[0][0] and 'Maria has not downloaded it yet' in info and 'in place of the one still waiting' in info and 'Pedro: only the changes' in info, (to, what, info))
+            info = await txt(A, '#mbxSendInfo'); await A.screenshot(path=f'{OUT}/j_send_whole.png')
+            check('C7 Juan\'s Send: Pedro and Maria chosen; nothing to choose: the whole project (4 records, the KMZ); Maria\'s takes the place of the one still waiting; Pedro has it and chooses Replace or Keep both',
+                  len(to) == 2 and all(x[1] for x in to) and not what and await A.is_hidden('#mbxWhatBox') and 'The whole project: 4 records' in info and 'the KMZ reference' in info and 'Maria has not downloaded it yet' in info
+                  and 'takes the place of the one still waiting' in info and 'Pedro has it' in info and 'replace their copy with yours, or to keep both' in info and 'Nothing is put together' in info, (to, what, info))
             await A.locator('#mbxTo label', has_text='Maria Garcia').locator('input').uncheck(); await W(A, 200)
             sg = await send_go(A, 60000)
             check('C8 sent in the Send screen: Sent to Pedro, Done', 'Sent to Pedro' in sg['line'] and sg['pct'] == '100%', {k: v for k, v in sg.items() if k != 'seen'})
-            tb, _ = await sync_now(B)  # (beta 7.8: Sync brings it in, since the 12 Nov 2026 upload)
-            check('C9 Pedro merges update 3 from Juan (his Sync brings it in): JD-1062', any(r['poleId'] == 'JD-1062' for r in await mbx(B, 'recs', PROJ)) and f'brought in: update 3 of “{PROJ}” from Juan' in tb, (tb, await mbx(B, 'recs', PROJ)))
-            await B.click('#projectBtn'); await W(B, 400)
+            tb, _ = await sync_now(B)  # (beta 7.57: Sync leaves it waiting)
+            await projects(B); n0 = len(DL_ASKED); await dl(B, ms=60000, choose='Replace')
+            recsA = await mbx(A, 'recs', PROJ); recsB = await mbx(B, 'recs', PROJ)
+            check('C9 Pedro opens update 3 from Juan from Projects (Sync said it waits) and chooses Replace: JD-1062; his copy is Juan\'s', 'waiting in Projects' in tb and any(r['poleId'] == 'JD-1062' for r in recsB) and same(recsB) == same(recsA) and 'update 3' in DL_ASKED[-1], (tb, same(recsB), same(recsA), DL_ASKED[n0:]))
+            await close_sheets(B); await B.click('#projectBtn'); await W(B, 400)
             # ---------- 7. A bigger update, 4 MB pieces, the line drops in the middle of the second piece
             await mbx(B, 'seed', PROJ, 4, {'noise': True, 'px': 1100, 'from': 10})
             e2e('/chunks?reset=1&drop=2')
@@ -344,10 +383,12 @@ async def main():
             pcts = [int(x[0].rstrip('%')) for x in sg['seen'] if x[0].endswith('%')]
             check('B0 the Send screen counted it up (between 0 and 100 %) and said the signal dropped and it carried on', any(0 < v < 100 for v in pcts) and any('Signal dropped: carrying on from' in x[2] for x in sg['seen']) and sg['done'], (sorted(set(pcts))[:12], [x[2] for x in sg['seen'] if 'Signal' in x[2]][:2]))
             check('B1 update 3 (about %.1f MB) went straight to Google in 4 MB pieces, and carried on after the dropped piece' % (big['size'] / 1048576), big['n'] == 3 and big['how'] == 'direct' and big['size'] > 5 * 1048576 and ch['puts'] >= 3 and ch['dropAt'] == 0 and ch['probes'] >= 1, (big, ch))
-            tA, _ = await sync_now(A, 180000)  # (beta 7.8: Sync brings it in, since the 12 Nov 2026 upload)
+            tA, _ = await sync_now(A)  # (beta 7.57: Sync leaves it waiting and says so; Juan opens it from Projects. Before, Sync downloaded and merged it)
+            await projects(A); j, stg = await dl(A, ms=180000, choose='Replace')
             recsA = await mbx(A, 'recs', PROJ); recsB = await mbx(B, 'recs', PROJ)
             szA = [await mbx(A, 'photo', r['id']) for r in recsA if r['poleId'] in ('CC-1011', 'CC-1014')]; szB = [await mbx(B, 'photo', r['id']) for r in recsB if r['poleId'] in ('CC-1011', 'CC-1014')]
-            check('B2 Juan\'s Sync downloads it in 2 MB ranges (4 at once), checks and merges it: the same photos, byte for byte', len(recsA) == 8 and szA == szB and min(szA) > 300000 and f'brought in: update 3 of “{PROJ}” from Pedro' in tA, (len(recsA), szA, szB, tA))
+            check('B2 Juan opens it from Projects (Sync said it waits): downloaded in 2 MB ranges, checked, and Replace gives Pedro\'s copy: 8 records, the same photos, byte for byte',
+                  '1 project from your team waiting in Projects' in tA and j and j['stage'] == 'done' and {'down', 'check'} <= stg and len(recsA) == 8 and same(recsA) == same(recsB) and szA == szB and min(szA) > 300000, (len(recsA), szA, szB, tA, j, stg))
             # ---------- 8. Google refuses the direct send on Pedro's phone: in pieces through the script
             e2e('/direct?on=0'); await mbx(B, 'edit', PROJ, 'CC-1002', 'CC-1002A')
             await send_sheet(B); sg = await send_go(B, 60000); await W(B, 400)
@@ -360,20 +401,26 @@ async def main():
             outB = await mbx(B, 'out'); ch = e2e('/chunks?range=1&drop=0&reset=1')
             check('D2 a dropped piece with no Range to read: the send starts again through the script and arrives', outB[0]['n'] == 5 and outB[0]['how'] == 'script' and outB[0]['st'] == 'waiting' and ch['probes'] >= 1, (outB[0], ch))
             await mbx(B, 'noDirect', False)
-            tA, _ = await sync_now(A, 240000)  # (beta 7.8: one Sync brings both in, oldest first, since the 12 Nov 2026 upload)
-            ids = sorted(r['poleId'] for r in await mbx(A, 'recs', PROJ))
-            check('D3 Juan merges updates 4 and 5 (his Sync brings both in): identical to Pedro\'s project', ids == sorted(r['poleId'] for r in await mbx(B, 'recs', PROJ)) and 'CC-1002A' in ids and 'CC-1011A' in ids and 'JD-1062' in ids and len(ids) == 11 and f'update 4 of “{PROJ}” from Pedro; update 5 of “{PROJ}” from Pedro' in tA, (ids, tA))
+            tA, _ = await sync_now(A)  # (beta 7.57: Sync leaves both waiting and says so. Before, one Sync merged both, oldest first)
+            await projects(A); ia = await inbox(A); n0 = len(DL_ASKED)
+            j4, _ = await dl(A, ms=120000, choose='Replace'); ids4 = sorted(r['poleId'] for r in await mbx(A, 'recs', PROJ))
+            j5, _ = await dl(A, ms=180000, choose='Replace'); ids = sorted(r['poleId'] for r in await mbx(A, 'recs', PROJ))
+            check('D3 Juan\'s Sync says 2 projects wait; he opens them from Projects, oldest first (update 4, then 5), each with Replace: his copy is Pedro\'s latest, identical to Pedro\'s project',
+                  '2 projects from your team waiting in Projects: open each and choose Replace or Keep both' in tA and len(ia) == 2 and 'Update 4 (the whole project)' in ia[0] and 'Update 5 (the whole project)' in ia[1]
+                  and 'CC-1002A' in ids4 and 'CC-1011A' not in ids4 and [('update 4' in a, 'update 5' in a) for a in DL_ASKED[n0:]] == [(True, False), (False, True)]
+                  and same(await mbx(A, 'recs', PROJ)) == same(await mbx(B, 'recs', PROJ)) and 'CC-1002A' in ids and 'CC-1011A' in ids and 'JD-1062' in ids and len(ids) == 11, (ids4, ids, tA, ia, DL_ASKED[n0:]))
             check('D4 nothing of Pedro\'s left in the mailbox (pieces, whole files, manifests)', not [f for f in e2e('/drive') if f.startswith('g') and not any(f.startswith(o['tid']) for o in await mbx(A, 'out') if o['to'] == MARIA)], e2e('/drive'))
             # ---------- 9. Juan is away: Pedro sends to Ana, who takes it over and accepts
             await send_sheet(B); await B.locator('#mbxTo label', has_text='Ana Reyes').locator('input').check(); await W(B, 300)
-            what = await B.eval_on_selector_all('#mbxWhat label', "(d) => d.map((x) => [x.textContent, x.querySelector('input').checked])")
-            check('T1 to Ana: only The whole project (she has not had it), and the app says why', len(what) == 1 and 'The whole project' in what[0][0] and what[0][1] and 'Ana has not had this project from you' in await txt(B, '#mbxSendInfo'), (what, await txt(B, '#mbxSendInfo')))
+            what = await B.eval_on_selector_all('#mbxWhat label', "(d) => d.map((x) => [x.textContent, x.querySelector('input').checked])"); info = await txt(B, '#mbxSendInfo')
+            check('T1 to Ana: the whole project goes to her (11 records), as to anyone since beta 7.57: nothing to choose', not what and await B.is_hidden('#mbxWhatBox') and 'The whole project goes to Ana: 11 records' in info, (what, info))
             sg = await send_go(B, 60000); await W(B, 300)
             await projects(N); ib = await inbox(N)
             check('T2 Ana: Update 1 (the whole project) from Pedro Santos', len(ib) == 1 and 'Update 1 (the whole project) from Pedro Santos' in ib[0], ib)
-            await dl(N, ms=60000); await W(N, 400)
+            n0 = len(DL_ASKED); await dl(N, ms=60000); await W(N, 400)
             ct = await txt(N, '#curTeam')
-            check('T3 Ana has the project (11 records), taken over from Juan Dela Cruz, with Accept (on: the update is merged)', len(await mbx(N, 'recs', PROJ)) == 11 and 'taken over from Juan Dela Cruz' in ct and await N.is_visible('#curTeam [data-ct="accept"]') and await N.evaluate(ACC_JS) is False, ct)
+            check('T3 Ana has the project (11 records; not on her phone before, so asked with Open: Project from Pedro Santos), taken over from Juan Dela Cruz, with Accept (on: the update is opened)', len(await mbx(N, 'recs', PROJ)) == 11 and 'taken over from Juan Dela Cruz' in ct and await N.is_visible('#curTeam [data-ct="accept"]') and await N.evaluate(ACC_JS) is False
+                  and len(DL_ASKED) == n0 + 1 and DL_ASKED[-1].startswith(f'Project from Pedro Santos | {PROJ}'), (ct, DL_ASKED[n0:]))
             await N.click('#curTeam [data-ct="accept"]'); t = await ask_text(N); await answer(N, 'Accept'); await idle(N, 30000); await W(N, 300)
             check('T4 Accept tells Pedro, and Juan that Ana took it over; the card says Accepted on the date and time', 'Pedro' in t and 'Juan' in t and 'took it over' in t and re.search(r'Accepted on \w{3} \d{1,2}, \d{1,2}:\d{2}', await txt(N, '#curTeam')), (t, await txt(N, '#curTeam')))
             # (beta 7.8: since the 12 Nov 2026 upload (beta 3.4) Sync brings an acceptance and a note in by itself; a note is shown as
@@ -411,11 +458,17 @@ async def main():
             await close_sheets(M); await M.click('#projectBtn'); await W(M, 300); await M.click('#newProjBtn'); await W(M, 300)
             check('N3 Maria, out of every team, can start a survey again', await M.evaluate("() => !document.querySelector('#npCat option[value=survey]').disabled") and not await M.is_visible('#npFpInfo'))
             await close_sheets(M)
-            # (beta 7.8: Sync brings Maria's project in by itself since the 12 Nov 2026 upload; her note comes as "Notes that came with Sync")
-            tA, notes = await sync_now(A, 60000); t = notes[0] if notes else ''
-            check('L3 Juan\'s Sync brings in Maria\'s whole project (the whole “DEMO SITE MINTAL” from Maria) with her note: she left the team', f'brought in: the whole “{PROJ}” from Maria' in tA and 'left the team' in t, (tA, notes))
-            await A.click('#projectBtn'); await W(A, 400); ct = await txt(A, '#curTeam')
-            check('L4 merged (MG-1041 on Juan\'s phone); the card says Maria left the team', any(r['poleId'] == 'MG-1041' for r in await mbx(A, 'recs', PROJ)) and 'left the team' in ct and 'left the team' in t, (ct, t))
+            # (beta 7.57: Juan's Sync leaves Maria's project in the team mailbox and says so; he opens it from Projects and chooses Replace,
+            # and her note shows then. Before, his Sync merged it by itself and showed her note as "Notes that came with Sync")
+            tA, notes = await sync_now(A, 60000)
+            await projects(A); ia = await inbox(A); n0 = len(DL_ASKED); j, _ = await dl(A, ms=60000, choose='Replace')
+            try: t = await ask_text(A, 15000); await answer(A, 'OK')
+            except Exception: t = ''
+            check('L3 Juan\'s Sync does not bring Maria\'s whole project in (1 project waits; no note yet); his Team mailbox lists it (from Maria Garcia · left the team); opened with Replace, her note shows: she left the team',
+                  '1 project from your team waiting in Projects' in tA and not notes and len(ia) == 1 and 'Update 1 (the whole project) from Maria Garcia · left the team' in ia[0]
+                  and DL_ASKED[n0:] and DL_ASKED[-1].startswith(f'{PROJ} is already on this computer | From Maria Garcia') and t.startswith('Update from Maria Garcia | ') and 'left the team' in t, (tA, notes, ia, DL_ASKED[n0:], t))
+            await close_sheets(A); await A.click('#projectBtn'); await W(A, 400); ct = await txt(A, '#curTeam'); recsA = await mbx(A, 'recs', PROJ); recsM = await mbx(M, 'recs', PROJ)
+            check('L4 Replace: Juan\'s copy is the one Maria sent back (MG-1041 too: 12 records, the same as on her phone); the card says Maria left the team', any(r['poleId'] == 'MG-1041' for r in recsA) and len(recsA) == 12 and same(recsA) == same(recsM) and 'left the team' in ct, (ct, len(recsA), same(recsA) == same(recsM)))
             # ---------- 12. Take back, and the start-up reminder (beta 7.8: since the 12 Nov 2026 upload Pedro's start check would bring the
             # fix in by itself, so Juan takes it back before Pedro's phone checks; the start-up check comes after, with the fix sent again)
             await A.click('#curTeam [data-ct="fix"]'); await W(A, 800)

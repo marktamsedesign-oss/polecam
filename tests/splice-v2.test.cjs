@@ -1,6 +1,6 @@
 /* Run with: node --test tests/splice-v2.test.cjs
    (stage 26) The splicing details' v2 storage (meta.splice2) and the BOQ's splicing group: the pure part of app.js, run on its own (from
-   `const splObj` to "the end of the pure part"): spliceClean2 (a copy well formed, or none), splMergeWhich (which copy a merge keeps) and
+   `const splObj` to "the end of the pure part"): spliceClean2 (a copy well formed, or none) and
    splBoqRows (the BOQ rows from the splicing pipeline's count). The browser side (save, Share, the host's calls, the One PDF, the BOQ in the
    app) is tests/splice-v2.spec.cjs. */
 const fs = require('node:fs');
@@ -15,7 +15,7 @@ const SPL_MAX = +((source.match(/SPL_MAX = (\d+)/) || [])[1] || 0);
 const lib = (() => {
   assert.ok(a > 0 && b > a, 'the pure part is in app.js'); assert.ok(SPL_MAX > 1000, `SPL_MAX: ${SPL_MAX}`);
   const ctx = { SPL_MAX }; vm.createContext(ctx);
-  vm.runInContext(`${source.slice(a, b)}\nthis.out = { spliceClean2, splMergeWhich, splBoqRows };`, ctx);
+  vm.runInContext(`${source.slice(a, b)}\nthis.out = { spliceClean2, splBoqRows };`, ctx);
   return ctx.out;
 })();
 const J = (x) => JSON.parse(JSON.stringify(x)); // (out of the vm's realm, for deepEqual)
@@ -37,19 +37,7 @@ test('spliceClean2: a v2 copy well formed, else none', () => {
   const loop = { v: 2, A: {} }; loop.A.self = loop.A; assert.equal(c(loop), null, 'not readable (a loop): none');
 });
 
-test('splMergeWhich: the later copy wins; one never started never replaces started work', () => {
-  const { splMergeWhich: w } = lib, S = (at, started) => ({ at, A: { started } });
-  assert.equal(w(S('2026-12-04T10:00:00Z', true), null), '', 'nothing came');
-  assert.equal(w(null, S('2026-12-04T10:00:00Z', false)), 'take', 'none here: taken');
-  assert.equal(w(S('2026-12-04T10:00:00Z', true), S('2026-12-04T11:00:00Z', true)), 'take', 'the incoming one later');
-  assert.equal(w(S('2026-12-04T11:00:00Z', true), S('2026-12-04T10:00:00Z', true)), 'later', 'ours saved later');
-  assert.equal(w(S('2026-12-04T10:00:00Z', true), S('2026-12-04T10:00:00Z', true)), '', 'the same time: nothing to say');
-  assert.equal(w(S('2026-12-04T10:00:00Z', true), S('2026-12-04T12:00:00Z', false)), 'started', 'later but never started: ours kept');
-  assert.equal(w(S('2026-12-04T10:00:00Z', true), { at: '2026-12-04T12:00:00Z' }), 'started', '(no answers at all)');
-  assert.equal(w(S('2026-12-04T10:00:00Z', false), S('2026-12-04T12:00:00Z', true)), 'take', 'ours not started: the later one taken');
-  assert.equal(w({ at: '2026-12-04T10:00:00Z' }, S('2026-12-04T09:00:00Z', true)), 'later', 'the time decides otherwise');
-});
-
+/* ((beta 7.57, no merge) splMergeWhich (which copy a merge kept) is gone with the merge: a project is opened with Replace or Keep both, whole) */
 test('splBoqRows: fiber splices by enclosure, terminations by ODF or dummy NAP, patch cords; none with a count of 0', () => {
   const { splBoqRows: r } = lib, names = { t3: 'CL-03', p4: 'DEMO-SC-01', o1: 'FDU_001' }, nameOf = (id) => names[id] || '';
   for (const bad of [null, undefined, 0, 'x', [], {}]) assert.deepEqual(J(r(bad, nameOf)), [], JSON.stringify(bad));

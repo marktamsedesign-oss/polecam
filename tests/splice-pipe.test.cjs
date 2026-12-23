@@ -7,7 +7,8 @@
      cable IDs, pigtails, canvas, cables added by hand) kept, the project given never changed;
    - cable names: one continuous cable one leg (L1) end to end, a RUN's own ID (its old -L2 left to the joins), an existing one's leg kept;
    - the app's piece keys (fid~a~b) and a made-up project's (fid.2); an export's lock (A locked, the same drawing after it);
-   - renames the app could not write (D.rec) on the drawing; the FTP as CSV.
+   - renames the app could not write (D.rec) on the drawing; the FTP as CSV;
+   - (beta 7.57, E7) "Fiber order: by number" kept with the work (set.lanesOff): the One PDF's recompute draws the page's detailed drawing.
    Run: node --test tests/splice-pipe.test.cjs */
 'use strict';
 const { test } = require('node:test');
@@ -70,7 +71,7 @@ test('answered: nothing left; the A3 set; no fiber lines crossing; the BOQ and t
     'SCPINEWOOD01_DNAP P1 F1 TBF -> PINEWOOD EXCH. P13 PLANNED', 'SCPINEWOOD01_DNAP P2 F2 TBF -> PINEWOOD EXCH. P14 PLANNED']);
   for (const x of r.ftp) for (const k of ['port', 'fdu', 'fiber', 'cable', 'far', 'state', 'otdr', 'opm', 'date']) assert.ok(k in x, k);
   const csv = PIPE.ftpCsv(r.ftp).trim().split('\r\n');
-  assert.equal(csv.length, r.ftp.length + 1); assert.equal(csv[0], 'Site,ODF (FDU ID),Port,Fiber,Cable ID / leg,"Goes to (site, port)",State,OTDR,OPM,Date');
+  assert.equal(csv.length, r.ftp.length + 1); assert.equal(csv[0], 'Site,ODF (FDU ID),Port,Fiber,Cable ID / leg,"Goes to (site, port)",State,OTDR,OPM,Date,Reserved for (site),Site ID / PLA ID,Project,Reserve date,Break at (m),Remarks,"Cable (size, AE / UG)"', '(stage 35, items 116, 125) the reserve and broken details at the end: older readers keep their columns');
 });
 
 /** The text on a set of sheets. */
@@ -162,4 +163,14 @@ test('renames the app could not write (D.rec) show on the drawing; D checked', (
   assert.ok(r.model.points.some((p) => p.name === 'CL-0821'));
   assert.equal(r.model.points.find((p) => p.id === 'd7site01').fdu, 'DMO701_FDU_009');
   assert.equal(r.boq.odfs.find((o) => o.id === 'd7site01').size, 96, 'a size the page knew (D.odf)');
+});
+
+test('"Fiber order: by number" is kept with the work (beta 7.57, E7): set.lanesOff, read by open and compute; a recompute (the One PDF) draws the page\'s detailed drawing', () => {
+  const P = proj(), A = answered(P, { to: ['d7site01', 'd7site02'], count: 3 }), det = (m) => JSON.stringify(SP.build(m, ['detailed']).sheets).replace(/"g":"g\d+"/g, '"g"');
+  const sv = (more) => ({ v: 2, A: clone(A), D: {}, E: { sld: {}, det: {} }, title: {}, set: Object.assign({ tube: 'lowest', ek: 2 }, more) });
+  const off = PIPE.recompute(proj(), sv({ lanesOff: true }), { stage: 'plan', app: true }), on = PIPE.recompute(proj(), sv(), { stage: 'plan', app: true });
+  assert.equal(off.set.lanesOff, true, 'kept in the settings'); assert.equal(off.model.noLanes, true); assert.equal(on.set.lanesOff, undefined); assert.ok(!on.model.noLanes);
+  assert.notEqual(det(off.model), det(on.model), 'by number is another drawing than fewer crossings');
+  const st = PIPE.open(proj(), sv({ lanesOff: true }), { stage: 'plan' }), page = PIPE.compute(st.P, st.A, st.D, st.set, { E: st.E, title: st.title }); // (the page's way: open, then compute)
+  assert.equal(det(page.model), det(off.model), 'the page\'s detailed drawing and the One PDF\'s: the same');
 });

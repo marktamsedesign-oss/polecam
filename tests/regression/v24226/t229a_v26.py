@@ -63,8 +63,8 @@ async def main():
         check('no accidental page zoom: viewport not scalable; a two-finger move outside the map / photo is blocked, the map keeps its pinch, one finger scrolls',
               'user-scalable=no' in vp and 'maximum-scale=1' in vp and pz['body'] and not pz['map'] and not pz['oneFinger'], (vp, pz))
         # ===== 2. team with an MLoop length of 12 m
-        await pg.fill('#pfName', 'Mark Tamse'); await pg.fill('#pfMobile', '09171234567'); await pg.fill('#pfEmail', 'mark@example.com')
-        await pg.click('#pfCreateBox summary'); await pg.click('#pfCreate'); await W(pg, 400); await pg.fill('#admPin', '1234'); await pg.fill('#admPin2', '1234'); await pg.click('#admUnlock'); await W(pg, 600)
+        await pg.click('#pfCreateBox summary'); await pg.fill('#pfName', 'Mark Tamse'); await pg.fill('#pfMobile', '09171234567'); await pg.fill('#pfEmail', 'mark@example.com')  # (B1, join first: a new phone opens on step 1; the organisation's box opened first shows the details)
+        await pg.click('#pfCreate'); await W(pg, 400); await pg.fill('#admPin', '1234'); await pg.fill('#admPin2', '1234'); await pg.click('#admUnlock'); await W(pg, 600)
         await pg.fill('#admName', 'Globe OSP Mindanao'); await sheet_companies(pg, ['GLOBE', 'FADI'], admins=['GLOBE'])
         a0 = await pg.evaluate("({ ml: document.getElementById('setMloopLen').value, arm: document.getElementById('admBoqArm').value.split('\\n'), guy: document.getElementById('admBoqGuy').value.split('\\n'), src: document.getElementById('admAreaSrc').value })")
         await pg.fill('#setMloopLen', '12')

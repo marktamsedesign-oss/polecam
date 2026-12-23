@@ -185,11 +185,13 @@ test('the kit: PLAN HOUSE, PLAN REFERENCE (layers) and PLAN REFERENCE (text styl
   assert.ok(P.model.filter((r) => g(r, 8) === 'PLAN REFERENCE' && typ(r) === 'TEXT').every((r) => g(r, 7) === 'PLAN REFERENCE'), 'the names in the kit\'s text style');
 });
 
+/** (stage 40, item 157) every NAP box drawn as before (the template's block itself, its texts in it): the checks that a plan is an older version's byte for byte */
+const NAP0 = { napBox: { lw: 'block' } };
 test('neither houses nor reference: the plans as beta 7.22 made them, byte for byte', () => {
   const want = { 'plan-seed-made-up.dxf': '93f435ff1a9f60de2cd8316eb95bd993b1250cca179d52bef85c77132fe4c166', 'plan-seed-made-up.dxf tidy': '86609b1f824d679cae4f7d4b0b1479d598699ad0fd8fd7eda786696d72e283e5',
     'plan-seed-made-up-square.dxf': '5ee5636e7405e1ffbca4970715eb6afd126101dd67b4e7d34e95a55db5d29a40', 'plan-seed-made-up-kit.dxf': '5b069c0c4df9a4c84922da99739ab1f620e06723a783c9c84ebbf1357269e087' };
   for (const [k, h] of Object.entries(want)) {
-    const [f, tidy] = k.split(' '), job = { ...G.madeUpJob(), ...(tidy ? { labels: 'tidy' } : {}) };
+    const [f, tidy] = k.split(' '), job = { ...G.madeUpJob(), ...(tidy ? { labels: 'tidy' } : {}), ...NAP0 };
     assert.equal(sha(T.build(seedOf(f), job).text), h, k);
     assert.equal(sha(T.build(seedOf(f), { ...job, houses: [], refs: [] }).text), h, `${k}: none of them`);
   }
@@ -202,7 +204,7 @@ test('(beta 7.26) the reference on the plan as Drawing items: each pin, line and
   const SQ = seedOf('plan-seed-made-up-square.dxf'), KIT = seedOf('plan-seed-made-up-kit.dxf'), job = (o) => ({ ...G.madeUpJob(), refs: JSON.parse(JSON.stringify(R7)), ...o });
   // never edited: as beta 7.25 drew them
   const WANT = { square: '9597718782e01e1b', kit: 'fd44a69da1ecbedb', 'tidy square': '3438f6efd74318cb' };
-  assert.deepEqual({ square: sha(T.build(SQ, job({})).text).slice(0, 16), kit: sha(T.build(KIT, job({})).text).slice(0, 16), 'tidy square': sha(T.build(SQ, job({ labels: 'tidy' })).text).slice(0, 16) }, WANT);
+  assert.deepEqual({ square: sha(T.build(SQ, job(NAP0)).text).slice(0, 16), kit: sha(T.build(KIT, job(NAP0)).text).slice(0, 16), 'tidy square': sha(T.build(SQ, job({ labels: 'tidy', ...NAP0 })).text).slice(0, 16) }, WANT);
   // the items
   const r0 = T.build(SQ, job({})), M0 = r0.report.movable, by = (M, id) => M.find((m) => m.id === id), L = r0.report.lock, lk = (o) => ({ ...job({}), lock: JSON.parse(JSON.stringify(L)), ...o });
   const KIND = { 'refpin:p0': 'refpin', 'refpin:p1': 'refpin', 'refline:l0': 'refline', 'refarea:a0': 'refarea' };

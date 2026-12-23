@@ -33,6 +33,7 @@ async def main():
             await A.evaluate("(k) => __polecam.team.patchS({ onlineAdminKey: k })", e2e('/adminkey')['key'])
             await close_sheets(A); await A.click('#settingsBtn'); await W(A, 300); await A.click('#goAdmin'); await W(A, 400)
             if await A.is_visible('#admPin'): await A.fill('#admPin', '1234'); await A.click('#admUnlock'); await W(A, 600)
+            if await A.is_visible('#admAll'): await A.click('#admAll'); await W(A, 200)  # (beta 7.59) Admin settings opens on its home: All settings on one page
             await A.evaluate("() => { const b = document.getElementById('admTeamLoad'); b.scrollIntoView(); }"); await W(A, 200)
             await A.click('#admTeamLoad'); await idle(A); await W(A, 300)
             rows = await A.eval_on_selector_all('#admTeamList .tmrow', "(d) => d.map((x) => x.textContent)")

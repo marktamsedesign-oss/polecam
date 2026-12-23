@@ -161,7 +161,7 @@ test('the admin phone: Plan templates › CEF plan: the generic one; Testing ›
     await until(page, () => !document.getElementById('askBox').hidden, null, 30);
     const said = await page.evaluate(() => document.getElementById('askBox').textContent);
     assert.match(said, /Testing template ready/); assert.match(said, /DEMO TELCO CEF template\.dxf\. Its style kit: 16 of 17 text styles, 21 of 22 layers\./);
-    assert.match(said, /lacks 1 text style and 1 layer: those print as the app's own look \(Download adds them\)/); assert.match(said, /Tick Use the testing templates on this phone/);
+    assert.match(said, /lacks 1 text style and 1 layer: those print as the app's own look \(Download adds them\)/); assert.match(said, /Tick Use the testing templates on this computer/);
     await answer(page, 'OK');
     const info = await page.evaluate(() => window.__polecam.tpl.test().cef);
     assert.equal(info.name, 'DEMO TELCO CEF template.dxf'); assert.equal(info.from, 'file'); assert.deepEqual(info.kit, { styles: [16, 17], layers: [21, 22], north: false, key: false });
@@ -204,7 +204,7 @@ test('the admin phone: Plan templates › CEF plan: the generic one; Testing ›
     await closeAll(page); await planTemplates(page);
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#admTplOldList .tplit')].map((d) => [d.querySelector('b').textContent, [...d.querySelectorAll('button')].map((b) => b.textContent)])), [['DEMO CLIENT A3', ['Use as testing', 'Remove']]]);
     await page.click('#admTplOldList .tplit button.primary');
-    assert.match(await H.answer(page, 'Use as testing'), /Its as-plan and its CEF sheet become the testing templates on this phone, in place of the testing ones there now/);
+    assert.match(await H.answer(page, 'Use as testing'), /Its as-plan and its CEF sheet become the testing templates on this computer, in place of the testing ones there now/);
     await page.waitForTimeout(400);
     const c2 = await page.evaluate((n) => window.__polecam.cefTpl.now(n), NAME);
     assert.equal(c2.name, 'DEMO CLIENT A3 (testing)'); assert.equal(c2.test, true);

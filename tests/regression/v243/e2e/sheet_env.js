@@ -94,10 +94,14 @@ function resetWorld() {
 }
 resetWorld();
 
+const SHEET_IDS = new Set(); // ((sheet v2.43.11) the SHEET_ID of each script loaded)
+const SS_NOW = new Proxy({}, { get: (_, k) => { const v = world.ss[k]; return typeof v === 'function' ? v.bind(world.ss) : v; } });
 const SpreadsheetApp = {
   getActiveSpreadsheet: () => world.ss,
   getActive: () => world.ss,
-  openById: () => { throw new Error('openById is not available offline'); },
+  // ((sheet v2.43.11) the script opens its own sheet by SHEET_ID: that ID gives the in-memory sheet (always the current one, after
+  // resetWorld too); any other ID (a tracker of "Tasks source") is still not available offline)
+  openById: (id) => { if (SHEET_IDS.has(String(id))) return SS_NOW; throw new Error('openById is not available offline'); },
   newDataValidation: () => {
     const rule = { list: null, allowInvalid: true };
     const b = { requireValueInList(l) { rule.list = l.slice(); return b; }, setAllowInvalid(x) { rule.allowInvalid = x; return b; }, build() { return rule; } };
@@ -189,6 +193,7 @@ const quietConsole = { log: (...a) => world.logs.push(a.join(' ')), warn: (...a)
 const EXPORTS = ['setup', 'doGet', 'doPost', 'resetTeamTokens', 'teamToken_', 'settings_', 'normCo_', 'makeCompanyKeys'];
 function load(file) {
   const code = fs.readFileSync(file, 'utf8');
+  const sid = /^var SHEET_ID = '([^']*)'/m.exec(code); if (sid && sid[1]) SHEET_IDS.add(sid[1]); // ((sheet v2.43.11))
   const ret = '\n;return {' + EXPORTS.map((n) => `${n}: typeof ${n} === 'function' ? ${n} : undefined`).join(', ') + '};';
   const f = new Function('SpreadsheetApp', 'PropertiesService', 'CacheService', 'LockService', 'MailApp', 'Utilities', 'ContentService', 'Session', 'UrlFetchApp', 'console', 'DriveApp', code + ret); // ((stage 11, templates) DriveApp: sheet v2.43.7)
   return f(SpreadsheetApp, PropertiesService, CacheService, LockService, MailApp, Utilities, ContentService, Session, UrlFetchApp, quietConsole, DriveApp);
@@ -200,4 +205,4 @@ function post(gs, body) {
 }
 function get(gs, params) { return JSON.parse(gs.doGet({ parameter: params }).getContent()); }
 
-module.exports = { world, resetWorld, load, post, get, NEW_GS, advance };
+module.exports = { world, resetWorld, load, post, get, NEW_GS, advance, sheetIds: SHEET_IDS }; // ((sheet v2.43.11) sheetIds: a test takes an ID out to play a sheet not shared with the script)

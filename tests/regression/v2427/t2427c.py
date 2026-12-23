@@ -10,7 +10,7 @@ links, with the real sheet script (sheetsrv.cjs) and credits ON:
 import asyncio, sys, os, shutil, json, re, subprocess, time, urllib.request
 import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17')
-from common import launch, newproj, xclick, skipscan
+from common import launch, newproj, xclick, skipscan, admin_btn, ADMIN_PAGE_BTNS
 from playwright.async_api import async_playwright
 D = os.path.dirname(os.path.abspath(__file__)); OUT = D + '/out_c'; shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT)
 DEP = 'AKfycbzQ7xLm2Rk9vT4pWnE8sYbH3cJ6uFgA1dK5oZiN0qMwXeVrB2tCyU7hLj4sPaD9fGk3'[:72]
@@ -51,6 +51,7 @@ async def details(p_, n, m, e):
     await p_.fill('#pfName', n); await p_.fill('#pfMobile', m); await p_.fill('#pfEmail', e)
 QR = "() => ({ link: __polecam.lastQr, send: __polecam.lastQrLink, size: +document.getElementById('qrImg').dataset.size || 0, btn: document.getElementById('qrLinkBtn').hidden ? '' : document.getElementById('qrLinkBtn').textContent, note: document.getElementById('qrText').textContent })"
 async def settings_btn(p_, sel):
+    if sel in ADMIN_PAGE_BTNS: await admin_btn(p_, sel); await W(p_, 900); return  # (beta 7.59) Invite a vendor, Invite admin staff, Credits: in Admin settings
     await close_sheets(p_); await p_.click('#settingsBtn'); await W(p_, 500); await p_.click(sel); await W(p_, 900)
 async def shoot(p_): await W(p_, 1200); await p_.click('#shutter')
 async def pole(p_, cur, pid, dlat):
@@ -121,8 +122,8 @@ async def main():
     try:
         async with async_playwright() as p:
             ctx, pg, errs, cur, state, task = await phone(p, 'A')
-            await details(pg, 'Mark Tamse', '09171234567', 'mark@globe.example'); await pg.fill('#pfIdNo', '123456')
-            await pg.click('#pfCreateBox summary'); await pg.click('#pfCreate'); await W(pg, 400); await pg.fill('#admPin', '1234'); await pg.fill('#admPin2', '1234'); await pg.click('#admUnlock'); await W(pg, 600)
+            await pg.click('#pfCreateBox summary'); await details(pg, 'Mark Tamse', '09171234567', 'mark@globe.example'); await pg.fill('#pfIdNo', '123456')  # (B1, join first: a new phone opens on step 1; the organisation's box opened first shows the details)
+            await pg.click('#pfCreate'); await W(pg, 400); await pg.fill('#admPin', '1234'); await pg.fill('#admPin2', '1234'); await pg.click('#admUnlock'); await W(pg, 600)
             await pg.fill('#admName', 'Globe OSP Mindanao'); await pg.fill('#admUrl', URL); await pg.fill('#admReadKey', READ); await pg.fill('#admWriteKey', AKEY)
             await pg.click('#admCoRefresh'); await W(pg, 1200)
             await pg.click('#admSave'); await pg.wait_for_selector('#askBox:not([hidden]), #qrShow:not([hidden])', timeout=20000); await W(pg, 800)
@@ -156,7 +157,12 @@ async def main():
             if await pgC.is_visible('#askBox'): await pgC.click('#askBox button:has-text("Cancel")'); await W(pgC, 400)
             await open_file(pgB, patkmz); sB = await ask_state(pgB)
             await pgB.click('#askBox button:has-text("Start the defect cleanup")'); await W(pgB, 3500)
-            if await pgB.is_visible('#vcItems'): await pgB.click('#vcItems button:has-text("Fixed, no photo")'); await W(pgB, 1500)
+            if await pgB.is_visible('#vcItems'):
+                # (B3, interface fixes) fixed without a photo: More ▾ → Fixed, but no photo… → the reason → Mark fixed
+                await pgB.click('#vcItems button:has-text("More")'); await pgB.click('#vcItems button:has-text("Fixed, but no photo")'); await pgB.wait_for_selector('#promptBox:not([hidden])')
+                await pgB.fill('#promptInput', 'Phone camera failed, fixed by the night crew'); await pgB.click('#promptYes'); await W(pgB, 1500)
+            why = await pgB.evaluate("(() => __polecam.points.filter((x) => x.project === __polecam.S.project).flatMap((x) => (x.defs || []).map((d) => [d.status || '', d.noPhotoReason || ''])))()")
+            check('B3. the cleanup item marked fixed without a photo (More ▾ → Fixed, but no photo… → Mark fixed): Rectified, the reason saved on the item', ['Rectified', 'Phone camera failed, fixed by the night crew'] in why, why)
             await close_sheets(pgB); await pgB.click('#projectBtn'); await W(pgB, 300)
             await pgB.click('#doneBtn'); await pgB.wait_for_selector('#askBox:not([hidden])'); await pgB.click('#askBox button.primary'); await W(pgB, 600)
             clB = await pgB.evaluate("(() => { const m = __polecam.S.meta[__polecam.S.project] || {}; return { stage: m.stage, done: !!m.completedAt, name: __polecam.S.project }; })()")

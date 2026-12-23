@@ -76,10 +76,10 @@ async function ready(page) {
   await fr.waitForFunction(() => window.AskPage && window.AskPage.state && window.AskPage.state.A && window.AskPage.state.model, null, { timeout: 30000 });
   await wait(page, 400); return fr;
 }
-/** The Drawing open (its Splicing details button shown), the reminder (the splicing details to make) answered Later. */
+/** The Drawing open (its Splicing tab shown; until Beta 7.69 / 2.45.70 a round button, #drawSpl), the reminder (the splicing details to make) answered Later. */
 async function drawing(page) {
   await page.evaluate(() => document.getElementById('drawBtn').click());
-  await until(() => page.evaluate(() => { const b = document.getElementById('drawSpl'); return !!b && !b.hidden && !!b.offsetParent; }), 'the Drawing\'s Splicing details button', 60000);
+  await until(() => page.evaluate(() => { const b = document.querySelector('#drwTabs [data-tab="splice"]'); return !!b && !b.hidden && !!b.offsetParent; }), 'the Drawing\'s Splicing tab', 60000);
   await wait(page, 700);
   if (await page.evaluate(() => !document.getElementById('askBox').hidden)) { await page.evaluate(() => { const x = document.querySelector('#askBox .askx') || [...document.querySelectorAll('#askBox button')].pop(); x.click(); }); await wait(page, 300); }
 }
@@ -94,7 +94,7 @@ const J = (j) => [j.a.k, j.a.f, j.b.k, j.b.f].join(' ');
 test('from the Drawing: the questions, one splice, Done; opened again the work is there; the Drawing\'s dot counts as the page; Export › PDF through the app', async () => {
   const { ctx, page, errors } = await open();
   await drawing(page);
-  await page.click('#drawSpl');
+  await page.click('#drwTabs [data-tab="splice"]');
   let fr = await ready(page);
   const head = await fr.evaluate(() => ({ name: document.getElementById('projName').textContent, stage: document.getElementById('stageBadge').textContent, vonly: document.getElementById('viewOnly').hidden, nohost: document.getElementById('nohost').hidden, sheet: document.querySelectorAll('#sv rect').length }));
   assert.deepEqual(head, { name: F.NAME, stage: 'AS-PLAN', vonly: true, nohost: true, sheet: head.sheet }, 'the project, As-Plan, not view-only');
@@ -126,11 +126,11 @@ test('from the Drawing: the questions, one splice, Done; opened again the work i
   assert.equal(await sheetOpen(page), false, 'Done closes the page');
   const k = await hook(page, 'of2');
   assert.equal(k.v, 2); assert.deepEqual([k.A.start, k.A.to, k.A.count], ['d7pp20', ['d7site01'], 2]); assert.deepEqual(k.A.spl.d7tn20.joins.map(J), joins.map(J), 'the splice kept');
-  assert.deepEqual(k.set, { stage: 'plan', tube: 'lowest' }); assert.ok(k.at && k.by === USER.name, 'who and when');
+  assert.deepEqual(k.set, { stage: 'plan', tube: 'lowest', rows: 2, sldRows: 2, ek: 2 }); /* (beta 7.70: rows, a new splicing's detailed drawing in rows) */ /* (beta 7.57, E2: ek, its edits' keys are 7.57's, read no more) */ assert.ok(k.at && k.by === USER.name, 'who and when');
   assert.equal(await hook(page, 'started'), true);
   const rd = await hook(page, 'ready'); assert.equal(rd.issues, counts, `the Drawing's dot: what the page counts still to answer or fix (${JSON.stringify(rd)})`);
   // opened again from the Drawing: the work is there
-  await page.click('#drawSpl'); fr = await ready(page);
+  await page.click('#drwTabs [data-tab="splice"]'); fr = await ready(page);
   s = await state(fr);
   assert.deepEqual(s.A.spl.d7tn20.joins.map(J), joins.map(J), 'the splice is there');
   assert.deepEqual([s.A.start, s.A.to, s.A.count], ['d7pp20', ['d7site01'], 2], 'the answers are there');
@@ -207,10 +207,11 @@ test('on a phone: a port\'s moving dash thin at the fit zoom; Add on the toolbar
   const fr = await ready(page);
   const fb = await page.evaluate(() => { const r = document.getElementById('spliceFrame').getBoundingClientRect(); return { x: r.left, y: r.top }; });
   /** A finger's tap on a part of the drawing (its key), the sheet lowered first so it is not under it. */
-  const tapKey = async (k) => {
+  const tapKey = async (k, twice) => { /* (twice: a double tap, (stage 40, item 155) in View what selects) */
     await fr.evaluate(() => window.UI.sheetTo('peek')); await wait(page, 450);
-    const p = await fr.evaluate((key) => { const b = window.UIstage.boxOf(key), sv = document.getElementById('sv'), m = sv.getScreenCTM(), q = sv.createSVGPoint(); q.x = (b[0] + b[2]) / 2; q.y = 297 - (b[1] + b[3]) / 2; const r = q.matrixTransform(m); return { x: r.x, y: r.y }; }, k);
-    await page.touchscreen.tap(fb.x + p.x, fb.y + p.y); await wait(page, 500);
+    /* (stage 35: near its left end, not its middle: a long port label's middle can sit under the drawing's round tools on the right) */
+    const p = await fr.evaluate((key) => { const b = window.UIstage.boxOf(key), sv = document.getElementById('sv'), m = sv.getScreenCTM(), q = sv.createSVGPoint(); q.x = b[0] + Math.min(4, (b[2] - b[0]) / 2); q.y = 297 - (b[1] + b[3]) / 2; const r = q.matrixTransform(m); return { x: r.x, y: r.y }; }, k);
+    await page.touchscreen.tap(fb.x + p.x, fb.y + p.y); if (twice) await page.touchscreen.tap(fb.x + p.x, fb.y + p.y); await wait(page, 500);
   };
   const tapEl = async (sel) => { const p = await fr.evaluate((q) => { const b = document.querySelector(q).getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }, sel); await page.touchscreen.tap(fb.x + p.x, fb.y + p.y); await wait(page, 400); };
   // the questions: the start's choices say "new dummy NAP", no "splicing only"
@@ -236,7 +237,7 @@ test('on a phone: a port\'s moving dash thin at the fit zoom; Add on the toolbar
   for (const [v, re] of [['det', /^port:d7pp20:1$/], ['sld', /^fib:/]]) {
     await fr.evaluate((w) => { window.AskPage.state.path = null; window.UI.setMode('view'); window.UI.setView(w); window.UIstage.fit(); }, v); await wait(page, 400);
     const k = await fr.evaluate((r) => [...window.UIcore.out().boxes.keys()].find((x) => new RegExp(r).test(x)), re.source);
-    await tapKey(k);
+    await tapKey(k, true);
     const f = await fr.evaluate(() => { const pl = document.querySelector('#selL .flow polyline'), c = pl && getComputedStyle(pl), kk = window.UIstage.k(), px = (x) => parseFloat(x) * (c.vectorEffect === 'non-scaling-stroke' ? 1 : kk);
       return pl ? { path: window.AskPage.state.path && window.AskPage.state.path.key, k: kk, w: px(c.strokeWidth), dash: c.strokeDasharray.split(/[ ,]+/).map(px), anim: c.animationName } : null; });
     assert.ok(f && f.path === k, `${v}: ${k} tapped: its path moves (${JSON.stringify(f)})`);

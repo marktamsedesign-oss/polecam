@@ -5,7 +5,7 @@
   var LAY = SP.LAYERS, CAP = SP.CAP || 0.718;
   var rgbOf = function (p) { return (p.col && p.col.rgb) || (LAY[p.lay] || LAY.TEXT)[1]; };
   var lwOf = function (p) { return p.lw || (LAY[p.lay] || LAY.TEXT)[2]; };
-  var dashOf = function (p) { return !!(LAY[p.lay] || [])[3]; };
+  var dashOf = function (p) { return p.dash != null ? !!p.dash : !!(LAY[p.lay] || [])[3]; }; /* ((stage 40, item 153) a line of its own look) */
   var f2 = function (v) { return Math.round(v * 100) / 100; };
 
   /* ---------- the sheet as SVG: the engine's primitives, each part a group (data-part) a tap can find ---------- */
@@ -14,7 +14,8 @@
     if (p.k === 'pl') return '<' + (p.close ? 'polygon' : 'polyline') + ' points="' + p.pts.map(function (q) { return f2(q[0]) + ',' + f2(H - q[1]); }).join(' ') + '" fill="none" stroke="' + c + '" stroke-width="' + f2(Math.max(0.12, lwOf(p))) + '"' + (dashOf(p) ? ' stroke-dasharray="2.6 1.3"' : '') + ' stroke-linejoin="round"/>';
     if (p.k === 'fl') return '<polygon points="' + p.pts.map(function (q) { return f2(q[0]) + ',' + f2(H - q[1]); }).join(' ') + '" fill="' + c + '"/>';
     if (p.k === 'ci') return '<circle cx="' + f2(p.c[0]) + '" cy="' + f2(H - p.c[1]) + '" r="' + f2(p.r) + '" fill="' + (p.fill ? c : 'none') + '" stroke="' + c + '" stroke-width="' + f2(Math.max(0.12, lwOf(p))) + '"/>';
-    if (p.k === 'tx') { var x = f2(p.p[0]), y = f2(H - p.p[1]); return '<text x="' + x + '" y="' + y + '" font-size="' + f2(p.h / CAP) + '"' + (p.bold ? ' font-weight="bold"' : '') + ' fill="' + (c === '#ffffff' ? '#111111' : c) + '" text-anchor="' + (p.al === 'c' ? 'middle' : p.al === 'r' ? 'end' : 'start') + '"' + (p.rot ? ' transform="rotate(' + f2(-p.rot) + ' ' + x + ' ' + y + ')"' : '') + '>' + esc(p.s) + '</text>'; }
+    if (p.k === 'tx' && SP.txSVG) return SP.txSVG(p, H, c, f2, esc); /* ((stage 37, item 138) as the engine's toSVG: its font, italic, underline, shadow) */
+    if (p.k === 'tx') { var x = f2(p.p[0]), y = f2(H - p.p[1]); return '<text x="' + x + '" y="' + y + '" font-size="' + f2(p.h / CAP) + '"' + (p.bold ? ' font-weight="bold"' : '') + ' fill="' + (c === '#ffffff' && !p.wt ? '#111111' : c) + '" text-anchor="' + (p.al === 'c' ? 'middle' : p.al === 'r' ? 'end' : 'start') + '"' + (p.rot ? ' transform="rotate(' + f2(-p.rot) + ' ' + x + ' ' + y + ')"' : '') + '>' + esc(p.s) + '</text>'; }
     return '';
   }
   function sheetSVG(prims) {
@@ -26,12 +27,12 @@
   function renderStage() {
     var O = C.out(), sv = $('sv');
     /* (item 85) model space: an open canvas (no border, no title block), the sheets' frames drawn on it */
-    sv.innerHTML = '<g class="sheet"><rect x="-6000" y="-6000" width="12000" height="12000" fill="#ffffff"/>' + sheetSVG(O.prims) + '</g><g id="selL"></g>';
+    sv.innerHTML = '<g class="sheet"><rect x="-30000" y="-30000" width="60000" height="60000" fill="#ffffff"/>' + sheetSVG(O.prims) + '</g><g id="selL"></g>';
     if (!ST.vb[ST.view]) fit(); else applyVB(); drawSel();
   }
   /* ---------- the view: the sheet in the stage, zoomed and panned (screen mm: x right, y down) ---------- */
   function stageRect() { return $('stage').getBoundingClientRect(); }
-  function padBottom() { if (!C.phone()) return 0; var pn = $('panel'), h = pn ? pn.getBoundingClientRect().height : 132; return Math.min(window.innerHeight * 0.6, (ST.panelOn ? Math.max(132, h) : 132)) + 4; }
+  function padBottom() { if (!C.phone()) return 0; var pn = $('panel'), pk = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--peek')) || 88, h = pn ? pn.getBoundingClientRect().height : pk; return Math.min(window.innerHeight * 0.6, (ST.panelOn ? Math.max(pk, h) : pk)) + 4; }
   function fit() {
     /* (item 85) the drawing and its sheets' frames, all of them */
     var U = null; C.out().boxes.forEach(function (e) { var b = e.box; U = U ? [Math.min(U[0], b[0]), Math.min(U[1], b[1]), Math.max(U[2], b[2]), Math.max(U[3], b[3])] : b.slice(); });
@@ -125,11 +126,11 @@
     var set = {}; keys.forEach(function (k) { set[k] = 1; });
     var ends = function (k) { var c = String(C.partInfo(k).cab || '').split('~'); return c.length >= 3 ? [c[1], c[2]] : null; };
     return keys.filter(function (k) {
-      var a = String(k).split(':');
-      if ((a[0] === 'lbl' || a[0] === 'tag' || a[0] === 'spl' || a[0] === 'port') && set['sym:' + a[1]]) return false;
-      if (a[0] === 'fib' && ST.view !== 'det' && a.length >= 3 && set['sym:' + a[2]]) return false;
-      if (a[0] === 'cab' || a[0] === 'clbl' || a[0] === 'len') {
-        if (a[0] !== 'cab' && ST.view !== 'det' && set['cab:' + a.slice(1).join(':')]) return false; /* (the detailed drawing: a bundle's words stay where they are, Q6) */
+      var a = C.pkOf(k); /* (beta 7.57, E2: a part's key read by the engine's partParse) */
+      if ((a.kind === 'lbl' || a.kind === 'tag' || a.kind === 'spl' || a.kind === 'port') && set['sym:' + a.id]) return false;
+      if (a.kind === 'fib' && ST.view !== 'det' && a.id != null && set['sym:' + a.id]) return false;
+      if (a.kind === 'cab' || a.kind === 'clbl' || a.kind === 'len') {
+        if (a.kind !== 'cab' && ST.view !== 'det' && set['cab:' + a.cab]) return false; /* (the detailed drawing: a bundle's words stay where they are, Q6) */
         var e = ends(k); if (e && set['sym:' + e[0]] && set['sym:' + e[1]]) return false;
       }
       return true;
@@ -156,10 +157,10 @@
     return out;
   }
   function flowG(parts, color, attr, cls) {
-    var set = {}, ps = [], ln = {}; parts.forEach(function (k2) { set[k2] = 1; var m = /^lane:([^:]+):(\d+)$/.exec(k2); if (m) (ln[m[1]] = ln[m[1]] || {})[m[2]] = 1; });
-    /* (item 73: 'cab:0@FIBER_ACTIVE', one layer of a part; stage 30, item 82: 'lane:0:13', the lane of the rest that carries F13 and its passes) */
+    var set = {}, ps = [], ln = {}; parts.forEach(function (k2) { set[k2] = 1; var m = /^lane:(.+)\|(\d+)$/.exec(k2); if (m) (ln[m[1]] = ln[m[1]] || {})[m[2]] = 1; });
+    /* (item 73: 'cab:<key>@FIBER_ACTIVE', one layer of a part; stage 30, item 82: 'lane:<key>|13', the lane of the rest that carries F13 and its passes) */
     var onLane = function (p) { return p.lnf && p.lnc && p.lnc.some(function (n) { return ln[n] && p.lnf.some(function (f) { return ln[n][f]; }); }); };
-    C.out().prims.forEach(function (p) { if (p.k === 'pl' && ((p.part && (set[p.part] || set[p.part + '@' + p.lay])) || onLane(p)) && p.pts && p.pts.length > 1) ps.push(p.pts); });
+    C.out().prims.forEach(function (p) { if (p.k === 'pl' && ((p.part && (set[p.part] || set[p.part + '@' + p.lay] || (p.way && set[p.part + '@way']))) || onLane(p)) && p.pts && p.pts.length > 1) ps.push(p.pts); });
     if (!ps.length) return '';
     /* (beta 7.33, the owner's photo 1: on a phone the moving dash sat as thick blocks along the cable) its width and dashes in the sheet's own
        units, worked out here for the zoom: about 2 mm of sheet wide and 4 mm dashes, as demo 7 showed them on a computer, never under 2 px or
@@ -189,9 +190,62 @@
     var st = $('flowKf'); if (!st) { st = document.createElement('style'); st.id = 'flowKf'; document.head.appendChild(st); }
     st.textContent = '@keyframes flowdashU{from{stroke-dashoffset:0}to{stroke-dashoffset:-' + v + 'px}}';
   }
+  /* (stage 35, item 121) one side of the closure whose page is open (UIspl.sidesLit): its cables' lines under a wide soft stroke in its colour,
+     its letter in a round badge on its first cable a little out from the closure; nothing to tap (screen only).
+     (stage 36, item 127, the owner: "can you put it in a way that it never blocks other labels or text details ?") the badge goes where it
+     covers no words (any line of words on the drawing: a point's words, the fibers' ranges, a cable's words, PORT NOTES …), the other badge
+     or the closure: along its own cable near the closure first; else a little off its cable there, a tick back to it; else further along its
+     cable; else round the closure, a tick to its cable; smaller where the zoom leaves no room at its size; at the last, none (its cable stays lit, its words in the title) */
+  var wordsK = null;
+  function wordBoxes() { /* (beta 7.71: with the room a letter's top and foot, and a wider font, take on the screen: the badge met the numbers of fibers close together, zoomed in) */
+    var O = C.out(); if (wordsK && wordsK.o === O && wordsK.v === ST.view) return wordsK.b;
+    var b = []; O.prims.forEach(function (p) { if (p.k === 'tx' && String(p.s == null ? '' : p.s).trim()) { var q = SP.primBox([p]), g = 0.32 * (p.h || 0), up = p.rot && p.rot % 180, w = 0.08 * (up ? q[3] - q[1] : q[2] - q[0]); if (isFinite(q[0])) b.push(up ? [q[0] - g, q[1] - w, q[2] + g, q[3] + w] : [q[0] - w, q[1] - g, q[2] + w, q[3] + g]); } });
+    wordsK = { o: O, v: ST.view, b: b }; return b;
+  }
+  function along(q, d) { /* the point d along the line q (from its first point), and the way it runs there */
+    for (var j = 1; j < q.length; j++) { var a = q[j - 1], b = q[j], len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len > 1e-9 && d <= len) return { p: [a[0] + (b[0] - a[0]) * d / len, a[1] + (b[1] - a[1]) * d / len], u: [(b[0] - a[0]) / len, (b[1] - a[1]) / len] }; d -= len; }
+    return null;
+  }
+  function badgePlace(q, c, rU, kk, avoid) {
+    var L = 0; for (var j = 1; j < q.length; j++) L += Math.hypot(q[j][0] - q[j - 1][0], q[j][1] - q[j - 1][1]);
+    var gap = 2 / kk, free = function (at, r) { var m = r + gap; for (var i = 0; i < avoid.length; i++) { var b = avoid[i]; if (at[0] - m < b[2] && at[0] + m > b[0] && at[1] - m < b[3] && at[1] + m > b[1]) return false; } return true; };
+    var R = [rU, rU * 0.78, Math.max(rU * 0.6, 6 / kk)];
+    for (var ri = 0; ri < R.length; ri++) {
+      var r = R[ri], d0 = Math.max(Math.min(7, L * 0.5), r + 14 / kk), step = Math.max(r * 0.5, 0.2), near = Math.min(L - r * 0.5, d0 + Math.max(r * 3, Math.min(60 / kk, 16))), far = Math.min(L - r * 0.5, d0 + 260 / kk), d, a;
+      for (d = d0; d <= near; d += step) { a = along(q, d); if (a && free(a.p, r)) return { at: a.p, r: r }; }
+      for (d = d0; d <= near + step; d += step) { a = along(q, Math.min(d, L)); if (!a) break; var n = [-a.u[1], a.u[0]];
+        for (var oi = 0; oi < 3; oi++) for (var sg = 1; sg >= -1; sg -= 2) { var o = [r * 2.3, r * 3.4, r * 4.8][oi] * sg, at = [a.p[0] + n[0] * o, a.p[1] + n[1] * o]; if (free(at, r)) return { at: at, r: r, tick: a.p }; } }
+      for (d = near; d <= far; d += step) { a = along(q, d); if (a && free(a.p, r)) return { at: a.p, r: r }; }
+      var foot = along(q, Math.min(L, d0)) || { p: q[0] };
+      for (var rr = 2.6; rr <= 9; rr += 1.6) for (var t = 0; t < 16; t++) { var w = t * Math.PI / 8, at2 = [c[0] + Math.cos(w) * r * rr, c[1] + Math.sin(w) * r * rr]; if (free(at2, r)) return { at: at2, r: r, tick: foot.p }; }
+    }
+    return null;
+  }
+  function sideG(s, kk, taken) {
+    var set = {}, ps = []; s.parts.forEach(function (q) { set[q] = 1; });
+    var det = ST.view === 'det', pre = det ? s.det : [], on = function (q) { return det ? pre.some(function (x) { return q.indexOf(x) === 0; }) : set[q]; };
+    C.out().prims.forEach(function (p) { if (p.k === 'pl' && p.part && on(p.part) && p.pts && p.pts.length > 1) ps.push(p); });
+    if (!ps.length) return '';
+    var wU = Math.max(6, Math.min(14, 3.4 * kk)) / kk, rU = Math.max(8, Math.min(12, 2.4 * kk)) / kk, pt = function (q) { return f2(q[0]) + ',' + f2(H - q[1]); };
+    var lines = ps.map(function (p) { return '<polyline points="' + p.pts.map(pt).join(' ') + '"/>'; }).join(''), badge = '', cb = boxOf('sym:' + s.at);
+    var first = ps.filter(function (p) { return det ? p.part.indexOf(pre[0]) === 0 : p.part === s.parts[0]; });
+    if (first.length && cb) {
+      var c = [(cb[0] + cb[2]) / 2, (cb[1] + cb[3]) / 2], best = null;
+      first.forEach(function (p) { [0, p.pts.length - 1].forEach(function (i) { var d = Math.hypot(p.pts[i][0] - c[0], p.pts[i][1] - c[1]); if (!best || d < best.d) best = { d: d, p: p, i: i }; }); });
+      var q = best.i ? best.p.pts.slice().reverse() : best.p.pts, avoid = wordBoxes().concat([cb], taken || []), pl = badgePlace(q, c, rU, kk, avoid);
+      if (pl) {
+        var at = pl.at, r = pl.r; if (taken) taken.push([at[0] - r, at[1] - r, at[0] + r, at[1] + r]);
+        badge = '<g class="sdbadge" data-hole="' + esc(s.hole) + '">' + (pl.tick ? '<line class="sdtick" x1="' + f2(pl.tick[0]) + '" y1="' + f2(H - pl.tick[1]) + '" x2="' + f2(at[0]) + '" y2="' + f2(H - at[1]) + '"/>' : '') + '<circle cx="' + f2(at[0]) + '" cy="' + f2(H - at[1]) + '" r="' + f2(r) + '"/><text x="' + f2(at[0]) + '" y="' + f2(H - at[1]) + '" style="font-size:' + f2(r * 1.15) + 'px">' + esc(s.hole) + '</text></g>';
+      }
+    }
+    return '<g class="sidelit ' + s.side + '" data-side="' + s.side + '" data-key="' + esc(s.key) + '" style="--sc:' + s.color + '"><title>' + esc(s.words) + '</title><g class="sdln" style="stroke-width:' + f2(wU) + 'px">' + lines + '</g>' + badge + '</g>';
+  }
   function drawSel() {
     var L = $('selL'); if (!L) return; var o = [], kk = k(), g = 3 / kk;
-    if (ST.hover && ST.mode === 'view') { var hb = boxOf(ST.hover); if (hb) o.push('<rect class="hv" x="' + f2(hb[0] - g) + '" y="' + f2(H - hb[3] - g) + '" width="' + f2(hb[2] - hb[0] + 2 * g) + '" height="' + f2(hb[3] - hb[1] + 2 * g) + '" rx="' + f2(2 / kk) + '"/>'); }
+    /* (stage 35, item 121, the owner: "Highlight on the SLD which side it is being selected") the left and right cables picked on a closure's page */
+    if (window.UIspl && window.UIspl.sidesLit) { var taken = []; window.UIspl.sidesLit().forEach(function (s) { o.push(sideG(s, kk, taken)); }); }
+    if (ST.lit && ST.mode === 'view' && ST.sel.indexOf(ST.lit) < 0) { var lb = boxOf(ST.lit); if (lb) o.push('<rect class="hv lit" x="' + f2(lb[0] - g) + '" y="' + f2(H - lb[3] - g) + '" width="' + f2(lb[2] - lb[0] + 2 * g) + '" height="' + f2(lb[3] - lb[1] + 2 * g) + '" rx="' + f2(2 / kk) + '"/>'); } /* ((stage 40, item 155) lit by a tap) */
+    if (ST.hover && ST.mode === 'view' && ST.hover !== ST.lit) { var hb = boxOf(ST.hover); if (hb) o.push('<rect class="hv" x="' + f2(hb[0] - g) + '" y="' + f2(H - hb[3] - g) + '" width="' + f2(hb[2] - hb[0] + 2 * g) + '" height="' + f2(hb[3] - hb[1] + 2 * g) + '" rx="' + f2(2 / kk) + '"/>'); }
     /* (demo 4, the owner: "highlight them so that users can see where is the part we are working with ... a highlight on which end to end
        connectivity we are setting on is a great help as well (animated is also good)") the enclosure whose page is open: a halo; the connection
        being set: its lines end to end, a dash moving along them (still where the system asks for reduced motion) */
@@ -244,10 +298,10 @@
   function followers(keys) {
     var out = keys.slice(), O = C.out(), syms = {}; keys.forEach(function (k) { if (/^sym:/.test(k)) syms[k.slice(4)] = 1; });
     /* (stage 32, item 92) a cable's words with its line or bundle; a cable between two moved elements, its words (and on the detailed drawing its fibers) */
-    O.boxes.forEach(function (e, k2) { var a = k2.split(':'); if (ST.view !== 'det' && (a[0] === 'clbl' || a[0] === 'len') && out.indexOf('cab:' + a.slice(1).join(':')) >= 0 && out.indexOf(k2) < 0) out.push(k2); /* (Q6: a bundle's words stay; its arrow follows) */
-      if (/^(cab|clbl)$/.test(a[0]) || (ST.view === 'det' && a[0] === 'fib')) { var c = String(C.partInfo(k2).cab || '').split('~'); if (c.length >= 3 && syms[c[1]] && syms[c[2]] && out.indexOf(k2) < 0) out.push(k2); } });
-    keys.forEach(function (key) { if (key.indexOf('sym:') !== 0) return; var id = key.slice(4); O.boxes.forEach(function (e, k2) { var a = k2.split(':');
-      if (((a[0] === 'lbl' || a[0] === 'tag' || a[0] === 'spl' || a[0] === 'port') && a[1] === id) || (ST.view !== 'det' && a[0] === 'fib' && a.length >= 3 && a[2] === id)) if (out.indexOf(k2) < 0) out.push(k2); }); }); /* ([E56] each piece of its words) */
+    O.boxes.forEach(function (e, k2) { var a = C.pkOf(k2); if (ST.view !== 'det' && (a.kind === 'clbl' || a.kind === 'len') && out.indexOf('cab:' + a.cab) >= 0 && out.indexOf(k2) < 0) out.push(k2); /* (Q6: a bundle's words stay; its arrow follows) */
+      if (/^(cab|clbl)$/.test(a.kind) || (ST.view === 'det' && a.kind === 'fib')) { var c = String(C.partInfo(k2).cab || '').split('~'); if (c.length >= 3 && syms[c[1]] && syms[c[2]] && out.indexOf(k2) < 0) out.push(k2); } });
+    keys.forEach(function (key) { if (key.indexOf('sym:') !== 0) return; var id = key.slice(4); O.boxes.forEach(function (e, k2) { var a = C.pkOf(k2);
+      if (((a.kind === 'lbl' || a.kind === 'tag' || a.kind === 'spl' || a.kind === 'port') && a.id === id) || (ST.view !== 'det' && a.kind === 'fib' && a.id === id)) if (out.indexOf(k2) < 0) out.push(k2); }); }); /* ([E56] each piece of its words) */
     return out;
   }
   /* (Beta 7.35, item 62, the owner: "just give the user a guide on how to straighten it vs other elements") smart guides while dragging: the
@@ -312,7 +366,7 @@
   /* (item 79, [E42]) a label the drawing moved clear of what it met: a hand move starts from where it is drawn */
   var autoFrom = function (key, o) { if (/^frm:/.test(key) && C.frmBake(ST.view)) o = Object.assign({}, ST.E[ST.view][key], o.hide ? { hide: true } : {}); /* (stage 31, item 90: the frames written down first) */ delete o.kp; delete o.pl; /* (item 87: moved by hand now) */ var au = C.out().auto || {}, g = C.grpOf(key); if (!o.dx && !o.dy) { var a = au[key] || (g && au[g]); if (a) { o.dx = a[0]; o.dy = a[1]; } }
     /* ([E56] a piece of words the app moved as a whole: from there; the other pieces kept where they are drawn, not put back) */
-    if (g && au[g]) { var E = ST.E[ST.view]; C.out().boxes.forEach(function (e, k2) { if (k2 !== key && k2.indexOf(g + ':') === 0 && !(E[k2] && (E[k2].dx || E[k2].dy))) E[k2] = Object.assign({}, E[k2], { dx: au[g][0], dy: au[g][1], kp: 1 }); }); }
+    if (g && au[g]) { var E = ST.E[ST.view]; C.out().boxes.forEach(function (e, k2) { if (k2 !== key && C.grpOf(k2) === g && !(E[k2] && (E[k2].dx || E[k2].dy))) E[k2] = Object.assign({}, E[k2], { dx: au[g][0], dy: au[g][1], kp: 1 }); }); }
     return o; };
   var unitOf = function (key) { return /^(legend|conn|title|frm:\d+)$/.test(key) ? 1 : (C.out().place.s || 1); }; /* (item 78: a sheet's frame, [E41]) */
 
@@ -334,7 +388,20 @@
     if (e.target.closest && e.target.closest('.drwtb,.rtools,.info,.chg,.viewchip,button')) return;
     /* (the double-click's first click may have taken the next part under it: the part selected before it opens) */
     var pv = tapPrev, key = pv && pv.mouse && Date.now() - pv.t < 900 && Math.hypot(e.clientX - pv.x, e.clientY - pv.y) <= 12 ? (pv.from || pv.sel) : pickAt(e.clientX, e.clientY);
-    tapPrev = null; if (key) { e.preventDefault(); openKey(key); }
+    tapPrev = null; if (key) { e.preventDefault(); dblKey(key); }
+  }
+  /* (stage 40, item 155, the owner: "selecting by double click, and esc deselect it") in View a single tap or click only lights what is under it
+     (ST.lit: no bar, no menu, so panning and looking open nothing); a double tap or double-click selects it (its bar, its path), as a tap did
+     before; a double tap on what is selected opens it. In Edit as the Drawing's Edit: a tap selects, a double tap opens (a text: its words) */
+  function dblKey(key) { if (ST.mode === 'edit' || (ST.sel.length === 1 && ST.sel[0] === key)) { openKey(key); return; } selKey(key); }
+  function selKey(key) {
+    ST.sel = key ? [key] : []; ST.lit = null; ST.more = false;
+    var pth = key && window.UIenc ? window.UIenc.pathOf(key, ST.view) : null; ST.path = pth ? Object.assign(pth, { view: ST.view }) : null;
+    if (pth) window.UI.toast('Its path: ' + pth.say + ' (Esc: stop)');
+    if (pth && pth.ends && pth.conns.length === 1 && window.UIpanel && ST.connBy && ST.connBy[pth.conns[0]]) {
+      var ca = 'con:' + pth.conns[0]; if (C.phone() && !ST.panelOn) { ST.panel = { at: ca }; window.UIpanel.renderPanel(); } else if (ST.panel.at !== ca) window.UIpanel.openPanel(ca, { from: 'tap' });
+    }
+    drawSel(); window.UI.renderInfo();
   }
   function onDown(e) {
     lastPT = e.pointerType || 'mouse'; if (e.button === 2) return; if (e.button === 1) e.preventDefault(); /* (item 91: the middle button pans, never the browser's autoscroll) */ if (e.target.closest && e.target.closest('.drwtb,.rtools,.info,.chg,.viewchip,button')) return; var st = $('stage'); st.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -410,7 +477,7 @@
         /* (stage 31, F1b) on the detailed drawing a drag that starts on a splice or a port row moves its element (its fibers with it); on a
            fiber's lane it pans: a part of an element never comes off it */
         if (act.box && !act.pan) { act.kind = 'box'; clearTimeout(lpT); }
-        else if (ST.view === 'det' && act.key) { var ka = String(act.key).split(':'); if ((ka[0] === 'spl' || ka[0] === 'port') && boxOf('sym:' + ka[1])) act.key = 'sym:' + ka[1]; else if (ka[0] === 'fib') act.key = null; }
+        else if (ST.view === 'det' && act.key) { var ka = C.pkOf(act.key, 'det'); if ((ka.kind === 'spl' || ka.kind === 'port') && boxOf('sym:' + ka.id)) act.key = 'sym:' + ka.id; else if (ka.kind === 'fib') act.key = null; }
         if (act.kind === 'box') { /* (item 91) */ }
         else if (act.pan) { act.kind = 'pan'; $('stage').classList.add('panning'); }
         else if (ST.mode === 'edit' && act.key && act.key !== 'title' && !(window.UIcmd && window.UIcmd.wants())) { if (ST.sel.indexOf(act.key) < 0) { ST.sel = act.shift ? ST.sel.concat([act.key]) : [act.key]; window.UI.renderTb(); drawSel(); } act.kind = 'move'; act.keys = rootsOf(ST.sel.filter(function (k2) { return C.partInfo(k2).can.move; })); act.ldr = liveLdrs(followers(act.keys)); act.g = groupsOf(followers(act.keys)).concat(selMarks(followers(act.keys))); act.gd = guideData(act.keys); }
@@ -440,7 +507,7 @@
     if (a.pan && a.kind === 'tap') return; /* (a middle click selects nothing) */
     if (a.carry && a.kind === 'tap' && !a.moved && ST.carry) { var cy0 = ST.carry, cd = carryD(a.x0, a.y0); carryOff(); var cr = window.UIedit.copyMake(cy0.ids, cd); window.UI.toast(cr.say, cr.made.length ? '' : 'bad'); return; } /* (item 95: the click puts the copies) */
     if (a.lp && a.kind === 'tap' && !a.moved) { boxDraw(null); lpAt = Date.now(); ctxAt(a.x0, a.y0, a.key || insideAt(a.x0, a.y0)); return; } /* (Q2: a long press let go without a drag: the menu) */
-    if (a.kind === 'move' && a.d && !a.mouse && tapPrev && Date.now() - tapPrev.t <= DBL_MS + 250 && a.t0 - tapPrev.t <= DBL_MS && Math.hypot(e.clientX - tapPrev.x, e.clientY - tapPrev.y) <= 16) { tapPrev = null; renderStage(); openKey(a.key); return; }
+    if (a.kind === 'move' && a.d && !a.mouse && tapPrev && Date.now() - tapPrev.t <= DBL_MS + 250 && a.t0 - tapPrev.t <= DBL_MS && Math.hypot(e.clientX - tapPrev.x, e.clientY - tapPrev.y) <= 16) { tapPrev = null; renderStage(); dblKey(a.key); return; }
     if (a.kind === 'move' && a.d && a.mouse && Math.hypot(a.d[0] * k(), a.d[1] * k()) < 6 && tapPrev && a.t0 - tapPrev.t <= 500) { renderStage(); return; } /* (a double-click's jitter: no nudge) */
     if (a.kind === 'move' && a.d) { var d = a.d, keys = a.keys; C.change(keys.length > 1 ? keys.length + ' items moved' : C.partInfo(keys[0]).name + ' moved', function () { keys.forEach(function (key) { var u = unitOf(key), E = ST.E[ST.view], o = autoFrom(key, Object.assign({}, E[key])); o.dx = +((o.dx || 0) + d[0] / u).toFixed(3); o.dy = +((o.dy || 0) - d[1] / u).toFixed(3); E[key] = o; }); }, { quiet: true, words: true }); if (keys.length === 1 && window.UIpanel) window.UIpanel.follow(keys[0]); return; }
     if (a.kind === 'end') { guides([]); if (a.moved && a.to && window.UIenc) { if (!window.UIenc.repoint(a.key, a.id, a.to)) drawSel(); return; } if (a.moved && a.side) { if (!window.UItb.setEnd(a.key, a.id, a.side)) drawSel(); } else drawSel(); return; }
@@ -454,11 +521,11 @@
       if (ST.place && window.UIenc) { tapPrev = null; var mm = toMM(a.x0, a.y0); window.UIenc.placeTap(a.key, [mm[0], H - mm[1]]); return; }
       var now = Date.now(), pv = tapPrev, near = pv && Math.hypot(a.x0 - pv.x, a.y0 - pv.y) <= (a.mouse ? 12 : 16), key = a.key || insideAt(a.x0, a.y0); /* (item 111) */
       /* a double-tap (a finger: the second tap within 300 ms on the same spot): open what the first tap selected */
-      if (!a.mouse && near && a.t0 - pv.t <= DBL_MS && pv.sel && !a.shift) { tapPrev = null; openKey(pv.from || pv.sel); return; }
+      if (!a.mouse && near && a.t0 - pv.t <= DBL_MS && pv.sel && !a.shift) { tapPrev = null; dblKey(pv.from || pv.sel); return; }
       /* a mouse's second click of a double-click: the dblclick event opens it; the selection stays */
       if (a.mouse && near && a.t0 - pv.t <= 500 && pv.sel && !a.shift) { tapPrev = Object.assign({}, pv, { t: pv.t }); return; }
       /* a slower second tap on the same spot: the next part under it */
-      var from = null; if (near && pv.sel && now - pv.t < 2500 && !a.shift && ST.sel.length === 1 && ST.sel[0] === pv.sel) { var all = hitAll(a.x0, a.y0); if (all.length > 1) { var i0 = all.indexOf(pv.sel); key = all[(i0 + 1) % all.length]; from = pv.sel; } }
+      var from = null; if (near && pv.sel && now - pv.t < 2500 && !a.shift && (ST.mode !== 'edit' ? ST.lit === pv.sel || (ST.sel.length === 1 && ST.sel[0] === pv.sel) : ST.sel.length === 1 && ST.sel[0] === pv.sel)) { var all = hitAll(a.x0, a.y0); if (all.length > 1) { var i0 = all.indexOf(pv.sel); key = all[(i0 + 1) % all.length]; from = pv.sel; } }
       tapPrev = { x: a.x0, y: a.y0, t: now, sel: key, mouse: a.mouse, from: from };
       if (ST.mode === 'edit') {
         if (!key) { ST.sel = []; ST.more = false; ST.pal = ''; }
@@ -466,7 +533,9 @@
         else ST.sel = [key];
         ST.more = false; ST.pal = ''; window.UI.renderTb(); drawSel(); window.UI.renderInfo(); if (ST.sel.length === 1 && window.UIpanel) window.UIpanel.follow(ST.sel[0]);
       } else {
-        ST.sel = key ? [key] : [];
+        /* (stage 40, item 155) View: a tap lights it only; on empty paper nothing is selected or lit, its path stops */
+        if (key) { ST.lit = key; drawSel(); return; }
+        ST.sel = []; ST.lit = null;
       }
       /* (demo 7, item 46) a port's or a fiber's label: its whole path, end to end (Esc or a tap on empty paper stops it) */
       var pth = key && window.UIenc ? window.UIenc.pathOf(key, ST.view) : null; ST.path = pth ? Object.assign(pth, { view: ST.view }) : null;
@@ -503,5 +572,5 @@
     document.querySelectorAll('.rtools [data-z]').forEach(function (b) { b.addEventListener('click', function () { var z = b.getAttribute('data-z'); if (z === 'fit') fit(); else zoomAt(z === 'in' ? 1.4 : 1 / 1.4); drawSel(); }); });
     window.addEventListener('resize', function () { var v = ST.vb[ST.view]; if (v) { var r = stageRect(), kk = r.width / v.w; ST.vb[ST.view] = { x: v.x, y: v.y, w: r.width / kk, h: r.height / kk }; applyVB(); } window.UI.renderTb(); drawSel(); });
   }
-  window.UIstage = { insideAt: insideAt, pickAt: pickAt, space: function () { return SPACE.on; }, ptype: function () { return lastPT; }, carryStart: carryStart, carryOff: carryOff, followers: followers, inBox: inBox, rootsOf: rootsOf, boxable: boxable, from: autoFrom, snapOf: snapOf, guideData: guideData, unitOf: unitOf, openKey: openKey, hitAll: hitAll, renderStage: renderStage, fit: fit, applyVB: applyVB, zoomAt: zoomAt, showPart: showPart, flash: flash, drawSel: drawSel, boxOf: boxOf, hitAt: hitAt, hitAllMM: hitAllMM, scrOf: scrOf, bind: bind, nudge: nudge, unitOf: unitOf, toMM: toMM, k: k };
+  window.UIstage = { selKey: selKey, dblKey: dblKey, insideAt: insideAt, pickAt: pickAt, space: function () { return SPACE.on; }, ptype: function () { return lastPT; }, carryStart: carryStart, carryOff: carryOff, followers: followers, inBox: inBox, rootsOf: rootsOf, boxable: boxable, from: autoFrom, snapOf: snapOf, guideData: guideData, unitOf: unitOf, openKey: openKey, hitAll: hitAll, renderStage: renderStage, fit: fit, applyVB: applyVB, zoomAt: zoomAt, showPart: showPart, flash: flash, drawSel: drawSel, boxOf: boxOf, hitAt: hitAt, hitAllMM: hitAllMM, scrOf: scrOf, bind: bind, nudge: nudge, unitOf: unitOf, toMM: toMM, k: k };
 })();

@@ -84,8 +84,8 @@ async def main():
         pg = ctx.pages[0]; errs = []
         pg.on('pageerror', lambda e: errs.append('PAGEERROR ' + str(e)))
         await pg.goto(BASE + '/index.html'); await W(pg, 1500)
-        await pg.fill('#pfName', 'Mark Tamse'); await pg.fill('#pfMobile', '09171234567'); await pg.fill('#pfEmail', 'mark@example.com')
-        await pg.click('#pfCreateBox summary'); await pg.click('#pfCreate'); await W(pg, 400); await pg.fill('#admPin', '1234'); await pg.fill('#admPin2', '1234'); await pg.click('#admUnlock'); await W(pg, 600)
+        await pg.click('#pfCreateBox summary'); await pg.fill('#pfName', 'Mark Tamse'); await pg.fill('#pfMobile', '09171234567'); await pg.fill('#pfEmail', 'mark@example.com')  # (B1, join first: a new phone opens on step 1; the organisation's box opened first shows the details)
+        await pg.click('#pfCreate'); await W(pg, 400); await pg.fill('#admPin', '1234'); await pg.fill('#admPin2', '1234'); await pg.click('#admUnlock'); await W(pg, 600)
         await pg.fill('#admName', 'Globe OSP'); await sheet_companies(pg, ['GLOBE', 'FADI', 'NOKIA'], admins=['GLOBE'])
         await pg.fill('#admWriteKey', 'ADMIN-KEY-TEST'); await pg.fill('#admDxfSeed', LINK1); await pg.click('#admSave')
         await pg.wait_for_selector('#askBox:not([hidden]), #qrShow:not([hidden])', timeout=30000); await W(pg, 500)
@@ -156,7 +156,7 @@ async def main():
               (len(lcp), len(n16), gap, [t for t in texts if 'DVO_' in t], [(round(a.dxf.xscale, 2)) for a in arm]))
         # 5. Settings: the vendor invite
         await pg.evaluate("window.POLECAM_SITE = 'https://example.test/g/'")
-        await close_sheets(pg); await pg.click('#settingsBtn'); await W(pg, 600)
+        await common.admin_btn(pg, None); await W(pg, 600)  # (beta 7.59) Invite a vendor and Invite admin staff: in Admin settings (People and invites)
         vis = await pg.evaluate("['inviteVendor', 'inviteAdminStaff', 'teamShare'].map((id) => [id, document.getElementById(id).getClientRects().length > 0])")
         await pg.evaluate("document.getElementById('inviteVendor').scrollIntoView({ block: 'center' })"); await W(pg, 300); await pg.screenshot(path=OUT + '/settings_invite.png')
         await pg.click('#inviteVendor'); await W(pg, 500)
@@ -168,14 +168,14 @@ async def main():
         any_title = await pg.text_content('#qrTitle'); any_note = await pg.text_content('#qrText')
         await pg.screenshot(path=OUT + '/invite_vendor_qr.png')
         long_link = await pg.evaluate("window.__polecam.lastQrFull || window.__polecam.lastQrLink")  # v2.42.6: Send the invite link is the short link; the full one (the list inside) for this offline join
-        await close_sheets(pg); await pg.click('#settingsBtn'); await W(pg, 500)
+        await common.admin_btn(pg, None); await W(pg, 500)
         n1 = len(POSTS); await pg.click('#inviteVendor'); await W(pg, 400)
         await pg.locator('#pickMList label', has_text='FADI').locator('input').check(); await pg.click('#pickMYes'); await W(pg, 1200)
         one_post = next((b for b in POSTS[n1:] if b.get('action') == 'makeInvite'), None); q_one = await pg.evaluate("window.__polecam.lastQr")
-        await close_sheets(pg); await pg.click('#settingsBtn'); await W(pg, 500)
+        await common.admin_btn(pg, None); await W(pg, 500)
         n2 = len(POSTS); await pg.click('#inviteAdminStaff'); await W(pg, 1200)
         adm_post = next((b for b in POSTS[n2:] if b.get('action') == 'makeInvite'), None); q_adm = await pg.evaluate("window.__polecam.lastQr")
-        check('5. Settings on the admin phone: Invite a vendor and Invite admin staff (no Share list); the vendors FADI and NOKIA offered, not GLOBE; any vendor: the sheet asked for [*], the link says cos=* and the code; FADI: co=FADI and the code; admin staff: GLOBE',
+        check('5. Admin settings on the admin phone (beta 7.59: was Settings): Invite a vendor and Invite admin staff (no Share list); the vendors FADI and NOKIA offered, not GLOBE; any vendor: the sheet asked for [*], the link says cos=* and the code; FADI: co=FADI and the code; admin staff: GLOBE',
               dict(vis) == {'inviteVendor': True, 'inviteAdminStaff': True, 'teamShare': False} and 'FADI' in offered and 'NOKIA' in offered and not any('GLOBE' in x for x in offered) and any('any vendor' in x for x in offered)
               and any_post and any_post.get('cos') == ['*'] and any_post.get('key') == 'ADMIN-KEY-TEST' and '&cos=*' in q_any and re.search(r'&iv=INV\d{4}ABCDEFG', q_any) and 'vendor' in any_title.lower() and 'not the admin company' in any_note
               and one_post and one_post.get('cos') == ['FADI'] and '&co=FADI' in q_one and '&iv=' in q_one

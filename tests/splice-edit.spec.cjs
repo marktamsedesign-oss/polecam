@@ -4,7 +4,7 @@
      the size from a drop-down (12 · 24 · 48 · 72 · 144 · 288); the drawing's FDU ID, status and capacity follow; Undo; an old Homing ODF placed
      before (kind 'home') places an ODF and loads as one.
    - New or Existing (items 64, 65), Delete (item 66): see each test's name.
-   - Edit everything (item 70): a double-click on a text in Edit edits its words where they are (Ctrl+Enter or a click away saves, Esc cancels);
+   - Edit everything (item 70): a double-click on a text in Edit opens Edit text on its words (stage 37, item 138: Save or Ctrl+Enter saves, Esc cancels);
      a text box's own words; in View a double-click opens it as before; an element's details in one form (its ID to its record, its pole, its
      size, New or Existing, its words), one Undo step.
    - The bypass (item 60): placed, one form asks both FDUs (FDU ID required, label, size, New or Existing); drawn as a bypass; its page shows
@@ -112,6 +112,12 @@ async function clickAt(page, fr, xy, opt) {
   const p = await fr.evaluate((q) => { const sv = document.getElementById('sv'), m = sv.getScreenCTM(), t = sv.createSVGPoint(); t.x = q[0]; t.y = 297 - q[1]; const r = t.matrixTransform(m); return { x: r.x, y: r.y }; }, xy);
   await page.mouse.click(fb.x + p.x, fb.y + p.y, opt || {}); await wait(page, 350);
 }
+/** A double-click at a point of the drawing ((stage 40, item 155) in View: it selects; one click only lights). */
+async function dblAt(page, fr, xy) {
+  const fb = await page.evaluate(() => { const r = document.getElementById('spliceFrame').getBoundingClientRect(); return { x: r.left, y: r.top }; });
+  const p = await fr.evaluate((q) => { const sv = document.getElementById('sv'), m = sv.getScreenCTM(), t = sv.createSVGPoint(); t.x = q[0]; t.y = 297 - q[1]; const r = t.matrixTransform(m); return { x: r.x, y: r.y }; }, xy);
+  await page.mouse.dblclick(fb.x + p.x, fb.y + p.y); await wait(page, 350);
+}
 /** The middle of a part of the drawing (sheet mm, y up). */
 const midOf = (fr, key) => fr.evaluate((k) => { const b = window.UIstage.boxOf(k); return b ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : null; }, key);
 const S = (fr, fn, arg) => fr.evaluate(fn, arg);
@@ -205,14 +211,18 @@ test('Delete (item 66): a closure placed here deleted (the Delete key), a survey
   await S(fr, () => window.UIcore.undo()); await wait(page, 300);
   assert.equal(await S(fr, (i) => !!window.AskPage.state.ctx.B.ptBy[i], id), true, 'Undo brings it back');
   await S(fr, () => window.UIcore.undo()); await wait(page, 200);
-  // a survey closure: Remove (from the splicing details), asked first
+  // a survey closure: Remove, asked first; (stage 38, item 146) from the plan too, or Only from the splicing (as before: its record unchanged)
   await S(fr, () => { window.AskPage.state.sel = ['sym:d7tp20']; window.UI.render(); }); await wait(page, 200);
   assert.equal(await S(fr, () => document.querySelector('[data-a="del"]').textContent), 'Remove');
   await fr.click('[data-a="del"]'); await wait(page, 250);
-  assert.match(await S(fr, () => document.querySelector('#ovl .askdlg').innerText.replace(/\s+/g, ' ')), /Remove CL-0720 from the splicing details\? The survey's record stays as it is/);
-  await fr.click('[data-askyes]'); await wait(page, 400);
-  const h = await S(fr, () => ({ hide: window.AskPage.state.A.hide, pt: !!window.AskPage.state.ctx.B.ptBy.d7tp20, drawn: [...window.UIcore.out().boxes.keys()].includes('sym:d7tp20') }));
-  assert.deepEqual(h, { hide: { d7tp20: true }, pt: false, drawn: false }, 'left out of the splicing details');
+  assert.match(await S(fr, () => document.querySelector('#ovl .askdlg').innerText.replace(/\s+/g, ' ')), /Remove closure CL-0720 from the plan too\? .*Or remove it from the splicing details only \(the plan unchanged\)/);
+  assert.equal(await S(fr, () => document.querySelector('#ovl [data-askalt]').textContent), 'Only from the splicing');
+  await fr.click('[data-askalt]'); await wait(page, 400);
+  /* (stage 37, item 141) the 24C's RUN starts on that pole and the 72C passes it: they meet there with no closure (a note, no FDU, no way through) */
+  const h = await S(fr, () => ({ hide: window.AskPage.state.A.hide, type: window.UIcore.ptType('d7tp20'), off: Object.keys(window.AskPage.state.ctx.B.offBy || {}).filter((k) => /d7tp20/.test(k)), conns: window.AskPage.state.ctx.J.conns.length }));
+  assert.deepEqual(h, { hide: { d7tp20: true }, type: 'meet', off: [], conns: 0 }, 'left out of the splicing details');
+  await S(fr, () => window.UI.openPanel('meet:d7tp20')); await wait(page, 300);
+  assert.match(await S(fr, () => document.getElementById('pbody').innerText.replace(/\s+/g, ' ')), /Its closure left out here .*left out of the splicing details .*Bring back/, 'its page: Bring back');
   assert.equal(await page.evaluate(() => window.__polecam.points.find((p) => p.id === 'd7tp20').closureId), 'CL-0720', 'its survey record unchanged');
   await S(fr, () => window.UI.openPanel('home')); await wait(page, 300);
   assert.match(await S(fr, () => document.getElementById('pbody').innerText.replace(/\s+/g, ' ')), /REMOVED FROM THE SPLICING DETAILS 1 .*CL-0720 its survey record is unchanged Bring back/i);
@@ -240,24 +250,29 @@ test('Edit everything (item 70): a text edited where it is (double-click in Edit
   await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); window.UIstage.zoomAt(2.2, ...(() => { const b = window.UIstage.boxOf('lbl:d7tp20'), sv = document.getElementById('sv'), m = sv.getScreenCTM(), t = sv.createSVGPoint(); t.x = (b[0] + b[2]) / 2; t.y = 297 - (b[1] + b[3]) / 2; const r = t.matrixTransform(m); return [r.x, r.y]; })()); });
   await wait(page, 200);
   await dbl('lbl:d7tp20:n'); /* ((stage 33, item 98) its name: a piece of its words) */
-  const box = await S(fr, () => { const t = document.querySelector('.intx textarea'); return t ? t.value : null; });
+  const box = await S(fr, () => { const t = document.querySelector('#geTxt textarea'); return t ? t.value : null; });
   assert.ok(box && /CL-0720/.test(box), 'the box opens on its words: ' + box);
-  await fr.fill('.intx textarea', 'CL-0720\ndemo words'); await fr.press('.intx textarea', 'Control+Enter'); await wait(page, 350);
-  const said = await S(fr, () => ({ e: window.AskPage.state.E.sld['lbl:d7tp20:n'], drawn: window.UIcore.out().prims.filter((p) => p.part === 'lbl:d7tp20:n' && p.k === 'tx').map((p) => p.s), open: !!document.querySelector('.intx') }));
+  await fr.fill('#geTxt textarea', 'CL-0720\ndemo words'); await fr.press('#geTxt textarea', 'Control+Enter'); await wait(page, 350);
+  const said = await S(fr, () => ({ e: window.AskPage.state.E.sld['lbl:d7tp20:n'], drawn: window.UIcore.out().prims.filter((p) => p.part === 'lbl:d7tp20:n' && p.k === 'tx').map((p) => p.s), open: window.GeTxt.isOpen(document) }));
   assert.deepEqual(said.e.text, ['CL-0720', 'DEMO WORDS']); assert.ok(said.drawn.includes('DEMO WORDS'), 'drawn as typed'); assert.equal(said.open, false);
   await S(fr, () => window.UIcore.undo()); await wait(page, 300);
   assert.equal(await S(fr, () => (window.AskPage.state.E.sld['lbl:d7tp20:n'] || {}).text), undefined, 'Undo');
   // Esc cancels
-  await dbl('lbl:d7tp20:n'); await fr.fill('.intx textarea', 'NOT KEPT'); await fr.press('.intx textarea', 'Escape'); await wait(page, 250);
-  assert.deepEqual(await S(fr, () => [!!document.querySelector('.intx'), (window.AskPage.state.E.sld['lbl:d7tp20:n'] || {}).text, window.AskPage.state.undo.length]), [false, undefined, 0], 'Esc: nothing changed');
-  // a text box of yours: its words (A.texts), saved by a click away
+  await dbl('lbl:d7tp20:n'); await fr.fill('#geTxt textarea', 'NOT KEPT'); await fr.press('#geTxt textarea', 'Escape'); await wait(page, 250);
+  assert.deepEqual(await S(fr, () => [window.GeTxt.isOpen(document), (window.AskPage.state.E.sld['lbl:d7tp20:n'] || {}).text, window.AskPage.state.undo.length]), [false, undefined, 0], 'Esc: nothing changed');
+  // a text box of yours: its words (A.texts), saved by Save (a tap on the shade round it does nothing)
   await S(fr, () => window.UIcore.change('text box added', () => { window.AskPage.state.A.texts = [{ id: 't1', s: 'DEMO NOTE' }]; }));
   await S(fr, () => window.UIstage.showPart('note:t1', 220)); await wait(page, 300); await dbl('note:t1');
-  await fr.fill('.intx textarea', 'demo note two'); await page.mouse.click(fb.x + 700, fb.y + 600); await wait(page, 400);
-  assert.deepEqual(await S(fr, () => window.AskPage.state.A.texts), [{ id: 't1', s: 'DEMO NOTE TWO' }], 'a click away saves');
-  // View: a double-click opens what it belongs to (its page), no box
+  await fr.fill('#geTxt textarea', 'demo note two'); await page.mouse.click(fb.x + 4, fb.y + 300); await wait(page, 300);
+  const tAt0 = await S(fr, () => window.AskPage.state.A.texts[0].at); assert.ok(Array.isArray(tAt0) && tAt0.length === 2, '(beta 7.57, E15) its own place, given as it was added: ' + JSON.stringify(tAt0));
+  assert.deepEqual(await S(fr, () => [window.GeTxt.isOpen(document), window.AskPage.state.A.texts]), [true, [{ id: 't1', s: 'DEMO NOTE', at: tAt0 }]], 'a tap on the shade: still open, nothing kept');
+  await fr.click('#gtYes'); await wait(page, 400);
+  assert.deepEqual(await S(fr, () => window.AskPage.state.A.texts), [{ id: 't1', s: 'DEMO NOTE TWO', at: tAt0 }], 'Save saves (its place as it was)');
+  // View: a double-click selects it ((stage 40, item 155)); a double-click on what is selected opens what it belongs to (its page), no box
   await S(fr, () => { window.UI.setMode('view'); window.UIstage.showPart('lbl:d7tp20:r', 220); }); await wait(page, 200); await dbl('lbl:d7tp20:r');
-  assert.deepEqual(await S(fr, () => [!!document.querySelector('.intx'), window.AskPage.state.panel.at]), [false, 'enc:d7tp20'], 'View: its page');
+  assert.deepEqual(await S(fr, () => [window.GeTxt.isOpen(document), window.AskPage.state.sel]), [false, ['lbl:d7tp20:r']], 'View: a double-click selects it');
+  await wait(page, 600); await dbl('lbl:d7tp20:r');
+  assert.deepEqual(await S(fr, () => [window.GeTxt.isOpen(document), window.AskPage.state.panel.at]), [false, 'enc:d7tp20'], 'View: its page');
   // the details form: its ID (to its record), its pole, its size, Existing, its words: one change, one Undo
   await fr.click('#elMore'); await fr.click('.elmenu [data-ed="det"]'); await wait(page, 250); /* (stage 33, item 101: ⋯ › Edit all details) */
   const form = await S(fr, () => { const o = document.getElementById('ovl'); return { title: o.querySelector('h2').textContent, id: document.getElementById('dfId').value, pole: document.getElementById('dfPole').value, size: document.getElementById('dfSize').value, st: document.getElementById('dfSt').value, w: !!document.getElementById('dfW') }; });
@@ -500,7 +515,7 @@ test('the drawing\'s menu (item 67): right-click an element or the paper; Add he
   const od = await mid('sym:cs1'); assert.ok(Math.hypot(od[0] - at[0], od[1] - at[1]) < 1.5, 'placed where right-clicked: ' + od + ' / ' + at);
   const lb = await mid('lbl:cs1'); assert.ok(lb && Math.hypot(lb[0] - od[0], lb[1] - od[1]) < 15, 'its name with it');
   // a point placed here: Show on the map greyed with the reason; Delete deletes it
-  await rclick(od); const it2 = await items(); assert.match(it2.find((x) => /^Show on the map/.test(x)), /^Show on the map \(Placed here: it has no survey record on the map\)/); assert.ok(it2.includes('Delete') && it2.includes('Photos')); // ((item 68) Photos too)
+  await rclick(od); const it2 = await items(); assert.match(it2.find((x) => /^Show on the map/.test(x)), /^Show on the map \(Only on the splicing details: it was added here, not on the plan\)/); assert.ok(it2.includes('Delete') && it2.includes('Photos')); // ((item 68) Photos too)
   await pick('#ctxm [data-cm="del"]'); await wait(page, 400); assert.equal(await mid('sym:cs1'), null, 'deleted');
   // a cable: Add here ▸ Closure, on it
   const ck = await S(fr, () => (window.UIcore.out('sld').prims.filter((q) => q.k === 'pl' && /^cab:.*~d7tp12~d7tp20$/.test(q.part || ''))[0] || {}).part);
@@ -615,12 +630,12 @@ test('photos (item 68): on an element and a cable, added from the files (Camera 
   const kept = await page.evaluate(() => window.__polecam.splice.of2()); assert.deepEqual(kept.A.photos['pt:d7tp20'].map((x) => x.id), L.map((x) => x.id), 'the work keeps the references');
   assert.ok(!JSON.stringify(kept).includes('data:image'), 'only references in the work');
   assert.deepEqual((await page.evaluate(() => window.__polecam.splice.pids())).sort(), L.map((x) => x.id).sort());
-  // the backup and the share carry them; only the changes since later: not
+  // the backup and the share carry them; ((beta 7.57, E21) a send is always the whole project: one asked for the changes since later too)
   const has = (b64, id) => { const t = Buffer.from(b64, 'base64').toString('latin1'); return t.includes(`photos/${id}.jpg`) && t.includes(`thumbs/${id}.jpg`); };
   const bk = await page.evaluate(() => window.__polecam.drwShare.backup()), zip = await page.evaluate(() => window.__polecam.drwShare.zip());
   L.forEach((x) => { assert.ok(has(bk, x.id), 'the backup has ' + x.id); assert.ok(has(zip, x.id), 'the share has ' + x.id); });
   const later = new Date(Date.now() + 3600e3).toISOString(), upd = await page.evaluate((t) => window.__polecam.drwShare.zip(null, { n: 2, full: false, since: t, sender: 'demo-phone-a', pts: [] }), later);
-  assert.ok(!has(upd, L[0].id), 'only the changes since later: not sent again');
+  assert.ok(has(upd, L[0].id), '(beta 7.57, E21) a send asked for only the changes since later is the whole project all the same: its photos too');
   // the drawing's menu: Photos
   const items = await S(fr, () => window.UIctx.items('sym:d7tp20'));
   const it = items.find((x) => x.a === 'ph'); assert.ok(it && !it.why && /^2 photos/.test(it.sub), 'the menu: Photos');
@@ -766,9 +781,9 @@ test('trace on existing fibers (item 73): an existing fiber traced through expre
   await S(fr, () => document.querySelector('.trcbar [data-cx="trstop"]').click()); await wait(page, 200);
   assert.deepEqual(await S(fr, () => [!!window.AskPage.state.path, !!document.querySelector('.trcbar')]), [false, false], 'Stop');
   await S(fr, () => window.UI.setView('det')); await wait(page, 300);
-  const p = await S(fr, () => { const q = window.UIenc.pathOf('port:d7site01:4', 'det'); return q && { say: q.say, parts: q.parts }; });
+  const p = await S(fr, () => { const q = window.UIenc.pathOf('port:d7site01:4', 'det'); return q && { say: q.say, parts: q.parts, lane: window.Splice.partKey.lane(window.AskPage.state.ctx.kmap[0], 4) }; }); // (beta 7.57, E2: a lane is named by its cable's own key)
   assert.equal(p.say, 'F4-20 end at PINEWOOD EXCHANGE P4-20 (live) and at RIVERSIDE EXCHANGE P4-20 (live)');
-  assert.ok(p.parts.includes('lane:0:4') && p.parts.includes('port:d7site01:4'), 'the in-use lane and the port line: ' + p.parts);
+  assert.ok(p.parts.includes(p.lane) && p.parts.includes('port:d7site01:4'), 'the in-use lane and the port line: ' + p.parts);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -783,7 +798,7 @@ test('terminations at an ODF (items 74, 84, 101): the cables\' fibers on its pig
   const K = 'd7f1~d7site01~d7tp12', T = () => S(fr, () => (window.AskPage.state.A.term || {}).d7site01 || null);
   const r0 = await rows();
   assert.equal(r0[0], 'P1 this work\'s · F1'); assert.equal(r0[4], 'P5 live · F5', 'today\'s live ports terminated on their fibers');
-  assert.equal(await S(fr, () => [...document.querySelectorAll('#pbody .wh')].find((e) => /^Terminations/.test(e.textContent)).querySelector('.m').textContent), '72 pigtails · 72 on ports', 'its heading says how many');
+  assert.equal(await S(fr, () => [...document.querySelectorAll('#pbody .wh')].find((e) => /^Terminations/.test(e.textContent)).querySelector('.m').textContent), '72 pigtails · 72 terminated · 0 free', 'its heading says how many (stage 37, item 139: terminated and free)');
   assert.ok(await S(fr, () => document.getElementById('tmSay').hidden), 'nothing to say yet');
   assert.deepEqual(await S(fr, () => [...document.querySelectorAll('#tmSet .tmrow[data-i="0"] [data-tm]')].map((b) => b.getAttribute('data-tm') + ':' + b.getAttribute('aria-pressed'))), ['same:true', 'nextp:false', 'cust:false', 'off:false'], 'Same numbers, Next free ports, Custom, Not on the ports');
   const u0 = await S(fr, () => window.AskPage.state.undo.length);
@@ -932,50 +947,52 @@ test('an element\'s page (stage 33, item 101): its heading stays at the top (its
   await ctx.close();
 });
 
-test('reserve and broken ports\' details (stage 33, item 105; stage 34, item 109: its site\'s name, site ID / PLA ID, project and reserve date, each named over its box): a reserve run\'s details (P13-16 one row, typed once for all four), a broken port\'s break (metres) and remarks; empty: orange, not blocking; a tap on a reserve port brings its row, one port alone its own row; in the port\'s title; kept when the app is opened again; PORT NOTES beside the ODF on the detailed drawing (nothing over anything; Arrange puts it back); vacant again drops them (Undo brings them back)', async () => {
+test('reserve and broken ports\' details (stage 33, item 105; stage 34, item 109: its site\'s name, site ID / PLA ID, project and reserve date, each named over its box; stage 35, item 120: the reserve date set by the page, the day the port is reserved, not typed): a reserve run\'s details (P13-16 one row, typed once for all four), a broken port\'s break (metres) and remarks; empty: orange, not blocking; a tap on a reserve port brings its row, one port alone its own row; in the port\'s title; kept when the app is opened again; PORT NOTES beside the ODF on the detailed drawing (nothing over anything; Arrange puts it back); vacant again drops them (Undo brings them back)', async () => {
   const { ctx, page, fr: fr0, errors } = await openPage(); let fr = fr0;
   await answer(fr); await wait(page, 300);
   await S(fr, () => window.UIpanel.openPanel('fdu:d7site01')); await wait(page, 300);
   const port = (q) => jsClick(fr, `#pbody [data-fdu="port"][data-id="d7site01"][data-v="${q}"]`).then(() => wait(page, 250));
   const brush = (b) => jsClick(fr, `#pbody [data-el="brush"][data-v="${b}"]`).then(() => wait(page, 200));
-  const rows = () => S(fr, () => [...document.querySelectorAll('#pbody .pnr')].map((r) => r.querySelector('.pk').textContent + ' ' + r.querySelector('.pw').textContent + (r.classList.contains('todo') ? ' (to do)' : '') + ' ' + [...r.querySelectorAll('input')].map((i) => i.value + (i.classList.contains('need') ? '?' : '')).join('|')));
+  const rows = () => S(fr, () => [...document.querySelectorAll('#pbody .pnr')].map((r) => r.querySelector('.pk').textContent + ' ' + r.querySelector('.pw').textContent + (r.classList.contains('todo') ? ' (to do)' : '') + ' ' + [...r.querySelectorAll('input, .dtv')].map((i) => i.tagName === 'INPUT' ? i.value + (i.classList.contains('need') ? '?' : '') : i.textContent).join('|')));
   const pn = () => S(fr, () => ((window.AskPage.state.A.term || {}).d7site01 || {}).pn || {});
+  const D0 = await S(fr, () => { const d = new Date(), z = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }); /* (item 120) the device's day */
   const focused = () => S(fr, () => { const e = document.activeElement, r = e && e.closest && e.closest('.pnr'); return r ? r.getAttribute('data-pnr') + ':' + e.getAttribute('data-pn') : ''; });
   await brush('reserve'); for (const q of [13, 14, 15, 16]) await port(q);
-  assert.deepEqual(await rows(), ['P13-16 Reserved (to do) ?||?|'], 'one row for the four, its site name and project orange (its ID and date may stay empty)');
-  assert.deepEqual(await S(fr, () => [...document.querySelectorAll('#pbody .pnr[data-pnr="13-16"] .pf')].map((l) => l.querySelector('span').textContent + ':' + l.querySelector('input').type)),
-    ['Site name:text', 'Site ID / PLA ID:text', 'Project:text', 'Reserve date:date'], '(item 109) each named over its box; the date a date box');
-  assert.equal(await S(fr, () => document.querySelector('#pbody .pnr[data-pnr="13-16"] [data-pn="date"]').value), '', 'no date until set');
+  assert.deepEqual(await rows(), ['P13-16 Reserved (to do) ?||?|Reserved on ' + D0], 'one row for the four, its site name and project orange (its ID may stay empty); (item 120) the day they were reserved');
+  assert.deepEqual(await S(fr, () => [...document.querySelectorAll('#pbody .pnr[data-pnr="13-16"] .pf')].map((l) => l.querySelector('span').textContent + ':' + (l.querySelector('input') ? l.querySelector('input').type : 'words'))),
+    ['Site name:text', 'Site ID / PLA ID:text', 'Project:text', 'Reserve date:words'], '(item 109) each named over its box; (item 120) the date as words, no box');
+  assert.equal(await S(fr, () => document.querySelectorAll('#pbody [data-pn="date"]').length), 0, '(item 120) no date to type');
+  assert.deepEqual(await pn(), { 13: { date: D0 }, 14: { date: D0 }, 15: { date: D0 }, 16: { date: D0 } }, '(item 120) set when reserved');
   assert.equal(await focused(), '13-16:site', 'its first box ready');
   const pf = (k) => '#pbody .pnr[data-pnr="13-16"] [data-pn="' + k + '"]';
   await fr.fill(pf('site'), 'Sample Site'); await fr.press(pf('site'), 'Tab'); await wait(page, 300);
   assert.equal(await focused(), '13-16:siteId', 'Tab: on to its site ID');
   await fr.fill(pf('siteId'), 'PLA-0000'); await fr.press(pf('siteId'), 'Tab'); await wait(page, 300);
   assert.equal(await focused(), '13-16:project', 'Tab: on to the project');
-  await fr.fill(pf('project'), 'Sample Project'); await fr.press(pf('project'), 'Tab'); await wait(page, 300);
-  assert.equal(await focused(), '13-16:date', 'Tab: on to the reserve date');
-  await fr.fill(pf('date'), '2026-12-08'); await fr.press(pf('date'), 'Enter'); await wait(page, 300);
-  const R = { site: 'Sample Site', siteId: 'PLA-0000', project: 'Sample Project', date: '2026-12-08' };
-  assert.deepEqual(await pn(), { 13: R, 14: R, 15: R, 16: R }, 'typed once for all four');
+  await fr.fill(pf('project'), 'Sample Project'); await fr.press(pf('project'), 'Enter'); await wait(page, 300);
+  const R = { site: 'Sample Site', siteId: 'PLA-0000', project: 'Sample Project', date: D0 };
+  assert.deepEqual(await pn(), { 13: R, 14: R, 15: R, 16: R }, 'typed once for all four; (item 120) its date kept');
   await brush('broken'); await port(20);
-  assert.deepEqual(await rows(), ['P13-16 Reserved Sample Site|PLA-0000|Sample Project|2026-12-08', 'P20 Broken (to do) ?|?']);
+  assert.deepEqual(await rows(), ['P13-16 Reserved Sample Site|PLA-0000|Sample Project|Reserved on ' + D0 + '', 'P20 Broken (to do) ?|?']);
   await fr.fill('#pbody .pnr[data-pnr="20"] [data-pn="m"]', '1250'); await fr.press('#pbody .pnr[data-pnr="20"] [data-pn="m"]', 'Tab'); await wait(page, 300);
   await fr.fill('#pbody .pnr[data-pnr="20"] [data-pn="rem"]', 'Cut near pole 12'); await fr.press('#pbody .pnr[data-pnr="20"] [data-pn="rem"]', 'Enter'); await wait(page, 300);
   assert.deepEqual((await pn())[20], { m: 1250, rem: 'Cut near pole 12' });
-  assert.deepEqual(await rows(), ['P13-16 Reserved Sample Site|PLA-0000|Sample Project|2026-12-08', 'P20 Broken 1250|Cut near pole 12']);
+  assert.deepEqual(await rows(), ['P13-16 Reserved Sample Site|PLA-0000|Sample Project|Reserved on ' + D0 + '', 'P20 Broken 1250|Cut near pole 12']);
   // in the port's title (the grid and the terminations' diagram)
-  assert.deepEqual(await S(fr, () => [13, 20].map((q) => document.querySelector(`#pbody [data-fdu="port"][data-v="${q}"]`).getAttribute('title'))), ['P13 reserve: reserved for Sample Site (PLA-0000) / Sample Project · 2026-12-08', 'P20 broken: break at 1,250 m · Cut near pole 12']);
+  assert.deepEqual(await S(fr, () => [13, 20].map((q) => document.querySelector(`#pbody [data-fdu="port"][data-v="${q}"]`).getAttribute('title'))), ['P13 reserve: reserved for Sample Site (PLA-0000) / Sample Project · ' + D0, 'P20 broken: break at 1,250 m · Cut near pole 12']);
   // a tap on P14 (reserve already): its row in sight; Only P14: its own row, its own site
   await brush('reserve'); await port(14);
   assert.equal(await focused(), '13-16:site'); assert.ok(await S(fr, () => !!document.querySelector('#pbody .pnr.on [data-el="pnone"][data-v="14"]')), 'Only P14');
   await jsClick(fr, '#pbody [data-el="pnone"][data-v="14"]'); await wait(page, 300);
-  assert.deepEqual((await rows()).slice(0, 3), ['P13 Reserved Sample Site|PLA-0000|Sample Project|2026-12-08', 'P14 Reserved Sample Site|PLA-0000|Sample Project|2026-12-08', 'P15-16 Reserved Sample Site|PLA-0000|Sample Project|2026-12-08']);
+  assert.deepEqual((await rows()).slice(0, 3), ['P13 Reserved Sample Site|PLA-0000|Sample Project|Reserved on ' + D0 + '', 'P14 Reserved Sample Site|PLA-0000|Sample Project|Reserved on ' + D0 + '', 'P15-16 Reserved Sample Site|PLA-0000|Sample Project|Reserved on ' + D0 + '']);
   await fr.fill('#pbody .pnr[data-pnr="14"] [data-pn="site"]', 'Sample Site B'); await fr.press('#pbody .pnr[data-pnr="14"] [data-pn="site"]', 'Enter'); await wait(page, 300);
   assert.deepEqual((await pn())[14], Object.assign({}, R, { site: 'Sample Site B' })); assert.deepEqual((await pn())[13], R, 'the others as they were');
   // the detailed drawing: PORT NOTES beside the ODF, nothing over anything
   await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('det'); window.UIstage.fit(); }); await wait(page, 400);
-  const notes = () => S(fr, () => window.UIcore.out('det').prims.filter((q) => q.k === 'tx' && q.part === 'lbl:d7site01:pn').map((q) => q.s));
-  assert.deepEqual(await notes(), ['PORT NOTES', 'P13 RESERVED 2026-12-08: SAMPLE SITE (PLA-0000) / SAMPLE PROJECT', 'P14 RESERVED 2026-12-08: SAMPLE SITE B (PLA-0000) / SAMPLE PROJECT', 'P15-16 RESERVED 2026-12-08: SAMPLE SITE (PLA-0000) / SAMPLE PROJECT', 'P20 BROKEN AT 1,250 m: CUT NEAR POLE 12']);
+  /* ((beta 7.57, E22) each note wrapped to its box's width: its lines read together, each one a note's start (P…) or the rest of the one before) */
+  const pnJoin = (L) => L.reduce((o, t) => { if (o.length && !/^(PORT NOTES|P\d)/.test(t)) o[o.length - 1] += ' ' + t; else o.push(t); return o; }, []);
+  const notes = () => S(fr, () => window.UIcore.out('det').prims.filter((q) => q.k === 'tx' && q.part === 'lbl:d7site01:pn').map((q) => q.s)).then(pnJoin);
+  assert.deepEqual(await notes(), ['PORT NOTES', 'P13 RESERVED ' + D0 + ': SAMPLE SITE (PLA-0000) / SAMPLE PROJECT', 'P14 RESERVED ' + D0 + ': SAMPLE SITE B (PLA-0000) / SAMPLE PROJECT', 'P15-16 RESERVED ' + D0 + ': SAMPLE SITE (PLA-0000) / SAMPLE PROJECT', 'P20 BROKEN AT 1,250 m: CUT NEAR POLE 12']);
   const clash = () => S(fr, () => window.Splice.clashes(window.UIcore.out('det').prims.filter((q) => q.part && !/^(legend|conn|title|frm:)/.test(q.part)), true).filter((c) => c.a.t === 2 || c.b.t === 2).map((c) => c.a.p.part + ' x ' + c.b.p.part));
   assert.deepEqual(await clash(), [], 'nothing over anything');
   assert.equal(await S(fr, () => window.UIcore.out('det').prims.filter((q) => q.part === 'lbl:d7site02:pn').length), 0, 'none at an ODF with no details');
@@ -1002,10 +1019,10 @@ test('reserve and broken ports\' details (stage 33, item 105; stage 34, item 109
   assert.deepEqual((await pn())[20], { m: 1250, rem: 'Cut near pole 12' }, 'Undo: back');
   /* (item 109) an older note ({ site, proj }): read into Site name and Project, its PORT NOTES line as before; a field changed writes project */
   await S(fr, () => { const C = window.UIcore, ST = C.ST; C.change('an older note', () => { const A = ST.A; A.term = Object.assign({}, A.term); const t = Object.assign({}, A.term.d7site01); t.pst = Object.assign({}, t.pst, { 30: 'reserve' }); t.pn = Object.assign({}, t.pn, { 30: { site: 'Old Site', proj: 'Old Project' } }); A.term.d7site01 = t; }); }); await wait(page, 300);
-  assert.ok((await rows()).includes('P30 Reserved Old Site||Old Project|'), 'its project in Project: ' + (await rows()).join(' / '));
-  assert.ok((await S(fr, () => window.UIcore.out('det').prims.filter((q) => q.k === 'tx' && q.part === 'lbl:d7site01:pn').map((q) => q.s))).includes('P30 RESERVED: OLD SITE / OLD PROJECT'));
-  await fr.fill('#pbody .pnr[data-pnr="30"] [data-pn="date"]', '2026-12-08'); await fr.press('#pbody .pnr[data-pnr="30"] [data-pn="date"]', 'Enter'); await wait(page, 300);
-  assert.deepEqual((await pn())[30], { site: 'Old Site', project: 'Old Project', date: '2026-12-08' }, 'written in the new shape');
+  assert.ok((await rows()).includes('P30 Reserved Old Site||Old Project|Not recorded'), 'its project in Project; (item 120) no date kept: none made up: ' + (await rows()).join(' / '));
+  assert.ok((await notes()).includes('P30 RESERVED: OLD SITE / OLD PROJECT'));
+  await fr.fill('#pbody .pnr[data-pnr="30"] [data-pn="siteId"]', 'PLA-0030'); await fr.press('#pbody .pnr[data-pnr="30"] [data-pn="siteId"]', 'Enter'); await wait(page, 300);
+  assert.deepEqual((await pn())[30], { site: 'Old Site', project: 'Old Project', siteId: 'PLA-0030' }, 'written in the new shape (still no date)');
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -1020,7 +1037,7 @@ test('terminations by buffer (item 81): no range chips; a heading block per cabl
   assert.equal((await q('.tmpg')).length, 0, 'no range chips');
   const hd = await q('.tmcols .ch');
   assert.equal(hd.length, 3, 'two cables and the FDU: ' + hd.join(' | '));
-  assert.match(hd[0], /^1 72E-0701\s*72C existing · → RIVERSIDE EXCHANGE \(via CL-0712, CL-0720\)$/);
+  assert.match(hd[0], /^1 72E-0701\s*72C existing AE · → RIVERSIDE EXCHANGE \(via CL-0712, CL-0720\)$/, '(stage 35, item 125) AE: its cable type');
   assert.match(hd[1], /^2 12C new\s*→ CL-0712$/);
   assert.match(hd[2], /^DMO701_FDU_001\s*PINEWOOD EXCHANGE · 72 pigtails$/);
   const K2 = await S(fr, () => [...document.querySelectorAll('#tmSvg [data-tm="tube"]')].map((e) => e.getAttribute('data-k')).filter((k, i, a) => a.indexOf(k) === i)[1]);
@@ -1081,20 +1098,22 @@ test('model space (item 78): the detailed drawing never laid out again either (a
   assert.deepEqual(over, [], 'a cable added: no box on another');
   assert.deepEqual(moved(c1, c2).filter((k) => Math.hypot(c1[k][0] - c2[k][0], c1[k][1] - c2[k][1]) > 25), [], 'a cable added: nothing moved but a box set clear of one it grew into, a short way');
   // a sheet laid over the detailed drawing: its frame drawn on the page (not a sheet of its own there), a sheet of its own when printed
-  const n0 = await S(fr, () => window.UIcore.out('det').ms.n);
+  /* (frames are numbered from 0; a blank one the app left out keeps its number: one more is numbered after the last) */
+  const n0 = await S(fr, () => Math.max(...window.UIcore.out('det').ms.frames.map((f) => f.i)) + 1);
   await S(fr, () => { window.UI.setView('det'); window.UItb.tbAct('sheet+'); }); await wait(page, 400);
   const nx = await S(fr, () => window.AskPage.state.E.det['@sheets']); assert.equal(nx, n0, 'one more frame');
   assert.ok(await S(fr, (k) => window.UIcore.out('det').boxes.has('frm:' + k) && window.UIcore.out('det').n === 1, nx), 'its frame drawn over the drawing');
-  assert.equal(await S(fr, (k) => window.UIcore.partInfo('frm:' + k, 'det').name, nx), 'Sheet ' + (nx + 1));
+  const nv = await S(fr, () => window.UIcore.out('det').ms.frames.length); /* (its sheet's number: the frames drawn, in order; a blank one left out not counted) */
+  assert.equal(await S(fr, (k) => window.UIcore.partInfo('frm:' + k, 'det').name, nx), 'Sheet ' + nv);
   const labs = () => S(fr, () => window.UIcore.sheetsAll().map((sh) => sh.label));
-  const L2 = 'Splicing details ' + (nx + 1);
+  const L2 = 'Splicing details ' + nv;
   assert.ok((await labs()).includes(L2), 'printed as a sheet of its own');
   // moved over the drawing (half a sheet in): what is inside it prints, every line inside the sheet's drawing area
   await S(fr, (k) => { const ms = window.UIcore.out('det').ms, W = ms.fw; window.UIcore.change('moved', () => { const ST = window.AskPage.state; ST.E.det = Object.assign({}, ST.E.det, { ['frm:' + k]: { dx: -k * W + W / 2, dy: 0 } }); }); }, nx); await wait(page, 400);
   const chk = await S(fr, (L) => { const ms = window.UIcore.out('det').ms, A = ms.area, all = window.UIcore.sheetsAll(), sh = all.filter((s) => s.label === L)[0], one = all.filter((s) => s.label === 'Splicing details 1')[0];
     const draw = (s) => s.prims.filter((q) => /^FIBER|^CLOSURE|^SITE/.test(q.lay) && q.pts && !/^(legend|title|conn)$/.test(q.part || '')), inA = (q) => q.pts.every((p) => p[0] >= A.x0 - 0.02 && p[0] <= A.x1 + 0.02 && p[1] >= A.y0 - 0.02 && p[1] <= A.y1 + 0.02);
     return { n: draw(sh).length, all: draw(sh).every(inA), one: !!one && draw(one).every(inA), frames: ms.frames.length }; }, L2);
-  assert.ok(chk.n > 0, 'the frame over the drawing prints its part'); assert.ok(chk.all && chk.one, 'clipped to the drawing area'); assert.equal(chk.frames, nx + 1);
+  assert.ok(chk.n > 0, 'the frame over the drawing prints its part'); assert.ok(chk.all && chk.one, 'clipped to the drawing area'); assert.equal(chk.frames, nv);
   // hidden: no sheet for it; Undo brings it back
   await S(fr, (k) => { window.AskPage.state.sel = ['frm:' + k]; window.UI.render(); window.UItb.tbAct('hide'); }, nx); await wait(page, 400);
   assert.ok(!(await labs()).includes(L2), 'a hidden sheet prints nothing');
@@ -1121,7 +1140,7 @@ test('labels never overlap (item 79): a closure moved beside a vertical existing
   const look = (ex) => S(fr, (e) => { const r = window.Splice.build(Object.assign({}, window.AskPage.state.model, { modelSpace: true }, e), ['sld']), P = r.sheets[0].prims.filter((q) => q.part && !/^(legend|conn|title|frm:)/.test(q.part));
     const cl = window.Splice.clashes(P, false).filter((c) => c.a.t === 2 || c.b.t === 2).map((c) => c.a.p.part + ' x ' + c.b.p.part), syms = {};
     P.filter((q) => /^sym:/.test(q.part)).forEach((q) => { syms[q.part] = (syms[q.part] || '') + JSON.stringify(q.pts || q.c || q.p); });
-    const v = P.filter((q) => q.k === 'tx' && q.s === 'EXISTING 72 FOC' && q.part === 'clbl:d7f1~d7site02~d7tp20')[0];
+    const v = P.filter((q) => q.k === 'tx' && q.s === 'EXISTING 72 FOC AE' && q.part === 'clbl:d7f1~d7site02~d7tp20')[0];
     return { cl, syms, vrot: v ? Math.abs(v.rot) : null, leaders: r.sheets[0].prims.filter((q) => q.ldr).length }; }, ex || {});
   const was = await look({ noDeclutter: true }), now = await look();
   assert.ok(was.cl.some((c) => /lbl:d7tn20/.test(c) && /clbl:d7f1~d7tp12~d7tp20|cab:d7f1~d7site02~d7tp20/.test(c)), 'as reported: the closure\'s words over the existing cable and its words');
@@ -1162,10 +1181,10 @@ test('a port picked on the detailed drawing (item 82): only its own fibers\' lan
   await S(fr, () => { const St = window.AskPage.state; window.UIcore.change('answers', () => { St.A.live = Object.assign({}, St.A.live, { d7site01: '4-12,16-20' }); }); }); await wait(page, 300);
   await S(fr, () => window.UI.setView('det')); await wait(page, 300);
   const r = await S(fr, () => {
-    const O = window.UIcore.out('det'), ST = window.AskPage.state, lanes = O.prims.filter((q) => q.k === 'pl' && q.part === 'cab:0' && q.lay === 'FIBER_SPARE').map((q) => q.lnf.length);
+    const O = window.UIcore.out('det'), ST = window.AskPage.state, lanes = O.prims.filter((q) => q.k === 'pl' && q.part === 'cab:' + ST.ctx.kmap[0] && q.lay === 'FIBER_SPARE').map((q) => q.lnf.length);
     const P = window.UIenc.pathOf('port:d7site01:13', 'det'); ST.path = Object.assign({ view: 'det' }, P); window.UIstage.drawSel();
-    const n = {}; P.parts.forEach((k) => { const m = /^lane:(\d+):(\d+)$/.exec(k); if (m) n[m[2]] = 1; });
-    const lit = O.prims.filter((q) => q.k === 'pl' && q.part === 'cab:0' && q.lay === 'FIBER_SPARE' && q.lnf.some((f) => n[f])).map((q) => q.lnf.length);
+    const n = {}; P.parts.forEach((k) => { const m = /^lane:(.+)\|(\d+)$/.exec(k); if (m) n[m[2]] = 1; });
+    const lit = O.prims.filter((q) => q.k === 'pl' && q.part === 'cab:' + ST.ctx.kmap[0] && q.lay === 'FIBER_SPARE' && q.lnf.some((f) => n[f])).map((q) => q.lnf.length);
     return { lanes, lit, fibers: Object.keys(n).map(Number), say: P.say, flow: document.querySelectorAll('#selL g.flow.path polyline').length };
   });
   assert.deepEqual(r.lanes.sort((a, b) => a - b), [3, 52], 'two spare lanes on the cable: F13-15 and F21-72');
@@ -1239,7 +1258,7 @@ test('box select (stage 32, item 91, Q1): a mouse drag on empty paper boxes (lef
   // a window round RIVERSIDE and its words: it is selected, a solid blue box while dragging
   const w0 = await freeNear(fr, [UX[0] - 2, UX[3] + 2]), w1 = [UX[2] + 2, UX[1] - 2];
   let look = await mdrag(page, fr, w0, w1); assert.deepEqual(look, { m: 'w', dash: '' }, 'a window'); assert.ok((await sel()).indexOf(X) >= 0, 'in the window: ' + (await sel()));
-  assert.ok((await sel()).every((k) => !/^fib:.*:.*:/.test(k) && !/^spl:|^port:/.test(k)), 'no fiber, splice or port on its own');
+  assert.ok((await sel()).every((k) => !/^fib:.*\|.*\|/.test(k) && !/^spl:|^port:/.test(k)), 'no fiber, splice or port on its own');
   // right to left over a corner of CL-0712, Shift: added (a dashed green crossing); again: taken off; left to right over the same corner: not picked
   const c0 = await freeNear(fr, [BY[2] + 3, BY[3] + 3]), c1 = [(BY[0] + BY[2]) / 2, (BY[1] + BY[3]) / 2];
   look = await mdrag(page, fr, c0, c1, { shift: true }); assert.equal(look.m, 'c'); assert.equal(look.dash, '6 4');
@@ -1450,7 +1469,7 @@ test('one line per cable (stage 33, item 102, as the owner had it): two connecti
   const W = await S(fr, () => { const O = window.UIcore.out('sld'), out = []; O.prims.forEach((q) => { if (q.k === 'tx' && /^fib:/.test(q.part || '')) out.push(q.s); }); return out; });
   assert.ok(W.length && W.every((t) => /^(F\d+(-\d+)?)(, ?F\d+(-\d+)?)*,?$|^TBF$/.test(t)), 'only fibers\' numbers: ' + W.join(' | '));
   // along the cable leaving CL-0720 to CL-0820: one line, a range per connection, each its own part
-  const L = await S(fr, () => { const O = window.UIcore.out('sld'), out = {}; O.boxes.forEach((e, k) => { if (/^fib:[^:]+:d7tp20:/.test(k)) out[k] = { s: e.idx.map((i) => O.prims[i]).filter((q) => q.k === 'tx').map((q) => q.s).join(' '), y: (e.box[1] + e.box[3]) / 2, cab: k.split(':')[1] }; }); return out; });
+  const L = await S(fr, () => { const O = window.UIcore.out('sld'), out = {}; O.boxes.forEach((e, k) => { const a = window.UIcore.pkOf(k, 'sld'); if (a.kind === 'fib' && a.id === 'd7tp20' && a.pc != null) out[k] = { s: e.idx.map((i) => O.prims[i]).filter((q) => q.k === 'tx').map((q) => q.s).join(' '), y: (e.box[1] + e.box[3]) / 2, cab: a.cab }; }); return out; });
   const byCab = {}; Object.keys(L).forEach((k) => { (byCab[L[k].cab] = byCab[L[k].cab] || []).push(k); });
   const two = Object.values(byCab).find((ks) => ks.length === 2).sort(); assert.ok(two, 'a cable with two connections: ' + JSON.stringify(L));
   assert.deepEqual(two.map((k) => L[k].s), ['F1-3', 'F4-6'], 'its words: F1-3 and F4-6, no comma (stage 34, item 107)');
@@ -1470,7 +1489,7 @@ test('one line per cable (stage 33, item 102, as the owner had it): two connecti
   const seen = [];
   for (const k of two) {
     const n0 = await S(fr, () => window.UIcore.out('sld').prims.length);
-    await wait(page, 600); await clickAt(page, fr, await mid(k)); assert.deepEqual(await sel(), [k], 'picked alone');
+    await wait(page, 600); await dblAt(page, fr, await mid(k)); assert.deepEqual(await sel(), [k], 'picked alone');
     assert.equal(await S(fr, () => window.UIcore.out('sld').prims.length), n0, 'lit over the drawing: no line added');
     const p = await path(); assert.ok(p && p.conns.length === 1, 'one connection lit: ' + JSON.stringify(p)); seen.push(p.conns[0]);
     const other = two.find((x) => x !== k); assert.ok(p.parts.indexOf(k) >= 0 && p.parts.indexOf(other) < 0, 'its own line lit, not the other\'s');
@@ -1482,11 +1501,11 @@ test('one line per cable (stage 33, item 102, as the owner had it): two connecti
   assert.notEqual(seen[0], seen[1], 'each its own connection');
   // the dummy NAP's line of one connection: that connection alone; on the detailed drawing too
   const dk = await S(fr, () => { let k = null; window.UIcore.out('sld').boxes.forEach((e, k2) => { if (!k && /^lbl:d7pp20:c/.test(k2)) k = k2; }); return k; });
-  await zoom([dk]); await wait(page, 600); await clickAt(page, fr, await mid(dk)); let p = await path(); assert.ok(p && p.conns.length === 1 && p.parts.indexOf(dk) >= 0, 'the dummy NAP\'s line: ' + JSON.stringify(p));
+  await zoom([dk]); await wait(page, 600); await dblAt(page, fr, await mid(dk)); let p = await path(); assert.ok(p && p.conns.length === 1 && p.parts.indexOf(dk) >= 0, 'the dummy NAP\'s line: ' + JSON.stringify(p));
   await page.keyboard.press('Escape'); await wait(page, 200); assert.equal(await path(), null, 'Esc stops it');
   await S(fr, () => { window.UI.setView('det'); window.UIstage.fit(); }); await wait(page, 300);
   const dd = await S(fr, () => { let k = null; window.UIcore.out('det').boxes.forEach((e, k2) => { if (!k && /^lbl:d7pp20:c/.test(k2)) k = k2; }); return k; });
-  await zoom([dd]); await wait(page, 600); await clickAt(page, fr, await mid(dd)); p = await path(); assert.ok(p && p.conns.length === 1, 'on the detailed drawing: ' + JSON.stringify(p));
+  await zoom([dd]); await wait(page, 600); await dblAt(page, fr, await mid(dd)); p = await path(); assert.ok(p && p.conns.length === 1, 'on the detailed drawing: ' + JSON.stringify(p));
   // in Edit: one line moved, the other stays
   await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.AskPage.state.sel = []; window.UI.render(); }); await zoom(two); await wait(page, 300);
   const a0 = await mid(two[0]), b0 = await mid(two[1]); await mdrag(page, fr, a0, [a0[0] + 4, a0[1] - 9], { alt: true });
@@ -1550,13 +1569,13 @@ test('the panel\'s size (stage 33, item 100): its edge dragged on a computer (th
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await wait(pg, 500);
   const h1 = await ph(f2); assert.equal(h1.c, 'half', 'stays half'); assert.ok(Math.abs(h1.h - (h0.h + 160)) <= 12, 'as high as let go: ' + h0.h + ' → ' + h1.h);
   const k2 = await S(f2, () => JSON.parse(localStorage.getItem('gesaa-splice-panel') || '{}')); assert.ok(Math.abs(k2.h * h1.B - h1.h) <= 3, 'kept: ' + JSON.stringify(k2));
-  f2 = await reopen(pg); await wait(pg, 300); const h2 = await ph(f2);
-  assert.ok(h2.c === 'half' && Math.abs(h2.h - h1.h) <= 3, 'the app opened again: as high: ' + JSON.stringify(h2));
+  f2 = await reopen(pg); await wait(pg, 300); assert.equal((await ph(f2)).c, 'peek', 'the page opens on the drawing, the panel lowered (beta 7.70)'); const h3 = await S(f2, () => { const r = document.querySelector('#phead .grab').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }), fb3 = await frameXY(pg); await pg.touchscreen.tap(fb3.x + h3.x, fb3.y + h3.y); await wait(pg, 500); const h2 = await ph(f2);
+  assert.ok(h2.c === 'half' && Math.abs(h2.h - h1.h) <= 3, 'the app opened again and the panel raised: as high: ' + JSON.stringify(h2));
   assert.deepEqual(P.errors, []);
   await P.ctx.close();
 });
 
-test('Arrange (stage 33, item 99): a button on the detailed drawing (not the single line, not in view only); straight fiber lines, everything in line, nothing over anything, as the app lays it out, what was moved by hand too; words, highlights and text boxes kept; one Undo puts it all back', async () => {
+test('Arrange (stage 33, item 99): a button on the detailed drawing (on the single line only while it has something to arrange, beta 7.71; not in view only); straight fiber lines, everything in line, nothing over anything, as the app lays it out, what was moved by hand too; words, highlights and text boxes kept; one Undo puts it all back', async () => {
   const { ctx, page, fr, errors } = await openPage();
   await answer(fr); await wait(page, 300);
   await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); }); await wait(page, 300);
@@ -1655,7 +1674,7 @@ test('moving words (stage 34, item 106, the owner: "Moving labels affects or mov
   const W = { sld: await wordKeys(fr, 'sld'), det: await S(fr, () => { window.UI.setView('det'); return null; }).then(() => wordKeys(fr, 'det')) };
   const first = (v, re) => W[v].find((k) => re.test(k));
   for (const v of ['sld', 'det']) {
-    const cab = first(v, /^clbl:/), fib = first(v, /^fib:/), fib2 = fib && W[v].find((k) => /^fib:/.test(k) && k !== fib && k.split(':').slice(0, 3).join(':') === fib.split(':').slice(0, 3).join(':'));
+    const cab = first(v, /^clbl:/), fib = first(v, /^fib:/), fib2 = fib && W[v].find((k) => /^fib:/.test(k) && k !== fib && k.split('|').slice(0, 2).join('|') === fib.split('|').slice(0, 2).join('|'));
     const plan = [['lbl:d7site01:n', 'lbl:d7site01:r'], ['lbl:d7site01:r', 'lbl:d7site01:n'], ['lbl:d7site02:n', first(v, /^lbl:d7site02:(r|c)/) || 'lbl:d7site01:n'], ['lbl:d7tp20:n', first(v, /^lbl:d7tp20:(r|c)/) || cab],
       ['lbl:d7pp20:n', first(v, /^lbl:d7pp20:(r|c)/)], ['lbl:cb1:n', first(v, /^lbl:cb1:(r|c)/) || cab], [cab, 'lbl:d7tp12:n']].concat(fib && fib2 ? [[fib, fib2]] : []);
     for (const [k, onto] of plan) { if (!k || !onto || W[v].indexOf(k) < 0 || W[v].indexOf(onto) < 0) { assert.ok(v === 'det' && /^fib:/.test(String(k)), v + ': ' + k + ' and ' + onto + ' on the drawing'); continue; } await moveOnly(page, fr, v, k, onto); }
@@ -1757,7 +1776,7 @@ test('text highlight on the splicing drawings (stage 34, item 110, the owner: "t
   const turned = await S(fr, () => { const O = window.UIcore.out('det'), f = O.prims.find((q) => q.k === 'fl' && q.lay === 'HILITE' && q.part === 'lbl:d7tp20:n'), t = O.prims.find((q) => q.k === 'tx' && q.part === 'lbl:d7tp20:n'); return [Math.atan2(f.pts[1][1] - f.pts[0][1], f.pts[1][0] - f.pts[0][0]) * 180 / Math.PI, t.rot]; });
   assert.ok(Math.abs(turned[0] - turned[1]) < 0.5 && turned[1] !== 0, 'the box turned with the words: ' + turned);
   // the PDF and the DXF: the fills
-  const out = await S(fr, () => { const sh = window.UIcore.sheetsAll(), d = window.Splice.toDXF(sh), p = window.Splice.toPDF(sh); let s = ''; for (let i = 0; i < p.length; i++) s += String.fromCharCode(p[i]); return { dxf: (d.match(/\nSOLID\r?\n\s*8\r?\nSPL_HILITE\r?\n/g) || []).length, y: /\n?1 1 0 rg [^\n]* h f/.test(s), any: /0\.671 0\.804 0\.937 rg [^\n]* h f/.test(s) }; });
+  const out = await S(fr, () => { const sh = window.UIcore.sheetsAll(), d = window.Splice.toDXF(sh), p = window.Splice.toPDF(sh); let s = ''; for (let i = 0; i < p.length; i++) s += String.fromCharCode(p[i]); return { dxf: (d.match(/\nSOLID\r?\n\s*5\r?\n[0-9A-F]+\r?\n\s*330\r?\n17\r?\n\s*100\r?\nAcDbEntity\r?\n\s*8\r?\nSPL_HILITE\r?\n/g) || []).length, /* ((beta 7.59) the DXF is AutoCAD 2000's: a SOLID's handle, owner and AcDbEntity before its layer) */ y: /\n?1 1 0 rg [^\n]* h f/.test(s), any: /0\.671 0\.804 0\.937 rg [^\n]* h f/.test(s) }; });
   assert.ok(out.dxf >= 4 && out.y && out.any, 'in the DXF (SOLIDs) and the PDF (both fills): ' + JSON.stringify(out));
   // kept when the app is opened again
   await S(fr, () => window.AskPage.flush()); await wait(page, 300);
@@ -1827,7 +1846,8 @@ test('the detailed drawing\'s ODF boxes (stage 34, item 115, the owner: "remove 
   await S(fr, () => { const T = window.UIterm, P = [13, 14, 15, 16]; T.setPst('d7site01', P, 'reserve'); T.pnSet('d7site01', P, 'site', 'Sample Site'); T.pnSet('d7site01', P, 'siteId', 'PLA-0000'); T.pnSet('d7site01', P, 'project', 'Sample Project'); T.pnSet('d7site01', P, 'date', '2026-12-08'); }); await wait(page, 300);
   const inBox = await S(fr, () => { const o = window.UIcore.out('det'), bx = (q) => o.boxes.get(q) && o.boxes.get(q).box, out = [];
     ['d7site01', 'd7site02'].forEach((id) => { const B = bx('sym:' + id); if (!B) { out.push('no box for ' + id); return; }
-      [...o.boxes.keys()].filter((k) => /^(clbl|len|lbl):/.test(k) && k.indexOf('lbl:' + id + ':') !== 0).forEach((k) => { const q = bx(k); if (q[0] < B[2] - 0.2 && q[2] > B[0] + 0.2 && q[1] < B[3] - 0.2 && q[3] > B[1] + 0.2) out.push(k + ' in ' + id); }); });
+      /* (stage 35, item 125: each line of words on its own; a cable's words whose long last line passes under the box's corner are not in it) */
+      o.prims.filter((p) => p.k === 'tx' && /^(clbl|len|lbl):/.test(p.part || '') && p.part.indexOf('lbl:' + id + ':') !== 0).forEach((p) => { const q = window.Splice.primBox([p]); if (q[0] < B[2] - 0.2 && q[2] > B[0] + 0.2 && q[1] < B[3] - 0.2 && q[3] > B[1] + 0.2 && out.indexOf(p.part + ' in ' + id) < 0) out.push(p.part + ' in ' + id); }); });
     return out; });
   assert.deepEqual(inBox, [], 'no other words in an ODF\'s box');
   assert.deepEqual(errors, []);

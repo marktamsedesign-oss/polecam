@@ -43,7 +43,9 @@ function zoo(over) {
   set('s6', { armType: 'single arm', guy: 'side guy + head guy' });
   set('s7', { nap: true, napId: 'LCP-07', napType: 'NAP 1x8', nap2: true, nap2Id: 'NAP-07', nap2Type: 'NAP 1x8' });
   set('s8', { closure: true, closureOld: true, closureId: 'CL-02', mloop: true, mloopM: 10 });
-  set('s9', { status: 'Existing', label1: '' });
+  // (beta 7.52) s9 is a riser pole by its cables (the service box's underground cable) with nothing chosen: such a pole's detail is now drawn on the plan.
+  // These plans are compared with older builds, where it had its own sheet: said here.
+  set('s9', { status: 'Existing', label1: '', riserDet: { show: 'page' } });
   set('s10', { ground: true });
   const site = { id: 't1', poleId: 'DEMO-TWR', el: 'Site', status: 'Existing', siteName: 'DEMOSITE MIN9001', plaId: 'PLA-9001', E: E0 - 60, N: N0 + 30, ...ll(E0 - 60, N0 + 30) };
   const odc = { id: 'o1', poleId: 'ODC-DEMO', el: 'ODC', status: 'Proposed', E: E0 + 5 * 36 + 2, N: N0 + 7 * 36 + 30, ...ll(E0 + 5 * 36 + 2, N0 + 7 * 36 + 30) };
@@ -76,13 +78,15 @@ const D = (v) => `${(+v).toFixed(6)}°`;
 const ITEMS = [['s3', 'lbl:s3'], ['s9', 'lbl:s9'], ['h1', 'll:h1'], ['m1', 'll:m1'], ['b1', 'll:b1'], ['n1', 'll:n1'], ['c1', 'll:c1'], ['o1', 'll:o1'], ['f1', 'll:f1'], ['l1', 'll:l1'], ['t1', 'll:t1']];
 const V = { std: {}, tidy: { labels: 'tidy' }, crowd: { crowd: { move: 15, min: 0.75 } } };
 
+/** (stage 40, item 157) every NAP box drawn as before (the template's block itself, its texts in it): the checks that a plan is an older version's byte for byte */
+const NAP0 = { napBox: { lw: 'block' } };
 test('byte for byte: no lat / long format set, or Lat over long chosen, the plan as beta 7.22 made it', () => {
   const WANT = { std: 'e3ff8b7c288b4991', tidy: 'b35289b0866142a2', crowd: '25d97ea6a2147ce1', llh: '17974c63c8cabe07' }; // (51fee76's)
   const all = { ...V, llh: { poleStyle: { llH: 2, llColor: 3 } } };
   for (const [k, v] of Object.entries(all)) {
-    assert.equal(sha(T.build(SEED_BL, zoo(v)).text), WANT[k], `${k}: as 7.22`);
-    assert.equal(sha(T.build(SEED_BL, zoo({ ...v, llForm: 'over' })).text), WANT[k], `${k}: Lat over long chosen`);
-    assert.equal(sha(T.build(SEED_BL, zoo({ ...v, style: { 'lbl:s3': { ll: 'over' }, 'll:h1': { ll: 'over' } }, styleKind: { latlong: { ll: 'over' } } })).text), WANT[k], `${k}: items Lat over long`);
+    assert.equal(sha(T.build(SEED_BL, zoo({ ...v, ...NAP0 })).text), WANT[k], `${k}: as 7.22`);
+    assert.equal(sha(T.build(SEED_BL, zoo({ ...v, llForm: 'over', ...NAP0 })).text), WANT[k], `${k}: Lat over long chosen`);
+    assert.equal(sha(T.build(SEED_BL, zoo({ ...v, style: { 'lbl:s3': { ll: 'over' }, 'll:h1': { ll: 'over' } }, styleKind: { latlong: { ll: 'over' } }, ...NAP0 })).text), WANT[k], `${k}: items Lat over long`);
   }
 });
 

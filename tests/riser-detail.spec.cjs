@@ -2,7 +2,8 @@
    Run: node --test tests/riser-detail.spec.cjs (or python3 tests/run_all.py --only riser-detail).
    A made-up As-Plan project: a made-up tower, four made-up poles on a 12C figure 8 cable (the last one existing), a made-up handhole after it on a UG cable
    (the last pole: a riser, found from the cables); the made-up template with the plan's blocks on the phone.
-   - The pole's form (AE to UG, under Riser): RISER DETAIL ON THE PLAN, Own sheet (the default for an existing pole, shown chosen) / On the plan / None, and
+   - The pole's form (AE to UG, under Riser): RISER DETAIL ON THE PLAN, Own sheet / On the plan (the default for an existing pole, shown chosen; (beta 7.52)
+     the owner, 11 Dec: "Yes" to "should the default for a riser pole become On the plan instead of Own sheet?"; before: Own sheet) / None, and
      its sizes (blank: the standard's, the CEF editor's, as the field's hint); on a riser pole only. Saved in the record (riserDet: only what was set); the
      plan's job carries it; the plan draws it there (Export › Plan drawing: on the plan near its pole; its own sheet; none).
    - The Drawing (a computer): the riser pole selected, its tools Own sheet / On the plan / No detail (the one in its record pressed), also in its right-click
@@ -113,17 +114,21 @@ async function form(page, id) {
       kind: ch(b.querySelector('.chips[data-k="kind"]')), cloUp: ch(b.querySelector('.chips[data-k="cloUp"]')), cloDn: ch(b.querySelector('.chips[data-k="cloDn"]')), lbls: [...b.querySelectorAll('.lbl')].map((x) => x.textContent), labels: [...b.querySelectorAll('.riserlbls textarea')].map((i) => [i.dataset.k, i.value]) }; });
 }
 
-test('the pole\'s form: a riser pole\'s detail (Own sheet by default for an existing pole, On the plan, None) and its sizes, saved in its record; the plan draws it where chosen', async () => {
+test('the pole\'s form: a riser pole\'s detail (Own sheet, On the plan: the default for an existing pole, None) and its sizes, saved in its record; the plan draws it where chosen', async () => {
   const { ctx, page, errors } = await open();
   assert.deepEqual(await page.evaluate(() => window.__polecam.risers()), ['s4'], 'the riser found from the cables');
   assert.equal(await form(page, 's3'), null, 'a pole that is not a riser: none');
   let f = await form(page, 's4'); assert.ok(f && f.shown, 'the riser pole: under Riser');
-  assert.equal(f.label, 'RISER DETAIL ON THE PLAN'); assert.deepEqual(f.chips, [['Own sheet', 'true'], ['On the plan', 'false'], ['None', 'false']], 'its default: its own sheet (an existing pole)');
+  assert.equal(f.label, 'RISER DETAIL ON THE PLAN'); assert.deepEqual(f.chips, [['Own sheet', 'false'], ['On the plan', 'true'], ['None', 'false']], 'its default: on the plan (an existing pole; before beta 7.52: its own sheet)');
   assert.deepEqual(f.sizes.map((x) => [x[0], x[1]]), [['pipeD', '114.3'], ['pipeL', '2.7'], ['guardL', '1.9'], ['encW', '0.47'], ['encH', '1.73'], ['cdD', 'the span’s'], ['cdR', 'the span’s'], ['cdL', 'the plan’s']], 'blank: the standard\'s as its hint');
   const std = await page.evaluate(() => window.GeDxfTpl.riserStd()); for (const k of ['pipeD', 'pipeL', 'guardL', 'encW', 'encH']) assert.equal(f.sizes.find((x) => x[0] === k)[1], String(std[k]), `${k}: the builder's standard`);
   if (SHOTS) { await page.evaluate(() => { const b = document.querySelector('#editor .riserdet'); b.querySelector('details').open = true; b.scrollIntoView({ block: 'end' }); }); await page.waitForTimeout(300); await page.screenshot({ path: path.join(SHOTS, 'riser-form.png') }); await page.evaluate(() => { document.querySelector('#editor .riserdet details').open = false; }); }
-  // nothing set and saved: the record has none (the plan: its own sheet)
-  let e = await exportPlan(page); assert.deepEqual(e.pts.map((p) => [p.id, p.riser, p.riserDet]), [['s4', true, null]]); assert.deepEqual(e.riserDetails.map((x) => [x.id, x.show, x.sheet]), [['s4', 'page', 'RISER DETAIL']]); assert.ok(e.sheets.includes('RISER DETAIL'));
+  // nothing set and saved: the record has none (the plan: on the plan near its pole, no sheet of its own)
+  let e = await exportPlan(page); assert.deepEqual(e.pts.map((p) => [p.id, p.riser, p.riserDet]), [['s4', true, null]]); assert.deepEqual(e.riserDetails.map((x) => [x.id, x.show, x.sheet || null]), [['s4', 'plan', null]]); assert.ok(!e.sheets.includes('RISER DETAIL'), 'no sheet of its own'); assert.ok(e.riserDetails[0].plan && e.riserDetails[0].plan.w > 0, 'on the plan');
+  // Own sheet chosen: saved in the record, the plan gives it its sheet
+  await form(page, 's4'); await page.evaluate(() => { [...document.querySelectorAll('#editor .riserdet .chips button')].find((b) => b.textContent === 'Own sheet').click(); }); await page.waitForTimeout(200);
+  await page.evaluate(() => document.getElementById('edSave').click()); await page.waitForTimeout(1500);
+  assert.deepEqual((await recOf(page, 's4')).riserDet, { show: 'page' }); e = await exportPlan(page); assert.deepEqual(e.riserDetails.map((x) => [x.id, x.show, x.sheet]), [['s4', 'page', 'RISER DETAIL']]); assert.ok(e.sheets.includes('RISER DETAIL'));
   // On the plan, the riser pipe 3 m and the conduit 25 m typed: saved in the record, carried by the job, the plan draws it near its pole
   await form(page, 's4');
   await page.evaluate(() => { [...document.querySelectorAll('#editor .riserdet .chips button')].find((b) => b.textContent === 'On the plan').click(); });
@@ -173,11 +178,16 @@ test('the Drawing: a riser pole\'s tools Own sheet / On the plan / No detail (an
   const seg = async () => (await tb()).tools.find((t) => t.a === 'riserdet');
   await sel('pole:s3'); assert.equal((await seg()).hidden, true, 'not a riser: no such tools');
   await sel('pole:s4'); let R = await seg(); assert.equal(R.hidden, false, 'the riser pole: its detail\'s tools');
-  assert.deepEqual(R.seg.map((b) => [b.v, b.pressed]), [['page', 'true'], ['plan', 'false'], ['none', 'false']], 'as its record has it (none set: its own sheet)');
+  assert.deepEqual(R.seg.map((b) => [b.v, b.pressed]), [['page', 'false'], ['plan', 'true'], ['none', 'false']], 'as its record has it (none set: on the plan; before beta 7.52: its own sheet)');
   // the right-click menu: the same three
   const m4 = (await mv()).items.find((q) => q.id === 'pole:s4'); await page.mouse.click(m4.x, m4.y, { button: 'right' }); await page.waitForTimeout(300);
   const C = await page.evaluate(() => window.__polecam.drwCtx()); assert.ok(C.open); assert.deepEqual(C.items.filter((i) => i.a === 'riserdet').map((i) => [i.v, i.cap]), [['page', 'Own sheet'], ['plan', 'On the plan'], ['none', 'No detail']]);
-  const n0 = s.n; await page.evaluate(() => [...document.querySelectorAll('#drawCtx button')].find((b) => b.dataset.a === 'riserdet' && b.dataset.v === 'plan').click()); await page.waitForTimeout(600);
+  const n00 = s.n; await page.evaluate(() => [...document.querySelectorAll('#drawCtx button')].find((b) => b.dataset.a === 'riserdet' && b.dataset.v === 'page').click()); await page.waitForTimeout(600);
+  assert.deepEqual((await recOf(page, 's4')).riserDet, { show: 'page' }, 'Own sheet: in its record');
+  s = await shown((x) => x.n > n00); R = await seg(); assert.deepEqual(R.seg.map((b) => b.pressed), ['true', 'false', 'false'], 'the pole still selected, Own sheet pressed');
+  assert.equal((await mv()).items.find((q) => q.id === 'riser:s4'), undefined, 'on its own sheet: no detail on the plan');
+  // the toolbar: On the plan
+  const n0 = s.n; await page.evaluate(() => document.querySelector('#drawTb [data-a="riserdet"] button[data-v="plan"]').click()); await page.waitForTimeout(600);
   assert.deepEqual((await recOf(page, 's4')).riserDet, { show: 'plan' }, 'in its record');
   s = await shown((x) => x.n > n0); if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'riser-drawing.png') });
   R = await seg(); assert.deepEqual(R.seg.map((b) => b.pressed), ['false', 'true', 'false'], 'the pole still selected, On the plan pressed');
@@ -213,10 +223,11 @@ test('the Drawing: a riser pole\'s tools Own sheet / On the plan / No detail (an
   assert.deepEqual((await recOf(page, 's4')).riserDet, { show: 'plan', kind: 'existing' }, 'in its record');
   await page.click('#drawUndo'); await page.waitForTimeout(700); assert.deepEqual((await recOf(page, 's4')).riserDet, { show: 'plan' }, 'Undo: back');
   await sel('pole:s4');
-  // the toolbar: No detail; Undo: back to On the plan, then to none set
+  // the toolbar: No detail; Undo: back to On the plan, then to Own sheet, then to none set
   await page.evaluate(() => document.querySelector('#drawTb [data-a="riserdet"] button[data-v="none"]').click()); await page.waitForTimeout(600);
   assert.equal((await recOf(page, 's4')).riserDet.show, 'none');
   await page.click('#drawUndo'); await page.waitForTimeout(700); assert.deepEqual((await recOf(page, 's4')).riserDet, { show: 'plan' }, 'Undo: back');
+  await page.click('#drawUndo'); await page.waitForTimeout(700); assert.deepEqual((await recOf(page, 's4')).riserDet, { show: 'page' }, 'Undo: back to Own sheet');
   await page.click('#drawUndo'); await page.waitForTimeout(700); assert.equal((await recOf(page, 's4')).riserDet, undefined, 'Undo: as it was');
   assert.deepEqual(errors, []); await ctx.close();
 });
@@ -242,8 +253,8 @@ test('(beta 7.22) the riser on a concrete service entrance post: chosen in the p
   assert.deepEqual((await recOf(page, 's4')).riserDet, { post: 'pipe', pipes: 2 }, 'in its record');
   e = await exportPlan(page); const x = e.riserDetails[0];
   assert.deepEqual(e.pts.map((p) => [p.id, p.riserDet]), [['s4', { post: 'pipe', pipes: 2 }]], 'the job carries it');
-  assert.deepEqual([x.show, x.post, x.texts.pole, x.texts.pipe, x.texts.title], ['page', { kind: 'pipe', n: 2, w: 0.3, h: 6, existing: true }, 'EXISTING CONCRETE SERVICE ENTRANCE POST', 'PROPOSED 2 x %%c50mm G.I. PIPE ON POST, 3.0m, W/ WEATHERHEAD', 'RISER DETAIL – ENTRANCE POST CC-9404']);
-  assert.ok(e.post > 0 && e.sheets.includes('RISER DETAIL'), 'its square on the plan, its detail on its sheet'); assert.deepEqual(e.lbl.slice(0, 2), ['EX. ENTRANCE POST', 'CC-9404'], 'its words on the plan');
+  assert.deepEqual([x.show, x.post, x.texts.pole, x.texts.pipe, x.texts.title], ['plan', { kind: 'pipe', n: 2, w: 0.3, h: 6, existing: true }, 'EXISTING CONCRETE SERVICE ENTRANCE POST', 'PROPOSED 2 x %%c50mm G.I. PIPE ON POST, 3.0m, W/ WEATHERHEAD', 'RISER DETAIL – ENTRANCE POST CC-9404']);
+  assert.ok(e.post > 0 && !e.sheets.includes('RISER DETAIL') && x.plan && x.plan.w > 0, 'its square on the plan, its detail on the plan near it (nothing set)'); assert.deepEqual(e.lbl.slice(0, 2), ['EX. ENTRANCE POST', 'CC-9404'], 'its words on the plan');
   assert.deepEqual([e.pmi.coop, e.pmi.pole, e.pmi.post, e.pmi.rows], ['0', '3', null, []], 'not a pole: no RTA; an existing post: no row of its own');
   let T = await page.evaluate(() => window.__polecam.boqTable()), rows = T.rows.map((r) => r.cells.slice(0, 4));
   assert.deepEqual(rows.filter((r) => /post/i.test(r[0])), [['G.I. pipe on post', 'Ø50 mm, 3 m each', 'New', 2]], 'the BOQ: its new G.I. pipes (an existing post not counted)');

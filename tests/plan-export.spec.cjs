@@ -147,7 +147,7 @@ for (const size of ['phone', 'desk']) {
       assert.deepEqual(s.picks.filter(([, on]) => on).map(([n]) => n), ['For the client']);
       assert.deepEqual(s.get, ['Plan drawing', 'Material list (BOQ / BOM)']);
       assert.equal(s.go, 'Export 2 files (one ZIP)');
-      assert.ok(s.checks.includes('No company template on this phone'), JSON.stringify(s.checks));
+      assert.ok(s.checks.includes(`No company template on this ${size === 'phone' ? 'phone' : 'computer'}`), JSON.stringify(s.checks));
       // For the drafter: AutoCAD, Google Earth and the photos
       await tap(page, '#xPicks [data-xp="drafter"]'); await page.waitForTimeout(500); s = await st();
       assert.deepEqual(s.tiles.filter(([, on]) => on).map(([k]) => k), ['doDxf', 'doKmz', 'doPhotos']);
@@ -187,7 +187,7 @@ for (const size of ['phone', 'desk']) {
       await tap(page, '#xTiles2 [data-xt="doCsv"]'); await tap(page, '#xTiles2 [data-xt="doBackup"]'); await page.waitForTimeout(300);
       // a check's Fix: no template: Plan style on More settings › Plan file
       await tap(page, '#xTiles [data-xt="doDxf"]'); await page.waitForTimeout(500);
-      const fix = page.locator('#xChecks .xchk').filter({ hasText: 'No company template on this phone' }).locator('button');
+      const fix = page.locator('#xChecks .xchk').filter({ hasText: `No company template on this ${size === 'phone' ? 'phone' : 'computer'}` }).locator('button');
       assert.equal(await fix.textContent(), 'Get it ›');
       await fix.scrollIntoViewIfNeeded(); await fix.click(); await page.waitForTimeout(900);
       assert.deepEqual(await page.evaluate(() => ({ style: !document.getElementById('drwStyle').hidden, more: document.getElementById('plMore').open, file: document.getElementById('stFile').open })), { style: true, more: true, file: true });

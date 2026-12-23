@@ -6,8 +6,10 @@
    - the start check: an app.js that stops, or does not come, is said (the reason, Try again, Open anyway), never the empty placeholders;
    - signal bars but no data (requests never answered), or nothing answering: the offline map by itself where a map pack covers the place;
    - the website: one whole version at a time. A later version that came in part on a weak signal: nothing of it kept, the page and code still
-     one version, offline too; with a good signal: downloaded whole, waits, said, taken at the next start; a download of two releases mixed
-     (the site changing while it came): not kept.
+     one version, offline too; a download of two releases mixed (the site changing while it came): not kept; with a good signal: downloaded
+     whole, then ((beta 7.51, one reload) the owner, 11 Dec: "some resolved issue does not reflect on the corrected version unless i chnage a
+     browser tab … try to create an app fixes this in one reload only") taken by itself and the app loaded again with it, in the one reload,
+     when nothing is open; with something open it waits and is said, and is taken once that is closed.
    Run: node --test tests/offline.spec.cjs (or python3 tests/run_all.py --only offline). The map pack: tests/regression/fixtures/maps (made for
    tests); the project and names made up. */
 'use strict';
@@ -23,8 +25,8 @@ const { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..');
 const PACK = path.join(__dirname, 'regression', 'fixtures', 'maps', 'davao_watusi_test.pmtiles'), LL = [7.1030, 125.6170];
 const SW0 = fs.readFileSync(path.join(root, 'sw.js'), 'utf8'), APP0 = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
-const VER = /const APP_VER = '([\d.]+)'/.exec(APP0)[1], NEXT = VER.replace(/\d+$/, (d) => String(+d + 50)); // (a made-up later version)
-/** The site as served: the repository; or (next) a later version (sw.js and app.js with its number); fail: paths whose connection drops; old: app.js of now under next's sw.js. */
+const VER = /const APP_VER = '([\d.]+)'/.exec(APP0)[1], NEXT = VER.replace(/\d+$/, (d) => String(+d + 50)), NEXT2 = VER.replace(/\d+$/, (d) => String(+d + 60)); // (made-up later versions)
+/** The site as served: the repository; or (next: true, or its number) a later version (sw.js and app.js with its number); fail: paths whose connection drops; old: app.js of now under next's sw.js. */
 const site = { next: false, fail: new Set(), oldApp: false };
 let server, browser, base, TMP;
 before(async () => {
@@ -37,8 +39,9 @@ before(async () => {
       if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
       const types = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.wasm': 'application/wasm' };
       let body = await fsp.readFile(file);
-      if (site.next && rel === '/sw.js') body = SW0.replace(`polecam-v${VER}`, `polecam-v${NEXT}`);
-      if (site.next && rel === '/app.js' && !site.oldApp) body = APP0.replace(`const APP_VER = '${VER}'`, `const APP_VER = '${NEXT}'`);
+      const nx = site.next === true ? NEXT : site.next;
+      if (nx && rel === '/sw.js') body = SW0.replace(`polecam-v${VER}`, `polecam-v${nx}`);
+      if (nx && rel === '/app.js' && !site.oldApp) body = APP0.replace(`const APP_VER = '${VER}'`, `const APP_VER = '${nx}'`);
       res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', Vary: 'Accept-Encoding' }); res.end(body);
     } catch { res.writeHead(404).end(); }
   });
@@ -70,7 +73,7 @@ async function ready(page, ms) {
 const st = (page) => page.evaluate(async () => { const S = window.__polecam && window.__polecam.S, tp = document.querySelector('#map .leaflet-tile-pane'), reg = navigator.serviceWorker ? await navigator.serviceWorker.getRegistration() : null;
   return { brand: (document.getElementById('brandVer') || {}).textContent || '', up: !!window.__gesaaUp, fail: !!document.getElementById('startFail'), base: S && S.base, tiles: tp ? tp.querySelectorAll('.leaflet-tile-loaded').length : -1, toasts: (window.__toasts || []).slice(-4),
     ctl: !!(navigator.serviceWorker && navigator.serviceWorker.controller), waiting: !!(reg && reg.waiting), installing: !!(reg && reg.installing), caches: self.caches ? await caches.keys() : [] }; });
-async function until(page, ok, ms, what) { let s = null; for (let i = 0; i < (ms || 60000) / 500; i++) { s = await st(page); if (ok(s)) return s; await page.waitForTimeout(500); } throw new Error(`${what || 'not reached'}: ${JSON.stringify(s)}`); }
+async function until(page, ok, ms, what) { let s = null; for (let i = 0; i < (ms || 60000) / 500; i++) { try { s = await st(page); } catch (e) { s = { nav: String(e.message).slice(0, 80) }; /* (the app loading again by itself) */ } if (!s.nav && ok(s)) return s; await page.waitForTimeout(500); } throw new Error(`${what || 'not reached'}: ${JSON.stringify(s)}`); }
 const cacheVer = (page) => page.evaluate(async () => { const o = {}; for (const k of await caches.keys()) { const r = await (await caches.open(k)).match('app.js'); o[k] = r ? (/const APP_VER = '([\d.]+)'/.exec(await r.text()) || [])[1] : null; } return o; });
 async function addPack(page) {
   await page.evaluate(() => document.getElementById('offlineBtn').click()); await page.waitForTimeout(800);
@@ -110,7 +113,7 @@ test('signal bars but no data (requests never answered), or nothing answering: t
   }
 });
 
-test('the website version: one whole version at a time (a later one that came in part is not kept, nor one of two releases mixed; a whole one waits, is said, and is taken at the next start), offline too', async () => {
+test('the website version: one whole version at a time (a later one that came in part is not kept, nor one of two releases mixed; a whole one is taken by itself in the one reload when nothing is open; with something open it waits, is said, and is taken once that is closed), offline too', async () => {
   site.next = false; site.fail = new Set(); site.oldApp = false;
   const { ctx, page, errors } = await phone('web', true);
   try {
@@ -123,14 +126,21 @@ test('the website version: one whole version at a time (a later one that came in
     // two releases mixed (app.js of now under the later sw.js): not kept
     site.fail = new Set(); site.oldApp = true; await page.reload(); await ready(page); await page.waitForTimeout(6000); s = await st(page);
     assert.ok(!s.waiting && !s.installing && s.brand === `v${VER}`, `a mixed download not kept ${JSON.stringify(s)}`);
-    // a good signal: downloaded whole, waits (not under the open page), said
-    site.oldApp = false; await page.reload(); await ready(page);
+    // a good signal, a screen open (Settings): downloaded whole, waits (not under the open page), said
+    site.oldApp = false; await page.reload(); await ready(page); await page.evaluate(() => document.getElementById('settingsBtn').click());
     s = await until(page, (x) => x.waiting, 90000, 'the later version waiting'); assert.equal(s.brand, `v${VER}`, 'the open page stays as it is');
-    s = await until(page, (x) => x.toasts.some((t) => /A new version of G-eSAA is ready/.test(t)), 10000, 'said');
-    // the next start: taken at once, one copy kept; offline: the later version
-    await page.reload(); await page.waitForTimeout(2500); await ready(page);
-    s = await until(page, (x) => x.brand === `v${NEXT}` && !x.waiting && x.caches.length === 1, 30000, 'taken at the next start');
-    await ctx.setOffline(true); await page.reload(); await ready(page); s = await st(page); assert.ok(s.up && s.brand === `v${NEXT}`, `offline: the later version ${JSON.stringify(s)}`);
+    s = await until(page, (x) => x.toasts.some((t) => /A new version of G-eSAA is ready: it loads by itself once nothing is open/.test(t)), 10000, 'said');
+    await page.waitForTimeout(5000); s = await st(page); assert.ok(s.waiting && s.brand === `v${VER}`, `not taken under the open screen ${JSON.stringify(s)}`);
+    // (beta 7.51, one reload) that screen closed: taken by itself, the app loaded again with it (no reload asked), one copy kept, said
+    await page.evaluate(() => history.back());
+    s = await until(page, (x) => x.brand === `v${NEXT}` && x.up && !x.waiting && x.caches.length === 1, 40000, 'taken by itself once nothing is open');
+    s = await until(page, (x) => x.toasts.some((t) => /G-eSAA updated: this is v/.test(t)), 10000, 'the update said');
+    // (beta 7.51, one reload) the next release, nothing open: one reload, and the app comes up with it by itself
+    await page.waitForTimeout(61000); // (a version is taken by itself once a minute at most: no loop of reloads)
+    site.next = NEXT2; await page.reload(); await ready(page);
+    s = await until(page, (x) => x.brand === `v${NEXT2}` && x.up && !x.waiting && x.caches.length === 1, 120000, 'the next version in one reload');
+    assert.deepEqual(Object.values(await cacheVer(page)), [NEXT2], 'one whole copy, of that version');
+    await ctx.setOffline(true); await page.reload(); await ready(page); s = await st(page); assert.ok(s.up && s.brand === `v${NEXT2}`, `offline: the later version ${JSON.stringify(s)}`);
     assert.deepEqual(errors, []);
   } finally { site.next = false; site.fail = new Set(); site.oldApp = false; await ctx.close(); }
 });

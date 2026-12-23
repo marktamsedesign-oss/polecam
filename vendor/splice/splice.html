@@ -71,11 +71,16 @@
 </defs></svg>
 <div class="app">
   <header class="hdr">
-    <button class="hbtn done" type="button" id="doneBtn" aria-label="Done: back to the Drawing" title="Done: back to the Drawing (your work is kept)"><svg class="i" viewBox="0 0 20 20"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></svg><span class="lbl">Done</span></button>
+    <button class="hbtn done" type="button" id="doneBtn" aria-label="Back" title="Back (your work is kept)"><span class="chv" aria-hidden="true">‹</span> <span class="lbl">Back</span></button>
     <div class="ttl"><small>Splicing details · Access / core</small><b id="projName">Project</b></div>
+    <div class="ptabs" id="planTabs" role="tablist" aria-label="This task: its plan, CEF plan and splicing" hidden></div>
     <span class="stbadge" id="stageBadge" data-stage="plan">AS-PLAN</span>
   </header>
   <div class="vonly" id="viewOnly" hidden role="note"></div>
+  <div class="vonly" id="cefDown" hidden role="alert"></div>
+  <div class="vonly" id="cefNote" hidden role="note"></div>
+  <div class="vonly" id="cefSwap" hidden role="note"><span id="cefSwapT"></span> <button type="button" class="btn sm" id="cefSwapOk">Checked</button></div>
+  <div class="vonly asb" id="asbPlan" hidden role="note"></div>
   <div class="body">
     <main class="stagewrap">
       <div class="drwrow" id="drwRow" role="toolbar" aria-label="The splicing drawing's tools">
@@ -86,12 +91,14 @@
         <button class="rb" type="button" id="redoBtn" title="Redo (Ctrl+Y)" disabled><svg class="i"><use href="#ce-redo"/></svg>Redo</button>
         <span class="rsep"></span>
         <div class="vseg v2" role="group" aria-label="Which drawing"><button type="button" data-view="sld" aria-pressed="true" title="The single line diagram"><svg class="i"><use href="#ce-splice"/></svg>Single line</button><button type="button" data-view="det" aria-pressed="false" title="The detailed splicing: every fiber, splice and port"><svg class="i"><use href="#ce-list"/></svg>Detailed</button></div>
-        <button class="rb" type="button" id="arrBtn" hidden title="Arrange: the app lays the detailed drawing out again: straight fiber lines, elements and words in line, nothing over anything. What things say and their colours stay; one Undo puts it all back"><svg class="i"><use href="#ce-arrange"/></svg>Arrange</button>
+        <button class="rb" type="button" id="arrBtn" hidden title="Arrange: the app lays this drawing out again: straight fiber lines, elements and words in line, nothing over anything. What things say and their colours stay; one Undo puts it all back"><svg class="i"><use href="#ce-arrange"/></svg>Arrange</button>
         <span class="rsep"></span>
         <button class="rb" type="button" id="sheetsBtn" title="The A3 sheets as they print"><svg class="i"><use href="#ce-sheets"/></svg>A3 sheets</button>
         <button class="rb" type="button" id="exportBtn" title="Export: PDF, DXF, both, or the FTP"><svg class="i"><use href="#ce-export"/></svg>Export</button>
         <button class="rb" type="button" id="panelBtn" title="Show or hide the splicing panel"><svg class="i"><use href="#ce-panel"/></svg>Splicing</button>
         <button class="rb" type="button" id="resetBtn" title="Start the splicing of this project again (asked first)"><svg class="i"><use href="#ce-reset"/></svg>Start again</button>
+        <!-- (beta 7.69, navigation 6) under 900 px: Redo, Arrange, A3 sheets and Start again are in here (main.js, bindRow), so the row fits a phone; on a computer it is not there and they are in the row -->
+        <span class="ibw morew" id="moreW" hidden><button class="rb" type="button" id="moreBtn" data-pop="1" data-menu="1" aria-haspopup="true" aria-expanded="false" aria-label="More tools" title="More tools: Redo, Arrange, A3 sheets, Start again"><svg class="i"><use href="#ce-more"/></svg>More</button><span class="poptx menu rowmore" id="moreMenu" data-w="230" hidden></span></span>
       </div>
       <div class="stage" id="stage">
         <svg id="sv" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -114,9 +121,11 @@
 <div class="ovl" id="ovl" hidden></div>
 <div class="toast" id="toast" hidden role="status"></div>
 <script src="../cmd/cmdline.js"></script>
+<script src="../cmd/txtedit.js"></script><!-- (stage 37, item 138) the Edit text dialog, shared with the CEF editor -->
 <script src="splice.js"></script>
 <script src="ask.js"></script>
 <script src="pipe.js"></script>
+<script src="../cableid/cableid.js"></script><!-- ((beta 7.72) the cable ID: its letter from the network type, its check) -->
 <script src="page/core.js"></script>
 <script src="page/stage.js"></script>
 <script src="page/toolbar.js"></script>

@@ -97,8 +97,8 @@ async def main():
         await ctx.route('https://drive.usercontent.google.com/**', drive)
         for u in ('https://tile.openstreetmap.org/**', 'https://basemaps.cartocdn.com/**', 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/**'): await ctx.route(u, tiles)
         await ctx.route('https://overpass-api.de/**', lambda r: r.fulfill(status=200, body=OVP, headers={'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json'}))
-        await pg.fill('#pfName', 'Mark Tamse'); await pg.fill('#pfMobile', '09171234567'); await pg.fill('#pfEmail', 'mark@example.com')
-        await pg.click('#pfCreateBox summary'); await pg.click('#pfCreate'); await W(pg, 400); await pg.fill('#admPin', '1234'); await pg.fill('#admPin2', '1234'); await pg.click('#admUnlock'); await W(pg, 600)
+        await pg.click('#pfCreateBox summary'); await pg.fill('#pfName', 'Mark Tamse'); await pg.fill('#pfMobile', '09171234567'); await pg.fill('#pfEmail', 'mark@example.com')  # (B1, join first: a new phone opens on step 1; the organisation's box opened first shows the details)
+        await pg.click('#pfCreate'); await W(pg, 400); await pg.fill('#admPin', '1234'); await pg.fill('#admPin2', '1234'); await pg.click('#admUnlock'); await W(pg, 600)
         await pg.fill('#admName', 'Globe OSP'); await sheet_companies(pg, ['GLOBE', 'FADI'], admins=['GLOBE'])
         await pg.fill('#admWriteKey', 'ADMIN-KEY-TEST')
         await pg.fill('#admDxfSeed', LINK1)
@@ -272,7 +272,7 @@ async def main():
               vim is not None and vim.size == (1800, 1800) and 'drawn from the OpenStreetMap roads' in r3 and sum(1 for r in R3 if r[0][1] == 'IMAGE' and (g(r, '8') or '').startswith('G-ESAA')) == 7, (n3, r3[:400]))
         check('As-Built: the title sheet says AS-BUILT PLAN', 'AS-BUILT PLAN' in t3, '')
         # ===== 4. the admin shares a newer template: it replaces the old one by itself
-        await pg.click('#settingsBtn'); await W(pg, 400); await pg.click('#teamManage'); await W(pg, 300)
+        await pg.click('#settingsBtn'); await W(pg, 400); await pg.click('#goAdmin'); await W(pg, 300)  # (beta 7.59) one way in: Admin settings (#teamManage hidden)
         if await pg.locator('#admPin').is_visible(): await pg.fill('#admPin', '1234'); await pg.click('#admUnlock'); await W(pg, 900)
         st['posted'].clear(); n4 = st['seedGets']
         await pg.fill('#admDxfSeed', LINK2); await pg.click('#admSave'); await after_save(pg); ok_save = True

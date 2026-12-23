@@ -206,7 +206,7 @@ test('the admin\'s round trip on the slots: Download (published, testing), edite
     const ed2 = dc.text.replace(/FIBER OPTIC CABLE AS-PLAN/g, 'FIBRE OPTIC CABLE AS-PLAN (EDITED)');
     await planTemplates(page);
     await page.setInputFiles('#admTplGeoBackFile', { name: 'client_d_edited.dxf', mimeType: 'application/dxf', buffer: Buffer.from(ed2) });
-    a = await answer(page, 'Replace'); assert.equal(a.title, 'Replace the testing as-plan / as-built template?'); assert.equal(a.text, 'client_d_edited.dxf replaces DEMO CLIENT D TELECOM.dxf (the testing template on this phone).');
+    a = await answer(page, 'Replace'); assert.equal(a.title, 'Replace the testing as-plan / as-built template?'); assert.equal(a.text, 'client_d_edited.dxf replaces DEMO CLIENT D TELECOM.dxf (the testing template on this computer).');
     await answer(page, 'OK');
     assert.equal(await page.evaluate(() => window.__polecam.tpl.testText('geo')), G.tidy(ed2).text, 'the testing template: the edited one');
     assert.ok((await page.evaluate(() => window.__polecam.tpl.test())).geo.look.kinds, 'its look read from it');

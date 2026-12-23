@@ -3,6 +3,7 @@
    used as it is. What differs from the demo: the sketch is kept in the project (not in the browser), photos come from the camera of the
    app, the logos come from the app, export goes through the app's save and share, and an accepted task is view-only. */
 const $ = s => document.querySelector(s);
+const DW = (() => { try { return (window.GESAA_DEV || window.parent.GESAA_DEV).kind; } catch (e) { return 'phone'; } })(); // (beta 7.68) phone, tablet or computer (index.html)
 const SVG = { top: $('#svgTop'), iso: $('#svgIso'), sheets: $('#svgSheets') }, panel = $('#panel');
 const VB = {}, needFit = { top: true, iso: true, sheets: true };
 /* ROOT is the whole plan. S is the sketch being worked on: the site itself, or the inside of one of its cabins (inId). focus: the cabinet whose rack is open. */
@@ -51,7 +52,7 @@ let dump = '', dl = null, dlReady = false, busy = false, msg = null, hist = [], 
    can only be looked at. VIEW: why it is view-only ('' when it can be changed). SNAP: the plan as it was opened, for a view-only plan. */
 const HOST = (() => { try { return window.parent !== window && window.parent.__cefHost ? window.parent.__cefHost : null; } catch (e) { return null; } })();
 let APP = { by: '', checkedBy: '', org: '', link: '', footer: '', ver: 'G-eSAA', lock: false, fix: null, viewOnly: '', gps: false, canLogo: false, guide: true }, VIEW = '', SNAP = '', LAST = '', READY = false;
-const VIEW_OK = ['sel', 'room-in', 'focus-in', 'back', 'go-route', 'go-tab', 'guide-off', 'export-zip', 'export-pdf', 'export-dxf', 'open-tab', 'lab-item', 'sign-edit', 'cab-go'];
+const VIEW_OK = ['sel', 'room-in', 'focus-in', 'back', 'go-route', 'go-tab', 'guide-off', 'export-zip', 'export-pdf', 'export-dxf', 'open-tab', 'lab-item', 'sign-edit', 'cab-go', 'to-splice'];
 const DEMO_LINE = 'G-eSAA CEF-PLAN DEMO - GENERIC FRAME, NOT THE OFFICIAL TEMPLATE';
 /* the sketch as the sheets take it: PREPARED BY is the person who exports, the company and the project line come from the app */
 /* beta 4.2 (22:24): the three names of the title block. APP.sign: { by, chk, apr }, typed in the editor and kept by the app on this phone, for every CEF plan
@@ -67,10 +68,10 @@ function signSave() { try { if (HOST && HOST.setSign) HOST.setSign(Object.assign
    needed including the Project name w/ initial value from the project details." The sheets print the CEF's own site details: its Project
    name (linkOf: the project's, APP.link, until one is typed in Site details, site.own.link), its site name and ID, and its Serial / reference
    (site.serial, typed in Site details: blank unless typed). The project's serial number is no longer given to the editor nor printed. */
-function appSketch(S0) { const X = Object.assign({}, S0), g = signOf(); X.site = Object.assign({}, S0.site, { by: g.by, chk: g.chk, apr: g.apr, org: APP.org || S0.site.org || '', link: linkOf(S0.site), serial: String(S0.site.serial == null ? '' : S0.site.serial).trim() }); return X; }
+function appSketch(S0) { const X = Object.assign({}, S0), g = signOf(); X.site = Object.assign({}, S0.site, { by: g.by, chk: g.chk, apr: g.apr, org: APP.org || S0.site.org || '', link: linkOf(S0.site), serial: String(S0.site.serial == null ? '' : S0.site.serial).trim(), ...(APP.planKind ? { planKind: APP.planKind } : {}) }); return X; }
 /* the sheets of the engine, with the app's own line under the frame instead of the demo's, and CHECKED BY filled in */
 function appSheets(X, opt, sd) {      /* (beta 7.15, CEF template) sd: the project's CEF template read (CefTpl.seed): the sheets laid out for its drawing area */
-  const sh = sd ? tplSheets(X, sd, opt) : buildSheets(X, opt), foot = String(APP.footer || APP.ver || 'G-eSAA').replace(/[^\x20-\x7E]/g, '-').slice(0, 220);
+  const sh = sd ? tplSheets(X, sd, opt) : buildSheets(X, opt), foot = footLine();
   for (const s of sh) {
     for (const p of s.prims) if (p.k === 'tx') { if (p.s === DEMO_LINE) p.s = foot; else if (p.s.indexOf('NOT IN THIS SET: THE VICINITY MAP') === 0) p.s = 'NOT IN THIS SET: THE VICINITY MAP.'; }
   }
@@ -90,7 +91,7 @@ async function picDims(X) {
 }
 async function dxfText(X, tp) {      /* (beta 7.15, CEF template) tp: the project's CEF template (tplNow): the DXF on it, unless the DXF of beta 4.2 is asked for (it has no layouts) */
   const d = dxfSet();
-  if (tp && !d.old) { const r = tplTry(() => tplDxf(X, tp, { details: d.det, photos: d.ph })); if (r) { const dims = await picDims(X), t = tplTry(() => CefTpl.write(r.sheets, r.sd, tp.T, { dims, fields: r.fields, logos: tplLogos() })); if (t) { TPLON.dxf = true; return t; } } }
+  if (tp && !d.old) { const r = tplTry(() => tplDxf(X, tp, { details: d.det, photos: d.ph })); if (r) { const dims = await picDims(X), t = tplTry(() => CefTpl.write(r.sheets, r.sd, tp.T, { dims, fields: r.fields, logos: tplLogos() })); if (t) { TPLON.dxf = true; tplLost(); return t; } } }
   return sheetsDXF(dxfSheets(X), d.old ? { old: true } : { dims: await picDims(X) }); }
 /* ---------- (beta 7.15, CEF template) the CEF plan on the project's CEF template ----------
    The owner: "dxf for asplan and cef must be based from a template dxf … By changing the template dxf, the app can now accomodate plan creation
@@ -102,10 +103,18 @@ async function dxfText(X, tp) {      /* (beta 7.15, CEF template) tp: the projec
    company CEF template ('company'), else the app's generic one ('generic', vendor/cef/cef-template-generic.dxf), with a note when the
    company's could not be had (tp.note). The app's own frame is left only for the DXF of the older kind (no layouts), an editor without the
    app, and a template that cannot be used. */
-let TPLX = '', TPLON = { dxf: false, pdf: false };      /* why the template could not be used; which files of this export are on it */
-const footLine = () => String(APP.footer || APP.ver || 'G-eSAA').replace(/[^\x20-\x7E]/g, '-').slice(0, 220);
+let TPLX = '', TPLON = { dxf: false, pdf: false }, TPLLOST = [];      /* why the template could not be used; which files of this export are on it; ((beta 7.57, CEF sheet texts, E3) the texts changed on the Sheets it has no place for) */
+const tplLost = () => { const L = (CefTpl.write.last && CefTpl.write.last.lost) || []; for (const w of L) if (!TPLLOST.includes(w)) TPLLOST.push(w); };
+/* (beta 7.57, part E, item E20) the pictures of this export's PDF that are not in it (a photo not on this phone, a picture or a logo that could not
+   be read or converted), by their file names: said in the note and in the README (they were left out without a word) */
+let PICMISS = [];
+const picMiss = L => { for (const w of L || []) { const n = String(w).replace(/^.*[\\/]/, '').slice(0, 80); if (n && !PICMISS.includes(n)) PICMISS.push(n); } };
+const picSaid = () => { const L = PICMISS; return L.length ? ' ' + (L.length === 1 ? 'A picture is' : L.length + ' pictures are') + ` not in the PDF (not on this ${DW}, or it could not be read): ` + L.slice(0, 4).join(', ') + (L.length > 4 ? ' and ' + (L.length - 4) + ' more' : '') + '.' : ''; };
+const picReadme = t => (PICMISS.length ? t + `\r\nPICTURES NOT IN THE PDF\r\n  Not on this ${DW}, or they could not be read: ` + PICMISS.join(', ') + '.\r\n' : t);
+async function ownPdf(sheets, X) { const b = await toPDF(sheets, allImg(), X); picMiss(toPDF.last && toPDF.last.missing); return b; }      /* the app's own frame */
+const footLine = () => String(APP.footer || APP.ver || 'G-eSAA').replace(/[\x00-\x1F\x7F]+/g, ' ').slice(0, 220);      /* ((beta 7.57, CEF characters) its letters kept: PEÑA was "PE-A"; the PDF and the DXF print them) */
 async function tplNow() {
-  TPLX = ''; TPLON = { dxf: false, pdf: false }; if (!HOST || !HOST.cefTpl) return null;
+  TPLX = ''; TPLON = { dxf: false, pdf: false }; TPLLOST = []; PICMISS = []; if (!HOST || !HOST.cefTpl) return null;
   let T = null, whose = 'The CEF template';
   try {
     const t = await HOST.cefTpl(APP.job || '');
@@ -136,11 +145,12 @@ function tplDxf(X, tp, opt) { const sd = tp.sd || CefTpl.seed(tp.text, tp.T, tp.
 async function tplPdf(X, tp) {
   if (!HOST || !HOST.cefPdf) return null; const r = tplTry(() => tplDxf(X, tp, {})); if (!r) return null;
   try {
-    const text = CefTpl.write(r.sheets, r.sd, tp.T, { dims: await picDims(X), fields: r.fields, logos: tplLogos() }), AI = allImg(), images = {};
+    const dims = await picDims(X), text = CefTpl.write(r.sheets, r.sd, tp.T, { dims, fields: r.fields, logos: tplLogos() }), AI = allImg(), images = {}, nod = []; tplLost();
+    for (const sh of r.sheets) if (!(sh.name === 'COVER' && r.sd.cover)) for (const im of sh.images) { const d = dims[im.file]; if (!(d && d[0] > 0 && d[1] > 0)) nod.push(im.file); }      /* ((beta 7.57, E20) a picture of no known size: the DXF has its frame and name only) */
     for (const sh of r.sheets) for (const im of sh.images) { const src = AI[im.id]; if (src) images[im.file.replace(/^.*\//, '')] = b64bytes(src); }
     for (const k in LOGO) if (LOGO[k] && LOGO[k].src) images[k + '_logo.png'] = b64bytes(LOGO[k].src);      /* (beta 7.15, CEF template kit) the logos in the template's logo boxes */
     const pdf = await HOST.cefPdf(text, { images, title: 'CEF plan ' + (X.site.name || '') + (X.site.id ? ' ' + X.site.id : '') });
-    if (!pdf || !pdf.length) return null; TPLON.pdf = true; return { pdf: new Uint8Array(pdf), sheets: r.sheets };      /* (the app's bytes copied into this page's own) */
+    if (!pdf || !pdf.length) return null; TPLON.pdf = true; picMiss(nod); picMiss(pdf.report && pdf.report.missing); return { pdf: new Uint8Array(pdf), sheets: r.sheets };      /* ((beta 7.57, E20) and the printer's report: the pictures it had not) */      /* (the app's bytes copied into this page's own) */
   } catch (e) { TPLX = String((e && e.message) || e).slice(0, 160); return null; }
 }
 /* (beta 7.15, CEF template kit) the app's logos (as the ZIP has them, logos/…) for the template's logo boxes (CEF-LOGO-CLIENT, CEF-LOGO-VENDOR) */
@@ -154,7 +164,8 @@ function tplSaid(tp, kind) {
   const want = kind === 'pdf' ? ['pdf'] : kind === 'dxf' ? ['dxf'] : ['dxf', 'pdf'], old = dxfSet().old, bad = want.filter(k => !TPLON[k] && !(k === 'dxf' && old)), nm = tp.name ? ' ' + tp.name : '';
   const note = tp.note ? ' ' + tp.note : '', olds = old && want.includes('dxf') ? ' The DXF of the older kind has no layouts: it is on the app\'s own frame.' : '';
   if (bad.length) return ' The ' + bad.map(k => k.toUpperCase()).join(' and ') + ' could not be made on ' + tplWhose(tp, true) + (TPLX ? ' (' + TPLX + ')' : '') + ': on the app\'s own frame.' + note;
-  return (tp.kind === 'client' ? ' On the client\'s template' + nm + '.' : tp.kind === 'company' ? ' On the company CEF template' + nm + '.' : '') + olds + note;      /* ((templates, company CEF template) the generic one: nothing to say) */
+  const L = TPLLOST, lost = L.length ? ' ' + (L.length === 1 ? 'A text' : L.length + ' texts') + ' you changed on the Sheets ' + (L.length === 1 ? 'has' : 'have') + ' no place on this template, so ' + (L.length === 1 ? 'it is' : 'they are') + ' as the template writes ' + (L.length === 1 ? 'it' : 'them') + ': ' + L.slice(0, 4).join(', ') + (L.length > 4 ? ' and ' + (L.length - 4) + ' more' : '') + '.' : '';      /* ((beta 7.57, CEF sheet texts, E3) never left out silently) */
+  return (tp.kind === 'client' ? ' On the client\'s template' + nm + '.' : tp.kind === 'company' ? ' On the company CEF template' + nm + '.' : '') + olds + note + lost;      /* ((templates, company CEF template) the generic one: nothing to say) */
 }
 function dxfBox() {
   const d = dxfSet(), sw = (k, on, t, s) => '<label class="swr"><input type="checkbox" data-k="dxf.' + k + '"' + (on ? ' checked' : '') + '><span><b>' + t + '</b><small>' + s + '</small></span></label>';
@@ -172,7 +183,7 @@ function dxfSaid(t) {
 }
 function appReadme(t) {
   t = dxfSaid(t);
-  { const ng = (ROOT.photos || []).filter(p => p.from === 'gallery').length; if (ng) t = t.replace('LIMITS OF THIS DEMO', 'PHOTOS FROM THE GALLERY\r\n  ' + ng + ' of the ' + ROOT.photos.length + ' photo' + (ROOT.photos.length === 1 ? ' was' : 's were') + ' added from the gallery of the phone, not taken with the camera of the app (no GPS or live check).\r\n\r\nLIMITS OF THIS DEMO'); }
+  { const ng = (ROOT.photos || []).filter(p => p.from === 'gallery').length; if (ng) t = t.replace('LIMITS OF THIS DEMO', 'PHOTOS FROM THE GALLERY\r\n  ' + ng + ' of the ' + ROOT.photos.length + ' photo' + (ROOT.photos.length === 1 ? ' was' : 's were') + ` added from the gallery of the ${DW}, not taken with the camera of the app (no GPS or live check).\r\n\r\nLIMITS OF THIS DEMO`); }
   const e = HOST && HOST.exporter ? HOST.exporter() : {}, who = ['Exported by: ' + (e.name || ''), 'Mobile: ' + (e.mobile || ''), 'Email: ' + (e.email || ''), 'Company: ' + (e.company || ''), 'App: ' + (APP.ver || 'G-eSAA')].join('\r\n');
   return t.replace('CEF PLAN - EXPORT FROM THE G-eSAA CEF-PLAN DEMO', 'CEF PLAN - EXPORT FROM G-eSAA\r\n' + who).replace('Open it again in the demo from the Export tab.', 'Open it again in G-eSAA: CEF plan, Check and export, Open a saved sketch.')
     .replace('LIMITS OF THIS DEMO', (Object.keys(LOGO).length ? 'logos/  ' + Object.keys(LOGO).map(k => k + '_logo.png').join(', ') + ': the pictures of the logo boxes of the sheets.\r\n' : '') + 'exported_by.txt\r\n  Who exported these files.\r\n\r\nLIMITS').replace('  The sheet frame is generic. It is not the official CEF template.\r\n', '');
@@ -189,7 +200,10 @@ function applyFixed() { applyProj(); const f = APP.fix; if (!f || !ROOT) return;
   if (APP.lock) for (const k of ['name', 'id']) if (own[k] && String(ROOT.site[k] == null ? '' : ROOT.site[k]) === String(f[k] == null ? '' : f[k])) delete own[k];      /* (stage 11, small) the project's again (e.g. it was renamed to it): it follows the project from now on */
   if (own.link && String(ROOT.site.link == null ? '' : ROOT.site.link) === String(APP.link == null ? '' : APP.link)) delete own.link;      /* (beta 7.21, CEF site details) the project name too, under a site pin or not */
   if (ROOT.site.own && !Object.keys(own).length) delete ROOT.site.own;
-  for (const k of ['name', 'id', 'lat', 'lon']) if (f[k] != null && f[k] !== '' && (APP.lock || ROOT.site[k] == null || ROOT.site[k] === '') && !(APP.lock && own[k])) ROOT.site[k] = f[k]; if (APP.lock) ROOT.site.anchor = 'tower'; }
+  for (const k of ['name', 'id', 'lat', 'lon']) if (f[k] != null && f[k] !== '' && (APP.lock || ROOT.site[k] == null || ROOT.site[k] === '') && !(APP.lock && own[k])) ROOT.site[k] = f[k]; if (APP.lock) ROOT.site.anchor = 'tower';
+  /* (stage 36, item 129) a site pin with a SITE NAME / ID of its own (f.rec) and no ID there: the project's PLA ID the plan had taken as its site ID (not typed
+     here) is let go, as the project's site name was (f.prj: the project's) */
+  if (APP.lock && f.prj) for (const k of ['name', 'id']) if (!own[k] && (f[k] == null || f[k] === '') && f.prj[k] && String(ROOT.site[k] == null ? '' : ROOT.site[k]) === String(f.prj[k])) ROOT.site[k] = ''; }
 /* (stage 11, small) the owner: "the CEF plan shows the site details (name and ID) for the CEF project details.. CEF details can be the same as the
    project but can also be different so allow user to edit this details and adjust the drawing details export to pdf or plan. Soon this CEF will be
    the homing details required for the splicing details." The CEF plan's own site name and ID are site.name and site.id, as always: every sheet, the
@@ -242,13 +256,16 @@ function norm(o) {
   while (R.ug.legs.length < Math.max(0, R.ug.pts.length - 1)) R.ug.legs.push({ type: 'auto' }); R.ug.legs.length = Math.max(0, R.ug.pts.length - 1);
   { const seen = {}, M = (Array.isArray(o.more) ? o.more : []).filter(q => q && typeof q === 'object').map((q, i) => {      /* (14 Nov) the other cables of the plan */
       const a = q.ae || {}, u = q.ug || {}, pt = p => p && isFinite(+p.x) && isFinite(+p.y); let id = typeof q.id === 'string' && /^[A-Za-z0-9_-]{1,12}$/.test(q.id) ? q.id : 'c' + (i + 2); while (seen[id]) id += 'x'; seen[id] = 1;
-      const r2 = { id, ae: { pts: (Array.isArray(a.pts) ? a.pts : []).filter(pt).map(p => ({ x: +p.x, y: +p.y, loop: num(p.loop, 0) })), cable: typeof a.cable === 'string' && a.cable ? a.cable : b.route.ae.cable }, ug: { pts: (Array.isArray(u.pts) ? u.pts : []).filter(pt).map(p => ({ x: +p.x, y: +p.y })), legs: (Array.isArray(u.legs) ? u.legs : []).map(l => ({ type: l && typeof l.type === 'string' ? l.type : 'auto' })), cable: typeof u.cable === 'string' && u.cable ? u.cable : b.route.ug.cable }, note: typeof q.note === 'string' ? q.note : '' };
+      const pid = p => (typeof p.id === 'string' && p.id ? { id: p.id } : {});      /* ((beta 7.57, E6) a point keeps its id) */
+      const r2 = { id, ae: { pts: (Array.isArray(a.pts) ? a.pts : []).filter(pt).map(p => Object.assign({ x: +p.x, y: +p.y, loop: num(p.loop, 0) }, pid(p))), cable: typeof a.cable === 'string' && a.cable ? a.cable : b.route.ae.cable }, ug: { pts: (Array.isArray(u.pts) ? u.pts : []).filter(pt).map(p => Object.assign({ x: +p.x, y: +p.y }, pid(p))), legs: (Array.isArray(u.legs) ? u.legs : []).map(l => ({ type: l && typeof l.type === 'string' ? l.type : 'auto' })), cable: typeof u.cable === 'string' && u.cable ? u.cable : b.route.ug.cable }, note: typeof q.note === 'string' ? q.note : '' };
       while (r2.ug.legs.length < Math.max(0, r2.ug.pts.length - 1)) r2.ug.legs.push({ type: 'auto' }); r2.ug.legs.length = Math.max(0, r2.ug.pts.length - 1); return r2; });
     if (M.length) o.more = M; else delete o.more; }
   if (Array.isArray(o.ladders) && !Array.isArray(o.runs)) o.runs = o.ladders.map(l => Object.assign({ kind: 'ladder', name: '' }, l));   /* sketches saved by the first demo */
   delete o.ladders;
   for (const k of ['gates', 'els', 'runs', 'photos']) if (!Array.isArray(o[k])) o[k] = [];
   if (!o.lab || typeof o.lab !== 'object' || Array.isArray(o.lab)) o.lab = {};
+  if (o.labF !== undefined && (!o.labF || typeof o.labF !== 'object' || Array.isArray(o.labF))) delete o.labF;      /* (stage 37, item 138) the format of every name of a kind */
+  if (o.cloIds !== undefined) { const c = o.cloIds && typeof o.cloIds === 'object' && !Array.isArray(o.cloIds) ? o.cloIds : {}, k = {}; for (const id in c) if (typeof c[id] === 'string' && c[id].trim()) k[id] = c[id].trim().toUpperCase().slice(0, 40); if (Object.keys(k).length) o.cloIds = k; else delete o.cloIds; }      /* (beta 7.62, L4) the IDs of the closures the CEF adds on its own, by riser pole */
   o.els = o.els.filter(e => e && TYPES[e.t]); o.runs = o.runs.filter(l => l && RUNS[l.kind] && Array.isArray(l.pts) && l.pts.length > 1);
   /* depths: the earlier demos used stand-in values (0.6 m and 1.0 m). The usual depth is now 1.5 m; a depth that was typed in is kept. */
   for (const e of o.els) if (e.t === 'sbox' || e.t === 'hh') { if (e.t === 'sbox' && e.dp == null && num(e.h, 0) > 0.2) e.h = 0.1; if (e.dp == null || (old && Math.abs(num(e.dp, 0) - (e.t === 'hh' ? 1 : 0.6)) < 1e-6)) e.dp = UGD; }
@@ -272,6 +289,7 @@ function norm(o) {
   seatItems(o);
   if (o.site.below !== 'flat') delete o.site.below; if (o.site.clo !== 'none' && o.site.clo !== 'yes') delete o.site.clo;
   o.site.L = clamp(num(o.site.L, 20), 2, 500); o.site.W = clamp(num(o.site.W, 16), 2, 500); for (const l of o.runs) if (isWallLad(l)) wallFit(o, l);      /* beta 7.2 / 2.45.3: a ladder on the wall, flat on it (one of beta 7.0 comes from where its brackets held it) */
+  ptIds(o); try { labMigrate(o); } catch (e) { }      /* (beta 7.57, E6) every point of a cable its id; the names kept by a point's place before, by its id (once) */
   o.v = 4; o.iso = (o.iso | 0) & 3; o.sample = !!o.sample; return o;
 }
 /* Logos: the vendor's own and the client's. They come from the app: the vendor's is the company logo (set once, shared with the company),
@@ -292,7 +310,7 @@ function setLogos(Lg) {
 
 let saveT = 0;
 function save() { if (VIEW || !HOST || !ROOT || !READY) return; clearTimeout(saveT); saveT = setTimeout(saveNow, 400); }
-function saveNow() { clearTimeout(saveT); saveT = 0; if (VIEW || !HOST || !ROOT || !READY) return; const s = JSON.stringify(ROOT); if (s === LAST) return; try { if (HOST.save(s) !== false) LAST = s; saveNote = ''; } catch (e) { saveNote = 'none'; } }
+function saveNow() { clearTimeout(saveT); saveT = 0; if (VIEW || !HOST || !ROOT || !READY) return; const s = JSON.stringify(ROOT); if (s === LAST) return; try { if (HOST.save(s) !== false) { LAST = s; navRead(); } saveNote = ''; } catch (e) { saveNote = 'none'; } }
 function push(k) { const now = Date.now(); if (k && k === lastPush.k && now - lastPush.t < 1500) { lastPush.t = now; return; } hist.push(JSON.stringify(ROOT)); fut = []; if (hist.length > 80) hist.shift(); lastPush = { k: k || '', t: now }; }
 /* a whole new plan: the editor goes back to the site */
 function setRoot(o) { ROOT = o; S = o; inId = null; sheetCk = null; joinSeen = null; pen = false; penStart = null; penN = 0; if (focus) { focus = null; view = backView || 'top'; } needFit.top = needFit.iso = needFit.sheets = true; }
@@ -448,7 +466,7 @@ function drawChrome() {
   const g = routeGeom(S), cab = cabinNow(), room = !!S.room, odc = focus ? elById(focus) : null;
   $('#who').textContent = [ROOT.site.name, ROOT.site.id].filter(Boolean).join(' · ') + (cab ? '  ›  inside ' + elLabel(ROOT, cab) : odc ? '  ›  ' + elLabel(S, odc) : '');
   $('#bUndo').disabled = !hist.length; $('#views').dataset.v = view; $('#bTurn').hidden = view === 'top';
-  $('#bBack').hidden = !(cab || odc); $('#bDone').hidden = !!(cab || odc); drawGuide();
+  $('#bBack').hidden = !(cab || odc); $('#bDone').hidden = !!(cab || odc); navShow(); drawGuide();
   $('#segView').hidden = !!focus; $('#tabs').hidden = true; { const dk = document.querySelector('.desk'); if (dk) dk.classList.toggle('slim', !focus && tab === 'home' && !(sel && (sel.k === 'lab' || sel.k === 'stx'))); }      /* (19:25) no tabs; with only the short menu the drawing takes the room */
   for (const b of document.querySelectorAll('#segView button')) { b.setAttribute('aria-selected', b.dataset.v === view); if (b.dataset.v === 'sheets') b.hidden = room; }
   for (const b of document.querySelectorAll('#tabs button')) { const t = b.dataset.tab; b.setAttribute('aria-selected', t === tab); b.hidden = room && (t === 'photos' || t === 'table' || t === 'export'); if (t === 'site') b.textContent = room ? 'Cabin' : 'Site'; if (t === 'route') b.textContent = room ? 'Cable' : 'Route'; }
@@ -516,10 +534,10 @@ function gateBox(i, q) { const hz = q.side === 'S' || q.side === 'N', door = num
 /* (beta 7.40, CEF site label) Site details' Site label: the lines of the label over the tower (the isometric and the top view), each on or off and in its order
    (the arrows), its size (A− A+, as one name's), and a text the user typed for it kept, with the way back to the project's details. A line with no value is left out. */
 function tlBox() {
-  const on = tlKeys(S), all = on.concat(TL_DEF.filter(k => !on.includes(k))), rec = (S.lab || {}).tid || {}, vis = nameOn(S, 'tid') && !rec.off, seen = {};
+  const on = tlKeys(S), all = on.concat(TL_DEF.filter(k => !on.includes(k))), rec = (S.lab || {}).tid || {}, vis = nameOn(S, 'tid') && !rec.off, seen = {}, mine = siteNamed(S) || !!(APP.lock && APP.fix && APP.fix.rec);      /* ((stage 36, item 129) mine: a site named by its own: the project's PLA ID and serial number are the project's site's) */
   let h = '<div class="lsz"><span>Site label</span><span class="og big"><button type="button" data-a="tl-eye" aria-pressed="' + vis + '" aria-label="' + (vis ? 'Hide the site label' : 'Show the site label') + '" title="' + (vis ? 'On the drawings. Tap to hide it.' : 'Hidden. Tap to show it.') + '">' + ico(vis ? 'eye' : 'eyeoff') + '</button></span>' + labKGroup('tid') + '</div><div class="tls">';
   for (const k of all) { const i = on.indexOf(k), v = tlVal(S, k), nm = TL.find(q => q[0] === k)[1], dup = i >= 0 && v && seen[v]; if (i >= 0 && v && !dup) seen[v] = nm;
-    h += '<div class="tlr"><button type="button" class="eye" id="f_site_tl_' + k + '" data-a="tl" data-k="' + k + '" aria-pressed="' + (i >= 0) + '">' + ico(i >= 0 ? 'eye' : 'eyeoff') + esc(nm) + '</button><span class="tlv">' + (!v ? '<i>none</i>' : dup ? '<i>= ' + esc(dup) + '</i>' : esc(v)) + '</span>'
+    h += '<div class="tlr"><button type="button" class="eye" id="f_site_tl_' + k + '" data-a="tl" data-k="' + k + '" aria-pressed="' + (i >= 0) + '">' + ico(i >= 0 ? 'eye' : 'eyeoff') + esc(nm) + '</button><span class="tlv">' + (!v ? (mine && (k === 'pla' || k === 'ser') ? '<i title="This site has a name or ID of its own: the project\'s PLA ID and serial number are the project\'s own site\'s.">not this site\'s</i>' : '<i>none</i>') : dup ? '<i>= ' + esc(dup) + '</i>' : esc(v)) + '</span>'
       + (i >= 0 ? '<button type="button" class="lib" data-a="tl-mv" data-k="' + k + '" data-d="-1" aria-label="' + esc(nm) + ': one line up" title="One line up"' + (i ? '' : ' disabled') + '>&uarr;</button><button type="button" class="lib" data-a="tl-mv" data-k="' + k + '" data-d="1" aria-label="' + esc(nm) + ': one line down" title="One line down"' + (i < on.length - 1 ? '' : ' disabled') + '>&darr;</button>' : '') + '</div>'; }
   h += '</div>'; if (rec.t) h += '<div class="btns"><span class="sitesame">Your text: ' + esc(String(rec.t).toUpperCase()) + '</span><button class="b s" data-a="tl-proj">Use project details</button></div>';
   return h;
@@ -535,13 +553,13 @@ function tabSite() {
   h += '<h3>Site</h3>' + (S.room ? '' : '<div class="one">' + F('Project name', 'site.link', S === ROOT ? linkOf(s) : s.link, TXT + ' placeholder="for example MW TO FOC PROJECT"') + '</div>');
   h += '<div class="row">' + F('Site name', 'site.name', s.name, TXT) + F('Site ID', 'site.id', s.id, TXT) + '</div>';      /* (stage 11, small) the plan's own: editable under a site pin too */
   { const df = S === ROOT && !VIEW ? siteDiff() : [], t = v => String(v == null ? '' : v).trim(), LB = { link: 'Project name', name: 'Site name', id: 'Site ID' };
-    if (df.length) h += '<div class="btns"><button class="b s" data-a="site-same">Same as the project</button><span class="sitesame">From the project: ' + esc(df.map(k => LB[k] + ' ' + (t(k === 'link' ? APP.link : APP.fix[k]) || '(none)')).join(' · ')) + '</span></div>'; }      /* (not a hint, so it is not folded away) */
+    if (df.length) h += '<div class="btns"><button class="b s" data-a="site-same">Same as the project</button><span class="sitesame">From the project' + (APP.fix.rec && df.some(k => k !== 'link') ? ' (the site\'s record)' : '') + ': ' + esc(df.map(k => LB[k] + ' ' + (t(k === 'link' ? APP.link : APP.fix[k]) || '(none)')).join(' · ')) + '</span></div>'; }      /* (not a hint, so it is not folded away) */
   if (!S.room) h += '<div class="one">' + F('Serial / reference', 'site.serial', s.serial, TXT + ' placeholder="optional"') + '</div>';      /* (the plan's alone: Same as the project leaves it) */
-  if (!S.room) h += '<p class="hint">' + (APP.lock ? 'The project name, site name and ID are the project\'s to start with: change them here for this CEF plan only. ' : APP.link ? 'The project name is the project\'s to start with: change it here for this CEF plan only. ' : '') + 'These go on the cover and in the title block of every sheet; the serial / reference only when you type one.</p>';
+  if (!S.room) h += '<p class="hint">' + (APP.lock && APP.fix && APP.fix.rec ? 'The project name is the project\'s, the site name and ID the site\'s own (its record\'s SITE NAME / ID) to start with: change them here for this CEF plan only. ' : APP.lock ? 'The project name, site name and ID are the project\'s to start with: change them here for this CEF plan only. ' : APP.link ? 'The project name is the project\'s to start with: change it here for this CEF plan only. ' : '') + 'These go on the cover and in the title block of every sheet; the serial / reference only when you type one.</p>';
   if (!S.room) h += tlBox();      /* (beta 7.40, CEF site label) */
   h += '<div class="row">' + F('Latitude (decimal °)', 'site.lat', s.lat, LK('type="number" step="any" inputmode="decimal" placeholder="6.198889"', 'lat')) + F('Longitude (decimal °)', 'site.lon', s.lon, LK('type="number" step="any" inputmode="decimal" placeholder="125.182306"', 'lon')) + '</div>';
   if (APP.lock) h += '<p class="hint">The coordinates come from the site pin of the project. To change them, change the pin.</p>';
-  else if (APP.gps && !S.room && !VIEW) h += '<div class="btns"><button class="b s" data-a="gps">Use this phone\'s GPS position</button></div>';
+  else if (APP.gps && !S.room && !VIEW) h += `<div class="btns"><button class="b s" data-a="gps">Use this ${DW}\'s GPS position</button></div>`;
   h += '<div class="row">' + Sel('Coordinates taken at', 'site.anchor', s.anchor, [['tower', 'Tower centre'], ['sw', 'Bottom-left corner']].concat(s.anchor === 'pt' ? [['pt', 'Site pin, set on the map (' + f1(num(s.ax, 0)) + ', ' + f1(num(s.ay, 0)) + ' m)']] : [])) + F('Top side faces (° from true north)', 'site.bearing', s.bearing, 'type="number" step="1" min="0" max="360" inputmode="decimal"') + '</div>';
   if (HOST && HOST.mapPicture && !S.room && !VIEW) h += '<div class="btns"><button class="b s" data-a="map-place">' + ico('map') + 'Set it on the map…</button></div><p class="hint">The box of the site is laid on the map. Drag it onto the site, turn it by its round handle until its sides lie on the fence (that gives true north without a compass), and pull its sides by the white squares to set its width and depth. Two fingers zoom the map.' + (APP.lock ? ' The site pin stays where the project has it: the box moves round it, and the plan keeps where the pin is in the site.' : '') + '</p>';
   h += '<p class="hint">Stand inside the site and face the side that is at the top of your sketch. Type the compass reading. 0 means the top of the sketch is north' + (b ? '; now it is ' + f1(b) + '°' : '') + '.</p>';
@@ -613,6 +631,7 @@ function inspector(e) {
   }
   let h = '<div class="insp"><div class="insp-h"><b>' + esc(T.n) + '</b><span class="ibs">' + (e.t === 'odc' && !S.room ? IB('focus-in', 'rack', 'Rack', 'Open the rack of the cabinet', 'pri') : '') + (e.t === 'cabin' && !S.room ? IB('room-in', 'inside', 'Inside', 'Open the inside of the ' + roomWord(e), 'pri') : '')
     + (e.hid ? IB('it-eye', 'eye', 'Show', 'Hidden on the drawings and the sheets. Tap to show it again.', 'pri', ' data-kind="el" data-id="' + e.id + '"') : IB('rot', 'turn', 'Turn', 'Turn it 90°') + IB('dup', 'copy', 'Copy', 'Copy it')) + IB('del', 'bin', 'Delete', 'Delete it', 'd') + '</span></div>' + (e.hid ? hidBar(null) : '');      /* (15 Nov) a hidden item: Show in place of Turn and Copy */
+  if (!S.room && (e.t === 'clo' || (isPole(e) && routeGeom(S).joins.some(q => q.auto && q.pole === e)))) h += toSplice(e.t === 'clo' ? '' : e.id, e.t === 'clo' ? e.id : '');      /* (beta 7.69, navigation 3) the riser closure (on its pole: the one the app adds) in the splicing details */
   if (e.t === 'cabin' && !S.room) h += '<div class="one">' + Sel('Kind', 'el.tr', e.tr ? '1' : '0', [['0', 'Cabin'], ['1', 'Telco room (in-building solution)']]) + '</div>';      /* (fix 47) */
   if (e.t === 'cabin' && !S.room) { const I = e.inside, n = I ? I.els.filter(q => q.t !== 'port' && q.t !== 'ac').length : 0; h += ('<p class="hint">' + (n ? 'Inside: ' + n + ' item' + (n === 1 ? '' : 's') + (routeGeom(I).sum.ugt > 0.05 ? ', ' + f1(routeGeom(I).sum.ugt) + ' m of cable' : '') + '. ' : '') + '<b>Inside</b>, at the top, opens the floor of the cabin to sketch: racks, the ODF at its rack units, the porthole and the indoor cable ladder. The app draws the inside view and puts it on the Details sheet. On the site plan and in the isometric the racks and the ODF show dashed, as seen through the cabin.</p><p class="hint"><b>Porthole:</b> the round blue handle on the wall of the cabin. Drag it along the walls; it snaps to the end of a cable ladder or of the UG fiber. A cable ladder drawn to the cabin stops at its wall, and what is sketched inside shows in grey.</p>').replace(/\bcabin\b/g, roomWord(e)); }
   if (e.t === 'cabin' && !S.room) h += cabinParts(e);      /* its doors and aircon units */
@@ -710,7 +729,7 @@ function tabPhotos() {
 
   S.photos.forEach((p, i) => {
     const tb = Math.round(((num(p.dir, 0) + num(S.site.bearing, 0)) % 360 + 360) % 360);
-    h += '<div class="ph">' + (IMG[p.id] ? '<img src="' + IMG[p.id] + '" alt="Photo ' + (i + 1) + '">' : '<div class="noimg">picture not on this phone</div>') + '<div><div class="n">Photo ' + (i + 1) + (p.placed ? '' : ' · not on the plan yet') + '</div><div class="one">' + F('Caption', 'photo.' + p.id + '.cap', p.cap, TXT + ' placeholder="What it shows"') + '</div>';
+    h += '<div class="ph">' + (IMG[p.id] ? '<img src="' + IMG[p.id] + '" alt="Photo ' + (i + 1) + '">' : `<div class="noimg">picture not on this ${DW}</div>`) + '<div><div class="n">Photo ' + (i + 1) + (p.placed ? '' : ' · not on the plan yet') + '</div><div class="one">' + F('Caption', 'photo.' + p.id + '.cap', p.cap, TXT + ' placeholder="What it shows"') + '</div>';
     h += '<div class="one">' + F('Title on the drawing', 'photo.' + p.id + '.title', p.title != null ? p.title : 'PHOTO ' + (i + 1), TXT + ' placeholder="no title"') + '</div>';      /* beta 4.2: it can be changed, or cleared for none */
     if (p.placed) h += '<div class="one">' + F('Camera faced (° from true north)', 'photo.' + p.id + '.dir', tb, 'type="number" step="5" min="0" max="360" inputmode="decimal"') + '</div>';
     if (p.from === 'gallery') h += '<div class="n" style="font-weight:400">From the gallery</div>';
@@ -724,7 +743,9 @@ function tabPhotos() {
 function tabTable() {
   let h = '<p class="hint">This table fills itself from the sketch. It goes on the isometric sheet.</p><table class="t"><tr><th>No.</th><th>List of activity</th><th>Type</th><th>Qty</th><th>Length</th></tr>';
   cefTable(S).forEach((r, i) => { h += '<tr><td>' + (i + 1) + '</td><td>' + esc(r[0]) + '</td><td>' + esc(r[1]) + '</td><td class="r">' + esc(r[2]) + '</td><td class="r">' + esc(r[3]) + '</td></tr>'; });
-  return h + '</table><p class="hint" style="margin-top:10px">' + focFormula(S).map(esc).join('<br>') + '</p><p class="hint">How it counts: AE and UG are two cables, each with its own length. An ODF inside a cabin is counted with the others, and cable drawn inside a cabin is part of the UG length.' + (ALLOW_PCT ? ' The UG length has the span length allowance of the app, ' + ALLOW_PCT + ' % (Plan style › Cables), added once to each UG cable.' : '') + ' Each proposed riser pole brings one concrete encasement. The closure where the two cables meet is counted even when the app drew it. G.I. riser pipe is the pipe up the pole, from the ground to the closure. Loop holders are the loops on the AE fiber; loops in hand holes and service boxes are taken as given and are not drawn. Exit conduits are the ones you placed plus the ones the app adds where the UG cable comes out of the ground. Open trench conduit is the UG fiber in new conduit, plus any proposed conduit, encasement or trench drawn where the fiber does not run.</p>';      /* (2.45.1 / beta 6.9: the allowance said) */
+  /* (stage 36, item 133) the owner, on the lines under this table (CABLE n UG FOC = … m RUN + … m UP AND DOWN …): "remove". The rows keep their lengths; how a UG
+     length is made up is in the Route tab's Cable length, and that the AE cable is counted in the As-Plan is said in the hint below (stage 35 took them off the sheets). */
+  return h + '</table><p class="hint" style="margin-top:10px">How it counts: AE and UG are two cables, each with its own length.' + (routeGeom(S).sum.ae > 0.05 ? ' The AE cable is counted in the As-Plan, not in this table.' : '') + ' An ODF inside a cabin is counted with the others, and cable drawn inside a cabin is part of the UG length.' + (ALLOW_PCT ? ' The UG length has the span length allowance of the app, ' + ALLOW_PCT + ' % (Plan style › Cables), added once to each UG cable.' : '') + ' Each proposed riser pole brings one concrete encasement. The closure where the two cables meet is counted even when the app drew it. G.I. riser pipe is the pipe up the pole, from the ground to the closure. Loop holders are the loops on the AE fiber; loops in hand holes and service boxes are taken as given and are not drawn. Exit conduits are the ones you placed plus the ones the app adds where the UG cable comes out of the ground. Open trench conduit is the UG fiber in new conduit, plus any proposed conduit, encasement or trench drawn where the fiber does not run.</p>';      /* (2.45.1 / beta 6.9: the allowance said) */
 }
 function checks() {
   const c = [], s = S.site, g = geo(S), rg = routeGeom(S), np = S.photos.filter(p => !p.placed).length;
@@ -766,7 +787,7 @@ function signBox() {
   const g = APP.sign || {}, d = signOf(), L = [['by', 'Prepared by', APP.by || 'The person who exports'], ['chk', 'Checked by', APP.checkedBy || 'Blank, to sign by hand'], ['apr', 'Approved by', 'Blank, to sign by hand']];
   let h = '<h3>Names on the sheet</h3><div class="signl">' + L.map(q => '<span><small>' + q[1] + '</small><b>' + (d[q[0]] ? esc(d[q[0]]) : '<i>blank</i>') + '</b></span>').join('') + '<button type="button" class="b s" data-a="sign-edit" aria-expanded="' + (signOpen ? 'true' : 'false') + '">' + (signOpen ? 'Done' : 'Change') + '</button></div>';
   if (signOpen) h += L.map(q => '<div class="one">' + F(q[1], 'sign.' + q[0], g[q[0]] || '', TXT + ' maxlength="80" placeholder="' + esc(q[2]) + '"') + '</div>').join('');
-  return h + '<p class="hint">The three names in the title block of every sheet. A name you type is kept on this phone and used for every CEF plan you export. Left empty: Prepared by is the person who exports, Checked by is the coordinator who accepted the task, Approved by stays blank for a signature.</p>';
+  return h + `<p class="hint">The three names in the title block of every sheet. A name you type is kept on this ${DW} and used for every CEF plan you export. Left empty: Prepared by is the person who exports, Checked by is the coordinator who accepted the task, Approved by stays blank for a signature.</p>`;
 }
 const WALLS = [['S', 'Bottom (front)'], ['N', 'Top'], ['W', 'Left'], ['E', 'Right']];
 /* inside a cabin: what this sketch is, and its door */
@@ -835,12 +856,12 @@ function labInfo(key) {
     const r = (c.inside.runs || []).find(k => 'in' + k.id === key); if (r) return { name: RUNS[r.kind].n + ' inside the ' + roomWord(c), cur: (S.lab[key] || {}).t || '', def: runLabel(r) }; }      /* (2.45.1 / beta 6.9: its cable ladder too) */
   { const mn = /^note(~.+)?$/.exec(key); if (mn) { const k = Math.max(0, cables(S).findIndex((q, i) => cableKey(S, i) === (mn[1] || ''))); return { name: 'Note at the outside end' + (cables(S).length > 1 ? ' · cable ' + (k + 1) : ''), cur: RTc(k).note || '', def: '' }; } }
   if (/^len/.test(key)) return { name: 'Measured length', fixed: 1 };
-  if (/^loopb\d+(~.+)?$/.test(key)) return { name: 'Bands of the loop holder', cur: (S.lab[key] || {}).t || '', def: LOOPBAND };      /* beta 7.3 / 2.45.5 */
+  if (/^loopb(\.[^~]+|\d+)(~.+)?$/.test(key)) return { name: 'Bands of the loop holder', cur: (S.lab[key] || {}).t || '', def: LOOPBAND };      /* beta 7.3 / 2.45.5 */
   { const m = /^ped(.+)$/.exec(key), pl = m && elById(m[1]); if (pl) return { name: 'Pedestal box', cur: (S.lab[key] || {}).t || '', def: pedName(pedOf(pl)), item: { k: 'el', id: pl.id } }; }      /* (fix 47) */
   { const m = /^(dep|gl)(.+)$/.exec(key), it = m && (m[1] === 'dep' ? runById(m[2]) : elById(m[2]));      /* (15 Nov) the depth of an open trench and the cable entry of a cabinet, in the isometric */
     if (it) return m[1] === 'dep' ? { name: 'Trench depth', cur: (S.lab[key] || {}).t || '', def: 'TRENCH ' + f1(runDepth(it)) + ' m DEEP', item: { k: 'run', id: it.id } } : { name: 'Cable entry', cur: (S.lab[key] || {}).t || '', def: 'FOC ENTRY', item: { k: 'el', id: it.id } }; }
   if (key === 'tid') return { name: 'Site label', cur: (S.lab.tid || {}).t || '', def: titleAuto(S).join(' / ') };      /* ((beta 7.40, CEF site label) its lines, from Site details) */
-  const lp = /^loop(\d+)(~.+)?$/.exec(key), fm = /^(ae|ug)(~.+)?$/.exec(key), ckN = sfx => Math.max(0, cables(S).findIndex((q, i) => cableKey(S, i) === (sfx || ''))), rec = S.lab[key] || {}, def = fm ? focName(S, routeGeom(S), fm[1], ckN(fm[2])) : /^clo(~.+)?$/.test(key) ? 'PROPOSED CLOSURE' : /^exit/.test(key) ? 'PROPOSED RISER PIPE' : /^riser/.test(key) ? 'PROPOSED G.I. RISER PIPE' : /^ugd/.test(key) ? 'PROPOSED U-GUARD' : /^enc/.test(key) ? encName : /^port/.test(key) ? 'PORTHOLE' : /^gate/.test(key) ? (S.room ? 'DOOR' : 'GATE') : lp ? loopName(((routeGeom(S).loops.find(q => 'loop' + q.i + (q.ck || '') === key)) || { len: num((RTc(ckN(lp[2])).ae.pts[+lp[1]] || {}).loop, 0) }).len) : '';
+  const lp = /^loop(?:\.([^~]+)|(\d+))(~.+)?$/.exec(key), fm = /^(ae|ug)(~.+)?$/.exec(key), ckN = sfx => Math.max(0, cables(S).findIndex((q, i) => cableKey(S, i) === (sfx || ''))), rec = S.lab[key] || {}, def = fm ? focName(S, routeGeom(S), fm[1], ckN(fm[2])) : /^clo(~.+)?$/.test(key) ? autoCloName(S, routeGeom(S).joins.find(j => j.auto && 'clo' + (j.ck || '') === key)) : /^exit/.test(key) ? 'PROPOSED RISER PIPE' : /^riser/.test(key) ? 'PROPOSED G.I. RISER PIPE' : /^ugd/.test(key) ? 'PROPOSED U-GUARD' : /^enc/.test(key) ? encName : /^port/.test(key) ? 'PORTHOLE' : /^gate/.test(key) ? (S.room ? 'DOOR' : 'GATE') : lp ? loopName(((routeGeom(S).loops.find(q => loopKey(q) === key)) || { len: num((RTc(ckN(lp[3])).ae.pts.find((p, i) => (lp[1] ? p.id === lp[1] : i === +lp[2])) || {}).loop, 0) }).len) : '';
   return { name: key === 'ae' ? 'AE fiber' : key === 'ug' ? 'UG fiber' : /^clo(~.+)?$/.test(key) ? 'Closure' : /^exit/.test(key) ? 'Exit conduit' : /^padx/.test(key) ? 'Exit pipe in base pad' : /^riser/.test(key) ? 'Riser pipe' : /^ugd/.test(key) ? 'U-guard' : /^enc/.test(key) ? 'Concrete encasement' : /^port/.test(key) ? 'Porthole' : /^gate/.test(key) ? (S.room ? 'Door' : 'Gate') : lp ? 'Loop' : 'Label', cur: rec.t || '', def };
 }
 /* (15 Nov) what is hidden on a level (the site, or the inside of a cabin), for the orange eye button and its card.
@@ -848,14 +869,15 @@ function labInfo(key) {
    draws (a length, the exit, the riser) is kept: showing it does no harm. The PROPOSED CLOSURE counts only while the app draws it (gq: the cable, worked out only then). */
 function labLive(T, k, gq) {
   const has = id => T.els.some(q => q.id === id) || T.runs.some(q => q.id === id); if (has(k)) return true;
-  let m = /^(lenr|port)(.+)_[0-9]+$/.exec(k) || /^(dep|gl|ped|enc)(.+)$/.exec(k); if (m) return m[1] === 'ped' ? T.els.some(q => q.id === m[2] && pedOf(q)) : has(m[2]);      /* (fix 47: the name of a pedestal box counts while the pole has one) (beta 7.16, CEF drawing: enc, the new encasement of an existing pole, while the pole is there) */
+  let m = /^(lenr|port)\.([^.]+)(?:\..+)?$/.exec(k) || /^(lenr|port)(.+)_[0-9]+$/.exec(k) || /^(dep|gl|ped|enc)(.+)$/.exec(k);      /* ((beta 7.57, CEF names) 'lenr.<run>.<point>', 'port.<cabin>[.<porthole>]') */ if (m) return m[1] === 'ped' ? T.els.some(q => q.id === m[2] && pedOf(q)) : has(m[2]);      /* (fix 47: the name of a pedestal box counts while the pole has one) (beta 7.16, CEF drawing: enc, the new encasement of an existing pole, while the pole is there) */
+  m = /^gate\.(.+)$/.exec(k); if (m) return (T.gates || []).some(q => q.id === m[1]);      /* ((beta 7.57, CEF names) a gate's, a door's: while it is there) */
   m = /^in(.+)$/.exec(k); if (m && !T.room) { const id = m[1]; return T.els.some(c => c.t === 'cabin' && c.inside && (c.inside.els || []).concat(c.inside.runs || []).some(q => q.id === id)); }
   if (/^clo(~.+)?$/.test(k)) return !T.room && gq().joins.some(j => j.auto && 'clo' + (j.ck || '') === k);
   return !(/^e[0-9a-z]{1,6}$/.test(k) && !/^exit[0-9]+$/.test(k));      /* an item's own id whose item is gone (uid(): 'e' and 6 characters) */
 }
 /* the names hidden one by one that count. One whose item is hidden is left out: the item comes first, and its name is not drawn either way. */
 function hidKeys(T, gq) {
-  const L = T.lab || {}, ownHid = k => { const m = /^(?:lenr|port)(.+)_[0-9]+$/.exec(k) || /^(?:dep|gl|ped)(.+)$/.exec(k), i = /^in(.+)$/.exec(k), id = m ? m[1] : k;      /* the item the name belongs to is hidden */
+  const L = T.lab || {}, ownHid = k => { const m = /^(?:lenr|port)\.([^.]+)(?:\..+)?$/.exec(k) || /^(?:lenr|port)(.+)_[0-9]+$/.exec(k) || /^(?:dep|gl|ped)(.+)$/.exec(k), i = /^in(.+)$/.exec(k), id = m ? m[1] : k;      /* the item the name belongs to is hidden */
     const e = T.els.find(q => q.id === id); if (e) return hidEl(T, e); const r = T.runs.find(q => q.id === id); if (r) return !!r.hid;
     const c = i && !T.room ? T.els.find(q => q.t === 'cabin' && q.inside && (q.inside.els || []).concat(q.inside.runs || []).some(n => n.id === i[1])) : null; return !!c && hidEl(T, c); };
   return Object.keys(L).filter(k => L[k] && L[k].off && labLive(T, k, gq) && !ownHid(k));
@@ -876,7 +898,8 @@ const hidSay = w => w + (document.body.classList.contains('phone') && sheet !== 
 function labBox() {
   if (sel && sel.k === 'stx' && !S.room) return stxBox();      /* (beta 7.41, item 114) */
   if (!sel || sel.k !== 'lab') return ''; const q = labInfo(sel.key), rec = S.lab[sel.key] || {}, moved = ['p', 'i0', 'i1', 'i2', 'i3'].some(v => Array.isArray(rec[v]));
-  let h = '<div class="insp"><div class="insp-h"><b>Label · ' + esc(q.name) + '</b>' + eyeBtn(sel.key) + (q.item ? '<button class="b s" data-a="lab-item">Edit the item</button>' : '') + '<button class="b s" data-a="lab-reset"' + (moved ? '' : ' disabled') + '>Put it back</button></div>';
+  let h = '<div class="insp"><div class="insp-h"><b>Label · ' + esc(q.name) + '</b>' + eyeBtn(sel.key) + (VIEW ? '' : '<button class="b s" data-a="txt-edit" title="Edit text: its words, font, bold, italic, underline, colour, highlight and shadow">' + ico('pen') + 'Edit text</button>') + (q.item ? '<button class="b s" data-a="lab-item">Edit the item</button>' : '') + '<button class="b s" data-a="lab-reset"' + (moved ? '' : ' disabled') + '>Put it back</button></div>';      /* (stage 37, item 138: Edit text) */
+  if (/^clo(~.+)?$/.test(sel.key)) h += toSplice(joinPole(sel.key), '');      /* (beta 7.69, navigation 3) */
   if (q.fixed) h += '<p class="hint">This is a length the app measured, so its text cannot be retyped. You can drag it.</p>';
   else h += '<div class="one">' + F('Text on the drawing (empty = the usual name)', 'lab.t', q.cur, TXT + ' placeholder="' + esc(q.def) + '"') + '</div>';
   h += '<div class="lsz"><span>Size of this name</span>' + labKGroup(sel.key) + '</div>';      /* (fix 47) */
@@ -970,6 +993,7 @@ function drawOpts() {
       if (sel.k === 'lab' && on) h += labKGroup(key); } }      /* (fix 47) the size of this one name */
   if (!VIEW && !focus && mode === 'select' && view === 'sheets' && sel && !S.room) {      /* (beta 7.41, item 114) on a sheet: what is picked there */
     if (sel.k === 'lab') h += '<span class="olab">Name</span>' + labKGroup(sel.key); else if (sel.k === 'stx') h += '<span class="olab">Text</span>' + stxKGroup(); }
+  if (!VIEW && !focus && mode === 'select' && sel && (sel.k === 'lab' ? labOn(sel.key) : sel.k === 'stx' && view === 'sheets' && !S.room)) h += '<button type="button" class="oeye" data-a="txt-edit" title="Edit text: its words, font, bold, italic, underline, colour, highlight and shadow (or a double-' + (document.body.classList.contains('phone') ? 'tap' : 'click') + ' on it)" aria-label="Edit text">' + ico('pen') + '<span>Edit text</span></button>';      /* (stage 37, item 138) */
   if (!VIEW && !focus && mode === 'select' && (view !== 'sheets' || (sel && (sel.k === 'lab' || sel.k === 'stx'))) && hlKeys() && (sel.k !== 'lab' || labOn(sel.key))) h += hlBtn();      /* (beta 7.41, item 113) */
   else hlOpen = false;
   n.hidden = !h; n.innerHTML = h; const v = document.getElementById('views'); if (v) v.classList.toggle('has-opt', !!h); optFit();
@@ -987,7 +1011,7 @@ function labKGroup(key) { const k = labK(S, key); return '<span class="og big" r
 function labKStep(key, d) {
   if (!key) return; const k0 = labK(S, key); let k = 1;
   if (+d) { const L = LABK.filter(q => +d > 0 ? q > k0 + 1e-9 : q < k0 - 1e-9); k = L.length ? (+d > 0 ? L[0] : L[L.length - 1]) : k0; }
-  push(); const r = S.lab[key] || (S.lab[key] = {}); if (k === 1) delete r.k; else r.k = k; needFit.sheets = true;
+  push(); const r = S.lab[key] || (S.lab[key] = {}); if (k === 1 && !labKindHas(key, 'k')) delete r.k; else r.k = k; if (!Object.keys(r).length) delete S.lab[key]; needFit.sheets = true;      /* (stage 37, item 138: over the size All like it gave its kind) */
   say(k === 1 ? 'This name is at the size of the others.' : 'This name: ' + Math.round(k * 100) + '% of the size of the others.'); refresh(true);
 }
 { const n = document.getElementById('tbopt'); if (n) {
@@ -1226,6 +1250,7 @@ function drawPanel() {
   if (k) { const n = panel.querySelector('[data-k="' + k + '"]'); if (n && n.type !== 'file') { n.focus({ preventScroll: true }); if (n.tagName === 'INPUT') try { n.select(); } catch (e) { } } }
 }
 function refresh(full, fast) {
+  if (ROOT && !VIEW) ptIds(ROOT);      /* (beta 7.57, E6) a point just added gets its id before its names are drawn or saved */
   if (VIEW && ROOT && SNAP && JSON.stringify(ROOT) !== SNAP) { ROOT = norm(JSON.parse(SNAP)); relink(); SNAP = JSON.stringify(ROOT); draft = []; live = null; placing = null; mode = 'select'; full = true; }   /* a view-only plan is put back as it was opened */
   if (mode !== 'route') { pen = false; penStart = null; penRaw = null; penRawH = []; } if (mode !== 'place') placeT = null;
   syncTab(); drawViews(fast); drawChrome(); if (full || !panelFocused()) drawPanel(); save(); if (!fast) cloAsk();
@@ -1533,7 +1558,7 @@ function goBack() {
 function delSel() { if (VIEW) return;
   if (!sel) return; push();
   if (sel.k === 'pic') { const p = phById(sel.id); if (p) delete p[sel.v === 't' ? 'ct' : 'ci']; needFit.sheets = true; } else if (sel.k === 'gate') S.gates.splice(sel.i, 1); else if (sel.k === 'el' || sel.k === 'run') { const id = sel.id, e = sel.k === 'el' ? elById(id) : null;      /* (15 Nov) its names go with it (Undo brings them back) */
-    if (S.lab) { for (const k of Object.keys(S.lab)) if (k === id || k === 'dep' + id || k === 'gl' + id || k === 'ped' + id || k.indexOf('lenr' + id + '_') === 0 || k.indexOf('port' + id + '_') === 0) delete S.lab[k]; if (e && e.inside) for (const q of e.inside.els || []) delete S.lab['in' + q.id]; }
+    if (S.lab) { for (const k of Object.keys(S.lab)) if (k === id || k === 'dep' + id || k === 'gl' + id || k === 'ped' + id || k.indexOf('lenr' + id + '_') === 0 || k.indexOf('port' + id + '_') === 0 || k.indexOf('lenr.' + id + '.') === 0 || k === 'port.' + id || k.indexOf('port.' + id + '.') === 0) delete S.lab[k]; if (e && e.inside) for (const q of e.inside.els || []) delete S.lab['in' + q.id]; }
     if (sel.k === 'el') S.els = S.els.filter(q => q.id !== id); else S.runs = S.runs.filter(q => q.id !== id); } else if (sel.k === 'photo') S.photos = S.photos.filter(e => e.id !== sel.id); else if (sel.k === 'pt') delPt(sel.f, sel.i, sel.c || 0); else if (sel.k === 'lab') { hist.pop(); return; }
   sel = null; needFit.iso = true; refresh(true);
 }
@@ -1567,6 +1592,7 @@ function action(a, b) {
     case 'room-in': { const id = d.id || (sel && sel.k === 'el' ? sel.id : null); if (!id) return; if (focus) { cabDraw = false; goBack(); } roomIn(id); return; }      /* (15 Nov) also from a row of the card of what is hidden (from an opened rack too: it is closed first) */
     case 'focus-in': if (d.id) focusIn(d.id); else if (sel && sel.k === 'el') focusIn(sel.id); return;
     case 'back': cabDraw = false; goBack(); return;
+    case 'to-splice': saveNow(); if (HOST && HOST.toSplice) HOST.toSplice({ pole: d.pole || '', el: d.el || '', at: placeOf() }); return;      /* (beta 7.69, navigation 3) */
     case 'pin-on': { const p = phById(d.id); if (!p) return; push(); if (p.pin === false) delete p.pin; else p.pin = false; if (sel && sel.k === 'photo' && sel.id === p.id) { sel = p.ct ? { k: 'pic', id: p.id, v: 't' } : p.ci ? { k: 'pic', id: p.id, v: 'i' } : null; if (!sel) openTab = 'photos'; } needFit.sheets = true; refresh(true); return; }      /* beta 4.2: the number of a photo on the plan, shown or hidden */
     case 'stair-add': { const e = sel && sel.k === 'el' ? elById(sel.id) : null; if (!e || e.t !== 'pad' || num(e.h, 0) < STEP_MIN) return; push(); const L = Array.isArray(e.steps) ? e.steps.slice() : [], sd = ['S', 'E', 'N', 'W'].find(s => !L.some(q => q.side === s)) || 'S', len = sd === 'S' || sd === 'N' ? e.w : e.d, w = Math.min(1, len); L.push({ side: sd, off: r2(Math.max(0, (len - w) / 2)), w }); e.steps = L; needFit.iso = needFit.sheets = true; refresh(true); return; }      /* beta 4.2: stairs at a raised pad */
     case 'stair-del': { const e = sel && sel.k === 'el' ? elById(sel.id) : null; if (!e || !Array.isArray(e.steps)) return; push(); e.steps = e.steps.filter((q, i) => i !== +d.i); if (!e.steps.length) delete e.steps; needFit.iso = needFit.sheets = true; refresh(true); return; }
@@ -1624,6 +1650,7 @@ function action(a, b) {
     case 'hl': hlOpen = false; hlSet(d.v); return;      /* (beta 7.41, item 113) a colour of the palette, or Off */
     case 'hl-open': hlOpen = !hlOpen; drawOpts(); return;
     case 'stxk': stxKStep(d.d); return;      /* (beta 7.41, item 114) */
+    case 'txt-edit': txtEdit(); return;      /* (stage 37, item 138) */
     case 'stx-reset': if (sel && sel.k === 'stx' && stxRec(sel.id)) { push(); delete ROOT.site.stx[sel.id]; stxTidy(sel.id); say('The text is back as the app writes it.'); refresh(true); } return;
     case 'ped-add': { if (S.room) return;      /* (fix 47) Pedestal box from + Add: on the pole the UG cable comes up at (the first that has none), picked, so its strip and form show it */
       const P = routeGeom(S).risers.map(r => r.pole).filter(Boolean).concat(S.els.filter(q => q.t === 'rpole')).filter(q => !q.hid), e = P.find(q => !pedOf(q)) || P[0];
@@ -1807,7 +1834,7 @@ function mpNeed(force) {
   Promise.resolve(HOST.mapPicture({ lat: MP.lat + cy / G.M / D2R, lon: MP.lon + cx / G.N / D2R, size, px: 1000 })).then(q => q, () => null).then(q => {
     if (!MP || MP.n !== n) return; MP.loading = false;
     if (q && q.src) { MP.pic = { cx, cy, size, src: q.src }; MP.note = q.note || ''; mpMsg(''); }
-    else if (!MP.pic) mpMsg('No map picture for this place now (no signal, or no map of it on this phone). The box can still be moved, turned and sized: north is up.');
+    else if (!MP.pic) mpMsg(`No map picture for this place now (no signal, or no map of it on this ${DW}). The box can still be moved, turned and sized: north is up.`);
     mpDraw(); });
 }
 function mpDraw() {
@@ -1855,16 +1882,16 @@ function useGps() {
 }
 function openSketch(file) {
   if (!file || VIEW) return; const rd = new FileReader();
-  rd.onload = () => { try { const o = JSON.parse(rd.result); if (!o || !o.site || !Array.isArray(o.els)) throw 0; push(); setRoot(norm(o)); applyFixed(); sel = null; setMsg('Sketch opened. Pictures are not kept in a sketch file: take them again.', 'good'); refresh(true); } catch (e) { setMsg('That file is not a CEF sketch file.', 'warn'); } };
+  rd.onload = () => { try { const o = JSON.parse(rd.result); if (!o || !o.site || !Array.isArray(o.els)) throw 0; push(); setRoot(norm(o)); applyFixed(); stxOnce(); sel = null; setMsg('Sketch opened. Pictures are not kept in a sketch file: take them again.', 'good'); refresh(true); } catch (e) { setMsg('That file is not a CEF sketch file.', 'warn'); } };
   rd.readAsText(file);
 }
 /* beta 4.1: the same files as Save ZIP, handed to the app (its Drawing export puts them in a folder of its own ZIP) */
 async function planFiles() {
-  const X = appSketch(ROOT), tp = await tplNow(), base = baseName(X) + (tp && tp.test ? '_TEST' : ''), tq = tp ? await tplPdf(X, tp) : null, sheets = tq ? tq.sheets : appSheets(X), pdf = await appPdf(tq ? tq.pdf : await toPDF(sheets, allImg(), X)), g = geo(X), files = [{ name: base + '_CEF_sheets.dxf', data: await dxfText(X, tp) }, { name: base + '_CEF.pdf', data: pdf }];      /* (beta 7.15, CEF template: tp, the project's CEF template) */
+  const X = appSketch(ROOT), tp = await tplNow(), base = baseName(X) + (tp && tp.test ? '_TEST' : ''), tq = tp ? await tplPdf(X, tp) : null, sheets = tq ? tq.sheets : appSheets(X), pdf = await appPdf(tq ? tq.pdf : await ownPdf(sheets, X)), g = geo(X), files = [{ name: base + '_CEF_sheets.dxf', data: await dxfText(X, tp) }, { name: base + '_CEF.pdf', data: pdf }];      /* (beta 7.15, CEF template: tp, the project's CEF template) */
   if (g) files.push({ name: base + '_CEF.kml', data: toKML(X, g) });      /* (14 Nov) one DXF: the top view alone on its map position is no longer made */
   for (const k in LOGO) files.push({ name: 'logos/' + k + '_logo.png', data: b64bytes(LOGO[k].src) });
   X.photos.forEach((p, i) => { const src = IMG[p.id]; if (src) files.push({ name: 'photos/photo_' + String(i + 1).padStart(2, '0') + '.jpg', data: b64bytes(src), pid: p.id }); });
-  files.push({ name: base + '_CEF_sketch.json', data: JSON.stringify(ROOT, null, 1) }, { name: 'README.txt', data: tplReadme(appReadme(readme(X, base, g, sheets)), tp) });
+  files.push({ name: base + '_CEF_sketch.json', data: JSON.stringify(ROOT, null, 1) }, { name: 'README.txt', data: picReadme(tplReadme(appReadme(readme(X, base, g, sheets)), tp)) });
   return { base, files, tpl: tp && (TPLON.dxf || TPLON.pdf) ? tp.name || 'template' : '', tplErr: TPLX };
 }
 async function doExport(kind) {
@@ -1872,7 +1899,7 @@ async function doExport(kind) {
   if (busy || !dl) return; busy = true; note('Building the files…', 'note');
   try {
     saveNow();
-    const X = appSketch(ROOT), tp = await tplNow(), base = baseName(X) + (tp && tp.test ? '_TEST' : ''), tq = tp && kind !== 'dxf' ? await tplPdf(X, tp) : null, sheets = tq ? tq.sheets : appSheets(X), pdf = kind === 'dxf' ? null : await appPdf(tq ? tq.pdf : await toPDF(sheets, allImg(), X)); let name, data;      /* (beta 7.15, CEF template: tp, the project's CEF template) */
+    const X = appSketch(ROOT), tp = await tplNow(), base = baseName(X) + (tp && tp.test ? '_TEST' : ''), tq = tp && kind !== 'dxf' ? await tplPdf(X, tp) : null, sheets = tq ? tq.sheets : appSheets(X), pdf = kind === 'dxf' ? null : await appPdf(tq ? tq.pdf : await ownPdf(sheets, X)); let name, data;      /* (beta 7.15, CEF template: tp, the project's CEF template) */
     if (kind === 'dxf') { name = base + '_CEF_sheets.dxf'; data = new Blob([await dxfText(X, tp)], { type: 'application/dxf' }); }      /* (19:25) the DXF alone */
     else if (kind === 'pdf') { name = base + '_CEF.pdf'; data = new Blob([pdf], { type: 'application/pdf' }); }
     else {
@@ -1880,11 +1907,11 @@ async function doExport(kind) {
       if (g) files.push({ name: base + '_CEF.kml', data: toKML(X, g) });      /* (14 Nov) one DXF */
       for (const k in LOGO) files.push({ name: 'logos/' + k + '_logo.png', data: b64bytes(LOGO[k].src) });
       X.photos.forEach((p, i) => { const src = IMG[p.id]; if (src) files.push({ name: 'photos/photo_' + String(i + 1).padStart(2, '0') + '.jpg', data: b64bytes(src), pid: p.id }); });
-      files.push({ name: base + '_CEF_sketch.json', data: JSON.stringify(ROOT, null, 1) }, { name: 'README.txt', data: tplReadme(appReadme(readme(X, base, g, sheets)), tp) });
+      files.push({ name: base + '_CEF_sketch.json', data: JSON.stringify(ROOT, null, 1) }, { name: 'README.txt', data: picReadme(tplReadme(appReadme(readme(X, base, g, sheets)), tp)) });
       data = await HOST.zip(files); name = base + '_CEF.zip';                                  /* the app's own ZIP: it adds exported_by.txt and the photos as they are kept */
     }
     await dl.save({ filename: name, data, kind }); busy = false; { const np = kind === 'dxf' && !dxfSet().old ? dxfSheets(X).reduce((s, q) => s + q.images.length, 0) : 0;      /* (14 Nov) the DXF alone has its pictures as links */
-      note((kind === 'pdf' ? 'The PDF' : kind === 'dxf' ? 'The DXF' : 'The ZIP') + ' is ready: ' + name + '.' + (np ? ' Its photos and logos are linked files: they come with Both (the ZIP), in the photos and logos folders beside the DXF.' : '') + tplSaid(tp, kind), TPLX || (tp && tp.note) ? 'warn' : 'good'); }
+      note((kind === 'pdf' ? 'The PDF' : kind === 'dxf' ? 'The DXF' : 'The ZIP') + ' is ready: ' + name + '.' + (np ? ' Its photos and logos are linked files: they come with Both (the ZIP), in the photos and logos folders beside the DXF.' : '') + tplSaid(tp, kind) + (kind === 'dxf' ? '' : picSaid()), TPLX || (tp && tp.note) || TPLLOST.length || (kind !== 'dxf' && PICMISS.length) ? 'warn' : 'good'); }
   } catch (e) {
     const c = e && e.code; busy = false;
     note(c === 'declined' ? 'Not saved. The save was cancelled.' : c ? 'Could not save here (' + c + ').' : 'Could not build the files: ' + (e && e.message ? e.message : e), 'warn');
@@ -1916,7 +1943,7 @@ function hitTest(m) {
   for (const e of S.els) { if (hidEl(S, e)) continue; const P = elPoly(e), b = polyBox(P), a = (b[2] - b[0]) * (b[3] - b[1]); if ((inPoly(m, P) || Math.hypot(m[0] - e.x, m[1] - e.y) < pr) && a < ba) { best = e; ba = a; } }
   if (best) return { k: 'el', id: best.id };
   for (const l of S.runs) if (!l.hid) for (let i = 0; i + 1 < l.pts.length; i++) if (distSeg(m, l.pts[i], l.pts[i + 1]) < Math.max(pr * 0.8, num(l.w, 0.4) / 2)) return { k: 'run', id: l.id };
-  { const CB = cables(S); for (let c = 0; c < CB.length; c++) for (const f of ['ae', 'ug']) { const R = CB[c][f].pts; for (let i = 0; i + 1 < R.length; i++) if (distSeg(m, [R[i].x, R[i].y], [R[i + 1].x, R[i + 1].y]) < pr * 0.8) return { k: 'pt', f, c, i: Math.hypot(m[0] - R[i].x, m[1] - R[i].y) < Math.hypot(m[0] - R[i + 1].x, m[1] - R[i + 1].y) ? i : i + 1 }; } }
+  { const CB = cables(S); for (let c = 0; c < CB.length; c++) for (const f of ['ae', 'ug']) { const R = CB[c][f].pts; for (let i = 0; i + 1 < R.length; i++) if (distSeg(m, [R[i].x, R[i].y], [R[i + 1].x, R[i + 1].y]) < pr * 0.8) return { k: 'pt', f, c, i: Math.hypot(m[0] - R[i].x, m[1] - R[i].y) < Math.hypot(m[0] - R[i + 1].x, m[1] - R[i + 1].y) ? i : i + 1, seg: 1 }; } }      /* seg: on the cable's line, not on its point */
   return null;
 }
 /* the label under the pointer: the smallest one, when two overlap */
@@ -1953,8 +1980,9 @@ function penAdd(Q) {
   if (all.length < 2) { penStart = all[0]; say('The cable starts here. Go on: tap the next point, or drag from here.'); refresh(true); return; }
   const L = layFoc(S, all, penHow === 'auto' ? null : penHow); if (L.ae.length < 2 && L.ug.length < 2) return;
   push(); penN++; penRawH.push(penRaw); penRaw = all; penStart = null;      /* penRaw: the line as it was drawn; a line drawn from the ODF outwards is kept that way round, and read the other way */
-  const setA = P => { const old = R.ae.pts; R.ae.pts = P.map(q => { const o = old.find(p => !far([p.x, p.y], q)); return { x: q[0], y: q[1], loop: o ? num(o.loop, 0) : 0 }; }); };
-  const setU = P => { const op = R.ug.pts.map(p => [p.x, p.y]), ol = R.ug.legs; R.ug.pts = P.map(q => ({ x: q[0], y: q[1] })); R.ug.legs = P.slice(1).map((q, i) => { for (let k = 0; k + 1 < op.length; k++) if (!far(op[k], P[i]) && !far(op[k + 1], q)) return ol[k] ? Object.assign({}, ol[k]) : { type: 'auto' }; return { type: 'auto' }; }); };
+  const keepId = (old, q, o) => { const p = o || old.find(p => !far([p.x, p.y], q)); return p && typeof p.id === 'string' && p.id ? { id: p.id } : {}; };      /* ((beta 7.57, E6) a point that stays keeps its id, so its loop's and its leg's names stay with it) */
+  const setA = P => { const old = R.ae.pts; R.ae.pts = P.map(q => { const o = old.find(p => !far([p.x, p.y], q)); return Object.assign({ x: q[0], y: q[1], loop: o ? num(o.loop, 0) : 0 }, keepId(old, q, o)); }); };
+  const setU = P => { const op = R.ug.pts.map(p => [p.x, p.y]), ol = R.ug.legs, oldU = R.ug.pts; R.ug.pts = P.map(q => Object.assign({ x: q[0], y: q[1] }, keepId(oldU, q))); R.ug.legs = P.slice(1).map((q, i) => { for (let k = 0; k + 1 < op.length; k++) if (!far(op[k], P[i]) && !far(op[k + 1], q)) return ol[k] ? Object.assign({}, ol[k]) : { type: 'auto' }; return { type: 'auto' }; }); };
   if (L.ae.length > 1) setA(L.ae); else if (inA) setA([]);
   if (L.ug.length > 1) setU(L.ug); else if (inU) setU([]);
   { const g0 = routeGeom(S), g = g0.parts[cabN] || g0, ua = R.ug.pts.length, aa = R.ae.pts.length;
@@ -2130,7 +2158,7 @@ function tap(g) {
   /* a name written on its item: the first tap picks the item, a second tap on the name picks the label */
   if (g.sh && g.n === 'top' && !focus && !VIEW && g.hit && (g.hit.k === 'el' || g.hit.k === 'run')) { const k = g.hit.k + ':' + g.hit.id, L = cefPicks(), out = L.includes(k) ? L.filter(q => q !== k) : L.concat(k); cmdSel(out); say(out.length ? many(out.length, 'item', 'items') + ' picked (Shift + a click adds or takes away one)' : 'Nothing picked'); drawChrome(); return; }      /* (stage 32, item 91) */
   CMDSEL = [];
-  const had = !!sel, lb = g.lab && (!g.hit || sameHit(sel, g.hit) || g.hit.k === 'lab') ? { k: 'lab', key: g.lab.key } : null; pick(lb || g.hit, true);
+  const had = !!sel, lb = g.lab && (!g.hit || sameHit(sel, g.hit) || g.hit.k === 'lab' || g.hit.seg) ? { k: 'lab', key: g.lab.key } : null; pick(lb || g.hit, true);      /* (stage 35, item 118) a name beside a cable (its length, its name) over the cable's line: a tap picks the name (the line is picked off it; a point of the cable still wins) */
   if (!lb && !g.hit && g.n === 'top' && !S.room && !focus && !VIEW) { const L = S.site.L, W = S.site.W, ins = m[0] >= 0 && m[0] <= L && m[1] >= 0 && m[1] <= W, dd = ins ? Math.min(m[0], L - m[0], m[1], W - m[1]) : Math.hypot(Math.max(-m[0], 0, m[0] - L), Math.max(-m[1], 0, m[1] - W)); if (dd < Math.max(12 * g.u, 0.25)) { openTab = 'site'; say('Site details'); } }      /* (19:25) the edge of the lot is the site */
   refresh(true); if (sel && (sel.k === 'el' || sel.k === 'run' || sel.k === 'lab') && !had) panel.scrollTop = 0;
 }
@@ -2153,7 +2181,8 @@ function bindView(n) {
       if (lb && !hand && sel && sel.k === 'lab' && sel.key === lb.key) g.hit = g.tapHit = { k: 'lab', key: lb.key, v: 'i' + (isoSc ? isoSc.k : (S.iso | 0) & 3) };
       else if (h && (hand || (sel && sel.k === h.k && sel.id === h.id))) g.hit = h;
       else if (h && h.k === 'run' && sel && sel.k === 'el' && !focus) { const own = isoHits.find(q => q.k === 'el' && q.id === sel.id); if (own && inPoly(m, own.poly)) g.hit = { k: 'el', id: own.id }; }      /* beta 4.1 */
-      if (lb && !hand && (!h || sameHit(sel, h))) g.tapHit = { k: 'lab', key: lb.key };
+      const noTap = h && (h.k === 'elh' || h.k === 'ladh' || h.k === 'runh' || h.k === 'aerh' || h.k === 'gland' || h.k === 'cpt' || h.k === 'crise');      /* (stage 35, item 118) a handle a tap does nothing with (it picks what is picked already): a tap on a name over it picks the name; a drag still takes the handle */
+      if (lb && (!hand || noTap) && (!h || sameHit(sel, h) || noTap)) g.tapHit = { k: 'lab', key: lb.key };
       g.sh = !!(e.shiftKey || e.ctrlKey || e.metaKey); if (!VIEW) isoBoxStart(g, e);      /* (beta 7.41, item 112) Shift + a click adds or takes away; a box, as on the top view */
     }
     if (n === 'sheets' && e.button === 0 && !VIEW) spStart(g, m);      /* (beta 7.41, item 114) a name or a text of a sheet: picked, then dragged */
@@ -2207,6 +2236,7 @@ view = window.matchMedia('(min-width: 1100px)').matches ? 'both' : 'top';
 
 setRoot(norm(blank()));          /* until the plan comes from the app */
 for (const n of ['top', 'iso', 'sheets']) bindView(n);
+for (const n of ['top', 'iso', 'sheets']) txtDbl(n, SVG[n]);      /* (stage 37, item 138) */
 panel.addEventListener('input', e => { const t = e.target, k = t.dataset && t.dataset.k; if (!k || t.type === 'file') return; if (applyField(k, t)) { drawViews(); drawChrome(); save(); } });
 panel.addEventListener('change', e => { const t = e.target, k = t.dataset && t.dataset.k; if (k === 'open') { openSketch(t.files[0]); t.value = ''; return; } if (k === 'hlpick') { if (!VIEW) hlSet(t.value); return; } setTimeout(() => refresh(true), 0); });
 panel.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) action(b.dataset.a, b); });
@@ -2218,6 +2248,22 @@ $('#segView').addEventListener('click', e => { const b = e.target.closest('[data
 $('#bUndo').addEventListener('click', undo);
 $('#guide').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) action(b.dataset.a, b); });
 $('#bDone').addEventListener('click', () => { saveNow(); if (HOST && HOST.close) HOST.close(); });
+/* (beta 7.69, navigation 3) The header: where the back button goes (the app knows what the plan was opened from) and the task's three plans with their dots
+   (HOST.nav; a CEF-Plan task has no tabs), read again after a save. A tab, or a riser closure's Open in splicing: the plan is saved, the app closes the page
+   and opens the other one over the same screen; it comes back where it was (placeOf: the view and what is picked, given back in A.at). */
+let NAV = null; const placeOf = () => ({ view, sel: sel && ['el', 'run', 'lab'].includes(sel.k) && !inId && !focus ? sel : null });
+function navShow() { const T = $('#planTabs'); if (!NAV) return; T.hidden = !NAV.tabs || !!(inId || focus); document.querySelector('.bar').classList.toggle('nav', !T.hidden); }
+function drawNav(n) {
+  if (!n) return; NAV = n; const d = $('#bDone'), l = String((n.from || {}).label || 'Back'), say = l === 'Back' ? 'Back' : 'Back to ' + (/^(splice|drawing|map|editor)$/.test(n.from.k) ? 'the ' : '') + (n.from.k === 'splice' ? 'splicing' : l);
+  d.querySelector('.lbl').textContent = l; d.setAttribute('aria-label', say); d.title = say + ' (the plan is saved as you work)';
+  $('#planTabs').innerHTML = (n.tabs || []).map(t => { const w = t.label + (t.say ? ': ' + t.say : ''); return '<button type="button" role="tab" data-ptab="' + esc(t.t) + '" aria-selected="' + (t.t === n.cur) + '" aria-label="' + esc(w) + '" title="' + esc(w) + '"><span>' + esc(t.label) + '</span>' + (t.t === 'plan' ? '' : '<i class="pdot' + (t.st ? ' ' + t.st : '') + '"></i>') + '</button>'; }).join('');
+  navShow();
+}
+function navRead() { if (!HOST || typeof HOST.nav !== 'function') return; try { drawNav(HOST.nav(drawNav)); } catch (e) { /* the app is gone */ } }
+$('#planTabs').addEventListener('click', e => { const b = e.target.closest('[data-ptab]'); if (!b || !NAV || b.dataset.ptab === NAV.cur || !HOST.goTab) return; saveNow(); HOST.goTab(b.dataset.ptab, placeOf()); });
+/** The riser closure's way to the splicing: a closure drawn on the plan (el), or the one the app adds on its riser pole. '' : not on this plan's splicing (a CEF-Plan task). */
+function toSplice(pole, el) { return NAV && NAV.tabs && HOST.toSplice && !S.room && (pole || el) ? '<div class="btns"><button class="b s" data-a="to-splice" data-pole="' + esc(pole || '') + '" data-el="' + esc(el || '') + '" title="This closure in the splicing details (the plan is saved, back comes here)">Open in splicing \u203a</button></div>' : ''; }
+const joinPole = key => { const j = routeGeom(S).joins.find(q => q.auto && q.pole && 'clo' + (q.ck || '') === key); return j ? j.pole.id : ''; };
 $('#bBack').addEventListener('click', goBack);
 $('#bTurn').addEventListener('click', () => { if (focus) { focusTurn = focusTurn ? 0 : 1; needFit.iso = true; refresh(false); return; } push(); S.iso = ((S.iso | 0) + 1) % 4; needFit.iso = needFit.sheets = true; if (VIEW) SNAP = JSON.stringify(ROOT); refresh(false); });
 $('#bIn').addEventListener('click', () => zoomAt(view === 'both' ? active : view, 1 / 1.3));
@@ -2238,6 +2284,7 @@ function nudge(dx, dy) {
   refresh(false, true); return true;
 }
 window.addEventListener('keydown', e => {
+  if (window.GeTxt && window.GeTxt.isOpen(document)) return;      /* (stage 37, item 138) Edit text open: its own keys only */
   if (MP) { if (e.key === 'Escape') { e.preventDefault(); mapPlaceClose(); } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); MP.b = ((MP.b + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 0.1 : 1)) % 360 + 360) % 360; mpPivot(); mpDraw(); } return; }      /* beta 4.2: the site on the map */
   if (VIEW && e.key !== 'Escape') return;
   const typing = /^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '');
@@ -2332,11 +2379,13 @@ async function start() {
   if (!APP.dxf || typeof APP.dxf !== 'object') { let g = null; try { g = JSON.parse(localStorage.getItem('cef-dxf') || 'null'); } catch (e) { g = null; } APP.dxf = g && typeof g === 'object' ? g : {}; }      /* (14 Nov) the choices of the DXF */
   IMG = Object.assign({}, A.photos || {});
   let o = null; try { o = A.sketch ? JSON.parse(A.sketch) : null; } catch (e) { o = null; }
-  setRoot(norm(o && o.site ? o : blank())); applyFixed(); await setLogos(A.logos || {});
+  setRoot(norm(o && o.site ? o : blank())); applyFixed(); await setLogos(A.logos || {}); stxOnce();
   hist = []; sel = null; mode = 'select'; openTab = A.tab && TABS[A.tab] ? A.tab : !(o && o.site) || !(ROOT.site.name || ROOT.site.id) ? 'site' : null; tab = tabSync = openTab || 'home'; SNAP = JSON.stringify(ROOT);      /* (19:25) a plan with no site name yet opens on the site form */ LAST = o && o.site ? SNAP : ''; READY = true;
   if (JOB && APP.job === JOB) { READY = false; try { HOST.jobDone(JOB, await planFiles()); } catch (e) { HOST.jobDone(JOB, { err: String((e && e.message) || e) }); } return; }
   document.body.classList.toggle('viewonly', !!VIEW); $('#bUndo').hidden = !!VIEW;
-  needFit.top = needFit.iso = needFit.sheets = true; refresh(true);
+  needFit.top = needFit.iso = needFit.sheets = true; navRead(); refresh(true);
+  if (A.at && typeof A.at === 'object') { const q = A.at.sel, v = A.at.view; if (v && v !== view && ['top', 'iso', 'both', 'sheets'].includes(v)) setView(v);      /* (beta 7.69) back from the splicing: where it was */
+    if (q && view !== 'sheets' && (q.k === 'lab' || (q.k === 'el' ? elById(q.id) : q.k === 'run' && runById(q.id)))) { pick(q, true); refresh(true); } }
 }
 /* ---------- (beta 7.22, command line) ----------
    The owner: "allow to use a commands by typing the command and appear the text on cursor+selectables list of function related to what was typed,. same as any
@@ -2484,7 +2533,7 @@ const hlNow = () => { const K = hlKeys(); return !K ? null : K[0] === 'stx' ? ((
 function hlSet(v) {
   const K = hlKeys(); if (!K) return; const c = v && v !== '0' && HL_HEX.test(v) ? v.toUpperCase() : null;
   if (K[0] === 'stx') { push('hl:' + sel.id); const e = stxRec(sel.id, true); if (c) e.hl = c; else delete e.hl; stxTidy(sel.id); }
-  else { push('hl:' + K.join(',')); for (const k of K) { const r = S.lab[k] || (S.lab[k] = {}); if (c) r.hl = c; else { delete r.hl; if (!Object.keys(r).length) delete S.lab[k]; } } }
+  else { push('hl:' + K.join(',')); for (const k of K) { const r = S.lab[k] || (S.lab[k] = {}); if (c) r.hl = c; else if (labKindHas(k, 'hl')) r.hl = ''; else { delete r.hl; if (!Object.keys(r).length) delete S.lab[k]; } } }      /* (stage 37, item 138: off over the highlight All like it gave its kind) */
   needFit.sheets = false; say(c ? 'Highlighted: a fill behind the text, over the drawing. The text keeps its colour.' : 'Highlight off.'); refresh(true);
 }
 function hlBtn() { const c = hlNow(); return '<button type="button" class="oeye hlb" data-a="hl-open" aria-expanded="' + hlOpen + '" title="Highlight: a fill behind the text">' + '<i class="hlsw' + (c ? '' : ' off') + '"' + (c ? ' style="background:' + c + '"' : '') + '></i><span>Highlight</span></button>' + (hlOpen ? hlPal(c) : ''); }
@@ -2521,6 +2570,10 @@ function spDrop(D) {
   else { push(); const e = stxRec(h.id, true), d0 = Array.isArray(e.d) ? e.d : [0, 0]; e.d = [r2(+d0[0] + d[0]), r2(+d0[1] + d[1])]; say('Text moved on the sheet. Put it back in its form undoes it.'); }
   refresh(true);
 }
+/** (beta 7.57, CEF sheet texts) The edits of a plan's sheet texts kept under the ids of before beta 7.57 (by the text's words and which one of them it was on its
+    sheet) changed once to today's (stxMigrate, stxMoved: 50_export.js), when the plan is opened: the sheets of the app's own frame are laid out as they were
+    made on. An old id whose text no sheet writes any more did nothing before either, and goes. Saved with the plan's next change. */
+function stxOnce() { try { const M = stxMigrate(appSketch(ROOT)); if (M) stxMoved(ROOT.site, M); } catch (e) { } }
 /** The record of a text of a sheet (S.site.stx[id]); make: made when there is none. */
 function stxRec(id, make) { const si = ROOT.site; if (!si.stx || typeof si.stx !== 'object' || Array.isArray(si.stx)) { if (!make) return null; si.stx = {}; } const e = si.stx[id]; if (e && typeof e === 'object') return e; return make ? (si.stx[id] = {}) : null; }
 function stxTidy(id) { const si = ROOT.site, e = si.stx && si.stx[id]; if (e && !Object.keys(e).length) delete si.stx[id]; if (si.stx && !Object.keys(si.stx).length) delete si.stx; }
@@ -2535,12 +2588,100 @@ function stxDel() {
   if (VIEW || !sel || sel.k !== 'stx') return; const id = sel.id;
   askBox('Delete this text?', 'It is left off this sheet (the PDF and the DXF too). Undo brings it back, or pick another text and Put it back is per text.', [{ label: 'Delete', go: () => { push(); stxRec(id, true).off = 1; sel = null; say('Text deleted from the sheet (Undo brings it back)'); refresh(true); } }, { label: 'Cancel', go: () => { say('Not deleted'); drawChrome(); } }]);
 }
+/** (beta 7.57, CEF sheet texts) the text picked on a sheet, and what its id says: its sheet and the app's own words for it (stxInfo: 50_export.js) */
+function stxPicked() { const id = sel.id, sh = SHN && SHN[sel.sp != null ? sel.sp : 0], p = (sh && sh.prims.find(x => x.tid === id)) || null, I = stxInfo(id); return { id, p, pg: I.pg, orig: (p && p.t0) || I.orig }; }
 function stxBox() {
-  const id = sel.id, e = stxRec(id) || {}, i = id.indexOf('|'), j = id.lastIndexOf('|'), pg = id.slice(0, i), orig = id.slice(i + 1, j);
-  let h = '<div class="insp"><div class="insp-h"><b>Text on the sheet · ' + esc(pg) + '</b><button class="b s" data-a="stx-reset"' + (Object.keys(e).length ? '' : ' disabled') + '>Put it back</button><button class="b s" data-a="del">Delete</button></div>';
+  const { id, pg, orig } = stxPicked(), e = stxRec(id) || {};
+  let h = '<div class="insp"><div class="insp-h"><b>Text on the sheet · ' + esc(pg) + '</b>' + (VIEW ? '' : '<button class="b s" data-a="txt-edit" title="Edit text: its words, font, bold, italic, underline, colour, highlight and shadow">' + ico('pen') + 'Edit text</button>') + '<button class="b s" data-a="stx-reset"' + (Object.keys(e).length ? '' : ' disabled') + '>Put it back</button><button class="b s" data-a="del">Delete</button></div>';
   h += '<div class="one">' + F('Text on the sheet (empty = as the app writes it)', 'stx.t', e.t || '', TXT + ' placeholder="' + esc(orig) + '"') + '</div>';
   h += '<div class="lsz"><span>Size of this text</span>' + stxKGroup() + '</div><div class="lsz"><span>Highlight</span>' + hlPal(e.hl || null) + '</div>';
-  return h + '<p class="hint">Drag it on the sheet to move it. Kept with the plan for this sheet: the PDF and the DXF print it so. The plan\'s own data (Site details, the items) stay as they are.</p></div>';
+  return h + '<p class="hint">Drag it on the sheet to move it. Kept with the plan for this sheet: the PDF and the DXF print it so (on a CEF template, its own text in that place; if the template has none, the export says so). The plan\'s own data (Site details, the items) stay as they are.</p></div>';
+}
+/* ---------- (stage 37, item 138, Edit text) ----------
+   The owner: "can you allow text edit same as the asplan? ... includes highlighter and a shadow color shading", on the CEF plan and the splicing details.
+   A name of the plan (on the top view, the isometric or a sheet) or a text of a sheet opens Edit text, the As-Plan's dialog (vendor/cmd/txtedit.js, shared
+   with the splicing details): a double-click (a double-tap) on it, or the pencil in its form and in the bar over the drawing. Its text (an item's name is the
+   item's own and is written into the item; a cable's note into the cable; the other names' words are the plan's, S.lab[key].t), alignment, wrap width (mm on
+   a sheet), line spacing, font, bold, italic, underline, size, colour, highlight (item 113's palette) and shadow. This one (S.lab[key]) or All like it
+   (S.labF[kind]: every name of that kind on this plan; labKind). One Undo step; kept with the plan; the sheets, the PDF and the DXF print it (50_export.js). A
+   text of a sheet (S.site.stx[id]): its text, font, bold, italic, underline, size, colour, highlight and shadow; this one only. */
+const TXTF = { align: 'al', wrap: 'wr', spacing: 'sp', font: 'fnt', bold: 'b', italic: 'it', underline: 'u', size: 'k', color: 'c', hl: 'hl', sh: 'sh' };
+const TXT_OFF = { al: '', wr: 0, sp: 1, fnt: '', it: false, u: false, k: 1, c: '', hl: '', sh: '' };
+const labKindHas = (key, f) => { const K = S.labF && S.labF[labKind(S, key)]; return !!K && K[f] !== undefined; };
+/** what "All like it" is, in words */
+function txtKindW(key) {
+  const k = labKind(S, key), e = elById(key), r = runById(key); if (k === 'len') return 'every measured length';
+  const nm = e ? tyOf(e).n : r ? RUNS[r.kind].n : (labInfo(key) || {}).name || 'name'; return 'every ' + String(nm).replace(/ · cable \d+$/, '').toLowerCase() + '’s name';
+}
+/** the dialog's value of a stored field, and back */
+const txtCol = c => { const q = window.GeTxt && window.GeTxt.COLS.find(x => x[2] && x[2].toUpperCase() === String(c || '').toUpperCase()); return q ? q[0] : 0; };
+function txtStore(k, v) { if (k === 'align') return v === 'l' || v === 'c' || v === 'r' ? v : ''; if (k === 'wrap') return +v > 0 ? +v : 0; if (k === 'spacing' || k === 'size') return +v > 0 ? +v : 1; if (k === 'font') return v || '';
+  if (k === 'bold' || k === 'italic' || k === 'underline') return !!v; if (k === 'color') { const q = window.GeTxt.COLS.find(x => x[0] === +v); return q && q[2] ? q[2].toUpperCase() : ''; } return v ? String(v).toUpperCase() : ''; }
+const txtIsOff = (f, v, b0) => f === 'b' ? v === b0 : v === TXT_OFF[f];
+function txtEdit() {
+  if (VIEW || !window.GeTxt || !sel || (sel.k !== 'lab' && sel.k !== 'stx') || (sel.k === 'stx' && S.room)) return false;
+  if (sel.k === 'stx') return stxEdit();
+  const key = sel.key, q = labInfo(key) || {}, F = labFmt(S, key) || {}, e = elById(key), r = runById(key), nk = /^note(~.+)?$/.test(key), b0 = key === 'tid', K = labKind(S, key);
+  const cur = q.fixed ? '' : String(q.cur || ''), def = String(q.def || ''), shown = (cur || def), lines0 = (key === 'tid' && !cur ? titleAuto(S) : shown.split('\n'));
+  const v0 = { align: F.al || '', wrap: F.wr || 0, spacing: F.sp || 1, font: F.fnt || '', bold: F.b != null ? F.b : b0, italic: !!F.it, underline: !!F.u, size: labK(S, key), color: txtCol(F.c), hl: labHl(S, key) || '', sh: F.sh || '' };
+  const rec = e ? 'the ' + tyOf(e).n.toLowerCase() + '’s name: changed, it is written into the item (empty: the usual name)' : r ? 'the name of the ' + RUNS[r.kind].n.toLowerCase() + ': changed, it is written into it (empty: the usual name)' : nk ? 'the cable’s note: changed, it is written into the cable' : key === 'tid' ? 'from Site details: changed, it is this label’s own (empty: from Site details again)' : 'the plan’s own words for it (empty: the usual words)';
+  const sub = q.fixed ? 'A length the app measured: its text cannot be retyped. Its format is yours.' : 'As it goes on the plan (the top view, the isometric and the sheets). Its text is ' + rec + '.';
+  const had = !!(S.lab[key] && Object.keys(S.lab[key]).some(f => f === 't' || f === 'k' || f === 'hl' || LFMT.includes(f)));
+  window.GeTxt.open({ doc: document, title: 'Edit text · ' + (q.name || 'Name'), sub, lines: lines0, v: v0, upper: true, units: 'mm', wrapDef: 40, sizes: LABK, scope: txtKindW(key), ro: !!q.fixed,
+    auto: had, after: () => drawChrome(),
+    onAuto: () => { push(); const o = S.lab[key]; if (o) { for (const f of ['t', 'k', 'hl'].concat(LFMT)) delete o[f]; if (!Object.keys(o).length) delete S.lab[key]; } needFit.sheets = true; say('Back to the plan’s own words and look (an item’s name stays: it is the item’s).'); refresh(true); },
+    onSave: (L, X) => {
+      const t1 = L.join('\n').trim(), tCh = !q.fixed && t1.toUpperCase() !== lines0.join('\n').trim().toUpperCase(), set = X.set, fs = Object.keys(set).filter(k => TXTF[k]);
+      if (!tCh && !fs.length && X.scope === 'one') { say('Nothing changed'); return; }
+      push(); const one = L.map(x => x.trim()).filter(Boolean).join(' ');
+      if (tCh) { if (e) e.name = one === def ? '' : one; else if (r) r.name = one === def ? '' : one; else if (nk) { const sfx = key.slice(4), kq = Math.max(0, cables(S).findIndex((c, i) => cableKey(S, i) === sfx)); RTc(kq).note = one; }
+        else { const o = S.lab[key] || (S.lab[key] = {}); if (!t1 || t1 === def || (key === 'tid' && t1 === titleAuto(S).join('\n'))) delete o.t; else o.t = t1.slice(0, 400); } }
+      const own = () => S.lab[key] || (S.lab[key] = {});
+      if (X.scope === 'kind') {      /* All like it: the whole format of this one, its size and highlight, for every name of its kind; theirs of these fields go */
+        const all = Object.assign({}, v0, set), KF = (S.labF = S.labF && typeof S.labF === 'object' ? S.labF : {})[K] || {};
+        for (const k of Object.keys(TXTF)) { const f = TXTF[k], v = txtStore(k, all[k]); if (txtIsOff(f, v, b0)) delete KF[f]; else KF[f] = v; }
+        S.labF[K] = KF; for (const k2 of Object.keys(S.lab)) if (labKind(S, k2) === K && S.lab[k2]) { for (const f of Object.values(TXTF)) delete S.lab[k2][f]; if (!Object.keys(S.lab[k2]).length) delete S.lab[k2]; }
+        if (!Object.keys(KF).length) delete S.labF[K]; if (!Object.keys(S.labF).length) delete S.labF;
+      } else for (const k of fs) { const f = TXTF[k], v = txtStore(k, set[k]); if (txtIsOff(f, v, b0) && !labKindHas(key, f)) { if (S.lab[key]) delete S.lab[key][f]; } else own()[f] = v; }
+      if (S.lab[key] && !Object.keys(S.lab[key]).length) delete S.lab[key];
+      if (tCh || fs.some(k => k !== 'color' && k !== 'hl' && k !== 'sh' && k !== 'underline')) needFit.sheets = true;
+      say((tCh ? 'Text changed' : 'Format changed') + (X.scope === 'kind' ? ' for ' + txtKindW(key) : '') + '. Undo brings it back.'); refresh(true);
+    } });
+  return true;
+}
+/** a text of a sheet in Edit text: one line, this one only */
+function stxEdit() {
+  const { id, p, pg, orig } = stxPicked(), e0 = stxRec(id) || {};      /* ((beta 7.57, CEF sheet texts) its words from the text itself: an id by its field alone has none) */
+  const hx = v => typeof v === 'string' && HL_HEX.test(v) ? v.toUpperCase() : '';
+  const v0 = { align: '', wrap: 0, spacing: 1, font: e0.fnt || '', bold: typeof e0.b === 'boolean' ? e0.b : !!(p && p.b), italic: e0.it === true, underline: e0.u === true, size: +e0.k > 0 ? +e0.k : 1, color: txtCol(e0.c), hl: hx(e0.hl), sh: hx(e0.sh) };
+  window.GeTxt.open({ doc: document, title: 'Edit text · ' + pg.toLowerCase().replace(/^./, x => x.toUpperCase()), sub: 'A text of this sheet, as the sheets, the PDF and the DXF print it. The plan’s own data (Site details, the items) stay as they are.', lines: [(typeof e0.t === 'string' && e0.t.trim() ? e0.t.trim() : orig).toUpperCase()], v: v0, upper: true, sizes: LABK, only: ['font', 'bold', 'italic', 'underline', 'size', 'color', 'hl', 'sh'], auto: Object.keys(e0).some(f => f !== 'd'),
+    after: () => drawChrome(),
+    onAuto: () => { push(); const x = stxRec(id, true); for (const f of Object.keys(x)) if (f !== 'd') delete x[f]; stxTidy(id); say('The text is back as the app writes it (where you moved it, it stays).'); refresh(true); },
+    onSave: (L, X) => {
+      const t1 = L.map(x => x.trim()).filter(Boolean).join(' '), tCh = t1 !== (typeof e0.t === 'string' && e0.t.trim() ? e0.t.trim() : orig).toUpperCase(), fs = Object.keys(X.set).filter(k => TXTF[k] && k !== 'align' && k !== 'wrap' && k !== 'spacing');
+      if (!tCh && !fs.length) { say('Nothing changed'); return; }
+      push(); const x = stxRec(id, true); if (tCh) { if (!t1 || t1 === orig.toUpperCase()) delete x.t; else x.t = t1.slice(0, 200); }
+      for (const k of fs) { const f = TXTF[k], v = txtStore(k, X.set[k]); if (f !== 'b' && v === TXT_OFF[f]) delete x[f]; else x[f] = v; }      /* (bold: kept as asked, the sheet's own weight not being known once changed) */
+      stxTidy(id); say((tCh ? 'Text changed' : 'Format changed') + ' on the sheet. Undo brings it back.'); refresh(true);
+    } });
+  return true;
+}
+/* a double-click (a double-tap) on a name or a text of a sheet: the first click picks it, the second, on the same one within 450 ms, opens Edit text */
+function txtDbl(n, svg) {
+  let dn = null, last = null, two = false;
+  const ok = () => !(VIEW || mode !== 'select' || focus), now = () => (sel && sel.k === 'lab' ? 'lab:' + sel.key : sel && sel.k === 'stx' ? 'stx:' + sel.id : null);
+  const under = (x, y) => { const s = toSvg(n, x, y), m = [s[0], -s[1]], u = n === 'top' ? safeHit(() => labAt(topLabs, m)) : n === 'iso' ? safeHit(() => labAt(isoLabs, m)) : safeHit(() => spHit(m)); return u ? (u.k === 'stx' ? 'stx:' + u.id : 'lab:' + u.key) : null; };
+  svg.addEventListener('pointerdown', e => { two = false; dn = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null; });
+  svg.addEventListener('mousedown', e => { two = e.button === 0 && e.detail >= 2; }); /* (the browser's own double-click: its second press; no dblclick comes, the plan is drawn again under it) */
+  svg.addEventListener('pointerup', e => {
+    const d = dn; dn = null; if (!d || d.id !== e.pointerId || Math.hypot(e.clientX - d.x, e.clientY - d.y) > (e.pointerType === 'mouse' ? 3 : 8) || !ok()) { last = null; return; }
+    /* a computer: a double-click on the name it picked (two clicks apart are two clicks) */
+    if (e.pointerType === 'mouse') { const uk = two ? under(e.clientX, e.clientY) : null; last = null; two = false; if (uk && uk === now()) txtEdit(); return; }
+    /* a phone or a pen: two taps on the name, the first one leaving it picked (a tap that picks its item, then one that picks the name: two taps) */
+    const uk = under(e.clientX, e.clientY), k = now(), t = Date.now();
+    if (k && uk === k && last && last.uk === k && last.was === k && t - last.t < 450 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 24) { last = null; txtEdit(); return; }
+    last = uk ? { uk, was: k, t, x: e.clientX, y: e.clientY } : null;
+  });
 }
 window.addEventListener('keydown', e => { if (e.key === 'Escape' && boxNow) { e.preventDefault(); e.stopPropagation(); boxNow.dead = true; boxNow = null; if (window.GeBox) window.GeBox.hide(document); } }, true);      /* Esc: the box being drawn put away (before the command line hears it) */
 /** What is picked, ready to be dragged together: the elements (their Dummy NAPs and what stands on them, and the cable's points on them, each once) and the lines. */
@@ -2632,7 +2773,7 @@ function cmdAttach() {
   const many = (n, a, b) => n + ' ' + (n === 1 ? a : b), stage = document.getElementById('views');
   CMD = window.GeCmd.attach({
     name: 'cef', bar: stage, ov: document.getElementById('vTop'), phone: () => document.body.classList.contains('phone'),
-    on: () => !!(READY && ROOT && S && !MP && !focus && (shown('top') || shown('iso'))),      /* (beta 7.41, item 112) on the isometric too: a command that takes points shows the top view (beside it on a computer) */
+    on: () => !!(READY && ROOT && S && !MP && !focus && (shown('top') || shown('iso')) && !(window.GeTxt && window.GeTxt.isOpen(document))),      /* (stage 37, item 138: not while Edit text is open) */      /* (beta 7.41, item 112) on the isometric too: a command that takes points shows the top view (beside it on a computer) */
     keyOk: (e, how) => { const t = e.target; if (/^(INPUT|SELECT|TEXTAREA)$/.test((t && t.tagName) || '') || (t && t.isContentEditable)) return false; if (t && t.closest && t.closest('#tbpop, #askb, .gecmd-sheet, #mp')) return false;
       if (document.getElementById('askb')) return false;      /* (a question of the editor open: its keys) */
       if (how === 'repeat' || (how !== true && (e.key === ' ' || e.key === 'Enter'))) return !(t && t.closest && t.closest('button, a, select, summary, [role=button], [role=tab]'));
@@ -2683,6 +2824,6 @@ function cmdAttach() {
 }
 cmdAttach();
 /* what the app and its tests reach on this page */
-window.CEF = { ready: () => READY, flush: saveNow, sketch: () => JSON.stringify(ROOT), cmd: () => (CMD ? CMD.state() : null) /* (beta 7.22, command line) */, box: () => ({ on: boxOn, picks: cefPicks(), now: window.GeBox ? window.GeBox.now(document) : null }), inBox: (p0, p1, md) => cefInBox(p0, p1, md) /* (stage 32, item 91) */, photoIds: () => (ROOT ? ROOT.photos.map(p => p.id) : []), setLogos: Lg => setLogos(Lg).then(() => refresh(true)), view: () => VIEW,
-  test: { where: t => { if (!TYPES[t]) return null; const P = addPlace(t); return [P.x, P.y]; }, start: o => { setRoot(norm(o)); applyFixed(); hist = []; lastPush = { k: '', t: 0 }; sel = null; mode = 'select'; tab = 'site'; refresh(true); saveNow(); }, load: (o, imgs) => { push(); setRoot(norm(o)); applyFixed(); if (imgs) Object.assign(IMG, imgs); sel = null; mode = 'select'; refresh(true); saveNow(); }, photo: (id, src, w, h) => { IMG[id] = src; ROOT.photos.push({ id, cap: '', x: 0, y: 0, dir: 0, placed: false, w: w || 4, h: h || 3 }); needFit.sheets = true; refresh(true); } } };
+window.CEF = { ready: () => READY, back: () => !!(window.GeTxt && window.GeTxt.close(document)) /* (stage 37, item 138) the phone's Back: Edit text closes first */, flush: saveNow, sketch: () => JSON.stringify(ROOT), cmd: () => (CMD ? CMD.state() : null) /* (beta 7.22, command line) */, box: () => ({ on: boxOn, picks: cefPicks(), now: window.GeBox ? window.GeBox.now(document) : null }), inBox: (p0, p1, md) => cefInBox(p0, p1, md) /* (stage 32, item 91) */, photoIds: () => (ROOT ? ROOT.photos.map(p => p.id) : []), setLogos: Lg => setLogos(Lg).then(() => refresh(true)), view: () => VIEW,
+  test: { where: t => { if (!TYPES[t]) return null; const P = addPlace(t); return [P.x, P.y]; }, start: o => { setRoot(norm(o)); applyFixed(); stxOnce(); hist = []; lastPush = { k: '', t: 0 }; sel = null; mode = 'select'; tab = 'site'; refresh(true); saveNow(); }, load: (o, imgs) => { push(); setRoot(norm(o)); applyFixed(); if (imgs) Object.assign(IMG, imgs); sel = null; mode = 'select'; refresh(true); saveNow(); }, photo: (id, src, w, h) => { IMG[id] = src; ROOT.photos.push({ id, cap: '', x: 0, y: 0, dir: 0, placed: false, w: w || 4, h: h || 3 }); needFit.sheets = true; refresh(true); } } };
 start();

@@ -16,6 +16,8 @@
    - a pole dragged (beta 7.12) moves its record as far (adjusted, updated: the KMZ, the BOQ and the plan follow) and the preview follows; Undo and Redo;
    - a cable label's arrow tip slides only along its span (pins[id].tip, 0..1);
    - Plan style › Lines to the pole and Closure labels reach the job (job.leaders, job.cloStyle), and one closure's Bubble from the toolbar (style.callout);
+     (beta 7.66, changed on purpose) lines to the pole are off by default: the test turns the photos' and pole details' on (it turned them off), and
+     job.leaders is always in the job with job.leadOff;
    - all of it kept with the project (another project, a reload), left out of what is shared with the team (shareMeta), counted in the placed-by-hand chip and
      put back by it, each change under Undo; with none of it, the job and the DXF as beta 7.10's. No page errors, no page sideways.
    Uses an isolated browser profile and a local HTTP server; every name, number and place is made up. */
@@ -80,7 +82,8 @@ const OVERPASS = { version: 0.6, elements: [way(1, 'MADE-UP ST', 'residential', 
   way(2, 'SAMPLE AVE', 'tertiary', [[LA0 - 0.00008, LO0 + 4 * DD + 0.00008], [LA0 + 3 * DD + 0.0006, LO0 + 4 * DD + 0.00008]]),
   way(3, 'DEMO RD', 'residential', [[7.1230 - 0.00008, 125.6194], [7.1230 - 0.00008, 125.6200 + 3 * DD]]),
   { type: 'node', id: 9, lat: LA0 + 0.0002, lon: LO0 + 2 * DD, tags: { name: 'MADE-UP CHAPEL', amenity: 'place_of_worship' } }] };
-const TOOL_JOB = ['pins', 'poleAt', 'style', 'styleKind', 'leaders', 'cloStyle'];
+const TOOL_JOB = ['pins', 'poleAt', 'style', 'styleKind', 'leaders', 'cloStyle', 'leadOff']; // ((beta 7.66) leadOff and leaders always in the job: lines to the pole off by default
+const NO_LEAD = { photo: false, details: false, number: false, labels: false }, NONE_YET = TOOL_JOB.filter((k) => k !== 'leaders' && k !== 'leadOff');
 /** The app with the made-up project (and the other one), the made-up template on the phone; each export's job (its tool fields), report and DXF kept. */
 async function open(o) {
   o = o || {};
@@ -236,7 +239,7 @@ test('a phone: a tap selects an item of any kind (tapped again on the same spot:
 
 test('a computer: font size, bold and colour reach the job and the DXF (This one: job.style; All like it: job.styleKind); a symbol\'s size; turned ±15° and by its handle; a guying turns about its pole; Shift + click', async () => {
   const { ctx, page, errors } = await open({ desk: true });
-  const e0 = await exportPlan(page); for (const k of TOOL_JOB) assert.ok(!(k in e0.job), `no ${k} yet`);
+  const e0 = await exportPlan(page); for (const k of NONE_YET) assert.ok(!(k in e0.job), `no ${k} yet`); assert.deepEqual([e0.job.leaders, e0.job.leadOff], [NO_LEAD, true], '(beta 7.66) no line to the pole by default');
   await drawing(page); await shown(page);
   let mv = await mvOf(page); const cab = mv.items.find((m) => m.kind === 'cable').id, E0 = entsOf(e0.text), m0 = (id) => e0.movable.find((m) => m.id === id);
   // the cable label: larger twice, bold, blue (This one)
@@ -363,16 +366,19 @@ test('a cable label\'s arrow tip slides only along its span (pins[id].tip, 0..1)
   await ctx.close();
 });
 
-test('Plan style: Lines to the pole off and Closure labels Bubble reach the job; one closure\'s Bubble from the toolbar', async () => {
+test('Plan style: Lines to the pole on and Closure labels Bubble reach the job; one closure\'s Bubble from the toolbar', async () => {
   const { ctx, page, errors } = await open();
   await drawing(page); await shown(page); let n0 = (await pl(page)).n;
   await page.click('#drawSetBtn'); await page.waitForTimeout(700);
   await page.evaluate(() => { document.getElementById('stPole').open = true; document.getElementById('stCab').open = true; });
+  // ((beta 7.66, changed on purpose) lines to the pole are off by default (the owner, 19 Dec 2026): the photos' and the pole details' turned on here (until 7.65: turned off))
+  assert.deepEqual(await page.evaluate(() => { const P = window.__polecam.style.pl(); return { lead: P.lead, num: P.num.leader }; }), { lead: { photo: false, details: false, labels: false }, num: false }, 'off by default');
+  assert.doesNotMatch(await page.evaluate(() => document.querySelector('#stPole .secsum').textContent), /lines to the pole/, 'the defaults: not said');
   await page.click('#stLead [data-k="photo"]'); await page.click('#stLead [data-k="details"]'); await page.click('#stCloStyle [data-v="bubble"]'); await page.waitForTimeout(200);
-  assert.deepEqual(await page.evaluate(() => { const P = window.__polecam.style.pl(); return { lead: P.lead, clo: P.clo, num: P.num.leader }; }), { lead: { photo: false, details: false }, clo: { style: 'bubble' }, num: true });
-  assert.match(await page.evaluate(() => document.querySelector('#stPole .secsum').textContent), /no lines to the pole from the photos and pole details/);
+  assert.deepEqual(await page.evaluate(() => { const P = window.__polecam.style.pl(); return { lead: P.lead, clo: P.clo, num: P.num.leader }; }), { lead: { photo: true, details: true, labels: false }, clo: { style: 'bubble' }, num: false });
+  assert.match(await page.evaluate(() => document.querySelector('#stPole .secsum').textContent), /lines to the pole from the photos and pole details/);
   await closeAll(page); await drawing(page); await shown(page, (x) => x.n > n0);
-  const e = await exportPlan(page); assert.deepEqual(e.job.leaders, { photo: false, details: false, number: true }); assert.equal(e.job.cloStyle, 'bubble');
+  const e = await exportPlan(page); assert.deepEqual(e.job.leaders, { photo: true, details: true, number: false, labels: false }); assert.equal(e.job.leadOff, true); assert.equal(e.job.cloStyle, 'bubble');
   assert.equal(e.pts.find((p) => p.id === 's2').cloSize, '24C', 'the closure\'s size from its record'); assert.ok(e.pts.filter((p) => 'cloSize' in p).length === 1, 'only the closure');
   assert.ok(e.text.includes('PROPOSE 24C') && e.text.includes('HYBRID CLOSURE'), 'the bubble says it');
   // back to the defaults: none in the job; one closure in a bubble from the toolbar
@@ -386,7 +392,7 @@ test('Plan style: Lines to the pole off and Closure labels Bubble reach the job;
   assert.equal(shown1(await tbOf(page), 's+'), true, 'Size on the toolbar'); await tbClick(page, 's+'); await page.waitForTimeout(150);
   assert.deepEqual((await kept(page)).mvStyle['clobub:s2'], { scale: 1.25 }); assert.deepEqual((await kept(page)).mvStyle['clolbl:s2'], { callout: 'bubble' });
   await shot(page, 'tools-phone-bubble.png');
-  const e2 = await exportPlan(page); assert.ok(!('leaders' in e2.job) && !('cloStyle' in e2.job), 'the defaults: as 7.10'); assert.deepEqual(e2.job.style['clolbl:s2'], { callout: 'bubble' }); assert.deepEqual(e2.job.style['clobub:s2'], { scale: 1.25 });
+  const e2 = await exportPlan(page); assert.ok(!('cloStyle' in e2.job), 'the defaults: as 7.10'); assert.deepEqual(e2.job.leaders, { photo: false, details: false, number: false, labels: false }, '(beta 7.66) the defaults: no line to the pole'); assert.equal(e2.job.leadOff, true); assert.deepEqual(e2.job.style['clolbl:s2'], { callout: 'bubble' }); assert.deepEqual(e2.job.style['clobub:s2'], { scale: 1.25 });
   const ring = (ex) => { const E = entsOf(ex.text), m = ex.movable.find((x) => x.id === 'clobub:s2'); return m.handles.map((h) => E.get(h)).filter((x) => x && x.type === 'CIRCLE').map((x) => x.h); }; // (its circle in the DXF)
   assert.ok(e.bub.length === 1 && e2.bub.length === 1, 'a bubble each'); const r1 = ring(e), r2 = ring(e2); assert.ok(r1.length && r2.length, 'its circle'); near(r2[0] / r1[0], 1.25, 0.01, 'the bubble 1.25 times as large');
   assert.equal(e2.pts.find((p) => p.id === 's2').cloSize, '24C', 'its bubble says its size too');
@@ -417,7 +423,7 @@ test('kept with the project (another project, a reload), left out of what the te
   await allAutomatic(page); assert.match(await page.evaluate(() => document.getElementById('askTitle').textContent), /^Back to automatic: 4 items\?$/);
   await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((b) => b.textContent === 'Back to automatic').click()); await page.waitForTimeout(300);
   const K2 = await kept(page); for (const k of Object.keys(K2)) assert.deepEqual(K2[k], {}, `${k}: none left`);
-  const e2 = await exportPlan(page); for (const k of TOOL_JOB) assert.ok(!(k in e2.job), `no ${k}`); assert.ok(!e2.pts.some((p) => 'cloSize' in p), 'no bubble: no closure size in the job'); assert.ok(e2.text === e0.text, 'the same DXF as before any change, byte for byte');
+  const e2 = await exportPlan(page); for (const k of NONE_YET) assert.ok(!(k in e2.job), `no ${k}`); assert.deepEqual([e2.job.leaders, e2.job.leadOff], [NO_LEAD, true], '(beta 7.66) the defaults: no line to the pole'); assert.ok(!e2.pts.some((p) => 'cloSize' in p), 'no bubble: no closure size in the job'); assert.ok(e2.text === e0.text, 'the same DXF as before any change, byte for byte');
   assert.deepEqual(errors, []);
   await ctx.close();
 });

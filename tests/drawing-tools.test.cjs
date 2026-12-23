@@ -32,6 +32,8 @@ const SEED_BL = fs.readFileSync(path.join(FX, 'plan-seed-made-up-blocks.dxf'), '
 const T = require(path.join(root, 'dxftpl.js')), PDF = require(path.join(root, 'dxfpdf.js'));
 
 /** 12 made-up poles 36 m apart along a made-up street (an L), each with a photo and a number, its cable's label (as drawing-labels.spec.cjs's). */
+/** (stage 40, item 157) every NAP box drawn as before (the template's block itself, its texts in it): the checks that a plan is an older version's byte for byte */
+const NAP0 = { napBox: { lw: 'block' } };
 function madeUpJob(over) {
   const E0 = 787300, N0 = 786100, P = []; for (let i = 0; i < 12; i++) P.push(i < 6 ? [E0 + i * 36, N0] : [E0 + 5 * 36, N0 + (i - 5) * 36]);
   const pts = P.map(([E, N], i) => ({ id: `s${i + 1}`, poleId: `CC-${9001 + i}`, el: 'Pole', status: 'Proposed', mat: 'CC', tag: `CC-${9001 + i}`, label1: `PROP.POLE CC-${9001 + i}`, clamp: '8-10', E, N, lat: 7.1 + (N - N0) / 110574, lon: 125.6 + (E - E0) / 110400 }));
@@ -96,7 +98,7 @@ test('report.movable: every kind of the contract, each with what the Drawing may
     }
     // the ids as the contract writes them, and what each one is
     for (const id of ['pole:s1', 'site:t1', 'site:o1', 'site:l1', 'sitelbl:t1', 'sitelbl:o1', 'sitename:l1', 'nap:s4', 'clo:s2', 'clolbl:s2', 'clo:s8', 'clolbl:s8', 'loop:s2', 'loop:s8', 'span:s1|s2', 'span:s1|t1', 'guy:s3', 'guy:s6', 'guy:s6:2', 'gnd:s3', 'arm:s5', 'arm:s6', 'lm:MADE-UP CHAPEL@787400,786160', 'num:s3', 'lbl:s3', 'ph:s3']) assert.ok(by(M, id), `${JSON.stringify(v)}: ${id}`);
-    for (const nm of ['MADE-UP ST', 'SAMPLE AVE']) assert.ok(M.some((m) => new RegExp(`^road:${nm}#\\d+$`).test(m.id)), `${nm}: road:<its name>#<its GEO sheet's number>`); // (Tidy: a finer grid, more sheets)
+    for (const nm of ['MADE-UP ST', 'SAMPLE AVE']) assert.ok(M.some((m) => new RegExp(`^road:${nm}@\\d+,\\d+$`).test(m.id)), `${nm}: road:<its name>@<its GEO sheet's middle>`); // (Tidy: a finer grid, more sheets) ((beta 7.57, street names) no longer its sheet's number)
     const t = (id) => by(M, id).handles.map((h) => E.get(h).type).join(' ');
     // ((beta 7.22, parts) the owner: "do this to all elements as well": a guy's code, an arm's name, a NAP's ID items of their own, each the part of its element (par))
     assert.match(t('guy:s3'), /^INSERT$/, 'a guy: its symbol'); assert.match(t('gtx:s3'), /^TEXT$/); assert.equal(E.get(by(M, 'gtx:s3').handles[0]).text, 'SG'); assert.equal(by(M, 'gtx:s3').par, 'guy:s3');
@@ -118,8 +120,8 @@ test('report.movable: every kind of the contract, each with what the Drawing may
 });
 
 test('pins: the box\'s middle at anchor + at and turned to rot; guys, groundings and arms swing round their pole; lines and arrows to what they name', () => {
-  const r0 = T.build(SEED_BL, richJob({})), M0 = r0.report.movable, E0 = entsOf(r0.text);
-  const P = { 'span:s1|s2': { at: [0, -14] }, 'loop:s2': { at: [-15, -12], rot: 20 }, 'clolbl:s2': { at: [-10, -22] }, 'nap:s4': { at: [2, -16], rot: 30 }, 'clo:s8': { rot: 36 }, 'road:MADE-UP ST#1': { at: [70, 120], rot: 0 },
+  const r0 = T.build(SEED_BL, richJob({})), M0 = r0.report.movable, E0 = entsOf(r0.text), RD = M0.find((m) => /^road:MADE-UP ST@/.test(m.id)).id; // ((beta 7.57, street names) its id: the street and its sheet's place)
+  const P = { 'span:s1|s2': { at: [0, -14] }, 'loop:s2': { at: [-15, -12], rot: 20 }, 'clolbl:s2': { at: [-10, -22] }, 'nap:s4': { at: [2, -16], rot: 30 }, 'clo:s8': { rot: 36 }, [RD]: { at: [70, 120], rot: 0 },
     'lm:MADE-UP CHAPEL@787400,786160': { at: [0, 25], rot: 0 }, 'sitelbl:o1': { at: [-30, 4] }, 'sitename:l1': { at: [0, -20], rot: 15 }, 'guy:s3': { rot: 45 }, 'gnd:s8': { rot: 0 }, 'arm:s6': { rot: -60 }, 'num:s3': { rot: 30 }, 'ph:s1': { rot: 20 } };
   const r1 = T.build(SEED_BL, richJob({ pins: P })), M1 = r1.report.movable, E = entsOf(r1.text);
   for (const [id, pin] of Object.entries(P)) {
@@ -196,6 +198,20 @@ test('Tidy: a pole\'s number is an item of its own in its block; placed by hand,
   }
 });
 
+test('(beta 7.57, Tidy label turn) a pole\'s label turned (-90, 9) prints turned in Standard and Tidy (the DXF, the PDF\'s display list); one moved but not turned: along its street', () => {
+  // (the owner, 14 Dec: Tidy printed a turned label block along its street; tests/regression/tidy-label-turn.test.cjs checks the PDF itself and a tilted street)
+  for (const v of [{}, { labels: 'tidy' }]) {
+    const r0 = T.build(SEED_SQ, madeUpJob(v)), a5 = +(+by(r0.report.movable, 'lbl:s5').box[4]).toFixed(3);
+    const r = T.build(SEED_SQ, madeUpJob({ ...v, lblPin: { s3: [6, 14, -90], s8: [-16, 4, 9], s5: [5, 12, a5] } })), M = r.report.movable, E = entsOf(r.text), L = PDF.planList(r.text, r.report);
+    for (const [id, a] of [['lbl:s3', 90], ['lbl:s8', 9], ['lbl:s5', a5]]) { // (-90 reads upright: 90)
+      const m = by(M, id), i = M.indexOf(m); near(angle(m.box[4] - a), 0, 0.01, `${JSON.stringify(v)} ${id}: at ${a}`);
+      const tx = m.handles.map((h) => E.get(h)).filter((e) => /^(TEXT|MTEXT)$/.test(e.type)); assert.ok(tx.length >= 3, `${id}: its texts`);
+      for (const e of tx) near(angle((e.type === 'MTEXT' && g1(e, 11) != null ? Math.atan2(+g1(e, 21), +g1(e, 11)) * 180 / Math.PI : +(g1(e, 50) || 0)) - a), 0, 0.01, `${JSON.stringify(v)} ${id}: "${e.text}" in the DXF`);
+      for (let k = 0; k < L.own.length; k++) if (L.own[k] === i && L.items[4 * k] === 3) { const t = L.texts[L.items[4 * k + 1]]; near(angle(Math.atan2(t.m[1], t.m[0]) * 180 / Math.PI - a), 0, 0.01, `${JSON.stringify(v)} ${id}: "${t.s}" in the display list`); }
+    }
+  }
+});
+
 test('a cable label\'s arrow points where tip puts it along its line (spanPts, span[0] → span[1])', () => {
   const r0 = T.build(SEED_SQ, madeUpJob({})), cab = r0.report.movable.find((m) => m.kind === 'cable');
   assert.ok(cab.spanPts && cab.spanPts.length >= 2 && !cab.tip, 'its line on its span; no arrow');
@@ -224,7 +240,7 @@ test('styles: h, bold, italic, color, scale written into the DXF; by kind, an it
   // color: every entity of it (a dark shadow kept); a block drawn in a copy in that colour; by kind, an item's own first
   assert.ok(recs(M, E, 'span:s3|s4').every((e) => g1(e, 62) === '     6'), 'its own colour (6) over its kind\'s (2)'); assert.ok(recs(M, E, 'span:s1|s2').every((e) => g1(e, 62) === '     2'), 'its kind\'s colour');
   assert.ok(recs(M, E, 'loop:s2').every((e) => g1(e, 62) === '     4' && g1(e, 7) === 'G-ESAA ARIAL B'), 'every loop cyan and bold (by kind)');
-  const nap = recs(M, E, 'nap:s4'), ins = nap.find((e) => e.type === 'INSERT'); assert.equal(g1(ins, 2), 'proposed NAP C30', 'its block in colour 30'); assert.match(r1.text, /\n  2\r?\nproposed NAP C30\r?\n/, 'the block copy');
+  const nap = recs(M, E, 'nap:s4'), ins = nap.find((e) => e.type === 'INSERT'); assert.equal(g1(ins, 2), 'G-ESAA proposed NAP C30', 'its block in colour 30 ((stage 40) the NAP box\'s own copy of its block, its lines thick)'); assert.match(r1.text, /\n  2\r?\nG-ESAA proposed NAP C30\r?\n/, 'the block copy');
   assert.ok(nap.every((e) => e.type === 'SEQEND' || g1(e, 62) === '    30'));
   // scale: a NAP 1.4 times as large about its middle; a guy twice as long from its pole
   near(+g1(ins, 41), +g1(recs(M0, E0, 'nap:s4').find((e) => e.type === 'INSERT'), 41) * 1.4, 1e-5, 'scale'); near(by(M, 'nap:s4').box[0], by(M0, 'nap:s4').box[0], 1e-3, 'about its middle');
@@ -303,7 +319,7 @@ test('byte for byte: with none of the new fields, empty, or at their defaults, t
   const empty = { pins: {}, poleAt: {}, style: {}, styleKind: {}, leaders: { photo: true, details: true, number: true }, cloStyle: 'arrow' }, ghost = { pins: { 'pole:x1': { at: [1, 1] }, 'span:x1|x2': { rot: 5 } }, poleAt: { x9: [1, 2] }, style: { 'guy:x1': { color: 3 } } };
   const got = [];
   for (const [sn, jn, vn] of WANT) {
-    const mk = (o) => (jn === 'rich' ? richJob({ ...V[vn], ...o }) : madeUpJob({ ...V[vn], ...o })), out = T.build(S[sn], mk({}));
+    const mk = (o) => (jn === 'rich' ? richJob({ ...V[vn], ...NAP0, ...o }) : madeUpJob({ ...V[vn], ...NAP0, ...o })), out = T.build(S[sn], mk({}));
     for (const x of [empty, ghost]) assert.ok(T.build(S[sn], mk(x)).text === out.text, `${sn} ${jn} ${vn}: the same with ${JSON.stringify(x)}`);
     got.push([sn, jn, vn, sha(out.text)]);
   }
@@ -337,6 +353,6 @@ test('(beta 7.13) a pole\'s number placed by hand: the size it had where the pla
     ['blocks', 'rich', 'std', 'num', 'a50433ef772499b1'], ['square', '12', 'std', 'num', 'd2e0594b498480a0'], ['square', '12', 'tnum', 'other', 'f9fab3a8a8751f16']];
   const V = { std: {}, tidy: { labels: 'tidy' }, tnum: { labels: 'tidy', markMode: 'num', markNum: true } }, S = { blocks: SEED_BL, square: SEED_SQ };
   const P = { none: {}, other: { pins: { 'lbl:s3': { at: [4, 9] }, 'ph:s4': { at: [10, 14] }, 'span:s5|s6': { at: [0, -12] } }, style: { 'num:s5': { h: 1.4 } } }, num: { pins: { 'num:s3': { at: [9, 12] } }, numPin: { s7: [-8, 10] } } };
-  const got = WANT.map(([sn, jn, vn, pn]) => [sn, jn, vn, pn, sha(T.build(S[sn], (jn === 'rich' ? richJob : madeUpJob)({ ...V[vn], ...P[pn] })).text)]);
+  const got = WANT.map(([sn, jn, vn, pn]) => [sn, jn, vn, pn, sha(T.build(S[sn], (jn === 'rich' ? richJob : madeUpJob)({ ...V[vn], ...P[pn], ...NAP0 })).text)]);
   assert.deepEqual(got, WANT, 'as beta 7.12 made them');
 });

@@ -409,7 +409,7 @@ test('(beta 7.40) the site label: the project\'s site name, PLA ID and serial nu
   } finally { await ctx.close(); }
 });
 
-test('(beta 7.40) the site label: a value the project does not have is left out; the CEF\'s own site ID typed shows under the project\'s PLA ID', async () => {
+test('(beta 7.40) the site label: a value the project does not have is left out; (stage 36, item 129) the CEF\'s own site ID typed: the project\'s PLA ID no longer on it; Same as the project: back', async () => {
   const { ctx, page, errors } = await open({ sf: [['Project Name', PROJ], ['Serial Number', ''], ['PLA ID', 'DEMO-0002'], ['Site name', 'DEMO_SITE']] });
   try {
     const fr = await cef(page, true);
@@ -417,7 +417,12 @@ test('(beta 7.40) the site label: a value the project does not have is left out;
     assert.deepEqual([L.prj, L.lines], [{ name: 'DEMO_SITE', pla: 'DEMO-0002' }, ['DEMO_SITE', 'DEMO-0002']], 'no serial number: no line for it');
     assert.deepEqual(L.row[2], ['ser', true, 'none'], 'the row says it has none');
     await type(fr, 'site.id', 'DEMO-CEF-01'); L = await label(fr);
-    assert.deepEqual(L.lines, ['DEMO_SITE', 'DEMO-0002', 'DEMO-CEF-01'], 'the CEF\'s own site ID typed: a line of its own');
+    /* (stage 36, item 129) the owner: "if there is an added details on SITE NAME / ID, that would be treated as site name of that tower or site": an ID of its
+       own, so the project's PLA ID (the project's own site's) is not on this site's label; its row says so */
+    assert.deepEqual(L.lines, ['DEMO_SITE', 'DEMO-CEF-01'], 'the CEF\'s own site ID typed: its own ID, not the project\'s PLA ID');
+    assert.deepEqual(L.row.slice(0, 3), [['name', true, 'DEMO_SITE'], ['pla', true, 'not this site\'s'], ['ser', true, 'not this site\'s']], 'the rows say why');
+    await fr.click('[data-a="site-same"]'); await fr.waitForTimeout(250); L = await label(fr);
+    assert.deepEqual([L.lines, L.row[1]], [['DEMO_SITE', 'DEMO-0002'], ['pla', true, 'DEMO-0002']], 'Same as the project: the project\'s details again');
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });

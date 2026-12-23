@@ -78,8 +78,8 @@ async function open(browser, base, o) {
 async function makeAdmin(browser, base, sh) {
   const { ctx, page, errors } = await open(browser, base, { state: null, sheet: sh });
   try {
-    await page.fill('#pfName', ADMIN.name); await page.fill('#pfMobile', ADMIN.mobile); await page.fill('#pfEmail', ADMIN.email);
-    await page.click('#pfCreateBox summary'); await page.click('#pfCreate'); await page.waitForTimeout(400);
+    await page.click('#pfCreateBox summary'); await page.fill('#pfName', ADMIN.name); await page.fill('#pfMobile', ADMIN.mobile); await page.fill('#pfEmail', ADMIN.email); // (B1, join first: a new phone opens on step 1; the organisation's box opened first shows the details)
+    await page.click('#pfCreate'); await page.waitForTimeout(400);
     await page.fill('#admPin', PIN); await page.fill('#admPin2', PIN); await page.click('#admUnlock'); await page.waitForTimeout(700);
     await page.fill('#admName', 'DEMO TELCO list');
     const k = sh.keys();
@@ -100,6 +100,7 @@ async function admin(page) {
   await closeAll(page); await page.evaluate(() => document.getElementById('settingsBtn').click()); await page.waitForTimeout(400);
   await page.evaluate(() => document.getElementById('goAdmin').click()); await page.waitForTimeout(400);
   await page.fill('#admPin', PIN); await page.click('#admUnlock'); await until(page, () => !document.getElementById('admMain').hidden, null, 20); await page.waitForTimeout(500);
+  await page.evaluate(() => { if (!document.getElementById('admHome').hidden) document.getElementById('admAll').click(); }); // (beta 7.59) Admin settings opens on its home: All settings on one page, as before
   await page.evaluate(() => { const g = document.getElementById('admTplBox'); if (g.classList.contains('shut')) g.querySelector(':scope > h3').click(); g.scrollIntoView({ block: 'start' }); }); await page.waitForTimeout(200);
 }
 /** The four slots as Plan templates shows them. */

@@ -183,8 +183,8 @@ test('a solo phone (no company list): every feature, as before', async () => {
 test('the admin makes the list (permissions untouched): its users keep every feature; the sheet\'s switch blank, nobody listed', async () => {
   admin = await open({ state: null });
   const { page, errors } = admin;
-  await page.fill('#pfName', ADMIN.name); await page.fill('#pfMobile', ADMIN.mobile); await page.fill('#pfEmail', ADMIN.email);
-  await page.click('#pfCreateBox summary'); await page.click('#pfCreate'); await page.waitForTimeout(400);
+  await page.click('#pfCreateBox summary'); await page.fill('#pfName', ADMIN.name); await page.fill('#pfMobile', ADMIN.mobile); await page.fill('#pfEmail', ADMIN.email); // (B1, join first: a new phone opens on step 1; the organisation's box opened first shows the details)
+  await page.click('#pfCreate'); await page.waitForTimeout(400);
   await page.fill('#admPin', '1234'); await page.fill('#admPin2', '1234'); await page.click('#admUnlock'); await page.waitForTimeout(700);
   await page.fill('#admName', 'DEMO TELCO list');
   await page.evaluate(({ url, rk, ak }) => { document.getElementById('admUrl').value = url; document.getElementById('admReadKey').value = rk; document.getElementById('admWriteKey').value = ak; document.getElementById('admCoRefresh').click(); },
@@ -221,6 +221,7 @@ test('Administration → User permissions (a phone): on, users by email, a chip 
   await closeAll(pg); await pg.evaluate(() => document.getElementById('settingsBtn').click()); await pg.waitForTimeout(400);
   await pg.evaluate(() => document.getElementById('goAdmin').click()); await pg.waitForTimeout(400);
   await pg.fill('#admPin', '1234'); await pg.click('#admUnlock'); await until(pg, () => !document.getElementById('admMain').hidden, null, 20); await pg.waitForTimeout(600);
+  await pg.evaluate(() => { if (!document.getElementById('admHome').hidden) document.getElementById('admAll').click(); }); // (beta 7.59) Admin settings opens on its home: All settings on one page, as before
   // User permissions: its section opened (the sections fold), on, two users
   await pg.evaluate(() => { const h = document.querySelector('#admPermBox > h3'); if (document.getElementById('admPermBox').classList.contains('shut')) h.click(); });
   assert.equal(await pg.evaluate(() => document.getElementById('admPermOn').checked), false, 'off (the sheet blank, the list without permissions)');
@@ -257,6 +258,7 @@ test('Administration → User permissions (a phone): on, users by email, a chip 
   await closeAll(pg); await pg.evaluate(() => document.getElementById('settingsBtn').click()); await pg.waitForTimeout(300);
   await pg.evaluate(() => document.getElementById('goAdmin').click()); await pg.waitForTimeout(300);
   await pg.fill('#admPin', '1234'); await pg.click('#admUnlock'); await until(pg, () => !document.getElementById('admMain').hidden, null, 20); await pg.waitForTimeout(1500);
+  await pg.evaluate(() => { if (!document.getElementById('admHome').hidden) document.getElementById('admAll').click(); }); // (beta 7.59) Admin settings opens on its home: All settings on one page, as before
   const d2 = await pg.evaluate(() => window.__polecam.permDraft());
   assert.equal(d2.on, true); assert.equal(d2.sheet, true); assert.deepEqual(Object.keys(d2.users).sort(), [JUAN.email, PEDRO.email].sort()); assert.deepEqual(d2.chg, []);
   await closeAll(pg);
@@ -462,6 +464,7 @@ test('the admin puts a user back (×) and turns permissions off; not written at 
   await closeAll(pg); await pg.evaluate(() => document.getElementById('settingsBtn').click()); await pg.waitForTimeout(300);
   await pg.evaluate(() => document.getElementById('goAdmin').click()); await pg.waitForTimeout(300);
   await pg.fill('#admPin', '1234'); await pg.click('#admUnlock'); await until(pg, () => !document.getElementById('admMain').hidden, null, 20); await pg.waitForTimeout(1500);
+  await pg.evaluate(() => { if (!document.getElementById('admHome').hidden) document.getElementById('admAll').click(); }); // (beta 7.59) Admin settings opens on its home: All settings on one page, as before
   await pg.evaluate(() => { const h = document.querySelector('#admPermBox > h3'); if (document.getElementById('admPermBox').classList.contains('shut')) h.click(); });
   const d0 = await pg.evaluate(() => window.__polecam.permDraft());
   assert.deepEqual(d0.users[PEDRO.email].f, { kmz: false, plan: false, exp: false, cef: false, edit: false, tpl: false, admin: false }, 'Pedro\'s row as the sheet has it (typed by hand; Other exports blank: the default)');

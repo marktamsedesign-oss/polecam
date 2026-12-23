@@ -151,9 +151,9 @@ test('a computer: the bar names what is selected in plain words, shows its main 
   // a tool of More: To front (job.order), one Undo step, More put away
   const u0 = (await mvOf(page)).undo.length; await page.click('#drawTbMore [data-a="front"]'); await page.waitForTimeout(200);
   assert.deepEqual((await meta(page)).mvOrder, [{ id: 'lbl:s3', op: 'front' }]); assert.deepEqual((await mvOf(page)).undo.slice(u0), ['brought to front']); assert.equal((await tbOf(page)).xopen, false, 'More put away');
-  // Esc: More first, then the selection
+  // Esc: ((stage 40, item 155) the owner: "esc deselect it") the selection ended, its bar and More with it
   await tbClick(page, 'xtra'); await page.waitForTimeout(100); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
-  assert.equal((await tbOf(page)).xopen, false); assert.deepEqual((await mvOf(page)).sels, ['lbl:s3'], 'Esc: More put away, the selection kept');
+  assert.equal((await tbOf(page)).xopen, false); assert.deepEqual((await mvOf(page)).sels, [], 'Esc: nothing selected, More put away'); assert.equal((await tbOf(page)).hidden, true, 'its bar put away');
   // the right-click menu: the bar's tools, then More's, each the same button's work
   const m3 = await see(page, 'lbl:s3'); await page.mouse.click(m3.x, m3.y, { button: 'right' }); await page.waitForTimeout(250); let C = await ctxOf(page);
   assert.ok(C.open); const keys = C.items.map((x) => (x.v ? `${x.a}:${x.v}` : x.a)); assert.deepEqual(keys.slice(0, T.onBar.length), T.onBar, 'the bar\'s first');

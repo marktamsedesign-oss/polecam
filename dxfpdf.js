@@ -2,7 +2,7 @@
    the template in its tab order, on its paper size, its title block and texts, and what each of its viewports shows of model space
    (the plan, the legend, the tables, the vicinity map), with the pictures (pole photos, vicinity map, logo) the export has.
    A stand-in for printing from AutoCAD: lines, polylines (widths, arcs), circles, arcs, ellipses, splines, solids and solid
-   hatches, texts (Helvetica: the template's fonts are not embedded), blocks and their attributes, dimensions, pictures; colours
+   hatches, texts (beta 7.57: in the template's fonts, see below), blocks and their attributes, dimensions, pictures; colours
    (ACI and true colour), line weights, line types (dashes) and the layers frozen or off (also per viewport) as the DXF has them.
    Pattern hatches are left out. Everything runs on the phone: nothing is uploaded.
    beta 7.4 / 2.45.6: printed as AutoCAD prints it: the colours by AutoCAD's rules (BYLAYER, BYBLOCK, layer 0 in a block, an
@@ -16,11 +16,31 @@
      item of it says which of report.movable it draws (own).
    (beta 7.14, Text format) the text editor's fonts printed as near as the PDF's own go: a serif TrueType font in Times, a monospaced one in Courier (each put
      in the PDF only when a page uses it: a PDF without them is as before, byte for byte), a narrow one in Helvetica narrowed, an SHX one as before; a
-     text's underline (TEXT %%u, MTEXT \L … \l) a line under it. planList's texts say their family (ff: 1 Times, 2 Courier; none: Helvetica). */
+     text's underline (TEXT %%u, MTEXT \L … \l) a line under it. planList's texts say their family (ff: 1 Times, 2 Courier; none: Helvetica).
+   (beta 7.57, the template's fonts) every text style of the template is read (its font file, its big font, its width factor, oblique angle, fixed height,
+     bold and italic, its TrueType family) and looked up in ONE font map, vendor/fonts/gefonts.js, the Drawing's too: the PDF embeds the open fonts
+     bundled with the app that its pages use, cut to the characters used (their own widths, a map to Unicode so its text is found and copied); an
+     SHX font's text is its Hershey strokes at the line weight. A font that is not bundled: its nearest, said once (report.fonts). A font's file
+     that cannot be read or embedded never stops an export: that font as before (Helvetica, Times, Courier by name), and said (report.fontFail). */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./dxftpl.js'), require('./reports.js'));
-  else root.GeDxfPdf = factory(root.GeDxfTpl, root.PoleReports);
-}(typeof self !== 'undefined' ? self : this, function (T, R) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./dxftpl.js'), require('./reports.js'), require('./vendor/fonts/gefonts.js'));
+  else {
+    // ((beta 7.57, the template's fonts) loaded where the font map is not yet (the app loads it first; a page, a worker or a test may not): the map and
+    // its fonts' measures are read now, from beside this file, before it is made, so that it can be called at once (a worker: importScripts; a page:
+    // read and run in place as a script of its own). Not read: made all the same, its texts' fonts not known (a later map is used once it is there)
+    if (!root.GeFonts) {
+      const at = (root.document && root.document.currentScript && root.document.currentScript.src) || (root.location && root.location.href) || '';
+      for (const f of ['vendor/fonts/fontdata.js', 'vendor/fonts/gefonts.js']) {
+        const u = at ? new URL(f, at).href : f;
+        try {
+          if (!root.document && typeof root.importScripts === 'function') root.importScripts(u);
+          else { const x = new root.XMLHttpRequest(); x.open('GET', u, false); x.send(); if (x.status !== 200 && !(x.status === 0 && x.responseText)) throw new Error(String(x.status)); const s = root.document.createElement('script'); s.text = `${x.responseText}\n//# sourceURL=${u}`; root.document.head.appendChild(s); }
+        } catch (e) { break; }
+      }
+    }
+    root.GeDxfPdf = factory(root.GeDxfTpl, root.PoleReports, root.GeFonts || new Proxy({}, { get: (_, k) => (root.GeFonts || {})[k] }));
+  }
+}(typeof self !== 'undefined' ? self : this, function (T, R, F) {
   'use strict';
   const typ = (r) => r[0][1];
   const get = (r, c, d) => { for (let i = 1; i < r.length; i++) if (r[i][0] === c) return r[i][1]; return d; };
@@ -49,8 +69,11 @@
   const TR = (x, y) => [1, 0, 0, 1, x, y], SC = (x, y) => [x, 0, 0, y, 0, 0], RO = (a) => { const c = Math.cos(a), s = Math.sin(a); return [c, s, -s, c, 0, 0]; };
 
   /* ---- MTEXT and TEXT strings ---- */
+  /* ((beta 7.57, a letter that is not English) \U+XXXX is how a DXF writes a character outside its own letters (the CEF export writes Ñ, a dash, a curly
+     quote so: vendor/cef/50_export.js dxfStr). Read back in an MTEXT and, since this beta, in a TEXT and an attribute too: it was printed as the code.) */
+  const uni = (s) => String(s).replace(/\\U\+([0-9A-Fa-f]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16)));
   function plain(s) {
-    return String(s).replace(/\\U\+([0-9A-Fa-f]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\\\/g, '\u0001').replace(/\\[{}]/g, (m) => m[1])
+    return uni(s).replace(/\\\\/g, '\u0001').replace(/\\[{}]/g, (m) => m[1])
       .replace(/\\[ACcFfHhQqTtWw][^;]*;/g, '').replace(/\\p[^;]*;/g, '').replace(/\\S([^;]*);/g, (m, a) => a.replace(/[\^#]/g, '/'))
       .replace(/\\[LlOoKk]/g, '').replace(/\\[PN]/g, '\n').replace(/\\~/g, ' ').replace(/[{}]/g, '').replace(/\^J/g, '\n').replace(/\^I/g, ' ').replace(/\u0001/g, '\\');
   }
@@ -58,10 +81,12 @@
    *  beta 7.4 / 2.45.6: each run with its look as the codes set it, from base (the style's): { s, c (\C: 0 BYBLOCK, 256 BYLAYER),
    *  tc (\c: a true colour, written blue-green-red), b, i (\f…|b1|i1: bold, italic), x (an SHX font: \F…shx), w (\W: width factor),
    *  q (\Q: oblique) }; specials (%%d …) read in each run. */
+  /** (beta 7.57, the template's fonts) an MTEXT's font code (\f…; or \F…;: n 'f' or 'F', a: what is between it and its ';') through the one font map: F.look's answer */
+  const mtFont = (n, a) => { const [nm, ...fl] = String(a).split('|'), shx = /\.shx\s*$/i.test(nm) || (n === 'F' && !fl.length && !/\.\w+\s*$/.test(nm)); return shx ? F.look(/\.shx\s*$/i.test(nm) ? nm.trim() : `${nm.trim()}.shx`, '', 0) : F.look('', nm, (fl.includes('b1') ? 0x2000000 : 0) | (fl.includes('i1') ? 0x1000000 : 0)); };
   function colourRuns(raw, base) {
     const out = [[]], stack = []; let cur = { c: null, tc: null, ...base }, buf = '';
     const flush = () => { if (buf) { out[out.length - 1].push({ ...cur, s: buf }); buf = ''; } };
-    const font = (n, a) => { const [nm, ...fl] = a.split('|'), shx = /\.shx\s*$/i.test(nm) || (n === 'F' && !fl.length && !/\.\w+\s*$/.test(nm)); return shx ? { x: true, b: false, i: false, fam: 0, nw: 1 } : { x: false, b: fl.includes('b1') || /bold|black|heavy/i.test(nm), i: fl.includes('i1') || /italic|oblique/i.test(nm), fam: 0, nw: 1, ...famOf(nm) }; }; // ((beta 7.14, Text format) its family: Times, Courier, narrow)
+    const font = (n, a) => { const k = mtFont(n, a); missed(k); return { ...k.f }; }; // ((beta 7.14, Text format) its family: Times, Courier, narrow) ((beta 7.57, the template's fonts) through the one font map, vendor/fonts/gefonts.js: an SHX font's Hershey font too)
     for (let i = 0; i < raw.length; i++) {
       const ch = raw[i], n = raw[i + 1];
       if (ch === '\\' && n !== undefined) {
@@ -96,48 +121,42 @@
   const special = (s) => String(s).replace(/%%[dD]/g, '°').replace(/%%[cC]/g, 'Ø').replace(/%%[pP]/g, '±').replace(/%%[uUoOkK]/g, '').replace(/%%%/g, '%');
   const CAP = 0.718; // Helvetica's capital height (AutoCAD's text height is the capitals' height)
   /* beta 7.4 / 2.45.6: a text's font: { b: bold, i: italic, x: an SHX font (AutoCAD's stroke fonts: simplex, romans, txt …) }.
-     Bold and italic: Helvetica-Bold, -Oblique, -BoldOblique. An SHX font: Helvetica at the SHX font's widths (those of simplex and
-     romans, the Hershey simplex roman's: SHXW for ASCII 32-126, in 21sts of the capitals' height), its outline thickened to the
-     line weight AutoCAD draws its strokes with. */
-  const SHXW = [16, 10, 16, 21, 20, 24, 26, 10, 14, 14, 16, 26, 10, 26, 10, 22, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 10, 10, 24, 26, 24, 18, 27,
-    18, 21, 21, 21, 19, 18, 21, 22, 8, 16, 21, 17, 24, 22, 22, 21, 22, 21, 20, 16, 22, 18, 24, 20, 18, 20, 14, 14, 14, 16, 16, 10,
-    19, 19, 18, 19, 18, 12, 19, 19, 8, 10, 17, 8, 30, 19, 19, 19, 19, 13, 17, 12, 19, 16, 22, 17, 16, 17, 14, 8, 14, 24];
-  const shxEm = (ch) => { const c = ch.charCodeAt(0); return c >= 32 && c < 127 ? SHXW[c - 32] * CAP / 21 : R.textWidth(ch, 1, false) * 1.15; };
-  /* (beta 7.14, Text format) a TrueType font printed as near as the PDF's own fonts go (the plan's fonts are not embedded): a serif one (Times New Roman,
-     Georgia, … Serif) in Times, a monospaced one (Courier New, Consolas, … Mono) in Courier, a narrow one (Arial Narrow, … Condensed) in Helvetica at 0.82
-     of its width, the rest in Helvetica as before. f.fam: 1 serif, 2 mono (none: Helvetica); f.nw: the narrow one's width. Times' and Courier's own
-     widths (their AFM's, in 1000ths of an em, ASCII 32-126) and capitals' heights (AutoCAD's text height is the capitals' height). */
-  const famOf = (nm) => { const s = String(nm || '').toLowerCase().replace(/\.ttf$|\.ttc$|\.otf$/, ''); if (/narrow|condensed|^arialn|\bcn\b/.test(s)) return { fam: 0, nw: 0.82 }; if (/mono|^cour|courier|consol|lucida ?console|^lucon/.test(s)) return { fam: 2 }; if (/serif|^times|georgia|garamond|^gara|cambria|^constan|book ?antiqua|^bookos|palatino|^pala|century|bookman|^nimbus ?rom|roman$/.test(s) && !/sans/.test(s)) return { fam: 1 }; return {}; };
-  const TIMESW = [250, 333, 408, 500, 500, 833, 778, 180, 333, 333, 500, 564, 250, 333, 250, 278, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 278, 278, 564, 564, 564, 444, 921,
-    722, 667, 667, 722, 611, 556, 722, 722, 333, 389, 722, 611, 889, 722, 722, 556, 722, 667, 556, 611, 722, 722, 944, 722, 722, 611, 333, 278, 333, 469, 500, 333,
-    444, 500, 444, 500, 444, 333, 500, 500, 278, 278, 500, 278, 778, 500, 500, 500, 500, 333, 389, 278, 500, 500, 722, 500, 500, 444, 480, 200, 480, 541];
-  const TIMESBW = [250, 333, 555, 500, 500, 1000, 833, 278, 333, 333, 500, 570, 250, 333, 250, 278, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 333, 333, 570, 570, 570, 500, 930,
-    722, 667, 722, 722, 667, 611, 778, 778, 389, 500, 778, 667, 944, 722, 778, 611, 778, 722, 556, 667, 722, 722, 1000, 722, 722, 667, 333, 278, 333, 581, 500, 333,
-    500, 556, 444, 556, 444, 333, 500, 556, 278, 333, 556, 278, 833, 556, 500, 556, 556, 444, 389, 333, 556, 500, 722, 500, 500, 444, 394, 220, 394, 520];
-  const capOf = (f) => (f && !f.x && f.fam === 1 ? 0.662 : f && !f.x && f.fam === 2 ? 0.571 : CAP);
-  const widthEm = (s, f) => { if (f && f.x) { let w = 0; for (const ch of String(s)) w += shxEm(ch); return w; }
-    if (f && f.fam === 1) { let w = 0; const T = f.b ? TIMESBW : TIMESW; for (const ch of String(s)) { const c = ch.charCodeAt(0); w += c >= 32 && c < 127 ? T[c - 32] / 1000 : R.textWidth(ch, 1, !!f.b); } return w; }
-    if (f && f.fam === 2) return 0.6 * [...String(s)].length;
-    return R.textWidth(s, 1, !!(f && f.b)) * (f && f.nw ? f.nw : 1); }; // in em (font size 1)
-  const fontRes = (f) => (f && !f.x && f.fam ? `F${(f.fam === 1 ? 5 : 9) + (f.b ? (f.i ? 3 : 1) : f.i ? 2 : 0)}` : f && !f.x && f.b ? (f.i ? 'F4' : 'F2') : f && !f.x && f.i ? 'F3' : 'F1');
-  const FONTX = { F5: 'Times-Roman', F6: 'Times-Bold', F7: 'Times-Italic', F8: 'Times-BoldItalic', F9: 'Courier', F10: 'Courier-Bold', F11: 'Courier-Oblique', F12: 'Courier-BoldOblique' }; // ((beta 7.14, Text format) in a PDF only when used)
+     (beta 7.57, the template's fonts) The owner: "the on-screen Drawing and the exported plan PDF must show text the way the template DXF's text styles
+     define it". A font is looked up in ONE map, vendor/fonts/gefonts.js (F), read here and by the Drawing (app.js), so both pick the same font:
+     - a TrueType font: one of the open fonts bundled with the app (f.fam: 0 Liberation Sans for Arial, 1 Liberation Serif for Times New Roman, 2
+       Liberation Mono for Courier New, 3 Carlito for Calibri, 4 Caladea for Cambria, 5 DejaVu Sans for Verdana and Tahoma; f.nw: a narrow font's
+       width), laid out with that font's own widths (each of its four faces: an italic's too) and embedded in the PDF, cut to the characters used
+       (writePdf). Before: Helvetica, Times and Courier, the PDF's own, not embedded;
+     - an SHX font: a Hershey stroke font (f.hx: F's index; f.mo: monotxt, each letter as wide as the text is high), drawn as strokes at the line
+       weight, as AutoCAD plots it. Before: Helvetica stretched to the simplex's widths, its outline thickened;
+     - a font that is not bundled: its nearest family, as before, and said once (the report's fonts: F.note). Never an export that fails for a font.
+     The text height stays the capitals' height of the font the style names (Arial 0.718 em, Times New Roman 0.662, Courier New 0.571; Carlito's,
+     Caladea's and DejaVu Sans' own), so a text is as wide as AutoCAD draws it. */
+  const famOf = (nm) => { const t = F.ttOf(nm); return { fam: t.fam, ...(t.nw ? { nw: t.nw } : {}) }; };
+  const capOf = (...a) => F.capOf(...a), widthEm = (...a) => F.widthEm(...a); // (a text's width in em, font size 1: its font's own)
+  const fontRes = (f) => (f && f.x ? `H${(f.hx || 0) + 1}${f.mo ? 'm' : ''}` : `F${1 + F.faceIx(f)}`); // (a page's name for it: F1-F24 a TrueType face, 4 each family; H1… a Hershey font)
+  const FONTX = ['Helvetica', 'Helvetica-Bold', 'Helvetica-Oblique', 'Helvetica-BoldOblique', 'Times-Roman', 'Times-Bold', 'Times-Italic', 'Times-BoldItalic', 'Courier', 'Courier-Bold', 'Courier-Oblique', 'Courier-BoldOblique']; // (a PDF's own fonts: only when a bundled font's file is not there)
+  const FONTN = ['Arial', 'TimesNewRoman', 'CourierNew', 'Calibri', 'Cambria', 'Verdana'], FONTS4 = ['', ',Bold', ',Italic', ',BoldItalic'];
+  let MISS = null; // (the fonts not bundled met while a DXF is drawn: name → { font, as })
+  const missed = (k) => { if (k && k.miss && MISS && k.font) MISS.set(String(k.font).toLowerCase(), { font: k.font, as: k.as, ...(k.family ? { fam: k.family } : {}) }); };
+  /* ((beta 7.57, the template's fonts) the fonts not bundled, each once: a family an MTEXT names by its own code (\fArial Narrow|…) is not said
+     again when a style's file of that family (ARIALN.TTF) is said */
+  const oneEach = (list) => { const fams = new Set(list.filter((x) => x.fam).map((x) => String(x.fam).toLowerCase())); return list.filter((x) => /\.\w+$/.test(x.font) || !fams.has(String(x.font).toLowerCase())).map((x) => ({ font: x.font, as: x.as })); };
   const LW0 = 0.25; // beta 7.4 / 2.45.6: the line weight "Default" prints with (mm; AutoCAD's LWDEFAULT; 0.18 before)
   /** beta 7.4 / 2.45.6: a STYLE's look: { wf, obl, f }. Bold, italic: the flags of its font (the ACAD xdata: 1000 the font's family,
    *  1071 bit 0x2000000 bold, 0x1000000 italic: an arial.ttf style can be bold so), else its font file's name (arialbd.ttf, …Bold.ttf). An SHX
    *  font: a .shx file, or a file with no extension ("txt"), with no TrueType family. */
   function styleLook(r) {
-    const file = String(get(r, 3, '')).trim(), k = r.findIndex((p) => p[0] === 1001 && String(p[1]).trim() === 'ACAD'); let fam = '', fl = 0;
+    const file = String(get(r, 3, '')).trim(), big = String(get(r, 4, '')).trim(), k = r.findIndex((p) => p[0] === 1001 && String(p[1]).trim() === 'ACAD'); let fam = '', fl = 0;
     if (k > 0) for (let i = k + 1; i < r.length && r[i][0] !== 1001; i++) { if (r[i][0] === 1000 && !fam) fam = String(r[i][1]).trim(); else if (r[i][0] === 1071) fl = parseInt(r[i][1], 10) || 0; }
-    const win = /^(arialn|arial|times|cour|verdana|georgia|calibri|cambria|consola|segoeui|trebuc|tahoma)(bd|bi|b|i|it|z)\.ttf$/i.exec(file), suf = win ? win[2].toLowerCase() : ''; // ((beta 7.14) Arial Narrow's arialnb, arialni, arialnbi too)
-    const x = !fam && (/\.shx$/i.test(file) || (!!file && !/\.\w+$/.test(file)));
-    const b = !x && (!!(fl & 0x2000000) || /bd|bold|black|heavy/i.test(`${file} ${fam}`) || /^(bd|bi|b|z)$/.test(suf));
-    const i = !x && (!!(fl & 0x1000000) || /italic|oblique/i.test(`${file} ${fam}`) || /^(bi|i|it|z)$/.test(suf));
-    return { wf: num(r, 41, 1) || 1, obl: num(r, 50, 0), f: { b, i, x, ...(x ? {} : famOf(fam || file)) } }; // ((beta 7.14, Text format) a serif, monospaced or narrow TrueType font: famOf)
+    const lk = F.look(file, fam, fl); // ((beta 7.57, the template's fonts) the one font map: its bundled font, or its stand-in)
+    return { wf: num(r, 41, 1) || 1, obl: num(r, 50, 0), h: num(r, 40, 0), big, file, family: fam, f: lk.f, font: lk.font, as: lk.as, miss: lk.miss }; // (h: its fixed height, 0 none: a TEXT and an MTEXT carry their own; big: its big font, not printed)
   }
 
   /** The DXF's sheets as page drawings: [{ name, w, h (pt), ops: [] }] and the pictures they use. */
   function layoutPages(text, o) {
     o = o || {};
+    MISS = new Map(); // ((beta 7.57, the template's fonts) the fonts not bundled, said once: the report's fonts
     const d = new T.Doc(text), S = T.structure(d), rep = { sheets: [], pictures: 0, missing: new Set() };
     // tables
     const LAY = new Map(), LH = new Map(), LT = new Map(), ST = new Map();
@@ -145,9 +164,9 @@
       const t = typ(r);
       if (t === 'LAYER') { const nm = get(r, 2), fl = int(r, 70, 0), c = int(r, 62, 7); LAY.set(nm, { color: Math.abs(c) || 7, tc: get(r, 420) != null ? int(r, 420, 0) : null, off: c < 0 || (fl & 1) === 1 || get(r, 290) === '0' || /^\s*0\s*$/.test(String(get(r, 290, '1'))) || /^defpoints$/i.test(nm), lt: get(r, 6, 'Continuous'), lw: int(r, 370, -3) }); LH.set(get(r, 5), nm); }
       else if (t === 'LTYPE') { const pat = all(r, 49).map(Number).filter(Number.isFinite); if (pat.some((x) => x < 0)) LT.set(String(get(r, 2)).toUpperCase(), pat); }
-      else if (t === 'STYLE') ST.set(String(get(r, 2, '')).toUpperCase(), styleLook(r)); // (beta 7.4 / 2.45.6: its fonts' flags; a style's name is read in any case, as AutoCAD reads it)
+      else if (t === 'STYLE') { const sl = styleLook(r); ST.set(String(get(r, 2, '')).toUpperCase(), sl); if (sl.big) sl.bigK = { miss: true, font: /\.\w+$/.test(sl.big) ? sl.big : `${sl.big}.shx`, as: sl.as }; } // (beta 7.4 / 2.45.6: its fonts' flags; a style's name is read in any case, as AutoCAD reads it) ((beta 7.57, the template's fonts) its fonts said when a text is in it: styleOf)
     }
-    const DEFST = { wf: 1, obl: 0, f: { b: false, i: false, x: false } }, styleOf = (nm) => ST.get(String(nm == null ? 'Standard' : nm).toUpperCase()) || DEFST;
+    const DEFST = { wf: 1, obl: 0, f: { b: false, i: false, x: false, fam: 0, nw: 1, hx: 0, mo: 0 } }, styleOf = (nm) => { const st = ST.get(String(nm == null ? 'Standard' : nm).toUpperCase()) || DEFST; if (st.miss) missed(st); if (st.bigK) missed(st.bigK); return st; }; // ((beta 7.57, the template's fonts) a font not bundled said once a text is drawn in its style: only the fonts that print are named (a template's table can hold dozens it never uses))
     const LTS = (() => { const v = d.headerVar('$LTSCALE'); const n = v ? parseFloat(v[1]) : 1; return Number.isFinite(n) && n > 0 ? n : 1; })();
     const IMGDEF = new Map(); for (const r of S.O) if (typ(r) === 'IMAGEDEF') IMGDEF.set(get(r, 5), String(get(r, 1, '')).replace(/^.*[\\/]/, ''));
     // block boxes (once each), for culling what a viewport does not show
@@ -325,19 +344,14 @@
      *  Helvetica, -Bold, -Oblique, -BoldOblique; an SHX font as AutoCAD draws it); obl: slant (degrees); lwPt: its line weight (pt). */
     function textLine(ops, M, col, s, x, y, ang, h, wf, f, obl, lwPt) {
       if (!s || !(h > 0)) return;
-      const shx = !!(f && f.x); let kx = 1, tw = 0;
-      if (shx) { // an SHX font's widths: its letters stretched as one to them, its spaces as wide as its (word spacing)
-        let a = 0, b = 0; for (const ch of s) if (ch !== ' ') { a += shxEm(ch); b += R.textWidth(ch, 1, false); }
-        if (a > 0 && b > 0) kx = a / b;
-        if (s.includes(' ')) tw = shxEm(' ') / kx - R.textWidth(' ', 1, false);
-      }
-      const fs = h / capOf(f), nw = !shx && f && f.nw ? f.nw : 1, c = Math.cos(ang), sn = Math.sin(ang), k = obl ? Math.tan(obl * Math.PI / 180) : 0, o0 = ap(M, x, y), u = lin(M, c * fs * wf * kx * nw, sn * fs * wf * kx * nw), v = lin(M, (-sn + c * k) * fs, (c + sn * k) * fs); // ((beta 7.14, Text format) Times' and Courier's capitals as high as the text, a narrow font narrowed)
+      const shx = !!(f && f.x), sh = shx ? 0 : (F.FACES[F.faceIx(f)].sh || 0); // (sh: a face the app slants itself: DejaVu Sans' italic)
+      const fs = h / capOf(f), nw = !shx && f && f.nw ? f.nw : 1, c = Math.cos(ang), sn = Math.sin(ang), k = (obl ? Math.tan(obl * Math.PI / 180) : 0) + sh, o0 = ap(M, x, y), u = lin(M, c * fs * wf * nw, sn * fs * wf * nw), v = lin(M, (-sn + c * k) * fs, (c + sn * k) * fs); // ((beta 7.14, Text format) Times' and Courier's capitals as high as the text, a narrow font narrowed)
       if (Math.hypot(v[0], v[1]) < 0.4) return; // under 0.4 pt: not readable
       const rgb = `${f4(col[0] / 255)} ${f4(col[1] / 255)} ${f4(col[2] / 255)}`, tm = `${f4(u[0])} ${f4(u[1])} ${f4(v[0])} ${f4(v[1])} ${f2(o0[0])} ${f2(o0[1])} Tm (${enc(s)}) Tj`;
       if (!shx) { ops.push(`BT ${rgb} rg /${fontRes(f)} 1 Tf ${tm} ET`); return; }
-      // its strokes as thick as the line weight AutoCAD draws them with: Helvetica's stems (0.088 em) thickened by their outline
-      const sw = (lwPt > 0 ? lwPt : LW0 * 72 / 25.4) - 0.088 * Math.hypot(v[0], v[1]);
-      ops.push(`q BT ${sw >= 0.05 ? `2 Tr ${f2(sw)} w 1 j ${rgb} RG ` : ''}${rgb} rg /F1 1 Tf ${tw ? `${f4(tw)} Tw ` : ''}${tm} ET Q`);
+      /* (beta 7.57, the template's fonts) an SHX font: its Hershey strokes at the line weight AutoCAD plots them with (round ends and corners). Written here as
+         a text in the font H1… (so the Drawing's list keeps it a text: listOf); writePdf makes it the strokes (shxPaths). */
+      ops.push(`q ${rgb} RG ${rgb} rg ${f2(lwPt > 0 ? lwPt : LW0 * 72 / 25.4)} w 1 J 1 j BT /${fontRes(f)} 1 Tf ${tm} ET Q`);
     }
     /** (beta 7.14, Text format) a text's underline: a line from a to b along its baseline from (x, y) (in its own space, turned ang), 0.15 of its height under
         it, 0.06 of its height thick (as AutoCAD draws a TrueType text's), in its colour */
@@ -348,8 +362,8 @@
       ops.push(`q ${f4(col[0] / 255)} ${f4(col[1] / 255)} ${f4(col[2] / 255)} RG ${f2(lw)} w 0 J ${f2(P[0][0])} ${f2(P[0][1])} m ${f2(P[1][0])} ${f2(P[1][1])} l S Q`);
     }
     function textOps(r, M, col, ops, lwPt) {
-      const s = special(get(r, 1, '')); if (!s.trim()) return;
-      const h = num(r, 40, 2.5), st = styleOf(get(r, 7)), f = st.f, wf = num(r, 41, 1) || 1; // (beta 7.4 / 2.45.6: its own width factor, 1 when it has none, as AutoCAD reads it; the style's is what a new text starts with, not this one's)
+      const s = special(uni(get(r, 1, ''))); if (!s.trim()) return; // ((beta 7.57) \U+XXXX read here too)
+      const st = styleOf(get(r, 7)), h = num(r, 40, st.h > 0 ? st.h : 2.5), f = st.f, wf = num(r, 41, 1) || 1; // ((beta 7.57, the template's fonts) a text with no height of its own: its style's fixed height) // (beta 7.4 / 2.45.6: its own width factor, 1 when it has none, as AutoCAD reads it; the style's is what a new text starts with, not this one's)
       const ha = int(r, 72, 0), va = typ(r) === 'ATTRIB' ? int(r, 74, 0) : int(r, 73, 0), ang = num(r, 50, 0) * Math.PI / 180, fs = h / capOf(f);
       const w = widthEm(s, f) * fs * wf;
       let ax = num(r, 10, 0), ay = num(r, 20, 0), dx = 0, dy = 0, wfx = wf;
@@ -361,17 +375,17 @@
       if (ops.wantAl) { const q = ap(M, ax, ay); ops.al = { x: q[0], y: q[1], fx: ha === 3 || ha === 5 ? -1 : ha === 1 || ha === 4 ? 0.5 : ha === 2 ? 1 : 0, k: ops.alK }; } // ((beta 7.22, automatic) the Drawing's list: where it is aligned, how much of its width is left of there)
       textLine(ops, M, col, s, x0, y0, ang, h, wfx, f, num(r, 51, 0), lwPt); // (51: v2.42.11, the street names slanted)
       if (ops.wantAl) ops.al = null;
-      const raw = String(get(r, 1, '')); if (/%%u/i.test(raw)) { let on = false, at = 0; for (const part of raw.split(/(%%[uU])/)) { if (/^%%u$/i.test(part)) { on = !on; continue; } const wd = widthEm(special(part), f) * fs * wfx; if (on) underOps(ops, M, col, x0, y0, ang, h, at, at + wd); at += wd; } } // ((beta 7.14, Text format) %%u: underlined from there to the next %%u)
+      const raw = uni(get(r, 1, '')); if (/%%u/i.test(raw)) { let on = false, at = 0; for (const part of raw.split(/(%%[uU])/)) { if (/^%%u$/i.test(part)) { on = !on; continue; } const wd = widthEm(special(part), f) * fs * wfx; if (on) underOps(ops, M, col, x0, y0, ang, h, at, at + wd); at += wd; } } // ((beta 7.14, Text format) %%u: underlined from there to the next %%u)
     }
     function mtextOps(r, M, col, ops, inh, lwPt) {
       const raw = all(r, 3).join('') + get(r, 1, ''), s = special(plain(raw)); if (!s.trim()) return;
-      const h = num(r, 40, 2.5), st = styleOf(get(r, 7)), base = { ...st.f, w: st.wf, q: st.obl };
+      const st = styleOf(get(r, 7)), h = num(r, 40, st.h > 0 ? st.h : 2.5), base = { ...st.f, w: st.wf, q: st.obl };
       // beta 7.4 / 2.45.6: its parts as its codes make them (colour, font, bold, italic, width, slant), each line a list of them; always
       // (a Tidy label's only before, and only unwrapped: the title block's values {\C256;…} printed in their red, not by their layer)
       let paras = colourRuns(raw, base); const want = s.split('\n');
       if (paras.length !== want.length || paras.some((p, i) => p.map((x) => x.s).join('') !== want[i])) paras = want.map((t) => [{ c: null, tc: null, ...base, s: t }]); // (read otherwise than plain() reads it: as one part, as before)
       const fs = h / CAP, pitch = h * 5 / 3 * num(r, 44, 1), att = Math.min(9, Math.max(1, int(r, 71, 1))), ci = (att - 1) % 3, ri = Math.floor((att - 1) / 3), refW = num(r, 41, 0);
-      const key = (x) => `${x.b ? 1 : 0}${x.i ? 1 : 0}${x.x ? 1 : 0}|${x.w}|${x.q}|${x.fam || 0}|${x.nw || 1}|${x.u ? 1 : 0}`, txt = (L) => L.map((x) => x.s).join(''), fsOf = (x) => (x && !x.x && x.fam ? h / capOf(x) : fs); // ((beta 7.14, Text format) a part's family, narrowness, underline; Times' and Courier's capitals as high as the text)
+      const key = (x) => `${x.b ? 1 : 0}${x.i ? 1 : 0}${x.x ? 1 : 0}|${x.w}|${x.q}|${x.fam || 0}|${x.nw || 1}|${x.u ? 1 : 0}|${x.x ? `${x.hx || 0}${x.mo ? 'm' : ''}` : ''}`, txt = (L) => L.map((x) => x.s).join(''), fsOf = (x) => (x && !x.x && x.fam ? h / capOf(x) : fs); // ((beta 7.14, Text format) a part's family, narrowness, underline; Times' and Courier's capitals as high as the text)
       const wOf = (L) => { let w = 0, i = 0; while (i < L.length) { let j = i, t = ''; while (j < L.length && key(L[j]) === key(L[i])) t += L[j++].s; w += widthEm(t, L[i]) * fsOf(L[i]) * L[i].w; i = j; } return w; };
       const trimEnd = (L) => { const q = L.slice(); while (q.length) { const z = q[q.length - 1], t = z.s.trimEnd(); if (t) { q[q.length - 1] = { ...z, s: t }; break; } q.pop(); } return q; };
       const trimStart = (L) => { const q = L.slice(); while (q.length) { const t = q[0].s.trimStart(); if (t) { q[0] = { ...q[0], s: t }; break; } q.shift(); } return q; };
@@ -444,7 +458,7 @@
       const tag = mo.tag instanceof Map && mo.tag.size ? mo.tag : null, opOwn = tag ? [] : null, opLead = tag ? [] : null, opAl = tag ? [] : null; // ((beta 7.10, Drawing labels) mo.tag: handle → item: each operator's item (opOwn), as drawn) ((beta 7.21, fast edits) opLead: a line to what it names) ((beta 7.22, automatic) opAl: a text's alignment)
       if (tag) { tag.cur = -1; tag.ldc = 0; ops.wantAl = true; ops.al = null; ops.push = function (...a) { for (const x of a) { Array.prototype.push.call(this, x); opOwn.push(tag.cur); opLead.push(tag.ldc || 0); opAl.push(this.al); } return this.length; }; }
       draw(skip.size ? model.filter((r) => !skip.has(get(r, 5))) : model, [K, 0, 0, K, -ox * K, -oy * K], { ops, k: K, ltk: pp.k, frozen, inh: { color: [0, 0, 0], lw: -3, lt: null }, depth: 0, cull: mo.cull || null, tag });
-      return { ops, opOwn, opLead, opAl, K, sheet: L.name, origin: [ox, oy], frozen: [...frozen].sort(), files: Object.fromEntries([...images.values()].filter(Boolean).map((im) => [`Im${im.idx}`, im.file])) };
+      return { ops, opOwn, opLead, opAl, K, sheet: L.name, origin: [ox, oy], frozen: [...frozen].sort(), fonts: oneEach([...MISS.values()]), files: Object.fromEntries([...images.values()].filter(Boolean).map((im) => [`Im${im.idx}`, im.file])) };
     }
     if (o.model) return modelOps(o.model);
     const pages = [];
@@ -471,39 +485,95 @@
       pages.push({ name: L.name, w: W, h: H, ops });
       rep.sheets.push(L.name);
     }
-    return { pages, images: [...images.values()].filter(Boolean), report: { sheets: rep.sheets, pictures: rep.pictures, missing: [...rep.missing] } };
+    return { pages, images: [...images.values()].filter(Boolean), report: { sheets: rep.sheets, pictures: rep.pictures, missing: [...rep.missing], fonts: oneEach([...MISS.values()]) } }; // ((beta 7.57, the template's fonts) fonts: those not bundled [{ font, as }], to be said once)
   }
 
-  /** A PDF of the pages (Helvetica, JPEG pictures; each page's drawing compressed when deflate is given). */
+  /* (beta 7.57, the template's fonts) What the pages use of each font: Map(its page name, F1… a TrueType face, H1… a Hershey font → the Windows-1252 codes
+     written with it) */
+  const TXT_RE = /\/([FH]\d+m?) [\d.]+ Tf|\(((?:\\[\s\S]|[^\\()])*)\) Tj/g;
+  function fontsUsed(pages) {
+    const used = new Map();
+    for (const pg of pages) for (const op of pg.ops) { if (op.indexOf(') Tj') < 0) continue; TXT_RE.lastIndex = 0; let m, cur = null;
+      while ((m = TXT_RE.exec(op))) { if (m[1]) { cur = m[1]; if (!used.has(cur)) used.set(cur, new Set()); } else if (cur) { const S2 = used.get(cur), t = m[2]; for (let i = 0; i < t.length; i++) { if (t[i] === '\\' && i + 1 < t.length) i++; S2.add(t.charCodeAt(i) & 255); } } } }
+    return used;
+  }
+  /** The TrueType faces the pages use (F's face numbers: 4 × family + 0 regular, 1 bold, 2 italic, 3 bold italic), an SHX text's unseen words' (the first) too */
+  function facesUsed(pages) { const u = fontsUsed(pages), out = new Set(); for (const k of u.keys()) { if (k[0] === 'H') out.add(0); else { const ix = +k.slice(1) - 1; if (ix >= 0 && ix < F.FACES.length) out.add(ix); } } return [...out].sort((a, b) => a - b); }
+  /* An SHX text (textLine's: a text in the font H1…) as the PDF draws it: its Hershey strokes, each point through the text's matrix, stroked at the line
+     weight with round ends and corners (the pen AutoCAD plots an SHX font with). Under them the same words in no ink (3 Tr, the first font, as wide), so
+     the PDF's text can still be found and copied. */
+  const SHX_RE = /q ([\d.]+ [\d.]+ [\d.]+) RG [\d.]+ [\d.]+ [\d.]+ rg ([\d.]+) w 1 J 1 j BT \/H(\d+)(m?) 1 Tf (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) Tm \(((?:\\[\s\S]|[^\\()])*)\) Tj ET Q/g;
+  const shxPaths = (op) => (op.indexOf('/H') < 0 ? op : op.replace(SHX_RE, (all, rgb, lw, hx, mo, a, b, c, d, e, f, t) => {
+    let s = ''; for (let i = 0; i < t.length; i++) { if (t[i] === '\\' && i + 1 < t.length) i++; s += String.fromCharCode(F.uniOf(t.charCodeAt(i) & 255) || 63); }
+    const H = F.hText(s, Math.max(1, Math.min(F.HNAME.length, +hx)) - 1, !!mo), out = [`q ${rgb} RG ${lw} w 1 J 1 j`]; a = +a; b = +b; c = +c; d = +d; e = +e; f = +f;
+    for (const q of H.P) for (let i = 0; i < q.length; i += 2) out.push(`${f2(a * q[i] + c * q[i + 1] + e)} ${f2(b * q[i] + d * q[i + 1] + f)} ${i ? 'l' : 'm'}`);
+    const hv = F.widthEm(s, null), k = hv > 0 && H.w > 0 ? H.w / hv : 1;
+    out.push(`${H.P.length ? 'S ' : ''}BT 3 Tr /F1 1 Tf ${f4(a * k)} ${f4(b * k)} ${f4(c)} ${f4(d)} ${f2(e)} ${f2(f)} Tm (${t}) Tj ET Q`); return out.join(' ');
+  }));
+  /** The pages as a PDF (JPEG pictures; each page's drawing compressed when deflate is given). (beta 7.57, the template's fonts) Each TrueType font a page
+   *  uses is embedded, cut to the characters used (F.cut: WinAnsiEncoding, its own widths, a FontDescriptor, a map to Unicode, its file deflated with
+   *  o.deflate), and only those. A font whose file is not there or cannot be embedded (o.font(face) or F.bytes(face): null) is named as before
+   *  (Helvetica, Times, Courier: the PDF's own), never a failure: o.fontFail (an array, when given) gets what was not embedded and why. An SHX text:
+   *  strokes (shxPaths). */
   async function writePdf(pages, images, o) {
     const parts = []; let pos = 0; const offsets = [];
     const latin1 = (s) => { const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i) & 255; return u; };
     const push = (x) => { const u = typeof x === 'string' ? latin1(x) : x; parts.push(u); pos += u.length; };
     const obj = (n, body) => { offsets[n] = pos; push(`${n} 0 obj\n`); body(); push('\nendobj\n'); };
     const firstImg = 7, firstPage = firstImg + images.length, info = firstPage + pages.length * 2;
-    const fx = Object.keys(FONTX).filter((k) => pages.some((pg) => pg.ops.some((op) => op.includes(`/${k} `)))), last = info + fx.length; // ((beta 7.14, Text format) Times and Courier, after the rest, only when a page uses them: a PDF without them as before)
+    const said = new Set(), fail = (what, e) => { const t = `${what}: ${String((e && e.message) || e || 'not there').slice(0, 120)}`; if (!said.has(t)) { said.add(t); if (o && Array.isArray(o.fontFail)) o.fontFail.push(t); } };
+    let used = new Map(), shx = false, faces = [];
+    try { used = fontsUsed(pages); shx = [...used.keys()].some((k) => k[0] === 'H');
+      if (shx) { const u1 = used.get('F1') || new Set(); for (const [k, v] of used) if (k[0] === 'H') for (const c of v) u1.add(c); used.set('F1', u1); } // (an SHX text's unseen words: in the first font)
+      faces = [...used.keys()].filter((k) => k[0] === 'F').map((k) => +k.slice(1) - 1).filter((ix) => ix >= 0 && ix < F.FACES.length).sort((x, y) => x - y);
+    } catch (e) { fail('the fonts used', e); used = new Map(); shx = false; faces = [0, 1, 2, 3]; }
+    const bytesOf = (ix) => { try { return o && typeof o.font === 'function' ? o.font(ix) : F.bytes(ix); } catch (e) { fail(F.FACES[ix].file, e); return null; } };
+    const EMB = new Map(); // (each font file embedded: its cut font, its PDF name, its two objects)
+    for (const ix of faces) { const fc = F.FACES[ix], codes = used.get(`F${ix + 1}`) || []; if (EMB.has(fc.file)) { for (const c of codes) EMB.get(fc.file).codes.add(c); continue; } const raw = bytesOf(ix); if (raw && raw.length && F.ttTables(raw)) EMB.set(fc.file, { fc, raw, codes: new Set(codes) }); else fail(fc.file, 'not loaded'); }
+    const extra = []; // (the objects after the Info: a font's dictionary beyond F1-F4, each embedded file's descriptor and file, a font named only: its descriptor, the map to Unicode)
+    const more = faces.filter((ix) => ix >= 4).map((ix) => { extra.push({ font: ix }); return ix; });
+    for (const E of [...EMB.values()]) {
+      try { const unis = [...E.codes].map((c) => F.uniOf(c)).filter(Boolean); let data = F.cut(E.raw, unis); if (!data) { fail(E.fc.file, 'not cut: embedded whole'); data = E.raw; } E.len1 = data.length; E.name = F.tagOf(E.fc.ps, unis); E.filter = '';
+        if (o && o.deflate) { try { data = await o.deflate(data); E.filter = ' /Filter /FlateDecode'; } catch (e) { E.filter = ''; } }
+        E.data = data; extra.push({ desc: E }); E.dn = info + extra.length; extra.push({ file: E }); E.fn = info + extra.length;
+      } catch (e) { fail(E.fc.file, e); EMB.delete(E.fc.file); } // (never an export that fails for a font: named, not embedded)
+    }
+    const NAMED = new Map(); // (a face of Carlito, Caladea or DejaVu Sans whose file is not there: named (Calibri, Cambria, Verdana) with its widths, so its texts stay where they are)
+    for (const ix of more) if (ix >= 12 && !(EMB.get(F.FACES[ix].file) || {}).dn) { extra.push({ named: ix }); NAMED.set(ix, info + extra.length); }
+    let tu = 0; if ([...EMB.values()].some((E) => E.dn)) { try { let data = latin1(F.toUnicode()), filter = ''; if (o && o.deflate) { try { data = await o.deflate(data); filter = ' /Filter /FlateDecode'; } catch (e) { data = latin1(F.toUnicode()); filter = ''; } } extra.push({ tu: { data, filter } }); tu = info + extra.length; } catch (e) { fail('the map to Unicode', e); tu = 0; } }
+    const last = info + extra.length;
+    const descOf = (fc, name, fn) => `<< /Type /FontDescriptor /FontName /${name} /Flags ${fc.fl} /FontBBox [${fc.bb.join(' ')}] /ItalicAngle ${fc.ia} /Ascent ${fc.asc} /Descent ${fc.desc} /CapHeight ${Math.round(fc.cap * 1000)} /StemV ${fc.sv}${fn ? ` /FontFile2 ${fn} 0 R` : ''} >>`;
+    const fontDict = (ix) => { const fc = F.FACES[ix], E = EMB.get(fc.file);
+      if (E && E.dn) return `<< /Type /Font /Subtype /TrueType /BaseFont /${E.name} /FirstChar 32 /LastChar 255 /Widths [${fc.w.join(' ')}] /Encoding /WinAnsiEncoding /FontDescriptor ${E.dn} 0 R${tu ? ` /ToUnicode ${tu} 0 R` : ''} >>`;
+      if (NAMED.has(ix)) return `<< /Type /Font /Subtype /TrueType /BaseFont /${FONTN[ix >> 2]}${FONTS4[ix % 4]} /FirstChar 32 /LastChar 255 /Widths [${fc.w.join(' ')}] /Encoding /WinAnsiEncoding /FontDescriptor ${NAMED.get(ix)} 0 R >>`;
+      return `<< /Type /Font /Subtype /Type1 /BaseFont /${FONTX[ix < 12 ? ix : ix % 4]} /Encoding /WinAnsiEncoding >>`; }; // (its file not there: the PDF's own font, as before)
     push('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
     obj(1, () => push('<< /Type /Catalog /Pages 2 0 R >>'));
     obj(2, () => push(`<< /Type /Pages /Kids [${pages.map((_, i) => `${firstPage + i * 2} 0 R`).join(' ')}] /Count ${pages.length} >>`));
-    obj(3, () => push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'));
-    obj(4, () => push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'));
-    obj(5, () => push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>')); // (beta 7.4 / 2.45.6: the italic styles)
-    obj(6, () => push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-BoldOblique /Encoding /WinAnsiEncoding >>'));
+    for (let ix = 0; ix < 4; ix++) obj(3 + ix, () => push(faces.includes(ix) ? fontDict(ix) : '<< >>')); // (beta 7.4 / 2.45.6: the italic styles) ((beta 7.57) F1-F4: Liberation Sans' four, each embedded when a page uses it; one not used: an empty object, no font)
     images.forEach((im, i) => obj(firstImg + i, () => {
       const cs = im.comps === 1 ? '/DeviceGray' : im.comps === 4 ? '/DeviceCMYK /Decode [1 0 1 0 1 0 1 0]' : '/DeviceRGB';
       push(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace ${cs} /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.bytes.length} >>\nstream\n`); push(im.bytes); push('\nendstream');
     }));
     const xo = images.map((im, i) => `/Im${im.idx} ${firstImg + i} 0 R`).join(' ');
+    const fres = `${faces.filter((ix) => ix < 4).map((ix) => `/F${ix + 1} ${3 + ix} 0 R`).join(' ')}${more.map((ix, j) => ` /F${ix + 1} ${info + 1 + j} 0 R`).join('')}`.trim(); // (only the fonts the pages use)
     for (let i = 0; i < pages.length; i++) {
-      const pg = pages[i], pn = firstPage + i * 2, raw = latin1(pg.ops.join('\n'));
+      const pg = pages[i]; let body = pg.ops; if (shx) body = pg.ops.map((op) => { try { return shxPaths(op); } catch (e) { fail('an SHX font', e); return op.replace(/\/H\d+m? 1 Tf/g, '/F1 1 Tf'); } }); // (its strokes cannot be made: the text in the first font, never a page that fails)
+      const pn = firstPage + i * 2, raw = latin1(body.join('\n'));
       let data = raw, filter = '';
       if (o && o.deflate) { try { data = await o.deflate(raw); filter = ' /Filter /FlateDecode'; } catch (e) { data = raw; filter = ''; } }
-      obj(pn, () => push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f2(pg.w)} ${f2(pg.h)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R${fx.map((k, j) => ` /${k} ${info + 1 + j} 0 R`).join('')} >>${xo ? ` /XObject << ${xo} >>` : ''} >> /Contents ${pn + 1} 0 R >>`));
+      obj(pn, () => push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f2(pg.w)} ${f2(pg.h)}] /Resources << /Font << ${fres} >>${xo ? ` /XObject << ${xo} >>` : ''} >> /Contents ${pn + 1} 0 R >>`));
       obj(pn + 1, () => { push(`<< /Length ${data.length}${filter} >>\nstream\n`); push(data); push('\nendstream'); });
     }
     const esc = (s) => String(s || '').replace(/[()\\]/g, (m) => `\\${m}`).replace(/[^\x20-\x7e]/g, '?');
     obj(info, () => push(`<< /Title (${esc(o && o.title)}) /Producer (G-eSAA) /Creator (G-eSAA plan sheets from the DXF) >>`));
-    fx.forEach((k, j) => obj(info + 1 + j, () => push(`<< /Type /Font /Subtype /Type1 /BaseFont /${FONTX[k]} /Encoding /WinAnsiEncoding >>`)));
+    extra.forEach((x, j) => obj(info + 1 + j, () => {
+      if (x.font != null) push(fontDict(x.font));
+      else if (x.named != null) push(descOf(F.FACES[x.named], `${FONTN[x.named >> 2]}${FONTS4[x.named % 4]}`, 0));
+      else if (x.tu) { push(`<< /Length ${x.tu.data.length}${x.tu.filter} >>\nstream\n`); push(x.tu.data); push('\nendstream'); }
+      else if (x.desc) push(descOf(x.desc.fc, x.desc.name, x.desc.fn));
+      else { push(`<< /Length ${x.file.data.length} /Length1 ${x.file.len1}${x.file.filter} >>\nstream\n`); push(x.file.data); push('\nendstream'); }
+    }));
     const xref = pos;
     push(`xref\n0 ${last + 1}\n0000000000 65535 f \n`);
     for (let n = 1; n <= last; n++) push(`${String(offsets[n]).padStart(10, '0')} 00000 n \n`);
@@ -527,7 +597,7 @@
   const W1252 = [0x20AC, 0, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0, 0x017D, 0, 0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0, 0x017E, 0x0178];
   function modelList(text, o) {
     const r = layoutPages(text, { model: o || {} }); if (!r) return null;
-    return { ...listOf(r.ops, r.K, r.files, r.opOwn, r.opLead, r.opAl), K: r.K, sheet: r.sheet, origin: r.origin, frozen: r.frozen, ops: r.ops.length };
+    return { ...listOf(r.ops, r.K, r.files, r.opOwn, r.opLead, r.opAl), K: r.K, sheet: r.sheet, origin: r.origin, frozen: r.frozen, ops: r.ops.length, fonts: r.fonts || [] };
   }
   /** (beta 7.9, Drawing preview) The plan's model space for the Drawing, from the plan made (dxftpl.js: its text and report): what is on its GEO sheets
    *  and a quarter of a sheet round them, from the grid's origin, the grid's own lines and names left out (report.grid: the Drawing draws the
@@ -554,7 +624,7 @@
   }
   function listOf(ops, K, files, opOwn, opLead, opAl) {
     const P = [], SUB = [], IT = [], BX = [], OWN = [], LDF = [], ETA = [], styles = [], sIdx = new Map(), texts = [], images = [], stack = [], A = []; let ow = -1, ld = 0, al0 = null; // ((beta 7.22, automatic) ETA: 1 for a circle of the model's own) // ((beta 7.10, Drawing labels) OWN: each item's report.movable index (-1: none), from opOwn) ((beta 7.21, fast edits) LDF: a line to what it names (opLead))
-    let g = { S: '#000000', F: '#000000', w: 1, J: 0, j: 0, d: null, f: 0, ff: 0, tr: 0, tw: 0, cm: null }, tm = null, sub0 = 0, cur = -1, b = null;
+    let g = { S: '#000000', F: '#000000', w: 1, J: 0, j: 0, d: null, f: 0, ff: 0, hx: 0, mo: 0, tr: 0, tw: 0, cm: null }, tm = null, sub0 = 0, cur = -1, b = null;
     const hex = (x, y, z) => `#${[x, y, z].map((v) => Math.max(0, Math.min(255, Math.round(v * 255))).toString(16).padStart(2, '0')).join('')}`;
     const styleIx = (key, mk) => { let i = sIdx.get(key); if (i == null) { i = styles.length; styles.push(mk()); sIdx.set(key, i); } return i; };
     const grow = (x, y) => { if (!b) b = [x, y, x, y]; else { if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y; } };
@@ -592,12 +662,14 @@
           case 'f': case 'F': case 'f*': { const c = g.F; paint(w === 'f*' ? 2 : 1, styleIx(`F${c}`, () => ({ c }))); break; }
           case 'n': SUB.length = sub0 * 3; cur = -1; b = null; break; // (a clip's path: nothing drawn)
           case 'BT': tm = [1, 0, 0, 1, 0, 0]; break;
-          case 'Tf': { const fi = +(/^F(\d+)$/.exec(A[0]) || [0, 1])[1] - 1; g.f = fi >= 0 && fi < 12 ? fi % 4 : 0; g.ff = fi >= 4 && fi < 12 ? (fi < 8 ? 1 : 2) : 0; break; } // ((beta 7.14, Text format) ff: 1 Times, 2 Courier)
+          case 'Tf': { const hm = /^H(\d+)(m?)$/.exec(A[0]), fi = hm ? 0 : +(/^F(\d+)$/.exec(A[0]) || [0, 1])[1] - 1, ok = fi >= 0 && fi < F.FACES.length; g.f = ok ? fi % 4 : 0; g.ff = ok ? Math.floor(fi / 4) : 0; g.hx = hm ? +hm[1] : 0; g.mo = hm && hm[2] ? 1 : 0; break; } // ((beta 7.57, the template's fonts) ff: its family (F.FAMS); hx: an SHX text's Hershey font, 1…) // ((beta 7.14, Text format) ff: 1 Times, 2 Courier)
           case 'Tm': tm = A.slice(0, 6); break;
           case 'Tr': g.tr = A[0]; break;
           case 'Tw': g.tw = A[0]; break;
-          case 'Tj': { const s = str((A[0] && A[0].s) || ''), m = tm || [1, 0, 0, 1, 0, 0], sp = (s.match(/ /g) || []).length, wE = (g.ff ? widthEm(s, { b: g.f === 1 || g.f === 3, fam: g.ff }) : R.textWidth(s, 1, g.f === 1 || g.f === 3)) + (g.tw || 0) * sp, mm = m.map((v) => v / K);
-            texts.push({ s, f: g.f, c: g.F, m: mm, w: wE, sc: g.tr === 2 ? g.S : null, lw: g.tr === 2 ? g.w / (Math.hypot(m[2], m[3]) || 1) : 0, ...(g.ff ? { ff: g.ff } : {}), ...(al0 ? { al: { ...al0, x: al0.x / K, y: al0.y / K } } : {}) }); // ((beta 7.14, Text format) ff: its family, Times 1 or Courier 2, for the Drawing's canvas)
+          case 'Tj': { const s = str((A[0] && A[0].s) || ''), m = tm || [1, 0, 0, 1, 0, 0], sp = (s.match(/ /g) || []).length, wE = g.hx ? F.hWidth(s, g.hx - 1, g.mo) : widthEm(s, { b: g.f === 1 || g.f === 3, i: g.f >= 2, fam: g.ff }) + (g.tw || 0) * sp, mm = m.map((v) => v / K);
+            /* (beta 7.57, the template's fonts) w: its width in em, its font's own (the Drawing draws it with the same bundled font: no stretching); an SHX text:
+               hx (its Hershey font, 1…), mo (monotxt), c and sc its colour, lw its strokes' width (model units) */
+            texts.push({ s, f: g.f, c: g.hx ? g.S : g.F, m: mm, w: wE, sc: g.hx ? g.S : null, lw: g.hx ? g.w / K : 0, ...(g.hx ? { hx: g.hx, ...(g.mo ? { mo: 1 } : {}) } : {}), ...(g.ff ? { ff: g.ff } : {}), ...(al0 ? { al: { ...al0, x: al0.x / K, y: al0.y / K } } : {}) }); // ((beta 7.14, Text format) ff: its family, for the Drawing's canvas)
             IT.push(3, texts.length - 1, 0, 0); BX.push(...boxOf(mm, 0, -0.25, wE, 1)); OWN.push(ow); LDF.push(ld); ETA.push(0); break; }
           case 'cm': g.cm = A.slice(0, 6); break;
           case 'Do': { const m = (g.cm || [1, 0, 0, 1, 0, 0]).map((v) => v / K); images.push({ name: (files && files[A[0]]) || A[0], m }); IT.push(4, images.length - 1, 0, 0); BX.push(...boxOf(m, 0, 0, 1, 1)); OWN.push(ow); LDF.push(ld); ETA.push(0); break; }
@@ -610,8 +682,10 @@
   }
 
   async function toPdf(text, o) {
-    const L = layoutPages(text, o || {}), pdf = await writePdf(L.pages, L.images, o || {});
-    /** @type {any} */ (pdf).report = L.report;
+    const L = layoutPages(text, o || {}), ff = [];
+    try { await F.load(facesUsed(L.pages)); } catch (e) { ff.push(`the fonts: ${String((e && e.message) || e).slice(0, 120)}`); } // ((beta 7.57, the template's fonts) the bundled fonts its pages use, fetched now (the page; in the tests they are read from the folder); one that does not come: named, not embedded)
+    const pdf = await writePdf(L.pages, L.images, { ...(o || {}), fontFail: ff });
+    /** @type {any} */ (pdf).report = { ...L.report, fontFail: ff }; // (fontFail: what could not be embedded and why; [] when every font used is in the PDF)
     return pdf;
   }
   /* (beta 7.21, fast edits) The owner: "is there a much better way that the editing simply works fast enough without recalculation or redrawing the plan so
@@ -663,8 +737,8 @@
       if (kind === 'photo') { // as a photo placed by hand (dxftpl.js pinPl): its picture and frame there, its thin line to its point where it does not touch it
         if (m.block || !ed.r) return { i, why: 'a photo in a Tidy block' }; if (ed.wh && (Math.abs(ed.wh[0] - B.w) > 1e-6 || Math.abs(ed.wh[1] - B.h) > 1e-6)) return { i, why: 'a photo made smaller' };
         const dp = an, q = T, u = pmUnit(dp, q), r = ed.r, t = Math.min(Math.abs(u[0]) > 1e-9 ? (B.w / 2) / Math.abs(u[0]) : 1e9, Math.abs(u[1]) > 1e-9 ? (B.h / 2) / Math.abs(u[1]) : 1e9);
-        const gap = Math.hypot(Math.max(Math.abs(q[0] - dp[0]) - B.w / 2, 0), Math.max(Math.abs(q[1] - dp[1]) - B.h / 2, 0)) - r, la = pmAdd(dp, u, r + 0.3), lb = pmAdd(q, u, -t), lead = gap > 0.3 && pmDist(la, lb) > 0.5 && pmDist(dp, lb) > r + 0.3 ? [la, lb] : null;
-        if (edge([gap, 0.3], [pmDist(la, lb), 0.5], [pmDist(dp, lb), r + 0.3])) return { i, why: 'at the edge of a line' };
+        const gap = Math.hypot(Math.max(Math.abs(q[0] - dp[0]) - B.w / 2, 0), Math.max(Math.abs(q[1] - dp[1]) - B.h / 2, 0)) - r, la = pmAdd(dp, u, r + 0.3), lb = pmAdd(q, u, -t), lead = !ed.nolead && gap > 0.3 && pmDist(la, lb) > 0.5 && pmDist(dp, lb) > r + 0.3 ? [la, lb] : null; // ((stage 40, item 158) its line off: none (ed.nolead), as the plan
+        if (!ed.nolead && edge([gap, 0.3], [pmDist(la, lb), 0.5], [pmDist(dp, lb), r + 0.3])) return { i, why: 'at the edge of a line' };
         const old = K.filter(isOpen), st = old.length ? IT[4 * old[0] + 1] : L.looks && L.looks[ed.lk || 'ph'] ? styleOf(L.looks[ed.lk || 'ph']) : -1; if (lead && st < 0) return { i, why: 'the look of its line' }; if (!lineIn(lead)) return { i, why: 'its line off the printed sheets' };
         const body = K.filter((k) => !isOpen(k)); body.forEach((k) => shift(k, d)); old.forEach((k) => drop.add(k));
         if (K.length) repl.set(K[0], [...(lead ? [lineOf(lead, st, i, 1)] : []), ...body.map((k) => ({ k }))]); body.forEach((k) => drop.add(k)); // ((beta 7.22, automatic) lead 1
@@ -672,8 +746,8 @@
       }
       if (kind === 'number') { // as a number placed by hand (dxftpl.js numPinGeo): its circle and number there, its shadow, its line to its point where it stands away
         if (m.block || ed.tidy || !ed.r) return { i, why: 'a number in a Tidy block' };
-        const dp = an, q = T, u = pmUnit(dp, q), la0 = pmAdd(dp, u, ed.r + 0.2), lb0 = pmAdd(q, u, -ed.nd / 2), far = pmDist(la0, lb0) > (ed.lead ? 0.5 : Math.max(0.5, ed.g + 1.5)) && (la0[0] - dp[0]) * (lb0[0] - la0[0]) + (la0[1] - dp[1]) * (lb0[1] - la0[1]) > 0;
-        if (edge([pmDist(la0, lb0), ed.lead ? 0.5 : Math.max(0.5, ed.g + 1.5)], [(la0[0] - dp[0]) * (lb0[0] - la0[0]) + (la0[1] - dp[1]) * (lb0[1] - la0[1]), 0])) return { i, why: 'at the edge of a line' };
+        const dp = an, q = T, u = pmUnit(dp, q), la0 = pmAdd(dp, u, ed.r + 0.2), lb0 = pmAdd(q, u, -ed.nd / 2), far = !ed.nolead && pmDist(la0, lb0) > (ed.lead ? 0.5 : Math.max(0.5, ed.g + 1.5)) && (la0[0] - dp[0]) * (lb0[0] - la0[0]) + (la0[1] - dp[1]) * (lb0[1] - la0[1]) > 0; // ((stage 40, item 158) its line off: none
+        if (!ed.nolead && edge([pmDist(la0, lb0), ed.lead ? 0.5 : Math.max(0.5, ed.g + 1.5)], [(la0[0] - dp[0]) * (lb0[0] - la0[0]) + (la0[1] - dp[1]) * (lb0[1] - la0[1]), 0])) return { i, why: 'at the edge of a line' };
         const la = far ? la0 : null, lb = far ? pmAdd(q, u, -(ed.D || ed.hT) / 2 - 0.2) : null, lead = !!(la && pmDist(la, lb) > 0.5), so = ed.so; if (la && edge([pmDist(la, lb), 0.5])) return { i, why: 'at the edge of a line' };
         const circ = K.filter((k) => IT[4 * k] === 0 && !isOpen(k)), tx = K.filter((k) => IT[4 * k] === 3), sc = ed.sh && ed.D ? circ[0] : null, mc = ed.D ? circ[circ.length - 1] : null, hf = K.filter((k) => L.et && L.et[k] === 2); // ((beta 7.30) hf: the fill behind its number
         if (lead && (mc == null || (ed.sh && sc == null))) return { i, why: 'the look of its line' }; if (lead && !lineIn([la, lb])) return { i, why: 'its line off the printed sheets' };
@@ -696,8 +770,8 @@
               const nb = B0 ? (a1 === 3 ? R0 - t.bd / 2 : L0 + t.bd / 2) - (a0 === 3 ? R0 - t.bd / 2 : L0 + t.bd / 2) : 0, np = P0 ? (a1 === 3 ? L0 : R0 - t.pw) - (a0 === 3 ? L0 : R0 - t.pw) : 0;
               for (const j of Wi) { const wk = M[j].kind; for (const k of byI.get(j) || []) { const v = wk === 'number' ? nb : wk === 'photo' ? np : 0; flip.set(k, { v, a: v }); } } } }
           let qx = xl, qy = yl, dl = Infinity; for (const [x0, yt, w, hh] of rects) { const px = Math.min(Math.max(xl, x0), x0 + w), py = Math.min(Math.max(yl, yt - hh), yt), dd = Math.hypot(px - xl, py - yl); if (dd < dl) { dl = dd; qx = px; qy = py; } }
-          if (edge([dl, t.thr])) return { i, why: 'at the edge of a line' };
-          let lead = null; if (dl > t.thr) { const qw = [T[0] + cu[0] * qx + pv[0] * qy, T[1] + cu[1] * qx + pv[1] * qy], u2 = [(qw[0] - t.dp[0]) / dl, (qw[1] - t.dp[1]) / dl]; lead = [pmAdd(t.dp, u2, t.rp + 0.3 / t.kk), [qw[0] - u2[0] * 0.4 / t.kk, qw[1] - u2[1] * 0.4 / t.kk]]; }
+          if (!ed.nolead && edge([dl, t.thr])) return { i, why: 'at the edge of a line' };
+          let lead = null; if (dl > t.thr && !ed.nolead) { /* ((stage 40, item 158) its line off: none */ const qw = [T[0] + cu[0] * qx + pv[0] * qy, T[1] + cu[1] * qx + pv[1] * qy], u2 = [(qw[0] - t.dp[0]) / dl, (qw[1] - t.dp[1]) / dl]; lead = [pmAdd(t.dp, u2, t.rp + 0.3 / t.kk), [qw[0] - u2[0] * 0.4 / t.kk, qw[1] - u2[1] * 0.4 / t.kk]]; }
           const old = K.filter(isOpen), st = old.length ? IT[4 * old[0] + 1] : L.looks && L.looks[t.lk] ? styleOf(L.looks[t.lk]) : -1; if (lead && st < 0) return { i, why: 'the look of its line' }; if (!lineIn(lead)) return { i, why: 'its line off the printed sheets' };
           const fl = (k) => { const f = flip.get(k); if (!f || !f.v) return; shift(k, [cu[0] * f.v, cu[1] * f.v]); const t2 = IT[4 * k] === 3 ? texts[IT[4 * k + 1]] : null; if (t2 && t2.al) texts[IT[4 * k + 1]] = { ...t2, al: { ...t2.al, x: t2.al.x + cu[0] * (f.a - f.v), y: t2.al.y + cu[1] * (f.a - f.v), ...(f.fx != null ? { fx: f.fx } : {}) } }; }; // (its alignment point where the plan puts it now)
           const body = K.filter((k) => !isOpen(k)); body.forEach((k) => { fl(k); shift(k, d); }); old.forEach((k) => drop.add(k));
@@ -713,8 +787,8 @@
           for (const k of K) { if (IT[4 * k] !== 3) continue; const ix = IT[4 * k + 1], t = texts[ix]; if (!t.al || t.al.fx !== (ed.ha === 2 ? 1 : 0)) return { i, why: 'lined up at its other end' };
             const wd = t.w * Math.hypot(t.m[0], t.m[1]), sa = sg * (m.box[2] - 2 * (ed.pad || 0)), sh = sa - sg * wd; texts[ix] = { ...t, m: [t.m[0], t.m[1], t.m[2], t.m[3], t.m[4] + u0[0] * sh, t.m[5] + u0[1] * sh], al: { ...t.al, x: t.al.x + u0[0] * sa, y: t.al.y + u0[1] * sa, fx: ha === 2 ? 1 : 0 } };
             BXa[4 * k] += u0[0] * sh; BXa[4 * k + 2] += u0[0] * sh; BXa[4 * k + 1] += u0[1] * sh; BXa[4 * k + 3] += u0[1] * sh; } }
-        const B2 = { ...B, a: rr }, Pn = pmNear(B2, an), dl = pmDist(an, Pn), w0 = dl > 1e-9 ? [(Pn[0] - an[0]) / dl, (Pn[1] - an[1]) / dl] : [1, 0], lead = dl - ed.rp > 6 ? [pmAdd(an, w0, ed.rp + 0.3), pmAdd(Pn, w0, -0.4)] : null;
-        if (edge([dl - ed.rp, 6])) return { i, why: 'at the edge of a line' };
+        const B2 = { ...B, a: rr }, Pn = pmNear(B2, an), dl = pmDist(an, Pn), w0 = dl > 1e-9 ? [(Pn[0] - an[0]) / dl, (Pn[1] - an[1]) / dl] : [1, 0], lead = !ed.nolead && dl - ed.rp > 6 ? [pmAdd(an, w0, ed.rp + 0.3), pmAdd(Pn, w0, -0.4)] : null; // ((stage 40, item 158) its line off: none
+        if (!ed.nolead && edge([dl - ed.rp, 6])) return { i, why: 'at the edge of a line' };
         const old = K.filter(isOpen), st = old.length ? IT[4 * old[0] + 1] : L.looks && L.looks[ed.lk] ? styleOf(L.looks[ed.lk]) : -1; if (lead && st < 0) return { i, why: 'the look of its line' }; if (!lineIn(lead)) return { i, why: 'its line off the printed sheets' };
         const body = K.filter((k) => !isOpen(k)); if (Math.abs(dr) > 0.01) body.forEach((k) => turnK(k, C, dr)); body.forEach((k) => shift(k, d)); K.forEach((k) => drop.add(k));
         if (K.length) repl.set(K[0], [...body.map((k) => ({ k })), ...(lead ? [lineOf(lead, st, i, 1)] : [])]); // ((beta 7.22, automatic) lead 1, as above
@@ -722,7 +796,7 @@
       }
       if (kind === 'note' || kind === 'notephoto') { // ((beta 7.22, automatic) a note of the user's (dxftpl.js NOTES): drawn where it now is; its thin line to its point (ed.lead) drawn again from the edge of its box, as the plan draws it once the note is where it goes
         const old = K.filter((k) => L.lead && L.lead[k] === 1), body = K.filter((k) => !(L.lead && L.lead[k])); body.forEach((k) => shift(k, d)); let ln = null;
-        if (ed.lead) { const e = pmNear(B, ed.lead); if (edge([pmDist(e, ed.lead), 0.5])) return { i, why: 'at the edge of a line' }; if (pmDist(e, ed.lead) > 0.5) { const st = old.length ? IT[4 * old[0] + 1] : L.looks && L.looks[ed.lk || 'note'] ? styleOf(L.looks[ed.lk || 'note']) : -1; if (st < 0) return { i, why: 'the look of its line' }; const u = pmUnit(ed.lead, e); ln = lineOf([ed.lead, pmAdd(e, u, -0.3)], st, i, 1); if (!lineIn(ln.subs[0].pts.map((q) => [q[0] + OX, q[1] + OY]))) return { i, why: 'its line off the printed sheets' }; } }
+        if (ed.lead && !ed.nolead) { const e = pmNear(B, ed.lead); if (edge([pmDist(e, ed.lead), 0.5])) return { i, why: 'at the edge of a line' }; if (pmDist(e, ed.lead) > 0.5) { const st = old.length ? IT[4 * old[0] + 1] : L.looks && L.looks[ed.lk || 'note'] ? styleOf(L.looks[ed.lk || 'note']) : -1; if (st < 0) return { i, why: 'the look of its line' }; const u = pmUnit(ed.lead, e); ln = lineOf([ed.lead, pmAdd(e, u, -0.3)], st, i, 1); if (!lineIn(ln.subs[0].pts.map((q) => [q[0] + OX, q[1] + OY]))) return { i, why: 'its line off the printed sheets' }; } }
         K.forEach((k) => drop.add(k)); if (K.length) repl.set(K[0], [...body.map((k) => ({ k })), ...(ln ? [ln] : [])]);
         mv[i] = { box: [T[0], T[1], B.w, B.h, B.a], how: 'by hand', anchor: T.slice() }; continue;
       }
@@ -731,11 +805,11 @@
       const lead1 = K.filter((k) => L.lead && L.lead[k] === 1), lead2 = K.filter((k) => L.lead && L.lead[k] === 2), body = K.filter((k) => !(L.lead && L.lead[k]));
       body.forEach((k) => shift(k, d));
       if (kind === 'span' || kind === 'loop') {
-        if (!ed.thin) return { i, why: 'its line' }; lead1.forEach((k) => drop.add(k)); lead2.forEach((k) => shift(k, [0, 0]));
+        if (!ed.thin) return { i, why: 'its line' }; lead1.forEach((k) => drop.add(k)); lead2.forEach((k) => shift(k, [0, 0])); if (!ed.nolead) { // ((stage 40, item 158) its line off: none
         const tp = Array.isArray(ed.thin[0]) ? (() => { const [a, b] = ed.thin, dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, ((T[0] - a[0]) * dx + (T[1] - a[1]) * dy) / L2)); return [a[0] + t * dx, a[1] + t * dy]; })() : ed.thin;
         const e = pmNear(B, tp); if (edge([pmDist(e, tp), ed.gap])) return { i, why: 'at the edge of a line' };
         if (pmDist(e, tp) > ed.gap) { const u = pmUnit(tp, e), A = [pmAdd(tp, u, 0.3), pmAdd(e, u, -0.3)], st = lead1.length ? IT[4 * lead1[0] + 1] : L.looks && L.looks[ed.lk] ? styleOf(L.looks[ed.lk]) : -1; if (st < 0) return { i, why: 'the look of its line' }; if (!lineIn(A)) return { i, why: 'its line off the printed sheets' }; tail.push(lineOf(A, st, i, 1)); }
-      } else if (kind === 'closurelabel') {
+      } } else if (kind === 'closurelabel' && !ed.nolead) { // ((stage 40, item 158) its arrow off: moved as it is (below)
         if (!ed.clo) return { i, why: 'a closure bubble' }; const E = ed.clo, th = E.th, c = T, v = pmUnit(E.at, c), uu = [Math.cos(B.a * Math.PI / 180), Math.sin(B.a * Math.PI / 180)], ex = Math.abs(v[0] * uu[0] + v[1] * uu[1]) * B.w / 2 + Math.abs(-v[0] * uu[1] + v[1] * uu[0]) * B.h / 2;
         const a0 = pmAdd(c, v, -(ex + 0.25 * th)), a1 = pmAdd(E.at, v, (E.R || 0) + 0.15 * th), ah = 0.9 * th, aw = 0.38 * th, pv = [-v[1], v[0]], b0 = pmAdd(a1, v, ah), far = pmDist(a0, a1) > ah * 1.05 && (a0[0] - a1[0]) * v[0] + (a0[1] - a1[1]) * v[1] > 0;
         if (edge([pmDist(a0, a1), ah * 1.05], [(a0[0] - a1[0]) * v[0] + (a0[1] - a1[1]) * v[1], 0])) return { i, why: 'at the edge of a line' };
@@ -890,7 +964,7 @@
         const c = ATTK.has(k) ? (ed.about && ed.da != null ? [ed.about[0] + Math.cos(ed.da * Math.PI / 180) * (ed.rp || 0), ed.about[1] + Math.sin(ed.da * Math.PI / 180) * (ed.rp || 0)] : null) : k === 'loopsym' || k === 'refpin' ? ed.on || null : [m.box[0], m.box[1]];
         if (!c) return { i: e.i, why: 'where it is sized from' }; const A = scl(c, e.sc); for (const x of ofI(e.i)) { if (!peXf(x, A, 'sym', 1)) return { i: e.i, why: 'a text not known' }; if (!peWide(x, e.sc)) return { i: e.i, why: 'a wide line made smaller' }; } boxScale(e.i, c, e.sc);
         const K = kidsGo(e.i); if (!K) return { i: e.i, why: 'its part edited too' }; // ((beta 7.22, parts) its parts' places from where it is sized, their sizes kept)
-        for (const j of K) { const X = ofI(j), tx = X.filter((x) => x.kind === 3); if (X.some((x) => x.kind <= 2 && !x.lead) || !peOneAl(tx)) return { i: e.i, why: 'a part of more than one text' }; // (its box: its text, moved as far as where it is aligned)
+        for (const j of K) { const X = ofI(j), tx = X.filter((x) => x.kind === 3); if (M[j].kind === 'naptext') { for (const x of X) if (!peXf(x, A, 'full', 1)) return { i: e.i, why: 'a part\'s text or line not known' }; boxScale(j, c, e.sc); continue; } /* ((stage 40, item 157) a NAP box's label: sized with its box, as the plan sizes it) */ if (X.some((x) => x.kind <= 2 && !x.lead) || !peOneAl(tx)) return { i: e.i, why: 'a part of more than one text' }; // (its box: its text, moved as far as where it is aligned)
           const a0 = [tx[0].t.al.x, tx[0].t.al.y]; for (const x of X) if (!peXf(x, A, 'sym', 1) || !peWide(x, e.sc)) return { i: e.i, why: 'a part\'s text or line not known' }; const b = Mx[j].box, d = [tx[0].t.al.x - a0[0], tx[0].t.al.y - a0[1]]; put(j, { box: [b[0] + d[0], b[1] + d[1], b[2], b[3], b[4]] }); }
         for (const j of taOf(e.i)) { if (tailSet(j)) continue; xf(j, A, 'sym', 1); taNow(j); } } // ((beta 7.25, tower arrow) as 7.24 sized it with its tower: its arrow stays, its line's tail with it (none placed by hand))
       if (e.h && Math.abs(e.h - 1) > 1e-9) {
@@ -904,7 +978,7 @@
       if (e.col) colorOn(e.i, e.col, k === 'note', k === 'refpin'); // (a note's own colour: its text, not its line to its point) ((beta 7.26) a reference pin's: its white dot kept)
       if (e.col && k === 'towerarrow') put(e.i, { arrow: { ...Mx[e.i].arrow, own: true } });
       if (e.col && k === 'site') for (const j of taOf(e.i)) if (!M[j].arrow.own && !(byIx.get(j) || {}).col) colorOn(j, e.col); // ((beta 7.25, tower arrow) its arrow with no colour of its own: its tower's
-      if (e.lw != null) { if (k !== 'messenger' && k !== 'cableline' && k !== 'refline' && k !== 'refarea' && !(k === 'towerarrow' && m.arrow && m.arrow.line)) return { i: e.i, why: `a ${k}'s line weight` }; /* ((beta 7.26) a reference line's or area's too) */ for (const x of ofI(e.i)) if (x.kind === 0) x.st = { ...x.st, w: e.lw }; }
+      if (e.lw != null) { if (k !== 'messenger' && k !== 'cableline' && k !== 'refline' && k !== 'refarea' && k !== 'nap' && !(k === 'towerarrow' && m.arrow && m.arrow.line)) return { i: e.i, why: `a ${k}'s line weight` }; /* ((beta 7.26) a reference line's or area's too) ((stage 40, item 157) a NAP box's lines: all drawn in its INSERT's weight) */ for (const x of ofI(e.i)) if (x.kind === 0) x.st = { ...x.st, w: e.lw }; }
     }
     // 4. the other items' pins: turned about their middle (a guy, grounding or arm about its pole; a loop's symbol where it sits), their lines' far end kept;
     //    then moved, and their thin lines and arrows drawn again from where they are (planMove)
@@ -915,6 +989,7 @@
         const c = ATTK.has(k) ? ed.about : k === 'loopsym' && ed.on ? ed.on : [m.box[0], m.box[1]]; if (!c) return { i: e.i, why: 'where it turns about' };
         xf(e.i, rotA(c, da), 'full', 1); const b = m.box, q = peRotPt([b[0], b[1]], c, da); put(e.i, { box: [q[0], q[1], b[2], b[3], norm((b[4] || 0) + da)] });
         const K = kidsGo(e.i); if (!K) return { i: e.i, why: 'its part edited too' }; // ((beta 7.22, parts) its parts turned with it, whole)
+        for (const j of K) if (M[j].kind === 'naptext') { const a1 = norm((Mx[j].box[4] || 0) + da), up = ((a1 % 360) + 360) % 360; if (M[j].ta !== 'along' || (up > 90 + 1e-9 && up <= 270 + 1e-9)) return { i: e.i, why: 'its NAP box label kept upright or level' }; } // ((stage 40, item 157) its label along it, reading upright, else level: the plan
         for (const j of K) { xf(j, rotA(c, da), 'full', 0); const bj = Mx[j].box, qj = peRotPt([bj[0], bj[1]], c, da); put(j, { box: [qj[0], qj[1], bj[2], bj[3], norm((bj[4] || 0) + da)] }); }
         for (const j of taOf(e.i)) { if (tailSet(j)) continue; xf(j, rotA(c, da), 'full', 1); taNow(j); } } } // ((beta 7.25, tower arrow) as 7.24 turned it with its tower: its arrow stays, its line's tail with it
       const moved = e.at && Math.hypot(m.anchor[0] + e.at[0] - Mx[e.i].box[0], m.anchor[1] + e.at[1] - Mx[e.i].box[1]) > 1e-9, again = (e.h && Math.abs(e.h - 1) > 1e-9) || e.rot != null;
@@ -1056,5 +1131,23 @@
     return peEmit(peDoc(L), ord);
   }
 
-  return { toPdf, layoutPages, writePdf, modelList, planList, planMove, planNudge, planEdit, planDrop, peColor, peLw, ACI, plain };
+  /** (beta 7.57, the template's fonts) Every text style of a DXF (a template, a plan) and the font it is printed with: { styles: [{ name, file (its font
+   *  file), big (its big font), family (its TrueType family: the ACAD xdata), wf (width factor), obl (oblique angle), h (fixed height, 0 none), b, i (bold,
+   *  italic), x (an SHX font), as (the bundled font it prints with), miss (true: not bundled, a stand-in), used (a text is in it) }], miss: [{ font, as }],
+   *  note: F.note's line ('' when every font is bundled) }. o.used: miss and note name only the fonts its texts are in (a TEXT, an MTEXT, an attribute in
+   *  the drawing or in a block, by its style or an MTEXT's own font code), as the PDF names them: a template's table often holds styles nothing uses
+   *  (Administration's template check). Never throws: { styles: [], miss: [], note: '' } for what is not a DXF. */
+  function fontsOf(text, o) {
+    try {
+      const d = new T.Doc(text), S = T.structure(d), styles = [], miss = new Map(), add = (font, as, fam) => { if (font) miss.set(String(font).toLowerCase(), { font, as, ...(fam ? { fam } : {}) }); };
+      const used = new Set(), only = !!(o && o.used);
+      for (const r of [...S.E, ...S.B]) { const t = typ(r); if (t !== 'TEXT' && t !== 'MTEXT' && t !== 'ATTRIB' && t !== 'ATTDEF') continue; used.add(String(get(r, 7, 'Standard')).toUpperCase());
+        if (t === 'MTEXT' && only) { const raw = uni(all(r, 3).join('') + get(r, 1, '')).replace(/\\\\/g, ''); for (const m of raw.matchAll(/\\([fF])([^;]*);/g)) { const k = mtFont(m[1], m[2]); if (k.miss) add(k.font, k.as); } } }
+      for (const r of S.T) { if (typ(r) !== 'STYLE') continue; const k = styleLook(r); if (!k.file && !k.family) continue; const nm = String(get(r, 2, '')), u = used.has(nm.toUpperCase());
+        styles.push({ name: nm, file: k.file, big: k.big, family: k.family, wf: k.wf, obl: k.obl, h: k.h, b: !!k.f.b, i: !!k.f.i, x: !!k.f.x, as: k.as, miss: !!k.miss, used: u });
+        if (only && !u) continue; if (k.miss) add(k.font, k.as, k.family); if (k.big) add(/\.\w+$/.test(k.big) ? k.big : `${k.big}.shx`, k.as); }
+      const list = oneEach([...miss.values()]); return { styles, miss: list, note: F.note(list) };
+    } catch (e) { return { styles: [], miss: [], note: '' }; }
+  }
+  return { toPdf, layoutPages, writePdf, modelList, planList, planMove, planNudge, planEdit, planDrop, peColor, peLw, ACI, plain, fontsOf, fonts: F };
 }));

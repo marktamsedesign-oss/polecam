@@ -34,6 +34,26 @@ let TXK = 1;
 /* width of a text whose capital letters are h high */
 function textW(s, h) { let w = 0; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); w += (c >= 32 && c <= 126) ? HELV[c - 32] : 600; } return TXK === 1 ? w / 1000 * h / CAP : w / 1000 * h / CAP * TXK; }
 function wrap(s, n) { const out = []; for (const para of String(s).split('\n')) { let cur = ''; for (const w of para.split(' ')) { if (cur && (cur + ' ' + w).length > n) { out.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; } out.push(cur); } return out; }
+/* (stage 37, item 138, Edit text) a name's format, as the As-Plan's Text format and the splicing details' Edit text: its font (fnt: '' Helvetica, Arial in
+   CAD; 'narrow' Helvetica at 0.82 of its width, Arial Narrow; 'times' Times; 'courier' Courier), bold, italic, underline, colour, shadow, alignment, wrap width
+   and line spacing. Widths: the PDF fonts' AFM widths (ASCII 32-126, of 1000); h is the capitals' height in every font. Italic is as wide as upright. */
+const TIMESW = [250,333,408,500,500,833,778,180,333,333,500,564,250,333,250,278,500,500,500,500,500,500,500,500,500,500,278,278,564,564,564,444,921,722,667,667,722,611,556,722,722,333,389,722,611,889,722,722,556,722,667,556,611,722,722,944,722,722,611,333,278,333,469,500,333,444,500,444,500,444,333,500,500,278,278,500,278,778,500,500,500,500,333,389,278,500,500,722,500,500,444,480,200,480,541];
+const TIMESBW = [250,333,555,500,500,1000,833,278,333,333,500,570,250,333,250,278,500,500,500,500,500,500,500,500,500,500,333,333,570,570,570,500,930,722,667,722,722,667,611,778,778,389,500,778,667,944,722,778,611,778,722,556,667,722,722,1000,722,722,667,333,278,333,581,500,333,500,556,444,556,444,333,500,556,278,333,556,278,833,556,500,556,556,444,389,333,556,500,722,500,500,444,394,220,394,520];
+const FCAP = f => f === 'times' ? 0.662 : f === 'courier' ? 0.571 : CAP;
+/** the width of a text in its format F (null: as before, Helvetica; bold 6 % wider) */
+function fmtW(s, h, bold, F) {
+  const f = F && F.fnt; if (!f || f === 'narrow') return textW(s, h) * (bold ? 1.06 : 1) * (f === 'narrow' ? 0.82 : 1);
+  const T = f === 'times' ? (bold ? TIMESBW : TIMESW) : null; let w = 0; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); w += T && c >= 32 && c <= 126 ? T[c - 32] : 600; } return w / 1000 * h / FCAP(f) * TXK;
+}
+/** lines broken where the text has its own line breaks, and (wd > 0) at spaces where a line is wider than wd (in capitals' heights) */
+function wrapW(lines, wd, bold, F) {
+  const out = []; for (const s0 of lines) for (const s of String(s0).split('\n')) {
+    if (!(wd > 0)) { out.push(s); continue; } let cur = '';
+    for (const w of s.split(' ')) { const t = cur ? cur + ' ' + w : w; if (cur && fmtW(t, 1, bold, F) / TXK > wd) { out.push(cur); cur = w; } else cur = t; }
+    out.push(cur);
+  }
+  return out;
+}
 
 /* ---------- layers: [DXF name, AutoCAD colour, dashed, screen colour variable, PDF rgb, line weight mm] ---------- */
 const LAYERS = {
@@ -239,7 +259,7 @@ function distSeg(p, a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * d
 function sideG(S, side) { const L = S.site.L, W = S.site.W; return { S: { a: [0, 0], u: [1, 0], n: [0, -1], len: L }, N: { a: [0, W], u: [1, 0], n: [0, 1], len: L }, W: { a: [0, 0], u: [0, 1], n: [-1, 0], len: W }, E: { a: [L, 0], u: [0, 1], n: [1, 0], len: W } }[side]; }
 function sideSpans(S, side) {
   const g = sideG(S, side);
-  const gs = S.gates.filter(q => q.side === side).map(q => [clamp(num(q.off, 0), 0, g.len), clamp(num(q.off, 0) + num(q.w, 0), 0, g.len)]).filter(q => q[1] > q[0] + 0.05).sort((a, b) => a[0] - b[0]);
+  const gs = S.gates.filter(q => q.side === side).map(q => [clamp(num(q.off, 0), 0, g.len), clamp(num(q.off, 0) + num(q.w, 0), 0, g.len), q.id || '']).filter(q => q[1] > q[0] + 0.05).sort((a, b) => a[0] - b[0]);      /* ((beta 7.57, CEF names) [from, to, its gate's id]) */
   const spans = []; let c = 0;
   for (const q of gs) { if (q[0] > c + 1e-6) spans.push([c, q[0]]); c = Math.max(c, q[1]); }
   if (c < g.len - 1e-6) spans.push([c, g.len]);
@@ -329,8 +349,8 @@ function cabinAcs(el) {
 /* a cabin's portholes: taken from the sketch of its inside when there is one, else one near the front end of its right wall, which the usual isometric shows */
 function cabinPorts(el) {
   const w = el.w, d = el.d, h = Math.max(1, num(el.h, 2.8)), ins = el.inside, P = ins && Array.isArray(ins.els) ? ins.els.filter(e => e.t === 'port') : null;
-  const list = P ? P.map(e => ({ x: e.x, y: e.y, z: num(e.z, h - 0.45), st: e.st })) : [{ x: w, y: Math.min(0.4, d / 2), z: h - 0.45, st: el.st }];
-  return list.map(q => { const k = wallOf(w, d, q.x, q.y); return Object.assign(k, { z: clamp(q.z, 0.3, Math.max(0.3, h - 0.2)), st: q.st || 'E', at: loc(el, k.x - w / 2, k.y - d / 2) }); });
+  const list = P ? P.map(e => ({ x: e.x, y: e.y, z: num(e.z, h - 0.45), st: e.st, id: e.id || '' })) : [{ x: w, y: Math.min(0.4, d / 2), z: h - 0.45, st: el.st, id: '' }];      /* ((beta 7.57, CEF names) id: the porthole's own) */
+  return list.map(q => { const k = wallOf(w, d, q.x, q.y); return Object.assign(k, { z: clamp(q.z, 0.3, Math.max(0.3, h - 0.2)), st: q.st || 'E', at: loc(el, k.x - w / 2, k.y - d / 2), id: q.id }); });
 }
 /* a point of the site sketch as the sketch of the inside of a cabin has it, and back */
 /* What stands inside a cabin, for the drawings of the site: its racks, the ODF at its rack units, and the cable from the porthole. All in site coordinates, heights above the datum. */
@@ -506,7 +526,11 @@ function nameOn(S, k) { if (S.room) return k !== 'tid'; const n = S.site && S.si
    the size of that one name (lab.tid.k); a text the user typed for it (lab.tid.t) stays until they take the project's details again. */
 const TL = [['name', 'Site name'], ['pla', 'PLA ID'], ['ser', 'Serial No.'], ['id', 'Site ID']], TL_DEF = ['name', 'pla', 'ser', 'id'];
 function tlKeys(S) { const t = S && S.site && S.site.tl; return Array.isArray(t) ? t.filter((k, i) => TL.some(q => q[0] === k) && t.indexOf(k) === i) : TL_DEF.slice(); }
-function tlVal(S, k) { const si = (S && S.site) || {}, p = si.prj && typeof si.prj === 'object' ? si.prj : {}, t = v => String(v == null ? '' : v).trim().toUpperCase(); return k === 'name' ? t(si.name) || t(p.name) : k === 'pla' ? t(p.pla) : k === 'ser' ? t(p.ser) : k === 'id' ? t(si.id) : ''; }
+/* (stage 36, item 129) the owner: "if there is an added details on SITE NAME / ID, that would be treated as site name of that tower or site". A site named by
+   its own (a site name or ID typed in Site details, site.own; or its survey record's SITE NAME / ID, when the app gives no site.prj) does not take the project's
+   PLA ID and serial number: they belong to the project's own site. Its label: its own name and ID. */
+const siteNamed = S => { const w = S && S.site && S.site.own; return !!(w && typeof w === 'object' && (w.name || w.id)); };
+function tlVal(S, k) { const si = (S && S.site) || {}, p = si.prj && typeof si.prj === 'object' ? si.prj : {}, t = v => String(v == null ? '' : v).trim().toUpperCase(); return k === 'name' ? t(si.name) || t(p.name) : k === 'pla' ? (siteNamed(S) ? '' : t(p.pla)) : k === 'ser' ? (siteNamed(S) ? '' : t(p.ser)) : k === 'id' ? t(si.id) : ''; }
 function titleAuto(S) { const out = []; for (const k of tlKeys(S)) { const v = tlVal(S, k); if (v && !out.includes(v)) out.push(v); } return out; }
 function siteTitle(S) { if (S.room || !nameOn(S, 'tid')) return ''; return labText(S, 'tid', titleAuto(S).join('\n')); }
 const titleLines = S => siteTitle(S).split('\n').filter(Boolean);            /* the site name on one line, the ID on the next ((beta 7.40, CEF site label) each line of the label on its own line) */
@@ -578,15 +602,19 @@ function pitAt(S, p, skip) { for (const e of S.els) if (e !== skip && (e.t === '
 function depthAt(S, p) { let d = 0; for (const r of S.runs) if (buried(r) && onRun(r, p, 0.3)) d = Math.max(d, runDepthD(r)); return d || flatD(UGD); }
 /* ---------- label text: the name only. What the user typed replaces it. ---------- */
 /* the name of a cable on the drawing: what it is and how long, as on the hand-made plans ("Proposed Duct Single Mode FOC, 72 Fibers: 50.0m") */
-function focName(S, rg, f, k) { const R = cables(S)[k || 0] || S.route, P = rg.parts && rg.parts[k || 0], sm = P ? P.sum : rg.sum, c = String((R[f] || {}).cable || '').trim(), L = f === 'ae' ? sm.ae : sm.ugt; return 'PROPOSED ' + (c ? c + ' ' : '') + 'FOC ' + f.toUpperCase() + (f !== 'ae' && L > 0.05 ? ': ' + f1(L) + 'm' : ''); }      /* (14 Nov) the aerial cable says no length: how far it is drawn inside the site says nothing about the cable */
+function focName(S, rg, f, k) { const R = cables(S)[k || 0] || S.route, P = rg.parts && rg.parts[k || 0], sm = P ? P.sum : rg.sum, c = String((R[f] || {}).cable || '').trim(), L = f === 'ae' ? sm.ae : sm.ugt; return 'PROPOSED ' + (c ? c + ' ' : '') + 'FOC ' + f.toUpperCase() + cabIdTxt(f, k) + (f !== 'ae' && L > 0.05 ? ': ' + f1(L) + 'm' : ''); }      /* (14 Nov) the aerial cable says no length: how far it is drawn inside the site says nothing about the cable */
+/* (beta 7.65, F-b, the owner: "... the cable lables on the plan will be "PROPOSED 24C FIG-8 FOC AE · C-1234-L1". includes the CEF also") the cable's name as
+   the splicing details give it, after its kind: the aerial cable the RUN's (its ID and leg), the UG cable its own (the next leg); the app gives them (APP.cabIds,
+   one per cable of the plan); none given: nothing, as before */
+function cabIdTxt(f, k) { const L = typeof APP !== 'undefined' && APP && Array.isArray(APP.cabIds) ? APP.cabIds[k || 0] : null, id = L ? String(L[f === 'ae' ? 'ae' : 'ug'] || '').trim() : ''; return id ? ' \u00b7 ' + id : ''; }
 function elLabel(S, el) {
   const s = elLabel0(S, el), T = tyOf(el); if (el.name || el.st !== 'P' || !T || T.g === 'tower') return s;      /* a proposed item says so, as on the hand-made plans */
   if (el.t === 'dnap') return 'PROPOSED ' + (String(el.size || '').trim() ? String(el.size).trim().toUpperCase() + ' ' : '') + 'DUMMY NAP';      /* (14 Nov 17:00) */
-  if (el.t === 'odf') { const h = hostOf(S, [el.x, el.y], el); return 'PROPOSED ' + (el.size ? el.size + ' ' : '') + 'ODF' + (h && h.st !== 'P' && h.t !== 'cabin' ? ' @EXISTING ' + elLabel0(S, h) : ''); }
+  if (el.t === 'odf') { const h = hostOf(S, [el.x, el.y], el); return 'PROPOSED ' + (el.size ? el.size + ' ' : '') + 'ODF' + (el.fdu ? ' ' + String(el.fdu).toUpperCase() : '') + (h && h.st !== 'P' && h.t !== 'cabin' ? ' @EXISTING ' + elLabel0(S, h) : ''); }      /* (stage 36, item 130) its FDU ID when the splicing details gave it one (el.fdu) */
   return 'PROPOSED ' + s;
 }
 function elLabel0(S, el) {
-  const T = tyOf(el); if (el.name) return String(el.name).toUpperCase();
+  const T = tyOf(el); if (el.name) return String(el.name).toUpperCase(); if (el.t === 'odf' && el.fdu) return 'ODF ' + String(el.fdu).toUpperCase();      /* (stage 36, item 130) an existing ODF: its FDU ID as the splicing details gave it */
   if (postOf(el)) return 'CONCRETE SERVICE ENTRANCE POST';      /* (beta 7.22, entrance post) (PROPOSED in front of it when proposed, as every item) */
   const nm = (T.cn || T.s).toUpperCase();
   if (T.g === 'tower') return nm + (nameOn(S, 'th') ? ' ' + f2(Math.round(num(el.th, 0) * 10) / 10) + ' m' : '');      /* its height only when the user asks for it */
@@ -597,18 +625,44 @@ function elLabel0(S, el) {
   return nm;
 }
 const labRec = (S, key) => (S.lab && S.lab[key]) || null;
+/* (stage 37, item 138, Edit text) "All like it": S.labF[kind] holds a format (and size, highlight) for every name of one kind (labKind: the kind of item it
+   names, or what it says: every closure, every length, every porthole). A name's own value (S.lab[key]) comes first, even one set back to the plain look
+   (false, 0, 1): so "This one" can undo for one name what "All like it" did. labGet: a name's value of field f, its own or its kind's. */
+function labKind(S, key) {
+  key = String(key || ''); const e = (S.els || []).find(q => q.id === key); if (e) return 'el:' + (e.t === 'cabin' && typeof isTR === 'function' && isTR(e) ? 'troom' : e.t);
+  const r = (S.runs || []).find(q => q.id === key); if (r) return 'run:' + r.kind;
+  const m = /^[a-z]+/i.exec(key.replace(/~.*$/, '')), w = m ? m[0] : key; return /^len/.test(w) ? 'len' : w;
+}
+const labFk = (S, f) => !!S.labF && typeof S.labF === 'object' && Object.keys(S.labF).some(k => S.labF[k] && S.labF[k][f] !== undefined);
+function labGet(S, key, f) { const r = labRec(S, key); if (r && r[f] !== undefined) return r[f]; const K = S.labF && typeof S.labF === 'object' ? S.labF[labKind(S, key)] : null; return K && typeof K === 'object' ? K[f] : undefined; }
+const LFMT = ['al', 'wr', 'sp', 'fnt', 'b', 'it', 'u', 'c', 'sh'];
+/** a name's format, its own or its kind's (null: none, as before): { al 'l'|'c'|'r', wr (wrap width, mm on a sheet for a name of the usual 2.4 mm), sp (line
+ *  spacing, of the usual), fnt, b (bold or not, where it was set), it, u, c (its colour '#RRGGBB'), sh (its shadow's colour) } */
+function labFmt(S, key) {
+  const F = {}; let any = false; const g = f => labGet(S, key, f), set = (f, v) => { F[f] = v; any = true; };
+  const al = g('al'), wr = +g('wr'), sp = +g('sp'), fnt = g('fnt'), b = g('b'), c = g('c'), sh = g('sh');
+  if (al === 'l' || al === 'c' || al === 'r') set('al', al); if (wr > 0) set('wr', clamp(wr, 0.5, 999)); if (sp > 0 && sp !== 1) set('sp', clamp(sp, 0.5, 3));
+  if (fnt === 'narrow' || fnt === 'times' || fnt === 'courier') set('fnt', fnt); if (typeof b === 'boolean') set('b', b); if (g('it') === true) set('it', true); if (g('u') === true) set('u', true);
+  if (typeof c === 'string' && HL_HEX.test(c)) set('c', c.toUpperCase()); if (typeof sh === 'string' && HL_HEX.test(sh)) set('sh', sh.toUpperCase());
+  return any ? F : null;
+}
+const labFmts = S => (!!S.lab && Object.keys(S.lab).some(k => S.lab[k] && LFMT.some(f => S.lab[k][f] !== undefined))) || LFMT.some(f => labFk(S, f));
 /* (fix 47) the size the user gave this one name: a part of the size of the names of the plan (S.lab[key].k), 1 when none */
 const LABK = [0.7, 0.85, 1, 1.2, 1.4, 1.7, 2];
-function labK(S, key) { const r = labRec(S, key), k = r ? +r.k : NaN; return k > 0 ? clamp(k, 0.5, 3) : 1; }
-const labKs = S => !!S.lab && Object.keys(S.lab).some(k => S.lab[k] && +S.lab[k].k > 0 && +S.lab[k].k !== 1);
+function labK(S, key) { const k = +labGet(S, key, 'k'); return k > 0 ? clamp(k, 0.5, 3) : 1; }
+const labKs = S => (!!S.lab && Object.keys(S.lab).some(k => S.lab[k] && +S.lab[k].k > 0 && +S.lab[k].k !== 1)) || labFk(S, 'k');
 /* (beta 7.41, stage 34, item 113, CEF text highlight) the owner: "text highlight is not found on the CEF, please put it here and on the splicng as well". A name
    of the plan (S.lab[key].hl '#RRGGBB', as the Drawing's highlight of beta 7.30) gets a fill of that colour behind its text: its label box (the text and about a
    quarter of its letter height all round, 0.6 mm at the sheets' 2.4 mm names, the splicing drawings' margin), over the lines of the drawing, under the texts. The
    text keeps its colour. None: nothing drawn, as before. */
 const HL_HEX = /^#[0-9a-f]{6}$/i;
-function labHl(S, key) { const r = labRec(S, key), v = r && r.hl; return typeof v === 'string' && HL_HEX.test(v) ? v.toUpperCase() : null; }
-const labHls = S => !!S.lab && Object.keys(S.lab).some(k => labHl(S, k));
+function labHl(S, key) { const v = labGet(S, key, 'hl'); return typeof v === 'string' && HL_HEX.test(v) ? v.toUpperCase() : null; }
+const labHls = S => (!!S.lab && Object.keys(S.lab).some(k => labHl(S, k))) || labFk(S, 'hl');
 function labText(S, key, def) { const r = labRec(S, key); return r && r.t ? String(r.t).toUpperCase() : def; }
+/* (beta 7.62, the owner's leftover list, L4) the closure the CEF adds on its own on a riser pole (no closure drawn there): its ID, typed on the splicing
+   page or on the pole record, kept in the plan (S.cloIds: the riser pole's id → the ID) and named on the sheet as a drawn closure's ID is (in place of
+   PROPOSED CLOSURE); none: as before */
+function autoCloName(S, j) { const v = S && S.cloIds && typeof S.cloIds === 'object' && j && j.pole ? S.cloIds[j.pole.id] : ''; return typeof v === 'string' && v.trim() ? v.trim().toUpperCase() : 'PROPOSED CLOSURE'; }
 /* where the user dragged a label to, measured from its item. v: 'p' on the plan, 'i0' to 'i3' in the isometric, one for each way it can be turned */
 function labOff(S, key, v) { const r = labRec(S, key); return r && Array.isArray(r[v]) && isFinite(r[v][0]) && isFinite(r[v][1]) ? r[v] : null; }
 
@@ -1294,7 +1348,7 @@ function routeGeom(S) {
   for (const p of parts) { const s = p.sum; s.inside = r1w(s.inside); s.ae = r1w(s.aerial + s.loop); s.ugm = r1w(s.ug + s.xug + s.ladder + s.open + s.liquid + s.wall + s.vert + s.inside); s.allow = S.room ? 0 : allowOf(s.ugm); s.ugt = r1w(s.ugm + s.allow); s.total = r1w(s.ae + s.ugt); for (const key in s) sum[key] = r1w((sum[key] || 0) + s[key]); }      /* beta 6.6: the sums of the lengths as written; 2.45.1 / beta 6.9: ugm the UG cable drawn, allow its span length allowance, ugt the two (the cable's length: its name, the tables) */
   const out = { legs: [], verts: [], loops: [], exits: [], bare: [], padx: [], drops: [], risers: [], links: [], warn: [], notes, ports: {}, join: null, joins: [], parts, sum };
   parts.forEach((p, k) => {
-    for (const key of ['legs', 'verts', 'loops', 'exits', 'bare', 'padx', 'drops', 'risers', 'links', 'warn']) for (const q of p[key]) { q.cn = k; q.ck = p.ck; out[key].push(q); }
+    for (const key of ['legs', 'verts', 'loops', 'exits', 'bare', 'padx', 'drops', 'risers', 'links', 'warn']) for (const q of p[key]) { q.cn = k; q.ck = p.ck; if (key === 'legs' || key === 'loops') ptOf(L[k], key === 'loops' ? 'ae' : q.f, q); out[key].push(q); }      /* ((beta 7.57, E6) pid: its point's id) */
     for (const id in p.ports) if (!out.ports[id]) out.ports[id] = p.ports[id];
     if (p.join) { p.join.cn = k; p.join.ck = p.ck; out.joins.push(p.join); if (!out.join) out.join = p.join; }
   });
@@ -1313,13 +1367,14 @@ function cefTable(S) {
   const cab = c => { c = String(c || ''); const sp = c.indexOf(' '); return sp > 0 ? [c.slice(0, sp), c.slice(sp + 1)] : [c, '']; }, CB = cables(S), drawn = CB.map((R, k) => k).filter(k => !k || cableDrawn(CB[k])), focRows = [];
   /* beta 6.7 (the owner: "the AE fiber is also written which should [not] because it will be counted from the asplan itself"): the UG fiber
      only, one row for each cable, its whole length as the plan writes it in the cable's name (PROPOSED … FOC UG: 28.4m); the AE fiber is
-     counted in the As-Plan (a line under the table says so, focFormula) */
-  for (const k of drawn) { const sm = rg.parts[k].sum, c = cab(CB[k].ug.cable), Lf = sm.ugt; if (Lf <= 0.05) continue; focRows.push(['UG ' + c[0] + ' FOC' + (drawn.length > 1 ? ' - C' + (k + 1) : ''), c[1], '', Lm(Lf)]); }      /* (14 Nov) one row for each cable */
+     counted in the As-Plan (the editor's Table tab says so in its hint; the sheets no longer write it under the table, stage 35 item 119; (stage 36, item 133)
+     nor the editor's Table tab how each UG length is made up) */
+  for (const k of drawn) { const sm = rg.parts[k].sum, c = cab(CB[k].ug.cable), Lf = sm.ugt; if (Lf <= 0.05) continue; focRows.push(rowKey(['UG ' + c[0] + ' FOC' + (drawn.length > 1 ? ' - C' + (k + 1) : ''), c[1], '', Lm(Lf)], 'FOC' + cableKey(S, k))); }      /* (14 Nov) one row for each cable */      /* ((beta 7.57, E5) its row known by its cable) */
   const dps = Array.from(new Set(S.runs.filter(r => r.kind === 'trench' && r.st === 'P').map(r => f1(runDepth(r))))), deep = trench > 0.05 ? (dps.length > 1 ? 'SEE PLAN' : (dps[0] || f1(UGD)) + 'm DEEP') : '';
   const TR = S.runs.filter(r => r.kind === 'trench' && r.st === 'P'), TT = Array.from(new Set(S.runs.filter(r => (r.kind === 'conduit' || r.kind === 'encase') && r.st === 'P' && buried(r)).map(r => runN(r) + '-' + runMM(r) + 'mm')));      /* (22:24) the proposed conduits that are drawn say the runs and the size; with none drawn, the standard */
   const nclo = cnt('clo') + rg.joins.filter(j => j.auto).length, nexit0 = rg.exits.length + S.els.filter(e => e.t === 'exit' && !rg.exits.some(x => x.el === e.id)).length;
   const nbare = rg.exits.filter(x => exitBare(S.els.find(e => e.id === x.el))).length + S.els.filter(e => exitBare(e) && !rg.exits.some(x => x.el === e.id)).length, nexit = nexit0 - nbare;      /* (beta 7.16, CEF drawing) an exit conduit with its conduits only has a row of its own, with no concrete */
-  return [
+  return rowKeys([
     ['ODF', odf.length ? Array.from(new Set(odf.map(e => e.size || ''))).join(', ') : '', Q(odf.length), ''],
     ...(cnt('dnap') ? [['DUMMY NAP', Array.from(new Set(S.els.filter(e => e.t === 'dnap').map(e => String(e.size || '').trim().toUpperCase()).filter(Boolean))).join(', '), Q(cnt('dnap')), '']] : []),      /* (14 Nov 17:00) */
     ['CLOSURE', nclo ? 'HYBRID' : '', Q(nclo), ''],
@@ -1339,17 +1394,13 @@ function cefTable(S) {
     ['G.I. RISER PIPE', '', '', Lm(pipe)],
     ['EXISTING CONDUIT USED', '', '', Lm(g.xug)],
     ['U-GUARD', '', '', Lm(guard)]
-  ];
+  ]);
 }
-/* how each UG cable length is made up (beta 6.7: the UG fiber only; the AE fiber is counted in the As-Plan, said once) */
-function focFormula(S) {
-  const rg = routeGeom(S), o = [], P = rg.parts.filter(p => p.sum.total > 0.05), many = P.length > 1;
-  for (const p of many ? P : [rg]) { const g = p.sum, w = many ? 'CABLE ' + (rg.parts.indexOf(p) + 1) + ' ' : '';
-    if (g.ugt > 0.05) o.push(w + 'UG FOC = ' + f1(g.ugm - g.vert - g.inside) + ' m RUN + ' + f1(g.vert) + ' m UP AND DOWN' + (g.inside > 0.05 ? ' + ' + f1(g.inside) + ' m INSIDE THE ' + (S.els.some(e => e.t === 'cabin' && !e.tr && e.inside) ? 'CABIN' : 'TELCO ROOM') : '') + (g.allow > 0.05 ? ' + ' + f1(g.allow) + ' m SPAN LENGTH ALLOWANCE (' + ALLOW_PCT + ' %)' : '') + ' = ' + f1(g.ugt) + ' m'); }      /* (2.45.1 / beta 6.9: + its allowance) */
-  if (rg.sum.ae > 0.05) o.push(aeNote());
-  return o;
-}
-const aeNote = () => 'FOC AE: COUNTED IN THE AS-PLAN, NOT IN THIS TABLE.';      /* beta 6.7 */
+/* (beta 7.57, CEF sheet texts, E5) The owner's scan of 14 Dec: "CEF table cell and sheet-text edits jump rows or vanish ... key table and note texts by row
+   kind + column (or item id)". Each row of the CEF table says which row it is (key, out of sight of JSON): its item's name, a cable's row its cable
+   (cableKey), the trench's row TRENCH whatever its depth; never its number in the list. drawTable keeps a cell's edit by it. */
+const rowKey = (r, k) => Object.defineProperty(r, 'key', { value: String(k), configurable: true });
+const rowKeys = R => R.map(r => r.key ? r : rowKey(r, /TRENCH CONDUIT/.test(r[0]) ? 'TRENCH' : r[0]));
 
 /* ---------- drawing primitives (metres, y up) ---------- */
 function Gfx() { this.p = []; }
@@ -1358,8 +1409,16 @@ Gfx.prototype.put = function (o) { if (this.grp) o.g = this.grp; this.p.push(o);
 Gfx.prototype.pl = function (pts, lay, close) { if (pts.length > 1) this.put({ k: 'pl', pts, lay, close: !!close }); };
 Gfx.prototype.ci = function (c, r, lay) { this.put({ k: 'ci', c, r, lay }); };
 Gfx.prototype.ar = function (c, r, a0, a1, lay) { this.put({ k: 'ar', c, r, a0, a1, lay }); };
+/* (beta 7.57, CEF sheet texts) The owner's scan of 14 Dec (E3, E5): a text of a sheet was known by its words and which one of those words on the sheet it was,
+   so an edit made on the Sheets was lost on the template (the title block is the template's own there) and jumped rows when an item was added. Now what
+   writes a text says what it is (its role: 'f:DATE' the date of the title block, 'cap:DWG_NO' its caption, 'v:TITLE' the title under a view, ...): rk(role, f)
+   around the drawing of it, as kd() says its kind for a template's styles. The role is kept on the text out of sight of JSON (rk), so the sheets, the DXF and
+   the PDF of a plan with no edit are what they were, byte for byte. How an edit is kept by it: sheetTexts (50_export.js). */
+let TROLE = '';
+function rk(role, f) { const was = TROLE; TROLE = was ? was + ':' + role : String(role); try { return f(); } finally { TROLE = was; } }
+const rkSet = (t, role) => { Object.defineProperty(t, 'rk', { value: role, configurable: true, writable: true }); return t; };
 /* m: text lying on a face of the model. [ux, uy, vx, vy]: where one metre along the line of text, and one metre up from it, land on the drawing. */
-Gfx.prototype.tx = function (p, s, h, lay, al, a, b, m) { const kd = typeof TPL !== 'undefined' && TPL ? tplKind(lay, b) : null, t = { k: 'tx', p, s: String(s).replace(/\u00A0/g, ' '), h: kd ? h * TXK * tplK(kd) : TXK === 1 ? h : h * TXK, lay, al: al || 'l', a: a || 0, b: !!b }; if (m) t.m = m; if (kd) t.kd = kd; this.put(t); };      /* (beta 7.15, CEF template: TXK; CEF template kit: on a template, its kind (kd: its style in the template's kit) and the kit's size for it) */
+Gfx.prototype.tx = function (p, s, h, lay, al, a, b, m) { const kd = typeof TPL !== 'undefined' && TPL ? tplKind(lay, b) : null, t = { k: 'tx', p, s: String(s).replace(/\u00A0/g, ' '), h: kd ? h * TXK * tplK(kd) : TXK === 1 ? h : h * TXK, lay, al: al || 'l', a: a || 0, b: !!b }; if (m) t.m = m; if (kd) t.kd = kd; if (TROLE) rkSet(t, TROLE); this.put(t); };      /* (beta 7.15, CEF template: TXK; CEF template kit: on a template, its kind (kd: its style in the template's kit) and the kit's size for it) */
 Gfx.prototype.fl = function (pts, lay) { this.put({ k: 'fl', pts, lay }); };
 /* the name of the block of every item and line of a plan: its kind and its number among that kind (ODC_2, RPOLE_1, TRENCH_1). GSEQ: one number for each drawing made,
    so that the same item on two drawings of one sheet is two blocks. */
@@ -1370,7 +1429,7 @@ function primBox(prims) {
   for (const p of prims) {
     if (p.k === 'pl' || p.k === 'fl') for (const q of p.pts) ex(q[0], q[1]);
     else if (p.k === 'ci' || p.k === 'ar') { ex(p.c[0] - p.r, p.c[1] - p.r); ex(p.c[0] + p.r, p.c[1] + p.r); }
-    else if (p.k === 'tx') { const w = textW(p.s, p.h) * (p.b ? 1.06 : 1), c = Math.cos(p.a * D2R), s = Math.sin(p.a * D2R), o = p.al === 'c' ? -w / 2 : p.al === 'r' ? -w : 0, m = p.m || [c, s, -s, c]; for (const [u, v] of [[o, -0.25 * p.h], [o + w, -0.25 * p.h], [o, p.h * 1.1], [o + w, p.h * 1.1]]) ex(p.p[0] + u * m[0] + v * m[2], p.p[1] + u * m[1] + v * m[3]); }
+    else if (p.k === 'tx') { const w = p.fx ? fmtW(p.s, p.h, p.b, p) : textW(p.s, p.h) * (p.b ? 1.06 : 1), c = Math.cos(p.a * D2R), s = Math.sin(p.a * D2R), o = p.al === 'c' ? -w / 2 : p.al === 'r' ? -w : 0, m = p.m || [c, s, -s, c]; for (const [u, v] of [[o, -0.25 * p.h], [o + w, -0.25 * p.h], [o, p.h * 1.1], [o + w, p.h * 1.1]]) ex(p.p[0] + u * m[0] + v * m[2], p.p[1] + u * m[1] + v * m[3]); }
   }
   return x1 < x0 ? [0, 0, 1, 1] : [x0, y0, x1, y1];
 }
@@ -1381,7 +1440,7 @@ function xfPrims(prims, s, rot, dx, dy) {
     if (p.k === 'pl' || p.k === 'fl') return Object.assign({}, p, { pts: p.pts.map(T) });
     if (p.k === 'ci') return Object.assign({}, p, { c: T(p.c), r: p.r * s });
     if (p.k === 'ar') return Object.assign({}, p, { c: T(p.c), r: p.r * s, a0: p.a0 + rot, a1: p.a1 + rot });
-    const q = Object.assign({}, p, { p: T(p.p), h: p.h * s, a: p.a + rot }); if (p.m) q.m = [p.m[0] * c - p.m[1] * sn, p.m[0] * sn + p.m[1] * c, p.m[2] * c - p.m[3] * sn, p.m[2] * sn + p.m[3] * c]; return q;
+    const q = Object.assign({}, p, { p: T(p.p), h: p.h * s, a: p.a + rot }); if (p.m) q.m = [p.m[0] * c - p.m[1] * sn, p.m[0] * sn + p.m[1] * c, p.m[2] * c - p.m[3] * sn, p.m[2] * sn + p.m[3] * c]; if (p.rk) rkSet(q, p.rk); return q;      /* ((beta 7.57, CEF sheet texts) its role goes with it) */
   });
 }
 
@@ -1391,7 +1450,7 @@ function addCallouts(G, A, bb, th, LB) {
      under no name. Where there is none the note is left out; the number left out is given back. */
   if (!A.length) return 0;
   const cx = (bb[0] + bb[2]) / 2, pitch = th * 1.55, done = [], leads = LB ? LB.leads : [], labs = LB ? LB.labs : []; let lost = 0;
-  const items = A.map(a => { const lines = wrap(a.s, 28); return { a, lines, hh: lines.length * pitch, w: Math.max.apply(null, lines.map(s => textW(s, th))) }; }).sort((p, q) => q.a.p[1] - p.a.p[1]);
+  const items = A.map(a => { const F = LB && LB.fm(a.key), lines = F && F.wr > 0 ? LB.ln(a.key, [a.s], false, F) : wrap(a.s, 28); return { a, lines, hh: lines.length * pitch, w: Math.max.apply(null, lines.map(s => F ? fmtW(s, th, !!F.b, F) : textW(s, th))) }; }).sort((p, q) => q.a.p[1] - p.a.p[1]);      /* (stage 37, item 138: in its format) */
   for (const it of items) {
     const p = it.a.p, first = p[0] >= cx; let b = null, alt = null, ab = 1e9;
     for (const right of [first, !first]) { for (let k = 0; k <= 90 && !b; k++) for (const sgn of k ? [1, -1] : [1]) {      /* (19:25) the whole height of the drawing, not only near its item */
@@ -1408,8 +1467,14 @@ function addCallouts(G, A, bb, th, LB) {
     const lay = it.a.st === 'P' ? 'tp' : 'tx'; G.pl([p, b.e, [b.sx, b.y]], lay);
     const dx = b.ex - p[0], dy = b.y - p[1], d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, s = th * 0.6;
     G.fl([p, [p[0] + ux * s - uy * s * 0.3, p[1] + uy * s + ux * s * 0.3], [p[0] + ux * s + uy * s * 0.3, p[1] + uy * s - ux * s * 0.3]], lay);
-    it.lines.forEach((ln, k) => G.tx([b.x, b.y + it.hh / 2 - pitch * (k + 0.5) - th * 0.5], ln, th, lay, b.right ? 'l' : 'r'));
+    const key = LB && it.a.key, hl = key && LB.hf ? LB.hf(key) : null; if (hl) G.p.push({ k: 'fl', pts: b.box.map(q => q.slice()), lay, hl });      /* (stage 35, item 118) its highlight, just before its text, as a name's */
+    const w0 = G.p.length; it.lines.forEach((ln, k) => G.tx([b.x, b.y + it.hh / 2 - pitch * (k + 0.5) - th * 0.5], ln, th, lay, b.right ? 'l' : 'r')); if (key && LB.ff) LB.look(key, w0, b.box);      /* (stage 37, item 138) its format */
     done.push(b); if (LB) { LB.leads.push([p, b.e], [b.e, [b.sx, b.y]]); LB.labs.push(b.box); }
+    /* (stage 35, item 118) the owner: "some labels has duplicates and these duplicates cannot be selected". A name at the edge of the drawing was written but
+       not kept as a name: on the isometric and the top view nothing picked it, and with several cables the second and third ones' closure, loop, U-guard,
+       riser pipe and fiber names (the same words as the first's) stood there unpickable. It is kept as a name now: picked, moved, hidden, highlighted, sized
+       on every view and sheet as any other (moved, it is written where it was put, with its leader). edge: put at the edge (a sheet counts its texts as before) */
+    if (key) LB.out.push({ key, poly: b.box, c: [(b.box[0][0] + b.box[1][0]) / 2, b.y], ap: p.slice(), a: 0, edge: 1 });
   }
   return lost;
 }
@@ -1448,8 +1513,8 @@ function tidIn(LB, lines, hs, ap, cands) {
     return o.sort((p, q) => p.d - q.d); };
   const both = (w, hh) => (cands ? cands(w, hh) : []).concat(near(w, hh));
   for (const hh of hs) if (LB.place(lines, hh, 'tx', both, true, 'tid', ap)) return true;
-  let h = hs[hs.length - 1]; const k = LB.k('tid'), z0 = txSize(lines, h * k, true), f = Math.min(1, (r[2] - r[0]) * 0.96 / z0.w, (r[3] - r[1]) * 0.96 / z0.hg); h *= f;
-  const z = txSize(lines, h * k, true), L = near(z.w, z.hg), c = L.find(q => !LB.labs.some(b => polysHit(b, obb(q.p, z.w, z.hg, 0)))) || L[0];
+  let h = hs[hs.length - 1]; const k = LB.k('tid'), Ft = LB.fm('tid'); lines = LB.ln('tid', lines, true, Ft); const z0 = txSize(lines, h * k, true, Ft), f = Math.min(1, (r[2] - r[0]) * 0.96 / z0.w, (r[3] - r[1]) * 0.96 / z0.hg); h *= f;
+  const z = txSize(lines, h * k, true, Ft), L = near(z.w, z.hg), c = L.find(q => !LB.labs.some(b => polysHit(b, obb(q.p, z.w, z.hg, 0)))) || L[0];
   return !!c && LB.fixed('tid', lines, h, 'tx', c.p, 0, inRect(ap, r) ? ap : null, { bold: 1 });
 }
 
@@ -1552,6 +1617,21 @@ const polyBoxArea = P => { const b = polyBox(P); return (b[2] - b[0]) * (b[3] - 
 function Labeler(G) { this.G = G; this.obst = []; this.labs = []; this.leads = []; this.out = []; }
 /* (fix 47) the size the user gave one name, as a part of the size of every name (kf: key to factor, set by the drawing; 1 when none was given) */
 Labeler.prototype.k = function (key) { return this.kf && key ? this.kf(key) : 1; };
+/* (stage 37, item 138) the format the user gave one name (ff: key to format, set by the drawing; null when none) */
+Labeler.prototype.fm = function (key) { return this.ff && key ? this.ff(key) : null; };
+/** its lines: broken where its text has line breaks, and at its wrap width (F.wr: mm on a sheet for a name of the usual 2.4 mm, so 1 mm = 1/2.4 of its capitals' height at size 1) */
+Labeler.prototype.ln = function (key, lines, bold, F) { if (F === undefined) F = this.fm(key); const wd = F && F.wr > 0 ? F.wr / 2.4 / this.k(key) : 0; return !wd && !lines.some(q => String(q).indexOf('\n') >= 0) ? lines : wrapW(lines, wd, F && F.b != null ? F.b : bold, F); };
+/** the look of a name's texts (from w0 on): its font, bold, italic, underline, colour, shadow, and its lines set to its alignment within its box */
+Labeler.prototype.look = function (key, w0, box) {
+  const F = this.fm(key); if (!F || w0 == null) return; const P = this.G.p, T = [];
+  for (let i = w0; i < P.length; i++) { const p = P[i]; if (p.k !== 'tx') continue; T.push(p); p.fx = 1;      /* (fx: a text with a format of the user's: the DXF writes its own style for it) */
+    if (F.b != null) p.b = F.b; if (F.fnt) p.fnt = F.fnt; if (F.it) p.it = 1; if (F.u) p.ul = 1; if (F.c) p.col = F.c; if (F.sh) p.shc = F.sh; }
+  if (!F.al || !box || !T.length || T.some(p => p.m || Math.abs(p.a - T[0].a) > 1e-6)) return;      /* (a name on a face of the isometric, slanted with it: one line, as it was) */
+  const ux = Math.cos(T[0].a * D2R), uy = Math.sin(T[0].a * D2R), W = T.map(p => fmtW(p.s, p.h / (TXK || 1), p.b, F)), wm = Math.max.apply(null, W);
+  const O = T[0].p.slice(), d = box.map(q => (q[0] - O[0]) * ux + (q[1] - O[1]) * uy), lo = Math.min.apply(null, d), hi = Math.max.apply(null, d), m = Math.max(0, (hi - lo - wm) / 2);
+  T.forEach((p, i) => { const wi = W[i], o = (p.p[0] - O[0]) * ux + (p.p[1] - O[1]) * uy, st0 = o + (p.al === 'c' ? -wi / 2 : p.al === 'r' ? -wi : 0), st = F.al === 'l' ? lo + m : F.al === 'r' ? hi - m - wi : (lo + hi) / 2 - wi / 2, dd = st - st0;
+    p.p = [p.p[0] + ux * dd + (F.al === 'c' ? wi / 2 : F.al === 'r' ? wi : 0) * ux - (p.al === 'c' ? wi / 2 : p.al === 'r' ? wi : 0) * ux, p.p[1] + uy * dd + (F.al === 'c' ? wi / 2 : F.al === 'r' ? wi : 0) * uy - (p.al === 'c' ? wi / 2 : p.al === 'r' ? wi : 0) * uy]; p.al = F.al; });
+};
 /* solid: a thing a leader line should not run across on its way to something else. own: the label key of the item it belongs to */
 Labeler.prototype.block = function (poly, solid, own) { if (poly && poly.length > 1) this.obst.push({ p: poly, b: polyBox(poly), s: !!solid, o: own || null }); };
 /* on a sheet the drawing and its labels must stay inside the room there is: bb = what is drawn so far, lim = [width, height] allowed */
@@ -1587,15 +1667,16 @@ Labeler.prototype.inkHit = function (box, b) {
 /* every label that is placed is kept, with its key, its outline, its middle and the point of its item it is measured from: this is what makes a label something the user can pick and drag */
 Labeler.prototype.keep = function (key, box, c, ap, x) { this.block(box); this.labs.push(box); this.grow(box); if (key) this.out.push(Object.assign({ key, poly: box, c: c.slice(), ap: (ap || c).slice() }, x || {}));
   const w0 = this.w0, hl = key && w0 != null && this.hf ? this.hf(key) : null; this.w0 = null;      /* (beta 7.41, item 113) its highlight: just before its first text (w0: where its text began) */
-  if (hl) { const P = this.G.p; for (let i = w0; i < P.length; i++) if (P[i].k === 'tx') { P.splice(i, 0, { k: 'fl', pts: box.map(q => q.slice()), lay: P[i].lay, hl }); break; } } };
-const txSize = (lines, h, bold) => { const pitch = h * 1.45; return { pitch, w: Math.max.apply(null, lines.map(s => textW(s, h) * (bold ? 1.06 : 1))) + h * 0.5, hg: (lines.length - 1) * pitch + h * 1.4 }; };
-Labeler.prototype.write = function (lines, h, lay, c, a, bold) { this.w0 = this.G.p.length; const z = txSize(lines, h, bold), sn = Math.sin(a * D2R), cs = Math.cos(a * D2R); lines.forEach((s, k) => { const off = z.hg / 2 - 0.2 * h - k * z.pitch - h; this.G.tx([c[0] - sn * off, c[1] + cs * off], s, h, lay, 'c', a, bold); }); };
+  if (hl) { const P = this.G.p; for (let i = w0; i < P.length; i++) if (P[i].k === 'tx') { P.splice(i, 0, { k: 'fl', pts: box.map(q => q.slice()), lay: P[i].lay, hl }); break; } }
+  if (key && this.ff) this.look(key, w0, box); };      /* (stage 37, item 138) its format */
+const txSize = (lines, h, bold, F) => { if (F && F.b != null) bold = F.b; const pitch = h * 1.45 * (F && F.sp || 1); return { pitch, w: Math.max.apply(null, lines.map(s => F ? fmtW(s, h, bold, F) : textW(s, h) * (bold ? 1.06 : 1))) + h * 0.5, hg: (lines.length - 1) * pitch + h * 1.4 }; };      /* (stage 37, item 138: F, its format) */
+Labeler.prototype.write = function (lines, h, lay, c, a, bold, F) { this.w0 = this.G.p.length; const z = txSize(lines, h, bold, F), sn = Math.sin(a * D2R), cs = Math.cos(a * D2R); lines.forEach((s, k) => { const off = z.hg / 2 - 0.2 * h - k * z.pitch - h; this.G.tx([c[0] - sn * off, c[1] + cs * off], s, h, lay, 'c', a, bold); }); };
 /* lines of text as one block. cands(w, h) gives block centres and angles to try, best first. */
 Labeler.prototype.place = function (lines, h, lay, cands, bold, key, ap, own) {
-  h *= this.k(key); const z = txSize(lines, h, bold);
+  h *= this.k(key); const F = this.fm(key); lines = this.ln(key, lines, bold, F); const z = txSize(lines, h, bold, F);
   for (const c of cands(z.w, z.hg)) {
     const box = obb(c.p, z.w, z.hg, c.a); if (!this.free(box, own)) continue;
-    this.write(lines, h, lay, c.p, c.a, bold); this.keep(key, box, c.p, ap, { a: c.a });
+    this.write(lines, h, lay, c.p, c.a, bold, F); this.keep(key, box, c.p, ap, { a: c.a });
     return true;
   }
   return false;
@@ -1606,20 +1687,20 @@ Labeler.prototype.arrow = function (from, p, h, lay) { const dx = from[0] - p[0]
 /* a label the user dragged: it stays where it was put, measured from its item. When it is no longer next to its item, a leader joins the two. */
 /* like place, but the text may cross the lines of the drawing: it only keeps clear of other names, of leaders and of what avoid holds. Gives the box it took, or null. */
 Labeler.prototype.placeLoose = function (lines, h, lay, cands, bold, key, ap, avoid) {
-  h *= this.k(key); const z = txSize(lines, h, bold), r = this.rect;
+  h *= this.k(key); const F = this.fm(key); lines = this.ln(key, lines, bold, F); const z = txSize(lines, h, bold, F), r = this.rect;
   for (const c of cands(z.w, z.hg)) {
     const box = obb(c.p, z.w, z.hg, c.a), b = polyBox(box);
     if (r && (b[0] < r[0] || b[1] < r[1] || b[2] > r[2] || b[3] > r[3])) continue;
     if (this.lim && this.bb && (Math.max(this.bb[2], b[2]) - Math.min(this.bb[0], b[0]) > this.lim[0] || Math.max(this.bb[3], b[3]) - Math.min(this.bb[1], b[1]) > this.lim[1])) continue;
     if (this.labs.some(q => polysHit(box, q)) || this.leads.some(l => segPoly(l[0], l[1], box)) || (avoid && avoid.some(q => polysHit(box, q)))) continue;
-    this.write(lines, h, lay, c.p, c.a, bold); this.keep(key, box, c.p, ap, { a: c.a }); return box;
+    this.write(lines, h, lay, c.p, c.a, bold, F); this.keep(key, box, c.p, ap, { a: c.a }); return box;
   }
   return null;
 };
 Labeler.prototype.fixed = function (key, lines, h, lay, c, a, ap, x) {
-  h *= this.k(key); const bold = !!(x && x.bold), z = txSize(lines, h, bold), box = obb(c, z.w, z.hg, a);
+  h *= this.k(key); const bold = !!(x && x.bold), F = this.fm(key); lines = this.ln(key, lines, bold, F); const z = txSize(lines, h, bold, F), box = obb(c, z.w, z.hg, a);
   if (this.strict && !this.inR(box)) return false;      /* (beta 7.40, CEF view size past Fill) where it was put is cut off: it is not written there */
-  this.write(lines, h, lay, c, a, bold);
+  this.write(lines, h, lay, c, a, bold, F);
   if (ap && !inPoly(ap, box) && Math.hypot(ap[0] - c[0], ap[1] - c[1]) > Math.max(z.w, z.hg) * 0.5 + 1.6 * h) { const e = edgeOut(c, ap, box); this.arrow(e, ap, h, lay); this.leads.push([ap, e]); this.block(thick(ap, e, 0.5 * h)); }
   this.keep(key, box, c, ap, Object.assign({ a, moved: 1 }, x || {})); return true;
 };
@@ -1628,7 +1709,7 @@ Labeler.prototype.fixed = function (key, lines, h, lay, c, a, ap, x) {
    that crosses nothing else. Text never sits on anything and leaders never cross each other. o: { ctr, ang, max: how many leader lengths to try } */
 const LEAD_R = [1.5, 2.3, 3.2, 4.3, 5.6, 7.2, 9, 11.5, 14.5, 18, 22, 27, 33, 40];
 Labeler.prototype.seek = function (p, lines, h, o) {
-  o = o || {}; const pitch = h * 1.45, w = Math.max.apply(null, lines.map(s => textW(s, h))) + h * 0.4, hg = (lines.length - 1) * pitch + h * 1.4, land = 0.7 * h;
+  o = o || {}; const F = o.F || null, pitch = h * 1.45 * (F && F.sp || 1), w = Math.max.apply(null, lines.map(s => F ? fmtW(s, h, !!F.b, F) : textW(s, h))) + h * 0.4, hg = (lines.length - 1) * pitch + h * 1.4, land = 0.7 * h;      /* (stage 37, item 138: o.F, its format) */
   const out = o.ctr ? Math.atan2(p[1] - o.ctr[1], p[0] - o.ctr[0]) / D2R : 90, ANG = o.ang || [45, 135, -45, -135, 60, 120, -60, -120, 30, 150, -30, -150];
   let best = null;
   for (let ri = 0; ri < (o.max || LEAD_R.length); ri++) {
@@ -1649,19 +1730,20 @@ Labeler.prototype.seek = function (p, lines, h, o) {
   return best;
 };
 Labeler.prototype.commit = function (b, h, lay, key) {
-  this.w0 = this.G.p.length; const G = this.G, p = b.p, pitch = h * 1.45, dx = b.e[0] - p[0], dy = b.e[1] - p[1], dl = Math.hypot(dx, dy) || 1, ux = dx / dl, uy = dy / dl, s = 1.15 * h;
+  this.w0 = this.G.p.length; const F = this.fm(key), G = this.G, p = b.p, pitch = h * 1.45 * (F && F.sp || 1), dx = b.e[0] - p[0], dy = b.e[1] - p[1], dl = Math.hypot(dx, dy) || 1, ux = dx / dl, uy = dy / dl, s = 1.15 * h;
   G.pl(b.up ? [p, b.e] : [p, b.e, b.e2], lay);
   G.fl([p, [p[0] + ux * s - uy * s * 0.22, p[1] + uy * s + ux * s * 0.22], [p[0] + ux * s + uy * s * 0.22, p[1] + uy * s - ux * s * 0.22]], lay);
   b.lines.forEach((t, k) => G.tx([b.up ? b.c[0] : b.c[0] - b.sg * (b.w / 2 - 0.2 * h), b.c[1] + b.hg / 2 - 0.2 * h - k * pitch - h], t, h, lay, b.up ? 'c' : b.sg > 0 ? 'l' : 'r'));
   this.keep(key, b.box, b.c, p, { a: 0 }); this.leads.push([p, b.e]); this.block(thick(p, b.e, 0.5 * h)); if (!b.up) { this.leads.push([b.e, b.e2]); this.block(thick(b.e, b.e2, 0.5 * h)); }
 };
-Labeler.prototype.callout = function (p, lines, h, lay, o) { const b = this.seek(p, lines, h, o); if (b) this.commit(b, h, lay, o && o.key); return !!b; };
+Labeler.prototype.callout = function (p, lines, h, lay, o) { const F = this.fm(o && o.key); if (F) { lines = this.ln(o.key, lines, false, F); o = Object.assign({}, o, { F }); } const b = this.seek(p, lines, h, o); if (b) this.commit(b, h, lay, o && o.key); return !!b; };
 /* a set of notes { key, p, alt, s, st, w }: p is where the arrow lands (alt: other points that would do), w the usual line width in letters.
    Each note may be set narrower or wider. What is proposed goes first. At every step the note with the worst best place is next, so that nobody takes its only room. */
 Labeler.prototype.calloutsOld = function (list, h, o) {
   const HS = o && o.hs && o.hs.length ? o.hs : [h], left = list.slice(), fail = [], find = (a, oo) => {
     let b = null; const seen = {};
-    for (const wd of [a.w || 18, 14, 28]) { const lines = a.lines && wd === (a.w || 18) ? a.lines : wrap(a.s, wd), key = lines.join('|'); if (seen[key] || (lines.length > 4 && wd !== (a.w || 18))) continue; seen[key] = 1; for (const p of [a.p].concat(a.alt || [])) HS.forEach((h0, j) => { const hh = h0 * this.k(a.key), c = this.seek(p, lines, hh, oo || o); if (c) { c.h = hh; c.cost += j * 0.9; } if (c && (!b || c.cost < b.cost - 0.01)) b = c; }); }      /* a smaller size costs a little: it is taken when it gives a shorter leader */
+    const F = this.fm(a.key), own = F && F.wr > 0 || /\n/.test(a.s || ''), o2 = F ? Object.assign({}, oo || o, { F }) : oo || o;      /* (stage 37, item 138) its format; own: the user's lines, as they are */
+    for (const wd of own ? [0] : [a.w || 18, 14, 28]) { const lines = own ? this.ln(a.key, a.lines || [a.s], false, F) : a.lines && wd === (a.w || 18) ? a.lines : wrap(a.s, wd), key = lines.join('|'); if (seen[key] || (!own && lines.length > 4 && wd !== (a.w || 18))) continue;      /* ((beta 7.57, CEF names) the user's own lines are never left out: a loop's name wrapped narrow had no place and the drawing stopped) */ seen[key] = 1; for (const p of [a.p].concat(a.alt || [])) HS.forEach((h0, j) => { const hh = h0 * this.k(a.key), c = this.seek(p, lines, hh, o2); if (c) { c.h = hh; c.cost += j * 0.9; } if (c && (!b || c.cost < b.cost - 0.01)) b = c; }); }      /* a smaller size costs a little: it is taken when it gives a shorter leader */
     return b;
   };
   while (left.length) {
@@ -1700,7 +1782,7 @@ Labeler.prototype.spot = function (p, e, T, o, add, out, ri, ang) {
   out.push({ cost: ri * 1.1 + (ri > 5 ? (ri - 5) * (ri - 5) * 0.3 : 0) + dev / 75 + cross * 8 + Math.min(soft, 12) * 0.5 + (T.lines.length - 1) * 0.5 + (add || 0) + (std ? 0 : 0.5), ri, p, e, e2, c, box, up, sg, lines: T.lines, w, hg, h, ang: std ? ang : Math.round(a / 15) * 15,
     bb: [Math.min(c[0] - w / 2, p[0]) - m, Math.min(c[1] - hg / 2, p[1]) - m, Math.max(c[0] + w / 2, p[0]) + m, Math.max(c[1] + hg / 2, p[1]) + m] });      /* bb: the note with its leader, for a quick "these two are far apart" */
 };
-const noteText = (lines, h) => ({ lines, h, w: Math.max.apply(null, lines.map(s => textW(s, h))) + h * 0.4, hg: (lines.length - 1) * h * 1.45 + h * 1.4 });
+const noteText = (lines, h, F) => ({ lines, h, w: Math.max.apply(null, lines.map(s => F ? fmtW(s, h, !!F.b, F) : textW(s, h))) + h * 0.4, hg: (lines.length - 1) * h * 1.45 * (F && F.sp || 1) + h * 1.4 });      /* (stage 37, item 138: F, its format) */
 /* the places at one leader length, in the usual directions */
 Labeler.prototype.ring = function (p, T, o, ri, add, out) { const d = LEAD_R[ri] * T.h * 1.25; for (const a of o.angs) this.spot(p, [p[0] + Math.cos(a * D2R) * d, p[1] + Math.sin(a * D2R) * d], T, o, add, out, ri, a); };
 /* the places close by on a fine grid, with a leader at any angle: what lets several notes of one small item stand in a tidy pile beside it */
@@ -1709,13 +1791,13 @@ Labeler.prototype.grid = function (p, T, o, add, out) { const h = T.h; for (cons
    best corner is wanted by its neighbours still has somewhere else to go. Every way of breaking its text into lines and every point its arrow may land on
    is tried; a smaller text size close by only. dense: also the fine grid close by. What is found is kept on the note (n.raw), so asking again costs little. */
 Labeler.prototype.cands = function (n, h, o, K, dense) {
-  const a = n.a, ka = this.k(a.key), HS = (o.hs && o.hs.length ? o.hs : [h]).map(q => q * ka), nMax = o.max || LEAD_R.length;
+  const a = n.a, ka = this.k(a.key), HS = (o.hs && o.hs.length ? o.hs : [h]).map(q => q * ka), nMax = o.max || LEAD_R.length, F = this.fm(a.key), own = F && F.wr > 0 || /\n/.test(a.s || '');      /* (stage 37, item 138) own: the user's lines, as they are */
   if (!n.raw) {
     const vars = n.vars = [], seen = {}, out = n.raw = [];
-    for (const wd of [a.w || 18, 14, 28]) { const lines = a.lines && wd === (a.w || 18) ? a.lines : wrap(a.s, wd), key = lines.join('|'); if (seen[key] || (lines.length > 4 && wd !== (a.w || 18))) continue; seen[key] = 1; for (const p of [a.p].concat((a.alt || []).slice(0, 5))) vars.push({ p, T: noteText(lines, HS[0]), main: p === a.p && !vars.length }); }
+    for (const wd of own ? [0] : [a.w || 18, 14, 28]) { const lines = own ? this.ln(a.key, a.lines || [a.s], false, F) : a.lines && wd === (a.w || 18) ? a.lines : wrap(a.s, wd), key = lines.join('|'); if (seen[key] || (!own && lines.length > 4 && wd !== (a.w || 18))) continue;      /* ((beta 7.57, CEF names) the user's own lines are never left out: a loop's name wrapped narrow had no place and the drawing stopped) */ seen[key] = 1; for (const p of [a.p].concat((a.alt || []).slice(0, 5))) vars.push({ p, T: noteText(lines, HS[0], F), main: p === a.p && !vars.length }); }
     for (let ri = 0; ri < nMax; ri++) {
       for (const v of vars) if (ri < 6 || v.T.lines === vars[0].T.lines) this.ring(v.p, v.T, o, ri, 0, out);
-      if (ri < 3) for (let j = 1; j < HS.length; j++) this.ring(a.p, noteText(vars[0].T.lines, HS[j]), o, ri, j * 0.9, out);      /* a smaller size is worth it only where it lets the note stand close */
+      if (ri < 3) for (let j = 1; j < HS.length; j++) this.ring(a.p, noteText(vars[0].T.lines, HS[j], F), o, ri, j * 0.9, out);      /* a smaller size is worth it only where it lets the note stand close */
       if (ri >= 2 && out.length >= K * 3) { const dirs = {}; for (const c of out) dirs[c.ang] = 1; if (Object.keys(dirs).length >= 9) break; }      /* enough places in enough directions */
     }
   }
@@ -1792,14 +1874,14 @@ Labeler.prototype.callouts = function (list, h, o) {
 /* beta 4.2: a length beside its piece and parallel to it. Where the place right beside the piece is taken it moves to the nearest clear place, still
    parallel to the piece, and a thin leader ties it to the piece. It is never written over a line of the drawing or over another name. */
 Labeler.prototype.along = function (lines, h, lay, a, b, key, ap, o) {
-  h *= this.k(key); o = o || {}; const z = txSize(lines, h), dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, ang = readable(Math.atan2(dy, dx) / D2R), gap = o.gap || 0, m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], C = [];
+  h *= this.k(key); o = o || {}; const F = this.fm(key); lines = this.ln(key, lines, false, F); const z = txSize(lines, h, false, F), dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, ang = readable(Math.atan2(dy, dx) / D2R), gap = o.gap || 0, m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], C = [];
   for (let j = 0; j < (o.wide ? 26 : 11); j++) for (let i = (o.wide ? -15 : -7); i <= (o.wide ? 15 : 7); i++) for (const s of [1, -1]) { const u = i * z.w * 0.55, v = s * (gap + z.hg / 2 + j * h * 0.95), on = Math.abs(u) <= Math.max(0, l / 2 - z.w * 0.35) && j < 2; C.push({ u, v, on, d: Math.hypot(u, v) + (on ? 0 : 1.5 * h) }); }
   C.sort((p, q) => p.d - q.d);
   for (const k of C) {
     const c = [m[0] + ux * k.u - uy * k.v, m[1] + uy * k.u + ux * k.v], box = obb(c, z.w, z.hg, ang); if (!this.free(box)) continue;
     let e = null, f = null;
     if (!k.on) { const t = clamp(k.u / l + 0.5, 0.2, 0.8); f = [a[0] + dx * t, a[1] + dy * t]; e = edgeOut(c, f, box); if (this.leads.some(q => segSeg(f, e, q[0], q[1])) || this.labs.some(q => segPoly(f, e, q))) continue; }
-    this.write(lines, h, lay, c, ang, false); this.keep(key, box, c, ap || m, { a: ang });
+    this.write(lines, h, lay, c, ang, false, F); this.keep(key, box, c, ap || m, { a: ang });
     if (e) { this.arrow(e, f, h * 0.7, lay); this.leads.push([f, e]); this.block(thick(f, e, 0.4 * h)); }
     return true;
   }
@@ -1819,8 +1901,81 @@ function lenDup(S, rg, r, u, v, t) {
   if (r && r.kind === 'trench') { let k = 0; for (const q of S.runs) if (q !== r && dimRun(q) && q.kind !== 'trench' && q.pts) for (let i = 0; i + 1 < q.pts.length; i++) k += cov(q.pts[i], q.pts[i + 1]); if (k >= L * 0.6) return true; }
   return false;
 }
+/* (stage 35, item 118) the owner: "some labels has duplicates and these duplicates cannot be selected". Cables that lie together (in one trench or conduit) had
+   the same length written once for each cable, on the same piece: on the isometric one over another where there was no room (only the top one could be
+   picked), on the top view beside each other. Now one: the first cable's length serves the others' (hiding or moving it is for that piece). seen: the pieces
+   written so far ({ a, b, s }); a, b: the piece where it is drawn; s: its text. false: one with that text is written there already. */
+function lenOnce(seen, a, b, s) { const d = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]); if (seen.some(q => q.s === s && ((d(q.a, a) < 0.15 && d(q.b, b) < 0.15) || (d(q.a, b) < 0.15 && d(q.b, a) < 0.15)))) return false; seen.push({ a, b, s }); return true; }
 /* the key of the length of a cable piece: the leg's own key when the leg is one straight piece (as before), else with the number of the piece */
-function lenKeys(legs) { const n = {}, j = {}, out = new Map(); const kk = l => l.f + l.i + (l.ck || ''); for (const l of legs) if (l.f) n[kk(l)] = (n[kk(l)] || 0) + 1; for (const l of legs) if (l.f) { const k = kk(l); j[k] = (j[k] || 0) + 1; out.set(l, 'len' + k + (n[k] > 1 ? '_' + (j[k] - 1) : '')); } return out; }
+/* (beta 7.57, CEF names, E6) The owner's scan of 14 Dec: "CEF loop names and cable lengths keyed by point position ... the edit follows its loop; same for a UG
+   length". A point of a cable has an id of its own (ptIds: the editor gives one to every point, and keeps it when the line is drawn again); the name of a
+   loop, of its holder's bands and of a leg's length is kept in S.lab by it: 'loop.<id>', 'loopb.<id>', 'lenug.<id>' (the leg that starts at that point; '_1'
+   its second piece), and a riser pipe's, a U-guard's by their pole ('riser.<id>', 'ugd.<id>'), an exit pipe in a base pad's by the pad ('padx.<id>'),
+   each with its cable's key (cableKey). A point inserted or taken away does not move a name to another loop or leg. A plan's names of before (by a
+   point's place: 'loop1', 'lenug3') are changed once when the plan is opened (labMigrate). Without ids (a plan not through the editor) a key is as before. */
+function ptOf(R, f, q) { const P = R && R[f] && Array.isArray(R[f].pts) ? R[f].pts : [], p = q && q.i != null ? P[q.i] : null; if (p && typeof p.id === 'string' && p.id) nonEnum(q, 'pid', p.id); }
+const legKey = l => l.f + (l.pid ? '.' + l.pid : String(l.i)) + (l.ck || '');
+const loopKey = (lp, b) => 'loop' + (b ? 'b' : '') + (lp.pid ? '.' + lp.pid : String(lp.i)) + (lp.ck || '');
+/* (beta 7.57, CEF names, catch-all) the other names that were kept by a place in a list: a gate's ('gateS0': the first gate of the bottom side), a run's length
+   ('lenr<run>_2': its third piece) and a cabin's porthole ('port<cabin>_1'). A gate has an id of its own (ptIds), each point of a run too (r.pi, beside its
+   points: runPids), and a porthole is an item of the cabin's inside: 'gate.<id>', 'lenr.<run>.<id of the point it starts at>', 'port.<cabin>.<porthole>'
+   ('port.<cabin>': a cabin's one porthole when its inside has none drawn). A plan's names of before are moved once when it is opened (labMigrate). */
+const gateKey = (sd, gi, q) => (q && q[2] ? 'gate.' + q[2] : 'gate' + sd + gi);
+const lenrKey = (r, i) => (r && Array.isArray(r.pi) && typeof r.pi[i] === 'string' && r.pi[i] ? 'lenr.' + r.id + '.' + r.pi[i] : 'lenr' + (r && r.id) + '_' + i);
+const portKey = (el, q, i, P) => (q && q.id ? 'port.' + el.id + '.' + q.id : P ? 'port' + el.id + '_' + i : 'port.' + el.id);
+const riserKey = (v, i, w) => (w || 'riser') + (v && v.rec && v.rec.pole && v.rec.pole.id ? '.' + v.rec.pole.id + (v.ck || '') : String(i));
+const padxKey = (x, i) => 'padx' + (x && x.pad ? '.' + x.pad + (x.ck || '') : String(i));
+/** Gives every point of every cable of a plan (and of the insides of its cabins) an id of its own where it has none, or one another point has. Returns how many. */
+function ptIds(S) {
+  if (!S || typeof S !== 'object' || !S.route) return 0; let n = 0; const seen = new Set();
+  for (const R of cables(S)) for (const f of ['ae', 'ug']) for (const p of (R && R[f] && Array.isArray(R[f].pts) ? R[f].pts : [])) if (p && typeof p === 'object') {
+    if (typeof p.id !== 'string' || !/^[A-Za-z0-9_-]{1,24}$/.test(p.id) || seen.has(p.id)) { let id; do id = uid(); while (seen.has(id)); p.id = id; n++; }
+    seen.add(p.id);
+  }
+  for (const g of Array.isArray(S.gates) ? S.gates : []) if (g && typeof g === 'object') {      /* ((beta 7.57, CEF names) a gate's, a door's) */
+    if (typeof g.id !== 'string' || !/^[A-Za-z0-9_-]{1,24}$/.test(g.id) || seen.has(g.id)) { let id; do id = uid(); while (seen.has(id)); g.id = id; n++; }
+    seen.add(g.id);
+  }
+  for (const r of Array.isArray(S.runs) ? S.runs : []) if (r && Array.isArray(r.pts)) n += runPids(r, seen);
+  for (const e of S.els || []) if (e && e.t === 'cabin' && e.inside && typeof e.inside === 'object') n += ptIds(e.inside);
+  return n;
+}
+/* (beta 7.57, CEF names) the ids of a run's points, r.pi beside r.pts (its points are [x, y]). Points added or taken away: each point found where a point was
+   (as this page last saw the run) keeps that point's id, a new one gets one; the same number of points (one dragged, the run moved or turned): each keeps
+   its own. Returns how many ids were given. */
+const RUN_SEEN = typeof WeakMap === 'function' ? new WeakMap() : null;
+function runPids(r, seen) {
+  const P = r.pts, ok = v => typeof v === 'string' && /^[A-Za-z0-9_-]{1,24}$/.test(v), was = RUN_SEEN && RUN_SEEN.get(r); let ids, n = 0;
+  if (Array.isArray(r.pi) && r.pi.length === P.length) ids = r.pi.slice();
+  else if (was && Array.isArray(r.pi) && was.ids.length === r.pi.length && was.ids.every((v, j) => v === r.pi[j])) {
+    const used = new Set(); ids = P.map(p => { const j = was.pts.findIndex((q, k) => !used.has(k) && Math.abs(q[0] - p[0]) < 1e-6 && Math.abs(q[1] - p[1]) < 1e-6); if (j < 0) return null; used.add(j); return was.ids[j]; });
+  } else ids = P.map((p, j) => (Array.isArray(r.pi) ? r.pi[j] : null));
+  for (let j = 0; j < ids.length; j++) if (!ok(ids[j]) || seen.has(ids[j])) { let id; do id = uid(); while (seen.has(id)); ids[j] = id; n++; } else seen.add(ids[j]);
+  for (const v of ids) seen.add(v);
+  if (!Array.isArray(r.pi) || r.pi.length !== ids.length || r.pi.some((v, j) => v !== ids[j])) r.pi = ids;
+  if (RUN_SEEN) RUN_SEEN.set(r, { pts: P.map(p => [+p[0], +p[1]]), ids: ids.slice() });
+  return n;
+}
+/** The names of a plan kept by a point's place before beta 7.57 ('loop1', 'loopb1~c2', 'lenug3', 'lenug3_1', 'riser0', 'ugd0', 'padx0'), moved once to the
+    keys of today (the points must have their ids: ptIds). One whose point, pole or pad is not there any more is left as it is (it did nothing). Returns how many moved. */
+function labMigrate(S) {
+  if (!S || typeof S !== 'object') return 0; const L = S.lab && typeof S.lab === 'object' ? S.lab : {};      /* ((beta 7.57, CEF names) a gate's, a run's, a porthole's: with no cable too) */
+  const C = S.route ? cables(S) : [], byCk = sfx => C[Math.max(-1, C.findIndex((q, k) => cableKey(S, k) === (sfx || '')))]; let n = 0, rg = null;
+  const mv = (k, to) => { if (!to || to === k) return; if (!(to in L)) L[to] = L[k]; delete L[k]; n++; };
+  const geo = () => rg || (rg = S.route ? routeGeom(S) : { verts: [], padx: [] });
+  for (const k of Object.keys(L)) {
+    let m = /^(loopb?)(\d+)(~.*)?$/.exec(k); if (m) { const c = byCk(m[3]), p = c && c.ae && c.ae.pts[+m[2]]; if (p && p.id) mv(k, m[1] + '.' + p.id + (m[3] || '')); continue; }
+    m = /^len(ae|ug)(\d+)(~.*?)?(_\d+)?$/.exec(k); if (m) { const c = byCk(m[3]), p = c && c[m[1]] && c[m[1]].pts[+m[2]]; if (p && p.id) mv(k, 'len' + m[1] + '.' + p.id + (m[3] || '') + (m[4] || '')); continue; }
+    m = /^(riser|ugd)(\d+)$/.exec(k); if (m) { const v = geo().verts.filter(q => q.kind === 'riser' && q.z1 - q.g > 1.5)[+m[2]]; if (v) mv(k, riserKey(v, +m[2], m[1])); continue; }
+    m = /^padx(\d+)$/.exec(k); if (m) { const x = geo().padx[+m[1]]; if (x) mv(k, padxKey(x, +m[1])); continue; }
+    m = /^gate([SNEW])(\d+)$/.exec(k); if (m) { const q = sideSpans(S, m[1]).gates[+m[2]]; if (q && q[2]) mv(k, gateKey(m[1], +m[2], q)); continue; }      /* ((beta 7.57, CEF names) the n-th gate of that side, as it was drawn) */
+    m = /^lenr(.+)_(\d+)$/.exec(k); if (m) { const r = (S.runs || []).find(q => q.id === m[1]); if (r && r.pts[+m[2] + 1]) mv(k, lenrKey(r, +m[2])); continue; }
+    m = /^port(.+)_(\d+)$/.exec(k); if (m) { const e = (S.els || []).find(q => q.id === m[1] && q.t === 'cabin'); if (!e) continue; const P = e.inside && Array.isArray(e.inside.els) ? e.inside.els.filter(q => q.t === 'port') : null, q = cabinPorts(e)[+m[2]]; if (q) mv(k, portKey(e, q, +m[2], P && P.length ? P : null)); }
+  }
+  for (const e of S.els || []) if (e && e.t === 'cabin' && e.inside && typeof e.inside === 'object' && e.inside.lab) n += labMigrate(e.inside);      /* ((beta 7.57, CEF names) the inside of a cabin: its door, its runs) */
+  return n;
+}
+function lenKeys(legs) { const n = {}, j = {}, out = new Map(); const kk = legKey; for (const l of legs) if (l.f) n[kk(l)] = (n[kk(l)] || 0) + 1; for (const l of legs) if (l.f) { const k = kk(l); j[k] = (j[k] || 0) + 1; out.set(l, 'len' + k + (n[k] > 1 ? '_' + (j[k] - 1) : '')); } return out; }
 function besideSeg(p, q, out, gap, steps, ts) {
   const dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy) || 1, a = readable(Math.atan2(dy, dx) / D2R), nx = -dy / l, ny = dx / l, sides = out ? [nx * out[0] + ny * out[1] >= 0 ? 1 : -1] : [1, -1];
   const f = (w, h) => { const o = []; for (let j = 0; j < (steps || 3); j++) for (const t of ts || [0.5, 0.3, 0.7]) for (const s of sides) { const d = gap + h / 2 + j * h * 0.9; o.push({ p: [p[0] + dx * t + nx * s * d, p[1] + dy * t + ny * s * d], a }); } return o; };
@@ -1868,7 +2023,7 @@ function buildTop(S, o) {
     for (const q of I.els || []) if (q.t !== 'port' && q.t !== 'ac' && q.t !== 'rack' && q.t !== 'odf' && !rackHost(I, q)) G.pl(elPoly(q).map(F), 'gh', 1);      /* the porthole and the aircon units are drawn on the cabin itself */
     for (const r of I.runs || []) if (r.pts && r.pts.length > 1 && r.kind !== 'part' && r.kind !== 'ladder') { const hw = Math.max(0.05, num(r.w, (RUNS[r.kind] || RUNS.ladder).w)) / 2; if (r.kind === 'ladder') { const ST = ladPath(r); for (const sg of [-1, 1]) G.pl(ST.map(q => F([q.p[0] + q.n[0] * q.k * hw * sg, q.p[1] + q.n[1] * q.k * hw * sg])), 'gh'); } else for (const sg of [-1, 1]) G.pl(offsetPath(r.pts, hw * sg).map(F), 'gh'); }
   }
-  const lab = !!o.labels, LB = new Labeler(G), jobs = [], h = th * 0.9, gap = 0.3 * th, tl = s => s === 'P' ? 'tp' : 'tx'; if (labKs(S)) LB.kf = key => labK(S, key); if (labHls(S)) LB.hf = key => labHl(S, key);      /* (fix 47) (beta 7.41, item 113: its highlight) */
+  const lab = !!o.labels, LB = new Labeler(G), jobs = [], h = th * 0.9, gap = 0.3 * th, tl = s => s === 'P' ? 'tp' : 'tx'; if (labKs(S)) LB.kf = key => labK(S, key); if (labHls(S)) LB.hf = key => labHl(S, key); if (labFmts(S)) LB.ff = key => labFmt(S, key);      /* (fix 47) (beta 7.41, item 113: its highlight) (stage 37, item 138: its format) */
   const R = [[0, 0], [L, 0], [L, W], [0, W]], ring = (c, r, n) => { const q = []; for (let i = 0; i < n; i++) q.push([c[0] + r * Math.cos(i * 2 * Math.PI / n), c[1] + r * Math.sin(i * 2 * Math.PI / n)]); return q; };
   const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], angOf = (a, b) => readable(Math.atan2(b[1] - a[1], b[0] - a[0]) / D2R);
   let swing = { S: 0, N: 0, E: 0, W: 0 };
@@ -1881,7 +2036,7 @@ function buildTop(S, o) {
       const { g, spans, gates } = sideSpans(S, sd), pt = (q, off) => [g.a[0] + g.u[0] * q + g.n[0] * (off || 0), g.a[1] + g.u[1] * q + g.n[1] * (off || 0)];
       for (const [s0, s1] of spans) { G.pl([pt(s0), pt(s1)], 'bl'); G.pl([pt(s0 < 1e-6 ? -t : s0, t), pt(s1 > g.len - 1e-6 ? g.len + t : s1, t)], 'bl'); if (s0 > 1e-6) G.pl([pt(s0), pt(s0, t)], 'bl'); if (s1 < g.len - 1e-6) G.pl([pt(s1), pt(s1, t)], 'bl'); }
       gates.forEach(([g0, g1], gi) => {
-        const w = g1 - g0, key = 'gate' + sd + gi, c = pt(g0), au = Math.atan2(g.u[1], g.u[0]) / D2R, an = Math.atan2(-g.n[1], -g.n[0]) / D2R, dd = ((an - au) % 360 + 360) % 360, tip = [c[0] - g.n[0] * w, c[1] - g.n[1] * w];
+        const w = g1 - g0, key = gateKey(sd, gi, gates[gi]), c = pt(g0), au = Math.atan2(g.u[1], g.u[0]) / D2R, an = Math.atan2(-g.n[1], -g.n[0]) / D2R, dd = ((an - au) % 360 + 360) % 360, tip = [c[0] - g.n[0] * w, c[1] - g.n[1] * w];
         if (dd <= 180) G.ar(c, w, au, au + dd, 'dt'); else G.ar(c, w, an, an + 360 - dd, 'dt'); G.pl([c, tip], 'bl');
         LB.block([pt(g0), pt(g1), pt(g1, -w), pt(g0, -w)]);
         jobs.push({ o: 6, key, opt: 1, lines: [labText(S, key, 'DOOR')], lay: 'tx', ap: pt((g0 + g1) / 2), a: angOf(pt(g0), pt(g1)), cands: besideSeg(pt(g0, t), pt(g1, t), g.n, gap, 2), st: 'E' });
@@ -1896,7 +2051,7 @@ function buildTop(S, o) {
       for (const t of ps) { if (si.fence === 'chb') G.pl(sqr(pt(t), 0.14, 0), 'bl', 1); else G.ci(pt(t), 0.09, 'bl'); }
     }
     gates.forEach(([g0, g1], gi) => {
-      const w = g1 - g0, two = w > 1.6, r = two ? w / 2 : w, key = 'gate' + sd + gi; swing[sd] = Math.max(swing[sd], r);
+      const w = g1 - g0, two = w > 1.6, r = two ? w / 2 : w, key = gateKey(sd, gi, gates[gi]); swing[sd] = Math.max(swing[sd], r);
       const hinge = (t, dir) => { const c = pt(t), au = Math.atan2(g.u[1] * dir, g.u[0] * dir) / D2R, an = Math.atan2(g.n[1], g.n[0]) / D2R, d = ((an - au) % 360 + 360) % 360; if (d <= 180) G.ar(c, r, au, au + d, 'bl'); else G.ar(c, r, an, an + 360 - d, 'bl'); G.pl([c, [c[0] + g.n[0] * r, c[1] + g.n[1] * r]], 'bl'); };
       hinge(g0, 1); if (two) hinge(g1, -1);
       LB.block([pt(g0), pt(g1), pt(g1, r), pt(g0, r)]);
@@ -1925,7 +2080,7 @@ function buildTop(S, o) {
     else if (host) { LB.block(P, 0, key); fp = elPoly(host); }
     else LB.block(P, 1, key);
     if (['pad', 'cabin', 'odc', 'gen', 'tank', 'box', 'cow', 'rack'].indexOf(el.t) >= 0) ins = inCands(el);
-    if (el.t === 'cabin' && nameOn(S, 'port')) cabinPorts(el).forEach((q, i) => { const k2 = 'port' + el.id + '_' + i, hz = q.face === 'F' || q.face === 'B', pp = rectAt(q.at, hz ? 0.5 : 0.22, hz ? 0.22 : 0.5, el.rot); jobs.push({ o: 5, key: k2, opt: 1, lines: [labText(S, k2, 'PORTHOLE')], lay: tl(q.st), ap: q.at, a: 0, cands: topCands(pp, 0, gap), st: q.st }); });
+    if (el.t === 'cabin' && nameOn(S, 'port')) cabinPorts(el).forEach((q, i, PS) => { const k2 = portKey(el, q, i, PS.some(x => x.id) ? PS : null), hz = q.face === 'F' || q.face === 'B', pp = rectAt(q.at, hz ? 0.5 : 0.22, hz ? 0.22 : 0.5, el.rot); jobs.push({ o: 5, key: k2, opt: 1, lines: [labText(S, k2, 'PORTHOLE')], lay: tl(q.st), ap: q.at, a: 0, cands: topCands(pp, 0, gap), st: q.st }); });
     const s = elLabel(S, el), grp = nameGrp(el), tt = titleTower(S) === el;
     if (tt) { const b = polyBox(fp), cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2; jobs.push({ o: 0, key: 'tid', bold: 1, hk: 1, lines: titleLines(S), lay: 'tx', ap: [cx, b[3]], a: 0, cands: (w, hh) => { const o = []; for (let j = 0; j < 4; j++) { const d = gap + j * hh * 0.6; o.push({ p: [cx, b[3] + d + hh / 2], a: 0 }, { p: [b[2] + d + w / 2, b[3] - hh / 2], a: 0 }, { p: [b[0] - d - w / 2, b[3] - hh / 2], a: 0 }, { p: [b[2] + d + w / 2, cy], a: 0 }, { p: [b[0] - d - w / 2, cy], a: 0 }, { p: [cx, b[1] - d - hh / 2], a: 0 }); } return o; }, st: 'E' }); }      /* the site name and ID: above the tower first, then beside it */
     if (pedOf(el)) { const r = rg.risers.find(q => q.pole === el), P = pedAt(el, r ? r.s || r.u : pipeSide(S, el)), pk = 'ped' + el.id, ps = pedOf(el); LB.block(P.poly, 1, pk); jobs.push({ o: 4, key: pk, lines: [labText(S, pk, pedName(ps))], lay: tl(ps), ap: P.c, a: 0, cands: topCands(P.poly, 0, gap), st: ps }); }      /* (fix 47) */
@@ -1965,7 +2120,7 @@ function buildTop(S, o) {
       if (r.kind === 'trench' && !flatOn(S)) { const pits = S.els.filter(e => e.t === 'hh' || e.t === 'sbox').map(elPoly); sandDots([a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny], q => { if (!pits.some(k => inPoly(q, k))) G.ci(q, SAND_R, 'dt'); }); }
     }
     if (lab && dimRun(r) && nameOn(S, 'dim')) for (let i = 0; i + 1 < P.length; i++) { const u = P[i], v = P[i + 1], len = Math.hypot(v[0] - u[0], v[1] - u[1]), t = f1(len) + 'm'; if (len < 0.3 || lenDup(S, rg, r, u, v, t)) continue;
-      jobs.push({ o: 5, key: 'lenr' + r.id + '_' + i, opt: len < 1 ? 1 : 0, lines: [t], lay: 'ln', ap: mid(u, v), a: angOf(u, v), cands: besideSeg(u, v, null, wd / 2 + gap * 0.6, 2), st: 'P' }); }
+      jobs.push({ o: 5, key: lenrKey(r, i), opt: len < 1 ? 1 : 0, lines: [t], lay: 'ln', ap: mid(u, v), a: angOf(u, v), cands: besideSeg(u, v, null, wd / 2 + gap * 0.6, 2), st: 'P' }); }
     const a = P[bi], b = P[bi + 1], s = runName(S, r);
     if (s && (r.kind !== 'ladder' || nameOn(S, 'ladder'))) jobs.push({ o: 3, key: r.id, lines: s.length > 26 ? wrap(s, 24) : [s], lay: tl(r.st), ap: mid(a, b), a: angOf(a, b), cands: besideSeg(a, b, null, wd / 2 + gap, 4), st: r.st });
   }
@@ -1974,12 +2129,12 @@ function buildTop(S, o) {
   const grp = {}, long = {};
   for (const l of rg.legs) {
     G.grp = gk((l.f === 'ae' ? 'FOC_AE' : 'FOC_UG') + (l.cn ? '_' + (l.cn + 1) : '')); G.pl([l.a, l.b], l.inside || l.cab ? 'fh' : LEG[l.type].lay);      /* (2.45.1 / beta 6.9: inside a cabin, as what else is inside it) */ G.grp = null; LB.block(thick(l.a, l.b, 0.6 * th));
-    const k = l.f + l.i + (l.ck || ''), q = grp[k] || (grp[k] = { len: 0, best: l }); q.len += r1w(l.len);      /* beta 6.6 */ if (l.plan > q.best.plan) q.best = l;
+    const k = legKey(l), q = grp[k] || (grp[k] = { len: 0, best: l }); q.len += r1w(l.len);      /* beta 6.6 */ if (l.plan > q.best.plan) q.best = l;
     const lk = l.f + (l.ck || ''); if (!long[lk] || l.plan > long[lk].plan) long[lk] = l;
   }
-  if (lab && nameOn(S, 'dim')) { const LK = lenKeys(rg.legs); for (const l of rg.legs) { if (!l.f || l.f === 'ae' || l.inside || l.plan < 0.3) continue;      /* beta 4.1: the length of each straight piece of a cable (beta 4.2: not on the aerial cable) */
+  if (lab && nameOn(S, 'dim')) { const LK = lenKeys(rg.legs), seen = []; for (const l of rg.legs) { if (!l.f || l.f === 'ae' || l.inside || l.plan < 0.3 || !lenOnce(seen, l.a, l.b, f1(l.len) + 'm')) continue;      /* beta 4.1: the length of each straight piece of a cable (beta 4.2: not on the aerial cable) */
     jobs.push({ o: 5, key: LK.get(l), opt: l.len >= 1 && l.plan >= 1 ? 0 : 1, lines: [f1(l.len) + 'm'], lay: 'ln', ap: mid(l.a, l.b), a: angOf(l.a, l.b), cands: besideSeg(l.a, l.b, null, gap, 2), st: 'P' }); } }
-  else if (lab) for (const k in grp) { const q = grp[k], s = f1(q.len) + 'm', l = q.best; if (l.f !== 'ae' && l.plan > textW(s, h) * 0.9) jobs.push({ o: 5, key: 'len' + k, opt: 1, lines: [s], lay: 'ln', ap: mid(l.a, l.b), a: angOf(l.a, l.b), cands: besideSeg(l.a, l.b, null, gap, 2), st: 'P' }); }
+  else if (lab) { const seen = []; for (const k in grp) { const q = grp[k], s = f1(q.len) + 'm', l = q.best; if (l.f !== 'ae' && l.plan > textW(s, h) * 0.9 && lenOnce(seen, l.a, l.b, s)) jobs.push({ o: 5, key: 'len' + k, opt: 1, lines: [s], lay: 'ln', ap: mid(l.a, l.b), a: angOf(l.a, l.b), cands: besideSeg(l.a, l.b, null, gap, 2), st: 'P' }); } }
   for (const f of ['ae', 'ug']) for (const lk in long) { const l = long[lk]; if (l.f !== f) continue;      /* (14 Nov) the name of each fiber of each cable */
     jobs.push({ o: 6, key: lk, lines: [labText(S, lk, o.short ? 'FOC ' + f.toUpperCase() + (rg.parts.filter(p => p.sum.total > 0.05).length > 1 ? ' ' + ((l.cn || 0) + 1) : '') : focName(S, rg, f, l.cn))], lay: 'tp', ap: [l.a[0] + (l.b[0] - l.a[0]) * 0.35, l.a[1] + (l.b[1] - l.a[1]) * 0.35], a: angOf(l.a, l.b), cands: besideSeg(l.a, l.b, null, gap, 3, [0.35, 0.65, 0.5]), st: 'P' }); }
   for (const l0 of rg.legs.filter(l => l.f === 'ae' && l.i === 0)) {                                             /* an AE cable carries on outside: an arrow at its first point, and the note that says where to */
@@ -1992,11 +2147,11 @@ function buildTop(S, o) {
     jobs.push({ o: 4, key, lines: [labText(S, key, x.st === 'P' ? 'PROPOSED RISER PIPE' : 'EXIT CONDUIT')], lay: tl(x.st), ap: x.at, a: 0, cands: topCands(fp, 0, gap), st: x.st });
   });
   rg.padx.forEach((x, i) => {      /* (14 Nov 17:00) the exit pipe built into a base pad: the pipe the cable comes up in, and the spare with its blank duct plug */
-    const lay = x.st === 'P' ? 'pp' : 'ex', key = 'padx' + i, r = STD.hdpe / 2 + 0.012, sp = [x.at[0] + x.u[0] * STD.hdpe, x.at[1] + x.u[1] * STD.hdpe], fp = sqr(x.at, 0.2, 0);
+    const lay = x.st === 'P' ? 'pp' : 'ex', key = padxKey(x, i), r = STD.hdpe / 2 + 0.012, sp = [x.at[0] + x.u[0] * STD.hdpe, x.at[1] + x.u[1] * STD.hdpe], fp = sqr(x.at, 0.2, 0);
     G.ci(x.at, r, lay); if (x.n > 1) { G.ci(sp, r, lay); G.pl([[sp[0] - r * 0.7, sp[1]], [sp[0] + r * 0.7, sp[1]]], lay); }
     LB.block(fp, 1, key); jobs.push({ o: 4, key, lines: [labText(S, key, padxName(x))], lay: tl(x.st), ap: x.at, a: 0, cands: topCands(fp, 0, gap), st: x.st });
   });
-  for (const j of rg.joins) if (j.auto) { const fp = sqr(j.c, 0.3, 0), ck = 'clo' + (j.ck || ''); G.ci(j.c, STD.cloR * 1.12, 'pp'); G.ci(j.c, STD.cloR * 0.5, 'pp'); LB.block(fp, 1, ck); jobs.push({ o: 4, key: ck, lines: [labText(S, ck, 'PROPOSED CLOSURE')], lay: 'tp', ap: j.c, a: 0, cands: topCands(fp, 0, gap), st: 'P' }); }
+  for (const j of rg.joins) if (j.auto) { const fp = sqr(j.c, 0.3, 0), ck = 'clo' + (j.ck || ''); G.ci(j.c, STD.cloR * 1.12, 'pp'); G.ci(j.c, STD.cloR * 0.5, 'pp'); LB.block(fp, 1, ck); jobs.push({ o: 4, key: ck, lines: [labText(S, ck, autoCloName(S, j))], lay: 'tp', ap: j.c, a: 0, cands: topCands(fp, 0, gap), st: 'P' }); }
   G.grp = gk('FOC_UG');
   for (const v of rg.verts) if (v.kind !== 'exit' && !v.hop && !v.inside) G.ci(v.at, S.room ? 0.05 : v.kind === 'riser' ? GIR : 0.2, 'pp');
   if (!S.room) for (const id in rg.ports) { const g = rg.ports[id].p, r = 0.055, k = r * 0.7; G.ci([g[0], g[1]], r, 'pp'); G.pl([[g[0] - k, g[1] - k], [g[0] + k, g[1] + k]], 'pp'); G.pl([[g[0] - k, g[1] + k], [g[0] + k, g[1] - k]], 'pp'); }      /* (19:25) where the cable goes into the cabinet */
@@ -2005,9 +2160,9 @@ function buildTop(S, o) {
   if (o.dims) {
     const dS = swing.S + 2.2 * th, dW = swing.W + 2.2 * th, tk = 0.4 * th;
     G.pl([[0, -dS], [L, -dS]], 'dm'); G.pl([[0, -0.4 * th], [0, -dS - tk]], 'dm'); G.pl([[L, -0.4 * th], [L, -dS - tk]], 'dm');
-    G.pl([[-tk, -dS - tk], [tk, -dS + tk]], 'dm'); G.pl([[L - tk, -dS - tk], [L + tk, -dS + tk]], 'dm'); G.tx([L / 2, -dS + 0.45 * th], f1(L) + ' m', th, 'dm', 'c');
+    G.pl([[-tk, -dS - tk], [tk, -dS + tk]], 'dm'); G.pl([[L - tk, -dS - tk], [L + tk, -dS + tk]], 'dm'); rk('dim:L', () => G.tx([L / 2, -dS + 0.45 * th], f1(L) + ' m', th, 'dm', 'c'));      /* ((beta 7.57, E5) the site's length: its role) */
     G.pl([[-dW, 0], [-dW, W]], 'dm'); G.pl([[-0.4 * th, 0], [-dW - tk, 0]], 'dm'); G.pl([[-0.4 * th, W], [-dW - tk, W]], 'dm');
-    G.pl([[-dW - tk, -tk], [-dW + tk, tk]], 'dm'); G.pl([[-dW - tk, W - tk], [-dW + tk, W + tk]], 'dm'); G.tx([-dW - 0.45 * th, W / 2], f1(W) + ' m', th, 'dm', 'c', 90);
+    G.pl([[-dW - tk, -tk], [-dW + tk, tk]], 'dm'); G.pl([[-dW - tk, W - tk], [-dW + tk, W + tk]], 'dm'); rk('dim:W', () => G.tx([-dW - 0.45 * th, W / 2], f1(W) + ' m', th, 'dm', 'c', 90));
     LB.block(thick([-tk, -dS + 0.6 * th], [L + tk, -dS + 0.6 * th], 2.4 * th)); LB.block(thick([-dW - 0.6 * th, -tk], [-dW - 0.6 * th, W + tk], 2.4 * th));
     LB.block(thick([0, 0], [0, -dS - tk], 0.2)); LB.block(thick([L, 0], [L, -dS - tk], 0.2)); LB.block(thick([0, 0], [-dW - tk, 0], 0.2)); LB.block(thick([0, W], [-dW - tk, W], 0.2));
   }
@@ -2048,7 +2203,7 @@ function buildTop(S, o) {
     for (const jb of late) { if (jb.arrow || (jb.lines.length === 1 && jb.lines[0].length > LONGNAME)) { late2.push(jb); continue; } let bx = null; if (jb.cands && o.tiny) for (const hh of HS) { bx = LB.placeLoose(jb.lines, hh, jb.lay, jb.cands, !!jb.bold, jb.key, jb.ap, fibT); if (bx) break; } if (bx) wipe.push(bx); else late2.push(jb); }
     if (wipe.length) { const keepL = { ug: 1, ae: 1, fh: 1, tx: 1, tp: 1 }, ex = [], rest = []; for (const q of G.p) { if (q.k === 'pl' && !keepL[q.lay] && wipe.some(w => { const b = polyBox(w), c = polyBox(q.pts); return !(c[2] < b[0] || c[0] > b[2] || c[3] < b[1] || c[1] > b[3]); })) { for (let i = 0; i + 1 < q.pts.length; i++) ex.push({ k: 'pl', pts: [q.pts[i], q.pts[i + 1]], lay: q.lay, close: false, g: q.g }); if (q.close && q.pts.length > 2) ex.push({ k: 'pl', pts: [q.pts[q.pts.length - 1], q.pts[0]], lay: q.lay, close: false, g: q.g }); } else rest.push(q); } G.p = rest.concat(clipOut(ex, wipe)); }
     const left = LB.callouts((L2 => LB.strict ? cutCalls(L2, o.cut) : L2)(late2.map(jb => ({ key: jb.key, p: jb.ap, alt: jb.arrow && jb.cands && jb.cands.seg ? [0.5, 0.25, 0.75].map(t => [jb.cands.seg[0][0] + (jb.cands.seg[1][0] - jb.cands.seg[0][0]) * t, jb.cands.seg[0][1] + (jb.cands.seg[1][1] - jb.cands.seg[0][1]) * t]) : jb.fp && jb.fp.length > 2 ? jb.fp.map((q, i) => { const n = jb.fp[(i + 1) % jb.fp.length]; return [jb.ap[0] + ((q[0] + n[0]) / 2 - jb.ap[0]) * 0.72, jb.ap[1] + ((q[1] + n[1]) / 2 - jb.ap[1]) * 0.72]; }).concat(jb.fp.slice(0, 1).map(q => [jb.ap[0] + (q[0] - jb.ap[0]) * 0.7, jb.ap[1] + (q[1] - jb.ap[1]) * 0.7])) : null, s: jb.lines.join(' '), lines: jb.lines.length === 1 && jb.lines[0].length > LONGNAME ? null : jb.lines, st: jb.st, lay: jb.lay, w: jb.lines.join(' ').length > LONGNAME ? 30 : 16 }))), h, { ctr, max: o.tiny ? 4 : 0, hs: HS, lastX: !!o.tiny, quick: !!o.quick });
-    for (const a of left) F.push({ p: a.p, s: a.s, st: a.st });      /* (beta 4.2, 19:25: on a screen too every name shows: what found no place goes to the edge of the drawing) */      /* (beta 4.2: notes at the edge on a sheet only; on a screen the name waits until the user zooms in) */
+    for (const a of left) F.push({ key: a.key, p: a.p, s: a.s, st: a.st });      /* (beta 4.2, 19:25: on a screen too every name shows: what found no place goes to the edge of the drawing) */      /* (beta 4.2: notes at the edge on a sheet only; on a screen the name waits until the user zooms in) */
     skipped += lostLen;
     far = F.length; if (far) { const lost = LB.strict ? far : addCallouts(G, F, primBox(G.p), th, LB); far -= lost; skipped += lost; }      /* (beta 7.40, past Fill: the notes at the edge would stand outside the part on the sheet: left out) */
   }
@@ -2057,7 +2212,7 @@ function buildTop(S, o) {
 function northArrow(G, base, n, th) {
   const at = G.p.length, len = 3.2 * th, d = Math.hypot(n[0], n[1]) || 1, ux = n[0] / d, uy = n[1] / d, tip = [base[0] + ux * len, base[1] + uy * len], s = 0.9 * th;
   G.pl([base, tip], 'tx'); G.fl([tip, [tip[0] - ux * s - uy * s * 0.38, tip[1] - uy * s + ux * s * 0.38], [tip[0] - ux * s + uy * s * 0.38, tip[1] - uy * s - ux * s * 0.38]], 'tx');
-  G.tx([tip[0] + ux * 0.9 * th, tip[1] + uy * 0.9 * th - 0.45 * th], 'N', th, 'tx', 'c', 0, 1);
+  rk('north', () => G.tx([tip[0] + ux * 0.9 * th, tip[1] + uy * 0.9 * th - 0.45 * th], 'N', th, 'tx', 'c', 0, 1));      /* ((beta 7.57, CEF sheet texts) the N of the north arrow: on a template with a north arrow of its own the arrow is the template's block, and an edit of the N has no place there: the export's note says so) */
   if (typeof TPL !== 'undefined' && TPL && TPL.sym && TPL.sym['CEF NORTH ARROW']) tplNorth(G, at, base, n, th);      /* (beta 7.15, CEF template kit) the template's own north arrow in its place */
 }
 

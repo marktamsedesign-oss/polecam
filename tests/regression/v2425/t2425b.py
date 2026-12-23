@@ -53,7 +53,9 @@ async def main():
             await pg.evaluate("window.POLECAM_SITE = 'https://example.test/g/'")
             await pg.click('#settingsBtn'); await W(pg, 400)
             share = '#teamShare' if await pg.is_visible('#teamShare') else '#inviteAdminStaff'
-            await pg.click(share); await W(pg, 600)
+            if share == '#inviteAdminStaff': await common.admin_btn(pg, share)  # (beta 7.59) Invite admin staff: in Admin settings › People and invites
+            else: await pg.click(share)
+            await W(pg, 600)
             if await pg.is_visible('#pickMBox'): await pg.locator('#pickMList label.any input').check() if await pg.locator('#pickMList label.any').count() else None; await pg.click('#pickMYes')
             await pg.wait_for_selector('#qrShow:not([hidden])', timeout=10000); v1 = await pg.evaluate("__polecam.lastQrLink || __polecam.lastQr"); await close_sheets(pg)
             v1 = v1.split('&')[0]  # the list only (a plain join link)
@@ -83,7 +85,7 @@ async def main():
             check('2. after the update A saves version 2: the list carries the marker; A keeps the key', a2['ver'] == 2 and a2['apart'] and a2['kept'], a2)
             # E and F take version 2 from its link
             for x in (pgE, pgF):
-                await close_sheets(x); await x.click('#settingsBtn'); await W(x, 400); await x.click('#teamUpdate'); await W(x, 500)
+                await close_sheets(x); await x.click('#settingsBtn'); await W(x, 400); await x.click('#coMore'); await x.click('#teamUpdate'); await W(x, 500)  # (beta 7.59) Update list: under Your company › More
                 await paste_join(x, v2, btn='#askBox button:has-text("Paste link")')
             e2 = await pgE.evaluate(KE); f2 = await pgF.evaluate(KE)
             await close_sheets(pgE); await pgE.click('#settingsBtn'); await W(pgE, 400); await pgE.click('#goAdmin'); await W(pgE, 600)

@@ -21,6 +21,8 @@
      line moves them all in one Undo; a name tapped is picked (Hide, Highlight, Delete asks first). 113: a name highlighted (the Drawing's palette): on the
      isometric, the top view and the sheets, saved, Undo. 114: the Sheets zoomed and panned; a name dragged on a sheet moves it on the isometric too; the title
      retyped, larger, highlighted, deleted (asks), Undo, Put it back. A computer and a phone.
+   - (stage 36) 133: the Table tab has the CEF table's rows and no length breakdown under it (CABLE n UG FOC = … RUN + … UP AND DOWN). 134: a UG leg
+     through a tank is said in the Route tab, the button of what to check and Check and export, and on none of the Sheets. A phone and a computer.
    The plans are made by the engine in Node (vendor/cef 30_core.js); every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -361,7 +363,7 @@ for (const [dev, vp] of [['phone', { width: 412, height: 915, touch: true }], ['
     await shot(page, `114-${dev}-sheet-name-moved`);
     /* a text of the sheet: the drawing title in the generic title block (ISOMETRIC DETAIL: the view's title has the same words, another id) */
     const T = await fr.evaluate(() => { const i = SHN.findIndex((s) => s.name === 'ISOMETRIC'), p = SHN[i].prims.find((q) => q.k === 'tx' && q.s === 'ISOMETRIC DETAIL' && q.tid), Q = txPoly(p, 0), c = [0, 1].map((k) => Q.reduce((s, q) => s + q[k], 0) / 4), y = -c[1] + i * (SH.H + SPGAP); VB.sheets = { x: c[0] - 40, y: y - 30, w: 80, h: 60 }; applyVB('sheets'); return { id: p.tid, x: c[0], y, n: SHN[i].prims.filter((q) => q.k === 'tx' && q.s === 'ISOMETRIC DETAIL').length }; });      /* (n: the title and the title block's) */
-    assert.equal(T.id, 'ISOMETRIC|ISOMETRIC DETAIL|1');
+    assert.equal(T.id, '@ISOMETRIC|f:SHEET_TITLE|ISOMETRIC DETAIL');      /* ((beta 7.57, CEF sheet texts) by what it is: the title block's sheet title) */
     await G41.tap(page, vp, await P(T.x, T.y)); await page.waitForTimeout(400);
     assert.deepEqual(await fr.evaluate(() => [sel.k, sel.id]), ['stx', T.id], 'the title picked');
     await fr.fill('#panel input[data-k="stx.t"]', 'SAMPLE ISO TITLE'); await page.waitForTimeout(600);
@@ -377,6 +379,99 @@ for (const [dev, vp] of [['phone', { width: 412, height: 915, touch: true }], ['
     await fr.evaluate(() => undo()); await page.waitForTimeout(800); await fr.evaluate((id) => { sel = { k: 'stx', id }; refresh(true); }, T.id); await page.waitForTimeout(800);
     await fr.click('#panel [data-a="stx-reset"]'); await page.waitForTimeout(800);
     assert.deepEqual(await fr.evaluate(() => [ROOT.site.stx || null, SHN.find((s) => s.name === 'ISOMETRIC').prims.filter((q) => q.k === 'tx' && q.s === 'ISOMETRIC DETAIL').length]), [null, T.n], 'Put it back: as the app writes it');
+    assert.deepEqual(errors, []); await ctx.close();
+  });
+}
+
+/* (stage 35, item 118) the owner: "some labels has duplicates and these duplicates cannot be selected.. check and rectify". The made-up sample with two more
+   cables along the same way: each cable's closure, loop, riser pipe and U-guard has the same words as the first's, and the isometric puts several of those at
+   its edge. Every text the isometric and the top view draw (but the overall dimensions and the north arrow) is a name; every name on the screen is picked by
+   a tap (or a click; a first tap may pick its item); one at the edge: hidden by its eye, Undo; highlighted; dragged, it stays where it was put. The sheets: each
+   name of the isometric and the top view sheet picked there. */
+const THREE = NAMED.replace('return S;', 'const c = (o) => JSON.parse(JSON.stringify(o)); S.more = [2, 3].map((i) => { const a = c(S.route.ae); a.pts = a.pts.map((p, k) => (k ? p : { x: p.x, y: p.y + (i - 1) * 2.5, loop: p.loop })); return { id: \'c\' + i, ae: a, ug: c(S.route.ug), note: \'\' }; }); return S;');
+for (const [dev, vp] of [['phone', { width: 390, height: 844, touch: true }], ['computer', { width: 1366, height: 768 }]]) {
+  test(`(stage 35, item 118) ${dev}: every name the isometric, the top view and the sheets draw is drawn once and can be picked; a name at the edge of the isometric hidden, highlighted and moved as any other; no error`, async () => {
+    const { ctx, page, fr, errors } = await open(plan(THREE), vp), f = await (await page.$('#f')).boundingBox();
+    /* where a name is on the page (its middle; null: under a panel), fresh each time: the drawing is made again after a tap */
+    const where = (n, key) => fr.evaluate(([n, key]) => { const L = n === 'iso' ? isoLabs : n === 'top' ? topLabs : null, sh = n === 'sheets' ? SHN.map((s, i) => [s, i]).filter(([s]) => s.labs) : null;
+      let b = L ? L.find((x) => x.key === key) : null, dy = 0; if (sh) for (const [s, i] of sh) { const q = s.labs.find((x) => x.key === key.split('|')[1] && s.name === key.split('|')[0]); if (q) { b = q; dy = i * (SH.H + SPGAP); } }
+      if (!b) return null; const c = polyBox(b.poly), d = new DOMPoint((c[0] + c[2]) / 2, -(c[1] + c[3]) / 2 + dy).matrixTransform(SVG[n].getScreenCTM()), el = document.elementFromPoint(d.x, d.y);
+      return el && SVG[n].contains(el) ? [d.x, d.y] : null; }, [n, key]);
+    const picked = () => fr.evaluate(() => (sel && sel.k === 'lab' ? sel.key : sel ? sel.k : null));
+    const tapName = async (n, key) => { for (let k = 0; k < 3; k++) { const q = await where(n, key); if (!q) return k ? 0 : -1; await G41.tap(page, vp, [f.x + q[0], f.y + q[1]]); await page.waitForTimeout(200); const s = await picked(); if (s === key.split('|').pop()) return k + 1; } return 0; };
+    for (const n of ['iso', 'top']) {
+      await fr.evaluate((n) => { setView(n); sel = null; CMDSEL = []; refresh(true); }, n); await page.waitForTimeout(700);
+      /* every text drawn (its middle) is inside a name; no name twice; no text twice at one place */
+      const T = await fr.evaluate((n) => { const svg = SVG[n], L = n === 'iso' ? isoLabs : topLabs, M = svg.getScreenCTM().inverse(), out = [];
+        for (const t of svg.querySelectorAll('text')) { if (t.closest('#ov, #ovI, #ovS') || /\bT-dm\b|\bT-ph\b/.test(t.getAttribute('class') || '') || t.textContent === 'N') continue; const r = t.getBoundingClientRect(), c = new DOMPoint(r.x + r.width / 2, r.y + r.height / 2).matrixTransform(M);
+          out.push({ s: t.textContent, p: [c.x, -c.y], in: L.some((b) => inPoly([c.x, -c.y], b.poly)) }); }
+        return { out, keys: L.map((b) => b.key), edge: L.filter((b) => b.edge).map((b) => b.key) }; }, n);
+      assert.deepEqual(T.out.filter((t) => !t.in).map((t) => t.s), [], `${dev}, ${n}: every name drawn can be picked`);
+      assert.equal(new Set(T.keys).size, T.keys.length, `${dev}, ${n}: each name once`);
+      for (let i = 0; i < T.out.length; i++) for (let j = i + 1; j < T.out.length; j++) assert.ok(T.out[i].s !== T.out[j].s || Math.hypot(T.out[i].p[0] - T.out[j].p[0], T.out[i].p[1] - T.out[j].p[1]) > 0.02, `${dev}, ${n}: ${T.out[i].s} drawn twice at one place`);
+      if (n === 'iso') assert.ok(T.edge.length >= 3, `${dev}: names at the edge of the isometric (${T.edge.length})`);
+      const miss = [], tried = []; for (const key of T.keys) { const r = await tapName(n, key); if (r === -1) continue; tried.push(key); if (!r) miss.push(key + ' (' + (await picked()) + ')'); await fr.evaluate(() => { sel = null; CMDSEL = []; drawChrome(); }); }
+      assert.deepEqual(miss, [], `${dev}, ${n}: every name on the screen picked by a tap`); assert.ok(tried.length >= T.keys.length / 2, `${dev}, ${n}: most names on the screen (${tried.length} of ${T.keys.length})`);
+      if (n === 'iso') assert.ok(T.edge.some((k) => tried.includes(k)), `${dev}: a name at the edge tapped`);
+      await shot(page, `118-${dev}-${n}`);
+    }
+    /* a name at the edge of the isometric: its eye hides it, Undo; highlighted; dragged */
+    await fr.evaluate(() => { setView('iso'); sel = null; refresh(true); }); await page.waitForTimeout(600);
+    const key = await fr.evaluate(() => { const b = isoLabs.find((x) => x.edge && x.key !== 'tid'); return b && b.key; }); assert.ok(key, 'a name at the edge');
+    assert.ok(await tapName('iso', key) > 0, 'picked');
+    await fr.click('#tbopt [data-a="lab-eye"]'); await page.waitForTimeout(300);
+    assert.deepEqual(await fr.evaluate((k) => [S.lab[k] && S.lab[k].off, isoLabs.some((l) => l.key === k)], key), [1, false], 'its eye hides it');
+    await fr.evaluate(() => undo()); await page.waitForTimeout(400); assert.equal(await fr.evaluate((k) => isoLabs.some((l) => l.key === k), key), true, 'Undo brings it back');
+    await fr.evaluate((k) => { sel = { k: 'lab', key: k }; hlSet('#FFFF00'); refresh(true); }, key); await page.waitForTimeout(400);
+    assert.equal(await fr.evaluate(() => SVG.iso.querySelectorAll('.hlf').length), 1, 'highlighted: its fill on the isometric');
+    await fr.evaluate(() => { sel = null; refresh(true); }); await page.waitForTimeout(400);
+    const k2 = await fr.evaluate(() => { const b = isoLabs.find((x) => x.edge && x.key !== 'tid'); return b && b.key; }); assert.ok(await tapName('iso', k2) > 0, 'another one picked');
+    const a = await where('iso', k2), v0 = await fr.evaluate((k) => isoLabs.find((l) => l.key === k).c, k2);
+    await G41.drag(ctx, page, vp, [f.x + a[0], f.y + a[1]], [f.x + a[0] - 40, f.y + a[1] + 30]); await page.waitForTimeout(500);
+    const mv = await fr.evaluate((k) => { const l = isoLabs.find((q) => q.key === k); return { c: l.c, edge: !!l.edge, rec: S.lab[k] }; }, k2);
+    assert.ok(mv.rec && Object.keys(mv.rec).some((q) => /^i\d$/.test(q)) && !mv.edge && Math.hypot(mv.c[0] - v0[0], mv.c[1] - v0[1]) > 0.5, `dragged: kept where it was put (${JSON.stringify(mv)})`);
+    await fr.evaluate(() => undo()); await page.waitForTimeout(400);
+    /* the sheets: each name of the isometric and the top view sheet picked there */
+    await fr.evaluate(() => { setView('sheets'); sel = null; refresh(true); }); await page.waitForTimeout(900);
+    for (const i of [3, 4]) {
+      await fr.evaluate((i) => { VB.sheets = { x: -8, y: -SH.H - 8 + i * (SH.H + SPGAP), w: SH.W + 16, h: SH.H + 16 }; applyVB('sheets'); }, i); await page.waitForTimeout(400);
+      const K = await fr.evaluate((i) => { const s = SHN[i]; return s.labs.map((b) => s.name + '|' + b.key); }, i), miss = [], tried = [];
+      assert.equal(new Set(K).size, K.length, `${dev}, sheet ${i + 1}: each name once`);
+      for (const key of K) { const r = await tapName('sheets', key); if (r === -1) continue; tried.push(key); if (!r) miss.push(key + ' (' + (await picked()) + ')'); await fr.evaluate(() => { sel = null; drawChrome(); }); }
+      assert.deepEqual(miss, [], `${dev}, sheet ${i + 1}: every name picked there`); assert.ok(tried.length >= K.length / 2, `${dev}, sheet ${i + 1}: most of its names (${tried.length} of ${K.length})`);
+    }
+    await shot(page, `118-${dev}-sheets`);
+    assert.deepEqual(errors, []); await ctx.close();
+  });
+}
+/* (stage 36, item 133) the owner, on the lines under the editor's CEF table (CABLE n UG FOC = ... m RUN + ... m UP AND DOWN ...): "remove". The Table tab: the
+   CEF table's rows as the engine counts them, and no such line under it (the hint says how it counts; the AE cable counted in the As-Plan said there).
+   (item 134) "warnings must not be included to the print": a UG leg through a fuel tank is said on the screen (the Route tab, the button of what to check, Check
+   and export), and on none of the editor's Sheets. A phone and a computer. */
+for (const [dev, vp] of [['phone', { width: 390, height: 844, touch: true }], ['computer', { width: 1366, height: 768 }]]) {
+  test(`(stage 36, items 133 and 134) ${dev}: the Table tab, its rows and no length breakdown under it; a UG leg through a tank: said on the screen, on no sheet`, async () => {
+    const { ctx, page, fr, errors } = await open(plan(NAMED.replace('return S;', "S.els.push(newEl('tank', 2.0, 9.1)); return S;")), vp);
+    const tabTo = async (t) => { await fr.evaluate((t) => { openTab = t; tab = tabSync = t; sel = null; refresh(true); }, t); await page.waitForTimeout(400); };
+    await tabTo('table');
+    const T = await fr.evaluate(() => ({ text: document.getElementById('panel').textContent, rows: document.querySelectorAll('#panel table.t tr').length - 1, want: cefTable(S).length }));
+    assert.ok(T.want > 0 && T.rows === T.want, `the CEF table's rows (${T.rows} of ${T.want})`);
+    assert.ok(!/UG FOC =|UP AND DOWN|M RUN \+|m run \+/i.test(T.text), 'no length breakdown under the table');
+    assert.match(T.text, /How it counts: AE and UG are two cables, each with its own length\. The AE cable is counted in the As-Plan, not in this table\./, 'the hint (folded under i) says how it counts');
+    await fr.evaluate(() => { const t = document.querySelector('#panel table.t'); if (t) t.scrollIntoView({ block: 'start' }); }); await shot(page, `133-${dev}-table`);
+    /* 134: on the screen */
+    const st = await fr.evaluate(() => { const b = document.querySelector('#status [data-a="go-route"]'); return b ? b.textContent : ''; });
+    assert.match(st, /^\d+ to check$/, 'the button of what to check');
+    await tabTo('route');
+    assert.match(await fr.evaluate(() => [...document.querySelectorAll('#panel .warn')].map((w) => w.textContent).join(' | ')), /UG leg 1 runs through Fuel tank\. Move a point or change the run\./, 'the Route tab says it');
+    await fr.click('#panel details.fold.w > summary'); await page.waitForTimeout(300);
+    assert.ok(await fr.evaluate(() => { const w = document.querySelector('#panel details.fold.w .warn'); return !!(w && w.offsetParent); }), 'its fold (⚠ 1 to check) opened: shown');
+    await fr.evaluate(() => { const w = document.querySelector('#panel .warn'); if (w) w.scrollIntoView({ block: 'center' }); }); await shot(page, `134-${dev}-route`);
+    await tabTo('export');
+    assert.ok(await fr.evaluate(() => [...document.querySelectorAll('#panel ul.chk li.w')].some((l) => l.textContent === 'UG leg 1 runs through Fuel tank.')), 'Check and export lists it');
+    await fr.evaluate(() => { const w = [...document.querySelectorAll('#panel ul.chk li.w')].find((l) => /runs through/.test(l.textContent)); if (w) w.scrollIntoView({ block: 'center' }); }); await shot(page, `134-${dev}-check`);
+    /* 134: on none of the Sheets the editor shows (as exported) */
+    const sh = await fr.evaluate(() => appSheets(appSketch(ROOT)).map((q) => [q.name, q.prims.filter((p) => p.k === 'tx' && /CHECK:|CROSSES/.test(p.s)).map((p) => p.s)]));
+    assert.deepEqual(sh.filter((q) => q[1].length), [], 'no CHECK line on a sheet');
     assert.deepEqual(errors, []); await ctx.close();
   });
 }

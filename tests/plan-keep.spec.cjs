@@ -189,7 +189,8 @@ async function open(o) {
       r.onsuccess = () => { const d = r.result, tx = d.transaction('points', 'readwrite'), st = tx.objectStore('points'); st.clear(); RECS.forEach((x) => st.put(x)); tx.oncomplete = () => { d.close(); res(); }; tx.onerror = () => rej(tx.error); }; r.onerror = () => rej(r.error); });
     const meta = (l) => ({ mode: 'survey', purpose: 'As-plan', contractor: 'DEMO CONTRACTOR', links: l, linksAt: '2026-11-01T08:00:00.000Z', cables24: true });
     localStorage.setItem('polecam.settings', JSON.stringify({ projects: [A, B], project: A, sampleDone: true, saveCheck: false, zone: 51, user: USER, v17: 1, v20: 1, v64addr: 1, plNotice: 1, routeTip: true, rtGrabTip: true, drawHintOff: false, drawMapKind: 'off', drawLegendOpen: false,
-      exp: { dxfMode: 'tpl', dxfPdf: pdf, dxfCef: false, planOut: 'files', dxfLabels: lab }, meta: { [A]: meta(LA), [B]: meta(LB) } }));
+      exp: { dxfMode: 'tpl', dxfPdf: pdf, dxfCef: false, planOut: 'files', dxfLabels: lab }, meta: { [A]: meta(LA), [B]: meta(LB) },
+      plStyle: { aclo: { auto: false } } })); // ((beta 7.59) Plan style › Automatic closures Off: the 300-pole town's 12C cable is longer than 4 km; this file checks the sheets and photos of the plan as drawn, with nothing asked before the Drawing)
   }, { RECS: recs, A, B, USER, LA: o.links || linksOf(PA), LB: linksOf(PB), lab: o.tidy ? 'tidy' : 'std', pdf: o.pdf !== false });
   const ready = async () => {
     await page.waitForFunction(() => !!window.__polecam && !!document.getElementById('exportBtn') && window.__polecam.points.length > 0, null, { timeout: 60000 });
@@ -305,7 +306,7 @@ test('the owner\'s sequence: edit the plan on the Drawing, export it (AutoCAD fi
   await ctx.close();
 });
 
-test('the pins, the grid kept and the roads survive a reload and a teammate\'s update (Sync: the team mailbox\'s merge)', async () => {
+test('the pins, the grid kept and the roads survive a reload and a teammate\'s copy opened with Replace (beta 7.57, no merge)', async () => {
   const { ctx, page, errors, calls, reload } = await open();
   await drawing(page); await shown(page);
   await dragPhoto(page, 'a3', 60, -60); const s1 = await dragPhoto(page, 'a8', -70, 30);
@@ -314,26 +315,36 @@ test('the pins, the grid kept and the roads survive a reload and a teammate\'s u
   await reload(); await drawing(page); const s2 = await shown(page);
   assert.deepEqual(plainOf(s2), plainOf(s1), 'after a reload, the plan as edited');
   assert.deepEqual(await kept(page, A), k1, 'the grid and the roads kept'); assert.equal(calls.length, nCalls, 'no download');
-  // a teammate's update of A (Pedro Santos changed CC-9105's height), opened as Sync opens it: the same merge (restoreMeta, an update)
+  // a teammate's copy of A (beta 7.57, no merge: a share is always the whole project; before, the team mailbox's "only the changes" were put
+  // into this copy): the whole project as Share makes it, with CC-9105's height changed by Pedro Santos as his phone would, opened from the
+  // file: "already on this phone", Replace. This phone's copy becomes the file's: the height, the pins, the grid kept and the roads as before.
   await closeAll(page);
-  const zip = await page.evaluate(({ A, LA }) => {
-    const C = window.PoleCore, r0 = window.__polecam.points.find((p) => p.project === A && p.poleId === 'CC-9105'), now = new Date().toISOString();
-    const upd = { ...r0, boq: { ...(r0.boq || {}), height: '9' }, updated: now, updatedBy: 'Pedro Santos · DEMO CONTRACTOR' };
-    const from = { name: 'Pedro Santos', company: 'DEMO CONTRACTOR', email: 'pedro@demo-contractor.example', mobile: '09170000002' };
-    const files = [{ name: 'bundle.json', data: JSON.stringify({ app: 'G-eSAA', kind: 'bundle', v: 1, exported: now, by: 'Pedro Santos · DEMO CONTRACTOR', exportedBy: from, team: '', projects: [{ name: A, file: 'p1/points.json', kind: 'survey', records: 1 }], update: { n: 1, full: false, sender: 'pedro@demo-contractor.example' } }) },
-      { name: 'p1/points.json', data: JSON.stringify({ app: 'PoleCam', version: 2, project: A, meta: { mode: 'survey', purpose: 'As-plan', contractor: 'DEMO CONTRACTOR', links: LA, linksAt: '2026-11-01T08:00:00.000Z' }, exported: now, by: 'Pedro Santos · DEMO CONTRACTOR', exportedBy: from, points: [upd], update: { n: 1, full: false, since: '' } }) }];
-    const u8 = new Uint8Array(C.makeZip(files)); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s);
-  }, { A, LA: linksOf(PA) });
-  await page.setInputFiles('#sharedInput', { name: 'DEMO_PLAN_A_update_1.zip', mimeType: 'application/zip', buffer: Buffer.from(zip, 'base64') });
+  const whole = await page.evaluate((A) => window.__polecam.drwShare.zip(A), A);
+  const zip = await page.evaluate(async ({ A, b64 }) => {
+    const C = window.PoleCore, now = new Date().toISOString(), bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const raw = async (f) => (f.method === 8 ? new Uint8Array(await new Response(new Blob([f.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()) : f.data.slice());
+    const files = []; for (const f of C.readZip(u8)) files.push({ name: f.name, data: await raw(f) });
+    const json = (f) => JSON.parse(new TextDecoder().decode(f.data)), from = { name: 'Pedro Santos', email: 'pedro@demo-contractor.example', mobile: '09170000002' };
+    const bf = files.find((f) => f.name === 'bundle.json'), bj = json(bf), pf = files.find((f) => f.name === bj.projects[0].file), pj = json(pf);
+    bj.exportedBy = { ...(bj.exportedBy || {}), ...from }; bj.by = 'Pedro Santos · DEMO CONTRACTOR'; bj.exported = now; bj.update = { n: 1, full: true, sender: from.email };
+    const r0 = pj.points.find((p) => p.poleId === 'CC-9105'); r0.boq = { ...(r0.boq || {}), height: '9' }; r0.updated = now; r0.updatedBy = 'Pedro Santos · DEMO CONTRACTOR';
+    pj.exportedBy = { ...(pj.exportedBy || {}), ...from }; pj.by = bj.by; pj.exported = now;
+    bf.data = JSON.stringify(bj); pf.data = JSON.stringify(pj);
+    const z = new Uint8Array(C.makeZip(files)); let s = ''; for (let i = 0; i < z.length; i += 0x8000) s += String.fromCharCode.apply(null, z.subarray(i, i + 0x8000)); return btoa(s);
+  }, { A, b64: whole });
+  await page.setInputFiles('#sharedInput', { name: 'G-eSAA_DEMO_PLAN_A.zip', mimeType: 'application/zip', buffer: Buffer.from(zip, 'base64') });
   for (let i = 0; i < 40 && (await page.evaluate(() => document.getElementById('askBox').hidden)); i++) await page.waitForTimeout(250);
-  assert.match(await page.evaluate(() => document.getElementById('askTitle').textContent), /^Changes from Pedro Santos$/);
-  await page.evaluate(() => document.querySelector('#askBox .row button.primary').click());
-  for (let i = 0; i < 40 && (await page.evaluate((A) => (window.__polecam.points.find((p) => p.project === A && p.poleId === 'CC-9105').boq || {}).height !== '9', A)); i++) await page.waitForTimeout(250);
-  assert.equal(await page.evaluate((A) => window.__polecam.points.find((p) => p.project === A && p.poleId === 'CC-9105').boq.height, A), '9', 'the update applied');
-  assert.deepEqual(await kept(page, A), k1, 'the grid and the roads kept after the update');
+  const q = await page.evaluate(() => ({ t: document.getElementById('askTitle').textContent, x: document.getElementById('askText').textContent, b: [...document.querySelectorAll('#askBox button')].map((b) => b.textContent) }));
+  assert.equal(q.t, `${A} is already on this computer`, JSON.stringify(q)); assert.deepEqual(q.b, ['Cancel', 'Keep both', 'Replace']); assert.match(q.x, /^From Pedro Santos/);
+  await page.evaluate(() => [...document.querySelectorAll('#askBox button')].find((b) => b.textContent === 'Replace').click());
+  for (let i = 0; i < 40 && (await page.evaluate((A) => ((window.__polecam.points.find((p) => p.project === A && p.poleId === 'CC-9105') || {}).boq || {}).height !== '9', A)); i++) await page.waitForTimeout(250);
+  assert.equal(await page.evaluate((A) => window.__polecam.points.find((p) => p.project === A && p.poleId === 'CC-9105').boq.height, A), '9', 'Replace: the teammate\'s height');
+  assert.equal(await page.evaluate(() => window.__polecam.S.projects.filter((n) => /^DEMO PLAN A/.test(n)).length), 1, 'one copy of A (replaced, not kept beside)');
+  { const { id: i1, ...a1 } = k1, { id: i2, ...a2 } = await kept(page, A); assert.deepEqual(a2, a1, 'the grid and the roads kept after Replace'); assert.ok(i1 && i2, 'the roads kept under a key (a new one: the copy is the file\'s)'); }
   assert.deepEqual(await page.evaluate((A) => window.__polecam.S.meta[A].phPin, A), s1.ph.pins, 'the pins kept');
   const n0 = await made(page); await drawing(page); const s3 = await shown(page, n0);
   assert.deepEqual(names(s3), names(s1), 'the same sheets and names'); assert.deepEqual(round(s3.ph.at.a3), round(s1.ph.at.a3), 'a photo placed by hand where it was');
+  assert.equal(calls.length, nCalls, 'the roads kept: no download');
   assert.deepEqual(errors, []);
   await ctx.close();
 });

@@ -13,7 +13,7 @@ self.onmessage = (ev) => {
     if (only === 'plan') {
       let plan = null, perr = '';
       try { // (the plan's photo places come back even when its drawing cannot be made: the Drawing as before then)
-        if (!self.GeDxfPdf) importScripts('reports.js', 'dxfpdf.js');
+        if (!self.GeDxfPdf) importScripts('reports.js', 'vendor/fonts/fontdata.js', 'vendor/fonts/gefonts.js', 'dxfpdf.js'); // ((beta 7.57, the template's fonts) the one font map and the fonts' measures first: dxfpdf.js lays the texts out with them)
         const t0 = Date.now(); plan = self.GeDxfPdf.planList(out.text, out.report);
         if (plan) plan.ms = Date.now() - t0;
       } catch (e) { plan = null; perr = String((e && e.message) || e); }

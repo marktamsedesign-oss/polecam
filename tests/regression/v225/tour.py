@@ -32,8 +32,8 @@ async def main():
     async with async_playwright() as p:
         shutil.rmtree(f'{D}/ud_tour', ignore_errors=True)
         ctx, pg, errs, cur, state, tk = await launch(p, f'{D}/ud_tour', S + '/v17/vid/h_cc.mjpeg', project=False)
-        await pg.fill('#pfName', 'Mark Tamse'); await pg.fill('#pfMobile', '09171234567'); await pg.fill('#pfEmail', 'mark@example.com')
-        await pg.click('#pfCreateBox summary'); await pg.click('#pfCreate'); await W(pg, 400); await pg.fill('#admPin', '1234'); await pg.fill('#admPin2', '1234'); await pg.click('#admUnlock'); await W(pg, 600)
+        await pg.click('#pfCreateBox summary'); await pg.fill('#pfName', 'Mark Tamse'); await pg.fill('#pfMobile', '09171234567'); await pg.fill('#pfEmail', 'mark@example.com')  # (B1, join first: a new phone opens on step 1; the organisation's box opened first shows the details)
+        await pg.click('#pfCreate'); await W(pg, 400); await pg.fill('#admPin', '1234'); await pg.fill('#admPin2', '1234'); await pg.click('#admUnlock'); await W(pg, 600)
         await pg.fill('#admName', 'Globe OSP Mindanao'); await sheet_companies(pg, ['GLOBE', 'FADI'], admins=['GLOBE'])
         await pg.click('#admSave'); await pg.wait_for_selector('#qrShow:not([hidden])'); await W(pg, 300); await pg.click('#qrClose'); await W(pg, 300)
         await pg.select_option('#pfCompany', 'GLOBE'); await pg.click('#pfSave'); await W(pg, 600)
@@ -59,7 +59,7 @@ async def main():
         await pg.click('#snapGps'); await W(pg, 900); s5t = await tip(pg, '#edTabs button')  # v2.42.17: the record's tabs
         await pg.click('#edTabs [data-tab="acc"]'); await W(pg, 900); s5 = await tip(pg, '#edSave, #edSaveTop')
         await pg.evaluate("() => { const b = [...document.querySelectorAll('#edSave, #edSaveTop')].find(e => e.getClientRects().length); b.click(); }")
-        await pg.wait_for_selector('#editor', state='hidden', timeout=15000); await W(pg, 1200); s6 = await tip(pg, '#mapSummary')
+        await pg.wait_for_selector('#editor', state='hidden', timeout=15000); await W(pg, 1200); s6 = await tip(pg, '#sumIcon')  # (beta 7.64, changed on purpose: on a phone the step rings the round button, the strip shows no words)
         await pg.screenshot(path=f'{OUT}/r4_after_save.png')
         n1 = await pg.evaluate("__polecam.points.length")
         await pg.click('#tutTip button:has-text("Done")'); await W(pg, 400); end = await tip(pg)
@@ -120,7 +120,9 @@ async def main():
             await pg.click('#askBox button.primary'); await W(pg, 900)
         await W(pg, 1500); await close_sheets(pg)
         if not await pg.is_visible('#visitCard'):
-            await pg.evaluate("() => { const m = document.getElementById('mapSummary'); m && m.click(); }"); await W(pg, 900)
+            # (beta 7.64, changed on purpose) the next step is at the top of the records: the round button, then its button (Open the pin)
+            await pg.evaluate("() => { const g = document.getElementById('sumIcon'); g && g.click(); }"); await W(pg, 700)
+            await pg.evaluate("() => { const b = document.getElementById('listNextStep'); b && b.getClientRects().length && b.click(); }"); await W(pg, 900)
         card = await pg.is_visible('#visitCard')
         await pg.click('#tutorialBtn'); await W(pg, 250); await pg.click('#tutList .tuttopic[data-topic="cleanup"]'); await W(pg, 250)
         await pg.click('#tutSteps li:nth-child(2) .show'); await W(pg, 1200); c2 = await tip(pg, '#visitCard')
