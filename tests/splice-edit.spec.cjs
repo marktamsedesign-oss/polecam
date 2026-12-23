@@ -1569,8 +1569,8 @@ test('the panel\'s size (stage 33, item 100): its edge dragged on a computer (th
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await wait(pg, 500);
   const h1 = await ph(f2); assert.equal(h1.c, 'half', 'stays half'); assert.ok(Math.abs(h1.h - (h0.h + 160)) <= 12, 'as high as let go: ' + h0.h + ' → ' + h1.h);
   const k2 = await S(f2, () => JSON.parse(localStorage.getItem('gesaa-splice-panel') || '{}')); assert.ok(Math.abs(k2.h * h1.B - h1.h) <= 3, 'kept: ' + JSON.stringify(k2));
-  f2 = await reopen(pg); await wait(pg, 300); const h2 = await ph(f2);
-  assert.ok(h2.c === 'half' && Math.abs(h2.h - h1.h) <= 3, 'the app opened again: as high: ' + JSON.stringify(h2));
+  f2 = await reopen(pg); await wait(pg, 300); assert.equal((await ph(f2)).c, 'peek', 'the page opens on the drawing, the panel lowered (beta 7.70)'); const h3 = await S(f2, () => { const r = document.querySelector('#phead .grab').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }), fb3 = await frameXY(pg); await pg.touchscreen.tap(fb3.x + h3.x, fb3.y + h3.y); await wait(pg, 500); const h2 = await ph(f2);
+  assert.ok(h2.c === 'half' && Math.abs(h2.h - h1.h) <= 3, 'the app opened again and the panel raised: as high: ' + JSON.stringify(h2));
   assert.deepEqual(P.errors, []);
   await P.ctx.close();
 });

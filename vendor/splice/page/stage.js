@@ -32,7 +32,7 @@
   }
   /* ---------- the view: the sheet in the stage, zoomed and panned (screen mm: x right, y down) ---------- */
   function stageRect() { return $('stage').getBoundingClientRect(); }
-  function padBottom() { if (!C.phone()) return 0; var pn = $('panel'), h = pn ? pn.getBoundingClientRect().height : 132; return Math.min(window.innerHeight * 0.6, (ST.panelOn ? Math.max(132, h) : 132)) + 4; }
+  function padBottom() { if (!C.phone()) return 0; var pn = $('panel'), pk = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--peek')) || 88, h = pn ? pn.getBoundingClientRect().height : pk; return Math.min(window.innerHeight * 0.6, (ST.panelOn ? Math.max(pk, h) : pk)) + 4; }
   function fit() {
     /* (item 85) the drawing and its sheets' frames, all of them */
     var U = null; C.out().boxes.forEach(function (e) { var b = e.box; U = U ? [Math.min(U[0], b[0]), Math.min(U[1], b[1]), Math.max(U[2], b[2]), Math.max(U[3], b[3])] : b.slice(); });

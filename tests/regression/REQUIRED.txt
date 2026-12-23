@@ -153,3 +153,4 @@ badge-says-purpose.spec.cjs
 # (the owner's five pictures, 23 Dec 2026)
 nap-symbol-lines-stay-in-its-box.test.cjs
 drawing-photo-opens-and-zooms.spec.cjs
+splice-phone-drawing-first.spec.cjs

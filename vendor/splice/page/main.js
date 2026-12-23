@@ -17,6 +17,7 @@
     var cn = $('cefNote'); if (cn) { cn.hidden = !ST.cefNote; cn.textContent = ST.cefNote || ''; }
     var ab = $('asbPlan'), AX = ab ? asbDiff() : null; if (ab) { ab.hidden = !AX; if (AX) { ab.textContent = AX.text; ab.classList.toggle('chg', AX.changed.length + AX.gone.length > 0); } } /* ((beta 7.61, H) started from the As-Plan: what differs from it */
     var cw = $('cefSwap'); if (cw) { cw.hidden = !ST.cefSwap; $('cefSwapT').textContent = ST.cefSwap || ''; $('cefSwapOk').hidden = !!ST.viewOnly; } /* ((beta 7.61, G) CEF plans taken alone from a file: the sites to check, until Checked */ /* ((beta 7.61, E) a CEF plan's riser pole that is not a pole of the survey) */ /* ((beta 7.61, C) a site's CEF plan the app could not read: the survey's ODF is used, and said) */
+    notesFold();
     $('resetBtn').hidden = !!ST.viewOnly; $('addBtn').hidden = !!ST.viewOnly; document.body.classList.toggle('busy', !!ST.busy);
     document.querySelectorAll('[data-mode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === ST.mode)); });
     document.querySelectorAll('[data-view]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === ST.view)); });
@@ -34,8 +35,8 @@
     S().renderStage(); T().renderTb(); T().renderInfo(); T().renderChg();
     /* (demo 5, item 19) the bar's banner: a small chip, its words behind an (i); item 14: a tap selects, a double-click (a double-tap) opens */
     var dbl = C.phone() ? 'double-tap' : 'double-click';
-    $('viewChip').innerHTML = '<b>' + (ST.view === 'det' ? 'Detailed' : 'Single line') + '</b> · ' + (ST.set.stage === 'built' ? 'As-Built' : 'As-Plan') + ' · ' + (ST.mode === 'edit' ? 'Edit' : 'View') + shCount() +
-      C.info((ST.mode === 'edit' ? '<b>Edit: a tap selects, a drag moves.</b> The bar does the rest (size, turn, colour, hide). A ' + dbl + ' on a text edits its words where they are; on a part (or Enter) it opens its splicing; Shift + click (or Select more) selects several. A box selects several too: drag on empty paper (a finger: the Select box tool first, or a long press then a drag), left to right for what is wholly inside, right to left for what it touches; then drag any of them to move them together. Lines stay joined to their boxes. On the single line, drag a selected cable\'s end onto another element to move that end there (the detailed drawing follows). The wheel zooms; its button, or Space held, moves the sheet.' : '<b>View: a tap selects a part</b> (its name at the foot, with Open). A ' + dbl + ' (or Open, or Enter) opens its splicing; a slower second tap on the same spot takes the next part under it.') + KEYS, 'How the drawing answers a tap', { id: 'viewHint' });
+    $('viewChip').innerHTML = (ph ? '' : '<b>' + (ST.view === 'det' ? 'Detailed' : 'Single line') + '</b> · ' + (ST.set.stage === 'built' ? 'As-Built' : 'As-Plan') + ' · ' + (ST.mode === 'edit' ? 'Edit' : 'View') + ' · ') + shCount() + /* ((beta 7.70) a phone: the sheets only, one line; which drawing, and View or Edit, are lit in the row over it) */
+      C.info(fewer() + (ST.mode === 'edit' ? '<b>Edit: a tap selects, a drag moves.</b> The bar does the rest (size, turn, colour, hide). A ' + dbl + ' on a text edits its words where they are; on a part (or Enter) it opens its splicing; Shift + click (or Select more) selects several. A box selects several too: drag on empty paper (a finger: the Select box tool first, or a long press then a drag), left to right for what is wholly inside, right to left for what it touches; then drag any of them to move them together. Lines stay joined to their boxes. On the single line, drag a selected cable\'s end onto another element to move that end there (the detailed drawing follows). The wheel zooms; its button, or Space held, moves the sheet.' : '<b>View: a tap selects a part</b> (its name at the foot, with Open). A ' + dbl + ' (or Open, or Enter) opens its splicing; a slower second tap on the same spot takes the next part under it.') + KEYS, 'How the drawing answers a tap', { id: 'viewHint' });
     /* (Beta 7.33) placing what Add gave: the banner says what and where to tap, with ✕ to cancel (Esc too) */
     var pk = ST.place && PLS[ST.place.kind]; if (pk) $('viewChip').innerHTML = '<b>Add ' + pk[0] + '</b> · ' + (ST.place.pts && ST.place.pts.length && ST.place.kind === 'cab' ? esc(ST.place.pts.map(C.ptName).join(' → ')) + ' · the next one; the last one twice' : pk[1]) + '<button type="button" class="ib" data-plx="1" aria-label="Cancel: add nothing" title="Cancel: add nothing (Esc)">✕</button>';
     $('viewChip').classList.toggle('placing', !!pk);
@@ -43,6 +44,16 @@
     lb.innerHTML = '<b>Fiber order</b><small>' + (ST.view !== 'det' ? 'on the detailed drawing' : ST.set.lanesOff ? 'by number · tap: fewer crossings' : 'fewer crossings · tap: by number') + '</small>'; lb.setAttribute('aria-pressed', String(!ST.set.lanesOff));
     P().renderPanel();
   }
+  /* (beta 7.70, the owner: "on mobile, some info takes too much space of the splicing details", and "Drawing first") on a phone each note over the
+     drawing is one line; a tap reads it all, another folds it again */
+  var NOTES = ['viewOnly', 'cefDown', 'cefNote', 'asbPlan', 'cefSwapT'];
+  function notesFold() {
+    var ph = C.phone(), op = ST.noteOpen || {};
+    NOTES.forEach(function (id) { var el = $(id); if (!el) return; var on = ph && !!op[id], shut = ph && !on;
+      el.classList.toggle('nfold', shut); el.classList.toggle('nopen', on); var more = on || (shut && el.scrollWidth > el.clientWidth + 1); el.classList.toggle('nmore', more);
+      if (more) { el.setAttribute('tabindex', '0'); el.setAttribute('aria-expanded', String(on)); el.title = on ? 'Tap: one line' : 'Tap to read it all'; } else { el.removeAttribute('tabindex'); el.removeAttribute('aria-expanded'); el.removeAttribute('title'); } });
+  }
+  function noteTap(el) { var op = ST.noteOpen = ST.noteOpen || {}; op[el.id] = !op[el.id]; notesFold(); }
   /* (beta 7.57, E7, the owner: "Fiber order: by number is screen-only") the detailed drawing's fiber order is kept with the work (set.lanesOff):
      the page's export, the One PDF and the next opening draw it the same; one Undo step. A view-only project: on the screen only, as before */
   function lanesSet(off) {
@@ -57,10 +68,13 @@
   /* (item 85) how many sheets the PDF takes, always in sight: this drawing's frames and the other's */
   function shCount() {
     try { var a = C.out('sld').ms, b = C.out('det').ms, n = (a ? a.n : 1) + (b ? b.n : 1), m = (ST.view === 'det' ? b : a) || { n: 1 };
-      return ' · <span class="shcount" title="This drawing prints on ' + m.n + ' sheet' + (m.n > 1 ? 's' : '') + '; the PDF has ' + n + ' (the single line and the detailed drawing; the FTP apart)">PDF: ' + n + ' sheet' + (n > 1 ? 's' : '') + '</span>' +
+      return '<span class="shcount" title="This drawing prints on ' + m.n + ' sheet' + (m.n > 1 ? 's' : '') + '; the PDF has ' + n + ' (the single line and the detailed drawing; the FTP apart)">PDF: ' + n + ' sheet' + (n > 1 ? 's' : '') + '</span>' +
         /* (stage 31, item 90, [E47]) frames set by hand with something outside them: said quietly, Fit at hand (never cut silently) */
-        (m.outside ? ' <button type="button" class="chip sm shout" data-a="fit" title="Outside every sheet\'s frame: not printed. Fit lays the sheets over the whole drawing again">' + m.outside + ' item' + (m.outside > 1 ? 's' : '') + ' outside the sheets · Fit</button>' : ''); } catch (e) { return ''; }
+        (m.outside ? ' <button type="button" class="chip sm shout" data-a="fit" title="Outside every sheet\'s frame: not printed. Fit lays the sheets over the whole drawing again">' + m.outside + (C.phone() ? ' outside' : ' item' + (m.outside > 1 ? 's' : '') + ' outside the sheets') + ' · Fit</button>' : ''); } catch (e) { return ''; }
   }
+  /* (beta 7.70, the owner: "is there a way we can compress this detailed splicing details? it takes up too many sheet"; "Fold when I press Arrange") a detailed
+     drawing laid out before 7.70 stays as it is; on more than two sheets, the label's (i) says how it takes fewer */
+  function fewer() { try { var m = C.out('det').ms; return ST.view === 'det' && !ST.set.rows && !ST.viewOnly && m && m.n > 2 ? '<b>Fewer sheets:</b> Arrange' + (C.phone() ? ' (in More)' : '') + ' lays this drawing out in rows that fill its sheets. What was moved by hand is laid out again too; one Undo puts it all back.<br>' : ''; } catch (e) { return ''; } }
   function sheetTo(h) { var pn = $('panel'), was = pn.classList.contains('peek') ? 'peek' : pn.classList.contains('full') ? 'full' : 'half'; if (h !== 'peek') ST.sheetH = h; pn.classList.remove('peek', 'half', 'full'); pn.classList.add(h); sizeApply(); if (was !== h && (h === 'peek' || was === 'peek' || !ST.vb[ST.view])) setTimeout(function () { S().fit(); S().drawSel(); }, 240); }
   function togglePanel() {
     if (C.phone()) { var h = $('panel').classList.contains('peek') ? 'half' : 'peek'; ST.panelOn = h !== 'peek'; sheetTo(h); return; }
@@ -201,6 +215,7 @@
   function foldAt(key) { var sc = $('pbody').scrollTop, on = C.isOpen(key, false); C.setOpen(key, !on); closePop(); P().renderPanel(); $('pbody').scrollTop = sc; var b = document.querySelector('[data-fold="' + key + '"]'); if (b) try { b.focus({ preventScroll: true }); } catch (x) { /* none */ } }
   function onClick(e) {
     if (pop && !(e.target.closest && (e.target.closest('.poptx') || e.target.closest('[data-pop]') === pop.btn))) closePop();
+    var nt = e.target.closest && e.target.closest('.nmore'); if (nt) { noteTap(nt); return; }
     var pb = e.target.closest && e.target.closest('[data-pop]');
     /* (Beta 7.33, the owner: "can you put the add button on the toolbar?") Add: its menu (closure, dummy NAP, ODF, cable …), then the same
        place-then-edit; from View it goes to Edit first */
@@ -357,8 +372,14 @@
   function bodyBox() { var b = document.querySelector('.body'); return b ? b.getBoundingClientRect() : { width: window.innerWidth, height: window.innerHeight }; }
   var PW0 = 400, PWMIN = 300;
   function pwMax() { return Math.max(PWMIN, Math.min(1000, bodyBox().width - 340)); } /* (the drawing keeps 340 px at least) */
+  /* ((beta 7.70) lowered, the phone's panel is as high as its one row (status, next step), whatever the text size; the drawing's round buttons stand
+     over it, and are away while it is raised over them) */
+  function peekSize(pn) {
+    var ph = C.phone(), rw = ph && $('pstat') ? $('pstat').firstElementChild : null, h = rw ? Math.round(rw.getBoundingClientRect().bottom - pn.getBoundingClientRect().top + 16) : 0;
+    if (h > 40 && h < 240) document.documentElement.style.setProperty('--peek', h + 'px'); document.body.classList.toggle('pup', ph && !pn.classList.contains('peek'));
+  }
   function sizeApply() {
-    var pn = $('panel'), g = $('pgrip'), o = sizeGet(); if (!pn) return;
+    var pn = $('panel'), g = $('pgrip'), o = sizeGet(); if (!pn) return; peekSize(pn);
     if (C.phone()) { pn.style.width = ''; pn.style.height = o.h > 0 && pn.classList.contains('half') && !pn.classList.contains('dragh') ? (Math.round(o.h * 1000) / 10) + '%' : ''; return; }
     pn.style.height = ''; pn.style.width = o.w > 0 ? Math.round(Math.max(PWMIN, Math.min(pwMax(), o.w))) + 'px' : '';
     if (g) { var w = Math.round(pn.getBoundingClientRect().width) || PW0; g.setAttribute('aria-valuenow', String(w)); g.setAttribute('aria-valuemin', String(PWMIN)); g.setAttribute('aria-valuemax', String(Math.round(pwMax()))); }
@@ -377,7 +398,7 @@
     g.addEventListener('keydown', function (e) { var w = $('panel').getBoundingClientRect().width, st = e.shiftKey ? 80 : 20;
       if (e.key === 'ArrowLeft') w += st; else if (e.key === 'ArrowRight') w -= st; else if (e.key === 'Home') w = pwMax(); else if (e.key === 'End') w = PWMIN; else return;
       e.preventDefault(); setW(w); relayout(true); });
-    window.addEventListener('resize', function (e) { if (e.isTrusted) sizeApply(); });
+    window.addEventListener('resize', function (e) { if (e.isTrusted) { sizeApply(); notesFold(); } });
     sizeApply();
   }
   /* the phone's bottom sheet: tap its head (lower, half, full in turn), flick it up or down a step, or drag it to the height wanted */
@@ -519,7 +540,7 @@
     document.addEventListener('pointerdown', function (e) { var t = e.target; if (!t || !t.closest) return; if (t.closest('#panel')) ST.lastIn = 'panel'; else if (t.closest('#stage')) ST.lastIn = 'stage'; }, true);
     document.addEventListener('click', onClick); document.addEventListener('keydown', onKey); document.addEventListener('change', onChange);
     bindRow(); S().bind(); bindSheet(); bindSize(); $('pbody').addEventListener('scroll', function () { if (pop && Date.now() - pop.t < 250) return; /* (a scroll that brought its button into view, said just after it opened) */ closePop(); }, { passive: true }); window.addEventListener('resize', closePop);
-    navRead(); if (C.phone()) { ST.panelOn = true; ST.sheetH = 'half'; }
+    navRead(); if (C.phone()) { ST.panelOn = false; ST.sheetH = 'half'; } /* ((beta 7.70, the owner: "Drawing first") the panel lowered: its status and the next step; a tap or a pull raises it) */
     Promise.resolve(H.init()).then(function (d) {
       if (!d || !d.project) { none(); return; }
       var s2 = d.saved2 && typeof d.saved2 === 'object' && d.saved2.A ? d.saved2 : null, s1 = !s2 && d.saved && d.saved.A ? { A: d.saved.A, tube: d.saved.tube } : null, o = { stage: d.stage, viewOnly: d.viewOnly };
@@ -530,7 +551,7 @@
       try { C.openProject(C.AK.fromApp(d.project), s2 || s1, o); }
       catch (e) { /* work this page cannot draw: the project afresh rather than a blank page (the app keeps the saved work until a change) */
         C.openProject(C.AK.fromApp(d.project), null, o); toast('Your saved splicing could not be shown, so this starts afresh. It is kept until you change something.', 'bad'); }
-      P().openPanel('home'); if (!(d.back && placeBack(d.back))) focusOn(d.focus); else toast('Back where you were');
+      P().openPanel('home', { from: 'boot' }); if (!(d.back && placeBack(d.back))) focusOn(d.focus); else toast('Back where you were');
       /* ((beta 7.61, E) the CEF plans' riser closures the app has just saved on their pole records: one step, so Undo takes them back off (and they stay off) */
       var cp = Array.isArray(d.cefPut) ? d.cefPut.filter(function (x) { return x && x.pole; }) : [];
       if (cp.length && !ST.viewOnly && C.canHost('cloAdd')) C.change('Riser closure from the CEF plan', function () {}, { look: true, host: cp.map(function (x) { return C.op('clo', '', { act: 'cefput', pole: x.pole, plan: x.plan }); }), say: 'From the CEF plan: a closure on ' + cp.map(function (x) { return x.name; }).join(', ') + ' (its riser pole). Undo takes it off.' });

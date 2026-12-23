@@ -102,7 +102,7 @@
     if (at === 'aclo') { acloAdd(); return; }
     ST.panel = { at: at || 'home' }; ST.join = null; if (!at || !/^(enc|fdu):/.test(at) || (ST.cx && ST.cx.id !== at.slice(4))) ST.cx = null;
     /* (stage 31, F19) after an Add on a phone: the sheet stays lowered, the drawing in sight; its handle raises the new item's page */
-    if (C.phone() && o && o.from === 'add') { ST.panelOn = false; window.UI.sheetTo('peek'); }
+    if (C.phone() && o && (o.from === 'add' || o.from === 'boot')) { /* ((beta 7.70) and as the page opens: the drawing first) */ ST.panelOn = false; window.UI.sheetTo('peek'); }
     else if (C.phone()) { ST.panelOn = true; window.UI.sheetTo(at === 'home' || (o && o.from === 'tap') ? 'half' : 'full'); }
     else if (!ST.panelOn) { ST.panelOn = true; window.UI.render(); }
     renderPanel(); $('pbody').scrollTop = 0;
@@ -797,7 +797,7 @@
     var nmNow = (C.cabOf(C.piecesOf(fid)[0].key) || {}).name; if (nmNow) window.UI.toast('It prints ' + nmNow + ' on every piece');
   }
 
-  function toggle(p) { if (p === 'miss') { ST.missOpen = !ST.missOpen; renderHead(); var b = $('missBtn'); if (b) b.focus(); return; } if (p === 'strkm0') { C.change('straight splice every 2 km / 4 km', function () { delete ST.A.strKm; }); return; } var a = p.split(':'); if (a[0] === 'fold') { var m = { done: 'showDone', spare: 'showSpare', boq: 'showBoq' }[a[1]]; if (m) ST[m] = !ST[m]; } else if (a[0] === 'more') { ST.more2 = Object.assign({}, ST.more2); ST.more2[a[1]] = !ST.more2[a[1]]; } renderPanel(); }
+  function toggle(p) { if (p === 'miss') { ST.missOpen = !ST.missOpen; renderHead(); if (C.phone() && ST.missOpen && !ST.panelOn) { ST.panelOn = true; window.UI.sheetTo('half'); } /* ((beta 7.70) its list needs the room) */ var b = $('missBtn'); if (b) b.focus(); return; } if (p === 'strkm0') { C.change('straight splice every 2 km / 4 km', function () { delete ST.A.strKm; }); return; } var a = p.split(':'); if (a[0] === 'fold') { var m = { done: 'showDone', spare: 'showSpare', boq: 'showBoq' }[a[1]]; if (m) ST[m] = !ST[m]; } else if (a[0] === 'more') { ST.more2 = Object.assign({}, ST.more2); ST.more2[a[1]] = !ST.more2[a[1]]; } renderPanel(); }
   window.UIpanel = { cefMsg: cefMsg, cefMsgs: cefMsgs, elAct: elAct, tipsOn: tipsOn, follow: follow, setStrKm: setStrKm, more: more, itemHtml: itemHtml, toggle: toggle, renderPanel: renderPanel, renderHead: renderHead, openPanel: openPanel, goNext: goNext, items: items, counts: counts, qAct: qAct, legAct: legAct, fduAct: fduAct, cabAct: cabAct, cidSave: cidSave, liveOf: liveOf, tubesOf: tubesOf, top: top, legC: legC, FNAME: FNAME, FRGB: FRGB, paintMany: paintMany, pmTyped: pmTyped, napFix: napFix, napFrom: napFrom, boxPort: boxPort, napDel: napDel, pnRange: pnRange };
   function bindSpl() { if (window.UIspl) window.UIspl.bind(); if (window.UIbyp) window.UIbyp.bind(); if (window.UIterm) window.UIterm.bind(); bindPorts(); }
   function encHtml(id) { return window.UIspl ? window.UIspl.html(id) : ''; }
