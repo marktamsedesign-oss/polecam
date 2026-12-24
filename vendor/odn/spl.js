@@ -72,13 +72,16 @@
     });
     /* ---- the four outputs of each 1:4 ---- */
     /* the way from an LCP to a NAP along the cables: [{ fid, i0, i1 }], or null */
-    var way = function (l, z) { var c = cab[z.fid], i = z.i, W = []; for (;;) { if (c.fid === l.fid && i >= l.i) { if (i > l.i) W.unshift({ fid: c.fid, i0: l.i, i1: i }); return W; } if (i > 0) W.unshift({ fid: c.fid, i0: 0, i1: i }); if (c.ids[0] === l.pole) return W; if (!c.up) return null; i = cab[c.up].ids.indexOf(c.ids[0]); c = cab[c.up]; } };
+    var way = function (l, z) {
+      /* (beta 7.73, Version 2: a NAP on the cable the LCP's own one leaves, past that place: back over the LCP's cable, then on) */
+      var lc = cab[l.fid], j = lc.up && !V1 && lc.up === z.fid && l.i > 0 ? cab[lc.up].ids.indexOf(lc.ids[0]) : -1; if (j >= 0 && z.i > j) return [{ fid: l.fid, i0: 0, i1: l.i, back: true }, { fid: z.fid, i0: j, i1: z.i }];
+      var c = cab[z.fid], i = z.i, W = []; for (;;) { if (c.fid === l.fid && i >= l.i) { if (i > l.i) W.unshift({ fid: c.fid, i0: l.i, i1: i }); return W; } if (i > 0) W.unshift({ fid: c.fid, i0: 0, i1: i }); if (c.ids[0] === l.pole) return W; if (!c.up) return null; i = cab[c.up].ids.indexOf(c.ids[0]); c = cab[c.up]; } };
     var lit = function (fid, f, i0, i1, not) { return (cab[fid].used[f] || []).filter(function (x) { return x.k !== not && x.i0 < i1 && i0 < x.i1; }); };
     /* how many of a 1:4's outputs a NAP takes: one; in Version 1 one for each of its 1:8s */
     var cap = function (z) { return V1 ? z.size / 8 : 1; };
     var ruleF = function (l, z, W, n) { // the rule's fiber to this NAP
       if (V1 && (n < 3 || (n === 3 && z.n > 1))) return U.outs[n - 1]; // (Version 1: outputs 1 and 2 on F1 and F2, to the N02)
-      if (!V1 && z.n > 1 && z.n <= 4) { var s = cab[W[0].fid]; return s.second === l.key && z.n > 2 ? U.outs2[z.n - 3] : U.outs[z.n - 2]; }
+      if (!V1 && z.n > 1 && z.n <= 4 && !W[0].back) { var s = cab[W[0].fid]; return s.second === l.key && z.n > 2 ? U.outs2[z.n - 3] : U.outs[z.n - 2]; }
       /* (an LCP in a closure before its N01: the N01 on the LCP's own fiber, free after it, unless an output rides it; else the first spare one) */
       var own = l.outs.map(function (o) { return o && o.f; }), pick = [l.f]; for (var f = U.feed + U.perLeg; f <= L; f++) pick.push(f); for (f = 1; f <= L; f++) if (pick.indexOf(f) < 0) pick.push(f);
       return pick.filter(function (g) { return own.indexOf(g) < 0 && W.every(function (w) { return !lit(w.fid, g, w.i0, w.i1).length; }); })[0] || l.f; };
@@ -91,7 +94,7 @@
       [1, 2, 3, 4].forEach(function (n) { if (set[n]) return; var Z = l.naps.map(function (k) { return naps[k]; }), z = Z.filter(function (x) { return x.n === (n === 4 ? 1 : n + 1) && !took[x.key]; })[0]; if (!z && K) z = Z.filter(function (x) { return !took[x.key] && x.pole !== l.pole; })[0]; set[n] = { to: z ? z.key : '', f: 0, hand: false }; if (z) took[z.key] = 1; });
       [1, 2, 3, 4].forEach(function (n) { var s = set[n], z = s.to ? naps[s.to] : null, o = { n: n, to: s.to, hand: s.hand, cap: !z, here: !!z && z.pole === l.pole, f: 0, path: [], ruleF: 0 }; l.outs[n] = o; if (!z) return; z.from.push({ lcp: l.key, out: n });
         if (o.here) return; var W = way(l, z); if (!W || !W.length) { o.why = 'no cable from ' + l.name + ' reaches it'; note('noway', l.name + ', output ' + n + ': no cable from it reaches ' + z.id + '.', { lcp: l.key, out: n, rec: z.rec }); return; }
-        o.way = W; o.ruleF = ruleF(l, z, W, n); o.autoF = kf[V1 ? n + s.to : s.to] || o.ruleF; o.f = s.f || o.autoF; o.path = W.map(function (w) { return { fid: w.fid, f: o.f, i0: w.i0, i1: w.i1 }; }); lay(o.path, 'out:' + l.key + ':' + n, l.key, n, l.name + '’s output ' + n);
+        o.way = W; o.ruleF = ruleF(l, z, W, n); o.autoF = kf[V1 ? n + s.to : s.to] || o.ruleF; o.f = s.f || o.autoF; o.path = W.map(function (w) { var q = { fid: w.fid, f: o.f, i0: w.i0, i1: w.i1 }; if (w.back) q.back = true; return q; }); lay(o.path, 'out:' + l.key + ':' + n, l.key, n, l.name + '’s output ' + n);
         o.path.forEach(function (w) { if (o.f > cab[w.fid].cores) note('cores', l.name + ', output ' + n + ': ' + cab[w.fid].name + ' has no F' + o.f + ' (it is ' + cab[w.fid].cores + 'C).', { lcp: l.key, out: n, fid: w.fid }); }); });
     });
     /* ---- the checks: two lights on one fiber, two outputs into one NAP, a NAP with no light, an output with no NAP ---- */
@@ -114,7 +117,7 @@
     var at = {}, sp = function (id, n, w) { if (!(n > 0)) return; var x = at[id] = at[id] || { id: id, name: String((by[id] || {}).closureId || '').trim() || nm(id), n: 0, w: {} }; x.n += n; x.w[w] = (x.w[w] || 0) + n; };
     cables.forEach(function (c) { c.runJoins = []; c.fids.slice(1).forEach(function (fid) { var r = runs[fid], e = r && [r.path[0], r.path[r.path.length - 1]].map(function (id) { return c.ids.indexOf(id); }).filter(function (i) { return i > 0; }).sort(function (a, b) { return a - b; })[0]; if (e > 0 && e < c.ids.length - 1) { c.runJoins.push(e); sp(c.ids[e], c.cores, 'straight'); } }); if (c.ug) { if (c.runJoins.indexOf(c.ug.i) < 0) c.runJoins.push(c.ug.i); sp(c.ug.node, Math.min(c.cores, c.ug.cores || c.cores), 'riser'); if (c.ug.cores && c.legs.length * L > c.ug.cores) note('ug', 'The CEF plan’s UG cable at the OLT is ' + c.ug.cores + 'C and the legs on ' + c.name + ' need ' + c.legs.length * L + ' (' + (L === 12 ? 'twelve' : L === 6 ? 'six' : L) + ' each).', { fid: c.fid }); } });
     joints.forEach(function (j) { sp(j.node, j.pairs.length, 'joint'); });
-    LL.forEach(function (l) { if (l.i > 0 || !cab[l.fid].up) sp(l.pole, 1, 'feed'); [1, 2, 3, 4].forEach(function (n) { var o = l.outs[n]; if (o.cap) return; if (o.here) { sp(l.pole, 1, 'own'); return; } if (!o.path.length) return; sp(l.pole, 1, 'out'); o.path.slice(1).forEach(function (w) { sp(cab[w.fid].ids[0], 1, 'branch'); }); sp(naps[o.to].pole, 1, 'nap'); }); });
+    LL.forEach(function (l) { if (l.i > 0 || !cab[l.fid].up) sp(l.pole, 1, 'feed'); [1, 2, 3, 4].forEach(function (n) { var o = l.outs[n]; if (o.cap) return; if (o.here) { sp(l.pole, 1, 'own'); return; } if (!o.path.length) return; sp(l.pole, 1, 'out'); o.path.slice(1).forEach(function (w) { sp(cab[o.path[0].back ? o.path[0].fid : w.fid].ids[0], 1, 'branch'); }); sp(naps[o.to].pole, 1, 'nap'); }); });
     var bad = iss.filter(function (x) { return x.bad; }).length;
     return { P: P, m: m, A: A, U: U, T: T, ver: V, cap: cap, title: P.title || {}, olt: { id: olt ? olt.id : '', name: recName(olt), ex: !olt || olt.status === 'Existing' }, odf: odf, cables: cables, cab: cab, legs: legs, lcps: LL, lcp: lcps, naps: NL, nap: naps, joints: joints, joint: jOf, issues: iss, bad: bad,
       splices: Object.keys(at).map(function (k) { return at[k]; }), nm: nm, by: by, name: function (id) { return String((by[id] || {}).closureId || '').trim() || nm(id); }, exClo: function (id) { return isEx(id, true); }, base: base, portOf: portOf, way: way, lit: lit, len: len,
@@ -152,7 +155,7 @@
   /** The fibers given again by the rules: what an export kept and every change by hand taken off (rules and LCP fibers set by hand: the caller's). */
   function afresh(A) { var N = clone(A || {}); delete N.other; delete N.outs; delete N.joins; delete N.kept; delete N.locked; return N; }
   /** What an export locks: { odn: m.odn's new lock (legs, sub-feeders, each LCP's fiber and number, each NAP's N), A: every output's NAP and fiber and every closure's splices as issued }. */
-  function lock(B) { var K = { legs: {}, subs: {}, lcps: {}, naps: {} }; B.naps.forEach(function (z) { if (z.lcp) K.naps[z.key] = [z.lcp, z.n]; }); B.legs.forEach(function (g) { K.legs[g.fid] = g.no; }); B.cables.forEach(function (c) { if (c.role === 'sub') K.subs[c.fid] = c.no; }); B.lcps.forEach(function (l) { K.lcps[l.key] = [l.f, l.no]; });
+  function lock(B) { var K = { legs: {}, subs: {}, lcps: {}, naps: {} }; B.naps.forEach(function (z) { var was = ((((B.m || {}).odn || {}).lock || {}).naps || {})[z.key]; if (z.lcp) K.naps[z.key] = was && was[2] && was[0] === z.lcp ? [z.lcp, z.n, 1] : [z.lcp, z.n]; }); B.legs.forEach(function (g) { K.legs[g.fid] = g.no; }); B.cables.forEach(function (c) { if (c.role === 'sub') K.subs[c.fid] = c.no; }); B.lcps.forEach(function (l) { K.lcps[l.key] = [l.f, l.no]; });
     if (B.ver === 1) K.ver = 1; var A = clone(B.A || {}); A.locked = true; A.kept = { outs: {} }; B.lcps.forEach(function (l) { var H = {}; [1, 2, 3, 4].forEach(function (n) { var o = l.outs[n]; if (!o.cap) H[n] = o.f ? [o.to, o.f] : [o.to]; }); A.kept.outs[l.key] = H; }); return { odn: K, A: A }; }
   /** The ODF's ports as the fiber termination plan lists them (Splice's ftp rows: the same table, sheets and CSV). */
   function ftpRows(B) {
