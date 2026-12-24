@@ -28,7 +28,7 @@ function draw(o, views, meta, A) { require(path.join(root, 'vendor/splice/splice
 const texts = (s) => s.prims.filter((p) => p.k === 'tx' && p.part !== 'title').map((p) => p.s);
 /** The same network as a project of the app: { recs, id, meta } (72C ADSS and 6C, as Route draws them). */
 function toApp(name, o) {
-  const G = net(o), k = name.toLowerCase().replace(/\W/g, ''), id = (x) => `${k}${x}`, cab = { 72: 'CA72', 6: 'CA06', 12: 'F12' };
+  const G = net(o), k = name.toLowerCase().replace(/\W/g, ''), id = (x) => `${k}${x}`, cab = { 72: 'CA72', 6: 'L6', 12: 'F12' };
   const recs = G.records.map((r) => { const b = r.element === 'Pole' ? N.pole(name, id(r.id), r.poleId, r.x, r.y) : r.element === 'Site' ? N.site(name, id(r.id), r.poleId, 'OLT', r.x, r.y) : { ...N.site(name, id(r.id), r.poleId, '', r.x, r.y), element: r.element, siteKind: undefined, status: r.status };
     return { ...b, ...(r.nap ? { nap: true, napId: r.napId } : {}), ...(r.nap2 ? { nap2: true, nap2Id: r.nap2Id } : {}), ...(r.closure ? { closure: true, closureId: r.closureId } : {}), boq: { ...b.boq, ...r.boq } }; });
   const fibers = G.runs.map((r) => ({ n: r.n, fid: `${k}${r.fid}`, cab: cab[r.size], side: 'auto', ex: false, path: r.path.map(id), fromSt: '', toSt: '', o: 'Juan Dela Cruz', t: N.T0 }));
