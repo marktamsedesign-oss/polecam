@@ -264,6 +264,9 @@ const expand = (rows, at) => rows.flatMap((r) => { const [qs, tops, admin] = r.s
 const NOW = expand(LINES, 1);
 const show = (q, admin) => search(q, { admin }).slice(0, 5).map((r) => `${r.id}:${r.score}`).join(' ') || 'nothing found';
 
+test('every step of every topic has its words: no empty step (beta 7.74: a doubled comma left one, and Next was gone there)', () => {
+  const bad = []; G.topics.forEach((t) => { for (let i = 0; i < t.steps.length; i++) if (!t.steps[i] || !String(t.steps[i].t || '').trim()) bad.push(`${t.id} step ${i + 1}`); }); assert.deepEqual(bad, []);
+});
 test('(a) every feature line: one of its topics in the top 3', () => {
   const bad = NOW.filter((l) => !ids(l.q, { admin: l.admin }).slice(0, 3).some((id) => l.want.includes(id))).map((l) => `"${l.q}" (${l.beta}) wants ${l.want.join('/')}: ${show(l.q, l.admin)}`);
   assert.deepEqual(bad, []);
