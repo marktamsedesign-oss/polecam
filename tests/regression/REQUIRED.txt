@@ -230,3 +230,6 @@ odn-v2-leg-branches.test.cjs
 odn-splice-many-networks.test.cjs
 odn-labels-clear-of-other-words.test.cjs
 odn-kmz-keeps-nap-names.spec.cjs
+
+# Beta 7.74 / 2.45.75
+splice-compact-rows-on-one-sheet.test.cjs

@@ -32,11 +32,11 @@ const moved = (a, b, tol) => Object.keys(a).filter((k) => !b[k] || b[k].some((v,
 test('1. the detailed drawing kept by an earlier version: as it was, Arrange makes it easier to follow, Undo puts it back, kept when opened again', async () => {
   const { ctx, page: pg, fr, errors } = await open(false); await view(pg, fr, 'det'); const a = await st(fr, 'det');
   assert.equal(a.rows, true, 'laid out as beta 7.70 did'); await fr.click('#arrBtn'); await N.wait(pg, 600); const b = await st(fr, 'det');
-  assert.equal(b.rows, 2); assert.match(await toast(fr), /^Arranged: /); assert.ok(moved(a.B, b.B).length > 5, 'laid out anew');
+  assert.equal(b.rows, 3); assert.match(await toast(fr), /^Arranged: /); assert.ok(moved(a.B, b.B).length > 5, 'laid out anew');
   const O = await fr.evaluate(() => { const o = window.UIcore.out('det'); return { way: o.prims.filter((q) => q.way && !q.close).length, tags: o.prims.filter((q) => q.way && q.close).length }; }); assert.ok(O.way > 0 && O.tags % 2 === 0, `cables drawn as one line between the rows, their tags in pairs: ${JSON.stringify(O)}`);
   await fr.click('#undoBtn'); await N.wait(pg, 600); const c = await st(fr, 'det'); assert.equal(c.rows, true); assert.deepEqual(c.B, a.B, 'Undo: to the millimetre');
   await fr.click('#redoBtn'); await N.wait(pg, 600); assert.deepEqual((await st(fr, 'det')).B, b.B, 'Redo');
-  await fr.click('#doneBtn'); await N.wait(pg, 900); const f2 = await page(pg); await view(pg, f2, 'det'); const e = await st(f2, 'det'); assert.deepEqual([e.rows, e.n, e.B], [2, b.n, b.B], 'opened again: as it was left'); assert.deepEqual(errors, []); await ctx.close();
+  await fr.click('#doneBtn'); await N.wait(pg, 900); const f2 = await page(pg); await view(pg, f2, 'det'); const e = await st(f2, 'det'); assert.deepEqual([e.rows, e.n, e.B], [3, b.n, b.B], 'opened again: as it was left'); assert.deepEqual(errors, []); await ctx.close();
 });
 
 test('2. the single line kept by an earlier version: as it was; Arrange lays its rows whole on each sheet; Undo; nothing said once it is done', async () => {

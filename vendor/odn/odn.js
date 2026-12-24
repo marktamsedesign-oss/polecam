@@ -43,7 +43,7 @@
     var cap = function (x, w, t, two) { var r = function (d) { return '<rect x="' + (x + d) + '" y="' + (48 + d) + '" width="' + (w - 2 * d) + '" height="' + (16 - 2 * d) + '" rx="' + (8 - d) + '" fill="#fff" stroke="' + R + '" stroke-width="1.3"/>'; }; return r(0) + (two ? r(1.8) : '') + '<path d="M' + (x + 5) + ' 56l4.5-3v6z" fill="none" stroke="' + R + '" stroke-width="1"/>' + T(x + w / 2 + 4, 59, t, { h: 8, b: 1, c: R }); };
     var h = '<svg viewBox="0 0 320 128" role="img" aria-label="A made-up sample of ODN Version ' + v + '" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="128" fill="#fff"/><path d="M0 36h320M0 108h320" stroke="#c9d2dc" stroke-width="1.2"/>' + T(286, 101, 'MADE-UP ST', { h: 6, c: '#8a97a6' }) + '<path d="M8 56H312" stroke="' + R + '" stroke-width="1.6" stroke-dasharray="9 3" fill="none"/>', X = v === 2 ? [22, 98, 174, 250] : [22, 122, 200, 270];
     X.forEach(function (x) { h += pole(x); });
-    if (v === 2) { X.forEach(function (x, i) { h += dbox(x + 8) + name(x + 19, 'L901_N0' + (i + 1), i ? '1:16' : '1:4 + 1:16'); }); h += T(90, 28, 'PROPOSED 12C AE SUB-FEEDER 1', { h: 6.6, c: R }); }
+    if (v === 2) { X.forEach(function (x, i) { h += dbox(x + 8) + (i ? name(x + 19, 'L901_N0' + (i + 1), '') : name(x + 19, 'L901', 'L901_N01')); }); h += T(90, 28, 'PROPOSED 12C AE SUB-FEEDER 1', { h: 6.6, c: R }); }
     else { h += cap(30, 27, 'L4') + cap(60, 32, 'N16', 1) + name(60, 'L901_N01', 'L901') + cap(208, 32, 'N16', 1) + name(224, 'L901_N02', '16 PORTS') + T(90, 28, 'PROPOSED 6C AE SUB-FEEDER 1', { h: 6.6, c: R }); }
     return h + '</svg>';
   }

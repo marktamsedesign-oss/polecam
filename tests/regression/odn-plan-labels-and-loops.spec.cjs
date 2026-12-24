@@ -15,11 +15,11 @@ const boqLoops = async (page) => (await page.evaluate(() => window.__polecam.boq
 for (const [dn, dev] of [['computer', R.COMPUTER], ['phone', R.PHONE]]) test(`${dn}: IDs and splitters on the plan, no loops drawn, the loops counted; the switch draws them`, async () => {
   const P = 'DEMO ODN PLAN', L = W.toApp(P), { page, errors, ctx } = await env.open({ dev, user: R.JUAN, seed: N.SEED, projects: { [P]: { recs: L.recs, meta: L.meta } } });
   try {
-    await N.synced(page); await N.drawing(page); let T = await texts(page); for (const w of ['L901_N01', 'L901_N04', 'L902_N03', 'L906_N02', '1:4 + 1:16', 'PROPOSED 12C AE SUB-FEEDER 1']) assert.ok(T.includes(w), w);
-    assert.equal(T.filter((t) => t === '1:4 + 1:16').length, 3, 'each LCP in its N01'); assert.ok(!T.includes('L901') && !T.includes('L4'), 'no LCP box'); assert.equal(loops(T), 0, 'no loop drawn'); const n = await boqLoops(page); assert.ok(n >= 12, `${n} loops counted`);
+    await N.synced(page); await N.drawing(page); let T = await texts(page); for (const w of ['L901_N01', 'L901_N04', 'L902_N03', 'L906_N02', 'L901', 'L902', 'L906', 'PROPOSED 12C AE SUB-FEEDER 1']) assert.ok(T.includes(w), w);
+    assert.equal(T.filter((t) => t === 'L901').length, 1, 'each LCP\'s ID once, over its N01\'s'); assert.ok(!T.some((t) => /1:(4|16)/.test(t)) && !T.includes('L4'), 'no LCP box, no splitter'); assert.equal(loops(T), 0, 'no loop drawn'); const n = await boqLoops(page); assert.ok(n >= 12, `${n} loops counted`);
     await N.openStyle(page); await page.evaluate(() => { document.getElementById('stOdn').open = true; document.getElementById('psOdnLoop').click(); }); await page.waitForTimeout(400); await N.drawing(page); T = await texts(page); assert.ok(loops(T) >= 9, `${loops(T)} loops drawn`); assert.equal(await boqLoops(page), n, 'counted either way');
     await N.openStyle(page); await page.evaluate(() => { document.getElementById('stOdn').open = true; document.getElementById('psOdnBlk').click(); }); await page.waitForSelector('#promptBox:not([hidden])'); await page.fill('#promptInput', 'NOT THERE'); await page.click('#promptYes'); await page.waitForTimeout(700);
-    assert.match(await page.textContent('#toast'), /No block .NOT THERE. in the template/); assert.equal((await R.metaOf(page, P)).odn.block, 'NOT THERE'); await N.drawing(page); assert.ok((await texts(page)).includes('1:4 + 1:16'), 'the app\'s box'); assert.deepEqual(errors, []);
+    assert.match(await page.textContent('#toast'), /No block .NOT THERE. in the template/); assert.equal((await R.metaOf(page, P)).odn.block, 'NOT THERE'); await N.drawing(page); assert.ok((await texts(page)).includes('L901'), 'the app\'s box'); assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });
 test('a loop entered on a record is drawn; ACCESS draws its loops as before', async () => {
