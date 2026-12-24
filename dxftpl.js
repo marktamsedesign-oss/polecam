@@ -1452,6 +1452,8 @@
   const ROADLINE_W = (t) => (t === 'road' ? 0.2 : 1); // v2.39.1: a text across a road edge line is better than over a label
   const POLELBL_W = (t) => (t === 'road' ? 1 : t === 'cable' ? 2.5 : 4); // v2.41: a pole's label: over a road edge line rather than the cable, over the cable rather than another label
   const NUM_W = (t) => (t === 'road' || t === 'cable' ? 0 : 1); // v2.41.1: a number's box (its circle is checked against the road itself)
+  const NUM_WO = (t, b) => (t === 'road' ? (b && b.pw > 1 ? 1 : 0) : 1); // ((beta 7.74, ODN) off the cables and the clusters' lines too)
+  const NUM_WB = (t, b) => (t === 'cable' ? 0.4 : t === 'road' ? (b && b.pw > 1 ? 0.1 : 0) : 1); // ((beta 7.74, ODN) where nothing is free: over a cable's line rather than over words)
   const LEAD_W = () => 1, LEAD_W2 = (t) => (t === 'road' || t === 'cable' ? 0 : 1); // v2.41.1: what a number's leader line may not cross
   const LL_W = (t) => (t === 'road' ? 0.15 : t === 'cable' ? 0.5 : 3); // v2.41: the lat/long of a point that is not a pole
   /** v2.41.1: the first free candidate in order of cost (how far from the usual place), else the one covering least (then the cheaper). */
@@ -3295,7 +3297,7 @@
           const R0 = parts.map((l) => runs(x.kind === 'area' ? [...l, l[0]] : l)), at = R0.map((r) => r.best).filter(Boolean).sort((a, b) => b.len - a.len)[0];
           let inside0 = null; if (x.kind === 'area' && !at) for (const c of used.values()) { const m = [gox + (c.i + 0.5) * cell, goy + (c.j + 0.5) * cell]; if (inRing(m, P)) { inside0 = m; break; } } // (an area round the whole plan: its name on the first sheet it holds)
           if (!parts.length || (!R0.some((r) => r.any) && !inside0)) { refDo.n.outside++; continue; }
-          if (x.odn) { preOwn(rid, 'refarea', { label: nm, at: parts[0][0].slice() }, () => { const ly = odnLay(x.odn), ln = odnLine(x.odn); parts.forEach((l) => o.lwpoly(ly, l, { ...ln, closed: true })); refDo.n.odn = (refDo.n.odn || 0) + 1; }); if (nm && (at || inside0)) refDo.names.push({ nm, q: at ? at.q : inside0, kind: at ? 'area' : 'pin', u: at ? at.u : [1, 0], rw: 0, rh: 0, rid, lay: odnLay(x.odn), color: odnCol(x.odn), ring: x.odn.k === 'cluster' ? P : null, all: R0.flatMap((r) => r.all).sort((a, b) => b.len - a.len).slice(0, 24) }); continue; }
+          if (x.odn) { preOwn(rid, 'refarea', { label: nm, at: parts[0][0].slice() }, () => { const ly = odnLay(x.odn), ln = odnLine(x.odn); parts.forEach((l) => o.lwpoly(ly, l, { ...ln, closed: true })); if (x.odn.k === 'cluster') (refDo.edge = refDo.edge || []).push(...parts.map((l) => [...l, l[0]])); refDo.n.odn = (refDo.n.odn || 0) + 1; }); if (nm && (at || inside0)) refDo.names.push({ nm, q: at ? at.q : inside0, kind: at ? 'area' : 'pin', u: at ? at.u : [1, 0], rw: 0, rh: 0, rid, lay: odnLay(x.odn), color: odnCol(x.odn), ring: x.odn.k === 'cluster' ? P : null, all: R0.flatMap((r) => r.all).sort((a, b) => b.len - a.len).slice(0, 24) }); continue; }
           preOwn(rid, x.kind === 'area' ? 'refarea' : 'refline', { label: nm, at: parts[0][0].slice() }, () => { // ((beta 7.26) the item: its parts on the sheets and its holes)
             parts.forEach((l) => o.lwpoly(RL(), l, x.kind === 'area' ? { closed: true } : {})); refDo.n[x.kind === 'area' ? 'areas' : 'lines']++;
             if (x.kind === 'area' && Array.isArray(x.h)) for (const H of x.h) { const hr = Array.isArray(H) ? clipRing(H.filter((q) => Array.isArray(q) && Number.isFinite(+q[0]) && Number.isFinite(+q[1])).map((q) => [+q[0], +q[1]])) : []; if (hr.length >= 3) o.lwpoly(RL(), hr, { closed: true }); } }); // (its holes)
@@ -3329,6 +3331,7 @@
         for (let x = Math.floor(Math.min(a[0], b[0]) / EDGE_C); x <= Math.floor(Math.max(a[0], b[0]) / EDGE_C); x++)
           for (let y = Math.floor(Math.min(a[1], b[1]) / EDGE_C); y <= Math.floor(Math.max(a[1], b[1]) / EDGE_C); y++) { const key = `${x},${y}`; (edgeG.get(key) || edgeG.set(key, []).get(key)).push([a, b]); }
       } }
+    if (refDo && refDo.edge) { const n0 = spots.list.length; for (const l of refDo.edge) spots.line(l, 0.8); spots.list.slice(n0).forEach((b) => { b.tag = 'road'; b.pw = 4; }); } // ((beta 7.74, ODN; the owner: "cables and its labels does not cover any other details") a cluster's line, as a road's edge but heavier: names, lengths and IDs keep off it where there is room; an arrow may cross it)
     if (refDo && refDo.pins.length) spots.add(refDo.pins, 'ref'); // ((beta 7.24, houses and reference) the picked pins: the labels keep off them)
     const edgesNear = (q) => { const gx = Math.floor(q[0] / EDGE_C), gy = Math.floor(q[1] / EDGE_C), s = new Set(); for (let x = gx - 1; x <= gx + 1; x++) for (let y = gy - 1; y <= gy + 1; y++) for (const e of edgeG.get(`${x},${y}`) || []) s.add(e); return [...s]; };
     // 1. each pole beside the nearest road (within 25 m of its edge), on the side of its pin. v2.34: one size for every pole,
@@ -3648,9 +3651,11 @@
     // v2.42.23: with fibers, each fiber is drawn as one line in its lane (below); the runs on them are not drawn as runs, but their
     // chains still give the runs' labels, the underground (HDD) and the vicinity map
     const spanLblAt = new Map(); // beta 6.0: where each span's length is written (for the BOQ table of each GEO sheet)
-    const K2 = (a, b) => (String(a) < String(b) ? `${a}|${b}` : `${b}|${a}`), FIB = (job.fibs || []).filter((f) => f.path && f.path.length > 1 && f.steps && f.steps.length === f.path.length - 1);
+    const K2 = (a, b) => (String(a) < String(b) ? `${a}|${b}` : `${b}|${a}`), FIB = (job.fibs || []).filter((f) => f.path && f.path.length > 1 && f.steps && f.steps.length === f.path.length - 1).map((f) => (odnV ? { ...f, steps: f.steps.map((s) => ({ ...s })) } : f)); // (its own steps on an ODN plan: their lanes are set below, st.o)
     const nLane = new Map(), fibKeys = new Set(), laneStart = new Map(); // (the spans the new fibers draw; every fiber's spans; each new lane's start at a pole toward the next: the loops)
-    FIB.forEach((f) => f.steps.forEach((s) => { if (s.gap) return; fibKeys.add(K2(s.a, s.b)); if (!f.ex) nLane.set(K2(s.a, s.b), Math.max(nLane.get(K2(s.a, s.b)) || 1, s.n || 1)); })); // (a gap is not drawn; a span with only existing fibers keeps its own cable, drawn as before)
+    FIB.forEach((f) => f.steps.forEach((s) => { if (s.gap) return; fibKeys.add(K2(s.a, s.b)); if (!f.ex) nLane.set(K2(s.a, s.b), Math.max(nLane.get(K2(s.a, s.b)) || 1, s.n || 1)); }));
+    if (odnV) FIB.forEach((f) => { (f.pass || []).forEach(([a, b]) => { const k = K2(a, b); fibKeys.add(k); if (!f.ex && !nLane.has(k)) nLane.set(k, Math.max(1, ...f.steps.map((s) => s.n || 1))); }); // ((beta 7.74, ODN) a span whose cable is drawn past other cables' poles, beside them (the app's fibBeside): not drawn straight too)
+      if (FOLLOW) f.steps.forEach((s) => { const P = byId.get(String(s.a)), Q = byId.get(String(s.b)); if (s.gap || !P || !Q || !P.A || !Q.A || spanPath.has(`${s.a}|${s.b}`)) return; const pth = roadPath(P.A, Q.A); if (pth) { spanPath.set(`${s.a}|${s.b}`, pth); spanPath.set(`${s.b}|${s.a}`, pth.slice().reverse()); } }); }); // (a gap is not drawn; a span with only existing fibers keeps its own cable, drawn as before)
     /* (stage 37, item 143; the owner: "closure/dummy NAP should snap on the end connecting both ends of the 2 or more cables or end of cables + on the cable
        as well connecting by intersecting cable end to that cable") where the cables drawn meet at each point (report.junctions, for the Drawing's snap): each
        line drawn (a fiber in its lane, or a run of spans) that ends at a point, and each one that passes it (its lane's line there, mitred at a corner), as
@@ -3705,26 +3710,53 @@
        the order that keeps them from crossing (the app's lanes); at a corner the lanes meet (mitred); where a pole's two spans have
        other lanes the line moves over gently; a fiber starting or ending at a pole comes in to the cable there; at a closure, NAP or other
        block on the cable each lane meets the block's side, side by side within it. */
-    const LANE_G = Math.max(1.8, 2.6 * kG);
+    const LANE_G = Math.max(1.8, 2.6 * kG, odnV && FIB.length > 1 ? Math.max(0, ...[...inl.values()].filter((it) => it.kind === 'nap').map((it) => it.hh)) + 1.1 * kG : 0); // ((beta 7.74, ODN) wide enough for a cable to run past the box on the next one)
     if (FIB.length) {
       const G = LANE_G, cross = (u, v) => u[0] * v[1] - u[1] * v[0], dot = (u, v) => u[0] * v[0] + u[1] * v[1], sub = (u, v) => [u[0] - v[0], u[1] - v[1]];
       const roadSg = (P0, Q0, nl) => { const tw = [(P0.td ? P0.td[0] : 0) + (Q0.td ? Q0.td[0] : 0), (P0.td ? P0.td[1] : 0) + (Q0.td ? Q0.td[1] : 0)]; return dot(nl, tw) < -1e-6 ? -1 : 1; };
       const laneVec = (st) => { // the lane's offset on its span (from the cable's line)
         const P0 = byId.get(String(st.a)), Q0 = byId.get(String(st.b)); if (!P0 || !Q0 || !P0.A || !Q0.A) return [0, 0];
-        const t = unit(P0.A, Q0.A), nl = [-t[1], t[0]], n = Math.max(1, st.n || 1), sg = roadSg(P0, Q0, nl), off = st.z ? sg * (st.k || 0) * G : ((st.k || 0) - (n - 1) / 2) * G + sg * (n - 1) / 2 * G; // (beta 6.8: z, a span's own cable on lane 0 and only existing fibers: the lanes from its line toward the road; before, with the road on the right, the first existing one lay on the cable's own line)
+        const t = unit(P0.A, Q0.A), nl = [-t[1], t[0]], n = Math.max(1, st.n || 1), sg = roadSg(P0, Q0, nl), off = st.o != null ? st.o : st.z ? sg * (st.k || 0) * G : ((st.k || 0) - (n - 1) / 2) * G + sg * (n - 1) / 2 * G; // (beta 6.8: z, a span's own cable on lane 0 and only existing fibers: the lanes from its line toward the road; before, with the road on the right, the first existing one lay on the cable's own line)
         return [nl[0] * off, nl[1] * off];
       };
-      const laneOff = (st) => { const P0 = byId.get(String(st.a)), Q0 = byId.get(String(st.b)); if (!P0 || !Q0 || !P0.A || !Q0.A) return 0; const t = unit(P0.A, Q0.A), nl = [-t[1], t[0]], n = Math.max(1, st.n || 1); return st.z ? roadSg(P0, Q0, nl) * (st.k || 0) * G : ((st.k || 0) - (n - 1) / 2) * G + roadSg(P0, Q0, nl) * (n - 1) / 2 * G; };
+      const laneOff = (st) => { const P0 = byId.get(String(st.a)), Q0 = byId.get(String(st.b)); if (!P0 || !Q0 || !P0.A || !Q0.A) return 0; const t = unit(P0.A, Q0.A), nl = [-t[1], t[0]], n = Math.max(1, st.n || 1); if (st.o != null) return st.o; return st.z ? roadSg(P0, Q0, nl) * (st.k || 0) * G : ((st.k || 0) - (n - 1) / 2) * G + roadSg(P0, Q0, nl) * (n - 1) / 2 * G; };
       const sideOf = (it, e, st) => { // the lane's point on a block's side: as on its span (the first lane on the cable's line), drawn in to fit within the block
         const P0 = byId.get(String(st.a)), Q0 = byId.get(String(st.b)), n = Math.max(1, st.n || 1);
+        if ((it.home || st.o != null) && P0 && Q0) { const t = unit(P0.A, Q0.A), nl = [-t[1], t[0]], pr = it.radial ? nl : [-it.ax[1], it.ax[0]], lim = 0.8 * (it.hh || G), off = Math.max(-lim, Math.min(lim, laneOff(st) - (it.home ? dot(it.home, nl) : 0))) * (dot(pr, nl) < 0 ? -1 : 1), rr = it.old ? it.rin : it.hl; return it.radial ? add2(add2(it.at, unit(it.at, e), Math.sqrt(Math.max(0, rr * rr - off * off))), pr, off) : add2(e, pr, off); } // ((beta 7.74, ODN) a box on its own cable's lane)
         if (n < 2 || !P0 || !Q0) return e;
         const t = unit(P0.A, Q0.A), nl = [-t[1], t[0]], pr = it.radial ? nl : [-it.ax[1], it.ax[0]], sg = dot(pr, nl) < 0 ? -1 : 1, all = Array.from({ length: n }, (x, k) => laneOff({ ...st, k })), mx = Math.max(...all.map(Math.abs)), lim = 0.8 * (it.hh || G);
         const off = laneOff(st) * (mx > lim ? lim / mx : 1) * sg;
         if (it.radial) { const dr = unit(it.at, e), rr = it.old ? it.rin : it.hl; return add2(add2(it.at, dr, Math.sqrt(Math.max(0, rr * rr - off * off))), pr, off); } // (an outline: on its edge)
         return add2(e, pr, off);
       };
+      /* (beta 7.74, ODN) the owner: cables on the same poles are seen as separate cables. Where a cable runs past a box it does not go into (f.by), the way it
+         shares with the others has one order from its start to its end: the cable that feeds the most boxes there on the poles' own line, its boxes on it,
+         the others beside it on the road's side (the side most of that way has), each a lane further (st.o: how far left of a → b), so none runs through
+         another's box and none changes sides on the way. A box on one of the others stands on that one's lane (it.home). Elsewhere: as before. */
+      if (odnV && FIB.some((f) => f.by && f.by.length)) {
+        const SP = new Map(), root = new Map(), find = (k) => { while (root.get(k) !== k) k = root.get(k); return k; };
+        FIB.forEach((f) => { f.byS = new Set((f.by || []).map(String)); f.steps.forEach((st) => { if (st.gap) return; const k = K2(st.a, st.b); (SP.get(k) || SP.set(k, { k, a: String(st.a), b: String(st.b), L: [] }).get(k)).L.push({ f, st }); }); });
+        const SH = [...SP.values()].filter((s) => s.L.length > 1); SH.forEach((s) => root.set(s.k, s.k)); const J = new Map(); // (J: each shared span's next ones on the same way)
+        FIB.forEach((f) => { for (let i = 1; i < f.steps.length; i++) { const u = SP.get(K2(f.steps[i - 1].a, f.steps[i - 1].b)), v = SP.get(K2(f.steps[i].a, f.steps[i].b)); if (!u || !v || u === v || u.L.length < 2 || v.L.length < 2 || u.L.filter((x) => v.L.some((y) => y.f === x.f)).length < 2) continue;
+          root.set(find(u.k), find(v.k)); const p = String(f.path[i]), q = (u.b === p ? 1 : -1) * (v.a === p ? 1 : -1); (J.get(u.k) || J.set(u.k, []).get(u.k)).push([v.k, q]); (J.get(v.k) || J.set(v.k, []).get(v.k)).push([u.k, q]); } });
+        const W = new Map(); SH.forEach((s) => { const r = find(s.k); (W.get(r) || W.set(r, []).get(r)).push(s); });
+        for (const X of W.values()) {
+          const F = [...new Set(X.flatMap((s) => s.L.map((x) => x.f)))], on = new Set(X.flatMap((s) => [s.a, s.b])); if (!F.some((f) => [...f.byS].some((id) => on.has(id)))) continue;
+          const way = new Map([[X[0].k, 1]]), Q = [X[0].k]; while (Q.length) { const k = Q.shift(); for (const [k2, q] of J.get(k) || []) if (!way.has(k2)) { way.set(k2, way.get(k) * q); Q.push(k2); } } // (each span's way along it)
+          let side = 0; X.forEach((s) => { const A = byId.get(s.a), B = byId.get(s.b); if (A && B && A.A && B.A) { const u = unit(A.A, B.A); side += dist2(A.A, B.A) * way.get(s.k) * roadSg(A, B, [-u[1], u[0]]); } }); side = side < 0 ? -1 : 1;
+          const box = new Map(F.map((f) => [f, [...on].filter((id) => { const it = byId.get(id) && inl.get(byId.get(id)); return it && it.kind === 'nap' && f.path.some((q) => String(q) === id) && !f.byS.has(id); }).length])), len = new Map(F.map((f) => [f, X.filter((s) => s.L.some((x) => x.f === f)).length]));
+          const was = (f) => { let v = 0, n = 0; X.forEach((s) => s.L.forEach((x) => { if (x.f === f) { v += way.get(s.k) * side * ((x.st.k || 0) - ((x.st.n || 1) - 1) / 2); n++; } })); return n ? v / n : 0; }; // (its place in the order that keeps them from crossing where they part)
+          const main = F.slice().sort((x, y) => box.get(y) - box.get(x) || len.get(y) - len.get(x) || x.n - y.n)[0], rest = F.filter((f) => f !== main).sort((x, y) => was(x) - was(y) || x.n - y.n);
+          X.forEach((s) => s.L.forEach((x) => { x.st.o = x.f === main ? 0 : (s.L.some((y) => y.f === main) ? 1 + rest.filter((f) => s.L.some((y) => y.f === f)).indexOf(x.f) : rest.indexOf(x.f) + 1) * G * side * way.get(s.k); })); }
+        const past = new Map(); FIB.forEach((f) => f.byS.forEach((id) => past.set(id, (past.get(id) || new Set()).add(f))));
+        for (const [id, X] of past) { const p = byId.get(id), it = p && inl.get(p); if (!it || p.el !== 'Pole') continue; let v = null; const seen = [];
+          for (const f of FIB) { if (X.has(f)) continue; f.path.forEach((q, i) => { if (String(q) !== id) return; for (const st of [f.steps[i - 1], f.steps[i]]) if (st && !st.gap) seen.push(laneVec(st)); }); if (seen.length) break; }
+          if (seen.length > 1 && Math.abs(Math.hypot(...seen[0]) - Math.hypot(...seen[1])) < 0.05) { const l = Math.hypot(...seen[0]), c = l > 0.05 ? (seen[0][0] * seen[1][0] + seen[0][1] * seen[1][1]) / (l * l) : 1; v = [(seen[0][0] + seen[1][0]) / Math.max(0.6, 1 + c), (seen[0][1] + seen[1][1]) / Math.max(0.6, 1 + c)]; } // (at a corner: where its two lines meet)
+          else for (const w of seen) if (!v || Math.hypot(w[0], w[1]) > Math.hypot(v[0], v[1])) v = w;
+          if (!v || Math.hypot(v[0], v[1]) < 0.05) continue;
+          const mv = (q) => [q[0] + v[0], q[1] + v[1]], parts = new Set([it, ...(it.parts || [])]); parts.forEach((x) => { x.at = mv(x.at); }); if (it.inner) it.inner = it.inner.map((seg) => seg.map(mv)); it.home = v; if (p.arm) p.armLen = Math.max(0.8, dist2(p.dp, it.at) - p.rp - it.hh); } }
       for (const f of FIB) {
-        const cs = cabStyle(f.cab, f.ex, f.cores);
+        const cs = cabStyle(f.cab, f.ex, f.cores), byIt = f.byS || new Set();
         // the fiber's points with a cable point; a point missing breaks it
         let runs2 = [], rp = [], rs = [];
         f.path.forEach((id, i) => { const p = byId.get(String(id)); if (i > 0 && f.steps[i - 1].gap) { if (rp.length > 1) runs2.push([rp, rs]); rp = []; rs = []; } // (a gap breaks it)
@@ -3732,7 +3764,7 @@
         if (rp.length > 1) runs2.push([rp, rs]);
         for (const [P, ST] of runs2) {
           // each span's line runs from its pole's cable point, or from the side of the block on the cable there, to the next one (as the cable)
-          const m = P.length - 1, E = P.map((p, i) => { const it = inl.get(p); if (!it) return null;
+          const m = P.length - 1, E = P.map((p, i) => { const it = inl.get(p); if (!it || byIt.has(String(p.id))) return null;
             const e1 = add2(it.at, it.ax, -(it.hlo || it.hl)), e2 = add2(it.at, it.ax, it.hhi || it.hl), near = (q) => (it.radial ? blkEnd(it, it.at, q) : dist2(e1, q) <= dist2(e2, q) ? e1 : e2);
             const ein = i > 0 ? near(P[i - 1].A) : null; let eout = i < m ? near(P[i + 1].A) : null; if (ein && eout && ein === eout) eout = ein === e1 ? e2 : e1; return { it, ein, eout }; });
           const S0 = P.slice(0, m).map((p, j) => (E[j] ? E[j].eout : p.A)), S1 = P.slice(1).map((p, j) => (E[j + 1] ? E[j + 1].ein : p.A));
@@ -3746,7 +3778,7 @@
             const p = P[i], B = E[i];
             if (B) { // a block on the cable: the lane ends at its side and the next one starts at its other side, side by side within it
               if (B.ein) { const Q = sideOf(B.it, B.ein, ST[i - 1]); if (offL(i - 1, Q) > 0.05) cur.push(at(i - 1, Math.max(0, Ls[i - 1] - Lt[i - 1]))); cur.push(Q); pieces.push(cur); cur = []; }
-              if (B.it.inner && B.it.inner.length) { const v = sideOf(B.it, [0, 0], ST[i] || ST[i - 1]); B.it.inner.forEach((seg) => pieces.push(seg.map((q) => add2(q, v, 1)))); } // (two boxes on the pole: the cable between them, in the fiber's lane)
+              if (B.it.home && B.it.inner && B.it.inner.length) pieces.push(...B.it.inner.map((seg) => seg.slice())); else if (B.it.inner && B.it.inner.length) { const v = sideOf(B.it, [0, 0], ST[i] || ST[i - 1]); B.it.inner.forEach((seg) => pieces.push(seg.map((q) => add2(q, v, 1)))); } // (two boxes on the pole: the cable between them, in the fiber's lane)
               if (B.eout) { const Q = sideOf(B.it, B.eout, ST[i]); cur = [Q]; u0 = 0; if (offL(i, Q) > 0.05) { cur.push(at(i, Math.min(Ls[i], Lt[i]))); u0 = Math.min(Ls[i], Lt[i]); } }
               continue;
             }
@@ -3891,16 +3923,17 @@
     const sizesDn = (h0, hmin) => { const out = []; for (let h = h0; h > hmin + 1e-9; h *= 0.9) out.push(h); out.push(hmin); return out; };
     const segB = (p, q, w) => Spots.box((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, dist2(p, q), w, deg([q[0] - p[0], q[1] - p[1]]));
     const laneInfo = new Map(), spanKeys = new Set(spans.map((s) => K2(s.ia, s.ib))), cabDone = new Set(), cabAt = []; // (the cable types given their own labels; where)
-    FIB.forEach((f) => f.steps.forEach((st) => { if (st.gap) return; const k = K2(st.a, st.b); let li = laneInfo.get(k); if (!li) { li = { a: String(st.a), b: String(st.b), n: Math.max(1, st.n || 1), lanes: [] }; laneInfo.set(k, li); } li.lanes[st.k || 0] = { t: f.lbl || '', ex: !!f.ex, cab: f.cab || '', n: f.n }; }));
+    FIB.forEach((f) => f.steps.forEach((st) => { if (st.gap) return; const k = K2(st.a, st.b); let li = laneInfo.get(k); if (!li) { li = { a: String(st.a), b: String(st.b), n: Math.max(1, st.n || 1), lanes: [] }; laneInfo.set(k, li); } li.lanes[st.k || 0] = { t: f.lbl || '', ex: !!f.ex, cab: f.cab || '', n: f.n, ...(st.o != null ? { o: st.o } : {}) }; }));
     const roadSgn = (P, Q, nl) => { const tw = [(P.td ? P.td[0] : 0) + (Q.td ? Q.td[0] : 0), (P.td ? P.td[1] : 0) + (Q.td ? Q.td[1] : 0)]; return (nl[0] * tw[0] + nl[1] * tw[1]) < -1e-6 ? -1 : 1; };
     const linesOf = (s, li) => { // the span's cable lines: [{ r: from the cable's line toward the road, t, ex, cab }]
       let zz = false; if (li && s && !li.lanes[0] && li.lanes.every((x) => !x || x.ex)) { const L2 = li.lanes.slice(); L2[0] = { t: (s.runLbls || [])[0] || '', ex: false, cab: s.cable || '' }; li = { ...li, lanes: L2 }; zz = true; } // (only existing fibers: the span's own cable on lane 0; beta 6.8: the others from its line toward the road, as drawn)
       if (li) { const P0 = byId.get(li.a), Q0 = byId.get(li.b); if (!P0 || !Q0 || !P0.A || !Q0.A) return []; const t0 = unit(P0.A, Q0.A), sg = roadSgn(P0, Q0, [-t0[1], t0[0]]), n = li.n;
-        return li.lanes.map((x, k) => (x ? { r: (zz ? k : sg * (k - (n - 1) / 2) + (n - 1) / 2) * LANE_G, ...x } : null)).filter(Boolean); }
+        return li.lanes.map((x, k) => (x && x.o != null ? { ...x, r: x.o * sg } : x ? { r: (zz ? k : sg * (k - (n - 1) / 2) + (n - 1) / 2) * LANE_G, ...x } : null)).filter(Boolean); }
       const P = byId.get(String(s.ia)), Q = byId.get(String(s.ib)), t = unit(P.A, Q.A), sg = roadSgn(P, Q, [-t[1], t[0]]), gap = 1.2 * kG, lb = s.runLbls || [];
       return [{ r: 0, t: lb[0] || '', ex: false, cab: s.cable || '' }, ...(s.more || []).map((cab, i) => ({ r: gap * (s.moreOff ? s.moreOff[i] : i + 1) * sg, t: lb[i + 1] || '', ex: !!(s.moreEx && s.moreEx[i]), cab }))];
     };
-    const endPt = (p, toward) => blkEnd(inl.get(p), p.A, toward); // where the cable is drawn from: the pole's cable point, or the side of the block on the cable there
+    const endPt = (p, toward) => { const it = inl.get(p), e = blkEnd(it, p.A, toward); return it && it.home ? [e[0] - it.home[0], e[1] - it.home[1]] : e; }; // (home: a box on its cable's lane, beta 7.74: the span's own line)
+    // endPt: where the cable is drawn from: the pole's cable point, or the side of the block on the cable there
     const geoOf = (P, Q) => { const a = endPt(P, Q.A), b = endPt(Q, P.A); let t = unit(a, b), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       const pth = FOLLOW ? spanPath.get(`${P.id}|${Q.id}`) : null; if (pth) { const Ls = pth.slice(1).map((q, i) => dist2(pth[i], q)), half = Ls.reduce((x, y) => x + y, 0) / 2; let acc = 0; for (let i = 0; i < Ls.length; i++) { if (acc + Ls[i] >= half) { const f = (half - acc) / (Ls[i] || 1); m = [pth[i][0] + (pth[i + 1][0] - pth[i][0]) * f, pth[i][1] + (pth[i + 1][1] - pth[i][1]) * f]; t = unit(pth[i], pth[i + 1]); break; } acc += Ls[i]; } } // (beta 6.1: a span following its road: its labels at the drawn line's middle, along it there)
       const nl = [-t[1], t[0]]; return { a, b, t, nl, sg: roadSgn(P, Q, nl), rd: readable(deg(t)), m, L: dist2(a, b) }; };
@@ -5425,7 +5458,7 @@
           let lead = null; if (!ph && NS.leader) { const la = add2(p.dp, u, rOf(p) * 1.6 + 0.3), lb = add2(q, u, -nd / 2 - 0.2), L = dist2(la, lb); if (L > 0.5 && (la[0] - p.dp[0]) * (lb[0] - la[0]) + (la[1] - p.dp[1]) * (lb[1] - la[1]) > 0) { const m = [(la[0] + lb[0]) / 2, (la[1] + lb[1]) / 2]; lead = Spots.box(m[0], m[1], L, 0.4, deg(u)); } }
           // (a number's circle is kept off the road by RING above: the road lines and the cable inside the road do not count for its box)
           if (lead) { const la = add2(p.dp, u, rOf(p) + 0.2), L = dist2(la, q) - nd / 2; let thru = false; for (let k = 1; k * 1.0 < L; k++) if (R.idx.inside(add2(la, u, k * 1.0), -1, 0.3)) { thru = true; break; } if (thru) continue; } // (never through a road)
-          if (mine && !(ph ? spots.hits(c.boxes[0]) : spots.hitsW(c.boxes[0], NUM_W)) && !(lead && spots.hitsW(lead, LW))) return { free: c, rest };
+          if (mine && !(ph ? spots.hits(c.boxes[0]) : spots.hitsW(c.boxes[0], odnV ? NUM_WO : NUM_W)) && !(lead && spots.hitsW(lead, LW))) return { free: c, rest };
           if (mine) { c.lead = lead; c.cost = tr.cost || 0; rest.push(c); }
         }
         return { free: null, rest };
@@ -5550,7 +5583,7 @@
         if (!cn && S0.ph) { const S1 = setup(p, true), r1 = search(S1, Infinity); if (r1.free) { commit(S1, r1.free, 'number: no room for its photo'); nNoRoom++; mkPut(round, S1, r1.free, 'number: no room for its photo', 'later', { out: 'num', left: lf }); continue; } } // (v2.42.26: no room for its photo anywhere: its number)
         if (!cn && S0.ph && TIDY) { nNoRoom++; drop++; mkPut(round, S0, null, how, 'later', { out: 'drop', left: lf }); continue; } // (beta 6.0: Tidy: not over anything either: left out, listed in the README, as the note says)
         // nothing free: the place covering least (v2.41.1: a number's circle over something counts more than its leader line across it)
-        const bad = (x) => (S0.ph ? spots.hits(x.boxes[0]) : spots.hitsW(x.boxes[0], NUM_W)) * 10 + (x.lead ? Math.min(1, spots.hitsW(x.lead, LEAD_W2)) * 3 + spots.hitsW(x.lead, LEAD_W2) * 0.2 : 0) + (p.on ? x.cost * 0.5 : x.gap);
+        const bad = (x) => (S0.ph ? spots.hits(x.boxes[0]) : spots.hitsW(x.boxes[0], odnV ? NUM_WB : NUM_W)) * 10 + (x.lead ? Math.min(1, spots.hitsW(x.lead, LEAD_W2)) * 3 + spots.hitsW(x.lead, LEAD_W2) * 0.2 : 0) + (p.on ? x.cost * 0.5 : x.gap);
         if (!cn) { how = 'not free'; miss++; ms = true; cn = r.rest.reduce((b, x) => (!b || bad(x) < bad(b) ? x : b), null) || { q: add2(p.dp, p.ov || [1, 0], rOf(p) + 2 + Math.hypot(w, h) / 2), u: p.ov || [1, 0], boxes: [] }; }
         commit(S0, cn, how); mkPut(round, S0, cn, how, 'later', { out: 'commit', ...(shK != null ? { shrunk: shK } : {}), ...(shO ? { over: true } : {}), ...(ms ? { miss: true } : {}), ...(lf ? { left: true } : {}) });
       }

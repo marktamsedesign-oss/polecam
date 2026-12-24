@@ -8294,9 +8294,9 @@
       stretch of spans they run on together, however each span was drawn (a → b or b → a): the side each turns off to where they part
       (at either end of the stretch, from the way they came), else the lower RUN on the right of its own way. So through a turn one
       stays inside and the other outside, and the lanes nest instead of swapping sides at the corner. */
-  function fibAnnotate(R, pts) {
+  function fibAnnotate(R, pts, F0) { // (F0: the fibers to lay out, for fibBeside; none: the open project's)
     R.fib = null; R.spans.forEach((s) => { s.lanes = []; s.fibers = []; });
-    const F = fibers(); if (!F.length) return R;
+    const F = F0 || fibers(); if (!F.length) return R;
     const by = new Map(pts.map((p) => [p.id, p])), sk = new Map(R.spans.map((s) => [spanKey(s.ia, s.ib), s])), hops = new Map();
     const list = F.map((f) => ({ ...f, path: f.path.filter((id) => by.has(id)) })).filter((f) => f.path.length).sort((a, b) => a.n - b.n);
     list.forEach((f) => {
@@ -8337,8 +8337,38 @@
       h.fs = h.fs.slice().sort((x, y) => sc.get(x) - sc.get(y) || dir * (x.n - y.n));
     }
     R.spans.forEach((s) => { const h = hops.get(spanKey(s.ia, s.ib)); s.lanes = h ? h.fs : []; s.fibers = s.lanes.filter((f) => !f.ex); });
-    R.fib = { list, planned: list.filter((f) => !f.ex && f.path.length > 1), hops, by };
+    R.fib = { list, planned: list.filter((f) => !f.ex && f.path.length > 1), hops, by }; if (!F0 && isOdn()) R.fib.side = fibBeside(R, pts);
     return R;
+  }
+  /** (beta 7.74, ODN) The owner, on two sub-feeders drawn on each other: "allow some offset on the cable running on the same road and poles to make them
+      viewable correctly and separately so that the implementation team will not see it as a single file due to overlapping but will see it as 2 separate
+      cables". Cables that share a span have a lane each; a cable that runs straight past a pole another one stops at shares no span with it, so the two
+      lay on one line. As drawn (the map, the Drawing, the plan) its way goes past those poles too, in a lane of its own: { list: the fibers with those
+      poles in their path, each with beside: [the poles it only runs past], pass: [the spans drawn that way, a and b]; hops }, or null: no such place,
+      everything drawn as before. Nothing recorded changes: its path, its spans, their lengths, the BOQ, the splicing. */
+  const BESIDE_M = 8;
+  function fibBeside(R, pts) {
+    const L = R.fib.list.filter((f) => f.path.length > 1), by = R.fib.by; if (L.length < 2) return null;
+    const xy = xyOf(by.get(L[0].path[0]).lat), at = new Map(), nx = new Map(), xyId = (id) => at.get(id) || at.set(id, xy(by.get(id))).get(id);
+    L.forEach((f) => f.path.forEach((id, i) => { const m = nx.get(id) || nx.set(id, new Map()).get(id), put = (q) => (m.get(q) || m.set(q, new Set()).get(q)).add(f); if (i) put(f.path[i - 1]); if (i < f.path.length - 1) put(f.path[i + 1]); })); // (each point's next ones, and on which fibers)
+    let any = false; const list = L.map((f) => { const on = new Set(f.path), path = [f.path[0]], beside = [], pass = [];
+      for (let i = 1; i < f.path.length; i++) { const a = f.path[i - 1], b = f.path[i], A = xyId(a), B = xyId(b), dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy); let C = new Map();
+        if (len > 2 * BESIDE_M) for (const id of nx.keys()) { if (on.has(id)) continue; const q = xyId(id), t = ((q.x - A.x) * dx + (q.y - A.y) * dy) / len; if (t > BESIDE_M / 2 && t < len - BESIDE_M / 2 && Math.abs((q.x - A.x) * dy - (q.y - A.y) * dx) / len <= BESIDE_M) C.set(id, t); }
+        for (let n = -1; C.size && n !== C.size;) { n = C.size; C = new Map([...C].filter(([id]) => [...nx.get(id)].some(([q, G]) => (q === a || q === b || C.has(q)) && [...G].some((g) => g !== f)))); } // (one that another cable runs along to: not a cable that only crosses there)
+        if (C.size) { any = true; pass.push([a, b]); [...C].sort((u, v) => u[1] - v[1]).forEach(([id]) => { path.push(id); beside.push(id); on.add(id); }); }
+        path.push(b); }
+      return { ...f, path, beside, pass }; });
+    if (!any) return null;
+    const sp = R.spans.map((s) => ({ ia: s.ia, ib: s.ib, len: s.len })), has = new Set(sp.map((s) => spanKey(s.ia, s.ib)));
+    list.forEach((f) => { if (f.beside.length && !f.ex) for (let i = 1; i < f.path.length; i++) { const a = f.path[i - 1], b = f.path[i], k = spanKey(a, b); if (!has.has(k) && (f.beside.includes(a) || f.beside.includes(b))) { has.add(k); sp.push({ ia: a, ib: b, len: haversine(by.get(a), by.get(b)) }); } } });
+    const F = fibAnnotate({ spans: sp }, pts, list).fib; return { list: F.list, hops: F.hops, by };
+  }
+  /** (beta 7.74, ODN) the points whose LCP or NAP a cable only runs past: another cable feeds it (the network's own tree). The plan draws it beside the box,
+      not into it: { a RUN's fid: [ids] }. */
+  function odnPastBox(F) {
+    const T = odnTree(), out = {}; if (!T) return out; const all = new Map(T.cables.map((c) => [c.fid, c.fids])), at = new Map();
+    [...T.lcps, ...T.naps].forEach((x) => (all.get(x.fid) || [x.fid]).forEach((id) => (at.get(String(x.pole)) || at.set(String(x.pole), new Set()).get(String(x.pole))).add(String(id))));
+    F.forEach((f) => { const id = String(fidOf(f)), L = f.path.slice(1, -1).map(String).filter((p) => at.has(p) && !at.get(p).has(id)); if (L.length) out[id] = L; }); return out;
   }
   /** v2.42.20: a fiber's start or end: { id, kind (Closure, NAP, LCP, Dummy NAP, ODF, ODC, Site, Handhole…, Pole), ref, at, state }. */
   function fibEnd(f, which, by) {
@@ -8412,6 +8442,7 @@
   /** A fiber's points in its lane (6 px from the others on a shared span), projected at zoom z. (Grab the cable: its handles and the
       cable under a long press are found on the line as drawn.) */
   function fibPx(R, f, z) {
+    const D = R.fib.side, g = D && !f.pass ? D.list.find((x) => x.n === f.n && x.pass.length) : null; if (D && !f.pass) return g ? (() => { const own = new Set(g.beside), P = fibPx({ fib: D }, g, z); return P.filter((_, i) => !own.has(g.path[i])); })() : fibPx({ fib: D }, D.list.find((x) => x.n === f.n) || { ...f, pass: [] }, z); // ((beta 7.74) as drawn beside the others: its own points)
     const by = R.fib.by, GAP = 6, pj = (id) => { const p = by.get(id); return map.project([p.lat, p.lon], z); };
     const off = (a, b) => { const h = R.fib.hops.get(spanKey(a, b)); if (!h || h.fs.length < 2) return [0, 0];
       const A = pj(h.a), B = pj(h.b), dx = B.x - A.x, dy = B.y - A.y, Ln = Math.hypot(dx, dy) || 1, o = (h.fs.indexOf(f) - (h.fs.length - 1) / 2) * GAP; return [dy / Ln * o, -dx / Ln * o]; }; // (y down: the plan's left normal)
@@ -8421,6 +8452,7 @@
   function drawFibLanes(R) {
     fibLayer.clearLayers(); if (!R || !R.fib || !R.fib.list.length) return;
     const z = map.getZoom();
+    const D = R.fib.side; if (D) R = { fib: D }; // ((beta 7.74, ODN) cables on the same poles beside each other, fibBeside)
     const order = R.fib.list.slice().sort((a, b) => (a.n === fibSel) - (b.n === fibSel));
     for (const f of order) {
       if (f.path.length < 2) continue;
@@ -8458,7 +8490,7 @@
   /** v2.42.23: the Drawing's fibers: each a line through its points, broken where a new fiber is on no span (a gap); on a route span
       with only existing fibers, lane 0 is the span's own cable (z: the lanes counted from the cable's line). */
   function drwFibs(R, U) {
-    if (!R || !R.fib) return []; const out = [];
+    if (!R || !R.fib) return []; const out = []; if (R.fib.side) R = { fib: R.fib.side };
     R.fib.list.filter((f) => f.path.length > 1 && f.path.every((id) => R.fib.by.get(id))).forEach((f) => {
       let pts = [U(R.fib.by.get(f.path[0]))], ids = [String(f.path[0])], st = [];
       const flush = () => { if (pts.length > 1) out.push({ ex: !!f.ex, cab: f.cab || '', n: f.n, cores: f.ex ? exCores(f) : (CAB[f.cab] || {}).cores || 0, pts, ids, st }); }; // (v2.42.24: its poles, run and size)
@@ -8516,8 +8548,8 @@
   }
   function planFibs(R) {
     if (!R || !R.fib || !R.fib.list.length) return [];
-    const many = R.fib.list.filter((f) => f.path.length > 1).length > 1;
-    return R.fib.list.filter((f) => f.path.length > 1).map((f) => ({ n: f.n, cab: f.cab || '', ex: !!f.ex, ...(f.ex ? { cores: exCores(f) } : {}), path: f.path.map(String), lbl: fibIdLbl(runLbl((cabLabelOf({ lanes: [f] }, 'a')[0] || {}).t || '', runNo(f, many ? f.n : 0)), f), // ((beta 7.61, F) its cable ID after it
+    if (R.fib.side) R = { fib: R.fib.side }; const many = R.fib.list.filter((f) => f.path.length > 1).length > 1, past = isOdn() && many ? odnPastBox(R.fib.list) : {}; // ((beta 7.74, ODN) as they are drawn beside each other; by: the points whose box it only runs past; pass: its spans drawn past other poles)
+    return R.fib.list.filter((f) => f.path.length > 1).map((f) => ({ n: f.n, ...((L) => (L.length ? { by: L } : {}))([...new Set([...(f.beside || []).map(String), ...(past[String(fidOf(f))] || [])])]), ...(f.pass && f.pass.length ? { pass: f.pass.map((q) => q.map(String)) } : {}), cab: f.cab || '', ex: !!f.ex, ...(f.ex ? { cores: exCores(f) } : {}), path: f.path.map(String), lbl: fibIdLbl(runLbl((cabLabelOf({ lanes: [f] }, 'a')[0] || {}).t || '', runNo(f, many ? f.n : 0)), f), // ((beta 7.61, F) its cable ID after it
       steps: f.path.slice(1).map((b, i) => { const a = f.path[i], h = R.fib.hops.get(spanKey(a, b)); if (!h || (!h.s && !f.ex)) return { a: String(h ? h.a : a), b: String(h ? h.b : b), k: 0, n: 1, gap: true }; // (a new fiber's gap: not drawn)
         const k = Math.max(0, h.fs.indexOf(f)), z = !!h.s && !h.fs.some((x) => !x.ex); return { a: String(h.a), b: String(h.b), k: z ? k + 1 : k, n: z ? h.fs.length + 1 : h.fs.length, ...(z ? { z: true } : {}) }; }) })); // (a route span with only existing fibers: its own cable on lane 0; beta 6.8: z, the plan counts these lanes from it toward the road)
   }
@@ -25234,9 +25266,9 @@
   const ODN_VER = [[2, 'Version 2'], [1, 'Version 1']], ODN_NAP = [[16, '1:16'], [8, '1:8']], odnNaps = (v) => (v === 1 ? [[16, '16 ports'], [8, '8 ports']] : ODN_NAP), odnNapSay = (n) => (odnSet().ver === 1 ? `${n} ports` : `1:${n}`); // ((beta 7.73) Version 1's NAP: two 1:8s, or one)
   function npNetRender() {
     const on = ['', 'survey'].includes($('npCat').value || ''), from = on && $('npPurpose').value === 'As-built' ? $('npFromPlan').value : '', net = from ? netOf(from) : npNet, set = from ? odnSet(from) : npOdn;
-    $('npNetBox').hidden = !on; if (!on) return;
-    odnChips($('npNetChips'), ODN.NETS.map(([v, t]) => [v, t, from && v !== net ? 'The As-Plan\u2019s network type' : '']), net, (v) => { npNet = v; npNetRender(); });
-    $('npOdnRows').hidden = net !== 'odn';
+    /* ((beta 7.74) the form's first row: it stays for a PAT, Defects or FAT, with nothing to choose, so the rows under it do not move) */ $('npNetNone').hidden = on;
+    odnChips($('npNetChips'), ODN.NETS.map(([v, t]) => [v, t, !on ? 'PAT, Defects and FAT have no network type' : from && v !== net ? 'The As-Plan\u2019s network type' : '']), on ? net : '', (v) => { npNet = v; npNetRender(); });
+    $('npOdnRows').hidden = !on || net !== 'odn';
     odnChips($('npOdnVer'), ODN_VER.map(([v, t, off]) => [v, t, off || (from && v !== set.ver ? 'As the As-Plan' : '')]), set.ver, (v) => { npOdn = { ...npOdn, ver: v }; npNetRender(); });
     odnChips($('npOdnNap'), odnNaps(set.ver).map(([v, t]) => [v, t, from && v !== set.nap ? 'As the As-Plan' : '']), set.nap, (v) => { npOdn = { ...npOdn, nap: v }; npNetRender(); });
   }

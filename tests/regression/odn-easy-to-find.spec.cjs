@@ -25,12 +25,12 @@ async function town(dev) {
 test('New project: the network type is there before a Task is chosen; ODN shows its version and NAP size', async () => {
   const { page, errors, ctx } = await env.open({ dev: R.COMPUTER, user: R.JUAN, projects: { 'DEMO BEFORE': { recs: R.poles('DEMO BEFORE', 2), meta: { mode: 'survey', purpose: 'As-plan' } } } });
   try {
-    await R.closeAll(page); await page.click('#projectBtn'); await page.waitForSelector('#projects:not([hidden])'); await page.click('#newProjBtn'); await page.waitForSelector('#newProj:not([hidden])'); await page.waitForTimeout(300); await page.fill('#npName', 'DEMO NEW'); await page.waitForTimeout(300);
+    await R.closeAll(page); await page.click('#projectBtn'); await page.waitForSelector('#projects:not([hidden])'); await page.click('#newProjBtn'); await page.waitForSelector('#newProj:not([hidden])'); await page.waitForTimeout(300); assert.equal(await N.shown(page, 'npNetBox'), true, 'as the form opens, before any detail (beta 7.74)'); await page.fill('#npName', 'DEMO NEW'); await page.waitForTimeout(300);
     assert.equal(await N.shown(page, 'npNetBox'), true, 'before anything is chosen'); assert.equal(await N.shown(page, 'npOdnRows'), false);
-    assert.ok(await page.evaluate(() => document.getElementById('npNetBox').getBoundingClientRect().top < document.getElementById('npCatCards').getBoundingClientRect().top), 'above Task');
+    assert.ok(await page.evaluate(() => document.getElementById('npNetBox').getBoundingClientRect().top < document.getElementById('npCatCards').getBoundingClientRect().top), 'above Task'); assert.equal(await page.evaluate(() => { const L = [...document.querySelectorAll('#newProj .npform .field')].filter((e) => e.offsetHeight).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top); return L[0].id; }), 'npNetBox', 'the first of the form, before Territory (beta 7.74)');
     await page.click('#npNetChips [data-v="odn"]'); await page.waitForTimeout(200); assert.equal(await N.shown(page, 'npOdnRows'), true); assert.deepEqual(await N.chips(page, 'npOdnNap'), ['1:16*', '1:8']);
     await page.click('#npCatCards [data-cat="survey"]'); await page.waitForTimeout(200); assert.deepEqual([await N.shown(page, 'npNetBox'), await N.shown(page, 'npOdnRows')], [true, true], 'a Survey: as chosen'); assert.ok((await N.chips(page, 'npNetChips')).includes('ODN*'));
-    await page.click('#npCatCards [data-cat="PAT"]'); await page.waitForTimeout(200); assert.equal(await N.shown(page, 'npNetBox'), false, 'PAT has none'); assert.deepEqual(errors, []);
+    await page.click('#npCatCards [data-cat="PAT"]'); await page.waitForTimeout(200); assert.deepEqual([await N.shown(page, 'npNetNone'), await N.shown(page, 'npOdnRows'), await page.evaluate(() => document.querySelectorAll('#npNetChips .chip:not([disabled])').length)], [true, false, 0], 'PAT has none'); assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });
 test('Projects on a computer: ODN network and Auto design under the open ODN task, and in its menu; a CORE task has none', async () => {
