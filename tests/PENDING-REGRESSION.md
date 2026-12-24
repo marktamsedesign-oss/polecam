@@ -4,6 +4,19 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.76 / 2.45.77 (on beta 7.75 / 2.45.76; main is 2.45.69): one size, cables along the streets, the link highlighter; the data links
+
+The owner (24 Dec), twelve photos and a list of data link gaps (all kept out of the repository). In the README's "What changed" (beta 7.76 / 2.45.77) and in CLAUDE.md
+("Data links", "ODN (FTTH) planning"). New: the files under "Beta 7.76 / 2.45.77" in `tests/regression/REQUIRED.txt`, the list `DATA-LINKS.txt` and the workflow
+`data-links.yml` (the data link tests at every push to `beta` and `main`). Changed on purpose: named in the README. Every gap of the list is done.
+
+The data link tests: 22 files, 51 of 51 checks.
+
+The whole suite on this release (24 Dec, on its last code change, before any push): 446 files, 406 passed, 38 skipped (the same 38 as on beta 7.75: they need an older build or
+the private inputs, which never go into the repository), 2 failed, both tests that had not followed a change of this release made on purpose: `find-setting` (the list of Plan
+style's ODN rows lacked the new switch) and `splice-cables-easy-to-follow` (an LCP's further outputs, on a drawing kept by beta 7.70). Both follow it now, named in the README,
+and pass (14 of 14, 24 of 24); no app file changed after the run.
+
 ## Beta 7.75 / 2.45.76 (on beta 7.74 / 2.45.75; main is 2.45.69): Version 1 as the company draws it, the splicing panel on the ODN drawings
 
 The owner (24 Dec), ten photos (all kept out of the repository). In the README's "What changed" (beta 7.75 / 2.45.76) and in CLAUDE.md ("ODN (FTTH) planning").
