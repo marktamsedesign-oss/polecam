@@ -534,7 +534,9 @@
         ST.more = false; ST.pal = ''; window.UI.renderTb(); drawSel(); window.UI.renderInfo(); if (ST.sel.length === 1 && window.UIpanel) window.UIpanel.follow(ST.sel[0]);
       } else {
         /* (stage 40, item 155) View: a tap lights it only; on empty paper nothing is selected or lit, its path stops */
-        if (key) { ST.lit = key; drawSel(); return; }
+        /* (beta 7.76, the owner: "add link highlighter (same on the access) showing where it passess thru if i clicked a fiber or NAP ports or ODF ports or
+           Splitter") and its way with it: a port's, a fiber's, a splice's, a splitter's; still nothing selected, no bar and no menu */
+        if (key) { ST.lit = key; var wy = window.UIenc ? window.UIenc.pathOf(key, ST.view) : null; if (wy) { ST.path = Object.assign(wy, { view: ST.view, tap: true }); window.UI.toast('Its path: ' + wy.say + ' (Esc: stop)'); } else if (ST.path && ST.path.tap) ST.path = null; drawSel(); return; }
         ST.sel = []; ST.lit = null;
       }
       /* (demo 7, item 46) a port's or a fiber's label: its whole path, end to end (Esc or a tap on empty paper stops it) */

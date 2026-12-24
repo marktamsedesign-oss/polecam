@@ -541,6 +541,10 @@ const nameGrp = el => el.t === 'cabin' ? (el.tr ? 'troom' : 'cabin') : el.t === 
 const txAuto = S => !(S.site && S.site.txt != null && S.site.txt !== '' && S.site.txt !== 'auto');
 const txK = S => txAuto(S) ? 1 : clamp(num(S.site.txt, 100), 50, 250) / 100;
 const TXS = [1, 0.91, 0.83];                       /* the steps a name is tried at when the size is automatic: 2.2, 2.0 and 1.8 mm on the sheet. 1.8 mm is the usual least height of text on a drawing. */
+/* (beta 7.76, the owner: "similar elements or text labels must have a similar size on first creation of drawing. this is all true for CEF") a plan begun from here on
+   (site.txt1; ui.js start, and Auto pressed in Text): every name in one size, the standard one; a name with no room there gets its arrow, never smaller letters. One made before keeps its look. */
+const tx1 = S => !!(S && S.site && S.site.txt1) && txAuto(S);
+const txHS = (S, h) => txAuto(S) && !tx1(S) ? TXS.map(k => h * k) : [h];
 /* the side of a pole that takes the loop holder and the closure: square to the aerial cable, and the riser's side when the pole has a riser */
 function poleSide(rg, pole, u) { let n = [-u[1], u[0]]; const r = pole ? rg.risers.find(q => q.pole === pole) : null, rs = r ? r.s || r.u : null; if (rs && n[0] * rs[0] + n[1] * rs[1] < -0.01) n = [-n[0], -n[1]]; return n; }
 /* (beta 7.16, CEF drawing) the owner: "Exit Conduit: extend conduits only without concrete scenarios". An exit conduit is the concrete block with the two
@@ -2182,7 +2186,7 @@ function buildTop(S, o) {
     for (const jb of jobs) { const off = labOff(S, jb.key, 'p'); if (off && LB.fixed(jb.key, jb.lines, h * (jb.hk ? TITLE_K[0] : 1), jb.lay, [jb.ap[0] + off[0], jb.ap[1] + off[1]], jb.a || 0, jb.ap, jb.bold ? { bold: 1 } : null)) jb.done = 1; }      /* (past Fill: where it was put is cut off, it finds a place in view) */
     jobs.sort((p, q) => p.o - q.o || (p.area || 0) - (q.area || 0));
     /* A name goes on its item or beside it. When the size is automatic and there is no room, it is tried again smaller, down to what is still easy to read. Only then does it get a leader. */
-    const HS = txAuto(S) ? TXS.map(k => h * k) : [h];
+    const HS = txHS(S, h);
     /* beta 4.2: the rules for the names. A length and the note of the aerial cable always lie along their line. The name of a proposed run or of a fiber stands
        level with a leader and an arrowhead. The name of an existing item is on its body, or level with a leader. (o.tiny, a phone-size drawing, keeps the old rules: there a name with a leader is often left out.) */
     const isLine = k => k === 'ae' || k === 'ug' || S.runs.some(r => r.id === k), isLen = jb => jb.lay === 'ln' || jb.key === 'note';

@@ -1075,7 +1075,9 @@
     pts.forEach(p => {
       if (!isEnd(p.id)) return;
       const W = term.get(p.id) || { T: [], split: '' }, T = W.T, E = ends.get(p.id) || [], cap = capOf(p);
-      const portOf = (c, f) => { const t = T.find(x => x.c === c), i = t ? t.fibers.indexOf(f) : -1; return i >= 0 ? t.ports[i] : null; };
+      /* (beta 7.76: an LCP feeding two NAPs or more on one cable has a group of outputs for each there: the fiber's own group, not the first; the boxes past
+         the first had no output, on the drawing, in the CONNECTIONS and in the FTP. model.outs1: as before) */
+      const portOf = (c, f) => { const t = T.find(x => x.c === c && (m.outs1 || x.fibers.indexOf(f) >= 0)), i = t ? t.fibers.indexOf(f) : -1; return i >= 0 ? t.ports[i] : null; };
       const es = E.map(e => Object.assign({}, e, { ports: e.f.map(f => portOf(e.c, f)) }));
       const portsOf = st => es.filter(e => e.st === st).reduce((a, e) => a.concat(e.ports.filter(x => x != null)), []).sort((x, y) => x - y);
       const working = portsOf('tested'), reserved = portsOf('spliced');
@@ -2434,7 +2436,7 @@
     const nk = c => nL('', c) > 1 ? Math.max(1.8, bwOf(c) * 0.45) : 0.6, reach = (X, c) => half(X).sw + twE(X, c) + nk(c) + 1.4, reach0 = (X, c) => half(X).sw + twE(X, c) + (nL('', c) > 1 ? 1.6 : 0.6) + 0.6; /* (reach0: in rows kept as they were, its fibers fanned in shorter) */
     const cabsOf = (a, b) => b == null || !P.adj.has(a) ? [] : P.adj.get(a).filter(e => e.o === b).map(e => e.c).sort((u, v) => u.k - v.k);
     /* the words beside a tag: at the end that carries the cable's own words, where it goes; at the other, its ID and where it comes from */
-    const tagLines = (c, to, from, main, sheet) => (main ? [] : [{ s: c.name || c.size + 'C', o: { bold: true } }]).concat([(from ? 'FROM ' : 'TO ') + shortName(P, to)], sheet ? [sheet] : []), tagTW = L => Math.max(0, ...L.map(t => typeof t === 'string' ? textW(t, 1.0) : textW(t.s, 1.0, true)));
+    const tagLines = (c, to, from, main, sheet) => (main ? [] : [Object.assign({ s: c.name || c.size + 'C', o: { bold: true } }, W3 && P.m.odfAll ? { h: 1.15 } : {}) /* ((beta 7.76, the owner: "similar ... text labels must have a similar size on first creation of drawing") a cable's ID by its letter as large as beside the cable; its room (cwOf) has it. A splicing kept from before 7.76 stays as it is) */]).concat([(from ? 'FROM ' : 'TO ') + shortName(P, to)], sheet ? [sheet] : []), tagTW = L => Math.max(0, ...L.map(t => typeof t === 'string' ? textW(t, 1.0) : textW(t.s, 1.0, true)));
     const tagW = memo((id, c) => { const o = c.from === id ? c.to : c.from; return Math.max(tagTW(tagLines(c, o, true, false, 'SEE SHEET 88')), cwOf(c)); }), tagLH = c => Math.max(2.5, (chOf(c) + 3.6) / 2), tagHt = (c, main) => main ? chOf(c) + 5 : 4.8; /* (tagHt: a tag over or under a row, with its words) */
     /* the main route, and each point's branches: every branch as a chain of its own, the longest way first */
     const r2T = R2 ? trunkOf(P) : [], r2k = new Map(), r2p = new Map();
@@ -2989,7 +2991,7 @@
         const byIt = (x, y, al, bare) => T => { words(T, x, y, al); if (P.m.noLeaders || bare) return; const x0 = al === 'r' ? x - lw : al === 'c' ? x - lw / 2 : x, n0 = T.p.length; leaderTo(T, [x0, y - 0.45, x0 + lw, y + lh + 0.45], ov, od[0], od[1], tl); T.p.slice(n0).forEach(q => { q.ldr = 'clbl:' + c.key; }); };
         const cl = (v, lo, hi) => lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)), line = Q => { G.pl(Q, tl, { lw: tk }); G.p[G.p.length - 1].way = 1; }; /* (way: lit with any of its fibers) */
         /* a tag: a white pentagon pointing the way the cable goes (dx, dy), its letter in it; the words by it, inward */
-        const tag = (x, y, dx, dy, s, L2, tx2, ty2, al) => { const a = TAGW / 2, b = TAGH / 2, Q = dy ? [[x - a, y + b], [x + a, y + b], [x + a, y - b + 1.1], [x, y - b - 0.5], [x - a, y - b + 1.1]] : [[x - dx * a, y + b], [x + dx * (a - 1.1), y + b], [x + dx * (a + 0.5), y], [x + dx * (a - 1.1), y - b], [x - dx * a, y - b]]; G.fl(Q, 'HILITE', { col: WHITE }); G.pl(Q, tl, { close: true, lw: 0.3 }); G.p[G.p.length - 1].way = 1; G.tx(x - dx * 0.15, y + (dy ? 0.1 : 0), s, 1.7, tl, { al: 'c', va: 'm', bold: true }); G.group(() => L2.forEach((t, i) => G.tx(tx2, ty2 - 1.55 * i, typeof t === 'string' ? t : t.s, 1.0, typeof t === 'string' ? 'TEXT' : tl, { al, bold: typeof t !== 'string' }))); };
+        const tag = (x, y, dx, dy, s, L2, tx2, ty2, al) => { const a = TAGW / 2, b = TAGH / 2, Q = dy ? [[x - a, y + b], [x + a, y + b], [x + a, y - b + 1.1], [x, y - b - 0.5], [x - a, y - b + 1.1]] : [[x - dx * a, y + b], [x + dx * (a - 1.1), y + b], [x + dx * (a + 0.5), y], [x + dx * (a - 1.1), y - b], [x - dx * a, y - b]]; G.fl(Q, 'HILITE', { col: WHITE }); G.pl(Q, tl, { close: true, lw: 0.3 }); G.p[G.p.length - 1].way = 1; G.tx(x - dx * 0.15, y + (dy ? 0.1 : 0), s, 1.7, tl, { al: 'c', va: 'm', bold: true }); G.group(() => L2.forEach((t, i) => G.tx(tx2, ty2 - 1.55 * i, typeof t === 'string' ? t : t.s, t.h || 1.0, typeof t === 'string' ? 'TEXT' : tl, { al, bold: typeof t !== 'string' }))); };
         if (k.kind !== 'flag') {
           /* its way, where its oval is on it and its words by it. Moved by hand (v): the line and its oval go, its words stay where they were (the owner, Q6), their arrow after it */
           /* (mid: where its oval stands before the move, by its two points: a box at its end grown since does not slide it) */

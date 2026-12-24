@@ -606,6 +606,7 @@
       title: Object.assign({}, P.title), points: pts, cables: cables, links: links,
       /* [A4] (demo 7, item 47) the readings per port ('site|port': { otdr, opm, date }), as tested: the FTP and As-Built print them */
       readings: Object.assign({}, A.read || {}) };
+    if (set.outs1) model.outs1 = true; /* (splice.js portOf) */
     var dots = {};
     if (cables.some(function (c) { return c.status === 'existing'; })) {
       SP.assign(model).cableInfo.forEach(function (ci) { if (ci.status !== 'existing') return; var fid = B.pieceBy[ci.key].fid; dots[fid] = (dots[fid] || []).concat(ci.liveAtFdu); });
