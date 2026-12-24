@@ -25245,7 +25245,7 @@
   const npNetMeta = () => ({ net: npNet, ...(npNet === 'odn' ? { odn: { ver: npOdn.ver, nap: npOdn.nap } } : {}) });
   /** Written on the open project (or name): its network type, or some of its ODN settings; what shows it drawn again. */
   function netPut(net, name) { const n = name || S.project; if (!n || !ODN.NET_LABEL[net] || netOf(n) === net) return; S.meta = S.meta || {}; S.meta[n] = { ...pmeta(n), net, ...(net === 'odn' && !pmeta(n).odn ? { odn: { ver: 2, nap: 16 } } : {}) }; LOG.info('project.net', { net }); netAfter(); }
-  function odnPut(o, name) { const n = name || S.project; if (!n) return; S.meta = S.meta || {}; S.meta[n] = { ...pmeta(n), odn: { ...(pmeta(n).odn || {}), ...o } }; LOG.info('project.odn', { k: Object.keys(o).join(',') }); netAfter(); }
+  function odnPut(o, name) { const n = name || S.project; if (!n) return; S.meta = S.meta || {}; S.meta[n] = { ...pmeta(n), odn: { ...(pmeta(n).odn || {}), ...o } }; LOG.info('project.odn', { k: Object.keys(o).join(',') }); netAfter(); if (o.ver && n === S.project) renderCableSel(); /* (Route's cables: the 6C drop cable on Version 1 only) */ }
   function netAfter() { cloMemo = null; persist(); renderProjects(); if ($('psCA')) { plNetRender(); renderPlanSet(); } if (typeof cloKick === 'function') cloKick('edit'); }
   /* ---- (beta 7.72, ODN session 4) the network from the route (vendor/odn/odn.js tree: FEEDER and SUB-FEEDER, L901 …, N01 to N04, the second cable, the
      notes). Worked out from the records and the cables, never by hand; what a person sets (an LCP's fiber or number) is in meta.odn.lcp. ---- */
