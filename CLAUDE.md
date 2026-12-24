@@ -50,6 +50,9 @@ Data moves between the records, the route, the ODN network, the CEF plan, the sp
 - Every update, whatever it changes: `node --test tests/regression/link-*.cjs` before showing the owner, and the whole suite (`python3 tests/run_all.py`) before every push. Tell the owner n of n for the link tests on a line of their own.
 - A change that adds or moves data between two of these adds its line to DATA-LINKS.txt and its test `link-<what>.` in the same commit.
 - A name, number, size or count shown in two places is read from one source. A test compares the places, not only one of them.
+- **What the owner chose (24 Dec, beta 7.76):** a typed NAP or LCP ID wins everywhere; a cluster the reference has changed replaces the old one only after asking; a change of network type or version after an on-site approval is asked, and ends the approval.
+- **Numbers once given stay:** `meta.odn.lock` (`GeOdn.lockOf`, `builtOf`): an As-Built starts from its As-Plan's; what is not built keeps its number free. An Undo that takes a network back puts the lock back with it.
+- **Nothing moves by itself:** what is left behind or does not match is a note with a button and an Undo (`GeOdn.leftBehind`, a splice with no closure, an ODF too small), never a silent change.
 
 ## Shared projects: never merged (7.57)
 
