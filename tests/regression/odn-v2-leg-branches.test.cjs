@@ -25,9 +25,9 @@ test('the drawings: the branch by its name, its boxes with the fiber they arrive
   D.B.naps.forEach((z) => assert.equal(T.filter((w) => w === z.id).length, 1, z.id)); assert.deepEqual(C.problems(D), []);
   const E = H.draw(O1, ['detail']), X = E.sheets.flatMap(H.texts); assert.ok(X.some((w) => /SUB-FEEDER 1 BRANCH 1/.test(w)), 'in the detailed splicing'); assert.deepEqual(C.problems(E), []);
 });
-test('as before: a cable with NAPs only is no branch, the first LCP’s second cable is still it; a 24C off a 12C is no branch', () => {
+test('as before: a cable with NAPs only is no branch, the first LCP’s second cable is still it; a cable that leaves a 24C is a leg of its own', () => {
   const T = O.tree(net({ pts: [['e1', 180, 300, NP]], runs: [run('r5', 5, ['a5', 'e1'])] }), {}); assert.equal(T.cables.find((c) => c.fid === 'r5').br || '', ''); assert.equal(T.cables.find((c) => c.fid === 'r4').second, 'a2:1'); assert.ok(!T.cables.some((c) => /BRANCH/.test(c.name)));
-  const U = O.tree(net({ pts: [['e1', 180, 300, LN]], runs: [{ ...run('r5', 5, ['a5', 'e1']), size: 24 }] }), {}); assert.equal(U.cables.find((c) => c.fid === 'r5').br || '', '');
+  const U = O.tree(net({ no: ['r2'], pts: [['e1', 180, 300, LN]], runs: [{ ...run('r2b', 2, ['f2', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7']), size: 24 }, run('r5', 5, ['a5', 'e1'])] }), {}); assert.equal(U.cables.find((c) => c.fid === 'r5').br || '', ''); assert.equal(U.legs.length, 3, 'a leg of its own, as in 7.72');
 });
 test('a reference KMZ: the NAPs beside a cable are on it, a branch starts at the NAP beside its start; one farther off stays off', () => {
   const at = (x, y) => { const p = N.at(x, y); return [p.lat, p.lon]; }, pt = (n, x, y, f) => ({ n, f: f || 'NAP', c: at(x, y) });
