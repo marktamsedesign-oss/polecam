@@ -2,6 +2,8 @@
    of a CORE or ACCESS project makes; this one locks what an As-Built started from it makes: its BOQ (the Excel file's planned, built and difference too), KMZ, cable names, plan labels and
    splicing data, as Beta 7.76 made them before the data link fixes (tests/fixtures/link-guard-as-built.json, made once, 24 Dec 2026; dates and record ids left out).
    Found: 2026-12-24. Fixed in: Beta 7.76 / 2.45.77 (locked in: it was right before).
+   (Changed on purpose in the same beta, the owner's data link prompt, its gap 16: in the BOQ file the planned number of the fiber splices and terminations is the As-Plan's own, 7 and 1, and the
+   difference 0; both said planned 0 before. Only those cells of the fixture were changed: link-as-built-boq-planned-numbers.spec.cjs has the rule.)
    The rule: a data link fix for ODN must not change a CORE or ACCESS As-Built. The fixture is never made again to let a change pass.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, number and place is made up (tests/odn-guard-fixture.cjs).
    Run: node --test tests/regression/link-core-access-as-built-unchanged.spec.cjs */
