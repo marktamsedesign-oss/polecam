@@ -19179,7 +19179,7 @@
   /** A point's group for its number in Each owner from 1: its owner's (markKey), Globe's proposed and new poles apart. */
   const numGrp = (p) => { const k = markKey(p) || '_'; return k === 'GT' && elemOf(p) === 'Pole' && (p.status === 'Proposed' || p.status === 'New') ? GT_NEW : k; };
   /** The numbers: Map id -> number (all the project's points that get one). */
-  function poleNums(pts, R) {
+  function poleNums(pts, R, dry) { // ((beta 7.75) dry: the numbers as the plan gives them, nothing saved)
     const cfg = numCfg(), n0 = pmeta().nums || {}, key = cfg.mode, store = cfg.keep ? { ...(n0[key] || {}) } : {};
     const by = new Map(pts.map((p) => [p.id, p])), grp = (p) => (key === 'owner' ? numGrp(p) : '*'), top = new Map(), out = new Map();
     if (key === 'owner') { const byS = new Map(pts.map((p) => [String(p.id), p])), mixed = Object.entries(store).some(([id, e]) => e && e.g === 'GT' && byS.has(id) && grp(byS.get(id)) === GT_NEW); // ((beta 7.23, fixes) one Globe count from before)
@@ -19191,7 +19191,7 @@
       if (e && e.g === g) { out.set(id, +e.n); return; } // given before (a point now another owner's takes the next number of its new group)
       const n = (top.get(g) || 0) + 1; top.set(g, n); store[id] = { n, g }; out.set(id, n);
     });
-    if (S.project && !planB && JSON.stringify(store) !== JSON.stringify(n0[key] || {})) { S.meta = S.meta || {}; S.meta[S.project] = { ...pmeta(), nums: { ...n0, mode: cfg.mode, keep: cfg.keep, [key]: store } }; persist(); }
+    if (S.project && !planB && !dry && JSON.stringify(store) !== JSON.stringify(n0[key] || {})) { S.meta = S.meta || {}; S.meta[S.project] = { ...pmeta(), nums: { ...n0, mode: cfg.mode, keep: cfg.keep, [key]: store } }; persist(); }
     return out;
   }
   function renderNums() {
@@ -31897,9 +31897,10 @@
   }
   function spliceData(name) {
     const m = pmeta(name), F = siteFieldsOf(name), sfm = sfMeta(F), task = m.taskId && S.cloud && (S.cloud.tasks || []).find((t) => t.id === m.taskId);
+    const NUM = name === S.project && isOdn(name) && odnSet(name).ver === 1 ? xNow(() => poleNums(projPoints(), routeModel(), true)) : null;
     const slim = (p) => { const b = p.boq || {};
       return { id: String(p.id), element: elemOf(p), poleId: elemOf(p) === 'Site' ? siteNameOf(name, p) : String(p.poleId || recName(p) || ''), /* ((stage 36, item 129) a site: its own name and ID, else the project's) */ status: p.status || '', siteKind: p.siteKind || '', closure: !!p.closure, closureId: p.closureId || '',
-        nap: !!p.nap, napId: p.napId || '', nap2: !!p.nap2, nap2Id: p.nap2Id || '', lat: +p.lat, lon: +p.lon,
+        nap: !!p.nap, napId: p.napId || '', nap2: !!p.nap2, nap2Id: p.nap2Id || '', lat: +p.lat, lon: +p.lon, ...(NUM && elemOf(p) === 'Pole' ? { seq: NUM.get(p.id) || 0, pre: recPre(p) } : {}), /* ((beta 7.75) the pole's number on the plan and its type, for the single line of Version 1) */
         boq: { odf: b.odf || '', conn: b.conn || '', clo: b.clo || '', cloSt: b.cloSt || '', cloAuto: !!b.cloAuto, napType: b.napType || '', napSt: b.napSt || '', nap2Type: b.nap2Type || '', nap2St: b.nap2St || '' }, ...(cloAppAny(p) ? { aclo: true } : {}), ...(p.opm ? { opm: p.opm } : {}) /* ((beta 7.74) its loss figures and readings) */ }; }; // ((beta 7.59) aclo: a box the app added, as it wrote it (the page says so)
     const R = name === S.project ? routeModel() : null, list = R && R.fib ? R.fib.list : []; // (the cables as Route has them: their paths on the records there are)
     const LA = R ? (() => { try { return autoLoops(projPoints(), R); } catch (e) { return null; } })() : null, SB = R ? new Map(R.spans.map((s) => [spanKey(s.ia, s.ib), s])) : null; // ((stage 29, item 77) the PMI's figures)
