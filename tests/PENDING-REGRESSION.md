@@ -17,6 +17,10 @@ the private inputs, which never go into the repository), 2 failed, both tests th
 style's ODN rows lacked the new switch) and `splice-cables-easy-to-follow` (an LCP's further outputs, on a drawing kept by beta 7.70). Both follow it now, named in the README,
 and pass (14 of 14, 24 of 24); no app file changed after the run.
 
+On GitHub (the new "Data links" check, its first run): the data link tests 51 of 51; of the 773 node tests one failed, `cef-title-block-edits`. Not the app: where `pdftotext` is not installed
+the tests read a PDF by themselves (`_cef.cjs`), and that reader read every page after the first twice; it does so on beta 7.75 too. Corrected; the ten files that use it pass without
+`pdftotext` (37 of 37).
+
 ## Beta 7.75 / 2.45.76 (on beta 7.74 / 2.45.75; main is 2.45.69): Version 1 as the company draws it, the splicing panel on the ODN drawings
 
 The owner (24 Dec), ten photos (all kept out of the repository). In the README's "What changed" (beta 7.75 / 2.45.76) and in CLAUDE.md ("ODN (FTTH) planning").
