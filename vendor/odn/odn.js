@@ -110,6 +110,17 @@
   }
   /** (beta 7.76, data link 27) The name a person gave a box: its record's ID, unless the app wrote it there (own) or it is a pin's generic NAP-0001. built: an As-Built's record says what was planned, whoever wrote it. */
   function nameOf(x, built) { var t = String(x.id || '').trim(); return !t || (!built && t === x.own) || (!x.slot && /^NAP-\d{4}$/.test(t)) ? '' : t; }
+  /** (beta 7.76, data links 24 and 29) The places where a closure or a dummy NAP stands (new NAPs and LCPs: boxes): on a pole's record, or a pin of its own beside the pole. on: the places on a cable. */
+  function shutAt(P, on) {
+    var S = {}, near = function (r) { if (on[r.id]) return r.id; var b = '', bd = 30; P.records.forEach(function (p) { if (!on[p.id]) return; var d = dist(r, p); if (d < bd) { bd = d; b = p.id; } }); return b; };
+    P.records.forEach(function (r) { var b = r.boq || {}; if (r.element === 'Closure' || (r.element === 'NAP' && isDummy(b.napType))) S[near(r)] = 1; else if (r.closure || r.closureId || (r.nap && isDummy(b.napType)) || (r.nap2 && isDummy(b.nap2Type))) S[r.id] = 1; }); return S;
+  }
+  /** The ODF the legs end on: the one a CEF plan has first, then one at the OLT, then any. { r, name (its FDU ID, else the CEF's own), ports, need, say: in words when its ports are too few }. T: { olt, need, legFibers }. */
+  function odfOf(P, T) {
+    var olt = T.olt, L = (P.records || []).filter(function (r) { return r.element === 'ODF'; }).map(function (r, i) { return [r.cef ? 0 : olt && dist(olt, r) < 60 ? 1 : 2, i, r]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }), r = L.length ? L[0][2] : null, id = r ? String(r.poleId || '').trim() : '', k = T.legFibers;
+    var o = { r: r, name: !r ? 'ODF' : id || (r.cef ? String(r.cef.label || '').trim() || 'ODF' : String(r.closureId || r.napId || '').trim() || 'no ID'), ports: r ? +(/(\d+)/.exec(String((r.boq || {}).odf || '')) || [])[1] || 0 : 0, need: T.need || 0, say: '' };
+    if (o.need && o.ports && o.need > o.ports) o.say = (o.name === 'no ID' ? 'The ODF' : o.name) + ' has ' + o.ports + ' ports and the legs need ' + o.need + ' (' + (k === 12 ? 'twelve' : k === 6 ? 'six' : k) + ' each).'; return o;
+  }
   function tree(P, m) {
     var U = setOf(m).rules, hand = (m && m.odn && m.odn.lcp) || {}, LK = (m && m.odn && m.odn.lock) || {}, V1 = setOf(m).ver === 1, by = {}, on = {}, notes = [], note = function (k, t, o) { var x = { k: k, t: t }; for (var i in o || {}) x[i] = o[i]; notes.push(x); };
     var BU = !!LK.built; /* (beta 7.76, data link 40) an As-Built: its numbers are the ones planned (builtOf) */
@@ -134,7 +145,7 @@
     var dir = function (r, id) { return r.path[0] === id ? r.path.slice() : r.path[r.path.length - 1] === id ? r.path.slice().reverse() : null; };
     /* a cable that goes on from this one's end, of the same size, is the same cable (a feeder drawn in two RUNs): one only, or, for a sub-feeder, the first of them; not one the auto design made to start there (own, session 10) */
     function grow(c) { for (;;) { var end = c.ids[c.ids.length - 1], L = runs.filter(function (r) { return !used[r.fid] && !(r.own && r.path[0] === end) && !!r.ex === c.ex && (r.size || 0) === c.cores && !root[end] && dir(r, end); });
-      if (!L.length || (c.role === 'feeder' && (L.length > 1 || lcpAt(end).length))) return; used[L[0].fid] = 1; c.fids.push(L[0].fid); c.ids = c.ids.concat(dir(L[0], end).slice(1)); } }
+      if (!L.length || (c.role === 'feeder' && (L.length > 1 || lcpAt(end).length))) return; used[L[0].fid] = 1; c.fids.push(L[0].fid); (c.join = c.join || []).push(c.ids.length - 1); c.ids = c.ids.concat(dir(L[0], end).slice(1)); } }
     runs.forEach(function (r) { if (used[r.fid]) return; var k = -1; r.path.forEach(function (id, i) { if (root[id] && (k < 0 || Math.min(i, r.path.length - 1 - i) < Math.min(k, r.path.length - 1 - k))) k = i; }); if (k < 0) return;
       add(r, k <= r.path.length - 1 - k ? r.path.slice(k) : r.path.slice(0, k + 1).reverse(), null, 0); });
     /* what leaves them: first the cables that carry LCPs (or lead to one), nearest the OLT first; then the ones with NAPs only, from the leg whose LCP stands where they start */
@@ -215,7 +226,14 @@
     /* (beta 7.76, data link 27) two boxes with one name, one of them typed */
     var said = {}; LCP.concat(naps).forEach(function (x) { var k = String(x.name || '').trim().toUpperCase(); if (k) (said[k] = said[k] || []).push(x); }); Object.keys(said).forEach(function (k) { var X = said[k]; if (X.length < 2 || !X.some(function (x) { return x.name !== x.id; })) return; note('same', X.length + ' boxes are ' + X[0].name + ': ' + X.map(function (x) { return (LB[x.key] ? 'the LCP at ' : 'the NAP at ') + nm(x.pole); }).join(' and ') + '. Change the ID of one.', { rec: X[X.length - 1].rec }); });
     order.forEach(function (c) { var G = legs.filter(function (g) { var x = C[g.cable]; while (x) { if (x === c) return true; x = x.up < 0 ? null : C[x.up]; } return false; }), need = G.length * U.legFibers; if (c.cores && need > c.cores) note('cores', c.name + ' is ' + c.cores + 'C and carries ' + G.length + ' legs: ' + need + ' fibers.', { fid: c.fid }); });
-    return { cables: order.map(function (c) { return { fid: c.fid, fids: c.fids, n: c.n, role: c.role, no: c.no, name: c.name, up: c.up < 0 ? '' : C[c.up].fid, ui: c.ui, at: Math.round(c.at), leg: c.leg || 0, br: c.br != null ? C[c.br].fid : '', second: c.second || '', cores: c.cores, ex: c.ex, ids: c.ids }; }),
+    /* (beta 7.76, data links 24 and 29) where cables are spliced, two RUNs of one cable that meet or a cable that leaves another to feed a box, with no closure and no box that takes the splice: said, nothing is stopped by it */
+    var shut = shutAt(P, on), fed = {}, bare = [], open = function (id) { if (!id || root[id] || shut[id] || at[id] || bare.some(function (x) { return x.pole === id; })) return; var k = C.reduce(function (n, c) { return c.ids.indexOf(id) >= 0 ? Math.max(n, c.cores) : n; }, 0); bare.push({ pole: id, cores: k }); };
+    L.forEach(function (l) { for (var c = C[l.cable]; c; c = c.up < 0 ? null : C[c.up]) fed[c.i] = 1; }); N.forEach(function (z) { if (z.l) for (var c = z.c; c; c = c.up < 0 ? null : C[c.up]) fed[c.i] = 1; });
+    order.forEach(function (c) { if (c.ex) return; if (c.up >= 0 && fed[c.i]) open(c.ids[0]); (c.join || []).forEach(function (i) { open(c.ids[i]); }); });
+    bare.forEach(function (x) { note('bare', 'Cables are spliced at ' + nm(x.pole) + ' and it has no closure: add one' + (x.cores ? ' (its largest cable is ' + x.cores + 'C)' : '') + '.', { rec: x.pole, clo: x.pole }); });
+    /* (data links 24 and 29) an ODF with fewer ports than the legs need */
+    var F = odfOf(P, { olt: olt[0] || src[0] || null, need: legs.reduce(function (n, g) { return Math.max(n, g.f0 + U.legFibers); }, 0), legFibers: U.legFibers }); if (F.say) note('odf', F.say, { rec: F.r.cef ? (olt[0] || src[0] || {}).id : F.r.id });
+    return { bare: bare, cables: order.map(function (c) { return { fid: c.fid, fids: c.fids, n: c.n, role: c.role, no: c.no, name: c.name, up: c.up < 0 ? '' : C[c.up].fid, ui: c.ui, at: Math.round(c.at), leg: c.leg || 0, br: c.br != null ? C[c.br].fid : '', second: c.second || '', cores: c.cores, ex: c.ex, ids: c.ids }; }),
       legs: legs.map(function (g) { return { no: g.no, fid: C[g.cable].fid, name: C[g.cable].name, f0: g.f0, lcps: g.lcps.map(function (l) { return l.key; }) }; }),
       lcps: LCP.map(function (l) { return { key: l.key, rec: l.rec, pole: l.pole, fid: C[l.cable].fid, leg: l.leg, k: l.k, f: l.f, odf: l.odf, no: l.no, id: l.id, name: l.name, hand: !!l.hand, hold: l.hold, naps: l.naps, second: l.second, typed: l.typed }; }),
       naps: naps.map(function (z) { return { key: z.key, rec: z.rec, pole: z.pole, lcp: z.lcp, n: z.n, id: z.id, name: z.name, fid: C[z.cable].fid, size: z.size, typed: z.typed }; }), notes: notes,
@@ -298,5 +316,5 @@
   }
   /** The lines the clusters hold: { lines, n: clusters with a count, none: without }. */
   function clusterLines(areas) { var r = { lines: 0, n: 0, none: 0 }; (areas || []).forEach(function (a) { if (a.k !== 'cluster') return; var n = lineCount(a.name); if (n == null) r.none++; else { r.lines += n; r.n++; } }); return r; }
-  return { nameOf: nameOf, lockOf: lockOf, builtOf: builtOf, lockFrom: lockFrom, boxes: boxes, AREA_DRAW: AREA_DRAW, AREA_DRAW1: AREA_DRAW1, AREA_LINES: AREA_LINES, AREA_WIDTHS: AREA_WIDTHS, boxLine: boxLine, areaLines: areaLines, areaLinesLL: areaLinesLL, drawOf: drawOf, areaNames: areaNames, lineCount: lineCount, shared: shared, areaM2: areaM2, crossed: crossed, within: within, areaBad: areaBad, napKeyName: napKeyName, areaKind: areaKind, areasFrom: areasFrom, clusterLines: clusterLines, NETS: NETS, NET_LABEL: NET_LABEL, RULES: RULES, RULES1: RULES1, rulesOf: rulesOf, rulesKey: rulesKey, netOf: netOf, setOf: setOf, napType: napType, sample: sample, SAY: SAY, tree: tree, names: names, keep: keep, ports: ports, isLcp: isLcp, isDummy: isDummy, dist: dist };
+  return { odfOf: odfOf, nameOf: nameOf, lockOf: lockOf, builtOf: builtOf, lockFrom: lockFrom, boxes: boxes, AREA_DRAW: AREA_DRAW, AREA_DRAW1: AREA_DRAW1, AREA_LINES: AREA_LINES, AREA_WIDTHS: AREA_WIDTHS, boxLine: boxLine, areaLines: areaLines, areaLinesLL: areaLinesLL, drawOf: drawOf, areaNames: areaNames, lineCount: lineCount, shared: shared, areaM2: areaM2, crossed: crossed, within: within, areaBad: areaBad, napKeyName: napKeyName, areaKind: areaKind, areasFrom: areasFrom, clusterLines: clusterLines, NETS: NETS, NET_LABEL: NET_LABEL, RULES: RULES, RULES1: RULES1, rulesOf: rulesOf, rulesKey: rulesKey, netOf: netOf, setOf: setOf, napType: napType, sample: sample, SAY: SAY, tree: tree, names: names, keep: keep, ports: ports, isLcp: isLcp, isDummy: isDummy, dist: dist };
 });

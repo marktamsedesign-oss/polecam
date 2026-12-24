@@ -15,7 +15,6 @@
   var FIBER = ['Blue', 'Orange', 'Green', 'Brown', 'Slate', 'White', 'Red', 'Black', 'Yellow', 'Violet', 'Rose', 'Aqua'];
   /** A fiber's color name (12 to a tube). */
   function colorName(f) { return FIBER[(f - 1) % 12]; }
-  var odfSize = function (b) { var m = /(\d+)/.exec(String((b && b.odf) || '')); return m ? +m[1] : 0; };
   function recName(r) { if (!r) return '?'; return r.element === 'Site' ? String(r.poleId || 'OLT').split(' / ')[0] : String(r.poleId || r.closureId || r.napId || '').trim() || 'no ID'; }
 
   /** The OLT site's CEF plan (ODN session 9): the app gives the feeder cut at the riser pole, its stretch from the ODF as the CEF's UG cable (run.cef, run.cut: { run, site, clo }).
@@ -49,10 +48,9 @@
     legs.forEach(function (g) { var c = cab[g.fid]; c.legs.unshift(g); for (c = cab[c.up]; c; c = cab[c.up]) c.legs.push(g); });
     var base = function (c, g) { return c.legs.indexOf(g) * L; };
     /* ---- the ODF (its notes: below, with the others) ---- */
-    var olt = (P.records || []).filter(function (r) { return r.element === 'Site' && r.siteKind === 'OLT'; })[0] || by[(cables.filter(function (c) { return c.role === 'feeder'; })[0] || { ids: [] }).ids[0]] || null, odfs = (P.records || []).filter(function (r) { return r.element === 'ODF'; });
+    var olt = (P.records || []).filter(function (r) { return r.element === 'Site' && r.siteKind === 'OLT'; })[0] || by[(cables.filter(function (c) { return c.role === 'feeder'; })[0] || { ids: [] }).ids[0]] || null;
     /* (the one its CEF plan has first, then one at the OLT, then any; its name: the FDU ID, else the one beside the site, else the CEF's own) */
-    var odfAt = function (r) { return r.cef ? 0 : olt && O.dist(olt, r) < 60 ? 1 : 2; }; odfs = odfs.map(function (r, i) { return [odfAt(r), i, r]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (x) { return x[2]; });
-    var odfR = odfs[0] || null, ports = odfR ? odfSize(odfR.boq) : 0, need = legs.reduce(function (n, g) { return Math.max(n, g.f0 + L); }, 0);
+    var OF = O.odfOf(P, { olt: olt, need: legs.reduce(function (n, g) { return Math.max(n, g.f0 + L); }, 0), legFibers: L }), odfR = OF.r, ports = OF.ports, need = OF.need;
     /* (beta 7.76, the owner: "can you show the whole ODF ports here? including the spare, since if the engg wants, spare can be use as needed") the spare fibers of a cable from the ODF: on the ports after the legs',
        in order, as far as the ODF has ports: { cable: { u0: its first spare fiber, p0: that one's port, n } }; free: the ports no fiber is on */
     var spare = {}, next = need + 1; cables.forEach(function (c) { if (c.up || !c.legs.length) return; var u0 = c.legs.length * L + 1, top = c.ug && c.ug.cores ? Math.min(c.cores, c.ug.cores) : c.cores, n = Math.max(0, top - u0 + 1); if (ports) n = Math.max(0, Math.min(n, ports - next + 1)); if (n) { spare[c.fid] = { u0: u0, p0: next, n: n }; next += n; } });
@@ -113,10 +111,10 @@
       else if (!z.from.length) note('dark', z.id + (z.id === z.at ? '' : ' (' + z.at + ')') + ' has no light: no output of an LCP goes to it.', { nap: z.key, lcp: z.lcp, rec: z.rec }); });
     LL.forEach(function (l) { var C = [1, 2, 3, 4].filter(function (n) { return l.outs[n].cap; }); if (C.length) note('cap', l.name + ': output' + (C.length > 1 ? 's ' : ' ') + C.join(', ') + (C.length > 1 ? ' have' : ' has') + ' no NAP: capped.', { lcp: l.key, outs: C, rec: l.rec, bad: false }); });
     /* the network's own notes that change the splicing (the two lights of session 4 are found here for themselves) */
-    T.notes.forEach(function (x) { if (x.k === 'two') return; note('net', x.t, { rec: x.rec, fid: x.fid, net: x.k, bad: ['same', 'noolt', 'apart', 'lcpoff', 'nocable', 'before', 'lcps', 'dup'].indexOf(x.k) >= 0 }); });
+    T.notes.forEach(function (x) { if (x.k === 'two' || x.k === 'odf') return; note('net', x.t, { rec: x.rec, fid: x.fid, net: x.k, bad: ['same', 'noolt', 'apart', 'lcpoff', 'nocable', 'before', 'lcps', 'dup', 'bare'].indexOf(x.k) >= 0 }); });
     /* ---- the ODF ---- */
-    var odf = { rec: odfR ? odfR.id : '', name: !odfR ? 'ODF' : odfR.cef && !String(odfR.poleId || '').trim() ? String(odfR.cef.label || '').trim() || 'ODF' : recName(odfR), cef: !!(odfR && odfR.cef), ports: ports, need: need, free: ports && next <= ports ? [next, ports] : null, conn: (odfR && odfR.boq && odfR.boq.conn) || 'APC', ex: !!odfR && odfR.status === 'Existing' };
-    if (need && ports && need > ports) note('odf', odf.name + ' has ' + ports + ' ports and the legs need ' + need + ' (' + (L === 12 ? 'twelve' : L === 6 ? 'six' : L) + ' each).', { rec: odf.rec }); if (need && !odfR) note('odf', 'No ODF at the OLT yet: add it (Add Pin › ODF) with its size.', {});
+    var odf = { rec: odfR ? odfR.id : '', name: OF.name, cef: !!(odfR && odfR.cef), ports: ports, need: need, free: ports && next <= ports ? [next, ports] : null, conn: (odfR && odfR.boq && odfR.boq.conn) || 'APC', ex: !!odfR && odfR.status === 'Existing' };
+    if (OF.say) note('odf', OF.say, { rec: odf.rec }); if (need && !odfR) note('odf', 'No ODF at the OLT yet: add it (Add Pin › ODF) with its size.', {});
     /* ---- the splices, by the place they are in (for the BOQ and the drawings) ---- */
     var at = {}, sp = function (id, n, w) { if (!(n > 0)) return; var x = at[id] = at[id] || { id: id, name: String((by[id] || {}).closureId || '').trim() || nm(id), n: 0, w: {} }; x.n += n; x.w[w] = (x.w[w] || 0) + n; };
     cables.forEach(function (c) { c.runJoins = []; c.fids.slice(1).forEach(function (fid) { var r = runs[fid], e = r && [r.path[0], r.path[r.path.length - 1]].map(function (id) { return c.ids.indexOf(id); }).filter(function (i) { return i > 0; }).sort(function (a, b) { return a - b; })[0]; if (e > 0 && e < c.ids.length - 1) { c.runJoins.push(e); sp(c.ids[e], c.cores, 'straight'); } }); if (c.ug) { if (c.runJoins.indexOf(c.ug.i) < 0) c.runJoins.push(c.ug.i); sp(c.ug.node, Math.min(c.cores, c.ug.cores || c.cores), 'riser'); if (c.ug.cores && c.legs.length * L > c.ug.cores) note('ug', 'The CEF plan’s UG cable at the OLT is ' + c.ug.cores + 'C and the legs on ' + c.name + ' need ' + c.legs.length * L + ' (' + (L === 12 ? 'twelve' : L === 6 ? 'six' : L) + ' each).', { fid: c.fid }); } });
