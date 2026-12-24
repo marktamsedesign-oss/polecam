@@ -3057,6 +3057,7 @@
      made behind it as before (drawn moved until it comes). */
   function drwMoveNow(L) {
     const P = drw && drw.ph, PD = window.GeDxfPdf, proj = drw && drw.project; if (!P || !P.list || !P.mv || !PD || !PD.planMove || P.row !== rowIdx()) return false;
+    if (isOdn(proj) && L.some((m) => m.kind === 'nap')) return false; // ((beta 7.76) an ODN box moved: the plan made with it, its cable at its two ends where it stands now)
     if (!drwAutoOn(proj) && P.base) return false; // ((beta 7.22, automatic) Off: drawn with every other edit since the plan was made (drwOffNow))
     if (drw.phBusy || phBuild || drwPhWait || drwPhFull || !drwJobC || drwJobC.proj !== proj || drwJobC.key !== drwJobKey(proj)) return false; // (the plan shown: the latest, of the records as they are)
     const lk = planLockNow(proj); if (!lk || !(P.locked || lk === P.lock)) return false;
@@ -3171,6 +3172,7 @@
       }
       // its pin: moved, turned (an arrow's tip, a slide along its cable: made)
       const p0 = drwPinEff(m, R0) || {}, p1 = drwPinEff(m, R) || {}, isAt = (v) => Array.isArray(v) && v.length >= 2;
+      if (m.kind === 'nap' && drw && isOdn(drw.project) && (!eq(p0.at, p1.at) || !eq(p0.rot, p1.rot) || !eq(styOf(m, R0.mvStyle, R0.mvKind).scale, styOf(m, R.mvStyle, R.mvKind).scale))) return { why: 'an ODN box moved: its cable goes with it', id: m.id }; // ((beta 7.76) the owner: "Adjusting the nap or rotating it … should be followed by the cable")
       if (!eq(p0.tip, p1.tip)) return { why: 'an arrow\'s tip moved', id: m.id };
       if (!eq(p0.along, p1.along)) return { why: 'slid along its cable', id: m.id };
       if (isSnap(m) && (!eq(p0.at, p1.at) || !eq(p0.end, p1.end))) return { why: 'snapped on its cable', id: m.id }; // ((stage 37, item 143) a closure on its cable placed again: made, turned as its cable runs there)
