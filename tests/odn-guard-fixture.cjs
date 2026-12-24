@@ -77,8 +77,10 @@ function spliceSum(r, SP) {
   /* (Beta 7.73, the owner's own request for CORE and ACCESS too: a fiber's line ends where its fan begins, a dummy NAP's splices go straight across
      (splice.js [E79]; tests/regression/splice-straight-across-in-dummy-nap.test.cjs). noStrait draws it as 7.71 did: everything else is still held to 7.71's drawings).
      (Beta 7.74, the owner's own drawing of the splicing details, "my expected output": a splicing not begun yet is laid in compact rows, splice.js [E80],
-     tests/regression/splice-compact-rows-on-one-sheet.test.cjs. Here it is drawn in 7.71's rows, detRows 2, as one kept from then is) */
-  const M = Object.assign(r.model, { noStrait: true }, r.model.detRows === 3 ? { detRows: 2 } : {}), S = SP.build(M, ['sld', 'detailed']).sheets.map((s) => ({ kind: s.kind, n: s.prims.length, mark: mark(JSON.stringify(s.prims).replace(/"g":"g\d+"/g, '"g"')) }));
+     tests/regression/splice-compact-rows-on-one-sheet.test.cjs. Here it is drawn in 7.71's rows, detRows 2, as one kept from then is)
+     (Beta 7.76, the owner's own request for ACCESS too, "can you show the whole ODF ports here? including the spare": the box of an ODF says its ports no cable reaches, model.odfAll,
+     tests/regression/odn-link-highlighter-labels-and-spare-ports.test.cjs. Here without them, as one kept from before is) */
+  const M = Object.assign(r.model, { noStrait: true, odfAll: false }, r.model.detRows === 3 ? { detRows: 2 } : {}), S = SP.build(M, ['sld', 'detailed']).sheets.map((s) => ({ kind: s.kind, n: s.prims.length, mark: mark(JSON.stringify(s.prims).replace(/"g":"g\d+"/g, '"g"')) }));
   return { issues: [r.issues, r.left, r.fix], points: M.points.map((p) => [p.id, p.kind || p.type || '', p.name || p.label || '', p.size == null ? '' : p.size]), cables: M.cables.map((c) => [c.id, c.from, c.to, c.size || c.cores || '', c.name || c.label || '', round(c.len || 0, 0)]),
     links: (M.links || []).length, fibers: (M.links || []).map((l) => JSON.stringify(l)).sort(), boq: r.boq, ftp: r.ftp, sheets: S };
 }
