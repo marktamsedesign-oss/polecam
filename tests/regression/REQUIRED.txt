@@ -227,4 +227,5 @@ odn-v1-auto-design.test.cjs
 odn-v1-kmz.test.cjs
 odn-v1-in-the-app.spec.cjs
 odn-v2-leg-branches.test.cjs
+odn-splice-many-networks.test.cjs
 odn-kmz-keeps-nap-names.spec.cjs

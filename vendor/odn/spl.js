@@ -57,7 +57,7 @@
     var naps = {}, NL = T.naps.map(function (z) { var c = cab[z.fid], o = { key: z.key, id: z.id || nm(z.pole), rec: z.rec, pole: z.pole, at: nm(z.pole), lcp: z.lcp, n: z.n, size: z.size, ex: isEx(z.key), fid: z.fid, i: c.ids.indexOf(z.pole), from: [] }; naps[z.key] = o; return o; });
     /* ---- the closures where a cable starts: the fibers of the cable above onto its own, by the rules or by hand ---- */
     var joints = cables.filter(function (c) { return c.up && c.legs.length; }).map(function (c) {
-      var u = cab[c.up], rule = []; c.legs.forEach(function (g) { g.lcps.forEach(function (l) { if (onWay(l, c.fid)) rule.push([base(u, g) + l.f, base(c, g) + l.f]); }); }); rule.sort(function (a, b) { return a[1] - b[1]; });
+      var u = cab[c.up], rule = []; c.legs.forEach(function (g) { g.lcps.forEach(function (l) { var x = base(u, g) + l.f, y = base(c, g) + l.f; if (onWay(l, c.fid) && x <= u.cores && y <= c.cores) rule.push([x, y]); }); }); /* (an LCP past the leg’s five has no fiber on a 6C: not spliced) */ rule.sort(function (a, b) { return a[1] - b[1]; });
       var hand = has(A.joins, c.fid) && Array.isArray(A.joins[c.fid]), pairs = hand ? A.joins[c.fid].filter(function (q) { return q[0] >= 1 && q[0] <= u.cores && q[1] >= 1 && q[1] <= c.cores; }).map(function (q) { return [+q[0], +q[1]]; }) : rule;
       return { fid: c.fid, up: c.up, br: !!c.br, node: c.ids[0], i: u.ids.indexOf(c.ids[0]), at: nm(c.ids[0]), name: String((by[c.ids[0]] || {}).closureId || '').trim() || nm(c.ids[0]), rule: rule, pairs: pairs, hand: hand, ex: isEx(c.ids[0], true) };
     }), jOf = {}; joints.forEach(function (j) { jOf[j.fid] = j; });
