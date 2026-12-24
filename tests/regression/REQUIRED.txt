@@ -286,3 +286,4 @@ link-odn-reference-cable-ids-taken.spec.cjs
 link-odn-moved-nap-takes-boundary-and-readings.spec.cjs
 # Beta 7.76.1 / 2.45.78
 link-odn-own-kmz-brings-typed-ids-back.spec.cjs
+link-odn-revised-nap-boundary-asked.spec.cjs

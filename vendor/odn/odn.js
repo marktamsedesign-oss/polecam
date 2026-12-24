@@ -296,8 +296,8 @@
   function napKeyName(s) { var t = String(s || '').trim().toUpperCase(), m = /(?:^|[^A-Z0-9])L?\s*(\d{3})\s*[\s_.\-\/]*N(?:AP)?\s*[\s_.\-]*0*(\d{1,2})(?!\d)/.exec(' ' + t); return m ? 'L' + m[1] + '_N' + ('0' + m[2]).slice(-2) : t.replace(/\s+/g, ' '); }
   /** The areas of a reference KMZ (polys: [{ n: name, f: folder, c: [[lat, lon] …] }]) as the project's: a name ending "- 40L" is a cluster; one named as a NAP, or in a
       folder or with a name that says NAP or boundary, is a NAP's boundary (matched to a NAP by its ID; none: no NAP yet); the rest is left. naps: [{ key, id }].
-      Returns { take: [areas], left: [{ name, why }], noNap: how many boundaries have no NAP yet, changed: [{ was, now, outline }] the project's clusters that the reference has changed
-      (now: with the old one's id and place kept; outline: its corners differ) }. */
+      Returns { take: [areas], left: [{ name, why }], noNap: how many boundaries have no NAP yet, changed: [{ was, now, outline }] the project's clusters and NAP boundaries that the reference
+      has changed (now: with the old one's id, NAP and place kept; outline: its corners differ) }. (beta 7.76.1, data link 23) ask: boundaries too, each matched by its NAP (not set: one whose NAP has a boundary is left, as before). */
   /** What a reference's area is: 'cluster' (its name ends "- 40L", or it is in a folder CLUSTER ID, CLUSTERS), 'nap' (named as a NAP, or its name or folder says NAP or boundary) or ''. */
   function areaKind(name, folder) { var n = String(name || ''), f = String(folder || ''); return lineCount(n) != null ? 'cluster' : /^L\d{3}_N\d\d$/.test(napKeyName(n)) || /\bNAPS?\b|BOUNDAR/i.test(n + ' ' + f) ? 'nap' : /\bCLUSTER\s*ID\b/i.test(f) ? 'cluster' : ''; } /* (a folder CLUSTER ID, as the company names it) */
   /** (beta 7.76, data link 23) A cluster's name as it is matched: without its line count, capitals and spaces ("Cluster 1 - 40L" and "cluster1 - 60L" are one). */
@@ -313,9 +313,9 @@
       if (W.length > 1 || rivals.length) { var over = function (y, o) { return shared(y.pts, o.pts).m2 > OVER_M2; }; W = W.filter(function (o) { return over(x, o) && !rivals.some(function (y) { return over(y, o); }); }); } if (W.length === 1) { put(i, W[0], 'changed'); go = true; } }); }
     L.forEach(function (x, i) { if (out[i]) return; var w = free.filter(function (o) { return sameRing(o.pts, x.pts); })[0]; if (w) { put(i, w, 'changed'); return; } if (key[i] && free.some(function (o) { return clusterKey(o.name) === key[i]; })) out[i] = { why: 'more than one cluster has this name, and it lies over none of them alone: rename one, or change it by hand' }; }); return out;
   }
-  function areasFrom(polys, naps, have, id) {
-    var by = {}, all = (have || []).slice(), R = { take: [], left: [], noNap: 0, byPlace: 0, changed: [] }; (naps || []).forEach(function (z) { if (z.id) by[napKeyName(z.id)] = z.key; });
-    var same = function (a, b) { return a.k === b.k && a.pts.length === b.pts.length && a.pts.every(function (p, i) { return Math.abs(p[0] - b.pts[i][0]) < 2e-7 && Math.abs(p[1] - b.pts[i][1]) < 2e-7; }); };
+  function areasFrom(polys, naps, have, id, ask) {
+    var by = {}, all = (have || []).slice(), R = { take: [], left: [], noNap: 0, byPlace: 0, changed: [] }, old = ask ? (have || []).filter(function (b) { return b.k === 'nap' && b.nap && b.pts; }) : [], again = []; (naps || []).forEach(function (z) { if (z.id) by[napKeyName(z.id)] = z.key; });
+    var same = function (a, b) { return a.k === b.k && (ask && a.k === 'nap' ? sameRing(a.pts, b.pts) : a.pts.length === b.pts.length && a.pts.every(function (p, i) { return Math.abs(p[0] - b.pts[i][0]) < 2e-7 && Math.abs(p[1] - b.pts[i][1]) < 2e-7; })); };
     var G = (polys || []).map(function (g) { var name = String(g.n || '').trim(); return { name: name, pts: ringOf(g.c).map(function (p) { return [+(+p[0]).toFixed(7), +(+p[1]).toFixed(7)]; }), k: lineCount(name) == null && by[napKeyName(name)] != null ? 'nap' : areaKind(name, g.f) }; }),
       C = G.filter(function (g) { return g.k === 'cluster' && g.pts.length > 2; }), M = clustersAgain(C, all.filter(function (a) { return a.k === 'cluster' && a.pts; }));
     (polys || []).forEach(function (g, gi) {
@@ -327,10 +327,15 @@
       if (k === 'nap' && !a.nap && pts.length > 2) { /* (beta 7.73) its name is no NAP's here: the one NAP that stands in it, where it has no boundary yet */
         var inn = (naps || []).filter(function (z) { return z.c && within(z.c, pts); }); if (inn.length === 1 && !all.some(function (b) { return b.k === 'nap' && b.nap === inn[0].key; }) && !(polys || []).some(function (q) { return q !== g && by[napKeyName(q.n)] === inn[0].key; })) { a.nap = inn[0].key; a.placed = 1; } }
       if (all.some(function (b) { return same(a, b); })) { R.left.push({ name: say, why: 'in the project already' }); return; }
-      if (a.nap && all.some(function (b) { return b.k === 'nap' && b.nap === a.nap; })) { R.left.push({ name: say, why: 'its NAP has a boundary already' }); return; }
+      var mine = k !== 'nap' ? null : old.filter(function (b) { return a.nap ? b.nap === a.nap : kn && napKeyName(b.name) === kn; })[0]; /* (by its NAP; one whose NAP is called something else now: by the name it came with) */
+      if (mine && !again.some(function (c) { return c.was === mine; }) && !G.some(function (q) { return q.k === 'nap' && q !== G[gi] && sameRing(q.pts, mine.pts) && (napKeyName(q.name) === kn || by[napKeyName(q.name)] === mine.nap); })) { var nw = {}; for (var y in mine) nw[y] = mine[y]; nw.name = name || mine.name; nw.pts = pts; nw.src = 'kmz'; again.push({ was: mine, now: nw, outline: true, say: say }); return; }
+      if (mine || a.nap && all.some(function (b) { return b.k === 'nap' && b.nap === a.nap; })) { R.left.push({ name: say, why: 'its NAP has a boundary already' }); return; }
       var bad = areaBad(a, all); if (bad) { R.left.push({ name: say, why: bad.why === 'overlap' ? 'overlaps the boundary ' + (bad.other.name || '(no name)') + ' by ' + Math.round(bad.m2) + ' m\u00b2' : bad.why === 'crossed' ? 'its sides cross each other' : 'too few corners' }); return; }
       if (a.placed) { delete a.placed; R.byPlace++; } all.push(a); R.take.push(a); if (k === 'nap' && !a.nap) R.noNap++; });
-    return R;
+    /* each changed boundary against the others as they will be (two with a common side that moved go together); one that would lie over another NAP's is not offered */
+    for (var i = again.length - 1; i >= 0; i--) { var c = again[i], will = all.map(function (b) { var q = again.filter(function (x) { return x.was === b; })[0]; return q ? q.now : b; }), bd = areaBad(c.now, will); if (!bd) continue; again.splice(i, 1); i = again.length;
+      R.left.push({ name: c.say, why: bd.why === 'overlap' ? 'overlaps the boundary ' + (bd.other.name || '(no name)') + ' by ' + Math.round(bd.m2) + ' m\u00b2' : bd.why === 'crossed' ? 'its sides cross each other' : 'too few corners' }); }
+    again.forEach(function (c) { delete c.say; R.changed.push(c); }); return R;
   }
   /** (beta 7.76, data links 34 and 36) What stays behind when a NAP is taken off its pole: the boundaries (areas) and the loss figures and readings (record.opm, by slot) of a NAP that is not there any more.
       recs: the records, naps: the NAPs that are there ([{ key }]). Returns [{ key: its 'record:slot', rec, areas: [their ids], opm: its own or null }]; nothing is changed. */
