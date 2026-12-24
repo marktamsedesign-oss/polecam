@@ -1,0 +1,48 @@
+# The quick check at every push to beta and to main (the owner's choice, 24 Dec 2026): the node tests, then the data link tests (tests/regression/link-*.cjs:
+# the names, numbers and counts that move between the records, the route, the ODN network, the CEF plan, the splicing, the BOQ, KMZ, plan, As-Built and share).
+# Its result is the ✓ or ✗ beside the push, and on Actions > Data links. Also by hand: Actions > Data links > Run workflow (pick the branch).
+# It builds nothing and publishes nothing: a red ✗ here does not stop the APK or the website. The whole suite is tests.yml (by hand).
+# The same file on beta and main, like every file here. The list of links: tests/regression/DATA-LINKS.txt.
+name: Data links
+
+on:
+  push:
+    branches: [beta, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: # a newer push to the same branch stops the older check
+  group: data-links-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: tests/requirements.txt
+
+      - name: Install the test tools
+        run: |
+          pip install -r tests/requirements.txt
+          npm install --prefix tests --no-audit --no-fund
+          python -m playwright install --with-deps chromium
+
+      - name: The node tests
+        run: node --test tests/*.test.cjs tests/regression/*.test.cjs
+
+      - name: The data link tests
+        if: ${{ !cancelled() }}
+        run: node --test tests/regression/link-*.cjs

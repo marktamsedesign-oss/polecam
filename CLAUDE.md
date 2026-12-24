@@ -43,6 +43,14 @@ The owner: "I want every fix in 7.57 locked by tests that run on every future up
 - A deliberate behaviour change (the owner asked for it) updates its regression test in the same commit and is named in the README's "What changed".
 - A new fix the owner was shown gets its own file in `tests/regression/` and a line in `REQUIRED.txt`.
 
+## Data links
+
+Data moves between the records, the route, the ODN network, the CEF plan, the splicing, the BOQ, KMZ, plan, PDF, As-Built and share. `tests/regression/DATA-LINKS.txt` lists each link with the tests that check it.
+
+- Every update, whatever it changes: `node --test tests/regression/link-*.cjs` before showing the owner, and the whole suite (`python3 tests/run_all.py`) before every push. Tell the owner n of n for the link tests on a line of their own.
+- A change that adds or moves data between two of these adds its line to DATA-LINKS.txt and its test `link-<what>.` in the same commit.
+- A name, number, size or count shown in two places is read from one source. A test compares the places, not only one of them.
+
 ## Shared projects: never merged (7.57)
 
 The owner (14 Dec): "two users' edits are never merged." Keep these when changing a share, a backup, the team mailbox or the travel lists:

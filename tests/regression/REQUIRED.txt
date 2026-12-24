@@ -262,3 +262,12 @@ one-size-for-each-kind-of-word.test.cjs
 cef-new-plan-names-in-one-size.spec.cjs
 splice-lcp-gives-each-nap-its-output.test.cjs
 splice-tap-shows-the-naps-behind-a-splitter.spec.cjs
+link-cef-plans-in-the-plan-zip-and-one-pdf.spec.cjs
+link-core-access-as-built-unchanged.spec.cjs
+link-every-link-has-a-test.test.cjs
+link-odn-boq-counts-match-the-plan.spec.cjs
+link-odn-cable-id-to-plan-kmz-boq.spec.cjs
+link-odn-issued-numbers-in-the-as-built.spec.cjs
+link-odn-same-names-on-every-output.spec.cjs
+link-project-details-on-cef-and-splicing-titles.spec.cjs
+link-splicing-cable-size-and-id-to-the-route.spec.cjs
