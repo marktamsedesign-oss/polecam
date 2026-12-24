@@ -25257,7 +25257,7 @@
     return { records: recs, runs };
   }
   function odnTree(name) {
-    name = name || S.project; if (!isOdn(name)) return null; const o = pmeta(name).odn || {}, k = `${splKey(name)}|${JSON.stringify([o.ver || 2, o.lcp || {}, o.rules || {}, o.lock || {}, o.rules1 || {}])}|${fibers(name).map((f) => `${fidOf(f)}${f.cab || ''}${f.cores || ''}${f.cableId || ''}:${(f.path || []).length}`).join(',')}`;
+    name = name || S.project; if (!isOdn(name)) return null; const o = pmeta(name).odn || {}, k = `${splKey(name)}|${JSON.stringify([o.ver || 2, o.lcp || {}, o.rules || {}, o.lock || {}, o.rules1 || {}, ((pmeta(name).splice2 || {}).A || {}).outs || {}])}|${fibers(name).map((f) => `${fidOf(f)}${f.cab || ''}${f.cores || ''}${f.cableId || ''}:${(f.path || []).length}`).join(',')}`;
     if (odnMemo.k === k) return odnMemo.v; const I = odnIn(name), v = ODN.tree(I, pmeta(name)); odnMemo = { k, v, runs: I.runs }; return v;
   }
   /** As cabNames: { fid: each RUN's name, cef: each CEF plan's cables }: a CEF plan's UG cable is the feeder it goes on as. */

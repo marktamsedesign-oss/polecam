@@ -19,3 +19,8 @@ test('its N04 on the leg itself, with the next LCP on F3: two lights on F3, said
   assert.ok(!T.notes.some((n) => n.k === 'two'), 'N02 and N03 only: no'); const P = net({ no: ['r4', 'r2'], pts: [['a35', 120, 210, { nap: true, boq: { napType: 'NAP 1x16' } }]], box: (id) => (id === 'a4' ? { nap: true, boq: { napType: 'NAP 1x16' } } : null), runs: [{ fid: 'r2b', n: 2, size: 12, path: ['f2', 'a1', 'a2', 'a3', 'a35', 'a4', 'a5', 'a6', 'a7'], cid: '' }] }), U = O.tree(P, {});
   assert.match(U.notes.find((n) => n.k === 'two').t, /^L901: F3 would carry two lights, its N04.s and L902.s/);
 });
+/* Added 2026-12-24 (Beta 7.73 / 2.45.74): the same network with that output put on a spare fiber in the splicing. */
+test('the N04 put on F7 in the splicing: no two lights, nothing said; put on another LCP’s fiber: said, with that fiber', () => {
+  const P = net({ no: ['r4', 'r2'], pts: [['a35', 120, 210, { nap: true, boq: { napType: 'NAP 1x16' } }]], box: (id) => (id === 'a4' ? { nap: true, boq: { napType: 'NAP 1x16' } } : null), runs: [{ fid: 'r2b', n: 2, size: 12, path: ['f2', 'a1', 'a2', 'a3', 'a35', 'a4', 'a5', 'a6', 'a7'], cid: '' }] }), T = O.tree(P, {}), z = T.naps.find((q) => q.id === 'L901_N04'), two = (f) => (O.tree(P, { splice2: { A: { outs: { [T.lcps[0].key]: { 3: { to: z.key, ...(f ? { f } : {}) } } } } } }).notes.find((n) => n.k === 'two') || {}).t || '';
+  assert.equal(two(7), ''); assert.match(two(0), /^L901: F3 would carry two lights/); assert.match(two(3), /^L901: F3 would carry two lights/);
+});
