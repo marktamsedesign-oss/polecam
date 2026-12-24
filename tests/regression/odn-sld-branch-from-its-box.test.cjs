@@ -8,11 +8,11 @@
 'use strict';
 const { test } = require('node:test'), assert = require('node:assert/strict'), H = require('./_odnspl.cjs'), C = require('./_sheetcheck.cjs');
 const LN = { nap: true, nap2: true, boq: { napType: 'LCP 1x4', napSt: 'New', nap2Type: 'NAP 1x16', nap2St: 'New' } }, NP = { nap: true, boq: { napType: 'NAP 1x16', napSt: 'New' } };
-const run = (fid, n, path, size) => ({ fid, n, size: size || 12, ex: false, cid: '', path }), letters = (D) => D.sheets.flatMap(H.texts).filter((w) => /^[A-Z]{1,2}$/.test(w));
+const run = (fid, n, path, size) => ({ fid, n, size: size || 12, ex: false, cid: '', path }), letters = (D) => D.sheets.flatMap((s) => s.prims.filter((p) => p.k === 'tx' && /^[A-Z]{1,2}$/.test(p.s) && /^SITE_/.test(p.lay)).map((p) => p.s)); // (changed on purpose in Beta 7.75: a letter that joins two places is in its cable's colour; the N in the sign of a Version 1 NAP is not one)
 /** The cable drawn from under a box to another box: a line of cables down from the first one's outline and on to the second one's left side. */
 const joined = (s, from, to) => { const a = H.near(s, from)[0], b = H.near(s, to)[0]; assert.ok(a && b, `${from} and ${to} on one sheet`);
   const L = s.prims.filter((p) => p.k === 'pl' && /^FOC/.test(p.lay)).flatMap((p) => p.pts.slice(1).map((q, i) => ({ ref: p.ref, pts: [p.pts[i], q] }))), down = L.filter(({ pts: [p, q] }) => p[0] === q[0] && Math.abs(p[0] - a[0]) < 12 && a[1] - p[1] > 2 && a[1] - p[1] < 16 && Math.abs(q[1] - b[1]) < 8);
-  return down.some((d) => L.some(({ ref, pts: [p, q] }) => ref === d.ref && p[0] === d.pts[1][0] && p[1] === d.pts[1][1] && q[1] === p[1] && q[0] < b[0] && b[0] - q[0] < 14)); };
+  return down.some((d) => L.some(({ ref, pts: [p, q] }) => ref === d.ref && p[0] === d.pts[1][0] && p[1] === d.pts[1][1] && q[1] === p[1] && q[0] < b[0] && b[0] - q[0] < 16)); }; // (changed on purpose in Beta 7.75, 14 before: a Version 1 box is 31 mm wide, its ID at its middle, 15.5 from its left side)
 
 test('Version 2: a branch from the box it starts at, a branch of that branch, two from one box; no letter, no loose start', () => {
   const G = { pts: [['e1', 180, 300, LN], ['e2', 240, 300, NP], ['e3', 300, 300, NP], ['h1', 180, 360, LN], ['h2', 240, 360, NP], ['h3', 180, 420, NP], ['h4', 240, 420, LN], ['h5', 300, 420, NP], ['k1', 120, 360, NP]],
