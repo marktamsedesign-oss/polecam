@@ -1447,7 +1447,7 @@
     return Spots.box(x + ux * du + vx * dv, y + uy * du + vy * dv, w + h * 0.3, h * 1.25, deg);
   }
   /** 2.44.12: textBox as wide as AutoCAD draws the text in Arial (a little more), for the crowded places. */
-  const textBoxA = (x, y, h, s, deg, ha, va) => { const b = textBox(x, y, h, s, deg, ha, va), w = arialW(s, h) * 1.08 + h * 0.3, d = (w - 2 * b.hw) / 2 * (ha === 1 ? 0 : ha === 2 ? -1 : 1); return { ...b, cx: b.cx + b.ux * d, cy: b.cy + b.uy * d, hw: Math.max(b.hw, w / 2) }; };
+  const textBoxA = (x, y, h, s, deg, ha, va) => { const b = textBox(x, y, h, s, deg, ha, va), w = arialW(s, h) * 1.08 + h * 0.3, d = (w - 2 * b.hw) / 2 * (ha === 1 ? 0 : ha === 2 ? -1 : 1); return { ...b, cx: b.cx + b.ux * d, cy: b.cy + b.uy * d, hw: Math.max(b.hw, w / 2) }; }, textBoxN = textBox;
   const GRID_FILL = 1.0, GRID_MAX = 4, GRID_FIX_MAX = 6, OVER_OK = 2; // beta 6.0: Auto picks 1/1 to 1/4; the user may fix 1/1 to 1/6; a grid is good enough with up to 2 pole blocks over a road on a GEO sheet (listed); beta 4.8: Tidy: the first guess of the grid: finer where the poles' blocks need more than the room round them; the finest: a quarter of the template's cell
   const ROADLINE_W = (t) => (t === 'road' ? 0.2 : 1); // v2.39.1: a text across a road edge line is better than over a label
   const POLELBL_W = (t) => (t === 'road' ? 1 : t === 'cable' ? 2.5 : 4); // v2.41: a pole's label: over a road edge line rather than the cable, over the cable rather than another label
@@ -3267,10 +3267,10 @@
       const clipRing = (ring) => { let P = ring; for (const [ax, lim, sg] of [[0, box[0], 1], [0, box[2], -1], [1, box[1], 1], [1, box[3], -1]]) { const inn = (q) => sg * (q[ax] - lim) >= 0, out = []; for (let k = 0; k < P.length; k++) { const a = P[k], b = P[(k + 1) % P.length]; if (inn(a)) out.push(a); if (inn(a) !== inn(b)) { const t = (lim - a[ax]) / (b[ax] - a[ax]); out.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]); } } P = out; if (P.length < 3) return []; } return P; };
       /** (beta 7.24, houses and reference) where a line's name goes: the middle of its longest run over a GEO sheet (looked at every 4 m), along it;
           any: some of it is over a sheet (a line whose bends are all off the sheets was left out before: the owner's "mostly it only capture polygon") */
-      const runs = (L) => { let best = null, any = false;
+      const runs = (L) => { let best = null, any = false; const all = [];
         for (let k = 1; k < L.length; k++) { const a = L[k - 1], b = L[k], len = dist2(a, b); if (!(len > 0.01)) continue; const n = Math.max(1, Math.ceil(len / 4)), at = (i) => [a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]; let s0 = -1;
-          for (let i = 0; i <= n; i++) { const on = onSheet(at(i)); if (on) { any = true; if (s0 < 0) s0 = i; } if ((!on || i === n) && s0 >= 0) { const e = on ? i : i - 1, rl = (e - s0) * len / n; if (!best || rl > best.len) best = { len: rl, q: at((s0 + e) / 2), u: unit(a, b) }; s0 = -1; } } }
-        return { best, any }; };
+          for (let i = 0; i <= n; i++) { const on = onSheet(at(i)); if (on) { any = true; if (s0 < 0) s0 = i; } if ((!on || i === n) && s0 >= 0) { const e = on ? i : i - 1, rl = (e - s0) * len / n; if (!best || rl > best.len) best = { len: rl, q: at((s0 + e) / 2), u: unit(a, b) }; if (rl > 8) all.push({ len: rl, q: at((s0 + e) / 2), u: unit(a, b) }); s0 = -1; } } }
+        return { best, any, all }; };
       const inRing = (q, R) => { let c = false; for (let i = 0, j = R.length - 1; i < R.length; j = i++) if ((R[i][1] > q[1]) !== (R[j][1] > q[1]) && q[0] < (R[j][0] - R[i][0]) * (q[1] - R[i][1]) / (R[j][1] - R[i][1]) + R[i][0]) c = !c; return c; };
       /* (beta 7.24, houses and reference) a pin: its icon's picture (the KMZ's own image: x.icon { file, px, py }, beside the DXF as a photo's, PIN_W (3.6 m) wide at most,
          centred on its place), else a map pin (PIN_H: 4 m tall) in its colour (x.col; else the reference's purple) with its tip on its place (a block of fills, one per colour:
@@ -3295,7 +3295,7 @@
           const R0 = parts.map((l) => runs(x.kind === 'area' ? [...l, l[0]] : l)), at = R0.map((r) => r.best).filter(Boolean).sort((a, b) => b.len - a.len)[0];
           let inside0 = null; if (x.kind === 'area' && !at) for (const c of used.values()) { const m = [gox + (c.i + 0.5) * cell, goy + (c.j + 0.5) * cell]; if (inRing(m, P)) { inside0 = m; break; } } // (an area round the whole plan: its name on the first sheet it holds)
           if (!parts.length || (!R0.some((r) => r.any) && !inside0)) { refDo.n.outside++; continue; }
-          if (x.odn) { preOwn(rid, 'refarea', { label: nm, at: parts[0][0].slice() }, () => { const ly = odnLay(x.odn), ln = odnLine(x.odn); parts.forEach((l) => o.lwpoly(ly, l, { ...ln, closed: true })); refDo.n.odn = (refDo.n.odn || 0) + 1; }); if (nm && (at || inside0)) refDo.names.push({ nm, q: at ? at.q : inside0, kind: at ? 'area' : 'pin', u: at ? at.u : [1, 0], rw: 0, rh: 0, rid, lay: odnLay(x.odn), color: odnCol(x.odn) }); continue; }
+          if (x.odn) { preOwn(rid, 'refarea', { label: nm, at: parts[0][0].slice() }, () => { const ly = odnLay(x.odn), ln = odnLine(x.odn); parts.forEach((l) => o.lwpoly(ly, l, { ...ln, closed: true })); refDo.n.odn = (refDo.n.odn || 0) + 1; }); if (nm && (at || inside0)) refDo.names.push({ nm, q: at ? at.q : inside0, kind: at ? 'area' : 'pin', u: at ? at.u : [1, 0], rw: 0, rh: 0, rid, lay: odnLay(x.odn), color: odnCol(x.odn), all: R0.flatMap((r) => r.all).sort((a, b) => b.len - a.len).slice(0, 24) }); continue; }
           preOwn(rid, x.kind === 'area' ? 'refarea' : 'refline', { label: nm, at: parts[0][0].slice() }, () => { // ((beta 7.26) the item: its parts on the sheets and its holes)
             parts.forEach((l) => o.lwpoly(RL(), l, x.kind === 'area' ? { closed: true } : {})); refDo.n[x.kind === 'area' ? 'areas' : 'lines']++;
             if (x.kind === 'area' && Array.isArray(x.h)) for (const H of x.h) { const hr = Array.isArray(H) ? clipRing(H.filter((q) => Array.isArray(q) && Number.isFinite(+q[0]) && Number.isFinite(+q[1])).map((q) => [+q[0], +q[1]])) : []; if (hr.length >= 3) o.lwpoly(RL(), hr, { closed: true }); } }); // (its holes)
@@ -3548,6 +3548,7 @@
     };
     /* (beta 7.72, ODN) the boxes of an ODN plan, new and existing in their own colours whatever the template's layers are coloured */
     const odnV = job.odn && (+job.odn.ver === 2 || +job.odn.ver === 1) ? job.odn : null, odnV2 = odnV && +odnV.ver === 2 ? odnV : null;
+    const textBox = odnV ? textBoxA : textBoxN; // ((beta 7.73, ODN) every text of an ODN plan as wide as it is drawn: a NAP's ID and a span's length or a cable's name no longer touch. CORE and ACCESS: as before)
     /** (beta 7.73) an ODN box's scale at q, so that across the cable it takes at most 0.6 of its road, and stays inside its edge where the cable leaves room for it
         (never under 2.8 m, or the road itself): ac, how far across the block is; sc, its size where the road is wide enough */
     const odnFit = (q, ac, sc) => { let W = 0, room = null; for (const sg of R.idx.at(q)) { const dx = sg.b[0] - sg.a[0], dy = sg.b[1] - sg.a[1], L2 = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, ((q[0] - sg.a[0]) * dx + (q[1] - sg.a[1]) * dy) / L2)), e = Math.hypot(q[0] - sg.a[0] - t * dx, q[1] - sg.a[1] - t * dy); if (e <= sg.hw + 0.3 && (!W || 2 * sg.hw < W)) { W = 2 * sg.hw; room = Math.max(0, sg.hw - e); } }
@@ -5957,9 +5958,13 @@
         if (it.kind === 'pin') for (const s of [1, 2, 3]) C.push({ d: [rw + 0.4 * RH * s, 0], ha: 0 }, { d: [-(rw + 0.4 * RH * s), 0], ha: 2 }, { d: [0, rh + 0.9 * RH * s], ha: 1 }, { d: [0, -(rh + 0.9 * RH * s) - (it.dn || 0)], ha: 1 }); // (below a map pin: below its tip)
         else for (const a of [0, 4, -4, 8, -8, 14, -14, 20, -20, 30, -30]) for (const b of [0.9, -0.9, 1.8, -1.8]) C.push({ d: [ru[0] * a * RH + rv[0] * b * RH, ru[1] * a * RH + rv[1] * b * RH], ha: 1 });
         const cs = C.map((c, i) => { const x = it.q[0] + c.d[0], y = it.q[1] + c.d[1], bx = textBoxA(x, y, RH, it.nm, rd, c.ha, 2); return { x, y, ha: c.ha, bx, i, n: spots.hitsW(bx, LL_W) + (W && !inside(bx, W, 1) ? 100 : 0) }; });
-        const c = cs.find((z) => !z.n) || cs.slice().sort((a, b) => a.n - b.n || a.i - b.i)[0];
+        /* ((beta 7.73, ODN) a cluster's name: where its usual places all cover something, along any of its edges on a sheet, every 6 m, the longest edge first) */
+        if (it.all && !cs.some((z) => !z.n)) for (const E of it.all) { const r1 = readable(deg(E.u)), v1 = [-Math.sin(r1 * Math.PI / 180), Math.cos(r1 * Math.PI / 180)], N1 = Math.min(20, Math.floor(E.len / 12));
+          for (let k = 0; k <= 2 * N1; k++) { const a = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 6; for (const b of [0.9, -0.9, 1.8, -1.8]) { const x = E.q[0] + E.u[0] * a + v1[0] * b * RH, y = E.q[1] + E.u[1] * a + v1[1] * b * RH, bx = textBoxA(x, y, RH, it.nm, r1, 1, 2), w1 = wins.find((w) => x >= w[0] && x <= w[2] && y >= w[1] && y <= w[3]); cs.push({ x, y, ha: 1, bx, i: cs.length, rd: r1, n: spots.hitsW(bx, LL_W) + (!w1 || !inside(bx, w1, 1) ? 100 : 0) }); } }
+          if (cs.some((z) => !z.n)) break; }
+        const c = cs.find((z) => !z.n) || cs.slice().sort((a, b) => a.n - b.n || a.i - b.i)[0], cr = c.rd != null ? c.rd : rd;
         const tid = `reftx:${it.rid.slice(it.rid.indexOf(':') + 1)}`; own(tid, 'refname', null, { label: it.nm, at: [c.x, c.y] }); // ((beta 7.26, grid and reference items) its name an item of its own, the part of its pin, line or area
-        owning(...partOwn(tid, 'refname', null, it.rid, 'refname'), () => o.text(it.lay || refDo.lay, c.x, c.y, RH, it.nm, kitT('PLAN REFERENCE', { ...(it.color ? { color: it.color } : {}), ...(rd ? { rot: rd } : {}), ha: c.ha, va: 2, style: 'arial' }))); spots.add(c.bx);
+        owning(...partOwn(tid, 'refname', null, it.rid, 'refname'), () => o.text(it.lay || refDo.lay, c.x, c.y, RH, it.nm, kitT('PLAN REFERENCE', { ...(it.color ? { color: it.color } : {}), ...(cr ? { rot: cr } : {}), ha: c.ha, va: 2, style: 'arial' }))); spots.add(c.bx);
       }
     }
     /* beta 4.7: Tidy: a loop's length, an ID or a span length the steps before left over another text (their place was worked out
