@@ -35,18 +35,19 @@
   function napType(m) { return setOf(m).nap === 8 ? 'NAP 1x8' : 'NAP 1x16'; }
 
   /* ---- a made-up sample picture of each version, drawn for the app (nothing from a reference file): how an LCP and its NAPs look on the plan ---- */
-  function sample(v) {
-    var T = function (x, y, s, o) { o = o || {}; return '<text x="' + x + '" y="' + y + '" font-size="' + (o.h || 8) + '" fill="' + (o.c || '#1d2733') + '" text-anchor="' + (o.a || 'middle') + '" font-family="sans-serif"' + (o.b ? ' font-weight="700"' : '') + '>' + s + '</text>'; };
-    var pole = function (x, y) { return '<circle cx="' + x + '" cy="' + y + '" r="2.6" fill="#fff" stroke="#1d2733" stroke-width="1.2"/>'; };
-    var dbox = function (x, y, id, l2) { return '<path d="M' + (x - 23) + ' ' + (y - 9) + 'h32a9 9 0 0 1 0 18h-32z" fill="#fff" stroke="#d62828" stroke-width="2"/>' + T(x - 4, y - 0.6, id, { h: 6.2, b: 1, c: '#d62828' }) + T(x - 4, y + 6, l2, { h: 5, c: '#d62828' }); };
-    var h = '<svg viewBox="0 0 320 128" role="img" aria-label="A made-up sample of ODN Version ' + v + '" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="128" fill="#fff"/><path d="M0 92h320M0 108h320" stroke="#c9d2dc" stroke-width="1"/>' + T(286, 103, 'MADE-UP ST', { h: 6, c: '#8a97a6' });
-    h += '<path d="M14 74H306" stroke="' + (v === 2 ? '#d62828' : '#7b2cbf') + '" stroke-width="1.8" fill="none"/>';
-    var X = [40, 116, 192, 268]; X.forEach(function (x) { h += pole(x, 74); });
-    if (v === 2) { h += dbox(40, 46, 'L901_N01', '1:4 + 1:16') + dbox(116, 46, 'L901_N02', '1:16') + dbox(192, 46, 'L901_N03', '1:16') + dbox(268, 46, 'L901_N04', '1:16'); X.forEach(function (x) { h += '<path d="M' + x + ' 71V56" stroke="#d62828" stroke-width="1"/>'; }); h += T(154, 86, 'PROPOSED 12C AE SUB-FEEDER 1', { h: 6.4, c: '#d62828' }); }
-    else { h += '<rect x="28" y="34" width="24" height="16" fill="#fff" stroke="#7b2cbf" stroke-width="2"/>' + T(40, 45, 'L4', { h: 8, b: 1, c: '#7b2cbf' }) + '<path d="M40 71V50" stroke="#7b2cbf"/>' + T(40, 28, 'LCP 1', { h: 6.4 }); X.slice(1).forEach(function (x, i) { h += '<path d="M' + x + ' 34l12 18h-24z" fill="#fff" stroke="#7b2cbf" stroke-width="2"/>' + T(x, 49, 'N16', { h: 6, b: 1, c: '#7b2cbf' }) + '<path d="M' + x + ' 71V52" stroke="#7b2cbf"/>' + T(x, 28, 'NAP ' + (i + 1), { h: 6.4 }); }); h += T(154, 86, '12C TO THE NAPS', { h: 6.4, c: '#7b2cbf' }); }
+  function sample(v) { /* ((beta 7.73) as the plan draws them: small boxes on the cable, within the road, the names beside them along it) */
+    var R = '#d62828', T = function (x, y, s, o) { o = o || {}; return '<text x="' + x + '" y="' + y + '" font-size="' + (o.h || 8) + '" fill="' + (o.c || '#1d2733') + '" text-anchor="' + (o.a || 'middle') + '" font-family="sans-serif"' + (o.b ? ' font-weight="700"' : '') + '>' + s + '</text>'; };
+    var pole = function (x) { return '<circle cx="' + x + '" cy="56" r="2.6" fill="#fff" stroke="#1d2733" stroke-width="1.2"/>'; }, name = function (x, a, b) { return T(x, 76, a, { h: 7.4, b: 1, c: R }) + T(x, 85, b, { h: 7, c: R }); };
+    /* Version 2's: a D with its splitter in it; Version 1's: a capsule, the NAP's with a second line in it */
+    var dbox = function (x) { return '<path d="M' + x + ' 48h13a8 8 0 0 1 0 16h-13z" fill="#fff" stroke="' + R + '" stroke-width="1.6"/><path d="M' + (x + 3) + ' 56l5-4M' + (x + 3) + ' 56h7M' + (x + 3) + ' 56l5 4" stroke="' + R + '" stroke-width="0.9" fill="none"/>'; };
+    var cap = function (x, w, t, two) { var r = function (d) { return '<rect x="' + (x + d) + '" y="' + (48 + d) + '" width="' + (w - 2 * d) + '" height="' + (16 - 2 * d) + '" rx="' + (8 - d) + '" fill="#fff" stroke="' + R + '" stroke-width="1.3"/>'; }; return r(0) + (two ? r(1.8) : '') + '<path d="M' + (x + 5) + ' 56l4.5-3v6z" fill="none" stroke="' + R + '" stroke-width="1"/>' + T(x + w / 2 + 4, 59, t, { h: 8, b: 1, c: R }); };
+    var h = '<svg viewBox="0 0 320 128" role="img" aria-label="A made-up sample of ODN Version ' + v + '" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="128" fill="#fff"/><path d="M0 36h320M0 108h320" stroke="#c9d2dc" stroke-width="1.2"/>' + T(286, 101, 'MADE-UP ST', { h: 6, c: '#8a97a6' }) + '<path d="M8 56H312" stroke="' + R + '" stroke-width="1.6" stroke-dasharray="9 3" fill="none"/>', X = v === 2 ? [22, 98, 174, 250] : [22, 122, 200, 270];
+    X.forEach(function (x) { h += pole(x); });
+    if (v === 2) { X.forEach(function (x, i) { h += dbox(x + 8) + name(x + 19, 'L901_N0' + (i + 1), i ? '1:16' : '1:4 + 1:16'); }); h += T(90, 28, 'PROPOSED 12C AE SUB-FEEDER 1', { h: 6.6, c: R }); }
+    else { h += cap(30, 27, 'L4') + cap(60, 32, 'N16', 1) + name(60, 'L901_N01', 'L901') + cap(208, 32, 'N16', 1) + name(224, 'L901_N02', '16 PORTS') + T(90, 28, 'PROPOSED 6C AE SUB-FEEDER 1', { h: 6.6, c: R }); }
     return h + '</svg>';
   }
-  var SAY = { 2: 'Version 2 (used now). The LCP (a 1:4) stands in its first NAP, N01; the NAPs are named after it: L901_N01 to L901_N04.', 1: 'Version 1 (later). An LCP box of its own, and the NAPs after it, each with its own number.' };
+  var SAY = { 2: 'Version 2. A sub-feeder of 12 fibers. The LCP (a 1:4) stands in its first NAP, N01, and feeds four NAPs of one 1:16 each: L901_N01 to L901_N04.', 1: 'Version 1. A sub-feeder of 6 fibers. The LCP (L4, a 1:4) stands beside its N01 and feeds two NAPs of 16 ports (two 1:8s each): L901_N01 and L901_N02.' };
 
   /* ================= session 4: the network from the route (D3, D6, D7, D8) =================
      tree(P, m): P { records, runs } as the splicing details get them (records: id, element, siteKind, lat, lon, status, poleId, closure, nap, napId, nap2,
@@ -215,20 +216,24 @@
   /** The areas of a reference KMZ (polys: [{ n: name, f: folder, c: [[lat, lon] …] }]) as the project's: a name ending "- 40L" is a cluster; one named as a NAP, or in a
       folder or with a name that says NAP or boundary, is a NAP's boundary (matched to a NAP by its ID; none: no NAP yet); the rest is left. naps: [{ key, id }].
       Returns { take: [areas], left: [{ name, why }], noNap: how many boundaries have no NAP yet }. */
+  /** What a reference's area is: 'cluster' (its name ends "- 40L", or it is in a folder CLUSTER ID, CLUSTERS), 'nap' (named as a NAP, or its name or folder says NAP or boundary) or ''. */
+  function areaKind(name, folder) { var n = String(name || ''), f = String(folder || ''); return lineCount(n) != null ? 'cluster' : /^L\d{3}_N\d\d$/.test(napKeyName(n)) || /\bNAPS?\b|BOUNDAR/i.test(n + ' ' + f) ? 'nap' : /\bCLUSTERS?\b/i.test(f) ? 'cluster' : ''; }
   function areasFrom(polys, naps, have, id) {
-    var by = {}, all = (have || []).slice(), R = { take: [], left: [], noNap: 0 }; (naps || []).forEach(function (z) { if (z.id) by[napKeyName(z.id)] = z.key; });
+    var by = {}, all = (have || []).slice(), R = { take: [], left: [], noNap: 0, byPlace: 0 }; (naps || []).forEach(function (z) { if (z.id) by[napKeyName(z.id)] = z.key; });
     var same = function (a, b) { return a.k === b.k && a.pts.length === b.pts.length && a.pts.every(function (p, i) { return Math.abs(p[0] - b.pts[i][0]) < 2e-7 && Math.abs(p[1] - b.pts[i][1]) < 2e-7; }); };
     (polys || []).forEach(function (g) {
-      var name = String(g.n || '').trim(), pts = ringOf(g.c).map(function (p) { return [+(+p[0]).toFixed(7), +(+p[1]).toFixed(7)]; }), kn = napKeyName(name), isN = by[kn] != null || /^L\d{3}_N\d\d$/.test(kn) || /\bNAPS?\b|BOUNDAR/i.test(name + ' ' + (g.f || '')), k = lineCount(name) != null ? 'cluster' : isN ? 'nap' : ''; var say = name || '(no name)';
+      var name = String(g.n || '').trim(), pts = ringOf(g.c).map(function (p) { return [+(+p[0]).toFixed(7), +(+p[1]).toFixed(7)]; }), kn = napKeyName(name), k = lineCount(name) == null && by[kn] != null ? 'nap' : areaKind(name, g.f); var say = name || '(no name)';
       if (!k) { R.left.push({ name: say, why: 'not a cluster (its name has no line count, as \u201c- 40L\u201d) and not named as a NAP' }); return; }
       var a = { id: id(), k: k, name: name, nap: k === 'nap' && by[kn] != null ? by[kn] : '', pts: pts, src: 'kmz' };
+      if (k === 'nap' && !a.nap && pts.length > 2) { /* (beta 7.73) its name is no NAP's here: the one NAP that stands in it, where it has no boundary yet */
+        var inn = (naps || []).filter(function (z) { return z.c && within(z.c, pts); }); if (inn.length === 1 && !all.some(function (b) { return b.k === 'nap' && b.nap === inn[0].key; }) && !(polys || []).some(function (q) { return q !== g && by[napKeyName(q.n)] === inn[0].key; })) { a.nap = inn[0].key; a.placed = 1; } }
       if (all.some(function (b) { return same(a, b); })) { R.left.push({ name: say, why: 'in the project already' }); return; }
       if (a.nap && all.some(function (b) { return b.k === 'nap' && b.nap === a.nap; })) { R.left.push({ name: say, why: 'its NAP has a boundary already' }); return; }
       var bad = areaBad(a, all); if (bad) { R.left.push({ name: say, why: bad.why === 'overlap' ? 'overlaps the boundary ' + (bad.other.name || '(no name)') + ' by ' + Math.round(bad.m2) + ' m\u00b2' : bad.why === 'crossed' ? 'its sides cross each other' : 'too few corners' }); return; }
-      all.push(a); R.take.push(a); if (k === 'nap' && !a.nap) R.noNap++; });
+      if (a.placed) { delete a.placed; R.byPlace++; } all.push(a); R.take.push(a); if (k === 'nap' && !a.nap) R.noNap++; });
     return R;
   }
   /** The lines the clusters hold: { lines, n: clusters with a count, none: without }. */
   function clusterLines(areas) { var r = { lines: 0, n: 0, none: 0 }; (areas || []).forEach(function (a) { if (a.k !== 'cluster') return; var n = lineCount(a.name); if (n == null) r.none++; else { r.lines += n; r.n++; } }); return r; }
-  return { boxes: boxes, AREA_DRAW: AREA_DRAW, drawOf: drawOf, lineCount: lineCount, shared: shared, areaM2: areaM2, crossed: crossed, within: within, areaBad: areaBad, napKeyName: napKeyName, areasFrom: areasFrom, clusterLines: clusterLines, NETS: NETS, NET_LABEL: NET_LABEL, RULES: RULES, RULES1: RULES1, rulesOf: rulesOf, rulesKey: rulesKey, netOf: netOf, setOf: setOf, napType: napType, sample: sample, SAY: SAY, tree: tree, names: names, keep: keep, ports: ports, isLcp: isLcp, isDummy: isDummy, dist: dist };
+  return { boxes: boxes, AREA_DRAW: AREA_DRAW, drawOf: drawOf, lineCount: lineCount, shared: shared, areaM2: areaM2, crossed: crossed, within: within, areaBad: areaBad, napKeyName: napKeyName, areaKind: areaKind, areasFrom: areasFrom, clusterLines: clusterLines, NETS: NETS, NET_LABEL: NET_LABEL, RULES: RULES, RULES1: RULES1, rulesOf: rulesOf, rulesKey: rulesKey, netOf: netOf, setOf: setOf, napType: napType, sample: sample, SAY: SAY, tree: tree, names: names, keep: keep, ports: ports, isLcp: isLcp, isDummy: isDummy, dist: dist };
 });

@@ -1,6 +1,7 @@
 /* ODN session 11 (D20, D3): the KMZ of an ODN project has a folder for its feeder and for each sub-feeder ("SUB-FEEDER 1 *4": its 4 NAPs and its cable), one for the clusters and one for the NAP
    boundaries, before the folders every KMZ has. A made-up town. Without them (CORE, ACCESS) the KMZ is written as it was.
    Found: 2026-12-23. Fixed in: Beta 7.72 / 2.45.73.
+   (beta 7.73) changed on purpose: Version 1 has its own folders too (odn-v1-kmz.test.cjs), so the app makes them on every ODN project.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs'), path = require('path');
@@ -28,7 +29,7 @@ test('read back by the import: the same NAPs, LCPs and cables', () => {
   const geo = { points: T.naps.map((z) => ({ n: z.id, f: 'SUB-FEEDER 1 *4', c: [by.get(z.pole).lat, by.get(z.pole).lon] })), lines: D.P.runs.map((r) => ({ n: cables[r.fid].name, f: '', c: r.path.map((id) => [by.get(id).lat, by.get(id).lon]) })), polys: [] }, bare = I.records.map((r) => ({ ...r, nap: false, boq: {} })), R = K.take(geo, { records: bare, runs: [] });
   assert.deepEqual(R.naps.map((z) => [z.id, z.rec, z.how]).sort(), T.naps.map((z) => [z.id, z.rec, 'box']).sort()); assert.deepEqual(R.lcps.map((l) => [l.id, l.rec]).sort(), T.lcps.map((l) => [l.id, l.rec]).sort()); assert.deepEqual(R.runs.map((r) => [r.cores, r.path]).sort(), D.P.runs.map((r) => [r.size, r.path]).sort()); assert.deepEqual(R.left, []);
 });
-test('CORE and ACCESS: written as before, with no such folder; the app makes them on ODN Version 2 only', () => {
+test('CORE and ACCESS: written as before, with no such folder; the app makes them on ODN projects only', () => {
   const X = kml(null); assert.deepEqual(folders(X), ['Poles', 'Sites']); assert.equal(kml(undefined), X); assert.equal(X, kml(net()).replace(net().kml, '').replace('\n' + net().styles.join('\n'), ''), 'nothing else in it changes');
-  const app = fs.readFileSync(path.join(__dirname, '../../app.js'), 'utf8'); assert.match(app, /function odnKmzNet\(rows\) \{\s*if \(!isOdn\(\) \|\| !odkLib\(\) \|\| odnSet\(\)\.ver !== 2\) return null;/); assert.ok(O.NETS.some((n) => n[0] === 'core'));
+  const app = fs.readFileSync(path.join(__dirname, '../../app.js'), 'utf8'); assert.match(app, /function odnKmzNet\(rows\) \{\s*if \(!isOdn\(\) \|\| !odkLib\(\)\) return null;/); assert.ok(O.NETS.some((n) => n[0] === 'core'));
 });
