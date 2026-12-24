@@ -89,7 +89,7 @@
       if (!fb) { if (is) return { no: 'The 1:4 needs its light: tap another fiber for it instead.' };
         if (l.i === 0 && c.up && a.fid === c.up && a.side === 'u') return { A: X.setJoin(B, l.fid, fa, l.f), say: 'Fed on F' + fa };
         if (a.fid !== l.fid || a.side !== 'u') return { no: 'The light comes from the ODF’s side: ' + l.name + ' is fed from ' + ((p.ends['c:' + (l.i ? l.fid : c.up || l.fid) + ':u'] || {}).name || c.name) + '.' }; if (fa > B.U.legFibers) return { no: 'A leg has F1 to F' + B.U.legFibers + '.' };
-        return { O: { lcp: X.setFeed(B, (B.m || {}).odn || {}, b.l, fa) }, say: 'Fed on F' + fa }; }
+        var H = X.setFeed(B, (B.m || {}).odn || {}, b.l, fa); return { O: { lcp: H }, A: X.refeed(B, H), say: 'Fed on F' + fa }; }
       o = l.outs[fb]; if (o.cap || o.here) return { ask: { l: b.l, out: fb }, no: 'Output ' + fb + (o.cap ? ' is capped: pick its NAP first.' : ' goes to the NAP on this pole: pick another NAP for it first.') }; if (is) return { A: X.setOut(B, b.l, fb, ''), say: 'Output ' + fb + ' capped' };
       if (!o.path.length) return { ask: { l: b.l, out: fb }, no: 'No cable from here reaches ' + B.nap[o.to].id + '.' };
       if (o.path[0].fid !== a.fid || (a.side === 'u') !== !!o.path[0].back) { var w = o.path[0], g = p.ends['c:' + w.fid + ':' + (w.back ? 'u' : 'd')]; return { no: B.nap[o.to].id + ' is on ' + B.cab[w.fid].name + (g ? ' to ' + g.far : '') + ', not this way.' }; }
