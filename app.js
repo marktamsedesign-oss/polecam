@@ -17899,6 +17899,7 @@
       if (isOdn()) { let T = null; try { T = odnTree(); } catch (x) { T = null; } const nt = T ? T.notes : [], B = nt.filter((x) => x.k === 'bare').map((x) => { const p = points.find((q) => String(q.id) === String(x.rec)); return (p && p.poleId) || 'a pole with no ID'; }); // ((beta 7.76, data links 24 and 29) said here too: nothing is stopped by them
         if (B.length) L.push(['no', `Cables are spliced at ${B.slice(0, 6).join(', ')}${B.length > 6 ? ` and ${B.length - 6} more` : ''} and ${B.length === 1 ? 'it has' : 'they have'} no closure`, 'Show ›', 'odnnet']);
         nt.filter((x) => x.k === 'odf').forEach((x) => L.push(['no', x.t, 'Show ›', 'odnnet'])); }
+      if (svPurpose() === 'As-built') L.push(...asbChecks(S.project)); // ((beta 7.76.1, data links 20 and 40) its As-Plan has changed since
       if (xSel.includes('doDxf') || xSel.includes('xOnePdf')) {
         const tpl = dxfMode() === 'tpl'; let N = null; try { N = planNeeds(S.project); } catch (x) { N = null; }
         const ctp = tplTestFor('geo'); // ((stage 11, templates) the testing template on this admin phone)
@@ -17920,6 +17921,7 @@
     LOG.info('export.check.fix', { what });
     if (what === 'loose') { const ids = loosePoles().map((p) => p.id); if (ids.length) xfStart(ids, null, false); }
     else if (what === 'odnnet') guard(() => odnOpen(), 'Not opened');
+    else if (what === 'asbTake') guard(() => asbTake(S.project), 'Not taken'); else if (what === 'asbUndo') guard(() => asbTakeBack(S.project), 'Not undone');
     else if (what === 'hidden') { $('listSearch').value = 'not exported'; renderList(); openSheet('list'); }
     else if (what === 'tpl') { if (seedId()) $('dxfTplGet').click(); else openStyle('advanced', 'stFile'); }
     else if (what === 'roadsAgain') { if (!rkAgainOn) guardRun(() => roadsAgain('export'), 'Roads not got again'); } // ((beta 7.14, Roads again) asked first, as on the Drawing)
@@ -21530,13 +21532,51 @@
   }
   /** (beta 7.76, data link 20) The rows a reference KMZ cannot have planned: the lines in clusters and the splicing's. */
   const BOQ_OWN = (g) => (g.item === 'Lines' && g.size === 'In clusters') || BOQ_SPL.includes(g.item), BOQ_SPL = ['Fiber splice', 'Fiber termination', 'Patch cord'];
-  /** What an As-Built's BOQ is compared with: its reference KMZ (planFor), and for the rows that has not, the BOQ of the As-Plan it was started from (meta.fromPlan.name) when that
-      is on the device: own (its groups), spl (its splicing details are kept), from (its name); own null: why, in words. */
+  /* (beta 7.76.1, data links 20 and 40; the owner, 25 Dec 2026: "Kept from the start") An As-Built keeps those rows as its As-Plan had them the day it started, as its reference is of that
+     day: meta.fromPlan.boq { at, spl: 1 with its splicing details kept, rows: [[item, size, for, quantity]] }. The As-Plan is only read. Where it says otherwise now, the note under the BOQ and the
+     check before an export say it (asbNow); only the check's button renews them, together with the reference made at the start (asbRenew), and one Undo puts both back. */
+  const asbKept = (name) => { const b = (pmeta(name).fromPlan || {}).boq; return b && Array.isArray(b.rows) ? b : null; }, ASB_TAKE = 'Take the As-Plan as it is now';
+  /** The As-Plan from's rows of BOQ_OWN as they are now, as kept (an error: its splicing could not be read). */
+  async function asbFig(from, at) {
+    await splBoqRead(from); await splCefNeed(from); const rows = asPlanIn(from, () => { const pts = projPoints(); return [...boqGroups(pts, boqFilled(pts)).groups.values()].filter(BOQ_OWN).map((g) => [g.item, g.size, g.forWhat, g.qty]); });
+    if (splBoqMiss.has(from)) throw new Error(`the splicing of “${from}” could not be read`); return { at: at || new Date().toISOString(), spl: spliceOf2(from) ? 1 : 0, rows };
+  }
+  const asbOwnSay = (x) => (x.item === 'Lines' ? 'lines in clusters' : `${x.item.toLowerCase()}s`);
+  /** The rows of a planned column: { key: { t: its words, n } }; ref: of a reference's records, else the kept ones. */
+  function asbRows(name, L, ref) {
+    const o = new Map(), put = (k, t, n) => { const x = o.get(k); if (x) x.n += n; else o.set(k, { t, n }); }; if (!ref) { L.forEach(([item, size, , n]) => put(`${item}|${size}`, asbOwnSay({ item }), n)); return o; }
+    asPlanIn(name, () => [...boqGroups(L).groups.values()]).forEach((g) => { if (!BOQ_OWN(g) && !/^(Feeder|Sub-feeder|Other) cable$/.test(g.item)) put([g.item, g.size, g.forWhat].join('|'), `${g.item} ${g.size}${g.forWhat ? ` (${g.forWhat})` : ''}`, g.qty); }); return o;
+  }
+  /** What the As-Plan the As-Built name started from says otherwise now: { from, kept, hand: its reference was loaded by hand, own: the kinds of its own rows, D: [{ t, was, now }] (null: not known) }; null: no
+      planned column, or that As-Plan is not on the device or cannot be read. Read once until one of the two changes. */
+  const asbNowC = { k: '', v: null, p: null };
+  function asbNow(name) {
+    const F = pmeta(name).fromPlan || {}, from = String(F.name || ''), info = refInfo(name); if (!from || from === name || svPurpose(name) !== 'As-built' || !boqOn(name) || !info || !allProjects().includes(from) || !points.some((p) => p.project === from)) return null;
+    const t = JSON.stringify([F.boq || 0, info, lookOf(from).v, pmeta(from), points.filter((p) => p.project === from)]); let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 + t.charCodeAt(i)) | 0; const k = `${name}|${from}|${t.length}|${h}`; if (asbNowC.k === k) return asbNowC;
+    const C = Object.assign(asbNowC, { k, v: undefined }); C.p = (async () => {
+      let v = null; try { const was = planRecsOf(await refGeoFor(name)); if (was.length) {
+        const K = asbKept(name), N = await asbFig(from), hand = !refAsp(name), D = [], cmp = (a, b) => new Set([...a.keys(), ...b.keys()]).forEach((q) => { const x = a.get(q), y = b.get(q), n0 = x ? x.n : 0, n1 = y ? y.n : 0; if (n0 !== n1) D.push({ t: (x || y).t, was: n0, now: n1 }); });
+        if (!hand) { const a = asbRows(name, was, true), b = asbRows(name, planRecsOf(asbRefGeo(from)), true); if (![...a.keys()].some((q) => q.startsWith('Pole clamp type'))) [...b.keys()].forEach((q) => { if (q.startsWith('Pole clamp type')) b.delete(q); }); cmp(a, b); }
+        const of = (X) => X.rows.filter((r) => X.spl || !BOQ_SPL.includes(r[0])), O = []; if (K) { const n = D.length; cmp(asbRows(name, of(K)), asbRows(name, of(N))); if (!K.spl !== !N.spl) D.slice(n).forEach((d) => { if (/^(fiber|patch)/.test(d.t)) d[K.spl ? 'now' : 'was'] = null; }); D.unshift(...D.splice(n)); }
+        of(N).forEach((r) => { const s = asbOwnSay({ item: r[0] }); if (!O.includes(s)) O.push(s); }); v = { from, kept: K, hand, own: O, D }; } } catch (e) { LOG.warn('asb.now', errInfo(e)); }
+      if (C.k === k) C.v = v; return v; })(); return C;
+  }
+  const asbDiffSay = (D) => { const n = (x) => (x == null ? 'not known' : x); return D.slice(0, 8).map((d) => `${d.t} ${n(d.was)}, now ${n(d.now)}`).join('; ') + (D.length > 8 ? `; and ${D.length - 8} more` : ''); };
+  /** The checks before an export that say it: rows of xChecksRender ([] while it is read: drawn again then). */
+  function asbChecks(name) {
+    const U = asbUn.get(name), C = asbNow(name), L = [], K = asbKept(name); if (U && K && K.at === U.at && (!U.ref || (refInfo(name) || {}).id === U.ref.id)) L.push(['ok', `Planned figures renewed: the As-Plan “${U.from}” as of ${dateOnly(K.at)}`, 'Undo', 'asbUndo']);
+    if (C && C.v === undefined) C.p.then(() => { if (S.project === name && !$('export').hidden) xChecksRender(); }); const v = C && C.v; if (!v) return L;
+    if (v.kept ? v.D.length : v.own.length) L.push(['no wide', v.kept ? `The As-Plan “${v.from}” has changed since ${dateOnly(v.kept.at)}, the day this As-Built is planned with: ${asbDiffSay(v.D)}` : `The planned ${odkList(v.own)} were not kept when this As-Built started: they are the As-Plan “${v.from}”’s as it is today`, ASB_TAKE, 'asbTake']); return L;
+  }
+  /** What an As-Built's BOQ is compared with: its reference KMZ (planFor), and for the rows that has not, the BOQ of the As-Plan it was started from (meta.fromPlan.name): as kept the day it started
+      ((beta 7.76.1) asbKept), else as that As-Plan is now when it is on the device. own (its groups), spl (its splicing details are kept), from (its name), asof (the note on their day); own null: why, in words. */
   async function boqPlan() {
-    const plan = await planFor(), nm = S.project; if (!plan || !plan.recs.length) return plan; const from = String((pmeta(nm).fromPlan || {}).name || ''), o = { ...plan, from, own: null, spl: false, why: '' };
+    const plan = await planFor(), nm = S.project; if (!plan || !plan.recs.length) return plan; const from = String((pmeta(nm).fromPlan || {}).name || ''), o = { ...plan, from, own: null, spl: false, why: '' }, K = asbKept(nm);
+    if (K) { const C = asbNow(nm), v = C ? await C.p : null, day = dateOnly(K.at), hand = !refAsp(nm), first = K.at === (pmeta(nm).fromPlan || {}).at; Object.assign(o, { own: K.rows.map(([item, size, forWhat, qty]) => ({ item, size, forWhat, qty, ids: [] })), spl: !!K.spl, why: K.spl ? '' : `The As-Plan “${from}” had no splicing details kept on ${day}` });
+      if (!v || v.D.length) o.asof = (X) => (hand && !X.length ? '' : `The planned ${hand ? odkList(X) : 'figures'} are the As-Plan “${from}”’s as of ${day}${first ? ', when this As-Built started' : ''}. ${!v ? `That As-Plan is ${allProjects().includes(from) ? 'not read here' : `not on this ${DEV}`}.` : `It has changed since: ${asbDiffSay(v.D)}. To plan with it as it is now: Export, in the checks, ${ASB_TAKE}.`}`); return o; }
     if (!from || from === nm) { o.why = 'The reference KMZ does not have them'; return o; } if (!allProjects().includes(from) || !points.some((p) => p.project === from)) { o.why = `The As-Plan \u201c${from}\u201d, which has them, is not on this ${DEV}`; return o; }
     try { await splBoqLoad(from); o.own = asPlanIn(from, () => { const pts = projPoints(); return [...boqGroups(pts, boqFilled(pts)).groups.values()].filter(BOQ_OWN); }); o.spl = !!spliceOf2(from) && !splBoqMiss.has(from); } catch (e) { LOG.warn('boq.plan.own', errInfo(e)); o.own = null; }
-    if (!o.own) o.why = `The BOQ of the As-Plan \u201c${from}\u201d could not be made`; else if (!o.spl) o.why = `The As-Plan \u201c${from}\u201d has no splicing details kept`; return o;
+    if (!o.own) o.why = `The BOQ of the As-Plan \u201c${from}\u201d could not be made`; else if (!o.spl) o.why = `The As-Plan \u201c${from}\u201d has no splicing details kept`; o.asof = (X) => (X.length ? `The planned ${odkList(X)} are the As-Plan “${from}”’s as it is today, ${dateOnly(new Date().toISOString())}: none were kept when this As-Built started.` : ''); return o; // ((beta 7.76.1) one started before 7.76.1: as it was, said
   }
   function boqTable(pts, plan) {
     const B = boqGroups(pts, boqFilled(pts)), P = plan && plan.recs.length ? boqGroups(plan.recs) : null, compare = !!P;
@@ -21568,6 +21608,7 @@
       // v2.41: pdf: the short line for the completion report (its BOQ page keeps to the table); false: not in the report
       notes.push({ t: `Planned: the As-Plan KMZ \u201c${plan.name}\u201d (this project's reference), ${plural(plan.recs.length, 'element')}. Difference = built minus planned.`, tone: 'info', pdf: `Planned: \u201c${plan.name}\u201d. Difference = built minus planned.` });
       { const X = [...new Set([...B.groups.values()].filter(noPlan).map((x) => (x.item === 'Lines' ? 'lines in clusters' : `${x.item.toLowerCase()}s`)))]; if (X.length) { const t = `Planned not known here for the ${X.join(', ')}: ${plan.why || 'the reference KMZ does not have them'}. Their planned and difference are left empty.`; notes.push({ t, tone: 'info', pdf: t }); } }
+      if (plan.asof) { const t = plan.asof([...new Set((plan.own || []).filter((x) => !noPlan(x)).map(asbOwnSay))]); if (t) notes.push({ t, tone: 'info', pdf: t }); } // ((beta 7.76.1, data links 20 and 40) of which day
       if (notBuilt.length) notes.push({ t: `In the As-Plan, not found in the As-Built (same ID or within ${PLAN_NEAR_M} m): ${notBuilt.length} \u2014 ${ids(notBuilt)}`, tone: 'bad', pdf: `In the As-Plan, not found in the As-Built: ${notBuilt.length}.` });
       if (notPlanned.length) notes.push({ t: `Built, not in the As-Plan: ${notPlanned.length} \u2014 ${ids(notPlanned)}`, tone: 'bad', pdf: `Built, not in the As-Plan: ${notPlanned.length}.` });
     } else if (plan) notes.push({ t: `The reference \u201c${plan.name}\u201d has no G-eSAA sizes: load the As-Plan KMZ exported by G-eSAA as the reference to compare planned and built.`, tone: 'info', pdf: false });
@@ -25925,9 +25966,9 @@
   }
   /** (beta 7.70) fn() with the As-Plan from as the open project and its own Plan style in use (read only: nothing is saved, and fn has no wait in it). */
   function asPlanIn(from, fn) {
-    const was = S.project, ps = S.plStyle, ex = S.exp, L = from === was ? null : lookOf(from).v;
-    try { S.project = from; if (L) { S.plStyle = L.plStyle || {}; S.exp = { ...(S.exp || {}), ...(L.exp || {}) }; } return fn(); }
-    finally { S.project = was; if (L) { S.plStyle = ps; S.exp = ex; } try { routeModel(); } catch (e) { /* (the project's own, at its next drawing) */ } }
+    const was = S.project, ps = S.plStyle, ex = S.exp, L = from === was ? null : lookOf(from).v, lk0 = splLook;
+    try { S.project = from; splLook = true; if (L) { S.plStyle = L.plStyle || {}; S.exp = { ...(S.exp || {}), ...(L.exp || {}) }; } return fn(); }
+    finally { S.project = was; splLook = lk0; if (L) { S.plStyle = ps; S.exp = ex; } try { routeModel(); } catch (e) { /* (the project's own, at its next drawing) */ } }
   }
   /** (beta 7.70) What the As-Plan from's plan adds by itself: { loops: Map record id → { f: the cables (fid) with a loop there, m: its length where it is not
       the one an As-Built gives }, gnd: Set of the record ids it grounds }. An As-Built has them as answers on its records (asbAns). */
@@ -25994,6 +26035,7 @@
       meta.fromPlan.A = JSON.parse(JSON.stringify(sa)); meta.fromPlan.names = names;
     }
     if (isOdn(from)) try { await splLibs(from); const ls = odnLossOf(from, map); if (Object.keys(ls).length) meta.fromPlan.loss = ls; } catch (e) { LOG.warn('asb.loss', errInfo(e)); } // ((beta 7.74) each NAP's loss budget as planned, to compare with the As-Built's
+    if (boqOn(from)) try { meta.fromPlan.boq = await asbFig(from, now); } catch (e) { LOG.warn('asb.boq', errInfo(e)); } // ((beta 7.76.1, data links 20 and 40) its lines in clusters, splices, terminations and patch cords as planned that day, beside the reference that has the rest
     let ref = null; try { ref = await asbRefMake(from); } catch (e) { LOG.warn('asb.ref.make', errInfo(e)); }
     const D = await asbDrw(from, map, ref && ref.ren).catch((e) => { LOG.warn('asb.drw.read', errInfo(e)); return false; }); if (D !== false) meta.fromPlan.drw = 1;
     return { recs, meta, map, ph, links, drw: D, ref };
@@ -26080,6 +26122,39 @@
     if (made && made.keys.size) refPickSet(name, refItems(geo), made.keys); // ((beta 7.70) the items of the As-Plan's own KMZ on its plan
     LOG.info('asb.ref', n);
     if (tmHooks.refAdded) tmHooks.refAdded(name).catch((e) => { busy(false); toast(`The ${lab || 'As-Plan'}'s reference is made, but not sent: ${e.message || e}`, 6000); });
+  }
+  /* (beta 7.76.1, data links 20 and 40) Take the As-Plan as it is now. What the As-Built's plan draws of its reference (items picked, moved by hand) stays drawn: each is found again in the new one by its name,
+     folder and place, or goes with it. asbUn: what one Undo puts back, by project, until the app closes: { from, at (the renewed figures'), boq, ref: { id (the new one's), info, geo, hid, pick, ren } }. */
+  const asbUn = new Map(), asbKeysTo = (v, ren) => (v == null || !ren.size ? v : JSON.parse(JSON.stringify(v).replace(/(refpin|refline|refarea|reftx):([pla]\d+)/g, (t, a, k) => (ren.has(k) ? `${a}:${ren.get(k)}` : t))));
+  /** The keys of the reference's items changed (ren: old → new) wherever the project name's Drawing says them, and in its steps to undo and redo. */
+  async function asbKeysPut(name, ren) {
+    const R = new Map([...ren].filter(([a, b]) => a !== b)); if (!R.size) return; const lk = await planLockOf(name), m = { ...pmeta(name) }; DRW_ALL.forEach((k) => { if (m[k] != null && typeof m[k] === 'object') m[k] = asbKeysTo(m[k], R); }); S.meta[name] = m; if (lk) planLockPut(name, asbKeysTo(lk, R), 'ref'); // (and the places kept for its plan)
+    [drwUndoStack, drwRedoStack].forEach((A) => A.forEach((U) => { if (U.project === name) ['pins', 'lk', 'whole'].forEach((k) => { if (U[k]) U[k] = asbKeysTo(U[k], R); }); }));
+  }
+  /** What the As-Built name draws of its reference geo0, in the one made anew (made: asbRefMake's): { ren: old key → new, keys: the new ones }. */
+  function asbRefSame(name, geo0, made) {
+    const id = (it) => [it.kind, it.g.n || '', it.g.f || '', JSON.stringify(it.g.c)].join('|'), at = new Map(), ren = new Map(), keys = new Set(), IC = (geo0 && geo0.icons) || {}; refItems(made.geo).forEach((it) => { const k = id(it); if (!at.has(k)) at.set(k, []); at.get(k).push(it.k); });
+    for (const it of refItems(geo0).filter(refPickTest(refPickOf(name)))) { let k = (at.get(id(it)) || []).shift(); if (!k) { const c = { pin: 'p', line: 'l', area: 'a' }[it.kind], L = made.geo[{ pin: 'points', line: 'lines', area: 'polys' }[it.kind]], g = JSON.parse(JSON.stringify(it.g)); delete g.x; if (g.ic && IC[g.ic]) made.geo.icons = { ...(made.geo.icons || {}), [g.ic]: IC[g.ic] }; k = `${c}${L.length}`; L.push(g); } ren.set(it.k, k); keys.add(k); } // (x: an element of the As-Plan: not planned any more)
+    return { ren, keys };
+  }
+  const asbBoqPut = (name, boq) => { const m = pmeta(name), F = { ...(m.fromPlan || {}) }; if (boq) F.boq = boq; else delete F.boq; S.meta[name] = { ...m, fromPlan: F }; persist(); };
+  async function asbTake(name) {
+    if (!permGate('edit', 'boq')) return; const C = asbNow(name), v = C ? await C.p : null; if (!v || S.project !== name) { toast('The As-Plan could not be read: nothing is changed.', 5000); return; } const info = refInfo(name), to = !v.hand && tmHooks.refTo ? tmHooks.refTo(name) : '';
+    if ((await ask(`${ASB_TAKE}?`, `The planned column of this As-Built’s BOQ becomes the As-Plan “${v.from}”’s of today${v.D.length ? `: ${asbDiffSay(v.D)}` : ''}. What was built is not changed. ${v.hand ? `Only the lines in clusters, splices, terminations and patch cords: the reference “${info.name}” was loaded by hand and stays.` : 'The reference made at the start is made again with it, so that the whole column is of one day.'}${to ? ` The new reference goes to ${to} too, as the one at the start did (asked before it is sent).` : ''} Undo, in the checks before an export, puts it back.`, [{ label: 'Cancel', value: false }, { label: 'Take it', value: true, primary: true }])) !== true || S.project !== name) return;
+    busy('Reading the As-Plan…'); try {
+      const U = { from: v.from, boq: asbKept(name), ref: null }, N = await asbFig(v.from); U.at = N.at;
+      if (!v.hand) { const geo = await refGeoFor(name), made = await asbRefMake(v.from), W = asbRefSame(name, geo, made); U.ref = { info, geo, hid: (S.refHidden || {})[name], pick: pmeta(name).refPick || null, ren: W.ren };
+        await asbRefPut(name, v.from, '', { ...made, keys: new Set() }); refPickSet(name, refItems(made.geo), W.keys); await asbKeysPut(name, W.ren); U.ref.id = refInfo(name).id; S.refHidden = { ...(S.refHidden || {}), [name]: U.ref.hid }; }
+      asbBoqPut(name, N); asbUn.set(name, U); LOG.info('asb.take', { rows: v.D.length, ref: !v.hand });
+    } finally { busy(false); }
+    drawRef(false).catch(() => {}); xChecksRender(); toast(`Planned with the As-Plan “${v.from}” as it is now.`, 4000);
+  }
+  /** Undo of it: the figures and the reference as they were. */
+  async function asbTakeBack(name) {
+    const U = asbUn.get(name); if (!U || !permGate('edit', 'boq')) return; asbUn.delete(name); const R = U.ref;
+    if (R && (refInfo(name) || {}).id === R.id) { await dbPut('packs', { k: refKey(R.info.id), geo: R.geo }); S.refs = { ...(S.refs || {}), [name]: R.info }; S.refHidden = { ...(S.refHidden || {}), [name]: R.hid }; await dbDel('packs', refKey(R.id)).catch(() => {}); if (refFor === name) refGeo = R.geo;
+      await asbKeysPut(name, new Map([...R.ren].map(([a, b]) => [b, a]))); const m = { ...pmeta(name) }; if (R.pick) m.refPick = R.pick; else delete m.refPick; S.meta[name] = m; if (tmHooks.refAdded) tmHooks.refAdded(name).catch((e) => toast(`The reference is back, but not sent: ${e.message || e}`, 6000)); }
+    asbBoqPut(name, U.boq); LOG.info('asb.take.undo', { ref: !!R }); drawRef(false).catch(() => {}); xChecksRender(); toast('Undo: the planned figures as they were.', 4000);
   }
   function npReset() {
     ['npName', 'npNotes', 'npLoc', 'npGlobe', 'npSiteQ', 'npFromPlan'].forEach((id) => { $(id).value = ''; }); // ((beta 7.61, H) Start from this As-Plan: no)
@@ -29617,8 +29692,9 @@
     $('npFpInfo').hidden = !fp;
   };
   tmHooks.npCheck = (k) => { if (k === 'survey' && tmFpTeam()) { toast('Surveys come from your coordinator: Projects → Team mailbox.', 5000); return false; } return true; };
+  tmHooks.refTo = (name) => { const T = tmTeam(name); return !mbxOn() || !T || T.role !== 'co' || !(T.to || []).length || T.accepted ? '' : T.to.map((e) => tmFirst(e)).join(' and '); }; // ((beta 7.76.1) whom a new reference is offered to ('': nobody)
   tmHooks.refAdded = async (name) => { // a new KMZ on a project the coordinator already sent: offer it to his field partners
-    const T = tmTeam(name); if (!mbxOn() || !T || T.role !== 'co' || !(T.to || []).length || T.accepted) return;
+    const T = tmTeam(name); if (!tmHooks.refTo(name)) return;
     if (!(await ask('Send the new KMZ?', `${(T.to || []).map((e) => tmFirst(e)).join(' and ')} ${T.to.length === 1 ? 'has' : 'have'} this project. Send them the new KMZ reference now? It goes with the whole project; each of them opens it with Replace or Keep both (nothing is merged).`, [{ label: 'Later', value: false }, { label: 'Send', value: true, primary: true }]))) return;
     const r = await mbxSendTask(name, T.to.slice(), '', { what: 'delta' }); mbxSaidSent(r, name);
   };
@@ -32036,7 +32112,7 @@
     const site = sfm.siteName || m.siteName || (task && task.project) || '', planId = sfm.plaId || m.plaId || (task && task.site) || '';
     const g = cefSign(), T = tmTeam(name), ck = T && T.accepted ? String(T.accepted.byName || T.accepted.by || '') : ''; // (the names of the CEF sheets: the same three)
     const records = points.filter((p) => p.project === name && (SV_ELEMENTS.includes(elemOf(p)) || isJn(p))).sort((x, y) => (x.created < y.created ? -1 : x.created > y.created ? 1 : 0)).map(slim);
-    if (cefPlans(name).some((pl) => pl.pin) && !cefOdfBusy.has(name)) cefOdfSync(name).catch(() => {}); // ((beta 7.61, D) the ODF records follow their CEF plans (written after: nothing when they match)
+    if (cefPlans(name).some((pl) => pl.pin) && !splLook && !cefOdfBusy.has(name)) cefOdfSync(name).catch(() => {}); // ((beta 7.61, D) the ODF records follow their CEF plans (written after: nothing when they match)
     const was = { recs: {}, runs: {} }, cef = splCefIn(name, records, runs, was); // ((stage 36, items 130 and 131) the sites' CEF plans: their ODFs, closures on the riser pole and UG cables)
     const meet = {}, conn = []; if (R) { const F0 = fibers(name), by = new Map(routePts().map((p) => [p.id, p])); // ((stage 38, item 147) where cables end with no closure: Connected, a closure, a dummy NAP (meetHow))
       F0.forEach((f) => [f.path[0], f.path[f.path.length - 1]].forEach((id) => { if (meet[String(id)] || conn.some((c) => c.id === String(id))) return; const mh = meetHow(id, F0, by);
@@ -32850,7 +32926,9 @@
     const mp = new Map((((r.model || {}).points) || []).map((q) => [String(q.id), q.name || ''])); // ((stage 36, item 131) a CEF plan's closure on its own riser pole: its name on the page)
     try { return splBoqRows(r.boq, (id) => { const p = by.get(String(id)); return p ? p.closureId || p.napId || recName(p) || '' : mp.get(String(id)) || ''; }); } catch (e) { LOG.warn('splice.boq', errInfo(e)); return miss('rows'); }
   }
-  async function splBoqLoad(name) { if (name && (spliceOf2(name) || fibers(name).some((f) => String(f.cableId || '').trim()))) { try { await splLibs(name); } catch (e) { LOG.warn('splice.boq.load', errInfo(e)); } } // ((beta 7.65, F-b) a RUN with a cable ID: its name with its leg (cabNames)
+  let splLook = false; // ((beta 7.76.1) a project only looked at (asPlanIn: an As-Built reading its As-Plan): the CEF plans' ODF copy is not written on it)
+  async function splBoqRead(name) { if (name && (spliceOf2(name) || fibers(name).some((f) => String(f.cableId || '').trim()))) { try { await splLibs(name); } catch (e) { LOG.warn('splice.boq.load', errInfo(e)); } } } // (nothing is saved by it)
+  async function splBoqLoad(name) { await splBoqRead(name); // ((beta 7.65, F-b) a RUN with a cable ID: its name with its leg (cabNames)
     if (name && cefPlans(name).some((p) => p.pin)) { await splCefNeed(name); await cefRiserSync(name).catch((e) => LOG.warn('cef.clo.sync', errInfo(e))); } } // ((beta 7.61, E) the CEF plans read for the BOQ: their riser closures and UG cables
   /** The project's splicing details as the page has them: the bridge, the answers, the stage and the computed state (questions left…). */
   function splState(name) {
