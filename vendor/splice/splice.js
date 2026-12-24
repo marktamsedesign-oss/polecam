@@ -3200,7 +3200,7 @@
           const strait = !!R && !nbx(id) && !NB && !P.m.noStrait; if (strait) across.forEach(q => { q.xm = mid; q.dg = Math.abs(q.A[1] - q.B[1]) > 0.01; });
           inner.forEach(q => {
             const ea = q.A[0] < x0 ? x0 : x0 + BW, eb = q.B[0] < x0 ? x0 : x0 + BW;
-            if (q.dg) { const a = Math.min(x0 + 3, mid - 1), b = Math.max(x0 + BW - 3, mid + 1); q.pts = [q.A, [a, q.A[1]], [b, q.B[1]], q.B]; q.yd = (q.A[1] + q.B[1]) / 2; for (let x = ea; x <= eb; x += 0.8) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); ext.push([x - 0.4, x + 0.4, q.A[1] + (q.B[1] - q.A[1]) * t]); } return; }
+            if (q.dg) { const a = Math.min(x0 + 3, mid - 1), b = Math.max(x0 + BW - 3, mid + 1); q.pts = [q.A, [ea, q.A[1]], [a, q.A[1]], [b, q.B[1]], [eb, q.B[1]], q.B]; /* (in and out on the box's edge) */ q.yd = (q.A[1] + q.B[1]) / 2; for (let x = ea; x <= eb; x += 0.8) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); ext.push([x - 0.4, x + 0.4, q.A[1] + (q.B[1] - q.A[1]) * t]); } return; }
             q.pts = [q.A, [ea, q.A[1]], [q.xm, q.A[1]], [q.xm, q.B[1]], [eb, q.B[1]], q.B];
             ext.push([Math.min(ea, q.xm), Math.max(ea, q.xm), q.A[1]], [Math.min(eb, q.xm), Math.max(eb, q.xm), q.B[1]]);
             for (let y = Math.min(q.A[1], q.B[1]); y <= Math.max(q.A[1], q.B[1]); y += 1) ext.push([q.xm - 0.2, q.xm + 0.2, y]);
@@ -3229,7 +3229,7 @@
           if (q.pt) G.pt = q.pt; G.pl(q.pts, q.lay); if (NB) G.p[G.p.length - 1].dash = true; /* ([E74] the cable's fibers through a NAP box: broken lines) */ if (q.lnf) lane(G, q.lnf, q.lnc);
           if (q.dot) {
             const shA = LL && nAq.get(ek(q.A)) > 1, shB = LL && nBq.get(ek(q.B)) > 1, yd = q.dg ? q.yd : shA && !shB ? q.B[1] : shA && shB ? (q.A[1] + q.B[1]) / 2 : q.A[1], xd = q.dg && (shA || shB) ? q.xm + (shA && !shB ? 1 : shB && !shA ? -1 : 0) * (BW / 2 - 4.5) * 0.6 : q.xm;
-            G.ci(xd, q.dg && xd !== q.xm ? q.pts[1][1] + (q.pts[2][1] - q.pts[1][1]) * (xd - q.pts[1][0]) / (q.pts[2][0] - q.pts[1][0]) : yd, 0.3, 'SPLICE_NEW', { fill: q.fill });
+            G.ci(xd, q.dg && xd !== q.xm ? q.pts[2][1] + (q.pts[3][1] - q.pts[2][1]) * (xd - q.pts[2][0]) / (q.pts[3][0] - q.pts[2][0]) : yd, 0.3, 'SPLICE_NEW', { fill: q.fill });
             if (!q.nofn) { tagged(LL && q.ca ? K(id, q.ca) + '|f' + q.fa : null, () => fnum(G, q.A[0] < x0 ? x0 - 0.5 : x0 + BW + 0.5, q.A[1], q.ca ? fTx(id, q.ca, q.fa) : 'F' + q.fa, q.A[0] < x0 ? 'r' : 'l')); tagged(LL && q.cb ? K(id, q.cb) + '|f' + q.fb : null, () => fnum(G, q.B[0] < x0 ? x0 - 0.5 : x0 + BW + 0.5, q.B[1], q.cb ? fTx(id, q.cb, q.fb) : 'F' + q.fb, q.B[0] < x0 ? 'r' : 'l')); }
           }
           G.pt = null;
