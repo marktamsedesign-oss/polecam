@@ -28,8 +28,8 @@
 24 | records > ODN network | ODF, LCP, NAP, closures and their numbers | odn-checks-notes.spec.cjs, odn-lcp-numbers-from-odf-fiber.test.cjs, link-odn-splice-with-no-closure-said.spec.cjs, link-odn-odf-too-small-said.spec.cjs
 25 | ODN network > IDs on records | LCP and NAP IDs | odn-nap-ids.spec.cjs, link-odn-same-names-on-every-output.spec.cjs, link-odn-typed-ids-in-the-splicing.spec.cjs
 26 | RUNs > feeders | FEEDER and SUB-FEEDER names | odn-feeder-names.spec.cjs, odn-feeder-names.test.cjs
-27 | ODN network > ODN splicing | the network, its legs and its numbers | odn-splice-rules-default.test.cjs, link-odn-same-names-on-every-output.spec.cjs, link-odn-typed-ids-in-the-splicing.spec.cjs
-28 | ODN splicing > locked numbers | the LCP and NAP numbers and the ODF ports once issued | odn-splice-rules-changed.test.cjs, odn-splice-export.spec.cjs, link-odn-issued-numbers-in-the-as-built.spec.cjs
+27 | ODN network > ODN splicing | the network, its legs and its numbers | odn-splice-rules-default.test.cjs, link-odn-same-names-on-every-output.spec.cjs, link-odn-typed-ids-in-the-splicing.spec.cjs, link-odn-spare-port-same-on-every-page.spec.cjs
+28 | ODN splicing > locked numbers | the LCP and NAP numbers and the ODF ports once issued | odn-splice-rules-changed.test.cjs, odn-splice-export.spec.cjs, link-odn-issued-numbers-in-the-as-built.spec.cjs, link-odn-spare-port-same-on-every-page.spec.cjs
 29 | records > ODN splicing | ODFs, closures, boxes, new or existing | odn-cef-on-olt-site.spec.cjs, odn-splice-closure-by-hand.spec.cjs, link-odn-splice-with-no-closure-said.spec.cjs, link-odn-odf-too-small-said.spec.cjs
 30 | RUNs > ODN splicing lengths | the measured way of each NAP | odn-loss-budget-of-each-nap.test.cjs
 31 | ODN splicing > cable ID | the cable ID typed on the splicing page | link-odn-cable-id-to-plan-kmz-boq.spec.cjs, link-odn-feeder-in-two-runs-one-cable-id.spec.cjs
@@ -43,3 +43,4 @@
 39 | ODN splicing > drawings, FTP | names, ports and colors | odn-splice-export.spec.cjs, odn-sld-v2.test.cjs, odn-detailed-v2.test.cjs
 40 | ODN As-Plan > As-Built | network type, clusters, boundaries, box sizes, splicing | network-type-travels.spec.cjs, odn-polygons-travel.spec.cjs, odn-splice-closure-by-hand.spec.cjs, link-odn-as-built-keeps-planned-numbers.spec.cjs, link-as-built-boq-planned-numbers.spec.cjs, link-as-built-planned-figures-kept-from-the-start.spec.cjs
 41 | ODN data, phone > phone | network type, version, clusters, boundaries, numbers | network-type-travels.spec.cjs, odn-polygons-travel.spec.cjs
+42 | ODN splicing > ODF and closure records | the size, the ID, new or existing | odn-tap-lights-the-way-and-edits-the-odf.spec.cjs, link-odn-odf-too-small-said.spec.cjs

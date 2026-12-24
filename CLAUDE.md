@@ -51,6 +51,7 @@ Data moves between the records, the route, the ODN network, the CEF plan, the sp
 - A change that adds or moves data between two of these adds its line to DATA-LINKS.txt and its test `link-<what>.` in the same commit.
 - A name, number, size or count shown in two places is read from one source. A test compares the places, not only one of them.
 - **What the owner chose (24 Dec, beta 7.76):** a typed NAP or LCP ID wins everywhere; a cluster the reference has changed replaces the old one only after asking; a change of network type or version after an on-site approval is asked, and ends the approval.
+- **What the owner chose (25 Dec, beta 7.76.1):** an As-Built's planned figures are kept from its start (`meta.fromPlan.boq`; only **Take the As-Plan as it is now** renews them); an LCP on an ODF port picked by hand keeps that port when its fiber changes (`refeed` in `vendor/odn/spl.js`).
 - **Numbers once given stay:** `meta.odn.lock` (`GeOdn.lockOf`, `builtOf`): an As-Built starts from its As-Plan's; what is not built keeps its number free. An Undo that takes a network back puts the lock back with it.
 - **Nothing moves by itself:** what is left behind or does not match is a note with a button and an Undo (`GeOdn.leftBehind`, a splice with no closure, an ODF too small), never a silent change.
 
