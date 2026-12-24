@@ -1,0 +1,45 @@
+# The data links of the app: where data moves from one place to another, and the tests that check it.
+# One line each: number | from > to | what moves | the test files that check it (in tests/regression/, or with their folder).
+# A change that adds or moves data between two places adds its line here, and its test link-<what>, in the same commit (CLAUDE.md, "Data links").
+# link-every-link-has-a-test.test.cjs checks this list: every link once, every file there and required, every link- test named here.
+1 | project details > CEF plan and splicing titles | project name, site name, PLA ID, company and logo | link-project-details-on-cef-and-splicing-titles.spec.cjs, tests/cef-site.spec.cjs, splice-company-logo-in-title-block.spec.cjs, cef-title-block-edits.test.cjs
+2 | online sheet > phones | the lists of an online sheet, opened by its ID | sheet-lists.spec.cjs, sheet-opens-sheet-by-id.test.cjs
+3 | site record > CEF plan | the site name, ID and pin | tests/cef-site.spec.cjs
+4 | CEF plan > ODF record | the ODF: size, brand, FDU, new or existing | cef-odf-size-and-fdu-drift.spec.cjs, cef-odf-copy-keeps-onsite-approval.spec.cjs
+5 | records > splicing | the points: closures, NAPs, dummy NAPs, ODFs | tests/splice-v2.spec.cjs, odn-guard-core-access-unchanged.spec.cjs, odn-guard-core-access-unchanged.test.cjs
+6 | RUNs > splicing | the cables: path, type, size, ID | tests/splice-v2.spec.cjs, odn-guard-core-access-unchanged.spec.cjs, odn-guard-core-access-unchanged.test.cjs
+7 | cable ends > splicing | the ends of a cable: what it starts at and ends at | tests/splice-s37.spec.cjs, tests/splice-s38.spec.cjs, tests/splice-s39.spec.cjs
+8 | CEF plan > splicing | the FDUs, the riser closure and the UG cable | cef-site-pin-moved-riser-follows.spec.cjs, cef-and-splicing-failures-said.spec.cjs
+9 | splicing > ODF record | the ODF size of a site | tests/splice-v2.spec.cjs
+10 | splicing > CEF plan's ODF | the ODF size and name | cef-and-splicing-failures-said.spec.cjs
+11 | splicing > closure and box records | the size and the ID | cef-riser-closure-on-pole-record.spec.cjs, tests/splice-v2.spec.cjs
+12 | splicing > closures added or taken off | a closure or dummy NAP a splice needs, or no longer needs | cef-riser-closure-on-pole-record.spec.cjs, auto-closures-on-the-plan.spec.cjs, auto-closures-on-the-plan.test.cjs, tests/splice-s38.spec.cjs
+13 | splicing > RUN size and cable ID | the size and the cable ID | link-splicing-cable-size-and-id-to-the-route.spec.cjs, cable-id-on-plan-kmz-boq.spec.cjs, cable-name-with-leg-as-splicing.spec.cjs
+14 | splicing > BOQ | splices, terminations and patch cords | cef-and-splicing-failures-said.spec.cjs, odn-guard-core-access-unchanged.spec.cjs, odn-guard-core-access-unchanged.test.cjs
+15 | records and RUNs > BOQ, KMZ, plan | items, counts, lengths, names and cable IDs | cable-id-on-plan-kmz-boq.spec.cjs, odn-guard-core-access-unchanged.spec.cjs, odn-guard-core-access-unchanged.test.cjs
+16 | all three plans > One PDF | the sheets of the plan, of every CEF plan and of the splicing | link-cef-plans-in-the-plan-zip-and-one-pdf.spec.cjs, splice-one-pdf-after-hiding-a-closure.spec.cjs, splice-one-pdf-nap-box-from-template.spec.cjs, splice-one-pdf-never-drops-edits.spec.cjs, odn-splice-export.spec.cjs
+17 | CEF plans > plan DXF ZIP | the files of every CEF plan | link-cef-plans-in-the-plan-zip-and-one-pdf.spec.cjs
+18 | phone > phone | records, route, CEF plans, splicing and the project's settings | share-replace-keepboth.spec.cjs, share-replace-keepboth.test.cjs, share-take-cef-plans-only.spec.cjs, fields-that-must-travel.test.cjs
+19 | plan > reminders | what is still to do: CEF plan and splicing details | asplan-steps-cef-and-splicing.spec.cjs, projects-splicing-row.spec.cjs
+20 | As-Plan > As-Built | records, route, CEF plans, splicing, the reference | asbuilt-starts-from-asplan.spec.cjs, asbuilt-from-asplan-gets-reference.spec.cjs, asbuilt-cef-copies-run.spec.cjs, link-core-access-as-built-unchanged.spec.cjs
+21 | network type, version > ODN network | CORE, ACCESS or ODN; Version 1 or 2; NAP size | network-type-on-new-project.spec.cjs, odn-version-and-nap-size.spec.cjs, odn-v1-in-the-app.spec.cjs
+22 | reference KMZ > network | boxes, poles, cables and their names | odn-kmz-import.spec.cjs, odn-kmz-keeps-nap-names.spec.cjs, odn-v1-kmz.test.cjs
+23 | reference KMZ > clusters, boundaries | cluster and boundary lines with their names | odn-polygons-from-reference-kmz.spec.cjs
+24 | records > ODN network | ODF, LCP, NAP, closures and their numbers | odn-checks-notes.spec.cjs, odn-lcp-numbers-from-odf-fiber.test.cjs
+25 | ODN network > IDs on records | LCP and NAP IDs | odn-nap-ids.spec.cjs, link-odn-same-names-on-every-output.spec.cjs
+26 | RUNs > feeders | FEEDER and SUB-FEEDER names | odn-feeder-names.spec.cjs, odn-feeder-names.test.cjs
+27 | ODN network > ODN splicing | the network, its legs and its numbers | odn-splice-rules-default.test.cjs, link-odn-same-names-on-every-output.spec.cjs
+28 | ODN splicing > locked numbers | the LCP and NAP numbers and the ODF ports once issued | odn-splice-rules-changed.test.cjs, odn-splice-export.spec.cjs, link-odn-issued-numbers-in-the-as-built.spec.cjs
+29 | records > ODN splicing | ODFs, closures, boxes, new or existing | odn-cef-on-olt-site.spec.cjs, odn-splice-closure-by-hand.spec.cjs
+30 | RUNs > ODN splicing lengths | the measured way of each NAP | odn-loss-budget-of-each-nap.test.cjs
+31 | ODN splicing > cable ID | the cable ID typed on the splicing page | link-odn-cable-id-to-plan-kmz-boq.spec.cjs
+32 | CEF plan at the OLT > ODN splicing | the ODF and its fibers at the OLT site | odn-cef-on-olt-site.spec.cjs
+33 | ODN splicing > loss form | each NAP's name, length, splices and loss | odn-loss-budget-of-each-nap.test.cjs, link-odn-same-names-on-every-output.spec.cjs
+34 | readings > NAP record | the power meter readings, tested by, witnessed by | odn-loss-budget-in-the-app.spec.cjs
+35 | clusters, boundaries > BOQ, plan, KMZ | names, home lines and the lines drawn | odn-polygons-on-plan-dxf.test.cjs, odn-kmz-export-folders.test.cjs, link-odn-boq-counts-match-the-plan.spec.cjs
+36 | NAP > its boundary | the boundary a NAP has, and its name | odn-nap-boundary-draw-no-overlap.spec.cjs
+37 | ODN records, RUNs > BOQ, KMZ, plan | items, counts, names and cable IDs | odn-boq-lines-and-counts.spec.cjs, odn-kmz-export-folders.test.cjs, link-odn-cable-id-to-plan-kmz-boq.spec.cjs
+38 | ODN splicing > BOQ | splices and terminations | odn-splice-export.spec.cjs, link-odn-boq-counts-match-the-plan.spec.cjs
+39 | ODN splicing > drawings, FTP | names, ports and colors | odn-splice-export.spec.cjs, odn-sld-v2.test.cjs, odn-detailed-v2.test.cjs
+40 | ODN As-Plan > As-Built | network type, clusters, boundaries, box sizes, splicing | network-type-travels.spec.cjs, odn-polygons-travel.spec.cjs, odn-splice-closure-by-hand.spec.cjs
+41 | ODN data, phone > phone | network type, version, clusters, boundaries, numbers | network-type-travels.spec.cjs, odn-polygons-travel.spec.cjs

@@ -18,6 +18,7 @@ All test data is made up (Juan Dela Cruz, Pedro Santos, Maria Garcia, Ana Reyes,
 - Never delete, skip or loosen a test in `regression/` to make a change pass, and never take a line out of `REQUIRED.txt`.
 - A deliberate behaviour change (the owner asked for it) updates its regression test in the same commit and is named in the README's "What changed".
 - A new fix the owner was shown gets its own file in `regression/` and a line in `REQUIRED.txt`.
+- **Data links** (beta 7.76): `regression/DATA-LINKS.txt` lists each place data moves from and to (records, route, ODN network, CEF plan, splicing, BOQ, KMZ, plan, PDF, As-Built, share) with the tests that check it. Run `node --test tests/regression/link-*.cjs` at every update, and give a new link its line there and its test `link-<what>` in the same commit. GitHub runs them at every push to `beta` and `main` (Actions > Data links).
 
 ## What is here
 
