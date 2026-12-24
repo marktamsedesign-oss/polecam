@@ -32,7 +32,7 @@
 28 | ODN splicing > locked numbers | the LCP and NAP numbers and the ODF ports once issued | odn-splice-rules-changed.test.cjs, odn-splice-export.spec.cjs, link-odn-issued-numbers-in-the-as-built.spec.cjs
 29 | records > ODN splicing | ODFs, closures, boxes, new or existing | odn-cef-on-olt-site.spec.cjs, odn-splice-closure-by-hand.spec.cjs
 30 | RUNs > ODN splicing lengths | the measured way of each NAP | odn-loss-budget-of-each-nap.test.cjs
-31 | ODN splicing > cable ID | the cable ID typed on the splicing page | link-odn-cable-id-to-plan-kmz-boq.spec.cjs
+31 | ODN splicing > cable ID | the cable ID typed on the splicing page | link-odn-cable-id-to-plan-kmz-boq.spec.cjs, link-odn-feeder-in-two-runs-one-cable-id.spec.cjs
 32 | CEF plan at the OLT > ODN splicing | the ODF and its fibers at the OLT site | odn-cef-on-olt-site.spec.cjs
 33 | ODN splicing > loss form | each NAP's name, length, splices and loss | odn-loss-budget-of-each-nap.test.cjs, link-odn-same-names-on-every-output.spec.cjs
 34 | readings > NAP record | the power meter readings, tested by, witnessed by | odn-loss-budget-in-the-app.spec.cjs
