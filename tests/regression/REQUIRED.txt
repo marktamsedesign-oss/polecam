@@ -275,3 +275,4 @@ link-odn-as-built-keeps-planned-numbers.spec.cjs
 link-odn-typed-ids-in-the-splicing.spec.cjs
 link-odn-v1-reference-names-kept.spec.cjs
 link-odn-feeder-in-two-runs-one-cable-id.spec.cjs
+link-as-built-boq-planned-numbers.spec.cjs

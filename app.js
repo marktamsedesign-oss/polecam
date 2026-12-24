@@ -17445,7 +17445,7 @@
     const photoLine = ph ? ph.line + (ph.missing ? ` · ${ph.missing} record photo${ph.missing === 1 ? '' : 's'} missing on this ${DEV}` : '') : pts.length ? 'Not included' : '—';
     const npl = pts.filter((p) => elemOf(p) === 'Pole').length;
     if (!acc && boqOn()) await splBoqLoad(S.project); // (stage 26: the splicing group)
-    const boqT = !acc && boqOn() && pts.length ? boqTable(pts, await planFor()) : null; // v2.26.1: the BOQ of the As-Plan / As-Built, on its own page
+    const boqT = !acc && boqOn() && pts.length ? boqTable(pts, await boqPlan()) : null; // v2.26.1: the BOQ of the As-Plan / As-Built, on its own page
     const photoAt = (t) => (boqT ? t.replace('(from page 2)', '(after the BOQ / BOM page)') : t);
     const details = [['Records', acc ? `${pts.length} element${pts.length === 1 ? '' : 's'}` : `${npl} pole${npl === 1 ? '' : 's'}${pts.length > npl ? ` · ${svCountText(pts)}` : ''}`], ['Recorded by', peopleText() || byLine()],
       ['Photos', photoAt(photoLine)], ['Exports made', made || '—'], ['Reference KMZ', (refInfo() && refInfo().name) || '—'],
@@ -17457,7 +17457,7 @@
       approval: ap ? { title: `APPROVED ON SITE BY ${ap.n.toUpperCase()}`, lines: apprLines(ap) } : null, // v2.28
       footer: `${S.project} · completion report`, footer2: exporterLine(), photos: ph ? ph.sections : [],
       tables: boqT ? [{ title: boqT.title, sub: `${S.project}${m.site ? ` \u00b7 ${m.site}` : ''}`, head: boqT.head, widths: boqT.compare ? [17, 14, 15, 9, 8, 11, 26] : [18, 15, 18, 10, 39],
-        rows: boqT.rows.map((r) => ({ cells: r.cells, tones: boqT.compare ? r.cells.map((v, i) => (i === 5 ? (r.diff ? 'bad' : 'good') : null)) : null })), notes: boqT.notes.filter((n) => n.pdf !== false).map((n) => ({ t: n.pdf || n.t, tone: n.tone })) }] : [], attach: await reportKmz(), logos: await formLogos() }); // v2.41: short notes only
+        rows: boqT.rows.map((r) => ({ cells: r.cells, tones: boqT.compare ? r.cells.map((v, i) => (i === 5 && r.diff != null ? (r.diff ? 'bad' : 'good') : null)) : null })), notes: boqT.notes.filter((n) => n.pdf !== false).map((n) => ({ t: n.pdf || n.t, tone: n.tone })) }] : [], attach: await reportKmz(), logos: await formLogos() }); // v2.41: short notes only
     LOG.info('completion.pdf', { pages: pdf.pages.length, photos: ph ? ph.line : 'off', missing: ph ? ph.missing : 0 });
     offerResult(new Blob(pdf.output({ title: `${S.project} completion report` }), { type: 'application/pdf' }), `${fileBase()}_completion_report.pdf`);
   }, 'Completion report not made'));
@@ -21519,8 +21519,20 @@
       return !to.some((b) => elemOf(b) === elemOf(a) && ((id && !PP_RE.test(id) && String(b.poleId || '').toUpperCase() === id) || haversine(a, b) <= PLAN_NEAR_M));
     });
   }
+  /** (beta 7.76, data link 20) The rows a reference KMZ cannot have planned: the lines in clusters and the splicing's. */
+  const BOQ_OWN = (g) => (g.item === 'Lines' && g.size === 'In clusters') || BOQ_SPL.includes(g.item), BOQ_SPL = ['Fiber splice', 'Fiber termination', 'Patch cord'];
+  /** What an As-Built's BOQ is compared with: its reference KMZ (planFor), and for the rows that has not, the BOQ of the As-Plan it was started from (meta.fromPlan.name) when that
+      is on the device: own (its groups), spl (its splicing details are kept), from (its name); own null: why, in words. */
+  async function boqPlan() {
+    const plan = await planFor(), nm = S.project; if (!plan || !plan.recs.length) return plan; const from = String((pmeta(nm).fromPlan || {}).name || ''), o = { ...plan, from, own: null, spl: false, why: '' };
+    if (!from || from === nm) { o.why = 'The reference KMZ does not have them'; return o; } if (!allProjects().includes(from) || !points.some((p) => p.project === from)) { o.why = `The As-Plan \u201c${from}\u201d, which has them, is not on this ${DEV}`; return o; }
+    try { await splBoqLoad(from); o.own = asPlanIn(from, () => { const pts = projPoints(); return [...boqGroups(pts, boqFilled(pts)).groups.values()].filter(BOQ_OWN); }); o.spl = !!spliceOf2(from) && !splBoqMiss.has(from); } catch (e) { LOG.warn('boq.plan.own', errInfo(e)); o.own = null; }
+    if (!o.own) o.why = `The BOQ of the As-Plan \u201c${from}\u201d could not be made`; else if (!o.spl) o.why = `The As-Plan \u201c${from}\u201d has no splicing details kept`; return o;
+  }
   function boqTable(pts, plan) {
     const B = boqGroups(pts, boqFilled(pts)), P = plan && plan.recs.length ? boqGroups(plan.recs) : null, compare = !!P;
+    const noPlan = (x) => compare && BOQ_OWN(x) && (!plan.own || (BOQ_SPL.includes(x.item) && !plan.spl)); // ((beta 7.76, data link 20) not known here: empty, never 0
+    if (compare && plan.own) plan.own.filter((x) => !noPlan(x)).forEach((x) => { const k0 = [x.item, x.size, x.forWhat].join('|'), k = x.item === 'Lines' ? [...B.groups.keys()].find((q) => { const g = B.groups.get(q); return g.item === 'Lines' && g.size === x.size; }) || k0 : k0; P.groups.set(k, { ...x, ids: [] }); });
     const splMiss = !!(pts.length && splBoqMiss.has(pts[0].project)); if (splMiss) toast(SPL_BOQ_MISS, 9000); // ((beta 7.61, C) said at the export, and a row of its own below
     // v2.40: an As-Plan KMZ made before v2.40 has no clamp types: they are not compared (the clamp sizes are)
     const noPlanTypes = compare && ![...P.groups.values()].some((x) => x.item === 'Pole clamp type');
@@ -21533,6 +21545,7 @@
     const head = compare ? ['Item', 'Size / type', 'For / status', 'Planned', 'Built', 'Difference', 'IDs (built)'] : ['Item', 'Size / type', 'For / status', 'Quantity', 'IDs'];
     const rows = keys.map((k) => {
       const x = g(k), b = B.groups.get(k), pq = P && P.groups.get(k) ? P.groups.get(k).qty : 0, bq = b ? b.qty : 0;
+      if (noPlan(x)) return { cells: [x.item, x.size, x.forWhat, '', bq, '', b.ids.join(', ')], diff: null };
       return compare ? { cells: [x.item, x.size, x.forWhat, pq, bq, bq - pq, b ? b.ids.join(', ') : ''], diff: bq - pq } : { cells: [x.item, x.size, x.forWhat, bq, b.ids.join(', ')] };
     });
     const notes = [], plural = (n, w) => `${n} ${w}${n === 1 ? '' : w === 'ODF' ? 's' : 's'}`;
@@ -21545,6 +21558,7 @@
       const ids = (l) => l.slice(0, 60).map((r) => r.poleId || `${elemOf(r)} at ${r.lat.toFixed(5)}, ${r.lon.toFixed(5)}`).join(', ') + (l.length > 60 ? ` … and ${l.length - 60} more` : '');
       // v2.41: pdf: the short line for the completion report (its BOQ page keeps to the table); false: not in the report
       notes.push({ t: `Planned: the As-Plan KMZ \u201c${plan.name}\u201d (this project's reference), ${plural(plan.recs.length, 'element')}. Difference = built minus planned.`, tone: 'info', pdf: `Planned: \u201c${plan.name}\u201d. Difference = built minus planned.` });
+      { const X = [...new Set([...B.groups.values()].filter(noPlan).map((x) => (x.item === 'Lines' ? 'lines in clusters' : `${x.item.toLowerCase()}s`)))]; if (X.length) { const t = `Planned not known here for the ${X.join(', ')}: ${plan.why || 'the reference KMZ does not have them'}. Their planned and difference are left empty.`; notes.push({ t, tone: 'info', pdf: t }); } }
       if (notBuilt.length) notes.push({ t: `In the As-Plan, not found in the As-Built (same ID or within ${PLAN_NEAR_M} m): ${notBuilt.length} \u2014 ${ids(notBuilt)}`, tone: 'bad', pdf: `In the As-Plan, not found in the As-Built: ${notBuilt.length}.` });
       if (notPlanned.length) notes.push({ t: `Built, not in the As-Plan: ${notPlanned.length} \u2014 ${ids(notPlanned)}`, tone: 'bad', pdf: `Built, not in the As-Plan: ${notPlanned.length}.` });
     } else if (plan) notes.push({ t: `The reference \u201c${plan.name}\u201d has no G-eSAA sizes: load the As-Plan KMZ exported by G-eSAA as the reference to compare planned and built.`, tone: 'info', pdf: false });
@@ -21686,7 +21700,7 @@
   }
   function boqSheet(pts, st, plan) {
     const T = boqTable(pts, plan), rows = [T.head.map((v) => ({ v, s: st.header }))];
-    T.rows.forEach((r) => rows.push(r.cells.map((v, ci) => (T.compare && ci === 5 ? { v, s: v ? st.bad : st.good } : (T.compare ? ci >= 3 && ci <= 4 : ci === 3) ? { v, s: st.center } : v))));
+    T.rows.forEach((r) => rows.push(r.cells.map((v, ci) => (T.compare && ci === 5 && v !== '' ? { v, s: v ? st.bad : st.good } : (T.compare ? ci >= 3 && ci <= 4 : ci === 3) ? { v, s: st.center } : v))));
     T.notes.forEach((n, k) => { if (!k || n.tone === 'bad') rows.push([]); rows.push([{ v: n.t, s: n.tone === 'bad' ? st.bad : st.info }]); });
     return { name: 'BOQ', cols: T.compare ? [18, 16, 18, 10, 10, 11, 60] : [18, 16, 22, 10, 70], rows, freezeRow: 1 };
   }
@@ -21694,7 +21708,7 @@
     if (projPoints().length) await cloGate('boq'); // ((beta 7.59) Automatic closures
     if (projPoints().length && !(await cefOdfGate('boq'))) return; // ((beta 7.61, D) an ODF record that still differs from its CEF plan
     const pts = projPoints(); if (!pts.length) { toast('Nothing recorded in this project yet'); return; }
-    const R = window.PoleReports, st = R.STYLES, plan = await planFor(); await splBoqLoad(S.project); // (stage 26: the splicing group)
+    const R = window.PoleReports, st = R.STYLES, plan = await boqPlan(); await splBoqLoad(S.project); // (stage 26: the splicing group)
     if (rhCfg()) { rhBoq(pts, R, st); return; } // ((beta 7.24, RTA strategy) three BOQs: the RTA plan's, the proposed poles plan's, all items)
     const T = boqTable(pts, plan);
     const head = [[{ v: `${T.title.toUpperCase()} \u2014 ${S.project}`, s: st.title }], [{ v: 'Generated', s: st.label }, fmtTime(new Date().toISOString())], [{ v: 'Records', s: st.label }, pts.length], []];
@@ -21761,7 +21775,7 @@
       { name: 'Spans', cols: [6, 15, 15, 6, 11, 12, 24, 8, 12, 13, 12, 13, ...(pct ? [13, 10] : [])], rows: spanRows, freezeRow: 1, autoFilter: `A1:${pct ? 'N' : 'L'}${spanRows.length}` },
       ...(fibSheet ? [fibSheet] : []),
       { name: 'Points', cols: [6, 15, 10, 18, 16, 9, 11, 12, 13, 13, 13, 30, 30, 30], rows: poleRows, freezeRow: 1, autoFilter: `A1:N${poleRows.length}` },
-      ...(boqOn() ? [boqSheet(pts, st, await planFor()), qtySheet(pts, st)] : []), // v2.26 (v2.26.1: As-Plan / As-Built, planned against built; v2.29: quantities)
+      ...(boqOn() ? [boqSheet(pts, st, await boqPlan()), qtySheet(pts, st)] : []), // v2.26 (v2.26.1: As-Plan / As-Built, planned against built; v2.29: quantities)
       exporterSheet(st),
     ]);
     offerResult(new Blob(parts, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fileBase() + '_route.xlsx');
@@ -32960,7 +32974,7 @@
     fibLoops: () => { const LA = autoLoops(projPoints(), routeModel()); return LA.fib ? { n: LA.fib.n, nAuto: LA.fib.nAuto, list: [...LA.fib.list.entries()].map(([id, E]) => [(points.find((p) => p.id === id) || {}).poleId, E.map((e) => [e.n, e.cab, e.len, e.why])]) } : null; },
     fibHw: (pid) => { const p = points.find((x) => x.poleId === pid); return p ? hwOf(p, routeModel()) : null; },
     fibQty: () => surveyQty(projPoints()).rows, boqRows: () => { const P = projPoints(), fb = boqFilled(P); return [...boqGroups(P, fb).groups.values()].map((g) => [g.item, g.size, g.forWhat, g.qty]); },
-    /* (beta 7.61, C) the BOQ export's table: its rows, its notes (the splicing rows left out said); boqTable (above) is the table as it was */ boqOut: async () => { await splBoqLoad(S.project); const T = boqTable(projPoints(), await planFor()); return { rows: T.rows.map((r) => r.cells.slice(0, 4)), notes: T.notes.map((n) => n.t), splMiss: !!T.splMiss }; },
+    /* (beta 7.61, C) the BOQ export's table: its rows, its notes (the splicing rows left out said); boqTable (above) is the table as it was */ boqOut: async () => { await splBoqLoad(S.project); const T = boqTable(projPoints(), await boqPlan()); return { rows: T.rows.map((r) => r.cells.slice(0, 4)), notes: T.notes.map((n) => n.t), splMiss: !!T.splMiss }; },
     /* v2.42.28 */ mxGroups: () => mxGroups().map((g) => ({ k: g.k, name: g.name, n: g.n, kind: g.kind })), mxTick: (k, m) => { const g = mxGroups().find((x) => x.k === k || x.name === k); if (g) mxToggle(g, m); return !!g; }, openPlanSet: () => openPlanSet(), openStyle: (t, sec) => openStyle(t, sec), plStdDiff: () => plStdDiff(), plNoticeShow: () => plNoticeShow(true), /* beta 6.7 (UX step 4) */ setWhat: (on) => setWhat(!!on, false), ppOpen: (n) => ppOpen(n),
     /* v2.42.27 */ ask: (t, x, b) => ask(t, x, b), hl: () => hlId, paneOn: () => document.body.classList.contains('deskpane'), otherN: () => (otherLayer ? otherLayer.getLayers().length : 0), drwView: () => (drw && drw.view ? { ...drw.view, w: $('drawCanvas').width, h: $('drawCanvas').height } : null),
     fibLanes: () => fibLayer.getLayers().map((l) => (l.getLatLngs ? { ll: l.getLatLngs().map((q) => [q.lat, q.lng]), color: l.options.color, w: l.options.weight, op: l.options.opacity, dash: l.options.dashArray || '' } : { arrow: true })), kmzFibers: () => kmzFibers(),
