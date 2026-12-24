@@ -11,8 +11,12 @@ The owner (24 Dec), nine photos and an Excel form (all kept out of the repositor
 
 The whole suite on this release (24 Dec, on its last code change, before any push): 407 files, 368 passed, 38 skipped (the same 38 as on beta 7.73: they need an older
 build or the private inputs, which never go into the repository), 1 stopped: `splice-s36.spec.cjs` still looked for the CEF plan's ODF line on the detailed drawing;
-changed on purpose after the run (named in the README), it passes. A first run, stopped, had found two real faults, fixed before this one: the first splice laid a
-compact detailed drawing out again (`splice-edit.spec.cjs`), and an empty step in the tutorial (the guided tour; now also in `tutorial-search.test.cjs`).
+changed on purpose after the run (named in the README), it passes. A first run, stopped, had found two real faults, fixed before this one: an ODF and a cable
+added laid a compact detailed drawing out again (`splice-edit.spec.cjs`), and an empty step in the tutorial (the guided tour; now also in `tutorial-search.test.cjs`).
+
+Measured, not a test, and not what the title of commit 3435339 says ("the first splice moves nothing"): made-up lines of 1 to 12 dummy NAPs, the detailed drawing kept, then
+spliced. One fiber by hand: the boxes shift 3 to 11 mm (7.73: 6 to 12 mm). Then twelve: laid out again in most cases, as in 7.73, on 1 or 2 sheets (7.73: 1 to 5). A route set
+(its second cable, later, is written under the ODF, over the row that now starts there): boxes move in 12 of 12 (7.73: 7 of 12), in 6 of them at another size of words.
 
 ## Beta 7.73 / 2.45.74 (on beta 7.72 / 2.45.73; main is 2.45.69): ODN Version 1, boxes within the road, fibers straight across
 
