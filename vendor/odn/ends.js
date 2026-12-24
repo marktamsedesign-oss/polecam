@@ -76,7 +76,7 @@
   function tie(B, p, ka, fa, kb, fb) {
     var a = p.ends[ka], b = p.ends[kb], swap = function () { var e = a, f = fa; a = b; fa = fb; b = e; fb = f; }; if (!a || !b) return { no: 'That end is not here.' }; if (ka === kb) return { no: 'These two are on the same end.' };
     var is = (p.on[a.k + '|' + fa] || []).some(function (q) { return (q.a.k === b.k && q.a.f === fb) || (q.b.k === b.k && q.b.f === fb); });
-    if (a.t === 'odf' || b.t === 'odf') return { no: 'The ports follow the legs: each leg’s fibers are on its ports in order. To feed an LCP from another port, open the LCP and pick another fiber for its 1:4.' };
+    if (a.t === 'odf' || b.t === 'odf') return { no: 'The feeder’s fibers are on the ports in order. To feed an LCP from another port, tap the port and pick the LCP.' };
     if (isCab(b) && !isCab(a)) swap(); /* (a cable first, then a splitter; below: a the cable) */
     if (isCab(a) && isCab(b)) {
       if (a.fid === b.fid) return { no: a.name + ' passes here: each of its fibers goes on by itself.' };

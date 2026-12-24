@@ -32230,6 +32230,19 @@
     if (JSON.stringify(nw) !== JSON.stringify(was)) { S.meta[c.name] = { ...pmeta(c.name), odn: nw }; LOG.info('project.odn', { k: 'splice' }); if (real) changedAfterApproval(c.name, 'splice'); netAfter(); if (await odnSync('splice')) c.wrote = true; if (real) c.wrote = true; }
     return { ok: true, msg: '', project: spliceData(c.name), odn: pmeta(c.name).odn || {} };
   }
+  /** (beta 7.76, the owner: "allow the ODF and closures sizes, names/id, existing or new be edited") An ODF or the closure of a place, as an ODN's splicing page has it now, written on its record as the survey form writes it.
+      k: 'odf' | 'clo'; o: { size: 144 | '24C', name, ex }, or null (a closure the page had added and took back). { ok, msg }. */
+  async function odnSetPart(k, id, o) {
+    const no = splWriteNo(); if (no) return { ok: false, msg: no }; const c = splNow, odf = k === 'odf';
+    if (/^cefodf-/.test(id)) { const r = o ? await splCefSetOdf(id, { size: Math.round(+o.size) || 0, fdu: o.name }) : null; return r || { ok: true, msg: '' }; } if (/^cefclo-/.test(id)) return o ? spliceSetEnc(id, { name: o.name }) : { ok: true, msg: '' };
+    const p = points.find((x) => String(x.id) === id && x.project === c.name), el = p ? elemOf(p) : ''; if (!p || (odf ? el !== 'ODF' : el !== 'Pole' && !UG_BOXES.has(el))) return { ok: false, msg: `That ${odf ? 'ODF' : 'closure’s'} record is not in the project any more` };
+    const lk = tmHooks.locked ? tmHooks.locked(p.id, 'edit') : ''; if (lk) return { ok: false, msg: String(lk) }; const b = { ...(p.boq || {}) }, rec = { ...p, boq: b }, nm = String((o && o.name) || '').trim().toUpperCase().slice(0, 40), ex = !!(o && o.ex);
+    if (odf) { const n = Math.round(+o.size) || 0; if (n && !BOQ_OPT.odf.includes(`${n}F`)) return { ok: false, msg: `An ODF comes in ${BOQ_OPT.odf.join(', ')}` }; const dn = splCefDownOdf(c.name, p); if (dn) return { ok: false, msg: dn }; if (n) b.odf = `${n}F`; else delete b.odf; if (nm) rec.poleId = nm; if (ex !== (p.status === 'Existing')) rec.status = ex ? 'Existing' : svPurpose(c.name) === 'As-built' ? 'New' : 'Proposed'; }
+    else if (!o) { rec.closure = false; rec.closureId = ''; ['clo', 'cloSt', 'cloAuto', 'cloCef'].forEach((f) => delete b[f]); }
+    else { rec.closure = true; rec.closureId = nm; if (o.size) { if (b.clo !== o.size) { delete b.cloAuto; delete b.cloCef; } b.clo = o.size; } else delete b.clo; b.cloSt = ex ? 'Existing' : 'New'; }
+    if (JSON.stringify(rec) === JSON.stringify(p)) return { ok: true, msg: '' };
+    const err = await splWriteRec(p, { ...rec, updated: new Date().toISOString(), updatedBy: byLine() }, 'part'); if (err) return { ok: false, msg: err }; LOG.info('odn.part', { k, off: !o }); if (!odf && o && p.cefClo && rec.closureId !== p.closureId) cefCloName(c.name, p.cefClo, rec.closureId); return { ok: true, msg: '' };
+  }
   /** (beta 7.74, the owner's photos 8 and 9) A NAP's loss figures and power meter readings (vendor/odn/loss.js says what they are), kept on its own record: opm[its box's slot].
       key: the box's key, 'record:slot'. They change nothing drawn: no approval is cancelled. { ok, msg }. */
   async function odnSetOpm(key, o) {
@@ -32359,6 +32372,7 @@
     return out;
   }
   window.__spliceHost = { net: () => (splNow ? netOf(splNow.name) : 'access') /* ((beta 7.72) the cable ID's letter */, init: () => spliceInit(), data: async () => { if (splNow) await splSymRead(splNow.name); return splNow ? spliceData(splNow.name) : null; }, save: (o) => spliceSave(o), odnSave: (o) => odnSplSave(o && typeof o === 'object' ? o : {}), // (beta 7.72, ODN session 7)
+    setPart: (k, id, o) => odnSetPart(String(k || ''), String(id || ''), o && typeof o === 'object' ? { ...o } : null), // ((beta 7.76) an ODF's or a closure's size, ID, new or existing, from an ODN's splicing
     setOpm: (k, o) => odnSetOpm(String(k || ''), o && typeof o === 'object' ? JSON.parse(JSON.stringify(o)) : null), sheets: (n, L) => odnXlsx(String(n || ''), JSON.parse(JSON.stringify(L || []))), // ((beta 7.74, the owner's photos 8 and 9) a NAP's loss figures and test readings; its test form in Excel
     setOdfSize: (id, n) => spliceSetOdf(String(id), Math.round(+n) || 0), setRun: (fid, o) => spliceSetRun(String(fid), o && typeof o === 'object' ? { ...o } : {}),
     setEnclosure: (id, ch) => spliceSetEnc(String(id), ch && typeof ch === 'object' ? JSON.parse(JSON.stringify(ch)) : {}), setFdu: (id, name) => spliceSetFdu(String(id), name), // (stage 26)
