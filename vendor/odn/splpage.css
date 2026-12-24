@@ -52,6 +52,11 @@ details.oinfo>summary{cursor:pointer;min-height:40px;padding:9px 4px;color:var(-
 .orule{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 0;border-bottom:1px solid var(--line2)}.orule .t{flex:1 1 210px}.orule .t small{display:block;color:var(--muted)}
 .ostep{display:inline-flex;align-items:center;gap:4px}.ostep button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-size:20px;cursor:pointer}.ostep button[disabled]{opacity:.35}.ostep b{min-width:64px;display:grid;place-items:center}
 /* the drawings: the sheets one under the other, as they print */
+/* (beta 7.73) what is picked on a sheet: a ring round it, its buttons at the foot */
+.osh{position:relative}.osh svg{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.oring{position:absolute;border:3px solid #1c7ed6;border-radius:8px;box-shadow:0 0 0 3px rgba(28,126,214,.25);pointer-events:none}
+.opickb{position:absolute;left:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));max-width:calc(100% - 92px);display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.28);z-index:3}
+.opickb[hidden]{display:none}.opickb .t{min-width:0;padding-right:6px}.opickb b{display:block}.opickb small{display:block;color:var(--muted)}.olcp,.ojoin,.olegh{-webkit-touch-callout:none}
+.ogo{justify-content:flex-start;flex-wrap:wrap}@media (pointer:coarse){.opickb .btn.sm,.ogo .btn.sm,.ctxm .cmi{min-height:44px}}
 .osheets{flex:1;min-height:0;position:relative;background:var(--desk);display:flex}
 .osheets[hidden],.ob[hidden]{display:none}
 .ospage{flex:1;min-width:0;overflow:auto;padding:14px;outline:0;-webkit-overflow-scrolling:touch}

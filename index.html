@@ -1786,6 +1786,7 @@ body.pp-closed .pp-n,body.pp-closed .pp-head .grow,body.pp-closed #ppNew,body.pp
 .pp-t:is(.on,.pf-sel):not(:hover) .pp-ics{background:linear-gradient(90deg,transparent,var(--soft) 10px)}
 .pp-t:is(:hover,:focus-within,.pf-sel) .pp-ics,.pp-t .pp-ics:has(.bdg:not([hidden])),.pp-t .pp-ics:has(.ring:not([hidden])),.pp-t .pp-ics:has(.wait),.pp-t .pp-ics:has([aria-expanded="true"]){opacity:1;pointer-events:auto}
 .pp-t .ppi{width:22px;height:22px;border-radius:5px}.pp-t .ppi svg{width:13px;height:13px}.pp-t .pp-open{padding:1px 8px;border-radius:5px;font-size:calc(11.5px * var(--fs))}.pp-t .pp-here{font-size:calc(11px * var(--fs));font-weight:600;color:var(--muted)}.pp-t .pp-here::before{display:none}
+.cefrow [data-odn="auto"]{margin-left:auto}.pp-odn{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px;padding-left:8px}#ppRows.pf-tree .pp-odn{padding-left:57px}.pp-odn .btn.small{min-height:30px;padding:4px 10px;font-size:calc(12px * var(--fs))}@media (pointer:coarse){.pp-odn .btn.small{min-height:44px}} /* (beta 7.73) the open ODN task's network and Auto design */
 .pp-foot{margin:0;border-top:1px solid var(--line);padding:8px 10px;font-size:calc(12px * var(--fs));color:var(--muted)}
 /* (beta 7.53) the tick on the Projects heading: all the projects on the map, or none; and the project you work on unticked in the Globe view:
    the panes its pins, lines and labels are drawn in are hidden (the GPS dot, the Globe's plan and the other projects have panes of their own) */
@@ -3970,6 +3971,13 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       </div>
       <p class="hint" id="npFpInfo" hidden><!-- (beta 7.66) above Task: shown as the form opens -->You are a field partner in a team: surveys come from your coordinator, in <b>Projects → Team mailbox</b>. PAT, defect cleanup and FAT start here as before.</p>
       <div id="npRest" class="nprest" hidden>
+        <div class="field" id="npNetBox" role="group" aria-labelledby="npNetT"><span class="q" id="npNetT">Network type</span><!-- (beta 7.72, ODN session 2) kept in the project (meta.net); an ODN project's version and NAP size. (beta 7.73) above Task, seen before a task is chosen (it came with Survey only, and was not found) -->
+          <div class="chips" id="npNetChips"></div>
+          <div class="odnrows" id="npOdnRows" hidden>
+            <div class="odnrow"><span class="q" id="npOdnVerT">ODN version</span><div class="chips" id="npOdnVer" role="group" aria-labelledby="npOdnVerT"></div><button type="button" class="qhelp odninfo" data-odninfo aria-label="What the ODN versions look like" title="What the ODN versions look like">i</button></div>
+            <div class="odnrow"><span class="q" id="npOdnNapT">NAP size</span><div class="chips" id="npOdnNap" role="group" aria-labelledby="npOdnNapT"></div></div>
+          </div>
+        </div>
         <div class="field" id="npCatBox" role="group" aria-labelledby="npCatT"><span class="q" id="npCatT">Task <span class="req" aria-hidden="true">*</span></span>
           <div class="tiles" id="npTaskTiles"><div class="tilesin" id="npCatCards">
             <button class="catcard tile" type="button" data-cat="survey" aria-pressed="false" title="Capture the poles and the cable route: a plan, an as-built or an audit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10Z"/><circle cx="12" cy="11" r="2.2"/></svg><b>Survey</b> <small class="sr">Capture the poles and the cable route: a plan, an as-built or an audit</small></button>
@@ -3982,13 +3990,6 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <div class="field" id="npPurposeBox" role="group" aria-labelledby="npPurposeT" hidden><span class="q" id="npPurposeT">Type <span class="req" aria-hidden="true">*</span></span>
           <div class="nptype" id="npTypeRow"><div class="tilesin" id="npPurposeChips"></div></div>
           <p class="ferr" id="npPurposeErr" role="alert" hidden></p>
-        </div>
-        <div class="field" id="npNetBox" role="group" aria-labelledby="npNetT" hidden><span class="q" id="npNetT">Network type</span><!-- (beta 7.72, ODN session 2) kept in the project (meta.net); an ODN project's version and NAP size -->
-          <div class="chips" id="npNetChips"></div>
-          <div class="odnrows" id="npOdnRows" hidden>
-            <div class="odnrow"><span class="q" id="npOdnVerT">ODN version</span><div class="chips" id="npOdnVer" role="group" aria-labelledby="npOdnVerT"></div><button type="button" class="qhelp odninfo" data-odninfo aria-label="What the ODN versions look like" title="What the ODN versions look like">i</button></div>
-            <div class="odnrow"><span class="q" id="npOdnNapT">NAP size</span><div class="chips" id="npOdnNap" role="group" aria-labelledby="npOdnNapT"></div></div>
-          </div>
         </div>
         <p class="hint" id="npScope" hidden></p>
         <div class="field" id="npFromBox" hidden><span class="q" id="npFromT">From As-Plan <small>optional</small></span>

@@ -348,7 +348,7 @@
     if (o.spans && o.spans.length) {
       styles.push('<Style id="span_ok"><LineStyle><color>ffe6a01c</color><width>3</width></LineStyle></Style>',
         '<Style id="span_long"><LineStyle><color>ff2a2ac9</color><width>4</width></LineStyle></Style>',
-        ...Object.entries(CABLES).map(([k, c]) => `<Style id="cable_${k}"><LineStyle><color>${c.kml}</color><width>3</width></LineStyle></Style>`)); // v2.29: one colour per cable type
+        ...Object.entries(CABLES).filter(([k, c]) => !c.odn || o.spans.some((s) => s.cable === k || (s.runs || []).includes(k))).map(([k, c]) => `<Style id="cable_${k}"><LineStyle><color>${c.kml}</color><width>3</width></LineStyle></Style>`)); // v2.29: one colour per cable type
       // v2.28: the route as continuous lines (one per run between ends and junctions), not one line per span; each line lists
       // its spans; spans longer than the maximum are drawn again in red on top
       const chains = routeChains(o.spans), ll = (p) => `${p.lon.toFixed(8)},${p.lat.toFixed(8)},0`;
@@ -985,6 +985,8 @@
     CU48: { label: 'UG Conventional 48C FOC', short: 'Conv UG 48C', method: 'UG', cores: 48, fam: 'convug', tt: 'CONV', lw: 0.40, drum: 4000, kml: 'ff5b7f08', css: '#087f5b', layer: 'FOC_UG_CONV_48C', aci: 112 },
     CU72: { label: 'UG Conventional 72C FOC', short: 'Conv UG 72C', method: 'UG', cores: 72, fam: 'convug', tt: 'CONV', lw: 0.50, drum: 4000, kml: 'ff3e8a2b', css: '#2b8a3e', layer: 'FOC_UG_CONV_72C', aci: 96 },
     CU144: { label: 'UG Conventional 144C FOC', short: 'Conv UG 144C', method: 'UG', cores: 144, fam: 'convug', tt: 'CONV', lw: 0.60, drum: 4000, kml: 'ffc74f36', css: '#364fc7', layer: 'FOC_UG_CONV_144C', aci: 170 },
+    // (beta 7.73, ODN Version 1) the 6F drop cable of a leg, a light cable: offered only on an ODN project set to Version 1 (odn: 1); last, so every list keeps its order
+    L6: { label: 'Light cable 6C (drop)', short: 'Light 6C', method: 'AE', cores: 6, fam: 'light', tt: 'LIGHT', lw: 0.25, drum: 2000, kml: 'ffd4bc00', css: '#00bcd4', layer: 'FOC_AE_LIGHT_6C', aci: 4, odn: 1 },
   };
   function analyzeRoute(points, links, o) {
     const by = {}; points.forEach((p) => { by[p.id] = p; });

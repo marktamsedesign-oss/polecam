@@ -74,7 +74,9 @@ function kmlTree(kml) {
 }
 /** The splicing pipeline's result (SplicePipe.recompute): points, cables, links, fibers per link, BOQ and FTP rows, the drawings (a mark of their items). */
 function spliceSum(r, SP) {
-  const M = r.model, S = SP.build(M, ['sld', 'detailed']).sheets.map((s) => ({ kind: s.kind, n: s.prims.length, mark: mark(JSON.stringify(s.prims).replace(/"g":"g\d+"/g, '"g"')) }));
+  /* (Beta 7.73, the owner's own request for CORE and ACCESS too: a fiber's line ends where its fan begins, a dummy NAP's splices go straight across
+     (splice.js [E79]; tests/regression/splice-straight-across-in-dummy-nap.test.cjs). noStrait draws it as 7.71 did: everything else is still held to 7.71's drawings) */
+  const M = Object.assign(r.model, { noStrait: true }), S = SP.build(M, ['sld', 'detailed']).sheets.map((s) => ({ kind: s.kind, n: s.prims.length, mark: mark(JSON.stringify(s.prims).replace(/"g":"g\d+"/g, '"g"')) }));
   return { issues: [r.issues, r.left, r.fix], points: M.points.map((p) => [p.id, p.kind || p.type || '', p.name || p.label || '', p.size == null ? '' : p.size]), cables: M.cables.map((c) => [c.id, c.from, c.to, c.size || c.cores || '', c.name || c.label || '', round(c.len || 0, 0)]),
     links: (M.links || []).length, fibers: (M.links || []).map((l) => JSON.stringify(l)).sort(), boq: r.boq, ftp: r.ftp, sheets: S };
 }
