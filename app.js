@@ -31962,7 +31962,7 @@
     let lossPlan = {}; { const fp = pmeta(c.name).fromPlan; if (isOdn(c.name) && fp && fp.name) { if (!fp.loss && allProjects().includes(fp.name)) await splLibs(c.name).catch((e) => LOG.warn('odn.loss.libs', errInfo(e))); if (splNow !== c) return null; lossPlan = odnLossPlan(c.name); } } // ((beta 7.74) each NAP's budget as planned, beside the As-Built's
     const pd = spliceData(c.name), cefNote = cefOwnPoleText(c.name, pd);
     const fp = pmeta(c.name).fromPlan, fromPlan = fp && fp.A && typeof fp.A === 'object' && svPurpose(c.name) === 'As-built' ? { name: String(fp.name || ''), A: fp.A, names: fp.names || {} } : null; // ((beta 7.61, H) the As-Plan's answers it started from
-    return { project: pd, cefDown, cefPut, cefNote, cefSwap: cefSwapText(c.name), fromPlan, saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, back: c.back, cefPins: planPins(c.name), /* (beta 7.69: its sites with a CEF plan to open) */ ver: `${APP_NAME} ${VER_LABEL}`, logo, ...(isOdn(c.name) ? { odn: pmeta(c.name).odn || {}, lossPlan } : {}), /* (beta 7.72, ODN session 7) its rules, LCPs set by hand, lock */
+    return { project: pd, cefDown, cefPut, cefNote, cefSwap: cefSwapText(c.name), fromPlan, saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, back: c.back, cefPins: planPins(c.name), /* (beta 7.69: its sites with a CEF plan to open) */ ver: `${APP_NAME} ${VER_LABEL}`, logo, ...(isOdn(c.name) ? { odn: pmeta(c.name).odn || {}, lossPlan, me: String((S.user && S.user.name) || S.userName || '').trim(), appr: odnAppr(c.name), apprBy: odnApprBy(c.name) } : {}), /* (beta 7.72, ODN session 7) its rules, LCPs set by hand, lock */
       saved2: s2 ? { v: 2, A: s2.A, D: s2.D, E: s2.E, title: s2.title, set: s2.set, at: s2.at } : null }; // (stage 26: the v2 work first; saved (v1) kept for the page to upgrade a v1 project once)
   }
   /** (stage 26) The redesigned page's save: { v: 2, A, D, E, title, set } to meta.splice2 (meta.splice, v1, left as it is: an older phone keeps
@@ -32230,13 +32230,46 @@
     if (JSON.stringify(nw) !== JSON.stringify(was)) { S.meta[c.name] = { ...pmeta(c.name), odn: nw }; LOG.info('project.odn', { k: 'splice' }); if (real) changedAfterApproval(c.name, 'splice'); netAfter(); if (await odnSync('splice')) c.wrote = true; if (real) c.wrote = true; }
     return { ok: true, msg: '', project: spliceData(c.name), odn: pmeta(c.name).odn || {} };
   }
+  /** (beta 7.76, the owner: "allow the ODF and closures sizes, names/id, existing or new be edited") An ODF or the closure of a place, as an ODN's splicing page has it now, written on its record as the survey form writes it.
+      k: 'odf' | 'clo'; o: { size: 144 | '24C', name, ex }, or null (a closure the page had added and took back). { ok, msg }. */
+  async function odnSetPart(k, id, o) {
+    const no = splWriteNo(); if (no) return { ok: false, msg: no }; const c = splNow, odf = k === 'odf';
+    if (/^cefodf-/.test(id)) { const r = o ? await splCefSetOdf(id, { size: Math.round(+o.size) || 0, fdu: o.name }) : null; return r || { ok: true, msg: '' }; } if (/^cefclo-/.test(id)) return o ? spliceSetEnc(id, { name: o.name }) : { ok: true, msg: '' };
+    const p = points.find((x) => String(x.id) === id && x.project === c.name), el = p ? elemOf(p) : ''; if (!p || (odf ? el !== 'ODF' : el !== 'Pole' && !UG_BOXES.has(el))) return { ok: false, msg: `That ${odf ? 'ODF' : 'closure’s'} record is not in the project any more` };
+    const lk = tmHooks.locked ? tmHooks.locked(p.id, 'edit') : ''; if (lk) return { ok: false, msg: String(lk) }; const b = { ...(p.boq || {}) }, rec = { ...p, boq: b }, nm = String((o && o.name) || '').trim().toUpperCase().slice(0, 40), ex = !!(o && o.ex);
+    if (odf) { const n = Math.round(+o.size) || 0; if (n && !BOQ_OPT.odf.includes(`${n}F`)) return { ok: false, msg: `An ODF comes in ${BOQ_OPT.odf.join(', ')}` }; const dn = splCefDownOdf(c.name, p); if (dn) return { ok: false, msg: dn }; if (n) b.odf = `${n}F`; else delete b.odf; if (nm) rec.poleId = nm; if (ex !== (p.status === 'Existing')) rec.status = ex ? 'Existing' : svPurpose(c.name) === 'As-built' ? 'New' : 'Proposed'; }
+    else if (!o) { rec.closure = false; rec.closureId = ''; ['clo', 'cloSt', 'cloAuto', 'cloCef'].forEach((f) => delete b[f]); }
+    else { rec.closure = true; rec.closureId = nm; if (o.size) { if (b.clo !== o.size) { delete b.cloAuto; delete b.cloCef; } b.clo = o.size; } else delete b.clo; b.cloSt = ex ? 'Existing' : 'New'; }
+    if (JSON.stringify(rec) === JSON.stringify(p)) return { ok: true, msg: '' };
+    const err = await splWriteRec(p, { ...rec, updated: new Date().toISOString(), updatedBy: byLine() }, 'part'); if (err) return { ok: false, msg: err }; LOG.info('odn.part', { k, off: !o }); if (!odf && o && p.cefClo && rec.closureId !== p.closureId) cefCloName(c.name, p.cefClo, rec.closureId); return { ok: true, msg: '' };
+  }
   /** (beta 7.74, the owner's photos 8 and 9) A NAP's loss figures and power meter readings (vendor/odn/loss.js says what they are), kept on its own record: opm[its box's slot].
       key: the box's key, 'record:slot'. They change nothing drawn: no approval is cancelled. { ok, msg }. */
   async function odnSetOpm(key, o) {
     const no = splWriteNo(); if (no) return { ok: false, msg: no }; const c = splNow, m = /^(.+):([012])$/.exec(key), i = m ? points.findIndex((p) => p.id === m[1] && p.project === c.name) : -1; if (i < 0) return { ok: false, msg: 'This NAP is not in the project any more' };
     const p = points[i], all = { ...(p.opm || {}) }; if (o && Object.keys(o).length) all[m[2]] = o; else delete all[m[2]]; if (JSON.stringify(all) === JSON.stringify(p.opm || {})) return { ok: true, msg: '' };
     const rec = { ...p, updated: new Date().toISOString() }; if (Object.keys(all).length) rec.opm = all; else delete rec.opm;
-    try { await dbPut('points', rec); } catch (e) { LOG.warn('odn.opm', errInfo(e)); return { ok: false, msg: 'Could not save: try again' }; } const j = points.findIndex((x) => x.id === rec.id); if (j >= 0) points[j] = rec; LOG.info('odn.opm', { ports: Object.keys((o && o.t) || {}).length }); return { ok: true, msg: '' };
+    try { await dbPut('points', rec); } catch (e) { LOG.warn('odn.opm', errInfo(e)); return { ok: false, msg: 'Could not save: try again' }; } const j = points.findIndex((x) => x.id === rec.id); if (j >= 0) points[j] = rec; LOG.info('odn.opm', { ports: Object.keys((o && o.t) || {}).length });
+    const read = (h) => JSON.stringify(h ? [h.ref, h.t, h.km, h.sp] : [null, null, null, null]); if (read(all[m[2]]) !== read((p.opm || {})[m[2]])) changedAfterApproval(c.name, 'record'); // ((beta 7.76) what was approved was the readings as they were
+    return { ok: true, msg: '', appr: odnAppr(c.name) };
+  }
+  /** (beta 7.76, the owner's photo 2: "tested and witness by and date must be automatically captured from whose app is editing it and who is approving it") The task's on-site approval as the test forms print
+      it: { n, d } (its approver, the day on this device), or null. */
+  function odnAppr(name) { const a = pmeta(name).approval; if (!a || !a.n) return null; const t = new Date(a.at); return { n: a.n, d: isNaN(t) ? '' : dayStr(t) }; }
+  const dayStr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  /** How a test is approved on this device: 'self' (its user is an approver of this task on the company list), 'scan' (the approver's QR code), 'own' (no company list: the user, as its witness). */
+  const odnApprBy = (name) => (!(S.team && S.team.key) ? 'own' : canShowAppr() && mayApprove(S.user.email, taskJob(name)) ? 'self' : 'scan');
+  /** The witness of a power meter test: the approver's name and today, from their own app or their approval QR code (Settings → On-site approval QR: signed, checked and 10 minutes old at most, as for a task).
+      what: the NAPs in words; mine: this user typed its readings. { n, d }, or null (not approved). */
+  async function odnWitness(what, mine) {
+    const c = splNow; if (!c) return null; const no = splWriteNo(); if (no) { toast(no, 4000); return null; } const how = odnApprBy(c.name), d = dayStr(new Date());
+    if (how !== 'scan') {
+      const n = String((S.user && S.user.name) || '').trim(); if (!n) { toast('Enter your name in Your details first', 4000); return null; }
+      if (how === 'self' && !S.user.idno) { toast('Enter your company ID no. in Your details first: an approval needs it', 5000); return null; }
+      if (!(await ask('Approve the test?', `${what}\n${mine ? 'You typed its readings yourself. ' : ''}Your name and today go on its form as Witnessed by: ${n}.`, [{ label: 'Cancel', value: false }, { label: 'Approve', value: true, primary: true }]))) return null; LOG.info('odn.witness', { how }); return { n, d };
+    }
+    if (!cryptoOk()) return null; const t = await scanQr('Point the camera at the approval QR code on the approver\u2019s phone (Settings \u2192 On-site approval QR)'); if (!t) return null;
+    const a = await readApproval(t, c.name); LOG.info('odn.witness', { how }); return { n: a.n, d };
   }
   /** Its Excel file: the page's sheets (GeOdnLoss.sheets) by the app's own writer, with the project's logo, saved or shared. */
   async function odnXlsx(name, sheets) {
@@ -32359,7 +32392,8 @@
     return out;
   }
   window.__spliceHost = { net: () => (splNow ? netOf(splNow.name) : 'access') /* ((beta 7.72) the cable ID's letter */, init: () => spliceInit(), data: async () => { if (splNow) await splSymRead(splNow.name); return splNow ? spliceData(splNow.name) : null; }, save: (o) => spliceSave(o), odnSave: (o) => odnSplSave(o && typeof o === 'object' ? o : {}), // (beta 7.72, ODN session 7)
-    setOpm: (k, o) => odnSetOpm(String(k || ''), o && typeof o === 'object' ? JSON.parse(JSON.stringify(o)) : null), sheets: (n, L) => odnXlsx(String(n || ''), JSON.parse(JSON.stringify(L || []))), // ((beta 7.74, the owner's photos 8 and 9) a NAP's loss figures and test readings; its test form in Excel
+    setPart: (k, id, o) => odnSetPart(String(k || ''), String(id || ''), o && typeof o === 'object' ? { ...o } : null), // ((beta 7.76) an ODF's or a closure's size, ID, new or existing, from an ODN's splicing
+    witness: (what, mine) => odnWitness(String(what || ''), !!mine).catch((e) => { toast((e && e.message) || 'Not approved', 7000); return null; }), setOpm: (k, o) => odnSetOpm(String(k || ''), o && typeof o === 'object' ? JSON.parse(JSON.stringify(o)) : null), sheets: (n, L) => odnXlsx(String(n || ''), JSON.parse(JSON.stringify(L || []))), // ((beta 7.74, the owner's photos 8 and 9) a NAP's loss figures and test readings; its test form in Excel
     setOdfSize: (id, n) => spliceSetOdf(String(id), Math.round(+n) || 0), setRun: (fid, o) => spliceSetRun(String(fid), o && typeof o === 'object' ? { ...o } : {}),
     setEnclosure: (id, ch) => spliceSetEnc(String(id), ch && typeof ch === 'object' ? JSON.parse(JSON.stringify(ch)) : {}), setFdu: (id, name) => spliceSetFdu(String(id), name), // (stage 26)
     planEdit: (id, v) => splicePlanEdit(String(id || ''), v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : {}), // (stage 38, items 146 and 147)

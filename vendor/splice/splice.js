@@ -2319,6 +2319,8 @@
       const on = new Set(); s.term.forEach(t => { if (P.adj.get(id).some(e => e.c === t.c)) t.ports.forEach(q => on.add(q)); });
       /* [E40] the reserve and broken ports no drawn fiber holds, and the pigtails no fiber reaches */
       const xs = [['RESERVE', s.hold], ['BROKEN', s.broken], ['UNTERMINATED', s.unterm]].map(([w, L]) => { const r = (L || []).filter(q => !on.has(q) && (w !== 'UNTERMINATED' || (s.hold || []).indexOf(q) < 0)); return r.length ? fmtRanges(r, 'P') + ' ' + w : ''; }).filter(Boolean);
+      /* ((beta 7.76, the owner: "can you show the whole ODF ports here? including the spare ... also same with the access network") an ODF's ports that no cable reaches: with these every port of it is in its box. model.odfAll */
+      if (P.m.odfAll && typ(id) !== 'dnap' && s.cap && s.term.length) { const no = seq(1, s.cap).filter(q => !on.has(q) && [s.hold, s.broken, s.unterm, s.before, s.working, s.reserved].every(L => (L || []).indexOf(q) < 0)); if (no.length) xs.push(fmtRanges(no, 'P') + ' NO CABLE'); }
       if (!s.existing) return xs;
       const a = s.before.filter(q => !on.has(q)); return (a.length ? wrapRow(fmtRanges(a, 'P') + ' ACTIVE (OTHER CABLES)') : []).concat(xs);
     };

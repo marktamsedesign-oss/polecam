@@ -28,7 +28,7 @@ test('single line: the ODF and its legs, the counts, a row per sub-feeder with i
 });
 test('detailed: the ODF in rows of six, each closure, each box with its 1:4 and two 1:8s, the fiber and the port of each LCP; the N02 fed on F1 and F2', () => {
   const D = V.draw(null, ['detailed']), T = D.sheets.flatMap(V.texts), has = (w) => assert.ok(T.includes(w), w); assert.ok(D.sheets.every((s) => s.head === 'SPLICING DETAILS'));
-  ['F1-6', 'F7-12', 'F13-72', 'LEG 1 · ODF PORTS 1-6', 'LEG 2 · ODF PORTS 7-12', 'LCP L901 · FIBER 2 · ODF PORT 2 · DP-A2', 'LCP L903 · FIBER 4 · ODF PORT 4 · DP-C1', 'LCP L906 · FIBER 2 · ODF PORT 8 · DP-B2'].forEach(has); D.B.T.naps.forEach((z) => assert.equal(T.filter((w) => w === `${z.id} (${z.size}P)`).length, 1, z.id));
+  ['F1-6', 'F7-12', 'F13-24', 'F61-72', '1', '72' /* (changed on purpose in Beta 7.76: the spares on their ports) */, 'LEG 1 · ODF PORTS 1-6', 'LEG 2 · ODF PORTS 7-12', 'LCP L901 · FIBER 2 · ODF PORT 2 · DP-A2', 'LCP L903 · FIBER 4 · ODF PORT 4 · DP-C1', 'LCP L906 · FIBER 2 · ODF PORT 8 · DP-B2'].forEach(has); D.B.T.naps.forEach((z) => assert.equal(T.filter((w) => w === `${z.id} (${z.size}P)`).length, 1, z.id));
   assert.equal(T.filter((w) => w === '1:4').length, 5, 'a 1:4 per LCP'); assert.ok(T.filter((w) => w === '1:8').length >= 8 * 2 + 2, 'two 1:8s in a NAP of 16 ports, one in a NAP of 8'); assert.equal(T.includes('1:16'), false); assert.deepEqual(C.problems(D), []);
 });
 test('a larger network: every NAP once, a leg longer than a row goes on under it; nothing cut, nothing over other words, nothing off its sheet', () => {

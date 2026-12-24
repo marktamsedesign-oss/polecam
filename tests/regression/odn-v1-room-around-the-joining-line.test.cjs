@@ -20,4 +20,4 @@ for (const size of [12, 6]) test(`a leg of several rows, with branches or withou
   }
   assert.ok(n >= 5, `${n} joining lines looked at`);
 });
-test('two rows still go on one sheet', () => { const P = Array.from({ length: 6 }, (_, i) => [`h${i}`, 60 + i * 60, 300, i % 2 ? NP : LN]), D = V.draw({ no: ['r2', 'r3', 'r4', 'r5'], pts: P, runs: [run('q1', 10, 12, ['f2', ...P.map((p) => p[0])])] }, ['detailed']); assert.ok(D.sheets.some((s) => joins(s).length === 1)); assert.equal(D.sheets.length, 1); });
+test('two rows still go on one sheet', () => { const P = Array.from({ length: 6 }, (_, i) => [`h${i}`, 60 + i * 60, 300, i % 2 ? NP : LN]), D = V.draw({ no: ['r2', 'r3', 'r4', 'r5'], pts: P, runs: [run('q1', 10, 12, ['f2', ...P.map((p) => p[0])])] }, ['detailed']); assert.ok(D.sheets.some((s) => joins(s).length === 1)); assert.equal(D.sheets.filter((s) => s.prims.some((p) => /^nap:/.test(p.ref || ''))).length, 1); /* (changed on purpose in Beta 7.76: the ODF with all its ports is a sheet of its own there) */ });

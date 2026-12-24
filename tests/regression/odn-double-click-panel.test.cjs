@@ -18,7 +18,7 @@ test('each splice of the plan is at one place of the panel, once; the ODF has ea
     const refs = [...B.lcps.map((l) => `lcp:${l.key}`), ...B.naps.map((z) => `nap:${z.key}`), ...B.joints.map((j) => `clo:${j.fid}`)]; let got = 0;
     refs.forEach((r) => { const p = E.at(B, r); assert.ok(p, r); if (seen[p.stop.key]) return; seen[p.stop.key] = 1; assert.equal(p.joins.length, p.n, r); assert.equal(p.pairs.reduce((k, q) => k + q.n, 0), p.n); got += p.n;
       p.joins.forEach((q) => { assert.ok(p.ends[q.a.k] && p.ends[q.b.k]); }); const f = E.first(B, p); assert.ok(p.ends[f[0]] && p.ends[f[1]] && f[0] !== f[1], r); });
-    assert.equal(got, all, 'every splice of the plan'); const o = E.at(B, 'pt:odf'); assert.equal(o.odf, true); assert.equal(o.joins.length, B.legs.length * B.U.legFibers);
+    assert.equal(got, all, 'every splice of the plan'); const o = E.at(B, 'pt:odf'); assert.equal(o.odf, true); assert.equal(o.joins.length, B.legs.length * B.U.legFibers + Object.values(B.spare).reduce((t, s) => t + s.n, 0)); /* (changed on purpose in Beta 7.76: a feeder's spare fibers are on their ports too) */
     B.lcps.forEach((l) => { const q = o.joins.filter((x) => x.l === l.key); assert.equal(q.length, 1); assert.equal(q[0].a.f, l.feed.port); });
   }
 });
@@ -38,7 +38,7 @@ test('one tap: a closure’s fibers, an LCP’s feed, an output’s fiber, a NAP
   const z = E.at(B, 'nap:a6:1'), q = E.tie(B, z, 'c:r2:u', 2, 'n:a6:1', 1); assert.deepEqual(q.A, X.setOut(B, 'a5:1', 2, 'a6:1')); const Bz = plan(v2, q.A); assert.deepEqual([Bz.nap['a6:1'].from, Bz.nap['a7:1'].from], [[{ lcp: 'a5:1', out: 2 }], [{ lcp: 'a5:1', out: 1 }]], 'the two change places');
   assert.equal(plan(v2, E.tie(B, z, 'c:r2:u', 9, 'n:a6:1', 1).A).lcp['a5:1'].outs[1].f, 9);
   /* what cannot be: said, nothing changed */
-  for (const [pl, a, fa, b, fb, w] of [[p, 'c:r2:u', 2, 'c:r2:d', 2, /goes on by itself/], [p, 'c:r2:d', 2, 's:a2:1', 0, /from the ODF’s side/], [p, 'c:r2:u', 2, 's:a2:1', 0, /needs its light/], [p, 's:a2:1', 0, 'n:a2:2', 1, /takes the feed/], [p, 'c:r4:d', 1, 's:a2:1', 1, /not this way/], [c, 'c:r1:u', 1, 'c:r1:d', 1, /goes on by itself/], [E.at(B, 'pt:odf'), 'o:', 1, 'c:r1:d', 3, /ports follow the legs/]]) { const r = E.tie(B, pl, a, fa, b, fb); assert.ok(!r.A && !r.O, String(w)); assert.match(r.no, w); }
+  for (const [pl, a, fa, b, fb, w] of [[p, 'c:r2:u', 2, 'c:r2:d', 2, /goes on by itself/], [p, 'c:r2:d', 2, 's:a2:1', 0, /from the ODF’s side/], [p, 'c:r2:u', 2, 's:a2:1', 0, /needs its light/], [p, 's:a2:1', 0, 'n:a2:2', 1, /takes the feed/], [p, 'c:r4:d', 1, 's:a2:1', 1, /not this way/], [c, 'c:r1:u', 1, 'c:r1:d', 1, /goes on by itself/], [E.at(B, 'pt:odf'), 'o:', 1, 'c:r1:d', 3, /on the ports in order/ /* (the words changed on purpose in Beta 7.76: a port can be chosen now) */]]) { const r = E.tie(B, pl, a, fa, b, fb); assert.ok(!r.A && !r.O, String(w)); assert.match(r.no, w); }
   assert.deepEqual(E.tie(B, E.at(B, 'lcp:b2:1'), 's:b2:1', 2, 'c:r3:d', 4).ask, { l: 'b2:1', out: 2 }, 'a capped output: its NAP is asked first');
 });
 test('several at once and typed: one change; what is spliced so already stays', () => {

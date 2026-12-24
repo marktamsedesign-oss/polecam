@@ -85,6 +85,14 @@ details.oinfo>summary{cursor:pointer;min-height:40px;padding:9px 4px;color:var(-
 /* (beta 7.73) what is picked on a sheet: a ring round it, its buttons at the foot */
 .osh{position:relative}.osh svg{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.oring{position:absolute;border:3px solid #1c7ed6;border-radius:8px;box-shadow:0 0 0 3px rgba(28,126,214,.25);pointer-events:none}
 .opickb{position:absolute;left:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));max-width:calc(100% - 92px);display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.28);z-index:3}
+.oring.go{animation:oringgo .5s ease-in-out 5 alternate}@keyframes oringgo{to{opacity:.15}}
+/* (beta 7.76) the link highlighter: a light's way, a moving dash over the sheets' own lines */
+.otr{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}.otr *{vector-effect:none}.otr polyline{fill:none;stroke:#1f5fd6;stroke-linecap:round;stroke-linejoin:round}.otr .b{stroke-width:1.5;stroke-opacity:.26}.otr .m{stroke-width:.7;stroke-dasharray:2.4 1.6;animation:otrm .7s linear infinite}
+.otr polygon{stroke:#1f5fd6}.otr .z{fill:rgba(31,95,214,.12);stroke-width:.9}.otr .s{fill:rgba(31,95,214,.2);stroke-width:.4}.otr .d{fill:#1f5fd6}@keyframes otrm{to{stroke-dashoffset:-4}}@media (prefers-reduced-motion:reduce){.otr .m,.oring.go{animation:none}.otr .m{stroke-dasharray:none}}
+.opickb .way{color:var(--ink);max-width:46em}
+/* (beta 7.76) an ODF's or a closure's own size, ID and status in its panel */
+.oedt{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;margin:0 0 10px}.oedt>span{color:var(--muted);font-size:12.5px}.oedt input,.oedt select{width:100%;min-width:0;height:36px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit}.oedt .vseg{justify-self:start}
+@media (pointer:coarse){.oedt input,.oedt select{height:44px;font-size:16px}.oedt .vseg button{min-height:44px;min-width:76px}}
 .opickb[hidden]{display:none}.opickb .t{min-width:0;padding-right:6px}.opickb b{display:block}.opickb small{display:block;color:var(--muted)}.olcp,.ojoin,.olegh{-webkit-touch-callout:none}
 .ogo{justify-content:flex-start;flex-wrap:wrap}@media (pointer:coarse){.opickb .btn.sm,.ogo .btn.sm,.ctxm .cmi{min-height:44px}}
 .osheets{flex:1;min-height:0;position:relative;background:var(--desk);display:flex}
@@ -103,7 +111,7 @@ details.oinfo>summary{cursor:pointer;min-height:40px;padding:9px 4px;color:var(-
 .ocidin{flex:1 1 190px;max-width:280px;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface,#fff);color:inherit;font:inherit;font-family:ui-monospace,monospace}
 .ocidchk{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;color:var(--warn,#a15c00)}
 /* (beta 7.74, the owner's photos 8 and 9) the loss budget of each NAP and its power meter test: its list, its place on an output and a pole, its box */
-.olbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 auto 12px}.olbar .t{color:var(--muted)}.olbar .btn{min-height:44px}.owave button{min-height:44px;padding:4px 12px;font-weight:700}
+.olwit{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 0 10px}.olwit .btn{min-height:44px}.olwit small{flex:1 1 220px;color:var(--muted)}.olbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 auto 12px}.olbar .t{color:var(--muted)}.olbar .btn{min-height:44px}.owave button{min-height:44px;padding:4px 12px;font-weight:700}
 .olist{display:grid;gap:6px}
 .olrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;width:100%;min-height:52px;padding:7px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:inherit;font:inherit;text-align:left;cursor:pointer}.olrow:hover{border-color:#1c7ed6}.olrow.bad{border-color:#ffa8a8}
 .olrow small{display:block;color:var(--muted)}.olrow .id{flex:0 0 130px;min-width:0}.olrow .how{flex:1 1 200px;min-width:0}.olrow .val{flex:0 0 auto;text-align:right;font-variant-numeric:tabular-nums}.olrow .val b{font-size:calc(16px * var(--fs))}.olrow .go{color:var(--muted)}
