@@ -237,3 +237,7 @@ odn-cluster-name-on-every-sheet.test.cjs
 odn-sld-branch-from-its-box.test.cjs
 odn-splices-pole-by-pole.test.cjs
 odn-fibers-by-lcp-and-by-pole.spec.cjs
+odn-cables-beside-each-other.test.cjs
+odn-cable-past-a-pole-in-its-lane.spec.cjs
+odn-loss-budget-of-each-nap.test.cjs
+odn-loss-budget-in-the-app.spec.cjs

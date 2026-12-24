@@ -25836,6 +25836,7 @@
       asbAns(r, String(p.id), AU, map); // ((beta 7.70) the loops and groundings the As-Plan's plan adds
       if (Array.isArray(p.photos)) r.photos = JSON.parse(JSON.stringify(p.photos)).map((x) => (x && String(x.pid) === String(p.id) ? { ...x, pid: id } : x)); else delete r.photos; // (the other photos and their unmarked ones: the same ids)
       if (p.origPid) r.origPid = p.origPid; else delete r.origPid; // (its unmarked photo: the As-Plan's)
+      delete r.opm; // ((beta 7.74) no power meter reading: the As-Built's own testing)
       links.push([id, String(p.id)]);
       if (r.status === 'Proposed') r.status = 'New';
       return r; });
@@ -25843,7 +25844,7 @@
     meta.fromPlan = { ...(meta.fromPlan || {}), name: from, at: now, records: recs.length, ...(Object.keys(odf).length ? { odf } : {}) };
     for (const k of ['splice2', 'splice']) {
       if (!m0[k] || typeof m0[k] !== 'object' || !m0[k].A || typeof m0[k].A !== 'object') continue;
-      const s = asbSwap(m0[k], map); s.A.locked = false; Object.values(s.A.legs || {}).forEach((L) => { if (L && typeof L === 'object') delete L.test; });
+      const s = asbSwap(m0[k], map); s.A.locked = false; Object.values(s.A.legs || {}).forEach((L) => { if (L && typeof L === 'object') delete L.test; }); delete s.A.done; // ((beta 7.74) nor the poles marked done: the As-Built's own)
       if (k === 'splice2') { delete s.title; if (s.set && typeof s.set === 'object') delete s.set.stage; s.at = now; }
       meta[k] = s;
     }
@@ -25854,6 +25855,7 @@
       ids.forEach((id) => { const r = by.get(id); if (r) names[id] = String(recName(r) || r.poleId || '').slice(0, 60); });
       meta.fromPlan.A = JSON.parse(JSON.stringify(sa)); meta.fromPlan.names = names;
     }
+    if (isOdn(from)) try { await splLibs(from); const ls = odnLossOf(from, map); if (Object.keys(ls).length) meta.fromPlan.loss = ls; } catch (e) { LOG.warn('asb.loss', errInfo(e)); } // ((beta 7.74) each NAP's loss budget as planned, to compare with the As-Built's
     let ref = null; try { ref = await asbRefMake(from); } catch (e) { LOG.warn('asb.ref.make', errInfo(e)); }
     const D = await asbDrw(from, map, ref && ref.ren).catch((e) => { LOG.warn('asb.drw.read', errInfo(e)); return false; }); if (D !== false) meta.fromPlan.drw = 1;
     return { recs, meta, map, ph, links, drw: D, ref };
@@ -31885,7 +31887,7 @@
     const slim = (p) => { const b = p.boq || {};
       return { id: String(p.id), element: elemOf(p), poleId: elemOf(p) === 'Site' ? siteNameOf(name, p) : String(p.poleId || recName(p) || ''), /* ((stage 36, item 129) a site: its own name and ID, else the project's) */ status: p.status || '', siteKind: p.siteKind || '', closure: !!p.closure, closureId: p.closureId || '',
         nap: !!p.nap, napId: p.napId || '', nap2: !!p.nap2, nap2Id: p.nap2Id || '', lat: +p.lat, lon: +p.lon,
-        boq: { odf: b.odf || '', conn: b.conn || '', clo: b.clo || '', cloSt: b.cloSt || '', cloAuto: !!b.cloAuto, napType: b.napType || '', napSt: b.napSt || '', nap2Type: b.nap2Type || '', nap2St: b.nap2St || '' }, ...(cloAppAny(p) ? { aclo: true } : {}) }; }; // ((beta 7.59) aclo: a box the app added, as it wrote it (the page says so)
+        boq: { odf: b.odf || '', conn: b.conn || '', clo: b.clo || '', cloSt: b.cloSt || '', cloAuto: !!b.cloAuto, napType: b.napType || '', napSt: b.napSt || '', nap2Type: b.nap2Type || '', nap2St: b.nap2St || '' }, ...(cloAppAny(p) ? { aclo: true } : {}), ...(p.opm ? { opm: p.opm } : {}) /* ((beta 7.74) its loss figures and readings) */ }; }; // ((beta 7.59) aclo: a box the app added, as it wrote it (the page says so)
     const R = name === S.project ? routeModel() : null, list = R && R.fib ? R.fib.list : []; // (the cables as Route has them: their paths on the records there are)
     const LA = R ? (() => { try { return autoLoops(projPoints(), R); } catch (e) { return null; } })() : null, SB = R ? new Map(R.spans.map((s) => [spanKey(s.ia, s.ib), s])) : null; // ((stage 29, item 77) the PMI's figures)
     const runs = list.filter((f) => f.path.length > 1).map((f) => ({ fid: fidOf(f), n: f.n, ex: !!f.ex, size: f.ex ? exCores(f) : (CAB[f.cab] || {}).cores || 0, cab: f.ex ? '' : f.cab || '',
@@ -31939,9 +31941,10 @@
     const logo = await splLogo(c.name); if (splNow !== c) return null; // ((beta 7.59) the Company logo, for the title block)
     const cefDown = splCefDownText(c.name); if (cefDown) LOG.warn('splice.cef.down', { n: splCefDownSites(c.name).length }); // ((beta 7.61, C) the page's banner)
     const cefPut = await cefRiserSync(c.name).catch((e) => { LOG.warn('cef.clo.sync', errInfo(e)); return []; }); if (splNow !== c) return null; // ((beta 7.61, E) the riser closures saved on their pole records: the page's Undo takes one back off
+    let lossPlan = {}; { const fp = pmeta(c.name).fromPlan; if (isOdn(c.name) && fp && fp.name) { if (!fp.loss && allProjects().includes(fp.name)) await splLibs(c.name).catch((e) => LOG.warn('odn.loss.libs', errInfo(e))); if (splNow !== c) return null; lossPlan = odnLossPlan(c.name); } } // ((beta 7.74) each NAP's budget as planned, beside the As-Built's
     const pd = spliceData(c.name), cefNote = cefOwnPoleText(c.name, pd);
     const fp = pmeta(c.name).fromPlan, fromPlan = fp && fp.A && typeof fp.A === 'object' && svPurpose(c.name) === 'As-built' ? { name: String(fp.name || ''), A: fp.A, names: fp.names || {} } : null; // ((beta 7.61, H) the As-Plan's answers it started from
-    return { project: pd, cefDown, cefPut, cefNote, cefSwap: cefSwapText(c.name), fromPlan, saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, back: c.back, cefPins: planPins(c.name), /* (beta 7.69: its sites with a CEF plan to open) */ ver: `${APP_NAME} ${VER_LABEL}`, logo, ...(isOdn(c.name) ? { odn: pmeta(c.name).odn || {} } : {}), /* (beta 7.72, ODN session 7) its rules, LCPs set by hand, lock */
+    return { project: pd, cefDown, cefPut, cefNote, cefSwap: cefSwapText(c.name), fromPlan, saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, back: c.back, cefPins: planPins(c.name), /* (beta 7.69: its sites with a CEF plan to open) */ ver: `${APP_NAME} ${VER_LABEL}`, logo, ...(isOdn(c.name) ? { odn: pmeta(c.name).odn || {}, lossPlan } : {}), /* (beta 7.72, ODN session 7) its rules, LCPs set by hand, lock */
       saved2: s2 ? { v: 2, A: s2.A, D: s2.D, E: s2.E, title: s2.title, set: s2.set, at: s2.at } : null }; // (stage 26: the v2 work first; saved (v1) kept for the page to upgrade a v1 project once)
   }
   /** (stage 26) The redesigned page's save: { v: 2, A, D, E, title, set } to meta.splice2 (meta.splice, v1, left as it is: an older phone keeps
@@ -32193,8 +32196,8 @@
   }
   /** Save or send an export of the page: the app's own save and share, with who exported it. No credits. */
   async function spliceDeliver(name, data, kind) {
-    const TY = { pdf: 'application/pdf', dxf: 'application/dxf', csv: 'text/csv', zip: 'application/zip' }; // (stage 26: + a CSV, the fiber termination plan's table (FTP), kind 'csv')
-    let fn = String(name || 'SPLICING'); const ext = ((fn.match(/\.(pdf|dxf|csv|zip)$/i) || [])[1] || '').toLowerCase(), k = String(kind || '').toLowerCase(), e = ext || (TY[k] ? k : 'zip'); if (!ext) fn += `.${e}`;
+    const TY = { pdf: 'application/pdf', dxf: 'application/dxf', csv: 'text/csv', zip: 'application/zip', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }; // (stage 26: + a CSV, the fiber termination plan's table (FTP), kind 'csv')
+    let fn = String(name || 'SPLICING'); const ext = ((fn.match(/\.(pdf|dxf|csv|zip|xlsx)$/i) || [])[1] || '').toLowerCase(), k = String(kind || '').toLowerCase(), e = ext || (TY[k] ? k : 'zip'); if (!ext) fn += `.${e}`;
     const c = splNow, type = TY[e]; // (by its name, else by its kind: a name with no extension gets the kind's)
     const blob = new Blob([typeof data === 'string' ? data : new Uint8Array(data)], { type }); // (a copy made here: the page's bytes are of its own window)
     if (c) noteExport('splice', c.name);
@@ -32205,9 +32208,32 @@
       and the NAPs' IDs on their records), what an export locks. o: { rules, lcp, lock }, each whole (null: none). { ok, msg, project, odn }. */
   async function odnSplSave(o) {
     const c = splNow, no = splWriteNo(); if (no) return { ok: false, msg: no }; if (!isOdn(c.name)) return { ok: false, msg: 'This project is not an ODN' };
-    const was = pmeta(c.name).odn || {}, nw = { ...was }; let real = false; ['rules', 'rules1', 'lcp', 'lock'].forEach((k) => { if (!Object.prototype.hasOwnProperty.call(o || {}, k)) return; const v = splObj(o[k]) && Object.keys(o[k]).length ? JSON.parse(JSON.stringify(o[k])) : null; if (JSON.stringify(v) === JSON.stringify(was[k] || null)) return; if (v) nw[k] = v; else delete nw[k]; if (k !== 'lock') real = true; });
+    const was = pmeta(c.name).odn || {}, nw = { ...was }; let real = false; ['rules', 'rules1', 'lcp', 'lock', 'loss'].forEach((k) => { if (!Object.prototype.hasOwnProperty.call(o || {}, k)) return; const v = splObj(o[k]) && Object.keys(o[k]).length ? JSON.parse(JSON.stringify(o[k])) : null; if (JSON.stringify(v) === JSON.stringify(was[k] || null)) return; if (v) nw[k] = v; else delete nw[k]; if (k !== 'lock' && k !== 'loss') real = true; });
     if (JSON.stringify(nw) !== JSON.stringify(was)) { S.meta[c.name] = { ...pmeta(c.name), odn: nw }; LOG.info('project.odn', { k: 'splice' }); if (real) changedAfterApproval(c.name, 'splice'); netAfter(); if (await odnSync('splice')) c.wrote = true; if (real) c.wrote = true; }
     return { ok: true, msg: '', project: spliceData(c.name), odn: pmeta(c.name).odn || {} };
+  }
+  /** (beta 7.74, the owner's photos 8 and 9) A NAP's loss figures and power meter readings (vendor/odn/loss.js says what they are), kept on its own record: opm[its box's slot].
+      key: the box's key, 'record:slot'. They change nothing drawn: no approval is cancelled. { ok, msg }. */
+  async function odnSetOpm(key, o) {
+    const no = splWriteNo(); if (no) return { ok: false, msg: no }; const c = splNow, m = /^(.+):([012])$/.exec(key), i = m ? points.findIndex((p) => p.id === m[1] && p.project === c.name) : -1; if (i < 0) return { ok: false, msg: 'This NAP is not in the project any more' };
+    const p = points[i], all = { ...(p.opm || {}) }; if (o && Object.keys(o).length) all[m[2]] = o; else delete all[m[2]]; if (JSON.stringify(all) === JSON.stringify(p.opm || {})) return { ok: true, msg: '' };
+    const rec = { ...p, updated: new Date().toISOString() }; if (Object.keys(all).length) rec.opm = all; else delete rec.opm;
+    try { await dbPut('points', rec); } catch (e) { LOG.warn('odn.opm', errInfo(e)); return { ok: false, msg: 'Could not save: try again' }; } const j = points.findIndex((x) => x.id === rec.id); if (j >= 0) points[j] = rec; LOG.info('odn.opm', { ports: Object.keys((o && o.t) || {}).length }); return { ok: true, msg: '' };
+  }
+  /** Its Excel file: the page's sheets (GeOdnLoss.sheets) by the app's own writer, with the project's logo, saved or shared. */
+  async function odnXlsx(name, sheets) {
+    const c = splNow; if (!c || !sheets.length) return { ok: false, msg: 'Nothing to write' }; const lg = await splLogo(c.name).catch(() => null), logo = lg && lg.px > 0 && lg.py > 0 ? { bytes: b64ToBytes(lg.data), ext: lg.type === 'image/png' ? 'png' : 'jpeg', px: lg.px, py: lg.py } : null;
+    const PW = window.PoleReports, parts = PW.buildXlsxParts(PW.wordStyles(sheets, logo)), b = new Uint8Array(await new Blob(parts).arrayBuffer()); await spliceDeliver(name, b, 'xlsx'); return { ok: true, msg: '', bytes: b.length };
+  }
+  /** Each NAP's budget on the As-Plan an As-Built was made from: what came with it (meta.fromPlan.loss), else worked out from that As-Plan when it is on this device. {}: none. */
+  function odnLossPlan(name) {
+    const fp = pmeta(name).fromPlan; if (!isOdn(name) || !fp || !fp.name) return {}; if (fp.loss) return fp.loss; if (!allProjects().includes(fp.name) || !isOdn(fp.name)) return {};
+    try { return odnLossOf(fp.name, new Map(points.filter((p) => p.project === name && p.fromPlan).map((p) => [String(p.fromPlan), String(p.id)]))); } catch (e) { LOG.warn('odn.loss.plan', errInfo(e)); return {}; }
+  }
+  /** The budgets of an ODN project's NAPs, by their boxes' keys on the records of map (its ids → the other project's). */
+  function odnLossOf(from, map) {
+    const L = window.GeOdnLoss, X = window.GeOdnSpl, m = pmeta(from); if (!L || !X) return {}; const own = {}; points.forEach((p) => { if (p.project === from && p.opm) Object.keys(p.opm).forEach((s) => { own[`${p.id}:${s}`] = p.opm[s]; }); });
+    const B = asPlanIn(from, () => X.plan(spliceData(from), m, JSON.parse(JSON.stringify((spliceOf2(from) || {}).A || {})))), K = L.keep(B, (m.odn || {}).loss, own), R = {}; Object.keys(K).forEach((k) => { const a = k.split(':'), id = map.get(a[0]); if (id) R[`${id}:${a[1]}`] = K[k]; }); return R;
   }
   /** The page closed (Done, or the phone's Back): its last change is saved, the frame is emptied, the Drawing drawn anew when a record changed. */
   function spliceClosed() {
@@ -32315,6 +32341,7 @@
     return out;
   }
   window.__spliceHost = { net: () => (splNow ? netOf(splNow.name) : 'access') /* ((beta 7.72) the cable ID's letter */, init: () => spliceInit(), data: async () => { if (splNow) await splSymRead(splNow.name); return splNow ? spliceData(splNow.name) : null; }, save: (o) => spliceSave(o), odnSave: (o) => odnSplSave(o && typeof o === 'object' ? o : {}), // (beta 7.72, ODN session 7)
+    setOpm: (k, o) => odnSetOpm(String(k || ''), o && typeof o === 'object' ? JSON.parse(JSON.stringify(o)) : null), sheets: (n, L) => odnXlsx(String(n || ''), JSON.parse(JSON.stringify(L || []))), // ((beta 7.74, the owner's photos 8 and 9) a NAP's loss figures and test readings; its test form in Excel
     setOdfSize: (id, n) => spliceSetOdf(String(id), Math.round(+n) || 0), setRun: (fid, o) => spliceSetRun(String(fid), o && typeof o === 'object' ? { ...o } : {}),
     setEnclosure: (id, ch) => spliceSetEnc(String(id), ch && typeof ch === 'object' ? JSON.parse(JSON.stringify(ch)) : {}), setFdu: (id, name) => spliceSetFdu(String(id), name), // (stage 26)
     planEdit: (id, v) => splicePlanEdit(String(id || ''), v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : {}), // (stage 38, items 146 and 147)
@@ -32615,7 +32642,7 @@
     if (!window.Ask) await loadScript('vendor/splice/ask.js');
     if (!window.Splice || !window.Ask || !window.Ask.locks) throw new Error('the splicing details could not be loaded');
     // (stage 26) then the splicing pipeline (pipe.js: the page's own model, headless), tried once: without it (an older copy, or it failed to load) the old path
-    if (isOdn(name || S.project)) { if (!window.GeOdnSpl) await loadScript('vendor/odn/spl.js'); if (!window.GeOdnDraw) await loadScript('vendor/odn/spldraw.js'); if (!window.GeOdnSpl || !window.GeOdnDraw) throw new Error('the ODN splicing could not be loaded'); } // (beta 7.72, ODN session 7)
+    if (isOdn(name || S.project)) { if (!window.GeOdnSpl) await loadScript('vendor/odn/spl.js'); if (!window.GeOdnDraw) await loadScript('vendor/odn/spldraw.js'); if (!window.GeOdnLoss) await loadScript('vendor/odn/loss.js').catch((e) => LOG.warn('odn.loss', errInfo(e))); if (!window.GeOdnSpl || !window.GeOdnDraw) throw new Error('the ODN splicing could not be loaded'); } // (beta 7.72, ODN session 7)
     if (!window.SplicePipe && (!splPipeTried || again)) { splPipeTried = true; try { await loadScript('vendor/splice/pipe.js'); } catch (e) { LOG.warn('splice.pipe', errInfo(e)); } if (!window.SplicePipe) delete scripts['vendor/splice/pipe.js']; } // ((beta 7.57, E16) one that loaded but did not start: asked for again next time)
   }
   /* (stage 26) The splicing pipeline (window.SplicePipe, vendor/splice/pipe.js): recompute(Ask.fromApp(the project), saved2 { A, D, E, title, set },
