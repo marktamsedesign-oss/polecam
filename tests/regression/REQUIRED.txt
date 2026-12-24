@@ -271,3 +271,6 @@ link-odn-issued-numbers-in-the-as-built.spec.cjs
 link-odn-same-names-on-every-output.spec.cjs
 link-project-details-on-cef-and-splicing-titles.spec.cjs
 link-splicing-cable-size-and-id-to-the-route.spec.cjs
+link-odn-as-built-keeps-planned-numbers.spec.cjs
+link-odn-typed-ids-in-the-splicing.spec.cjs
+link-odn-v1-reference-names-kept.spec.cjs
