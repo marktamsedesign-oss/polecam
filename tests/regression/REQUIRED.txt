@@ -279,3 +279,6 @@ link-odn-odf-too-small-said.spec.cjs
 link-odn-feeder-in-two-runs-one-cable-id.spec.cjs
 link-as-built-boq-planned-numbers.spec.cjs
 link-odn-type-or-version-change-asks.spec.cjs
+link-odn-revised-cluster-matched-by-name.test.cjs
+link-odn-revised-reference-replaces-cluster.spec.cjs
+link-odn-undo-clears-reference-numbers.spec.cjs

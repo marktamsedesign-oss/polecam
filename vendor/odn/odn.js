@@ -296,14 +296,32 @@
   function napKeyName(s) { var t = String(s || '').trim().toUpperCase(), m = /(?:^|[^A-Z0-9])L?\s*(\d{3})\s*[\s_.\-\/]*N(?:AP)?\s*[\s_.\-]*0*(\d{1,2})(?!\d)/.exec(' ' + t); return m ? 'L' + m[1] + '_N' + ('0' + m[2]).slice(-2) : t.replace(/\s+/g, ' '); }
   /** The areas of a reference KMZ (polys: [{ n: name, f: folder, c: [[lat, lon] …] }]) as the project's: a name ending "- 40L" is a cluster; one named as a NAP, or in a
       folder or with a name that says NAP or boundary, is a NAP's boundary (matched to a NAP by its ID; none: no NAP yet); the rest is left. naps: [{ key, id }].
-      Returns { take: [areas], left: [{ name, why }], noNap: how many boundaries have no NAP yet }. */
+      Returns { take: [areas], left: [{ name, why }], noNap: how many boundaries have no NAP yet, changed: [{ was, now, outline }] the project's clusters that the reference has changed
+      (now: with the old one's id and place kept; outline: its corners differ) }. */
   /** What a reference's area is: 'cluster' (its name ends "- 40L", or it is in a folder CLUSTER ID, CLUSTERS), 'nap' (named as a NAP, or its name or folder says NAP or boundary) or ''. */
   function areaKind(name, folder) { var n = String(name || ''), f = String(folder || ''); return lineCount(n) != null ? 'cluster' : /^L\d{3}_N\d\d$/.test(napKeyName(n)) || /\bNAPS?\b|BOUNDAR/i.test(n + ' ' + f) ? 'nap' : /\bCLUSTER\s*ID\b/i.test(f) ? 'cluster' : ''; } /* (a folder CLUSTER ID, as the company names it) */
+  /** (beta 7.76, data link 23) A cluster's name as it is matched: without its line count, capitals and spaces ("Cluster 1 - 40L" and "cluster1 - 60L" are one). */
+  function clusterKey(name) { return String(name || '').replace(/[-\u2010-\u2015]\s*\d{1,6}\s*L\s*$/i, '').replace(/\s+/g, '').toLowerCase(); }
+  /** The same corners, from whichever corner and whichever way round they are listed. */
+  function sameRing(a, b) { var n = a.length, eq = function (p, q) { return Math.abs(p[0] - q[0]) < 2e-7 && Math.abs(p[1] - q[1]) < 2e-7; }; if (n !== b.length || !n) return false; for (var k = 0; k < n; k++) for (var d = 1; d > -2; d -= 2) { var ok = true; for (var i = 0; i < n && ok; i++) ok = eq(a[i], b[(((k + d * i) % n) + n) % n]); if (ok) return true; } return false; }
+  /** A revised reference: which cluster of it is which of the project's (old), one to one: the same outline and name; the same name (two of them: the one it lies over); the same outline under another
+      name. L: [{ name, pts }]. Returns for each: { was, how: 'same' | 'changed' }, { why } (it can't be told) or null (new). */
+  function clustersAgain(L, old) {
+    var out = L.map(function () { return null; }), free = old.slice(), put = function (i, w, how) { out[i] = { was: w, how: how }; free.splice(free.indexOf(w), 1); }, key = L.map(function (x) { return clusterKey(x.name); });
+    [true, false].forEach(function (count) { L.forEach(function (x, i) { if (out[i]) return; var w = free.filter(function (o) { return clusterKey(o.name) === key[i] && sameRing(o.pts, x.pts) && (!count || lineCount(o.name) === lineCount(x.name)); })[0]; if (w) put(i, w, count ? 'same' : 'changed'); }); });
+    for (var go = true; go;) { go = false; L.forEach(function (x, i) { if (out[i] || !key[i]) return; var W = free.filter(function (o) { return clusterKey(o.name) === key[i]; }), rivals = L.filter(function (y, j) { return j !== i && !out[j] && key[j] === key[i]; }); if (!W.length) return;
+      if (W.length > 1 || rivals.length) { var over = function (y, o) { return shared(y.pts, o.pts).m2 > OVER_M2; }; W = W.filter(function (o) { return over(x, o) && !rivals.some(function (y) { return over(y, o); }); }); } if (W.length === 1) { put(i, W[0], 'changed'); go = true; } }); }
+    L.forEach(function (x, i) { if (out[i]) return; var w = free.filter(function (o) { return sameRing(o.pts, x.pts); })[0]; if (w) { put(i, w, 'changed'); return; } if (key[i] && free.some(function (o) { return clusterKey(o.name) === key[i]; })) out[i] = { why: 'more than one cluster has this name, and it lies over none of them alone: rename one, or change it by hand' }; }); return out;
+  }
   function areasFrom(polys, naps, have, id) {
-    var by = {}, all = (have || []).slice(), R = { take: [], left: [], noNap: 0, byPlace: 0 }; (naps || []).forEach(function (z) { if (z.id) by[napKeyName(z.id)] = z.key; });
+    var by = {}, all = (have || []).slice(), R = { take: [], left: [], noNap: 0, byPlace: 0, changed: [] }; (naps || []).forEach(function (z) { if (z.id) by[napKeyName(z.id)] = z.key; });
     var same = function (a, b) { return a.k === b.k && a.pts.length === b.pts.length && a.pts.every(function (p, i) { return Math.abs(p[0] - b.pts[i][0]) < 2e-7 && Math.abs(p[1] - b.pts[i][1]) < 2e-7; }); };
-    (polys || []).forEach(function (g) {
-      var name = String(g.n || '').trim(), pts = ringOf(g.c).map(function (p) { return [+(+p[0]).toFixed(7), +(+p[1]).toFixed(7)]; }), kn = napKeyName(name), k = lineCount(name) == null && by[kn] != null ? 'nap' : areaKind(name, g.f); var say = name || '(no name)';
+    var G = (polys || []).map(function (g) { var name = String(g.n || '').trim(); return { name: name, pts: ringOf(g.c).map(function (p) { return [+(+p[0]).toFixed(7), +(+p[1]).toFixed(7)]; }), k: lineCount(name) == null && by[napKeyName(name)] != null ? 'nap' : areaKind(name, g.f) }; }),
+      C = G.filter(function (g) { return g.k === 'cluster' && g.pts.length > 2; }), M = clustersAgain(C, all.filter(function (a) { return a.k === 'cluster' && a.pts; }));
+    (polys || []).forEach(function (g, gi) {
+      var name = G[gi].name, pts = G[gi].pts, kn = napKeyName(name), k = G[gi].k, say = name || '(no name)', m = M[C.indexOf(G[gi])] || null;
+      if (m && m.how === 'same') { R.left.push({ name: say, why: 'in the project already' }); return; } if (m && m.why) { R.left.push({ name: say, why: m.why }); return; }
+      if (m) { var now = {}; for (var x in m.was) now[x] = m.was[x]; now.name = name; now.pts = pts; now.src = 'kmz'; var no = areaBad(now, []); if (no) R.left.push({ name: say, why: no.why === 'crossed' ? 'its sides cross each other' : 'too few corners' }); else R.changed.push({ was: m.was, now: now, outline: !sameRing(m.was.pts, pts) }); return; } /* ((beta 7.76, data link 23) asked, not added a second time) */
       if (!k) { R.left.push({ name: say, why: 'not a cluster (its name has no line count, as \u201c- 40L\u201d) and not named as a NAP' }); return; }
       var a = { id: id(), k: k, name: name, nap: k === 'nap' && by[kn] != null ? by[kn] : '', pts: pts, src: 'kmz' };
       if (k === 'nap' && !a.nap && pts.length > 2) { /* (beta 7.73) its name is no NAP's here: the one NAP that stands in it, where it has no boundary yet */
@@ -316,5 +334,5 @@
   }
   /** The lines the clusters hold: { lines, n: clusters with a count, none: without }. */
   function clusterLines(areas) { var r = { lines: 0, n: 0, none: 0 }; (areas || []).forEach(function (a) { if (a.k !== 'cluster') return; var n = lineCount(a.name); if (n == null) r.none++; else { r.lines += n; r.n++; } }); return r; }
-  return { odfOf: odfOf, nameOf: nameOf, lockOf: lockOf, builtOf: builtOf, lockFrom: lockFrom, boxes: boxes, AREA_DRAW: AREA_DRAW, AREA_DRAW1: AREA_DRAW1, AREA_LINES: AREA_LINES, AREA_WIDTHS: AREA_WIDTHS, boxLine: boxLine, areaLines: areaLines, areaLinesLL: areaLinesLL, drawOf: drawOf, areaNames: areaNames, lineCount: lineCount, shared: shared, areaM2: areaM2, crossed: crossed, within: within, areaBad: areaBad, napKeyName: napKeyName, areaKind: areaKind, areasFrom: areasFrom, clusterLines: clusterLines, NETS: NETS, NET_LABEL: NET_LABEL, RULES: RULES, RULES1: RULES1, rulesOf: rulesOf, rulesKey: rulesKey, netOf: netOf, setOf: setOf, napType: napType, sample: sample, SAY: SAY, tree: tree, names: names, keep: keep, ports: ports, isLcp: isLcp, isDummy: isDummy, dist: dist };
+  return { odfOf: odfOf, nameOf: nameOf, lockOf: lockOf, builtOf: builtOf, lockFrom: lockFrom, boxes: boxes, AREA_DRAW: AREA_DRAW, AREA_DRAW1: AREA_DRAW1, AREA_LINES: AREA_LINES, AREA_WIDTHS: AREA_WIDTHS, boxLine: boxLine, areaLines: areaLines, areaLinesLL: areaLinesLL, drawOf: drawOf, areaNames: areaNames, lineCount: lineCount, shared: shared, areaM2: areaM2, crossed: crossed, within: within, areaBad: areaBad, napKeyName: napKeyName, areaKind: areaKind, areasFrom: areasFrom, clusterLines: clusterLines, clusterKey: clusterKey, NETS: NETS, NET_LABEL: NET_LABEL, RULES: RULES, RULES1: RULES1, rulesOf: rulesOf, rulesKey: rulesKey, netOf: netOf, setOf: setOf, napType: napType, sample: sample, SAY: SAY, tree: tree, names: names, keep: keep, ports: ports, isLcp: isLcp, isDummy: isDummy, dist: dist };
 });
