@@ -88,6 +88,8 @@
   }
   var stOf = function (v) { return /exist/i.test(String(v || '')) ? 'existing' : 'new'; };
   var isEndType = function (t) { return t === 'site' || t === 'dnap'; };
+  /* (beta 7.74, the owner's drawing: DEMO9701_FDU_001, not the site's whole name before it) the site ID a name ends in (DEMO HILLSIDE DEMO9701), typed with no slash before it */
+  function idIn(name) { var m = /\S\s+([A-Z]{2,5}\d{2,6}[A-Z]?)$/.exec(String(name || '')); return m ? m[1] : ''; }
   function splitName(s) { s = String(s || ''); var i = s.indexOf('/'); return i < 0 ? { name: s.trim().toUpperCase(), code: '' } : { name: s.slice(0, i).trim().toUpperCase(), code: s.slice(i + 1).trim().toUpperCase() }; }
   /* a position as the drawings print it: "lat, lon", 6 decimals (the owner); none: '' (the drawing prints TBF) */
   var llTxt = function (r) { return r && r.lat != null && r.lon != null && isFinite(r.lat) && isFinite(r.lon) && !(+r.lat === 0 && +r.lon === 0) ? (+r.lat).toFixed(6) + ', ' + (+r.lon).toFixed(6) : ''; };
@@ -116,7 +118,7 @@
         /* (stage 36, item 130) the ODF of the site's CEF plan (the app's record of it: cef): new or existing as the CEF has it, and where it stands (odfAt) */
         var cefO = best && best.cef && typeof best.cef === 'object' ? best.cef : null;
         add({ id: r.id, type: 'site', name: nm.name, code: nm.code, status: stOf(cefO ? best.status : r.status), ports: ports, odf: best ? best.id : '', odfDist: best ? Math.round(bd) : null, odfAt: cefO && cefO.label ? String(cefO.label) : '',
-          fdu: r._home ? String(r.poleId || 'FDU_001').trim().toUpperCase() : r.fduId ? String(r.fduId).trim().toUpperCase() /* (Beta 7.34, item 61: an ODF placed on the page, its FDU ID as typed) */ : (nm.code || nm.name.replace(/[^A-Z0-9]+/g, '')) + '_' + (best && best.poleId ? String(best.poleId).toUpperCase() : 'FDU_001') });
+          fdu: r._home ? String(r.poleId || 'FDU_001').trim().toUpperCase() : r.fduId ? String(r.fduId).trim().toUpperCase() /* (Beta 7.34, item 61: an ODF placed on the page, its FDU ID as typed) */ : (nm.code || idIn(nm.name) || nm.name.replace(/[^A-Z0-9]+/g, '')) + '_' + (best && best.poleId ? String(best.poleId).toUpperCase() : 'FDU_001') });
       } else if (k === 'closure' && r.bypass) {
         /* the bypass site's two ODFs: its own (r._odfs) or the two nearest; ODF1 takes the first cable that reaches it, ODF2 the other */
         var bn = splitName(r.poleId), os = (r._odfs || []).map(function (i) { return by[i]; }).filter(Boolean);

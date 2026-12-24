@@ -1641,8 +1641,8 @@
   /* (beta 7.72, ODN session 5, D13; beta 7.73, the owner's two reference plans: "this LCP and NAP does not exceed the road width and it should be clearly identifiable on
      the plan and also the Labels … is clearly seen parallel to the block model") the boxes of an ODN plan, drawn by the app in metres, each at most 0.6 of its road's
      width across (odnFit in buildOne), their names beside them along the block (placeIds), not in them:
-     - Version 2 (ODN_NAP): a small D-shaped box with a splitter's fan in it, 4.8 x 4.2 m, new red, existing blue; no LCP symbol of its own (its N01 says 1:4 + 1:16
-       beside it). The template's block of the name the project gives (job.odn.block) instead, where there is one.
+     - Version 2 (ODN_NAP): a small D-shaped box with a splitter's fan in it, 4.8 x 4.2 m, new red, existing blue; no LCP symbol of its own (its ID over its
+       N01's beside it; beta 7.74, the owner: "remove the 1:4+1:16 labels, just put the LCP ID and NAP ID on top of each other"). The template's block of the name the project gives (job.odn.block) instead, where there is one.
      - Version 1: the LCP a capsule with L4 (red), the NAP a double-lined capsule with N and 16 or 8, 8.4 x 3.7 m, side by side on the cable where they share a pole;
        green, existing blue.
      job.odn: { ver: 2 or 1, nap: 16 or 8 (a NAP with no type yet), block }; not sent: every NAP as CORE and ACCESS draw it. */
@@ -1657,13 +1657,13 @@
   const capsule = (L, r) => ({ pts: [...arcPts(L - r, 0, r, r, -90, 90), ...arcPts(-(L - r), 0, r, r, 90, 270)], closed: true });
   /** The words in Version 1's boxes: { s, x, y, h, c (its colour) }, by their middles. */
   const odnTexts = (b, size) => (b === ODN1_LCP ? [{ s: 'L4', x: 1.35, y: 0, h: 1.75, c: 1 }] : b === ODN1_NAP ? [{ s: 'N', x: -0.75, y: 0, h: 1.1, c: 7 }, { s: String(size), x: 2.1, y: 0, h: 1.5, c: 3 }] : []);
-  const odnNapSize = (t, V) => (/1x8$/.test(t || '') ? 8 : /1x16$|1:16$/.test(t || '') ? 16 : +V.nap === 8 ? 8 : 16), odnNapLine = (t, V, lcp) => (odnIsLcp(t) ? '1:4' : `${lcp ? '1:4 + ' : ''}1:${odnNapSize(t, V)}`);
+  const odnNapSize = (t, V) => (/1x8$/.test(t || '') ? 8 : /1x16$|1:16$/.test(t || '') ? 16 : +V.nap === 8 ? 8 : 16);
   function odnNapBlock(d, S, V, type) { if (+V.ver === 2 && V.block && S.blocks.has(V.block)) return V.block; const b = +V.ver === 1 ? (odnIsLcp(type) ? ODN1_LCP : ODN1_NAP) : ODN_NAP; return defineBlock(d, S, b, ODN_BOX[b].polys(), []) ? b : null; }
-  /** The block's texts for one box (as napBox's texts: records, block units): the app's own, or the template block's two upper texts with the ID and the splitter
+  /** The block's texts for one box (as napBox's texts: records, block units): the app's own, or the template block's two upper texts with its names, from the top
       in them (its other texts as they are). */
-  function odnNapRecs(S, b, id, l2, size) {
+  function odnNapRecs(S, b, names, size) {
     if (ODN_BOX[b]) return odnTexts(b, size).map((t) => [[0, 'TEXT'], [8, '0'], [62, I(t.c)], [100, 'AcDbText'], [10, F(t.x)], [20, F(t.y)], [30, '0.0'], [40, F(t.h)], [1, t.s], [50, '0.0'], [7, 'Standard'], [72, I(1)], [11, F(t.x)], [21, F(t.y)], [31, '0.0'], [100, 'AcDbText'], [73, I(2)]]);
-    const T = S.blocks.get(b).ents.filter(napIsTxt).map((e) => e.map((q) => [q[0], q[1]])), up = T.slice().sort((a, c) => num(c, 20, 0) - num(a, 20, 0)); [id, l2].forEach((s, i) => { if (up[i] && s) setFirst(up[i], 1, s); }); return T;
+    const T = S.blocks.get(b).ents.filter(napIsTxt).map((e) => e.map((q) => [q[0], q[1]])), up = T.slice().sort((a, c) => num(c, 20, 0) - num(a, 20, 0)); const N = up.length > 1 ? names : names.slice(-1); if (N[0]) [0, 1].forEach((i) => { if (up[i]) setFirst(up[i], 1, N[i] || ' '); }); return T;
   }
   /** v2.41: a new block made of the given entities (polylines [[x, y]…, closed] and texts), drawn in BYBLOCK colour on layer 0 so the
       insert's layer and colour show (the ODC cabinet). */
@@ -3555,11 +3555,11 @@
       if (!W) { const nr = nearestRoad(R.roads, q, 25); W = nr && nr.r.w > 0 ? nr.r.w : wMed; } if (!(W > 0) || !(ac > 0)) return sc; return Math.min(sc, Math.min(0.95 * W, Math.max(2.8, Math.min(0.6 * W, room != null ? 2 * room + 0.8 : Infinity))) / ac); };
     /** An ODN box's block, its size there and its two names: { b, sc, set(x): the box as drawn } */
     const odnOf = (q, type, isOld, id, lcp) => { const b = odnNapBlock(d, S, odnV, type); if (!b) return null; const own = ODN_BOX[b], bb = own ? null : blockBox(S, b, 0), ac = own ? own.h : bb ? bb[3] - bb[1] : 0, sc = odnFit(q, ac, own ? 1 : ac > 0 ? 4.2 / ac : 1), v1 = !odnV2, l = odnIsLcp(type);
-      return { b, sc, set: (x) => { x.label = id || ''; x.odn = v1 ? { lcp: l } : { l2: odnNapLine(type, odnV, lcp) }; x.tcol = isOld ? 5 : v1 ? 3 : 1; x.town = v1 && !isOld; napOn(x, b, x.p); if (x.nb) x.nb = { ...x.nb, texts: odnNapRecs(S, b, id, odnNapLine(type, odnV, lcp), odnNapSize(type, odnV)) }; return x; } }; };
-    /** (beta 7.73) an ODN box's names, beside it and along it, one under the other: Version 2, its ID and its splitter in its own colour; Version 1, the NAP's ID, then
+      return { b, sc, set: (x) => { x.label = id || ''; x.odn = v1 ? { lcp: l } : { v2: true, over: lcp || '' }; x.tcol = isOld ? 5 : v1 ? 3 : 1; x.town = v1 && !isOld; napOn(x, b, x.p); if (x.nb) x.nb = { ...x.nb, texts: odnNapRecs(S, b, [lcp || '', id || ''].filter(Boolean), odnNapSize(type, odnV)) }; return x; } }; };
+    /** (beta 7.73) an ODN box's names, beside it and along it, one under the other: Version 2, the ID of the LCP in it (N01's) over its own, in its own colour; Version 1, the NAP's ID, then
         its LCP's in red where the two share a pole (written once, with the first of them). [{ s, k (its height, of the IDs'), col, n (its box on the pole, from 1) }], or null (not an ODN box) */
     const OL_LS = 1.5, odnLines = (it) => { if (!it.odn) return null; const P2 = it.all ? it.all.parts : [it]; if (it.nth) return []; const L = P2.map((x, i) => ({ x, n: i + 1 })), out = [];
-      if (it.odn.l2 != null) L.forEach(({ x, n }) => { if (x.label) out.push({ s: x.label, k: 1, col: x.tcol, n }); if (x.odn) out.push({ s: x.odn.l2, k: 0.8, col: x.tcol, n }); });
+      if (it.odn.v2) L.forEach(({ x, n }) => { for (const s of [x.odn && x.odn.over, x.label]) if (s) out.push({ s, k: 1, col: x.tcol, n }); });
       else L.sort((a, b) => !!(a.x.odn && a.x.odn.lcp) - !!(b.x.odn && b.x.odn.lcp)).forEach(({ x, n }) => { if (x.label) out.push({ s: x.label, k: 1, col: x.tcol === 5 ? 5 : x.odn && x.odn.lcp ? 1 : IDS.color || null, n }); });
       return out; };
     const odnBox = (p, type, isOld, id, lcp) => { const O = odnOf(p.A, type, isOld, id, lcp); if (!O) return null; const x = inlineOf(p, O.b, isOld ? 'EXISTING NAP' : 'PROPOSED NAP', O.sc, true, false); return x ? O.set(x) : null; };
@@ -3569,7 +3569,7 @@
       if (p.el === 'Pole' && (p.nap || p.napId || p.nap2 || p.nap2Id)) {
         // v2.42: a pole may carry two boxes (e.g. an LCP 1:4 and a NAP 1:16): side by side on the cable, the first toward the homing
         const V2 = odnV2, box2 = V2 && (p.nap2 || p.nap2Id) && (p.nap || p.napId), lcpIn = box2 && odnIsLcp(p.napType) !== odnIsLcp(p.nap2Type) && odnIsNap(odnIsLcp(p.napType) ? p.nap2Type : p.napType), lcp1 = odnIsLcp(p.napType); // ((beta 7.72, ODN) an LCP in its N01: one box, the NAP's)
-        const boxOf = (type, isOld, id) => { if (odnV && (odnIsNap(type) || odnIsLcp(type))) return odnBox(p, type, isOld, id, lcpIn); const k = NAPK[type || ''] || NAPK[''], old = isOld && k[2] && S.blocks.has(k[2]); let b = old ? k[2] : k[0]; if (!S.blocks.has(b)) return null;
+        const boxOf = (type, isOld, id) => { if (odnV && (odnIsNap(type) || odnIsLcp(type))) return odnBox(p, type, isOld, id, lcpIn ? (lcp1 ? p.napId : p.nap2Id) || '' : ''); const k = NAPK[type || ''] || NAPK[''], old = isOld && k[2] && S.blocks.has(k[2]); let b = old ? k[2] : k[0]; if (!S.blocks.has(b)) return null;
           if (k[5]) b = relabelBlock(d, S, b, `${b} ${type.replace(/^LCP /, '')}`, k[5]) || b; // ((stage 39, item 148) an LCP 1:8 or 1:16: L8 or L16 written in it)
           const bb0 = odnV ? blockBox(S, b, 0) : null, x = inlineOf(p, b, old ? k[3] : k[1], bb0 && bb0[3] > bb0[1] ? odnFit(p.A, bb0[3] - bb0[1], 4.2 / (bb0[3] - bb0[1])) : 0, true, !!k[4]); if (x) { x.label = id || ''; napOn(x, b, p); } return x; }; // ((beta 7.73) on an ODN plan any other box, a dummy NAP, within its road too)
         const one = (p.nap || p.napId) && !(lcpIn && lcp1) ? boxOf(p.napType, p.napOld, p.napId) : null, two = (p.nap2 || p.nap2Id) && !(lcpIn && !lcp1) ? boxOf(p.nap2Type, p.nap2Old, p.nap2Id) : null;
@@ -4245,7 +4245,7 @@
         LKO[kId] = rec;
       }
       const ly = it.kind === 'nap' ? lay('Proposed NAP ID', 'MISC') : it.kind === 'ODC' ? it.layer : lay('MISC');
-      if (OL) { const by = new Map(); OL.forEach((l, i) => { if (!by.has(l.n)) by.set(l.n, []); by.get(l.n).push([l, i]); }); for (const [n, L] of by) owning(...inlIdOwn(it, n), () => { for (const [l, i] of L) { const c1 = olAt(c.q, c.th, i); odnTx.add(idText(ly, c1[0], c1[1], c.th * l.k, l.s, rr, l.col)); } }); spots.add(c.boxes); continue; } // ((beta 7.73, ODN) each box's own name an item of its own, its splitter with it)
+      if (OL) { const by = new Map(); OL.forEach((l, i) => { if (!by.has(l.n)) by.set(l.n, []); by.get(l.n).push([l, i]); }); for (const [n, L] of by) owning(...inlIdOwn(it, n), () => { for (const [l, i] of L) { const c1 = olAt(c.q, c.th, i); odnTx.add(idText(ly, c1[0], c1[1], c.th * l.k, l.s, rr, l.col)); } }); spots.add(c.boxes); continue; } // ((beta 7.73, ODN) each box's own name an item of its own, the ID of the LCP in it with it)
       const IO = inlIdOwn(it, nId), idR = owning(IO[0], IO[1], IO[2], IO[3], () => idText(ly, c.q[0], c.q[1], c.th, it.label, rr, it.col)); spots.add(c.boxes); // ((beta 7.22, parts) its ID an item of its own)
       if (LB) llAt.set(it.p, { at: llT(c.q, c.th), att: 2, dir: rr ? ux : null, own: inlLlOwn(it) }); // ((beta 7.16, Fixes) written in step 11; its place taken with the ID's) ((beta 7.22, parts) its own item)
       if (c.far > 3 && job.crowd && job.crowd.leader !== false) { // (a thin line back to its block)

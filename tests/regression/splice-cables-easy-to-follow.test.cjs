@@ -9,6 +9,7 @@
    - Single line: each point, with its words, whole on one sheet; the rows whole; nothing over anything; equal fibers said once in the CONNECTIONS table.
    - Both legends: inside the frame, in columns that line up, no words over one another, and only what is on the drawing.
    - Kept with the work (@pin, @fold): the same drawing to the hundredth of a millimetre; a box moved by hand moves alone, its cables going round the others.
+   Updated on purpose in Beta 7.74 / 2.45.75: rules 1 and 4 are held for the rows of 7.74 too (set.rows 3, splice-compact-rows-on-one-sheet), beside those of 7.71.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up.
    Run: node --test tests/regression/splice-cables-easy-to-follow.test.cjs */
 'use strict';
@@ -26,11 +27,11 @@ const CASES = [
   ['a small project to two sites', F.hostData(), ans('d7pp20', ['d7site01', 'd7site02'], 6), 3], ['the same with 12 each, its rows nearly as tall as a sheet', F.hostData(), ans('d7pp20', ['d7site01', 'd7site02'], 12), 3],
 ];
 /** Both drawings of a made-up project, as the page draws them (one canvas) and as they print. E: places kept. */
-function draw(d, A0, E) {
-  const P = AK.fromApp(d), A = Object.assign(AK.freshAnswers(P), A0), r = PIPE.recompute(P, { v: 2, A, E: Object.assign({ sld: {}, det: {} }, E || {}), set: { tube: 'lowest', rows: 2, sldRows: 2 } }, { stage: 'plan' }), of = (v) => { const m = SP.build(Object.assign({}, r.model, { modelSpace: true }), [v === 'det' ? 'detailed' : 'sld']), prims = m.sheets[0].prims; return { prims, boxes: SP.partBoxes(prims.filter((q) => q.part !== 'title')), fr: m.plan.mspace[v].frames.map((f) => f.r), pin: m.place[v], plan: m.plan }; };
+function draw(d, A0, E, rows) {
+  const P = AK.fromApp(d), A = Object.assign(AK.freshAnswers(P), A0), r = PIPE.recompute(P, { v: 2, A, E: Object.assign({ sld: {}, det: {} }, E || {}), set: { tube: 'lowest', rows: rows || 2, sldRows: 2 } }, { stage: 'plan' }), of = (v) => { const m = SP.build(Object.assign({}, r.model, { modelSpace: true }), [v === 'det' ? 'detailed' : 'sld']), prims = m.sheets[0].prims; return { prims, boxes: SP.partBoxes(prims.filter((q) => q.part !== 'title')), fr: m.plan.mspace[v].frames.map((f) => f.r), pin: m.place[v], plan: m.plan }; };
   return { model: r.model, det: of('det'), sld: of('sld') };
 }
-const memo = new Map(), of = (i) => { if (!memo.has(i)) memo.set(i, draw(CASES[i][1], CASES[i][2])); return memo.get(i); };
+const memo = new Map(), of = (i, rows) => { const k = i + '|' + (rows || 2); if (!memo.has(k)) memo.set(k, draw(CASES[i][1], CASES[i][2], null, rows)); return memo.get(k); };
 const inside = (b, r, t) => b[0] >= r.x0 - t && b[2] <= r.x1 + t && b[1] >= r.y0 - t && b[3] <= r.y1 + t, touches = (b, r) => b[0] < r.x1 - 0.5 && b[2] > r.x0 + 0.5 && b[1] < r.y1 - 0.5 && b[3] > r.y0 + 0.5;
 const syms = (q) => [...q.boxes].filter(([k]) => /^sym:/.test(k)).map(([k, e]) => [k, e.box]);
 const over = (q) => SP.clashes(q.prims.filter((p) => p.part && !/^(conn|title|legend|frm:)/.test(p.part)), true).filter((c) => c.a.t === 2 || c.b.t === 2).map((c) => [c.a.p, c.b.p]).filter(([a, b]) => a.part !== b.part).map(([a, b]) => `${a.part} ${a.s || ''} × ${b.part} ${b.s || ''}`);
@@ -47,8 +48,8 @@ function follow(q) {
 }
 
 CASES.forEach(([what, , , most], i) => {
-  test(`1. detailed, ${what}: every cable can be followed from point to point; nothing over anything; each box on one sheet`, () => {
-    const q = of(i).det; assert.ok(q.fr.length <= most, `${q.fr.length} sheets`); assert.equal(q.plan.detClash, 0, JSON.stringify(q.plan.detClashOf)); assert.deepEqual(over(q), [], 'no words over anything'); assert.ok(q.plan.detMinH * q.pin.s >= 1.39, 'the smallest words');
+  for (const rows of [2, 3]) test(`1. detailed (rows of ${rows === 2 ? '7.71' : '7.74'}), ${what}: every cable can be followed from point to point; nothing over anything; each box on one sheet`, () => {
+    const q = of(i, rows).det; assert.ok(q.fr.length <= most, `${q.fr.length} sheets`); assert.equal(q.plan.detClash, 0, JSON.stringify(q.plan.detClashOf)); assert.deepEqual(over(q), [], 'no words over anything'); assert.ok(q.plan.detMinH * q.pin.s >= 1.39, 'the smallest words');
     for (const [k, b] of syms(q)) assert.equal(q.fr.filter((r) => touches(b, r)).length, 1, `${k} on one sheet`);
     const home = (b) => q.fr.findIndex((r) => touches(b, r)), C = follow(q), seen = {}; assert.ok(C.length >= 3); for (const c of C) {
       for (const p of c.pieces) assert.ok(p.length >= 2 && p.some((x) => x[0] !== '#'), `${c.key}: a line that goes nowhere: ${p}`);
@@ -71,11 +72,11 @@ test('3. as printed: a tag\'s SEE SHEET is where the same letter stands', () => 
   assert.ok(n >= 4, `${n} tags`);
 });
 
-test('4. kept with the work: the same to the hundredth of a millimetre; a box moved by hand moves alone, and a NAP put in after that is drawn clear of it', () => {
-  const D = of(2), E = { det: { '@pin': { s: D.det.pin.s, px: D.det.pin.px, py: D.det.pin.py }, '@fold': JSON.parse(JSON.stringify(D.det.plan.detFold)) }, sld: { '@pin': { s: D.sld.pin.s, px: D.sld.pin.px, py: D.sld.pin.py } } }, was = new Map(syms(D.det)), A = CASES[2][2], far = (q, w) => syms(q).filter(([k, b]) => w.has(k) && b.some((v, i) => Math.abs(v - w.get(k)[i]) > 0.01)).map((x) => x[0]);
-  const same = draw(CASES[2][1], A, E); assert.deepEqual(far(same.det, was), []); assert.deepEqual(far(same.sld, new Map(syms(D.sld))), []); assert.deepEqual(same.det.fr, D.det.fr, 'its sheets too');
-  const key = [...was.keys()].filter((k) => /nap/.test(k))[3], E1 = Object.assign({}, E, { det: Object.assign({}, E.det, { [key]: { dx: 0, dy: -12 } }) }), m = draw(CASES[2][1], A, E1); assert.deepEqual(far(m.det, was), [key]); assert.equal(m.det.plan.detClash, 0);
-  const b = L.loop({ poles: 60 }), r = b.recs.find((x) => x.id === 'lpp030'); r.nap = true; r.napId = 'NAP-9777'; Object.assign(r.boq, { napType: 'NAP 1x8', napSt: 'New' }); const a = draw(L.hostData(b), A, E1); assert.equal(a.det.plan.detClash, 0, JSON.stringify(a.det.plan.detClashOf)); assert.ok(a.det.boxes.has('sym:lpp030~nap')); for (const c of follow(a.det)) assert.ok(new Set(c.pieces.flat().filter((x) => x[0] !== '#')).size >= 2, c.key);
+for (const rows of [2, 3]) test('4. ' + (rows === 2 ? '' : '(rows of 7.74) ') + 'kept with the work: the same to the hundredth of a millimetre; a box moved by hand moves alone, and a NAP put in after that is drawn clear of it', () => {
+  const D = of(2, rows), E = { det: { '@pin': { s: D.det.pin.s, px: D.det.pin.px, py: D.det.pin.py }, '@fold': JSON.parse(JSON.stringify(D.det.plan.detFold)) }, sld: { '@pin': { s: D.sld.pin.s, px: D.sld.pin.px, py: D.sld.pin.py } } }, was = new Map(syms(D.det)), A = CASES[2][2], far = (q, w) => syms(q).filter(([k, b]) => w.has(k) && b.some((v, i) => Math.abs(v - w.get(k)[i]) > 0.01)).map((x) => x[0]);
+  const same = draw(CASES[2][1], A, E, rows); assert.deepEqual(far(same.det, was), []); assert.deepEqual(far(same.sld, new Map(syms(D.sld))), []); assert.deepEqual(same.det.fr, D.det.fr, 'its sheets too');
+  const key = [...was.keys()].filter((k) => /nap/.test(k))[3], E1 = Object.assign({}, E, { det: Object.assign({}, E.det, { [key]: { dx: 0, dy: -12 } }) }), m = draw(CASES[2][1], A, E1, rows); assert.deepEqual(far(m.det, was), [key]); assert.equal(m.det.plan.detClash, 0);
+  const b = L.loop({ poles: 60 }), r = b.recs.find((x) => x.id === 'lpp030'); r.nap = true; r.napId = 'NAP-9777'; Object.assign(r.boq, { napType: 'NAP 1x8', napSt: 'New' }); const a = draw(L.hostData(b), A, E1, rows); assert.equal(a.det.plan.detClash, 0, JSON.stringify(a.det.plan.detClashOf)); assert.ok(a.det.boxes.has('sym:lpp030~nap')); for (const c of follow(a.det)) assert.ok(new Set(c.pieces.flat().filter((x) => x[0] !== '#')).size >= 2, c.key);
 });
 
 test('5. what the legends and the CONNECTIONS table say: only what is drawn; fibers alike on every cable said once', () => {
