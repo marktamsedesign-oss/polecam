@@ -9,7 +9,8 @@ the release to **Done** with the results.
 The owner (24 Dec), five pictures and two reference designs (all kept out of the repository). In the README's "What changed" (beta 7.73 / 2.45.74) and in CLAUDE.md
 ("ODN (FTTH) planning"). New: the files under "Beta 7.73 / 2.45.74" in `tests/regression/REQUIRED.txt`. Changed on purpose: named in the README.
 
-The whole suite: its results are written here when it has run.
+The whole suite on this release (24 Dec, on its last code change, before any push): 397 files, 359 passed, none failed, 38 skipped (the same 38 as on beta 7.72: they
+need an older build or the private inputs, which never go into the repository).
 
 ## Beta 7.72 / 2.45.73 (on beta 7.71 / 2.45.72; main is 2.45.69): ODN (FTTH) planning
 
