@@ -762,6 +762,7 @@
     var none = function (v) { return !(raw && raw.started && raw.toDone && raw.countDone) && !(isObj(sE) && isObj(sE[v]) && Object.keys(sE[v]).length); };
     /* (beta 7.74, the owner: "photo1 offers compact drawing and info that are useful for the user without redundancy labels. "A" separation is ok but only if necessary") rows 3: every
        row from left to right, the cable back between them, a letter only to another sheet: the engine's [E80]; one 7.71 laid (2) and kept: as it was, until Arrange */
+    if (none('det') || (v2 && set0.ports)) set.ports = 1; /* ((beta 7.76, the owner: "show the whole ODF ports ... including the spare ... also same with the access network") an ODF's ports past its cables said in its box (splice.js model.odfAll): a splicing begun or arranged from here on; one kept stays as it is) */
     if (none('det') || (v2 && set0.rows === 3)) set.rows = 3; else if (v2 && set0.rows) set.rows = set0.rows === 2 ? 2 : true;
     if ((v2 && set0.sldRows === 2) || none('sld')) set.sldRows = 2;
     if (!v2 || +set0.ek >= EKEYS || (cv && cv.ek)) set.ek = EKEYS; /* (beta 7.57, E2: its edits' keys are 7.57's; else read once, keysNow) */
@@ -812,7 +813,7 @@
     var J = JC.derive(base, A, set);
     J.model.title = Object.assign({}, J.model.title, o.title); J.model.edits = o.E || { sld: {}, det: {} }; if (o.lanesOff || set.lanesOff) J.model.noLanes = true; /* (beta 7.57, E7: set.lanesOff, as saved) */ J.model.texts = (A.texts || []).slice();
     J.model.points = (J.model.points || []).concat(looseOf(A, J.model, B));
-    if (set.rows) J.model.detRows = set.rows === 2 || set.rows === 3 ? set.rows : true; if (set.sldRows === 2) J.model.sldRows = 2;
+    if (set.ports) J.model.odfAll = true; if (set.rows) J.model.detRows = set.rows === 2 || set.rows === 3 ? set.rows : true; if (set.sldRows === 2) J.model.sldRows = 2;
     if (set.detOne) J.model.grid = false; /* the detailed drawing on one sheet, its words smaller */
     J.model.ctbf = Object.keys(A.ctbf || {}).map(function (k) { var t = A.ctbf[k], q = k.split('|'); return { at: q[0], key: q[1], kind: t.kind, n: t.n }; });
     /* (Beta 7.33, the owner: "dummy nap was set to have 8 pigtails but details says P1-P24") a dummy NAP's pigtails and splices on the drawings

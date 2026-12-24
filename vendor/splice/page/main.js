@@ -184,7 +184,7 @@
   function startAgain() {
     if (ST.viewOnly) { toast('View only: ' + C.viewWhy() + '. Nothing is changed here.', 'bad'); return; }
     window.UIdd.ask('Start the splicing details of <b>' + esc(ST.name || 'this project') + '</b> again? Your answers, splices and changes on both drawings are cleared. The project\'s records and cables stay as they are. Undo brings it all back.', 'Start again', function () {
-      C.change('started again', function () { var D = C.PIPE.cleanD(null); ST.P._dataKey = null; C.AK.applyData(ST.P, D); ST.A = C.AK.freshAnswers(ST.P); ST.D = D; ST.E = { sld: {}, det: {} }; ST.title = {}; ST.set = { stage: ST.set.stage, tube: 'lowest', rows: 3, sldRows: 2 }; },
+      C.change('started again', function () { var D = C.PIPE.cleanD(null); ST.P._dataKey = null; C.AK.applyData(ST.P, D); ST.A = C.AK.freshAnswers(ST.P); ST.D = D; ST.E = { sld: {}, det: {} }; ST.title = {}; ST.set = { stage: ST.set.stage, tube: 'lowest', rows: 3, sldRows: 2, ports: 1 }; },
         { say: 'Started again · Undo brings your work back', keep: false });
       ST.sel = []; ST.path = null; P().openPanel('home');
     }, { bad: true, title: 'Start again?' });
@@ -297,8 +297,8 @@
       if (k[0] === '@' || /^note:/.test(k) || k === 'title' || !e || typeof e !== 'object') { E1[k] = e; return; }
       var o = Object.assign({}, e), had = POS.some(function (f) { return o[f] != null; }); POS.forEach(function (f) { delete o[f]; }); if (had) n++; if (Object.keys(o).length) E1[k] = o;
     });
-    if (det && !n && ST.set.rows === 3) { toast('The detailed drawing is already as the app lays it out'); return false; } /* ((beta 7.70) one drawn before 7.70: in rows from here, on fewer sheets) */
-    var ok = C.change('arranged', function () { ST.E[v] = E1; ST.set = Object.assign({}, ST.set, det ? { rows: 3 } : { sldRows: 2 }); ST.sel = []; ST.path = null; }, { keep: false, say: det ? 'Arranged: each cable straight along its row, nothing over anything, on as few sheets as it takes (Undo puts it back)' : 'Arranged: whole rows on each sheet, every word in its place (Undo puts it back)' });
+    if (det && !n && ST.set.rows === 3 && ST.set.ports) { toast('The detailed drawing is already as the app lays it out'); return false; } /* ((beta 7.70) one drawn before 7.70: in rows from here, on fewer sheets) */
+    var ok = C.change('arranged', function () { ST.E[v] = E1; ST.set = Object.assign({}, ST.set, det ? { rows: 3, ports: 1 } : { sldRows: 2 }); ST.sel = []; ST.path = null; }, { keep: false, say: det ? 'Arranged: each cable straight along its row, nothing over anything, on as few sheets as it takes (Undo puts it back)' : 'Arranged: whole rows on each sheet, every word in its place (Undo puts it back)' });
     if (ok) S().fit(); return ok;
   }
   /* (stage 40, item 155, the owner: "esc deselect it") Esc on the open page: a fiber picked to splice or terminate, or Several at once (its picks,
