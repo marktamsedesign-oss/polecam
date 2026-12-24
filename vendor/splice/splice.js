@@ -2473,7 +2473,11 @@
        along it. wrap3: between two rows of a sheet, the first reaching dn under its line, the next up over its own: how far apart (gp), how far over the next row the
        lowest of the cables between them runs (wa), from one to the next (ws). Their words along the line down where it is long enough, or made so for less than the
        words take between the rows; else there (lev)) */
-    const wR3 = c => chOf(c) + 1.4, idW3 = c => c.name ? textW(c.name, 1.15, true) + 1.2 : 0, beg3 = (id, from) => Math.max(half(id).nw + 1.4, half(id).sw + 1.5, ...cabsOf(id, from).map(c => reach(id, c))) + (W3 ? 1.6 : 0);
+    /* (grow3: a box is wider once a fiber is spliced; its room for that kept from the start, or the first splice would lay a compact drawing out again (item 78: "never re-layout").
+       apart3, for a new row: as apart, with that room) */
+    const grow3 = id => W3 && isEnd(id) ? Math.max(0, (nbx(id) ? Math.min(Math.max(BW, 26), nbW(id)) : Math.max(BW, 26)) / 2 - half(id).sw) : 0;
+    const apart3 = (a, b, low) => { const d = apart(a, b, low), g = grow3(a) + grow3(b); if (!g) return d; const A = half(a), B = half(b); let m = A.sw + B.sw + 6; cabsOf(a, b).forEach(c => { m = Math.max(m, A.sw + twE(a, c) + 4.4 + twE(b, c) + B.sw, A.sw + cwOf(c) + 2.2 + B.sw); }); if (low && low.n) m = Math.max(m, low.w + 2 + B.sw); return Math.max(d, m + g); };
+    const wR3 = c => chOf(c) + 1.4, idW3 = c => c.name ? textW(c.name, 1.15, true) + 1.2 : 0, beg3 = (id, from) => Math.max(half(id).nw + 1.4, half(id).sw + grow3(id) + 1.5, ...cabsOf(id, from).map(c => reach(id, c) + grow3(id))) + (W3 ? 1.6 : 0);
     const wrap3 = (cs, dn, up, lev) => { const n = cs.length, a = Math.max(0, ...cs.map(c => cwOf(c) + 1.6 + bwOf(c) / 2)) - dn - 1.2, b = Math.max(0, ...cs.map(idW3)) - up - 1.2, V = 2.4 + 1.6 * (n - 1) + Math.max(0, a) + Math.max(0, b), h = Math.max(0, ...cs.map(chOf)) + 4.2, L = 1.2 + h * n; return V <= L + 1e-6 && !lev ? { gp: V, wa: 1.2 + Math.max(0, b), ws: 1.6 } : { gp: L, wa: 1.2, ws: h, lev: 1 }; };
     /* the rows for a scale: res.rows; k: sheets wide (else one), kMax: the most sheets down */
     /* (two cables between the same two points stay on one row, unless that takes one more sheet) */
@@ -2482,7 +2486,7 @@
     const costR2 = LY => { const H = (AREA.y1 - AREA.y0) / LY.s, n = LY.rows.reduce((a, r) => a + (r.kind === 'flag' ? cabsOf(r.from, r.ids[0]).length : 0), 0); let few = 0; for (let p = 0; p < LY.n - 1; p++) { const q = LY.rows.filter(r => r.p === p), y0 = -Math.floor(p / LY.k) * H; if (q.length && Math.max(...q.map(r => y0 - r.y + r.dn)) < H * 0.5) few++; } return LY.r * 1000 + n + few * 2 + LY.big * 1e6; }; /* (big: rows with their tags larger than a sheet: a smaller scale) */
     const layRows = (s, k, pair) => {
       const U = (AREA.x1 - AREA.x0) / s, H = (AREA.y1 - AREA.y0) / s, leg = (P.detLeg || 0) / s, TP = 6 / s, det = new Set(), col = Math.max(1, k || 1);
-      const endR = (id, next, prev) => { const cs = cabsOf(id, next), lw = lowOf(id, next, prev, det); return Math.max(half(id).sw + 1.5, lw.n ? lw.w + 1.2 : 0, ...cs.map(c => reach(id, c))); };
+      const endR = (id, next, prev) => { const cs = cabsOf(id, next), lw = lowOf(id, next, prev, det); return Math.max(half(id).sw + 1.5, lw.n ? lw.w + 1.2 : 0, ...cs.map(c => reach(id, c))) + grow3(id); };
       const begR = (id, from) => beg3(id, from), wide1 = n => (W3 ? 0.6 : 1.9) + VG * Math.max(0, n - 1), wideE = cs => W3 ? 0.4 + cs.reduce((a, c) => a + wR3(c), 0) : wide1(cs.length);
       for (let guard = 0; guard < 80; guard++) {
         const chains = [r2T].concat([...det].map(id => chainOf(id, det))), bands = []; let redo = false;
@@ -2490,7 +2494,7 @@
           const first = ch[i], from = i ? ch[i - 1] : ci ? r2p.get(first) : null, c0 = cabsOf(first, from), prevOf = j => j ? ch[j - 1] : ci ? r2p.get(first) : null;
           const x0 = from != null ? begR(first, from) + wide1(c0.length) : Math.max(half(first).sw, half(first).nw) + 0.5, xs = [x0]; let j = i, x = x0;
           const endOf2 = q => ch[q + 1] == null ? Math.max(Math.max(half(ch[q]).sw, half(ch[q]).nw) + 0.5, W3 && !ci ? half(ch[q]).sw + 10.5 : 0, /* ([E80] after the last point, room for a cable added later to go down to a row under it) */ (z => z.n ? z.w + 0.6 : 0)(lowOf(ch[q], null, prevOf(q), det))) : Math.max(half(ch[q]).nw + 0.5, endR(ch[q], ch[q + 1], prevOf(q)) + (W3 ? 0.5 : 0) + wideE(cabsOf(ch[q], ch[q + 1])));
-          while (j + 1 < ch.length) { const d = apart(ch[j], ch[j + 1], lowOf(ch[j], ch[j + 1], prevOf(j), det)); if (x + d + endOf2(j + 1) > U) break; x += d; xs.push(x); j++; }
+          while (j + 1 < ch.length) { const d = apart3(ch[j], ch[j + 1], lowOf(ch[j], ch[j + 1], prevOf(j), det)); if (x + d + endOf2(j + 1) > U) break; x += d; xs.push(x); j++; }
           if (pair && j + 1 < ch.length) { let q = j; while (q > i && cabsOf(ch[q], ch[q + 1]).length > 1) q--; if (q > i && q < j) { xs.length = q - i + 1; j = q; } }
           bands.push({ ci, ids: ch.slice(i, j + 1), xs, from, c0, next: ch[j + 1] != null ? ch[j + 1] : null, end: endOf2(j), last: j === ch.length - 1 }); i = j + 1; } });
         /* each row as wide as the sheet (its points spread evenly), the last of a chain about as wide as the ones before it */
@@ -2503,7 +2507,7 @@
                 const vx = xs[q] + dir * (half(id).sw + low.t + 1.4 + DG * (n - 1)), v1 = vx - dir * DG * (g.cs.length - 1); n -= g.cs.length; const V = [Math.min(vx, v1), Math.max(vx, v1)], ch = chainOf(g.to, det); let bst = null;
                 for (const sd of [dir, -dir]) {
                   const t = ch[0], X = [(sd === dir ? vx : v1) + sd * Math.max(half(t).nw + 1.4, ...g.cs.map(c => { const fan = half(t).sw + twE(t, c) + nk(c); return bwOf(c) > 4 ? fan + cwOf(c) + 3 : Math.max(fan + 5, half(t).sw + cwOf(c) + 3); }))];
-                  for (let z = 1; z < ch.length; z++) X.push(X[z - 1] + sd * apart(ch[z - 1], ch[z], lowOf(ch[z - 1], ch[z], z > 1 ? ch[z - 2] : id, det)));
+                  for (let z = 1; z < ch.length; z++) X.push(X[z - 1] + sd * apart3(ch[z - 1], ch[z], lowOf(ch[z - 1], ch[z], z > 1 ? ch[z - 2] : id, det)));
                   const lz = ch[ch.length - 1], lo2 = lowOf(lz, null, ch.length > 1 ? ch[ch.length - 2] : id, det), e2 = X[X.length - 1] + sd * Math.max(half(lz).sw + 0.4, half(lz).nw + 0.4, lo2.n ? lo2.w + 0.6 : 0); if (e2 > lim || e2 < 0.4) continue;
                   const R3 = [Math.min(e2, V[0]) - 1.2, Math.max(e2, V[1]) + 1.2]; let L = lv + 1, ok = false;
                   for (; L < lv + 9; L++) { if (!b.sub.some(o => (o.lv === L && o.R[0] < R3[1] && o.R[1] > R3[0]) || (o.lv > lv && o.lv < L && o.R[0] < V[1] + 1.2 && o.R[1] > V[0] - 1.2) || (o.lv > L && o.up < L && o.V[1] + 1.2 > R3[0] && o.V[0] - 1.2 < R3[1]))) { ok = true; break; } }
@@ -2524,10 +2528,12 @@
         bands.forEach((b, i) => { const a = bands[i - 1]; b.cont = !!a && a.ci === b.ci; b.w3 = W3 && b.cont ? wrap3(b.c0, a.h - a.up, b.up) : null; });
         const gapOf = b => b.cont ? (b.w3 ? b.w3.gp : turnH(b)) : headH(b) + 1.4;
         /* ([E80] a row goes on this sheet too where the one it goes on to fits under it, no tag between them) */
-        const fits = (i, y) => { const b = bands[i], y1 = y + gapOf(b) + b.h; return y1 <= roomOf(false) && (y1 + tailH(b) <= roomOf(false) || (W3 && !b.last && fits(i + 1, y1))); };
-        bands.forEach((b, i) => { const pg = pages[pages.length - 1], gp = gapOf(b);
-          if (pg && (W3 ? fits(i, y) : y + gp + b.h + tailH(b) <= roomOf(false))) { b.gp = gp; b.turn = b.cont; pg.push(b); y += gp + b.h; } else { b.gp = headH(b); b.turn = false; pages.push([b]); y = b.gp + b.h; } });
+        const fits = (i, y, rm) => { const b = bands[i], y1 = y + gapOf(b) + b.h; return y1 <= rm && (y1 + tailH(b) <= rm || (W3 && !b.last && fits(i + 1, y1, rm))); };
+        const pack = lg => { pages.length = 0; y = 0; bands.forEach((b, i) => { const pg = pages[pages.length - 1], gp = gapOf(b); /* (lg: the sheet with the legend, its room at the foot kept) */
+          if (pg && (W3 ? fits(i, y, roomOf(pages.length - 1 === lg)) : y + gp + b.h + tailH(b) <= roomOf(false))) { b.gp = gp; b.turn = b.cont; pg.push(b); y += gp + b.h; } else { b.gp = headH(b); b.turn = false; pages.push([b]); y = b.gp + b.h; } }); }; pack(-1);
         const useOf = pg => pg.reduce((a, b) => a + b.gp + b.h, 0) + tailH(pg[pg.length - 1]); let nP = pages.length, r = Math.max(1, Math.ceil(nP / col)), lp = (r - 1) * col;
+        /* ([E80] more than one sheet wide: what the legend's sheet has no room for on the next one, where that takes no more sheets) */
+        if (W3 && col > 1 && leg && pages[lp] && useOf(pages[lp]) > roomOf(true)) { pack(lp); if (Math.ceil(pages.length / col) === r && useOf(pages[lp]) <= roomOf(true)) nP = pages.length; else pack(-1); }
         if (leg && pages[lp] && useOf(pages[lp]) > roomOf(true)) { /* the legend's room at the foot of its sheet: its last rows on a sheet of their own, or the legend's alone */
           const pg = pages[lp], mv2 = []; if (col === 1) { if (pg.length > 1) mv2.unshift(pg.pop());
             if (mv2.length) { mv2[0].gp = headH(mv2[0]); mv2[0].turn = false; if (useOf(mv2) <= roomOf(true)) { pages.push(mv2); nP++; r = nP; } else { mv2[0].turn = mv2[0].cont; mv2[0].gp = gapOf(mv2[0]); pg.push(...mv2); r++; } } else r++; } else r++; }
