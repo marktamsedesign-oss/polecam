@@ -31275,7 +31275,7 @@
       sites.forEach((p) => { const pl = L.find((x) => x.pin === p.id); rows.push({ t: pl ? `CEF plan of ${recName(p) || cefLabel(pl)} · ${saved(pl)}` : `CEF plan of ${recName(p) || 'the site'} · none yet`, b: pl ? 'Open' : 'Add', go: () => cefOpen(name, { pin: p.id }), del: pl ? pl.id : '' }); });
       L.filter((x) => !sites.some((p) => p.id === x.pin)).forEach((pl) => rows.push({ t: `CEF plan of ${cefLabel(pl)} · its site pin is not in the project`, b: 'Open', go: () => cefOpen(name, { id: pl.id }), del: pl.id }));
     }
-    if (isOdn(name)) rows.push({ t: `ODN network \u00b7 ${odnSay(name)}`, b: 'Open', go: () => odnOpen(), odn: true }); // ((beta 7.72, ODN session 4))
+    if (isOdn(name)) rows.push({ t: `ODN network \u00b7 ${odnSay(name)}`, b: 'Open', go: () => odnOpen(), odn: true, auto: svPurpose(name) === 'As-plan' ? () => pfOdn(name, 'auto') : null }); // ((beta 7.72, ODN session 4); Auto design beside it: beta 7.73, the owner did not find it)
     { const q = splHooks.row ? splHooks.row(name) : null; if (q) rows.push(q); } // ((beta 7.69, navigation 1) the splicing details beside them, with their step's state
     box.hidden = !rows.length;
     rows.forEach((r) => {
@@ -31283,6 +31283,7 @@
       const b = document.createElement('button'); b.type = 'button'; b.className = `btn small${r.primary ? ' primary' : ''}`; b.textContent = r.b; if (r.spl) { d.dataset.spl = r.spl; b.dataset.spl = 'open'; } else if (r.odn) b.dataset.odn = 'open'; else b.dataset.cef = 'open';
       b.addEventListener('click', () => guard(() => r.go(), r.spl ? 'Splicing details not opened' : r.odn ? 'ODN network not opened' : 'CEF plan not opened'));
       d.append(s, b);
+      if (r.auto) { const x = document.createElement('button'); x.type = 'button'; x.className = 'btn small'; x.textContent = 'Auto design'; x.dataset.odn = 'auto'; x.addEventListener('click', () => guard(() => r.auto(), 'Auto design not opened')); d.appendChild(x); }
       if (r.del) { const x = document.createElement('button'); x.type = 'button'; x.className = 'btn small'; x.textContent = 'Delete'; x.dataset.cef = 'del'; x.addEventListener('click', () => guard(() => cefDelete(name, r.del), 'CEF plan not deleted')); d.appendChild(x); }
       box.appendChild(d);
     });
