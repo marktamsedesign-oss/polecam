@@ -1046,7 +1046,7 @@
   /* the path of what a tap picked (a port's label, a fiber's label or line, a splice): every fiber it is part of, end to end; null: none */
   function pathOf(key, view) {
     var a = C.pkOf(key || '', view), own = (a.kind === 'lbl' && /^c/.test(a.pc || '')) || (view !== 'det' && a.kind === 'fib' && a.pc != null) ? C.partInfo(key, view).conn || [] : null;
-    if (a.kind === 'sym') return boxPath(a, view, key);
+    if (a.kind === 'sym') return ST.mode === 'edit' ? null : boxPath(a, view, key); /* (in Edit a box is picked to be moved: nothing lit) */
     if (!own && !/^(port|fib|spl):/.test(key || '')) return null;
     var hits = [], set = {}, ends = [];
     (Jn().conns || []).forEach(function (cn) {
