@@ -9,6 +9,11 @@ the release to **Done** with the results.
 The owner (24 Dec), nine photos and an Excel form (all kept out of the repository). In the README's "What changed" (beta 7.74 / 2.45.75) and in CLAUDE.md
 ("ODN (FTTH) planning"). New: the files under "Beta 7.74 / 2.45.75" in `tests/regression/REQUIRED.txt`. Changed on purpose: named in the README.
 
+The whole suite on this release (24 Dec, on its last code change, before any push): 407 files, 368 passed, 38 skipped (the same 38 as on beta 7.73: they need an older
+build or the private inputs, which never go into the repository), 1 stopped: `splice-s36.spec.cjs` still looked for the CEF plan's ODF line on the detailed drawing;
+changed on purpose after the run (named in the README), it passes. A first run, stopped, had found two real faults, fixed before this one: the first splice laid a
+compact detailed drawing out again (`splice-edit.spec.cjs`), and an empty step in the tutorial (the guided tour; now also in `tutorial-search.test.cjs`).
+
 ## Beta 7.73 / 2.45.74 (on beta 7.72 / 2.45.73; main is 2.45.69): ODN Version 1, boxes within the road, fibers straight across
 
 The owner (24 Dec), five pictures and two reference designs (all kept out of the repository). In the README's "What changed" (beta 7.73 / 2.45.74) and in CLAUDE.md
