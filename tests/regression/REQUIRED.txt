@@ -242,3 +242,13 @@ odn-cable-past-a-pole-in-its-lane.spec.cjs
 odn-loss-budget-of-each-nap.test.cjs
 odn-loss-budget-in-the-app.spec.cjs
 odn-rows-joined-on-one-sheet.test.cjs
+
+# Beta 7.75 / 2.45.76
+odn-v1-no-6c-cable.test.cjs
+odn-v1-no-6c-cable.spec.cjs
+odn-v1-single-line-model.test.cjs
+odn-v1-room-around-the-joining-line.test.cjs
+odn-area-line-styles.test.cjs
+odn-area-line-styles.spec.cjs
+odn-double-click-panel.test.cjs
+odn-double-click-panel.spec.cjs
