@@ -4,6 +4,16 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.75 / 2.45.76 (on beta 7.74 / 2.45.75; main is 2.45.69): Version 1 as the company draws it, the splicing panel on the ODN drawings
+
+The owner (24 Dec), ten photos (all kept out of the repository). In the README's "What changed" (beta 7.75 / 2.45.76) and in CLAUDE.md ("ODN (FTTH) planning").
+New: the files under "Beta 7.75 / 2.45.76" in `tests/regression/REQUIRED.txt`; `odn-splice-many-networks.test.cjs` also draws 150 networks of Version 1 with 12C. Changed on
+purpose: named in the README.
+
+The whole suite on this release (24 Dec, on its last code change, before any push): 415 files, 376 passed, 38 skipped (the same 38 as on beta 7.74: they need an older build or
+the private inputs, which never go into the repository), 1 failed: `t2427d_v28` (credits), its step 3, once. Run again it passed four times of four (alone, then three at once).
+Nothing of this release touches credits and the test waits fixed times, so it is taken as the busy computer; what exactly was late is not known (its output was cut short).
+
 ## Beta 7.74 / 2.45.75 (on beta 7.73 / 2.45.74; main is 2.45.69): compact splicing, cables apart, the loss budget of each NAP
 
 The owner (24 Dec), nine photos and an Excel form (all kept out of the repository). In the README's "What changed" (beta 7.74 / 2.45.75) and in CLAUDE.md
