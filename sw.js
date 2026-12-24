@@ -23,7 +23,7 @@ const SHELL = [
   // (beta 7.72, ODN) the network types and the ODN rules; the cable ID's letter and check (under vendor/: copied with vendor/)
   'vendor/odn/odn.js', 'vendor/odn/link.js', 'vendor/odn/kmz.js', 'vendor/cableid/cableid.js',
   // (beta 7.72, ODN sessions 7 and 8) an ODN project's splicing page: its rules, the page, its two drawings
-  'vendor/odn/spl.js', 'vendor/odn/spldraw.js', 'vendor/odn/loss.js', 'vendor/odn/splice.html', 'vendor/odn/splpage.js', 'vendor/odn/splpage.css',
+  'vendor/odn/spl.js', 'vendor/odn/spldraw.js', 'vendor/odn/loss.js', 'vendor/odn/ends.js', 'vendor/odn/elpanel.js', 'vendor/odn/splice.html', 'vendor/odn/splpage.js', 'vendor/odn/splpage.css',
   // (stage 32, item 91, box selection) the window / crossing box of the Drawing and the CEF editor (under vendor/: copied with vendor/)
   'vendor/cmd/boxsel.js',
   // (stage 37, item 138, Edit text) the Edit text dialog of the splicing details' and the CEF plan's labels (under vendor/: copied with vendor/)
