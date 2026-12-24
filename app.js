@@ -31962,7 +31962,7 @@
     let lossPlan = {}; { const fp = pmeta(c.name).fromPlan; if (isOdn(c.name) && fp && fp.name) { if (!fp.loss && allProjects().includes(fp.name)) await splLibs(c.name).catch((e) => LOG.warn('odn.loss.libs', errInfo(e))); if (splNow !== c) return null; lossPlan = odnLossPlan(c.name); } } // ((beta 7.74) each NAP's budget as planned, beside the As-Built's
     const pd = spliceData(c.name), cefNote = cefOwnPoleText(c.name, pd);
     const fp = pmeta(c.name).fromPlan, fromPlan = fp && fp.A && typeof fp.A === 'object' && svPurpose(c.name) === 'As-built' ? { name: String(fp.name || ''), A: fp.A, names: fp.names || {} } : null; // ((beta 7.61, H) the As-Plan's answers it started from
-    return { project: pd, cefDown, cefPut, cefNote, cefSwap: cefSwapText(c.name), fromPlan, saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, back: c.back, cefPins: planPins(c.name), /* (beta 7.69: its sites with a CEF plan to open) */ ver: `${APP_NAME} ${VER_LABEL}`, logo, ...(isOdn(c.name) ? { odn: pmeta(c.name).odn || {}, lossPlan } : {}), /* (beta 7.72, ODN session 7) its rules, LCPs set by hand, lock */
+    return { project: pd, cefDown, cefPut, cefNote, cefSwap: cefSwapText(c.name), fromPlan, saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, back: c.back, cefPins: planPins(c.name), /* (beta 7.69: its sites with a CEF plan to open) */ ver: `${APP_NAME} ${VER_LABEL}`, logo, ...(isOdn(c.name) ? { odn: pmeta(c.name).odn || {}, lossPlan, me: String((S.user && S.user.name) || S.userName || '').trim(), appr: odnAppr(c.name), apprBy: odnApprBy(c.name) } : {}), /* (beta 7.72, ODN session 7) its rules, LCPs set by hand, lock */
       saved2: s2 ? { v: 2, A: s2.A, D: s2.D, E: s2.E, title: s2.title, set: s2.set, at: s2.at } : null }; // (stage 26: the v2 work first; saved (v1) kept for the page to upgrade a v1 project once)
   }
   /** (stage 26) The redesigned page's save: { v: 2, A, D, E, title, set } to meta.splice2 (meta.splice, v1, left as it is: an older phone keeps
@@ -32249,7 +32249,27 @@
     const no = splWriteNo(); if (no) return { ok: false, msg: no }; const c = splNow, m = /^(.+):([012])$/.exec(key), i = m ? points.findIndex((p) => p.id === m[1] && p.project === c.name) : -1; if (i < 0) return { ok: false, msg: 'This NAP is not in the project any more' };
     const p = points[i], all = { ...(p.opm || {}) }; if (o && Object.keys(o).length) all[m[2]] = o; else delete all[m[2]]; if (JSON.stringify(all) === JSON.stringify(p.opm || {})) return { ok: true, msg: '' };
     const rec = { ...p, updated: new Date().toISOString() }; if (Object.keys(all).length) rec.opm = all; else delete rec.opm;
-    try { await dbPut('points', rec); } catch (e) { LOG.warn('odn.opm', errInfo(e)); return { ok: false, msg: 'Could not save: try again' }; } const j = points.findIndex((x) => x.id === rec.id); if (j >= 0) points[j] = rec; LOG.info('odn.opm', { ports: Object.keys((o && o.t) || {}).length }); return { ok: true, msg: '' };
+    try { await dbPut('points', rec); } catch (e) { LOG.warn('odn.opm', errInfo(e)); return { ok: false, msg: 'Could not save: try again' }; } const j = points.findIndex((x) => x.id === rec.id); if (j >= 0) points[j] = rec; LOG.info('odn.opm', { ports: Object.keys((o && o.t) || {}).length });
+    const read = (h) => JSON.stringify(h ? [h.ref, h.t, h.km, h.sp] : [null, null, null, null]); if (read(all[m[2]]) !== read((p.opm || {})[m[2]])) changedAfterApproval(c.name, 'record'); // ((beta 7.76) what was approved was the readings as they were
+    return { ok: true, msg: '', appr: odnAppr(c.name) };
+  }
+  /** (beta 7.76, the owner's photo 2: "tested and witness by and date must be automatically captured from whose app is editing it and who is approving it") The task's on-site approval as the test forms print
+      it: { n, d } (its approver, the day on this device), or null. */
+  function odnAppr(name) { const a = pmeta(name).approval; if (!a || !a.n) return null; const t = new Date(a.at); return { n: a.n, d: isNaN(t) ? '' : dayStr(t) }; }
+  const dayStr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  /** How a test is approved on this device: 'self' (its user is an approver of this task on the company list), 'scan' (the approver's QR code), 'own' (no company list: the user, as its witness). */
+  const odnApprBy = (name) => (!(S.team && S.team.key) ? 'own' : canShowAppr() && mayApprove(S.user.email, taskJob(name)) ? 'self' : 'scan');
+  /** The witness of a power meter test: the approver's name and today, from their own app or their approval QR code (Settings → On-site approval QR: signed, checked and 10 minutes old at most, as for a task).
+      what: the NAPs in words; mine: this user typed its readings. { n, d }, or null (not approved). */
+  async function odnWitness(what, mine) {
+    const c = splNow; if (!c) return null; const no = splWriteNo(); if (no) { toast(no, 4000); return null; } const how = odnApprBy(c.name), d = dayStr(new Date());
+    if (how !== 'scan') {
+      const n = String((S.user && S.user.name) || '').trim(); if (!n) { toast('Enter your name in Your details first', 4000); return null; }
+      if (how === 'self' && !S.user.idno) { toast('Enter your company ID no. in Your details first: an approval needs it', 5000); return null; }
+      if (!(await ask('Approve the test?', `${what}\n${mine ? 'You typed its readings yourself. ' : ''}Your name and today go on its form as Witnessed by: ${n}.`, [{ label: 'Cancel', value: false }, { label: 'Approve', value: true, primary: true }]))) return null; LOG.info('odn.witness', { how }); return { n, d };
+    }
+    if (!cryptoOk()) return null; const t = await scanQr('Point the camera at the approval QR code on the approver\u2019s phone (Settings \u2192 On-site approval QR)'); if (!t) return null;
+    const a = await readApproval(t, c.name); LOG.info('odn.witness', { how }); return { n: a.n, d };
   }
   /** Its Excel file: the page's sheets (GeOdnLoss.sheets) by the app's own writer, with the project's logo, saved or shared. */
   async function odnXlsx(name, sheets) {
@@ -32373,7 +32393,7 @@
   }
   window.__spliceHost = { net: () => (splNow ? netOf(splNow.name) : 'access') /* ((beta 7.72) the cable ID's letter */, init: () => spliceInit(), data: async () => { if (splNow) await splSymRead(splNow.name); return splNow ? spliceData(splNow.name) : null; }, save: (o) => spliceSave(o), odnSave: (o) => odnSplSave(o && typeof o === 'object' ? o : {}), // (beta 7.72, ODN session 7)
     setPart: (k, id, o) => odnSetPart(String(k || ''), String(id || ''), o && typeof o === 'object' ? { ...o } : null), // ((beta 7.76) an ODF's or a closure's size, ID, new or existing, from an ODN's splicing
-    setOpm: (k, o) => odnSetOpm(String(k || ''), o && typeof o === 'object' ? JSON.parse(JSON.stringify(o)) : null), sheets: (n, L) => odnXlsx(String(n || ''), JSON.parse(JSON.stringify(L || []))), // ((beta 7.74, the owner's photos 8 and 9) a NAP's loss figures and test readings; its test form in Excel
+    witness: (what, mine) => odnWitness(String(what || ''), !!mine).catch((e) => { toast((e && e.message) || 'Not approved', 7000); return null; }), setOpm: (k, o) => odnSetOpm(String(k || ''), o && typeof o === 'object' ? JSON.parse(JSON.stringify(o)) : null), sheets: (n, L) => odnXlsx(String(n || ''), JSON.parse(JSON.stringify(L || []))), // ((beta 7.74, the owner's photos 8 and 9) a NAP's loss figures and test readings; its test form in Excel
     setOdfSize: (id, n) => spliceSetOdf(String(id), Math.round(+n) || 0), setRun: (fid, o) => spliceSetRun(String(fid), o && typeof o === 'object' ? { ...o } : {}),
     setEnclosure: (id, ch) => spliceSetEnc(String(id), ch && typeof ch === 'object' ? JSON.parse(JSON.stringify(ch)) : {}), setFdu: (id, name) => spliceSetFdu(String(id), name), // (stage 26)
     planEdit: (id, v) => splicePlanEdit(String(id || ''), v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : {}), // (stage 38, items 146 and 147)

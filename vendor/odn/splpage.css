@@ -111,7 +111,7 @@ details.oinfo>summary{cursor:pointer;min-height:40px;padding:9px 4px;color:var(-
 .ocidin{flex:1 1 190px;max-width:280px;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface,#fff);color:inherit;font:inherit;font-family:ui-monospace,monospace}
 .ocidchk{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;color:var(--warn,#a15c00)}
 /* (beta 7.74, the owner's photos 8 and 9) the loss budget of each NAP and its power meter test: its list, its place on an output and a pole, its box */
-.olbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 auto 12px}.olbar .t{color:var(--muted)}.olbar .btn{min-height:44px}.owave button{min-height:44px;padding:4px 12px;font-weight:700}
+.olwit{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 0 10px}.olwit .btn{min-height:44px}.olwit small{flex:1 1 220px;color:var(--muted)}.olbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 auto 12px}.olbar .t{color:var(--muted)}.olbar .btn{min-height:44px}.owave button{min-height:44px;padding:4px 12px;font-weight:700}
 .olist{display:grid;gap:6px}
 .olrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;width:100%;min-height:52px;padding:7px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:inherit;font:inherit;text-align:left;cursor:pointer}.olrow:hover{border-color:#1c7ed6}.olrow.bad{border-color:#ffa8a8}
 .olrow small{display:block;color:var(--muted)}.olrow .id{flex:0 0 130px;min-width:0}.olrow .how{flex:1 1 200px;min-width:0}.olrow .val{flex:0 0 auto;text-align:right;font-variant-numeric:tabular-nums}.olrow .val b{font-size:calc(16px * var(--fs))}.olrow .go{color:var(--muted)}
