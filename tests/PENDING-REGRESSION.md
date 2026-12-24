@@ -4,6 +4,11 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.74 / 2.45.75 (on beta 7.73 / 2.45.74; main is 2.45.69): compact splicing, cables apart, the loss budget of each NAP
+
+The owner (24 Dec), nine photos and an Excel form (all kept out of the repository). In the README's "What changed" (beta 7.74 / 2.45.75) and in CLAUDE.md
+("ODN (FTTH) planning"). New: the files under "Beta 7.74 / 2.45.75" in `tests/regression/REQUIRED.txt`. Changed on purpose: named in the README.
+
 ## Beta 7.73 / 2.45.74 (on beta 7.72 / 2.45.73; main is 2.45.69): ODN Version 1, boxes within the road, fibers straight across
 
 The owner (24 Dec), five pictures and two reference designs (all kept out of the repository). In the README's "What changed" (beta 7.73 / 2.45.74) and in CLAUDE.md
