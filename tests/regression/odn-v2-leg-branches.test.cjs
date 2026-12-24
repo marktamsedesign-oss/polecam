@@ -38,10 +38,10 @@ test('NAPs named for the LCP of a branch, past the place it leaves (as a referen
   assert.equal(H.plan(G, { lock: { naps: { ...naps, 'a3:1': ['e1:1', 4, 1] } } }).nap['a3:1'].id, 'L901_N02', 'before the place the branch leaves: not that LCP\u2019s');
   const D = H.draw(G, ['sld', 'detailed'], m); assert.deepEqual(C.problems(D), []); const J = joins(D); assert.ok(J.includes('F7-F7') && J.includes('F8-F8'), J.join(' ')); assert.equal(B.splices.find((x) => x.id === 'a5').w.branch, 2, 'two splices where the branch leaves');
 });
-test('a branch\u2019s row that goes on at the same letter: its name clear of the boxes', () => {
-  /* two of its boxes have a cable of their own under them: the row is cut between them */
+test('a branch with two cables of its own under its boxes: one row, its name once, clear of the boxes', () => {
+  /* two of its boxes have a cable of their own under them (since beta 7.74 the row is not cut between them, so no letter) */
   const G = { pts: [['e1', 180, 300, LN], ['e2', 240, 300, NP], ['e3', 240, 360, LN], ['e4', 300, 300, NP], ['e5', 180, 360, NP]], runs: [run('r5', 5, ['a5', 'e1', 'e2', 'e4']), run('r6', 6, ['e1', 'e5']), run('r7', 7, ['e2', 'e3'])] };
-  const D = H.draw(G, ['sld']); assert.deepEqual(C.problems(D), []); assert.equal(D.sheets.flatMap(H.texts).filter((w) => /^SUB-FEEDER 1 BRANCH 1_12F/.test(w)).length, 2, 'at its start and where it goes on');
+  const D = H.draw(G, ['sld']); assert.deepEqual(C.problems(D), []); assert.equal(D.sheets.flatMap(H.texts).filter((w) => /^SUB-FEEDER 1 BRANCH 1_12F/.test(w)).length, 1, 'its name once'); assert.equal(D.sheets.flatMap(H.texts).filter((w) => /^[A-Z]$/.test(w)).length, 0, 'no letter');
 });
 test('many feeds onto a branch, and an output onto a cable drawn elsewhere: no line through a splitter, every cable drawn and named', () => {
   /* a branch from A2 (L901) that leads to four LCPs, drawn on a row of its own; then a branch drawn over its leg, with a NAP on a cable of its own from its LCP */
