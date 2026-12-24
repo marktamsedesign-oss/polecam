@@ -25327,6 +25327,7 @@
   let odnMemo = { k: '', v: null, runs: [] };
   /** (beta 7.76, data link 27) The IDs the app itself wrote on a record: any other one is a person's, and is the box's name everywhere (GeOdn.nameOf). */
   const odnMarks = (b) => Object.fromEntries(['napOdn', 'nap2Odn', 'idOdn'].filter((k) => b[k]).map((k) => [k, b[k]]));
+  const odnKept = (K) => ['legs', 'subs', 'lcps', 'naps'].some((k) => Object.keys((K || {})[k] || {}).length); // does a list of kept numbers have one? (an empty one is not written)
   /** (beta 7.76, data link 40) An As-Built's numbers are the ones planned: kept in meta.odn.lock (built) when it is started (asbBuild). One made before that, or a survey made an As-Built, gets them
       here, once: from its As-Plan on this device, else from the IDs the app wrote on its own records. No record is changed, no approval ended. One made an As-Plan again: as it was. */
   function odnBuilt(name) {
@@ -25337,6 +25338,7 @@
       if (from && from !== name && allProjects().includes(from) && isOdn(from) && odnSet(from).ver === ver) { const T = odnTree(from), map = new Map(points.filter((p) => p.project === name && p.fromPlan).map((p) => [String(p.fromPlan), String(p.id)])); if (T && T.lcps.length && map.size) W = asbSwap(ODN.lockOf(T, ver, (pmeta(from).odn || {}).lock), map); }
       if (!W) { const own = {}; points.filter((p) => p.project === name).forEach((p) => { const b = p.boq || {}; [1, 2, 0].forEach((s) => { const [f, mk] = ODN_ID[s]; if ((s === 0) === (elemOf(p) === 'NAP') && b[mk] && b[mk] === p[f]) own[`${p.id}:${s}`] = p[f]; }); }); W = ODN.lockFrom(ODN.tree(odnIn(name), { ...m, odn: { ...o, lock: null } }), odnSet(name).rules, ver, own); }
     } catch (e) { LOG.warn('odn.built', errInfo(e)); W = {}; }
+    if (!lk && !odnKept(W)) return; // (no network yet: nothing to keep; odnSync keeps what is numbered from then on)
     put(ODN.builtOf(lk || {}, { ...W, built: lk ? 1 : 2 }));
   }
   function odnIn(name) {
@@ -25417,7 +25419,7 @@
       const nb = { ...b }; if (w) nb[mk] = w; else delete nb[mk]; out.set(p.id, { ...p, [fld]: w, boq: nb });
     }
     for (const r of out.values()) { const rec = { ...r, updated: new Date().toISOString() }; try { await dbPut('points', rec); } catch (e) { LOG.warn('odn.sync', errInfo(e)); continue; } const i = points.findIndex((x) => x.id === rec.id); if (i >= 0) points[i] = rec; n++; }
-    if (built && T.cables.length) { const o = pmeta(proj).odn || {}, lk = ODN.builtOf(o.lock || {}, ODN.lockOf(T, odnSet(proj).ver)); if (JSON.stringify(lk) !== JSON.stringify(o.lock)) { S.meta[proj] = { ...pmeta(proj), odn: { ...o, lock: lk } }; persist(); } } // ((beta 7.76, data link 40) a box added on site keeps its number from then on
+    if (built && T.cables.length) { const o = pmeta(proj).odn || {}, lk = ODN.builtOf(o.lock || { built: 2 }, ODN.lockOf(T, odnSet(proj).ver)); if ((o.lock || odnKept(lk)) && JSON.stringify(lk) !== JSON.stringify(o.lock)) { S.meta[proj] = { ...pmeta(proj), odn: { ...o, lock: lk } }; persist(); } } // ((beta 7.76, data link 40) a box added on site keeps its number from then on
     const kept = T.cables.length ? ODN.keep(T) : null, m = pmeta(proj), { tree: was, ...rest } = m.odn || {}; if (JSON.stringify(was || null) !== JSON.stringify(kept)) { S.meta[proj] = { ...m, odn: { ...rest, ...(kept ? { tree: kept } : {}) } }; persist(); }
     if (n) LOG.info('odn.sync', { n, why }); return n;
   }
@@ -25952,7 +25954,7 @@
     const ph = new Map(); // ((beta 7.66, B6.2 / B8.1) the CEF plans' photos: the As-Plan's, by their ids (no copies; a photo changed in either is a new photo of that one)
     const m0 = JSON.parse(JSON.stringify(pmeta(from))), meta = {};
     ASB_KEYS.forEach((k) => { if (m0[k] != null) meta[k] = asbSwap(m0[k], map); });
-    if (isOdn(from)) try { const T = odnTree(from), w = (m0.odn || {}).lock || null; meta.odn = { ...(meta.odn || {}), lock: ODN.builtOf(T ? asbSwap(ODN.lockOf(T, odnSet(from).ver, w), map) : {}, { built: w ? 1 : 2 }) }; } catch (e) { LOG.warn('asb.numbers', errInfo(e)); } // ((beta 7.76, data link 40) the numbers and ports planned, exported or not
+    if (isOdn(from)) try { const T = odnTree(from), w = (m0.odn || {}).lock || null, lk = ODN.builtOf(T ? asbSwap(ODN.lockOf(T, odnSet(from).ver, w), map) : {}, { built: w ? 1 : 2 }); if (w || odnKept(lk)) meta.odn = { ...(meta.odn || {}), lock: lk }; /* (a plan with no network yet has no numbers to keep) */ } catch (e) { LOG.warn('asb.numbers', errInfo(e)); } // ((beta 7.76, data link 40) the numbers and ports planned, exported or not
     if (meta.links) meta.linksAt = now;
     let AU = { loops: new Map(), gnd: new Set() }; try { AU = asbAuto(from); meta.fromPlan = { gnd: 1 }; } catch (e) { LOG.warn('asb.auto', errInfo(e)); }
     const links = []; // ((beta 7.66, B6.2, MarkT 19 Dec) each record starts with the As-Plan record's photos, by their ids: its own photo (kept under the record's id) a link to the As-Plan's
