@@ -3919,7 +3919,7 @@
     // (beta 7.10, Drawing labels) the cable labels' measures and their spans' lines, defined here (they were with step 5): the cable labels placed by hand
     // take their places below, before the pole labels, the numbers and the other cable labels (the same functions, the same results)
     const W_IN = (t) => (t === 'road' ? 0.5 : 1), realBox = (b, str, h) => ({ ...b, hw: Math.max(b.hw, arialW(str, h) * 0.56 + h * 0.15) }); // (realBox: as wide as AutoCAD draws it in Arial, capitals included) // beta 4.8: Tidy: a span length or a cable's label inside the street (over a road edge line only where nothing else is free)
-    const W_LBL = (t) => (t === 'road' ? 0.2 : 1), W_LEAD = (t) => (t === 'road' ? 0.02 : t === 'cable' ? 0.3 : 1); // a label over a road edge line rather than anything else; a leader may cross a cable
+    const W_LBL = (t) => (t === 'road' ? 0.2 : 1), W_LEAD = (t) => (t === 'road' ? 0.02 : t === 'cable' ? (odnV ? 0.12 : 0.3) : 1); // a label over a road edge line rather than anything else; a leader may cross a cable
     const sizesDn = (h0, hmin) => { const out = []; for (let h = h0; h > hmin + 1e-9; h *= 0.9) out.push(h); out.push(hmin); return out; };
     const segB = (p, q, w) => Spots.box((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, dist2(p, q), w, deg([q[0] - p[0], q[1] - p[1]]));
     const laneInfo = new Map(), spanKeys = new Set(spans.map((s) => K2(s.ia, s.ib))), cabDone = new Set(), cabAt = []; // (the cable types given their own labels; where)
@@ -5085,24 +5085,29 @@
     let cbLay = null;
     const CL_TH = TIDY ? TS.span(wMed) : +job.cabH > 0 ? Math.min(3, Math.max(0.8, +job.cabH)) : Math.max(1.0, 1.3 * kG), CL_LH = CL_TH * 1.35, CL_CLR = 0.85, CL_MIN = TIDY ? CL_TH : Math.min(CL_TH, 0.8), CL_LAST = TIDY ? CL_TH : 0.5; // its height; label to label; from its line's middle; the readable size; the last resort
     const leaders = []; let nLeaders = 0, nSmall = 0;
-    const cableLabels = (lines, P, Q, ok, S0) => { // (v2.42.25: ok: the lines to label now; S0: the span's state kept between calls) how far the labels beside the cable reach on each side, from the cable's line (toward the road +)
+    /* (beta 7.74, ODN; the owner: "cables and its labels does not cover any other details or other cables ... will see it as 2 separate cables") first of all a cable's
+       name goes where nobody can take it for another's: on a span where the cable runs alone, or is the outermost line on that side, no other name on that side, and clear
+       room round it (own: 1, at its full size; 2, smaller); only then, as before, the names one under the other or with an arrow to their own line. */
+    const clrOf = (b, h) => ({ ...b, hw: b.hw + 0.6 * h, hh: b.hh + 0.35 * h }), W_CLRL = (t) => (t === 'cable' || t === 'road' || t === 'leader' ? 0 : 1);
+    const cableLabels = (lines, P, Q, ok, S0, own) => { // (v2.42.25: ok: the lines to label now; S0: the span's state kept between calls) how far the labels beside the cable reach on each side, from the cable's line (toward the road +)
       const { t, nl, sg, rd, m, L } = geoOf(P, Q), kS = TIDY ? kAt(m[0], m[1]) : 1, CTH = CL_TH / kS, CMN = CL_MIN / kS, CLS = CL_LAST / kS; // (beta 4.8: Tidy: on a finer grid, as much smaller)
       const rr = lines.map((x) => x.r), rMin = rr.length ? Math.min(...rr) : 0, rMax = rr.length ? Math.max(...rr) : 0, ext = S0 ? S0.ext : { pole: rMin - 0.75, road: rMax + 0.75 };
       const ls = lines.filter((x) => x.t).sort((x, y) => x.r - y.r); if (!job.cabLabels || !ls.length || L < 4) return ext;
       if (!cbLay) { addLayer(d, S, 'G-ESAA CABLE LABEL', 7); cbLay = 'G-ESAA CABLE LABEL'; }
       const nP = ls.length === 1 ? (TIDY ? 0 : 1) : Math.floor(ls.length / 2), cnt = S0 ? S0.cnt : { '-1': 0, '1': 0 }; // (beta 4.8: Tidy: one cable's label on the road side, inside the street)
       const ks = cabKeys(lines, P.id, Q.id); // ((beta 7.10, Drawing labels) each label's key, for report.movable)
-      for (const [side, arr] of [[-1, ls.slice(0, nP)], [1, ls.slice(nP).reverse()]]) arr.forEach((x) => {
+      const rs = own ? lines.slice().sort((x, y) => x.r - y.r) : null, ownS = own ? ls.flatMap((x) => (rs.length === 1 ? [[nP ? -1 : 1, x], [nP ? 1 : -1, x]] : x === rs[0] ? [[-1, x]] : x === rs[rs.length - 1] ? [[1, x]] : [])).filter(([sd, x]) => ok(x) && !cnt[sd]).map(([sd, x]) => [sd, [x]]) : S0 && S0.sd ? ls.filter((x) => ok(x)).map((x) => [S0.sd, [x]]) : null; // (S0.sd: a kept name's own side)
+      for (const [side, arr] of ownS || [[-1, ls.slice(0, nP)], [1, ls.slice(nP).reverse()]]) if (!(own && S0.last)) arr.forEach((x) => {
         if (ok && !ok(x)) return; const j = cnt[side]; // (the labels already on that side of this span)
         const mvC = (k0, bx, a, lead, tip) => MV.push({ id: `cab:${ks[lines.indexOf(x)]}`, kind: 'cable', key: ks[lines.indexOf(x)], name: x.n != null ? `RUN ${x.n}` : String(x.t), box: { cx: bx.cx, cy: bx.cy, w: 2 * bx.hw, h: 2 * bx.hh, a }, anchor: m, how: 'auto', handles: hsOf(k0), lead, span: [String(P.id), String(Q.id)], spanPts: cabLineOf(x, P, Q, geoOf(P, Q)), tip: tip || null }); // (beta 7.10, Drawing labels) ((beta 7.11, Drawing tools) its line on its span, P → Q, and where its arrow points)
         const col = x.ex ? 5 : (CABLE_STYLE[x.cab] || CABLE_STYLE['']).color;
         const beside = (hs) => { for (const h of hs) { const w = arialW(x.t, h, false); if (w > 0.96 * L) continue; const fm = (L - w) / 2 / L; // along its line, never past the span's ends
           for (const e of [0, 0.6]) for (const f0 of [0, 0.12, -0.12, 0.25, -0.25, 0.38, -0.38]) { const f = Math.max(-fm, Math.min(fm, f0)), rc = (side < 0 ? ext.pole : ext.road) + side * ((j ? 0.35 * h : CL_CLR - 0.75) + h / 2 + e * h), q = add2(add2(m, t, f * L), nl, rc * sg), bx = TIDY ? realBox(textBox(q[0], q[1], h, x.t, rd, 1, 2), x.t, h) : textBox(q[0], q[1], h, x.t, rd, 1, 2);
-            if (spots.hitsW(bx, TIDY ? W_IN : W_LBL) < 0.45) return { q, h, rc, bx }; } } return null; };
+            if (spots.hitsW(bx, TIDY ? W_IN : W_LBL) < 0.45 && !(own && spots.hitsW(clrOf(bx, h), W_CLRL))) return { q, h, rc, bx }; } } return null; };
         const keep = (c) => { const k0 = o.model.length; o.text(cbLay, c.q[0], c.q[1], c.h, x.t, { rot: rd, ha: 1, va: 2, style: 'arial', color: col }); mvC(k0, c.bx, rd, false); spots.add([c.bx], 'label'); if (side < 0) ext.pole = Math.min(ext.pole, c.rc - c.h / 2); else ext.road = Math.max(ext.road, c.rc + c.h / 2); };
         /* (beta 7.21, fast edits) its place kept, with its span's middle: beside its line (q, h, rc; small: the last sizes), with its leader (q, h, its arrow's
            tip, knee and shoulder) or none; else looked for as before */
-        const kC = `cab:${ks[lines.indexOf(x)]}`, LC = lkGet(kC, m), lkC = (k, o2) => lkPut(kC, { k, an: m, ...o2 });
+        const kC = `cab:${ks[lines.indexOf(x)]}`, LC = lkGet(kC, m), lkC = (k, o2) => lkPut(kC, { k, an: m, ...o2, ...(odnV ? { sd: side, ow: S0 && S0.ow || 0 } : {}) });
         const bxAt = (q, h, a) => (TIDY ? realBox(textBox(q[0], q[1], h, x.t, a, 1, 2), x.t, h) : textBox(q[0], q[1], h, x.t, a, 1, 2));
         const putLead = (best) => { const k0 = o.model.length; o.text(cbLay, best.q[0], best.q[1], best.h, x.t, { ha: 1, va: 2, style: 'arial', color: col }); spots.add([best.bx], 'label'); spots.add(best.segs, 'leader');
           o.lwpoly(cbLay, [best.tip, best.kn, best.L0], { color: col, lwt: 18 }); const u = unit(best.kn, best.tip), aL = 1.4 * Math.max(0.6, kG), aW = 0.5 * Math.max(0.6, kG), base = add2(best.tip, u, -aL);
@@ -5113,15 +5118,16 @@
           if (v.k === 'leader') { const tip = lkSh(v.tip, dd), kn = lkSh(v.kn, dd), L0 = lkSh(v.L0, dd), q = lkSh(v.q, dd); putLead({ tip, kn, L0, q, h: v.h, bx: bxAt(q, v.h, 0), segs: [segB(tip, kn, 0.35), segB(kn, L0, 0.35)] }); lkC('leader', { tip, kn, L0, q, h: v.h }); return; }
           const q = lkSh(v.q, dd), c = { q, h: v.h, rc: v.rc, bx: bxAt(q, v.h, rd) }; if (v.k === 'small') nSmall++;
           keep(c); cnt[side]++; if (S0) S0.last = c.q; if (!x.ex) { cabDone.add(x.cab || ''); cabAt.push([x.cab || '', c.q]); } lkC(v.k, { q, h: v.h, rc: v.rc }); return; }
-        let c = beside(sizesDn(CTH, CMN)), small = false;
+        const arrow = odnV && !own && lines.length > 1 && (j > 0 || lines.some((y) => (side < 0 ? y.r < x.r - 0.01 : y.r > x.r + 0.01))); // (ODN: never beside another cable's name or line: with an arrow to its own)
+        let c = arrow ? null : beside(own === 1 ? [CTH] : sizesDn(CTH, CMN)), small = false; if (own && !c) return;
         if (!c) { // a leader: the label level, in free space, a shoulder and an arrow to a point on its own line
           let best = null; const sh = 2.2 * Math.max(0.6, kG);
           for (const h of [CTH, (CTH + CMN) / 2, CMN]) { const w = arialW(x.t, h, false);
-            for (const f of [0, -0.2, 0.2, -0.33, 0.33]) { const tip = add2(add2(m, t, f * L), nl, x.r * sg);
-              for (const dist of [6, 9, 12.5, 16]) for (const tilt of [0, 30, -30, 60, -60]) for (const sd of [side, -side]) {
-                const u = rotv([nl[0] * sg * sd, nl[1] * sg * sd], tilt), kn = add2(tip, u, dist * Math.max(0.6, kG)), dir = kn[0] >= tip[0] ? 1 : -1, L0 = [kn[0] + dir * sh, kn[1]], tx = L0[0] + dir * (TIDY ? w * 0.56 + 0.6 : w / 2 + 0.4);
+            for (const f of odnV ? [0, -0.2, 0.2, -0.33, 0.33, -0.44, 0.44] : [0, -0.2, 0.2, -0.33, 0.33]) { const tip = add2(add2(m, t, f * L), nl, x.r * sg);
+              for (const dist of odnV ? [6, 9, 12.5, 16, 21, 27, 34] : [6, 9, 12.5, 16]) for (const tilt of [0, 30, -30, 60, -60]) for (const sd of [side, -side]) {
+                const u = rotv([nl[0] * sg * sd, nl[1] * sg * sd], tilt), kn = add2(tip, u, dist * Math.max(0.6, kG)), dir = kn[0] >= tip[0] ? 1 : -1, L0 = [kn[0] + dir * sh, kn[1]], tx = L0[0] + dir * (TIDY ? w * 0.56 + 0.6 : odnV ? w * 0.54 + 0.15 * h + 0.4 : w / 2 + 0.4);
                 const bx = TIDY ? realBox(textBox(tx, L0[1], h, x.t, 0, 1, 2), x.t, h) : textBox(tx, L0[1], h, x.t, 0, 1, 2), s1 = segB(tip, kn, 0.35), s2 = segB(kn, L0, 0.35);
-                const cost = spots.hitsW(bx, W_LBL) * 10 + spots.hitsW(s1, W_LEAD) + spots.hitsW(s2, W_LEAD) + (cellHolds(bx, tip[0], tip[1]) ? 0 : 20) + (sd === side ? 0 : 0.3) + (h < CTH - 1e-9 ? 0.2 : 0);
+                const cost = spots.hitsW(odnV ? clrOf(bx, h) : bx, W_LBL) * 10 + spots.hitsW(s1, W_LEAD) + spots.hitsW(s2, W_LEAD) + (cellHolds(bx, tip[0], tip[1]) ? 0 : 20) + (sd === side ? 0 : 0.3) + (h < CTH - 1e-9 ? 0.2 : 0);
                 if (!best || cost < best.cost) best = { cost, tip, kn, L0, q: [tx, L0[1]], h, bx, segs: [s1, s2] }; if (best.cost < 1) break; } }
             if (best && best.cost < 1) break; }
           if (best && best.cost >= 1) c = beside(sizesDn(CMN * 0.9, CLS)); // smaller still beside it, before covering anything
@@ -5166,14 +5172,14 @@
       cands.forEach((c) => { if (c.x.n != null || ALG.has(c.x.t)) return; const x = fd(`${c.x.t}@${c.a}`), y = fd(`${c.x.t}@${c.b}`); if (x !== y) pa.set(x, y); });
       const gkOf = (c) => `${c.x.n != null ? `R${c.x.n}` : ALG.has(c.x.t) ? c.x.t : `${c.x.t}#${fd(`${c.x.t}@${c.a}`)}`}|${c.cell}`; // (its cable on its sheet)
       for (const c of cands) if (c.pin) { cabPinPut(c); const gk = gkOf(c), G = got.get(gk) || []; G.push({ al: c.al, m: c.m }); got.set(gk, G); } // ((beta 7.10, Drawing labels) the labels placed by hand first, each where it was put: its cable's label on its sheet there)
-      for (const c of cands) {
-        if (c.pin) continue; // ((beta 7.10, Drawing labels) placed by hand, above)
+      for (const own of odnV ? [1, 2, 0] : [0]) for (const c of cands) {
+        if (c.done) continue; if (c.pin) continue; // ((beta 7.10, Drawing labels) placed by hand, above)
         const gk = gkOf(c), G = got.get(gk) || [], kS = `cab:${c.key}`, LS = LKI ? LKI[kS] : null; // ((beta 7.21, fast edits) a label kept: where it was, whatever else is on its sheet; one left off: left off)
-        if (LS && LS.k === 'skip') { LKO[kS] = LS; continue; }
+        if (LS && LS.k === 'skip') { LKO[kS] = LS; c.done = true; continue; } if (LS && odnV && (LS.ow || 0) !== own && own) continue; // (a kept name in its own turn: the drawing written in the same order)
         if (!(LS && ['beside', 'small', 'leader', 'none'].includes(LS.k))) {
-          if (G.length >= PER) { lkPut(kS, { k: 'skip' }); continue; } // (v2.42.26: as chosen, 3 by default)
-          if (G.some((f0) => (f0.al != null && c.al != null ? Math.abs(c.al - f0.al) : dist2(f0.m, c.m)) < 500)) { lkPut(kS, { k: 'skip' }); continue; } } // (each 500 m or more along the cable from the others)
-        c.st.last = null; cableLabels(c.lines, c.P, c.Q, (x) => x === c.x, c.st);
+          if (G.length >= PER) { lkPut(kS, { k: 'skip' }); c.done = true; continue; } // (v2.42.26: as chosen, 3 by default)
+          if (G.some((f0) => (f0.al != null && c.al != null ? Math.abs(c.al - f0.al) : dist2(f0.m, c.m)) < 500)) { lkPut(kS, { k: 'skip' }); c.done = true; continue; } } // (each 500 m or more along the cable from the others)
+        c.st.last = null; c.st.sd = LS && odnV ? LS.sd || 0 : 0; c.st.ow = own; cableLabels(c.lines, c.P, c.Q, (x) => x === c.x, c.st, LS ? 0 : own); if (c.st.last || !own || LS) c.done = true;
         if (c.st.last) { G.push({ al: c.al, m: c.m }); got.set(gk, G); }
       }
     }
@@ -5883,10 +5889,15 @@
     const sheetWins = geoCells.map((c) => [gox + c.i * cell, goy + c.j * cell, gox + (c.i + 1) * cell, goy + (c.j + 1) * cell, ...(NU > 1 ? [NU] : [])]); // (beta 4.8: Tidy: with the grid's NU, for the sizes)
     const boxIn = (b, W, m) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].every(([u, v]) => { const x = b.cx + b.ux * b.hw * u + b.vx * b.hh * v, y = b.cy + b.uy * b.hw * u + b.vy * b.hh * v; return x >= W[0] + m && x <= W[2] - m && y >= W[1] + m && y <= W[3] - m; });
     let nCableNames = 0;
-    for (const ch of chains) {
-      const txt = label.get(ch.cable); if (!txt || !ch.pieces || !ch.pieces.length) continue; let nameN = 0;
-      const own = (W) => job.cabLabels && cabAt.some(([k, q]) => k === (ch.cable || '') && q[0] >= W[0] && q[0] <= W[2] && q[1] >= W[1] && q[1] <= W[3]); // v2.42.23: the cable's own labels on that sheet: no second tag
-      const th = TIDY ? TS.span(wMed) : Math.max(1.4, 2.0 * kG), off = th * 0.75 + 0.6; // (beta 4.8: Tidy: as the span lengths)
+    /* (beta 7.74, ODN) each of the plan's own cables by its own name (never "PROPOSED 12C FIGURE 8 FOC" beside SUB-FEEDER 2): on the sheets it runs 40 m or more on where it has no label yet,
+       as large as its labels, beside its own line; where every place would cover something, not on that sheet (it has its name on the others) */
+    const odnCh = odnV && job.cabLabels ? FIB.filter((f) => !f.ex && f.lbl).map((f) => ({ cable: f.cab, ids: f.path.map(String), txt: f.lbl, run: f.n, pieces: f.steps.filter((s) => !s.gap).map((s) => { const P = byId.get(String(s.a)), Q = byId.get(String(s.b)); if (!P || !Q || !P.A || !Q.A) return null;
+      const x = linesOf(null, laneInfo.get(K2(s.a, s.b))).find((y) => y.n === f.n && !y.ex); return x ? cabLineOf(x, P, Q, geoOf(P, Q)) : null; }).filter(Boolean) })) : [];
+    const onFib = (ch) => ch.ids.slice(1).every((id, i) => fibKeys.has(K2(ch.ids[i], id)));
+    for (const ch of odnCh.length ? [...chains.filter((c) => !onFib(c)), ...odnCh] : chains) {
+      const txt = ch.txt || label.get(ch.cable); if (!txt || !ch.pieces || !ch.pieces.length) continue; let nameN = 0;
+      const own = (W) => job.cabLabels && ch.txt ? MV.some((m) => m.kind === 'cable' && m.name === `RUN ${ch.run}` && m.box.cx >= W[0] && m.box.cx <= W[2] && m.box.cy >= W[1] && m.box.cy <= W[3]) : job.cabLabels && cabAt.some(([k, q]) => k === (ch.cable || '') && q[0] >= W[0] && q[0] <= W[2] && q[1] >= W[1] && q[1] <= W[3]); // v2.42.23: the cable's own labels on that sheet: no second tag
+      const th = ch.txt ? CL_TH : TIDY ? TS.span(wMed) : Math.max(1.4, 2.0 * kG), off = th * 0.75 + 0.6; // (beta 4.8: Tidy: as the span lengths)
       const place = (W, relaxed) => { const thW = th / ((W && W[4]) || 1); // (beta 4.8: Tidy: on a finer grid, as much smaller) v2.42.10 relaxed: a sheet with no free room still gets the name, where it covers least, smaller first
         const segs = [], cands = []; let total = 0;
         for (const line of ch.pieces) for (const piece of W ? clipLine(line, [W[0] + 4, W[1] + 4, W[2] - 4, W[3] - 4]) : [line]) for (let k = 1; k < piece.length; k++) { const L = dist2(piece[k - 1], piece[k]); total += L; if (L > 1) segs.push({ L, a: piece[k - 1], b: piece[k] }); }
@@ -5906,18 +5917,18 @@
         // on a sheet: only where it covers nothing; the one fallback: where it covers least, never over a street name if it can help it
         const wf = (t) => (t === 'street' ? 6 : t === 'road' ? 0.2 : 1), nOf = (x) => (x && x.n) || 0;
         const full = cands.filter((x) => x.h >= thW - 1e-9), small = cands.filter((x) => x.h < thW - 1e-9);
-        let c = W && !relaxed ? pick(spots, cands) : full.length ? pickW(spots, full, wf) : pickW(spots, small, wf); if (W && !relaxed && c.n > 0) return false;
+        let c = W && !relaxed ? pick(spots, cands) : full.length ? pickW(spots, full, wf) : pickW(spots, small, wf); if ((ch.txt || (W && !relaxed)) && c && c.n > 0) return false; if (ch.txt && !c) return false;
         if ((!W || relaxed) && nOf(c) >= 1 && small.length && full.length) { const s2 = pickW(spots, small, wf); if (s2 && nOf(s2) < nOf(c)) c = s2; } // smaller only when the full size would cover a label
         putName(c, thW); lkPut(kN, { r: 'ok', q: c.q, rd: c.rd, h: c.h || thW }); return true;
       };
       /* (beta 7.21, fast edits) on each sheet (and the run's one fallback, x) what was done kept: its name where it was (q, rd, h), none, or its cable's own
          label there (own): as then, whatever moved since */
-      const putName = (c, thW) => { nameN++; owning(`cabname:${ch.ids[0]}|${ch.ids[ch.ids.length - 1]}#${nameN}`, 'cablename', null, { at: c.q, name: txt }, () => o.text(lay('MISC'), c.q[0], c.q[1], c.h || thW, txt, { rot: c.rd, ha: 1, va: 2, style: 'arial', color: (CABLE_STYLE[ch.cable] || {}).color || null })); spots.add(c.boxes); nCableNames++; }; // ((beta 7.12, Drawing edit) an element: cabname:<its run's first point>|<last point>#<n>, n from 1 in the order written)
+      const putName = (c, thW) => { nameN++; owning(`cabname:${ch.txt ? `R${ch.run}|` : ''}${ch.ids[0]}|${ch.ids[ch.ids.length - 1]}#${nameN}`, 'cablename', null, { at: c.q, name: txt }, () => o.text(lay('MISC'), c.q[0], c.q[1], c.h || thW, txt, { rot: c.rd, ha: 1, va: 2, style: 'arial', color: (CABLE_STYLE[ch.cable] || {}).color || null })); spots.add(c.boxes); nCableNames++; }; // ((beta 7.12, Drawing edit) an element: cabname:<its run's first point>|<last point>#<n>, n from 1 in the order written)
       let kN = '';
       const kept = (k) => { kN = k; const L = LKI ? LKI[k] : null; if (!L || !['own', 'no', 'ok'].includes(L.r)) return null; lkPut(k, L); if (L.r !== 'ok') return L.r === 'own'; putName({ q: L.q, rd: L.rd, h: L.h, boxes: [textBox(L.q[0], L.q[1], L.h, txt, L.rd, 1, 2)] }, L.h); return true; };
-      const kBase = `cn:${ch.ids[0]}|${ch.ids[ch.ids.length - 1]}`;
+      const kBase = `cn:${ch.txt ? `R${ch.run}|` : ''}${ch.ids[0]}|${ch.ids[ch.ids.length - 1]}`;
       let n = 0; for (const [wi, W] of sheetWins.entries()) { const K = kept(`${kBase}:${geoNo[wi]}`); /* ((stage 29) its number among every cell) */ if (K != null) { if (K) n++; continue; } if (own(W)) { lkPut(kN, { r: 'own' }); n++; } else if (place(W) || place(W, true)) n++; else lkPut(kN, { r: 'no' }); } // v2.42.10: on every GEO sheet the run crosses (v2.42.23: where it has no label of its own)
-      if (!n && !(job.cabLabels && cabDone.has(ch.cable || ''))) { const K = kept(`${kBase}:x`); if (K == null && !place(null)) lkPut(kN, { r: 'no' }); }
+      if (!n && !(ch.txt ? MV.some((m) => m.kind === 'cable' && m.name === `RUN ${ch.run}`) : job.cabLabels && cabDone.has(ch.cable || ''))) { const K = kept(`${kBase}:x`); if (K == null && !place(null)) lkPut(kN, { r: 'no' }); }
     }
     let nPois = 0, nIcons = 0; const placed = [], poiSkip = { outside: 0, dup: 0, noRoom: 0 }; // v2.39.1: why a place was not written
     // v2.35.6: the landmark's icon (OpenStreetMap Carto / Maki, CC0) as a block of solid fills, on its own layer
