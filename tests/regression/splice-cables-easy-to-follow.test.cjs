@@ -10,6 +10,7 @@
    - Both legends: inside the frame, in columns that line up, no words over one another, and only what is on the drawing.
    - Kept with the work (@pin, @fold): the same drawing to the hundredth of a millimetre; a box moved by hand moves alone, its cables going round the others.
    Updated on purpose in Beta 7.74 / 2.45.75: rules 1 and 4 are held for the rows of 7.74 too (set.rows 3, splice-compact-rows-on-one-sheet), beside those of 7.71.
+   Updated on purpose in Beta 7.76 / 2.45.77: check 6 holds its recordings without the correction of an LCP's further outputs, and a check of its own says what that correction adds.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up.
    Run: node --test tests/regression/splice-cables-easy-to-follow.test.cjs */
 'use strict';
@@ -89,9 +90,23 @@ test('5. what the legends and the CONNECTIONS table say: only what is drawn; fib
 /* (the owner: "Nothing you already have moves by itself") what beta 7.70 drew of the four projects answered, kept as it kept them (rows none or true, nothing said of the single line): every item but the
    legend and the title block, to the hundredth of a millimetre. Taken from beta 7.70 itself; a change here means that drawings already made would change without Arrange */
 const WAS = { 'the trunk, 4 fibers': ['f434138ac337', '1f40700f4bc6'], 'a 60 pole loop': ['aff1d2996560', 'e6eb5fffeed9'], '100 poles with a branch': ['99b1f439bb56', '134b81820ae5'], 'the same with 12 each, its rows nearly as tall as a sheet': ['2ff7dfd68508', '1644aa4f1e25'] };
+/* (beta 7.76, changed on purpose) an LCP 1:4 that feeds two NAPs or more has an output for each of them now (splice-lcp-gives-each-nap-its-output); beta 7.70 left the further ones blank. So the recordings
+   are held without that one correction (set.outs1, as the guard of CORE and ACCESS does), and what the correction adds to a kept drawing is checked by itself: the outputs' lines and words, nothing moved. */
+const kept70 = (name, set) => { const [, d, A0] = CASES.find((c) => c[0] === name), P = AK.fromApp(d), A = Object.assign(AK.freshAnswers(P), A0), r = PIPE.recompute(P, { v: 2, A, E: { sld: {}, det: {} }, set: Object.assign({ tube: 'lowest' }, set) }, { stage: 'plan' }); return SP.build(r.model, ['sld', 'detailed']).sheets.map((sh) => sh.prims.filter((p) => !/^(legend|title)$/.test(p.part || '')).map((p) => Object.assign({}, p, { g: 0 }))); };
+const cent = (x) => JSON.stringify(x, (k, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 + 0 : v));
 test('6. kept by beta 7.70: drawn as it was, to the hundredth of a millimetre, until Arrange', () => {
   const md5 = (x) => require('node:crypto').createHash('md5').update(x).digest('hex').slice(0, 12), got = {};
-  Object.keys(WAS).forEach((name) => { const [, d, A0] = CASES.find((c) => c[0] === name); got[name] = [undefined, true].map((rows) => { const P = AK.fromApp(d), A = Object.assign(AK.freshAnswers(P), A0), r = PIPE.recompute(P, { v: 2, A, E: { sld: {}, det: {} }, set: Object.assign({ tube: 'lowest' }, rows ? { rows } : {}) }, { stage: 'plan' });
-    return md5(JSON.stringify(SP.build(r.model, ['sld', 'detailed']).sheets.map((sh) => sh.prims.filter((p) => !/^(legend|title)$/.test(p.part || '')).map((p) => Object.assign({}, p, { g: 0 }))), (k, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 + 0 : v))); }); });
+  Object.keys(WAS).forEach((name) => { got[name] = [{}, { rows: true }].map((o) => md5(cent(kept70(name, Object.assign({ outs1: true }, o))))); });
   assert.deepEqual(got, WAS);
+});
+test('6. what the LCP\'s further outputs add to a drawing kept by beta 7.70: their lines and words; nothing moves, nothing goes', () => {
+  const bare = (p) => { const { pt, part, lnk, ...q } = p; return cent(q); }, say = {};
+  Object.keys(WAS).forEach((name) => [{}, { rows: true }].forEach((o) => {
+    const A = kept70(name, Object.assign({ outs1: true }, o)), B = kept70(name, o); assert.equal(A.length, B.length, `${name}: as many sheets`);
+    A.forEach((was, k) => { const left = new Map(), lost = []; B[k].forEach((p) => { const t = bare(p); left.set(t, (left.get(t) || 0) + 1); }); was.forEach((p) => { const t = bare(p), n = left.get(t) || 0; if (n > 1) left.set(t, n - 1); else if (n) left.delete(t); else lost.push(JSON.parse(t)); });
+      const more = [...left.keys()].map((t) => JSON.parse(t)), named = more.filter((p) => p.k === 'tx'); assert.equal(lost.length, named.length, `${name}, sheet ${k + 1}: ${cent(lost.slice(0, 2))}`);
+      lost.forEach((p) => { const q = named.find((x) => cent(x.p) === cent(p.p)); assert.ok(q && /^ S\d+ OUT \d+$/.test(q.s.slice(p.s.length)) && q.s.startsWith(p.s), `${name}: ${p.s}`); assert.equal(cent({ ...q, s: '' }), cent({ ...p, s: '' }), 'the same place and size'); (say[name] = say[name] || new Set()).add(q.s); });
+      more.filter((p) => p.k !== 'tx').forEach((p) => assert.equal(p.lay, 'SPLITTER', cent(p))); });
+  }));
+  assert.deepEqual(Object.keys(say), ['100 poles with a branch']); assert.deepEqual([...say['100 poles with a branch']].sort(), ['NAP-9004 S1 OUT 2', 'NAP-9004 S1 OUT 3', 'NAP-9010 S1 OUT 2']);
 });
