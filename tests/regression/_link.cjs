@@ -64,4 +64,6 @@ async function boqFile(page) {
   const L = await page.evaluate(() => window.__xl); assert.ok(L, 'the BOQ file'); const T = L.find((h) => h.name === 'BOQ').rows, h = T.findIndex((r) => r[0] === 'Item'), rest = T.slice(h + 1), n = rest.findIndex((r) => !r.length); await page.evaluate(() => { document.getElementById('resultBox').hidden = true; }); await R.closeAll(page);
   return { head: T[h], rows: n < 0 ? rest : rest.slice(0, n), notes: n < 0 ? [] : rest.slice(n).map((r) => r[0]).filter(Boolean), asks };
 }
-module.exports = { boqFile, idOf, edit, takeBoxes, DEMO, KEY, sorted, onRecords, networkPage, onPlan, inKmz, onSplicing, exported, lossForm, naps, boq };
+/** The export screen's checks before an export, as shown: [{ t: the words, b: its button }]. */
+async function exportChecks(page) { await R.closeAll(page); await page.evaluate(() => document.getElementById('exportBtn').click()); await page.waitForTimeout(600); const L = await page.evaluate(() => (document.getElementById('xChecks').hidden ? [] : [...document.querySelectorAll('#xChecks .xchk')].map((e) => ({ t: e.querySelector('span').textContent, b: (e.querySelector('button') || {}).textContent || '', ok: e.classList.contains('ok') })))); await R.closeAll(page); return L; }
+module.exports = { exportChecks, boqFile, idOf, edit, takeBoxes, DEMO, KEY, sorted, onRecords, networkPage, onPlan, inKmz, onSplicing, exported, lossForm, naps, boq };

@@ -13,8 +13,8 @@
   const LAY = ex => ex ? { foc: 'FOC_EXIST', site: 'SITE_EXIST', clo: 'CLOSURE_EXIST', fib: 'FIBER_SPARE' } : { foc: 'FOC_NEW', site: 'SITE_NEW', clo: 'CLOSURE_NEW', fib: 'FIBER_NEW' };
   const ugn = g => `UG ${up(g.cable) || 'CABLE'}`; /* (the CEF plan's UG cable, from the ODF to the riser pole's closure) */
   const capn = c => `${up(c.name)}_${c.cores}${c.role === 'feeder' ? 'C' : 'F'}`, rng = (a, b) => a === b ? `F${a}` : `F${a}-${b}`, mtr = m => m == null ? '' : `${Math.round(m).toLocaleString('en-US')}m`;
-  /** L901-L905; a skipped number: L901-L902, L904. */
-  const ids = L => { const R = []; L.filter(l => l.id).map(l => +String(l.id).slice(1)).sort((a, b) => a - b).forEach(n => { const z = R[R.length - 1]; if (z && n === z[1] + 1) z[1] = n; else R.push([n, n]); }); return R.map(z => z[0] === z[1] ? `L${z[0]}` : `L${z[0]}-L${z[1]}`).join(', '); };
+  /** L901-L905; a skipped number: L901-L902, L904; (beta 7.76) an LCP whose ID a person typed by that name, where its number stands. */
+  const ids = L => { const R = []; L.filter(l => l.id).slice().sort((a, b) => (a.no || 1e9) - (b.no || 1e9)).forEach(l => { const z = R[R.length - 1], n = l.id === `L${l.no}` ? l.no : 0; if (!n) R.push([0, 0, up(l.id)]); else if (z && z[1] && n === z[1] + 1) z[1] = n; else R.push([n, n]); }); return R.map(z => z[2] || (z[0] === z[1] ? `L${z[0]}` : `L${z[0]}-L${z[1]}`)).join(', '); };
   const pairsTxt = P => { const R = []; P.forEach(q => { const z = R[R.length - 1]; if (z && q[0] === z[1] + 1 && q[1] === z[3] + 1) { z[1] = q[0]; z[3] = q[1]; } else R.push([q[0], q[0], q[1], q[1]]); }); return R.map(z => `${rng(z[0], z[1])} ONTO ${rng(z[2], z[3])}`); };
   /* (beta 7.73) whose a part of the drawing is, for the page's tap and right-click: 'nap:<key>', 'lcp:<key>', 'clo:<the cable that starts in it>', 'pt:<record>', 'cab:<cable>'. Nothing of it prints */
   const of = (G, r, f) => { const r0 = G.ref; G.ref = r || r0; f(); G.ref = r0; };

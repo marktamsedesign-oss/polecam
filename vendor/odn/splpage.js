@@ -409,7 +409,7 @@
     else if (a === 'done') { var dk = g('key'), sp = X.works(B).reduce(function (r, w) { return r || w.stops.filter(function (s) { return s.key === dk; })[0]; }, null), D = Object.assign({}, ST.A.done || {}); if (!sp) return; if (doneOf(sp) === 'done') delete D[dk]; else D[dk] = [new Date().toISOString().slice(0, 10), sp.sig]; var DA = Object.assign({}, ST.A, { done: D }); if (!Object.keys(D).length) delete DA.done; change(sp.name + (D[dk] ? ' done' : ' not done'), { A: DA }); }
     else if (a === 'fb') BOX.pick(g('side'), +g('f')); else if (a === 'tube') BOX.tube(+g('t')); else if (a === 'cidfix') setCid(g('fid'), g('v'));
     else if (a === 'rstep') { var c = {}; c[g('rk')] = B.U[g('rk')] + (+g('d')); rulePut(c); } else if (a === 'rfib') { var v = B.U[g('rk')].slice(), i = +g('i'); v[i] += +g('d'); var o = {}; o[g('rk')] = v; rulePut(o); }
-    else if (a === 'rdef') { var q0 = {}; q0[RK()] = null; change('The company’s rules', { O: q0 }); } else if (a === 'afresh') { change('Given again by the rules', { A: X.afresh(ST.A), O: { lcp: null, lock: null } }); }
+    else if (a === 'rdef') { var q0 = {}; q0[RK()] = null; change('The company’s rules', { O: q0 }); } else if (a === 'afresh') { change('Given again by the rules', { A: X.afresh(ST.A), O: { lcp: null, lock: (ST.O.lock || {}).built ? ST.O.lock : null } }); /* (beta 7.76: an As-Built keeps the numbers planned) */ }
   }
   function onClick(e) {
     var t = e.target.closest ? e.target.closest('button,.ovl,#elFace [data-act],.oeh') : null; if (!t) return; if (t.id === 'ovl') { if (e.target === t && Date.now() - ovlAt > 350) closeBox(); return; }
