@@ -19405,13 +19405,13 @@
     $('plGrpNet').hidden = !net; $('plGrpNetT').textContent = ODN.NET_LABEL[net] || ''; $('plGrpNetS').textContent = odn ? 'this project only' : net ? `nothing only for ${ODN.NET_LABEL[net]} projects yet: they use Common` : '';
     $('stOdn').hidden = !odn; PL_NOT_ODN.forEach((id) => { $(id).hidden = odn; }); if (!odn) return;
     odnChips($('psOdnVer'), ODN_VER, s.ver, (v) => odnPut({ ver: v })); odnChips($('psOdnNap'), odnNaps(s.ver), s.nap, (v) => odnPut({ nap: v }));
-    { const D = ODN.drawOf(pmeta(S.project)); [['nap', 'N'], ['cluster', 'C']].forEach(([k, x]) => { $(`psAr${x}On`).checked = D[k].on; $(`psAr${x}Col`).value = D[k].color; $(`psAr${x}Line`).value = D[k].line; }); }
+    { const D = ODN.drawOf(pmeta(S.project)); [['nap', 'N'], ['cluster', 'C']].forEach(([k, x]) => { $(`psAr${x}On`).checked = D[k].on; $(`psAr${x}Col`).value = D[k].color; $(`psAr${x}Line`).value = D[k].line; $(`psAr${x}W`).value = String(D[k].w); }); }
     $('psOdnLoop').checked = s.loops; $('psOdnLoopSum').textContent = 'Beside NAPs, closures, handholes, ODFs. Counted in the tables either way.';
     $('psOdnClo').checked = s.aclo; $('psOdnCloSum').textContent = s.aclo ? 'On: asks to add hybrid closures and dummy NAP boxes along the new cables, as CORE and ACCESS do.' : 'Off: the app does not ask to add closures on this project.';
     $('psOdnBlkRow').hidden = s.ver !== 2; $('psOdnBlkSum').textContent = s.block ? `The template's block \u201c${s.block}\u201d. Not in the template in use: drawn by the app.` : 'Drawn by the app: a small D-shaped box within the road; the NAP\'s ID and its splitter beside it.';
     const ss = $('stOdn').querySelector('.secsum'); if (ss) ss.textContent = `Version ${s.ver} · NAP ${odnNapSay(s.nap)} · loops ${s.loops ? 'drawn' : 'counted, not drawn'}`;
   }
-  [['nap', 'N'], ['cluster', 'C']].forEach(([k, x]) => { const put = (o) => { const w = (pmeta(S.project).odn || {}).draw || {}; odnPut({ draw: { ...w, [k]: { ...(w[k] || {}), ...o } } }); arDraw(); }; $(`psAr${x}On`).addEventListener('change', (e) => put({ on: e.target.checked })); $(`psAr${x}Col`).addEventListener('change', (e) => put({ color: e.target.value })); $(`psAr${x}Line`).addEventListener('change', (e) => put({ line: e.target.value })); }); // (D16)
+  [['nap', 'N'], ['cluster', 'C']].forEach(([k, x]) => { const put = (o) => { const w = (pmeta(S.project).odn || {}).draw || {}; odnPut({ draw: { ...w, [k]: { ...(w[k] || {}), ...o } } }); arDraw(); }; $(`psAr${x}On`).addEventListener('change', (e) => put({ on: e.target.checked })); $(`psAr${x}Col`).addEventListener('change', (e) => put({ color: e.target.value })); $(`psAr${x}Line`).addEventListener('change', (e) => put({ line: e.target.value, w: ODN.drawOf(pmeta(S.project))[k].w })); $(`psAr${x}W`).addEventListener('change', (e) => put({ w: +e.target.value, line: ODN.drawOf(pmeta(S.project))[k].line })); }); // ((beta 7.75) the line's style, its width) // (D16)
   $('psOdnLoop').addEventListener('change', () => odnPut({ loops: $('psOdnLoop').checked })); $('psOdnClo').addEventListener('change', () => odnPut({ aclo: $('psOdnClo').checked }));
   function renderPlanSet() {
     if (!$('psCA')) return; plNetRender();
@@ -21768,7 +21768,7 @@
   function odnKmzNet(rows) {
     if (!isOdn() || !odkLib()) return null; const v1 = odnSet().ver === 1, T = odnTree(), on = new Set(rows.map((r) => String(r.id))), cables = {}, F = S.exp.kmzRoute ? kmzFibers() : [];
     fibers().forEach((f) => { const q = F.find((x) => x.n === f.n && !x.ex); if (q) cables[String(fidOf(f))] = { n: q.n, name: fibIdLbl((cabLabelOf({ lanes: [f] }, 'a')[0] || {}).t || '', f) || q.cid || '', /* (as the plan writes it: PROPOSED 72C AE FEEDER 1) */ len: q.len, color: q.color, pts: q.pts }; });
-    const net = odkLib().folders({ records: rows.map((r) => ({ id: String(r.id), lat: r.lat, lon: r.lon, poleId: r.poleId, ...(v1 && hasClo(r) ? { clo: String((elemOf(r) === 'Closure' ? r.poleId : r.closureId) || 'CLOSURE') } : {}) })) }, T, { cables, ...(v1 ? { ver: 1 } : {}), areas: arList().map((a) => ({ k: a.k, ...(v1 ? { nap: a.nap } : {}), name: a.name, label: a.k === 'nap' ? arName(a) : a.name, pts: a.pts })) }); return on.size && net.kml ? net : null;
+    const net = odkLib().folders({ records: rows.map((r) => ({ id: String(r.id), lat: r.lat, lon: r.lon, poleId: r.poleId, ...(v1 && hasClo(r) ? { clo: String((elemOf(r) === 'Closure' ? r.poleId : r.closureId) || 'CLOSURE') } : {}) })) }, T, { cables, draw: ODN.drawOf(pmeta(S.project)), ...(v1 ? { ver: 1 } : {}), areas: arList().map((a) => ({ k: a.k, ...(v1 ? { nap: a.nap } : {}), name: a.name, label: a.k === 'nap' ? arName(a) : a.name, pts: a.pts })) }); return on.size && net.kml ? net : null;
   }
   /** v2.42.20: the fibers for the KMZ: each one line from its start to its end. */
   function kmzFibers() {
@@ -25518,12 +25518,16 @@
   /** Shown again wherever they are: the map, the Drawing, the page. */
   function arShow() { arDraw(); if (drw && !$('drawing').hidden) drwRecsShow(); if (!$('odnNet').hidden) odnRender(); }
   function arUndo() { let j = arStk.length - 1; while (j >= 0 && arStk[j].project !== S.project) j--; if (j < 0) return; const u = arStk.splice(j, 1)[0]; arPut(u.list, 'undo', true); toast(`Undo: ${u.what}`, 3000); }
-  const AR_LINE = { thin: { weight: 1.5 }, thick: { weight: 3.5 }, dashed: { weight: 2, dashArray: '7 5' } };
+  /** (beta 7.75) an area's line on the screen: as wide as its mm as printed, its dashes with it. */
+  const arLine = (d) => { const w = +(1.5 + 4 * d.w - (d.w > 0.25 ? 0 : 0.5)).toFixed(1), k = Math.max(1, w / 2.5); return { weight: w, dash: d.line === 'dashed' ? [7 * k, 5 * k] : d.line === 'dashdot' ? [14 * k, 3.5 * k, 1.8 * k, 3.5 * k, 1.8 * k, 3.5 * k] : [] }; };
+  /** (beta 7.75) the areas shown and how each line is drawn (a side two of them share, once). */
+  const arShown = (proj, D, skip) => { const list = arList(proj).filter((a) => D[a.k] && D[a.k].on && a.pts && a.pts.length > 2 && !(skip && a.id === skip)); return { list, by: ODN.areaLinesLL(list, D) }; };
   /** On the map: under the pins and the cables, never catching a tap; a cluster's name from zoom 17 (as the reference's names). */
   function arDraw() {
     if (!arLayer) { map.createPane('areaPane'); map.getPane('areaPane').style.zIndex = 360; map.getPane('areaPane').style.pointerEvents = 'none'; arLayer = L.layerGroup().addTo(map); arNames = L.layerGroup().addTo(map); }
     arLayer.clearLayers(); arNames.clearLayers(); if (!S.project || isAcc() || !isOdn()) return; const D = ODN.drawOf(pmeta(S.project));
-    arList().forEach((a) => { const d = D[a.k]; if (!d || !d.on || !a.pts || a.pts.length < 3 || (arPick && arPick.id === a.id)) return; L.polygon(a.pts, { pane: 'areaPane', interactive: false, color: d.color, ...AR_LINE[d.line], fillColor: d.color, fillOpacity: a.k === 'nap' ? 0.1 : 0.04 }).addTo(arLayer); });
+    const LS = arShown(S.project, D, arPick && arPick.id); LS.list.forEach((a, i) => { const d = D[a.k], bx = LS.by[i], l = arLine(d), o = { pane: 'areaPane', interactive: false, color: d.color, weight: l.weight, dashArray: l.dash.length ? l.dash.join(' ') : null, lineCap: l.dash.length ? 'butt' : 'round' };
+      L.polygon(a.pts, { ...o, stroke: !bx, fillColor: d.color, fillOpacity: a.k === 'nap' ? 0.1 : 0.04 }).addTo(arLayer); if (bx) { L.polyline(bx.lines, o).addTo(arLayer); if (bx.boxes.length) L.polygon(bx.boxes.map((q) => [q]), { ...o, weight: Math.min(o.weight, 2), fill: false }).addTo(arLayer); } });
     arNamesNow();
   }
   function arNamesNow() { if (!arNames) return; arNames.clearLayers(); if (!S.project || isAcc() || !isOdn() || map.getZoom() < 17) return; const D = ODN.drawOf(pmeta(S.project)).cluster, b = map.getBounds().pad(0.1); if (!D.on) return;
@@ -25531,7 +25535,7 @@
   map.on('moveend zoomend', arNamesNow);
   /** The plan's areas (planJob): in its zone (U), those Plan style shows; none: null. */
   function arPlan(proj, U) {
-    if (!isOdn(proj)) return null; const D = ODN.drawOf(pmeta(proj)), out = arList(proj).filter((a) => D[a.k] && D[a.k].on && a.pts && a.pts.length > 2).map((a) => ({ id: a.id, k: a.k, name: a.k === 'cluster' ? a.name || '' : '', pts: a.pts.map(([lat, lon]) => U({ lat, lon })), color: D[a.k].color, line: D[a.k].line })); return out.length ? out : null;
+    if (!isOdn(proj)) return null; const D = ODN.drawOf(pmeta(proj)), out = arList(proj).filter((a) => D[a.k] && D[a.k].on && a.pts && a.pts.length > 2).map((a) => ({ id: a.id, k: a.k, name: a.k === 'cluster' ? a.name || '' : '', pts: a.pts.map(([lat, lon]) => U({ lat, lon })), color: D[a.k].color, line: D[a.k].line, w: D[a.k].w })); ODN.areaLines(out, D).forEach((bx, i) => { if (bx) out[i].bx = bx; }); return out.length ? out : null;
   }
   /* The corners tapped. The surface: the map or the Drawing (Route's own places for each: ll, pt). */
   const arSf = () => (arPick && arPick.surf === 'drawing' ? RT_DRW : RT_MAP), arTol = (px) => (window.matchMedia('(pointer:coarse)').matches ? px * 1.5 : px);
@@ -25587,9 +25591,9 @@
   }
   function arPaintDrw(g, d) {
     if (!drw || !drw.view || !isOdn(drw.project)) return; const P = arPick && arPick.surf === 'drawing' ? arPick : null, D = ODN.drawOf(pmeta(drw.project)); if (!P && drwPlanOn()) return; // (the plan shown: it has them)
-    const px = (p) => { const q = RT_DRW.pt(L.latLng(p[0], p[1])); return [q.x * d, q.y * d]; }, ring = (R, x, w) => { if (!R.length) return; g.beginPath(); R.forEach((p, i) => { const q = px(p); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); if (R.length > 2) g.closePath(); g.strokeStyle = x.color; g.lineWidth = w * d; g.setLineDash(x.line === 'dashed' ? [7 * d, 5 * d] : []); g.stroke(); };
-    g.save(); arList(drw.project).forEach((a) => { if (D[a.k] && D[a.k].on && a.pts && !(P && P.id === a.id)) ring(a.pts, D[a.k], AR_LINE[D[a.k].line].weight); });
-    if (P) { ring(P.pts, { color: D[P.k].color, line: 'thin' }, 3); g.setLineDash([]); if (P.bad && P.bad.at) { const q = px(P.bad.at); g.beginPath(); g.arc(q[0], q[1], 16 * d, 0, 2 * Math.PI); g.fillStyle = 'rgba(224,49,49,.35)'; g.fill(); g.strokeStyle = '#e03131'; g.lineWidth = 3 * d; g.stroke(); }
+    const px = (p) => { const q = RT_DRW.pt(L.latLng(p[0], p[1])); return [q.x * d, q.y * d]; }, ring = (R, x, w, open) => { if (!R.length) return; g.beginPath(); R.forEach((p, i) => { const q = px(p); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); if (R.length > 2 && !open) g.closePath(); g.strokeStyle = x.color; g.lineWidth = w * d; g.setLineDash(x.w ? arLine(x).dash.map((v) => v * d) : []); g.stroke(); };
+    g.save(); const LS = arShown(drw.project, D, P && P.id); LS.list.forEach((a, i) => { const x = D[a.k], w = arLine(x).weight, bx = LS.by[i]; if (!bx) ring(a.pts, x, w); else { bx.lines.forEach((l) => ring(l, x, w, true)); bx.boxes.forEach((l) => ring(l, x, Math.min(w, 2))); } });
+    if (P) { ring(P.pts, { color: D[P.k].color }, 3); g.setLineDash([]); if (P.bad && P.bad.at) { const q = px(P.bad.at); g.beginPath(); g.arc(q[0], q[1], 16 * d, 0, 2 * Math.PI); g.fillStyle = 'rgba(224,49,49,.35)'; g.fill(); g.strokeStyle = '#e03131'; g.lineWidth = 3 * d; g.stroke(); }
       P.pts.forEach((p) => { const q = px(p); g.beginPath(); g.arc(q[0], q[1], 7 * d, 0, 2 * Math.PI); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#1c3f94'; g.lineWidth = 3 * d; g.stroke(); }); } g.restore();
   }
   $('arBarDone').addEventListener('click', () => guard(arDone, 'Not saved')); $('arBarBack').addEventListener('click', arBack);

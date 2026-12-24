@@ -639,6 +639,14 @@
     d.index(); S.layers.set(name, r);
     return h;
   }
+  /** (beta 7.75) a line type of the app's own: a copy of one of the template's with this name, words and pattern (a dash, minus a gap). false: the template has none to copy. */
+  function addLtype(d, S, name, words, pat) {
+    if (S.ltypes.has(name)) return true;
+    const T = d.sec('TABLES').recs, tb = T.find((r) => typ(r) === 'TABLE' && get(r, 2) === 'LTYPE'), src = T.find((r) => typ(r) === 'LTYPE'); if (!tb || !src) return false;
+    const h = d.newHandle(), r = stripGroups(src).filter(([c]) => c < 1000 && ![3, 40, 49, 72, 73, 74].includes(c)).map(([c, v]) => [c, c === 5 ? h : c === 2 ? name : c === 70 ? I(0) : v]);
+    r.push([3, words], [72, I(65)], [73, I(pat.length)], [40, F(pat.reduce((t, v) => t + Math.abs(v), 0))]); pat.forEach((v) => r.push([49, F(v)], [74, I(0)]));
+    const last = T.reduce((k, x, i) => (typ(x) === 'LTYPE' ? i : k), -1); T.splice(last + 1, 0, r); setFirst(tb, 70, I(parseInt(get(tb, 70, '0'), 10) + 1)); d.index(); S.ltypes.add(name); return true;
+  }
   /** v2.41: a bold Arial text style (a copy of the template's arial style with the bold Arial font), for the IDs when the user wants
       them bold: a plain TEXT, the same in AutoCAD and in PDF converters. */
   function addBoldStyle(d, S, name) {
@@ -3261,7 +3269,9 @@
     const odnA = (Array.isArray(job.areas) ? job.areas : []).filter((a) => a && Array.isArray(a.pts)).map((a) => ({ kind: 'area', name: a.k === 'cluster' ? a.name : '', pts: a.pts, k: `odn-${a.id}`, odn: a })), refs0 = Array.isArray(job.refs) ? job.refs : [];
     const odnCol = (a) => (/^#[0-9a-f]{6}$/i.test(a.color || '') ? 0x1000000 + parseInt(a.color.slice(1), 16) : null); // (its own colour)
     const odnLay = (a) => { const nm = a.k === 'cluster' ? 'ODN CLUSTER' : 'ODN NAP BOUNDARY'; addLayer(d, S, nm, a.k === 'cluster' ? 6 : 3); return nm; }, odnLt = ['DASHED', 'HIDDEN', 'DASHED2'].find((n) => S.ltypes.has(n)) || null;
-    const odnLine = (a) => ({ ...(odnCol(a) != null ? { color: odnCol(a) } : {}), lwt: a.line === 'thick' ? 50 : 25, ...(a.line === 'dashed' && odnLt ? { lt: odnLt } : {}), gen: a.line === 'dashed' });
+    /* ((beta 7.75) a.w: its width in mm; dashdot: a dash and two dots, a line type of the app's own, its lengths in mm as printed, wider with its width; a.bx: the line in its parts and the boxes on it (vendor/odn/odn.js, areaLines); none: the ring whole) */
+    const odnDd = (a) => { const k = Math.max(1, (+a.w || 0.25) / 0.7), nm = `ODN DASH DOT DOT${k > 1 ? ` ${k.toFixed(1)}` : ''}`; return addLtype(d, S, nm, 'NAP boundary __ . . __ . . __', [9, -1.3, 0.8, -1.3, 0.8, -1.3].map((v) => +(v * k).toFixed(3))) ? nm : odnLt; };
+    const odnLine = (a) => { const lt = a.line === 'dashed' ? odnLt : a.line === 'dashdot' ? odnDd(a) : null; return { ...(odnCol(a) != null ? { color: odnCol(a) } : {}), lwt: +a.w > 0 ? Math.round(+a.w * 100) : a.line === 'thick' ? 50 : 25, ...(lt ? { lt } : {}), ...(a.line === 'dashdot' && lt !== odnLt ? { lts: +(1 / (parseFloat((d.headerVar('$LTSCALE') || [0, '1'])[1]) || 1)).toFixed(6) } : {}), gen: a.line === 'dashed' || a.line === 'dashdot' }; };
     const refDo = refs0.length || odnA.length ? { lay: null, names: [], pins: [], n: { pins: 0, lines: 0, areas: 0, outside: 0 } } : null; // (the names: placed after the landmarks, below)
     if (refDo) {
       const onSheet = (q) => used.has(key(ci(q[0]), cj(q[1]))), box = [rbox[0], rbox[1], rbox[2], rbox[3]], RL = () => refDo.lay || (refDo.lay = kitLay('PLAN REFERENCE'));
@@ -3297,7 +3307,7 @@
           const R0 = parts.map((l) => runs(x.kind === 'area' ? [...l, l[0]] : l)), at = R0.map((r) => r.best).filter(Boolean).sort((a, b) => b.len - a.len)[0];
           let inside0 = null; if (x.kind === 'area' && !at) for (const c of used.values()) { const m = [gox + (c.i + 0.5) * cell, goy + (c.j + 0.5) * cell]; if (inRing(m, P)) { inside0 = m; break; } } // (an area round the whole plan: its name on the first sheet it holds)
           if (!parts.length || (!R0.some((r) => r.any) && !inside0)) { refDo.n.outside++; continue; }
-          if (x.odn) { preOwn(rid, 'refarea', { label: nm, at: parts[0][0].slice() }, () => { const ly = odnLay(x.odn), ln = odnLine(x.odn); parts.forEach((l) => o.lwpoly(ly, l, { ...ln, closed: true })); if (x.odn.k === 'cluster') (refDo.edge = refDo.edge || []).push(...parts.map((l) => [...l, l[0]])); refDo.n.odn = (refDo.n.odn || 0) + 1; }); if (nm && (at || inside0)) refDo.names.push({ nm, q: at ? at.q : inside0, kind: at ? 'area' : 'pin', u: at ? at.u : [1, 0], rw: 0, rh: 0, rid, lay: odnLay(x.odn), color: odnCol(x.odn), ring: x.odn.k === 'cluster' ? P : null, all: R0.flatMap((r) => r.all).sort((a, b) => b.len - a.len).slice(0, 24) }); continue; }
+          if (x.odn) { preOwn(rid, 'refarea', { label: nm, at: parts[0][0].slice() }, () => { const ly = odnLay(x.odn), ln = odnLine(x.odn); const bx = x.odn.bx; if (bx && Array.isArray(bx.lines)) { bx.lines.forEach((l) => clipLine(l, box).forEach((q) => { if (q.length > 1) o.lwpoly(ly, q, ln); })); (bx.boxes || []).forEach((q) => { if (onSheet([(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2])) o.lwpoly(ly, q, { ...ln, lwt: Math.min(ln.lwt, 25), closed: true }); }); } else parts.forEach((l) => o.lwpoly(ly, l, { ...ln, closed: true })); if (x.odn.k === 'cluster') (refDo.edge = refDo.edge || []).push(...parts.map((l) => [...l, l[0]])); refDo.n.odn = (refDo.n.odn || 0) + 1; }); if (nm && (at || inside0)) refDo.names.push({ nm, q: at ? at.q : inside0, kind: at ? 'area' : 'pin', u: at ? at.u : [1, 0], rw: 0, rh: 0, rid, lay: odnLay(x.odn), color: odnCol(x.odn), ring: x.odn.k === 'cluster' ? P : null, all: R0.flatMap((r) => r.all).sort((a, b) => b.len - a.len).slice(0, 24) }); continue; }
           preOwn(rid, x.kind === 'area' ? 'refarea' : 'refline', { label: nm, at: parts[0][0].slice() }, () => { // ((beta 7.26) the item: its parts on the sheets and its holes)
             parts.forEach((l) => o.lwpoly(RL(), l, x.kind === 'area' ? { closed: true } : {})); refDo.n[x.kind === 'area' ? 'areas' : 'lines']++;
             if (x.kind === 'area' && Array.isArray(x.h)) for (const H of x.h) { const hr = Array.isArray(H) ? clipRing(H.filter((q) => Array.isArray(q) && Number.isFinite(+q[0]) && Number.isFinite(+q[1])).map((q) => [+q[0], +q[1]])) : []; if (hr.length >= 3) o.lwpoly(RL(), hr, { closed: true }); } }); // (its holes)

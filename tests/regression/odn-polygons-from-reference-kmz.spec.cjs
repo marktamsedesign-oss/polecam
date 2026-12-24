@@ -1,6 +1,7 @@
 /* Regression: the reference KMZ's polygons are taken into an ODN project: clusters by their name, NAP boundaries by their NAP; what is left is said, with why.
    Found: 2026-12-23. Fixed in: Beta 7.72 / 2.45.73. The owner's session 6: "Add Take into the project for polygons … Say what was taken and what was left"; "drawn
    into the plan DXF and PDF".
+   Changed on purpose in beta 7.75: a line's style and its width are two choices now (thin, thick, dashed before); the plan's default lines are as they were.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README.
    Checked on a computer and a phone with a made-up KML: from the ODN network page and from Reference on the plan; one not matched given its NAP there; Undo; the plan
    draws both on their layers, Plan style's switch, colour and line work, the BOQ has the clusters' lines; a CORE project's reference sheet has no such button. */
@@ -25,10 +26,10 @@ for (const [dn, dev] of [['computer', R.COMPUTER], ['phone', R.PHONE]]) test(`${
     await R.closeAll(page); await page.evaluate(() => document.getElementById('rmPick').click()); await page.waitForSelector('#refPick:not([hidden])'); await page.click('#rpTake'); await page.waitForTimeout(900); A = await areas(page); assert.equal(A.length, 4, 'from Reference on the plan'); assert.ok(await page.evaluate(() => !document.getElementById('odnNet').hidden), 'the page says what was taken');
     assert.match(await page.evaluate(() => JSON.stringify(window.__polecam.boqRows())), /"In clusters"[^\]]*40[^\]]*\]|40[^\]]*"In clusters"|In clusters/);
     const job = () => page.evaluate(async () => ((await window.__polecam.planJobNow()).areas || []).map((a) => [a.k, a.name, a.line, a.color, a.pts.length]));
-    assert.deepEqual(await job(), [['cluster', 'cluster1 - 40L', 'thick', '#9c36b5', 4], ['cluster', 'cluster2 - 24L', 'thick', '#9c36b5', 4], ['nap', '', 'dashed', '#2f9e44', 4], ['nap', '', 'dashed', '#2f9e44', 4]]);
+    assert.deepEqual(await job(), [['cluster', 'cluster1 - 40L', 'solid', '#9c36b5', 4], ['cluster', 'cluster2 - 24L', 'solid', '#9c36b5', 4], ['nap', '', 'dashed', '#2f9e44', 4], ['nap', '', 'dashed', '#2f9e44', 4]]);
     await N.drawing(page); const tx = await page.evaluate(() => window.__polecam.drwPlanList().texts.map((t) => t[0])); assert.ok(tx.includes('CLUSTER1 - 40L') && tx.includes('CLUSTER2 - 24L'), 'on the plan, by name');
-    await N.openStyle(page); await page.evaluate(() => { const o = document.querySelector('#stOdn'); if (o && !o.open) o.open = true; const c = document.getElementById('psArNOn'); c.closest('label,.swi').click(); if (c.checked) c.click(); }); await page.waitForTimeout(200); assert.equal(await page.evaluate(() => window.__polecam.S.meta[window.__polecam.S.project].odn.draw.nap.on), false); await page.selectOption('#psArCLine', 'thin'); await page.waitForTimeout(200); assert.deepEqual((await job()).map((x) => x.slice(0, 3)), [['cluster', 'cluster1 - 40L', 'thin'], ['cluster', 'cluster2 - 24L', 'thin']], 'boundaries switched off, the line thin');
-    assert.deepEqual(await page.evaluate(() => window.__polecam.S.meta[window.__polecam.S.project].odn.draw), { nap: { on: false }, cluster: { line: 'thin' } }); assert.deepEqual(errors, []);
+    await N.openStyle(page); await page.evaluate(() => { const o = document.querySelector('#stOdn'); if (o && !o.open) o.open = true; const c = document.getElementById('psArNOn'); c.closest('label,.swi').click(); if (c.checked) c.click(); }); await page.waitForTimeout(200); assert.equal(await page.evaluate(() => window.__polecam.S.meta[window.__polecam.S.project].odn.draw.nap.on), false); await page.selectOption('#psArCLine', 'dashed'); await page.waitForTimeout(200); await page.selectOption('#psArCW', '0.25'); await page.waitForTimeout(200); assert.deepEqual((await job()).map((x) => x.slice(0, 3)), [['cluster', 'cluster1 - 40L', 'dashed'], ['cluster', 'cluster2 - 24L', 'dashed']], 'boundaries switched off, the line dashed');
+    assert.deepEqual(await page.evaluate(() => window.__polecam.S.meta[window.__polecam.S.project].odn.draw), { nap: { on: false }, cluster: { line: 'dashed', w: 0.25 } }); assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });
 

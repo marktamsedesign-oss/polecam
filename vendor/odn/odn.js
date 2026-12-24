@@ -31,9 +31,38 @@
   function setOf(m) { var o = (m && m.odn) || {}, r = {}, R0 = rulesOf(o.ver), own = o[rulesKey(o.ver)] || {}; for (var k in R0) r[k] = own[k] != null ? own[k] : R0[k];
     return { ver: ver(o.ver), nap: size(o.nap), aclo: o.aclo === true, loops: o.loops === true, type: o.type === true, block: String(o.block || '').trim(), rules: r }; }
   /** How the project's areas are drawn (meta.odn.draw): NAP boundaries and clusters, each shown or not, its colour and its line (thin, thick, dashed). */
-  var AREA_DRAW = { nap: { on: true, color: '#2f9e44', line: 'dashed' }, cluster: { on: true, color: '#9c36b5', line: 'thick' } };
-  function drawOf(m) { var o = (m && m.odn && m.odn.draw) || {}, r = {}; ['nap', 'cluster'].forEach(function (k) { var a = o[k] || {}, z = AREA_DRAW[k]; r[k] = { on: a.on == null ? z.on : a.on === true, color: /^#[0-9a-f]{6}$/i.test(a.color || '') ? a.color : z.color, line: ['thin', 'thick', 'dashed'].indexOf(a.line) >= 0 ? a.line : z.line }; }); return r; }
-  /** The NAP type an ODN project starts a NAP with. */
+  /* ((beta 7.75, the owner's photo 9) each with its line's style (solid, dashed, dashdot: a dash and two dots, boxes: a line with boxes on it), its width in mm as printed and its colour. Version 1 starts
+     as the company draws them: the NAP boundary thick and orange with a dash and two dots, the cluster magenta with boxes. A project's own choice is kept; one from before: thin, thick or dashed) */
+  var AREA_DRAW = { nap: { on: true, color: '#2f9e44', line: 'dashed', w: 0.25 }, cluster: { on: true, color: '#9c36b5', line: 'solid', w: 0.5 } }, AREA_DRAW1 = { nap: { on: true, color: '#ff7f00', line: 'dashdot', w: 1 }, cluster: { on: true, color: '#ff00ff', line: 'boxes', w: 0.5 } };
+  var AREA_LINES = ['solid', 'dashed', 'dashdot', 'boxes'], AREA_WIDTHS = [0.25, 0.35, 0.5, 0.7, 1, 1.4, 2], AREA_WAS = { thin: ['solid', 0.25], thick: ['solid', 0.5] };
+  function drawOf(m) { var o = (m && m.odn && m.odn.draw) || {}, V = setOf(m).ver === 1 ? AREA_DRAW1 : AREA_DRAW, r = {}; ['nap', 'cluster'].forEach(function (k) { var a = o[k] || {}, z = V[k], was = AREA_WAS[a.line], own = a.line === 'dashed' && a.w == null ? 0.25 : null; r[k] = { on: a.on == null ? z.on : a.on === true, color: /^#[0-9a-f]{6}$/i.test(a.color || '') ? a.color : z.color, line: was ? was[0] : AREA_LINES.indexOf(a.line) >= 0 ? a.line : z.line, w: AREA_WIDTHS.indexOf(+a.w) >= 0 ? +a.w : was ? was[1] : own || z.w }; }); return r; }
+  /* a path of places in metres: its edges, and the path between two lengths along it (closed: round and round) */
+  function pathOf(L, closed) {
+    var E = [], P = 0, n = L.length; for (var i = 0; i < (closed ? n : n - 1); i++) { var a = L[i], b = L[(i + 1) % n], d = Math.hypot(b[0] - a[0], b[1] - a[1]); if (d > 1e-6) { E.push({ a: a, b: b, u: [(b[0] - a[0]) / d, (b[1] - a[1]) / d], d: d, s: P }); P += d; } }
+    var edge = function (s) { if (closed) s = ((s % P) + P) % P; for (var q = E.length - 1; q > 0 && E[q].s > s; q--); return [E[q], s - E[q].s]; }, at = function (s) { var z = edge(s), e = z[0]; return [e.a[0] + e.u[0] * z[1], e.a[1] + e.u[1] * z[1]]; };
+    return { E: E, P: P, edge: function (s) { return edge(s)[0]; }, at: at, cut: function (s1, s2) { var K = [at(s1)]; (closed ? [0, P] : [0]).forEach(function (o) { E.forEach(function (x) { if (x.s + o > s1 + 1e-6 && x.s + o < s2 - 1e-6) K.push(x.a.slice()); }); }); K.push(closed || s2 < P - 1e-6 ? at(s2) : L[n - 1].slice()); return K; } };
+  }
+  /* the line with boxes on it: { lines, boxes }. A box every 60 m or so (three at least round an area, where they fit), 8 m wide, turned with its line and clear of the corners; the line stops at each */
+  function boxLine(L, open, side, step) {
+    side = side || 8; step = step || 60; var W = pathOf(L, !open), P = W.P, h = side / 2, S = [], lines = [], boxes = [], k; if (!W.E.length) return { lines: [], boxes: [] };
+    var c = Math.max(open ? 1 : 3, Math.round(P / step)); while (c && P / c < side * 2.5) c--; if (!c) return { lines: [open ? L.slice() : L.concat([L[0]])], boxes: [] };
+    for (k = 0; k < c; k++) { var s0 = (k + 0.5) * P / c, e = W.edge(s0); if (e.d >= side * 1.5) s0 = Math.min(Math.max(s0, e.s + side * 0.75), e.s + e.d - side * 0.75); if (!S.length || s0 - S[S.length - 1] >= side * 1.6) S.push(s0); } if (!open && S.length > 1 && S[0] + P - S[S.length - 1] < side * 1.6) S.pop();
+    S.forEach(function (s) { var A = W.at(s - h), B = W.at(s + h), l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, u = [(B[0] - A[0]) / l, (B[1] - A[1]) / l], m = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]; boxes.push([[-h, -h], [h, -h], [h, h], [-h, h]].map(function (z) { return [m[0] + u[0] * z[0] - u[1] * z[1], m[1] + u[1] * z[0] + u[0] * z[1]]; })); });
+    if (open) [0].concat(S.map(function (s) { return s + h; })).forEach(function (s, j) { lines.push(W.cut(s, j < S.length ? S[j] - h : P)); }); else S.forEach(function (s, j) { lines.push(W.cut(s + h, (j + 1 < S.length ? S[j + 1] : S[0] + P) - h)); });
+    return { lines: lines, boxes: boxes };
+  }
+  /* the parts of a ring that no ring before it has drawn (a side two areas share, or a part of it: within half a metre); null: all of it */
+  function freeParts(ring, before) {
+    var W = pathOf(ring, true), any = false, F = []; W.E.forEach(function (e) {
+      var C = []; before.forEach(function (R) { pathOf(R, true).E.forEach(function (x) { var t = function (p) { return (p[0] - e.a[0]) * e.u[0] + (p[1] - e.a[1]) * e.u[1]; }, o = function (p) { return (p[1] - e.a[1]) * e.u[0] - (p[0] - e.a[0]) * e.u[1]; }, t1 = t(x.a), t2 = t(x.b), o1 = o(x.a), o2 = o(x.b), a = Math.max(0, Math.min(t1, t2)), b = Math.min(e.d, Math.max(t1, t2)); if (b - a < 1) return; var off = function (v) { return Math.abs(o1 + (o2 - o1) * (v - t1) / (t2 - t1)); }; if (off(a) < 0.5 && off(b) < 0.5) C.push([a, b]); }); });
+      var s = 0; C.sort(function (p, q) { return p[0] - q[0]; }).forEach(function (q) { any = true; if (q[0] - s > 0.5) F.push([e.s + s, e.s + q[0]]); s = Math.max(s, q[1]); }); if (e.d - s > (s ? 0.5 : 0)) F.push([e.s + s, e.s + e.d]); });
+    if (!any) return null; var J = []; F.forEach(function (q) { var l = J[J.length - 1]; if (l && Math.abs(l[1] - q[0]) < 1e-6) l[1] = q[1]; else J.push(q.slice()); }); if (J.length > 1 && J[0][0] < 1e-6 && Math.abs(J[J.length - 1][1] - W.P) < 1e-6) J[0] = [J.pop()[0], J[0][1] + W.P]; return J.map(function (q) { return W.cut(q[0], q[1]); });
+  }
+  /* (beta 7.75) how each area's line is drawn: areas [{ k, pts }] in metres, D = drawOf. For each: null (its ring whole, as it is) or { lines, boxes }. A side two areas of a kind share is drawn once: two
+     lines of dashes over each other look solid */
+  function areaLines(areas, D) { var B = { nap: [], cluster: [] }; return areas.map(function (a) { var d = D[a.k], q = B[a.k], r = null; if (!d || !q) return null; if (d.line === 'dashdot' || d.line === 'boxes') { var F = freeParts(a.pts, q); if (d.line === 'dashdot') r = F ? { lines: F, boxes: [] } : null; else if (!F) r = boxLine(a.pts); else { r = { lines: [], boxes: [] }; F.forEach(function (l) { var x = boxLine(l, true); r.lines = r.lines.concat(x.lines); r.boxes = r.boxes.concat(x.boxes); }); } } q.push(a.pts); return r; }); }
+  /* the same for areas in [lat, lon] */
+  function areaLinesLL(areas, D) { var z = areas.filter(function (a) { return a.pts && a.pts.length; })[0]; if (!z) return []; var o = z.pts[0], kx = 111320 * Math.cos(o[0] * Math.PI / 180), ky = 110574, bk = function (L) { return L.map(function (q) { return [o[0] + q[1] / ky, o[1] + q[0] / kx]; }); }; return areaLines(areas.map(function (a) { return { k: a.k, pts: (a.pts || []).map(function (p) { return [(p[1] - o[1]) * kx, (p[0] - o[0]) * ky]; }) }; }), D).map(function (r) { return r && { lines: r.lines.map(bk), boxes: r.boxes.map(bk) }; }); }
   function napType(m) { return setOf(m).nap === 8 ? 'NAP 1x8' : 'NAP 1x16'; }
 
   /* ---- a made-up sample picture of each version, drawn for the app (nothing from a reference file): how an LCP and its NAPs look on the plan ---- */
@@ -242,5 +271,5 @@
   }
   /** The lines the clusters hold: { lines, n: clusters with a count, none: without }. */
   function clusterLines(areas) { var r = { lines: 0, n: 0, none: 0 }; (areas || []).forEach(function (a) { if (a.k !== 'cluster') return; var n = lineCount(a.name); if (n == null) r.none++; else { r.lines += n; r.n++; } }); return r; }
-  return { boxes: boxes, AREA_DRAW: AREA_DRAW, drawOf: drawOf, lineCount: lineCount, shared: shared, areaM2: areaM2, crossed: crossed, within: within, areaBad: areaBad, napKeyName: napKeyName, areaKind: areaKind, areasFrom: areasFrom, clusterLines: clusterLines, NETS: NETS, NET_LABEL: NET_LABEL, RULES: RULES, RULES1: RULES1, rulesOf: rulesOf, rulesKey: rulesKey, netOf: netOf, setOf: setOf, napType: napType, sample: sample, SAY: SAY, tree: tree, names: names, keep: keep, ports: ports, isLcp: isLcp, isDummy: isDummy, dist: dist };
+  return { boxes: boxes, AREA_DRAW: AREA_DRAW, AREA_DRAW1: AREA_DRAW1, AREA_LINES: AREA_LINES, AREA_WIDTHS: AREA_WIDTHS, boxLine: boxLine, areaLines: areaLines, areaLinesLL: areaLinesLL, drawOf: drawOf, lineCount: lineCount, shared: shared, areaM2: areaM2, crossed: crossed, within: within, areaBad: areaBad, napKeyName: napKeyName, areaKind: areaKind, areasFrom: areasFrom, clusterLines: clusterLines, NETS: NETS, NET_LABEL: NET_LABEL, RULES: RULES, RULES1: RULES1, rulesOf: rulesOf, rulesKey: rulesKey, netOf: netOf, setOf: setOf, napType: napType, sample: sample, SAY: SAY, tree: tree, names: names, keep: keep, ports: ports, isLcp: isLcp, isDummy: isDummy, dist: dist };
 });
