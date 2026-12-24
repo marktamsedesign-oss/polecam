@@ -168,8 +168,38 @@
   /* (what stands only in a CEF plan has no record to name it by: its name with it) */
   function cefNm(q, id, f) { if (/^cef/.test(String(id || ''))) { var n = f(); if (n && n !== id) q.name = n; } return q; }
   function boq(B) { return { where: 'Closure / NAP', splices: B.splices.map(function (x) { return cefNm({ enc: x.id, n: x.n }, x.id, function () { return B.name(x.id); }); }), terminations: B.legs.length ? [cefNm({ at: B.odf.rec || B.olt.id, n: B.legs.length * B.U.legFibers }, B.odf.rec, function () { return B.odf.name; })] : [], patchCords: 0 }; }
+  /** (beta 7.74) The splicing pole by pole, as a team walks it: a group per cable (each leg's, then its branches; a feeder only where something is spliced on it), its places from
+      the ODF's side on, each with every splice made there. The same splices as B.splices counts, each once.
+      [{ fid, from (the place it starts at), stops: [{ key, id (the place), i, name, at, clo, lcps, naps, items, n (splices), pass: [{ fid, f }] (lit fibers that go on uncut), prev, m (metres from there), sig }] }]
+      an item: { k: 'joint' | 'feed' | 'own' | 'out' | 'branch' | 'nap' | 'straight', n, a, b, l, out, z, j }, its two ends { t: 'f', fid, f, dir: 'from' | 'to', at (the place on that side) },
+      { t: 'in', l } the 1:4's input, { t: 'out', l, n } its output, { t: 'nap', z, n } the NAP's splitter (n: which one, Version 1). */
+  function works(B) {
+    var cab = B.cab, G = [], gOf = {}, top = function (c) { while (c.up && cab[c.up].up) c = cab[c.up]; return c.fid; }, at = {}, group = function (c) { if (!gOf[c.fid]) { gOf[c.fid] = { fid: c.fid, from: c.up ? c.ids[0] : '', stops: [] }; G.push(gOf[c.fid]); B.cables.filter(function (k) { return k.up === c.fid && c.up; }).sort(function (a, b) { return c.ids.indexOf(a.ids[0]) - c.ids.indexOf(b.ids[0]); }).forEach(group); } };
+    B.cables.filter(function (c) { return !c.up; }).forEach(group); B.legs.forEach(function (g) { group(cab[g.fid]); }); B.cables.forEach(group);
+    /* the stop a place on a cable belongs to: where a branch starts, the cable it leaves has it (a leg's first closure: the leg's own) */
+    var stop = function (fid, i) { var c = cab[fid], id = c.ids[i], u; while (i === 0 && c.up && cab[c.up].up && (u = cab[c.up].ids.indexOf(id)) >= 0) { c = cab[c.up]; i = u; } var k = top(c) + '|' + id; if (!at[k]) { at[k] = { key: k, id: id, i: i, fid: c.fid, name: B.name(id), at: B.nm(id), clo: false, lcps: [], naps: [], items: [], n: 0, pass: [] }; gOf[c.fid].stops.push(at[k]); } return at[k]; };
+    var put = function (s, x) { x.n = x.n || 1; s.items.push(x); s.n += x.n; };
+    B.cables.forEach(function (c) { (c.runJoins || []).forEach(function (i) { var riser = c.ug && c.ug.i === i; put(stop(c.fid, i), { k: 'straight', n: riser ? Math.min(c.cores, c.ug.cores || c.cores) : c.cores, a: { t: 'f', fid: c.fid, f: 0, dir: 'from', i: i }, b: { t: 'f', fid: c.fid, f: 0, dir: 'to', i: i } }); }); });
+    B.lcps.forEach(function (l) { stop(l.fid, l.i).lcps.push(l.key); }); B.naps.forEach(function (z) { stop(z.fid, z.i).naps.push(z.key); });
+    var F = function (fid, f, dir, i) { return { t: 'f', fid: fid, f: f, dir: dir, i: i }; };
+    B.lcps.forEach(function (l) { if (l.i > 0 || !cab[l.fid].up) put(stop(l.fid, l.i), { k: 'feed', l: l.key, a: F(l.fid, l.f, 'from', l.i), b: { t: 'in', l: l.key } }); });
+    B.lcps.forEach(function (l) { [1, 2, 3, 4].forEach(function (n) { var o = l.outs[n], s = stop(l.fid, l.i), a = { t: 'out', l: l.key, n: n }, z = o.cap ? null : B.nap[o.to], q = z ? z.from.map(function (x) { return x.lcp === l.key && x.out === n; }).indexOf(true) + 1 : 0, e = z && { t: 'nap', z: z.key, n: q }; if (!z) return;
+      if (o.here) { put(s, { k: 'own', l: l.key, out: n, z: z.key, a: a, b: e }); return; } if (!o.path.length) return; var p0 = o.path[0]; put(s, { k: 'out', l: l.key, out: n, z: z.key, a: a, b: F(p0.fid, o.f, p0.back ? 'back' : 'to', p0.back ? p0.i1 : p0.i0) });
+      o.path.slice(1).forEach(function (w, x) { var v = o.path[x], back = v.back; put(back ? stop(v.fid, 0) : stop(w.fid, 0), { k: 'branch', l: l.key, out: n, z: z.key, a: back ? F(v.fid, o.f, 'from2', 0) : F(v.fid, o.f, 'from', v.i1), b: F(w.fid, o.f, 'to', w.i0) }); });
+      var w1 = o.path[o.path.length - 1]; put(stop(z.fid, z.i), { k: 'nap', l: l.key, out: n, z: z.key, a: F(w1.fid, o.f, 'from', w1.i1), b: e }); }); });
+    B.joints.forEach(function (j) { var c = cab[j.fid], s = stop(j.fid, 0); s.clo = true; j.pairs.forEach(function (q) { var l = B.lcps.filter(function (x) { return x.fid === j.fid && x.i === 0 && x.f === q[1]; })[0]; put(s, { k: 'joint', j: j.fid, l: l ? l.key : '', a: F(j.up, q[0], 'from', j.i), b: l ? { t: 'in', l: l.key } : F(c.fid, q[1], 'to', 0) }); }); });
+    /* the place on that side of a cable's fiber: the next one where something is done on it, else the cable's end */
+    var busy = {}; Object.keys(at).forEach(function (k) { busy[at[k].id] = 1; }); var side = function (e) { var c = cab[e.fid], d = e.dir === 'to' || e.dir === 'from2' ? 1 : -1, i = e.i + d; while (i > 0 && i < c.ids.length - 1 && !busy[c.ids[i]]) i += d; e.at = c.ids[Math.max(0, Math.min(c.ids.length - 1, i))]; e.dir = e.dir === 'back' ? 'to' : e.dir === 'from2' ? 'from' : e.dir; delete e.i; };
+    var ORD = { straight: 0, feed: 1, own: 2, out: 2, joint: 3, branch: 4, nap: 5 };
+    G.forEach(function (g) { var c = cab[g.fid], was = null; g.stops.sort(function (a, b) { return a.i - b.i; }); g.stops.forEach(function (s) {
+      s.items.forEach(function (x) { [x.a, x.b].forEach(function (e) { if (e.t === 'f') side(e); }); }); s.items.sort(function (a, b) { return ORD[a.k] - ORD[b.k] || (a.out || 0) - (b.out || 0) || (a.a.f || 0) - (b.a.f || 0); });
+      if (s.i > 0 && s.i < c.ids.length - 1 && c.up) Object.keys(c.used).forEach(function (f) { if (c.used[f].some(function (x) { return x.i0 < s.i && s.i < x.i1; })) s.pass.push({ fid: c.fid, f: +f }); });
+      var i0 = was ? was.i : 0; if (s.i > i0) { s.prev = c.ids[i0]; s.m = B.len(c, i0, s.i); } was = s;
+      var w = s.items.map(function (x) { return [x.k, x.n].concat([x.a, x.b].map(function (e) { return e.t === 'f' ? e.fid + '/' + e.f + e.dir : e.t + (e.l || e.z) + (e.n || ''); })).join(' '); }).sort().join(';'), h = 5381; for (var q = 0; q < w.length; q++) h = (h * 33 + w.charCodeAt(q)) >>> 0; s.sig = h.toString(36); }); });
+    return G.filter(function (g) { return g.stops.length; });
+  }
   /** What the app asks for: { P, plan, model (Splice.build draws it), left, issues, fix, boq, ftp }. */
   function recompute(P, m, saved) { var B = plan(P, m, (saved && saved.A) || {}), A = B.A, F = ftpRows(B); return { P: P, A: A, plan: B, model: { kind: 'odn', plan: B, ftp: F, title: Object.assign({}, P.title || {}, (saved && saved.title) || {}) }, left: 0, issues: B.bad, fix: B.bad, boq: boq(B), ftp: F }; }
 
-  return { plan: plan, forVer: forVer, recompute: recompute, napChoices: napChoices, outFibers: outFibers, feedFibers: feedFibers, setOut: setOut, setOutFiber: setOutFiber, setFeed: setFeed, setJoin: setJoin, joinAll: joinAll, byRules: byRules, afresh: afresh, lock: lock, ftpRows: ftpRows, boq: boq, colorName: colorName, recName: recName };
+  return { plan: plan, forVer: forVer, recompute: recompute, napChoices: napChoices, outFibers: outFibers, feedFibers: feedFibers, setOut: setOut, setOutFiber: setOutFiber, setFeed: setFeed, setJoin: setJoin, joinAll: joinAll, byRules: byRules, afresh: afresh, lock: lock, ftpRows: ftpRows, works: works, boq: boq, colorName: colorName, recName: recName };
 });

@@ -62,6 +62,13 @@
     <button class="rb" type="button" id="rulesBtn" title="The rules the fibers are given by"><svg class="i"><use href="#ce-more"/></svg>Rules</button>
     <button class="rb" type="button" id="exportBtn" title="Export: PDF, DXF, both, or the FTP"><svg class="i"><use href="#ce-export"/></svg>Export</button>
   </div>
+  <div class="ofbar" id="fibBar">
+    <span class="vseg v2" role="group" aria-label="The fibers, listed by LCP or by pole">
+      <button type="button" data-by="lcp" aria-pressed="true" title="Each LCP: its feed, its 1:4 and where the four outputs go">By LCP</button>
+      <button type="button" data-by="pole" aria-pressed="false" title="Pole by pole, as the team walks the cables: what to splice at each one">By pole</button>
+    </span>
+    <input type="search" id="fibFind" placeholder="Find a pole, NAP or LCP" aria-label="Find a pole, NAP or LCP" autocomplete="off" autocapitalize="characters" spellcheck="false">
+  </div>
   <main class="ob" id="fib" aria-label="Fibers"></main>
   <main class="osheets" id="draw" hidden aria-label="The drawing's sheets"><div class="opickb" id="oPick" role="toolbar" aria-label="What is picked" hidden></div><div class="ozoom" role="toolbar" aria-label="Zoom"><button type="button" class="round" id="zOut" aria-label="Smaller" title="Smaller"><svg class="i"><use href="#ce-zout"/></svg></button><button type="button" class="round" id="zFit" aria-label="The whole sheet" title="The whole sheet"><svg class="i"><use href="#ce-fit"/></svg></button><button type="button" class="round" id="zIn" aria-label="Larger" title="Larger">+</button></div><div class="ospage" id="sheets" tabindex="0"></div></main>
 </div>

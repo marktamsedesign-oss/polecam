@@ -33,6 +33,36 @@ details.oinfo>summary{cursor:pointer;min-height:40px;padding:9px 4px;color:var(-
 .fd{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--fc);color:var(--ft);border:1.5px solid rgba(0,0,0,.28);font:700 calc(11.5px * var(--fs))/1 var(--sans)}
 .fd.none{background:none;color:var(--muted);border-style:dashed}
 .obtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+/* (beta 7.74) the bar over the list: by LCP or by pole, and Find */
+.ofbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--surface)}.ofbar[hidden]{display:none}
+.ofbar .vseg button{min-height:44px;padding:4px 14px;font-weight:700}
+#fibFind{flex:1 1 170px;max-width:340px;min-height:44px;min-width:0;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:inherit;font:inherit}
+/* an LCP as it is on the pole: its light's way in, the 1:4, a line of each output's fiber color */
+.orow.ofeed .tx .way{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;font-size:calc(13px * var(--fs))}.ofeed .hop{display:inline-flex;align-items:center;gap:5px}.ofeed .fd{width:24px;height:24px}.ofeed .to{font-style:normal;color:var(--muted);font-weight:400}
+.ofeed .port{padding:3px 8px;border-radius:7px;background:var(--ink);color:var(--surface);font-weight:700}.ofeed .port.none{background:var(--bad);color:#fff}
+.osplit{display:grid;grid-template-columns:40px minmax(0,1fr)}
+.owdg{position:relative;margin-top:5px}.owdg::before{content:"";position:absolute;left:3px;top:-5px;bottom:50%;width:5px;background:var(--fc);box-shadow:0 0 0 1px rgba(0,0,0,.3)}
+.owdg::after{content:"";position:absolute;inset:10px 0 10px 4px;background:var(--ink);clip-path:polygon(0 46%,100% 0,100% 100%,0 54%)}
+.owdg i{position:absolute;z-index:1;right:4px;top:50%;transform:translateY(-50%);font:800 calc(12px * var(--fs))/1 var(--sans);color:var(--surface)}
+.oouts .orow{gap:7px;padding-left:6px;margin-left:0;border-top-left-radius:4px;border-bottom-left-radius:4px}
+.orow .ln{flex:none;width:20px;height:5px;border-radius:2px;background:var(--fc,var(--ink));box-shadow:0 0 0 1px rgba(0,0,0,.28)}.orow.cap .ln{height:0;background:none;box-shadow:none;border-top:2px dashed var(--muted)}.orow.own .ln{background:var(--muted)}
+/* by pole: what the team splices at each one */
+.oprog{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:0 auto 12px;color:var(--muted)}.oprog b{color:var(--ink)}.oprog .chg{color:#a34700}.oprog .bar{flex:0 1 180px;height:10px;border-radius:5px;background:var(--chip);overflow:hidden}.oprog .bar i{display:block;height:100%;background:#2b8a3e}
+.ostops{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:12px;padding:12px 14px 14px;align-items:start}
+.ostop{border:1px solid var(--line);border-radius:12px;padding:10px;min-width:0;background:var(--surface);-webkit-touch-callout:none}.ostop.done{border-color:#8ce0a0;background:#f4fcf6}.ostop.changed{border-color:#f08c00}.ostop.flash{outline:3px solid #f08c00}
+.ostop header{display:flex;gap:10px;align-items:center}.ostop header>div{flex:1;min-width:0}.ostop h3{margin:0;font-size:calc(15px * var(--fs))}.ostop h3 small{font-weight:400}.ostop small{color:var(--muted)}
+.ostop .no{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--surface);font-weight:800;font-size:calc(13px * var(--fs))}.ostop.done .no{background:#2b8a3e;color:#fff}
+.ostop .who em{display:inline-block;margin:1px 4px 1px 0;padding:2px 7px;border-radius:7px;background:var(--chip);font-style:normal;font-size:calc(12.5px * var(--fs))}.ostop .who em.lcp{background:#d71920;color:#fff}
+.btn.sm.odone{flex:none;min-height:44px}.btn.sm.odone[aria-pressed=true]{background:#2b8a3e;border-color:#2b8a3e;color:#fff}
+.osw{display:grid;grid-template-columns:minmax(0,1fr) 26px minmax(0,1fr);gap:6px;align-items:center;width:100%;min-height:50px;padding:5px 8px;margin-top:6px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:inherit;font:inherit;text-align:left}button.osw{cursor:pointer}button.osw:not([disabled]):hover{border-color:#1c7ed6}
+.osw .e{display:flex;gap:8px;align-items:center;min-width:0}.osw .e>span:last-child{min-width:0}.osw b{display:block;line-height:1.2}.osw small{display:block;line-height:1.2;overflow-wrap:break-word}.osw .nb{display:inline-block}
+.osw .x{position:relative;height:3px;background:var(--ink)}.osw .x::after{content:"";position:absolute;left:50%;top:50%;width:11px;height:11px;transform:translate(-50%,-50%);border-radius:50%;background:#d71920;border:2px solid var(--surface)}
+.bx{flex:none;display:grid;place-items:center;min-width:34px;height:28px;padding:0 4px;border-radius:7px;font:800 calc(11.5px * var(--fs))/1 var(--sans)}.bx.lcp{background:#d71920;color:#fff}.bx.nap{border:2px solid #d71920;color:#d71920}
+.fd.all{background:conic-gradient(#1f5fd6,#f28c28,#159947,#8b5a2b,#8a94a0,#d92b2b,#f4d21f,#8a3ab9,#3fc6d6,#1f5fd6);color:#132033;font-size:calc(10px * var(--fs))}
+.opass{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:8px 0 0;color:var(--muted);font-size:calc(13px * var(--fs))}.opass span:first-child{margin-right:4px}.opass .fd{width:22px;height:22px;font-size:calc(10.5px * var(--fs))}
+.ochg{margin:8px 0 0;padding:7px 10px;border-radius:9px;background:#fff4e6;color:#8a3c00;font-weight:600}
+:root[data-theme="dark"] .ostop.done{background:#12301a;border-color:#2b8a3e}:root[data-theme="dark"] .ochg{background:#3a2a12;color:#ffc078}
+@media (max-width:599px){.ofbar{padding:6px 8px;gap:6px}.ofbar .vseg button{padding:4px 10px}.ostops{grid-template-columns:minmax(0,1fr);padding:10px 6px}.ostop{padding:8px}.osw{grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr);gap:4px;padding:5px 6px}.osw .e{gap:6px}}
 /* the boxes: an output, a feed, a closure, the rules */
 .dlg h2{padding-right:44px}.dlg .lead{color:var(--muted);margin:0 0 10px}.dlg .sec{font-weight:700;margin:12px 0 6px}.dlg .sec small{font-weight:400;color:var(--muted)}
 .opick{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;padding:6px 10px;margin:0 0 5px;border:1px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer;text-align:left}

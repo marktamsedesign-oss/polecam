@@ -235,3 +235,5 @@ odn-kmz-keeps-nap-names.spec.cjs
 splice-compact-rows-on-one-sheet.test.cjs
 odn-cluster-name-on-every-sheet.test.cjs
 odn-sld-branch-from-its-box.test.cjs
+odn-splices-pole-by-pole.test.cjs
+odn-fibers-by-lcp-and-by-pole.spec.cjs

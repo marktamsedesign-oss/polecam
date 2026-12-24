@@ -22,7 +22,7 @@ test('the NAPs keep the names the reference gives them, and the LCP named feeds 
     const want = { L901_N01: 'DP-S1_1', L901_N03: 'DP-S1_2', L901_N04: 'DP-S1_4', L902_N01: 'DP-S2_3', L902_N02: 'DP-S1_6' }, X = await net(page);
     assert.deepEqual(X.naps, want); assert.deepEqual(X.lcps, [['L901', 'DP-S1_1'], ['L902', 'DP-S2_3']]); assert.deepEqual(X.cables, ['FEEDER 1', 'SUB-FEEDER 1', 'SUB-FEEDER 1 BRANCH 1']);
     /* L902 on its branch: its own fiber of the leg out (F3); its N02 back over the branch on a spare one (F7), then on along the leg */
-    const key = await page.evaluate(() => window.__polecam.odn.tree().lcps.find((l) => l.id === 'L902').key), fr = await Q.openSplicing(page); assert.match(await Q.row(fr, key, 1), /^L902_N02 \| DP-S1_6 · 1:16 · F7 of SUB-FEEDER 1 BRANCH 1, SUB-FEEDER 1$/); await Q.saved(page, fr); await R.closeAll(page);
+    const key = await page.evaluate(() => window.__polecam.odn.tree().lcps.find((l) => l.id === 'L902').key), fr = await Q.openSplicing(page); assert.match(await Q.row(fr, key, 1), /^L902_N02 \| DP-S1_6 · 1:16 · F7 Red of SUB-FEEDER 1 BRANCH 1, SUB-FEEDER 1$/); await Q.saved(page, fr); await R.closeAll(page);
     /* opened again: the same names */
     await page.waitForTimeout(1500); await page.reload(); await N.synced(page); await page.waitForFunction(() => window.__polecam && window.__polecam.points.length > 10, null, { timeout: 20000 }); await page.waitForTimeout(800); assert.deepEqual((await net(page)).naps, want); assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
