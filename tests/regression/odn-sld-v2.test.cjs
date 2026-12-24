@@ -17,6 +17,6 @@ test('the made-up network: the OLT and its LCPs, the counts, a row per sub-feede
 });
 test('a larger network: legs of 18 NAPs go on under themselves, their cable drawn; the feeder from sheet to sheet; every NAP once; red new, blue existing', () => {
   const D = H.draw({ G: require('./_odnbig.cjs').net() }, ['sld']), all = D.sheets.flatMap(H.texts), ids = D.B.naps.map((z) => z.id); assert.ok(D.sheets.length > 1 && D.sheets.length <= 6, String(D.sheets.length)); ids.forEach((id) => assert.equal(all.filter((w) => w === id).length, 1, id));
-  assert.equal(all.filter((w) => /^[A-Z]$/.test(w)).length, 0, 'no letter: every line whole on its sheet (beta 7.74)'); assert.ok(all.includes('FEEDER 1_144C TO SHEET 2') && all.includes('FEEDER 1_144C FROM SHEET 1')); assert.ok(all.includes('SUB-FEEDER 9_48F FROM CL-09')); assert.ok(all.includes('LCP L917'), 'an LCP alone in its closure');
+  assert.equal(all.filter((w) => /^[A-Z]$/.test(w)).length, 0, 'no letter: every line whole on its sheet (beta 7.74)'); for (const w of ['TO SHEET 2', 'FROM SHEET 1']) assert.equal(all[all.indexOf(w) - 1], 'FEEDER 1_144C', w); /* (changed on purpose in Beta 7.76: the feeder's name as large as the others, the sheet under it) */ assert.ok(all.includes('SUB-FEEDER 9_48F FROM CL-09')); assert.ok(all.includes('LCP L917'), 'an LCP alone in its closure');
   const lay = (w) => D.sheets.flatMap((s) => s.prims).find((p) => p.k === 'tx' && p.s === w).lay; assert.equal(lay('L901-L905'), 'SITE_NEW'); assert.equal(lay('L906-L910'), 'SITE_EXIST'); assert.deepEqual(C.problems(D), []);
 });

@@ -1036,13 +1036,14 @@ function labKStep(key, d) {
 /* (fix 47) "make the labels larger or smaller": the size of every name of the plan, from the Text button over the drawing. A− and A+ step through the sizes;
    Auto, S, M, L and XL pick one. The size is kept in the plan (site.txt, also in the inside of each cabin), so the sheets and the export follow, and Undo takes it back. */
 const TXT_STEPS = [50, 60, 70, 85, 100, 120, 140, 170, 200, 250];
-const TXT_CHIPS = [['auto', 'Auto', 'Automatic: the standard size, smaller where there is no room'], ['70', 'S', 'Small: 1.5 mm on the sheet'], ['100', 'M', 'Standard: 2.2 mm on the sheet'], ['140', 'L', 'Large: 3.0 mm on the sheet'], ['170', 'XL', 'Extra large: 3.7 mm on the sheet']];
+const TXT_CHIPS = [['auto', 'Auto', 'Automatic: the standard size, the same for every name'], ['70', 'S', 'Small: 1.5 mm on the sheet'], ['100', 'M', 'Standard: 2.2 mm on the sheet'], ['140', 'L', 'Large: 3.0 mm on the sheet'], ['170', 'XL', 'Extra large: 3.7 mm on the sheet']];
+const one1 = S => { S.site.txt1 = 1; return S; };      /* (beta 7.76) a new plan: its names in one size (30_core.js tx1) */
 const txtNow = () => txAuto(ROOT) ? 'auto' : String(Math.round(txK(ROOT) * 100));
 function txtNext(d) { const c = txtNow(); if (c === 'auto') return d > 0 ? '120' : '85'; const v = +c, L = TXT_STEPS.filter(q => d > 0 ? q > v : q < v); return String(L.length ? (d > 0 ? L[0] : L[L.length - 1]) : v); }      /* the next size up or down from the one there is */
-function txtSync(I) { if (!I || !I.site) return; if (ROOT.site.txt != null) I.site.txt = ROOT.site.txt; else delete I.site.txt; }      /* the inside of a cabin takes the size of the plan */
+function txtSync(I) { if (!I || !I.site) return; if (ROOT.site.txt != null) I.site.txt = ROOT.site.txt; else delete I.site.txt; if (ROOT.site.txt1) I.site.txt1 = 1; else delete I.site.txt1; }      /* the inside of a cabin takes the size of the plan */
 function txtSet(v) {
-  if (VIEW || !ROOT) return; if (v === txtNow()) { drawStrip(); return; } push();
-  if (v === 'auto' || v === '' || v == null) delete ROOT.site.txt; else ROOT.site.txt = clamp(num(v, 100), 50, 250);
+  if (VIEW || !ROOT) return; if (v === txtNow() && (v !== 'auto' || ROOT.site.txt1)) { drawStrip(); return; } push();
+  if (v === 'auto' || v === '' || v == null) { delete ROOT.site.txt; one1(ROOT); } else ROOT.site.txt = clamp(num(v, 100), 50, 250);
   for (const e of ROOT.els) if (e.t === 'cabin' && e.inside) txtSync(e.inside);
   needFit.sheets = true;      /* the view keeps its zoom, so the names are seen to grow or shrink (Fit shows the whole plan again) */ const c = txtNow(), q = TXT_CHIPS.find(k => k[0] === c); say('Names: ' + (q ? q[2].split(':')[0].toLowerCase() : c + '% of the standard size') + '. On the sheets too.'); refresh(true);
 }
@@ -2379,7 +2380,7 @@ async function start() {
   if (!APP.dxf || typeof APP.dxf !== 'object') { let g = null; try { g = JSON.parse(localStorage.getItem('cef-dxf') || 'null'); } catch (e) { g = null; } APP.dxf = g && typeof g === 'object' ? g : {}; }      /* (14 Nov) the choices of the DXF */
   IMG = Object.assign({}, A.photos || {});
   let o = null; try { o = A.sketch ? JSON.parse(A.sketch) : null; } catch (e) { o = null; }
-  setRoot(norm(o && o.site ? o : blank())); applyFixed(); await setLogos(A.logos || {}); stxOnce();
+  setRoot(norm(o && o.site ? o : one1(blank()))); applyFixed(); await setLogos(A.logos || {}); stxOnce();
   hist = []; sel = null; mode = 'select'; openTab = A.tab && TABS[A.tab] ? A.tab : !(o && o.site) || !(ROOT.site.name || ROOT.site.id) ? 'site' : null; tab = tabSync = openTab || 'home'; SNAP = JSON.stringify(ROOT);      /* (19:25) a plan with no site name yet opens on the site form */ LAST = o && o.site ? SNAP : ''; READY = true;
   if (JOB && APP.job === JOB) { READY = false; try { HOST.jobDone(JOB, await planFiles()); } catch (e) { HOST.jobDone(JOB, { err: String((e && e.message) || e) }); } return; }
   document.body.classList.toggle('viewonly', !!VIEW); $('#bUndo').hidden = !!VIEW;

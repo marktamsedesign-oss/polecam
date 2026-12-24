@@ -79,7 +79,9 @@ function spliceSum(r, SP) {
      (Beta 7.74, the owner's own drawing of the splicing details, "my expected output": a splicing not begun yet is laid in compact rows, splice.js [E80],
      tests/regression/splice-compact-rows-on-one-sheet.test.cjs. Here it is drawn in 7.71's rows, detRows 2, as one kept from then is)
      (Beta 7.76, the owner's own request for ACCESS too, "can you show the whole ODF ports here? including the spare": the box of an ODF says its ports no cable reaches, model.odfAll,
-     tests/regression/odn-link-highlighter-labels-and-spare-ports.test.cjs. Here without them, as one kept from before is) */
+     tests/regression/odn-link-highlighter-labels-and-spare-ports.test.cjs. Here without them, as one kept from before is;
+     and an LCP feeding two NAPs or more gives each its own output of the splitter, tests/regression/splice-lcp-gives-each-nap-its-output.test.cjs: here (set.outs1, where the answers
+     are given below) only the first has one, as recorded) */
   const M = Object.assign(r.model, { noStrait: true, odfAll: false }, r.model.detRows === 3 ? { detRows: 2 } : {}), S = SP.build(M, ['sld', 'detailed']).sheets.map((s) => ({ kind: s.kind, n: s.prims.length, mark: mark(JSON.stringify(s.prims).replace(/"g":"g\d+"/g, '"g"')) }));
   return { issues: [r.issues, r.left, r.fix], points: M.points.map((p) => [p.id, p.kind || p.type || '', p.name || p.label || '', p.size == null ? '' : p.size]), cables: M.cables.map((c) => [c.id, c.from, c.to, c.size || c.cores || '', c.name || c.label || '', round(c.len || 0, 0)]),
     links: (M.links || []).length, fibers: (M.links || []).map((l) => JSON.stringify(l)).sort(), boq: r.boq, ftp: r.ftp, sheets: S };
@@ -109,7 +111,7 @@ function fromEngines(net) {
   const I = JSON.parse(JSON.stringify(require('./fixtures/odn-guard-inputs.json'))), P = require('./regression/_plan.cjs'), H = require('./regression/_splice.cjs'), AK = globalThis.Ask, SP = globalThis.Splice, PIPE = globalThis.SplicePipe || H.PIPE;
   if (net) { I.data.net = net; I.job.net = net; }
   const host = () => JSON.parse(JSON.stringify({ ...I.data, title: { ...I.data.title, date: '2026-12-02' } })), A = Object.assign(AK.freshAnswers(AK.fromApp(host())), { start: 'cfsite01', started: true, to: ['cfsite02'], toDone: true, count: 2, countDone: true });
-  const run = (a) => PIPE.recompute(AK.fromApp(host()), a ? { v: 2, A: a, D: {}, E: { sld: {}, det: {} }, title: {}, set: { tube: 'lowest', detRows: 2, sldRows: 2 } } : null, {}), r = run(null), q = run(A);
+  const run = (a) => PIPE.recompute(AK.fromApp(host()), a ? { v: 2, A: a, D: {}, E: { sld: {}, det: {} }, title: {}, set: { tube: 'lowest', detRows: 2, sldRows: 2, outs1: true } } : null, {}), r = run(null), q = run(A);
   const job = { ...I.job, date: new Date('2026-11-20T08:00:00Z') };
   return { dxf: dxfCounts(P.T.build(P.SEED_BL, job).text), fresh: spliceSum(r, SP), answered: spliceSum(q, SP), names: Object.fromEntries(q.model.cables.map((c) => [c.id, c.name])) };
 }

@@ -754,6 +754,7 @@
     var A = answersOf(P, raw), sE = cv ? cv.E : v2 ? s.E : null;
     var set = { stage: (opts.stage || set0.stage) === 'built' ? 'built' : 'plan', tube: set0.tube === 'fresh' ? 'fresh' : 'lowest' };
     if (v2 && set0.detOne) set.detOne = true;
+    if (v2 && set0.outs1) set.outs1 = true; /* (splice.js portOf: as before 7.76, for the guard tests) */
     if (v2 && set0.lanesOff) set.lanesOff = true; /* (beta 7.57, E7: the detailed drawing's fiber order by number, kept with the work) */
     /* (beta 7.70, the owner: "it takes up too many sheet", and "Fold when I press Arrange") the detailed drawing in rows (the engine's [E75]): a splicing whose
        first questions are not answered yet starts so; one drawn before stays as it is until Arrange (set.rows, kept with the work) */
