@@ -19411,7 +19411,7 @@
     const net = S.project && !isAcc() ? netOf() : '', odn = net === 'odn', s = odnSet();
     $('plGrpNet').hidden = !net; $('plGrpNetT').textContent = ODN.NET_LABEL[net] || ''; $('plGrpNetS').textContent = odn ? 'this project only' : net ? `nothing only for ${ODN.NET_LABEL[net]} projects yet: they use Common` : '';
     $('stOdn').hidden = !odn; PL_NOT_ODN.forEach((id) => { $(id).hidden = odn; }); if (!odn) return;
-    odnChips($('psOdnVer'), ODN_VER, s.ver, (v) => odnPut({ ver: v })); odnChips($('psOdnNap'), odnNaps(s.ver), s.nap, (v) => odnPut({ nap: v }));
+    odnChips($('psOdnVer'), ODN_VER, s.ver, (v) => guard(() => netAsk({ ver: v }), 'Not changed')); odnChips($('psOdnNap'), odnNaps(s.ver), s.nap, (v) => odnPut({ nap: v }));
     { const D = ODN.drawOf(pmeta(S.project)); [['nap', 'N'], ['cluster', 'C']].forEach(([k, x]) => { $(`psAr${x}On`).checked = D[k].on; $(`psAr${x}Col`).value = D[k].color; $(`psAr${x}Line`).value = D[k].line; $(`psAr${x}W`).value = String(D[k].w); }); $('psArNames').checked = ODN.areaNames(pmeta(S.project)); }
     $('psOdnLoop').checked = s.loops; $('psOdnLoopSum').textContent = 'Beside NAPs, closures, handholes, ODFs. Counted in the tables either way.';
     $('psOdnClo').checked = s.aclo; $('psOdnCloSum').textContent = s.aclo ? 'On: asks to add hybrid closures and dummy NAP boxes along the new cables, as CORE and ACCESS do.' : 'Off: the app does not ask to add closures on this project.';
@@ -25301,6 +25301,25 @@
   /** Written on the open project (or name): its network type, or some of its ODN settings; what shows it drawn again. */
   function netPut(net, name) { const n = name || S.project; if (!n || !ODN.NET_LABEL[net] || netOf(n) === net) return; S.meta = S.meta || {}; S.meta[n] = { ...pmeta(n), net, ...(net === 'odn' && !pmeta(n).odn ? { odn: { ver: 2, nap: 16 } } : {}) }; LOG.info('project.net', { net }); netAfter(); }
   function odnPut(o, name) { const n = name || S.project; if (!n) return; S.meta = S.meta || {}; S.meta[n] = { ...pmeta(n), odn: { ...(pmeta(n).odn || {}), ...o } }; LOG.info('project.odn', { k: Object.keys(o).join(',') }); netAfter(); if (o.ver && n === S.project) renderCableSel(); /* (Route's cables: the 6C drop cable on Version 1 only) */ }
+  /** (beta 7.76, data link 21) The network type or the ODN version changed by a person (o: { net } or { ver }), in Project details or Plan style. With an LCP or a NAP on a pole, or an on-site approval,
+      it is asked first, with what changes; on yes the approval is cancelled, as for any other change. A project done or view only: closed. The app's own calls go to netPut and odnPut. */
+  async function netAsk(o) {
+    const n = S.project, m = pmeta(n), was = o.net ? netOf(n) : odnSet(n).ver, to = o.net || o.ver, back = () => { curNetRender(); if ($('psCA')) plNetRender(); }; if (!n || was === to) return false;
+    const lk = cefLockText(n); if (lk) { toast(lk, 6000); LOG.info('project.net.locked', { to: String(to) }); back(); return false; }
+    const boxes = points.filter((p) => p.project === n && (elemOf(p) === 'NAP' || p.nap || p.nap2)).length, ap = m.approval;
+    if (boxes || ap) {
+      if (!permGate('edit', 'network')) { back(); return false; } const L = [];
+      if (boxes && o.ver) { const A = odnTree(n), B = ODN.tree(odnIn(n), { ...m, odn: { ...(m.odn || {}), ver: to } }), by = new Map((B ? B.lcps : []).map((l) => [l.key, l])), D = A ? A.lcps.filter((l) => { const q = by.get(l.key); return q && (q.odf !== l.odf || q.name !== l.name); }) : [], sh = D.slice(-1)[0], q = sh && by.get(sh.key);
+        L.push(`The splicing, the names of the cables and the drawings are made by the rules of Version ${to}.`); if (sh) L.push(`${D.length === 1 ? 'One LCP gets' : `${D.length} LCPs get`} another number or ODF port: ${sh.name}${q.name !== sh.name ? ` is ${q.name} then,` : ''} at ODF port ${q.odf}${q.odf !== sh.odf ? `, now ${sh.odf}` : ' as now'}.`); }
+      else if (boxes && to === 'odn') L.push('The cables are FEEDER and SUB-FEEDER, each new LCP and NAP gets its number (L901, L901_N01) and its ODF port, and the splicing details are the ODN ones.');
+      else if (boxes && was === 'odn') L.push(`The numbers of the ${odnMany(boxes, 'pole with an LCP or a NAP', 'poles with an LCP or a NAP')}, their ODF ports, the clusters and the ODN splicing are not used on ${ODN.NET_LABEL[to]}: the plan, the KMZ, the BOQ and the splicing details are made as ${ODN.NET_LABEL[to]}. They are kept: ODN again brings them back.`);
+      else if (boxes) L.push(`The plan, the BOQ and the splicing details are made as ${ODN.NET_LABEL[to]}.`);
+      if (ap) L.push(`Its on-site approval${ap.name || ap.n || ap.by ? ` by ${ap.name || ap.n || ap.by}` : ''} is cancelled: the inspector approves it again.`);
+      const T = o.net ? ODN.NET_LABEL[to] : `Version ${to}`, v = await ask(`Change it to ${T}?`, L.join('\n\n'), [{ label: 'Cancel', value: false, primary: true }, { label: `Change to ${T}`, value: true }]);
+      if (!v || S.project !== n) { back(); return false; }
+    }
+    if (o.net) netPut(to, n); else odnPut({ ver: to }, n); changedAfterApproval(n, 'network'); return true;
+  }
   function netAfter() { cloMemo = null; persist(); renderProjects(); if ($('psCA')) { plNetRender(); renderPlanSet(); } if (typeof cloKick === 'function') cloKick('edit'); }
   /* ---- (beta 7.72, ODN session 4) the network from the route (vendor/odn/odn.js tree: FEEDER and SUB-FEEDER, L901 …, N01 to N04, the second cable, the
      notes). Worked out from the records and the cables, never by hand; what a person sets (an LCP's fiber or number) is in meta.odn.lcp. ---- */
@@ -25538,7 +25557,7 @@
   async function odnLcpAsk(k) {
     const T = odnTree(), l = T && T.lcps.find((x) => x.key === k); if (!l) return; const U = odnSet().rules, lk = cefLockText(S.project); if (lk) { toast(String(lk), 6000); return; }
     const F = []; for (let i = 0; i < U.perLeg; i++) { const f = U.feed + i; F.push({ label: `F${f} \u00b7 L${U.no0 + (l.leg - 1) * U.perLeg + i}${f === l.f ? ' (now)' : ''}`, value: `f${f}` }); }
-    const v = await ask(`${l.id || 'This LCP'}: its fiber and number`, `Leg ${l.leg}: the number follows the fiber. A fiber skipped skips its number, and the LCPs after it follow.`, [...F, { label: 'Another number\u2026', value: 'no' }, ...(l.hand ? [{ label: 'Automatic', value: 'auto' }] : []), { label: 'Cancel', value: '' }]); if (!v) return;
+    const v = await ask(`${l.name || 'This LCP'}: its fiber and number`, `Leg ${l.leg}: the number follows the fiber. A fiber skipped skips its number, and the LCPs after it follow.`, [...F, { label: 'Another number\u2026', value: 'no' }, ...(l.hand ? [{ label: 'Automatic', value: 'auto' }] : []), { label: 'Cancel', value: '' }]); if (!v) return;
     const o = { ...((pmeta(S.project).odn || {}).lcp || {}) }; if (v === 'auto') delete o[k]; else if (v === 'no') { const t = await promptText('LCP number', `L${U.no0} to L${U.noMax}.`, 'e.g. L907'), n = parseInt(String(t || '').replace(/\D/g, ''), 10); if (!n) return; if (n < U.no0 || n > U.noMax) { toast(`An LCP number is L${U.no0} to L${U.noMax}`, 4000); return; } o[k] = { ...(o[k] || {}), no: n }; } else o[k] = { f: +v.slice(1) };
     changedAfterApproval(S.project, 'record'); odnPut({ lcp: o }); LOG.info('odn.lcp', { how: v }); if (await odnSync('lcp')) renderPoles(); odnRender();
   }
@@ -25694,9 +25713,9 @@
   /** Project details: Network type, and ODN's version and NAP size. */
   function curNetRender() {
     const on = !!S.project && !isAcc(); $('netRow').hidden = !on; $('curNet').value = netOf(); $('curOdnRows').hidden = !on || !isOdn(); if (!on || !isOdn()) return; const s = odnSet();
-    odnChips($('curOdnVer'), ODN_VER, s.ver, (v) => odnPut({ ver: v })); odnChips($('curOdnNap'), odnNaps(s.ver), s.nap, (v) => odnPut({ nap: v }));
+    odnChips($('curOdnVer'), ODN_VER, s.ver, (v) => guard(() => netAsk({ ver: v }), 'Not changed')); odnChips($('curOdnNap'), odnNaps(s.ver), s.nap, (v) => odnPut({ nap: v }));
   }
-  $('curNet').addEventListener('change', () => netPut($('curNet').value));
+  $('curNet').addEventListener('change', () => guard(() => netAsk({ net: $('curNet').value }), 'Not changed'));
   /** What each version looks like: the made-up pictures. */
   function odnInfoOpen() {
     const b = $('odnInfoB'); b.innerHTML = [2, 1].map((v) => `<div>${ODN.sample(v)}<p class="hint"></p></div>`).join(''); [2, 1].forEach((v, i) => { b.children[i].querySelector('p').textContent = ODN.SAY[v]; });

@@ -22,7 +22,7 @@
 18 | phone > phone | records, route, CEF plans, splicing and the project's settings | share-replace-keepboth.spec.cjs, share-replace-keepboth.test.cjs, share-take-cef-plans-only.spec.cjs, fields-that-must-travel.test.cjs
 19 | plan > reminders | what is still to do: CEF plan and splicing details | asplan-steps-cef-and-splicing.spec.cjs, projects-splicing-row.spec.cjs
 20 | As-Plan > As-Built | records, route, CEF plans, splicing, the reference | asbuilt-starts-from-asplan.spec.cjs, asbuilt-from-asplan-gets-reference.spec.cjs, asbuilt-cef-copies-run.spec.cjs, link-core-access-as-built-unchanged.spec.cjs, link-as-built-boq-planned-numbers.spec.cjs
-21 | network type, version > ODN network | CORE, ACCESS or ODN; Version 1 or 2; NAP size | network-type-on-new-project.spec.cjs, odn-version-and-nap-size.spec.cjs, odn-v1-in-the-app.spec.cjs
+21 | network type, version > ODN network | CORE, ACCESS or ODN; Version 1 or 2; NAP size | network-type-on-new-project.spec.cjs, odn-version-and-nap-size.spec.cjs, odn-v1-in-the-app.spec.cjs, link-odn-type-or-version-change-asks.spec.cjs
 22 | reference KMZ > network | boxes, poles, cables and their names | odn-kmz-import.spec.cjs, odn-kmz-keeps-nap-names.spec.cjs, odn-v1-kmz.test.cjs, link-odn-v1-reference-names-kept.spec.cjs
 23 | reference KMZ > clusters, boundaries | cluster and boundary lines with their names | odn-polygons-from-reference-kmz.spec.cjs
 24 | records > ODN network | ODF, LCP, NAP, closures and their numbers | odn-checks-notes.spec.cjs, odn-lcp-numbers-from-odf-fiber.test.cjs, link-odn-splice-with-no-closure-said.spec.cjs, link-odn-odf-too-small-said.spec.cjs
