@@ -3946,7 +3946,7 @@
     if (P && P.lead) { o.leadOff = true; o.leaders = { photo: !!P.lead.photo, details: !!P.lead.details, number: !!P.num.leader, labels: !!P.lead.labels }; }
     if (P && P.clo && P.clo.style === 'bubble') o.cloStyle = 'bubble';
     if (P && P.nap && (P.nap.lw !== 50 || P.nap.ta !== 'along')) o.napBox = { lw: P.nap.lw, ta: P.nap.ta }; // ((stage 40, item 157) Plan style › NAP boxes: their lines and their label, sent when not the default)
-    if (ODN && ODN.netOf(m) === 'odn') { const s = ODN.setOf(m); if (s.ver === 2) o.odn = { ver: 2, nap: s.nap, ...(s.block ? { block: s.block } : {}) }; } // ((beta 7.72, ODN session 5) Version 2's NAP block)
+    if (ODN && ODN.netOf(m) === 'odn') { const s = ODN.setOf(m); o.odn = { ver: s.ver, nap: s.nap, ...(s.ver === 2 && s.block ? { block: s.block } : {}) }; } // ((beta 7.72, ODN session 5) Version 2's NAP block; (beta 7.73) Version 1's boxes)
     if (P && P.pole && P.pole.llForm === 'one') o.llForm = 'one'; // ((beta 7.23, fixes) Plan style › Lat / long: Lat, Long, on one line)
     const go = m && m.gridOff; if (isObj(go) && Number.isFinite(+go.e) && Number.isFinite(+go.n) && (+go.e || +go.n)) o.gridOff = [+go.e, +go.n]; // ((beta 7.29, grid moved) the map sheets' grid moved on the Drawing
     const tx = mvOk(m && m.mvText, Array.isArray); if (Object.keys(tx).length) o.text = Object.fromEntries(Object.entries(tx).map(([k, L]) => [k, L.map((x) => (x == null ? '' : String(x)))])); // ((beta 7.12, Drawing edit) the texts edited, the notes added, the draw order: only those set)
@@ -7741,7 +7741,7 @@
       h = (used.length ? used : [S.lastType || 'Concrete']).map((t) => dot(typeColor(t), `${t} pole`)).join('')
         + '<span class="lg"><span class="sw" style="background:#fff;border:2px dashed #e03131"></span>Proposed pole</span><span class="lg"><span class="sw" style="background:#fff;border:3px solid #17202a"></span>New pole (As-built)</span>'
         + Object.keys(SV_SHORT).map((el) => sq(SV_COLORS[el], SV_SHORT[el], el === 'Closure' ? 'Closure (POI)' : el)).join('')
-        + Object.values(CAB).map((c) => `<span class="lg"><span class="ln" style="border-top:4px ${c.method === 'UG' ? 'dotted' : 'solid'} ${c.css}"></span>${C.xmlEsc(c.short)} (${c.method})</span>`).join('') + '<span class="lg"><span class="ln" style="border-top:4px solid #868e96"></span>Cable not set</span>'; // v2.29
+        + cabEnt().map(([, c]) => `<span class="lg"><span class="ln" style="border-top:4px ${c.method === 'UG' ? 'dotted' : 'solid'} ${c.css}"></span>${C.xmlEsc(c.short)} (${c.method})</span>`).join('') + '<span class="lg"><span class="ln" style="border-top:4px solid #868e96"></span>Cable not set</span>'; // v2.29
     }
     h += '<span class="lg"><span class="sw" style="background:#1c7ed6"></span>You (GPS)</span>' + (isAcc() ? '<span class="lg"><span class="ln"></span>Way to the pin you opened</span>' : '<span class="lg"><span class="ln" style="border-top-style:solid"></span>Linked route, span length</span>');
     L2.innerHTML = h;
@@ -8271,13 +8271,15 @@
   const risersOf = (R) => { const m = new Map(); (R ? R.spans : []).forEach((s) => { const ks = s.fibers && s.fibers.length ? s.fibers.filter((f) => !f.ex).map((f) => f.cab) : (s.runs || [s.cable]);
     ks.forEach((k) => { if (!CAB[k]) return; [s.a, s.b].forEach((q) => { if (q && elemOf(q) === 'Pole') (m.get(q.id) || m.set(q.id, new Set()).get(q.id)).add(CAB[k].method); }); }); });
     return new Set([...m].filter(([, v]) => v.has('UG') && v.has('AE')).map(([id]) => id)); };
+  /* (beta 7.73) the cables a list offers: the 6C drop only on an ODN project set to Version 1, or where it is the one kept */
+  const cabOk = (k, keep) => !CAB[k].odn || k === keep || (isOdn() && odnSet().ver === 1), cabEnt = (keep) => Object.entries(CAB).filter(([k]) => cabOk(k, keep));
   const CAB_GROUPS = [['light', 'Light cable'], ['fig8', 'Figure 8'], ['conv', 'Conventional · AE'], ['ug', 'UG air-blown'], ['convug', 'Conventional · UG']]; // (2.44.6: conventional AE / UG)
   const cableSel = () => { const k = pmeta().cable; return k === '' || CAB[k] ? k : 'L12'; }; // the cable new links get: the project's last choice
   const cableName = (k) => (CAB[k] ? CAB[k].label : 'Cable not set');
   const linkWith = (a, b, k, more, al) => { const A = alNorm(al); return A ? [a, b, k || '', more && more.length ? more.slice() : [], A] : more && more.length ? [a, b, k || '', more.slice()] : k ? [a, b, k] : [a, b]; }; // v2.42.18: + the span's other runs ((beta 7.16, Span allowance) + its own allowance, al: { p } or { m }; none: as before)
   const hEsc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function renderCableSel() {
-    const sel = $('rbCable'); if (!sel.options.length) { CAB_GROUPS.forEach(([fam, name]) => { const g = document.createElement('optgroup'); g.label = name; Object.entries(CAB).filter(([, c]) => c.fam === fam).forEach(([k, c]) => g.appendChild(new Option(`${c.label} · ${c.method}`, k))); sel.appendChild(g); }); sel.add(new Option('Cable not set', '')); } // (v2.42.24: grouped)
+    const sel = $('rbCable'), had = String(cabOk('L6')); if (sel.dataset.six !== had) { sel.textContent = ''; sel.dataset.six = had; } if (!sel.options.length) { CAB_GROUPS.forEach(([fam, name]) => { const g = document.createElement('optgroup'); g.label = name; cabEnt().filter(([, c]) => c.fam === fam).forEach(([k, c]) => g.appendChild(new Option(`${c.label} · ${c.method}`, k))); sel.appendChild(g); }); sel.add(new Option('Cable not set', '')); } // (v2.42.24: grouped)
     sel.value = cableSel();
   }
   /** Points the cable route runs through: poles, handholes, the site, ODC and ODF (NAP and closure pins sit on a pole). */
@@ -8974,7 +8976,7 @@
     let head = '';
     if (sel) { const e = fibEnd({ path: [sel.id] }, 'from', by), here = all.filter((f) => f.path.includes(sel.id));
       if (e.kind === 'Closure') head = `<div class="clo">Closure ${hEsc(e.ref)} at ${hEsc(sel.poleId || '')}${here.length ? `: ${here.map((f) => { const i = f.path.indexOf(sel.id), sd = fibSide(f, all, by); return `RUN ${f.n} ${i === 0 ? `starts${sd ? ` (${sd})` : ''}` : i === f.path.length - 1 ? 'ends' : 'passes'}`; }).join(' · ')}` : ': no cable yet'}</div>`; }
-    const busy = fibAdd != null, LG = looseGroups(R), cabSel = (f) => `<select data-cc="type" data-n="${f.n}" aria-label="Cable type of RUN ${f.n}">${!f.ex && !CAB[f.cab] ? '<option value="" selected disabled>Cable not set</option>' : ''}${CAB_GROUPS.map(([g, t]) => `<optgroup label="${hEsc(t)}">${Object.entries(CAB).filter(([, c]) => c.fam === g).map(([k, c]) => `<option value="${k}"${!f.ex && k === f.cab ? ' selected' : ''}>${hEsc(c.label)}</option>`).join('')}</optgroup>`).join('')}<optgroup label="Existing cable (drawn only)">${[...new Set([...EX_SIZES, ...(f.ex ? [exCores(f)] : [])])].sort((x, y) => x - y).map((c) => `<option value="ex:${c}"${f.ex && exCores(f) === c ? ' selected' : ''}>Existing ${c}C</option>`).join('')}</optgroup></select>`;
+    const busy = fibAdd != null, LG = looseGroups(R), cabSel = (f) => `<select data-cc="type" data-n="${f.n}" aria-label="Cable type of RUN ${f.n}">${!f.ex && !CAB[f.cab] ? '<option value="" selected disabled>Cable not set</option>' : ''}${CAB_GROUPS.map(([g, t]) => `<optgroup label="${hEsc(t)}">${cabEnt(f.cab).filter(([, c]) => c.fam === g).map(([k, c]) => `<option value="${k}"${!f.ex && k === f.cab ? ' selected' : ''}>${hEsc(c.label)}</option>`).join('')}</optgroup>`).join('')}<optgroup label="Existing cable (drawn only)">${[...new Set([...EX_SIZES, ...(f.ex ? [exCores(f)] : [])])].sort((x, y) => x - y).map((c) => `<option value="ex:${c}"${f.ex && exCores(f) === c ? ' selected' : ''}>Existing ${c}C</option>`).join('')}</optgroup></select>`;
     box.innerHTML = head + `<div class="cl-head"><span class="lbl">CABLES · ${all.length}</span>${busy ? '' : `<button class="btn sm primary" type="button" data-cc="new">＋ New cable${sel ? ` from ${hEsc(sel.poleId || '')}` : ''}</button>`}</div>` // v2.42.24: one list of cables
       + (all.length || LG.length ? '' : '<p class="rb-hint">No cable yet.</p>') // ((stage 36, item 128) the words the buttons say, not again)
       + all.map((f) => { const fi = info.get(f.n) || { len: 0 }, a0 = f.path.length ? fibName(f.path[0]) : '', z0 = f.path.length > 1 ? fibName(f.path[f.path.length - 1]) : '';
@@ -8991,7 +8993,7 @@
     const stSel = (w) => { const v = (w === 'to' ? f.toSt : f.fromSt) || '', e = f.path.length ? fibEnd({ ...f, fromSt: '', toSt: '' }, w, by) : { state: 'New' };
       return `<select data-fa="${w}St" aria-label="${w === 'to' ? 'End' : 'Start'}: new or existing"><option value=""${v ? '' : ' selected'}>${hEsc(e.state || 'New')} (record)</option><option value="New"${v === 'New' ? ' selected' : ''}>New</option><option value="Existing"${v === 'Existing' ? ' selected' : ''}>Existing</option></select>`; };
     const shares = [...info.values()].filter((g) => g.n !== f.n && !g.ex).map((g) => { let m = 0, k = 0; for (let i = 1; i < f.path.length; i++) { const h = R.fib && R.fib.hops.get(spanKey(f.path[i - 1], f.path[i])); if (h && h.fs.some((x) => x.n === g.n)) { k++; m += h.s ? h.s.len : 0; } } return k ? `${k} span${k === 1 ? '' : 's'} (${fmtLen(m)}) with RUN ${g.n}` : ''; }).filter(Boolean);
-    const cabOpts = Object.entries(CAB).map(([k, c]) => `<option value="${k}"${k === f.cab ? ' selected' : ''}>${hEsc(c.short)}</option>`).join(''); // (short: three selects fit a phone)
+    const cabOpts = cabEnt(f.cab).map(([k, c]) => `<option value="${k}"${k === f.cab ? ' selected' : ''}>${hEsc(c.short)}</option>`).join(''); // (short: three selects fit a phone)
     card.innerHTML = `<div class="rf-head"><b><i class="${f.ex ? 'ex' : ''}" style="background:${fibColor(f)};color:${fibColor(f)}"></i>RUN ${f.n}${sd ? ` · ${sd}` : ''}${f.ex ? ` · existing ${exCores(f)}C` : ''}</b><span>${fi.spans || 0} span${fi.spans === 1 ? '' : 's'} · ${fmtLen(fi.len || 0)}</span><button class="btn sm" type="button" data-fa="close" aria-label="Close the details">✕</button></div>`
       + `<div class="rf-ends"><span>From <b>${endTxt('from')}</b></span>${stSel('from')}<span>To <b>${endTxt('to')}</b></span>${stSel('to')}</div>`
       + (shares.length ? `<p class="rb-hint">Shares ${shares.join('; ')}</p>` : '') + (f.ex ? '<p class="rb-hint">An existing cable: drawn on the plan (dashed), not in the BOQ, the cable lengths, the loops or the hardware.</p>' : '')
@@ -9125,7 +9127,7 @@
         + spanAlBlock(sp, l); // ((beta 7.16, Span allowance))
       box.hidden = false; $('rbHint').hidden = true; return;
     }
-    const opts = (v) => [...Object.entries(CAB).map(([kk, c]) => `<option value="${kk}"${kk === v ? ' selected' : ''}>${hEsc(c.label)}</option>`), `<option value=""${v ? '' : ' selected'}>Cable not set</option>`].join('');
+    const opts = (v) => [...cabEnt(v).map(([kk, c]) => `<option value="${kk}"${kk === v ? ' selected' : ''}>${hEsc(c.label)}</option>`), `<option value=""${v ? '' : ' selected'}>Cable not set</option>`].join('');
     box.innerHTML = `<div class="rs-head"><b>Span ${hEsc(sp ? sp.from : '')} → ${hEsc(sp ? sp.to : '')}${sp ? ` · ${fmtLen(sp.len)}` : ''}</b><button class="btn sm" type="button" data-rs="close">Close</button></div>`
       + '<p class="rb-hint">Its runs: each run is a cable of its own on the Drawing, the DXF, the BOQ and the PMI.</p>'
       + runs.map((c, i) => `<div class="rs-run"><b>Run ${i + 1}</b><select data-rs="cab" data-i="${i}" aria-label="Run ${i + 1}: cable">${opts(c)}</select>${i ? `<button class="btn sm" type="button" data-rs="del" data-i="${i}" aria-label="Remove run ${i + 1}">✕</button>` : ''}</div>`).join('')
@@ -10614,7 +10616,7 @@
     const opt = (k, v, t, on, lbl) => `<button class="ib" type="button" data-${k}="${v}" aria-pressed="${!!on}"${lbl ? ` aria-label="${hEsc(lbl)}"` : ''}>${hEsc(t)}</button>`;
     const snaps = `<div class="lbl">SNAP TO POLES WITHIN</div><div class="rt-opts">${SNAP_CH.map((v) => opt('snap', v, v === 'auto' ? `Auto (${Math.max(5, Math.min(25, Math.round(24 * mPerPx())))} m now)` : `${v} m`, snapPref() === v)).join('')}</div>`;
     const picker = (sp, pre) => `<div class="rt-seg" role="group" aria-label="Proposed or existing cable">${opt(`${pre}kind`, 'p', 'Proposed', !sp.ex)}${opt(`${pre}kind`, 'e', 'Existing', sp.ex)}</div>`
-      + (!sp.ex ? CAB_GROUPS.map(([g, t]) => `<div class="lbl2">${hEsc(t)}</div><div class="rt-opts">${Object.entries(CAB).filter(([, c]) => c.fam === g).map(([k, c]) => opt(`${pre}cab`, k, c.short, sp.cab === k, c.label)).join('')}</div>`).join('') // v2.42.24: by family
+      + (!sp.ex ? CAB_GROUPS.map(([g, t]) => `<div class="lbl2">${hEsc(t)}</div><div class="rt-opts">${cabEnt(sp.cab).filter(([, c]) => c.fam === g).map(([k, c]) => opt(`${pre}cab`, k, c.short, sp.cab === k, c.label)).join('')}</div>`).join('') // v2.42.24: by family
         : `<div class="lbl">EXISTING CABLE SIZE</div><div class="rt-opts">${EX_SIZES.map((c) => opt(`${pre}cores`, c, `${c}C`, sp.cores === c)).join('')}<span class="rt-other"><input id="${pre}CoreIn" type="number" inputmode="numeric" min="2" max="1728" placeholder="Other" aria-label="Other size, in cores" value="${EX_SIZES.includes(sp.cores) ? '' : sp.cores}"><button class="ib" type="button" data-coreset="${pre}">C ✓</button></span></div><p class="rt-note">Existing: drawn dashed on the map, the Drawing and the DXF with its size; left out of the BOQ, the cable lengths, the loops and the hardware.</p>`);
     // beta 6.7: a new UG cable: how it is laid and its conduit (the defaults marked: HDD for air-blown fiber, open trench for conventional UG; 2 runs of 114.3 mm)
     const ugBlock = (sp, pre) => { if (sp.ex || !isUG(sp.cab)) return ''; const u = ugOf({ cab: sp.cab, ugm: sp.ugm, cd: sp.cd, cdr: sp.cdr }), d = ugDefM(sp.cab);
@@ -21538,7 +21540,7 @@
   function surveyQty(pts, col) { // (beta 6.0: col.loops: each counted loop [point id, cable, length], for the BOQ table of each GEO sheet)
     const rp = pts.filter((p) => ROUTE_ELS.includes(elemOf(p))), R = fibAnnotate(C.analyzeRoute(rp, effLinks(), { maxSpan: pol().maxSpan || 200, angleDeg: pol().angleDeg || 15 }), rp); // v2.42.20: + the fibers
     const rows = [], add = (code, qty, unit, desc) => rows.push([code, qty, unit, desc]), r1 = (v) => Math.round(v * 10) / 10, isNew = (p) => ['Proposed', 'New'].includes(p.status);
-    const keys = [...Object.keys(CAB), ''], lenBy = {}, polesBy = {}, loopsBy = {}, ml = mloopLen(), pct = allowPct(), allowBy = {}; // (2.45.1 / beta 6.9: pct, allowBy: the span length allowance)
+    const keys = [...Object.keys(CAB).filter((k) => !CAB[k].odn || R.spans.some((sp) => (sp.runs || [sp.cable]).includes(k))), ''], lenBy = {}, polesBy = {}, loopsBy = {}, ml = mloopLen(), pct = allowPct(), allowBy = {}; // (2.45.1 / beta 6.9: pct, allowBy: the span length allowance)
     const PO = alPO(R), AL = PO ? pct : alAny(R.spans), PW = PO ? `${pct} %` : alTxt(R.spans), nOwn = R.spans.filter((sp) => alNorm(sp.al)).length; // ((beta 7.16, Span allowance) in % with no span of its own: as before; else in metres a span, and the spans with their own)
     keys.forEach((k) => { lenBy[k] = 0; polesBy[k] = new Set(); loopsBy[k] = 0; allowBy[k] = 0; });
     const TK = pts.length ? cefTakes(pts[0].project) : null, RL = TK && TK.spans.size ? { ...R, spans: R.spans.flatMap((sp) => { const k = [sp.ia, sp.ib].map(String).sort().join('|'); if (!TK.spans.has(k)) return [sp]; const v = TK.spans.get(k); return v > 0 ? [{ ...sp, len: v }] : []; }) } : R; // ((beta 7.61, E) the lengths without the spans a CEF plan's UG cable replaces (the riser to the site); the loops as they are
@@ -25229,7 +25231,7 @@
   function odnChips(box, L, now, pick) {
     box.textContent = ''; L.forEach(([v, t, off]) => { const b = document.createElement('button'); b.type = 'button'; b.className = box.classList.contains('seg') ? 'chip small' : 'chip'; b.dataset.v = String(v); b.textContent = t; b.disabled = !!off; if (off) b.title = off; b.setAttribute('aria-pressed', String(String(v) === String(now))); b.addEventListener('click', () => pick(v)); box.appendChild(b); });
   }
-  const ODN_VER = [[2, 'Version 2'], [1, 'Version 1 (later)', 'Version 1 comes later']], ODN_NAP = [[16, '1:16'], [8, '1:8']];
+  const ODN_VER = [[2, 'Version 2'], [1, 'Version 1']], ODN_NAP = [[16, '1:16'], [8, '1:8']];
   function npNetRender() {
     const on = ['', 'survey'].includes($('npCat').value || ''), from = on && $('npPurpose').value === 'As-built' ? $('npFromPlan').value : '', net = from ? netOf(from) : npNet, set = from ? odnSet(from) : npOdn;
     $('npNetBox').hidden = !on; if (!on) return;
@@ -25313,7 +25315,7 @@
      crossings, one feeder, the legs, the LCPs, the clusters' NAPs); a pole tapped is left out (tapped again: taken in); Accept writes the spans, the RUNs, the boxes and
      the closures as one Undo step (odnApp marks the boxes it put); the poles it can't reach are listed. ODN only: CORE and ACCESS keep the capture order. ---- */
   let odl = null, odlLayer = null, odlRd = null; const odlSteps = new Map(), ODL_BOX = ['nap', 'napId', 'nap2', 'nap2Id', 'closure', 'closureId'], ODL_BOQ = ['napType', 'napSt', 'napSz', 'nap2Type', 'nap2St', 'nap2Sz', 'cloSt', 'clo', 'cloAuto', 'odnApp', 'napOdn', 'nap2Odn'];
-  const odlLib = () => window.GeOdnLink || null, ODL_C = { feeder: '#d92b2b', carrier: '#8a3ab9', leg: '#1f5fd6', second: '#159947', way: '#1f5fd6' };
+  const odlLib = () => window.GeOdnLink || null, ODL_C = { feeder: '#d92b2b', carrier: '#8a3ab9', leg: '#1f5fd6', second: '#159947', branch: '#159947', way: '#1f5fd6' };
   /** The roads around the project's poles: a road pack's, else OpenStreetMap's (online), else the offline map's; [] when none. Kept while the poles stand in the same place. */
   async function odlRoads(P) {
     const la = P.map((p) => +p.lat), lo = P.map((p) => +p.lon), m = 0.0022, bb = [Math.min(...la) - m, Math.min(...lo) - m, Math.max(...la) + m, Math.max(...lo) + m], k = bb.map((v) => v.toFixed(4)).join(); if (odlRd && odlRd.k === k) return odlRd.v;
@@ -25351,7 +25353,7 @@
   function odlCard() {
     const box = $('odlCard'), q = odl; box.hidden = !q; document.body.classList.toggle('odlon', !!q); if (!q) return; const R = q.R, el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }, B = $('odlB'), n = R.n || {}, cnt = (k) => R.runs.filter((r) => r.role === k).length;
     $('odlT').textContent = q.how === 'auto' ? 'Auto design' : 'Link like a planner'; B.innerHTML = ''; const ok = !R.why && (R.runs.length || (R.boxes || []).length);
-    const parts = [cnt('feeder') && 'the feeder', cnt('carrier') + cnt('leg') && odnMany(cnt('carrier') + cnt('leg'), 'sub-feeder'), cnt('second') && odnMany(cnt('second'), 'second cable'), cnt('way') && odnMany(cnt('way'), 'cable'), n.naps && odnMany(n.naps, 'NAP'), n.lcps && odnMany(n.lcps, 'LCP'), n.clos && odnMany(n.clos, 'closure')].filter(Boolean);
+    const parts = [cnt('feeder') && 'the feeder', cnt('carrier') + cnt('leg') && odnMany(cnt('carrier') + cnt('leg'), 'sub-feeder'), cnt('second') && odnMany(cnt('second'), 'second cable'), cnt('branch') && odnMany(cnt('branch'), 'branch', 'branches'), cnt('way') && odnMany(cnt('way'), 'cable'), n.naps && odnMany(n.naps, 'NAP'), n.lcps && odnMany(n.lcps, 'LCP'), n.clos && odnMany(n.clos, 'closure')].filter(Boolean);
     B.appendChild(el('p', 'odlsay', R.why || (ok ? `Proposed: ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]}${n.spans ? ` \u00b7 ${odnMany(n.spans, 'span')}, ${(n.m / 1000).toFixed(2)} km, the longest ${n.long} m${n.cross ? `, ${n.cross} across a road` : ''}` : ''}.` : 'Nothing to add: every NAP and LCP is on a cable already.')));
     if (R.away.length) { const D = el('details', 'odlaway'), L0 = R.away.slice(0, 60); D.appendChild(el('summary', '', `${odnMany(R.away.length, 'pole')} it can't reach`)); L0.forEach((x) => { const b = el('button', 'btn small', `${odlNm(x.id)}: ${x.why}`); b.type = 'button'; b.addEventListener('click', () => { const p = points.find((z) => String(z.id) === String(x.id)); if (p) { map.setView([+p.lat, +p.lon], Math.max(map.getZoom(), 18), { animate: false }); mapPulse(+p.lat, +p.lon); } }); D.appendChild(b); }); if (R.away.length > 60) D.appendChild(el('p', 'hint', `and ${R.away.length - 60} more`)); B.appendChild(D); }
     const N = (R.notes || []).concat(((R.T || {}).notes || []).map((x) => x.t)), outN = Object.keys(q.out).length; if (N.length) { const D = el('details', 'odlnotes'); D.appendChild(el('summary', '', odnMany(N.length, 'note'))); N.slice(0, 40).forEach((t) => D.appendChild(el('p', 'hint', t))); B.appendChild(D); }
@@ -31372,7 +31374,7 @@
      Exports go through the app's save and share. An accepted task is view-only.
      meta.splice = { v: 1, A: the page's answers, tube: 'lowest' | 'fresh', at, by, o (who saved it), made }
      A phone on an older version keeps meta.splice as it came (it does not know it) and sends it back unchanged. */
-  const SPL_PAGE = 'vendor/splice/splice.html', ODN_SPL_PAGE = 'vendor/odn/splice.html', /* (beta 7.72, ODN session 7) an ODN project's own splicing page: the company's rules, the LCPs, the closures */ SPL_MAX = 200000, SPL_NEW_SIZES = [...new Set(Object.values(CAB).map((c) => c.cores))].sort((a, b) => a - b);
+  const SPL_PAGE = 'vendor/splice/splice.html', ODN_SPL_PAGE = 'vendor/odn/splice.html', /* (beta 7.72, ODN session 7) an ODN project's own splicing page: the company's rules, the LCPs, the closures */ SPL_MAX = 200000, SPL_NEW_SIZES = [...new Set(Object.values(CAB).filter((c) => !c.odn).map((c) => c.cores))].sort((a, b) => a - b);
   let splNow = null; // { name, focus, wrote }: the project open on the page; wrote: a record or a cable was changed there
   /** A project's splicing answers, well formed (null: none, or not readable). */
   function spliceClean(s) {
@@ -32117,7 +32119,7 @@
   }
   /** A new cable of n fibers: the cable type of that size, in the RUN's own family first, then the project's, figure 8, UG, light. */
   const splCab = (f, n) => { const pc = pmeta().cable, fams = [CAB[f.cab] && CAB[f.cab].fam, CAB[pc] && CAB[pc].fam, 'fig8', 'conv', 'ug', 'convug', 'light'].filter(Boolean);
-    for (const fam of fams) { const k = Object.keys(CAB).find((x) => CAB[x].fam === fam && CAB[x].cores === n); if (k) return k; } return ''; };
+    for (const fam of fams) { const k = Object.keys(CAB).find((x) => CAB[x].fam === fam && CAB[x].cores === n && cabOk(x)); if (k) return k; } return ''; };
   const SPL_FAM = { light: 'a light cable', fig8: 'a figure 8 cable', conv: 'a conventional AE cable', ug: 'a UG air-blown cable', convug: 'a conventional UG cable' };
   /** A cable (RUN) changed on the page: o = { size | cab, fpt, cid }. Written on the RUN as Route writes it (the closures' sizes follow). */
   async function spliceSetRun(fid, o) {

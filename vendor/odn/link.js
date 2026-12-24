@@ -1,6 +1,6 @@
 /* G-eSAA, ODN (FTTH): linking the poles the way a planner would, and the auto design (beta 7.72, ODN session 10; the owner's decisions D18 and D19). No screen in here: the
    app shows what this proposes, writes it when it is accepted (one Undo) and draws it dashed before. CORE and ACCESS never use it (theirs: C.autoLinks, capture order).
-     GeOdnLink.link(I, o)     the cables that are missing: { runs: [{ role: 'feeder' | 'carrier' | 'leg' | 'second' | 'way', cores, path }], away: [{ id, why }], loose, n, notes }
+     GeOdnLink.link(I, o)     the cables that are missing: { runs: [{ role: 'feeder' | 'carrier' | 'leg' | 'second' | 'branch' (Version 1) | 'way', cores, path }], away: [{ id, why }], loose, n, notes }
      GeOdnLink.design(I, o)   the same, then the NAPs of the clusters (scenario 2), the LCPs and the closures: + { boxes: [{ id, nap, lcp, clo }], P, T (the network with them) }
    I: { records, runs: as GeOdn.tree's, spans: [[a, b]], roads: [{ coords, hw, name }], lines: [[[lat, lon] ...] ...] (the reference's survey paths), areas }
    o: { maxSpan (200), meta (the project's), out: { id: 1 } (poles left out), clusters: 'all' (more NAPs in a cluster that has some) | false }
@@ -89,6 +89,12 @@
   function walkNaps(Z, U, has, first) {
     var G = [], cur = null; Z.forEach(function (z, k) { if (z.lcp) { cur = { i: z.i, z: [], has: true }; G.push(cur); return; } var d = cur && cur.z.length ? z.s - cur.z[0].s : 0, nx = Z[k + 1], alone = !nx || nx.lcp || nx.s - z.s > U.span, h = has && has(z.i) && !(cur && cur.has && cur.i === z.i), cap = G.length === 1 && first ? first : U.napsPerLcp;
       if (!cur || h || cur.z.length >= cap || d > U.span + U.spanMore || (d > U.span && !alone)) { cur = { i: z.i, z: [z], has: !!h }; G.push(cur); } else cur.z.push(z); }); return G; }
+  /* (beta 7.73) Version 1's: two NAPs to an LCP, its N01 and its N02; tiny: the side streets with one NAP on them [{ at: its place on this cable, len }]: one that leaves at or after an
+     N01, before the next NAP, has that LCP's N02 (on a branch) -> the same, with kid: the side street */
+  function walkNaps1(Z, U, has, tiny) {
+    var G = [], cur = null, took = []; Z.forEach(function (z, k) { if (z.lcp) { cur = { i: z.i, z: [], has: true, cap: U.napsPerLcp }; G.push(cur); return; } var d = cur && cur.z.length ? z.s - cur.z[0].s : 0, nx = Z[k + 1], h = has && has(z.i) && !(cur && cur.has && cur.i === z.i);
+      if (cur && !h && cur.z.length < cur.cap && d <= U.span + U.spanMore) { cur.z.push(z); return; } var K = (tiny || []).filter(function (q) { return took.indexOf(q) < 0 && q.at >= z.i && (!nx || nx.lcp || nx.i > q.at) && q.len <= U.span + U.spanMore; })[0] || null; if (K) took.push(K);
+      cur = { i: z.i, z: [z], has: !!h, cap: K ? U.napsPerLcp - 1 : U.napsPerLcp, kid: K }; G.push(cur); }); return G; }
   /* whose NAPs are whose: { a cable's fid: [{ i, pole, s }] } along it, a NAP on a leg and on what carries it the leg's */
   function own(T, B, by) { var M = {}, two = function (c) { return c.second ? 1 : 0; }; T.cables.forEach(function (c) { var s = 0; c.s = c.ids.map(function (id, i) { return i ? (s += dist(by[c.ids[i - 1]], by[id])) : 0; }); });
     B.forEach(function (b) { if (b.lcp) return; var W = T.cables.map(function (c) { return { c: c, i: c.ids.indexOf(b.pole) }; }).filter(function (w) { return w.i >= 0; }); if (!W.length) return; var S = W.filter(function (w) { return w.c.role === 'sub' && w.i > 0; }); if (S.length) W = S;
@@ -104,7 +110,7 @@
   var nm = function (I, id) { var r = I.records.filter(function (x) { return x.id === id; })[0] || {}; return String(r.poleId || '').split(' / ')[0].trim() || 'a pole with no ID'; };
 
   function link(I, o) {
-    o = o || {}; var U = O.setOf(o.meta || {}).rules, M = o.maxSpan || 200, notes = [], out = { runs: [], away: [], loose: 0, notes: notes, n: {} }, P = pointsOf(I); if (o.out) P = P.filter(function (p) { return p.t !== 'pole' || !o.out[p.id]; });
+    o = o || {}; var U = O.setOf(o.meta || {}).rules, V1 = O.setOf(o.meta || {}).ver === 1, LC = V1 ? U.legFibers : 12, M = o.maxSpan || 200, notes = [], out = { runs: [], away: [], loose: 0, notes: notes, n: {} }, P = pointsOf(I); if (o.out) P = P.filter(function (p) { return p.t !== 'pole' || !o.out[p.id]; });
     var olt = I.records.filter(function (r) { return r.element === 'Site' && r.siteKind === 'OLT'; })[0]; if (!olt) { out.why = 'Put the OLT site first (Add Pin \u203a OLT): the feeder starts there.'; return out; }
     var T = O.tree({ records: I.records, runs: I.runs || [] }, o.meta), X = edges({ points: P, runs: I.runs, spans: I.spans, roads: I.roads, lines: I.lines }, { maxSpan: M }), start = [olt.id], mine = {}, from = {}; out.X = X; out.roads = X.roads; out.from = from;
     T.cables.forEach(function (c) { var m = c.at; c.ids.forEach(function (id, i) { if (i) m += dist(X.by[c.ids[i - 1]], X.by[id]); if (!mine[id]) { mine[id] = c; start.push(id); from[id] = m; } }); });
@@ -115,13 +121,16 @@
     var span = function (a, b) { return dist(X.by[a], X.by[b]); }, lcp = {}; B.forEach(function (b) { if (b.lcp) lcp[b.pole] = 1; });
     var run = function (role, cores, path, on) { if (path.length > 1) out.runs.push({ role: role, cores: cores, path: path, own: !on }); }; /* (own: a cable that starts there, not the last one going on) */
     var full = {}; T.legs.forEach(function (g) { for (var x = T.cables.filter(function (c) { return c.fid === g.fid; })[0]; x; x = T.cables.filter(function (c) { return c.fid === x.up; })[0]) full[x.fid] = (full[x.fid] || 0) + 1; }); var gone = {}, M0 = own(T, B, X.by); out.T0 = T; out.M0 = M0; out.lcp = lcp; out.gone = gone; out.at = []; /* (at: where the auto design puts an LCP: { path, i, lo: the first place on it that is this cable's }) */
-    if (all) { var way = function (S, root) { run(root ? 'feeder' : 'way', root ? U.feeder || 72 : 12, S.path); S.kids.forEach(function (k) { way(k.S); }); }; strings(g.up, load).forEach(function (S) { way(S, S.from === olt.id); }); }
-    else strings(g.up, load).forEach(function (S) { S.root = S.from === olt.id; var c = mine[S.from]; if (!S.root && c && c.role === 'sub' && !c.second && c.cores <= 12 && c.ids[c.ids.length - 1] === S.from && !gone[c.fid]) { gone[c.fid] = 1; S.goes = c; S.base = c.ids.length - 1; S.path = c.ids.concat(S.path.slice(1)); S.kids.forEach(function (k) { k.at += S.base; }); } legs(S); total(S); place(S, true); });
+    if (all) { var way = function (S, root) { run(root ? 'feeder' : 'way', root ? U.feeder || 72 : LC, S.path); S.kids.forEach(function (k) { way(k.S); }); }; strings(g.up, load).forEach(function (S) { way(S, S.from === olt.id); }); }
+    else strings(g.up, load).forEach(function (S) { S.root = S.from === olt.id; var c = mine[S.from]; if (!S.root && c && c.role === 'sub' && !c.second && !c.br && c.cores <= LC && c.ids[c.ids.length - 1] === S.from && !gone[c.fid]) { gone[c.fid] = 1; S.goes = c; S.base = c.ids.length - 1; S.path = c.ids.concat(S.path.slice(1)); S.kids.forEach(function (k) { k.at += S.base; }); } legs(S); total(S); place(S, true); });
     /* a string's NAPs in legs of five LCPs; a branch with one or two NAPs right after a leg's first LCP: its second cable (D8) */
     function legs(S) {
       var s = [0]; S.path.slice(1).forEach(function (id, i) { s.push(s[i] + span(S.path[i], id)); }); S.s = s; S.Z = []; if (S.goes) S.Z = along(S.goes, M0, lcp); S.path.forEach(function (id, i) { if (i <= S.base && (S.goes || !i)) return; for (var n = 0; n < (load[id] || 0); n++) S.Z.push({ i: i, s: s[i] }); if (!load[id] && lcp[id]) S.Z.push({ i: i, s: s[i], lcp: true }); });
       S.kids.forEach(function (k) { legs(k.S); k.tiny = !k.S.kids.length && k.S.Z.length <= 2 && k.S.Z.length > 0 && !k.S.path.slice(1).some(function (id) { return lcp[id]; }); });
       S.legs = []; var Z = S.Z.slice(), has = function (i) { return lcp[S.path[i]]; };
+      if (V1) { /* (Version 1: five LCPs of two NAPs to a leg; a side street with one NAP is a branch of it) */
+        var tiny = S.kids.filter(function (k) { return k.tiny && k.S.Z.length === 1 && !k.S.Z[0].lcp; }).map(function (k) { return { at: k.at, len: k.S.s[k.S.s.length - 1], k: k }; }).sort(function (a, b) { return a.at - b.at; }), G1 = walkNaps1(Z, U, has, tiny);
+        while (G1.length) { var L1 = { G: G1.splice(0, U.perLeg), second: null, par: 0, brs: [] }; L1.G.forEach(function (g) { if (g.kid) { g.kid.k.leg = L1; L1.brs.push({ i: g.i, k: g.kid.k }); } }); S.legs.push(L1); } return; }
       while (Z.length) { var z0 = Z[0], pick = null, G = walkNaps(Z, U, has);
         var n0 = G[0].z[0] || z0; if (!(S.goes && !S.legs.length && T.cables.some(function (c) { return c.second && c.ids[0] === S.path[G[0].i]; }))) S.kids.filter(function (k) { return k.tiny && !k.leg && k.at >= G[0].i && s[k.at] - n0.s + k.S.s[k.S.s.length - 1] <= U.span + U.spanMore; }).sort(function (a, b) { return s[a.at] + a.S.s[a.S.s.length - 1] - s[b.at] - b.S.s[b.S.s.length - 1]; }).some(function (k) { var G2 = walkNaps(Z, U, has, U.napsPerLcp - k.S.Z.length); if (G2[1] && G2[1].i <= k.at) return false; pick = k; G = G2; return true; });
         /* (more LCPs on the leg, no branch: the first one's N03 and N04 get their second cable along the leg's own poles, F3 has the next LCP's light) */
@@ -142,7 +151,7 @@
       var Z = rest[rest.length - 1], far = kids.reduce(function (n, k) { return Math.max(n, k.at); }, 0), b0 = S.legs.length > 1 ? S.legs[S.legs.length - 2].b : 0; if (Z && !one && far > S.base && far >= b0 && far < Z.tap) { Z.tap = far; last = rest.reduce(function (n, L) { return Math.max(n, L.tap); }, 0); }
       kids.forEach(function (k) { last = Math.max(last, k.at); }); var need = (root ? total : total - rest.filter(function (L) { return !L.tap; }).length) * U.legFibers;
       if (!one && (last || root) && need) run(root ? 'feeder' : 'carrier', size(Math.max(root ? 72 : 24, need)), cut(0, last)); if (need > SIZES[SIZES.length - 1]) notes.push(need / U.legFibers + ' legs need ' + need + ' fibers: more than one ' + SIZES[SIZES.length - 1] + 'C.');
-      S.legs.forEach(function (L) { var on = rest.indexOf(L) < 0; L.G.forEach(function (q) { if (!q.has) out.at.push({ path: S.path, i: q.i, lo: on ? 0 : L.tap }); }); run('leg', 12, on ? S.path.slice(S.base, L.b + 1) : cut(L.tap, L.b), on); if (L.par) run('second', U.second || 12, S.path.slice(L.a, L.par + 1)); if (L.second) run('second', U.second || 12, S.path.slice(L.a, L.second.at + 1).concat(L.second.S.path.slice(1))); }); kids.forEach(function (k) { place(k.S); });
+      S.legs.forEach(function (L) { var on = rest.indexOf(L) < 0; L.G.forEach(function (q) { if (!q.has) out.at.push({ path: S.path, i: q.i, lo: on ? 0 : L.tap }); }); run('leg', LC, on ? S.path.slice(S.base, L.b + 1) : cut(L.tap, L.b), on); (L.brs || []).forEach(function (q) { run('branch', LC, S.path.slice(q.i, q.k.at + 1).concat(q.k.S.path.slice(1))); }); if (L.par) run('second', U.second || 12, S.path.slice(L.a, L.par + 1)); if (L.second) run('second', U.second || 12, S.path.slice(L.a, L.second.at + 1).concat(L.second.S.path.slice(1))); }); kids.forEach(function (k) { place(k.S); });
     }
     /* in numbers */
     var seen = {}; out.spans = []; out.runs.forEach(function (r) { r.path.slice(1).forEach(function (b, i) { var k = key(r.path[i], b); if (!seen[k]) { seen[k] = 1; out.spans.push([r.path[i], b]); } }); });
@@ -169,7 +178,7 @@
     return { add: add, say: say, more: more };
   }
   function design(I, o) {
-    o = o || {}; var meta = o.meta || {}, U = O.setOf(meta).rules, nap = O.napType(meta), P = { records: I.records.map(function (r) { return Object.assign({}, r, { boq: Object.assign({}, r.boq) }); }), runs: (I.runs || []).slice() }, by = {}, boxes = {}; P.records.forEach(function (r) { by[r.id] = r; });
+    o = o || {}; var meta = o.meta || {}, U = O.setOf(meta).rules, V1 = O.setOf(meta).ver === 1, nap = O.napType(meta), P = { records: I.records.map(function (r) { return Object.assign({}, r, { boq: Object.assign({}, r.boq) }); }), runs: (I.runs || []).slice() }, by = {}, boxes = {}; P.records.forEach(function (r) { by[r.id] = r; });
     var box = function (id, what) { var b = boxes[id] = boxes[id] || { id: id, nap: 0, lcp: 0, clo: 0 }; b[what]++; put(by[id], what, nap); }, J = function () { return { records: P.records, runs: P.runs, spans: I.spans, roads: I.roads, lines: I.lines, areas: I.areas }; };
     var first = link(J(), o); if (first.why) return first; var say = [], more = 0;
     if (o.clusters !== false && (I.areas || []).some(function (a) { return a.k === 'cluster'; })) { first.on = {}; O.tree(P, meta).cables.forEach(function (c) { c.ids.slice(1).forEach(function (id) { first.on[id] = 1; }); }); var c2 = clusterNaps(J(), o, meta, first); c2.add.forEach(function (id) { box(id, 'nap'); }); say = c2.say; more = c2.more; }
@@ -178,6 +187,8 @@
     /* the LCPs: along each cable one for every four NAPs, in its N01's box; no room there: in a closure before it. The new cables' as link() laid them; then the cables that were there */
     var T = L.T0, cable = {}, lcp = L.lcp, M = L.M0, spots = L.at.map(function (q) { return { ids: q.path, i: q.i, lo: q.lo }; }); T.cables.forEach(function (c) { cable[c.fid] = c; });
     T.cables.forEach(function (c) { if (L.gone[c.fid] || c.second || !(M[c.fid] || []).length) return; var u = cable[c.up], K = T.cables.filter(function (k) { return k.up === c.fid; });
+      if (V1) { var one = function (k) { return !lcp[k.ids[0]] || k.br ? (M[k.fid] || []).length === 1 && !(M[k.fid] || []).some(function (z) { return lcp[z.pole]; }) && !T.cables.some(function (q) { return q.up === k.fid; }) : false; }; /* (Version 1: a cable with one NAP that leaves a leg: a branch, its NAP the N02 of the LCP before) */
+        if (u && u.role === 'sub' && one(c) && (M[c.up] || []).length) return; walkNaps1(along(c, M, lcp), U, function (i) { return lcp[c.ids[i]]; }, c.role === 'sub' ? K.filter(one).map(function (k) { return { at: c.ids.indexOf(k.ids[0]), len: k.s[k.s.length - 1] }; }) : []).forEach(function (g) { if (!g.has) spots.push({ ids: c.ids, i: g.i, lo: 0 }); }); return; }
       if (u && !K.length && M[c.fid].length <= 2 && (M[c.up] || [])[0] && M[c.up][0].pole === c.ids[0] && !M[c.fid].some(function (z) { return lcp[z.pole]; })) return; /* (a second cable drawn before its LCP) */
       var two = K.filter(function (k) { return !lcp[k.ids[0]] || k.second; }).filter(function (k) { return k.ids[0] === M[c.fid][0].pole && (M[k.fid] || []).length && (M[k.fid] || []).length <= 2; })[0];
       var G = walkNaps(along(c, M, lcp), U, function (i) { return lcp[c.ids[i]]; }, two ? U.napsPerLcp - M[two.fid].length : 0), g0 = G[0]; G.forEach(function (g) { if (!g.has) spots.push({ ids: c.ids, i: g.i, lo: 0 }); });
@@ -185,8 +196,8 @@
     spots.forEach(function (q) { var i = q.i, id = q.ids[i], j = i; if (room(by[id])) { box(id, 'lcp'); lcp[id] = 1; return; } var busy = function (n) { return !room(by[q.ids[n]]) || by[q.ids[n]].nap || lcp[q.ids[n]]; };
       do { j--; } while (j > q.lo && j > i - 6 && busy(j)); if (j >= Math.max(q.lo, 1) && !busy(j)) { id = q.ids[j]; box(id, 'lcp'); lcp[id] = 1; if (!by[id].closure) box(id, 'clo'); } else L.notes.push(nm(I, q.ids[i]) + ' has two boxes already and no free pole before it: put its LCP by hand.'); });
     /* the closures: where a cable leaves another (a second cable leaves its N01: none) */
-    O.tree(P, meta).cables.forEach(function (c) { var id = c.ids[0]; if (!c.up || c.second || !by[id] || by[id].element !== 'Pole' || by[id].closure) return; box(id, 'clo'); });
+    O.tree(P, meta).cables.forEach(function (c) { var id = c.ids[0]; if (!c.up || c.second || (c.br && by[id] && by[id].nap) || !by[id] || by[id].element !== 'Pole' || by[id].closure) return; box(id, 'clo'); });
     L.T = O.tree(P, meta); L.P = P; L.boxes = Object.keys(boxes).map(function (k) { return boxes[k]; }); var sum = function (k) { return L.boxes.reduce(function (t, b) { return t + b[k]; }, 0); }; L.n.naps = sum('nap'); L.n.lcps = sum('lcp'); L.n.clos = sum('clo'); L.more = more; return L;
   }
-  return { link: link, design: design, edges: edges, pointsOf: pointsOf, walkNaps: walkNaps, strings: strings, grow: grow };
+  return { link: link, design: design, edges: edges, pointsOf: pointsOf, walkNaps: walkNaps, walkNaps1: walkNaps1, strings: strings, grow: grow };
 });
