@@ -63,9 +63,10 @@
     <button class="rb" type="button" id="exportBtn" title="Export: PDF, DXF, both, or the FTP"><svg class="i"><use href="#ce-export"/></svg>Export</button>
   </div>
   <div class="ofbar" id="fibBar">
-    <span class="vseg v2" role="group" aria-label="The fibers, listed by LCP or by pole">
+    <span class="vseg v2" role="group" aria-label="The fibers, listed by LCP or by pole; the loss budget of each NAP">
       <button type="button" data-by="lcp" aria-pressed="true" title="Each LCP: its feed, its 1:4 and where the four outputs go">By LCP</button>
       <button type="button" data-by="pole" aria-pressed="false" title="Pole by pole, as the team walks the cables: what to splice at each one">By pole</button>
+      <button type="button" data-by="loss" aria-pressed="false" title="Each NAP: its loss budget, and its power meter test">Loss</button>
     </span>
     <input type="search" id="fibFind" placeholder="Find a pole, NAP or LCP" aria-label="Find a pole, NAP or LCP" autocomplete="off" autocapitalize="characters" spellcheck="false">
   </div>
@@ -82,6 +83,7 @@
 <script src="odn.js"></script>
 <script src="spl.js"></script>
 <script src="spldraw.js"></script>
+<script src="loss.js"></script>
 <script src="splpage.js"></script>
 </body>
 </html>
