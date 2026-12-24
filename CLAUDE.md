@@ -298,7 +298,7 @@ README "What changed", beta 7.71 / 2.45.72 (the owner, 23 Dec: "i cannot see whe
 - **What must hold on both drawings, on every sheet:** no line through words, a box or another cable's words; no box or words cut by a sheet; every cable followed by eye from end to end (straight, one turn, or a lettered tag that stands exactly twice); the legend inside the frame, only what is drawn (`gridLegend`, `[E77]`).
 - **Tests:** `tests/regression/` `splice-cables-easy-to-follow` (`.test.cjs`, on the made-up trunk of `tests/splice-trunk-fixture.cjs`, also `splice-loop-fixture.cjs`) and `splice-easy-to-follow-in-the-app` (`.spec.cjs`).
 
-## ODN (FTTH) planning (7.72)
+## ODN (FTTH) planning (7.72, Version 1 and the owner's references 7.73)
 
 - **CORE and ACCESS stay as they are.** `tests/regression/odn-guard-core-access-unchanged` locks what they make; its fixtures (`tests/fixtures/odn-guard-*.json`) are never made again to let a change pass.
 - **The network type** is `meta.net` (`core`, `access`, `odn`; none: access), an ODN project's settings `meta.odn`; read them through `netOf`, `isOdn`, `odnSet` in `app.js`. Rules with no screen live in `vendor/odn/odn.js` (`GeOdn`) and `vendor/cableid/cableid.js` (`GeCableId`), so the tests use the same code.
@@ -311,6 +311,11 @@ README "What changed", beta 7.71 / 2.45.72 (the owner, 23 Dec: "i cannot see whe
 - **ODN drawing tests** use `tests/regression/_sheetcheck.cjs` (words over words, a line through words, anything off its sheet): a change to `spldraw.js` keeps it empty on the small and the larger made-up network.
 - **Link like a planner and Auto design:** `GeOdnLink` (`vendor/odn/link.js`, no screen) proposes from the records, the cables, the roads and the clusters; it never changes what it is given. `odlStart` … `odlAccept` in `app.js` show it dashed and write it as one step (`routeUndo` `{ odl }`). A cable it adds is kept apart from the one before it by `own`, so `GeOdn.tree` reads what was proposed. CORE and ACCESS keep `C.autoLinks`. Its tests build a made-up town with `tests/regression/_odntown.cjs`; after a change to `link.js` also design a few hundred random towns and read each with `GeOdn.tree` and `GeOdnSpl.plan` (no note but a full 144C).
 - **The KMZ of an ODN project** is `vendor/odn/kmz.js` (`GeOdnKmz`, no screen): `take` (the reference's network against the project's records, nothing written; `odkStart` and `odkWrite` in `app.js` ask and write, undone by `odlUndo`) and `folders` (given to `C.buildKml` as `extra` by `odnKmzNet`). What `folders` writes, `take` reads back: a change to one is checked with the other. Without `extra` the KMZ is written as before.
+- **Two versions** (`setOf(m).ver`, V1 / V2 in `odn.js`, `spl.js`, `spldraw.js`, `link.js`, `kmz.js`): their rules are `rulesOf(ver)`, kept apart (`meta.odn.rules1` for Version 1). Version 1's made-up network is `tests/regression/_odnv1.cjs`. A change to one version is checked on both (`tests/regression/odn-*.test.cjs`).
+- **A branch of a leg** (`legRoot` in `odn.js`): on both versions it carries the leg's own fibers; on Version 2 only a 12F that leaves a 12F leg and leads to an LCP. **A NAP's third element in `lock.naps`** (`[lcpKey, n, 1]`) means a reference named it: `ofRef` keeps it with that LCP wherever it stands, and `way()` feeds it back over the branch (`back: true`) on a spare fiber.
+- **The plan's boxes stay within the road** (`odn-boxes-within-the-road.test.cjs`), their words beside them, along them: nothing larger, no words in the box.
+- **The CORE / ACCESS detailed drawing** draws a same-number splice straight across (`strait` in `splice.js`; `noStrait` only for the guard's fixtures).
+- **The owner's references** (plans, KMZ, splicing) and what is made from them hold real sites: never in the repository, a test, a picture or an outside service.
 - **ODN tests** share `tests/regression/_odn.cjs`. A record's id has its project's name in it (the app keeps records by id).
 
 ## Work in progress
