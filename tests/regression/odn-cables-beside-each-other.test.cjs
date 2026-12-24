@@ -83,3 +83,15 @@ for (const ver of [2, 1]) test(`Version ${ver}: each cable\u2019s name by its ow
   }
   assert.ok(names >= 20, `${names} names`);
 });
+
+test('Three cables on the same poles: no name beside another one\u2019s; on a sheet a long span only enters, the cable\u2019s own name, not its size', () => {
+  const lblC = 'PROPOSED 24C AE SUB-FEEDER 3', all = [lblA, lblB, lblC]; let together = 0, generic = 0, small = 0, seen = 0;
+  for (const boxes of [{ 2: N1, 3: N(2), 5: N(3), 6: N(4) }, { 2: N1, 4: N(2) }, { 3: N1, 4: N(2), 5: N(3) }]) for (const gap of [36, 30]) {
+    const J = job(2, boxes, { to: 12 }), E0 = J.pts[0].E, N0 = J.pts[0].N; J.pts.forEach((p, i) => { p.E = E0 + Math.min(i, 5) * gap; p.N = N0 + Math.max(0, i - 5) * gap; });
+    const A = J.fibs[0], ids = A.path; J.fibs = [0, 1, 2].map((k) => { const pa = k ? ids.slice(0, 12 - 2 * k) : ids; return { n: k + 1, cab: 'L12', ex: false, path: pa, lbl: all[k], steps: pa.slice(1).map((b, i) => { const n = 1 + [1, 2].filter((q) => i + 2 <= 12 - 2 * q).length; return { a: pa[i], b, k: Math.min(k, n - 1), n }; }), ...(k ? { by: pa.slice(1, -1) } : {}) }; });
+    const C = P.T.build(P.SEED_BL, { ...J, debug: true }).report.movable.filter((m) => /^cable/.test(m.kind) && m.box && m.kind !== 'cableline'); seen += C.length; for (const w of all) assert.ok(C.some((m) => m.text.join() === w), `${w} on the plan`);
+    C.forEach((a, i) => C.slice(i + 1).forEach((b) => { const an = (a.box[4] || 0) * Math.PI / 180, u = [Math.cos(an), Math.sin(an)], dx = b.box[0] - a.box[0], dy = b.box[1] - a.box[1]; if (Math.abs(dx * u[0] + dy * u[1]) < (a.box[2] + b.box[2]) / 2 - 0.1 && Math.abs(-dx * u[1] + dy * u[0]) <= 2.4) together++; })); C.forEach((m) => { if (m.fmt.height < 1) small++; });
+  }
+  for (const gap of [118, 131, 149]) { const J = job(2, { 3: N1 }, { to: 12, job: { cell: 220, viewH: 220 } }), E0 = J.pts[0].E, N0 = J.pts[0].N; J.pts.forEach((p, i) => { p.E = E0 + Math.min(i, 5) * gap; p.N = N0 + Math.max(0, i - 5) * gap; }); J.roads = []; const C = P.T.build(P.SEED_BL, { ...J, debug: true }).report.movable.filter((m) => /^cable(name)?$/.test(m.kind) && m.box); seen += C.length; generic += C.filter((m) => !all.includes(m.text.join())).length; }
+  assert.deepEqual({ together, generic, small }, { together: 0, generic: 0, small: 0 }, `${seen} names: together, by the size alone, under 1 m`); assert.ok(seen >= 30, `${seen} names`);
+});
