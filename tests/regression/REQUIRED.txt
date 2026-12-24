@@ -252,3 +252,13 @@ odn-area-line-styles.test.cjs
 odn-area-line-styles.spec.cjs
 odn-double-click-panel.test.cjs
 odn-double-click-panel.spec.cjs
+# Beta 7.76 / 2.45.77
+odn-link-highlighter-labels-and-spare-ports.test.cjs
+odn-tap-lights-the-way-and-edits-the-odf.spec.cjs
+odn-test-form-tested-and-witnessed-by-itself.spec.cjs
+odn-plan-cables-follow-streets.test.cjs
+odn-turned-nap-takes-its-cable.spec.cjs
+one-size-for-each-kind-of-word.test.cjs
+cef-new-plan-names-in-one-size.spec.cjs
+splice-lcp-gives-each-nap-its-output.test.cjs
+splice-tap-shows-the-naps-behind-a-splitter.spec.cjs

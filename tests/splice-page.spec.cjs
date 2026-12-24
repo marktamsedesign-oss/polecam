@@ -126,7 +126,7 @@ test('from the Drawing: the questions, one splice, Done; opened again the work i
   assert.equal(await sheetOpen(page), false, 'Done closes the page');
   const k = await hook(page, 'of2');
   assert.equal(k.v, 2); assert.deepEqual([k.A.start, k.A.to, k.A.count], ['d7pp20', ['d7site01'], 2]); assert.deepEqual(k.A.spl.d7tn20.joins.map(J), joins.map(J), 'the splice kept');
-  assert.deepEqual(k.set, { stage: 'plan', tube: 'lowest', rows: 3, sldRows: 2, ek: 2 }); /* (rows: a new splicing's detailed drawing in rows, beta 7.70; 3, the compact rows of 7.74) */ /* (beta 7.57, E2: ek, its edits' keys are 7.57's, read no more) */ assert.ok(k.at && k.by === USER.name, 'who and when');
+  assert.deepEqual(k.set, { stage: 'plan', tube: 'lowest', rows: 3, sldRows: 2, ports: 1, ek: 2 }); /* (ports: every port of its ODFs shown, changed on purpose in Beta 7.76) */ /* (rows: a new splicing's detailed drawing in rows, beta 7.70; 3, the compact rows of 7.74) */ /* (beta 7.57, E2: ek, its edits' keys are 7.57's, read no more) */ assert.ok(k.at && k.by === USER.name, 'who and when');
   assert.equal(await hook(page, 'started'), true);
   const rd = await hook(page, 'ready'); assert.equal(rd.issues, counts, `the Drawing's dot: what the page counts still to answer or fix (${JSON.stringify(rd)})`);
   // opened again from the Drawing: the work is there

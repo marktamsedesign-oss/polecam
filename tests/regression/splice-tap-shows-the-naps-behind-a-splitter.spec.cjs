@@ -41,6 +41,7 @@ test('ACCESS: a tap shows the NAPs behind a splitter; the ODF shows all its port
   for (const v of ['det', 'sld']) { await view(v); const r = await S((k) => window.UIenc.pathOf(k, window.AskPage.state.view), L);
     assert.match(r.say, /^LCP-0001: fed from .*split to NAP-00(10|20), NAP-00(10|20)$/, v + ': ' + r.say); assert.deepEqual(r.ends.slice().sort(), [L, N1, N2].sort(), v); }
   const box1 = await tap(L); assert.match(String(box1.say), /split to/, 'a tap on the LCP on the single line: ' + box1.say); assert.deepEqual(box1.rings, [L, N1, N2].sort());
+  await S(() => window.UI.setMode('edit')); const ed = await tap(L); assert.deepEqual([ed.say, ed.rings.length], [null, 0], 'Edit: a box picked to be moved lights nothing'); await S(() => window.UI.setMode('view'));
 
   /* the ODF: larger than its cable, every port in its box (those past the cable said NO CABLE there); its Details */
   await view('det'); const ports = () => S(() => { const n = new Set(), O = window.UIcore.out('det'), b = O.boxes.get('sym:d7site02').box; O.prims.forEach((q) => { if (q.k !== 'tx') return; const own = /^port:d7site02:/.test(q.part || ''), said = /NO CABLE$/.test(q.s || '') && q.p[0] > b[0] - 60 && q.p[0] < b[2] + 60 && q.p[1] > b[1] - 5 && q.p[1] < b[3] + 5; if (!own && !said) return; const m = /^P(\d+)(?:-(\d+))?/.exec(q.s || ''); if (m) for (let i = +m[1]; i <= +(m[2] || m[1]); i++) n.add(i); }); return n.size; });

@@ -298,7 +298,7 @@ README "What changed", beta 7.71 / 2.45.72 (the owner, 23 Dec: "i cannot see whe
 - **What must hold on both drawings, on every sheet:** no line through words, a box or another cable's words; no box or words cut by a sheet; every cable followed by eye from end to end (straight, one turn, or a lettered tag that stands exactly twice); the legend inside the frame, only what is drawn (`gridLegend`, `[E77]`).
 - **Tests:** `tests/regression/` `splice-cables-easy-to-follow` (`.test.cjs`, on the made-up trunk of `tests/splice-trunk-fixture.cjs`, also `splice-loop-fixture.cjs`) and `splice-easy-to-follow-in-the-app` (`.spec.cjs`).
 
-## ODN (FTTH) planning (7.72, Version 1 and the owner's references 7.73, loss and cables apart 7.74, the splicing panel 7.75)
+## ODN (FTTH) planning (7.72, Version 1 and the owner's references 7.73, loss and cables apart 7.74, the splicing panel 7.75, one size, streets and the highlighter 7.76)
 
 - **CORE and ACCESS stay as they are.** `tests/regression/odn-guard-core-access-unchanged` locks what they make; its fixtures (`tests/fixtures/odn-guard-*.json`) are never made again to let a change pass.
 - **The network type** is `meta.net` (`core`, `access`, `odn`; none: access), an ODN project's settings `meta.odn`; read them through `netOf`, `isOdn`, `odnSet` in `app.js`. Rules with no screen live in `vendor/odn/odn.js` (`GeOdn`) and `vendor/cableid/cableid.js` (`GeCableId`), so the tests use the same code.
@@ -320,7 +320,11 @@ README "What changed", beta 7.71 / 2.45.72 (the owner, 23 Dec: "i cannot see whe
 - **Version 1's cables** (the owner, 24 Dec: "there is no 6C fiber right now. 12C light cable is the smallest"): 12C everywhere (`RULES1.legCores`), six ODF ports a leg (`legFibers`), as before. Never offer or make a 6C; one a plan already has still reads as a leg (`legCable` in `odn.js`).
 - **Version 1's single line** is the company's model (the owner's photos: LCP number, its fibers, LCP and NAP signs, NAP ID, ports, pole); Version 2's is its own. The pole's number is the plan's (`spliceData`, Version 1 only; nothing is saved by it).
 - **An element's panel** on the ODN drawings: the rules in `vendor/odn/ends.js` (`GeOdnEnds`, no screen: what ends at a place, every splice there once, what a tap or a typed line does; it gives the changed work, `GeOdnSpl` does the change), the screen in `elpanel.js`. A drawn element carries its `ref` (`nap:`, `lcp:`, `clo:`, `cab:`, `pt:`): one drawn without it can't be opened.
-- **The CORE / ACCESS detailed drawing** draws a same-number splice straight across (`strait` in `splice.js`; `noStrait` only for the guard's fixtures).
+- **One size for each kind of word** (the owner, 24 Dec: "similar elements or text labels must have a similar size on first creation of drawing"): on a new drawing a word with no room goes on two lines or gets an arrow, never a smaller size. ODN splicing: `alike` and `fit(kind, …)` in `spldraw.js`; the plan: `odnUni` in `dxftpl.js`; CEF: `site.txt1`; CORE / ACCESS: `set.ports`. Kept drawings keep their look. Test: `one-size-for-each-kind-of-word`.
+- **The plan's cables follow the streets** (`odnWays`, `odnAx`, `odnDraw` in `dxftpl.js`, ODN only), a box lies along its street, and a box turned, moved or deleted takes its cable with it (`odn-plan-cables-follow-streets`, `odn-turned-nap-takes-its-cable`).
+- **The link highlighter:** ODN `vendor/odn/trace.js` (`GeOdnTrace`, no screen); CORE / ACCESS `pathOf`, `pastSplit`, `boxPath` in `vendor/splice/page/enclosures.js`. A splitter, and the port that feeds it, light every NAP behind it.
+- **Tested by / Witnessed by** (`testedBy`, `witnessed` in `splpage.js`; `odnWitness`, `odnAppr` in `app.js`): filled in from the app's user and the approver; readings changed after an approval end it.
+- **The CORE / ACCESS detailed drawing** draws a same-number splice straight across (`strait` in `splice.js`; `noStrait`, `odfAll: false` and `outs1` only for the guard's fixtures).
 - **The owner's references** (plans, KMZ, splicing) and what is made from them hold real sites: never in the repository, a test, a picture or an outside service.
 - **ODN tests** share `tests/regression/_odn.cjs`. A record's id has its project's name in it (the app keeps records by id).
 
