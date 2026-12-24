@@ -23,7 +23,34 @@ test('the splicing: each LCP of a branch is fed on its own fiber through the leg
 test('the drawings: the branch by its name, its boxes with the fiber they arrive on; no words over words', () => {
   const D = H.draw(O1, ['sld']), T = D.sheets.flatMap(H.texts); for (const w of ['SUB-FEEDER 1_12F / L901-L904', 'L903_N01', 'L903_N02', 'L904_N01']) assert.ok(T.includes(w), w); assert.ok(T.some((w) => /^SUB-FEEDER 1 BRANCH 1_12F/.test(w)), T.join(' | ')); assert.ok(T.some((w) => /^SUB-FEEDER 1 BRANCH 2_12F/.test(w)), 'the branch of the branch');
   D.B.naps.forEach((z) => assert.equal(T.filter((w) => w === z.id).length, 1, z.id)); assert.deepEqual(C.problems(D), []);
-  const E = H.draw(O1, ['detail']), X = E.sheets.flatMap(H.texts); assert.ok(X.some((w) => /SUB-FEEDER 1 BRANCH 1/.test(w)), 'in the detailed splicing'); assert.deepEqual(C.problems(E), []);
+  const E = H.draw(O1, ['detailed']), X = E.sheets.flatMap(H.texts); assert.ok(X.some((w) => /SUB-FEEDER 1 BRANCH 1/.test(w)), 'in the detailed splicing'); assert.deepEqual(C.problems(E), []);
+});
+/* the polylines of a lit fiber that join a fiber's name on one level to a fiber's name on another: [from, to] */
+const joins = (D) => D.sheets.flatMap((s) => { const F = s.prims.filter((p) => p.k === 'tx' && /^F\d+$/.test(p.s)), at = (q) => (F.map((t) => [t.s, Math.hypot(t.p[0] - q[0], (t.p[1] - q[1]) * 3)]).sort((a, b) => a[1] - b[1])[0] || [])[0]; return s.prims.filter((p) => p.k === 'pl' && p.lay === 'FIBER_USED' && p.pts.length === 4 && Math.abs(p.pts[0][1] - p.pts[3][1]) > 12).map((p) => `${at(p.pts[0])}-${at(p.pts[3])}`); });
+test('the detailed splicing: a branch\u2019s feeds are cut in the box it leaves and spliced onto the branch, not drawn straight through', () => {
+  const J = joins(H.draw(O1, ['detailed'])); assert.ok(J.includes('F4-F4') && J.includes('F5-F5'), J.join(' '));
+});
+test('NAPs named for the LCP of a branch, past the place it leaves (as a reference names them): that LCP feeds them, back over the branch on spare fibers; an export keeps it', () => {
+  /* L903 on E1 (a branch from A5); its N03 and N04 on A6 and A7, on the leg past A5 */
+  const G = { pts: [['e1', 180, 300, LN], ['e2', 240, 300, NP]], runs: [run('r5', 5, ['a5', 'e1', 'e2'])] }, naps = { 'e1:2': ['e1:1', 1], 'e2:1': ['e1:1', 2], 'a6:1': ['e1:1', 3, 1], 'a7:1': ['e1:1', 4, 1] }, m = { lock: { naps } };
+  const B = H.plan(G, m); assert.deepEqual(H.bad(B), []); assert.deepEqual(['a6:1', 'a7:1'].map((k) => B.nap[k].id), ['L903_N03', 'L903_N04']); assert.deepEqual([2, 3].map((n) => B.lcp['e1:1'].outs[n].path.map((w) => `${w.fid} F${w.f}${w.back ? ' back' : ''}`).join(', ')), ['r5 F7 back, r2 F7', 'r5 F8 back, r2 F8']);
+  assert.equal(H.plan(G).nap['a6:1'].id, 'L902_N02', 'with no name from a reference: by place, as before'); const K = H.X.lock(B).odn.naps; assert.deepEqual([K['a6:1'], K['e2:1']], [['e1:1', 3, 1], ['e1:1', 2]]);
+  assert.equal(H.plan(G, { lock: { naps: { ...naps, 'a3:1': ['e1:1', 4, 1] } } }).nap['a3:1'].id, 'L901_N02', 'before the place the branch leaves: not that LCP\u2019s');
+  const D = H.draw(G, ['sld', 'detailed'], m); assert.deepEqual(C.problems(D), []); const J = joins(D); assert.ok(J.includes('F7-F7') && J.includes('F8-F8'), J.join(' ')); assert.equal(B.splices.find((x) => x.id === 'a5').w.branch, 2, 'two splices where the branch leaves');
+});
+test('a branch\u2019s row that goes on at the same letter: its name clear of the boxes', () => {
+  /* two of its boxes have a cable of their own under them: the row is cut between them */
+  const G = { pts: [['e1', 180, 300, LN], ['e2', 240, 300, NP], ['e3', 240, 360, LN], ['e4', 300, 300, NP], ['e5', 180, 360, NP]], runs: [run('r5', 5, ['a5', 'e1', 'e2', 'e4']), run('r6', 6, ['e1', 'e5']), run('r7', 7, ['e2', 'e3'])] };
+  const D = H.draw(G, ['sld']); assert.deepEqual(C.problems(D), []); assert.equal(D.sheets.flatMap(H.texts).filter((w) => /^SUB-FEEDER 1 BRANCH 1_12F/.test(w)).length, 2, 'at its start and where it goes on');
+});
+test('many feeds onto a branch, and an output onto a cable drawn elsewhere: no line through a splitter, the cable named above it', () => {
+  /* a branch from A2 (L901) that leads to four LCPs, drawn on a row of its own; then a branch drawn over its leg, with a NAP on a cable of its own from its LCP */
+  const G = { no: ['r2', 'r4'], pts: [['e1', 180, 120, LN], ['e2', 240, 120, LN], ['e3', 300, 120, LN], ['e4', 360, 120, LN], ['e5', 180, 60, NP], ['e6', 120, 30, NP]], runs: [run('r2b', 2, ['f2', 'a1', 'a2', 'a3']), run('r5', 5, ['a2', 'e1', 'e2', 'e3', 'e4']), run('r6', 6, ['e1', 'e5', 'e6'])], box: (id) => (id === 'a5' ? { nap: false, nap2: false, boq: {} } : ['a6', 'a7', 'd1', 'd2'].includes(id) ? { nap: false, boq: {} } : null) };
+  const D = H.draw(G, ['detailed']); assert.deepEqual(H.bad(D.B), []); assert.deepEqual(C.problems(D), []); assert.deepEqual(D.B.lcps.map((l) => l.id).slice(0, 5), ['L901', 'L902', 'L903', 'L904', 'L905']);
+  /* every splitter (three corners) with every lit line: none goes through it */
+  D.sheets.forEach((s, i) => { const W = s.prims.filter((p) => p.k === 'pl' && p.pts.length === 3 && p.lay === 'SPLITTER').map((p) => p.pts), V = s.prims.filter((p) => p.k === 'pl' && p.lay === 'FIBER_USED').flatMap((p) => p.pts.slice(1).map((q, n) => [p.pts[n], q])).filter(([a, b]) => Math.abs(a[0] - b[0]) < 0.01 && Math.abs(a[1] - b[1]) > 1); assert.ok(!W.length || V.length);
+    W.forEach((t) => { const x = t.map((q) => q[0]), y = t.map((q) => q[1]), x0 = Math.min(...x) + 0.2, x1 = Math.max(...x) - 0.05, ym = (Math.min(...y) + Math.max(...y)) / 2; V.forEach(([a, b]) => assert.ok(!(a[0] > x0 && a[0] < x1 && Math.min(a[1], b[1]) < ym && Math.max(a[1], b[1]) > ym), `sheet ${i + 1}: a line through a splitter at ${t}`)); }); });
+  assert.ok(D.sheets.some((s) => s.prims.some((p) => p.k === 'pl' && p.pts.length === 3 && p.lay === 'SPLITTER')), 'splitters found'); const E = H.draw({ pts: [['e1', 180, 300, LN], ['e2', 240, 300, NP], ['e5', 180, 360, NP]], runs: [run('r5', 5, ['a5', 'e1', 'e2']), run('r6', 6, ['e1', 'e5'])] }, ['detailed']), X = E.sheets.flatMap(H.texts); assert.deepEqual(C.problems(E), []); assert.ok(X.some((w) => /^F2 OF SUB-FEEDER 4_12F$/.test(w)), X.filter((w) => / OF /.test(w)).join('|'));
 });
 test('as before: a cable with NAPs only is no branch, the first LCP’s second cable is still it; a cable that leaves a 24C is a leg of its own', () => {
   const T = O.tree(net({ pts: [['e1', 180, 300, NP]], runs: [run('r5', 5, ['a5', 'e1'])] }), {}); assert.equal(T.cables.find((c) => c.fid === 'r5').br || '', ''); assert.equal(T.cables.find((c) => c.fid === 'r4').second, 'a2:1'); assert.ok(!T.cables.some((c) => /BRANCH/.test(c.name)));
