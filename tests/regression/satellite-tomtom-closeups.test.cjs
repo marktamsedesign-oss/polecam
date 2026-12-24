@@ -163,7 +163,7 @@ test('nothing of TomTom stored; TomTom only on the live maps; the header key; no
   assert.match(sw, /'vendor\/satclose\/satcore\.js', 'vendor\/satclose\/satmap\.js'/, 'in SHELL');
   // The numbers (changed on purpose in Beta 7.61 / 2.45.62, see the README): this pinned 2.45.61 / 7.60 exactly, so every later version and
   // main (no "-b" part) failed it. Now: TomTom's version or later (the sheet's tt=1 read needs the app of 7.60), and the numbers agree.
-  const V = /const VERSION = 'polecam-v(\d+\.\d+\.\d+)(?:-b(\d+\.\d+))?';/.exec(sw), AV = /const APP_VER = '([\d.]+)';/.exec(app), AB = /const APP_BETA = '([\d.]+)';/.exec(app);
+  const V = /const VERSION = 'polecam-v(\d+\.\d+\.\d+)(?:-b(\d+\.\d+(?:\.\d+)?))?';/.exec(sw), AV = /const APP_VER = '([\d.]+)';/.exec(app), AB = /const APP_BETA = '([\d.]+)';/.exec(app);
   assert.ok(V && AV && AB, 'VERSION, APP_VER and APP_BETA found');
   const atLeast = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return true; };
   assert.equal(AV[1], V[1], 'APP_VER = VERSION'); assert.ok(atLeast(V[1], '2.45.61'), `version ${V[1]} is 2.45.61 or later`);

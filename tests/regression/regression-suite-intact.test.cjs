@@ -17,7 +17,7 @@ const files = () => fs.readdirSync(DIR).filter((n) => /\.(test|spec)\.cjs$/.test
 const required = () => fs.readFileSync(path.join(DIR, 'REQUIRED.txt'), 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
 /** (beta 7.59) Each listed file's release: the "# Beta <beta> / <version>" line above it in REQUIRED.txt, else none (the suite as 7.57 left it). */
 const releaseOf = () => { const m = new Map(); let v = null;
-  for (const l of fs.readFileSync(path.join(DIR, 'REQUIRED.txt'), 'utf8').split('\n').map((x) => x.trim())) { const h = /^# Beta (\d+\.\d+) \/ (\d+\.\d+\.\d+)$/.exec(l); if (h) v = { beta: h[1], ver: h[2] }; else if (l && !l.startsWith('#')) m.set(l, v); }
+  for (const l of fs.readFileSync(path.join(DIR, 'REQUIRED.txt'), 'utf8').split('\n').map((x) => x.trim())) { const h = /^# Beta (\d+\.\d+(?:\.\d+)?) \/ (\d+\.\d+\.\d+)$/.exec(l); if (h) v = { beta: h[1], ver: h[2] }; else if (l && !l.startsWith('#')) m.set(l, v); }
   return m; };
 const SKIP = /\b(?:test|it|describe|suite|t)\.(?:skip|todo)\s*\(|[{,]\s*(?:skip|todo)\s*:\s*(?!false\b)/;
 
