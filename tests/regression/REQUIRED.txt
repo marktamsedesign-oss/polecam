@@ -241,3 +241,4 @@ odn-cables-beside-each-other.test.cjs
 odn-cable-past-a-pole-in-its-lane.spec.cjs
 odn-loss-budget-of-each-nap.test.cjs
 odn-loss-budget-in-the-app.spec.cjs
+odn-rows-joined-on-one-sheet.test.cjs
