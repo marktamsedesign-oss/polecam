@@ -12,6 +12,7 @@
     perLeg: 5,        // LCPs on a leg (sub-feeder)
     feed: 2,          // the first LCP's fiber on its leg (F2), the next ones on F3, F4 …
     legFibers: 12,    // ODF fibers of a leg (leg 1 F1-12, leg 2 F13-24 …)
+    legCores: 12,     // the size of a leg's cable: the smallest there is
     no0: 901,         // the first LCP's number (L901)
     noMax: 960,       // the last one
     outs: [1, 2, 3],  // the leg's fibers the 1:4's outputs 1, 2, 3 ride to N02, N03, N04; output 4 feeds the N01's own splitter
@@ -19,9 +20,10 @@
     outs2: [2, 3],    // (session 7) that second cable's fibers to the N03 and the N04
     napsPerLcp: 4,    // N01 to N04
     span: 500, spanMore: 100 }; // NAP to NAP of one LCP along the cable, and the extra allowed (m)
-  /** (beta 7.73) Version 1's: a leg is a 6F drop cable (ODF fibers in sixes), F2 to F6 its LCPs. The 1:4's outputs 3 and 4 feed the N01's own two 1:8s (a NAP of 8 ports has
+  /** (beta 7.73) Version 1's: ODF fibers in sixes, F2 to F6 a leg's LCPs. Its cable is a 12C light cable ((beta 7.75) the owner:
+      "there is no 6C fiber right now. 12C light cable is the smallest as of now"): F7 to F12 are its spares. A 6C drawn before is still read as a leg, until it is changed. The 1:4's outputs 3 and 4 feed the N01's own two 1:8s (a NAP of 8 ports has
       one: output 4), outputs 1 and 2 go on to the N02 on F1 and F2. A cable that leaves a leg is its branch: its LCPs are the leg's, on the leg's six fibers. */
-  var RULES1 = { perLeg: 5, feed: 2, legFibers: 6, no0: 901, noMax: 999, outs: [1, 2, 3], second: 6, outs2: [1, 2], napsPerLcp: 2, span: 500, spanMore: 100 };
+  var RULES1 = { perLeg: 5, feed: 2, legFibers: 6, legCores: 12, no0: 901, noMax: 999, outs: [1, 2, 3], second: 12, outs2: [1, 2], napsPerLcp: 2, span: 500, spanMore: 100 };
   /** The company's rules of a version, and where a project keeps its own changes to them (meta.odn). */
   var rulesOf = function (v) { return +v === 1 ? RULES1 : RULES; }, rulesKey = function (v) { return +v === 1 ? 'rules1' : 'rules'; };
   var ver = function (v) { return +v === 1 ? 1 : 2; }, size = function (v) { return +v === 8 ? 8 : 16; };
@@ -44,10 +46,10 @@
     var h = '<svg viewBox="0 0 320 128" role="img" aria-label="A made-up sample of ODN Version ' + v + '" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="128" fill="#fff"/><path d="M0 36h320M0 108h320" stroke="#c9d2dc" stroke-width="1.2"/>' + T(286, 101, 'MADE-UP ST', { h: 6, c: '#8a97a6' }) + '<path d="M8 56H312" stroke="' + R + '" stroke-width="1.6" stroke-dasharray="9 3" fill="none"/>', X = v === 2 ? [22, 98, 174, 250] : [22, 122, 200, 270];
     X.forEach(function (x) { h += pole(x); });
     if (v === 2) { X.forEach(function (x, i) { h += dbox(x + 8) + (i ? name(x + 19, 'L901_N0' + (i + 1), '') : name(x + 19, 'L901', 'L901_N01')); }); h += T(90, 28, 'PROPOSED 12C AE SUB-FEEDER 1', { h: 6.6, c: R }); }
-    else { h += cap(30, 27, 'L4') + cap(60, 32, 'N16', 1) + name(60, 'L901_N01', 'L901') + cap(208, 32, 'N16', 1) + name(224, 'L901_N02', '16 PORTS') + T(90, 28, 'PROPOSED 6C AE SUB-FEEDER 1', { h: 6.6, c: R }); }
+    else { h += cap(30, 27, 'L4') + cap(60, 32, 'N16', 1) + name(60, 'L901_N01', 'L901') + cap(208, 32, 'N16', 1) + name(224, 'L901_N02', '16 PORTS') + T(90, 28, 'PROPOSED 12C AE SUB-FEEDER 1', { h: 6.6, c: R }); }
     return h + '</svg>';
   }
-  var SAY = { 2: 'Version 2. A sub-feeder of 12 fibers. The LCP (a 1:4) stands in its first NAP, N01, and feeds four NAPs of one 1:16 each: L901_N01 to L901_N04.', 1: 'Version 1. A sub-feeder of 6 fibers. The LCP (L4, a 1:4) stands beside its N01 and feeds two NAPs of 16 ports (two 1:8s each): L901_N01 and L901_N02.' };
+  var SAY = { 2: 'Version 2. A sub-feeder of 12 fibers. The LCP (a 1:4) stands in its first NAP, N01, and feeds four NAPs of one 1:16 each: L901_N01 to L901_N04.', 1: 'Version 1. A sub-feeder of 12 fibers. The LCP (L4, a 1:4) stands beside its N01 and feeds two NAPs of 16 ports (two 1:8s each): L901_N01 and L901_N02.' };
 
   /* ================= session 4: the network from the route (D3, D6, D7, D8) =================
      tree(P, m): P { records, runs } as the splicing details get them (records: id, element, siteKind, lat, lon, status, poleId, closure, nap, napId, nap2,
@@ -90,7 +92,9 @@
     if (any && !olt.length) note('noolt', src.length ? 'No OLT site: ' + nm(src[0].id) + ' is taken as the OLT. Add the OLT (Add Pin › OLT), or set its kind.' : 'No OLT site: add it (Add Pin › OLT) and start the feeder there.');
     /* the cables, from the OLT outward */
     var C = [], used = {}, len = function (ids) { var s = 0; for (var i = 1; i < ids.length; i++) s += dist(by[ids[i - 1]], by[ids[i]]); return s; };
-    var hasLcp = function (r, start) { return r.path.some(function (id) { return id !== start && lcpAt(id).length > C.filter(function (c) { return c.role === 'sub' && c.cores && c.cores <= U.legFibers && c.ids.indexOf(id) > 0; }).length && !C.some(function (c) { var j = c.ids.indexOf(id); return c.role === 'sub' && j >= 0 && j < c.ids.indexOf(start); }); }); }; /* (session 10: an LCP on a leg already, or back along the cable this one leaves, is not led to: that is a second cable) */
+    /* is it a leg's own cable: up to 12C; on Version 1 a 12C that 6C legs leave (drawn before beta 7.75) is what carries them, as it was */
+    var legCable = function (c) { return !!c.cores && (c.cores <= U.legFibers || (c.cores <= U.legCores && !runs.some(function (q) { return q.size && q.size <= U.legFibers && !q.ex === !c.ex && c.fids.indexOf(q.fid) < 0 && [q.path[0], q.path[q.path.length - 1]].some(function (id) { return c.ids.indexOf(id) > 0; }); }))); };
+    var hasLcp = function (r, start) { return r.path.some(function (id) { return id !== start && lcpAt(id).length > C.filter(function (c) { return c.role === 'sub' && legCable(c) && c.ids.indexOf(id) > 0; }).length && !C.some(function (c) { var j = c.ids.indexOf(id); return c.role === 'sub' && j >= 0 && j < c.ids.indexOf(start); }); }); }; /* (session 10: an LCP on a leg already, or back along the cable this one leaves, is not led to: that is a second cable) */
     var add = function (r, ids, up, i) { used[r.fid] = 1; var c = { i: C.length, fid: r.fid, fids: [r.fid], n: r.n, ex: !!r.ex, cores: r.size || 0, cid: r.cid || '', ids: ids, up: up ? up.i : -1, ui: i || 0, role: up ? 'sub' : 'feeder' };
       c.at = up ? up.at + len(up.ids.slice(0, (i || 0) + 1)) : 0; C.push(c); grow(c); return c; };
     var dir = function (r, id) { return r.path[0] === id ? r.path.slice() : r.path[r.path.length - 1] === id ? r.path.slice().reverse() : null; };
@@ -105,7 +109,7 @@
     var starts = function (id) { return lcpAt(id).length > C.filter(function (c) { return c.role === 'sub' && c.ids[0] === id; }).length && !C.some(function (c) { return c.role === 'sub' && c.ids.indexOf(id) > 0; }) && C.some(function (c) { return c.role === 'feeder' && c.ids.indexOf(id) >= 0; }); };
     /* the cables an LCP at a pole is on: the sub-feeder that passes it, else the ones that start there (one each), else the feeder; (session 10) a leg before the cable that only carries legs past there */
     var whose = function (id, list) { var W = [], ord = list || C, at0 = function (c) { return c.ids.indexOf(id); }; ord.forEach(function (c) { if (c.role === 'sub' && at0(c) > 0) W.push(c); }); ord.forEach(function (c) { if (c.role === 'sub' && at0(c) === 0 && !(W.length && W.some(function (w) { return w.i === c.up; }))) W.push(c); }); if (!W.length) ord.forEach(function (c) { if (c.role === 'feeder' && at0(c) >= 0) W.push(c); });
-      if (W.length > 1) { var W2 = W.filter(function (c) { return !W.some(function (k) { return k.up === c.i && k.ui < at0(c) && at0(k) > 0 && !lcpAt(k.ids[0]).length; }); }); if (W2.length) W = W2; var leg = W.filter(function (c) { return c.cores <= U.legFibers && at0(c) > 0; }); if (leg.length) W = leg.concat(W.filter(function (c) { return leg.indexOf(c) < 0; })); } return W; };
+      if (W.length > 1) { var W2 = W.filter(function (c) { return !W.some(function (k) { return k.up === c.i && k.ui < at0(c) && at0(k) > 0 && !lcpAt(k.ids[0]).length; }); }); if (W2.length) W = W2; var leg = W.filter(function (c) { return (!c.cores || legCable(c)) && at0(c) > 0; }); if (leg.length) W = leg.concat(W.filter(function (c) { return leg.indexOf(c) < 0; })); } return W; };
     var seek = function (want) { for (;;) { var best = null; runs.forEach(function (r) { if (used[r.fid]) return; [r.path[0], r.path[r.path.length - 1]].forEach(function (id, end) { var ids = end ? r.path.slice().reverse() : r.path.slice(); if (want && !leads(r, id) && !starts(id)) return;
         C.forEach(function (c) { var i = c.ids.indexOf(id); if (i < 0) return; var d = c.at + len(c.ids.slice(0, i + 1)), rank = want ? (c.role === 'feeder' ? 0 : 1) + (leads(r, id) ? 0 : 0.2) : c.role === 'feeder' ? 2 : whose(id).slice(0, lcpAt(id).length).indexOf(c) >= 0 ? 0 : i > 0 ? 1 : 3; /* (session 10: from the leg the LCP is on, not from a cable that only carries that leg) */
           if (!best || rank < best.rank || (rank === best.rank && (d < best.d - 0.01 || (Math.abs(d - best.d) <= 0.01 && r.n < best.r.n)))) best = { r: r, ids: ids, c: c, i: i, d: d, rank: rank }; }); }); });
@@ -121,9 +125,9 @@
       X.forEach(function (x, i) { var c = W[Math.min(i, W.length - 1)]; if (!c) return; var naps = (at[id] || []).filter(function (y) { return !y.lcp; }), l = { key: x.key, rec: x.rec, pole: id, cable: c.i, i: c.ids.indexOf(id), typed: x.id, hold: naps.length > i ? 'nap' : by[id] && (by[id].closure || by[id].closureId) ? 'closure' : 'alone', naps: [], second: '' }; L.push(l); LB[x.key] = l; }); });
     B.forEach(function (x) { if (x.lcp && !LB[x.key]) note('lcpoff', 'The LCP at ' + nm(x.pole) + ' is on no cable from the OLT.', { rec: x.rec }); });
     /* the legs, and each LCP's fiber and number */
-    /* (a cable that leaves a leg's own cable (6F; 12F on Version 2, where it leads to an LCP) is a branch of it: it carries the leg's own fibers) */
+    /* (a cable that leaves a leg's own cable (12F; on Version 2 where it leads to an LCP) is a branch of it: it carries the leg's own fibers) */
     var toL = {}; L.forEach(function (l) { for (var c = C[l.cable]; c && !toL[c.i]; c = c.up < 0 ? null : C[c.up]) toL[c.i] = 1; });
-    var legRoot = function (c) { while ((V1 || toL[c.i]) && c.up >= 0 && C[c.up].role === 'sub' && C[c.up].cores && C[c.up].cores <= U.legFibers) c = C[c.up]; return c; }, placeKey = function (l) { var K = [l.i], c = C[l.cable]; while (c.i !== legRoot(c).i) { K.unshift(c.ui); c = C[c.up]; } return K; };
+    var legRoot = function (c) { while ((V1 || toL[c.i]) && c.up >= 0 && C[c.up].role === 'sub' && legCable(C[c.up])) c = C[c.up]; return c; }, placeKey = function (l) { var K = [l.i], c = C[l.cable]; while (c.i !== legRoot(c).i) { K.unshift(c.ui); c = C[c.up]; } return K; };
     C.forEach(function (c) { var r = legRoot(c); if (r !== c) c.br = r.i; });
     var legs = []; order.forEach(function (c) { if (c.br != null) return; var X = L.filter(function (l) { return legRoot(C[l.cable]) === c; }); if (!X.length) return; X.sort(function (a, b) { return cmp(placeKey(a), placeKey(b)) || (a.key < b.key ? -1 : 1); }); legs.push({ cable: c.i, x: c.role === 'feeder' ? X[0].i : -1, lcps: X }); });
     /* (session 7) an export locked them (meta.odn.lock): the legs, the LCPs' fibers and numbers and the sub-feeders' numbers stay as issued; what is new takes the next free ones */

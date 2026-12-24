@@ -110,7 +110,7 @@
   var nm = function (I, id) { var r = I.records.filter(function (x) { return x.id === id; })[0] || {}; return String(r.poleId || '').split(' / ')[0].trim() || 'a pole with no ID'; };
 
   function link(I, o) {
-    o = o || {}; var U = O.setOf(o.meta || {}).rules, V1 = O.setOf(o.meta || {}).ver === 1, LC = V1 ? U.legFibers : 12, M = o.maxSpan || 200, notes = [], out = { runs: [], away: [], loose: 0, notes: notes, n: {} }, P = pointsOf(I); if (o.out) P = P.filter(function (p) { return p.t !== 'pole' || !o.out[p.id]; });
+    o = o || {}; var U = O.setOf(o.meta || {}).rules, V1 = O.setOf(o.meta || {}).ver === 1, LC = U.legCores || 12, M = o.maxSpan || 200, notes = [], out = { runs: [], away: [], loose: 0, notes: notes, n: {} }, P = pointsOf(I); if (o.out) P = P.filter(function (p) { return p.t !== 'pole' || !o.out[p.id]; });
     var olt = I.records.filter(function (r) { return r.element === 'Site' && r.siteKind === 'OLT'; })[0]; if (!olt) { out.why = 'Put the OLT site first (Add Pin \u203a OLT): the feeder starts there.'; return out; }
     var T = O.tree({ records: I.records, runs: I.runs || [] }, o.meta), X = edges({ points: P, runs: I.runs, spans: I.spans, roads: I.roads, lines: I.lines }, { maxSpan: M }), start = [olt.id], mine = {}, from = {}; out.X = X; out.roads = X.roads; out.from = from;
     T.cables.forEach(function (c) { var m = c.at; c.ids.forEach(function (id, i) { if (i) m += dist(X.by[c.ids[i - 1]], X.by[id]); if (!mine[id]) { mine[id] = c; start.push(id); from[id] = m; } }); });
@@ -140,7 +140,7 @@
     function total(S) { return (S.total = S.legs.length + S.kids.reduce(function (n, k) { return n + (k.leg ? 0 : total(k.S)); }, 0)); }
     /* a new cable off one that was there: off the first one up its way that has room for its legs (a 12C leg has none); with none, a feeder of its own from the OLT */
     function room4(S, n) { var c = S.goes || mine[S.from], i = S.goes ? 0 : c.ids.indexOf(S.from), pre = [], up = function () { i = Math.max(0, T.cables.filter(function (x) { return x.fid === c.up; })[0] ? c.ui : 0); c = T.cables.filter(function (x) { return x.fid === c.up; })[0]; };
-      if (S.goes) up(); while (c) { var left = (c.cores || SIZES[SIZES.length - 1]) - ((full[c.fid] || 0) + n) * U.legFibers; if (left >= 0 && c.cores > U.legFibers) { for (var x = c; x; x = T.cables.filter(function (q) { return q.fid === x.up; })[0]) full[x.fid] = (full[x.fid] || 0) + n; S.pre = pre; return; } pre = c.ids.slice(0, i).concat(pre); up(); }
+      if (S.goes) up(); while (c) { var left = (c.cores || SIZES[SIZES.length - 1]) - ((full[c.fid] || 0) + n) * U.legFibers; if (left >= 0 && c.cores > LC) { for (var x = c; x; x = T.cables.filter(function (q) { return q.fid === x.up; })[0]) full[x.fid] = (full[x.fid] || 0) + n; S.pre = pre; return; } pre = c.ids.slice(0, i).concat(pre); up(); }
       S.pre = pre; S.own = true; }
     function place(S, top) {
       var kids = S.kids.filter(function (k) { return !k.leg; }), rest = S.legs.filter(function (L) { return !(S.goes && L === S.legs[0]); }), total = rest.length + kids.reduce(function (n, k) { return n + k.S.total; }, 0), prev = 0, last = 0, cut = function (a, b) { return (a ? [] : S.pre || []).concat(S.path.slice(a, b + 1)); };

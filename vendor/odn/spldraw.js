@@ -161,7 +161,7 @@
   function lanes(c, key) { const R = []; let z = null; for (let f = 1; f <= c.cores; f++) { const own = (c.used[f] || []).length > 0, k = own ? 'u' + f : 'r' + (key ? key(f) : ''); if (z && !own && z.k === k) z.b = f; else R.push(z = { k, a: f, b: f, own }); } return R; }
   function detailed(B, K, off) {
     const { AREA } = K, V1 = B.ver === 1, ZN = V1 ? D_.zone1 : D_.zone, HD = V1 ? 10 : 6.5, W = AREA.x1 - AREA.x0, cab = B.cab, lines = [], J = B.joint, LP = D_.lp; let mk = 0;
-    const laneOf = {}, lanesOf = c => laneOf[c.fid] || (laneOf[c.fid] = V1 && c.cores <= 6 ? Array.from({ length: c.cores }, (_, i) => ({ k: 'f' + i, a: i + 1, b: i + 1, own: (c.used[i + 1] || []).length > 0 })) : lanes(c, J[c.fid] ? f => { const q = J[c.fid].pairs.find(x => x[1] === f); return q ? q[0] - f : ''; } : null));
+    const laneOf = {}, lanesOf = c => laneOf[c.fid] || (laneOf[c.fid] = V1 && c.cores <= B.U.legCores ? lanes(c, f => f <= B.U.legFibers ? 'f' + f : '') /* (the leg's own fibers one by one; its spares, F7 to F12, on one line) */ : lanes(c, J[c.fid] ? f => { const q = J[c.fid].pairs.find(x => x[1] === f); return q ? q[0] - f : ''; } : null));
     const idx = (c, f) => lanesOf(c).findIndex(q => f >= q.a && f <= q.b);
     /* what stands on a cable, by place */
     const along = c => { const at = {}, put = (i, k, v) => { const e = at[i] = at[i] || { i, l: null, naps: [], kids: [], legs: [], cut: false }; if (Array.isArray(e[k])) e[k].push(v); else e[k] = v; }; B.lcps.filter(l => l.fid === c.fid).forEach(l => put(l.i, 'l', l)); B.naps.filter(z => z.fid === c.fid).forEach(z => put(z.i, 'naps', z)); (c.runJoins || []).forEach(i => put(i, 'cut', true));

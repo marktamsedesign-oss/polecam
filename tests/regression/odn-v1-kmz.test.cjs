@@ -1,10 +1,11 @@
 /* What the owner asked (24 Dec 2026, with a Version 1 plan's KMZ as a reference): "using this samples, can you create a sample that this app compatible?"
    A Version 1 KMZ as the company draws it, taken into the app and written by it:
-   - its site is a "…_BTS" pin where there is no OLT pin; its cables are S1, S2 (sub-feeders) and S1B1 (a branch), with no core count in their names: 6C;
+   - its site is a "…_BTS" pin where there is no OLT pin; its cables are S1, S2 (sub-feeders) and S1B1 (a branch), with no core count in their names: 12C;
    - its CLOSURE pins stand on poles: a closure there; the LCP and NAP pins of a pole are its two boxes;
    - its areas are told by their folder (NAP BOUNDARY, CLUSTER ID); a boundary named for another NAP is given to the NAP that stands in it;
    - the app's own: MAIN 1 with the feeder and its closures, then a folder per sub-feeder (NAP BOUNDARY, NAP, LCP, CABLE).
    Found: 2026-12-24. Fixed in: Beta 7.73 / 2.45.74.
+   Changed on purpose in beta 7.75: the owner: "there is no 6C fiber right now. 12C light cable is the smallest as of now". A leg's cable is 12C; its ODF ports stay six.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README.
    Every name, number and place is made up. */
 'use strict';
@@ -16,14 +17,14 @@ const pt = (n, f, id) => ({ n, f, c: at(id) }), geo = () => ({ points: [pt('DEMO
   lines: [{ n: 'MAIN FEEDER 1', f: 'MAIN 1', c: [at('olt'), ...M(1, 8)] }, { n: 'S1', f: 'CABLE', c: [at('m4'), ...S(1, 1, 7)] }, { n: 'S1B1', f: 'CABLE', c: [at('s1_4'), at('x1'), at('x2')] }, { n: 'S2', f: 'CABLE', c: [at('m8'), ...S(2, 1, 3)] }, { n: 'EXISTING FOC', f: 'CABLE', c: [W.ll(0, 60), W.ll(90, 70)] }],
   polys: [{ n: 'L001_N01', f: 'NAP BOUNDARY', c: near('s1_1', 9) }, { n: 'L901_N02', f: 'NAP BOUNDARY', c: near('s1_3', 9) }, { n: '1', f: 'CLUSTER ID', c: near('s2_1', 60) }] });
 
-test('which lines are cables, and of how many cores: S1, S1B1 and a folder CABLE are 6C on Version 1; Version 2 reads them as before', () => {
-  assert.deepEqual([['S1', 'CABLE'], ['S1B1', 'CABLE'], ['Untitled Path', 'CABLE'], ['EXISTING FOC', 'CABLE'], ['MAIN FEEDER 1', 'MAIN 1'], ['24C', 'CABLE'], ['Demo creek', 'OTHERS']].map(([n, f]) => K.coresOf(n, f, 6)), [6, 6, 6, 0, 72, 24, 0]);
+test('which lines are cables, and of how many cores: S1, S1B1 and a folder CABLE are 12C on Version 1; Version 2 reads them as before', () => {
+  assert.deepEqual([['S1', 'CABLE'], ['S1B1', 'CABLE'], ['Untitled Path', 'CABLE'], ['EXISTING FOC', 'CABLE'], ['MAIN FEEDER 1', 'MAIN 1'], ['24C', 'CABLE'], ['Demo creek', 'OTHERS']].map(([n, f]) => K.coresOf(n, f, 12, true)), [12, 12, 12, 0, 72, 24, 0]);
   assert.deepEqual(['12C', '72C FEEDER', 'SUB-FEEDER 2', 'Demo creek'].map((n) => K.coresOf(n, '', 12)), [12, 72, 12, 0]);
 });
 test('taken in: the site, the closures on their poles, each LCP with its N01, the branch; the same network in the app', () => {
-  const R = K.take(geo(), { records: I.records.filter((r) => r.id !== 'olt'), runs: [], legs: 6 }); assert.equal(R.olt.name, 'DEMO123_BTS', 'the BTS pin is the site'); assert.deepEqual(R.pois.filter((p) => p.clo).map((p) => [p.cid, p.rec]), [['1', 'm4'], ['2', 'm8']]); assert.deepEqual(R.left, []);
+  const R = K.take(geo(), { records: I.records.filter((r) => r.id !== 'olt'), runs: [], legs: 12, v1: true }); assert.equal(R.olt.name, 'DEMO123_BTS', 'the BTS pin is the site'); assert.deepEqual(R.pois.filter((p) => p.clo).map((p) => [p.cid, p.rec]), [['1', 'm4'], ['2', 'm8']]); assert.deepEqual(R.left, []);
   assert.deepEqual(R.naps.map((z) => [z.id, z.rec]), [['L901_N01', 's1_1'], ['L901_N02', 's1_3'], ['L902_N01', 'x1'], ['L902_N02', 'x2'], ['L906_N01', 's2_1'], ['L906_N02', 's2_3']]); assert.deepEqual(R.lcps.map((l) => [l.id, l.rec]), [['L901', 's1_1'], ['L902', 'x1'], ['L906', 's2_1']]); assert.equal(R.plain, 1, 'the line that is no cable of the network');
-  const q = K.take(geo(), { records: I.records, runs: [], legs: 6 }); assert.deepEqual(q.runs.map((r) => [r.cores, r.path[0], r.path[r.path.length - 1]]), [[72, 'olt', 'm8'], [6, 'm4', 's1_7'], [6, 's1_4', 'x2'], [6, 'm8', 's2_3']]);
+  const q = K.take(geo(), { records: I.records, runs: [], legs: 12, v1: true }); assert.deepEqual(q.runs.map((r) => [r.cores, r.path[0], r.path[r.path.length - 1]]), [[72, 'olt', 'm8'], [12, 'm4', 's1_7'], [12, 's1_4', 'x2'], [12, 'm8', 's2_3']]);
   /* as records of the app: numbered the same */
   const recs = I.records.map((r) => ({ ...r, boq: {} })), by = new Map(recs.map((r) => [r.id, r])); q.lcps.forEach((l) => Object.assign(by.get(l.rec), { nap: true, napId: l.id, boq: { napType: 'LCP 1x4', napSt: 'New' } })); q.naps.forEach((z) => { const r = by.get(z.rec), two = r.nap; r[two ? 'nap2' : 'nap'] = true; r[two ? 'nap2Id' : 'napId'] = z.id; r.boq[two ? 'nap2Type' : 'napType'] = 'NAP 1x16'; r.boq[two ? 'nap2St' : 'napSt'] = 'New'; });
   const T = O.tree({ records: recs, runs: q.runs.map((r, i) => ({ fid: `f${i}`, n: i + 1, size: r.cores, ex: false, cid: '', path: r.path })) }, V1); assert.deepEqual(T.cables.map((c) => c.name), ['MAIN FEEDER 1', 'SUB-FEEDER 1', 'SUB-FEEDER 1 BRANCH 1', 'SUB-FEEDER 2']); assert.deepEqual(T.naps.map((z) => [z.id, z.typed]), T.naps.map((z) => [z.typed, z.typed]), 'the numbers of the plan are the app\'s'); assert.deepEqual(T.notes, []);
@@ -41,5 +42,5 @@ test('written by the app: MAIN 1 with the feeder and the closures, a folder per 
   const st = new Set([...X.matchAll(/<Style id="([^"]+)"/g)].map((m) => m[1])); for (const m of X.matchAll(/<styleUrl>#([^<]+)</g)) assert.ok(st.has(m[1]), m[1]);
   /* and back: its pins and lines on the bare poles */
   const g = { points: [], lines: [], polys: [] }; for (const m of X.slice(0, X.indexOf('<Folder><name>' + names[10])).matchAll(/<Placemark><name>([^<]*)<\/name>[\s\S]*?<\/Placemark>/g)) { const L = /<(Point|LineString|Polygon)>[\s\S]*?<coordinates>([^<]*)</.exec(m[0]), c = L[2].trim().split(/\s+/).map((q) => { const [x, y] = q.split(','); return [+y, +x]; }); if (L[1] === 'Point') g.points.push({ n: m[1], f: '', c: c[0] }); else if (L[1] === 'LineString') g.lines.push({ n: m[1], f: 'CABLE', c }); }
-  const R = K.take(g, { records: G.records.map((r) => ({ ...r, nap: false, nap2: false, closure: false, boq: {} })), runs: [], legs: 6 }); assert.deepEqual(R.naps.map((z) => [z.id, z.rec]).sort(), T.naps.map((z) => [z.id, z.rec]).sort()); assert.deepEqual(R.lcps.map((l) => [l.id, l.rec]).sort(), T.lcps.map((l) => [l.id, l.rec]).sort()); assert.deepEqual(R.runs.map((r) => [r.cores, r.path.join()]).sort(), G.runs.map((r) => [r.size, r.path.join()]).sort()); assert.deepEqual(R.left, []);
+  const R = K.take(g, { records: G.records.map((r) => ({ ...r, nap: false, nap2: false, closure: false, boq: {} })), runs: [], legs: 12, v1: true }); assert.deepEqual(R.naps.map((z) => [z.id, z.rec]).sort(), T.naps.map((z) => [z.id, z.rec]).sort()); assert.deepEqual(R.lcps.map((l) => [l.id, l.rec]).sort(), T.lcps.map((l) => [l.id, l.rec]).sort()); assert.deepEqual(R.runs.map((r) => [r.cores, r.path.join()]).sort(), G.runs.map((r) => [r.size, r.path.join()]).sort()); assert.deepEqual(R.left, []);
 });

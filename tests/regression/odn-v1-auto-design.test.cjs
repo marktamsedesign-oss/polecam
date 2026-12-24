@@ -1,21 +1,22 @@
 /* What the owner asked (24 Dec 2026, with Version 1 references): "using this samples, can you create a sample that this app compatible?" and "i do not see any "Projects → ODN network →
-   Auto design"". Auto design on a Version 1 project: 6C sub-feeders of up to five LCPs, each LCP with its N01 and one N02, a branch off its sub-feeder where a street leaves it (never
+   Auto design"". Auto design on a Version 1 project: sub-feeders (12C) of up to five LCPs, each LCP with its N01 and one N02, a branch off its sub-feeder where a street leaves it (never
    a leg of its own when the leg has a fiber free), and no second cable. A made-up town.
    Found: 2026-12-24. Fixed in: Beta 7.73 / 2.45.74.
+   Changed on purpose in beta 7.75: the owner: "there is no 6C fiber right now. 12C light cable is the smallest as of now". A leg's cable is 12C; its ODF ports stay six.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 'use strict';
 const { test } = require('node:test'), assert = require('node:assert/strict');
 const L = require('../../vendor/odn/link.js'), X = require('../../vendor/odn/spl.js'), W = require('./_odntown.cjs'), meta = { odn: { ver: 1, nap: 16 } };
 /** The promises every Version 1 design keeps. */
 function check(D) {
-  const T = D.T, cab = new Map(T.cables.map((c) => [c.fid, c])), nap = new Map(T.naps.map((z) => [z.key, z])); assert.equal(D.why || '', ''); assert.deepEqual(T.notes.map((n) => n.t), []); assert.ok(D.runs.every((r) => r.role === 'feeder' || r.cores === 6), 'every other cable 6C'); assert.equal(D.runs.some((r) => r.role === 'second'), false, 'no second cable on Version 1');
+  const T = D.T, cab = new Map(T.cables.map((c) => [c.fid, c])), nap = new Map(T.naps.map((z) => [z.key, z])); assert.equal(D.why || '', ''); assert.deepEqual(T.notes.map((n) => n.t), []); assert.ok(D.runs.every((r) => r.role === 'feeder' || r.cores === 12), 'every other cable 12C'); assert.equal(D.runs.some((r) => r.role === 'second'), false, 'no second cable on Version 1');
   T.legs.forEach((g) => assert.ok(g.lcps.length <= 5, `leg ${g.no}: ${g.lcps.length} LCPs`)); T.lcps.forEach((l) => { assert.ok(l.f >= 2 && l.f <= 6, `${l.id} F${l.f}`); assert.ok(l.naps.length >= 1 && l.naps.length <= 2, `${l.id}: ${l.naps.length} NAPs`); assert.equal(nap.get(l.naps[0]).pole, l.pole, `${l.id} in its N01's box`); }); assert.equal(T.naps.filter((z) => !z.lcp).length, 0);
   const B = X.plan(D.P, meta, {}); assert.deepEqual(B.issues.filter((x) => x.bad && !/No ODF/.test(x.t)).map((x) => x.t), [], 'and splices by the rules'); return { T, B, cab };
 }
 const go = (o, ids) => { const I = W.nap(W.town(o), ids), was = JSON.stringify(I), D = L.design(I, { meta }); assert.equal(JSON.stringify(I), was, 'a proposal: nothing written'); return { D, ...check(D) }; };
 
-test('one street, four NAPs: two LCPs on one 6C sub-feeder, one closure on the feeder', () => {
-  const { D, T } = go({ nx: 1, ny: 2 }, ['s1_1', 's1_3', 's1_5', 's1_7']); assert.deepEqual(D.runs.map((r) => [r.role, r.cores]), [['feeder', 72], ['leg', 6]]); assert.deepEqual(T.lcps.map((l) => [l.id, l.f, l.pole, l.naps.length]), [['L901', 2, 's1_1', 2], ['L902', 3, 's1_5', 2]]); assert.deepEqual(D.boxes.filter((b) => b.clo).map((b) => b.id), ['m4']);
+test('one street, four NAPs: two LCPs on one 12C sub-feeder, one closure on the feeder', () => {
+  const { D, T } = go({ nx: 1, ny: 2 }, ['s1_1', 's1_3', 's1_5', 's1_7']); assert.deepEqual(D.runs.map((r) => [r.role, r.cores]), [['feeder', 72], ['leg', 12]]); assert.deepEqual(T.lcps.map((l) => [l.id, l.f, l.pole, l.naps.length]), [['L901', 2, 's1_1', 2], ['L902', 3, 's1_5', 2]]); assert.deepEqual(D.boxes.filter((b) => b.clo).map((b) => b.id), ['m4']);
 });
 test('NAPs on the main road and on its side streets: the streets are branches of the one sub-feeder, on its own fibers', () => {
   const { D, T } = go({ nx: 3, ny: 1 }, ['m2', 'm6', 'm9', 's1_1', 's2_1', 's3_2']); assert.equal(T.legs.length, 1); assert.deepEqual(D.runs.map((r) => r.role), ['feeder', 'leg', 'branch', 'branch']); assert.deepEqual(T.cables.map((c) => c.name), ['MAIN FEEDER 1', 'SUB-FEEDER 1', 'SUB-FEEDER 1 BRANCH 1', 'SUB-FEEDER 1 BRANCH 2']); assert.deepEqual(T.lcps.map((l) => l.f), [2, 3, 4]);
