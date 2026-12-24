@@ -3933,11 +3933,19 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <h2 id="npTitle">New project</h2>
   </header>
   <div class="body">
-    <div class="group npform"><!-- (beta 7.66, the New project form) Territory, Project (with its folder), Task, Type, From, dates, On the form, Reference map, Remarks, Assign to; every row shown -->
+    <div class="group npform"><!-- (beta 7.66, the New project form) Network type (beta 7.74), Territory, Project (with its folder), Task, Type, From, dates, On the form, Reference map, Remarks, Assign to; every row shown -->
       <div class="npvh"><!-- what the team code and the tests set, out of sight and always there; the tiles and the Type row follow them -->
         <select id="npCat" class="vh" tabindex="-1" aria-hidden="true" aria-required="true"><option value="" disabled selected>Choose…</option><option value="survey">Survey</option><option value="PAT">PAT</option><option value="Cleanup">Defect Cleanup</option><option value="FAT">FAT</option></select>
         <select id="npPurpose" class="vh" tabindex="-1" aria-hidden="true" aria-required="true"></select>
         <input type="text" id="npName" class="vh" tabindex="-1" aria-hidden="true" autocomplete="off" aria-label="The project's name, given outright">
+      </div>
+      <div class="field" id="npNetBox" role="group" aria-labelledby="npNetT"><span class="q" id="npNetT">Network type</span><!-- (beta 7.72, ODN session 2) kept in the project (meta.net); an ODN project's version and NAP size. (beta 7.74) the form's first row, before Territory (the owner: "this will be the first selection before anything else") -->
+        <div class="chips" id="npNetChips"></div>
+        <p class="hint" id="npNetNone" hidden>PAT, Defects and FAT have no network type.</p>
+        <div class="odnrows" id="npOdnRows" hidden>
+          <div class="odnrow"><span class="q" id="npOdnVerT">ODN version</span><div class="chips" id="npOdnVer" role="group" aria-labelledby="npOdnVerT"></div><button type="button" class="qhelp odninfo" data-odninfo aria-label="What the ODN versions look like" title="What the ODN versions look like">i</button></div>
+          <div class="odnrow"><span class="q" id="npOdnNapT">NAP size</span><div class="chips" id="npOdnNap" role="group" aria-labelledby="npOdnNapT"></div></div>
+        </div>
       </div>
       <div class="field" id="npTerrBox" role="group" aria-labelledby="npTerrT"><span class="q" id="npTerrT">Territory <span class="req" aria-hidden="true">*</span></span>
         <div class="chips terrs" id="npTerrChips"></div>
@@ -3971,13 +3979,6 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       </div>
       <p class="hint" id="npFpInfo" hidden><!-- (beta 7.66) above Task: shown as the form opens -->You are a field partner in a team: surveys come from your coordinator, in <b>Projects → Team mailbox</b>. PAT, defect cleanup and FAT start here as before.</p>
       <div id="npRest" class="nprest" hidden>
-        <div class="field" id="npNetBox" role="group" aria-labelledby="npNetT"><span class="q" id="npNetT">Network type</span><!-- (beta 7.72, ODN session 2) kept in the project (meta.net); an ODN project's version and NAP size. (beta 7.73) above Task, seen before a task is chosen (it came with Survey only, and was not found) -->
-          <div class="chips" id="npNetChips"></div>
-          <div class="odnrows" id="npOdnRows" hidden>
-            <div class="odnrow"><span class="q" id="npOdnVerT">ODN version</span><div class="chips" id="npOdnVer" role="group" aria-labelledby="npOdnVerT"></div><button type="button" class="qhelp odninfo" data-odninfo aria-label="What the ODN versions look like" title="What the ODN versions look like">i</button></div>
-            <div class="odnrow"><span class="q" id="npOdnNapT">NAP size</span><div class="chips" id="npOdnNap" role="group" aria-labelledby="npOdnNapT"></div></div>
-          </div>
-        </div>
         <div class="field" id="npCatBox" role="group" aria-labelledby="npCatT"><span class="q" id="npCatT">Task <span class="req" aria-hidden="true">*</span></span>
           <div class="tiles" id="npTaskTiles"><div class="tilesin" id="npCatCards">
             <button class="catcard tile" type="button" data-cat="survey" aria-pressed="false" title="Capture the poles and the cable route: a plan, an as-built or an audit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10Z"/><circle cx="12" cy="11" r="2.2"/></svg><b>Survey</b> <small class="sr">Capture the poles and the cable route: a plan, an as-built or an audit</small></button>

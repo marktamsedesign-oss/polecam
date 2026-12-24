@@ -25234,9 +25234,9 @@
   const ODN_VER = [[2, 'Version 2'], [1, 'Version 1']], ODN_NAP = [[16, '1:16'], [8, '1:8']], odnNaps = (v) => (v === 1 ? [[16, '16 ports'], [8, '8 ports']] : ODN_NAP), odnNapSay = (n) => (odnSet().ver === 1 ? `${n} ports` : `1:${n}`); // ((beta 7.73) Version 1's NAP: two 1:8s, or one)
   function npNetRender() {
     const on = ['', 'survey'].includes($('npCat').value || ''), from = on && $('npPurpose').value === 'As-built' ? $('npFromPlan').value : '', net = from ? netOf(from) : npNet, set = from ? odnSet(from) : npOdn;
-    $('npNetBox').hidden = !on; if (!on) return;
-    odnChips($('npNetChips'), ODN.NETS.map(([v, t]) => [v, t, from && v !== net ? 'The As-Plan\u2019s network type' : '']), net, (v) => { npNet = v; npNetRender(); });
-    $('npOdnRows').hidden = net !== 'odn';
+    /* ((beta 7.74) the form's first row: it stays for a PAT, Defects or FAT, with nothing to choose, so the rows under it do not move) */ $('npNetNone').hidden = on;
+    odnChips($('npNetChips'), ODN.NETS.map(([v, t]) => [v, t, !on ? 'PAT, Defects and FAT have no network type' : from && v !== net ? 'The As-Plan\u2019s network type' : '']), on ? net : '', (v) => { npNet = v; npNetRender(); });
+    $('npOdnRows').hidden = !on || net !== 'odn';
     odnChips($('npOdnVer'), ODN_VER.map(([v, t, off]) => [v, t, off || (from && v !== set.ver ? 'As the As-Plan' : '')]), set.ver, (v) => { npOdn = { ...npOdn, ver: v }; npNetRender(); });
     odnChips($('npOdnNap'), odnNaps(set.ver).map(([v, t]) => [v, t, from && v !== set.nap ? 'As the As-Plan' : '']), set.nap, (v) => { npOdn = { ...npOdn, nap: v }; npNetRender(); });
   }
