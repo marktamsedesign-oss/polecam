@@ -1,9 +1,10 @@
 /* The made-up ODN network of the Version 1 tests (beta 7.73). Not a test itself (its name starts with "_"). Every name, number and place is made up.
      OLT ── MAIN FEEDER 1 (72C) ── CL-01 ── CL-02
-       CL-01 ── SUB-FEEDER 1 (6C): L901 on A2 (its N01, 16 ports; its N02 on D1, on BRANCH 1), L902 on A4 (N01) with its N02 on A5 on the leg itself, L903 on A6 (N01, 8 ports) with its N02
+       CL-01 ── SUB-FEEDER 1 (12C): L901 on A2 (its N01, 16 ports; its N02 on D1, on BRANCH 1), L902 on A4 (N01) with its N02 on A5 on the leg itself, L903 on A6 (N01, 8 ports) with its N02
                 (8 ports) on A7
-         A5 ── SUB-FEEDER 1 BRANCH 2 (6C): L904 on C1 (N01), its N02 on C2 (the leg's own LCP, on the leg's own fibers)
-       CL-02 ── SUB-FEEDER 2 (6C): L906 on B2 (N01), its N02 on B3 */
+         A5 ── SUB-FEEDER 1 BRANCH 2 (12C): L904 on C1 (N01), its N02 on C2 (the leg's own LCP, on the leg's own fibers)
+       CL-02 ── SUB-FEEDER 2 (12C): L906 on B2 (N01), its N02 on B3
+     (beta 7.75: 12C, the smallest cable there is; o.leg: 6 gives the network as it was drawn before, in 6C) */
 'use strict';
 const N = require('./_odn.cjs'), path = require('node:path'), root = path.join(__dirname, '..', '..'), X = require(path.join(root, 'vendor/odn/spl.js'));
 /** o.no: runs left out; o.box(id, rec): a pole's boxes changed; o.pts, o.runs: more. */
@@ -15,8 +16,8 @@ function net(o) {
   P('a1', 120, 50); P('a2', 120, 100, N1()); P('a3', 120, 150); P('a4', 120, 200, N1()); P('a5', 120, 250, N2()); P('a6', 120, 300, N1(8)); P('a7', 120, 350, N2(8)); P('d1', 70, 100, N2()); P('c1', 170, 250, N1()); P('c2', 220, 250, N2());
   P('b1', 260, 50); P('b2', 260, 100, N1()); P('b3', 260, 150, N2());
   (o.pts || []).forEach((p) => P(...p)); if (o.box) recs.forEach((r) => { const b = o.box(r.id, r); if (b) Object.assign(r, b); });
-  const run = (fid, n, size, p) => ({ fid, n, size, ex: false, cid: '', path: p });
-  const runs = [run('r1', 1, 72, ['olt', 'f1', 'f2', 'f3', 'f4']), run('r2', 2, 6, ['f2', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7']), run('r3', 3, 6, ['f4', 'b1', 'b2', 'b3']), run('r4', 4, 6, ['a2', 'd1']), run('r5', 5, 6, ['a5', 'c1', 'c2'])].concat(o.runs || []).filter((r) => !(o.no || []).includes(r.fid));
+  const LG = o.leg != null ? o.leg : 12, run = (fid, n, size, p) => ({ fid, n, size, ex: false, cid: '', path: p });
+  const runs = [run('r1', 1, 72, ['olt', 'f1', 'f2', 'f3', 'f4']), run('r2', 2, LG, ['f2', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7']), run('r3', 3, LG, ['f4', 'b1', 'b2', 'b3']), run('r4', 4, LG, ['a2', 'd1']), run('r5', 5, LG, ['a5', 'c1', 'c2'])].concat(o.runs || []).filter((r) => !(o.no || []).includes(r.fid));
   recs.forEach((r) => Object.assign(r, N.at(r.x, r.y))); return { records: recs, runs };
 }
 const project = (o) => { const G = net(o); return { records: G.records, runs: G.runs.map((r) => ({ ...r, segW: r.path.slice(1).map(() => 40), loopW: r.path.map(() => 0) })), title: { company: 'DEMO CONTRACTOR', project: 'DEMO FTTH', site: 'DEMO AREA', date: '2026-12-24', sign: [] } }; };
@@ -26,9 +27,9 @@ const outs = (B, key) => [1, 2, 3, 4].map((n) => { const x = B.lcp[key].outs[n],
 const bad = (B) => B.issues.filter((x) => x.bad).map((x) => x.k);
 function draw(o, views, meta, A) { require(path.join(root, 'vendor/splice/splice.js')); const SP = globalThis.Splice, r = run(o, meta, A); return { SP, r, B: r.plan, sheets: SP.build(r.model, views).sheets }; }
 const texts = (s) => s.prims.filter((p) => p.k === 'tx' && p.part !== 'title').map((p) => p.s);
-/** The same network as a project of the app: { recs, id, meta } (72C ADSS and 6C, as Route draws them). */
+/** The same network as a project of the app: { recs, id, meta } (72C ADSS and 12C light cable, as Route draws them; o.leg: 6 in 6C). */
 function toApp(name, o) {
-  const G = net(o), k = name.toLowerCase().replace(/\W/g, ''), id = (x) => `${k}${x}`, cab = { 72: 'CA72', 6: 'L6', 12: 'F12' };
+  const G = net(o), k = name.toLowerCase().replace(/\W/g, ''), id = (x) => `${k}${x}`, cab = { 72: 'CA72', 6: 'L6', 12: 'L12' };
   const recs = G.records.map((r) => { const b = r.element === 'Pole' ? N.pole(name, id(r.id), r.poleId, r.x, r.y) : r.element === 'Site' ? N.site(name, id(r.id), r.poleId, 'OLT', r.x, r.y) : { ...N.site(name, id(r.id), r.poleId, '', r.x, r.y), element: r.element, siteKind: undefined, status: r.status };
     return { ...b, ...(r.nap ? { nap: true, napId: r.napId } : {}), ...(r.nap2 ? { nap2: true, nap2Id: r.nap2Id } : {}), ...(r.closure ? { closure: true, closureId: r.closureId } : {}), boq: { ...b.boq, ...r.boq } }; });
   const fibers = G.runs.map((r) => ({ n: r.n, fid: `${k}${r.fid}`, cab: cab[r.size], side: 'auto', ex: false, path: r.path.map(id), fromSt: '', toSt: '', o: 'Juan Dela Cruz', t: N.T0 }));

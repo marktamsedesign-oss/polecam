@@ -1,9 +1,10 @@
 /* What the owner asked (24 Dec 2026, with a Version 1 plan, KMZ and splicing details as references): "using this samples, can you create a sample that this app compatible?"
    Version 1 of ODN, as the references show it:
-   - MAIN FEEDER n; from its closures SUB-FEEDER n, a 6C drop cable, with its branches (SUB-FEEDER 1 BRANCH 1, the reference's S1B1). A sub-feeder is one leg: six ODF fibers,
+   - MAIN FEEDER n; from its closures SUB-FEEDER n, a 12C light cable, with its branches (SUB-FEEDER 1 BRANCH 1, the reference's S1B1). A sub-feeder is one leg: six ODF fibers,
      F1 spare, F2 to F6 one LCP each; the LCPs L901 to L905 on leg 1 (a branch's LCPs are the leg's own), L906 on on leg 2.
    - An LCP (1:4) sits with its N01: outputs 3 and 4 feed the N01's own two 1:8s; outputs 1 and 2 go on F1 and F2 of the cable to the N02. A NAP of 8 ports is one 1:8.
    Found: 2026-12-24. Fixed in: Beta 7.73 / 2.45.74.
+   Changed on purpose in beta 7.75: the owner: "there is no 6C fiber right now. 12C light cable is the smallest as of now". A leg's cable is 12C; its ODF ports stay six.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README.
    Every name, number and place is made up. */
 'use strict';
@@ -12,7 +13,7 @@ const V = require('./_odnv1.cjs'), O = require(path.join(V.root, 'vendor/odn/odn
 const lcps = (T) => T.lcps.map((l) => `${l.id} F${l.f} ODF ${l.odf}`), naps = (T) => T.naps.map((z) => `${z.id} ${z.size}`);
 
 test('the cables: a main feeder, a sub-feeder per leg, its branches; the LCPs on F2 to F6 of their leg, a branch\'s LCP on the leg\'s own fibers; N01 with its LCP, N02 after it', () => {
-  const T = O.tree(V.net(), V1); assert.deepEqual(T.cables.map((c) => `${c.name} ${c.cores}C`), ['MAIN FEEDER 1 72C', 'SUB-FEEDER 1 6C', 'SUB-FEEDER 1 BRANCH 1 6C', 'SUB-FEEDER 1 BRANCH 2 6C', 'SUB-FEEDER 2 6C']);
+  const T = O.tree(V.net(), V1); assert.deepEqual(T.cables.map((c) => `${c.name} ${c.cores}C`), ['MAIN FEEDER 1 72C', 'SUB-FEEDER 1 12C', 'SUB-FEEDER 1 BRANCH 1 12C', 'SUB-FEEDER 1 BRANCH 2 12C', 'SUB-FEEDER 2 12C']);
   assert.equal(T.legs.length, 2, 'a branch is no leg of its own'); assert.deepEqual(lcps(T), ['L901 F2 ODF 2', 'L902 F3 ODF 3', 'L903 F4 ODF 4', 'L904 F5 ODF 5', 'L906 F2 ODF 8']);
   assert.deepEqual(naps(T), ['L901_N01 16', 'L901_N02 16', 'L902_N01 16', 'L902_N02 16', 'L903_N01 16', 'L903_N02 16', 'L904_N01 8', 'L904_N02 8', 'L906_N01 16', 'L906_N02 16']); assert.deepEqual(T.notes, []);
 });
@@ -28,9 +29,9 @@ test('the splicing: outputs 1, 2 on F1, F2 to the N02 (on the leg or on its bran
 });
 test('an N01 with no N02: outputs 1, 2 capped and said; a third NAP of an LCP is said, never drawn as if it fitted', () => {
   const B = V.plan({ no: ['r4'] }), l = B.T.lcps.find((x) => x.id === 'L901'); assert.equal(V.outs(B, l.key), 'cap, cap, N01, N01'); assert.ok(B.issues.some((x) => /L901: outputs 1, 2/.test(x.t)));
-  const T = O.tree(V.net({ pts: [['b4', 260, 200, { nap: true, boq: { napType: 'NAP 1x16', napSt: 'New' } }]], runs: [{ fid: 'r6', n: 6, size: 6, ex: false, cid: '', path: ['b3', 'b4'] }] }), V1); assert.ok(T.notes.length > 0, 'said'); assert.ok(T.notes.some((x) => /L906/.test(x.t)), T.notes.map((x) => x.t).join(' / '));
+  const T = O.tree(V.net({ pts: [['b4', 260, 200, { nap: true, boq: { napType: 'NAP 1x16', napSt: 'New' } }]], runs: [{ fid: 'r6', n: 6, size: 12, ex: false, cid: '', path: ['b3', 'b4'] }] }), V1); assert.ok(T.notes.length > 0, 'said'); assert.ok(T.notes.some((x) => /L906/.test(x.t)), T.notes.map((x) => x.t).join(' / '));
 });
 test('a sixth LCP on a sub-feeder has no fiber left: said', () => {
-  const N1 = { nap: true, nap2: true, boq: { napType: 'LCP 1x4', napSt: 'New', nap2Type: 'NAP 1x16', nap2St: 'New' } }, T = O.tree(V.net({ pts: [['x1', 120, 400, N1], ['x2', 120, 450, N1]], runs: [{ fid: 'r7', n: 7, size: 6, ex: false, cid: '', path: ['a7', 'x1', 'x2'] }] }), V1);
+  const N1 = { nap: true, nap2: true, boq: { napType: 'LCP 1x4', napSt: 'New', nap2Type: 'NAP 1x16', nap2St: 'New' } }, T = O.tree(V.net({ pts: [['x1', 120, 400, N1], ['x2', 120, 450, N1]], runs: [{ fid: 'r7', n: 7, size: 12, ex: false, cid: '', path: ['a7', 'x1', 'x2'] }] }), V1);
   assert.ok(T.notes.some((x) => /SUB-FEEDER 1/.test(x.t)), T.notes.map((x) => x.t).join(' / ') || 'nothing said');
 });

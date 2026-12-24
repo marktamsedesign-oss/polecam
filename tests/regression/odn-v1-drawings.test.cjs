@@ -1,10 +1,11 @@
 /* What the owner asked (24 Dec 2026, with a Version 1 plan and splicing details as references): "using this samples, can you create a sample that this app compatible?"
    Version 1's single line diagram and detailed splicing, as the references show them:
-   - single line: the ODF with six ports a leg, the counts (NAPs by their ports), a row per sub-feeder (SUB-FEEDER 1_6F / L901-L904), each LCP beside its N01, the fibers of the LCPs farther
+   - single line: the ODF with six ports a leg, the counts (NAPs by their ports), a row per sub-feeder (SUB-FEEDER 1_12F / L901-L904), each LCP beside its N01, the fibers of the LCPs farther
      on over the cable and the N02's fibers under it, the branches under the box they leave from;
    - detailed: the ODF in rows of six, then each box on its cable with F1 to F6 through it, the LCP's own fiber into its 1:4, outputs 3 and 4 into the N01's two 1:8s, 1 and 2 on to the N02.
    Nothing over other words, nothing off its sheet, no box cut by a sheet.
    Found: 2026-12-24. Fixed in: Beta 7.73 / 2.45.74.
+   Changed on purpose in beta 7.75: the owner: "there is no 6C fiber right now. 12C light cable is the smallest as of now". A leg's cable is 12C; its ODF ports stay six.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README.
    Every name, number and place is made up. */
 'use strict';
@@ -19,7 +20,7 @@ const at = (s, w) => s.prims.filter((p) => p.k === 'tx' && p.s === w).map((p) =>
 
 test('single line: the ODF and its legs, the counts, a row per sub-feeder with its LCPs beside their N01s, the branches under the box they leave from', () => {
   const D = V.draw(null, ['sld']), T = V.texts(D.sheets[0]); assert.equal(D.sheets.length, 1); assert.equal(D.sheets[0].head, 'SINGLE LINE DIAGRAM');
-  for (const w of ['DEMO OLT', 'LCP: L901-L904, L906 (5)', '72 PORTS · APC', 'PORTS 1-12 FOR 2 LEGS, SIX EACH', 'MAIN FEEDER 1_72C', 'SUB-FEEDER 1_6F', 'L901-L904', 'LEG 1', 'SUB-FEEDER 2_6F', 'LEG 2', 'F2-5 ONTO F2-5', 'F8 ONTO F2', 'SUB-FEEDER 1 BRANCH 1', 'SUB-FEEDER 1 BRANCH 2']) assert.ok(T.includes(w), w);
+  for (const w of ['DEMO OLT', 'LCP: L901-L904, L906 (5)', '72 PORTS · APC', 'PORTS 1-12 FOR 2 LEGS, SIX EACH', 'MAIN FEEDER 1_72C', 'SUB-FEEDER 1_12F', 'L901-L904', 'LEG 1', 'SUB-FEEDER 2_12F', 'LEG 2', 'F2-5 ONTO F2-5', 'F8 ONTO F2', 'SUB-FEEDER 1 BRANCH 1', 'SUB-FEEDER 1 BRANCH 2']) assert.ok(T.includes(w), w);
   assert.deepEqual(['LCP 1:4', 'NAP 16 PORTS', 'NAP 8 PORTS', 'LINES'].map((w) => after(T, w)), ['5', '8', '2', '144'], 'the counts'); assert.equal(T.some((w) => /1:16/.test(w)), false, 'no 1:16 on Version 1');
   D.B.T.naps.forEach((z) => { assert.equal(T.filter((w) => w === z.id).length, 1, z.id); assert.equal(T[T.indexOf(z.id) + 1], `${z.size} PORTS`, z.id); });
   const s = D.sheets[0], y = (w) => at(s, w)[0][1]; assert.ok(Math.abs(y('L901_N01') - y('L902_N01')) < 0.5 && Math.abs(y('L902_N02') - y('L904_N02')) < 0.5 && Math.abs(y('L901_N01') - y('L904_N02')) < 8, 'one row for the leg (an N01\'s ID stands under its LCP)'); assert.ok(y('L901_N02') < y('L901_N01') - 15, 'the branch under its row'); assert.ok(y('L903_N01') < y('L901_N01') - 15); assert.ok(at(s, 'L901_N01')[0][0] < at(s, 'L902_N01')[0][0], 'the order of the cable');

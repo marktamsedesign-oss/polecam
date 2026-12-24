@@ -985,7 +985,7 @@
     CU48: { label: 'UG Conventional 48C FOC', short: 'Conv UG 48C', method: 'UG', cores: 48, fam: 'convug', tt: 'CONV', lw: 0.40, drum: 4000, kml: 'ff5b7f08', css: '#087f5b', layer: 'FOC_UG_CONV_48C', aci: 112 },
     CU72: { label: 'UG Conventional 72C FOC', short: 'Conv UG 72C', method: 'UG', cores: 72, fam: 'convug', tt: 'CONV', lw: 0.50, drum: 4000, kml: 'ff3e8a2b', css: '#2b8a3e', layer: 'FOC_UG_CONV_72C', aci: 96 },
     CU144: { label: 'UG Conventional 144C FOC', short: 'Conv UG 144C', method: 'UG', cores: 144, fam: 'convug', tt: 'CONV', lw: 0.60, drum: 4000, kml: 'ffc74f36', css: '#364fc7', layer: 'FOC_UG_CONV_144C', aci: 170 },
-    // (beta 7.73, ODN Version 1) the 6F drop cable of a leg, a light cable: offered only on an ODN project set to Version 1 (odn: 1); last, so every list keeps its order
+    // (beta 7.73, ODN Version 1) the 6F drop cable of a leg, a light cable. (beta 7.75) Not made any more (the owner: "12C light cable is the smallest as of now"): kept for the plans that have it, never offered (odn: 1); last, so every list keeps its order
     L6: { label: 'Light cable 6C (drop)', short: 'Light 6C', method: 'AE', cores: 6, fam: 'light', tt: 'LIGHT', lw: 0.25, drum: 2000, kml: 'ffd4bc00', css: '#00bcd4', layer: 'FOC_AE_LIGHT_6C', aci: 4, odn: 1 },
   };
   function analyzeRoute(points, links, o) {
