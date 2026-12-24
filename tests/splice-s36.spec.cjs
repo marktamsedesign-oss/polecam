@@ -208,7 +208,9 @@ test('item 130: each site\'s ODF as its CEF plan has it; a size or an FDU ID set
   let P = await ptsOf(fr);
   assert.deepEqual(P.cfsite01, { type: 'site', name: 'MAPLE HILL', status: 'new', fdu: 'MPL01_FDU_001', ports: 72, odfAt: LABEL_A }, 'MAPLE HILL: the 72F ODF proposed in its ODC 2');
   assert.deepEqual(P.cfsite02, { type: 'site', name: 'CEDAR POINT', status: 'new', fdu: 'CDR02_FDU_002', ports: 48, odfAt: LABEL_B }, 'CEDAR POINT (an existing site): the 48F ODF proposed in its rack, a new FDU; its ID the As-Plan record\'s');
-  for (const v of ['sld', 'det']) { const w = await wordsOf(fr, v); assert.ok(w.includes(LABEL_A) && w.includes(LABEL_B), v + ': the CEF\'s lines'); }
+  { const w = await wordsOf(fr, 'sld'); assert.ok(w.includes(LABEL_A) && w.includes(LABEL_B), 'the single line: the CEF\'s lines'); }
+  /* (changed on purpose, beta 7.74, the owner's own drawing of 24 Dec 2026: over an ODF of the compact detailed drawing its ID, capacity and ports, not the CEF's line too) */
+  { const w = await wordsOf(fr, 'det'); assert.ok(!w.includes(LABEL_A) && !w.includes(LABEL_B), 'the detailed drawing: not said there again'); assert.ok(w.includes('MPL01_FDU_001') && w.includes('CDR02_FDU_002') && w.includes('Capacity: 72') && w.includes('Capacity: 48'), JSON.stringify(w)); }
   /* its page says where its ODF comes from */
   await S(fr, () => window.UIpanel.openPanel('fdu:cfsite02')); await wait(page, 400);
   assert.ok(await S(fr, (L) => [...document.querySelectorAll('.fro')].some((e) => e.textContent.indexOf(L + ' · its ODF in the site\'s CEF plan') === 0), LABEL_B), 'its page: the CEF plan\'s ODF');
