@@ -215,7 +215,8 @@ odn-auto-design-scenario2.test.cjs
 # (ODN session 11: KMZ in and out)
 odn-kmz-import.spec.cjs
 odn-kmz-export-folders.test.cjs
-# Beta 7.73 / 2.45.74 (ODN Version 1, the owner's photos and references of 24 Dec)
+# Beta 7.73 / 2.45.74
+# (ODN Version 1, the owner's photos and references of 24 Dec)
 odn-easy-to-find.spec.cjs
 odn-splicing-goes-to-map-and-drawing.spec.cjs
 splice-straight-across-in-dummy-nap.test.cjs
@@ -226,4 +227,5 @@ odn-v1-auto-design.test.cjs
 odn-v1-kmz.test.cjs
 odn-v1-in-the-app.spec.cjs
 odn-v2-leg-branches.test.cjs
+odn-splice-many-networks.test.cjs
 odn-kmz-keeps-nap-names.spec.cjs
