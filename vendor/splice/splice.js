@@ -2441,7 +2441,7 @@
     /* the levels of a side's cables from the row's line, which the topmost fiber runs on, on every point of it (so a fiber that goes on stays level as others leave the
        cable under it): mid, those along the row (or that turn at its end); low, the ones under them */
     const SGm = c => chOf(c) + 5.2;
-    const sideY = (mid, low, o) => { let y = 0; mid.forEach((c, i) => { if (i) y -= SGm(c); o.set(c, y - bwOf(c) / 2); y -= bwOf(c); }); low.forEach((x, i) => { if (i) y -= 2 + x.h; else if (mid.length) y -= 2.6 + x.h; else y = 0; o.set(x.c, y); y -= x.h; }); return y; };
+    const sideY = (mid, low, o) => { let y = 0; mid.forEach((c, i) => { if (i) y -= SGm(c); o.set(c, y - bwOf(c) / 2); y -= bwOf(c); }); low.forEach((x, i) => { if (i) y -= 2 + x.h; else if (mid.length) y -= 2.6 + x.h; else y = P.m.noStrait ? 0 : -bwOf(x.c) / 2; /* ([E79] the only ones on their side: their topmost fiber on the row's line too, so what is spliced straight across a point is level with it) */ o.set(x.c, y); y -= x.h; }); return y; };
     /* a NAP's box: its splitters no fiber drawn reaches (hollow, at its foot) */
     const freeSpl = memo(id => { const nb = P.byId.get(id).nap; if (!nbx(id) || !nb || !R2) return 0; const on = new Set(groups(id).flatMap(g => g.rows).filter(r => !r.np).map(r => r.port)); return seq(1, Math.max(1, +nb.n || 1)).filter(p => !on.has(p)).length; });
     /* a point's symbol for its cables' levels Y (cable → its level): its top and foot from the row's line, its middle (y), lo: its lowest fiber */
@@ -2918,7 +2918,7 @@
       };
       /* [E76] a cable of a drawing in rows: straight from one point to the next beside it, its fibers side by side; else as one line, its fibers fanned out at its two ends:
          down a turn, down to a branch, or to a tag. A cable or a box moved by hand: the shortest square way between its two ends round the boxes */
-      const fanR2 = (X, c) => { const q = R.at.get(X), sd = R.ends.get(K(X, c)), sg = sd === 'R' ? 1 : -1, E = q.x + sg * half(X).sw, y = at.get(K(X, c)).y, n0 = E + sg * twE(X, c); return { X, sd, sg, E, x9: q.x, y, xs: isEnd(X) ? E + sg * (nbx(X) ? 0.02 : 4.2) : q.x + sg * XE, n0, n1: n0 + sg * nk(c) }; };
+      const fanR2 = (X, c) => { const q = R.at.get(X), sd = R.ends.get(K(X, c)), sg = sd === 'R' ? 1 : -1, E = q.x + sg * half(X).sw, y = at.get(K(X, c)).y, n0 = E + sg * twE(X, c); return { X, sd, sg, E, x9: q.x, y, xs: isEnd(X) ? E + sg * (nbx(X) ? 0.02 : P.m.noStrait ? 4.2 : Math.min(4.2, twE(X, c))) : q.x + sg * XE /* ([E79] beta 7.73, the owner: "fix this line that are not correctly connected to other lines": a fiber's line ends where its fan begins, never past it) */, n0, n1: n0 + sg * nk(c) }; };
       const wayR2 = (A, B) => {
         const S = [A.n1, A.y], T = [B.n1, B.y], g = 1.6, bx = OB.map(o => o.b).filter(b => b[2] > Math.min(S[0], T[0]) - 45 && b[0] < Math.max(S[0], T[0]) + 45 && b[3] > Math.min(S[1], T[1]) - 45 && b[1] < Math.max(S[1], T[1]) + 45), uq = L => [...new Set(L.map(v => +v.toFixed(3)))].sort((u, v) => u - v);
         const xs = uq([S[0], S[0] + A.sg * 1.2, T[0], T[0] + B.sg * 1.2, (S[0] + T[0]) / 2].concat(...bx.map(b => [b[0] - g - 0.4, b[2] + g + 0.4]))), ys = uq([S[1], T[1], (S[1] + T[1]) / 2].concat(...bx.map(b => [b[1] - g - 0.4, b[3] + g + 0.4]))), nx = xs.length, ny = ys.length, ix = v => xs.indexOf(+v.toFixed(3)), iy = v => ys.indexOf(+v.toFixed(3));
@@ -3194,8 +3194,13 @@
              the topmost first, those going down the lowest first, so none crosses another) */
           if (nbx(id)) { const wg = NB ? wedges() : [], eL = Math.max(xL - 0.9, ...wg.filter(w => w.d > 0).map(w => w.bx)) + 0.9, eR = Math.min(xR + 0.9, ...wg.filter(w => w.d < 0).map(w => w.bx)) - 0.9; /* (from the splitters on its left to those on its right) */
             const up2 = across.filter(q => q.B[1] > q.A[1] + 0.01), dn2 = across.filter(q => q.B[1] < q.A[1] - 0.01).reverse(), st2 = Math.min(1.1, Math.max(0.5, eR - eL) / Math.max(1, Math.max(up2.length, dn2.length) - 1)); [up2, dn2].forEach(L => L.forEach((q, k) => { q.xm = eR - (L.length - 1 - k) * st2; })); }
+          /* [E79] (beta 7.73, the owner: "avoid also the photo5 scenario wherein the cable splicing inside nap is not intuitively understood and it complicate the fiber
+             numbering due to this kind of drawing of lines") a dummy NAP's fibers from one side to the other go straight across, as in a closure: level where both ends are,
+             else in one slope, every splice's dot in one column in the middle; no more a turn of its own for each (model.noStrait: as 7.72 drew it; a drawing kept from before 7.71 stays as it was until Arrange) */
+          const strait = !!R && !nbx(id) && !NB && !P.m.noStrait; if (strait) across.forEach(q => { q.xm = mid; q.dg = Math.abs(q.A[1] - q.B[1]) > 0.01; });
           inner.forEach(q => {
             const ea = q.A[0] < x0 ? x0 : x0 + BW, eb = q.B[0] < x0 ? x0 : x0 + BW;
+            if (q.dg) { const a = Math.min(x0 + 3, mid - 1), b = Math.max(x0 + BW - 3, mid + 1); q.pts = [q.A, [a, q.A[1]], [b, q.B[1]], q.B]; q.yd = (q.A[1] + q.B[1]) / 2; for (let x = ea; x <= eb; x += 0.8) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); ext.push([x - 0.4, x + 0.4, q.A[1] + (q.B[1] - q.A[1]) * t]); } return; }
             q.pts = [q.A, [ea, q.A[1]], [q.xm, q.A[1]], [q.xm, q.B[1]], [eb, q.B[1]], q.B];
             ext.push([Math.min(ea, q.xm), Math.max(ea, q.xm), q.A[1]], [Math.min(eb, q.xm), Math.max(eb, q.xm), q.B[1]]);
             for (let y = Math.min(q.A[1], q.B[1]); y <= Math.max(q.A[1], q.B[1]); y += 1) ext.push([q.xm - 0.2, q.xm + 0.2, y]);
@@ -3223,8 +3228,8 @@
         inner.forEach(q => {
           if (q.pt) G.pt = q.pt; G.pl(q.pts, q.lay); if (NB) G.p[G.p.length - 1].dash = true; /* ([E74] the cable's fibers through a NAP box: broken lines) */ if (q.lnf) lane(G, q.lnf, q.lnc);
           if (q.dot) {
-            const shA = LL && nAq.get(ek(q.A)) > 1, shB = LL && nBq.get(ek(q.B)) > 1, yd = shA && !shB ? q.B[1] : shA && shB ? (q.A[1] + q.B[1]) / 2 : q.A[1];
-            G.ci(q.xm, yd, 0.3, 'SPLICE_NEW', { fill: q.fill });
+            const shA = LL && nAq.get(ek(q.A)) > 1, shB = LL && nBq.get(ek(q.B)) > 1, yd = q.dg ? q.yd : shA && !shB ? q.B[1] : shA && shB ? (q.A[1] + q.B[1]) / 2 : q.A[1], xd = q.dg && (shA || shB) ? q.xm + (shA && !shB ? 1 : shB && !shA ? -1 : 0) * (BW / 2 - 4.5) * 0.6 : q.xm;
+            G.ci(xd, q.dg && xd !== q.xm ? q.pts[1][1] + (q.pts[2][1] - q.pts[1][1]) * (xd - q.pts[1][0]) / (q.pts[2][0] - q.pts[1][0]) : yd, 0.3, 'SPLICE_NEW', { fill: q.fill });
             if (!q.nofn) { tagged(LL && q.ca ? K(id, q.ca) + '|f' + q.fa : null, () => fnum(G, q.A[0] < x0 ? x0 - 0.5 : x0 + BW + 0.5, q.A[1], q.ca ? fTx(id, q.ca, q.fa) : 'F' + q.fa, q.A[0] < x0 ? 'r' : 'l')); tagged(LL && q.cb ? K(id, q.cb) + '|f' + q.fb : null, () => fnum(G, q.B[0] < x0 ? x0 - 0.5 : x0 + BW + 0.5, q.B[1], q.cb ? fTx(id, q.cb, q.fb) : 'F' + q.fb, q.B[0] < x0 ? 'r' : 'l')); }
           }
           G.pt = null;

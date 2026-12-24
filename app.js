@@ -15986,6 +15986,13 @@
   }
   /** (beta 7.66, B12) The pencil and Open in Drawing: that task made the open one and the Drawing opened on it; tab 'cef' or 'splice' opens its
       CEF plan or its splicing. Not while a cable is drawn. A CEF-Plan task opens its plan. */
+  /** (beta 7.73) an ODN task's network from the Projects pane (its row, ⋯ and right-click): the ODN network page, or Auto design / Link like a planner at once. The task is opened first. */
+  async function pfOdn(name, how) {
+    pfMenuClose(); ppMenuClose(); if (routeMode) { toast('Finish the cable first: tap Done', 3000); return false; } if (!name || !allProjects().includes(name) || !isOdn(name)) return false; const was = S.project;
+    if (name !== was) { if (deskOn()) ppOpen(name); else openTask(name); } if (S.project !== name) return false; if (name !== was) await tutWait(150);
+    LOG.info('pfold.odn', { how: how || 'page' }); await closeAll(); if (how) await odlStart(how); else odnOpen(); return true;
+  }
+  const pfOdnRows = (n) => (isAcc(n) || !isOdn(n) ? [] : [{ t: 'ODN network…', do: () => pfOdn(n) }, ...(svPurpose(n) === 'As-plan' ? [{ t: 'Auto design…', do: () => pfOdn(n, 'auto') }, { t: 'Link like a planner…', do: () => pfOdn(n, 'link') }] : [])]);
   const pfCanDraw = (n) => !isAcc(n) && (BOQ_PURPOSES.includes(svPurpose(n)) || !!(cefHooks.isCef && cefHooks.isCef(n)));
   async function pfDraw(name, tab) {
     pfMenuClose(); ppMenuClose();
@@ -16034,6 +16041,7 @@
       pfCanDraw(name) && { t: 'Open in Drawing', do: () => pfDraw(name) },
       !acc && { t: 'Open CEF plan', do: () => pfDraw(name, 'cef') },
       boq && { t: 'Open splicing', do: () => pfDraw(name, 'splice') },
+      ...pfOdnRows(name), // ((beta 7.73) an ODN task's network
       ...pfNextRows(name),
       '-',
       ...(tmHooks.pfSend ? [tmHooks.pfSend(name)] : []),
@@ -25223,7 +25231,7 @@
   }
   const ODN_VER = [[2, 'Version 2'], [1, 'Version 1 (later)', 'Version 1 comes later']], ODN_NAP = [[16, '1:16'], [8, '1:8']];
   function npNetRender() {
-    const on = $('npCat').value === 'survey', from = on && $('npPurpose').value === 'As-built' ? $('npFromPlan').value : '', net = from ? netOf(from) : npNet, set = from ? odnSet(from) : npOdn;
+    const on = ['', 'survey'].includes($('npCat').value || ''), from = on && $('npPurpose').value === 'As-built' ? $('npFromPlan').value : '', net = from ? netOf(from) : npNet, set = from ? odnSet(from) : npOdn;
     $('npNetBox').hidden = !on; if (!on) return;
     odnChips($('npNetChips'), ODN.NETS.map(([v, t]) => [v, t, from && v !== net ? 'The As-Plan\u2019s network type' : '']), net, (v) => { npNet = v; npNetRender(); });
     $('npOdnRows').hidden = net !== 'odn';
@@ -30589,6 +30597,8 @@
       if (!pfT) acts.append(ob, mb); else if (work) acts.append(ob);
       const sub2 = document.createElement('span'); sub2.className = 'pp-sub'; sub2.append(meta, acts);
       r.append(cb, sw, nb, sub2); if (pfT) pfRowMark(r, PF.pkey(name), d); box.appendChild(r);
+      if (work && !acc && isOdn(name)) { const q = document.createElement('div'); q.className = 'pp-odn'; q.setAttribute('role', 'group'); q.setAttribute('aria-label', `ODN network of ${name}`); if (r.style.getPropertyValue('--d')) q.style.setProperty('--d', r.style.getPropertyValue('--d')); /* ((beta 7.73) the open ODN task's network, in sight: the page was behind the project's badge only */
+        pfOdnRows(name).slice(0, 2).forEach((x) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small'; b.dataset.odn = /^Auto/.test(x.t) ? 'auto' : 'open'; b.textContent = x.t.replace('…', ''); b.disabled = !!routeMode; b.addEventListener('click', (e) => { e.stopPropagation(); guard(() => x.do(), 'Not opened'); }); q.appendChild(b); }); box.appendChild(q); }
       }
     }
     if (!names.length) box.innerHTML = '<p class="hint">No project yet: + New.</p>';
@@ -30635,6 +30645,7 @@
     const m = pmeta(name), acc = m.mode === 'acceptance', menu = $('ppMenu'); menu.innerHTML = '';
     const items = [...(name !== S.project ? [['Open this project', () => ppOpen(name), 'first']] : []), ['Zoom to the project', () => ppGo(name)],
       ...(pfAutoOn() ? [pfCanDraw(name) && ['Open in Drawing', () => guard(() => pfDraw(name), 'Not opened')], !acc && ['Open CEF plan', () => guard(() => pfDraw(name, 'cef'), 'Not opened')], !acc && BOQ_PURPOSES.includes(svPurpose(name)) && ['Open splicing', () => guard(() => pfDraw(name, 'splice'), 'Not opened')],
+        ...pfOdnRows(name).map((x) => [x.t, () => guard(() => x.do(), `${x.t.replace('…', '')} not opened`)]),
         ...pfNextRows(name).filter((x) => x && x !== '-').map((x) => [x.t, () => guard(() => x.do(), `${x.t.replace('…', '')} failed`)])].filter(Boolean) : []), // ((beta 7.66, B5.5) the task's items too
       ['Share…', () => guard(() => shareProject(name))],
       [acc ? 'Export…' : 'Export plan…', () => ppAct(name, () => { exportPick = acc ? null : 'doDxf'; planExport = !acc; $('exportBtn').click(); })], /* beta 6.7 (UX step 3): as the Drawing's Export plan */
@@ -32198,6 +32209,8 @@
   /* (stage 29, item 71, the owner: "If show on map clicked, add go back to splicing and it should go back to where it is in splicing. Add show
      on drawing") where the page was when it showed a record on the map or the Drawing (its view, zoom and pan, panel, selection, View / Edit),
      given back to it by "‹ Back to splicing" (on the map: the found record's chip; on the Drawing: a button over it) */
+  /** (beta 7.73) A NAP's, an LCP's or a closure's own record from the splicing: its pin ringed on the map, then the record; closed, the map has ‹ Back to splicing. */
+  async function spliceOpenRec(id, place) { if (!await spliceShowOnMap(id, place)) return false; if (points.some((p) => String(p.id) === id)) await openEditorFor(id); return true; }
   let splBack = null;
   const splPlace = (o) => { try { const t = JSON.stringify(o); return o && typeof o === 'object' && t.length < 200000 ? JSON.parse(t) : null; } catch (e) { return null; } };
   function splBackGo() { const b = splBack; if (!b) return; splBack = null; splBackSync(); guard(() => spliceOpen(b.name, { back: b.place, from: b.from }), 'Splicing details not opened'); }
@@ -32271,7 +32284,7 @@
     cloNeed: () => (splNow && splNow.name === S.project ? cloForPage() : null), cloAdd: (id, v) => cloFromPage(v && typeof v === 'object' ? v : {}), // ((beta 7.59) Automatic closures: the button, Add them, its Undo and Redo
     deliver: (n, d, k) => spliceDeliver(n, d, k), close: () => { if (stack[stack.length - 1] === 'spliceSheet') { if (splNow) splNow.done = true; closeSheet(); } }, exporter: () => exporterInfo(),
     nav: (cb) => planNav(splNow, cb), goTab: (t, at) => guard(() => planGo(String(t || ''), at), 'Not opened'), toCef: (id, at) => guard(() => spliceToCef(String(id || ''), at), 'CEF plan not opened'), // (beta 7.69, navigation 3)
-    showOnMap: (id, place) => spliceShowOnMap(String(id || ''), place), showOnDrawing: (id, place) => spliceShowOnDrawing(String(id || ''), place), addPhoto: (f) => splAddPhoto(f), photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
+    showOnMap: (id, place) => spliceShowOnMap(String(id || ''), place), showOnDrawing: (id, place) => spliceShowOnDrawing(String(id || ''), place), openRec: (id, place) => spliceOpenRec(String(id || ''), place), addPhoto: (f) => splAddPhoto(f), photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
   /* (stage 28, item 68) Photos on an element of the splicing (a closure, an ODF, a dummy NAP, a bypass, a cable): kept in the photo store
      as the Drawing's photo notes are (splp…); meta.splice2.A.photos holds only references: { 'pt:<id>' | 'cab:<fid>': [{ id, at, w, h }] }.
      They travel with the project's backup and its shares (with only the changes: when the splicing was saved since), and come back from them. */
