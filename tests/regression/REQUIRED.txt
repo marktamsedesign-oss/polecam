@@ -282,3 +282,4 @@ link-odn-type-or-version-change-asks.spec.cjs
 link-odn-revised-cluster-matched-by-name.test.cjs
 link-odn-revised-reference-replaces-cluster.spec.cjs
 link-odn-undo-clears-reference-numbers.spec.cjs
+link-odn-reference-cable-ids-taken.spec.cjs
