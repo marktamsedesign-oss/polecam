@@ -1,5 +1,5 @@
 /* Regression: an ODN's single line diagram (Version 2): the OLT with its LCPs and the counts on top, the ODF, a row per sub-feeder (SUB-FEEDER 1_12F / L901-L902), each NAP as the
-   plan's box with its ID and the fiber it arrives on, the second cable under its N01; a long row goes on at the same letter; no words over words, nothing off the sheet.
+   plan's box with its ID and the fiber it arrives on, the second cable under its N01; a long row goes on under itself, its cable drawn (since beta 7.74; before: at the same letter); no words over words, nothing off the sheet.
    Found: 2026-12-23. Fixed in: Beta 7.72 / 2.45.73. The owner's ODN drawings (session 8).
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README.
    Every name, number and place is made up. */
@@ -15,8 +15,8 @@ test('the made-up network: the OLT and its LCPs, the counts, a row per sub-feede
   assert.ok(at('L901_N03')[1] < at('L901_N01')[1] - 15 && at('L901_N03')[0] > at('L901_N01')[0], 'the second cable: under its N01, to the right'); assert.equal(T.filter((w) => w === '1:4 + 1:16').length, 3); assert.equal(T.filter((w) => /^40m$/.test(w)).length >= 5, true, 'the stretches\' metres');
   assert.deepEqual(C.problems(D), []);
 });
-test('a larger network: legs of 18 NAPs go on at the same letter; the feeder from sheet to sheet; every NAP once; red new, blue existing', () => {
+test('a larger network: legs of 18 NAPs go on under themselves, their cable drawn; the feeder from sheet to sheet; every NAP once; red new, blue existing', () => {
   const D = H.draw({ G: require('./_odnbig.cjs').net() }, ['sld']), all = D.sheets.flatMap(H.texts), ids = D.B.naps.map((z) => z.id); assert.ok(D.sheets.length > 1 && D.sheets.length <= 6, String(D.sheets.length)); ids.forEach((id) => assert.equal(all.filter((w) => w === id).length, 1, id));
-  assert.equal(all.filter((w) => w === 'A').length, 2, 'the letter at both ends'); assert.ok(all.includes('FEEDER 1_144C TO SHEET 2') && all.includes('FEEDER 1_144C FROM SHEET 1')); assert.ok(all.includes('SUB-FEEDER 9_48F FROM CL-09')); assert.ok(all.includes('LCP L917 1:4'), 'an LCP alone in its closure');
+  assert.equal(all.filter((w) => /^[A-Z]$/.test(w)).length, 0, 'no letter: every line whole on its sheet (beta 7.74)'); assert.ok(all.includes('FEEDER 1_144C TO SHEET 2') && all.includes('FEEDER 1_144C FROM SHEET 1')); assert.ok(all.includes('SUB-FEEDER 9_48F FROM CL-09')); assert.ok(all.includes('LCP L917 1:4'), 'an LCP alone in its closure');
   const lay = (w) => D.sheets.flatMap((s) => s.prims).find((p) => p.k === 'tx' && p.s === w).lay; assert.equal(lay('SUB-FEEDER 1_12F / L901-L905'), 'SITE_NEW'); assert.equal(lay('SUB-FEEDER 2_12F / L906-L910'), 'SITE_EXIST'); assert.deepEqual(C.problems(D), []);
 });

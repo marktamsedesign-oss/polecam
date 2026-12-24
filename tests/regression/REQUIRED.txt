@@ -233,3 +233,5 @@ odn-kmz-keeps-nap-names.spec.cjs
 
 # Beta 7.74 / 2.45.75
 splice-compact-rows-on-one-sheet.test.cjs
+odn-cluster-name-on-every-sheet.test.cjs
+odn-sld-branch-from-its-box.test.cjs
