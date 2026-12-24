@@ -7,6 +7,9 @@
    - a box stands on the cable that feeds it; a cable that only runs past it runs beside it, not into it;
    - the way a cable runs past other poles (pass) is not drawn straight as well;
    - the names, lengths, IDs and numbers keep off a cluster's line and off the cables where there is room;
+   - a cable's name stands by its own line: where it runs alone, or on the side where it is the outermost, one name on a side, with clear room round it; else an arrow goes from the
+     name to its own line. Each name is the cable's own (SUB-FEEDER 2), on every sheet it runs on, never the size alone (PROPOSED 12C); a drawing whose places are kept (the
+     fast edits' lock) comes out the same;
    - CORE and ACCESS: as before (odn-guard-core-access-unchanged).
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up.
    Run: node --test tests/regression/odn-cables-beside-each-other.test.cjs */
@@ -63,4 +66,20 @@ test('Names, lengths, IDs and numbers keep off a cluster\u2019s line, wherever i
     for (const m of T) { const [cx, cy, w, h, a] = m.box, c = Math.cos((a || 0) * Math.PI / 180), s = Math.sin((a || 0) * Math.PI / 180), P5 = [-0.4, -0.2, 0, 0.2, 0.4].map((u) => [cx + c * w * u, cy + s * w * u]); if (P5.some((q) => near(ring, q) < 0.3 * h)) bad.push(`${m.id} (${y})`); if (P5.some((q) => r.cab.some((L) => near(L, q) < 0.3 * h))) on.push(`${m.id} (${y})`); }
   }
   assert.ok(n >= 200, `${n} words looked at`); assert.deepEqual(bad.filter((x) => !/^(lbl|num):/.test(x)), [], 'no cable name, length or box ID on it'); assert.ok(bad.length <= 0.08 * n, `${bad.length} of ${n} on the cluster's line: ${bad.join(', ')}`); assert.ok(on.length <= 2, `${on.length} on a cable: ${on.join(', ')}`);
+});
+
+for (const ver of [2, 1]) test(`Version ${ver}: each cable\u2019s name by its own line, or with an arrow to it; never two names together; every sheet has the names of its cables`, () => {
+  let names = 0, arrows = 0;
+  for (const [to, pass, flip, boxes] of [[12, true, false, { 3: N1, 5: N(2), 8: N(3) }], [12, false, true, { 2: N1, 3: N(2), 4: N(3), 5: N(4), 7: N(1, 902), 8: N(2, 902), 9: N(3, 902), 10: N(4, 902) }], [8, false, false, { 2: N1, 6: N(2), 11: N(3) }], [12, true, true, { 4: N1, 9: N(2) }]]) for (const cell of [440, 220]) {
+    const J = job(ver, boxes, { to, flip, pass, job: { cell, viewH: cell } }), r = P.T.build(P.SEED_BL, { ...J, debug: true }), M = r.report.movable, C = M.filter((m) => (m.kind === 'cable' || m.kind === 'cablename') && m.box), what = `to ${to}, pass ${pass}, flip ${flip}, sheet ${cell} m`; names += C.length;
+    for (const w of [lblA, lblB]) assert.ok(C.some((m) => m.text.join() === w), `${what}: ${w} on the plan`); assert.deepEqual([...new Set(C.map((m) => m.text.join()))].filter((t) => t !== lblA && t !== lblB), [], `${what}: a name of its size alone`);
+    /* each cable's own lines, from the names' spans */
+    const L = M.filter((m) => m.kind === 'cable' && m.spanPts), run = (m) => (m.text.join() === lblA ? 1 : 2), lines = { 1: [], 2: [] }; for (const e of P.entsOf(r.text).values()) if (e.type === 'LWPOLYLINE' && /foc/i.test(String(P.g1(e, 8) || '')) && /DASH|AERCA/i.test(String(P.g1(e, 6) || ''))) lines[1].push(poly(e));
+    for (const m of L) { if (m.lead) { arrows++; continue; }
+      const [cx, cy] = m.box, own = near(m.spanPts, [cx, cy]), all = lines[1].map((q) => near(q, [cx, cy])).sort((a, b) => a - b); assert.ok(own < 3.2, `${what}: ${m.text} ${own.toFixed(1)} m from its line`); assert.ok(all[0] >= own - 0.35, `${what}: ${m.text} (run ${run(m)}): another cable (${all[0].toFixed(2)} m) is nearer than its own (${own.toFixed(2)} m)`); }
+    /* no two names beside each other: 2.4 m apart or more, one under the other or end to end */
+    C.forEach((a, i) => C.slice(i + 1).forEach((b) => { const an = (a.box[4] || 0) * Math.PI / 180, u = [Math.cos(an), Math.sin(an)], dx = b.box[0] - a.box[0], dy = b.box[1] - a.box[1], al = Math.abs(dx * u[0] + dy * u[1]), ac = Math.abs(-dx * u[1] + dy * u[0]); assert.ok(al > (a.box[2] + b.box[2]) / 2 - 0.1 || ac > 2.4, `${what}: ${a.text} and ${b.text} together (${ac.toFixed(2)} m)`); }));
+    const k = P.T.build(P.SEED_BL, { ...J, debug: true, lock: JSON.parse(JSON.stringify(r.report.lock)) }), at = (R) => R.report.movable.filter((m) => m.kind === 'cable' || m.kind === 'cablename' || m.kind === 'span').map((m) => `${m.id} ${m.box.map((v) => v.toFixed(2)).join()}`); assert.deepEqual(at(k), at(r), `${what}: kept as it was`);
+  }
+  assert.ok(names >= 20, `${names} names`);
 });
