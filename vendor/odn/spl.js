@@ -53,7 +53,7 @@
     var lcps = {}, LL = T.lcps.map(function (l) { var c = cab[l.fid], o = { key: l.key, id: l.id, no: l.no, rec: l.rec, pole: l.pole, at: nm(l.pole), fid: l.fid, leg: l.leg, k: l.k, f: l.f, hand: l.hand, hold: l.hold, second: l.second, ex: isEx(l.key), i: c.ids.indexOf(l.pole), naps: l.naps, name: l.id || 'LCP at ' + nm(l.pole), feed: null, outs: [] }; lcps[l.key] = o; return o; });
     legs.forEach(function (g) { g.lcps = g.keys.map(function (k) { return lcps[k]; }); });
     /* (Version 1: a branch with LCPs of the leg on it carries the leg's fibers too) */
-    var onWay = function (l, fid) { for (var c = cab[l.fid]; c; c = cab[c.up]) if (c.fid === fid) return true; return false; }; if (V1) legs.forEach(function (g) { g.lcps.forEach(function (l) { for (var c = cab[l.fid]; c && c.fid !== g.fid; c = cab[c.up]) if (c.legs.indexOf(g) < 0) c.legs.push(g); }); });
+    var onWay = function (l, fid) { for (var c = cab[l.fid]; c; c = cab[c.up]) if (c.fid === fid) return true; return false; }; legs.forEach(function (g) { g.lcps.forEach(function (l) { for (var c = cab[l.fid]; c && c.fid !== g.fid; c = cab[c.up]) if (c.legs.indexOf(g) < 0) c.legs.push(g); }); });
     var naps = {}, NL = T.naps.map(function (z) { var c = cab[z.fid], o = { key: z.key, id: z.id || nm(z.pole), rec: z.rec, pole: z.pole, at: nm(z.pole), lcp: z.lcp, n: z.n, size: z.size, ex: isEx(z.key), fid: z.fid, i: c.ids.indexOf(z.pole), from: [] }; naps[z.key] = o; return o; });
     /* ---- the closures where a cable starts: the fibers of the cable above onto its own, by the rules or by hand ---- */
     var joints = cables.filter(function (c) { return c.up && c.legs.length; }).map(function (c) {
