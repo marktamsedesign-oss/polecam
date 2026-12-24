@@ -1,0 +1,45 @@
+/* What the owner asked (24 Dec 2026, with a Version 1 plan's KMZ as a reference): "using this samples, can you create a sample that this app compatible?"
+   A Version 1 KMZ as the company draws it, taken into the app and written by it:
+   - its site is a "…_BTS" pin where there is no OLT pin; its cables are S1, S2 (sub-feeders) and S1B1 (a branch), with no core count in their names: 6C;
+   - its CLOSURE pins stand on poles: a closure there; the LCP and NAP pins of a pole are its two boxes;
+   - its areas are told by their folder (NAP BOUNDARY, CLUSTER ID); a boundary named for another NAP is given to the NAP that stands in it;
+   - the app's own: MAIN 1 with the feeder and its closures, then a folder per sub-feeder (NAP BOUNDARY, NAP, LCP, CABLE).
+   Found: 2026-12-24. Fixed in: Beta 7.73 / 2.45.74.
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README.
+   Every name, number and place is made up. */
+'use strict';
+const { test } = require('node:test'), assert = require('node:assert/strict');
+const C = require('../../core.js'), K = require('../../vendor/odn/kmz.js'), O = require('../../vendor/odn/odn.js'), W = require('./_odntown.cjs'), V = require('./_odnv1.cjs'), V1 = { odn: { ver: 1 } };
+const I = W.town({ nx: 2, ny: 2 }); I.records.push(W.rec('x1', 195, 165), W.rec('x2', 235, 165)); const at = (id) => { const p = W.pole(I, id); return [p.lat, p.lon]; }, S = (s, a, b) => Array.from({ length: b - a + 1 }, (_, i) => at(`s${s}_${a + i}`)), M = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => at(`m${a + i}`));
+const near = (id, d) => { const p = W.pole(I, id); return [[-d, -d], [d, -d], [d, d], [-d, d]].map(([x, y]) => W.ll(p.x + x, p.y + y)); };
+const pt = (n, f, id) => ({ n, f, c: at(id) }), geo = () => ({ points: [pt('DEMO123_BTS', 'SITE', 'olt'), pt('CLOSURE 1', 'MAIN 1', 'm4'), pt('CLOSURE 2', 'MAIN 1', 'm8'), pt('L901', 'LCP', 's1_1'), pt('L901_N01', 'NAP', 's1_1'), pt('L901_N02', 'NAP', 's1_3'), pt('L902', 'LCP', 'x1'), pt('L902_N01', 'NAP', 'x1'), pt('L902_N02', 'NAP', 'x2'), pt('L906', 'LCP', 's2_1'), pt('L906_N01', 'NAP', 's2_1'), pt('L906_N02', 'NAP', 's2_3')],
+  lines: [{ n: 'MAIN FEEDER 1', f: 'MAIN 1', c: [at('olt'), ...M(1, 8)] }, { n: 'S1', f: 'CABLE', c: [at('m4'), ...S(1, 1, 7)] }, { n: 'S1B1', f: 'CABLE', c: [at('s1_4'), at('x1'), at('x2')] }, { n: 'S2', f: 'CABLE', c: [at('m8'), ...S(2, 1, 3)] }, { n: 'EXISTING FOC', f: 'CABLE', c: [W.ll(0, 60), W.ll(90, 70)] }],
+  polys: [{ n: 'L001_N01', f: 'NAP BOUNDARY', c: near('s1_1', 9) }, { n: 'L901_N02', f: 'NAP BOUNDARY', c: near('s1_3', 9) }, { n: '1', f: 'CLUSTER ID', c: near('s2_1', 60) }] });
+
+test('which lines are cables, and of how many cores: S1, S1B1 and a folder CABLE are 6C on Version 1; Version 2 reads them as before', () => {
+  assert.deepEqual([['S1', 'CABLE'], ['S1B1', 'CABLE'], ['Untitled Path', 'CABLE'], ['EXISTING FOC', 'CABLE'], ['MAIN FEEDER 1', 'MAIN 1'], ['24C', 'CABLE'], ['Demo creek', 'OTHERS']].map(([n, f]) => K.coresOf(n, f, 6)), [6, 6, 6, 0, 72, 24, 0]);
+  assert.deepEqual(['12C', '72C FEEDER', 'SUB-FEEDER 2', 'Demo creek'].map((n) => K.coresOf(n, '', 12)), [12, 72, 12, 0]);
+});
+test('taken in: the site, the closures on their poles, each LCP with its N01, the branch; the same network in the app', () => {
+  const R = K.take(geo(), { records: I.records.filter((r) => r.id !== 'olt'), runs: [], legs: 6 }); assert.equal(R.olt.name, 'DEMO123_BTS', 'the BTS pin is the site'); assert.deepEqual(R.pois.filter((p) => p.clo).map((p) => [p.cid, p.rec]), [['1', 'm4'], ['2', 'm8']]); assert.deepEqual(R.left, []);
+  assert.deepEqual(R.naps.map((z) => [z.id, z.rec]), [['L901_N01', 's1_1'], ['L901_N02', 's1_3'], ['L902_N01', 'x1'], ['L902_N02', 'x2'], ['L906_N01', 's2_1'], ['L906_N02', 's2_3']]); assert.deepEqual(R.lcps.map((l) => [l.id, l.rec]), [['L901', 's1_1'], ['L902', 'x1'], ['L906', 's2_1']]); assert.equal(R.plain, 1, 'the line that is no cable of the network');
+  const q = K.take(geo(), { records: I.records, runs: [], legs: 6 }); assert.deepEqual(q.runs.map((r) => [r.cores, r.path[0], r.path[r.path.length - 1]]), [[72, 'olt', 'm8'], [6, 'm4', 's1_7'], [6, 's1_4', 'x2'], [6, 'm8', 's2_3']]);
+  /* as records of the app: numbered the same */
+  const recs = I.records.map((r) => ({ ...r, boq: {} })), by = new Map(recs.map((r) => [r.id, r])); q.lcps.forEach((l) => Object.assign(by.get(l.rec), { nap: true, napId: l.id, boq: { napType: 'LCP 1x4', napSt: 'New' } })); q.naps.forEach((z) => { const r = by.get(z.rec), two = r.nap; r[two ? 'nap2' : 'nap'] = true; r[two ? 'nap2Id' : 'napId'] = z.id; r.boq[two ? 'nap2Type' : 'napType'] = 'NAP 1x16'; r.boq[two ? 'nap2St' : 'napSt'] = 'New'; });
+  const T = O.tree({ records: recs, runs: q.runs.map((r, i) => ({ fid: `f${i}`, n: i + 1, size: r.cores, ex: false, cid: '', path: r.path })) }, V1); assert.deepEqual(T.cables.map((c) => c.name), ['MAIN FEEDER 1', 'SUB-FEEDER 1', 'SUB-FEEDER 1 BRANCH 1', 'SUB-FEEDER 2']); assert.deepEqual(T.naps.map((z) => [z.id, z.typed]), T.naps.map((z) => [z.typed, z.typed]), 'the numbers of the plan are the app\'s'); assert.deepEqual(T.notes, []);
+});
+test('the areas: a folder NAP BOUNDARY or CLUSTER ID says what a shape is; a boundary named for no NAP of the project is given to the one NAP that stands in it', () => {
+  assert.equal(O.areaKind('L001_N01', 'NAP BOUNDARY'), 'nap'); assert.equal(O.areaKind('1', 'CLUSTER ID'), 'cluster'); assert.equal(O.areaKind('old lot', 'AREAS'), O.areaKind('old lot', ''), 'no such folder: by its name alone');
+  let n = 0; const naps = [['a', 'L901_N01', 's1_1'], ['b', 'L901_N02', 's1_3']].map(([key, id, p]) => ({ key, id, c: at(p) })), R = O.areasFrom(geo().polys, naps, [], () => `ar${++n}`), A = R.take, nap = A.filter((a) => a.k === 'nap'); assert.equal(R.byPlace, 1, 'and it is said'); assert.equal(nap.length, 2); assert.deepEqual(nap.map((a) => a.nap), ['a', 'b'], 'L001_N01 stands round L901_N01'); assert.equal(A.filter((a) => a.k === 'cluster').length, 1);
+});
+test('written by the app: MAIN 1 with the feeder and the closures, a folder per sub-feeder with NAP BOUNDARY, NAP, LCP, CABLE (S1, S1B1); taken in again it is the same network', () => {
+  const G = V.net(), T = O.tree(G, V1), by = new Map(G.records.map((r) => [r.id, r])), cables = Object.fromEntries(G.runs.map((r) => { const c = T.cables.find((x) => x.fids.includes(r.fid)); return [r.fid, { n: r.n, name: `PROPOSED ${c.cores}C AE ${c.name}`, len: 100, color: '#1f5fd6', pts: r.path.map((id) => by.get(id)) }]; }));
+  const P = { records: G.records.map((r) => ({ id: r.id, lat: r.lat, lon: r.lon, poleId: r.poleId, ...(r.closure ? { clo: r.closureId } : {}) })) }, areas = [{ k: 'nap', nap: T.naps[0].key, name: 'L901_N01', label: 'L901_N01', pts: [[-9, -9], [9, -9], [9, 9]].map(([x, y]) => W.ll(120 + x, 100 + y)) }], F = K.folders(P, T, { ver: 1, cables, areas });
+  const X = C.buildKml(G.records.map((r) => ({ ...r, details: [], poleType: '', takenAt: '', statusLabel: r.status })), { project: 'DEMO V1', spans: [], fibers: [], extra: F }), names = [...X.matchAll(/<Folder><name>([^<]*)<\/name>/g)].map((m) => m[1]);
+  assert.deepEqual(names.slice(0, 11), ['MAIN 1', 'SUB-FEEDER 1 *8', 'NAP BOUNDARY', 'NAP', 'LCP', 'CABLE', 'SUB-FEEDER 2 *2', 'NAP', 'LCP', 'CABLE', names[10]]); assert.ok(!names.slice(10).some((n) => /^(NAP|LCP|CABLE|MAIN)/.test(n)));
+  const pins = [...X.slice(0, X.indexOf('<Folder><name>' + names[10])).matchAll(/<Placemark><name>([^<]*)<\/name>/g)].map((m) => m[1]); assert.ok(['S1', 'S1B1', 'S1B2', 'S2', 'CLOSURE CL-01', 'CLOSURE CL-02', 'L904_N02'].every((n) => pins.includes(n)), pins.join()); const n = (t) => (X.match(new RegExp(`<${t}[ >]`, 'g')) || []).length - (X.match(new RegExp(`</${t}>`, 'g')) || []).length; ['Folder', 'Placemark', 'Style', 'Polygon', 'LineString'].forEach((t) => assert.equal(n(t), 0, t));
+  const st = new Set([...X.matchAll(/<Style id="([^"]+)"/g)].map((m) => m[1])); for (const m of X.matchAll(/<styleUrl>#([^<]+)</g)) assert.ok(st.has(m[1]), m[1]);
+  /* and back: its pins and lines on the bare poles */
+  const g = { points: [], lines: [], polys: [] }; for (const m of X.slice(0, X.indexOf('<Folder><name>' + names[10])).matchAll(/<Placemark><name>([^<]*)<\/name>[\s\S]*?<\/Placemark>/g)) { const L = /<(Point|LineString|Polygon)>[\s\S]*?<coordinates>([^<]*)</.exec(m[0]), c = L[2].trim().split(/\s+/).map((q) => { const [x, y] = q.split(','); return [+y, +x]; }); if (L[1] === 'Point') g.points.push({ n: m[1], f: '', c: c[0] }); else if (L[1] === 'LineString') g.lines.push({ n: m[1], f: 'CABLE', c }); }
+  const R = K.take(g, { records: G.records.map((r) => ({ ...r, nap: false, nap2: false, closure: false, boq: {} })), runs: [], legs: 6 }); assert.deepEqual(R.naps.map((z) => [z.id, z.rec]).sort(), T.naps.map((z) => [z.id, z.rec]).sort()); assert.deepEqual(R.lcps.map((l) => [l.id, l.rec]).sort(), T.lcps.map((l) => [l.id, l.rec]).sort()); assert.deepEqual(R.runs.map((r) => [r.cores, r.path.join()]).sort(), G.runs.map((r) => [r.size, r.path.join()]).sort()); assert.deepEqual(R.left, []);
+});
