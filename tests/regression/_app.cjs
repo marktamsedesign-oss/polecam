@@ -54,7 +54,7 @@ const row = (recs, cable) => recs.slice(1).map((r, i) => [recs[i].id, r.id, cabl
  *  o.seed: [text, name], its plan template; o.beta: G-eSAA Beta; o.ctx: more of the browser profile's options (permissions, geolocation).
  *  The toast is hidden; window.__said keeps every line it showed. */
 async function open(env, o) {
-  const ctx = await env.browser.newContext({ ...(o.dev || PHONE), deviceScaleFactor: 1, serviceWorkers: 'block', acceptDownloads: true, ...(o.ctx || {}) });
+  const ctx = await env.browser.newContext({ ...(o.dev || PHONE), deviceScaleFactor: o.dsf || 1, serviceWorkers: 'block', acceptDownloads: true, ...(o.ctx || {}) });
   await ctx.route('**/*', (r) => (r.request().url().startsWith(env.base) ? r.continue() : r.abort()));
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
