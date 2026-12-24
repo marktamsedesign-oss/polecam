@@ -51,3 +51,12 @@ test('a cable: whose light is on each fiber, and the places on it', () => {
   const B = plan(v2), a = E.along(B, 'r2'); assert.deepEqual(a.F.slice(0, 4).map((q) => q.L.map((u) => `${u.t} ${u.from}-${u.to}`)), [['L901’s output 1 DP-A2-DP-A3', 'L902’s output 1 DP-A5-DP-A6'], ['L901’s feed CL-01-DP-A2', 'L902’s output 2 DP-A5-DP-A7'], ['L902’s feed CL-01-DP-A5'], []]);
   assert.deepEqual(a.P.map((q) => q.ref), ['clo:r2', 'lcp:a2:1', 'nap:a3:1', 'lcp:a5:1', 'nap:a6:1', 'nap:a7:1']); assert.equal(E.along(B, 'r1').P[0].ref, 'pt:odf', 'a feeder starts at the ODF');
 });
+
+test('both drawings: every cable, closure, LCP and NAP, and the ODF, can be opened from the single line and from the detailed sheets', () => {
+  const H2 = require('./_odnspl.cjs'); for (const [name, H, G] of [['Version 2', H2, {}], ['Version 1', V, {}]]) for (const v of ['sld', 'detailed']) {
+    const D = H.draw(G, [v]), B = D.B, on = new Set(D.sheets.flatMap((s) => s.prims.map((p) => p.ref)).filter(Boolean)), want = B.cables.map((c) => `cab:${c.fid}`).concat(B.joints.map((j) => `clo:${j.fid}`), B.naps.map((z) => `nap:${z.key}`), [`pt:${B.odf.rec || B.olt.id}`]);
+    if (v === 'detailed' || name === 'Version 1') want.push(...B.lcps.map((l) => `lcp:${l.key}`)); /* (Version 2's single line has an LCP in its N01's box) */
+    /* (a closure where several cables leave is one shape, opened by its first; one on a NAP's pole is in that NAP's box, and in its panel) */ const at = (r) => { const j = /^clo:(.+)$/.exec(r); if (!j || on.has(r)) return r; const n = B.joint[j[1]].node, z = B.naps.find((x) => x.pole === n); return z ? (E.at(B, `nap:${z.key}`).ends[`c:${j[1]}:d`] ? `nap:${z.key}` : r) : `clo:${(B.joints.find((x) => x.node === n && on.has(`clo:${x.fid}`)) || {}).fid}`; };
+    assert.deepEqual(want.filter((r) => !on.has(at(r))), [], `${name}, ${v}`); want.forEach((r) => assert.ok(E.at(B, r) || /^cab:/.test(r), r));
+  }
+});
