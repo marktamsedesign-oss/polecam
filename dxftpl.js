@@ -1602,7 +1602,7 @@
     const name = `G-ESAA ${b}${thin ? ' THIN' : ''}`, texts = src.ents.filter(napIsTxt), base = [num(src.begin, 10, 0), num(src.begin, 20, 0)];
     if (!S.blocks.has(name)) {
       if (!copyBlock(d, S, b, name, (e) => !napIsTxt(e))) return null;
-      if (!thin) for (const e of (S.blocks.get(name) || { ents: [] }).ents) if (NAP_LINES.has(typ(e)) && !setFirst(e, 370, I(-2))) { const l8 = e.findIndex(([c], i) => i > 0 && c === 8); e.splice(l8 > 0 ? l8 + 1 : e.length, 0, [370, I(-2)]); }
+      if (!thin) for (const e of (S.blocks.get(name) || { ents: [] }).ents) if (NAP_LINES.has(typ(e)) && !(ODN_BOX[b] && get(e, 370) != null) && !setFirst(e, 370, I(-2))) { const l8 = e.findIndex(([c], i) => i > 0 && c === 8); e.splice(l8 > 0 ? l8 + 1 : e.length, 0, [370, I(-2)]); }
     }
     const bb = blockBox(S, name, 0) || blockBox(S, b, 0), longA = bb && bb[3] - bb[1] > (bb[2] - bb[0]) * 1.05 ? 90 : 0;
     return { b: name, src: b, texts, base, longA };
@@ -1638,19 +1638,31 @@
       return { s, x: m[0], y: m[1], h, a: along, ha: 1, va: 2 }; });
     return { block: nb.b, w: +(bb[2] - bb[0]).toFixed(4), h: +(bb[3] - bb[1]).toFixed(4), lines, texts, lw: thin ? null : o.lw != null && Number.isFinite(+o.lw) ? +o.lw : NAP_LW, longA: nb.longA };
   }
-  /* (beta 7.72, ODN session 5, D13) ODN Version 2's NAP block: a D-shaped box with two lines, the NAP's ID and its splitter (1:16; 1:4 + 1:16 where the LCP stands in
-     it: no LCP symbol of its own). The template's block of the name the project gives (job.odn.block), else drawn by the app (ODN_NAP: 26 x 13 units, its lines
-     BYBLOCK as every NAP box's). job.odn: { ver: 2, nap: 16 or 8 (a NAP with no type yet), block }; not sent: every NAP as CORE and ACCESS draw it. */
-  const ODN_NAP = 'ODN NAP V2', odnIsLcp = (t) => /^(Double )?LCP/.test(String(t || '')), odnIsNap = (t) => !t || /^NAP/.test(String(t));
-  const odnNapPts = () => { const P = [[-13, -6.5], [6.5, -6.5]]; for (let a = -75; a <= 75; a += 15) P.push([6.5 + 6.5 * Math.cos(a * Math.PI / 180), 6.5 * Math.sin(a * Math.PI / 180)]); P.push([6.5, 6.5], [-13, 6.5]); return P; };
-  /** The two lines in the box: { s, x, y, h }, by their middles; a long ID smaller, inside the box. */
-  const odnNapTexts = (id, l2) => { const fit = (s, h, w) => Math.min(h, w / (Math.max(1, s.length) * 0.95)), L = []; /* (a wide font too: the template's own style) */ if (id) L.push({ s: String(id), x: -0.8, y: l2 ? 1.9 : 0, h: fit(String(id), 4, 21.5) }); if (l2) L.push({ s: l2, x: -0.8, y: id ? -2.6 : 0, h: fit(l2, 2.6, 21.5) }); return L; };
+  /* (beta 7.72, ODN session 5, D13; beta 7.73, the owner's two reference plans: "this LCP and NAP does not exceed the road width and it should be clearly identifiable on
+     the plan and also the Labels … is clearly seen parallel to the block model") the boxes of an ODN plan, drawn by the app in metres, each at most 0.6 of its road's
+     width across (odnFit in buildOne), their names beside them along the block (placeIds), not in them:
+     - Version 2 (ODN_NAP): a small D-shaped box with a splitter's fan in it, 4.8 x 4.2 m, new red, existing blue; no LCP symbol of its own (its N01 says 1:4 + 1:16
+       beside it). The template's block of the name the project gives (job.odn.block) instead, where there is one.
+     - Version 1: the LCP a capsule with L4 (red), the NAP a double-lined capsule with N and 16 or 8, 8.4 x 3.7 m, side by side on the cable where they share a pole;
+       green, existing blue.
+     job.odn: { ver: 2 or 1, nap: 16 or 8 (a NAP with no type yet), block }; not sent: every NAP as CORE and ACCESS draw it. */
+  const ODN_NAP = 'ODN NAP V2', ODN1_NAP = 'ODN NAP V1', ODN1_LCP = 'ODN LCP V1', odnIsLcp = (t) => /^(Double )?LCP/.test(String(t || '')), odnIsNap = (t) => !t || /^NAP/.test(String(t));
+  const arcPts = (cx, cy, rx, ry, a0, a1) => { const P = [], n = Math.round(Math.abs(a1 - a0) / 15); for (let i = 0; i <= n; i++) { const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; P.push([cx + rx * Math.cos(a), cy + ry * Math.sin(a)]); } return P; };
+  /** The app's ODN boxes: { l, h: their size (m), polys }. Printed about 3 mm wide: their outline 0.25 mm (ODN_LW) unless Plan style or the item says another, what is in them 0.13 mm. */
+  const ODN_LW = 25, ODN_LW1 = 13;
+  const ODN_BOX = {
+    [ODN_NAP]: { l: 4.8, h: 4.2, polys: () => [{ pts: [[-2.4, -2.1], ...arcPts(0.3, 0, 2.1, 2.1, -90, 90), [-2.4, 2.1]], closed: true }, { pts: [[-1.95, 0], [-0.7, 1.15], [-0.7, -1.15]], closed: true, lw: ODN_LW1 }, ...[0.9, 0.3, -0.3, -0.9].map((y) => ({ pts: [[-0.7, y], [1.1, y]], closed: false, lw: ODN_LW1 }))] },
+    [ODN1_NAP]: { l: 8.4, h: 3.7, polys: () => [capsule(4.2, 1.85), { ...capsule(3.85, 1.5), lw: ODN_LW1 }, { pts: [[-3.15, 0], [0.35, 1.15], [0.35, -1.15]], closed: true, lw: ODN_LW1 }] },
+    [ODN1_LCP]: { l: 8.4, h: 3.7, polys: () => [capsule(4.2, 1.85), { pts: [[-3.2, 0], [-0.8, 1.15], [-0.8, -1.15]], closed: true, lw: ODN_LW1 }] } };
+  const capsule = (L, r) => ({ pts: [...arcPts(L - r, 0, r, r, -90, 90), ...arcPts(-(L - r), 0, r, r, 90, 270)], closed: true });
+  /** The words in Version 1's boxes: { s, x, y, h, c (its colour) }, by their middles. */
+  const odnTexts = (b, size) => (b === ODN1_LCP ? [{ s: 'L4', x: 1.35, y: 0, h: 1.75, c: 1 }] : b === ODN1_NAP ? [{ s: 'N', x: -0.75, y: 0, h: 1.1, c: 7 }, { s: String(size), x: 2.1, y: 0, h: 1.5, c: 3 }] : []);
   const odnNapSize = (t, V) => (/1x8$/.test(t || '') ? 8 : /1x16$|1:16$/.test(t || '') ? 16 : +V.nap === 8 ? 8 : 16), odnNapLine = (t, V, lcp) => (odnIsLcp(t) ? '1:4' : `${lcp ? '1:4 + ' : ''}1:${odnNapSize(t, V)}`);
-  function odnNapBlock(d, S, V) { if (V.block && S.blocks.has(V.block)) return V.block; return defineBlock(d, S, ODN_NAP, [{ pts: odnNapPts(), closed: true }], []) ? ODN_NAP : null; }
-  /** The block's texts for one NAP (as napBox's texts: records, block units): the app's two lines, or the template block's own two upper texts with the ID and the
-      second line in them (its other texts as they are). */
-  function odnNapRecs(S, b, id, l2) {
-    if (b === ODN_NAP) return odnNapTexts(id, l2).map((t) => [[0, 'TEXT'], [8, '0'], [100, 'AcDbText'], [10, F(t.x)], [20, F(t.y)], [30, '0.0'], [40, F(t.h)], [1, t.s], [50, '0.0'], [7, 'Standard'], [72, I(1)], [11, F(t.x)], [21, F(t.y)], [31, '0.0'], [100, 'AcDbText'], [73, I(2)]]);
+  function odnNapBlock(d, S, V, type) { if (+V.ver === 2 && V.block && S.blocks.has(V.block)) return V.block; const b = +V.ver === 1 ? (odnIsLcp(type) ? ODN1_LCP : ODN1_NAP) : ODN_NAP; return defineBlock(d, S, b, ODN_BOX[b].polys(), []) ? b : null; }
+  /** The block's texts for one box (as napBox's texts: records, block units): the app's own, or the template block's two upper texts with the ID and the splitter
+      in them (its other texts as they are). */
+  function odnNapRecs(S, b, id, l2, size) {
+    if (ODN_BOX[b]) return odnTexts(b, size).map((t) => [[0, 'TEXT'], [8, '0'], [62, I(t.c)], [100, 'AcDbText'], [10, F(t.x)], [20, F(t.y)], [30, '0.0'], [40, F(t.h)], [1, t.s], [50, '0.0'], [7, 'Standard'], [72, I(1)], [11, F(t.x)], [21, F(t.y)], [31, '0.0'], [100, 'AcDbText'], [73, I(2)]]);
     const T = S.blocks.get(b).ents.filter(napIsTxt).map((e) => e.map((q) => [q[0], q[1]])), up = T.slice().sort((a, c) => num(c, 20, 0) - num(a, 20, 0)); [id, l2].forEach((s, i) => { if (up[i] && s) setFirst(up[i], 1, s); }); return T;
   }
   /** v2.41: a new block made of the given entities (polylines [[x, y]…, closed] and texts), drawn in BYBLOCK colour on layer 0 so the
@@ -1665,7 +1677,7 @@
     setFirst(tb, 70, I(parseInt(get(tb, 70, '0'), 10) + 1));
     const ents = [];
     (solids || []).forEach(({ pts: q, c }) => { const r = head('SOLID', c); r.push([100, 'AcDbTrace']); [[10, 20, 0], [11, 21, 1], [12, 22, 3], [13, 23, 2]].forEach(([gx, gy, k]) => r.push([gx, F(q[k][0])], [gy, F(q[k][1])], [gx + 20, '0.0'])); ents.push(r); }); // v2.42.2: filled (a quad: its corners in turn), first so the lines and text sit on top
-    polys.forEach(({ pts, closed, w, c }) => { const r = head('LWPOLYLINE', c); r.push([100, 'AcDbPolyline'], [90, I(pts.length)], [70, I(closed ? 1 : 0)], [43, F(w || 0)]); pts.forEach(([x, y]) => r.push([10, F(x)], [20, F(y)])); ents.push(r); });
+    polys.forEach(({ pts, closed, w, c, lw }) => { const r = head('LWPOLYLINE', c); if (lw != null) r.push([370, I(lw)]); r.push([100, 'AcDbPolyline'], [90, I(pts.length)], [70, I(closed ? 1 : 0)], [43, F(w || 0)]); pts.forEach(([x, y]) => r.push([10, F(x)], [20, F(y)])); ents.push(r); });
     (texts || []).forEach(({ x, y, h, s: str, rot, obl, style, c }) => { const r = head('TEXT', c); r.push([100, 'AcDbText'], [10, F(x)], [20, F(y)], [30, '0.0'], [40, F(h)], [1, str], [50, F(rot || 0)], [51, F(obl || 0)], [7, d.look && d.look.style ? lookFor(d, style) : style && S.styles.has(style) ? style : 'Standard'], [72, I(1)], [11, F(x)], [21, F(y)], [31, '0.0'], [100, 'AcDbText'], [73, I(2)]); ents.push(r); });
     B.push([[0, 'BLOCK'], [5, d.newHandle()], [330, brH], [100, 'AcDbEntity'], [8, '0'], [100, 'AcDbBlockBegin'], [2, name], [70, I(0)], [10, '0.0'], [20, '0.0'], [30, '0.0'], [3, name], [1, '']], ...ents,
       [[0, 'ENDBLK'], [5, d.newHandle()], [330, brH], [100, 'AcDbEntity'], [8, '0'], [100, 'AcDbBlockEnd']]);
@@ -3438,7 +3450,7 @@
        with no roads: the symbols at today's sizes). The symbols on the cable are made at most 0.7 W across (never larger), numbers at
        most W; every text of the route takes its size from TS, one set tied to W and to the size the GEO sheet prints at (its plot
        window fitted to its paper, as the PDF and a plot to fit print it). The street names stay as the template draws them. */
-    const TIDY = job.labels === 'tidy', tidySym = [], tidyBadged = new Set(), tidyCard = new Set(); // (beta 4.8: the poles whose number / photo is in their Tidy label) // (tidySym: the IDs, loop lengths and closure names, level labels placed with the pole labels)
+    const TIDY = job.labels === 'tidy', tidySym = [], odnTx = new Set(), tidyBadged = new Set(), tidyCard = new Set(); // (odnTx: the names beside an ODN plan's boxes: they stay by them) // (beta 4.8: the poles whose number / photo is in their Tidy label) // (tidySym: the IDs, loop lengths and closure names, level labels placed with the pole labels)
     const tidyPhAt = new Map(); // (beta 7.8, Drawing photos) where each photo in a Tidy pole block went (report.photoAt)
     const tidyNumPin = new Map(); // ((beta 7.13, Drawing fixes) the poles whose number in their Tidy block was placed by hand: their block (the number's size there, numBlk))
     const wMed = (() => { const ws = polesOnly.filter((p) => p.near && p.near.r.w > 0).map((p) => p.near.r.w).sort((a, b) => a - b); return ws.length ? ws[Math.floor(ws.length / 2)] : 0; })();
@@ -3512,7 +3524,7 @@
     const napLwOf = (pid) => { const f = (o2) => (o2 && typeof o2 === 'object' && o2.lw != null && o2.lw !== '' && Number.isFinite(+o2.lw) && +o2.lw > 0 ? lwNear(Math.min(211, +o2.lw)) : null); const a = f(job.style && job.style[`nap:${pid}`]); if (a != null) return a; const b2 = f(job.styleKind && job.styleKind.nap); return b2 != null ? b2 : NAPB_LW; };
     // (job.napBox.lw 'block': the template's block itself, its texts in it, as the plan drew every NAP box before stage 40; the app never sends it: the checks
     // that a plan is byte for byte an older version's, but for its NAP boxes, use it)
-    const napOn = (x, b, p) => { if (NAPB.lw === 'block') return; const w = napLwOf(p.id), nb = napBox(d, S, b, w === 'thin'); if (!nb) return; x.nb = nb; x.c0 = blockCenter(S, b); x.b = nb.b; x.lw = w === 'thin' ? null : w; };
+    const napOn = (x, b, p) => { if (NAPB.lw === 'block') return; const w0 = napLwOf(p.id), w = ODN_BOX[b] && w0 === NAP_LW && !(NAPB.lw != null) ? ODN_LW : w0, nb = napBox(d, S, b, w === 'thin'); if (!nb) return; x.nb = nb; x.c0 = blockCenter(S, b); x.b = nb.b; x.lw = w === 'thin' ? null : w; };
     /** (stage 40, item 157) a box's INSERT: from its block's copy (napOn), where its block's middle would be, its lines' weight */
     const napIns = (x) => ({ scale: x.sc, rot: x.rot, center: x.c0 || true, ...(x.lw != null ? { lwt: x.lw } : {}), ...(x.tcol ? { color: x.tcol } : {}) });
     const napAng = (r) => (typ(r) === 'MTEXT' ? (r.some((q, i) => i > 0 && q[0] === 11) ? deg([num(r, 11, 1), num(r, 21, 0)]) : num(r, 50, 0)) : num(r, 50, 0));
@@ -3525,7 +3537,7 @@
       const ix = num(ins, 10, 0), iy = num(ins, 20, 0), sc = num(ins, 41, 1), rot = num(ins, 50, 0), B = x.nb.base, along = readable(rot + x.nb.longA);
       owning(...partOwn(`napt:${x.p.id}${n > 1 ? `:${n}` : ''}`, 'naptext', x.p, `nap:${x.p.id}`, null), () => { for (const t0 of x.nb.texts) {
         const ly = String(get(t0, 8, '0')), col = parseInt(get(t0, 62, '256'), 10), tc = get(t0, 420), r = o.base(typ(t0), ly === '0' || !S.layers.has(ly) ? x.layer : ly, {}); // (on layer 0 or BYBLOCK: as its box)
-        if (x.tcol) r.push([62, I(x.tcol)]); else if (col > 0 && col < 256) r.push([62, I(col)]); if (tc != null && col !== 0) r.push([420, tc]);
+        if (x.tcol && !x.town) r.push([62, I(x.tcol)]); else if (col > 0 && col < 256) r.push([62, I(col)]); if (tc != null && col !== 0) r.push([420, tc]);
         const lk = !!(d.look && d.look.style); // ((beta 7.15, Template look) as every text the plan writes: in the look's style, an MTEXT's font codes the look's)
         for (const [c, v] of stripGroups(t0).slice(1)) { if (NAPT_SKIP.has(c) || c >= 1000 || (c === 100 && v === 'AcDbEntity')) continue; r.push([c, lk && c === 7 ? o.style(v) : lk && (c === 1 || c === 3) && typ(t0) === 'MTEXT' ? lookCodes(d, v) : v]); }
         if (lk && !r.some((q, i) => i > 0 && q[0] === 7)) { const k1 = r.findIndex((q, i) => i > 0 && q[0] === 1); r.splice(k1 > 0 ? k1 + 1 : r.length, 0, [7, o.style('Standard')]); } // (none: Standard's, the look's)
@@ -3534,24 +3546,38 @@
         o.add(r);
       } });
     };
-    /** (beta 7.72, ODN) Version 2's box of a NAP (or of an LCP in no NAP) on the cable: new in red, existing in blue, whatever the template's layers are coloured */
-    const odnV2 = job.odn && +job.odn.ver === 2 ? job.odn : null;
-    const odnBox = (p, type, isOld, id, lcp) => { const b = odnNapBlock(d, S, odnV2); if (!b) return null; const x = inlineOf(p, b, isOld ? 'EXISTING NAP' : 'PROPOSED NAP', 0, true, false); if (x) { x.label = id || ''; x.odn = true; x.tcol = isOld ? 5 : 1; napOn(x, b, p); if (x.nb) x.nb = { ...x.nb, texts: odnNapRecs(S, b, id, odnNapLine(type, odnV2, lcp)) }; } return x; };
+    /* (beta 7.72, ODN) the boxes of an ODN plan, new and existing in their own colours whatever the template's layers are coloured */
+    const odnV = job.odn && (+job.odn.ver === 2 || +job.odn.ver === 1) ? job.odn : null, odnV2 = odnV && +odnV.ver === 2 ? odnV : null;
+    /** (beta 7.73) an ODN box's scale at q, so that across the cable it takes at most 0.6 of its road, and stays inside its edge where the cable leaves room for it
+        (never under 2.8 m, or the road itself): ac, how far across the block is; sc, its size where the road is wide enough */
+    const odnFit = (q, ac, sc) => { let W = 0, room = null; for (const sg of R.idx.at(q)) { const dx = sg.b[0] - sg.a[0], dy = sg.b[1] - sg.a[1], L2 = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, ((q[0] - sg.a[0]) * dx + (q[1] - sg.a[1]) * dy) / L2)), e = Math.hypot(q[0] - sg.a[0] - t * dx, q[1] - sg.a[1] - t * dy); if (e <= sg.hw + 0.3 && (!W || 2 * sg.hw < W)) { W = 2 * sg.hw; room = Math.max(0, sg.hw - e); } }
+      if (!W) { const nr = nearestRoad(R.roads, q, 25); W = nr && nr.r.w > 0 ? nr.r.w : wMed; } if (!(W > 0) || !(ac > 0)) return sc; return Math.min(sc, Math.min(0.95 * W, Math.max(2.8, Math.min(0.6 * W, room != null ? 2 * room + 0.8 : Infinity))) / ac); };
+    /** An ODN box's block, its size there and its two names: { b, sc, set(x): the box as drawn } */
+    const odnOf = (q, type, isOld, id, lcp) => { const b = odnNapBlock(d, S, odnV, type); if (!b) return null; const own = ODN_BOX[b], bb = own ? null : blockBox(S, b, 0), ac = own ? own.h : bb ? bb[3] - bb[1] : 0, sc = odnFit(q, ac, own ? 1 : ac > 0 ? 4.2 / ac : 1), v1 = !odnV2, l = odnIsLcp(type);
+      return { b, sc, set: (x) => { x.label = id || ''; x.odn = v1 ? { lcp: l } : { l2: odnNapLine(type, odnV, lcp) }; x.tcol = isOld ? 5 : v1 ? 3 : 1; x.town = v1 && !isOld; napOn(x, b, x.p); if (x.nb) x.nb = { ...x.nb, texts: odnNapRecs(S, b, id, odnNapLine(type, odnV, lcp), odnNapSize(type, odnV)) }; return x; } }; };
+    /** (beta 7.73) an ODN box's names, beside it and along it, one under the other: Version 2, its ID and its splitter in its own colour; Version 1, the NAP's ID, then
+        its LCP's in red where the two share a pole (written once, with the first of them). [{ s, k (its height, of the IDs'), col, n (its box on the pole, from 1) }], or null (not an ODN box) */
+    const OL_LS = 1.5, odnLines = (it) => { if (!it.odn) return null; const P2 = it.all ? it.all.parts : [it]; if (it.nth) return []; const L = P2.map((x, i) => ({ x, n: i + 1 })), out = [];
+      if (it.odn.l2 != null) L.forEach(({ x, n }) => { if (x.label) out.push({ s: x.label, k: 1, col: x.tcol, n }); if (x.odn) out.push({ s: x.odn.l2, k: 0.8, col: x.tcol, n }); });
+      else L.sort((a, b) => !!(a.x.odn && a.x.odn.lcp) - !!(b.x.odn && b.x.odn.lcp)).forEach(({ x, n }) => { if (x.label) out.push({ s: x.label, k: 1, col: x.tcol === 5 ? 5 : x.odn && x.odn.lcp ? 1 : IDS.color || null, n }); });
+      return out; };
+    const odnBox = (p, type, isOld, id, lcp) => { const O = odnOf(p.A, type, isOld, id, lcp); if (!O) return null; const x = inlineOf(p, O.b, isOld ? 'EXISTING NAP' : 'PROPOSED NAP', O.sc, true, false); return x ? O.set(x) : null; };
     for (const p of pts) {
       if (p.onPole) continue;
       const isNew = p.status === 'Proposed' || p.status === 'New';
       if (p.el === 'Pole' && (p.nap || p.napId || p.nap2 || p.nap2Id)) {
         // v2.42: a pole may carry two boxes (e.g. an LCP 1:4 and a NAP 1:16): side by side on the cable, the first toward the homing
         const V2 = odnV2, box2 = V2 && (p.nap2 || p.nap2Id) && (p.nap || p.napId), lcpIn = box2 && odnIsLcp(p.napType) !== odnIsLcp(p.nap2Type) && odnIsNap(odnIsLcp(p.napType) ? p.nap2Type : p.napType), lcp1 = odnIsLcp(p.napType); // ((beta 7.72, ODN) an LCP in its N01: one box, the NAP's)
-        const boxOf = (type, isOld, id) => { if (V2 && (odnIsNap(type) || odnIsLcp(type))) return odnBox(p, type, isOld, id, lcpIn); const k = NAPK[type || ''] || NAPK[''], old = isOld && k[2] && S.blocks.has(k[2]); let b = old ? k[2] : k[0]; if (!S.blocks.has(b)) return null;
+        const boxOf = (type, isOld, id) => { if (odnV && (odnIsNap(type) || odnIsLcp(type))) return odnBox(p, type, isOld, id, lcpIn); const k = NAPK[type || ''] || NAPK[''], old = isOld && k[2] && S.blocks.has(k[2]); let b = old ? k[2] : k[0]; if (!S.blocks.has(b)) return null;
           if (k[5]) b = relabelBlock(d, S, b, `${b} ${type.replace(/^LCP /, '')}`, k[5]) || b; // ((stage 39, item 148) an LCP 1:8 or 1:16: L8 or L16 written in it)
-          const x = inlineOf(p, b, old ? k[3] : k[1], 0, true, !!k[4]); if (x) { x.label = id || ''; napOn(x, b, p); } return x; };
+          const bb0 = odnV ? blockBox(S, b, 0) : null, x = inlineOf(p, b, old ? k[3] : k[1], bb0 && bb0[3] > bb0[1] ? odnFit(p.A, bb0[3] - bb0[1], 4.2 / (bb0[3] - bb0[1])) : 0, true, !!k[4]); if (x) { x.label = id || ''; napOn(x, b, p); } return x; }; // ((beta 7.73) on an ODN plan any other box, a dummy NAP, within its road too)
         const one = (p.nap || p.napId) && !(lcpIn && lcp1) ? boxOf(p.napType, p.napOld, p.napId) : null, two = (p.nap2 || p.nap2Id) && !(lcpIn && !lcp1) ? boxOf(p.nap2Type, p.nap2Old, p.nap2Id) : null;
         let it = one || two; if (!it) continue;
         if (one && two) {
-          const G = 1.2, c1 = add2(p.A, one.ax, -(one.hhi + G / 2)), c2 = add2(p.A, two.ax, two.hlo + G / 2);
-          one.at = c1; two.at = c2;
-          it = { ...one, at: p.A, parts: [one, two], inner: [[add2(c1, one.ax, one.hhi), add2(c2, two.ax, -two.hlo)]], hlo: one.hlo + one.hhi + G / 2, hhi: two.hlo + two.hhi + G / 2, hh: Math.max(one.hh, two.hh) };
+          const L1 = !!(two.odn && two.odn.lcp && !(one.odn && one.odn.lcp)), [fa, fb] = L1 ? [two, one] : [one, two]; // ((beta 7.73) Version 1: the LCP first, the side it is fed from, whichever of the pole's two boxes it is)
+          const G = one.odn ? 0.4 : 1.2, c1 = add2(p.A, fa.ax, -(fa.hhi + G / 2)), c2 = add2(p.A, fb.ax, fb.hlo + G / 2);
+          fa.at = c1; fb.at = c2;
+          it = { ...one, at: p.A, parts: [one, two], inner: [[add2(c1, fa.ax, fa.hhi), add2(c2, fb.ax, -fb.hlo)]], hlo: fa.hlo + fa.hhi + G / 2, hhi: fb.hlo + fb.hhi + G / 2, hh: Math.max(one.hh, two.hh) };
           it.hl = Math.max(it.hlo, it.hhi);
         }
         it.kind = 'nap'; if (HIDE0.has(`nap:${p.id}`)) { napOff.push(it); continue; } inl.set(p, it); // ((stage 39, item 150) its boxes left off the plan (job.hide): not on the cable (the cable whole there, its loop and pole as before the box was added), no IDs; drawn below only for the item's place (hideKeep)
@@ -4135,9 +4161,13 @@
         spots.add(Spots.box(p.E, p.N, 10, 10, 0)); odfLate.push({ p, isNew }); // v2.42.26: the block and its label after the towers' names (step 9)
       } else if (p.el === 'NAP') { // a NAP pin away from every pole of the route: where it is
         const fN = TIDY ? fitW(8.5, [p.E, p.N]) / kAt(p.E, p.N) : 1; // (beta 4.8: Tidy: 0.7 W at most, its ID a level label beside it)
-        { const V2 = odnV2 && (odnIsNap(p.napType) || odnIsLcp(p.napType)) ? odnNapBlock(d, S, odnV2) : null, b0 = V2 || (isNew ? 'proposed NAP' : 'existing NAP'), x0 = { p, layer: isNew ? lay('PROPOSED NAP') : lay('EXISTING NAP') }; napOn(x0, b0, p); if (V2) { x0.tcol = isNew ? 1 : 5; if (x0.nb) x0.nb = { ...x0.nb, texts: odnNapRecs(S, V2, p.poleId || '', odnNapLine(p.napType, odnV2, false)) }; } // ((beta 7.72, ODN) its own block)
+        const OB = odnV && (odnIsNap(p.napType) || odnIsLcp(p.napType)) ? odnOf([p.E, p.N], p.napType, !isNew, p.poleId || '', false) : null; // ((beta 7.73) an ODN plan's own box, within its road, its names under it)
+        if (OB) { const x0 = OB.set({ p, layer: isNew ? lay('PROPOSED NAP') : lay('EXISTING NAP') }), sc = OB.sc / (TIDY ? kAt(p.E, p.N) : 1), bb = blockBox(S, x0.b, 0) || [-2, -2, 2, 2], w = (bb[2] - bb[0]) * sc, h = (bb[3] - bb[1]) * sc;
+          const ins = owning(`nap:${p.id}`, 'nap', p, null, () => o.insert(x0.layer, x0.b, p.E, p.N, { ...napIns({ ...x0, sc, rot: 0 }) })); napLabel(x0, ins, 1); spots.add(Spots.box(p.E, p.N, w, h, 0));
+          const L = odnLines(x0), th = TIDY ? TS.id / kAt(p.E, p.N) : IDS.h; if (L.length) owning(...partOwn(`idt:${p.id}`, 'idtext', p, `nap:${p.id}`, 'nap'), () => L.forEach((l, i) => { const y = p.N - h / 2 - th * (0.9 + i * OL_LS); odnTx.add(idText(lay('Proposed NAP ID', 'MISC'), p.E, y, th * l.k, l.s, 0, l.col)); spots.add(textBox(p.E, y, th * l.k, l.s, 0, 1, 2)); })); nInline++; continue; }
+        { const b0 = isNew ? 'proposed NAP' : 'existing NAP', x0 = { p, layer: isNew ? lay('PROPOSED NAP') : lay('EXISTING NAP') }; napOn(x0, b0, p);
           // ((stage 40, item 157) its lines' weight, its label along it, as every NAP box)
-          const ins = owning(`nap:${p.id}`, 'nap', p, null, () => o.insert(x0.layer, x0.b || b0, p.E, p.N, { scale: 0.7803353843555049 * fN, center: x0.c0 || true, ...(x0.lw != null ? { lwt: x0.lw } : {}), ...(x0.tcol ? { color: x0.tcol } : {}) })); napLabel(x0, ins, 1); } const nbx = spots.add(Spots.box(p.E, p.N, 20 * fN, 9 * fN, 0));
+          const ins = owning(`nap:${p.id}`, 'nap', p, null, () => o.insert(x0.layer, x0.b || b0, p.E, p.N, { scale: 0.7803353843555049 * fN, center: x0.c0 || true, ...(x0.lw != null ? { lwt: x0.lw } : {}) })); napLabel(x0, ins, 1); } const nbx = spots.add(Spots.box(p.E, p.N, 20 * fN, 9 * fN, 0));
         if (p.poleId && TIDY) tidySym.push({ kind: 'id', at: [p.E, p.N], r: 10 * fN, box: nbx, ov: [0, -1], lines: [p.poleId], layer: lay('Proposed NAP ID', 'MISC'), style: idStyle, color: IDS.color || null, pole: null, own: [`nap:${p.id}`, 'nap', p, null], tOwn: partOwn(`idt:${p.id}`, 'idtext', p, `nap:${p.id}`, 'nap'), llOwn: llPart(p, `nap:${p.id}`, 'nap'), ll: llBlk(p) }); // ((beta 7.22, parts) tOwn, llOwn: its ID and its lat / long items of their own) // ((beta 7.16, Fixes) ll: its lat / long, its label's smaller lines)
         else if (p.poleId) { owning(...partOwn(`idt:${p.id}`, 'idtext', p, `nap:${p.id}`, 'nap'), () => idText(lay('Proposed NAP ID', 'MISC'), p.E, p.N - 7, IDS.h, p.poleId, 0, null)); /* ((beta 7.22, parts) its ID an item of its own) */ spots.add(textBox(p.E, p.N - 7, IDS.h, p.poleId, 0, 1, 2));
           const LB = llBlk(p); if (LB) { const t = [p.E, p.N - 7 - IDS.h / 2 - LLG * IDS.h]; llAt.set(p, { at: t, att: 2, dir: null, own: llPart(p, `nap:${p.id}`, 'nap') }); spots.add(llBox(LB, t, 2, [1, 0])); } } // ((beta 7.16, Fixes) its lat / long right under its ID)
@@ -4184,21 +4214,23 @@
     }
     for (const it of napOff) for (const x of it.parts || [it]) owning(...inlOwn(it), () => o.insert(x.layer, x.b, x.at[0], x.at[1], napIns(x))); // ((stage 39, item 150) a hidden NAP's boxes: their item only (left off below, or faded in the Drawing); no label
     let nAutoIds = 0; const idLeadOf = new Map(), idN = new Map(); const placeIds = () => { idN.clear(); // (idLeadOf: an ID's text -> its thin line back to its block, beta 4.7: the line follows the ID when Tidy slides it) // (beta 3.8: with Crowded places Auto, after the pole labels: they keep their place first)
-    for (const it of [...inl.values()].flatMap((x) => (x.parts ? x.parts.map((y) => ({ ...y, kind: x.kind })) : [x]))) { // (v2.42: each box's own ID)
-      if (!it.label || it.kind === 'clo') continue;
-      const nId = (idN.get(it.p) || 0) + 1; idN.set(it.p, nId); // ((beta 7.22, parts) its box's number on its point, from 1: its ID's item, idt:<pointId>[:n])
-      if (TIDY) { const pl = it.p && it.p.el === 'Pole' && it.p.td ? it.p : null; tidySym.push({ kind: 'id', at: it.at, r: Math.max(it.hl || 0, it.hh || 0), box: it.sbox, ov: pl ? pl.td : [0, -1], lines: [it.label], layer: it.kind === 'nap' ? lay('Proposed NAP ID', 'MISC') : it.kind === 'ODC' ? it.layer : lay('MISC'), style: idStyle, color: it.col != null ? it.col : IDS.color || null, pole: pl, own: inlOwn(it), tOwn: inlIdOwn(it, nId), llOwn: it.kind === 'nap' ? null : inlLlOwn(it), ll: it.kind === 'nap' ? null : llBlk(it.p) }); continue; } // beta 4.8: Tidy: a level label beside its block (end of step 8) ((beta 7.16, Fixes) ll: a box's lat / long, its label's smaller lines)
-      const rr = it.odc ? 0 : readable(it.rot), ux = [Math.cos(rr * Math.PI / 180), Math.sin(rr * Math.PI / 180)], dn = [ux[1], -ux[0]], th0 = IDS.h; // (the ODC's picture is upright: its ID level under it)
+    for (const it of [...inl.values()].flatMap((x) => (x.parts ? x.parts.map((y, i) => ({ ...y, kind: x.kind, ...(y.odn ? { all: x, nth: i } : {}) })) : [x]))) { // (v2.42: each box's own ID)
+      const OL = odnLines(it); if (OL ? !OL.length : !it.label || it.kind === 'clo') continue;
+      const nId = OL ? OL[0].n : (idN.get(it.p) || 0) + 1; idN.set(it.p, nId); // ((beta 7.22, parts) its box's number on its point, from 1: its ID's item, idt:<pointId>[:n])
+      if (TIDY && !OL) { const pl = it.p && it.p.el === 'Pole' && it.p.td ? it.p : null; tidySym.push({ kind: 'id', at: it.at, r: Math.max(it.hl || 0, it.hh || 0), box: it.sbox, ov: pl ? pl.td : [0, -1], lines: [it.label], layer: it.kind === 'nap' ? lay('Proposed NAP ID', 'MISC') : it.kind === 'ODC' ? it.layer : lay('MISC'), style: idStyle, color: it.col != null ? it.col : IDS.color || null, pole: pl, own: inlOwn(it), tOwn: inlIdOwn(it, nId), llOwn: it.kind === 'nap' ? null : inlLlOwn(it), ll: it.kind === 'nap' ? null : llBlk(it.p) }); continue; } // beta 4.8: Tidy: a level label beside its block (end of step 8) ((beta 7.16, Fixes) ll: a box's lat / long, its label's smaller lines)
+      const rr = it.odc ? 0 : readable(it.rot), ux = [Math.cos(rr * Math.PI / 180), Math.sin(rr * Math.PI / 180)], dn = [ux[1], -ux[0]], th0 = OL && TIDY ? TS.id / kAt(it.at[0], it.at[1]) : IDS.h; // (the ODC's picture is upright: its ID level under it)
+      /* ((beta 7.73, ODN) its names one under the other beside it, along it: where each line's middle is, the stack's middle at q; the boxes they take) */
+      const at0 = it.all ? it.all.at : it.at, hh0 = it.all ? it.all.hh : it.hh, olAt = (q, th, i) => add2(q, dn, th * (i * OL_LS - (OL.length - 1) * OL_LS / 2)), idBx = (q, th) => (OL ? OL.map((l, i) => { const c1 = olAt(q, th, i); return textBox(c1[0], c1[1], th * l.k, l.s, rr, 1, 2); }) : [textBox(q[0], q[1], th, it.label, rr, 1, 2)]), more = OL ? (OL.length - 1) * OL_LS / 2 : 0;
       const LB = it.kind === 'nap' ? null : llBlk(it.p), llT = (q, th) => add2(q, dn, th / 2 + LLG * th), llB = (q, th) => (LB ? [llBox(LB, llT(q, th), 2, ux)] : []); // ((beta 7.16, Fixes) a box's lat / long right under its ID, turned with it: llT, the top of its first line; its place found with the ID's)
       // v2.39.1: on the side away from its pole first (the pole's own label goes on the pole's side), then a little further out or
       // along the cable; crossing a road edge line rather than covering a label or a symbol. v2.41: where every place is taken at the
       // ID's size, a size smaller (twice at most) before covering anything
       const pole = it.p && it.p.el === 'Pole' && it.p.dp ? it.p : null, away = pole ? -(Math.sign((pole.dp[0] - it.at[0]) * dn[0] + (pole.dp[1] - it.at[1]) * dn[1]) || -1) : 1;
-      const lc = []; for (const th of [th0, th0 * 0.8, th0 * 0.64]) for (const sd of [away, -away]) for (const ex of [0, 1.5, 3]) for (const a of [0, 4, -4, 8, -8]) { const q = add2(add2(it.at, dn, sd * (it.hh + th * 0.9 + ex) - (LB && sd < 0 ? LLG * th + LB.H : 0)), ux, a); lc.push({ q, th, boxes: [textBox(q[0], q[1], th, it.label, rr, 1, 2), ...llB(q, th)] }); } // ((beta 7.16, Fixes) above its block: as much higher as its lat / long under it takes)
+      const lc = []; for (const th of [th0, th0 * 0.8, th0 * 0.64]) for (const sd of [away, -away]) for (const ex of [0, 1.5, 3]) for (const a of [0, 4, -4, 8, -8]) { const q = add2(add2(at0, dn, sd * (hh0 + th * (0.9 + more) + ex) - (LB && sd < 0 ? LLG * th + LB.H : 0)), ux, a); lc.push({ q, th, boxes: [...idBx(q, th), ...llB(q, th)] }); } // ((beta 7.16, Fixes) above its block: as much higher as its lat / long under it takes)
       const crowdXs = () => { // beta 3.8: Crowded places Auto: the nearest free place up to job.crowd.move metres away, only then smaller (down to job.crowd.min)
         const Cr = job.crowd, mv = Math.max(4, +Cr.move || 15), mn = Math.min(1, Math.max(0.5, +Cr.min || 0.75)), xs = [];
         for (let k = 1; k >= mn - 1e-9; k -= 0.05) for (const ex of [4.5, 6, 8, 10, 12.5, 15, 18, 22, 26, 30]) { if (ex > mv + 1e-9) break;
-          for (let a = 0; a < 16; a++) { const an = a * Math.PI / 8, v = [Math.cos(an), Math.sin(an)], th = th0 * k, q = add2(it.at, v, (it.hl || it.hh) + th * 0.9 + ex); xs.push({ q, th, far: ex, v, boxes: [textBox(q[0], q[1], th, it.label, rr, 1, 2), ...llB(q, th)], cost: ex + (1 - k) * 40 }); } }
+          for (let a = 0; a < 16; a++) { const an = a * Math.PI / 8, v = [Math.cos(an), Math.sin(an)], th = th0 * k, q = add2(at0, v, (it.hl || it.hh) + th * (0.9 + more) + ex); xs.push({ q, th, far: ex, v, boxes: [...idBx(q, th), ...llB(q, th)], cost: ex + (1 - k) * 40 }); } }
         xs.sort((x, y) => x.cost - y.cost); return xs; };
       // ((beta 7.21, fast edits) its place kept: which of lc it took (and of the crowded places, x), as found)
       const kId = `id:${it.p.id}:${nId}`, L0 = LKI ? LKI[kId] : null; let c = null;
@@ -4212,6 +4244,7 @@
         LKO[kId] = rec;
       }
       const ly = it.kind === 'nap' ? lay('Proposed NAP ID', 'MISC') : it.kind === 'ODC' ? it.layer : lay('MISC');
+      if (OL) { const by = new Map(); OL.forEach((l, i) => { if (!by.has(l.n)) by.set(l.n, []); by.get(l.n).push([l, i]); }); for (const [n, L] of by) owning(...inlIdOwn(it, n), () => { for (const [l, i] of L) { const c1 = olAt(c.q, c.th, i); odnTx.add(idText(ly, c1[0], c1[1], c.th * l.k, l.s, rr, l.col)); } }); spots.add(c.boxes); continue; } // ((beta 7.73, ODN) each box's own name an item of its own, its splitter with it)
       const IO = inlIdOwn(it, nId), idR = owning(IO[0], IO[1], IO[2], IO[3], () => idText(ly, c.q[0], c.q[1], c.th, it.label, rr, it.col)); spots.add(c.boxes); // ((beta 7.22, parts) its ID an item of its own)
       if (LB) llAt.set(it.p, { at: llT(c.q, c.th), att: 2, dir: rr ? ux : null, own: inlLlOwn(it) }); // ((beta 7.16, Fixes) written in step 11; its place taken with the ID's) ((beta 7.22, parts) its own item)
       if (c.far > 3 && job.crowd && job.crowd.leader !== false) { // (a thin line back to its block)
@@ -4654,7 +4687,7 @@
           const w = arialW(gv(r, 1, ''), h0) * 1.12, ha = parseInt(gv(r, 72, '0'), 10) || 0, va = parseInt(gv(r, t === 'ATTRIB' ? 74 : 73, '0'), 10) || 0, a = +gv(r, 50, 0) * Math.PI / 180, u = [Math.cos(a), Math.sin(a)];
           const x0 = ha || va ? +gv(r, 11, 0) : +gv(r, 10, 0), y0 = ha || va ? +gv(r, 21, 0) : +gv(r, 20, 0), du = ha === 1 || ha === 4 ? 0 : ha === 2 ? -w / 2 : w / 2, dv = va === 2 ? 0 : va === 3 ? -h0 * 0.5 : h0 * 0.5;
           const bx = tx.add(Spots.box(x0 + u[0] * du - u[1] * dv, y0 + u[1] * du + u[0] * dv, w + h0 * 0.3, h0 * 1.25, a * 180 / Math.PI)), rb = txR.add(Spots.box(x0 + u[0] * du / 1.12 - u[1] * dv, y0 + u[1] * du / 1.12 + u[0] * dv, w / 1.12, h0, a * 180 / Math.PI));
-          all.push({ r, b: rb }); if (t === 'TEXT' && MOVABLE.has(gv(r, 8, '')) && +gv(r, 62, 0) !== 250 && !tidyOwn.has(r) && !pinH.has(gv(r, 5, ''))) tRecs.push({ r, bx, rb, u, x0, y0, h0, a }); // (the texts that may slide: no number, which has its circle; no Tidy label)
+          all.push({ r, b: rb }); if (t === 'TEXT' && MOVABLE.has(gv(r, 8, '')) && +gv(r, 62, 0) !== 250 && !tidyOwn.has(r) && !odnTx.has(r) && !pinH.has(gv(r, 5, ''))) tRecs.push({ r, bx, rb, u, x0, y0, h0, a }); // (the texts that may slide: no number, which has its circle; no Tidy label)
         }
       }
       Object.assign(TX, { tx, txG, txR, tRecs, gv, all });
