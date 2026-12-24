@@ -78,12 +78,12 @@
     const { AREA } = K, V1 = B.ver === 1, TOP = V1 ? S1.top : S_.top, W = AREA.x1, pages = [], cab = B.cab, box = z => ({ z, l: B.lcps.find(l => l.pole === z.pole && l.fid === z.fid && l.i === z.i) || null });
     /* the boxes along a cable, by place: a pole's NAP (with its LCP in it), an LCP alone in its closure */
     const along = c => { const at = {}; B.naps.filter(z => z.fid === c.fid && !z.off).forEach(z => { (at[z.i] = at[z.i] || []).push({ i: z.i, ...box(z) }); }); B.lcps.filter(l => l.fid === c.fid && !(at[l.i] || []).some(x => x.l === l)).forEach(l => { (at[l.i] = at[l.i] || []).unshift({ i: l.i, z: null, l }); }); return Object.keys(at).map(Number).sort((a, b) => a - b).flatMap(i => at[i]); };
-    const kids = (c, i) => B.cables.filter(k => k.up === c.fid && !k.legs.length && k.ids[0] === c.ids[i] && along(k).length);
+    const kids = (c, i) => B.cables.filter(k => k.up === c.fid && (!k.legs.length || k.br) && k.ids[0] === c.ids[i] && along(k).length), alone = k => B.cables.some(z => z.up === k.fid && along(z).length); /* (a branch with one of its own: a row of its own) */
     let mk = 0;
     /* one leg's rows: lines of boxes, a branch under its box; each { h, draw(G, yTop, ctx) } */
     const rowsOf = (c, own) => {
       const X = along(c), L = [], n = Math.max(1, Math.floor((W - S_.x - 12 - 8) / S_.pitch)); let cur = null; const line = () => { cur = { c, own, X: [], kid: null, first: !L.length, h: S_.top + S_.bot }; L.push(cur); };
-      line(); X.forEach(x => { const k = kids(c, x.i).filter(q => !X.slice(0, X.indexOf(x)).some(y => y.i === x.i))[0] || null; if (cur.X.length >= n || (k && cur.kid)) line(); cur.X.push(x); if (k) { const at = cur.X.length - 1, kx = along(k); if (kx.length <= n - at - 1) { cur.kid = { k, at, X: kx }; cur.h += S_.br; } else cur.later = (cur.later || []).concat({ k, at }); } });
+      line(); X.forEach(x => { const k = kids(c, x.i).filter(q => !alone(q) && !X.slice(0, X.indexOf(x)).some(y => y.i === x.i))[0] || null; if (cur.X.length >= n || (k && cur.kid)) line(); cur.X.push(x); if (k) { const at = cur.X.length - 1, kx = along(k); if (kx.length <= n - at - 1) { cur.kid = { k, at, X: kx }; cur.h += S_.br; } else cur.later = (cur.later || []).concat({ k, at }); } });
       const more = X.flatMap(x => kids(c, x.i).map(k => ({ k, x }))).filter((q, i, A) => A.findIndex(y => y.k === q.k) === i && !L.some(l => l.kid && l.kid.k === q.k)); /* (a cable with too many boxes to stand under its own: a row of its own) */
       return L.concat(more.flatMap(q => rowsOf(q.k, { from: q.x })));
     };
@@ -132,7 +132,7 @@
     if (r.first) {
       const g = own.g, nm = `${capn(c)}${g ? ` / ${ids(g.lcps) || 'NO LCP YET'}` : own.from ? ` / FROM ${up(own.from.z ? own.from.z.id : own.from.l.id)}` : ''}`; G.tx(x0 - 6, y + S_.bh / 2 + 3.6, nm, 2.4, st.site, { bold: true });
       if (g && own.u && carries(own.u)) { const j = B.joint[c.fid]; of(G, 'cab:' + c.fid, () => G.ln(o.tx, y, x0, y, st.foc)); of(G, 'clo:' + c.fid, () => { penta(G, o.tx, y, 2.6, j.ex); G.txs(o.tx + 4, y - 3, [up(j.name)].concat(j.name !== j.at ? [up(j.at)] : []), 1.6, 'TEXT'); }); G.txs(o.tx + 4, y + 1.2, [j.pairs.length ? pairsTxt(j.pairs)[0] + (pairsTxt(j.pairs).length > 1 ? ' …' : '') : 'NOT SPLICED YET'], 1.45, 'NOTE'); }
-      else { from = x0 - 6; G.tx(from - 1, y, own.u ? `FROM ${up(B.joint[c.fid].name)}` : own.from ? 'SECOND CABLE' : 'FROM THE ODF', 1.6, 'TEXT', { al: 'r', va: 'm' }); G.ci(from, y, 0.6, st.site, { fill: true }); }
+      else { from = x0 - 6; G.tx(from - 1, y, own.u ? `FROM ${up(B.joint[c.fid].name)}` : own.from ? (c.br ? 'BRANCH' : 'SECOND CABLE') : 'FROM THE ODF', 1.6, 'TEXT', { al: 'r', va: 'm' }); G.ci(from, y, 0.6, st.site, { fill: true }); }
     } else { mark(G, x0 - 8, y, r.in, -1, st.site, []); G.tx(x0 - 14, y + 4.4, [capn(c), o.see(o.page(r.in + '') === o.pi ? o.pi : b.rows[b.rows.indexOf(r) - 1].pg)].filter(Boolean).join(' · '), 1.6, 'TEXT'); from = x0 - 8; }
     let pi = r.first ? 0 : b.rows[b.rows.indexOf(r) - 1].X.slice(-1)[0].i; X.forEach((x, k) => { const cx = at(k); link(k ? at(k - 1) + S_.bw / 2 - (X[k - 1].z ? 0 : 7) : from, cx - S_.bw / 2 + (x.z ? 0 : 7), y, c, pi, x.i, fOf(x)); draw(x, cx, y, r.kid && r.kid.at === k); pi = x.i; });
     if (!X.length) G.tx(from + 4, y + 1.2, 'NO NAP ON IT YET', 1.8, 'NOTE'); if (r.out) { const e = at(X.length - 1) + S_.bw / 2, n = b.rows[b.rows.indexOf(r) + 1]; G.ln(e, y, e + 4, y, st.foc); mark(G, e + 4, y, r.out, 1, st.site, []); const s = o.see(n.pg); if (s) G.tx(e + 10.4, y + 4.4, s, 1.6, 'TEXT', { al: 'r' }); }

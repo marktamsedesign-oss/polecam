@@ -121,8 +121,9 @@
       X.forEach(function (x, i) { var c = W[Math.min(i, W.length - 1)]; if (!c) return; var naps = (at[id] || []).filter(function (y) { return !y.lcp; }), l = { key: x.key, rec: x.rec, pole: id, cable: c.i, i: c.ids.indexOf(id), typed: x.id, hold: naps.length > i ? 'nap' : by[id] && (by[id].closure || by[id].closureId) ? 'closure' : 'alone', naps: [], second: '' }; L.push(l); LB[x.key] = l; }); });
     B.forEach(function (x) { if (x.lcp && !LB[x.key]) note('lcpoff', 'The LCP at ' + nm(x.pole) + ' is on no cable from the OLT.', { rec: x.rec }); });
     /* the legs, and each LCP's fiber and number */
-    /* (Version 1: a cable that leaves a 6F leg is a branch of it: it carries the leg's own fibers) */
-    var legRoot = function (c) { while (V1 && c.up >= 0 && C[c.up].role === 'sub' && C[c.up].cores && C[c.up].cores <= U.legFibers) c = C[c.up]; return c; }, placeKey = function (l) { var K = [l.i], c = C[l.cable]; while (c.i !== legRoot(c).i) { K.unshift(c.ui); c = C[c.up]; } return K; };
+    /* (a cable that leaves a leg's own cable (6F; 12F on Version 2, where it leads to an LCP) is a branch of it: it carries the leg's own fibers) */
+    var toL = {}; L.forEach(function (l) { for (var c = C[l.cable]; c && !toL[c.i]; c = c.up < 0 ? null : C[c.up]) toL[c.i] = 1; });
+    var legRoot = function (c) { while ((V1 || toL[c.i]) && c.up >= 0 && C[c.up].role === 'sub' && C[c.up].cores && C[c.up].cores <= U.legFibers) c = C[c.up]; return c; }, placeKey = function (l) { var K = [l.i], c = C[l.cable]; while (c.i !== legRoot(c).i) { K.unshift(c.ui); c = C[c.up]; } return K; };
     C.forEach(function (c) { var r = legRoot(c); if (r !== c) c.br = r.i; });
     var legs = []; order.forEach(function (c) { if (c.br != null) return; var X = L.filter(function (l) { return legRoot(C[l.cable]) === c; }); if (!X.length) return; X.sort(function (a, b) { return cmp(placeKey(a), placeKey(b)) || (a.key < b.key ? -1 : 1); }); legs.push({ cable: c.i, x: c.role === 'feeder' ? X[0].i : -1, lcps: X }); });
     /* (session 7) an export locked them (meta.odn.lock): the legs, the LCPs' fibers and numbers and the sub-feeders' numbers stay as issued; what is new takes the next free ones */
@@ -139,7 +140,7 @@
     var kids = function (c) { return C.filter(function (x) { return x.up === c.i; }); }, toLcp = function (c) { return !!c.leg || kids(c).some(toLcp); };
     subs.forEach(function (r) { var X = order.filter(function (c) { return c.br === r.i; }), nx = give(X, KS, function (c, k) { c.no = k; }); X.forEach(function (c) { if (!c.no) c.no = nx(); }); });
     order.forEach(function (c) { if (c.role === 'sub' && toLcp(c) && !c.no) c.no = nextSub(); });
-    if (!V1) legs.forEach(function (g) { var l = g.lcps[0], K = order.filter(function (c) { return (!c.no || KS[c.fid]) && !toLcp(c) && c.up === g.cable && c.ids[0] === l.pole; }); if (K.length) { K[0].second = l.key; l.second = K[0].fid; if (!K[0].no) K[0].no = nextSub(); } });
+    if (!V1) legs.forEach(function (g) { var l = g.lcps[0], K = order.filter(function (c) { return (!c.no || KS[c.fid]) && !toLcp(c) && c.up === l.cable && c.ids[0] === l.pole; }); if (K.length) { K[0].second = l.key; l.second = K[0].fid; if (!K[0].no) K[0].no = nextSub(); } });
     order.forEach(function (c) { if (!c.no) c.no = nextSub(); }); var sn = subs.reduce(function (n, c) { return Math.max(n, c.no); }, 0); C.forEach(function (c) { c.name = (c.role === 'feeder' ? (V1 ? 'MAIN FEEDER ' : 'FEEDER ') : 'SUB-FEEDER ') + (c.br != null ? C[c.br].no + ' BRANCH ' : '') + c.no; });
     /* each NAP under the LCP that feeds it: the last one before it as seen from the OLT, along its own cable and the ones that one leaves */
     var above = function (c, i) { for (;;) { var X = L.filter(function (l) { return l.cable === c.i && l.i <= i; }); if (X.length) { X.sort(function (a, b) { return b.i - a.i || (a.key < b.key ? 1 : -1); }); return X[0]; } if (c.up < 0) return null; i = c.ui; c = C[c.up]; } };
@@ -159,7 +160,7 @@
       if (O.length) note('lcps', c.name + ' has ' + g.lcps.length + ' LCPs: a leg takes ' + U.perLeg + ' (F' + U.feed + ' to F' + (U.feed + U.perLeg - 1) + '). ' + (O.length === 1 ? 'The last one has' : 'The last ' + O.length + ' have') + ' no number.', { fid: c.fid });
       if (V1) return; /* (Version 1 has no second cable: its N02 rides F1 and F2) */
       /* the first LCP's fourth NAP on the leg itself: F3 has its light and the next LCP's */
-      var fr = {}; g.lcps.forEach(function (x) { fr[x.f] = x; }); var own = naps.filter(function (z) { return z.lcp === l.key && z.cable === g.cable && z.n > 1; }), clash = own.filter(function (z) { var x = fr[U.outs[z.n - 2]]; return x && x !== l && x.i > l.i; })[0];
+      var past = function (x, l) { var c = C[x.cable], i = x.i; while (c && c.i !== l.cable) { i = c.ui; c = c.up < 0 ? null : C[c.up]; } return c ? i : -1; }; /* (how far along the first LCP's cable another one's light goes: it may leave on a branch) */ var fr = {}; g.lcps.forEach(function (x) { fr[x.f] = x; }); var own = naps.filter(function (z) { return z.lcp === l.key && z.cable === l.cable && z.n > 1; }), clash = own.filter(function (z) { var x = fr[U.outs[z.n - 2]]; return x && x !== l && past(x, l) > l.i; })[0];
       var near = function (x) { var b = null, bd = 1e9; legs.forEach(function (q) { var d = dist(by[q.lcps[0].pole], by[x.pole]); if (d < bd) { bd = d; b = q; } }); return b; }; // (a loose NAP is offered to the nearest first LCP only)
       var free = B.filter(function (x) { return !x.lcp && !on[x.pole] && near(x) === g; }).map(function (x) { return { x: x, d: dist(by[l.pole], by[x.pole]) }; }).filter(function (q) { return q.d <= U.span + U.spanMore; }).sort(function (a, b) { return a.d - b.d; }).slice(0, 2);
       if (clash) note('two', (l.id || 'The first LCP') + ': F' + U.outs[clash.n - 2] + ' would carry two lights, its ' + 'N' + pad(clash.n) + '\u2019s and ' + (fr[U.outs[clash.n - 2]].id || 'the next LCP') + '\u2019s. Give its N03 and N04 a second cable from its N01 (' + U.second + 'F).', { rec: l.rec, second: l.key });
@@ -217,7 +218,7 @@
       folder or with a name that says NAP or boundary, is a NAP's boundary (matched to a NAP by its ID; none: no NAP yet); the rest is left. naps: [{ key, id }].
       Returns { take: [areas], left: [{ name, why }], noNap: how many boundaries have no NAP yet }. */
   /** What a reference's area is: 'cluster' (its name ends "- 40L", or it is in a folder CLUSTER ID, CLUSTERS), 'nap' (named as a NAP, or its name or folder says NAP or boundary) or ''. */
-  function areaKind(name, folder) { var n = String(name || ''), f = String(folder || ''); return lineCount(n) != null ? 'cluster' : /^L\d{3}_N\d\d$/.test(napKeyName(n)) || /\bNAPS?\b|BOUNDAR/i.test(n + ' ' + f) ? 'nap' : /\bCLUSTERS?\b/i.test(f) ? 'cluster' : ''; }
+  function areaKind(name, folder) { var n = String(name || ''), f = String(folder || ''); return lineCount(n) != null ? 'cluster' : /^L\d{3}_N\d\d$/.test(napKeyName(n)) || /\bNAPS?\b|BOUNDAR/i.test(n + ' ' + f) ? 'nap' : /\bCLUSTER\s*ID\b/i.test(f) ? 'cluster' : ''; } /* (a folder CLUSTER ID, as the company names it) */
   function areasFrom(polys, naps, have, id) {
     var by = {}, all = (have || []).slice(), R = { take: [], left: [], noNap: 0, byPlace: 0 }; (naps || []).forEach(function (z) { if (z.id) by[napKeyName(z.id)] = z.key; });
     var same = function (a, b) { return a.k === b.k && a.pts.length === b.pts.length && a.pts.every(function (p, i) { return Math.abs(p[0] - b.pts[i][0]) < 2e-7 && Math.abs(p[1] - b.pts[i][1]) < 2e-7; }); };
