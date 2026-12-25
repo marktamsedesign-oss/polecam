@@ -4,6 +4,16 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.78 / 2.45.80 (on beta 7.77 / 2.45.79; main is 2.45.69): the power meter test with photos, an ODN's project details, data link gaps 26 to 29
+
+The owner (25 Dec): two photos and a sample (kept out of the repository) and a list of four data link gaps, in the order 29, 28, 26, 27, a commit and a test each. In the README's "What changed" (beta 7.78 / 2.45.80) and
+in CLAUDE.md. New: the files under "Beta 7.78 / 2.45.80" in `tests/regression/REQUIRED.txt`; links 45 and 46 in `DATA-LINKS.txt`. Changed on purpose: named in the README.
+
+Each gap's test was run on the app before its fix and failed there: 29 with 3 and 9 splitters (Version 1: 5 and 18); 28 with the old name kept and the two cells empty; 26 with `1:16` and `16 ports`; 27 with a new `F72`
+feeder named `DEMO-FDR1 FEEDER 1` and the other version's splitters.
+
+@@RESULTS@@
+
 ## Beta 7.77 / 2.45.79 (on beta 7.76.1 / 2.45.78; main is 2.45.69): the highlighter, the NAP boxes and the areas on the map; the ODN plan and its BOQ
 
 The owner (25 Dec), eleven points, five with photos (kept out of the repository). In the README's "What changed" (beta 7.77 / 2.45.79) and in CLAUDE.md. New: the files under "Beta 7.77 / 2.45.79" in

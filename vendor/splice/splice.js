@@ -390,7 +390,7 @@
     G.tx(cx, y1 - 7, head, 4, 'TITLE', { al: 'c', bold: true });
     G.tx(cx, y1 - 12.6, projLine(t), fitH(projLine(t), 2.8, 178, true), 'TITLE', { al: 'c', bold: true });
     const yF = y0 + 6 + 12; G.ln(xL, yF, xT, yF, 'TITLE');
-    const F = [['EXCHANGE', t.exchange], ['DWG. NO.', t.dwgNo], ['SCALE', 'NTS'], ['SHEET NO.', n + ' / ' + N], ['ISSUE DATE', t.date]], fw = 182 / F.length;
+    const F = [t.olt ? ['OLT', t.olt] : ['EXCHANGE', t.exchange], /* ((beta 7.78) an ODN's: the OLT it is fed from) */ ['DWG. NO.', t.dwgNo], ['SCALE', 'NTS'], ['SHEET NO.', n + ' / ' + N], ['ISSUE DATE', t.date]], fw = 182 / F.length;
     F.forEach(([lab, v], i) => { const x = xL + i * fw; if (i) G.ln(x, y0 + 6, x, yF, 'TITLE'); G.tx(x + 1.5, yF - 2.6, lab, 1.7, 'TITLE'); G.tx(x + fw / 2, y0 + 8.2, String(v || '').toUpperCase(), fitH(v, 2.4, fw - 2), 'TITLE', { al: 'c' }); });
     const S = (t.sign && t.sign.length ? t.sign : [{}, {}, {}]).slice(0, 3), sw = (W - M - xT) / 3;
     for (let j = 0; j < 3; j++) {

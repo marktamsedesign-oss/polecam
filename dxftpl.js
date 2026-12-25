@@ -7488,6 +7488,11 @@
     // v2.42.9: the Exported by line (put by the seed tool at 6478, -6209.5 on each sheet) starts after the sheet's CONFIDENTIAL line,
     // which AutoCAD draws wider than the seed tool reckoned (ROMANS): the two overlapped
     for (const L of S.layouts) { if (L.name === 'Model') continue; for (const r of layoutEnts(d, S, L)) if (typ(r) === 'MTEXT' && textOf(r).includes('@@EXPORTED_BY@@') && Math.abs(num(r, 10, 0) - 6478) < 0.5 && Math.abs(num(r, 20, 0) + 6209.5) < 0.5) setFirst(r, 10, F(6508)); }
+    /* (beta 7.78, the owner: an ODN's PLA ID, OLT ID, OLT name and site name on the cover) V.siteLines: the lines of SITE_NAME are a text of their own on the title sheet, where the template has that field, as
+       high as lets all of them stand in the room it leaves for its two (its own text is one height in many viewers, whatever its codes say) */
+    { const SL = V.siteLines && V.SITE_NAME && V.SITE_NAME.TITLE, tl = Array.isArray(SL) && SL.length > 2 && S.layouts.find((L) => L.name === 'TITLE'), r0 = tl && layoutEnts(d, S, tl).find((r) => typ(r) === 'MTEXT' && textOf(r).includes('@@SITE_NAME@@') && (+get(r, 71) || 1) <= 3), po = r0 && paperOut(d, S, tl, Out);
+      if (po) { const raw = all(r0, 3).join('') + (get(r0, 1) || ''), H = +get(r0, 40) || 1, pre = raw.slice(0, raw.indexOf('@@SITE_NAME@@')).replace(/@@LOCATION@@\\P/g, ''), k = (pre.match(/\\P|\^J/g) || []).length, h = Math.min(0.75 * H, 4.5 * H / (1 + (SL.length - 1) * 5 / 3)), font = (pre.match(/\\f[^;]*;/g) || ['']).pop();
+        po.mtext(get(r0, 8) || '0', +get(r0, 10), +get(r0, 20) - k * H * 5 / 3, h, `${font}${SL.map(mtextEsc).join('\\P')}`, { att: +get(r0, 71) || 1 }); setText(r0, raw.replace(/\(?@@SITE_NAME@@\)?/, '')); filled.add('SITE_NAME'); } }
     for (const L of S.layouts) { if (L.name === 'Model') continue; for (const r of layoutEnts(d, S, L)) fill(r, L.name, L.name === 'TITLE'); }
     if (paging) for (const r of S.blocks.get('PAGING').ents) fill(r, null, true);
     { // 2.44.8: the role under the third signature line of the title block reads PROJECT MANAGER (the template says Head-Cable Engineering), on every sheet
