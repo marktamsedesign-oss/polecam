@@ -92,6 +92,7 @@ details.oinfo>summary{cursor:pointer;min-height:40px;padding:9px 4px;color:var(-
 .opickb .way{color:var(--ink);max-width:46em}
 /* (beta 7.76) an ODF's or a closure's own size, ID and status in its panel */
 .oedt{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;margin:0 0 10px}.oedt>span{color:var(--muted);font-size:12.5px}.oedt input,.oedt select{width:100%;min-width:0;height:36px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit}.oedt .vseg{justify-self:start}
+.oedt .oewd{grid-column:1/-1}.oedt .oewh{color:var(--ink);font-weight:700;padding-top:4px}.oedt>.oewf{color:var(--ink)}
 @media (pointer:coarse){.oedt input,.oedt select{height:44px;font-size:16px}.oedt .vseg button{min-height:44px;min-width:76px}}
 .opickb[hidden]{display:none}.opickb .t{min-width:0;padding-right:6px}.opickb b{display:block}.opickb small{display:block;color:var(--muted)}.olcp,.ojoin,.olegh{-webkit-touch-callout:none}
 .ogo{justify-content:flex-start;flex-wrap:wrap}@media (pointer:coarse){.opickb .btn.sm,.ogo .btn.sm,.ctxm .cmi{min-height:44px}}
