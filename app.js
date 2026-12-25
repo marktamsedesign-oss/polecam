@@ -32796,7 +32796,7 @@
     const p = points[i], all = { ...(p.opm || {}) }; if (o && Object.keys(o).length) all[m[2]] = o; else delete all[m[2]]; if (JSON.stringify(all) === JSON.stringify(p.opm || {})) return { ok: true, msg: '' };
     const rec = { ...p, updated: new Date().toISOString() }; if (Object.keys(all).length) rec.opm = all; else delete rec.opm;
     try { await dbPut('points', rec); } catch (e) { LOG.warn('odn.opm', errInfo(e)); return { ok: false, msg: 'Could not save: try again' }; } const j = points.findIndex((x) => x.id === rec.id); if (j >= 0) points[j] = rec; LOG.info('odn.opm', { ports: Object.keys((o && o.t) || {}).length });
-    const read = (h) => JSON.stringify(h ? [h.ref, h.t, h.km, h.sp] : [null, null, null, null]); const ph0 = ((p.opm || {})[m[2]] || {}).ph || {}, ph1 = (all[m[2]] || {}).ph || {}, seen = Object.keys(ph0).some((k) => ph0[k] && ph0[k] !== ph1[k]); if (seen || read(all[m[2]]) !== read((p.opm || {})[m[2]])) changedAfterApproval(c.name, 'record'); // ((beta 7.76) what was approved was the readings as they were; ((beta 7.79, the owner's gap 31) and the photos: one changed or removed; one added to a port that had none is not
+    const read = (h) => JSON.stringify(h ? [h.ref, h.t, h.km, h.sp, h.un || null, h.u || null] : [null, null, null, null, null, null]); const ph0 = ((p.opm || {})[m[2]] || {}).ph || {}, ph1 = (all[m[2]] || {}).ph || {}, seen = Object.keys(ph0).some((k) => ph0[k] && ph0[k] !== ph1[k]); if (seen || read(all[m[2]]) !== read((p.opm || {})[m[2]])) changedAfterApproval(c.name, 'record'); // ((beta 7.76) what was approved was the readings as they were; ((beta 7.79, the owner's gap 31) and the photos: one changed or removed; one added to a port that had none is not
     return { ok: true, msg: '', appr: odnAppr(c.name) };
   }
   /** (beta 7.76, the owner's photo 2: "tested and witness by and date must be automatically captured from whose app is editing it and who is approving it") The task's on-site approval as the test forms print
@@ -32956,7 +32956,7 @@
     cloNeed: () => (splNow && splNow.name === S.project ? cloForPage() : null), cloAdd: (id, v) => cloFromPage(v && typeof v === 'object' ? v : {}), // ((beta 7.59) Automatic closures: the button, Add them, its Undo and Redo
     deliver: (n, d, k) => spliceDeliver(n, d, k), close: () => { if (stack[stack.length - 1] === 'spliceSheet') { if (splNow) splNow.done = true; closeSheet(); } }, exporter: () => exporterInfo(),
     nav: (cb) => planNav(splNow, cb), goTab: (t, at) => guard(() => planGo(String(t || ''), at), 'Not opened'), toCef: (id, at) => guard(() => spliceToCef(String(id || ''), at), 'CEF plan not opened'), // (beta 7.69, navigation 3)
-    showOnMap: (id, place) => spliceShowOnMap(String(id || ''), place), showOnDrawing: (id, place) => spliceShowOnDrawing(String(id || ''), place), openRec: (id, place) => spliceOpenRec(String(id || ''), place), addPhoto: (f) => splAddPhoto(f), opmPhoto: (f) => splAddPhoto(f, true), opmSrc: (id, big) => opmSrc(String(id || ''), !!big), /* ((beta 7.78) a photo of the meter at a NAP's port */ photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
+    showOnMap: (id, place) => spliceShowOnMap(String(id || ''), place), showOnDrawing: (id, place) => spliceShowOnDrawing(String(id || ''), place), openRec: (id, place) => spliceOpenRec(String(id || ''), place), addPhoto: (f) => splAddPhoto(f), opmPhoto: (f) => splAddPhoto(f, true), opmSrc: (id, big) => opmSrc(String(id || ''), !!big), opmRead: (id) => opmRead(String(id || '')), /* ((beta 7.78) a photo of the meter at a NAP's port */ photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
   /* (stage 28, item 68) Photos on an element of the splicing (a closure, an ODF, a dummy NAP, a bypass, a cable): kept in the photo store
      as the Drawing's photo notes are (splp…); meta.splice2.A.photos holds only references: { 'pt:<id>' | 'cab:<fid>': [{ id, at, w, h }] }.
      They travel with the project's backup and its shares (with only the changes: when the splicing was saved since), and come back from them. */
@@ -32980,7 +32980,29 @@
   }
   /** (beta 7.79, the owner's gap 30) A photo of a power meter test of the project open, by whatever id it has there (a copy kept on beta 7.78 lost the start of its ids), and no other: those it had when the page
       opened, those taken since, those on its records now. */
-  async function opmSrc(id, big) { const c = splNow; return c && id && (c.opmPh.includes(id) || points.some((p) => p.project === c.name && opmPids(p).includes(id))) ? splPhotoSrc(id, big, true) : ''; }
+  async function opmSrc(id, big) { return opmMine(id) ? splPhotoSrc(id, big, true) : ''; }
+  const opmMine = (id) => { const c = splNow; return !!(c && id && (c.opmPh.includes(id) || points.some((p) => p.project === c.name && opmPids(p).includes(id)))); };
+  /** (beta 7.79, the owner: "add a opm photo or image reader for the result") The number on the meter in a photo of a power meter test: { v, u: 'dBm' | 'dB' | '' (not read), sure } or null. Read on the device,
+      nothing is sent: the segment digits by vendor/odn/meter.js, printed ones and the unit by the app's text reader (ML Kit in the Android app, else Tesseract). It writes nothing. */
+  async function opmRead(id) {
+    if (!window.GeMeter || !opmMine(id)) return null; const ph = await dbGet('photos', id).catch(() => null), b = ph && (ph.clean || ph.thumb); return b instanceof Blob ? meterRead(b) : null;
+  }
+  async function meterRead(b) {
+    const M = window.GeMeter, t0 = Date.now(), im = await loadImage(b, 1280), { w, h } = dims(im), k = Math.min(1, 1280 / Math.max(w, h)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k)); const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, cv.width, cv.height); if (im.close) im.close();
+    const px = g.getImageData(0, 0, cv.width, cv.height).data, s = M.seg(px, cv.width, cv.height), put = (C) => { const c = document.createElement('canvas'); c.width = C.W; c.height = C.H; c.getContext('2d').putImageData(new ImageData(C.px, C.W, C.H), 0, 0); return c; };
+    const cut = (src, f) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(src.width * f)); c.height = Math.max(1, Math.round(src.height * f)); const q = c.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(src, 0, 0, c.width, c.height); return c; }; let t = null, u = '', native = nativeReader();
+    /* one picture read: its lines [{ text, conf, h }] (ML Kit where the app has it; a failure there: Tesseract) */
+    const say = async (c, psm) => {
+      if (native) try { const r = await nativeCall('TextReader', 'read', { image: c.toDataURL('image/jpeg', 0.92).split(',')[1] }); return ((r && r.lines) || []).map((l) => ({ text: l.text, conf: typeof l.conf === 'number' && l.conf >= 0 ? l.conf * 100 : 80, h: l.height })); } catch (e) { native = false; LOG.warn('opm.read.mlkit', errInfo(e)); }
+      const r = await ocrRun(await prepForOcr(c, c.height), psm, { thresholding_method: 0 }); if (!r.ok) throw new Error(r.error); const m = new Map(); r.words.forEach((x) => { const q = m.get(x.line) || m.set(x.line, { text: '', conf: 0, n: 0, h: 0 }).get(x.line); q.text += `${q.text ? ' ' : ''}${x.text}`; q.conf += x.conf; q.n++; q.h = Math.max(q.h, x.height); }); return [...m.values()].map((q) => ({ text: q.text, conf: q.conf / q.n, h: q.h })); };
+    const times = async (c, W) => { const L = []; for (const [psm, f] of W) { L.push(M.parse(await say(cut(c, f), psm))); if (L.length === 2 && !L[0] && !L[1]) break; if (L.length === 3 && M.agree(L) && M.agree(L).conf >= 90) break; } return M.agree(L); };
+    try {
+      let at = s; for (const C of s && s.bars && s.sure >= 0.95 ? [] : M.lines(px, cv.width, cv.height, s)) { t = await times(put(C), [[7, 1], [7, 0.72], [6, 1.3], [11, 0.85]]); if (t) { if (!s) at = C; break; } }
+      if (!s && !t) { const f = Math.min(1, 1000 / cv.height); t = await times(cv, [[11, f], [6, f * 0.8], [11, f * 0.7]]); }
+      if (at) for (const C of M.words(px, cv.width, cv.height, at)) { const c = put(C); for (const psm of [7, 8]) { u = M.unitWord(C, (await say(c, psm)).map((l) => l.text).join('  ')); if (u) break; } if (u) break; }
+    } catch (e) { LOG.warn('opm.read.text', errInfo(e)); }
+    const r = M.join(s, t, u); LOG.info('opm.read', { ms: Date.now() - t0, seg: s ? +s.sure.toFixed(2) : -1, text: t ? t.conf : 0, unit: r ? r.u : '', ok: !!r }); return r;
+  }
   /** Photos of the photo store that no project's splicing uses any more (except: a project being deleted). */
   async function splSweep(pids, except) {
     const used = new Set(); allProjects().forEach((n) => { if (n !== except) splPids(n).forEach((x) => used.add(x)); });
@@ -33712,6 +33734,7 @@
       const a = [pts[2 * f] + P.origin[0], pts[2 * f + 1] + P.origin[1]], b = [pts[2 * f + 2] + P.origin[0], pts[2 * f + 3] + P.origin[1]];
       return { a: window.__polecam.drwPx(a[0], a[1]), b: window.__polecam.drwPx(b[0], b[1]), ma: a, mb: b, w: P.styles[items[k + 1]].w, dash: P.styles[items[k + 1]].dash }; }
     return null; };
+  window.__polecam.meterRead = (blob) => meterRead(blob); // ((beta 7.79) the tests)
   window.__polecam.drawView = () => (drw && drw.view ? { cx: drw.view.cx, cy: drw.view.cy, sc: drw.view.sc } : null); // beta 4.3 (tests): where the Drawing looks
   window.__polecam.coops = () => ({ groups: coopGroups(), set: ed ? ed.coopSet || '' : '', name: ed ? (ed.boq || {}).ownerName || '' : '', owner: ed ? (ed.boq || {}).owner || '' : '', area: ed ? coopArea() : null }); // beta 4.3 (tests)
   window.__polecam.cef = { odfSync: (n) => cefOdfSync(n || S.project), odfDiffs: (n) => JSON.parse(JSON.stringify(cefOdfDiffs(n || S.project))), odfTarget: (pin, n) => { const nm = n || S.project, site = points.find((x) => x.id === pin && x.project === nm); const t = site ? cefOdfTarget(nm, site) : null; return t ? { id: t.p.id, rule: t.rule } : null; }, odfGate: (w) => cefOdfGate(w || 'test'), /* ((beta 7.61, D) tests) */ open: (n, o) => cefOpen(n, o), plans: (n) => JSON.parse(JSON.stringify(cefPlans(n || S.project))), of: (n) => JSON.parse(JSON.stringify(cefOf(n || S.project))), isCef: (n) => isCefProj(n), lock: () => cefLockText(S.project), now: () => (cefNow ? { ...cefNow } : null),
