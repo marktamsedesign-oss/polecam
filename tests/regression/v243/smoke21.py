@@ -61,7 +61,9 @@ async def main():
         check('P9 a double-click on the edge goes back to the default width', 280 <= w4 <= 300, w4)
         hd = await pg.evaluate("() => [...document.querySelectorAll('.pp-head button')].filter((b) => !b.hidden).map((b) => [b.id, b.textContent.trim(), b.getAttribute('aria-label') || '', Math.round(b.getBoundingClientRect().right)])")
         pw = await pg.evaluate("document.getElementById('projPane').getBoundingClientRect().right")
-        check('H1 the pane head: Open shared projects and Share several projects as icons beside + New, inside the pane', [x[0] for x in hd] == ['ppTog', 'ppOpenShared', 'ppShareMany', 'ppNew'] and hd[1][1] == '' and hd[2][1] == '' and hd[1][2] == 'Open shared projects' and all(x[3] <= pw for x in hd), (hd, pw))
+        # (beta 7.77, on purpose; the owner: "on computer there will be a side button to view the MAP Layer Pane, Project Pane") the button that puts the panes away stands with the side buttons, left of the pane
+        tg = await pg.evaluate("() => { const t = document.getElementById('ppTog'), r = t.getBoundingClientRect(); return !!t.offsetParent && !t.closest('.pp-head') && r.width > 20 && r.right <= document.getElementById('projPane').getBoundingClientRect().left + document.getElementById('projPane').offsetWidth && t.getAttribute('aria-label') === 'Put the panes away'; }")
+        check('H1 the pane head: Open shared projects and Share several projects as icons beside + New, inside the pane', [x[0] for x in hd] == ['ppOpenShared', 'ppShareMany', 'ppNew'] and hd[0][1] == '' and hd[1][1] == '' and hd[0][2] == 'Open shared projects' and all(x[3] <= pw for x in hd) and tg, (hd, pw, tg))
         await pg.screenshot(path=f'{OUT}/pane_head.png', clip={'x': 0, 'y': 50, 'width': 420, 'height': 140})
         async with pg.expect_file_chooser(timeout=5000) as fc: await pg.click('#ppOpenShared')
         check('H2 the open icon asks for the shared file', (await fc.value) is not None)

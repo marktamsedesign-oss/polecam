@@ -4,6 +4,13 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.77 / 2.45.79 (on beta 7.76.1 / 2.45.78; main is 2.45.69): the highlighter, the NAP boxes and the areas on the map; the ODN plan and its BOQ
+
+The owner (25 Dec), eleven points, five with photos (kept out of the repository). In the README's "What changed" (beta 7.77 / 2.45.79) and in CLAUDE.md. New: the files under "Beta 7.77 / 2.45.79" in
+`tests/regression/REQUIRED.txt`; links 43 and 44 in `DATA-LINKS.txt`. Changed on purpose: named in the README.
+
+@@RESULTS@@
+
 ## Beta 7.76.1 / 2.45.78 (on beta 7.76 / 2.45.77; main is 2.45.69): four more data link gaps, nine photos
 
 The owner (25 Dec): data link gaps 22, 25, 23 and 24, each fixed with its own test; then nine photos (kept out of the repository) for the same beta: the space between cables, boxes in the road,

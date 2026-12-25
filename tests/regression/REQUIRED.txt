@@ -309,3 +309,4 @@ odn-sheets-by-grid-name.spec.cjs
 odn-project-area-map.test.cjs
 odn-exports-carry-the-company-logo.spec.cjs
 side-buttons-show-the-panes.spec.cjs
+link-odn-nap-splitters-planned-and-in-the-kmz.spec.cjs

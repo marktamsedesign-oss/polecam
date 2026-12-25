@@ -341,6 +341,7 @@
         (p.closureId ? `<Data name="closure_id"><value>${xmlEsc(p.closureId)}</value></Data>` : '') + (p.nap && p.napId ? `<Data name="nap_id"><value>${xmlEsc(p.napId)}</value></Data>` : '') + (p.nap && p.nap2 && p.nap2Id ? `<Data name="nap2_id"><value>${xmlEsc(p.nap2Id)}</value></Data>` : '') + (p.remarks ? `<Data name="remarks"><value>${xmlEsc(p.remarks)}</value></Data>` : '') +
         (p.detailsText ? `<Data name="pole_details"><value>${xmlEsc(p.detailsText)}</value></Data>` : '') + (p.attIds ? `<Data name="attached_poles"><value>${xmlEsc(p.attIds)}</value></Data>` : '') + /* beta 6.9 */
         BOQ_COLS.filter((c) => p.boq && p.boq[c[0]]).map((c) => `<Data name="${c[1]}"><value>${xmlEsc(p.boq[c[0]])}</value></Data>`).join('') +
+        (p.napSp ? `<Data name="nap_splitters"><value>${+p.napSp}</value></Data>` : '') + (p.nap2Sp ? `<Data name="nap2_splitters"><value>${+p.nap2Sp}</value></Data>` : '') + /* (beta 7.77, data link 20) an ODN's NAP of 16 ports on the other splitters than its version's: 2 (two 1:8s) or 1 (one 1:16) */
         `<Data name="captured"><value>${xmlEsc(p.takenAt)}</value></Data><Data name="accuracy_m"><value>${Number.isFinite(p.accuracy) ? p.accuracy.toFixed(1) : ''}</value></Data></ExtendedData>` +
         `<Point><coordinates>${p.lon.toFixed(8)},${p.lat.toFixed(8)},0</coordinates></Point></Placemark>`);
     }
