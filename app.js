@@ -17542,12 +17542,12 @@
     const name = $('renameProject').value.trim(), old = S.project;
     if (!name || name === old) return;
     if (allProjects().includes(name)) { toast('A project with that name already exists'); return; }
-    busy('Renaming…');
+    busy('Renaming…'); const asbs = allProjects().filter((n) => n !== old && (pmeta(n).fromPlan || {}).name && svPurpose(n) === 'As-built' && asbFrom(n) === old && asbHas(n, old)); // ((beta 7.78, the owner's gap 28) the As-Builts started from it, found before its records get the new name
     for (const p of points.filter((x) => x.project === old)) { p.project = name; await dbPut('points', p); }
     S.projects = S.projects.map((x) => (x === old ? name : x));
     if (S.meta && S.meta[old]) { S.meta[name] = S.meta[old]; delete S.meta[old]; }
     pfAutoRenamed(old, name); // ((beta 7.66) it stays in its folder
-    Object.values(S.meta || {}).forEach((m) => { if (m.fromPat === old) m.fromPat = name; });
+    Object.values(S.meta || {}).forEach((m) => { if (m.fromPat === old) m.fromPat = name; }); asbs.forEach((n) => { S.meta[n] = { ...S.meta[n], fromPlan: { ...S.meta[n].fromPlan, name } }; });
     (S.areas || []).forEach((x) => { if (x.project === old) x.project = name; });
     if (S.refs && S.refs[old]) { S.refs[name] = S.refs[old]; delete S.refs[old]; if (refFor === old) refFor = name; }
     if (S.refHidden && old in S.refHidden) { S.refHidden[name] = S.refHidden[old]; delete S.refHidden[old]; }
@@ -21591,6 +21591,15 @@
   /* (beta 7.76.1, data links 20 and 40; the owner, 25 Dec 2026: "Kept from the start") An As-Built keeps those rows as its As-Plan had them the day it started, as its reference is of that
      day: meta.fromPlan.boq { at, spl: 1 with its splicing details kept, rows: [[item, size, for, quantity]] }. The As-Plan is only read. Where it says otherwise now, the note under the BOQ and the
      check before an export say it (asbNow); only the check's button renews them, together with the reference made at the start (asbRenew), and one Undo puts both back. */
+  /** (beta 7.78, the owner's gap 28) The As-Plan an As-Built was started from, by its records first (each one's fromPlan is the As-Plan record's id, which a rename keeps): the project named in
+      meta.fromPlan.name when it holds one of them; else the one As-Plan on this device that does; else that name as it is. It only reads ('' : none). asbHas: does from hold one of them (true with
+      none to go by, an As-Built of before they were kept). */
+  const asbIds = (name) => new Set(points.filter((p) => p.project === name && p.fromPlan).map((p) => String(p.fromPlan)));
+  const asbHas = (name, from) => { const I = asbIds(name); return !I.size || points.some((p) => p.project === from && I.has(String(p.id))); };
+  function asbFrom(name) {
+    const kept = String((pmeta(name).fromPlan || {}).name || ''); if (!kept) return ''; const I = asbIds(name), H = new Set(); if (!I.size) return kept;
+    points.forEach((p) => { if (p.project !== name && I.has(String(p.id))) H.add(p.project); }); if (H.has(kept)) return kept; const L = [...H].filter((n) => svPurpose(n) === 'As-plan' && allProjects().includes(n)); return L.length === 1 ? L[0] : kept;
+  }
   const asbKept = (name) => { const b = (pmeta(name).fromPlan || {}).boq; return b && Array.isArray(b.rows) ? b : null; }, ASB_TAKE = 'Take the As-Plan as it is now';
   /** The As-Plan from's rows of BOQ_OWN as they are now, as kept (an error: its splicing could not be read). */
   async function asbFig(from, at) {
@@ -21607,7 +21616,7 @@
       planned column, or that As-Plan is not on the device or cannot be read. Read once until one of the two changes. */
   const asbNowC = { k: '', v: null, p: null };
   function asbNow(name) {
-    const F = pmeta(name).fromPlan || {}, from = String(F.name || ''), info = refInfo(name); if (!from || from === name || svPurpose(name) !== 'As-built' || !boqOn(name) || !info || !allProjects().includes(from) || !points.some((p) => p.project === from)) return null;
+    const F = pmeta(name).fromPlan || {}, from = asbFrom(name), info = refInfo(name); if (!from || from === name || svPurpose(name) !== 'As-built' || !boqOn(name) || !info || !allProjects().includes(from) || !points.some((p) => p.project === from)) return null;
     const t = JSON.stringify([F.boq || 0, info, lookOf(from).v, pmeta(from), points.filter((p) => p.project === from)]); let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 + t.charCodeAt(i)) | 0; const k = `${name}|${from}|${t.length}|${h}`; if (asbNowC.k === k) return asbNowC;
     const C = Object.assign(asbNowC, { k, v: undefined }); C.p = (async () => {
       let v = null; try { const was = planRecsOf(await refGeoFor(name)); if (was.length) {
@@ -21627,7 +21636,7 @@
   /** What an As-Built's BOQ is compared with: its reference KMZ (planFor), and for the rows that has not, the BOQ of the As-Plan it was started from (meta.fromPlan.name): as kept the day it started
       ((beta 7.76.1) asbKept), else as that As-Plan is now when it is on the device. own (its groups), spl (its splicing details are kept), from (its name), asof (the note on their day); own null: why, in words. */
   async function boqPlan() {
-    const plan = await planFor(), nm = S.project; if (!plan || !plan.recs.length) return plan; const from = String((pmeta(nm).fromPlan || {}).name || ''), o = { ...plan, from, own: null, spl: false, why: '' }, K = asbKept(nm);
+    const plan = await planFor(), nm = S.project; if (!plan || !plan.recs.length) return plan; const from = asbFrom(nm), o = { ...plan, from, own: null, spl: false, why: '' }, K = asbKept(nm);
     if (K) { const C = asbNow(nm), v = C ? await C.p : null, day = dateOnly(K.at), hand = !refAsp(nm), first = K.at === (pmeta(nm).fromPlan || {}).at; Object.assign(o, { own: K.rows.map(([item, size, forWhat, qty]) => ({ item, size, forWhat, qty, ids: [] })), spl: !!K.spl, why: K.spl ? '' : `The As-Plan “${from}” had no splicing details kept on ${day}` });
       if (!v || v.D.length) o.asof = (X) => (hand && !X.length ? '' : `The planned ${hand ? odkList(X) : 'figures'} are the As-Plan “${from}”’s as of ${day}${first ? ', when this As-Built started' : ''}. ${!v ? `That As-Plan is ${allProjects().includes(from) ? 'not read here' : `not on this ${DEV}`}.` : `It has changed since: ${asbDiffSay(v.D)}. To plan with it as it is now: Export, in the checks, ${ASB_TAKE}.`}`); return o; }
     if (!from || from === nm) { o.why = 'The reference KMZ does not have them'; return o; } if (!allProjects().includes(from) || !points.some((p) => p.project === from)) { o.why = `The As-Plan \u201c${from}\u201d, which has them, is not on this ${DEV}`; return o; }
@@ -25439,7 +25448,7 @@
   function odnBuilt(name) {
     const m = pmeta(name), o = m.odn || {}, lk = o.lock || null, put = (lock) => { const { lock: was, ...rest } = pmeta(name).odn || {}; S.meta[name] = { ...pmeta(name), odn: { ...rest, ...(lock ? { lock } : {}) } }; persist(); LOG.info('odn.built', { lock: lock ? Object.keys(lock.lcps || {}).length : -1 }); };
     if (svPurpose(name) !== 'As-built') { if (lk && lk.built) { const { built, ...k } = lk; put(built === 2 ? null : k); } return; }
-    if ((lk && lk.built) || !points.some((p) => p.project === name)) return; const from = (m.fromPlan || {}).name, ver = odnSet(name).ver; let W = null;
+    if ((lk && lk.built) || !points.some((p) => p.project === name)) return; const from = asbFrom(name), ver = odnSet(name).ver; let W = null;
     try {
       if (from && from !== name && allProjects().includes(from) && isOdn(from) && odnSet(from).ver === ver) { const T = odnTree(from), map = new Map(points.filter((p) => p.project === name && p.fromPlan).map((p) => [String(p.fromPlan), String(p.id)])); if (T && T.lcps.length && map.size) W = asbSwap(ODN.lockOf(T, ver, (pmeta(from).odn || {}).lock), map); }
       if (!W) { const own = {}; points.filter((p) => p.project === name).forEach((p) => { const b = p.boq || {}; [1, 2, 0].forEach((s) => { const [f, mk] = ODN_ID[s]; if ((s === 0) === (elemOf(p) === 'NAP') && b[mk] && b[mk] === p[f]) own[`${p.id}:${s}`] = p[f]; }); }); W = ODN.lockFrom(ODN.tree(odnIn(name), { ...m, odn: { ...o, lock: null } }), odnSet(name).rules, ver, own); }
@@ -26261,7 +26270,7 @@
      As-Built's own; the loops and groundings its plan adds, only where the As-Built's record has no answer; a pin not moved since drawn as on the As-Plan.
      One Undo step puts all of it back. */
   /** The As-Plan whose Drawing the As-Built name can take ('': none). */
-  const asbOld = (name) => { const F = pmeta(name).fromPlan; return F && F.name && !F.drw && !isAcc(name) && svPurpose(name) === 'As-built' && asbPlans().includes(F.name) && points.some((p) => p.project === name && p.fromPlan) ? String(F.name) : ''; };
+  const asbOld = (name) => { const F = pmeta(name).fromPlan; if (!F || !F.name || F.drw || isAcc(name) || svPurpose(name) !== 'As-built') return ''; const from = asbFrom(name); return asbPlans().includes(from) && points.some((p) => p.project === name && p.fromPlan) ? from : ''; };
   /** Whether the As-Plan from has something of its own to take (its Drawing or its Plan style). */
   const asbHasDrw = (from) => { const m = pmeta(from); return DRW_ALL.some((k) => !ASB_OWN.includes(k) && k !== 'parts' && m[k] != null && (typeof m[k] !== 'object' || Object.keys(m[k]).length)); };
   async function asbTakeDrw(name) {
@@ -32396,9 +32405,9 @@
     const logo = await splLogo(c.name); if (splNow !== c) return null; // ((beta 7.59) the Company logo, for the title block)
     const cefDown = splCefDownText(c.name); if (cefDown) LOG.warn('splice.cef.down', { n: splCefDownSites(c.name).length }); // ((beta 7.61, C) the page's banner)
     const cefPut = await cefRiserSync(c.name).catch((e) => { LOG.warn('cef.clo.sync', errInfo(e)); return []; }); if (splNow !== c) return null; // ((beta 7.61, E) the riser closures saved on their pole records: the page's Undo takes one back off
-    let lossPlan = {}; { const fp = pmeta(c.name).fromPlan; if (isOdn(c.name) && fp && fp.name) { if (!fp.loss && allProjects().includes(fp.name)) await splLibs(c.name).catch((e) => LOG.warn('odn.loss.libs', errInfo(e))); if (splNow !== c) return null; lossPlan = odnLossPlan(c.name); } } // ((beta 7.74) each NAP's budget as planned, beside the As-Built's
+    let lossPlan = {}; { const fp = pmeta(c.name).fromPlan; if (isOdn(c.name) && fp && fp.name) { if (!fp.loss && allProjects().includes(asbFrom(c.name))) await splLibs(c.name).catch((e) => LOG.warn('odn.loss.libs', errInfo(e))); if (splNow !== c) return null; lossPlan = odnLossPlan(c.name); } } // ((beta 7.74) each NAP's budget as planned, beside the As-Built's
     const pd = spliceData(c.name), cefNote = cefOwnPoleText(c.name, pd);
-    const fp = pmeta(c.name).fromPlan, fromPlan = fp && fp.A && typeof fp.A === 'object' && svPurpose(c.name) === 'As-built' ? { name: String(fp.name || ''), A: fp.A, names: fp.names || {} } : null; // ((beta 7.61, H) the As-Plan's answers it started from
+    const fp = pmeta(c.name).fromPlan, fromPlan = fp && fp.A && typeof fp.A === 'object' && svPurpose(c.name) === 'As-built' ? { name: asbFrom(c.name), A: fp.A, names: fp.names || {} } : null; // ((beta 7.61, H) the As-Plan's answers it started from
     return { project: pd, cefDown, cefPut, cefNote, cefSwap: cefSwapText(c.name), fromPlan, saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, light: lk && lk.project === c.name ? lk.q : null, /* (beta 7.77) the link highlighted on the Map or the Drawing */ back: c.back, cefPins: planPins(c.name), /* (beta 7.69: its sites with a CEF plan to open) */ ver: `${APP_NAME} ${VER_LABEL}`, logo, ...(isOdn(c.name) ? { odn: pmeta(c.name).odn || {}, lossPlan, me: String((S.user && S.user.name) || S.userName || '').trim(), appr: odnAppr(c.name), apprBy: odnApprBy(c.name) } : {}), /* (beta 7.72, ODN session 7) its rules, LCPs set by hand, lock */
       saved2: s2 ? { v: 2, A: s2.A, D: s2.D, E: s2.E, title: s2.title, set: s2.set, at: s2.at } : null }; // (stage 26: the v2 work first; saved (v1) kept for the page to upgrade a v1 project once)
   }
@@ -32725,8 +32734,8 @@
   }
   /** Each NAP's budget on the As-Plan an As-Built was made from: what came with it (meta.fromPlan.loss), else worked out from that As-Plan when it is on this device. {}: none. */
   function odnLossPlan(name) {
-    const fp = pmeta(name).fromPlan; if (!isOdn(name) || !fp || !fp.name) return {}; if (fp.loss) return fp.loss; if (!allProjects().includes(fp.name) || !isOdn(fp.name)) return {};
-    try { return odnLossOf(fp.name, new Map(points.filter((p) => p.project === name && p.fromPlan).map((p) => [String(p.fromPlan), String(p.id)]))); } catch (e) { LOG.warn('odn.loss.plan', errInfo(e)); return {}; }
+    const fp = pmeta(name).fromPlan; if (!isOdn(name) || !fp || !fp.name) return {}; if (fp.loss) return fp.loss; const from = asbFrom(name); if (!allProjects().includes(from) || !isOdn(from)) return {};
+    try { return odnLossOf(from, new Map(points.filter((p) => p.project === name && p.fromPlan).map((p) => [String(p.fromPlan), String(p.id)]))); } catch (e) { LOG.warn('odn.loss.plan', errInfo(e)); return {}; }
   }
   /** The budgets of an ODN project's NAPs, by their boxes' keys on the records of map (its ids → the other project's). */
   function odnLossOf(from, map) {
