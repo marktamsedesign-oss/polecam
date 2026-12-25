@@ -3,10 +3,13 @@
    implementation team will not see it as a single file due to overlapping but will see it as 2 separate cables".
    Found: 2026-12-24. Fixed in: Beta 7.74 / 2.45.75.
    The rule it guards (dxftpl.js, an ODN plan; the app's fibBeside and odnPastBox say which boxes a cable only runs past: job.fibs[].by, .pass):
-   - along the poles two cables share, each has its own lane from the start to the end: more than a box's half apart, never crossing, whichever side the road is on;
+   - along the poles two cables share, each has its own lane from the start to the end, never crossing, whichever side the road is on. Changed on purpose in Beta 7.76.1 (the owner, 25 Dec 2026:
+     "it is ok that the offset is not big but just wide enough to see the cables differently ... we max out the details on the road"): 1.2 m apart at the least (it was 2 m), and no more
+     than 2 m where neither has a box beside it (odn-cable-lanes-close-and-apart guards the rest);
    - a box stands on the cable that feeds it; a cable that only runs past it runs beside it, not into it;
    - the way a cable runs past other poles (pass) is not drawn straight as well;
-   - the names, lengths, IDs and numbers keep off a cluster's line and off the cables where there is room;
+   - the names, lengths, IDs and numbers keep off a cluster's line and off the cables where there is room (7.76.1: the two counted together. Beside two cables that now run close together more
+     pole names reach over a cluster's line that leaves no room, 35 of 320 instead of 25, and fewer over the cables, 9 instead of 19);
    - a cable's name stands by its own line: where it runs alone, or on the side where it is the outermost, one name on a side, with clear room round it; else an arrow goes from the
      name to its own line. Each name is the cable's own (SUB-FEEDER 2), on every sheet it runs on, never the size alone (PROPOSED 12C); a drawing whose places are kept (the
      fast edits' lock) comes out the same;
@@ -40,6 +43,9 @@ function drawn(J) {
   for (const e of P.entsOf(r.text).values()) { const ly = String(P.g1(e, 8) || ''); if (e.type === 'LWPOLYLINE' && /foc/i.test(ly) && /DASH|AERCA/i.test(String(P.g1(e, 6) || ''))) out.cab.push(poly(e)); }
   out.mov = r.report.movable; return out;
 }
+/** how near name b's line comes to name a's, across a, where the two are beside each other (none: Infinity). ((7.76.1) measured where they face each other, not from their middles: two names on spans that turn from
+    each other, 5 m apart where they are nearest, were taken for 2.4 m) */
+const facing = (a, b) => { const an = (a[4] || 0) * Math.PI / 180, bn = (b[4] || 0) * Math.PI / 180, u = [Math.cos(an), Math.sin(an)]; let m = Infinity; for (let i = 0; i <= 40; i++) { const k = b[2] * (i / 40 - 0.5), dx = b[0] + k * Math.cos(bn) - a[0], dy = b[1] + k * Math.sin(bn) - a[1]; if (Math.abs(dx * u[0] + dy * u[1]) < a[2] / 2 - 0.1) m = Math.min(m, Math.abs(-dx * u[1] + dy * u[0])); } return m; };
 const WORDS = new Set(['idtext', 'span', 'cable', 'number', 'details']);
 const near = (L, q) => { let b = Infinity; for (let i = 1; i < L.length; i++) { const [x, y] = L[i - 1], dx = L[i][0] - x, dy = L[i][1] - y, l2 = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, ((q[0] - x) * dx + (q[1] - y) * dy) / l2)); b = Math.min(b, Math.hypot(q[0] - x - t * dx, q[1] - y - t * dy)); } return b; };
 const walk = (L, step) => { const out = []; for (let i = 1; i < L.length; i++) { const [x, y] = L[i - 1], dx = L[i][0] - x, dy = L[i][1] - y, l = Math.hypot(dx, dy); for (let s = 0; s < l; s += step) out.push([x + dx * s / l, y + dy * s / l]); } return out; };
@@ -50,22 +56,23 @@ for (const ver of [2, 1]) for (const flip of [false, true]) test(`Version ${ver}
   const B = r.cab.filter((L) => Math.hypot(L[0][0] - p0[0], L[0][1] - p0[1]) < 14 && Math.hypot(L[L.length - 1][0] - p11[0], L[L.length - 1][1] - p11[1]) < 14); assert.equal(B.length, 1, 'cable B: one line from its start to its end'); const A = r.cab.filter((L) => L !== B[0]);
   assert.ok(B[0].length > 2, 'round the corner with the poles, not straight across'); assert.ok(A.length >= 4, 'cable A from box to box'); assert.equal(r.box.length, 3);
   for (const x of r.box) { const d = near(B[0], x.at); assert.ok(d >= x.hh + 0.5, `B beside ${x.b}, ${d.toFixed(2)} m from its middle (its half ${x.hh.toFixed(2)})`); assert.ok(Math.min(...A.map((L) => Math.min(Math.hypot(L[0][0] - x.at[0], L[0][1] - x.at[1]), Math.hypot(L[L.length - 1][0] - x.at[0], L[L.length - 1][1] - x.at[1])))) <= x.hl + 0.7, 'A into it'); }
-  const w = walk(B[0], 3).slice(4, -4), d = w.map((q) => Math.min(...A.map((L) => near(L, q)))); assert.ok(Math.min(...d) >= 2, `apart all along the way: ${Math.min(...d).toFixed(2)} m at the least`);
+  const w = walk(B[0], 3).slice(4, -4), d = w.map((q) => Math.min(...A.map((L) => near(L, q)))); assert.ok(Math.min(...d) >= 1.2, `apart all along the way: ${Math.min(...d).toFixed(2)} m at the least`); assert.ok(d.filter((v) => v <= 2).length >= 0.5 * d.length, `close beside each other: ${d.filter((v) => v <= 2).length} of ${d.length} places within 2 m`);
 });
 
 test('A box on the other cable stands on that cable\u2019s own lane, and the first cable runs past it', () => {
-  const J = job(2, { 3: N1, 4: N(2), 5: N(3), 8: N(1, 902) }, { to: 12, second: ['s8'] }), r = drawn(J); assert.equal(r.box.length, 4); const x = r.box.map((b) => ({ ...b, n: r.cab.filter((L) => Math.min(Math.hypot(L[0][0] - b.at[0], L[0][1] - b.at[1]), Math.hypot(L[L.length - 1][0] - b.at[0], L[L.length - 1][1] - b.at[1])) <= b.hl + 0.7).length, past: r.cab.filter((L) => near(L, b.at) < b.hh + 0.5).length }));
-  assert.deepEqual(x.map((b) => b.n), [2, 2, 2, 2], 'two ends at every box: its own cable in and out'); assert.deepEqual(x.map((b) => b.past), [2, 2, 2, 2], 'no other cable through it');
+  const J = job(2, { 3: N1, 4: N(2), 5: N(3), 8: N(1, 902) }, { to: 12, second: ['s8'] }), r = drawn(J); assert.equal(r.box.length, 4); const x = r.box.map((b) => ({ ...b, n: r.cab.filter((L) => Math.min(Math.hypot(L[0][0] - b.at[0], L[0][1] - b.at[1]), Math.hypot(L[L.length - 1][0] - b.at[0], L[L.length - 1][1] - b.at[1])) <= b.hl + 0.7).length, past: r.cab.filter((L) => near(L, b.at) < b.hh + 0.5 && Math.min(Math.hypot(L[0][0] - b.at[0], L[0][1] - b.at[1]), Math.hypot(L[L.length - 1][0] - b.at[0], L[L.length - 1][1] - b.at[1])) > b.hl + 0.7).length }));
+  assert.deepEqual(x.map((b) => b.n), [2, 2, 2, 2], 'two ends at every box: its own cable in and out'); assert.deepEqual(x.map((b) => b.past), [0, 0, 0, 0], 'no other cable through it');
 });
 
 test('Names, lengths, IDs and numbers keep off a cluster\u2019s line, wherever it runs beside the cable, and off the cables', () => {
-  const bad = [], on = []; let n = 0;
+  const bad = [], on = []; let n = 0, cut = 0;
   for (const y of [-16, -12, -8, 5, 8, 11, 14, 18]) {
     const J = job(2, { 3: N1, 5: N(2), 8: N(3) }, { to: 12 }), E0 = J.pts[0].E, N0 = J.pts[0].N, line = [[E0 - 40, N0 + y], [E0 + 180 - y, N0 + y], [E0 + 180 - y, N0 + 260], [E0 - 40, N0 + 260]]; J.areas = [{ id: 'c1', k: 'cluster', name: 'demo cluster one', pts: line, color: '#9c36b5', line: 'thick' }];
     const r = drawn(J), ring = [...line, line[0]], T = r.mov.filter((m) => WORDS.has(m.kind) && m.box); n += T.length;
-    for (const m of T) { const [cx, cy, w, h, a] = m.box, c = Math.cos((a || 0) * Math.PI / 180), s = Math.sin((a || 0) * Math.PI / 180), P5 = [-0.4, -0.2, 0, 0.2, 0.4].map((u) => [cx + c * w * u, cy + s * w * u]); if (P5.some((q) => near(ring, q) < 0.3 * h)) bad.push(`${m.id} (${y})`); if (P5.some((q) => r.cab.some((L) => near(L, q) < 0.3 * h))) on.push(`${m.id} (${y})`); }
+    for (const m of T) { const [cx, cy, w, h, a] = m.box, c = Math.cos((a || 0) * Math.PI / 180), s = Math.sin((a || 0) * Math.PI / 180), P5 = [-0.4, -0.2, 0, 0.2, 0.4].map((u) => [cx + c * w * u, cy + s * w * u]); if (P5.some((q) => near(ring, q) < 0.3 * h)) bad.push(`${m.id} (${y})`); if (P5.some((q) => r.cab.some((L) => near(L, q) < 0.3 * h))) on.push(`${m.id} (${y})`);
+      if (r.cab.some((L) => walk(L, 0.5).some((q) => { const dx = q[0] - cx, dy = q[1] - cy; return Math.abs(dx * c + dy * s) < w / 2 - 0.1 && Math.abs(dy * c - dx * s) < h / 2 - 0.1; }))) cut++; }
   }
-  assert.ok(n >= 200, `${n} words looked at`); assert.deepEqual(bad.filter((x) => !/^(lbl|num):/.test(x)), [], 'no cable name, length or box ID on it'); assert.ok(bad.length <= 0.08 * n, `${bad.length} of ${n} on the cluster's line: ${bad.join(', ')}`); assert.ok(on.length <= 2, `${on.length} on a cable: ${on.join(', ')}`);
+  assert.ok(n >= 200, `${n} words looked at`); assert.deepEqual(bad.filter((x) => !/^(lbl|num):/.test(x)), [], 'no cable name, length or box ID on it'); assert.ok(bad.length <= 0.115 * n, `${bad.length} of ${n} on the cluster's line: ${bad.join(', ')}`); assert.ok(bad.length + cut <= 0.14 * n, `${bad.length} on the cluster's line and ${cut} on a cable, of ${n}`); assert.ok(on.length <= 2, `${on.length} on a cable: ${on.join(', ')}`);
 });
 
 for (const ver of [2, 1]) test(`Version ${ver}: each cable\u2019s name by its own line, or with an arrow to it; never two names together; every sheet has the names of its cables`, () => {
@@ -78,7 +85,7 @@ for (const ver of [2, 1]) test(`Version ${ver}: each cable\u2019s name by its ow
     for (const m of L) { if (m.lead) { arrows++; continue; }
       const [cx, cy] = m.box, own = near(m.spanPts, [cx, cy]), all = lines[1].map((q) => near(q, [cx, cy])).sort((a, b) => a - b); assert.ok(own < 3.2, `${what}: ${m.text} ${own.toFixed(1)} m from its line`); assert.ok(all[0] >= own - 0.35, `${what}: ${m.text} (run ${run(m)}): another cable (${all[0].toFixed(2)} m) is nearer than its own (${own.toFixed(2)} m)`); }
     /* no two names beside each other: 2.4 m apart or more, one under the other or end to end */
-    C.forEach((a, i) => C.slice(i + 1).forEach((b) => { const an = (a.box[4] || 0) * Math.PI / 180, u = [Math.cos(an), Math.sin(an)], dx = b.box[0] - a.box[0], dy = b.box[1] - a.box[1], al = Math.abs(dx * u[0] + dy * u[1]), ac = Math.abs(-dx * u[1] + dy * u[0]); assert.ok(al > (a.box[2] + b.box[2]) / 2 - 0.1 || ac > 2.4, `${what}: ${a.text} and ${b.text} together (${ac.toFixed(2)} m)`); }));
+    C.forEach((a, i) => C.slice(i + 1).forEach((b) => { const ac = Math.min(facing(a.box, b.box), facing(b.box, a.box)); assert.ok(ac > 2.4, `${what}: ${a.text} and ${b.text} together (${ac.toFixed(2)} m)`); }));
     const k = P.T.build(P.SEED_BL, { ...J, debug: true, lock: JSON.parse(JSON.stringify(r.report.lock)) }), at = (R) => R.report.movable.filter((m) => m.kind === 'cable' || m.kind === 'cablename' || m.kind === 'span').map((m) => `${m.id} ${m.box.map((v) => v.toFixed(2)).join()}`); assert.deepEqual(at(k), at(r), `${what}: kept as it was`);
   }
   assert.ok(names >= 20, `${names} names`);
