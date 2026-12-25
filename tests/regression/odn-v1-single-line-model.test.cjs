@@ -28,11 +28,11 @@ test('an LCP with its N01: the number, its two fibers, the two signs side by sid
 });
 test('a NAP without an LCP: its own sign alone; 8 ports, an existing one, a pole with another number form, with no type, with no number', () => {
   const D = V.draw({ box: (id, r) => ({ ...(box(id) || {}), ...(id === 'b3' ? { status: 'Existing', boq: { ...r.boq, napSt: '' } } : {}) }) }, ['sld']), s = D.sheets[0], say = (id) => boxOf(s, id).say.join('|'); assert.deepEqual(C.problems(D), []);
-  assert.equal(say('L901_N02'), 'N|16|L901_N02|16 PORTS|(26) - DEMO-99-0123|CC'); assert.equal(say('L904_N02'), 'N|8|L904_N02|8 PORTS|DP-A7'); assert.equal(say('L902_N02'), 'N|16|L902_N02|16 PORTS|(5) - NPT'); assert.match(say('L902_N01'), /\(4\) - 0570002\|WP$/);
+  assert.equal(say('L901_N02'), 'N|16|L901_N02|16 PORTS|(26) - DEMO-99-0123|CC'); assert.equal(say('L904_N02'), 'N|8|L904_N02|8 OF 16 ACTIVE|DP-A7'); assert.equal(say('L902_N02'), 'N|16|L902_N02|16 PORTS|(5) - NPT'); assert.match(say('L902_N01'), /\(4\) - 0570002\|WP$/);
   const X = boxOf(s, 'L906_N02'); assert.ok(X.lines.length === 4 && X.lines.every((p) => colour(p) === 'blue')); assert.equal(colour(at(X, 'L906_N02')), 'blue'); assert.equal(X.b[4], 'SITE_EXIST');
 });
 test('nothing stands out of its box, and the boxes are clear of each other; the legend has the signs it needs', () => {
   const D = V.draw({ box }, ['sld']), s = D.sheets[0], w = V.texts(s); const B = D.B.naps.map((z) => boxOf(s, z.id)); B.forEach((q) => { q.lines.forEach((p) => p.pts.forEach(([x, y]) => assert.ok(x > q.b[0] + 0.8 && x < q.b[2] - 0.8 && y > q.b[1] && y < q.b[3], 'a sign in its box'))); });
   for (let i = 0; i < B.length; i++) for (let j = 0; j < i; j++) { const a = B[i].b, b = B[j].b; assert.ok(a[0] > b[2] + 4 || b[0] > a[2] + 4 || a[1] > b[3] + 4 || b[1] > a[3] + 4, 'boxes 4 mm apart'); }
-  for (const t of ['LCP, 1:4', 'NAP OF 16 PORTS', 'NAP OF 8 PORTS', 'THE POLE’S NUMBER ON THE PLAN']) assert.ok(w.includes(t), t); assert.ok(!V.texts(V.draw(null, ['sld']).sheets[0]).includes('THE POLE’S NUMBER ON THE PLAN'), 'no such row where no pole has a number');
+  for (const t of ['LCP, 1:4', 'NAP OF 16 PORTS', 'NAP OF 16 PORTS, 8 ACTIVE (ONE 1:8)', 'THE POLE’S NUMBER ON THE PLAN']) assert.ok(w.includes(t), t); assert.ok(!V.texts(V.draw(null, ['sld']).sheets[0]).includes('THE POLE’S NUMBER ON THE PLAN'), 'no such row where no pole has a number');
 });

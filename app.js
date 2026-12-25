@@ -5297,10 +5297,12 @@
      and in Edit: on a NAP, an LCP, a closure, their labels, a pole or a site with one, or a cable: Go to splicing (the splicing details at that place; their back comes to the Drawing again);
      on a cable: Space between cables, its choices under it (the project's own: Plan style has it too; one step of Undo). CORE and ACCESS: as before. */
   const CTX_BOX = new Set(['nap', 'idtext', 'closure', 'closurelabel', 'naptext', 'bubble', 'pole', 'site', 'details', 'number']), CTX_CAB = new Set(['cable', 'cablename', 'cableline']);
+  /** A record's NAP (n 2: its second box) as the splicing page is asked for it: 'nap:<its box>'; '' without a NAP. */
+  const drwNapKey = (id, n) => { const p = points.find((x) => String(x.id) === String(id)), B = p ? ODN.boxes({ records: [{ ...p, id: String(p.id), element: elemOf(p) }] }, {}).filter((x) => !x.lcp) : [], z = (n === 2 ? B.find((x) => x.slot === 2) : null) || B[0]; return z ? `nap:${z.key}` : ''; };
   function drwCtxOdn(L, M) {
     if (!drw || !isOdn(drw.project) || L.length !== 1) return; const m = L[0], cab = CTX_CAB.has(m.kind), pid = pidOf(m) || (/^(nap|idt|clo|clolbl|pole|site|lbl|num|nat|bub):/.test(m.id) ? m.id.split(':')[1] : ''), it = pid ? drwEdById(pid) : null;
     const add = (P, a, t, tip, ico, go, role) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', role || 'menuitem'); b.dataset.a = a; b.title = tip; if (ico) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); s.setAttribute('class', 'dpi'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); u.setAttribute('href', ico); s.appendChild(u); b.appendChild(s); } const c = document.createElement('span'); c.textContent = t; b.appendChild(c); b.addEventListener('click', () => go(b)); P.appendChild(b); return b; };
-    let focus = ''; if (cab) { const r = /^cab(?:name)?:R(?:UN )?(\d+)\|/.exec(m.id), on = r ? [+r[1]] : drwRunsAt(m.kind === 'cableline' ? m.id.slice(10) : ''), f = on.length ? drwRunOf(on[0]) : null; if (f && f.path && f.path.length > 1) focus = `cab:${fidOf(f)}`; } else if (it && CTX_BOX.has(m.kind) && splHooks.pin && splHooks.pin(it)) focus = String(it.on && it.el !== 'Site' ? it.on.p.id : it.p.id);
+    let focus = ''; if (cab) { const r = /^cab(?:name)?:R(?:UN )?(\d+)\|/.exec(m.id), on = r ? [+r[1]] : drwRunsAt(m.kind === 'cableline' ? m.id.slice(10) : ''), f = on.length ? drwRunOf(on[0]) : null; if (f && f.path && f.path.length > 1) focus = `cab:${fidOf(f)}`; } else if (it && CTX_BOX.has(m.kind) && splHooks.pin && splHooks.pin(it)) { focus = String(it.on && it.el !== 'Site' ? it.on.p.id : it.p.id); const z = /^(?:nap|idt):[^:]+(:2)?$/.exec(m.id); if (z) focus = drwNapKey(focus, z[1] ? 2 : 0) || focus; } /* (beta 7.77, the owner: "it did not show the exact NAP") a NAP's own block or ID: that NAP */
     if (!focus && !cab) return; if (M.childElementCount) M.appendChild(document.createElement('hr'));
     if (focus && splHooks.can && splHooks.can()) add(M, 'gospl', 'Go to splicing', `The splicing details ${cab ? 'of this cable' : 'here'}`, '#i-splice', () => { const proj = drw.project; drwCtxClose(); splHooks.open(proj, { focus }); });
     if (cab) { const b = add(M, 'cabgap', 'Space between cables', 'How far apart cables on the same street are drawn', '#i-route', () => { const was = M.querySelector('.sub'); if (was) { was.remove(); b.setAttribute('aria-expanded', 'false'); return; }
@@ -19455,13 +19457,13 @@
     const net = S.project && !isAcc() ? netOf() : '', odn = net === 'odn', s = odnSet();
     $('plGrpNet').hidden = !net; $('plGrpNetT').textContent = ODN.NET_LABEL[net] || ''; $('plGrpNetS').textContent = odn ? 'this project only' : net ? `nothing only for ${ODN.NET_LABEL[net]} projects yet: they use Common` : '';
     $('stOdn').hidden = !odn; PL_NOT_ODN.forEach((id) => { $(id).hidden = odn; }); if (!odn) return;
-    odnChips($('psOdnVer'), ODN_VER, s.ver, (v) => guard(() => netAsk({ ver: v }), 'Not changed')); odnChips($('psOdnNap'), odnNaps(s.ver), s.nap, (v) => odnPut({ nap: v }));
+    odnChips($('psOdnVer'), ODN_VER, s.ver, (v) => guard(() => netAsk({ ver: v }), 'Not changed')); odnChips($('psOdnNap'), odnNaps(s.ver), odnNapK(s), odnNapPut);
     { const D = ODN.drawOf(pmeta(S.project)); [['nap', 'N'], ['cluster', 'C']].forEach(([k, x]) => { $(`psAr${x}On`).checked = D[k].on; $(`psAr${x}Col`).value = D[k].color; $(`psAr${x}Line`).value = D[k].line; $(`psAr${x}W`).value = String(D[k].w); }); $('psArNames').checked = ODN.areaNames(pmeta(S.project)); }
     { const G = $('psOdnGap'); if (!G.options.length) ODN.CABLE_GAPS.forEach(([v, t]) => G.add(new Option(t, String(v)))); G.value = String(ODN.gapOf(pmeta(S.project))); }
     $('psOdnLoop').checked = s.loops; $('psOdnLoopSum').textContent = 'Beside NAPs, closures, handholes, ODFs. Counted in the tables either way.';
     $('psOdnClo').checked = s.aclo; $('psOdnCloSum').textContent = s.aclo ? 'On: asks to add hybrid closures and dummy NAP boxes along the new cables, as CORE and ACCESS do.' : 'Off: the app does not ask to add closures on this project.';
     $('psOdnBlkRow').hidden = s.ver !== 2; $('psOdnBlkSum').textContent = s.block ? `The template's block \u201c${s.block}\u201d. Not in the template in use: drawn by the app.` : 'Drawn by the app: a small D-shaped box within the road; the NAP\'s ID and its splitter beside it.';
-    const ss = $('stOdn').querySelector('.secsum'); if (ss) ss.textContent = `Version ${s.ver} · NAP ${odnNapSay(s.nap)} · loops ${s.loops ? 'drawn' : 'counted, not drawn'}`;
+    const ss = $('stOdn').querySelector('.secsum'); if (ss) ss.textContent = `Version ${s.ver} · NAP ${ODN_SPL[odnNapK(s)]} · loops ${s.loops ? 'drawn' : 'counted, not drawn'}`;
   }
   [['nap', 'N'], ['cluster', 'C']].forEach(([k, x]) => { const put = (o) => { const w = (pmeta(S.project).odn || {}).draw || {}; odnPut({ draw: { ...w, [k]: { ...(w[k] || {}), ...o } } }); arDraw(); }; $(`psAr${x}On`).addEventListener('change', (e) => put({ on: e.target.checked })); $(`psAr${x}Col`).addEventListener('change', (e) => put({ color: e.target.value })); $(`psAr${x}Line`).addEventListener('change', (e) => put({ line: e.target.value, w: ODN.drawOf(pmeta(S.project))[k].w })); $(`psAr${x}W`).addEventListener('change', (e) => put({ w: +e.target.value, line: ODN.drawOf(pmeta(S.project))[k].line })); }); // ((beta 7.75) the line's style, its width) // (D16)
   $('psArNames').addEventListener('change', (e) => { odnPut({ draw: { ...((pmeta(S.project).odn || {}).draw || {}), names: e.target.checked } }); arDraw(); }); // ((beta 7.76) the names of the clusters and NAP boundaries)
@@ -21521,7 +21523,7 @@
     const add = (item, size, forWhat, id, n) => { const k = [item, size, forWhat].join('|'), g = groups.get(k) || { item, size, forWhat, qty: 0, ids: [] }; g.qty += n || 1; if (id) g.ids.push(id); groups.set(k, g); }; // (v2.42.18: n each)
     /* (beta 7.72, ODN session 5) an ODN project's rows: each LCP 1x4, each NAP by its size, and its lines (a line for each port of a NAP's splitter: 16 or 8) */
     const sps = (k, n) => { const [p, slot] = k || []; return ODN.splitsOf(pmeta((p && p.project) || S.project), p ? `${p.id}:${slot}` : '', n); }; // ((beta 7.76.1) the splitters it is on: two 1:8s or one 1:16)
-    const odn = isOdn(), v1 = odn && odnSet().ver === 1, napRow = (t, st, id, k) => { if (!odn) { add('NAP', t || 'NAP', st, id); return; } if (/LCP/.test(t)) { add('LCP', t.replace(/^LCP /, ''), st, id); return; } const n = ODN.ports(t || ODN.napType(pmeta())); add('NAP', /changed|Double/.test(t) ? t : v1 ? `${n} ports (${n > 8 ? (sps(k, n) > 1 ? 'two 1:8' : 'one 1:16') : 'one 1:8'})` : sps(k, n) > 1 ? '2 × 1:8' : `1:${n}`, st, id); add('Lines', `NAP ${odnNapSay(n)}, ${n} each`, st, '', n); };
+    const odn = isOdn(), napRow = (t, st, id, k) => { if (!odn) { add('NAP', t || 'NAP', st, id); return; } if (/LCP/.test(t)) { const z = t.replace(/^LCP /, ''); add('LCP', z, st, id); if (/^1x\d+$/.test(z)) add('Splitter', z.replace('x', ':'), 'LCP', id); return; } const n = ODN.ports(t || ODN.napType(pmeta())); /* (beta 7.77, the owner: a NAP box has 16 ports, with 1 × 1:16, 2 × 1:8, or 1 × 1:8 and 8 ports for a future upgrade; "how many 1:4 and how many 1:8 or 1:16") each NAP box by its splitters, and each splitter */ const ns = sps(k, n); add('NAP', /Double/.test(t) ? t : `16 ports (${ns} × 1:${n / ns}${n > 8 ? '' : ', 8 active'})`, st, id); add('Splitter', `1:${n / ns}`, 'NAP', id, ns); add('Lines', `NAP ${odnNapSay(n)}, ${n} each`, st, '', n); };
     pts.forEach((p) => {
       const el = elemOf(p), b = p.boq || {}, id = p.poleId && !DREF_RE.test(p.poleId) ? p.poleId : p.rtaName || '', stn = boqStNorm(p.status); // ((beta 7.24, RTA strategy) a proposed pole of plan (b): PP_ and its pole's ID)
       if (el === 'Pole') {
@@ -21550,7 +21552,7 @@
       } else if (JN[el]) { // beta 6.9: one pull-off or cross-over assembly each, and its extended messenger with no cable on it (whole metres, as the plan writes lengths)
         add(`${JN[el].Name} assembly`, `${JN[el].n} poles`, stn || 'New', id); const mm = jnMsgM(p, L0); if (mm.m) add('Extended messenger', 'metres (no cable on it)', JN[el].Name, id, mm.m);
       } else if (el === 'ODF') { if (b.odf || b.conn) add('ODF', [b.odf, b.conn].filter(Boolean).join(' '), stn, id); else missing.ODF++; }
-      else if (odn && el === 'NAP') { if (!/dummy/i.test(b.napType || '')) napRow(b.napType || '', stn || 'New', id, [p, 1]); }
+      else if (odn && el === 'NAP') { if (!/dummy/i.test(b.napType || '')) napRow(b.napType || '', stn || 'New', id, [p, 0]); }
       else if (el === 'Closure' || boxClo(p)) { if (b.clo) add('Closure', b.clo, el === 'Closure' ? stn : boqStNorm(b.cloSt) || stn, el === 'Closure' ? id : p.closureId || id); else missing.closure++; } // v2.42.17: a box's closure is new or existing of its own
       const fL = (fb(p) || {}).mloopL; // v2.42.20: a loop for each fiber there
       if (ENTRANCE_ELS.includes(el) && cefEnt(p)) { /* (beta 7.63, G3-2) the CEF plan's riser loop, below */ }
@@ -25378,18 +25380,22 @@
   function odnChips(box, L, now, pick) {
     box.textContent = ''; L.forEach(([v, t, off]) => { const b = document.createElement('button'); b.type = 'button'; b.className = box.classList.contains('seg') ? 'chip small' : 'chip'; b.dataset.v = String(v); b.textContent = t; b.disabled = !!off; if (off) b.title = off; b.setAttribute('aria-pressed', String(String(v) === String(now))); b.addEventListener('click', () => pick(v)); box.appendChild(b); });
   }
-  const ODN_VER = [[2, 'Version 2'], [1, 'Version 1']], ODN_NAP = [[16, '1:16'], [8, '1:8']], odnNaps = (v) => (v === 1 ? [[16, '16 ports'], [8, '8 ports']] : ODN_NAP), odnNapSay = (n) => (odnSet().ver === 1 ? `${n} ports` : `1:${n}`); // ((beta 7.73) Version 1's NAP: two 1:8s, or one)
+  const ODN_VER = [[2, 'Version 2'], [1, 'Version 1']], odnNapSay = (n) => (odnSet().ver === 1 ? `${n} ports` : `1:${n}`), // ((beta 7.73) Version 1's NAP: two 1:8s, or one)
+    /* (beta 7.77, the owner: "NAP box only holds 16 ports, meaning it is either 1 1:16 or 2 1:8"; an 1x8 "8 ports active with addtl 8 for future upgrades") what a new NAP box starts with, its version's own first */
+    ODN_SPL = { '16x1': '1 × 1:16', '16x2': '2 × 1:8', 8: '1 × 1:8' }, odnNaps = (v) => (+v === 1 ? ['16x2', '16x1', '8'] : ['16x1', '16x2', '8']).map((k) => [k, ODN_SPL[k]]), odnNapK = (s) => (s.nap === 8 ? '8' : `16x${s.sp || (+s.ver === 1 ? 2 : 1)}`), odnNapO = (k) => (k === '8' ? { nap: 8 } : { nap: 16, sp: +k.slice(3) });
+  /** What a new NAP box starts with, changed on the open project: the boxes there now stay on the splitters they have. */
+  const odnNapPut = (k) => { const o = odnNapO(k); odnPut(ODN.napPut(odnIn(S.project), pmeta(S.project), o.nap, o.sp)); };
   function npNetRender() {
     const on = ['', 'survey'].includes($('npCat').value || ''), from = on && $('npPurpose').value === 'As-built' ? $('npFromPlan').value : '', net = from ? netOf(from) : npNet, set = from ? odnSet(from) : npOdn;
     /* ((beta 7.74) the form's first row: it stays for a PAT, Defects or FAT, with nothing to choose, so the rows under it do not move) */ $('npNetNone').hidden = on;
     odnChips($('npNetChips'), ODN.NETS.map(([v, t]) => [v, t, !on ? 'PAT, Defects and FAT have no network type' : from && v !== net ? 'The As-Plan\u2019s network type' : '']), on ? net : '', (v) => { npNet = v; npNetRender(); });
     $('npOdnRows').hidden = !on || net !== 'odn';
     odnChips($('npOdnVer'), ODN_VER.map(([v, t, off]) => [v, t, off || (from && v !== set.ver ? 'As the As-Plan' : '')]), set.ver, (v) => { npOdn = { ...npOdn, ver: v }; npNetRender(); });
-    odnChips($('npOdnNap'), odnNaps(set.ver).map(([v, t]) => [v, t, from && v !== set.nap ? 'As the As-Plan' : '']), set.nap, (v) => { npOdn = { ...npOdn, nap: v }; npNetRender(); });
+    odnChips($('npOdnNap'), odnNaps(set.ver).map(([v, t]) => [v, t, from && v !== odnNapK(set) ? 'As the As-Plan' : '']), odnNapK(set), (v) => { npOdn = { ver: npOdn.ver, ...odnNapO(v) }; npNetRender(); });
   }
   $('npFromPlan').addEventListener('change', () => npNetRender());
   /** What a new project keeps of it. */
-  const npNetMeta = () => ({ net: npNet, ...(npNet === 'odn' ? { odn: { ver: npOdn.ver, nap: npOdn.nap } } : {}) });
+  const npNetMeta = () => ({ net: npNet, ...(npNet === 'odn' ? { odn: { ver: npOdn.ver, nap: npOdn.nap, ...(npOdn.nap === 16 && npOdn.sp && npOdn.sp !== (npOdn.ver === 1 ? 2 : 1) ? { sp: npOdn.sp } : {}) } } : {}) });
   /** Written on the open project (or name): its network type, or some of its ODN settings; what shows it drawn again. */
   function netPut(net, name) { const n = name || S.project; if (!n || !ODN.NET_LABEL[net] || netOf(n) === net) return; S.meta = S.meta || {}; S.meta[n] = { ...pmeta(n), net, ...(net === 'odn' && !pmeta(n).odn ? { odn: { ver: 2, nap: 16 } } : {}) }; LOG.info('project.net', { net }); netAfter(); }
   function odnPut(o, name) { const n = name || S.project; if (!n) return; S.meta = S.meta || {}; S.meta[n] = { ...pmeta(n), odn: { ...(pmeta(n).odn || {}), ...o } }; LOG.info('project.odn', { k: Object.keys(o).join(',') }); netAfter(); if (o.ver && n === S.project) renderCableSel(); /* (Route's cables: the 6C drop cable on Version 1 only) */ }
@@ -25443,7 +25449,7 @@
     return { records: recs, runs };
   }
   function odnTree(name) {
-    name = name || S.project; if (!isOdn(name)) return null; odnBuilt(name); const o = pmeta(name).odn || {}, k = `${splKey(name)}|${JSON.stringify([o.ver || 2, o.lcp || {}, o.rules || {}, o.lock || {}, o.rules1 || {}, ((pmeta(name).splice2 || {}).A || {}).outs || {}, o.split || 0])}|${fibers(name).map((f) => `${fidOf(f)}${f.cab || ''}${f.cores || ''}${f.cableId || ''}:${(f.path || []).length}`).join(',')}`;
+    name = name || S.project; if (!isOdn(name)) return null; odnBuilt(name); const o = pmeta(name).odn || {}, k = `${splKey(name)}|${JSON.stringify([o.ver || 2, o.lcp || {}, o.rules || {}, o.lock || {}, o.rules1 || {}, ((pmeta(name).splice2 || {}).A || {}).outs || {}, o.split || 0, o.sp || 0])}|${fibers(name).map((f) => `${fidOf(f)}${f.cab || ''}${f.cores || ''}${f.cableId || ''}:${(f.path || []).length}`).join(',')}`;
     if (odnMemo.k === k) return odnMemo.v; const I = odnIn(name), v = ODN.tree(I, pmeta(name)); odnMemo = { k, v, runs: I.runs }; return v;
   }
   /** As cabNames: { fid: each RUN's name, cef: each CEF plan's cables }: a CEF plan's UG cable is the feeder it goes on as. */
@@ -25865,7 +25871,7 @@
   /** Project details: Network type, and ODN's version and NAP size. */
   function curNetRender() {
     const on = !!S.project && !isAcc(); $('netRow').hidden = !on; $('curNet').value = netOf(); $('curOdnRows').hidden = !on || !isOdn(); if (!on || !isOdn()) return; const s = odnSet();
-    odnChips($('curOdnVer'), ODN_VER, s.ver, (v) => guard(() => netAsk({ ver: v }), 'Not changed')); odnChips($('curOdnNap'), odnNaps(s.ver), s.nap, (v) => odnPut({ nap: v }));
+    odnChips($('curOdnVer'), ODN_VER, s.ver, (v) => guard(() => netAsk({ ver: v }), 'Not changed')); odnChips($('curOdnNap'), odnNaps(s.ver), odnNapK(s), odnNapPut);
   }
   $('curNet').addEventListener('change', () => guard(() => netAsk({ net: $('curNet').value }), 'Not changed'));
   /** What each version looks like: the made-up pictures. */
@@ -32539,6 +32545,10 @@
       k: 'odf' | 'clo'; o: { size: 144 | '24C', name, ex }, or null (a closure the page had added and took back). { ok, msg }. */
   async function odnSetPart(k, id, o) {
     const no = splWriteNo(); if (no) return { ok: false, msg: no }; const c = splNow, odf = k === 'odf';
+    if (k === 'nap') { // (beta 7.77) a NAP box's splitters: 16 ports active, or 8 (one 1:8, the other 8 ports for a future upgrade): its type, on its own record
+      const m = /^(.+):([012])$/.exec(id), p = m && points.find((x) => String(x.id) === m[1] && x.project === c.name), f = m && m[2] === '2' ? 'nap2Type' : 'napType', n = o && +o.ports === 8 ? 8 : 16; if (!p) return { ok: false, msg: 'This NAP is not in the project any more' };
+      const lk = tmHooks.locked ? tmHooks.locked(p.id, 'edit') : ''; if (lk) return { ok: false, msg: String(lk) }; if (ODN.ports((p.boq || {})[f] || (f === 'nap2Type' ? 'NAP 1x16' : 'NAP 1x8')) === n) return { ok: true, msg: '' };
+      const err = await splWriteRec(p, { ...p, boq: { ...(p.boq || {}), [f]: `NAP 1x${n}` }, updated: new Date().toISOString(), updatedBy: byLine() }, 'part'); if (err) return { ok: false, msg: err }; LOG.info('odn.part', { k, n }); return { ok: true, msg: '' }; }
     if (/^cefodf-/.test(id)) { const r = o ? await splCefSetOdf(id, { size: Math.round(+o.size) || 0, fdu: o.name }) : null; return r || { ok: true, msg: '' }; } if (/^cefclo-/.test(id)) return o ? spliceSetEnc(id, { name: o.name }) : { ok: true, msg: '' };
     const p = points.find((x) => String(x.id) === id && x.project === c.name), el = p ? elemOf(p) : ''; if (!p || (odf ? el !== 'ODF' : el !== 'Pole' && !UG_BOXES.has(el))) return { ok: false, msg: `That ${odf ? 'ODF' : 'closure’s'} record is not in the project any more` };
     const lk = tmHooks.locked ? tmHooks.locked(p.id, 'edit') : ''; if (lk) return { ok: false, msg: String(lk) }; const b = { ...(p.boq || {}) }, rec = { ...p, boq: b }, nm = String((o && o.name) || '').trim().toUpperCase().slice(0, 40), ex = !!(o && o.ex);

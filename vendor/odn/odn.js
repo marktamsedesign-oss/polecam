@@ -28,13 +28,19 @@
   var rulesOf = function (v) { return +v === 1 ? RULES1 : RULES; }, rulesKey = function (v) { return +v === 1 ? 'rules1' : 'rules'; };
   var ver = function (v) { return +v === 1 ? 1 : 2; }, size = function (v) { return +v === 8 ? 8 : 16; };
   /** (beta 7.76.1, the owner: "is there a way wherein user can change the splitter used from 2pcs of 1:8 into 1pc of 1:16? or vice versa?") How many splitters light a NAP of 16 ports, by its box's key:
-      two 1:8s in Version 1, one 1:16 in Version 2, unless the project has it the other way (m.odn.split: { key: 1 or 2 }). One of 8 ports: always one 1:8. */
-  function splitsOf(m, key, n) { var o = (m && m.odn) || {}, v = +((o.split || {})[key]) || 0; return n > 8 ? (v === 1 || v === 2 ? v : +o.ver === 1 ? 2 : 1) : 1; }
-  /** The whole m.odn.split with that NAP on n splitters (the version's own way: no entry). */
-  function splitPut(m, key, n) { var o = (m && m.odn) || {}, S = {}; Object.keys(o.split || {}).forEach(function (k) { if (k !== key) S[k] = o.split[k]; }); if (+n !== (+o.ver === 1 ? 2 : 1)) S[key] = +n === 2 ? 2 : 1; return S; }
+      two 1:8s in Version 1, one 1:16 in Version 2, unless the project has it the other way (m.odn.split: { key: 1 or 2 }).
+      (beta 7.77, the owner: "NAP box only holds 16 ports, meaning it is either 1 1:16 or 2 1:8", and an 1x8 has "8 ports active with addtl 8 for future upgrades") Every NAP box has 16 ports; NAP 1x8
+      is a box with one 1:8 in it: 8 ports active, the other 8 for a future upgrade (its lines: 8). m.odn.sp: what a new box starts with (1 or 2), when it is not the version's own. */
+  var spOf = function (m) { var o = (m && m.odn) || {}, v = +o.sp || 0; return v === 1 || v === 2 ? v : +o.ver === 1 ? 2 : 1; };
+  function splitsOf(m, key, n) { var o = (m && m.odn) || {}, v = +((o.split || {})[key]) || 0; return n > 8 ? (v === 1 || v === 2 ? v : spOf(m)) : 1; }
+  /** What starts a new box changed ({ nap: 16 or 8, sp: 1 or 2 }): the project's odn settings to write, every box there is now kept on the splitters it has. P: its records. */
+  function napPut(P, m, nap, sp) { var o = (m && m.odn) || {}, d = +o.ver === 1 ? 2 : 1, r = { nap: +nap === 8 ? 8 : 16 }; if (r.nap === 8 || +sp === spOf(m)) return r; var m2 = { odn: Object.assign({}, o, { sp: +sp }) }, S = {};
+    r.sp = +sp === d ? 0 : +sp; boxes(P, {}).forEach(function (x) { if (x.lcp || ports(x.t) <= 8) return; var n = splitsOf(m, x.key, 16); if (n !== spOf(m2)) S[x.key] = n; }); r.split = S; return r; }
+  /** The whole m.odn.split with that NAP on n splitters (what a new box starts with: no entry). */
+  function splitPut(m, key, n) { var o = (m && m.odn) || {}, S = {}; Object.keys(o.split || {}).forEach(function (k) { if (k !== key) S[k] = o.split[k]; }); if (+n !== spOf(m)) S[key] = +n === 2 ? 2 : 1; return S; }
   /** An ODN project's settings, every one with its default: Version 2, NAP 1:16, automatic closures off, the loops at boxes counted and not drawn. */
   function setOf(m) { var o = (m && m.odn) || {}, r = {}, R0 = rulesOf(o.ver), own = o[rulesKey(o.ver)] || {}; for (var k in R0) r[k] = own[k] != null ? own[k] : R0[k];
-    return { ver: ver(o.ver), nap: size(o.nap), aclo: o.aclo === true, loops: o.loops === true, type: o.type === true, block: String(o.block || '').trim(), rules: r }; }
+    return { ver: ver(o.ver), nap: size(o.nap), sp: spOf(m), aclo: o.aclo === true, loops: o.loops === true, type: o.type === true, block: String(o.block || '').trim(), rules: r }; }
   /** How the project's areas are drawn (meta.odn.draw): NAP boundaries and clusters, each shown or not, its colour and its line (thin, thick, dashed). */
   /* ((beta 7.75, the owner's photo 9) each with its line's style (solid, dashed, dashdot: a dash and two dots, boxes: a line with boxes on it), its width in mm as printed and its colour. Version 1 starts
      as the company draws them: the NAP boundary thick and orange with a dash and two dots, the cluster magenta with boxes. A project's own choice is kept; one from before: thin, thick or dashed) */
@@ -106,6 +112,7 @@
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var isLcp = function (t) { return /lcp/i.test(t || ''); }, isDummy = function (t) { return /dummy/i.test(t || ''); };
   /** The ports of a NAP: 1x8 is 8; a 1x16, one changed to 1:16 and a Double NAP (two 1x8) 16. */
+  /* (the ports active: the box itself has 16) */
   function ports(t) { return /1\s*[x:]\s*8\b/i.test(t || '') ? 8 : 16; }
   /** The boxes of the project: { key, rec, pole (the record it stands on), t, lcp, id, slot }. Existing ones and dummy NAPs are not the new network's. */
   function boxes(P, on) {
@@ -120,7 +127,7 @@
   /** (beta 7.77, the owner: "can you put on this BOQ and Grid BOQ the number of NAP Box, how many 1:4 and how many 1:8 or 1:16") The new boxes and the splitters in them, all and by record:
       { nap, s4, s8, s16, at: { record: the same } } (nap: NAP boxes; s4: the LCPs' 1:4; s8, s16: the splitters the NAPs are on). */
   function qty(P, m) {
-    var Q = { nap: 0, s4: 0, s8: 0, s16: 0, at: {} }; boxes(P, {}).forEach(function (x) { var a = Q.at[x.rec] = Q.at[x.rec] || { nap: 0, s4: 0, s8: 0, s16: 0 }, put = function (k, n) { Q[k] += n; a[k] += n; }; if (x.lcp) { put('s4', 1); return; }
+    var Q = { nap: 0, s4: 0, s8: 0, s16: 0, at: {} }; boxes(P, {}).forEach(function (x) { var a = Q.at[x.rec] = Q.at[x.rec] || { nap: 0, s4: 0, s8: 0, s16: 0 }, put = function (k, n) { Q[k] += n; a[k] += n; }; if (x.lcp) { put(/1\s*[x:]\s*16/i.test(x.t) ? 's16' : /1\s*[x:]\s*8/i.test(x.t) ? 's8' : 's4', /double/i.test(x.t) ? 2 : 1); return; }
       var p = ports(x.t), n = splitsOf(m, x.key, p); put('nap', 1); put(p / n > 8 ? 's16' : 's8', n); }); return Q;
   }
   /** (beta 7.76, data link 27) The name a person gave a box: its record's ID, unless the app wrote it there (own) or it is a pin's generic NAP-0001. built: an As-Built's record says what was planned, whoever wrote it. */
@@ -360,5 +367,5 @@
   }
   /** The lines the clusters hold: { lines, n: clusters with a count, none: without }. */
   function clusterLines(areas) { var r = { lines: 0, n: 0, none: 0 }; (areas || []).forEach(function (a) { if (a.k !== 'cluster') return; var n = lineCount(a.name); if (n == null) r.none++; else { r.lines += n; r.n++; } }); return r; }
-  return { qty: qty, odfOf: odfOf, nameOf: nameOf, lockOf: lockOf, builtOf: builtOf, lockFrom: lockFrom, boxes: boxes, AREA_DRAW: AREA_DRAW, AREA_DRAW1: AREA_DRAW1, AREA_LINES: AREA_LINES, AREA_WIDTHS: AREA_WIDTHS, boxLine: boxLine, areaLines: areaLines, areaLinesLL: areaLinesLL, drawOf: drawOf, areaNames: areaNames, splitsOf: splitsOf, splitPut: splitPut, CABLE_GAPS: CABLE_GAPS, gapOf: gapOf, lineCount: lineCount, shared: shared, areaM2: areaM2, crossed: crossed, within: within, areaBad: areaBad, napKeyName: napKeyName, areaKind: areaKind, areasFrom: areasFrom, clusterLines: clusterLines, clusterKey: clusterKey, leftBehind: leftBehind, NETS: NETS, NET_LABEL: NET_LABEL, RULES: RULES, RULES1: RULES1, rulesOf: rulesOf, rulesKey: rulesKey, netOf: netOf, setOf: setOf, napType: napType, sample: sample, SAY: SAY, tree: tree, names: names, keep: keep, ports: ports, isLcp: isLcp, isDummy: isDummy, dist: dist };
+  return { qty: qty, odfOf: odfOf, nameOf: nameOf, lockOf: lockOf, builtOf: builtOf, lockFrom: lockFrom, boxes: boxes, AREA_DRAW: AREA_DRAW, AREA_DRAW1: AREA_DRAW1, AREA_LINES: AREA_LINES, AREA_WIDTHS: AREA_WIDTHS, boxLine: boxLine, areaLines: areaLines, areaLinesLL: areaLinesLL, drawOf: drawOf, areaNames: areaNames, splitsOf: splitsOf, splitPut: splitPut, spOf: spOf, napPut: napPut, CABLE_GAPS: CABLE_GAPS, gapOf: gapOf, lineCount: lineCount, shared: shared, areaM2: areaM2, crossed: crossed, within: within, areaBad: areaBad, napKeyName: napKeyName, areaKind: areaKind, areasFrom: areasFrom, clusterLines: clusterLines, clusterKey: clusterKey, leftBehind: leftBehind, NETS: NETS, NET_LABEL: NET_LABEL, RULES: RULES, RULES1: RULES1, rulesOf: rulesOf, rulesKey: rulesKey, netOf: netOf, setOf: setOf, napType: napType, sample: sample, SAY: SAY, tree: tree, names: names, keep: keep, ports: ports, isLcp: isLcp, isDummy: isDummy, dist: dist };
 });

@@ -24,13 +24,13 @@ for (const [dn, dev] of [['computer', R.COMPUTER], ['phone', R.PHONE]]) test(`${
       await p.click('#npOdnNap [data-v="8"]'); return o;
     } });
     assert.deepEqual(seen.low, [], 'New project: every ODN choice 44 px to tap');
-    assert.deepEqual(seen.ver, ['Version 2*', 'Version 1']); assert.deepEqual(seen.nap, ['1:16*', '1:8']);
+    assert.deepEqual(seen.ver, ['Version 2*', 'Version 1']); assert.deepEqual(seen.nap, ['1 × 1:16*', '2 × 1:8', '1 × 1:8']);
     assert.equal(seen.info.open, true); assert.equal(seen.info.pics, 2, 'a picture of each version'); assert.match(seen.info.w, /L901_N01/); assert.match(seen.info.w, /MADE-UP/, 'the pictures are made up');
     assert.equal(seen.shut, true, 'Esc closes the pictures, not New project');
     assert.deepEqual((await R.metaOf(page, 'DEMO ODN 8')).odn, { ver: 2, nap: 8 });
-    await N.openDetails(page); assert.deepEqual(await low(page, '.odnrow'), [], 'Project details'); assert.deepEqual(await N.chips(page, 'curOdnNap'), ['1:16', '1:8*']); await page.click('#curOdnNap [data-v="16"]'); await page.waitForTimeout(300);
+    await N.openDetails(page); assert.deepEqual(await low(page, '.odnrow'), [], 'Project details'); assert.deepEqual(await N.chips(page, 'curOdnNap'), ['1 × 1:16', '2 × 1:8', '1 × 1:8*']); await page.click('#curOdnNap [data-v="16x1"]'); await page.waitForTimeout(300);
     assert.equal((await R.metaOf(page, 'DEMO ODN 8')).odn.nap, 16);
-    await N.openStyle(page); await page.evaluate(() => { document.getElementById('stOdn').open = true; }); assert.deepEqual(await N.chips(page, 'psOdnNap'), ['1:16*', '1:8'], 'Plan style: the same setting');
+    await N.openStyle(page); await page.evaluate(() => { document.getElementById('stOdn').open = true; }); assert.deepEqual(await N.chips(page, 'psOdnNap'), ['1 × 1:16*', '2 × 1:8', '1 × 1:8'], 'Plan style: the same setting');
     await page.click('#psOdnNap [data-v="8"]'); await page.waitForTimeout(300); assert.equal((await R.metaOf(page, 'DEMO ODN 8')).odn.nap, 8); assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });

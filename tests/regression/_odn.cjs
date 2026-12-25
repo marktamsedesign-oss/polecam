@@ -26,7 +26,7 @@ async function newProject(page, o) {
   if (!o.cat) await page.click(`#npPurposeChips .chip[data-p="${o.purpose || 'As-plan'}"]`); await page.waitForTimeout(200);
   if (o.from) { await page.selectOption('#npFromPlan', o.from); await page.waitForTimeout(200); }
   if (o.net) await page.click(`#npNetChips [data-v="${o.net}"]`);
-  if (o.nap) await page.click(`#npOdnNap [data-v="${o.nap}"]`);
+  if (o.nap) await page.click(`#npOdnNap [data-v="${+o.nap === 16 ? '16x1' : o.nap}"]`); // (beta 7.77: 16x1, 16x2 or 8: a NAP box has 16 ports, with 1 × 1:16, 2 × 1:8 or 1 × 1:8)
   const seen = o.see ? await o.see(page) : null;
   await page.click('#npCreate');
   for (let i = 0; i < 100; i++) { await page.waitForTimeout(150); if (await page.evaluate((n) => window.__polecam.S.projects.includes(n) && document.getElementById('busy').hidden && document.getElementById('newProj').hidden, o.name)) break; }

@@ -3101,7 +3101,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <div class="plgrp" id="plGrpNet" hidden><b id="plGrpNetT"></b><small id="plGrpNetS"></small></div>
       <details class="stgrp stsec plcard" id="stOdn" data-net="odn" data-find="ODN network" data-tut="odn" hidden><summary><span class="plci" aria-hidden="true"><svg><use href="#i-tag"/></svg></span><span class="t"><b>ODN network</b><small class="secsum"></small></span></summary><div class="secbody">
         <div class="strow" id="psOdnVerRow" data-find="ODN version"><span class="lbl">ODN version <button type="button" class="qhelp odninfo" data-odninfo aria-label="What the ODN versions look like" title="What the ODN versions look like">i</button></span><div class="seg" id="psOdnVer" role="group" aria-label="ODN version"></div></div>
-        <div class="strow" id="psOdnNapRow" data-find="NAP size"><span class="lbl">NAP size (new boxes)</span><div class="seg" id="psOdnNap" role="group" aria-label="NAP size of new boxes"></div></div>
+        <div class="strow" id="psOdnNapRow" data-find="NAP size"><span class="lbl">NAP box, 16 ports (new boxes)</span><div class="seg" id="psOdnNap" role="group" aria-label="Splitters of a new NAP box"></div><small class="sthint">1 × 1:8: 8 ports active, the other 8 for a future upgrade. One box: its Splitter, in the splicing details.</small></div>
         <label class="psrow" for="psOdnLoop" id="psOdnLoopRow" data-find="20 m loops at boxes on ODN"><span class="t"><b>20 m loops at boxes on ODN: write them on the plan</b><small id="psOdnLoopSum"></small></span><span class="swi"><input type="checkbox" id="psOdnLoop"><i aria-hidden="true"></i></span></label>
         <label class="psrow" for="psOdnClo" id="psOdnCloRow" data-find="Automatic closures on ODN"><span class="t"><b>Automatic closures on ODN</b><small id="psOdnCloSum"></small><small class="nopv">Not shown in the preview</small></span><span class="swi"><input type="checkbox" id="psOdnClo"><i aria-hidden="true"></i></span></label>
         <div class="psrow" id="psOdnBlkRow" data-find="NAP block on ODN"><span class="t"><b>NAP block</b><small id="psOdnBlkSum"></small></span><button class="btn small" id="psOdnBlk" type="button">Change</button></div>
@@ -3756,7 +3756,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
           <label class="frow" id="netRow" hidden><span class="lbl">NETWORK TYPE</span><select id="curNet"><option value="core">CORE</option><option value="access">ACCESS</option><option value="odn">ODN</option></select></label>
           <div class="odnrows" id="curOdnRows" hidden>
             <div class="odnrow"><span class="lbl">ODN VERSION</span><div class="chips" id="curOdnVer" role="group" aria-label="ODN version"></div><button type="button" class="qhelp odninfo" data-odninfo aria-label="What the ODN versions look like" title="What the ODN versions look like">i</button></div>
-            <div class="odnrow"><span class="lbl">NAP SIZE</span><div class="chips" id="curOdnNap" role="group" aria-label="NAP size"></div></div>
+            <div class="odnrow"><span class="lbl">NAP BOX, 16 PORTS (NEW BOXES)</span><div class="chips" id="curOdnNap" role="group" aria-label="Splitters of a new NAP box"></div><p class="hint">1 × 1:8: 8 ports active, the other 8 for a future upgrade.</p></div>
           </div>
           <label class="frow" id="curStartRow" hidden><span class="lbl">START DATE</span><input type="date" id="curStart"></label>
           <label class="frow" id="curRegionRow" hidden><span class="lbl">REGION (BOQ)</span><select id="curRegion" aria-label="Region of the project, for the BOQ"></select></label>
@@ -3965,7 +3965,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <p class="hint" id="npNetNone" hidden>PAT, Defects and FAT have no network type.</p>
         <div class="odnrows" id="npOdnRows" hidden>
           <div class="odnrow"><span class="q" id="npOdnVerT">ODN version</span><div class="chips" id="npOdnVer" role="group" aria-labelledby="npOdnVerT"></div><button type="button" class="qhelp odninfo" data-odninfo aria-label="What the ODN versions look like" title="What the ODN versions look like">i</button></div>
-          <div class="odnrow"><span class="q" id="npOdnNapT">NAP size</span><div class="chips" id="npOdnNap" role="group" aria-labelledby="npOdnNapT"></div></div>
+          <div class="odnrow"><span class="q" id="npOdnNapT">NAP box, 16 ports</span><div class="chips" id="npOdnNap" role="group" aria-labelledby="npOdnNapT"></div><p class="hint">1 × 1:8: 8 ports active, the other 8 for a future upgrade.</p></div>
         </div>
       </div>
       <div class="field" id="npTerrBox" role="group" aria-labelledby="npTerrT"><span class="q" id="npTerrT">Territory <span class="req" aria-hidden="true">*</span></span>
