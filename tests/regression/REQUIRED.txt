@@ -317,3 +317,5 @@ link-odn-own-kmz-keeps-cables.spec.cjs
 link-odn-project-details-and-its-olt.spec.cjs
 link-odn-power-meter-test-with-photos.spec.cjs
 qr-picture-picked-before-the-camera-answers.spec.cjs
+# Beta 7.79 / 2.45.81
+link-odn-port-photo-in-a-kept-copy.spec.cjs

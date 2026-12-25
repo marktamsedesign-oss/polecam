@@ -1300,10 +1300,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.80';
+  const APP_VER = '2.45.81';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.78'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '7.79'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = window.GESAA_CHANNEL === 'beta' || STORE === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''); // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -22138,7 +22138,7 @@
       file's photos are still read under their old names. Returns { meta, z } (the ones given when nothing is the same). */
   async function idsApart(z, meta, pre, allPh) {
     const have = new Set(points.map((p) => String(p.id))), map = new Map(); let k = 0;
-    const fresh = (old) => { const m = /^(cefp|splp|drwn)/.exec(old); return `${m ? m[1] : ''}${uid()}${(k++).toString(36)}`; }; // (a CEF plan's, a splicing's, a Drawing note's photo: still told by its start)
+    const fresh = (old) => { const m = /^(cefp|splp|drwn|opmp)/.exec(old); return `${m ? m[1] : ''}${uid()}${(k++).toString(36)}`; }; // (a CEF plan's, a splicing's, a Drawing note's, a power meter test's photo: still told by its start)
     for (const p of meta.points) { const id = String(p.id); if (have.has(id) && !map.has(id)) map.set(id, fresh(id)); }
     const nRec = map.size;
     if (allPh) {
@@ -32930,7 +32930,7 @@
     cloNeed: () => (splNow && splNow.name === S.project ? cloForPage() : null), cloAdd: (id, v) => cloFromPage(v && typeof v === 'object' ? v : {}), // ((beta 7.59) Automatic closures: the button, Add them, its Undo and Redo
     deliver: (n, d, k) => spliceDeliver(n, d, k), close: () => { if (stack[stack.length - 1] === 'spliceSheet') { if (splNow) splNow.done = true; closeSheet(); } }, exporter: () => exporterInfo(),
     nav: (cb) => planNav(splNow, cb), goTab: (t, at) => guard(() => planGo(String(t || ''), at), 'Not opened'), toCef: (id, at) => guard(() => spliceToCef(String(id || ''), at), 'CEF plan not opened'), // (beta 7.69, navigation 3)
-    showOnMap: (id, place) => spliceShowOnMap(String(id || ''), place), showOnDrawing: (id, place) => spliceShowOnDrawing(String(id || ''), place), openRec: (id, place) => spliceOpenRec(String(id || ''), place), addPhoto: (f) => splAddPhoto(f), opmPhoto: (f) => splAddPhoto(f, true), opmSrc: (id, big) => splPhotoSrc(String(id || ''), !!big), /* ((beta 7.78) a photo of the meter at a NAP's port */ photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
+    showOnMap: (id, place) => spliceShowOnMap(String(id || ''), place), showOnDrawing: (id, place) => spliceShowOnDrawing(String(id || ''), place), openRec: (id, place) => spliceOpenRec(String(id || ''), place), addPhoto: (f) => splAddPhoto(f), opmPhoto: (f) => splAddPhoto(f, true), opmSrc: (id, big) => opmSrc(String(id || ''), !!big), /* ((beta 7.78) a photo of the meter at a NAP's port */ photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
   /* (stage 28, item 68) Photos on an element of the splicing (a closure, an ODF, a dummy NAP, a bypass, a cable): kept in the photo store
      as the Drawing's photo notes are (splp…); meta.splice2.A.photos holds only references: { 'pt:<id>' | 'cab:<fid>': [{ id, at, w, h }] }.
      They travel with the project's backup and its shares (with only the changes: when the splicing was saved since), and come back from them. */
@@ -32948,10 +32948,13 @@
     } finally { busy(false); }
   }
   /** A photo of the splicing as the page shows it (big: the photo as kept, else its small copy): a data URL ('' when it is not there). */
-  async function splPhotoSrc(id, big) {
-    if (!/^(?:splp|opmp)[A-Za-z0-9]{4,40}$/.test(id)) return ''; const ph = await dbGet('photos', id).catch(() => null), b = ph && (big ? ph.clean || ph.thumb : ph.thumb || ph.clean);
+  async function splPhotoSrc(id, big, ok) {
+    if (!ok && !/^splp[A-Za-z0-9]{4,40}$/.test(id)) return ''; const ph = await dbGet('photos', id).catch(() => null), b = ph && (big ? ph.clean || ph.thumb : ph.thumb || ph.clean);
     if (!(b instanceof Blob)) return ''; return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => res(''); fr.readAsDataURL(b); });
   }
+  /** (beta 7.79, the owner's gap 30) A photo of a power meter test of the project open, by whatever id it has there (a copy kept on beta 7.78 lost the start of its ids), and no other: those it had when the page
+      opened, those taken since, those on its records now. */
+  async function opmSrc(id, big) { const c = splNow; return c && id && (c.opmPh.includes(id) || points.some((p) => p.project === c.name && opmPids(p).includes(id))) ? splPhotoSrc(id, big, true) : ''; }
   /** Photos of the photo store that no project's splicing uses any more (except: a project being deleted). */
   async function splSweep(pids, except) {
     const used = new Set(); allProjects().forEach((n) => { if (n !== except) splPids(n).forEach((x) => used.add(x)); });
