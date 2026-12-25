@@ -33627,7 +33627,7 @@
         map, L, desk: deskOn, toast, ask, typingIn, persist, saveBlob,
         idle: () => !stack.length && $('askBox').hidden && !boxOpen() && $('busy').hidden,
         pane: ppState, openPane: (k) => { if (k) { paneSet(k, true); return; } const st = ppState(); if (!st.open) { st.open = true; persist(); deskLayout(); ppRows(); } }, layLow: () => document.body.classList.contains('pane-laylow'),
-        viewChanged: () => { workApply(); if (deskOn() && ppState().open) ppRows(); }, showWork: workBack, // (beta 7.53) the tick of the project you work on counts in the Globe view only
+        viewChanged: () => { workApply(); paneApply(); /* ((beta 7.77) the Capture view has the Projects pane alone: its side button too) */ if (deskOn() && ppState().open) ppRows(); }, showWork: workBack, // (beta 7.53) the tick of the project you work on counts in the Globe view only
         project: () => S.project || '',
         sites: () => {
           const out = [];
