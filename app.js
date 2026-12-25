@@ -1298,10 +1298,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.78';
+  const APP_VER = '2.45.79';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.76.1'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '7.77'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = window.GESAA_CHANNEL === 'beta' || STORE === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''); // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -33627,7 +33627,7 @@
         map, L, desk: deskOn, toast, ask, typingIn, persist, saveBlob,
         idle: () => !stack.length && $('askBox').hidden && !boxOpen() && $('busy').hidden,
         pane: ppState, openPane: (k) => { if (k) { paneSet(k, true); return; } const st = ppState(); if (!st.open) { st.open = true; persist(); deskLayout(); ppRows(); } }, layLow: () => document.body.classList.contains('pane-laylow'),
-        viewChanged: () => { workApply(); if (deskOn() && ppState().open) ppRows(); }, showWork: workBack, // (beta 7.53) the tick of the project you work on counts in the Globe view only
+        viewChanged: () => { workApply(); paneApply(); /* ((beta 7.77) the Capture view has the Projects pane alone: its side button too) */ if (deskOn() && ppState().open) ppRows(); }, showWork: workBack, // (beta 7.53) the tick of the project you work on counts in the Globe view only
         project: () => S.project || '',
         sites: () => {
           const out = [];
