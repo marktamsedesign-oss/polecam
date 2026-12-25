@@ -7,7 +7,7 @@
 'use strict';
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const P = require('./_plan.cjs'), R = require('./_app.cjs'), N = require('./_odn.cjs'), V2 = require('./_odnnet.cjs'), V1 = require('./_odnv1.cjs');
+const P = require('./_plan.cjs'), R = require('./_app.cjs'), N = require('./_odn.cjs'), V2 = require('./_odnnet.cjs'), V1 = require('./_odnv1.cjs'), LK = require('./_link.cjs');
 let env; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
 const LBL = { PMI_NAP_BOX: 'PROPOSED NAP BOX', PMI_SPL_4: 'PROPOSED 1:4 SPLITTER', PMI_SPL_8: 'PROPOSED 1:8 SPLITTER', PMI_SPL_16: 'PROPOSED 1:16 SPLITTER', PMI_SPLICES: 'FIBER SPLICING' };
 const JOINED = { V1: 6, V2: 3 }; // (_odnv1.cjs: CL-01 four, CL-02 one, BRANCH 2 at A5 one; _odnnet.cjs: the feeder's three fibers to the sub-feeders)
@@ -47,6 +47,7 @@ test('an existing NAP is not counted; ACCESS has none of these rows', async () =
   const name = 'DEMO ODN QTY EX', L = V2.toApp(name, { box: (id) => (id === 'a7' ? { boq: { napSt: 'Existing' } } : null) }), A = V2.toApp('DEMO ACC QTY', { meta: { net: 'access', odn: undefined } });
   const { page, errors, ctx } = await env.open({ dev: R.COMPUTER, user: R.JUAN, seed: N.SEED, project: name, projects: { [name]: { recs: L.recs, meta: L.meta }, 'DEMO ACC QTY': { recs: A.recs, meta: A.meta } } });
   try {
+    await N.synced(page); const T = (await LK.boqFile(page)).rows.map((r) => r[0]).filter((x, i, A) => A.indexOf(x) === i), at = ['LCP', 'NAP', 'Splitter', 'Lines'].map((x) => T.indexOf(x)); assert.ok(at[0] > 0 && at.every((x, i) => !i || x === at[i - 1] + 1), `the BOQ file: LCP, NAP, their splitters, the lines, after the poles’ items: ${T}`); await R.closeAll(page);
     const J = await jobOf(page); assert.equal(+J.values.PMI_NAP_BOX, 8); assert.equal(+J.values.PMI_SPL_16, 8);
     await R.closeAll(page); await R.openProject(page, 'DEMO ACC QTY'); await N.drawing(page); await page.waitForTimeout(900); const K = JSON.parse(await page.evaluate(async () => JSON.stringify(await window.__polecam.planJobNow()))); assert.equal(K.pmiOdnRows, undefined); assert.ok(!Object.keys(K.values).some((k) => /PMI_(NAP_BOX|SPL)/.test(k))); assert.deepEqual(errors, []);
   } finally { await ctx.close(); }

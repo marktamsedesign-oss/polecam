@@ -355,7 +355,7 @@
   }
   function markFib(go) {
     var b = $('fibAt'), w = ST.at ? what(ST.at) : null, L = w && ST.view === 'fib' ? fibOf(ST.at) : []; $('fib').querySelectorAll('.at').forEach(function (e) { e.classList.remove('at'); }); L.forEach(function (e) { e.classList.add('at'); });
-    b.hidden = !w; b.innerHTML = w ? '<b>' + esc(w.name) + '</b> <span aria-hidden="true">✕</span>' : ''; if (w) b.setAttribute('aria-label', w.name + ': let go of it'); if (go && L[0]) L[0].scrollIntoView({ block: 'center' }); return L.length;
+    if (!w) { if (b) b.remove(); } else { if (!b) { b = document.createElement('button'); b.type = 'button'; b.id = 'fibAt'; b.className = 'ofat'; b.title = 'Picked: marked here, and ringed on the Single line and the Detailed. Tap to let go of it'; $('fibFind').before(b); } /* (on the page only while something is picked) */ b.innerHTML = '<b>' + esc(w.name) + '</b> <span aria-hidden="true">✕</span>'; b.setAttribute('aria-label', w.name + ': let go of it'); } if (go && L[0]) L[0].scrollIntoView({ block: 'center' }); return L.length;
   }
   function unpick() { ST.at = ''; ST.atQ = null; if (HOST.light) HOST.light(null); pick(''); markFib(); }
   function showAt() {

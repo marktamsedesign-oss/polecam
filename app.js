@@ -3854,7 +3854,7 @@
   /** Whether this phone can make the plan now (a plan template on it, or the admin's testing one). */
   const planTplHere = () => !!S.dxfSeed || !!tplTestFor('geo') || !!projTpl(S.project);
   function drwNoPlanUi() {
-    const ln = $('drawNoPlan'); if (!ln) return; const why = drw && !drw.plWant && !drw.phBusy ? drw.noPlan : null, n = why ? drwEditsN(drw.project) : 0;
+    const ln = $('drawNoPlan'); if (!ln) return; lkSoon(); const why = drw && !drw.plWant && !drw.phBusy ? drw.noPlan : null, n = why ? drwEditsN(drw.project) : 0;
     if (!why || (why === 'simple' && !n)) { ln.hidden = true; return; } // (the Simple drawing by choice and nothing edited on the plan: nothing to say)
     const ed = n ? ` This project’s ${n} Drawing edit${n === 1 ? '' : 's'} (places, turns, colours) ${n === 1 ? 'is' : 'are'} kept` : '', get = why === 'tpl' && !seedBusy && (!!seedId() || viaSheet());
     const t = why === 'simple' ? `The Simple drawing is on (Export › Plan drawing).${ed}: ${n === 1 ? 'it shows' : 'they show'} on the plan made on the template.`
@@ -7872,13 +7872,13 @@
   }
   /** v2.26.1: the data names of a G-eSAA survey KMZ (core.js) read back from a reference; BOQ_KML maps them to the record's sizes. */
   const BOQ_KML = { pole_owner: 'owner', clamp_size: 'clamp', new_pole_size: 'height', pole_class: 'cls', odf_size: 'odf', odf_connector: 'conn', closure_size: 'clo', closure_status: 'cloSt', new_arm: 'arm', guying: 'guy', mloop: 'mloop', nap_type: 'napType', nap_size: 'napSz', nap_status: 'napSt', nap2_type: 'nap2Type', nap2_size: 'nap2Sz', nap2_status: 'nap2St', lcp: 'lcp', grounding: 'ground', riser: 'riser', clamp_type: 'clampType', pole_owner_name: 'ownerName', mloop_length_m: 'mloopM' }; // v2.42.18: + owner name, loop length; v2.29: + arm, guying, loop; v2.37: NAP type, LCP, grounding, riser; v2.39: clamp type
-  const KML_ODN = new Set(['box', 'id', 'nap', 'lcp', 'splitter', 'ports', 'fed_by', 'on_pole', 'lcp_id', 'lcp_pole', 'lcp_at']);
-  const KML_DATA = new Set(['pole_id', 'element', 'status', 'closure_id', 'nap_id', 'nap2_id', ...Object.keys(BOQ_KML)]);
+  const KML_ODN = new Set(['box', 'id', 'nap', 'lcp', 'splitter', 'ports', 'fed_by', 'on_pole', 'lcp_id', 'lcp_pole', 'lcp_at', 'splitters']);
+  const KML_DATA = new Set(['pole_id', 'element', 'status', 'closure_id', 'nap_id', 'nap2_id', 'nap_splitters', 'nap2_splitters', ...Object.keys(BOQ_KML)]);
   /** The elements of the As-Plan (this As-Built project's reference KMZ) as records: ID, element, status, position, sizes. */
   function planRecsOf(geo) {
     return ((geo && geo.points) || []).filter((p) => p.x && p.x.element).map((p) => {
       const boq = {}; Object.entries(BOQ_KML).forEach(([k, f]) => { if (p.x[k]) boq[f] = p.x[k]; });
-      return { poleId: p.x.pole_id || p.n || '', element: p.x.element, status: p.x.status || '', closureId: p.x.closure_id || '', napId: p.x.nap_id || '', nap2Id: p.x.nap2_id || '', nap: !!(p.x.nap_id || boq.napType), nap2: !!(p.x.nap2_id || boq.nap2Type), lat: p.c[0], lon: p.c[1], boq };
+      return { poleId: p.x.pole_id || p.n || '', element: p.x.element, status: p.x.status || '', closureId: p.x.closure_id || '', napId: p.x.nap_id || '', nap2Id: p.x.nap2_id || '', nap: !!(p.x.nap_id || boq.napType), nap2: !!(p.x.nap2_id || boq.nap2Type), ...(+p.x.nap_splitters ? { napSp: +p.x.nap_splitters } : {}), ...(+p.x.nap2_splitters ? { nap2Sp: +p.x.nap2_splitters } : {}), lat: p.c[0], lon: p.c[1], boq };
     });
   }
   /** The plan of an As-Built project: { name, recs } (recs empty when the reference is not a G-eSAA KMZ), or null. */
@@ -18828,13 +18828,15 @@
     if (!(await creditGate('kmz'))) return; // v2.42.6
     offerResult(await surveyKmzBlob(pts), fileBase() + '.kmz');
   }));
+  /** (beta 7.77, data link 20) What a pin's KMZ data says of an ODN's NAP of 16 ports that is on the other splitters than its version's (Version 1: two 1:8s, Version 2: one 1:16): { napSp, nap2Sp }; {} on CORE and ACCESS. */
+  const napSpOf = (p) => { if (!isOdn()) return {}; const m = pmeta(), d = odnSet().ver === 1 ? 2 : 1, b = p.boq || {}, of = (has, t, slot) => { if (!has || /LCP|dummy/i.test(t || '')) return 0; const s = ODN.splitsOf(m, `${p.id}:${slot}`, ODN.ports(t || ODN.napType(m))); return ODN.ports(t || ODN.napType(m)) > 8 && s !== d ? s : 0; }, a = elemOf(p) === 'NAP' ? of(true, b.napType, 0) : of(p.nap || p.napId, b.napType, 1), c = of(p.nap2 || p.nap2Id, b.nap2Type, 2); return { ...(a ? { napSp: a } : {}), ...(c ? { nap2Sp: c } : {}) }; };
   /** The survey KMZ for Google Earth (pins, route, balloon photos), as Export → KMZ makes it. */
   async function surveyKmzBlob(pts) {
     const E = S.exp, icons = E.kmzIconPx > 0, names = uniqueNames(pts), files = [], rows = [], fb = boqFilled(pts); // v2.40: with the clamp types
     for (let i = 0; i < pts.length; i++) {
       const p0 = pts[i], p = fb(p0) === p0.boq ? p0 : { ...p0, boq: fb(p0) }; busy(`Preparing photos ${i + 1} / ${pts.length}`, i / pts.length);
       const ph = await dbGet('photos', p.id);
-      const r = { ...p, element: elemOf(p), statusLabel: svStatusLabel(p.status), detailsText: detailsText(p.details), boqText: boqText(p) };
+      const r = { ...p, element: elemOf(p), statusLabel: svStatusLabel(p.status), detailsText: detailsText(p.details), boqText: boqText(p), ...napSpOf(p) };
       if (isJn(p)) { const A = jnAtt(p).filter((q) => pts.includes(q)); r.attIds = A.map((q) => q.poleId || '(no ID)').join('; '); r.attPts = A.map((q) => ({ lat: q.lat, lon: q.lon, poleId: q.poleId || '' })); } // beta 6.9: its poles and messengers
       if (ph && ph.clean && E.kmzBalloonPx > 0) { r.photoName = `photos/${names[p.id]}.jpg`; files.push({ name: 'files/' + r.photoName, data: await exportPhoto(p, ph.clean, null, null, { maxPx: E.kmzBalloonPx, stamp: E.kmzStamp, quality: 0.85 }) }); }
       if (r.photoName && phDoc('kmz') === 'all' && p.photos && p.photos.length > 1) { // beta 3.5: the other photos of the pin too
@@ -21527,7 +21529,7 @@
     const TK = fill && pts.length ? cefTakes(pts[0].project) : null, cefEnt = (p) => !!(TK && TK.ent && TK.ent.has(String(p.id))); // ((beta 7.61, E) what the sites' CEF plans take over; (beta 7.63, G3-2) their entrances: the CEF plan's riser loop in place of the route's
     const add = (item, size, forWhat, id, n) => { const k = [item, size, forWhat].join('|'), g = groups.get(k) || { item, size, forWhat, qty: 0, ids: [] }; g.qty += n || 1; if (id) g.ids.push(id); groups.set(k, g); }; // (v2.42.18: n each)
     /* (beta 7.72, ODN session 5) an ODN project's rows: each LCP 1x4, each NAP by its size, and its lines (a line for each port of a NAP's splitter: 16 or 8) */
-    const sps = (k, n) => { const [p, slot] = k || []; return ODN.splitsOf(pmeta((p && p.project) || S.project), p ? `${p.id}:${slot}` : '', n); }; // ((beta 7.76.1) the splitters it is on: two 1:8s or one 1:16)
+    const sps = (k, n) => { const [p, slot] = k || []; if (p && !p.id) return n > 8 ? (slot === 2 ? p.nap2Sp : p.napSp) || (odnSet().ver === 1 ? 2 : 1) : 1; /* ((beta 7.77, data link 20) planned, from the reference KMZ: as the As-Plan had it (napSpOf), not as this As-Built has it now) */ return ODN.splitsOf(pmeta((p && p.project) || S.project), p ? `${p.id}:${slot}` : '', n); }; // ((beta 7.76.1) the splitters it is on: two 1:8s or one 1:16)
     const odn = isOdn(), napRow = (t, st, id, k) => { if (!odn) { add('NAP', t || 'NAP', st, id); return; } if (/LCP/.test(t)) { const z = t.replace(/^LCP /, ''); add('LCP', z, st, id); if (/^1x\d+$/.test(z)) add('Splitter', z.replace('x', ':'), 'LCP', id); return; } const n = ODN.ports(t || ODN.napType(pmeta())); /* (beta 7.77, the owner: a NAP box has 16 ports, with 1 × 1:16, 2 × 1:8, or 1 × 1:8 and 8 ports for a future upgrade; "how many 1:4 and how many 1:8 or 1:16") each NAP box by its splitters, and each splitter */ const ns = sps(k, n); add('NAP', /Double/.test(t) ? t : `16 ports (${ns} × 1:${n / ns}${n > 8 ? '' : ', 8 active'})`, st, id); add('Splitter', `1:${n / ns}`, 'NAP', id, ns); add('Lines', `NAP ${odnNapSay(n)}, ${n} each`, st, '', n); };
     pts.forEach((p) => {
       const el = elemOf(p), b = p.boq || {}, id = p.poleId && !DREF_RE.test(p.poleId) ? p.poleId : p.rtaName || '', stn = boqStNorm(p.status); // ((beta 7.24, RTA strategy) a proposed pole of plan (b): PP_ and its pole's ID)
@@ -21640,7 +21642,7 @@
     // v2.40: an As-Plan KMZ made before v2.40 has no clamp types: they are not compared (the clamp sizes are)
     const noPlanTypes = compare && ![...P.groups.values()].some((x) => x.item === 'Pole clamp type');
     if (noPlanTypes) [...B.groups.keys()].forEach((k) => { if (B.groups.get(k).item === 'Pole clamp type') B.groups.delete(k); });
-    const order = ['New Globe pole', 'Concrete service entrance post', 'G.I. pipe on post', 'Pole clamp', 'Pole clamp type', 'Retractor', 'Span clamp', 'J-hook', 'Suspension clamp', 'New arm', 'Guying', 'Grounding', 'Pull-off assembly', 'Cross-over assembly', 'Extended messenger', 'Maintenance loop', 'ODF', 'Closure', 'Dummy NAP', 'LCP', 'NAP', 'Lines', 'Feeder cable', 'Sub-feeder cable', 'Other cable', 'Fiber splice', 'Fiber termination', 'Patch cord']; // (beta 7.72: LCP, Lines, the cables: ODN) (beta 6.9: + pull-off, cross-over, their messenger; stage 26: + the splicing)
+    const order = ['New Globe pole', 'Concrete service entrance post', 'G.I. pipe on post', 'Pole clamp', 'Pole clamp type', 'Retractor', 'Span clamp', 'J-hook', 'Suspension clamp', 'New arm', 'Guying', 'Grounding', 'Pull-off assembly', 'Cross-over assembly', 'Extended messenger', 'Maintenance loop', 'ODF', 'Closure', 'Dummy NAP', 'LCP', 'NAP', 'Splitter', 'Lines', 'Feeder cable', 'Sub-feeder cable', 'Other cable', 'Fiber splice', 'Fiber termination', 'Patch cord']; // (beta 7.72: LCP, Lines, the cables: ODN) (beta 6.9: + pull-off, cross-over, their messenger; stage 26: + the splicing)
     if (compare) ['Feeder cable', 'Sub-feeder cable', 'Other cable'].forEach((it) => [...B.groups.keys()].forEach((k) => { if (B.groups.get(k).item === it) B.groups.delete(k); })); // ((beta 7.72, ODN) an As-Plan KMZ has no cable lengths by feeder: not compared)
     const keys = [...new Set([...B.groups.keys(), ...(P ? P.groups.keys() : [])])];
     const g = (k) => B.groups.get(k) || P.groups.get(k);
@@ -21889,7 +21891,7 @@
   function odnKmzNet(rows) {
     if (!isOdn() || !odkLib()) return null; const v1 = odnSet().ver === 1, T = odnTree(), on = new Set(rows.map((r) => String(r.id))), cables = {}, F = S.exp.kmzRoute ? kmzFibers() : [];
     fibers().forEach((f) => { const q = F.find((x) => x.n === f.n && !x.ex); if (q) cables[String(fidOf(f))] = { n: q.n, name: fibIdLbl((cabLabelOf({ lanes: [f] }, 'a')[0] || {}).t || '', f) || q.cid || '', /* (as the plan writes it: PROPOSED 72C AE FEEDER 1) */ cid: String(f.cableId || '').trim(), /* ((beta 7.76, data link 22) and by itself, so that taking the file back finds it) */ len: q.len, color: q.color, pts: q.pts }; });
-    const net = odkLib().folders({ records: rows.map((r) => ({ id: String(r.id), lat: r.lat, lon: r.lon, poleId: r.poleId, ...(v1 && hasClo(r) ? { clo: String((elemOf(r) === 'Closure' ? r.poleId : r.closureId) || 'CLOSURE') } : {}) })) }, T, { cables, draw: ODN.drawOf(pmeta(S.project)), ...(v1 ? { ver: 1 } : {}), areas: arList().map((a) => ({ k: a.k, ...(v1 ? { nap: a.nap } : {}), name: a.name, label: a.k === 'nap' ? arName(a) : a.name, pts: a.pts })) }); return on.size && net.kml ? net : null;
+    const net = odkLib().folders({ records: rows.map((r) => ({ id: String(r.id), lat: r.lat, lon: r.lon, poleId: r.poleId, ...(v1 && hasClo(r) ? { clo: String((elemOf(r) === 'Closure' ? r.poleId : r.closureId) || 'CLOSURE') } : {}) })) }, T, { cables, splitsOf: (z) => { const n = ODN.splitsOf(pmeta(), z.key, z.size); return z.size > 8 && n !== (v1 ? 2 : 1) ? n : 0; }, draw: ODN.drawOf(pmeta(S.project)), ...(v1 ? { ver: 1 } : {}), areas: arList().map((a) => ({ k: a.k, ...(v1 ? { nap: a.nap } : {}), name: a.name, label: a.k === 'nap' ? arName(a) : a.name, pts: a.pts })) }); return on.size && net.kml ? net : null;
   }
   /** v2.42.20: the fibers for the KMZ: each one line from its start to its end. */
   function kmzFibers() {
@@ -25635,7 +25637,7 @@
     const st = odlSteps.get(id); if (!st || st.project !== S.project) return false; odlSteps.delete(id); for (let i = routeUndo.length - 1; i >= 0; i--) if (routeUndo[i] && routeUndo[i].odl === id) routeUndo.splice(i, 1);
     let n = 0; for (const p of points.filter((x) => x.project === st.project && st.was.has(x.id))) { const w = JSON.parse(st.was.get(p.id)), r = { ...p, boq: { ...(p.boq || {}) } }, wb = w.boq || {}; ODL_BOX.forEach((k) => { if (k in w) r[k] = w[k]; else delete r[k]; }); ODL_BOQ.forEach((k) => { if (k in wb) r.boq[k] = wb[k]; else delete r.boq[k]; }); if (JSON.stringify(r.boq) === JSON.stringify(p.boq || {}) && ODL_BOX.every((k) => JSON.stringify(r[k]) === JSON.stringify(p[k]))) continue; r.updated = new Date().toISOString(); try { await dbPut('points', r); } catch (e) { toast('Could not undo: try again', 3000); return false; } const i = points.findIndex((x) => x.id === p.id); if (i >= 0) points[i] = r; n++; }
     if (st.made && st.made.length) { const g = {}; for (const x of st.made) { const p = points.find((q) => q.id === x); if (!p || (p.photos && p.photos.length)) continue; await dbDel('points', x); g[x] = new Date().toISOString(); } points = points.filter((p) => !g[p.id]); const m = { ...pmeta(st.project) }; m.gone = { ...(m.gone || {}), ...g }; S.meta[st.project] = m; } /* (a pole it made goes again, unless it has photos by now) */
-    if (st.odn0) { const o = { ...(pmeta(st.project).odn || {}) }, o0 = JSON.parse(st.odn0), m0 = new Set((o0.areas || []).map((x) => x.id)); const sw = new Map((st.swapped || []).map((x) => [x.id, x])), A = (o.areas || []).filter((x) => m0.has(x.id) || x.src !== 'kmz').map((x) => sw.get(x.id) || x); /* ((beta 7.76, data link 23) a cluster it replaced: the old one again) */ if (A.length) o.areas = A; else delete o.areas; if (o0.lcp) o.lcp = o0.lcp; else delete o.lcp; S.meta[st.project] = { ...pmeta(st.project), odn: o }; persist(); odkSaid = null; }
+    if (st.odn0) { const o = { ...(pmeta(st.project).odn || {}) }, o0 = JSON.parse(st.odn0), m0 = new Set((o0.areas || []).map((x) => x.id)); const sw = new Map((st.swapped || []).map((x) => [x.id, x])), A = (o.areas || []).filter((x) => m0.has(x.id) || x.src !== 'kmz').map((x) => sw.get(x.id) || x); /* ((beta 7.76, data link 23) a cluster it replaced: the old one again) */ if (A.length) o.areas = A; else delete o.areas; if (o0.lcp) o.lcp = o0.lcp; else delete o.lcp; if (o0.split) o.split = o0.split; else delete o.split; /* ((beta 7.77) its NAPs' splitters) */ S.meta[st.project] = { ...pmeta(st.project), odn: o }; persist(); odkSaid = null; }
     if (st.lock0) { const o = { ...(pmeta(st.project).odn || {}) }, l = JSON.parse(st.lock0); if (l) o.lock = l; else delete o.lock; if (JSON.stringify(o) !== JSON.stringify(pmeta(st.project).odn || {})) { S.meta[st.project] = { ...pmeta(st.project), odn: o }; persist(); } } /* ((beta 7.76, data link 22) the numbers an export or the reference had kept: as they were before the step) */
     setRoute(st.snap.l, st.snap.f); changedAfterApproval(st.project, 'record'); cloMemo = null; await cloSync('route'); renderPoles(); if (st.odn0) arShow(); if (routeMode) routeRefresh(); LOG.info('odl.undo', { n, how: st.how }); cloBarHide(); toast(st.how === 'kmz' ? 'Undone: what came from the reference KMZ is taken back' : st.how === 'auto' ? 'Undone: the design is taken back' : 'Undone: the cables are taken back', 3000); return true;
   }
@@ -25688,6 +25690,7 @@
       K.runs.forEach((r) => { const cab = cabOf(r.cores), path = r.path.map(rid); path.slice(1).forEach((b, i) => { const s = spanKey(path[i], b); if (!have.has(s)) { have.add(s); L2 = L2.concat([linkWith(path[i], b, cab)]); } }); F.push({ n: k++, cab, side: 'auto', ex: false, own: true, ...(r.cid ? { cableId: r.cid } : {}), path, fromSt: '', toSt: '' }); });
       if (K.runs.length) setRoute(L2, F); const step = { id: uid(), project: proj, how: 'kmz', snap, was, made, odn0, lock0 };
       const A = ODN.areasFrom(geo.polys || [], arNaps().map((z) => ({ key: z.key, id: z.id, c: [+z.rec.lat, +z.rec.lon] })), arList(), uid, true), cl = A.take.filter((a) => a.k === 'cluster').length, asked = new Set((swap || []).map((c) => c.was.id)), SW = A.changed.filter((c) => asked.has(c.was.id)); A.left.push(...arKeptSay(A.changed.filter((c) => !asked.has(c.was.id)))); if (SW.length) step.swapped = SW.map((c) => c.was); if (A.take.length || SW.length) arPut(arSwapped(SW).concat(A.take), 'taken from the reference KMZ', true);
+      { const own = ODN.splitPut, d = odnSet().ver === 1 ? 2 : 1; let sp = (pmeta(proj).odn || {}).split || {}, n = 0; K.naps.forEach((z) => { if (z.how === 'has' || z.size === 8 || !z.to) return; const w = z.sp || (z.said ? d : 0), key = `${z.to}:${z.slot}`; if (w && ODN.splitsOf({ odn: { ...(pmeta(proj).odn || {}), split: sp } }, key, 16) !== w) { sp = own({ odn: { ...(pmeta(proj).odn || {}), split: sp } }, key, w); n++; } }); if (n) odnPut({ split: sp }); } // ((beta 7.77, data link 22) a NAP on the other splitters than its version's, as the app's own KMZ says it)
       const T0 = odnTree(), U1 = odnSet().rules, hand = { ...((pmeta(proj).odn || {}).lcp || {}) }; let turned = 0; const NW = K.lcps.filter((l) => l.how !== 'has' && l.id).map((l) => ({ n: +l.id.slice(1), x: T0 && T0.lcps.find((q) => q.key === `${l.to}:${l.slot}`) })).filter((q) => q.x).sort((a, b) => a.n - b.n); NW.forEach(({ n, x }) => { const all = NW.filter((q) => q.x.leg === x.leg), of = (m) => U1.feed + m - U1.no0 - (x.leg - 1) * U1.perLeg, own = all.every((q) => of(q.n) >= U1.feed && of(q.n) < U1.feed + U1.perLeg), whole = all.length <= U1.perLeg && T0.lcps.filter((q) => q.leg === x.leg).length === all.length, f = own ? of(n) : whole ? U1.feed + all.findIndex((q) => q.x === x) : x.f; if (x.no !== n || x.f !== f) { hand[x.key] = own ? { f } : { ...(f !== x.f ? { f } : {}), no: n }; turned++; } }); if (turned) odnPut({ lcp: hand }); /* (its number is the reference's, whatever the route would give it; a number of the leg's own five is its fiber too, and other numbers take the leg's fibers in their order) */
       /* its NAPs keep the reference's names too (as an export's: odn.lock.naps), also one named for an LCP on a branch that leaves its cable before it */
       const T1 = odnTree(), KN = {}; let named = 0; if (T1) K.naps.forEach((z) => { if (z.how === 'has') return; const m = /^(L\d+)_N(\d\d)$/.exec(z.id), x = m && T1.naps.find((q) => q.key === `${z.to}:${z.slot}`), l = x && T1.lcps.find((q) => q.id === m[1]), n = m ? +m[2] : 0; if (!l || n < 1 || n > Math.max(4, U1.napsPerLcp)) return; KN[x.key] = l.key === x.lcp ? [l.key, n] : [l.key, n, 1]; if (x.id !== z.id) named++; }); if (named) { const ver = odnSet().ver, l0 = (pmeta(proj).odn || {}).lock || {}, lk = (+l0.ver === 1) === (ver === 1) || (l0.ver == null && !l0.lcps) ? l0 : {}; odnPut({ lock: { ...lk, ...(lk.lcps ? {} : { ver }), naps: { ...(lk.naps || {}), ...KN } } }); } /* ((beta 7.76, data link 22) with their version: read on Version 1 too */
@@ -25948,8 +25951,15 @@
   }
   function lkShow() { lkMap(); nbDraw(); declutterSoon(); lkBar(); if (drw && !$('drawing').hidden) drawDrawing(); }
   function lkBar() {
-    const b = $('lkBar'), on = !!lk && lk.project === S.project && !arPick && !routeMode; b.hidden = !on; document.body.classList.toggle('lk-on', !!lk); if (!on) return; const host = drw && !$('drawing').hidden ? $('drawWrap') : $('app'); if (b.parentNode !== host) host.appendChild(b); $('lkName').textContent = lk.name; $('lkSub').textContent = lk.sub;
+    const b = $('lkBar'), on = !!lk && lk.project === S.project && !arPick && !routeMode; b.hidden = !on; document.body.classList.toggle('lk-on', !!lk); if (!on) return; const host = drw && !$('drawing').hidden ? $('drawWrap') : $('app'); if (b.parentNode !== host) host.appendChild(b); $('lkName').textContent = lk.name; $('lkSub').textContent = lk.sub; lkPlace(); lkSoon();
   }
+  /** On the Drawing the bar stands under what is at the top there (Legend, ‹ Back to splicing, the word that no template is loaded), over none of it. */
+  function lkPlace() {
+    const b = $('lkBar'); if (!b) return; b.style.top = ''; if (b.hidden || !b.offsetParent || b.parentNode.id !== 'drawWrap') return; const y0 = b.parentNode.getBoundingClientRect().top;
+    const O = [document.querySelector('#drawLegend summary'), $('drawSplBack'), $('drawNoPlan')].filter((e) => e && e.offsetParent).map((e) => e.getBoundingClientRect()).sort((p, q) => p.top - q.top);
+    for (const o of O) { const r = b.getBoundingClientRect(); if (o.left < r.right && r.left < o.right && o.top < r.bottom && r.top < o.bottom) b.style.top = `${Math.round(o.bottom - y0 + 8)}px`; }
+  }
+  let lkPT = 0; const lkSoon = () => { clearTimeout(lkPT); lkPT = setTimeout(lkPlace, 60); }; window.addEventListener('resize', () => lkSoon());
   const lkLine = (P) => [{ color: '#fff', weight: 10, opacity: 0.85 }, { color: '#1f5fd6', weight: 6, opacity: 0.95 }].map((o) => L.polyline(P, { pane: 'lkPane', interactive: false, lineCap: 'round', lineJoin: 'round', ...o }));
   /** On the map: along the cables, over the route and under the pins; the boxes it reaches stay clear (nbDraw), the others pale. */
   function lkMap() {
@@ -26283,7 +26293,7 @@
   function asbRefGeo(from, lab) {
     let kml; asPlanIn(from, () => { // ((beta 7.70) with its own Plan style: its loops and groundings are the ones its plan has
       const pts = projPoints(), fb = boqFilled(pts);
-      const rows = pts.map((p0) => { const p = fb(p0) === p0.boq ? p0 : { ...p0, boq: fb(p0) }, r = { ...p, element: elemOf(p), statusLabel: svStatusLabel(p.status), detailsText: detailsText(p.details), boqText: boqText(p) };
+      const rows = pts.map((p0) => { const p = fb(p0) === p0.boq ? p0 : { ...p0, boq: fb(p0) }, r = { ...p, element: elemOf(p), statusLabel: svStatusLabel(p.status), detailsText: detailsText(p.details), boqText: boqText(p), ...napSpOf(p) };
         if (isJn(p)) { const A = jnAtt(p).filter((q) => pts.includes(q)); r.attIds = A.map((q) => q.poleId || '(no ID)').join('; '); r.attPts = A.map((q) => ({ lat: q.lat, lon: q.lon, poleId: q.poleId || '' })); }
         return r; });
       kml = C.buildKml(rows, { project: `${from} · ${lab || 'As-plan'}`, photoIcons: false, spans: routeModel().spans, fibers: kmzFibers(), ...(xcList(from).length ? { excab: xcKml() } : {}), stamped: false, exportedBy: exporterLine() });
@@ -32769,6 +32779,7 @@
   function splBackSync() {
     const w = $('drawWrap'); if (!w) return; let b = $('drawSplBack');
     const on = !!splBack && !!drw && drw.project === splBack.name && stack[stack.length - 1] === 'drawing';
+    lkSoon(); // ((beta 7.77) the highlight's bar stands under it)
     if (!on) { if (b) b.hidden = true; return; }
     if (!b) { b = document.createElement('button'); b.type = 'button'; b.id = 'drawSplBack'; b.className = 'btn small primary'; b.textContent = '‹ Back to splicing'; b.title = 'Back to the splicing details, where you were';
       b.style.cssText = 'position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:6;box-shadow:0 2px 10px rgba(0,0,0,.25)'; b.addEventListener('click', splBackGo); w.appendChild(b); }
