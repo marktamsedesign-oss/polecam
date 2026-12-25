@@ -934,13 +934,15 @@
   const PP_RE = /^PP-(\d+)$/; // proposed poles: the app numbers them, as there is no painted ID yet
   /** The photo that stands for a record (list, KMZ icon): its element photo, or the first defect photo (v2.13 records have none). */
   const coverPid = (r) => { const p = photosOf(r)[0]; if (p) return p.pid; const d = (r.defs || []).find((x) => x.verifyPid || x.afterPid || x.pid); return d ? d.verifyPid || d.afterPid || d.pid : null; };
+  /** (beta 7.78) The photos of its NAPs' power meter tests (record.opm[slot].ph: { port: the photo's id }): kept, sent and deleted with the record as its others are; on no plan, list or photo report. */
+  const opmPids = (r) => (r && r.opm && typeof r.opm === 'object' ? Object.values(r.opm).flatMap((h) => (h && h.ph && typeof h.ph === 'object' ? Object.values(h.ph).filter((x) => typeof x === 'string' && x) : [])) : []);
   function allPids(r) {
     const s = photosOf(r).map((p) => p.pid);
     if (r.origPid) s.push(r.origPid); // the unmarked photo of a marked survey photo (v2.15)
     photosOf(r).forEach((p) => { if (p && p.origPid) s.push(p.origPid); }); // ((beta 7.16, Photo marks) and of each other photo marked)
     (r.defs || []).forEach((d) => { if (d.pid) s.push(d.pid); if (d.afterPid) s.push(d.afterPid); if (d.verifyPid) s.push(d.verifyPid); (d.reopened || []).forEach((q) => { if (q.pid) s.push(q.pid); (q.x || []).forEach((y) => { if (y.pid) s.push(y.pid); }); });
       ['xpids', 'xafter', 'xverify'].forEach((k) => (d[k] || []).forEach((y) => { if (y && y.pid) s.push(y.pid); })); }); // beta 3.5: the other photos of each stage
-    return s;
+    s.push(...opmPids(r)); return s;
   }
   /** beta 3.5: a defect's photos at one stage (found, after, verify): the main one, then the others. */
   const defPh = (d, st) => { const m = st === 'after' ? d.afterPid : st === 'verify' ? d.verifyPid : d.pid, x = d[st === 'after' ? 'xafter' : st === 'verify' ? 'xverify' : 'xpids'] || [];
@@ -5307,7 +5309,7 @@
     if (!focus && !cab) return; if (M.childElementCount) M.appendChild(document.createElement('hr'));
     if (focus && splHooks.can && splHooks.can()) add(M, 'gospl', 'Go to splicing', `The splicing details ${cab ? 'of this cable' : 'here'}`, '#i-splice', () => { const proj = drw.project; drwCtxClose(); splHooks.open(proj, { focus }); });
     { const one = /^(nap|cab):/.test(focus), p = one ? null : points.find((x) => String(x.id) === String(focus)), B = p ? nbOf(p).filter((x) => !x.ex) : [], say = (q, id) => { const x = lkItem(q); add(M, x.a, x.a === 'lk' && id ? `Highlight ${id}\u2019s link` : x.t, x.tip, x.ico, () => { drwCtxClose(); guard(x.go, 'Not shown'); }); };
-      if (B.length > 1) B.forEach((z) => say(z.lcp ? { lcp: z.key } : { nap: z.key }, z.id || (z.lcp ? 'the LCP' : 'the NAP'))); else { const q = lkOfFocus(focus); if (q) say(q); } /* (a pole with an LCP and its NAP: each by its name) */ const n1 = B.find((x) => !x.lcp), z = /^nap:(.+)$/.exec(focus) || (n1 ? [0, n1.key] : null); if (z && abOn()) { const had = arList().some((a) => a.k === 'nap' && a.nap === z[1]); add(M, 'bound', had ? 'Change its boundary' : 'Draw its boundary', 'The area this NAP covers: tap its corners', '#i-odnarea', () => { drwCtxClose(); guard(() => arForNap(z[1], 'drawing'), 'Not drawn'); }); } } // (beta 7.77)
+      if (B.length > 1) B.forEach((z) => say(z.lcp ? { lcp: z.key } : { nap: z.key }, z.id || (z.lcp ? 'the LCP' : 'the NAP'))); else { const q = lkOfFocus(focus); if (q) say(q); } /* (a pole with an LCP and its NAP: each by its name) */ const n1 = B.find((x) => !x.lcp), z = /^nap:(.+)$/.exec(focus) || (n1 ? [0, n1.key] : null); if (z) opmItem(z[1]).forEach((x) => add(M, x.a, x.t, x.tip, x.ico, () => { drwCtxClose(); x.go(); })); if (z && abOn()) { const had = arList().some((a) => a.k === 'nap' && a.nap === z[1]); add(M, 'bound', had ? 'Change its boundary' : 'Draw its boundary', 'The area this NAP covers: tap its corners', '#i-odnarea', () => { drwCtxClose(); guard(() => arForNap(z[1], 'drawing'), 'Not drawn'); }); } } // (beta 7.77)
     if (cab) { const b = add(M, 'cabgap', 'Space between cables', 'How far apart cables on the same street are drawn', '#i-route', () => { const was = M.querySelector('.sub'); if (was) { was.remove(); b.setAttribute('aria-expanded', 'false'); return; }
       const now = ODN.gapOf(pmeta(drw.project)), D = document.createElement('div'); D.className = 'sub'; D.setAttribute('role', 'group'); D.setAttribute('aria-label', 'Space between cables'); ODN.CABLE_GAPS.forEach(([v, t]) => { const x = add(D, 'cabgapto', t, `${t}${v === 1 ? ' (as it comes)' : ''}`, '', () => drwGapSet(v), 'menuitemradio'); x.dataset.v = String(v); x.setAttribute('aria-checked', String(v === now)); });
       b.after(D); b.setAttribute('aria-expanded', 'true'); drwCtxPlace(+M.dataset.x || 0, +M.dataset.y || 0); (D.querySelector('[aria-checked="true"]') || D.querySelector('button')).focus({ preventScroll: true }); }); b.setAttribute('aria-haspopup', 'true'); b.setAttribute('aria-expanded', 'false'); }
@@ -13947,7 +13949,7 @@
       if (!b.napType) b.napType = 'NAP 1x8';
       if (!b.napSt) b.napSt = 'New';
       fill('napTypeSel', POLE_NAP_TYPES, b.napType); $('napStSel').value = b.napSt; $('napStSel').disabled = ro;
-      boxOldRow($('napOldHint'), 'napType'); $('napArea').hidden = !isOdn(ed.project || S.project) || ed.mode === 'new' || !arNaps().some((z) => z.rec.id === ed.id);
+      boxOldRow($('napOldHint'), 'napType'); $('napArea').hidden = !isOdn(ed.project || S.project) || ed.mode === 'new' || !arNaps().some((z) => z.rec.id === ed.id); edOpmSync();
       const dn = isDummy(); $('napSzSel').hidden = !dn;
       if (dn) { if (!b.napSz) b.napSz = '12C'; fill('napSzSel', boqList('clo') || BOQ_OPT.clo, b.napSz, '— size —'); } else delete b.napSz;
       $('napId').placeholder = dn ? 'Dummy NAP ID, e.g. MIN123_C01_D01' : 'NAP ID, e.g. DVO_003_L913_N01';
@@ -25548,7 +25550,7 @@
   /** (beta 7.76, data links 34 and 36) A NAP taken off its pole: its boundary and its readings stay there until a person says where they go (GeOdn.leftBehind). Nothing moves by itself: Move to a NAP (one
       with none of its own, the nearest first), or Clear; one Undo each, on the bar and on the page. */
   const odnLeft = () => (S.project && isOdn() ? ODN.leftBehind(points.filter((p) => p.project === S.project), arNaps(), arList()) : []);
-  const odnLeftWhat = (x) => [x.areas.length ? 'its boundary' : '', x.opm ? (Object.keys(x.opm.t || {}).length ? 'its test readings' : 'its loss figures') : ''].filter(Boolean).join(' and ');
+  const odnLeftWhat = (x) => [x.areas.length ? 'its boundary' : '', x.opm ? (Object.keys(x.opm.t || {}).length ? `its test readings${Object.keys(x.opm.ph || {}).length ? ' and photos' : ''}` : Object.keys(x.opm.ph || {}).length ? 'its test photos' : 'its loss figures') : ''].filter(Boolean).join(' and ');
   /** M: [[a box's 'record:slot', its opm or null (none)]] written on the records; the other slots stay. Returns what was there, the same way. */
   async function odnOpmPut(M) { const W = []; for (const [k, o] of M) { const j = k.lastIndexOf(':'), id = k.slice(0, j), slot = k.slice(j + 1), i = points.findIndex((p) => p.id === id && p.project === S.project); if (i < 0) continue; const rec = { ...points[i], updated: new Date().toISOString(), updatedBy: byLine() }, all = { ...(rec.opm || {}) }; W.unshift([k, all[slot] || null]); if (o) all[slot] = o; else delete all[slot]; if (Object.keys(all).length) rec.opm = all; else delete rec.opm; await dbPut('points', rec); points[i] = rec; } return W; }
   function odnLeftRow(x, el) {
@@ -25962,10 +25964,13 @@
   map.on('moveend zoomend', nbDraw);
   /** The menu of a box: its record, its link, the splicing details there, a NAP's boundary. */
   function nbMenu(p, z, e) {
-    const q = z.lcp ? { lcp: z.key } : { nap: z.key }, n = z.lcp ? 'LCP' : 'NAP', A = [{ a: 'rec', t: 'Open the record', tip: `The record of ${p.poleId || 'this pole'}`, ico: '#i-list', go: () => openEditorFor(p.id) }]; if (!z.ex) A.push(lkItem(q), ...splItem(`${z.lcp ? 'lcp' : 'nap'}:${z.key}`));
+    const q = z.lcp ? { lcp: z.key } : { nap: z.key }, n = z.lcp ? 'LCP' : 'NAP', A = [{ a: 'rec', t: 'Open the record', tip: `The record of ${p.poleId || 'this pole'}`, ico: '#i-list', go: () => openEditorFor(p.id) }]; if (!z.ex) A.push(lkItem(q), ...splItem(`${z.lcp ? 'lcp' : 'nap'}:${z.key}`), ...(z.lcp ? [] : opmItem(z.key)));
     if (!z.lcp && !z.ex && permOk('edit')) A.push({ a: 'bound', t: arList().some((x) => x.k === 'nap' && x.nap === z.key) ? 'Change its boundary' : 'Draw its boundary', tip: 'The area this NAP covers: tap its corners', ico: '#i-odnarea', go: () => arForNap(z.key, 'map') });
     mapMenu(A, e, z.id || n);
   }
+  /** (beta 7.78, the owner: "can you make this opm test be accesible by the user to input the result?") A NAP's power meter test, from the map, the Drawing and its pole's record; its back comes back there. */
+  const opmSay = (key) => { const j = String(key).lastIndexOf(':'), p = points.find((q) => q.id === key.slice(0, j)), h = ((p && p.opm) || {})[key.slice(j + 1)] || {}, n = Object.values(h.t || {}).filter((t) => (t || []).some((v) => v != null)).length; return n ? `${n} port${n === 1 ? '' : 's'} read` : ''; };
+  const opmItem = (key) => (BOQ_PURPOSES.includes(svPurpose(S.project)) ? [{ a: 'opm', t: 'Power meter test', tip: `Type the reading of each port, with a photo${opmSay(key) ? ` (${opmSay(key)})` : ''}`, ico: '#i-meter', go: () => splHooks.open(S.project, { test: key }) }] : []);
   const splItem = (focus) => (BOQ_PURPOSES.includes(svPurpose(S.project)) ? [{ a: 'gospl', t: 'Go to splicing', tip: 'The splicing details here', ico: '#i-splice', go: () => splHooks.open(S.project, { focus }) }] : []);
   const lkItem = (q) => (lkIs(q) ? { a: 'lkoff', t: 'Link highlight off', tip: 'The link is not highlighted any more', ico: '#i-odnlink', go: () => lkSet(null) } : { a: 'lk', t: 'Highlight its link', tip: 'Where its light goes, from the ODF to the NAPs', ico: '#i-odnlink', go: () => lkSet(q) });
   /** A menu at a point of the map (as the Drawing's): away with a click elsewhere, Esc, or the map moved. */
@@ -26051,6 +26056,9 @@
   $('rmNaps').addEventListener('click', () => { setPart('viewHide', 'naps', !viewHide().naps); abSync(); nbDraw(); declutterSoon(); });
   /** Drawn with no NAP chosen: the one NAP inside it that has no boundary yet is its NAP; several: asked; none: it waits (ODN network page). */
   async function abWhose(id) { const a = arList().find((x) => x.id === id); if (!a || a.k !== 'nap' || arNapOf(a.nap)) return; const has = new Set(arList().map((x) => x.nap).filter(Boolean)), I = arNaps().filter((z) => !has.has(z.key) && ODN.within([+z.rec.lat, +z.rec.lon], a.pts)); if (I.length > 1) await arLink(id); }
+  /* (beta 7.78) in the pole's record: its NAP's power meter test (the first of its new NAPs; two on a pole: each by its name) */
+  function edOpmSync() { const B = ed && ed.mode !== 'new' && !ed.acc && isOdn(ed.project || S.project) && BOQ_PURPOSES.includes(svPurpose(ed.project || S.project)) ? nbOf(points.find((p) => p.id === ed.id) || {}).filter((z) => !z.lcp && !z.ex) : [], box = $('napOpm'); box.hidden = !B.length; box.innerHTML = ''; B.forEach((z) => { const b = document.createElement('button'), n = opmSay(z.key); b.type = 'button'; b.className = 'btn small'; b.dataset.opm = z.key; b.textContent = `Power meter test${B.length > 1 ? ` of ${z.id || 'this NAP'}` : ''}${n ? ` · ${n}` : ''}`; box.appendChild(b); }); }
+  $('napOpm').addEventListener('click', (e) => { const b = e.target.closest('[data-opm]'); if (b) guard(async () => { if (!ed || ed.mode === 'new') return; if (edDirty()) { toast('Save your changes first, then open its test', 3500); return; } const proj = ed.project || S.project, key = b.dataset.opm; ed.closeOK = true; await planShut(); splHooks.open(proj, { test: key }); }, 'Not opened'); });
   $('napArea').addEventListener('click', () => guard(async () => { if (!ed || ed.mode === 'new') return; const id = ed.id; if (edDirty()) { toast('Save your changes first, then draw its boundary', 3500); return; } const z = arNaps().find((x) => x.rec.id === id); if (!z) return; ed.closeOK = true; const onD = !!drw && !$('drawing').hidden; await closeSheet(); await arForNap(z.key, onD && !$('drawing').hidden ? 'drawing' : 'map'); }, 'Not drawn'));
   $('odnNetGo').addEventListener('click', odnOpen);
   /** Plan style › ODN network › NAP block: the name of the template's own Version 2 block (empty: the app's); a name the template in use has not is said. */
@@ -32430,8 +32438,7 @@
   }
   /** Opens the splicing details of a project (an As-Plan or As-Built with cables). o.focus: the record to show first (a site or a closure). */
   async function spliceOpen(name, o) {
-    if (!permGate('plan', 'splice')) return false; // (beta 7.16, Permissions) the splicing details are sheets of the plan: Plan drawing
-    const nm = name || S.project, opt = o || {};
+    const nm = name || S.project, opt = o || {}; if (!opt.test && !permGate('plan', 'splice')) return false; // (beta 7.16, Permissions) the splicing details are sheets of the plan: Plan drawing ((beta 7.78) a NAP's power meter test is survey work: open to whoever surveys, and nothing else of the page)
     if (!nm || !allProjects().includes(nm) || isAcc(nm) || !BOQ_PURPOSES.includes(svPurpose(nm))) return false;
     if (!profileOk()) { toast('Enter your details first (Settings → You)'); return false; }
     if (stack.includes('spliceSheet') || stack.includes('cefSheet') || splNow) return false;
@@ -32440,7 +32447,7 @@
     await cloGate('splice'); // ((beta 7.59) Automatic closures: asked first (Not now goes on)
     await cefOdfSync(nm).catch((e) => LOG.warn('cef.odf.sync', errInfo(e))); // ((beta 7.61, D) each site's ODF record as its CEF plan has it
     if (stack.includes('spliceSheet') || stack.includes('cefSheet') || splNow) return false;
-    splNow = { name: nm, from: planFrom(opt), focus: String(opt.focus || ''), back: opt.back && typeof opt.back === 'object' ? opt.back : null, wrote: false, had: splPids(nm), taken: [] }; splBack = null; try { splBackSync(); } catch (e) { /* the Drawing not there */ } // ((stage 29, item 71) where the page was: given back (opt.back) or let go) // ((stage 28) the photos it had and those added: swept at the close when nothing uses them)
+    splNow = { name: nm, from: planFrom(opt), focus: String(opt.focus || ''), back: opt.back && typeof opt.back === 'object' ? opt.back : null, wrote: false, had: splPids(nm), taken: [], opmPh: points.filter((p) => p.project === nm).flatMap(opmPids), test: String(opt.test || ''), testOnly: !!opt.test && !permOk('plan') }; splBack = null; try { splBackSync(); } catch (e) { /* the Drawing not there */ } // ((stage 29, item 71) where the page was: given back (opt.back) or let go) // ((stage 28) the photos it had and those added: swept at the close when nothing uses them)
     LOG.info('splice.open', { view: !!cefLockText(nm), focus: !!opt.focus });
     openSheet('spliceSheet');
     const f = $('spliceFrame'); try { f.contentWindow.location.replace(new URL(isOdn(nm) ? ODN_SPL_PAGE : SPL_PAGE, location.href).href); } catch (e) { f.src = isOdn(nm) ? ODN_SPL_PAGE : SPL_PAGE; } // (replace: the phone's Back closes the page, it does not go back inside the frame)
@@ -32465,7 +32472,7 @@
     let lossPlan = {}; { const fp = pmeta(c.name).fromPlan; if (isOdn(c.name) && fp && fp.name) { if (!fp.loss && allProjects().includes(asbFrom(c.name))) await splLibs(c.name).catch((e) => LOG.warn('odn.loss.libs', errInfo(e))); if (splNow !== c) return null; lossPlan = odnLossPlan(c.name); } } // ((beta 7.74) each NAP's budget as planned, beside the As-Built's
     const pd = spliceData(c.name), cefNote = cefOwnPoleText(c.name, pd);
     const fp = pmeta(c.name).fromPlan, fromPlan = fp && fp.A && typeof fp.A === 'object' && svPurpose(c.name) === 'As-built' ? { name: asbFrom(c.name), A: fp.A, names: fp.names || {} } : null; // ((beta 7.61, H) the As-Plan's answers it started from
-    return { project: pd, cefDown, cefPut, cefNote, cefSwap: cefSwapText(c.name), fromPlan, saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, light: lk && lk.project === c.name ? lk.q : null, /* (beta 7.77) the link highlighted on the Map or the Drawing */ back: c.back, cefPins: planPins(c.name), /* (beta 7.69: its sites with a CEF plan to open) */ ver: `${APP_NAME} ${VER_LABEL}`, logo, ...(isOdn(c.name) ? { odn: pmeta(c.name).odn || {}, lossPlan, me: String((S.user && S.user.name) || S.userName || '').trim(), appr: odnAppr(c.name), apprBy: odnApprBy(c.name) } : {}), /* (beta 7.72, ODN session 7) its rules, LCPs set by hand, lock */
+    return { project: pd, cefDown, cefPut, cefNote, cefSwap: cefSwapText(c.name), fromPlan, saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), test: c.test, testOnly: c.testOnly, focus: c.focus, light: lk && lk.project === c.name ? lk.q : null, /* (beta 7.77) the link highlighted on the Map or the Drawing */ back: c.back, cefPins: planPins(c.name), /* (beta 7.69: its sites with a CEF plan to open) */ ver: `${APP_NAME} ${VER_LABEL}`, logo, ...(isOdn(c.name) ? { odn: pmeta(c.name).odn || {}, lossPlan, me: String((S.user && S.user.name) || S.userName || '').trim(), appr: odnAppr(c.name), apprBy: odnApprBy(c.name) } : {}), /* (beta 7.72, ODN session 7) its rules, LCPs set by hand, lock */
       saved2: s2 ? { v: 2, A: s2.A, D: s2.D, E: s2.E, title: s2.title, set: s2.set, at: s2.at } : null }; // (stage 26: the v2 work first; saved (v1) kept for the page to upgrade a v1 project once)
   }
   /** (stage 26) The redesigned page's save: { v: 2, A, D, E, title, set } to meta.splice2 (meta.splice, v1, left as it is: an older phone keeps
@@ -32785,8 +32792,14 @@
     const a = await readApproval(t, c.name); LOG.info('odn.witness', { how }); return { n: a.n, d };
   }
   /** Its Excel file: the page's sheets (GeOdnLoss.sheets) by the app's own writer, with the project's logo, saved or shared. */
+  /** A test's photo for the Excel form: 900 px at most, a sheet of sixteen stays small enough to send. {}: not on this device. */
+  async function opmPic(pid) {
+    const ph = await dbGet('photos', pid).catch(() => null), b = ph && (ph.clean || ph.thumb); if (!b) return {}; const im = await loadImage(b, 900), { w, h } = dims(im), k = Math.min(1, 900 / Math.max(w, h)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k)); const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, cv.width, cv.height); if (im.close) im.close();
+    const j = await new Promise((res) => cv.toBlob(res, 'image/jpeg', 0.8)), o = { px: cv.width, py: cv.height, ext: 'jpeg' }; cv.width = cv.height = 0; return j ? { ...o, bytes: new Uint8Array(await j.arrayBuffer()) } : {};
+  }
   async function odnXlsx(name, sheets) {
     const c = splNow; if (!c || !sheets.length) return { ok: false, msg: 'Nothing to write' }; const lg = await splLogo(c.name).catch(() => null), logo = lg && lg.px > 0 && lg.py > 0 ? { bytes: b64ToBytes(lg.data), ext: lg.type === 'image/png' ? 'png' : 'jpeg', px: lg.px, py: lg.py } : null;
+    const PH = sheets.flatMap((s) => s.pics || []); try { for (let i = 0; i < PH.length; i++) { busy(`Photos ${i + 1} / ${PH.length}`, i / PH.length); Object.assign(PH[i], await opmPic(PH[i].pid).catch((e) => { LOG.warn('odn.opm.pic', errInfo(e)); return {}; })); } } finally { if (PH.length) busy(false); }
     const PW = window.PoleReports, parts = PW.buildXlsxParts(PW.wordStyles(sheets, logo)), b = new Uint8Array(await new Blob(parts).arrayBuffer()); await spliceDeliver(name, b, 'xlsx'); return { ok: true, msg: '', bytes: b.length };
   }
   /** Each NAP's budget on the As-Plan an As-Built was made from: what came with it (meta.fromPlan.loss), else worked out from that As-Plan when it is on this device. {}: none. */
@@ -32804,7 +32817,7 @@
     const f = $('spliceFrame'), c = splNow;
     try { if (f.contentWindow && f.contentWindow.AskPage && f.contentWindow.AskPage.flush) f.contentWindow.AskPage.flush(); } catch (e) { /* closed already */ }
     splNow = null;
-    if (c) { const now = new Set(splPids(c.name)), gone = [...c.had, ...c.taken].filter((x) => !now.has(x)); if (gone.length) splSweep(gone, '').catch(() => {}); } // ((stage 28) photos deleted there)
+    if (c) { const now = new Set(splPids(c.name)), gone = [...c.had, ...c.taken].filter((x) => !now.has(x)); if (gone.length) splSweep(gone, '').catch(() => {}); if (c.opmPh.length) deletePhotosIfUnused(c.opmPh, new Set()).catch(() => {}); } // ((stage 28) photos deleted there; ((beta 7.78) and of the power meter tests: kept until here for the page's Undo)
     // a new, empty frame in its place (not the old one sent to about:blank): a frame navigated after the screen's history entry was made
     // is sent back by the phone's Back, so the next time a panel closed by Back (or a question answered by it) would empty the page
     { const nf = document.createElement('iframe'); nf.id = 'spliceFrame'; nf.title = f.title || 'Splicing details'; try { f.contentWindow.location.replace('about:blank'); } catch (e) { /* closed already */ } f.replaceWith(nf); }
@@ -32917,26 +32930,26 @@
     cloNeed: () => (splNow && splNow.name === S.project ? cloForPage() : null), cloAdd: (id, v) => cloFromPage(v && typeof v === 'object' ? v : {}), // ((beta 7.59) Automatic closures: the button, Add them, its Undo and Redo
     deliver: (n, d, k) => spliceDeliver(n, d, k), close: () => { if (stack[stack.length - 1] === 'spliceSheet') { if (splNow) splNow.done = true; closeSheet(); } }, exporter: () => exporterInfo(),
     nav: (cb) => planNav(splNow, cb), goTab: (t, at) => guard(() => planGo(String(t || ''), at), 'Not opened'), toCef: (id, at) => guard(() => spliceToCef(String(id || ''), at), 'CEF plan not opened'), // (beta 7.69, navigation 3)
-    showOnMap: (id, place) => spliceShowOnMap(String(id || ''), place), showOnDrawing: (id, place) => spliceShowOnDrawing(String(id || ''), place), openRec: (id, place) => spliceOpenRec(String(id || ''), place), addPhoto: (f) => splAddPhoto(f), photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
+    showOnMap: (id, place) => spliceShowOnMap(String(id || ''), place), showOnDrawing: (id, place) => spliceShowOnDrawing(String(id || ''), place), openRec: (id, place) => spliceOpenRec(String(id || ''), place), addPhoto: (f) => splAddPhoto(f), opmPhoto: (f) => splAddPhoto(f, true), opmSrc: (id, big) => splPhotoSrc(String(id || ''), !!big), /* ((beta 7.78) a photo of the meter at a NAP's port */ photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
   /* (stage 28, item 68) Photos on an element of the splicing (a closure, an ODF, a dummy NAP, a bypass, a cable): kept in the photo store
      as the Drawing's photo notes are (splp…); meta.splice2.A.photos holds only references: { 'pt:<id>' | 'cab:<fid>': [{ id, at, w, h }] }.
      They travel with the project's backup and its shares (with only the changes: when the splicing was saved since), and come back from them. */
   const splPhotoIds = (s) => { const o = [], P = s && s.A && splObj(s.A.photos); if (P) Object.values(P).forEach((L) => (Array.isArray(L) ? L : []).forEach((x) => { if (x && typeof x.id === 'string' && /^splp[A-Za-z0-9]{4,40}$/.test(x.id)) o.push(x.id); })); return o; };
   function splPids(name, since) { const s = spliceOf2(name); return s && (!since || String(s.at || '') > since) ? [...new Set(splPhotoIds(s))] : []; }
-  async function splAddPhoto(file) {
+  async function splAddPhoto(file, opm) { // (opm: of a NAP's power meter test, kept on its record: opmPids)
     const c = splNow; if (!c || !file) return null; const lk = cefLockText(c.name); if (lk) throw new Error(String(lk));
     if (!/^image\//.test(file.type || '') && !/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name || '')) throw new Error('that file is not a picture');
     busy('Keeping the photo…');
     try {
       const own = file instanceof Blob ? file : new Blob([await file.arrayBuffer()], { type: file.type || 'image/jpeg' }); // (a file picked inside the page's frame: the app takes its own copy)
-      const im = await makeStoredImages(own), id = `splp${uid()}`; await dbPut('photos', { id, clean: im.clean, thumb: im.thumb });
+      const im = await makeStoredImages(own), id = `${opm ? 'opmp' : 'splp'}${uid()}`; await dbPut('photos', { id, clean: im.clean, thumb: im.thumb });
       const d = await phDims(id); if (!d) { await dbDel('photos', id).catch(() => {}); throw new Error('the picture could not be read'); }
-      c.taken.push(id); LOG.info('splice.photo', { kb: Math.round(im.clean.size / 1024), px: d.w, py: d.h }); return { id, w: d.w, h: d.h };
+      (opm ? c.opmPh : c.taken).push(id); LOG.info(opm ? 'odn.opm.photo' : 'splice.photo', { kb: Math.round(im.clean.size / 1024), px: d.w, py: d.h }); return { id, w: d.w, h: d.h };
     } finally { busy(false); }
   }
   /** A photo of the splicing as the page shows it (big: the photo as kept, else its small copy): a data URL ('' when it is not there). */
   async function splPhotoSrc(id, big) {
-    if (!/^splp[A-Za-z0-9]{4,40}$/.test(id)) return ''; const ph = await dbGet('photos', id).catch(() => null), b = ph && (big ? ph.clean || ph.thumb : ph.thumb || ph.clean);
+    if (!/^(?:splp|opmp)[A-Za-z0-9]{4,40}$/.test(id)) return ''; const ph = await dbGet('photos', id).catch(() => null), b = ph && (big ? ph.clean || ph.thumb : ph.thumb || ph.clean);
     if (!(b instanceof Blob)) return ''; return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => res(''); fr.readAsDataURL(b); });
   }
   /** Photos of the photo store that no project's splicing uses any more (except: a project being deleted). */

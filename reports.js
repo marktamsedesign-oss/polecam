@@ -113,6 +113,7 @@ ${images.map((im, i) => `<xdr:twoCellAnchor editAs="oneCell"><xdr:from>${anchor(
       const out = { ...sh, rows: sh.rows.map((r) => (r || []).map((c) => (c && c.s && typeof c.s === 'object' ? { ...c, s: xstyle(c.s) } : c))) }, L = sh.logo;
       if (L && logo && logo.bytes && logo.px > 0 && logo.py > 0) { const k = Math.min(L.w / logo.px, L.h / logo.py), sum = (n, a, f, d) => { let t = 0; for (let i = 0; i < n; i++) t += Math.round((a || [])[i] * f) || d; return t; }, x = sum(L.col, sh.cols, 7, 64), y = sum(L.row, sh.heights, 4 / 3, 18) + (L.h - logo.py * k) / 2;
         out.images = [{ bytes: logo.bytes, ext: logo.ext, from: anchor(sh, x, y), to: anchor(sh, x + logo.px * k, y + logo.py * k) }]; }
+      { (sh.pics || []).filter((p) => p.bytes && p.px > 0 && p.py > 0).forEach((p) => { const k = Math.min(p.w / p.px, p.h / p.py), w = p.px * k, h = p.py * k, x = p.x + (p.w - w) / 2, y = p.y + (p.h - h) / 2; (out.images = out.images || []).push({ bytes: p.bytes, ext: p.ext, from: anchor(sh, x, y), to: anchor(sh, x + w, y + h) }); }); delete out.pics; } // ((beta 7.78) a test's photos: { bytes, ext, px, py } in the box x, y, w, h (px), whole and in the middle of it)
       return out;
     });
   }

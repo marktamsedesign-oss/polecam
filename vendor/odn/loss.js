@@ -6,7 +6,7 @@
      - The splices are those on that way, one by one (B: vendor/odn/spl.js plan), or a number set by hand.
      - RATES: the form's values, in dB, as losses (written with a minus); a project's own in meta.odn.loss.
      A NAP's own (record.opm[its box's slot]): { km: the OTDR length, sp: the splices, ref: the reference level (dBm), t: { port: [trial 1, trial 2] } (dBm), slot (the
-     ODF's), rem, by, byd (its date), wit, witd }. What is not there was not typed: nothing is filled in as measured. */
+     ODF's), rem, by, byd (its date), wit, witd, ph: { port: the id of its photo } }. What is not there was not typed: nothing is filled in as measured. */
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(); else root.GeOdnLoss = make(); })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   var RATES = { wl: 1490, a1310: 0.35, a1490: 0.29, a1550: 0.25, splice: 0.15, s4: 7.2, s8: 10.8, s16: 13.9, s32: 16.7, coup: 0.25, term: 0.6 }, WAVES = [1310, 1490, 1550];
@@ -96,7 +96,18 @@
   /** Ports in words: 1, 3, 7–9. */
   function ports(L) { var R = []; L.forEach(function (p) { var q = R[R.length - 1]; if (q && p === q[1] + 1) q[1] = p; else R.push([p, p]); }); return R.map(function (q) { return q[0] === q[1] ? q[0] : q[0] + (q[1] === q[0] + 1 ? ', ' : '–') + q[1]; }).join(', '); }
   function day(d) { var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(d || '')); return m ? +m[3] + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[2] - 1] + ' ' + m[1] : String(d || ''); }
-  /** The workbook's sheets: a row for each NAP, then each NAP's form. T: table(); o: the project's rates (meta.odn.loss); w: { built, name, planName, hasPlan }. */
+  /** (beta 7.78, the owner: a photo for each port, "one per port, in the Excel") The page of a NAP's photos, after its form: four beside each other, each under its port with its readings. pics: where the app puts them
+      (px, from the sheet's corner). null: it has none. */
+  function photoPage(x) {
+    var P = Object.keys(x.h.ph || {}).map(Number).filter(function (p) { return p >= 1 && p <= x.z.size && x.h.ph[p]; }).sort(function (a, b) { return a - b; }); if (!P.length) return null;
+    var CW = 24, IH = 168, bd = { left: 'thin', right: 'thin', top: 'thin', bottom: 'thin', color: 'FFB0B7BD' }, hd = { font: { b: 1, sz: 10 }, fill: 'FFDDE2E6', border: bd, align: { h: 'center', v: 'center' } }, R = [[{ v: (x.z.id || 'NAP') + ': PHOTOS OF THE POWER METER TEST', s: { font: { b: 1, sz: 13 } } }], [{ v: [x.z.at && x.z.at !== x.z.id ? 'At ' + x.z.at : '', x.h.by ? 'Tested by ' + x.h.by + (x.h.byd ? ', ' + day(x.h.byd) : '') : '', x.r.ref != null ? 'Reference level ' + x.r.ref.toFixed(2) + ' dBm' : ''].filter(Boolean).join(' · '), s: { font: { sz: 10 } } }], []], H = [20, 15, 6], pics = [], n2 = function (v) { return v.toFixed(2); };
+    for (var i = 0; i < P.length; i += 4) {
+      var y = H.reduce(function (t, h) { return t + Math.round(h * 4 / 3); }, 0) + 24, A = [], B = [], C = []; P.slice(i, i + 4).forEach(function (p, k) { var q = x.r.rows[p - 1], L = [q.a, q.b].filter(function (v) { return v != null; });
+        A.push({ v: 'Port ' + p, s: hd }); B.push({ v: '', s: { border: bd } }); C.push({ v: (L.length ? L.map(n2).join(' / ') + ' dBm' : 'Not read') + (q.la != null ? '\nLoss ' + n2(q.la) + ' dB' : ''), s: { font: Object.assign({ sz: 9 }, q.over ? { color: 'FFC92A2A', b: 1 } : {}), border: bd, align: { h: 'center', v: 'center', wrap: 1 } } }); pics.push({ pid: x.h.ph[p], x: k * CW * 7 + 4, y: y + 4, w: CW * 7 - 8, h: IH * 4 / 3 - 8 }); });
+      R.push(A, B, C, []); H.push(18, IH, 27, 6); }
+    return { name: '', cols: [CW, CW, CW, CW], rows: R, heights: H, pics: pics, page: { paper: 9, orientation: 'portrait', fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.4 } }, plain: true };
+  }
+  /** The workbook's sheets: a row for each NAP, then each NAP's form (w.photos: and the page of its photos). T: table(); o: the project's rates (meta.odn.loss); w: { built, name, planName, hasPlan }. */
   function sheets(B, T, o, w) {
     var R = rates(o), built = !!w.built, cmp = built && T.some(function (x) { return x.plan; }), hd = { font: { b: 1, sz: 9 }, fill: 'FFDDE2E6', border: { left: 'thin', right: 'thin', top: 'thin', bottom: 'thin', color: 'FFB0B7BD' }, align: { h: 'center', v: 'center', wrap: 1 } }, ce = function (h, f, c, b) { return { font: Object.assign({ sz: 10 }, c ? { color: c } : {}, b ? { b: 1 } : {}), border: hd.border, align: { h: h || 'center', v: 'center', wrap: 1 }, numFmt: f || '' }; };
     var H = ['NAP', 'Pole', 'LCP', 'Output', 'ODF port', 'Length, km', 'Length by', 'Splices', 'Splitters', 'Loss budget, dB'].concat(cmp ? ['As-Plan budget, dB', 'Difference, dB'] : [], ['Ports read', 'Average loss read, dB', 'Highest loss read, dB', 'At port', 'Result']), used = {}, uniq = function (n) { var b = String(n).replace(/[\[\]:*?\/\\]/g, ' ').slice(0, 27) || 'NAP', k = b, i = 2; while (used[k.toUpperCase()]) k = b + ' ' + i++; used[k.toUpperCase()] = 1; return k; }; uniq('Summary');
@@ -107,7 +118,7 @@
       C.push([r.n + ' of ' + x.z.size], [r.avg == null ? '' : { f: n + 'Z52', v: r.avg }, '', '0.000'], [r.worst ? { f: 'MIN(' + n + 'Z34:Z49)', v: r.worst.la } : '', '', '0.000'], [r.worst ? r.worst.p : ''], [res, 'left', '', bad ? 'FFC92A2A' : r.n && r.ref != null && b.db != null ? 'FF2B8A3E' : '', !!r.n]);
       rows.push(C.map(function (c) { var y = { s: ce(c[1], c[2], c[3], c[4]) }; if (c[0] && typeof c[0] === 'object') Object.assign(y, c[0]); else if (c[0] !== '') y.v = c[0]; return y; })); });
     rows.push([], [{ v: 'Loss budget: the cable, the splices on the light’s way from the ODF, the splitters, the coupler and the termination. A loss read is the average of the two trials less the reference level.', s: { font: { sz: 9, color: 'FF5A6570' } } }]); if (T.some(function (x) { return x.b.kmBy === 'route'; })) rows.push([{ v: 'Length by Route: from the route’s spans and loops, not measured by OTDR.', s: { font: { sz: 9, color: 'FF5A6570' } } }]);
-    return [{ name: 'Summary', cols: [13, 11, 9, 8, 8, 9, 9, 8, 12, 11].concat(cmp ? [11, 11] : [], [10, 11, 11, 8, 26]), rows: rows, heights: [20, 14, 6, 28], freezeRow: 4, page: { paper: 9, orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 } }].concat(F);
+    return [{ name: 'Summary', cols: [13, 11, 9, 8, 8, 9, 9, 8, 12, 11].concat(cmp ? [11, 11] : [], [10, 11, 11, 8, 26]), rows: rows, heights: [20, 14, 6, 28], freezeRow: 4, page: { paper: 9, orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 } }].concat([].concat.apply([], F.map(function (f, i) { var p = w.photos ? photoPage(T[i]) : null; if (!p) return [f]; p.name = uniq(String(T[i].z.id || 'NAP').slice(0, 20) + ' photos'); return [f, p]; })));
   }
-  return { RATES: RATES, WAVES: WAVES, NAMES: NAMES, num: num, trial: trial, rates: rates, ratesOwn: ratesOwn, trace: trace, budget: budget, read: read, table: table, keep: keep, planOf: planOf, sheets: sheets, ports: ports, day: day };
+  return { RATES: RATES, WAVES: WAVES, NAMES: NAMES, num: num, trial: trial, rates: rates, ratesOwn: ratesOwn, trace: trace, budget: budget, read: read, table: table, keep: keep, planOf: planOf, sheets: sheets, photoPage: photoPage, ports: ports, day: day };
 });
