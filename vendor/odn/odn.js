@@ -117,6 +117,12 @@
       if (r.nap && r.nap2 && b.nap2St !== 'Existing' && !isDummy(b.nap2Type)) out.push({ key: r.id + ':2', rec: r.id, slot: 2, pole: r.id, t: b.nap2Type || 'NAP 1x16', id: String(r.nap2Id || ''), own: b.nap2Odn || '' }); });
     out.forEach(function (x) { x.lcp = isLcp(x.t); }); return out;
   }
+  /** (beta 7.77, the owner: "can you put on this BOQ and Grid BOQ the number of NAP Box, how many 1:4 and how many 1:8 or 1:16") The new boxes and the splitters in them, all and by record:
+      { nap, s4, s8, s16, at: { record: the same } } (nap: NAP boxes; s4: the LCPs' 1:4; s8, s16: the splitters the NAPs are on). */
+  function qty(P, m) {
+    var Q = { nap: 0, s4: 0, s8: 0, s16: 0, at: {} }; boxes(P, {}).forEach(function (x) { var a = Q.at[x.rec] = Q.at[x.rec] || { nap: 0, s4: 0, s8: 0, s16: 0 }, put = function (k, n) { Q[k] += n; a[k] += n; }; if (x.lcp) { put('s4', 1); return; }
+      var p = ports(x.t), n = splitsOf(m, x.key, p); put('nap', 1); put(p / n > 8 ? 's16' : 's8', n); }); return Q;
+  }
   /** (beta 7.76, data link 27) The name a person gave a box: its record's ID, unless the app wrote it there (own) or it is a pin's generic NAP-0001. built: an As-Built's record says what was planned, whoever wrote it. */
   function nameOf(x, built) { var t = String(x.id || '').trim(); return !t || (!built && t === x.own) || (!x.slot && /^NAP-\d{4}$/.test(t)) ? '' : t; }
   /** (beta 7.76, data links 24 and 29) The places where a closure or a dummy NAP stands (new NAPs and LCPs: boxes): on a pole's record, or a pin of its own beside the pole. on: the places on a cable. */
@@ -354,5 +360,5 @@
   }
   /** The lines the clusters hold: { lines, n: clusters with a count, none: without }. */
   function clusterLines(areas) { var r = { lines: 0, n: 0, none: 0 }; (areas || []).forEach(function (a) { if (a.k !== 'cluster') return; var n = lineCount(a.name); if (n == null) r.none++; else { r.lines += n; r.n++; } }); return r; }
-  return { odfOf: odfOf, nameOf: nameOf, lockOf: lockOf, builtOf: builtOf, lockFrom: lockFrom, boxes: boxes, AREA_DRAW: AREA_DRAW, AREA_DRAW1: AREA_DRAW1, AREA_LINES: AREA_LINES, AREA_WIDTHS: AREA_WIDTHS, boxLine: boxLine, areaLines: areaLines, areaLinesLL: areaLinesLL, drawOf: drawOf, areaNames: areaNames, splitsOf: splitsOf, splitPut: splitPut, CABLE_GAPS: CABLE_GAPS, gapOf: gapOf, lineCount: lineCount, shared: shared, areaM2: areaM2, crossed: crossed, within: within, areaBad: areaBad, napKeyName: napKeyName, areaKind: areaKind, areasFrom: areasFrom, clusterLines: clusterLines, clusterKey: clusterKey, leftBehind: leftBehind, NETS: NETS, NET_LABEL: NET_LABEL, RULES: RULES, RULES1: RULES1, rulesOf: rulesOf, rulesKey: rulesKey, netOf: netOf, setOf: setOf, napType: napType, sample: sample, SAY: SAY, tree: tree, names: names, keep: keep, ports: ports, isLcp: isLcp, isDummy: isDummy, dist: dist };
+  return { qty: qty, odfOf: odfOf, nameOf: nameOf, lockOf: lockOf, builtOf: builtOf, lockFrom: lockFrom, boxes: boxes, AREA_DRAW: AREA_DRAW, AREA_DRAW1: AREA_DRAW1, AREA_LINES: AREA_LINES, AREA_WIDTHS: AREA_WIDTHS, boxLine: boxLine, areaLines: areaLines, areaLinesLL: areaLinesLL, drawOf: drawOf, areaNames: areaNames, splitsOf: splitsOf, splitPut: splitPut, CABLE_GAPS: CABLE_GAPS, gapOf: gapOf, lineCount: lineCount, shared: shared, areaM2: areaM2, crossed: crossed, within: within, areaBad: areaBad, napKeyName: napKeyName, areaKind: areaKind, areasFrom: areasFrom, clusterLines: clusterLines, clusterKey: clusterKey, leftBehind: leftBehind, NETS: NETS, NET_LABEL: NET_LABEL, RULES: RULES, RULES1: RULES1, rulesOf: rulesOf, rulesKey: rulesKey, netOf: netOf, setOf: setOf, napType: napType, sample: sample, SAY: SAY, tree: tree, names: names, keep: keep, ports: ports, isLcp: isLcp, isDummy: isDummy, dist: dist };
 });
