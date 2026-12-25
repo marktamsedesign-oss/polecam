@@ -21508,7 +21508,8 @@
     const TK = fill && pts.length ? cefTakes(pts[0].project) : null, cefEnt = (p) => !!(TK && TK.ent && TK.ent.has(String(p.id))); // ((beta 7.61, E) what the sites' CEF plans take over; (beta 7.63, G3-2) their entrances: the CEF plan's riser loop in place of the route's
     const add = (item, size, forWhat, id, n) => { const k = [item, size, forWhat].join('|'), g = groups.get(k) || { item, size, forWhat, qty: 0, ids: [] }; g.qty += n || 1; if (id) g.ids.push(id); groups.set(k, g); }; // (v2.42.18: n each)
     /* (beta 7.72, ODN session 5) an ODN project's rows: each LCP 1x4, each NAP by its size, and its lines (a line for each port of a NAP's splitter: 16 or 8) */
-    const odn = isOdn(), v1 = odn && odnSet().ver === 1, napRow = (t, st, id) => { if (!odn) { add('NAP', t || 'NAP', st, id); return; } if (/LCP/.test(t)) { add('LCP', t.replace(/^LCP /, ''), st, id); return; } const n = ODN.ports(t || ODN.napType(pmeta())); add('NAP', /changed|Double/.test(t) ? t : v1 ? `${n} ports (${n > 8 ? 'two 1:8' : 'one 1:8'})` : `1:${n}`, st, id); add('Lines', `NAP ${odnNapSay(n)}, ${n} each`, st, '', n); };
+    const sps = (k, n) => { const [p, slot] = k || []; return ODN.splitsOf(pmeta((p && p.project) || S.project), p ? `${p.id}:${slot}` : '', n); }; // ((beta 7.76.1) the splitters it is on: two 1:8s or one 1:16)
+    const odn = isOdn(), v1 = odn && odnSet().ver === 1, napRow = (t, st, id, k) => { if (!odn) { add('NAP', t || 'NAP', st, id); return; } if (/LCP/.test(t)) { add('LCP', t.replace(/^LCP /, ''), st, id); return; } const n = ODN.ports(t || ODN.napType(pmeta())); add('NAP', /changed|Double/.test(t) ? t : v1 ? `${n} ports (${n > 8 ? (sps(k, n) > 1 ? 'two 1:8' : 'one 1:16') : 'one 1:8'})` : sps(k, n) > 1 ? '2 × 1:8' : `1:${n}`, st, id); add('Lines', `NAP ${odnNapSay(n)}, ${n} each`, st, '', n); };
     pts.forEach((p) => {
       const el = elemOf(p), b = p.boq || {}, id = p.poleId && !DREF_RE.test(p.poleId) ? p.poleId : p.rtaName || '', stn = boqStNorm(p.status); // ((beta 7.24, RTA strategy) a proposed pole of plan (b): PP_ and its pole's ID)
       if (el === 'Pole') {
@@ -21531,13 +21532,13 @@
         if (Array.isArray(fbp.mloopL)) fbp.mloopL.forEach((v) => add('Maintenance loop', `${v} m`, 'Pole', id)); // v2.42.20: one for each fiber there
         else if (loopYes(fbp) || loopOwnOf(p)) add('Maintenance loop', `${+fbp.mloopM || +b.mloopM || mloopLen()} m`, 'Pole', id); // v2.42.16: and the app's (As-Plan); v2.42.17: a pole's own (closure, dummy NAP, riser)
         // v2.41: the NAP and the hybrid closure on the pole (New unless set Existing)
-        if (p.nap || p.napId) { if (b.napType === 'Dummy NAP') add('Dummy NAP', b.napSz || 'size not set', b.napSt || 'New', p.napId || id); else napRow(b.napType || '', b.napSt || 'New', p.napId || id); }
-        if (p.nap2 || p.nap2Id) { if (b.nap2Type === 'Dummy NAP') add('Dummy NAP', b.nap2Sz || 'size not set', b.nap2St || 'New', p.nap2Id || id); else napRow(b.nap2Type || '', b.nap2St || 'New', p.nap2Id || id); } // v2.42: its second box
+        if (p.nap || p.napId) { if (b.napType === 'Dummy NAP') add('Dummy NAP', b.napSz || 'size not set', b.napSt || 'New', p.napId || id); else napRow(b.napType || '', b.napSt || 'New', p.napId || id, [p, 1]); }
+        if (p.nap2 || p.nap2Id) { if (b.nap2Type === 'Dummy NAP') add('Dummy NAP', b.nap2Sz || 'size not set', b.nap2St || 'New', p.nap2Id || id); else napRow(b.nap2Type || '', b.nap2St || 'New', p.nap2Id || id, [p, 2]); } // v2.42: its second box
         if (p.closure || p.closureId) { if (b.clo) add('Closure', b.clo, b.cloSt || 'New', p.closureId || id); else missing.closure++; }
       } else if (JN[el]) { // beta 6.9: one pull-off or cross-over assembly each, and its extended messenger with no cable on it (whole metres, as the plan writes lengths)
         add(`${JN[el].Name} assembly`, `${JN[el].n} poles`, stn || 'New', id); const mm = jnMsgM(p, L0); if (mm.m) add('Extended messenger', 'metres (no cable on it)', JN[el].Name, id, mm.m);
       } else if (el === 'ODF') { if (b.odf || b.conn) add('ODF', [b.odf, b.conn].filter(Boolean).join(' '), stn, id); else missing.ODF++; }
-      else if (odn && el === 'NAP') { if (!/dummy/i.test(b.napType || '')) napRow(b.napType || '', stn || 'New', id); }
+      else if (odn && el === 'NAP') { if (!/dummy/i.test(b.napType || '')) napRow(b.napType || '', stn || 'New', id, [p, 1]); }
       else if (el === 'Closure' || boxClo(p)) { if (b.clo) add('Closure', b.clo, el === 'Closure' ? stn : boqStNorm(b.cloSt) || stn, el === 'Closure' ? id : p.closureId || id); else missing.closure++; } // v2.42.17: a box's closure is new or existing of its own
       const fL = (fb(p) || {}).mloopL; // v2.42.20: a loop for each fiber there
       if (ENTRANCE_ELS.includes(el) && cefEnt(p)) { /* (beta 7.63, G3-2) the CEF plan's riser loop, below */ }
@@ -25430,7 +25431,7 @@
     return { records: recs, runs };
   }
   function odnTree(name) {
-    name = name || S.project; if (!isOdn(name)) return null; odnBuilt(name); const o = pmeta(name).odn || {}, k = `${splKey(name)}|${JSON.stringify([o.ver || 2, o.lcp || {}, o.rules || {}, o.lock || {}, o.rules1 || {}, ((pmeta(name).splice2 || {}).A || {}).outs || {}])}|${fibers(name).map((f) => `${fidOf(f)}${f.cab || ''}${f.cores || ''}${f.cableId || ''}:${(f.path || []).length}`).join(',')}`;
+    name = name || S.project; if (!isOdn(name)) return null; odnBuilt(name); const o = pmeta(name).odn || {}, k = `${splKey(name)}|${JSON.stringify([o.ver || 2, o.lcp || {}, o.rules || {}, o.lock || {}, o.rules1 || {}, ((pmeta(name).splice2 || {}).A || {}).outs || {}, o.split || 0])}|${fibers(name).map((f) => `${fidOf(f)}${f.cab || ''}${f.cores || ''}${f.cableId || ''}:${(f.path || []).length}`).join(',')}`;
     if (odnMemo.k === k) return odnMemo.v; const I = odnIn(name), v = ODN.tree(I, pmeta(name)); odnMemo = { k, v, runs: I.runs }; return v;
   }
   /** As cabNames: { fid: each RUN's name, cef: each CEF plan's cables }: a CEF plan's UG cable is the feeder it goes on as. */
@@ -32471,10 +32472,10 @@
     await shareFile(blob, `${fn.slice(0, -(e.length + 1)).replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 115)}.${e}`, type);
   }
   /** (beta 7.72, ODN session 7) The ODN splicing page's changes that are the network's own, kept in meta.odn: the rules, an LCP's fiber (its number follows,
-      and the NAPs' IDs on their records), what an export locks. o: { rules, lcp, lock }, each whole (null: none). { ok, msg, project, odn }. */
+      and the NAPs' IDs on their records), what an export locks, (beta 7.76.1) a NAP's splitters. o: { rules, lcp, lock, split }, each whole (null: none). { ok, msg, project, odn }. */
   async function odnSplSave(o) {
     const c = splNow, no = splWriteNo(); if (no) return { ok: false, msg: no }; if (!isOdn(c.name)) return { ok: false, msg: 'This project is not an ODN' };
-    const was = pmeta(c.name).odn || {}, nw = { ...was }; let real = false; ['rules', 'rules1', 'lcp', 'lock', 'loss'].forEach((k) => { if (!Object.prototype.hasOwnProperty.call(o || {}, k)) return; const v = splObj(o[k]) && Object.keys(o[k]).length ? JSON.parse(JSON.stringify(o[k])) : null; if (JSON.stringify(v) === JSON.stringify(was[k] || null)) return; if (v) nw[k] = v; else delete nw[k]; if (k !== 'lock' && k !== 'loss') real = true; });
+    const was = pmeta(c.name).odn || {}, nw = { ...was }; let real = false; ['rules', 'rules1', 'lcp', 'lock', 'loss', 'split'].forEach((k) => { if (!Object.prototype.hasOwnProperty.call(o || {}, k)) return; const v = splObj(o[k]) && Object.keys(o[k]).length ? JSON.parse(JSON.stringify(o[k])) : null; if (JSON.stringify(v) === JSON.stringify(was[k] || null)) return; if (v) nw[k] = v; else delete nw[k]; if (k !== 'lock' && k !== 'loss') real = true; });
     if (JSON.stringify(nw) !== JSON.stringify(was)) { S.meta[c.name] = { ...pmeta(c.name), odn: nw }; LOG.info('project.odn', { k: 'splice' }); if (real) changedAfterApproval(c.name, 'splice'); netAfter(); if (await odnSync('splice')) c.wrote = true; if (real) c.wrote = true; }
     return { ok: true, msg: '', project: spliceData(c.name), odn: pmeta(c.name).odn || {} };
   }
@@ -32814,7 +32815,7 @@
   const splReadyMemo = new Map(); // ((beta 7.69) per project: { k, r }: the steps of every task in Projects read theirs)
   /** What the splicing details are worked out from, as one key (the answers v1 and v2, the route, the records, the purpose): kept results stay until it changes. */
   const splKey = (name) => { const P = points.filter((p) => p.project === name), up = P.reduce((t, p) => (String(p.updated || p.created || '') > t ? String(p.updated || p.created || '') : t), ''), s = spliceOf(name), s2 = spliceOf2(name);
-    return `${name}|${s ? s.at : ''}|${s2 ? s2.at : ''}|${pmeta(name).linksAt || ''}|${P.length}|${up}|${svPurpose(name)}|${splCefW ? cefPlans(name).map((p) => p.at).join(',') : ''}${isOdn(name) ? `|${JSON.stringify([(pmeta(name).odn || {}).rules || {}, (pmeta(name).odn || {}).lcp || {}, (pmeta(name).odn || {}).lock || {}, ...((pmeta(name).odn || {}).ver === 1 ? [1, pmeta(name).odn.rules1 || {}] : [])])}` : ''}`; }; // ((beta 7.72) an ODN project's rules, its LCPs set by hand and what an export locked) ((stage 36) and its sites' CEF plans)
+    return `${name}|${s ? s.at : ''}|${s2 ? s2.at : ''}|${pmeta(name).linksAt || ''}|${P.length}|${up}|${svPurpose(name)}|${splCefW ? cefPlans(name).map((p) => p.at).join(',') : ''}${isOdn(name) ? `|${JSON.stringify([(pmeta(name).odn || {}).rules || {}, (pmeta(name).odn || {}).lcp || {}, (pmeta(name).odn || {}).lock || {}, ...((pmeta(name).odn || {}).ver === 1 ? [1, pmeta(name).odn.rules1 || {}] : []), ...((pmeta(name).odn || {}).split ? [pmeta(name).odn.split] : [])])}` : ''}`; }; // ((beta 7.72) an ODN project's rules, its LCPs set by hand and what an export locked) ((stage 36) and its sites' CEF plans)
   const splReadyKey = (name) => `${splKey(name)}|${(splPipe() || {}).version || ''}`;
   const splReadyKept = (name) => { const M = splReadyMemo.get(name); return M && M.r && M.k === splReadyKey(name) ? M.r : null; };
   async function splReady(name) {
