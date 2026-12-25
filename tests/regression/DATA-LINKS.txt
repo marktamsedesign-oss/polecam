@@ -19,7 +19,7 @@
 15 | records and RUNs > BOQ, KMZ, plan | items, counts, lengths, names and cable IDs | cable-id-on-plan-kmz-boq.spec.cjs, odn-guard-core-access-unchanged.spec.cjs, odn-guard-core-access-unchanged.test.cjs
 16 | all three plans > One PDF | the sheets of the plan, of every CEF plan and of the splicing | link-cef-plans-in-the-plan-zip-and-one-pdf.spec.cjs, splice-one-pdf-after-hiding-a-closure.spec.cjs, splice-one-pdf-nap-box-from-template.spec.cjs, splice-one-pdf-never-drops-edits.spec.cjs, odn-splice-export.spec.cjs
 17 | CEF plans > plan DXF ZIP | the files of every CEF plan | link-cef-plans-in-the-plan-zip-and-one-pdf.spec.cjs
-18 | phone > phone | records, route, CEF plans, splicing and the project's settings | share-replace-keepboth.spec.cjs, share-replace-keepboth.test.cjs, share-take-cef-plans-only.spec.cjs, fields-that-must-travel.test.cjs
+18 | phone > phone | records, route, CEF plans, splicing and the project's settings | share-replace-keepboth.spec.cjs, share-replace-keepboth.test.cjs, share-take-cef-plans-only.spec.cjs, fields-that-must-travel.test.cjs, link-odn-port-photo-in-a-kept-copy.spec.cjs
 19 | plan > reminders | what is still to do: CEF plan and splicing details | asplan-steps-cef-and-splicing.spec.cjs, projects-splicing-row.spec.cjs
 20 | As-Plan > As-Built | records, route, CEF plans, splicing, the reference | asbuilt-starts-from-asplan.spec.cjs, asbuilt-from-asplan-gets-reference.spec.cjs, asbuilt-cef-copies-run.spec.cjs, link-core-access-as-built-unchanged.spec.cjs, link-as-built-boq-planned-numbers.spec.cjs, link-as-built-planned-figures-kept-from-the-start.spec.cjs, link-odn-nap-splitters-planned-and-in-the-kmz.spec.cjs, link-as-plan-renamed-keeps-its-as-built.spec.cjs
 21 | network type, version > ODN network | CORE, ACCESS or ODN; Version 1 or 2; NAP size | network-type-on-new-project.spec.cjs, odn-version-and-nap-size.spec.cjs, odn-v1-in-the-app.spec.cjs, link-odn-type-or-version-change-asks.spec.cjs
@@ -47,4 +47,4 @@
 43 | ODN splicing > Map, Drawing | the link highlighted: its cables and its NAPs, on or off | link-odn-highlighted-link-on-map-and-drawing.spec.cjs
 44 | ODN network > Map | the NAP and LCP boxes, their IDs and their pole | link-odn-nap-boxes-and-ids-on-the-map.spec.cjs
 45 | ODN project details > OLT pin, ODN splicing, cover page | the OLT's name and ID compared with its pin and flagged, the five rows on the cover | link-odn-project-details-and-its-olt.spec.cjs
-46 | power meter test > photos, Excel form, shares | a photo for each port, kept on the NAP's record, sent with the project, on a page of the Excel form | link-odn-power-meter-test-with-photos.spec.cjs
+46 | power meter test > photos, Excel form, shares | a photo for each port, kept on the NAP's record, sent with the project, on a page of the Excel form | link-odn-power-meter-test-with-photos.spec.cjs, link-odn-port-photo-in-a-kept-copy.spec.cjs
