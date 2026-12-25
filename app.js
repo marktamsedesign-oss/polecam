@@ -21057,7 +21057,7 @@
     const SF = siteFieldsOf(), sfm = sfMeta(SF); // v2.41: the site's details as kept (and corrected) in Project details
     const sName = sfm.siteName || m.siteName || (task && task.project) || '', sPla = sfm.plaId || m.plaId || (task && task.site) || '', sSerial = sfm.serial || m.serial || (task && extraOf(task, 'Serial Number')) || ((m.siteExtra || []).find(([k]) => /serial/i.test(k)) || [])[1] || '';
     const known = !!(sName || sPla || sSerial);
-    const oltD = isOdn() ? oltDet(S.project) : null, odnCov = oltD ? [['PLA ID', sPla], ['OLT ID', oltD.id], ['OLT NAME', oltD.name], ['SITE NAME', sName], ['SERIAL NUMBER', sSerial]].filter((x) => x[1]).map(([k, v]) => `${k}: ${v}`) : null; // ((beta 7.78, the owner: "all these info will appear on the Cover page as the project Details") an ODN's cover: under its Project Name, each with its word
+    const oltD = isOdn() ? oltFull(S.project, oltPin(S.project)) : null, odnCov = oltD ? [['PLA ID', sPla], ['OLT ID', oltD.id], ['OLT NAME', oltD.name], ['SITE NAME', sName], ['SERIAL NUMBER', sSerial]].filter((x) => x[1]).map(([k, v]) => `${k}: ${v}`) : null; // ((beta 7.78, the owner: "all these info will appear on the Cover page as the project Details") an ODN's cover: under its Project Name, each with its word
     if (!prev) try { cseLeadSync(m); } catch (e) { /* the CSE Lead as kept */ }
     /* beta 6.6 (the owner: "PMI must should add automatically the poles RTA"): an existing pole (not Globe's) counts in RTA CONVERGE
        (owner CONVERGE), RTA LOCAL COOP (an electric company, a coop or power), RTA OTHER (PLDT POLE) (PLDT only; before 6.6 every other
@@ -25254,11 +25254,19 @@
      goes by the details. */
   const oltDet = (name) => { const F = siteFieldsOf(name); return { name: sfGet(F, SF_ODN[3][1]).trim(), id: sfGet(F, SF_ODN[2][1]).trim() }; }, oltSay = (o) => [o.name, o.id].filter(Boolean).join(' / ');
   const oltPin = (name) => points.find((p) => p.project === name && elemOf(p) === 'Site' && p.siteKind === 'OLT' && !isRef(p)) || null;
-  /** { k: 'differ' | 'none' (no OLT in the details yet), t: in words, det, own, pin } or null: nothing to say. */
+  /** (beta 7.79, the owner's gap 32) The OLT as it is printed: Project details', and where only its name or only its ID is typed there and is the pin's too, the other half from the pin (half: which one is missing in
+      the details, else ''). It writes nothing. */
+  const oltUp = (v) => String(v || '').toUpperCase().replace(/\s+/g, ' ').trim();
+  function oltFull(name, pin) {
+    const d = oltDet(name), own = pin && siteRecOwn(pin); if (!own || !own.name || !own.id || !d.name === !d.id) return { ...d, half: '' };
+    if (d.name) return oltUp(d.name) === oltUp(own.name) ? { name: d.name, id: own.id, half: 'OLT ID' } : { ...d, half: '' }; return oltUp(d.id) === oltUp(own.id) ? { name: own.name, id: d.id, half: 'OLT Name' } : { ...d, half: '' };
+  }
+  /** { k: 'differ' | 'none' (no OLT in the details yet, or half of it), t: in words, det, own, pin } or null: nothing to say. */
   function oltCheck(name) {
     const n = name || S.project; if (!n || !isOdn(n)) return null; const pin = oltPin(n), own = pin && siteRecOwn(pin); if (!own) return null;
-    const det = oltDet(n), up = (v) => String(v || '').toUpperCase().replace(/\s+/g, ' ').trim(), eq = (a, b) => !a || up(a) === up(b);
+    const det = oltDet(n), up = oltUp, eq = (a, b) => !a || up(a) === up(b), half = oltFull(n, pin).half;
     if (!det.name && !det.id) return { k: 'none', t: `Project details has no OLT ID and OLT Name yet: the OLT\u2019s pin on the map says \u201c${oltSay(own)}\u201d`, det, own, pin };
+    if (half) return { k: 'none', t: `Project details has no ${half} yet: the OLT\u2019s pin on the map says \u201c${oltSay(own)}\u201d`, det, own, pin };
     if (own.id ? eq(det.name, own.name) && eq(det.id, own.id) : [det.name, det.id].some((v) => v && up(v) === up(own.name))) return null; // (a pin with one name: it is the one or the other)
     return { k: 'differ', t: `The OLT is \u201c${oltSay(det)}\u201d in Project details and on the single line diagram, but \u201c${oltSay(own)}\u201d on its pin on the map`, det, own, pin };
   }
@@ -31462,7 +31470,7 @@
       the CEF's project name until one is typed in its Site details (APP.link). */
   function cefFixOf(name, pin) {
     const m = pmeta(name), pinRec = pin ? points.find((p) => p.id === pin && p.project === name) : null, F = siteFieldsOf(name);
-    const sName = m.siteName || sfGet(F, /site\s*name|searchring|segment/i) || '', sId = m.plaId || sfGet(F, /pla\s*id/i) || '', olt = pinRec && pinRec.siteKind === 'OLT' && isOdn(name) ? oltDet(name) : null, own = olt && (olt.name || olt.id) ? olt : pinRec ? siteRecOwn(pinRec) : null; // ((beta 7.78) an ODN's OLT: as Project details says it, oltCheck says where its pin differs)
+    const sName = m.siteName || sfGet(F, /site\s*name|searchring|segment/i) || '', sId = m.plaId || sfGet(F, /pla\s*id/i) || '', olt = pinRec && pinRec.siteKind === 'OLT' && isOdn(name) ? oltFull(name, pinRec) : null, own = olt && (olt.name || olt.id) ? olt : pinRec ? siteRecOwn(pinRec) : null; // ((beta 7.78) an ODN's OLT: as Project details says it, oltCheck says where its pin differs)
     /* (stage 36, item 129) a site pin with a SITE NAME / ID of its own: its name and ID (rec: from its record), and the project's site name and PLA ID said (prj),
        so that the plan lets go of them where it had taken them as the project's before (a non-own value equal to one is cleared) */
     return { pinRec, own: !!own, site0: pinRec ? { name: own ? own.name : sName || recName(pinRec) || '', id: own ? own.id : sId, lat: +(+pinRec.lat).toFixed(6), lon: +(+pinRec.lon).toFixed(6), ...(own ? { rec: 1, prj: { name: sName, id: sId } } : {}) } : { name: sName, id: sId }, link: sfGet(F, /project\s*(name|type)/i) || '' };
