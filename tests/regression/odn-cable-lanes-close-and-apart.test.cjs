@@ -9,7 +9,7 @@
    - two cables on one street are drawn close beside each other, 1.25 m at the usual size: never on each other, not further apart than 2 m where neither has a box;
    - also where they do not share their poles: one goes from pole to pole, the other straight past them (it was drawn on the first);
    - also where one cable goes into a side street and comes back the same way: out and back are two lines;
-   - job.odn.gap makes the space smaller or wider (1: as it comes); no gap: the usual one;
+   - job.odn.gap makes the space smaller or wider (1: as it comes); no gap: the usual one; the cables' names go with them, also on a plan whose places are kept;
    - a cable that only runs past a box stays outside it, in both versions;
    - a branch that leaves a box to the side meets the box's long side, not an end that points away from it;
    - a box whose pole stands some metres off its road is drawn in the road beside the pole, not on the pole;
@@ -58,6 +58,11 @@ for (const ver of [1, 2]) {
   test(`Version ${ver}: the space between the cables is the one set for the project`, () => {
     const at = (gap) => { const g = XS.flatMap((x) => gaps(cut(drawn(job(ver, { gap, cables: { 1: all6, 2: all6 } })).cab, x))); return g.reduce((a, b) => a + b, 0) / g.length; }, g0 = at(), g1 = at(1), wide = at(2), close = at(0.7);
     assert.ok(Math.abs(g0 - g1) < 1e-6, 'none set: as 1'); assert.ok(wide > 1.6 * g1 && wide < 2.3 * g1, `twice: ${g1.toFixed(2)} → ${wide.toFixed(2)}`); assert.ok(close < 0.85 * g1 && close >= 0.7, `closer: ${g1.toFixed(2)} → ${close.toFixed(2)}`);
+  });
+  test(`Version ${ver}: a plan whose places are kept: another space takes the cables' names with the cables`, () => {
+    const J = (gap) => job(ver, { gap, cables: { 1: all6, 2: all6 } }), R = (j) => P.T.build(P.SEED_BL, { ...j, cabLabels: true, debug: true }).report, r1 = R(J()), names = (r) => r.movable.filter((m) => /^cab(name)?:/.test(m.id)).map((m) => [m.id, ...m.box.map((v) => +v.toFixed(2))]);
+    const same = R({ ...J(), lock: r1.lock }), wide = R({ ...J(3), lock: r1.lock }), free = R(J(3)); assert.ok(names(r1).length >= 1, 'a name on the plan'); assert.deepEqual(names(same), names(r1), 'nothing changed: where they were');
+    assert.deepEqual(names(wide), names(free), 'wider: as a plan made so from the start'); assert.notDeepEqual(names(wide), names(r1));
   });
   test(`Version ${ver}: a cable that only runs past a box stays outside it`, () => {
     const d = drawn(job(ver, { box: { s1: L, s3: N(2), s5: N(3) }, cables: { 1: all6, 2: all6 }, by: { 2: ['s3', 's5'] } })); for (const b of d.box.filter((x) => x.at[0] > 10)) {

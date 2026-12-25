@@ -290,3 +290,4 @@ link-odn-revised-nap-boundary-asked.spec.cjs
 link-as-built-planned-figures-kept-from-the-start.spec.cjs
 link-odn-spare-port-same-on-every-page.spec.cjs
 odn-cable-lanes-close-and-apart.test.cjs
+odn-drawing-right-click-splicing-and-cable-space.spec.cjs
