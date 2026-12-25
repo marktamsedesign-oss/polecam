@@ -3,6 +3,7 @@
    Found: 2026-12-25. Fixed in: Beta 7.79 / 2.45.81.
    The rule: a port's photo changed or removed after the approval ends the test's approval (said) and the project's on-site approval, as a changed reading does. The owner's choice: a photo ADDED to a port that had
    none leaves both. Tested by stays; a witness typed by hand stays; Undo brings the photo and the witness back, not the project's approval.
+   (Beta 7.80, the owner: a photo for each trial, always from the camera of a phone or tablet, a small icon in the form, the unit beside each number.)
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, number and photo is made up (_odnnet.cjs).
    Run: node --test tests/regression/link-odn-port-photo-changed-after-approval.spec.cjs */
 'use strict';
@@ -33,7 +34,7 @@ test('removed: the same; Undo brings the photo and the witness back, not the pro
   await remove(page, fr, 2); assert.deepEqual(await state(page), { w: NONE, by: 'Juan Demo', ph: ['1'], task: false }); assert.ok((await said()).includes(PH), await said());
   await fr.evaluate(() => window.AskPage.undo()); await Q.saved(page, fr); assert.deepEqual(await state(page), { w: MARIA, by: 'Juan Demo', ph: ['1', '2'], task: false });
 }));
-test('a photo added to a port that had none: both approvals stay, nothing said; a reading changed: off, with its own words', { timeout: 200000 }, () => on(R.COMPUTER, null, async (page, fr, said, b) => {
+test('a photo added to a port that had none: both approvals stay, nothing said; a reading changed: off, with its own words', { timeout: 200000 }, () => on(R.TABLET, null, async (page, fr, said, b) => {
   await pick(page, fr, '.oph[data-p="3"]', b); assert.deepEqual(await state(page), { w: MARIA, by: 'Juan Demo', ph: ['1', '2', '3'], task: true }); assert.doesNotMatch(await said(), /approval/);
   await fr.fill('[data-opm="t.1.0"]', '20'); await fr.press('[data-opm="t.1.0"]', 'Enter'); await Q.saved(page, fr); assert.deepEqual(await state(page), { w: NONE, by: 'Juan Demo', ph: ['1', '2', '3'], task: false }); assert.match(await said(), RD); assert.ok(!(await said()).includes(PH));
 }));
