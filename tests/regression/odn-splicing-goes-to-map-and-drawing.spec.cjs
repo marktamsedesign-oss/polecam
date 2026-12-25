@@ -27,7 +27,7 @@ for (const [dn, dev, phone] of [['computer', R.COMPUTER, false], ['phone', R.PHO
   try {
     let fr = await Q.openSplicing(page); const pos = (fid) => page.evaluate((id) => { const p = window.__polecam.points.find((x) => x.id === id), c = window.__polecam.map.getCenter(); return Math.hypot((p.lat - c.lat) * 111000, (p.lon - c.lng) * 111000 * Math.cos(p.lat * Math.PI / 180)); }, fid), nap = `nap:${L.id('a3')}:1`;
     /* the single line: a NAP's box */
-    await fr.click('[data-view="sld"]'); await fr.waitForSelector('.osh svg'); await hold(page, fr, await at(fr, nap), phone); assert.deepEqual(await menu(fr), { name: 'L901_N02', sub: 'NAP 1:16 · DP-A3', L: WAYS });
+    await fr.click('[data-view="sld"]'); await fr.waitForSelector('.osh svg'); await hold(page, fr, await at(fr, nap), phone); assert.deepEqual(await menu(fr), { name: 'L901_N02', sub: 'NAP 1:16 · DP-A3', L: [...WAYS, 'Use 2 × 1:8'] }); // (7.76.1: a NAP of 16 ports has its other splitters under the four ways)
     const was = await fr.evaluate(() => window.AskPage.placeOf()); await fr.click('#ctxm [data-go="map"]'); await page.waitForFunction(() => document.getElementById('spliceSheet').hidden); await page.waitForSelector('#hlChip:not([hidden])'); await page.waitForTimeout(600); assert.ok(await pos(L.id('a3')) < 3, 'the map is at the NAP'); assert.match(await page.textContent('#hlList'), /Back to splicing/);
     fr = await back(page, '#hlList'); assert.deepEqual(await fr.evaluate(() => window.AskPage.placeOf()), was, 'back where it was: the same view, sheet and NAP');
     /* tapped: picked, the same ways as buttons; the ✕ (and Esc) lets it go */
