@@ -296,3 +296,16 @@ odn-nap-splitter-change.test.cjs
 odn-sld-passing-fibers.test.cjs
 odn-cable-id-on-the-drawings.test.cjs
 link-odn-cable-edited-on-the-splicing.spec.cjs
+# Beta 7.77 / 2.45.79
+link-odn-nap-box-one-1x8.spec.cjs
+link-odn-boxes-splitters-splices-on-the-plan-boq.spec.cjs
+odn-area-drawn-from-map-and-drawing.spec.cjs
+odn-splicing-shows-the-exact-nap.spec.cjs
+link-odn-highlighted-link-on-map-and-drawing.spec.cjs
+link-odn-nap-boxes-and-ids-on-the-map.spec.cjs
+odn-nap-box-16-ports.test.cjs
+odn-letters-and-leg-numbers-at-their-cable.test.cjs
+odn-sheets-by-grid-name.spec.cjs
+odn-project-area-map.test.cjs
+odn-exports-carry-the-company-logo.spec.cjs
+side-buttons-show-the-panes.spec.cjs
