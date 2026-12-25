@@ -11,7 +11,7 @@ const onRecords = async (page) => sorted(Object.fromEntries(await page.evaluate(
 /** On the ODN network page: its words, and the names on its rows. */
 async function networkPage(page) {
   await R.closeAll(page); await page.evaluate(() => window.__polecam.odn.open()); await page.waitForTimeout(500); const words = await page.evaluate(() => document.getElementById('odnNetB').innerText), o = {}, L = words.split('\n').map((x) => x.trim()).filter(Boolean);
-  L.forEach((t, i) => { let m = /^(.+?) · 1:\d+ · at (DP-[A-Z0-9]+)/.exec(t); if (m) o[KEY(m[2])] = m[1]; else if ((m = /^F\d+ · ODF F\d+ · at (DP-[A-Z0-9]+)/.exec(t))) o[KEY(m[1], 1)] = L[i - 1]; });
+  L.forEach((t, i) => { let m = /^(.+?) · (?:\d+ × )?1:\d+ · at (DP-[A-Z0-9]+)/.exec(t); if (m) o[KEY(m[2])] = m[1]; else if ((m = /^F\d+ · ODF F\d+ · at (DP-[A-Z0-9]+)/.exec(t))) o[KEY(m[1], 1)] = L[i - 1]; });
   const notes = await page.evaluate(() => [...document.querySelectorAll('.odnnote span')].map((x) => x.textContent)); await R.closeAll(page); return { words, names: sorted(o), notes };
 }
 /** On the plan, as the plan is made: each pole's boxes. */

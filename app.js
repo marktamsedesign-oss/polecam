@@ -1298,10 +1298,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.79';
+  const APP_VER = '2.45.80';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.77'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '7.78'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = window.GESAA_CHANNEL === 'beta' || STORE === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''); // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -7859,13 +7859,15 @@
     const dataOf = (pm) => { const o = {}; all(pm, 'Data').forEach((d) => { const k = d.getAttribute('name'); if (k && KML_DATA.has(k)) { const v = txt(d, 'value').slice(0, 120); if (v) o[k] = v; } }); return o.element ? o : null; };
     /** (beta 7.76.1, data link 22) What an ODN project's own KMZ says of a NAP's or an LCP's pin (vendor/odn/kmz.js folders): kept beside x, never in it (x.element marks an element of an As-Plan). */
     const odnOf = (pm) => { const o = {}; all(pm, 'Data').forEach((d) => { const k = d.getAttribute('name'); if (k && KML_ODN.has(k)) { const v = txt(d, 'value').slice(0, 120); if (v) o[k] = v; } }); return o.box === 'NAP' || o.box === 'LCP' || (o.nap && (o.splitter || o.ports)) || (o.lcp && o.splitter) ? o : null; };
+    /** (beta 7.78, the owner's gap 27) What the app's own KMZ says of a cable's line (its length and its RUN mark it as one): new or existing, its size, type and own ID, how it is laid, its name (cable). */
+    const cabOfLine = (pm) => { const o = {}; all(pm, 'Data').forEach((d) => { const k = d.getAttribute('name'); if (k && KML_CAB.has(k)) { const v = txt(d, 'value').slice(0, 60); if (v) o[k] = v; } }); const own = o.length_m && (o.run || o.fiber) && (o.cable_type || o.cores || o.status === 'Existing'); delete o.length_m; if (!o.run) delete o.cable; /* (an existing cable's line says its type's words there) */ delete o.run; delete o.fiber; return own ? o : null; };
     for (const pm of all(doc, 'Placemark')) {
       const n0 = txt(pm, 'name'), f0 = folderOf(pm), n = n0.slice(0, 80), f = f0.slice(0, 60), st = styleOf(pm); if (n0.length > 80) cut.names++; if (f0.length > 60) cut.names++;
       for (const g of geoms(pm, [])) {
         const t = g.localName;
         if (t === 'Point') { const c = coords(g)[0], x = dataOf(pm), od = x ? null : odnOf(pm); if (c && out.points.length < REF_MAX_PTS) out.points.push({ n, f, c, col: st.icon || null, ...(st.href ? { ic: st.href.slice(0, 300) } : {}), ...(x ? { x } : {}), ...(od ? { odn: od } : {}) }); else if (c) cut.pins++; } // ((beta 7.24) ic: its icon's image, as the file names it)
         else if (t === 'Polygon') { const c = ringOf(one(g, 'outerBoundaryIs') || all(g, 'outerBoundaryIs')[0]), h = kids(g, 'innerBoundaryIs').map(ringOf).filter((r) => r.length > 2); if (c.length > 2 && out.polys.length < REF_MAX_LINES) out.polys.push({ n, f, c, col: st.line || st.poly || null, ...(h.length ? { h } : {}) }); else if (c.length > 2) cut.areas++; } // ((beta 7.24) its own count, its holes)
-        else { const c = t === 'Track' ? track(g) : coords(g), dc = all(pm, 'Data').find((d) => d.getAttribute('name') === 'cable_id'), cid = dc ? txt(dc, 'value').slice(0, 24) : ''; /* ((beta 7.76, data link 22) an ODN project's own KMZ: the cable's ID) */ if (c.length > 1 && out.lines.length < REF_MAX_LINES) out.lines.push({ n, f, c, col: st.line || null, w: st.w, ...(cid ? { cid } : {}) }); else if (c.length > 1) cut.lines++; }
+        else { const c = t === 'Track' ? track(g) : coords(g), dc = all(pm, 'Data').find((d) => d.getAttribute('name') === 'cable_id'), cid = dc ? txt(dc, 'value').slice(0, 24) : '' /* ((beta 7.76, data link 22) an ODN project's own KMZ: the cable's ID) */, cb = cabOfLine(pm), all1 = cb && dc && !cb.cable_type && cb.status === 'Existing' ? txt(dc, 'value').slice(0, 80) : ''; if (all1) cb.cid0 = all1; /* (a file of before 7.78: its ID with its name behind it, whole) */ if (c.length > 1 && out.lines.length < REF_MAX_LINES) out.lines.push({ n, f, c, col: st.line || null, w: st.w, ...(cid ? { cid } : {}), ...(cb ? { odn: cb } : {}) }); else if (c.length > 1) cut.lines++; }
       }
     }
     return out;
@@ -7873,6 +7875,7 @@
   /** v2.26.1: the data names of a G-eSAA survey KMZ (core.js) read back from a reference; BOQ_KML maps them to the record's sizes. */
   const BOQ_KML = { pole_owner: 'owner', clamp_size: 'clamp', new_pole_size: 'height', pole_class: 'cls', odf_size: 'odf', odf_connector: 'conn', closure_size: 'clo', closure_status: 'cloSt', new_arm: 'arm', guying: 'guy', mloop: 'mloop', nap_type: 'napType', nap_size: 'napSz', nap_status: 'napSt', nap2_type: 'nap2Type', nap2_size: 'nap2Sz', nap2_status: 'nap2St', lcp: 'lcp', grounding: 'ground', riser: 'riser', clamp_type: 'clampType', pole_owner_name: 'ownerName', mloop_length_m: 'mloopM' }; // v2.42.18: + owner name, loop length; v2.29: + arm, guying, loop; v2.37: NAP type, LCP, grounding, riser; v2.39: clamp type
   const KML_ODN = new Set(['box', 'id', 'nap', 'lcp', 'splitter', 'ports', 'fed_by', 'on_pole', 'lcp_id', 'lcp_pole', 'lcp_at', 'splitters']);
+  const KML_CAB = new Set(['length_m', 'run', 'fiber', 'cable', 'status', 'cores', 'cable_type', 'own_id', 'ugm', 'cdr', 'cd']);
   const KML_DATA = new Set(['pole_id', 'element', 'status', 'closure_id', 'nap_id', 'nap2_id', 'nap_splitters', 'nap2_splitters', ...Object.keys(BOQ_KML)]);
   /** The elements of the As-Plan (this As-Built project's reference KMZ) as records: ID, element, status, position, sizes. */
   function planRecsOf(geo) {
@@ -17542,12 +17545,12 @@
     const name = $('renameProject').value.trim(), old = S.project;
     if (!name || name === old) return;
     if (allProjects().includes(name)) { toast('A project with that name already exists'); return; }
-    busy('Renaming…');
+    busy('Renaming…'); const asbs = allProjects().filter((n) => n !== old && (pmeta(n).fromPlan || {}).name && svPurpose(n) === 'As-built' && asbFrom(n) === old && asbHas(n, old)); // ((beta 7.78, the owner's gap 28) the As-Builts started from it, found before its records get the new name
     for (const p of points.filter((x) => x.project === old)) { p.project = name; await dbPut('points', p); }
     S.projects = S.projects.map((x) => (x === old ? name : x));
     if (S.meta && S.meta[old]) { S.meta[name] = S.meta[old]; delete S.meta[old]; }
     pfAutoRenamed(old, name); // ((beta 7.66) it stays in its folder
-    Object.values(S.meta || {}).forEach((m) => { if (m.fromPat === old) m.fromPat = name; });
+    Object.values(S.meta || {}).forEach((m) => { if (m.fromPat === old) m.fromPat = name; }); asbs.forEach((n) => { S.meta[n] = { ...S.meta[n], fromPlan: { ...S.meta[n].fromPlan, name } }; });
     (S.areas || []).forEach((x) => { if (x.project === old) x.project = name; });
     if (S.refs && S.refs[old]) { S.refs[name] = S.refs[old]; delete S.refs[old]; if (refFor === old) refFor = name; }
     if (S.refHidden && old in S.refHidden) { S.refHidden[name] = S.refHidden[old]; delete S.refHidden[old]; }
@@ -21530,7 +21533,7 @@
     const add = (item, size, forWhat, id, n) => { const k = [item, size, forWhat].join('|'), g = groups.get(k) || { item, size, forWhat, qty: 0, ids: [] }; g.qty += n || 1; if (id) g.ids.push(id); groups.set(k, g); }; // (v2.42.18: n each)
     /* (beta 7.72, ODN session 5) an ODN project's rows: each LCP 1x4, each NAP by its size, and its lines (a line for each port of a NAP's splitter: 16 or 8) */
     const sps = (k, n) => { const [p, slot] = k || []; if (p && !p.id) return n > 8 ? (slot === 2 ? p.nap2Sp : p.napSp) || (odnSet().ver === 1 ? 2 : 1) : 1; /* ((beta 7.77, data link 20) planned, from the reference KMZ: as the As-Plan had it (napSpOf), not as this As-Built has it now) */ return ODN.splitsOf(pmeta((p && p.project) || S.project), p ? `${p.id}:${slot}` : '', n); }; // ((beta 7.76.1) the splitters it is on: two 1:8s or one 1:16)
-    const odn = isOdn(), napRow = (t, st, id, k) => { if (!odn) { add('NAP', t || 'NAP', st, id); return; } if (/LCP/.test(t)) { const z = t.replace(/^LCP /, ''); add('LCP', z, st, id); if (/^1x\d+$/.test(z)) add('Splitter', z.replace('x', ':'), 'LCP', id); return; } const n = ODN.ports(t || ODN.napType(pmeta())); /* (beta 7.77, the owner: a NAP box has 16 ports, with 1 × 1:16, 2 × 1:8, or 1 × 1:8 and 8 ports for a future upgrade; "how many 1:4 and how many 1:8 or 1:16") each NAP box by its splitters, and each splitter */ const ns = sps(k, n); add('NAP', /Double/.test(t) ? t : `16 ports (${ns} × 1:${n / ns}${n > 8 ? '' : ', 8 active'})`, st, id); add('Splitter', `1:${n / ns}`, 'NAP', id, ns); add('Lines', `NAP ${odnNapSay(n)}, ${n} each`, st, '', n); };
+    const odn = isOdn(), inBox = (w, st) => (st === 'Existing' ? `${w}, existing` : w) /* (beta 7.78, the owner's gap 29) the splitter inside a box that stands there already: on its own row, nobody buys it; the plan's table (odn.js qty) counts the new ones */, napRow = (t, st, id, k) => { if (!odn) { add('NAP', t || 'NAP', st, id); return; } if (/LCP/.test(t)) { const z = t.replace(/^LCP /, ''); add('LCP', z, st, id); if (/^1x\d+$/.test(z)) add('Splitter', z.replace('x', ':'), inBox('LCP', st), id); return; } const n = ODN.ports(t || ODN.napType(pmeta())); /* (beta 7.77, the owner: a NAP box has 16 ports, with 1 × 1:16, 2 × 1:8, or 1 × 1:8 and 8 ports for a future upgrade; "how many 1:4 and how many 1:8 or 1:16") each NAP box by its splitters, and each splitter */ const ns = sps(k, n); add('NAP', /Double/.test(t) ? t : `16 ports (${ns} × 1:${n / ns}${n > 8 ? '' : ', 8 active'})`, st, id); add('Splitter', `1:${n / ns}`, inBox('NAP', st), id, ns); add('Lines', `NAP ${odnNapSay(n)}, ${n} each`, st, '', n); };
     pts.forEach((p) => {
       const el = elemOf(p), b = p.boq || {}, id = p.poleId && !DREF_RE.test(p.poleId) ? p.poleId : p.rtaName || '', stn = boqStNorm(p.status); // ((beta 7.24, RTA strategy) a proposed pole of plan (b): PP_ and its pole's ID)
       if (el === 'Pole') {
@@ -21591,6 +21594,15 @@
   /* (beta 7.76.1, data links 20 and 40; the owner, 25 Dec 2026: "Kept from the start") An As-Built keeps those rows as its As-Plan had them the day it started, as its reference is of that
      day: meta.fromPlan.boq { at, spl: 1 with its splicing details kept, rows: [[item, size, for, quantity]] }. The As-Plan is only read. Where it says otherwise now, the note under the BOQ and the
      check before an export say it (asbNow); only the check's button renews them, together with the reference made at the start (asbRenew), and one Undo puts both back. */
+  /** (beta 7.78, the owner's gap 28) The As-Plan an As-Built was started from, by its records first (each one's fromPlan is the As-Plan record's id, which a rename keeps): the project named in
+      meta.fromPlan.name when it holds one of them; else the one As-Plan on this device that does; else that name as it is. It only reads ('' : none). asbHas: does from hold one of them (true with
+      none to go by, an As-Built of before they were kept). */
+  const asbIds = (name) => new Set(points.filter((p) => p.project === name && p.fromPlan).map((p) => String(p.fromPlan)));
+  const asbHas = (name, from) => { const I = asbIds(name); return !I.size || points.some((p) => p.project === from && I.has(String(p.id))); };
+  function asbFrom(name) {
+    const kept = String((pmeta(name).fromPlan || {}).name || ''); if (!kept) return ''; const I = asbIds(name), H = new Set(); if (!I.size) return kept;
+    points.forEach((p) => { if (p.project !== name && I.has(String(p.id))) H.add(p.project); }); if (H.has(kept)) return kept; const L = [...H].filter((n) => svPurpose(n) === 'As-plan' && allProjects().includes(n)); return L.length === 1 ? L[0] : kept;
+  }
   const asbKept = (name) => { const b = (pmeta(name).fromPlan || {}).boq; return b && Array.isArray(b.rows) ? b : null; }, ASB_TAKE = 'Take the As-Plan as it is now';
   /** The As-Plan from's rows of BOQ_OWN as they are now, as kept (an error: its splicing could not be read). */
   async function asbFig(from, at) {
@@ -21607,7 +21619,7 @@
       planned column, or that As-Plan is not on the device or cannot be read. Read once until one of the two changes. */
   const asbNowC = { k: '', v: null, p: null };
   function asbNow(name) {
-    const F = pmeta(name).fromPlan || {}, from = String(F.name || ''), info = refInfo(name); if (!from || from === name || svPurpose(name) !== 'As-built' || !boqOn(name) || !info || !allProjects().includes(from) || !points.some((p) => p.project === from)) return null;
+    const F = pmeta(name).fromPlan || {}, from = asbFrom(name), info = refInfo(name); if (!from || from === name || svPurpose(name) !== 'As-built' || !boqOn(name) || !info || !allProjects().includes(from) || !points.some((p) => p.project === from)) return null;
     const t = JSON.stringify([F.boq || 0, info, lookOf(from).v, pmeta(from), points.filter((p) => p.project === from)]); let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 + t.charCodeAt(i)) | 0; const k = `${name}|${from}|${t.length}|${h}`; if (asbNowC.k === k) return asbNowC;
     const C = Object.assign(asbNowC, { k, v: undefined }); C.p = (async () => {
       let v = null; try { const was = planRecsOf(await refGeoFor(name)); if (was.length) {
@@ -21627,7 +21639,7 @@
   /** What an As-Built's BOQ is compared with: its reference KMZ (planFor), and for the rows that has not, the BOQ of the As-Plan it was started from (meta.fromPlan.name): as kept the day it started
       ((beta 7.76.1) asbKept), else as that As-Plan is now when it is on the device. own (its groups), spl (its splicing details are kept), from (its name), asof (the note on their day); own null: why, in words. */
   async function boqPlan() {
-    const plan = await planFor(), nm = S.project; if (!plan || !plan.recs.length) return plan; const from = String((pmeta(nm).fromPlan || {}).name || ''), o = { ...plan, from, own: null, spl: false, why: '' }, K = asbKept(nm);
+    const plan = await planFor(), nm = S.project; if (!plan || !plan.recs.length) return plan; const from = asbFrom(nm), o = { ...plan, from, own: null, spl: false, why: '' }, K = asbKept(nm);
     if (K) { const C = asbNow(nm), v = C ? await C.p : null, day = dateOnly(K.at), hand = !refAsp(nm), first = K.at === (pmeta(nm).fromPlan || {}).at; Object.assign(o, { own: K.rows.map(([item, size, forWhat, qty]) => ({ item, size, forWhat, qty, ids: [] })), spl: !!K.spl, why: K.spl ? '' : `The As-Plan “${from}” had no splicing details kept on ${day}` });
       if (!v || v.D.length) o.asof = (X) => (hand && !X.length ? '' : `The planned ${hand ? odkList(X) : 'figures'} are the As-Plan “${from}”’s as of ${day}${first ? ', when this As-Built started' : ''}. ${!v ? `That As-Plan is ${allProjects().includes(from) ? 'not read here' : `not on this ${DEV}`}.` : `It has changed since: ${asbDiffSay(v.D)}. To plan with it as it is now: Export, in the checks, ${ASB_TAKE}.`}`); return o; }
     if (!from || from === nm) { o.why = 'The reference KMZ does not have them'; return o; } if (!allProjects().includes(from) || !points.some((p) => p.project === from)) { o.why = `The As-Plan \u201c${from}\u201d, which has them, is not on this ${DEV}`; return o; }
@@ -21890,14 +21902,17 @@
   /** ((beta 7.72, ODN session 11; D20) an ODN project's network for its KMZ, as folders (vendor/odn/kmz.js; (beta 7.73) each version's own): null on CORE and ACCESS. */
   function odnKmzNet(rows) {
     if (!isOdn() || !odkLib()) return null; const v1 = odnSet().ver === 1, T = odnTree(), on = new Set(rows.map((r) => String(r.id))), cables = {}, F = S.exp.kmzRoute ? kmzFibers() : [];
-    fibers().forEach((f) => { const q = F.find((x) => x.n === f.n && !x.ex); if (q) cables[String(fidOf(f))] = { n: q.n, name: fibIdLbl((cabLabelOf({ lanes: [f] }, 'a')[0] || {}).t || '', f) || q.cid || '', /* (as the plan writes it: PROPOSED 72C AE FEEDER 1) */ cid: String(f.cableId || '').trim(), /* ((beta 7.76, data link 22) and by itself, so that taking the file back finds it) */ len: q.len, color: q.color, pts: q.pts }; });
+    fibers().forEach((f) => { const q = F.find((x) => x.n === f.n && !x.ex); if (q) cables[String(fidOf(f))] = { n: q.n, name: fibIdLbl((cabLabelOf({ lanes: [f] }, 'a')[0] || {}).t || '', f) || q.cid || '', /* (as the plan writes it: PROPOSED 72C AE FEEDER 1) */ cid: String(f.cableId || '').trim(), /* ((beta 7.76, data link 22) and by itself, so that taking the file back finds it) */ len: q.len, color: q.color, pts: q.pts, data: kmzCab(f).filter(([k]) => k !== 'cores') }; });
     const net = odkLib().folders({ records: rows.map((r) => ({ id: String(r.id), lat: r.lat, lon: r.lon, poleId: r.poleId, ...(v1 && hasClo(r) ? { clo: String((elemOf(r) === 'Closure' ? r.poleId : r.closureId) || 'CLOSURE') } : {}) })) }, T, { cables, splitsOf: (z) => { const n = ODN.splitsOf(pmeta(), z.key, z.size); return z.size > 8 && n !== (v1 ? 2 : 1) ? n : 0; }, draw: ODN.drawOf(pmeta(S.project)), ...(v1 ? { ver: 1 } : {}), areas: arList().map((a) => ({ k: a.k, ...(v1 ? { nap: a.nap } : {}), name: a.name, label: a.k === 'nap' ? arName(a) : a.name, pts: a.pts })) }); return on.size && net.kml ? net : null;
   }
+  /** (beta 7.78, the owner's gap 27) A RUN of an ODN project as its KMZ says it, for taking the file back (vendor/odn/kmz.js take, odkWrite): new or existing, its type, its size, the ID typed (alone; cable_id
+      of an existing one has the cable's name behind it) and, for an underground one, how it is laid where that was set. [[name, value]] */
+  const kmzCab = (f) => [['status', f.ex ? 'Existing' : 'New'], ['cores', f.ex ? exCores(f) : (CAB[f.cab] || {}).cores || ''], ['cable_type', f.cab || ''], ['own_id', String(f.cableId || '').trim()], ...(!f.ex && isUG(f.cab) ? [['ugm', f.ugm || ''], ['cdr', f.cdr || ''], ['cd', f.cd || '']] : [])].filter(([, v]) => v !== '');
   /** v2.42.20: the fibers for the KMZ: each one line from its start to its end. */
   function kmzFibers() {
-    const R = routeModel(); if (!R.fib) return []; const all = fibers(), by = R.fib.by;
+    const R = routeModel(); if (!R.fib) return []; const all = fibers(), by = R.fib.by, odn = isOdn();
     return R.fib.list.filter((f) => f.path.length > 1).map((f) => { const a = fibEnd(f, 'from', by), b = fibEnd(f, 'to', by);
-      return { n: f.n, side: fibSide(f, all, by), cable: f.cab || '', ex: !!f.ex, cores: f.ex ? exCores(f) : null, len: f.len, ...(cabNameOf(f) ? { cid: cabNameOf(f) } : {}), /* (beta 7.61, F) its cable ID; ((beta 7.65, F-b) with its leg, as the splicing names it) */ /* v2.42.21 */ color: fibColor(f), from: `${a.kind === 'Pole' ? '' : `${a.kind} `}${a.ref}`, to: `${b.kind === 'Pole' ? '' : `${b.kind} `}${b.ref}`, pts: f.path.map((id) => by.get(id)).map((p) => ({ lat: p.lat, lon: p.lon, poleId: p.poleId || '' })) }; });
+      return { n: f.n, side: fibSide(f, all, by), cable: f.cab || '', ex: !!f.ex, cores: f.ex ? exCores(f) : null, len: f.len, ...(cabNameOf(f) ? { cid: cabNameOf(f) } : {}), /* (beta 7.61, F) its cable ID; ((beta 7.65, F-b) with its leg, as the splicing names it) */ /* v2.42.21 */ ...(odn && f.ex ? { data: kmzCab(f).filter(([k]) => k !== 'status') } : {}), color: fibColor(f), from: `${a.kind === 'Pole' ? '' : `${a.kind} `}${a.ref}`, to: `${b.kind === 'Pole' ? '' : `${b.kind} `}${b.ref}`, pts: f.path.map((id) => by.get(id)).map((p) => ({ lat: p.lat, lon: p.lon, poleId: p.poleId || '' })) }; });
   }
   /* ---- labeled photos for training a recognition model ---- */
   let dsScope = 'project';
@@ -25387,6 +25402,8 @@
   function odnChips(box, L, now, pick) {
     box.textContent = ''; L.forEach(([v, t, off]) => { const b = document.createElement('button'); b.type = 'button'; b.className = box.classList.contains('seg') ? 'chip small' : 'chip'; b.dataset.v = String(v); b.textContent = t; b.disabled = !!off; if (off) b.title = off; b.setAttribute('aria-pressed', String(String(v) === String(now))); b.addEventListener('click', () => pick(v)); box.appendChild(b); });
   }
+  /** (beta 7.78, the owner's gap 26) A NAP on the ODN network page: its size as always; on the splitters that are not its version's usual ones (chosen on the splicing page), those too. */
+  const odnBoxSay = (z) => { const n = ODN.splitsOf(pmeta(), z.key, z.size), v1 = odnSet().ver === 1, own = `${n} × 1:${z.size / n}`; return n === (v1 && z.size > 8 ? 2 : 1) ? odnNapSay(z.size) : v1 ? `${z.size} ports (${own})` : own; };
   const ODN_VER = [[2, 'Version 2'], [1, 'Version 1']], odnNapSay = (n) => (odnSet().ver === 1 ? `${n} ports` : `1:${n}`), // ((beta 7.73) Version 1's NAP: two 1:8s, or one)
     /* (beta 7.77, the owner: "NAP box only holds 16 ports, meaning it is either 1 1:16 or 2 1:8"; an 1x8 "8 ports active with addtl 8 for future upgrades") what a new NAP box starts with, its version's own first */
     ODN_SPL = { '16x1': '1 × 1:16', '16x2': '2 × 1:8', 8: '1 × 1:8' }, odnNaps = (v) => (+v === 1 ? ['16x2', '16x1', '8'] : ['16x1', '16x2', '8']).map((k) => [k, ODN_SPL[k]]), odnNapK = (s) => (s.nap === 8 ? '8' : `16x${s.sp || (+s.ver === 1 ? 2 : 1)}`), odnNapO = (k) => (k === '8' ? { nap: 8 } : { nap: 16, sp: +k.slice(3) });
@@ -25439,7 +25456,7 @@
   function odnBuilt(name) {
     const m = pmeta(name), o = m.odn || {}, lk = o.lock || null, put = (lock) => { const { lock: was, ...rest } = pmeta(name).odn || {}; S.meta[name] = { ...pmeta(name), odn: { ...rest, ...(lock ? { lock } : {}) } }; persist(); LOG.info('odn.built', { lock: lock ? Object.keys(lock.lcps || {}).length : -1 }); };
     if (svPurpose(name) !== 'As-built') { if (lk && lk.built) { const { built, ...k } = lk; put(built === 2 ? null : k); } return; }
-    if ((lk && lk.built) || !points.some((p) => p.project === name)) return; const from = (m.fromPlan || {}).name, ver = odnSet(name).ver; let W = null;
+    if ((lk && lk.built) || !points.some((p) => p.project === name)) return; const from = asbFrom(name), ver = odnSet(name).ver; let W = null;
     try {
       if (from && from !== name && allProjects().includes(from) && isOdn(from) && odnSet(from).ver === ver) { const T = odnTree(from), map = new Map(points.filter((p) => p.project === name && p.fromPlan).map((p) => [String(p.fromPlan), String(p.id)])); if (T && T.lcps.length && map.size) W = asbSwap(ODN.lockOf(T, ver, (pmeta(from).odn || {}).lock), map); }
       if (!W) { const own = {}; points.filter((p) => p.project === name).forEach((p) => { const b = p.boq || {}; [1, 2, 0].forEach((s) => { const [f, mk] = ODN_ID[s]; if ((s === 0) === (elemOf(p) === 'NAP') && b[mk] && b[mk] === p[f]) own[`${p.id}:${s}`] = p[f]; }); }); W = ODN.lockFrom(ODN.tree(odnIn(name), { ...m, odn: { ...o, lock: null } }), odnSet(name).rules, ver, own); }
@@ -25562,7 +25579,7 @@
       g.lcps.forEach((k) => { const l = lcp.get(k), R = el('div', 'odnlcp'); R.dataset.lcp = k; const h = el('div', 'odnrow'); h.appendChild(el('b', '', l.name || 'LCP (no number)')); const fd = (FD && FD[k]) || null; h.appendChild(el('span', 'grow', `F${l.f} \u00b7 ${fd && !fd.ok ? 'no feed' : `ODF F${fd ? fd.port : l.odf}`} \u00b7 at ${pn(l.pole)}${l.hold === 'closure' ? ', in its closure' : ''}${fd && fd.ok && fd.own ? ' \u00b7 port set on the splicing' : ''}${l.hand ? ' \u00b7 set by hand' : ''}${l.name !== l.id ? ` \u00b7 its ID is typed: ${l.name} (the app\u2019s number: ${l.id || 'none'})` : ''}`));
         const b = el('button', 'btn small', 'Change'); b.type = 'button'; b.addEventListener('click', () => guard(() => odnLcpAsk(k), 'Not changed')); h.appendChild(b); R.appendChild(h);
         if (fd && !fd.ok) { const q = el('div', 'odnrow odnofeed'), sb = el('button', 'btn small', 'Show'); sb.type = 'button'; sb.addEventListener('click', () => guard(() => odnShow(l.rec), 'Not shown')); q.appendChild(el('span', 'grow', `It has no feed: ${fd.why}.`)); q.appendChild(sb); R.appendChild(q); }
-        l.naps.forEach((q) => { const z = nap.get(q); const nr = el('div', 'odnrow'); nr.appendChild(el('p', 'odnline nap grow', `${z.name || `N${String(z.n).padStart(2, '0')}`} \u00b7 ${odnNapSay(z.size)} \u00b7 at ${pn(z.pole)}${z.fid !== g.fid ? ` \u00b7 on ${(cable.get(z.fid) || {}).name || ''}` : ''}${z.name !== z.id ? ` \u00b7 its ID is typed: ${z.name} (the app\u2019s number: ${z.id || 'none'})` : ''}`)); const nb = el('button', 'btn small', 'Boundary'); nb.type = 'button'; nb.dataset.nap = q; nb.title = arList().some((a) => a.nap === q) ? 'Its boundary: change its points' : 'Draw the area it covers'; nb.addEventListener('click', () => guard(() => arForNap(q), 'Not drawn')); nr.appendChild(nb); R.appendChild(nr); }); if (!l.naps.length) R.appendChild(el('p', 'odnline nap', 'No NAP after it yet')); G.appendChild(R); });
+        l.naps.forEach((q) => { const z = nap.get(q); const nr = el('div', 'odnrow'); nr.appendChild(el('p', 'odnline nap grow', `${z.name || `N${String(z.n).padStart(2, '0')}`} \u00b7 ${odnBoxSay(z)} \u00b7 at ${pn(z.pole)}${z.fid !== g.fid ? ` \u00b7 on ${(cable.get(z.fid) || {}).name || ''}` : ''}${z.name !== z.id ? ` \u00b7 its ID is typed: ${z.name} (the app\u2019s number: ${z.id || 'none'})` : ''}`)); const nb = el('button', 'btn small', 'Boundary'); nb.type = 'button'; nb.dataset.nap = q; nb.title = arList().some((a) => a.nap === q) ? 'Its boundary: change its points' : 'Draw the area it covers'; nb.addEventListener('click', () => guard(() => arForNap(q), 'Not drawn')); nr.appendChild(nb); R.appendChild(nr); }); if (!l.naps.length) R.appendChild(el('p', 'odnline nap', 'No NAP after it yet')); G.appendChild(R); });
       box.appendChild(G); });
     arRender(box, el);
   }
@@ -25687,10 +25704,10 @@
       K.pois.forEach((x, i) => { if (x.how === 'has') return; const r = edit(x.how === 'new' ? id[`poi:${i}`] : x.rec); if (r && !hasClo(r)) { r.closure = true; r.boq.cloSt = 'New'; delete r.boq.cloNo; if (x.cid && !r.closureId) r.closureId = x.cid; } });
       for (const r of map2.values()) { await dbPut('points', r); const i = points.findIndex((x) => x.id === r.id); if (i >= 0) points[i] = r; }
       const F = fibers(); let L2 = links(), k = nextFibN(F); const have = new Set(L2.map((l) => spanKey(l[0], l[1]))), sizes = Object.keys(CAB).filter((c) => CAB[c].cores && splCab({ cab: pmeta().cable }, CAB[c].cores) === c).map((c) => CAB[c].cores).sort((a, b) => a - b), cabOf = (c) => odnCabOf(c) || splCab({ cab: pmeta().cable }, sizes.find((x) => x >= c)) || `F${c}`;
-      K.runs.forEach((r) => { const cab = cabOf(r.cores), path = r.path.map(rid); path.slice(1).forEach((b, i) => { const s = spanKey(path[i], b); if (!have.has(s)) { have.add(s); L2 = L2.concat([linkWith(path[i], b, cab)]); } }); F.push({ n: k++, cab, side: 'auto', ex: false, own: true, ...(r.cid ? { cableId: r.cid } : {}), path, fromSt: '', toSt: '' }); });
+      K.runs.forEach((r) => { const cab = CAB[r.cab] && CAB[r.cab].cores ? r.cab : cabOf(r.cores), path = r.path.map(rid), ug = !r.ex && r.laid && isUG(cab) ? { ...(UG_METHODS.some(([k]) => k === r.laid.ugm) ? { ugm: r.laid.ugm } : {}), ...(UG_CDS.includes(r.laid.cd) ? { cd: r.laid.cd } : {}), ...(/^[12]$/.test(r.laid.cdr || '') ? { cdr: +r.laid.cdr } : {}) } : {}; if (!r.ex) path.slice(1).forEach((b, i) => { const s = spanKey(path[i], b); if (!have.has(s)) { have.add(s); L2 = L2.concat([linkWith(path[i], b, cab)]); } }); F.push({ n: k++, cab, side: 'auto', ex: !!r.ex, ...(r.ex ? { cores: r.cores } : {}), ...ug, own: true, ...(r.cid ? { cableId: r.cid } : {}), path, fromSt: '', toSt: '' }); }); // ((beta 7.78, the owner's gap 27) the app's own KMZ says the type, and an existing cable: no spans of its own, as Route's Existing)
       if (K.runs.length) setRoute(L2, F); const step = { id: uid(), project: proj, how: 'kmz', snap, was, made, odn0, lock0 };
       const A = ODN.areasFrom(geo.polys || [], arNaps().map((z) => ({ key: z.key, id: z.id, c: [+z.rec.lat, +z.rec.lon] })), arList(), uid, true), cl = A.take.filter((a) => a.k === 'cluster').length, asked = new Set((swap || []).map((c) => c.was.id)), SW = A.changed.filter((c) => asked.has(c.was.id)); A.left.push(...arKeptSay(A.changed.filter((c) => !asked.has(c.was.id)))); if (SW.length) step.swapped = SW.map((c) => c.was); if (A.take.length || SW.length) arPut(arSwapped(SW).concat(A.take), 'taken from the reference KMZ', true);
-      { const own = ODN.splitPut, d = odnSet().ver === 1 ? 2 : 1; let sp = (pmeta(proj).odn || {}).split || {}, n = 0; K.naps.forEach((z) => { if (z.how === 'has' || z.size === 8 || !z.to) return; const w = z.sp || (z.said ? d : 0), key = `${z.to}:${z.slot}`; if (w && ODN.splitsOf({ odn: { ...(pmeta(proj).odn || {}), split: sp } }, key, 16) !== w) { sp = own({ odn: { ...(pmeta(proj).odn || {}), split: sp } }, key, w); n++; } }); if (n) odnPut({ split: sp }); } // ((beta 7.77, data link 22) a NAP on the other splitters than its version's, as the app's own KMZ says it)
+      { const own = ODN.splitPut; let sp = (pmeta(proj).odn || {}).split || {}, n = 0; K.naps.forEach((z) => { if (z.how === 'has' || z.size === 8 || !z.to) return; const w = z.sp, key = `${z.to}:${z.slot}`; if (w && ODN.splitsOf({ odn: { ...(pmeta(proj).odn || {}), split: sp } }, key, 16) !== w) { sp = own({ odn: { ...(pmeta(proj).odn || {}), split: sp } }, key, w); n++; } }); if (n) odnPut({ split: sp }); } // ((beta 7.77, data link 22) a NAP on the other splitters than its version's, as the app's own KMZ says it; (beta 7.78, the owner's gap 27) whatever the version it comes from: each keeps what it had)
       const T0 = odnTree(), U1 = odnSet().rules, hand = { ...((pmeta(proj).odn || {}).lcp || {}) }; let turned = 0; const NW = K.lcps.filter((l) => l.how !== 'has' && l.id).map((l) => ({ n: +l.id.slice(1), x: T0 && T0.lcps.find((q) => q.key === `${l.to}:${l.slot}`) })).filter((q) => q.x).sort((a, b) => a.n - b.n); NW.forEach(({ n, x }) => { const all = NW.filter((q) => q.x.leg === x.leg), of = (m) => U1.feed + m - U1.no0 - (x.leg - 1) * U1.perLeg, own = all.every((q) => of(q.n) >= U1.feed && of(q.n) < U1.feed + U1.perLeg), whole = all.length <= U1.perLeg && T0.lcps.filter((q) => q.leg === x.leg).length === all.length, f = own ? of(n) : whole ? U1.feed + all.findIndex((q) => q.x === x) : x.f; if (x.no !== n || x.f !== f) { hand[x.key] = own ? { f } : { ...(f !== x.f ? { f } : {}), no: n }; turned++; } }); if (turned) odnPut({ lcp: hand }); /* (its number is the reference's, whatever the route would give it; a number of the leg's own five is its fiber too, and other numbers take the leg's fibers in their order) */
       /* its NAPs keep the reference's names too (as an export's: odn.lock.naps), also one named for an LCP on a branch that leaves its cable before it */
       const T1 = odnTree(), KN = {}; let named = 0; if (T1) K.naps.forEach((z) => { if (z.how === 'has') return; const m = /^(L\d+)_N(\d\d)$/.exec(z.id), x = m && T1.naps.find((q) => q.key === `${z.to}:${z.slot}`), l = x && T1.lcps.find((q) => q.id === m[1]), n = m ? +m[2] : 0; if (!l || n < 1 || n > Math.max(4, U1.napsPerLcp)) return; KN[x.key] = l.key === x.lcp ? [l.key, n] : [l.key, n, 1]; if (x.id !== z.id) named++; }); if (named) { const ver = odnSet().ver, l0 = (pmeta(proj).odn || {}).lock || {}, lk = (+l0.ver === 1) === (ver === 1) || (l0.ver == null && !l0.lcps) ? l0 : {}; odnPut({ lock: { ...lk, ...(lk.lcps ? {} : { ver }), naps: { ...(lk.naps || {}), ...KN } } }); } /* ((beta 7.76, data link 22) with their version: read on Version 1 too */
@@ -26261,7 +26278,7 @@
      As-Built's own; the loops and groundings its plan adds, only where the As-Built's record has no answer; a pin not moved since drawn as on the As-Plan.
      One Undo step puts all of it back. */
   /** The As-Plan whose Drawing the As-Built name can take ('': none). */
-  const asbOld = (name) => { const F = pmeta(name).fromPlan; return F && F.name && !F.drw && !isAcc(name) && svPurpose(name) === 'As-built' && asbPlans().includes(F.name) && points.some((p) => p.project === name && p.fromPlan) ? String(F.name) : ''; };
+  const asbOld = (name) => { const F = pmeta(name).fromPlan; if (!F || !F.name || F.drw || isAcc(name) || svPurpose(name) !== 'As-built') return ''; const from = asbFrom(name); return asbPlans().includes(from) && points.some((p) => p.project === name && p.fromPlan) ? from : ''; };
   /** Whether the As-Plan from has something of its own to take (its Drawing or its Plan style). */
   const asbHasDrw = (from) => { const m = pmeta(from); return DRW_ALL.some((k) => !ASB_OWN.includes(k) && k !== 'parts' && m[k] != null && (typeof m[k] !== 'object' || Object.keys(m[k]).length)); };
   async function asbTakeDrw(name) {
@@ -32396,9 +32413,9 @@
     const logo = await splLogo(c.name); if (splNow !== c) return null; // ((beta 7.59) the Company logo, for the title block)
     const cefDown = splCefDownText(c.name); if (cefDown) LOG.warn('splice.cef.down', { n: splCefDownSites(c.name).length }); // ((beta 7.61, C) the page's banner)
     const cefPut = await cefRiserSync(c.name).catch((e) => { LOG.warn('cef.clo.sync', errInfo(e)); return []; }); if (splNow !== c) return null; // ((beta 7.61, E) the riser closures saved on their pole records: the page's Undo takes one back off
-    let lossPlan = {}; { const fp = pmeta(c.name).fromPlan; if (isOdn(c.name) && fp && fp.name) { if (!fp.loss && allProjects().includes(fp.name)) await splLibs(c.name).catch((e) => LOG.warn('odn.loss.libs', errInfo(e))); if (splNow !== c) return null; lossPlan = odnLossPlan(c.name); } } // ((beta 7.74) each NAP's budget as planned, beside the As-Built's
+    let lossPlan = {}; { const fp = pmeta(c.name).fromPlan; if (isOdn(c.name) && fp && fp.name) { if (!fp.loss && allProjects().includes(asbFrom(c.name))) await splLibs(c.name).catch((e) => LOG.warn('odn.loss.libs', errInfo(e))); if (splNow !== c) return null; lossPlan = odnLossPlan(c.name); } } // ((beta 7.74) each NAP's budget as planned, beside the As-Built's
     const pd = spliceData(c.name), cefNote = cefOwnPoleText(c.name, pd);
-    const fp = pmeta(c.name).fromPlan, fromPlan = fp && fp.A && typeof fp.A === 'object' && svPurpose(c.name) === 'As-built' ? { name: String(fp.name || ''), A: fp.A, names: fp.names || {} } : null; // ((beta 7.61, H) the As-Plan's answers it started from
+    const fp = pmeta(c.name).fromPlan, fromPlan = fp && fp.A && typeof fp.A === 'object' && svPurpose(c.name) === 'As-built' ? { name: asbFrom(c.name), A: fp.A, names: fp.names || {} } : null; // ((beta 7.61, H) the As-Plan's answers it started from
     return { project: pd, cefDown, cefPut, cefNote, cefSwap: cefSwapText(c.name), fromPlan, saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, light: lk && lk.project === c.name ? lk.q : null, /* (beta 7.77) the link highlighted on the Map or the Drawing */ back: c.back, cefPins: planPins(c.name), /* (beta 7.69: its sites with a CEF plan to open) */ ver: `${APP_NAME} ${VER_LABEL}`, logo, ...(isOdn(c.name) ? { odn: pmeta(c.name).odn || {}, lossPlan, me: String((S.user && S.user.name) || S.userName || '').trim(), appr: odnAppr(c.name), apprBy: odnApprBy(c.name) } : {}), /* (beta 7.72, ODN session 7) its rules, LCPs set by hand, lock */
       saved2: s2 ? { v: 2, A: s2.A, D: s2.D, E: s2.E, title: s2.title, set: s2.set, at: s2.at } : null }; // (stage 26: the v2 work first; saved (v1) kept for the page to upgrade a v1 project once)
   }
@@ -32725,8 +32742,8 @@
   }
   /** Each NAP's budget on the As-Plan an As-Built was made from: what came with it (meta.fromPlan.loss), else worked out from that As-Plan when it is on this device. {}: none. */
   function odnLossPlan(name) {
-    const fp = pmeta(name).fromPlan; if (!isOdn(name) || !fp || !fp.name) return {}; if (fp.loss) return fp.loss; if (!allProjects().includes(fp.name) || !isOdn(fp.name)) return {};
-    try { return odnLossOf(fp.name, new Map(points.filter((p) => p.project === name && p.fromPlan).map((p) => [String(p.fromPlan), String(p.id)]))); } catch (e) { LOG.warn('odn.loss.plan', errInfo(e)); return {}; }
+    const fp = pmeta(name).fromPlan; if (!isOdn(name) || !fp || !fp.name) return {}; if (fp.loss) return fp.loss; const from = asbFrom(name); if (!allProjects().includes(from) || !isOdn(from)) return {};
+    try { return odnLossOf(from, new Map(points.filter((p) => p.project === name && p.fromPlan).map((p) => [String(p.fromPlan), String(p.id)]))); } catch (e) { LOG.warn('odn.loss.plan', errInfo(e)); return {}; }
   }
   /** The budgets of an ODN project's NAPs, by their boxes' keys on the records of map (its ids → the other project's). */
   function odnLossOf(from, map) {
