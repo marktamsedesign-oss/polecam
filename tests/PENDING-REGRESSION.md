@@ -4,6 +4,24 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.79 / 2.45.81 (on beta 7.78 / 2.45.80): the number and unit read from a meter's photo, dBm and dB, data link gaps 30 to 34
+
+The owner (25 Dec): a list of five data link gaps, in the order 30, 31, 32, 34, 33, a commit and a test each, and a reader for the photo of the power meter. In the README's "What changed" (beta 7.79 / 2.45.81) and in
+CLAUDE.md. New: the files under "Beta 7.79 / 2.45.81" in `tests/regression/REQUIRED.txt` and one more test in `link-odn-project-details-and-its-olt`; link 47 in `DATA-LINKS.txt`. No older test was changed.
+
+Each gap's test was run on the app before its fix and failed there: 30 with a picture without a source; 31 with the approver still named and the project approved; 32 with `DEMO OLT` alone and no note; 34 with `PLA-0042`
+on the title sheet, the title block and the CEF plan; 33 with "It has changed since" and the button.
+
+The reader, on 130 made-up screens (`tests/regression/_meter.cjs`; five looks, tilted, blurred, with glare): 121 read right, 9 not read, none read wrong; the unit right on 120 and not read on 1. One of them was misread at
+first (`29.54 dB` as `29.544`) and made the rule that a third decimal needs its unit after it. The reader of the Android app (ML Kit) was only imitated here. It has **not** been tried on photos of real meters yet: the
+sites with sample pictures are closed to the session.
+
+The data link tests: 43 files, 147 of 147 checks.
+
+The whole suite on this release (25 Dec, on f198400, before the push), in one go: 482 files, 444 passed, 38 skipped (the same 38 as before), none failed. A first run, on 514a84f, was stopped after three files of the
+splicing page had failed (`link-odn-nap-splitter-on-every-page`, `odn-splicing-goes-to-map-and-drawing`, `odn-splicing-shows-the-exact-nap`): a new style had the name of the highlighter's drawing and moved it.
+Corrected in the app; no test was changed for it.
+
 ## Beta 7.78 / 2.45.80 (on beta 7.77 / 2.45.79; main is 2.45.69): the power meter test with photos, an ODN's project details, data link gaps 26 to 29
 
 The owner (25 Dec): two photos and a sample (kept out of the repository) and a list of four data link gaps, in the order 29, 28, 26, 27, a commit and a test each. In the README's "What changed" (beta 7.78 / 2.45.80) and
@@ -26,6 +44,10 @@ three above): 264 passed, 1 skipped (one of the 38), none failed.
 
 Found on the way and not changed: when the named As-Plan of an As-Built has none of its records and no other project has them (the As-Plan deleted, and another project given its name), the As-Built still compares
 with the project of that name, as before (the owner's prompt: "else the name as it is, as today").
+
+**Main 2.45.80 (25 Dec; the owner: "If previous beta test is a full regression passed then Push to main"):** everything of beta 7.69 to 7.78. First the files that had not run again on the final code (174 of them, on
+d470f64): all passed; six of them only when repeated by themselves, the first time the computer was overloaded by other work beside them. So every file on the final code: 476 files, 438 passed, 38 skipped, none failed. On
+main's copy the offline tests (8 of 8) and the difference against beta (only `VERSION`).
 
 ## Beta 7.77 / 2.45.79 (on beta 7.76.1 / 2.45.78; main is 2.45.69): the highlighter, the NAP boxes and the areas on the map; the ODN plan and its BOQ
 
