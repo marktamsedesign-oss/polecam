@@ -35,6 +35,7 @@ details.oinfo>summary{cursor:pointer;min-height:40px;padding:9px 4px;color:var(-
 .obtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 /* (beta 7.74) the bar over the list: by LCP or by pole, and Find */
 .ofbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--surface)}.ofbar[hidden]{display:none}
+.ofat{min-height:44px;padding:4px 12px;border:1px solid #1c7ed6;border-radius:999px;background:#e7f1fd;color:#0b3d66;font-size:13px;white-space:nowrap}.ofat[hidden]{display:none}.orow.at,.ostop.at,.olcp.at,.oleg.at,.ojoin.at,[data-nap].at{outline:3px solid #1c7ed6;outline-offset:-1px;box-shadow:0 0 0 4px rgba(28,126,214,.2)}
 .ofbar .vseg button{min-height:44px;padding:4px 14px;font-weight:700}
 #fibFind{flex:1 1 170px;max-width:340px;min-height:44px;min-width:0;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:inherit;font:inherit}
 /* an LCP as it is on the pole: its light's way in, the 1:4, a line of each output's fiber color */
@@ -91,7 +92,7 @@ details.oinfo>summary{cursor:pointer;min-height:40px;padding:9px 4px;color:var(-
 .otr polygon{stroke:#1f5fd6}.otr .z{fill:rgba(31,95,214,.12);stroke-width:.9}.otr .s{fill:rgba(31,95,214,.2);stroke-width:.4}.otr .d{fill:#1f5fd6}@keyframes otrm{to{stroke-dashoffset:-4}}@media (prefers-reduced-motion:reduce){.otr .m,.oring.go{animation:none}.otr .m{stroke-dasharray:none}}
 .opickb .way{color:var(--ink);max-width:46em}
 /* (beta 7.76) an ODF's or a closure's own size, ID and status in its panel */
-.oedt{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;margin:0 0 10px}.oedt>span{color:var(--muted);font-size:12.5px}.oedt input,.oedt select{width:100%;min-width:0;height:36px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit}.oedt .vseg{justify-self:start}
+.osplt .vseg{flex-wrap:wrap}.osplw{margin:-4px 0 10px;color:var(--muted);font-size:.86em}.oedt{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;margin:0 0 10px}.oedt>span{color:var(--muted);font-size:12.5px}.oedt input,.oedt select{width:100%;min-width:0;height:36px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit}.oedt .vseg{justify-self:start}
 .oedt .oewd{grid-column:1/-1}.oedt .oewh{color:var(--ink);font-weight:700;padding-top:4px}.oedt>.oewf{color:var(--ink)}
 @media (pointer:coarse){.oedt input,.oedt select{height:44px;font-size:16px}.oedt .vseg button{min-height:44px;min-width:76px}}
 .opickb[hidden]{display:none}.opickb .t{min-width:0;padding-right:6px}.opickb b{display:block}.opickb small{display:block;color:var(--muted)}.olcp,.ojoin,.olegh{-webkit-touch-callout:none}
@@ -103,7 +104,7 @@ details.oinfo>summary{cursor:pointer;min-height:40px;padding:9px 4px;color:var(-
 .osl{margin:0 auto 4px;color:var(--muted);font-weight:700;font-size:calc(12px * var(--fs))}
 .ozoom{position:absolute;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px;z-index:3}
 .oempty{padding:30px 14px;text-align:center;color:var(--muted)}
-:root[data-theme="dark"] .onote.bad,:root[data-theme="dark"] .orow.bad{background:#3a1619;color:#ffb3b3;border-color:#a33a3a}
+:root[data-theme="dark"] .ofat{background:#12304a;color:#a5d8ff}:root[data-theme="dark"] .onote.bad,:root[data-theme="dark"] .orow.bad{background:#3a1619;color:#ffb3b3;border-color:#a33a3a}
 :root[data-theme="dark"] .odot.lit,:root[data-theme="dark"] .ochip.hand{background:#3a2a12;color:#ffc078}
 @media (max-width:599px){.ob{padding:10px 8px 24px}.ostrip{gap:1px;padding:8px 6px 2px}.of i{width:21px;height:21px}.olcps{grid-template-columns:minmax(0,1fr);padding:10px 8px}.olegh,.ojoin{padding-left:10px;padding-right:10px}.drwrow{gap:0;padding:4px}.vseg button{min-width:0;padding:3px 6px}.drwrow .rb{min-width:44px;padding:3px}.rsep{margin:6px 1px}.oclo{grid-template-columns:minmax(0,1fr) 54px minmax(0,1fr)}.ospage{padding:8px}}
 .ocef{margin:-4px auto 12px;font-size:calc(13px * var(--fs));color:var(--muted)}

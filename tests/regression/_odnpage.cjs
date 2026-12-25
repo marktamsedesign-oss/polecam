@@ -2,8 +2,8 @@
 'use strict';
 const assert = require('node:assert/strict'), N = require('./_odn.cjs');
 /** The splicing page of the project open: its frame. */
-async function openSplicing(page, focus) {
-  await N.synced(page); await page.evaluate((f) => window.__polecam.splice.open(f), focus); await page.waitForSelector('#spliceSheet:not([hidden])'); let fr = null;
+async function openSplicing(page, focus, o) {
+  await N.synced(page); await page.evaluate(([f, q]) => window.__polecam.splice.open(f, q), [focus, o]); await page.waitForSelector('#spliceSheet:not([hidden])'); let fr = null;
   for (let i = 0; i < 80 && !fr; i++) { fr = page.frames().find((f) => /vendor\/odn\/splice\.html/.test(f.url())) || null; if (!fr) await page.waitForTimeout(100); } assert.ok(fr, 'the ODN splicing page'); await fr.waitForFunction(() => window.AskPage && window.AskPage.state.ready, null, { timeout: 15000 }); return fr;
 }
 /** What is saved in the project: { A, rules, lcp, lock }. */

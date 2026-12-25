@@ -1,6 +1,6 @@
 /* What the owner asked (24 Dec 2026, with a Version 1 plan, KMZ and splicing details as references): "using this samples, can you create a sample that this app compatible?" and
    "i do not see any Network type selection, version and nap size? please check". A project on ODN Version 1, from New project to its papers:
-   - Version 1 is chosen in New project; the NAP sizes are then said by their ports (16 ports: two 1:8s); the 6C drop cable is not offered in Route any more;
+   - Version 1 is chosen in New project; a new NAP box then starts with two 1:8s (beta 7.77: every box has 16 ports; 2 × 1:8, 1 × 1:16, or 1 × 1:8 with 8 active); the 6C drop cable is not offered in Route any more;
    - a Version 1 KMZ (S1, S1B1, CLOSURE and BTS pins) is taken in; the network page, the splicing page (its rules too), the BOQ and the KMZ follow Version 1;
    - what was chosen on Version 2 stays when the version is changed there and back.
    Found: 2026-12-24. Fixed in: Beta 7.73 / 2.45.74.
@@ -18,9 +18,9 @@ for (const [dn, dev] of [['computer', R.COMPUTER], ['phone', R.PHONE]]) test(`${
   const { page, errors, ctx } = await env.open({ dev, user: R.JUAN });
   try {
     const seen = await N.newProject(page, { name: 'DEMO V1 NEW', net: 'odn', see: async (p) => { await p.click('#npOdnVer [data-v="1"]'); await p.waitForTimeout(150); return { ver: await N.chips(p, 'npOdnVer'), nap: await N.chips(p, 'npOdnNap'), tall: await p.evaluate(() => [...document.querySelectorAll('#npOdnRows button')].every((b) => !b.getClientRects().length || b.getBoundingClientRect().height >= 43.5)) }; } });
-    assert.deepEqual(seen, { ver: ['Version 2', 'Version 1*'], nap: ['16 ports*', '8 ports'], tall: true }); const m = await R.metaOf(page, 'DEMO V1 NEW'); assert.equal(m.net, 'odn'); assert.equal(m.odn.ver, 1); assert.equal(m.odn.nap, 16);
-    await N.openDetails(page); assert.deepEqual(await N.chips(page, 'curOdnVer'), ['Version 2', 'Version 1*']); assert.deepEqual(await N.chips(page, 'curOdnNap'), ['16 ports*', '8 ports']); await page.click('#curOdnVer [data-v="2"]'); await page.waitForTimeout(300); assert.deepEqual(await N.chips(page, 'curOdnNap'), ['1:16*', '1:8']); await page.click('#curOdnVer [data-v="1"]'); await page.waitForTimeout(300); assert.equal((await R.metaOf(page, 'DEMO V1 NEW')).odn.ver, 1);
-    await N.openStyle(page); await page.evaluate(() => { document.getElementById('stOdn').open = true; }); assert.match(await page.textContent('#stOdn .secsum'), /Version 1 · NAP 16 ports/); assert.equal(await page.isVisible('#psOdnBlkRow'), false, 'the NAP block of Version 2: not offered on Version 1'); assert.deepEqual(errors, []);
+    assert.deepEqual(seen, { ver: ['Version 2', 'Version 1*'], nap: ['2 × 1:8*', '1 × 1:16', '1 × 1:8'], tall: true }); const m = await R.metaOf(page, 'DEMO V1 NEW'); assert.equal(m.net, 'odn'); assert.equal(m.odn.ver, 1); assert.equal(m.odn.nap, 16);
+    await N.openDetails(page); assert.deepEqual(await N.chips(page, 'curOdnVer'), ['Version 2', 'Version 1*']); assert.deepEqual(await N.chips(page, 'curOdnNap'), ['2 × 1:8*', '1 × 1:16', '1 × 1:8']); await page.click('#curOdnVer [data-v="2"]'); await page.waitForTimeout(300); assert.deepEqual(await N.chips(page, 'curOdnNap'), ['1 × 1:16*', '2 × 1:8', '1 × 1:8']); await page.click('#curOdnVer [data-v="1"]'); await page.waitForTimeout(300); assert.equal((await R.metaOf(page, 'DEMO V1 NEW')).odn.ver, 1);
+    await N.openStyle(page); await page.evaluate(() => { document.getElementById('stOdn').open = true; }); assert.match(await page.textContent('#stOdn .secsum'), /Version 1 · NAP 2 × 1:8/); assert.equal(await page.isVisible('#psOdnBlkRow'), false, 'the NAP block of Version 2: not offered on Version 1'); assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });
 
@@ -33,7 +33,7 @@ test('a Version 1 project: its network page, its splicing page with its own rule
     /* (beta 7.75) the single line has each pole's number, the plan's own */
     const num = await page.evaluate(() => { const N = window.__polecam.poleNums(); return Object.fromEntries(window.__polecam.splice.data().records.map((r) => [r.poleId, N[r.id]])); }), said = await fr.evaluate(() => window.AskPage.state.sheets.sld.flatMap((s) => s.prims.filter((p) => p.k === 'tx').map((p) => p.s)).filter((w) => /^\(\d+\) - /.test(w))); assert.ok(said.length >= 9, `${said.length} poles`); assert.ok(said.includes(`(${num['DP-A2']}) - DP-A2`) && said.includes(`(${num['DP-C2']}) - DP-C2`), said.join(', '));
     const rows = await fr.evaluate(() => { document.getElementById('rulesBtn').click(); const o = document.getElementById('ovl'); return o && !o.hidden ? o.textContent : ''; }); assert.match(rows, /N02/); assert.match(rows, /1:8/); assert.equal(/1:16/.test(rows), false, 'its rules are Version 1\'s'); await fr.evaluate(() => { while (window.AskPage.back()); }); await R.closeAll(page);
-    const q = JSON.stringify(await page.evaluate(() => window.__polecam.boqRows())); assert.match(q, /16 ports \(two 1:8\)/); assert.match(q, /8 ports \(one 1:8\)/); assert.match(q, /NAP 16 ports, 16 each/);
+    const q = JSON.stringify(await page.evaluate(() => window.__polecam.boqRows())); assert.match(q, /16 ports \(2 × 1:8\)/); assert.match(q, /16 ports \(1 × 1:8, 8 active\)/); assert.match(q, /NAP 16 ports, 16 each/);
     const F = [...(await page.evaluate(() => window.__polecam.xc.kmz())).matchAll(/<Folder><name>([^<]*)</g)].map((m) => m[1]); assert.deepEqual(F.slice(0, 5), ['MAIN 1', 'SUB-FEEDER 1 *8', 'NAP', 'LCP', 'CABLE']);
     /* the 6C drop cable: on no version */
     assert.equal(await six(page), false); await N.openDetails(page); await page.click('#curOdnVer [data-v="2"]'); await page.waitForTimeout(400); assert.equal(await six(page), false); assert.deepEqual(errors, []);
