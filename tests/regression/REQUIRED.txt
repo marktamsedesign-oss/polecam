@@ -310,3 +310,5 @@ odn-project-area-map.test.cjs
 odn-exports-carry-the-company-logo.spec.cjs
 side-buttons-show-the-panes.spec.cjs
 link-odn-nap-splitters-planned-and-in-the-kmz.spec.cjs
+# Beta 7.78 / 2.45.80
+link-odn-boq-existing-splitters-apart.spec.cjs
