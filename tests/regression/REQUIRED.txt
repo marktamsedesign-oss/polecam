@@ -324,3 +324,5 @@ link-project-details-emptied-prints-nothing.spec.cjs
 link-as-plan-name-given-to-another-project.spec.cjs
 link-odn-meter-photo-read-and-its-unit.spec.cjs
 odn-power-meter-in-dbm-and-db.test.cjs
+# Beta 7.80 / 2.45.82
+link-odn-odf-slot-and-two-couplers-in-the-test.spec.cjs

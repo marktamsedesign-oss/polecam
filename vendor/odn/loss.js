@@ -1,7 +1,8 @@
 /* (beta 7.74, the owner's photos 8 and 9: "on this part, can we set the port budget loss of each NAP? … this is essential both for planning stage and asbuilt for
    reference/comparison") The loss budget of each NAP of an ODN project, and its power meter test: worked out here, with no screen and no app in it. The ODN splicing
    page, its Excel file and the tests use the same file (window.GeOdnLoss, module.exports in Node). CORE and ACCESS never use it.
-     The budget is the test form's own sum: the cable (dB/km × its length) + the splices + the splitters + the coupler + the termination.
+     The budget is the test form's own sum: the cable (dB/km × its length) + the splices + the splitters + the couplers + the termination.
+     (beta 7.80, the owner: "Coupler must be 2. 1 at odf and 1 at nap ports"; before: one) COUP couplers: one at the ODF, one at the NAP's port.
      - The length is the light's way on the route, from the ODF to the NAP, its loops with it; the length measured by OTDR when it is typed.
      - The splices are those on that way, one by one (B: vendor/odn/spl.js plan), or a number set by hand.
      - RATES: the form's values, in dB, as losses (written with a minus); a project's own in meta.odn.loss.
@@ -12,6 +13,7 @@
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(); else root.GeOdnLoss = make(); })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   var RATES = { wl: 1490, a1310: 0.35, a1490: 0.29, a1550: 0.25, splice: 0.15, s4: 7.2, s8: 10.8, s16: 13.9, s32: 16.7, coup: 0.25, term: 0.6 }, WAVES = [1310, 1490, 1550];
+  var COUP = 2;
   var NAMES = { a1310: 'Cable, 1310 nm', a1490: 'Cable, 1490 nm', a1550: 'Cable, 1550 nm', splice: 'A splice', s4: 'Splitter 1:4', s8: 'Splitter 1:8', s16: 'Splitter 1:16', s32: 'Splitter 1:32', coup: 'Coupler', term: 'Termination' };
   var num = function (v) { if (v === '' || v == null) return null; var n = typeof v === 'number' ? v : parseFloat(String(v).replace(/,/g, '.').replace(/\u2212|\u2013/g, '-')); return isFinite(n) ? n : null; };
   var rnd = function (v, d) { var k = Math.pow(10, d); return Math.round(v * k) / k; };
@@ -34,7 +36,7 @@
   /** Its loss budget: { ok, why, tr (trace), km, kmBy: 'route' | 'otdr' | '', n (splices), nBy: 'plan' | 'hand', wl, rows: [{ k, rate, n, db }], db (minus) }. R: rates(); h: its own (record.opm). */
   function budget(B, key, R, h) {
     var tr = trace(B, key), k0 = h ? num(h.km) : null, n0 = h ? num(h.sp) : null, km = k0 != null && k0 >= 0 ? k0 : tr.ok && tr.m != null ? rnd(tr.m / 1000, 3) : null, n = n0 != null && n0 >= 0 ? n0 : tr.splices.length, c = { 4: 0, 8: 0, 16: 0, 32: 0 }; tr.split.forEach(function (x) { c[x]++; });
-    var row = function (k, r, x) { return { k: k, rate: r, n: x, db: x == null ? null : rnd(-r * x, 6) }; }, rows = [row('att', R['a' + R.wl], km), row('splice', R.splice, n), row('s4', R.s4, c[4]), row('s8', R.s8, c[8]), row('s16', R.s16, c[16]), row('s32', R.s32, c[32]), row('coup', R.coup, 1), row('term', R.term, 1)];
+    var row = function (k, r, x) { return { k: k, rate: r, n: x, db: x == null ? null : rnd(-r * x, 6) }; }, rows = [row('att', R['a' + R.wl], km), row('splice', R.splice, n), row('s4', R.s4, c[4]), row('s8', R.s8, c[8]), row('s16', R.s16, c[16]), row('s32', R.s32, c[32]), row('coup', R.coup, COUP), row('term', R.term, 1)];
     var ok = tr.ok && km != null; return { ok: ok, why: tr.ok ? (km == null ? 'A span on its way has no length yet.' : '') : tr.why, tr: tr, km: km, kmBy: k0 != null && k0 >= 0 ? 'otdr' : km != null ? 'route' : '', n: n, nBy: n0 != null && n0 >= 0 ? 'hand' : 'plan', wl: R.wl, rows: rows, db: ok ? rnd(rows.reduce(function (t, x) { return t + x.db; }, 0), 3) : null };
   }
   /** A trial as typed: a reading at a NAP is always under 0 dBm, so one typed without its minus (a phone's number keys have none) is taken with it. */
@@ -54,8 +56,11 @@
     var R = rates(o); return B.naps.slice().sort(function (a, b) { return String(a.id || '\uffff').localeCompare(String(b.id || '\uffff'), 'en', { numeric: true }); }).map(function (z) { var h = (own || {})[z.key] || null, b = budget(B, z.key, R, h); return { key: z.key, z: z, l: B.lcp[b.tr.lcp] || null, b: b, r: read(h, z.size, b.db), h: h || {}, plan: (plan || {})[z.key] || null }; });
   }
   /** What an As-Built keeps of its As-Plan's budgets, by the NAP's box: { key: [km, splices, dB] }. */
-  function keep(B, o, own) { var K = {}; table(B, o, own).forEach(function (x) { if (x.b.ok) K[x.key] = [x.b.km, x.b.n, x.b.db]; }); return K; }
-  var planOf = function (a) { return Array.isArray(a) ? { km: a[0], n: a[1], db: a[2] } : null; };
+  function keep(B, o, own) { var K = {}; table(B, o, own).forEach(function (x) { if (x.b.ok) K[x.key] = [x.b.km, x.b.n, x.b.db, COUP]; }); return K; }
+  /** (one kept before beta 7.80 has one coupler: it is compared with both, so that the same line is not "0.25 dB more". R: rates()) */
+  var planOf = function (a, R) { return Array.isArray(a) ? { km: a[0], n: a[1], db: a[3] || a[2] == null ? a[2] : rnd(a[2] - (R || RATES).coup * (COUP - 1), 3) } : null; };
+  /** (beta 7.80, the owner: "ODF slot can be capture using the splicing?") The ODF slot of a row of table(): the one typed, else the ODF port its light starts from on the splicing. */
+  function slotOf(x) { var t = String(x.h.slot == null ? '' : x.h.slot).trim(); return t || (x.b.tr.ok && x.b.tr.port ? String(x.b.tr.port) : ''); }
 
   /* ---- the Excel file: a summary, then a sheet per NAP laid out as the company's OPTICAL POWER METER TEST RESULTS form (the same cells, so what reads the form reads it), with its sums as formulas.
      Sheets as reports.js writes them, but with each cell's style in words (s: xstyle's), for the app to number. ---- */
@@ -88,7 +93,7 @@
     G.put('B32:I32', 'Fiber Tag', S(F(8), mid)); var anyDb = x.r.rows.some(function (q) { return (q.a != null && q.ua) || (q.b != null && q.ub); }), mark = anyDb && !x.r.dB, fm = function (u) { return mark && u ? '0.00" dB"' : '0.00'; }; G.put('J32:Y32', 'Loss Reading before averaging ' + (x.r.dB ? 'dB' : mark ? 'dBm, or dB where marked' : 'dBm'), S(F(8), mid)); G.put('Z32', 'Actual Fiber Loss, dB', S(F(8), lft)); [['B', 'E', 'ODF Slot#'], ['F', 'I', 'Port #'], ['J', 'N', 'Trial 1'], ['O', 'S', 'Trial 2'], ['T', 'Y', 'Average'], ['Z', 'AE', 'La']].forEach(function (q) { G.put(q[0] + '33:' + q[1] + '33', q[2], S(F(8), mid)); if (q[0] !== 'Z') G.line(q[0] + '33:' + q[1] + '33', 'LRTB', 'thin'); });
     G.line('B32:I32', 'RB', 'thin'); G.line('J32:Y32', 'RB', 'thin'); G.line('B32:AE33', 'LRTB', 'medium');
     for (var i = 0; i < 16; i++) { var r = 34 + i, q = x.r.rows[i] || null, on = !!q, val = function (v) { return v == null ? null : v; };
-      G.put('B' + r + ':E' + r, on ? val(h.slot || null) : null, S(F(10), mid)); G.put('F' + r + ':I' + r, on ? i + 1 : null, S(F(11), mid)); G.put('J' + r + ':N' + r, on ? val(q.a) : null, S(F(10), mid, { numFmt: fm(on && q.ua) })); G.put('O' + r + ':S' + r, on ? val(q.b) : null, S(F(10), mid, { numFmt: fm(on && q.ub) }));
+      G.put('B' + r + ':E' + r, on ? val(slotOf(x) || null) : null, S(F(10), mid)); G.put('F' + r + ':I' + r, on ? i + 1 : null, S(F(11), mid)); G.put('J' + r + ':N' + r, on ? val(q.a) : null, S(F(10), mid, { numFmt: fm(on && q.ua) })); G.put('O' + r + ':S' + r, on ? val(q.b) : null, S(F(10), mid, { numFmt: fm(on && q.ub) }));
       if (on && q.mix) { G.put('T' + r + ':Y' + r, 'two units', S(F(8, 0, 'FFFF0000'), mid)); G.put('Z' + r + ':AE' + r, null, S(F(10), mid)); } else { G.put('T' + r + ':Y' + r, on ? { f: 'IF(COUNT(J' + r + ':S' + r + ')=0,"",AVERAGE(J' + r + ':S' + r + '))', v: q.avg == null ? '' : q.avg } : null, S(F(10), mid, { numFmt: mark && on && q.un && q.avg != null ? '0.000" dB"' : '0.000' })); G.put('Z' + r + ':AE' + r, on ? { f: on && q.un && q.avg != null ? 'IF(T' + r + '="","",T' + r + ')' : 'IF(OR(T' + r + '="",K30=""),"",T' + r + '-K30)', v: q.la == null ? '' : q.la } : null, S(F(10, 0, 'FFFF0000'), mid, { numFmt: '0.00000' })); }
       ['B:E', 'F:I', 'J:N', 'O:S', 'T:Y', 'Z:AE'].forEach(function (c) { c = c.split(':'); G.line(c[0] + r + ':' + c[1] + r, 'LRTB', 'thin'); }); }
     G.put('Z52:AE52', { f: 'IF(COUNT(Z34:AE49)=0,"",AVERAGE(Z34:AE49))', v: x.r.avg == null ? '' : x.r.avg }, S(F(11, 0, 'FFFF0000'), mid, { numFmt: '0.00000' }));
@@ -124,8 +129,8 @@
       if (cmp) C.push([x.plan ? x.plan.db : '', '', '0.000'], [x.plan && b.db != null ? { f: 'J' + row + '-K' + row, v: rnd(b.db - x.plan.db, 3) } : '', '', '0.000']);
       C.push([r.n + ' of ' + x.z.size], [r.avg == null ? '' : { f: n + 'Z52', v: r.avg }, '', '0.000'], [r.worst ? { f: 'MIN(' + n + 'Z34:Z49)', v: r.worst.la } : '', '', '0.000'], [r.worst ? r.worst.p : ''], [res, 'left', '', bad || r.mix.length ? 'FFC92A2A' : r.n && !r.need && b.db != null ? 'FF2B8A3E' : '', !!r.n]);
       rows.push(C.map(function (c) { var y = { s: ce(c[1], c[2], c[3], c[4]) }; if (c[0] && typeof c[0] === 'object') Object.assign(y, c[0]); else if (c[0] !== '') y.v = c[0]; return y; })); });
-    rows.push([], [{ v: 'Loss budget: the cable, the splices on the light’s way from the ODF, the splitters, the coupler and the termination. A loss read is the average of the two trials less the reference level; read in dB, the average itself.', s: { font: { sz: 9, color: 'FF5A6570' } } }]); if (T.some(function (x) { return x.b.kmBy === 'route'; })) rows.push([{ v: 'Length by Route: from the route’s spans and loops, not measured by OTDR.', s: { font: { sz: 9, color: 'FF5A6570' } } }]);
+    rows.push([], [{ v: 'Loss budget: the cable, the splices on the light’s way from the ODF, the splitters, the two couplers (at the ODF and at the NAP’s port) and the termination. A loss read is the average of the two trials less the reference level; read in dB, the average itself.', s: { font: { sz: 9, color: 'FF5A6570' } } }]); if (T.some(function (x) { return x.b.kmBy === 'route'; })) rows.push([{ v: 'Length by Route: from the route’s spans and loops, not measured by OTDR.', s: { font: { sz: 9, color: 'FF5A6570' } } }]);
     return [{ name: 'Summary', cols: [13, 11, 9, 8, 8, 9, 9, 8, 12, 11].concat(cmp ? [11, 11] : [], [10, 11, 11, 8, 26]), rows: rows, heights: [20, 14, 6, 28], freezeRow: 4, page: { paper: 9, orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 } }].concat([].concat.apply([], F.map(function (f, i) { var p = w.photos ? photoPage(T[i]) : null; if (!p) return [f]; p.name = uniq(String(T[i].z.id || 'NAP').slice(0, 20) + ' photos'); return [f, p]; })));
   }
-  return { RATES: RATES, WAVES: WAVES, NAMES: NAMES, num: num, trial: trial, unit: unit, readings: readings, rates: rates, ratesOwn: ratesOwn, trace: trace, budget: budget, read: read, table: table, keep: keep, planOf: planOf, sheets: sheets, photoPage: photoPage, ports: ports, day: day };
+  return { RATES: RATES, WAVES: WAVES, NAMES: NAMES, num: num, trial: trial, unit: unit, readings: readings, rates: rates, ratesOwn: ratesOwn, trace: trace, budget: budget, read: read, table: table, slotOf: slotOf, keep: keep, planOf: planOf, sheets: sheets, photoPage: photoPage, ports: ports, day: day };
 });
