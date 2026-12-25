@@ -3948,7 +3948,7 @@
     if (P && P.lead) { o.leadOff = true; o.leaders = { photo: !!P.lead.photo, details: !!P.lead.details, number: !!P.num.leader, labels: !!P.lead.labels }; }
     if (P && P.clo && P.clo.style === 'bubble') o.cloStyle = 'bubble';
     if (P && P.nap && (P.nap.lw !== 50 || P.nap.ta !== 'along')) o.napBox = { lw: P.nap.lw, ta: P.nap.ta }; // ((stage 40, item 157) Plan style › NAP boxes: their lines and their label, sent when not the default)
-    if (ODN && ODN.netOf(m) === 'odn') { const s = ODN.setOf(m); o.odn = { ver: s.ver, nap: s.nap, ...(s.ver === 2 && s.block ? { block: s.block } : {}) }; } // ((beta 7.72, ODN session 5) Version 2's NAP block; (beta 7.73) Version 1's boxes)
+    if (ODN && ODN.netOf(m) === 'odn') { const s = ODN.setOf(m); o.odn = { ver: s.ver, nap: s.nap, ...(s.ver === 2 && s.block ? { block: s.block } : {}), ...(ODN.gapOf(m) !== 1 ? { gap: ODN.gapOf(m) } : {}) }; } // ((beta 7.72, ODN session 5) Version 2's NAP block; (beta 7.73) Version 1's boxes)
     if (P && P.pole && P.pole.llForm === 'one') o.llForm = 'one'; // ((beta 7.23, fixes) Plan style › Lat / long: Lat, Long, on one line)
     const go = m && m.gridOff; if (isObj(go) && Number.isFinite(+go.e) && Number.isFinite(+go.n) && (+go.e || +go.n)) o.gridOff = [+go.e, +go.n]; // ((beta 7.29, grid moved) the map sheets' grid moved on the Drawing
     const tx = mvOk(m && m.mvText, Array.isArray); if (Object.keys(tx).length) o.text = Object.fromEntries(Object.entries(tx).map(([k, L]) => [k, L.map((x) => (x == null ? '' : String(x)))])); // ((beta 7.12, Drawing edit) the texts edited, the notes added, the draw order: only those set)
@@ -4303,6 +4303,12 @@
    *  record's place moved since the plan was made (report pts at made time, ptsAt), or as given (SH: a move being kept); [0, 0]: where it is. */
   const drwPtShift = (pid, M, SH) => { const id = String(pid); if (SH && SH.has(id)) return SH.get(id); const P = drw && drw.ph, a = P && P.drawnAt ? P.drawnAt[id] : null; if (!a) return [0, 0];
     const q = ((M || {}).poleAt || {})[id]; if (Array.isArray(q)) return [q[0] - a[0], q[1] - a[1]]; const s0 = P.ptsAt && P.ptsAt[id], it = s0 ? drwEdById(id) : null; return it ? [it.xy[0] - s0[0], it.xy[1] - s0[1]] : [0, 0]; };
+  /** (beta 7.76.1; the owner, a photo of an LCP's ID being moved: "a guiding line is generated pointing where it is related to, but NAP labels should be this line is pointing to not on the pole")
+   *  An ODN plan: the box an ID names (a NAP's or an LCP's own half of the block, as it stands now), a closure's label its closure; null: the point (its place kept is still measured from there). */
+  function drwNamesAt(m) {
+    if (!m || !drw || !isOdn(drw.project)) return null; const id = m.kind === 'idtext' && Array.isArray(m.mk) ? m.par : m.kind === 'closurelabel' ? m.id.replace(/^clolbl:/, 'clo:') : null, i = id ? mvIx(id) : null, b = i != null ? drwMvs()[i] : null; if (!b) return null;
+    const B = drwMvBox(b, i), t = ((B[4] || 0) - (b.box[4] || 0)) * Math.PI / 180, [x, y] = m.mk || [0, 0]; return [B[0] + x * Math.cos(t) - y * Math.sin(t), B[1] + x * Math.sin(t) + y * Math.cos(t)];
+  }
   /** (beta 7.11, Drawing tools) Where an item's pin is measured from now (metres): its anchor as the plan shown has it, moved with its pole (a cable label, a span
    *  length: with its span's poles) where a pole was moved since (M: pmeta(); job.poleAt then; report.drawnAt: where the plan shown draws each point). */
   function drwAnchorNow(m, M, SH) {
@@ -4517,7 +4523,7 @@
   const drwWholeSnap = (M) => Object.fromEntries([...DRW_ALL.filter((k) => !SNAP_KEYS.includes(k) && k !== 'planGrid'), 'lookSaid', 'fromPlan'].map((k) => [k, M[k] === undefined ? null : JSON.parse(JSON.stringify(M[k]))]));
   function drwUndoPush(what, recs, more) {
     if (!drw) return; drwLockTake(); const M = pmeta(drw.project); // ((beta 7.21, fast edits) every edit: the places of the plan shown kept first, when none are)
-    drwUndoStack.push({ project: drw.project, what, pins: drwPinsSnap(M), ...(recs ? { recs } : {}), ...(more && more.ph && more.ph.length ? { ph: more.ph } : {}), ...(more && more.route ? { route: more.route } : {}), ...(more && 'lk' in more ? { lk: more.lk } : {}), ...(more && more.ar ? { ar: more.ar } : {}) }); // ((beta 7.21, fast edits) lk: the places kept before (Re-arrange automatically))
+    drwUndoStack.push({ project: drw.project, what, pins: drwPinsSnap(M), ...(recs ? { recs } : {}), ...(more && more.ph && more.ph.length ? { ph: more.ph } : {}), ...(more && more.route ? { route: more.route } : {}), ...(more && 'lk' in more ? { lk: more.lk } : {}), ...(more && more.ar ? { ar: more.ar } : {}), ...(more && more.og ? { og: more.og } : {}) }); // ((beta 7.21, fast edits) lk: the places kept before (Re-arrange automatically))
     if (drwUndoStack.length > 60) drwUndoStack.shift();
     for (let k = drwRedoStack.length - 1; k >= 0; k--) if (drwRedoStack[k].project === drw.project) drwRedoStack.splice(k, 1); // ((beta 7.12) a new change: nothing to redo)
   }
@@ -4532,6 +4538,7 @@
     if (U.route) o.route = routeSnap();
     if (U.roads) { const K = await rkGet(proj).catch(() => null); o.roads = K ? K.parts.slice() : []; } // ((beta 7.14, Roads again) the roads kept now, for the way back)
     if ('lk' in U) o.lk = planLockNow(proj) || null; // ((beta 7.21, fast edits) the places kept now, for the way back)
+    if (U.og) o.og = ODN.gapOf(pmeta(proj)); // ((beta 7.76.1) the space between the cables, now)
     if (U.ar) o.ar = arList(proj); // ((beta 7.72, ODN) the areas as they are now)
     if (U.whole) { lookSync(); o.whole = drwWholeSnap(pmeta(proj)); } // ((beta 7.70)
     return o;
@@ -4546,6 +4553,7 @@
     if (U.whole) { for (const [k, v] of Object.entries(U.whole)) if (v == null) delete m[k]; else m[k] = v; // ((beta 7.70) the As-Plan's drawing taken: the rest of the Drawing as it was, its Plan style in use with it
       if (S.lookOn === proj) { if (m.look) lookPut(m.look); else { lookPut(S.lookMine); delete S.lookMine; delete S.lookOn; } } }
     S.meta = S.meta || {}; S.meta[proj] = m; persist();
+    if (U.og) { odnGapPut(U.og); if (!(U.recs && U.recs.length) && !U.route) return true; } // ((beta 7.76.1) the space between the cables)
     if (U.ar) { const o = { ...(pmeta(proj).odn || {}), areas: U.ar }; if (!U.ar.length) delete o.areas; S.meta[proj] = { ...pmeta(proj), odn: o }; persist(); const t = arStk[arStk.length - 1]; if (t && t.list === U.ar) arStk.pop(); arDraw(); if (!(U.recs && U.recs.length) && !U.route) return true; } // ((beta 7.72, ODN) an area drawn, changed or deleted)
     if (!(U.recs && U.recs.length) && !U.route) return false;
     for (const x of U.ph || []) await dbPut('photos', x).catch(() => {});
@@ -4599,7 +4607,7 @@
     const SL1 = new Set(drwSels()), HD = pmeta(drw.project).mvHide || {}; M.forEach((m, i) => { if (!m.empty || SL1.has(m.id) || HD[m.id]) return; const B = drwMvBox(m, i), [cx, cy] = drwPx([B[0], B[1]]); if (Math.max(B[2], B[3]) * sc < 6 * d) return; g.save(); g.translate(cx, cy); g.rotate(-B[4] * Math.PI / 180); g.strokeStyle = 'rgba(134,142,150,.75)'; g.lineWidth = 1.2 * d; g.setLineDash([3 * d, 3 * d]); g.strokeRect(-B[2] * sc / 2, -B[3] * sc / 2, B[2] * sc, B[3] * sc); g.restore(); }); // ((beta 7.12, Drawing edit) an item whose texts were all left off: where it was, dashed, to take it again)
     M.forEach((m, i) => { if (m.kind !== 'photo' && drwMvCut(m, i)) { const B = drwMvBox(m, i), [cx, cy] = drwPx([B[0], B[1]]); g.save(); g.translate(cx, cy); g.rotate(-B[4] * Math.PI / 180); g.strokeStyle = '#f08c00'; g.lineWidth = 2.4 * d; g.setLineDash([5 * d, 3 * d]); g.strokeRect(-B[2] * sc / 2 - 3 * d, -B[3] * sc / 2 - 3 * d, B[2] * sc + 6 * d, B[3] * sc + 6 * d); g.restore(); } }); // ((beta 7.10, Plan kept) as a photo across a sheet's edge (drwPhFrame): orange, dashed)
     const SL = drwSels(); if (SL.length && $('drawTb').hidden) drwTbRender(); for (const id of SL) { const s = P.mvIdx.get(id); if (s != null && M[s].paths) drwPathsDraw(g, d, M[s], 'glow'); else if (s != null && !(M[s].kind === 'photo' && SL.length === 1)) out(drwMvBox(M[s], s), 'rgba(255,212,59,.55)', 4); } // ((beta 7.26) a reference line or area: along its own line // (a photo alone: its frame outlined, drwPhFrame) ((beta 7.21, editing aids) a softer glow under the blue box)
-    const D = drw.mvDrag; if (D && M[D.i] && !D.kbd) { const B = drwMvBox(M[D.i], D.i), an = drwAnchorNow(M[D.i], pmeta(drw.project)), [ax, ay] = drwPx(an), [bx, by] = drwPx([B[0], B[1]]); g.save(); g.strokeStyle = 'rgba(28,126,214,.8)'; g.lineWidth = 1.4 * d; g.setLineDash([5 * d, 4 * d]); g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); g.restore(); }
+    const D = drw.mvDrag; if (D && M[D.i] && !D.kbd) { const B = drwMvBox(M[D.i], D.i), an = drwNamesAt(M[D.i]) || drwAnchorNow(M[D.i], pmeta(drw.project)), [ax, ay] = drwPx(an), [bx, by] = drwPx([B[0], B[1]]); D.line = { id: M[D.i].id, from: an, to: [B[0], B[1]] }; g.save(); g.strokeStyle = 'rgba(28,126,214,.8)'; g.lineWidth = 1.4 * d; g.setLineDash([5 * d, 4 * d]); g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); g.restore(); }
     // ((beta 7.21, editing aids) one selected: its box and handles (while dragged, its box only); several: each one's box dashed and a box round them all; the guides)
     if (SL.length === 1) { const m1 = mvById(SL[0]), i1 = P.mvIdx.get(SL[0]); if (!D) drwHandlesDraw(g, d, m1, i1); else { const F = drwHandles(m1, i1).frame; if (F && m1.kind !== 'photo') drwFrameDraw(g, d, F, false); } }
     else if (SL.length > 1) { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const id of SL) { const s = P.mvIdx.get(id); if (s == null) continue; const F = drwHandles(M[s], s).frame; if (!F) continue; drwFrameDraw(g, d, F, true);
@@ -5283,6 +5291,27 @@
   const CTX_SKIP = new Set(['done', 'more', 'xtra', 'scope', 'pal', 'hlpal']); // (the toolbar's own: Done, Several, More, This one / All like it, its palette)
   /** The right-click menu put away: true when it was open. */
   function drwCtxClose() { const M = $('drawCtx'); if (!M || M.hidden) return false; M.hidden = true; M.textContent = ''; return true; }
+  /* (beta 7.76.1; the owner's photos 1 and 3: "can you add go to splicing when right clicked?", "allow the user to change the offset if right clicked or plan style") An ODN project's right-click menu, in View
+     and in Edit: on a NAP, an LCP, a closure, their labels, a pole or a site with one, or a cable: Go to splicing (the splicing details at that place; their back comes to the Drawing again);
+     on a cable: Space between cables, its choices under it (the project's own: Plan style has it too; one step of Undo). CORE and ACCESS: as before. */
+  const CTX_BOX = new Set(['nap', 'idtext', 'closure', 'closurelabel', 'naptext', 'bubble', 'pole', 'site', 'details', 'number']), CTX_CAB = new Set(['cable', 'cablename', 'cableline']);
+  function drwCtxOdn(L, M) {
+    if (!drw || !isOdn(drw.project) || L.length !== 1) return; const m = L[0], cab = CTX_CAB.has(m.kind), pid = pidOf(m) || (/^(nap|idt|clo|clolbl|pole|site|lbl|num|nat|bub):/.test(m.id) ? m.id.split(':')[1] : ''), it = pid ? drwEdById(pid) : null;
+    const add = (P, a, t, tip, ico, go, role) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', role || 'menuitem'); b.dataset.a = a; b.title = tip; if (ico) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); s.setAttribute('class', 'dpi'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); u.setAttribute('href', ico); s.appendChild(u); b.appendChild(s); } const c = document.createElement('span'); c.textContent = t; b.appendChild(c); b.addEventListener('click', () => go(b)); P.appendChild(b); return b; };
+    let focus = ''; if (cab) { const r = /^cab(?:name)?:R(?:UN )?(\d+)\|/.exec(m.id), on = r ? [+r[1]] : drwRunsAt(m.kind === 'cableline' ? m.id.slice(10) : ''), f = on.length ? drwRunOf(on[0]) : null; if (f && f.path && f.path.length > 1) focus = `cab:${fidOf(f)}`; } else if (it && CTX_BOX.has(m.kind) && splHooks.pin && splHooks.pin(it)) focus = String(it.on && it.el !== 'Site' ? it.on.p.id : it.p.id);
+    if (!focus && !cab) return; if (M.childElementCount) M.appendChild(document.createElement('hr'));
+    if (focus && splHooks.can && splHooks.can()) add(M, 'gospl', 'Go to splicing', `The splicing details ${cab ? 'of this cable' : 'here'}`, '#i-splice', () => { const proj = drw.project; drwCtxClose(); splHooks.open(proj, { focus }); });
+    if (cab) { const b = add(M, 'cabgap', 'Space between cables', 'How far apart cables on the same street are drawn', '#i-route', () => { const was = M.querySelector('.sub'); if (was) { was.remove(); b.setAttribute('aria-expanded', 'false'); return; }
+      const now = ODN.gapOf(pmeta(drw.project)), D = document.createElement('div'); D.className = 'sub'; D.setAttribute('role', 'group'); D.setAttribute('aria-label', 'Space between cables'); ODN.CABLE_GAPS.forEach(([v, t]) => { const x = add(D, 'cabgapto', t, `${t}${v === 1 ? ' (as it comes)' : ''}`, '', () => drwGapSet(v), 'menuitemradio'); x.dataset.v = String(v); x.setAttribute('aria-checked', String(v === now)); });
+      b.after(D); b.setAttribute('aria-expanded', 'true'); drwCtxPlace(+M.dataset.x || 0, +M.dataset.y || 0); (D.querySelector('[aria-checked="true"]') || D.querySelector('button')).focus({ preventScroll: true }); }); b.setAttribute('aria-haspopup', 'true'); b.setAttribute('aria-expanded', 'false'); }
+  }
+  /** The RUNs that go along a span (its key "a|b"), the first one first. */
+  const drwRunsAt = (key) => { const [a, b] = String(key || '').split('|'); return drw && drw.R && drw.R.fib ? drw.R.fib.list.filter((f) => f.path && f.path.some((p, i) => i && ((f.path[i - 1] === a && p === b) || (f.path[i - 1] === b && p === a)))).map((f) => f.n) : []; };
+  /** The space between the cables changed on the Drawing (in View: Edit on first, as any change to the plan): one step of Undo, the plan drawn again. */
+  function drwGapSet(v) {
+    drwCtxClose(); if (!drw) return; const now = ODN.gapOf(pmeta(drw.project)); if (now === v) return; if (!drwEditing()) { drwModeSet('edit', 'menu'); if (!drwEditing()) return; }
+    drwUndoPush('space between cables', null, { og: now }); odnGapPut(v); LOG.info('draw.cable.gap', { v }); drwRecsShow();
+  }
   /** The menu opened at (x, y) (page pixels): the toolbar's tools for what is selected; at: the empty plan there ({ clientX, clientY }): Add text here. False: nothing to offer. */
   function drwCtxOpen(x, y, at) {
     const M = $('drawCtx'), tb = $('drawTb'); if (!M || !drw) return false; M.textContent = '';
@@ -5302,7 +5331,7 @@
         const pr = el.getAttribute('aria-pressed'); item({ a, title: el.title, label: el.getAttribute('aria-label'), ico: el.querySelector('svg.dpi'), cap: cap(el), disabled: el.disabled, role: pr != null ? 'menuitemcheckbox' : 'menuitem', checked: pr != null ? pr === 'true' : null, go: () => drwCtxDo(a) });
       } }
     } else { const t = $('drawIcons').querySelector('[data-a="addtext"]'); item({ a: 'addtext', title: 'Add text here: type it, it goes where you clicked', label: 'Add text here', ico: t.querySelector('svg.dpi'), cap: 'Add text here', go: () => { drwCtxClose(); if (drw.add) drwAddEnd(); drwAddStart({ kind: 'text' }); if (drw.add) drwAddAt(at); } }); }
-    while (M.lastElementChild && M.lastElementChild.tagName === 'HR') M.lastElementChild.remove();
+    while (M.lastElementChild && M.lastElementChild.tagName === 'HR') M.lastElementChild.remove(); if (!at) drwCtxOdn(drwSels().map(mvById).filter(Boolean), M);
     if (!M.childElementCount) return false;
     M.hidden = false; drwCtxPlace(x, y); M.dataset.x = String(x); M.dataset.y = String(y);
     const f = M.querySelector('button:not([disabled])'); if (f) f.focus({ preventScroll: true }); LOG.info('draw.ctx', { n: M.querySelectorAll('button').length, sel: drwSels().length }); return true;
@@ -6028,7 +6057,8 @@
     const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.dataset.a = 'edit'; const t = hit ? 'Edit this: Edit on, it selected' : 'Edit: select, move and change what is on the plan'; b.title = t; b.setAttribute('aria-label', t);
     const ic = $('drawModeEdit').querySelector('svg.dpi'); if (ic) b.appendChild(ic.cloneNode(true)); const sp = document.createElement('span'); sp.textContent = hit ? 'Edit this' : 'Edit'; b.appendChild(sp);
     b.addEventListener('click', () => { drwCtxClose(); if (!drw) return; drwModeSet('edit', 'menu'); if (hit) { drw.tapC = null; drwTapAt0({ clientX: hit.clientX, clientY: hit.clientY, pointerType: 'mouse' }, false); drw.tapLast = null; } });
-    M.appendChild(b); M.hidden = false; drwCtxPlace(x, y); M.dataset.x = String(x); M.dataset.y = String(y); b.focus({ preventScroll: true }); LOG.info('draw.ctx', { n: 1, view: true }); return true;
+    M.appendChild(b); if (hit) { const c = drwCands(hit).find((q) => q.id); if (c) drwCtxOdn([mvById(c.id)].filter(Boolean), M); }
+    M.hidden = false; drwCtxPlace(x, y); M.dataset.x = String(x); M.dataset.y = String(y); b.focus({ preventScroll: true }); LOG.info('draw.ctx', { n: M.querySelectorAll('button').length, view: true }); return true;
   }
   $('drawMode').addEventListener('click', (e) => { const b = e.target.closest('button[data-m]'); if (!b || !drw) return; e.preventDefault(); drwModeSet(b.dataset.m, 'button'); });
   /* (beta 7.14, Changed by hand) The owner: "under edit, the # if edit items changed by hand . If possible an icon with number of move items." In Edit, a chip over the
@@ -19419,6 +19449,7 @@
     $('stOdn').hidden = !odn; PL_NOT_ODN.forEach((id) => { $(id).hidden = odn; }); if (!odn) return;
     odnChips($('psOdnVer'), ODN_VER, s.ver, (v) => guard(() => netAsk({ ver: v }), 'Not changed')); odnChips($('psOdnNap'), odnNaps(s.ver), s.nap, (v) => odnPut({ nap: v }));
     { const D = ODN.drawOf(pmeta(S.project)); [['nap', 'N'], ['cluster', 'C']].forEach(([k, x]) => { $(`psAr${x}On`).checked = D[k].on; $(`psAr${x}Col`).value = D[k].color; $(`psAr${x}Line`).value = D[k].line; $(`psAr${x}W`).value = String(D[k].w); }); $('psArNames').checked = ODN.areaNames(pmeta(S.project)); }
+    { const G = $('psOdnGap'); if (!G.options.length) ODN.CABLE_GAPS.forEach(([v, t]) => G.add(new Option(t, String(v)))); G.value = String(ODN.gapOf(pmeta(S.project))); }
     $('psOdnLoop').checked = s.loops; $('psOdnLoopSum').textContent = 'Beside NAPs, closures, handholes, ODFs. Counted in the tables either way.';
     $('psOdnClo').checked = s.aclo; $('psOdnCloSum').textContent = s.aclo ? 'On: asks to add hybrid closures and dummy NAP boxes along the new cables, as CORE and ACCESS do.' : 'Off: the app does not ask to add closures on this project.';
     $('psOdnBlkRow').hidden = s.ver !== 2; $('psOdnBlkSum').textContent = s.block ? `The template's block \u201c${s.block}\u201d. Not in the template in use: drawn by the app.` : 'Drawn by the app: a small D-shaped box within the road; the NAP\'s ID and its splitter beside it.';
@@ -19426,6 +19457,9 @@
   }
   [['nap', 'N'], ['cluster', 'C']].forEach(([k, x]) => { const put = (o) => { const w = (pmeta(S.project).odn || {}).draw || {}; odnPut({ draw: { ...w, [k]: { ...(w[k] || {}), ...o } } }); arDraw(); }; $(`psAr${x}On`).addEventListener('change', (e) => put({ on: e.target.checked })); $(`psAr${x}Col`).addEventListener('change', (e) => put({ color: e.target.value })); $(`psAr${x}Line`).addEventListener('change', (e) => put({ line: e.target.value, w: ODN.drawOf(pmeta(S.project))[k].w })); $(`psAr${x}W`).addEventListener('change', (e) => put({ w: +e.target.value, line: ODN.drawOf(pmeta(S.project))[k].line })); }); // ((beta 7.75) the line's style, its width) // (D16)
   $('psArNames').addEventListener('change', (e) => { odnPut({ draw: { ...((pmeta(S.project).odn || {}).draw || {}), names: e.target.checked } }); arDraw(); }); // ((beta 7.76) the names of the clusters and NAP boundaries)
+  $('psOdnGap').addEventListener('change', (e) => odnGapPut(+e.target.value));
+  /** (beta 7.76.1) The space between the cables of the open ODN project (Plan style, or a right-click on a cable on the Drawing). */
+  function odnGapPut(v) { const { gap, ...w } = (pmeta(S.project).odn || {}).draw || {}; odnPut({ draw: { ...w, ...(v && v !== 1 ? { gap: v } : {}) } }); }
   $('psOdnLoop').addEventListener('change', () => odnPut({ loops: $('psOdnLoop').checked })); $('psOdnClo').addEventListener('change', () => odnPut({ aclo: $('psOdnClo').checked }));
   function renderPlanSet() {
     if (!$('psCA')) return; plNetRender();
@@ -32743,9 +32777,10 @@
   /* On the Drawing: the two plans made from it, side by side at the top of the round buttons, each with its name: CEF plan (As-Plan) and
      Splicing details (As-Plan and As-Built). A site, ODF, closure or dummy NAP tapped on the drawing offers Splicing details › in its line. */
   const splDrawOn = () => !!drw && !!drw.project && !isAcc(drw.project) && BOQ_PURPOSES.includes(svPurpose(drw.project));
-  const splPin = (it) => { const p = it.p, b = p.boq || {}, el = it.el, dn = (t) => /dummy/i.test(t || '');
+  const splPin = (it) => { const p = it.p, b = p.boq || {}, el = it.el, dn = (t) => /dummy/i.test(t || ''); if (isOdn(p.project) && (el === 'NAP' || p.nap || p.napId || p.nap2 || p.nap2Id)) return true; // ((beta 7.76.1) an ODN project's splicing shows every NAP and LCP)
     return (el === 'Site' && p.siteKind !== 'OLT') || el === 'ODF' || el === 'Closure' || (el === 'NAP' && dn(b.napType)) || (['Pole', 'Handhole', 'Manhole', 'Service box'].includes(el) && !!(p.closure || p.closureId))
       || (el === 'Pole' && (((p.nap || p.napId) && dn(b.napType)) || ((p.nap2 || p.nap2Id) && dn(b.nap2Type)))); };
+  splHooks.pin = splPin; splHooks.can = splDrawOn;
   function splDrawSync() {
     pfTabs(); const on = splDrawOn(), old = $('drawSplGo'); if (old) old.remove();
     if (on) splDots();
@@ -33189,7 +33224,7 @@
       ...(m.hl || HF.has(i) ? { hl: m.hl ? m.hl.c || null : null, fills: HF.get(i) || [] } : {}), // ((beta 7.30) its highlight (report.movable hl) and its fills drawn
       ...(m.paths ? { paths: m.paths, can: { ...(m.can || {}) } } : {}), // ((beta 7.26, grid and reference items) a reference line's or area's parts (model metres)
       ...(m.kind === 'towerarrow' ? { arrow: { ...JSON.parse(JSON.stringify(m.arrow || {})), page: drwArwCurve(drwArwNow(m)).map((q) => { const [px, py] = drwPx(q); return [r.left + px / d, r.top + py / d]; }) } } : {}) }; }), // ((beta 7.25, tower arrow) its curve as drawn now, in page pixels
-      sel: drw.mvSel || null, drag: drw.mvDrag ? { id: drw.mvDrag.id, dx: drw.mvDrag.dx / d, dy: drw.mvDrag.dy / d, ...((() => { const Z = drw.mvDrag.snap || drw.mvDrag.nend; return Z ? { ends: (Z.ends || []).map((x) => ({ q: x.q, why: x.why, n: x.n, on: x.on })), end: Z.end ? { q: Z.end.q, why: Z.end.why, n: Z.end.n, on: Z.end.on } : null } : {}; })()), lines: (drw.mvDrag.lines || []).map((L) => [L[0], L[1] / d]), kbd: !!drw.mvDrag.kbd } : null, phDrag: drw.phDrag ? { id: drw.phDrag.id, dx: drw.phDrag.dx / d, dy: drw.phDrag.dy / d, lines: (drw.phDrag.lines || []).map((L) => [L[0], L[1] / d]) } : null, nudge: drw.nudge ? { ...drw.nudge } : null, /* ((beta 7.21, editing aids) a drag's guides (axis, at: page pixels from the plan's corner), a burst of nudges) */ pins: Object.fromEntries(PIN_KEYS.map((k) => [k, JSON.parse(JSON.stringify(pmeta(drw.project)[k] || {}))])),
+      sel: drw.mvSel || null, drag: drw.mvDrag ? { id: drw.mvDrag.id, line: drw.mvDrag.line || null, dx: drw.mvDrag.dx / d, dy: drw.mvDrag.dy / d, ...((() => { const Z = drw.mvDrag.snap || drw.mvDrag.nend; return Z ? { ends: (Z.ends || []).map((x) => ({ q: x.q, why: x.why, n: x.n, on: x.on })), end: Z.end ? { q: Z.end.q, why: Z.end.why, n: Z.end.n, on: Z.end.on } : null } : {}; })()), lines: (drw.mvDrag.lines || []).map((L) => [L[0], L[1] / d]), kbd: !!drw.mvDrag.kbd } : null, phDrag: drw.phDrag ? { id: drw.phDrag.id, dx: drw.phDrag.dx / d, dy: drw.phDrag.dy / d, lines: (drw.phDrag.lines || []).map((L) => [L[0], L[1] / d]) } : null, nudge: drw.nudge ? { ...drw.nudge } : null, /* ((beta 7.21, editing aids) a drag's guides (axis, at: page pixels from the plan's corner), a burst of nudges) */ pins: Object.fromEntries(PIN_KEYS.map((k) => [k, JSON.parse(JSON.stringify(pmeta(drw.project)[k] || {}))])),
       lifted: PL && PL.lifted ? [...PL.lifted].map(([i, L]) => ({ id: M[i] ? M[i].id : i, off: L.off.slice() })) : [], undo: drwUndoStack.filter((u) => u.project === drw.project).map((u) => u.what), redo: drwRedoStack.filter((u) => u.project === drw.project).map((u) => u.what), own: PL && PL.own ? PL.own.length : 0,
       undoBtn: { hidden: $('drawUndo').hidden || $('drawUndo').disabled || $('drawIcons').hidden }, info: $('drawInfo').hidden ? null : $('drawInfo').textContent, // ((beta 7.12, Drawing edit) Undo in the row: not offered (greyed) with nothing to take back)
       sels: drwSels(), tools: Object.fromEntries(TOOL_KEYS.map((k) => [k, JSON.parse(JSON.stringify(pmeta(drw.project)[k] || {}))])), more: !!drw.tbMore, all: !!drw.tbAll, // ((beta 7.11, Drawing tools) the selection, what the tools keep, Select more, All like it)

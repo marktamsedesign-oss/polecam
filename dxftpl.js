@@ -2879,7 +2879,8 @@
     const LKI = job.lock && typeof job.lock === 'object' && job.lock.at && typeof job.lock.at === 'object' ? job.lock.at : null;
     const LKO = LKI ? { ...LKI } : {}; rep.lock = { v: 1, at: LKO };
     /** (beta 7.21) a place kept for key: { v (as kept), d (how far its anchor moved since: an, the anchor now; [0, 0] when it has not) }, or null */
-    const lkGet = (key, an) => { const v = LKI ? LKI[key] : null; if (!v || typeof v !== 'object') return null; const a0 = v.an; return { v, d: an && Array.isArray(a0) ? [an[0] - a0[0], an[1] - a0[1]] : [0, 0] }; };
+    const GAP1 = job.odn ? +job.odn.gap || 1 : 0, gapNew = !!(LKI && GAP1 && +job.lock.gap !== GAP1); if (GAP1) rep.lock.gap = GAP1; // ((beta 7.76.1, ODN) the space between the cables is another than when the places were kept: the cables' names and lengths go with their cables)
+    const lkGet = (key, an) => { const v = LKI && !(gapNew && /^(cab|cabname|span):/.test(key)) ? LKI[key] : null; if (!v || typeof v !== 'object') return null; const a0 = v.an; return { v, d: an && Array.isArray(a0) ? [an[0] - a0[0], an[1] - a0[1]] : [0, 0] }; };
     const lkPut = (key, v) => { LKO[key] = v; return v; };
     /** (beta 7.21) a point kept, moved by d (unmoved: itself, so the plan is the same to the last digit) */
     const lkSh = (q, d) => (q && (d[0] || d[1]) ? [q[0] + d[0], q[1] + d[1]] : q);
@@ -4452,6 +4453,7 @@
       (it.parts || [it]).forEach((x, j) => { const ins = owning(...inlOwn(it), () => o.insert(x.layer, x.b, x.at[0], x.at[1], napIns(x))); napLabel(x, ins, j + 1); x.sbox = spots.add(Spots.box(x.at[0], x.at[1], x.hl * 2, x.hh * 2, x.rot)); nInline++; }); // ((beta 7.11, Drawing tools) a NAP's boxes one element; a handhole, manhole, service box: its point's) ((stage 40, item 157) a NAP box's texts its label, a part of it)
     }
     for (const it of napOff) for (const x of it.parts || [it]) owning(...inlOwn(it), () => o.insert(x.layer, x.b, x.at[0], x.at[1], napIns(x))); // ((stage 39, item 150) a hidden NAP's boxes: their item only (left off below, or faded in the Drawing); no label
+    const odnMk = new Map(); // ((beta 7.76.1, ODN) an ID's item -> the middle of the box it names, from its block's: where the line of an ID being moved points)
     let nAutoIds = 0; const idLeadOf = new Map(), idN = new Map(); const placeIds = () => { idN.clear(); // (idLeadOf: an ID's text -> its thin line back to its block, beta 4.7: the line follows the ID when Tidy slides it) // (beta 3.8: with Crowded places Auto, after the pole labels: they keep their place first)
     for (const it of [...inl.values()].flatMap((x) => (x.parts ? x.parts.map((y, i) => ({ ...y, kind: x.kind, ...(y.odn ? { all: x, nth: i } : {}) })) : [x]))) { // (v2.42: each box's own ID)
       const OL = odnLines(it); if (OL ? !OL.length : !it.label || it.kind === 'clo') continue;
@@ -4484,7 +4486,7 @@
         LKO[kId] = rec;
       }
       const ly = it.kind === 'nap' ? lay('Proposed NAP ID', 'MISC') : it.kind === 'ODC' ? it.layer : lay('MISC');
-      if (OL) { const by = new Map(); OL.forEach((l, i) => { if (!by.has(l.n)) by.set(l.n, []); by.get(l.n).push([l, i]); }); for (const [n, L] of by) owning(...inlIdOwn(it, n), () => { for (const [l, i] of L) { const c1 = olAt(c.q, c.th, i); odnTx.add(idText(ly, c1[0], c1[1], c.th * l.k, l.s, rr, l.col)); } }); spots.add(c.boxes); continue; } // ((beta 7.73, ODN) each box's own name an item of its own, the ID of the LCP in it with it)
+      if (OL) { const by = new Map(), C0 = it.all ? it.all.at : it.at, PT = it.all ? it.all.parts : [it]; OL.forEach((l) => { const x = PT[l.n - 1] || it; odnMk.set(inlIdOwn(it, l.n)[0], [+(x.at[0] - C0[0]).toFixed(3), +(x.at[1] - C0[1]).toFixed(3)]); }); OL.forEach((l, i) => { if (!by.has(l.n)) by.set(l.n, []); by.get(l.n).push([l, i]); }); for (const [n, L] of by) owning(...inlIdOwn(it, n), () => { for (const [l, i] of L) { const c1 = olAt(c.q, c.th, i); odnTx.add(idText(ly, c1[0], c1[1], c.th * l.k, l.s, rr, l.col)); } }); spots.add(c.boxes); continue; } // ((beta 7.73, ODN) each box's own name an item of its own, the ID of the LCP in it with it)
       const IO = inlIdOwn(it, nId), idR = owning(IO[0], IO[1], IO[2], IO[3], () => idText(ly, c.q[0], c.q[1], c.th, it.label, rr, it.col)); spots.add(c.boxes); // ((beta 7.22, parts) its ID an item of its own)
       if (LB) llAt.set(it.p, { at: llT(c.q, c.th), att: 2, dir: rr ? ux : null, own: inlLlOwn(it) }); // ((beta 7.16, Fixes) written in step 11; its place taken with the ID's) ((beta 7.22, parts) its own item)
       if (c.far > 3 && job.crowd && job.crowd.leader !== false) { // (a thin line back to its block)
@@ -7244,6 +7246,7 @@
         const B = E.box, cutOn = cutOf(E, B), k = E.kind, p = E.p;
         const o2 = { id: E.id, kind: k, box: [B.cx, B.cy, B.w, B.h, B.a || 0], anchor: E.anchor, how: E.how, handles: E.recs.map((r) => r[1][1]) };
         if (E.kind === 'naptext') o2.ta = E.ta || 'along'; // ((stage 40, item 157) a NAP box's label: 'along' its box, 'level', or 'hand' (turned by hand): planEdit turns it with its box only along it
+        if (odnMk.has(E.id)) o2.mk = odnMk.get(E.id);
         if (E.par) { o2.par = E.par; o2.kit = E.kit; if (ownAt(E)) o2.placed = true; const w0 = PART.get(E.id).was; if (w0 && w0 !== E.par) o2.was = w0; } // ((beta 7.22, parts) the element it is a part of: it goes where that one is moved while it has no place of its own (placed: it has one, its pin's at); kit: the kind it was a text of (sized as that kind); was: the item it was in until 7.21, when not that one)
         if (p) Object.assign(o2, { point: String(p.id), name: String(p.poleId || p.id) }); else o2.name = nm(E);
         if (E.pole) o2.pole = E.pole; if (k === 'span') o2.span = E.key.split('|');
