@@ -130,13 +130,15 @@ const moveBy = (fr, view, key, dx, dy) => S(fr, ([v, k, x, y]) => { const ST = w
 function check(v) {
   const O = window.UIcore.out(v), s = (O.place && O.place.s) || 1, tol = 0.35 * s + 0.05, prims = O.prims, syms = [], lbl = {};
   O.boxes.forEach((e, k) => { if (/^sym:/.test(k)) syms.push({ id: k.slice(4), b: e.box }); if (/^(lbl|clbl):/.test(k)) lbl[k] = [(e.box[0] + e.box[2]) / 2, (e.box[1] + e.box[3]) / 2]; });
-  const fib = prims.filter((q) => q.k === 'pl' && q.pts && q.pts.length >= 2 && /^(FIBER|PATCH)/.test(q.lay) && !/^(legend|conn)$/.test(q.part || ''));
+  /* (beta 7.71: a cable between two rows is one line, its fibers fanned out at its two ends: that line (way) is held to every rule a fiber line is) */
+  const ways = prims.filter((q) => q.way && !q.close && q.pts), fib = prims.filter((q) => q.k === 'pl' && q.pts && q.pts.length >= 2 && /^(FIBER|PATCH)/.test(q.lay) && !/^(legend|conn)$/.test(q.part || '')).concat(ways);
+  const tags = prims.filter((q) => q.way && q.close && q.pts).map((q) => { const X = q.pts.map((p) => p[0]), Y = q.pts.map((p) => p[1]); return { part: q.part, b: [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)] }; });
   const caps = prims.filter((q) => (q.k === 'ln' || (q.k === 'pl' && q.pts && q.pts.length === 2)) && /^FIBER/.test(q.lay)).map((q) => q.pts || [q.a, q.b]);
   const dots = prims.filter((q) => q.k === 'ci' && /SPLICE/.test(q.lay)).map((q) => q.c);
   const inB = (p, b, g) => p[0] >= b[0] - g && p[0] <= b[2] + g && p[1] >= b[1] - g && p[1] <= b[3] + g, near = (a, b, g) => Math.abs(a[0] - b[0]) <= g && Math.abs(a[1] - b[1]) <= g;
   const onSeg = (p, a, b, g) => { if (p[0] < Math.min(a[0], b[0]) - g || p[0] > Math.max(a[0], b[0]) + g || p[1] < Math.min(a[1], b[1]) - g || p[1] > Math.max(a[1], b[1]) + g) return false; const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1; return Math.abs((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) / L <= g; };
   const loose = []; fib.forEach((q, i) => [q.pts[0], q.pts[q.pts.length - 1]].forEach((p) => {
-    if (syms.some((S) => inB(p, S.b, tol)) || dots.some((c) => c && near(c, p, tol * 2)) || caps.some((c) => c && c.some((x) => x && near(x, p, tol * 1.5)))) return;
+    if (syms.some((S) => inB(p, S.b, tol)) || dots.some((c) => c && near(c, p, tol * 2)) || caps.some((c) => c && c.some((x) => x && near(x, p, tol * 1.5))) || tags.some((T) => T.part === q.part && inB(p, T.b, tol))) return;
     if (fib.some((q2, j) => j !== i && q2.pts.some((x, k) => near(x, p, tol) || (k && onSeg(p, q2.pts[k - 1], x, tol))))) return;
     loose.push((q.part || '') + ' ' + q.lay + ' @' + p.map((x) => x.toFixed(1)).join(','));
   }));
@@ -146,7 +148,9 @@ function check(v) {
     /* (its own boxes: where it ends, and an enclosure it passes through: it enters and leaves on the box's edge) */
     const own = syms.filter((S) => inB(q.pts[0], S.b, tol * 3) || inB(q.pts[q.pts.length - 1], S.b, tol * 3) || q.pts.some((p) => edge(p, S.b)));
     syms.forEach((S) => { if (own.indexOf(S) >= 0) return; for (let k = 1; k < q.pts.length; k++) if (hits(q.pts[k - 1], q.pts[k], S.b)) { through.push((q.part || '') + ' through ' + S.id); break; } }); });
-  const slant = v === 'det' ? fib.filter((q) => /^cab:/.test(q.part || '') && q.pts.some((p, k) => k && Math.abs(p[0] - q.pts[k - 1][0]) > 0.05 * s && Math.abs(p[1] - q.pts[k - 1][1]) > 0.05 * s)).length : 0;
+  /* (the fan alone may slant: under 8 mm of the drawing's own size, ending where its own cable's one line begins) */
+  const fan = (q, p, o) => Math.hypot(p[0] - o[0], p[1] - o[1]) <= 8 * s && ways.some((w) => w !== q && w.part === q.part && [w.pts[0], w.pts[w.pts.length - 1]].some((x) => near(x, p, tol) || near(x, o, tol)));
+  const slant = v === 'det' ? fib.filter((q) => /^cab:/.test(q.part || '') && q.pts.some((p, k) => k && !fan(q, p, q.pts[k - 1]) && Math.abs(p[0] - q.pts[k - 1][0]) > 0.05 * s && Math.abs(p[1] - q.pts[k - 1][1]) > 0.05 * s)).length : 0;
   const over = []; for (let i = 0; i < syms.length; i++) for (let j = i + 1; j < syms.length; j++) { const a = syms[i].b, b = syms[j].b; if (a[0] < b[2] - 0.2 && a[2] > b[0] + 0.2 && a[1] < b[3] - 0.2 && a[3] > b[1] + 0.2) over.push(syms[i].id + '/' + syms[j].id); }
   /* (stage 31, S3: a bypass's two panels each a box of their own: a line that neither ends at nor starts from a panel never crosses it, its
      own bypass's other panel too) */
@@ -158,7 +162,7 @@ function check(v) {
   const P2 = prims.filter((q) => q.part && !/^(legend|conn|title|frm:)/.test(q.part)), cl = window.Splice.clashes(P2, v === 'det').filter((c) => (c.a.t === 2 || c.b.t === 2) && c.a.p.part !== c.b.p.part);
   const ww = cl.filter((c) => c.a.t === 2 && c.b.t === 2).map((c) => c.a.p.part + ' / ' + c.b.p.part);
   const ms = O.ms || {};
-  return { fibers: fib.length, loose, through, panel, ww, clashes: cl.length, clx: cl.map((c) => (c.a.p.part || c.a.p.lay) + ' / ' + c.b.p.part + ' ' + String(c.b.p.s || '').slice(0, 24)), slant, over, outside: ms.outside || 0, frames: (ms.frames || []).length, syms: syms.map((x) => x.id).sort(), lbl, picks: O.picks || {}, at: Object.fromEntries(syms.map((x) => [x.id, [(x.b[0] + x.b[2]) / 2, (x.b[1] + x.b[3]) / 2]])) };
+  return { fibers: fib.length, loose, through, panel, ww, clashes: cl.length, clx: cl.map((c) => (c.a.p.part || c.a.p.lay) + ' / ' + c.b.p.part + ' ' + String(c.b.p.s || '').slice(0, 24)), slant, over, outside: ms.outside || 0, frames: (ms.frames || []).length, syms: syms.map((x) => x.id).sort(), lbl, picks: O.picks || {}, at: Object.fromEntries(syms.map((x) => [x.id, [(x.b[0] + x.b[2]) / 2, (x.b[1] + x.b[3]) / 2]])), hs: Object.fromEntries(syms.map((x) => [x.id, x.b[3] - x.b[1]])) };
 }
 /** Each lit port's fiber traced (UIenc.pathOf), its lines on the detailed drawing joined end to end from that port to a port at another
     element (the tester's traces check, in the page's frame; a bypass's patch cord joined across its ports' squares): { n, ok, broken } */
@@ -168,11 +172,12 @@ function traces() {
   const dPoly = (p, pts) => { let d = Infinity; for (let i = 1; i < pts.length; i++) d = Math.min(d, dSeg(p, pts[i - 1], pts[i])); return d; };
   [...O.boxes.keys()].filter((k) => /^port:/.test(k) && O.boxes.get(k).idx.some((i) => /FIBER_USED|FIBER_NEW/.test(O.prims[i].lay))).forEach((k) => {
     const p = window.UIenc.pathOf(k, 'det'); if (!p) return; const set = new Set(p.parts);
-    const lines = O.prims.filter((q) => set.has(q.part) && q.k === 'pl' && q.pts && q.pts.length > 1 && /^(FIBER|PATCH)/.test(q.lay)), dots = O.prims.filter((q) => set.has(q.part) && q.k === 'ci');
+    const lines = O.prims.filter((q) => q.k === 'pl' && q.pts && q.pts.length > 1 && ((set.has(q.part) && /^(FIBER|PATCH)/.test(q.lay)) || (q.way && !q.close && set.has(q.part + '@way')))), dots = O.prims.filter((q) => set.has(q.part) && q.k === 'ci');
     /* (a bypass: its patch cord and the fibers end on the two sides of a port's square, in line) */
     const sq = (a, b) => Math.abs(a[1] - b[1]) < 0.3 && Math.abs(a[0] - b[0]) < Math.max(2.2, 0.65 * ((O.place && O.place.s) || 1)); /* (the square 0.6 of the drawing's units wide) */
     const par = lines.map((_, i) => i), f = (i) => (par[i] === i ? i : (par[i] = f(par[i]))), u = (a, b) => { par[f(a)] = f(b); }, ends = (q) => [q.pts[0], q.pts[q.pts.length - 1]];
     for (let i = 0; i < lines.length; i++) for (let j = 0; j < lines.length; j++) { if (i === j) continue;
+      if (lines[i].way && lines[j].way && lines[i].part === lines[j].part) { u(i, j); continue; } /* (beta 7.71: a cable that goes on at the same letter) */
       if (ends(lines[i]).some((e) => dPoly(e, lines[j].pts) < 0.4 || ends(lines[j]).some((x) => sq(e, x)))) u(i, j);
       else if (dots.some((d) => ends(lines[i]).some((e) => Math.hypot(e[0] - d.c[0], e[1] - d.c[1]) < (d.r || 0.5) + 0.4) && ends(lines[j]).some((e) => Math.hypot(e[0] - d.c[0], e[1] - d.c[1]) < (d.r || 0.5) + 0.4))) u(i, j); }
     const pl = lines.map((q, i) => [q, i]).filter(([q]) => /^port:/.test(q.part)); if (new Set(pl.map(([q]) => q.part.split(':')[1])).size < 2) return;
@@ -210,8 +215,8 @@ test('F1 F2 F7 F8 (item 86): a bypass and two cables added, the dummy NAP and an
   // F8: nothing moved by hand yet
   const chg = () => S(fr, () => { const b = document.getElementById('chgBtn'); return !b || b.hidden ? '' : b.innerText.replace(/\s+/g, ' ').trim(); });
   assert.doesNotMatch(await chg(), /moved/, 'F8: placing is not a move by hand');
-  // F1: the dummy NAP moved right and up, the ODF up, on the detailed drawing: their fibers follow
-  await moveBy(fr, 'det', 'sym:d7pp20', 60, 25); await moveBy(fr, 'det', 'sym:d7site01', 0, 30); await wait(page, 200);
+  // F1: the dummy NAP moved right, the ODF up, on the detailed drawing: their fibers follow (beta 7.71: to a free place, the rows laid as they now are)
+  await moveBy(fr, 'det', 'sym:d7pp20', 60, 0); await moveBy(fr, 'det', 'sym:d7site01', 0, 30); await wait(page, 200);
   const c2 = await clean(fr, 'moved by hand on the detailed drawing');
   assert.ok(c2.det.at.d7pp20[0] - c1.det.at.d7pp20[0] > 20, 'the move kept');
   const others = c1.det.syms.filter((id) => id !== 'd7pp20' && id !== 'd7site01' && c2.det.at[id]);
@@ -219,7 +224,7 @@ test('F1 F2 F7 F8 (item 86): a bypass and two cables added, the dummy NAP and an
   assert.match(await chg(), /^2\b.*moved by hand/, 'F8: the two moves by hand, no more');
   // the next change keeps the hand moves; reopened: every element where it was
   await S(fr, () => { window.UIpanel.qAct('count', '4'); }); await wait(page, 300);
-  const c3 = await S(fr, check, 'det'); assert.ok(Math.hypot(c3.at.d7pp20[0] - c2.det.at.d7pp20[0], c3.at.d7pp20[1] - c2.det.at.d7pp20[1]) < 0.5, 'a hand move is kept by the next change');
+  const c3 = await S(fr, check, 'det'); assert.ok(Math.abs(c3.at.d7pp20[0] - c2.det.at.d7pp20[0]) < 0.5 && Math.abs(c3.at.d7pp20[1] - c2.det.at.d7pp20[1]) < 0.5 + Math.max(0, c3.hs.d7pp20 - c2.det.hs.d7pp20) / 2, 'a hand move is kept by the next change (its box a fiber taller)');
   await fr.click('#doneBtn'); await wait(page, 700);
   const fr2 = await frameOf(page); await S(fr2, () => window.UI.setView('det')); await wait(page, 200);
   const c4 = await clean(fr2, 'reopened');
@@ -762,10 +767,10 @@ test('item 97: the single line is the source of the detailed drawing: added, re-
   assert.ok(kd.length, 'the bundles: ' + kd.join()); kd = kd.find((k) => /d7f1/.test(k)) || kd[0];
   await moveMM(fr, 'det', 'sym:d7tn20', 0, 18); await moveMM(fr, 'det', kd, 0, -9); await moveMM(fr, 'det', 'clbl:' + kd.slice(4), 6, 10); await wait(page, 200);
   const hand = ['sym:d7tn20', kd, 'clbl:' + kd.slice(4)];
-  const where = () => S(fr, (ks) => { window.UI.setView('det'); const O = window.UIcore.out('det'); return ks.map((k) => { const o = k[0] === 'c' && k[1] === 'a' ? O.prims.find((q) => q.ov && q.part === k) : null; if (o) { const xs = o.pts.map((p) => p[0]), ys = o.pts.map((p) => p[1]); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; } const b = window.UIstage.boxOf(k); return b ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : null; }); }, hand);
+  const where = () => S(fr, (ks) => { window.UI.setView('det'); const O = window.UIcore.out('det'); return ks.map((k) => { const o = k[0] === 'c' && k[1] === 'a' ? O.prims.find((q) => q.ov && q.part === k) : null; if (o) { const xs = o.pts.map((p) => p[0]), ys = o.pts.map((p) => p[1]); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; } const b = window.UIstage.boxOf(k); return b ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, b[3] - b[1]] : null; }); }, hand);
   const joins = () => S(fr, () => ['d7tp12', 'd7tp20', 'd7tn20'].map((id) => ((window.AskPage.state.ctx.J.C(id) || {}).joins || []).map((j) => j.a.k + '.' + j.a.f + '=' + j.b.k + '.' + j.b.f).sort().join(' ')));
   const at0 = await where(), J0 = await joins(); assert.ok(at0.every(Boolean), 'the hand-moved parts on the detailed drawing: ' + JSON.stringify(at0));
-  const same = async (what) => { const at = await where(); hand.forEach((k, i) => assert.ok(at[i] && Math.hypot(at[i][0] - at0[i][0], at[i][1] - at0[i][1]) < 0.3, `${what}: ${k} where it was put (${at0[i]} → ${at[i]})`)); };
+  const same = async (what) => { const at = await where(); hand.forEach((k, i) => assert.ok(at[i] && Math.abs(at[i][0] - at0[i][0]) < 0.3 && Math.abs(at[i][1] - at0[i][1]) < 0.3 + (/^sym:/.test(k) ? Math.max(0, at[i][2] - at0[i][2]) / 2 : 0) /* (a box taller with one more cable on it, its fibers where they were: beta 7.71) */, `${what}: ${k} where it was put (${at0[i]} → ${at[i]})`)); };
   await clean(fr, 'the hand edits on the detailed drawing');
   // an ODF and a cable to it added on the single line
   await S(fr, () => { window.UI.setView('sld'); window.UIstage.fit(); }); await wait(page, 200);

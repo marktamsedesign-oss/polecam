@@ -66,10 +66,11 @@ async function phone(edit, user) {
     new MutationObserver(() => { if (t.textContent) window.__toasts.push(t.textContent); }).observe(t, { childList: true, characterData: true, subtree: true }); });
   return { ctx, page, errors, b };
 }
-/** The Projects screen's CEF rows: [text (the time it was saved left out), its buttons]. */
+/** ((beta 7.69, changed on purpose) the splicing details' row beside them left out: projects-splicing-row.spec.cjs has it)
+    The Projects screen's CEF rows: [text (the time it was saved left out), its buttons]. */
 async function rows(page) {
   await page.evaluate(() => { const s = document.querySelector('section.sheet:not([hidden])'); if (!s) document.getElementById('projectBtn').click(); }); await wait(page, 700);
-  return page.evaluate(() => { const box = document.getElementById('curCef'); if (!box || box.hidden) return []; return [...box.querySelectorAll('.cefrow')].map((d) => [d.querySelector('span').textContent.replace(/ · saved .*$/, ' · saved'), ...[...d.querySelectorAll('button')].map((b) => b.textContent)]); });
+  return page.evaluate(() => { const box = document.getElementById('curCef'); if (!box || box.hidden) return []; return [...box.querySelectorAll('.cefrow:not([data-spl])')].map((d) => [d.querySelector('span').textContent.replace(/ · saved .*$/, ' · saved'), ...[...d.querySelectorAll('button')].map((b) => b.textContent)]); });
 }
 const closeAll = async (page) => { for (let i = 0; i < 8; i++) { if (!(await page.evaluate(() => document.querySelectorAll('section.sheet:not([hidden])').length))) return; await page.goBack(); await wait(page, 500); } };
 /** Row i's Open clicked: the CEF plan the editor opened (its id and site pin), then the editor closed. */

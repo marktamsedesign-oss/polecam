@@ -341,7 +341,7 @@ test('busy: pressed while the preview is being made (the preview shown is B\'s);
 
 test('a small phone (360 x 740): beside Regenerate plan preview, what it says left of both; not in Edit route nor with the roads off; Export\'s checks: the roads kept, Get again ›', async () => {
   const { ctx, page, errors, net } = await open({ phone: true });
-  await drawing(page, 1); await shown(page);
+  await drawing(page, 1); await shown(page); await page.click('#drawToolsBtn'); await page.waitForTimeout(400); // (Beta 7.69 / 2.45.70: on a phone the two are in the fold)
   const R = () => page.evaluate(() => { const r = (id) => { const e = document.getElementById(id), b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, on: e.getClientRects().length > 0 }; };
     return { a: r('drawRoads'), g: r('drawRegen'), w: r('drawWrap'), say: r('drawRegenT'), icons: r('drawIcons'), vw: window.innerWidth }; });
   let g = await R();

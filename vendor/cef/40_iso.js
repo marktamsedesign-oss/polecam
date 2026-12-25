@@ -1007,7 +1007,7 @@ function buildIso0(S, o) {
     for (const q of loops) jobs.push({ o: 5, key: loopKey(q.lp), s: labText(S, loopKey(q.lp), loopName(q.lp.len)), st: 'P', ap: q.c, kind: 'lead' });      /* ((beta 7.57, E6) by its point: loopKey) */
     for (const q of loops) if (q.b) { const kb = loopKey(q.lp, 1); jobs.push({ o: 5, key: kb, s: labText(S, kb, LOOPBAND), st: 'P', ap: q.b, kind: 'lead' }); }      /* beta 7.3 / 2.45.5: the bands of the loop holder */
     /* When the size is automatic, a name that finds no room is tried again smaller, down to what is still easy to read (1.8 mm on the sheet). Only then does it get a leader. */
-    const HS = txAuto(S) ? TXS.map(k => h * k) : [h], KMIN = txAuto(S) ? TXS[TXS.length - 1] : (o.screen ? 0.4 : 0.55), KFACE = Math.min(KMIN, 0.68);      /* beta 4.1: on its own face a name may be as small as 1.5 mm on the sheet */
+    const HS = txHS(S, h), KMIN = tx1(S) ? 1 : txAuto(S) ? TXS[TXS.length - 1] : (o.screen ? 0.4 : 0.55), KFACE = tx1(S) ? 1 : Math.min(KMIN, 0.68);      /* beta 4.1: on its own face a name may be as small as 1.5 mm on the sheet */
     const free2 = quad => { if (LB.strict && !LB.inR(quad)) return false; for (const b of LB.labs) if (polysHit(quad, b)) return false; for (const b of fibP) if (polysHit(quad, b)) return false; if (strict) for (const b of fibH) if (polysHit(quad, b)) return false; return true; };
     /* a sticker: the name in the plane of a face, a thin frame round it, and the lines of the model under it taken away */
     /* the letters are drawn the way isometric lettering is drawn by hand and in CAD: turned to the face, slanted with it, and not stretched.

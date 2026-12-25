@@ -1,0 +1,18 @@
+/* Regression: on the ODN detailed splicing a leg's number and a letter ("goes on at the same letter") stand at the end of the fibers of the cable they are about, at both ends: each touches the lines of its own
+   cable; none stands apart in the drawing, none is only said in words.
+   Found: 2026-12-25. Fixed in: Beta 7.77 / 2.45.79. The owner (photo 4): "can you put the cable number or letter connector directly to the cable it is referring to? just so not to confuse the user."
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README.
+   Checked with the made-up networks of both versions, a larger one and twenty towns. Every name, number and place is made up. */
+'use strict';
+const { test } = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), H = require('./_odnspl.cjs'), V = require('./_odnv1.cjs'), BIG = require('./_odnbig.cjs'), C = require('./_sheetcheck.cjs');
+const src = fs.readFileSync(path.join(__dirname, 'one-size-for-each-kind-of-word.test.cjs'), 'utf8'), town = new Function('assert', 'V1', 'V2', `${src.slice(src.indexOf('function mixed'), src.indexOf('for (const [V, H] of'))};return town;`)(assert, V, H);
+/** The numbers and letters of a sheet (not the legend's) that no line of a fiber ends at. n: how many there are. */
+function loose(D) {
+  const bad = []; let n = 0; D.sheets.forEach((s, i) => { const L = s.prims.filter((p) => p.k === 'pl' && !p.close && p.pts.length > 1), M = s.prims.filter((p) => p.k === 'pl' && p.close && p.lk && p.pts.length === 5 && p.pts.some((q) => q[1] > 66)); M.forEach((m) => { n++; const t = s.prims.find((p) => p.k === 'tx' && p.lk && p.lk[0] === m.lk[0] && p.lk[1] === m.lk[1] && p.p[0] > Math.min(...m.pts.map((q) => q[0])) && p.p[0] < Math.max(...m.pts.map((q) => q[0])) && p.p[1] > Math.min(...m.pts.map((q) => q[1])) && p.p[1] < Math.max(...m.pts.map((q) => q[1])));
+    const x0 = Math.min(...m.pts.map((q) => q[0])) - 0.15, x1 = Math.max(...m.pts.map((q) => q[0])) + 0.15, y0 = Math.min(...m.pts.map((q) => q[1])) - 0.15, y1 = Math.max(...m.pts.map((q) => q[1])) + 0.15, at = (q) => q[0] >= x0 && q[0] <= x1 && q[1] >= y0 && q[1] <= y1; if (!t) bad.push(`sheet ${i + 1}: no letter in a mark`); else if (!L.some((p) => at(p.pts[0]) || at(p.pts[p.pts.length - 1]))) bad.push(`sheet ${i + 1}: ${t.s} at ${m.pts[0].map(Math.round)}`); });
+    s.prims.forEach((p) => { if (p.k === 'tx' && /GOES ON AT (?!THE SAME)/.test(p.s)) bad.push(`sheet ${i + 1}: only in words: ${p.s}`); }); }); return { bad, n };
+}
+for (const [name, D] of [['Version 1', () => V.draw(null, ['detailed'])], ['Version 2', () => H.draw(null, ['detailed'])], ['a larger one', () => H.draw({ G: BIG.net() }, ['detailed'])]]) test(`${name}: each number and letter at its cable's fibers`, () => { const D1 = D(), r = loose(D1); assert.ok(r.n >= 2, `${r.n} marks`); assert.deepEqual(r.bad, []); assert.deepEqual(C.problems(D1), []); });
+test('ten towns in each version, branches from one box among them: each at its cable; nothing over anything', () => {
+  let n = 0, also = 0; for (const [K, ver] of [[V, 'V1'], [H, 'V2']]) for (const i of [2, 7, 12, 15, 21, 26, 31, 37, 39, 40]) { const D = K.draw(town(101 + i * 7919, ver), ['detailed']), r = loose(D); n += r.n; also += D.sheets.reduce((t, s) => t + s.prims.filter((p) => p.k === 'tx' && p.h === 2.3 && p.lk).length, 0); assert.deepEqual(r.bad, [], `${ver} ${i}`); assert.deepEqual(C.problems(D), [], `${ver} ${i}`); } assert.ok(n > 60, `${n} marks`); assert.ok(also >= 5, `${also} branches from one box`);
+});

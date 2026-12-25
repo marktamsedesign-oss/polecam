@@ -73,7 +73,7 @@ async function open(size) {
 const closeAll = async (page) => { await page.evaluate(() => { document.querySelectorAll('section.sheet').forEach((s) => { if (!s.hidden) { const c = s.querySelector('[data-close]'); if (c) c.click(); } }); }); await page.waitForTimeout(500); };
 const tap = (page, sel) => (page.__desk ? page.click(sel) : page.tap(sel));
 /** Plan style's cards: [id, open, its one line]; More settings open; which scene the preview shows. */
-const cards = (page) => page.evaluate(() => ({ cards: [...document.querySelectorAll('#plCards > details.stsec')].map((d) => [d.id, d.open, d.querySelector(':scope > summary .secsum').textContent]),
+const cards = (page) => page.evaluate(() => ({ cards: [...document.querySelectorAll('#plCards > details.stsec:not([hidden])')].map((d) => [d.id, d.open, d.querySelector(':scope > summary .secsum').textContent]),
   more: document.getElementById('plMore').open, scene: window.__polecam.style.sceneNow(), tabs: !!document.querySelector('#drwStyle [role="tab"]') }));
 const sideways = (page) => page.evaluate(() => [...document.querySelectorAll('section.sheet:not([hidden]) .body')].some((b) => b.scrollWidth > b.clientWidth + 1) || document.documentElement.scrollWidth > innerWidth);
 
@@ -83,7 +83,8 @@ for (const size of ['phone', 'desk']) {
     try {
       await page.evaluate(() => document.getElementById('goPlanStyle').click()); await page.waitForTimeout(900);
       let c = await cards(page);
-      assert.deepEqual(c.cards.map(([id]) => id), ['stNum', 'stPole', 'stCab', 'stPh', 'stLm', 'stVic', 'stGrid', 'stHard']); // ((stage 11, templates) the Template card moved to Administration › Plan templates) ((beta 7.24, RTA strategy) + Hard to acquire RTA, last)
+      assert.deepEqual(c.cards.map(([id]) => id), ['stNum', 'stPole', 'stCab', 'stPh', 'stLm', 'stVic', 'stGrid', 'stHard']); // ((stage 11, templates) the Template card moved to Administration › Plan templates) ((beta 7.24, RTA strategy) + Hard to acquire RTA, last) ((beta 7.72) the cards shown: the ODN network card is on ODN projects only)
+      assert.equal(await page.evaluate(() => document.getElementById('stOdn').getClientRects().length), 0, 'the ODN network card is not on an ACCESS project');
       assert.ok(c.cards.every(([, o, sum]) => !o && sum.trim().length > 3), `every card closed, each with its line: ${JSON.stringify(c.cards)}`);
       assert.equal(c.more, false, 'More settings folded'); assert.equal(c.tabs, false, 'no Basic / Advanced tabs');
       assert.equal(c.scene, 'street');

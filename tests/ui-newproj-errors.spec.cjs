@@ -213,10 +213,10 @@ test('names made unique: a second As-Built of the same project is …_ASBUILT2, 
     if (n) { // ((beta 7.67, changed on purpose) a second As-Built of the same project is asked first)
       assert.equal(await page.textContent('#askTitle'), 'This project already has an As-Built'); await page.click('#askBox button:has-text("Make As-Built 2")'); await page.waitForTimeout(900);
     }
-    const r = await page.evaluate(() => { const pc = window.__polecam, m = pc.S.meta[pc.S.project] || {}; return { open: !document.getElementById('newProj').hidden, cur: pc.S.project, bar: document.getElementById('projectName').textContent, m: { purpose: m.purpose, territory: m.territory, site: m.site } }; });
+    const r = await page.evaluate(() => { const pc = window.__polecam, m = pc.S.meta[pc.S.project] || {}; return { open: !document.getElementById('newProj').hidden, cur: pc.S.project, bar: `${document.getElementById('modeBadge').textContent} ${document.getElementById('projectName').textContent}`, m: { purpose: m.purpose, territory: m.territory, site: m.site } }; });
     assert.equal(r.open, false, 'the form closed');
     assert.equal(r.cur, `${F}_ASBUILT${n}`);
-    assert.equal(r.bar, `DEMOSITE ALPHA · As-Built${n ? ' ' + n : ''}`);
+    assert.equal(r.bar, `AS-BUILT DEMOSITE ALPHA${n ? ` (${n})` : ''}`); // ((beta 7.69, changed on purpose) the badge says the task, the title the site; it was "DEMOSITE ALPHA · As-Built")
     assert.deepEqual(r.m, { purpose: 'As-built', territory: 'T2', site: 'TRS-DEMO-0001_MIN0001_DEMOSITE ALPHA' });
   }
 });

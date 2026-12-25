@@ -135,3 +135,185 @@ edit-project-details.spec.cjs
 asplan-route-not-a-second-cable.spec.cjs
 projects-pane-like-layers.spec.cjs
 device-words.spec.cjs
+# Beta 7.69 / 2.45.70
+# (the owner's navigation list, 23 Dec 2026)
+asplan-steps-cef-and-splicing.spec.cjs
+projects-splicing-row.spec.cjs
+plan-tabs-on-every-drawing.spec.cjs
+plan-tabs-in-cef-and-splicing.spec.cjs
+back-says-where-it-goes.spec.cjs
+cef-riser-closure-to-splicing-and-back.spec.cjs
+drawing-tools-fold.spec.cjs
+drawing-tap-card-open-record.spec.cjs
+drawing-show-on-map-and-back.spec.cjs
+record-splicing-link.spec.cjs
+splice-toolbar-fits-phone.spec.cjs
+badge-says-purpose.spec.cjs
+# Beta 7.70 / 2.45.71
+# (the owner's five pictures, 23 Dec 2026)
+nap-symbol-lines-stay-in-its-box.test.cjs
+drawing-photo-opens-and-zooms.spec.cjs
+splice-phone-drawing-first.spec.cjs
+splice-detailed-in-rows.test.cjs
+splice-arrange-lays-in-rows.spec.cjs
+# (the owner's two PDFs, 23 Dec 2026: the As-Built's plan is the As-Plan's)
+asbuilt-plan-same-as-asplan.spec.cjs
+
+# Beta 7.71 / 2.45.72
+# (the owner's splicing PDF, 23 Dec 2026: the legends, and every cable easy to follow)
+splice-cables-easy-to-follow.test.cjs
+splice-easy-to-follow-in-the-app.spec.cjs
+# Beta 7.72 / 2.45.73
+# (ODN session 1: what CORE and ACCESS projects make, locked before the ODN work)
+odn-guard-core-access-unchanged.test.cjs
+odn-guard-core-access-unchanged.spec.cjs
+# (ODN session 2: the network type and the ODN settings)
+cable-id-letter-and-checker.test.cjs
+network-type-on-new-project.spec.cjs
+odn-version-and-nap-size.spec.cjs
+plan-style-groups.spec.cjs
+auto-closures-off-on-odn.spec.cjs
+network-type-travels.spec.cjs
+# (ODN session 3: the kinds of box offered)
+no-double-nap-for-new-boxes.spec.cjs
+old-double-nap-keeps-drawing-and-counting.spec.cjs
+lcp-pin-always-1x4.spec.cjs
+# (ODN session 4: the network's numbers from the route)
+odn-feeder-names.test.cjs
+odn-feeder-names.spec.cjs
+odn-lcp-numbers-from-odf-fiber.test.cjs
+odn-second-cable-first-lcp.test.cjs
+odn-nap-ids.spec.cjs
+odn-checks-notes.spec.cjs
+# (ODN session 5: the plan drawing, Version 2)
+odn-v2-nap-block.test.cjs
+odn-plan-labels-and-loops.spec.cjs
+odn-boq-lines-and-counts.spec.cjs
+# (ODN session 6: NAP boundaries and clusters)
+odn-nap-boundary-draw-no-overlap.spec.cjs
+odn-cluster-line-count-from-name.test.cjs
+odn-polygons-from-reference-kmz.spec.cjs
+odn-polygons-on-plan-dxf.test.cjs
+odn-polygons-travel.spec.cjs
+# (ODN session 7: splicing rules and the LCP step)
+odn-splice-rules-default.test.cjs
+odn-splice-rules-changed.test.cjs
+odn-splice-two-lights-check.test.cjs
+odn-splice-lcp-step.spec.cjs
+odn-splice-closure-by-hand.spec.cjs
+# (ODN session 8: single line and detailed splicing, Version 2)
+odn-sld-v2.test.cjs
+odn-detailed-v2.test.cjs
+odn-splice-export.spec.cjs
+# (ODN session 9: a CEF plan on the OLT site)
+odn-cef-on-olt-site.spec.cjs
+# (ODN session 10: Link like a planner, Auto design)
+odn-link-like-planner.test.cjs
+odn-link-proposal-undo.spec.cjs
+odn-auto-design-scenario1.test.cjs
+odn-auto-design-scenario2.test.cjs
+# (ODN session 11: KMZ in and out)
+odn-kmz-import.spec.cjs
+odn-kmz-export-folders.test.cjs
+# Beta 7.73 / 2.45.74
+# (ODN Version 1, the owner's photos and references of 24 Dec)
+odn-easy-to-find.spec.cjs
+odn-splicing-goes-to-map-and-drawing.spec.cjs
+splice-straight-across-in-dummy-nap.test.cjs
+odn-boxes-within-the-road.test.cjs
+odn-v1-numbering-and-splicing.test.cjs
+odn-v1-drawings.test.cjs
+odn-v1-auto-design.test.cjs
+odn-v1-kmz.test.cjs
+odn-v1-in-the-app.spec.cjs
+odn-v2-leg-branches.test.cjs
+odn-splice-many-networks.test.cjs
+odn-labels-clear-of-other-words.test.cjs
+odn-kmz-keeps-nap-names.spec.cjs
+
+# Beta 7.74 / 2.45.75
+splice-compact-rows-on-one-sheet.test.cjs
+odn-cluster-name-on-every-sheet.test.cjs
+odn-sld-branch-from-its-box.test.cjs
+odn-splices-pole-by-pole.test.cjs
+odn-fibers-by-lcp-and-by-pole.spec.cjs
+odn-cables-beside-each-other.test.cjs
+odn-cable-past-a-pole-in-its-lane.spec.cjs
+odn-loss-budget-of-each-nap.test.cjs
+odn-loss-budget-in-the-app.spec.cjs
+odn-rows-joined-on-one-sheet.test.cjs
+
+# Beta 7.75 / 2.45.76
+odn-v1-no-6c-cable.test.cjs
+odn-v1-no-6c-cable.spec.cjs
+odn-v1-single-line-model.test.cjs
+odn-v1-room-around-the-joining-line.test.cjs
+odn-area-line-styles.test.cjs
+odn-area-line-styles.spec.cjs
+odn-double-click-panel.test.cjs
+odn-double-click-panel.spec.cjs
+# Beta 7.76 / 2.45.77
+odn-link-highlighter-labels-and-spare-ports.test.cjs
+odn-tap-lights-the-way-and-edits-the-odf.spec.cjs
+odn-test-form-tested-and-witnessed-by-itself.spec.cjs
+odn-plan-cables-follow-streets.test.cjs
+odn-turned-nap-takes-its-cable.spec.cjs
+one-size-for-each-kind-of-word.test.cjs
+cef-new-plan-names-in-one-size.spec.cjs
+splice-lcp-gives-each-nap-its-output.test.cjs
+splice-tap-shows-the-naps-behind-a-splitter.spec.cjs
+link-cef-plans-in-the-plan-zip-and-one-pdf.spec.cjs
+link-core-access-as-built-unchanged.spec.cjs
+link-every-link-has-a-test.test.cjs
+link-odn-boq-counts-match-the-plan.spec.cjs
+link-odn-cable-id-to-plan-kmz-boq.spec.cjs
+link-odn-issued-numbers-in-the-as-built.spec.cjs
+link-odn-same-names-on-every-output.spec.cjs
+link-project-details-on-cef-and-splicing-titles.spec.cjs
+link-splicing-cable-size-and-id-to-the-route.spec.cjs
+link-odn-as-built-keeps-planned-numbers.spec.cjs
+link-odn-typed-ids-in-the-splicing.spec.cjs
+link-odn-v1-reference-names-kept.spec.cjs
+link-odn-splice-with-no-closure-said.spec.cjs
+link-odn-odf-too-small-said.spec.cjs
+link-odn-feeder-in-two-runs-one-cable-id.spec.cjs
+link-as-built-boq-planned-numbers.spec.cjs
+link-odn-type-or-version-change-asks.spec.cjs
+link-odn-revised-cluster-matched-by-name.test.cjs
+link-odn-revised-reference-replaces-cluster.spec.cjs
+link-odn-undo-clears-reference-numbers.spec.cjs
+link-odn-reference-cable-ids-taken.spec.cjs
+link-odn-moved-nap-takes-boundary-and-readings.spec.cjs
+# Beta 7.76.1 / 2.45.78
+link-odn-own-kmz-brings-typed-ids-back.spec.cjs
+link-odn-revised-nap-boundary-asked.spec.cjs
+link-as-built-planned-figures-kept-from-the-start.spec.cjs
+link-odn-spare-port-same-on-every-page.spec.cjs
+odn-cable-lanes-close-and-apart.test.cjs
+odn-drawing-right-click-splicing-and-cable-space.spec.cjs
+link-odn-nap-splitter-on-every-page.spec.cjs
+odn-nap-splitter-change.test.cjs
+odn-sld-passing-fibers.test.cjs
+odn-cable-id-on-the-drawings.test.cjs
+link-odn-cable-edited-on-the-splicing.spec.cjs
+# Beta 7.77 / 2.45.79
+link-odn-nap-box-one-1x8.spec.cjs
+link-odn-boxes-splitters-splices-on-the-plan-boq.spec.cjs
+odn-area-drawn-from-map-and-drawing.spec.cjs
+odn-splicing-shows-the-exact-nap.spec.cjs
+link-odn-highlighted-link-on-map-and-drawing.spec.cjs
+link-odn-nap-boxes-and-ids-on-the-map.spec.cjs
+odn-nap-box-16-ports.test.cjs
+odn-letters-and-leg-numbers-at-their-cable.test.cjs
+odn-sheets-by-grid-name.spec.cjs
+odn-project-area-map.test.cjs
+odn-exports-carry-the-company-logo.spec.cjs
+side-buttons-show-the-panes.spec.cjs
+link-odn-nap-splitters-planned-and-in-the-kmz.spec.cjs
+# Beta 7.78 / 2.45.80
+link-odn-boq-existing-splitters-apart.spec.cjs
+link-as-plan-renamed-keeps-its-as-built.spec.cjs
+link-odn-own-kmz-keeps-cables.spec.cjs
+link-odn-project-details-and-its-olt.spec.cjs
+link-odn-power-meter-test-with-photos.spec.cjs
+qr-picture-picked-before-the-camera-answers.spec.cjs

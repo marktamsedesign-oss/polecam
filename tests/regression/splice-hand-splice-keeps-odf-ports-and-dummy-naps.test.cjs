@@ -27,6 +27,11 @@ const SP = globalThis.Splice, AK = globalThis.Ask;
 const cl = (o) => JSON.parse(JSON.stringify(o));
 const tl = { tube: 'lowest' };
 const words = (m, view) => SP.build(m, [view]).sheets.flatMap((s) => s.prims.filter((p) => p.k === 'tx').map((p) => String(p.s)));
+/* (updated on purpose in Beta 7.74 / 2.45.75: a drawing in the compact rows says STRAIGHT SPLICING over a dummy NAP no more, "without redundancy labels" (the owner): its splices are drawn, one dot a
+   fiber, and counted here; the words are still looked for on the rows of 7.71) */
+const r71 = (m) => Object.assign({}, m, { detRows: 2 });
+/** The new splices drawn inside the dummy NAPs of the detailed drawing. */
+const dots = (m) => { const p = SP.build(Object.assign({}, m, { modelSpace: true }), ['detailed']).sheets[0].prims, B = SP.partBoxes(p.filter((q) => q.part)), N = m.points.filter((x) => x.type === 'dnap').map((x) => B.get('sym:' + x.id).box); return p.filter((q) => q.k === 'ci' && q.lay === 'SPLICE_NEW' && N.some((b) => q.c[0] > b[0] && q.c[0] < b[2] && q.c[1] > b[1] && q.c[1] < b[3])).length; };
 const F12 = Array.from({ length: 12 }, (_, i) => i + 1);
 const DNAPS = ['hc02', 'hc04', 'hc06', 'hc08'];
 
@@ -74,7 +79,7 @@ test('before any splice made by hand: the drawings are as they were (P1-12 SPARE
   assert.equal(r.model.spares.length, 0, 'no splice made by hand');
   const d = words(r.model, 'detailed');
   assert.ok(d.includes('P1-12 SPARE → HC-01 (NOT SPLICED)'), 'the ODF\'s row as before: ' + odfRows(d).join(' | '));
-  assert.equal(d.filter((x) => x === 'STRAIGHT SPLICING F1-12').length, 4, 'each dummy NAP: STRAIGHT SPLICING F1-12');
+  assert.equal(dots(r.model), 4, 'each dummy NAP: F1-12 straight spliced (spare fibers, drawn as one line)'); assert.equal(words(r71(r.model), 'detailed').filter((x) => x === 'STRAIGHT SPLICING F1-12').length, 4, 'said over it in the rows of 7.71');
   for (const v of ['sld', 'detailed']) assert.ok(drawn(r.model, v) === drawn(old(r.model), v), v + ': the same as the engine before the fix');
 });
 
@@ -97,7 +102,7 @@ test('F1-12 spliced by hand at the closure: the ODF keeps a row per port, the fi
     const th = (P.thru.get(id) || []).filter((t) => t.str);
     assert.deepEqual([...new Set(th.reduce((a, t) => a.concat(t.a.f), []))].sort((x, y) => x - y), F12, id + ': F1-12 drawn through, straight spliced');
   }
-  assert.equal(d.filter((x) => x === 'STRAIGHT SPLICING F1-12').length, 4, 'each dummy NAP still says STRAIGHT SPLICING F1-12');
+  assert.equal(dots(r.model), 4 * 12, 'each dummy NAP still straight spliced, F1-12'); assert.equal(words(r71(r.model), 'detailed').filter((x) => x === 'STRAIGHT SPLICING F1-12').length, 4, 'said over it in the rows of 7.71');
   assert.ok(s.filter((x) => x === 'F1-12').length >= 6, 'the single line: F1-12 named along the chain: ' + s.filter((x) => /^F\d/.test(x)).join(' '));
   /* the engine as it was: the bug this guards against (no port rows, the pieces past the first dummy NAP unused) */
   const d0 = words(old(r.model), 'detailed');

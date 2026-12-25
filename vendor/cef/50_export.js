@@ -68,7 +68,7 @@ const SH = { W: 420, H: 297, M: 8, TB: 141, SW: 92, GAP: 4 };
 const FR = { x0: SH.M, x1: SH.W - SH.M - SH.SW - SH.GAP, y0: SH.M, y1: SH.H - SH.M, sx0: SH.W - SH.M - SH.SW, sx1: SH.W - SH.M };
 const PAN = { x: FR.sx0 + 2, w: SH.SW - 4, y1: FR.y1 - 2.5, y0: FR.y0 + SH.TB + 2 };       /* the room above the title block */
 const AREA = { x0: FR.x0 + 3, x1: FR.x1 - 3, y0: FR.y0 + 3, y1: FR.y1 - 3, tz: 19 };         /* the drawing area. tz: the height the view title takes at its foot */
-const PLAN_KIND = 'AS-PLAN';
+const PLAN_KIND = 'AS-PLAN', planKind = si => (si && si.planKind ? String(si.planKind) : PLAN_KIND);      /* (beta 7.70) an As-Built's pages: AS-BUILT (the app says it: APP.planKind, appSketch) */
 /* Logos on the cover and in the title block, as on the hand-made plans: the vendor's own and the client's. The sheets only know the size of each picture and where it goes;
    the picture itself is kept by whoever shows or exports the sheets, under the ids logo_vendor and logo_client. No logo is drawn by this code: in the app the client's is a file of the app, and each vendor sets its own. */
 let LOGOS = {};
@@ -163,7 +163,7 @@ const FRAME_CAP = { DWG_NO: 'DWG. No.', SHEET_NO: 'SHEET No.', DATE: 'DATE', ISS
 const FRAME_FOOT = 'G-eSAA CEF-PLAN DEMO - GENERIC FRAME, NOT THE OFFICIAL TEMPLATE';
 function frameVals(S, o, cover) {
   const si = S.site, up = v => String(v || '').trim().toUpperCase(); o = o || {};
-  return { SHEET_NO: o.n + ' OF ' + o.N, DATE: isoDate(), SCALE: o.scale, LINK: up(si.link), SITE: [up(si.id), up(si.name)].filter(Boolean).join(cover ? ' - ' : ' '), SERIAL: up(si.serial), SHEET_TITLE: up(o.sheet), PLAN_KIND: PLAN_KIND,
+  return { SHEET_NO: o.n + ' OF ' + o.N, DATE: isoDate(), SCALE: o.scale, LINK: up(si.link), SITE: [up(si.id), up(si.name)].filter(Boolean).join(cover ? ' - ' : ' '), SERIAL: up(si.serial), SHEET_TITLE: up(o.sheet), PLAN_KIND: planKind(si),
     COORDINATES: coordText(S), PREPARED_BY: up(si.by), CHECKED_BY: up(si.chk), APPROVED_BY: up(si.apr), COMPANY_NAME: up(si.org), EXPORTED_BY: FRAME_FOOT };
 }
 function sheetFrame(S, G, o) {
@@ -199,7 +199,9 @@ const rkIf = (role, f) => (role ? rk(role, f) : f());
 function drawTable(G, x, yTop, cols, rows, title, o) {
   o = o || {}; const W = cols.reduce((s, c) => s + c.w, 0), KT = TPL ? tplK('CEF TABLE') : 1, KH = TPL ? tplK('CEF TABLE HEAD') : 1, rh = (o.rh || 6) * KT, hh = (o.hh || 7) * KH, th = o.th || 2; let y = yTop; const ys = [y];      /* (beta 7.15, CEF template kit: KT, KH: on a template the rows as high as its styles' texts need; 1 otherwise) */
   if (title) { rkIf(tRole(o, 'TITLE'), () => kd('CEF TABLE HEAD', () => G.tx([x + W / 2, y - hh / 2 - th * KH * 0.6], title, th * 1.2, 'tx', 'c', 0, true))); y -= hh; ys.push(y); }      /* (beta 7.15, CEF template kit: kd, each text's kind) */
-  const yCols = y, line = (cells, bold, h, rkey) => { let cx = x; const K = bold ? KH : KT; cells.forEach((s, i) => { const c = cols[i], al = bold ? 'c' : (c.al || 'l'), px = al === 'c' ? cx + c.w / 2 : al === 'r' ? cx + c.w - 1.5 : cx + 1.5; if (s !== '' && s != null) rkIf(tRole(o, rkey, c.k || c.t), () => kd(bold ? 'CEF TABLE HEAD' : 'CEF TABLE', () => fitTx(G, [px, y - h / 2 - th * K * 0.475], String(s), bold ? Math.max(Math.min(th, 1.8), th * 0.95) : th, c.w - (th < 1.9 ? 1.6 : 2.4), 'tx', al, bold))); cx += c.w; }); y -= h; ys.push(y); };
+  /* (beta 7.76: o.one, a plan with its names in one size) a cell's words too long for it: on two lines, as large as the others, where the row is high enough */
+  const two = (s, c, t, h, px, y, bold) => { const w = c.w - (t < 1.9 ? 1.6 : 2.4); s = String(s); if (!o.one || bold || TPL || h < t * 2.9 || textW(s, t) <= w) return false; const W2 = s.split(' '); for (let k = W2.length - 1; k > 0; k--) { const a = W2.slice(0, k).join(' '), b = W2.slice(k).join(' '); if (textW(a, t) > w) continue; if (textW(b, t) > w) return false; G.tx([px, y - h / 2 + t * 0.22], a, t, 'tx', c.al || 'l', 0, false); G.tx([px, y - h / 2 - t * 1.22], b, t, 'tx', c.al || 'l', 0, false); return true; } return false; };
+  const yCols = y, line = (cells, bold, h, rkey) => { let cx = x; const K = bold ? KH : KT; cells.forEach((s, i) => { const c = cols[i], al = bold ? 'c' : (c.al || 'l'), px = al === 'c' ? cx + c.w / 2 : al === 'r' ? cx + c.w - 1.5 : cx + 1.5; if (s !== '' && s != null) rkIf(tRole(o, rkey, c.k || c.t), () => kd(bold ? 'CEF TABLE HEAD' : 'CEF TABLE', () => two(s, c, th, h, px, y, bold) || fitTx(G, [px, y - h / 2 - th * K * 0.475], String(s), bold ? Math.max(Math.min(th, 1.8), th * 0.95) : th, c.w - (th < 1.9 ? 1.6 : 2.4), 'tx', al, bold))); cx += c.w; }); y -= h; ys.push(y); };
   line(cols.map(c => c.t), true, hh, 'HEAD'); rows.forEach((r, i) => line(r, false, rh, (o.rk && o.rk[i] != null && o.rk[i] !== '') ? o.rk[i] : r.key != null ? r.key : 'ROW ' + r.join(' ')));      /* ((beta 7.57, E5) a row with no key of its own: its words, never its place) */
   for (const yy of ys) G.pl([[x, yy], [x + W, yy]], 'fr');
   G.pl([[x, yTop], [x, y]], 'fr'); G.pl([[x + W, yTop], [x + W, y]], 'fr');
@@ -512,7 +514,7 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
        UG cable's length is made up, that the AE fiber is counted in the As-Plan, the depth of the trench). The lengths in the rows are as before. The depth of
        the open trench stays in its own row, as the CEF table of the editor writes it (OPEN TRENCH CONDUIT (1.5m DEEP), smaller to fit the column): the legend's
        note sends the reader to the CEF table for the depth, and the drawing's TRENCH … DEEP names can be hidden or left out (a flat plan has none). */
-    const CT = cefTable(S), rowsC = CT.map((r, i) => [i + 1].concat(r)), TK = { tk: 'CEF', rk: CT.map(r => r.key) };      /* ((beta 7.57, E5) each row known by its key) */
+    const CT = cefTable(S), rowsC = CT.map((r, i) => [i + 1].concat(r)), TK = { tk: 'CEF', rk: CT.map(r => r.key), one: tx1(S) };      /* ((beta 7.57, E5) each row known by its key) */
     const colsC = [{ t: 'NO.', w: 7.4, al: 'c' }, { t: 'LIST OF ACTIVITY', w: 38 }, { t: 'TYPE', w: 21, al: 'c' }, { t: 'QTY', w: 8, al: 'c' }, { t: 'LENGTH', w: 13.6, al: 'c' }];
     if (rg.parts.filter(p => p.sum.total > 0.05).length > 1) drawTable(G, px, PAN.y1, colsC, rowsC, 'CEF TABLE', Object.assign({}, TS, TK, { rh: clamp((PAN.y1 - PAN.y0 - 2 * TS.hh - 2.5) / rowsC.length, 3.9, TS.rh) }));      /* (14 Nov) more than one cable: the rows a little lower when there are many */
     else drawTable(G, px, PAN.y1, colsC, rowsC, 'CEF TABLE', Object.assign({}, TS, TK));
@@ -1010,7 +1012,7 @@ const TPL_ALIAS = { DRAWN_BY: 'PREPARED_BY', DESIGNED_BY: 'PREPARED_BY', REV: 'I
 function cefFields(S, tb, o) {
   o = o || {}; tb = tb || {}; const si = S.site, up = v => String(v == null ? '' : v).trim().toUpperCase(), V = o.vals || {};
   const F = { DWG_NO: '', SHEET_NO: tb.n ? tb.n + ' OF ' + tb.N : '', DATE: isoDate(), ISSUE_NO: '', SCALE: up(tb.scale), LINK: up(si.link), SITE_ID: up(si.id), SITE_NAME: up(si.name), SERIAL: up(si.serial), SHEET_TITLE: up(tb.sheet),
-    PLAN_KIND: PLAN_KIND, COORDINATES: coordText(S), PREPARED_BY: up(si.by), CHECKED_BY: up(si.chk), APPROVED_BY: up(si.apr), COMPANY_NAME: up(si.org), PROJECT_TYPE: up(si.link), LOCATION: [up(si.name), up(si.id)].filter(Boolean).join('_'), EXPORTED_BY: String(o.foot || '') };
+    PLAN_KIND: planKind(si), COORDINATES: coordText(S), PREPARED_BY: up(si.by), CHECKED_BY: up(si.chk), APPROVED_BY: up(si.apr), COMPANY_NAME: up(si.org), PROJECT_TYPE: up(si.link), LOCATION: [up(si.name), up(si.id)].filter(Boolean).join('_'), EXPORTED_BY: String(o.foot || '') };
   return k => { const a = TPL_ALIAS[k] || k; let v = F[a]; if ((v == null || v === '') && (V[k] != null || V[a] != null)) v = String(V[k] != null ? V[k] : V[a]); return v == null ? '' : String(v); };
 }
 /* The CEF template read (seed) and the DXF made on it (write). The DXF records are read and written with the plan builder's (dxftpl.js: T, its

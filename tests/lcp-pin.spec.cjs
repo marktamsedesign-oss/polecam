@@ -2,7 +2,7 @@
    if i delete it, the loop and cable is broken". Run: node --test tests/lcp-pin.spec.cjs (or python3 tests/run_all.py --only lcp-pin).
    The app (a computer, 1366 x 768; a phone, 390 x 844), a made-up As-Plan project: poles s1 – s6 on one 144C conventional aerial cable (RUN 1), a maintenance
    loop at s3; the made-up template with an LCP's model (its NAP block copied as the LCP's, its NAP written L4).
-   - 148: Add Pin › LCP asks which splitter (1:4, 1:8, 1:16, each its symbol); an LCP 1:8 pin placed by s4 is drawn on its pole with L8, an LCP 1:16 (a pole's
+   - 148: ((beta 7.72) changed on purpose, the owner: LCP "Always 1x4, offer change") Add Pin › LCP is an LCP 1:4, nothing more asked; an LCP 1:8 pin already by s4 is still drawn on its pole with L8, an LCP 1:16 (a pole's
      own, its NAP TYPE) with L16; the BOQ has them (NAP, LCP 1x8 / LCP 1x16), the Drawing's legend says LCP 1:8 and 1:16; the export's DXF and PDF draw L8, L16;
    - 150: an LCP 1:4 pin by s3 (Add Pin), drawn on the cable at s3 (the cable meets its two sides) with its loop beside it; Delete on the Drawing (its box
      selected) asks to delete the LCP's record and deletes it (before, only its pole's NAP went off and a second Delete hid the box, leaving its ID and the
@@ -126,31 +126,27 @@ function gaps(e) {
 const inserts = (e) => ents(e.text).filter((x) => x.type === 'INSERT').map((x) => (x.g.find((q) => q[0] === 2) || [])[1]);
 
 for (const desk of [true, false]) {
-  test(`${desk ? 'computer' : 'phone'}: (148) Add Pin › LCP › 1:8, and a pole's own LCP 1:16: drawn L8, L16 (the Drawing, the export's DXF and PDF), in the BOQ and the legend`, async () => {
-    const { ctx, page, errors } = await open({ desk, fix: { s5: { nap: true, napId: 'LCP-9205', boq: { owner: 'Electric', clamp: '8-10', napType: 'LCP 1x16', napSt: 'New' } } } });
+  test(`${desk ? 'computer' : 'phone'}: (148) Add Pin › LCP is a 1:4; an old LCP 1:8 pin and a pole's own LCP 1:16: drawn L8, L16 (the Drawing, the export's DXF and PDF), in the BOQ and the legend`, async () => {
+    const { ctx, page, errors } = await open({ desk, recs: [{ ...PIN3, id: 'l4', poleId: 'LCP-9204', lon: LO0 + 3 * DD + 0.00001, boq: { ...PIN3.boq, napType: 'LCP 1x8' } }], fix: { s5: { nap: true, napId: 'LCP-9205', boq: { owner: 'Electric', clamp: '8-10', napType: 'LCP 1x16', napSt: 'New' } } } });
     try {
       await drawing(page); let s = await shown(page); await page.evaluate(() => window.__polecam.drwEdit(true)); await page.waitForTimeout(600);
       await page.evaluate(() => document.getElementById('rtDrwSite').click()); await page.waitForTimeout(400);
       await page.click('#askBox .ptile[data-kind="lcp"]'); await page.waitForTimeout(400);
-      assert.equal(await page.textContent('#askTitle'), 'LCP: which splitter?');
-      assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#askBox .ptile')].map((t) => [t.dataset.kind, t.querySelector('svg text').textContent])), [['lcp', 'L4'], ['lcp8', 'L8'], ['lcp16', 'L16']]);
-      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `148-${desk ? 'desk' : 'phone'}-splitter.png`) });
-      await page.click('#askBox .ptile[data-kind="lcp8"]'); await page.waitForTimeout(400);
-      assert.match(await page.textContent('#rtHint'), /^Tap the pole the LCP 1:8 goes on/);
-      const at = await page.evaluate(([la, lo]) => { const r = document.getElementById('drawCanvas').getBoundingClientRect(); window.__polecam.drwLook(la, lo, 0.2, r.width * 0.5, r.height * 0.5); return [r.left + r.width * 0.5, r.top + r.height * 0.5]; }, [LA0 + 0.00002, LO0 + 3 * DD + 0.00001]);
+      assert.equal(await page.isVisible('#askBox'), false, 'no question about its splitter'); assert.match(await page.textContent('#rtHint'), /^Tap the pole the LCP goes on/);
+      const at = await page.evaluate(([la, lo]) => { const r = document.getElementById('drawCanvas').getBoundingClientRect(); window.__polecam.drwLook(la, lo, 0.2, r.width * 0.5, r.height * 0.5); return [r.left + r.width * 0.5, r.top + r.height * 0.5]; }, [LA0 + 0.00002, LO0 + DD + 0.00001]);
       await page.waitForTimeout(400); if (desk) await page.mouse.click(at[0], at[1]); else await page.touchscreen.tap(at[0], at[1]);
       await page.waitForSelector('#editor:not([hidden])'); await page.waitForTimeout(700);
-      assert.equal(await page.textContent('#edSymCap'), 'New LCP 1:8 (on its pole)'); assert.equal(await page.evaluate(() => document.querySelector('#edSymImg svg text').textContent), 'L8');
-      await page.fill('#poleId', 'LCP-9204'); await page.click('#edSave'); await page.waitForTimeout(1200); await noAsk(page);
-      const rec = await page.evaluate(() => { const P = window.__polecam.points; return P.find((p) => p.poleId === 'LCP-9204'); }); assert.deepEqual([rec.element, rec.boq.napType], ['NAP', 'LCP 1x8']);
+      assert.equal(await page.textContent('#edSymCap'), 'New LCP 1:4 (on its pole)'); assert.equal(await page.evaluate(() => document.querySelector('#edSymImg svg text').textContent), 'L4');
+      await page.fill('#poleId', 'LCP-9202'); await page.click('#edSave'); await page.waitForTimeout(1200); await noAsk(page);
+      const rec = await page.evaluate(() => { const P = window.__polecam.points; return P.find((p) => p.poleId === 'LCP-9202'); }); assert.deepEqual([rec.element, rec.boq.napType], ['NAP', 'LCP 1x4']);
       await page.evaluate(() => window.__polecam.drwEdit(false)); s = await shown(page, s.n);
-      const said = (await page.evaluate(() => window.__polecam.drwPlanList())).texts.map((t) => t[0]); assert.ok(said.includes('L8') && said.includes('L16'), `the Drawing writes L8 and L16: ${said.filter((t) => /^L\d/.test(t))}`);
+      const said = (await page.evaluate(() => window.__polecam.drwPlanList())).texts.map((t) => t[0]); assert.ok(said.includes('L4') && said.includes('L8') && said.includes('L16'), `the Drawing writes L4, L8 and L16: ${said.filter((t) => /^L\d/.test(t))}`);
       const leg = await page.evaluate(() => document.getElementById('drawLegendBody').textContent); assert.match(leg, /LCP \(1:4, 1:8, 1:16\)/, 'the legend');
       await shot(page, `148-${desk ? 'desk' : 'phone'}-drawing.png`);
       // the BOQ: the pole's LCP 1x16 as the BOQ has a pole's LCP 1x4 (NAP, its type); the export's DXF and PDF
       const boq = await page.evaluate(() => window.__polecam.boqRows()); assert.ok(boq.some((r) => r[0] === 'NAP' && r[1] === 'LCP 1x16' && r[3] === 1), JSON.stringify(boq.filter((r) => r[0] === 'NAP')));
       const e = await exportPlan(page), I = inserts(e); assert.ok(I.includes('G-ESAA proposed LCP 1x8') && I.includes('G-ESAA proposed LCP 1x16'), JSON.stringify(I.filter((n) => /LCP/.test(n)))); // ((stage 40, item 157) each box from its block's copy, its lines thick)
-      assert.ok(e.texts.includes('L8') && e.texts.includes('L16') && !e.texts.includes('L4'), 'the PDF writes L8, L16');
+      assert.ok(e.texts.includes('L8') && e.texts.includes('L16') && e.texts.includes('L4'), 'the PDF writes L4, L8, L16');
       assert.deepEqual(errors, []);
     } finally { await ctx.close(); }
   });

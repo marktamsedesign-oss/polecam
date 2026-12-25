@@ -17,6 +17,7 @@
     var cn = $('cefNote'); if (cn) { cn.hidden = !ST.cefNote; cn.textContent = ST.cefNote || ''; }
     var ab = $('asbPlan'), AX = ab ? asbDiff() : null; if (ab) { ab.hidden = !AX; if (AX) { ab.textContent = AX.text; ab.classList.toggle('chg', AX.changed.length + AX.gone.length > 0); } } /* ((beta 7.61, H) started from the As-Plan: what differs from it */
     var cw = $('cefSwap'); if (cw) { cw.hidden = !ST.cefSwap; $('cefSwapT').textContent = ST.cefSwap || ''; $('cefSwapOk').hidden = !!ST.viewOnly; } /* ((beta 7.61, G) CEF plans taken alone from a file: the sites to check, until Checked */ /* ((beta 7.61, E) a CEF plan's riser pole that is not a pole of the survey) */ /* ((beta 7.61, C) a site's CEF plan the app could not read: the survey's ODF is used, and said) */
+    notesFold();
     $('resetBtn').hidden = !!ST.viewOnly; $('addBtn').hidden = !!ST.viewOnly; document.body.classList.toggle('busy', !!ST.busy);
     document.querySelectorAll('[data-mode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === ST.mode)); });
     document.querySelectorAll('[data-view]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === ST.view)); });
@@ -34,15 +35,25 @@
     S().renderStage(); T().renderTb(); T().renderInfo(); T().renderChg();
     /* (demo 5, item 19) the bar's banner: a small chip, its words behind an (i); item 14: a tap selects, a double-click (a double-tap) opens */
     var dbl = C.phone() ? 'double-tap' : 'double-click';
-    $('viewChip').innerHTML = '<b>' + (ST.view === 'det' ? 'Detailed' : 'Single line') + '</b> · ' + (ST.set.stage === 'built' ? 'As-Built' : 'As-Plan') + ' · ' + (ST.mode === 'edit' ? 'Edit' : 'View') + shCount() +
-      C.info((ST.mode === 'edit' ? '<b>Edit: a tap selects, a drag moves.</b> The bar does the rest (size, turn, colour, hide). A ' + dbl + ' on a text edits its words where they are; on a part (or Enter) it opens its splicing; Shift + click (or Select more) selects several. A box selects several too: drag on empty paper (a finger: the Select box tool first, or a long press then a drag), left to right for what is wholly inside, right to left for what it touches; then drag any of them to move them together. Lines stay joined to their boxes. On the single line, drag a selected cable\'s end onto another element to move that end there (the detailed drawing follows). The wheel zooms; its button, or Space held, moves the sheet.' : '<b>View: a tap selects a part</b> (its name at the foot, with Open). A ' + dbl + ' (or Open, or Enter) opens its splicing; a slower second tap on the same spot takes the next part under it.') + KEYS, 'How the drawing answers a tap', { id: 'viewHint' });
+    $('viewChip').innerHTML = (ph ? '' : '<b>' + (ST.view === 'det' ? 'Detailed' : 'Single line') + '</b> · ' + (ST.set.stage === 'built' ? 'As-Built' : 'As-Plan') + ' · ' + (ST.mode === 'edit' ? 'Edit' : 'View') + ' · ') + shCount() + /* ((beta 7.70) a phone: the sheets only, one line; which drawing, and View or Edit, are lit in the row over it) */
+      C.info(fewer() + (ST.mode === 'edit' ? '<b>Edit: a tap selects, a drag moves.</b> The bar does the rest (size, turn, colour, hide). A ' + dbl + ' on a text edits its words where they are; on a part (or Enter) it opens its splicing; Shift + click (or Select more) selects several. A box selects several too: drag on empty paper (a finger: the Select box tool first, or a long press then a drag), left to right for what is wholly inside, right to left for what it touches; then drag any of them to move them together. Lines stay joined to their boxes. On the single line, drag a selected cable\'s end onto another element to move that end there (the detailed drawing follows). The wheel zooms; its button, or Space held, moves the sheet.' : '<b>View: a tap selects a part</b> (its name at the foot, with Open). A ' + dbl + ' (or Open, or Enter) opens its splicing; a slower second tap on the same spot takes the next part under it.') + KEYS, 'How the drawing answers a tap', { id: 'viewHint' });
     /* (Beta 7.33) placing what Add gave: the banner says what and where to tap, with ✕ to cancel (Esc too) */
     var pk = ST.place && PLS[ST.place.kind]; if (pk) $('viewChip').innerHTML = '<b>Add ' + pk[0] + '</b> · ' + (ST.place.pts && ST.place.pts.length && ST.place.kind === 'cab' ? esc(ST.place.pts.map(C.ptName).join(' → ')) + ' · the next one; the last one twice' : pk[1]) + '<button type="button" class="ib" data-plx="1" aria-label="Cancel: add nothing" title="Cancel: add nothing (Esc)">✕</button>';
     $('viewChip').classList.toggle('placing', !!pk);
-    var lb = $('lanesBtn'); lb.disabled = ST.view !== 'det'; var ab = $('arrBtn'); if (ab) ab.hidden = ST.view !== 'det' || !!ST.viewOnly; /* (item 99) */
+    var lb = $('lanesBtn'); lb.disabled = ST.view !== 'det'; var ab = $('arrBtn'); if (ab) ab.hidden = !!ST.viewOnly || (ST.view !== 'det' && !toArrange()); /* (item 99; (beta 7.71) the single line's too, while it has something to arrange) */
     lb.innerHTML = '<b>Fiber order</b><small>' + (ST.view !== 'det' ? 'on the detailed drawing' : ST.set.lanesOff ? 'by number · tap: fewer crossings' : 'fewer crossings · tap: by number') + '</small>'; lb.setAttribute('aria-pressed', String(!ST.set.lanesOff));
     P().renderPanel();
   }
+  /* (beta 7.70, the owner: "on mobile, some info takes too much space of the splicing details", and "Drawing first") on a phone each note over the
+     drawing is one line; a tap reads it all, another folds it again */
+  var NOTES = ['viewOnly', 'cefDown', 'cefNote', 'asbPlan', 'cefSwapT'];
+  function notesFold() {
+    var ph = C.phone(), op = ST.noteOpen || {};
+    NOTES.forEach(function (id) { var el = $(id); if (!el) return; var on = ph && !!op[id], shut = ph && !on;
+      el.classList.toggle('nfold', shut); el.classList.toggle('nopen', on); var more = on || (shut && el.scrollWidth > el.clientWidth + 1); el.classList.toggle('nmore', more);
+      if (more) { el.setAttribute('tabindex', '0'); el.setAttribute('aria-expanded', String(on)); el.title = on ? 'Tap: one line' : 'Tap to read it all'; } else { el.removeAttribute('tabindex'); el.removeAttribute('aria-expanded'); el.removeAttribute('title'); } });
+  }
+  function noteTap(el) { var op = ST.noteOpen = ST.noteOpen || {}; op[el.id] = !op[el.id]; notesFold(); }
   /* (beta 7.57, E7, the owner: "Fiber order: by number is screen-only") the detailed drawing's fiber order is kept with the work (set.lanesOff):
      the page's export, the One PDF and the next opening draw it the same; one Undo step. A view-only project: on the screen only, as before */
   function lanesSet(off) {
@@ -56,11 +67,19 @@
   function openPanel(at, o) { if (at === 'title') { T().openTitle(); return; } P().openPanel(at, o); }
   /* (item 85) how many sheets the PDF takes, always in sight: this drawing's frames and the other's */
   function shCount() {
-    try { var a = C.out('sld').ms, b = C.out('det').ms, n = (a ? a.n : 1) + (b ? b.n : 1), m = (ST.view === 'det' ? b : a) || { n: 1 };
-      return ' · <span class="shcount" title="This drawing prints on ' + m.n + ' sheet' + (m.n > 1 ? 's' : '') + '; the PDF has ' + n + ' (the single line and the detailed drawing; the FTP apart)">PDF: ' + n + ' sheet' + (n > 1 ? 's' : '') + '</span>' +
+    try { var cnt = function (v) { var o = C.out(v); return (o.ms ? o.ms.n : 1) + Math.max(0, (o.n || 1) - 1); }, /* ((beta 7.70) and a CONNECTIONS table or a legend too long for the drawing's sheet, on its own: printed, so counted) */ here = cnt(ST.view === 'det' ? 'det' : 'sld'), n = cnt('sld') + cnt('det'), m = C.out(ST.view === 'det' ? 'det' : 'sld').ms || { n: 1 };
+      return '<span class="shcount" title="This drawing prints on ' + here + ' sheet' + (here > 1 ? 's' : '') + '; the PDF has ' + n + ' (the single line and the detailed drawing; the FTP apart)">PDF: ' + n + ' sheet' + (n > 1 ? 's' : '') + '</span>' +
         /* (stage 31, item 90, [E47]) frames set by hand with something outside them: said quietly, Fit at hand (never cut silently) */
-        (m.outside ? ' <button type="button" class="chip sm shout" data-a="fit" title="Outside every sheet\'s frame: not printed. Fit lays the sheets over the whole drawing again">' + m.outside + ' item' + (m.outside > 1 ? 's' : '') + ' outside the sheets · Fit</button>' : ''); } catch (e) { return ''; }
+        (m.outside ? ' <button type="button" class="chip sm shout" data-a="fit" title="Outside every sheet\'s frame: not printed. Fit lays the sheets over the whole drawing again">' + m.outside + (C.phone() ? ' outside' : ' item' + (m.outside > 1 ? 's' : '') + ' outside the sheets') + ' · Fit</button>' : ''); } catch (e) { return ''; }
   }
+  /* (beta 7.70, the owner: "is there a way we can compress this detailed splicing details? it takes up too many sheet"; "Fold when I press Arrange") a detailed
+     drawing laid out before 7.70 stays as it is; on more than two sheets, the label's (i) says how it takes fewer */
+  /* (beta 7.71, the owner: "i cannot see where the wires is going", "Single Line diagram legends is a mess") one kept as an earlier version laid it out, of either drawing */
+  function fewer() { try { var own = ST.view === 'det' && ST.set.rows >= 2 && !ST.viewOnly && ((ST.E.det || {})['@fold'] || {}).rows; own = Array.isArray(own) ? own.filter(function (r) { return r && r.add; }).length : 0;
+    if (own) return '<b>New ' + (own > 1 ? 'points' : 'point') + ' below the others:</b> nothing already drawn was moved. Arrange' + (C.phone() ? ' (in More)' : '') + ' puts ' + (own > 1 ? 'them' : 'it') + ' in line with the rest; one Undo puts it all back.<br>'; /* ((beta 7.71) added where its row had no room) */
+    var det = ST.view === 'det', old = det ? ST.set.rows !== 3 : ST.set.sldRows !== 2, m = C.out(ST.view).ms; return old && !ST.viewOnly && m && m.n > (det && !ST.set.rows ? 2 : 1) ? '<b>' + (det ? (ST.set.rows === true ? 'Easier to follow:' : 'Fewer sheets:') : 'Whole rows on each sheet:') + '</b> Arrange' + (C.phone() ? ' (in More)' : '') + (det ? ' lays this drawing out in rows that fill its sheets, each read from left to right: the cable goes on from one row to the next, with a letter only where it goes to another sheet.' : ' lays this diagram out so that no sheet cuts through a row.') + ' What was moved by hand is laid out again too; one Undo puts it all back.<br>' : ''; } catch (e) { return ''; } }
+  /* (beta 7.71) the single line: kept as an earlier version laid it out, or a part moved by hand */
+  function toArrange() { var E = ST.E.sld || {}; return ST.set.sldRows !== 2 || Object.keys(E).some(function (k) { return k[0] !== '@' && !/^(note:|title$|frm:)/.test(k) && E[k] && (E[k].dx || E[k].dy) && !E[k].kp; }); }
   function sheetTo(h) { var pn = $('panel'), was = pn.classList.contains('peek') ? 'peek' : pn.classList.contains('full') ? 'full' : 'half'; if (h !== 'peek') ST.sheetH = h; pn.classList.remove('peek', 'half', 'full'); pn.classList.add(h); sizeApply(); if (was !== h && (h === 'peek' || was === 'peek' || !ST.vb[ST.view])) setTimeout(function () { S().fit(); S().drawSel(); }, 240); }
   function togglePanel() {
     if (C.phone()) { var h = $('panel').classList.contains('peek') ? 'half' : 'peek'; ST.panelOn = h !== 'peek'; sheetTo(h); return; }
@@ -165,7 +184,7 @@
   function startAgain() {
     if (ST.viewOnly) { toast('View only: ' + C.viewWhy() + '. Nothing is changed here.', 'bad'); return; }
     window.UIdd.ask('Start the splicing details of <b>' + esc(ST.name || 'this project') + '</b> again? Your answers, splices and changes on both drawings are cleared. The project\'s records and cables stay as they are. Undo brings it all back.', 'Start again', function () {
-      C.change('started again', function () { var D = C.PIPE.cleanD(null); ST.P._dataKey = null; C.AK.applyData(ST.P, D); ST.A = C.AK.freshAnswers(ST.P); ST.D = D; ST.E = { sld: {}, det: {} }; ST.title = {}; ST.set = { stage: ST.set.stage, tube: 'lowest' }; },
+      C.change('started again', function () { var D = C.PIPE.cleanD(null); ST.P._dataKey = null; C.AK.applyData(ST.P, D); ST.A = C.AK.freshAnswers(ST.P); ST.D = D; ST.E = { sld: {}, det: {} }; ST.title = {}; ST.set = { stage: ST.set.stage, tube: 'lowest', rows: 3, sldRows: 2, ports: 1 }; },
         { say: 'Started again · Undo brings your work back', keep: false });
       ST.sel = []; ST.path = null; P().openPanel('home');
     }, { bad: true, title: 'Start again?' });
@@ -179,6 +198,15 @@
     if (!pop) return; var p = pop; pop = null; p.btn.setAttribute('aria-expanded', 'false'); p.tx.hidden = true; p.tx.classList.remove('popover');
     if (p.home && p.home.isConnected) p.home.appendChild(p.tx); else if (p.tx.parentNode) p.tx.parentNode.removeChild(p.tx);
   }
+  /* (beta 7.69, navigation 6) The owner: on a phone the strip of tools scrolled sideways, Export and the Splicing panel off the screen, Start again in
+     the main row. Under 900 px the row keeps View / Edit, Add, Undo, Single line / Detailed, Export, the Splicing panel and More, and fits the screen; More holds
+     the others, the same buttons (their ids, keys and hidden rules), Start again last. A tool added to the row goes in ROWMORE when the row would not fit. */
+  var ROWMORE = ['redoBtn', 'arrBtn', 'sheetsBtn', 'resetBtn'];
+  function bindRow() {
+    var mq = window.matchMedia('(max-width:899px)'), at = ROWMORE.map(function (id) { var b = $(id), m = document.createComment(id); b.parentNode.insertBefore(m, b); return { b: b, m: m }; }), menu = $('moreMenu');
+    var put = function () { closePop(); at.forEach(function (o) { if (mq.matches) menu.appendChild(o.b); else o.m.parentNode.insertBefore(o.b, o.m.nextSibling); }); $('moreW').hidden = !mq.matches; };
+    put(); if (mq.addEventListener) mq.addEventListener('change', put); else mq.addListener(put);
+  }
   function openPop(btn) {
     var same = pop && pop.btn === btn; closePop(); if (same) return;
     var w = btn.closest('.ibw'), tx = w && w.querySelector('.poptx'); if (!tx) return;
@@ -187,11 +215,12 @@
     var r = btn.getBoundingClientRect(), W = window.innerWidth, Hh = window.innerHeight, cw = Math.min(+tx.getAttribute('data-w') || 320, W - 24); tx.style.width = cw + 'px'; /* (Add's palette: wider, one row on a computer) */
     var ch = tx.offsetHeight, x = Math.max(12, Math.min(W - cw - 12, r.left + r.width / 2 - cw / 2)), y = r.bottom + 8 + ch < Hh ? r.bottom + 8 : Math.max(12, r.top - ch - 8);
     tx.style.left = x + 'px'; tx.style.top = y + 'px';
-    var f = tx.querySelector('button, [tabindex], input'); if (f && btn.getAttribute('data-menu')) setTimeout(function () { try { f.focus(); } catch (x2) { /* none */ } }, 0);
+    var f = tx.querySelector('button:not([disabled]):not([hidden]), [tabindex], input'); if (f && btn.getAttribute('data-menu')) setTimeout(function () { try { f.focus(); } catch (x2) { /* none */ } }, 0);
   }
   function foldAt(key) { var sc = $('pbody').scrollTop, on = C.isOpen(key, false); C.setOpen(key, !on); closePop(); P().renderPanel(); $('pbody').scrollTop = sc; var b = document.querySelector('[data-fold="' + key + '"]'); if (b) try { b.focus({ preventScroll: true }); } catch (x) { /* none */ } }
   function onClick(e) {
     if (pop && !(e.target.closest && (e.target.closest('.poptx') || e.target.closest('[data-pop]') === pop.btn))) closePop();
+    var nt = e.target.closest && e.target.closest('.nmore'); if (nt) { noteTap(nt); return; }
     var pb = e.target.closest && e.target.closest('[data-pop]');
     /* (Beta 7.33, the owner: "can you put the add button on the toolbar?") Add: its menu (closure, dummy NAP, ODF, cable …), then the same
        place-then-edit; from View it goes to Edit first */
@@ -241,6 +270,8 @@
     if (g('data-view')) { setView(g('data-view')); return; }
     var id = el.id;
     if (id === 'doneBtn') { done(); return; }
+    if (g('data-ptab')) { goTab(g('data-ptab')); return; }
+    if (g('data-cefgo')) { var H0 = C.HOST; if (H0 && H0.toCef) { closePop(); C.flush(); H0.toCef(g('data-cefgo'), placeOf()); } return; }
     if (id === 'lanesBtn') { if (ST.view !== 'det') return; lanesSet(!ST.set.lanesOff); return; }
     if (id === 'undoBtn') { C.undo(); return; }
     if (id === 'redoBtn') { C.redo(); return; }
@@ -258,16 +289,16 @@
      highlights, what is hidden or in front, and your text boxes stay. One Undo puts it all back ---------- */
   var POS = ['dx', 'dy', 's', 'rot', 'at', 'pl', 'kp'];
   function arrange() {
-    if (ST.view !== 'det' || ST.viewOnly || !ST.model) return false;
-    var E0 = ST.E.det || {}, E1 = {}, n = 0;
+    var v = ST.view === 'det' ? 'det' : 'sld', det = v === 'det'; if (ST.viewOnly || !ST.model || (!det && !toArrange())) return false; /* ((beta 7.71) the single line too: its rows whole on each sheet) */
+    var E0 = ST.E[v] || {}, E1 = {}, n = 0;
     Object.keys(E0).forEach(function (k) {
       var e = E0[k];
-      if (k === '@pin' || k === '@lh' || k === '@at' || k === '@sheets' || k === '@fit' || /^frm:/.test(k)) { if (k !== '@at') n++; return; } /* (placed as the app places it, where each was noted as well; the sheets laid again) */
+      if (k === '@pin' || k === '@lh' || k === '@at' || k === '@sheets' || k === '@fit' || k === '@fold' || /^frm:/.test(k)) { if (k !== '@at') n++; return; } /* (placed as the app places it, where each was noted as well; the sheets laid again) */
       if (k[0] === '@' || /^note:/.test(k) || k === 'title' || !e || typeof e !== 'object') { E1[k] = e; return; }
       var o = Object.assign({}, e), had = POS.some(function (f) { return o[f] != null; }); POS.forEach(function (f) { delete o[f]; }); if (had) n++; if (Object.keys(o).length) E1[k] = o;
     });
-    if (!n) { toast('The detailed drawing is already as the app lays it out'); return false; }
-    var ok = C.change('arranged', function () { ST.E.det = E1; ST.sel = []; ST.path = null; }, { keep: false, say: 'Arranged: straight fiber lines, everything in line, nothing over anything (Undo puts it back)' });
+    if (det && !n && ST.set.rows === 3 && ST.set.ports) { toast('The detailed drawing is already as the app lays it out'); return false; } /* ((beta 7.70) one drawn before 7.70: in rows from here, on fewer sheets) */
+    var ok = C.change('arranged', function () { ST.E[v] = E1; ST.set = Object.assign({}, ST.set, det ? { rows: 3, ports: 1 } : { sldRows: 2 }); ST.sel = []; ST.path = null; }, { keep: false, say: det ? 'Arranged: each cable straight along its row, nothing over anything, on as few sheets as it takes (Undo puts it back)' : 'Arranged: whole rows on each sheet, every word in its place (Undo puts it back)' });
     if (ok) S().fit(); return ok;
   }
   /* (stage 40, item 155, the owner: "esc deselect it") Esc on the open page: a fiber picked to splice or terminate, or Several at once (its picks,
@@ -346,8 +377,14 @@
   function bodyBox() { var b = document.querySelector('.body'); return b ? b.getBoundingClientRect() : { width: window.innerWidth, height: window.innerHeight }; }
   var PW0 = 400, PWMIN = 300;
   function pwMax() { return Math.max(PWMIN, Math.min(1000, bodyBox().width - 340)); } /* (the drawing keeps 340 px at least) */
+  /* ((beta 7.70) lowered, the phone's panel is as high as its one row (status, next step), whatever the text size; the drawing's round buttons stand
+     over it, and are away while it is raised over them) */
+  function peekSize(pn) {
+    var ph = C.phone(), rw = ph && $('pstat') ? $('pstat').firstElementChild : null, h = rw ? Math.round(rw.getBoundingClientRect().bottom - pn.getBoundingClientRect().top + 16) : 0;
+    if (h > 40 && h < 240) document.documentElement.style.setProperty('--peek', h + 'px'); document.body.classList.toggle('pup', ph && !pn.classList.contains('peek'));
+  }
   function sizeApply() {
-    var pn = $('panel'), g = $('pgrip'), o = sizeGet(); if (!pn) return;
+    var pn = $('panel'), g = $('pgrip'), o = sizeGet(); if (!pn) return; peekSize(pn);
     if (C.phone()) { pn.style.width = ''; pn.style.height = o.h > 0 && pn.classList.contains('half') && !pn.classList.contains('dragh') ? (Math.round(o.h * 1000) / 10) + '%' : ''; return; }
     pn.style.height = ''; pn.style.width = o.w > 0 ? Math.round(Math.max(PWMIN, Math.min(pwMax(), o.w))) + 'px' : '';
     if (g) { var w = Math.round(pn.getBoundingClientRect().width) || PW0; g.setAttribute('aria-valuenow', String(w)); g.setAttribute('aria-valuemin', String(PWMIN)); g.setAttribute('aria-valuemax', String(Math.round(pwMax()))); }
@@ -366,7 +403,7 @@
     g.addEventListener('keydown', function (e) { var w = $('panel').getBoundingClientRect().width, st = e.shiftKey ? 80 : 20;
       if (e.key === 'ArrowLeft') w += st; else if (e.key === 'ArrowRight') w -= st; else if (e.key === 'Home') w = pwMax(); else if (e.key === 'End') w = PWMIN; else return;
       e.preventDefault(); setW(w); relayout(true); });
-    window.addEventListener('resize', function (e) { if (e.isTrusted) sizeApply(); });
+    window.addEventListener('resize', function (e) { if (e.isTrusted) { sizeApply(); notesFold(); } });
     sizeApply();
   }
   /* the phone's bottom sheet: tap its head (lower, half, full in turn), flick it up or down a step, or drag it to the height wanted */
@@ -388,7 +425,7 @@
     hd.addEventListener('pointerup', end); hd.addEventListener('pointercancel', end);
   }
 
-  window.UI = { render: render, fit: function () { S().fit(); }, toast: toast, openPanel: openPanel, renderTb: function () { T().renderTb(); }, renderInfo: function () { T().renderInfo(); },
+  window.UI = { navOwn: navOwn, render: render, fit: function () { S().fit(); }, toast: toast, openPanel: openPanel, renderTb: function () { T().renderTb(); }, renderInfo: function () { T().renderInfo(); },
     arrange: arrange, showOnMap: showOnMap, showOnDrawing: showOnDrawing, placeOf: placeOf, placeBack: placeBack, sheetCount: sheetCount, closePop: closePop, openPop: openPop, overlay: overlay, closeOverlay: closeOverlay, setView: setView, setMode: setMode, sheetTo: sheetTo, openSheets: openSheets, openExport: openExport, exportAs: exportAs, deliver: deliver, startAgain: startAgain };
 
   /* ---------- Done (and the phone's Back with nothing open): the work saved now, the app closes the page ---------- */
@@ -426,10 +463,24 @@
     } catch (e) { return false; }
   }
   function done() { C.flush(); try { if (C.HOST && C.HOST.close) C.HOST.close(); } catch (e) { /* closed already */ } }
+  /* (beta 7.69, navigation 3) the header: where the back button goes (the app knows what the page was opened from), and the task's three plans with their
+     dots (C.HOST.nav; the splicing's own dot as the page counts it: navOwn, at each change). A tab: the work saved, the app closes the page and
+     opens the other one over the same screen */
+  var NAV = null, OWN = null;
+  function drawNav(n) {
+    if (!n) return; NAV = n; var d = $('doneBtn'), l = String((n.from || {}).label || 'Back'), T = $('planTabs');
+    d.querySelector('.lbl').textContent = l; var say = l === 'Back' ? 'Back' : 'Back to ' + (/^(cef|drawing|map|editor)$/.test(n.from.k) ? 'the ' : '') + l; d.setAttribute('aria-label', say); d.title = say + ' (your work is kept)';
+    T.hidden = !n.tabs; document.querySelector('.hdr').classList.toggle('nav', !!n.tabs); if (!n.tabs) return;
+    T.innerHTML = n.tabs.map(function (t) { var o = t.t === n.cur && OWN ? OWN : t, w = t.label + (o.say ? ': ' + o.say : ''); return '<button type="button" role="tab" data-ptab="' + C.esc(t.t) + '" aria-selected="' + (t.t === n.cur) + '" aria-label="' + C.esc(w) + '" title="' + C.esc(w) + '"><span>' + C.esc(t.label) + '</span>' + (t.t === 'plan' ? '' : '<i class="pdot' + (o.st ? ' ' + o.st : '') + '"></i>') + '</button>'; }).join('');
+  }
+  function navOwn(left) { var o = left ? { st: 'miss', say: left + ' to do or to fix' } : { st: 'ok', say: 'ready' }, was = OWN; OWN = o; if (NAV && (!was || was.st !== o.st || was.say !== o.say)) drawNav(NAV); }
+  function navRead() { var H = C.HOST; if (!H || typeof H.nav !== 'function') return; try { drawNav(H.nav(drawNav)); } catch (e) { /* the app is gone */ } }
+  function goTab(t) { var H = C.HOST; if (!H || !H.goTab || (NAV && t === NAV.cur)) return; closePop(); C.flush(); H.goTab(t, placeOf()); }
   /* the point the app asked to show first (a pin tapped on the Drawing): a closure or dummy NAP pin is its pole, an ODF its site, or the end
      where a cable leaves the map */
   function focusOn(f0) {
     f0 = String(f0 || ''); if (!f0 || !ST.ctx) return; var B0 = ST.ctx.B, f = f0;
+    if (/^cab:/.test(f0)) { if (C.piecesOf(f0.slice(4)).length) P().openPanel(f0); return; } /* ((beta 7.69) a cable tapped on the Drawing) */
     if (!B0.ptBy[f]) f = (ST.P.folded || {})[f] || '';
     if (!f) { var oe = (B0.offEnds || []).filter(function (e) { return e.odf === f0 || e.pole === f0; })[0]; if (oe) f = oe.id; }
     var t = f ? C.ptType(f) : ''; if (t !== 'closure' && t !== 'dnap' && t !== 'site' && t !== 'meet') return;
@@ -493,19 +544,19 @@
     /* (demo 6, item 20) where the person last acted: Delete takes the drawing's selection after a tap on the drawing, the panel's after one there */
     document.addEventListener('pointerdown', function (e) { var t = e.target; if (!t || !t.closest) return; if (t.closest('#panel')) ST.lastIn = 'panel'; else if (t.closest('#stage')) ST.lastIn = 'stage'; }, true);
     document.addEventListener('click', onClick); document.addEventListener('keydown', onKey); document.addEventListener('change', onChange);
-    S().bind(); bindSheet(); bindSize(); $('pbody').addEventListener('scroll', function () { if (pop && Date.now() - pop.t < 250) return; /* (a scroll that brought its button into view, said just after it opened) */ closePop(); }, { passive: true }); window.addEventListener('resize', closePop);
-    if (C.phone()) { ST.panelOn = true; ST.sheetH = 'half'; }
+    bindRow(); S().bind(); bindSheet(); bindSize(); $('pbody').addEventListener('scroll', function () { if (pop && Date.now() - pop.t < 250) return; /* (a scroll that brought its button into view, said just after it opened) */ closePop(); }, { passive: true }); window.addEventListener('resize', closePop);
+    navRead(); if (C.phone()) { ST.panelOn = false; ST.sheetH = 'half'; } /* ((beta 7.70, the owner: "Drawing first") the panel lowered: its status and the next step; a tap or a pull raises it) */
     Promise.resolve(H.init()).then(function (d) {
       if (!d || !d.project) { none(); return; }
       var s2 = d.saved2 && typeof d.saved2 === 'object' && d.saved2.A ? d.saved2 : null, s1 = !s2 && d.saved && d.saved.A ? { A: d.saved.A, tube: d.saved.tube } : null, o = { stage: d.stage, viewOnly: d.viewOnly };
-      ST.cefDown = String(d.cefDown || ''); ST.cefNote = String(d.cefNote || ''); ST.cefSwap = String(d.cefSwap || '');
+      ST.cefPins = d.cefPins && typeof d.cefPins === 'object' ? d.cefPins : {}; /* (beta 7.69) the sites whose CEF plan opens from here */ ST.cefDown = String(d.cefDown || ''); ST.cefNote = String(d.cefNote || ''); ST.cefSwap = String(d.cefSwap || '');
       ST.asb = d.fromPlan && d.fromPlan.A && typeof d.fromPlan.A === 'object' ? { name: String(d.fromPlan.name || ''), raw: d.fromPlan.A, names: d.fromPlan.names || {}, proj: d.project, norm: null } : null; /* ((beta 7.61, H)) */
       var sw = $('cefSwapOk'); if (sw) sw.onclick = function () { var ok = false; try { ok = !!(C.HOST && C.HOST.cefSwapOk && C.HOST.cefSwapOk()); } catch (e) { /* the app is gone */ } ST.cefSwap = ''; $('cefSwap').hidden = true; if (ok) toast('Checked: the CEF plans\' sites'); }; /* ((beta 7.61, C) the app's banner text: '' when every CEF plan was read) */
       ST.logo = SP.logo ? SP.logo(d.logo) : null; /* ((beta 7.59) the Company logo for the title block, read (a PNG or a JPEG only); none: the company name) */
       try { C.openProject(C.AK.fromApp(d.project), s2 || s1, o); }
       catch (e) { /* work this page cannot draw: the project afresh rather than a blank page (the app keeps the saved work until a change) */
         C.openProject(C.AK.fromApp(d.project), null, o); toast('Your saved splicing could not be shown, so this starts afresh. It is kept until you change something.', 'bad'); }
-      P().openPanel('home'); if (!(d.back && placeBack(d.back))) focusOn(d.focus); else toast('Back where you were');
+      P().openPanel('home', { from: 'boot' }); if (!(d.back && placeBack(d.back))) focusOn(d.focus); else toast('Back where you were');
       /* ((beta 7.61, E) the CEF plans' riser closures the app has just saved on their pole records: one step, so Undo takes them back off (and they stay off) */
       var cp = Array.isArray(d.cefPut) ? d.cefPut.filter(function (x) { return x && x.pole; }) : [];
       if (cp.length && !ST.viewOnly && C.canHost('cloAdd')) C.change('Riser closure from the CEF plan', function () {}, { look: true, host: cp.map(function (x) { return C.op('clo', '', { act: 'cefput', pole: x.pole, plan: x.plan }); }), say: 'From the CEF plan: a closure on ' + cp.map(function (x) { return x.name; }).join(', ') + ' (its riser pole). Undo takes it off.' });

@@ -58,7 +58,7 @@ function pdfPages(bytes, own) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cef-reg-')), f = path.join(dir, 'a.pdf'); fs.writeFileSync(f, Buffer.from(bytes));
     try { return String(spawnSync('pdftotext', ['-raw', f, '-']).stdout).split('\f'); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
-  const s = Buffer.from(bytes).toString('latin1'), out = []; let m; const RE = /stream\r?\n/g;
+  const s = Buffer.from(bytes).toString('latin1'), out = []; let m; const RE = /(?<!end)stream\r?\n/g;
   while ((m = RE.exec(s))) {
     const end = s.indexOf('endstream', m.index), raw = Buffer.from(s.slice(m.index + m[0].length, end), 'latin1'); let body;
     try { body = zlib.inflateSync(raw).toString('latin1'); } catch (e) { body = raw.toString('latin1'); }
@@ -100,7 +100,7 @@ function pdfTextFonts(bytes) {
   const OBJ = /(\d+) 0 obj\s*<<([\s\S]*?)>>/g; while ((m = OBJ.exec(s))) { const b = /\/BaseFont\s*\/([A-Za-z0-9+_.,-]+)/.exec(m[2]); if (b) base[m[1]] = b[1]; }
   const RF = /\/(F\d+)\s+(\d+)\s+0\s+R/g; while ((m = RF.exec(s))) if (!(m[1] in res)) res[m[1]] = m[2];
   const lit = (x) => x.replace(/\\(\d{3})/g, (a, o) => String.fromCharCode(parseInt(o, 8))).replace(/\\([()\\])/g, '$1');
-  const RE = /stream\r?\n/g;
+  const RE = /(?<!end)stream\r?\n/g;
   while ((m = RE.exec(s))) {
     const end = s.indexOf('endstream', m.index), raw = Buffer.from(s.slice(m.index + m[0].length, end), 'latin1'); let body;
     try { body = zlib.inflateSync(raw).toString('latin1'); } catch (e) { body = raw.toString('latin1'); }

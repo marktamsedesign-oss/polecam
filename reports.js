@@ -19,6 +19,7 @@
   /* Cell styles are built from a registry: the ten fixed ones above plus any registered with xstyle(). */
   const fonts = [], fills = ['<patternFill patternType="none"/>', '<patternFill patternType="gray125"/>'], borders = ['<left/><right/><top/><bottom/><diagonal/>'], xfs = [];
   const numFmts = { '0.0000000': 164, '0.00': 2, '0': 1, 'mmm d, yyyy': 165 };
+  const ownFmts = [];
   const dedupe = (arr, xml) => { const i = arr.indexOf(xml); if (i >= 0) return i; arr.push(xml); return arr.length - 1; };
   function fontId(f) {
     const o = f || {};
@@ -33,6 +34,7 @@
   /** Registers a cell style {font:{b,i,sz,color,name}, fill:'FFRRGGBB', border:'thin'|{left,right,top,bottom,color}, align:{h,v,wrap,rotate}, numFmt} and returns its index. */
   function xstyle(spec) {
     const o = spec || {}, al = o.align || {};
+    if (o.numFmt && !numFmts[o.numFmt]) { numFmts[o.numFmt] = 166 + ownFmts.length; ownFmts.push(o.numFmt); } // ((beta 7.74) a number format of its own: numbered, and written with the styles from then on)
     const nf = o.numFmt ? numFmts[o.numFmt] : 0;
     const alXml = (al.h || al.v || al.wrap || al.rotate || al.indent) ? `<alignment${al.h ? ` horizontal="${al.h}"` : ''}${al.v ? ` vertical="${al.v}"` : ''}${al.wrap ? ' wrapText="1"' : ''}${al.rotate ? ` textRotation="${al.rotate}"` : ''}${al.indent ? ` indent="${al.indent}"` : ''}/>` : '';
     const xml = `<xf numFmtId="${nf || 0}" fontId="${fontId(o.font)}" fillId="${fillId(o.fill)}" borderId="${borderId(o.border)}" xfId="0"${nf ? ' applyNumberFormat="1"' : ''} applyFont="1"${o.fill ? ' applyFill="1"' : ''}${o.border ? ' applyBorder="1"' : ''}${alXml ? ' applyAlignment="1"' : ''}>${alXml}</xf>`;
@@ -51,7 +53,7 @@
   xstyle({ font: { color: 'FF5A6570' } });
   const stylesXml = () => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<numFmts count="2"><numFmt numFmtId="164" formatCode="0.0000000"/><numFmt numFmtId="165" formatCode="mmm d, yyyy"/></numFmts>
+<numFmts count="${2 + ownFmts.length}"><numFmt numFmtId="164" formatCode="0.0000000"/><numFmt numFmtId="165" formatCode="mmm d, yyyy"/>${ownFmts.map((f, i) => `<numFmt numFmtId="${166 + i}" formatCode="${xmlEsc(f)}"/>`).join('')}</numFmts>
 <fonts count="${fonts.length}">${fonts.map((f) => `<font>${f}</font>`).join('')}</fonts>
 <fills count="${fills.length}">${fills.map((f) => `<fill>${f}</fill>`).join('')}</fills>
 <borders count="${borders.length}">${borders.map((b) => `<border>${b}</border>`).join('')}</borders>
@@ -69,6 +71,7 @@
         }
         const c = typeof cell === 'object' ? cell : { v: cell };
         const ref = `${colName(ci)}${ri + 1}`, s = c.s != null ? ` s="${c.s}"` : '';
+        if (c.f) return `<c r="${ref}"${s}${typeof c.v === 'number' ? '' : ' t="str"'}><f>${xmlEsc(c.f)}</f><v>${c.v == null ? '' : xmlEsc(c.v)}</v></c>`; // ((beta 7.74) a formula, with the value it gives now: a phone's preview shows it too)
         if (c.v == null || c.v === '') return c.s != null ? `<c r="${ref}"${s}/>` : '';
         if (typeof c.v === 'number' && Number.isFinite(c.v)) return `<c r="${ref}"${s}><v>${c.v}</v></c>`;
         return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xmlEsc(c.v)}</t></is></c>`;
@@ -81,13 +84,13 @@
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
 <sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
-<sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews>
+<sheetViews><sheetView${sh.plain ? ' showGridLines="0"' : ''} workbookViewId="0">${pane}</sheetView></sheetViews>
 <sheetFormatPr defaultRowHeight="13.2"/>
 ${cols ? `<cols>${cols}</cols>` : ''}
 <sheetData>${rows}</sheetData>
 ${sh.autoFilter ? `<autoFilter ref="${sh.autoFilter}"/>` : ''}
 ${sh.merges && sh.merges.length ? `<mergeCells count="${sh.merges.length}">${sh.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}
-${(() => { const p = sh.page || {}, m = p.margins || {}; return `<pageMargins left="${m.left ?? 0.4}" right="${m.right ?? 0.4}" top="${m.top ?? 0.5}" bottom="${m.bottom ?? 0.5}" header="0.3" footer="0.3"/>
+${(() => { const p = sh.page || {}, m = p.margins || {}; return `${sh.plain ? '<printOptions horizontalCentered="1"/>\n' : ''}<pageMargins left="${m.left ?? 0.4}" right="${m.right ?? 0.4}" top="${m.top ?? 0.5}" bottom="${m.bottom ?? 0.5}" header="0.3" footer="0.3"/>
 <pageSetup paperSize="${p.paper || 9}" orientation="${p.orientation || 'landscape'}" fitToWidth="${p.fitToWidth ?? 1}" fitToHeight="${p.fitToHeight ?? 0}"/>`; })()}
 ${sh.rowBreaks && sh.rowBreaks.length ? `<rowBreaks count="${sh.rowBreaks.length}" manualBreakCount="${sh.rowBreaks.length}">${sh.rowBreaks.map((r) => `<brk id="${r}" max="16383" man="1"/>`).join('')}</rowBreaks>` : ''}
 ${drawingRid ? `<drawing r:id="${drawingRid}"/>` : ''}
@@ -100,6 +103,19 @@ ${drawingRid ? `<drawing r:id="${drawingRid}"/>` : ''}
 <xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
 ${images.map((im, i) => `<xdr:twoCellAnchor editAs="oneCell"><xdr:from>${anchor(im.from)}</xdr:from><xdr:to>${anchor(im.to)}</xdr:to><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${i + 2}" name="Picture ${i + 1}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId${i + 1}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:twoCellAnchor>`).join('\n')}
 </xdr:wsDr>`;
+  }
+  /** (beta 7.74) Sheets whose cells carry their style in words (s: what xstyle takes), numbered for buildXlsxParts. logo: { bytes, ext, px, py } put, whole and in its
+      own shape, in the box a sheet keeps for one (sheet.logo: { col, row: its corner; w, h: px }). */
+  function wordStyles(sheets, logo) {
+    const EMU = 9525, anchor = (sh, x, y) => { const step = (n, size, dflt) => { let i = 0; for (;;) { const s = size(i) || dflt; if (n < s) return [i, n]; n -= s; i++; } };
+      const [col, cx] = step(x, (i) => Math.round((sh.cols || [])[i] * 7), 64), [row, ry] = step(y, (i) => Math.round((sh.heights || [])[i] * 4 / 3), 18); return { col, colOff: Math.round(cx * EMU), row, rowOff: Math.round(ry * EMU) }; };
+    return sheets.map((sh) => {
+      const out = { ...sh, rows: sh.rows.map((r) => (r || []).map((c) => (c && c.s && typeof c.s === 'object' ? { ...c, s: xstyle(c.s) } : c))) }, L = sh.logo;
+      if (L && logo && logo.bytes && logo.px > 0 && logo.py > 0) { const k = Math.min(L.w / logo.px, L.h / logo.py), sum = (n, a, f, d) => { let t = 0; for (let i = 0; i < n; i++) t += Math.round((a || [])[i] * f) || d; return t; }, x = sum(L.col, sh.cols, 7, 64), y = sum(L.row, sh.heights, 4 / 3, 18) + (L.h - logo.py * k) / 2;
+        out.images = [{ bytes: logo.bytes, ext: logo.ext, from: anchor(sh, x, y), to: anchor(sh, x + logo.px * k, y + logo.py * k) }]; }
+      { (sh.pics || []).filter((p) => p.bytes && p.px > 0 && p.py > 0).forEach((p) => { const k = Math.min(p.w / p.px, p.h / p.py), w = p.px * k, h = p.py * k, x = p.x + (p.w - w) / 2, y = p.y + (p.h - h) / 2; (out.images = out.images || []).push({ bytes: p.bytes, ext: p.ext, from: anchor(sh, x, y), to: anchor(sh, x + w, y + h) }); }); delete out.pics; } // ((beta 7.78) a test's photos: { bytes, ext, px, py } in the box x, y, w, h (px), whole and in the middle of it)
+      return out;
+    });
   }
   function safeSheetName(n) { return String(n).replace(/[\[\]:*?\/\\]/g, ' ').slice(0, 31) || 'Sheet'; }
   /** sheets: [{name, cols, rows, merges, freezeRow, autoFilter, heights, page, rowBreaks, images}] -> zip parts (Uint8Array[]) */
@@ -114,7 +130,7 @@ ${images.map((im, i) => `<xdr:twoCellAnchor editAs="oneCell"><xdr:from>${anchor(
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` });
     const defined = sheets.map((s, i) => s.autoFilter ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${names[i].replace(/'/g, "''")}'!${s.autoFilter.replace(/([A-Z]+)(\d+)/g, '$$$1$$$2')}</definedName>` : '').join('');
     files.push({ name: 'xl/workbook.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>${names.map((n, i) => `<sheet name="${xmlEsc(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>${defined ? `<definedNames>${defined}</definedNames>` : ''}</workbook>` });
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>${names.map((n, i) => `<sheet name="${xmlEsc(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>${defined ? `<definedNames>${defined}</definedNames>` : ''}${sheets.some((s) => s.rows.some((r) => r && r.some((c) => c && c.f))) ? '<calcPr calcId="191029" fullCalcOnLoad="1"/>' : ''}</workbook>` });
     files.push({ name: 'xl/_rels/workbook.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` });
     files.push({ name: 'xl/styles.xml', data: stylesXml() });
@@ -974,6 +990,6 @@ ${images.map((im, i) => `<xdr:twoCellAnchor editAs="oneCell"><xdr:from>${anchor(
     return pdf;
   }
 
-  const api = { photoReportPdf, attachStamp, STAMP, fitLine, footerLines, buildXlsxParts, xstyle, Pdf, punchlistPdf, rectificationPdf, completionPdf, acceptanceKml, csv, textWidth, wrapText, jpegInfo, pdfEsc, STYLES, colName, RED, GREEN, BLUE, MUTED, INK, ACCENT };
+  const api = { photoReportPdf, attachStamp, STAMP, fitLine, footerLines, buildXlsxParts, xstyle, wordStyles, Pdf, punchlistPdf, rectificationPdf, completionPdf, acceptanceKml, csv, textWidth, wrapText, jpegInfo, pdfEsc, STYLES, colName, RED, GREEN, BLUE, MUTED, INK, ACCENT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PoleReports = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -320,6 +320,7 @@ test('Add Pin on the cable: a pole and a closure placed by hand go on its line a
   // counted as usual: the new pole is a proposed pole of the project; a new cable starts from it
   await page.click('#routeBtn'); await page.waitForTimeout(300);
   await page.click('#rtNewCab'); await page.waitForTimeout(300); await page.click('#rtSheetStart'); await page.waitForTimeout(300);
+  await page.evaluate(() => window.__polecam.map.panBy([130, 0], { animate: false })); await page.waitForTimeout(300); // (beta 7.77, on purpose: the side buttons take 58 px of the map, and the new pole was under the route's panel: the map is moved first, as a user does)
   for (const id of [p1.r.id, 'a6']) { const [x, y] = await page.evaluate((i) => { const p = window.__polecam.points.find((q) => q.id === i); return window.__polecam.xc.px(p.lat, p.lon); }, id); await page.mouse.click(x, y); await page.waitForTimeout(400); }
   await page.click('#rtFinish'); await page.waitForTimeout(400);
   const F = await page.evaluate((a) => window.__polecam.S.meta[a].fibers || [], A);

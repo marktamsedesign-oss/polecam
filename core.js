@@ -341,6 +341,7 @@
         (p.closureId ? `<Data name="closure_id"><value>${xmlEsc(p.closureId)}</value></Data>` : '') + (p.nap && p.napId ? `<Data name="nap_id"><value>${xmlEsc(p.napId)}</value></Data>` : '') + (p.nap && p.nap2 && p.nap2Id ? `<Data name="nap2_id"><value>${xmlEsc(p.nap2Id)}</value></Data>` : '') + (p.remarks ? `<Data name="remarks"><value>${xmlEsc(p.remarks)}</value></Data>` : '') +
         (p.detailsText ? `<Data name="pole_details"><value>${xmlEsc(p.detailsText)}</value></Data>` : '') + (p.attIds ? `<Data name="attached_poles"><value>${xmlEsc(p.attIds)}</value></Data>` : '') + /* beta 6.9 */
         BOQ_COLS.filter((c) => p.boq && p.boq[c[0]]).map((c) => `<Data name="${c[1]}"><value>${xmlEsc(p.boq[c[0]])}</value></Data>`).join('') +
+        (p.napSp ? `<Data name="nap_splitters"><value>${+p.napSp}</value></Data>` : '') + (p.nap2Sp ? `<Data name="nap2_splitters"><value>${+p.nap2Sp}</value></Data>` : '') + /* (beta 7.77, data link 20) an ODN's NAP of 16 ports on the other splitters than its version's: 2 (two 1:8s) or 1 (one 1:16) */
         `<Data name="captured"><value>${xmlEsc(p.takenAt)}</value></Data><Data name="accuracy_m"><value>${Number.isFinite(p.accuracy) ? p.accuracy.toFixed(1) : ''}</value></Data></ExtendedData>` +
         `<Point><coordinates>${p.lon.toFixed(8)},${p.lat.toFixed(8)},0</coordinates></Point></Placemark>`);
     }
@@ -348,7 +349,7 @@
     if (o.spans && o.spans.length) {
       styles.push('<Style id="span_ok"><LineStyle><color>ffe6a01c</color><width>3</width></LineStyle></Style>',
         '<Style id="span_long"><LineStyle><color>ff2a2ac9</color><width>4</width></LineStyle></Style>',
-        ...Object.entries(CABLES).map(([k, c]) => `<Style id="cable_${k}"><LineStyle><color>${c.kml}</color><width>3</width></LineStyle></Style>`)); // v2.29: one colour per cable type
+        ...Object.entries(CABLES).filter(([k, c]) => !c.odn || o.spans.some((s) => s.cable === k || (s.runs || []).includes(k))).map(([k, c]) => `<Style id="cable_${k}"><LineStyle><color>${c.kml}</color><width>3</width></LineStyle></Style>`)); // v2.29: one colour per cable type
       // v2.28: the route as continuous lines (one per run between ends and junctions), not one line per span; each line lists
       // its spans; spans longer than the maximum are drawn again in red on top
       const chains = routeChains(o.spans), ll = (p) => `${p.lon.toFixed(8)},${p.lat.toFixed(8)},0`;
@@ -367,9 +368,9 @@
       const fib = (o.fibers || []).map((f) => `<Placemark><name>${xmlEsc(`RUN ${f.n}${f.side ? ` (${f.side})` : ''}${f.ex ? ` · existing cable${f.cores ? ` ${f.cores}C` : ''}` : ''}: ${f.from} → ${f.to} · ${f.len.toFixed(0)} m${!f.ex && CABLES[f.cable] ? ` · ${CABLES[f.cable].short}` : ''}${f.cid ? ` · ${f.cid}` : ''}`)}</name>` /* ((beta 7.61, F) its cable ID) */ /* v2.42.21: its size */ +
         `<Style><LineStyle><color>${kc(f.color)}</color><width>${f.ex ? 2 : 4}</width></LineStyle></Style>` +
         `<description>${xmlEsc(`${f.pts.length - 1} span${f.pts.length === 2 ? '' : 's'}, ${f.len.toFixed(1)} m${f.ex ? ' (existing cable, drawn only: not counted)' : ''}\n${f.pts.map((p) => p.poleId).join(' → ')}`)}</description>` +
-        `<ExtendedData><Data name="fiber"><value>${f.n}</value></Data><Data name="length_m"><value>${f.len.toFixed(1)}</value></Data><Data name="from"><value>${xmlEsc(f.from)}</value></Data><Data name="to"><value>${xmlEsc(f.to)}</value></Data><Data name="status"><value>${f.ex ? 'Existing' : 'New'}</value></Data>${CABLES[f.cable] ? `<Data name="cable"><value>${xmlEsc(CABLES[f.cable].label)}</value></Data>` : ''}${f.cid ? `<Data name="cable_id"><value>${xmlEsc(f.cid)}</value></Data>` : ''}${f.side ? `<Data name="side"><value>${f.side}</value></Data>` : ''}</ExtendedData>` +
+        `<ExtendedData><Data name="fiber"><value>${f.n}</value></Data><Data name="length_m"><value>${f.len.toFixed(1)}</value></Data><Data name="from"><value>${xmlEsc(f.from)}</value></Data><Data name="to"><value>${xmlEsc(f.to)}</value></Data><Data name="status"><value>${f.ex ? 'Existing' : 'New'}</value></Data>${CABLES[f.cable] ? `<Data name="cable"><value>${xmlEsc(CABLES[f.cable].label)}</value></Data>` : ''}${f.cid ? `<Data name="cable_id"><value>${xmlEsc(f.cid)}</value></Data>` : ''}${f.side ? `<Data name="side"><value>${f.side}</value></Data>` : ''}${(f.data || []).map(([k, v]) => `<Data name="${k}"><value>${xmlEsc(String(v))}</value></Data>`).join('')}</ExtendedData>` + // ((beta 7.78, the owner's gap 27) data: an ODN project's, so that taking the file back finds the cable as it is; none on CORE and ACCESS)
         `<LineString><tessellate>1</tessellate><coordinates>${f.pts.map(ll).join(' ')}</coordinates></LineString></Placemark>`);
-      route = `<Folder><name>Route (${o.spans.length} spans, ${o.spans.reduce((t, s) => t + s.len, 0).toFixed(0)} m)</name>\n${lines.join('\n')}\n${fib.length ? `<Folder><name>Fibers (${fib.length})</name>\n${fib.join('\n')}\n</Folder>\n` : more.length ? `<Folder><name>Other runs on a span (${more.length})</name>\n${more.join('\n')}\n</Folder>\n` : ''}${longs.length ? `<Folder><name>Long spans (${longs.length})</name>\n${longs.join('\n')}\n</Folder>\n` : ''}</Folder>\n`;
+      route = `<Folder><name>Route (${o.spans.length} spans, ${o.spans.reduce((t, s) => t + s.len, 0).toFixed(0)} m)</name>\n${lines.join('\n')}\n${fib.length ? `<Folder><name>Fibers (${fib.length})</name>\n${fib.join('\n')}\n</Folder>\n` : more.length && !o.extra ? `<Folder><name>Other runs on a span (${more.length})</name>\n${more.join('\n')}\n</Folder>\n` : ''}${longs.length ? `<Folder><name>Long spans (${longs.length})</name>\n${longs.join('\n')}\n</Folder>\n` : ''}</Folder>\n`;
     }
     { // beta 6.9: each pull-off's and cross-over's extended messengers, a thin red line to each of its poles
       const ms = points.filter((p) => Array.isArray(p.attPts) && p.attPts.length).flatMap((p) => p.attPts.map((q) => `<Placemark><name>${xmlEsc(`${p.poleId || p.element} → ${q.poleId || ''}: extended messenger · ${distM(p, q).toFixed(0)} m`)}</name><styleUrl>#messenger</styleUrl><LineString><tessellate>1</tessellate><coordinates>${p.lon.toFixed(8)},${p.lat.toFixed(8)},0 ${(+q.lon).toFixed(8)},${(+q.lat).toFixed(8)},0</coordinates></LineString></Placemark>`));
@@ -382,6 +383,7 @@
         + `<ExtendedData><Data name="status"><value>Existing</value></Data><Data name="reference_only"><value>yes</value></Data><Data name="kind"><value>${xmlEsc(c.kind)}</value></Data><Data name="length_m"><value>${(+c.len || 0).toFixed(1)}</value></Data><Data name="from"><value>${xmlEsc(c.from)}</value></Data><Data name="to"><value>${xmlEsc(c.to)}</value></Data><Data name="side"><value>${xmlEsc(c.side)}</value></Data></ExtendedData>`
         + `<LineString><tessellate>1</tessellate><coordinates>${c.pts.map(ll2).join(' ')}</coordinates></LineString></Placemark>`).join('\n')}\n</Folder>\n`;
     }
+    if (o.extra && o.extra.kml) { styles.push(...(o.extra.styles || [])); route = o.extra.kml + route; } // ((beta 7.72, ODN session 11) an ODN project's network: its folders first (vendor/odn/kmz.js))
     const by = o.exportedBy ? `<description>${xmlEsc(o.exportedBy)}</description><ExtendedData><Data name="exported_by"><value>${xmlEsc(o.exportedBy)}</value></Data></ExtendedData>\n` : '';
     const folders = Object.keys(KML_EL).filter((k) => marks[k]).map((k) => `<Folder><name>${KML_EL[k][0]}</name>\n${marks[k].join('\n')}\n</Folder>`).join('\n') || '<Folder><name>Poles</name>\n</Folder>';
     return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${xmlEsc(o.project || 'G-eSAA')}</name>\n${by}${styles.join('\n')}\n${route}${folders}</Document></kml>\n`;
@@ -984,6 +986,8 @@
     CU48: { label: 'UG Conventional 48C FOC', short: 'Conv UG 48C', method: 'UG', cores: 48, fam: 'convug', tt: 'CONV', lw: 0.40, drum: 4000, kml: 'ff5b7f08', css: '#087f5b', layer: 'FOC_UG_CONV_48C', aci: 112 },
     CU72: { label: 'UG Conventional 72C FOC', short: 'Conv UG 72C', method: 'UG', cores: 72, fam: 'convug', tt: 'CONV', lw: 0.50, drum: 4000, kml: 'ff3e8a2b', css: '#2b8a3e', layer: 'FOC_UG_CONV_72C', aci: 96 },
     CU144: { label: 'UG Conventional 144C FOC', short: 'Conv UG 144C', method: 'UG', cores: 144, fam: 'convug', tt: 'CONV', lw: 0.60, drum: 4000, kml: 'ffc74f36', css: '#364fc7', layer: 'FOC_UG_CONV_144C', aci: 170 },
+    // (beta 7.73, ODN Version 1) the 6F drop cable of a leg, a light cable. (beta 7.75) Not made any more (the owner: "12C light cable is the smallest as of now"): kept for the plans that have it, never offered (odn: 1); last, so every list keeps its order
+    L6: { label: 'Light cable 6C (drop)', short: 'Light 6C', method: 'AE', cores: 6, fam: 'light', tt: 'LIGHT', lw: 0.25, drum: 2000, kml: 'ffd4bc00', css: '#00bcd4', layer: 'FOC_AE_LIGHT_6C', aci: 4, odn: 1 },
   };
   function analyzeRoute(points, links, o) {
     const by = {}; points.forEach((p) => { by[p.id] = p; });

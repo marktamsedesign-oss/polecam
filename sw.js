@@ -1,7 +1,7 @@
 /* G-eSAA (PoleCam) offline cache: keeps the app itself available with no signal.
    Map tiles are cached separately by the app (IndexedDB). Bump VERSION after editing any file (and APP_VER in app.js with it, the same
    number: a version whose app.js is another number is not kept, see install). */
-const VERSION = 'polecam-v2.45.69';
+const VERSION = 'polecam-v2.45.80';
 /* v2.43: the beta website (…/polecam/beta/) shares the address of G-eSAA's: its offline copy has its own names, and each
    cleans up only its own copies. */
 const BETA_WEB = /\/beta\/sw\.js$/.test(self.location.pathname);
@@ -20,6 +20,10 @@ const SHELL = [
   'vendor/satclose/satcore.js', 'vendor/satclose/satmap.js', 'vendor/globe/globecore.js', 'vendor/globe/globe.js', 'vendor/globe/globe.css',
   // (beta 7.57, project folders) the folders of the Projects list: their logic, with no screen (under vendor/: copied with vendor/)
   'vendor/projfold/projfold.js',
+  // (beta 7.72, ODN) the network types and the ODN rules; the cable ID's letter and check (under vendor/: copied with vendor/)
+  'vendor/odn/odn.js', 'vendor/odn/link.js', 'vendor/odn/kmz.js', 'vendor/cableid/cableid.js',
+  // (beta 7.72, ODN sessions 7 and 8) an ODN project's splicing page: its rules, the page, its two drawings
+  'vendor/odn/spl.js', 'vendor/odn/spldraw.js', 'vendor/odn/loss.js', 'vendor/odn/ends.js', 'vendor/odn/trace.js', 'vendor/odn/elpanel.js', 'vendor/odn/splice.html', 'vendor/odn/splpage.js', 'vendor/odn/splpage.css',
   // (stage 32, item 91, box selection) the window / crossing box of the Drawing and the CEF editor (under vendor/: copied with vendor/)
   'vendor/cmd/boxsel.js',
   // (stage 37, item 138, Edit text) the Edit text dialog of the splicing details' and the CEF plan's labels (under vendor/: copied with vendor/)

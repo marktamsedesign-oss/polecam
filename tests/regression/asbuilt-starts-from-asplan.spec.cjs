@@ -229,7 +229,7 @@ test('3. The CEF plans: the same plans on the As-Built\'s sites, their photos th
   assert.ok(ph.includes(p0), 'the photo kept: deleting either project never takes it while the other shows it');
   await closeAll(page); await page.evaluate((n) => { window.__polecam.S.project = n; }, AB);
   await page.evaluate(() => document.getElementById('drawBtn').click()); await wait(page, 2500);
-  assert.equal(await page.evaluate(() => !document.getElementById('drawCef').hidden), true, 'the CEF button on the As-Built\'s Drawing');
+  assert.equal(await page.evaluate(() => !!document.querySelector('#drwTabs [data-tab="cef"]').offsetParent), true, 'the CEF plan tab on the As-Built\'s Drawing (until Beta 7.69 / 2.45.70 a round button, #drawCef)');
   await closeAll(page);
   assert.deepEqual(errors, []);
 });

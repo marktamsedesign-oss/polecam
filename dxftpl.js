@@ -639,6 +639,14 @@
     d.index(); S.layers.set(name, r);
     return h;
   }
+  /** (beta 7.75) a line type of the app's own: a copy of one of the template's with this name, words and pattern (a dash, minus a gap). false: the template has none to copy. */
+  function addLtype(d, S, name, words, pat) {
+    if (S.ltypes.has(name)) return true;
+    const T = d.sec('TABLES').recs, tb = T.find((r) => typ(r) === 'TABLE' && get(r, 2) === 'LTYPE'), src = T.find((r) => typ(r) === 'LTYPE'); if (!tb || !src) return false;
+    const h = d.newHandle(), r = stripGroups(src).filter(([c]) => c < 1000 && ![3, 40, 49, 72, 73, 74].includes(c)).map(([c, v]) => [c, c === 5 ? h : c === 2 ? name : c === 70 ? I(0) : v]);
+    r.push([3, words], [72, I(65)], [73, I(pat.length)], [40, F(pat.reduce((t, v) => t + Math.abs(v), 0))]); pat.forEach((v) => r.push([49, F(v)], [74, I(0)]));
+    const last = T.reduce((k, x, i) => (typ(x) === 'LTYPE' ? i : k), -1); T.splice(last + 1, 0, r); setFirst(tb, 70, I(parseInt(get(tb, 70, '0'), 10) + 1)); d.index(); S.ltypes.add(name); return true;
+  }
   /** v2.41: a bold Arial text style (a copy of the template's arial style with the bold Arial font), for the IDs when the user wants
       them bold: a plain TEXT, the same in AutoCAD and in PDF converters. */
   function addBoldStyle(d, S, name) {
@@ -1447,11 +1455,13 @@
     return Spots.box(x + ux * du + vx * dv, y + uy * du + vy * dv, w + h * 0.3, h * 1.25, deg);
   }
   /** 2.44.12: textBox as wide as AutoCAD draws the text in Arial (a little more), for the crowded places. */
-  const textBoxA = (x, y, h, s, deg, ha, va) => { const b = textBox(x, y, h, s, deg, ha, va), w = arialW(s, h) * 1.08 + h * 0.3, d = (w - 2 * b.hw) / 2 * (ha === 1 ? 0 : ha === 2 ? -1 : 1); return { ...b, cx: b.cx + b.ux * d, cy: b.cy + b.uy * d, hw: Math.max(b.hw, w / 2) }; };
+  const textBoxA = (x, y, h, s, deg, ha, va) => { const b = textBox(x, y, h, s, deg, ha, va), w = arialW(s, h) * 1.08 + h * 0.3, d = (w - 2 * b.hw) / 2 * (ha === 1 ? 0 : ha === 2 ? -1 : 1); return { ...b, cx: b.cx + b.ux * d, cy: b.cy + b.uy * d, hw: Math.max(b.hw, w / 2) }; }, textBoxN = textBox;
   const GRID_FILL = 1.0, GRID_MAX = 4, GRID_FIX_MAX = 6, OVER_OK = 2; // beta 6.0: Auto picks 1/1 to 1/4; the user may fix 1/1 to 1/6; a grid is good enough with up to 2 pole blocks over a road on a GEO sheet (listed); beta 4.8: Tidy: the first guess of the grid: finer where the poles' blocks need more than the room round them; the finest: a quarter of the template's cell
   const ROADLINE_W = (t) => (t === 'road' ? 0.2 : 1); // v2.39.1: a text across a road edge line is better than over a label
   const POLELBL_W = (t) => (t === 'road' ? 1 : t === 'cable' ? 2.5 : 4); // v2.41: a pole's label: over a road edge line rather than the cable, over the cable rather than another label
   const NUM_W = (t) => (t === 'road' || t === 'cable' ? 0 : 1); // v2.41.1: a number's box (its circle is checked against the road itself)
+  const NUM_WO = (t, b) => (t === 'road' ? (b && b.pw > 1 ? 1 : 0) : 1); // ((beta 7.74, ODN) off the cables and the clusters' lines too)
+  const NUM_WB = (t, b) => (t === 'cable' ? 0.4 : t === 'road' ? (b && b.pw > 1 ? 0.1 : 0) : 1); // ((beta 7.74, ODN) where nothing is free: over a cable's line rather than over words)
   const LEAD_W = () => 1, LEAD_W2 = (t) => (t === 'road' || t === 'cable' ? 0 : 1); // v2.41.1: what a number's leader line may not cross
   const LL_W = (t) => (t === 'road' ? 0.15 : t === 'cable' ? 0.5 : 3); // v2.41: the lat/long of a point that is not a pole
   /** v2.41.1: the first free candidate in order of cost (how far from the usual place), else the one covering least (then the cheaper). */
@@ -1602,7 +1612,7 @@
     const name = `G-ESAA ${b}${thin ? ' THIN' : ''}`, texts = src.ents.filter(napIsTxt), base = [num(src.begin, 10, 0), num(src.begin, 20, 0)];
     if (!S.blocks.has(name)) {
       if (!copyBlock(d, S, b, name, (e) => !napIsTxt(e))) return null;
-      if (!thin) for (const e of (S.blocks.get(name) || { ents: [] }).ents) if (NAP_LINES.has(typ(e)) && !setFirst(e, 370, I(-2))) { const l8 = e.findIndex(([c], i) => i > 0 && c === 8); e.splice(l8 > 0 ? l8 + 1 : e.length, 0, [370, I(-2)]); }
+      if (!thin) for (const e of (S.blocks.get(name) || { ents: [] }).ents) if (NAP_LINES.has(typ(e)) && !(ODN_BOX[b] && get(e, 370) != null) && !setFirst(e, 370, I(-2))) { const l8 = e.findIndex(([c], i) => i > 0 && c === 8); e.splice(l8 > 0 ? l8 + 1 : e.length, 0, [370, I(-2)]); }
     }
     const bb = blockBox(S, name, 0) || blockBox(S, b, 0), longA = bb && bb[3] - bb[1] > (bb[2] - bb[0]) * 1.05 ? 90 : 0;
     return { b: name, src: b, texts, base, longA };
@@ -1616,7 +1626,7 @@
     o = o || {}; const d = new Doc(String(seedText)), S = structure(d), k = NAPK[type || ''] || NAPK[''], old = isOld && k[2] && S.blocks.has(k[2]); let b = old ? k[2] : k[0]; if (!S.blocks.has(b)) return null;
     if (k[5]) b = relabelBlock(d, S, b, `${b} ${String(type).replace(/^LCP /, '')}`, k[5]) || b;
     const thin = o.lw === 'thin', nb = napBox(d, S, b, thin); if (!nb) return null;
-    const bb = blockBox(S, nb.b, 0) || [0, 0, 0, 0], c = [(bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2], P = (x, y) => [+(x - c[0]).toFixed(4), +(y - c[1]).toFixed(4)], lines = [];
+    const bb = blockBox(S, nb.b, 0) || [0, 0, 0, 0], c = [(bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2], fl = !old && k[4] ? -1 : 1, P = (x, y) => [+(fl * (x - c[0])).toFixed(4) || 0, +(fl * (y - c[1])).toFixed(4) || 0], lines = []; /* ((beta 7.70) fl: a block the plan inserts turned half round (NAPK) so here too) */
     const arc = (x, y, r, a0, a1) => { let s = a1 - a0; while (s <= 0) s += 360; const n = Math.max(2, Math.ceil(s / 15)), out = []; for (let i = 0; i <= n; i++) { const a = (a0 + s * i / n) * Math.PI / 180; out.push(P(x + r * Math.cos(a), y + r * Math.sin(a))); } return out; };
     for (const e of S.blocks.get(nb.b).ents) {
       const t = typ(e);
@@ -1624,14 +1634,139 @@
       else if (t === 'LWPOLYLINE') {
         const V = []; for (let i = 1; i < e.length; i++) { if (e[i][0] === 10) V.push([+e[i][1], 0, 0]); else if (e[i][0] === 20 && V.length) V[V.length - 1][1] = +e[i][1]; else if (e[i][0] === 42 && V.length) V[V.length - 1][2] = +e[i][1]; }
         const cl = (parseInt(get(e, 70, '0'), 10) & 1) === 1, pts = [];
-        V.forEach((v, i) => { pts.push(P(v[0], v[1])); const w = V[i + 1] || (cl ? V[0] : null); if (!w || !v[2]) return; const L = Math.hypot(w[0] - v[0], w[1] - v[1]); if (!L) return; const th = 4 * Math.atan(v[2]), r = L / (2 * Math.sin(th / 2)), m = [(v[0] + w[0]) / 2, (v[1] + w[1]) / 2], n = [-(w[1] - v[1]) / L, (w[0] - v[0]) / L], hgt = r * Math.cos(th / 2), cc = [m[0] + n[0] * hgt, m[1] + n[1] * hgt], a0 = Math.atan2(v[1] - cc[1], v[0] - cc[0]), steps = Math.max(2, Math.ceil(Math.abs(th) * 180 / Math.PI / 15)); for (let j = 1; j < steps; j++) { const a = a0 + th * j / steps; pts.push(P(cc[0] + Math.abs(r) * Math.cos(a) * Math.sign(r), cc[1] + Math.abs(r) * Math.sin(a) * Math.sign(r))); } });
+        V.forEach((v, i) => { pts.push(P(v[0], v[1])); const w = V[i + 1] || (cl ? V[0] : null); if (!w || !v[2]) return; const L = Math.hypot(w[0] - v[0], w[1] - v[1]); if (!L) return; const th = 4 * Math.atan(v[2]), r = L / (2 * Math.sin(th / 2)), m = [(v[0] + w[0]) / 2, (v[1] + w[1]) / 2], n = [-(w[1] - v[1]) / L, (w[0] - v[0]) / L], hgt = r * Math.cos(th / 2), cc = [m[0] + n[0] * hgt, m[1] + n[1] * hgt], a0 = Math.atan2(v[1] - cc[1], v[0] - cc[0]), steps = Math.max(2, Math.ceil(Math.abs(th) * 180 / Math.PI / 15)); for (let j = 1; j < steps; j++) { const a = a0 + th * j / steps; pts.push(P(cc[0] + Math.abs(r) * Math.cos(a), cc[1] + Math.abs(r) * Math.sin(a))); } }); /* ((beta 7.70) a side curved the other way (a negative bulge) was turned about its centre: a nearly straight one, as the changed-to-1:16 box has, drew two lines up the whole splicing drawing) */
         lines.push({ pts, closed: cl });
       } else if (t === 'CIRCLE') lines.push({ pts: arc(num(e, 10, 0), num(e, 20, 0), num(e, 40, 0), 0, 360), closed: true });
       else if (t === 'ARC') lines.push({ pts: arc(num(e, 10, 0), num(e, 20, 0), num(e, 40, 0), num(e, 50, 0), num(e, 51, 360)), closed: false });
       else if (t === 'SOLID') { const q = [10, 11, 13, 12].map((cx) => [num(e, cx, NaN), num(e, cx + 10, NaN)]).filter((x) => Number.isFinite(x[0]) && Number.isFinite(x[1])); lines.push({ pts: q.map(([x, y]) => P(x, y)), closed: true, fill: true }); }
     }
-    const along = readable(nb.longA), texts = nb.texts.map((e) => { const s = typ(e) === 'MTEXT' ? textOf(e).replace(/\\P/g, ' ').replace(/\\[A-Za-z][^;\\{}]*;|[{}]/g, '') : String(get(e, 1, '')); const al = typ(e) === 'TEXT' && (parseInt(get(e, 72, '0'), 10) || parseInt(get(e, 73, '0'), 10)), q = al ? [num(e, 11, 0), num(e, 21, 0)] : [num(e, 10, 0), num(e, 20, 0)]; return { s, x: P(q[0], q[1])[0], y: P(q[0], q[1])[1], h: num(e, 40, 1), a: along, ha: typ(e) === 'TEXT' ? parseInt(get(e, 72, '0'), 10) || 0 : 0, va: typ(e) === 'TEXT' ? parseInt(get(e, 73, '0'), 10) || 0 : 0 }; });
+    /* (beta 7.70) each text by its middle (ha 1, va 2), wherever the template anchors it (a TEXT's own alignment and turn, an MTEXT's corner: 71), so it reads upright
+       in the place the template gives it; before, an MTEXT stood its height too high and a text drawn turned half round beside its place */
+    const along = readable(nb.longA), texts = nb.texts.map((e0) => { const x1 = e0.findIndex(([c0], i) => i > 0 && c0 === 101), e = x1 > 0 ? e0.slice(0, x1) : e0, M = typ(e) === 'MTEXT', s = M ? textOf(e).replace(/\\P/g, ' ').replace(/\\[A-Za-z][^;\\{}]*;|[{}]/g, '') : String(get(e, 1, '')), h = num(e, 40, 1), n = (c0) => parseInt(get(e, c0, '0'), 10) || 0;
+      const w = s.length * h * 0.67 * (M ? 1 : num(e, 41, 1) || 1), at = n(71) || 1, ha = M ? (at - 1) % 3 : n(72), va = M ? [3, 2, 1][Math.floor((at - 1) / 3)] : n(73), own = !M && (ha || va), q = own ? [num(e, 11, 0), num(e, 21, 0)] : [num(e, 10, 0), num(e, 20, 0)];
+      const dx = ha === 0 ? w / 2 : ha === 2 ? -w / 2 : 0, dy = ha === 4 || va === 2 ? 0 : va === 3 ? -h / 2 : h / 2, r = (M && e.some(([c0], i) => i > 0 && c0 === 11) && !e.some(([c0], i) => i > 0 && c0 === 50) ? Math.atan2(num(e, 21, 0), num(e, 11, 1)) : num(e, 50, 0) * Math.PI / 180), m = P(q[0] + dx * Math.cos(r) - dy * Math.sin(r), q[1] + dx * Math.sin(r) + dy * Math.cos(r));
+      return { s, x: m[0], y: m[1], h, a: along, ha: 1, va: 2 }; });
     return { block: nb.b, w: +(bb[2] - bb[0]).toFixed(4), h: +(bb[3] - bb[1]).toFixed(4), lines, texts, lw: thin ? null : o.lw != null && Number.isFinite(+o.lw) ? +o.lw : NAP_LW, longA: nb.longA };
+  }
+  /* (beta 7.72, ODN session 5, D13; beta 7.73, the owner's two reference plans: "this LCP and NAP does not exceed the road width and it should be clearly identifiable on
+     the plan and also the Labels … is clearly seen parallel to the block model") the boxes of an ODN plan, drawn by the app in metres, each at most 0.6 of its road's
+     width across (odnFit in buildOne), their names beside them along the block (placeIds), not in them:
+     - Version 2 (ODN_NAP): a small D-shaped box with a splitter's fan in it, 4.8 x 4.2 m, new red, existing blue; no LCP symbol of its own (its ID over its
+       N01's beside it; beta 7.74, the owner: "remove the 1:4+1:16 labels, just put the LCP ID and NAP ID on top of each other"). The template's block of the name the project gives (job.odn.block) instead, where there is one.
+     - Version 1: the LCP a capsule with L4 (red), the NAP a double-lined capsule with N and 16 or 8, 8.4 x 3.7 m, side by side on the cable where they share a pole;
+       green, existing blue.
+     job.odn: { ver: 2 or 1, nap: 16 or 8 (a NAP with no type yet), block }; not sent: every NAP as CORE and ACCESS draw it. */
+  const ODN_NAP = 'ODN NAP V2', ODN1_NAP = 'ODN NAP V1', ODN1_LCP = 'ODN LCP V1', odnIsLcp = (t) => /^(Double )?LCP/.test(String(t || '')), odnIsNap = (t) => !t || /^NAP/.test(String(t));
+  const arcPts = (cx, cy, rx, ry, a0, a1) => { const P = [], n = Math.round(Math.abs(a1 - a0) / 15); for (let i = 0; i <= n; i++) { const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; P.push([cx + rx * Math.cos(a), cy + ry * Math.sin(a)]); } return P; };
+  /** The app's ODN boxes: { l, h: their size (m), polys }. Printed about 3 mm wide: their outline 0.25 mm (ODN_LW) unless Plan style or the item says another, what is in them 0.13 mm. */
+  const ODN_LW = 25, ODN_LW1 = 13, ODN_GAP = 1.25;
+  const ODN_BOX = {
+    [ODN_NAP]: { l: 4.8, h: 4.2, polys: () => [{ pts: [[-2.4, -2.1], ...arcPts(0.3, 0, 2.1, 2.1, -90, 90), [-2.4, 2.1]], closed: true }, { pts: [[-1.95, 0], [-0.7, 1.15], [-0.7, -1.15]], closed: true, lw: ODN_LW1 }, ...[0.9, 0.3, -0.3, -0.9].map((y) => ({ pts: [[-0.7, y], [1.1, y]], closed: false, lw: ODN_LW1 }))] },
+    [ODN1_NAP]: { l: 8.4, h: 3.7, polys: () => [capsule(4.2, 1.85), { ...capsule(3.85, 1.5), lw: ODN_LW1 }, { pts: [[-3.15, 0], [0.35, 1.15], [0.35, -1.15]], closed: true, lw: ODN_LW1 }] },
+    [ODN1_LCP]: { l: 8.4, h: 3.7, polys: () => [capsule(4.2, 1.85), { pts: [[-3.2, 0], [-0.8, 1.15], [-0.8, -1.15]], closed: true, lw: ODN_LW1 }] } };
+  const capsule = (L, r) => ({ pts: [...arcPts(L - r, 0, r, r, -90, 90), ...arcPts(-(L - r), 0, r, r, 90, 270)], closed: true });
+  /** The words in Version 1's boxes: { s, x, y, h, c (its colour) }, by their middles. */
+  /** (beta 7.76, the owner's photo 3: "is it possible that we can make the cable follow the road as much as possible and limit cable crossing each other as much as possible") The streets of an ODN
+      plan as one net: way(a, b), the line along them from a to b, round their corners and through a street drawn in several pieces, at the two ends' own distance from its middle; null: straight
+      (it stays in its street, or the way along the streets is far longer). roads: the plan's; inside(q): in a street. */
+  function odnWays(roads, inside) {
+    const G = 30, SG = [], cells = new Map(), nodes = [], nCell = new Map(), d2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    for (const r of roads) if (r.hw > 0) for (let k = 1; k < r.pts.length; k++) if (d2(r.pts[k - 1], r.pts[k]) > 0.05) SG.push({ a: r.pts[k - 1], b: r.pts[k], hw: r.hw, cut: [0, 1] });
+    const boxCells = (x0, y0, x1, y1, f) => { for (let i = Math.floor(x0 / G); i <= Math.floor(x1 / G); i++) for (let j = Math.floor(y0 / G); j <= Math.floor(y1 / G); j++) f(`${i},${j}`); };
+    SG.forEach((s, n) => boxCells(Math.min(s.a[0], s.b[0]) - 1.5, Math.min(s.a[1], s.b[1]) - 1.5, Math.max(s.a[0], s.b[0]) + 1.5, Math.max(s.a[1], s.b[1]) + 1.5, (k) => (cells.get(k) || cells.set(k, []).get(k)).push(n)));
+    const on = (s, q) => { const dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], t = Math.max(0, Math.min(1, ((q[0] - s.a[0]) * dx + (q[1] - s.a[1]) * dy) / (dx * dx + dy * dy))), c = [s.a[0] + t * dx, s.a[1] + t * dy]; return { t, c, d: d2(q, c) }; };
+    /* where two streets meet: they cross, or the end of one is on the other (1.5 m) */
+    const seen = new Set(); for (const L of cells.values()) for (let x = 0; x < L.length; x++) for (let y = x + 1; y < L.length; y++) { const i = L[x], j = L[y], k = i * 1e6 + j; if (seen.has(k)) continue; seen.add(k); const p = SG[i], q = SG[j];
+      const ux = p.b[0] - p.a[0], uy = p.b[1] - p.a[1], vx = q.b[0] - q.a[0], vy = q.b[1] - q.a[1], w = ux * vy - uy * vx, rx = q.a[0] - p.a[0], ry = q.a[1] - p.a[1];
+      if (Math.abs(w) > 1e-6) { const t = (rx * vy - ry * vx) / w, u = (rx * uy - ry * ux) / w; if (t > 0 && t < 1 && u > 0 && u < 1) { p.cut.push(t); q.cut.push(u); continue; } }
+      for (const e of [q.a, q.b]) { const o = on(p, e); if (o.d < 1.5) p.cut.push(o.t); } for (const e of [p.a, p.b]) { const o = on(q, e); if (o.d < 1.5) q.cut.push(o.t); } }
+    const nodeAt = (q) => { const i = Math.floor(q[0] / 2), j = Math.floor(q[1] / 2); for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (const n of nCell.get(`${a},${b}`) || []) if (d2(nodes[n].q, q) < 1.5) return n;
+      const n = nodes.push({ q, E: [] }) - 1; (nCell.get(`${i},${j}`) || nCell.set(`${i},${j}`, []).get(`${i},${j}`)).push(n); return n; };
+    for (const s of SG) { const T = [...new Set(s.cut)].sort((a, b) => a - b); s.N = T.map((t) => [t, nodeAt([s.a[0] + (s.b[0] - s.a[0]) * t, s.a[1] + (s.b[1] - s.a[1]) * t])]);
+      for (let k = 1; k < s.N.length; k++) { const a = s.N[k - 1][1], b = s.N[k][1]; if (a === b) continue; const l = d2(nodes[a].q, nodes[b].q); nodes[a].E.push([b, l, s.hw]); nodes[b].E.push([a, l, s.hw]); } }
+    /** the streets a point is on or beside (8 m past their edge), the nearest four */
+    const beside = (q) => { const out = new Map(); boxCells(q[0] - 14, q[1] - 14, q[0] + 14, q[1] + 14, (k) => (cells.get(k) || []).forEach((n) => { if (!out.has(n)) { const o = on(SG[n], q); if (o.d <= SG[n].hw + 8) out.set(n, { n, ...o, x: Math.max(0, o.d - SG[n].hw) }); } })); return [...out.values()].sort((a, b) => a.x - b.x || a.d - b.d).slice(0, 4); };
+    const memo = new Map(), un = (a, b) => { const l = d2(a, b) || 1e-9; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+    const find = (a, b) => {
+      const L0 = d2(a, b); if (L0 < 6) return null; let out = false; for (let s = 1.5; s < L0 - 1.5; s += 1.5) if (!inside([a[0] + (b[0] - a[0]) * s / L0, a[1] + (b[1] - a[1]) * s / L0])) { out = true; break; } if (!out) return null;
+      const A = beside(a), B = beside(b); if (!A.length || !B.length) return null; const max = Math.min(1.9 * L0 + 8, L0 + 90), D = new Map(), Q = []; let best = null;
+      const put = (n, d, from, hw) => { if (d + d2(nodes[n].q, b) > max + 16) return; const w = D.get(n); if (w && w.d <= d + 1e-9) return; D.set(n, { d, from, hw }); Q.push([d, n]); };
+      A.forEach((s) => { const g = SG[s.n]; B.forEach((e) => { if (e.n === s.n) { const d = d2(s.c, e.c) + 2 * (s.x + e.x); if (!best || d < best.d) best = { d, L: [s.c, e.c], W: [g.hw] }; } }); let k = 0; while (k < g.N.length - 2 && g.N[k + 1][0] < s.t) k++; [g.N[k], g.N[Math.min(k + 1, g.N.length - 1)]].forEach((n) => put(n[1], d2(s.c, nodes[n[1]].q) + 2 * s.x, s, g.hw)); });
+      while (Q.length) { Q.sort((x, y) => y[0] - x[0]); const [d, n] = Q.pop(); if (d > D.get(n).d + 1e-9) continue; if (best && d >= best.d) break;
+        B.forEach((e) => { const g = SG[e.n]; let k = 0; while (k < g.N.length - 2 && g.N[k + 1][0] < e.t) k++; if (g.N[k][1] !== n && g.N[Math.min(k + 1, g.N.length - 1)][1] !== n) return; const t = d + d2(nodes[n].q, e.c) + 2 * e.x; if (best && t >= best.d) return;
+          const L = [e.c], W = [g.hw]; let c = n; for (;;) { const o = D.get(c); L.push(nodes[c].q); W.push(o.hw); if (typeof o.from !== 'number') { L.push(o.from.c); break; } c = o.from; } best = { d: t, L: L.reverse(), W: W.reverse() }; });
+        nodes[n].E.forEach(([m, l, hw]) => put(m, d + l, n, hw)); }
+      if (!best) return null; let L = [best.L[0]], W = []; for (let k = 1; k < best.L.length; k++) if (d2(L[L.length - 1], best.L[k]) > 0.3) { L.push(best.L[k]); W.push(best.W[k - 1]); } if (L.length < 2) return null;
+      const cum = [0]; for (let k = 1; k < L.length; k++) cum.push(cum[k - 1] + d2(L[k - 1], L[k])); const Lc = cum[cum.length - 1]; if (Lc > max) return null;
+      const u0 = un(L[0], L[1]), u1 = un(L[L.length - 2], L[L.length - 1]), oa = u0[0] * (a[1] - L[0][1]) - u0[1] * (a[0] - L[0][0]), ob = u1[0] * (b[1] - L[L.length - 1][1]) - u1[1] * (b[0] - L[L.length - 1][0]);
+      const lim = (o, w) => Math.max(-Math.max(0, w - 0.8), Math.min(Math.max(0, w - 0.8), o)), P = [a];
+      if (Math.abs(oa) > W[0] + 0.5 && cum[1] > 6) { const o = lim(oa, W[0]); P.push([L[0][0] + u0[0] * 3 - u0[1] * o, L[0][1] + u0[1] * 3 + u0[0] * o]); } // (a point off the street: into it first)
+      /* its corners: along each street as far from its middle as at its start up to the sharpest corner, as at its end after it, so that it runs beside its streets, not across them (none sharp, a
+         street that bends: from the one to the other little by little) */
+      let sh = 0, sv = 0.45; for (let k = 1; k < L.length - 1; k++) { const n1 = un(L[k - 1], L[k]), n2 = un(L[k], L[k + 1]), s = Math.abs(n1[0] * n2[1] - n1[1] * n2[0]); if (s > sv) { sv = s; sh = k; } }
+      for (let k = 1; k < L.length - 1; k++) { if (sh) { const n1 = un(L[k - 1], L[k]), n2 = un(L[k], L[k + 1]), s = n1[0] * n2[1] - n1[1] * n2[0], c = n1[0] * n2[0] + n1[1] * n2[1], o1 = lim(k <= sh ? oa : ob, W[k - 1]), o2 = lim(k < sh ? oa : ob, W[k]), q1 = [L[k][0] - n1[1] * o1, L[k][1] + n1[0] * o1];
+          if (Math.abs(s) > 0.05) { const t = (o1 * c - o2) / s; if (Math.abs(t) < 3 * Math.max(Math.abs(o1), Math.abs(o2)) + 0.5) { P.push([q1[0] + n1[0] * t, q1[1] + n1[1] * t]); continue; } } P.push(q1); if (Math.abs(o1 - o2) > 0.3) P.push([L[k][0] - n2[1] * o2, L[k][1] + n2[0] * o2]); continue; }
+        const n1 = un(L[k - 1], L[k]), n2 = un(L[k], L[k + 1]), c = n1[0] * n2[0] + n1[1] * n2[1], o = lim(oa + (ob - oa) * cum[k] / Lc, Math.min(W[k - 1], W[k])), nv = [-(n1[1] + n2[1]), n1[0] + n2[0]], nn = Math.hypot(nv[0], nv[1]) || 1, mi = Math.sqrt(Math.max(0.25, (c + 1) / 2)); P.push([L[k][0] + nv[0] / nn * o / mi, L[k][1] + nv[1] / nn * o / mi]); }
+      const lw = W[W.length - 1], n9 = L.length - 1; if (Math.abs(ob) > lw + 0.5 && cum[n9] - cum[n9 - 1] > 6) { const o = lim(ob, lw); P.push([L[n9][0] - u1[0] * 3 - u1[1] * o, L[n9][1] - u1[1] * 3 + u1[0] * o]); } P.push(b);
+      for (let k = P.length - 2; k > 0; k--) { const q = P[k - 1], e = P[k + 1], l = d2(q, e) || 1e-9; if (d2(P[k], q) < 0.4 || (Math.abs((P[k][0] - q[0]) * (e[1] - q[1]) - (P[k][1] - q[1]) * (e[0] - q[0])) / l < 0.2 && (P[k][0] - q[0]) * (e[0] - q[0]) + (P[k][1] - q[1]) * (e[1] - q[1]) > 0)) P.splice(k, 1); } // (a corner that turns nothing)
+      return P.length > 2 ? P : null; };
+    return (a, b) => { const k = `${a[0].toFixed(2)},${a[1].toFixed(2)}>${b[0].toFixed(2)},${b[1].toFixed(2)}`; if (!memo.has(k)) memo.set(k, find(a, b)); return memo.get(k); };
+  }
+  /** (beta 7.76.1, the owner's photos: "just wide enough to see the cables differently", "i cannot see 2 cables on this part", "add also an offset on cables same on version 1") Cables on one street,
+      each in a lane of its own, also where two take the same street between other poles, and where one cable comes back along the street it went in by. C: the cables, each cut where it turns back
+      ([{ pcs: [{ a, b (a straight piece of its way), own: [[box id, the box's place]], by: [[box id, its place]] }] }]); G: how far apart two lanes are; inRoad(q, m): q in a street, m inside its edge.
+      Gives each piece its lane: how many G to the left of a -> b. Each cable in turn takes the lanes that cost least beside the others: none on another (closest of all), none across another, on its
+      poles' own line where nothing is there, in its street, on its own boxes, past the others' */
+  const vx = (u, v) => u[0] * v[1] - u[1] * v[0], vd = (u, v) => u[0] * v[0] + u[1] * v[1], vs = (u, v) => [u[0] - v[0], u[1] - v[1]], vl = (u) => [-u[1], u[0]], vu = (a, b) => (dist2(a, b) > 1e-6 ? unit(a, b) : [1, 0]);
+  /** where a line o1 metres left of a -> b goes on o2 left of b -> c: one point, or two (a sharp corner: cut off) */
+  const odnTurn = (a, b, c, o1, o2) => { const d1 = vu(a, b), d2 = vu(b, c), s = vx(d1, d2), k = vd(d1, d2), p1 = add2(b, vl(d1), o1), p2 = add2(b, vl(d2), o2); if (Math.abs(s) < 0.05 && k > 0) return [add2(b, vl(vu([0, 0], [d1[0] + d2[0], d1[1] + d2[1]])), (o1 + o2) / 2)]; if (Math.abs(s) < 0.05) return [p1, p2];
+    const t = (o1 * k - o2) / s; return Math.abs(t) > 2.2 * Math.max(Math.abs(o1), Math.abs(o2)) + 1 ? [p1, p2] : [add2(p1, d1, t)]; };
+  const segCut = (a, b, c, d) => { const w = vx(vs(b, a), vs(d, c)); if (Math.abs(w) < 1e-9) return null; const t = vx(vs(c, a), vs(d, c)) / w, u = vx(vs(c, a), vs(b, a)) / w; return t > 0 && t < 1 && u > 0 && u < 1 ? add2(a, vs(b, a), t) : null; };
+  /** (beta 7.76.1) where a box stands across its street: in the middle of the cables that come to its end with the most of them (v: how far off the poles' line each is there, d: which way it leaves), as a vector; or null: on that line */
+  const odnMid = (L, ax) => { const n = vl(ax), E = { 1: [], '-1': [] }; for (const { v, d } of L) { const c = vd(d, ax); if (Math.abs(c) > 0.8) E[c < 0 ? -1 : 1].push(vd(v, n)); } const M = [E[1], E[-1]].filter((e) => e.length).map((e) => ({ c: e.length, y: (Math.min(...e) + Math.max(...e)) / 2 })).sort((a, b) => b.c - a.c || Math.abs(a.y) - Math.abs(b.y)); return M.length && Math.abs(M[0].y) > 0.05 ? [n[0] * M[0].y, n[1] * M[0].y] : null; };
+  function odnLanes(C, G, inRoad) {
+    const P = [], grid = new Map(), CE = 40, R = 3 * G + 2;
+    C.forEach((c, i) => c.pcs.forEach((p, j) => { Object.assign(p, { c: i, j, l: dist2(p.a, p.b), u: vu(p.a, p.b), N: [], X: [], k: 0 }); P.push(p); }));
+    P.forEach((p, n) => { const c = new Set(); for (let i = Math.floor((Math.min(p.a[0], p.b[0]) - R) / CE); i <= Math.floor((Math.max(p.a[0], p.b[0]) + R) / CE); i++) for (let j = Math.floor((Math.min(p.a[1], p.b[1]) - R) / CE); j <= Math.floor((Math.max(p.a[1], p.b[1]) + R) / CE); j++) { const k = `${i},${j}`, L = grid.get(k) || grid.set(k, []).get(k); L.forEach((m) => c.add(m)); L.push(n); }
+      for (const m of c) { const q = P[m]; if (q.c === p.c) continue; const gap = (a, b, x) => Math.max(0, Math.min(a[x], b[x])); if (Math.max(p.a[0], p.b[0]) + R < Math.min(q.a[0], q.b[0]) || Math.max(q.a[0], q.b[0]) + R < Math.min(p.a[0], p.b[0]) || Math.max(p.a[1], p.b[1]) + R < Math.min(q.a[1], q.b[1]) || Math.max(q.a[1], q.b[1]) + R < Math.min(p.a[1], p.b[1])) continue;
+        p.X.push(q); q.X.push(p); for (const [x, y] of [[p, q], [q, p]]) { const e = beside(x, y); if (e) x.N.push(e); } } });
+    /** y beside x, the same way or the other: where along x, how far left of it at both ends; or null */
+    function beside(x, y) { const c = vd(x.u, y.u); if (Math.abs(c) < 0.96) return null; const t0 = vd(vs(y.a, x.a), x.u), t1 = vd(vs(y.b, x.a), x.u), lo = Math.max(0, Math.min(t0, t1)), hi = Math.min(x.l, Math.max(t0, t1)); if (hi - lo < 2 || Math.abs(t1 - t0) < 1e-6) return null;
+      const h0 = vx(x.u, vs(y.a, x.a)), h1 = vx(x.u, vs(y.b, x.a)), at = (t) => h0 + (h1 - h0) * (t - t0) / (t1 - t0), y0 = at(lo), y1 = at(hi); return Math.min(Math.abs(y0), Math.abs(y1)) > 6.8 * G && y0 * y1 > 0 ? null : { q: y, s: c < 0 ? -1 : 1, y0, y1, l: hi - lo }; }
+    /** how much of a line that goes from y0 to y1 beside another is nearer than T to it (0 to 1) */
+    const closeBy = (y0, y1, T) => { const d = y1 - y0; if (Math.abs(d) < 1e-6) return Math.abs(y0) < T ? 1 : 0; const a = (-T - y0) / d, b = (T - y0) / d; return Math.max(0, Math.min(1, Math.max(a, b)) - Math.max(0, Math.min(a, b))); };
+    const put = new Set(), T = 0.8 * G, wt = (p) => Math.max(0.15, Math.min(1, p.l / 40)), mid = (p, k) => add2(add2(p.a, p.u, p.l / 2), vl(p.u), k * G), rd = (p) => (p.rd == null ? (p.rd = inRoad && p.l > 3 && inRoad(mid(p, 0), 0.02)) : p.rd);
+    const boxAt = (id, at) => { const L = []; let ax = null; for (const q of into.get(id) || []) if (put.has(q.c)) { ax = q.ax[id]; L.push({ v: [-q.u[1] * q.k * G, q.u[0] * q.k * G], d: dist2(q.a, at) < dist2(q.b, at) ? q.u : [-q.u[0], -q.u[1]] }); } const v = ax && odnMid(L, ax); return v ? add2(at, v, 1) : at; }, offLine = (p, k, q) => vx(p.u, vs(q, p.a)) - k * G, pass = new Map(), into = new Map(); P.forEach((p) => { (p.by || []).forEach(([id]) => (pass.get(id) || pass.set(id, []).get(id)).push(p)); p.ax = {}; (p.own || []).forEach(([id, , , ax]) => { p.ax[id] = ax; (into.get(id) || into.set(id, []).get(id)).push(p); }); });
+    const local = (p, k) => { let v = 0.12 * Math.abs(k) * wt(p) + (k ? 0.6 * (p.own || []).length : 0); for (const e of p.N) { if (!put.has(e.q.c)) continue; const w = e.l * closeBy(e.y0 + e.s * e.q.k * G - k * G, e.y1 + e.s * e.q.k * G - k * G, T); if (w > 1.5) v += 6 + 0.2 * w; }
+      if (k && rd(p)) { const q = mid(p, k); if (!inRoad(q, 0.02)) v += 4 * wt(p); else if (!inRoad(q, 0.6)) v += 0.35 * wt(p); } for (const [id, at] of p.by || []) if (Math.abs(offLine(p, k, boxAt(id, at))) < T) v += 0.6; for (const [id, at] of p.own || []) { const b = boxAt(id, at), z = add2(at, vl(p.u), k * G); for (const q of pass.get(id) || []) if (q.c !== p.c && put.has(q.c)) { if (Math.abs(offLine(q, q.k, z)) < T) v += 1; if (offLine(q, q.k, b) * offLine(q, q.k, z) < 0) v += 3.2; } }
+      for (const [id, at] of p.by || []) { const b = boxAt(id, at); for (const q of into.get(id) || []) if (q.c !== p.c && put.has(q.c) && offLine(p, k, b) * offLine(p, k, add2(at, vl(q.u), q.k * G)) < 0) v += 3.2; } return v; };
+    const ends = (p, i, k, m) => { const c = C[p.c].pcs, a = c[p.j - 1], b = c[p.j + 1], S = a ? odnTurn(a.a, p.a, p.b, i * G, k * G) : [add2(p.a, vl(p.u), k * G)], E = b ? odnTurn(p.a, p.b, b.b, k * G, m * G) : [add2(p.b, vl(p.u), k * G)]; return [S[S.length - 1], ...E]; };
+    const geo = (p, i, k, m) => { if (!p.X.length) return 0; const L = ends(p, i, k, m); let v = 0; for (const q of p.X) { if (!put.has(q.c) || !q.L) continue; for (let x = 1; x < L.length; x++) for (let y = 1; y < q.L.length; y++) { const z = segCut(L[x - 1], L[x], q.L[y - 1], q.L[y]); if (z && !(p.own || []).some(([id, at, r]) => (q.own || []).some((o) => o[0] === id) && dist2(at, z) < r)) v += 3; } } return v; };
+    const step = (p, q, k, m) => { const c = vd(p.u, q.u); let v = 0; for (const [id, at] of p.by || []) if (c > 0.5 && (q.by || []).some((o) => o[0] === id)) { const b = boxAt(id, at); if (offLine(p, k, b) * offLine(q, m, b) < -0.01) v += 3; } /* (past a box on one side) */ return c < -0.5 ? 0 : v + (Math.abs(vx(p.u, q.u)) < 0.35 ? 0.35 : 0.06) * Math.abs(k - m); };
+    const lay = (c) => { const L = C[c].pcs; L.forEach((p, j) => { p.L = ends(p, j ? L[j - 1].k : 0, p.k, j < L.length - 1 ? L[j + 1].k : 0); }); };
+    /** the lanes of one cable that cost least beside the others as they lie now */
+    /** the lanes a piece may take: its poles' own line, and just beside each other line and box there, on either side */
+    const next = (p) => { const S = []; for (const e of p.N) if (put.has(e.q.c)) { const m = (e.y0 + e.y1) / 2 / G + e.s * e.q.k, w = Math.abs(e.y1 - e.y0) / 2 / G; S.push(m + 1, m - 1); if (w > 0.15) S.push(m + w + 1, m - w - 1); } for (const [id, at] of p.by || []) { const m = offLine(p, 0, boxAt(id, at)) / G; S.push(m + 1, m - 1); } return S; };
+    const best = (c) => { const L = C[c].pcs, n = L.length, S = L.map(next), K = L.map((p, j) => { const A = [...S[j]], T2 = [0]; for (const i of [j - 1, j + 1]) if (L[i] && vd(L[i].u, p.u) > 0.9) A.push(...S[i]); A.filter((k) => Math.abs(k) < 5).sort((x, y) => Math.abs(x) - Math.abs(y)).forEach((k) => { if (T2.length < 9 && T2.every((o) => Math.abs(o - k) > 0.12)) T2.push(k); }); return T2; }); let D = new Map(); K[0].forEach((k) => D.set(`0,${k}`, { v: local(L[0], k), i: 0, k, t: null }));
+      for (let j = 1; j < n; j++) { const N = new Map(); for (const d of D.values()) { for (const m of K[j]) { const v = d.v + geo(L[j - 1], d.i, d.k, m) + step(L[j - 1], L[j], d.k, m) + local(L[j], m), id = `${d.k},${m}`, o = N.get(id); if (!o || v < o.v - 1e-9) N.set(id, { v, i: d.k, k: m, t: d }); } } D = N; }
+      let w = null; for (const d of D.values()) { const v = d.v + geo(L[n - 1], d.i, d.k, 0); if (!w || v < w.v - 1e-9) w = { v, d }; } let ch = false; for (let j = n - 1, d = w.d; j >= 0; j--, d = d.t) { if (L[j].k !== d.k) ch = true; L[j].k = d.k; } C[c].v = w.v; return ch; };
+    const len = (c) => c.pcs.reduce((t, p) => t + p.l, 0), box = (c) => c.pcs.reduce((t, p) => t + (p.own || []).length, 0), O = C.map((c, i) => i).filter((i) => C[i].pcs.length).sort((x, y) => box(C[y]) - box(C[x]) || len(C[y]) - len(C[x]) || x - y);
+    /* in turn, until none does better; from other orders too, and two beside each other put back the other way round: the cheapest of all */
+    const pass1 = (L, n) => { for (let r = 0; r < n; r++) { let ch = false; for (const c of L) { put.delete(c); if (best(c)) ch = true; put.add(c); lay(c); } if (!ch) break; } }, cost = () => C.reduce((t, c, i) => { if (!c.pcs.length) return t; put.delete(i); let v = 0; const L = c.pcs, n = L.length; for (let j = 0; j < n; j++) v += local(L[j], L[j].k) + geo(L[j], j ? L[j - 1].k : 0, L[j].k, j < n - 1 ? L[j + 1].k : 0) + (j ? step(L[j - 1], L[j], L[j - 1].k, L[j].k) : 0); put.add(i); return t + v; }, 0);
+    const save = () => C.map((c) => c.pcs.map((p) => p.k)), load = (K) => { C.forEach((c, i) => c.pcs.forEach((p, j) => { p.k = K[i][j]; })); O.forEach(lay); }, fresh = (L) => { put.clear(); P.forEach((p) => { p.k = 0; p.L = null; }); pass1(L, 4); }; let bv = Infinity, bk = null; const take = () => { const v = cost(); if (v < bv - 1e-6) { bv = v; bk = save(); return true; } return false; };
+    for (const L of P.length < 1500 ? [O, O.slice().reverse()] : [O]) { fresh(L); take(); } load(bk);
+    const N2 = O.map((c) => [...new Set(C[c].pcs.flatMap((p) => p.N.map((e) => e.q.c)))].filter((d) => d !== c)), prs = []; O.forEach((c, i) => N2[i].forEach((d) => { if (O.indexOf(d) > i) prs.push([c, d]); })); let left = P.length < 1500 ? 120 : 0;
+    for (let r = 0, up = true; r < 2 && up && left > 0; r++) { up = false; for (const [c, d] of prs) for (const [x, y] of [[c, d], [d, c]]) { if (left-- <= 0) break; put.delete(c); put.delete(d); best(x); put.add(x); lay(x); best(y); put.add(y); lay(y); pass1([...new Set([x, y, ...N2[O.indexOf(c)], ...N2[O.indexOf(d)]])], 2); if (take()) up = true; else load(bk); } }
+    return C.map((c) => c.pcs.map((p) => p.k));
+  }
+  const odnTexts = (b, size) => (b === ODN1_LCP ? [{ s: 'L4', x: 1.35, y: 0, h: 1.75, c: 1 }] : b === ODN1_NAP ? [{ s: 'N', x: -0.75, y: 0, h: 1.1, c: 7 }, { s: String(size), x: 2.1, y: 0, h: 1.5, c: 3 }] : []);
+  const odnNapSize = (t, V) => (/1x8$/.test(t || '') ? 8 : /1x16$|1:16$/.test(t || '') ? 16 : +V.nap === 8 ? 8 : 16);
+  function odnNapBlock(d, S, V, type) { if (+V.ver === 2 && V.block && S.blocks.has(V.block)) return V.block; const b = +V.ver === 1 ? (odnIsLcp(type) ? ODN1_LCP : ODN1_NAP) : ODN_NAP; return defineBlock(d, S, b, ODN_BOX[b].polys(), []) ? b : null; }
+  /** The block's texts for one box (as napBox's texts: records, block units): the app's own, or the template block's two upper texts with its names, from the top
+      in them (its other texts as they are). */
+  function odnNapRecs(S, b, names, size) {
+    if (ODN_BOX[b]) return odnTexts(b, size).map((t) => [[0, 'TEXT'], [8, '0'], [62, I(t.c)], [100, 'AcDbText'], [10, F(t.x)], [20, F(t.y)], [30, '0.0'], [40, F(t.h)], [1, t.s], [50, '0.0'], [7, 'Standard'], [72, I(1)], [11, F(t.x)], [21, F(t.y)], [31, '0.0'], [100, 'AcDbText'], [73, I(2)]]);
+    const T = S.blocks.get(b).ents.filter(napIsTxt).map((e) => e.map((q) => [q[0], q[1]])), up = T.slice().sort((a, c) => num(c, 20, 0) - num(a, 20, 0)); const N = up.length > 1 ? names : names.slice(-1); if (N[0]) [0, 1].forEach((i) => { if (up[i]) setFirst(up[i], 1, N[i] || ' '); }); return T;
   }
   /** v2.41: a new block made of the given entities (polylines [[x, y]…, closed] and texts), drawn in BYBLOCK colour on layer 0 so the
       insert's layer and colour show (the ODC cabinet). */
@@ -1645,7 +1780,7 @@
     setFirst(tb, 70, I(parseInt(get(tb, 70, '0'), 10) + 1));
     const ents = [];
     (solids || []).forEach(({ pts: q, c }) => { const r = head('SOLID', c); r.push([100, 'AcDbTrace']); [[10, 20, 0], [11, 21, 1], [12, 22, 3], [13, 23, 2]].forEach(([gx, gy, k]) => r.push([gx, F(q[k][0])], [gy, F(q[k][1])], [gx + 20, '0.0'])); ents.push(r); }); // v2.42.2: filled (a quad: its corners in turn), first so the lines and text sit on top
-    polys.forEach(({ pts, closed, w, c }) => { const r = head('LWPOLYLINE', c); r.push([100, 'AcDbPolyline'], [90, I(pts.length)], [70, I(closed ? 1 : 0)], [43, F(w || 0)]); pts.forEach(([x, y]) => r.push([10, F(x)], [20, F(y)])); ents.push(r); });
+    polys.forEach(({ pts, closed, w, c, lw }) => { const r = head('LWPOLYLINE', c); if (lw != null) r.push([370, I(lw)]); r.push([100, 'AcDbPolyline'], [90, I(pts.length)], [70, I(closed ? 1 : 0)], [43, F(w || 0)]); pts.forEach(([x, y]) => r.push([10, F(x)], [20, F(y)])); ents.push(r); });
     (texts || []).forEach(({ x, y, h, s: str, rot, obl, style, c }) => { const r = head('TEXT', c); r.push([100, 'AcDbText'], [10, F(x)], [20, F(y)], [30, '0.0'], [40, F(h)], [1, str], [50, F(rot || 0)], [51, F(obl || 0)], [7, d.look && d.look.style ? lookFor(d, style) : style && S.styles.has(style) ? style : 'Standard'], [72, I(1)], [11, F(x)], [21, F(y)], [31, '0.0'], [100, 'AcDbText'], [73, I(2)]); ents.push(r); });
     B.push([[0, 'BLOCK'], [5, d.newHandle()], [330, brH], [100, 'AcDbEntity'], [8, '0'], [100, 'AcDbBlockBegin'], [2, name], [70, I(0)], [10, '0.0'], [20, '0.0'], [30, '0.0'], [3, name], [1, '']], ...ents,
       [[0, 'ENDBLK'], [5, d.newHandle()], [330, brH], [100, 'AcDbEntity'], [8, '0'], [100, 'AcDbBlockEnd']]);
@@ -2429,13 +2564,31 @@
   /* ---------------- the build ---------------- */
   // v2.32: new fiber red, existing fiber blue (the drafting rule); aerial dashed, underground solid
   const AE_ = (lw) => ({ layer: 'PROPOSED FOC AERIAL 6 CORE', color: 1, w: 0.7776, aerial: true, lw }), UG_ = (lw) => ({ layer: 'Proposed foc duct', color: 3, w: 0.7776, aerial: false, lw }); // v2.42.24: lw, the line weight by size (Balanced, 1/100 mm)
-  const CABLE_STYLE = { L12: AE_(30), F12: AE_(30), F24: AE_(35), F48: AE_(40), F72: AE_(50), F144: AE_(60), CA12: AE_(30), CA24: AE_(35), CA48: AE_(40), CA72: AE_(50), CA144: AE_(60), U144: UG_(60), U288: UG_(70), CU12: UG_(30), CU24: UG_(35), CU48: UG_(40), CU72: UG_(50), CU144: UG_(60), /* 2.44.7: the conventional AE / UG cables */ '': { layer: 'PROPOSED FOC AERIAL 6 CORE', color: 1, w: 0.7776, aerial: true } };
+  const CABLE_STYLE = { L6: AE_(25), L12: AE_(30), F12: AE_(30), F24: AE_(35), F48: AE_(40), F72: AE_(50), F144: AE_(60), CA12: AE_(30), CA24: AE_(35), CA48: AE_(40), CA72: AE_(50), CA144: AE_(60), U144: UG_(60), U288: UG_(70), CU12: UG_(30), CU24: UG_(35), CU48: UG_(40), CU72: UG_(50), CU144: UG_(60), /* 2.44.7: the conventional AE / UG cables */ '': { layer: 'PROPOSED FOC AERIAL 6 CORE', color: 1, w: 0.7776, aerial: true } };
   const PIN_ACI = { red: 1, navy: 5, green: 3, orange: 30 }; // v2.36: the colours of the app's marks and pins (AutoCAD colour numbers)
   /* v2.41: the user's drawing style (the app's Drawing style screen; these are the defaults). Colours are AutoCAD colour numbers
      (1 red, 2 yellow, 3 green, 4 cyan, 5 blue, 6 magenta, 7 white); 0 = by layer. Sizes in metres of the drawing (1:1100 on the
      GEO sheets: 1 m = 0.9 mm). */
   const NUM_STYLE = { color: 2, bcolor: 0, h: 3, d: 7, g: 2, leader: true, place: 'auto' }; // the number beside a point: text colour, circle colour (0 = as the text), text height, circle diameter (0 = none), distance from the point, leader line, first free spot / straight out from the road
   const ID_STYLE = { bold: false, color: 0, h: 2.5 }; // the IDs of NAPs, the ODC, handholes… (v2.40 and before: 2.5 m, by layer, not bold)
+  /** (beta 7.77) A network as clean lines: each street once. C: [{ L: [[E, N] …], fd (a feeder), ex }]; T: two lines nearer than this (m) are one. The feeders first, then the longer ones; of a
+      cable (and of its own way back) only what no line drawn before runs beside, joined to that line where it leaves it; a stretch that never leaves it by 1.6 T is not a line of its own.
+      [{ L, fd, ex }] */
+  function netLines(C, T) {
+    const D = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]), out = [], S = [], cs = T, H = new Map(), hk = (q) => `${Math.floor(q[0] / cs)},${Math.floor(q[1] / cs)}`;
+    const put = (q) => { const k = hk(q); (H.get(k) || H.set(k, []).get(k)).push(q); }, near = (q, own, at) => { let b = null, bd = T; const x = Math.floor(q[0] / cs), y = Math.floor(q[1] / cs); for (let i = x - 1; i <= x + 1; i++) for (let j = y - 1; j <= y + 1; j++) (H.get(`${i},${j}`) || []).forEach((r) => { const d = D(q, r); if (d < bd) { bd = d; b = r; } }); if (own) for (const r of own) { if (at - r[2] < 5 * T) break; const d = D(q, r); if (d < bd) { bd = d; b = r; } } return b; };
+    const len = (L) => L.reduce((t, q, i) => (i ? t + D(L[i - 1], q) : 0), 0);
+    const plain = (L, tol) => { if (L.length < 3) return L; let m = 0, k = 0; const a = L[0], b = L[L.length - 1], n = D(a, b); for (let i = 1; i < L.length - 1; i++) { const q = L[i], d = n ? Math.abs((b[0] - a[0]) * (a[1] - q[1]) - (a[0] - q[0]) * (b[1] - a[1])) / n : D(a, q); if (d > m) { m = d; k = i; } } return m <= tol ? [a, b] : plain(L.slice(0, k + 1), tol).slice(0, -1).concat(plain(L.slice(k), tol)); };
+    const cab = C.filter((c) => c.L.length > 1).map((c) => ({ ...c, n: len(c.L) })).sort((a, b) => (b.fd ? 1 : 0) - (a.fd ? 1 : 0) || (a.ex ? 1 : 0) - (b.ex ? 1 : 0) || b.n - a.n);
+    for (const c of cab) {
+      const Q = []; let at = 0; c.L.forEach((q, i) => { if (!i) { Q.push([q[0], q[1], 0]); return; } const p = c.L[i - 1], d = D(p, q), n = Math.max(1, Math.ceil(d / (T / 3))); for (let k = 1; k <= n; k++) Q.push([p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n, at + d * k / n]); at += d; });
+      const N = Q.map((q, i) => near(q, Q, q[2])), mine = [];
+      for (let i = 0; i < Q.length; i++) { if (N[i]) continue; let j = i; while (j + 1 < Q.length && !N[j + 1]) j++; const P = Q.slice(i, j + 1).map((q) => [q[0], q[1]]); if (i) P.unshift([N[i - 1][0], N[i - 1][1]]); if (j + 1 < Q.length) P.push([N[j + 1][0], N[j + 1][1]]);
+        if ((!i && j + 1 === Q.length) || Math.max(...Q.slice(i, j + 1).map((q) => { let m = Infinity; S.forEach((r) => { const d = D(q, r); if (d < m) m = d; }); return m; })) > 1.6 * T) { mine.push({ L: plain(P, T / 3), fd: !!c.fd, ex: !!c.ex, pts: Q.slice(i, j + 1) }); } i = j; }
+      mine.forEach((l) => { l.pts.forEach((q) => { S.push(q); put(q); }); out.push({ L: l.L, fd: l.fd, ex: l.ex }); });
+    }
+    return out;
+  }
   const VIC_STYLE = { circle: 2, circleW: 7, route: 0, routeW: 16.5 }; // the vicinity map: the PROJECT AREA circle (yellow) and the route (0: by cable, red new / blue existing); widths per 1.5 km of map
   const TA_BLOCK = 'G-ESAA TELCO ARM'; // v2.42.1: the telco arm on the plan (from above); v2.42.2: and its twin 'G-ESAA TELCO ARM R' (TELCO turned round)
   /** beta 6.9: a pull-off's block (a square) and a cross-over's (a circle), a unit across ((templates, As-plan kit) here: the starting kit makes them too) */
@@ -2495,6 +2648,7 @@
    *        roads: [{ cls: 'major' | 'minor' | 'path', name, pts: [[E, N], ...] }], roadsNote,
    *        values: { TOKEN: text | { sheet: text } }, maxSpan, mloopLen, cell (m, 440), date (Date),
    *        phPin: { [pointId]: [dE, dN] } (Drawing photos: a photo placed by hand, its centre that far in metres from its point as drawn),
+   *        sheetOrder: 'name' ((beta 7.77) the GEO sheets by their grid names, from the top; else along the route),
    *        gridKeep: { origin: [E, N], n } ((beta 7.10, Plan kept) the grid kept with a plan edited on the Drawing: its GEO cells' origin, Tidy's split),
    *        (beta 7.10, Drawing labels) numPin: { [pointId]: [dE, dN] } (a number placed by hand: its centre from its point as drawn; (beta 7.13) Tidy: drawn
    *          on its own at the size it has in its pole's block, its dark shadow under it 0.08 of its own height off, as in the block),
@@ -2744,7 +2898,8 @@
     const LKI = job.lock && typeof job.lock === 'object' && job.lock.at && typeof job.lock.at === 'object' ? job.lock.at : null;
     const LKO = LKI ? { ...LKI } : {}; rep.lock = { v: 1, at: LKO };
     /** (beta 7.21) a place kept for key: { v (as kept), d (how far its anchor moved since: an, the anchor now; [0, 0] when it has not) }, or null */
-    const lkGet = (key, an) => { const v = LKI ? LKI[key] : null; if (!v || typeof v !== 'object') return null; const a0 = v.an; return { v, d: an && Array.isArray(a0) ? [an[0] - a0[0], an[1] - a0[1]] : [0, 0] }; };
+    const GAP1 = job.odn ? +job.odn.gap || 1 : 0, gapNew = !!(LKI && GAP1 && +job.lock.gap !== GAP1); if (GAP1) rep.lock.gap = GAP1; // ((beta 7.76.1, ODN) the space between the cables is another than when the places were kept: the cables' names and lengths go with their cables)
+    const lkGet = (key, an) => { const v = LKI && !(gapNew && /^(cab|cabname|span):/.test(key)) ? LKI[key] : null; if (!v || typeof v !== 'object') return null; const a0 = v.an; return { v, d: an && Array.isArray(a0) ? [an[0] - a0[0], an[1] - a0[1]] : [0, 0] }; };
     const lkPut = (key, v) => { LKO[key] = v; return v; };
     /** (beta 7.21) a point kept, moved by d (unmoved: itself, so the plan is the same to the last digit) */
     const lkSh = (q, d) => (q && (d[0] || d[1]) ? [q[0] + d[0], q[1] + d[1]] : q);
@@ -2975,10 +3130,12 @@
     const lrs = lr.filter(Boolean), I0 = Math.min(...lrs.map((r) => r.I0)), I1 = Math.max(...lrs.map((r) => r.I1)), J0 = Math.min(...lrs.map((r) => r.J0)), J1 = Math.max(...lrs.map((r) => r.J1));
     const locOfCell = (i, j) => { const c = allC.get(key(i, j)); if (c) return c.loc; const k = lr.findIndex((r) => r && i >= r.I0 && i <= r.I1 && j >= r.J0 && j <= r.J1); return k < 0 ? 0 : k; };
     const cellName = (i, j) => { const k = locOfCell(i, j), r = lr[k] || lrs[0]; return `${nL > 1 ? k + 1 : ''}${letters(r.J1 - j)}-${i - r.I0 + 1}`; };
-    const geoCells = order.map((k, n) => [used.get(k), n]).sort((a, b) => a[0].loc - b[0].loc || a[1] - b[1]).map((x) => x[0]); // place by place, in route order
+    /* (beta 7.77, the owner: "exported PDF grid is i guess was sorted randomly? can we make it from the top to buttom? or based on its grid name sort in ascending order?") job.sheetOrder
+       'name': the sheets in the order of their names (A-1, A-2, B-1: from the top, left to right), an ODN's by default; else along the route, as before */
+    const gByName = job.sheetOrder === 'name', geoCells = order.map((k, n) => [used.get(k), n]).sort((a, b) => a[0].loc - b[0].loc || (gByName ? b[0].j - a[0].j || a[0].i - b[0].i : 0) || a[1] - b[1]).map((x) => x[0]); // place by place, in route order
     /* (stage 29) each GEO sheet's number among every cell the plan reaches (as the plan with them all numbers it): a street's name kept on a sheet, and a landmark's,
        keep their key whichever sheets print (without job.newScope: its own number) */
-    const geoNo = (() => { if (!PRT) return geoCells.map((c, k) => k); const A = aOrder.map((k, n) => [allC.get(k), n]).sort((a, b) => a[0].loc - b[0].loc || a[1] - b[1]).map((x) => key(x[0].i, x[0].j)); return geoCells.map((c) => A.indexOf(key(c.i, c.j))); })();
+    const geoNo = (() => { if (!PRT && !gByName) return geoCells.map((c, k) => k); const A = (PRT ? aOrder : order).map((k, n) => [allC.get(k), n]).sort((a, b) => a[0].loc - b[0].loc || a[1] - b[1]).map((x) => key(x[0].i, x[0].j)); /* (beta 7.77) along the route whatever the sheets' order: what was kept on a sheet stays on it */ return geoCells.map((c) => A.indexOf(key(c.i, c.j))); })();
     const kAt = () => NU; // (beta 4.8: Tidy: the metres of a size as printed at the template's scale, over this: the grid's NU)
     const N = geoCells.length;
     /* 2. the GEO sheets: as many as the cells used (copied from GEO, or the extra ones removed) */
@@ -3222,17 +3379,25 @@
       const fin = (q) => Array.isArray(q) && Number.isFinite(+q[0]) && Number.isFinite(+q[1]);
       for (const h of job.houses) { if (!Array.isArray(h) || h.length < 3 || !h.every(fin) || !h.some((q) => keepAt(+q[0], +q[1]))) continue; o.lwpoly(HLAY || (HLAY = kitLay('PLAN HOUSE')), h.map((q) => [+q[0], +q[1]]), { closed: true }); nHouses++; }
     }
-    const refDo = Array.isArray(job.refs) && job.refs.length ? { lay: null, names: [], pins: [], n: { pins: 0, lines: 0, areas: 0, outside: 0 } } : null; // (the names: placed after the landmarks, below)
+    /* (beta 7.72, ODN session 6, D16) job.areas: an ODN project's NAP boundaries and clusters, [{ id, k: 'nap' | 'cluster', name, pts, color, line }]: drawn as a reference area
+       is (cut to the plan's sheets, its name along its edge), each kind on a layer of its own, in its colour and line. Not sent: as before. */
+    const odnA = (Array.isArray(job.areas) ? job.areas : []).filter((a) => a && Array.isArray(a.pts)).map((a) => ({ kind: 'area', name: a.name || '', pts: a.pts, k: `odn-${a.id}`, odn: a })), refs0 = Array.isArray(job.refs) ? job.refs : [];
+    const odnCol = (a) => (/^#[0-9a-f]{6}$/i.test(a.color || '') ? 0x1000000 + parseInt(a.color.slice(1), 16) : null); // (its own colour)
+    const odnLay = (a) => { const nm = a.k === 'cluster' ? 'ODN CLUSTER' : 'ODN NAP BOUNDARY'; addLayer(d, S, nm, a.k === 'cluster' ? 6 : 3); return nm; }, odnLt = ['DASHED', 'HIDDEN', 'DASHED2'].find((n) => S.ltypes.has(n)) || null;
+    /* ((beta 7.75) a.w: its width in mm; dashdot: a dash and two dots, a line type of the app's own, its lengths in mm as printed, wider with its width; a.bx: the line in its parts and the boxes on it (vendor/odn/odn.js, areaLines); none: the ring whole) */
+    const odnDd = (a) => { const k = Math.max(1, (+a.w || 0.25) / 0.7), nm = `ODN DASH DOT DOT${k > 1 ? ` ${k.toFixed(1)}` : ''}`; return addLtype(d, S, nm, 'NAP boundary __ . . __ . . __', [9, -1.3, 0.8, -1.3, 0.8, -1.3].map((v) => +(v * k).toFixed(3))) ? nm : odnLt; };
+    const odnLine = (a) => { const lt = a.line === 'dashed' ? odnLt : a.line === 'dashdot' ? odnDd(a) : null; return { ...(odnCol(a) != null ? { color: odnCol(a) } : {}), lwt: +a.w > 0 ? Math.round(+a.w * 100) : a.line === 'thick' ? 50 : 25, ...(lt ? { lt } : {}), ...(a.line === 'dashdot' && lt !== odnLt ? { lts: +(1 / (parseFloat((d.headerVar('$LTSCALE') || [0, '1'])[1]) || 1)).toFixed(6) } : {}), gen: a.line === 'dashed' || a.line === 'dashdot' }; };
+    const refDo = refs0.length || odnA.length ? { lay: null, names: [], pins: [], n: { pins: 0, lines: 0, areas: 0, outside: 0 } } : null; // (the names: placed after the landmarks, below)
     if (refDo) {
       const onSheet = (q) => used.has(key(ci(q[0]), cj(q[1]))), box = [rbox[0], rbox[1], rbox[2], rbox[3]], RL = () => refDo.lay || (refDo.lay = kitLay('PLAN REFERENCE'));
       /** a ring cut to the box (Sutherland-Hodgman) */
       const clipRing = (ring) => { let P = ring; for (const [ax, lim, sg] of [[0, box[0], 1], [0, box[2], -1], [1, box[1], 1], [1, box[3], -1]]) { const inn = (q) => sg * (q[ax] - lim) >= 0, out = []; for (let k = 0; k < P.length; k++) { const a = P[k], b = P[(k + 1) % P.length]; if (inn(a)) out.push(a); if (inn(a) !== inn(b)) { const t = (lim - a[ax]) / (b[ax] - a[ax]); out.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]); } } P = out; if (P.length < 3) return []; } return P; };
       /** (beta 7.24, houses and reference) where a line's name goes: the middle of its longest run over a GEO sheet (looked at every 4 m), along it;
           any: some of it is over a sheet (a line whose bends are all off the sheets was left out before: the owner's "mostly it only capture polygon") */
-      const runs = (L) => { let best = null, any = false;
+      const runs = (L) => { let best = null, any = false; const all = [];
         for (let k = 1; k < L.length; k++) { const a = L[k - 1], b = L[k], len = dist2(a, b); if (!(len > 0.01)) continue; const n = Math.max(1, Math.ceil(len / 4)), at = (i) => [a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]; let s0 = -1;
-          for (let i = 0; i <= n; i++) { const on = onSheet(at(i)); if (on) { any = true; if (s0 < 0) s0 = i; } if ((!on || i === n) && s0 >= 0) { const e = on ? i : i - 1, rl = (e - s0) * len / n; if (!best || rl > best.len) best = { len: rl, q: at((s0 + e) / 2), u: unit(a, b) }; s0 = -1; } } }
-        return { best, any }; };
+          for (let i = 0; i <= n; i++) { const on = onSheet(at(i)); if (on) { any = true; if (s0 < 0) s0 = i; } if ((!on || i === n) && s0 >= 0) { const e = on ? i : i - 1, rl = (e - s0) * len / n; if (!best || rl > best.len) best = { len: rl, q: at((s0 + e) / 2), u: unit(a, b) }; if (rl > 8) all.push({ len: rl, q: at((s0 + e) / 2), u: unit(a, b) }); s0 = -1; } } }
+        return { best, any, all }; };
       const inRing = (q, R) => { let c = false; for (let i = 0, j = R.length - 1; i < R.length; j = i++) if ((R[i][1] > q[1]) !== (R[j][1] > q[1]) && q[0] < (R[j][0] - R[i][0]) * (q[1] - R[i][1]) / (R[j][1] - R[i][1]) + R[i][0]) c = !c; return c; };
       /* (beta 7.24, houses and reference) a pin: its icon's picture (the KMZ's own image: x.icon { file, px, py }, beside the DXF as a photo's, PIN_W (3.6 m) wide at most,
          centred on its place), else a map pin (PIN_H: 4 m tall) in its colour (x.col; else the reference's purple) with its tip on its place (a block of fills, one per colour:
@@ -3240,7 +3405,7 @@
       const PIN_H = 4.0 / NU, PIN_W = 3.6 / NU, pinBlk = (hex) => { const c = /^#[0-9a-f]{6}$/i.test(hex || '') ? hex.toUpperCase() : '#7048E8', nm = `G-ESAA REF PIN ${c.slice(1)}`;
         if (!S.blocks.has(nm)) { const ring = []; for (let a = -30; a <= 210; a += 15) { const t = a * Math.PI / 180; ring.push(12 + 10 * Math.cos(t), 11 - 10 * Math.sin(t)); } ring.push(12, 31); const dot = []; for (let a = 0; a < 360; a += 30) { const t = a * Math.PI / 180; dot.push(12 + 3.6 * Math.cos(t), 11 - 3.6 * Math.sin(t)); }
           fillBlocks(d, S, [{ name: nm, icon: { w: 24, h: 32, f: [{ c, l: [ring] }, { c: '#FFFFFF', l: [dot] }] } }]); } return S.blocks.has(nm) ? nm : null; };
-      for (const [xi, x] of job.refs.entries()) {
+      for (const [xi, x] of [...refs0, ...odnA].entries()) {
         const P = (Array.isArray(x && x.pts) ? x.pts : []).filter((q) => Array.isArray(q) && Number.isFinite(+q[0]) && Number.isFinite(+q[1])).map((q) => [+q[0], +q[1]]), nm = String((x && x.name) || '').replace(/[\x00-\x1f]+/g, ' ').trim().toUpperCase().slice(0, 60);
         /* (beta 7.26, grid and reference items) each one an item of its own (refpin: / refline: / refarea:<its key in the reference: x.k, as the app picks it
            (p3, l0, a2); else its place in the list>), its name another (reftx:<key>, its part, below) */
@@ -3257,6 +3422,7 @@
           const R0 = parts.map((l) => runs(x.kind === 'area' ? [...l, l[0]] : l)), at = R0.map((r) => r.best).filter(Boolean).sort((a, b) => b.len - a.len)[0];
           let inside0 = null; if (x.kind === 'area' && !at) for (const c of used.values()) { const m = [gox + (c.i + 0.5) * cell, goy + (c.j + 0.5) * cell]; if (inRing(m, P)) { inside0 = m; break; } } // (an area round the whole plan: its name on the first sheet it holds)
           if (!parts.length || (!R0.some((r) => r.any) && !inside0)) { refDo.n.outside++; continue; }
+          if (x.odn) { preOwn(rid, 'refarea', { label: nm, at: parts[0][0].slice() }, () => { const ly = odnLay(x.odn), ln = odnLine(x.odn); const bx = x.odn.bx; if (bx && Array.isArray(bx.lines)) { bx.lines.forEach((l) => clipLine(l, box).forEach((q) => { if (q.length > 1) o.lwpoly(ly, q, ln); })); (bx.boxes || []).forEach((q) => { if (onSheet([(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2])) o.lwpoly(ly, q, { ...ln, lwt: Math.min(ln.lwt, 25), closed: true }); }); } else parts.forEach((l) => o.lwpoly(ly, l, { ...ln, closed: true })); (refDo.edge = refDo.edge || []).push(...parts.map((l) => [...l, l[0]])); refDo.n.odn = (refDo.n.odn || 0) + 1; }); if (nm && (at || inside0)) refDo.names.push({ nm, q: at ? at.q : inside0, kind: at ? 'area' : 'pin', u: at ? at.u : [1, 0], rw: 0, rh: 0, rid, lay: odnLay(x.odn), color: odnCol(x.odn), ring: P, k0: x.odn.k, lw: +x.odn.w || 0.25, all: R0.flatMap((r) => r.all).sort((a, b) => b.len - a.len).slice(0, 24) }); continue; }
           preOwn(rid, x.kind === 'area' ? 'refarea' : 'refline', { label: nm, at: parts[0][0].slice() }, () => { // ((beta 7.26) the item: its parts on the sheets and its holes)
             parts.forEach((l) => o.lwpoly(RL(), l, x.kind === 'area' ? { closed: true } : {})); refDo.n[x.kind === 'area' ? 'areas' : 'lines']++;
             if (x.kind === 'area' && Array.isArray(x.h)) for (const H of x.h) { const hr = Array.isArray(H) ? clipRing(H.filter((q) => Array.isArray(q) && Number.isFinite(+q[0]) && Number.isFinite(+q[1])).map((q) => [+q[0], +q[1]])) : []; if (hr.length >= 3) o.lwpoly(RL(), hr, { closed: true }); } }); // (its holes)
@@ -3290,6 +3456,7 @@
         for (let x = Math.floor(Math.min(a[0], b[0]) / EDGE_C); x <= Math.floor(Math.max(a[0], b[0]) / EDGE_C); x++)
           for (let y = Math.floor(Math.min(a[1], b[1]) / EDGE_C); y <= Math.floor(Math.max(a[1], b[1]) / EDGE_C); y++) { const key = `${x},${y}`; (edgeG.get(key) || edgeG.set(key, []).get(key)).push([a, b]); }
       } }
+    if (refDo && refDo.edge) { const n0 = spots.list.length; for (const l of refDo.edge) spots.line(l, 0.8); spots.list.slice(n0).forEach((b) => { b.tag = 'road'; b.pw = 4; }); } // ((beta 7.74, ODN; the owner: "cables and its labels does not cover any other details") a cluster's line (beta 7.76: a NAP boundary's too), as a road's edge but heavier: names, lengths and IDs keep off it where there is room; an arrow may cross it)
     if (refDo && refDo.pins.length) spots.add(refDo.pins, 'ref'); // ((beta 7.24, houses and reference) the picked pins: the labels keep off them)
     const edgesNear = (q) => { const gx = Math.floor(q[0] / EDGE_C), gy = Math.floor(q[1] / EDGE_C), s = new Set(); for (let x = gx - 1; x <= gx + 1; x++) for (let y = gy - 1; y <= gy + 1; y++) for (const e of edgeG.get(`${x},${y}`) || []) s.add(e); return [...s]; };
     // 1. each pole beside the nearest road (within 25 m of its edge), on the side of its pin. v2.34: one size for every pole,
@@ -3300,7 +3467,7 @@
     const POLE_OUT = 2.5, CABLE_IN = 1.4, CABLE_OFF = 1.0; // CABLE_OFF: a pole off the road (kept at its pin): the cable this far past its edge
     // v2.37: a pin placed or moved by hand (and a proposed pole) within KEEP_EDGE of the road edge is tidied beside the road like the
     // others; farther from the road (inside a property, to reach a site) it stays where it was put
-    const KEEP_EDGE = 6;
+    const KEEP_EDGE = 6, ROAD_SIDE = 15; // ROAD_SIDE: in an ODN plan, up to here from the edge its cable still runs in the road (beta 7.76.1)
     // v2.37: the points the cable runs through that are not poles stand on the cable line beside the road, the cable meeting their sides
     const INLINE_EL = new Set(['ODC', 'Handhole', 'Manhole', 'Service box']);
     /* beta 6.9: a pull-off (3 poles) or a cross-over (4 poles), at a corner with no pole: the cable goes through it; a small square or
@@ -3367,7 +3534,10 @@
       if (!p.td) { const t = tangent(p), L = [-t[1], t[0]], q = (nb.get(p) || []).find((x) => x.td); let s = 1; if (q) { const tq = tangent(q); s = Math.sign(q.td[0] * -tq[1] + q.td[1] * tq[0]) || 1; } p.td = [L[0] * s, L[1] * s]; p.free = true; }
       // v2.39: beside a road the cable runs along its line inside the road, an arm reaching it; a pole away from the roads keeps the
       // cable close by (past its arm when it has one)
-      let reach = p.cab ? p.cab : p.rp + (p.arm ? p.arm.reach : CABLE_OFF);
+      /* (beta 7.76.1, the owner's photo 8: "may be we can put this NAPs on the road side not too showing the NAPs is on the NAP but users will undertand that the NAP is placed on the pole nearest to it") an ODN
+         plan: also at a pole that stands further from the road than the others (kept where it was put): its cable, and its box on it, in the road along the edge, not beside the pole */
+      const roadSide = +(job.odn && job.odn.ver) && p.kept && !p.cab && p.near && p.near.edge > 0.3 && p.near.edge <= ROAD_SIDE ? p.near.edge + CABLE_IN : 0;
+      let reach = p.cab || roadSide || p.rp + (p.arm ? p.arm.reach : CABLE_OFF);
       // v2.42: an arm is drawn at its own length again (v2.37, and the template's legend: single and double 5 m, extension 6–7 m), the
       //        cable meeting its end (v2.39 to v2.41 drew it only from the pole to the cable's usual line, 2 m or so, too small to read).
       //        On a narrow road the pole is set back from the road (3 m at most) so the cable stays in the road, 1 m from its far side;
@@ -3378,7 +3548,7 @@
         if (over > 0) { const back = Math.min(3, over); p.dp = add2(p.dp, p.td, -back); dE += back; p.moved = dist2(p.dp, [p.E, p.N]); }
         reach = Math.min(want, dE + maxDepth);
       }
-      p.armLen = p.arm ? Math.max(1, reach - p.rp) : 0;
+      p.armLen = p.arm ? Math.max(1, (roadSide ? p.rp + p.arm.reach : reach) - p.rp) : 0;
       p.A = add2(p.dp, p.td, reach);
     }
     // v2.37: how far each point is from the homing (a site or an ODF on the route) along the route: a NAP or an ODC faces it
@@ -3411,7 +3581,7 @@
        with no roads: the symbols at today's sizes). The symbols on the cable are made at most 0.7 W across (never larger), numbers at
        most W; every text of the route takes its size from TS, one set tied to W and to the size the GEO sheet prints at (its plot
        window fitted to its paper, as the PDF and a plot to fit print it). The street names stay as the template draws them. */
-    const TIDY = job.labels === 'tidy', tidySym = [], tidyBadged = new Set(), tidyCard = new Set(); // (beta 4.8: the poles whose number / photo is in their Tidy label) // (tidySym: the IDs, loop lengths and closure names, level labels placed with the pole labels)
+    const TIDY = job.labels === 'tidy', tidySym = [], odnTx = new Set(), tidyBadged = new Set(), tidyCard = new Set(); // (odnTx: the names beside an ODN plan's boxes: they stay by them) // (beta 4.8: the poles whose number / photo is in their Tidy label) // (tidySym: the IDs, loop lengths and closure names, level labels placed with the pole labels)
     const tidyPhAt = new Map(); // (beta 7.8, Drawing photos) where each photo in a Tidy pole block went (report.photoAt)
     const tidyNumPin = new Map(); // ((beta 7.13, Drawing fixes) the poles whose number in their Tidy block was placed by hand: their block (the number's size there, numBlk))
     const wMed = (() => { const ws = polesOnly.filter((p) => p.near && p.near.r.w > 0).map((p) => p.near.r.w).sort((a, b) => a - b); return ws.length ? ws[Math.floor(ws.length / 2)] : 0; })();
@@ -3469,12 +3639,15 @@
         cable's point there go out from it, need metres from its centre, instead of the pole stepping back from them */
     const inlOut = (p, it, need) => { const nA = add2(p.dp, p.td, need), dv = [nA[0] - p.A[0], nA[1] - p.A[1]], mv = (q) => [q[0] + dv[0], q[1] + dv[1]];
       p.A = nA; it.at = nA; for (const x of it.parts || []) x.at = mv(x.at); if (it.inner) it.inner = it.inner.map((seg) => seg.map(mv)); };
-    const inlineOf = (p, b, layer, sc, faced, flip) => {
+    /** (beta 7.76, the owner's photo 1: "the LCP and NAP blocks must be in parallel with the road it is passing thru") an ODN box's way: its street's at its pole, its input side toward the homing;
+        no street there: as its cable runs */
+    const odnAx = (p) => { const t = downAt(p); if (!p.near || !p.near.dir || !(p.near.r && p.near.r.w > 0) || p.near.edge > 8) return t; const d = p.near.dir, Q = nb.get(p) || [], up = Q.slice().sort((a, b) => hd(a) - hd(b))[0], c = t[0] * d[0] + t[1] * d[1], v = up && hd(up) <= hd(p) ? unit(up.A, p.A) : t, c2 = Math.abs(c) > 0.3 ? c : v[0] * d[0] + v[1] * d[1]; return c2 < 0 ? [-d[0], -d[1]] : [d[0], d[1]]; };
+    const inlineOf = (p, b, layer, sc, faced, flip, way) => {
       const bb = blockBox(S, b, 0), bt = blockBoxT(S, b); if (!bb || !bt) return null;
       const w = bb[2] - bb[0], h = bb[3] - bb[1]; if (!sc) sc = NAP_W / ((bt[2] - bt[0]) || w || 1); // as wide as the NAP, its texts included
       if (TIDY) { const bA = blockBoxA(S, b, 0) || bb; sc *= fitW(acrossSt(Math.max(w, bt[2] - bt[0], bA[2] - bA[0]) * sc, Math.max(h, bt[3] - bt[1], bA[3] - bA[1]) * sc, deg(downAt(p)), p.A), p.A) / kAt(p.A[0], p.A[1]); } // beta 4.8: Tidy: at most 0.7 W across its street (its arcs too; turned as the cable runs there)
       const cx = ((bb[0] + bb[2]) / 2) * sc; // the block is drawn centred on its lines; its texts may reach further on one side
-      const t = downAt(p), rot = faced ? deg(t) + (flip ? 180 : 0) : readable(deg(t)), ax = rotv([1, 0], faced ? deg(t) : rot);
+      const t = way || downAt(p), rot = faced ? deg(t) + (flip ? 180 : 0) : readable(deg(t)), ax = rotv([1, 0], faced ? deg(t) : rot);
       const lo = bt[0] * sc - cx, hi = bt[2] * sc - cx, hlo = Math.max(-lo, (w * sc) / 2), hhi = Math.max(hi, (w * sc) / 2), mir = faced && flip; // its two sides along the cable
       return { p, at: p.A, b, layer: lay(layer, 'MISC'), sc, rot, ax, hl: Math.max(hlo, hhi), hlo: mir ? hhi : hlo, hhi: mir ? hlo : hhi, hh: Math.max((h * sc) / 2, ((bt[3] - bt[1]) * sc) / 2) };
     };
@@ -3485,9 +3658,9 @@
     const napLwOf = (pid) => { const f = (o2) => (o2 && typeof o2 === 'object' && o2.lw != null && o2.lw !== '' && Number.isFinite(+o2.lw) && +o2.lw > 0 ? lwNear(Math.min(211, +o2.lw)) : null); const a = f(job.style && job.style[`nap:${pid}`]); if (a != null) return a; const b2 = f(job.styleKind && job.styleKind.nap); return b2 != null ? b2 : NAPB_LW; };
     // (job.napBox.lw 'block': the template's block itself, its texts in it, as the plan drew every NAP box before stage 40; the app never sends it: the checks
     // that a plan is byte for byte an older version's, but for its NAP boxes, use it)
-    const napOn = (x, b, p) => { if (NAPB.lw === 'block') return; const w = napLwOf(p.id), nb = napBox(d, S, b, w === 'thin'); if (!nb) return; x.nb = nb; x.c0 = blockCenter(S, b); x.b = nb.b; x.lw = w === 'thin' ? null : w; };
+    const napOn = (x, b, p) => { if (NAPB.lw === 'block') return; const w0 = napLwOf(p.id), w = ODN_BOX[b] && w0 === NAP_LW && !(NAPB.lw != null) ? ODN_LW : w0, nb = napBox(d, S, b, w === 'thin'); if (!nb) return; x.nb = nb; x.c0 = blockCenter(S, b); x.b = nb.b; x.lw = w === 'thin' ? null : w; };
     /** (stage 40, item 157) a box's INSERT: from its block's copy (napOn), where its block's middle would be, its lines' weight */
-    const napIns = (x) => ({ scale: x.sc, rot: x.rot, center: x.c0 || true, ...(x.lw != null ? { lwt: x.lw } : {}) });
+    const napIns = (x) => ({ scale: x.sc, rot: x.rot, center: x.c0 || true, ...(x.lw != null ? { lwt: x.lw } : {}), ...(x.tcol ? { color: x.tcol } : {}) });
     const napAng = (r) => (typ(r) === 'MTEXT' ? (r.some((q, i) => i > 0 && q[0] === 11) ? deg([num(r, 11, 1), num(r, 21, 0)]) : num(r, 50, 0)) : num(r, 50, 0));
     const NAPT_SKIP = new Set([0, 5, 330, 8, 62, 420, 6, 370, 48, 60, 67, 410, 347, 390, 284, 440]);
     /** (stage 40, item 157) a NAP box's texts (its block's: L4, NAP, DN…) written where the block has them (ins: its INSERT), each turned about its middle
@@ -3498,7 +3671,7 @@
       const ix = num(ins, 10, 0), iy = num(ins, 20, 0), sc = num(ins, 41, 1), rot = num(ins, 50, 0), B = x.nb.base, along = readable(rot + x.nb.longA);
       owning(...partOwn(`napt:${x.p.id}${n > 1 ? `:${n}` : ''}`, 'naptext', x.p, `nap:${x.p.id}`, null), () => { for (const t0 of x.nb.texts) {
         const ly = String(get(t0, 8, '0')), col = parseInt(get(t0, 62, '256'), 10), tc = get(t0, 420), r = o.base(typ(t0), ly === '0' || !S.layers.has(ly) ? x.layer : ly, {}); // (on layer 0 or BYBLOCK: as its box)
-        if (col > 0 && col < 256) r.push([62, I(col)]); if (tc != null && col !== 0) r.push([420, tc]);
+        if (x.tcol && !x.town) r.push([62, I(x.tcol)]); else if (col > 0 && col < 256) r.push([62, I(col)]); if (tc != null && col !== 0) r.push([420, tc]);
         const lk = !!(d.look && d.look.style); // ((beta 7.15, Template look) as every text the plan writes: in the look's style, an MTEXT's font codes the look's)
         for (const [c, v] of stripGroups(t0).slice(1)) { if (NAPT_SKIP.has(c) || c >= 1000 || (c === 100 && v === 'AcDbEntity')) continue; r.push([c, lk && c === 7 ? o.style(v) : lk && (c === 1 || c === 3) && typ(t0) === 'MTEXT' ? lookCodes(d, v) : v]); }
         if (lk && !r.some((q, i) => i > 0 && q[0] === 7)) { const k1 = r.findIndex((q, i) => i > 0 && q[0] === 1); r.splice(k1 > 0 ? k1 + 1 : r.length, 0, [7, o.style('Standard')]); } // (none: Standard's, the look's)
@@ -3507,20 +3680,42 @@
         o.add(r);
       } });
     };
+    /* (beta 7.72, ODN) the boxes of an ODN plan, new and existing in their own colours whatever the template's layers are coloured */
+    const odnV = job.odn && (+job.odn.ver === 2 || +job.odn.ver === 1) ? job.odn : null, odnV2 = odnV && +odnV.ver === 2 ? odnV : null;
+    const textBox = odnV ? textBoxA : textBoxN; // ((beta 7.73, ODN) every text of an ODN plan as wide as it is drawn: a NAP's ID and a span's length or a cable's name no longer touch. CORE and ACCESS: as before)
+    /** (beta 7.73) an ODN box's scale at q, so that across the cable it takes at most 0.6 of its road, and stays inside its edge where the cable leaves room for it
+        (never under 2.8 m, or the road itself): ac, how far across the block is; sc, its size where the road is wide enough */
+    const odnFit = (q, ac, sc) => { let W = 0, room = null; for (const sg of R.idx.at(q)) { const dx = sg.b[0] - sg.a[0], dy = sg.b[1] - sg.a[1], L2 = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, ((q[0] - sg.a[0]) * dx + (q[1] - sg.a[1]) * dy) / L2)), e = Math.hypot(q[0] - sg.a[0] - t * dx, q[1] - sg.a[1] - t * dy); if (e <= sg.hw + 0.3 && (!W || 2 * sg.hw < W)) { W = 2 * sg.hw; room = Math.max(0, sg.hw - e); } }
+      if (!W) { const nr = nearestRoad(R.roads, q, 25); W = nr && nr.r.w > 0 ? nr.r.w : wMed; } if (!(W > 0) || !(ac > 0)) return sc; return Math.min(sc, Math.min(0.95 * W, Math.max(2.8, Math.min(0.6 * W, room != null ? 2 * room + 0.8 : Infinity))) / ac); };
+    /** An ODN box's block, its size there and its two names: { b, sc, set(x): the box as drawn } */
+    /** (beta 7.76, the owner: "similar elements or text labels must have a similar size on first creation of drawing") every LCP and NAP of the plan in one size: the size that fits the narrowest of
+        their streets (one under 2.5 m wide: only its own smaller) */
+    const odnUni = odnV ? (() => { const L = []; for (const p of pts) { if (p.onPole || !p.A) continue; const t = p.el === 'Pole' ? [(p.nap || p.napId) && p.napType, (p.nap2 || p.nap2Id) && p.nap2Type] : []; if (p.el === 'Pole' ? !(p.nap || p.napId || p.nap2 || p.nap2Id) : p.el !== 'NAP') continue; const b = odnNapBlock(d, S, odnV, t.find(Boolean) || p.napType || ''), own = b && ODN_BOX[b], bb = !b || own ? null : blockBox(S, b, 0), ac = own ? own.h : bb ? bb[3] - bb[1] : 0; if (ac > 0) L.push(odnFit(p.A, ac, own ? 1 : 4.2 / ac) * ac); } const W = L.filter((x) => x >= 2.4); return W.length ? Math.min(...W) : 0; })() : 0;
+    const odnOf = (q, type, isOld, id, lcp) => { const b = odnNapBlock(d, S, odnV, type); if (!b) return null; const own = ODN_BOX[b], bb = own ? null : blockBox(S, b, 0), ac = own ? own.h : bb ? bb[3] - bb[1] : 0, sc0 = odnFit(q, ac, own ? 1 : ac > 0 ? 4.2 / ac : 1), sc = odnUni && ac > 0 && sc0 * ac > odnUni ? odnUni / ac : sc0, v1 = !odnV2, l = odnIsLcp(type);
+      return { b, sc, set: (x) => { x.label = id || ''; x.odn = v1 ? { lcp: l } : { v2: true, over: lcp || '' }; x.tcol = isOld ? 5 : v1 ? 3 : 1; x.town = v1 && !isOld; napOn(x, b, x.p); if (x.nb) x.nb = { ...x.nb, texts: odnNapRecs(S, b, [lcp || '', id || ''].filter(Boolean), odnNapSize(type, odnV)) }; return x; } }; };
+    /** (beta 7.73) an ODN box's names, beside it and along it, one under the other: Version 2, the ID of the LCP in it (N01's) over its own, in its own colour; Version 1, the NAP's ID, then
+        its LCP's in red where the two share a pole (written once, with the first of them). [{ s, k (its height, of the IDs'), col, n (its box on the pole, from 1) }], or null (not an ODN box) */
+    const OL_LS = 1.5, odnLines = (it) => { if (!it.odn) return null; const P2 = it.all ? it.all.parts : [it]; if (it.nth) return []; const L = P2.map((x, i) => ({ x, n: i + 1 })), out = [];
+      if (it.odn.v2) L.forEach(({ x, n }) => { for (const s of [x.odn && x.odn.over, x.label]) if (s) out.push({ s, k: 1, col: x.tcol, n }); });
+      else L.sort((a, b) => !!(a.x.odn && a.x.odn.lcp) - !!(b.x.odn && b.x.odn.lcp)).forEach(({ x, n }) => { if (x.label) out.push({ s: x.label, k: 1, col: x.tcol === 5 ? 5 : x.odn && x.odn.lcp ? 1 : IDS.color || null, n }); });
+      return out; };
+    const odnBox = (p, type, isOld, id, lcp) => { const O = odnOf(p.A, type, isOld, id, lcp); if (!O) return null; const x = inlineOf(p, O.b, isOld ? 'EXISTING NAP' : 'PROPOSED NAP', O.sc, true, false, odnAx(p)); return x ? O.set(x) : null; };
     for (const p of pts) {
       if (p.onPole) continue;
       const isNew = p.status === 'Proposed' || p.status === 'New';
       if (p.el === 'Pole' && (p.nap || p.napId || p.nap2 || p.nap2Id)) {
         // v2.42: a pole may carry two boxes (e.g. an LCP 1:4 and a NAP 1:16): side by side on the cable, the first toward the homing
-        const boxOf = (type, isOld, id) => { const k = NAPK[type || ''] || NAPK[''], old = isOld && k[2] && S.blocks.has(k[2]); let b = old ? k[2] : k[0]; if (!S.blocks.has(b)) return null;
+        const V2 = odnV2, box2 = V2 && (p.nap2 || p.nap2Id) && (p.nap || p.napId), lcpIn = box2 && odnIsLcp(p.napType) !== odnIsLcp(p.nap2Type) && odnIsNap(odnIsLcp(p.napType) ? p.nap2Type : p.napType), lcp1 = odnIsLcp(p.napType); // ((beta 7.72, ODN) an LCP in its N01: one box, the NAP's)
+        const boxOf = (type, isOld, id) => { if (odnV && (odnIsNap(type) || odnIsLcp(type))) return odnBox(p, type, isOld, id, lcpIn ? (lcp1 ? p.napId : p.nap2Id) || '' : ''); const k = NAPK[type || ''] || NAPK[''], old = isOld && k[2] && S.blocks.has(k[2]); let b = old ? k[2] : k[0]; if (!S.blocks.has(b)) return null;
           if (k[5]) b = relabelBlock(d, S, b, `${b} ${type.replace(/^LCP /, '')}`, k[5]) || b; // ((stage 39, item 148) an LCP 1:8 or 1:16: L8 or L16 written in it)
-          const x = inlineOf(p, b, old ? k[3] : k[1], 0, true, !!k[4]); if (x) { x.label = id || ''; napOn(x, b, p); } return x; };
-        const one = p.nap || p.napId ? boxOf(p.napType, p.napOld, p.napId) : null, two = p.nap2 || p.nap2Id ? boxOf(p.nap2Type, p.nap2Old, p.nap2Id) : null;
+          const bb0 = odnV ? blockBox(S, b, 0) : null, x = inlineOf(p, b, old ? k[3] : k[1], bb0 && bb0[3] > bb0[1] ? odnFit(p.A, bb0[3] - bb0[1], 4.2 / (bb0[3] - bb0[1])) : 0, true, !!k[4]); if (x) { x.label = id || ''; napOn(x, b, p); } return x; }; // ((beta 7.73) on an ODN plan any other box, a dummy NAP, within its road too)
+        const one = (p.nap || p.napId) && !(lcpIn && lcp1) ? boxOf(p.napType, p.napOld, p.napId) : null, two = (p.nap2 || p.nap2Id) && !(lcpIn && !lcp1) ? boxOf(p.nap2Type, p.nap2Old, p.nap2Id) : null;
         let it = one || two; if (!it) continue;
         if (one && two) {
-          const G = 1.2, c1 = add2(p.A, one.ax, -(one.hhi + G / 2)), c2 = add2(p.A, two.ax, two.hlo + G / 2);
-          one.at = c1; two.at = c2;
-          it = { ...one, at: p.A, parts: [one, two], inner: [[add2(c1, one.ax, one.hhi), add2(c2, two.ax, -two.hlo)]], hlo: one.hlo + one.hhi + G / 2, hhi: two.hlo + two.hhi + G / 2, hh: Math.max(one.hh, two.hh) };
+          const L1 = !!(two.odn && two.odn.lcp && !(one.odn && one.odn.lcp)), [fa, fb] = L1 ? [two, one] : [one, two]; // ((beta 7.73) Version 1: the LCP first, the side it is fed from, whichever of the pole's two boxes it is)
+          const G = one.odn ? 0.4 : 1.2, c1 = add2(p.A, fa.ax, -(fa.hhi + G / 2)), c2 = add2(p.A, fb.ax, fb.hlo + G / 2);
+          fa.at = c1; fb.at = c2;
+          it = { ...one, at: p.A, parts: [one, two], inner: [[add2(c1, fa.ax, fa.hhi), add2(c2, fb.ax, -fb.hlo)]], hlo: fa.hlo + fa.hhi + G / 2, hhi: fb.hlo + fb.hhi + G / 2, hh: Math.max(one.hh, two.hh) };
           it.hl = Math.max(it.hlo, it.hhi);
         }
         it.kind = 'nap'; if (HIDE0.has(`nap:${p.id}`)) { napOff.push(it); continue; } inl.set(p, it); // ((stage 39, item 150) its boxes left off the plan (job.hide): not on the cable (the cable whole there, its loop and pole as before the box was added), no IDs; drawn below only for the item's place (hideKeep)
@@ -3557,11 +3752,11 @@
        road's centre line between their projections, at the cable's own offset from it (drawn in from one end's offset to the other's);
        a span across a road, round a corner onto another road, far from a road or along a straight road stays straight. The written
        lengths stay the measured ones. 'straight' (or none given): straight from point to point, as before. */
-    const WANT_RD = job.cableRoute === 'road', FOLLOW = WANT_RD && R.roads.some((r) => r.hw > 0 && r.pts.length > 2), rpCache = new Map();
+    const WANT_RD = job.cableRoute === 'road', FOLLOW = WANT_RD && R.roads.some((r) => r.hw > 0 && (odnV || r.pts.length > 2)), rpCache = new Map(), odnWay = odnV && FOLLOW ? odnWays(R.roads, (q) => R.idx.inside(q, -1, 0.1)) : null; // ((beta 7.76) an ODN plan's cables round the corners of its streets too)
     const projR = (r, p) => { let best = null, s0 = 0; for (let k = 1; k < r.pts.length; k++) { const a = r.pts[k - 1], b = r.pts[k], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1e-9, t0 = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (L * L), t = Math.max(0, Math.min(1, t0)), c = [a[0] + t * dx, a[1] + t * dy], d = dist2(p, c);
       if (!best || d < best.d) best = { s: s0 + t * L, d, side: (dx * (p[1] - a[1]) - dy * (p[0] - a[0])) >= 0 ? 1 : -1, past: (k === 1 && t0 < -1e-6) || (k === r.pts.length - 1 && t0 > 1 + 1e-6) }; s0 += L; } return best; }; // (past: beyond the road's end)
     const roadPath = (a, b) => { // the road-following line from a to b, or null (straight)
-      if (!FOLLOW) return null; const L0 = dist2(a, b); if (L0 < 8) return null;
+      if (odnWay) return odnWay(a, b); if (!FOLLOW) return null; const L0 = dist2(a, b); if (L0 < 8) return null;
       const ck = `${a[0].toFixed(2)},${a[1].toFixed(2)}>${b[0].toFixed(2)},${b[1].toFixed(2)}`; if (rpCache.has(ck)) return rpCache.get(ck);
       let best = null;
       for (const r of R.roads) { if (!(r.hw > 0) || r.pts.length < 3) continue;
@@ -3590,9 +3785,11 @@
     // v2.42.23: with fibers, each fiber is drawn as one line in its lane (below); the runs on them are not drawn as runs, but their
     // chains still give the runs' labels, the underground (HDD) and the vicinity map
     const spanLblAt = new Map(); // beta 6.0: where each span's length is written (for the BOQ table of each GEO sheet)
-    const K2 = (a, b) => (String(a) < String(b) ? `${a}|${b}` : `${b}|${a}`), FIB = (job.fibs || []).filter((f) => f.path && f.path.length > 1 && f.steps && f.steps.length === f.path.length - 1);
+    const K2 = (a, b) => (String(a) < String(b) ? `${a}|${b}` : `${b}|${a}`), FIB = (job.fibs || []).filter((f) => f.path && f.path.length > 1 && f.steps && f.steps.length === f.path.length - 1).map((f) => (odnV ? { ...f, steps: f.steps.map((s) => ({ ...s })) } : f)); // (its own steps on an ODN plan: their lanes are set below, st.o)
     const nLane = new Map(), fibKeys = new Set(), laneStart = new Map(); // (the spans the new fibers draw; every fiber's spans; each new lane's start at a pole toward the next: the loops)
-    FIB.forEach((f) => f.steps.forEach((s) => { if (s.gap) return; fibKeys.add(K2(s.a, s.b)); if (!f.ex) nLane.set(K2(s.a, s.b), Math.max(nLane.get(K2(s.a, s.b)) || 1, s.n || 1)); })); // (a gap is not drawn; a span with only existing fibers keeps its own cable, drawn as before)
+    FIB.forEach((f) => f.steps.forEach((s) => { if (s.gap) return; fibKeys.add(K2(s.a, s.b)); if (!f.ex) nLane.set(K2(s.a, s.b), Math.max(nLane.get(K2(s.a, s.b)) || 1, s.n || 1)); }));
+    if (odnV) FIB.forEach((f) => { (f.pass || []).forEach(([a, b]) => { const k = K2(a, b); fibKeys.add(k); if (!f.ex && !nLane.has(k)) nLane.set(k, Math.max(1, ...f.steps.map((s) => s.n || 1))); }); // ((beta 7.74, ODN) a span whose cable is drawn past other cables' poles, beside them (the app's fibBeside): not drawn straight too)
+      if (FOLLOW) f.steps.forEach((s) => { const P = byId.get(String(s.a)), Q = byId.get(String(s.b)); if (s.gap || !P || !Q || !P.A || !Q.A || spanPath.has(`${s.a}|${s.b}`)) return; const pth = roadPath(P.A, Q.A); if (pth) { spanPath.set(`${s.a}|${s.b}`, pth); spanPath.set(`${s.b}|${s.a}`, pth.slice().reverse()); } }); }); // (a gap is not drawn; a span with only existing fibers keeps its own cable, drawn as before)
     /* (stage 37, item 143; the owner: "closure/dummy NAP should snap on the end connecting both ends of the 2 or more cables or end of cables + on the cable
        as well connecting by intersecting cable end to that cable") where the cables drawn meet at each point (report.junctions, for the Drawing's snap): each
        line drawn (a fiber in its lane, or a run of spans) that ends at a point, and each one that passes it (its lane's line there, mitred at a corner), as
@@ -3647,26 +3844,146 @@
        the order that keeps them from crossing (the app's lanes); at a corner the lanes meet (mitred); where a pole's two spans have
        other lanes the line moves over gently; a fiber starting or ending at a pole comes in to the cable there; at a closure, NAP or other
        block on the cable each lane meets the block's side, side by side within it. */
-    const LANE_G = Math.max(1.8, 2.6 * kG);
+    const LANE_G = odnV ? Math.max(0.7, ODN_GAP * Math.max(0.35, Math.min(3, +odnV.gap || 1)) * kG) : Math.max(1.8, 2.6 * kG); // ((beta 7.76.1, ODN; the owner: "not big but just wide enough to see the cables differently") one line's width between two lines; Plan style and a right-click make it more or less (job.odn.gap); a cable goes round the boxes it passes)
     if (FIB.length) {
       const G = LANE_G, cross = (u, v) => u[0] * v[1] - u[1] * v[0], dot = (u, v) => u[0] * v[0] + u[1] * v[1], sub = (u, v) => [u[0] - v[0], u[1] - v[1]];
       const roadSg = (P0, Q0, nl) => { const tw = [(P0.td ? P0.td[0] : 0) + (Q0.td ? Q0.td[0] : 0), (P0.td ? P0.td[1] : 0) + (Q0.td ? Q0.td[1] : 0)]; return dot(nl, tw) < -1e-6 ? -1 : 1; };
       const laneVec = (st) => { // the lane's offset on its span (from the cable's line)
         const P0 = byId.get(String(st.a)), Q0 = byId.get(String(st.b)); if (!P0 || !Q0 || !P0.A || !Q0.A) return [0, 0];
-        const t = unit(P0.A, Q0.A), nl = [-t[1], t[0]], n = Math.max(1, st.n || 1), sg = roadSg(P0, Q0, nl), off = st.z ? sg * (st.k || 0) * G : ((st.k || 0) - (n - 1) / 2) * G + sg * (n - 1) / 2 * G; // (beta 6.8: z, a span's own cable on lane 0 and only existing fibers: the lanes from its line toward the road; before, with the road on the right, the first existing one lay on the cable's own line)
+        const t = unit(P0.A, Q0.A), nl = [-t[1], t[0]], n = Math.max(1, st.n || 1), sg = roadSg(P0, Q0, nl), off = st.o != null ? st.o : st.z ? sg * (st.k || 0) * G : ((st.k || 0) - (n - 1) / 2) * G + sg * (n - 1) / 2 * G; // (beta 6.8: z, a span's own cable on lane 0 and only existing fibers: the lanes from its line toward the road; before, with the road on the right, the first existing one lay on the cable's own line)
         return [nl[0] * off, nl[1] * off];
       };
-      const laneOff = (st) => { const P0 = byId.get(String(st.a)), Q0 = byId.get(String(st.b)); if (!P0 || !Q0 || !P0.A || !Q0.A) return 0; const t = unit(P0.A, Q0.A), nl = [-t[1], t[0]], n = Math.max(1, st.n || 1); return st.z ? roadSg(P0, Q0, nl) * (st.k || 0) * G : ((st.k || 0) - (n - 1) / 2) * G + roadSg(P0, Q0, nl) * (n - 1) / 2 * G; };
+      const laneOff = (st) => { const P0 = byId.get(String(st.a)), Q0 = byId.get(String(st.b)); if (!P0 || !Q0 || !P0.A || !Q0.A) return 0; const t = unit(P0.A, Q0.A), nl = [-t[1], t[0]], n = Math.max(1, st.n || 1); if (st.o != null) return st.o; return st.z ? roadSg(P0, Q0, nl) * (st.k || 0) * G : ((st.k || 0) - (n - 1) / 2) * G + roadSg(P0, Q0, nl) * (n - 1) / 2 * G; };
       const sideOf = (it, e, st) => { // the lane's point on a block's side: as on its span (the first lane on the cable's line), drawn in to fit within the block
         const P0 = byId.get(String(st.a)), Q0 = byId.get(String(st.b)), n = Math.max(1, st.n || 1);
+        if ((it.home || st.o != null) && P0 && Q0) { const t = unit(P0.A, Q0.A), nl = [-t[1], t[0]], pr = it.radial ? nl : [-it.ax[1], it.ax[0]], lim = 0.8 * (it.hh || G), off = Math.max(-lim, Math.min(lim, laneOff(st) - (it.home ? dot(it.home, nl) : 0))) * (dot(pr, nl) < 0 ? -1 : 1), rr = it.old ? it.rin : it.hl; return it.radial ? add2(add2(it.at, unit(it.at, e), Math.sqrt(Math.max(0, rr * rr - off * off))), pr, off) : add2(e, pr, off); } // ((beta 7.74, ODN) a box on its own cable's lane)
         if (n < 2 || !P0 || !Q0) return e;
         const t = unit(P0.A, Q0.A), nl = [-t[1], t[0]], pr = it.radial ? nl : [-it.ax[1], it.ax[0]], sg = dot(pr, nl) < 0 ? -1 : 1, all = Array.from({ length: n }, (x, k) => laneOff({ ...st, k })), mx = Math.max(...all.map(Math.abs)), lim = 0.8 * (it.hh || G);
         const off = laneOff(st) * (mx > lim ? lim / mx : 1) * sg;
         if (it.radial) { const dr = unit(it.at, e), rr = it.old ? it.rin : it.hl; return add2(add2(it.at, dr, Math.sqrt(Math.max(0, rr * rr - off * off))), pr, off); } // (an outline: on its edge)
         return add2(e, pr, off);
       };
-      for (const f of FIB) {
-        const cs = cabStyle(f.cab, f.ex, f.cores);
+      /* (beta 7.74, ODN) the owner: cables on the same poles are seen as separate cables. Where a cable runs past a box it does not go into (f.by), the way it
+         shares with the others has one order from its start to its end, on the poles' own line where nothing is there; none runs through another's box. A box stands on its own cable's lane
+         (it.home). (beta 7.76.1) The lanes are close, and are worked out from the way each cable takes along the streets (odnLanes, above), not only from the poles two cables share; a cable goes
+         round the boxes it only passes. */
+      let odnDraw = null; // ((beta 7.76) odnDraw: an ODN plan's cables as drawn, below)
+      if (odnV) {
+        FIB.forEach((f) => { f.byS = new Set((f.by || []).map(String)); });
+        const nL = vl, un = vu, runC = new Map(), runsOf = (f) => { if (!runC.has(f)) runC.set(f, runsNow(f)); return runC.get(f); }, runsNow = (f) => { const out = []; let P = [], ST = []; f.path.forEach((id, i) => { const p = byId.get(String(id)); if (i > 0 && f.steps[i - 1].gap) { if (P.length > 1) out.push([P, ST]); P = []; ST = []; } if (p && p.A) { if (P.length) ST.push(f.steps[i - 1]); P.push(p); } else { if (P.length > 1) out.push([P, ST]); P = []; ST = []; } }); if (P.length > 1) out.push([P, ST]); return out; };
+        /* (beta 7.76.1) a cable that goes on at a corner without a box of its own there: past it, not a few metres to the pole's place and back along the same street */
+        const wayC = new Map(), owns = new Map(); FIB.forEach((f) => runsOf(f).forEach(([P]) => owns.set(P, f)));
+        const waysOf = (P) => { if (wayC.has(P)) return wayC.get(P); const f = owns.get(P), W = P.slice(1).map((q, j) => (spanPath.get(`${P[j].id}|${q.id}`) || [P[j].A, q.A]).slice()); wayC.set(P, W);
+          for (let j = 1; j < P.length - 1; j++) { const it = inl.get(P[j]); if (it && !(it.kind === 'nap' && f && f.byS.has(String(P[j].id)))) continue; const A = W[j - 1], B = W[j]; let left = 14;
+            while (left > 0.1) { const a = A[A.length - 2], c = A[A.length - 1], b = B[1], u = un(a, c), v = un(c, b), l1 = dist2(a, c), l2 = dist2(c, b), l = Math.min(l1, l2); if (dot(u, v) > -0.97) { if (dot(u, v) < -0.3 && l1 < 8 && A.length > 2) { left -= l1; A.pop(); B[0] = A[A.length - 1]; continue; } if (dot(u, v) < -0.3 && l2 < 8 && B.length > 2) { left -= l2; B.shift(); A[A.length - 1] = B[0]; continue; } break; } if (l > left) break; if ((l1 - l < 0.3 && A.length < 3) || (l2 - l < 0.3 && B.length < 3)) break;
+              left -= l; if (l1 - l < 0.3) A.pop(); else A[A.length - 1] = add2(c, u, -l); if (l2 - l < 0.3) B.shift(); if (l1 - l < 0.3) B[0] = A[A.length - 1]; else { if (l2 - l < 0.3) A[A.length - 1] = B[0]; else B[0] = A[A.length - 1]; } } }
+          return W; };
+        const wayOf = (P, j) => waysOf(P)[j];
+        /* (beta 7.76.1) each piece of each cable's way in its lane (odnLanes): a cable is cut where it turns back along a street it came by. st.os: how far left of its way each piece runs, from its first
+           pole to its next; st.o: the longest piece's, left of st.a -> st.b (the names beside it); st.ends, st.away: { pole: how far off the poles' line there, as a vector; which way it leaves the pole } */
+        if (FIB.length) { const CH = [], G4 = 0.8 * G, isBox = (id) => { const it = byId.get(id) && inl.get(byId.get(id)); return !!it && it.kind === 'nap'; };
+          const turnsBack = (L, a, b) => { const u = un(a, b), l = dist2(a, b); if (l < 3) return false; return L.some((q) => { const v = un(q.a, q.b); if (Math.abs(cross(u, v)) > 0.26) return false; const t0 = dot(sub(q.a, a), u), t1 = dot(sub(q.b, a), u), lo = Math.max(0, Math.min(t0, t1)), hi = Math.min(l, Math.max(t0, t1)); if (hi - lo < 3) return false; const h = (t) => { const w = Math.abs(t1 - t0) < 1e-6 ? 0 : (t - t0) / (t1 - t0); return cross(u, sub(add2(q.a, sub(q.b, q.a), w), a)); }; return Math.min(Math.abs(h(lo)), Math.abs(h(hi)), Math.abs(h((lo + hi) / 2))) < G4; }); };
+          FIB.forEach((f) => runsOf(f).forEach(([P, ST]) => { let c = { pcs: [] }; CH.push(c); ST.forEach((st, j) => { const L = wayOf(P, j), I = String(P[j].id), K = String(P[j + 1].id), pcs = []; for (let k = 1; k < L.length; k++) { const p = { a: L[k - 1], b: L[k], st, own: [], by: [] }; for (const [on, q] of [[k === 1, P[j]], [k === L.length - 1, P[j + 1]]]) { const id = String(q.id); if (on && isBox(id)) (f.byS.has(id) ? p.by : p.own).push([id, q.A, inl.get(q).hl + 0.8, inl.get(q).ax]); } pcs.push(p); }
+            if (c.pcs.length && pcs.some((p) => turnsBack(c.pcs, p.a, p.b))) { c = { pcs: [] }; CH.push(c); } c.pcs.push(...pcs); st.sg = String(st.a) === I ? 1 : -1; st.os = pcs.map(() => 0); st.at = [I, K]; }); }));
+          const bx = pts.filter((p) => p.A && isBox(String(p.id))); CH.forEach((c) => { const mine = new Set(c.pcs.flatMap((p) => p.own.map((o) => o[0]))); c.pcs.forEach((p) => { const u = un(p.a, p.b), l = dist2(p.a, p.b); for (const q of bx) { const id = String(q.id), w = sub(q.A, p.a), t = dot(w, u); if (t < 0 || t > l || Math.abs(cross(u, w)) > 5 * G || mine.has(id) || p.by.some((o) => o[0] === id)) continue; p.by.push([id, q.A, inl.get(q).hl + 0.8]); } }); }); // (a box it runs past, on none of its poles)
+          const K = CH.length > 1 ? odnLanes(CH, G, (q, m) => R.idx.inside(q, -1, m)) : CH.map((c) => c.pcs.map(() => 0)), seen = new Map();
+          CH.forEach((c, i) => c.pcs.forEach((p, j) => { const n = seen.get(p.st) || 0; seen.set(p.st, n + 1); p.st.os[n] = K[i][j] * G; const l = dist2(p.a, p.b); const u = un(p.a, p.b), v = add2([0, 0], nL(u), K[i][j] * G); if (!n) { p.st.ends = { [p.st.at[0]]: v }; p.st.away = { [p.st.at[0]]: u }; } p.st.ends[p.st.at[1]] = v; p.st.away[p.st.at[1]] = [-u[0], -u[1]]; if (!n || l > p.st.lo) { p.st.lo = l; p.st.o = p.st.sg * K[i][j] * G; } })); }
+        /** a box that stands on its own cable's lane, not on the poles' line: how far from it, or null */
+        const homeOf = (id) => { const p = byId.get(id), it = p && inl.get(p), seen = []; if (!it || p.el !== 'Pole') return null; // (every cable that goes into it on that side; one on the poles' own line: there)
+          for (const f of FIB) if (!f.byS.has(id)) f.path.forEach((q, i) => { if (String(q) === id) for (const st of [f.steps[i - 1], f.steps[i]]) if (st && !st.gap && st.ends && st.ends[id]) seen.push({ v: st.ends[id], d: st.away[id] }); });
+          return seen.length ? odnMid(seen, it.ax) : null; }; // (across the box: it stays in line with its street)
+        /** a block on a cable as it ends up on the plan: at (its middle), ax, h (half its length), hh, n (half across), in (the cable between two boxes); one turned or moved by hand (job.pins), or drawn
+            larger or smaller, too (the owner, photo 1: "Adjusting the nap or rotating it … should be followed by the cable"); r: round (a closure) */
+        const scOfNap = (id) => { const v = (((job.style || {})[id] || {}).scale) || (((job.styleKind || {}).nap || {}).scale), n = +v; return n > 0 ? Math.max(0.2, Math.min(5, n)) : 1; };
+        const frame = (p) => { const it = inl.get(p); if (!it) return null; if (it.radial) return { at: it.at, r: it.old ? it.rin : it.hl };
+          const h0 = it.hlo || it.hl, h1 = it.hhi || it.hl, hv = it.hand ? null : it.home || homeOf(String(p.id)), sh = it.home || !hv ? [0, 0] : hv, c0 = add2(add2(it.at, it.ax, (h1 - h0) / 2), sh, 1), B = { at: c0, ax: it.ax, h: (h0 + h1) / 2, hh: it.hh, home: hv, hand: !!it.hand, in: (it.inner || []).map((sg) => sg.map((q) => add2(q, sh, 1))), flat: (it.parts || [it]).map((x) => { const m = dot(sub(add2(x.at, sh, 1), c0), it.ax), l = it.odn && it.odn.v2 ? [-0.85 * x.hl, 0.1 * x.hl] : [-(x.hl - x.hh), x.hl - x.hh]; return [m + Math.min(l[0], 0), m + Math.max(l[1], 0)]; }), rnd: it.odn && it.odn.v2 ? [0, 1] : [1, 1] };
+          if (it.kind !== 'nap') return B; const id = `nap:${p.id}`, pn = it.hand ? null : PINS.get(id), k = scOfNap(id), a0 = (it.parts || [it])[0].rot, da = pn && pn.rot != null ? pn.rot - a0 : 0; if (!da && k === 1 && !(pn && pn.at)) return B;
+          const c1 = pn && pn.at ? add2(p.dp, pn.at, 1) : c0, T = (q) => { const v = rotv([q[0] - c0[0], q[1] - c0[1]], da); return add2(c1, v, k); }; return { ...B, at: c1, ax: rotv(it.ax, da), h: B.h * k, hh: B.hh * k, home: null, hand: true, in: B.in.map((sg) => sg.map(T)), flat: B.flat.map((x) => x.map((v) => v * k)) }; };
+        /** one cable's line in its lane, along its streets, broken at its own boxes: { pieces, ends: { i: [the first point after pole i, the next] }, inn: { i: the last before it } } */
+        const rawLine = (P, ST) => {
+          const m = P.length - 1, B = ST.map((st, j) => wayOf(P, j)), O = ST.map((st, j) => (st.os && st.os.length === B[j].length - 1 ? st.os : B[j].slice(1).map(() => (String(st.a) === String(P[j].id) ? 1 : -1) * laneOff(st)))), V = [], at = [];
+          const put = (q, i) => { if (V.length && i == null && dist2(V[V.length - 1], q) < 0.05) return; V.push(q); if (i != null) at[i] = V.length - 1; };
+          /** at b, on from one piece to the next (i: the pole there): straight on in another lane it moves over gently */
+          const go = (a, b, c, o, o2, i) => { const d1 = un(a, b), d2 = un(b, c); if (Math.abs(o - o2) > 0.05 && cross(d1, d2) ** 2 < 0.12 && dot(d1, d2) > 0) { const l = Math.max(3.2 * G, 1.6 * Math.abs(o - o2) + 2), l1 = Math.min(l, dist2(a, b) / 3), l2 = Math.min(l, dist2(b, c) / 3); put(add2(add2(b, d1, -l1), nL(d1), o)); put(add2(b, nL(d1), (o + o2) / 2), i); put(add2(add2(b, d2, l2), nL(d2), o2)); return; }
+            odnTurn(a, b, c, o, o2).forEach((q, k) => put(q, k === 0 ? i : null)); };
+          B.forEach((L, j) => { const n = L.length - 1, o = O[j]; if (!j) put(add2(L[0], nL(un(L[0], L[1])), o[0]), 0); for (let k = 1; k < n; k++) go(L[k - 1], L[k], L[k + 1], o[k - 1], o[k], null);
+            if (j === m - 1) put(add2(L[n], nL(un(L[n - 1], L[n])), o[n - 1]), m); else go(L[n - 1], L[n], B[j + 1][1], o[n - 1], O[j + 1][0], j + 1); });
+          return { V, at }; };
+        /** (beta 7.76.1) the cables' places on the two ends of a box, in the order of their lanes: { 'cable|step|pole': how far off its middle } */
+        const slots = new Map(), slotOf = (p, F, st) => { const id = String(p.id); if (!slots.has(id)) { const n = nL(F.ax), E = { 1: [], '-1': [] }, out = new Map(), hm = F.home || [0, 0]; slots.set(id, out);
+            for (const g of FIB) if (!g.byS.has(id)) g.path.forEach((q, i) => { if (String(q) !== id) return; for (const s2 of [g.steps[i - 1], g.steps[i]]) if (s2 && !s2.gap && s2.away && s2.away[id]) { const a = dot(s2.away[id], F.ax); if (Math.abs(a) > 0.85) E[a < 0 ? -1 : 1].push({ s2, y: dot(sub(s2.ends[id], hm), n) }); } });
+            for (const [sd, L] of Object.entries(E)) { const m = L.length; if (!m) continue; L.sort((a, b) => a.y - b.y); const l = (F.rnd && !F.rnd[+sd > 0 ? 1 : 0] ? 0.8 : 0.66) * F.hh, sp = m > 1 ? Math.min(G, 2 * l / (m - 1)) : 0, w = (m - 1) * sp / 2, c = L.reduce((t, x) => t + x.y, 0) / m, c2 = Math.max(-(l - w), Math.min(l - w, c)); L.forEach((x, k) => out.set(x.s2, m === 1 && Math.abs(x.y) < 0.3 * G ? 0 : c2 - w + k * sp)); } }
+          return slots.get(id).has(st) ? slots.get(id).get(st) : null; };
+        /** (beta 7.76.1) how each cable goes round the boxes it only passes: by box, the lines past it on each side, the nearest just clear of it, the next a lane further. { f, run: [{ F, y (how far off the
+            box's middle it passes, its side by its sign) }] } */
+        let asides = null; const asideOf = (f, r) => { if (!asides) { asides = new Map(); const raw = FIB.flatMap((g) => runsOf(g).map(([P, ST], n) => ({ g, n, on: new Set(P.map((p) => String(p.id)).filter((id) => !g.byS.has(id))), V: rawLine(P, ST).V })));
+          for (const p of pts) { const it = inl.get(p), F = it && it.kind === 'nap' ? frame(p) : null; if (!F || F.r != null) continue; const id = String(p.id), n = nL(F.ax), Y = F.hh + 0.75 * Math.max(0.8, kG), S2 = { 1: [], '-1': [] };
+            for (const w of raw) { if (w.on.has(id)) continue; let y = null; for (let k = 1; k < w.V.length; k++) { const a = [dot(sub(w.V[k - 1], F.at), F.ax), dot(sub(w.V[k - 1], F.at), n)], b = [dot(sub(w.V[k], F.at), F.ax), dot(sub(w.V[k], F.at), n)], dx = b[0] - a[0]; let t0 = 0, t1 = 1; if (Math.abs(dx) < 1e-9) { if (Math.abs(a[0]) > F.h) continue; } else { const u = (-F.h - a[0]) / dx, v = (F.h - a[0]) / dx; t0 = Math.max(0, Math.min(u, v)); t1 = Math.min(1, Math.max(u, v)); if (t0 >= t1) continue; }
+                for (const t of [t0, (t0 + t1) / 2, t1]) { const q = a[1] + (b[1] - a[1]) * t; if (y == null || Math.abs(q) < Math.abs(y)) y = q; } } if (y != null && Math.abs(y) < Y + 4 * G) S2[y < 0 ? -1 : 1].push({ w, y: Math.abs(y) }); }
+            for (const sd of [1, -1]) { let last = Y - G; S2[sd].sort((a, b) => a.y - b.y).forEach((x) => { last = Math.max(x.y, last + G); if (last > x.y + 0.05) { const k = `${x.w.g.n}|${x.w.n}`; (asides.get(k) || asides.set(k, []).get(k)).push({ F, y: sd * last, id }); } }); } } }
+          return asides.get(`${f.n}|${r}`) || []; };
+        /** (beta 7.76.1) a box beside cables that only pass it stands far enough from its street's edge for them to go by in the street: how far it moves over, as a vector; or null. n1, n2: how many pass on
+            each side */
+        const roomFor = (p) => { const it = inl.get(p); if (!it || it.hand || it.kind !== 'nap' || p.el !== 'Pole') return null; const F = frame(p), n = nL(F.ax); if (!R.idx.inside(F.at, -1, 0.02)) return null; let v = null;
+          const Y = F.hh + 0.75 * Math.max(0.8, kG), cnt = { 1: 0, '-1': 0 }; for (const L of asides ? asides.values() : []) L.forEach((x) => { if (x.id === String(p.id)) cnt[Math.sign(x.y)]++; }); if (!cnt[1] && !cnt[-1]) return null;
+          const far = (sd) => { let t = 0; while (t < 14 && R.idx.inside(add2(F.at, n, sd * (t + 0.2)), -1, 0.02)) t += 0.2; return t; }, room = { 1: far(1), '-1': far(-1) }, need = (sd) => (cnt[sd] ? Y + (cnt[sd] - 1) * G + 0.5 : F.hh + 0.1), d1 = need(1) - room[1], d2 = need(-1) - room[-1];
+          v = d1 > 0 && d2 > 0 ? (cnt[1] && cnt[-1] ? (d2 - d1) / 2 : cnt[1] ? -Math.min(d1, room[-1] - 0.75 * F.hh) : Math.min(d2, room[1] - 0.75 * F.hh)) : d1 > 0 && cnt[1] ? -Math.min(d1, Math.max(0, -d2)) : d2 > 0 && cnt[-1] ? Math.min(d2, Math.max(0, -d1)) : 0; return Math.abs(v) < 0.1 ? null : [n[0] * v, n[1] * v]; };
+        /** a line taken round a box: along the box, y off its middle, and back; at: its poles' places in it, kept */
+        const round = (V, at, { F, y, id }, P) => { const n = nL(F.ax), sd = Math.sign(y), Y = Math.abs(y) - 0.02, X = F.h + 0.6, lc = (q) => [dot(sub(q, F.at), F.ax), dot(sub(q, F.at), n)], wc = ([a, b]) => add2(add2(F.at, F.ax, a), n, b), L = V.map(lc), into = (q) => Math.abs(q[0]) < X && Math.abs(q[1]) < Y;
+          const hit = (a, b) => { let lo = 0, hi = 1, any = false; for (const [v0, v1, m] of [[a[0], b[0], X], [a[1], b[1], Y]]) { const d = v1 - v0; if (Math.abs(d) < 1e-9) { if (Math.abs(v0) >= m) return null; continue; } const u = (-m - v0) / d, w = (m - v0) / d; lo = Math.max(lo, Math.min(u, w)); hi = Math.min(hi, Math.max(u, w)); any = true; } return any && lo < hi - 1e-9 ? [lo, hi] : null; }, on = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+          let i0 = -1, i1 = -1, e0 = null, e1 = null; for (let k = 1; k < L.length; k++) { const h = hit(L[k - 1], L[k]); if (!h) { if (i0 >= 0) break; continue; } if (i0 < 0) { i0 = k; e0 = on(L[k - 1], L[k], h[0]); } i1 = k; e1 = on(L[k - 1], L[k], h[1]); if (h[1] < 1 - 1e-9) break; }
+          if (i0 < 0 || into(L[0]) || into(L[L.length - 1])) return { V, at }; const Q = [[-X, -Y], [X, -Y], [X, Y], [-X, Y]], edge = (q) => (Math.abs(q[1] + Y) < 1e-6 ? (q[0] + X) / (2 * X) : Math.abs(q[0] - X) < 1e-6 ? 1 + (q[1] + Y) / (2 * Y) : Math.abs(q[1] - Y) < 1e-6 ? 2 + (X - q[0]) / (2 * X) : 3 + (Y - q[1]) / (2 * Y)), s0 = edge(e0), s1 = edge(e1);
+          const walk = (dir) => { const out = [e0]; let k = dir > 0 ? Math.floor(s0) + 1 : Math.ceil(s0) - 1, left = dir > 0 ? (s1 - s0 + 4) % 4 : (s0 - s1 + 4) % 4, used = dir > 0 ? k - s0 : s0 - k; while (used < left - 1e-9) { out.push(Q[((k % 4) + 4) % 4]); k += dir; used += 1; } out.push(e1); return out; }, long = (W) => W.reduce((t, q, k) => (k ? t + dist2(W[k - 1], q) : 0), 0);
+          const A = walk(1), B = walk(-1), ends = Math.floor(s0) % 2 === 1 && Math.floor(s1) % 2 === 1 && Math.floor(s0) !== Math.floor(s1); let W = ends ? (A.some((q) => q[1] * sd > Y - 1e-6) ? A : B) : long(A) <= long(B) ? A : B; W = W.slice();
+          /* in from its lane and back to it, slantwise */
+          const back = (q, c, k, s) => { const w = 3 * dist2(q, c) + 1; let a = q, left = w; for (; k >= 0 && k < L.length; k += s) { const d = dist2(a, L[k]); if (d >= left) return { q: on(a, L[k], left / d), k: k + (s < 0 ? 1 : -1) }; left -= d; a = L[k]; if ([0, L.length - 1].includes(k) || (L[k - 1] && L[k + 1] && Math.abs(cross(un(L[k - 1], L[k]), un(L[k], L[k + 1]))) > 0.3)) return { q: a, k: k + (s < 0 ? 1 : -1) }; } return { q: a, k: Math.max(0, Math.min(L.length - 1, k)) }; };
+          let k0 = i0, k1 = i1 - 1; if (W.length > 2 && Math.abs(e0[0]) > X - 1e-6) { const b = back(e0, W[1], i0 - 1, -1); W[0] = b.q; k0 = b.k; } if (W.length > 2 && Math.abs(e1[0]) > X - 1e-6) { const b = back(e1, W[W.length - 2], i1, 1); W[W.length - 1] = b.q; k1 = b.k; }
+          const head = L.slice(0, k0), tail = L.slice(k1 + 1), N = [...head, ...W, ...tail], at2 = []; at.forEach((v, i) => { if (v < head.length && v < k0) at2[i] = v; else if (v > k1) at2[i] = head.length + W.length + (v - k1 - 1); else at2[i] = null; });
+          at.forEach((v, i) => { if (at2[i] != null) return; let b = null; for (let k = Math.max(1, head.length); k < Math.min(N.length, head.length + W.length + 1); k++) { const u = sub(N[k], N[k - 1]), l2 = dot(u, u) || 1e-9, t = Math.max(0, Math.min(1, dot(sub(L[v], N[k - 1]), u) / l2)), q = add2(N[k - 1], u, t), d = dist2(q, L[v]); if (!b || d < b.d) b = { d, q, k, t }; } if (!b) { at2[i] = Math.max(0, Math.min(N.length - 1, head.length)); return; } if (b.t < 1e-3) { at2[i] = b.k - 1; return; } if (b.t > 1 - 1e-3) { at2[i] = b.k; return; } N.splice(b.k, 0, b.q); at2.forEach((x, y) => { if (y !== i && x != null && x >= b.k) at2[y] = x + 1; }); at2[i] = b.k; });
+          return { V: N.map(wc), at: at2 }; };
+        const lineOf = (f, P, ST, fr, r) => {
+          const m = P.length - 1; let { V, at } = rawLine(P, ST); for (const x of asideOf(f, r)) ({ V, at } = round(V, at, x, P));
+          /* cut at its boxes: from where the line comes within reach of one, to the box's nearest end */
+          const pieces = [], ends = {}, inn = {}; let cur = [], k0 = 0;
+          const cut = (from, to, c, r) => { const s = from <= to ? 1 : -1; let q = V[from]; for (let k = from; k !== to; k += s) { const a = V[k], b = V[k + s]; if (dist2(b, c) < r) { q = b; continue; } let lo = 0, hi = 1; if (dist2(a, c) >= r && k !== from) return { k, q: a, s }; for (let n = 0; n < 24; n++) { const t = (lo + hi) / 2; if (dist2([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], c) < r) lo = t; else hi = t; } return { k: k + s, q: [a[0] + (b[0] - a[0]) * hi, a[1] + (b[1] - a[1]) * hi], s }; } return { k: to, q, s }; }; // (the first point r away from c, going from a pole along the line; k: the next of its points there)
+          const link = (F, e, X) => { const u = un(F.at, e), w = un(e, X), c = dot(u, w); return c > 0.76 || dist2(e, X) < 1.6 ? [e] : c > -0.5 ? [e, add2(e, u, 1.2)] : [e, add2(e, u, 1.2), add2(add2(e, u, 1.2), nL(u), (cross(u, w) > 0 ? 1 : -1) * (F.hh + 1.2))]; };
+          for (let i = 0; i <= m; i++) { const F = byItOf(f).has(String(P[i].id)) ? null : fr(P[i]); if (!F) { if (i === m) { cur.push(...V.slice(k0)); pieces.push(cur); } continue; }
+            const v = at[i], R = F.r != null ? F.r : F.h + 0.8, far = (to) => { const a = cut(v, to, F.at, R); if (F.r != null || a.k === to) return a; const o = Math.abs(cross(F.ax, sub(a.q, F.at))), w = un(a.q, V[a.k]); return o > 0.6 && Math.abs(dot(w, F.ax)) > 0.8 ? cut(v, to, F.at, R + 1.8 * o) : a; }; /* (from a lane beside the box: it comes in gently) */ let In = i > 0 ? far(at[i - 1]) : null, Out = i < m ? far(at[i + 1]) : null, e = null, x = null;
+            if (F.r != null) { if (In) e = add2(F.at, un(F.at, In.q), F.r); if (Out) x = add2(F.at, un(F.at, Out.q), F.r); }
+            else { const e1 = add2(F.at, F.ax, -F.h), e2 = add2(F.at, F.ax, F.h), near = (q) => (dist2(q, e1) <= dist2(q, e2) ? e1 : e2), n = nL(F.ax); if (In) e = near(In.q); if (Out) x = near(Out.q);
+              /* (beta 7.76.1, the owner's photo 1: "if this is a branch, the cable could strike any sides of that LCP Block model or NAP block model") a line that comes across the box: straight onto its long side,
+                 where that is flat; a cable that only starts or ends here sooner than one that goes on */
+              const side = (C, lim) => { if (!C || !F.flat) return null; const w = un(V[C.k], C.q), y = dot(sub(C.q, F.at), n), t = dot(sub(C.q, F.at), F.ax); if (Math.abs(dot(w, n)) < lim || Math.abs(y) < 0.7 * F.hh || dist2(V[C.k], C.q) < 0.3) return null; const xs = F.flat.map(([a, b]) => Math.max(a, Math.min(b, t))).sort((a, b) => Math.abs(a - t) - Math.abs(b - t)); return Math.abs(xs[0] - t) > 0.8 * Math.abs(y) + 0.4 ? null : add2(add2(F.at, F.ax, xs[0]), n, Math.sign(y) * F.hh); };
+              const sI = side(In, Out ? 0.85 : 0.7), sO = side(Out, In ? 0.85 : 0.7); if (sI && !(sO && dist2(sI, sO) < 1)) e = sI; if (sO) x = sO;
+              const back = In && Out && F.home !== undefined && ST[i - 1].away && ST[i].away && dot(ST[i - 1].away[String(P[i].id)], F.ax) * dot(ST[i].away[String(P[i].id)], F.ax) > 0.5;
+              if (e && x && e === x && !back) { const o = e === e1 ? e2 : e1, wa = dist2(In.q, o) - dist2(In.q, e), wb = dist2(Out.q, o) - dist2(Out.q, e); if (Math.min(wa, wb) < 1.5 * F.h) { if (wa < wb) e = o; else x = o; } } // (in at one end, out at the other, unless it comes back the way it went)
+              /* onto an end beside another line there: as far off its middle as its lane is */
+              const slot = (z, C, st) => { if (!z || (z !== e1 && z !== e2)) return z; const w = un(V[C.k], C.q), h = F.home !== undefined && !F.hand ? slotOf(P[i], F, st) : null; if (!h || Math.abs(dot(w, F.ax)) < 0.8 || (z === e1) !== (dot(st.away[String(P[i].id)], F.ax) < 0)) return z; const sg = z === e1 ? -1 : 1, rd = F.rnd && F.rnd[sg > 0 ? 1 : 0], k = rd ? F.h - F.hh + Math.sqrt(F.hh * F.hh - h * h) : F.h; return add2(add2(F.at, F.ax, sg * k), n, h); };
+              if (In) e = slot(e, In, ST[i - 1]); if (Out) x = slot(x, Out, ST[i]);
+              /* (its last metres before an end: slantwise from its lane, not beside the box and back) */
+              const ease = (z, C, to) => { const t0 = dot(sub(z, F.at), F.ax), y0 = dot(sub(z, F.at), n); if (Math.abs(t0) < 0.6 * F.h) return C; const sg = Math.sign(t0); for (let t = R; t < R + 14; t += 0.5) { const a = cut(v, to, F.at, t), q = sub(a.q, F.at), dx = sg * dot(q, F.ax) - Math.abs(t0), dy = Math.abs(dot(q, n) - y0); if (dx > 0.3 && dx >= 1.6 * dy) return a; if (a.k === to && dist2(a.q, V[to]) < 0.05) break; } return C; };
+              if (In) In = ease(e, In, at[i - 1]); if (Out) Out = ease(x, Out, at[i + 1]); }
+            const onto = (z, q) => (F.r != null || ![-1, 1].some((k) => dist2(z, add2(F.at, F.ax, k * F.h)) < 0.01) ? [z] : link(F, z, q));
+            if (In) { inn[i] = e; const L = V.slice(k0, In.k + 1); if (!L.length || dist2(L[L.length - 1], In.q) > 0.05) L.push(In.q); cur.push(...L, ...onto(e, In.q).reverse()); pieces.push(cur); cur = []; }
+            F.in && F.in.forEach((sg) => pieces.push(sg.slice())); if (Out) { cur = [...onto(x, Out.q), Out.q]; k0 = Out.k; ends[i] = [x, Out.q]; } }
+          const tidyL = (L0) => { const L = L0.filter((q, k) => !k || dist2(q, L0[k - 1]) > 0.02); for (let k = L.length - 2; k > 0; k--) { const a = L[k - 1], b = L[k + 1]; if (Math.abs(cross(sub(L[k], a), un(a, b))) < 0.01 && dot(sub(L[k], a), sub(b, L[k])) > 0 && !V.includes(L[k])) L.splice(k, 1); } return L; }; // (no point where it runs straight on, but its poles')
+          return { pieces: pieces.map(tidyL).filter((L) => L.length > 1), ends, inn, V, at }; };
+        const byItOf = (f) => f.byS || new Set(), linesOf = (f) => runsOf(f).map(([P, ST], r) => ({ P, ST, ...lineOf(f, P, ST, frame, r) }));
+        /** the boxes moved or turned by hand, set there now, so that their names are written beside them as they stand (they were turned with the box, and read down) */
+        const setHand = () => { for (const p of pts) { const it = inl.get(p), pn = it && it.kind === 'nap' ? PINS.get(`nap:${p.id}`) : null; if (!pn || !(pn.at || pn.rot != null)) continue;
+          const c0 = add2(it.at, it.ax, ((it.hhi || it.hl) - (it.hlo || it.hl)) / 2), da = pn.rot != null ? pn.rot - (it.parts || [it])[0].rot : 0, c1 = pn.at ? add2(p.dp, pn.at, 1) : c0, T = (q) => add2(c1, rotv([q[0] - c0[0], q[1] - c0[1]], da), 1);
+          for (const x of new Set([it, ...(it.parts || [])])) { x.at = T(x.at); x.rot += da; x.ax = rotv(x.ax, da); } if (it.inner) it.inner = it.inner.map((sg) => sg.map(T)); it.hand = true; } };
+        odnDraw = { linesOf, wayOf, homeOf, roomFor, frame, setHand, fresh: () => { asides = null; slots.clear(); }, passes: () => { if (FIB.length) asideOf(FIB[0], 0); } }; }
+      if (odnDraw) for (const turn of [0, 1]) { if (turn) odnDraw.passes(); const V = pts.map((p) => { const it = inl.get(p); return it && p.el === 'Pole' && it.kind === 'nap' ? (turn ? odnDraw.roomFor(p) : odnDraw.homeOf(String(p.id))) : null; }); odnDraw.fresh(); // (each box on its cable's lane, then with room beside it for the cables that pass)
+        pts.forEach((p, i) => { const it = inl.get(p), v = V[i]; if (!v) return; const mv = (q) => [q[0] + v[0], q[1] + v[1]], parts = new Set([it, ...(it.parts || [])]); parts.forEach((x) => { x.at = mv(x.at); }); if (it.inner) it.inner = it.inner.map((seg) => seg.map(mv)); it.home = it.home ? [it.home[0] + v[0], it.home[1] + v[1]] : v; if (p.arm) p.armLen = Math.max(0.8, dist2(p.dp, it.at) - p.rp - it.hh); }); }
+      if (odnDraw) odnDraw.setHand();
+      /* (the cables beside another on the same poles, but the one nearest the poles' line: they count little for the words, or a pair would push a pole's name onto everything else round it) */ const BES = new Set(); if (odnDraw) { const M = new Map(); FIB.forEach((f) => f.steps.forEach((st) => { if (st.gap) return; const k = K2(st.a, st.b), o = M.get(k); if (!o) M.set(k, st); else if (Math.abs(st.o || 0) < Math.abs(o.o || 0)) { BES.add(o); M.set(k, st); } else BES.add(st); })); } const nearSt = (st, b) => { const P0 = byId.get(String(st.a)), Q0 = byId.get(String(st.b)); if (!P0 || !Q0) return false; const L = spanPath.get(`${P0.id}|${Q0.id}`) || [P0.A, Q0.A]; for (let k = 1; k < L.length; k++) { const l = dist2(L[k - 1], L[k]), u = unit(L[k - 1], L[k]), w = [b.cx - L[k - 1][0], b.cy - L[k - 1][1]], t = w[0] * u[0] + w[1] * u[1]; if (t > -1 && t < l + 1 && Math.abs(u[0] * w[1] - u[1] * w[0]) < 5 * G) return true; } return false; };
+      if (odnDraw) for (const f of FIB) { const cs = cabStyle(f.cab, f.ex, f.cores); // ((beta 7.76) an ODN plan's cables: along the streets, each in its lane, to the ends of its own boxes as they stand)
+        for (const { P, ST, pieces, ends, inn, V, at } of odnDraw.linesOf(f)) { (rep.odnLines = rep.odnLines || []).push({ n: f.n, ids: P.map((p) => String(p.id)), V: V.map((q) => [+q[0].toFixed(2), +q[1].toFixed(2)]), at: P.map((p, i) => at[i]) }); /* (beta 7.77) for the link highlighter on the Drawing */ const N = ST.map(laneVec), Lt = ST.map((st, j) => Math.min(3.2 * G, dist2(P[j].A, P[j + 1].A) / 3)); jxRun(P, N, (i, s) => { const it = inl.get(P[i]); return jxBox(it) && !(f.byS && f.byS.has(String(P[i].id))) && P[i + s] ? blkEnd(it, it.at, P[i + s].A) : null; }, Lt, G);
+          if (!f.ex) ST.forEach((st, j) => { const k1 = `${P[j].id}>${P[j + 1].id}`, k2 = `${P[j + 1].id}>${P[j].id}`, a = V[at[j]], b = V[at[j + 1]], d = unit(P[j].A, P[j + 1].A); (laneStart.get(k1) || laneStart.set(k1, []).get(k1)).push({ s: ends[j] ? ends[j][0] : a, at0: a, d }); (laneStart.get(k2) || laneStart.set(k2, []).get(k2)).push({ s: inn[j + 1] || b, at0: b, d: [-d[0], -d[1]] }); });
+          for (const line of pieces) { drawCable(line, cs, true); if (BES.size) spots.list.slice(-line.length + 1).forEach((b) => { if (f.steps.some((x) => BES.has(x) && nearSt(x, b))) b.pw = 0.2; }); } } }
+      else for (const f of FIB) {
+        const cs = cabStyle(f.cab, f.ex, f.cores), byIt = f.byS || new Set();
         // the fiber's points with a cable point; a point missing breaks it
         let runs2 = [], rp = [], rs = [];
         f.path.forEach((id, i) => { const p = byId.get(String(id)); if (i > 0 && f.steps[i - 1].gap) { if (rp.length > 1) runs2.push([rp, rs]); rp = []; rs = []; } // (a gap breaks it)
@@ -3674,7 +3991,7 @@
         if (rp.length > 1) runs2.push([rp, rs]);
         for (const [P, ST] of runs2) {
           // each span's line runs from its pole's cable point, or from the side of the block on the cable there, to the next one (as the cable)
-          const m = P.length - 1, E = P.map((p, i) => { const it = inl.get(p); if (!it) return null;
+          const m = P.length - 1, E = P.map((p, i) => { const it = inl.get(p); if (!it || byIt.has(String(p.id))) return null;
             const e1 = add2(it.at, it.ax, -(it.hlo || it.hl)), e2 = add2(it.at, it.ax, it.hhi || it.hl), near = (q) => (it.radial ? blkEnd(it, it.at, q) : dist2(e1, q) <= dist2(e2, q) ? e1 : e2);
             const ein = i > 0 ? near(P[i - 1].A) : null; let eout = i < m ? near(P[i + 1].A) : null; if (ein && eout && ein === eout) eout = ein === e1 ? e2 : e1; return { it, ein, eout }; });
           const S0 = P.slice(0, m).map((p, j) => (E[j] ? E[j].eout : p.A)), S1 = P.slice(1).map((p, j) => (E[j + 1] ? E[j + 1].ein : p.A));
@@ -3688,7 +4005,7 @@
             const p = P[i], B = E[i];
             if (B) { // a block on the cable: the lane ends at its side and the next one starts at its other side, side by side within it
               if (B.ein) { const Q = sideOf(B.it, B.ein, ST[i - 1]); if (offL(i - 1, Q) > 0.05) cur.push(at(i - 1, Math.max(0, Ls[i - 1] - Lt[i - 1]))); cur.push(Q); pieces.push(cur); cur = []; }
-              if (B.it.inner && B.it.inner.length) { const v = sideOf(B.it, [0, 0], ST[i] || ST[i - 1]); B.it.inner.forEach((seg) => pieces.push(seg.map((q) => add2(q, v, 1)))); } // (two boxes on the pole: the cable between them, in the fiber's lane)
+              if (B.it.home && B.it.inner && B.it.inner.length) pieces.push(...B.it.inner.map((seg) => seg.slice())); else if (B.it.inner && B.it.inner.length) { const v = sideOf(B.it, [0, 0], ST[i] || ST[i - 1]); B.it.inner.forEach((seg) => pieces.push(seg.map((q) => add2(q, v, 1)))); } // (two boxes on the pole: the cable between them, in the fiber's lane)
               if (B.eout) { const Q = sideOf(B.it, B.eout, ST[i]); cur = [Q]; u0 = 0; if (offL(i, Q) > 0.05) { cur.push(at(i, Math.min(Ls[i], Lt[i]))); u0 = Math.min(Ls[i], Lt[i]); } }
               continue;
             }
@@ -3829,20 +4146,21 @@
     // (beta 7.10, Drawing labels) the cable labels' measures and their spans' lines, defined here (they were with step 5): the cable labels placed by hand
     // take their places below, before the pole labels, the numbers and the other cable labels (the same functions, the same results)
     const W_IN = (t) => (t === 'road' ? 0.5 : 1), realBox = (b, str, h) => ({ ...b, hw: Math.max(b.hw, arialW(str, h) * 0.56 + h * 0.15) }); // (realBox: as wide as AutoCAD draws it in Arial, capitals included) // beta 4.8: Tidy: a span length or a cable's label inside the street (over a road edge line only where nothing else is free)
-    const W_LBL = (t) => (t === 'road' ? 0.2 : 1), W_LEAD = (t) => (t === 'road' ? 0.02 : t === 'cable' ? 0.3 : 1); // a label over a road edge line rather than anything else; a leader may cross a cable
+    const W_LBL = (t) => (t === 'road' ? 0.2 : 1), W_LEAD = (t) => (t === 'road' ? 0.02 : t === 'cable' ? (odnV ? 0.12 : 0.3) : 1); // a label over a road edge line rather than anything else; a leader may cross a cable
     const sizesDn = (h0, hmin) => { const out = []; for (let h = h0; h > hmin + 1e-9; h *= 0.9) out.push(h); out.push(hmin); return out; };
     const segB = (p, q, w) => Spots.box((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, dist2(p, q), w, deg([q[0] - p[0], q[1] - p[1]]));
     const laneInfo = new Map(), spanKeys = new Set(spans.map((s) => K2(s.ia, s.ib))), cabDone = new Set(), cabAt = []; // (the cable types given their own labels; where)
-    FIB.forEach((f) => f.steps.forEach((st) => { if (st.gap) return; const k = K2(st.a, st.b); let li = laneInfo.get(k); if (!li) { li = { a: String(st.a), b: String(st.b), n: Math.max(1, st.n || 1), lanes: [] }; laneInfo.set(k, li); } li.lanes[st.k || 0] = { t: f.lbl || '', ex: !!f.ex, cab: f.cab || '', n: f.n }; }));
+    FIB.forEach((f) => f.steps.forEach((st) => { if (st.gap) return; const k = K2(st.a, st.b); let li = laneInfo.get(k); if (!li) { li = { a: String(st.a), b: String(st.b), n: Math.max(1, st.n || 1), lanes: [] }; laneInfo.set(k, li); } li.lanes[st.k || 0] = { t: f.lbl || '', ex: !!f.ex, cab: f.cab || '', n: f.n, ...(st.o != null ? { o: st.o } : {}) }; }));
     const roadSgn = (P, Q, nl) => { const tw = [(P.td ? P.td[0] : 0) + (Q.td ? Q.td[0] : 0), (P.td ? P.td[1] : 0) + (Q.td ? Q.td[1] : 0)]; return (nl[0] * tw[0] + nl[1] * tw[1]) < -1e-6 ? -1 : 1; };
     const linesOf = (s, li) => { // the span's cable lines: [{ r: from the cable's line toward the road, t, ex, cab }]
       let zz = false; if (li && s && !li.lanes[0] && li.lanes.every((x) => !x || x.ex)) { const L2 = li.lanes.slice(); L2[0] = { t: (s.runLbls || [])[0] || '', ex: false, cab: s.cable || '' }; li = { ...li, lanes: L2 }; zz = true; } // (only existing fibers: the span's own cable on lane 0; beta 6.8: the others from its line toward the road, as drawn)
       if (li) { const P0 = byId.get(li.a), Q0 = byId.get(li.b); if (!P0 || !Q0 || !P0.A || !Q0.A) return []; const t0 = unit(P0.A, Q0.A), sg = roadSgn(P0, Q0, [-t0[1], t0[0]]), n = li.n;
-        return li.lanes.map((x, k) => (x ? { r: (zz ? k : sg * (k - (n - 1) / 2) + (n - 1) / 2) * LANE_G, ...x } : null)).filter(Boolean); }
+        return li.lanes.map((x, k) => (x && x.o != null ? { ...x, r: x.o * sg } : x ? { r: (zz ? k : sg * (k - (n - 1) / 2) + (n - 1) / 2) * LANE_G, ...x } : null)).filter(Boolean); }
       const P = byId.get(String(s.ia)), Q = byId.get(String(s.ib)), t = unit(P.A, Q.A), sg = roadSgn(P, Q, [-t[1], t[0]]), gap = 1.2 * kG, lb = s.runLbls || [];
       return [{ r: 0, t: lb[0] || '', ex: false, cab: s.cable || '' }, ...(s.more || []).map((cab, i) => ({ r: gap * (s.moreOff ? s.moreOff[i] : i + 1) * sg, t: lb[i + 1] || '', ex: !!(s.moreEx && s.moreEx[i]), cab }))];
     };
-    const endPt = (p, toward) => blkEnd(inl.get(p), p.A, toward); // where the cable is drawn from: the pole's cable point, or the side of the block on the cable there
+    const endPt = (p, toward) => { const it = inl.get(p), e = blkEnd(it, p.A, toward); return it && it.home ? [e[0] - it.home[0], e[1] - it.home[1]] : e; }; // (home: a box on its cable's lane, beta 7.74: the span's own line)
+    // endPt: where the cable is drawn from: the pole's cable point, or the side of the block on the cable there
     const geoOf = (P, Q) => { const a = endPt(P, Q.A), b = endPt(Q, P.A); let t = unit(a, b), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       const pth = FOLLOW ? spanPath.get(`${P.id}|${Q.id}`) : null; if (pth) { const Ls = pth.slice(1).map((q, i) => dist2(pth[i], q)), half = Ls.reduce((x, y) => x + y, 0) / 2; let acc = 0; for (let i = 0; i < Ls.length; i++) { if (acc + Ls[i] >= half) { const f = (half - acc) / (Ls[i] || 1); m = [pth[i][0] + (pth[i + 1][0] - pth[i][0]) * f, pth[i][1] + (pth[i + 1][1] - pth[i][1]) * f]; t = unit(pth[i], pth[i + 1]); break; } acc += Ls[i]; } } // (beta 6.1: a span following its road: its labels at the drawn line's middle, along it there)
       const nl = [-t[1], t[0]]; return { a, b, t, nl, sg: roadSgn(P, Q, nl), rd: readable(deg(t)), m, L: dist2(a, b) }; };
@@ -4104,7 +4422,12 @@
         spots.add(Spots.box(p.E, p.N, 10, 10, 0)); odfLate.push({ p, isNew }); // v2.42.26: the block and its label after the towers' names (step 9)
       } else if (p.el === 'NAP') { // a NAP pin away from every pole of the route: where it is
         const fN = TIDY ? fitW(8.5, [p.E, p.N]) / kAt(p.E, p.N) : 1; // (beta 4.8: Tidy: 0.7 W at most, its ID a level label beside it)
-        { const b0 = isNew ? 'proposed NAP' : 'existing NAP', x0 = { p, layer: isNew ? lay('PROPOSED NAP') : lay('EXISTING NAP') }; napOn(x0, b0, p); // ((stage 40, item 157) its lines' weight, its label along it, as every NAP box)
+        const OB = odnV && (odnIsNap(p.napType) || odnIsLcp(p.napType)) ? odnOf([p.E, p.N], p.napType, !isNew, p.poleId || '', false) : null; // ((beta 7.73) an ODN plan's own box, within its road, its names under it)
+        if (OB) { const x0 = OB.set({ p, layer: isNew ? lay('PROPOSED NAP') : lay('EXISTING NAP') }), sc = OB.sc / (TIDY ? kAt(p.E, p.N) : 1), bb = blockBox(S, x0.b, 0) || [-2, -2, 2, 2], w = (bb[2] - bb[0]) * sc, h = (bb[3] - bb[1]) * sc;
+          const ins = owning(`nap:${p.id}`, 'nap', p, null, () => o.insert(x0.layer, x0.b, p.E, p.N, { ...napIns({ ...x0, sc, rot: 0 }) })); napLabel(x0, ins, 1); spots.add(Spots.box(p.E, p.N, w, h, 0));
+          const L = odnLines(x0), th = TIDY ? TS.id / kAt(p.E, p.N) : IDS.h; if (L.length) owning(...partOwn(`idt:${p.id}`, 'idtext', p, `nap:${p.id}`, 'nap'), () => L.forEach((l, i) => { const y = p.N - h / 2 - th * (0.9 + i * OL_LS); odnTx.add(idText(lay('Proposed NAP ID', 'MISC'), p.E, y, th * l.k, l.s, 0, l.col)); spots.add(textBox(p.E, y, th * l.k, l.s, 0, 1, 2)); })); nInline++; continue; }
+        { const b0 = isNew ? 'proposed NAP' : 'existing NAP', x0 = { p, layer: isNew ? lay('PROPOSED NAP') : lay('EXISTING NAP') }; napOn(x0, b0, p);
+          // ((stage 40, item 157) its lines' weight, its label along it, as every NAP box)
           const ins = owning(`nap:${p.id}`, 'nap', p, null, () => o.insert(x0.layer, x0.b || b0, p.E, p.N, { scale: 0.7803353843555049 * fN, center: x0.c0 || true, ...(x0.lw != null ? { lwt: x0.lw } : {}) })); napLabel(x0, ins, 1); } const nbx = spots.add(Spots.box(p.E, p.N, 20 * fN, 9 * fN, 0));
         if (p.poleId && TIDY) tidySym.push({ kind: 'id', at: [p.E, p.N], r: 10 * fN, box: nbx, ov: [0, -1], lines: [p.poleId], layer: lay('Proposed NAP ID', 'MISC'), style: idStyle, color: IDS.color || null, pole: null, own: [`nap:${p.id}`, 'nap', p, null], tOwn: partOwn(`idt:${p.id}`, 'idtext', p, `nap:${p.id}`, 'nap'), llOwn: llPart(p, `nap:${p.id}`, 'nap'), ll: llBlk(p) }); // ((beta 7.22, parts) tOwn, llOwn: its ID and its lat / long items of their own) // ((beta 7.16, Fixes) ll: its lat / long, its label's smaller lines)
         else if (p.poleId) { owning(...partOwn(`idt:${p.id}`, 'idtext', p, `nap:${p.id}`, 'nap'), () => idText(lay('Proposed NAP ID', 'MISC'), p.E, p.N - 7, IDS.h, p.poleId, 0, null)); /* ((beta 7.22, parts) its ID an item of its own) */ spots.add(textBox(p.E, p.N - 7, IDS.h, p.poleId, 0, 1, 2));
@@ -4151,22 +4474,26 @@
       (it.parts || [it]).forEach((x, j) => { const ins = owning(...inlOwn(it), () => o.insert(x.layer, x.b, x.at[0], x.at[1], napIns(x))); napLabel(x, ins, j + 1); x.sbox = spots.add(Spots.box(x.at[0], x.at[1], x.hl * 2, x.hh * 2, x.rot)); nInline++; }); // ((beta 7.11, Drawing tools) a NAP's boxes one element; a handhole, manhole, service box: its point's) ((stage 40, item 157) a NAP box's texts its label, a part of it)
     }
     for (const it of napOff) for (const x of it.parts || [it]) owning(...inlOwn(it), () => o.insert(x.layer, x.b, x.at[0], x.at[1], napIns(x))); // ((stage 39, item 150) a hidden NAP's boxes: their item only (left off below, or faded in the Drawing); no label
+    const odnMk = new Map(); // ((beta 7.76.1, ODN) an ID's item -> the middle of the box it names, from its block's: where the line of an ID being moved points)
     let nAutoIds = 0; const idLeadOf = new Map(), idN = new Map(); const placeIds = () => { idN.clear(); // (idLeadOf: an ID's text -> its thin line back to its block, beta 4.7: the line follows the ID when Tidy slides it) // (beta 3.8: with Crowded places Auto, after the pole labels: they keep their place first)
-    for (const it of [...inl.values()].flatMap((x) => (x.parts ? x.parts.map((y) => ({ ...y, kind: x.kind })) : [x]))) { // (v2.42: each box's own ID)
-      if (!it.label || it.kind === 'clo') continue;
-      const nId = (idN.get(it.p) || 0) + 1; idN.set(it.p, nId); // ((beta 7.22, parts) its box's number on its point, from 1: its ID's item, idt:<pointId>[:n])
-      if (TIDY) { const pl = it.p && it.p.el === 'Pole' && it.p.td ? it.p : null; tidySym.push({ kind: 'id', at: it.at, r: Math.max(it.hl || 0, it.hh || 0), box: it.sbox, ov: pl ? pl.td : [0, -1], lines: [it.label], layer: it.kind === 'nap' ? lay('Proposed NAP ID', 'MISC') : it.kind === 'ODC' ? it.layer : lay('MISC'), style: idStyle, color: it.col != null ? it.col : IDS.color || null, pole: pl, own: inlOwn(it), tOwn: inlIdOwn(it, nId), llOwn: it.kind === 'nap' ? null : inlLlOwn(it), ll: it.kind === 'nap' ? null : llBlk(it.p) }); continue; } // beta 4.8: Tidy: a level label beside its block (end of step 8) ((beta 7.16, Fixes) ll: a box's lat / long, its label's smaller lines)
-      const rr = it.odc ? 0 : readable(it.rot), ux = [Math.cos(rr * Math.PI / 180), Math.sin(rr * Math.PI / 180)], dn = [ux[1], -ux[0]], th0 = IDS.h; // (the ODC's picture is upright: its ID level under it)
+    for (const it of [...inl.values()].flatMap((x) => (x.parts ? x.parts.map((y, i) => ({ ...y, kind: x.kind, ...(y.odn ? { all: x, nth: i } : {}) })) : [x]))) { // (v2.42: each box's own ID)
+      const OL = odnLines(it); if (OL ? !OL.length : !it.label || it.kind === 'clo') continue;
+      const nId = OL ? OL[0].n : (idN.get(it.p) || 0) + 1; idN.set(it.p, nId); // ((beta 7.22, parts) its box's number on its point, from 1: its ID's item, idt:<pointId>[:n])
+      if (TIDY && !OL) { const pl = it.p && it.p.el === 'Pole' && it.p.td ? it.p : null; tidySym.push({ kind: 'id', at: it.at, r: Math.max(it.hl || 0, it.hh || 0), box: it.sbox, ov: pl ? pl.td : [0, -1], lines: [it.label], layer: it.kind === 'nap' ? lay('Proposed NAP ID', 'MISC') : it.kind === 'ODC' ? it.layer : lay('MISC'), style: idStyle, color: it.col != null ? it.col : IDS.color || null, pole: pl, own: inlOwn(it), tOwn: inlIdOwn(it, nId), llOwn: it.kind === 'nap' ? null : inlLlOwn(it), ll: it.kind === 'nap' ? null : llBlk(it.p) }); continue; } // beta 4.8: Tidy: a level label beside its block (end of step 8) ((beta 7.16, Fixes) ll: a box's lat / long, its label's smaller lines)
+      const rr = it.odc ? 0 : readable(it.rot), ux = [Math.cos(rr * Math.PI / 180), Math.sin(rr * Math.PI / 180)], dn = [ux[1], -ux[0]], th0 = OL && TIDY ? TS.id / kAt(it.at[0], it.at[1]) : IDS.h; // (the ODC's picture is upright: its ID level under it)
+      /* ((beta 7.73, ODN) its names one under the other beside it, along it: where each line's middle is, the stack's middle at q; the boxes they take) */
+      const at0 = it.all ? it.all.at : it.at, hh0 = it.all ? it.all.hh : it.hh, olAt = (q, th, i) => add2(q, dn, th * (i * OL_LS - (OL.length - 1) * OL_LS / 2)), idBx = (q, th) => (OL ? OL.map((l, i) => { const c1 = olAt(q, th, i); return textBox(c1[0], c1[1], th * l.k, l.s, rr, 1, 2); }) : [textBox(q[0], q[1], th, it.label, rr, 1, 2)]), more = OL ? (OL.length - 1) * OL_LS / 2 : 0;
       const LB = it.kind === 'nap' ? null : llBlk(it.p), llT = (q, th) => add2(q, dn, th / 2 + LLG * th), llB = (q, th) => (LB ? [llBox(LB, llT(q, th), 2, ux)] : []); // ((beta 7.16, Fixes) a box's lat / long right under its ID, turned with it: llT, the top of its first line; its place found with the ID's)
       // v2.39.1: on the side away from its pole first (the pole's own label goes on the pole's side), then a little further out or
       // along the cable; crossing a road edge line rather than covering a label or a symbol. v2.41: where every place is taken at the
       // ID's size, a size smaller (twice at most) before covering anything
       const pole = it.p && it.p.el === 'Pole' && it.p.dp ? it.p : null, away = pole ? -(Math.sign((pole.dp[0] - it.at[0]) * dn[0] + (pole.dp[1] - it.at[1]) * dn[1]) || -1) : 1;
-      const lc = []; for (const th of [th0, th0 * 0.8, th0 * 0.64]) for (const sd of [away, -away]) for (const ex of [0, 1.5, 3]) for (const a of [0, 4, -4, 8, -8]) { const q = add2(add2(it.at, dn, sd * (it.hh + th * 0.9 + ex) - (LB && sd < 0 ? LLG * th + LB.H : 0)), ux, a); lc.push({ q, th, boxes: [textBox(q[0], q[1], th, it.label, rr, 1, 2), ...llB(q, th)] }); } // ((beta 7.16, Fixes) above its block: as much higher as its lat / long under it takes)
+      const lc = []; for (const th of OL ? [th0] : [th0, th0 * 0.8, th0 * 0.64]) for (const ex0 of OL ? [0, 1.5, 3, 5, 8] : [null]) for (const sd of [away, -away]) for (const ex of ex0 == null ? [0, 1.5, 3] : [ex0]) for (const a of OL ? [0, 2, -2, 4, -4, 6, -6, 8, -8] : [0, 4, -4, 8, -8]) { // ((beta 7.76) an ODN plan's names all in one size: a little further off, never smaller)
+        const q = add2(add2(at0, dn, sd * (hh0 + th * (0.9 + more) + ex) - (LB && sd < 0 ? LLG * th + LB.H : 0)), ux, a); lc.push({ q, th, boxes: [...idBx(q, th), ...llB(q, th)] }); } // ((beta 7.16, Fixes) above its block: as much higher as its lat / long under it takes)
       const crowdXs = () => { // beta 3.8: Crowded places Auto: the nearest free place up to job.crowd.move metres away, only then smaller (down to job.crowd.min)
         const Cr = job.crowd, mv = Math.max(4, +Cr.move || 15), mn = Math.min(1, Math.max(0.5, +Cr.min || 0.75)), xs = [];
-        for (let k = 1; k >= mn - 1e-9; k -= 0.05) for (const ex of [4.5, 6, 8, 10, 12.5, 15, 18, 22, 26, 30]) { if (ex > mv + 1e-9) break;
-          for (let a = 0; a < 16; a++) { const an = a * Math.PI / 8, v = [Math.cos(an), Math.sin(an)], th = th0 * k, q = add2(it.at, v, (it.hl || it.hh) + th * 0.9 + ex); xs.push({ q, th, far: ex, v, boxes: [textBox(q[0], q[1], th, it.label, rr, 1, 2), ...llB(q, th)], cost: ex + (1 - k) * 40 }); } }
+        for (let k = 1; k >= (OL ? 1 : mn) - 1e-9; k -= 0.05) for (const ex of [4.5, 6, 8, 10, 12.5, 15, 18, 22, 26, 30]) { if (ex > mv + 1e-9) break;
+          for (let a = 0; a < 16; a++) { const an = a * Math.PI / 8, v = [Math.cos(an), Math.sin(an)], th = th0 * k, q = add2(at0, v, (it.hl || it.hh) + th * (0.9 + more) + ex); xs.push({ q, th, far: ex, v, boxes: [...idBx(q, th), ...llB(q, th)], cost: ex + (1 - k) * 40 }); } }
         xs.sort((x, y) => x.cost - y.cost); return xs; };
       // ((beta 7.21, fast edits) its place kept: which of lc it took (and of the crowded places, x), as found)
       const kId = `id:${it.p.id}:${nId}`, L0 = LKI ? LKI[kId] : null; let c = null;
@@ -4180,6 +4507,7 @@
         LKO[kId] = rec;
       }
       const ly = it.kind === 'nap' ? lay('Proposed NAP ID', 'MISC') : it.kind === 'ODC' ? it.layer : lay('MISC');
+      if (OL) { const by = new Map(), C0 = it.all ? it.all.at : it.at, PT = it.all ? it.all.parts : [it]; OL.forEach((l) => { const x = PT[l.n - 1] || it; odnMk.set(inlIdOwn(it, l.n)[0], [+(x.at[0] - C0[0]).toFixed(3), +(x.at[1] - C0[1]).toFixed(3)]); }); OL.forEach((l, i) => { if (!by.has(l.n)) by.set(l.n, []); by.get(l.n).push([l, i]); }); for (const [n, L] of by) owning(...inlIdOwn(it, n), () => { for (const [l, i] of L) { const c1 = olAt(c.q, c.th, i); odnTx.add(idText(ly, c1[0], c1[1], c.th * l.k, l.s, rr, l.col)); } }); spots.add(c.boxes); continue; } // ((beta 7.73, ODN) each box's own name an item of its own, the ID of the LCP in it with it)
       const IO = inlIdOwn(it, nId), idR = owning(IO[0], IO[1], IO[2], IO[3], () => idText(ly, c.q[0], c.q[1], c.th, it.label, rr, it.col)); spots.add(c.boxes); // ((beta 7.22, parts) its ID an item of its own)
       if (LB) llAt.set(it.p, { at: llT(c.q, c.th), att: 2, dir: rr ? ux : null, own: inlLlOwn(it) }); // ((beta 7.16, Fixes) written in step 11; its place taken with the ID's) ((beta 7.22, parts) its own item)
       if (c.far > 3 && job.crowd && job.crowd.leader !== false) { // (a thin line back to its block)
@@ -4622,7 +4950,7 @@
           const w = arialW(gv(r, 1, ''), h0) * 1.12, ha = parseInt(gv(r, 72, '0'), 10) || 0, va = parseInt(gv(r, t === 'ATTRIB' ? 74 : 73, '0'), 10) || 0, a = +gv(r, 50, 0) * Math.PI / 180, u = [Math.cos(a), Math.sin(a)];
           const x0 = ha || va ? +gv(r, 11, 0) : +gv(r, 10, 0), y0 = ha || va ? +gv(r, 21, 0) : +gv(r, 20, 0), du = ha === 1 || ha === 4 ? 0 : ha === 2 ? -w / 2 : w / 2, dv = va === 2 ? 0 : va === 3 ? -h0 * 0.5 : h0 * 0.5;
           const bx = tx.add(Spots.box(x0 + u[0] * du - u[1] * dv, y0 + u[1] * du + u[0] * dv, w + h0 * 0.3, h0 * 1.25, a * 180 / Math.PI)), rb = txR.add(Spots.box(x0 + u[0] * du / 1.12 - u[1] * dv, y0 + u[1] * du / 1.12 + u[0] * dv, w / 1.12, h0, a * 180 / Math.PI));
-          all.push({ r, b: rb }); if (t === 'TEXT' && MOVABLE.has(gv(r, 8, '')) && +gv(r, 62, 0) !== 250 && !tidyOwn.has(r) && !pinH.has(gv(r, 5, ''))) tRecs.push({ r, bx, rb, u, x0, y0, h0, a }); // (the texts that may slide: no number, which has its circle; no Tidy label)
+          all.push({ r, b: rb }); if (t === 'TEXT' && MOVABLE.has(gv(r, 8, '')) && +gv(r, 62, 0) !== 250 && !tidyOwn.has(r) && !odnTx.has(r) && !pinH.has(gv(r, 5, ''))) tRecs.push({ r, bx, rb, u, x0, y0, h0, a }); // (the texts that may slide: no number, which has its circle; no Tidy label)
         }
       }
       Object.assign(TX, { tx, txG, txR, tRecs, gv, all });
@@ -4984,26 +5312,31 @@
         it. One cable: on the pole side (the length on the road side); several: the half nearer the poles on the pole side, the others
         on the road side. The most crowded spans first. The span length the same way, beyond the labels. */
     let cbLay = null;
-    const CL_TH = TIDY ? TS.span(wMed) : +job.cabH > 0 ? Math.min(3, Math.max(0.8, +job.cabH)) : Math.max(1.0, 1.3 * kG), CL_LH = CL_TH * 1.35, CL_CLR = 0.85, CL_MIN = TIDY ? CL_TH : Math.min(CL_TH, 0.8), CL_LAST = TIDY ? CL_TH : 0.5; // its height; label to label; from its line's middle; the readable size; the last resort
+    const CL_TH = TIDY ? TS.span(wMed) : +job.cabH > 0 ? Math.min(3, Math.max(0.8, +job.cabH)) : Math.max(1.0, 1.3 * kG), CL_LH = CL_TH * 1.35, CL_CLR = 0.85, CL_MIN = TIDY || odnV ? CL_TH : Math.min(CL_TH, 0.8), CL_LAST = TIDY || odnV ? CL_TH : 0.5; // its height; label to label; from its line's middle; the readable size; the last resort ((beta 7.76) an ODN plan: one size, an arrow to its line where there is no room beside it)
     const leaders = []; let nLeaders = 0, nSmall = 0;
-    const cableLabels = (lines, P, Q, ok, S0) => { // (v2.42.25: ok: the lines to label now; S0: the span's state kept between calls) how far the labels beside the cable reach on each side, from the cable's line (toward the road +)
+    /* (beta 7.74, ODN; the owner: "cables and its labels does not cover any other details or other cables ... will see it as 2 separate cables") first of all a cable's
+       name goes where nobody can take it for another's: on a span where the cable runs alone, or is the outermost line on that side, no other name on that side, and clear
+       room round it (own: 1, at its full size; 2, smaller); only then, as before, the names one under the other or with an arrow to their own line. */
+    const clrOf = (b, h) => ({ ...b, hw: b.hw + 0.6 * h, hh: b.hh + 0.35 * h }), W_CLRL = (t) => (t === 'cable' || t === 'road' || t === 'leader' ? 0 : 1);
+    const cableLabels = (lines, P, Q, ok, S0, own) => { // (v2.42.25: ok: the lines to label now; S0: the span's state kept between calls) how far the labels beside the cable reach on each side, from the cable's line (toward the road +)
       const { t, nl, sg, rd, m, L } = geoOf(P, Q), kS = TIDY ? kAt(m[0], m[1]) : 1, CTH = CL_TH / kS, CMN = CL_MIN / kS, CLS = CL_LAST / kS; // (beta 4.8: Tidy: on a finer grid, as much smaller)
       const rr = lines.map((x) => x.r), rMin = rr.length ? Math.min(...rr) : 0, rMax = rr.length ? Math.max(...rr) : 0, ext = S0 ? S0.ext : { pole: rMin - 0.75, road: rMax + 0.75 };
       const ls = lines.filter((x) => x.t).sort((x, y) => x.r - y.r); if (!job.cabLabels || !ls.length || L < 4) return ext;
       if (!cbLay) { addLayer(d, S, 'G-ESAA CABLE LABEL', 7); cbLay = 'G-ESAA CABLE LABEL'; }
       const nP = ls.length === 1 ? (TIDY ? 0 : 1) : Math.floor(ls.length / 2), cnt = S0 ? S0.cnt : { '-1': 0, '1': 0 }; // (beta 4.8: Tidy: one cable's label on the road side, inside the street)
       const ks = cabKeys(lines, P.id, Q.id); // ((beta 7.10, Drawing labels) each label's key, for report.movable)
-      for (const [side, arr] of [[-1, ls.slice(0, nP)], [1, ls.slice(nP).reverse()]]) arr.forEach((x) => {
+      const rs = own ? lines.slice().sort((x, y) => x.r - y.r) : null, ownS = own ? ls.flatMap((x) => (rs.length === 1 ? [[nP ? -1 : 1, x], [nP ? 1 : -1, x]] : x === rs[0] ? [[-1, x]] : x === rs[rs.length - 1] ? [[1, x]] : [])).filter(([sd, x]) => ok(x) && !cnt[sd]).map(([sd, x]) => [sd, [x]]) : S0 && S0.sd ? ls.filter((x) => ok(x)).map((x) => [S0.sd, [x]]) : null; // (S0.sd: a kept name's own side)
+      for (const [side, arr] of ownS || [[-1, ls.slice(0, nP)], [1, ls.slice(nP).reverse()]]) if (!(own && S0.last)) arr.forEach((x) => {
         if (ok && !ok(x)) return; const j = cnt[side]; // (the labels already on that side of this span)
         const mvC = (k0, bx, a, lead, tip) => MV.push({ id: `cab:${ks[lines.indexOf(x)]}`, kind: 'cable', key: ks[lines.indexOf(x)], name: x.n != null ? `RUN ${x.n}` : String(x.t), box: { cx: bx.cx, cy: bx.cy, w: 2 * bx.hw, h: 2 * bx.hh, a }, anchor: m, how: 'auto', handles: hsOf(k0), lead, span: [String(P.id), String(Q.id)], spanPts: cabLineOf(x, P, Q, geoOf(P, Q)), tip: tip || null }); // (beta 7.10, Drawing labels) ((beta 7.11, Drawing tools) its line on its span, P → Q, and where its arrow points)
         const col = x.ex ? 5 : (CABLE_STYLE[x.cab] || CABLE_STYLE['']).color;
         const beside = (hs) => { for (const h of hs) { const w = arialW(x.t, h, false); if (w > 0.96 * L) continue; const fm = (L - w) / 2 / L; // along its line, never past the span's ends
           for (const e of [0, 0.6]) for (const f0 of [0, 0.12, -0.12, 0.25, -0.25, 0.38, -0.38]) { const f = Math.max(-fm, Math.min(fm, f0)), rc = (side < 0 ? ext.pole : ext.road) + side * ((j ? 0.35 * h : CL_CLR - 0.75) + h / 2 + e * h), q = add2(add2(m, t, f * L), nl, rc * sg), bx = TIDY ? realBox(textBox(q[0], q[1], h, x.t, rd, 1, 2), x.t, h) : textBox(q[0], q[1], h, x.t, rd, 1, 2);
-            if (spots.hitsW(bx, TIDY ? W_IN : W_LBL) < 0.45) return { q, h, rc, bx }; } } return null; };
+            if (spots.hitsW(bx, TIDY ? W_IN : W_LBL) < 0.45 && !(own && spots.hitsW(clrOf(bx, h), W_CLRL))) return { q, h, rc, bx }; } } return null; };
         const keep = (c) => { const k0 = o.model.length; o.text(cbLay, c.q[0], c.q[1], c.h, x.t, { rot: rd, ha: 1, va: 2, style: 'arial', color: col }); mvC(k0, c.bx, rd, false); spots.add([c.bx], 'label'); if (side < 0) ext.pole = Math.min(ext.pole, c.rc - c.h / 2); else ext.road = Math.max(ext.road, c.rc + c.h / 2); };
         /* (beta 7.21, fast edits) its place kept, with its span's middle: beside its line (q, h, rc; small: the last sizes), with its leader (q, h, its arrow's
            tip, knee and shoulder) or none; else looked for as before */
-        const kC = `cab:${ks[lines.indexOf(x)]}`, LC = lkGet(kC, m), lkC = (k, o2) => lkPut(kC, { k, an: m, ...o2 });
+        const kC = `cab:${ks[lines.indexOf(x)]}`, LC = lkGet(kC, m), lkC = (k, o2) => lkPut(kC, { k, an: m, ...o2, ...(odnV ? { sd: side, ow: S0 && S0.ow || 0 } : {}) });
         const bxAt = (q, h, a) => (TIDY ? realBox(textBox(q[0], q[1], h, x.t, a, 1, 2), x.t, h) : textBox(q[0], q[1], h, x.t, a, 1, 2));
         const putLead = (best) => { const k0 = o.model.length; o.text(cbLay, best.q[0], best.q[1], best.h, x.t, { ha: 1, va: 2, style: 'arial', color: col }); spots.add([best.bx], 'label'); spots.add(best.segs, 'leader');
           o.lwpoly(cbLay, [best.tip, best.kn, best.L0], { color: col, lwt: 18 }); const u = unit(best.kn, best.tip), aL = 1.4 * Math.max(0.6, kG), aW = 0.5 * Math.max(0.6, kG), base = add2(best.tip, u, -aL);
@@ -5014,15 +5347,16 @@
           if (v.k === 'leader') { const tip = lkSh(v.tip, dd), kn = lkSh(v.kn, dd), L0 = lkSh(v.L0, dd), q = lkSh(v.q, dd); putLead({ tip, kn, L0, q, h: v.h, bx: bxAt(q, v.h, 0), segs: [segB(tip, kn, 0.35), segB(kn, L0, 0.35)] }); lkC('leader', { tip, kn, L0, q, h: v.h }); return; }
           const q = lkSh(v.q, dd), c = { q, h: v.h, rc: v.rc, bx: bxAt(q, v.h, rd) }; if (v.k === 'small') nSmall++;
           keep(c); cnt[side]++; if (S0) S0.last = c.q; if (!x.ex) { cabDone.add(x.cab || ''); cabAt.push([x.cab || '', c.q]); } lkC(v.k, { q, h: v.h, rc: v.rc }); return; }
-        let c = beside(sizesDn(CTH, CMN)), small = false;
+        const arrow = odnV && !own && lines.length > 1 && (j > 0 || lines.some((y) => (side < 0 ? y.r < x.r - 0.01 : y.r > x.r + 0.01))); // (ODN: never beside another cable's name or line: with an arrow to its own)
+        let c = arrow ? null : beside(own === 1 ? [CTH] : sizesDn(CTH, CMN)), small = false; if (own && !c) return;
         if (!c) { // a leader: the label level, in free space, a shoulder and an arrow to a point on its own line
           let best = null; const sh = 2.2 * Math.max(0.6, kG);
           for (const h of [CTH, (CTH + CMN) / 2, CMN]) { const w = arialW(x.t, h, false);
-            for (const f of [0, -0.2, 0.2, -0.33, 0.33]) { const tip = add2(add2(m, t, f * L), nl, x.r * sg);
-              for (const dist of [6, 9, 12.5, 16]) for (const tilt of [0, 30, -30, 60, -60]) for (const sd of [side, -side]) {
-                const u = rotv([nl[0] * sg * sd, nl[1] * sg * sd], tilt), kn = add2(tip, u, dist * Math.max(0.6, kG)), dir = kn[0] >= tip[0] ? 1 : -1, L0 = [kn[0] + dir * sh, kn[1]], tx = L0[0] + dir * (TIDY ? w * 0.56 + 0.6 : w / 2 + 0.4);
+            for (const f of odnV ? [0, -0.2, 0.2, -0.33, 0.33, -0.44, 0.44] : [0, -0.2, 0.2, -0.33, 0.33]) { const tip = add2(add2(m, t, f * L), nl, x.r * sg);
+              for (const dist of odnV ? [6, 9, 12.5, 16, 21, 27, 34] : [6, 9, 12.5, 16]) for (const tilt of [0, 30, -30, 60, -60]) for (const sd of [side, -side]) {
+                const u = rotv([nl[0] * sg * sd, nl[1] * sg * sd], tilt), kn = add2(tip, u, dist * Math.max(0.6, kG)), dir = kn[0] >= tip[0] ? 1 : -1, L0 = [kn[0] + dir * sh, kn[1]], tx = L0[0] + dir * (TIDY ? w * 0.56 + 0.6 : odnV ? w * 0.54 + 0.15 * h + 0.4 : w / 2 + 0.4);
                 const bx = TIDY ? realBox(textBox(tx, L0[1], h, x.t, 0, 1, 2), x.t, h) : textBox(tx, L0[1], h, x.t, 0, 1, 2), s1 = segB(tip, kn, 0.35), s2 = segB(kn, L0, 0.35);
-                const cost = spots.hitsW(bx, W_LBL) * 10 + spots.hitsW(s1, W_LEAD) + spots.hitsW(s2, W_LEAD) + (cellHolds(bx, tip[0], tip[1]) ? 0 : 20) + (sd === side ? 0 : 0.3) + (h < CTH - 1e-9 ? 0.2 : 0);
+                const cost = spots.hitsW(odnV ? clrOf(bx, h) : bx, W_LBL) * 10 + spots.hitsW(s1, W_LEAD) + spots.hitsW(s2, W_LEAD) + (cellHolds(bx, tip[0], tip[1]) ? 0 : 20) + (sd === side ? 0 : 0.3) + (h < CTH - 1e-9 ? 0.2 : 0);
                 if (!best || cost < best.cost) best = { cost, tip, kn, L0, q: [tx, L0[1]], h, bx, segs: [s1, s2] }; if (best.cost < 1) break; } }
             if (best && best.cost < 1) break; }
           if (best && best.cost >= 1) c = beside(sizesDn(CMN * 0.9, CLS)); // smaller still beside it, before covering anything
@@ -5067,14 +5401,14 @@
       cands.forEach((c) => { if (c.x.n != null || ALG.has(c.x.t)) return; const x = fd(`${c.x.t}@${c.a}`), y = fd(`${c.x.t}@${c.b}`); if (x !== y) pa.set(x, y); });
       const gkOf = (c) => `${c.x.n != null ? `R${c.x.n}` : ALG.has(c.x.t) ? c.x.t : `${c.x.t}#${fd(`${c.x.t}@${c.a}`)}`}|${c.cell}`; // (its cable on its sheet)
       for (const c of cands) if (c.pin) { cabPinPut(c); const gk = gkOf(c), G = got.get(gk) || []; G.push({ al: c.al, m: c.m }); got.set(gk, G); } // ((beta 7.10, Drawing labels) the labels placed by hand first, each where it was put: its cable's label on its sheet there)
-      for (const c of cands) {
-        if (c.pin) continue; // ((beta 7.10, Drawing labels) placed by hand, above)
+      for (const own of odnV ? [1, 2, 0] : [0]) for (const c of cands) {
+        if (c.done) continue; if (c.pin) continue; // ((beta 7.10, Drawing labels) placed by hand, above)
         const gk = gkOf(c), G = got.get(gk) || [], kS = `cab:${c.key}`, LS = LKI ? LKI[kS] : null; // ((beta 7.21, fast edits) a label kept: where it was, whatever else is on its sheet; one left off: left off)
-        if (LS && LS.k === 'skip') { LKO[kS] = LS; continue; }
+        if (LS && LS.k === 'skip') { LKO[kS] = LS; c.done = true; continue; } if (LS && odnV && (LS.ow || 0) !== own && own) continue; // (a kept name in its own turn: the drawing written in the same order)
         if (!(LS && ['beside', 'small', 'leader', 'none'].includes(LS.k))) {
-          if (G.length >= PER) { lkPut(kS, { k: 'skip' }); continue; } // (v2.42.26: as chosen, 3 by default)
-          if (G.some((f0) => (f0.al != null && c.al != null ? Math.abs(c.al - f0.al) : dist2(f0.m, c.m)) < 500)) { lkPut(kS, { k: 'skip' }); continue; } } // (each 500 m or more along the cable from the others)
-        c.st.last = null; cableLabels(c.lines, c.P, c.Q, (x) => x === c.x, c.st);
+          if (G.length >= PER) { lkPut(kS, { k: 'skip' }); c.done = true; continue; } // (v2.42.26: as chosen, 3 by default)
+          if (G.some((f0) => (f0.al != null && c.al != null ? Math.abs(c.al - f0.al) : dist2(f0.m, c.m)) < 500)) { lkPut(kS, { k: 'skip' }); c.done = true; continue; } } // (each 500 m or more along the cable from the others)
+        c.st.last = null; c.st.sd = LS && odnV ? LS.sd || 0 : 0; c.st.ow = own; cableLabels(c.lines, c.P, c.Q, (x) => x === c.x, c.st, LS ? 0 : own); if (c.st.last || !own || LS) c.done = true;
         if (c.st.last) { G.push({ al: c.al, m: c.m }); got.set(gk, G); }
       }
     }
@@ -5109,12 +5443,13 @@
       const ownC = TIDY ? (() => { for (const q of [m, P.A, Q.A]) { const k = key(ci(q[0]), cj(q[1])); if (used.has(k)) return [ci(q[0]), cj(q[1])]; } return [ci(m[0]), cj(m[1])]; })() : null;
       const inCellB = (bx, i, j, mg) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].every(([a, b2]) => { const x = bx.cx + bx.ux * bx.hw * a + bx.vx * bx.hh * b2, y = bx.cy + bx.uy * bx.hw * a + bx.vy * bx.hh * b2; return x >= gox + i * cell + mg && x <= gox + (i + 1) * cell - mg && y >= goy + j * cell + mg && y <= goy + (j + 1) * cell - mg; });
       const sheetW = (bx, th) => { if (!ownC) return 0; const mg = th * 0.4; if (inCellB(bx, ownC[0], ownC[1], mg)) return 0; const i = ci(bx.cx), j = cj(bx.cy); return used.has(key(i, j)) && inCellB(bx, i, j, mg) ? 0.5 : 50; }; // (another sheet: never "free"; across a sheet line: the last resort)
+      const edgeN = (bx) => (odnV ? edgesNear([bx.cx, bx.cy]).some(([a, b]) => Spots.hit(bx, segB(a, b, 0.1))) ? 0.3 : 0 : 0); // ((beta 7.76.1, ODN) not on the road's edge line where a step further keeps it clear)
       const kSp = `span:${K2(s.ia, s.ib)}`, LSp = lkGet(kSp, m); // ((beta 7.21, fast edits) its place kept, with its span's middle)
       if (LSp && Array.isArray(LSp.v.q)) { const q = lkSh(LSp.v.q, LSp.d); c = { q, th: LSp.v.th, bx: (crowdAt(P) || crowdAt(Q) ? textBoxA : textBox)(q[0], q[1], LSp.v.th, txt, rd, 1, 2), n: LSp.v.n }; }
       else for (const es of [[0, 1.0, 2.0], [3.2, 4.6, 6.5], ...(crowdAt(P) || crowdAt(Q) ? [[8.5, 11, 14]] : [])]) { /* (v2.42.25: further out where none near the cable is free: a span with no label of its own no longer pushes it out; 2.44.12: at a crowded pole, further still) */
         for (const th of sizesDn(th0, Math.min(th0, TIDY ? th0 : 1.0))) { for (const e of es) for (const [f, side] of [[0, 1], [0, -1], [0.2, 1], [-0.2, 1], [0.2, -1], [-0.2, -1], [0.35, 1], [-0.35, 1], [0.35, -1], [-0.35, -1]]) {
-            const rc = side > 0 ? ext.road + 0.6 + th / 2 + e : ext.pole - 0.6 - th / 2 - e, q = add2(add2(m, t, f * L), nl, rc * sgn), bx = (crowdAt(P) || crowdAt(Q) ? textBoxA : textBox)(q[0], q[1], th, txt, rd, 1, 2), n = spots.hitsW(bx, TIDY ? W_IN : W_LBL) + (e > 2 ? 0.01 : 0) + sheetW(bx, th);
-            if (!best || n < best.n) best = { q, th, bx, n }; if (n < 0.45) { c = best; break; } }
+            const rc = side > 0 ? ext.road + 0.6 + th / 2 + e : ext.pole - 0.6 - th / 2 - e, q = add2(add2(m, t, f * L), nl, rc * sgn), bx = (crowdAt(P) || crowdAt(Q) ? textBoxA : textBox)(q[0], q[1], th, txt, rd, 1, 2), n = spots.hitsW(bx, TIDY ? W_IN : W_LBL) + (e > 2 ? 0.01 : 0) + sheetW(bx, th) + edgeN(bx);
+            if (!best || n < best.n - (odnV ? 1e-9 : 0)) best = { q, th, bx, n }; if (n < (odnV ? 0.29 : 0.45)) { c = best; break; } }
           if (c) break; }
         if (c) break; }
       c = c || best; lkPut(kSp, { an: m, q: c.q, th: c.th, n: c.n }); if (ownC) { const w = sheetW(c.bx, c.th), SL = rep.spanLabels || (rep.spanLabels = { ownSheet: 0, otherSheet: 0, acrossLine: 0 }); SL[w === 0 ? 'ownSheet' : w < 1 ? 'otherSheet' : 'acrossLine']++; } // (beta 6.4)
@@ -5359,7 +5694,7 @@
           let lead = null; if (!ph && NS.leader) { const la = add2(p.dp, u, rOf(p) * 1.6 + 0.3), lb = add2(q, u, -nd / 2 - 0.2), L = dist2(la, lb); if (L > 0.5 && (la[0] - p.dp[0]) * (lb[0] - la[0]) + (la[1] - p.dp[1]) * (lb[1] - la[1]) > 0) { const m = [(la[0] + lb[0]) / 2, (la[1] + lb[1]) / 2]; lead = Spots.box(m[0], m[1], L, 0.4, deg(u)); } }
           // (a number's circle is kept off the road by RING above: the road lines and the cable inside the road do not count for its box)
           if (lead) { const la = add2(p.dp, u, rOf(p) + 0.2), L = dist2(la, q) - nd / 2; let thru = false; for (let k = 1; k * 1.0 < L; k++) if (R.idx.inside(add2(la, u, k * 1.0), -1, 0.3)) { thru = true; break; } if (thru) continue; } // (never through a road)
-          if (mine && !(ph ? spots.hits(c.boxes[0]) : spots.hitsW(c.boxes[0], NUM_W)) && !(lead && spots.hitsW(lead, LW))) return { free: c, rest };
+          if (mine && !(ph ? spots.hits(c.boxes[0]) : spots.hitsW(c.boxes[0], odnV ? NUM_WO : NUM_W)) && !(lead && spots.hitsW(lead, LW))) return { free: c, rest };
           if (mine) { c.lead = lead; c.cost = tr.cost || 0; rest.push(c); }
         }
         return { free: null, rest };
@@ -5484,7 +5819,7 @@
         if (!cn && S0.ph) { const S1 = setup(p, true), r1 = search(S1, Infinity); if (r1.free) { commit(S1, r1.free, 'number: no room for its photo'); nNoRoom++; mkPut(round, S1, r1.free, 'number: no room for its photo', 'later', { out: 'num', left: lf }); continue; } } // (v2.42.26: no room for its photo anywhere: its number)
         if (!cn && S0.ph && TIDY) { nNoRoom++; drop++; mkPut(round, S0, null, how, 'later', { out: 'drop', left: lf }); continue; } // (beta 6.0: Tidy: not over anything either: left out, listed in the README, as the note says)
         // nothing free: the place covering least (v2.41.1: a number's circle over something counts more than its leader line across it)
-        const bad = (x) => (S0.ph ? spots.hits(x.boxes[0]) : spots.hitsW(x.boxes[0], NUM_W)) * 10 + (x.lead ? Math.min(1, spots.hitsW(x.lead, LEAD_W2)) * 3 + spots.hitsW(x.lead, LEAD_W2) * 0.2 : 0) + (p.on ? x.cost * 0.5 : x.gap);
+        const bad = (x) => (S0.ph ? spots.hits(x.boxes[0]) : spots.hitsW(x.boxes[0], odnV ? NUM_WB : NUM_W)) * 10 + (x.lead ? Math.min(1, spots.hitsW(x.lead, LEAD_W2)) * 3 + spots.hitsW(x.lead, LEAD_W2) * 0.2 : 0) + (p.on ? x.cost * 0.5 : x.gap);
         if (!cn) { how = 'not free'; miss++; ms = true; cn = r.rest.reduce((b, x) => (!b || bad(x) < bad(b) ? x : b), null) || { q: add2(p.dp, p.ov || [1, 0], rOf(p) + 2 + Math.hypot(w, h) / 2), u: p.ov || [1, 0], boxes: [] }; }
         commit(S0, cn, how); mkPut(round, S0, cn, how, 'later', { out: 'commit', ...(shK != null ? { shrunk: shK } : {}), ...(shO ? { over: true } : {}), ...(ms ? { miss: true } : {}), ...(lf ? { left: true } : {}) });
       }
@@ -5784,10 +6119,15 @@
     const sheetWins = geoCells.map((c) => [gox + c.i * cell, goy + c.j * cell, gox + (c.i + 1) * cell, goy + (c.j + 1) * cell, ...(NU > 1 ? [NU] : [])]); // (beta 4.8: Tidy: with the grid's NU, for the sizes)
     const boxIn = (b, W, m) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].every(([u, v]) => { const x = b.cx + b.ux * b.hw * u + b.vx * b.hh * v, y = b.cy + b.uy * b.hw * u + b.vy * b.hh * v; return x >= W[0] + m && x <= W[2] - m && y >= W[1] + m && y <= W[3] - m; });
     let nCableNames = 0;
-    for (const ch of chains) {
-      const txt = label.get(ch.cable); if (!txt || !ch.pieces || !ch.pieces.length) continue; let nameN = 0;
-      const own = (W) => job.cabLabels && cabAt.some(([k, q]) => k === (ch.cable || '') && q[0] >= W[0] && q[0] <= W[2] && q[1] >= W[1] && q[1] <= W[3]); // v2.42.23: the cable's own labels on that sheet: no second tag
-      const th = TIDY ? TS.span(wMed) : Math.max(1.4, 2.0 * kG), off = th * 0.75 + 0.6; // (beta 4.8: Tidy: as the span lengths)
+    /* (beta 7.74, ODN) each of the plan's own cables by its own name (never "PROPOSED 12C FIGURE 8 FOC" beside SUB-FEEDER 2): on the sheets it runs 40 m or more on where it has no label yet,
+       as large as its labels, beside its own line; where every place would cover something, not on that sheet (it has its name on the others) */
+    const odnCh = odnV && job.cabLabels ? FIB.filter((f) => !f.ex && f.lbl).map((f) => ({ cable: f.cab, ids: f.path.map(String), txt: f.lbl, run: f.n, pieces: f.steps.filter((s) => !s.gap).map((s) => { const P = byId.get(String(s.a)), Q = byId.get(String(s.b)); if (!P || !Q || !P.A || !Q.A) return null;
+      const x = linesOf(null, laneInfo.get(K2(s.a, s.b))).find((y) => y.n === f.n && !y.ex); return x ? cabLineOf(x, P, Q, geoOf(P, Q)) : null; }).filter(Boolean) })) : [];
+    const onFib = (ch) => ch.ids.slice(1).every((id, i) => fibKeys.has(K2(ch.ids[i], id)));
+    for (const ch of odnCh.length ? [...chains.filter((c) => !onFib(c)), ...odnCh] : chains) {
+      const txt = ch.txt || label.get(ch.cable); if (!txt || !ch.pieces || !ch.pieces.length) continue; let nameN = 0;
+      const own = (W) => job.cabLabels && ch.txt ? MV.some((m) => m.kind === 'cable' && m.name === `RUN ${ch.run}` && m.box.cx >= W[0] && m.box.cx <= W[2] && m.box.cy >= W[1] && m.box.cy <= W[3]) : job.cabLabels && cabAt.some(([k, q]) => k === (ch.cable || '') && q[0] >= W[0] && q[0] <= W[2] && q[1] >= W[1] && q[1] <= W[3]); // v2.42.23: the cable's own labels on that sheet: no second tag
+      const th = ch.txt ? CL_TH : TIDY ? TS.span(wMed) : Math.max(1.4, 2.0 * kG), off = th * 0.75 + 0.6; // (beta 4.8: Tidy: as the span lengths)
       const place = (W, relaxed) => { const thW = th / ((W && W[4]) || 1); // (beta 4.8: Tidy: on a finer grid, as much smaller) v2.42.10 relaxed: a sheet with no free room still gets the name, where it covers least, smaller first
         const segs = [], cands = []; let total = 0;
         for (const line of ch.pieces) for (const piece of W ? clipLine(line, [W[0] + 4, W[1] + 4, W[2] - 4, W[3] - 4]) : [line]) for (let k = 1; k < piece.length; k++) { const L = dist2(piece[k - 1], piece[k]); total += L; if (L > 1) segs.push({ L, a: piece[k - 1], b: piece[k] }); }
@@ -5807,18 +6147,18 @@
         // on a sheet: only where it covers nothing; the one fallback: where it covers least, never over a street name if it can help it
         const wf = (t) => (t === 'street' ? 6 : t === 'road' ? 0.2 : 1), nOf = (x) => (x && x.n) || 0;
         const full = cands.filter((x) => x.h >= thW - 1e-9), small = cands.filter((x) => x.h < thW - 1e-9);
-        let c = W && !relaxed ? pick(spots, cands) : full.length ? pickW(spots, full, wf) : pickW(spots, small, wf); if (W && !relaxed && c.n > 0) return false;
+        let c = W && !relaxed ? pick(spots, cands) : full.length ? pickW(spots, full, wf) : pickW(spots, small, wf); if ((ch.txt || (W && !relaxed)) && c && c.n > 0) return false; if (ch.txt && !c) return false;
         if ((!W || relaxed) && nOf(c) >= 1 && small.length && full.length) { const s2 = pickW(spots, small, wf); if (s2 && nOf(s2) < nOf(c)) c = s2; } // smaller only when the full size would cover a label
         putName(c, thW); lkPut(kN, { r: 'ok', q: c.q, rd: c.rd, h: c.h || thW }); return true;
       };
       /* (beta 7.21, fast edits) on each sheet (and the run's one fallback, x) what was done kept: its name where it was (q, rd, h), none, or its cable's own
          label there (own): as then, whatever moved since */
-      const putName = (c, thW) => { nameN++; owning(`cabname:${ch.ids[0]}|${ch.ids[ch.ids.length - 1]}#${nameN}`, 'cablename', null, { at: c.q, name: txt }, () => o.text(lay('MISC'), c.q[0], c.q[1], c.h || thW, txt, { rot: c.rd, ha: 1, va: 2, style: 'arial', color: (CABLE_STYLE[ch.cable] || {}).color || null })); spots.add(c.boxes); nCableNames++; }; // ((beta 7.12, Drawing edit) an element: cabname:<its run's first point>|<last point>#<n>, n from 1 in the order written)
+      const putName = (c, thW) => { nameN++; owning(`cabname:${ch.txt ? `R${ch.run}|` : ''}${ch.ids[0]}|${ch.ids[ch.ids.length - 1]}#${nameN}`, 'cablename', null, { at: c.q, name: txt }, () => o.text(lay('MISC'), c.q[0], c.q[1], c.h || thW, txt, { rot: c.rd, ha: 1, va: 2, style: 'arial', color: (CABLE_STYLE[ch.cable] || {}).color || null })); spots.add(c.boxes); nCableNames++; }; // ((beta 7.12, Drawing edit) an element: cabname:<its run's first point>|<last point>#<n>, n from 1 in the order written)
       let kN = '';
       const kept = (k) => { kN = k; const L = LKI ? LKI[k] : null; if (!L || !['own', 'no', 'ok'].includes(L.r)) return null; lkPut(k, L); if (L.r !== 'ok') return L.r === 'own'; putName({ q: L.q, rd: L.rd, h: L.h, boxes: [textBox(L.q[0], L.q[1], L.h, txt, L.rd, 1, 2)] }, L.h); return true; };
-      const kBase = `cn:${ch.ids[0]}|${ch.ids[ch.ids.length - 1]}`;
+      const kBase = `cn:${ch.txt ? `R${ch.run}|` : ''}${ch.ids[0]}|${ch.ids[ch.ids.length - 1]}`;
       let n = 0; for (const [wi, W] of sheetWins.entries()) { const K = kept(`${kBase}:${geoNo[wi]}`); /* ((stage 29) its number among every cell) */ if (K != null) { if (K) n++; continue; } if (own(W)) { lkPut(kN, { r: 'own' }); n++; } else if (place(W) || place(W, true)) n++; else lkPut(kN, { r: 'no' }); } // v2.42.10: on every GEO sheet the run crosses (v2.42.23: where it has no label of its own)
-      if (!n && !(job.cabLabels && cabDone.has(ch.cable || ''))) { const K = kept(`${kBase}:x`); if (K == null && !place(null)) lkPut(kN, { r: 'no' }); }
+      if (!n && !(ch.txt ? MV.some((m) => m.kind === 'cable' && m.name === `RUN ${ch.run}`) : job.cabLabels && cabDone.has(ch.cable || ''))) { const K = kept(`${kBase}:x`); if (K == null && !place(null)) lkPut(kN, { r: 'no' }); }
     }
     let nPois = 0, nIcons = 0; const placed = [], poiSkip = { outside: 0, dup: 0, noRoom: 0 }; // v2.39.1: why a place was not written
     // v2.35.6: the landmark's icon (OpenStreetMap Carto / Maki, CC0) as a block of solid fills, on its own layer
@@ -5886,15 +6226,37 @@
     // along its line or its area's edge (slid along it up to 60 m), where it covers least on its sheet; 2 m high (Tidy: 1.6 mm printed), or the kit's PLAN REFERENCE height
     if (refDo && refDo.names.length) {
       const RH = kitH('PLAN REFERENCE', 1, (printK || 0.62) * NU) || (TIDY ? 1.6 / ((printK || 0.62) * NU) : 2.0), pr = 0.9 / NU;
+      /* ((beta 7.76) a NAP boundary's name: inside it, clear of its line, so that of two side by side it is seen whose it is: bsOf, how far from the line; outOf, 5 for a place not inside) */
+      const inR = (q, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > q[1]) !== (P[j][1] > q[1]) && q[0] < (P[j][0] - P[i][0]) * (q[1] - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; }, bsOf = (it) => { if (it.k0 !== 'nap') return [0.9, -0.9, 1.8, -1.8]; const b = 0.85 + (it.lw / 2 + 0.2) / ((printK || 0.62) * NU) / RH; return [b, -b, b + 0.9, -b - 0.9]; }, outOf = (it, bx) => (it.k0 === 'nap' && !(inR([bx.cx, bx.cy], it.ring) && corners(bx).every((q) => inR(q, it.ring))) ? 5 : 0);
       for (const it of refDo.names) {
         const W = wins.find((w) => it.q[0] >= w[0] && it.q[0] <= w[2] && it.q[1] >= w[1] && it.q[1] <= w[3]), rd = it.kind === 'pin' ? 0 : readable(deg(it.u)), ru = [Math.cos(rd * Math.PI / 180), Math.sin(rd * Math.PI / 180)], rv = [-ru[1], ru[0]], C = [];
         const rw = it.rw != null ? it.rw : pr, rh = it.rh != null ? it.rh : pr; // ((beta 7.24) the pin's symbol or icon: half its width and height)
         if (it.kind === 'pin') for (const s of [1, 2, 3]) C.push({ d: [rw + 0.4 * RH * s, 0], ha: 0 }, { d: [-(rw + 0.4 * RH * s), 0], ha: 2 }, { d: [0, rh + 0.9 * RH * s], ha: 1 }, { d: [0, -(rh + 0.9 * RH * s) - (it.dn || 0)], ha: 1 }); // (below a map pin: below its tip)
-        else for (const a of [0, 4, -4, 8, -8, 14, -14, 20, -20, 30, -30]) for (const b of [0.9, -0.9, 1.8, -1.8]) C.push({ d: [ru[0] * a * RH + rv[0] * b * RH, ru[1] * a * RH + rv[1] * b * RH], ha: 1 });
-        const cs = C.map((c, i) => { const x = it.q[0] + c.d[0], y = it.q[1] + c.d[1], bx = textBoxA(x, y, RH, it.nm, rd, c.ha, 2); return { x, y, ha: c.ha, bx, i, n: spots.hitsW(bx, LL_W) + (W && !inside(bx, W, 1) ? 100 : 0) }; });
-        const c = cs.find((z) => !z.n) || cs.slice().sort((a, b) => a.n - b.n || a.i - b.i)[0];
+        else for (const a of [0, 4, -4, 8, -8, 14, -14, 20, -20, 30, -30]) for (const b of bsOf(it)) C.push({ d: [ru[0] * a * RH + rv[0] * b * RH, ru[1] * a * RH + rv[1] * b * RH], ha: 1 });
+        const cs = C.map((c, i) => { const x = it.q[0] + c.d[0], y = it.q[1] + c.d[1], bx = textBoxA(x, y, RH, it.nm, rd, c.ha, 2); return { x, y, ha: c.ha, bx, i, n: spots.hitsW(bx, LL_W) + (W && !inside(bx, W, 1) ? 100 : 0) + outOf(it, bx) }; });
+        /* ((beta 7.73, ODN) a cluster's name: where its usual places all cover something, along any of its edges on a sheet, every 6 m, the longest edge first) */
+        if (it.all && !cs.some((z) => !z.n)) for (const E of it.all) { const r1 = readable(deg(E.u)), v1 = [-Math.sin(r1 * Math.PI / 180), Math.cos(r1 * Math.PI / 180)], N1 = Math.min(20, Math.floor(E.len / 12));
+          for (let k = 0; k <= 2 * N1; k++) { const a = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 6; for (const b of bsOf(it)) { const x = E.q[0] + E.u[0] * a + v1[0] * b * RH, y = E.q[1] + E.u[1] * a + v1[1] * b * RH, bx = textBoxA(x, y, RH, it.nm, r1, 1, 2), w1 = wins.find((w) => x >= w[0] && x <= w[2] && y >= w[1] && y <= w[3]); cs.push({ x, y, ha: 1, bx, i: cs.length, rd: r1, n: spots.hitsW(bx, LL_W) + (!w1 || !inside(bx, w1, 1) ? 100 : 0) + outOf(it, bx) }); } }
+          if (cs.some((z) => !z.n)) break; }
+        const c = cs.find((z) => !z.n) || cs.slice().sort((a, b) => a.n - b.n || a.i - b.i)[0], cr = c.rd != null ? c.rd : rd;
         const tid = `reftx:${it.rid.slice(it.rid.indexOf(':') + 1)}`; own(tid, 'refname', null, { label: it.nm, at: [c.x, c.y] }); // ((beta 7.26, grid and reference items) its name an item of its own, the part of its pin, line or area
-        owning(...partOwn(tid, 'refname', null, it.rid, 'refname'), () => o.text(refDo.lay, c.x, c.y, RH, it.nm, kitT('PLAN REFERENCE', { ...(rd ? { rot: rd } : {}), ha: c.ha, va: 2, style: 'arial' }))); spots.add(c.bx);
+        owning(...partOwn(tid, 'refname', null, it.rid, 'refname'), () => o.text(it.lay || refDo.lay, c.x, c.y, RH, it.nm, kitT('PLAN REFERENCE', { ...(it.color ? { color: it.color } : {}), ...(cr ? { rot: cr } : {}), ha: c.ha, va: 2, style: 'arial' }))); spots.add(c.bx); if (it.ring) it.on = [c.x, c.y];
+      }
+      /* ((beta 7.74, ODN) the owner: "can you put cluster ID labels at least 1 per grid?") a cluster's name on every other GEO sheet it covers, inside it: along its edges there, else in the
+         open; a sheet that only a corner of a cluster is on has that name where it has no other. Each an item of its own: reftx:<key>:<the sheet's column>_<row> */
+      /* ((beta 7.76) the owner: "i do not see any cluster ID or Name label being shown? if none, can use add it on the drawing?") a NAP boundary's name the same way (its NAP's ID, as the app sends it): on
+         every sheet that holds a fifth of it or more */
+      const CL = refDo.names.filter((it) => it.ring); if (CL.length) {
+        const cut = (ring, w) => { let P = ring; for (const [ax, lim, sg] of [[0, w[0], 1], [0, w[2], -1], [1, w[1], 1], [1, w[3], -1]]) { const inn = (q) => sg * (q[ax] - lim) >= 0, out = []; for (let k = 0; k < P.length; k++) { const a = P[k], b = P[(k + 1) % P.length]; if (inn(a)) out.push(a); if (inn(a) !== inn(b)) { const t = (lim - a[ax]) / (b[ax] - a[ax]); out.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]); } } P = out; if (P.length < 3) return []; } return P; };
+        const areaOf = (P) => Math.abs(P.reduce((t, a, i) => { const b = P[(i + 1) % P.length]; return t + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2, on = (q, w) => q[0] >= w[0] && q[0] <= w[2] && q[1] >= w[1] && q[1] <= w[3];
+        wins.forEach((w, wi) => { let said = CL.filter((it) => it.k0 !== 'nap' && it.on && on(it.on, w)).length; const G = CL.filter((it) => !(it.on && on(it.on, w))).map((it) => { const P = cut(it.ring, w); return { it, P, A: P.length ? areaOf(P) : 0 }; }).filter((g) => g.A > 1).sort((a, b) => b.A - a.A);
+          for (const { it, P, A } of G) { const wd = 2 * textBoxA(0, 0, RH, it.nm, 0, 1, 2).hw; if (it.k0 === 'nap' ? A < 0.2 * areaOf(it.ring) : said && A < Math.max(wd * RH * 4, 0.01 * cell * cell)) continue;
+            const E = []; it.ring.forEach((a, i) => { const s = clipLine([a, it.ring[(i + 1) % it.ring.length]], [w[0] + 2, w[1] + 2, w[2] - 2, w[3] - 2])[0]; if (s && s.length > 1) { const L = dist2(s[0], s[s.length - 1]); if (L > 8) E.push({ a: s[0], b: s[s.length - 1], L, u: unit(s[0], s[s.length - 1]) }); } }); E.sort((a, b) => b.L - a.L);
+            const cx = P.reduce((t, q) => t + q[0], 0) / P.length, cy = P.reduce((t, q) => t + q[1], 0) / P.length, I = []; for (let i = 1; i < 12; i++) for (let j = 1; j < 12; j++) { const q = [w[0] + (w[2] - w[0]) * i / 12, w[1] + (w[3] - w[1]) * j / 12]; if (inR(q, P)) I.push(q); } I.sort((a, b) => Math.hypot(a[0] - cx, a[1] - cy) - Math.hypot(b[0] - cx, b[1] - cy));
+            let best = null; const t1 = (x, y, th, rd) => { const bx = textBoxA(x, y, th, it.nm, rd, 1, 2), n = spots.hitsW(bx, LL_W) + (inside(bx, w, 1) ? 0 : 100) + (inR([x, y], it.ring) ? 0 : 0.5) + outOf(it, bx); if (!best || n < best.n - 1e-9) best = { x, y, th, rd, bx, n }; return !n; };
+            found: for (const k of [1]) { /* (beta 7.76: one size) */ const th = RH * k; for (const e of E) { const rd = readable(deg(e.u)), v = [-e.u[1], e.u[0]], m = [(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2], N = Math.min(20, Math.floor(e.L / 12)); for (let z = 0; z <= 2 * N; z++) { const s = (z % 2 ? 1 : -1) * Math.ceil(z / 2) * 6; for (const b of bsOf(it)) if (t1(m[0] + e.u[0] * s + v[0] * b * th, m[1] + e.u[1] * s + v[1] * b * th, th, rd)) break found; } } for (const q of I) if (t1(q[0], q[1], th, 0)) break found; }
+            if (!best) continue; const b = best, gc = geoCells[wi], tid = `reftx:${it.rid.slice(it.rid.indexOf(':') + 1)}:${gc.i}_${gc.j}`; own(tid, 'refname', null, { label: it.nm, at: [b.x, b.y] });
+            owning(...partOwn(tid, 'refname', null, it.rid, 'refname'), () => o.text(it.lay || refDo.lay, b.x, b.y, b.th, it.nm, kitT('PLAN REFERENCE', { ...(it.color ? { color: it.color } : {}), ...(b.rd ? { rot: b.rd } : {}), ha: 1, va: 2, style: 'arial' }))); spots.add(b.bx); if (it.k0 !== 'nap') said++; } });
       }
     }
     /* beta 4.7: Tidy: a loop's length, an ID or a span length the steps before left over another text (their place was worked out
@@ -5936,6 +6298,25 @@
     const vlayH = addLayer(d, S, VLAY, 1);
     const vlt = S.ltypes.has('DASHED') ? 'DASHED' : null, WHITE = { color: 255, tc: 0xFFFFFF };
     rep.vicinities = [];
+    /* (beta 7.77, the owner: "Project area, can you make it more suitable for ODN plan? problem is that the cables are a mess to look at. is there more cleanly way of doing this atleast for ODN?")
+       An ODN's Project area map: its network once per street (netLines), thin solid lines with a thin white edge, the feeder wider and over the sub-feeders; the OLT and each LCP marked;
+       a small key. CORE and ACCESS: the broken line of each cable, as before. */
+    const odnVic = job.odn && FIB.length ? (lk, vk) => netLines(FIB.map((f) => ({ ex: !!f.ex, fd: f.fd != null ? !!f.fd : /FEEDER/i.test(f.lbl || '') && !/SUB-?\s?FEEDER/i.test(f.lbl || ''),
+      L: f.path.map((id) => byId.get(String(id))).filter((p) => p && (locOfPt.get(p) || 0) === lk).map((p) => p.dp || [p.E, p.N]) })), 9 * vk) : null;
+    const drawNet = (o1, NL, V) => {
+      const { vsh, vk, vb } = V, k = V.rw / 16.5, dot = (q, r, col) => o1.lwpoly(VLAY, [[q[0] - r / 2, q[1], 1], [q[0] + r / 2, q[1], 1]], { closed: true, w: r, ...col }), // (a filled disc of radius r)
+        colOf = (l) => VS.route || (l.ex ? 5 : l.fd ? 1 : 30), wOf = (l) => (l.fd ? 7 : 4.5) * k, edge = 2.6 * k, seq = NL.slice().sort((a, b) => (a.fd ? 1 : 0) - (b.fd ? 1 : 0));
+      seq.forEach((l) => o1.lwpoly(VLAY, l.L.map(vsh), { w: wOf(l) + edge, ...WHITE, gen: true })); seq.forEach((l) => o1.lwpoly(VLAY, l.L.map(vsh), { w: wOf(l), color: colOf(l), gen: true }));
+      const box = (p) => /LCP/i.test(p.napType || '') || /LCP/i.test(p.nap2Type || ''), lcps = V.lpts.filter(box), olts = V.lpts.filter((p) => p.el === 'Site' && FIB.some((f) => !f.ex && (String(f.path[0]) === String(p.id) || String(f.path[f.path.length - 1]) === String(p.id)))), at = (p) => vsh(p.dp || [p.E, p.N]);
+      lcps.forEach((p) => { dot(at(p), 6.4 * k, { color: 7, tc: 0x000000 }); dot(at(p), 4.6 * k, { color: 3 }); }); olts.forEach((p) => { dot(at(p), 11 * k, WHITE); dot(at(p), 8.5 * k, { color: 5 }); });
+      const mOf = (l) => l.L.reduce((t, q, i) => (i ? t + Math.hypot(q[0] - l.L[i - 1][0], q[1] - l.L[i - 1][1]) : 0), 0); // (a feeder shorter than the OLT's own mark: not in the key)
+      const keyL = [['line', 'FEEDER', { fd: true }], ['line', 'SUB-FEEDER', { fd: false }], ['line', 'EXISTING', { ex: true, fd: false }], ['lcp', 'LCP'], ['olt', 'OLT']].filter(([t, , l]) => (t === 'lcp' ? lcps.length : t === 'olt' ? olts.length : NL.some((x) => !!x.ex === !!l.ex && (l.ex || x.fd === l.fd) && mOf(x) > 12 * k))); if (!keyL.length) return;
+      const h = 11 * vk, rh = 2 * h, x0 = vb[0] + 14 * vk, y1 = vb[3] - 14 * vk, W = 13.5 * h, H = keyL.length * rh + 0.8 * h, q0 = vsh([x0, y1]); // (top left, inside the map)
+      o1.lwpoly(VLAY, [[q0[0], q0[1] - H / 2], [q0[0] + W, q0[1] - H / 2]], { w: H, ...WHITE }); o1.lwpoly(VLAY, [[q0[0], q0[1]], [q0[0] + W, q0[1]], [q0[0] + W, q0[1] - H], [q0[0], q0[1] - H]], { closed: true, w: vk, color: 8 });
+      keyL.forEach(([t, say, l], i) => { const y = q0[1] - 0.4 * h - (i + 0.5) * rh, x = q0[0] + 2.2 * h; if (t === 'line') o1.lwpoly(VLAY, [[x - 1.6 * h, y], [x + 1.6 * h, y]], { w: Math.min(0.9 * h, Math.max(wOf(l), (l.fd ? 0.55 : 0.32) * h)), color: colOf(l) }); else { if (t === 'lcp') dot([x, y], 0.62 * h, { color: 7, tc: 0x000000 }); dot([x, y], (t === 'lcp' ? 0.45 : 0.62) * h, { color: t === 'lcp' ? 3 : 5 }); }
+        o1.text(VLAY, q0[0] + 4.6 * h, y, h, say, kitT('PLAN VICINITY MAP', { ha: 0, va: 2, style: 'arial', color: 250 })); });
+      rep.vicinityNet = { lines: NL.map((l) => ({ fd: l.fd, ex: l.ex, L: l.L.map((q) => q.slice()) })), lcps: lcps.length, olts: olts.length, key: keyL.map((x) => x[1]) };
+    };
     vics.forEach((v, lk) => { // v2.38: one vicinity map for each place: its route, its points, its circle
       const vic = v.area, vb = v.vb, VDX = v.dx, vsh = v.sh, vk = vic[2] / 1500, img = v.image;
       const inLoc = (p) => (locOfPt.get(p) || 0) === lk, lpts = pts.filter(inLoc);
@@ -5953,13 +6334,14 @@
       const lch = chains.filter((ch) => ch.ids && ch.ids.length && locOfId(ch.ids[0]) === lk);
       // v2.41: its colour and width as the user set them (Drawing style; by default red / blue / green by cable, 16.5 m per 1.5 km)
       const rw = VS.routeW * vk;
-      for (const ch of lch) if (ch.line && ch.line.length > 1) o.lwpoly(VLAY, ch.line.map(vsh), { w: rw * 2, ...WHITE, gen: true });
+      if (odnVic) drawNet(o, odnVic(lk, vk), { vsh, vk, rw, vb, lpts });
+      else for (const ch of lch) if (ch.line && ch.line.length > 1) o.lwpoly(VLAY, ch.line.map(vsh), { w: rw * 2, ...WHITE, gen: true });
       // v2.42.10: aerial a red broken line, underground a solid red line (existing: blue); the dashes about three times the line's
       // width on the sheet (the sheets scale line types to paper, PSLTSCALE 1: the dash was 30 times the map's line before)
       const vL = S.layouts.find((x) => x.name === vicNames[lk]), vvp = vL && bigVp(vL), kv = (vvp ? num(vvp, 41, 400) : 400) / (vic[2] || 1500);
       const dash0 = (() => { const lt = S.T.find((r) => typ(r) === 'LTYPE' && get(r, 2) === vlt), d0 = lt ? Math.abs(num(lt, 49, 0.5)) : 0.5; return d0 > 0 ? d0 : 0.5; })();
       const vlts = Math.max(0.5, (3 * rw * kv) / dash0);
-      for (const ch of lch) if (ch.line && ch.line.length > 1) o.lwpoly(VLAY, ch.line.map(vsh), { w: rw, color: VS.route || (ch.existing ? 5 : 1), lt: ch.ug ? null : vlt, lts: vlt && !ch.ug ? vlts : 0, gen: true });
+      if (!odnVic) for (const ch of lch) if (ch.line && ch.line.length > 1) o.lwpoly(VLAY, ch.line.map(vsh), { w: rw, color: VS.route || (ch.existing ? 5 : 1), lt: ch.ug ? null : vlt, lts: vlt && !ch.ug ? vlts : 0, gen: true });
       if (!lch.some((ch) => ch.line && ch.line.length > 1)) { // a place with no cable route (points not linked yet): a dot at each point, as before
         const vDot = (q, r, col) => o.lwpoly(VLAY, [[q[0] - r / 2, q[1], 1], [q[0] + r / 2, q[1], 1]], { closed: true, w: r, ...col }); // a filled disc of radius r
         for (const p of lpts) { if (p.el === 'NAP' || p.el === 'Closure') continue; const q = vsh(p.dp || [p.E, p.N]); vDot(q, 14 * vk, WHITE); vDot(q, 9.5 * vk, { color: 1 }); } }
@@ -6905,6 +7287,7 @@
         const B = E.box, cutOn = cutOf(E, B), k = E.kind, p = E.p;
         const o2 = { id: E.id, kind: k, box: [B.cx, B.cy, B.w, B.h, B.a || 0], anchor: E.anchor, how: E.how, handles: E.recs.map((r) => r[1][1]) };
         if (E.kind === 'naptext') o2.ta = E.ta || 'along'; // ((stage 40, item 157) a NAP box's label: 'along' its box, 'level', or 'hand' (turned by hand): planEdit turns it with its box only along it
+        if (odnMk.has(E.id)) o2.mk = odnMk.get(E.id);
         if (E.par) { o2.par = E.par; o2.kit = E.kit; if (ownAt(E)) o2.placed = true; const w0 = PART.get(E.id).was; if (w0 && w0 !== E.par) o2.was = w0; } // ((beta 7.22, parts) the element it is a part of: it goes where that one is moved while it has no place of its own (placed: it has one, its pin's at); kit: the kind it was a text of (sized as that kind); was: the item it was in until 7.21, when not that one)
         if (p) Object.assign(o2, { point: String(p.id), name: String(p.poleId || p.id) }); else o2.name = nm(E);
         if (E.pole) o2.pole = E.pole; if (k === 'span') o2.span = E.key.split('|');
@@ -7105,6 +7488,11 @@
     // v2.42.9: the Exported by line (put by the seed tool at 6478, -6209.5 on each sheet) starts after the sheet's CONFIDENTIAL line,
     // which AutoCAD draws wider than the seed tool reckoned (ROMANS): the two overlapped
     for (const L of S.layouts) { if (L.name === 'Model') continue; for (const r of layoutEnts(d, S, L)) if (typ(r) === 'MTEXT' && textOf(r).includes('@@EXPORTED_BY@@') && Math.abs(num(r, 10, 0) - 6478) < 0.5 && Math.abs(num(r, 20, 0) + 6209.5) < 0.5) setFirst(r, 10, F(6508)); }
+    /* (beta 7.78, the owner: an ODN's PLA ID, OLT ID, OLT name and site name on the cover) V.siteLines: the lines of SITE_NAME are a text of their own on the title sheet, where the template has that field, as
+       high as lets all of them stand in the room it leaves for its two (its own text is one height in many viewers, whatever its codes say) */
+    { const SL = V.siteLines && V.SITE_NAME && V.SITE_NAME.TITLE, tl = Array.isArray(SL) && SL.length > 2 && S.layouts.find((L) => L.name === 'TITLE'), r0 = tl && layoutEnts(d, S, tl).find((r) => typ(r) === 'MTEXT' && textOf(r).includes('@@SITE_NAME@@') && (+get(r, 71) || 1) <= 3), po = r0 && paperOut(d, S, tl, Out);
+      if (po) { const raw = all(r0, 3).join('') + (get(r0, 1) || ''), H = +get(r0, 40) || 1, pre = raw.slice(0, raw.indexOf('@@SITE_NAME@@')).replace(/@@LOCATION@@\\P/g, ''), k = (pre.match(/\\P|\^J/g) || []).length, h = Math.min(0.75 * H, 4.5 * H / (1 + (SL.length - 1) * 5 / 3)), font = (pre.match(/\\f[^;]*;/g) || ['']).pop();
+        po.mtext(get(r0, 8) || '0', +get(r0, 10), +get(r0, 20) - k * H * 5 / 3, h, `${font}${SL.map(mtextEsc).join('\\P')}`, { att: +get(r0, 71) || 1 }); setText(r0, raw.replace(/\(?@@SITE_NAME@@\)?/, '')); filled.add('SITE_NAME'); } }
     for (const L of S.layouts) { if (L.name === 'Model') continue; for (const r of layoutEnts(d, S, L)) fill(r, L.name, L.name === 'TITLE'); }
     if (paging) for (const r of S.blocks.get('PAGING').ents) fill(r, null, true);
     { // 2.44.8: the role under the third signature line of the title block reads PROJECT MANAGER (the template says Head-Cable Engineering), on every sheet
@@ -7303,7 +7691,8 @@
     // beta 6.7: a row for each conduit used (size and runs), its route metres (the pipe metres, route × runs, are in the README); the largest first
     const PMI_CDX = Object.keys(ugCd).sort((x, y) => parseFloat(y.split('x')[1]) - parseFloat(x.split('x')[1]) || +y.split('x')[0] - +x.split('x')[0]).map((ck) => { const [r, c] = ck.split('x'); return [`PROPOSED CONDUIT ${c}MM X ${r} RUN${+r > 1 ? 'S' : ''}`, `PMI_CONDUIT_${ck.replace('.', '_')}`, 'm']; });
     const PMI_XRTA = ((X) => X.slice(0, 8).concat(X.slice(8).filter((x) => x[1] === 'PMI_GROUNDING')))((Array.isArray(job.pmiExtraRows) ? job.pmiExtraRows : []).filter((x) => Array.isArray(x) && x[0] && x[1])).map(([lb, k]) => [String(lb).toUpperCase().slice(0, 40), String(k)]); // ((stage 37, decision 3) the grounding row kept past the eight)
-    const PMI_XROWS = PMI_XRTA.concat(PMI_UGX.map(([lb, k]) => [lb, k]), PMI_CDX.map(([lb, k]) => [lb, k])); // (the rows added at the foot of the template's PMI table: the RTA rows, then the shallow trenches and the conduits)
+    const PMI_ODN = (Array.isArray(job.pmiOdnRows) ? job.pmiOdnRows : []).filter((x) => Array.isArray(x) && x[0] && x[1]).slice(0, 8).map(([lb, k]) => [String(lb).toUpperCase().slice(0, 40), String(k)]); // ((beta 7.77) an ODN's own rows, the last ones: its NAP boxes, splitters and splices
+    const PMI_XROWS = PMI_XRTA.concat(PMI_UGX.map(([lb, k]) => [lb, k]), PMI_CDX.map(([lb, k]) => [lb, k]), PMI_ODN); // (the rows added at the foot of the template's PMI table: the RTA rows, then the shallow trenches and the conduits)
     const ugVals = Object.fromEntries(Object.entries(UGV).map(([k, v]) => [k, /MANHOLE|SERVICE_BOX/.test(k) ? String(v) : `${(Math.round(v * 10) / 10).toFixed(1)}m`]));
     { // the template's PMI table (model space): each of these rows' quantity cell, where the template has it empty
       const ENT = d.sec('ENTITIES').recs, norm = (x) => String(x).replace(/\\[A-Za-z][^;]*;|[{}]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
@@ -7363,7 +7752,7 @@
     if (job.pmiItems && N > 0) {
       const PMI_ROWS = [['TOTAL CABLE LENGTH', 'PMI_TOTAL_CABLE_LENGTH', 'm'], ['AERIAL CABLE LENGTH', 'PMI_AERIAL_CABLE_LENGTH', 'm'], ['EXISTING GT POLE', 'PMI_EXISTING_GT_POLE'], ['PROPOSED POLE', 'PMI_PROPOSED_POLE'],
         ['RTA CONVERGE', 'PMI_RTA_CONVERGE'], ['RTA LOCAL COOP', 'PMI_RTA_LOCAL_COOP'], ['RTA OTHER (PLDT POLE)', 'PMI_RTA_OTHER_PLDT'], ...PMI_XRTA, ['UNDERGROUND CABLE LENGTH', 'PMI_UG_CABLE_LENGTH', 'm'], ['PROPOSED HDD', 'PMI_HDD', 'm'],
-        ['PROPOSED OPEN TRENCH', 'PMI_OPEN_TRENCH', 'm'], ...PMI_UGX, ['PROPOSED MICRO TRENCH', 'PMI_MICRO_TRENCH', 'm'], ['MAXCELL INNER DUCT', 'PMI_MAXCELL_INNER_DUCT', 'm'], ...PMI_CDX, ['PROPOSED MANHOLE', 'PMI_MANHOLE'], ['PROPOSED SERVICE BOX', 'PMI_SERVICE_BOX'], ['FIBER TERMINATION', 'PMI_FIBER_TERMINATION'], ['PROPOSED HYBRID CLOSURE', 'PMI_HYBRID_CLOSURE']];
+        ['PROPOSED OPEN TRENCH', 'PMI_OPEN_TRENCH', 'm'], ...PMI_UGX, ['PROPOSED MICRO TRENCH', 'PMI_MICRO_TRENCH', 'm'], ['MAXCELL INNER DUCT', 'PMI_MAXCELL_INNER_DUCT', 'm'], ...PMI_CDX, ['PROPOSED MANHOLE', 'PMI_MANHOLE'], ['PROPOSED SERVICE BOX', 'PMI_SERVICE_BOX'], ['FIBER TERMINATION', 'PMI_FIBER_TERMINATION'], ['PROPOSED HYBRID CLOSURE', 'PMI_HYBRID_CLOSURE'], ...PMI_ODN];
       const V0 = { ...(job.values || {}), ...ugVals }, PI = { spans: [...(job.pmiItems.spans || []), ...ugPI.spans], points: [...(job.pmiItems.points || []), ...ugPI.points] }, names = geoNames(N), per = new Map(names.map((nm) => [nm, {}])), lost = [];
       const shAt = (x, y) => sheetOf.get(key(ci(x), cj(y))) || null, numOf = (v) => { const m = /-?\d+(?:\.\d+)?/.exec(String(v == null ? '' : v)); return m ? +m[0] : null; };
       const addTo = (nm, v, what) => { if (!nm) { lost.push(what); return; } const o2 = per.get(nm); for (const [k, x] of Object.entries(v || {})) o2[k] = (o2[k] || 0) + (+x || 0); };
@@ -7910,7 +8299,7 @@
       sym: PLAN_KIT.sym.map(([nm, what]) => ({ name: nm, has: S.blocks.has(nm), what })),
     };
   }
-  return { build, clean, repair, mtextWidth, mtextLines, blockBox, drawnBox, Doc, structure, clipLine, roadWidth, layoutRoads, vicCircle, locations, vicArea, markOrder, NUM_STYLE, ID_STYLE, VIC_STYLE, wrapLine, textWidth: arialW, APP_FONTS: APP_FONTS.map((f) => ({ name: f.name, file: f.file, kind: f.kind, from: f.from, ...(f.family ? { family: f.family } : {}) })), version: '2.42.17',
+  return { build, clean, repair, mtextWidth, mtextLines, blockBox, drawnBox, Doc, structure, clipLine, roadWidth, layoutRoads, vicCircle, locations, vicArea, markOrder, NUM_STYLE, ID_STYLE, VIC_STYLE, netLines, wrapLine, textWidth: arialW, APP_FONTS: APP_FONTS.map((f) => ({ name: f.name, file: f.file, kind: f.kind, from: f.from, ...(f.family ? { family: f.family } : {}) })), version: '2.42.17',
     keysNow, idsRename, /* ((beta 7.57, cable label edits) a job's edits under ids of before renamed: { job, moved }; ids renamed in a job or the Drawing's tools (the app renames its own once) */
     riserStd, /* ((stage 11, riser detail) the riser detail's standard sizes, the CEF editor's: what the app's form shows when none is typed) */ postStd: () => ({ ...POST_STD }), /* ((beta 7.22, entrance post) a post's usual sizes: what the form shows) */ withKit, kitOf, napShape, /* ((stage 40, item 157) a NAP box as the plan draws it, for a page that draws it itself) */ PLAN_KIT: { text: PLAN_KIT.text.map(([name, , what, , learn]) => ({ name, what, learn })), layers: PLAN_KIT.layers.map(([name, color, lt, lw, what, learn]) => ({ name, color, lt, lw, what, learn: learn || null })), sym: PLAN_KIT.sym.map(([name, what]) => ({ name, what })) } }; // ((templates, As-plan kit) a template's kit, its starting kit, the kit's names) // ((beta 7.14, Text format) wrapLine, textWidth: the plan's own wrap and measure; APP_FONTS: the app's fonts)
 }));

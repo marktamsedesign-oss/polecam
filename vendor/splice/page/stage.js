@@ -27,12 +27,12 @@
   function renderStage() {
     var O = C.out(), sv = $('sv');
     /* (item 85) model space: an open canvas (no border, no title block), the sheets' frames drawn on it */
-    sv.innerHTML = '<g class="sheet"><rect x="-6000" y="-6000" width="12000" height="12000" fill="#ffffff"/>' + sheetSVG(O.prims) + '</g><g id="selL"></g>';
+    sv.innerHTML = '<g class="sheet"><rect x="-30000" y="-30000" width="60000" height="60000" fill="#ffffff"/>' + sheetSVG(O.prims) + '</g><g id="selL"></g>';
     if (!ST.vb[ST.view]) fit(); else applyVB(); drawSel();
   }
   /* ---------- the view: the sheet in the stage, zoomed and panned (screen mm: x right, y down) ---------- */
   function stageRect() { return $('stage').getBoundingClientRect(); }
-  function padBottom() { if (!C.phone()) return 0; var pn = $('panel'), h = pn ? pn.getBoundingClientRect().height : 132; return Math.min(window.innerHeight * 0.6, (ST.panelOn ? Math.max(132, h) : 132)) + 4; }
+  function padBottom() { if (!C.phone()) return 0; var pn = $('panel'), pk = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--peek')) || 88, h = pn ? pn.getBoundingClientRect().height : pk; return Math.min(window.innerHeight * 0.6, (ST.panelOn ? Math.max(pk, h) : pk)) + 4; }
   function fit() {
     /* (item 85) the drawing and its sheets' frames, all of them */
     var U = null; C.out().boxes.forEach(function (e) { var b = e.box; U = U ? [Math.min(U[0], b[0]), Math.min(U[1], b[1]), Math.max(U[2], b[2]), Math.max(U[3], b[3])] : b.slice(); });
@@ -160,7 +160,7 @@
     var set = {}, ps = [], ln = {}; parts.forEach(function (k2) { set[k2] = 1; var m = /^lane:(.+)\|(\d+)$/.exec(k2); if (m) (ln[m[1]] = ln[m[1]] || {})[m[2]] = 1; });
     /* (item 73: 'cab:<key>@FIBER_ACTIVE', one layer of a part; stage 30, item 82: 'lane:<key>|13', the lane of the rest that carries F13 and its passes) */
     var onLane = function (p) { return p.lnf && p.lnc && p.lnc.some(function (n) { return ln[n] && p.lnf.some(function (f) { return ln[n][f]; }); }); };
-    C.out().prims.forEach(function (p) { if (p.k === 'pl' && ((p.part && (set[p.part] || set[p.part + '@' + p.lay])) || onLane(p)) && p.pts && p.pts.length > 1) ps.push(p.pts); });
+    C.out().prims.forEach(function (p) { if (p.k === 'pl' && ((p.part && (set[p.part] || set[p.part + '@' + p.lay] || (p.way && set[p.part + '@way']))) || onLane(p)) && p.pts && p.pts.length > 1) ps.push(p.pts); });
     if (!ps.length) return '';
     /* (beta 7.33, the owner's photo 1: on a phone the moving dash sat as thick blocks along the cable) its width and dashes in the sheet's own
        units, worked out here for the zoom: about 2 mm of sheet wide and 4 mm dashes, as demo 7 showed them on a computer, never under 2 px or
@@ -197,9 +197,9 @@
      or the closure: along its own cable near the closure first; else a little off its cable there, a tick back to it; else further along its
      cable; else round the closure, a tick to its cable; smaller where the zoom leaves no room at its size; at the last, none (its cable stays lit, its words in the title) */
   var wordsK = null;
-  function wordBoxes() {
+  function wordBoxes() { /* (beta 7.71: with the room a letter's top and foot, and a wider font, take on the screen: the badge met the numbers of fibers close together, zoomed in) */
     var O = C.out(); if (wordsK && wordsK.o === O && wordsK.v === ST.view) return wordsK.b;
-    var b = []; O.prims.forEach(function (p) { if (p.k === 'tx' && String(p.s == null ? '' : p.s).trim()) { var q = SP.primBox([p]); if (isFinite(q[0])) b.push(q); } });
+    var b = []; O.prims.forEach(function (p) { if (p.k === 'tx' && String(p.s == null ? '' : p.s).trim()) { var q = SP.primBox([p]), g = 0.32 * (p.h || 0), up = p.rot && p.rot % 180, w = 0.08 * (up ? q[3] - q[1] : q[2] - q[0]); if (isFinite(q[0])) b.push(up ? [q[0] - g, q[1] - w, q[2] + g, q[3] + w] : [q[0] - w, q[1] - g, q[2] + w, q[3] + g]); } });
     wordsK = { o: O, v: ST.view, b: b }; return b;
   }
   function along(q, d) { /* the point d along the line q (from its first point), and the way it runs there */
@@ -534,7 +534,9 @@
         ST.more = false; ST.pal = ''; window.UI.renderTb(); drawSel(); window.UI.renderInfo(); if (ST.sel.length === 1 && window.UIpanel) window.UIpanel.follow(ST.sel[0]);
       } else {
         /* (stage 40, item 155) View: a tap lights it only; on empty paper nothing is selected or lit, its path stops */
-        if (key) { ST.lit = key; drawSel(); return; }
+        /* (beta 7.76, the owner: "add link highlighter (same on the access) showing where it passess thru if i clicked a fiber or NAP ports or ODF ports or
+           Splitter") and its way with it: a port's, a fiber's, a splice's, a splitter's; still nothing selected, no bar and no menu */
+        if (key) { ST.lit = key; var wy = window.UIenc ? window.UIenc.pathOf(key, ST.view) : null; if (wy) { ST.path = Object.assign(wy, { view: ST.view, tap: true }); window.UI.toast('Its path: ' + wy.say + ' (Esc: stop)'); } else if (ST.path && ST.path.tap) ST.path = null; drawSel(); return; }
         ST.sel = []; ST.lit = null;
       }
       /* (demo 7, item 46) a port's or a fiber's label: its whole path, end to end (Esc or a tap on empty paper stops it) */

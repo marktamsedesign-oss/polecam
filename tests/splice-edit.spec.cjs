@@ -1569,13 +1569,13 @@ test('the panel\'s size (stage 33, item 100): its edge dragged on a computer (th
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await wait(pg, 500);
   const h1 = await ph(f2); assert.equal(h1.c, 'half', 'stays half'); assert.ok(Math.abs(h1.h - (h0.h + 160)) <= 12, 'as high as let go: ' + h0.h + ' → ' + h1.h);
   const k2 = await S(f2, () => JSON.parse(localStorage.getItem('gesaa-splice-panel') || '{}')); assert.ok(Math.abs(k2.h * h1.B - h1.h) <= 3, 'kept: ' + JSON.stringify(k2));
-  f2 = await reopen(pg); await wait(pg, 300); const h2 = await ph(f2);
-  assert.ok(h2.c === 'half' && Math.abs(h2.h - h1.h) <= 3, 'the app opened again: as high: ' + JSON.stringify(h2));
+  f2 = await reopen(pg); await wait(pg, 300); assert.equal((await ph(f2)).c, 'peek', 'the page opens on the drawing, the panel lowered (beta 7.70)'); const h3 = await S(f2, () => { const r = document.querySelector('#phead .grab').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }), fb3 = await frameXY(pg); await pg.touchscreen.tap(fb3.x + h3.x, fb3.y + h3.y); await wait(pg, 500); const h2 = await ph(f2);
+  assert.ok(h2.c === 'half' && Math.abs(h2.h - h1.h) <= 3, 'the app opened again and the panel raised: as high: ' + JSON.stringify(h2));
   assert.deepEqual(P.errors, []);
   await P.ctx.close();
 });
 
-test('Arrange (stage 33, item 99): a button on the detailed drawing (not the single line, not in view only); straight fiber lines, everything in line, nothing over anything, as the app lays it out, what was moved by hand too; words, highlights and text boxes kept; one Undo puts it all back', async () => {
+test('Arrange (stage 33, item 99): a button on the detailed drawing (on the single line only while it has something to arrange, beta 7.71; not in view only); straight fiber lines, everything in line, nothing over anything, as the app lays it out, what was moved by hand too; words, highlights and text boxes kept; one Undo puts it all back', async () => {
   const { ctx, page, fr, errors } = await openPage();
   await answer(fr); await wait(page, 300);
   await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); }); await wait(page, 300);

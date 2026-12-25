@@ -89,7 +89,7 @@
       (fq ? '<button type="button" class="next" data-p="next" title="' + esc(fq.title + (fq.sub ? ' · ' + fq.sub : '')) + '"><span>' + esc(fq.title) + '</span><span aria-hidden="true">›</span></button>' : '') + '</div>';
     if (op) { var L = k.bad.concat(k.todo).concat(soft); h += '<div class="misslist" id="missList">' + (L.length ? more('items', L, itemHtml) : '<div class="msg ok"><b>Everything is answered.</b> See the A3 sheets, or export.</div>') +
       (k.done.length ? C.fold('h.done', 'What the project already says', k.done.length + ' answered', k.done.map(itemHtml).join(''), false) : '') + '</div>'; }
-    el.innerHTML = h;
+    el.innerHTML = h; if (window.UI && window.UI.navOwn) window.UI.navOwn(n);
   }
   function goNext() { var nx = firstQ() || nextOf(); if (!nx) { window.UI.openSheets(); return; } openPanel(nx.go, { from: 'next' }); }
 
@@ -102,7 +102,7 @@
     if (at === 'aclo') { acloAdd(); return; }
     ST.panel = { at: at || 'home' }; ST.join = null; if (!at || !/^(enc|fdu):/.test(at) || (ST.cx && ST.cx.id !== at.slice(4))) ST.cx = null;
     /* (stage 31, F19) after an Add on a phone: the sheet stays lowered, the drawing in sight; its handle raises the new item's page */
-    if (C.phone() && o && o.from === 'add') { ST.panelOn = false; window.UI.sheetTo('peek'); }
+    if (C.phone() && o && (o.from === 'add' || o.from === 'boot')) { /* ((beta 7.70) and as the page opens: the drawing first) */ ST.panelOn = false; window.UI.sheetTo('peek'); }
     else if (C.phone()) { ST.panelOn = true; window.UI.sheetTo(at === 'home' || (o && o.from === 'tap') ? 'half' : 'full'); }
     else if (!ST.panelOn) { ST.panelOn = true; window.UI.render(); }
     renderPanel(); $('pbody').scrollTop = 0;
@@ -359,7 +359,12 @@
   function elPage(at, h) {
     var m = /^<div class="ptop"><button[^>]*>[^<]*<\/button><h3>([\s\S]*?)<\/h3><\/div>(?:<p class="lead">([\s\S]*?)<\/p>)?/.exec(h); if (!m) return h;
     var id = at.slice(4), phk = window.UIph ? window.UIph.keyOfAt(at) : '', phn = phk ? window.UIph.list(phk).length : 0;
-    return elHead(at, m[1], m[2] || '', phk, phn) + (phk && (phn || ST.phOpen === at) ? PH(at) : '') + detCard(id, fieldsOf(id)) + h.slice(m[0].length);
+    return elHead(at, m[1], m[2] || '', phk, phn) + cefLink(id) + (phk && (phn || ST.phOpen === at) ? PH(at) : '') + detCard(id, fieldsOf(id)) + h.slice(m[0].length);
+  }
+  /* (beta 7.69, navigation 3) a site's ODF: the CEF plan it comes from, opened from here (its back comes to this ODF) */
+  function cefLink(id) {
+    var q = (ST.cefPins || {})[id]; if (!q || C.ptType(id) !== 'site' || !C.HOST || typeof C.HOST.toCef !== 'function') return '';
+    return '<div class="btnrow ceflink"><button type="button" class="btn sm" data-cefgo="' + esc(id) + '" title="' + (q.made ? 'Its CEF plan: how the cable enters the site' : 'No CEF plan yet: make it') + ' (your work here is kept, back comes to this ODF)">' + (q.made ? 'Open its CEF plan ›' : 'Add its CEF plan ›') + '</button></div>';
   }
   function elHead(at, title, sub, phk, phn) {
     var id = at.slice(4), ex = C.ptSt(id) === 'existing', f = window.UIenc.recField(id), t0 = C.ptType(id), rec = t0 === 'closure' || t0 === 'dnap' ? C.showRec(id) || (f && f.rec) : (f && f.rec) || C.showRec(id), ro = !!ST.viewOnly /* ((stage 40, item 156) a closure or dummy NAP: its pin, else its own record; an ODF: its record) */, byp = window.UIbyp && window.UIbyp.isByp(id);
@@ -719,7 +724,7 @@
     var h = top((full || 'TBF') + ' · ' + size + 'C ' + (R.ex ? 'existing' : 'new') + (mt ? ' ' + mt : ''), esc(pcs.map(function (p) { return nm(p.from) + ' – ' + nm(p.to) + (p.len ? ' (' + String(Math.round(p.len)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' m)' : ''); }).join(' · ')));
     /* (stage 34, item 108) its details as every element's: a card of fields, each named over a full-width box */
     var tb = (a.tbf || {})[fid], inp = function (iid, v0, ph, lab) { return '<span class="fbox"><input type="text" id="' + iid + '" class="mono" value="' + esc(v0) + '" placeholder="' + esc(ph) + '" data-fid="' + esc(fid) + '" aria-label="' + esc(lab) + '" autocomplete="off" spellcheck="false"' + (ST.viewOnly ? ' readonly' : '') + '></span>'; };
-    var F = [{ l: 'Cable ID', v: cid || 'TBF', h: R.ex ? 'as recorded' : 'prints ' + (full || (cid ? cid + '-L1' : 'TBF')), ctl: inp('cidIn', cid, R.ex ? 'e.g. 72A7Y21-001' : 'e.g. 12A7Y26-0001', 'Cable ID') }];
+    var F = [{ l: 'Cable ID', v: cid || 'TBF', h: R.ex ? 'as recorded' : 'prints ' + (full || (cid ? cid + '-L1' : 'TBF')), ctl: inp('cidIn', cid, R.ex ? 'e.g. 72A7Y21-001' : 'e.g. ' + cidEg(size), 'Cable ID'), x: R.ex ? '' : cidChk(fid, cid, size) }];
     if (R.ex) F.push({ l: 'Leg', v: C.clegOf(fid), h: 'as recorded', ctl: inp('clegIn', C.clegOf(fid), 'L1', 'Leg') });
     F.push({ l: 'Size', v: size + 'C', ctl: '<div class="chips ddrow" data-dd="Size">' + (R.sizes && R.sizes.length ? R.sizes : AK.CABLE_SIZES).map(function (n) { return '<button type="button" class="chip sm" aria-pressed="' + (size === n) + '" data-cab="size" data-id="' + esc(fid) + '" data-v="' + n + '">' + n + 'C</button>'; }).join('') + '</div>' },
       { l: 'Fibers per buffer', v: fpt + ' per buffer', ctl: '<div class="chips ddrow" data-dd="Fibers per buffer"><button type="button" class="chip sm" aria-pressed="' + (fpt === 12) + '" data-cab="fpt" data-id="' + esc(fid) + '" data-v="12">12 per buffer</button><button type="button" class="chip sm" aria-pressed="' + (fpt === 6) + '" data-cab="fpt" data-id="' + esc(fid) + '" data-v="6">6 per buffer</button></div>' });
@@ -748,10 +753,19 @@
     h += '<div class="sec">Who uses it</div>' + (who || '<div class="msg info">No connection.</div>') + (sp.length ? '<div class="msg info">' + sp.length + ' fiber' + (sp.length > 1 ? 's' : '') + ' spliced, not in a connection yet (at ' + esc(sp.map(function (x) { return nm(x.at); }).filter(function (v, i, A2) { return A2.indexOf(v) === i; }).join(', ')) + ')</div>' : '');
     return h;
   }
+  /* ((beta 7.72) an example with the project's own letter (C CORE, A ACCESS; ODN's comes later); and what an ID typed by the template
+     72A7Y25-00001 does not agree with, with the same ID put right one tap away. Said only: the ID stays as typed, free text) */
+  function cidNet() { try { return C.canHost('net') ? String(C.HOST.net() || '') : ''; } catch (e) { return ''; } }
+  function cidEg(size) { var K = window.GeCableId, y = new Date().getFullYear(); if (!K) return '12A7Y26-00001'; var t = K.suggest({ size: size, net: cidNet(), terr: 7, year: y, no: 1 }); return t; }
+  function cidChk(fid, cid, size) {
+    var K = window.GeCableId; if (!K || !cid) return ''; var r = K.check(cid, { size: size, net: cidNet(), appLeg: true }); if (!r.L.length) return '';
+    return '<div class="cidchk" id="cidChk">' + r.L.map(function (x) { return '<span>' + esc(x.say) + '</span>'; }).join('') + (r.fix && !ST.viewOnly ? '<button type="button" class="chip sm" data-cab="cidfix" data-id="' + esc(fid) + '" data-v="' + esc(r.fix) + '">Use ' + esc(r.fix) + '</button>' : '') + '</div>';
+  }
   var METH = { AE: 'Aerial (AE)', UG: 'Underground (UG)', 'AE/UG': 'Aerial and underground (AE/UG)' };
   function cabAct(a, fid, v) {
     var AA = A();
     if (a === 'meth') { v = METH[v] ? v : ''; if ((((AA.cmeth || {})[fid]) || '') === v) return; C.change('cable aerial or underground', function () { AA.cmeth = Object.assign({}, AA.cmeth); if (v) AA.cmeth[fid] = v; else delete AA.cmeth[fid]; if (!Object.keys(AA.cmeth).length) delete AA.cmeth; }, { say: 'Cable: ' + (v ? METH[v] : 'aerial or underground not known'), always: true }); return; } /* (stage 35, item 125) */
+    if (a === 'cidfix') { cidSave(fid, v); return; } /* ((beta 7.72) the ID as the check has it) */
     if (a === 'st') return window.UIenc.setCabSt(fid, v); /* (Beta 7.34, item 64) */
     if (a === 'size' || a === 'fpt') {
       var say = a === 'size' ? 'Cable: ' + v + 'C' : v + ' fibers per buffer', R0 = C.runOfApp(fid);
@@ -792,7 +806,7 @@
     var nmNow = (C.cabOf(C.piecesOf(fid)[0].key) || {}).name; if (nmNow) window.UI.toast('It prints ' + nmNow + ' on every piece');
   }
 
-  function toggle(p) { if (p === 'miss') { ST.missOpen = !ST.missOpen; renderHead(); var b = $('missBtn'); if (b) b.focus(); return; } if (p === 'strkm0') { C.change('straight splice every 2 km / 4 km', function () { delete ST.A.strKm; }); return; } var a = p.split(':'); if (a[0] === 'fold') { var m = { done: 'showDone', spare: 'showSpare', boq: 'showBoq' }[a[1]]; if (m) ST[m] = !ST[m]; } else if (a[0] === 'more') { ST.more2 = Object.assign({}, ST.more2); ST.more2[a[1]] = !ST.more2[a[1]]; } renderPanel(); }
+  function toggle(p) { if (p === 'miss') { ST.missOpen = !ST.missOpen; renderHead(); if (C.phone() && ST.missOpen && !ST.panelOn) { ST.panelOn = true; window.UI.sheetTo('half'); } /* ((beta 7.70) its list needs the room) */ var b = $('missBtn'); if (b) b.focus(); return; } if (p === 'strkm0') { C.change('straight splice every 2 km / 4 km', function () { delete ST.A.strKm; }); return; } var a = p.split(':'); if (a[0] === 'fold') { var m = { done: 'showDone', spare: 'showSpare', boq: 'showBoq' }[a[1]]; if (m) ST[m] = !ST[m]; } else if (a[0] === 'more') { ST.more2 = Object.assign({}, ST.more2); ST.more2[a[1]] = !ST.more2[a[1]]; } renderPanel(); }
   window.UIpanel = { cefMsg: cefMsg, cefMsgs: cefMsgs, elAct: elAct, tipsOn: tipsOn, follow: follow, setStrKm: setStrKm, more: more, itemHtml: itemHtml, toggle: toggle, renderPanel: renderPanel, renderHead: renderHead, openPanel: openPanel, goNext: goNext, items: items, counts: counts, qAct: qAct, legAct: legAct, fduAct: fduAct, cabAct: cabAct, cidSave: cidSave, liveOf: liveOf, tubesOf: tubesOf, top: top, legC: legC, FNAME: FNAME, FRGB: FRGB, paintMany: paintMany, pmTyped: pmTyped, napFix: napFix, napFrom: napFrom, boxPort: boxPort, napDel: napDel, pnRange: pnRange };
   function bindSpl() { if (window.UIspl) window.UIspl.bind(); if (window.UIbyp) window.UIbyp.bind(); if (window.UIterm) window.UIterm.bind(); bindPorts(); }
   function encHtml(id) { return window.UIspl ? window.UIspl.html(id) : ''; }

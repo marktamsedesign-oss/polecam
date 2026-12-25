@@ -17,7 +17,7 @@ const root = path.resolve(__dirname, '..'), rd = (f) => fs.readFileSync(path.joi
 const sw = rd('sw.js'), app = rd('app.js'), html = rd('index.html');
 
 test('sw.js VERSION and app.js APP_VER are the same number (and the beta part and APP_BETA)', () => {
-  const v = /const VERSION = 'polecam-v(\d+\.\d+\.\d+)(?:-b(\d+(?:\.\d+)?))?'/.exec(sw), a = /const APP_VER = '([\d.]+)'/.exec(app), b = /const APP_BETA = '([\d.]+)'/.exec(app);
+  const v = /const VERSION = 'polecam-v(\d+\.\d+\.\d+)(?:-b(\d+(?:\.\d+){0,2}))?'/.exec(sw), a = /const APP_VER = '([\d.]+)'/.exec(app), b = /const APP_BETA = '([\d.]+)'/.exec(app);
   assert.ok(v && a, 'both found');
   assert.equal(a[1], v[1], `app.js APP_VER ${a[1]} and sw.js VERSION ${v[1]}: change them together (a version whose app.js is another number is not kept by sw.js)`);
   if (v[2]) assert.equal(b && b[1], v[2], `sw.js VERSION -b${v[2]} and app.js APP_BETA ${b && b[1]}: change them together`);

@@ -91,7 +91,7 @@ async function planStyle(page) {
   await page.evaluate(() => { const d = document.querySelector('dialog[open]'); if (d) d.close(); });
   const draw = await page.evaluate(() => ({ ban: !document.getElementById('drawTestBan').hidden, text: document.getElementById('drawTestBan').textContent }));
   await page.evaluate(() => document.getElementById('drawSetBtn').click()); await page.waitForTimeout(700);
-  return { draw, ...(await page.evaluate(() => ({ cards: [...document.querySelectorAll('#plCards > details.plcard')].map((d) => d.id), tpl: !!document.getElementById('stTpl') || !!document.getElementById('tplSel') || !!document.getElementById('tplAdd'),
+  return { draw, ...(await page.evaluate(() => ({ cards: [...document.querySelectorAll('#plCards > details.plcard:not([hidden])')].map((d) => d.id), tpl: !!document.getElementById('stTpl') || !!document.getElementById('tplSel') || !!document.getElementById('tplAdd'),
     ban: !document.getElementById('plBanTest').hidden, banText: document.getElementById('plBanTest').textContent, noTpl: !document.getElementById('plBanTpl').hidden }))) };
 }
 const adminState = () => ({ ...JSON.parse(JSON.stringify(ADMIN)), ...PROJ, dxfSeed: SEED_INFO });
@@ -105,7 +105,7 @@ test('a user\'s phone: no template choices: no Template card, a 7.17 client temp
   try {
     const ps = await planStyle(page);
     assert.equal(ps.tpl, false, 'no Template card, no template choice');
-    assert.deepEqual(ps.cards, ['stNum', 'stPole', 'stCab', 'stPh', 'stLm', 'stVic', 'stGrid', 'stHard'], 'Plan style\'s cards from Pole numbers on'); // ((beta 7.28) + Hard to acquire RTA, beta 7.24's card of an As-Plan project)
+    assert.deepEqual(ps.cards, ['stNum', 'stPole', 'stCab', 'stPh', 'stLm', 'stVic', 'stGrid', 'stHard'], 'Plan style\'s cards from Pole numbers on'); // ((beta 7.28) + Hard to acquire RTA, beta 7.24's card of an As-Plan project) ((beta 7.72) the cards shown: the ODN network card is on ODN projects only)
     assert.equal(ps.ban, false, 'no testing banner'); assert.equal(ps.noTpl, false, 'the company template on the phone');
     const t = await page.evaluate((n) => Promise.all([window.__polecam.tpl.seedText(n), window.__polecam.tpl.admin(), window.__polecam.tpl.testFor('geo'), window.__polecam.cefTpl.now(n)]), NAME);
     assert.equal(t[0], SEED_SQ, 'the plan on the company template (the 7.17 choice of a client template ignored; a testing one not used)');

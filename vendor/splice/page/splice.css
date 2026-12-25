@@ -239,18 +239,22 @@ body.psize,body.psize *{cursor:col-resize!important;user-select:none!important}
   .hdr{min-height:52px;padding:4px 6px;gap:4px}.hdr .ttl b{font-size:calc(14.5px * var(--fs))}.hbtn{padding:0 10px;min-height:36px}.hbtn .lbl{display:none}
   .body{position:relative}
   .panel{position:absolute;left:0;right:0;bottom:0;width:auto;max-height:calc(100% - 8px);border-left:0;border-top:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.22);transition:height .2s ease}
-  .panel.peek{height:128px}.panel.half{height:58%}.panel.full{height:calc(100% - 8px)}
+  .panel.peek{height:var(--peek,88px)}.panel.half{height:58%}.panel.full{height:calc(100% - 8px)}
   .grab{display:block;width:44px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 2px;cursor:grab}
   .pgrip{display:none}.phead{touch-action:none}
   .phead{padding:6px 12px 8px;cursor:pointer}
-  .stage{padding-bottom:128px}
-  .drwtb{left:6px;right:6px;top:auto;bottom:138px}
+  .stage{padding-bottom:var(--peek,88px)}
+  .drwtb{left:6px;right:6px;top:auto;bottom:calc(var(--peek,88px) + 10px)}
   .drwtbn{flex-basis:100%;flex-direction:row;align-items:baseline;gap:6px;max-width:none;margin:0;padding:1px 6px 0;border-right:0}.drwtbn small::before{content:'· '}
   .drwtbb,.drwtbpair .drwtbb{min-width:44px;padding:3px 2px;font-size:calc(10px * var(--fs))}.drwtb{gap:0;padding:3px 4px}
   .drwtbmore{top:auto;bottom:calc(100% + 6px);left:-1px;right:-1px;min-width:0;max-width:none}
   .pal{top:auto;bottom:calc(100% + 6px)}
-  .rtools{bottom:142px;right:8px;gap:8px}.round{width:44px;height:44px}
-  #info{bottom:142px;right:64px;left:8px}
+  .rtools{bottom:calc(var(--peek,88px) + 12px);right:8px;gap:8px}body.pup .rtools{visibility:hidden}.round{width:44px;height:44px}
+  #info{bottom:calc(var(--peek,88px) + 12px);right:64px;left:8px}
+  /* (beta 7.70) a note over the drawing: one line on a phone, a tap reads it all */
+  .nfold{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vonly.nmore,span.nmore{position:relative;padding-right:34px;cursor:pointer}.nmore::after{content:'';position:absolute;right:14px;top:50%;width:8px;height:8px;margin-top:-7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}.nmore.nopen::after{margin-top:-2px;transform:rotate(225deg)}
+  .toast{bottom:calc(var(--peek,88px) + 14px)}
+  #cefSwap{display:flex;align-items:center;gap:8px}#cefSwap[hidden]{display:none}#cefSwapT{flex:1;min-width:0}
   .chg{right:8px;top:8px}
   .viewchip{top:8px;left:8px;transform:none}
   .sheets{flex-direction:column}.shlist{width:auto;flex-direction:row;overflow-x:auto}.shlist button{flex:none}
@@ -327,7 +331,17 @@ body.psize,body.psize *{cursor:col-resize!important;user-select:none!important}
 .fsec.ends .lrs{flex:none;color:var(--muted)}
 .splhd .lrx{color:var(--muted);text-align:center}
 .ibw{display:inline-flex;align-items:center;position:relative}
-.drwrow .ibw{flex:none;align-items:stretch}.rb[hidden]{display:none}
+.drwrow .ibw{flex:none;align-items:stretch}.rb[hidden],.ibw[hidden]{display:none}
+/* (beta 7.69, navigation 6) under 900 px the row of tools fits the screen, at any text size (its words no wider than the screen allows), and More holds the rest as a list */
+@media (max-width:899px){
+  .drwrow{padding:4px;gap:1px}.drwrow .rsep{display:none}
+  .drwrow .rb,.drwrow .vseg button,.drwrow>.ibw{flex:1 1 0;min-width:min-content}.drwrow>.vseg{flex:2 1 0;min-width:min-content}.drwrow .rb,.drwrow .vseg button{padding:3px 2px;white-space:nowrap;font-size:min(calc(10.5px * var(--fs)),2.85vw)} /* (as wide as each other, as far as their words allow) */
+  .drwrow>.vseg{align-self:stretch}
+  .rowmore .rb{display:flex;flex-direction:row;justify-content:flex-start;gap:12px;width:100%;min-height:48px;padding:6px 10px;font-size:calc(14px * var(--fs))}.rowmore .rb[hidden]{display:none}
+  .rowmore #resetBtn{color:#c92a2a;border-top:1px solid var(--line);border-radius:0 0 9px 9px;margin-top:4px}
+}
+@media (min-width:600px) and (max-width:899px){.drwrow>.rb,.drwrow>.ibw,.drwrow>.vseg{flex:0 1 auto}.drwrow .rb,.drwrow .vseg button{min-width:58px}}
+[data-theme="dark"] .rowmore #resetBtn{color:#ff8787}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .rowmore #resetBtn{color:#ff8787}}
 .ib{flex:none;display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 6px;margin:0 0 0 6px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--accent);font:700 italic calc(13px * var(--fs))/1 Georgia,serif;cursor:pointer;text-transform:none;letter-spacing:0}
 .ib:hover,.ib[aria-expanded=true]{background:var(--soft);border-color:#9cc1ff}
 .ib:focus-visible{outline:2px solid #1c7ed6;outline-offset:1px}
@@ -477,6 +491,14 @@ small.mut{color:var(--muted);align-self:center}
 /* ---------- the app's page (beta 7.33): Done, the project's stage, view only, opened without the app ---------- */
 .app[hidden]{display:none}
 .hbtn.done{font-weight:800;background:rgba(255,255,255,.14)}
+/* (beta 7.69, navigation 3) the way back says where it goes ("‹ Drawing"), and the task's three plans, the page's own marked: the Drawing's tabs, their dots */
+.hdr .ptabs{display:flex;gap:2px;flex:0 1 auto;min-width:0;padding:2px;border-radius:10px;background:rgba(255,255,255,.14)}.hdr .ptabs[hidden]{display:none}
+.ptabs button{flex:0 1 auto;min-width:0;min-height:40px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--navy-ink);font:inherit;font-weight:700;font-size:calc(13px * var(--fs));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}.ptabs button[aria-selected=true]{background:#fff;color:#1f3a68}
+.ptabs button{display:inline-flex;align-items:center;justify-content:center}.ptabs button>span{min-width:0;overflow:hidden;text-overflow:ellipsis}.ptabs .pdot{display:none;flex:none;width:9px;height:9px;margin:0 1px 0 5px;border-radius:50%;box-shadow:0 0 0 1.5px rgba(255,255,255,.9)}.ptabs .pdot.ok{display:block;background:#2b8a3e}.ptabs .pdot.miss{display:block;background:#e67700}
+.hbtn.done{min-height:44px;min-width:44px;gap:5px;flex:none}.hbtn.done .chv{font-size:1.35em;line-height:1;margin-top:-.12em}
+@media (max-width:899px){.hbtn.done .lbl{display:inline}.hbtn.done{padding:0 9px}.hdr .ptabs button{padding:0 8px;font-size:calc(12.5px * var(--fs))}}
+@media (max-width:699px){.hdr.nav .ttl{display:none}.hdr.nav .ptabs{margin-right:auto}}
+@media (max-width:439px){.hdr.nav .stbadge{display:none}.hdr .ptabs button{position:relative}.ptabs .pdot{position:absolute;top:3px;right:2px;width:8px;height:8px;margin:0}} /* (its stage is said over the drawing: "Single line · As-Plan") */
 .stbadge{flex:none;padding:4px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.35);font:800 calc(11px * var(--fs))/1.2 var(--sans);letter-spacing:.04em;white-space:nowrap}
 .stbadge[data-stage="built"]{background:#2b8a3e;border-color:#2b8a3e;color:#fff}
 .vonly{flex:none;background:#fff4e5;color:#7a4300;padding:8px 14px;font-size:calc(13px * var(--fs));line-height:1.4;border-bottom:1px solid #f3d9b1}
@@ -647,7 +669,7 @@ body.busy .stage,body.busy .panel{cursor:progress}
 /* (stage 31, F18) a phone: the toolbar row shows that it scrolls (a shade at the side with more); the "changed by hand" button its number
    only, the view chip kept clear of it */
 .drwrow{background:linear-gradient(90deg,var(--surface) 45%,rgba(127,127,127,0)) 0 0/26px 100% no-repeat local,linear-gradient(270deg,var(--surface) 45%,rgba(127,127,127,0)) 100% 0/26px 100% no-repeat local,linear-gradient(90deg,rgba(0,0,0,.22),rgba(0,0,0,0)) 0 0/12px 100% no-repeat scroll,linear-gradient(270deg,rgba(0,0,0,.22),rgba(0,0,0,0)) 100% 0/12px 100% no-repeat scroll,var(--surface)}
-@media (max-width:899px){.chg{padding:0 10px;min-height:34px}.chg #chgT{display:none}.viewchip{max-width:calc(100% - 104px);flex-wrap:wrap;white-space:normal}}
+@media (max-width:899px){.chg{padding:0 10px;min-height:34px}.chg #chgT{display:none}.viewchip{max-width:calc(100% - 104px)}}
 /* (stage 33, item 101) an element's page, as the owner approved it in the demo: its header kept on top, its details in one card, the work
    under it; the tips (the (i)s, the sentences) only with ⋯ › Show tips */
 .pbody.elp:not(.tips) .tipi,.pbody.elp:not(.tips) .tipx,.pbody.elp:not(.tips) .lead{display:none}
@@ -764,3 +786,5 @@ body.busy .stage,body.busy .panel{cursor:progress}
 .ptop .ptopb{display:inline-flex;gap:0;flex:none}
 .napr .napo{flex:1 1 100%;color:var(--muted,#5c636e)}.napfx select{min-height:36px;max-width:100%}
 #sv .hv.lit{fill:rgba(28,126,214,.05);stroke-dasharray:5 3}
+/* ((beta 7.72) what a cable ID typed by the template does not agree with, and the same ID put right) */
+.cidchk{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin-top:4px;color:var(--warn,#a15c00)}.cidchk .chip{font-family:var(--mono,monospace)}

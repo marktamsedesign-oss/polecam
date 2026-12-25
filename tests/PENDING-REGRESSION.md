@@ -4,6 +4,171 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.78 / 2.45.80 (on beta 7.77 / 2.45.79; main is 2.45.69): the power meter test with photos, an ODN's project details, data link gaps 26 to 29
+
+The owner (25 Dec): two photos and a sample (kept out of the repository) and a list of four data link gaps, in the order 29, 28, 26, 27, a commit and a test each. In the README's "What changed" (beta 7.78 / 2.45.80) and
+in CLAUDE.md. New: the files under "Beta 7.78 / 2.45.80" in `tests/regression/REQUIRED.txt`; links 45 and 46 in `DATA-LINKS.txt`. Changed on purpose: named in the README.
+
+Each gap's test was run on the app before its fix and failed there: 29 with 3 and 9 splitters (Version 1: 5 and 18); 28 with the old name kept and the two cells empty; 26 with `1:16` and `16 ports`; 27 with a new `F72`
+feeder named `DEMO-FDR1 FEEDER 1` and the other version's splitters.
+
+The data link tests: 38 files, 124 of 124 checks.
+
+The whole suite on this release (25 Dec, on f618e4d, before any push): 475 files, 434 passed, 38 skipped (the same 38 as on beta 7.77: they need an older build or the private inputs, which never go into the
+repository), 3 failed:
+- `odn-splicing-goes-to-map-and-drawing`: the new entry *Power meter test* of a NAP's menu; the test updated on purpose (named in the README).
+- `odn-splice-lcp-step`: it counts the page's fields, and the two photo pickers stood there from the start. Corrected in the app: they come with the first photo.
+- `odn-test-form-tested-and-witnessed-by-itself`: it failed once in a while, on beta 7.77 too (seen by running both side by side). The app: an approver's QR code picked from a picture before the camera had answered was
+  lost. Corrected, with its own test (`qr-picture-picked-before-the-camera-answers`, which fails without the correction every time).
+
+After these corrections, on 527baab, every test file that touches what they changed was run again (265 files: all the data link tests, the ODN, the CEF, the As-Built and the splicing ones, the approvals, and the
+three above): 264 passed, 1 skipped (one of the 38), none failed.
+
+Found on the way and not changed: when the named As-Plan of an As-Built has none of its records and no other project has them (the As-Plan deleted, and another project given its name), the As-Built still compares
+with the project of that name, as before (the owner's prompt: "else the name as it is, as today").
+
+## Beta 7.77 / 2.45.79 (on beta 7.76.1 / 2.45.78; main is 2.45.69): the highlighter, the NAP boxes and the areas on the map; the ODN plan and its BOQ
+
+The owner (25 Dec), eleven points, five with photos (kept out of the repository). In the README's "What changed" (beta 7.77 / 2.45.79) and in CLAUDE.md. New: the files under "Beta 7.77 / 2.45.79" in
+`tests/regression/REQUIRED.txt`; links 43 and 44 in `DATA-LINKS.txt`. Changed on purpose: named in the README.
+
+The data link tests: 33 files, 103 of 103 checks.
+
+The whole suite on this release (25 Dec, on a38ff19, before any push): 469 files, 421 passed, 38 skipped (the same 38 as on beta 7.76.1: they need an older build or the private inputs, which never go
+into the repository), 10 failed. One (`t2355h`) had met another run on its port and passed when repeated. Three were the app, corrected: the bar of the highlighted link stood over **‹ Back to splicing**
+(on the Map and on the Drawing, two files), and the Tutorial's search did not find **Order of the map sheets** under Plan style. The rest were tests that did not know what changed on purpose: the NAP
+row's new name, two new entries of a menu, the « with the side buttons, the narrower map; a hidden button measured as too small (it is now on the page only while a NAP is picked); and four new files
+whose heading did not say the date and the version.
+
+Found while reading those: a NAP on the other splitters than its version's was planned on its version's in its As-Built's BOQ, and the KMZ did not carry them (said here as not changed in 7.76.1; so was
+the 1:8 NAP that came back in the project's own size). Both are corrected in this beta (`link-odn-nap-splitters-planned-and-in-the-kmz`).
+
+After these corrections, on c9bdccf, every test file that touches what they changed was run again (198 files, with all the data link tests, the ODN and the As-Built ones,
+and the ten above): 197 passed, 1 skipped (one of the 38), none failed.
+
+The time to draw the map with 600 poles and 600 NAP boxes is the same with the boxes shown and hidden (about 1.3 s at zoom 16; a pan 14 to 56 ms).
+
+Found on the way and not changed: an As-Built started before 7.77 whose As-Plan has such a NAP says so in the checks before an export; **Take the As-Plan as it is now** renews it (asked first, one
+Undo). A reference KMZ loaded by hand, written before 7.77, cannot say it.
+
+## Beta 7.76.1 / 2.45.78 (on beta 7.76 / 2.45.77; main is 2.45.69): four more data link gaps, nine photos
+
+The owner (25 Dec): data link gaps 22, 25, 23 and 24, each fixed with its own test; then nine photos (kept out of the repository) for the same beta: the space between cables, boxes in the road,
+Go to splicing, the splitters of a NAP, a cable changed on the splicing page, what passes a NAP. In the README's "What changed" (beta 7.76.1 / 2.45.78) and in CLAUDE.md ("Data links"). New: the
+files under "Beta 7.76.1 / 2.45.78" in `tests/regression/REQUIRED.txt`. Changed on purpose: named in the README.
+
+The data link tests: 28 files, 84 of 84 checks.
+
+The whole suite on this release (25 Dec, on its last code change, before any push): 457 files, 418 passed, 38 skipped (the same 38 as on beta 7.76: they need an older build or the private
+inputs, which never go into the repository), 1 failed once: `drawing-photo-opens-and-zooms`, a photo double-tapped on a phone. Run by itself it passed (6 of 6), and that test twice more beside
+the rest of the run. Its two taps are 60 ms apart, so it is taken as the busy computer; the run did not keep the exact error. A full run just before it, on 1dd1405, had 4 failed: three tests that
+did not know a new row or a new line of a menu, and `one-size-for-each-kind-of-word` (the numbers of what passes a NAP, 1.52 mm beside 1.70 mm), which was the app and is corrected.
+
+Found on the way and not changed (the owner is told): an As-Plan renamed is no longer found by its As-Built (its kept planned figures stay); a 1:8 NAP of the app's own KMZ comes back with the
+project's own NAP size, and the KMZ does not carry a NAP's changed splitters; two LCPs given one fiber by hand on the ODN network page both get it, and it is said, as before.
+
+## Beta 7.76 / 2.45.77 (on beta 7.75 / 2.45.76; main is 2.45.69): one size, cables along the streets, the link highlighter; the data links
+
+The owner (24 Dec), twelve photos and a list of data link gaps (all kept out of the repository). In the README's "What changed" (beta 7.76 / 2.45.77) and in CLAUDE.md
+("Data links", "ODN (FTTH) planning"). New: the files under "Beta 7.76 / 2.45.77" in `tests/regression/REQUIRED.txt`, the list `DATA-LINKS.txt` and the workflow
+`data-links.yml` (the data link tests at every push to `beta` and `main`). Changed on purpose: named in the README. Every gap of the list is done.
+
+The data link tests: 22 files, 51 of 51 checks.
+
+The whole suite on this release (24 Dec, on its last code change, before any push): 446 files, 406 passed, 38 skipped (the same 38 as on beta 7.75: they need an older build or
+the private inputs, which never go into the repository), 2 failed, both tests that had not followed a change of this release made on purpose: `find-setting` (the list of Plan
+style's ODN rows lacked the new switch) and `splice-cables-easy-to-follow` (an LCP's further outputs, on a drawing kept by beta 7.70). Both follow it now, named in the README,
+and pass (14 of 14, 24 of 24); no app file changed after the run.
+
+On GitHub (the new "Data links" check, its first run): the data link tests 51 of 51; of the 773 node tests one failed, `cef-title-block-edits`. Not the app: where `pdftotext` is not installed
+the tests read a PDF by themselves (`_cef.cjs`), and that reader read every page after the first twice; it does so on beta 7.75 too. Corrected; the ten files that use it pass without
+`pdftotext` (37 of 37).
+
+## Beta 7.75 / 2.45.76 (on beta 7.74 / 2.45.75; main is 2.45.69): Version 1 as the company draws it, the splicing panel on the ODN drawings
+
+The owner (24 Dec), ten photos (all kept out of the repository). In the README's "What changed" (beta 7.75 / 2.45.76) and in CLAUDE.md ("ODN (FTTH) planning").
+New: the files under "Beta 7.75 / 2.45.76" in `tests/regression/REQUIRED.txt`; `odn-splice-many-networks.test.cjs` also draws 150 networks of Version 1 with 12C. Changed on
+purpose: named in the README.
+
+The whole suite on this release (24 Dec, on its last code change, before any push): 415 files, 376 passed, 38 skipped (the same 38 as on beta 7.74: they need an older build or
+the private inputs, which never go into the repository), 1 failed: `t2427d_v28` (credits), its step 3, once. Run again it passed four times of four (alone, then three at once).
+Nothing of this release touches credits and the test waits fixed times, so it is taken as the busy computer; what exactly was late is not known (its output was cut short).
+
+## Beta 7.74 / 2.45.75 (on beta 7.73 / 2.45.74; main is 2.45.69): compact splicing, cables apart, the loss budget of each NAP
+
+The owner (24 Dec), nine photos and an Excel form (all kept out of the repository). In the README's "What changed" (beta 7.74 / 2.45.75) and in CLAUDE.md
+("ODN (FTTH) planning"). New: the files under "Beta 7.74 / 2.45.75" in `tests/regression/REQUIRED.txt`. Changed on purpose: named in the README.
+
+The whole suite on this release (24 Dec, on its last code change, before any push): 407 files, 368 passed, 38 skipped (the same 38 as on beta 7.73: they need an older
+build or the private inputs, which never go into the repository), 1 stopped: `splice-s36.spec.cjs` still looked for the CEF plan's ODF line on the detailed drawing;
+changed on purpose after the run (named in the README), it passes. A first run, stopped, had found two real faults, fixed before this one: an ODF and a cable
+added laid a compact detailed drawing out again (`splice-edit.spec.cjs`), and an empty step in the tutorial (the guided tour; now also in `tutorial-search.test.cjs`).
+
+Measured, not a test, and not what the title of commit 3435339 says ("the first splice moves nothing"): made-up lines of 1 to 12 dummy NAPs, the detailed drawing kept, then
+spliced. One fiber by hand: the boxes shift 3 to 11 mm (7.73: 6 to 12 mm). Then twelve: laid out again in most cases, as in 7.73, on 1 or 2 sheets (7.73: 1 to 5). A route set
+(its second cable, later, is written under the ODF, over the row that now starts there): boxes move in 12 of 12 (7.73: 7 of 12), in 6 of them at another size of words.
+
+## Beta 7.73 / 2.45.74 (on beta 7.72 / 2.45.73; main is 2.45.69): ODN Version 1, boxes within the road, fibers straight across
+
+The owner (24 Dec), five pictures and two reference designs (all kept out of the repository). In the README's "What changed" (beta 7.73 / 2.45.74) and in CLAUDE.md
+("ODN (FTTH) planning"). New: the files under "Beta 7.73 / 2.45.74" in `tests/regression/REQUIRED.txt`. Changed on purpose: named in the README.
+
+The whole suite on this release (24 Dec, on its last code change, before any push): 397 files, 359 passed, none failed, 38 skipped (the same 38 as on beta 7.72: they
+need an older build or the private inputs, which never go into the repository).
+
+## Beta 7.72 / 2.45.73 (on beta 7.71 / 2.45.72; main is 2.45.69): ODN (FTTH) planning
+
+The owner's ODN prompts of 21 Dec, sessions 1 to 11, as one beta (the owner, 23 Dec). In the README's "What changed" (beta 7.72 / 2.45.73) and in CLAUDE.md
+("ODN (FTTH) planning (7.72)"). New: the files under "Beta 7.72 / 2.45.73" in `tests/regression/REQUIRED.txt`. Changed on purpose: named in the README.
+
+The whole suite on this release (23 Dec, before the push to beta): 384 files, 38 skipped (they need an older build or the private inputs, which never go into the
+repository), 339 passed, 7 failed. Two real faults, fixed: the BOQ's splicing rows on CORE and ACCESS had the drawing's short names (`splice-s36`; now also held by
+`splice-v2`), and the network type's chips on New project were 42 px high (`ui-text-size`, `newproj-territory-first`). Four older tests followed a change made on
+purpose: `plan-export`, `rta-strategy`, `plan-templates` (the ODN card is hidden on ACCESS) and `fields-that-must-travel` (Export's cable route tick, listed). Then
+beta 7.71's last fixes were put under this release, and the 156 files that touch splicing or the ODN work, the seven among them, were run on the result: all passed.
+
+## Beta 7.71 / 2.45.72 (on beta 7.70 / 2.45.71; main is 2.45.69): splicing drawings that can be followed
+
+The owner (23 Dec), with the splicing PDF of an As-Plan (kept out of the repository): "Single Line diagram legends is a mess", "Details splicing is a mess. i
+cannot see where the wires is going". In the README's "What changed" (beta 7.71 / 2.45.72) and in CLAUDE.md ("Splicing drawings that can be followed (7.71)").
+New: `splice-cables-easy-to-follow.test.cjs`, `splice-easy-to-follow-in-the-app.spec.cjs`. Changed on purpose: named in the README.
+
+The whole suite on this release (23 Dec, before the push to beta): 344 files, 38 skipped (they need an older build or the private inputs, which never go into the
+repository), 305 passed, 1 failed, 3883 checks in all. The one: `splice-cables-easy-to-follow` (a real fault: the ratio printed in a splitter's wedge, `1:8`, was a
+little smaller than the smallest words the drawings may have). It is fixed since. After that fix the 35 files that draw or open the splicing details (197 checks,
+the browser ones included) ran again and all pass, not the whole suite: the fix is that one text's size.
+
+## Beta 7.70 / 2.45.71 (on beta 7.69 / 2.45.70; main is 2.45.69): the owner's five pictures, the As-Built's plan
+
+The owner (23 Dec), five pictures (kept out of the repository) of the Drawing and the splicing details: photos opened from the Drawing and zoomed, the long
+lines of a NAP's symbol, the detailed splicing on too many sheets, the splicing page on a phone; "push to beta and let me check if all passed". The owner's
+answers: "Fold when I press Arrange", "Drawing first". Each in the README's "What changed" (beta 7.70 / 2.45.71) and in CLAUDE.md ("Photos on the Drawing,
+and the splicing's sheets (7.70)"). New in `tests/regression/` (under `# Beta 7.70 / 2.45.71` in `REQUIRED.txt`): five files, named in CLAUDE.md. Changed on
+purpose (named in the README): `splice-page`, `splice-edit`.
+
+Then, for the same push (two PDFs, kept out of the repository): "why is the asplan and asbuilt differ? the asbuilt is started from the asplan. fix it and
+push to beta at the same time". In the README ("The As-Built draws the same plan as its As-Plan") and in CLAUDE.md ("The As-Built's plan is the As-Plan's
+(7.70)"). New: `asbuilt-plan-same-as-asplan.spec.cjs`.
+
+The whole suite on this release (23 Dec, before the push to beta): 342 files, 38 skipped (they need an older build or the private inputs, which never go
+into the repository; `t24333e` skipped two of its parts for the same reason), 301 passed, 3 failed, 3862 checks in all. The three: `drawing-tools` and
+`drawing-labels` (a real fault: with its new Photo button the pole's card on a phone in Edit took two rows; it stays one row now, in short words where
+the whole ones do not fit) and `regression-suite-intact` (the first comment of two new test files, without the words Found and Fixed in). All three pass
+since. After that fix every browser test that touches the card or the selection on the Drawing ran again (37 files, and the offline and records ones),
+not the whole suite: the fix is in the card's row only.
+
+## Beta 7.69 / 2.45.70 (on beta 7.68 / 2.45.69; main is 2.45.69): the navigation list
+
+The owner (23 Dec), a list of six navigation gaps: "check with the current beta version and see attached file prompt if it is true, have it tested and push to
+beta for my testing after passed". All six were true on beta 7.68. Each in the README's "What changed" (beta 7.69 / 2.45.70) and in CLAUDE.md ("Navigation: the
+plans, the records and the way back (7.69)"). New in `tests/regression/` (under `# Beta 7.69 / 2.45.70` in `REQUIRED.txt`): twelve files, named in CLAUDE.md.
+Changed on purpose (each named in the README): `asbuilt-projects-lists-cef-plans`, `pane-open-in-drawing`, `splice-page`, `asbuilt-starts-from-asplan`,
+`roads-again`, `drawing-labels`, `newproj-territory-first`, `ui-newproj-errors`.
+
+The whole suite on this release (23 Dec, before the push to beta): 336 files, 298 passed (3857 of 3857 checks), none failed, 38 skipped (they need an older build or the
+private inputs, which never go into the repository; `t24333e` skipped two of its parts for the same reason). It was run once on fix 1 alone and once on the finished
+release, not after each fix; each fix ran its own tests and those of the screens it touches.
+
 ## Beta 7.68 / 2.45.69 (on beta 7.67 / 2.45.68; main stays 2.45.66): edit project details, the As-Plan's old route, plain pane rows, the device's word
 
 The owner (23 Dec), five points with four pictures and a project file (kept out of the repository), a demo first, then "demo is very good. push it now to

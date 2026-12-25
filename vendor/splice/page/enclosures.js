@@ -977,6 +977,11 @@
     var ends = [endOf(b), endOf(a)], steps = b.steps.slice(1).reverse().map(function (s0) { return { k: s0.k, f: s0.f, from: s0.to, to: s0.from }; }).concat(a.steps);
     return { k: k, f: f, steps: steps, joins: b.joins.concat(a.joins), ends: ends, color: LIVE_BLUE, say: 'F' + f + ' ends at ' + ends[0].words + ' and at ' + ends[1].words };
   }
+  /* (beta 7.71) on the detailed drawing a cable may run as one line between its two ends, or to its lettered tags: that line, and the tags, with any of its fibers */
+  function withWay(parts, view) {
+    if (view !== 'det') return parts; var way = {}, out = parts.slice(); C.out(view).prims.forEach(function (q) { if (q.way && q.part) way[q.part] = 1; });
+    parts.forEach(function (k) { var m = /^(?:fib|lane|cab):(.+?)(?:\|\d+|@.+)?$/.exec(k), w = m && 'cab:' + m[1]; if (w && way[w]) { way[w] = 0; out.push(w + '@way'); } }); return out;
+  }
   /* what a trace lights on a drawing: on the detailed one each fiber's own line where it is drawn, else its cable's in-use or spare bundle, the
      splices and passes it goes through, its port's line at a site; on the single line its cables (the two ends: a halo, endsOf) */
   function traceParts(T, view) {
@@ -995,7 +1000,7 @@
         if (hit) add(hit);
       });
     });
-    return Object.keys(out);
+    return withWay(Object.keys(out), view);
   }
   var endsOf = function (Ts) { var o = []; Ts.forEach(function (T) { T.ends.forEach(function (e) { var q = 'sym:' + (String(e.at).indexOf('off:') === 0 ? String(e.at).slice(4) : e.at); if (o.indexOf(q) < 0) o.push(q); }); }); return o; };
   /* a trace as the drawing's moving dash (ST.path), said; null: nothing to trace */
@@ -1006,21 +1011,57 @@
     if (!quiet) window.UI.toast(T.say + ' (Esc: stop)');
     return T;
   }
+  /* (beta 7.76, the owner: "if i clicked a fiber or NAP ports or ODF ports or Splitter (show NAPS it splitted into if a 1:4 splitter is selected or a
+     ODF ports)") from the connections a tap lights on through the splitters they end on: each connection out of such a splitter, and out of the next.
+     on: [{ cn, i }] (i: the one fiber of it, by its place in the connection; null: all of them). -> { hits: the connections past a splitter, to: the
+     boxes they reach }. A box's ports: 1..n its splitters' inputs, then each splitter's outputs in turn (the engine's napPorts). */
+  function pastSplit(on) {
+    var J = Jn(), Bx = ctx().B, seen = {}, out = [], to = [], q = on.slice(), N = function (id) { var p = (Bx.ptBy || {})[id]; return p && p.type === 'nap' ? p : null; };
+    on.forEach(function (h) { seen[h.cn.id] = 1; });
+    while (q.length && out.length < 400) {
+      var h = q.shift(), l = h.cn.leg || {};
+      [[h.cn.start, l.portsA], [h.cn.end, l.portsB]].forEach(function (e) {
+        var p = N(e[0]), n = p && (p.n || 1), r = p && (p.ratio || 8); if (!p || !e[1]) return;
+        (h.i == null ? e[1] : [e[1][h.i]]).forEach(function (port) {
+          if (!(port >= 1 && port <= n)) return; /* (an input: its splitter's outputs) */
+          (J.conns || []).forEach(function (c2) { if (seen[c2.id]) return; var l2 = c2.leg || {};
+            [[c2.start, l2.portsA, c2.end], [c2.end, l2.portsB, c2.start]].forEach(function (s) { if (s[0] !== p.id || !s[1] || seen[c2.id]) return;
+              if (!s[1].some(function (k) { return k > n && Math.ceil((k - n) / r) === port; })) return;
+              seen[c2.id] = 1; out.push(c2); if (to.indexOf(s[2]) < 0) to.push(s[2]); q.push({ cn: c2, i: null }); }); });
+        });
+      });
+    }
+    return { hits: out, to: to };
+  }
+  /* a splitter's own box on the single line (an LCP, a NAP box): the connections at it, and on through its splitters */
+  function boxPath(a, view, key) {
+    var id = a.id, p = (ctx().B.ptBy || {})[id]; if (!p || p.type !== 'nap') return null;
+    var at = (Jn().conns || []).filter(function (c) { return c.start === id || c.end === id; }); if (!at.length) return null;
+    var n = p.n || 1, inn = at.filter(function (c) { var l = c.leg || {}; return ((c.start === id ? l.portsA : l.portsB) || []).some(function (k) { return k <= n; }); }), past = pastSplit(inn.map(function (c) { return { cn: c, i: null }; }));
+    var set = {}, all = inn.concat(past.hits); if (!all.length) all = at; all.forEach(function (c) { connParts(c.id, view).forEach(function (k) { set[k] = 1; }); });
+    return { key: String(key), parts: withWay(Object.keys(set), view), ends: ['sym:' + id].concat(past.to.map(function (t) { return 'sym:' + t; })), color: all[0].color, conns: all.map(function (c) { return c.id; }),
+      say: nm(id) + ': ' + (inn.length ? 'fed from ' + inn.map(function (c) { return nm(c.start === id ? c.end : c.start); }).filter(function (v, i, L) { return L.indexOf(v) === i; }).join(', ') : 'no feed yet') + splitSay(past.to) };
+  }
+  function splitSay(to) { return to.length ? ' · split to ' + to.map(nm).join(', ') : ''; }
   /* the path of what a tap picked (a port's label, a fiber's label or line, a splice): every fiber it is part of, end to end; null: none */
   function pathOf(key, view) {
     var a = C.pkOf(key || '', view), own = (a.kind === 'lbl' && /^c/.test(a.pc || '')) || (view !== 'det' && a.kind === 'fib' && a.pc != null) ? C.partInfo(key, view).conn || [] : null;
+    if (a.kind === 'sym') return ST.mode === 'edit' ? null : boxPath(a, view, key); /* (in Edit a box is picked to be moved: nothing lit) */
     if (!own && !/^(port|fib|spl):/.test(key || '')) return null;
     var hits = [], set = {}, ends = [];
     (Jn().conns || []).forEach(function (cn) {
       /* ([E56] stage 33, item 102: a line of words of one connection, at a point or along a cable: that connection alone, its two ends ringed) */
       if (own) { if (own.indexOf(String(cn.id)) >= 0) { hits.push({ cn: cn, parts: connParts(cn.id, view).concat([key]), n: cn.n }); [cn.start, cn.end].forEach(function (e) { if (e && ends.indexOf('sym:' + e) < 0) ends.push('sym:' + e); }); } return; }
       if (view !== 'det' && a.kind === 'fib') { var pk = a.cab; if (cn.pieces.some(function (p) { return p.k === pk; })) hits.push({ cn: cn, parts: connParts(cn.id, view).concat([key]), n: cn.n }); return; }
-      for (var i = 0; i < cn.pieces[0].list.length; i++) { var ps = fiberParts(cn, i, view); if (ps.indexOf(key) >= 0) hits.push({ cn: cn, parts: ps, n: 1, f: cn.pieces[0].list[i] }); }
+      for (var i = 0; i < cn.pieces[0].list.length; i++) { var ps = fiberParts(cn, i, view); if (ps.indexOf(key) >= 0) hits.push({ cn: cn, parts: ps, n: 1, f: cn.pieces[0].list[i], i: i }); }
     });
     if (!hits.length) return own ? null : exPath(a, view, key);
     hits.forEach(function (h) { h.parts.forEach(function (k) { set[k] = 1; }); });
-    return { key: key, parts: Object.keys(set), ends: ends.length ? ends : undefined, color: hits[0].cn.color, conns: hits.map(function (h) { return h.cn.id; }).filter(function (v, i, A2) { return A2.indexOf(v) === i; }),
-      say: hits.map(function (h) { return h.cn.label + (h.f != null ? ' F' + h.f : '') + ': ' + nm(h.cn.start) + ' → ' + nm(h.cn.end); }).filter(function (v, i, A2) { return A2.indexOf(v) === i; }).join(' · ') };
+    /* (on through a splitter to the boxes it feeds, each ringed) */
+    var past = pastSplit(hits.map(function (h) { return { cn: h.cn, i: h.i == null ? null : h.i }; }));
+    past.hits.forEach(function (c) { connParts(c.id, view).forEach(function (k) { set[k] = 1; }); }); past.to.forEach(function (t) { if (ends.indexOf('sym:' + t) < 0) ends.push('sym:' + t); });
+    return { key: key, parts: withWay(Object.keys(set), view), ends: ends.length ? ends : undefined, color: hits[0].cn.color, conns: hits.map(function (h) { return h.cn.id; }).filter(function (v, i, A2) { return A2.indexOf(v) === i; }),
+      say: hits.map(function (h) { return h.cn.label + (h.f != null ? ' F' + h.f : '') + ': ' + nm(h.cn.start) + ' → ' + nm(h.cn.end); }).filter(function (v, i, A2) { return A2.indexOf(v) === i; }).join(' · ') + splitSay(past.to) };
   }
 
   /* (item 73) a tap on the detailed drawing that no connection holds: an existing fiber's line or splice traced; a port's label (a range of

@@ -304,7 +304,7 @@ test('items 153 and 154: an LCP\'s outputs feed the NAP boxes after it (its page
     await S(fr, () => window.UIcore.undo()); await wait(page, 300);
     /* the detailed drawing: each splitter a wedge with its ratio, its fiber named at its point, the fibers through the box dashed */
     await S(fr, () => { window.UI.setView('det'); window.UIstage.fit(); }); await wait(page, 300);
-    const det = await S(fr, () => { const P = window.UIcore.out('det').prims || []; return { tx: P.filter((q) => q.k === 'tx').map((q) => String(q.s)), wedges: P.filter((q) => q.k === 'fl' && q.lay === 'SPLITTER').length, dash: P.filter((q) => q.k === 'pl' && q.dash).length }; });
+    const det = await S(fr, () => { const P = window.UIcore.out('det').prims || []; return { tx: P.filter((q) => q.k === 'tx').map((q) => String(q.s)), wedges: P.filter((q) => q.k === 'fl' && q.lay === 'SPLITTER' && q.part !== 'legend').length, dash: P.filter((q) => q.k === 'pl' && q.dash).length }; });
     for (const w of ['1:4', '1:8', '1:16', 'LCP-0001', 'NAP-0010', 'DLCP-0003']) assert.ok(det.tx.includes(w), tag + ': on the detailed drawing: ' + w);
     assert.equal(det.wedges, 5, tag + ': a wedge per splitter (1 + 1 + 2 + 1)');
     assert.ok(det.dash > 0, tag + ': the fibers through a box dashed');

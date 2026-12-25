@@ -9,7 +9,7 @@ function withBlocks(seed, from, names) {
   const nl = /\r\n/.test(seed) ? '\r\n' : '\n', R = seed.split(/\r?\n/), P = []; for (let i = 0; i + 1 < R.length; i += 2) P.push([R[i], R[i + 1]]);
   const c = (p) => p[0].trim(), v = (p) => p[1].trim(), ends = (i) => { let j = i + 1; while (j < P.length && c(P[j]) !== '0') j++; return j; };
   const nameAt = (i, j) => { for (let k = i + 1; k < j; k++) if (c(P[k]) === '2') return v(P[k]); return null; };
-  let h = 0xA000; const H = () => (h++).toString(16).toUpperCase(), BR = new Map(names.map((n) => [n, H()])), out = [];
+  let h = Math.max(0xA000, ...P.filter((p) => c(p) === '5' && /^A[0-9A-F]{3}$/i.test(v(p))).map((p) => parseInt(v(p), 16) + 1)); /* (beta 7.72) called again: above the last call's */ const H = () => (h++).toString(16).toUpperCase(), BR = new Map(names.map((n) => [n, H()])), out = [];
   for (let i = 0; i < P.length;) {
     const j = ends(i), t = c(P[i]) === '0' ? v(P[i]) : '';
     if (t === 'BLOCK_RECORD' && nameAt(i, j) === from) { out.push(...P.slice(i, j)); for (const n of names) out.push(...P.slice(i, j).map((p) => (c(p) === '5' ? [p[0], BR.get(n)] : c(p) === '2' ? [p[0], n] : p))); i = j; continue; }
