@@ -1354,6 +1354,7 @@ small.sevc{font-size:calc(13px * var(--fs));font-weight:600;color:var(--muted);m
 .xchk > i{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:calc(12.5px * var(--fs));color:var(--surface)}
 .xchk.ok > i{background:var(--ok)}.xchk.no > i{background:var(--warn)}
 .xchk > span{flex:1;min-width:0;overflow-wrap:anywhere}
+.oltchk{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:var(--warn-soft,rgba(232,89,12,.12));font-size:calc(13.5px * var(--fs))}.oltchk[hidden]{display:none}.oltchk > span{flex:1 1 220px;overflow-wrap:anywhere}.oltchk > .btn{min-height:44px} /* ((beta 7.78) the OLT in Project details is not the pin's) */
 .xchk > .btn{flex:none}.xchk.wide{flex-wrap:wrap}.xchk.wide > span{flex:1 1 calc(100% - 32px)}.xchk.wide > .btn{margin-left:32px;min-height:44px} /* ((beta 7.76.1) a button of many words: under its line) */
 .xpicks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7em),1fr));gap:8px} /* (three in a row on a phone; fewer, wider, with large text) */.xpicks[hidden]{display:none}
 .xpk{min-height:var(--tap);border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:var(--r);padding:8px 10px;text-align:left;display:flex;flex-direction:column;justify-content:center;gap:2px;font:inherit;min-width:0}
@@ -3761,6 +3762,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
           <div class="row"><input type="text" id="renameProject" aria-label="Project name" style="flex:1"><button class="btn" id="doRename">Rename</button></div>
           <p class="hint" id="curSite" hidden></p>
           <div class="sitefields" id="curSiteFields" hidden></div>
+          <div class="oltchk" id="curOlt" role="note" hidden><span id="curOltT"></span><button class="btn sm" id="curOltFix" type="button"></button></div>
           <button class="btn sm" id="curFolder" type="button" hidden>Project folder (Drive)</button>
           <label class="frow" id="purposeRow" hidden><span class="lbl">PURPOSE</span><select id="curPurpose"><option value="As-plan">As-Plan Creation</option><option value="As-built">As-Built Creation</option><option value="Audit">Audit</option></select></label>
           <label class="frow" id="netRow" hidden><span class="lbl">NETWORK TYPE</span><select id="curNet"><option value="core">CORE</option><option value="access">ACCESS</option><option value="odn">ODN</option></select></label>

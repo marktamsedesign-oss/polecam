@@ -15840,10 +15840,11 @@
       up.forEach((x) => L.push(`Received: update ${x.n}${x.full ? ' (the whole project)' : ''} from ${x.from || 'a colleague'} · ${fmtTime(x.at)} · ${x.recs || 0} record${x.recs === 1 ? '' : 's'}${x.gone ? `, ${x.gone} deleted` : ''}${x.route ? `, ${routeSaid(x.route)}` : ''}${x.cef ? `, ${x.cef}` : ''}${x.spl ? `, ${x.spl}` : ''}`));
       $('curUpdates').hidden = !L.length; $('curUpdates').textContent = L.join('\n'); }
     $('curSite').hidden = !m.taskId; $('curSite').textContent = m.taskId ? [`Site: ${m.site || ''}`, m.contractor && `Vendor: ${m.contractor}`, ...(m.siteExtra || []).filter(([k]) => /^(region|territory)$/i.test(String(k).trim())).map(([k, v]) => `${k}: ${v}`), `ID: ${m.taskId}`].filter(Boolean).join(' · ') : '';
-    const sfOf = (name) => { const F = siteFieldsOf(name); return (F.length ? F : sfBlank()).map((x) => x.slice()); }; // v2.42.19: a project with none: typed in
-    renderFieldBox($('curSiteFields'), sfOf(S.project), (i, v) => { // v2.41: the site's details, editable
-      const name = S.project, F = sfOf(name); F[i] = [F[i][0], v];
-      S.meta[name] = { ...pmeta(name), siteFields: F, ...Object.fromEntries(Object.entries(sfMeta(F)).filter(([, x]) => x)) }; persist();
+    const sfOf = (name) => { const F = siteFieldsOf(name); return (F.length ? F : sfBlank(isOdn(name))).map((x) => x.slice()); }; // v2.42.19: a project with none: typed in
+    const oltRow = () => { const X = oltCheck(S.project); $('curOlt').hidden = !X; if (X) { $('curOltT').textContent = `${X.t}.`; $('curOltFix').textContent = X.k === 'none' ? 'Take the pin\u2019s' : 'Make them the same'; } }; oltRow(); const sfF = sfOf(S.project); // ((beta 7.78) kept while it is typed in: an ODN's other row leaves once it is empty)
+    renderFieldBox($('curSiteFields'), sfF, (i, v) => { // v2.41: the site's details, editable
+      const name = S.project; sfF[i] = [sfF[i][0], v]; const F = sfF.map((x) => x.slice());
+      S.meta[name] = { ...pmeta(name), siteFields: F, ...Object.fromEntries(Object.entries(sfMeta(F)).filter(([, x]) => x)) }; persist(); oltRow();
     }, `Changes stay with this project on this ${DEV}: they go on the plan drawing (title blocks) and the reports.`, m.taskId ? '' : 'Site details');
     $('curFolder').hidden = !m.siteLink;
     $('accMeta').hidden = !acc;
@@ -16154,8 +16155,8 @@
   function pfEditOpen(id) {
     const f = pfAutoF(id); if (!f || f.auto !== 'proj') return; const T = pfTasksIn(id); if (!T.length) return;
     pfMenuClose(); pfInfoClose();
-    const n0 = T.find((n) => siteFieldsOf(n).length) || T[0], d = siteDetailsOf(n0), F = (siteFieldsOf(n0).length ? siteFieldsOf(n0) : sfBlank()).map((x) => [x[0], String(x[1] == null ? '' : x[1])]);
-    for (const [re, k, v] of [[/project\s*name/i, 'Project Name', d.proj], [/serial/i, 'Serial Number', d.serial], [/pla\s*id/i, 'PLA ID', d.pla], [/site\s*name|searchring|segment/i, 'Site name', d.site]]) { const x = F.find((y) => re.test(y[0])); if (!x) F.push([k, v || '']); else if (!x[1] && v) x[1] = v; } // (the four the folder is made of, always there)
+    const n0 = T.find((n) => siteFieldsOf(n).length) || T[0], d = siteDetailsOf(n0), odn = T.some((n) => isOdn(n)), F = (siteFieldsOf(n0).length ? sfRows(odn, siteFieldsOf(n0)) : sfBlank(odn)).map((x) => [x[0], String(x[1] == null ? '' : x[1])]); // ((beta 7.78) an ODN's rows)
+    for (const [re, k, v] of [[/project\s*name/i, 'Project Name', d.proj], [/serial/i, 'Serial Number', d.serial], [/pla\s*id/i, 'PLA ID', d.pla], [/site\s*name|searchring|segment/i, 'Site name', d.site]]) { const x = F.find((y) => re.test(y[0])); if (!x) { if (v || !odn) F.push([k, v || '']); } else if (!x[1] && v) x[1] = v; } // (the four the folder is made of, always there)
     peS = { id, T, F, was: F.map((x) => x.slice()), terr: (pfList().find((x) => x.id === f.parent && x.auto === 'terr') || {}).key || ppTerr(T[0]) || '', own: f.name !== PF.cleanName(peName(F), PF.AUTO_MAX) && !!peName(F), name: f.name };
     peS.terr0 = peS.terr; peRender(); $('pfEdit').hidden = $('pfEditScrim').hidden = false;
     const i1 = $('pfEditFields').querySelector('input'); if (i1) i1.focus({ preventScroll: true });
@@ -16182,7 +16183,7 @@
     const s = pfSnap(T), KEYS = ['siteFields', 'siteName', 'plaId', 'serial']; s.D = Object.fromEntries(T.map((n) => { const m = pmeta(n); return [n, Object.fromEntries(KEYS.filter((k) => k in m).map((k) => [k, JSON.parse(JSON.stringify(m[k]))]))]; })); S.meta = S.meta || {};
     for (const n of T) {
       const m = S.meta[n] || (S.meta[n] = { ...pmeta(n) });
-      if (ch.length) { const own = siteFieldsOf(n), G = (own.length ? own : F.map(([k]) => [k, ''])).map((x) => x.slice()); for (const [k, v] of ch) { const g = G.find((x) => x[0] === k); if (g) g[1] = v; else G.push([k, v]); } m.siteFields = G; Object.assign(m, sfMeta(G)); }
+      if (ch.length) { const own = siteFieldsOf(n), G = (own.length ? own : F.map(([k]) => [k, ''])).map((x) => x.slice()); for (const [k, v] of ch) { const g = sfSame(G, k); if (g) g[1] = v; else if (!sfIsOlt(k) || isOdn(n)) G.push([k, v]); } m.siteFields = G; Object.assign(m, sfMeta(G)); }
       if (E.terr !== E.terr0) { if (E.terr) m.territory = E.terr; else delete m.territory; }
     }
     if (ch.length) { const i = pfAutoInfo(T[0]); f.key = i.key; if (!E.own && i.name) PF.rename(pfList(), E.id, PF.cleanName(i.name, PF.AUTO_MAX)); }
@@ -17943,7 +17944,7 @@
       if (hid) L.push(['no', `${hid} left out of the files (on no cable)`, 'Show ›', 'hidden']);
       if (isOdn()) { let T = null; try { T = odnTree(); } catch (x) { T = null; } const nt = T ? T.notes : [], B = nt.filter((x) => x.k === 'bare').map((x) => { const p = points.find((q) => String(q.id) === String(x.rec)); return (p && p.poleId) || 'a pole with no ID'; }); // ((beta 7.76, data links 24 and 29) said here too: nothing is stopped by them
         if (B.length) L.push(['no', `Cables are spliced at ${B.slice(0, 6).join(', ')}${B.length > 6 ? ` and ${B.length - 6} more` : ''} and ${B.length === 1 ? 'it has' : 'they have'} no closure`, 'Show ›', 'odnnet']);
-        nt.filter((x) => x.k === 'odf').forEach((x) => L.push(['no', x.t, 'Show ›', 'odnnet'])); }
+        nt.filter((x) => x.k === 'odf').forEach((x) => L.push(['no', x.t, 'Show ›', 'odnnet'])); const X = oltCheck(S.project); if (X) L.push(['no wide', X.t, X.k === 'none' ? 'Take the pin\u2019s' : 'Make them the same', 'olt']); }
       if (svPurpose() === 'As-built') L.push(...asbChecks(S.project)); // ((beta 7.76.1, data links 20 and 40) its As-Plan has changed since
       if (xSel.includes('doDxf') || xSel.includes('xOnePdf')) {
         const tpl = dxfMode() === 'tpl'; let N = null; try { N = planNeeds(S.project); } catch (x) { N = null; }
@@ -17965,7 +17966,7 @@
     const b = ev.target.closest('[data-xfix]'); if (!b) return; const x = xChk[+b.dataset.xfix]; if (!x) return; const what = x[3];
     LOG.info('export.check.fix', { what });
     if (what === 'loose') { const ids = loosePoles().map((p) => p.id); if (ids.length) xfStart(ids, null, false); }
-    else if (what === 'odnnet') guard(() => odnOpen(), 'Not opened');
+    else if (what === 'odnnet') guard(() => odnOpen(), 'Not opened'); else if (what === 'olt') guard(() => oltFix(S.project), 'Not changed');
     else if (what === 'asbTake') guard(() => asbTake(S.project), 'Not taken'); else if (what === 'asbUndo') guard(() => asbTakeBack(S.project), 'Not undone');
     else if (what === 'hidden') { $('listSearch').value = 'not exported'; renderList(); openSheet('list'); }
     else if (what === 'tpl') { if (seedId()) $('dxfTplGet').click(); else openStyle('advanced', 'stFile'); }
@@ -21054,6 +21055,7 @@
     const SF = siteFieldsOf(), sfm = sfMeta(SF); // v2.41: the site's details as kept (and corrected) in Project details
     const sName = sfm.siteName || m.siteName || (task && task.project) || '', sPla = sfm.plaId || m.plaId || (task && task.site) || '', sSerial = sfm.serial || m.serial || (task && extraOf(task, 'Serial Number')) || ((m.siteExtra || []).find(([k]) => /serial/i.test(k)) || [])[1] || '';
     const known = !!(sName || sPla || sSerial);
+    const oltD = isOdn() ? oltDet(S.project) : null, odnCov = oltD ? [['PLA ID', sPla], ['OLT ID', oltD.id], ['OLT NAME', oltD.name], ['SITE NAME', sName], ['SERIAL NUMBER', sSerial]].filter((x) => x[1]).map(([k, v]) => `${k}: ${v}`) : null; // ((beta 7.78, the owner: "all these info will appear on the Cover page as the project Details") an ODN's cover: under its Project Name, each with its word
     if (!prev) try { cseLeadSync(m); } catch (e) { /* the CSE Lead as kept */ }
     /* beta 6.6 (the owner: "PMI must should add automatically the poles RTA"): an existing pole (not Globe's) counts in RTA CONVERGE
        (owner CONVERGE), RTA LOCAL COOP (an electric company, a coop or power), RTA OTHER (PLDT POLE) (PLDT only; before 6.6 every other
@@ -21074,7 +21076,7 @@
     const values = {
       EXPORTED_BY: `Exported by ${[e.name, e.mobile, e.email, e.company].filter(Boolean).join(' · ')} · ${e.app} · ${todayIso()}`, // v2.42.4: the phone's date (was UTC: the day before until 8 am)
       TITLE_CABLE: cabs.map((k) => CAB_TITLE[k]).join(' / '), COMPANY_NAME: m.contractor || (S.user && S.user.company) || '',
-      SITE_NAME: { TITLE: known ? [sName, sPla, sSerial].filter(Boolean) : (m.site || '') }, // the title sheet: site name, PLA ID and serial number, one per line
+      ...(odnCov && odnCov.length > 2 ? { siteLines: 1 } : {}), SITE_NAME: { TITLE: odnCov && odnCov.length ? odnCov : known ? [sName, sPla, sSerial].filter(Boolean) : (m.site || '') }, // the title sheet: site name, PLA ID and serial number, one per line
       LOCATION: { PAGING: known ? [sName, sPla].filter(Boolean).join('_') : (m.site || '') }, SITE_ID: { PAGING: known ? sSerial : '' }, // every title block: SITENAME_PLAID, then the serial number
       PROJECT_CODE: sfGet(SF, /project\s*code|network\s*code/i) || ((m.siteExtra || []).find(([k]) => /project\s*code|network\s*code/i.test(k)) || [])[1] || '',
       ...(sfGet(SF, /project\s*(name|type)/i) ? { PROJECT_TYPE: sfGet(SF, /project\s*(name|type)/i) } : {}), // v2.41: the sheet's Project Name (e.g. KV, FOC RELOC) as the project type
@@ -25228,9 +25230,46 @@
   }
   function siteFieldsOf(name) {
     const m = pmeta(name);
-    if (Array.isArray(m.siteFields) && m.siteFields.length) return m.siteFields;
+    if (Array.isArray(m.siteFields) && m.siteFields.length) return sfRows(isOdn(name), m.siteFields);
     if (!m.taskId) return [];
-    return [...(m.siteExtra || []).filter(([k]) => !sfSkip(k)), ...(m.plaId ? [['PLA ID', m.plaId]] : []), ...(m.siteName ? [['Site name', m.siteName]] : [])];
+    return sfRows(isOdn(name), [...(m.siteExtra || []).filter(([k]) => !sfSkip(k)), ...(m.plaId ? [['PLA ID', m.plaId]] : []), ...(m.siteName ? [['Site name', m.siteName]] : [])]);
+  }
+  /* (beta 7.78, the owner, 25 Dec 2026: "for ODN, project details will be change, these are the rows that it will take, Project Name, PLA ID, OLT ID, OLT Name, Site Name") An ODN project's details have these
+     rows, in this order, whatever the sheet's columns are; another one with something typed (a serial number) stays under them, so nothing typed is lost. A project of another type keeps its own rows: one
+     that was an ODN has its Serial Number back, and no empty OLT row. sfRows: the rows F of a project (odn: it is an ODN); it changes nothing. */
+  const SF_ODN = [['Project Name', /project\s*name/i], ['PLA ID', /pla\s*id/i], ['OLT ID', /^\s*olt\s*id\s*$/i], ['OLT Name', /^\s*olt\s*name\s*$/i], ['Site Name', /site\s*name|searchring|segment/i]], sfIsOlt = (k) => /^\s*olt\s*(id|name)\s*$/i.test(k);
+  function sfRows(odn, F) {
+    const L = (F || []).map(([k, v]) => [k, v == null ? '' : String(v)]); if (!L.length) return F || [];
+    if (!odn) { if (!L.some(([k]) => sfIsOlt(k))) return F; const G = L.filter(([k, v]) => !sfIsOlt(k) || v.trim()); if (!G.some(([k]) => /serial/i.test(k))) G.splice(1, 0, ['Serial Number', '']); return G; }
+    const used = new Set(), top = SF_ODN.map(([k, re]) => { const at = L.map((x, i) => i).filter((i) => !used.has(i) && re.test(L[i][0])), i = at.find((q) => L[q][1].trim()) ?? at[0]; if (i == null) return [k, '']; used.add(i); return [k, L[i][1]]; });
+    return top.concat(L.filter(([, v], i) => !used.has(i) && v.trim()));
+  }
+  /** The row of G that is the row k of another task's details: by its name, else by what it holds (Site Name, a sheet's "SearchRing Name / Site Name"). */
+  const sfSame = (G, k) => { const r = SF_ODN.find((x) => x[0] === k); return G.find((x) => x[0] === k) || (r && G.find((x) => r[1].test(x[0]))) || null; };
+  /* The OLT of an ODN project: as Project details says it (oltDet), and its pin on the map (oltPin; its own SITE NAME / ID: siteRecOwn). The owner: "OLT name and id will be compare to the Single line
+     diagram and the PIN of the surveyed plan. it should be align else flagged it." The splicing (its single line, its title blocks, the FTP) and the OLT's CEF plan print Project details'; where the pin says
+     another, it is said on the splicing, on the ODN network page, in the checks before an export and under Project details, with one button (oltFix) that asks which one is right. A pin with no name of its own
+     goes by the details. */
+  const oltDet = (name) => { const F = siteFieldsOf(name); return { name: sfGet(F, SF_ODN[3][1]).trim(), id: sfGet(F, SF_ODN[2][1]).trim() }; }, oltSay = (o) => [o.name, o.id].filter(Boolean).join(' / ');
+  const oltPin = (name) => points.find((p) => p.project === name && elemOf(p) === 'Site' && p.siteKind === 'OLT' && !isRef(p)) || null;
+  /** { k: 'differ' | 'none' (no OLT in the details yet), t: in words, det, own, pin } or null: nothing to say. */
+  function oltCheck(name) {
+    const n = name || S.project; if (!n || !isOdn(n)) return null; const pin = oltPin(n), own = pin && siteRecOwn(pin); if (!own) return null;
+    const det = oltDet(n), up = (v) => String(v || '').toUpperCase().replace(/\s+/g, ' ').trim(), eq = (a, b) => !a || up(a) === up(b);
+    if (!det.name && !det.id) return { k: 'none', t: `Project details has no OLT ID and OLT Name yet: the OLT\u2019s pin on the map says \u201c${oltSay(own)}\u201d`, det, own, pin };
+    if (own.id ? eq(det.name, own.name) && eq(det.id, own.id) : [det.name, det.id].some((v) => v && up(v) === up(own.name))) return null; // (a pin with one name: it is the one or the other)
+    return { k: 'differ', t: `The OLT is \u201c${oltSay(det)}\u201d in Project details and on the single line diagram, but \u201c${oltSay(own)}\u201d on its pin on the map`, det, own, pin };
+  }
+  /** Asks which one is right and writes the other: { ok, name: the OLT as it is said now }. */
+  async function oltFix(name) {
+    const n = name || S.project, X = oltCheck(n); if (!X) return { ok: true, name: '' }; if (!permGate('edit', 'the OLT\u2019s name')) return { ok: false };
+    const v = await ask(X.k === 'none' ? 'The OLT in Project details' : 'Which one is right?', X.k === 'none' ? `${X.t}. Taken from the pin, it goes on the single line diagram and the cover page. You can correct it in Project details.` : `${X.t}. The other one is changed to it: the map, the plan, the splicing and the cover page then say the same.`,
+      [{ label: 'Cancel', value: '' }, ...(X.k === 'none' ? [] : [{ label: `The pin: ${oltSay(X.own)}`, value: 'pin' }]), X.k === 'none' ? { label: 'Take the pin\u2019s', value: 'pin', primary: true } : { label: `Project details: ${oltSay(X.det)}`, value: 'det', primary: true }]); if (!v || !allProjects().includes(n)) return { ok: false };
+    if (v === 'pin') { const one = !X.own.id, id = one && /\d/.test(X.own.name) && !/\s/.test(X.own.name), F0 = siteFieldsOf(n), F = (F0.length ? F0 : sfBlank(true)).map((x) => x.slice()), put = (i, w) => { F.find(([k]) => SF_ODN[i][1].test(k))[1] = w; }; if (one) put(id ? 2 : 3, X.own.name); else { put(2, X.own.id); put(3, X.own.name); } S.meta[n] = { ...pmeta(n), siteFields: F }; persist(); }
+    else { const p = points.find((q) => q.id === X.pin.id); if (!p) return { ok: false }; if (tmHooks.locked && tmHooks.locked(p.id, 'edit')) { toast('The OLT\u2019s pin is locked: its record is accepted', 5000); return { ok: false }; }
+      const rec = { ...p, poleId: oltSay(X.det), updated: new Date().toISOString(), updatedBy: byLine() }; await dbPut('points', rec); const i = points.findIndex((q) => q.id === rec.id); if (i >= 0) points[i] = rec; changedAfterApproval(n, 'record'); renderPoles(); }
+    LOG.info('olt.same', { by: v }); if (!$('projects').hidden) renderProjects(); if (!$('export').hidden) xChecksRender(); if (drw && drw.project === n && !$('drawing').hidden) openDrawing(true);
+    toast(`The OLT is \u201c${oltSay(v === 'pin' ? oltDet(n) : X.det)}\u201d everywhere now`, 3500); return { ok: true, name: siteNameOf(n, oltPin(n)) };
   }
   function sfGet(F, re) { return ((F || []).find(([k]) => re.test(k)) || [])[1] || ''; }
   /** beta 6.0: the project's details from the online sheet (as Project details keeps them): Project Name, PLA ID, serial number and
@@ -25246,7 +25285,7 @@
   function sfMeta(F) { return { siteName: sfGet(F, /site\s*name|searchring|segment/i), plaId: sfGet(F, /pla\s*id/i), serial: sfGet(F, /serial/i) }; }
   /** v2.42.19: the site details of a project with no site of the sheet: the sheet's columns (as its sites have them), else these. */
   const SF_DEFAULT = ['Project Name', 'Serial Number', 'PLA ID', 'Site name'];
-  function sfBlank() { const t = ((S.cloud && S.cloud.tasks) || []).find((x) => Array.isArray(x.cols) && x.cols.length); return (t ? t.cols.map(([k]) => String(k).slice(0, 40)) : SF_DEFAULT).slice(0, 12).map((k) => [k, '']); }
+  function sfBlank(odn) { if (odn) return SF_ODN.map(([k]) => [k, '']); const t = ((S.cloud && S.cloud.tasks) || []).find((x) => Array.isArray(x.cols) && x.cols.length); return (t ? t.cols.map(([k]) => String(k).slice(0, 40)) : SF_DEFAULT).slice(0, 12).map((k) => [k, '']); }
   /** v2.42.19: the site's details as boxes, each editable. (beta 7.66, B3) No field is locked any more, whatever the sheet or the company says
       (siteReq is no longer read): a site of the online sheet is a shortcut, and its details can always be typed or corrected. */
   function renderFieldBox(box, F, onEdit, note, head) {
@@ -25416,8 +25455,9 @@
     $('npOdnRows').hidden = !on || net !== 'odn';
     odnChips($('npOdnVer'), ODN_VER.map(([v, t, off]) => [v, t, off || (from && v !== set.ver ? 'As the As-Plan' : '')]), set.ver, (v) => { npOdn = { ...npOdn, ver: v }; npNetRender(); });
     odnChips($('npOdnNap'), odnNaps(set.ver).map(([v, t]) => [v, t, from && v !== odnNapK(set) ? 'As the As-Plan' : '']), odnNapK(set), (v) => { npOdn = { ver: npOdn.ver, ...odnNapO(v) }; npNetRender(); });
+    if (npFields && npFieldsNet()) renderSiteRow(); // ((beta 7.78) an ODN's rows of the details)
   }
-  $('npFromPlan').addEventListener('change', () => npNetRender());
+  $('npFromPlan').addEventListener('change', () => npNetRender()); $('curOltFix').addEventListener('click', () => guard(() => oltFix(S.project), 'Not changed'));
   /** What a new project keeps of it. */
   const npNetMeta = () => ({ net: npNet, ...(npNet === 'odn' ? { odn: { ver: npOdn.ver, nap: npOdn.nap, ...(npOdn.nap === 16 && npOdn.sp && npOdn.sp !== (npOdn.ver === 1 ? 2 : 1) ? { sp: npOdn.sp } : {}) } } : {}) });
   /** Written on the open project (or name): its network type, or some of its ODN settings; what shows it drawn again. */
@@ -25572,7 +25612,8 @@
     const by = new Map(points.filter((p) => p.project === S.project).map((p) => [String(p.id), p])), pn = (id) => { const p = by.get(String(id)); return p ? p.poleId || (elemOf(p) === 'Site' ? siteNameOf(S.project, p) : '') || '(no ID)' : ''; }, cable = new Map(T.cables.map((c) => [c.fid, c])), nap = new Map(T.naps.map((z) => [z.key, z])), lcp = new Map(T.lcps.map((l) => [l.key, l]));
     box.appendChild(el('p', 'hint', T.cables.length ? odnSay() : !points.some((p) => p.project === S.project && elemOf(p) === 'Site' && p.siteKind === 'OLT') ? 'No feeder yet: put the OLT site (Add Pin \u203a OLT) first.' : `No feeder yet: ${svPurpose(S.project) === 'As-plan' ? 'Auto design can make the network from the OLT, or draw the feeder yourself in Route' : 'draw it from the OLT in Route'}.`)); // ((beta 7.74) it asked for the OLT site when it was there)
     if (svPurpose(S.project) === 'As-plan') { const G = el('div', 'group odlgo'); G.appendChild(el('h3', '', 'Plan it for me')); [['link', 'Link like a planner', 'The cables from the OLT along the roads, to your NAPs and LCPs (or to every pole when there are none yet).'], ['auto', 'Auto design', `The cables, the LCPs (one for every ${odnSet().rules.napsPerLcp} NAPs) and the closures. No NAPs yet: from the clusters\u2019 lines (as \u201ccluster1 - 40L\u201d).`], ['kmz', 'Take the reference\u2019s network', 'From the reference KMZ: its NAPs (L901N1, L901_N01), LCPs, OLT, POIs, closures, cables (12C; S1, S1B1), clusters and boundaries.']].forEach(([h, t, s]) => { const r = el('div', 'odnrow'); r.appendChild(el('span', 'grow', s)); const b = el('button', 'btn', t); b.type = 'button'; b.dataset.odl = h; b.addEventListener('click', () => guard(() => (h === 'kmz' ? odkStart() : odlStart(h)), 'Not worked out')); r.insertBefore(b, r.firstChild); G.appendChild(r); }); G.appendChild(el('p', 'hint', 'The cables are shown dashed first, the reference\u2019s network is counted first: nothing changes until you accept it, and one Undo takes it back.')); if (odkSaid && odkSaid.project === S.project) { G.appendChild(el('p', 'odnsaid odksaid', odkSaid.took)); if (odkSaid.left.length) { const d = el('details', 'odnleft odkleft'); d.appendChild(el('summary', '', `${odkSaid.left.length} left in the reference`)); odkSaid.left.slice(0, 200).forEach((x) => d.appendChild(el('p', 'odnline', `${x.name}: ${x.why}`))); G.appendChild(d); } } box.appendChild(G); }
-    const LB = odnLeft(); if (T.notes.length || LB.length) { const N = el('div', 'group odnnotes'); N.appendChild(el('h3', '', `${odnMany(T.notes.length + LB.length, 'note')} to look at`)); LB.forEach((x) => N.appendChild(odnLeftRow(x, el))); T.notes.forEach((x) => { const r = el('div', 'odnnote'); r.appendChild(el('span', '', x.t)); if (x.rec && by.has(String(x.rec))) { const b = el('button', 'btn small', 'Show'); b.type = 'button'; b.addEventListener('click', () => guard(() => odnShow(x.rec), 'Not shown')); r.appendChild(b); } if (x.clo && by.has(String(x.clo)) && permOk('edit')) { r.classList.add('two'); const b = el('button', 'btn small', 'Add closure'); b.type = 'button'; b.addEventListener('click', () => guard(() => odnAddClo(x.clo), 'Not added')); r.appendChild(b); } N.appendChild(r); }); N.appendChild(el('p', 'hint', 'Notes only: nothing is stopped by them.')); box.appendChild(N); }
+    const LB = odnLeft(), OC = oltCheck(S.project); if (T.notes.length || LB.length || OC) { const N = el('div', 'group odnnotes'); N.appendChild(el('h3', '', `${odnMany(T.notes.length + LB.length + (OC ? 1 : 0), 'note')} to look at`)); if (OC) { const r = el('div', 'odnnote two'), b = el('button', 'btn small', OC.k === 'none' ? 'Take the pin\u2019s' : 'Make them the same'); b.type = 'button'; b.dataset.olt = '1'; b.addEventListener('click', () => guard(async () => { if ((await oltFix(S.project)).ok) odnRender(); }, 'Not changed')); r.append(el('span', '', `${OC.t}.`), b); N.appendChild(r); } // ((beta 7.78) the OLT in Project details and on its pin
+      LB.forEach((x) => N.appendChild(odnLeftRow(x, el))); T.notes.forEach((x) => { const r = el('div', 'odnnote'); r.appendChild(el('span', '', x.t)); if (x.rec && by.has(String(x.rec))) { const b = el('button', 'btn small', 'Show'); b.type = 'button'; b.addEventListener('click', () => guard(() => odnShow(x.rec), 'Not shown')); r.appendChild(b); } if (x.clo && by.has(String(x.clo)) && permOk('edit')) { r.classList.add('two'); const b = el('button', 'btn small', 'Add closure'); b.type = 'button'; b.addEventListener('click', () => guard(() => odnAddClo(x.clo), 'Not added')); r.appendChild(b); } N.appendChild(r); }); N.appendChild(el('p', 'hint', 'Notes only: nothing is stopped by them.')); box.appendChild(N); }
     const X6 = odnSix(); if (X6.length) { const G = el('div', 'group odnsix'), r = el('div', 'odnrow'), nm6 = X6.map((f) => (cable.get(String(fidOf(f))) || {}).name || `RUN ${f.n}`); G.appendChild(el('h3', '', '6C is not used any more')); r.appendChild(el('span', 'grow', `${odnMany(X6.length, 'cable', 'cables')} of 6C here (${nm6.length > 4 ? `${nm6.slice(0, 3).join(', ')} and ${nm6.length - 3} more` : nm6.join(', ')}). The smallest cable is now the 12C light cable: F7 to F12 are then spare.`)); const b = el('button', 'btn', 'Change to 12C'); b.type = 'button'; b.dataset.six = '1'; b.addEventListener('click', () => guard(() => odnSixTo12(), 'Not changed')); r.appendChild(b); G.appendChild(r); box.appendChild(G); }
     const F = T.cables.filter((c) => !c.leg && !c.second); if (F.length) { const G = el('div', 'group'); G.appendChild(el('h3', '', 'Cables')); F.forEach((c) => G.appendChild(el('p', 'odnline', `${c.name} \u00b7 ${c.cores}C${c.up ? ` \u00b7 from ${(cable.get(c.up) || {}).name || ''}` : ''}`))); box.appendChild(G); }
     T.legs.forEach((g) => { const c = cable.get(g.fid), G = el('div', 'group odnleg'); G.dataset.leg = g.no; G.appendChild(el('h3', '', `${g.name} \u00b7 ${c.cores}C`)); G.appendChild(el('p', 'hint', `Leg ${g.no} \u00b7 ODF fibers F${g.f0 + 1} to F${g.f0 + odnSet().rules.legFibers}`)); if (g === T.legs[0] && odnFeedNo.has(n0)) G.appendChild(el('p', 'hint', 'The splicing could not be read: the ODF ports here are the ones the rules give.'));
@@ -26118,11 +26159,19 @@
     $('npSites').hidden = true; $('npSiteLbl').textContent = siteLabel(t);
     npSync(); renderSiteRow();
   }
+  /** (beta 7.78) The details' rows follow the network type: an ODN's five, or the sheet's (or the usual ones) again, with what is typed. */
+  const npIsOdn = () => ['', 'survey'].includes($('npCat').value || '') && ($('npPurpose').value === 'As-built' && $('npFromPlan').value ? netOf($('npFromPlan').value) : npNet) === 'odn';
+  function npFieldsNet() {
+    const F = npFields, odn = npIsOdn(); if (!F || !!F.odn === odn) return false; let G = null;
+    if (odn) { G = sfRows(true, F); G.was = F.map((x) => x.slice()); G.odn = true; } else { const at = (k) => (sfSame(F, k) || F.find((x) => SF_ODN.some(([q, re]) => q === x[0] && re.test(k))) || [])[1]; G = (F.was || sfBlank()).map(([k, v]) => { const w = at(k); return [k, w == null ? v : w]; }); G.push(...F.filter(([k, v]) => String(v || '').trim() && (sfIsOlt(k) || !(F.was || []).some((x) => x[0] === k)) && !SF_ODN.some(([q]) => q === k && !sfIsOlt(k)))); }
+    G.tid = F.tid; npFields = G; return true;
+  }
   /** (beta 7.66, B1.1) A site picked: one card (site name, serial, PLA ID, project) with Edit, which shows its boxes; none: the boxes to type. */
   function renderSiteRow() {
     const t = npSite;
     if (!t) { if (!npFields || npFields.tid) { npFields = sfBlank(); npFields.tid = ''; } } // v2.42.19: no site of the sheet: typed in
     else if (!npFields || npFields.tid !== t.id) { npFields = taskFields(t); npFields.tid = t.id; }
+    npFieldsNet();
     $('npSiteRow').hidden = !t; $('npSiteInfo').textContent = t ? siteDetail(t) : '';
     if (t) { const d = npDet(), dl = $('npSiteDl'); $('npSiteName').textContent = d.site || siteName(t) || siteLabel(t); dl.innerHTML = '';
       [['Serial', d.serial], ['PLA ID', d.pla], ['Project', d.proj]].forEach(([a, b]) => { if (!b) return; const x = document.createElement('dt'), y = document.createElement('dd'); x.textContent = a; y.textContent = b; dl.append(x, y); });
@@ -31405,7 +31454,7 @@
       the CEF's project name until one is typed in its Site details (APP.link). */
   function cefFixOf(name, pin) {
     const m = pmeta(name), pinRec = pin ? points.find((p) => p.id === pin && p.project === name) : null, F = siteFieldsOf(name);
-    const sName = m.siteName || sfGet(F, /site\s*name|searchring|segment/i) || '', sId = m.plaId || sfGet(F, /pla\s*id/i) || '', own = pinRec ? siteRecOwn(pinRec) : null;
+    const sName = m.siteName || sfGet(F, /site\s*name|searchring|segment/i) || '', sId = m.plaId || sfGet(F, /pla\s*id/i) || '', olt = pinRec && pinRec.siteKind === 'OLT' && isOdn(name) ? oltDet(name) : null, own = olt && (olt.name || olt.id) ? olt : pinRec ? siteRecOwn(pinRec) : null; // ((beta 7.78) an ODN's OLT: as Project details says it, oltCheck says where its pin differs)
     /* (stage 36, item 129) a site pin with a SITE NAME / ID of its own: its name and ID (rec: from its record), and the project's site name and PLA ID said (prj),
        so that the plan lets go of them where it had taken them as the project's before (a non-own value equal to one is cleared) */
     return { pinRec, own: !!own, site0: pinRec ? { name: own ? own.name : sName || recName(pinRec) || '', id: own ? own.id : sId, lat: +(+pinRec.lat).toFixed(6), lon: +(+pinRec.lon).toFixed(6), ...(own ? { rec: 1, prj: { name: sName, id: sId } } : {}) } : { name: sName, id: sId }, link: sfGet(F, /project\s*(name|type)/i) || '' };
@@ -32375,9 +32424,9 @@
         if (mh.cn) conn.push({ id: String(id), a: fidOf(mh.at[0]), b: fidOf(mh.at[1]) }); /* ((stage 39, item 152) an AE cable going on as its UG cable there: one cable on the page) */
         else if (mh.at.length + mh.loose.length > 1) meet[String(id)] = { join: mh.join || mh.link, dn: mh.dn, same: mh.same, ...(mh.link ? { riser: true } : {}) }; })); }
     return { id: name, name, site, refNames: [],
-      title: { company: m.contractor || (S.user && S.user.company) || '', project: sfGet(F, /project\s*name/i) || (planId || site ? '' : name), /* (no site details yet: the project's own name) */ planId, site, exchange: sfGet(F, /exchange/i), dwgNo: sfGet(F, /dwg|drawing\s*no/i), date: todayIso(), note: '',
+      title: { company: m.contractor || (S.user && S.user.company) || '', project: sfGet(F, /project\s*name/i) || (planId || site ? '' : name), /* (no site details yet: the project's own name) */ planId, site, exchange: sfGet(F, /exchange/i), ...(isOdn(name) && oltPin(name) ? { olt: siteNameOf(name, oltPin(name)) } : {}), dwgNo: sfGet(F, /dwg|drawing\s*no/i), date: todayIso(), note: '',
         sign: [{ name: g.by || (S.user && S.user.name) || '', role: 'PREPARED BY' }, { name: g.chk || ck, role: 'CHECKED BY' }, { name: g.apr || '', role: 'APPROVED BY' }] },
-      records, runs, ...(isOdn(name) ? { cabs: Object.entries(CAB).filter(([k]) => cabOk(k) || runs.some((r) => r.cab === k)).map(([k, c]) => ({ k, n: c.cores, m: c.method, f: c.fam, t: c.label })) } : {}), /* ((beta 7.76.1) the cables a new one can be, for the ODN page's own fields) */ ...(cef.length ? { cef, cefWas: was } : {}), ...(Object.keys(meet).length ? { meet } : {}), ...(conn.length ? { conn } : {}), ...(splSymC && splSymC.name === name ? { napSyms: splSymC.syms } : {}) }; // ((stage 40, item 153) napSyms: the NAP boxes as the Drawing draws them, as last read) (cefWas: the chain as it was without them, for the page's carry-over of the site's answers)
+      records, runs, ...((X) => (X ? { oltChk: { k: X.k, t: X.t } } : {}))(oltCheck(name)), ...(isOdn(name) ? { cabs: Object.entries(CAB).filter(([k]) => cabOk(k) || runs.some((r) => r.cab === k)).map(([k, c]) => ({ k, n: c.cores, m: c.method, f: c.fam, t: c.label })) } : {}), /* ((beta 7.76.1) the cables a new one can be, for the ODN page's own fields) */ ...(cef.length ? { cef, cefWas: was } : {}), ...(Object.keys(meet).length ? { meet } : {}), ...(conn.length ? { conn } : {}), ...(splSymC && splSymC.name === name ? { napSyms: splSymC.syms } : {}) }; // ((stage 40, item 153) napSyms: the NAP boxes as the Drawing draws them, as last read) (cefWas: the chain as it was without them, for the page's carry-over of the site's answers)
   }
   /** Opens the splicing details of a project (an As-Plan or As-Built with cables). o.focus: the record to show first (a site or a closure). */
   async function spliceOpen(name, o) {
@@ -32859,6 +32908,7 @@
   window.__spliceHost = { net: () => (splNow ? netOf(splNow.name) : 'access') /* ((beta 7.72) the cable ID's letter */, init: () => spliceInit(), data: async () => { if (splNow) await splSymRead(splNow.name); return splNow ? spliceData(splNow.name) : null; }, save: (o) => spliceSave(o), odnSave: (o) => odnSplSave(o && typeof o === 'object' ? o : {}), // (beta 7.72, ODN session 7)
     light: (q) => { if (!splNow || splNow.name !== S.project || !isOdn(splNow.name)) return; if (q) splNow.light = JSON.parse(JSON.stringify(q)); else splNow.light = null; lkSet(splNow.light, true).catch((e) => LOG.warn('odn.link', errInfo(e))); }, // (beta 7.77) the link highlighted on the splicing page: on the Map and the Drawing too
     setPart: (k, id, o) => odnSetPart(String(k || ''), String(id || ''), o && typeof o === 'object' ? { ...o } : null), // ((beta 7.76) an ODF's or a closure's size, ID, new or existing, from an ODN's splicing
+    oltFix: () => oltFix((splNow || {}).name || S.project).catch((e) => { LOG.warn('olt.fix', errInfo(e)); return { ok: false }; }), // ((beta 7.78) the OLT in Project details and on its pin made the same
     witness: (what, mine) => odnWitness(String(what || ''), !!mine).catch((e) => { toast((e && e.message) || 'Not approved', 7000); return null; }), setOpm: (k, o) => odnSetOpm(String(k || ''), o && typeof o === 'object' ? JSON.parse(JSON.stringify(o)) : null), sheets: (n, L) => odnXlsx(String(n || ''), JSON.parse(JSON.stringify(L || []))), // ((beta 7.74, the owner's photos 8 and 9) a NAP's loss figures and test readings; its test form in Excel
     setOdfSize: (id, n) => spliceSetOdf(String(id), Math.round(+n) || 0), setRun: (fid, o) => spliceSetRun(String(fid), o && typeof o === 'object' ? { ...o } : {}),
     setEnclosure: (id, ch) => spliceSetEnc(String(id), ch && typeof ch === 'object' ? JSON.parse(JSON.stringify(ch)) : {}), setFdu: (id, name) => spliceSetFdu(String(id), name), // (stage 26)

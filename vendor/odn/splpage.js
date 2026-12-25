@@ -72,7 +72,7 @@
   function render(typing) {
     var B = ST.B, u = $('undoBtn'), r = $('redoBtn'); u.disabled = !ST.undo.length || !!ST.viewOnly; r.disabled = !ST.redo.length || !!ST.viewOnly; $('rulesBtn').disabled = !B.legs.length; $('exportBtn').disabled = !B.legs.length;
     $('projName').textContent = ST.name || (B.title || {}).project || 'Project'; var sb = $('stageBadge'); sb.textContent = ST.stage === 'built' ? 'AS-BUILT' : 'AS-PLAN'; sb.setAttribute('data-stage', ST.stage);
-    $('viewOnly').textContent = ST.viewOnly ? 'View only: ' + ST.viewOnly + '.' : ''; $('viewOnly').hidden = !ST.viewOnly; ['cefDown', 'cefNote'].forEach(function (k) { $(k).textContent = ST[k] || ''; $(k).hidden = !ST[k]; });
+    $('viewOnly').textContent = ST.viewOnly ? 'View only: ' + ST.viewOnly + '.' : ''; $('viewOnly').hidden = !ST.viewOnly; ['cefDown', 'cefNote'].forEach(function (k) { $(k).textContent = ST[k] || ''; $(k).hidden = !ST[k]; }); var oc = ST.view !== 'fib' && ST.P.oltChk && ST.P.oltChk.k === 'differ' ? ST.P.oltChk.t + '.' : ''; $('oltNote').hidden = !oc; $('oltNoteT').textContent = oc; $('oltNoteB').hidden = !!ST.viewOnly; /* ((beta 7.78) over the drawings; on Fibers it is with the other notes) */
     document.querySelectorAll('[data-view]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === ST.view)); }); $('fib').hidden = $('fibBar').hidden = ST.view !== 'fib'; document.querySelectorAll('[data-by]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-by') === ST.by)); }); $('draw').hidden = ST.view === 'fib';
     navOwn(B.bad); if (ST.view === 'fib') renderFib(); else renderDraw(); if (EP && !typing) EP.again(); if (BOX && !typing) BOX.draw(); /* (a box being typed in is not drawn anew: the next field would lose its cursor) */
   }
@@ -468,12 +468,17 @@
   /* ---- the taps ---- */
   function flash(e) { if (!e) return; e.scrollIntoView({ block: 'center' }); e.classList.add('flash'); setTimeout(function () { e.classList.remove('flash'); }, 1600); }
   var q = function (a, v) { return document.querySelector('[' + a + '="' + String(v).replace(/["\\]/g, '\\$&') + '"]'); };
-  function toNote(x) { if (ST.view !== 'fib') { ST.view = 'fib'; render(); } if (x.lcp && x.out) { toFib('data-lcp', x.lcp); boxOut(x.lcp, x.out); } else if (x.lcp) toFib('data-lcp', x.lcp); else if (x.rec && HOST && HOST.showOnMap) { flush(); HOST.showOnMap(x.rec, placeOf()); } }
+  /* (beta 7.78) the OLT in Project details and on its pin: the app asks which one is right; here its name and the note follow (no step of Undo: nothing of the splicing is changed) */
+  function oltSame() {
+    if (ST.viewOnly) { toast('View only: ' + ST.viewOnly + '. Nothing is changed here.', 'bad'); return; } if (!HOST || !HOST.oltFix || !ST.B) return; flush(); var id = ST.B.olt.id;
+    HOST.oltFix().then(function (r) { if (!r || !r.ok) return; if (r.name) { ST.P.records.forEach(function (q) { if (q.id === id) q.poleId = r.name; }); if (ST.P.title) ST.P.title.olt = r.name; } delete ST.P.oltChk; compute(); render(); });
+  }
+  function toNote(x) { if (x.k === 'olt') return oltSame(); if (ST.view !== 'fib') { ST.view = 'fib'; render(); } if (x.lcp && x.out) { toFib('data-lcp', x.lcp); boxOut(x.lcp, x.out); } else if (x.lcp) toFib('data-lcp', x.lcp); else if (x.rec && HOST && HOST.showOnMap) { flush(); HOST.showOnMap(x.rec, placeOf()); } }
   function act(b) {
     var a = b.getAttribute('data-act'), g = function (k) { return b.getAttribute('data-' + k); }, B = ST.B, key = g('lcp'), n = +g('out'), l = key ? B.lcp[key] : null;
     if (a === 'go') { var rf = g('ref') || (ST.sel && ST.sel.ref), w = what(rf), d = g('go'); menuOff(); if (!w) return; if (d === 'open') { if (drawn() && EP.open(w.ref)) return; pick(''); if (w.open) w.open(); } else go(d, w); return; } if (a === 'unpick') { unpick(); return; }
     if (a === 'eopen' && EP && !EP.ref()) { menuOff(); EP.open(g('ref')); return; } if (EP && EP.act(a, g)) { if (a === 'eopen') menuOff(); return; } if (a === 'loss') return boxLoss(g('nap')); if (lossAct(a, g)) return;
-    if (a === 'close') closeBox(); else if (a === 'keep') change('Kept', { A: Object.assign({}, ST.A, { started: true }) });
+    if (a === 'olt') return oltSame(); if (a === 'close') closeBox(); else if (a === 'keep') change('Kept', { A: Object.assign({}, ST.A, { started: true }) });
     else if (a === 'out') boxOut(key, n); else if (a === 'feed') boxFeed(key); else if (a === 'clo') boxClo(g('fid'));
     else if (a === 'setout') { var z = g('nap'); change(z ? l.name + ', output ' + n + ' to ' + B.nap[z].id : l.name + ', output ' + n + ' capped', { A: X.setOut(B, key, n, z) }); }
     else if (a === 'nsplit') { menuOff(); setSplit(g('nap'), +g('n')); }

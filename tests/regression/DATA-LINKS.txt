@@ -2,7 +2,7 @@
 # One line each: number | from > to | what moves | the test files that check it (in tests/regression/, or with their folder).
 # A change that adds or moves data between two places adds its line here, and its test link-<what>, in the same commit (CLAUDE.md, "Data links").
 # link-every-link-has-a-test.test.cjs checks this list: every link once, every file there and required, every link- test named here.
-1 | project details > CEF plan and splicing titles | project name, site name, PLA ID, company and logo | link-project-details-on-cef-and-splicing-titles.spec.cjs, tests/cef-site.spec.cjs, splice-company-logo-in-title-block.spec.cjs, cef-title-block-edits.test.cjs
+1 | project details > CEF plan and splicing titles | project name, site name, PLA ID, company and logo | link-project-details-on-cef-and-splicing-titles.spec.cjs, tests/cef-site.spec.cjs, splice-company-logo-in-title-block.spec.cjs, cef-title-block-edits.test.cjs, link-odn-project-details-and-its-olt.spec.cjs
 2 | online sheet > phones | the lists of an online sheet, opened by its ID | sheet-lists.spec.cjs, sheet-opens-sheet-by-id.test.cjs
 3 | site record > CEF plan | the site name, ID and pin | tests/cef-site.spec.cjs
 4 | CEF plan > ODF record | the ODF: size, brand, FDU, new or existing | cef-odf-size-and-fdu-drift.spec.cjs, cef-odf-copy-keeps-onsite-approval.spec.cjs
@@ -46,3 +46,4 @@
 42 | ODN splicing > ODF and closure records | the size, the ID, new or existing | odn-tap-lights-the-way-and-edits-the-odf.spec.cjs, link-odn-odf-too-small-said.spec.cjs
 43 | ODN splicing > Map, Drawing | the link highlighted: its cables and its NAPs, on or off | link-odn-highlighted-link-on-map-and-drawing.spec.cjs
 44 | ODN network > Map | the NAP and LCP boxes, their IDs and their pole | link-odn-nap-boxes-and-ids-on-the-map.spec.cjs
+45 | ODN project details > OLT pin, ODN splicing, cover page | the OLT's name and ID compared with its pin and flagged, the five rows on the cover | link-odn-project-details-and-its-olt.spec.cjs
