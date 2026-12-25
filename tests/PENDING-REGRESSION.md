@@ -4,6 +4,22 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.76.1 / 2.45.78 (on beta 7.76 / 2.45.77; main is 2.45.69): four more data link gaps, nine photos
+
+The owner (25 Dec): data link gaps 22, 25, 23 and 24, each fixed with its own test; then nine photos (kept out of the repository) for the same beta: the space between cables, boxes in the road,
+Go to splicing, the splitters of a NAP, a cable changed on the splicing page, what passes a NAP. In the README's "What changed" (beta 7.76.1 / 2.45.78) and in CLAUDE.md ("Data links"). New: the
+files under "Beta 7.76.1 / 2.45.78" in `tests/regression/REQUIRED.txt`. Changed on purpose: named in the README.
+
+The data link tests: 28 files, 84 of 84 checks.
+
+The whole suite on this release (25 Dec, on its last code change, before any push): 457 files, 418 passed, 38 skipped (the same 38 as on beta 7.76: they need an older build or the private
+inputs, which never go into the repository), 1 failed once: `drawing-photo-opens-and-zooms`, a photo double-tapped on a phone. Run by itself it passed (6 of 6), and that test twice more beside
+the rest of the run. Its two taps are 60 ms apart, so it is taken as the busy computer; the run did not keep the exact error. A full run just before it, on 1dd1405, had 4 failed: three tests that
+did not know a new row or a new line of a menu, and `one-size-for-each-kind-of-word` (the numbers of what passes a NAP, 1.52 mm beside 1.70 mm), which was the app and is corrected.
+
+Found on the way and not changed (the owner is told): an As-Plan renamed is no longer found by its As-Built (its kept planned figures stay); a 1:8 NAP of the app's own KMZ comes back with the
+project's own NAP size, and the KMZ does not carry a NAP's changed splitters; two LCPs given one fiber by hand on the ODN network page both get it, and it is said, as before.
+
 ## Beta 7.76 / 2.45.77 (on beta 7.75 / 2.45.76; main is 2.45.69): one size, cables along the streets, the link highlighter; the data links
 
 The owner (24 Dec), twelve photos and a list of data link gaps (all kept out of the repository). In the README's "What changed" (beta 7.76 / 2.45.77) and in CLAUDE.md
