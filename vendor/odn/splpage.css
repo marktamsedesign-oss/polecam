@@ -166,3 +166,4 @@ details.oinfo>summary{cursor:pointer;min-height:40px;padding:9px 4px;color:var(-
 :root[data-theme="dark"] .otmap .ok{background:#12301a;color:#8ce0a0;border-color:#2b6b3a}:root[data-theme="dark"] .otmap .over{background:#3d1a1a;color:#ffa8a8;border-color:#7a3535}:root[data-theme="dark"] .otmap .read{background:#3a2a12;color:#ffc078;border-color:#7a5a25}
 @media (max-width:599px){.olp{grid-template-columns:24px minmax(0,1fr) minmax(0,1fr) 62px 46px;gap:5px}.olp .la{font-size:calc(13px * var(--fs))}.olp input[data-opm]{padding:5px 7px}}
 @media (pointer:coarse){.olu .btn{min-height:44px}.olu .ox{min-width:44px}}
+.oslt{display:block;color:var(--muted);font-size:.86em;font-weight:400}.oslt:empty{display:none}
