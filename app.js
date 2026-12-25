@@ -2833,7 +2833,7 @@
        older copy always had the newer one). A whole project (a whole share, a backup) gives its layout as it is, none included.
      A whole project's item of the same date as this phone's is the sender's (an edit made before its date was kept: the sender's copy is the one handed
      over); only the changes: this phone's stays, as before. */
-  const DRW_PRJ = ['site', 'siteExtra', 'siteName', 'serial', 'plaId', 'contractor', 'purpose', 'globeRep', 'date', 'rtaHard', 'nums', 'refPick', 'gridOff', 'look', 'region', 'startDate' /* ((beta 7.50, shares shown) the region (on the BOQ) and the start date changed later in Projects: a phone that already had the project kept its own */,
+  const DRW_PRJ = ['site', 'siteExtra', 'siteName', 'serial', 'plaId', 'contractor', 'purpose', 'globeRep', 'date', 'rtaHard', 'nums', 'refPick', 'siteOff' /* ((beta 7.79, gap 34) which of the site's details were emptied by hand */, 'gridOff', 'look', 'region', 'startDate' /* ((beta 7.50, shares shown) the region (on the BOQ) and the start date changed later in Projects: a phone that already had the project kept its own */,
     'siteFields' /* ((beta 7.57, the Dec 14 scan, C1) the site details as Project details keeps them: the plan, the dummy NAP id and the CEF plan read them first, and a teammate who had the project kept the older ones */,
     'poleTypes' /* ((beta 7.57, the Dec 14 scan, C5) the custom pole types its poles use, with their prefixes (typesKeep) */, 'net', 'odn' /* ((beta 7.72, D21) its network type and an ODN project's own settings */,
     'exSheets', 'exSheetsKept', 'xcPlan' /* ((beta 7.57, the Dec 14 scan, C2) “Sheets for the existing cable” (and that it was kept On for the project) and “Existing cables on the plan”: each phone worked out its own, so one project printed with other sheets and cables on another phone */], DRW_ALL = [...new Set([...DRW_SH, ...DRW_PRJ])];
@@ -13989,7 +13989,7 @@
   /** (beta 7.59) A dummy NAP's ID for a pole, with or without its form open: PLA ID_Cxx_Dyy (xx: the light cable leg the pole is on, from the homing;
       yy: the next number on that leg). extra: IDs given already (the pole's other box, the ones Add them gives before it). */
   function dummyNapIdFor(id, extra, R) {
-    const pla = String(sfMeta(siteFieldsOf()).plaId || pmeta().plaId || '').replace(/\s+/g, '').toUpperCase() || 'PLA';
+    const pla = String(site3(S.project).plaId).replace(/\s+/g, '').toUpperCase() || 'PLA';
     R = R || routeModel(); const legs = C.routeChains(R.spans).filter((ch) => isLight(ch.cable));
     let leg = legs.findIndex((ch) => ch.spans.some((sp) => sp.ia === id || sp.ib === id)) + 1; if (leg < 1) leg = 1;
     const tag = `${pla}_C${String(leg).padStart(2, '0')}_D`, ids = projPoints().filter((p) => p.id !== id).flatMap((p) => [p.napId, p.nap2Id]).concat(extra || []).filter((x) => x && String(x).startsWith(tag));
@@ -15845,8 +15845,8 @@
     const sfOf = (name) => { const F = siteFieldsOf(name); return (F.length ? F : sfBlank(isOdn(name))).map((x) => x.slice()); }; // v2.42.19: a project with none: typed in
     const oltRow = () => { const X = oltCheck(S.project); $('curOlt').hidden = !X; if (X) { $('curOltT').textContent = `${X.t}.`; $('curOltFix').textContent = X.k === 'none' ? 'Take the pin\u2019s' : 'Make them the same'; } }; oltRow(); const sfF = sfOf(S.project); // ((beta 7.78) kept while it is typed in: an ODN's other row leaves once it is empty)
     renderFieldBox($('curSiteFields'), sfF, (i, v) => { // v2.41: the site's details, editable
-      const name = S.project; sfF[i] = [sfF[i][0], v]; const F = sfF.map((x) => x.slice());
-      S.meta[name] = { ...pmeta(name), siteFields: F, ...Object.fromEntries(Object.entries(sfMeta(F)).filter(([, x]) => x)) }; persist(); oltRow();
+      const name = S.project; const was = sfMeta(sfF); sfF[i] = [sfF[i][0], v]; const F = sfF.map((x) => x.slice());
+      S.meta[name] = sfPut({ ...pmeta(name) }, F, was); persist(); oltRow(); // ((beta 7.79, gap 34) one emptied: marked)
     }, `Changes stay with this project on this ${DEV}: they go on the plan drawing (title blocks) and the reports.`, m.taskId ? '' : 'Site details');
     $('curFolder').hidden = !m.siteLink;
     $('accMeta').hidden = !acc;
@@ -16182,10 +16182,10 @@
     const E = peS; if (!E) return; const f = pfList().find((x) => x.id === E.id); if (!f) { pfEditClose(); return; }
     const F = E.F.map(([k, v]) => [k, String(v).replace(/\s+/g, ' ').trim()]), ch = F.filter(([, v], i) => v !== E.was[i][1]), T = E.T.filter((n) => allProjects().includes(n));
     if (!ch.length && E.terr === E.terr0) { pfEditClose(); return; }
-    const s = pfSnap(T), KEYS = ['siteFields', 'siteName', 'plaId', 'serial']; s.D = Object.fromEntries(T.map((n) => { const m = pmeta(n); return [n, Object.fromEntries(KEYS.filter((k) => k in m).map((k) => [k, JSON.parse(JSON.stringify(m[k]))]))]; })); S.meta = S.meta || {};
+    const s = pfSnap(T), KEYS = ['siteFields', 'siteName', 'plaId', 'serial', 'siteOff']; s.D = Object.fromEntries(T.map((n) => { const m = pmeta(n); return [n, Object.fromEntries(KEYS.filter((k) => k in m).map((k) => [k, JSON.parse(JSON.stringify(m[k]))]))]; })); S.meta = S.meta || {};
     for (const n of T) {
       const m = S.meta[n] || (S.meta[n] = { ...pmeta(n) });
-      if (ch.length) { const own = siteFieldsOf(n), G = (own.length ? own : F.map(([k]) => [k, ''])).map((x) => x.slice()); for (const [k, v] of ch) { const g = sfSame(G, k); if (g) g[1] = v; else if (!sfIsOlt(k) || isOdn(n)) G.push([k, v]); } m.siteFields = G; Object.assign(m, sfMeta(G)); }
+      if (ch.length) { const own = siteFieldsOf(n), G = (own.length ? own : F.map(([k]) => [k, ''])).map((x) => x.slice()); for (const [k, v] of ch) { const g = sfSame(G, k); if (g) g[1] = v; else if (!sfIsOlt(k) || isOdn(n)) G.push([k, v]); } const w0 = sfMeta(own), w1 = sfMeta(E.was.filter((x, i) => F[i][1] !== x[1])); sfPut(m, G, Object.fromEntries(Object.keys(SF3).map((k) => [k, w0[k] || w1[k]]))); }
       if (E.terr !== E.terr0) { if (E.terr) m.territory = E.terr; else delete m.territory; }
     }
     if (ch.length) { const i = pfAutoInfo(T[0]); f.key = i.key; if (!E.own && i.name) PF.rename(pfList(), E.id, PF.cleanName(i.name, PF.AUTO_MAX)); }
@@ -16263,7 +16263,7 @@
       for (const n of names) if (!(n in s.M)) for (const f of PF.path(now, PF.folderOf(now, S.meta, n))) if (!ids.has(f.id)) { F.push({ ...f }); ids.add(f.id); } // (came since: it keeps its folder)
       S.projFolders = F;
       for (const n of names) if (n in s.M) { const m = S.meta[n] || (s.M[n] ? (S.meta[n] = { ...pmeta(n) }) : null); if (m) { if (s.M[n]) m.folder = s.M[n]; else delete m.folder; } }
-      if (s.D) for (const n of names) if (s.D[n] && S.meta[n]) { for (const k of ['siteFields', 'siteName', 'plaId', 'serial']) delete S.meta[n][k]; Object.assign(S.meta[n], s.D[n]); } // ((beta 7.68) Edit project details
+      if (s.D) for (const n of names) if (s.D[n] && S.meta[n]) { for (const k of ['siteFields', 'siteName', 'plaId', 'serial', 'siteOff']) delete S.meta[n][k]; Object.assign(S.meta[n], s.D[n]); } // ((beta 7.68) Edit project details
       if (s.T) for (const n of names) if (n in s.T && S.meta[n]) { if (s.T[n]) S.meta[n].territory = s.T[n]; else delete S.meta[n].territory; }
       const seen = (S.pfAuto || {}).seen || {}, A = s.A ? JSON.parse(s.A) : null; if (A) { if (A.on) A.seen = { ...(A.seen || {}), ...seen }; S.pfAuto = A; } else delete S.pfAuto;
       pfSel = new Set(); pfClip = null; persist();
@@ -21053,10 +21053,8 @@
     const cabs = [...new Set(R.spans.flatMap((s) => s.runs || [s.cable]).filter(Boolean))]; // (v2.42.18: every run's)
     const e = exporterInfo();
     // v2.34: the site from the online sheet's project details (name, PLA ID, serial number), for the title sheet and every title block
-    const task = m.taskId && S.cloud && (S.cloud.tasks || []).find((t) => t.id === m.taskId);
-    const SF = siteFieldsOf(), sfm = sfMeta(SF); // v2.41: the site's details as kept (and corrected) in Project details
-    const sName = sfm.siteName || m.siteName || (task && task.project) || '', sPla = sfm.plaId || m.plaId || (task && task.site) || '', sSerial = sfm.serial || m.serial || (task && extraOf(task, 'Serial Number')) || ((m.siteExtra || []).find(([k]) => /serial/i.test(k)) || [])[1] || '';
-    const known = !!(sName || sPla || sSerial);
+    const SF = siteFieldsOf(); // v2.41: the site's details as kept (and corrected) in Project details
+    const { siteName: sName, plaId: sPla, serial: sSerial, gone: sGone } = site3(S.project), known = !!(sName || sPla || sSerial), locTxt = sGone.any ? '' : m.site || ''; // ((beta 7.79, gap 34) emptied by hand: not the older location text either)
     const oltD = isOdn() ? oltFull(S.project, oltPin(S.project)) : null, odnCov = oltD ? [['PLA ID', sPla], ['OLT ID', oltD.id], ['OLT NAME', oltD.name], ['SITE NAME', sName], ['SERIAL NUMBER', sSerial]].filter((x) => x[1]).map(([k, v]) => `${k}: ${v}`) : null; // ((beta 7.78, the owner: "all these info will appear on the Cover page as the project Details") an ODN's cover: under its Project Name, each with its word
     if (!prev) try { cseLeadSync(m); } catch (e) { /* the CSE Lead as kept */ }
     /* beta 6.6 (the owner: "PMI must should add automatically the poles RTA"): an existing pole (not Globe's) counts in RTA CONVERGE
@@ -21078,8 +21076,8 @@
     const values = {
       EXPORTED_BY: `Exported by ${[e.name, e.mobile, e.email, e.company].filter(Boolean).join(' · ')} · ${e.app} · ${todayIso()}`, // v2.42.4: the phone's date (was UTC: the day before until 8 am)
       TITLE_CABLE: cabs.map((k) => CAB_TITLE[k]).join(' / '), COMPANY_NAME: m.contractor || (S.user && S.user.company) || '',
-      ...(odnCov && odnCov.length > 2 ? { siteLines: 1 } : {}), SITE_NAME: { TITLE: odnCov && odnCov.length ? odnCov : known ? [sName, sPla, sSerial].filter(Boolean) : (m.site || '') }, // the title sheet: site name, PLA ID and serial number, one per line
-      LOCATION: { PAGING: known ? [sName, sPla].filter(Boolean).join('_') : (m.site || '') }, SITE_ID: { PAGING: known ? sSerial : '' }, // every title block: SITENAME_PLAID, then the serial number
+      ...(odnCov && odnCov.length > 2 ? { siteLines: 1 } : {}), SITE_NAME: { TITLE: odnCov && odnCov.length ? odnCov : known ? [sName, sPla, sSerial].filter(Boolean) : locTxt }, // the title sheet: site name, PLA ID and serial number, one per line
+      LOCATION: { PAGING: known ? [sName, sPla].filter(Boolean).join('_') : locTxt }, SITE_ID: { PAGING: known ? sSerial : '' }, // every title block: SITENAME_PLAID, then the serial number
       PROJECT_CODE: sfGet(SF, /project\s*code|network\s*code/i) || ((m.siteExtra || []).find(([k]) => /project\s*code|network\s*code/i.test(k)) || [])[1] || '',
       ...(sfGet(SF, /project\s*(name|type)/i) ? { PROJECT_TYPE: sfGet(SF, /project\s*(name|type)/i) } : {}), // v2.41: the sheet's Project Name (e.g. KV, FOC RELOC) as the project type
       PMI_TOTAL_CABLE_LENGTH: R.spans.length ? m1(pmiL ? PW.foc : PW.span) : '', PMI_AERIAL_CABLE_LENGTH: R.spans.length ? m1(pmiL ? PW.AE : PW.sAE) : '', PMI_UG_CABLE_LENGTH: R.spans.length ? m1(pmiL ? PW.UG : PW.sUG) : '', // (beta 6.4: as the plan writes them; see PW)
@@ -21097,7 +21095,7 @@
       const at = rows.find((r) => r.el === 'Site') || rows.find((r) => r.el === 'Pole') || rows[0], dms = (v, P, N) => { if (!Number.isFinite(+v)) return ''; const h = v < 0 ? N : P; let a = Math.abs(+v), d = Math.floor(a), mm = Math.floor((a - d) * 60), ss = (a - d - mm / 60) * 3600; if (ss >= 59.995) { ss = 0; mm++; } if (mm >= 60) { mm = 0; d++; } return `${d}%%d${String(mm).padStart(2, '0')}'${ss.toFixed(2).padStart(5, '0')}"${h}`; }; // (%%d: AutoCAD's degree sign, read the same by every DXF version)
       const km = Object.fromEntries(['KEYMAP', ...Array.from({ length: 8 }, (_, k) => `KEYMAP (${k + 2})`)].map((n) => [n, '']));
       const vm = Object.fromEntries(['VICINITY MAP', ...Array.from({ length: 8 }, (_, k) => `VICINITY MAP (${k + 2})`)].map((n) => [n, ''])); // ((templates, Digester) a client's vicinity map sheet: its scale the builder's, as the key map's)
-      Object.assign(values, { PROJECT_TYPE: pname, LINK: pname, LOCATION: known ? [sName, sPla].filter(Boolean).join('_') : (m.site || ''), SITE_NAME: sName || m.site || '', SITE_ID: sPla, SERIAL: sSerial,
+      Object.assign(values, { PROJECT_TYPE: pname, LINK: pname, LOCATION: known ? [sName, sPla].filter(Boolean).join('_') : locTxt, SITE_NAME: sName || locTxt, SITE_ID: sPla, SERIAL: sSerial,
         DWG_NO: sfGet(SF, /\bdwg\b|drawing\s*(no|num)/i), ISSUE_NO: iss, REV: iss, PREPARED_BY: who, DRAWN_BY: who, CHECKED_BY: chk, APPROVED_BY: sg.apr || '',
         CLIENT: sfGet(SF, /client|customer/i) || tplClientNow() || '', SHEET_TITLE: { ...Object.fromEntries(Object.keys(km).map((n) => [n, 'KEY MAP'])), '*': 'ROUTE PLAN' }, PLAN_KIND: m.purpose === 'As-built' ? 'AS-BUILT PLAN' : 'AFI PLAN',
         COORDINATES: at ? `${dms(at.lat, 'N', 'S')} ${dms(at.lon, 'E', 'W')}` : '', ...(S.exp.dxfLabels !== 'tidy' ? { SCALE: { ...km, ...vm, '*': '1 : 1,100 METERS' } } : {}) }); // (the key map's scale: dxftpl's; Tidy's finer sheets: dxftpl's)
@@ -25285,14 +25283,29 @@
   /** beta 6.0: the project's details from the online sheet (as Project details keeps them): Project Name, PLA ID, serial number and
       site name; the same sources as the plan's title blocks. known: at least one of them. */
   function siteDetailsOf(name) {
-    const m = pmeta(name), task = m.taskId && S.cloud && (S.cloud.tasks || []).find((t) => t.id === m.taskId), SF = siteFieldsOf(name), sfm = sfMeta(SF);
+    const m = pmeta(name), task = m.taskId && S.cloud && (S.cloud.tasks || []).find((t) => t.id === m.taskId), SF = siteFieldsOf(name);
     const proj = sfGet(SF, /project\s*name/i) || (task && extraOf(task, 'Project Name')) || ((m.siteExtra || []).find(([k]) => /project\s*name/i.test(k)) || [])[1] || '';
-    const site = sfm.siteName || m.siteName || (task && task.project) || '', pla = sfm.plaId || m.plaId || (task && task.site) || '';
-    const serial = sfm.serial || m.serial || (task && extraOf(task, 'Serial Number')) || ((m.siteExtra || []).find(([k]) => /serial/i.test(k)) || [])[1] || '';
+    const { siteName: site, plaId: pla, serial } = site3(name);
     return { proj, pla, serial, site, known: !!(proj || pla || serial || site) };
   }
   /** The title-block fields from the site details: site name, PLA ID, serial number (and the project name / type). */
-  function sfMeta(F) { return { siteName: sfGet(F, /site\s*name|searchring|segment/i), plaId: sfGet(F, /pla\s*id/i), serial: sfGet(F, /serial/i) }; }
+  const SF3 = { siteName: /site\s*name|searchring|segment/i, plaId: /pla\s*id/i, serial: /serial/i };
+  function sfMeta(F) { return { siteName: sfGet(F, SF3.siteName), plaId: sfGet(F, SF3.plaId), serial: sfGet(F, SF3.serial) }; }
+  /** (beta 7.79, the owner's gap 34: what is emptied in Project details prints empty) The rows F written on a project's settings m, with the older copies of Site Name, PLA ID and Serial Number (m.siteName, .plaId,
+      .serial). One emptied by hand (was: what the three rows showed before) has its copy emptied and a mark, m.siteOff { plaId: 1 }, that travels with the project; typed again, the mark is off. One never filled is
+      left as it was. */
+  function sfPut(m, F, was) {
+    const now = sfMeta(F), off = { ...(m.siteOff || {}) }; for (const k of Object.keys(SF3)) { if (String(now[k] || '').trim()) { m[k] = now[k]; delete off[k]; } else if (String((was && was[k]) || '').trim()) { m[k] = ''; off[k] = 1; } }
+    m.siteFields = F; if (Object.keys(off).length) m.siteOff = off; else delete m.siteOff; return m;
+  }
+  /** (beta 7.79) Site Name, PLA ID and Serial Number of a project, the one place they are read from (plans, splicing, CEF plan, folders, reports): its row; a row emptied by hand: nothing, also with the online sheet
+      (the owner's choice); an empty row and no sheet job: nothing; else the copy, then the sheet's. gone: the ones emptied that had a value (.any: one of them, so the project's older location text does not stand in). */
+  function site3(name) {
+    const m = pmeta(name), off = m.siteOff || {}, F = siteFieldsOf(name), f = sfMeta(F), kept = Array.isArray(m.siteFields) && m.siteFields.length > 0, task = m.taskId && S.cloud && (S.cloud.tasks || []).find((t) => t.id === m.taskId), out = { gone: { any: false } };
+    const alt3 = { siteName: m.siteName || (task && task.project), plaId: m.plaId || (task && task.site), serial: m.serial || (task && extraOf(task, 'Serial Number')) || ((m.siteExtra || []).find(([k]) => /serial/i.test(k)) || [])[1] };
+    for (const [k, re] of Object.entries(SF3)) { const row = String(f[k] || '').trim() ? f[k] : '', stop = !row && (off[k] || (kept && !m.taskId && F.some((x) => re.test(x[0])))); if (stop && (off[k] || alt3[k])) out.gone[k] = out.gone.any = true; out[k] = row || (stop ? '' : alt3[k] || ''); }
+    return out;
+  }
   /** v2.42.19: the site details of a project with no site of the sheet: the sheet's columns (as its sites have them), else these. */
   const SF_DEFAULT = ['Project Name', 'Serial Number', 'PLA ID', 'Site name'];
   function sfBlank(odn) { if (odn) return SF_ODN.map(([k]) => [k, '']); const t = ((S.cloud && S.cloud.tasks) || []).find((x) => Array.isArray(x.cols) && x.cols.length); return (t ? t.cols.map(([k]) => String(k).slice(0, 40)) : SF_DEFAULT).slice(0, 12).map((k) => [k, '']); }
@@ -25319,8 +25332,8 @@
   const npUp = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
   /** The project's details as the form has them: { proj, serial, pla, site } from its boxes (a site's own where a box is empty). */
   function npDet() {
-    const F = npFields || [], t = npSite, g = (re) => npUp(sfGet(F, re));
-    return { proj: g(/project\s*name/i) || npUp(t && extraOf(t, 'Project Name')), serial: g(/serial/i) || npUp(t && extraOf(t, 'Serial Number')), pla: g(/pla\s*id/i) || npUp(t && t.site), site: g(/site\s*name|searchring|segment/i) || npUp(t && t.project) };
+    const F = npFields || [], t = npSite, g = (re) => npUp(sfGet(F, re)), had = t && F.tid === t.id ? sfMeta(taskFields(t)) : {}, d3 = (k, v) => g(SF3[k]) || (npUp(had[k]) ? '' : npUp(t && v)); // ((beta 7.79, gap 34) one the sheet filled in and the user emptied: not the sheet's again)
+    return { proj: g(/project\s*name/i) || npUp(t && extraOf(t, 'Project Name')), serial: d3('serial', t && extraOf(t, 'Serial Number')), pla: d3('plaId', t && t.site), site: d3('siteName', t && t.project) };
   }
   const npHasDet = () => !!npSite || (npFields || []).some(([, v]) => npUp(v));
   const npOutright = () => $('npName').value.trim().slice(0, 100);
@@ -26235,7 +26248,7 @@
        (ASB_OWN: the As-Built's own form). Of its KMZ reference, the items picked for the plan (asbRefMake).
        meta.fromPlan.drw, .gnd: 1 (it came with them). One made before 7.70: asked once at its Drawing (asbAskDrw), never by itself. */
   const ASB_KEYS = ['net', 'odn', 'cable', 'links', 'fibers', 'xc', 'xcAt', 'cef', 'cefOdfSeen', 'cefCloOff', 'xLeft', 'tplUse', 'logoUse', 'cefTplUse'];
-  const ASB_OWN = ['site', 'siteExtra', 'siteName', 'serial', 'plaId', 'contractor', 'purpose', 'globeRep', 'date', 'region', 'startDate', 'siteFields', 'refPick'];
+  const ASB_OWN = ['site', 'siteExtra', 'siteName', 'serial', 'plaId', 'contractor', 'purpose', 'globeRep', 'date', 'region', 'startDate', 'siteFields', 'siteOff', 'refPick'];
   /** The As-Plans an As-Built can start from: the surveys of this phone with records, As-Plan. */
   const asbPlans = () => allProjects().filter((n) => !isAcc(n) && svPurpose(n) === 'As-plan' && points.some((p) => p.project === n)).sort((a, b) => a.localeCompare(b));
   /** v with the ids of map (old → new) swapped: whole texts, keys too, and runs of 6 or more letters and digits; a number only when its whole text is an id.
@@ -26527,7 +26540,7 @@
     const t = npSite, details = { site: npLocNow(), contractor: $('npVendor').value.trim(),
       ...(acc ? { vendorRep: (S.user && S.user.name) || '', globeRep: $('npGlobe').value.trim().slice(0, 100), inspTypes: npTypesChosen(), date: $('npDate').value || todayIso() } : { startDate: $('npStart').value || todayIso() }), ...(notes ? { notes } : {}) };
     const sm = { ...siteMeta(t), ...details, ...(npTerr ? { territory: npTerr } : {}) }; // ((beta 7.66, B2.3) every new project keeps its territory
-    if (npFields && npFields.length && (t || npFields.some(([, b]) => String(b || '').trim()))) { const F = npFields.map(([a, b]) => [a, String(b || '').trim()]); Object.assign(sm, { siteFields: F }, Object.fromEntries(Object.entries(sfMeta(F)).filter(([, v]) => v))); } // v2.41 (v2.42.19: also typed in)
+    if (npFields && npFields.length && (t || npFields.some(([, b]) => String(b || '').trim()))) { const F = npFields.map(([a, b]) => [a, String(b || '').trim()]); sfPut(sm, F, t ? sfMeta(taskFields(t)) : null); } // v2.41 (v2.42.19: also typed in)
     S.meta = S.meta || {};
     LOG.info('project.new', { cat: k, sheet: !!t, role: siteRole(t), kmz: f ? (fromFile ? 'stage' : 'ref') : '' });
     if (fromFile) {
@@ -26618,7 +26631,7 @@
   /** The project's details a new task of folder fid takes: those of its newest task, and the folder's territory. */
   function atDetails(fid) {
     const T = pfTasksIn(fid), m0 = T.length ? pmeta(T[0]) : {}, sm = {};
-    for (const k of ['taskId', 'siteLink', 'siteExtra', 'globeRep', 'siteName', 'plaId', 'serial', 'territory', 'siteFields', 'site', 'contractor']) if (m0[k] != null && m0[k] !== '') sm[k] = JSON.parse(JSON.stringify(m0[k]));
+    for (const k of ['taskId', 'siteLink', 'siteExtra', 'globeRep', 'siteName', 'plaId', 'serial', 'territory', 'siteFields', 'siteOff', 'site', 'contractor']) if (m0[k] != null && m0[k] !== '') sm[k] = JSON.parse(JSON.stringify(m0[k]));
     const f = pfList().find((x) => x.id === fid) || {}, terr = (pfList().find((x) => x.id === f.parent && x.auto === 'terr') || {}).key; if (terr) sm.territory = terr;
     return sm;
   }
@@ -30021,7 +30034,7 @@
     add('Project', name);
     add('OSP Build ID', m.taskId || '');
     siteFieldsOf(name).forEach(([k, v]) => add(k, v));
-    add('Serial Number', m.serial); add('PLA ID', m.plaId); add('Site name', m.siteName); add('Territory', m.territory);
+    { const s3 = site3(name); add('Serial Number', s3.serial); add('PLA ID', s3.plaId); add('Site name', s3.siteName); } add('Territory', m.territory);
     add('Project folder (Drive)', m.siteLink); // beta 3.8 (with Open)
     return out;
   }
@@ -31470,10 +31483,10 @@
       the CEF's project name until one is typed in its Site details (APP.link). */
   function cefFixOf(name, pin) {
     const m = pmeta(name), pinRec = pin ? points.find((p) => p.id === pin && p.project === name) : null, F = siteFieldsOf(name);
-    const sName = m.siteName || sfGet(F, /site\s*name|searchring|segment/i) || '', sId = m.plaId || sfGet(F, /pla\s*id/i) || '', olt = pinRec && pinRec.siteKind === 'OLT' && isOdn(name) ? oltFull(name, pinRec) : null, own = olt && (olt.name || olt.id) ? olt : pinRec ? siteRecOwn(pinRec) : null; // ((beta 7.78) an ODN's OLT: as Project details says it, oltCheck says where its pin differs)
+    const { siteName: sName, plaId: sId, gone } = site3(name), off = gone.any ? { ...(gone.siteName ? { name: 1 } : {}), ...(gone.plaId ? { id: 1 } : {}) } : null, olt = pinRec && pinRec.siteKind === 'OLT' && isOdn(name) ? oltFull(name, pinRec) : null, own = olt && (olt.name || olt.id) ? olt : pinRec ? siteRecOwn(pinRec) : null; // ((beta 7.78) an ODN's OLT: as Project details says it, oltCheck says where its pin differs)
     /* (stage 36, item 129) a site pin with a SITE NAME / ID of its own: its name and ID (rec: from its record), and the project's site name and PLA ID said (prj),
        so that the plan lets go of them where it had taken them as the project's before (a non-own value equal to one is cleared) */
-    return { pinRec, own: !!own, site0: pinRec ? { name: own ? own.name : sName || recName(pinRec) || '', id: own ? own.id : sId, lat: +(+pinRec.lat).toFixed(6), lon: +(+pinRec.lon).toFixed(6), ...(own ? { rec: 1, prj: { name: sName, id: sId } } : {}) } : { name: sName, id: sId }, link: sfGet(F, /project\s*(name|type)/i) || '' };
+    return { pinRec, own: !!own, site0: pinRec ? { name: own ? own.name : sName || recName(pinRec) || '', id: own ? own.id : sId, lat: +(+pinRec.lat).toFixed(6), lon: +(+pinRec.lon).toFixed(6), ...(own ? { rec: 1, prj: { name: sName, id: sId } } : {}), ...(off ? { off } : {}) } : { name: sName, id: sId, ...(off ? { off } : {}) }, link: sfGet(F, /project\s*(name|type)/i) || '' };
   }
   /** (stage 36, item 129) The owner: "... inside the CEF sites names takes
       its details from project details ... it should be by default the site project details will be put to splicing details and CEF, but if there is an added
@@ -31496,10 +31509,13 @@
       them, else the project's, as the editor takes them when it opens (vendor/cef/ui.js applyFixed). own: the names the plan has of its own.
       (beta 7.21, CEF site details) link: its project name (the plan's own where site.own.link marks it, else the project's Project Name, else the
       plan's own text: ui.js linkOf); serial: its Serial / reference ('' unless typed in its Site details). */
+  /** (beta 7.79, gap 34; the same in vendor/cef/ui.js applyFixed) The plan's name or ID v, not marked as its own, is one it took from the project: the project's as it was when the plan was last open (si.prj); under a
+      site pin, where a typed one is marked, also with nothing kept of it. */
+  const cefTook = (si, k, v, pin) => { const w = String((si.prj && si.prj[k === 'id' ? 'pla' : k]) || ''); return w ? w === v : pin; };
   function cefSiteOf(name, plan) {
     const si = (plan && plan.sk && plan.sk.site) || {}, w = si.own && typeof si.own === 'object' ? si.own : {}, { pinRec, site0, link } = cefFixOf(name, plan && plan.pin), t = (v) => String(v == null ? '' : v);
     const out = { name: '', id: '', link: '', serial: t(si.serial).trim(), own: [] };
-    for (const k of ['name', 'id']) { const f = t(site0[k]), v = t(si[k]), P = site0.prj ? t(site0.prj[k]) : '', mine = pinRec ? !!w[k] || (!f && !(P && v === P)) : !!v; out[k] = mine ? v : f; if (mine && v !== f) out.own.push(k); } // ((stage 36, item 129) the project's, taken before the site had a name of its own: not the plan's)
+    for (const k of ['name', 'id']) { const f = t(site0[k]), v = t(si[k]), P = site0.prj ? t(site0.prj[k]) : '', took = !w[k] && !f && v && site0.off && site0.off[k] && cefTook(si, k, v, !!pinRec), mine = took ? false : pinRec ? !!w[k] || (!f && !(P && v === P)) : !!v; out[k] = mine ? v : f; if (mine && v !== f) out.own.push(k); } // ((stage 36, item 129) the project's, taken before the site had a name of its own: not the plan's)
     { const v = t(si.link), mine = !!w.link || !link; out.link = mine ? v : link; if (mine && v !== link) out.own.push('link'); }
     return out;
   }
@@ -32418,7 +32434,7 @@
     return L.length ? `${andList(L)}: the CEF plan's riser pole is not a pole of the survey (none within 10 m), so its closure is on a pole of its own here, and the BOQ counts it from the CEF plan.` : '';
   }
   function spliceData(name) {
-    const m = pmeta(name), F = siteFieldsOf(name), sfm = sfMeta(F), task = m.taskId && S.cloud && (S.cloud.tasks || []).find((t) => t.id === m.taskId);
+    const m = pmeta(name), F = siteFieldsOf(name);
     if (isOdn(name)) odnBuilt(name);
     const NUM = name === S.project && isOdn(name) && odnSet(name).ver === 1 ? xNow(() => poleNums(projPoints(), routeModel(), true)) : null;
     const slim = (p) => { const b = p.boq || {};
@@ -32430,7 +32446,7 @@
     const runs = list.filter((f) => f.path.length > 1).map((f) => ({ fid: fidOf(f), n: f.n, ex: !!f.ex, size: f.ex ? exCores(f) : (CAB[f.cab] || {}).cores || 0, cab: f.ex ? '' : f.cab || '',
       fam: f.ex ? '' : (CAB[f.cab] || {}).fam || '', notSet: !f.ex && !CAB[f.cab], fpt: +f.fpt === 6 ? 6 : 12, cid: String(f.cableId || ''), meth: splMeth(f, SB), ...splRunLen(f, SB, LA), path: f.path.map(String),
       sizes: f.ex ? EX_SIZES.slice() : SPL_NEW_SIZES.slice() }));
-    const site = sfm.siteName || m.siteName || (task && task.project) || '', planId = sfm.plaId || m.plaId || (task && task.site) || '';
+    const { siteName: site, plaId: planId } = site3(name);
     const g = cefSign(), T = tmTeam(name), ck = T && T.accepted ? String(T.accepted.byName || T.accepted.by || '') : ''; // (the names of the CEF sheets: the same three)
     const records = points.filter((p) => p.project === name && (SV_ELEMENTS.includes(elemOf(p)) || isJn(p))).sort((x, y) => (x.created < y.created ? -1 : x.created > y.created ? 1 : 0)).map(slim);
     if (cefPlans(name).some((pl) => pl.pin) && !splLook && !cefOdfBusy.has(name)) cefOdfSync(name).catch(() => {}); // ((beta 7.61, D) the ODF records follow their CEF plans (written after: nothing when they match)

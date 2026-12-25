@@ -196,7 +196,10 @@ const b64bytes = src => { const s = atob(String(src).slice(String(src).indexOf('
    plan (site.prj) for its site label, written each time the plan is opened from its project: one the project does not have is left out. Not printed on the cover
    or in the title block (beta 7.21: those print the CEF's own site details). */
 function applyProj() { const p = APP.proj; if (!ROOT || !p || typeof p !== 'object') return; const t = v => String(v == null ? '' : v).trim().slice(0, 120), o = {}; for (const k of ['name', 'pla', 'ser']) if (t(p[k])) o[k] = t(p[k]); if (Object.keys(o).length) ROOT.site.prj = o; else delete ROOT.site.prj; }
-function applyFixed() { applyProj(); const f = APP.fix; if (!f || !ROOT) return; const own = siteOwn(ROOT.site);
+function applyFixed() { const f = APP.fix;
+  /* (beta 7.79, the owner's gap 34) emptied by hand in Project details (f.off): what the plan had taken from the project is let go (app.js cefTook: the same rule); one typed here stays */
+  if (f && f.off && ROOT && ROOT.site) { const si = ROOT.site, own0 = siteOwn(si), prj = si.prj || {}; for (const k of ['name', 'id']) { const v = String(si[k] == null ? '' : si[k]), w = String(prj[k === 'id' ? 'pla' : k] || ''); if (f.off[k] && !own0[k] && v && (w ? w === v : APP.lock)) si[k] = ''; } }
+  applyProj(); if (!f || !ROOT) return; const own = siteOwn(ROOT.site);
   if (APP.lock) for (const k of ['name', 'id']) if (own[k] && String(ROOT.site[k] == null ? '' : ROOT.site[k]) === String(f[k] == null ? '' : f[k])) delete own[k];      /* (stage 11, small) the project's again (e.g. it was renamed to it): it follows the project from now on */
   if (own.link && String(ROOT.site.link == null ? '' : ROOT.site.link) === String(APP.link == null ? '' : APP.link)) delete own.link;      /* (beta 7.21, CEF site details) the project name too, under a site pin or not */
   if (ROOT.site.own && !Object.keys(own).length) delete ROOT.site.own;

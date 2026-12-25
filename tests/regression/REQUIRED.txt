@@ -320,3 +320,4 @@ qr-picture-picked-before-the-camera-answers.spec.cjs
 # Beta 7.79 / 2.45.81
 link-odn-port-photo-in-a-kept-copy.spec.cjs
 link-odn-port-photo-changed-after-approval.spec.cjs
+link-project-details-emptied-prints-nothing.spec.cjs
