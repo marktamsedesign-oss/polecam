@@ -32172,7 +32172,7 @@
     return { id: name, name, site, refNames: [],
       title: { company: m.contractor || (S.user && S.user.company) || '', project: sfGet(F, /project\s*name/i) || (planId || site ? '' : name), /* (no site details yet: the project's own name) */ planId, site, exchange: sfGet(F, /exchange/i), dwgNo: sfGet(F, /dwg|drawing\s*no/i), date: todayIso(), note: '',
         sign: [{ name: g.by || (S.user && S.user.name) || '', role: 'PREPARED BY' }, { name: g.chk || ck, role: 'CHECKED BY' }, { name: g.apr || '', role: 'APPROVED BY' }] },
-      records, runs, ...(cef.length ? { cef, cefWas: was } : {}), ...(Object.keys(meet).length ? { meet } : {}), ...(conn.length ? { conn } : {}), ...(splSymC && splSymC.name === name ? { napSyms: splSymC.syms } : {}) }; // ((stage 40, item 153) napSyms: the NAP boxes as the Drawing draws them, as last read) (cefWas: the chain as it was without them, for the page's carry-over of the site's answers)
+      records, runs, ...(isOdn(name) ? { cabs: Object.entries(CAB).filter(([k]) => cabOk(k) || runs.some((r) => r.cab === k)).map(([k, c]) => ({ k, n: c.cores, m: c.method, f: c.fam, t: c.label })) } : {}), /* ((beta 7.76.1) the cables a new one can be, for the ODN page's own fields) */ ...(cef.length ? { cef, cefWas: was } : {}), ...(Object.keys(meet).length ? { meet } : {}), ...(conn.length ? { conn } : {}), ...(splSymC && splSymC.name === name ? { napSyms: splSymC.syms } : {}) }; // ((stage 40, item 153) napSyms: the NAP boxes as the Drawing draws them, as last read) (cefWas: the chain as it was without them, for the page's carry-over of the site's answers)
   }
   /** Opens the splicing details of a project (an As-Plan or As-Built with cables). o.focus: the record to show first (a site or a closure). */
   async function spliceOpen(name, o) {
@@ -32426,16 +32426,22 @@
   const splCab = (f, n) => { const pc = pmeta().cable, fams = [CAB[f.cab] && CAB[f.cab].fam, CAB[pc] && CAB[pc].fam, 'fig8', 'conv', 'ug', 'convug', 'light'].filter(Boolean);
     for (const fam of fams) { const k = Object.keys(CAB).find((x) => CAB[x].fam === fam && CAB[x].cores === n && cabOk(x)); if (k) return k; } return ''; };
   const SPL_FAM = { light: 'a light cable', fig8: 'a figure 8 cable', conv: 'a conventional AE cable', ug: 'a UG air-blown cable', convug: 'a conventional UG cable' };
-  /** A cable (RUN) changed on the page: o = { size | cab, fpt, cid }. Written on the RUN as Route writes it (the closures' sizes follow). */
+  const splExL = new Map(); // ((beta 7.76.1) the spans a new cable had alone when the ODN page made it existing, put back as they were when it is new again)
+  /** A cable (RUN) changed on the page: o = { size | cab, fpt, cid, ex (the ODN page: new or existing) }. Written on the RUN as Route writes it (the closures' sizes follow). */
   async function spliceSetRun(fid, o) {
     let no = splWriteNo(); if (no) return { ok: false, msg: no };
     if (/^cefug-/.test(String(fid))) return { ok: false, msg: 'This UG cable is the CEF plan’s: change it in the CEF plan' }; // ((stage 36, item 131))
     const c = splNow, name = c.name, F = fibers(name), f = F.find((x) => fidOf(x) === fid);
     if (!f) return { ok: false, msg: 'This cable is not in the route any more' };
     let L2 = null;
+    if (Object.prototype.hasOwnProperty.call(o, 'ex') && !!o.ex !== !!f.ex) { // ((beta 7.76.1) as the Route list does it: an existing cable has no spans of its own, a new one has one on each step)
+      const hop = (g) => g.path.slice(1).map((x, i) => spanKey(g.path[i], x)), key = `${name}|${fid}`;
+      if (o.ex) { const oth = new Set(F.filter((g) => g !== f && !g.ex).flatMap(hop)), mine = new Set(hop(f).filter((k) => !oth.has(k))), off = (l) => mine.has(spanKey(l[0], l[1])) && !(Array.isArray(l[3]) && l[3].length); splExL.set(key, links().filter(off)); L2 = links().filter((l) => !off(l)); f.cores = Math.round(+o.size) || (CAB[f.cab] || {}).cores || 12; f.ex = true; }
+      else { const have = new Set(links().map((l) => spanKey(l[0], l[1]))), H = new Set(hop(f)), add = (splExL.get(key) || []).filter((l) => H.has(spanKey(l[0], l[1])) && !have.has(spanKey(l[0], l[1]))); splExL.delete(key); const n = exCores(f); f.ex = false; if (!CAB[f.cab] || CAB[f.cab].cores !== n) f.cab = splCab(f, n); delete f.cores; L2 = links().concat(add); const h2 = new Set(L2.map((l) => spanKey(l[0], l[1]))); f.path.slice(1).forEach((x, i) => { const k = spanKey(f.path[i], x); if (!h2.has(k)) { h2.add(k); L2.push(linkWith(f.path[i], x, f.cab)); } }); }
+    }
     if (Object.prototype.hasOwnProperty.call(o, 'cab') && !f.ex) { // (the Undo of a size: the cable type it had, no question)
       const k = String(o.cab || ''); if (k && !CAB[k]) return { ok: false, msg: 'Unknown cable type' };
-      f.cab = k; delete f.cores; if (k) L2 = linksFor(f.path, k);
+      if (isOdn(name) && ugDefM(k) !== ugDefM(f.cab)) delete f.ugm; /* (as Route: air-blown or conventional, its method back to that cable's) */ f.cab = k; delete f.cores; if (k && !L2) L2 = linksFor(f.path, k);
     }
     if (Object.prototype.hasOwnProperty.call(o, 'size')) {
       const n = Math.round(+o.size);
