@@ -9,7 +9,7 @@
    Run: node --test tests/regression/link-odn-project-details-and-its-olt.spec.cjs */
 'use strict';
 const { test, before, after } = require('node:test'), assert = require('node:assert/strict');
-const R = require('./_app.cjs'), N = require('./_odn.cjs'), W = require('./_odnnet.cjs'), Q = require('./_odnpage.cjs'), K = require('./_link.cjs'), D = require('./_plan.cjs');
+const R = require('./_app.cjs'), N = require('./_odn.cjs'), W = require('./_odnnet.cjs'), Q = require('./_odnpage.cjs'), K = require('./_link.cjs'), D = require('./_plan.cjs'), F = require('./_pane.cjs');
 let env = null; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
 const P = 'DEMO DETAILS', SHEET = [['Project Name', 'DEMO FTTH'], ['Serial Number', ''], ['PLA ID', 'PLA-0042'], ['SearchRing Name/Site Name/Segment Name', 'DEMO TOWN']], FIVE = ['Project Name', 'PLA ID', 'OLT ID', 'OLT Name', 'Site Name'];
 const open = (dev, F, meta) => { const L = W.toApp(P); return env.open({ dev, user: R.JUAN, seed: N.SEED, project: P, projects: { [P]: { recs: L.recs, meta: { ...L.meta, siteFields: F, siteName: 'DEMO TOWN', plaId: 'PLA-0042', ...(meta || {}) } } } }); };
@@ -58,5 +58,13 @@ test('the title sheet: each detail once, on a line of its own, in the room the t
     const o = await build(), T = texts(o.r), five = T.filter((t) => /OLT ID: /.test(t.s)); assert.equal(five.length, 1); assert.match(five[0].s, A('PLA ID: PLA-0042\\POLT ID: DMO1-OLT-07\\POLT NAME: DEMO OLT\\PSITE NAME: DEMO TOWN\\PSERIAL NUMBER: SN-77')); const head = T.find((t) => /DEMO FTTH/.test(t.s)); assert.ok(head && !/SITE|\(\)/.test(head.s), head && head.s);
     const bottom = five[0].y - five[0].h * (1 + 4 * 5 / 3); assert.ok(five[0].y <= head.y - 2 * 10, 'under the project’s name'); assert.ok(bottom > 200 - 85, `over the cables: ${bottom}`); assert.ok(!/@@SITE_NAME@@/.test(o.r.text));
     for (const net of ['access', 'core']) { await page.evaluate((n) => { const V = window.__polecam, m = { ...V.S.meta[V.S.project], net: n, siteFields: [['Project Name', 'DEMO FTTH'], ['Serial Number', 'SN-77'], ['PLA ID', 'PLA-0042'], ['Site name', 'DEMO TOWN']] }; V.S.meta[V.S.project] = m; V.persist(); }, net); const x = await build(); assert.deepEqual(x.v.SITE_NAME.TITLE, ['DEMO TOWN', 'PLA-0042', 'SN-77']); assert.equal(x.v.siteLines, undefined); assert.equal(texts(x.r).filter((t) => /DEMO FTTH.*DEMO TOWN\\PPLA-0042\\PSN-77/.test(t.s)).length, 1, 'one text, as the template has it'); assert.deepEqual((await details(page)).rows.map((q) => q[0]), ['Project Name', 'Serial Number', 'PLA ID', 'Site name']); await R.closeAll(page); }
+  } finally { await ctx.close(); }
+});
+
+test('Edit project details of a project\u2019s folder: an ODN\u2019s rows, written on each of its tasks', { timeout: 200000 }, async () => {
+  const J = F.projects(), T = [F.NAME.AP, F.NAME.AB]; T.forEach((n) => { J[n].meta = { ...(J[n].meta || {}), net: 'odn', odn: { ver: 2, nap: 16 } }; }); const { page, ctx, errors } = await env.open({ dev: F.COMPUTER, projects: J, project: F.NAME.AP, settings: { territories: ['T3', 'T5'], pane: { open: true, show: {} } } }); try {
+    await page.evaluate(() => { const b = document.getElementById('pfMoveOk'); if (b && b.offsetParent) b.click(); }); await page.waitForTimeout(300); await F.rightClick(page, F.fname('A')); await F.pick(page, 'Edit project details…'); const rows = () => page.evaluate(() => [...document.querySelectorAll('#pfEditFields label')].map((l) => [l.textContent, l.querySelector('input').value])), [proj, serial, pla, site] = F.DET.A;
+    assert.deepEqual(await rows(), [['Project Name', proj], ['PLA ID', pla], ['OLT ID', ''], ['OLT Name', ''], ['Site Name', site], ['Serial Number', serial]]); await page.fill('#pfEditFields [aria-label="OLT ID"]', 'DMO1-OLT-07'); await page.fill('#pfEditFields [aria-label="OLT Name"]', 'DEMO HILL'); await page.fill('#pfEditFields [aria-label="Site Name"]', 'DEMO TOWN'); await page.click('#pfEditSave'); await page.waitForTimeout(400);
+    for (const n of T) { const m = await R.metaOf(page, n); assert.deepEqual(m.siteFields, [['Project Name', proj], ['PLA ID', pla], ['OLT ID', 'DMO1-OLT-07'], ['OLT Name', 'DEMO HILL'], ['Site Name', 'DEMO TOWN'], ['Serial Number', serial]], n); assert.equal(m.siteName, 'DEMO TOWN'); } assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });
