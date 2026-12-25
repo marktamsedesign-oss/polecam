@@ -12,7 +12,20 @@ in CLAUDE.md. New: the files under "Beta 7.78 / 2.45.80" in `tests/regression/RE
 Each gap's test was run on the app before its fix and failed there: 29 with 3 and 9 splitters (Version 1: 5 and 18); 28 with the old name kept and the two cells empty; 26 with `1:16` and `16 ports`; 27 with a new `F72`
 feeder named `DEMO-FDR1 FEEDER 1` and the other version's splitters.
 
-@@RESULTS@@
+The data link tests: 38 files, 124 of 124 checks.
+
+The whole suite on this release (25 Dec, on f618e4d, before any push): 475 files, 434 passed, 38 skipped (the same 38 as on beta 7.77: they need an older build or the private inputs, which never go into the
+repository), 3 failed:
+- `odn-splicing-goes-to-map-and-drawing`: the new entry *Power meter test* of a NAP's menu; the test updated on purpose (named in the README).
+- `odn-splice-lcp-step`: it counts the page's fields, and the two photo pickers stood there from the start. Corrected in the app: they come with the first photo.
+- `odn-test-form-tested-and-witnessed-by-itself`: it failed once in a while, on beta 7.77 too (seen by running both side by side). The app: an approver's QR code picked from a picture before the camera had answered was
+  lost. Corrected, with its own test (`qr-picture-picked-before-the-camera-answers`, which fails without the correction every time).
+
+After these corrections, on 527baab, every test file that touches what they changed was run again (265 files: all the data link tests, the ODN, the CEF, the As-Built and the splicing ones, the approvals, and the
+three above): 264 passed, 1 skipped (one of the 38), none failed.
+
+Found on the way and not changed: when the named As-Plan of an As-Built has none of its records and no other project has them (the As-Plan deleted, and another project given its name), the As-Built still compares
+with the project of that name, as before (the owner's prompt: "else the name as it is, as today").
 
 ## Beta 7.77 / 2.45.79 (on beta 7.76.1 / 2.45.78; main is 2.45.69): the highlighter, the NAP boxes and the areas on the map; the ODN plan and its BOQ
 
