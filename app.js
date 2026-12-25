@@ -3498,6 +3498,8 @@
      parts get new cells of the same grid. For the Pole labels (Standard / Tidy) and the Sheet split it was kept with (another: worked out as
      before, then kept anew). Back to automatic for all of them (asked first), for the last one placed by hand, or Undo back to none lets it go. On this phone only. */
   const planLab = () => (S.exp.dxfLabels === 'tidy' ? 'tidy' : 'std');
+  /** (beta 7.77, the owner's choice) The order of the plan's map sheets: Plan style's own, else an ODN's by grid name (A-1, A-2, B-1, from the top) and CORE's and ACCESS's along the route. */
+  const shOrd = (P) => { const o = P && P.grid && P.grid.ord; return o === 'name' || o === 'route' ? o : isOdn() ? 'name' : 'route'; };
   /** The grid kept with a project, { origin, n } for the plan's job, or null (none, or kept for other labels or another split). */
   function planGridOf(m) {
     const G = m && m.planGrid; if (!G || !Array.isArray(G.geo) || G.geo.length !== 2 || !G.geo.every((v) => Number.isFinite(+v))) return null;
@@ -7061,7 +7063,7 @@
     site: { name: 'bottom', onKeep: false, move: 'auto', arrow: true, acol: 7 }, odf: { place: 'auto', lbl: 'size' }, /* v2.42.26: the tower's name; the ODF beside the tower, its label (beta 3.8: the name on the tower; moved aside in its sheet; the arrow) (beta 7.4 / 2.45.6: Bottom, its lat / long under it, as the owner's drafter wrote it) */
     jn: { name: 'text' }, /* beta 7.4 / 2.45.6: Cables › Pull-off / cross-over name: small text beside it (as the owner's drafter wrote it) or in a dashed bubble (beta 6.9) */
     crowd: { auto: true, min: 75, move: 15, leader: true, streets: 'slide', marks: 'room', icons: true }, /* beta 6.7: icons: Drawing style › Landmarks › Icons */
-    pole: { idH: 0, idColor: 0, ownH: 0, ownColor: 0, llH: 0, llColor: 0, idForm: 'auto', llForm: 'over' }, span: { h: 0, color: 0 }, photo: { size: 18, near: 16, stamp: 'addr' }, grid: { split: 0, pos: 'tr', h: 0, color: 0, leaders: 'auto' }, lead: { photo: false, details: false, labels: false }, clo: { style: 'arrow' }, gnd: { auto: true, light: false }, aclo: { auto: true }, nap: { lw: 50, ta: 'along' } }; /* ((stage 40, item 157) NAP boxes: their lines (thin: the template's own; or a weight in 1/100 mm, 50 by default, about twice the plan's usual 0.25 mm) and their label (along the box, or level) */ /* (beta 7.11, Drawing tools) Lines to the pole (the photos', the pole details'; the numbers': num.leader) and the closure labels (arrow or bubble) */ /* beta 6.0: Photos: near its pole within 8-40 mm on the A3 sheet; Grid: leader lines only when there is no other way (auto) or allowed */ /* beta 6.0: Grid: the split (0: Auto, 1/1 to 1/4; or the user's 1 to 6, Tidy), the sheets' names (corner, height in mm on the A3 PDF, 0: Auto; colour, 0: by layer) */ /* Photos: the long side of the photos on the plan (m; 18: Normal, as before) */ /* beta 4.3: a pole's details (its ID, its owner's name, its lat/long) and the span lengths: 0 is Auto, as before */ /* beta 3.8: labels in crowded places */ // v2.42.21: the clamp types (in the pole label, as before; or a tag or a callout) and the cable label on the spans
+    pole: { idH: 0, idColor: 0, ownH: 0, ownColor: 0, llH: 0, llColor: 0, idForm: 'auto', llForm: 'over' }, span: { h: 0, color: 0 }, photo: { size: 18, near: 16, stamp: 'addr' }, grid: { split: 0, pos: 'tr', h: 0, color: 0, leaders: 'auto', ord: 'auto' }, lead: { photo: false, details: false, labels: false }, clo: { style: 'arrow' }, gnd: { auto: true, light: false }, aclo: { auto: true }, nap: { lw: 50, ta: 'along' } }; /* ((stage 40, item 157) NAP boxes: their lines (thin: the template's own; or a weight in 1/100 mm, 50 by default, about twice the plan's usual 0.25 mm) and their label (along the box, or level) */ /* (beta 7.11, Drawing tools) Lines to the pole (the photos', the pole details'; the numbers': num.leader) and the closure labels (arrow or bubble) */ /* beta 6.0: Photos: near its pole within 8-40 mm on the A3 sheet; Grid: leader lines only when there is no other way (auto) or allowed */ /* beta 6.0: Grid: the split (0: Auto, 1/1 to 1/4; or the user's 1 to 6, Tidy), the sheets' names (corner, height in mm on the A3 PDF, 0: Auto; colour, 0: by layer) */ /* Photos: the long side of the photos on the plan (m; 18: Normal, as before) */ /* beta 4.3: a pole's details (its ID, its owner's name, its lat/long) and the span lengths: 0 is Auto, as before */ /* beta 3.8: labels in crowded places */ // v2.42.21: the clamp types (in the pole label, as before; or a tag or a callout) and the cable label on the spans
   /* (PL_STD, the company standard, is defined beside DEF: beta 6.7, UX step 4) */
   /** What differs from the company standard: [[setting, now]] (the look only: pole numbers are the project's). */
   function plStdDiff() {
@@ -7101,7 +7103,7 @@
       jn: { name: Jn.name === 'bubble' ? 'bubble' : 'text' }, /* beta 7.4 / 2.45.6 */
       crowd: { auto: Cr.auto !== false, min: n(Cr.min, 50, 100, 75), move: n(Cr.move, 4, 30, 15), leader: Cr.leader !== false, streets: Cr.streets === 'fixed' ? 'fixed' : 'slide', marks: ['room', 'always', 'hide'].includes(Cr.marks) ? Cr.marks : 'room', icons: Cr.icons !== false }, odf: { place: ['auto', 'left', 'right', 'below'].includes(Of.place) ? Of.place : 'auto', lbl: ['id', 'size', 'conn'].includes(Of.lbl) ? Of.lbl : 'size' },
       pole: { idH: hz(Po.idH, 1, 5), idColor: c(Po.idColor, 0, true), ownH: hz(Po.ownH, 1, 5), ownColor: c(Po.ownColor, 0, true), llH: hz(Po.llH, 0.6, 3), llColor: c(Po.llColor, 0, true), idForm: ['stack', 'line'].includes(Po.idForm) ? Po.idForm : 'auto', llForm: Po.llForm === 'one' ? 'one' : 'over' }, span: { h: hz(Sp.h, 1, 4), color: c(Sp.color, 0, true) }, photo: { size: phSize(Ph.size), near: n(Ph.near, 8, 40, 16), stamp: ['off', 'll', 'addr'].includes(Ph.stamp) ? Ph.stamp : 'addr' }, /* (beta 6.4: the stamp on the plan's photos) */
-      grid: { split: Number.isInteger(+Gr.split) && +Gr.split >= 1 && +Gr.split <= 6 ? +Gr.split : 0, pos: ['tr', 'tl', 'br', 'bl'].includes(Gr.pos) ? Gr.pos : 'tr', h: hz(Gr.h, 4, 30), color: c(Gr.color, 0, true), leaders: Gr.leaders === 'allow' ? 'allow' : 'auto' }, lead: { photo: Ld.photo === true, details: Ld.details === true, labels: Ld.labels === true }, clo: { style: Co.style === 'bubble' ? 'bubble' : 'arrow' }, gnd: { auto: Gd.auto !== false, light: Gd.light === true }, aclo: { auto: Ac.auto !== false } /* (beta 7.59) Automatic closures: On by default, an older style reads On */, nap: { lw: Nb.lw === 'thin' ? 'thin' : NAP_LWS.includes(+Nb.lw) ? +Nb.lw : 50, ta: Nb.ta === 'level' ? 'level' : 'along' } }; // beta 6.0 (beta 6.0: leaders) ((beta 7.11, Drawing tools) lead, clo)
+      grid: { split: Number.isInteger(+Gr.split) && +Gr.split >= 1 && +Gr.split <= 6 ? +Gr.split : 0, pos: ['tr', 'tl', 'br', 'bl'].includes(Gr.pos) ? Gr.pos : 'tr', h: hz(Gr.h, 4, 30), color: c(Gr.color, 0, true), leaders: Gr.leaders === 'allow' ? 'allow' : 'auto', ord: ['name', 'route'].includes(Gr.ord) ? Gr.ord : 'auto' }, lead: { photo: Ld.photo === true, details: Ld.details === true, labels: Ld.labels === true }, clo: { style: Co.style === 'bubble' ? 'bubble' : 'arrow' }, gnd: { auto: Gd.auto !== false, light: Gd.light === true }, aclo: { auto: Ac.auto !== false } /* (beta 7.59) Automatic closures: On by default, an older style reads On */, nap: { lw: Nb.lw === 'thin' ? 'thin' : NAP_LWS.includes(+Nb.lw) ? +Nb.lw : 50, ta: Nb.ta === 'level' ? 'level' : 'along' } }; // beta 6.0 (beta 6.0: leaders) ((beta 7.11, Drawing tools) lead, clo)
   }
   const setPl = (part, k, v) => { const cur = plStyle(); S.plStyle = { ...cur, [part]: { ...cur[part], [k]: v } }; persist(); renderStyle(); };
   const mmOf = (m) => (m / 1.1).toFixed(1);
@@ -7177,7 +7179,7 @@
     seg('stPoleIdForm', P.pole.idForm); o('stPoleIdFormHint', { auto: 'Tidy: its type over its number (CC over 123456, as the Standard labels and earlier versions draw it); on one line, CC-123456, only where the stacked block finds no room.', stack: 'Tidy: always its type over its number (CC over 123456), as the Standard labels.', line: 'Tidy: always on one line, CC-123456 (a proposed pole: PROP.POLE \u00b7 its height).' }[P.pole.idForm] + ' No tag: NPT. Standard labels always stack them.'); // beta 6.2
     { const G = P.grid; // beta 6.0: Drawing style › Grid
       sw('stGridCol', G.color, 'Auto', 'grid', 'color'); o('stGridColO', G.color ? colName(G.color) : S.exp.dxfLabels === 'tidy' ? 'auto: light grey (Tidy)' : 'auto: the template\u2019s layer colour');
-      seg('stGridSplit', String(G.split)); seg('stGridPos', G.pos); seg('stGridLead', G.leaders); // (beta 6.0)
+      seg('stGridSplit', String(G.split)); seg('stGridPos', G.pos); seg('stGridLead', G.leaders); seg('stGridOrd', G.ord); o('stGridOrdO', G.ord === 'auto' ? `Auto (${shOrd(P) === 'name' ? 'by grid name' : 'along the route'})` : ''); // (beta 6.0)
       o('stGridLeadHint', G.leaders === 'allow' ? 'A pole\u2019s block may stand a little away with a thin line to its pole where that keeps the sheets larger (as before).' : 'A pole\u2019s block sits right beside its pole; a thin line only where every place beside it would cover the plan\u2019s details (Auto takes a finer grid first, to 1/4; those left are listed under Drawing checks). Landmark names make room: smaller, to 1.3 mm.');
       if (document.activeElement !== $('stGridH')) $('stGridH').value = String(G.h || 12); $('stGridHAuto').setAttribute('aria-pressed', String(!G.h)); o('stGridHO', G.h ? `${G.h} mm on the A3 sheet` : 'auto (a tenth of the sheet)');
       o('stGridSplitO', G.split ? `1/${G.split}: your own` : 'Auto (1/1 to 1/4)');
@@ -7273,6 +7275,7 @@
   function drwPhLines(on) { if (!!plStyle().lead.photo === !!on) return; setPl('lead', 'photo', !!on); LOG.info('plan.lead', { k: 'photo', on: !!on, from: 'photos' }); if (drw && !$('drawing').hidden) drwPhSoon(); }
   $('stPhL').addEventListener('input', () => { const v = +$('stPhL').value; if (v >= 6 && v <= 40) setPl('photo', 'size', phSize(v)); }); // (your own size, while it is typed: only once it is one)
   $('stGridSplit').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) setPl('grid', 'split', +b.dataset.v); }); // beta 6.0: Drawing style › Grid: Auto or the user's own split
+  $('stGridOrd').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) setPl('grid', 'ord', b.dataset.v); }); // ((beta 7.77) the order of the map sheets
   $('stGridPos').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) setPl('grid', 'pos', b.dataset.v); }); // (the corner of the sheet's name)
   $('stGridLead').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) setPl('grid', 'leaders', b.dataset.v); }); // beta 6.0: leader lines
   $('stPhNear').addEventListener('input', () => setPl('photo', 'near', +$('stPhNear').value)); // beta 6.0: a photo's distance from its pole
@@ -7311,8 +7314,10 @@
     [['M0 31 L60 22', 1.1], ['M14 0 L19 40', 0.8], ['M38 0 L44 40', 0.7], ['M0 9 L60 14', 0.6]].forEach(([d, w]) => el('path', { d, stroke: '#c9c4b5', 'stroke-width': w, fill: 'none' }));
     const route = 'M9 29 L18 26.5 L30 24.5 L41 19 L49 12', zs = V.zoom === false ? 0.4 : 1, tf = zs === 1 ? null : `translate(${29 * (1 - zs)} ${21 * (1 - zs)}) scale(${zs})`; // (beta 4.1: zoom off: the project small in a wide map)
     if (zs !== 1) [['M0 19 L60 16', 0.35], ['M27 0 L30 40', 0.35], ['M50 0 L53 40', 0.3], ['M6 0 L8 40', 0.3], ['M0 36 L60 34', 0.3]].forEach(([d, w]) => el('path', { d, stroke: '#c9c4b5', 'stroke-width': w, fill: 'none' }));
-    el('path', { d: route, transform: tf, stroke: '#fff', 'stroke-width': V.routeW * 2 * k, fill: 'none', 'stroke-linejoin': 'round' });
-    el('path', { d: route, transform: tf, stroke: colHex(V.route) || '#ff0000', 'stroke-width': V.routeW * k, fill: 'none', 'stroke-dasharray': V.route ? '' : `${26 * k * V.routeW / 16.5 * 2} ${26 * k * V.routeW / 16.5}`, 'stroke-linejoin': 'round' });
+    if (isOdn()) { // (beta 7.77, the owner: "Project area, can you make it more suitable for ODN plan?") an ODN's: each street once, thin lines, the feeder wider
+      const w = V.routeW / 16.5 * k * 1.3, L = [['M30 24.5 L35 33', 0], ['M41 19 L36 10', 0], ['M18 26.5 L21 14', 0], [route, 1]]; L.forEach(([d, f]) => el('path', { d, transform: tf, stroke: '#fff', 'stroke-width': ((f ? 7 : 4.5) + 2.6) * w, fill: 'none', 'stroke-linejoin': 'round' })); L.forEach(([d, f]) => el('path', { d, transform: tf, stroke: colHex(V.route) || (f ? '#ff0000' : '#ff7f00'), 'stroke-width': (f ? 7 : 4.5) * w, fill: 'none', 'stroke-linejoin': 'round' }));
+    } else { el('path', { d: route, transform: tf, stroke: '#fff', 'stroke-width': V.routeW * 2 * k, fill: 'none', 'stroke-linejoin': 'round' });
+    el('path', { d: route, transform: tf, stroke: colHex(V.route) || '#ff0000', 'stroke-width': V.routeW * k, fill: 'none', 'stroke-dasharray': V.route ? '' : `${26 * k * V.routeW / 16.5 * 2} ${26 * k * V.routeW / 16.5}`, 'stroke-linejoin': 'round' }); }
     if (!V.area) return; // (beta 3.9: no project area)
     el('circle', { cx: 29, cy: 21, r: 15 * zs, fill: 'none', stroke: colHex(V.circle), 'stroke-width': V.circleW * k });
     const lt = V.label.trim(); if (!lt) return; const f = 2.2 * V.lh / 18, hb = 3.4 * V.lh / 18, wb = Math.min(58, lt.length * f * 0.62 + 1.6), yb = Math.max(0.3, 21 - 15 * zs - 0.6 - hb); // (its label above the circle, as tall as set)
@@ -8583,8 +8588,8 @@
   }
   function planFibs(R) {
     if (!R || !R.fib || !R.fib.list.length) return [];
-    if (R.fib.side) R = { fib: R.fib.side }; const many = R.fib.list.filter((f) => f.path.length > 1).length > 1, past = isOdn() && many ? odnPastBox(R.fib.list) : {}; // ((beta 7.74, ODN) as they are drawn beside each other; by: the points whose box it only runs past; pass: its spans drawn past other poles)
-    return R.fib.list.filter((f) => f.path.length > 1).map((f) => ({ n: f.n, ...((L) => (L.length ? { by: L } : {}))([...new Set([...(f.beside || []).map(String), ...(past[String(fidOf(f))] || [])])]), ...(f.pass && f.pass.length ? { pass: f.pass.map((q) => q.map(String)) } : {}), cab: f.cab || '', ex: !!f.ex, ...(f.ex ? { cores: exCores(f) } : {}), path: f.path.map(String), lbl: fibIdLbl(runLbl((cabLabelOf({ lanes: [f] }, 'a')[0] || {}).t || '', runNo(f, many ? f.n : 0)), f), // ((beta 7.61, F) its cable ID after it
+    if (R.fib.side) R = { fib: R.fib.side }; const many = R.fib.list.filter((f) => f.path.length > 1).length > 1, past = isOdn() && many ? odnPastBox(R.fib.list) : {}, FD = isOdn() ? new Set(((odnTree() || {}).cables || []).filter((c) => c.role === 'feeder').flatMap((c) => c.fids.map(String))) : null; // (FD, beta 7.77: its feeders, wider on the Project area map) ((beta 7.74, ODN) as they are drawn beside each other; by: the points whose box it only runs past; pass: its spans drawn past other poles)
+    return R.fib.list.filter((f) => f.path.length > 1).map((f) => ({ n: f.n, ...((L) => (L.length ? { by: L } : {}))([...new Set([...(f.beside || []).map(String), ...(past[String(fidOf(f))] || [])])]), ...(f.pass && f.pass.length ? { pass: f.pass.map((q) => q.map(String)) } : {}), cab: f.cab || '', ex: !!f.ex, ...(FD ? { fd: FD.has(String(fidOf(f))) } : {}), ...(f.ex ? { cores: exCores(f) } : {}), path: f.path.map(String), lbl: fibIdLbl(runLbl((cabLabelOf({ lanes: [f] }, 'a')[0] || {}).t || '', runNo(f, many ? f.n : 0)), f), // ((beta 7.61, F) its cable ID after it
       steps: f.path.slice(1).map((b, i) => { const a = f.path[i], h = R.fib.hops.get(spanKey(a, b)); if (!h || (!h.s && !f.ex)) return { a: String(h ? h.a : a), b: String(h ? h.b : b), k: 0, n: 1, gap: true }; // (a new fiber's gap: not drawn)
         const k = Math.max(0, h.fs.indexOf(f)), z = !!h.s && !h.fs.some((x) => !x.ex); return { a: String(h.a), b: String(h.b), k: z ? k + 1 : k, n: z ? h.fs.length + 1 : h.fs.length, ...(z ? { z: true } : {}) }; }) })); // (a route span with only existing fibers: its own cable on lane 0; beta 6.8: z, the plan counts these lanes from it toward the road)
   }
@@ -18979,11 +18984,14 @@
     if (P) { const r = await dbGet('packs', CEFS_PRE + P.hash).catch(() => null); if (r && typeof r.text === 'string' && r.text) return { name: String(P.name || r.name || 'CEF template.dxf').slice(0, 80), text: r.text, client: P.client || '', hash: P.hash }; }
     const t = await cefSeedText(); return t ? { name: String((S.cefSeed && S.cefSeed.name) || 'Company CEF template').slice(0, 80), text: t, client: (S.cefSeed && S.cefSeed.client) || '', hash: strHash(t) } : null;
   }
+  /** (beta 7.77, the owner, photo 1: "Export: PDF and other export should follow the company LOGO same as the access exports") The company its sheets name is this device's own (the project
+      names no contractor, or names this company: values' COMPANY_NAME): its logo goes with its name, even where the project came from another company with no logo. */
+  const logoMine = (m) => { const me = normCo((S.user && S.user.company) || ''), c = normCo((m && m.contractor) || ''); return !!me && (!c || c === me); };
   /** The logo a project's plans show: the one that came with it, else this phone's company logo. */
   async function logoFor(proj) {
     const m = proj && S.meta && S.meta[proj] ? rhRealOf(proj) || S.meta[proj] : null, U = m && m.logoUse;
     if (U && tplHashOk(U.hash)) { const r = await dbGet('packs', LOGOS_PRE + U.hash).catch(() => null); if (r && r.data) return r; }
-    if (U && U.none) return null; // ((beta 7.57, the Dec 14 scan, C13) from another company whose plans have no logo: none, not this phone's company logo
+    if (U && U.none && !logoMine(m)) return null; // ((beta 7.57, the Dec 14 scan, C13) from another company whose plans have no logo: none, not this phone's company logo
     return logoGet();
   }
   /** What goes with a whole project: the template its plans are made on and their logo. { tpl: (points.json's) | null, files: [{ name, data }] } (pre: the
@@ -21048,6 +21056,9 @@
        loop); in the PMI table and, where each pole is, each sheet's BOQ table (pmiItems) */
     const gndPts = rows.filter((r) => r.el === 'Pole' && (r.ground || (!gndOwn() && r.mloop)));
     if (gndPts.length) { pmiExtraRows.push([gndOwn() ? 'PROPOSED GROUNDING' : 'GROUNDING', 'PMI_GROUNDING']); rtaPmiVals.PMI_GROUNDING = String(gndPts.length); }
+    /* (beta 7.77, the owner: "can you put on this BOQ and Grid BOQ the number of NAP Box, how many 1:4 and how many 1:8 or 1:16 and how many splicings being used? all splicing done to connect
+       fibers and splitters") an ODN's own rows, the last of the PMI table and of each sheet's: its new boxes, the splitters in them, and every splice, each at its place */
+    const odnQ = isOdn() ? await odnQty(S.project) : null, pmiOdnRows = odnQ ? odnQ.rows.map(([lb, k, n]) => { rtaPmiVals[k] = String(n); return [lb, k]; }) : [];
     const values = {
       EXPORTED_BY: `Exported by ${[e.name, e.mobile, e.email, e.company].filter(Boolean).join(' · ')} · ${e.app} · ${todayIso()}`, // v2.42.4: the phone's date (was UTC: the day before until 8 am)
       TITLE_CABLE: cabs.map((k) => CAB_TITLE[k]).join(' / '), COMPANY_NAME: m.contractor || (S.user && S.user.company) || '',
@@ -21091,6 +21102,7 @@
       const stOf = (p, k) => ((p.boq || {})[k] === 'Existing' ? 'Existing' : 'New'), nClo = (p) => String((p.boq && p.boq.clo) || 'size not set').split(' + ').length;
       pts.filter((p) => elemOf(p) === 'Closure' || boxClo(p)).filter((p) => (boxClo(p) && p.boq && p.boq.cloSt ? p.boq.cloSt === 'New' : isNew(p) || (p.boq && p.boq.cloSt === 'New')))
         .concat(poles.filter((p) => (p.closure || p.closureId) && stOf(p, 'cloSt') === 'New')).forEach((p) => out.points.push({ id: p.id, v: { PMI_HYBRID_CLOSURE: nClo(p) } }));
+      if (odnQ) odnQ.points.forEach((x) => out.points.push(x));
       gndPts.forEach((r) => out.points.push({ id: r.id, v: { PMI_GROUNDING: 1 } })); // ((stage 37, decision 3) each grounding where its pole is)
       return out;
     })();
@@ -21214,7 +21226,7 @@
       const ph = st.mode === 'num' ? {} : Object.fromEntries(Object.entries(photos).filter(([id]) => st.ids.some((x) => String(x) === String(id))));
       return { pts: rows, spans, exSpans, fibs: planFibs(R), /* v2.42.23 */ ...(XJ ? { xcab: XJ } : {}), /* (stage 11, existing cable) */ ...(NS ? { newScope: how === 'dxf' ? { ...NS, all: true } : NS } : {}), /* ((stage 29) Sheets for the existing cable Off) */ ...(HO && houses.length ? { houses } : {}), ...(RF ? { refs: RF } : {}), ...(AR ? { areas: AR } : {}), /* ((beta 7.24, houses and reference) the houses; the reference KMZ's picks) */ clampStyle: showCT ? jobCols(PLS.clamp) : { place: 'label' }, cabLabels: PLS.cab.on, /* v2.42.21 */ cabPer: PLS.cab.per, cabH: PLS.cab.h, siteName: PLS.site.name, jnName: PLS.jn.name, /* beta 7.4 / 2.45.6 */ odfPlace: PLS.odf.place, odfLbl: PLS.odf.lbl, /* v2.42.26 */ crowd: PLS.crowd.auto ? { min: PLS.crowd.min / 100, move: PLS.crowd.move, leader: PLS.crowd.leader, streets: PLS.crowd.streets } : null, lmMode: PLS.crowd.marks, lmIcons: PLS.crowd.icons /* beta 6.7 */,
         towerPlace: PLS.site.move === 'point' ? 'site' : undefined, towerArrow: PLS.site.arrow, towerArrowColor: jobCols({ c: PLS.site.acol }).c, /* beta 3.8 */ gndSet: gndOwn(), /* ((stage 36, item 135) an As-Plan: the grounding is each point's own, no more at every pole with a loop; an As-Built as before) */ runs, roads, pois: pois || [], lmBlocks, lmRefs: LM ? LM.icons.map((x) => x.ref) : [], roadsNote, values, mloopLen: ml, maxSpan: pol().maxSpan || 200, cell: CELL, viewH: CELL, vicinities: vics, photos: ph, logo, marks: st.ids, seqOf, markMode: st.mode, markNum: st.mode === 'num', /* v2.42.18: the pole numbers */
-        rtaLegend, rtaLegendAt: PS.num.rta.legend, pmiExtraRows, /* beta 6.5; beta 6.6: where the legend goes, the PMI's added RTA rows */ numStyle: { ...jobCols(PS.num), leader: true }, /* ((beta 7.66) the numbers placed as before, each with its line: job.leadOff leaves it off unless turned on) */ idStyle: jobCols(PS.id), vicStyle: jobCols(PS.vic), poleStyle: jobCols((({ llForm, ...o }) => o)(PS.pole)), /* ((beta 7.23, fixes) its lat / long format: job.llForm, toolJob) */ spanStyle: jobCols(PS.span), /* beta 4.3; beta 6.0: a colour of the user's own as the colour itself */ photoStyle: { ...PS.photo, nearMm: PS.photo.near, tidyMm: phTidyMm(PS.photo.size) }, /* beta 6.4: Tidy's printed photo size */ gridStyle: jobCols(PS.grid), cableRoute: PS.cab.route, /* beta 6.1: Drawing style › Cables between points */ /* beta 6.0: Drawing style › Grid */ pmiItems: S.exp.dxfBoqGrid !== false ? pmiItems : null, /* beta 6.0: the BOQ table on each GEO sheet */ /* Drawing style › Photos: their size */ labels: S.exp.dxfLabels === 'tidy' ? 'tidy' : undefined, /* beta 4.7: Labels Standard / Tidy */ planTitle: m.purpose === 'As-built' ? 'AS-BUILT PLAN' : 'AFI PLAN', phPin, /* (beta 7.8, Drawing photos) */ numPin, lblPin, cabPin, /* (beta 7.10, Drawing labels) */  ...(gridKeep ? { gridKeep } : {}), /* (beta 7.10, Plan kept) */ ...tools, /* (beta 7.11, Drawing tools) */ ...(LOCK ? { lock: LOCK } : {}), /* ((beta 7.21, fast edits) the places kept) */ date: new Date() };
+        ...(shOrd(PS) === 'name' ? { sheetOrder: 'name' } : {}), rtaLegend, rtaLegendAt: PS.num.rta.legend, pmiExtraRows, ...(pmiOdnRows.length ? { pmiOdnRows } : {}), /* beta 6.5; beta 6.6: where the legend goes, the PMI's added RTA rows */ numStyle: { ...jobCols(PS.num), leader: true }, /* ((beta 7.66) the numbers placed as before, each with its line: job.leadOff leaves it off unless turned on) */ idStyle: jobCols(PS.id), vicStyle: jobCols(PS.vic), poleStyle: jobCols((({ llForm, ...o }) => o)(PS.pole)), /* ((beta 7.23, fixes) its lat / long format: job.llForm, toolJob) */ spanStyle: jobCols(PS.span), /* beta 4.3; beta 6.0: a colour of the user's own as the colour itself */ photoStyle: { ...PS.photo, nearMm: PS.photo.near, tidyMm: phTidyMm(PS.photo.size) }, /* beta 6.4: Tidy's printed photo size */ gridStyle: jobCols(PS.grid), cableRoute: PS.cab.route, /* beta 6.1: Drawing style › Cables between points */ /* beta 6.0: Drawing style › Grid */ pmiItems: S.exp.dxfBoqGrid !== false ? pmiItems : null, /* beta 6.0: the BOQ table on each GEO sheet */ /* Drawing style › Photos: their size */ labels: S.exp.dxfLabels === 'tidy' ? 'tidy' : undefined, /* beta 4.7: Labels Standard / Tidy */ planTitle: m.purpose === 'As-built' ? 'AS-BUILT PLAN' : 'AFI PLAN', phPin, /* (beta 7.8, Drawing photos) */ numPin, lblPin, cabPin, /* (beta 7.10, Drawing labels) */  ...(gridKeep ? { gridKeep } : {}), /* (beta 7.10, Plan kept) */ ...tools, /* (beta 7.11, Drawing tools) */ ...(LOCK ? { lock: LOCK } : {}), /* ((beta 7.21, fast edits) the places kept) */ date: new Date() };
     };
     const roadsKept = keptAt.length && keptAt.every(Boolean) ? keptAt.slice().sort()[0] : ''; // ((beta 7.10, Plan kept) the roads kept with the project: since when)
     const housesNote = HO ? `${houses.length} house${houses.length === 1 ? '' : 's'} (OpenStreetMap buildings), kept with the roads` : ''; // ((beta 7.24, houses and reference))
@@ -29822,7 +29834,7 @@
   }, true);
   /* ---- beta 2.1: the Projects pane's width: drag its edge (or the arrow keys); double-click goes back to 292 px ---- */
   { const g = $('ppGrip'); let drag = null;
-    const apply = (w) => { const st = ppState(); st.w = ppWidth(w); document.body.style.setProperty('--pw', `${st.w}px`); };
+    const apply = (w) => { const st = ppState(); st.w = ppWidth(w); document.body.style.setProperty('--ppw', `${st.w}px`); };
     g.addEventListener('pointerdown', (e) => { if (!deskOn()) return; drag = { x: e.clientX, w: $('projPane').offsetWidth }; g.setPointerCapture(e.pointerId); g.classList.add('drag'); document.body.classList.add('ppdrag'); e.preventDefault(); });
     g.addEventListener('pointermove', (e) => { if (drag) apply(drag.w + e.clientX - drag.x); });
     const end = () => { if (!drag) return; drag = null; g.classList.remove('drag'); document.body.classList.remove('ppdrag'); persist(); map.invalidateSize({ animate: false }); LOG.info('pane.width', { w: ppState().w }); };
@@ -30798,12 +30810,36 @@
   function ppHead() { const b = $('ppSel'); if (!b) return; const c = ppShown(), all = c.n > 0 && c.on === c.n; b.checked = all; b.indeterminate = !all && c.on > 0; b.disabled = !c.n; b.title = all ? 'All the projects are on the map. Untick: hide them all' : 'Tick: show all the projects on the map'; }
   /** All the projects on the map, or none (in the Globe view the project you work on too). */
   function ppShowAll(on) { const st = ppState(); if (on) { allProjects().forEach((n) => { if (n !== S.project) st.show[n] = true; }); delete st.hideWork; } else { st.show = {}; if (deskOn() && !st.gcap && window.GeGlobe && S.project) st.hideWork = S.project; } persist(); workApply(); ppRows(); otherDraw(); pfTickSync(); LOG.info('pane.all', { on: !!on }); }
-  const ppWidth = (w) => Math.round(Math.max(240, Math.min(Number(w) || 292, Math.min(640, innerWidth - 380))));
+  const ppWidth = (w) => Math.round(Math.max(240, Math.min(Number(w) || 292, Math.min(640, innerWidth - 432))));
+  /* (beta 7.77, the owner, with a picture: "can you add a collapsible panel side ways? on computer there will be a side button to view the MAP Layer Pane, Project Pane, and Soon to
+     add the Network Layer pane … allow user to drag the pane sorting as needed. by default: MAP Layer, Project") The side buttons (#paneRail): one for each pane, always there on a
+     computer. A click shows its pane or puts it away; with none shown the map has the whole width. A pane is dragged by its title, or by its button, above or under the other (Alt +
+     up / down on the button). A pane to come (the Network Layers) is one more line of PANES. Kept in S.pane: open (one shown or more), poff { key: true } (put away), pord (their order). */
+  function PANES() { return [['lay', 'paneLay', () => [$('ggLay')]], ['proj', 'paneProj', () => [document.querySelector('#projPane .pp-head'), $('ppBody'), document.querySelector('#projPane .pp-foot')]]]; }
+  function paneCap() { return !!ppState().gcap || !window.GeGlobe; } // (the Capture view: Find and the Projects, as before)
+  function paneOrd() { const L = PANES().map(([k]) => k), o = ppState().pord; return [...new Set((Array.isArray(o) ? o : []).filter((k) => L.includes(k)).concat(L))]; }
+  /** Is a pane shown (on a computer)? */
+  function paneOn(k) { const st = ppState(); return !!st.open && (paneCap() ? k === 'proj' : !(st.poff || {})[k]); }
+  /** The panes as the user left them: which are shown, and their order (moved in the page too, so that Tab goes through them in it). */
+  function paneApply() {
+    const st = ppState(), b = document.body, P = $('projPane'), ord = paneOrd(), low = ord.indexOf('lay') > ord.indexOf('proj');
+    b.classList.toggle('pane-nolay', !paneOn('lay')); b.classList.toggle('pane-noproj', !paneOn('proj')); b.classList.toggle('pane-laylow', low);
+    if (P.dataset.ord !== ord.join()) { P.dataset.ord = ord.join(); const at = $('ppMenu'), y = $('ppBody').scrollTop, z = $('ggLayBody').scrollTop; ord.forEach((k, i) => { if (i === 1) P.insertBefore($('ggSplit'), at); PANES().find(([x]) => x === k)[2]().forEach((e) => P.insertBefore(e, at)); $('paneRail').appendChild($(PANES().find(([x]) => x === k)[1])); }); $('ppBody').scrollTop = y; $('ggLayBody').scrollTop = z; }
+    PANES().forEach(([k, id]) => { const e = $(id), on = paneOn(k), nm = e.dataset.nm; e.setAttribute('aria-pressed', String(on)); e.title = `${nm}: ${on ? 'put it away' : 'show it'}. Drag: above or under the other`; }); $('paneLay').hidden = paneCap();
+    const t = $('ppTog'); t.textContent = st.open ? '\u00ab' : '\u00bb'; t.title = st.open ? 'Put the panes away' : 'Show the panes'; t.setAttribute('aria-label', t.title); t.setAttribute('aria-expanded', String(!!st.open));
+  }
+  /** A pane shown (true), put away (false). The last one put away: all closed; one shown from there: that one alone. */
+  function paneSet(k, on) {
+    const st = ppState(); if (paneOn(k) === on) return; const off = { ...(st.poff || {}) };
+    if (paneCap()) st.open = on; else if (on) { if (!st.open) PANES().forEach(([x]) => { off[x] = true; }); delete off[k]; st.open = true; } else if (PANES().every(([x]) => x === k || !paneOn(x))) st.open = false; else off[k] = true;
+    if (Object.keys(off).length) st.poff = off; else delete st.poff; persist(); deskLayout(); if (st.open) ppRows(); map.invalidateSize({ animate: false }); LOG.info('pane.show', { k, on });
+  }
+  function paneMove(k, to) { const o = paneOrd(), i = o.indexOf(k); if (i < 0 || to < 0 || to >= o.length || to === i) return; o.splice(i, 1); o.splice(to, 0, k); const st = ppState(); if (o.join() === PANES().map(([x]) => x).join()) delete st.pord; else st.pord = o; persist(); paneApply(); LOG.info('pane.order', { o: o.join() }); }
   function deskLayout() {
     const on = deskOn(), st = ppState(), b = document.body;
     const was = b.classList.contains('deskpane') + ':' + b.classList.contains('pp-closed');
-    b.classList.toggle('deskpane', on); b.classList.toggle('pp-closed', on && !st.open); tabLand();
-    if (on && st.open && st.w) b.style.setProperty('--pw', `${ppWidth(st.w)}px`); else b.style.removeProperty('--pw'); // v2.43 beta 2.1: the width the user dragged
+    b.classList.toggle('deskpane', on); b.classList.toggle('pp-closed', on && !st.open); tabLand(); paneApply();
+    if (on && st.open && st.w) b.style.setProperty('--ppw', `${ppWidth(st.w)}px`); else b.style.removeProperty('--ppw'); // v2.43 beta 2.1: the width the user dragged ((beta 7.77) --pw: the side buttons and the panes)
     if (on) { b.style.setProperty('--tbh', `${$('topbar').offsetHeight}px`); b.style.setProperty('--bbh', `${$('bottombar').offsetHeight}px`); }
     try { if (window.GeGlobe) window.GeGlobe.layout(on, st); } catch (e) { /* (beta 7.51, Globe) the Globe never stops the app */ } // on a computer, two views ((beta 7.52) st.gcap): Globe in the middle and the small camera under the location button, or Capture in the middle as before and the small Globe there
     workApply(); // (beta 7.53) the project you work on, unticked in the Globe view: off the map
@@ -30816,7 +30852,7 @@
     if (st.hideWork && st.hideWork !== S.project) { delete st.hideWork; gone = true; workApply(); } // (beta 7.53) another project opened: it is on the map
     for (const k of Object.keys(st.show)) if (!names.has(k)) { delete st.show[k]; gone = true; } // a deleted project is not ticked if made again
     if (gone) persist();
-    if (st.open) ppRows(); else $('ppTog').textContent = '»';
+    if (st.open) ppRows();
     otherDraw();
   }
   // Sort by the last edit (newest or oldest first) or the name; group by category (Survey, PAT, Cleanup, FAT) or territory (the
@@ -30845,7 +30881,6 @@
     $('ppSortBtn').title = `Sort: ${SL[sort]}`; $('ppSortBtn').setAttribute('aria-label', `Sort: ${SL[sort]}`); $('ppSortBtn').classList.toggle('set', sort !== 'new');
     $('ppGroupBtn').title = `Group: ${GL[group]}`; $('ppGroupBtn').setAttribute('aria-label', `Group: ${GL[group]}`); $('ppGroupBtn').classList.toggle('set', !!group);
     $('ppN').textContent = String(names.length);
-    $('ppTog').textContent = st.open ? '«' : '»'; $('ppTog').title = st.open ? 'Close the pane' : 'Open the pane'; $('ppTog').setAttribute('aria-expanded', String(!!st.open));
     box.innerHTML = '';
     const fig = ppFigures(), gview = deskOn() && !st.gcap && !!window.GeGlobe; ppHead();
     const list = names.filter((n) => !q || String(n).toUpperCase().includes(q)).map((name) => ({ name, t: fig(name).t, kind: projKind(name), terr: group === 'terr' ? ppTerr(name) : '' }));
@@ -31005,7 +31040,7 @@
   }
   function otherTap(x, name) {
     ppLit = name; const st = ppState();
-    if (deskOn()) { if (!st.open) { st.open = true; persist(); deskLayout(); } ppRows(); const row = [...$('ppRows').children].find((r) => r.dataset && r.dataset.name === name); if (row) row.scrollIntoView({ block: 'nearest' }); } // ((beta 7.66, B11) on a phone: the pole's ID and Open only)
+    if (deskOn()) { paneSet('proj', true); ppRows(); const row = [...$('ppRows').children].find((r) => r.dataset && r.dataset.name === name); if (row) row.scrollIntoView({ block: 'nearest' }); } // ((beta 7.66, B11) on a phone: the pole's ID and Open only)
     const el = document.createElement('div'); el.innerHTML = `<b class="mono">${C.xmlEsc(recName(x) || '(no ID)')}</b><br><span>${C.xmlEsc(name)}</span>`;
     const go = document.createElement('button'); go.type = 'button'; go.className = 'pp-go'; go.textContent = 'Open this project'; go.disabled = !!routeMode; go.title = routeMode ? 'Finish the cable first (Done)' : `Work on ${name}; the map stays here`; // v2.42.28
     go.addEventListener('click', () => ppOpen(name, true, x)); el.appendChild(go);
@@ -31014,6 +31049,21 @@
   map.on('popupclose', () => { if (ppLit) { ppLit = null; if (deskOn()) ppRows(); } });
   map.on('moveend', () => { clearTimeout(otherT); if (Object.values(ppState().show).some(Boolean)) otherT = setTimeout(otherDraw, 120); }); // ((beta 7.66, B11) a phone's ticks too) // (once the map has stopped: not at each step of a held key)
   $('ppTog').addEventListener('click', () => { const st = ppState(); st.open = !st.open; persist(); deskLayout(); ppRows(); });
+  { // (beta 7.77) the side buttons: a click shows or puts away; a drag (of the button, or of a pane's title) puts the pane above or under the other
+    let d = null, tick = 0; const secs = (k) => PANES().find(([x]) => x === k)[2]().filter((e) => e && e.offsetHeight), mark = () => document.querySelectorAll('.pane-into').forEach((e) => e.classList.remove('pane-into', 'top'));
+    const down = (e, k, rail) => { if (e.button || !deskOn() || (!rail && (!paneOn('lay') || !paneOn('proj'))) || paneCap()) return; d = { k, y: e.clientY, rail, on: false, to: -1 }; };
+    PANES().forEach(([k, id]) => { const b = $(id); b.addEventListener('pointerdown', (e) => down(e, k, true));
+      b.addEventListener('click', (e) => { if (Date.now() - tick < 350) { e.preventDefault(); return; } paneSet(k, !paneOn(k)); });
+      b.addEventListener('keydown', (e) => { if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return; e.preventDefault(); paneMove(k, paneOrd().indexOf(k) + (e.key === 'ArrowDown' ? 1 : -1)); b.focus(); }); });
+    [['lay', '#ggLay .gg-head'], ['proj', '#projPane .pp-head']].forEach(([k, q]) => document.querySelector(q).addEventListener('pointerdown', (e) => { if (!e.target.closest('button,input,label')) down(e, k, false); }));
+    const stop = () => { if (!d) return; d = null; mark(); document.body.classList.remove('pane-drag'); };
+    window.addEventListener('pointermove', (e) => { if (!d) return; if (!d.on) { if (Math.abs(e.clientY - d.y) < 7) return; d.on = true; document.body.classList.add('pane-drag'); }
+      e.preventDefault(); const o = paneOrd(), was = o.indexOf(d.k); mark(); d.to = -1;
+      o.forEach((k, i) => { if (k === d.k) return; const E = d.rail ? [$(PANES().find(([x]) => x === k)[1])] : secs(k); if (!E.length) return; const a = E[0].getBoundingClientRect(), z = E[E.length - 1].getBoundingClientRect(), mid = d.rail ? (a.top + z.bottom) / 2 : i < was ? a.top + Math.min(90, (z.bottom - a.top) / 2) + 20 : a.top + 20;
+        if (i < was ? e.clientY < mid : e.clientY > mid) { if (d.to < 0 || i < was) d.to = i; const L = i < was ? E[0] : E[E.length - 1]; L.classList.add('pane-into'); L.classList.toggle('top', i < was); } }); });
+    window.addEventListener('pointerup', () => { if (!d) return; const { k, to, on } = d; stop(); if (!on) return; tick = Date.now(); if (to >= 0) paneMove(k, to); }); window.addEventListener('pointercancel', stop);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && d && d.on) { e.preventDefault(); e.stopPropagation(); stop(); tick = Date.now(); } }, true);
+  }
   $('ppQ').addEventListener('input', ppRows);
   $('ppAll').addEventListener('click', () => ppShowAll(true));
   $('ppNone').addEventListener('click', () => ppShowAll(false));
@@ -32984,6 +33034,14 @@
     const mp = new Map((((r.model || {}).points) || []).map((q) => [String(q.id), q.name || ''])); // ((stage 36, item 131) a CEF plan's closure on its own riser pole: its name on the page)
     try { return splBoqRows(r.boq, (id) => { const p = by.get(String(id)); return p ? p.closureId || p.napId || recName(p) || '' : mp.get(String(id)) || ''; }); } catch (e) { LOG.warn('splice.boq', errInfo(e)); return miss('rows'); }
   }
+  /** (beta 7.77) What an ODN's BOQ tables count of its network: { rows: [[label, key, how many]], points: [{ id, v }] (each at its record), splices }. The splices: every one the splicing details
+      make to join fibers and splitters (GeOdnSpl.plan's, by its place), whether the page has been opened or not; the splicing not loaded: no row for them, and it is logged. */
+  async function odnQty(name) {
+    const Q = ODN.qty(odnIn(name), pmeta(name)), at = new Map(), put = (id, k, n) => { if (!n) return; const v = at.get(String(id)) || at.set(String(id), {}).get(String(id)); v[k] = (v[k] || 0) + n; };
+    Object.entries(Q.at).forEach(([id, q]) => { put(id, 'PMI_NAP_BOX', q.nap); put(id, 'PMI_SPL_4', q.s4); put(id, 'PMI_SPL_8', q.s8); put(id, 'PMI_SPL_16', q.s16); });
+    let n = null; try { await splLibs(name); const r = splSaved2(name) ? splPipeRun(name) : window.GeOdnSpl.recompute(spliceData(name), pmeta(name), {}); if (r && r.plan) { n = 0; r.plan.splices.forEach((x) => { n += x.n; put(x.id, 'PMI_SPLICES', x.n); }); } } catch (e) { LOG.warn('odn.qty', errInfo(e)); }
+    return { rows: [['PROPOSED NAP BOX', 'PMI_NAP_BOX', Q.nap], ['PROPOSED 1:4 SPLITTER', 'PMI_SPL_4', Q.s4], ...(Q.s8 ? [['PROPOSED 1:8 SPLITTER', 'PMI_SPL_8', Q.s8]] : []), ...(Q.s16 ? [['PROPOSED 1:16 SPLITTER', 'PMI_SPL_16', Q.s16]] : []), ...(n == null ? [] : [['FIBER SPLICING', 'PMI_SPLICES', n]])], points: [...at].map(([id, v]) => ({ id, v })), splices: n };
+  }
   let splLook = false; // ((beta 7.76.1) a project only looked at (asPlanIn: an As-Built reading its As-Plan): the CEF plans' ODF copy is not written on it)
   async function splBoqRead(name) { if (name && (spliceOf2(name) || fibers(name).some((f) => String(f.cableId || '').trim()))) { try { await splLibs(name); } catch (e) { LOG.warn('splice.boq.load', errInfo(e)); } } } // (nothing is saved by it)
   async function splBoqLoad(name) { await splBoqRead(name); // ((beta 7.65, F-b) a RUN with a cable ID: its name with its leg (cabNames)
@@ -33433,7 +33491,7 @@
       window.GeGlobe.init({
         map, L, desk: deskOn, toast, ask, typingIn, persist, saveBlob,
         idle: () => !stack.length && $('askBox').hidden && !boxOpen() && $('busy').hidden,
-        pane: ppState, openPane: () => { const st = ppState(); if (!st.open) { st.open = true; persist(); deskLayout(); ppRows(); } },
+        pane: ppState, openPane: (k) => { if (k) { paneSet(k, true); return; } const st = ppState(); if (!st.open) { st.open = true; persist(); deskLayout(); ppRows(); } }, layLow: () => document.body.classList.contains('pane-laylow'),
         viewChanged: () => { workApply(); if (deskOn() && ppState().open) ppRows(); }, showWork: workBack, // (beta 7.53) the tick of the project you work on counts in the Globe view only
         project: () => S.project || '',
         sites: () => {

@@ -2571,6 +2571,24 @@
      GEO sheets: 1 m = 0.9 mm). */
   const NUM_STYLE = { color: 2, bcolor: 0, h: 3, d: 7, g: 2, leader: true, place: 'auto' }; // the number beside a point: text colour, circle colour (0 = as the text), text height, circle diameter (0 = none), distance from the point, leader line, first free spot / straight out from the road
   const ID_STYLE = { bold: false, color: 0, h: 2.5 }; // the IDs of NAPs, the ODC, handholes… (v2.40 and before: 2.5 m, by layer, not bold)
+  /** (beta 7.77) A network as clean lines: each street once. C: [{ L: [[E, N] …], fd (a feeder), ex }]; T: two lines nearer than this (m) are one. The feeders first, then the longer ones; of a
+      cable (and of its own way back) only what no line drawn before runs beside, joined to that line where it leaves it; a stretch that never leaves it by 1.6 T is not a line of its own.
+      [{ L, fd, ex }] */
+  function netLines(C, T) {
+    const D = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]), out = [], S = [], cs = T, H = new Map(), hk = (q) => `${Math.floor(q[0] / cs)},${Math.floor(q[1] / cs)}`;
+    const put = (q) => { const k = hk(q); (H.get(k) || H.set(k, []).get(k)).push(q); }, near = (q, own, at) => { let b = null, bd = T; const x = Math.floor(q[0] / cs), y = Math.floor(q[1] / cs); for (let i = x - 1; i <= x + 1; i++) for (let j = y - 1; j <= y + 1; j++) (H.get(`${i},${j}`) || []).forEach((r) => { const d = D(q, r); if (d < bd) { bd = d; b = r; } }); if (own) for (const r of own) { if (at - r[2] < 5 * T) break; const d = D(q, r); if (d < bd) { bd = d; b = r; } } return b; };
+    const len = (L) => L.reduce((t, q, i) => (i ? t + D(L[i - 1], q) : 0), 0);
+    const plain = (L, tol) => { if (L.length < 3) return L; let m = 0, k = 0; const a = L[0], b = L[L.length - 1], n = D(a, b); for (let i = 1; i < L.length - 1; i++) { const q = L[i], d = n ? Math.abs((b[0] - a[0]) * (a[1] - q[1]) - (a[0] - q[0]) * (b[1] - a[1])) / n : D(a, q); if (d > m) { m = d; k = i; } } return m <= tol ? [a, b] : plain(L.slice(0, k + 1), tol).slice(0, -1).concat(plain(L.slice(k), tol)); };
+    const cab = C.filter((c) => c.L.length > 1).map((c) => ({ ...c, n: len(c.L) })).sort((a, b) => (b.fd ? 1 : 0) - (a.fd ? 1 : 0) || (a.ex ? 1 : 0) - (b.ex ? 1 : 0) || b.n - a.n);
+    for (const c of cab) {
+      const Q = []; let at = 0; c.L.forEach((q, i) => { if (!i) { Q.push([q[0], q[1], 0]); return; } const p = c.L[i - 1], d = D(p, q), n = Math.max(1, Math.ceil(d / (T / 3))); for (let k = 1; k <= n; k++) Q.push([p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n, at + d * k / n]); at += d; });
+      const N = Q.map((q, i) => near(q, Q, q[2])), mine = [];
+      for (let i = 0; i < Q.length; i++) { if (N[i]) continue; let j = i; while (j + 1 < Q.length && !N[j + 1]) j++; const P = Q.slice(i, j + 1).map((q) => [q[0], q[1]]); if (i) P.unshift([N[i - 1][0], N[i - 1][1]]); if (j + 1 < Q.length) P.push([N[j + 1][0], N[j + 1][1]]);
+        if ((!i && j + 1 === Q.length) || Math.max(...Q.slice(i, j + 1).map((q) => { let m = Infinity; S.forEach((r) => { const d = D(q, r); if (d < m) m = d; }); return m; })) > 1.6 * T) { mine.push({ L: plain(P, T / 3), fd: !!c.fd, ex: !!c.ex, pts: Q.slice(i, j + 1) }); } i = j; }
+      mine.forEach((l) => { l.pts.forEach((q) => { S.push(q); put(q); }); out.push({ L: l.L, fd: l.fd, ex: l.ex }); });
+    }
+    return out;
+  }
   const VIC_STYLE = { circle: 2, circleW: 7, route: 0, routeW: 16.5 }; // the vicinity map: the PROJECT AREA circle (yellow) and the route (0: by cable, red new / blue existing); widths per 1.5 km of map
   const TA_BLOCK = 'G-ESAA TELCO ARM'; // v2.42.1: the telco arm on the plan (from above); v2.42.2: and its twin 'G-ESAA TELCO ARM R' (TELCO turned round)
   /** beta 6.9: a pull-off's block (a square) and a cross-over's (a circle), a unit across ((templates, As-plan kit) here: the starting kit makes them too) */
@@ -2630,6 +2648,7 @@
    *        roads: [{ cls: 'major' | 'minor' | 'path', name, pts: [[E, N], ...] }], roadsNote,
    *        values: { TOKEN: text | { sheet: text } }, maxSpan, mloopLen, cell (m, 440), date (Date),
    *        phPin: { [pointId]: [dE, dN] } (Drawing photos: a photo placed by hand, its centre that far in metres from its point as drawn),
+   *        sheetOrder: 'name' ((beta 7.77) the GEO sheets by their grid names, from the top; else along the route),
    *        gridKeep: { origin: [E, N], n } ((beta 7.10, Plan kept) the grid kept with a plan edited on the Drawing: its GEO cells' origin, Tidy's split),
    *        (beta 7.10, Drawing labels) numPin: { [pointId]: [dE, dN] } (a number placed by hand: its centre from its point as drawn; (beta 7.13) Tidy: drawn
    *          on its own at the size it has in its pole's block, its dark shadow under it 0.08 of its own height off, as in the block),
@@ -3111,10 +3130,12 @@
     const lrs = lr.filter(Boolean), I0 = Math.min(...lrs.map((r) => r.I0)), I1 = Math.max(...lrs.map((r) => r.I1)), J0 = Math.min(...lrs.map((r) => r.J0)), J1 = Math.max(...lrs.map((r) => r.J1));
     const locOfCell = (i, j) => { const c = allC.get(key(i, j)); if (c) return c.loc; const k = lr.findIndex((r) => r && i >= r.I0 && i <= r.I1 && j >= r.J0 && j <= r.J1); return k < 0 ? 0 : k; };
     const cellName = (i, j) => { const k = locOfCell(i, j), r = lr[k] || lrs[0]; return `${nL > 1 ? k + 1 : ''}${letters(r.J1 - j)}-${i - r.I0 + 1}`; };
-    const geoCells = order.map((k, n) => [used.get(k), n]).sort((a, b) => a[0].loc - b[0].loc || a[1] - b[1]).map((x) => x[0]); // place by place, in route order
+    /* (beta 7.77, the owner: "exported PDF grid is i guess was sorted randomly? can we make it from the top to buttom? or based on its grid name sort in ascending order?") job.sheetOrder
+       'name': the sheets in the order of their names (A-1, A-2, B-1: from the top, left to right), an ODN's by default; else along the route, as before */
+    const gByName = job.sheetOrder === 'name', geoCells = order.map((k, n) => [used.get(k), n]).sort((a, b) => a[0].loc - b[0].loc || (gByName ? b[0].j - a[0].j || a[0].i - b[0].i : 0) || a[1] - b[1]).map((x) => x[0]); // place by place, in route order
     /* (stage 29) each GEO sheet's number among every cell the plan reaches (as the plan with them all numbers it): a street's name kept on a sheet, and a landmark's,
        keep their key whichever sheets print (without job.newScope: its own number) */
-    const geoNo = (() => { if (!PRT) return geoCells.map((c, k) => k); const A = aOrder.map((k, n) => [allC.get(k), n]).sort((a, b) => a[0].loc - b[0].loc || a[1] - b[1]).map((x) => key(x[0].i, x[0].j)); return geoCells.map((c) => A.indexOf(key(c.i, c.j))); })();
+    const geoNo = (() => { if (!PRT && !gByName) return geoCells.map((c, k) => k); const A = (PRT ? aOrder : order).map((k, n) => [allC.get(k), n]).sort((a, b) => a[0].loc - b[0].loc || a[1] - b[1]).map((x) => key(x[0].i, x[0].j)); /* (beta 7.77) along the route whatever the sheets' order: what was kept on a sheet stays on it */ return geoCells.map((c) => A.indexOf(key(c.i, c.j))); })();
     const kAt = () => NU; // (beta 4.8: Tidy: the metres of a size as printed at the template's scale, over this: the grid's NU)
     const N = geoCells.length;
     /* 2. the GEO sheets: as many as the cells used (copied from GEO, or the extra ones removed) */
@@ -6277,6 +6298,25 @@
     const vlayH = addLayer(d, S, VLAY, 1);
     const vlt = S.ltypes.has('DASHED') ? 'DASHED' : null, WHITE = { color: 255, tc: 0xFFFFFF };
     rep.vicinities = [];
+    /* (beta 7.77, the owner: "Project area, can you make it more suitable for ODN plan? problem is that the cables are a mess to look at. is there more cleanly way of doing this atleast for ODN?")
+       An ODN's Project area map: its network once per street (netLines), thin solid lines with a thin white edge, the feeder wider and over the sub-feeders; the OLT and each LCP marked;
+       a small key. CORE and ACCESS: the broken line of each cable, as before. */
+    const odnVic = job.odn && FIB.length ? (lk, vk) => netLines(FIB.map((f) => ({ ex: !!f.ex, fd: f.fd != null ? !!f.fd : /FEEDER/i.test(f.lbl || '') && !/SUB-?\s?FEEDER/i.test(f.lbl || ''),
+      L: f.path.map((id) => byId.get(String(id))).filter((p) => p && (locOfPt.get(p) || 0) === lk).map((p) => p.dp || [p.E, p.N]) })), 9 * vk) : null;
+    const drawNet = (o1, NL, V) => {
+      const { vsh, vk, vb } = V, k = V.rw / 16.5, dot = (q, r, col) => o1.lwpoly(VLAY, [[q[0] - r / 2, q[1], 1], [q[0] + r / 2, q[1], 1]], { closed: true, w: r, ...col }), // (a filled disc of radius r)
+        colOf = (l) => VS.route || (l.ex ? 5 : l.fd ? 1 : 30), wOf = (l) => (l.fd ? 7 : 4.5) * k, edge = 2.6 * k, seq = NL.slice().sort((a, b) => (a.fd ? 1 : 0) - (b.fd ? 1 : 0));
+      seq.forEach((l) => o1.lwpoly(VLAY, l.L.map(vsh), { w: wOf(l) + edge, ...WHITE, gen: true })); seq.forEach((l) => o1.lwpoly(VLAY, l.L.map(vsh), { w: wOf(l), color: colOf(l), gen: true }));
+      const box = (p) => /LCP/i.test(p.napType || '') || /LCP/i.test(p.nap2Type || ''), lcps = V.lpts.filter(box), olts = V.lpts.filter((p) => p.el === 'Site' && FIB.some((f) => !f.ex && (String(f.path[0]) === String(p.id) || String(f.path[f.path.length - 1]) === String(p.id)))), at = (p) => vsh(p.dp || [p.E, p.N]);
+      lcps.forEach((p) => { dot(at(p), 6.4 * k, { color: 7, tc: 0x000000 }); dot(at(p), 4.6 * k, { color: 3 }); }); olts.forEach((p) => { dot(at(p), 11 * k, WHITE); dot(at(p), 8.5 * k, { color: 5 }); });
+      const mOf = (l) => l.L.reduce((t, q, i) => (i ? t + Math.hypot(q[0] - l.L[i - 1][0], q[1] - l.L[i - 1][1]) : 0), 0); // (a feeder shorter than the OLT's own mark: not in the key)
+      const keyL = [['line', 'FEEDER', { fd: true }], ['line', 'SUB-FEEDER', { fd: false }], ['line', 'EXISTING', { ex: true, fd: false }], ['lcp', 'LCP'], ['olt', 'OLT']].filter(([t, , l]) => (t === 'lcp' ? lcps.length : t === 'olt' ? olts.length : NL.some((x) => !!x.ex === !!l.ex && (l.ex || x.fd === l.fd) && mOf(x) > 12 * k))); if (!keyL.length) return;
+      const h = 11 * vk, rh = 2 * h, x0 = vb[0] + 14 * vk, y1 = vb[3] - 14 * vk, W = 13.5 * h, H = keyL.length * rh + 0.8 * h, q0 = vsh([x0, y1]); // (top left, inside the map)
+      o1.lwpoly(VLAY, [[q0[0], q0[1] - H / 2], [q0[0] + W, q0[1] - H / 2]], { w: H, ...WHITE }); o1.lwpoly(VLAY, [[q0[0], q0[1]], [q0[0] + W, q0[1]], [q0[0] + W, q0[1] - H], [q0[0], q0[1] - H]], { closed: true, w: vk, color: 8 });
+      keyL.forEach(([t, say, l], i) => { const y = q0[1] - 0.4 * h - (i + 0.5) * rh, x = q0[0] + 2.2 * h; if (t === 'line') o1.lwpoly(VLAY, [[x - 1.6 * h, y], [x + 1.6 * h, y]], { w: Math.min(0.9 * h, Math.max(wOf(l), (l.fd ? 0.55 : 0.32) * h)), color: colOf(l) }); else { if (t === 'lcp') dot([x, y], 0.62 * h, { color: 7, tc: 0x000000 }); dot([x, y], (t === 'lcp' ? 0.45 : 0.62) * h, { color: t === 'lcp' ? 3 : 5 }); }
+        o1.text(VLAY, q0[0] + 4.6 * h, y, h, say, kitT('PLAN VICINITY MAP', { ha: 0, va: 2, style: 'arial', color: 250 })); });
+      rep.vicinityNet = { lines: NL.map((l) => ({ fd: l.fd, ex: l.ex, L: l.L.map((q) => q.slice()) })), lcps: lcps.length, olts: olts.length, key: keyL.map((x) => x[1]) };
+    };
     vics.forEach((v, lk) => { // v2.38: one vicinity map for each place: its route, its points, its circle
       const vic = v.area, vb = v.vb, VDX = v.dx, vsh = v.sh, vk = vic[2] / 1500, img = v.image;
       const inLoc = (p) => (locOfPt.get(p) || 0) === lk, lpts = pts.filter(inLoc);
@@ -6294,13 +6334,14 @@
       const lch = chains.filter((ch) => ch.ids && ch.ids.length && locOfId(ch.ids[0]) === lk);
       // v2.41: its colour and width as the user set them (Drawing style; by default red / blue / green by cable, 16.5 m per 1.5 km)
       const rw = VS.routeW * vk;
-      for (const ch of lch) if (ch.line && ch.line.length > 1) o.lwpoly(VLAY, ch.line.map(vsh), { w: rw * 2, ...WHITE, gen: true });
+      if (odnVic) drawNet(o, odnVic(lk, vk), { vsh, vk, rw, vb, lpts });
+      else for (const ch of lch) if (ch.line && ch.line.length > 1) o.lwpoly(VLAY, ch.line.map(vsh), { w: rw * 2, ...WHITE, gen: true });
       // v2.42.10: aerial a red broken line, underground a solid red line (existing: blue); the dashes about three times the line's
       // width on the sheet (the sheets scale line types to paper, PSLTSCALE 1: the dash was 30 times the map's line before)
       const vL = S.layouts.find((x) => x.name === vicNames[lk]), vvp = vL && bigVp(vL), kv = (vvp ? num(vvp, 41, 400) : 400) / (vic[2] || 1500);
       const dash0 = (() => { const lt = S.T.find((r) => typ(r) === 'LTYPE' && get(r, 2) === vlt), d0 = lt ? Math.abs(num(lt, 49, 0.5)) : 0.5; return d0 > 0 ? d0 : 0.5; })();
       const vlts = Math.max(0.5, (3 * rw * kv) / dash0);
-      for (const ch of lch) if (ch.line && ch.line.length > 1) o.lwpoly(VLAY, ch.line.map(vsh), { w: rw, color: VS.route || (ch.existing ? 5 : 1), lt: ch.ug ? null : vlt, lts: vlt && !ch.ug ? vlts : 0, gen: true });
+      if (!odnVic) for (const ch of lch) if (ch.line && ch.line.length > 1) o.lwpoly(VLAY, ch.line.map(vsh), { w: rw, color: VS.route || (ch.existing ? 5 : 1), lt: ch.ug ? null : vlt, lts: vlt && !ch.ug ? vlts : 0, gen: true });
       if (!lch.some((ch) => ch.line && ch.line.length > 1)) { // a place with no cable route (points not linked yet): a dot at each point, as before
         const vDot = (q, r, col) => o.lwpoly(VLAY, [[q[0] - r / 2, q[1], 1], [q[0] + r / 2, q[1], 1]], { closed: true, w: r, ...col }); // a filled disc of radius r
         for (const p of lpts) { if (p.el === 'NAP' || p.el === 'Closure') continue; const q = vsh(p.dp || [p.E, p.N]); vDot(q, 14 * vk, WHITE); vDot(q, 9.5 * vk, { color: 1 }); } }
@@ -7645,7 +7686,8 @@
     // beta 6.7: a row for each conduit used (size and runs), its route metres (the pipe metres, route × runs, are in the README); the largest first
     const PMI_CDX = Object.keys(ugCd).sort((x, y) => parseFloat(y.split('x')[1]) - parseFloat(x.split('x')[1]) || +y.split('x')[0] - +x.split('x')[0]).map((ck) => { const [r, c] = ck.split('x'); return [`PROPOSED CONDUIT ${c}MM X ${r} RUN${+r > 1 ? 'S' : ''}`, `PMI_CONDUIT_${ck.replace('.', '_')}`, 'm']; });
     const PMI_XRTA = ((X) => X.slice(0, 8).concat(X.slice(8).filter((x) => x[1] === 'PMI_GROUNDING')))((Array.isArray(job.pmiExtraRows) ? job.pmiExtraRows : []).filter((x) => Array.isArray(x) && x[0] && x[1])).map(([lb, k]) => [String(lb).toUpperCase().slice(0, 40), String(k)]); // ((stage 37, decision 3) the grounding row kept past the eight)
-    const PMI_XROWS = PMI_XRTA.concat(PMI_UGX.map(([lb, k]) => [lb, k]), PMI_CDX.map(([lb, k]) => [lb, k])); // (the rows added at the foot of the template's PMI table: the RTA rows, then the shallow trenches and the conduits)
+    const PMI_ODN = (Array.isArray(job.pmiOdnRows) ? job.pmiOdnRows : []).filter((x) => Array.isArray(x) && x[0] && x[1]).slice(0, 8).map(([lb, k]) => [String(lb).toUpperCase().slice(0, 40), String(k)]); // ((beta 7.77) an ODN's own rows, the last ones: its NAP boxes, splitters and splices
+    const PMI_XROWS = PMI_XRTA.concat(PMI_UGX.map(([lb, k]) => [lb, k]), PMI_CDX.map(([lb, k]) => [lb, k]), PMI_ODN); // (the rows added at the foot of the template's PMI table: the RTA rows, then the shallow trenches and the conduits)
     const ugVals = Object.fromEntries(Object.entries(UGV).map(([k, v]) => [k, /MANHOLE|SERVICE_BOX/.test(k) ? String(v) : `${(Math.round(v * 10) / 10).toFixed(1)}m`]));
     { // the template's PMI table (model space): each of these rows' quantity cell, where the template has it empty
       const ENT = d.sec('ENTITIES').recs, norm = (x) => String(x).replace(/\\[A-Za-z][^;]*;|[{}]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
@@ -7705,7 +7747,7 @@
     if (job.pmiItems && N > 0) {
       const PMI_ROWS = [['TOTAL CABLE LENGTH', 'PMI_TOTAL_CABLE_LENGTH', 'm'], ['AERIAL CABLE LENGTH', 'PMI_AERIAL_CABLE_LENGTH', 'm'], ['EXISTING GT POLE', 'PMI_EXISTING_GT_POLE'], ['PROPOSED POLE', 'PMI_PROPOSED_POLE'],
         ['RTA CONVERGE', 'PMI_RTA_CONVERGE'], ['RTA LOCAL COOP', 'PMI_RTA_LOCAL_COOP'], ['RTA OTHER (PLDT POLE)', 'PMI_RTA_OTHER_PLDT'], ...PMI_XRTA, ['UNDERGROUND CABLE LENGTH', 'PMI_UG_CABLE_LENGTH', 'm'], ['PROPOSED HDD', 'PMI_HDD', 'm'],
-        ['PROPOSED OPEN TRENCH', 'PMI_OPEN_TRENCH', 'm'], ...PMI_UGX, ['PROPOSED MICRO TRENCH', 'PMI_MICRO_TRENCH', 'm'], ['MAXCELL INNER DUCT', 'PMI_MAXCELL_INNER_DUCT', 'm'], ...PMI_CDX, ['PROPOSED MANHOLE', 'PMI_MANHOLE'], ['PROPOSED SERVICE BOX', 'PMI_SERVICE_BOX'], ['FIBER TERMINATION', 'PMI_FIBER_TERMINATION'], ['PROPOSED HYBRID CLOSURE', 'PMI_HYBRID_CLOSURE']];
+        ['PROPOSED OPEN TRENCH', 'PMI_OPEN_TRENCH', 'm'], ...PMI_UGX, ['PROPOSED MICRO TRENCH', 'PMI_MICRO_TRENCH', 'm'], ['MAXCELL INNER DUCT', 'PMI_MAXCELL_INNER_DUCT', 'm'], ...PMI_CDX, ['PROPOSED MANHOLE', 'PMI_MANHOLE'], ['PROPOSED SERVICE BOX', 'PMI_SERVICE_BOX'], ['FIBER TERMINATION', 'PMI_FIBER_TERMINATION'], ['PROPOSED HYBRID CLOSURE', 'PMI_HYBRID_CLOSURE'], ...PMI_ODN];
       const V0 = { ...(job.values || {}), ...ugVals }, PI = { spans: [...(job.pmiItems.spans || []), ...ugPI.spans], points: [...(job.pmiItems.points || []), ...ugPI.points] }, names = geoNames(N), per = new Map(names.map((nm) => [nm, {}])), lost = [];
       const shAt = (x, y) => sheetOf.get(key(ci(x), cj(y))) || null, numOf = (v) => { const m = /-?\d+(?:\.\d+)?/.exec(String(v == null ? '' : v)); return m ? +m[0] : null; };
       const addTo = (nm, v, what) => { if (!nm) { lost.push(what); return; } const o2 = per.get(nm); for (const [k, x] of Object.entries(v || {})) o2[k] = (o2[k] || 0) + (+x || 0); };
@@ -8252,7 +8294,7 @@
       sym: PLAN_KIT.sym.map(([nm, what]) => ({ name: nm, has: S.blocks.has(nm), what })),
     };
   }
-  return { build, clean, repair, mtextWidth, mtextLines, blockBox, drawnBox, Doc, structure, clipLine, roadWidth, layoutRoads, vicCircle, locations, vicArea, markOrder, NUM_STYLE, ID_STYLE, VIC_STYLE, wrapLine, textWidth: arialW, APP_FONTS: APP_FONTS.map((f) => ({ name: f.name, file: f.file, kind: f.kind, from: f.from, ...(f.family ? { family: f.family } : {}) })), version: '2.42.17',
+  return { build, clean, repair, mtextWidth, mtextLines, blockBox, drawnBox, Doc, structure, clipLine, roadWidth, layoutRoads, vicCircle, locations, vicArea, markOrder, NUM_STYLE, ID_STYLE, VIC_STYLE, netLines, wrapLine, textWidth: arialW, APP_FONTS: APP_FONTS.map((f) => ({ name: f.name, file: f.file, kind: f.kind, from: f.from, ...(f.family ? { family: f.family } : {}) })), version: '2.42.17',
     keysNow, idsRename, /* ((beta 7.57, cable label edits) a job's edits under ids of before renamed: { job, moved }; ids renamed in a job or the Drawing's tools (the app renames its own once) */
     riserStd, /* ((stage 11, riser detail) the riser detail's standard sizes, the CEF editor's: what the app's form shows when none is typed) */ postStd: () => ({ ...POST_STD }), /* ((beta 7.22, entrance post) a post's usual sizes: what the form shows) */ withKit, kitOf, napShape, /* ((stage 40, item 157) a NAP box as the plan draws it, for a page that draws it itself) */ PLAN_KIT: { text: PLAN_KIT.text.map(([name, , what, , learn]) => ({ name, what, learn })), layers: PLAN_KIT.layers.map(([name, color, lt, lw, what, learn]) => ({ name, color, lt, lw, what, learn: learn || null })), sym: PLAN_KIT.sym.map(([name, what]) => ({ name, what })) } }; // ((templates, As-plan kit) a template's kit, its starting kit, the kit's names) // ((beta 7.14, Text format) wrapLine, textWidth: the plan's own wrap and measure; APP_FONTS: the app's fonts)
 }));

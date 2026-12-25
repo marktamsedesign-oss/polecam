@@ -716,11 +716,11 @@ function layWire() {
   const lim = (h) => Math.round(Math.max(70, Math.min(h, $('projPane').clientHeight - $('ggFind').offsetHeight - 150)));
   const put = (h) => { A.pane().gh = lim(h); paneApply(); };
   g.addEventListener('pointerdown', (e) => { if (!shown() || A.pane().gclosed) return; drag = { y: e.clientY, h: $('ggLay').offsetHeight }; try { g.setPointerCapture(e.pointerId); } catch (x) { /* no capture */ } g.classList.add('drag'); document.body.classList.add('gg-rowdrag'); e.preventDefault(); });
-  g.addEventListener('pointermove', (e) => { if (drag) put(drag.h + e.clientY - drag.y); });
+  g.addEventListener('pointermove', (e) => { if (drag) put(drag.h + (e.clientY - drag.y) * (A.layLow() ? -1 : 1)); });
   const end = () => { if (!drag) return; drag = null; g.classList.remove('drag'); document.body.classList.remove('gg-rowdrag'); A.persist(); log('globe.pane', { h: A.pane().gh }); };
   g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
   g.addEventListener('dblclick', () => { delete A.pane().gh; A.persist(); paneApply(); });
-  g.addEventListener('keydown', (e) => { if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return; e.preventDefault(); if (A.pane().gclosed) return; put($('ggLay').offsetHeight + (e.key === 'ArrowDown' ? 16 : -16)); A.persist(); });
+  g.addEventListener('keydown', (e) => { if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return; e.preventDefault(); if (A.pane().gclosed) return; put($('ggLay').offsetHeight + ((e.key === 'ArrowDown') !== A.layLow() ? 16 : -16)); A.persist(); });
   { // a file dropped on the pane: the same as Import
     const P = $('projPane'), files = (e) => !!(e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files')); let n = 0;
     P.addEventListener('dragenter', (e) => { if (!files(e) || !shown()) return; n++; P.classList.add('gg-drop'); });
@@ -737,7 +737,7 @@ function paneApply() {
   if (st.gh && !closed) P.style.setProperty('--ggh', `${Math.round(st.gh)}px`); else P.style.removeProperty('--ggh');
 }
 function addFolder(pid) { const t = pid !== undefined ? pid : gTarget(), f = gAdd({ type: 'folder', name: `Folder ${++G.n.folder}`, parent: t, open: true }); openF(t); G.sel = f.id; G.multi.clear(); layOpen(); layRender(); edOpen(f.id, true); log('globe.add', { type: 'folder' }); }
-function layOpen() { const st = A.pane(); let ch = false; if (st.gclosed) { st.gclosed = false; ch = true; } if (!st.open) { A.openPane(); } if (ch) { A.persist(); } paneApply(); }
+function layOpen() { const st = A.pane(); let ch = false; if (st.gclosed) { st.gclosed = false; ch = true; } A.openPane('lay'); /* ((beta 7.77) its own side button) */ if (ch) { A.persist(); } paneApply(); }
 
 /* ---- the menu of a right-click: on a folder, on an element, on the empty part of the Layers pane ---- */
 let ctxDo = [];
