@@ -316,3 +316,4 @@ link-as-plan-renamed-keeps-its-as-built.spec.cjs
 link-odn-own-kmz-keeps-cables.spec.cjs
 link-odn-project-details-and-its-olt.spec.cjs
 link-odn-power-meter-test-with-photos.spec.cjs
+qr-picture-picked-before-the-camera-answers.spec.cjs
