@@ -27,7 +27,7 @@
     if (l.i > 0 || !B.cab[l.fid].up) S.push({ id: l.pole, t: 'into the 1:4 of ' + l.name }); else S[S.length - 1].t += ', into the 1:4 of ' + l.name;
     if (o.here) S.push({ id: l.pole, t: 'output ' + q.out + ' into its own splitter' });
     else { S.push({ id: l.pole, t: 'output ' + q.out + ' onto ' + cn(o.path[0].fid) }); o.path.forEach(function (w, i) { if (i) S.push({ id: B.cab[o.path[0].back ? o.path[0].fid : w.fid].ids[0], t: cn(o.path[i - 1].fid) + ' onto ' + cn(w.fid) }); go(w); }); S.push({ id: z.pole, t: 'into its splitter' }); }
-    return { ok: true, why: '', lcp: l.key, out: q.out, port: l.feed.port, m: m, splices: S, split: [4, B.ver === 1 ? 8 : z.size === 8 ? 8 : 16] };
+    return { ok: true, why: '', lcp: l.key, out: q.out, port: l.feed.port, m: m, splices: S, split: [4, z.size / (z.split || 1) > 8 ? 16 : 8] };
   }
   /** Its loss budget: { ok, why, tr (trace), km, kmBy: 'route' | 'otdr' | '', n (splices), nBy: 'plan' | 'hand', wl, rows: [{ k, rate, n, db }], db (minus) }. R: rates(); h: its own (record.opm). */
   function budget(B, key, R, h) {
