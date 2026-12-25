@@ -2,6 +2,7 @@
    Added: Beta 7.77 / 2.45.79. The owner, with a picture: "under map view, can you add a collapsible panel side ways? on computer there will be a side button to view the MAP Layer Pane, Project Pane,
    and Soon to add the Network Layer pane. when a user clicked then the expanded layers will be shown same as photo3. allow user to drag the pane sorting as needed. by default: MAP Layer, Project,
    then Network Layer (future)."
+   Found: 2026-12-25. Fixed in: Beta 7.77 / 2.45.79.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README.
    Checked on a computer in the Globe view: each button by itself and both, the map's width, « and », dragging a pane by its title and by its button, Alt + down, after a restart; the Capture view has
    the Projects' alone; a phone has none of it. Every project is made up. */

@@ -3,6 +3,7 @@
    - the corners tapped are seen as they are tapped, over the plan too (before 7.77 nothing showed there while the plan was shown);
    - a boundary drawn round one NAP is that NAP's; round several: asked which; a cluster asks its ID;
    - Cancel and Esc keep nothing; ACCESS and an approved plan have no such button.
+   Found: 2026-12-25. Fixed in: Beta 7.77 / 2.45.79.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test'), assert = require('node:assert/strict');
