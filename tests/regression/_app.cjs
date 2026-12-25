@@ -16,7 +16,7 @@ const T0 = '2026-11-01T08:00:00.000Z';
 const JUAN = { name: 'Juan Demo', mobile: '09170000001', email: 'juan@demo-contractor.example', company: 'DEMO CONTRACTOR' };
 const MARIA = { name: 'Maria Demo', mobile: '09170000002', email: 'maria@demo-contractor.example', company: 'DEMO CONTRACTOR' };
 const PEDRO = { name: 'Pedro Demo', mobile: '09170000003', email: 'pedro@demo-other.example', company: 'DEMO OTHER COMPANY' };
-const COMPUTER = { viewport: { width: 1366, height: 768 } }, PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+const COMPUTER = { viewport: { width: 1366, height: 768 } }, PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, TABLET = { viewport: { width: 1366, height: 900 }, isMobile: true, hasTouch: true }; // (a tablet: a computer's room, a finger; it can take a photo)
 const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.ttf': 'font/ttf', '.woff2': 'font/woff2' };
 
 /** The server, the browser and a folder for the files of one test file. stop() ends them. o.args: more browser switches (the fake camera). */
@@ -234,4 +234,4 @@ function listOf(text, name, known) {
   return out;
 }
 
-module.exports = { root, T0, JUAN, MARIA, PEDRO, COMPUTER, PHONE, start, open, poles, row, closeAll, openProject, nextStep, runStep, openRecords, metaOf, metaEdit, recsOf, projects, said, asked, press, settled, share, offer, openWith, shareRound, exportPlan, logoPut, zipFiles, zipOf, fileRead, fileWith, src, listOf };
+module.exports = { root, T0, JUAN, MARIA, PEDRO, COMPUTER, PHONE, TABLET, start, open, poles, row, closeAll, openProject, nextStep, runStep, openRecords, metaOf, metaEdit, recsOf, projects, said, asked, press, settled, share, offer, openWith, shareRound, exportPlan, logoPut, zipFiles, zipOf, fileRead, fileWith, src, listOf };

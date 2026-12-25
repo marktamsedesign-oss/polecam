@@ -3,6 +3,7 @@
    Found: 2026-12-25. Fixed in: Beta 7.79 / 2.45.81.
    The rule: a copy's port photos have ids of their own that still say what they are (opmp…), and show. A copy made on beta 7.78, whose ids lost that start, shows them too, with nothing in it rewritten. The two
    projects never share a photo. The splicing page opens the photos of the power meter tests of its own project, and no other.
+   (Beta 7.80, the owner: a photo for each trial, always from the camera of a phone or tablet, a small icon in the form, the unit beside each number.)
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, number and photo is made up (_odnnet.cjs).
    Run: node --test tests/regression/link-odn-port-photo-in-a-kept-copy.spec.cjs */
 'use strict';
@@ -17,15 +18,17 @@ const stored = (page, pid) => page.evaluate((x) => new Promise((res) => { const 
 /** That test opened from its pole in the project named: { fr, port 1's picture (its src's start, or ''), the line over the ports }. */
 async function testOf(page, n) {
   await R.openProject(page, n); await N.synced(page); const { id } = await opm(page, n); await page.evaluate((k) => window.__polecam.splice.open('', { test: k }), `${id}:1`); let fr = null; for (let i = 0; i < 100 && !fr; i++) { fr = page.frames().find((f) => /vendor\/odn\/splice\.html/.test(f.url())) || null; if (!fr) await page.waitForTimeout(100); }
-  await fr.waitForSelector('#olMap'); await page.waitForTimeout(700); return { fr, src: await fr.evaluate(() => { const i = document.querySelector('.oph[data-p="1"] img'); return i ? (i.getAttribute('src') || '').slice(0, 10) : 'no picture'; }), say: (await fr.textContent('#olSay')).trim() };
+  await fr.waitForSelector('#olMap'); await page.waitForTimeout(700); return { fr, src: await seen(fr), say: (await fr.textContent('#olSay')).trim() };
 }
+/** Port 1's photo seen large (its src's start, or ''). */
+async function seen(fr) { if (!await fr.$('.oph.has[data-p="1"]')) return 'no picture'; await fr.click('.oph[data-p="1"]'); await fr.page().waitForTimeout(500); const s = await fr.evaluate(() => (document.querySelector('.ovi img').getAttribute('src') || '').slice(0, 10)); await fr.click('[data-act="ophoff"]'); return s; }
 const shut = async (page, fr) => { await fr.click('.dlg .x'); await page.waitForSelector('#spliceSheet', { state: 'hidden' }); await page.waitForTimeout(500); }, SHOWN = 'data:image', LINE = '1 of 16 ports read · 1 with a photo';
 let FILE = '', ID = '';
 /** Juan's project with one reading and one photo, sent whole. */
 async function sent() {
-  if (FILE) return; const L = W.toApp(P), A = await env.open({ dev: R.COMPUTER, user: R.JUAN, project: P, projects: { [P]: { recs: L.recs, meta: L.meta } } }); try {
+  if (FILE) return; const L = W.toApp(P), A = await env.open({ dev: R.TABLET, user: R.JUAN, project: P, projects: { [P]: { recs: L.recs, meta: L.meta } } }); try {
     const a = await jpg(A.page), { fr } = await testOf(A.page, P); await fr.fill('[data-opm="ref"]', '3'); await fr.press('[data-opm="ref"]', 'Enter'); await fr.fill('[data-opm="t.1.0"]', '19'); await fr.press('[data-opm="t.1.0"]', 'Enter');
-    const [fc] = await Promise.all([A.page.waitForEvent('filechooser'), fr.click('.oph[data-p="1"]')]); await fc.setFiles({ name: 'meter.jpg', mimeType: 'image/jpeg', buffer: a }); await fr.waitForSelector('.oph[data-p="1"] img[src]'); await shut(A.page, fr); ID = (await opm(A.page, P)).h.ph[1]; assert.match(ID, /^opmp/); FILE = await R.share(env, A.page, P, 'kept.zip'); assert.deepEqual(A.errors, []);
+    const [fc] = await Promise.all([A.page.waitForEvent('filechooser'), fr.click('.oph[data-p="1"]')]); await fc.setFiles({ name: 'meter.jpg', mimeType: 'image/jpeg', buffer: a }); await fr.waitForSelector('.oph.has[data-p="1"]'); await shut(A.page, fr); ID = (await opm(A.page, P)).h.ph[1]; assert.match(ID, /^opmp/); FILE = await R.share(env, A.page, P, 'kept.zip'); assert.deepEqual(A.errors, []);
   } finally { await A.ctx.close(); }
 }
 

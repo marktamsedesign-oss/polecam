@@ -29,3 +29,9 @@ test('the two readers: alike: sure; not alike: nothing; one text reading alone: 
   const q = (v, by) => ({ v, u: by || '', by: by || '', conf: 90 }); assert.equal(M.agree([q(-19.05)]), null); assert.equal(M.agree([q(-19.05), q(-19.65)]), null); assert.deepEqual([M.agree([q(-19.05, 'dBm'), q(-19.05, 'dBm'), null]).v, M.agree([q(-19.05, 'dBm'), q(-19.05, 'dBm')]).by], [-19.05, 'dBm']);
   assert.deepEqual(['19.05', '-9.8', '1905', '-7.123', '196.05', '19', '1.2.3'].map((x) => (M.value(x) || {}).v), [19.05, -9.8, 19.05, -7.123, undefined, undefined, undefined]);
 });
+
+test('(beta 7.80) a photo for each trial: which is missing, what each says beside its own trial, in the Excel summary', () => {
+  const h = { ref: 3, t: { 1: [-19.05, -19.12], 2: [-18.05, null], 4: [-20, -20.1] }, ph: { 1: 'opmpa1', '1.1': 'opmpa2', 2: 'opmpa3', 4: 'opmpa4', 5: 'opmpa5' }, pr: { 1: [-19.05, 'dBm'], '1.1': [-19.05, 'dBm'], 2: [-28.95, 'dBm'], 4: [-20.1, 'dBm'], 5: [-21, 'dB'] } }, r = L.read(h, 16, -22.9), x = { h, r }, say = (p, i) => { const q = L.photoOf(h, r.rows[p - 1], i); return q && q.k; };
+  assert.deepEqual([say(1, 0), say(1, 1), say(2, 0), say(2, 1), say(4, 0), say(5, 0), say(3, 0)], ['same', 'other', 'other', null, 'same', 'new', null], 'a port with one photo: it is of either trial, as before'); assert.equal(L.photoOf({ ...h, pr: { 2: [-18.05, 'dB'] } }, r.rows[1], 0).k, 'unit'); assert.equal(L.photoOf({ ...h, pr: { 2: 0 } }, r.rows[1], 0), null, 'Keep mine');
+  const m = L.noPhoto(x); assert.deepEqual(m, [{ p: 4, i: 1 }]); assert.equal(L.trialSay(x, m), 'port 4, trial 2'); assert.equal(L.trialSay(x, [{ p: 1, i: 0 }, { p: 1, i: 1 }, { p: 2, i: 0 }, { p: 4, i: 0 }]), 'port 1, 2; port 4, trial 1'); assert.deepEqual(L.phKeys(h, 16), ['1', '1.1', '2', '4', '5']); assert.deepEqual(L.phKeys(h, 1), ['1', '1.1']);
+});
