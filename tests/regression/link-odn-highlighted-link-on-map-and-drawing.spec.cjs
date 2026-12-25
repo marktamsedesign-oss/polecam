@@ -3,6 +3,7 @@
    - it is there on the Drawing too, along the cable as the plan draws it, and on the splicing page; one picked on the splicing page is on the Map;
    - ✕ and Esc take it off, on the Map and on the Drawing, which stays open;
    - the network changed under it: worked out again; another project: off. An ACCESS project's Drawing has no Highlight.
+   Found: 2026-12-25. Fixed in: Beta 7.77 / 2.45.79.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test'), assert = require('node:assert/strict');

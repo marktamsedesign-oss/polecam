@@ -9,7 +9,24 @@ the release to **Done** with the results.
 The owner (25 Dec), eleven points, five with photos (kept out of the repository). In the README's "What changed" (beta 7.77 / 2.45.79) and in CLAUDE.md. New: the files under "Beta 7.77 / 2.45.79" in
 `tests/regression/REQUIRED.txt`; links 43 and 44 in `DATA-LINKS.txt`. Changed on purpose: named in the README.
 
-@@RESULTS@@
+The data link tests: 33 files, 103 of 103 checks.
+
+The whole suite on this release (25 Dec, on a38ff19, before any push): 469 files, 421 passed, 38 skipped (the same 38 as on beta 7.76.1: they need an older build or the private inputs, which never go
+into the repository), 10 failed. One (`t2355h`) had met another run on its port and passed when repeated. Three were the app, corrected: the bar of the highlighted link stood over **‹ Back to splicing**
+(on the Map and on the Drawing, two files), and the Tutorial's search did not find **Order of the map sheets** under Plan style. The rest were tests that did not know what changed on purpose: the NAP
+row's new name, two new entries of a menu, the « with the side buttons, the narrower map; a hidden button measured as too small (it is now on the page only while a NAP is picked); and four new files
+whose heading did not say the date and the version.
+
+Found while reading those: a NAP on the other splitters than its version's was planned on its version's in its As-Built's BOQ, and the KMZ did not carry them (said here as not changed in 7.76.1; so was
+the 1:8 NAP that came back in the project's own size). Both are corrected in this beta (`link-odn-nap-splitters-planned-and-in-the-kmz`).
+
+After these corrections, on c9bdccf, every test file that touches what they changed was run again (198 files, with all the data link tests, the ODN and the As-Built ones,
+and the ten above): 197 passed, 1 skipped (one of the 38), none failed.
+
+The time to draw the map with 600 poles and 600 NAP boxes is the same with the boxes shown and hidden (about 1.3 s at zoom 16; a pan 14 to 56 ms).
+
+Found on the way and not changed: an As-Built started before 7.77 whose As-Plan has such a NAP says so in the checks before an export; **Take the As-Plan as it is now** renews it (asked first, one
+Undo). A reference KMZ loaded by hand, written before 7.77, cannot say it.
 
 ## Beta 7.76.1 / 2.45.78 (on beta 7.76 / 2.45.77; main is 2.45.69): four more data link gaps, nine photos
 

@@ -3,6 +3,7 @@
    - zoomed out there are none; hidden with the pins, or with the map button's own NAP boxes;
    - a tap opens its menu (its record, its link, the splicing, its boundary); in Route it is its pole that is tapped;
    - an ACCESS project's Map has none of it.
+   Found: 2026-12-25. Fixed in: Beta 7.77 / 2.45.79.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test'), assert = require('node:assert/strict');
