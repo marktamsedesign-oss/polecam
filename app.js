@@ -30904,6 +30904,8 @@
     recs: (name) => points.filter((p) => p.project === (name || S.project)).map((p) => ({ id: p.id, poleId: p.poleId, updated: p.updated, by: p.by || '', photos: photosOf(p).map((x) => ({ pid: x.pid })) })), // (beta 3.3: + by, photos)
     refs: () => JSON.parse(JSON.stringify(S.refs || {})), job: () => (mbxJob ? { ...mbxJob } : null), siteRows: (n) => siteInfoRows(n || S.project), fx: fxTestHooks };
   $('brandVer').textContent = `v${APP_VER}`; // the version beside the name (v2.15)
+  /* (beta 7.80, interface fix 6) a phone's top bar has no room for the app's name: the beta app keeps a small tag there, so that nobody takes it for the real one */
+  const betaTag = (on) => { let e = $('betaTop'); if (on && !e) { e = document.createElement('span'); e.id = 'betaTop'; e.className = 'betatag'; e.textContent = 'BETA'; $('projectBtn').before(e); } if (e) e.hidden = !on; }; betaTag(BETA);
   if (BETA) { // v2.43: G-eSAA Beta says so everywhere a tester looks
     const tag = document.createElement('span'); tag.className = 'betatag'; tag.textContent = `BETA ${APP_BETA}`; $('brandVer').after(tag);
     document.title = 'G-eSAA Beta'; document.documentElement.classList.add('beta');
@@ -30972,12 +30974,12 @@
     } finally { busy(false); }
     location.reload();
   }
-  $('brandBtn').addEventListener('click', () => guard(async () => {
+  const askReload = () => guard(async () => { // (the app's name in the top bar; on a phone the first row of Settings: beta 7.80, interface fix 6)
     if (reloadBlocked()) return; // capture or editing in progress: the tap does nothing
     if (!(await ask(`Reload ${APP_NAME}?`, `Version ${VER_LABEL}. The app reloads${NATIVE ? ' and checks the website for a newer version' : ' and takes the newest version from the website'}. Your projects, photos and settings stay on this ${DEV}.`,
       [{ label: 'Cancel', value: false }, { label: 'Reload', value: true, primary: true }]))) return;
     await appUpdate();
-  }, 'Not reloaded'));
+  }, 'Not reloaded'); $('brandBtn').addEventListener('click', askReload); $('setUpdate').addEventListener('click', askReload); $('setUpdateVer').textContent = `${APP_NAME} v${VER_LABEL}`;
   // v2.29: no accidental zoom of the whole screen with two fingers (the map, the photo and the drawing keep their own pinch)
   const ownPinch = (t) => !!(t && t.closest && t.closest('#map, #pinMap, #boxWrap, #pvImg, #photoView, #drawWrap, #camStage, .leaflet-container'));
   document.addEventListener('touchmove', (e) => { if (e.touches && e.touches.length > 1 && !ownPinch(e.target)) e.preventDefault(); }, { passive: false });
@@ -33893,6 +33895,7 @@
       return { a: window.__polecam.drwPx(a[0], a[1]), b: window.__polecam.drwPx(b[0], b[1]), ma: a, mb: b, w: P.styles[items[k + 1]].w, dash: P.styles[items[k + 1]].dash }; }
     return null; };
   window.__polecam.meterRead = (blob) => meterRead(blob); // ((beta 7.79) the tests)
+  window.__polecam.betaTag = betaTag;
   window.__polecam.drawView = () => (drw && drw.view ? { cx: drw.view.cx, cy: drw.view.cy, sc: drw.view.sc } : null); // beta 4.3 (tests): where the Drawing looks
   window.__polecam.coops = () => ({ groups: coopGroups(), set: ed ? ed.coopSet || '' : '', name: ed ? (ed.boq || {}).ownerName || '' : '', owner: ed ? (ed.boq || {}).owner || '' : '', area: ed ? coopArea() : null }); // beta 4.3 (tests)
   window.__polecam.cef = { odfSync: (n) => cefOdfSync(n || S.project), odfDiffs: (n) => JSON.parse(JSON.stringify(cefOdfDiffs(n || S.project))), odfTarget: (pin, n) => { const nm = n || S.project, site = points.find((x) => x.id === pin && x.project === nm); const t = site ? cefOdfTarget(nm, site) : null; return t ? { id: t.p.id, rule: t.rule } : null; }, odfGate: (w) => cefOdfGate(w || 'test'), /* ((beta 7.61, D) tests) */ open: (n, o) => cefOpen(n, o), plans: (n) => JSON.parse(JSON.stringify(cefPlans(n || S.project))), of: (n) => JSON.parse(JSON.stringify(cefOf(n || S.project))), isCef: (n) => isCefProj(n), lock: () => cefLockText(S.project), now: () => (cefNow ? { ...cefNow } : null),
