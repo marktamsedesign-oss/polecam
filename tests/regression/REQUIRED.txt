@@ -335,3 +335,4 @@ link-odn-names-and-order-in-the-app.spec.cjs
 link-odn-ids-with-the-olt-id-in-every-output.spec.cjs
 zoom-stays-on-the-point.spec.cjs
 zoom-steps.test.cjs
+ui-text-size-reaches-every-page.spec.cjs
