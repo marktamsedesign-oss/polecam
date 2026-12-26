@@ -113,6 +113,7 @@ body.deskpane .pp-head{padding:6px 8px}body.deskpane .pp-foot{padding:5px 10px;f
 #ggBar button:focus-visible{outline:2px solid var(--hi);outline-offset:-2px}
 #ggBar button[aria-pressed=true]{background:var(--gg);color:var(--gg-ink)}
 #ggBar .sep{width:1px;align-self:stretch;background:rgba(255,255,255,.25);margin:4px 4px}
+body.gg-on:has(#ggBar:not([hidden])) :is(#ggLayAdd,#ggLayImport){display:none} /* (beta 7.80, interface fix 21) Folder and Import once: in the top bar while the Globe's tools are there; in the Layers heading only while they are not */
 body.gg-on #projectBtn{flex:0 1 auto;margin-left:auto;max-width:min(460px,38vw)}
 body.routing #ggBar,body.fixing #ggBar,body.visiting #ggBar,body.xcdraw #ggBar,body.xfix #ggBar,body.xcbar #ggBar{opacity:.55}
 

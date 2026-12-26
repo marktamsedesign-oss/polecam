@@ -7292,10 +7292,25 @@
      Reset to recommended, the main choices and the others); never this
      project's pole numbers nor the Plan file section (template, logo, loops in the PMI, roads, kind of drawing, UTM zone). beta 6.7 (UX
      step 6; reviewer): it says the owner colours and their legend texts go back to the standard four (RTA_STD). */
-  $('stReset').addEventListener('click', async () => {
-    if (!(await ask('Reset to recommended?', `Every look choice goes back: the main ones to the company standard, the others (sizes, colours, cables and their span length allowance, ${DEF.exp.focPct} %, tower site, location map, map sheets) to their defaults. The owner colours and their legend texts go back to the standard four (${RTA_STD.map((x) => x.text).join(', ')}): owner colours you added are taken off. Not changed: this project’s pole numbers and More settings › Plan file (template, logo, loops in the PMI, roads, kind of drawing, UTM zone). Use company standard, at the top, changes only the main look and keeps your other choices.`, [{ label: 'Cancel', value: false }, { label: 'Reset', value: true, primary: true }]))) return; // ((beta 7.8, Plan style cards): Reset to recommended, was Reset…)
+  /** Everything back: what Reset to recommended did until 7.79 ((beta 7.80, interface fix 25) one of the two answers of Back to the company standard…, plStdAsk). */
+  function plResetAll() {
     delete S.plStyle; S.exp.dxfLabels = PL_STD.dxfLabels; S.exp.dxfClampType = PL_STD.dxfClampType; S.exp.dxfBoqGrid = PL_STD.dxfBoqGrid; S.exp.focPct = DEF.exp.focPct; /* 2.45.1 / beta 6.9: the span length allowance back to 10 % */ delete S.exp.focMode; delete S.exp.focM; /* ((beta 7.16, Span allowance) in % again) */ persist(); syncExpUi(); renderStyle(); if (drw) renderDrawBar(); toast('Plan style: the company standard and the defaults', 2500);
-  });
+  }
+  /** (beta 7.80, interface fix 25) The other choices that differ from their defaults, by their cards' names: what Everything puts back beside the main ones (plStdDiff). */
+  const PL_PART = { num: 'Pole numbers', pole: 'Pole details', span: 'Span lengths', lead: 'Lines to the poles', cab: 'Cable labels', photo: 'Photos', lm: 'Landmarks', vic: 'Location map', grid: 'Map sheets', id: 'Box names', clamp: 'Clamp types', jn: 'Junction names', clo: 'Closures', nap: 'NAP blocks', crowd: 'Crowded places', site: 'Tower site', odf: 'ODF', gnd: 'Grounding', aclo: 'Automatic closures' };
+  function plOtherDiff() {
+    const now = plStyle(), k0 = S.plStyle; let def; try { delete S.plStyle; def = plStyle(); } finally { if (k0 !== undefined) S.plStyle = k0; }
+    const main = (P) => ({ ...P, num: { ...P.num, rta: { ...P.num.rta, on: 1 } }, photo: { ...P.photo, size: 1, stamp: 1 }, cab: { ...P.cab, boxLoops: 1 } }), A = main(now), B = main(def), L = Object.keys(A).filter((k) => JSON.stringify(A[k]) !== JSON.stringify(B[k])).map((k) => PL_PART[k] || 'other choices');
+    if (S.exp.focMode === 'm' || +S.exp.focPct !== +DEF.exp.focPct) L.push('Span length allowance'); return [...new Set(L)];
+  }
+  /** One way back, at the top: Main choices (useStd), Everything (plResetAll) or Cancel; what each changes is listed. */
+  async function plStdAsk() {
+    const D = plStdDiff(), O = plOtherDiff(), own = plStyle().num.rta.cats.filter((x) => x.k === 'owner' && !RTA_STD.some((q) => q.k === 'owner' && String(q.owner).toUpperCase() === String(x.owner).toUpperCase())).map((x) => x.owner); if (!D.length && !O.length) return;
+    const how = await ask('Back to the company standard?', `Main choices: ${D.length ? `${D.map(([k, v]) => `${k} (now ${v})`).join(', ')}. Your other choices stay.` : 'they are the company standard already.'}\n\nEverything: ${D.length ? 'those, and ' : ''}${O.length ? `${O.join(', ')} go back to their defaults` : 'every other choice (they are at their defaults already)'}.${own.length ? ` The owner colours you added are taken off: ${own.join(', ')}.` : ''}\n\nNot changed by either: this project\u2019s pole numbers, and More settings \u203a Plan file.`,
+      [{ label: 'Cancel', value: '' }, ...(D.length ? [{ label: 'Main choices', value: 'main', primary: !O.length }] : []), { label: 'Everything', value: 'all', primary: !D.length }]);
+    if (how === 'main') useStd(); else if (how === 'all') plResetAll();
+  }
+  $('stReset').addEventListener('click', () => guard(plStdAsk, 'Not changed'));
   $('stDone').addEventListener('click', () => closeSheet());
   $('stPhSize').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) setPl('photo', 'size', +b.dataset.v); }); // Drawing style › Photos: Small, Normal, Large, Extra large
   $('stPhStamp').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) setPl('photo', 'stamp', b.dataset.v); }); // beta 6.4: Stamp on the photos: Off, Lat-long, Lat-long + address
@@ -15841,7 +15856,8 @@
   /** The bar and the words of the steps done (drawn again too when the splicing's state is known). */
   function renderProg() {
     const W = S.project ? workflowModel() : null, done = W ? W.steps.filter((x) => x.done).length : 0, all = W ? W.steps.length : 0;
-    $('tmBar').style.width = all ? `${Math.round((done / all) * 100)}%` : '0'; $('tmProgTxt').textContent = all ? `${done} of ${all} steps done · ${S.tmSteps ? 'hide' : 'show'} steps` : '';
+    $('tmBar').style.width = all ? `${Math.round((done / all) * 100)}%` : '0'; $('tmProgTxt').textContent = all ? `${S.tmSteps ? 'Hide' : 'Show'} steps` : ''; // ((beta 7.80, interface fix 26) no count to read: the bar says how far it is; the count is for screen readers)
+    if (all) $('tmStepsBtn').setAttribute('aria-label', `${done} of ${all} steps done: ${S.tmSteps ? 'hide' : 'show'} the steps`); else $('tmStepsBtn').removeAttribute('aria-label');
     $('wfSteps').hidden = !S.tmSteps; $('tmStepsBtn').setAttribute('aria-expanded', String(!!S.tmSteps));
   }
   /** What the Mark task complete button's line says. */
@@ -15879,8 +15895,9 @@
     const oltRow = () => { const X = oltCheck(S.project); $('curOlt').hidden = !X; if (X) { $('curOltT').textContent = `${X.t}.`; $('curOltFix').textContent = X.k === 'none' ? 'Take the pin\u2019s' : 'Make them the same'; } }; oltRow(); const sfF = sfOf(S.project); // ((beta 7.78) kept while it is typed in: an ODN's other row leaves once it is empty)
     renderFieldBox($('curSiteFields'), sfF, (i, v) => { // v2.41: the site's details, editable
       const name = S.project; const was = sfMeta(sfF); sfF[i] = [sfF[i][0], v]; const F = sfF.map((x) => x.slice());
-      S.meta[name] = sfPut({ ...pmeta(name) }, F, was); persist(); oltRow(); // ((beta 7.79, gap 34) one emptied: marked)
+      S.meta[name] = locAuto(sfPut({ ...pmeta(name) }, F, was)); persist(); oltRow(); if (name === S.project && pmeta(name).mode === 'acceptance') $('mSite').value = pmeta(name).site || ''; // ((beta 7.79, gap 34) one emptied: marked)
     }, `Changes stay with this project on this ${DEV}: they go on the plan drawing (title blocks) and the reports.`, m.taskId ? '' : 'Site details');
+    $('renameHint').textContent = `The name in the lists and in file names.${sfF.some(([k]) => /project\s*name/i.test(k)) ? ' What prints on the plan is Project Name, below.' : ''}`; // ((beta 7.80, interface fix 24))
     $('curFolder').hidden = !m.siteLink;
     $('accMeta').hidden = !acc;
     { const pb = $('projBadge'), B = taskBadge(); pb.textContent = B.t; pb.className = B.c; }
@@ -16215,10 +16232,10 @@
     const E = peS; if (!E) return; const f = pfList().find((x) => x.id === E.id); if (!f) { pfEditClose(); return; }
     const F = E.F.map(([k, v]) => [k, String(v).replace(/\s+/g, ' ').trim()]), ch = F.filter(([, v], i) => v !== E.was[i][1]), T = E.T.filter((n) => allProjects().includes(n));
     if (!ch.length && E.terr === E.terr0) { pfEditClose(); return; }
-    const s = pfSnap(T), KEYS = ['siteFields', 'siteName', 'plaId', 'serial', 'siteOff']; s.D = Object.fromEntries(T.map((n) => { const m = pmeta(n); return [n, Object.fromEntries(KEYS.filter((k) => k in m).map((k) => [k, JSON.parse(JSON.stringify(m[k]))]))]; })); S.meta = S.meta || {};
+    const s = pfSnap(T), KEYS = ['siteFields', 'siteName', 'plaId', 'serial', 'siteOff', 'site', 'siteAuto']; s.D = Object.fromEntries(T.map((n) => { const m = pmeta(n); return [n, Object.fromEntries(KEYS.filter((k) => k in m).map((k) => [k, JSON.parse(JSON.stringify(m[k]))]))]; })); S.meta = S.meta || {};
     for (const n of T) {
       const m = S.meta[n] || (S.meta[n] = { ...pmeta(n) });
-      if (ch.length) { const own = siteFieldsOf(n), G = (own.length ? own : F.map(([k]) => [k, ''])).map((x) => x.slice()); for (const [k, v] of ch) { const g = sfSame(G, k); if (g) g[1] = v; else if (!sfIsOlt(k) || isOdn(n)) G.push([k, v]); } const w0 = sfMeta(own), w1 = sfMeta(E.was.filter((x, i) => F[i][1] !== x[1])); sfPut(m, G, Object.fromEntries(Object.keys(SF3).map((k) => [k, w0[k] || w1[k]]))); }
+      if (ch.length) { const own = siteFieldsOf(n), G = (own.length ? own : F.map(([k]) => [k, ''])).map((x) => x.slice()); for (const [k, v] of ch) { const g = sfSame(G, k); if (g) g[1] = v; else if (!sfIsOlt(k) || isOdn(n)) G.push([k, v]); } const w0 = sfMeta(own), w1 = sfMeta(E.was.filter((x, i) => F[i][1] !== x[1])); locAuto(sfPut(m, G, Object.fromEntries(Object.keys(SF3).map((k) => [k, w0[k] || w1[k]])))); }
       if (E.terr !== E.terr0) { if (E.terr) m.territory = E.terr; else delete m.territory; }
     }
     if (ch.length) { const i = pfAutoInfo(T[0]); f.key = i.key; if (!E.own && i.name) PF.rename(pfList(), E.id, PF.cleanName(i.name, PF.AUTO_MAX)); }
@@ -16296,7 +16313,7 @@
       for (const n of names) if (!(n in s.M)) for (const f of PF.path(now, PF.folderOf(now, S.meta, n))) if (!ids.has(f.id)) { F.push({ ...f }); ids.add(f.id); } // (came since: it keeps its folder)
       S.projFolders = F;
       for (const n of names) if (n in s.M) { const m = S.meta[n] || (s.M[n] ? (S.meta[n] = { ...pmeta(n) }) : null); if (m) { if (s.M[n]) m.folder = s.M[n]; else delete m.folder; } }
-      if (s.D) for (const n of names) if (s.D[n] && S.meta[n]) { for (const k of ['siteFields', 'siteName', 'plaId', 'serial', 'siteOff']) delete S.meta[n][k]; Object.assign(S.meta[n], s.D[n]); } // ((beta 7.68) Edit project details
+      if (s.D) for (const n of names) if (s.D[n] && S.meta[n]) { for (const k of ['siteFields', 'siteName', 'plaId', 'serial', 'siteOff', 'site', 'siteAuto']) delete S.meta[n][k]; Object.assign(S.meta[n], s.D[n]); } // ((beta 7.68) Edit project details
       if (s.T) for (const n of names) if (n in s.T && S.meta[n]) { if (s.T[n]) S.meta[n].territory = s.T[n]; else delete S.meta[n].territory; }
       const seen = (S.pfAuto || {}).seen || {}, A = s.A ? JSON.parse(s.A) : null; if (A) { if (A.on) A.seen = { ...(A.seen || {}), ...seen }; S.pfAuto = A; } else delete S.pfAuto;
       pfSel = new Set(); pfClip = null; persist();
@@ -17319,7 +17336,7 @@
     else toast(`${n} projects opened · ${recs} records${cnt.replace ? ` · ${cnt.replace} replaced` : ''}${cnt.both ? ` · ${cnt.both} kept beside the ones here` : ''}${cnt.cef ? ` · CEF plans only taken for ${cnt.cef}` : ''}`, 6000);
   }
   [['mSite', 'site'], ['mContractor', 'contractor'], ['mGlobe', 'globeRep'], ['mDate', 'date'], ['curNotes', 'notes']].forEach(([id, key]) => {
-    $(id).addEventListener('change', () => { if (key === 'notes') notesMove(S.project, true); const m = { ...pmeta() }; m[key] = $(id).value.trim(); S.meta = S.meta || {}; S.meta[S.project] = m; persist(); }); // ((beta 7.16, Fixes) the remarks: the Drawing's notes (drwNotes) as they are)
+    $(id).addEventListener('change', () => { if (key === 'notes') notesMove(S.project, true); const m = { ...pmeta() }; m[key] = $(id).value.trim(); if (key === 'site') m.siteAuto = ''; S.meta = S.meta || {}; S.meta[S.project] = m; persist(); }); // ((beta 7.16, Fixes) the remarks: the Drawing's notes (drwNotes) as they are)
   });
   $('startFat').addEventListener('click', () => guard(async () => {
     const f = fatOf(S.project); if (f) { openTask(f); return; }
@@ -17793,7 +17810,7 @@
       target = [...$('packList').querySelectorAll('.area-card')].find((r) => { const t = ((r.querySelector('.t') || {}).textContent || '').trim(); return /^roads\b/i.test(t) && keys.some((k) => rx(k).test(t)); }) || null;
       found = !!target;
       g.textContent = target ? `For the plan drawing of “${proj}”: under Road packs, tap the download button (↓) of ${target.querySelector('.t').textContent} below (Wi-Fi is best), then go back to Export.`
-        : `For the plan drawing of “${proj}”: no road pack for ${rn || 'its area'} is listed yet. Ask your admin to add “Roads · ${rn || 'your region'}” (Settings → Admin settings › Setup → Offline map packs) and tap Refresh list, or Import a pack file they sent you.`;
+        : `For the plan drawing of “${proj}”: no road pack for ${rn || 'its area'} is listed yet. Ask your admin to add “Roads · ${rn || 'your region'}” (Settings → Admin settings › Setup → Offline map packs) and tap Sync in Settings → Maps, or Import a pack file they sent you.`;
       if (!target) target = $('packImport');
     } else {
       target = $('areaDl');
@@ -19536,16 +19553,16 @@
     const box = $('psStd'); if (!box) return; const D = plStdDiff();
     box.hidden = !tpl; box.classList.toggle('off', D.length > 0); // (critic: the Simple drawing has none of these: no card)
     $('psStdT').innerHTML = D.length ? `<b>Your own: ${D.length} change${D.length === 1 ? '' : 's'} from the company standard</b>${C.xmlEsc(D.map(([k, v]) => `${k}: ${v}`).join(' · '))}` : `<b>✓ Company standard</b>${C.xmlEsc(plStdText())}`;
-    $('psStdUse').hidden = !D.length;
+    $('psStdUse').hidden = !D.length && !plOtherDiff().length; // ((beta 7.80, interface fix 25) whenever something differs from either)
   }
-  /** Use company standard: the PL_STD keys only (the Basic look); the Advanced choices and the project's numbers stay. */
+  /** Main choices, of Back to the company standard… (Use company standard until 7.79): the PL_STD keys only (the Basic look); the Advanced choices and the project's numbers stay. */
   function useStd() {
     const P = plStyle();
     S.exp.dxfLabels = PL_STD.dxfLabels; S.exp.dxfClampType = PL_STD.dxfClampType; S.exp.dxfBoqGrid = PL_STD.dxfBoqGrid;
     S.plStyle = { ...P, num: { ...P.num, rta: { ...P.num.rta, on: PL_STD.rtaOn } }, photo: { ...P.photo, size: PL_STD.photoSize, stamp: PL_STD.photoStamp }, cab: { ...P.cab, boxLoops: PL_STD.boxLoops } };
     persist(); syncExpUi(); renderStyle(); if (drw) renderDrawBar(); toast('Company standard ✓ (your other choices are kept)', 2500); // ((beta 7.8, Plan style cards): no Advanced tab now)
   }
-  $('psStdUse').addEventListener('click', useStd);
+  $('psStdUse').addEventListener('click', () => guard(plStdAsk, 'Not changed'));
   /** Pole labels Tidy or Standard (Basic, and the Switch of a greyed row). */
   function plLabels(v) { S.exp.dxfLabels = v === 'tidy' ? 'tidy' : 'std'; persist(); renderStyle(); }
   /* critic: a setting that does nothing in the current mode stays, greyed, with its reason and a Switch (never hidden): [is it greyed,
@@ -20063,7 +20080,7 @@
      - Published (Geo: the company plan template, S.dxfSeed / packs '~dxfseed'; CEF: the company CEF template, S.cefSeed / '~cefseed'): what every
        phone of the company list uses, got as before (the online sheet, else the list's Google Drive link). Publish (one tap) sends the testing
        one to the online sheet (script v2.43.7: publishTemplate, with this phone's Admin key, as list saves): the sheet keeps it in its owner's
-       Google Drive, its Settings row then names it, and every phone gets it (at start, Refresh list, Get it). The list is saved with its link too,
+       Google Drive, its Settings row then names it, and every phone gets it (at start, Sync, Get it). The list is saved with its link too,
        because older apps read the list's link first. The fallback, a Google Drive link pasted (the 7.17 fields #admDxfSeed, #admCefSeed), works
        as before.
      - Testing (S.tplTest.geo / .cef { name, size, at, by, from: file | back | client | made, client, look, kit }, its text in packs '~tpltest:geo' /
@@ -20203,7 +20220,7 @@
     if (navigator.onLine === false) { toast('Publishing needs a signal', 4000); return; }
     const text = await tplTestText(kind); if (!text) throw new Error(`The testing template is not on this ${DEV} any more`);
     const P = kind === 'geo' ? S.dxfSeed : S.cefSeed, list = (S.team && S.team.name) || 'the company list';
-    const go = await ask(`Publish the ${K.n} template?`, `${T.name} becomes the ${K.n} template of every phone of ${list}: each gets it by itself (at its next start or Refresh list) and prints its ${K.plans} on it from then on.${kind === 'geo' ? ' Phones with an older G-eSAA get it too.' : ''}${P ? `\n\nThe one published now (${P.name}) is kept in the Google Drive folder "G-eSAA templates" of the online sheet's owner, renamed "… (replaced <date>)": you can go back to it.` : ''}\n\nThe company list is then saved and shared with its link (with the changes made on this screen).`, [{ label: 'Cancel', value: false }, { label: 'Publish', value: true, primary: true }]);
+    const go = await ask(`Publish the ${K.n} template?`, `${T.name} becomes the ${K.n} template of every phone of ${list}: each gets it by itself (at its next start or Sync) and prints its ${K.plans} on it from then on.${kind === 'geo' ? ' Phones with an older G-eSAA get it too.' : ''}${P ? `\n\nThe one published now (${P.name}) is kept in the Google Drive folder "G-eSAA templates" of the online sheet's owner, renamed "… (replaced <date>)": you can go back to it.` : ''}\n\nThe company list is then saved and shared with its link (with the changes made on this screen).`, [{ label: 'Cancel', value: false }, { label: 'Publish', value: true, primary: true }]);
     if (!go) return;
     busy('Publishing the template…'); let j = null;
     try { j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.onlineAdminKey, action: 'publishTemplate', kind, name: T.name, text, by: tplWho(), client: T.client || '' }) }, null, 300000); }
@@ -23162,7 +23179,7 @@
     const t = S.team, P = pol(), F = formText();
     ask(`${t.name} · version ${t.rev}`, [`Admin company: ${P.owner || (t.admins && t.admins.length ? `not set (admins: ${t.admins.map((a) => a.n).join(', ')})` : 'not set')}`, `${teamCos().length} companies on the list`,
       `Form: ${F.company} · ${F.title}`, `Max span ${P.maxSpan} m · angle pole from ${P.angleDeg}° · photo check ${QUAL_NAME[P.quality] || 'Strict'}`,
-      '', `Only staff of ${P.owner || 'the admin company'} with the admin PIN can change these. Use “Update list” to take the latest version.`].join('\n'), [{ label: 'Close', value: true, primary: true }]);
+      '', `Only staff of ${P.owner || 'the admin company'} with the admin PIN can change these. To take the latest version: Sync, or “Use a new join link”.`].join('\n'), [{ label: 'Close', value: true, primary: true }]);
   }
   /* ================= you + company list ================= */
   /* Everyone enters their name, mobile, email and company once. Company names come from a list kept by an admin on
@@ -23854,7 +23871,7 @@
     }
     if (!key) {
       LOG.warn('seal.nokey', { org: head.orgName || '', mine: (S.team && S.team.name) || '' });
-      throw new Error(S.team && head.org === S.team.id ? `This KMZ is locked with a KMZ password this ${DEV} does not have (or its data was changed): update the company list (Settings → Update list, or Sync), then open it again.`
+      throw new Error(S.team && head.org === S.team.id ? `This KMZ is locked with a KMZ password this ${DEV} does not have (or its data was changed): update the company list (Sync, or Settings → Your company → More → Use a new join link), then open it again.`
         : `This KMZ is locked by “${head.orgName || 'another organisation'}”. Only phones with that organisation's company list can open it.`);
     }
     const ivs = (man && man.files) || {}, files = new Set(Object.keys(ivs));
@@ -24211,7 +24228,7 @@
     LOG.info('invite.make', { admin: P.admin, kind: P.admin ? P.kind.split(':')[0] : 'own', days: P.days, ok: !!(j && j.ok) });
     if (!j || !j.ok || !/^[A-Za-z0-9]{8,24}$/.test(String(j.code || ''))) { await ask('No invite made', `The online sheet did not make the invite: ${invWhy(j)}.`, [{ label: 'OK', value: true, primary: true }]); return; }
     let link = await shortCodeLink(j.code);
-    if (!link) { await ask('No invite link', `This ${DEV}’s company list is not the version the online sheet holds. Tap Sync now, then make the invite again.`, [{ label: 'OK', value: true, primary: true }]); return; }
+    if (!link) { await ask('No invite link', `This ${DEV}’s company list is not the version the online sheet holds. Tap Sync, then make the invite again.`, [{ label: 'OK', value: true, primary: true }]); return; }
     // only the admin staff invite carries the encrypted admin key (where the sheet does not hand it out: no company keys, or the company not marked ADMIN)
     if (P.admin && P.kind === 'staff' && (!(S.cloud && S.cloud.strict) || !cos.every((c) => ((S.cloud && S.cloud.admins) || []).some((a) => normCo(a) === normCo(c))))) link += keTail(cos);
     const co = cos[0] === '*' ? 'a vendor' : cos.join(', ') || (keyMode() ? S.keyCompany : '');
@@ -24535,7 +24552,7 @@
     if (!S.team || o.l !== S.team.id) throw new Error('This approval QR code is for another company list.');
     const keys = [S.team.key, S.team.prevKey, ...(S.team.admins || []).map((a) => a.k)].filter(Boolean);
     let ok = false; for (const k of keys) { if (await verifyText(body, m[2], k)) { ok = true; break; } }
-    if (!ok) throw new Error('Not signed by the admin company of this list. Update the list (Settings → Update list) and scan again; if it still fails, do not accept it.');
+    if (!ok) throw new Error('Not signed by the admin company of this list. Update the list (Sync, or Settings → Your company → More → Use a new join link) and scan again; if it still fails, do not accept it.');
     const age = Date.now() - o.t;
     if (age > APPR_MS) throw new Error(`This approval QR code expired ${Math.round(age / 60000)} minutes ago. Ask the inspector to show it again.`);
     if (age < -2 * 60000) throw new Error('The two phones’ clocks differ by more than 2 minutes. Set both to automatic time, then scan again.');
@@ -24958,7 +24975,7 @@
     const ok = await cloudSync(true); renderCloudInfo();
     syncToast(ok);
   });
-  /** What Sync now (and Read the sheet now) ends with: (beta 7.59, lists) with lists from the online sheet, whether they are up to date. */
+  /** What Sync ends with (Your company, Admin › Dropdown lists): (beta 7.59, lists) with lists from the online sheet, whether they are up to date. */
   function syncToast(ok) {
     const sl = sheetListsOn();
     toast(ok ? (sl ? 'Synced: lists up to date' : 'Online sheet read') : navigator.onLine ? `Could not read the online sheet: ${cloudErr}` : sl ? `Offline: keeping the lists from ${dayAt(S.cloud.at)}` : 'No internet', 5000);
@@ -25321,6 +25338,14 @@
   /** (beta 7.79, the owner's gap 34: what is emptied in Project details prints empty) The rows F written on a project's settings m, with the older copies of Site Name, PLA ID and Serial Number (m.siteName, .plaId,
       .serial). One emptied by hand (was: what the three rows showed before) has its copy emptied and a mark, m.siteOff { plaId: 1 }, that travels with the project; typed again, the mark is off. One never filled is
       left as it was. */
+  /** (beta 7.80, interface fix 24) A PAT, Cleanup or FAT asks for the site twice: its Site Name, and the Location of its form. The Location says what the site's details say (Serial Number_PLA ID_Site name, as New project
+      puts it: beta 7.66) and follows them, until the user types something there (m.siteAuto: what the app put; '' once typed by hand). One already typed never changes by itself, nor does a completed one's form.
+      made: the project is being made: what New project put there is the app's. */
+  function locAuto(m, made) {
+    if (!m || m.mode !== 'acceptance' || m.completedAt) return m; const s = joinParts([m.serial, m.plaId, m.siteName]).slice(0, 120), now = String(m.site || '').trim();
+    if (made) { if (s && (!now || now === s)) m.site = m.siteAuto = s; return m; }
+    if (m.siteAuto ? m.siteAuto === m.site : m.siteAuto === undefined && !now && s) m.site = m.siteAuto = s; return m;
+  }
   function sfPut(m, F, was) {
     const now = sfMeta(F), off = { ...(m.siteOff || {}) }; for (const k of Object.keys(SF3)) { if (String(now[k] || '').trim()) { m[k] = now[k]; delete off[k]; } else if (String((was && was[k]) || '').trim()) { m[k] = ''; off[k] = 1; } }
     m.siteFields = F; if (Object.keys(off).length) m.siteOff = off; else delete m.siteOff; return m;
@@ -26686,7 +26711,7 @@
     }
     const from = k === 'survey' && purpose === 'As-built' ? $('npFromPlan').value : '', AS = from ? await asbBuild(name, from) : null; // ((beta 7.61, H) read first: nothing is made when it cannot be read
     S.projects.push(name);
-    S.meta[name] = k === 'survey' ? { mode: 'survey', purpose, ...npNetMeta(), ...sm } : { mode: 'acceptance', stage: k, ...sm }; // ((stage 11, templates) projects no longer choose a template)
+    S.meta[name] = k === 'survey' ? { mode: 'survey', purpose, ...npNetMeta(), ...sm } : locAuto({ mode: 'acceptance', stage: k, ...sm }, true); // ((stage 11, templates) projects no longer choose a template)
     if (k === 'survey') projKey(name); // v2.42.6: the credits' project key, with the project from the start (it travels with shares and backups)
     if (AS) await asbPut(name, AS);
     S.project = name; persist(); pfTopSet(name); renderPoles(); queueProgress(name, ['surveyStart']); // the survey start date goes to the online sheet ((beta 7.67) first in Projects)
@@ -27157,7 +27182,7 @@
   /* ---- v2.23: admin: the companies come only from the online Google Sheet (its Company List / Companies tab) ---- */
   async function admReadCompanies(quiet) {
     const url = $('admUrl').value.trim(), key = $('admReadKey').value.trim(), akey = $('admWriteKey').value.trim(), out = $('admCoInfo');
-    if (!/^https:\/\/\S+$/.test(url) || !key) { out.textContent = 'Set the online sheet first (web app URL and read key, below), then tap Refresh from the sheet.'; return false; }
+    if (!/^https:\/\/\S+$/.test(url) || !key) { out.textContent = 'Set the online sheet first (web app URL and read key, below), then tap Sync.'; return false; }
     out.textContent = 'Reading the companies from the sheet…';
     try {
       const u = new URL(url); u.searchParams.set('key', key); u.searchParams.set('v', APP_VER); u.searchParams.set('company', ''); if (akey) u.searchParams.set('akey', akey);
@@ -27189,11 +27214,11 @@
       const box = $('admUsersList'); box.innerHTML = '';
       U.forEach((u) => { const d = document.createElement('div'), b = document.createElement('b'), sp = document.createElement('span'); b.textContent = u.n || u.e;
         const jobs = jobKeys(u.j).map((k) => JOB_NAME[k]); sp.textContent = [u.e, u.i && `ID ${u.i}`, u.m, jobs.length ? jobs.join(', ') : 'no job set'].filter(Boolean).join(' · '); d.append(b, sp); box.appendChild(d); });
-      $('admUsersInfo').textContent = `${U.length} admin user${U.length === 1 ? '' : 's'} from the sheet. Change them in its Admin users tab, then Refresh from the sheet and Save. The job decides who approves which completed task on site; once any user has a job, a user with no job approves nothing.`;
+      $('admUsersInfo').textContent = `${U.length} admin user${U.length === 1 ? '' : 's'} from the sheet. Change them in its Admin users tab, then tap Sync and Save. The job decides who approves which completed task on site; once any user has a job, a user with no job approves nothing.`;
     }
     const kp = admDraft && admDraft.sheetKmz;
     $('admKmzPass').readOnly = !!kp;
-    if (kp) { $('admKmzPass').value = kp; $('admKmzInfo').textContent = 'From the online sheet (Settings → KMZ password): change it there, then Refresh from the sheet and Save. Every phone locks shared KMZ files with it from that list version; files locked before still open.'; }
+    if (kp) { $('admKmzPass').value = kp; $('admKmzInfo').textContent = 'From the online sheet (Settings → KMZ password): change it there, then tap Sync and Save. Every phone locks shared KMZ files with it from that list version; files locked before still open.'; }
   }
   /* ---- v2.28: the Administration sections fold (tap the heading); List name and Companies stay open at first ---- */
   const admGroups = [...document.querySelectorAll('#admMain > .group')].filter((g) => g.querySelector(':scope > h3'));
@@ -27244,7 +27269,7 @@
     return bd <= Math.max(2, Math.floor(bl / 3)) ? best : '';
   }
   /** (beta 7.59, lists) Admin settings › Dropdown lists: when the online sheet was read, each list's count and where it comes from, the
-      Lists tab's columns that are no list's, Open the online sheet, Read the sheet now, Copy these lists into the sheet (while it is empty). */
+      Lists tab's columns that are no list's, Open the online sheet, Sync, Copy these lists into the sheet (while it is empty). */
   function renderAdmLists() {
     const url = sheetUrl(), c = url && S.cloud && S.cloud.src === url ? S.cloud : null, v10 = sheetV10(), has = !!(c && v10 && c.lists);
     $('admListsInfo').textContent = !url ? 'This company list has no online sheet: the lists kept in the company list apply.' : !c ? 'Not read yet.'
@@ -27469,7 +27494,7 @@
     renderAdmSheet();
     $('admUrl').value = (admDraft.src && admDraft.src.url) || ''; $('admReadKey').value = (admDraft.src && admDraft.src.key) || '';
     $('admWriteKey').value = S.onlineAdminKey || ''; $('admTestOut').textContent = '';
-    $('admName').value = admDraft.name; $('admCoInfo').textContent = admDraft.co.length ? `${admDraft.co.length} companies on the saved list. Tap Refresh from the sheet to update them.` : '';
+    $('admName').value = admDraft.name; $('admCoInfo').textContent = admDraft.co.length ? `${admDraft.co.length} companies on the saved list. Tap Sync to update them.` : '';
     if ($('admUrl').value.trim() && $('admReadKey').value.trim()) admReadCompanies(true); // the sheet's current companies
     // form wording
     $('pfmCompany').value = F.company; $('pfmAddress').value = F.address || ''; $('pfmDept1').value = F.dept1 || ''; $('pfmDept2').value = F.dept2 || '';
@@ -27576,7 +27601,7 @@
   $('admSave').addEventListener('click', async () => {
     admDraft.name = $('admName').value.trim().replace(/\s+/g, ' ').slice(0, 80);
     if (!admDraft.name) { toast('Give the list a name, e.g. your office or project'); $('admName').focus(); return; }
-    if (!admDraft.co.length) { toast('No companies yet: set the online sheet (URL, read key, admin key) and tap Refresh from the sheet.', 6000); admOpenFor('admUrl'); $('admCoRefresh').scrollIntoView({ block: 'center' }); return; }
+    if (!admDraft.co.length) { toast('No companies yet: set the online sheet (URL, read key, admin key) and tap Sync.', 6000); admOpenFor('admUrl'); $('admCoRefresh').scrollIntoView({ block: 'center' }); return; }
     const url = $('admUrl').value.trim(), rkey = $('admReadKey').value.trim();
     if (url && !/^https:\/\/\S+$/.test(url)) { toast('The online sheet URL must start with https://'); return; }
     if (url && !rkey) { toast('Enter the read key from the sheet’s Settings tab, or clear the URL'); admOpenFor('admReadKey'); $('admReadKey').focus(); return; }
@@ -27652,7 +27677,7 @@
     const n = String($('admPacks').value || '').split('\n').filter((l) => l.trim() && !l.trim().startsWith('#') && driveId(l)).length;
     $('admPacksInfo').textContent = `${packs.length} map pack${packs.length === 1 ? '' : 's'}${n > packs.length ? ` · only the first 30 are kept (${n - packs.length} left out): the list holds 30 at most` : ''}${bad.length ? ` · not a Google Drive link: ${bad.join('; ')}` : ''}`;
   });
-  /** With the online sheet connected and its admin key on this phone, the MapPacks tab follows the list (users then see them after Refresh list). */
+  /** With the online sheet connected and its admin key on this phone, the MapPacks tab follows the list (users then see them after Sync). */
   function renderOrgBox(create) {
     const t = S.team, tied = !!(ORG && t && ORG.id === t.id), stale = tied && ORG.key && ORG.key !== t.key && ORG.key !== t.prevKey;
     $('admOrgBox').hidden = !!create || !t || !t.key;
@@ -27671,7 +27696,7 @@
     try {
       const list = await packShare('PCT', { b: S.team.b, s: S.team.s, k: S.team.k });
       const j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.onlineAdminKey, action: 'setList', list, id: S.team.id, rev: S.team.rev, ...(listKeyEnc() && keApart(S.team) ? { ke: listKeyEnc() } : {}), /* v2.42.5 */ dxfSeed: driveId(pol().dxfSeed || '') || '', cefSeed: driveId(pol().cefSeed || '') || '' }) }); // v2.32: and its plan template; ((templates, company CEF template) and its CEF template: sheet script v2.43.6)
-      if (!j || !j.ok) throw new Error(j && j.error === 'action' ? 'update the Apps Script in the sheet (v2.9) so phones get the list from it' : j && j.error === 'same version' ? `another admin phone already saved version ${S.team.rev} with other changes: update this ${DEV}'s list (Settings → Update list), then save your change again` : (j && j.error) || 'no answer'); // v2.42.4: same version
+      if (!j || !j.ok) throw new Error(j && j.error === 'action' ? 'update the Apps Script in the sheet (v2.9) so phones get the list from it' : j && j.error === 'same version' ? `another admin phone already saved version ${S.team.rev} with other changes: update this ${DEV}'s list (tap Sync), then save your change again` : (j && j.error) || 'no answer'); // v2.42.4: same version
       LOG.info('sheet.list', { rev: S.team.rev }); S.sheetListAt = { url, id: S.team.id, rev: S.team.rev }; persist();
     } catch (e) { LOG.warn('sheet.list.fail', errInfo(e)); toast(`The list was not sent to the online sheet: ${e.message || e}. Phones still get it from the join link or QR code.`, 7000); }
   }
@@ -27926,8 +27951,8 @@
     const list = $('packList'); list.innerHTML = '';
     const items = packCatalog();
     const listPacks = (pol().packs || []).length, sheetPacks = (S.cloud && S.cloud.packs && S.cloud.packs.length) || 0, own = !S.team || isAdmin();
-    $('packSource').textContent = packIndexErr || (listPacks || sheetPacks ? `Map packs from the admin${S.team ? ` (list “${S.team.name}” v${S.team.rev}${sheetPacks ? ` · online sheet read ${fmtTime(S.cloud.at)}` : ''})` : ''}. Tap Refresh list for new ones.`
-      : S.team ? 'No map packs from the admin yet. Tap Refresh list later, or ask your admin.' : `Map packs: import a file from this ${DEV}, or add a Google Drive link.`);
+    $('packSource').textContent = packIndexErr || (listPacks || sheetPacks ? `Map packs from the admin${S.team ? ` (list “${S.team.name}” v${S.team.rev}${sheetPacks ? ` · online sheet read ${fmtTime(S.cloud.at)}` : ''})` : ''}. Tap Sync for new ones.`
+      : S.team ? 'No map packs from the admin yet. Tap Sync later, or ask your admin.' : `Map packs: import a file from this ${DEV}, or add a Google Drive link.`);
     $('packLinkBox').hidden = true; // v2.41: no Google Drive links typed on the phone (map packs come from the admin, or Import a pack file)
     if (own && S.team) $('packLinkHint').textContent = `Links added here stay on this ${DEV}. To give a pack to everyone: Settings → Admin settings › Setup → Offline map packs.`;
     if (!items.length) list.innerHTML = '<p class="hint" style="margin:0">No map packs yet.</p>';
@@ -28749,7 +28774,7 @@
      - A field partner in a coordinator's team: My role shown, not changed (their coordinator sets it).
      - My field partners: Make coordinator (asked first): the teammate a coordinator of the company at once, with their own team (sheet script
        v2.43.9, teamPromote; with an older script: said, nothing done).
-     - The Team screen's header: a refresh icon (the same as Refresh: the sheet read, the team, roles and features).
+     - The Team screen's header: an icon (the same as Sync at its foot; not shown since beta 7.80: the sheet read, the team, roles and features).
      - Drawing editing turned on that did not reach the partner: the phone kept its last read of the sheet for 10 minutes (opening the app,
        Settings, Projects) and only Settings → Team → Refresh read it again; and an export whose task never ended could keep the features of
        its start. Now a team user's phone reads again after a minute (and when it comes back to the front), the Team screen reads when opened,
@@ -28789,7 +28814,7 @@
       await tmDo('Saving…', async () => { await tmPost('teamPromote', { who: b.dataset.promote }); LOG.info('team.promote', {}); toast(`${who} is a coordinator now.`, 4000); });
     }, 'Not changed');
   });
-  /** The Team screen's header: the refresh icon does what its Refresh button does. */
+  /** The Team screen's header: its icon does what its Sync button does ((beta 7.80) not shown any more). */
   $('tmRefreshTop').addEventListener('click', () => $('tmRefresh').click());
   /** A team user's phone coming back to the front: the sheet read again when it is more than a minute old (its features, its role). */
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && navigator.onLine !== false && tmUserNow()) Promise.resolve(cloudSync(false)).catch(() => {}); });
@@ -29024,7 +29049,7 @@
   });
 
   /* ---- the mailbox (the contractor's own script) ---- */
-  const MBX_WHY = { key: 'the mailbox did not accept the key (tap Refresh in Team; a coordinator may have changed it)', box: 'the mailbox did not accept this email', tid: 'bad transfer id', size: 'the file is too big for one call', parts: 'the file did not arrive complete', meta: 'the file details are too long', id: 'that file is not in the mailbox',
+  const MBX_WHY = { key: 'the mailbox did not accept the key (tap Sync in Team; a coordinator may have changed it)', box: 'the mailbox did not accept this email', tid: 'bad transfer id', size: 'the file is too big for one call', parts: 'the file did not arrive complete', meta: 'the file details are too long', id: 'that file is not in the mailbox',
     // beta 3.3 (QA-10): Google's limits and the mailbox's own answers, in plain words (full: see mbxWhy)
     rate: 'Google is limiting how fast the mailbox can work right now. It was tried again several times; try again in a few minutes',
     nojson: 'Google is busy: try again in a minute',
@@ -29127,7 +29152,7 @@
     busy('Checking the mailbox…');
     try {
       const h = await mbxPost(S.mbx.url, 'hello', { k: S.mbx.key });
-      if (!h.keyOk) throw new Error('the mailbox key changed: tap Refresh, then Check now again');
+      if (!h.keyOk) throw new Error('the mailbox key changed: tap Sync, then Test the mailbox again');
       const res = [], how = await mbxTest(S.mbx.url, S.mbx.key, (ok, t) => res.push([ok, t]));
       let space = '';
       try { const q = await mbxPost(S.mbx.url, 'space', { k: S.mbx.key }); if (q.limit) space = ` Drive space: ${(q.usage / 1073741824).toFixed(1)} of ${(q.limit / 1073741824).toFixed(0)} GB used.`; } catch (e) { space = ''; }
@@ -29984,7 +30009,7 @@
     await mbxSendSmall(o.kind, name, o.to, o.note ? { note: o.note } : {}, `Sending to ${tmFirst(o.to, o.toName)}`);
     o.st = 'resent'; persist(); busy(false); renderProjects(); toast(`Sent again to ${tmFirst(o.to, o.toName)}.`);
   }
-  $('mbxCheckIn').addEventListener('click', () => guard(async () => { // beta 3.4: Check brings in what is for projects here, as Sync does
+  $('mbxCheckIn').addEventListener('click', () => guard(async () => { // beta 3.4: Sync (until 7.79: Check) brings in what is for projects here, as Sync does
     let a = null; busy('Checking the mailbox…'); try { ({ a } = await mbxCheck({ ownBusy: true })); } finally { busy(false); } // (beta 7.9: its own busy screen no longer holds the updates back as "a record was open")
     const t = mbxAutoSay(a, null); if (t) toast(`Team mailbox: ${t}`, 6000);
   }, 'Not checked'));
@@ -30833,7 +30858,7 @@
         why: FX_FOUND.filter((w) => fx.found.why.includes(w)), note: '', reply: fx.found.note.trim().slice(0, 200), status: 'found', sent: false, round: Ls.round || 1, at: new Date().toISOString() };
       fxSetList(name, { ...Ls, items: Ls.items.concat([F]) }); fx.found = null; fx.view = 'card'; LOG.info('fix.found', { why: F.why.join('+') }); fxRender(); fxDraw();
     }
-    else if (k === 'send') { fx.min = true; fxRender(); openMbxSend(name, 'fp'); } // (beta 7.57, no merge) the answers go with the whole project: Sync sends nothing by itself (beta 3.4 to 7.56: Sync now)
+    else if (k === 'send') { fx.min = true; fxRender(); openMbxSend(name, 'fp'); } // (beta 7.57, no merge) the answers go with the whole project: Sync sends nothing by itself (beta 3.4 to 7.56: Sync did)
   });
   /* for the tests (synthetic records only) */
   const fxTestHooks = {
