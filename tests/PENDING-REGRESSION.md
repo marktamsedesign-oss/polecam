@@ -4,6 +4,21 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.80 / 2.45.82 (on beta 7.79 / 2.45.81; main is 2.45.80): zoom, NAP numbers along the cable, a photo for each trial, data link gaps 35 to 38, the 26 interface fixes
+
+The owner (25 and 26 Dec): six points of his own and two lists, with his answers to each choice. In the README's "What changed" (beta 7.80 / 2.45.82), with every older test changed on purpose, and in CLAUDE.md. New: the 36
+files under "Beta 7.80 / 2.45.82" in `tests/regression/REQUIRED.txt`; links 48 and 49 in `DATA-LINKS.txt`.
+
+The new tests were run on beta 7.79 too: 79 of their 87 checks fail there; the 8 that pass are about what had to stay as it was.
+
+The data link tests: 51 files, 181 of 181 checks.
+
+The whole suite on this release (26 Dec, on 99eb269, before the push), in one go: 518 files, 477 passed, 38 skipped (the same 38 as before), 3 failed: `t2433c` (the bin on a project's card), `t229a_v26` (a tap on the app's
+name) and `t243a` (the BETA tag). Each named a button that a fix the owner picked had moved (13, 6 and 6). They were changed on purpose and pass: 80 of 80, 16 of 16, 33 of 33. Two more Python tests that need private
+files, `t24221b_v28` and `t24226a_v28`, were changed for fix 25 and could not be run here. After 99eb269 only tests and documents changed.
+
+Not tried here, for a real phone: the zoom with fingers, the camera for each trial, Safari on an iPhone, reading outdoors, and the number read from a real meter's photo.
+
 ## Beta 7.79 / 2.45.81 (on beta 7.78 / 2.45.80): the number and unit read from a meter's photo, dBm and dB, data link gaps 30 to 34
 
 The owner (25 Dec): a list of five data link gaps, in the order 30, 31, 32, 34, 33, a commit and a test each, and a reader for the photo of the power meter. In the README's "What changed" (beta 7.79 / 2.45.81) and in
