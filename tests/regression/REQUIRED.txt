@@ -333,3 +333,5 @@ link-odn-approval-ends-with-reference-length-splices.spec.cjs
 link-odn-nap-numbers-by-the-route.test.cjs
 link-odn-names-and-order-in-the-app.spec.cjs
 link-odn-ids-with-the-olt-id-in-every-output.spec.cjs
+zoom-stays-on-the-point.spec.cjs
+zoom-steps.test.cjs

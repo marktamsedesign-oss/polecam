@@ -468,7 +468,7 @@
     if (!P.has(e.pointerId) && ST.carry && e.pointerType === 'mouse') { carryAt = [e.clientX, e.clientY]; if (!carryRaf) carryRaf = requestAnimationFrame(function () { carryRaf = 0; if (ST.carry && carryAt) carryDraw(carryD(carryAt[0], carryAt[1])); }); return; }
     if (!P.has(e.pointerId)) { if (e.pointerType === 'mouse') { var hk = hitAt(e.clientX, e.clientY); if (hk !== ST.hover) { ST.hover = hk; drawSel(); } $('stage').style.cursor = hk ? 'pointer' : ''; } return; }
     P.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (!act) return;
-    if (act.kind === 'pinch' && P.size === 2) { var pts = Array.from(P.values()), d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), f = d / act.d0, mx = (pts[0].x + pts[1].x) / 2, my = (pts[0].y + pts[1].y) / 2, k0 = act.k0 || k(); ST.vb[ST.view] = Object.assign({}, act.vb, { x: act.vb.x - (mx - (act.m0 || [mx])[0]) / k0, y: act.vb.y - (my - (act.m0 || [0, my])[1]) / k0 }); applyVB(); zoomAt(f, mx, my); return; }
+    if (act.kind === 'pinch' && P.size === 2) { if (!pinchGo) pinchGo = window.GeZoom.frame(pinch); pinchGo(act); return; }
     var dx = e.clientX - act.x0, dy = e.clientY - act.y0;
     if (!act.moved && Math.hypot(dx, dy) < 5) return;
     if (!act.moved) { act.moved = true;
@@ -555,7 +555,9 @@
   function onCtx(e) { if (e.target.closest && e.target.closest('.drwtb,.rtools,.info,.chg,.viewchip,button')) return; e.preventDefault(); if (Date.now() - lpAt < 900) return; if (act && act.kind !== 'tap') return;
     if (ST.carry) { carryOff(); act = null; P.clear(); window.UI.toast('Copy: stopped'); return; } /* (item 95) */
     if (act && !act.mouse && lpBox(act.key)) return; /* (Q2: a phone's own long press in Edit: ours decides, a box or the menu) */ act = null; P.clear(); ctxAt(e.clientX, e.clientY, pickAt(e.clientX, e.clientY)); }
-  function onWheel(e) { e.preventDefault(); var f = Math.exp(-(e.deltaY || 0) * (e.ctrlKey ? 0.01 : 0.0018)); zoomAt(f, e.clientX, e.clientY); }
+  /* (beta 7.80) a notch glides in, a trackpad goes with the fingers, one drawing a frame; always about the pointer */
+  var pinchGo = null; function pinch(a0) { if (act !== a0 || P.size !== 2) return; var pts = Array.from(P.values()), d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), f = d / act.d0, mx = (pts[0].x + pts[1].x) / 2, my = (pts[0].y + pts[1].y) / 2, k0 = act.k0 || k(); ST.vb[ST.view] = Object.assign({}, act.vb, { x: act.vb.x - (mx - (act.m0 || [mx])[0]) / k0, y: act.vb.y - (my - (act.m0 || [0, my])[1]) / k0 }); applyVB(); zoomAt(f, mx, my); } /* (two fingers: once a frame) */
+  var glide = null; function onWheel(e) { e.preventDefault(); var Z = window.GeZoom; if (!glide) glide = Z.glide({ step: function (dz, x, y) { zoomAt(Math.pow(2, dz), x, y); } }); glide.by(Z.stepOf(e, 0.26), e.clientX, e.clientY, Math.abs(e.deltaY) < 50); }
   function nudge(dx, dy) {
     var keys = rootsOf(ST.sel.filter(function (k2) { return C.partInfo(k2).can.move; })); if (!keys.length) return;
     C.change(keys.length > 1 ? keys.length + ' items nudged' : 'nudged', function () { keys.forEach(function (key) { var u = unitOf(key), E = ST.E[ST.view], o = autoFrom(key, Object.assign({}, E[key])); o.dx = +((o.dx || 0) + dx / u).toFixed(3); o.dy = +((o.dy || 0) + dy / u).toFixed(3); E[key] = o; }); }, { quiet: true, words: true });
