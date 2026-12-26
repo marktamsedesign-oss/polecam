@@ -321,7 +321,44 @@ body.phone .tbopt{top:6px;max-width:calc(100% - 12px);padding:3px 4px;gap:6px}
 .ptabs button{display:inline-flex;align-items:center;justify-content:center}.ptabs button>span{min-width:0;overflow:hidden;text-overflow:ellipsis}.ptabs .pdot{display:none;flex:none;width:9px;height:9px;margin:0 1px 0 5px;border-radius:50%;box-shadow:0 0 0 1.5px var(--surf)}.ptabs .pdot.ok{display:block;background:#2b8a3e}.ptabs .pdot.miss{display:block;background:#e67700}
 body.phone #bDone,body.phone #bBack{height:44px;padding:0 9px}body.phone .bar.nav{flex-wrap:wrap}body.phone .bar.nav .brand{display:none}body.phone .bar.nav .ptabs{order:2;margin-right:auto}body.phone .bar.nav .seg{order:3}body.phone .bar.nav #bUndo{order:4}body.phone .ptabs button{padding:0 8px;font-size:calc(12.5px * var(--fs,1))}
 @media (max-width:420px){body.phone .brand{display:none}}
-@media (max-width:439px){.ptabs button{position:relative}.ptabs .pdot{position:absolute;top:3px;right:2px;width:8px;height:8px;margin:0}}</style>
+@media (max-width:439px){.ptabs button{position:relative}.ptabs .pdot{position:absolute;top:3px;right:2px;width:8px;height:8px;margin:0}}
+/* ---- (beta 7.80, the owner's interface fixes, 4) the form on a phone and a tablet: every button and field 44 px high, the (i) with a larger place to tap, its words 13 px or more, what is typed 16 px (an iPhone zooms
+   the page in on a smaller field). A computer: as it was. ---- */
+/*4*/body.phone .bar .seg button{height:44px}
+body.phone #bUndo{height:44px;min-width:44px}
+body.phone .ptabs button{min-height:44px}
+body.phone .guide .b{height:44px}
+body.phone .panel :is(.b,.b.s){height:auto;min-height:44px}
+body.phone .panel .b.ic{width:44px;min-width:44px}
+body.phone .panel :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=color]):not([type=range]),select){height:auto;min-height:44px;font-size:max(16px,calc(14px * var(--fs,1)))}
+body.phone .panel :is(.sb,.lib,.eye,.li,.og button,.otog,.oeye,.osel select,.tabs button,summary,.seg button,.ib,.cabs .b,.row button){min-height:44px}
+body.phone .panel :is(.sb,.lib){min-width:44px}
+body.phone .status{font-size:max(13px,calc(12px * var(--fs,1)))}
+body.phone .desk.slim .home .hb{font-size:max(13px,calc(12px * var(--fs,1)))}
+body.phone .status .w{position:relative}
+body.phone .status .w::after{content:"";position:absolute;inset:-15px -8px}
+body.phone .panel .hi{position:relative}
+body.phone .panel .hi::after{content:"";position:absolute;inset:-12px}
+body.phone .panel :is(small,.f>span,.li span,.t th,.t .r,.nologo,.home .hb small,.leg small,.og button,.osel,.oeye,.olab,.ph .noimg,.chip,.signl small){font-size:max(13px,calc(13px * var(--fs,1)))}
+body.phone{--peek:88px}body.phone .shd{height:34px;padding-top:12px}body.phone .shd .status{overflow:clip visible;font-size:clamp(13px,3.65vw,calc(13px * var(--fs,1)))}body.phone .shd .status>*{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}body.phone .shd .status .w{flex:none;overflow:visible}body.phone .desk.slim .tabbody{padding-top:5px}
+@media (pointer:coarse){
+.bar .seg button{height:44px}
+#bUndo{height:44px;min-width:44px}
+.ptabs button{min-height:44px}
+.guide .b{height:44px}
+.panel :is(.b,.b.s){height:auto;min-height:44px}
+.panel .b.ic{width:44px;min-width:44px}
+.panel :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=color]):not([type=range]),select){height:auto;min-height:44px;font-size:max(16px,calc(14px * var(--fs,1)))}
+.panel :is(.sb,.lib,.eye,.li,.og button,.otog,.oeye,.osel select,.tabs button,summary,.seg button,.ib,.cabs .b,.row button){min-height:44px}
+.panel :is(.sb,.lib){min-width:44px}
+.status{font-size:max(13px,calc(12px * var(--fs,1)))}
+.desk.slim .home .hb{font-size:max(13px,calc(12px * var(--fs,1)))}
+.status .w{position:relative}
+.status .w::after{content:"";position:absolute;inset:-15px -8px}
+.panel .hi{position:relative}
+.panel .hi::after{content:"";position:absolute;inset:-12px}
+.panel :is(small,.f>span,.li span,.t th,.t .r,.nologo,.home .hb small,.leg small,.og button,.osel,.oeye,.olab,.ph .noimg,.chip,.signl small){font-size:max(13px,calc(13px * var(--fs,1)))}
+}/*4*/</style>
 </head>
 <body>
 <div id="nohost" hidden><h2>CEF Plan</h2><p>This page is part of G-eSAA. Open a CEF plan from the app: Projects, then a CEF-Plan project, or the site pin of an As-Plan project.</p></div>
