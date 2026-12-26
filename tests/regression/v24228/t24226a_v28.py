@@ -170,7 +170,7 @@ async def main():
         # Drawing style: the new rows, what the label reads (a UG cable: UG once), Defaults back to up to 3 and the full words
         await pg.click('#drawBtn'); await W(pg, 2000); await pg.click('#drawSetBtn'); await W(pg, 800)  # (beta 6.7, UX step 4: Plan style)
         r1 = await pg.inner_text('#stCabReads'); per1 = await pg.evaluate("() => [...document.querySelectorAll('#stCabPer .chip')].map((b) => b.getAttribute('aria-pressed'))")
-        await pg.click('#stReset'); await W(pg, 400); await pg.locator('#askBox button.primary').first.click(); await W(pg, 600)  # (beta 6.7, UX step 4: Reset… asks first)
+        await pg.click('#psStdUse'); await W(pg, 400); await pg.locator('#askBox button', has_text='Everything').first.click(); await W(pg, 600)  # (beta 7.80, interface fix 25, changed on purpose: one way back at the top, Back to the company standard… › Everything; was Reset to recommended at the foot)
         await pg.evaluate("() => { __polecam.S.exp.dxfLabels = 'std'; __polecam.persist(); }")  # (Reset… also sets the company standard's Tidy labels; this test's plans stay on Standard, as written)
         r2 = await pg.inner_text('#stCabReads'); per2 = await pg.evaluate("() => [...document.querySelectorAll('#stCabPer .chip')].map((b) => b.getAttribute('aria-pressed'))")
         sn = await pg.evaluate("() => ['stSiteName', 'stOdfPlace', 'stOdfLbl'].map((id) => [...document.querySelectorAll(`#${id} .chip`)].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.v)[0])")

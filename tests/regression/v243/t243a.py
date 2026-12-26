@@ -96,7 +96,7 @@ async def main():
             # --- 1. Juan: Team row, confirm email, Coordinator
             await close_sheets(A); await A.click('#settingsBtn'); await W(A, 600)
             check('T1 Settings shows Team for a phone with a company key and the online sheet', await A.is_visible('#goTeam'))
-            check('T1b beta: the BETA tag and the beta card', await A.is_visible('.betatag') and await A.is_visible('#betaBox'))
+            check('T1b beta: the BETA tag and the beta card', await A.is_visible('#betaTop') and await A.is_visible('#betaBox'))  # (beta 7.80, interface fix 6, changed on purpose: on a phone the tag stands by itself in the top bar, beside the project; the app's name and version are in Settings)
             await A.click('#goTeam'); await W(A, 800); await idle(A)
             check('T2 before confirming: the roles are locked', await A.locator('#tmRole .chip[disabled]').count() == 3, await txt(A, '#tmRoleInfo'))
             await A.click('#tmSend'); await idle(A); await W(A, 300)
@@ -125,7 +125,7 @@ async def main():
             check('M6 the mailbox refuses another key now that it is claimed', e2e('/mbx', {'action': 'hello', 'k': 'x' * 32}).get('keyOk') is False)
             await close_sheets(A); await open_team(A)
             ptr = await txt(A, '#tmMbxPtrState'); await open_mbx(A)
-            check('M7 Team shows the mailbox ready (set up by Juan Dela Cruz); Team Mailbox too, with Check now and Change key', 'Ready · set up by Juan Dela Cruz' in ptr and 'Ready · set up by Juan Dela Cruz' in await txt(A, '#tmMbxState') and await A.is_visible('#tmMbxCheck') and await A.is_visible('#tmMbxRekey'), (ptr, await txt(A, '#tmMbxState')))
+            check('M7 Team shows the mailbox ready (set up by Juan Dela Cruz); Team Mailbox too, with Test the mailbox and Change key', 'Ready · set up by Juan Dela Cruz' in ptr and 'Ready · set up by Juan Dela Cruz' in await txt(A, '#tmMbxState') and await A.is_visible('#tmMbxCheck') and await A.is_visible('#tmMbxRekey'), (ptr, await txt(A, '#tmMbxState')))
             await open_team(A)
             # --- 3. Pedro: confirm, Field Partner, ask to join
             await open_team(B); await confirm_email(B, PEDRO)
@@ -147,9 +147,9 @@ async def main():
             st = await state(B)
             check('P4 Pedro is in the team and got the mailbox (same address and key)', 'In the team' in await txt(B, '#tmCoList') and st['mbx'] and st['mbx']['url'] == MBX_URL and st['mbx']['key'] == key1, st['mbx'])
             await open_mbx(B)
-            check('P5 a field partner has Check now but not Set up or Change key', await B.is_visible('#tmMbxCheck') and not await B.is_visible('#tmMbxSetup') and not await B.is_visible('#tmMbxRekey'))
+            check('P5 a field partner has Test the mailbox but not Set up or Change key', await B.is_visible('#tmMbxCheck') and not await B.is_visible('#tmMbxSetup') and not await B.is_visible('#tmMbxRekey'))
             await B.click('#tmMbxCheck'); await idle(B, 30000); await W(B, 300)
-            check('P6 Check now works from Pedro\'s phone, straight to Google', 'straight to Google' in await txt(B, '#toast'), await txt(B, '#toast'))
+            check('P6 Test the mailbox works from Pedro\'s phone, straight to Google', 'straight to Google' in await txt(B, '#toast'), await txt(B, '#toast'))
             await open_team(B)
             # --- 6. Google refuses the direct send: the check goes through the script
             e2e('/direct?on=0')
