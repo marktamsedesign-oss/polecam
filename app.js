@@ -5198,7 +5198,7 @@
     let K = drwTbMainOf(L, vis, 7); drwTbPut(K); more(); // ((beta 7.30) Highlight too: as many as fit
     { const cap = main.querySelector('.drwtbpair[data-k="ssz"] > i'); if (cap) cap.textContent = L.length && L.every((m) => m.kind === 'towerarrow') ? 'Width' : TB_PAIR.ssz; } // ((beta 7.25, tower arrow) its Size: its width
     { const cap = main.querySelector('.drwtbpair[data-k="lw"] > i'); if (cap) cap.textContent = L.length && L.every((m) => m.kind === 'refline' || m.kind === 'refarea') ? 'Width' : TB_PAIR.lw; } // ((beta 7.26, grid and reference items) a reference line's or area's weight: its width
-    while (K.length && !one()) { K = K.slice(0, -1); drwTbPut(K); more(); } // (what does not fit waits under More, the least used first)
+    while (K.length && !one()) { K = window.innerWidth < 700 && K.includes('hl') && K.includes('turn') ? K.filter((k) => k !== 'hl') : K.slice(0, -1); drwTbPut(K); more(); } // (what does not fit waits under More, the least used first; (beta 7.80, interface fix 7) the words are 12 px on a phone: Highlight goes before Turn)
     if (xb.hidden) drw.tbX = false; tb.classList.toggle('xopen', !!drw.tbX); xb.setAttribute('aria-expanded', String(!!drw.tbX)); xb.setAttribute('aria-pressed', String(!!drw.tbX));
     tb.dataset.main = K.join(' '); // (for a check: the bar's tools)
   }

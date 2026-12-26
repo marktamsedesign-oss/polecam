@@ -2312,9 +2312,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   #drwStyle .chip.small::after,#drwStyle .dimwhy .btn.sm::after,#tutorial button.tutcat::after{content:"";position:absolute;left:0;right:0;top:50%;height:44px;margin-top:-22px}#drwStyle .qhelp::after{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px}
   #setCamera button:not(.btn),#drawTxtBox button:not(.btn),#dsBig{min-height:44px}#dsBig{min-width:44px}#drawTxtBox button{min-width:44px}
   /* fix 8: Legend, Help and the Drawing's small buttons: they look as they did, and a finger has 44 px */
-  details.help>summary,.drwauto button,.drwlegend>summary{position:relative}
-  #legendBtn::after,details.help>summary::after,.drwauto button::after,.drwlegend>summary::before{content:"";position:absolute;left:0;right:0;top:50%;height:44px;margin-top:-22px}
-  #drawCard .btn.small{min-height:44px}
+  details.help>summary,.drwauto button,.drwlegend>summary,#drawCard .btn.small{position:relative}
+  #legendBtn::after,details.help>summary::after,.drwauto button::after,#drawCard .btn.small::after,.drwlegend>summary::before{content:"";position:absolute;left:0;right:0;top:50%;height:44px;margin-top:-22px}
   .drwlegend:not([open]){overflow:visible}
   /* fix 5: the map's buttons in two columns where one goes under the top bar (app.js mtFit) */
   body:not(.deskpane) .mapbtns.cols{display:grid;width:auto;grid-auto-rows:48px;grid-auto-columns:48px;gap:10px}
