@@ -2301,6 +2301,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   /* fix 2: the pole form */
   #editor :is(.chip,.btn,.chip.small,.btn.small,select,summary),#editor .idline>.chip,#edSum button{min-height:44px}#editor :is(#pinSizeBtn,#pinLayerBtn){width:44px;height:44px}
   #svColors .sw{position:relative}#svColors .sw::after{content:"";position:absolute;inset:-10px -7px}
+  /* fix 5: the map's buttons in two columns where one goes under the top bar (app.js mtFit) */
+  body:not(.deskpane) .mapbtns.cols{display:grid;width:auto;grid-auto-rows:48px;grid-auto-columns:48px;gap:10px}
   /* fix 3: the camera and the marks of a photo */
   #zoomBar button{height:44px}#scanPrompt .spb{width:44px;height:44px}#scanPrompt .spb.skip{width:auto;border-radius:22px;padding:0 10px}#scanPrompt{column-gap:4px;padding-left:10px}#scanPrompt b{white-space:normal;line-height:1.1;font-size:min(calc(14px * var(--fs)),16px)}
   #boxModes .tool{height:44px}#boxColors{gap:10px}#boxColors .sw{position:relative}#boxColors .sw::after{content:"";position:absolute;inset:-10px -5px}

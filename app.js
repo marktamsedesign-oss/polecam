@@ -8088,6 +8088,14 @@
   }
   $('mapToolsBtn').addEventListener('click', () => mapToolsSet(S.mapTools === 'shut'));
   mapToolsSync();
+  /* (beta 7.80, the owner's interface fix 5) on a short phone, or with the browser's address bar showing, one column of map buttons went under the top bar, Add Pin first: what does not fit under it goes to a second
+     column beside the first, from the bottom up. My location and the fold button keep their place; with room enough: one column, as before. */
+  let mtFitT = 0; const mtFit = () => {
+    mtFitT = 0; const box = $('mapbtns'), B = [...box.children].filter((b) => b.tagName === 'BUTTON' && b.offsetParent), off = () => { if (!box.classList.contains('cols')) return; box.classList.remove('cols'); [...box.children].forEach((b) => { b.style.gridArea = ''; }); };
+    if (!B.length || document.body.classList.contains('deskpane')) { off(); return; } const T = $('topbar').getBoundingClientRect(), room = box.getBoundingClientRect().bottom - T.bottom - 6, rows = Math.max(1, Math.floor((room + 10) / 58)); if (B.length <= rows) { off(); return; }
+    if (!box.classList.contains('cols')) box.classList.add('cols'); const cols = Math.ceil(B.length / rows); B.forEach((b, i) => { const k = B.length - 1 - i, a = `${rows - (k % rows)} / ${cols - Math.floor(k / rows)}`; if (b.dataset.at !== a || !b.style.gridArea) { b.dataset.at = a; b.style.gridArea = a; } });
+  }, mtFitSoon = () => { if (!mtFitT) mtFitT = requestAnimationFrame(mtFit); };
+  window.addEventListener('resize', mtFitSoon); { const ob = new MutationObserver(mtFitSoon); ob.observe($('mapbtns'), { attributes: true, attributeFilter: ['hidden', 'class'], subtree: true }); ob.observe(document.body, { attributes: true, attributeFilter: ['class'] }); ob.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] }); } mtFitSoon();
   /* (beta 7.69, navigation 4) The Drawing's round tools on a phone or a tablet: Edit route, Fit and Map always show; #drawToolsBtn, the last of the
      column, folds Labels, Street View, Information, Regenerate and Get the roads (.tfold; index.html), as #mapToolsBtn does on the map. They start
      closed; the device remembers (S.drawTools). Edit route and a computer show their own column whatever the setting. */
