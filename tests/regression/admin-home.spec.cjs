@@ -49,10 +49,10 @@ test('a field user: the Your company card (Invite a coworker, Sync now, More), n
     assert.equal(card.head, 'Your company');
     assert.equal(card.name, 'DEMO CONTRACTOR');
     assert.match(card.sub, /^Company list version 1 · (synced (just now|\d+ min ago)|not synced yet)$/);
-    assert.deepEqual(card.btns, ['Invite a coworker', 'Sync now', 'More'], 'two buttons and More');
+    assert.deepEqual(card.btns, ['Invite a coworker', 'Sync', 'More'], 'two buttons and More'); // ((beta 7.80, interface fix 23, changed on purpose) one word for reading the sheet: Sync; was Sync now)
     assert.deepEqual(await shown(page, ['inviteBtn', 'cloudSyncBtn', 'goAdmin', ...OLD_ROW]), { inviteBtn: true, cloudSyncBtn: true, goAdmin: false, ...Object.fromEntries(OLD_ROW.map((k) => [k, false])) });
     await page.click('#coMore'); await page.waitForTimeout(200);
-    assert.equal(await vis(page, 'teamUpdate'), true, 'More: Update list');
+    assert.equal(await vis(page, 'teamUpdate'), true, 'More: Use a new join link');
     assert.equal(await page.evaluate(() => document.getElementById('coMore').textContent.trim()), 'Less');
     assert.equal(await page.evaluate(() => document.scrollingElement.scrollWidth > innerWidth + 1), false, 'no sideways scroll');
     // Admin settings is never theirs: the list's policies instead, never Admin home

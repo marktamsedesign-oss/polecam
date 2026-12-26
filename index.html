@@ -3572,20 +3572,20 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <button class="rowbtn" id="goLog" type="button"><span class="ic"><svg><use href="#i-list"/></svg></span><span class="t"><b>App log</b><span id="logSub">Errors and timings, to send for support</span></span><span class="chev"><svg><use href="#i-chev"/></svg></span></button>
     </div>
     <div class="sectionh" id="coHead">Company list</div>
-    <!-- (beta 7.59, admin) one card, "Your company": the company, the list's version and when it was synced, Invite a coworker and Sync now;
-         More: Update list, Switch list and the sync mode. Admins: Admin settings (#goAdmin) under it -->
+    <!-- (beta 7.59, admin) one card, "Your company": the company, the list's version and when it was synced, Invite a coworker and Sync;
+         More: Use a new join link, Switch list and the sync mode. Admins: Admin settings (#goAdmin) under it -->
     <div class="group cocard" id="coCard" hidden>
       <b class="coname" id="coName">–</b>
       <p class="hint cosub" id="coSub"></p>
       <p class="hint" id="coLists" hidden></p>
       <p class="hint" id="cloudInfo" hidden></p>
       <p class="hint" id="coopInfo" hidden></p>
-      <div class="row"><button class="btn sm primary" id="inviteBtn" type="button" hidden>Invite a coworker</button><button class="btn sm" id="cloudSyncBtn" type="button" hidden>Sync now</button></div>
+      <div class="row"><button class="btn sm primary" id="inviteBtn" type="button" hidden>Invite a coworker</button><button class="btn sm" id="cloudSyncBtn" type="button" hidden>Sync</button></div>
       <div id="myInvites" class="invlist" hidden></div>
       <button class="linkbtn comore" id="coMore" type="button" aria-expanded="false" aria-controls="coMoreBox">More</button>
       <div id="coMoreBox" hidden>
         <label class="field" id="syncModeBox" hidden>SYNC WITH THE ONLINE SHEET<select id="setSync"><option value="change">On every change (recommended)</option><option value="hour">Every hour</option><option value="manual">Only when I tap Sync</option></select></label>
-        <div class="row"><button class="btn sm" id="teamUpdate" type="button">Update list</button><button class="btn sm" id="teamSwitch" type="button" hidden>Switch list</button></div>
+        <div class="row"><button class="btn sm" id="teamUpdate" type="button">Use a new join link</button><button class="btn sm" id="teamSwitch" type="button" hidden>Switch list</button></div>
       </div>
     </div>
     <div class="rows">
@@ -3755,7 +3755,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <button class="btn primary" id="tmNew" type="button">+ New project</button>
     </div>
     <section class="group mbxbox" id="mbxBox" hidden aria-labelledby="mbxBoxT">
-      <div class="mbxhead"><b id="mbxBoxT">Team mailbox</b><button class="btn sm" id="mbxCheckIn" type="button">Check</button></div>
+      <div class="mbxhead"><b id="mbxBoxT">Team mailbox</b><button class="btn sm" id="mbxCheckIn" type="button">Sync</button></div>
       <div id="mbxIn" class="mbxlist"></div>
       <details class="mbxout" id="mbxOutBox" hidden><summary id="mbxOutSum">Sent by you</summary><div id="mbxOut" class="mbxlist"></div></details>
       <p class="hint" id="mbxBoxInfo" style="margin:0"></p>
@@ -3898,13 +3898,13 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <input type="search" id="crSearch" placeholder="Search email or company" autocomplete="off" aria-label="Search the users">
     <div id="crList" class="bslist"></div>
   </div>
-  <div class="foot"><button class="btn grow" id="crAdd" type="button">Add a user</button><button class="btn primary grow" id="crRefresh" type="button">Refresh</button></div>
+  <div class="foot"><button class="btn grow" id="crAdd" type="button">Add a user</button><button class="btn primary grow" id="crRefresh" type="button">Sync</button></div>
 </section>
 <section class="sheet" id="teamSheet" hidden aria-labelledby="tmTitle">
   <header>
     <button class="iconbtn" data-close aria-label="Back"><svg><use href="#i-back"/></svg></button>
     <h2 id="tmTitle">Team</h2>
-    <button class="iconbtn dupact" id="tmRefreshTop" type="button" aria-label="Refresh: your team, roles and features" title="Refresh: your team, roles and features"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg></button><!-- (beta 7.27, team roles) -->
+    <button class="iconbtn dupact" id="tmRefreshTop" type="button" aria-label="Sync: your team, roles and features" title="Sync: your team, roles and features"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg></button><!-- (beta 7.27, team roles) -->
   </header>
   <div class="body">
     <p class="hint" id="tmIntro">A coordinator sends projects to his field partners and gets their surveys back through your company's mailbox. Working alone? Choose Work on my own: nothing changes.</p>
@@ -3949,7 +3949,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     </div>
     <p class="warnline" id="tmErr" hidden></p>
   </div>
-  <div class="foot"><button class="btn primary grow" id="tmRefresh" type="button">Refresh</button></div>
+  <div class="foot"><button class="btn primary grow" id="tmRefresh" type="button">Sync</button></div>
 </section>
 <section class="sheet" id="mbxSetSheet" hidden aria-labelledby="mbxSetTitle">
   <header>
@@ -3962,11 +3962,11 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <h3>Company mailbox</h3>
       <p class="keystate" id="tmMbxState">–</p>
       <p class="hint" id="tmMbxInfo"></p>
-      <div class="row" id="tmMbxBtns"><button class="btn sm primary" id="tmMbxSetup" type="button" hidden>Set up the mailbox</button><button class="btn sm" id="tmMbxCheck" type="button" hidden>Check now</button><button class="btn sm" id="tmMbxRekey" type="button" hidden>Change key</button></div>
+      <div class="row" id="tmMbxBtns"><button class="btn sm primary" id="tmMbxSetup" type="button" hidden>Set up the mailbox</button><button class="btn sm" id="tmMbxCheck" type="button" hidden>Test the mailbox</button><button class="btn sm" id="tmMbxRekey" type="button" hidden>Change key</button></div>
     </div>
     <p class="warnline" id="mbxSetErr" hidden></p>
   </div>
-  <div class="foot"><button class="btn primary grow" id="mbxSetRefresh" type="button">Refresh</button></div>
+  <div class="foot"><button class="btn primary grow" id="mbxSetRefresh" type="button">Sync</button></div>
 </section>
 <section class="sheet" id="mbxSheet" hidden aria-labelledby="mbTitle">
   <header>
@@ -4188,7 +4188,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <div id="packList" style="display:flex;flex-direction:column;gap:8px"></div>
       <button class="btn primary" id="areaDl" type="button">⬇ Download an area for offline use</button>
       <p class="hint" id="areaDlInfo" style="margin:0">The map view or the project's area, cut from the Protomaps basemap build (OpenStreetMap data) and kept as a pack. Use Wi-Fi: a town is a few MB.</p>
-      <div class="row"><button class="btn grow primary" id="packImport" type="button">Import a pack file</button><button class="btn grow" id="packRefresh" type="button">Refresh list</button></div>
+      <div class="row"><button class="btn grow primary" id="packImport" type="button">Import a pack file</button><button class="btn grow" id="packRefresh" type="button">Sync</button></div>
       <input type="file" id="packFileInput" hidden>
       <div id="packLinkBox" style="display:flex;flex-direction:column;gap:8px">
       <span class="lbl">ADD A GOOGLE DRIVE LINK (THIS PHONE ONLY)</span>
@@ -4319,9 +4319,9 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       </div>
       <div class="group" data-admpg="people">
         <h3>Companies and vendors</h3>
-        <p class="hint" style="margin:0">The companies and vendors come from the online Google Sheet only (its <b>Company List</b> or <b>Companies</b> tab). Add, rename or remove a company there, then tap <b>Refresh from the sheet</b> and save the list. Set the sheet below (web app URL, read key and admin key).</p>
+        <p class="hint" style="margin:0">The companies and vendors come from the online Google Sheet only (its <b>Company List</b> or <b>Companies</b> tab). Add, rename or remove a company there, then tap <b>Sync</b> and save the list. Set the sheet below (web app URL, read key and admin key).</p>
         <div id="admCos" class="cochips"></div>
-        <div class="row"><button class="btn grow" id="admCoRefresh" type="button">Refresh from the sheet</button></div>
+        <div class="row"><button class="btn grow" id="admCoRefresh" type="button">Sync</button></div>
         <p class="hint" id="admCoInfo" style="margin:0"></p>
         <label class="field">ADMIN COMPANY: its staff (with the admin PIN) are admins and inspectors; everyone else is a contractor user<select id="admOwner"></select></label>
         <div class="field" id="admUsersSheet" hidden><span class="lbl">ADMIN USERS · FROM THE ONLINE SHEET (ADMIN USERS TAB)</span><div id="admUsersList" class="admusers"></div><p class="hint" id="admUsersInfo" style="margin:0"></p></div>
@@ -4392,7 +4392,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <p class="hint" id="admListsInfo" style="margin:0"></p>
         <div id="admListsRows" class="invlist"></div>
         <div id="admListsBad" hidden></div>
-        <div class="row"><button class="btn sm" id="admListsOpen" type="button" hidden>Open the online sheet</button><button class="btn sm" id="admListsSync" type="button" hidden>Read the sheet now</button></div>
+        <div class="row"><button class="btn sm" id="admListsOpen" type="button" hidden>Open the online sheet</button><button class="btn sm" id="admListsSync" type="button" hidden>Sync</button></div>
         <div class="row" id="admListsCopyRow" hidden><button class="btn sm primary" id="admListsCopy" type="button">Copy these lists into the sheet</button></div>
         <p class="hint" id="admListsHint" style="margin:0">Empty column: the built-in list. Blank cells and repeats are dropped. Old records keep their values.</p>
         <details class="admsub" id="admBoqBox"><summary>Lists kept in the company list (used when the sheet's column is empty)</summary>
@@ -4443,7 +4443,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       </div>
       <div class="group" data-admpg="setup">
         <h3>Offline map packs</h3>
-        <p class="hint help">Upload each .pmtiles map pack and each .roadpack road pack (made with tools/osm-pack) to Google Drive and share it as “Anyone with the link”. Paste one line per pack: name | Drive link | size in MB (lines starting with # are skipped; 30 packs at most). Users see these packs under Maps after they take this list version (join link or QR code), or after Refresh list when the online sheet is connected. Users cannot add links themselves.</p>
+        <p class="hint help">Upload each .pmtiles map pack and each .roadpack road pack (made with tools/osm-pack) to Google Drive and share it as “Anyone with the link”. Paste one line per pack: name | Drive link | size in MB (lines starting with # are skipped; 30 packs at most). Users see these packs under Maps after they take this list version (join link or QR code), or after Sync when the online sheet is connected. Users cannot add links themselves.</p>
         <textarea id="admPacks" style="min-height:80px" placeholder="Mindanao | https://drive.google.com/file/d/…/view | 200" aria-label="Offline map packs, one per line"></textarea>
         <label class="field">AREA DOWNLOAD SOURCE (optional): a .pmtiles file on your own storage that allows range requests, e.g. a copy of a Protomaps build on Cloudflare R2. Blank = the Protomaps daily build.<input type="url" id="admAreaSrc" placeholder="https://…/planet.pmtiles" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
         <label class="field">GOOGLE DRIVE API KEY (optional): lets the website and iPhones download the Drive packs above with one tap (Download), like the Android app. Make it once in Google Cloud (Google Drive API, key restricted to this website); the packs must be shared <i>Anyone with the link</i>. Blank = website users open the pack in Drive and import the file.<input type="text" id="admDriveKey" placeholder="AIza…" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60"></label>
