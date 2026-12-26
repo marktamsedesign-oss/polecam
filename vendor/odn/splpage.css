@@ -169,3 +169,4 @@ details.oinfo>summary{cursor:pointer;min-height:40px;padding:9px 4px;color:var(-
 .oslt{display:block;color:var(--muted);font-size:.86em;font-weight:400}.oslt:empty{display:none}
 .pmis{color:#c2410c}:root[data-theme="dark"] .pmis,:root[data-theme="dark"] .oph.miss{color:#ffa94d}
 .pmis{color:#c2410c}:root[data-theme="dark"] .pmis,:root[data-theme="dark"] .oph.miss{color:#ffa94d}
+.olun{margin:0 0 8px;font-weight:600;color:#1864ab}.olun[hidden]{display:none}:root[data-theme="dark"] .olun{color:#a5d8ff}
