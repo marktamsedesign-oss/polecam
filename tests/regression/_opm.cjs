@@ -9,7 +9,7 @@ const frame = async (page) => { let fr = null; for (let i = 0; i < 100 && !fr; i
 async function test(page, pole) { await page.evaluate((k) => { const p = window.__polecam.points.find((x) => x.poleId === k); window.__polecam.splice.open('', { test: `${p.id}:1` }); }, pole); return frame(page); }
 async function open(env, o) {
   const L = W.toApp(P); for (const [k, h] of Object.entries(o.opm || {})) L.recs.find((r) => r.poleId === k).opm = { 1: copy(h) };
-  const e = await env.open({ dev: o.dev || R.PHONE, user: o.user || R.JUAN, seed: N.SEED, project: P, projects: { [P]: { recs: L.recs, meta: { ...L.meta, ...(o.meta || {}) } } }, photos: o.photos }); await N.synced(e.page); return { ...e, fr: o.at === '' ? null : await test(e.page, o.at || 'DP-A3') };
+  const e = await env.open({ dev: o.dev || R.PHONE, user: o.user || R.JUAN, seed: N.SEED, project: P, projects: { [P]: { recs: L.recs, meta: { ...L.meta, ...(o.meta || {}) } } }, photos: o.photos, settings: o.settings || null }); await N.synced(e.page); return { ...e, fr: o.at === '' ? null : await test(e.page, o.at || 'DP-A3') };
 }
 const shut = async (page, fr) => { await fr.click('.dlg .x'); await page.waitForSelector('#spliceSheet', { state: 'hidden' }); await page.waitForTimeout(400); };
 /** The test as the record keeps it (null: none). */
