@@ -1,7 +1,7 @@
 /* (beta 7.16, Theme) the owner: "Dark mode or Light mode on the theme." Run: node --test tests/theme.spec.cjs (or python3 tests/run_all.py --only theme).
    Settings › Theme: Light (the look as it always was, the default), Dark, or Same as the phone (Dark while the phone is in dark mode). The app on a
    phone (393 x 852) and a computer (1280 x 800), the made-up As-Plan project of drawing-menu.spec.cjs with its cable (RUN 1), the made-up template:
-   - the setting: four choices ((B7) Outdoor, the fourth: tests/ui-text-size.spec.cjs), beside Text size at the bottom of Settings; Light with nothing chosen; a choice on the page at once and kept on the
+   - the setting: four choices ((B7) Outdoor, the fourth: tests/ui-text-size.spec.cjs), beside Text size in Settings › Screen, near the top ((beta 7.80, interface fix 11) it was at the bottom); Light with nothing chosen; a choice on the page at once and kept on the
      phone (its settings: theme), the status bar's colour (theme-color) with it; found by the Tutorial's search (theme, dark mode: the topic
      "Theme: light or dark" first, its Show me rings the setting) and by Plan style's Find a setting (Theme, Settings: a tap opens Settings at it);
    - before the first paint: opened with Dark kept, or Same as the phone with the phone dark, the page is dark from its first frame (the theme on
@@ -328,7 +328,7 @@ test('Settings › Theme: Light, Dark, Same as the phone; Light at first; kept o
   await page.evaluate(() => window.__polecam.openStyle()); await page.waitForTimeout(700);
   await page.fill('#plFindQ', 'dark mode'); await page.waitForTimeout(300);
   const found = await page.evaluate(() => [...document.querySelectorAll('#plFindRes .plfr')].map((b) => [b.querySelector('b').textContent, b.querySelector('small').textContent, b.dataset.app || '']));
-  assert.deepEqual(found, [['Theme', 'Settings, at the bottom', 'setThemeRow']], 'Find a setting: dark mode');
+  assert.deepEqual(found, [['Theme', 'Settings › Screen', 'setThemeRow']], 'Find a setting: dark mode');
   await page.evaluate(() => document.querySelector('#plFindRes .plfr[data-app]').click());
   const at = await until(() => page.evaluate(() => { const r = document.getElementById('setThemeRow'), b = r.getBoundingClientRect(); return !document.getElementById('settings').hidden && r.classList.contains('sthl') && b.top >= 0 && b.bottom <= innerHeight ? document.activeElement.id : null; }), 'Settings at Theme');
   assert.equal(at, 'setTheme', 'Settings open, the Theme row marked and seen, its choice focused');

@@ -1,0 +1,19 @@
+/* Regression test (the owner's interface prompt, fix 11). What the user saw: Outdoor (for bright sun) and Text size, the two settings a surveyor needs in the field, were the last things in Settings, under About.
+   Found: 2026-12-25. Fixed in: Beta 7.80 / 2.45.82.
+   The rule: a part "Screen" straight after Account holds Text size, Theme and "Keep the help text on every screen open"; on a phone it is on the first screen or at most one swipe away. About keeps the version and
+   the credits. The four themes, their names and the default are the same; the places that point here say where it is.
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name is made up.
+   Run: node --test tests/regression/ui-screen-settings-near-top.spec.cjs */
+'use strict';
+const { test, before, after } = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
+const U = require('./_ui.cjs'), R = U.R; let env = null; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
+const T0 = '2026-12-24T02:00:00.000Z', REC = { id: 'c1', project: 'DEMO SCREEN', element: 'Pole', poleId: 'DP-1', status: 'Existing', lat: 7.1, lon: 125.6, created: T0, updated: T0, takenAt: T0, by: 'Juan Demo' };
+
+for (const [n, dev] of [['a phone', U.P390], ['a computer', U.PC]]) test(`Settings: Screen straight after Account: ${n}`, { timeout: 90000 }, async () => {
+  const { page, ctx, errors } = await env.open({ dev, user: R.JUAN, seed: 'demo-screen', project: 'DEMO SCREEN', projects: { 'DEMO SCREEN': { recs: [REC], meta: { mode: 'survey', purpose: 'As-plan', contractor: 'DEMO CONTRACTOR' } } } }); try {
+    await page.evaluate(() => document.getElementById('settingsBtn').click()); await page.waitForTimeout(500); const S = await page.evaluate(() => { const b = document.querySelector('#settings .body'), y = (i) => { const e = document.getElementById(i), r = e.getBoundingClientRect(); return r.height ? Math.round(r.bottom + b.scrollTop) : null; }; return { heads: [...b.querySelectorAll('.sectionh')].filter((e) => e.offsetParent).map((e) => e.textContent.trim()), size: y('setTextSize'), theme: y('setTheme'), help: y('setShowHelp'), h: innerHeight, about: [...document.getElementById('aboutVer').closest('.group').querySelectorAll('select, input')].length, themes: [...document.getElementById('setTheme').options].map((o) => o.textContent), val: document.getElementById('setTheme').value }; });
+    assert.deepEqual(S.heads.slice(0, 3), ['Account', 'Screen', 'Field work'], S.heads.join()); assert.equal(S.heads[S.heads.length - 1], 'About'); assert.equal(S.about, 0, 'About: the version and the credits'); for (const k of ['size', 'theme', 'help']) assert.ok(S[k] && S[k] < 1.5 * S.h, `${k}: ${S[k]} of ${S.h}`); assert.deepEqual(S.themes, ['Light (default)', 'Dark', `Same as the ${dev === U.PC ? 'computer' : 'phone'}`, 'Outdoor (bright sun)']); assert.equal(S.val, 'light');
+    await page.selectOption('#setTheme', 'outdoor'); assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-look')), 'outdoor'); await page.selectOption('#setTextSize', '1.45'); assert.equal(await page.evaluate(() => document.documentElement.style.getPropertyValue('--fs')), '1.45'); assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+test('the tutorial and Find a setting say where it is', () => { const T = ['app.js', 'tutorial.js'].map((f) => fs.readFileSync(path.join(__dirname, '../..', f), 'utf8')); assert.ok(!/(At the bottom of Settings: \*\*Text size|Settings → at the bottom, \*\*Theme|Settings, at the bottom)/.test(T.join('\n'))); assert.ok(/Settings › Screen/.test(T[0])); assert.equal((T[1].match(/\*\*Screen\*\*, near the top/g) || []).length, 2); });
