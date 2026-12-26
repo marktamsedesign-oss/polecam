@@ -35,7 +35,7 @@
     var was = snap(); if (ch.A) ST.A = ch.A; if (ch.C) ST.C = Object.assign({}, ST.C, ch.C); if (ch.K) ST.K = Object.assign({}, ST.K, ch.K); if (ch.W) ST.W = Object.assign({}, ST.W, ch.W); if (ch.M) { var mm = Object.assign({}, ST.M); Object.keys(ch.M).forEach(function (k) { if (ch.M[k] && Object.keys(ch.M[k]).length) mm[k] = ch.M[k]; else delete mm[k]; }); ST.M = mm; } if (ch.O) { var n = Object.assign({}, ST.O); Object.keys(ch.O).forEach(function (k) { if (ch.O[k] && Object.keys(ch.O[k]).length) n[k] = ch.O[k]; else delete n[k]; }); ST.O = n; } if (!(o && o.look)) ST.A = Object.assign({}, ST.A, { started: true });
     if (snap() === was) return false; ST.undo.push(was); if (ST.undo.length > 100) ST.undo.shift(); ST.redo = []; if (o && o.typed) { render(true); saveSoon(); } else after(say); return true;
   }
-  function step(from, to, w) { if (!from.length || ST.viewOnly) return; to.push(snap()); var s = JSON.parse(from.pop()); ST.A = s.A; ST.O = s.O; ST.C = s.C || {}; ST.M = s.M || {}; ST.K = s.K || {}; ST.W = s.W || {}; if (BOX) closeBox(); after(w); }
+  function step(from, to, w) { if (!from.length || ST.viewOnly) return; to.push(snap()); var s = JSON.parse(from.pop()); ST.A = s.A; ST.O = s.O; ST.C = s.C || {}; ST.M = s.M || {}; ST.K = s.K || {}; ST.W = s.W || {}; gotBack(); if (BOX) closeBox(); after(w); }
   function undo() { step(ST.undo, ST.redo, 'Undone'); } function redo() { step(ST.redo, ST.undo, 'Done again'); }
   function after(say) { compute(); render(); if (say) toast(say); saveSoon(); }
   var sT = 0, sO = '', sC = {}, sM = {}, sK = {}, sW = {}, busy = Promise.resolve();
@@ -256,11 +256,15 @@
   }
   /* ---- (beta 7.79, the owner: "add a opm photo or image reader for the result and to flag if the result is in dbm instead of dB"; "Suggest it, one tap to accept"; "Accept both, by the unit read") the number
      read from a trial's photo (the app does it, offline: HOST.opmRead). Nothing goes in the test by itself: it is offered under the port, and one that is not what was typed is said. pr: { photo key: [number, unit] } ---- */
+  /* (beta 7.80, the owner's gap 38) GOT: the number read from each photo, by the photo's id, for as long as the page is open: an Undo or a Redo (step) gives it back to every trial that has that photo and no number,
+     as the number comes a moment after its photo, outside the steps. "Keep mine" and ✕ (pr: 0) are steps of their own, and stay as the step has them. */
+  var GOT = {};
+  function gotBack() { var M = null; Object.keys(ST.M).forEach(function (k) { var h = ST.M[k], ph = h.ph || {}, L = Object.keys(ph).filter(function (p) { return GOT[ph[p]] && (h.pr || {})[p] == null; }); if (!L.length) return; var n = clone(h); n.pr = n.pr || {}; L.forEach(function (p) { n.pr[p] = GOT[ph[p]].slice(); }); M = M || Object.assign({}, ST.M); M[k] = n; }); if (M) ST.M = M; }
   var RD = {}, TRIED = {}, fmt = function (v) { return '−' + Math.abs(v).toFixed(2); };
   function phRead(key, P) {
     var t = lossOf(key); if (!t || !HOST || !HOST.opmRead || ST.viewOnly) return Promise.resolve(0); P = P.map(String).filter(function (p) { return (t.h.ph || {})[p] && !RD[key + '|' + p]; }); P.forEach(function (p) { RD[key + '|' + p] = 1; }); unders(key); var n = 0;
     return P.reduce(function (c, p) { return c.then(function () { var id = ((lossOf(key) || { h: {} }).h.ph || {})[p]; return HOST.opmRead(id).catch(function () { return null; }).then(function (r) {
-      delete RD[key + '|' + p]; TRIED[id] = 1; var x = lossOf(key); if (r && x && (x.h.ph || {})[p] === id && !ST.viewOnly) { n++; var h = clone(ST.M[key]) || {}, M = {}; h.pr = h.pr || {}; h.pr[p] = [Math.round(-Math.abs(r.v) * 1000) / 1000, r.u || '']; M[key] = h; ST.M = Object.assign({}, ST.M, M); saveSoon(); } if (BOX) live(key); else render(); if (VW && VW.key === key && VW.p === p) phView(key, p); }); }); }, Promise.resolve()).then(function () { return n; });
+      delete RD[key + '|' + p]; TRIED[id] = 1; if (r) GOT[id] = [Math.round(-Math.abs(r.v) * 1000) / 1000, r.u || '']; var x = lossOf(key); if (r && x && (x.h.ph || {})[p] === id && !ST.viewOnly) { n++; var h = clone(ST.M[key]) || {}, M = {}; h.pr = h.pr || {}; h.pr[p] = GOT[id].slice(); M[key] = h; ST.M = Object.assign({}, ST.M, M); saveSoon(); } if (BOX) live(key); else render(); if (VW && VW.key === key && VW.p === p) phView(key, p); }); }); }, Promise.resolve()).then(function () { return n; });
   }
   function prSay(t, k) { var q = t.r.rows[LS.phPort(k) - 1], r = q && LS.photoOf(t.h, q, LS.phTrial(k)); return !r || r.k === 'same' ? '' : ' · the photo shows ' + fmt(r.v) + (r.u ? ' ' + r.u : ''); }
   /** Under a port's row: what the photo of each trial says, with the tap that takes it; its two units. */
