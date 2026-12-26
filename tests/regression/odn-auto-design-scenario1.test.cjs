@@ -36,9 +36,9 @@ test('500 m within one LCP, and up to 100 m more rather than an LCP for one NAP;
 test('six streets: each its own sub-feeder from one feeder, no more than five LCPs on one, numbered down the feeder', () => {
   const I = W.town({ nx: 6, ny: 3 }), T = check(L.design(W.nap(I, I.records.filter((r) => /^s\d_(2|4|6|8|10)$/.test(r.id)).map((r) => r.id)), {})); assert.equal(T.cables.filter((c) => c.role === 'feeder').length, 1); assert.equal(T.naps.length, 30); assert.equal(T.legs.length, 6); assert.deepEqual(T.legs.map((g) => T.lcps.find((l) => l.key === g.lcps[0]).id), ['L901', 'L906', 'L911', 'L916', 'L921', 'L926']);
 });
-test('more legs than a 72C carries: a bigger feeder; more than a 144C: said', () => {
-  const I = W.town({ nx: 9, ny: 2 }), D = L.design(W.nap(I, I.records.filter((r) => /^s\d_[36]$/.test(r.id)).map((r) => r.id)), {}); check(D); assert.equal(D.runs[0].cores, 144);
-  const J = W.town({ nx: 14, ny: 1 }), G = L.design(W.nap(J, J.records.filter((r) => /^s\d+_3$/.test(r.id)).map((r) => r.id)), {}); assert.ok(G.notes.some((t) => /legs need \d+ fibers: more than one 144C/.test(t)), JSON.stringify(G.notes));
+test('more legs than a 72C carries: a bigger feeder; more than a 144C: said', () => { /* (beta 7.81: four NAPs to a street, where it was two or one: with the fewest LCPs the streets that had less share one) */
+  const I = W.town({ nx: 9, ny: 2 }), D = L.design(W.nap(I, I.records.filter((r) => /^s\d_[1357]$/.test(r.id)).map((r) => r.id)), {}); check(D); assert.equal(D.runs[0].cores, 144);
+  const J = W.town({ nx: 14, ny: 1 }), G = L.design(W.nap(J, J.records.filter((r) => /^s\d+_[1-4]$/.test(r.id)).map((r) => r.id)), {}); assert.ok(G.notes.some((t) => /legs need \d+ fibers: more than one 144C/.test(t)), JSON.stringify(G.notes));
 });
 test('hand changes kept: an LCP put by hand stays where it is and starts its group; a pole with two boxes gets its LCP in a closure before it', () => {
   const I = W.nap(W.town({ nx: 1, ny: 4 }), ['s1_1', 's1_3', 's1_5', 's1_7', 's1_9']), h = W.pole(I, 's1_5'); h.nap2 = true; h.boq.nap2Type = 'LCP 1x4'; const T = check(L.design(I, {}), { notes: [] }); assert.deepEqual(T.lcps.map((l) => [l.pole, l.naps.length]), [['s1_1', 2], ['s1_5', 3]]);
