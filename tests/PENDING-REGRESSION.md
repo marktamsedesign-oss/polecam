@@ -4,6 +4,19 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.81 / 2.45.83 (on beta 7.80 / 2.45.82; main is 2.45.80): the meter reader, the fewest LCPs, ODF ports of a leg, clusters and boundaries edited
+
+The owner (26 Dec): five points, with answers to each choice. In the README's "What changed" (beta 7.81 / 2.45.83), with the three older tests changed on purpose, and in CLAUDE.md. New: the 7 files under "Beta 7.81 / 2.45.83" in
+`tests/regression/REQUIRED.txt`; links 50 and 51 in `DATA-LINKS.txt`, and link 47 has one more test. On beta 7.80, 17 of the first 22 of their checks fail and the file of the reading rules stops; the 5 that pass are about what had to
+stay as it was.
+
+The data link tests: 54 files, 190 of 190 checks.
+
+The whole suite on this release (26 Dec, on 0ae0323, before the push), in one go: 525 files, 486 passed, 38 skipped (the same 38 as before), 1 failed: `find-setting.spec.cjs`, whose list of the ODN rows did not have the new one. It has
+now, and passes: 14 of 14. After 0ae0323 only that test and documents changed.
+
+The meter reader was measured on pictures that are not in this repository (tools/meter-reader/README.md). Not tried here: photos of the owner's own meters, outdoors, on a phone; Safari on an iPhone; the time it takes on a slow phone.
+
 ## Beta 7.80 / 2.45.82 (on beta 7.79 / 2.45.81; main is 2.45.80): zoom, NAP numbers along the cable, a photo for each trial, data link gaps 35 to 38, the 26 interface fixes
 
 The owner (25 and 26 Dec): six points of his own and two lists, with his answers to each choice. In the README's "What changed" (beta 7.80 / 2.45.82), with every older test changed on purpose, and in CLAUDE.md. New: the 36
