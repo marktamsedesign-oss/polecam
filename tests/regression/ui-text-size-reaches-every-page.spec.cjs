@@ -1,7 +1,7 @@
 /* Regression test (the owner's interface prompt, fix 1). What the user saw: Text size set to Largest to read outdoors: the map and the forms grew, the CEF plan, the splicing and the ODN splicing stayed small.
    Found: 2026-12-25. Fixed in: Beta 7.80 / 2.45.82.
    The rule: Settings › Text size reaches the CEF plan and both splicing pages, which open in a frame of their own: before they are drawn, and while they are open. Only the words of the page: the drawing and what is
-   printed are the same at every size. At Largest on a phone of 360 px nothing goes past the edge, and each number of the power meter form is whole. (The older tests set --fs by hand inside the frame, and passed.)
+   printed are the same at every size. Small and Very small leave these pages at Normal. At Largest on a phone of 360 px nothing goes past the edge, and each number of the power meter form is whole. (The older tests set --fs by hand inside the frame, and passed.)
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and number is made up.
    Run: node --test tests/regression/ui-text-size-reaches-every-page.spec.cjs */
 'use strict';
@@ -14,7 +14,7 @@ for (const [n, dev] of [['a phone of 360 px', U.P360], ['a computer', U.PC]]) te
   const p = V.proj(), { page, ctx, errors } = await V.open(env, { dev, user: V.JUAN, project: p.name, projects: V.set(p) }); try {
     const see = async () => { const o = {}; await page.evaluate((s) => window.__polecam.cef.open(null, { pin: s }), V.S1); let fr = await V.cefPage(page); await page.waitForTimeout(500); o.cef = await back(fr); o.cefWide = await U.wide(fr); o.names = await fr.evaluate(() => { const t = [...document.querySelectorAll('#views svg text, #shd svg text')].filter((e) => e.getClientRects().length); return t.slice(0, 40).map((e) => `${e.textContent}|${e.getAttribute('font-size') || getComputedStyle(e).fontSize}`); }); await V.goBack(page, fr); await page.evaluate(() => window.__polecam.splice.open()); fr = await V.splicePage(page); await page.waitForTimeout(500); o.spl = await back(fr); o.splWide = await U.wide(fr); return [o, fr]; };
     await U.size(page, 1); const [a, f1] = await see(); assert.equal(a.cef[0], '1'); assert.equal(a.spl[0], '1'); await V.goBack(page, f1); await U.size(page, 1.45); const [b, fr] = await see(); assert.equal(b.cef[0], '1.45'); assert.equal(b.spl[0], '1.45'); near(b.cef[1] / a.cef[1], 1.45, 'the CEF plan'); near(b.spl[1] / a.spl[1], 1.45, 'the splicing'); assert.deepEqual([a.cefWide, a.splWide, b.cefWide, b.splWide], [0, 0, 0, 0], 'no page scrolls sideways'); assert.deepEqual(b.names, a.names, 'the drawing’s own words as they were');
-    /* while it is open */ await U.size(page, 1.15); near((await back(fr))[1] / a.spl[1], 1.15, 'changed while the splicing is open'); assert.deepEqual(errors, []);
+    /* while it is open */ await U.size(page, 1.15); near((await back(fr))[1] / a.spl[1], 1.15, 'changed while the splicing is open'); /* Small, which a phone updated from an old version may still be set to: these pages stay at Normal, never smaller than they were */ await U.size(page, 0.9); assert.deepEqual(await back(fr), a.spl, 'Small: as at Normal'); assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });
 

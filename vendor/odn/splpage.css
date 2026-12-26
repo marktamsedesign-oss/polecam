@@ -173,3 +173,4 @@ details.oinfo>summary{cursor:pointer;min-height:40px;padding:9px 4px;color:var(-
 .osz{box-sizing:content-box;width:max-content;min-width:100%}
 /* (beta 7.80, interface fix 1: Text size reaches this page) on a phone at the two largest sizes: a number stays whole in its field and its box, and the words under twelve fibers apart */
 @media (max-width:599px){.olp input[data-opm]{font-size:min(calc(15px * var(--fs)),17.5px)}.olfig b{font-size:min(calc(20px * var(--fs)),5.6vw)}.olfig>div{padding:8px 10px}.of,.of b{font-size:min(calc(10px * var(--fs)),2.9vw)}}
+@media (pointer:coarse){details.oinfo>summary{min-height:44px;padding:11px 4px}}      /* (beta 7.80, interface fix 10) */

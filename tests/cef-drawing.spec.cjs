@@ -268,19 +268,21 @@ const G41 = {
   /** a name of the isometric clear of every item (its middle, the key) */
   isoName: (fr) => fr.evaluate(() => { for (const l of isoLabs) { if (l.key === 'tid') continue; const c = [0, 1].map((k) => l.poly.reduce((s, p) => s + p[k], 0) / l.poly.length); if (!hitIso(c) && labAt(isoLabs, c) === l) return { key: l.key, c }; } return null; }),
 };
+/** Box, on a phone: under More when the row has no room for it ((beta 7.80) the owner's interface fix 7: 12 px words, the tools used least under More). */
+const boxTool = async (fr) => { if (!await fr.isVisible('#tb [data-a="tool-box"]')) await fr.click('#tb [data-a="tool-more"]'); await fr.click('#tb [data-a="tool-box"]:not([hidden]), #tbpop:not([hidden]) [data-a="tool-box"]'); };
 for (const [dev, vp] of [['phone', { width: 412, height: 915, touch: true }], ['computer', { width: 1280, height: 900 }]]) {
   test(`(beta 7.41, item 112) ${dev}: the isometric picks as the top view: a box takes several (outlined), Shift + a click adds one, the command line works on what is picked there, a name picked is deleted after asking; no error`, async () => {
     const { ctx, page, fr, errors } = await open(plan(SAMPLE), vp), f = await (await page.$('#f')).boundingBox();
     await fr.evaluate(() => { setView('iso'); sel = null; refresh(true); }); await page.waitForTimeout(500);
     const R = await fr.evaluate(() => { const b = SVG.iso.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }), N = await fr.evaluate(() => S.els.length + S.runs.length);
     /* a box over the whole view, left to right (a window): a finger after Box, the mouse from an empty place */
-    if (vp.touch) await fr.click('#tb [data-a="tool-box"]');
+    if (vp.touch) await boxTool(fr);
     await G41.drag(ctx, page, vp, [f.x + R[0] + 4, f.y + R[1] + 48], [f.x + R[2] - 4, f.y + R[3] - 48]); await page.waitForTimeout(400);
     const got = await fr.evaluate(() => cefPicks());
     assert.ok(got.length >= 8 && got.length <= N, `the box takes the items of the isometric (${got.length} of ${N})`);
     assert.ok(await fr.evaluate(() => SVG.iso.querySelectorAll('#ovI .ov-sel, #ovI .ov-g').length) >= got.length, 'each one outlined on the isometric');
     await shot(page, `112-${dev}-iso-box`);
-    if (vp.touch) await fr.click('#tb [data-a="tool-box"]');
+    if (vp.touch) await boxTool(fr);
     /* one, then Shift + a click on another (a computer); the picks are the command line's */
     await fr.evaluate(() => cmdSel([])); await page.waitForTimeout(200);
     const E2 = await fr.evaluate(() => isoHits.filter((h) => h.k === 'el').map((h) => ({ id: h.id, c: [0, 1].map((k) => h.poly.reduce((s, p) => s + p[k], 0) / h.poly.length) })).filter((q) => { const h = hitIso(q.c); const e = S.els.find((x) => x.id === q.id); return h && h.k === 'el' && h.id === q.id && !labAt(isoLabs, q.c) && !rackHost(S, e) && !riders(e).length; }).slice(0, 2));      /* (two items whose middle is their own, not in a rack, nothing on them) */

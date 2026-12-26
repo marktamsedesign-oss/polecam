@@ -19753,7 +19753,7 @@
   const PL_FIND_N = 8;
   /* (beta 7.16, Theme) Find a setting finds the app's Theme too (it is in Settings, not in Plan style): after Plan style's rows, where it is; a tap
      opens Settings with its row marked. */
-  const APP_FIND = [{ label: 'Theme', where: 'Settings, at the bottom', text: `Light, Dark, Same as the ${DEV}, Outdoor: dark mode, light mode, night mode, dark theme, light theme, black background, appearance, outdoor, bright sun, sunlight, high contrast`, row: 'setThemeRow', ctl: 'setTheme' }];
+  const APP_FIND = [{ label: 'Theme', where: 'Settings › Screen', text: `Light, Dark, Same as the ${DEV}, Outdoor: dark mode, light mode, night mode, dark theme, light theme, black background, appearance, outdoor, bright sun, sunlight, high contrast`, row: 'setThemeRow', ctl: 'setTheme' }];
   const appFind = (q) => { const T = window.GESAA_TUTORIAL; return T && T.settings ? T.settings(q, APP_FIND).map((r) => APP_FIND[r.i]) : []; };
   function appFindGo(e) {
     $('plFindQ').value = ''; plFindRender(); $('settingsBtn').click();

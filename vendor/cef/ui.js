@@ -1157,7 +1157,7 @@ function cabHead(R) { const t = R.filter(r => r.icon === 'troom').length; return
 function txtFab(off) { const b = $('#bTxt'); if (!b) return; if (!b.firstChild) b.innerHTML = ico('txt'); b.hidden = !!VIEW || off; b.setAttribute('aria-pressed', String(!VIEW && !off && txtOpen)); }      /* (fix 47) on a phone the Text button is a round button over Turn and Fit, where it is always seen */
 function hidFocus() { const pop = $('#tbpop'), b = $('#bHid'), f = hidOpen && pop && !pop.hidden ? pop.querySelector('.hrow:not(:disabled)') || pop.querySelector('[data-a="hid-close"]') : null; if (f) f.focus(); else if (b && !b.hidden) b.focus(); }      /* (15 Nov) the keyboard: the first row of the card, or back to the button */
 /* (beta 7.80, the owner's interface fix 7) a phone: the words under the tools are 12 px, and what does not fit in the row goes under More, the least used first (a tool in use stays); the others keep their order */
-let tbmOpen = false; const TBM = ['tool-names', 'tool-box', 'conduit', 'ladder', 'photo-pick', 'del', 'tool-exp', 'part', 'trench', 'photo-take', 'tool-undo', 'tool-vz'];
+let tbmOpen = false; const TBM = ['tool-names', 'tool-box', 'conduit', 'ladder', 'photo-pick', 'tool-exp', 'part', 'trench', 'photo-take', 'tool-vz', 'del', 'tool-undo'];      /* (Undo and Delete stay longest: what is picked is deleted with one tap) */
 function tbMore(tb) {
   if (!document.body.classList.contains('phone') || tb.hidden) return; const over = () => tb.scrollWidth > tb.clientWidth + 1; if (!over()) return;
   tb.insertAdjacentHTML('beforeend', '<button type="button" data-a="tool-more" aria-haspopup="true" aria-pressed="false" title="More tools">' + ico('more') + '<span>More</span></button>');
