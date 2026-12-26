@@ -119,7 +119,7 @@ body.visiting #legendBtn,body.visiting #legend{top:calc(env(safe-area-inset-top,
 #findBtn{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:var(--navy-ink);display:grid;place-items:center;padding:0}
 #findBtn svg{width:22px;height:22px}body.deskpane #findBtn{display:none}
 /* B4: on a phone the Drawing button shows only where the Drawing applies (As-Plan, As-Built); elsewhere its place stays empty, so the others do not move */
-body:not(.deskpane) #drawBtn.navoff{visibility:hidden;pointer-events:none}
+body:not(.deskpane) #drawBtn.navoff,body.deskpane:not(.pp-closed) #drawBtn.navoff{visibility:hidden;pointer-events:none} /* ((beta 7.80, interface fix 22) a computer too: Find is the box at the top of the left panes; while they are put away the button stays, as Find) */
 #syncBtn{flex:none;position:relative;width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:var(--navy-ink);display:grid;place-items:center}
 #syncBtn svg{width:20px;height:20px}#syncBtn.spin svg{animation:spin 1s linear infinite}
 #syncDot{position:absolute;top:4px;right:4px;width:10px;height:10px;border-radius:50%;background:#ffa94d;border:2px solid var(--navy)}

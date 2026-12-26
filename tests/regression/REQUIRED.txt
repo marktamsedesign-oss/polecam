@@ -356,3 +356,4 @@ drawing-one-back-to-automatic.spec.cjs
 team-one-refresh.spec.cjs
 projects-pane-one-show-all.spec.cjs
 globe-folder-and-import-once.spec.cjs
+computer-no-second-find.spec.cjs
