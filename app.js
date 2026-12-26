@@ -15856,7 +15856,8 @@
   /** The bar and the words of the steps done (drawn again too when the splicing's state is known). */
   function renderProg() {
     const W = S.project ? workflowModel() : null, done = W ? W.steps.filter((x) => x.done).length : 0, all = W ? W.steps.length : 0;
-    $('tmBar').style.width = all ? `${Math.round((done / all) * 100)}%` : '0'; $('tmProgTxt').textContent = all ? `${done} of ${all} steps done · ${S.tmSteps ? 'hide' : 'show'} steps` : '';
+    $('tmBar').style.width = all ? `${Math.round((done / all) * 100)}%` : '0'; $('tmProgTxt').textContent = all ? `${S.tmSteps ? 'Hide' : 'Show'} steps` : ''; // ((beta 7.80, interface fix 26) no count to read: the bar says how far it is; the count is for screen readers)
+    if (all) $('tmStepsBtn').setAttribute('aria-label', `${done} of ${all} steps done: ${S.tmSteps ? 'hide' : 'show'} the steps`); else $('tmStepsBtn').removeAttribute('aria-label');
     $('wfSteps').hidden = !S.tmSteps; $('tmStepsBtn').setAttribute('aria-expanded', String(!!S.tmSteps));
   }
   /** What the Mark task complete button's line says. */

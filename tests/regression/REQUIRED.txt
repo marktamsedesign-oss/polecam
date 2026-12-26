@@ -359,3 +359,4 @@ globe-folder-and-import-once.spec.cjs
 computer-no-second-find.spec.cjs
 project-details-says-which-name.spec.cjs
 plan-style-one-reset.spec.cjs
+projects-steps-without-a-count.spec.cjs
