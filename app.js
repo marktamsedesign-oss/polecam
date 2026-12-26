@@ -16863,22 +16863,14 @@
   async function shareProject(name) {
     if (!permGate('kmz', 'share')) return; // (beta 7.16, Permissions) project share goes with KMZ export
     const m = pmeta(name), st = m.mode === 'acceptance' ? m.stage || 'PAT' : '';
-    let how = 'file';
-    if ((st === 'PAT' || st === 'Cleanup') && !m.noDefects && !m.sample) {
-      how = await ask(`Share “${name}”`, st === 'PAT'
-        ? 'PAT KMZ: for the contractor\'s defect cleanup or the FAT (locked: Google Earth shows the map, G-eSAA phones of your list open the records).\n\nProject file: the project itself, for a colleague of your company.'
-        : 'Cleanup KMZ: for the FAT.\n\nProject file: the project itself, for a colleague of your company.',
-      [{ label: 'Cancel', value: '' }, { label: 'Project file', value: 'file' }, { label: st === 'PAT' ? 'PAT KMZ' : 'Cleanup KMZ', value: 'kmz', primary: true }]);
-      if (!how) return;
-    }
-    if (how === 'kmz') { if (name !== S.project) openTask(name); await tutWait(150); $('sendPat').click(); return; }
+    const hand = (st === 'PAT' || st === 'Cleanup') && !m.noDefects && !m.sample ? 'For the contractor, use Hand on.' : ''; // ((beta 7.80, interface fix 14) Share sends the project file, for a colleague of the company, with no question first; Hand on is the only way to the locked KMZ. Until 7.79 Share asked: PAT KMZ or Project file)
     if (!profileOk()) { toast('Enter your details first (Settings → You)'); return; }
     const U = m.mode !== 'acceptance' ? await shareChoice(name) : null; // v2.42.18: a survey: with its update number ((beta 7.57) always the whole project)
     if (m.mode !== 'acceptance' && !U) return;
     const blob = await bundleZip([name], U ? { update: U } : undefined); busy(false);
     LOG.info('project.share', { kind: projKind(name), mb: +(blob.size / 1048576).toFixed(1), ...(U ? { update: U.n, full: U.full, records: U.pts ? U.pts.length : null, gone: U.nGone, route: U.route } : {}) });
     const sent = U ? () => { S.meta[name] = { ...pmeta(name), shares: { n: U.n, at: U.at, full: U.full } }; persist(); LOG.info('project.share.sent', { update: U.n, full: U.full }); if (!$('projects').hidden) renderProjects(); } : null;
-    await shareFile(blob, `G-eSAA_${String(name).replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60)}_${U && !U.full ? `update${U.n}_` : ''}${todayIso()}.zip`, 'application/zip', sent); // v2.42.4: the phone's date (was UTC)
+    await shareFile(blob, `G-eSAA_${String(name).replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60)}_${U && !U.full ? `update${U.n}_` : ''}${todayIso()}.zip`, 'application/zip', sent, hand); // v2.42.4: the phone's date (was UTC)
   }
   const pl1 = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
   /** v2.42.18: each share of a survey is numbered, so the other phone says which one it opened. (beta 7.57, no merge) Share always sends the whole project:
@@ -27130,7 +27122,8 @@
   /** Save or send a file: the APK's share sheet, the browser's share sheet, or a download. v2.30: the browser's share sheet
       opens from a fresh tap (iPhone and Chrome refuse it after a long wait), and a browser that cannot share the kind of file
       says so instead of failing quietly. */
-  async function shareFile(blob, name, type, onSent) { // v2.42.18: onSent: called once the file went (shared or saved), not when cancelled
+  async function shareFile(blob, name, type, onSent, note) { // v2.42.18: onSent: called once the file went (shared or saved), not when cancelled ((beta 7.80) note: a line under it: another way, for someone else)
+    if (NATIVE && note) toast(note, 7000);
     const sent = () => { if (onSent) try { onSent(); } catch (e) { /* the share itself went */ } };
     if (NATIVE) {
       const t0 = Date.now(); LOG.step('file.share', { mb: +(blob.size / 1048576).toFixed(2), kind: (name.split('.').pop() || '').toLowerCase() });
@@ -27142,7 +27135,7 @@
     }
     const file = new File([blob], name, { type: type || blob.type || 'application/octet-stream' });
     const can = !!(navigator.share && navigator.canShare && (() => { try { return navigator.canShare({ files: [file] }); } catch (e) { return false; } })());
-    sendSheet(file, can, sent);
+    sendSheet(file, can, sent); $('sendUnder').textContent = note || ''; $('sendUnder').hidden = !note;
   }
   /** The send panel of the website version: Share (the phone's share sheet: WhatsApp, AirDrop, Quick Share, Save to Files…),
       Save to phone, Close. Share is called straight from the tap. */
