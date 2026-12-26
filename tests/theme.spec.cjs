@@ -471,3 +471,19 @@ test('(beta 7.64) the round button and its number in Light, Dark and Outdoor: re
     await ctx.close();
   }
 });
+
+/* (beta 7.80, interface fix 12) the ODN splicing page came after this walk was written: By LCP, By pole with a step done and then changed, Loss, a NAP's budget and its power meter test with one port in the other unit, Rules.
+   Left aside: the fibers' dots (their colours are the industry's code), and the number of a stop and of a port, dark writing on a light colour as on a chosen chip (the round mark of a red note too). */
+test('the ODN splicing page in Dark: every text can be read', { timeout: 300000 }, async () => {
+  const M = require('./regression/_opm.cjs'), FIB = ', .odot, .fd, .port, .no, .onote .d, .osh, #sheets'; const e2 = await M.R.start(); try { const bad = []; for (const dev of [M.R.PHONE, M.R.COMPUTER]) {
+    const { page, ctx, errors } = await M.open(e2, { dev, at: '', opm: { 'DP-A3': { ref: 3, t: { 1: [-19.05, -19.15], 2: [-28.95, null] }, u: { 2: [1, null] }, by: 'Juan Demo', byd: '2026-12-26' } } }); const W = dev === M.R.PHONE ? 393 : 1280;
+    try {
+      await page.evaluate(() => { const t = document.getElementById('setTheme'); t.value = 'dark'; t.dispatchEvent(new Event('change', { bubbles: true })); }); const fr = await M.Q.openSplicing(page); assert.equal(await fr.evaluate(() => document.documentElement.getAttribute('data-theme')), 'dark'); await fr.evaluate(WALK_SRC);
+      const look = async (name) => { await page.waitForTimeout(350); const r = await fr.evaluate((allow) => window.__themeWalk(allow), ALLOW + FIB); if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `theme-${W}-odn-${name}.png`) }); assert.ok(r.n >= 8, `${W} ${name}: ${r.n} looked at`); const code = (x) => /span\.(fd|odot|of)\b/.test(x); bad.push(...r.low.filter((x) => !code(x)).map((x) => `${W} ${name}: ${x}`), ...r.light.filter((x) => !code(x)).map((x) => `${W} ${name}: light box ${x}`)); };
+      /* a step marked done, then one of its splices changed */ const changed = async () => { const key = await fr.evaluate(() => [...document.querySelectorAll('.ostop')].find((e) => e.querySelector('[data-act="out"][data-out="1"]')).getAttribute('data-stop')); await fr.click(`[data-act="done"][data-key="${key}"]`); await fr.click(`.ostop[data-stop="${key}"] [data-act="out"][data-out="1"]`); await fr.click('.dlg .opick[data-nap=""]'); await fr.click('.dlg .x'); assert.ok(await fr.$('.oprog .chg'), 'changed since'); await fr.evaluate(() => { document.querySelector('.oprog').scrollIntoView({ block: 'center' }); }); };
+      const open = () => fr.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; })), top = () => fr.evaluate(() => { const b = document.querySelector('.dlg'); if (b) b.scrollTop = 0; });
+      await fr.click('[data-by="lcp"]'); await look('by-lcp'); await fr.click('[data-by="pole"]'); await changed(); await look('by-pole');
+      await fr.click('[data-by="loss"]'); await look('loss'); await fr.click('.olrow[data-nap$="a3:1"]'); await look('a-nap'); await open(); for (const s of ['.olp[data-port="1"]', '.olp[data-port="8"]']) { await fr.evaluate((q) => { const x = document.querySelector(q); if (x) x.scrollIntoView({ block: 'center' }); }, s); await look(`power-meter ${s.slice(-3, -2)}`); } await top(); await fr.click('#ovl .dlg .x'); await fr.click('#rulesBtn'); await open(); await look('rules'); assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+  } assert.equal([...new Set(bad)].join('\n'), ''); } finally { await e2.stop(); }
+});
