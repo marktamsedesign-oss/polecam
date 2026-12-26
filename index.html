@@ -2295,7 +2295,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
 .tmtools .tmtool,.taskcard .tmtools .tmtool{width:44px;height:44px}
 #projects .pf-ct,#projects .pf-here,#projects .pf-chev{font-size:calc(13px * var(--fs))}#projects .pf-more{width:44px;height:44px}#projects .pf-bar button{min-height:44px} /* (beta 7.57's folders, on a phone) */
 :is(#newProj,#projects,#profile,#list,#find,#defBox,#visitCard,#odnNet) :is(.chip.small,.btn.sm,.btn.small){min-height:44px}
-#npNetBox .chip,#projects .odnrow .chip,#odnNet .chip{min-height:44px}:is(#npNetBox,#projects) .odninfo{width:44px;height:44px}#odnNet .group h3{font-size:calc(13px * var(--fs))} /* (beta 7.72) the ODN choices and its network page: as the other field screens */
+#npNetBox .chip,#projects .odnrow .chip,#odnNet .chip{min-height:44px}:is(#npNetBox,#projects) .odninfo{width:44px;height:44px}#odnNet .group h3{font-size:calc(13px * var(--fs))}.odnords{list-style:none;margin:6px 0 0;padding:0}.odnord,.odnordlcp{display:grid;grid-template-columns:44px minmax(0,1fr) 46px 46px;gap:2px 6px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.odnordlcp{grid-template-columns:minmax(64px,auto) minmax(0,1fr);border-top:0}.odnord small,.odnordlcp small{grid-column:2/-1;color:var(--muted);overflow-wrap:anywhere}.odnordn{font-weight:800}.odnordn small{display:block;font-weight:400}.odnordin{width:100%;min-width:0;min-height:44px;font-size:max(16px,calc(15px * var(--fs)))}.odnlcp .odnrow>.grow{flex:1 1 130px}.odnord .odnordmv{min-height:44px;min-width:44px;padding:0;font-size:20px}.odnordgo{justify-content:flex-end;margin-top:12px}.odnordgo .btn{min-height:46px} /* (beta 7.72) the ODN choices and its network page: as the other field screens */
 </style>
 <link rel="stylesheet" href="vendor/globe/globe.css"><!-- (beta 7.51, Globe) the table-top plan on a computer: after the page's own styles, so its computer layout holds -->
 </head>
@@ -3123,6 +3123,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <div class="psrow odnarset" data-ar="cluster" data-find="Clusters"><span class="t"><b>Show clusters</b><small>On the plan (layer ODN CLUSTER) with their names, the map and the Drawing.</small></span><input type="color" id="psArCCol" aria-label="Clusters: colour"><select id="psArCLine" aria-label="Clusters: line style"><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dashdot">Dash, two dots</option><option value="boxes">With boxes</option></select><select id="psArCW" aria-label="Clusters: line width"><option value="0.25">0.25 mm</option><option value="0.35">0.35 mm</option><option value="0.5">0.5 mm</option><option value="0.7">0.7 mm</option><option value="1">1.0 mm</option><option value="1.4">1.4 mm</option><option value="2">2.0 mm</option></select><span class="swi"><input type="checkbox" id="psArCOn" aria-label="Show clusters"><i aria-hidden="true"></i></span></div>
         <div class="psrow odnarset" id="psOdnGapRow" data-find="Space between cables"><span class="t"><b>Space between cables</b><small>Cables on the same street, side by side. Also with a right-click on a cable on the Drawing.</small></span><select id="psOdnGap" aria-label="Space between cables"></select></div>
         <div class="psrow" data-find="Names of clusters and NAP boundaries"><span class="t"><b>Names of clusters and NAP boundaries</b><small>A cluster's ID along its line and a boundary's NAP inside it (L901_N01 BOUNDARY), on every sheet it covers, on the Drawing and on the map.</small></span><span class="swi"><input type="checkbox" id="psArNames" aria-label="Names of clusters and NAP boundaries"><i aria-hidden="true"></i></span></div>
+        <div class="psrow" id="psOdnPreRow" data-find="OLT ID in front of the LCP and NAP IDs"><span class="t"><b>OLT ID in front of the LCP and NAP IDs</b><small id="psOdnPreSum"></small></span><span class="swi"><input type="checkbox" id="psOdnPre" aria-label="OLT ID in front of the LCP and NAP IDs"><i aria-hidden="true"></i></span></div>
         <div class="psrow" id="psOdnNetRow" data-find="ODN network: feeder, LCP and NAP numbers"><span class="t"><b>Feeder, LCP and NAP numbers</b><small>From the route. An LCP's fiber and number can be changed there.</small></span><button class="btn small" id="odnNetGo" type="button">Open</button></div>
         <p class="hint" style="margin:0">Kept with this project, and sent with it.</p>
       </div></details>
@@ -3827,6 +3828,14 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <h2 id="odnNetT">ODN network</h2>
   </header>
   <div class="body" id="odnNetB"></div>
+</section>
+<!-- (beta 7.80) an LCP's NAPs (or a leg's LCPs): their order and their names (app.js odnOrdOpen) -->
+<section class="sheet" id="odnOrd" hidden aria-labelledby="odnOrdT">
+  <header>
+    <button class="iconbtn" data-close aria-label="Back"><svg><use href="#i-back"/></svg></button>
+    <h2 id="odnOrdT">Names and order</h2>
+  </header>
+  <div class="body" id="odnOrdB"></div>
 </section>
 <section class="sheet" id="binSheet" hidden aria-labelledby="binTitle">
   <header>
