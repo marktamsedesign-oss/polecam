@@ -342,3 +342,4 @@ cef-form-buttons-44-on-phone.spec.cjs
 ui-map-buttons-clear-of-top-bar.spec.cjs
 ui-project-name-has-room.spec.cjs
 ui-drawing-tool-words-12.spec.cjs
+ui-legend-help-tap-area.spec.cjs

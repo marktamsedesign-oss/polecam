@@ -2303,6 +2303,11 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   /* fix 2: the pole form */
   #editor :is(.chip,.btn,.chip.small,.btn.small,select,summary),#editor .idline>.chip,#edSum button{min-height:44px}#editor :is(#pinSizeBtn,#pinLayerBtn){width:44px;height:44px}
   #svColors .sw{position:relative}#svColors .sw::after{content:"";position:absolute;inset:-10px -7px}
+  /* fix 8: Legend, Help and the Drawing's small buttons: they look as they did, and a finger has 44 px */
+  details.help>summary,.drwauto button,.drwlegend>summary{position:relative}
+  #legendBtn::after,details.help>summary::after,.drwauto button::after,.drwlegend>summary::before{content:"";position:absolute;left:0;right:0;top:50%;height:44px;margin-top:-22px}
+  #drawCard .btn.small{min-height:44px}
+  .drwlegend:not([open]){overflow:visible}
   /* fix 5: the map's buttons in two columns where one goes under the top bar (app.js mtFit) */
   body:not(.deskpane) .mapbtns.cols{display:grid;width:auto;grid-auto-rows:48px;grid-auto-columns:48px;gap:10px}
   /* fix 3: the camera and the marks of a photo */
