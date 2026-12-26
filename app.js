@@ -14307,7 +14307,7 @@
       const plan = boqText({ boq: boqPick(m.r.boq, keys) }), now = boqText({ boq: boqPick(ed.boq, keys) }), differs = plan !== now;
       pn.textContent = `As-Plan ${m.r.poleId || m.r.element}${m.by === 'near' ? ` (${fmtDist(m.d)} from the pin)` : m.d > PLAN_NEAR_M ? ` (same ID, ${fmtDist(m.d)} from the pin)` : ''}: ${boqText(m.r) || 'no size in the plan'}${!differs && ed.boqFromPlan && !ed.boqTouched ? ' · filled in from the plan: change what was built differently' : differs ? ' · built differs from the plan' : ''}`;
       pn.classList.toggle('warn', differs); pb.hidden = !differs || ro || !plan;
-    } else if (pl.none) pn.textContent = 'Load the As-Plan KMZ as this project\u2019s reference (Projects \u2192 Project details \u2192 KMZ reference): each element then starts with its planned sizes, and the BOQ shows planned against built.';
+    } else if (pl.none) pn.textContent = 'Load the As-Plan KMZ as this project\u2019s reference (Projects \u2192 KMZ on the project\u2019s card): each element then starts with its planned sizes, and the BOQ shows planned against built.';
     else if (!pl.recs.length) pn.textContent = `The reference \u201c${pl.name}\u201d has no G-eSAA sizes: load the As-Plan KMZ exported by G-eSAA (v2.26 or later) as the reference.`;
     else pn.textContent = `Not in the As-Plan: no planned ${(ed.element || 'Pole').toLowerCase()} with this ID or within ${PLAN_NEAR_M} m of the pin.`;
   }
@@ -21724,7 +21724,7 @@
       if (notBuilt.length) notes.push({ t: `In the As-Plan, not found in the As-Built (same ID or within ${PLAN_NEAR_M} m): ${notBuilt.length} \u2014 ${ids(notBuilt)}`, tone: 'bad', pdf: `In the As-Plan, not found in the As-Built: ${notBuilt.length}.` });
       if (notPlanned.length) notes.push({ t: `Built, not in the As-Plan: ${notPlanned.length} \u2014 ${ids(notPlanned)}`, tone: 'bad', pdf: `Built, not in the As-Plan: ${notPlanned.length}.` });
     } else if (plan) notes.push({ t: `The reference \u201c${plan.name}\u201d has no G-eSAA sizes: load the As-Plan KMZ exported by G-eSAA as the reference to compare planned and built.`, tone: 'info', pdf: false });
-    else if (svPurpose() === 'As-built' && !isAcc()) notes.push({ t: 'No As-Plan to compare with: load the As-Plan KMZ as this project\u2019s reference (Projects, Project details, KMZ reference).', tone: 'info', pdf: false });
+    else if (svPurpose() === 'As-built' && !isAcc()) notes.push({ t: 'No As-Plan to compare with: load the As-Plan KMZ as this project\u2019s reference (Projects, KMZ on the project\u2019s card).', tone: 'info', pdf: false });
     if (noPlanTypes) notes.push({ t: 'Clamp types are not compared: the As-Plan KMZ has none (made before v2.40). The clamp sizes are.', tone: 'info', pdf: false });
     if (!isAcc() && svPurpose() === 'As-plan') { const LA = autoLoops(projPoints(), routeModel()), nA = pts.filter((p) => LA.has(p.id)).length; // v2.42.16
       if (nA) notes.push({ t: `Maintenance loops: ${nA} added by the app where the survey had none (${loopRule}). To set one yourself, open the pole and tap MLoop: the spacing then counts from it.`, tone: 'info', pdf: `Maintenance loops: ${nA} added by the app.` }); }

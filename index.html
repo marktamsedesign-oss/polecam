@@ -3807,7 +3807,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
           <label class="frow" id="curStartRow" hidden><span class="lbl">START DATE</span><input type="date" id="curStart"></label>
           <label class="frow" id="curRegionRow" hidden><span class="lbl">REGION (BOQ)</span><select id="curRegion" aria-label="Region of the project, for the BOQ"></select></label>
           <p class="hint" id="curRegionHint" hidden style="margin:0"></p>
-          <div id="refBox" style="display:flex;flex-direction:column;gap:8px">
+          <div id="refBox" class="dupact" style="display:flex;flex-direction:column;gap:8px"><!-- ((beta 7.80, interface fix 15) not shown: the KMZ button on the project's card (refTool, which presses these) and the map's are the ways) -->
             <span class="lbl">KMZ REFERENCE</span>
             <p class="hint" id="refInfo">No reference loaded.</p>
             <div class="row"><button class="btn grow" id="refLoad" type="button">Load KMZ / KML…</button><button class="btn" id="refToggle" type="button" hidden>Hide</button><button class="btn" id="refRemove" type="button" hidden>Remove</button></div>
