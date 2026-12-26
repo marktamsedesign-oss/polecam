@@ -3793,7 +3793,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <details class="more tmmore" id="curMore">
         <summary>Project details</summary>
         <div class="morebody">
-          <div class="row"><input type="text" id="renameProject" aria-label="Project name" style="flex:1"><button class="btn" id="doRename">Rename</button></div>
+          <div class="field" id="renameBox"><label for="renameProject">Name in the app</label><div class="row"><input type="text" id="renameProject" aria-describedby="renameHint" style="flex:1"><button class="btn" id="doRename">Rename</button></div><p class="hint" id="renameHint" style="margin:0"></p></div><!-- ((beta 7.80, interface fix 24) which name is which) -->
           <p class="hint" id="curSite" hidden></p>
           <div class="sitefields" id="curSiteFields" hidden></div>
           <div class="oltchk" id="curOlt" role="note" hidden><span id="curOltT"></span><button class="btn sm" id="curOltFix" type="button"></button></div>

@@ -15879,7 +15879,7 @@
     const oltRow = () => { const X = oltCheck(S.project); $('curOlt').hidden = !X; if (X) { $('curOltT').textContent = `${X.t}.`; $('curOltFix').textContent = X.k === 'none' ? 'Take the pin\u2019s' : 'Make them the same'; } }; oltRow(); const sfF = sfOf(S.project); // ((beta 7.78) kept while it is typed in: an ODN's other row leaves once it is empty)
     renderFieldBox($('curSiteFields'), sfF, (i, v) => { // v2.41: the site's details, editable
       const name = S.project; const was = sfMeta(sfF); sfF[i] = [sfF[i][0], v]; const F = sfF.map((x) => x.slice());
-      S.meta[name] = sfPut({ ...pmeta(name) }, F, was); persist(); oltRow(); // ((beta 7.79, gap 34) one emptied: marked)
+      S.meta[name] = locAuto(sfPut({ ...pmeta(name) }, F, was)); persist(); oltRow(); if (name === S.project && pmeta(name).mode === 'acceptance') $('mSite').value = pmeta(name).site || ''; // ((beta 7.79, gap 34) one emptied: marked)
     }, `Changes stay with this project on this ${DEV}: they go on the plan drawing (title blocks) and the reports.`, m.taskId ? '' : 'Site details');
     $('curFolder').hidden = !m.siteLink;
     $('accMeta').hidden = !acc;
@@ -15897,6 +15897,7 @@
         b.disabled = patClosed(); box.appendChild(b);
       });
       ['mSite', 'mContractor', 'mVendorRep', 'mGlobe', 'mDate'].forEach((id) => { $(id).disabled = patClosed(); }); // the signed form stays as it was (v2.16)
+    $('renameHint').textContent = `The name in the lists and in file names.${sfF.some(([k]) => /project\s*name/i.test(k)) ? ' What prints on the plan is Project Name, below.' : ''}`; // ((beta 7.80, interface fix 24))
       $('accActs').hidden = m.stage === 'FAT'; renderShareWarn('shareWarn');
       $('sendPatLbl').textContent = m.stage === 'Cleanup' ? 'Hand on: Share the cleanup KMZ' : 'Hand on: Share the PAT KMZ'; // (beta 6.7, UX step 3: as Export's Hand on row)
       renderStageActs(m);
@@ -16215,10 +16216,10 @@
     const E = peS; if (!E) return; const f = pfList().find((x) => x.id === E.id); if (!f) { pfEditClose(); return; }
     const F = E.F.map(([k, v]) => [k, String(v).replace(/\s+/g, ' ').trim()]), ch = F.filter(([, v], i) => v !== E.was[i][1]), T = E.T.filter((n) => allProjects().includes(n));
     if (!ch.length && E.terr === E.terr0) { pfEditClose(); return; }
-    const s = pfSnap(T), KEYS = ['siteFields', 'siteName', 'plaId', 'serial', 'siteOff']; s.D = Object.fromEntries(T.map((n) => { const m = pmeta(n); return [n, Object.fromEntries(KEYS.filter((k) => k in m).map((k) => [k, JSON.parse(JSON.stringify(m[k]))]))]; })); S.meta = S.meta || {};
+    const s = pfSnap(T), KEYS = ['siteFields', 'siteName', 'plaId', 'serial', 'siteOff', 'site', 'siteAuto']; s.D = Object.fromEntries(T.map((n) => { const m = pmeta(n); return [n, Object.fromEntries(KEYS.filter((k) => k in m).map((k) => [k, JSON.parse(JSON.stringify(m[k]))]))]; })); S.meta = S.meta || {};
     for (const n of T) {
       const m = S.meta[n] || (S.meta[n] = { ...pmeta(n) });
-      if (ch.length) { const own = siteFieldsOf(n), G = (own.length ? own : F.map(([k]) => [k, ''])).map((x) => x.slice()); for (const [k, v] of ch) { const g = sfSame(G, k); if (g) g[1] = v; else if (!sfIsOlt(k) || isOdn(n)) G.push([k, v]); } const w0 = sfMeta(own), w1 = sfMeta(E.was.filter((x, i) => F[i][1] !== x[1])); sfPut(m, G, Object.fromEntries(Object.keys(SF3).map((k) => [k, w0[k] || w1[k]]))); }
+      if (ch.length) { const own = siteFieldsOf(n), G = (own.length ? own : F.map(([k]) => [k, ''])).map((x) => x.slice()); for (const [k, v] of ch) { const g = sfSame(G, k); if (g) g[1] = v; else if (!sfIsOlt(k) || isOdn(n)) G.push([k, v]); } const w0 = sfMeta(own), w1 = sfMeta(E.was.filter((x, i) => F[i][1] !== x[1])); locAuto(sfPut(m, G, Object.fromEntries(Object.keys(SF3).map((k) => [k, w0[k] || w1[k]])))); }
       if (E.terr !== E.terr0) { if (E.terr) m.territory = E.terr; else delete m.territory; }
     }
     if (ch.length) { const i = pfAutoInfo(T[0]); f.key = i.key; if (!E.own && i.name) PF.rename(pfList(), E.id, PF.cleanName(i.name, PF.AUTO_MAX)); }
@@ -16296,7 +16297,7 @@
       for (const n of names) if (!(n in s.M)) for (const f of PF.path(now, PF.folderOf(now, S.meta, n))) if (!ids.has(f.id)) { F.push({ ...f }); ids.add(f.id); } // (came since: it keeps its folder)
       S.projFolders = F;
       for (const n of names) if (n in s.M) { const m = S.meta[n] || (s.M[n] ? (S.meta[n] = { ...pmeta(n) }) : null); if (m) { if (s.M[n]) m.folder = s.M[n]; else delete m.folder; } }
-      if (s.D) for (const n of names) if (s.D[n] && S.meta[n]) { for (const k of ['siteFields', 'siteName', 'plaId', 'serial', 'siteOff']) delete S.meta[n][k]; Object.assign(S.meta[n], s.D[n]); } // ((beta 7.68) Edit project details
+      if (s.D) for (const n of names) if (s.D[n] && S.meta[n]) { for (const k of ['siteFields', 'siteName', 'plaId', 'serial', 'siteOff', 'site', 'siteAuto']) delete S.meta[n][k]; Object.assign(S.meta[n], s.D[n]); } // ((beta 7.68) Edit project details
       if (s.T) for (const n of names) if (n in s.T && S.meta[n]) { if (s.T[n]) S.meta[n].territory = s.T[n]; else delete S.meta[n].territory; }
       const seen = (S.pfAuto || {}).seen || {}, A = s.A ? JSON.parse(s.A) : null; if (A) { if (A.on) A.seen = { ...(A.seen || {}), ...seen }; S.pfAuto = A; } else delete S.pfAuto;
       pfSel = new Set(); pfClip = null; persist();
@@ -17319,7 +17320,7 @@
     else toast(`${n} projects opened · ${recs} records${cnt.replace ? ` · ${cnt.replace} replaced` : ''}${cnt.both ? ` · ${cnt.both} kept beside the ones here` : ''}${cnt.cef ? ` · CEF plans only taken for ${cnt.cef}` : ''}`, 6000);
   }
   [['mSite', 'site'], ['mContractor', 'contractor'], ['mGlobe', 'globeRep'], ['mDate', 'date'], ['curNotes', 'notes']].forEach(([id, key]) => {
-    $(id).addEventListener('change', () => { if (key === 'notes') notesMove(S.project, true); const m = { ...pmeta() }; m[key] = $(id).value.trim(); S.meta = S.meta || {}; S.meta[S.project] = m; persist(); }); // ((beta 7.16, Fixes) the remarks: the Drawing's notes (drwNotes) as they are)
+    $(id).addEventListener('change', () => { if (key === 'notes') notesMove(S.project, true); const m = { ...pmeta() }; m[key] = $(id).value.trim(); if (key === 'site') m.siteAuto = ''; S.meta = S.meta || {}; S.meta[S.project] = m; persist(); }); // ((beta 7.16, Fixes) the remarks: the Drawing's notes (drwNotes) as they are)
   });
   $('startFat').addEventListener('click', () => guard(async () => {
     const f = fatOf(S.project); if (f) { openTask(f); return; }
@@ -25337,6 +25338,14 @@
   const SF_DEFAULT = ['Project Name', 'Serial Number', 'PLA ID', 'Site name'];
   function sfBlank(odn) { if (odn) return SF_ODN.map(([k]) => [k, '']); const t = ((S.cloud && S.cloud.tasks) || []).find((x) => Array.isArray(x.cols) && x.cols.length); return (t ? t.cols.map(([k]) => String(k).slice(0, 40)) : SF_DEFAULT).slice(0, 12).map((k) => [k, '']); }
   /** v2.42.19: the site's details as boxes, each editable. (beta 7.66, B3) No field is locked any more, whatever the sheet or the company says
+  /** (beta 7.80, interface fix 24) A PAT, Cleanup or FAT asks for the site twice: its Site Name, and the Location of its form. The Location says what the site's details say (Serial Number_PLA ID_Site name, as New project
+      puts it: beta 7.66) and follows them, until the user types something there (m.siteAuto: what the app put; '' once typed by hand). One already typed never changes by itself, nor does a completed one's form.
+      made: the project is being made: what New project put there is the app's. */
+  function locAuto(m, made) {
+    if (!m || m.mode !== 'acceptance' || m.completedAt) return m; const s = joinParts([m.serial, m.plaId, m.siteName]).slice(0, 120), now = String(m.site || '').trim();
+    if (made) { if (s && (!now || now === s)) m.site = m.siteAuto = s; return m; }
+    if (m.siteAuto ? m.siteAuto === m.site : m.siteAuto === undefined && !now && s) m.site = m.siteAuto = s; return m;
+  }
       (siteReq is no longer read): a site of the online sheet is a shortcut, and its details can always be typed or corrected. */
   function renderFieldBox(box, F, onEdit, note, head) {
     box.innerHTML = ''; box.hidden = !F || !F.length; if (box.hidden) return;
@@ -26686,7 +26695,7 @@
     }
     const from = k === 'survey' && purpose === 'As-built' ? $('npFromPlan').value : '', AS = from ? await asbBuild(name, from) : null; // ((beta 7.61, H) read first: nothing is made when it cannot be read
     S.projects.push(name);
-    S.meta[name] = k === 'survey' ? { mode: 'survey', purpose, ...npNetMeta(), ...sm } : { mode: 'acceptance', stage: k, ...sm }; // ((stage 11, templates) projects no longer choose a template)
+    S.meta[name] = k === 'survey' ? { mode: 'survey', purpose, ...npNetMeta(), ...sm } : locAuto({ mode: 'acceptance', stage: k, ...sm }, true); // ((stage 11, templates) projects no longer choose a template)
     if (k === 'survey') projKey(name); // v2.42.6: the credits' project key, with the project from the start (it travels with shares and backups)
     if (AS) await asbPut(name, AS);
     S.project = name; persist(); pfTopSet(name); renderPoles(); queueProgress(name, ['surveyStart']); // the survey start date goes to the online sheet ((beta 7.67) first in Projects)
