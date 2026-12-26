@@ -419,9 +419,9 @@ test('kept with the project (another project, a reload), left out of what the te
   // Undo: one change at a time
   await drawing(page); await shown(page); await select(page, 'clo:s2'); await tbClick(page, 's+'); assert.equal((await kept(page)).mvStyle['clo:s2'].scale, 1.5);
   await page.click('#drawUndo'); await page.waitForTimeout(200); assert.equal((await kept(page)).mvStyle['clo:s2'].scale, 1.25, 'Undo: the last change');
-  // all back to automatic, asked first ((beta 7.14) More › All automatic: the question the chip of 7.9-7.13 asked)
-  await allAutomatic(page); assert.match(await page.evaluate(() => document.getElementById('askTitle').textContent), /^Back to automatic: 4 items\?$/);
-  await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((b) => b.textContent === 'Back to automatic').click()); await page.waitForTimeout(300);
+  // all back to automatic, asked first ((beta 7.80, interface fix 18, changed on purpose) one All back to automatic, in the list of what was changed)
+  await allAutomatic(page); assert.match(await page.evaluate(() => document.getElementById('askTitle').textContent), /^All back to automatic: 4 elements\?$/);
+  await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((b) => b.textContent === 'All back to automatic').click()); await page.waitForTimeout(300);
   const K2 = await kept(page); for (const k of Object.keys(K2)) assert.deepEqual(K2[k], {}, `${k}: none left`);
   const e2 = await exportPlan(page); for (const k of NONE_YET) assert.ok(!(k in e2.job), `no ${k}`); assert.deepEqual([e2.job.leaders, e2.job.leadOff], [NO_LEAD, true], '(beta 7.66) the defaults: no line to the pole'); assert.ok(!e2.pts.some((p) => 'cloSize' in p), 'no bubble: no closure size in the job'); assert.ok(e2.text === e0.text, 'the same DXF as before any change, byte for byte');
   assert.deepEqual(errors, []);

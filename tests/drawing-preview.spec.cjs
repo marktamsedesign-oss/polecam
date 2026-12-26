@@ -245,12 +245,12 @@ test('Regenerate plan preview (busy at once, then made); a photo dragged is kept
   assert.equal(Object.keys((await ph(page)).pins).length, 2, JSON.stringify({ F, pins: (await ph(page)).pins }));
   for (let i = 0; i < 40 && (await chgOf(page)).moved !== 2; i++) await page.waitForTimeout(250);
   { const C = await chgOf(page); assert.deepEqual([C.moved, C.all], [2, 2], 'the chip ((beta 7.14, Changed by hand)): 2 moved'); assert.deepEqual(C.rows.map((r) => r.name).sort(), ['Photo of CC-9002', 'Photo of CC-9003']); }
-  await allAutomatic(page); // ((beta 7.14) More › All automatic: the question the chip of 7.9-7.13 asked)
-  assert.match(await page.evaluate(() => document.getElementById('askTitle').textContent), /^Back to automatic: 2 photos\?$/);
+  await allAutomatic(page); // ((beta 7.80, interface fix 18, changed on purpose) one All back to automatic, in the list of what was changed: its question)
+  assert.match(await page.evaluate(() => document.getElementById('askTitle').textContent), /^All back to automatic: 2 elements\?$/);
   await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((b) => b.textContent === 'Cancel').click()); await page.waitForTimeout(250);
   assert.equal(Object.keys((await ph(page)).pins).length, 2, 'Cancel: kept');
   await allAutomatic(page);
-  await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((b) => b.textContent === 'Back to automatic').click()); await page.waitForTimeout(300);
+  await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((b) => b.textContent === 'All back to automatic').click()); await page.waitForTimeout(300);
   assert.deepEqual((await ph(page)).pins, {}); { const C = await chgOf(page); assert.deepEqual([C.moved, C.all], [0, 0], 'the chip: nothing changed by hand'); }
   assert.equal(await page.evaluate(() => 'phPin' in JSON.parse(localStorage.getItem('polecam.settings')).meta['DEMO DRAW TEST']), false, 'no pin kept');
   const s3 = await shown(page, () => true); for (let i = 0; i < 80 && Object.values((await ph(page)).at).some((a) => a.how === 'by hand'); i++) await page.waitForTimeout(250);

@@ -352,3 +352,4 @@ pat-share-and-hand-on.spec.cjs
 one-reference-kmz-in-projects.spec.cjs
 export-everything-once.spec.cjs
 cef-one-undo.spec.cjs
+drawing-one-back-to-automatic.spec.cjs
