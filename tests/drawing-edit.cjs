@@ -2,7 +2,7 @@
    to select and do some editing"), so a test that selects, drags or changes anything on the plan turns Edit on first, as a person does: a click on Edit, the switch
    at the head of the Drawing's row of tools (shown with the template plan; waited for while the plan is being made). Not a test file: each spec requires it.
    Also: the chip of what was changed by hand (in Edit; 7.9-7.13's chip "… placed by hand · Back to automatic" was there), its list's Put all back ((beta 7.21,
-   editing aids) All back to automatic), and More › All automatic (the question that chip asked). (beta 7.21, editing aids) The first time Edit is turned on, the
+   editing aids) All back to automatic), its one place since beta 7.80. (beta 7.21, editing aids) The first time Edit is turned on, the
    app shows its guide of three steps: editOn puts it away with Don't show again (tests/drawing-aids.spec.cjs checks the guide itself). */
 'use strict';
 const assert = require('node:assert/strict');
@@ -43,9 +43,9 @@ async function putAllBack(page, yes) {
   await page.waitForTimeout(300); return title;
 }
 
-/** More › All automatic (Back to automatic for all, as the 7.9-7.13 chip asked it: the same question), the question left open for the test to answer. */
+/** All back to automatic, in the list of the button that counts what was changed ((beta 7.80, interface fix 18) its one place: until 7.79 More › All automatic too, with other words), the question left open for the test to answer. */
 async function allAutomatic(page) {
-  await page.click('#drawIcons [data-a="more"]'); await page.waitForTimeout(150); await page.click('#drawIcoPop [data-a="autoall"]'); await page.waitForTimeout(300);
+  const C = await chgOf(page); assert.ok(C.shown, 'the button that counts what was changed by hand'); if (!C.open) { await page.click('#drawChg'); await page.waitForTimeout(200); } await page.click('#drawChgBox [data-c="all"]'); await page.waitForTimeout(300);
   assert.equal(await page.evaluate(() => document.getElementById('askBox').hidden), false, 'asked first');
 }
 

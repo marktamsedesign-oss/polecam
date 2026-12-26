@@ -379,10 +379,10 @@ test('a photo dragged into a cell with no sheet: that sheet prints and the Drawi
   assert.match(await page.evaluate(() => document.getElementById('drawLegendBody').textContent), /A photo across a sheet’s edge \(orange\): it prints cut on both sheets/);
   // Back to automatic for all: asked (the sheets worked out again), then no pin, no grid kept, the plan as before the edits
   for (let i = 0; i < 40 && !(await chgOf(page)).all; i++) await page.waitForTimeout(250);
-  const n1 = await made(page); await allAutomatic(page); // ((beta 7.14) More › All automatic: the question the chip of 7.9-7.13 asked)
-  assert.match(await page.evaluate(() => document.getElementById('askTitle').textContent), /^Back to automatic: 2 photos\?$/);
-  assert.match(await page.evaluate(() => document.getElementById('askText').textContent), /the plan's sheets are worked out again/);
-  await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((b) => b.textContent === 'Back to automatic').click()); await page.waitForTimeout(300);
+  const n1 = await made(page); await allAutomatic(page); // ((beta 7.80, interface fix 18, changed on purpose) one All back to automatic, in the list of what was changed: its question)
+  assert.match(await page.evaluate(() => document.getElementById('askTitle').textContent), /^All back to automatic: 2 elements\?$/);
+  assert.match(await page.evaluate(() => document.getElementById('askText').textContent), /The plan's sheets are worked out again/);
+  await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((b) => b.textContent === 'All back to automatic').click()); await page.waitForTimeout(300);
   assert.deepEqual((await ph(page)).pins, {}); assert.equal((await kept(page, A)).grid, null, 'the grid kept let go');
   const s3 = await shown(page, n1); assert.deepEqual(names(s3), names(s0), 'the sheets as the plan finds them'); assert.equal(s3.hash, s0.hash, 'the plan as before the edits');
   assert.deepEqual(errors, []);

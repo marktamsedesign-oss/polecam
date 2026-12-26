@@ -3123,7 +3123,7 @@
   }
   /** Whether the open project's plan has its places kept (Re-arrange automatically can let them go). */
   const drwLockOn = () => !!(drw && (pmeta(drw.project).plLock || {}).id);
-  /* (beta 7.21, fast edits) Re-arrange automatically (the changes list's foot, data-c="rearrange"; the row's More, data-a="rearr"): asked first, saying what stays (what the user placed,
+  /* (beta 7.21, fast edits) Re-arrange automatically (the changes list's foot, data-c="rearrange"): asked first, saying what stays (what the user placed,
      turned, sized, styled, edited or added); the places kept let go, the plan made anew finding every other place again (round the user's own), which it then
      keeps as before; one Undo step brings the places back. */
   async function drwRearrange() {
@@ -3888,16 +3888,8 @@
   }
   if ($('drawNoPlan')) $('drawNoPlan').addEventListener('click', (e) => { const b = e.target.closest('button[data-a]'); if (!b) return; // (a page of a version before this one has no such line: nothing to listen to)
     if (b.dataset.a === 'get') guard(async () => { await downloadSeed(false); }, 'Template not downloaded'); else { $('dxfTplFile').value = ''; $('dxfTplFile').click(); } });
-  /** Back to automatic for every photo placed by hand on this project's plan, asked first. */
-  async function drwPhAutoAll() {
-    if (!drw) return; const proj = drw.project, C = drwPinsN(proj), n = C.n; if (!n) return; // ((beta 7.10, Drawing labels) every photo, number, pole's details and cable label placed by hand)
-    const one = n === 1 && !C.lbl, it1 = one ? 'it' : 'them'; // (one photo, number or cable label: "it"; a pole's details, several: "them")
-    if (!(await ask(`Back to automatic: ${drwPinsSay(C)}?`, `The ${n === 1 ? drwPinsSay(C).replace(/^1 /, '') : drwPinsSay(C, true)} ${C.chg ? 'changed' : 'placed'} by hand ${one ? 'goes' : 'go'} back ${C.chg ? 'where and as' : 'where'} the plan puts ${it1}, and the plan's sheets are worked out again (kept as they were while things were placed by hand). The next export has ${it1} there too. Undo (↶) brings ${it1} back.`, [{ label: 'Cancel', value: false }, { label: 'Back to automatic', value: true, primary: true }]))) return;
-    if (!drw || drw.project !== proj) return;
-    drwAllBack(proj, 'all back to automatic', { n, ph: C.ph, num: C.num, lbl: C.lbl, cab: C.cab, more: C.more, kinds: C.kind });
-  }
   /** Everything changed by hand on a project's plan back where and as the plan puts it, one Undo step (what); the notes stay (the user's own), and what the Drawing
-   *  changed in records ((beta 7.14, Changed by hand) Put all back, and More › All automatic). */
+   *  changed in records ((beta 7.14, Changed by hand) All back to automatic, in the list of changes). */
   function drwAllBack(proj, what, log) {
     drwUndoPush(what);
     const m = { ...pmeta(proj) }; MV_KEYS.forEach((k) => { if (k !== 'drwNotes') delete m[k]; }); delete m.planGrid; delete m.mvTurn; /* ((beta 7.12, Drawing edit) the texts edited and the draw order too; the notes stay: the user's own) */ S.meta = S.meta || {}; S.meta[proj] = m; persist(); LOG.info('draw.photo.autoAll', log); // ((beta 7.10, Plan kept) and the grid kept: worked out again) ((beta 7.11, Drawing tools) and every item turned or styled, every pole moved)
@@ -4056,11 +4048,6 @@
     if (isObj(m.gridOff) && (+m.gridOff.e || +m.gridOff.n)) r.more.sheetgrid = 1; // ((beta 7.29, grid moved) the map sheets moved
     r.kind = r.kinds.length; r.n = r.ph + r.num + r.lbl + r.cab + Object.values(r.more).reduce((a, b) => a + b, 0) + r.kind;
     r.chg = !!(Object.keys(m.mvStyle || {}).length || r.kind || Object.keys(m.mvText || {}).length || (m.mvOrder || []).length || Object.keys(m.mvHide || {}).length || Object.values(m.mvPin || {}).some((t) => t && (t.rot != null || t.tip != null || t.from != null || t.to != null || t.bend != null))); return r; }; /* ((beta 7.25, tower arrow) a tower's arrow's tail, tip or bend) */ // (chg: styled, turned, an arrow's tip ((beta 7.12) its text, its draw order): "changed by hand"; only placed: 7.10's words. The notes are not counted: they are the user's own, not the plan's put elsewhere)
-  /** They in words: "2 photos", "1 cable label"; of several kinds "5 items" (long: "2 photos, 1 number and 2 cable labels"; (beta 7.11, Drawing tools) "1 pole", "the style of all cable labels"). */
-  const drwPinsSay = (C, long) => { const L = [[C.ph, 'photo', 'photos'], [C.num, 'number', 'numbers'], [C.lbl, 'pole\'s details', 'poles\' details'], [C.cab, 'cable label', 'cable labels'], ...Object.entries(C.more || {}).map(([k, n]) => [n, ...(MV_NOUN[k] || ['item', 'items'])])].filter((x) => x[0]).map(([n, a, b]) => `${n} ${n === 1 ? a : b}`);
-    const K = (C.kinds || []).map((k) => `the style of all ${(MV_NOUN[k] || ['item', 'items'])[1]}`);
-    if (!long) return L.length === 1 && !K.length ? L[0] : `${C.n} ${C.n === 1 ? 'item' : 'items'}`;
-    const A = [...L, ...K]; return A.length < 2 ? A.join('') : `${A.slice(0, -1).join(', ')} and ${A[A.length - 1]}`; };
   /** What an item is, as the information line says it. */
   function drwMvName(m) {
     if (isNote(m)) { const n = noteNow(m); return n && n.kind === 'photo' ? 'Photo added on the plan' : `Text added on the plan${n && n.lines && n.lines[0] ? ` “${String(n.lines[0]).slice(0, 40)}${String(n.lines[0]).length > 40 ? '…' : ''}”` : ''}`; } // ((beta 7.12, Drawing edit) a note)
@@ -6257,7 +6244,7 @@
     if (k === 'photo') P.innerHTML = `<b>Add a photo</b><div class="tiles">${tile('cam', 'cam', 'Camera', 'Take a photo with the camera')}${tile('gal', 'img', 'Gallery', 'Choose a photo from the gallery')}</div><p class="hint">Then tap the plan where it goes. It is printed on the plan, its PDF and the One PDF, as the poles' photos are.</p>`;
     else if (k === 'hidden') { const H = Object.keys(pmeta(drw.project).mvHide || {}), nm = (id) => { const m = mvById(id); return m ? drwMvName(m) : ((MV_NOUN[mvKindOf(id)] || ['item'])[0]).replace(/^./, (c) => c.toUpperCase()); };
       P.innerHTML = `<b>Deleted from the plan (${H.length})</b><div class="hidl">${H.map((id) => `<div class="hidr"><span>${hEsc(nm(id))}</span><button type="button" data-a="unhide" data-id="${hEsc(id)}" aria-label="Show ${hEsc(nm(id))} again" title="Show it on the plan again"><svg class="dpi" aria-hidden="true"><use href="#ce-undo"/></svg><span>Show</span></button></div>`).join('')}</div>${H.length > 1 ? `<div class="tiles">${tile('unhideall', 'undo', 'Show all', 'Every item deleted from the plan shown again')}</div>` : ''}<p class="hint">Deleted from the plan only: their records are as they were.</p>`; } // ((beta 7.12, Drawing edit) the items deleted from the plan only, each shown again)
-    else { const C = drwPinsN(drw.project), nh = Object.keys(pmeta(drw.project).mvHide || {}).length; P.innerHTML = `<b>More</b><div class="tiles">${tile('several', 'sel2', 'Several', 'Select several: each tap adds one or takes it off', { pressed: !!drw.tbMore })}${tile('box', 'boxsel', 'Box', 'Select by a box: drag on the plan, left to right for what is wholly inside, right to left for what the box touches too', { pressed: !!drw.boxOn })}${tile('phlines', 'lead', 'Photo lines', 'Lines from the photos to their poles: on or off (Plan style › Photos › Line to its pole)', { pressed: !!plStyle().lead.photo })}${tile('autoall', 'auto', 'All automatic', 'Everything back where and as the plan puts it (asked first; the notes stay)', { dis: !C.n })}${drw.plWant ? tile('autoset', drwAutoOn() ? 'auto' : 'autooff', drwAutoOn() ? 'Auto On' : 'Auto Off', drwAutoOn() ? 'Automatic: On. Every edit makes the plan again behind it (tap: Off, edits drawn at once, no plan made)' : 'Automatic: Off. Edits are drawn at once, no plan is made (tap: On)', { pressed: !drwAutoOn() }) : ''}${drwLockOn() ? tile('rearr', 'move', 'Re-arrange', 'Re-arrange automatically: the plan places again everything you have not placed yourself (asked first; ↶ Undo puts it back)') : ''}${nh ? tile('hidden', 'eyeoff', `Hidden (${nh})`, `The items deleted from the plan only (${nh}): show them again`) : ''}</div>`; }
+    else { /* ((beta 7.80, interface fix 18) All automatic and Re-arrange are in the list of the orange button only, where the user sees what goes back) */ const nh = Object.keys(pmeta(drw.project).mvHide || {}).length; P.innerHTML = `<b>More</b><div class="tiles">${tile('several', 'sel2', 'Several', 'Select several: each tap adds one or takes it off', { pressed: !!drw.tbMore })}${tile('box', 'boxsel', 'Box', 'Select by a box: drag on the plan, left to right for what is wholly inside, right to left for what the box touches too', { pressed: !!drw.boxOn })}${tile('phlines', 'lead', 'Photo lines', 'Lines from the photos to their poles: on or off (Plan style › Photos › Line to its pole)', { pressed: !!plStyle().lead.photo })}${drw.plWant ? tile('autoset', drwAutoOn() ? 'auto' : 'autooff', drwAutoOn() ? 'Auto On' : 'Auto Off', drwAutoOn() ? 'Automatic: On. Every edit makes the plan again behind it (tap: Off, edits drawn at once, no plan made)' : 'Automatic: Off. Edits are drawn at once, no plan is made (tap: On)', { pressed: !drwAutoOn() }) : ''}${nh ? tile('hidden', 'eyeoff', `Hidden (${nh})`, `The items deleted from the plan only (${nh}): show them again`) : ''}</div>`; }
     P.hidden = false; drwIcoRender();
   }
   $('drawIcons').addEventListener('click', (e) => {
@@ -6276,9 +6263,7 @@
     if (a === 'several') { drw.tbMore = !drw.tbMore; drwIcoPop(null); if (drw.add) drwAddEnd(); if (drwSels().length) drwSelSay(); drwTbRender(); drwIcoRender(); return; }
     if (a === 'box') { drwIcoPop(null); drwBoxSet(!drw.boxOn, 'more'); return; } // ((stage 32, item 91) Box: a finger's drag draws a box
     if (a === 'phlines') { drwPhLines(!plStyle().lead.photo); drwIcoPop('more'); return; }
-    if (a === 'autoall') { drwIcoPop(null); drwPhAutoAll(); return; }
     if (a === 'autoset') { drwAutoSet(!drwAutoOn(), 'more'); drwIcoPop('more'); return; } // ((beta 7.22, automatic) Automatic On / Off (a phone: here only)
-    if (a === 'rearr') { drwIcoPop(null); drwRearrange(); return; } // ((beta 7.21, fast edits) Re-arrange automatically, shown while the plan's places are kept)
     if (a === 'hidden') { drwIcoPop('hidden'); return; } // ((beta 7.12, Drawing edit) the items deleted from the plan only)
     if (a === 'unhide' || a === 'unhideall') { drwUnhide(a === 'unhide' ? [b.dataset.id] : null); const n = Object.keys(pmeta(drw.project).mvHide || {}).length; drwIcoPop(n ? 'hidden' : null); }
   });
