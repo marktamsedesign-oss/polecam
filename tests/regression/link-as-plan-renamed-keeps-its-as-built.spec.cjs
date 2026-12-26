@@ -41,7 +41,7 @@ test('renamed: the As-Built follows; the plan changed later is said with its new
     await rename(page, 'DEMO OTHER', P); assert.equal(await nameOf(page), P); const f4 = await built(page); assert.deepEqual(f4.rows, f2.rows); assert.deepEqual(about(f4), about(f2), 'never the other project'); const c4 = (await checks(page)).find((x) => x.b === TAKE); assert.ok(c4 && c4.t.includes(`“${P2}”`) && /9, now 8/.test(c4.t), JSON.stringify(c4));
     await rename(page, P, 'DEMO OTHER'); await rename(page, P2, 'DEMO PLAN REV2'); assert.equal(await nameOf(page), 'DEMO PLAN REV2', 'one cut off is told the next new name'); await rename(page, 'DEMO PLAN REV2', P2);
     /* 7: really deleted */
-    await R.openProject(page, P2); await page.evaluate(() => document.getElementById('projectBtn').click()); await page.waitForTimeout(600); await page.click(`button.tmtool.del[aria-label="Delete ${P2}"]`); await R.asked(page); await R.press(page, 'Delete'); for (let i = 0; i < 40 && await page.evaluate((n) => window.__polecam.S.projects.includes(n), P2); i++) await page.waitForTimeout(150);
+    await R.openProject(page, P2); await page.evaluate(() => document.getElementById('projectBtn').click()); await page.waitForTimeout(600); await R.tapDelete(page, P2); await R.asked(page); await R.press(page, 'Delete'); for (let i = 0; i < 40 && await page.evaluate((n) => window.__polecam.S.projects.includes(n), P2); i++) await page.waitForTimeout(150);
     const f7 = await built(page); assert.deepEqual(f7.rows, f0.rows, 'the kept figures'); assert.equal(about(f7).length, 1); assert.match(about(f7)[0], /That As-Plan is not on this computer/); assert.ok(!(await checks(page)).some((x) => x.b === TAKE)); assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });

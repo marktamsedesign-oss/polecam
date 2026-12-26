@@ -138,7 +138,7 @@ for (const size of ['phone', 'desk']) {
         checks: [...document.querySelectorAll('#xChecks .xchk')].map((x) => x.querySelector('span').textContent), ask: document.getElementById('xAskT').textContent }));
       let s = await st();
       assert.equal(s.ask, 'What do you need?');
-      assert.deepEqual(s.tiles.map(([k]) => k), ['xOnePdf', 'doDxf', 'doKmz', 'doBoq', 'doPhotos', '*all']);
+      assert.deepEqual(s.tiles.map(([k]) => k), ['xOnePdf', 'doDxf', 'doKmz', 'doBoq', 'doPhotos']); // ((beta 7.80, interface fix 16, changed on purpose) a survey's Everything is the quick pick at the top; its second one, the last tile, is gone)
       assert.deepEqual(s.more, ['doCsv', 'doRouteXlsx', 'doPhotoReport', 'doCompletion', 'doBackup', 'doDataset']);
       assert.deepEqual(s.picks.map(([n]) => n), ['For the client', 'For the drafter', 'Everything']);
       assert.deepEqual(s.tiles.filter(([, on]) => on).map(([k]) => k), ['xOnePdf'], 'the first tile, at first');
@@ -158,10 +158,10 @@ for (const size of ['phone', 'desk']) {
       assert.deepEqual(await page.evaluate(() => ['doDxf', 'doKmz', 'doPhotos'].map((id) => document.getElementById(id).getClientRects().length > 0)), [false, false, false], 'their own buttons hidden');
       // Everything: every main tile
       await tap(page, '#xPicks [data-xp="every"]'); await page.waitForTimeout(500); s = await st();
-      assert.deepEqual(s.tiles.filter(([, on]) => on).map(([k]) => k), ['xOnePdf', 'doDxf', 'doKmz', 'doBoq', 'doPhotos', '*all']);
+      assert.deepEqual(s.tiles.filter(([, on]) => on).map(([k]) => k), ['xOnePdf', 'doDxf', 'doKmz', 'doBoq', 'doPhotos']);
       assert.equal(s.go, 'Export 5 files (one ZIP)');
       // one tile: the button at the foot says what it makes; Change › opens its choices and shows its own button there
-      await tap(page, '#xTiles [data-xt="*all"]'); await page.waitForTimeout(400); s = await st();
+      await tap(page, '#xPicks [data-xp="every"]'); await page.waitForTimeout(400); s = await st();
       assert.deepEqual(s.tiles.filter(([, on]) => on), []); assert.equal(s.go, 'Pick what you need');
       assert.equal(await page.evaluate(() => document.getElementById('xMultiGo').disabled), true);
       await tap(page, '#xTiles [data-xt="doKmz"]'); await page.waitForTimeout(400); s = await st();

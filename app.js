@@ -14307,7 +14307,7 @@
       const plan = boqText({ boq: boqPick(m.r.boq, keys) }), now = boqText({ boq: boqPick(ed.boq, keys) }), differs = plan !== now;
       pn.textContent = `As-Plan ${m.r.poleId || m.r.element}${m.by === 'near' ? ` (${fmtDist(m.d)} from the pin)` : m.d > PLAN_NEAR_M ? ` (same ID, ${fmtDist(m.d)} from the pin)` : ''}: ${boqText(m.r) || 'no size in the plan'}${!differs && ed.boqFromPlan && !ed.boqTouched ? ' · filled in from the plan: change what was built differently' : differs ? ' · built differs from the plan' : ''}`;
       pn.classList.toggle('warn', differs); pb.hidden = !differs || ro || !plan;
-    } else if (pl.none) pn.textContent = 'Load the As-Plan KMZ as this project\u2019s reference (Projects \u2192 Project details \u2192 KMZ reference): each element then starts with its planned sizes, and the BOQ shows planned against built.';
+    } else if (pl.none) pn.textContent = 'Load the As-Plan KMZ as this project\u2019s reference (Projects \u2192 KMZ on the project\u2019s card): each element then starts with its planned sizes, and the BOQ shows planned against built.';
     else if (!pl.recs.length) pn.textContent = `The reference \u201c${pl.name}\u201d has no G-eSAA sizes: load the As-Plan KMZ exported by G-eSAA (v2.26 or later) as the reference.`;
     else pn.textContent = `Not in the As-Plan: no planned ${(ed.element || 'Pole').toLowerCase()} with this ID or within ${PLAN_NEAR_M} m of the pin.`;
   }
@@ -16846,7 +16846,7 @@
     if (pfAutoOn() && name !== S.project) { const ob = mk('pfopen', 'Map', pfMapOpen, 'Open it on the map: work on it'); ob.classList.add('pf-open'); ob.disabled = !!routeMode; } // ((beta 7.66, B5.5) its map button and its pencil (B12))
     if (pfAutoOn() && name !== S.project && pfCanDraw(name)) { const db = mk('pfdraw', 'Drawing', pfDraw, cefHooks.isCef && cefHooks.isCef(name) ? 'Open its CEF plan' : 'Open it in the Drawing'); db.classList.add('pf-draw'); db.disabled = !!routeMode; }
     if (pfOn()) { const au = pfAutoOn(), pb = mk('pfmove', au ? 'More' : 'Move', () => pfBtnMenu(PF.pkey(name), pb), au ? 'Open it, the Drawing, its CEF plan or splicing, share it, Cut, Move to folder…, Delete' : 'Cut it and Paste it in a folder, or Move to folder…'); pb.setAttribute('aria-haspopup', 'menu'); pb.setAttribute('aria-expanded', 'false'); if (au) { pb.querySelector('path').setAttribute('d', TOOL_ICON.more); pb.classList.add('pf-more-t'); } } // (beta 7.57, project folders) once there is a folder ((beta 7.66) with the app's folders: the task's whole menu)
-    mk('del', 'Delete', deleteProject, `Delete this project from this ${DEV}`);
+    if (!(pfOn() && pfAutoOn())) mk('del', 'Delete', deleteProject, `Delete this project from this ${DEV}`); // ((beta 7.80, interface fix 13) one Delete for a project: its More menu's "Delete task…". While a card has no such menu, its bin)
     return row;
   }
   /** v2.28: the KMZ reference from the open project's card: load one, or show / hide, replace or remove it. */
@@ -16863,22 +16863,14 @@
   async function shareProject(name) {
     if (!permGate('kmz', 'share')) return; // (beta 7.16, Permissions) project share goes with KMZ export
     const m = pmeta(name), st = m.mode === 'acceptance' ? m.stage || 'PAT' : '';
-    let how = 'file';
-    if ((st === 'PAT' || st === 'Cleanup') && !m.noDefects && !m.sample) {
-      how = await ask(`Share “${name}”`, st === 'PAT'
-        ? 'PAT KMZ: for the contractor\'s defect cleanup or the FAT (locked: Google Earth shows the map, G-eSAA phones of your list open the records).\n\nProject file: the project itself, for a colleague of your company.'
-        : 'Cleanup KMZ: for the FAT.\n\nProject file: the project itself, for a colleague of your company.',
-      [{ label: 'Cancel', value: '' }, { label: 'Project file', value: 'file' }, { label: st === 'PAT' ? 'PAT KMZ' : 'Cleanup KMZ', value: 'kmz', primary: true }]);
-      if (!how) return;
-    }
-    if (how === 'kmz') { if (name !== S.project) openTask(name); await tutWait(150); $('sendPat').click(); return; }
+    const hand = (st === 'PAT' || st === 'Cleanup') && !m.noDefects && !m.sample ? 'For the contractor, use Hand on.' : ''; // ((beta 7.80, interface fix 14) Share sends the project file, for a colleague of the company, with no question first; Hand on is the only way to the locked KMZ. Until 7.79 Share asked: PAT KMZ or Project file)
     if (!profileOk()) { toast('Enter your details first (Settings → You)'); return; }
     const U = m.mode !== 'acceptance' ? await shareChoice(name) : null; // v2.42.18: a survey: with its update number ((beta 7.57) always the whole project)
     if (m.mode !== 'acceptance' && !U) return;
     const blob = await bundleZip([name], U ? { update: U } : undefined); busy(false);
     LOG.info('project.share', { kind: projKind(name), mb: +(blob.size / 1048576).toFixed(1), ...(U ? { update: U.n, full: U.full, records: U.pts ? U.pts.length : null, gone: U.nGone, route: U.route } : {}) });
     const sent = U ? () => { S.meta[name] = { ...pmeta(name), shares: { n: U.n, at: U.at, full: U.full } }; persist(); LOG.info('project.share.sent', { update: U.n, full: U.full }); if (!$('projects').hidden) renderProjects(); } : null;
-    await shareFile(blob, `G-eSAA_${String(name).replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60)}_${U && !U.full ? `update${U.n}_` : ''}${todayIso()}.zip`, 'application/zip', sent); // v2.42.4: the phone's date (was UTC)
+    await shareFile(blob, `G-eSAA_${String(name).replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60)}_${U && !U.full ? `update${U.n}_` : ''}${todayIso()}.zip`, 'application/zip', sent, hand); // v2.42.4: the phone's date (was UTC)
   }
   const pl1 = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
   /** v2.42.18: each share of a survey is numbered, so the other phone says which one it opened. (beta 7.57, no merge) Share always sends the whole project:
@@ -17957,13 +17949,13 @@
     if (!l) { l = document.createElement('span'); l.className = 'xchgl'; l.setAttribute('aria-hidden', 'true'); h.appendChild(l); }
     const open = c.classList.contains('xopen'); l.textContent = open ? 'Close' : 'Change ›'; h.setAttribute('aria-expanded', String(open));
   }
-  /** The quick picks, the tiles (More exports folded, opened when a tile of it is picked) and the Everything tile. */
+  /** The quick picks, the tiles (More exports folded, opened when a tile of it is picked) and the Everything tile ((beta 7.80, interface fix 16) where the quick picks, a survey's, don't have it already). */
   function xTilesRender() {
     const T = xTileList(), H = new Set(T.map((t) => t.k).filter((k) => permOk(xPermOf(k)))), e = (x) => C.xmlEsc(String(x == null ? '' : x)), sel = new Set(xSel), same = (K) => K.length === xSel.length && K.every((k) => sel.has(k));
     const main = T.filter((t) => t.main), more = T.filter((t) => !t.main), every = main.filter((t) => !t.solo && H.has(t.k)).map((t) => t.k);
     // (beta 7.16, Permissions) a locked tile: shown, with 🔒 and what to do; a tap says it (the click gate); not in Everything nor the quick picks
     const tile = (t) => { const pk = xPermOf(t.k), lk = !H.has(t.k); return `<button type="button" class="xtile${lk ? ' permlock' : ''}" data-xt="${e(t.k)}"${lk ? ` data-perm="${pk}" aria-disabled="true" title="${e(permAsk(pk))}"` : ''} aria-pressed="${sel.has(t.k)}"><span class="fi" aria-hidden="true">${e(t.ic)}</span><b>${e(t.n)}</b><small>${e(lk ? `🔒 ${permAsk(pk)}` : t.d)}</small></button>`; };
-    $('xTiles').innerHTML = main.map(tile).join('') + (every.length > 1 ? `<button type="button" class="xtile" data-xt="*all" aria-pressed="${same(every)}"><span class="fi" aria-hidden="true">ZIP</span><b>Everything</b><small>All of these in one ZIP</small></button>` : '');
+    $('xTiles').innerHTML = main.map(tile).join('') + (every.length > 1 && xMode() !== 'survey' ? `<button type="button" class="xtile" data-xt="*all" aria-pressed="${same(every)}"><span class="fi" aria-hidden="true">ZIP</span><b>Everything</b><small>All of these in one ZIP</small></button>` : '');
     $('xTiles2').innerHTML = more.map(tile).join(''); $('xMoreT').hidden = !more.length;
     $('xMoreTSum').textContent = more.map((t) => t.n).join(', ');
     if (more.some((t) => sel.has(t.k))) $('xMoreT').open = true;
@@ -18027,7 +18019,7 @@
   $('export').addEventListener('click', (ev) => {
     const t = ev.target.closest && ev.target.closest('#export [data-xt], #export [data-xp]'); if (!t) return;
     const T = xTileList(), every = T.filter((x) => x.main && !x.solo).map((x) => x.k);
-    if (t.dataset.xp) { const q = XPICKS.find((x) => x.k === t.dataset.xp), H = new Set(T.map((x) => x.k)); if (q) xPickSet(q.keys(H, T)); return; }
+    if (t.dataset.xp) { const q = XPICKS.find((x) => x.k === t.dataset.xp), H = new Set(T.map((x) => x.k)); if (q) xPickSet(q.k === 'every' && t.getAttribute('aria-pressed') === 'true' ? [] : q.keys(H, T)); return; } // ((beta 7.80) Everything tapped again: none, as its tile did)
     const k = t.dataset.xt;
     if (k === '*all') { xPickSet(t.getAttribute('aria-pressed') === 'true' ? [] : every); return; }
     const x = T.find((y) => y.k === k); if (!x) return;
@@ -21732,7 +21724,7 @@
       if (notBuilt.length) notes.push({ t: `In the As-Plan, not found in the As-Built (same ID or within ${PLAN_NEAR_M} m): ${notBuilt.length} \u2014 ${ids(notBuilt)}`, tone: 'bad', pdf: `In the As-Plan, not found in the As-Built: ${notBuilt.length}.` });
       if (notPlanned.length) notes.push({ t: `Built, not in the As-Plan: ${notPlanned.length} \u2014 ${ids(notPlanned)}`, tone: 'bad', pdf: `Built, not in the As-Plan: ${notPlanned.length}.` });
     } else if (plan) notes.push({ t: `The reference \u201c${plan.name}\u201d has no G-eSAA sizes: load the As-Plan KMZ exported by G-eSAA as the reference to compare planned and built.`, tone: 'info', pdf: false });
-    else if (svPurpose() === 'As-built' && !isAcc()) notes.push({ t: 'No As-Plan to compare with: load the As-Plan KMZ as this project\u2019s reference (Projects, Project details, KMZ reference).', tone: 'info', pdf: false });
+    else if (svPurpose() === 'As-built' && !isAcc()) notes.push({ t: 'No As-Plan to compare with: load the As-Plan KMZ as this project\u2019s reference (Projects, KMZ on the project\u2019s card).', tone: 'info', pdf: false });
     if (noPlanTypes) notes.push({ t: 'Clamp types are not compared: the As-Plan KMZ has none (made before v2.40). The clamp sizes are.', tone: 'info', pdf: false });
     if (!isAcc() && svPurpose() === 'As-plan') { const LA = autoLoops(projPoints(), routeModel()), nA = pts.filter((p) => LA.has(p.id)).length; // v2.42.16
       if (nA) notes.push({ t: `Maintenance loops: ${nA} added by the app where the survey had none (${loopRule}). To set one yourself, open the pole and tap MLoop: the spacing then counts from it.`, tone: 'info', pdf: `Maintenance loops: ${nA} added by the app.` }); }
@@ -27130,7 +27122,8 @@
   /** Save or send a file: the APK's share sheet, the browser's share sheet, or a download. v2.30: the browser's share sheet
       opens from a fresh tap (iPhone and Chrome refuse it after a long wait), and a browser that cannot share the kind of file
       says so instead of failing quietly. */
-  async function shareFile(blob, name, type, onSent) { // v2.42.18: onSent: called once the file went (shared or saved), not when cancelled
+  async function shareFile(blob, name, type, onSent, note) { // v2.42.18: onSent: called once the file went (shared or saved), not when cancelled ((beta 7.80) note: a line under it: another way, for someone else)
+    if (NATIVE && note) toast(note, 7000);
     const sent = () => { if (onSent) try { onSent(); } catch (e) { /* the share itself went */ } };
     if (NATIVE) {
       const t0 = Date.now(); LOG.step('file.share', { mb: +(blob.size / 1048576).toFixed(2), kind: (name.split('.').pop() || '').toLowerCase() });
@@ -27142,7 +27135,7 @@
     }
     const file = new File([blob], name, { type: type || blob.type || 'application/octet-stream' });
     const can = !!(navigator.share && navigator.canShare && (() => { try { return navigator.canShare({ files: [file] }); } catch (e) { return false; } })());
-    sendSheet(file, can, sent);
+    sendSheet(file, can, sent); $('sendUnder').textContent = note || ''; $('sendUnder').hidden = !note;
   }
   /** The send panel of the website version: Share (the phone's share sheet: WhatsApp, AirDrop, Quick Share, Save to Files…),
       Save to phone, Close. Share is called straight from the tap. */
