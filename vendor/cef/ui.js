@@ -468,7 +468,8 @@ function drawChrome() {
   drawStrip(); drawOpts();
   const g = routeGeom(S), cab = cabinNow(), room = !!S.room, odc = focus ? elById(focus) : null;
   $('#who').textContent = [ROOT.site.name, ROOT.site.id].filter(Boolean).join(' · ') + (cab ? '  ›  inside ' + elLabel(ROOT, cab) : odc ? '  ›  ' + elLabel(S, odc) : '');
-  $('#bUndo').disabled = !hist.length; $('#views').dataset.v = view; $('#bTurn').hidden = view === 'top';
+  { const b = $('#bUndo'), t = $('#tb'); b.disabled = !hist.length; b.hidden = !!VIEW || !!(t && !t.hidden && t.querySelector('[data-a="tool-undo"]:not([hidden])')); }      /* (beta 7.80, interface fix 17) one Undo: the row of tools' own, beside Delete; the top bar's only while that row is not there (the sheets of a cabin's inside, an ODC opened) */
+  $('#views').dataset.v = view; $('#bTurn').hidden = view === 'top';
   $('#bBack').hidden = !(cab || odc); $('#bDone').hidden = !!(cab || odc); navShow(); drawGuide();
   $('#segView').hidden = !!focus; $('#tabs').hidden = true; { const dk = document.querySelector('.desk'); if (dk) dk.classList.toggle('slim', !focus && tab === 'home' && !(sel && (sel.k === 'lab' || sel.k === 'stx'))); }      /* (19:25) no tabs; with only the short menu the drawing takes the room */
   for (const b of document.querySelectorAll('#segView button')) { b.setAttribute('aria-selected', b.dataset.v === view); if (b.dataset.v === 'sheets') b.hidden = room; }
@@ -2401,7 +2402,7 @@ async function start() {
   setRoot(norm(o && o.site ? o : one1(blank()))); applyFixed(); await setLogos(A.logos || {}); stxOnce();
   hist = []; sel = null; mode = 'select'; openTab = A.tab && TABS[A.tab] ? A.tab : !(o && o.site) || !(ROOT.site.name || ROOT.site.id) ? 'site' : null; tab = tabSync = openTab || 'home'; SNAP = JSON.stringify(ROOT);      /* (19:25) a plan with no site name yet opens on the site form */ LAST = o && o.site ? SNAP : ''; READY = true;
   if (JOB && APP.job === JOB) { READY = false; try { HOST.jobDone(JOB, await planFiles()); } catch (e) { HOST.jobDone(JOB, { err: String((e && e.message) || e) }); } return; }
-  document.body.classList.toggle('viewonly', !!VIEW); $('#bUndo').hidden = !!VIEW;
+  document.body.classList.toggle('viewonly', !!VIEW);
   needFit.top = needFit.iso = needFit.sheets = true; navRead(); refresh(true);
   if (A.at && typeof A.at === 'object') { const q = A.at.sel, v = A.at.view; if (v && v !== view && ['top', 'iso', 'both', 'sheets'].includes(v)) setView(v);      /* (beta 7.69) back from the splicing: where it was */
     if (q && view !== 'sheets' && (q.k === 'lab' || (q.k === 'el' ? elById(q.id) : q.k === 'run' && runById(q.id)))) { pick(q, true); refresh(true); } }

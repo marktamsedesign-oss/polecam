@@ -351,3 +351,4 @@ one-delete-for-a-project.spec.cjs
 pat-share-and-hand-on.spec.cjs
 one-reference-kmz-in-projects.spec.cjs
 export-everything-once.spec.cjs
+cef-one-undo.spec.cjs
