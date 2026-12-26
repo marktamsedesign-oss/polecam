@@ -17949,13 +17949,13 @@
     if (!l) { l = document.createElement('span'); l.className = 'xchgl'; l.setAttribute('aria-hidden', 'true'); h.appendChild(l); }
     const open = c.classList.contains('xopen'); l.textContent = open ? 'Close' : 'Change ›'; h.setAttribute('aria-expanded', String(open));
   }
-  /** The quick picks, the tiles (More exports folded, opened when a tile of it is picked) and the Everything tile. */
+  /** The quick picks, the tiles (More exports folded, opened when a tile of it is picked) and the Everything tile ((beta 7.80, interface fix 16) where the quick picks, a survey's, don't have it already). */
   function xTilesRender() {
     const T = xTileList(), H = new Set(T.map((t) => t.k).filter((k) => permOk(xPermOf(k)))), e = (x) => C.xmlEsc(String(x == null ? '' : x)), sel = new Set(xSel), same = (K) => K.length === xSel.length && K.every((k) => sel.has(k));
     const main = T.filter((t) => t.main), more = T.filter((t) => !t.main), every = main.filter((t) => !t.solo && H.has(t.k)).map((t) => t.k);
     // (beta 7.16, Permissions) a locked tile: shown, with 🔒 and what to do; a tap says it (the click gate); not in Everything nor the quick picks
     const tile = (t) => { const pk = xPermOf(t.k), lk = !H.has(t.k); return `<button type="button" class="xtile${lk ? ' permlock' : ''}" data-xt="${e(t.k)}"${lk ? ` data-perm="${pk}" aria-disabled="true" title="${e(permAsk(pk))}"` : ''} aria-pressed="${sel.has(t.k)}"><span class="fi" aria-hidden="true">${e(t.ic)}</span><b>${e(t.n)}</b><small>${e(lk ? `🔒 ${permAsk(pk)}` : t.d)}</small></button>`; };
-    $('xTiles').innerHTML = main.map(tile).join('') + (every.length > 1 ? `<button type="button" class="xtile" data-xt="*all" aria-pressed="${same(every)}"><span class="fi" aria-hidden="true">ZIP</span><b>Everything</b><small>All of these in one ZIP</small></button>` : '');
+    $('xTiles').innerHTML = main.map(tile).join('') + (every.length > 1 && xMode() !== 'survey' ? `<button type="button" class="xtile" data-xt="*all" aria-pressed="${same(every)}"><span class="fi" aria-hidden="true">ZIP</span><b>Everything</b><small>All of these in one ZIP</small></button>` : '');
     $('xTiles2').innerHTML = more.map(tile).join(''); $('xMoreT').hidden = !more.length;
     $('xMoreTSum').textContent = more.map((t) => t.n).join(', ');
     if (more.some((t) => sel.has(t.k))) $('xMoreT').open = true;
@@ -18019,7 +18019,7 @@
   $('export').addEventListener('click', (ev) => {
     const t = ev.target.closest && ev.target.closest('#export [data-xt], #export [data-xp]'); if (!t) return;
     const T = xTileList(), every = T.filter((x) => x.main && !x.solo).map((x) => x.k);
-    if (t.dataset.xp) { const q = XPICKS.find((x) => x.k === t.dataset.xp), H = new Set(T.map((x) => x.k)); if (q) xPickSet(q.keys(H, T)); return; }
+    if (t.dataset.xp) { const q = XPICKS.find((x) => x.k === t.dataset.xp), H = new Set(T.map((x) => x.k)); if (q) xPickSet(q.k === 'every' && t.getAttribute('aria-pressed') === 'true' ? [] : q.keys(H, T)); return; } // ((beta 7.80) Everything tapped again: none, as its tile did)
     const k = t.dataset.xt;
     if (k === '*all') { xPickSet(t.getAttribute('aria-pressed') === 'true' ? [] : every); return; }
     const x = T.find((y) => y.k === k); if (!x) return;
