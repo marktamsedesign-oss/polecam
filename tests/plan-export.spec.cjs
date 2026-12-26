@@ -7,7 +7,7 @@
    - one card open at a time: a card opened closes the other; the preview shows its part of the plan (Photos: the photos; Location
      map: the location map; Map sheets: the sheets), and the street again once none is open;
    - a summary follows its setting (Photos on the plan: Large; Pole labels: Standard);
-   - Reset to recommended (asked first): the photos Normal and Tidy labels again, the summaries say so.
+   - Back to the company standard… › Everything (asked first): the photos Normal and Tidy labels again, the summaries say so.
    Export:
    - the checks before export, the quick picks and the tiles; a quick pick picks its tiles (For the client: Plan to print and
      Material list; For the drafter: Plan for AutoCAD, Google Earth map, Photos with their locations), What you get lists their rows,
@@ -112,11 +112,11 @@ for (const size of ['phone', 'desk']) {
       assert.match(c.cards.find((x) => x[0] === 'stPh')[2], /^Large \(36 mm\) · /);
       assert.match(c.cards.find((x) => x[0] === 'stPole')[2], /^Standard labels · /);
       assert.deepEqual(await page.evaluate(() => [window.__polecam.style.pl().photo.size, window.__polecam.S.exp.dxfLabels]), [24, 'std']);
-      // Reset to recommended: asked first, then the company standard and the defaults
-      assert.equal(await page.textContent('#stReset'), 'Reset to recommended');
-      await tap(page, '#stReset'); await page.waitForTimeout(500);
-      assert.equal(await page.textContent('#askTitle'), 'Reset to recommended?');
-      await page.locator('#askBox button.primary').first().click(); await page.waitForTimeout(600);
+      // ((beta 7.80, interface fix 25, changed on purpose) one way back, at the top: Back to the company standard… › Everything, what Reset to recommended at the foot did) asked first, then the company standard and the defaults
+      assert.equal(await page.textContent('#psStdUse'), 'Back to the company standard…');
+      await tap(page, '#psStdUse'); await page.waitForTimeout(500);
+      assert.equal(await page.textContent('#askTitle'), 'Back to the company standard?');
+      await page.locator('#askBox .row button', { hasText: 'Everything' }).click(); await page.waitForTimeout(600);
       c = await cards(page);
       assert.match(c.cards.find((x) => x[0] === 'stPh')[2], /^Normal \(18 mm\) · /);
       assert.match(c.cards.find((x) => x[0] === 'stPole')[2], /^Tidy labels · /);

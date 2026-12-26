@@ -7292,10 +7292,25 @@
      Reset to recommended, the main choices and the others); never this
      project's pole numbers nor the Plan file section (template, logo, loops in the PMI, roads, kind of drawing, UTM zone). beta 6.7 (UX
      step 6; reviewer): it says the owner colours and their legend texts go back to the standard four (RTA_STD). */
-  $('stReset').addEventListener('click', async () => {
-    if (!(await ask('Reset to recommended?', `Every look choice goes back: the main ones to the company standard, the others (sizes, colours, cables and their span length allowance, ${DEF.exp.focPct} %, tower site, location map, map sheets) to their defaults. The owner colours and their legend texts go back to the standard four (${RTA_STD.map((x) => x.text).join(', ')}): owner colours you added are taken off. Not changed: this project’s pole numbers and More settings › Plan file (template, logo, loops in the PMI, roads, kind of drawing, UTM zone). Use company standard, at the top, changes only the main look and keeps your other choices.`, [{ label: 'Cancel', value: false }, { label: 'Reset', value: true, primary: true }]))) return; // ((beta 7.8, Plan style cards): Reset to recommended, was Reset…)
+  /** Everything back: what Reset to recommended did until 7.79 ((beta 7.80, interface fix 25) one of the two answers of Back to the company standard…, plStdAsk). */
+  function plResetAll() {
     delete S.plStyle; S.exp.dxfLabels = PL_STD.dxfLabels; S.exp.dxfClampType = PL_STD.dxfClampType; S.exp.dxfBoqGrid = PL_STD.dxfBoqGrid; S.exp.focPct = DEF.exp.focPct; /* 2.45.1 / beta 6.9: the span length allowance back to 10 % */ delete S.exp.focMode; delete S.exp.focM; /* ((beta 7.16, Span allowance) in % again) */ persist(); syncExpUi(); renderStyle(); if (drw) renderDrawBar(); toast('Plan style: the company standard and the defaults', 2500);
-  });
+  }
+  /** (beta 7.80, interface fix 25) The other choices that differ from their defaults, by their cards' names: what Everything puts back beside the main ones (plStdDiff). */
+  const PL_PART = { num: 'Pole numbers', pole: 'Pole details', span: 'Span lengths', lead: 'Lines to the poles', cab: 'Cable labels', photo: 'Photos', lm: 'Landmarks', vic: 'Location map', grid: 'Map sheets', id: 'Box names', clamp: 'Clamp types', jn: 'Junction names', clo: 'Closures', nap: 'NAP blocks', crowd: 'Crowded places', site: 'Tower site', odf: 'ODF', gnd: 'Grounding', aclo: 'Automatic closures' };
+  function plOtherDiff() {
+    const now = plStyle(), k0 = S.plStyle; let def; try { delete S.plStyle; def = plStyle(); } finally { if (k0 !== undefined) S.plStyle = k0; }
+    const main = (P) => ({ ...P, num: { ...P.num, rta: { ...P.num.rta, on: 1 } }, photo: { ...P.photo, size: 1, stamp: 1 }, cab: { ...P.cab, boxLoops: 1 } }), A = main(now), B = main(def), L = Object.keys(A).filter((k) => JSON.stringify(A[k]) !== JSON.stringify(B[k])).map((k) => PL_PART[k] || 'other choices');
+    if (S.exp.focMode === 'm' || +S.exp.focPct !== +DEF.exp.focPct) L.push('Span length allowance'); return [...new Set(L)];
+  }
+  /** One way back, at the top: Main choices (useStd), Everything (plResetAll) or Cancel; what each changes is listed. */
+  async function plStdAsk() {
+    const D = plStdDiff(), O = plOtherDiff(), own = plStyle().num.rta.cats.filter((x) => x.k === 'owner' && !RTA_STD.some((q) => q.k === 'owner' && String(q.owner).toUpperCase() === String(x.owner).toUpperCase())).map((x) => x.owner); if (!D.length && !O.length) return;
+    const how = await ask('Back to the company standard?', `Main choices: ${D.length ? `${D.map(([k, v]) => `${k} (now ${v})`).join(', ')}. Your other choices stay.` : 'they are the company standard already.'}\n\nEverything: ${D.length ? 'those, and ' : ''}${O.length ? `${O.join(', ')} go back to their defaults` : 'every other choice (they are at their defaults already)'}.${own.length ? ` The owner colours you added are taken off: ${own.join(', ')}.` : ''}\n\nNot changed by either: this project\u2019s pole numbers, and More settings \u203a Plan file.`,
+      [{ label: 'Cancel', value: '' }, ...(D.length ? [{ label: 'Main choices', value: 'main', primary: !O.length }] : []), { label: 'Everything', value: 'all', primary: !D.length }]);
+    if (how === 'main') useStd(); else if (how === 'all') plResetAll();
+  }
+  $('stReset').addEventListener('click', () => guard(plStdAsk, 'Not changed'));
   $('stDone').addEventListener('click', () => closeSheet());
   $('stPhSize').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) setPl('photo', 'size', +b.dataset.v); }); // Drawing style › Photos: Small, Normal, Large, Extra large
   $('stPhStamp').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) setPl('photo', 'stamp', b.dataset.v); }); // beta 6.4: Stamp on the photos: Off, Lat-long, Lat-long + address
@@ -19537,16 +19552,16 @@
     const box = $('psStd'); if (!box) return; const D = plStdDiff();
     box.hidden = !tpl; box.classList.toggle('off', D.length > 0); // (critic: the Simple drawing has none of these: no card)
     $('psStdT').innerHTML = D.length ? `<b>Your own: ${D.length} change${D.length === 1 ? '' : 's'} from the company standard</b>${C.xmlEsc(D.map(([k, v]) => `${k}: ${v}`).join(' · '))}` : `<b>✓ Company standard</b>${C.xmlEsc(plStdText())}`;
-    $('psStdUse').hidden = !D.length;
+    $('psStdUse').hidden = !D.length && !plOtherDiff().length; // ((beta 7.80, interface fix 25) whenever something differs from either)
   }
-  /** Use company standard: the PL_STD keys only (the Basic look); the Advanced choices and the project's numbers stay. */
+  /** Main choices, of Back to the company standard… (Use company standard until 7.79): the PL_STD keys only (the Basic look); the Advanced choices and the project's numbers stay. */
   function useStd() {
     const P = plStyle();
     S.exp.dxfLabels = PL_STD.dxfLabels; S.exp.dxfClampType = PL_STD.dxfClampType; S.exp.dxfBoqGrid = PL_STD.dxfBoqGrid;
     S.plStyle = { ...P, num: { ...P.num, rta: { ...P.num.rta, on: PL_STD.rtaOn } }, photo: { ...P.photo, size: PL_STD.photoSize, stamp: PL_STD.photoStamp }, cab: { ...P.cab, boxLoops: PL_STD.boxLoops } };
     persist(); syncExpUi(); renderStyle(); if (drw) renderDrawBar(); toast('Company standard ✓ (your other choices are kept)', 2500); // ((beta 7.8, Plan style cards): no Advanced tab now)
   }
-  $('psStdUse').addEventListener('click', useStd);
+  $('psStdUse').addEventListener('click', () => guard(plStdAsk, 'Not changed'));
   /** Pole labels Tidy or Standard (Basic, and the Switch of a greyed row). */
   function plLabels(v) { S.exp.dxfLabels = v === 'tidy' ? 'tidy' : 'std'; persist(); renderStyle(); }
   /* critic: a setting that does nothing in the current mode stays, greyed, with its reason and a Switch (never hidden): [is it greyed,

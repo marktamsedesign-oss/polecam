@@ -2995,8 +2995,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <div class="plfindres" id="plFindRes" hidden></div>
     </div>
     <p class="hint pssub" id="psSub">Open a card to change it: the preview goes to that part of the plan. Saved on this phone for all your projects; pole numbers in each project.</p>
-    <!-- the company standard (PL_STD in app.js): ✓, or what differs and Use company standard (the main look choices only) -->
-    <div class="psstd" id="psStd" role="status"><div class="psstdt" id="psStdT"></div><button class="btn small" id="psStdUse" type="button" hidden>Use company standard</button></div>
+    <!-- the company standard (PL_STD in app.js): ✓, or what differs and Back to the company standard… (asks: the main look choices, or everything) -->
+    <div class="psstd" id="psStd" role="status"><div class="psstdt" id="psStdT"></div><button class="btn small" id="psStdUse" type="button" hidden>Back to the company standard…</button></div>
     <p class="plban" id="plBanTpl" hidden><span>No company template on this phone</span><button type="button" class="btn sm" id="plBanTplGet">Get it</button></p>
     <p class="plban" id="plBanTest" role="status" hidden><span>Testing template: not published</span></p><!-- (stage 11, templates) while this admin phone uses a testing template -->
     <p class="plban" id="plBanSimple" hidden><span>You make the Simple drawing: these settings are for the company plan</span><button type="button" class="btn sm" id="plBanSimpleGo">Change ›</button></p>
@@ -3227,7 +3227,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     </div></details>
    </div>
   </div></div>
-  <div class="foot"><button class="btn" id="stReset" type="button">Reset to recommended</button><button class="btn primary grow" id="stDone" type="button">Done</button></div>
+  <div class="foot"><button class="btn dupact" id="stReset" type="button">Back to the company standard…</button><button class="btn primary grow" id="stDone" type="button">Done</button></div>
 </section>
 <!-- (beta 7.15, Client templates) the review of a client's template: its sheets, the fields of its title block, its symbols, its look and what its model space
      holds, each chosen for the user (they only correct); Make and check draws a made-up plan on it before it is saved -->
