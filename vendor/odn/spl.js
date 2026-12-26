@@ -33,7 +33,7 @@
   function forVer(A, v) { A = A || {}; if ((+A.ver === 1 ? 1 : 2) === v) return A; var was = Object.assign({}, A), N = Object.assign({}, A.other || {}); delete was.other; if (Object.keys(was).some(function (k) { return k !== 'started' && k !== 'ver'; })) N.other = was; if (v === 1) N.ver = 1; else delete N.ver; if (A.started) N.started = true; return N; }
 
   /* (beta 7.80) the numbers of the LCPs on a port changed by hand are this A's */
-  function withA(m, A) { var o = (m || {}).splice2 || {}; return Object.assign({}, m, { splice2: Object.assign({}, o, { A: Object.assign({}, o.A, { nos: (A || {}).nos }) }) }); }
+  function withA(m, A) { var o = (m || {}).splice2 || {}; return Object.assign({}, m, { splice2: Object.assign({}, o, { A: Object.assign({}, o.A, { nos: (A || {}).nos, ver: (A || {}).ver }) }) }); }
   function plan(P, m, A) {
     var CF = cefIn(P), V = O.setOf(m).ver, V1 = V === 1; P = CF.P; A = forVer(A, V); var T = O.tree(P, withA(m, A)), U = O.setOf(m).rules, by = {}, iss = [], note = function (k, t, o) { var x = { k: k, t: t, bad: true }; for (var i in o || {}) x[i] = o[i]; iss.push(x); };
     (P.records || []).forEach(function (r) { by[r.id] = r; }); var runs = {}; (P.runs || []).forEach(function (r) { runs[r.fid] = r; });

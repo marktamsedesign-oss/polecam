@@ -25639,8 +25639,7 @@
      planned keeps its number. */
   const ODN_ID = { 1: ['napId', 'napOdn'], 2: ['nap2Id', 'nap2Odn'], 0: ['poleId', 'idOdn'] };
   async function odnSync(why) {
-    const proj = S.project; if (!proj || pointsLost || !isOdn(proj) || pmeta(proj).approval) return 0; let T = odnTree(proj); if (!T) return 0;
-    { const o = pmeta(proj).odn || {}; if (+o.ord !== 1 && !T.naps.length && !(((o.tree || {}).naps) || []).length && svPurpose(proj) !== 'As-built' && !points.some((p) => p.project === proj && p.boq && (p.boq.napOdn || p.boq.nap2Odn || p.boq.idOdn))) { S.meta[proj] = { ...pmeta(proj), odn: { ...o, ord: 1 } }; persist(); T = odnTree(proj); } } // ((beta 7.80) nothing numbered in it yet: its NAPs will be, along the route)
+    const proj = S.project; if (!proj || pointsLost || !isOdn(proj) || pmeta(proj).approval) return 0; const T = odnTree(proj); if (!T) return 0;
     const want = new Map(); T.lcps.concat(T.naps).forEach((x) => want.set(x.key, x.id)); const built = svPurpose(proj) === 'As-built', out = new Map(); let n = 0;
     for (const p0 of points.filter((x) => x.project === proj && (x.nap || elemOf(x) === 'NAP'))) for (const s of elemOf(p0) === 'NAP' ? [0] : [1, 2]) {
       const [fld, mk] = ODN_ID[s], p = out.get(p0.id) || p0, b = p.boq || {}, cur = String(p[fld] || ''), w = want.get(`${p.id}:${s}`) || '', mine = !!cur && cur === b[mk], gen = s === 0 && /^NAP-\d{4}$/.test(cur);
@@ -25752,6 +25751,7 @@
     catch (e) { LOG.warn('odl.write', errInfo(e)); for (const id of done) { const r0 = JSON.parse(was.get(id)); await dbPut('points', r0).catch(() => {}); const i = points.findIndex((x) => x.id === id); if (i >= 0) points[i] = r0; } toast('Not saved: the boxes could not be written. Nothing is changed.', 4500); return; }
     const F = fibers(); let L2 = links(), k = nextFibN(F); const have = new Set(L2.map((l) => spanKey(l[0], l[1]))), n0 = k, cabOf = (c) => odnCabOf(c) || `F${c}`;
     R.runs.forEach((r) => { const cab = cabOf(r.cores), path = r.path.map((id) => (by.get(id) || {}).id || id); path.slice(1).forEach((b, i) => { const s = spanKey(path[i], b); if (!have.has(s)) { have.add(s); L2 = L2.concat([linkWith(path[i], b, cab)]); } }); F.push({ n: k++, cab, side: 'auto', ex: false, ...(r.own ? { own: true } : {}), path, fromSt: '', toSt: '' }); });
+    { const o = pmeta(q.project).odn || {}, T0 = odnTree(q.project); if (+o.ord !== 1 && !(T0 && T0.naps.length)) { S.meta[q.project] = { ...pmeta(q.project), odn: { ...o, ord: 1 } }; persist(); } } // ((beta 7.80) the first network of a project made before: its NAPs are numbered along the route)
     const step = { id: uid(), project: q.project, how: q.how, snap, was, recs: [], lock0 }; if (R.runs.length) setRoute(L2, F); if (next.length) changedAfterApproval(q.project, 'record'); cloMemo = null; await cloSync('route'); odlSteps.set(step.id, step); routeUndo.push({ odl: step.id }); renderPoles(); if (routeMode) routeRefresh();
     LOG.info('odl.write', { how: q.how, runs: R.runs.length, boxes: next.length }); const T = odnTree(), say = `${q.how === 'auto' ? 'Designed' : 'Linked'}: ${[R.runs.length ? (R.runs.length === 1 ? `RUN ${n0}` : `RUN ${n0} to ${k - 1}`) : '', R.n.naps ? odnMany(R.n.naps, 'NAP') : '', R.n.lcps ? odnMany(R.n.lcps, 'LCP') : '', R.n.clos ? odnMany(R.n.clos, 'closure') : ''].filter(Boolean).join(', ')}. ${T && T.notes.length ? `${odnMany(T.notes.length, 'note')} in ODN network. ` : ''}One Undo takes it all back.`;
     cloBarShow(say, [['odlundo', 'Undo', false, step.id], ['ok', 'OK']], 'done', 12000);
