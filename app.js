@@ -8088,6 +8088,14 @@
   }
   $('mapToolsBtn').addEventListener('click', () => mapToolsSet(S.mapTools === 'shut'));
   mapToolsSync();
+  /* (beta 7.80, the owner's interface fix 5) on a short phone, or with the browser's address bar showing, one column of map buttons went under the top bar, Add Pin first: what does not fit under it goes to a second
+     column beside the first, from the bottom up. My location and the fold button keep their place; with room enough: one column, as before. */
+  let mtFitT = 0; const mtFit = () => {
+    mtFitT = 0; const box = $('mapbtns'), B = [...box.children].filter((b) => b.tagName === 'BUTTON' && b.offsetParent), off = () => { if (!box.classList.contains('cols')) return; box.classList.remove('cols'); [...box.children].forEach((b) => { b.style.gridArea = ''; }); };
+    if (!B.length || document.body.classList.contains('deskpane')) { off(); return; } const T = $('topbar').getBoundingClientRect(), room = box.getBoundingClientRect().bottom - T.bottom - 6, rows = Math.max(1, Math.floor((room + 10) / 58)); if (B.length <= rows) { off(); return; }
+    if (!box.classList.contains('cols')) box.classList.add('cols'); const cols = Math.ceil(B.length / rows); B.forEach((b, i) => { const k = B.length - 1 - i, a = `${rows - (k % rows)} / ${cols - Math.floor(k / rows)}`; if (b.dataset.at !== a || !b.style.gridArea) { b.dataset.at = a; b.style.gridArea = a; } });
+  }, mtFitSoon = () => { if (!mtFitT) mtFitT = requestAnimationFrame(mtFit); };
+  window.addEventListener('resize', mtFitSoon); { const ob = new MutationObserver(mtFitSoon); ob.observe($('mapbtns'), { attributes: true, attributeFilter: ['hidden', 'class'], subtree: true }); ob.observe(document.body, { attributes: true, attributeFilter: ['class'] }); ob.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] }); } mtFitSoon();
   /* (beta 7.69, navigation 4) The Drawing's round tools on a phone or a tablet: Edit route, Fit and Map always show; #drawToolsBtn, the last of the
      column, folds Labels, Street View, Information, Regenerate and Get the roads (.tfold; index.html), as #mapToolsBtn does on the map. They start
      closed; the device remembers (S.drawTools). Edit route and a computer show their own column whatever the setting. */
@@ -30896,6 +30904,8 @@
     recs: (name) => points.filter((p) => p.project === (name || S.project)).map((p) => ({ id: p.id, poleId: p.poleId, updated: p.updated, by: p.by || '', photos: photosOf(p).map((x) => ({ pid: x.pid })) })), // (beta 3.3: + by, photos)
     refs: () => JSON.parse(JSON.stringify(S.refs || {})), job: () => (mbxJob ? { ...mbxJob } : null), siteRows: (n) => siteInfoRows(n || S.project), fx: fxTestHooks };
   $('brandVer').textContent = `v${APP_VER}`; // the version beside the name (v2.15)
+  /* (beta 7.80, interface fix 6) a phone's top bar has no room for the app's name: the beta app keeps a small tag there, so that nobody takes it for the real one */
+  const betaTag = (on) => { let e = $('betaTop'); if (on && !e) { e = document.createElement('span'); e.id = 'betaTop'; e.className = 'betatag'; e.textContent = 'BETA'; $('projectBtn').before(e); } if (e) e.hidden = !on; }; betaTag(BETA);
   if (BETA) { // v2.43: G-eSAA Beta says so everywhere a tester looks
     const tag = document.createElement('span'); tag.className = 'betatag'; tag.textContent = `BETA ${APP_BETA}`; $('brandVer').after(tag);
     document.title = 'G-eSAA Beta'; document.documentElement.classList.add('beta');
@@ -30964,12 +30974,12 @@
     } finally { busy(false); }
     location.reload();
   }
-  $('brandBtn').addEventListener('click', () => guard(async () => {
+  const askReload = () => guard(async () => { // (the app's name in the top bar; on a phone the first row of Settings: beta 7.80, interface fix 6)
     if (reloadBlocked()) return; // capture or editing in progress: the tap does nothing
     if (!(await ask(`Reload ${APP_NAME}?`, `Version ${VER_LABEL}. The app reloads${NATIVE ? ' and checks the website for a newer version' : ' and takes the newest version from the website'}. Your projects, photos and settings stay on this ${DEV}.`,
       [{ label: 'Cancel', value: false }, { label: 'Reload', value: true, primary: true }]))) return;
     await appUpdate();
-  }, 'Not reloaded'));
+  }, 'Not reloaded'); $('brandBtn').addEventListener('click', askReload); $('setUpdate').addEventListener('click', askReload); $('setUpdateVer').textContent = `${APP_NAME} v${VER_LABEL}`;
   // v2.29: no accidental zoom of the whole screen with two fingers (the map, the photo and the drawing keep their own pinch)
   const ownPinch = (t) => !!(t && t.closest && t.closest('#map, #pinMap, #boxWrap, #pvImg, #photoView, #drawWrap, #camStage, .leaflet-container'));
   document.addEventListener('touchmove', (e) => { if (e.touches && e.touches.length > 1 && !ownPinch(e.target)) e.preventDefault(); }, { passive: false });
@@ -33885,6 +33895,7 @@
       return { a: window.__polecam.drwPx(a[0], a[1]), b: window.__polecam.drwPx(b[0], b[1]), ma: a, mb: b, w: P.styles[items[k + 1]].w, dash: P.styles[items[k + 1]].dash }; }
     return null; };
   window.__polecam.meterRead = (blob) => meterRead(blob); // ((beta 7.79) the tests)
+  window.__polecam.betaTag = betaTag;
   window.__polecam.drawView = () => (drw && drw.view ? { cx: drw.view.cx, cy: drw.view.cy, sc: drw.view.sc } : null); // beta 4.3 (tests): where the Drawing looks
   window.__polecam.coops = () => ({ groups: coopGroups(), set: ed ? ed.coopSet || '' : '', name: ed ? (ed.boq || {}).ownerName || '' : '', owner: ed ? (ed.boq || {}).owner || '' : '', area: ed ? coopArea() : null }); // beta 4.3 (tests)
   window.__polecam.cef = { odfSync: (n) => cefOdfSync(n || S.project), odfDiffs: (n) => JSON.parse(JSON.stringify(cefOdfDiffs(n || S.project))), odfTarget: (pin, n) => { const nm = n || S.project, site = points.find((x) => x.id === pin && x.project === nm); const t = site ? cefOdfTarget(nm, site) : null; return t ? { id: t.p.id, rule: t.rule } : null; }, odfGate: (w) => cefOdfGate(w || 'test'), /* ((beta 7.61, D) tests) */ open: (n, o) => cefOpen(n, o), plans: (n) => JSON.parse(JSON.stringify(cefPlans(n || S.project))), of: (n) => JSON.parse(JSON.stringify(cefOf(n || S.project))), isCef: (n) => isCefProj(n), lock: () => cefLockText(S.project), now: () => (cefNow ? { ...cefNow } : null),
