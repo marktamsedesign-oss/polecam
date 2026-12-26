@@ -355,3 +355,4 @@ cef-one-undo.spec.cjs
 drawing-one-back-to-automatic.spec.cjs
 team-one-refresh.spec.cjs
 projects-pane-one-show-all.spec.cjs
+globe-folder-and-import-once.spec.cjs

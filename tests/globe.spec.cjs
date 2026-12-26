@@ -223,7 +223,7 @@ test('Layers: a folder and its pins, the tick goes to all in it, export one elem
   await view(page, 7.1010, 125.6030, 16);
   await page.click('#ggBtn'); assert.equal(await page.getAttribute('#ggBtn', 'aria-pressed'), 'true'); assert.equal(await vis(page, '#ggBar'), true);
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#ggBar button')].map((b) => b.textContent.trim())), ['Folder', 'Pin', 'Path', 'Polygon', 'Import', 'Export KMZ']);
-  await page.click('#ggLayAdd'); await edName(page, 'DEMO AREA 1');
+  await page.click('#ggBar [data-g="folder"]'); await edName(page, 'DEMO AREA 1'); // ((beta 7.80, interface fix 21, changed on purpose) Folder is in the top bar only)
   // the folder's right-click menu
   await rowMenu(page, 'DEMO AREA 1');
   assert.deepEqual(await menu(page), ['New folder', 'New pin', 'New path', 'New polygon', 'Copy', 'Cut', 'Import KMZ, KML or CSV…', 'Export this folder as KMZ', 'Edit: name, icon and style of all in it', 'Delete']);
