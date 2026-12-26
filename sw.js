@@ -26,6 +26,8 @@ const SHELL = [
   'vendor/odn/spl.js', 'vendor/odn/spldraw.js', 'vendor/odn/loss.js', 'vendor/odn/meter.js', 'vendor/odn/ends.js', 'vendor/odn/trace.js', 'vendor/odn/elpanel.js', 'vendor/odn/splice.html', 'vendor/odn/splpage.js', 'vendor/odn/splpage.css',
   // (stage 32, item 91, box selection) the window / crossing box of the Drawing and the CEF editor (under vendor/: copied with vendor/)
   'vendor/cmd/boxsel.js',
+  // (beta 7.80) the zoom of the Map, the Drawing, the CEF plan and both splicing pages: smooth, about the pointer (under vendor/: copied with vendor/)
+  'vendor/cmd/smoothzoom.js',
   // (stage 37, item 138, Edit text) the Edit text dialog of the splicing details' and the CEF plan's labels (under vendor/: copied with vendor/)
   'vendor/cmd/txtedit.js',
   // v2.44.3 beta 4.6: the splicing details (their own page, shown in a frame: the page, its style, the questions and the drawing engine)

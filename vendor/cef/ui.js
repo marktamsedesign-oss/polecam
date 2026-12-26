@@ -2231,7 +2231,9 @@ function bindView(n) {
   svg.addEventListener('contextmenu', e => e.preventDefault());
   svg.addEventListener('pointerleave', () => { if (n === 'top') topIn = false; if (n === 'iso') isoIn = false; if (cursor) { cursor = ''; drawChrome(); } });
   if (n === 'top') svg.addEventListener('pointerenter', () => { topIn = true; }); if (n === 'iso') svg.addEventListener('pointerenter', () => { isoIn = true; });
-  svg.addEventListener('wheel', e => { e.preventDefault(); const c = toSvg(n, e.clientX, e.clientY); zoomAt(n, Math.exp(clamp(e.deltaY, -150, 150) * 0.0016), c[0], c[1]); }, { passive: false });
+  /* (beta 7.80) a notch glides in, a trackpad goes with the fingers, one drawing a frame; always about the pointer */
+  const glide = window.GeZoom ? window.GeZoom.glide({ step: (dz, x, y) => { const c = toSvg(n, x, y); zoomAt(n, 2 ** -dz, c[0], c[1]); } }) : null;
+  svg.addEventListener('wheel', e => { e.preventDefault(); if (glide) glide.by(window.GeZoom.stepOf(e, 0.23), e.clientX, e.clientY, Math.abs(e.deltaY) < 50); }, { passive: false });
 }
 
 /* ---------- start ---------- */

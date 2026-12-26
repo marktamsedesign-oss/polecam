@@ -2038,6 +2038,28 @@
     }
   }
 
+  /* ---- (beta 7.80, the owner: "Map and drawing … zoom in and zoom out problem is not smooth and most of the time does not zoom on the point i am zooming in") every map of the app: the wheel glides about the pointer
+     (vendor/cmd/smoothzoom.js), a trackpad goes with the fingers, and two fingers leave the map where they let it go: the library put it on a whole zoom step afterwards, away from the point under them. A button, a
+     double tap or a place shown goes to whole steps, as before. ---- */
+  { const lim = L.Map.prototype._limitZoom, around = L.Map.prototype.setZoomAround, tEnd = L.Map.TouchZoom.prototype._onTouchEnd;
+    L.Map.mergeOptions({ bounceAtZoomLimits: false });
+    L.Map.include({
+      _limitZoom(z) { return this._loaded && z === this._zoom ? Math.max(this.getMinZoom(), Math.min(this.getMaxZoom(), z)) : lim.call(this, z); }, // (where it is now: stays, between two steps too)
+      setZoomAround(at, z, o) { return around.call(this, at, this._limitZoom(z), o); }, // (about the point at the step it goes to, not at the one asked for)
+    });
+    L.Map.TouchZoom.include({ _onTouchEnd() { const o = this._map.options, s = o.zoomSnap; o.zoomSnap = 0; try { tEnd.call(this); } finally { o.zoomSnap = s; } } });
+    L.Map.ScrollWheelZoom.include({
+      addHooks() { const m = this._map, el = m._container; if (!this._gl) this._gl = GeZoom.glide({ step: (dz, x, y) => this._zmBy(dz, x, y), end: () => this._zmEnd() }); L.DomEvent.on(el, 'wheel', this._zmWheel, this); },
+      removeHooks() { L.DomEvent.off(this._map._container, 'wheel', this._zmWheel, this); if (this._gl) this._gl.stop(); },
+      _zmWheel(e) { L.DomEvent.preventDefault(e); L.DomEvent.stopPropagation(e); this._gl.by(GeZoom.stepOf(e, 0.8), e.clientX, e.clientY, Math.abs(e.deltaY) < 50); },
+      _zmBy(dz, x, y) {
+        const m = this._map; if (!m || !m._loaded) return; const z0 = m._zoom, z = Math.max(m.getMinZoom(), Math.min(m.getMaxZoom(), z0 + dz)); if (z === z0) return; const r = m._container.getBoundingClientRect(), p = L.point(x - r.left, y - r.top);
+        if (!this._zm) { m._stop(); if (m._animatingZoom) return; m._moveStart(true, false); this._zm = { x: NaN }; } const A = this._zm, off = p.subtract(m.getSize()._divideBy(2)); if (!(Math.hypot(A.x - x, A.y - y) < 2)) { A.x = x; A.y = y; A.ll = m.containerPointToLatLng(p); } // (the place under the pointer, kept while the pointer rests)
+        m._move(m.unproject(m.project(A.ll, z).subtract(off), z), z, { pinch: true, round: false });
+      },
+      _zmEnd() { if (!this._zm) return; this._zm = null; if (this._map) this._map._moveEnd(true); },
+    });
+  }
   /* ================= main map ================= */
   const map = L.map('map', { zoomControl: false, attributionControl: true, maxZoom: 21, keyboard: false }); // v2.42.27: keyboard: the keys below (deskKeys)
   map.attributionControl.setPrefix(false);
@@ -6466,7 +6488,24 @@
   }
   /** (stage 37, item 142) The tags under a point: a pole's (poleTags); a handhole's, manhole's or service box's closure (boxClo): CL, as the plan draws it beside the box. */
   const itemTags = (it) => (it.el === 'Pole' ? poleTags(it) : boxClo(it.p) ? [['CL', '#c2255c']] : []);
-  function drawDrawing() {
+  /* ---- (beta 7.80) the Drawing zoomed and moved: about the point under the pointer or between the fingers, in every mode; one drawing a frame, and where the plan takes long to draw (a phone, a large plan), the picture
+     as it was, scaled, until the fingers rest ---- */
+  const drwWorldAt = (x, y) => { const cv = $('drawCanvas'), r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1, v = drw.view; return [v.cx + ((x - r.left) * d - cv.width / 2) / v.sc, v.cy - ((y - r.top) * d - cv.height / 2) / v.sc]; };
+  /** The Drawing at scale sc, what is at (x, y) of the page staying there (w: the place that shall be there). */
+  function drwZoomAt(sc, x, y, w) { const cv = $('drawCanvas'), r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1, W = w || drwWorldAt(x, y), s = Math.max(0.01, Math.min(500 * d, sc)); drwQuickKeep(); drw.view.sc = s; drw.view.cx = W[0] - ((x - r.left) * d - cv.width / 2) / s; drw.view.cy = W[1] + ((y - r.top) * d - cv.height / 2) / s; }
+  let drwMs = 0, drwQ = null, drwQOn = false, drwQT = 0; // (drwMs: how long the last whole drawing took; drwQ: the picture kept, and its view)
+  function drwQuickKeep() {
+    if (drwMs < 14 || !drw || !drw.view) return; const cv = $('drawCanvas'), v = drw.view, k = drwQ ? v.sc / drwQ.v.sc : 1; if (drwQ && k < 3 && k > 0.4) return; if (drwQ) drawDrawing(); /* (far from it by now: drawn once, and kept anew) */
+    const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); drwQ = { c, v: { ...drw.view } };
+  }
+  function drwQuickPaint() {
+    drwQOn = false; if (!drw || !drw.view) return; if (!drwQ) { drawDrawing(); return; } const cv = $('drawCanvas'), g = cv.getContext('2d'), v = drw.view, q = drwQ, k = v.sc / q.v.sc; $('drawTb').style.visibility = $('drawTbHl').style.visibility = 'hidden';
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.setLineDash([]); g.fillStyle = drwDark() ? '#1b1f27' : '#fbfbf8'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(q.c, cv.width / 2 + (q.v.cx - v.cx) * v.sc - cv.width / 2 * k, cv.height / 2 - (q.v.cy - v.cy) * v.sc - cv.height / 2 * k, cv.width * k, cv.height * k);
+  }
+  function drwQuick() { clearTimeout(drwQT); drwQT = setTimeout(drwQuickEnd, 260); if (drwQOn) return; drwQOn = true; requestAnimationFrame(drwQuickPaint); }
+  function drwQuickEnd() { clearTimeout(drwQT); if (!drwQ) return; drwQ = null; $('drawTb').style.visibility = $('drawTbHl').style.visibility = ''; if (drw && drw.view) drawDrawing(); }
+  function drawDrawing() { const t = performance.now(); drawDrawing0(); const ms = performance.now() - t; drwMs = ms > drwMs ? ms : drwMs * 0.7 + ms * 0.3; }
+  function drawDrawing0() {
     if (!drw || !drw.view) return;
     { const sg = `${!!drw.plWant}|${drwEd}|${drwPlanOn()}|${drw.labels}|${drw.add ? drw.add.kind : ''}|${drw.icoPop || ''}|${drwUndoStack.length}|${drwRedoStack.length}|${!!drw.tbMore}|${(drw.mvSels || []).length}|${drw.mode}`; if (sg !== drw.icoSig) { drw.icoSig = sg; drwIcoRender(); } } // ((beta 7.12, Drawing edit) the row of tools as the Drawing is now: Edit route, Labels, adding, Undo)
     drw.phHit = []; drw.rkDrawn = 0; // (beta 7.8, Drawing photos) the photo frames drawn, for a finger ((beta 7.11, Drawing tools) drwCands) ((stage 35, item 123) the roads drawn under it, drwRoadsPaint)
@@ -6847,13 +6886,11 @@
         if (!bx && !hD && !sp && e.pointerType !== 'mouse' && drwBoxCan(e, true)) { const SL = drwSels(), onSel = (mvD && SL.includes(mvD.id)) || (phD && SL.includes(`ph:${phD.id}`)), x0 = e.clientX, y0 = e.clientY, cmd = drwCmdSelWaits(); // ((stage 32) a finger held still, then a drag: a box (not on what is selected: that drag moves it all)
           if (!onSel) lpT = setTimeout(() => { lpT = 0; if (!drw || drw.ptrs.size !== 1 || moved >= 8 || bx) return; mvD = null; phD = null; drw.mvDrag = null; drw.phDrag = null; bx = { x0, y0, x1: x0, y1: y0, add: !!drw.tbMore, shift: false, cmd, lp: true }; try { if (navigator.vibrate) navigator.vibrate(12); } catch (x) { /* */ } LOG.info('draw.box.hold', {}); }, DRW_LP); } }
       if (drw.ptrs.size === 2) { if (arD >= 0) { if (arPick && arPick.g >= 0) { arPick.g = -1; arBack(); } arD = -1; } clearTimeout(lpT); lpT = 0; if (bx) { bx = null; drwBoxDrop(); } if (phD) { phD = null; drw.phDrag = null; } if (mvD) { mvD = null; if (drw.mvDrag) { drw.mvDrag = null; drawDrawing(); } } if (hD) { hD = null; if (drw.hDrag) { drw.hDrag = null; drawDrawing(); } } const [a, b] = [...drw.ptrs.values()]; pinch = { dist: Math.hypot(a[0] - b[0], a[1] - b[1]), sc: drw.view.sc };
-        if (drwEd) { const r = cv.getBoundingClientRect(), m = [(a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top]; pinch.m = m; pinch.w = [drw.view.cx + (m[0] * d() - cv.width / 2) / drw.view.sc, drw.view.cy - (m[1] * d() - cv.height / 2) / drw.view.sc]; } } }); // (beta 6.7, Edit route: two fingers move and zoom it, about their middle)
+        pinch.w = drwWorldAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); } }); // (beta 6.7, Edit route: two fingers move and zoom it, about their middle)
     cv.addEventListener('pointermove', (e) => {
       if (drw && !drw.ptrs.size && e.pointerType === 'mouse') drwHover(e); // ((beta 7.21, editing aids) the pointer says what a press there does)
       if (!drw || !drw.ptrs.has(e.pointerId)) return; drw.ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-      if (drw.ptrs.size === 2 && pinch) { const [a, b] = [...drw.ptrs.values()]; drw.view.sc = Math.max(0.01, pinch.sc * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.dist); moved = 99;
-        if (pinch.w) { const r = cv.getBoundingClientRect(), m = [(a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top]; drw.view.cx = pinch.w[0] - (m[0] * d() - cv.width / 2) / drw.view.sc; drw.view.cy = pinch.w[1] + (m[1] * d() - cv.height / 2) / drw.view.sc; }
-        drawDrawing(); return; }
+      if (drw.ptrs.size === 2 && pinch) { const [a, b] = [...drw.ptrs.values()]; moved = 99; drwZoomAt(pinch.sc * Math.hypot(a[0] - b[0], a[1] - b[1]) / (pinch.dist || 1), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, pinch.w); drwQuick(); return; } // ((beta 7.80) in View too: what was between the fingers stays between them)
       const dx = e.clientX - last[0], dy = e.clientY - last[1]; last = [e.clientX, e.clientY]; moved += Math.abs(dx) + Math.abs(dy);
       if (ctxHere && moved >= 8) drwCtxClose(); // ((beta 7.13, Drawing fixes) the right button dragged on: the plan panned, its menu put away)
       if (lpT && moved >= 8) { clearTimeout(lpT); lpT = 0; } // ((stage 32) moved before the long press: a pan or a drag, as before
@@ -6871,10 +6908,10 @@
           else if (!D.snap) { if (D.gd === undefined) D.gd = drwGuideFor(D); const r = drwGuideStep(D, dx, dy, e.altKey, (e.pointerType === 'mouse' ? 6 : 8) * d(), (q) => { if (drw && drw.mvDrag === D) { D.dx = q.dx; D.dy = q.dy; D.lines = q.lines; drawDrawing(); } }); dx = r.dx; dy = r.dy; D.lines = r.lines; } else { D.snap.tol = (e.pointerType === 'mouse' ? 12 : 20) * d(); D.snap.free = !!e.altKey; } // ((stage 37, item 143) a closure: snapped to a cable's end within 12 px (a finger: 20); Alt: free along its cable // ((beta 7.21, editing aids) lined up with what is near, the guides shown; Alt: free; a closure or a loop: along its cable)
           D.dx = dx; D.dy = dy; drawDrawing(); } return; }
       if (drwEd && (rtDrawing() || rtGrab || rtDraft || rtMpan || (e.pointerType === 'mouse' && e.buttons !== 1))) return; // beta 6.7, Edit route: ✎ one finger draws (Route's gestures, rtGest); ✋ one finger moves it
-      drw.view.cx -= dx * d() / drw.view.sc; drw.view.cy += dy * d() / drw.view.sc; drawDrawing();
+      drwQuickKeep(); drw.view.cx -= dx * d() / drw.view.sc; drw.view.cy += dy * d() / drw.view.sc; drwQuick();
     });
     const up = (e) => {
-      if (!drw) return; drw.ptrs.delete(e.pointerId); if (drw.ptrs.size < 2) pinch = null; clearTimeout(lpT); lpT = 0; if (sp && !drw.ptrs.size) { sp = false; $('drawCanvas').style.cursor = drwSpace ? 'grab' : ''; if (moved < 8) { drawDrawing(); return; } } // ((stage 32) Space + a click: nothing taken
+      if (!drw) return; drw.ptrs.delete(e.pointerId); if (drw.ptrs.size < 2) pinch = null; if (!drw.ptrs.size) drwQuickEnd(); clearTimeout(lpT); lpT = 0; if (sp && !drw.ptrs.size) { sp = false; $('drawCanvas').style.cursor = drwSpace ? 'grab' : ''; if (moved < 8) { drawDrawing(); return; } } // ((stage 32) Space + a click: nothing taken
       if (arD >= 0 && arPick && moved >= 8) { const i = arD; arD = -1; arMove(i, RT_DRW.ll(arAt(e)), true); return; }
       if (bx) { const B = bx; bx = null; const shown = drw.box === B; if (shown) { drw.box = null; window.GeBox.hide(document); } // ((stage 32, item 91) the box let go: what it takes; only a tap: a tap, as before
         if (B.dead) { drawDrawing(); return; } if (shown && e.type === 'pointerup') { B.x1 = e.clientX; B.y1 = e.clientY; B.shift = B.shift || !!e.shiftKey; drwBoxEnd(B); return; } if (shown) { drawDrawing(); return; } }
@@ -6908,7 +6945,8 @@
       if (!C.some((c) => c.id && S0.has(c.id))) { drw.tapC = null; drwTapAt0(e, false); drw.tapLast = null; } // (what a tap there selects; on one selected: the selection as it is)
       drwCtxOpen(e.clientX, e.clientY);
     });
-    cv.addEventListener('wheel', (e) => { if (!drw) return; e.preventDefault(); drwCtxClose(); drw.view.sc *= e.deltaY < 0 ? 1.15 : 1 / 1.15; drawDrawing(); }, { passive: false });
+    const zmGl = GeZoom.glide({ step: (dz, x, y) => { if (!drw || !drw.view) return; drwZoomAt(drw.view.sc * 2 ** dz, x, y); drwQuick(); }, end: () => drwQuickEnd() }); // ((beta 7.80) about the pointer, smoothly; a trackpad as far as the fingers moved)
+    cv.addEventListener('wheel', (e) => { if (!drw) return; e.preventDefault(); drwCtxClose(); zmGl.by(GeZoom.stepOf(e, 0.22), e.clientX, e.clientY, Math.abs(e.deltaY) < 50); }, { passive: false });
     window.addEventListener('resize', () => { if (drw && !$('drawing').hidden) { sizeDrawing(); drawDrawing(); } });
   })();
   $('drawFit').addEventListener('click', () => { fitDrawing(); drawDrawing(); });
