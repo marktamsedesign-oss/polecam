@@ -1,0 +1,22 @@
+/* Regression test (the owner's interface prompt, fix 8). What the user saw: Legend on the map about 27 px high, on the Drawing 28; Help 22, on nearly every screen; on the Drawing "Update now", "Get the template" and
+   "Load file…" 28, and Open record, Photos and Show on map on a tapped pole's card 36.
+   Found: 2026-12-25. Fixed in: Beta 7.80 / 2.45.82.
+   The rule: on a phone and a tablet each answers a tap 21 px above and below its middle; the look may stay small, and Legend covers no more of the map than before; 23 px and more away it does not answer, and no Help opens
+   when the row beside it is tapped. A computer: as it was.
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up.
+   Run: node --test tests/regression/ui-legend-help-tap-area.spec.cjs */
+'use strict';
+const { test, before, after } = require('node:test'), assert = require('node:assert/strict');
+const U = require('./_ui.cjs'), V = require('./_nav.cjs'), R = U.R; let env = null; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
+/** Is a tap dy px from the middle of each of these its own? { n, own: [names that answer], not: […] }. */
+const at = (page, sel, dy) => page.evaluate(([q, d]) => { const O = { n: 0, own: [], not: [] }; [...document.querySelectorAll(q)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && e.offsetParent; }).forEach((e) => { O.n++; let r = e.getBoundingClientRect(); if (r.top < 120 || r.bottom > innerHeight - 120) { e.scrollIntoView({ block: 'center' }); r = e.getBoundingClientRect(); } const h = document.elementFromPoint(r.x + Math.min(r.width / 2, 40), r.y + r.height / 2 + d), t = (e.id ? '#' + e.id : e.textContent.trim().slice(0, 20)) + ` ${Math.round(r.height)}`; (h && (h === e || e.contains(h)) ? O.own : O.not).push(t); }); return O; }, [sel, dy]);
+const taps = async (page, sel, name, far) => { const a = await at(page, sel, -21), b = await at(page, sel, 21); assert.ok(a.n >= 1, `${name}: there`); assert.deepEqual([a.not, b.not], [[], []], `${name}: 21 px above and below its middle`); if (far) { const c = await at(page, sel, -far), d = await at(page, sel, far); assert.deepEqual([c.own, d.own], [[], []], `${name}: not ${far} px away`); } };
+
+for (const [n, dev] of [['a phone', U.P390], ['a tablet', U.TAB]]) test(`Legend, Help and the Drawing's small buttons: ${n}`, { timeout: 200000 }, async () => {
+  const p = V.proj(), { page, ctx, errors } = await V.open(env, { dev, user: V.JUAN, project: p.name, projects: V.set(p) }); try {
+    await U.size(page, 1); const lg = await page.evaluate(() => { const r = document.getElementById('legendBtn').getBoundingClientRect(); return [r.width, r.height].map(Math.round); }); assert.ok(lg[1] <= 30, `Legend looks as small as before: ${lg}`); await taps(page, '#legendBtn', 'Legend on the map', 24);
+    await page.evaluate(() => document.getElementById('settingsBtn').click()); await page.waitForSelector('#settings:not([hidden])'); await page.waitForTimeout(400); await taps(page, '#settings details.help > summary', 'Help in Settings', 24); await R.closeAll(page); for (const b of ['projectBtn', 'exportBtn']) { await page.evaluate((i) => document.getElementById(i).click(), b); await page.waitForTimeout(700); if ((await at(page, 'section.sheet:not([hidden]) details.help > summary', 0)).n) await taps(page, 'section.sheet:not([hidden]) details.help > summary', `Help, ${b}`, 24); await R.closeAll(page); }
+    await V.drawing(page); await page.waitForTimeout(700); if (await page.evaluate(() => { const e = document.querySelector('.drwlegend > summary'); return !!(e && e.offsetParent); })) await taps(page, '.drwlegend > summary', 'Legend on the Drawing', 24); await page.evaluate(() => { const a = document.querySelector('.drwauto'); if (a) { a.hidden = false; if (!a.querySelector('button')) a.insertAdjacentHTML('beforeend', '<button type="button" id="demoAuto">Get the template</button>'); } }); if (await page.evaluate(() => [...document.querySelectorAll('.drwauto button')].some((b) => b.offsetParent))) await taps(page, '.drwauto button', 'the Drawing’s line of what to do');
+    const q = await page.evaluate((id) => window.__polecam.drwPt(id), V.P3); await page.touchscreen.tap(...q); await page.waitForTimeout(700); await taps(page, '#drawCard .btn.small', 'a tapped pole’s card'); assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});

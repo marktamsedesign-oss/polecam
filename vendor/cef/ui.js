@@ -1156,6 +1156,14 @@ function hidTray(L) {
 function cabHead(R) { const t = R.filter(r => r.icon === 'troom').length; return t === R.length ? 'Inside a telco room' : t ? 'Inside a cabin or telco room' : 'Inside a cabin'; }      /* (fix 47) the heading of the rooms' row in the card */
 function txtFab(off) { const b = $('#bTxt'); if (!b) return; if (!b.firstChild) b.innerHTML = ico('txt'); b.hidden = !!VIEW || off; b.setAttribute('aria-pressed', String(!VIEW && !off && txtOpen)); }      /* (fix 47) on a phone the Text button is a round button over Turn and Fit, where it is always seen */
 function hidFocus() { const pop = $('#tbpop'), b = $('#bHid'), f = hidOpen && pop && !pop.hidden ? pop.querySelector('.hrow:not(:disabled)') || pop.querySelector('[data-a="hid-close"]') : null; if (f) f.focus(); else if (b && !b.hidden) b.focus(); }      /* (15 Nov) the keyboard: the first row of the card, or back to the button */
+/* (beta 7.80, the owner's interface fix 7) a phone: the words under the tools are 12 px, and what does not fit in the row goes under More, the least used first (a tool in use stays); the others keep their order */
+let tbmOpen = false; const TBM = ['tool-names', 'tool-box', 'conduit', 'ladder', 'photo-pick', 'del', 'tool-exp', 'part', 'trench', 'photo-take', 'tool-undo', 'tool-vz'];
+function tbMore(tb) {
+  if (!document.body.classList.contains('phone') || tb.hidden) return; const over = () => tb.scrollWidth > tb.clientWidth + 1; if (!over()) return;
+  tb.insertAdjacentHTML('beforeend', '<button type="button" data-a="tool-more" aria-haspopup="true" aria-pressed="false" title="More tools">' + ico('more') + '<span>More</span></button>');
+  for (const k of TBM) { if (!over()) break; const b = tb.querySelector('[data-a="' + k + '"], [data-kind="' + k + '"]'); if (b && b.getAttribute('aria-pressed') !== 'true') { b.hidden = true; for (const i of tb.querySelectorAll('i')) { let p = i.previousElementSibling, n = i.nextElementSibling; while (p && p.hidden) p = p.previousElementSibling; while (n && n.hidden) n = n.nextElementSibling; i.hidden = !p || !n || n.tagName === 'I'; } } }
+}
+{ let w = 0; window.addEventListener('resize', () => { if (w === innerWidth) return; w = innerWidth; try { if (ROOT) drawStrip(); } catch (e) { /* not drawn yet */ } }); }
 function drawStrip() {
   const tb = document.getElementById('tb'), pop = document.getElementById('tbpop'); if (!tb || !pop) return;
   if (mode !== 'select') hidOpen = false;      /* (15 Nov) a drawing tool, started from a form too, closes the card */
@@ -1180,7 +1188,7 @@ function drawStrip() {
   if (!VIEW) h += (h && view === 'sheets' ? '<i></i>' : '') + '<button type="button" data-a="tool-txt" aria-pressed="' + (txtOpen ? 'true' : 'false') + '" aria-haspopup="true" aria-label="Size of the names: larger or smaller" title="Size of the names: larger or smaller">' + ico('txt') + '<span>Text</span></button>';      /* (fix 47) */
   else txtOpen = false;
   if (!room) h += (h && view === 'sheets' ? '<i></i>' : '') + B('tool-exp', 'exp', 'Export', expOpen);      /* (19:25) PDF, DXF or both */
-  tb.innerHTML = h;
+  tb.innerHTML = h; tbMore(tb);
   if (palOpen) { const tile = (a, icon, label, extra) => '<button type="button" class="tile" data-a="' + a + '"' + (extra || '') + '>' + ico(icon) + '<span>' + esc(label) + '</span></button>'; let p = '';
     for (const [t, list] of room ? [['', ['rack', 'orack', 'rack2', 'odf', 'runit', 'port', 'ac', 'box']]] : [['Tower', 'tower'], ['On site now', 'equip'], ['For the fiber', 'foc']].map(q => [q[0], Object.keys(TYPES).filter(k => TYPES[k].g === q[1])])) p += (t ? '<b>' + t + '</b>' : '') + '<div class="tiles">' + list.filter(k => TYPES[k]).map(k => tile('place', k, TYPES[k].n, ' data-t="' + k + '"')).join('') + (t === 'For the fiber' ? tile('ped-add', 'ped', 'Pedestal box') : '') + '</div>';      /* (fix 47) the pedestal box goes on the pole the UG cable comes up at */
     if (!room && S.site.kind === 'fenced') p += '<b>Fence</b><div class="tiles">' + tile('gate-add', 'gate', 'Gate', ' data-w="4"') + tile('gate-add', 'door', 'Door', ' data-w="0.9"') + '</div>';
@@ -1190,14 +1198,19 @@ function drawStrip() {
   if (txtOpen) pop.innerHTML = txtTray();
   if (vzOpen) pop.innerHTML = vzTray();
   if (hidOpen) pop.innerHTML = hidTray(HL);
-  pop.classList.toggle('vz', vzOpen && !hidOpen); pop.hidden = !(palOpen || expOpen || hidOpen || txtOpen || vzOpen);
+  if (tbmOpen && (palOpen || expOpen || hidOpen || txtOpen || vzOpen || !tb.querySelector('[data-a="tool-more"]'))) tbmOpen = false;
+  if (tbmOpen) pop.innerHTML = '<b>More tools</b><div class="tiles">' + [...tb.querySelectorAll('button[hidden]')].map(b => { const c = b.cloneNode(true); c.hidden = false; c.className = 'tile'; return c.outerHTML; }).join('') + '</div>';
+  { const mb = tb.querySelector('[data-a="tool-more"]'); if (mb) mb.setAttribute('aria-pressed', String(tbmOpen)); }
+  pop.classList.toggle('vz', vzOpen && !hidOpen); pop.hidden = !(palOpen || expOpen || hidOpen || txtOpen || vzOpen || tbmOpen);
 }
-{ const v = document.getElementById('views'); if (v) v.addEventListener('pointerdown', e => { if ((palOpen || expOpen || hidOpen || txtOpen || vzOpen) && !(e.target.closest && e.target.closest('#tbpop, #bHid, #bTxt'))) { palOpen = expOpen = hidOpen = txtOpen = false; vzClose(); drawStrip(); } }, true); }      /* a tap on the drawing beside the tray closes the tray (the orange eye button opens and closes its own) */
+{ const v = document.getElementById('views'); if (v) v.addEventListener('pointerdown', e => { if ((palOpen || expOpen || hidOpen || txtOpen || vzOpen || tbmOpen) && !(e.target.closest && e.target.closest('#tbpop, #bHid, #bTxt'))) { tbmOpen = false; palOpen = expOpen = hidOpen = txtOpen = false; vzClose(); drawStrip(); } }, true); }      /* a tap on the drawing beside the tray closes the tray (the orange eye button opens and closes its own) */
 for (const id of ['tb', 'tbpop', 'fab']) { const n = document.getElementById(id); if (n) n.addEventListener('click', e => {      /* (fix 47: fab, the round Text button of a phone) */
   const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const a = b.dataset.a;
   if (!b.closest('#tbpop')) hidOpen = false;      /* (15 Nov) a tool closes the card of what is hidden; a row of the card keeps it open */
   else if (e.detail === 0) setTimeout(hidFocus, 0);      /* (a row taken with the keyboard: the keys stay in the card) */
   if (a === 'hid-close') { hidOpen = false; drawStrip(); return; }
+  if (a === 'tool-more') { const open = !tbmOpen; if (vzOpen) vzClose(); palOpen = expOpen = hidOpen = txtOpen = false; tbmOpen = open; drawStrip(); return; }
+  tbmOpen = false;      /* (one of More's tools, or any other: the tray goes) */
   if (a === 'tool-vz' || a === 'vz-close') { const open = a === 'tool-vz' && !vzOpen; palOpen = expOpen = hidOpen = txtOpen = false; if (open) { vzOpen = true; vzLook(); vzSched(); } else vzClose(); drawStrip(); return; }      /* (beta 7.40, CEF view size) */
   if (/^vz-/.test(a)) { vzAct(a, b.dataset); return; }
   if (a === 'tool-txt' || a === 'txt-close') { const open = a === 'tool-txt' && !txtOpen; if (open) { if (mode !== 'select') toolSel(); palOpen = expOpen = hidOpen = vzOpen = false; txtAt = txtNow(); txtOpen = true; drawStrip(); return; }      /* (fix 47) */
