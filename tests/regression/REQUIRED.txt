@@ -335,3 +335,7 @@ link-odn-names-and-order-in-the-app.spec.cjs
 link-odn-ids-with-the-olt-id-in-every-output.spec.cjs
 zoom-stays-on-the-point.spec.cjs
 zoom-steps.test.cjs
+ui-text-size-reaches-every-page.spec.cjs
+ui-pole-form-buttons-44.spec.cjs
+ui-camera-buttons-44.spec.cjs
+cef-form-buttons-44-on-phone.spec.cjs
