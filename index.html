@@ -488,7 +488,7 @@ svg.dpi{width:23px;height:23px;flex:none;fill:none;stroke:currentColor;stroke-wi
 .drwctx .pal button[aria-checked=true]{box-shadow:0 0 0 3px var(--accent)}.drwctx .pal button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .drwctx .pal button.asplan{background:conic-gradient(#e03131,#f59f00,#2f9e44,#1098ad,#1c7ed6,#ae3ec9,#e03131);position:relative}.drwctx .pal button.asplan::after{content:'';position:absolute;inset:7px;border-radius:50%;background:var(--surface)}
 /* (beta 7.12, Drawing edit) on a phone the tools are finger-sized and close together; ((beta 7.21, editing aids) More holds the rest everywhere, in its groups) */
-@media (max-width:699px){.drwtb>.drwtbb,.drwtbmain>.drwtbb,.drwtbmain .drwtbseg button{min-width:44px;padding:3px 2px;font-size:calc(10px * var(--fs))}.drwtbpair .drwtbb{min-width:40px}.drwtbpair>i{font-size:calc(10px * var(--fs))}.drwtb,.drwtbmain{gap:0}.drwtb{padding:3px 4px}}
+@media (max-width:699px){.drwtb>.drwtbb,.drwtbmain>.drwtbb,.drwtbmain .drwtbseg button{min-width:44px;padding:3px 2px;font-size:min(calc(12px * var(--fs)),3.8vw)}.drwtbpair .drwtbb{min-width:40px}.drwtbpair>i{font-size:min(calc(12px * var(--fs)),3.8vw)}.drwtb,.drwtbmain{gap:0}.drwtb{padding:3px 4px}}
 #drawWrap.tbtop > .drwxhid{top:calc(var(--tbh, 64px) + 8px)}#drawWrap.tbtop:has(> #drawXHid:not([hidden])) > #drawChg{top:calc(var(--tbh, 64px) + 52px)} /* (the chips at the upper right, below the toolbar at the top) */
 @media (max-width:699px){#drawWrap.tbtop > .drwxhid{right:calc(var(--tap) + 24px)}} /* (a phone: below a tall toolbar, clear of the round tools) */
 /* (beta 7.12, Drawing edit) the Drawing's own tools in a row over the plan, as the CEF editor's strip: Select, Add text, Add photo, Undo, More (its tray); on a
@@ -496,7 +496,7 @@ svg.dpi{width:23px;height:23px;flex:none;fill:none;stroke:currentColor;stroke-wi
 .drwico{flex:none;order:-1;display:flex;align-items:stretch;gap:2px;padding:4px 6px;background:var(--surface);color:var(--ink);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
 .drwico[hidden]{display:none}.drwico i{flex:none;width:1px;margin:6px 4px;background:var(--line)}
 .drwico .drwicosay{flex:1 1 auto;min-width:0;align-self:center;padding:0 8px;font:600 calc(12.5px * var(--fs))/1.25 var(--sans);color:var(--muted);text-align:right;white-space:normal}
-@media (max-width:699px){.drwico{order:1;border-bottom:0;border-top:1px solid var(--line);padding:3px 4px;gap:0;justify-content:space-around}.drwico button{min-width:52px;min-height:48px;padding:3px 4px;font-size:calc(10px * var(--fs))}.drwcol > .drwbar{order:2}.drwico .drwicosay{display:none}}
+@media (max-width:699px){.drwico{order:1;border-bottom:0;border-top:1px solid var(--line);padding:3px 4px;gap:0;justify-content:space-around}.drwico button{min-width:52px;min-height:48px;padding:3px 2px;font-size:min(calc(12px * var(--fs)),3.8vw)}.drwcol > .drwbar{order:2}.drwico .drwicosay{display:none}}
 /* (beta 7.14, View / Edit) the switch at the head of the row: two halves, the one in use dark (Edit: blue, and a thin blue frame round the plan while editing);
    in View the editing tools put away (Undo and Redo stay); a phone 360 px wide keeps the row on one line (the halves 46 px, the tools 48 px) */
 .drwico [hidden]{display:none!important}
