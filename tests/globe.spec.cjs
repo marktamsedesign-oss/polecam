@@ -622,7 +622,7 @@ test('Projects in the Globe view: the project you work on can be unticked too, o
   // the tick on the Projects heading: all of them on the map, then none
   await page.click('#ppSel'); await page.waitForTimeout(150); assert.deepEqual(await st(), { a: true, aOff: false, b: true, all: 'all', poles: true, hid: false });
   await page.click('#ppSel'); await page.waitForTimeout(150); assert.deepEqual(await st(), { a: false, aOff: false, b: false, all: 'none', poles: false, hid: true });
-  await page.click('#ppAll'); await page.waitForTimeout(150); assert.equal((await st()).all, 'all'); await page.click('#ppNone'); await page.waitForTimeout(150); assert.equal((await st()).all, 'none');
+  assert.equal(await page.evaluate(() => !document.getElementById('ppAll').offsetParent && !document.getElementById('ppNone').offsetParent), true, '(beta 7.80, interface fix 20, changed on purpose) no line Show all · Hide all: the tick does it');
   // the Capture view: the project you work on is always shown (its tick cannot be taken off there); back in the Globe view it is as it was left
   await page.click('#captureBtn'); await page.waitForTimeout(250); assert.deepEqual(await st(), { a: true, aOff: true, b: false, all: 'some', poles: true, hid: false });
   await page.click('#ggBtn'); await page.waitForTimeout(250); assert.deepEqual(await st(), { a: false, aOff: false, b: false, all: 'none', poles: false, hid: true });
