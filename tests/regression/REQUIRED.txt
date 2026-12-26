@@ -347,3 +347,4 @@ ui-settings-team-buttons-44.spec.cjs
 splicing-buttons-44-on-phone.spec.cjs
 ui-screen-settings-near-top.spec.cjs
 odn-splicing-readable-in-dark.spec.cjs
+one-delete-for-a-project.spec.cjs

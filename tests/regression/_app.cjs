@@ -234,4 +234,6 @@ function listOf(text, name, known) {
   return out;
 }
 
-module.exports = { root, T0, JUAN, MARIA, PEDRO, COMPUTER, PHONE, TABLET, start, open, poles, row, closeAll, openProject, nextStep, runStep, openRecords, metaOf, metaEdit, recsOf, projects, said, asked, press, settled, share, offer, openWith, shareRound, exportPlan, logoPut, zipFiles, zipOf, fileRead, fileWith, src, listOf };
+/** Projects is open: the card's Delete, as a user does it ((beta 7.80, interface fix 13) ⋯ More › Delete task…; the bin while there is no folder). The question is then on the screen. */
+async function tapDelete(page, name) { const bin = `button.tmtool.del[aria-label="Delete ${name}"]`; if (await page.$(bin)) { await page.click(bin); return; } await page.click(`button.tmtool.pf-more-t[aria-label="More ${name}"]`); await page.waitForTimeout(200); await page.click('#pfMenu button:has-text("Delete task…")'); }
+module.exports = { root, tapDelete, T0, JUAN, MARIA, PEDRO, COMPUTER, PHONE, TABLET, start, open, poles, row, closeAll, openProject, nextStep, runStep, openRecords, metaOf, metaEdit, recsOf, projects, said, asked, press, settled, share, offer, openWith, shareRound, exportPlan, logoPut, zipFiles, zipOf, fileRead, fileWith, src, listOf };

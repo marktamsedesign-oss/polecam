@@ -91,16 +91,16 @@ test('a completed project is deleted from its card with the usual question only:
   const { ctx, page, errors } = await open(P);
   try {
     await openProjects(page); await showAll(page);
-    const del = `button.tmtool.del[aria-label="Delete ${A}"]`;
-    assert.equal(await page.locator(del).count(), 1, 'the completed project\'s card has Delete');
-    await page.click(del); await until(page, () => !document.getElementById('askBox').hidden, null, 10);
+    const { tapDelete } = require('./regression/_app.cjs'); // ((beta 7.80, interface fix 13, changed on purpose) one Delete for a project: in its card's ⋯ menu, no longer a bin on the card)
+    assert.equal(await page.locator(`button.tmtool.pf-more-t[aria-label="More ${A}"], button.tmtool.del[aria-label="Delete ${A}"]`).count(), 1, 'the completed project\'s card has Delete');
+    await tapDelete(page, A); await until(page, () => !document.getElementById('askBox').hidden, null, 10);
     let q = await askShown(page);
     assert.equal(q.title, `Delete “${A}”?`); assert.equal(q.text, 'It moves to Recently deleted for 7 days, then it\'s removed from this phone.'); // ((beta 7.59, Recently deleted) on purpose: was "Its 2 records, photos and offline maps are removed … This can't be undone.")
     assert.deepEqual(q.btns, ['Keep', 'Delete']); // ((beta 7.59) on purpose: was Delete project)
     assert.deepEqual(await page.evaluate(() => window.__pinAsked), [], 'no admin approval asked');
     await answer(page, 'Keep');
     assert.ok((await projects(page)).includes(A), 'Keep: kept');
-    await page.click(del); await answer(page, 'Delete'); await until(page, (x) => !window.__polecam.S.projects.includes(x), A, 20); // ((beta 7.59) kept in Recently deleted first)
+    await tapDelete(page, A); await answer(page, 'Delete'); await until(page, (x) => !window.__polecam.S.projects.includes(x), A, 20); // ((beta 7.59) kept in Recently deleted first)
     assert.ok(!(await projects(page)).includes(A), 'deleted');
     assert.equal(await page.evaluate((A) => window.__polecam.points.filter((p) => p.project === A).length, A), 0, 'its records too');
     assert.deepEqual(await page.evaluate(() => window.__pinAsked), [], 'no admin approval asked');

@@ -201,7 +201,7 @@ test('5. The As-Plan is not changed; deleting it later leaves the As-Built\'s re
   assert.equal((await refs(page))[NAME], undefined, 'still no reference of its own');
   const r0 = (await refs(page))[AB];
   await page.evaluate(() => document.getElementById('projectBtn').click()); await wait(page, 600);
-  await page.click(`button.tmtool.del[aria-label="Delete ${NAME}"]`);
+  await require('./_app.cjs').tapDelete(page, NAME); // ((beta 7.80, interface fix 13) through the card's menu)
   let asked = false; for (let i = 0; i < 60 && !asked; i++) { await wait(page, 150); asked = await page.evaluate(() => !document.getElementById('askBox').hidden); }
   assert.ok(asked, 'Delete asks first');
   await page.evaluate(() => { const b = [...document.querySelectorAll('#askBox .row button')].find((x) => x.textContent.trim() === 'Delete'); b.click(); });

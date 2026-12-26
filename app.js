@@ -16846,7 +16846,7 @@
     if (pfAutoOn() && name !== S.project) { const ob = mk('pfopen', 'Map', pfMapOpen, 'Open it on the map: work on it'); ob.classList.add('pf-open'); ob.disabled = !!routeMode; } // ((beta 7.66, B5.5) its map button and its pencil (B12))
     if (pfAutoOn() && name !== S.project && pfCanDraw(name)) { const db = mk('pfdraw', 'Drawing', pfDraw, cefHooks.isCef && cefHooks.isCef(name) ? 'Open its CEF plan' : 'Open it in the Drawing'); db.classList.add('pf-draw'); db.disabled = !!routeMode; }
     if (pfOn()) { const au = pfAutoOn(), pb = mk('pfmove', au ? 'More' : 'Move', () => pfBtnMenu(PF.pkey(name), pb), au ? 'Open it, the Drawing, its CEF plan or splicing, share it, Cut, Move to folder…, Delete' : 'Cut it and Paste it in a folder, or Move to folder…'); pb.setAttribute('aria-haspopup', 'menu'); pb.setAttribute('aria-expanded', 'false'); if (au) { pb.querySelector('path').setAttribute('d', TOOL_ICON.more); pb.classList.add('pf-more-t'); } } // (beta 7.57, project folders) once there is a folder ((beta 7.66) with the app's folders: the task's whole menu)
-    mk('del', 'Delete', deleteProject, `Delete this project from this ${DEV}`);
+    if (!(pfOn() && pfAutoOn())) mk('del', 'Delete', deleteProject, `Delete this project from this ${DEV}`); // ((beta 7.80, interface fix 13) one Delete for a project: its More menu's "Delete task…". While a card has no such menu, its bin)
     return row;
   }
   /** v2.28: the KMZ reference from the open project's card: load one, or show / hide, replace or remove it. */
