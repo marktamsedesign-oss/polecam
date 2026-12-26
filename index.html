@@ -2303,6 +2303,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
 @media (pointer:coarse){
   /* fix 2: the pole form */
   #editor :is(.chip,.chip.small,.btn.small,.btn.sm,select,summary),#editor .idline>.chip,#edSum button{min-height:44px}#editor :is(#pinStreetView,#snapGps){min-height:44px}#editor :is(#pinSizeBtn,#pinLayerBtn){width:44px;height:44px}
+  #editor :is(#edHint,#pinLayerName,.sw.auto){font-size:max(13px,calc(12px * var(--fs)))}#editor :is(#pinDelta,#edSymCap){font-size:max(13px,calc(11px * var(--fs)))}#editor .need{font-size:max(13px,calc(12.5px * var(--fs)))}
+  #editor details.help>summary{font-size:max(13px,calc(12.5px * var(--fs)))}#edTabs{grid-auto-columns:auto}#edTabs button{font-size:max(min(13px,3.35vw),calc(11px * var(--fs)))}
   #svColors .sw{position:relative}#svColors .sw::after{content:"";position:absolute;inset:-10px -7px}
   /* fix 9: Settings, Team, Team Mailbox, Plan style, the invites, the Tutorial and the admin's pages */
   :is(#settings,#setExports,#setCamera,#teamSheet,#mbxSetSheet,#mbxSheet,#drwStyle,#invBox,#qrShow,#refPick,#bulkShare,#tutorial,#admin,#drawTxtBox) :is(.btn.sm,.btn.small,.chip,.chip.small,.tchip,select,summary,.seg button,.afold,.qhelp){min-height:44px}
