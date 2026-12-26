@@ -14,3 +14,9 @@ tests/regression/*/ud*_*/
 tests/regression/*/out_*/
 tests/regression/v226/out/
 tests/regression/v225/out/
+
+# what training the meter reader makes (tools/meter-reader/README.md)
+tools/meter-reader/data/
+tools/meter-reader/fonts/
+tools/meter-reader/*.pt
+tools/meter-reader/*.json

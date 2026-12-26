@@ -117,11 +117,11 @@
   function phTrial(k) { return /\.1$/.test(k) ? 1 : 0; }
   /** The photo keys of a test, in order. */
   function phKeys(h, size) { return Object.keys((h && h.ph) || {}).filter(function (k) { return h.ph[k] && phPort(k) >= 1 && phPort(k) <= size; }).sort(function (a, b) { return phPort(a) - phPort(b) || phTrial(a) - phTrial(b); }); }
-  /** What the photo of trial i of a port says, beside what is typed: null (no photo, no number read, or said to be not used), or { v, u: 'dBm' | 'dB' | '', i, k: 'new' (nothing typed there) | 'same' | 'unit' (that number,
+  /** What the photo of trial i of a port says, beside what is typed: null (no photo, no number read, or said to be not used), or { v, u: 'dBm' | 'dB' | '', nm: the wavelength the meter was on, where it is said (beta 7.81), i, k: 'new' (nothing typed there) | 'same' | 'unit' (that number,
       in the other unit) | 'other' }. q: the port's row of read(). A port with one photo, as before 7.80: it is of either trial. The one place that compares: the page and the Excel form use it. */
   function photoOf(h, q, i) {
     var k = phKey(q.p, i), r = h && (h.ph || {})[k] && (h.pr || {})[k]; if (!Array.isArray(r)) return null; var one = !i && !(h.ph || {})[phKey(q.p, 1)], v = [q.a, q.b], us = [q.ua, q.ub], T = [], u = r[1] === 'dB' ? 1 : 0; [0, 1].forEach(function (j) { if (v[j] != null && (j === +i || one)) T.push([v[j], us[j]]); });
-    var near = T.filter(function (x) { return Math.abs(Math.abs(x[0]) - Math.abs(r[0])) < 0.0051; }), k2 = near.some(function (x) { return !r[1] || x[1] === u; }) ? 'same' : v[+i] == null ? 'new' : near.length ? 'unit' : 'other'; return { v: r[0], u: r[1], i: +i, k: k2, t: near[0] || [v[+i], us[+i]] };
+    var near = T.filter(function (x) { return Math.abs(Math.abs(x[0]) - Math.abs(r[0])) < 0.0051; }), k2 = near.some(function (x) { return !r[1] || x[1] === u; }) ? 'same' : v[+i] == null ? 'new' : near.length ? 'unit' : 'other'; return { v: r[0], u: r[1], nm: r[2] || 0, i: +i, k: k2, t: near[0] || [v[+i], us[+i]] };
   }
   /** (beta 7.80, the owner's gap 36: "a photo that disagrees is said everywhere the reading is used") The trials typed not as on their photo: [{ p, i, t: [typed, 1: dB], v, u (the photo's), two (the port has a photo of each trial) }]. x: a row of table(). */
   function differs(x) { var L = []; x.r.rows.forEach(function (q) { [0, 1].forEach(function (i) { var r = photoOf(x.h, q, i); if (r && (r.k === 'other' || r.k === 'unit')) L.push({ p: q.p, i: i, t: r.t, v: r.v, u: r.u, two: !!(x.h.ph || {})[phKey(q.p, 1)] }); }); }); return L; }

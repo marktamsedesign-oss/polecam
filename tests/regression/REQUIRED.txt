@@ -361,3 +361,11 @@ project-details-says-which-name.spec.cjs
 plan-style-one-reset.spec.cjs
 projects-steps-without-a-count.spec.cjs
 one-word-for-sync.test.cjs
+# Beta 7.81 / 2.45.83
+link-odn-odf-ports-of-a-leg.test.cjs
+odn-odf-ports-of-a-leg.spec.cjs
+link-odn-area-edited-with-its-details.spec.cjs
+odn-auto-design-fewest-lcps.test.cjs
+odn-auto-design-again.spec.cjs
+odn-meter-reading-not-the-wavelength.test.cjs
+link-odn-meter-photo-each-wavelength.spec.cjs

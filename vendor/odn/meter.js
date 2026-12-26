@@ -1,4 +1,4 @@
-/* G-eSAA · ODN: the number on a power meter's screen, read from a photo (beta 7.79; the owner, 25 Dec 2026: "add a opm photo or image reader for the result and to flag if the result is in dbm instead of dB").
+/* (Beta 7.81: not in the app any more, meternet.js reads the photo; kept for what it knows of segment digits, and with its test odn-power-meter-in-dbm-and-db.) G-eSAA · ODN: the number on a power meter's screen, read from a photo (beta 7.79; the owner, 25 Dec 2026: "add a opm photo or image reader for the result and to flag if the result is in dbm instead of dB").
    Offline, on the device. Two readers, and what they say together:
    - seg(): this file's own reader of segment digits (the seven bars of an LCD), which a text reader reads badly. It thresholds the picture in many ways, finds a row of digits of one height, reads each one by its
      bars, and takes what most of the ways agree on.
