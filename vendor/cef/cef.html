@@ -15,11 +15,11 @@
     try { var s = JSON.parse(localStorage.getItem(K) || '{}'); return s && (s.theme === 'dark' || s.theme === 'auto') ? s.theme : 'light'; } catch (e) { return 'light'; }
   };
   var apply = function () { var p = pref(); d.setAttribute('data-theme', p === 'dark' || (p === 'auto' && !!(mq && mq.matches)) ? 'dark' : 'light'); };
-  /* (beta 7.80, the interface fixes) The app's Settings › Text size too (--fs: 0.8 to 1.45), read and followed the same way: the words of the page, never the drawing or what is printed. */
+  /* (beta 7.80, the interface fixes) The app's Settings › Text size too (--fs: 0.8 to 1.45), read and followed the same way (Small and Very small leave these pages at Normal: their words are small already): the words of the page, never the drawing or what is printed. */
   var size = function () {
     var v = NaN; try { if (window.parent !== window) v = parseFloat(window.parent.document.documentElement.style.getPropertyValue('--fs')); } catch (e) { /* not the app's page */ }
     if (!(v > 0)) try { v = +(JSON.parse(localStorage.getItem(K) || '{}') || {}).textScale; } catch (e) { v = 1; }
-    d.style.setProperty('--fs', String(v >= 0.8 && v <= 1.45 ? v : 1));
+    d.style.setProperty('--fs', String(v >= 1 && v <= 1.45 ? v : 1));
   };
   apply(); size();
   window.addEventListener('storage', function (e) { if (!e.key || e.key === K) { apply(); setTimeout(size, 0); } });

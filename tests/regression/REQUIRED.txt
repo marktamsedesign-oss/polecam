@@ -344,3 +344,4 @@ ui-project-name-has-room.spec.cjs
 ui-drawing-tool-words-12.spec.cjs
 ui-legend-help-tap-area.spec.cjs
 ui-settings-team-buttons-44.spec.cjs
+splicing-buttons-44-on-phone.spec.cjs

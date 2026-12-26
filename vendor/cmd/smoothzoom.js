@@ -15,6 +15,9 @@
     if (e.ctrlKey && Math.abs(d) < 50) return -d * 0.0144; /* (a trackpad's pinch: many small ones; ×1.01 for each px) */
     return -Math.max(-240, Math.min(240, d)) / 100 * (notch || 0.22);
   }
+  /* A button pressed (Fit, +, −), a finger or the mouse put down, a key: what a wheel still had to glide stops there, or Fit ends a little off (435 instead of 436 on the CEF plan's sheets). */
+  var all = [], stopAll = function () { all.forEach(function (g) { g.stop(); }); };
+  if (typeof window !== 'undefined' && window.addEventListener) { ['pointerdown', 'click'].forEach(function (k) { window.addEventListener(k, stopAll, true); }); window.addEventListener('keydown', function (e) { if (!/^(Control|Shift|Alt|Meta)$/.test(e.key)) stopAll(); }, true); }
   function glide(o) {
     var rem = 0, x = 0, y = 0, on = false, t0 = 0, now = false, tm = 0, moved = false;
     function tick(t) {
@@ -23,11 +26,12 @@
     }
     function go() { if (on) return; on = true; raf(tick); }
     function rest() { clearTimeout(tm); tm = setTimeout(function () { if (moved && !on) { moved = false; if (o.end) o.end(); } }, REST); }
-    return {
+    var G = {
       by: function (dz, cx, cy, atOnce) { if (!dz) return; if (rem && dz * rem < 0) rem = 0; /* (turned the other way: at once) */ rem += dz; x = cx; y = cy; now = !!atOnce; clearTimeout(tm); if (!on) t0 = 0; go(); },
       stop: function () { rem = 0; }
     };
+    all.push(G); return G;
   }
   function frame(fn) { var on = false, a = null; return function () { a = arguments; if (on) return; on = true; raf(function () { on = false; fn.apply(null, a); }); }; }
-  return { stepOf: stepOf, glide: glide, frame: frame };
+  return { stepOf: stepOf, glide: glide, frame: frame, stopAll: stopAll };
 });

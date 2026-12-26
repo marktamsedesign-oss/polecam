@@ -788,3 +788,10 @@ body.busy .stage,body.busy .panel{cursor:progress}
 #sv .hv.lit{fill:rgba(28,126,214,.05);stroke-dasharray:5 3}
 /* ((beta 7.72) what a cable ID typed by the template does not agree with, and the same ID put right) */
 .cidchk{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin-top:4px;color:var(--warn,#a15c00)}.cidchk .chip{font-family:var(--mono,monospace)}
+/* (beta 7.80, the owner's interface fix 10) a phone and a tablet: every button, chip, choice and (i) of both splicing pages is 44 px for a finger; an (i) inside a line of words looks as small as it did, and the place to tap is 44 */
+@media (pointer:coarse){
+  :is(.btn,.btn.sm,.btn.wide,.btn.primary,.chip,.crow,.dlg .x,.ptop .bk,.hdr .ptabs button,select,.ehd .bk,.ehd .eb .ib,details>summary,.cnr .ib){min-height:44px}
+  .dlg .x,.ehd .eb .ib{width:44px;height:44px}.ehd .bk{min-width:44px}
+  .hdr .ptabs{padding:0 2px}      /* (the top bar stays as high as it was: the drawing keeps its room) */
+  .ib{position:relative}.ib::after{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px}
+}
