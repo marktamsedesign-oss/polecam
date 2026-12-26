@@ -43,6 +43,13 @@
   function trial(v) { var n = num(v); return n == null ? null : rnd(n > 0 ? -n : n, 3); }
   /** The unit of a port's trial i: 1: dB (the loss itself), 0: dBm. */
   function unit(h, p, i) { var q = ((h && h.u) || {})[p], v = q ? q[i] : null; return v === 0 || v === 1 ? v : h && h.un ? 1 : 0; }
+  /* ---- (beta 7.80, the owner's gap 35: "it starts in the same unit as the NAP before it, and a line says so") ---- */
+  /** The unit a test was read in: 1: dB, 0: dBm, null: not known (nothing read, and no unit set). h: the test, r: read(). */
+  function testUnit(h, r) { var L = []; ((r && r.rows) || []).forEach(function (q) { if (q.a != null) L.push(q.ua); if (q.b != null) L.push(q.ub); }); var n = L.filter(Boolean).length; return !L.length ? (h && h.un != null ? (h.un ? 1 : 0) : null) : n === L.length ? 1 : n ? (h && h.un ? 1 : 0) : 0; }
+  /** The unit of the nearest test whose unit is known, seen from row i of table(): before it, else after it: { u, id } or null. */
+  function unitNear(T, i) { for (var d = 1; d < T.length * 2; d++) { var j = d <= i ? i - d : i + (d - i); if (j >= T.length || j < 0) break; var u = testUnit(T[j].h0 || T[j].h, T[j].r); if (u != null) return { u: u, id: T[j].z.id }; } return null; }
+  /** Each test with nothing read and no unit set starts in that unit: its h is as if it were set (h0: as it is kept; un0: { u, id } where it comes from). Nothing is written. ports: of its box. */
+  function startUnits(T) { var N = T.map(function (x, i) { return testUnit(x.h, x.r) == null ? unitNear(T, i) : null; }); T.forEach(function (x, i) { var n = N[i]; if (!n || !n.u) return; x.h0 = x.h; x.un0 = n; x.h = Object.assign({}, x.h, { un: 1 }); x.r = read(x.h, x.z.size, x.b.db); }); return T; }
   /** What was read: { ref, rows: [{ p, a, b, ua, ub (1: dB), avg, un (of the average; 1: dB), mix, la, over }] for each port, n (ports read), avg (of La), worst: { p, la } | null, over: [the ports past the budget],
       mix: [the ports with one trial in dBm and one in dB: no loss], need: a port in dBm and no reference level, dB: every trial is in dB }. db: the budget. A trial in dBm: loss = reading − reference; in dB: the loss itself. */
   function read(h, ports, db) {
@@ -150,5 +157,5 @@
     rows.push([], [{ v: 'Loss budget: the cable, the splices on the light’s way from the ODF, the splitters, the two couplers (at the ODF and at the NAP’s port) and the termination. A loss read is the average of the two trials less the reference level; read in dB, the average itself.', s: { font: { sz: 9, color: 'FF5A6570' } } }]); if (T.some(function (x) { return x.b.kmBy === 'route'; })) rows.push([{ v: 'Length by Route: from the route’s spans and loops, not measured by OTDR.', s: { font: { sz: 9, color: 'FF5A6570' } } }]);
     return [{ name: 'Summary', cols: [13, 11, 9, 8, 8, 9, 9, 8, 12, 11].concat(cmp ? [11, 11] : [], [10], nop ? [20] : [], [11, 11, 8, 26]), rows: rows, heights: [20, 14, 6, 28], freezeRow: 4, page: { paper: 9, orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 } }].concat([].concat.apply([], F.map(function (f, i) { var p = w.photos ? photoPage(T[i]) : null; if (!p) return [f]; p.name = uniq(String(T[i].z.id || 'NAP').slice(0, 20) + ' photos'); return [f, p]; })));
   }
-  return { RATES: RATES, WAVES: WAVES, NAMES: NAMES, num: num, trial: trial, unit: unit, readings: readings, phKey: phKey, phPort: phPort, phTrial: phTrial, phKeys: phKeys, photoOf: photoOf, noPhoto: noPhoto, trialSay: trialSay, rates: rates, ratesOwn: ratesOwn, trace: trace, budget: budget, read: read, table: table, slotOf: slotOf, keep: keep, planOf: planOf, sheets: sheets, photoPage: photoPage, ports: ports, day: day };
+  return { RATES: RATES, WAVES: WAVES, NAMES: NAMES, num: num, trial: trial, testUnit: testUnit, unitNear: unitNear, startUnits: startUnits, unit: unit, readings: readings, phKey: phKey, phPort: phPort, phTrial: phTrial, phKeys: phKeys, photoOf: photoOf, noPhoto: noPhoto, trialSay: trialSay, rates: rates, ratesOwn: ratesOwn, trace: trace, budget: budget, read: read, table: table, slotOf: slotOf, keep: keep, planOf: planOf, sheets: sheets, photoPage: photoPage, ports: ports, day: day };
 });

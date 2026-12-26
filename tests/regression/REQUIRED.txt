@@ -326,3 +326,4 @@ link-odn-meter-photo-read-and-its-unit.spec.cjs
 odn-power-meter-in-dbm-and-db.test.cjs
 # Beta 7.80 / 2.45.82
 link-odn-odf-slot-and-two-couplers-in-the-test.spec.cjs
+link-odn-meter-unit-goes-to-the-next-nap.spec.cjs
