@@ -343,3 +343,4 @@ ui-map-buttons-clear-of-top-bar.spec.cjs
 ui-project-name-has-room.spec.cjs
 ui-drawing-tool-words-12.spec.cjs
 ui-legend-help-tap-area.spec.cjs
+ui-settings-team-buttons-44.spec.cjs
