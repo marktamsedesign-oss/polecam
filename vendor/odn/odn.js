@@ -152,7 +152,7 @@
        be based on the odf ports it leads to"; "allow user to reorder or rename nap id and lcp id") RT: this project's NAPs are numbered by their metres along the cables from their LCP (meta.odn.ord 1: new projects, and
        an older one when its user presses the button; what is there never changes by itself). HN: a NAP's number by hand (meta.odn.naps { NAP: [LCP, N] }). NOS: the number of an LCP whose ODF port was changed by hand,
        that port's (the splicing's A.nos, spl.js follow). */
-    var OD = (m && m.odn) || {}, RT = +OD.ord === 1, HN = OD.naps || {}, NOS = (((m && m.splice2) || {}).A || {}).nos || {}, PRE = preOf(m); PRE = PRE ? PRE + '_' : '';
+    var OD = (m && m.odn) || {}, RT = +OD.ord === 1, HN = OD.naps || {}, SA = ((m && m.splice2) || {}).A || {}, NOS = ((+SA.ver === 1) === V1 && SA.nos) || {} /* (the other version's stand aside with its splicing) */, PRE = preOf(m); PRE = PRE ? PRE + '_' : '';
     var BU = !!LK.built; /* (beta 7.76, data link 40) an As-Built: its numbers are the ones planned (builtOf) */
     if ((+LK.ver === 1) !== V1 && !(LK.ver == null && LK.naps && !LK.lcps && !LK.legs)) LK = {}; /* (what an export of the other version issued; the names of a reference KMZ kept with no version, before beta 7.76, are the project's own version's) */
     P.records.forEach(function (r) { by[r.id] = r; }); var runs = P.runs.filter(function (r) { return r.path && r.path.length > 1; }).slice().sort(function (a, b) { return a.n - b.n; });

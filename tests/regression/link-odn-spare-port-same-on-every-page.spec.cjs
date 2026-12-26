@@ -74,7 +74,7 @@ test('phone: the row, the row with no feed and Change fit the screen; the questi
     let fr = await Q.openSplicing(page); const tap = async (s) => { await fr.click(s); await page.waitForTimeout(150); }; await tap(`[data-act="clo"][data-fid="${L.id('r2')}"]`); await tap('#ovl .ofb.a[data-f="2"]'); await tap('#ovl .ofb.b[data-f="2"]'); await Q.saved(page, fr); await tap('#ovl .btnrow [data-act="close"]'); await fr.click('#doneBtn'); await page.waitForTimeout(400);
     await network(page); const G = await page.evaluate(() => { const w = innerWidth; return [...document.querySelectorAll('#odnNetB .odnlcp')].map((e) => ({ over: [...e.querySelectorAll('*')].filter((x) => x.getBoundingClientRect().right > w + 0.5).length, low: [...e.querySelectorAll('.odnofeed button')].map((b) => Math.round(b.getBoundingClientRect().height)).filter((h) => h < 44), words: Math.min(...[...e.querySelectorAll('.odnofeed span, .odnrow .grow')].map((s) => s.getBoundingClientRect().width)) })); });
     assert.ok(G.length === 3 && G.every((g) => !g.over && !g.low.length && g.words > 120), JSON.stringify(G)); await R.closeAll(page);
-    await N.openDetails(page); await page.click('#curOdnVer .chip[data-v="1"]'); const q = await R.asked(page); assert.match(q.x, /L906/); assert.match(q.x, /ODF port 8, now 51/, q.x); await R.press(page, 'Cancel'); assert.deepEqual(errors, []);
+    await N.openDetails(page); await page.click('#curOdnVer .chip[data-v="1"]'); const q = await R.asked(page); assert.match(q.x, /L922/); assert.match(q.x, /ODF port 8, now 51/, q.x); await R.press(page, 'Cancel'); assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });
 
