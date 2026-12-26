@@ -330,3 +330,6 @@ link-odn-meter-unit-goes-to-the-next-nap.spec.cjs
 link-odn-photo-number-that-differs-is-said.spec.cjs
 link-odn-photo-number-kept-after-undo.spec.cjs
 link-odn-approval-ends-with-reference-length-splices.spec.cjs
+link-odn-nap-numbers-by-the-route.test.cjs
+link-odn-names-and-order-in-the-app.spec.cjs
+link-odn-ids-with-the-olt-id-in-every-output.spec.cjs

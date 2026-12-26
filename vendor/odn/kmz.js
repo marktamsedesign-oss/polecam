@@ -6,7 +6,7 @@
    Keep: a NAP is matched by its ID first, then by the pole its pin stands on (NEAR m); a cable is joined to the poles that stand on its line (ON m), never to one beside it. */
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./odn.js')); else root.GeOdnKmz = make(root.GeOdn); })(typeof self !== 'undefined' ? self : this, function (O) {
   'use strict';
-  var NEAR = 10, ON = 6, BY = 20, BYEND = 30, END = 60, FAR = 25, SAME = 4, IDN = /^L(\d{3})_N(\d\d)$/, LCPN = /^(?:LCP[\s_.\-]*)?L[\s_.\-]?(\d{3})(?:[\s_.\-]*(?:LCP|1\s*[:X]\s*4))*$/i;
+  var NEAR = 10, ON = 6, BY = 20, BYEND = 30, END = 60, FAR = 25, SAME = 4, IDN = /^L(\d{3})_N(\d\d)$/, LCPN = /^(?:[A-Z0-9][^\s_]*_)?(?:LCP[\s_.\-]*)?L[\s_.\-]?(\d{3})(?:[\s_.\-]*(?:LCP|1\s*[:X]\s*4))*$/i;
   var esc = function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
   /* metres round the first point */
   function flat(c0) { var k = 111320, q = k * Math.cos(c0[0] * Math.PI / 180), f = function (c) { return [(c[1] - c0[1]) * q, (c[0] - c0[0]) * k]; }; f.back = function (p) { return [+(c0[0] + p[1] / k).toFixed(7), +(c0[1] + p[0] / q).toFixed(7)]; }; return f; }
@@ -39,12 +39,12 @@
         lcps [{ id, how: 'has' | 'box', nap: index in naps or -1, rec, slot }]   olt { name, c, how: 'has' | 'new', rec } or null   pois [{ name, c, how, rec }]
         runs [{ cores, name, cid: its cable ID or '', path: [record id or 'nap:<index>' | 'olt' | 'poi:<index>'], long: spans over the longest, and of the app's own KMZ: ex, cab, laid }]   areas { cluster, nap, other }   left [{ name, why }] */
   /** The app's number as it is in a pin's data: L902_N02 as 902-02, L906 as 906; and back ('' : none). */
-  function plain(id) { return String(id || '').replace(/^L/, '').replace(/_N/, '-'); }
+  function plain(id) { return String(id || '').replace(/^.+_(?=L\d{3}(?:_N\d+)?$)/, '').replace(/^L/, '').replace(/_N/, '-'); }
   function full(s) { var m = /^L?(\d{3})(?:\s*(?:-|_N)\s*(\d{1,2}))?$/.exec(String(s || '').trim()); return m ? 'L' + m[1] + (m[2] ? '_N' + ('0' + m[2]).slice(-2) : '') : ''; }
   /** (beta 7.76.1, data link 22) A pin of the app's own KMZ, by its data (parseKml keeps them as .odn): { nap } or { lcp }, its number (no; '' before this fix: by its name, else the route gives it) and the ID typed (typed). */
   function ownOf(p) {
     var d = p && !p.x && p.odn; if (!d) return null; var box = d.box === 'LCP' || (!d.box && !d.nap && d.lcp) ? 'LCP' : 'NAP', n = String((box === 'LCP' ? d.lcp : d.nap) || p.n || '').trim(), num = full(d.id), key = O.napKeyName(num || n), m = LCPN.exec(num || n), no = box === 'LCP' ? (m ? 'L' + m[1] : '') : IDN.test(key) ? key : '';
-    if (n === box && !no) n = ''; return { box: box, no: no, name: n, typed: n && n !== no && (num || !no) ? n.slice(0, 60) : '', pole: String(d.on_pole || '').trim(), d: d };
+    if (n === box && !no) n = ''; if (no && n.length > no.length && n.toUpperCase().slice(-no.length - 1) === '_' + no) n = no; /* (beta 7.80: the OLT ID in front is the project's setting, not a name typed) */ return { box: box, no: no, name: n, typed: n && n !== no && (num || !no) ? n.slice(0, 60) : '', pole: String(d.on_pole || '').trim(), d: d };
   }
   /** (beta 7.78, the owner's gap 27) A cable's line of the app's own KMZ, by its data (parseKml keeps them as .odn): { cores, ex, cab: its type, cid: the ID typed or '', laid: { ugm, cdr, cd } or null, big: it is a
       feeder (null: not said) }. A file of before has no cable_type: an existing cable's ID is then its cable_id without the cable's name behind it ("DEMO-FDR1 FEEDER 1": DEMO-FDR1; "FEEDER 1": none). */
