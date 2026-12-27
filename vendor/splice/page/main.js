@@ -469,7 +469,7 @@
   var NAV = null, OWN = null;
   function drawNav(n) {
     if (!n) return; NAV = n; var d = $('doneBtn'), l = String((n.from || {}).label || 'Back'), T = $('planTabs');
-    d.querySelector('.lbl').textContent = l; var say = l === 'Back' ? 'Back' : 'Back to ' + (/^(cef|drawing|map|editor)$/.test(n.from.k) ? 'the ' : '') + l; d.setAttribute('aria-label', say); d.title = say + ' (your work is kept)';
+    d.querySelector('.lbl').textContent = l; var say = l === 'Back' ? 'Back' : n.from.k === 'split' ? 'Close this view' : 'Back to ' + (/^(cef|drawing|map|editor)$/.test(n.from.k) ? 'the ' : '') + l; d.setAttribute('aria-label', say); d.title = say + ' (your work is kept)'; var sp = document.getElementById('planSplit'); if (n.split && !sp) { sp = document.createElement('button'); sp.type = 'button'; sp.id = 'planSplit'; sp.className = 'psplit'; sp.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM12 5v14"/></svg>'; sp.setAttribute('aria-label', 'Side by side: this page with the map, the Drawing or the other plan'); sp.title = 'Side by side: this page with the map, the Drawing or the other plan'; sp.addEventListener('click', function () { C.HOST.split(); }); var pt = document.getElementById('planTabs'); pt.parentNode.insertBefore(sp, pt.nextSibling); } if (sp) { sp.hidden = !n.split; sp.style.display = n.split ? '' : 'none'; sp.setAttribute('aria-pressed', String(n.split === 'on')); } /* (beta 7.82) */
     T.hidden = !n.tabs; document.querySelector('.hdr').classList.toggle('nav', !!n.tabs); if (!n.tabs) return;
     T.innerHTML = n.tabs.map(function (t) { var o = t.t === n.cur && OWN ? OWN : t, w = t.label + (o.say ? ': ' + o.say : ''); return '<button type="button" role="tab" data-ptab="' + C.esc(t.t) + '" aria-selected="' + (t.t === n.cur) + '" aria-label="' + C.esc(w) + '" title="' + C.esc(w) + '"><span>' + C.esc(t.label) + '</span>' + (t.t === 'plan' ? '' : '<i class="pdot' + (o.st ? ' ' + o.st : '') + '"></i>') + '</button>'; }).join('');
   }
@@ -487,7 +487,7 @@
     ST.sel = ['sym:' + f]; P().openPanel(C.pageOf(f));
   }
   /* the app calls these: back (the phone's Back: a box or a list open closes, not the page; false: nothing was open), flush (closing: save now) */
-  window.AskPage = { app: true, state: ST, asbDiff: function () { return asbDiff(); }, flush: function () { C.flush(); }, undo: function () { C.undo(); }, redo: function () { C.redo(); }, render: render, exportAs: exportAs, compute: function () { return ST.ctx; },
+  window.AskPage = { app: true, placeOf: placeOf, state: ST, asbDiff: function () { return asbDiff(); }, flush: function () { C.flush(); }, undo: function () { C.undo(); }, redo: function () { C.redo(); }, render: render, exportAs: exportAs, compute: function () { return ST.ctx; },
     back: function () {
       if (pop) { closePop(); return true; }
       if (window.GeTxt && window.GeTxt.close(document)) return true; /* ((stage 37, item 138) Edit text open: Cancel) */

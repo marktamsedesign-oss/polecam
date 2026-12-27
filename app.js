@@ -321,7 +321,9 @@
   applyHand();
   let persistWarned = 0, pointsLost = false; // v2.42.4: pointsLost: the records did not load at start
   let persistHook = null; // ((beta 7.24, Drawing edits shared) drwStamp: each Drawing edit dated as it is kept)
+  const SP = { on: false, panes: [], front: 'map', used: [], f: {}, project: '', skip: null, sig: '', base: {}, t: 0, busy: false, touch: 0 }; // (beta 7.82) the views shown side by side (splitOn)
   const persist = () => {
+    if (SP.on) splitSoon(); // (beta 7.82) the other views follow
     if (persistHook) try { persistHook(); } catch (e) { /* (never in the way of keeping the settings) */ }
     try { localStorage.setItem(`${STORE}.settings`, JSON.stringify(S)); } catch (e) { // storage full or blocked (v2.42.4: said, at most once a minute; it was silent)
       if (Date.now() - persistWarned > 60000) { persistWarned = Date.now(); setTimeout(() => { try { LOG.error('persist.fail', errInfo(e)); } catch (x) { /* early */ } toast(`The ${DEV} did not keep the app\u2019s settings and project details (storage full or blocked): free some space, or the last changes may be lost when the app closes.`, 8000); }, 0); }
@@ -443,8 +445,8 @@
     await tx('photos', 'readwrite', (s) => s.put({ id, link: to })); S.phLinks = { ...(S.phLinks || {}), [id]: to }; return true;
   }
   const dbGet = async (st, k) => { const v = unpack(await tx(st, 'readonly', (s) => s.get(k))); if (st !== 'photos' || !v || !v.link || v.clean || v.thumb) return v; const t = unpack(await phRaw(v.link)); return t ? { ...t, id: v.id, link: v.link } : null; }; // ((beta 7.66, B8) a link read through
-  const dbPut = async (st, v) => { if (st === 'photos' && v && v.id != null && !(v.link && !v.clean && !v.thumb)) await phFree([v.id]); try { if (st === 'points' && v && S.pane && S.pane.hideWork && v.project === S.project) workBack(); } catch (e) { /* (before the settings are read: nothing to put back) */ } const p = await pack(v); return tx(st, 'readwrite', (s) => s.put(p)); }; // ((beta 7.53) a record saved in a project unticked in the Globe view: it is on the map again)
-  const dbDel = async (st, k) => { if (st === 'photos') await phFree([k]); return tx(st, 'readwrite', (s) => s.delete(k)); };
+  const dbPut = async (st, v) => { if (st === 'points' && SP.on) splitSoon(); if (st === 'photos' && v && v.id != null && !(v.link && !v.clean && !v.thumb)) await phFree([v.id]); try { if (st === 'points' && v && S.pane && S.pane.hideWork && v.project === S.project) workBack(); } catch (e) { /* (before the settings are read: nothing to put back) */ } const p = await pack(v); return tx(st, 'readwrite', (s) => s.put(p)); }; // ((beta 7.53) a record saved in a project unticked in the Globe view: it is on the map again)
+  const dbDel = async (st, k) => { if (st === 'points' && SP.on) splitSoon(); if (st === 'photos') await phFree([k]); return tx(st, 'readwrite', (s) => s.delete(k)); };
   const dbAll = async (st) => (await tx(st, 'readonly', (s) => s.getAll())).map(unpack);
   const dbKeys = (st) => tx(st, 'readonly', (s) => s.getAllKeys()); // v2.42.4
   const dbCount = (st, range) => tx(st, 'readonly', (s) => s.count(range));
@@ -1168,7 +1170,8 @@
   let editorSaving = false;
   function openSheet(id, reuse) {
     LOG.info('open', id);
-    const el = $(id); el.hidden = false; el.style.zIndex = 1000 + stack.length;
+    if (SP.on && !reuse && splitPane(id)) return; // (beta 7.82) one of the views shown side by side
+    const el = $(id); el.hidden = false; el.style.zIndex = 1000 + stack.length + (SP.on ? 5 : 0);
     stack.push(id); if (reuse) history.replaceState({ sheet: id }, ''); else history.pushState({ sheet: id }, ''); // (reuse: it takes the place of the photo shown full size, beta 6.7)
     if (pvRet) pvRetSync(); // ((beta 7.65) ‹ Photo shown where it goes back from, only there)
     if (drwRet) { if (id === 'drawing') drwRetDrop(); else drwRetSync(); } // ((beta 7.69) ‹ Drawing likewise; the Drawing opened: gone)
@@ -1178,6 +1181,7 @@
     return new Promise((r) => { if (!stack.length) return r(); pendingClose.push(r); history.back(); });
   }
   window.addEventListener('popstate', () => {
+    if (SP.skip) { const f = SP.skip; SP.skip = null; f(); return; } // (beta 7.82) the split view tidies its own entries
     if (pvOpen) { pvOpen = false; hidePhotoView(); if (pendingClose.length) history.back(); return; } // Back closes the full-size photo first; a close asked meanwhile goes on
     if (editorSaving && stack[stack.length - 1] === 'editor') {
       history.pushState({ sheet: 'editor' }, '');
@@ -1204,7 +1208,8 @@
     if (!pendingClose.length && stack[stack.length - 1] === 'admin' && admBackStays()) { history.pushState({ sheet: 'admin' }, ''); return; }
     planOwnBack = !pendingClose.length; // ((beta 7.69, navigation 3) the phone's Back on a plan's page goes where its button says, as the button does)
     const id = stack.pop();
-    if (id) { $(id).hidden = true; onSheetClosed(id); }
+    if (SP.on && !stack.length && (!id || SP.panes.includes(id))) splitBack(id); // (beta 7.82) side by side: that view closes; on the map: the map alone
+    else if (id) { $(id).hidden = true; onSheetClosed(id); }
     const r = pendingClose.shift(); if (r) r();
   });
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => {
@@ -1212,6 +1217,129 @@
     if (stack[stack.length - 1] === 'admin' && admBackStays()) return; // (beta 7.59, admin) a page: back to Admin home; changes not sent: asked
     closeSheet();
   }));
+  /* ---- (beta 7.82, the owner: "can you add a sliced view that when triggered i can see Drawing, MAP, CEF and splicing all at the same time or selected only. by default only one view. This will help the view
+     align the drawing and correct the errors as needed"; "computer will have 3 views max while tablet and phone will be limited to 2 only due to its size") Views side by side: the map (#app), the
+     Drawing, the CEF plan and the splicing, each in its own part of the window (beside each other; one over the other where the window is higher than wide).
+     The view touched last is the one in front: the only one of them in stack, so that everything that asks which page is open works as with one view; the others stay shown and follow the changes
+     (splitSync, after persist and the records' saves). While it is on, the history has one entry under the pages opened over the views: Back closes the view in front. Never kept: the app opens with one view. */
+  const SPV = { map: 'Map', drawing: 'Drawing', cefSheet: 'CEF plan', spliceSheet: 'Splicing' }, SPO = Object.keys(SPV); // (SP: at the top of the file)
+  const splitMax = () => (DEV === 'computer' ? 3 : 2), splitEl = (id) => $(id === 'map' ? 'app' : id), splitUnder = () => (SP.front === 'map' ? 0 : 1);
+  /** The plan's page of a view (a CEF plan or the splicing) closes: nothing else is opened by it (planClosed). */
+  function splitLet(id) { const c = id === 'cefSheet' ? cefNow : id === 'spliceSheet' ? splNow : null; if (c) c.go = true; }
+  function splitShut(id) { if (id === 'map') { SP.panes = SP.panes.filter((x) => x !== id); return; } splitLet(id); if (SP.front === id) { stack.splice(0, 1); SP.front = 'map'; } SP.panes = SP.panes.filter((x) => x !== id); $(id).hidden = true; onSheetClosed(id); }
+  /** A page asked for (openSheet): true when it is one of the views: brought in front, put in the free place, or in the place of the view not used for the longest time. */
+  function splitPane(id) {
+    if (!SPV[id] || stack.length > splitUnder()) return false; // (over another page, as Export: as without the views)
+    if (!SP.panes.includes(id)) { if (SP.panes.length >= splitMax()) splitShut(SP.panes.filter((x) => x !== SP.front).sort((a, b) => SP.used.indexOf(b) - SP.used.indexOf(a))[0]); SP.panes = SPO.filter((x) => x === id || SP.panes.includes(x)); $(id).hidden = false; }
+    splitFront(id); splitLay(); return true;
+  }
+  /** The view in front (touched, or asked for). false: a page is open over the views. */
+  function splitFront(id) {
+    if (!SP.on || !SP.panes.includes(id)) return false; if (SP.front === id) return true; if (stack.length > splitUnder()) return false;
+    const was = SP.front; if (was === 'cefSheet' || was === 'spliceSheet') splitFlush(was); if (was !== 'map') stack.splice(0, 1); if (id !== 'map') stack.unshift(id); SP.front = id; SP.used = [id, ...SP.used.filter((x) => x !== id)];
+    SP.panes.forEach((x) => splitEl(x).classList.toggle('pane-front', x === id)); const a = document.activeElement; if (a && a.tagName === 'IFRAME' && (id === 'map' || id === 'drawing')) { a.blur(); window.focus(); }
+    if (was === 'cefSheet' || was === 'spliceSheet') SP.base[was] = splitNeed(was); if (drwRet) drwRetSync(); if (pvRet) pvRetSync(); lkSoon(); return true;
+  }
+  function splitFlush(id) { try { const w = $(id === 'cefSheet' ? 'cefFrame' : 'spliceFrame').contentWindow, p = w && (w.CEF || w.AskPage); if (p && p.flush) p.flush(); } catch (e) { /* not loaded yet */ } }
+  /** The pages open over the views closed; true when none is left over them. */
+  async function splitTop() { while (stack.length > splitUnder()) { const n = stack.length; await closeSheet(); if (stack.length >= n) return false; } return true; }
+  /** The map asked for (closeAll): in front when it is a view, else put in the free place or the one not used for the longest time. */
+  async function splitMap() { if (!(await splitTop()) || !SP.on) return; if (!SP.panes.includes('map')) { if (SP.panes.length >= splitMax()) splitShut(SP.panes.filter((x) => x !== SP.front).sort((a, b) => SP.used.indexOf(b) - SP.used.indexOf(a))[0]); SP.panes = SPO.filter((x) => x === 'map' || SP.panes.includes(x)); splitLay(); } splitFront('map'); }
+  /** Back: the view in front closes (id), the others stay; one left: one view again. On the map ('' : nothing over it): the map alone. */
+  function splitBack(id) {
+    if (!id) { splitOff('map', true); return; } splitLet(id); SP.front = 'map'; SP.panes = SP.panes.filter((x) => x !== id); $(id).hidden = true; onSheetClosed(id);
+    if (SP.panes.length < 2) { const k = SP.panes[0] || 'map'; if (k !== 'map') history.pushState({ sheet: k }, ''); splitOff(k, k === 'map'); return; }
+    history.pushState({ split: 1 }, ''); const k = SP.used.find((x) => SP.panes.includes(x)) || SP.panes[0]; if (k !== 'map') { SP.front = 'map'; splitFront(k); } else SP.panes.forEach((x) => splitEl(x).classList.toggle('pane-front', x === 'map')); splitLay();
+  }
+  /** One view again: keep ('map' or a page). took: its history entry is gone already (Back). */
+  function splitOff(keep, took) {
+    if (!SP.on) return; if (keep !== 'map' && !SP.panes.includes(keep)) keep = 'map'; SP.panes.filter((x) => x !== keep && x !== 'map').forEach(splitShut); const over = stack.slice(splitUnder()); SP.on = false; clearTimeout(SP.t);
+    stack.length = 0; if (keep !== 'map') stack.push(keep); stack.push(...over); SP.front = 'map'; SP.panes = []; SP.used = []; if (keep === 'map' && !took && !over.length) { SP.skip = () => {}; history.back(); }
+    const c = keep === 'cefSheet' ? cefNow : keep === 'spliceSheet' ? splNow : null; if (c) { c.go = false; c.from = { k: 'map', label: 'Map' }; } LOG.info('split.off', { keep }); if (SP.tools) { SP.tools = false; mapToolsSet(true); } splitLay();
+  }
+  /** Shown side by side: ids (2 or more of SPV). The page it is asked from stays in front when it is one of them. */
+  async function splitOn(ids) {
+    const want = SPO.filter((x) => ids.includes(x)).slice(0, splitMax()), name = S.project; if (want.length < 2 || !name) return false; const was0 = { drawing: !!drw && !$('drawing').hidden, map: SP.on && SP.panes.includes('map'), b: map.getBounds().pad(0.05) }; if (routeMode && !want.includes('map')) setRouteMode(false);
+    if (SP.on) { if (!(await splitTop())) return false; SP.panes.filter((x) => !want.includes(x)).forEach(splitShut); }
+    else {
+      const top = stack[stack.length - 1] || 'map', n = stack.length; if (drwEd && !want.includes('drawing')) drwEditSet(false);
+      const out = stack.filter((x) => !want.includes(x)); out.forEach((x) => { splitLet(x); stack.splice(stack.indexOf(x), 1); $(x).hidden = true; onSheetClosed(x); });
+      if (n > 1) await new Promise((r) => { SP.skip = r; history.go(1 - n); }); else if (!n) history.pushState({ split: 1 }, '');
+      const has = stack.slice(); stack.length = 0; SP.on = true; SP.project = name; SP.panes = SPO.filter((x) => x === 'map' ? want.includes('map') : has.includes(x)); SP.front = 'map'; SP.used = SP.panes.slice(); if (has.includes(top)) splitFront(top); else if (!SP.panes.includes('map') && has.length) splitFront(has[0]);
+    }
+    splitLay(); const front = SP.panes.includes(SP.front) ? SP.front : ''; LOG.info('split.on', { v: want.join() });
+    if (want.includes('drawing') && !SP.panes.includes('drawing')) openDrawing(); if (want.includes('cefSheet') && !cefNow) { const pin = isCefProj(name) ? '' : await planSite(name); if (pin || isCefProj(name)) await cefOpen(name, pin ? { pin } : {}); } if (want.includes('spliceSheet') && !splNow) await spliceOpen(name);
+    if (!SP.on) return false; if (SP.panes.length < 2) { splitOff(SP.panes[0] || 'map'); return false; } if (front) splitFront(front); SP.sig = splitSig(); if (document.body.classList.contains('split-col') && S.mapTools !== 'shut') { SP.tools = true; mapToolsSet(false); } splitLay();
+    if (!was0.drawing && SP.panes.includes('drawing') && drw) { fitDrawing(); drawDrawing(); } if (!was0.map && SP.panes.includes('map')) { const P = projPoints().filter((p) => Number.isFinite(+p.lat)); if (P.length > 1 && was0.b.contains(L.latLngBounds(P.map((p) => [p.lat, p.lon])))) fitProject(); }
+    return true;
+  }
+  /** Where each view stands; one view: as always. The sides between two views are dragged. */
+  function splitLay() {
+    const b = document.body, on = SP.on, L0 = SP.panes, n = L0.length, row = window.innerWidth >= window.innerHeight, kb = on && !row && b.classList.contains('kb'), B = $('splitBars'), f = SP.f[L0.join()] || L0.map(() => 1 / n);
+    b.classList.toggle('split', on); b.classList.toggle('split-row', on && row); b.classList.toggle('split-col', on && !row); B.textContent = ''; B.hidden = !on;
+    SPO.forEach((id) => { const e = splitEl(id), i = L0.indexOf(id), st = e.style; e.classList.toggle('pane', on && i >= 0); e.classList.toggle('pane-low', on && !row && i > 0); if (!on || i < 0) { ['left', 'top', 'right', 'bottom', 'width', 'height', 'visibility'].forEach((k) => st.removeProperty(k)); e.classList.remove('pane-front'); st.zIndex = id === 'map' ? '' : 1000; return; }
+      const a = f.slice(0, i).reduce((x, y) => x + y, 0), g0 = i ? 3 : 0, g1 = i < n - 1 ? 3 : 0, H = '(100% - var(--kb, 0px))'; e.classList.toggle('pane-front', SP.front === id); st.zIndex = ''; st.right = 'auto'; st.bottom = 'auto';
+      if (row) { st.left = `calc(${(a * 100).toFixed(3)}% + ${g0}px)`; st.width = `calc(${(f[i] * 100).toFixed(3)}% - ${g0 + g1}px)`; st.top = '0'; st.height = `calc${H}`; st.visibility = ''; } else if (kb) { st.left = '0'; st.width = '100%'; st.top = '0'; st.height = `calc${H}`; st.visibility = id === SP.front ? '' : 'hidden'; } else { st.left = '0'; st.width = '100%'; st.top = `calc(${H} * ${a.toFixed(5)} + ${g0}px)`; st.height = `calc(${H} * ${f[i].toFixed(5)} - ${g0 + g1}px)`; st.visibility = ''; } });
+    if (on && !kb) for (let i = 1; i < n; i++) { const d = document.createElement('div'), a = f.slice(0, i).reduce((x, y) => x + y, 0); d.className = 'splitbar'; d.setAttribute('role', 'separator'); d.tabIndex = 0; d.setAttribute('aria-orientation', row ? 'vertical' : 'horizontal'); d.setAttribute('aria-label', `Between ${SPV[L0[i - 1]]} and ${SPV[L0[i]]}: drag to size them`); d.title = 'Drag to size the views. Double-click: the same size'; d.style[row ? 'left' : 'top'] = `calc(${(a * 100).toFixed(3)}% - 3px)`; splitDrag(d, i, row); B.appendChild(d); }
+    $('splitCover').hidden = !on || L0.includes('map'); deskLayout(); splitCss(); splitNav(); window.dispatchEvent(new Event('resize')); try { map.invalidateSize({ animate: false }); } catch (e) { /* not ready */ }
+    [['drawSplit', 'drawing'], ['splitBtn', 'map']].forEach(([id]) => { const e = $(id); if (e) e.setAttribute('aria-pressed', String(on)); });
+  }
+  /** The width rules of the map's and the Drawing's looks (index.html's @media) go by the view's width, not the window's. */
+  let splitMQ = null;
+  function splitCss() {
+    if (!SP.on && !splitMQ) return; if (!splitMQ) { splitMQ = []; for (const sh of document.styleSheets) { let R = []; try { R = [...sh.cssRules]; } catch (e) { continue; } R.forEach((r) => { if (!r.media || !r.cssRules || !/^\((min|max)-width: ?[\d.]+px\)$/.test(r.media.mediaText)) return; const t = [...r.cssRules].map((q) => q.selectorText || '').join(','), of = /#draw|\.drw|\.rhsz/.test(t) ? 'drawing' : /#topbar|#brandBtn|#legendBtn|#odlCard/.test(t) ? 'map' : '', m = /(min|max)-width: ?([\d.]+)/.exec(r.media.mediaText); if (of) splitMQ.push({ r, was: r.media.mediaText, of, min: m[1] === 'min', w: +m[2] }); }); } }
+    splitMQ.forEach((q) => { let t = q.was; if (SP.on && SP.panes.includes(q.of)) { const w = splitEl(q.of).clientWidth - (q.of === 'drawing' ? 50 : 0); t = (q.min ? w >= q.w : w <= q.w) ? 'all' : 'not all'; } if (q.r.media.mediaText !== t) q.r.media.mediaText = t; }); /* (50: its button for the views) */
+  }
+  function splitDrag(d, i, row) {
+    const key = SP.panes.join(), set = (v) => { const f = (SP.f[key] || SP.panes.map(() => 1 / SP.panes.length)).slice(), a = f.slice(0, i - 1).reduce((x, y) => x + y, 0), two = f[i - 1] + f[i], m = 0.18; f[i - 1] = Math.max(m, Math.min(two - m, v - a)); f[i] = two - f[i - 1]; SP.f[key] = f; };
+    let t = 0; const at = (e) => (row ? e.clientX / window.innerWidth : e.clientY / window.innerHeight);
+    d.addEventListener('pointerdown', (e) => { if (e.button) return; e.preventDefault(); d.setPointerCapture(e.pointerId); d.classList.add('on'); const mv = (q) => { d.style[row ? 'left' : 'top'] = `calc(${(at(q) * 100).toFixed(2)}% - 3px)`; t = at(q); }, up = () => { d.removeEventListener('pointermove', mv); d.removeEventListener('pointerup', up); d.removeEventListener('pointercancel', up); d.classList.remove('on'); if (t) { set(t); t = 0; splitLay(); } }; d.addEventListener('pointermove', mv); d.addEventListener('pointerup', up); d.addEventListener('pointercancel', up); });
+    d.addEventListener('dblclick', () => { delete SP.f[key]; splitLay(); }); d.addEventListener('keydown', (e) => { const k = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key]; if (!k) return; e.preventDefault(); e.stopPropagation(); const f = SP.f[key] || SP.panes.map(() => 1 / SP.panes.length); set(f.slice(0, i).reduce((x, y) => x + y, 0) + k * 0.03); splitLay(); const q = $('splitBars').children[i - 1]; if (q) q.focus(); });
+  }
+  /** What a view of the plan's pages is drawn from: made again only when it is not what it was. */
+  function splitNeed(id) {
+    try { const n = SP.project; if (id === 'spliceSheet') return splNow ? JSON.stringify([spliceData(splNow.name), spliceOf2(splNow.name)]) : ''; const c = cefNow; if (!c) return ''; const p = cefPlans(n).find((x) => x.id === c.id), q = cefFixOf(n, c.pin); return JSON.stringify([p && p.sk, q.site0, q.link, siteDetailsOf(n)]); } catch (e) { return ''; }
+  }
+  const splitSig = () => { const n = S.project; try { return JSON.stringify([pmeta(n), points.filter((p) => p.project === n)]); } catch (e) { return ''; } };
+  /** Something was saved: the other views follow, shortly after. */
+  function splitSoon(ms) { if (!SP.on) return; clearTimeout(SP.t); SP.t = setTimeout(() => guard(splitSync, 'The other views are not up to date'), ms || 450); }
+  async function splitSync() {
+    if (!SP.on) return; if (S.project !== SP.project) { splitOff('map'); return; } if (SP.busy || stack.length > splitUnder() || ed || editorSaving) { splitSoon(600); return; }
+    const g = splitSig(); if (g === SP.sig) return; SP.sig = g; SP.busy = true; const at = SP.touch || 0;
+    try {
+      for (const id of SP.panes.slice()) {
+        if (!SP.on || id === SP.front || !SP.panes.includes(id)) continue;
+        if (id === 'map') renderPoles(); else if (id === 'drawing') { if (drw && drw.project === S.project) openDrawing(true, drw.view ? { ...drw.view } : null); } else { const nw = splitNeed(id); if (nw !== SP.base[id]) { SP.base[id] = nw; await splitAnew(id); } }
+      }
+    } finally { SP.busy = false; if (SP.on && (SP.touch || 0) === at) SP.sig = splitSig(); }
+  }
+  /** A plan's page made again from the project as it is now, where it was (the ODN splicing in its page; the others opened again). */
+  async function splitAnew(id) {
+    const cef = id === 'cefSheet', c = cef ? cefNow : splNow, f = $(cef ? 'cefFrame' : 'spliceFrame'), w = f.contentWindow, p = w && (cef ? w.CEF : w.AskPage); if (!c || !p) return; if (p.fresh) { await p.fresh(); return; }
+    c[cef ? 'at' : 'back'] = p.placeOf ? splPlace(p.placeOf()) : null; c.focus = ''; w.location.reload(); // (the same frame, the same c)
+  }
+  /** The header of the plans' pages, again (its back says Close beside other views). */
+  function splitNav() { if (cefNow && planCb.cef) try { planCb.cef(planNav(cefNow, planCb.cef)); } catch (e) { /* closed */ } if (splNow && planCb.splice) try { planCb.splice(planNav(splNow, planCb.splice)); } catch (e) { /* closed */ } }
+  const planCb = { cef: null, splice: null };
+  /* The view touched is in front, before the tap does anything (a plan's page is a frame: its own window says so). */
+  document.addEventListener('pointerdown', (e) => { if (!SP.on || !e.target.closest) return; SP.touch = Date.now(); const p = SP.panes.find((id) => splitEl(id).contains(e.target)); if (p) splitFront(p); }, true);
+  document.addEventListener('load', (e) => { const f = e.target, id = f && f.id === 'cefFrame' ? 'cefSheet' : f && f.id === 'spliceFrame' ? 'spliceSheet' : ''; if (!id) return; try { f.contentWindow.addEventListener('pointerdown', () => { if (SP.on) { SP.touch = Date.now(); splitFront(id); } }, true); f.contentWindow.addEventListener('focusin', () => { if (SP.on) splitFront(id); }, true); if (SP.on) SP.base[id] = splitNeed(id); } catch (x) { /* another page */ } }, true);
+  let splitRow = null; window.addEventListener('resize', () => { if (!SP.on) return; const r = `${window.innerWidth >= window.innerHeight}|${document.body.classList.contains('kb')}`; if (r !== splitRow) { splitRow = r; setTimeout(() => { if (SP.on) splitLay(); }, 0); } });
+  /** Which views: the box (its button on the Map, the Drawing, the CEF plan and the splicing). from: the view it is asked from. */
+  let splitSel = [];
+  function splitCan(id) { const n = S.project; if (id === 'map') return ''; if (id === 'drawing') return projPoints().length ? '' : 'Nothing recorded yet'; if (id === 'cefSheet') return isCefProj(n) || points.some((p) => p.project === n && elemOf(p) === 'Site') ? '' : 'It needs a site pin'; return splCables(n) ? '' : 'It needs the cables drawn'; }
+  function splitAsk(from) {
+    if (!S.project || !planTabsOn(S.project)) return; const now = SP.on ? SP.panes : [stack[stack.length - 1] || 'map'], me = from || (SPV[now[0]] ? now[0] : 'map'), last = Array.isArray(S.splitLast) ? S.splitLast.filter((x) => SPV[x]) : []; $('splitBox').dataset.from = me;
+    splitSel = SP.on ? SP.panes.slice() : [...new Set([me, ...last, me === 'map' ? 'drawing' : 'map'])].filter((x) => !splitCan(x)).slice(0, last.length > 1 ? splitMax() : 2); $('splitOne').hidden = !SP.on; $('splitNote').textContent = `${splitMax()} at most on a ${DEV}: one more takes the place of the first`; splitBoxShow(); $('splitBox').hidden = false; setTimeout(() => $('splitGo').focus({ preventScroll: true }), 30);
+  }
+  function splitBoxShow() { document.querySelectorAll('#splitPick button').forEach((b) => { const id = b.dataset.v, no = splitCan(id), on = splitSel.includes(id); b.setAttribute('aria-pressed', String(on)); b.disabled = !!no; b.querySelector('small').textContent = no; }); $('splitGo').disabled = splitSel.length < 2; }
+  const splitBoxOff = () => { $('splitBox').hidden = true; };
+  $('splitPick').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (!b || b.disabled) return; const id = b.dataset.v; if (splitSel.includes(id)) splitSel = splitSel.filter((x) => x !== id); else { splitSel.push(id); while (splitSel.length > splitMax()) splitSel.shift(); } splitBoxShow(); });
+  $('splitGo').addEventListener('click', () => { const v = splitSel.slice(); splitBoxOff(); if (v.length < 2) return; S.splitLast = v; persist(); guard(() => splitOn(v), 'Not shown side by side'); });
+  $('splitOne').addEventListener('click', () => { splitBoxOff(); guard(async () => { if (await splitTop()) splitOff($('splitBox').dataset.from || SP.front); }, 'Not changed'); });
+  $('splitNo').addEventListener('click', splitBoxOff); $('splitBox').addEventListener('click', (e) => { if (e.target === $('splitBox')) splitBoxOff(); });
+  document.addEventListener('keydown', (e) => { if ($('splitBox').hidden) return; if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); splitBoxOff(); } else if (e.key === 'Enter' && !(e.target.closest && e.target.closest('#splitBox button:not(#splitGo)'))) { e.preventDefault(); e.stopPropagation(); if (!$('splitGo').disabled) $('splitGo').click(); } }, true);
+  $('splitBtn').addEventListener('click', () => splitAsk('map')); $('drawSplit').addEventListener('click', () => splitAsk('drawing'));
   function onSheetClosed(id) {
     if (drwRet) drwRetSync(); if (id === 'editor' && drwRec) drwRecClosed(); // ((beta 7.69, navigation 2) back on the map: ‹ Drawing; a record opened from the Drawing's card closed: the Drawing as it was)
     if (pvRet) pvRetClosed(id); // ((beta 7.65, photo flow) the record closed (Save, ×, Back, ‹ Photo): back to its photo; the Drawing closed by its own ×: ‹ Photo is gone
@@ -2630,6 +2758,9 @@
   const drwBase = () => { const k = drw ? drw.mapKind : drwMapKind(); return k === 'offline' ? (shownPacks().length ? 'offline' : 'off') : k === 'sat' ? 'satellite' : k === 'street' ? 'street' : 'off'; };
   /* beta 6.2: the Drawing is the plan as exported: the poles hidden from the exports (Hide, at Export) are not on it (their pins, labels,
      numbers, spans on no RUN, counts, legend, What to export); a chip on it says how many, and opens them. */
+  /** The Drawing is open and in front (side by side: the view touched last): what a menu, a key or a bar is for. */
+  const drwFront = () => !!drw && !$('drawing').hidden && (!SP.on || SP.front === 'drawing');
+  const drwWide = () => (SP.on ? $('drawing').clientWidth || window.innerWidth : window.innerWidth); // (beta 7.82)
   function openDrawing(again, view) { const k = rhShowK(); if (k !== 'a') rhViewIn(k); else rhViewOut(); return xNow(() => (k !== 'a' ? inPlanB(() => openDrawing0(again, view), k) : openDrawing0(again, view))); } // ((beta 7.26, RTA plans editable) the plan shown's own Drawing edits in place while it is shown) // ((beta 7.24, RTA strategy) the proposed poles plan shown: drawn with plan (b) in place)
   function openDrawing0(again, view) { // again: drawn anew in the open sheet (v2.42.12: another project was chosen); view: where it looks (beta 4.6: kept after the splicing details changed a record)
     const pts = projPoints(); if (!pts.length) { toast(xOmit && xOmit.size ? 'Every point of this project is hidden from the exports: Show in exports, in its record' : 'Nothing recorded in this project yet'); return; }
@@ -2664,7 +2795,7 @@
     drw.hint0 = $('drawHint').textContent; drwPhHint(); // (beta 7.8, Drawing photos) + a line about dragging them, once the plan's places are there
     $('drawHint').hidden = !!S.drawHintOff; $('drawInfoBtn').setAttribute('aria-pressed', String(!S.drawHintOff));
     $('drawInfo').hidden = true; $('drawLabels').setAttribute('aria-pressed', 'true'); $('drawMapMenu').hidden = true;
-    $('drawLegend').open = S.drawLegendOpen != null ? S.drawLegendOpen !== false : window.innerWidth > 700; // folded on a phone until opened
+    $('drawLegend').open = S.drawLegendOpen != null ? S.drawLegendOpen !== false : drwWide() > 700; // folded on a phone until opened
     renderDrawMap(); setWhat(deskOn() && S.drwWhatDesk !== false, false); renderDrawBar(); renderDrawLegend(); // v2.42.28: What to export
     if (!again) $('drawFontNote').hidden = true; // ((beta 7.57, the template's fonts) said once: not again as the Drawing opens)
     if (!again) plNoticeShow(); // beta 6.7 (UX step 4): once, on a phone that had Plan settings and Drawing style: "now one screen: Plan style"
@@ -4609,7 +4740,7 @@
   /* (beta 7.12, Drawing edit) Ctrl + Z (Cmd + Z on a Mac): Undo; Ctrl + Y, Ctrl + Shift + Z (Cmd + Y, Cmd + Shift + Z): Redo, on the Drawing (not while typing in a
      field, nor in ✎ Edit route, which has its own ↶). */
   document.addEventListener('keydown', (e) => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented || !drw || $('drawing').hidden || drwEd || typingIn(e.target) || !$('askBox').hidden || boxOpen()) return;
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented || !drwFront() || drwEd || typingIn(e.target) || !$('askBox').hidden || boxOpen()) return;
     const k = String(e.key || '').toLowerCase(), top = stack[stack.length - 1]; if (top !== 'drawing' && !((top === 'drwStyle' || top === 'export') && $(top).classList.contains('side'))) return;
     if (k === 'z' && !e.shiftKey) { e.preventDefault(); drwUndo(); } else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); drwRedo(); }
   });
@@ -5185,7 +5316,7 @@
     let K = drwTbMainOf(L, vis, 7); drwTbPut(K); more(); // ((beta 7.30) Highlight too: as many as fit
     { const cap = main.querySelector('.drwtbpair[data-k="ssz"] > i'); if (cap) cap.textContent = L.length && L.every((m) => m.kind === 'towerarrow') ? 'Width' : TB_PAIR.ssz; } // ((beta 7.25, tower arrow) its Size: its width
     { const cap = main.querySelector('.drwtbpair[data-k="lw"] > i'); if (cap) cap.textContent = L.length && L.every((m) => m.kind === 'refline' || m.kind === 'refarea') ? 'Width' : TB_PAIR.lw; } // ((beta 7.26, grid and reference items) a reference line's or area's weight: its width
-    while (K.length && !one()) { K = window.innerWidth < 700 && K.includes('hl') && K.includes('turn') ? K.filter((k) => k !== 'hl') : K.slice(0, -1); drwTbPut(K); more(); } // (what does not fit waits under More, the least used first; (beta 7.80, interface fix 7) the words are 12 px on a phone: Highlight goes before Turn)
+    while (K.length && !one()) { K = drwWide() < 700 && K.includes('hl') && K.includes('turn') ? K.filter((k) => k !== 'hl') : K.slice(0, -1); drwTbPut(K); more(); } // (what does not fit waits under More, the least used first; (beta 7.80, interface fix 7) the words are 12 px on a phone: Highlight goes before Turn)
     if (xb.hidden) drw.tbX = false; tb.classList.toggle('xopen', !!drw.tbX); xb.setAttribute('aria-expanded', String(!!drw.tbX)); xb.setAttribute('aria-pressed', String(!!drw.tbX));
     tb.dataset.main = K.join(' '); // (for a check: the bar's tools)
   }
@@ -5240,7 +5371,7 @@
     const tb = $('drawTb'); if (!tb || tb.hidden || !drw || !drw.view) return; const wr = $('drawWrap').getBoundingClientRect(), cr = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1, sc = drw.view.sc;
     let y0 = Infinity, y1 = -Infinity; for (const id of drwSels()) { const m = mvById(id), i = mvIx(id); if (!m) continue; const B = drwMvBox(m, i), a = B[4] * Math.PI / 180, ey = (Math.abs(Math.sin(a)) * B[2] + Math.abs(Math.cos(a)) * B[3]) / 2, [, py] = drwPx([B[0], B[1]]), c = cr.top - wr.top + py / d; y0 = Math.min(y0, c - ey * sc / d - 6); y1 = Math.max(y1, c + ey * sc / d + 6); }
     const place = (at) => { if (tb.classList.contains('bot') !== (at === 'bot')) tb.classList.toggle('bot', at === 'bot'); const h = tb.offsetHeight, info = $('drawCard'), ih = info.hidden ? 0 : info.offsetHeight + 8, top = 14, bot = Math.max(top, wr.height - h - 12 - ih); return { at, y: at === 'bot' ? bot : top, h }; }; // (top 14 px: its ✕ badge on its corner, inside the plan)
-    const pref = matchMedia('(max-width:699px)').matches ? 'bot' : 'top', held = !!(drw.mvDrag || drw.hDrag || drw.phDrag); // ((beta 7.21, editing aids) a phone: by the thumb)
+    const pref = drwWide() < 700 ? 'bot' : 'top', held = !!(drw.mvDrag || drw.hDrag || drw.phDrag); // ((beta 7.21, editing aids) a phone: by the thumb)
     let at = held && drw.tbAt ? drw.tbAt : pref, p = place(at); const over = (q) => y1 > q.y && y0 < q.y + q.h;
     if (!held && over(p)) { const q = place(at === 'top' ? 'bot' : 'top'); if (!over(q)) p = q; else p = place(at); }
     drw.tbAt = p.at; const T = `${Math.round(p.y)}px`, Hh = `${Math.round(p.y + p.h)}px`, wr2 = $('drawWrap'); if (tb.style.top !== T) tb.style.top = T; // (written only when it changes: drawn at every move of a pan)
@@ -5314,7 +5445,7 @@
   function drwCtxOdn(L, M) {
     if (!drw || !isOdn(drw.project) || L.length !== 1) return; const m = L[0], cab = CTX_CAB.has(m.kind), pid = pidOf(m) || (/^(nap|idt|clo|clolbl|pole|site|lbl|num|nat|bub):/.test(m.id) ? m.id.split(':')[1] : ''), it = pid ? drwEdById(pid) : null;
     const add = (P, a, t, tip, ico, go, role) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', role || 'menuitem'); b.dataset.a = a; b.title = tip; if (ico) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); s.setAttribute('class', 'dpi'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); u.setAttribute('href', ico); s.appendChild(u); b.appendChild(s); } const c = document.createElement('span'); c.textContent = t; b.appendChild(c); b.addEventListener('click', () => go(b)); P.appendChild(b); return b; };
-    let focus = ''; if (cab) { const r = /^cab(?:name)?:R(?:UN )?(\d+)\|/.exec(m.id), on = r ? [+r[1]] : drwRunsAt(m.kind === 'cableline' ? m.id.slice(10) : ''), f = on.length ? drwRunOf(on[0]) : null; if (f && f.path && f.path.length > 1) focus = `cab:${fidOf(f)}`; } else if (it && CTX_BOX.has(m.kind) && splHooks.pin && splHooks.pin(it)) { focus = String(it.on && it.el !== 'Site' ? it.on.p.id : it.p.id); const z = /^(?:nap|idt):[^:]+(:2)?$/.exec(m.id); if (z) focus = drwNapKey(focus, z[1] ? 2 : 0) || focus; } /* (beta 7.77, the owner: "it did not show the exact NAP") a NAP's own block or ID: that NAP */
+    let focus = ''; if (cab) { const r = /^cab(?:name)?:R(?:UN )?(\d+)\|/.exec(m.id), on = r ? [+r[1]] : drwRunsAt(m.kind === 'cableline' ? m.id.slice(10) : ''), f = on.length ? drwRunOf(on[0]) : null; if (f && f.path && f.path.length > 1) focus = `cab:${fidOf(f)}`; } else if (it && CTX_BOX.has(m.kind) && splHooks.pin && splHooks.pin(it)) { focus = String(it.on && it.el !== 'Site' ? it.on.p.id : it.p.id); const z = /^(?:nap|idt):[^:]+(:2)?$/.exec(m.id); if (z) focus = drwNapKey(focus, z[1] ? 2 : 0) || focus; else if (/^clo/.test(m.kind)) focus = `clo:${focus}`; /* (beta 7.82) a closure: itself, not the NAP on its pole */ } /* (beta 7.77, the owner: "it did not show the exact NAP") a NAP's own block or ID: that NAP */
     if (!focus && !cab) return; if (M.childElementCount) M.appendChild(document.createElement('hr'));
     if (focus && splHooks.can && splHooks.can()) add(M, 'gospl', 'Go to splicing', `The splicing details ${cab ? 'of this cable' : 'here'}`, '#i-splice', () => { const proj = drw.project; drwCtxClose(); splHooks.open(proj, { focus }); });
     { const one = /^(nap|cab):/.test(focus), p = one ? null : points.find((x) => String(x.id) === String(focus)), B = p ? nbOf(p).filter((x) => !x.ex) : [], say = (q, id) => { const x = lkItem(q); add(M, x.a, x.a === 'lk' && id ? `Highlight ${id}\u2019s link` : x.t, x.tip, x.ico, () => { drwCtxClose(); guard(x.go, 'Not shown'); }); };
@@ -6060,7 +6191,7 @@
     const P = $('drawModeSay'), E = $('drawModeEdit'); if (!P) return; clearTimeout(drwModeSayT);
     if (t == null) { P.hidden = true; P.textContent = ''; if (E) E.classList.remove('nudge'); return; }
     if (!drw || drw.modeSaid) return; drw.modeSaid = true; P.textContent = t; P.hidden = false; if (E) { E.classList.remove('nudge'); void E.offsetWidth; E.classList.add('nudge'); }
-    drwCardSync(); { const I = [$('drawCard'), $('drawHint')].find((x) => x && !x.hidden && x.offsetHeight); P.style.bottom = matchMedia('(max-width:699px)').matches && I ? `${I.offsetHeight + 22}px` : ''; } // (a phone: by the switch under the plan, above the information line)
+    drwCardSync(); { const I = [$('drawCard'), $('drawHint')].find((x) => x && !x.hidden && x.offsetHeight); P.style.bottom = drwWide() < 700 && I ? `${I.offsetHeight + 22}px` : ''; } // (a phone: by the switch under the plan, above the information line)
     LOG.info('draw.mode.say', {}); drwModeSayT = setTimeout(() => { P.hidden = true; if (E) E.classList.remove('nudge'); }, 2600);
   }
   /** A tap in View: a point says what it is (its record's line, as before the plan's tools; nothing of the plan selected), elsewhere a cable's run lit or the line put
@@ -6296,7 +6427,7 @@
      Show on map (all of it) and its splicing. drwPlaceNow, drwPlaceBack: the Drawing's view and selection, given back by "‹ Drawing" on the map and
      after the record opened over it (drwRec) is saved or closed. */
   const drwCardFold = { view: false, edit: null }; // (edit, null: as the screen: open on a computer, closed on a phone)
-  const drwCardOpen = (info) => { const wide = window.innerWidth >= 700, ed = drw.mode === 'edit', f = drwCardFold[ed ? 'edit' : 'view']; return f == null ? wide : f || ((wide || !ed) && !!info.querySelector('button,select')); };
+  const drwCardOpen = (info) => { const wide = drwWide() >= 700, ed = drw.mode === 'edit', f = drwCardFold[ed ? 'edit' : 'view']; return f == null ? wide : f || ((wide || !ed) && !!info.querySelector('button,select')); };
   let drwCardKey = '', drwRet = null, drwRec = null; // (drwRet: the Drawing left by Show on map; drwRec: left under a record opened from its card)
   /** What the card is of: { it, rec } a point and its record, { run } a cable, or null (the line alone). */
   function drwCardOf() {
@@ -6327,7 +6458,7 @@
     const t = drwCardName(c); if ($('drawCardT').textContent !== t) $('drawCardT').textContent = $('drawCardT').title = t;
     $('drawCardRec').hidden = !!c.run; const nPh = c.run ? 0 : drwPhotosOf(c.rec).length; $('drawCardPh').hidden = !nPh; $('drawCardPh').textContent = nPh > 1 ? `Photos (${nPh})` : 'Photo'; if (cefHooks.cardRow) cefHooks.cardRow(c); arCardRow(c.run ? null : c); if (splHooks.cardRow) splHooks.cardRow(c); boxCardRow(c);
     // ((beta 7.70) a phone in Edit: one row whatever is in it (the plan stays in view): where the buttons do not fit, their short words (data-s))
-    K.classList.remove('tight'); if (drw.mode === 'edit' && matchMedia('(max-width:699px)').matches) { const B = [...row.children].filter((b) => b.offsetWidth); if (B.length > 1 && B[B.length - 1].offsetTop > B[0].offsetTop + 4) { row.querySelectorAll('#drawMvAuto,#drawPhAuto').forEach((b) => { b.dataset.s = 'Automatic'; }); K.classList.add('tight'); } }
+    K.classList.remove('tight'); if (drw.mode === 'edit' && drwWide() < 700) { const B = [...row.children].filter((b) => b.offsetWidth); if (B.length > 1 && B[B.length - 1].offsetTop > B[0].offsetTop + 4) { row.querySelectorAll('#drawMvAuto,#drawPhAuto').forEach((b) => { b.dataset.s = 'Automatic'; }); K.classList.add('tight'); } }
   }
   /** (beta 7.72, ODN) The card of a box of a kind no longer offered: Change to NAP 1x16 / LCP 1x4 (its record saved; one step of Undo). */
   function boxCardRow(c) {
@@ -7902,7 +8033,7 @@
     /** (beta 7.76.1, data link 22) What an ODN project's own KMZ says of a NAP's or an LCP's pin (vendor/odn/kmz.js folders): kept beside x, never in it (x.element marks an element of an As-Plan). */
     const odnOf = (pm) => { const o = {}; all(pm, 'Data').forEach((d) => { const k = d.getAttribute('name'); if (k && KML_ODN.has(k)) { const v = txt(d, 'value').slice(0, 120); if (v) o[k] = v; } }); return o.box === 'NAP' || o.box === 'LCP' || (o.nap && (o.splitter || o.ports)) || (o.lcp && o.splitter) ? o : null; };
     /** (beta 7.78, the owner's gap 27) What the app's own KMZ says of a cable's line (its length and its RUN mark it as one): new or existing, its size, type and own ID, how it is laid, its name (cable). */
-    const cabOfLine = (pm) => { const o = {}; all(pm, 'Data').forEach((d) => { const k = d.getAttribute('name'); if (k && KML_CAB.has(k)) { const v = txt(d, 'value').slice(0, 60); if (v) o[k] = v; } }); const own = o.length_m && (o.run || o.fiber) && (o.cable_type || o.cores || o.status === 'Existing'); delete o.length_m; if (!o.run) delete o.cable; /* (an existing cable's line says its type's words there) */ delete o.run; delete o.fiber; return own ? o : null; };
+    const cabOfLine = (pm) => { const o = {}; all(pm, 'Data').forEach((d) => { const k = d.getAttribute('name'); if (k && KML_CAB.has(k)) { const v = txt(d, 'value').slice(0, k === 'dsg_lcp' ? 400 : 60); if (v) o[k] = v; } }); const own = o.length_m && (o.run || o.fiber) && (o.cable_type || o.cores || o.status === 'Existing'); delete o.length_m; if (!o.run) delete o.cable; /* (an existing cable's line says its type's words there) */ delete o.run; delete o.fiber; return own ? o : null; };
     /** (beta 7.81) A polygon's details: the app's own (area_brgy \u2026), or a reference's barangay and town by their names. */
     const areaOf = (pm) => { const o = {}; [...all(pm, 'Data').map((d) => [d.getAttribute('name') || '', txt(d, 'value')]), ...all(pm, 'SimpleData').map((d) => [d.getAttribute('name') || '', d.textContent || ''])].forEach(([k, v]) => { const m = /^area_(brgy|town|homes|note)$/.exec(k), q = m ? m[1] : /^(brgy|barangay|subdivision)$/i.test(k.trim()) ? 'brgy' : /^(town|city|municipality|city[ _/]*municipality)$/i.test(k.trim()) ? 'town' : ''; if (q && v && !o[q]) o[q] = String(v).slice(0, 280); }); return window.GeOdn ? GeOdn.areaD(o) : null; };
     for (const pm of all(doc, 'Placemark')) {
@@ -7919,7 +8050,7 @@
   /** v2.26.1: the data names of a G-eSAA survey KMZ (core.js) read back from a reference; BOQ_KML maps them to the record's sizes. */
   const BOQ_KML = { pole_owner: 'owner', clamp_size: 'clamp', new_pole_size: 'height', pole_class: 'cls', odf_size: 'odf', odf_connector: 'conn', closure_size: 'clo', closure_status: 'cloSt', new_arm: 'arm', guying: 'guy', mloop: 'mloop', nap_type: 'napType', nap_size: 'napSz', nap_status: 'napSt', nap2_type: 'nap2Type', nap2_size: 'nap2Sz', nap2_status: 'nap2St', lcp: 'lcp', grounding: 'ground', riser: 'riser', clamp_type: 'clampType', pole_owner_name: 'ownerName', mloop_length_m: 'mloopM' }; // v2.42.18: + owner name, loop length; v2.29: + arm, guying, loop; v2.37: NAP type, LCP, grounding, riser; v2.39: clamp type
   const KML_ODN = new Set(['box', 'id', 'nap', 'lcp', 'splitter', 'ports', 'fed_by', 'on_pole', 'lcp_id', 'lcp_pole', 'lcp_at', 'splitters']);
-  const KML_CAB = new Set(['length_m', 'run', 'fiber', 'cable', 'status', 'cores', 'cable_type', 'own_id', 'ugm', 'cdr', 'cd']);
+  const KML_CAB = new Set(['length_m', 'run', 'fiber', 'cable', 'status', 'cores', 'cable_type', 'own_id', 'ugm', 'cdr', 'cd', 'dsg', 'dsg_of', 'dsg_lcp']);
   const KML_DATA = new Set(['pole_id', 'element', 'status', 'closure_id', 'nap_id', 'nap2_id', 'nap_splitters', 'nap2_splitters', ...Object.keys(BOQ_KML)]);
   /** The elements of the As-Plan (this As-Built project's reference KMZ) as records: ID, element, status, position, sizes. */
   function planRecsOf(geo) {
@@ -10031,6 +10162,7 @@
     if (v === 'odncloundo') { cloBarHide('done'); await odnCloUndo(); return; } // ((beta 7.76, data links 24 and 29))
     if (v === 'odnundo') { cloBarHide('done'); await odnNumUndo((el && el.dataset.step) || ''); return; } // ((beta 7.80) numbers, order and names)
     if (v === 'arundo') { cloBarHide('done'); await arUndo(); return; } // (beta 7.81)
+    if (v === 'odlhide' || v === 'odlshow') { cloBarHide('done'); await odlHide((el && el.dataset.step) || '', v === 'odlhide'); return; } // (beta 7.82)
     if (v === 'odlundo') { cloBarHide('done'); await odlUndo((el && el.dataset.step) || ''); return; } // ((beta 7.72, ODN session 10))
     if (v === 'undo') { cloBarHide('done'); await cloUndo((el && el.dataset.step) || (cloStep && cloStep.id)); return; }
     cloBarHide();
@@ -14548,7 +14680,7 @@
       const done = (v) => { $('promptBox').hidden = true; yes.onclick = no.onclick = null; res(v); };
       const yes = $('promptYes'), no = $('promptNo'); yes.textContent = opt.ok || 'OK';
       yes.onclick = () => { const v = inp.value.trim(); if (!v) { if (opt.empty) { err.textContent = opt.empty; err.hidden = false; } inp.focus(); return; } done(opt.max ? v.slice(0, opt.max) : v); };
-      no.onclick = () => done(null);
+      no.onclick = () => done(null); inp.onkeydown = opt.enter ? (e) => { if (e.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return; e.preventDefault(); e.stopPropagation(); (e.key === 'Enter' ? yes : no).click(); } : null; // ((beta 7.82) opt.enter: a name of one line: Enter keeps it, Esc leaves)
       $('promptBox').hidden = false; setTimeout(() => inp.focus(), 50);
     });
   }
@@ -15111,6 +15243,7 @@
     // saved: refreshing the screens must not turn a successful save into an error
     busy(false);
     const wasNew = ed.mode === 'new', ppNew = wasNew && ed.mapPin && (ed.element || 'Pole') === 'Pole' && !drwEd ? ed.id : null; // (beta 6.8: a proposed pole placed on the map; on the Drawing: drwEdSoon)
+    const ppSeen = wasNew && (ed.element || 'Pole') === 'Pole' && ed.status === 'Existing' && !drwEd ? ed.id : null;
     const jnNew = wasNew && ed.mapPin && JN[ed.element] && !drwEd ? ed.id : null; // (beta 6.9: a pull-off or cross-over placed on the map)
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { LOG.error('save.refresh', errInfo(e)); }
     editorSaving = false;
@@ -15120,6 +15253,7 @@
     if (genId) toast(`No ID entered: saved as ${poleId}, a generic number. Change it when the ID is known (open the pin).`, 5000);
     else toast(wasNew ? `${poleId} saved` : 'Changes saved');
     if (ppNew) setTimeout(() => guard(() => ppOnCable(ppNew, 15), 'Not put on the cable'), 600); // beta 6.8: on a span: on its cable?
+    if (ppSeen) setTimeout(() => guard(() => ppOffer(ppSeen), 'Not changed'), 600); // (beta 7.82) an existing pole beside a proposed one
     if (jnNew) setTimeout(() => guard(() => jnPlaced(jnNew, 'map', 15), 'Not put on the cable'), 600); // beta 6.9: on a span: on its cable; then its poles
   }
   /** beta 5.9: after a Save, the pins and the list are drawn again in the frame after the record closed. */
@@ -15801,7 +15935,7 @@
     const next = steps.find((x) => !x.done && !(x.later && m.completedAt)) || null; // ((beta 7.69) a completed task: a CEF plan or splicing details not made are not its next step)
     return { cat, steps, next, go };
   }
-  async function closeAll() { while (stack.length) await closeSheet(); }
+  async function closeAll() { if (SP.on) return splitMap(); while (stack.length) await closeSheet(); } // ((beta 7.82) side by side: the map is there)
   /** "1 site · 1 ODF · 2 NAP · 1 closure" for the survey points other than poles. */
   function svCountText(pts) {
     return SV_ELEMENTS.filter((el) => el !== 'Pole').map((el) => [el, pts.filter((p) => elemOf(p) === el).length]).filter(([, k]) => k)
@@ -16163,8 +16297,8 @@
      only by a task's pencil or Open in Drawing; each with its dot, green made or ready, amber not made yet or not finished: splDots) */
   const planTabsOn = (name) => !!name && allProjects().includes(name) && !isAcc(name) && BOQ_PURPOSES.includes(svPurpose(name));
   function pfTabs() {
-    const el = $('drwTabs'); if (!el) return; const on = stack.includes('drawing') && planTabsOn(S.project);
-    el.hidden = !on; $('drawing').querySelector('header').classList.toggle('pf-tabs', on);
+    const el = $('drwTabs'); if (!el) return; const on = (stack.includes('drawing') || (SP.on && SP.panes.includes('drawing'))) && planTabsOn(S.project);
+    el.hidden = !on; $('drawSplit').hidden = !on; $('drawing').querySelector('header').classList.toggle('pf-tabs', on);
   }
   $('drwTabs').addEventListener('click', (ev) => {
     const b = ev.target.closest('button[data-tab]'); const name = S.project; if (!b || !planTabsOn(name)) return;
@@ -18646,7 +18780,9 @@
     const box = $('edXHide'); if (!box) return;
     const p = ed && ed.mode === 'edit' ? points.find((x) => x.id === ed.id) : null;
     box.hidden = !(p && !isAcc(p.project) && p.xHide && !onCableIds(p.project).has(String(p.id)));
+    $('edPP').hidden = !(ppIs(p) && permOk('edit') && ed.status === 'Proposed'); // (beta 7.82)
   }
+  $('edPPUse').addEventListener('click', () => { const id = ed && ed.id; if (id) guard(async () => { const p = points.find((x) => x.id === id), had = !!p && ppNear(p).length; if (had) await closeAll(); await ppAsk(id); }, 'Not changed'); });
   $('edXShow').addEventListener('click', async () => { const id = ed && ed.id, p = points.find((x) => x.id === id); if (!p) return; if (await xHideSet([id], false)) toast(`${looseName(p)} is in the exports again`, 2500); });
   $('exportBtn').addEventListener('click', () => {
     // beta 6.7 (UX step 3; the owner, UX spec §7.4): a CEF-Plan project opens Export too: its CEF plan row (open, starred) and its backup
@@ -21957,7 +22093,9 @@
   }
   /** (beta 7.78, the owner's gap 27) A RUN of an ODN project as its KMZ says it, for taking the file back (vendor/odn/kmz.js take, odkWrite): new or existing, its type, its size, the ID typed (alone; cable_id
       of an existing one has the cable's name behind it) and, for an underground one, how it is laid where that was set. [[name, value]] */
-  const kmzCab = (f) => [['status', f.ex ? 'Existing' : 'New'], ['cores', f.ex ? exCores(f) : (CAB[f.cab] || {}).cores || ''], ['cable_type', f.cab || ''], ['own_id', String(f.cableId || '').trim()], ...(!f.ex && isUG(f.cab) ? [['ugm', f.ugm || ''], ['cdr', f.cdr || ''], ['cd', f.cd || '']] : [])].filter(([, v]) => v !== '');
+  const kmzCab = (f) => [['status', f.ex ? 'Existing' : 'New'], ['cores', f.ex ? exCores(f) : (CAB[f.cab] || {}).cores || ''], ['cable_type', f.cab || ''], ['own_id', String(f.cableId || '').trim()], ...(!f.ex && isUG(f.cab) ? [['ugm', f.ugm || ''], ['cdr', f.cdr || ''], ['cd', f.cd || '']] : []), ...kmzTk(f)].filter(([, v]) => v !== '');
+  /** (beta 7.82) A cable of a design with one trunk: its number there, the cable it leaves, the LCPs on it: so that the app's own KMZ brings the design back. */
+  const kmzTk = (f) => { if (!f.tk) return []; const T = odnTree(), o = f.of && fibers().find((x) => String(fidOf(x)) === String(f.of)); return [['dsg', `R${f.n}`], ['dsg_of', o ? `R${o.n}` : ''], ['dsg_lcp', T ? T.lcps.filter((l) => l.fid === String(fidOf(f))).map((l) => l.id).join(' ') : '']]; };
   /** v2.42.20: the fibers for the KMZ: each one line from its start to its end. */
   function kmzFibers() {
     const R = routeModel(); if (!R.fib) return []; const all = fibers(), by = R.fib.by, odn = isOdn();
@@ -25574,7 +25712,7 @@
      notes). Worked out from the records and the cables, never by hand; what a person sets (an LCP's fiber or number) is in meta.odn.lcp. ---- */
   let odnMemo = { k: '', v: null, runs: [] };
   /** (beta 7.76, data link 27) The IDs the app itself wrote on a record: any other one is a person's, and is the box's name everywhere (GeOdn.nameOf). */
-  const odnMarks = (b) => Object.fromEntries(['napOdn', 'nap2Odn', 'idOdn'].filter((k) => b[k]).map((k) => [k, b[k]]));
+  const odnMarks = (b) => Object.fromEntries(['napOdn', 'nap2Odn', 'idOdn', 'odnOn'].filter((k) => b[k]).map((k) => [k, b[k]]));
   const odnKept = (K) => ['legs', 'subs', 'lcps', 'naps'].some((k) => Object.keys((K || {})[k] || {}).length); // does a list of kept numbers have one? (an empty one is not written)
   /** (beta 7.76, data link 40) An As-Built's numbers are the ones planned: kept in meta.odn.lock (built) when it is started (asbBuild). One made before that, or a survey made an As-Built, gets them
       here, once: from its As-Plan on this device, else from the IDs the app wrote on its own records. No record is changed, no approval ended. One made an As-Plan again: as it was. */
@@ -25589,16 +25727,18 @@
     if (!lk && !odnKept(W)) return; // (no network yet: nothing to keep; odnSync keeps what is numbered from then on)
     put(ODN.builtOf(lk || {}, { ...W, built: lk ? 1 : 2 }));
   }
+  /** (beta 7.82) A cable of a design with one trunk (f.tk), and the cable it leaves (f.of, its fid): read by the network and by the splicing alike. */
+  const fibTk = (f) => (f.tk ? { own: true, tk: 1, ...(f.of ? { of: String(f.of) } : {}) } : {});
   function odnIn(name) {
     const recs = points.filter((p) => p.project === name && (SV_ELEMENTS.includes(elemOf(p)) || isJn(p))).map((p) => { const b = p.boq || {}; return { id: String(p.id), element: elemOf(p), poleId: elemOf(p) === 'Site' ? siteNameOf(name, p) : String(p.poleId || ''), status: p.status || '', siteKind: p.siteKind || '', closure: !!p.closure, closureId: p.closureId || '',
       nap: !!p.nap, napId: p.napId || '', nap2: !!p.nap2, nap2Id: p.nap2Id || '', lat: +p.lat, lon: +p.lon, boq: { napType: b.napType || '', napSt: b.napSt || '', nap2Type: b.nap2Type || '', nap2St: b.nap2St || '', ...(elemOf(p) === 'ODF' ? { odf: b.odf || '' } : {}), ...odnMarks(b) } }; });
     if (splCefW) cefPlans(name).forEach((plan) => { const site = plan.pin ? points.find((p) => String(p.id) === String(plan.pin) && p.project === name && elemOf(p) === 'Site') : null, sm = site ? splCefSum(plan, { id: String(site.id), lat: +site.lat, lon: +site.lon }) : null, q = sm && sm.odf; // ((beta 7.76, data links 24 and 29) the ODF its CEF plan has, first, as the splicing has it
       if (q) recs.push({ id: `cefodf-${plan.id}`, element: 'ODF', poleId: q.fdu || (recs.find((r) => r.element === 'ODF' && haversine(r, site) <= 45) || {}).poleId || '', status: q.st, lat: +site.lat, lon: +site.lon, boq: { odf: q.ports ? `${q.ports}F` : '' }, cef: { label: q.label } }); });
-    const has = new Set(recs.map((r) => r.id)), runs = fibers(name).map((f) => ({ fid: String(fidOf(f)), n: f.n, ex: !!f.ex, size: f.ex ? exCores(f) : (CAB[f.cab] || {}).cores || 0, cid: String(f.cableId || ''), ...(f.own ? { own: true } : {}), path: (f.path || []).map(String).filter((id) => has.has(id)) }));
+    const has = new Set(recs.map((r) => r.id)), runs = fibers(name).map((f) => ({ fid: String(fidOf(f)), n: f.n, ex: !!f.ex, size: f.ex ? exCores(f) : (CAB[f.cab] || {}).cores || 0, cid: String(f.cableId || ''), ...(f.own ? { own: true } : {}), ...fibTk(f), path: (f.path || []).map(String).filter((id) => has.has(id)) }));
     return { records: recs, runs };
   }
   function odnTree(name) {
-    name = name || S.project; if (!isOdn(name)) return null; odnBuilt(name); odnPreKeep(name); const o = pmeta(name).odn || {}, sA = (pmeta(name).splice2 || {}).A || {}, k = `${splKey(name)}|${JSON.stringify([o.ver || 2, o.lcp || {}, o.rules || {}, o.lock || {}, o.rules1 || {}, sA.outs || {}, o.split || 0, o.sp || 0, o.ord || 0, o.naps || 0, o.pre ? o.preId || '' : 0, sA.nos || 0])}|${fibers(name).map((f) => `${fidOf(f)}${f.cab || ''}${f.cores || ''}${f.cableId || ''}:${(f.path || []).length}`).join(',')}`;
+    name = name || S.project; if (!isOdn(name)) return null; odnBuilt(name); odnPreKeep(name); const o = pmeta(name).odn || {}, sA = (pmeta(name).splice2 || {}).A || {}, k = `${splKey(name)}|${JSON.stringify([o.ver || 2, o.lcp || {}, o.rules || {}, o.lock || {}, o.rules1 || {}, sA.outs || {}, o.split || 0, o.sp || 0, o.ord || 0, o.naps || 0, o.pre ? o.preId || '' : 0, sA.nos || 0])}|${fibers(name).map((f) => `${fidOf(f)}${f.cab || ''}${f.cores || ''}${f.cableId || ''}${f.tk ? `t${f.of || ''}` : ''}:${(f.path || []).length}`).join(',')}`;
     if (odnMemo.k === k) return odnMemo.v; const I = odnIn(name), v = ODN.tree(I, pmeta(name)); odnMemo = { k, v, runs: I.runs }; return v;
   }
   /** As cabNames: { fid: each RUN's name, cef: each CEF plan's cables }: a CEF plan's UG cable is the feeder it goes on as. */
@@ -25652,8 +25792,8 @@
   }
   let odnLeftWas = null;
   function odnSixUndo() { const u = odnSixWas; odnSixWas = null; if (!u || u.project !== S.project) return; const i = routeUndo.lastIndexOf(u.was); if (i >= 0) routeUndo.splice(i, 1); setRoute(u.was.l, u.was.f); if (routeMode) routeRefresh(); odnRender(); toast('Undone: the cables are 6C again', 3000); }
-  function odnSay(name) { const T = odnTree(name); if (!T || !T.cables.length) return 'draw the feeder from the OLT site (Route)'; const f = T.cables.filter((c) => c.role === 'feeder').length, s = T.cables.length - f;
-    return [odnMany(f, 'feeder'), s ? odnMany(s, 'sub-feeder') : '', odnMany(T.n.lcps, 'LCP'), odnMany(T.n.naps, 'NAP'), T.notes.length ? odnMany(T.notes.length, 'note') : ''].filter(Boolean).join(', '); }
+  function odnSay(name) { const T = odnTree(name); if (!T || !T.cables.length) return 'draw the feeder from the OLT site (Route)'; const f = T.cables.filter((c) => c.role === 'feeder').length, b = T.tk ? T.cables.filter((c) => c.br).length : 0, s = T.cables.length - f - b;
+    return [odnMany(f, 'feeder'), s ? odnMany(s, 'sub-feeder') : '', b ? odnMany(b, 'branch', 'branches') : '', odnMany(T.n.lcps, 'LCP'), odnMany(T.n.naps, 'NAP'), T.notes.length ? odnMany(T.notes.length, 'note') : ''].filter(Boolean).join(', '); }
   /* The IDs: an LCP's (L901) and a NAP's (L901_N01) written on its record where it has none, or has the one the app wrote (the record's mark: boq.napOdn, nap2Odn,
      idOdn, as written), or, for a pin, the generic number the app gives (NAP-0001). An ID a person typed stays. An As-Built only fills the empty ones: what was
      planned keeps its number. */
@@ -25701,6 +25841,9 @@
       LB.forEach((x) => N.appendChild(odnLeftRow(x, el))); T.notes.forEach((x) => { const r = el('div', 'odnnote'); r.appendChild(el('span', '', x.t)); if (x.rec && by.has(String(x.rec))) { const b = el('button', 'btn small', 'Show'); b.type = 'button'; b.addEventListener('click', () => guard(() => odnShow(x.rec), 'Not shown')); r.appendChild(b); } if (x.clo && by.has(String(x.clo)) && permOk('edit')) { r.classList.add('two'); const b = el('button', 'btn small', 'Add closure'); b.type = 'button'; b.addEventListener('click', () => guard(() => odnAddClo(x.clo), 'Not added')); r.appendChild(b); } N.appendChild(r); }); N.appendChild(el('p', 'hint', 'Notes only: nothing is stopped by them.')); box.appendChild(N); }
     const X6 = odnSix(); if (X6.length) { const G = el('div', 'group odnsix'), r = el('div', 'odnrow'), nm6 = X6.map((f) => (cable.get(String(fidOf(f))) || {}).name || `RUN ${f.n}`); G.appendChild(el('h3', '', '6C is not used any more')); r.appendChild(el('span', 'grow', `${odnMany(X6.length, 'cable', 'cables')} of 6C here (${nm6.length > 4 ? `${nm6.slice(0, 3).join(', ')} and ${nm6.length - 3} more` : nm6.join(', ')}). The smallest cable is now the 12C light cable: F7 to F12 are then spare.`)); const b = el('button', 'btn', 'Change to 12C'); b.type = 'button'; b.dataset.six = '1'; b.addEventListener('click', () => guard(() => odnSixTo12(), 'Not changed')); r.appendChild(b); G.appendChild(r); box.appendChild(G); }
     const OFF = canNum() ? ODN.offRoute(T) : []; if (OFF.length) { const G = el('div', 'group odnoff'), r = el('div', 'odnrow'), nm = OFF.map((k) => (lcp.get(k) || {}).name || 'an LCP'); G.appendChild(el('h3', '', 'NAP numbers and the route')); r.appendChild(el('span', 'grow', `${nm.length > 6 ? `${nm.slice(0, 5).join(', ')} and ${nm.length - 5} more` : odkList(nm)}: ${OFF.length === 1 ? 'its' : 'their'} NAPs are not numbered in the order of the cable.`)); const b = el('button', 'btn', 'Number them by the route'); b.type = 'button'; b.dataset.byroute = '1'; b.addEventListener('click', () => guard(() => odnByRoute(), 'Not changed')); r.appendChild(b); G.appendChild(r); box.appendChild(G); }
+    { const CL = cloList(), none = CL.filter((x) => !x.id).length; if (CL.length) { const G = el('details', 'group odnclos'), sm = el('summary', '', `${odnMany(CL.length, 'closure')}${none ? ` \u00b7 ${none} with no ID` : ''}`); G.open = !!none; G.appendChild(sm); if (none && canNum()) { const r = el('div', 'odnrow'), b = el('button', 'btn', 'Give them IDs'); b.type = 'button'; b.dataset.cloids = '1'; b.addEventListener('click', () => guard(cloNumberAll, 'Not changed')); r.append(el('span', 'grow', 'With no ID a closure cannot be told apart: the plan says only PROPOSED CLOSURE, the splicing its pole.'), b); G.appendChild(r); }
+      CL.forEach((x) => { const r = el('div', 'odnrow odnclo'); r.dataset.cloat = x.p.id; r.appendChild(el('span', 'grow', `${x.id || 'No ID'} \u00b7 at ${x.p.poleId || 'a pole with no ID'} \u00b7 on ${x.on}${x.to.length ? ` \u00b7 ${odkList(x.to)} ${x.to.length === 1 ? 'starts' : 'start'} here` : ''}`)); const b = (t, go) => { const n = el('button', 'btn small', t); n.type = 'button'; n.addEventListener('click', () => guard(go, 'Not shown')); r.appendChild(n); }; b('Map', () => odnShow(x.p.id)); if (splItem('').length) b('Splicing', () => splHooks.open(S.project, { focus: `clo:${x.p.id}` })); G.appendChild(r); }); box.appendChild(G); } }
+    { const H = [...xHiddenIds()], I = T.tk ? odlIdle(S.project) : []; if (H.length || I.length) { const G = el('div', 'group odnhid'), row = (t, b0, k, go) => { const r = el('div', 'odnrow'), b = el('button', 'btn', b0); b.type = 'button'; b.dataset[k] = '1'; b.addEventListener('click', () => guard(async () => { const n = await go(); if (n) toast(`${odnMany(n, 'pole')} ${k === 'unhide' ? 'on the plan again' : 'hidden'}`, 3000); renderPoles(); odnRender(); }, 'Not changed')); r.append(el('span', 'grow', t), b); G.appendChild(r); }; G.appendChild(el('h3', '', 'Poles not used')); if (I.length) row(`${odnMany(I.length, 'pole')} on no cable ${I.length === 1 ? 'is' : 'are'} on the plan.`, I.length === 1 ? 'Hide it' : 'Hide them', 'hideidle', () => xHideSet(I, true)); if (H.length) row(`${odnMany(H.length, 'pole')} on no cable ${H.length === 1 ? 'is' : 'are'} hidden: off the plan, faded on the Map. A cable put on one shows it again.`, 'Show them again', 'unhide', () => xHideSet(H, false)); box.appendChild(G); } }
     const F = T.cables.filter((c) => !c.leg && !c.second); if (F.length) { const G = el('div', 'group'); G.appendChild(el('h3', '', 'Cables')); F.forEach((c) => G.appendChild(el('p', 'odnline', `${c.name} \u00b7 ${c.cores}C${c.up ? ` \u00b7 from ${(cable.get(c.up) || {}).name || ''}` : ''}`))); box.appendChild(G); }
     T.legs.forEach((g) => { const c = cable.get(g.fid), G = el('div', 'group odnleg'); G.dataset.leg = g.no; { const hd = el('div', 'odnrow'); hd.appendChild(el('h3', 'grow', `${g.name} \u00b7 ${c.cores}C`)); if (g.lcps.length > 1 && canNum()) { const ob = el('button', 'btn small', 'Order of its LCPs'); ob.type = 'button'; ob.dataset.legord = g.fid; ob.addEventListener('click', () => guard(() => odnOrdOpen({ leg: g.fid }), 'Not opened')); hd.appendChild(ob); } G.appendChild(hd); } G.appendChild(el('p', 'hint', `Leg ${g.no} \u00b7 ODF fibers F${g.f0 + 1} to F${g.f0 + odnSet().rules.legFibers}`)); if (g === T.legs[0] && odnFeedNo.has(n0)) G.appendChild(el('p', 'hint', 'The splicing could not be read: the ODF ports here are the ones the rules give.'));
       g.lcps.forEach((k) => { const l = lcp.get(k), R = el('div', 'odnlcp'); R.dataset.lcp = k; const h = el('div', 'odnrow'); h.appendChild(el('b', '', l.name || 'LCP (no number)')); const fd = (FD && FD[k]) || null; h.appendChild(el('span', 'grow', `F${l.f} \u00b7 ${fd && !fd.ok ? 'no feed' : `ODF F${fd ? fd.port : l.odf}`} \u00b7 at ${pn(l.pole)}${l.hold === 'closure' ? ', in its closure' : ''}${fd && fd.ok && fd.own ? ' \u00b7 port set on the splicing' : ''}${l.hand ? ' \u00b7 set by hand' : ''}${l.name !== l.id ? ` \u00b7 its ID is typed: ${l.name} (the app\u2019s number: ${l.id || 'none'})` : ''}`));
@@ -25713,7 +25856,7 @@
   /* ---- (beta 7.72, ODN session 10; D18, D19) Link like a planner, and Auto design: a proposal on the map, dashed (vendor/odn/link.js works it out: the roads, the
      crossings, one feeder, the legs, the LCPs, the clusters' NAPs); a pole tapped is left out (tapped again: taken in); Accept writes the spans, the RUNs, the boxes and
      the closures as one Undo step (odnApp marks the boxes it put); the poles it can't reach are listed. ODN only: CORE and ACCESS keep the capture order. ---- */
-  let odl = null, odlLayer = null, odlRd = null; const odlSteps = new Map(), ODL_BOX = ['nap', 'napId', 'nap2', 'nap2Id', 'closure', 'closureId'], ODL_BOQ = ['napType', 'napSt', 'napSz', 'nap2Type', 'nap2St', 'nap2Sz', 'cloSt', 'clo', 'cloAuto', 'cloNo', 'odnApp', 'napOdn', 'nap2Odn'];
+  let odl = null, odlLayer = null, odlRd = null; const odlSteps = new Map(), ODL_BOX = ['nap', 'napId', 'nap2', 'nap2Id', 'closure', 'closureId'], ODL_BOQ = ['napType', 'napSt', 'napSz', 'nap2Type', 'nap2St', 'nap2Sz', 'cloSt', 'clo', 'cloAuto', 'cloNo', 'odnApp', 'odnOn', 'napOdn', 'nap2Odn'];
   const odlLib = () => window.GeOdnLink || null, ODL_C = { feeder: '#d92b2b', carrier: '#8a3ab9', leg: '#1f5fd6', second: '#159947', branch: '#159947', way: '#1f5fd6' };
   /** The roads around the project's poles: a road pack's, else OpenStreetMap's (online), else the offline map's; [] when none. Kept while the poles stand in the same place. */
   async function odlRoads(P) {
@@ -25728,78 +25871,148 @@
     if (!S.project || !isOdn() || !odlLib()) return; if (svPurpose(S.project) !== 'As-plan') { toast('The cables are proposed on an As-Plan project', 4000); return; } if (!permGate('edit', 'route')) return;
     const lk = cefLockText(S.project); if (lk) { toast(String(lk), 6000); return; } const P = points.filter((p) => p.project === S.project && elemOf(p) === 'Pole' && isFinite(+p.lat)); if (!P.length) { toast('No poles in this project yet: survey them or place them first', 4500); return; }
     if (routeMode && rtDraft) { toast('Finish the cable you are drawing first (\u2713 Finish)', 4000); return; } await closeAll(); busy('Looking at the roads and the poles\u2026');
-    try { const roads = await odlRoads(P), geo = refInfo() ? await refGeoFor(S.project).catch(() => null) : null; odl = { project: S.project, how, roads, lines: ((geo && geo.lines) || []).map((l) => l.c).filter((c) => c && c.length > 1), max: pol().maxSpan || 200, out: {}, all: false, again: how === 'auto' && odlHas(), R: null }; odlRun(); }
+    try { const roads = await odlRoads(P), geo = refInfo() ? await refGeoFor(S.project).catch(() => null) : null; odl = { project: S.project, how, roads, lines: ((geo && geo.lines) || []).map((l) => l.c).filter((c) => c && c.length > 1), max: Math.min(pol().maxSpan || 200, odlLib().SPAN), out: {}, np: {}, feeders: 1, all: false, again: how === 'auto' && odlHas(), R: null }; odlRun(); }
     finally { busy(false); }
     if (odl && odl.R && !odl.R.why) { const b = L.latLngBounds(P.map((p) => [+p.lat, +p.lon])), h = $('odlCard').offsetHeight || 0; map.fitBounds(b, { paddingTopLeft: [30, 80], paddingBottomRight: [30, h + 20], maxZoom: 18, animate: false }); } // (the whole of it above the card)
   }
   /** (beta 7.81, the owner: "if there is an update, allow user to click auto design as needed to recompute") Is there a design to work out anew: a cable that is new, or an LCP the app put. */
   const odlHas = () => fibers().some((f) => !f.ex) || odlLib().bare(odlIn(S.project)).lcps.length > 0;
   /** (beta 7.81) The farthest a NAP may be from its LCP along the cable (500 m, 100 m more allowed), as typed on the card: the project's own rule once the design is accepted. */
-  const odlFarNow = (q) => (q.far != null ? q.far : odnSet(q.project).rules.span), odlMeta = (q) => { const m = pmeta(q.project); if (q.far == null) return m; const k = ODN.rulesKey((m.odn || {}).ver), r = { ...((m.odn || {})[k] || {}) }; if (q.far === ODN.rulesOf((m.odn || {}).ver).span) delete r.span; else r.span = q.far; return { ...m, odn: { ...(m.odn || {}), [k]: Object.keys(r).length ? r : null } }; };
+  const odlRuleNow = (q, k) => (q[k] != null ? q[k] : odnSet(q.project).rules[k === 'far' ? 'span' : 'spanMore']), odlFarNow = (q) => odlRuleNow(q, 'far'), odlMeta = (q) => { const m = pmeta(q.project); if (q.far == null && q.more == null) return m; const k = ODN.rulesKey((m.odn || {}).ver), D0 = ODN.rulesOf((m.odn || {}).ver), r = { ...((m.odn || {})[k] || {}) }; [['far', 'span'], ['more', 'spanMore']].forEach(([a, b]) => { if (q[a] == null) return; if (q[a] === D0[b]) delete r[b]; else r[b] = q[a]; }); return { ...m, odn: { ...(m.odn || {}), [k]: Object.keys(r).length ? r : null } }; };
   /** The project's network, with the marks of what the app put (boq.odnApp). */
-  function odlIn(name) { const I = odnIn(name), by = odlAt(); I.records.forEach((r) => { const b = (by.get(r.id) || {}).boq || {}; if (b.odnApp) { r.boq.odnApp = b.odnApp; r.boq.cloSt = b.cloSt || ''; } }); return I; }
+  function odlIn(name) { const I = odnIn(name), by = odlAt(); I.records.forEach((r) => { const b = (by.get(r.id) || {}).boq || {}; if (b.odnApp) { r.boq.odnApp = b.odnApp; r.boq.cloSt = b.cloSt || ''; if ((by.get(r.id).photos || []).length) r.photo = true; } }); return I; }
   /** Worked out again (another longest span, a pole left out or taken in, the clusters' missing NAPs) and shown. */
   function odlRun() {
-    const q = odl; if (!q) return; const I = odlIn(q.project), o = { maxSpan: q.max, meta: odlMeta(q), out: q.out, clusters: q.all ? 'all' : '', again: q.again }, t = Date.now();
-    q.R = odlLib()[q.how === 'auto' ? 'design' : 'link']({ ...I, spans: links().map((l) => [String(l[0]), String(l[1])]), roads: q.roads, lines: q.lines, areas: arList() }, o); q.I = I; q.l0 = ((odnTree(q.project) || {}).lcps || []).length; LOG.info('odl.run', { how: q.how, ms: Date.now() - t, runs: q.R.runs.length, away: q.R.away.length, roads: q.roads.length, max: q.max });
+    const q = odl; if (!q) return; const I = odlIn(q.project), o = { maxSpan: q.max, meta: odlMeta(q), out: q.out, clusters: q.all ? 'all' : '', again: q.again, feeders: q.feeders }, t = Date.now();
+    q.R = odlLib()[q.how === 'auto' ? 'design' : 'link']({ ...I, spans: links().map((l) => [String(l[0]), String(l[1])]), roads: q.roads, lines: q.lines, areas: arList() }, o); (q.R.poles || []).forEach((x) => { q.np[x.id] = x; }); q.I = I; q.l0 = ((odnTree(q.project) || {}).lcps || []).length; LOG.info('odl.run', { how: q.how, ms: Date.now() - t, runs: q.R.runs.length, away: q.R.away.length, roads: q.roads.length, max: q.max, poles: (q.R.poles || []).length, feeders: q.feeders });
     odlDraw(); odlCard();
   }
   const odlAt = () => new Map(points.filter((p) => p.project === S.project).map((p) => [String(p.id), p])), odlLL = (by, id) => { const p = by.get(String(id)); return p ? [+p.lat, +p.lon] : null; };
   function odlDraw() {
     if (!odlLayer) { map.createPane('odlPane'); map.getPane('odlPane').style.zIndex = 620; odlLayer = L.layerGroup(); } odlLayer.clearLayers(); if (!odl) { odlLayer.remove(); return; } odlLayer.addTo(map);
-    const by = odlAt(), R = odl.R, W = { feeder: 6, carrier: 5, leg: 4, second: 3, way: 4 }, off = { second: 1 }; const line = (r, o) => L.polyline(r.path.map((id) => odlLL(by, id)).filter(Boolean), { pane: 'odlPane', interactive: false, className: 'odlline', ...o });
-    R.runs.slice().sort((a, b) => W[b.role] - W[a.role]).forEach((r) => { line(r, { color: '#fff', weight: W[r.role] + 3, opacity: 0.75 }).addTo(odlLayer); line(r, { color: ODL_C[r.role], weight: W[r.role], dashArray: off[r.role] ? '2 8' : '10 8' }).addTo(odlLayer); });
+    const by = odlAt(), R = odl.R, NP = (R.poles || []).concat(Object.keys(odl.out).map((id) => odl.np[id]).filter(Boolean)), W = { feeder: 9, carrier: 6, leg: 4, second: 3, branch: 3, way: 4 }, off = { second: 1 }; NP.forEach((x) => by.set(String(x.id), x)); const line = (r, o) => L.polyline(r.path.map((id) => odlLL(by, id)).filter(Boolean), { pane: 'odlPane', interactive: false, className: 'odlline', ...o });
+    const RS = R.runs.slice().sort((a, b) => W[b.role] - W[a.role]); RS.forEach((r) => line(r, { color: '#fff', weight: W[r.role] + 3, opacity: 0.75 }).addTo(odlLayer)); // (the main feeder the widest, under what goes along it: always seen)
+    RS.forEach((r) => { line(r, { color: ODL_C[r.role], weight: W[r.role], dashArray: off[r.role] ? '2 8' : '10 8' }).addTo(odlLayer); });
+    (R.poles || []).forEach((x) => L.marker([x.lat, x.lon], { pane: 'odlPane', interactive: false, keyboard: false, icon: L.divIcon({ className: 'odlnp', html: '<i></i>', iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(odlLayer)); // (beta 7.82) the new poles it proposes
     const dot = (id, o) => { const c = odlLL(by, id); if (c) L.circleMarker(c, { pane: 'odlPane', interactive: false, radius: 8, weight: 3, fillOpacity: 1, fillColor: '#fff', ...o }).addTo(odlLayer); };
     (R.boxes || []).forEach((b) => { if (b.clo) dot(b.id, { radius: 5, color: '#20262d', fillColor: '#20262d' }); if (b.nap) dot(b.id, { radius: 7, color: '#159947' }); if (b.lcp) dot(b.id, { radius: 11, color: '#d92b2b', fillOpacity: 0 }); });
     R.away.forEach((x) => dot(x.id, { radius: 12, color: '#a15c00', dashArray: '3 4', fillOpacity: 0 })); Object.keys(odl.out).forEach((id) => dot(id, { radius: 9, color: '#6c757d', fillColor: '#ced4da' }));
-    points.forEach((p) => { if (p.project !== odl.project || elemOf(p) !== 'Pole') return; L.circleMarker([+p.lat, +p.lon], { pane: 'odlPane', radius: 16, stroke: false, fillOpacity: 0.001, bubblingMouseEvents: false }).on('click', () => { if (!odl) return; const k = String(p.id); if (odl.out[k]) delete odl.out[k]; else odl.out[k] = 1; odlRun(); }).addTo(odlLayer); });
+    points.filter((p) => p.project === odl.project && elemOf(p) === 'Pole').concat(NP).forEach((p) => { L.circleMarker([+p.lat, +p.lon], { pane: 'odlPane', radius: 16, stroke: false, fillOpacity: 0.001, bubblingMouseEvents: false }).on('click', () => { if (!odl) return; const k = String(p.id); if (odl.out[k]) delete odl.out[k]; else odl.out[k] = 1; odlRun(); }).addTo(odlLayer); });
   }
   const odlNm = (id) => { const p = points.find((x) => String(x.id) === String(id)); return (p && String(p.poleId || '').split(' / ')[0].trim()) || 'a pole with no ID'; };
   function odlCard() {
     const box = $('odlCard'), q = odl; box.hidden = !q; document.body.classList.toggle('odlon', !!q); if (!q) return; const R = q.R, el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }, B = $('odlB'), n = R.n || {}, cnt = (k) => R.runs.filter((r) => r.role === k).length;
     $('odlT').textContent = q.how === 'auto' ? 'Auto design' : 'Link like a planner'; B.innerHTML = ''; const ok = !R.why && (R.runs.length || (R.boxes || []).length);
     if (q.how === 'auto' && (q.again || odlHas())) { const G = el('div', 'odlhow'); G.setAttribute('role', 'group'); G.setAttribute('aria-label', 'What is designed'); [[true, 'All again'], [false, 'Only what is missing']].forEach(([v, t]) => { const b = el('button', 'btn small', t); b.type = 'button'; b.dataset.again = v ? '1' : '0'; b.setAttribute('aria-pressed', String(!!q.again === v)); b.addEventListener('click', () => { if (!!q.again === v) return; q.again = v; odlRun(); const e = $('odlB').querySelector(`[data-again="${v ? 1 : 0}"]`); if (e) e.focus(); }); G.appendChild(b); }); B.appendChild(G); }
-    const parts = [cnt('feeder') && 'the feeder', cnt('carrier') + cnt('leg') && odnMany(cnt('carrier') + cnt('leg'), 'sub-feeder'), cnt('second') && odnMany(cnt('second'), 'second cable'), cnt('branch') && odnMany(cnt('branch'), 'branch', 'branches'), cnt('way') && odnMany(cnt('way'), 'cable'), n.naps && odnMany(n.naps, 'NAP'), n.lcps && odnMany(n.lcps, 'LCP'), n.clos && odnMany(n.clos, 'closure')].filter(Boolean);
+    const parts = [cnt('feeder') && (cnt('feeder') > 1 ? odnMany(cnt('feeder'), 'main feeder') : 'the feeder'), cnt('carrier') + cnt('leg') && odnMany(cnt('carrier') + cnt('leg'), 'sub-feeder'), cnt('second') && odnMany(cnt('second'), 'second cable'), cnt('branch') && odnMany(cnt('branch'), 'branch', 'branches'), cnt('way') && odnMany(cnt('way'), 'cable'), n.poles && odnMany(n.poles, 'new pole'), n.naps && odnMany(n.naps, 'NAP'), n.lcps && odnMany(n.lcps, 'LCP'), n.clos && odnMany(n.clos, 'closure')].filter(Boolean);
     B.appendChild(el('p', 'odlsay', R.why || (ok ? `Proposed: ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]}${n.spans ? ` \u00b7 ${odnMany(n.spans, 'span')}, ${(n.m / 1000).toFixed(2)} km, the longest ${n.long} m${n.cross ? `, ${n.cross} across a road` : ''}` : ''}.` : 'Nothing to add: every NAP and LCP is on a cable already.')));
     if (q.how === 'auto' && ok && R.T) { const l1 = (R.T.lcps || []).length, z1 = (R.T.naps || []).filter((z) => z.lcp).length; if (l1) B.appendChild(el('p', 'odlfill', `${odnMany(l1, 'LCP')} for ${odnMany(z1, 'NAP')}${R.takes && odl.l0 ? `; ${odl.l0 === l1 ? 'as many as' : `${odnMany(odl.l0, 'LCP')}`} before` : ''}.`)); }
-    if (R.takes && ok) { const g = R.takes, t = odkList([g.runs.length ? odnMany(g.runs.length, 'new cable') : '', g.lcps.length ? odnMany(g.lcps.length, 'LCP') : '', g.clos.length ? odnMany(g.clos.length, 'closure') : '']); if (t) B.appendChild(el('p', 'hint odlgone', `In place of the design before: ${t}. The NAPs, the poles, what is existing and what you put by hand stay.${(pmeta(q.project).odn || {}).lock ? ' The numbers an export has issued are given anew.' : ''}`)); }
+    if (ok && (R.two || q.feeders > 1)) { const G = el('div', 'odnrow odltwo'), w = R.two, nth = ['', '', 'second', 'third', 'fourth', 'fifth', 'sixth'], k = q.feeders + 1; G.appendChild(el('span', 'grow', w ? (w.why === 'fibers' ? `The main feeder${q.feeders > 1 ? 's have' : ' has'} no fibers left for ${odnMany(w.legs, 'sub-feeder')}: ${w.legs === 1 ? 'it' : 'they'} would have no light.` : `${odnMany(w.legs, 'sub-feeder')} ${w.legs === 1 ? 'goes' : 'go'} to the other side of the OLT.`) : `Designed with ${odnMany(q.feeders, 'main feeder')}.`)); const put = (t, v, id) => { const b = el('button', 'btn small', t); b.type = 'button'; b.id = id; b.addEventListener('click', () => { q.feeders = v; odlRun(); }); G.appendChild(b); };
+      if (w) put(`Add a ${nth[k] || `${k}th`} main feeder`, k, 'odlTwo'); if (q.feeders > 1) put('One main feeder', 1, 'odlOne'); B.appendChild(G); } // ((beta 7.82, the owner: "main trunk will be single as much as possible and only offer a secondary main feeder if needed")
+    if (R.takes && ok) { const g = R.takes, t = odkList([g.runs.length ? odnMany(g.runs.length, 'new cable') : '', g.lcps.length ? odnMany(g.lcps.length, 'LCP') : '', g.clos.length ? odnMany(g.clos.length, 'closure') : '', (g.poles || []).length ? odnMany(g.poles.length, 'new pole') : '']); if (t) B.appendChild(el('p', 'hint odlgone', `In place of the design before: ${t}. The NAPs, the poles, what is existing and what you put by hand stay.${(pmeta(q.project).odn || {}).lock ? ' The numbers an export has issued are given anew.' : ''}`)); }
     if (R.away.length) { const D = el('details', 'odlaway'), L0 = R.away.slice(0, 60); D.appendChild(el('summary', '', `${odnMany(R.away.length, 'pole')} it can't reach`)); L0.forEach((x) => { const b = el('button', 'btn small', `${odlNm(x.id)}: ${x.why}`); b.type = 'button'; b.addEventListener('click', () => { const p = points.find((z) => String(z.id) === String(x.id)); if (p) { map.setView([+p.lat, +p.lon], Math.max(map.getZoom(), 18), { animate: false }); mapPulse(+p.lat, +p.lon); } }); D.appendChild(b); }); if (R.away.length > 60) D.appendChild(el('p', 'hint', `and ${R.away.length - 60} more`)); B.appendChild(D); }
     const N = (R.notes || []).concat(((R.T || {}).notes || []).map((x) => x.t)), outN = Object.keys(q.out).length; if (N.length) { const D = el('details', 'odlnotes'); D.appendChild(el('summary', '', odnMany(N.length, 'note'))); N.slice(0, 40).forEach((t) => D.appendChild(el('p', 'hint', t))); B.appendChild(D); }
     if (R.more) { const b = el('button', 'btn small', `Add the ${odnMany(R.more, 'missing NAP')} too`); b.type = 'button'; b.id = 'odlMore'; b.addEventListener('click', () => { q.all = true; odlRun(); }); B.appendChild(b); }
-    B.appendChild(el('p', 'hint', `Tap a pole to leave it out${outN ? ` (${outN} left out; tap again to take it in)` : ''}.${R.loose ? ` ${odnMany(R.loose, 'pole')} on no way to a NAP ${R.loose === 1 ? 'is' : 'are'} left as ${R.loose === 1 ? 'it is' : 'they are'}.` : ''}`)); $('odlMax').value = q.max; $('odlFarL').hidden = q.how !== 'auto'; $('odlFar').value = odlFarNow(q); $('odlOk').disabled = !ok;
+    B.appendChild(el('p', 'hint', `${n.poles ? `Red ${n.poles === 1 ? 'square: a new pole' : 'squares: new poles'}, where the road has none. ` : ''}Tap a pole to leave it out${outN ? ` (${outN} left out; tap again to take it in)` : ''}.${R.loose ? ` ${odnMany(R.loose, 'pole')} on no way to a NAP ${R.loose === 1 ? 'is' : 'are'} left as ${R.loose === 1 ? 'it is' : 'they are'}.` : ''}`)); $('odlMax').value = q.max; $('odlFarL').hidden = q.how !== 'auto'; $('odlFar').value = odlFarNow(q); $('odlExt').value = odlRuleNow(q, 'more'); $('odlOk').disabled = !ok;
   }
   function odlClose() { odl = null; odlDraw(); odlCard(); }
   /** A record without the LCP and the closure the design before put on it (GeOdnLink.bare says which). */
   function odlBare(p, G) {
     if (!p) return null; const r = { ...p, boq: { ...(p.boq || {}) } }, g = r.boq, off = (m) => { g.odnApp = String(g.odnApp || '').split(' ').filter((x) => x && x !== m).join(' '); };
     if (G.lcps.includes(p.id)) { if (p.nap2 && ODN.isLcp(g.nap2Type)) { r.nap2 = false; r.nap2Id = ''; ['nap2Type', 'nap2St', 'nap2Sz', 'nap2Odn'].forEach((k) => delete g[k]); off('n2'); } else { r.nap = false; r.napId = ''; ['napType', 'napSt', 'napSz', 'napOdn'].forEach((k) => delete g[k]); off('n1'); } }
-    if (G.clos.includes(p.id)) { r.closure = false; r.closureId = ''; ['cloSt', 'clo', 'cloAuto', 'cloNo'].forEach((k) => delete g[k]); off('clo'); } return r;
+    delete g.odnOn; if (G.clos.includes(p.id)) { r.closure = false; r.closureId = ''; ['cloSt', 'clo', 'cloAuto', 'cloNo'].forEach((k) => delete g[k]); off('clo'); } return r;
   }
   /** Accept: the records, then the spans and the RUNs, then the network's IDs; one step (routeUndo's { odl }), undone whole. */
   async function odlAccept() {
-    const q = odl; if (!q || q.project !== S.project || !q.R || q.R.why) return; const lk = cefLockText(S.project); if (lk) { toast(String(lk), 6000); return; } const R = q.R, now = new Date().toISOString(), by = odlAt(), next = [], snap = routeSnap(), lock0 = odlLock0(), ord0 = +(pmeta(q.project).odn || {}).ord || 0, rl0 = q.far != null ? JSON.stringify([(pmeta(q.project).odn || {}).rules || null, (pmeta(q.project).odn || {}).rules1 || null]) : '';
-    const was = new Map(points.filter((p) => p.project === q.project).map((p) => [p.id, JSON.stringify(p)])), nap = ODN.napType(pmeta());
+    const q = odl; if (!q || q.project !== S.project || !q.R || q.R.why) return; const lk = cefLockText(S.project); if (lk) { toast(String(lk), 6000); return; } const R = q.R, now = new Date().toISOString(), by = odlAt(), next = [], snap = routeSnap(), lock0 = odlLock0(), ord0 = +(pmeta(q.project).odn || {}).ord || 0, rl0 = q.far != null || q.more != null ? JSON.stringify([(pmeta(q.project).odn || {}).rules || null, (pmeta(q.project).odn || {}).rules1 || null]) : '';
+    const was = new Map(points.filter((p) => p.project === q.project).map((p) => [p.id, JSON.stringify(p)])), nap = ODN.napType(pmeta()), fidMap = new Map(R.runs.map((r) => [r.fid, `F${uid()}`]));
+    /* (beta 7.82) the new poles: records of their own, Proposed, numbered along the cable; one that comes back within 3 m of the design before keeps its record */
+    const old = (R.takes && R.takes.poles || []).map((id) => by.get(String(id))).filter(Boolean), kept = new Set(), made = [], fresh = new Map(), np = new Map((R.poles || []).map((x) => [String(x.id), x])); let ppN = +(/(\d+)$/.exec(drwNextNo('PP', q.project)) || [0, 1])[1];
+    R.runs.forEach((r) => r.path.forEach((id) => { const x = np.get(String(id)); if (!x || fresh.has(String(id))) return; const o = old.find((p) => !kept.has(p.id) && haversine(p, x) < 3); if (o) { kept.add(o.id); fresh.set(String(id), o); by.set(String(id), o); return; }
+      const n = { id: uid(), project: q.project, created: now, takenAt: now, source: 'map', poleId: `PP-${String(ppN++).padStart(4, '0')}`, poleType: globeType(), lat: x.lat, lon: x.lon, updated: now, by: byLine(), element: 'Pole', status: 'Proposed', details: [], boq: { odnApp: 'pole' }, remarks: '', closureId: '', nap: false, napId: '', nap2: false, nap2Id: '', closure: false, boxes: 0, marks: [], poleModel: false, models: [], gpsLat: null, gpsLon: null, accuracy: null, alt: null, adjusted: true }; recTypeP(n); made.push(n.id); fresh.set(String(id), n); by.set(String(id), n); }));
+    const drop = old.filter((p) => !kept.has(p.id) && !(tmHooks.locked && tmHooks.locked(p.id, 'edit'))), isNew = new Set(made);
     const cut = new Map((R.takes ? R.takes.lcps.concat(R.takes.clos) : []).map((id) => [String(id), odlBare(by.get(String(id)), R.takes)])), put = new Map((R.boxes || []).map((b) => [String(b.id), b])); // ((beta 7.81) designed again: the LCPs and closures of the design before go; one that comes back to its place keeps what is on it)
     for (const id of new Set([...cut.keys(), ...put.keys()])) { const b = put.get(id) || { id, nap: 0, lcp: 0, clo: 0 }, p0 = by.get(id); if (!p0 || (tmHooks.locked && tmHooks.locked(p0.id, 'edit'))) continue; const q0 = cut.get(id) || p0, r = { ...q0, boq: { ...(q0.boq || {}) }, updated: now, updatedBy: byLine() }, g = r.boq, mark = [];
       const box = (t) => { if (cut.has(id) && t === 'LCP 1x4' && R.takes.lcps.includes(p0.id)) { const s = p0.nap2 && /^LCP/.test((p0.boq || {}).nap2Type || '') ? 2 : 1, f = s === 2 ? ['nap2', 'nap2Id'] : ['nap', 'napId'], B2 = s === 2 ? ['nap2Type', 'nap2St', 'nap2Sz', 'nap2Odn'] : ['napType', 'napSt', 'napSz', 'napOdn']; f.forEach((k) => { r[k] = p0[k]; }); B2.forEach((k) => { if (k in (p0.boq || {})) g[k] = p0.boq[k]; }); mark.push(s === 2 ? 'n2' : 'n1'); return; } if (!r.nap) { r.nap = true; r.napId = ''; g.napType = t; g.napSt = 'New'; mark.push('n1'); } else if (!r.nap2) { r.nap2 = true; r.nap2Id = ''; g.nap2Type = t; g.nap2St = 'New'; mark.push('n2'); } };
-      for (let i = 0; i < b.nap; i++) box(nap); for (let i = 0; i < b.lcp; i++) box('LCP 1x4'); if (b.clo && !hasClo(r)) { r.closure = true; r.closureId = R.takes && R.takes.clos.includes(p0.id) ? p0.closureId || '' : ''; g.cloSt = 'New'; g.cloAuto = true; delete g.cloNo; mark.push('clo'); } g.odnApp = [...new Set(String(g.odnApp || '').split(' ').filter(Boolean).concat(mark))].join(' '); if (!g.odnApp) delete g.odnApp; const J = (x) => JSON.stringify({ ...x, updated: 0, updatedBy: 0 }); if (J(r) !== J(p0)) next.push(r); }
-    odlClose(); const done = []; try { for (const r of next) { await dbPut('points', r); done.push(r.id); const i = points.findIndex((x) => x.id === r.id); if (i >= 0) points[i] = r; } }
-    catch (e) { LOG.warn('odl.write', errInfo(e)); for (const id of done) { const r0 = JSON.parse(was.get(id)); await dbPut('points', r0).catch(() => {}); const i = points.findIndex((x) => x.id === id); if (i >= 0) points[i] = r0; } toast('Not saved: the boxes could not be written. Nothing is changed.', 4500); return; }
-    if (q.far != null) { S.meta[q.project] = { ...pmeta(q.project), odn: { ...odlMeta(q).odn } }; persist(); }
+      for (let i = 0; i < b.nap; i++) box(nap); for (let i = 0; i < b.lcp; i++) box('LCP 1x4'); delete g.odnOn; if (b.on) g.odnOn = fidMap.get(b.on) || ''; if (b.clo && !hasClo(r)) { r.closure = true; r.closureId = R.takes && R.takes.clos.includes(p0.id) ? p0.closureId || '' : ''; g.cloSt = 'New'; g.cloAuto = true; delete g.cloNo; mark.push('clo'); } g.odnApp = [...new Set(String(g.odnApp || '').split(' ').filter(Boolean).concat(mark))].join(' '); if (!g.odnApp) delete g.odnApp; const J = (x) => JSON.stringify({ ...x, updated: 0, updatedBy: 0 }); if (J(r) !== J(p0) || isNew.has(p0.id)) next.push(r); }
+    for (const n of fresh.values()) if (isNew.has(n.id) && !next.some((r) => r.id === n.id)) next.push(n);
+    odlClose(); const done = []; try { for (const r of next) { await dbPut('points', r); done.push(r.id); const i = points.findIndex((x) => x.id === r.id); if (i >= 0) points[i] = r; else points.push(r); } }
+    catch (e) { LOG.warn('odl.write', errInfo(e)); for (const id of done) { if (isNew.has(id)) { await dbDel('points', id).catch(() => {}); points = points.filter((x) => x.id !== id); continue; } const r0 = JSON.parse(was.get(id)); await dbPut('points', r0).catch(() => {}); const i = points.findIndex((x) => x.id === id); if (i >= 0) points[i] = r0; } toast('Not saved: the boxes could not be written. Nothing is changed.', 4500); return; }
+    if (q.far != null || q.more != null) { S.meta[q.project] = { ...pmeta(q.project), odn: { ...odlMeta(q).odn } }; persist(); }
     if (R.takes) { const o = { ...(pmeta(q.project).odn || {}), ord: 1 }; delete o.lock; S.meta[q.project] = { ...pmeta(q.project), odn: o }; persist(); }
     const F0 = fibers(), F = R.takes ? F0.filter((f) => f.ex) : F0; let L2 = links(); if (R.takes) { const used = new Set(), old = new Set(), each = (f, U) => (f.path || []).slice(1).forEach((b, i) => U.add(spanKey(f.path[i], b))); F.forEach((f) => each(f, used)); F0.filter((f) => !f.ex).forEach((f) => each(f, old)); R.runs.forEach((r) => each({ path: r.path.map((id) => (by.get(id) || {}).id || id) }, used)); L2 = L2.filter((l) => { const s = spanKey(l[0], l[1]); return used.has(s) || !old.has(s); }); } // (its spans go with it, but for the ones a cable uses still)
     let k = nextFibN(F); const have = new Set(L2.map((l) => spanKey(l[0], l[1]))), n0 = k, cabOf = (c) => odnCabOf(c) || `F${c}`;
-    R.runs.forEach((r) => { const cab = cabOf(r.cores), path = r.path.map((id) => (by.get(id) || {}).id || id); path.slice(1).forEach((b, i) => { const s = spanKey(path[i], b); if (!have.has(s)) { have.add(s); L2 = L2.concat([linkWith(path[i], b, cab)]); } }); F.push({ n: k++, cab, side: 'auto', ex: false, ...(r.own ? { own: true } : {}), path, fromSt: '', toSt: '' }); });
+    R.runs.forEach((r) => { const cab = cabOf(r.cores), path = r.path.map((id) => (by.get(id) || {}).id || id); path.slice(1).forEach((b, i) => { const s = spanKey(path[i], b); if (!have.has(s)) { have.add(s); L2 = L2.concat([linkWith(path[i], b, cab)]); } }); F.push({ n: k++, cab, side: 'auto', ex: false, fid: fidMap.get(r.fid) || `F${uid()}`, ...(r.own ? { own: true } : {}), ...(r.tk ? { tk: 1, ...(r.of ? { of: fidMap.get(r.of) || r.of } : {}) } : {}), path, fromSt: '', toSt: '' }); });
+    if (drop.length) await odlDrop(q.project, drop);
     { const o = pmeta(q.project).odn || {}, T0 = odnTree(q.project); if (+o.ord !== 1 && !(T0 && T0.naps.length)) { S.meta[q.project] = { ...pmeta(q.project), odn: { ...o, ord: 1 } }; persist(); } } // ((beta 7.80) the first network of a project made before: its NAPs are numbered along the route)
-    const step = { id: uid(), project: q.project, how: q.how, snap, was, recs: [], lock0, ...(R.takes ? { ord0 } : {}), ...(rl0 ? { rl0 } : {}) }; if (R.runs.length) setRoute(L2, F); if (next.length) changedAfterApproval(q.project, 'record'); cloMemo = null; await cloSync('route'); odlSteps.set(step.id, step); routeUndo.push({ odl: step.id }); renderPoles(); if (routeMode) routeRefresh();
-    LOG.info('odl.write', { how: q.how, runs: R.runs.length, boxes: next.length }); const T = odnTree(), say = `${q.how === 'auto' ? (R.takes ? 'Designed again' : 'Designed') : 'Linked'}: ${[R.runs.length ? (R.runs.length === 1 ? `RUN ${n0}` : `RUN ${n0} to ${k - 1}`) : '', R.n.naps ? odnMany(R.n.naps, 'NAP') : '', R.n.lcps ? odnMany(R.n.lcps, 'LCP') : '', R.n.clos ? odnMany(R.n.clos, 'closure') : ''].filter(Boolean).join(', ')}. ${T && T.notes.length ? `${odnMany(T.notes.length, 'note')} in ODN network. ` : ''}One Undo takes it all back.`;
+    const step = { id: uid(), project: q.project, how: q.how, snap, was, recs: [], made, ...(drop.length ? { cut: drop.map((p) => was.get(p.id)) } : {}), lock0, ...(R.takes ? { ord0 } : {}), ...(rl0 ? { rl0 } : {}) }; if (R.runs.length) setRoute(L2, F); if (next.length) changedAfterApproval(q.project, 'record'); cloMemo = null; await cloSync('route'); if (q.how === 'auto') await cloNumber(q.project); odlSteps.set(step.id, step); routeUndo.push({ odl: step.id }); renderPoles(); if (routeMode) routeRefresh();
+    LOG.info('odl.write', { how: q.how, runs: R.runs.length, boxes: next.length, poles: made.length }); const T = odnTree(), say = `${q.how === 'auto' ? (R.takes ? 'Designed again' : 'Designed') : 'Linked'}: ${[R.runs.length ? (R.runs.length === 1 ? `RUN ${n0}` : `RUN ${n0} to ${k - 1}`) : '', made.length ? odnMany(made.length, 'new pole') : '', R.n.naps ? odnMany(R.n.naps, 'NAP') : '', R.n.lcps ? odnMany(R.n.lcps, 'LCP') : '', R.n.clos ? odnMany(R.n.clos, 'closure') : ''].filter(Boolean).join(', ')}. ${T && T.notes.length ? `${odnMany(T.notes.length, 'note')} in ODN network. ` : ''}One Undo takes it all back.`;
+    const idle = q.how === 'auto' ? odlIdle(q.project) : []; if (idle.length) { step.idle = idle; cloBarShow(`${say} The design does not use ${odnMany(idle.length, 'pole')}: hide ${idle.length === 1 ? 'it' : 'them'} on the plan?`, [['odlhide', idle.length === 1 ? 'Hide it' : 'Hide them', true, step.id], ['odlundo', 'Undo', false, step.id], ['ok', 'Keep']], 'done', 0); return; } /* (the bar waits for the answer) */
     cloBarShow(say, [['odlundo', 'Undo', false, step.id], ['ok', 'OK']], 'done', 12000);
+  }
+  /** (beta 7.82, the owner: "Closures on the MAP and Drawing does not relate to the splicing details. it should be relatable and be able to backtrack") The closures of an ODN project's cables, in the order the cables go from
+      the OLT: [{ p: the record, id: its ID, on: the cable it is on, to: the cables that start there }]. The plan, the Map and the splicing all show the record's own closure ID: one with none was "PROPOSED CLOSURE" on
+      the plan and its pole's name in the splicing. */
+  function cloList(name) {
+    const T = odnTree(name || S.project), by = new Map(points.filter((p) => p.project === (name || S.project)).map((p) => [String(p.id), p])), out = new Map(); if (!T) return [];
+    T.cables.forEach((c) => c.ids.forEach((id) => { const p = by.get(String(id)); if (!p || elemOf(p) !== 'Pole' || !hasClo(p)) return; const x = out.get(p.id) || out.set(p.id, { p, id: String(p.closureId || '').trim(), on: c.name, to: [] }).get(p.id); if (c.up && c.ids[0] === id) x.to.push(c.name); })); return [...out.values()];
+  }
+  /** Those with no ID get the next numbers (CL-0001 …), in that order. Returns how many. */
+  async function cloNumber(name) {
+    const L0 = cloList(name).filter((x) => !x.id && !(tmHooks.locked && tmHooks.locked(x.p.id, 'edit'))); let n = +(/(\d+)$/.exec(drwNextNo('CL', name)) || [0, 1])[1], k = 0;
+    for (const x of L0) { const p = points.find((q) => q.id === x.p.id); if (!p) continue; const r = { ...p, closureId: `CL-${String(n++).padStart(4, '0')}`, updated: new Date().toISOString(), updatedBy: byLine() }; await dbPut('points', r); points[points.indexOf(p)] = r; k++; }
+    if (k) { cloMemo = null; odnMemo = { k: '', v: null, runs: [] }; } return k;
+  }
+  /** The button of the ODN network page, for a design made before: one Undo. */
+  async function cloNumberAll() {
+    if (!permGate('edit', 'record')) return; const name = S.project, was = cloList(name).filter((x) => !x.id).map((x) => JSON.stringify(x.p)); const n = await cloNumber(name); if (!n) return; const st = { id: uid(), project: name, how: 'ids', full: was }; odlSteps.set(st.id, st); changedAfterApproval(name, 'record'); renderPoles(); odnRender(); cloBarShow(`${odnMany(n, 'closure')} ${n === 1 ? 'has its' : 'have their'} ID now.`, [['odlundo', 'Undo', false, st.id], ['ok', 'OK']], 'done', 12000);
+  }
+  /** The menu of a closure on the map: its record, the splicing there, the Drawing. */
+  function cloMenu(p, e) { const A = [{ a: 'rec', t: 'Open the record', tip: `The record of ${p.poleId || 'this pole'}`, ico: '#i-list', go: () => openEditorFor(p.id) }, ...splItem(`clo:${p.id}`), { a: 'draw', t: 'Show on the Drawing', tip: 'The Drawing, at this closure', ico: '#i-draw', go: () => cloOnDraw(p.id) }, ...ppItems(p)]; mapMenu(A, e, p.closureId || 'Closure with no ID'); }
+  async function cloOnDraw(id) { const p = points.find((x) => x.id === id); if (!p) return; if (splHooks.toDraw) return splHooks.toDraw(id); }
+  /* ---- (beta 7.82, the owner: "allow user to update or change to electrical if a resurvey says it has a pole nearby to use it instead of proposing new pole") A proposed pole of an ODN plan and a pole that stands there:
+     the surveyed pole's record (its ID, type, photos, place) goes into the proposed one's, which keeps its own key: the cables, the closure, the boxes and the splicing stay as they are. One Undo. ---- */
+  const PP_NEAR = 40, ppIs = (p) => !!p && elemOf(p) === 'Pole' && p.status === 'Proposed' && isOdn(p.project) && !isAcc(p.project) && svPurpose(p.project) === 'As-plan';
+  /** The poles that can take its place: surveyed ones on no cable, with no box of their own, the nearest first. */
+  function ppNear(p) { const on = onCableIds(p.project); return points.filter((x) => x.project === p.project && x.id !== p.id && elemOf(x) === 'Pole' && x.status !== 'Proposed' && !on.has(String(x.id)) && !x.nap && !x.nap2 && !hasClo(x) && Number.isFinite(+x.lat)).map((x) => ({ p: x, d: haversine(p, x) })).filter((x) => x.d <= PP_NEAR).sort((a, b) => a.d - b.d); }
+  const PP_KEEP = ['nap', 'napId', 'nap2', 'nap2Id', 'closure', 'closureId', 'opm'], PP_BOQ = ['napType', 'napSt', 'napSz', 'nap2Type', 'nap2St', 'nap2Sz', 'cloSt', 'clo', 'cloAuto', 'cloNo', 'cloCef', 'cloApp', 'odnApp', 'odnOn', 'napOdn', 'nap2Odn'];
+  async function ppTake(id, by) {
+    const p = points.find((x) => x.id === id), x = points.find((q) => q.id === by); if (!ppIs(p) || !x || !permGate('edit', 'record')) return false; for (const q of [p, x]) { const lk = tmHooks.locked ? tmHooks.locked(q.id, 'edit') : ''; if (lk) { toast(lk, 6000); return false; } }
+    const full = [JSON.stringify(p), JSON.stringify(x)], b = { ...(x.boq || {}) }; PP_BOQ.forEach((k) => { delete b[k]; if (k in (p.boq || {})) b[k] = p.boq[k]; }); if (b.odnApp) { b.odnApp = String(b.odnApp).split(' ').filter((m) => m && m !== 'pole').join(' '); if (!b.odnApp) delete b.odnApp; }
+    const r = { ...x, id: p.id, boq: b, updated: new Date().toISOString(), updatedBy: byLine() }; delete r.xHide; PP_KEEP.forEach((k) => { if (k in p) r[k] = p[k]; else delete r[k]; });
+    await dbPut('points', r); points[points.indexOf(p)] = r; await odlDrop(p.project, [x]); const st = { id: uid(), project: p.project, how: 'pole', full }; odlSteps.set(st.id, st); changedAfterApproval(p.project, 'record'); cloMemo = null; await cloSync('route'); renderPoles(); LOG.info('pp.take', { m: Math.round(haversine(p, x)) });
+    cloBarShow(`${recName(x) || x.poleId} is used in place of ${p.poleId || 'the new pole'}.`, [['odlundo', 'Undo', false, st.id], ['ok', 'OK']], 'done', 12000); return true;
+  }
+  const ppSay = (x) => `${recName(x.p) || x.p.poleId || 'A pole with no ID'} · ${Math.round(x.d)} m`;
+  /** From the proposed pole: which surveyed pole takes its place, or the pole that stands right there. */
+  async function ppAsk(id) {
+    const p = points.find((x) => x.id === id); if (!ppIs(p)) return; const L0 = ppNear(p).slice(0, 5), nm = p.poleId || 'this new pole';
+    const v = await ask(`Is there a pole at ${nm}?`, L0.length ? `A surveyed pole within ${PP_NEAR} m can take its place: the cables, the closure and the boxes go to it.` : `No free surveyed pole is within ${PP_NEAR} m. If one stands right there, change ${nm} to an existing pole.`, [...L0.map((x, i) => ({ label: `Use ${ppSay(x)}`, value: x.p.id, primary: !i })), { label: 'A pole stands right here', value: 'here', ...(L0.length ? {} : { primary: true }) }, { label: 'Cancel', value: '' }]); if (!v) return; if (v !== 'here') return ppTake(p.id, v); return ppHere(p.id);
+  }
+  /** It stands there: the record opened as an existing pole, for its ID, owner and photo. */
+  async function ppHere(id) { if (!ed || ed.id !== id) { await closeAll(); await openEditorFor(id); } if (!ed || ed.id !== id) return; ed.status = 'Existing'; ed.stTouched = true; applyElement(); if (PP_RE.test($('poleId').value.trim().toUpperCase())) { $('poleId').value = suggestId('Pole', ed.type); ed.idTouched = false; } renderEdXHide(); toast('Existing now: put its ID and owner, take its photo, then Save', 5000); }
+  /** A pole just surveyed beside a proposed one: asked at once. */
+  async function ppOffer(id) {
+    const x = points.find((q) => q.id === id); if (!x || elemOf(x) !== 'Pole' || x.status === 'Proposed' || !isOdn(x.project) || isAcc(x.project) || onCableIds(x.project).has(String(x.id)) || x.nap || hasClo(x)) return false; const on = onCableIds(x.project), P = points.filter((p) => ppIs(p) && p.project === x.project && on.has(String(p.id))).map((p) => ({ p, d: haversine(p, x) })).filter((q) => q.d <= PP_NEAR).sort((a, b) => a.d - b.d)[0]; if (!P) return false;
+    const a = P.p.poleId || 'a new pole', n = recName(x) || x.poleId; if (!(await ask(`Use ${n} in place of ${a}?`, `${a} is proposed ${Math.round(P.d)} m from here. With ${n} no new pole is needed there: its cables, closure and boxes go to ${n}.`, [{ label: 'Keep both', value: false }, { label: `Use ${n}`, value: true, primary: true }]))) return false; return ppTake(P.p.id, x.id);
+  }
+  const ppItems = (p) => (ppIs(p) && permOk('edit') ? [{ a: 'pp', t: 'Use an existing pole here', tip: 'A pole found on site takes the place of this proposed one', ico: '#i-pin', go: () => ppAsk(p.id) }] : []);
+  /** Records taken away with their marks for the other copies (as Delete leaves them); back again by odlUndo. */
+  async function odlDrop(name, L0) { const g = {}, t = new Date().toISOString(); for (const p of L0) { await dbDel('points', p.id); g[p.id] = t; } points = points.filter((p) => !g[p.id]); const m = { ...pmeta(name) }; m.gone = { ...(m.gone || {}), ...g }; S.meta[name] = m; persist(); }
+  /** (beta 7.82, the owner: "after the auto design is accepted, the app should propose poles that are unused to be hidden on the plan since it is not being used but is readily available if needed during some design changes")
+      The poles on no cable with nothing on them, not hidden yet. Hide is the app's own (xHide): off the Drawing, the plan and the files, faded on the Map; a cable put on one shows it again by itself. */
+  function odlIdle(name) { const on = onCableIds(name); return points.filter((p) => p.project === name && elemOf(p) === 'Pole' && !on.has(String(p.id)) && !p.xHide && !p.nap && !p.nap2 && !hasClo(p)).map((p) => p.id); }
+  async function odlHide(id, on) {
+    const st = odlSteps.get(id), L = st && (on ? st.idle : st.hid); if (!L || !L.length || st.project !== S.project) return; const n = await xHideSet(L, on); if (on) st.hid = L; else delete st.hid; renderPoles(); if (!$('odn').hidden) odnRender();
+    if (on && n) cloBarShow(`${odnMany(n, 'pole')} hidden: faded on the Map, off the Drawing, the plan and the files. A cable put on one shows it again; so does ODN network, for all of them.`, [['odlshow', 'Show again', false, id], ['ok', 'OK']], 'done', 12000);
   }
   /** Undo of an accepted proposal: the route as it was, and on each record the boxes and their IDs (what else was typed on it since stays). */
   const odlLock0 = () => JSON.stringify((pmeta(S.project).odn || {}).lock || null); // (the kept numbers as they are before a step)
   async function odlUndo(id) {
-    const st = odlSteps.get(id); if (!st || st.project !== S.project) return false; odlSteps.delete(id); for (let i = routeUndo.length - 1; i >= 0; i--) if (routeUndo[i] && routeUndo[i].odl === id) routeUndo.splice(i, 1);
+    const st = odlSteps.get(id); if (!st || st.project !== S.project) return false; odlSteps.delete(id); if (st.full) { const m = { ...pmeta(st.project) }, g = { ...(m.gone || {}) }; for (const j of st.full) { const r = JSON.parse(j), i = points.findIndex((x) => x.id === r.id); await dbPut('points', r); if (i >= 0) points[i] = r; else points.push(r); delete g[r.id]; } m.gone = g; S.meta[st.project] = m; persist(); changedAfterApproval(st.project, 'record'); cloMemo = null; odnMemo = { k: '', v: null, runs: [] }; await cloSync('route'); renderPoles(); if (!$('odn').hidden) odnRender(); cloBarHide(); toast(st.how === 'ids' ? 'Undone: the closures are as they were' : 'Undone: the proposed pole is back', 3000); return true; } /* (beta 7.82) */ for (let i = routeUndo.length - 1; i >= 0; i--) if (routeUndo[i] && routeUndo[i].odl === id) routeUndo.splice(i, 1);
     let n = 0; for (const p of points.filter((x) => x.project === st.project && st.was.has(x.id))) { const w = JSON.parse(st.was.get(p.id)), r = { ...p, boq: { ...(p.boq || {}) } }, wb = w.boq || {}; ODL_BOX.forEach((k) => { if (k in w) r[k] = w[k]; else delete r[k]; }); ODL_BOQ.forEach((k) => { if (k in wb) r.boq[k] = wb[k]; else delete r.boq[k]; }); if (JSON.stringify(r.boq) === JSON.stringify(p.boq || {}) && ODL_BOX.every((k) => JSON.stringify(r[k]) === JSON.stringify(p[k]))) continue; r.updated = new Date().toISOString(); try { await dbPut('points', r); } catch (e) { toast('Could not undo: try again', 3000); return false; } const i = points.findIndex((x) => x.id === p.id); if (i >= 0) points[i] = r; n++; }
+    if (st.hid && st.hid.length) await xHideSet(st.hid, false);
+    if (st.cut && st.cut.length) { const m = { ...pmeta(st.project) }, g = { ...(m.gone || {}) }; for (const j of st.cut) { const r = JSON.parse(j); if (points.some((p) => p.id === r.id)) continue; await dbPut('points', r); points.push(r); delete g[r.id]; } m.gone = g; S.meta[st.project] = m; persist(); } /* ((beta 7.82) the new poles of the design before, back again) */
     if (st.made && st.made.length) { const g = {}; for (const x of st.made) { const p = points.find((q) => q.id === x); if (!p || (p.photos && p.photos.length)) continue; await dbDel('points', x); g[x] = new Date().toISOString(); } points = points.filter((p) => !g[p.id]); const m = { ...pmeta(st.project) }; m.gone = { ...(m.gone || {}), ...g }; S.meta[st.project] = m; } /* (a pole it made goes again, unless it has photos by now) */
     if (st.odn0) { const o = { ...(pmeta(st.project).odn || {}) }, o0 = JSON.parse(st.odn0), m0 = new Set((o0.areas || []).map((x) => x.id)); const sw = new Map((st.swapped || []).map((x) => [x.id, x])), A = (o.areas || []).filter((x) => m0.has(x.id) || x.src !== 'kmz').map((x) => sw.get(x.id) || x); /* ((beta 7.76, data link 23) a cluster it replaced: the old one again) */ if (A.length) o.areas = A; else delete o.areas; if (o0.lcp) o.lcp = o0.lcp; else delete o.lcp; if (o0.split) o.split = o0.split; else delete o.split; /* ((beta 7.77) its NAPs' splitters) */ S.meta[st.project] = { ...pmeta(st.project), odn: o }; persist(); odkSaid = null; }
     if (st.lock0) { const o = { ...(pmeta(st.project).odn || {}) }, l = JSON.parse(st.lock0); if (l) o.lock = l; else delete o.lock; if (st.rl0) ['rules', 'rules1'].forEach((k, i) => { const v = JSON.parse(st.rl0)[i]; if (v) o[k] = v; else delete o[k]; }); /* (the farthest typed on the card) */ if (st.ord0 != null) { if (st.ord0) o.ord = st.ord0; else delete o.ord; } if (JSON.stringify(o) !== JSON.stringify(pmeta(st.project).odn || {})) { S.meta[st.project] = { ...pmeta(st.project), odn: o }; persist(); } } /* ((beta 7.76, data link 22) the numbers an export or the reference had kept: as they were before the step) */
@@ -25851,7 +26064,9 @@
       K.pois.forEach((x, i) => { if (x.how === 'has') return; const r = edit(x.how === 'new' ? id[`poi:${i}`] : x.rec); if (r && !hasClo(r)) { r.closure = true; r.boq.cloSt = 'New'; delete r.boq.cloNo; if (x.cid && !r.closureId) r.closureId = x.cid; } });
       for (const r of map2.values()) { await dbPut('points', r); const i = points.findIndex((x) => x.id === r.id); if (i >= 0) points[i] = r; }
       const F = fibers(); let L2 = links(), k = nextFibN(F); const have = new Set(L2.map((l) => spanKey(l[0], l[1]))), sizes = Object.keys(CAB).filter((c) => CAB[c].cores && splCab({ cab: pmeta().cable }, CAB[c].cores) === c).map((c) => CAB[c].cores).sort((a, b) => a - b), cabOf = (c) => odnCabOf(c) || splCab({ cab: pmeta().cable }, sizes.find((x) => x >= c)) || `F${c}`;
-      K.runs.forEach((r) => { const cab = CAB[r.cab] && CAB[r.cab].cores ? r.cab : cabOf(r.cores), path = r.path.map(rid), ug = !r.ex && r.laid && isUG(cab) ? { ...(UG_METHODS.some(([k]) => k === r.laid.ugm) ? { ugm: r.laid.ugm } : {}), ...(UG_CDS.includes(r.laid.cd) ? { cd: r.laid.cd } : {}), ...(/^[12]$/.test(r.laid.cdr || '') ? { cdr: +r.laid.cdr } : {}) } : {}; if (!r.ex) path.slice(1).forEach((b, i) => { const s = spanKey(path[i], b); if (!have.has(s)) { have.add(s); L2 = L2.concat([linkWith(path[i], b, cab)]); } }); F.push({ n: k++, cab, side: 'auto', ex: !!r.ex, ...(r.ex ? { cores: r.cores } : {}), ...ug, own: true, ...(r.cid ? { cableId: r.cid } : {}), path, fromSt: '', toSt: '' }); }); // ((beta 7.78, the owner's gap 27) the app's own KMZ says the type, and an existing cable: no spans of its own, as Route's Existing)
+      const dsg = new Map(K.runs.filter((r) => r.dsg).map((r) => [r.dsg.n, `F${uid()}`])); /* ((beta 7.82) a design with one trunk: each cable's own key, the one it leaves) */
+      K.runs.forEach((r) => { const cab = CAB[r.cab] && CAB[r.cab].cores ? r.cab : cabOf(r.cores), path = r.path.map(rid), ug = !r.ex && r.laid && isUG(cab) ? { ...(UG_METHODS.some(([k]) => k === r.laid.ugm) ? { ugm: r.laid.ugm } : {}), ...(UG_CDS.includes(r.laid.cd) ? { cd: r.laid.cd } : {}), ...(/^[12]$/.test(r.laid.cdr || '') ? { cdr: +r.laid.cdr } : {}) } : {}; if (!r.ex) path.slice(1).forEach((b, i) => { const s = spanKey(path[i], b); if (!have.has(s)) { have.add(s); L2 = L2.concat([linkWith(path[i], b, cab)]); } }); F.push({ n: k++, cab, side: 'auto', ex: !!r.ex, ...(r.ex ? { cores: r.cores } : {}), ...ug, own: true, ...(r.cid ? { cableId: r.cid } : {}), ...(r.dsg ? { fid: dsg.get(r.dsg.n), tk: 1, ...(dsg.get(r.dsg.of) ? { of: dsg.get(r.dsg.of) } : {}) } : {}), path, fromSt: '', toSt: '' }); }); // ((beta 7.78, the owner's gap 27) the app's own KMZ says the type, and an existing cable: no spans of its own, as Route's Existing)
+      for (const r of K.runs) for (const n of (r.dsg && r.dsg.lcp) || []) { const l = K.lcps.find((x) => x.how !== 'has' && x.id === n), p = l && points.find((x) => String(x.id) === String(l.to)); if (!p) continue; const q = { ...p, boq: { ...(p.boq || {}), odnOn: dsg.get(r.dsg.n) } }; await dbPut('points', q); points[points.indexOf(p)] = q; }
       if (K.runs.length) setRoute(L2, F); const step = { id: uid(), project: proj, how: 'kmz', snap, was, made, odn0, lock0 };
       const A = ODN.areasFrom(geo.polys || [], arNaps().map((z) => ({ key: z.key, id: z.id, c: [+z.rec.lat, +z.rec.lon] })), arList(), uid, true), cl = A.take.filter((a) => a.k === 'cluster').length, asked = new Set((swap || []).map((c) => c.was.id)), SW = A.changed.filter((c) => asked.has(c.was.id)); A.left.push(...arKeptSay(A.changed.filter((c) => !asked.has(c.was.id)))); if (SW.length) step.swapped = SW.map((c) => c.was); if (A.take.length || SW.length) arPut(arSwapped(SW).concat(A.take), 'taken from the reference KMZ', true);
       { const own = ODN.splitPut; let sp = (pmeta(proj).odn || {}).split || {}, n = 0; K.naps.forEach((z) => { if (z.how === 'has' || z.size === 8 || !z.to) return; const w = z.sp, key = `${z.to}:${z.slot}`; if (w && ODN.splitsOf({ odn: { ...(pmeta(proj).odn || {}), split: sp } }, key, 16) !== w) { sp = own({ odn: { ...(pmeta(proj).odn || {}), split: sp } }, key, w); n++; } }); if (n) odnPut({ split: sp }); } // ((beta 7.77, data link 22) a NAP on the other splitters than its version's, as the app's own KMZ says it; (beta 7.78, the owner's gap 27) whatever the version it comes from: each keeps what it had)
@@ -25867,6 +26082,7 @@
   }
   $('odlX').addEventListener('click', () => odlClose()); $('odlNo').addEventListener('click', () => odlClose()); $('odlOk').addEventListener('click', () => guard(odlAccept, 'Not written'));
   $('odlFar').addEventListener('change', (e) => { const v = Math.round(+e.target.value); if (odl && v >= 50 && v <= 5000) { odl.far = v; odlRun(); } else if (odl) e.target.value = odlFarNow(odl); });
+  $('odlExt').addEventListener('change', (e) => { const v = Math.round(+e.target.value); if (odl && e.target.value !== '' && v >= 0 && v <= 2000) { odl.more = v; odlRun(); } else if (odl) e.target.value = odlRuleNow(odl, 'more'); });
   $('odlMax').addEventListener('change', (e) => { const v = Math.round(+e.target.value); if (odl && v >= 30 && v <= 1000) { odl.max = v; odlRun(); } else if (odl) e.target.value = odl.max; });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && odl && !document.querySelector('.sheet:not([hidden])')) { e.preventDefault(); e.stopPropagation(); odlClose(); } }, true);
   /** An LCP's fiber and number by hand: the leg's own five, another number typed, or automatic again. One step back: Change › Automatic. */
@@ -26048,6 +26264,7 @@
     const who = P.k === 'nap' ? (arNapOf(P.nap) || P.name ? `Boundary of ${arName(P)}` : 'NAP boundary') : P.name ? P.name : 'Cluster', n = P.pts.length, B = P.bad;
     $('arBarT').textContent = B ? (B.why === 'overlap' ? `It overlaps the boundary of ${arName(B.other)} by ${arM2(B.m2)} (the red place). Move the corners there` : B.why === 'crossed' ? 'Its sides cross each other: move a corner' : 'It needs 3 corners or more')
       : P.edit ? `${who}: drag a corner; tap a side to add one, a corner to take it away (${n})` : `${who}: ${n ? 'tap the next corner' : 'tap its first corner'} (${n})`;
+    { const k = $('arBarK'); k.hidden = !!B || !window.matchMedia('(pointer:fine)').matches; k.textContent = 'Enter: done \u00b7 Esc: cancel \u00b7 right-click: undo'; }
     bar.classList.toggle('bad', !!B); $('arBarBack').disabled = !P.hist.length; $('arBarDone').disabled = n < 3; bar.hidden = false;
   }
   function arEnd() { arPick = null; $('arBar').hidden = true; if (arEdLayer) arEdLayer.clearLayers(); arDraw(); if (drw && !$('drawing').hidden) drawDrawing(); }
@@ -26074,7 +26291,7 @@
   async function arDone() {
     const P = arPick; if (!P) return; const all = arList(), pts = P.pts.map(([a, b]) => [+a.toFixed(7), +b.toFixed(7)]), was = P.id ? all.find((x) => x.id === P.id) : null, a = { ...(was || {}), id: P.id || uid(), k: P.k, name: P.name, nap: P.nap, pts, at: new Date().toISOString() };
     const bad = ODN.areaBad(a, all); if (bad) { P.bad = bad; arBar(); arPaint(); LOG.info('odn.area.no', { why: bad.why }); if (bad.at && P.surf === 'map' && !map.getBounds().pad(-0.1).contains(bad.at)) map.panTo(bad.at, { animate: false }); return; }
-    if (P.k === 'cluster' && !was) { const t = await promptText('Cluster name', 'End it with its line count, as in \u201ccluster1 - 40L\u201d.', 'e.g. cluster1 - 40L', P.name, { ok: 'Keep it', empty: 'Type the cluster\u2019s name.', max: 60 }); if (!t || arPick !== P) return; a.name = String(t).trim(); }
+    if (P.k === 'cluster' && !was) { const t = await promptText('Cluster name', 'End it with its line count, as in \u201ccluster1 - 40L\u201d.', 'e.g. cluster1 - 40L', P.name, { ok: 'Keep it', empty: 'Type the cluster\u2019s name.', max: 60, enter: true }); if (!t || arPick !== P) return; a.name = String(t).trim(); }
     if (a.k === 'nap' && !was && !a.nap) { const has = new Set(all.map((x) => x.nap).filter(Boolean)), I = arNaps().filter((z) => !has.has(z.key) && ODN.within([+z.rec.lat, +z.rec.lon], pts)); if (I.length === 1) a.nap = I[0].key; } // (beta 7.77: drawn from the button, the one NAP inside it)
     if (a.k === 'nap') { const z = arNapOf(a.nap); if (z) a.name = z.id || a.name; } const say = arName(a), n = ODN.lineCount(a.name); arEnd(); arPut(was ? all.map((x) => (x.id === a.id ? a : x)) : all.concat(a), `${a.k === 'nap' ? `the boundary of ${say}` : say} ${was ? 'changed' : 'drawn'}`); if (a.k === 'nap' && !arNapOf(a.nap)) guard(() => abWhose(a.id), 'Not linked');
     toast(a.k === 'nap' ? `Boundary of ${say} kept: ${arM2(ODN.areaM2(pts))}` : `${say} kept: ${n == null ? 'no line count in its name yet (end it with \u201c- 40L\u201d)' : odnMany(n, 'line')}`, 4500);
@@ -26097,6 +26314,12 @@
   $('arBarDone').addEventListener('click', () => guard(arDone, 'Not saved')); $('arBarBack').addEventListener('click', arBack);
   $('arBarCancel').addEventListener('click', () => { const P = arPick; arEnd(); if (P && P.hist.length) toast('Nothing changed', 2000); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && arPick && !typingIn(e.target) && $('askBox').hidden && $('promptBox').hidden) { e.preventDefault(); e.stopPropagation(); $('arBarCancel').click(); } }, true); // (Esc: as Cancel)
+  /* (beta 7.82, the owner: "changing Boundary should accept enter as done and esc as cancel and right click as undo") Enter: as Done; a right-click on the map or the Drawing: the last change taken back
+     (a corner put, moved or taken away), as \u21b6. A finger's long press does neither. */
+  const arOff = () => $('askBox').hidden && $('promptBox').hidden;
+  document.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.repeat || !arPick || typingIn(e.target) || !arOff()) return; const b = e.target && e.target.closest ? e.target.closest('button') : null; if (b && b.closest('#arBar')) return; e.preventDefault(); e.stopPropagation(); if ($('arBarDone').disabled) toast(`${odnMany(3 - arPick.pts.length, 'more corner')} first`, 2500); else guard(arDone, 'Not saved'); }, true);
+  let arRight = null; document.addEventListener('pointerdown', (e) => { arRight = arPick && e.pointerType === 'mouse' && e.button === 2 ? { x: e.clientX, y: e.clientY } : null; }, true);
+  document.addEventListener('contextmenu', (e) => { if (!arPick || !arOff() || !e.target.closest || !e.target.closest('#map, #drawWrap') || typingIn(e.target)) return; e.preventDefault(); e.stopPropagation(); const r = arRight; arRight = null; if ((e.pointerType && e.pointerType !== 'mouse') || (r && Math.hypot(r.x - e.clientX, r.y - e.clientY) > 8)) return; /* (dragged: the plan panned) */ arBack(); }, true);
   /** How many clusters and NAP boundaries (areas, or the changed ones: { was, now }), in words: "1 cluster and 1 NAP boundary". */
   const arMany = (L) => { const c = L.filter((x) => (x.now || x).k === 'cluster').length, b = L.length - c; return odkList([c ? odnMany(c, 'cluster') : '', b ? odnMany(b, 'NAP boundary', 'NAP boundaries') : '']); }, arChanged = (L) => `${arMany(L)} ${L.length === 1 ? 'has' : 'have'} changed`;
   /** (beta 7.76, data link 23) Clusters the reference has changed (GeOdn.areasFrom: changed), ((beta 7.76.1) and NAP boundaries): asked once for all of them, the project's and the reference's side by
@@ -26144,7 +26367,7 @@
   /** The details of an area (id), to read or, where the project can be changed, to change. */
   let arB = null;
   function arBoxOpen(id, surf) {
-    const a = arList().find((x) => x.id === id); if (!a) return; const no = !abOn(), d = a.d || {}, box = $('arBoxF'), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }; arB = { id, surf: surf || (drw && !$('drawing').hidden ? 'drawing' : 'map') }; box.innerHTML = '';
+    const a = arList().find((x) => x.id === id); if (!a) return; const no = !abOn(), d = a.d || {}, box = $('arBoxF'), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }; arB = { id, surf: surf || (drwFront() ? 'drawing' : 'map') }; box.innerHTML = '';
     const put = (k, w, e, wide) => { const l = el('label', wide ? 'w' : '', w); e.id = `arB_${k}`; e.dataset.k = k; e.disabled = no; l.appendChild(e); box.appendChild(l); return e; }, inp = (v, o) => { const e = el('input'); e.type = 'text'; e.autocomplete = 'off'; Object.assign(e, o || {}); e.value = v == null ? '' : v; return e; };
     if (a.k === 'cluster') { const q = ODN.clusterParts(a.name); put('id', 'Cluster ID', inp(q.id, { maxLength: 50 })); put('lines', 'Lines (homes to serve)', inp(q.lines, { inputMode: 'numeric', maxLength: 6 })); }
     else { const has = new Set(arList().filter((x) => x.k === 'nap' && x.id !== id).map((x) => x.nap)), G = el('select'), Z = arNaps().filter((z) => !has.has(z.key)).map((z) => ({ z, i: ODN.within([+z.rec.lat, +z.rec.lon], a.pts) })).sort((x, y) => y.i - x.i || String(x.z.id).localeCompare(String(y.z.id))); if (!arNapOf(a.nap)) G.add(new Option(a.name ? `No NAP yet (came as ${a.name})` : 'No NAP yet', '')); Z.forEach(({ z, i }) => G.add(new Option(`${z.id || `NAP at ${z.rec.poleId || '(no ID)'}`}${i ? '' : ' (outside it)'}`, z.key))); G.value = arNapOf(a.nap) ? a.nap : ''; put('nap', 'Its NAP', G, true); }
@@ -26161,7 +26384,7 @@
   }
   async function arBoxSave() { const a = arB && arList().find((x) => x.id === arB.id), b = arBoxTake(); if (!a || !b) return; if (!permGate('edit', 'area')) return; const was = arSay(a); arBoxOff(); if (JSON.stringify(a) === JSON.stringify(b)) return; b.at = new Date().toISOString(); arPut(arList().map((x) => (x.id === a.id ? b : x)), `the details of ${was.charAt(0).toLowerCase()}${was.slice(1)}`); LOG.info('odn.area.details', { k: a.k }); arUndoBar(`${arSay(b)}: details kept.`); }
   /** Undo at hand on the map (the Drawing has its own). */
-  function arUndoBar(t) { if (drw && !$('drawing').hidden) toast(t, 3000); else cloBarShow(t, [['arundo', 'Undo'], ['ok', 'OK']], 'done', 9000); }
+  function arUndoBar(t) { if (drwFront()) toast(t, 3000); else cloBarShow(t, [['arundo', 'Undo'], ['ok', 'OK']], 'done', 9000); }
   $('arBoxOk').addEventListener('click', () => guard(arBoxSave, 'Not saved')); $('arBoxNo').addEventListener('click', arBoxOff); $('arBox').addEventListener('click', (e) => { if (e.target === $('arBox')) arBoxOff(); });
   $('arBoxShape').addEventListener('click', () => guard(async () => { const q = arB, b = arBoxTake(), a = q && arList().find((x) => x.id === q.id); if (!a || !b) return; arBoxOff(); if (JSON.stringify(a) !== JSON.stringify(b)) arPut(arList().map((x) => (x.id === a.id ? b : x)), 'the details of an area'); await arStart({ id: a.id, surf: q.surf }); }, 'Not opened'));
   $('arBoxDel').addEventListener('click', () => guard(async () => { const a = arB && arList().find((x) => x.id === arB.id); if (!a || !permGate('edit', 'area')) return; const w = arSay(a); arBoxOff(); arDel(a.id); arUndoBar(`${w} deleted.`); }, 'Not deleted'));
@@ -26201,11 +26424,11 @@
   function nbDraw() {
     if (!nbLayer) { map.createPane('napPane'); map.getPane('napPane').style.zIndex = 405; nbLayer = L.layerGroup().addTo(map); } nbLayer.clearLayers();
     if (!S.project || isAcc() || !isOdn() || map.getZoom() < 16 || viewHide().naps || (viewHide().pins && !routeMode)) return; const b = map.getBounds().pad(0.3), T = lk && lk.project === S.project ? lk.T : null, ids = map.getZoom() >= 17;
-    projPoints().forEach((p) => { if (elemOf(p) === 'NAP' || !b.contains([p.lat, p.lon])) return; const B = nbOf(p); if (!B.length) return;
-      const m = L.marker([p.lat, p.lon], { pane: 'napPane', keyboard: false, icon: L.divIcon({ className: 'nbwrap', iconSize: null, iconAnchor: [0, 0], html: `<span class="nbx">${B.map((z) => { const on = T && (z.lcp ? T.lcps[z.key] : T.naps[z.key]); return `<b class="nb${z.lcp ? ' lcp' : ''}${z.ex ? ' ex' : ''}${T ? (on ? ' lit' : ' dim') : ''}" data-k="${nbEsc(z.key)}" title="${z.lcp ? 'LCP' : 'NAP box'}${z.id ? ` ${nbEsc(z.id)}` : ''}">${ids && z.id ? `<em>${nbEsc(z.id)}</em>` : ''}<i></i></b>`; }).join('')}</span>` }) });
+    projPoints().forEach((p) => { if (elemOf(p) === 'NAP' || !b.contains([p.lat, p.lon])) return; const B = nbOf(p), CL = elemOf(p) === 'Pole' && hasClo(p); if (!B.length && !CL) return;
+      const m = L.marker([p.lat, p.lon], { pane: 'napPane', keyboard: false, icon: L.divIcon({ className: 'nbwrap', iconSize: null, iconAnchor: [0, 0], html: `<span class="nbx">${B.map((z) => { const on = T && (z.lcp ? T.lcps[z.key] : T.naps[z.key]); return `<b class="nb${z.lcp ? ' lcp' : ''}${z.ex ? ' ex' : ''}${T ? (on ? ' lit' : ' dim') : ''}" data-k="${nbEsc(z.key)}" title="${z.lcp ? 'LCP' : 'NAP box'}${z.id ? ` ${nbEsc(z.id)}` : ''}">${ids && z.id ? `<em>${nbEsc(z.id)}</em>` : ''}<i></i></b>`; }).join('')}${CL ? `<b class="nb clo${(p.boq || {}).cloSt === 'Existing' ? ' ex' : ''}${T ? ' dim' : ''}" title="Closure ${nbEsc(p.closureId || 'with no ID')}">${ids && p.closureId ? `<em>${nbEsc(p.closureId)}</em>` : ''}<i></i></b>` : ''}</span>` }) }), isClo = (e) => CL && (!B.length || !!(e.originalEvent && e.originalEvent.target && e.originalEvent.target.closest && e.originalEvent.target.closest('.nb.clo')));
       const at = (e) => { const o = e.originalEvent, h = o && o.target && o.target.closest ? o.target.closest('.nb') : null; return B.find((z) => h && z.key === h.dataset.k) || B[0]; };
-      m.on('click', (e) => { L.DomEvent.stop(e); const mk = pinMarkers.get(p.id); if (routeMode || arPick || jnPick || XC || document.body.classList.contains('fixing')) { if (mk) mk.fire('click', e); return; } /* (another work on the map: as its pole tapped) */ nbMenu(p, at(e), e.originalEvent); });
-      m.on('contextmenu', (e) => { L.DomEvent.stop(e); if (e.originalEvent) e.originalEvent.preventDefault(); if (routeMode || arPick || jnPick || XC) return; nbMenu(p, at(e), e.originalEvent); }); m.addTo(nbLayer); });
+      m.on('click', (e) => { L.DomEvent.stop(e); const mk = pinMarkers.get(p.id); if (routeMode || arPick || jnPick || XC || document.body.classList.contains('fixing')) { if (mk) mk.fire('click', e); return; } /* (another work on the map: as its pole tapped) */ if (isClo(e)) { cloMenu(p, e.originalEvent); return; } nbMenu(p, at(e), e.originalEvent); });
+      m.on('contextmenu', (e) => { L.DomEvent.stop(e); if (e.originalEvent) e.originalEvent.preventDefault(); if (routeMode || arPick || jnPick || XC) return; if (isClo(e)) { cloMenu(p, e.originalEvent); return; } nbMenu(p, at(e), e.originalEvent); }); m.addTo(nbLayer); });
   }
   /** Each pole's boxes where they cover the least: left of the pole, else below, above or right of it; an ID that has no free place waits for a closer look (the box always shows). Their places go to
       pins (declutterLabels: the others keep off them). */
@@ -26220,7 +26443,7 @@
   function nbMenu(p, z, e) {
     const q = z.lcp ? { lcp: z.key } : { nap: z.key }, n = z.lcp ? 'LCP' : 'NAP', A = [{ a: 'rec', t: 'Open the record', tip: `The record of ${p.poleId || 'this pole'}`, ico: '#i-list', go: () => openEditorFor(p.id) }]; if (!z.ex) A.push(lkItem(q), ...splItem(`${z.lcp ? 'lcp' : 'nap'}:${z.key}`), ...(z.lcp ? [] : opmItem(z.key)));
     if (!z.lcp && !z.ex && permOk('edit')) A.push({ a: 'bound', t: arList().some((x) => x.k === 'nap' && x.nap === z.key) ? 'Change its boundary' : 'Draw its boundary', tip: 'The area this NAP covers: tap its corners', ico: '#i-odnarea', go: () => arForNap(z.key, 'map') });
-    if (!z.ex) A.push(...ordItem(z.key)); mapMenu(A, e, z.id || n);
+    if (!z.ex) A.push(...ordItem(z.key)); A.push(...ppItems(p)); mapMenu(A, e, z.id || n);
   }
   /** (beta 7.78, the owner: "can you make this opm test be accesible by the user to input the result?") A NAP's power meter test, from the map, the Drawing and its pole's record; its back comes back there. */
   const opmSay = (key) => { const j = String(key).lastIndexOf(':'), p = points.find((q) => q.id === key.slice(0, j)), h = ((p && p.opm) || {})[key.slice(j + 1)] || {}, n = Object.values(h.t || {}).filter((t) => (t || []).some((v) => v != null)).length; return n ? `${n} port${n === 1 ? '' : 's'} read` : ''; };
@@ -26231,7 +26454,7 @@
   const lkItem = (q) => (lkIs(q) ? { a: 'lkoff', t: 'Link highlight off', tip: 'The link is not highlighted any more', ico: '#i-odnlink', go: () => lkSet(null) } : { a: 'lk', t: 'Highlight its link', tip: 'Where its light goes, from the ODF to the NAPs', ico: '#i-odnlink', go: () => lkSet(q) });
   /** A menu at a point of the map (as the Drawing's): away with a click elsewhere, Esc, or the map moved. */
   function mapMenu(A, e, title) {
-    const M = $('mapCtx'), host = drw && !$('drawing').hidden ? $('drawing') : $('app'); mapMenuOff(); if (M.parentNode !== host) host.appendChild(M); M.setAttribute('aria-label', title || 'Map'); A.forEach((x) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.dataset.a = x.a; b.title = x.tip || x.t; b.innerHTML = `<svg class="dpi" viewBox="0 0 24 24" aria-hidden="true"><use href="${x.ico}"/></svg><span></span>`; b.lastChild.textContent = x.t; b.addEventListener('click', () => { mapMenuOff(); guard(x.go, 'Not done'); }); M.appendChild(b); });
+    const M = $('mapCtx'), host = drwFront() ? $('drawing') : $('app'); mapMenuOff(); if (M.parentNode !== host) host.appendChild(M); M.setAttribute('aria-label', title || 'Map'); A.forEach((x) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.dataset.a = x.a; b.title = x.tip || x.t; b.innerHTML = `<svg class="dpi" viewBox="0 0 24 24" aria-hidden="true"><use href="${x.ico}"/></svg><span></span>`; b.lastChild.textContent = x.t; b.addEventListener('click', () => { mapMenuOff(); guard(x.go, 'Not done'); }); M.appendChild(b); });
     M.hidden = false; const r = M.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, x = e ? e.clientX : W / 2, y = e ? e.clientY : H / 2; M.style.left = `${Math.round(x + 2 + r.width > W - 8 ? Math.max(8, x - r.width - 2) : x + 2)}px`; M.style.top = `${Math.round(Math.max(8, Math.min(y + 2, H - 8 - r.height)))}px`; M.querySelector('button').focus({ preventScroll: true });
   }
   function mapMenuOff() { const M = $('mapCtx'); if (M.hidden) return false; M.hidden = true; M.textContent = ''; M.style.left = M.style.top = '0px'; return true; }
@@ -26241,7 +26464,7 @@
   /** A right-click (a finger held) on a cable of the map: its link, its splicing; on a pole with a box: that box's menu. */
   map.getContainer().addEventListener('contextmenu', (e) => {
     if (e.defaultPrevented || !S.project || isAcc() || !isOdn() || routeMode || arPick || jnPick || XC || viewHide().route || document.body.classList.contains('gg-drawing') || (e.target.closest && e.target.closest('.leaflet-control-container, .leaflet-popup'))) return;
-    const r = map.getContainer().getBoundingClientRect(), c = L.point(e.clientX - r.left, e.clientY - r.top); let P = null; projPoints().forEach((p) => { const q = map.latLngToContainerPoint([p.lat, p.lon]), d = Math.hypot(q.x - c.x, q.y - c.y); if (d < arTol(12) && (!P || d < P.d)) P = { d, p }; }); const z = P && nbOf(P.p)[0]; if (z && !viewHide().pins) { e.preventDefault(); nbMenu(P.p, z, e); return; }
+    const r = map.getContainer().getBoundingClientRect(), c = L.point(e.clientX - r.left, e.clientY - r.top); let P = null; projPoints().forEach((p) => { const q = map.latLngToContainerPoint([p.lat, p.lon]), d = Math.hypot(q.x - c.x, q.y - c.y); if (d < arTol(12) && (!P || d < P.d)) P = { d, p }; }); const z = P && nbOf(P.p)[0]; if (z && !viewHide().pins) { e.preventDefault(); nbMenu(P.p, z, e); return; } if (P && !viewHide().pins && hasClo(P.p)) { e.preventDefault(); cloMenu(P.p, e); return; } if (P && !viewHide().pins && ppIs(P.p)) { e.preventDefault(); mapMenu([{ a: 'rec', t: 'Open the record', tip: `The record of ${P.p.poleId || 'this pole'}`, ico: '#i-list', go: () => openEditorFor(P.p.id) }, ...ppItems(P.p)], e, P.p.poleId || 'New pole'); return; }
     const R = lastR || routeModel(); let H = null; R.spans.forEach((s) => { const a = map.latLngToContainerPoint([s.a.lat, s.a.lon]), b = map.latLngToContainerPoint([s.b.lat, s.b.lon]), w = (b.x - a.x) ** 2 + (b.y - a.y) ** 2, t = w ? Math.max(0, Math.min(1, ((c.x - a.x) * (b.x - a.x) + (c.y - a.y) * (b.y - a.y)) / w)) : 0, d = Math.hypot(a.x + t * (b.x - a.x) - c.x, a.y + t * (b.y - a.y) - c.y); if (d < arTol(9) && (!H || d < H.d)) H = { d, s }; }); if (!H) return;
     const L0 = R.fib ? R.fib.list.filter((f) => f.path && f.path.some((x, i) => i && ((f.path[i - 1] === H.s.ia && x === H.s.ib) || (f.path[i - 1] === H.s.ib && x === H.s.ia)))) : []; if (!L0.length) return; e.preventDefault();
     const nm = odnCabNames(S.project), A = L0.slice(0, 6).flatMap((f) => { const id = fidOf(f), t = L0.length > 1 ? ` of ${nm[id] || `RUN ${f.n}`}` : '', k = lkItem({ fid: id }); return [{ ...k, t: k.a === 'lk' ? `Highlight ${t ? `the link${t}` : 'its link'}` : k.t }, ...(L0.length > 1 ? [] : splItem(`cab:${id}`))]; }); mapMenu(A, e, 'Cable');
@@ -26275,7 +26498,7 @@
   }
   function lkShow() { lkMap(); nbDraw(); declutterSoon(); lkBar(); if (drw && !$('drawing').hidden) drawDrawing(); }
   function lkBar() {
-    const b = $('lkBar'), on = !!lk && lk.project === S.project && !arPick && !routeMode; b.hidden = !on; document.body.classList.toggle('lk-on', !!lk); if (!on) return; const host = drw && !$('drawing').hidden ? $('drawWrap') : $('app'); if (b.parentNode !== host) host.appendChild(b); $('lkName').textContent = lk.name; $('lkSub').textContent = lk.sub; lkPlace(); lkSoon();
+    const b = $('lkBar'), on = !!lk && lk.project === S.project && !arPick && !routeMode; b.hidden = !on; document.body.classList.toggle('lk-on', !!lk); if (!on) return; const host = drwFront() ? $('drawWrap') : $('app'); if (b.parentNode !== host) host.appendChild(b); $('lkName').textContent = lk.name; $('lkSub').textContent = lk.sub; lkPlace(); lkSoon();
   }
   /** On the Drawing the bar stands under what is at the top there (Legend, ‹ Back to splicing, the word that no template is loaded), over none of it. */
   function lkPlace() {
@@ -26293,7 +26516,7 @@
   /** The whole link on the screen. */
   function lkFit() {
     if (!lk) return; const by = new Map(points.filter((p) => p.project === lk.project).map((p) => [String(p.id), p])), P = [...new Set(lk.segs.flatMap((s) => s.ids).concat(lk.at, [...Object.keys(lk.T.naps), ...Object.keys(lk.T.lcps)].map((k) => k.replace(/:\d$/, ''))))].map((i) => by.get(i)).filter(Boolean); if (!P.length) return;
-    if (!drw || $('drawing').hidden) { map.fitBounds(L.latLngBounds(P.map((p) => [p.lat, p.lon])), { padding: [70, 90], maxZoom: 19, animate: false }); return; }
+    if (!drw || $('drawing').hidden || (SP.on && SP.panes.includes('map'))) { map.fitBounds(L.latLngBounds(P.map((p) => [p.lat, p.lon])), { padding: [70, 90], maxZoom: 19, animate: false }); if (!drw || $('drawing').hidden) return; }
     const U = P.map((p) => C.utmForward(+p.lat, +p.lon, drw.zone, +p.lat < 0)), x = U.map((u) => u.E), y = U.map((u) => u.N), cv = $('drawCanvas'), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y); drw.view = { ...drw.view, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, sc: Math.min(cv.width * 0.8 / Math.max(20, x1 - x0), cv.height * 0.7 / Math.max(20, y1 - y0)) }; drawDrawing();
   }
   /** On the Drawing: with the plan shown, along each cable's own line as the plan draws it (the plan's odnLines), else from point to point. */
@@ -26312,7 +26535,7 @@
   /* the button that draws an area, on the Map and on the Drawing: a NAP boundary (the NAP inside it becomes its own, asked when there are several) or a cluster */
   const abOn = () => !!S.project && !isAcc() && isOdn() && permOk('edit') && !cefLockText(S.project);
   const abItems = (surf) => [{ a: 'abnap', t: 'Draw a NAP boundary', tip: 'The area a NAP covers: tap its corners', ico: '#i-odnarea', go: () => arStart({ k: 'nap', surf }) }, { a: 'abclu', t: 'Draw a cluster', tip: 'An area with its cluster ID: tap its corners', ico: '#i-odnclu', go: () => arStart({ k: 'cluster', surf }) }];
-  function abSync() { $('areaBtn').hidden = !abOn(); $('drawAreaBtn').hidden = !abOn(); $('rmNaps').hidden = !S.project || isAcc() || !isOdn(); $('rmNaps').setAttribute('aria-pressed', String(!viewHide().naps)); }
+  function abSync() { $('splitBtn').hidden = !S.project || !planTabsOn(S.project); $('areaBtn').hidden = !abOn(); $('drawAreaBtn').hidden = !abOn(); $('rmNaps').hidden = !S.project || isAcc() || !isOdn(); $('rmNaps').setAttribute('aria-pressed', String(!viewHide().naps)); }
   for (const [id, surf] of [['areaBtn', 'map'], ['drawAreaBtn', 'drawing']]) $(id).addEventListener('click', () => { const r = $(id).getBoundingClientRect(); mapMenu(abItems(surf), { clientX: r.left - 4, clientY: r.top }, 'Draw an area'); });
   $('rmNaps').addEventListener('click', () => { setPart('viewHide', 'naps', !viewHide().naps); abSync(); nbDraw(); declutterSoon(); });
   /** Drawn with no NAP chosen: the one NAP inside it that has no boundary yet is its NAP; several: asked; none: it waits (ODN network page). */
@@ -26320,7 +26543,7 @@
   /* (beta 7.78) in the pole's record: its NAP's power meter test (the first of its new NAPs; two on a pole: each by its name) */
   function edOpmSync() { const B = ed && ed.mode !== 'new' && !ed.acc && isOdn(ed.project || S.project) && BOQ_PURPOSES.includes(svPurpose(ed.project || S.project)) ? nbOf(points.find((p) => p.id === ed.id) || {}).filter((z) => !z.lcp && !z.ex) : [], box = $('napOpm'); box.hidden = !B.length; box.innerHTML = ''; B.forEach((z) => { const b = document.createElement('button'), n = opmSay(z.key); b.type = 'button'; b.className = 'btn small'; b.dataset.opm = z.key; b.textContent = `Power meter test${B.length > 1 ? ` of ${z.id || 'this NAP'}` : ''}${n ? ` · ${n}` : ''}`; box.appendChild(b); }); }
   $('napOpm').addEventListener('click', (e) => { const b = e.target.closest('[data-opm]'); if (b) guard(async () => { if (!ed || ed.mode === 'new') return; if (edDirty()) { toast('Save your changes first, then open its test', 3500); return; } const proj = ed.project || S.project, key = b.dataset.opm; ed.closeOK = true; await planShut(); splHooks.open(proj, { test: key }); }, 'Not opened'); });
-  $('napArea').addEventListener('click', () => guard(async () => { if (!ed || ed.mode === 'new') return; const id = ed.id; if (edDirty()) { toast('Save your changes first, then draw its boundary', 3500); return; } const z = arNaps().find((x) => x.rec.id === id); if (!z) return; ed.closeOK = true; const onD = !!drw && !$('drawing').hidden; await closeSheet(); await arForNap(z.key, onD && !$('drawing').hidden ? 'drawing' : 'map'); }, 'Not drawn'));
+  $('napArea').addEventListener('click', () => guard(async () => { if (!ed || ed.mode === 'new') return; const id = ed.id; if (edDirty()) { toast('Save your changes first, then draw its boundary', 3500); return; } const z = arNaps().find((x) => x.rec.id === id); if (!z) return; ed.closeOK = true; const onD = drwFront(); await closeSheet(); await arForNap(z.key, onD && !$('drawing').hidden ? 'drawing' : 'map'); }, 'Not drawn'));
   $('odnNetGo').addEventListener('click', odnOpen);
   /** Plan style › ODN network › NAP block: the name of the template's own Version 2 block (empty: the app's); a name the template in use has not is said. */
   $('psOdnBlk').addEventListener('click', () => guard(async () => {
@@ -31271,7 +31494,7 @@
   var PP_COL = ['#d6336c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#e8590c', '#0c8599', '#5c7cfa', '#f59f00'];
   function ppState() { S.pane = S.pane || {}; if (S.pane.open == null) S.pane.open = true; S.pane.show = S.pane.show || {}; return S.pane; }
   function ppColor(name) { return PP_COL[Math.max(0, allProjects().indexOf(name)) % PP_COL.length]; }
-  function deskOn() { return !!(deskMQ && deskMQ.matches); }
+  function deskOn() { return !!(deskMQ && deskMQ.matches) && !SP.on; } // ((beta 7.82) side by side: the map has no panes, its place is for the map)
   // (beta 7.53) In the Globe view the project you work on has a tick too, and one tick on the Projects heading is for all of them (the owner,
   // 11 Dec: "if globe button is used, the projects can also be deselect (add a deselect or select button on projects"). Unticked, its pins,
   // lines and labels leave the map: the panes they are drawn in are hidden (index.html, body.pp-nowork). Nothing is deleted; the GPS dot, the
@@ -31706,6 +31929,7 @@
     const nm = name || S.project, opt = o || {};
     if (!nm || !allProjects().includes(nm) || isAcc(nm)) return false;
     if (!profileOk()) { toast('Enter your details first (Settings → You)'); return false; }
+    if (SP.on && cefNow) { if (!(await splitTop())) return false; if (cefNow && cefNow.name === nm && !opt.at && !opt.tab && (!opt.pin || cefNow.pin === opt.pin) && (!opt.id || cefNow.id === opt.id)) return splitFront('cefSheet'); if (cefNow) splitShut('cefSheet'); } // (beta 7.82) shown beside others already
     if (stack.includes('cefSheet') || cefNow) return false;
     if (nm !== S.project) { S.project = nm; persist(); renderPoles(); }
     await cefOdfSync(nm).catch((e) => LOG.warn('cef.odf.sync', errInfo(e))); // ((beta 7.61, D) each site's ODF record as its CEF plan has it, the sketch changed or not)
@@ -32023,7 +32247,7 @@
   }
   window.__cefHost = { init: (job) => cefInit(job), jobDone: (job, r) => { const c = cefJobCtx[job]; if (c) c.done(r); }, addPicture: (f) => cefAddPicture(f), save: (s) => cefSave(s), takePhoto: () => cefTakePhoto(), zip: (files) => cefZip(files), deliver: (n, d, k) => cefDeliver(n, d, k),
     close: () => { if (stack[stack.length - 1] === 'cefSheet') { if (cefNow) cefNow.done = true; closeSheet(); } }, exporter: () => exporterInfo(), gps: () => cefGps(), logo: (how) => cefLogo(how),
-    nav: (cb) => planNav(cefNow, cb), goTab: (t, at) => guard(() => planGo(String(t || ''), at), 'Not opened'), toSplice: (o) => guard(() => cefToSplice(o && typeof o === 'object' ? o : {}), 'Splicing details not opened'), // (beta 7.69, navigation 3)
+    split: () => splitAsk('cefSheet'), nav: (cb) => planNav(cefNow, cb), goTab: (t, at) => guard(() => planGo(String(t || ''), at), 'Not opened'), toSplice: (o) => guard(() => cefToSplice(o && typeof o === 'object' ? o : {}), 'Splicing details not opened'), // (beta 7.69, navigation 3)
     mapPicture: (o) => cefMapPicture(o), setSign: (g) => cefSetSign(g), // beta 4.2
     photoDims: (ids) => cefPhotoDims(ids), // beta 4.3
     cefTpl: (job) => cefTplOf(job), dxfLib: () => cefDxfLib(), cefPdf: (text, o) => cefTplPdf(text, o), // (beta 7.15, CEF template)
@@ -32687,7 +32911,7 @@
     const R = name === S.project ? routeModel() : null, list = R && R.fib ? R.fib.list : []; // (the cables as Route has them: their paths on the records there are)
     const LA = R ? (() => { try { return autoLoops(projPoints(), R); } catch (e) { return null; } })() : null, SB = R ? new Map(R.spans.map((s) => [spanKey(s.ia, s.ib), s])) : null; // ((stage 29, item 77) the PMI's figures)
     const runs = list.filter((f) => f.path.length > 1).map((f) => ({ fid: fidOf(f), n: f.n, ex: !!f.ex, size: f.ex ? exCores(f) : (CAB[f.cab] || {}).cores || 0, cab: f.ex ? '' : f.cab || '',
-      fam: f.ex ? '' : (CAB[f.cab] || {}).fam || '', notSet: !f.ex && !CAB[f.cab], fpt: +f.fpt === 6 ? 6 : 12, cid: String(f.cableId || ''), meth: splMeth(f, SB), ...splRunLen(f, SB, LA), path: f.path.map(String),
+      fam: f.ex ? '' : (CAB[f.cab] || {}).fam || '', notSet: !f.ex && !CAB[f.cab], fpt: +f.fpt === 6 ? 6 : 12, cid: String(f.cableId || ''), ...fibTk(f), meth: splMeth(f, SB), ...splRunLen(f, SB, LA), path: f.path.map(String),
       sizes: f.ex ? EX_SIZES.slice() : SPL_NEW_SIZES.slice() }));
     const { siteName: site, plaId: planId } = site3(name);
     const g = cefSign(), T = tmTeam(name), ck = T && T.accepted ? String(T.accepted.byName || T.accepted.by || '') : ''; // (the names of the CEF sheets: the same three)
@@ -32708,12 +32932,13 @@
     const nm = name || S.project, opt = o || {}; if (!opt.test && !permGate('plan', 'splice')) return false; // (beta 7.16, Permissions) the splicing details are sheets of the plan: Plan drawing ((beta 7.78) a NAP's power meter test is survey work: open to whoever surveys, and nothing else of the page)
     if (!nm || !allProjects().includes(nm) || isAcc(nm) || !BOQ_PURPOSES.includes(svPurpose(nm))) return false;
     if (!profileOk()) { toast('Enter your details first (Settings → You)'); return false; }
-    if (stack.includes('spliceSheet') || stack.includes('cefSheet') || splNow) return false;
+    if (SP.on && splNow) { if (!(await splitTop())) return false; const w = $('spliceFrame').contentWindow, p = w && w.AskPage; if (splNow && splNow.name === nm && !opt.back && !opt.test && (!opt.focus || (p && p.go))) { splitFront('spliceSheet'); if (opt.focus) p.go(String(opt.focus)); return true; } if (splNow) splitShut('spliceSheet'); } // (beta 7.82) shown beside others already
+    if (stack.includes('spliceSheet') || (stack.includes('cefSheet') && !SP.on) || splNow) return false;
     if (nm !== S.project) { S.project = nm; persist(); renderPoles(); }
     if (!splCables(nm)) { toast('Draw the cables first (Route → Cables): the splicing details follow them', 5000); return false; }
     await cloGate('splice'); // ((beta 7.59) Automatic closures: asked first (Not now goes on)
     await cefOdfSync(nm).catch((e) => LOG.warn('cef.odf.sync', errInfo(e))); // ((beta 7.61, D) each site's ODF record as its CEF plan has it
-    if (stack.includes('spliceSheet') || stack.includes('cefSheet') || splNow) return false;
+    if (stack.includes('spliceSheet') || (stack.includes('cefSheet') && !SP.on) || splNow) return false;
     splNow = { name: nm, from: planFrom(opt), focus: String(opt.focus || ''), back: opt.back && typeof opt.back === 'object' ? opt.back : null, wrote: false, had: splPids(nm), taken: [], opmPh: points.filter((p) => p.project === nm).flatMap(opmPids), test: String(opt.test || ''), testOnly: !!opt.test && !permOk('plan') }; splBack = null; try { splBackSync(); } catch (e) { /* the Drawing not there */ } // ((stage 29, item 71) where the page was: given back (opt.back) or let go) // ((stage 28) the photos it had and those added: swept at the close when nothing uses them)
     LOG.info('splice.open', { view: !!cefLockText(nm), focus: !!opt.focus });
     openSheet('spliceSheet');
@@ -33100,7 +33325,7 @@
     const p = points.find((x) => String(x.id) === id && x.project === c.name);
     if (!p || !Number.isFinite(+p.lat) || !Number.isFinite(+p.lon)) return false;
     LOG.info('splice.map', { el: elemOf(p) });
-    splBack = { name: c.name, place: splPlace(place), from: planRun(c) }; c.go = true; // (stage 29, item 71) where the page was, for ‹ Back to splicing ((beta 7.69) and what its own back goes to, when that is a CEF plan)
+    if (SP.on) splBack = null; else splBack = { name: c.name, place: splPlace(place), from: planRun(c) }; c.go = true; // (stage 29, item 71) where the page was, for ‹ Back to splicing ((beta 7.69) and what its own back goes to, when that is a CEF plan)
     await closeAll(); hlId = p.id; hlFrom = 'splice'; hlQ = ''; hlSpl = c.name; hlDraw();
     map.setView([+p.lat, +p.lon], Math.max(map.getZoom(), 19)); mapPulse(+p.lat, +p.lon); // ((stage 40, item 156) it pulses)
     return true;
@@ -33131,13 +33356,20 @@
       b.style.cssText = 'position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:6;box-shadow:0 2px 10px rgba(0,0,0,.25)'; b.addEventListener('click', splBackGo); w.appendChild(b); }
     b.hidden = false;
   }
+  /** (beta 7.82) The Drawing opened at a record (from the map's menu of a closure), centred and picked. */
+  /** Side by side: the Drawing in front, as it is or opened (false: one view). */
+  const splitDraw = async () => { if (!SP.on) return false; await splitTop(); if (!SP.on) return false; if (SP.panes.includes('drawing') && drw && drw.project === S.project) splitFront('drawing'); else openDrawing(); return true; };
+  splHooks.toDraw = async (id) => {
+    if (!(await splitDraw())) { await closeAll(); openDrawing(); } await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const it = drw && drw.items.find((x) => String(x.p.id) === String(id)); if (!it) return false; const cv = $('drawCanvas'); drw.view = { ...drw.view, sc: Math.max(drw.view.sc || 0, cv.width / 90) }; drw.found = String(it.p.id); drw.pulse = { id: String(it.p.id), t0: performance.now(), tm: 0 }; drawCefShow(it.p.id); return true;
+  };
   /** Show on the Drawing: the page closes (its work saved), the Drawing opens on that record, centred and picked, with ‹ Back to splicing. */
   async function spliceShowOnDrawing(id, place) {
     const c = splNow; if (!c || c.name !== S.project) return false;
     const p = points.find((x) => String(x.id) === id && x.project === c.name); if (!p) return false;
     LOG.info('splice.drawing', { el: elemOf(p) });
-    splBack = { name: c.name, place: splPlace(place), from: planRun(c) }; c.go = true;
-    await closeAll(); openDrawing();
+    if (SP.on) splBack = null; else splBack = { name: c.name, place: splPlace(place), from: planRun(c) }; c.go = true;
+    if (!(await splitDraw())) { await closeAll(); openDrawing(); }
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const it = drw && drw.items.find((x) => String(x.p.id) === id); if (!it) { splBackSync(); return false; }
     const cv = $('drawCanvas'); drw.view = { ...drw.view, sc: Math.max(drw.view.sc || 0, cv.width / 90) };
@@ -33196,7 +33428,7 @@
     cefSwapOk: () => { const n = splNow && splNow.name; if (!n || !pmeta(n).cefSwap) return false; const { cefSwap, ...m } = pmeta(n); S.meta[n] = m; persist(); LOG.info('cef.swap.ok', { n: (cefSwap.sites || []).length }); return true; }, // ((beta 7.61, G) the sites checked after CEF plans were taken alone
     cloNeed: () => (splNow && splNow.name === S.project ? cloForPage() : null), cloAdd: (id, v) => cloFromPage(v && typeof v === 'object' ? v : {}), // ((beta 7.59) Automatic closures: the button, Add them, its Undo and Redo
     deliver: (n, d, k) => spliceDeliver(n, d, k), close: () => { if (stack[stack.length - 1] === 'spliceSheet') { if (splNow) splNow.done = true; closeSheet(); } }, exporter: () => exporterInfo(),
-    nav: (cb) => planNav(splNow, cb), goTab: (t, at) => guard(() => planGo(String(t || ''), at), 'Not opened'), toCef: (id, at) => guard(() => spliceToCef(String(id || ''), at), 'CEF plan not opened'), // (beta 7.69, navigation 3)
+    split: () => splitAsk('spliceSheet'), nav: (cb) => planNav(splNow, cb), goTab: (t, at) => guard(() => planGo(String(t || ''), at), 'Not opened'), toCef: (id, at) => guard(() => spliceToCef(String(id || ''), at), 'CEF plan not opened'), // (beta 7.69, navigation 3)
     showOnMap: (id, place) => spliceShowOnMap(String(id || ''), place), showOnDrawing: (id, place) => spliceShowOnDrawing(String(id || ''), place), openRec: (id, place) => spliceOpenRec(String(id || ''), place), addPhoto: (f) => splAddPhoto(f), opmPhoto: (f) => splAddPhoto(f, true), opmSrc: (id, big) => opmSrc(String(id || ''), !!big), opmRead: (id, nm) => opmRead(String(id || ''), nm), /* ((beta 7.78) a photo of the meter at a NAP's port */ photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
   /* (stage 28, item 68) Photos on an element of the splicing (a closure, an ODF, a dummy NAP, a bypass, a cable): kept in the photo store
      as the Drawing's photo notes are (splp…); meta.splice2.A.photos holds only references: { 'pt:<id>' | 'cab:<fid>': [{ id, at, w, h }] }.
@@ -33288,7 +33520,7 @@
   }
   /** What a plan's page shows in its header: { cur, from, tabs: [{ t, label, st, say }] or null (a CEF-Plan task: none) }. cb: again, once the splicing's state is worked out. */
   function planNav(c, cb) {
-    if (!c) return null; const name = c.name, cur = c === cefNow ? 'cef' : 'splice', from = { k: c.from.k, label: c.from.label }, make = (P) => ({ cur, from, tabs: planTabsOn(name) ? [{ t: 'plan', label: 'Plan', st: '', say: '' }, { t: 'cef', label: 'CEF plan', ...P.cef }, { t: 'splice', label: 'Splicing', ...P.spl }] : null });
+    if (!c) return null; if (typeof cb === 'function') planCb[c === cefNow ? 'cef' : 'splice'] = cb; const name = c.name, cur = c === cefNow ? 'cef' : 'splice', from = SP.on ? { k: 'split', label: 'Close' } : { k: c.from.k, label: c.from.label }, make = (P) => ({ cur, from, ...(planTabsOn(name) ? { split: SP.on ? 'on' : 'off' } : {}), tabs: planTabsOn(name) ? [{ t: 'plan', label: 'Plan', st: '', say: '' }, { t: 'cef', label: 'CEF plan', ...P.cef }, { t: 'splice', label: 'Splicing', ...P.spl }] : null });
     const P = planState(name); if (P.spl.wait && planTabsOn(name) && typeof cb === 'function') splReady(name).then((r) => { if (c === cefNow || c === splNow) cb(make({ ...planState(name), spl: splSay(r) })); }).catch((e) => LOG.warn('splice.state', errInfo(e)));
     return make(P);
   }
@@ -33306,6 +33538,7 @@
     const sh = stack[stack.length - 1], c = sh === 'cefSheet' ? cefNow : sh === 'spliceSheet' ? splNow : null; if (!c || planBusy || !planTabsOn(c.name) || (t === 'cef') === (c === cefNow) && t !== 'plan') return false;
     const name = c.name; planBusy = true;
     try {
+      if (SP.on) { LOG.info('plan.tab', { tab: t, from: sh, split: 1 }); if (t === 'plan') { if (!splitFront('drawing')) openDrawing(); return true; } if (t === 'splice') return splCan(name) ? await spliceOpen(name) : false; if (cefNow) return splitFront('cefSheet'); const pin = await planSite(name); return pin ? await cefOpen(name, { pin }) : false; } // (beta 7.82) side by side: beside this one
       if (t === 'splice' && !splCan(name)) return false;
       let pin = ''; if (t === 'cef') { pin = await planSite(name); if (!pin || !permGate('cef', 'open') || (c !== splNow)) return false; }
       LOG.info('plan.tab', { tab: t, from: sh }); c.go = true; const A = planAt && planAt.name === name ? planAt : { name };
@@ -33321,11 +33554,11 @@
   /** The CEF plan's riser closure › Open in splicing: the splicing on that closure (o.pole: its riser pole on the plan, o.el: a closure drawn there); its back comes to the CEF plan, where it was (o.at). */
   async function cefToSplice(o) {
     const c = cefNow; if (!c || stack[stack.length - 1] !== 'cefSheet' || !planTabsOn(c.name) || !splCan(c.name)) return false;
-    const { name, id, pin } = c, up = planRun(c), at = splPlace(o.at); LOG.info('plan.link', { to: 'splice' }); c.go = true; await planShut(); await splCefNeed(name);
+    const { name, id, pin } = c, up = planRun(c), at = splPlace(o.at); LOG.info('plan.link', { to: 'splice' }); c.go = true; if (!SP.on) await planShut(); await splCefNeed(name);
     let focus = pin; try { const d = spliceData(name), q = (d.cef || []).find((x) => x.plan === id), of = (cid) => { const r = d.records.find((x) => x.id === cid); return (r && r.cef) || {}; };
       if (q) focus = q.clos.find((cid) => (o.el ? of(cid).el === String(o.el) : !!o.pole && of(cid).rp === String(o.pole))) || q.clos[0] || pin; } catch (e) { LOG.warn('plan.link', errInfo(e)); }
     const from = { k: 'cef', label: 'CEF plan', run: () => cefOpen(name, { id, pin, at, from: up }) };
-    const ok = await spliceOpen(name, { focus, from }); if (!ok) await from.run(); return ok;
+    const ok = await spliceOpen(name, SP.on ? { focus } : { focus, from }); if (!ok && !SP.on) await from.run(); return ok;
   }
   /** The sites of the splicing whose CEF plan can be opened from there: { a site's or its ODF's id on the page: { pin, made } }. */
   function planPins(name) {
@@ -33339,7 +33572,7 @@
   async function spliceToCef(id, at) {
     const c = splNow; if (!c || stack[stack.length - 1] !== 'spliceSheet' || !permGate('cef', 'open')) return false;
     const name = c.name, P = planPins(name)[id]; if (!P) return false;
-    const up = planRun(c), place = splPlace(at); LOG.info('plan.link', { to: 'cef' }); c.go = true; await planShut();
+    const up = planRun(c), place = splPlace(at); LOG.info('plan.link', { to: 'cef' }); if (SP.on) return cefOpen(name, { pin: P.pin }); c.go = true; await planShut();
     const from = { k: 'splice', label: 'Splicing', run: () => spliceOpen(name, { back: place, focus: id, from: up }) };
     const ok = await cefOpen(name, { pin: P.pin, from }); if (!ok) await from.run(); return ok;
   }
@@ -33483,7 +33716,7 @@
     splChkT = 0; if (S.project && projPoints().length) renderSummary(projPoints());
     if (!$('projects').hidden) { renderWorkflow(); renderProg(); renderDoneHint(); cefHooks.projects(); if (names.some((n) => n !== S.project && splReadyKept(n))) renderTaskList(); } // (not the whole screen: a field may be being typed in)
   }
-  splHooks.remind = () => setTimeout(() => { if (stack[stack.length - 1] === 'drawing') guard(splRemind, 'Reminder not shown'); }, 400);
+  splHooks.remind = () => setTimeout(() => { if (stack[stack.length - 1] === 'drawing' && !(SP.on && splNow)) guard(splRemind, 'Reminder not shown'); }, 400);
   /** Export the plan: the plans still to make for this project, with a button to each (softer than a download warning). */
   function renderPlansNeed() {
     const box = $('dxfPlansNeed'); if (!box) return; if (!drawOn() || isAcc()) { box.hidden = true; return; }
@@ -33966,6 +34199,7 @@
   window.__polecam.fileNewer = (by, me) => fileNewer(by, me); window.__polecam.noPlan = () => { const n = $('drawNoPlan'); return !n ? null : { why: drw ? drw.noPlan || null : null, shown: !n.hidden, text: n.hidden ? '' : n.querySelector('span').textContent, btns: n.hidden ? [] : [...n.querySelectorAll('button')].filter((b) => !b.hidden).map((b) => b.textContent), edits: drw ? drwEditsN(drw.project) : 0 }; }; // ((beta 7.50, shares shown) tests: a file's app against this one; the Drawing's notice when it has no plan to show)
   window.__polecam.drwView = (o) => { if (drw && drw.view) Object.assign(drw.view, o); }; // (where it looks, not drawn yet: cx, cy metres, sc canvas pixels a metre)
   /** (tests) The Drawing drawn as before (its own labels, tags, cable labels) even with the plan's preview: on, or back to the plan. */
+  window.__polecam.split = { on: (v) => splitOn(v), off: (k) => splitOff(k || 'map'), now: () => ({ on: SP.on, panes: SP.panes.slice(), front: SP.front, stack: stack.slice() }) }; // (beta 7.82, for the tests)
   window.__polecam.drwPlanHold = (on) => { drwPlanHold = !!on; if (drw && !$('drawing').hidden) { drwPhHint(); drwPlanUi(); renderDrawLegend(); drawDrawing(); } };
   /** (tests) The first segment of the plan's first line of colour c (e.g. '#ff0000'), in page pixels and metres; null: none. */
   window.__polecam.drwPlanProbe = (c) => { const P = drw && drw.ph && drw.ph.plan; if (!P) return null; const { items, subs, pts } = P.raw;

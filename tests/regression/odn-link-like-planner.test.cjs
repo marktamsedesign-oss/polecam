@@ -36,9 +36,10 @@ test('2: a road is crossed only where needed, by the shortest crossing', () => {
 });
 test('3: no span over the longest span; another setting reaches farther', () => {
   const recs = [olt(-10, 6), rec('p1', 20, 6), rec('p2', 60, 6), rec('p3', 290, 6), rec('p4', 330, 6)], I = net(recs, [road([[-20, 0], [400, 0]], 'Demo Street')]);
-  const R = L.link(I, { maxSpan: 200 }); assert.deepEqual(R.runs.map((r) => r.path.join(' ')), ['olt p1 p2']); assert.deepEqual(R.away.map((x) => x.id), ['p3', 'p4']); assert.match(R.away[0].why, /200 m/);
-  const far = L.link(I, { maxSpan: 240 }); assert.equal(far.away.length, 0); assert.equal(far.n.long, 230);
-  const lone = L.link(net(recs.slice(0, 3).concat([rec('p9', 900, 900)]), I.roads), {}); assert.deepEqual(lone.away, [{ id: 'p9', why: 'no pole within 200 m of it' }]);
+  /* (changed on purpose in beta 7.82, the owner: "if no poles, then put propose new poles on the path": where the road goes on, new poles are proposed on it; poles: false, none are, as before) */
+  const N = L.link(I, { maxSpan: 200 }); assert.deepEqual(N.away, []); assert.ok(N.n.long <= 200); assert.ok(N.poles.length >= 1 && N.poles.length <= 5, `${N.poles.length} new poles over 230 m`); const R = L.link(I, { maxSpan: 200, poles: false }); assert.deepEqual(R.runs.map((r) => r.path.join(' ')), ['olt p1 p2']); assert.deepEqual(R.away.map((x) => x.id), ['p3', 'p4']); assert.match(R.away[0].why, /200 m/);
+  const far = L.link(I, { maxSpan: 240, poles: false }); assert.equal(far.away.length, 0); assert.equal(far.n.long, 230);
+  const lone = L.link(net(recs.slice(0, 3).concat([rec('p9', 900, 900)]), I.roads), {}); assert.deepEqual(lone.away, [{ id: 'p9', why: 'no road or path of the map leads to it from the OLT' }]);
 });
 test('3b: a long span only where no pole stands on the way', () => {
   /* the straight way over an empty lot is one 150 m span; along the street it is 4 of 40 m */
