@@ -7,6 +7,8 @@
    drags. No round button is under the header with its tabs or off the plan, at the largest text size and on a phone on its side too. What Regenerate
    says shows while folded; when the preview could not be made Regenerate itself does. A tutorial step on a folded button opens the fold. Edit route
    keeps its own column, a computer all of them. It fails if CEF or Splicing come back into the column or it grows past the plan again.
+   Changed on purpose in beta 7.82 (the owner, 27 Dec 2026: "can you add a sliced view"): on a phone the button for the views side by side is one of the folded tools (the header is full there); on a tablet and a
+   computer it is in the header.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up.
    Run: node --test tests/regression/drawing-tools-fold.spec.cjs */
 'use strict';
@@ -32,7 +34,7 @@ test('1. a phone: Edit route, Fit, Map and the fold; it opens, closes and is rem
   const P = N.proj({ splice2: N.SAVED }), { ctx, page, errors } = await N.open(env, { projects: N.set(P), dev: N.PHONE412 }); await N.drawing(page);
   assert.equal(await page.evaluate(() => document.querySelectorAll('#drawCef, #drawSpl, .drwtools .pdot').length), 0, 'no CEF plan or Splicing button in the column: they are the tabs');
   let c = await column(page); assert.deepEqual(c.ids, MAIN, 'closed to start with'); fine(c, 'closed'); const at = c.at; assert.deepEqual(c.fold, { open: 'false', say: 'Show more drawing tools', icon: '#i-tools' });
-  await press(page, 'drawToolsBtn'); c = await column(page); assert.deepEqual(c.ids, ['drawInfoBtn', 'drawPeg', 'drawLabels', ...MAIN]); fine(c, 'open'); assert.deepEqual(MAIN.map((k) => c.at[k]), MAIN.map((k) => at[k]), 'those always shown stay where they are');
+  await press(page, 'drawToolsBtn'); c = await column(page); assert.deepEqual(c.ids, ['drawSplit', 'drawInfoBtn', 'drawPeg', 'drawLabels', ...MAIN]); fine(c, 'open'); assert.deepEqual(MAIN.map((k) => c.at[k]), MAIN.map((k) => at[k]), 'those always shown stay where they are');
   assert.deepEqual(c.fold, { open: 'true', say: 'Hide more drawing tools', icon: '#i-chev' });
 
   /* each does what it did */
@@ -58,7 +60,7 @@ test('2. seven screens, the normal and the largest text, Regenerate and Get the 
     const P = N.proj({ splice2: N.SAVED }), { ctx, page, errors } = await N.open(env, { projects: N.set(P), dev: phone(w, h) }); await N.drawing(page);
     for (const fs of [1, 1.45]) for (const open of [false, true]) {
       await page.evaluate((v) => document.documentElement.style.setProperty('--fs', String(v)), fs); if (((await column(page)).fold.open === 'true') !== open) await press(page, 'drawToolsBtn'); await N.wait(page, 200); await withPlan(page);
-      const c = await column(page), s = `${w} x ${h}, text ${fs}, ${open ? 'open' : 'closed'}`; fine(c, s); assert.deepEqual([...c.ids].sort(), (open ? [...MAIN, 'drawInfoBtn', 'drawPeg', 'drawLabels', 'drawRegen', 'drawRoads'] : MAIN).slice().sort(), s);
+      const c = await column(page), s = `${w} x ${h}, text ${fs}, ${open ? 'open' : 'closed'}`; fine(c, s); assert.deepEqual([...c.ids].sort(), (open ? [...MAIN, ...(w < 700 ? ['drawSplit'] : []), 'drawInfoBtn', 'drawPeg', 'drawLabels', 'drawRegen', 'drawRoads'] : MAIN).slice().sort(), s);
     }
     assert.deepEqual(errors, []); await ctx.close();
   }));

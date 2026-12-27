@@ -4,6 +4,16 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.82 / 2.45.84 (on beta 7.81 / 2.45.83; main is 2.45.80): Auto design along the roads, one main trunk, closures the same on every page, views side by side
+
+- The whole suite once, on commit 458372c (27 Dec 2026): 534 files, 494 passed, 38 skipped (private inputs), 2 failed. Both put right after it and run again: `plan-tabs-on-every-drawing.spec.cjs` (the new button for the views
+  did not fit the Drawing's header on a 360 px phone: on a phone it is one of the round tools now) and `tutorial-search.test.cjs` (a sentence of the tutorial). With them the 31 files that read the Drawing's header, its round
+  tools or the tutorial: all passed.
+- The data links: 227 of 227 tests in 60 files.
+- New: `odn-auto-design-on-the-roads.test.cjs`, `odn-auto-design-one-trunk.test.cjs`, `odn-auto-design-unused-poles-hidden.spec.cjs`, `odn-boundary-enter-esc-right-click.spec.cjs`, `odn-drawings-show-every-box-and-closure.test.cjs`,
+  `views-side-by-side.spec.cjs`, `link-odn-closure-id-on-every-page.spec.cjs`, `link-odn-surveyed-pole-in-place-of-a-new-one.spec.cjs`, `link-odn-one-trunk-design-in-the-kmz-and-the-as-built.spec.cjs`. Those that can run on 7.81 fail there.
+- Not checked here: a real site's roads (only the sample's and made-up towns), the APK on a phone, and the views on a real tablet.
+
 ## Beta 7.81 / 2.45.83 (on beta 7.80 / 2.45.82; main is 2.45.80): the meter reader, the fewest LCPs, ODF ports of a leg, clusters and boundaries edited
 
 The owner (26 Dec): five points, with answers to each choice. In the README's "What changed" (beta 7.81 / 2.45.83), with the three older tests changed on purpose, and in CLAUDE.md. New: the 7 files under "Beta 7.81 / 2.45.83" in
