@@ -795,3 +795,5 @@ body.busy .stage,body.busy .panel{cursor:progress}
   .hdr .ptabs{padding:0 2px}      /* (the top bar stays as high as it was: the drawing keeps its room) */
   .ib{position:relative}.ib::after{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px}
 }
+/* (beta 7.82) */
+.psplit{flex:none;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border:1px solid var(--line);border-radius:10px;background:none;color:inherit;cursor:pointer}.psplit svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}.psplit[aria-pressed=true]{background:var(--ink);color:var(--surf,#fff)}@media (pointer:coarse){.psplit{width:44px;height:44px}}
