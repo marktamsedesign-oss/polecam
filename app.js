@@ -1281,7 +1281,7 @@
       const a = f.slice(0, i).reduce((x, y) => x + y, 0), g0 = i ? 3 : 0, g1 = i < n - 1 ? 3 : 0, H = '(100% - var(--kb, 0px))'; e.classList.toggle('pane-front', SP.front === id); st.zIndex = ''; st.right = 'auto'; st.bottom = 'auto';
       if (row) { st.left = `calc(${(a * 100).toFixed(3)}% + ${g0}px)`; st.width = `calc(${(f[i] * 100).toFixed(3)}% - ${g0 + g1}px)`; st.top = '0'; st.height = `calc${H}`; st.visibility = ''; } else if (kb) { st.left = '0'; st.width = '100%'; st.top = '0'; st.height = `calc${H}`; st.visibility = id === SP.front ? '' : 'hidden'; } else { st.left = '0'; st.width = '100%'; st.top = `calc(${H} * ${a.toFixed(5)} + ${g0}px)`; st.height = `calc(${H} * ${f[i].toFixed(5)} - ${g0 + g1}px)`; st.visibility = ''; } });
     if (on && !kb) for (let i = 1; i < n; i++) { const d = document.createElement('div'), a = f.slice(0, i).reduce((x, y) => x + y, 0); d.className = 'splitbar'; d.setAttribute('role', 'separator'); d.tabIndex = 0; d.setAttribute('aria-orientation', row ? 'vertical' : 'horizontal'); d.setAttribute('aria-label', `Between ${SPV[L0[i - 1]]} and ${SPV[L0[i]]}: drag to size them`); d.title = 'Drag to size the views. Double-click: the same size'; d.style[row ? 'left' : 'top'] = `calc(${(a * 100).toFixed(3)}% - 3px)`; splitDrag(d, i, row); B.appendChild(d); }
-    $('splitCover').hidden = !on || L0.includes('map'); deskLayout(); splitCss(); splitNav(); window.dispatchEvent(new Event('resize')); try { map.invalidateSize({ animate: false }); } catch (e) { /* not ready */ }
+    $('splitCover').hidden = !on || L0.includes('map'); deskLayout(); splitBtnAt(); splitCss(); splitNav(); window.dispatchEvent(new Event('resize')); try { map.invalidateSize({ animate: false }); } catch (e) { /* not ready */ }
     [['drawSplit', 'drawing'], ['splitBtn', 'map']].forEach(([id]) => { const e = $(id); if (e) e.setAttribute('aria-pressed', String(on)); });
   }
   /** The width rules of the map's and the Drawing's looks (index.html's @media) go by the view's width, not the window's. */
@@ -1290,6 +1290,11 @@
     if (!SP.on && !splitMQ) return; if (!splitMQ) { splitMQ = []; for (const sh of document.styleSheets) { let R = []; try { R = [...sh.cssRules]; } catch (e) { continue; } R.forEach((r) => { if (!r.media || !r.cssRules || !/^\((min|max)-width: ?[\d.]+px\)$/.test(r.media.mediaText)) return; const t = [...r.cssRules].map((q) => q.selectorText || '').join(','), of = /#draw|\.drw|\.rhsz/.test(t) ? 'drawing' : /#topbar|#brandBtn|#legendBtn|#odlCard/.test(t) ? 'map' : '', m = /(min|max)-width: ?([\d.]+)/.exec(r.media.mediaText); if (of) splitMQ.push({ r, was: r.media.mediaText, of, min: m[1] === 'min', w: +m[2] }); }); } }
     splitMQ.forEach((q) => { let t = q.was; if (SP.on && SP.panes.includes(q.of)) { const w = splitEl(q.of).clientWidth - (q.of === 'drawing' ? 50 : 0); t = (q.min ? w >= q.w : w <= q.w) ? 'all' : 'not all'; } if (q.r.media.mediaText !== t) q.r.media.mediaText = t; }); /* (50: its button for the views) */
   }
+  /** The Drawing's button for the views: in its header; where the Drawing is narrow (a phone, a part of the window) the header is full, so with its round tools (folded there as they are; side by side: always shown). */
+  function splitBtnAt() {
+    const b = $('drawSplit'), T = $('drawToolsBtn').parentNode, nar = drwWide() < 700; if (nar && b.parentNode !== T) { T.insertBefore(b, $('drawToolsBtn')); b.className = 'round'; } else if (!nar && b.parentNode === T) { $('drawSetBtn').parentNode.insertBefore(b, $('drawSetBtn')); b.className = 'drwsetbtn drwsplit'; } b.classList.toggle('tfold', nar && !SP.on);
+  }
+  window.addEventListener('resize', () => { if (!$('drawing').hidden) splitBtnAt(); });
   function splitDrag(d, i, row) {
     const key = SP.panes.join(), set = (v) => { const f = (SP.f[key] || SP.panes.map(() => 1 / SP.panes.length)).slice(), a = f.slice(0, i - 1).reduce((x, y) => x + y, 0), two = f[i - 1] + f[i], m = 0.18; f[i - 1] = Math.max(m, Math.min(two - m, v - a)); f[i] = two - f[i - 1]; SP.f[key] = f; };
     let t = 0; const at = (e) => (row ? e.clientX / window.innerWidth : e.clientY / window.innerHeight);
@@ -16298,7 +16303,7 @@
   const planTabsOn = (name) => !!name && allProjects().includes(name) && !isAcc(name) && BOQ_PURPOSES.includes(svPurpose(name));
   function pfTabs() {
     const el = $('drwTabs'); if (!el) return; const on = (stack.includes('drawing') || (SP.on && SP.panes.includes('drawing'))) && planTabsOn(S.project);
-    el.hidden = !on; $('drawSplit').hidden = !on; $('drawing').querySelector('header').classList.toggle('pf-tabs', on);
+    el.hidden = !on; $('drawSplit').hidden = !on; splitBtnAt(); $('drawing').querySelector('header').classList.toggle('pf-tabs', on);
   }
   $('drwTabs').addEventListener('click', (ev) => {
     const b = ev.target.closest('button[data-tab]'); const name = S.project; if (!b || !planTabsOn(name)) return;
