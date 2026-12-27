@@ -369,3 +369,13 @@ odn-auto-design-fewest-lcps.test.cjs
 odn-auto-design-again.spec.cjs
 odn-meter-reading-not-the-wavelength.test.cjs
 link-odn-meter-photo-each-wavelength.spec.cjs
+# Beta 7.82 / 2.45.84
+link-odn-closure-id-on-every-page.spec.cjs
+link-odn-surveyed-pole-in-place-of-a-new-one.spec.cjs
+link-odn-one-trunk-design-in-the-kmz-and-the-as-built.spec.cjs
+odn-auto-design-on-the-roads.test.cjs
+odn-auto-design-one-trunk.test.cjs
+odn-auto-design-unused-poles-hidden.spec.cjs
+odn-boundary-enter-esc-right-click.spec.cjs
+odn-drawings-show-every-box-and-closure.test.cjs
+views-side-by-side.spec.cjs

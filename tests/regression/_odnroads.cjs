@@ -5,8 +5,8 @@ const NAPS = ['s1_1', 's1_3', 's1_5', 's1_7', 's2_2', 's2_5', 's3_2', 's3_4', 's
 /** Three streets; the main street's end and its corner with the third street have no poles. o.ver: the ODN version. */
 const town = () => { const I = W.nap(W.town({ nx: 3, ny: 2 }), NAPS); I.records = I.records.filter((r) => !['m11', 'm12', 's3_1'].includes(r.id)); return I; };
 async function open(env, P, o) {
-  o = o || {}; const I = o.I || town(), L = W.toApp(I, P); L.meta.odn.ord = 1; L.meta.odn.ver = o.ver || 2; if (o.with) o.with(L);
-  const V = await env.open({ dev: o.dev || R.COMPUTER, user: R.JUAN, project: P, projects: { [P]: { recs: L.recs, meta: L.meta }, ...(o.more || {}) } }); V.page.setDefaultTimeout(15000); await V.page.route('**/api/interpreter', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(W.osm(I)) })); await N.synced(V.page); return { ...V, id: L.id };
+  o = o || {}; const I = o.I || town(), L = W.toApp(I, P); L.recs.forEach((r) => { r.id = r.id.replace(/_/g, 'q'); }); /* (letters and digits only, as the app's own keys: an As-Built's are looked up by them) */ L.meta.odn.ord = 1; L.meta.odn.ver = o.ver || 2; if (o.with) o.with(L);
+  const V = await env.open({ dev: o.dev || R.COMPUTER, user: R.JUAN, ...(o.seed ? { seed: o.seed } : {}), project: P, projects: { [P]: { recs: L.recs, meta: L.meta }, ...(o.more || {}) } }); V.page.setDefaultTimeout(15000); await V.page.route('**/api/interpreter', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(W.osm(I)) })); await N.synced(V.page); return { ...V, id: (x) => L.id(x).replace(/_/g, 'q') };
 }
 const propose = async (page) => { await R.closeAll(page); await page.evaluate(() => window.__polecam.odn.open()); await page.click('[data-odl="auto"]'); await page.waitForFunction(() => window.__polecam.odn.design() && !document.getElementById('odlCard').hidden, null, { timeout: 20000 }); await page.waitForTimeout(300); };
 const accept = async (page) => { await page.click('#odlOk'); await page.waitForSelector('#cloBar [data-clo="odlundo"]', { timeout: 15000 }); await page.waitForTimeout(300); };
