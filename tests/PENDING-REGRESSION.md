@@ -9,7 +9,7 @@ the release to **Done** with the results.
 - The whole suite once, on commit 458372c (27 Dec 2026): 534 files, 494 passed, 38 skipped (private inputs), 2 failed. Both put right after it and run again: `plan-tabs-on-every-drawing.spec.cjs` (the new button for the views
   did not fit the Drawing's header on a 360 px phone: on a phone it is one of the round tools now) and `tutorial-search.test.cjs` (a sentence of the tutorial). With them the 31 files that read the Drawing's header, its round
   tools or the tutorial: all passed.
-- The data links: 227 of 227 tests in 60 files.
+- The data links: 198 of 198 tests in 57 files (`link-*`), here and on GitHub.
 - New: `odn-auto-design-on-the-roads.test.cjs`, `odn-auto-design-one-trunk.test.cjs`, `odn-auto-design-unused-poles-hidden.spec.cjs`, `odn-boundary-enter-esc-right-click.spec.cjs`, `odn-drawings-show-every-box-and-closure.test.cjs`,
   `views-side-by-side.spec.cjs`, `link-odn-closure-id-on-every-page.spec.cjs`, `link-odn-surveyed-pole-in-place-of-a-new-one.spec.cjs`, `link-odn-one-trunk-design-in-the-kmz-and-the-as-built.spec.cjs`. Those that can run on 7.81 fail there.
 - Not checked here: a real site's roads (only the sample's and made-up towns), the APK on a phone, and the views on a real tablet.
