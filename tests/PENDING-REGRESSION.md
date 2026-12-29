@@ -4,6 +4,14 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.85 / 2.45.87 (on beta 7.84 / 2.45.86; main is 2.45.80): the exporter's logo, mini NAP boxes, Dummy NAPs counted, a KMZ to Map Layers; the new settings (vendors, admins, sheet script v2.43.13)
+
+The owner (29 Dec): four photos and the settings prompt (its four parts in one beta, the suggested answers A to E). In the README's "What changed" (beta 7.85 / 2.45.87), with every older test changed on purpose, and in CLAUDE.md ("Vendors,
+admins and the online sheet"). New: the files under "Beta 7.85 / 2.45.87" in `tests/regression/REQUIRED.txt`.
+
+@@RUN@@
+- Not checked here: a real phone, the real sheet, real email; Google's own limits on a script; the time a slow phone takes for the longer PIN.
+
 ## Beta 7.84 / 2.45.86 (on beta 7.83 / 2.45.85; main is 2.45.80): one standard on every network type, the Dummy NAP of Access on the ODN, the highlight with no gap, Edit on the ODN's splicing
 
 The owner (29 Dec): seven photos and the general rule, with an answer to each choice. In the README's "What changed" (beta 7.84 / 2.45.86), with every older test changed on purpose, and in CLAUDE.md ("One standard on every network
