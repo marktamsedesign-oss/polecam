@@ -1,6 +1,6 @@
 /* Regression test, the app's part of access-link-highlighter.test.cjs. The owner finalized on 29 Dec 2026 for CORE and ACCESS, as ODN has them: "Link highlighter (Map, Drawing, splicing the same)" and "Boxes on the map (NAP, Dummy NAP, closure
    beside its pole with its ID; its record, Go to splicing, Show on the Drawing)".
-   Found: 2026-12-29. Made in: Beta 7.84 / 2.45.86.
+   Found: 2026-12-29. Fixed in: Beta 7.84 / 2.45.86.
    The rules: from zoom 16 each NAP, Dummy NAP and closure stands beside its pole on the map, its ID from 17; a tap lights its link and opens its menu. The same link is lit on the Map, the Drawing (along the cable's own line, unbroken) and
    the splicing page, whichever page it was picked on; its cross or Esc takes it off everywhere. An ODN project lights by its own rules (link-odn-highlight-the-same-everywhere).
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up (_splice-app.cjs).

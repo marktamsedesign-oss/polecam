@@ -1,6 +1,6 @@
 /* Regression test. The owner, 29 Dec 2026: "Every Common Features on Access/Core Network type must be the same to ODN as well since we do have common standards"; what he finalized for CORE and ACCESS that day has "Link highlighter (Map,
    Drawing, splicing the same)".
-   Found: 2026-12-29. Made in: Beta 7.84 / 2.45.86 (vendor/splice/link.js).
+   Found: 2026-12-29. Fixed in: Beta 7.84 / 2.45.86 (vendor/splice/link.js).
    The rule: a closure, a Dummy NAP, a NAP, an ODF or a cable lights every connection through it, whole, from end to end through each closure; with no fibers given yet, its cable, on through each place where one other cable goes on,
    until it branches or ends. The pieces touch each other: no gap.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name is made up (_splice.cjs).
