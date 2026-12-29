@@ -1695,6 +1695,7 @@ body.svdrag,body.svdrag *{cursor:grabbing!important}
 body.lk-on .leaflet-route-pane{opacity:.4}body.lk-on #hlChip{top:calc(env(safe-area-inset-top,0px) + 122px)}
 #mapCtx{z-index:3000}@media (pointer:coarse){#mapCtx>button{min-height:46px;padding:3px 14px 3px 12px}}.nbx.bare em{display:none}.nbx.rt .nb{flex-direction:row-reverse}.nbx.rt{align-items:flex-start}
 @media (pointer:coarse){#odlCard .odltwo .btn,.odnclo .btn.small,.odnclos summary{min-height:44px}}/* (beta 7.82) */
+#winCover{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,25,45,.96)}#winCover[hidden]{display:none}#winCover>div{max-width:420px;background:#fff;color:#1d2b44;border-radius:16px;padding:22px;text-align:center}#winCover h2{margin:0 0 10px;font-size:calc(20px * var(--fs))}#winCover p{margin:0 0 14px;font-size:calc(15px * var(--fs));line-height:1.45}#winCover .more{color:#a61e1e;font-weight:700}#winCover .btn{min-height:48px;min-width:180px}
 /* (beta 7.82) views side by side */
 #drwtools>#drawSplit{order:5}#drwtools>#drawSplit svg{width:22px;height:22px}#drawSplit[aria-pressed=true]{background:var(--navy);color:var(--navy-ink)}
 #splitCover{position:fixed;inset:0;z-index:990;background:var(--line)}#splitCover[hidden],#splitBars[hidden]{display:none}
@@ -4623,6 +4624,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
 <div id="busy" hidden><div><span id="busyText">Working…</span><progress id="busyProg" max="1" value="0"></progress><button class="btn" id="busyCancel" hidden style="margin-top:12px;width:100%">Cancel</button></div></div>
 <div id="svPeg" hidden aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.6" r="2.8" fill="currentColor" stroke="#6b4a00" stroke-width=".8"/><path d="M9.5 8.3h5a2 2 0 0 1 2 2v5h-1.6v6.9h-2.3v-6h-1.2v6H9.1v-6.9H7.5v-5a2 2 0 0 1 2-2Z" fill="currentColor" stroke="#6b4a00" stroke-width=".8" stroke-linejoin="round"/></svg><span>Drop on a street</span></div>
 <div id="toast" hidden role="status"></div>
+<!-- (beta 7.83, gap N3) only one window writes: the cover of the other one -->
+<div id="winCover" hidden role="alertdialog" aria-modal="true" aria-labelledby="winTitle" aria-describedby="winSay"><div><h2 id="winTitle">G-eSAA is open in another window</h2><p id="winSay"></p><p id="winMore" class="more" hidden>The other window has a record open that isn’t saved yet: save it there first.</p><button class="btn primary" id="winHere" type="button">Use here</button></div></div>
 
 <script>
 /* (2.45.45, offline) G-eSAA that does not start (a page and code of two versions, a file missing, a phone too old) says so, instead of an empty
