@@ -9,9 +9,9 @@
   try { const sw = navigator.serviceWorker; if (sw && sw.controller && sw.getRegistration && !location.hash && !location.search && Date.now() - (+sessionStorage.getItem('gesaa.swUse') || 0) > 60000) sw.getRegistration().then((r) => { if (!r || !r.waiting || !r.active) return; sessionStorage.setItem('gesaa.swUse', String(Date.now())); let done = false; const go = () => { if (!done) { done = true; location.reload(); } }; sw.addEventListener('controllerchange', go); r.waiting.postMessage({ type: 'gesaa-activate' }); setTimeout(go, 5000); }).catch(() => {}); } catch (e) { /* none */ }
   /* A join link (…/polecam/#join=…) carries the signed company list: read it before anything else, then clear the address. */
   /* (beta 7.85, settings 1.1) From here on this page runs the app's own script files and no other code: nothing a project, a KMZ or the sheet brings in can run, whatever it holds. (Put in by the app and not by the page: the page's own few lines, and
-     the ones the Android app is built with, have run by now; the hash is of the page's last one, GESAA_START.check. vendor/splice, vendor/odn and vendor/cef have it in their own pages. tests/regression/page-runs-only-its-own-scripts.test.cjs works the
+     the ones the Android app is built with, have run by now; the hashes are of the page's last one, GESAA_START.check, and of the two font files, which dxfpdf.js runs in place where it is loaded without them. vendor/splice, vendor/odn and vendor/cef have it in their own pages. tests/regression/page-runs-only-its-own-scripts.test.cjs works the
      hashes out again.) */
-  const PAGE_SCRIPTS = "script-src 'self' 'sha256-j5tWLn8c9Mo7qxAAWQWu7apU0yrDQs5bJM7CuUi5CtM=' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'self'";
+  const PAGE_SCRIPTS = "script-src 'self' 'sha256-j5tWLn8c9Mo7qxAAWQWu7apU0yrDQs5bJM7CuUi5CtM=' 'sha256-2euCTUbIEyHdoTUwM0y+QQCeePLgeFCNRsuJPVzZNyQ=' 'sha256-/UeCwfRbCDZY5kZGylaaIfFVf8J1poIKmSgmJsNtIGA=' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'self'";
   try { const m = document.createElement('meta'); m.httpEquiv = 'Content-Security-Policy'; m.content = PAGE_SCRIPTS; document.head.appendChild(m); } catch (e) { /* a very old browser: as before */ }
   const URL0 = location.href; // (beta 7.83, gap N3) as it was opened: a window that takes over loads again with it
   const H0 = location.hash, pendingJoin = (/[#&]join=([^&#]+)/.exec(H0) || [])[1] || null, pendingKey = (/[#&](ck=[A-Za-z0-9-]+|ci=[A-Za-z0-9_-]+)/.exec(H0) || [])[1] || null; // v2.24: ci= (the key masked) or the old ck=
@@ -23113,7 +23113,7 @@
      to users of the admin company; everyone else sees the user guide. "Show me" opens the screen and points at the control. ---- */
   const tutAdmin = () => isAdmin() || isAdminCo();
   let tutAudSel = 'user', tutCur = null;
-  const tutTopics = () => ((window.GESAA_TUTORIAL && window.GESAA_TUTORIAL.topics) || []).filter((t) => t && Array.isArray(t.steps) && (!t.v || (t.v === 13) === sheetV13()) && (!t.beta || BETA) /* ((beta 7.85) v: 13 with the sheet's script v2.43.13, 12 with an older one; beta: G-eSAA Beta only) */ && (t.aud === 'user' || (t.aud === 'admin' && tutAdmin())));
+  const tutTopics = () => ((window.GESAA_TUTORIAL && (window.GESAA_TUTORIAL.all || window.GESAA_TUTORIAL.topics)) || []).filter((t) => t && Array.isArray(t.steps) && (!t.v || (t.v === 13) === sheetV13()) && (!t.beta || BETA) /* ((beta 7.85) v: 13 with the sheet's script v2.43.13, 12 with an older one; beta: G-eSAA Beta only) */ && (t.aud === 'user' || (t.aud === 'admin' && tutAdmin())));
   const tutWait = (ms) => new Promise((r) => setTimeout(r, ms));
   /** Text with **bold**, *italic* and the search words marked, built from text nodes only. */
   /** v2.35.1: {site} in a tutorial step = this website's address for a Google Cloud website restriction (the site part, then /*). */
@@ -23276,12 +23276,14 @@
       default: break; // the map
     }
   }
+  /** (beta 7.85) The page of the shorter Settings a step's setting is on, or ''. */
+  const tutPg13 = (st) => { const e = st.go === 'settings' && /^#[\w-]+$/.test(st.hl || '') && sheetV13() ? $(st.hl.slice(1)) : null, s = e && e.closest('section.sheet'); return s && /^pg[A-Z]/.test(s.id) ? s.id : ''; };
   /** Opens the step's screen unless it is already open; waits while a dialog, a record or the camera is open. */
   async function tutScreen(st) {
     const tour = tutTour; if (!tour) return;
     tour.pending = null;
     try { if (window.GeGlobe && window.GeGlobe.forStep) window.GeGlobe.forStep(st.hl || ''); } catch (e) { /* ((beta 7.52, two views) on a computer: the view that shows the step's control (Capture and the capture list: the Capture view; the Layers: the Globe view) */ }
-    const e13 = st.go === 'settings' && /^#[\w-]+$/.test(st.hl || '') && sheetV13() ? $(st.hl.slice(1)) : null, s13 = e13 && e13.closest('section.sheet'), pg = s13 && /^pg[A-Z]/.test(s13.id) ? s13.id : ''; if (pg && tutTop() === pg) return; // (beta 7.85: a setting that is on a page of the shorter Settings: that page)
+    const pg = tutPg13(st); if (pg && tutTop() === pg) return; // (beta 7.85: a setting that is on a page of the shorter Settings: that page)
     if (!st.go || (tutOnScreen(st.go, st) && !pg)) return;
     if (tutModal() || tutBusyScreen()) { tour.pending = st; return; }
     // back to the step's base screen when it is open underneath (Settings or Projects), else to the map; then on to the screen
@@ -23421,7 +23423,7 @@
       const r = el.getBoundingClientRect(), pad = 6;
       Object.assign(spot.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + 2 * pad}px`, height: `${r.height + 2 * pad}px` });
     }
-    const away = !!st.go && !tutOnScreen(st.go, st); // the step's screen is not open: Open it › (or it opens when a dialog closes)
+    const away = !!st.go && !tutOnScreen(st.go, st) && !(tutPg13(st) && tutTop() === tutPg13(st)); // the step's screen is not open: Open it › (or it opens when a dialog closes)
     const o = tip.querySelector('.tutopen'); if (o) o.hidden = !away || !!tour.pending;
     const w = tip.querySelector('.tutwhen'); if (w) w.hidden = !!el || modal || away;
     const d = tip.querySelector('.tutdo'); if (d) d.hidden = !el || !!dn;
@@ -28274,7 +28276,7 @@
     $('admChangePin').hidden = create || admDraft.newKey;
     admDraft.perm = permDraft(); $('admPermEmail').value = ''; $('admPermQ').value = ''; renderAdmPerm(); // (beta 7.16, Permissions) User permissions (the sheet's tab as read now: admReadCompanies)
     $('admMain').hidden = false; renderAdmDraft(); admDraft.packs13 = parsePackLines($('admPacks').value).packs; if (admMode === 'manage') adm13Dress(); // (beta 7.85)
-    admSnapTake(); admShow(!create && !admDraft.newKey ? 'home' : ''); // (beta 7.59, admin) Admin home; a new list and the migration: the one page
+    admSnapTake(); form13Snap(); admShow(!create && !admDraft.newKey ? 'home' : ''); // (beta 7.59, admin) Admin home; a new list and the migration: the one page
   }
   /** Reads the policy fields back into the draft (called on Save). */
   function readPolDraft() {
@@ -30020,20 +30022,21 @@
   /** The sheet's rules, after the same checks as the signed list's (a bad value is left out, never half used); from the sheet named in the list only. */
   function rulesRead13(j, src) {
     keys13(j.ke13); if (typeof j.rulesSame === 'string' || !j.rules || typeof j.rules !== 'object' || !j.rulesH) { rule13Show(); return; } const v = {}; for (const k of RULE13) { if (!Object.prototype.hasOwnProperty.call(j.rules, k)) continue; const x = j.rules[k]; let ok = false; try { ok = x != null && ruleKind13(k, x) && ((k === 'cefLogo' && x === '') || validPol({ [k]: x })); } catch (e) { ok = false; } if (ok) v[k] = x; else LOG.warn('rule.bad', { k }); }
-    const who = {}; if (j.rulesWho && typeof j.rulesWho === 'object') for (const k of RULE13) { const w = j.rulesWho[k]; if (w && typeof w === 'object') who[k] = { v: +w.v || 0, by: s100(w.by, 80), at: s100(w.at, 40) }; } const was = JSON.stringify((S.rules13 || {}).v || {}); S.rules13 = { src, h: s100(j.rulesH, 40), v, ...(j.rulesWho ? { who } : {}) }; refreshTypes(); if (was !== JSON.stringify(v)) try { renderPoles(); } catch (e) { /* drawn later */ } rule13Show(); // (another longest span: the map again)
+    const who = {}; if (j.rulesWho && typeof j.rulesWho === 'object') for (const k of RULE13) { const w = j.rulesWho[k]; if (w && typeof w === 'object') who[k] = { v: +w.v || 0, by: s100(w.by, 80), at: s100(w.at, 40) }; } const was = JSON.stringify((S.rules13 || {}).v || {}); S.rules13 = { src, h: s100(j.rulesH, 40), v, ...(j.rulesWho ? { who } : {}) }; refreshTypes(); if (was !== JSON.stringify(v)) { try { renderPoles(); } catch (e) { /* drawn later */ } if (form13 && !$('admMain').hidden && (admPg === 'rules' || admPg === 'look') && !rule13Diff().length && !$('admMain').contains(document.activeElement)) { admStart13(); return; } /* (another admin's change, nothing typed here: the page shows it) */ } rule13Show(); // (another longest span: the map again)
   }
   const ruleKind13 = (k, x) => (/^(maxSpan|angleDeg|autoGap|mloopLen)$/.test(k) ? typeof x === 'number' : /^(vendorRecords|siteRequired|userTpl)$/.test(k) ? typeof x === 'boolean' : /^(quality|cefLogo)$/.test(k) ? typeof x === 'string' : /^(inspTypes|poleTypes|detailItems)$/.test(k) ? Array.isArray(x) : typeof x === 'object' && !Array.isArray(x));
-  const rule13Base = () => { const P = pol(), F = P.form || {}; return { form: F, logos: P.logos || {}, cefLogo: P.cefLogo || '', defects: P.defects, maxSpan: P.maxSpan, angleDeg: P.angleDeg, autoGap: P.autoGap, mloopLen: P.mloopLen || 15, quality: P.quality === 'normal' ? 'normal' : 'strict', inspTypes: P.inspTypes, poleTypes: P.poleTypes || [], vendorRecords: P.vendorRecords !== false, siteRequired: !!P.siteRequired, boqLists: P.boqLists || {}, detailItems: P.detailItems || [] }; };
   const rule13Form = () => { const P = readPolDraft(); return { form: P.form || {}, logos: P.logos || {}, cefLogo: P.cefLogo || '', defects: P.defects, maxSpan: P.maxSpan, angleDeg: P.angleDeg, autoGap: P.autoGap, mloopLen: P.mloopLen, quality: P.quality, inspTypes: P.inspTypes, poleTypes: P.poleTypes || [], vendorRecords: P.vendorRecords !== false, siteRequired: !!P.siteRequired, boqLists: P.boqLists || {}, detailItems: P.detailItems || [] }; };
-  /** What the form has that is not in use yet: [item, value]. Empty logos, lists or prefixes: as the built-in ones. */
-  const rule13Diff = () => { const a = rule13Base(), b = rule13Form(), js = (x) => JSON.stringify(x); return RULE13.filter((k) => k in b && js(a[k]) !== js(b[k])).map((k) => [k, b[k]]); };
+  /** What the form showed when it was filled, and the version of each item then. */
+  let form13 = null; const form13Snap = () => { form13 = null; if (!sheetV13() || !admDraft || admMode === 'create') return; const W = (S.rules13 && S.rules13.src === sheetUrl() && S.rules13.who) || {}, at = {}, ver = {}; for (const [k, x] of Object.entries(rule13Form())) { at[k] = JSON.stringify(x); ver[k] = W[k] ? W[k].v : 0; } form13 = { at, ver }; };
+  /** What the admin changed since: [item, value]. (Never against the rules in use: the form writes some a little otherwise, and a Sync meanwhile brings another admin's.) */
+  const rule13Diff = () => { if (!form13) return []; const b = rule13Form(); return RULE13.filter((k) => k in b && form13.at[k] !== JSON.stringify(b[k])).map((k) => [k, b[k]]); };
   /** After a change on Rules and lists, or Look and maps: saved to the sheet a moment later. */
   function rule13Soon() { if (!sheetV13() || !admDraft || $('admMain').hidden || (admPg !== 'rules' && admPg !== 'look')) return; clearTimeout(rule13T); rule13T = +setTimeout(() => { const a = document.activeElement; if (a && a.closest && a.closest('#admMain') && /^(TEXTAREA|INPUT)$/.test(a.tagName) && !/^(checkbox|radio|file)$/.test(a.type) && Date.now() - rule13Key < 1200) { rule13Soon(); return; } guard(rule13Save, 'Not saved'); }, 700); }
   let rule13Key = 0; $('admMain').addEventListener('input', () => { rule13Key = Date.now(); });
   async function rule13Save() {
     if (rule13Busy) { rule13Soon(); return; } if (!admDraft || !admPass()) return; const L = rule13Diff(), perm = !!(admDraft.perm && admDraft.perm.touched), packs = parsePackLines($('admPacks').value).packs, pk = JSON.stringify(packs) !== JSON.stringify(admDraft.packs13 || []); if (!L.length && !perm && !pk) return; if (!navigator.onLine) { rule13Say('Connect first: what you typed is kept here and not saved yet.'); return; }
     rule13Busy = true; rule13Say('Saving\u2026'); let bad = ''; try {
-      for (const [k, val] of L) { const w = ((S.rules13 && S.rules13.who) || {})[k]; let j = await post13({ action: 'setRule', item: k, value: val, was: w ? w.v : 0 }); if (!j.ok && j.error === 'changed') { j = await rule13Clash(k, val, j); if (!j) continue; } if (j.ok) rule13Put(k, j.value === undefined ? val : j.value, j); else bad = j.error === 'too long' ? `${RULE_AT[k][1]} is too long to keep` : inv13Why(j); }
+      for (const [k, val] of L) { let j = await post13({ action: 'setRule', item: k, value: val, was: form13 ? form13.ver[k] || 0 : 0 }); if (!j.ok && j.error === 'changed') { j = await rule13Clash(k, val, j); if (!j) continue; } if (j.ok) { rule13Put(k, j.value === undefined ? val : j.value, j); if (form13) { form13.at[k] = JSON.stringify(val); form13.ver[k] = j.v; } } else bad = j.error === 'too long' ? `${RULE_AT[k][1]} is too long to keep` : inv13Why(j); }
       if (perm) { if (await pushPermsToSheet(sheetUrl(), permPayload())) { admDraft.perm.touched = false; admDraft.perm.chg.clear(); } else bad = 'the permissions were not taken'; } if (pk) { await pushPacksToSheet(sheetUrl(), packs); admDraft.packs13 = packs; }
     } catch (e) { bad = e.code === 'pass' ? '' : 'the online sheet isn\u2019t answering'; } finally { rule13Busy = false; }
     rule13Say(bad ? `Not saved: ${bad}. What you typed is kept here.` : `Saved for everyone \u00b7 ${time13(new Date(now13()).toISOString())}`); LOG.info('rule.save', { n: L.length, perm, pk, bad: !!bad }); rule13Show(); if (perm || pk) cloudSync(true);
@@ -34946,7 +34949,7 @@
     list: listPerms() ? JSON.parse(JSON.stringify(listPerms())) : null, pend: S.permPend ? JSON.parse(JSON.stringify(S.permPend)) : null, hold: !!permHold, admin: (() => { try { return permAdmin(); } catch (e) { return null; } })() });
   // ((beta 7.28, the full regression of 2.45.30) a function that keeps the team hooks of v2.43 (patchS, sync, load, render, on, ver, state, beta,
   // sendFile) as its own properties: beta 7.24's one replaced them, and every team regression (t2433c, t24333a–f, smoke21, t243a…) stopped at patchS)
-  window.__polecam.role13 = { role: () => role13(), v13: () => sheetV13(), later: (s) => { clk13 += s * 1000; qr13Tick(); }, pass: () => !!admPass(), join: () => S.join13 || null, look: () => newLook13(), pol: () => pol(), setup: () => setupOn(), appr: () => apprText(), read: (t, n) => readApproval(t, n), open: async (c, pub) => handleInvite(`${webBase() || 'https://example.test/'}#i=${'DEMO-TEMPLATES-SHEET-0001'}.${c}.${(await keyPrint(pub)).slice(0, 12)}`, true) }; // (beta 7.85) for the tests
+  window.__polecam.role13 = { rulesOff: () => rule13Diff(), role: () => role13(), v13: () => sheetV13(), later: (s) => { clk13 += s * 1000; qr13Tick(); }, pass: () => !!admPass(), join: () => S.join13 || null, look: () => newLook13(), pol: () => pol(), setup: () => setupOn(), appr: () => apprText(), read: (t, n) => readApproval(t, n), open: async (c, pub) => handleInvite(`${webBase() || 'https://example.test/'}#i=${'DEMO-TEMPLATES-SHEET-0001'}.${c}.${(await keyPrint(pub)).slice(0, 12)}`, true) }; // (beta 7.85) for the tests
   window.__polecam.beta = { test: TEST, store: STORE, web: () => webBase(), qr: (t, n, x) => showQr(t, n, x), send: (x, t) => shareText(x, t) }; // (beta 7.85) for the tests
   window.__polecam.joining = { open: (t, sw) => handleInvite(t, sw), redeem: () => redeemInvite0(false, true), valid: (b) => validTeam(b), org: () => (ORG ? { ...ORG } : null) }; // (beta 7.85) for the tests
   window.__polecam.team = Object.assign(() => JSON.parse(JSON.stringify({ snap: S.teamSnap || null, me: S.teamMe || null, join: S.joinRole || null, adminMe: S.adminMe || null })), window.__polecam.team); // (beta 7.24, team setup) for the tests

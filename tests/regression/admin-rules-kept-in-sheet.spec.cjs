@@ -16,3 +16,12 @@ test('changed on an admin’s phone, used by a vendor’s at its next Sync, the 
     w.S.tab('Rules').rowsAsText().forEach((r, i) => { if (r[0] === 'maxSpan') w.S.tab('Rules').getRange(i + 1, 2).setValue('"lots"'); }); await M.page.evaluate(() => window.__polecam.cloudSync(true)); assert.equal(await span(M.page), 60, 'a bad value is left out: the signed list’s'); assert.deepEqual(V.errors, []); assert.deepEqual(M.errors, []);
   } finally { await Promise.all([V.ctx.close(), M.ctx.close()]); }
 });
+/** The items the sheet's Rules tab holds. */
+const kept = (w) => w.S.tab('Rules').rowsAsText().slice(1).map((r) => r[0]).filter(Boolean);
+test('looking saves nothing; a change saves its own item only; another admin’s change shows by itself where nothing was typed', { timeout: 100000 }, async () => {
+  const w = await Q.world({ pol: { maxSpan: 60 } }), ana = Q.adminState(w, Q.ANA), V = await Q.phone(env, w, ana), page = V.page; try {
+    const none = () => page.evaluate(() => window.__polecam.role13.rulesOff().map((x) => x[0])); await rules(page); assert.deepEqual(await none(), []); await page.waitForTimeout(1500); await page.goBack(); await page.waitForTimeout(500); await page.click('#admGoLook'); await page.waitForTimeout(2200); assert.deepEqual(await none(), []); assert.deepEqual(kept(w), [], 'both pages opened, nothing typed: nothing is saved');
+    await page.goBack(); await page.waitForTimeout(400); await page.click('#admGoRules'); await page.waitForTimeout(500); await set(page, 'setMaxSpan', '55'); assert.deepEqual(kept(w), ['maxSpan'], 'the one item that was changed');
+    const c = Q.adminState(w, Q.CARA), v = w.post({ action: 'read', aem: Q.CARA.email, pass: c.admPass.pass, p: { v: '2.45.87', s13: '1' } }).rulesWho.maxSpan.v; assert.ok(w.post({ action: 'setRule', item: 'maxSpan', value: 48, was: v, aem: Q.CARA.email, pass: c.admPass.pass }).ok); await page.evaluate(() => window.__polecam.cloudSync(true)); await page.waitForTimeout(1500); assert.equal(await page.inputValue('#setMaxSpan'), '48', 'Cara’s, shown'); assert.equal(await Q.asked(page), null, 'and no question'); assert.match(await page.innerText('.a13who[data-rule="maxSpan"]'), /changed by Cara Demo/); assert.equal(w.S.tab('Rules').rowsAsText().find((r) => r[0] === 'maxSpan')[1], '48'); assert.deepEqual(V.errors, []);
+  } finally { await V.ctx.close(); }
+});

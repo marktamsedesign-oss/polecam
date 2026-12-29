@@ -34,7 +34,7 @@
         const u = at ? new URL(f, at).href : f;
         try {
           if (!root.document && typeof root.importScripts === 'function') root.importScripts(u);
-          else { const x = new root.XMLHttpRequest(); x.open('GET', u, false); x.send(); if (x.status !== 200 && !(x.status === 0 && x.responseText)) throw new Error(String(x.status)); const s = root.document.createElement('script'); s.text = `${x.responseText}\n//# sourceURL=${u}`; root.document.head.appendChild(s); }
+          else { const x = new root.XMLHttpRequest(); x.open('GET', u, false); x.send(); if (x.status !== 200 && !(x.status === 0 && x.responseText)) throw new Error(String(x.status)); const s = root.document.createElement('script'); s.text = x.responseText; /* (as it is, with nothing added: the app's page lets these two run by their hash, app.js PAGE_SCRIPTS) */ root.document.head.appendChild(s); }
         } catch (e) { break; }
       }
     }
