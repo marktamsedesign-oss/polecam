@@ -4695,7 +4695,7 @@
     /* [E56] the groups with an edit of their own (the whole of a point's words): each one's box */
     const GB = new Map(); prims.forEach(q => { if (q.grp && want(q.grp) && E[q.grp]) { if (!GB.has(q.grp)) GB.set(q.grp, []); GB.get(q.grp).push(q); } }); GB.forEach((L, g) => GB.set(g, primBox(L)));
     const mkT = (c, sc, rot, d) => { const r = rot * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r); return pt => { const x = (pt[0] - c[0]) * sc, y = (pt[1] - c[1]) * sc; return [c[0] + x * cs - y * sn + d[0], c[1] + x * sn + y * cs + d[1]]; }; };
-    const xfm = (q, T, sc, rot) => { if (q.pts) q.pts = q.pts.map(T); if (q.c) { q.c = T(q.c); q.r = q.r * sc; } if (q.k === 'tx') { q.p = T(q.p); q.h = q.h * sc; q.rot = (q.rot || 0) + rot; } if (q.box) { const a = T([q.box[0], q.box[1]]), b = T([q.box[2], q.box[3]]); q.box = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; } }; /* ((beta 7.59) a picture: its box, upright) */
+    const xfm = (q, T, sc, rot) => { if (q.pts) q.pts = q.pts.map(T); if (q.via) q.via = q.via.map(v => ({ ...v, pts: v.pts.map(T) })); /* ((beta 7.84) ODN: the light's own lines through a box) */ if (q.c) { q.c = T(q.c); q.r = q.r * sc; } if (q.k === 'tx') { q.p = T(q.p); q.h = q.h * sc; q.rot = (q.rot || 0) + rot; } if (q.box) { const a = T([q.box[0], q.box[1]]), b = T([q.box[2], q.box[3]]); q.box = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; } }; /* ((beta 7.59) a picture: its box, upright) */
     /* each part's move (its own, plus the symbol it follows) */
     const mv = new Map(), add = (k, d) => { const m = mv.get(k) || [0, 0]; mv.set(k, [m[0] + d[0], m[1] + d[1]]); };
     const syms = [];
