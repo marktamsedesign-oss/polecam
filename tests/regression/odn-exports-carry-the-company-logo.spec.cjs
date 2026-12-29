@@ -4,7 +4,8 @@
    The cause: a project opened from a file of another company that has no logo printed none (beta 7.57: never the receiver's logo on another company's plan), but where the project names no contractor
    its sheets already name the company of this device: its name without its logo.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README.
-   Checked in the app on both versions: the logo in the plan's file, on every page of the splicing PDF; a project that names another company still prints none. Every name is made up. */
+   Checked in the app on both versions: the logo in the plan's file, on every page of the splicing PDF; a project that names another company prints this one's logo too (beta 7.85, on purpose: the owner, 29 Dec 2026, "it is always the rule that whoever
+   exported the files, that contractor logo will be use"; until 7.84 it printed none). Every name is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -25,8 +26,8 @@ for (const ver of ['1', '2']) test(`Version ${ver}: opened from a file of a comp
     const mine = await R.logoPut(page, '#0b5'); await N.synced(page);
     assert.equal(logoOf(await R.exportPlan(page, LOGO)), mine, 'the plan prints this company’s logo'); assert.ok(await page.evaluate(() => window.__polecam.shareOpen.logoHash()), 'the CEF plan’s title block too');
     const P = await splicingPdf(page, name); assert.ok(P.pages >= 2, String(P.pages)); assert.equal(P.drawn, P.pages, 'every splicing sheet has it');
-    /* another company's project with no logo: as before, none, and never this one's */
-    await R.closeAll(page); await R.openProject(page, other); assert.equal(await page.evaluate(() => window.__polecam.shareOpen.logoHash()), ''); if (ver === '2') { assert.equal(logoOf(await R.exportPlan(page, LOGO)), ''); const Z = await splicingPdf(page, other); assert.equal(Z.drawn, 0); }
+    /* another company's project: who exports it is this company, so its logo (beta 7.85, on purpose) */
+    await R.closeAll(page); await R.openProject(page, other); assert.ok(await page.evaluate(() => window.__polecam.shareOpen.logoHash())); if (ver === '2') { assert.equal(logoOf(await R.exportPlan(page, LOGO)), mine); const Z = await splicingPdf(page, other); assert.equal(Z.drawn, Z.pages); }
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });

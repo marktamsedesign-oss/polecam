@@ -2107,7 +2107,72 @@
     return { at, over };
   }
 
-  const api = { CABLES, parseCsv, companiesFromCsv, utmForward, utmInverse, analyzeRoute, routeChains, autoLinks, distM, deflection, idCandidates, fitShape, knownId, setPolePrefixes, buildExif, insertExif, readExif, parseExifDate, crc32, makeZip, makeZipParts, readZip,
+  /* ================= (beta 7.85, settings 1.1) what a file brings in =================
+     A project from a file (a share, a backup, a KMZ's G-eSAA data, the team mailbox) is taken in through takeIn: only fields this app knows, each of its kind and no longer than it can be, no key that is not data, ids of letters
+     and digits only. What a person typed stays as it is, letter for letter: it is written on the screen as words, never as page code. REC_KNOWN and META_KNOWN are every name the app reads from, or gives, a record and a project's
+     details (tests/regression/file-fields-known.test.cjs reads the code again: a new field is added here, or it would not come back from a file). */
+  const REC_KNOWN = new Set(('checkOk A B E I K L MLOOP_BOX MLOOP_COUNT MLOOP_LEN MLOOP_OWN MLOOP_UNANSWERED N ODF_NEW_FIBERS P R _d _odf a acc accuracy act active added adjusted adminJobs adminUsers admins afterFor afterMore again all allowNeg along alt'
+    + ' angleDeg app app1 ar areaNew areaSrc armText armType at att attIds attPts auto autoGap autoLoop b back bad base baseNew bbox blob body boq boqFromPlan boqLists boqText boqTouched both bottom box boxLoop boxes bridge by'
+    + ' bytes c cab cacheUri cancelled cant cd cef cefClo cefLogo cefLook cefOdf cefOdfSeen cefSeed cells ch chg chunks cid ckey cl clamp clampAuto clampType clashes classList clean client clo cloAuto clos closeOK closure'
+    + ' closureId closureLabels closureOld cls co code col color conf coopKey coopSet coords cores cost counts cr created credits crop cssRules ctx d damaged danger data dataLayer date day defects defs del depth desc detail'
+    + ' detailItems details detailsText did diff dn dnTold done doneAt dragged draw drive driveKey dropOrig dropped drwNotes dsg dx dxfSeed dy e el element email empty end err error ex exact f far fdu feeders fid fids field file'
+    + ' files finally finished first firstChild fix fixed flags flush folder folders form fresh from fromPlan full gap geo go gone gps gpsAge gpsLat gpsLon gpsRef ground gtbt guideSaid guy h hadPhoto handle has have headers'
+    + ' height hint hits houses how hsrc hw i ic ico icon iconName id id0 idAsked idAt idRead idShot idTouched ids idx ink inspTypes installed inv issues items jm join k keepQ kept keptAt key keyEnc kind kinds kmzOld kmzPass l'
+    + ' l0 label label1 labels laid lanes lat lbl lcp left leg legacyBoxes legacyPole legs len length level light limit lines link live ll lng lock lockMsg locked logos lon long look loopF m made main mainLabel mapKind mapPin'
+    + ' marks mat max maxSpan maxzoom mb mean medH media meta min miscount miss mloop mloopL mloopLen mloopM mloopR mode modeSaid model models more moved ms msg mvc n n1 n2 name names nap nap2 nap2Id nap2Old nap2Sp nap2Type'
+    + ' napId napOld napSp napType near need newBlob newName newRid nm no noDef noKey noPP notSet note notes now np num numCol o obj ocrToken odf odfConn odfSz odn odnApc of off offset ok old on open opm origPid otp out ov own'
+    + ' own0 ownLook owner ownerAuto ownerName ownerOne ownerOnly p p2pTo packs parent parts patId path pending ph phMk photo photoAt photoName photoNames photos pid pin pinKind pins pipe pkey plaId placeOf plan planHit point'
+    + ' pois pole poleId poleModel poleType poleTypes port ports ppWas pre primary probe proj project projects proxy pt pts q qp quality r rd reason rec recs region remarks removed reply restored result rev review rh right riser'
+    + ' riserDet riserDetSet riserLbl riserLblOpen riserLblSet riserNx riserSzOpen roads role rot route row rows rp rtaD rtaName rtaNoLL rtaOf rtaPP run runLength s s16 s4 s8 said say sc scope score sd sel selectorText sent'
+    + ' sentAt seq sharp sheets short shown sig0 site site0 siteKind siteName siteRequired size sizeMB sk skip skipped small source spl src srcBlob st stTouched stack stacked status statusLabel step stopped store strong sub sure'
+    + ' surf svStale symbolizer t tag takenAt tel telco telcoArm terr text tid tileId tiles timestamp tip tk to token top tpl tried type typeP typeSet u under underKey underWarned unsealed unseen updated updatedBy uri url usage'
+    + ' user userMoved userTpl ux uy v v1 vendorRecords verifyFor verifyMore view vis w wait waiting was web where why width words x x0 x1 xHide xcOn xy y y0 y1 z zip zone').split(' '));
+  const META_KNOWN = new Set(('B F T _animatingZoom _bh _bw _container _icon _loaded _tipO _tipP _x _y _zoom a a1 a4 acc account accuracy align all along alt anchor ang approval arId areas arrow artist asked at autoOff b bbox bits blob block bold'
+    + ' bottom box boxNow bringToFront btn buffer by c cab cabPin cable cables cables24 cache can canNow cef cefCloOff cefOdfSeen cefSaid cefSwap cefTplUse cell cells chg children cid classList client clo cloDn cloUp closed cls'
+    + ' code color completedAt completedHow contractor cores created creator creditM ctbf cut cuts d d3 date del demand description detRows dn dnapEnd dots drawing drw drwAt drwGone drwNotes drwSaid dupOk ed edited editedAt'
+    + ' edits email empty end ends exSheets exSheetsKept excab exported exportedBy exports ext f face feeder fgone fibCd fibCdr fibCores fibEx fibUgm fibers fid fields file filter find finished fmt fmt0 folder font forcePort'
+    + ' found fpt fresh from fromName fromPat fromPlan fromStage full fz g gap geometry getElement getTooltip globeRep gnd gone gridOff h hadText handles hl how i ia ib id img index inspTypes inspector italic items join jpeg k'
+    + ' keep key keymap kind l lab label lat layer lbIds lbR lblPin lcp lead left len length lgone lifted line lines link links linksAt lk ll ln lng lock logoUse lon look lookOut lookSaid lr lsrc lt m mU mains map maxzoom meta'
+    + ' mk mode model more moved mt mvHide mvKind mvOrder mvPin mvRec mvStyle mvText mvTurn n n1 n2 name names nap napSrc naps net nextSibling noBypIds noBypInfo noBypass noColours noCompact noCtbf noDefects noDetRoute noE2e'
+    + ' noEndOf noFewest noFold noFound noHandCarry noLabelWords noLaneLabels noLanes noLd noLeaders noLoose noMount noOrient noPigtails noPortDest noPortOrder noSldSplit noSlim noStraight noStrait noTerm noThru noVacRule'
+    + ' noWayCount notes now nt numPin number nums odfAll odn offsetHeight offsetWidth olt options ord oth outs1 own owner ownerName p par parentElement parentNode parts path paths people pfPath phPin phSet pins pipes plLock'
+    + ' plaId plan planAt planGrid planRoads plook point points pole poleAt poleTypes post postH postW pre preId project pts purpose q qp r raw reach readings recs recv ref refPick region regions req result right roads role'
+    + ' roles rot route rtaEd rtaHard rules rx s sample sat sd seq serial setBy setRadius setStyle sha256 shares side site siteAuto siteExtra siteFields siteLink siteName siteOff sites size sizeApprox sldRows sldText small'
+    + ' source sp spacing span spanPts spares splSaid splice splice2 split src stage startDate status straight styled subs symbols syncIn t tab tables tap taskId team territory text text0 texts tip tk to toJSON tone top tpl'
+    + ' tplSaid tplUse type u underline unsaved update updates url vec vendorRep w was why with wrap x x0 x1 xLeft xc xcAt xcPlan xcgone xf xy y yb yt z').split(' '));
+  const NOT_DATA = new Set(['__proto__', 'constructor', 'prototype']), ID_BAD = /[<>"'`&\s]/, TEXT_MAX = 20000, BLOB_MAX = 8000000;
+  const REC_TEXT = new Set('id project poleId poleType tag remarks by updatedBy created updated takenAt status element closureId napId nap2Id lcpId siteKind siteName ownerName owner label1 color wit origPid sharp photoName source plaId'.split(' '));
+  const REC_NUM = new Set('lat lon alt acc accuracy heading boxes gpsAge'.split(' ')), REC_LIST = new Set('marks details models photos photoNames more attIds attPts checked'.split(' '));
+  const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  /** Data only: plain values, lists and objects, at most 40 deep; keys that are not data left out; a text at most max long. ren: ids to be renamed ({ the id as it came: as it is taken }). */
+  function dataOnly(v, max, ren, d) {
+    d = d || 0; if (v == null || typeof v === 'boolean') return v; if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+    if (typeof v === 'string') return ren && ren.has(v) ? ren.get(v) : v.length > max ? v.slice(0, max) : v;
+    if (typeof v !== 'object' || d > 40) return undefined; if (Array.isArray(v)) return v.map((x) => { const y = dataOnly(x, max, ren, d + 1); return y === undefined ? null : y; });
+    const o = {}; for (const k of Object.keys(v)) { if (NOT_DATA.has(k)) continue; const y = dataOnly(v[k], max, ren, d + 1); if (y !== undefined) o[ren && ren.has(k) ? ren.get(k) : k] = y; } return o;
+  }
+  /** One record: its known fields, each of its kind; null: no record (no id). gone: the names left out. */
+  function takeRec(r, ren, gone) {
+    if (!isObj(r) || r.id == null || r.id === '') return null; const o = {};
+    for (const k of Object.keys(r)) {
+      if (NOT_DATA.has(k)) continue; if (!REC_KNOWN.has(k)) { if (gone) gone.add(k); continue; } let v = r[k];
+      if (REC_NUM.has(k)) { if (v == null || v === '') { o[k] = v; continue; } v = typeof v === 'number' ? v : typeof v === 'string' && v.trim() && Number.isFinite(+v) ? +v : undefined; if (v === undefined || !Number.isFinite(v)) continue; o[k] = v; continue; }
+      if (REC_TEXT.has(k) && isObj(v)) continue; if (REC_LIST.has(k) && v != null && !Array.isArray(v) && typeof v === 'object') continue; v = dataOnly(v, TEXT_MAX, ren); if (v !== undefined) o[k] = v;
+    }
+    return o;
+  }
+  /** A project's file as it is taken in ({ project, meta, points, … }: a points.json): the same object, made safe. gone (a Set, optional): the names left out. */
+  function takeIn(f, gone) {
+    if (!isObj(f) || !Array.isArray(f.points)) return f; const ren = new Map(), bad = (id) => { const s = String(id); if (ID_BAD.test(s) && !ren.has(s)) ren.set(s, s.replace(/[^\w.:-]/g, '') || `x${ren.size + 1}`); };
+    f.points.forEach((p) => { if (isObj(p) && p.id != null) bad(p.id); }); const m0 = isObj(f.meta) ? f.meta : {}, F0 = Array.isArray(m0.fibers) ? m0.fibers : []; F0.forEach((x) => { if (isObj(x) && x.fid != null) bad(x.fid); });
+    const out = dataOnly(Object.assign({}, f, { points: [], meta: null }), BLOB_MAX, null); if (typeof out.project === 'string') out.project = out.project.slice(0, 300); out.points = f.points.map((p) => takeRec(p, ren, gone)).filter(Boolean);
+    if (isObj(f.meta)) { const m = {}; for (const k of Object.keys(m0)) { if (NOT_DATA.has(k)) continue; if (!META_KNOWN.has(k)) { if (gone) gone.add(`meta.${k}`); continue; } const v = dataOnly(m0[k], BLOB_MAX, ren); if (v !== undefined) m[k] = v; }
+      if (Array.isArray(m.fibers)) m.fibers = m.fibers.filter(isObj).map((x) => (typeof x.n === 'number' || x.n == null ? x : Object.assign({}, x, { n: Number.isFinite(+x.n) ? +x.n : 0 }))); if (m.siteLink != null) m.siteLink = driveLink(m.siteLink); out.meta = m; } else delete out.meta;
+    return out;
+  }
+  /** A project's Folder link: a https address of drive.google.com, else ''. */
+  function driveLink(u) { try { const x = new URL(String(u || '').trim()); return x.protocol === 'https:' && x.hostname === 'drive.google.com' && !x.username && !x.password ? x.href : ''; } catch (e) { return ''; } }
+  const api = { takeIn, takeRec, driveLink, REC_KNOWN, META_KNOWN, CABLES, parseCsv, companiesFromCsv, utmForward, utmInverse, analyzeRoute, routeChains, autoLinks, distM, deflection, idCandidates, fitShape, knownId, setPolePrefixes, buildExif, insertExif, readExif, parseExifDate, crc32, makeZip, makeZipParts, readZip,
     buildKml, buildDxf, buildCsv, roadsFromOverpass, overpassQuery, nextPoleId, safeName, xmlEsc, blockName, findIdBox, stackRows, findStack,
     RP_MAGIC, roadPackTiles, roadPackFeatures, inPackArea, packAdminAt, rowCoverage, // v2.35
     housePackTiles, housesFromPack, housesFromOverpass, housesQuery, // (beta 7.24, houses and reference)

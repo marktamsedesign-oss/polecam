@@ -3,7 +3,9 @@
    Fixed in beta 7.57 / 2.45.58: the logo the plan used travels with a whole share (once per file, by its hash), is kept for that project only, and its
    plans (the plan's ZIP and the CEF plan's title block) print it on the other company's phone; a plan that had no logo prints none there, not the
    receiver's; the receiver's own projects keep the receiver's logo.
-   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. If it fails, a plan prints another company's logo again. Every name, company and place here is made up. */
+   Changed on purpose in beta 7.85 / 2.45.87. The owner, 29 Dec 2026: "it is always the rule that whoever exported the files, that contractor logo will be use". So on every phone the logo is the one of the company that exports, or its name
+   where it has no logo, whatever company the project names or came from; the logo that travels with a share is not printed any more.
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. If it fails, a plan prints a company that did not export it. Every name, company and place here is made up. */
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -20,7 +22,7 @@ let env;
 test.before(async () => { env = await R.start(); });
 test.after(async () => { if (env) await env.stop(); });
 
-test('a project shared to another company prints the sender’s logo there; a plan with no logo prints none; the receiver’s own projects keep theirs', { timeout: 900000 }, async () => {
+test('whoever exports: their company’s logo on every plan, their own project’s and one from another company; with no logo their company’s name, never the project’s contractor', { timeout: 900000 }, async () => {
   const meta = (n) => ({ mode: 'survey', purpose: 'As-plan', contractor: 'DEMO CONTRACTOR' });
   const recs = R.poles(NAME, 3, { tag: 'rg26lga' }), recs2 = R.poles(NAME2, 3, { tag: 'rg26lgb', first: 9201 }), own = R.poles(OWN, 3, { tag: 'rg26lgc', first: 9301 });
   const A = await env.open({ dev: R.COMPUTER, user: R.JUAN, projects: { [NAME]: { recs, meta: { ...meta(), links: R.row(recs) } }, [NAME2]: { recs: recs2, meta: { ...meta(), links: R.row(recs2) } } }, seed: SEEDS });
@@ -35,9 +37,9 @@ test('a project shared to another company prints the sender’s logo there; a pl
     const a1 = await R.openWith(B.page, f1, 'Open', ['Open anyway', 'Open']);
     assert.match(a1.t, /Project from Juan Demo/);
     await R.openProject(B.page, NAME);
-    assert.equal(logoOf(await R.exportPlan(B.page, LOGO)), juan, 'on Pedro’s computer, Juan’s project prints Juan’s logo (not Pedro’s)');
-    const cefJ = await B.page.evaluate(() => window.__polecam.shareOpen.logoHash()), mineJ = await A.page.evaluate((n) => window.__polecam.shareOpen.logoHash(n), NAME);
-    assert.equal(cefJ, mineJ, 'the logo kept for the project (the CEF plan’s title block uses the same) is Juan’s');
+    assert.equal(logoOf(await R.exportPlan(B.page, LOGO)), pedro, 'on Pedro’s computer, Juan’s project prints Pedro’s logo: he exports it');
+    const cefP = await B.page.evaluate(() => window.__polecam.shareOpen.logoHash()), mineP = await B.page.evaluate((n) => window.__polecam.shareOpen.logoHash(n), OWN);
+    assert.ok(cefP); assert.equal(cefP, mineP, 'the CEF plan’s title block uses the same');
 
     /* Pedro's own project: his own logo, as before */
     await R.openProject(B.page, OWN);
@@ -46,11 +48,12 @@ test('a project shared to another company prints the sender’s logo there; a pl
     /* Juan's company with no logo: his plan has none, and so has it on Pedro's computer */
     await A.page.evaluate(async () => { await new Promise((res) => { const r = indexedDB.open('polecam'); r.onsuccess = () => { const d = r.result, tx = d.transaction('packs', 'readwrite'); tx.objectStore('packs').delete('~logo'); tx.oncomplete = () => { d.close(); res(); }; }; }); });
     await R.openProject(A.page, NAME2);
-    assert.equal(logoOf(await R.exportPlan(A.page, LOGO)), '', 'Juan’s plan now has no logo');
+    const noLogo = await R.exportPlan(A.page, /COMPANY_LOGO|\.dxf$/i); assert.equal(noLogo.names.filter((n) => LOGO.test(n)).length, 0, 'Juan’s plan now has no logo');
+    assert.equal(await A.page.evaluate(() => window.__polecam.shareOpen.company()), R.JUAN.company, 'his company’s name stands there, not the contractor of the project');
     const f2 = await R.share(env, A.page, NAME2, 'logo2.zip');
     await R.openWith(B.page, f2, 'Open', ['Open anyway', 'Open']);
     await R.openProject(B.page, NAME2);
-    assert.equal(logoOf(await R.exportPlan(B.page, LOGO)), '', 'on Pedro’s computer it prints no logo either (not Pedro’s)');
+    assert.equal(logoOf(await R.exportPlan(B.page, LOGO)), pedro, 'on Pedro’s computer it prints Pedro’s logo');
     await R.openProject(B.page, OWN);
     assert.equal(logoOf(await R.exportPlan(B.page, LOGO)), pedro, 'and Pedro’s own project still prints his');
     assert.deepEqual([...A.errors, ...B.errors], [], 'no error on the page');
