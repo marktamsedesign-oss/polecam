@@ -180,8 +180,14 @@
       (F.length ? F.slice(0, 60).map(function (p) { return '<button type="button" class="item" data-oe="pole" data-v="' + esc(p.id) + '"><span class="tx"><b>' + esc(p.nm) + '</b><small>' + esc([p.c].concat(p.z).join(' · ')) + '</small></span></button>'; }).join('') + (F.length > 60 ? '<p class="sub mut">' + (F.length - 60) + ' more: type a part of the pole’s ID.</p>' : '') : '<div class="msg info">No pole of a cable is free for it' + (FINDP ? ' with this ID' : '') + '.</div>') + '</div>');
   }
   var POP = null;
-  function popOff() { if (!POP) return false; POP.b.setAttribute('aria-expanded', 'false'); POP.el.remove(); POP = null; return true; }
-  function pop(b, html) { var was = POP && POP.b === b; popOff(); if (was) return; var d = document.createElement('span'); d.className = 'poptx menu addpal popover oepop'; d.setAttribute('role', 'menu'); d.innerHTML = html; document.body.appendChild(d); var r = b.getBoundingClientRect(); d.style.top = r.bottom + 6 + 'px'; d.style.left = Math.max(8, Math.min(window.innerWidth - d.offsetWidth - 8, r.left)) + 'px'; b.setAttribute('aria-expanded', 'true'); POP = { b: b, el: d }; var f = d.querySelector('button'); if (f) f.focus({ preventScroll: true }); }
+  function popOff() { if (!POP) return false; POP.b.setAttribute('aria-expanded', 'false'); if (POP.el.id === 'moreMenu') { POP.el.hidden = true; POP.el.classList.remove('popover'); $('moreW').appendChild(POP.el); } else POP.el.remove(); POP = null; return true; }
+  function pop(b, html) { var was = POP && POP.b === b; popOff(); if (was) return; var d = html ? document.createElement('span') : $('moreMenu'); if (html) { d.className = 'poptx menu addpal popover oepop'; d.setAttribute('role', 'menu'); d.innerHTML = html; } else { d.hidden = false; d.classList.add('popover'); } document.body.appendChild(d); var r = b.getBoundingClientRect(); d.style.top = r.bottom + 6 + 'px'; d.style.left = Math.max(8, Math.min(window.innerWidth - d.offsetWidth - 8, r.left)) + 'px'; b.setAttribute('aria-expanded', 'true'); POP = { b: b, el: d }; var f = d.querySelector('button:not([disabled]):not([hidden])'); if (f) f.focus({ preventScroll: true }); }
+  /** The row on a phone or a tablet, as ACCESS has it: under 900 px the tools used less are in More, the same buttons; on Fibers the drawing's own are not there. */
+  var ROW = ['redoBtn', 'arrBtn', 'rulesBtn', 'resetBtn'], MARK = null, ROWK = '';
+  function row(dr) {
+    var ph = phone(), k = ph + '|' + dr; if (k === ROWK) return; ROWK = k; popOff(); if (!MARK) MARK = ROW.map(function (id) { var b = $(id), m = document.createComment(id); b.parentNode.insertBefore(m, b); return { id: id, b: b, m: m }; });
+    MARK.forEach(function (o) { if (ph && (dr || o.id === 'arrBtn' || o.id === 'resetBtn')) $('moreMenu').appendChild(o.b); else o.m.parentNode.insertBefore(o.b, o.m.nextSibling); }); $('moreW').hidden = !ph; $('modeSeg').hidden = ph && !dr;
+  }
   var tile = function (a, ic, t, v) { return '<button type="button" class="tile" role="menuitem" data-oe="' + a + '"' + (v ? ' data-v="' + v + '"' : '') + '><svg class="i"><use href="#' + ic + '"/></svg><span>' + esc(t) + '</span></button>'; };
   function onAct(a, v) {
     popOff(); if (a === 'mode') setMode(v); else if (a === 'arr') arrange(); else if (a === 'again') startAgain(); else if (a === 'box') { ST.boxTool = !ST.boxTool; bar(); if (ST.boxTool) X.toast('Drag a box round what to select'); }
@@ -191,11 +197,12 @@
   /* ---------- what is on the screen after each change ---------- */
   function bar() {
     var on = edOn(), T = window.UItb; $('draw').classList.toggle('oedit', on); $('draw').classList.toggle('oeplace', on && !!ST.place); $('draw').classList.toggle('oebox', on && !!ST.boxTool); ST.sel = on ? ST.sel.filter(function (k) { return out().boxes.has(k); }) : []; document.querySelectorAll('[data-oe="mode"]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-v') === (on ? 'edit' : 'view'))); });
-    var dr = X.ST.view === 'sld' || X.ST.view === 'det', ro = !!X.ST.viewOnly; $('addBtn').hidden = $('arrBtn').hidden = !dr || ro; $('resetBtn').hidden = ro; $('arrBtn').disabled = !dr || !moved(ST.view).length; $('boxBtn').hidden = !on; $('boxBtn').setAttribute('aria-pressed', String(!!ST.boxTool)); T.renderTb(); if (on && ST.sel.length === 1) T.renderInfo(); else { $('info').hidden = true; $('info').innerHTML = ''; } if (dr) T.renderChg(); else $('chgBtn').hidden = true; marks();
+    var dr = X.ST.view === 'sld' || X.ST.view === 'det', ro = !!X.ST.viewOnly; row(dr); $('addBtn').hidden = $('arrBtn').hidden = !dr || ro; $('resetBtn').hidden = ro; $('arrBtn').disabled = !dr || !moved(ST.view).length; $('boxBtn').hidden = !on; $('boxBtn').setAttribute('aria-pressed', String(!!ST.boxTool)); T.renderTb(); if (on && ST.sel.length === 1) T.renderInfo(); else { $('info').hidden = true; $('info').innerHTML = ''; } if (dr) T.renderChg(); else $('chgBtn').hidden = true; marks();
   }
   function click(e) {
     var t = e.target.closest ? e.target.closest('button,[data-ov]') : null, g = function (n) { return t.getAttribute(n); }; if (POP && !(e.target.closest && (e.target.closest('.oepop') || POP.b.contains(e.target)))) popOff(); if (!t) return;
     if (t.id === 'addBtn') { pop(t, '<span class="mh">Add to the drawing</span><span class="tiles">' + ADD.map(function (q) { return tile(q[0], q[1], q[2]); }).join('') + '</span>'); return; }
+    if (t.id === 'moreBtn') { pop(t); return; }
     if (t.hasAttribute('data-oe')) { onAct(g('data-oe'), g('data-v')); return; } if (t.id === 'chgBtn') { window.UItb.openChanges(); return; } if (t.closest('#tb') && t.hasAttribute('data-a')) { window.UItb.tbAct(g('data-a'), g('data-v')); return; }
     if (t.hasAttribute('data-info')) { if (ST.sel[0]) { var r = routeOf(ST.sel[0]); if (r) openKeyRef(r); } return; } if (g('data-pho')) { window.UIph.act(g('data-pho'), g('data-v')); return; } if (t.hasAttribute('data-askyes') || t.hasAttribute('data-askalt')) return; /* (menus.js hears them itself) */
     if (g('data-ov') === 'close') X.closeOverlay(); else if (t.hasAttribute('data-chg')) window.UItb.chgAct(g('data-chg'), g('data-v'), g('data-k')); else if (t.hasAttribute('data-txt')) window.UItb.txtAct(g('data-txt'), g('data-k')); else if (t.hasAttribute('data-ttl')) window.UItb.ttlSave();
@@ -214,6 +221,7 @@
     X = h; Object.defineProperty(CORE, 'HOST', { get: function () { return h.host(); } }); if (window.UIedit) { window.UIedit.copyIds = function () { return []; }; }
     var s = $('sheets'); s.addEventListener('pointerdown', down); s.addEventListener('pointermove', move); s.addEventListener('pointerup', up); s.addEventListener('pointercancel', up); s.addEventListener('touchmove', noScroll, { passive: false }); document.addEventListener('click', click);
     document.addEventListener('change', function (e) { if (e.target && e.target.id === 'hlAny') window.UItb.tbAct('hlpick', String(e.target.value || '').toUpperCase()); }); document.addEventListener('input', function (e) { var k = e.target && e.target.getAttribute && e.target.getAttribute('data-oek'); if (!k) return; FINDP = e.target.value.trim().toUpperCase(); boxPole(k); var i = $('oePole'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); });
+    var PH = phone(); window.addEventListener('resize', function () { if (phone() !== PH) { PH = phone(); ROWK = ''; bar(); } });
     return { on: edOn, after: bar, key: key, back: back, setMode: setMode, ST: ST, photos: function (ref) { return window.UIph ? window.UIph.row(/^cab:/.test(ref) ? ref : 'enc:' + ref.replace(/:/g, '=')) : ''; }, fill: function () { if (window.UIph) window.UIph.fill(); } };
   };
 })();

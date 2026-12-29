@@ -192,6 +192,7 @@ details.oinfo>summary{cursor:pointer;min-height:40px;padding:9px 4px;color:var(-
 .osel .flash{fill:none;stroke:#f59f00;stroke-width:4px;vector-effect:non-scaling-stroke}
 .oedit .opickb{display:none}.oebox .ospage{touch-action:none;cursor:crosshair}.oeplace .ospage{cursor:crosshair}
 #draw .chg{right:14px}#draw .drwtb{right:14px}.haselp #tb,.haselp .chg{right:calc(min(440px,46vw) + 14px)}
+.vseg[hidden],.ozoom .round[hidden]{display:none}#moreMenu.popover{width:230px}
 .oepop{position:fixed;z-index:60;width:auto;max-width:min(340px,calc(100vw - 16px))}.poptx.addpal.oepop .tiles{grid-template-columns:repeat(3,minmax(88px,1fr))}
 @media (pointer:coarse),(max-width:899px){.poptx.addpal.oepop .tile{min-height:56px}#draw .chg{min-height:44px}}
 @media (max-width:899px){.haselp #tb,.haselp .chg{right:14px}}
