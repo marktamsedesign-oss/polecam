@@ -1266,7 +1266,7 @@
     LOG.info('open', id);
     if (SP.on && !reuse && splitPane(id)) return; // (beta 7.82) one of the views shown side by side
     const el = $(id); el.hidden = false; el.style.zIndex = 1000 + stack.length + (SP.on ? 5 : 0);
-    stack.push(id); if (reuse) history.replaceState({ sheet: id }, ''); else history.pushState({ sheet: id }, ''); // (reuse: it takes the place of the photo shown full size, beta 6.7)
+    stack.push(id); if (reuse || (FR.held && stack.length === 1)) { if (!reuse) FR.held = false; history.replaceState({ sheet: id }, ''); } else history.pushState({ sheet: id }, ''); // (reuse: it takes the place of the photo shown full size, beta 6.7; (beta 7.83, gap N10) FR.held: the entry a box on the map left)
     if (pvRet) pvRetSync(); // ((beta 7.65) ‹ Photo shown where it goes back from, only there)
     if (drwRet) { if (id === 'drawing') drwRetDrop(); else drwRetSync(); } // ((beta 7.69) ‹ Drawing likewise; the Drawing opened: gone)
   }
@@ -1274,6 +1274,31 @@
     if (editorSaving && stack[stack.length - 1] === 'editor') return Promise.resolve();
     return new Promise((r) => { if (!stack.length) return r(); pendingClose.push(r); history.back(); });
   }
+  /* ---- (beta 7.83, the owner's gap N10: "Back closes the page behind a box, or leaves the app") What is in front, and how the phone's Back closes it: a question, a box over the page, a right-click menu, an area being
+     drawn, a pull-off or cross-over being picked, Auto design's card. Only pages (openSheet) had an entry in the browser's history. Over a page (or the views side by side) Back is used for the box and the page's entry is
+     put back; on the map alone what opens gets an entry of its own (FR.held). Closed with its own button, that entry stays: the next page takes its place, or one Back does nothing (never history.back() for it: it can
+     meet a page that is just opening). A new box: its line in FR_BOX. ---- */
+  const FR = { held: false, was: new Map() }, FR_BOX = { promptBox: () => $('promptNo').click(), arBox: () => arBoxOff(), odnInfo: () => odnInfoClose(), splitBox: () => splitBoxOff(), drawTxtBox: () => drwTxtEnd('no'), drawGuide: () => drwGuideClose('close'), pickMBox: () => $('pickMNo').click(), pickBox: () => $('pickNo').click(), pinBox: () => $('pinNo').click(), sendBox: () => $('sendNo').click() }, FR_TYPED = ['arBox', 'drawTxtBox', 'promptBox'];
+  const frAlone = () => !stack.length && !SP.on, frVals = (id) => JSON.stringify([...$(id).querySelectorAll('input,textarea,select')].map((e) => (e.type === 'checkbox' ? e.checked : e.value)));
+  /** What is in front of the page or the map: { shut: closes it, ask: [the question, its text, stay, leave] when something would be lost }, or null. */
+  function frontOf() {
+    if (!$('askBox').hidden) return { shut: () => { if (askEsc) askEsc(); } }; // (one with no way out by itself: it stays, and the page under it too)
+    for (const id of Object.keys(FR_BOX)) if (!$(id).hidden && !stack.includes(id)) return { shut: FR_BOX[id], ask: FR_TYPED.includes(id) && FR.was.has(id) && FR.was.get(id) !== frVals(id) ? ['Close without saving?', 'What you typed is not kept.', 'Keep typing', 'Close'] : null };
+    const top = stack[stack.length - 1], P = arPick; if (!top && !$('mapCtx').hidden) return { shut: () => mapMenuOff() }; if (top === 'drawing' && !$('drawCtx').hidden) return { shut: () => drwCtxClose() };
+    if (P && top === (P.surf === 'drawing' ? 'drawing' : undefined)) return { shut: () => $('arBarCancel').click(), ask: P.hist.length ? ['Stop drawing this area?', 'What you drew is not kept.', 'Keep drawing', 'Stop'] : null };
+    if (jnPick && !$('jnBar').hidden && top === (jnPick.surf === 'drawing' ? 'drawing' : undefined)) return { shut: () => $('jnBarCancel').click() };
+    if (!top && odl && !$('odlCard').hidden) return { shut: () => { odlClose(); toast('The proposal is closed: nothing changed', 3000); }, ask: Object.keys(odl.out).length || odl.feeders > 1 || odl.all || odl.max !== odl.max0 ? ['Close this proposal?', 'What you changed on it is lost.', 'Keep it open', 'Close it'] : null };
+    return null;
+  }
+  /** On the map alone: what opened there has an entry for Back. Called when a box, a bar or the card shows or goes, and after Back. */
+  function frontSync() { if (frAlone() && !FR.held && !pvOpen && frontOf()) { FR.held = true; history.pushState({ front: 1 }, ''); } }
+  /** Back: true when it was used for what is in front. */
+  function frontBack() {
+    const f = frontOf(); if (frAlone()) { const h = FR.held; FR.held = false; if (!f) return h; } else if (!f) return false; else history.pushState(stack.length ? { sheet: stack[stack.length - 1] } : { split: 1 }, '');
+    LOG.info('back.front'); if (f.ask) ask(f.ask[0], f.ask[1], [{ label: f.ask[2], value: false, esc: true }, { label: f.ask[3], value: true, primary: true }]).then((v) => { if (v) f.shut(); }); else f.shut(); return true;
+  }
+  const frObs = new MutationObserver((L) => { for (const m of L) { const id = m.target.id; if (!FR_TYPED.includes(id)) continue; if (m.target.hidden) FR.was.delete(id); else if (!FR.was.has(id)) FR.was.set(id, frVals(id)); } frontSync(); });
+  ['askBox', 'mapCtx', 'drawCtx', 'arBar', 'jnBar', 'odlCard', 'photoView', ...Object.keys(FR_BOX)].forEach((id) => frObs.observe($(id), { attributes: true, attributeFilter: ['hidden'] }));
   window.addEventListener('popstate', () => {
     if (SP.skip) { const f = SP.skip; SP.skip = null; f(); return; } // (beta 7.82) the split view tidies its own entries
     if (pvOpen) { pvOpen = false; hidePhotoView(); if (pendingClose.length) history.back(); return; } // Back closes the full-size photo first; a close asked meanwhile goes on
@@ -1281,8 +1306,8 @@
       history.pushState({ sheet: 'editor' }, '');
       LOG.info('back.blockedWhileSaving'); toast('Finishing the save. Your photo is still here.'); return;
     }
-    // beta 4.6: a question open over a screen is answered first, as Esc answers it on a computer (Cancel, Later…); the screen stays
-    if (!pendingClose.length && stack.length && !$('askBox').hidden && askEsc) { history.pushState({ sheet: stack[stack.length - 1] }, ''); LOG.info('back.answered'); askEsc(); return; }
+    // beta 4.6: a question open over a screen is answered first, as Esc answers it on a computer (Cancel, Later…); the screen stays; (beta 7.83, gap N10) and whatever else is in front of it
+    if (!pendingClose.length && frontBack()) return;
     // beta 4.6: the splicing details: a panel open on the page (the A3 sheets, Your choices, Export) closes first, not the page
     if (!pendingClose.length && stack[stack.length - 1] === 'spliceSheet') {
       let shut = false; try { const w = $('spliceFrame').contentWindow; shut = !!(w && w.AskPage && w.AskPage.back && w.AskPage.back()); } catch (e) { /* not loaded yet */ }
@@ -1304,7 +1329,7 @@
     const id = stack.pop();
     if (SP.on && !stack.length && (!id || SP.panes.includes(id))) splitBack(id); // (beta 7.82) side by side: that view closes; on the map: the map alone
     else if (id) { $(id).hidden = true; onSheetClosed(id); }
-    const r = pendingClose.shift(); if (r) r();
+    frontSync(); const r = pendingClose.shift(); if (r) r();
   });
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => {
     if (stack[stack.length - 1] === 'editor' && ed && !ed.closeOK && edDirty()) { askLeaveEditor(); return; } // v2.21
@@ -1358,7 +1383,7 @@
     else {
       const top = stack[stack.length - 1] || 'map', n = stack.length; if (drwEd && !want.includes('drawing')) drwEditSet(false);
       const out = stack.filter((x) => !want.includes(x)); out.forEach((x) => { splitLet(x); stack.splice(stack.indexOf(x), 1); $(x).hidden = true; onSheetClosed(x); });
-      if (n > 1) await new Promise((r) => { SP.skip = r; history.go(1 - n); }); else if (!n) history.pushState({ split: 1 }, '');
+      if (n > 1) await new Promise((r) => { SP.skip = r; history.go(1 - n); }); else if (!n) { if (FR.held) { FR.held = false; history.replaceState({ split: 1 }, ''); } else history.pushState({ split: 1 }, ''); }
       const has = stack.slice(); stack.length = 0; SP.on = true; SP.project = name; SP.panes = SPO.filter((x) => x === 'map' ? want.includes('map') : has.includes(x)); SP.front = 'map'; SP.used = SP.panes.slice(); if (has.includes(top)) splitFront(top); else if (!SP.panes.includes('map') && has.length) splitFront(has[0]);
     }
     splitLay(); const front = SP.panes.includes(SP.front) ? SP.front : ''; LOG.info('split.on', { v: want.join() });
@@ -24227,7 +24252,7 @@
       });
       // v2.42.27: Esc on a computer answers Cancel (Keep, Keep editing, Back to the form…), or the only button; a question with
       // neither stays until a button is pressed (never a guess: the Unsaved record question's Discard is not taken)
-      const c = btns.length === 1 ? btns[0] : btns.find((b) => /^(Cancel|Keep|Keep editing|Not now|No|Close|Back|Back to the form|Later)$/.test(b.label)); // (beta 4.6: + Later)
+      const c = btns.length === 1 ? btns[0] : btns.find((b) => b.esc) || btns.find((b) => /^(Cancel|Keep|Keep editing|Not now|No|Close|Back|Back to the form|Later)$/.test(b.label)); // (beta 4.6: + Later)
       askEsc = mine = c ? () => done(c.value) : null;
       $('askBox').hidden = false;
     });
@@ -26028,7 +26053,7 @@
     if (!S.project || !isOdn() || !odlLib()) return; if (svPurpose(S.project) !== 'As-plan') { toast('The cables are proposed on an As-Plan project', 4000); return; } if (!permGate('edit', 'route')) return;
     const lk = cefLockText(S.project); if (lk) { toast(String(lk), 6000); return; } const P = points.filter((p) => p.project === S.project && elemOf(p) === 'Pole' && isFinite(+p.lat)); if (!P.length) { toast('No poles in this project yet: survey them or place them first', 4500); return; }
     if (routeMode && rtDraft) { toast('Finish the cable you are drawing first (\u2713 Finish)', 4000); return; } await closeAll(); busy('Looking at the roads and the poles\u2026');
-    try { const roads = await odlRoads(P), geo = refInfo() ? await refGeoFor(S.project).catch(() => null) : null; odl = { project: S.project, how, roads, lines: ((geo && geo.lines) || []).map((l) => l.c).filter((c) => c && c.length > 1), max: Math.min(pol().maxSpan || 200, odlLib().SPAN), out: {}, np: {}, feeders: 1, all: false, again: how === 'auto' && odlHas(), have: await ppHave(), R: null }; odlRun(); }
+    try { const roads = await odlRoads(P), geo = refInfo() ? await refGeoFor(S.project).catch(() => null) : null; odl = { project: S.project, how, roads, lines: ((geo && geo.lines) || []).map((l) => l.c).filter((c) => c && c.length > 1), max: Math.min(pol().maxSpan || 200, odlLib().SPAN), max0: Math.min(pol().maxSpan || 200, odlLib().SPAN), out: {}, np: {}, feeders: 1, all: false, again: how === 'auto' && odlHas(), have: await ppHave(), R: null }; odlRun(); }
     finally { busy(false); }
     if (odl && odl.R && !odl.R.why) { const b = L.latLngBounds(P.map((p) => [+p.lat, +p.lon])), h = $('odlCard').offsetHeight || 0; map.fitBounds(b, { paddingTopLeft: [30, 80], paddingBottomRight: [30, h + 20], maxZoom: 18, animate: false }); } // (the whole of it above the card)
   }
