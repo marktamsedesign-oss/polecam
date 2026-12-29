@@ -325,8 +325,9 @@
   const persist = () => {
     if (SP.on) splitSoon(); // (beta 7.82) the other views follow
     if (persistHook) try { persistHook(); } catch (e) { /* (never in the way of keeping the settings) */ }
-    try { localStorage.setItem(`${STORE}.settings`, JSON.stringify(S)); } catch (e) { // storage full or blocked (v2.42.4: said, at most once a minute; it was silent)
+    try { localStorage.setItem(`${STORE}.settings`, JSON.stringify(S)); return true; } catch (e) { // storage full or blocked (v2.42.4: said, at most once a minute; it was silent)
       if (Date.now() - persistWarned > 60000) { persistWarned = Date.now(); setTimeout(() => { try { LOG.error('persist.fail', errInfo(e)); } catch (x) { /* early */ } toast(`The ${DEV} did not keep the app\u2019s settings and project details (storage full or blocked): free some space, or the last changes may be lost when the app closes.`, 8000); }, 0); }
+      return false; // ((beta 7.83) whether it was kept)
     }
   };
   // v1.7: fixed pole types, strict photo check, 200 m maximum span, satellite imagery no longer kept on the phone
@@ -17066,11 +17067,11 @@
     return true;
   }
   /** The project's file and what is this phone's own about it, kept (its line in S.bin), or an error (nothing kept, nothing deleted). */
-  async function binKeep(name) {
+  async function binKeep(name, o) { // (o.replaced: (beta 7.83, gap N1) a Replace takes its place; o.exact: its details as they are, for the way back)
     const m = pmeta(name), recs = points.filter((p) => p.project === name).length, photos = projPhotos(name), ownLook = !!lookOf(name).own;
     const zip = await bundleZip([name]); // (its file carries the Plan style its plans are made with: this phone's when it has none of its own (ownLook))
-    const info = { k: `${BIN_PRE}${uid()}`, name, kind: projKind(name), records: recs, photos, deletedAt: new Date().toISOString(), folder: m.folder || '', shared: binShared(m), added: (S.pfAdded || {})[name] || '' };
-    await dbPut('packs', { ...info, own: JSON.parse(JSON.stringify(Object.fromEntries(BIN_OWN.filter((k) => m[k] !== undefined).map((k) => [k, m[k]])))), ownLook, zip }); // (resolves once IndexedDB has it: the transaction completed)
+    const info = { k: `${BIN_PRE}${uid()}`, name, kind: projKind(name), records: recs, photos, deletedAt: new Date().toISOString(), folder: m.folder || '', shared: binShared(m), added: (S.pfAdded || {})[name] || '', ...(o && o.replaced ? { replaced: 1 } : {}) };
+    await dbPut('packs', { ...info, ...(o && o.exact ? { exact: o.exact } : {}), own: JSON.parse(JSON.stringify(Object.fromEntries(BIN_OWN.filter((k) => m[k] !== undefined).map((k) => [k, m[k]])))), ownLook, zip }); // (resolves once IndexedDB has it: the transaction completed)
     S.bin = [...binList(), info]; persist();
     LOG.info('project.bin.keep', { kind: info.kind, records: recs, photos, kb: Math.round(zip.size / 1024) });
     return info;
@@ -17085,6 +17086,7 @@
     const k = $('binBar').dataset.k; $('binBar').hidden = true; clearTimeout(binBarT);
     const x = binList().find((y) => y.k === k); if (x) await binRestore(x);
   }, 'Not restored'));
+  const binLook = (rec, meta) => { if (rec.ownLook === false && meta.drawing && meta.drawing.stores && meta.drawing.stores.look) { delete meta.drawing.stores.look; if (meta.drawing.at) delete meta.drawing.at.look; } };
   /** Opens a kept project through the path of a shared file (restoreMeta); a project of that name here: 7.57's Replace / Keep both / Cancel. Then its copy goes. */
   async function binRestore(x) {
     if (pointsLost) throw new Error(`The records did not load from the ${DEV}\u2019s storage at start: close and reopen G-eSAA first`);
@@ -17093,7 +17095,7 @@
     let z, b, meta;
     busy('Reading file…');
     try { const dec = (u) => new TextDecoder().decode(u); z = await zipReader(rec.zip); b = JSON.parse(dec(await z.get('bundle.json'))); meta = JSON.parse(dec(await z.get(b.projects[0].file))); } finally { busy(false); }
-    if (rec.ownLook === false && meta.drawing && meta.drawing.stores && meta.drawing.stores.look) { delete meta.drawing.stores.look; if (meta.drawing.at) delete meta.drawing.at.look; } // (it had no Plan style of its own: the file carries this phone's; it uses this phone's again, as before)
+    binLook(rec, meta); // (it had no Plan style of its own: the file carries this phone's; it uses this phone's again, as before)
     const name = meta.project || x.name; let mode = 'new';
     if (!allProjects().includes(name) && S.meta && S.meta[name]) mode = 'replace'; // (only details left of a project of that name: they go, as restoreZip's Replace)
     else if (allProjects().includes(name)) {
@@ -17108,6 +17110,7 @@
       const back = {}; if (mode === 'new') for (const [k, v] of Object.entries(rec.own || {})) if (BIN_OWN.includes(k) && S.meta[proj][k] === undefined) back[k] = v;
       if (mode !== 'replace' && x.folder && (S.projFolders || []).some((f) => f && f.id === x.folder)) back.folder = x.folder; // (its folder when it is still there; else the top level)
       if (Object.keys(back).length) { S.meta[proj] = { ...S.meta[proj], ...back }; if (back.folder) delete S.meta[proj].pfPath; }
+      if (mode === 'new' && rec.exact) replExact(proj, rec.exact); // ((beta 7.83, gap N1) one a Replace could not put back: word for word, with its reference KMZ)
     }
     if (mode !== 'replace' && x.added && S.pfAdded) S.pfAdded[proj] = x.added; // ((beta 7.67) the day it came, as it was)
     await dbDel('packs', x.k).catch(() => {}); S.bin = binList().filter((y) => y.k !== x.k); persist();
@@ -17137,7 +17140,7 @@
     L.forEach((x) => {
       const r = document.createElement('div'), t = document.createElement('span'), nm = document.createElement('b'), n = document.createElement('span'), w = document.createElement('span'), b = document.createElement('button');
       r.className = 'binrow'; r.dataset.k = x.k; t.className = 't'; nm.textContent = x.name; n.className = 'bn'; n.textContent = pl1(+x.records || 0, x.kind === 'survey' ? 'record' : 'element');
-      w.className = 'bw'; w.textContent = `Deleted ${binDay(x.deletedAt)} · removed for good on ${dateOnly(new Date(binEnds(x)).toISOString())}`; t.append(nm, n, w);
+      w.className = 'bw'; w.textContent = `${x.replaced ? 'Replaced' : 'Deleted'} ${binDay(x.deletedAt)} · removed for good on ${dateOnly(new Date(binEnds(x)).toISOString())}`; t.append(nm, n, w);
       b.type = 'button'; b.className = 'btn sm'; b.textContent = 'Restore'; b.addEventListener('click', () => guard(() => binRestore(x), 'Not restored'));
       r.append(t, b); box.appendChild(r);
     });
@@ -17156,7 +17159,7 @@
       maps (they are of the place) and its place in the list; nothing is said or drawn (the file's project follows). What is this phone's own about it is
       handed back, to be kept: its share and update numbers, its team, its folder. */
   async function deleteProjectNow(name, o) {
-    const rep = !!(o && o.replace);
+    const rep = !!(o && o.replace), hold = rep && !!S.repl && S.repl.name === name; // ((beta 7.83, gap N1) hold: a Replace under way: its reference KMZ, roads and places stay in the storage until it is done, for the way back)
     if (rhV && rhV.proj === name) rhViewOut(); // (the Drawing on another plan of it: the project's own details first)
     const pts = points.filter((p) => p.project === name), m = pmeta(name);
     LOG.info(rep ? 'project.replace' : 'project.delete', { cat: projKind(name), completed: !!m.completedAt, records: pts.length, sample: !!m.sample });
@@ -17169,9 +17172,9 @@
     if (splHooks.drop) await splHooks.drop(name); // ((stage 28) the photos of its splicing)
     { const used = new Set(); for (const [k, v] of Object.entries(S.meta || {})) if (k !== name) for (const n of notesOf(v)) if (n.photo && n.photo.pid) used.add(n.photo.pid); // ((beta 7.57) but one that a copy kept beside it still shows)
       for (const n of notesOf(m)) if (n.photo && n.photo.pid && !used.has(n.photo.pid)) await dbDel('photos', n.photo.pid).catch(() => {}); } // ((beta 7.12, Drawing edit) the photos added on its plan)
-    { const rid = (m.planRoads || {}).id; if (rid) { await dbDel('packs', RK_PRE + rid).catch(() => {}); rkMem.delete(rid); } } // ((beta 7.10, Plan kept) the roads kept with its plan)
-    { const lid = (m.plLock || {}).id; if (lid) { await dbDel('packs', LK_PRE + lid).catch(() => {}); lkMem.delete(lid); } } // ((beta 7.21, fast edits) the places kept with its plan)
-    for (const k of ['b', 'm']) { const Q = ((((m.rtaEd || {})[k] || {}).one) || {}).plLock; if (Q && Q.id) { await dbDel('packs', LK_PRE + Q.id).catch(() => {}); lkMem.delete(Q.id); } } // ((beta 7.57) and with its other plans (the proposed poles, the merged plan))
+    { const rid = (m.planRoads || {}).id; if (rid && !hold) { await dbDel('packs', RK_PRE + rid).catch(() => {}); rkMem.delete(rid); } } // ((beta 7.10, Plan kept) the roads kept with its plan)
+    { const lid = (m.plLock || {}).id; if (lid && !hold) { await dbDel('packs', LK_PRE + lid).catch(() => {}); lkMem.delete(lid); } } // ((beta 7.21, fast edits) the places kept with its plan)
+    for (const k of ['b', 'm']) { const Q = ((((m.rtaEd || {})[k] || {}).one) || {}).plLock; if (Q && Q.id && !hold) { await dbDel('packs', LK_PRE + Q.id).catch(() => {}); lkMem.delete(Q.id); } } // ((beta 7.57) and with its other plans (the proposed poles, the merged plan))
     drwPhMem.delete(name); psDrop(name); // ((stage 35, item 123) its plan kept, in memory and on the phone)
     drwRef.delete(name); // ((beta 7.57) its Drawing's items as last seen: a project of that name later is not compared with them)
     for (const A of [drwUndoStack, drwRedoStack]) for (let j = A.length - 1; j >= 0; j--) if (A[j].project === name) A.splice(j, 1); // (and its Drawing's Undo and Redo steps)
@@ -17180,7 +17183,7 @@
     if (S.meta) delete S.meta[name];
     await tplSweep(); // ((beta 7.57, matching shares) the template and logo that came with it, when no other project uses them)
     if (!rep) for (const ar of (S.areas || []).filter((x) => x.project === name)) await deleteArea(ar.id);
-    if (refInfo(name)) { await dbDel('packs', refKey(refInfo(name).id)).catch(() => {}); const r = { ...S.refs }; delete r[name]; S.refs = r; if (refFor === name) { refGeo = null; refFor = null; } }
+    if (refInfo(name)) { if (!hold) await dbDel('packs', refKey(refInfo(name).id)).catch(() => {}); const r = { ...S.refs }; delete r[name]; S.refs = r; if (refFor === name) { refGeo = null; refFor = null; } }
     if (rep) { if (S.lookOn === name) { lookPut(S.lookMine); delete S.lookMine; delete S.lookOn; } persist(); return keep; } // (its Plan style in use: this phone's own back, until the file's project brings its own)
     S.projects = S.projects.filter((x) => x !== name); if (S.pfAdded) delete S.pfAdded[name]; // ((beta 7.67) made again: added again)
     if (S.project === name) S.project = allProjects()[0] || '';
@@ -19276,7 +19279,7 @@
   async function tplSweep() {
     try {
       const used = new Set(), see = (m) => { if (m && m.tplUse && m.tplUse.hash) used.add(TPLS_PRE + m.tplUse.hash); if (m && m.logoUse && m.logoUse.hash) used.add(LOGOS_PRE + m.logoUse.hash); if (m && m.cefTplUse && m.cefTplUse.hash) used.add(CEFS_PRE + m.cefTplUse.hash); };
-      Object.values(S.meta || {}).forEach(see); if (rhV && rhV.real) see(rhV.real);
+      Object.values(S.meta || {}).forEach(see); if (S.repl) see(S.repl.use); if (rhV && rhV.real) see(rhV.real);
       for (const k of await dbKeys('packs')) { const s = String(k); if ((s.startsWith(TPLS_PRE) || s.startsWith(LOGOS_PRE) || s.startsWith(CEFS_PRE)) && !used.has(s)) await dbDel('packs', s).catch(() => {}); }
     } catch (e) { LOG.warn('tpl.share.sweep', errInfo(e)); }
   }
@@ -22352,6 +22355,55 @@
       a share, a backup, the team mailbox and the sample project all come through here after the user chose (until beta 7.56 a project of the same
       name was merged: the newer record won, deletions carried over, the Drawing's edits, the splicing details and the CEF plans joined item by item). */
   async function restoreMeta(z, meta, pre, o) {
+    const n = meta.project || (meta.points[0] && meta.points[0].project) || ''; // ((beta 7.83, gap N1) Replace of a project that is here (not the sample): never without this device's copy kept first)
+    return (o.mode === 'replace' && n && allProjects().includes(n) && !pmeta(n).sample) ? replSafe(z, meta, pre, o, n) : restoreIn(z, meta, pre, o);
+  }
+  /* ================= (beta 7.83, the owner's gap N1) Replace never leaves half a project =================
+     Replace took this device's copy away first and then wrote the file's records one by one: a storage that filled up on the way, or the app closed, left neither. Now: the whole file is read first
+     (every photo unpacks and is a picture); this device's copy is kept in Recently deleted, its details as they are beside it; S.repl says in the settings that a Replace is under way, and only when
+     that is really kept is anything taken away; then Replace as before (restoreIn), and every record of the file must be in the storage. Anything else: this device's copy is put back as it was
+     (at the next start too: replResume), or, when that is not possible either, it is in Recently deleted, whole. Of the replaced copies of a project only the newest stays. */
+  const replKeys = (m, ref) => { const L = [], id = (q) => q && q.id; if (ref) L.push(refKey(ref.id)); if (id((m || {}).planRoads)) L.push(RK_PRE + m.planRoads.id); if (id((m || {}).plLock)) L.push(LK_PRE + m.plLock.id); for (const k of ['b', 'm']) { const Q = ((((m || {}).rtaEd || {})[k] || {}).one || {}).plLock; if (id(Q)) L.push(LK_PRE + Q.id); } return L; };
+  const replRoom = (n) => new Error(`There isn\u2019t room to replace \u201c${n}\u201d safely. Your copy is unchanged. Free some space, then open the file again.`);
+  const replBin = (n) => `The new copy did not fit. Your \u201c${n}\u201d is in Recently deleted: free some space, then restore it.`;
+  async function replRead(z, pre, n) { // (every photo of the file unpacks and starts like a JPEG)
+    try { for (const f of (z.names || []).filter((x) => (x.startsWith(`${pre}photos/`) || x.startsWith(`${pre}thumbs/`)) && /\.jpe?g$/i.test(x))) { const u = await z.get(f); if (!u || u.length < 4 || u[0] !== 0xFF || u[1] !== 0xD8) throw new Error(f); } }
+    catch (e) { LOG.warn('project.replace.file', errInfo(e)); throw new Error(`The file is damaged or not whole. Your \u201c${n}\u201d is unchanged. Ask for the file again.`); }
+  }
+  /** Every record of the project just taken in is in the storage, and no other. */
+  async function replWhole(meta, proj) { const want = new Set(meta.points.map((p) => String(p.id))), L = (await dbAll('points')).filter((p) => p.project === proj); if (L.length !== want.size || L.some((p) => !want.has(String(p.id)))) throw new Error(`not whole: ${L.length} of ${want.size}`); }
+  async function replSafe(z, meta, pre, o, n) {
+    busy('Checking the file\u2026'); await replRead(z, pre, n); const m0 = JSON.parse(JSON.stringify(pmeta(n))), ref = refInfo(n) ? { ...refInfo(n) } : null, was = S.project; let info = null;
+    try { info = await binKeep(n, { replaced: true, exact: { meta: m0, ref, was } }); } catch (e) { LOG.warn('project.replace.room', errInfo(e)); throw replRoom(n); }
+    const drop = async (k) => { await dbDel('packs', k).catch(() => {}); S.bin = binList().filter((x) => x.k !== k); };
+    S.repl = { name: n, k: info.k, at: new Date().toISOString(), use: { tplUse: m0.tplUse, logoUse: m0.logoUse, cefTplUse: m0.cefTplUse } }; if (!persist()) { delete S.repl; await drop(info.k); persist(); throw replRoom(n); }
+    let proj;
+    try { proj = await restoreIn(z, meta, pre, { ...o, sure: replWhole, ret: o }); }
+    catch (e) {
+      LOG.warn('project.replace.fail', errInfo(e)); const pids = meta.points.flatMap(allPids); let back = true;
+      try { await replBack(n, info.k); await deletePhotosIfUnused(pids, new Set()).catch(() => {}); } catch (x) { LOG.warn('project.replace.back', errInfo(x)); back = false; await replOut(n); }
+      throw new Error(back ? `The new copy did not fit or could not be read. Your \u201c${n}\u201d is back as it was.` : replBin(n));
+    }
+    delete S.repl; const now = new Set(replKeys(pmeta(n), refInfo(n))); for (const k of replKeys(m0, ref)) if (!now.has(k)) await dbDel('packs', k).catch(() => {});
+    for (const x of binList()) if (x.replaced && x.name === n && x.k !== info.k) await drop(x.k); persist(); renderBinRow(); tplSweep().catch(() => {}); return proj;
+  }
+  /** The details of a kept copy as they were, word for word, and its reference KMZ. */
+  function replExact(n, x) { S.meta[n] = JSON.parse(JSON.stringify(x.meta)); if (x.ref) { S.refs = { ...(S.refs || {}), [n]: { ...x.ref } }; if (refFor === n) { refGeo = null; refFor = null; } } }
+  /** This device's copy put back as it was, from what binKeep kept (k); an error: it could not be. */
+  async function replBack(n, k) {
+    busy('Putting your copy back\u2026'); const rec = await dbGet('packs', k); if (!rec || !(rec.zip instanceof Blob)) throw new Error('no kept copy'); const dec = (u) => new TextDecoder().decode(u), z = await zipReader(rec.zip), b = JSON.parse(dec(await z.get('bundle.json'))), meta = JSON.parse(dec(await z.get(b.projects[0].file)));
+    binLook(rec, meta); const part = replKeys(pmeta(n), refInfo(n)); await restoreIn(z, meta, '', { quiet: true, mode: 'replace', who: 'this device', shared: false, sure: replWhole });
+    if (rec.exact) { replExact(n, rec.exact); const own = new Set(replKeys(rec.exact.meta, rec.exact.ref)); for (const q of part) if (!own.has(q)) await dbDel('packs', q).catch(() => {}); if (rec.exact.was && allProjects().includes(rec.exact.was)) S.project = rec.exact.was; }
+    delete S.repl; S.bin = binList().filter((x) => x.k !== k); persist(); await dbDel('packs', k).catch(() => {}); renderPoles(); renderBinRow(); refFor = null;
+  }
+  /** Neither could be kept: no half of a project stays; the copy in Recently deleted is whole. */
+  async function replOut(n) { delete S.repl; await deleteProjectNow(n, { bin: true }).catch((e) => LOG.warn('project.replace.out', errInfo(e))); persist(); renderBinRow(); }
+  /** At the start: a Replace that was cut short (the app closed on the way). */
+  async function replResume() {
+    const q = S.repl; if (!q || pointsLost) return; if (!binList().some((x) => x.k === q.k)) { delete S.repl; persist(); return; } LOG.warn('project.replace.cut', { at: q.at });
+    try { await replBack(q.name, q.k); toast(`Replacing \u201c${q.name}\u201d was cut short: your copy is back as it was.`, 8000); } catch (e) { LOG.warn('project.replace.back', errInfo(e)); await replOut(q.name); toast(replBin(q.name), 9000); } finally { busy(false); }
+  }
+  async function restoreIn(z, meta, pre, o) { // (o.sure: every record really kept, checked before anything is said; o.ret: the caller's own o, which gets what is said about the file)
     const mode = o.mode || 'new';
     if (mode === 'cef') return cefOnly(z, meta, pre, o); // ((beta 7.61, G) "Take its CEF plans only": nothing else of the file is taken
     let proj = meta.project || (meta.points[0] && meta.points[0].project), keep = null;
@@ -22401,6 +22453,7 @@
       }
       S.project = proj; persist();
     }
+    if (o.sure && proj) await o.sure(meta, proj); if (o.ret) for (const k of ['result', 'drwSaid', 'tplSaid', 'cefSaid', 'splSaid', 'fresh']) if (o[k] !== undefined) o.ret[k] = o[k];
     if (o.quiet) return proj;
     renderPoles(); fitProject(); busy(false);
     toast(o.said ? openedSay(mode, proj, o.said) : `“${proj}” ${mode === 'replace' ? 'replaced' : 'opened'}: ${meta.points.length} records`, 6500, `Project ${openedLog(mode)}: ${meta.points.length} records`);
@@ -30065,7 +30118,7 @@
     const o = { quiet: true, shared: true, mode, who: first, update: { n: M.n || 1, full: true, sender: `mbx:${M.from}`, from: who, at: M.at || it.created } };
     const snap = mode === 'replace' && M.kind === 'update' ? chgSnapAll(L.name) : null; // beta 3: the project before, for what changed
     let proj;
-    try { busy(mbxJob.line); proj = (await restoreMeta(z, meta, '', o)) || L.name; } finally { busy(false); }
+    try { busy(mbxJob.line); proj = (await restoreMeta(z, meta, '', o)) || L.name; } catch (e) { mbxJob = { tid, kind: M.kind, stage: 'fail', line: String(e.message || e), sub: '' }; renderProjects(); throw e; } finally { busy(false); } // ((beta 7.83) what it could not do is on its row too)
     const R2 = o.result || {}, now = new Date().toISOString(), me = tmEmail(), T0 = tmTeam(proj) || {};
     const refNew = await mbxRefIn(z, proj); // (the KMZ reference that came with it)
     let chgN = 0, ans = [];
@@ -31309,6 +31362,7 @@
   (async () => {
     const tl = Date.now();
     try { points = await dbAll('points'); } catch (e) { pointsLost = true; LOG.error('start.loadPoints', errInfo(e)); toast('Storage unavailable: ' + e.message + '. Close and reopen G-eSAA before changing anything.', 9000); } // v2.42.4: pointsLost
+    await replResume(); // ((beta 7.83, gap N1) a Replace the app was closed on)
     setTimeout(() => binSweep().catch((e) => LOG.warn('project.bin.sweep', errInfo(e))), 0); // ((beta 7.59) Recently deleted: older than 7 days, removed for good)
     LOG.mark('app.start', { ver: VER_LABEL, beta: BETA, apk: NATIVE, chrome: (/Chrome\/([\d.]+)/.exec(navigator.userAgent) || [])[1], android: (/Android ([\d.]+)/.exec(navigator.userAgent) || [])[1], memoryGB: navigator.deviceMemory, cores: navigator.hardwareConcurrency, opfs: OPFS_OK, records: points.length, loadMs: Date.now() - tl, heapMB: memMB() });
     (async () => {
