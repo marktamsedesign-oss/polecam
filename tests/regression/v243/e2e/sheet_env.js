@@ -67,7 +67,7 @@ class Sheet {
 class Spreadsheet {
   constructor(name) { this.name = name; this.sheets = []; }
   getName() { return this.name; }
-  getId() { return 'TEST-SPREADSHEET'; }
+  getId() { return world.sid || 'TEST-SPREADSHEET'; } // ((sheet v2.43.13) world.sid: the ID of the sheet the script is attached to: its own SHEET_ID, unless a test plays another)
   getSheets() { return this.sheets.slice(); }
   getNumSheets() { return this.sheets.length; }
   getSheetByName(n) { return this.sheets.find((s) => s.name === n) || null; }
@@ -90,7 +90,7 @@ function resetWorld() {
   world.lockBusy = false;
   world.lockHeld = 0;
   world.logs = [];
-  world.drive = { files: {}, folders: {}, n: 0, denied: false }; // ((stage 11, templates) Google Drive of the script's owner, for sheet v2.43.7)
+  world.sid = ''; world.drive = { files: {}, folders: {}, n: 0, denied: false }; // ((stage 11, templates) Google Drive of the script's owner, for sheet v2.43.7)
 }
 resetWorld();
 
@@ -190,10 +190,11 @@ const UrlFetchApp = { fetch: (u, o) => { if (typeof world.urlFetch === 'function
 const quietConsole = { log: (...a) => world.logs.push(a.join(' ')), warn: (...a) => world.logs.push(a.join(' ')), error: (...a) => world.logs.push(a.join(' ')) };
 
 /* ------------------------------------------------------------------ load a .gs */
-const EXPORTS = ['setup', 'doGet', 'doPost', 'resetTeamTokens', 'teamToken_', 'settings_', 'normCo_', 'makeCompanyKeys'];
+const EXPORTS = ['setup', 'doGet', 'doPost', 'resetTeamTokens', 'teamToken_', 'settings_', 'normCo_', 'makeCompanyKeys', 'fillTestData', 'companyKeys_'];
 function load(file) {
   const code = fs.readFileSync(file, 'utf8');
   const sid = /^var SHEET_ID = '([^']*)'/m.exec(code); if (sid && sid[1]) SHEET_IDS.add(sid[1]); // ((sheet v2.43.11))
+  if (/^function rightBook_\(/m.test(code) && !world.sid) world.sid = (sid && sid[1]) || ''; // ((sheet v2.43.13) the script stops when it is attached to another sheet than its own)
   const ret = '\n;return {' + EXPORTS.map((n) => `${n}: typeof ${n} === 'function' ? ${n} : undefined`).join(', ') + '};';
   const f = new Function('SpreadsheetApp', 'PropertiesService', 'CacheService', 'LockService', 'MailApp', 'Utilities', 'ContentService', 'Session', 'UrlFetchApp', 'console', 'DriveApp', code + ret); // ((stage 11, templates) DriveApp: sheet v2.43.7)
   return f(SpreadsheetApp, PropertiesService, CacheService, LockService, MailApp, Utilities, ContentService, Session, UrlFetchApp, quietConsole, DriveApp);
