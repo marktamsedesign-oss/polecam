@@ -428,3 +428,4 @@ file-fields-known.test.cjs
 file-words-are-never-code.spec.cjs
 page-runs-only-its-own-scripts.test.cjs
 first-join-only-the-owners-list.spec.cjs
+beta-separate-test-data.spec.cjs
