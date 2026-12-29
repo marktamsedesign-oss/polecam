@@ -389,3 +389,5 @@ two-windows-one-writes.spec.cjs
 projects-place-full-nothing-lost.spec.cjs
 link-odn-surveyed-pole-brings-its-photo.spec.cjs
 odn-new-pole-with-your-photo-stays.spec.cjs
+link-odn-closure-in-the-middle-of-a-cable.test.cjs
+link-odn-closure-in-the-middle-in-the-app.spec.cjs
