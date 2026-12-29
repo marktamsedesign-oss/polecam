@@ -528,11 +528,12 @@
         if (last && last.ref === p.ref && last.al === p.al && Math.abs(last.p[0] - p.p[0]) < 0.4 && last.p[1] - p.p[1] > 0 && last.p[1] - p.p[1] < 2.2 * Math.max(p.h, last.h) && sayOf(last.s) !== 'f' && sayOf(p.s) !== 'f') cl[cl.length - 1].push(p); else cl.push([p]);
         last = p;
       });
+      const FL = P.filter(f => !f.part && (f.k === 'fl' || (f.k === 'pl' && f.close))).map(f => [f, K.primBox([f])]);
       cl.forEach(C => {
         const b = K.primBox(C), m = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], c = C[0].ref ? null : near(cabs, ([, u, v]) => { const dx = v[0] - u[0], dy = v[1] - u[1], l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((m[0] - u[0]) * dx + (m[1] - u[1]) * dy) / l)) : 0; return Math.hypot(m[0] - u[0] - t * dx, m[1] - u[1] - t * dy); }), y = near(syms, z => gap(b, z.b));
         const k = 'clbl:' + (C[0].ref ? nth(C[0].ref) : c && c.v < 40 ? c.x[0] : '-') + '|' + (y ? y.x.id : '-') + '|' + sayOf(C[0].s), n = nC.get(k) || 0; nC.set(k, n + 1); C.forEach(q => { q.part = k + (n || ''); });
         /* (the fill under a word, the flag round a number: with it) */
-        C.forEach(q => { const w = K.primBox([q]), mx = (w[0] + w[2]) / 2, my = (w[1] + w[3]) / 2; P.forEach(f => { if (f.part || !(f.k === 'fl' || (f.k === 'pl' && f.close))) return; const z = K.primBox([f]); if (z[2] - z[0] < Math.max(14, 1.6 * (w[2] - w[0])) && z[3] - z[1] < 9 && mx >= z[0] && mx <= z[2] && my >= z[1] - 0.3 && my <= z[3] + 0.3) f.part = C[0].part; }); });
+        C.forEach(q => { const w = K.primBox([q]), mx = (w[0] + w[2]) / 2, my = (w[1] + w[3]) / 2; FL.forEach(([f, z]) => { if (f.part) return; if (z[2] - z[0] < Math.max(14, 1.6 * (w[2] - w[0])) && z[3] - z[1] < 9 && mx >= z[0] && mx <= z[2] && my >= z[1] - 0.3 && my <= z[3] + 0.3) f.part = C[0].part; }); });
       });
     });
     return L;
