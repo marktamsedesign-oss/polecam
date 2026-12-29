@@ -29901,7 +29901,7 @@
   }
 
   /* ---- 3.7 the shorter Settings: rows by who you are, each a page; what a page holds is moved there from its old place, and back with an older script ---- */
-  const S13_MOVE = [['editMe', 'pgMeRows'], ['creditMe', 'pgMeBox'], ['permMe', 'pgMeBox'], ['apprShowBtn', 'pgMeBtns'], ['moveBtn', 'pgMeBtns'], ['resetUser', 'pgMeBtns'], ['setScreen', 'pgScreenBody'], ['goCamera', 's13Cam'], ['goExports', 's13Exp'], ['goMaps', 'pgMapsRows'], ['goStorage', 'pgMapsRows'], ['goAdmin', 's13Admin'], ['coCard', 'pgCoCard'], ['companyKeyBox', 'pgCoCard'], ['setLogoGroup', 'pgCoLogo'], ['goLog', 'pgHelpRows'], ['setUpdate', 'pgHelpRows'], ['aboutBox', 'pgHelpBox'], ['betaBox', 's13Beta'], ['tmAskBox', 't13Ask'], ['goMbx', 't13MbxRow']], s13Home = new Map();
+  const S13_MOVE = [['editMe', 'pgMeRows'], ['creditMe', 'pgMeBox'], ['permMe', 'pgMeBox'], ['apprShowBtn', 'pgMeBtns'], ['moveBtn', 'pgMeBtns'], ['resetUser', 'pgMeBtns'], ['setScreen', 'pgScreenBody'], ['goCamera', 's13Cam'], ['goExports', 's13Exp'], ['goMaps', 'pgMapsRows'], ['goStorage', 'pgMapsRows'], ['goAdmin', 's13Admin'], ['coCard', 'pgCoCard'], ['companyKeyBox', 'pgCoCard'], ['setLogoGroup', 'pgCoLogo'], ['goLog', 'pgHelpRows'], ['setUpdate', 'pgHelpUpd'], ['aboutBox', 'pgHelpBox'], ['betaBox', 's13Beta'], ['tmAskBox', 't13Ask'], ['goMbx', 't13MbxRow']], s13Home = new Map();
   let s13On = false;
   /** Which Settings: the new rows with the sheet's script v2.43.13, else the ones before. */
   function set13Show() {
