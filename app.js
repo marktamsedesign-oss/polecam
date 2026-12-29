@@ -20175,7 +20175,7 @@
     const T = window.GESAA_TUTORIAL; if (!T || !T.help) return null;
     const tut = (el.closest('#export') && isAcc() && el.dataset.tutacc) || el.dataset.tut; // (beta 6.7, UX step 5 fixes: a row a PAT, cleanup or FAT shares with a survey: its acceptance step)
     const [topic, ...more] = String(tut || '').split(' ').filter(Boolean), rows = el.matches('details.stsec') ? [...el.querySelectorAll('[data-find]')].map((x) => x.dataset.find) : [];
-    return T.help([el.dataset.find, ...rows, ...(more.length ? [more.join(' ')] : [])], { topic, admin: tutAdmin() });
+    return T.help([el.dataset.find, ...rows, ...(more.length ? [more.join(' ')] : [])], { topic, admin: tutAdmin(), topics: tutTopics() });
   }
   function qhelpOpen(el) {
     const h = qhelpFor(el), t = h && tutTopics().find((x) => x.id === h.id);
@@ -23160,7 +23160,7 @@
     if (!all.length) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = `The tutorial is not loaded on this ${DEV}: open G-eSAA once with internet.`; L.appendChild(p); return; }
     const byId = new Map(all.map((t) => [t.id, t])), at = new Map();
     let list = noWord ? [] : all.filter((t) => t.aud === tutAudSel);
-    if (words) list = TUT.search(q, { admin: adm }).filter((r) => byId.has(r.id)).map((r) => { at.set(r.id, r.step); return byId.get(r.id); });
+    if (words) list = TUT.search(q, { admin: adm, topics: tutTopics() }).filter((r) => byId.has(r.id)).map((r) => { at.set(r.id, r.step); return byId.get(r.id); });
     // beta 6.7 (UX step 5): the settings of Plan style whose label (or place) says every word, at most 3, first: Show me opens it there.
     // (beta 6.7, UX step 5 fixes; reviewer: on a small screen or with large text, 3 rows pushed the topics below the screen: there, the best one
     // only, and More › opens Plan style's Find a setting with the same words)
