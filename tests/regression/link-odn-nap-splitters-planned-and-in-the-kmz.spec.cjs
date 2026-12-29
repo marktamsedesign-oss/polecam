@@ -10,7 +10,7 @@
 const { test, before, after } = require('node:test'), assert = require('node:assert/strict');
 const R = require('./_app.cjs'), N = require('./_odn.cjs'), W = require('./_odnnet.cjs'), K = require('./_link.cjs'), G = require('./_odnkml.cjs');
 let env = null; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
-const other = (ver) => (ver === 1 ? 1 : 2), TWO = ['L901_N02', 'L902_N02'];
+const other = () => 2 /* (changed on purpose in beta 7.83, the owner, 29 Dec 2026: a NAP 1x16 is one 1:16 in Version 1 too: the other way is two 1:8s in both) */, TWO = ['L901_N02', 'L902_N02'];
 /** Those NAPs on n splitters, as the project keeps it. */
 const put = (page, ids, n) => page.evaluate(([I, k]) => { const V = window.__polecam, m = V.S.meta[V.S.project], S = { ...((m.odn || {}).split || {}) }; V.odn.tree().naps.filter((z) => I.includes(z.name || z.id)).forEach((z) => { S[z.key] = k; }); V.S.meta[V.S.project] = { ...m, odn: { ...m.odn, split: S } }; V.persist(); return Object.keys(S).length; }, [ids, n]);
 /** { NAP: its splitters } of the open project. */
@@ -21,10 +21,10 @@ const one = '16 ports (1 × 1:16)', two = '16 ports (2 × 1:8)';
 for (const ver of [2, 1]) test(`Version ${ver}: two NAPs of the As-Plan on the other splitters: planned as they are, no difference; one changed on the As-Built: that one alone`, { timeout: 300000 }, async () => {
   const P = `DEMO SPLIT ${ver}`, B = `${P} BUILT`, L = W.toApp(P, { meta: { odn: { ver, nap: 16 } } }), { page, ctx, errors } = await env.open({ dev: R.COMPUTER, user: R.JUAN, project: P, projects: { [P]: { recs: L.recs, meta: L.meta } } });
   try {
-    await N.synced(page); const all = Object.keys(await sp(page)).length; assert.equal(await put(page, TWO, other(ver)), 2); const n16 = ver === 1 ? 2 : all - 2, n8 = all - n16;
+    await N.synced(page); const all = Object.keys(await sp(page)).length; assert.equal(await put(page, TWO, other(ver)), 2); const n16 = all - 2, n8 = 2;
     await N.newProject(page, { name: B, purpose: 'As-built', from: P }); await N.synced(page);
     assert.deepEqual(rows(await K.boqFile(page)), [['NAP', one, n16, n16, 0], ['NAP', two, n8, n8, 0], ['Splitter', '1:4', 3, 3, 0], ['Splitter', '1:8', 2 * n8, 2 * n8, 0], ['Splitter', '1:16', n16, n16, 0]]);
-    await put(page, ['L901_N01'], other(ver)); const d = ver === 1 ? 1 : -1; assert.deepEqual(rows(await K.boqFile(page)), [['NAP', one, n16, n16 + d, d], ['NAP', two, n8, n8 - d, -d], ['Splitter', '1:4', 3, 3, 0], ['Splitter', '1:8', 2 * n8, 2 * (n8 - d), -2 * d], ['Splitter', '1:16', n16, n16 + d, d]], 'what the As-Built has changed'); assert.deepEqual(errors, []);
+    await put(page, ['L901_N01'], other(ver)); const d = -1; assert.deepEqual(rows(await K.boqFile(page)), [['NAP', one, n16, n16 + d, d], ['NAP', two, n8, n8 - d, -d], ['Splitter', '1:4', 3, 3, 0], ['Splitter', '1:8', 2 * n8, 2 * (n8 - d), -2 * d], ['Splitter', '1:16', n16, n16 + d, d]], 'what the As-Built has changed'); assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });
 

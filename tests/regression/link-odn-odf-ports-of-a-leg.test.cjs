@@ -22,5 +22,5 @@ test('the drawings say it: "SIX EACH", "TWELVE EACH"; leg 2 is fed on F14, not F
   const c = all(6, 'detailed'), d = all(12, 'detailed'); assert.notEqual(c, d); assert.match(d, /TWELVE PORTS P|PORTS 13.{1,3}24|13.{1,3}24/, 'the detailed splicing too');
 });
 test('Auto design counts them: more ports to a leg, a bigger feeder', () => {
-  const ids = (I) => I.records.filter((r) => /^s\d_[1357]$/.test(r.id)).map((r) => r.id), d = (n) => { const I = W.town({ nx: 9, ny: 2 }); return L.design(W.nap(I, ids(I)), { meta: { odn: { ver: 1, ord: 1, ...of(n) } } }); }; assert.equal(d(0).runs[0].cores, 72); assert.equal(d(12).runs[0].cores, 144);
+  const ids = (I) => I.records.filter((r) => /^s\d_[1357]$/.test(r.id)).map((r) => r.id), d = (n) => { const I = W.town({ nx: 9, ny: 2 }); return L.design(W.nap(I, ids(I)), { meta: { odn: { ver: 1, ord: 1, sp: 2 /* (changed on purpose in beta 7.83, the owner, 29 Dec 2026: a NAP 1x16 is one 1:16 in Version 1 too): two 1:8s, as this test was made */, ...of(n) } } }); }; assert.equal(d(0).runs[0].cores, 72); assert.equal(d(12).runs[0].cores, 144);
 });

@@ -115,12 +115,12 @@
   function walkNaps(Z, U, has, first) {
     var G = [], cur = null; Z.forEach(function (z, k) { if (z.lcp) { cur = { i: z.i, z: [], has: true }; G.push(cur); return; } var d = cur && cur.z.length ? z.s - cur.z[0].s : 0, nx = Z[k + 1], alone = !nx || nx.lcp || nx.s - z.s > U.span, h = has && has(z.i) && !(cur && cur.has && cur.i === z.i), cap = G.length === 1 && first ? first : U.napsPerLcp;
       if (!cur || h || cur.z.length >= cap || d > U.span + U.spanMore || (d > U.span && !alone)) { cur = { i: z.i, z: [z], has: !!h }; G.push(cur); } else cur.z.push(z); }); return G; }
-  /* (beta 7.73) Version 1's: two NAPs to an LCP, its N01 and its N02; tiny: the side streets with one NAP on them [{ at: its place on this cable, len }]: one that leaves at or after an
-     N01, before the next NAP, has that LCP's N02 (on a branch) -> the same, with kid: the side street */
+  /* (beta 7.73) Version 1's: U.napsPerLcp NAPs to an LCP (four; two where a new box has two 1:8s), its N01 first; tiny: the side streets with one NAP on them [{ at: its place on this cable, len }]: one that leaves at or after
+     a NAP of the group, before the next NAP, is that LCP's (on a branch) -> the same, with kids: the side streets */
   function walkNaps1(Z, U, has, tiny) {
-    var G = [], cur = null, took = []; Z.forEach(function (z, k) { if (z.lcp) { cur = { i: z.i, z: [], has: true, cap: U.napsPerLcp }; G.push(cur); return; } var d = cur && cur.z.length ? z.s - cur.z[0].s : 0, nx = Z[k + 1], h = has && has(z.i) && !(cur && cur.has && cur.i === z.i);
-      if (cur && !h && cur.z.length < cur.cap && d <= U.span + U.spanMore) { cur.z.push(z); return; } var K = (tiny || []).filter(function (q) { return took.indexOf(q) < 0 && q.at >= z.i && (!nx || nx.lcp || nx.i > q.at) && q.len <= U.span + U.spanMore; })[0] || null; if (K) took.push(K);
-      cur = { i: z.i, z: [z], has: !!h, cap: K ? U.napsPerLcp - 1 : U.napsPerLcp, kid: K }; G.push(cur); }); return G; }
+    var G = [], cur = null, took = [], most = U.span + U.spanMore; Z.forEach(function (z, k) { if (z.lcp) { cur = { i: z.i, z: [], has: true, kids: [] }; G.push(cur); return; } var d = cur && cur.z.length ? z.s - cur.z[0].s : 0, nx = Z[k + 1], h = has && has(z.i) && !(cur && cur.has && cur.i === z.i);
+      if (cur && !h && cur.z.length + cur.kids.length < U.napsPerLcp && d <= most) cur.z.push(z); else { d = 0; cur = { i: z.i, z: [z], has: !!h, kids: [] }; G.push(cur); }
+      if (cur.has && !cur.z.length) return; (tiny || []).forEach(function (q) { if (took.indexOf(q) >= 0 || q.at < z.i || (nx && !nx.lcp && nx.i <= q.at) || d + q.len > most || cur.z.length + cur.kids.length >= U.napsPerLcp || (cur.kids.length && U.napsPerLcp < 3)) return; took.push(q); cur.kids.push(q); }); }); return G; }
   /* (beta 7.81, the owner, 26 Dec 2026: "LCP must be maximized and should not be treated as unlimited. design anchors on the lowest LCP design as much as possible") The fewest 1:4s for the NAPs of a string and of
      the streets that leave it, no NAP farther along the cable from its LCP than q.lim. A 1:4 has four outputs, a NAP takes one for each of its splitters (z.w). An LCP stands at its nearest NAP, or, where only side streets
      meet, in a closure at that corner (q.can); it takes what follows it on the string up to the next LCP and, whole, the side streets that leave there (kids), so that what a street has too little of for a 1:4 of its own goes
@@ -220,9 +220,9 @@
       var s = [0]; S.path.slice(1).forEach(function (id, i) { s.push(s[i] + span(S.path[i], id)); }); S.s = s; S.Z = []; if (S.goes) S.Z = along(S.goes, M0, lcp); S.path.forEach(function (id, i) { if (i <= S.base && (S.goes || !i)) return; for (var n = 0; n < (load[id] || 0); n++) S.Z.push({ i: i, s: s[i] }); if (!load[id] && lcp[id]) S.Z.push({ i: i, s: s[i], lcp: true }); });
       S.kids.forEach(function (k) { legs(k.S); k.tiny = !k.S.kids.length && k.S.Z.length <= 2 && k.S.Z.length > 0 && !k.S.path.slice(1).some(function (id) { return lcp[id]; }); });
       S.legs = []; var Z = S.Z.slice(), has = function (i) { return lcp[S.path[i]]; };
-      if (V1) { /* (Version 1: five LCPs of two NAPs to a leg; a side street with one NAP is a branch of it) */
+      if (V1) { /* (Version 1: five LCPs of up to four NAPs to a leg; a side street with one NAP is a branch of it) */
         var tiny = S.kids.filter(function (k) { return k.tiny && k.S.Z.length === 1 && !k.S.Z[0].lcp; }).map(function (k) { return { at: k.at, len: k.S.s[k.S.s.length - 1], k: k }; }).sort(function (a, b) { return a.at - b.at; }), G1 = walkNaps1(Z, U, has, tiny);
-        while (G1.length) { var L1 = { G: G1.splice(0, U.perLeg), second: null, par: 0, brs: [] }; L1.G.forEach(function (g) { if (g.kid) { g.kid.k.leg = L1; L1.brs.push({ i: g.i, k: g.kid.k }); } }); S.legs.push(L1); } return; }
+        while (G1.length) { var L1 = { G: G1.splice(0, U.perLeg), second: null, par: 0, brs: [] }; L1.G.forEach(function (g) { g.kids.forEach(function (q) { q.k.leg = L1; L1.brs.push({ i: g.i, k: q.k }); }); }); S.legs.push(L1); } return; }
       while (Z.length) { var z0 = Z[0], pick = null, G = walkNaps(Z, U, has);
         var n0 = G[0].z[0] || z0; if (!(S.goes && !S.legs.length && T.cables.some(function (c) { return c.second && c.ids[0] === S.path[G[0].i]; }))) S.kids.filter(function (k) { return k.tiny && !k.leg && k.at >= G[0].i && s[k.at] - n0.s + k.S.s[k.S.s.length - 1] <= U.span + U.spanMore; }).sort(function (a, b) { return s[a.at] + a.S.s[a.S.s.length - 1] - s[b.at] - b.S.s[b.S.s.length - 1]; }).some(function (k) { var G2 = walkNaps(Z, U, has, U.napsPerLcp - k.S.Z.length); if (G2[1] && G2[1].i <= k.at) return false; pick = k; G = G2; return true; });
         /* (more LCPs on the leg, no branch: the first one's N03 and N04 get their second cable along the leg's own poles, F3 has the next LCP's light) */
