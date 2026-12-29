@@ -438,3 +438,9 @@ my-team-one-page.spec.cjs
 just-joined-undo.spec.cjs
 vendor-logo-and-style-shared.spec.cjs
 settings-rows-by-role.spec.cjs
+admin-one-code-no-pin.spec.cjs
+admin-pages-no-pin.spec.cjs
+admin-rules-kept-in-sheet.spec.cjs
+setup-key-forgotten.spec.cjs
+setup-long-pin.spec.cjs
+approval-qr-by-admin-phone.spec.cjs

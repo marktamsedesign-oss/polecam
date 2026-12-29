@@ -239,7 +239,7 @@
      same checklist, form wording, field standards and photo rule. Without a list the defaults below apply. */
   const POL_DEF = { owner: '', form: {}, defects: null, maxSpan: 200, angleDeg: 15, autoGap: 120, quality: 'strict', inspTypes: ['Physical'], poleTypes: [] };
   function pol() {
-    const p = (S.team && S.team.pol) || {};
+    const r = S.rules13 && S.team && S.team.src && S.rules13.src === S.team.src.url ? S.rules13.v : null, p0 = (S.team && S.team.pol) || {}, p = r ? { ...p0, ...r } : p0; // (beta 7.85, settings 4.3) the rules kept in the sheet of this list, else the signed list's, else the built-in ones
     return { ...POL_DEF, ...p, form: { ...(p.form || {}) }, defects: p.defects || DEF_CHECK, inspTypes: p.inspTypes || POL_DEF.inspTypes };
   }
   const formText = () => window.PoleForms.formText(pol().form);
@@ -300,7 +300,7 @@
     if (me && me.gone) return false; // v2.42.18: its row was deleted from the sheet's Admin users tab
     return !L.length || L.includes(e) || !!me;
   };
-  const isInspector = () => { const o = pol().owner; return !o || !S.user || (normCo(S.user.company) === normCo(o) && adminUserOk()); };
+  const isInspector = () => { const o = pol().owner; return !o || !S.user || (normCo(S.user.company) === normCo(o) && (S.admPass || S.rules13 ? sheetV13() ? !!admPass() : adminUserOk() : adminUserOk())); }; // ((beta 7.85) a listed email that was only typed is no admin where the sheet knows passes)
   /** Who records PAT defects and accepts fixes at FAT (v2.10): the vendor's users too, by default (the Globe representative
       signs the printed form). The admin can keep it to the admin company (Manage → Field standards). */
   const canRecord = () => pol().vendorRecords !== false || isInspector();
@@ -17734,13 +17734,13 @@
   function flushProgress(force) {
     if (!force && syncMode() !== 'change') return Promise.resolve(false); // hourly or manual: sent with the next sync
     if (flushing) return flushing;
-    const q = (S.syncQ || []).slice(), src = S.team && S.team.src, admin = isAdmin() && !!S.onlineAdminKey;
+    const q = (S.syncQ || []).slice(), src = S.team && S.team.src, admin = isAdmin() && admKeyed();
     if (!q.length || !src || !navigator.onLine) return Promise.resolve(false);
     if (!keyMode() && !admin) { syncErr = 'needs a company key to write to the sheet'; return Promise.resolve(false); }
     flushing = (async () => {
       try {
         const j = await cloudRequest({ url: src.url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'progress', updates: q.map(({ id, field, date }) => ({ id, field, date })), ...(keyMode() ? { ckey: S.companyKey } : {}), ...(admin ? { key: S.onlineAdminKey } : {}) }) });
+          body: JSON.stringify({ action: 'progress', updates: q.map(({ id, field, date }) => ({ id, field, date })), ...(keyMode() ? { ckey: S.companyKey } : {}), ...(admin ? admBody({}) : {}) }) });
         if (!j || !j.ok) throw new Error(j && (j.error === 'action' || j.error === 'key') ? 'the online sheet needs the v2.11 script' : (j && j.error) || 'no answer');
         const failed = (j.results || []).filter((r) => !r.ok);
         S.syncQ = (S.syncQ || []).filter((x) => !q.includes(x)); persist(); // answered: a refused row is logged, not sent again
@@ -20535,14 +20535,14 @@
     if (!tplAdminOk()) { toast('Only the admin publishes the plan templates', 4500); return; }
     if (!T) { toast('No testing template to publish', 3000); return; }
     const url = (admDraft && admDraft.src && admDraft.src.url) || (S.team && S.team.src && S.team.src.url) || '';
-    if (!url || !S.onlineAdminKey) { await ask('Publish needs the online sheet', `Publishing sends the template through the company list's online Google Sheet (its script v2.43.7 or later), with the sheet's Admin key on this ${DEV} (Online Google Sheet, below). Without it: Download the testing template, put it on Google Drive (shared: Anyone with the link) and paste its link under Published.`, [{ label: 'OK', value: true, primary: true }]); return; }
+    if (!url || !admKeyed()) { await ask('Publish needs the online sheet', `Publishing sends the template through the company list's online Google Sheet (its script v2.43.7 or later), with the sheet's Admin key on this ${DEV} (Online Google Sheet, below). Without it: Download the testing template, put it on Google Drive (shared: Anyone with the link) and paste its link under Published.`, [{ label: 'OK', value: true, primary: true }]); return; }
     if (navigator.onLine === false) { toast('Publishing needs a signal', 4000); return; }
     const text = await tplTestText(kind); if (!text) throw new Error(`The testing template is not on this ${DEV} any more`);
     const P = kind === 'geo' ? S.dxfSeed : S.cefSeed, list = (S.team && S.team.name) || 'the company list';
     const go = await ask(`Publish the ${K.n} template?`, `${T.name} becomes the ${K.n} template of every phone of ${list}: each gets it by itself (at its next start or Sync) and prints its ${K.plans} on it from then on.${kind === 'geo' ? ' Phones with an older G-eSAA get it too.' : ''}${P ? `\n\nThe one published now (${P.name}) is kept in the Google Drive folder "G-eSAA templates" of the online sheet's owner, renamed "… (replaced <date>)": you can go back to it.` : ''}\n\nThe company list is then saved and shared with its link (with the changes made on this screen).`, [{ label: 'Cancel', value: false }, { label: 'Publish', value: true, primary: true }]);
     if (!go) return;
     busy('Publishing the template…'); let j = null;
-    try { j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.onlineAdminKey, action: 'publishTemplate', kind, name: T.name, text, by: tplWho(), client: T.client || '' }) }, null, 300000); }
+    try { j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...admBody({}), action: 'publishTemplate', kind, name: T.name, text, by: tplWho(), client: T.client || '' }) }, null, 300000); }
     catch (e) { j = { ok: false, error: e.message || String(e) }; }
     finally { busy(false); }
     if (!j || !j.ok) { LOG.warn('tpl.publish.fail', { kind, error: String((j && j.error) || '').slice(0, 120) }); await ask('Not published', j && j.error === 'action' ? 'The online sheet\'s script is older: update it to v2.43.7 (paste it, Save, run setup once and allow Google Drive; Deploy → Manage deployments → Edit → New version), then publish again.' : j && j.error === 'key' ? `The online sheet refused this ${DEV}\'s Admin key (Online Google Sheet, below).` : `The online sheet answered: ${(j && j.error) || 'nothing'}.`, [{ label: 'OK', value: true, primary: true }]); return; }
@@ -23547,7 +23547,7 @@
   $('goMaps2').addEventListener('click', () => $('offlineBtn').click());
   $('goStorage').addEventListener('click', async () => { openSheet('setStorage'); await refreshStorageInfo(); });
   $('goAdmin').addEventListener('click', () => {
-    if (sheetV13()) { guard(async () => { if (await admEnsure()) { if (canManage()) openAdmin('manage'); else toast('Admin opens with part 4'); } }, 'Admin'); return; } // (beta 7.85, settings 3.0)
+    if (sheetV13()) { openAdmin('manage'); return; } // (beta 7.85)
     if (canManage()) openAdmin('manage');
     else if (!S.team) { if (!S.user || !S.user.name) { toast('Enter your details first (Account), then create the list', 4000); openProfile(false); } else openAdmin('create'); }
     else showPolicies();
@@ -23709,7 +23709,10 @@
     return `${base}#join=${await packShare('PCT', { b: S.team.b, s: S.team.s, k: S.team.k })}${tail}`;
   }
   const holdsListKey = () => !!(S.adminKey && S.team && (S.team.key === S.adminKey.pub || (S.team.admins || []).some((a) => a.k === S.adminKey.pub)));
-  const isAdmin = () => holdsListKey() && adminUserOk();
+  /** May do admin work: with the sheet's script v2.43.13 this phone's own pass (beta 7.85, settings 4.1), else the list's key (the PIN typed once on this phone). Setup: setupOn. */
+  const isAdmin = () => (sheetV13() ? !!admPass() : holdsListKey() && adminUserOk());
+  /** The sheet takes this phone's admin requests: with its pass, or the sheet's Admin key; admBody: such a request. */
+  const admKeyed = () => (sheetV13() ? !!admPass() : !!S.onlineAdminKey), admBody = (b) => { const P = sheetV13() ? admPass() : null; return P ? { ...b, aem: P.e, pass: P.pass } : { ...b, key: S.onlineAdminKey }; };
   const signerName = () => (S.team ? (S.team.key ? `the admin company${S.team.pol && S.team.pol.owner ? ` (${S.team.pol.owner})` : ''}` : S.team.admins && S.team.admins[S.team.k] ? S.team.admins[S.team.k].n : 'admin') : 'admin');
   /* ---- v2.25: the user's regions and territories filter the online sheet's projects (its Region and Territory columns) ---- */
   const REGIONS = ['NLZ', 'SLZ', 'NCR', 'VIS', 'MIN'], TERRS = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8'];
@@ -24116,11 +24119,11 @@
   }
   /* The list's private key travels inside the list, encrypted with the admin PIN (PBKDF2 → AES-GCM). */
   async function pinKey(pin, saltB64) {
-    const base = await crypto.subtle.importKey('raw', enc8(pin), 'PBKDF2', false, ['deriveKey']);
-    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64u.dec(saltB64), iterations: 120000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    const base = await crypto.subtle.importKey('raw', enc8(pin), 'PBKDF2', false, ['deriveKey']), m = /^i(\d{6})_(.+)$/.exec(saltB64); // ((beta 7.85, settings 4.7) more rounds with a long PIN: their number stands before the salt)
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64u.dec(m ? m[2] : saltB64), iterations: m ? Math.min(900000, +m[1]) : 120000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   }
   async function encPriv(jwk, pin) {
-    const salt = b64u.enc(crypto.getRandomValues(new Uint8Array(16))), iv = crypto.getRandomValues(new Uint8Array(12));
+    const salt = `${pinLong(pin) ? 'i310000_' : ''}${b64u.enc(crypto.getRandomValues(new Uint8Array(16)))}`, iv = crypto.getRandomValues(new Uint8Array(12));
     const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await pinKey(pin, salt), enc8(JSON.stringify(jwk))));
     return { salt, iv: b64u.enc(iv), data: b64u.enc(data) };
   }
@@ -24180,10 +24183,10 @@
     const P = pol(), req = reqCode();
     if (isAdmin() && !(S.team && S.team.keyEnc) && !P.otp) return true; // an older list with no PIN key and no approval key: its admin's phone decides
     LOG.info('approve.ask', { what: what.slice(0, 60) });
-    const v = await askPin('Admin approval needed', `${what} needs an admin's approval. Send this request code to an admin (Settings → Admin settings → Approve a request) and type the 6-digit code you get back. It works only for this request. An admin who is with you can type the admin PIN instead.`, { code: req, placeholder: 'Approval code or admin PIN' });
+    const v = await askPin('Admin approval needed', `${what} needs an admin's approval. Send this request code to an admin (Settings → Admin settings → Approve a request) and type the 6-digit code you get back. It works only for this request. An admin who is with you can type the admin PIN instead.`, { code: req, max: 64, placeholder: 'Approval code or admin PIN' });
     if (!v) return false;
     if (/^\d{6}$/.test(v) && P.otp && v === await approvalCode(P.otp, req)) { LOG.info('approve.ok', { by: 'code' }); return true; }
-    if (/^\d{4,8}$/.test(v) && S.team && listKeyEnc() && (await unlockListKey(v).catch(() => null))) { LOG.info('approve.ok', { by: 'pin' }); return true; } // v2.42.5: this phone's copy of the admin key
+    if (/^[A-Za-z0-9]{4,64}$/.test(v) && S.team && listKeyEnc() && (await unlockListKey(v).catch(() => null))) { LOG.info('approve.ok', { by: 'pin' }); return true; } // v2.42.5: this phone's copy of the admin key
     LOG.warn('approve.wrong');
     toast(P.otp ? 'Not approved: wrong code or PIN. Each request has its own code: ask the admin again with the new request code.' : 'Not approved: wrong admin PIN. This company list has no approval codes yet: the admin saves the list once with G-eSAA 2.22.', 7000);
     return false;
@@ -24413,7 +24416,7 @@
     const sheetAdmin = !!(t && t.src && isAdmin());
     const v10 = sheetV10(); $('inviteVendor').hidden = !sheetAdmin || v10; $('inviteAdminStaff').hidden = !sheetAdmin || v10; $('invPeople').hidden = !sheetAdmin || !v10; // (beta 7.59, invites) script v2.43.10: Invite people
     $('admInvOld').hidden = !sheetAdmin || v10; $('admInvLists').hidden = !sheetAdmin || !v10;
-    $('creditsBtn').hidden = !(sheetAdmin && S.onlineAdminKey); // v2.42.7
+    $('creditsBtn').hidden = !(sheetAdmin && admKeyed()); // v2.42.7
     $('admPeopleBox').hidden = !sheetAdmin; $('admCreditsBox').hidden = $('creditsBtn').hidden; // (beta 7.59, admin) in Admin settings: People and invites, Field rules
     $('goAdmin').hidden = !listAdmin; $('teamShare').hidden = true; // (beta 7.59, invites) the same as Invite a coworker: kept, hidden
     $('teamMini').hidden = true; if (t && !listAdmin) $('teamMini').textContent = `Company list “${t.name}” version ${t.rev}${t.src ? ' · updates from the online sheet' : ''}.`; // (beta 7.59: the Your company card says it)
@@ -24613,7 +24616,7 @@
   $('invCos').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) { invPick.kind = b.dataset.v; invRender(); } });
   $('invDays').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) { invPick.days = +b.dataset.d; invRender(); } });
   $('invCancel').addEventListener('click', () => closeSheet());
-  $('invPeople').addEventListener('click', () => openInvite(true));
+  $('invPeople').addEventListener('click', () => { if (sheetV13()) guard(() => openInvite13(), 'Invite'); else openInvite(true); });
   $('invMake').addEventListener('click', () => guard(async () => {
     const P = invPick, by = (S.user && S.user.email) || '', byName = (S.user && S.user.name) || '', rkey = (S.team && S.team.src && S.team.src.key) || '';
     if (!P.kind) return;
@@ -24713,7 +24716,7 @@
   async function creditsLoad() {
     $('crInfo').textContent = 'Reading the online sheet…'; $('crList').innerHTML = '';
     let j = null;
-    try { j = await cloudRequest({ url: sheetUrl(), key: (S.team && S.team.src && S.team.src.key) || '' }, null, { credits: true }); } catch (e) { j = { ok: false, error: e.message || String(e) }; }
+    try { j = sheetV13() ? await post13({ action: 'credits' }) : await cloudRequest({ url: sheetUrl(), key: (S.team && S.team.src && S.team.src.key) || '' }, null, { credits: true }); } catch (e) { j = { ok: false, error: e.message || String(e) }; }
     if (!j || !j.ok || !Array.isArray(j.users)) {
       $('crInfo').textContent = j && j.ok ? 'The online sheet’s script is older than v2.42.7: update it to manage credits here (or edit its Credits tab).' : j && j.error === 'key' ? `The online sheet refused this ${DEV}’s Admin key (Admin settings › Setup → Online Google Sheet → Admin key).` : `The online sheet did not answer${j && j.error ? ` (${j.error})` : ''}.`;
       return;
@@ -24726,7 +24729,7 @@
     const op = await ask(u.email, `${u.company || 'Company not set'} · ${crStatus(u)}.`, [{ label: 'Cancel', value: '' }, { label: 'Add credits', value: 'add', primary: true }, { label: 'Set the balance', value: 'set' },
       u.unl ? { label: 'Make limited again', value: 'limit' } : { label: 'Make unlimited', value: 'unl' }]);
     if (!op) return;
-    const body = { action: 'setCredit', key: S.onlineAdminKey, email: u.email, company: u.company || '', op, by: (S.user && S.user.email) || '' };
+    const body = { ...admBody({}), action: 'setCredit', email: u.email, company: u.company || '', op, by: (S.user && S.user.email) || '' };
     if (op === 'add' || op === 'set') {
       const t = await promptText(op === 'add' ? 'Add credits' : 'Set the balance', op === 'add' ? `Metres of credit to add for ${u.email} (1 credit = 1 m of survey route).` : `The balance of ${u.email} becomes this many metres (used so far: ${fmtM(u.used)}).`, 'e.g. 5000', '');
       if (t == null) return;
@@ -24911,12 +24914,12 @@
   /** The jobs of an admin user on this list; null when the list sets no jobs (then every admin user approves). */
   function jobsOf(email) { const me = sheetMe(email); if (me) return me.jobs || []; const J = pol().adminJobs; return J ? J[String(email || '').trim().toLowerCase()] || [] : null; } // v2.42.18: a verified user's jobs from the sheet's row
   function mayApprove(email, job) { const L = jobsOf(email); return L == null || L.includes(job); }
-  function canShowAppr() { return !!(S.team && S.adminKey && S.user && isAdmin()); }
+  function canShowAppr() { return !!(S.team && S.user && isAdmin() && (sheetV13() || S.adminKey)); } // ((beta 7.85, settings 4.6) an admin's phone signs with its own key: no PIN)
   async function apprText() {
     const u = S.user, J = jobsOf(u.email);
-    const o = { v: 1, l: S.team.id, n: u.name, i: u.idno || '', m: u.mobile, e: u.email, c: u.company, ...(J ? { j: J } : {}), ...(sheetMe(u.email) ? { sv: 1 } : {}), t: Date.now() }; // v2.42.18: sv: an admin user of the sheet's tab (not in the list the vendor has)
+    const o = { v: 1, l: S.team.id, n: u.name, i: u.idno || '', m: u.mobile, e: u.email, c: u.company, ...(J ? { j: J } : {}), ...(sheetMe(u.email) ? { sv: 1 } : {}), ...(sheetV13() ? { p: myPhone13() } : {}), t: Date.now() }; // v2.42.18: sv: an admin user of the sheet's tab (not in the list the vendor has)
     const body = JSON.stringify(o);
-    return `${APPR_TAG}${b64u.enc(enc8(body))}.${await signText(body)}`;
+    return `${APPR_TAG}${b64u.enc(enc8(body))}.${sheetV13() ? await signAppr13(body) : await signText(body)}`;
   }
   let apprTimer = 0;
   async function showApprQr() {
@@ -24954,7 +24957,8 @@
     if (!o || o.v !== 1 || typeof o.n !== 'string' || typeof o.e !== 'string' || !Number.isFinite(o.t)) throw new Error('The approval QR code could not be read. Ask for a fresh one.');
     if (!S.team || o.l !== S.team.id) throw new Error('This approval QR code is for another company list.');
     const keys = [S.team.key, S.team.prevKey, ...(S.team.admins || []).map((a) => a.k)].filter(Boolean);
-    let ok = false; for (const k of keys) { if (await verifyText(body, m[2], k)) { ok = true; break; } }
+    let ok = false; if (o.p) { const k = await apprPub13(String(o.p).slice(0, 12)); if (!k) throw new Error('This phone doesn\u2019t know the inspector\u2019s phone yet. Tap Sync once, then scan again, or ask for a code.'); ok = await verifyText(body, m[2], k); } // (beta 7.85, settings 4.6) an admin phone's own key (the sheet's list of them)
+    else for (const k of keys) { if (await verifyText(body, m[2], k)) { ok = true; break; } }
     if (!ok) throw new Error('Not signed by the admin company of this list. Update the list (Sync, or Settings → Your company → More → Use a new join link) and scan again; if it still fails, do not accept it.');
     const age = Date.now() - o.t;
     if (age > APPR_MS) throw new Error(`This approval QR code expired ${Math.round(age / 60000)} minutes ago. Ask the inspector to show it again.`);
@@ -25272,7 +25276,7 @@
       // the sheet sends only this company's tasks (v2.6 script); a company key makes that split strict
       u.searchParams.set('company', (S.user && S.user.company) || ''); // blank: the sheet sends the company list but no tasks
       if (S.companyKey) u.searchParams.set('ckey', S.companyKey);
-      if (isAdmin() && S.onlineAdminKey) u.searchParams.set('akey', S.onlineAdminKey);
+      if (!sheetV13() && isAdmin() && S.onlineAdminKey) u.searchParams.set('akey', S.onlineAdminKey);
       if (S.user && S.user.email) u.searchParams.set('email', S.user.email); // v2.42.6: the user's credits (the sheet's Credits tab)
       u.searchParams.set('pv', '1'); // (beta 7.16, Permissions) this G-eSAA knows User permissions: the sheet (v2.43.5) sends this user's row (the admin phone: the whole tab)
       if (S.adminMe && S.adminMe.tok && S.adminMe.src === src.url) { u.searchParams.set('aem', S.adminMe.e); u.searchParams.set('atok', S.adminMe.tok); } // v2.42.18: the verified admin user: its row only
@@ -25319,11 +25323,11 @@
         S.cloud = { src: src.url, at: new Date().toISOString(), ...cleanCloud(j, { area: true }) }; cloudErr = '';
         if (S.cloud.coopsSame && prevC && prevC.coops && prevC.coopsH === S.cloud.coopsSame) { S.cloud.coops = prevC.coops; S.cloud.coopsH = prevC.coopsH; }
         if (S.cloud.listsSame && prevC && prevC.lists && prevC.listsH === S.cloud.listsSame) { S.cloud.lists = prevC.lists; S.cloud.listsH = prevC.listsH; } delete S.cloud.listsSame; // (beta 7.59, lists) the same lists: the ones kept
-        try { read13(j, src.url); } catch (e) { LOG.warn('read13', errInfo(e)); } // (beta 7.85)
+        try { read13(j, src.url); } catch (e) { LOG.warn('read13', errInfo(e)); } if (!sheetV13() && S.rules13) delete S.rules13; // (beta 7.85)
         refreshTypes(); // (beta 7.59, lists) the extra pole prefixes of the Lists tab
         try { ttFromRead(j); flushMapUse(); } catch (e) { LOG.warn('sat.sync', errInfo(e)); } // (beta 7.60, satellite close-ups) the key apart; the counts to the sheet
         delete S.cloud.coopsSame; permNote(src.url, S.cloud.perm); folderLinks(); persist(); setTimeout(() => { try { packPopSoon(); } catch (e) { /* after start */ } }, 0); // ((beta 7.16, Permissions) permNote: this user's row, kept)
-        if (S.permPend && S.permPend.url === src.url && isAdmin() && S.onlineAdminKey) pushPermsToSheet(src.url, S.permPend, true).catch(() => {}); // (beta 7.16, Permissions) not written at the save: again
+        if (S.permPend && S.permPend.url === src.url && isAdmin() && admKeyed()) pushPermsToSheet(src.url, S.permPend, true).catch(() => {}); // (beta 7.16, Permissions) not written at the save: again
         permAfter(); // (beta 7.16, Permissions) what this user may do, shown anew when it changed
         if (tmHooks.switched && (tmHooks.on ? tmHooks.on() : false) !== teamWas) { try { tmHooks.switched(); } catch (e) { LOG.warn('team.switch', errInfo(e)); } } // v2.43 beta 3.2 (QA-17)
         if (S.adminMe && S.adminMe.src === src.url && j.adminMe && typeof j.adminMe === 'object') { // v2.42.18: the verified admin user's row (its jobs), or its row deleted
@@ -25422,7 +25426,7 @@
   let permHold = null, permHoldAt = 0; // (an export under way: the features as they were when it started) ((beta 7.27, team roles) and when)
   const permMe = () => String((S.user && S.user.email) || '').trim().toLowerCase();
   /** The admin phone, and the admin company's admin users (the admin PIN, or verified by the online sheet's Admin users tab): everything. */
-  function permAdmin() { return isAdmin() || (!!pol().owner && isAdminCo() && adminUserOk()); }
+  function permAdmin() { if (sheetV13()) return !!admPass(); /* (beta 7.85: a typed email is no proof) */ return isAdmin() || (!!pol().owner && isAdminCo() && adminUserOk()); }
   /** The online sheet's answer kept on this phone, when it is from this list's sheet and for this user's email. */
   function permSheetNow() { const P = S.permSheet, u = S.team && S.team.src && S.team.src.url; return P && u && P.src === u && P.e === permMe() ? P : null; }
   /** The list's permissions, when well formed (else not used: the list itself is kept as it is). */
@@ -25601,11 +25605,11 @@
   /** The admin phone writes the users changed here to the online sheet's User permissions tab (sheet script v2.43.5), and its switch. Not
       answered: kept (S.permPend) and sent again at the next sync. */
   async function pushPermsToSheet(url, pay, quiet) {
-    if (!url || !S.onlineAdminKey || !pay) return false;
+    if (!url || !admKeyed() || !pay) return false;
     try {
       const U = pay.users || [], G = pay.gone || [];
       for (let i = 0; i === 0 || i < Math.max(U.length, G.length); i += 400) {
-        const j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.onlineAdminKey, action: 'setPerms', users: U.slice(i, i + 400), gone: G.slice(i, i + 400), on: pay.on, by: permMe() }) });
+        const j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...admBody({}), action: 'setPerms', users: U.slice(i, i + 400), gone: G.slice(i, i + 400), on: pay.on, by: permMe() }) });
         if (!j || !j.ok) throw new Error(j && j.error === 'action' ? 'its script is older than v2.43.5 (update it to keep them in its User permissions tab)' : (j && j.error) || 'no answer');
       }
       S.permPend = null; persist(); LOG.info('sheet.perms', { n: U.length, gone: G.length, on: pay.on });
@@ -27981,7 +27985,7 @@
   const admOpenFor = (id) => admOpenEl($(id));
   function admOpenEl(el) {
     const g = el && el.closest('#admMain > .group'); if (!g) return;
-    if (admPg && admPg !== 'all' && g.dataset.admpg && admPg !== g.dataset.admpg) admShow(g.dataset.admpg);
+    { const gp = sheetV13() && admMode === 'manage' ? pg13(g) : g.dataset.admpg; if (admPg && admPg !== 'all' && gp && admPg !== gp) admShow(gp); }
     g.classList.remove('shut'); g.querySelector(':scope > h3').setAttribute('aria-expanded', 'true');
   }
   /* ---- (beta 7.59, admin) Admin home (#admHome): six rows, each a page made of the groups of #admMain marked with its data-admpg (the
@@ -27990,20 +27994,22 @@
   const ADM_PG = { people: 'People and invites', lists: 'Dropdown lists', look: 'Company look', rules: 'Field rules', approve: 'Approve a request', setup: 'Setup' };
   let admPg = '', admLeaveOk = false; // '' (the one page: a new list, the migration, the PIN), 'home', a page of ADM_PG, or 'all'
   function admShow(pg) {
+    const v13 = sheetV13() && admMode === 'manage'; if (v13 && pg === 'setup' && !setupOn()) { guard(async () => { if (!(await setupOpen())) return; $('admWriteKey').value = S.onlineAdminKey || ''; admSnapTake(); renderAdmDraft(); admShow('setup'); }, 'Setup'); return; } // (beta 7.85, settings 4.4) the PIN, each time
+    if (v13 && pg !== 'setup') setupShut();
     admPg = pg || '';
     const page = !!ADM_PG[admPg];
     $('admin').classList.toggle('admpg', page || admPg === 'home');
     $('admHome').hidden = admPg !== 'home';
     document.querySelectorAll('#admMain > .group').forEach((g) => {
-      const off = admPg === 'home' || (page && g.dataset.admpg !== admPg); g.classList.toggle('pgoff', off);
+      const gp = v13 ? pg13(g) : g.dataset.admpg, off = admPg === 'home' || (page && gp !== admPg) || (v13 && (!gp || (gp === 'setup' && admPg !== 'setup'))); g.classList.toggle('pgoff', off);
       if (page && !off) { g.classList.remove('shut'); const h = g.querySelector(':scope > h3'); if (h) h.setAttribute('aria-expanded', 'true'); }
     });
     if (!page) admFoldApply();
-    $('adminTitle').textContent = ADM_PG[admPg] || (admMode === 'create' || !S.team ? 'Create the company list' : 'Admin settings');
+    $('adminTitle').textContent = (v13 && A13_NAME[admPg]) || ADM_PG[admPg] || (v13 ? 'Admin' : '') || (admMode === 'create' || !S.team ? 'Create the company list' : 'Admin settings');
     $('admHomeSub').textContent = S.team ? `${S.team.name} · list version ${S.team.rev}` : '';
     $('admPgHint').hidden = admPg !== 'setup'; $('admPgHint').textContent = 'Rarely needed: once when setting up, or when something changes.';
     const bd = $('admin').querySelector('.body'); if (bd) bd.scrollTop = 0;
-    admBarRender();
+    admBarRender(); $('admBar').hidden = v13 && admPg !== 'setup'; $('admPg13').hidden = !(v13 && /^(rules|look|setup)$/.test(admPg)); if (v13) { rule13Say(''); rule13Show(); if (admPg === 'people') { people13Show(); guard(people13Load, 'People'); } } // (beta 7.85)
     if (admPg) LOG.info('admin.page', admPg);
     if (admPg === 'people' || admPg === 'all') invRefresh(true); // (beta 7.59, invites) open invites, who joined
     { const c = S.cloud && S.cloud.src === sheetUrl() ? S.cloud : null; $('admKeysBox').hidden = !c; $('admKeysInfo').textContent = c && c.strict ? 'This sheet uses company keys: each company only sees its own tasks.' : 'This sheet doesn\u2019t use company keys.'; } // (beta 7.59, invites) Setup › Company keys
@@ -28051,7 +28057,7 @@
       note('admDefSheet', dc.length ? `The online sheet’s Lists tab has defects for ${dc.join(', ')}: phones use those for ${dc.length === 1 ? 'that category' : 'these categories'} (Dropdown lists).` : '');
     }
     $('admListsOpen').hidden = !(c && c.sheetLink); $('admListsSync').hidden = !url;
-    $('admListsCopyRow').hidden = !(has && !Object.keys(c.lists).length && S.onlineAdminKey);
+    $('admListsCopyRow').hidden = !(has && !Object.keys(c.lists).length && admKeyed());
   }
   $('admListsOpen').addEventListener('click', () => { const c = S.cloud && S.cloud.src === sheetUrl() ? S.cloud : null; if (c && c.sheetLink) openExternal(c.sheetLink); });
   $('admListsSync').addEventListener('click', async () => {
@@ -28059,11 +28065,11 @@
     try { const ok = await cloudSync(true); renderCloudInfo(); renderAdmLists(); syncToast(ok); } finally { b.disabled = false; }
   });
   $('admListsCopy').addEventListener('click', async () => {
-    const b = $('admListsCopy'), url = sheetUrl(); if (b.disabled || !url || !S.onlineAdminKey) return; b.disabled = true;
+    const b = $('admListsCopy'), url = sheetUrl(); if (b.disabled || !url || !admKeyed()) return; b.disabled = true;
     const P = pol(), lists = Object.fromEntries(Object.keys(LIST_NAMES).map((k) => [k, k === 'details' ? polDetails() : k === 'insp' ? formText().types || [] : k === 'prefix' ? (P.poleTypes || []).map((t) => (t.n && t.n !== t.p ? `${t.p} ${t.n}` : t.p)) : polList(k) || []])); // what the phones use today: the company list's, else the built-in lists
     lists.defects = Object.fromEntries(Object.entries(P.defects || DEF_CHECK).filter(([, a]) => Array.isArray(a) && a.length)); // (the deficiency checklist: a column per category)
     try {
-      const j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.onlineAdminKey, action: 'putLists', lists }) });
+      const j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...admBody({}), action: 'putLists', lists }) });
       if (!j || !j.ok) throw new Error(j && j.error === 'action' ? 'update the online sheet\'s script to v2.43.10' : j && j.error === 'key' ? 'the Admin key is not the sheet\'s' : (j && j.error) || 'no answer');
       LOG.info('admin.lists.put', { put: (j.put || []).length, kept: (j.kept || []).length });
       await cloudSync(true); renderCloudInfo(); renderAdmLists();
@@ -28093,7 +28099,7 @@
     return n;
   }
   function admBarRender() {
-    if (!admDraft) return;
+    if (!admDraft) return; rule13Soon(); // (beta 7.85)
     const n = admChanges(), paged = admPg === 'home' || !!ADM_PG[admPg];
     $('admBarText').textContent = paged || admPg === 'all' ? (n ? `${n} change${n === 1 ? '' : 's'} not sent yet` : `Every phone has version ${S.team ? S.team.rev : 0}.`) : '';
     $('admSave').classList.toggle('primary', !paged || n > 0); $('admRev').hidden = paged;
@@ -28105,6 +28111,7 @@
       with changes not sent ask first (Send / Keep editing / Discard). true: handled (Admin settings stays open). */
   function admBackStays() {
     if ($('admin').hidden || !admDraft || admLeaveOk || $('admMain').hidden) return false;
+    if (sheetV13() && admMode === 'manage') { if (admPg === 'setup' && admChanges() > 0) { admAskLeave(); return true; } if (ADM_PG[admPg] || admPg === 'all') { admShow('home'); return true; } return false; } // (beta 7.85) only Setup has something to send
     if (ADM_PG[admPg]) { admShow('home'); return true; }
     if ((admPg === 'home' || admPg === 'all') && admChanges() > 0) { admAskLeave(); return true; } // (the owner, 16 Dec: All settings on one page asks too)
     return false;
@@ -28115,6 +28122,7 @@
       [{ label: 'Keep editing', value: 'keep' }, { label: 'Discard', value: 'discard' }, { label: 'Send', value: 'send', primary: true }]);
     LOG.info('admin.leave', { n, v: v || 'keep' });
     if (v === 'send') $('admSave').click();
+    else if (v === 'discard' && sheetV13() && admPg === 'setup') { admDraft.newPin = ''; admSnapTake(); admStart13(); admShow('home'); } // (beta 7.85)
     else if (v === 'discard') { admLeaveOk = true; closeSheet(); }
   }
   admGroups.forEach((g) => {
@@ -28160,7 +28168,7 @@
     const f = e.target.files[0]; if (!f || !admDraft) return;
     const b64 = await logoJpeg(f);
     if (logoSide === 'cef') admDraft.pol.cefLogo = b64; else admDraft.pol.logos = { ...(admDraft.pol.logos || {}), [logoSide]: b64 }; renderLogoPick(); // (v2.44: + the CEF plans' client logo)
-    toast(`${logoSide === 'cef' ? 'Client (CEF plans)' : logoSide === 'left' ? 'Left' : 'Right'} logo set: tap Send to all phones`, 3500); admBarSoon();
+    toast(`${logoSide === 'cef' ? 'Client (CEF plans)' : logoSide === 'left' ? 'Left' : 'Right'} logo set${sheetV13() ? '' : ': tap Send to all phones'}`, 3500); admBarSoon();
   }, 'Logo not used'));
   $('admTest').addEventListener('click', async () => {
     const url = $('admUrl').value.trim(), key = $('admReadKey').value.trim();
@@ -28179,8 +28187,9 @@
   let admMode = 'manage', admDraft = null, admPinCache = '';
   const hasListKey = (t) => !!(t && t.key && t.keyEnc);
   /** Can this phone open the admin screen at all? (admin company member with a modern list, holder of the key, or a legacy admin) */
-  const canManage = () => !!S.team && (isAdmin() || (hasListKey(S.team) && isInspector()));
+  const canManage = () => !!S.team && (sheetV13() ? admMaybe() : isAdmin() || (hasListKey(S.team) && isInspector()));
   function openAdmin(mode) {
+    if (mode === 'manage' && sheetV13()) { guard(() => openAdmin13(), 'Admin'); return; } // (beta 7.85, settings 4.1) no PIN: this phone's pass
     if (!cryptoOk()) return;
     admMode = mode;
     const create = mode === 'create' || !S.team, migrate = !create && !hasListKey(S.team);
@@ -28195,7 +28204,7 @@
   }
   $('admUnlock').addEventListener('click', async () => {
     const pin = $('admPin').value.trim();
-    if (!/^\d{4,8}$/.test(pin)) { toast('The PIN is 4 to 8 digits'); return; }
+    if (!/^\d{4,8}$/.test(pin) && !pinLong(pin)) { toast(/^\d*$/.test(pin) ? 'The PIN is 4 to 8 digits' : `${PIN_SAY}, or 4 to 8 digits`); return; }
     const create = admMode === 'create' || !S.team, migrate = !create && !hasListKey(S.team);
     if (!create && !adminUserOk()) { toast(`Your email (${(S.user && S.user.email) || 'none'}) is not on the admin users list of this company list`, 5000); return; }
     if (create || migrate) {
@@ -28227,7 +28236,8 @@
     $('admPoleTypes').value = typeLines(polDraft.poleTypes);
     { const L0 = pol(); const was = (k) => { const L = L0.boqLists; return L && Array.isArray(L[k]) && L[k].length ? L[k] : k === 'owner' ? [...BOQ_OPT.owner, ...(L0.poleOwners || [])] : BOQ_OPT[k]; }; // v2.28: the lists as they are now
       ADM_LISTS.forEach(([id, k]) => { $(id).value = (k === 'details' ? (Array.isArray(L0.detailItems) && L0.detailItems.length ? L0.detailItems : POLE_DETAIL_ITEMS) : was(k)).join('\n'); }); }
-    $('admPacks').value = packLines(P.packs || []); $('admPacksInfo').textContent = ''; $('admAreaSrc').value = P.areaSrc || ''; $('admDxfSeed').value = P.dxfSeed || ''; $('admCefSeed').value = P.cefSeed || ''; $('admDriveKey').value = P.driveKey || ''; // v2.29, v2.30, v2.35
+    { const cp = sheetV13() && S.cloud && S.cloud.src === sheetUrl() && Array.isArray(S.cloud.packs) ? S.cloud.packs.map((x) => ({ n: x.name || '', d: x.id || x.drive || driveId(x.link || '') || '', mb: +(x.sizeMB || x.mb) || 0 })).filter((x) => x.d) : null; admStart.packs = cp; } // ((beta 7.85) the sheet's own packs)
+    $('admPacks').value = packLines(admStart.packs || P.packs || []); $('admPacksInfo').textContent = ''; $('admAreaSrc').value = P.areaSrc || ''; $('admDxfSeed').value = P.dxfSeed || ''; $('admCefSeed').value = P.cefSeed || ''; $('admDriveKey').value = P.driveKey || ''; // v2.29, v2.30, v2.35
     $('admUsers').value = (P.adminUsers || []).map((e) => `${e}${(P.adminJobs || {})[e] ? ` ${P.adminJobs[e].map((k) => JOB_NAME[k]).join(', ')}` : ''}`).join('\n'); $('admVendorRec').checked = P.vendorRecords !== false; // v2.28: with the job
     $('admSiteReq').checked = P.siteRequired === true; // v2.41 ((stage 11, templates) Users may load a plan template file of their own: gone)
     try { renderAdmTpl(); } catch (e) { LOG.warn('tpl.adm', errInfo(e)); } // (stage 11, templates) Plan templates
@@ -28256,7 +28266,7 @@
     $('setMaxSpan').value = polDraft.maxSpan; $('setAngle').value = polDraft.angleDeg; $('setAutoGap').value = polDraft.autoGap; $('setMloopLen').value = polDraft.mloopLen || 15; $('admQuality').value = polDraft.quality === 'normal' ? 'normal' : 'strict';
     $('admChangePin').hidden = create || admDraft.newKey;
     admDraft.perm = permDraft(); $('admPermEmail').value = ''; $('admPermQ').value = ''; renderAdmPerm(); // (beta 7.16, Permissions) User permissions (the sheet's tab as read now: admReadCompanies)
-    $('admMain').hidden = false; renderAdmDraft();
+    $('admMain').hidden = false; renderAdmDraft(); admDraft.packs13 = parsePackLines($('admPacks').value).packs; if (admMode === 'manage') adm13Dress(); // (beta 7.85)
     admSnapTake(); admShow(!create && !admDraft.newKey ? 'home' : ''); // (beta 7.59, admin) Admin home; a new list and the migration: the one page
   }
   /** Reads the policy fields back into the draft (called on Save). */
@@ -28342,13 +28352,16 @@
     $('admRev').textContent = admDraft.rev ? `Saving makes version ${admDraft.rev + 1}${admDraft.newPin ? ' with the new admin PIN' : ''}. Phones that have version ${admDraft.rev} take it ${admDraft.src && S.onlineAdminKey ? 'from the online sheet by themselves' : 'with the join link or QR code'}.` : 'Saving makes version 1 of a new list.';
   }
   $('admChangePin').addEventListener('click', async () => {
+    if (sheetV13()) { const n = await newPin13(); if (n) { admDraft.newPin = n; renderAdmDraft(); } return; } // (beta 7.85, settings 4.7)
     const p1 = await askPin('New admin PIN', 'Phones that take the next list version will need this PIN. Anyone who had the old PIN stops being an admin.'); if (p1 == null) return;
     if (!/^\d{4,8}$/.test(p1)) { toast('The PIN is 4 to 8 digits'); return; }
     const p2 = await askPin('Repeat the new PIN', ''); if (p2 == null) return;
     if (p1 !== p2) { toast('The two PINs do not match'); return; }
     admDraft.newPin = p1; renderAdmDraft(); toast('The new PIN takes effect when you send the list to all phones', 4000);
   });
-  $('admSave').addEventListener('click', async () => {
+  $('admSave').addEventListener('click', async () => { if (setup13) setup13.busy = true; try { await admSaveRun(); } finally { if (setup13) { setup13.busy = false; if ($('admin').hidden) setupShut(); } } }); // ((beta 7.85) the key is kept until the list is out)
+  new MutationObserver(() => { if ($('admin').hidden && setup13 && !setup13.busy) setupShut(); }).observe($('admin'), { attributes: true, attributeFilter: ['hidden'] });
+  async function admSaveRun() {
     admDraft.name = $('admName').value.trim().replace(/\s+/g, ' ').slice(0, 80);
     if (!admDraft.name) { toast('Give the list a name, e.g. your office or project'); $('admName').focus(); return; }
     if (!admDraft.co.length) { toast('No companies yet: set the online sheet (URL, read key, admin key) and tap Sync.', 6000); admOpenFor('admUrl'); $('admCoRefresh').scrollIntoView({ block: 'center' }); return; }
@@ -28392,7 +28405,7 @@
       if (!validTeam(JSON.parse(body))) throw new Error('This list cannot be saved: check the name, companies (up to 100 characters each), the form wording and the online sheet fields');
       S.adminKey = signer; const sig = await signText(body); // sign with the key the other phones trust…
       S.adminKey = listKey; // …then keep the key the new version carries
-      S.team = { ...JSON.parse(body), b: body, s: sig, k }; (S.teamSeen = S.teamSeen || {})[S.team.id] = S.team.rev; admPinCache = pin; persist();
+      S.team = { ...JSON.parse(body), b: body, s: sig, k }; (S.teamSeen = S.teamSeen || {})[S.team.id] = S.team.rev; admPinCache = pin; if (setupOn()) S.setupAk = S.onlineAdminKey ? await encPriv({ k: S.onlineAdminKey }, pin) : null; /* (beta 7.85) the sheet's Admin key: kept only locked with the PIN */ persist();
       keepListKe(keyEnc, S.team, true); // v2.42.5: the encrypted admin key stays on this phone (and goes to the sheet and to admin staff's invites)
     } catch (e) { busy(false); toast(e.message || String(e), 6000); return; }
     busy(false);
@@ -28403,6 +28416,7 @@
       try { await pushPacksToSheet(S.team.src.url, P.packs || []); await pushPermsToSheet(S.team.src.url, permPay); await pushListToSheet(S.team.src.url); } finally { busy(false); } // ((beta 7.16, Permissions) the users changed: before the list)
       cloudSync(true);
     } else if (S.team.src) { pushPacksToSheet(S.team.src.url, P.packs || []).then(() => (S.onlineAdminKey && permPay ? (S.permPend = { url: S.team.src.url, ...permPay }, persist()) : null)).then(() => pushListToSheet(S.team.src.url)).finally(() => cloudSync(true)); } // ((beta 7.16, Permissions) offline: sent at the next sync)
+    if (viaSheet && sheetV13()) { toast(`Version ${S.team.rev} saved: phones take it from the online sheet by themselves.${admDraft && admDraft.newPin ? ' Setup asks the new PIN from now on.' : ''}`, 6000); return; } // (beta 7.85)
     if (viaSheet) { // v2.28: the online sheet carries the list: no join QR code after Save; invites are made per company
       const go = await ask(`Version ${S.team.rev} saved`, `Phones that joined get it from the online sheet by themselves.${admDraft.newPin ? ' Admins must enter the new PIN after taking it.' : ''}\n\nTo add users, make an invite for their company: Settings → company list → Invite a vendor (admin staff: Invite admin staff)${pol().owner ? ', or Admin settings › Setup → Invite a company\u2019s users (company keys)' : ''}.`,
         [{ label: 'OK', value: false }, { label: 'Make an invite', value: true, primary: true }]);
@@ -28411,7 +28425,7 @@
     }
     showTeamQr(`Version ${S.team.rev} saved. Send the join link or show this QR code to each user (admin staff: Share list with only your admin company ticked, so that their invite carries the admin key).${S.team.src && !S.onlineAdminKey ? ' Enter the sheet’s Admin key (Online Google Sheet) so phones update by themselves.' : ''}${admDraft.newPin ? ' Admins must enter the new PIN after taking it.' : ''}`);
 
-  });
+  }
   /** Admin map packs (name | Drive link | MB), one per line. Only the Drive file id is kept, so the list and its QR stay small. */
   function parsePackLines(text) {
     const packs = [], bad = [];
@@ -28529,10 +28543,10 @@
     } catch (e) { LOG.warn('list.fromSheet.fail', { rev: body.rev, msg: String(e.message || e).slice(0, 160) }); return false; }
   }
   async function pushPacksToSheet(url, packs) {
-    if (!url || !S.onlineAdminKey) return;
+    if (!url || !admKeyed()) return;
     try {
       const j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ key: S.onlineAdminKey, action: 'setPacks', packs: packs.map((x) => ({ name: x.n, link: `https://drive.google.com/file/d/${x.d}/view`, sizeMB: x.mb || '' })) }) });
+        body: JSON.stringify({ ...admBody({}), action: 'setPacks', packs: packs.map((x) => ({ name: x.n, link: `https://drive.google.com/file/d/${x.d}/view`, sizeMB: x.mb || '' })) }) });
       if (!j || !j.ok) throw new Error(j && j.error === 'action' ? 'update the Apps Script in the sheet (new version) to send map packs' : (j && j.error) || 'no answer');
       LOG.info('sheet.packs', { n: packs.length });
     } catch (e) { LOG.warn('sheet.packs.fail', errInfo(e)); toast(`Map packs not written to the online sheet: ${e.message || e}. Phones still get them with this list version.`, 7000); }
@@ -29725,7 +29739,7 @@
   function sheetV13() { return svAt() >= 2043013; }
   let clk13 = 0; // the sheet's clock less this phone's (ms), from its last answer
   const clkNote = (j) => { const t = j && Date.parse(j.now); if (t) clk13 = t - Date.now(); }, now13 = () => Date.now() + clk13;
-  const admPass = () => { const P = S.admPass; return P && P.pass && !P.out && P.src === sheetUrl() && P.e === tmEmail() ? P : null; };
+  function admPass() { const P = S.admPass; return P && P.pass && !P.out && P.src === sheetUrl() && P.e === String((S.user && S.user.email) || '').trim().toLowerCase() ? P : null; }
   /** This phone's user may be an admin: the admins' own company (they confirm their email the first time). */
   const admMaybe = () => sheetV13() && !!S.user && (!!admPass() || staffPhone());
   const coord13 = () => sheetV13() && tmVerified() && tmRole() === 'Coordinator';
@@ -29939,6 +29953,7 @@
   function read13(j, src) {
     clkNote(j); if (Array.isArray(j.apk)) S.apk = { src, k: j.apk.filter((x) => x && /^P[A-Z0-9]{4,8}$/.test(x.i || '') && /^[A-Za-z0-9_-]{80,100}$/.test(x.k || '')).slice(0, 100).map((x) => ({ i: x.i, k: x.k })) };
     if (typeof j.styleAt === 'string' && !j.styleAt && S.coStyle && S.coStyle.src === src) delete S.coStyle; const st = j.style; if (st && typeof st.j === 'string' && st.j.length <= 45000) try { const o = JSON.parse(st.j); if (o && typeof o === 'object' && !Array.isArray(o)) S.coStyle = { src, co: (S.user && S.user.company) || '', at: s100(st.at, 40), by: s100(st.by, 80), j: style13Clean(o) }; } catch (e) { LOG.warn('style.read', errInfo(e)); }
+    if (admPass() && Array.isArray(j.apk) && !j.apk.some((x) => x && x.i === myPhone13())) apprKeyPub().then((pub) => post13({ action: 'adminPub', pub })).catch(() => {}); // (4.6) once
     if (j.logo && j.logo.by) S.logoBy = s100(j.logo.by, 80); if (j.admin && j.admin.u && admPass()) { S.admPass.n = s100(j.admin.n, 80); S.adminMe = { e: S.admPass.e, tok: '', src, at: new Date().toISOString(), ...adminRow(j.admin.u) }; } if (typeof rulesRead13 === 'function') rulesRead13(j, src);
   }
   /** A style from the sheet: Plan style's own parts only (never names or a zone). */
@@ -29949,11 +29964,133 @@
   async function apprKey13() { const r = await dbGet('packs', '~apprkey').catch(() => null); if (r && r.priv && r.pub) return r; const kp = await crypto.subtle.generateKey(EC, false, ['sign', 'verify']), k = { k: '~apprkey', priv: kp.privateKey, pub: b64u.enc(new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey))) }; await dbPut('packs', k); return k; }
   const apprKeyPub = async () => (await apprKey13()).pub;
 
+  /* ================= (beta 7.85, settings part 4) admin without a PIN, except in Setup =================
+     isAdmin: this phone's pass (admPass), and the sheet has not said that the row is gone. setupOn: the PIN was typed now: the list's key and the sheet's Admin key are in the app's memory only (hidden from what is saved: hide13) and are forgotten
+     when Setup closes, after 5 minutes in the background, or at a restart. Rules and looks (RULE13) go to the sheet as they are changed (setRule), with who, when and Undo; the signed list keeps what Setup holds. */
+  const RULE13 = ['form', 'logos', 'cefLogo', 'defects', 'maxSpan', 'angleDeg', 'autoGap', 'mloopLen', 'quality', 'inspTypes', 'poleTypes', 'vendorRecords', 'siteRequired', 'userTpl', 'boqLists', 'detailItems'];
+  const RULE_AT = { maxSpan: ['setMaxSpan', 'Maximum span'], angleDeg: ['setAngle', 'Angle pole'], autoGap: ['setAutoGap', 'Capture order gap'], mloopLen: ['setMloopLen', 'MLoop length'], quality: ['admQuality', 'Photo sharpness'], poleTypes: ['admPoleTypes', 'Extra pole prefixes'], vendorRecords: ['admVendorRec', 'Who records PAT defects'], siteRequired: ['admSiteReq', 'Site required'], defects: ['setDefItems', 'Deficiency checklist'], form: ['pfmDateSub', 'Form text'], inspTypes: ['pfmTypes', 'Inspection types'], logos: ['admLogoRInfo', 'Logos of the forms'], cefLogo: ['admLogoCInfo', 'Client logo of the CEF plans'], boqLists: ['admBoqBox', 'Old size lists'], detailItems: ['admBoqBox', 'Pole details'] };
+  let setup13 = null, rule13T = 0, rule13Busy = false, adm13D = { cos: null, admins: null, phones: null, must: false, people: {}, open: new Set() };
+  const setupOn = () => !!setup13;
+  /** A value of the settings that is never saved: in the app's memory only. */
+  function hide13(k, v) { delete S[k]; if (v !== undefined) Object.defineProperty(S, k, { value: v, enumerable: false, configurable: true, writable: true }); }
+  /** With the new script the list's key does not stay on a phone (an older version kept it readable). */
+  function keys13(ke) { if (!sheetV13() || setupOn()) return; if (S.adminKey) { hide13('adminKey'); admPinCache = ''; persist(); LOG.info('setup.key.gone', {}); } if (ke && S.listKe) { S.listKe = null; persist(); } }
+  /** Setup is over: nothing here opens the list any more. */
+  function setupShut() { if (!setup13) return; clearTimeout(setup13.t); setup13 = null; hide13('adminKey'); hide13('onlineAdminKey'); admPinCache = ''; if (admDraft) admDraft.newPin = ''; ['admPin', 'admPin2', 'admWriteKey', 'pinInput'].forEach((id) => { $(id).value = ''; }); persist(); LOG.info('setup.shut', {}); }
+  const pinLong = (p) => /^(?=.{10,64}$)[A-Za-z0-9]+$/.test(p), PIN_SAY = 'At least 10 letters or digits';
+  /** Admin \u203a Setup: the PIN, each time. true: open. */
+  async function setupOpen() {
+    if (setupOn()) return true; if (!navigator.onLine) { toast('Connect to the internet first: Setup asks the online sheet', 4500); return false; } let j; busy('Opening Setup\u2026'); try { j = await post13({ action: 'setupKey' }); } catch (e) { return false; } finally { busy(false); }
+    const ke = j.ok && keOk(j.ke) ? j.ke : listKeyEnc(); if (!ke) { await ask('Setup can\u2019t open here', 'The online sheet has no locked key of this company list yet. Send the list once from the phone that made it.', [{ label: 'OK', value: true, primary: true }]); return false; }
+    for (;;) {
+      const p = await askPin('Setup', 'Type the admin PIN. It is asked each time.', { placeholder: 'The admin PIN', max: 64, text: true }); if (p == null) return false; busy('Checking\u2026'); let jwk = null; try { jwk = await decPriv(ke, p); } finally { busy(false); } if (!jwk || !jwkIsKey(jwk, S.team.key)) { toast('Wrong admin PIN', 3500); continue; }
+      const plain = S.onlineAdminKey || '', kept = S.setupAk ? await decPriv(S.setupAk, p) : null, ak = plain || (kept && kept.k) || ''; hide13('adminKey', { pub: S.team.key, priv: jwk }); hide13('onlineAdminKey', ak); admPinCache = p; setup13 = { t: 0 }; if (ak) S.setupAk = await encPriv({ k: ak }, p); persist(); LOG.info('setup.open', { ak: !!ak });
+      if (!pinLong(p)) { const n = await newPin13('Your PIN is short. Choose a new one'); if (n && admDraft) admDraft.newPin = n; } return true;
+    }
+  }
+  /** A new PIN, typed twice; null: not now. */
+  async function newPin13(title) { for (;;) { const a = await askPin(title || 'New admin PIN', `${PIN_SAY}. It is asked only in Setup.`, { placeholder: PIN_SAY, max: 64, text: true }); if (a == null) return null; if (!pinLong(a)) { toast(`${PIN_SAY}, without spaces`, 3500); continue; } const b = await askPin('Repeat the new PIN', '', { placeholder: PIN_SAY, max: 64, text: true }); if (b == null) return null; if (a !== b) { toast('The two PINs do not match', 3000); continue; } toast('The new PIN takes effect when you tap Send to all phones', 4500); return a; } }
+  document.addEventListener('visibilitychange', () => { if (!setup13) return; clearTimeout(setup13.t); if (document.visibilityState === 'hidden') setup13.t = +setTimeout(() => { setupShut(); if (!$('admin').hidden && admPg === 'setup') { admLeaveOk = true; closeSheet(); } }, 300000); });
+  function admClose13() { setupShut(); if (!$('admin').hidden) { admLeaveOk = true; closeAll(); } }
+
+  /* ---- 4.2 the pages ---- */
+  /** The page of a group with the new script ('': not shown): the invites and team boxes gave way to Invite and People; lists stand with the rules, map packs and TomTom with the looks, the KMZ lock and the companies in Setup. */
+  function pg13(g) {
+    const p = g.dataset.admpg || ''; if (p === 'p13') return sheetV13() ? 'people' : ''; if (p === 'k13') return sheetV13() ? 'setup' : ''; if (!sheetV13()) return p; const h = admKeyOf(g);
+    return g.id === 'admPeopleBox' || g.id === 'admTeamBox' || g.id === 'admInvBox' ? '' : g.id === 'admMapsBox' || h === 'Offline map packs' ? 'look' : /^Shared KMZ lock/.test(h) || h === 'Companies and vendors' ? 'setup' : p === 'lists' ? 'rules' : g.id === 'admCreditsBox' ? '' : p;
+  }
+  const A13_NAME = { people: 'People', rules: 'Rules and lists', look: 'Look and maps', approve: 'Approve a request', setup: 'Setup' }, A13_OLD = { admGoPeople: ['People and invites', 'Who joined, open invites, Stop'], admGoRules: ['Field rules', 'Spans, checklist, KMZ lock, permissions, credits'], admGoLook: ['Company look', 'Logos, form text, plan templates'] }, A13_NEW = { admGoPeople: ['People', 'By vendor: roles, tools. Admins and their phones'], admGoRules: ['Rules and lists', 'Spans, checklist, tools, dropdown lists'], admGoLook: ['Look and maps', 'Logos, form text, plan templates, map packs'] };
+  function adm13Dress() {
+    const on = sheetV13(); for (const [id, w] of Object.entries(on ? A13_NEW : A13_OLD)) { const t = $(id).querySelector('.t'); t.querySelector('b').textContent = w[0]; t.querySelector('span').textContent = w[1]; } $('a13Invite').hidden = $('a13Joined').hidden = !on; if (on) $('admHome').querySelector('.admrows').prepend($('a13Invite'), $('a13Joined')); else $('a13Keep').append($('a13Invite'), $('a13Joined')); $('admGoLists').hidden = on; $('admNotice').hidden = on; if (on) $('admGoLook').before($('admGoRules')); else $('admGoLook').after($('admGoRules')); ['a13VenBox', 'a13AdmBox', 'admKeys13'].forEach((id) => { $(id).hidden = !on; });
+    [['admDriveKey', 'admPacksInfo'], ['admAreaSrc', 'admPacksInfo'], ['admDxfSeed', ''], ['admCefSeed', '']].forEach(([id]) => { const l = $(id).closest('label'); if (on && !s13Home.has(id)) { const m = document.createComment(id); l.before(m); s13Home.set(id, m); } if (on) $('admKeys13').appendChild(l); else if (s13Home.has(id)) s13Home.get(id).after(l); });
+    $('adminTitle').textContent = 'Admin'; $('admPg13').textContent = on ? 'Older apps keep the rules of the list you sent last: send it once in a while.' : '';
+  }
+  /** Admin opens with this phone's pass: no PIN. */
+  async function openAdmin13(pg) { if (!(await admEnsure())) return; admMode = 'manage'; admLeaveOk = false; admSnap = null; adm13Dress(); $('admLock').hidden = true; $('admMain').hidden = true; openSheet('admin'); await admStart(); if (pg) admShow(pg); }
+  $('a13Invite').addEventListener('click', () => guard(() => openInvite13(), 'Invite')); $('a13Joined').addEventListener('click', () => guard(async () => { await openInvite13(); $('i13JoinBox').scrollIntoView({ block: 'start' }); }, 'Just joined'));
+
+  /* ---- 4.3 rules and looks: to the sheet as they are changed ---- */
+  /** The sheet's rules, after the same checks as the signed list's (a bad value is left out, never half used); from the sheet named in the list only. */
+  function rulesRead13(j, src) {
+    keys13(j.ke13); if (typeof j.rulesSame === 'string' || !j.rules || typeof j.rules !== 'object' || !j.rulesH) { rule13Show(); return; } const v = {}; for (const k of RULE13) { if (!Object.prototype.hasOwnProperty.call(j.rules, k)) continue; const x = j.rules[k]; let ok = false; try { ok = x != null && ruleKind13(k, x) && ((k === 'cefLogo' && x === '') || validPol({ [k]: x })); } catch (e) { ok = false; } if (ok) v[k] = x; else LOG.warn('rule.bad', { k }); }
+    const who = {}; if (j.rulesWho && typeof j.rulesWho === 'object') for (const k of RULE13) { const w = j.rulesWho[k]; if (w && typeof w === 'object') who[k] = { v: +w.v || 0, by: s100(w.by, 80), at: s100(w.at, 40) }; } S.rules13 = { src, h: s100(j.rulesH, 40), v, ...(j.rulesWho ? { who } : {}) }; refreshTypes(); rule13Show();
+  }
+  const ruleKind13 = (k, x) => (/^(maxSpan|angleDeg|autoGap|mloopLen)$/.test(k) ? typeof x === 'number' : /^(vendorRecords|siteRequired|userTpl)$/.test(k) ? typeof x === 'boolean' : /^(quality|cefLogo)$/.test(k) ? typeof x === 'string' : /^(inspTypes|poleTypes|detailItems)$/.test(k) ? Array.isArray(x) : typeof x === 'object' && !Array.isArray(x));
+  const rule13Base = () => { const P = pol(), F = P.form || {}; return { form: F, logos: P.logos || {}, cefLogo: P.cefLogo || '', defects: P.defects, maxSpan: P.maxSpan, angleDeg: P.angleDeg, autoGap: P.autoGap, mloopLen: P.mloopLen || 15, quality: P.quality === 'normal' ? 'normal' : 'strict', inspTypes: P.inspTypes, poleTypes: P.poleTypes || [], vendorRecords: P.vendorRecords !== false, siteRequired: !!P.siteRequired, boqLists: P.boqLists || {}, detailItems: P.detailItems || [] }; };
+  const rule13Form = () => { const P = readPolDraft(); return { form: P.form || {}, logos: P.logos || {}, cefLogo: P.cefLogo || '', defects: P.defects, maxSpan: P.maxSpan, angleDeg: P.angleDeg, autoGap: P.autoGap, mloopLen: P.mloopLen, quality: P.quality, inspTypes: P.inspTypes, poleTypes: P.poleTypes || [], vendorRecords: P.vendorRecords !== false, siteRequired: !!P.siteRequired, boqLists: P.boqLists || {}, detailItems: P.detailItems || [] }; };
+  /** What the form has that is not in use yet: [item, value]. Empty logos, lists or prefixes: as the built-in ones. */
+  const rule13Diff = () => { const a = rule13Base(), b = rule13Form(), js = (x) => JSON.stringify(x); return RULE13.filter((k) => k in b && js(a[k]) !== js(b[k])).map((k) => [k, b[k]]); };
+  /** After a change on Rules and lists, or Look and maps: saved to the sheet a moment later. */
+  function rule13Soon() { if (!sheetV13() || !admDraft || $('admMain').hidden || (admPg !== 'rules' && admPg !== 'look')) return; clearTimeout(rule13T); rule13T = +setTimeout(() => { const a = document.activeElement; if (a && a.closest && a.closest('#admMain') && /^(TEXTAREA|INPUT)$/.test(a.tagName) && !/^(checkbox|radio|file)$/.test(a.type) && Date.now() - rule13Key < 1200) { rule13Soon(); return; } guard(rule13Save, 'Not saved'); }, 700); }
+  let rule13Key = 0; $('admMain').addEventListener('input', () => { rule13Key = Date.now(); });
+  async function rule13Save() {
+    if (rule13Busy) { rule13Soon(); return; } if (!admDraft || !admPass()) return; const L = rule13Diff(), perm = !!(admDraft.perm && admDraft.perm.touched), packs = parsePackLines($('admPacks').value).packs, pk = JSON.stringify(packs) !== JSON.stringify(admDraft.packs13 || []); if (!L.length && !perm && !pk) return; if (!navigator.onLine) { rule13Say('Connect first: what you typed is kept here and not saved yet.'); return; }
+    rule13Busy = true; rule13Say('Saving\u2026'); let bad = ''; try {
+      for (const [k, val] of L) { const w = ((S.rules13 && S.rules13.who) || {})[k]; let j = await post13({ action: 'setRule', item: k, value: val, was: w ? w.v : 0 }); if (!j.ok && j.error === 'changed') { j = await rule13Clash(k, val, j); if (!j) continue; } if (j.ok) rule13Put(k, j.value === undefined ? val : j.value, j); else bad = j.error === 'too long' ? `${RULE_AT[k][1]} is too long to keep` : inv13Why(j); }
+      if (perm) { if (await pushPermsToSheet(sheetUrl(), permPayload())) { admDraft.perm.touched = false; admDraft.perm.chg.clear(); } else bad = 'the permissions were not taken'; } if (pk) { await pushPacksToSheet(sheetUrl(), packs); admDraft.packs13 = packs; }
+    } catch (e) { bad = e.code === 'pass' ? '' : 'the online sheet isn\u2019t answering'; } finally { rule13Busy = false; }
+    rule13Say(bad ? `Not saved: ${bad}. What you typed is kept here.` : `Saved for everyone \u00b7 ${time13(new Date(now13()).toISOString())}`); LOG.info('rule.save', { n: L.length, perm, pk, bad: !!bad }); rule13Show(); if (perm || pk) cloudSync(true);
+  }
+  /** This phone uses it at once. j: the sheet's answer (v, by, at). */
+  function rule13Put(k, val, j) { const R = S.rules13 && S.rules13.src === sheetUrl() ? S.rules13 : { src: sheetUrl(), h: '', v: {}, who: {} }; R.v = { ...R.v }; if (val === null || val === undefined) delete R.v[k]; else R.v[k] = val; R.who = { ...(R.who || {}), [k]: { v: j.v, by: s100(j.by, 80), at: s100(j.at, 40) } }; R.h = ''; S.rules13 = R; persist(); refreshTypes(); }
+  /** Another admin changed it meanwhile: both shown, the admin chooses. */
+  async function rule13Clash(k, val, j) {
+    const say = (x) => { const t = typeof x === 'object' ? JSON.stringify(x) : x === true ? 'Yes' : x === false ? 'No' : String(x); return t.length > 120 ? `${t.slice(0, 117)}\u2026` : t; }, name = RULE_AT[k][1], mine = await ask(`${name}: changed meanwhile`, `${s100(j.by, 80)} changed it, ${time13(j.at)}.\n\nTheirs: ${say(j.value)}\nYours: ${say(val)}`, [{ label: 'Keep theirs', value: false }, { label: 'Use mine', value: true, primary: true }]);
+    if (mine) return post13({ action: 'setRule', item: k, value: val, was: j.v }); rule13Put(k, j.value, j); admStart13(); return null;
+  }
+  const rule13Say = (t) => { $('admSaved13').textContent = t; $('admSaved13').hidden = !t; };
+  /** Under each item: who changed it, when, Undo. */
+  function rule13Show() {
+    if ($('admMain').hidden) return; document.querySelectorAll('#admMain .a13who').forEach((e) => e.remove()); if (!sheetV13()) return; const W = (S.rules13 && S.rules13.src === sheetUrl() && S.rules13.who) || {};
+    for (const [k, [id, name]] of Object.entries(RULE_AT)) { const w = W[k]; if (!w || !w.v) continue; const el = $(id), lab = el.closest('label') || el, two = lab.parentElement.matches('.row, .pair, .opt2') ? lab.parentElement : null, at = two || lab, p = document.createElement('p'), b = document.createElement('button'); p.className = 'a13who'; p.dataset.rule = k; p.append(`${id === 'admBoqBox' || two ? `${name}: c` : 'C'}hanged by ${w.by || 'an admin'}, ${time13(w.at)} `); b.type = 'button'; b.className = 'linkbtn'; b.textContent = 'Undo'; b.dataset.undorule = k; b.setAttribute('aria-label', `Undo: ${name}`); p.appendChild(b); at.after(p); }
+  }
+  $('admMain').addEventListener('click', (ev) => { const b = ev.target.closest('[data-undorule]'); if (!b) return; ev.stopPropagation(); guard(async () => {
+    if (!navigator.onLine) { toast('Connect first', 3000); return; } const k = b.dataset.undorule, w = ((S.rules13 && S.rules13.who) || {})[k]; let j; busy('Undoing\u2026'); try { j = await post13({ action: 'undoRule', item: k, was: w ? w.v : 0 }); } finally { busy(false); }
+    if (j.ok || j.error === 'changed') { rule13Put(k, j.value, j); admStart13(); toast(j.ok ? `${RULE_AT[k][1]}: the value before is back` : `${s100(j.by, 80)} changed it meanwhile: this is theirs`, 4000); } else toast(j.error === 'no undo' ? 'There is no earlier value to go back to' : `Not undone: ${inv13Why(j)}`, 4500);
+  }, 'Not undone'); });
+  /** The form again from the rules in use, the page kept. */
+  function admStart13() { const pg = admPg, y = $('admin').querySelector('.body').scrollTop; admStart().then(() => { admShow(pg); $('admin').querySelector('.body').scrollTop = y; }); }
+
+  /* ---- 4.2, 4.5 People ---- */
+  async function people13Load() { if (!navigator.onLine) { people13Show(); return; } try { const [c, p] = await Promise.all([post13({ action: 'teamCoords', tv: 4 }), post13({ action: 'adminPhones' })]); if (c.ok) adm13D.cos = c.cos || []; if (p.ok) { adm13D.admins = p.admins || []; adm13D.phones = p.phones || []; adm13D.must = !!p.must; } for (const co of adm13D.open) await people13One(co); } catch (e) { return; } people13Show(); }
+  async function people13One(co) { const r = await post13({ action: 'people', company: co }).catch(() => null); if (r && r.ok) adm13D.people[co] = r.people || []; }
+  /** An admin's tools of a person: the sheet's row, else what a user not listed has. */
+  const tools13 = (e) => { const L = (S.cloud && S.cloud.src === sheetUrl() && S.cloud.perms) || [], r = L.find((x) => x.e === e); return (r && r.f) || {}; };
+  function people13Show() {
+    if (!sheetV13() || $('a13VenBox').hidden) return; const e = tmEsc, lim = !!(S.cloud && S.cloud.permsOn === true) || (!!listPerms() && listPerms().on && !(S.cloud && S.cloud.permsOn === false)), A = adminCoSet(), cos = (adm13D.cos || []).filter((c) => !A.has(normCo(c.company)));
+    $('a13Ven').innerHTML = cos.map((c) => { const u = (c.users || []).filter((x) => x.role === 'Coordinator'), m = u.find((x) => x.email === c.coord) || u[0], open = adm13D.open.has(c.company), P = adm13D.people[c.company] || []; return `<div class="t13p" data-co="${e(c.company)}"><div class="h"><span class="t"><b>${e(c.company)}</b><small>${e(m ? `Coordinator: ${m.name || m.email}` : 'No coordinator yet')}</small></span><button class="btn sm" type="button" data-open="1" aria-expanded="${open}">${open ? 'Less' : 'People'}</button></div>${!open ? '' : P.length ? P.map((x) => person13(x, c, lim)).join('') : '<p class="t13no">Nobody joined yet.</p>'}</div>`; }).join('') || '<p class="t13no">No vendor yet. Invite \u203a One vendor adds one.</p>';
+    const on = new Map(); (adm13D.phones || []).forEach((p) => { const L = on.get(p.email) || []; L.push(p); on.set(p.email, L); }); const here = new Set((adm13D.admins || []).map((u) => u.e)), gone = [...on.keys()].filter((m) => !here.has(m));
+    const phones = (L, act) => (L || []).filter((p) => p.active).map((p) => `<div class="h"><span class="t"><small>${e(`${p.phone}${p.me ? ' (this phone)' : ''} \u00b7 last seen ${agoText(p.seen)}`)}</small></span>${act ? `<button class="btn sm" type="button" data-out="${e(p.phone)}">Sign out</button>` : ''}</div>`).join('');
+    $('a13Adm').innerHTML = (adm13D.admins || []).map((u) => `<div class="t13p"><div class="h"><span class="t"><b>${e(u.n || u.e)}</b><small>${e([u.e, jobKeys(u.j).map((k) => JOB_NAME[k]).join(', ')].filter(Boolean).join(' \u00b7 '))}</small></span></div>${phones(on.get(u.e), true) || '<p class="t13no">On no phone yet. Invite \u203a An admin.</p>'}</div>`).join('')
+      + gone.map((m) => `<div class="t13p a13gone" data-gone="${e(m)}"><b>${e((on.get(m)[0] || {}).name || m)} is no longer an admin</b><p>Their phones are refused already. What is left to do:</p><ul>${adm13D.must ? '' : '<li>In the sheet\u2019s Settings tab, put <b>Yes</b> at \u201cAdmin phones must be confirmed\u201d, once every admin has confirmed.</li>'}<li>If they ever opened Setup: put a new Admin key in the sheet\u2019s Settings tab and type it in Setup, and change the admin PIN there.</li></ul></div>`).join('') || '<p class="t13no">The Admin users tab is empty.</p>';
+    $('a13Stop').hidden = !(adm13D.admins || []).length; $('a13Sheet').hidden = !(S.cloud && S.cloud.sheetLink);
+  }
+  function person13(x, c, lim) {
+    const e = tmEsc, f = tools13(x.e), cr = crOn && crUsers.find((y) => y.email === x.e), st = (k) => (typeof f[k.k] === 'boolean' ? f[k.k] : k.on);
+    return `<div class="a13per" data-e="${e(x.e)}" data-n="${e(x.n || x.e)}"><span class="t"><b>${e(x.n || x.e)}</b><small>${e([x.role === 'coord' ? 'Coordinator' : x.role === 'fp' ? 'Field partner' : 'No role yet', x.e, cr ? crStatus(cr) : ''].filter(Boolean).join(' \u00b7 '))}</small></span>${x.role === 'coord' ? '' : `<div class="permf" role="group" aria-label="${e(`What ${x.n || x.e} may do`)}">${PERM_SET.filter(permShown).map((k) => `<button type="button" class="chip small" data-tool="${k.k}" aria-pressed="${st(k)}" title="${e(`${k.n}: ${k.d}`)}">${e(k.n)}</button>`).join('')}</div>${lim ? '' : '<small class="t13no">The tools count once \u201cLimit what users may do\u201d is on (Rules and lists).</small>'}`}<div class="row">${x.role === 'coord' ? '<button class="btn sm" type="button" data-to="fp">Make field partner</button>' : '<button class="btn sm" type="button" data-to="coord">Make coordinator</button>'}${x.role ? '' : '<button class="btn sm" type="button" data-to="fp">Make field partner</button>'}${cr ? '<button class="btn sm" type="button" data-cred="1">Credits</button>' : ''}<button class="btn sm danger" type="button" data-to="">Remove</button></div></div>`;
+  }
+  $('a13Ven').addEventListener('click', (ev) => guard(async () => {
+    const card = ev.target.closest('[data-co]'), co = card && card.dataset.co, b = ev.target.closest('button'); if (!b) return; if (b.dataset.open) { if (adm13D.open.has(co)) adm13D.open.delete(co); else { adm13D.open.add(co); busy('Reading\u2026'); try { await people13One(co); } finally { busy(false); } } people13Show(); return; }
+    if (!navigator.onLine) { toast('Connect first', 3000); return; } const P = b.closest('[data-e]'), who = P && P.dataset.e, n = P && P.dataset.n; if (!who) return;
+    if (b.dataset.tool) { const k = b.dataset.tool, v = b.getAttribute('aria-pressed') !== 'true', cur = {}; PERM_SET.filter(permShown).forEach((x) => { const y = P.querySelector(`[data-tool="${x.k}"]`); cur[x.k] = x.k === k ? v : y.getAttribute('aria-pressed') === 'true'; }); let j; busy('Saving\u2026'); try { j = await post13({ action: 'setPerms', users: [{ e: who, c: co, f: cur }] }); } finally { busy(false); } if (j.ok) { const L = S.cloud.perms || (S.cloud.perms = []), r = L.find((x) => x.e === who); if (r) r.f = { ...r.f, ...cur }; else L.push({ e: who, c: co, f: cur, at: '', n: '' }); persist(); people13Show(); } else toast(`Not saved: ${inv13Why(j)}`, 4500); return; }
+    if (b.dataset.cred) { const c = crUsers.find((y) => y.email === who); if (c) await creditsEdit(c); people13Show(); return; }
+    if ('to' in b.dataset) { const to = b.dataset.to, c = (adm13D.cos || []).find((x) => x.company === co) || {}, main = c.coord === who; if (!(await ask(to === 'coord' ? 'Make coordinator?' : to === 'fp' ? 'Make field partner?' : `Remove ${n}?`, to === 'coord' ? `${n} can then invite people of ${co}, set its logo and plan style, and manage its field partners.` : to === 'fp' ? `${n} no longer invites or manages people of ${co}.${main ? ' Another coordinator becomes the main one, if there is one.' : ''}` : `They leave ${co}\u2019s team. Their phone can still read its sites until the company gets a new key (Just joined \u203a Undo gives one).`, [{ label: 'Cancel', value: false }, { label: to === 'coord' ? 'Make coordinator' : to === 'fp' ? 'Make field partner' : 'Remove', value: true, primary: true }]))) return;
+      let j; busy('Saving\u2026'); try { j = await post13({ action: 'personRole', company: co, who, role: to }); } finally { busy(false); } if (!j.ok) { toast(`Not saved: ${inv13Why(j)}`, 4500); return; } adm13D.people[co] = j.people || []; toast('Saved', 2500); await people13Load(); }
+  }, 'Not saved'));
+  $('a13Adm').addEventListener('click', (ev) => guard(async () => { const b = ev.target.closest('[data-out]'); if (!b) return; const w = b.dataset.out, me = (adm13D.phones || []).some((p) => p.phone === w && p.me); if (!(await ask('Sign out this phone?', `${w} stops being an admin\u2019s phone at once${me ? '. It is this phone: confirm your email again to go on' : ''}. Its projects stay on it.`, [{ label: 'Cancel', value: false }, { label: 'Sign out', value: true, primary: true }]))) return; let j; busy('Signing out\u2026'); try { j = await post13({ action: 'phoneOut', phone: w }); } finally { busy(false); } toast(j.ok ? 'Signed out' : `Not done: ${inv13Why(j)}`, 3500); if (me && j.ok) { admOut('out'); return; } await people13Load(); }, 'Not signed out'));
+  $('a13Sheet').addEventListener('click', () => { if (S.cloud && S.cloud.sheetLink) openExternal(S.cloud.sheetLink); });
+
+  /* ---- 4.6 the approval QR of an admin's phone: signed with this phone's own key; a vendor's phone knows its public half from the sheet ---- */
+  const myPhone13 = () => { const P = admPass(); return P ? String(P.phone || '').split(' ')[0] : ''; };
+  async function signAppr13(body) { const k = await apprKey13(); return b64u.enc(new Uint8Array(await crypto.subtle.sign(SIG, k.priv, enc8(body)))); }
+  /** The public key that must have signed an approval QR of phone p, or '' (not known here yet). */
+  async function apprPub13(p) { const x = ((S.apk && S.apk.src === sheetUrl() && S.apk.k) || []).find((y) => y.i === p); return x ? x.k : p && p === myPhone13() ? apprKeyPub() : ''; }
+
   /* beta 3.3 (QA-08): the admin phone: every company's coordinators (the online sheet's Team tab), Approve or Decline */
   let admCoords = null, admCos = null; // ((beta 7.24, team setup) admCos: each company, sheet v2.43.8)
   async function admTeamCall(body) {
-    if (!sheetUrl() || !S.onlineAdminKey) throw new Error('set the online sheet and its Admin key first (above)');
-    let j; try { j = await cloudRequest({ url: sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.onlineAdminKey, ...body }) }); } catch (e) { throw new Error(`the online sheet did not answer (${e.message || e})`); }
+    if (!sheetUrl() || !admKeyed()) throw new Error('set the online sheet and its Admin key first (above)');
+    let j; try { j = await cloudRequest({ url: sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...admBody({}), ...body }) }); } catch (e) { throw new Error(`the online sheet did not answer (${e.message || e})`); }
     if (!j || !j.ok) throw new Error(j && j.error === 'key' ? 'the online sheet did not accept the Admin key' : j && j.error === 'action' ? `the online sheet’s script is older than ${/^(teamCoordReplace|teamCap)$/.test(body.action) ? 'v2.43.8' : 'v2.43.2'}: update it` : (j && j.error) || 'no answer');
     return j;
   }
@@ -34802,7 +34939,7 @@
     list: listPerms() ? JSON.parse(JSON.stringify(listPerms())) : null, pend: S.permPend ? JSON.parse(JSON.stringify(S.permPend)) : null, hold: !!permHold, admin: (() => { try { return permAdmin(); } catch (e) { return null; } })() });
   // ((beta 7.28, the full regression of 2.45.30) a function that keeps the team hooks of v2.43 (patchS, sync, load, render, on, ver, state, beta,
   // sendFile) as its own properties: beta 7.24's one replaced them, and every team regression (t2433c, t24333a–f, smoke21, t243a…) stopped at patchS)
-  window.__polecam.role13 = { role: () => role13(), v13: () => sheetV13(), later: (s) => { clk13 += s * 1000; qr13Tick(); }, pass: () => !!admPass(), join: () => S.join13 || null, look: () => newLook13(), open: async (c, pub) => handleInvite(`${webBase() || 'https://example.test/'}#i=${'DEMO-TEMPLATES-SHEET-0001'}.${c}.${(await keyPrint(pub)).slice(0, 12)}`, true) }; // (beta 7.85) for the tests
+  window.__polecam.role13 = { role: () => role13(), v13: () => sheetV13(), later: (s) => { clk13 += s * 1000; qr13Tick(); }, pass: () => !!admPass(), join: () => S.join13 || null, look: () => newLook13(), pol: () => pol(), setup: () => setupOn(), appr: () => apprText(), read: (t, n) => readApproval(t, n), open: async (c, pub) => handleInvite(`${webBase() || 'https://example.test/'}#i=${'DEMO-TEMPLATES-SHEET-0001'}.${c}.${(await keyPrint(pub)).slice(0, 12)}`, true) }; // (beta 7.85) for the tests
   window.__polecam.beta = { test: TEST, store: STORE, web: () => webBase(), qr: (t, n, x) => showQr(t, n, x), send: (x, t) => shareText(x, t) }; // (beta 7.85) for the tests
   window.__polecam.joining = { open: (t, sw) => handleInvite(t, sw), redeem: () => redeemInvite0(false, true), valid: (b) => validTeam(b), org: () => (ORG ? { ...ORG } : null) }; // (beta 7.85) for the tests
   window.__polecam.team = Object.assign(() => JSON.parse(JSON.stringify({ snap: S.teamSnap || null, me: S.teamMe || null, join: S.joinRole || null, adminMe: S.adminMe || null })), window.__polecam.team); // (beta 7.24, team setup) for the tests
