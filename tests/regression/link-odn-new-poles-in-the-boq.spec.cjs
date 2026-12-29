@@ -21,3 +21,6 @@ run('3. All again: the new poles have it too', async (page) => { await size(page
 run('4. a size set by hand on one pole stays; Undo', async (page) => { await F.work(page, 'PP-0001', { boq: { odnApp: 'pole', height: '7.5m' } }); assert.equal((await size(page))[0], '2 new poles from Auto design, size not set'); assert.deepEqual((await lines(page)).sort(), [['7.5m', 'New', 1], ['9.14m', 'New', 2]]); await F.undo(page); assert.deepEqual((await lines(page)).sort(), [['7.5m', 'New', 1], ['Size not set', 'New', 2]]); });
 run('5. a surveyed pole in the place of one: two', async (page) => { await F.survey(page, 'PP-0002', { photo: 'A' }); await F.use(page, 'PP-0002'); assert.deepEqual(await lines(page), [['Size not set', 'New', 2]]); });
 run('6. a new pole put by hand, no size: no line of its own', async (page) => { await F.work(page, 'DP-S1_2', { status: 'Proposed' }); assert.deepEqual(await lines(page), [['Size not set', 'New', 3]]); });
+run('7. a remark typed on one in its record: still counted', async (page) => {
+  await K.edit(page, 'PP-0001', () => { const e = document.getElementById('svRemarks'); e.value = 'near the gate'; e.dispatchEvent(new Event('input', { bubbles: true })); }); assert.equal((await F.rec(page, 'PP-0001')).remarks, 'near the gate'); assert.deepEqual(await lines(page), [['Size not set', 'New', 3]]);
+});

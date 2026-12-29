@@ -4,6 +4,7 @@
    The rule: the closures Auto design puts have an ID, CL-0001 on, in the order of the cables from the OLT; the same ID is on the map (the closure beside its pole), the Drawing's plan, the ODN network page, the splicing (its
    list, its drawings) and the record; from the map, the Drawing and the page one tap goes to that closure in the splicing, and from there back to the map or the Drawing. A design made before: one button gives them IDs, one
    Undo takes them off; an ID typed is never changed. An ID changed on the record is changed everywhere.
+   Changed on purpose in beta 7.83, the owner (29 Dec 2026): "for the closures on the 12C fiber, please use Dummy NAP every time": one on a 12C cable has the next DN number (link-odn-dummy-nap-on-12c.spec.cjs).
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test'), assert = require('node:assert/strict');
@@ -12,7 +13,7 @@ const menu = (page) => page.evaluate(() => [...document.querySelectorAll('#mapCt
 
 test('one ID on the record, the map, the plan, the network page and the splicing; there and back', { timeout: 240000 }, async () => {
   const { page, ctx, errors } = await H.open(env, 'DEMO CLOSURES'); try {
-    await H.design(page); const C = await H.clos(page); assert.deepEqual(C.map((c) => c[1]).sort(), C.map((c, i) => `CL-${String(i + 1).padStart(4, '0')}`), JSON.stringify(C)); assert.ok(C.length >= 2); const [pole] = C.find((c) => c[1] === 'CL-0001');
+    await H.design(page); const C = await H.clos(page); const nos = (k) => C.map((c) => c[1]).filter((t) => t.startsWith(k)).sort(); for (const k of ['CL', 'DN']) assert.deepEqual(nos(k), nos(k).map((c, i) => `${k}-${String(i + 1).padStart(4, '0')}`), JSON.stringify(C)); assert.equal(nos('CL').length + nos('DN').length, C.length); assert.ok(C.length >= 2); const [pole] = C.find((c) => c[1] === 'CL-0001');
     /* the map: beside its pole, with its ID; its menu */
     await H.goTo(page, pole); assert.deepEqual(await page.$$eval('.nbclo em', (L) => L.map((e) => e.textContent)).then((L) => L.includes('CL-0001')), true); await page.click('.nbclo[title="Closure CL-0001"] i'); assert.deepEqual(await menu(page), ['rec', 'gospl', 'draw']);
     /* to the splicing: that closure marked */
