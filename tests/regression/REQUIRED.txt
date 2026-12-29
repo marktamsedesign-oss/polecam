@@ -391,3 +391,4 @@ link-odn-surveyed-pole-brings-its-photo.spec.cjs
 odn-new-pole-with-your-photo-stays.spec.cjs
 link-odn-closure-in-the-middle-of-a-cable.test.cjs
 link-odn-closure-in-the-middle-in-the-app.spec.cjs
+odn-cable-ids-kept-by-all-again.spec.cjs

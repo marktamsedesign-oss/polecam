@@ -1,0 +1,25 @@
+/* Regression test (the owner's list of 29 Dec 2026, gap N7). What the user saw: the client's cable IDs typed on the five cables of an Auto design, one NAP moved, All again: all five IDs were empty, and nothing said so.
+   Found: 2026-12-28. Fixed in: Beta 7.83 / 2.45.85.
+   The rule: All again keeps a typed cable ID on the cable that goes the same way (the same poles, or longer or shorter at its far end); an ID goes to one cable only. The card names the IDs that no cable has any more, before
+   it is accepted. Undo brings all of them back; no ID typed: nothing is said.
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and ID is made up (_odnroads.cjs).
+   Run: node --test tests/regression/odn-cable-ids-kept-by-all-again.spec.cjs */
+'use strict';
+const { test, before, after } = require('node:test'), assert = require('node:assert/strict');
+const H = require('./_odnroads.cjs'), { R } = H; let env; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
+/** Each cable by the poles it goes from and to: its ID. */
+const ids = (page) => page.evaluate(() => { const V = window.__polecam, at = new Map(V.points.map((p) => [String(p.id), p.poleId])); return V.fibers().map((f) => [f.path.map((i) => at.get(String(i))).join(' '), f.cableId || '']).sort((a, b) => (a[0] < b[0] ? -1 : 1)); });
+const typed = async (page) => { await page.evaluate(() => { const V = window.__polecam, m = V.S.meta[V.S.project]; m.fibers = m.fibers.map((f, i) => ({ ...f, cableId: `DMO-${i + 1}` })); V.persist(); }); await H.N.synced(page); }, card = (page) => page.evaluate(() => { const e = document.querySelector('#odlB .odlcids'); return e ? e.textContent : ''; }), used = (L) => L.map((x) => x[1]).filter(Boolean).sort();
+const three = async (page) => { await page.evaluate(() => { const V = window.__polecam, L = V.odn.tree().naps.map((z) => z.rec), keep = V.points.filter((p) => p.project === V.S.project && L.includes(p.id)).sort((a, b) => (a.poleId < b.poleId ? -1 : 1)).slice(0, 3).map((p) => p.id); for (const p of V.points) if (L.includes(p.id) && !keep.includes(p.id)) { p.nap = false; p.napId = ''; p.nap2 = false; p.nap2Id = ''; p.boq = { ...p.boq }; delete p.boq.napType; delete p.boq.nap2Type; p.updated = new Date().toISOString(); } V.renderPoles(); }); await H.N.synced(page); };
+const run = (name, fn) => test(name, { timeout: 200000 }, async () => { const V = await H.open(env, `DEMO ${name.replace(/[^a-z0-9]/gi, '').slice(0, 12).toUpperCase()}`); try { await H.design(V.page); await fn(V.page); assert.deepEqual(V.errors, []); } finally { await V.ctx.close(); } });
+
+run('1. nothing changed: every ID on the same cable', async (page) => { await typed(page); const was = await ids(page); assert.equal(was.length, 5); await H.propose(page); assert.equal(await card(page), ''); await H.accept(page); assert.deepEqual(await ids(page), was); });
+run('2 and 4. three NAPs left: the IDs whose cable is still there, the others named on the card; Undo', async (page) => {
+  await typed(page); await three(page); const was = await ids(page); await H.propose(page); assert.equal(await card(page), 'Cable IDs not kept, as no cable goes that way now: DMO-3, DMO-4, DMO-5.'); await H.accept(page); const now = await ids(page); assert.deepEqual(used(now), ['DMO-1', 'DMO-2']); for (const [p, c] of now.filter((x) => x[1])) { const o = was.find((x) => x[1] === c)[0]; assert.ok(o.startsWith(p) || p.startsWith(o), `${c}: ${o} | ${p}`); }
+  await page.evaluate(() => document.querySelector('#cloBar [data-clo="odlundo"]').click()); await page.waitForTimeout(1000); assert.deepEqual(await ids(page), was, 'Undo: all five');
+});
+run('3. a NAP added at the far end of a cable: it keeps its ID', async (page) => {
+  await typed(page); const was = await ids(page), far = await page.evaluate(() => { const V = window.__polecam, P = V.points.filter((p) => p.project === V.S.project), at = new Map(P.map((p) => [String(p.id), p])), on = new Set(V.fibers().flatMap((f) => f.path)); let b = null; for (const f of V.fibers()) { const e = at.get(f.path[f.path.length - 1]), m = /^DP-S(\d+)_(\d+)$/.exec(e.poleId); const n = m && P.find((p) => p.poleId === `DP-S${m[1]}_${+m[2] + 1}` && !on.has(p.id)); if (n && !b) b = { cid: f.cableId, id: n.id }; } const p = P.find((x) => x.id === b.id); Object.assign(p, { nap: true, napId: '', boq: { ...p.boq, napType: 'NAP 1x16', napSt: 'New' }, updated: new Date().toISOString() }); V.renderPoles(); return b.cid; }); await H.N.synced(page);
+  await H.propose(page); await H.accept(page); const o = was.find((x) => x[1] === far)[0], n = (await ids(page)).find((x) => x[1] === far); assert.ok(n, `${far} is kept`); assert.ok(n[0].startsWith(`${o} `), 'the same cable, longer');
+});
+run('5. no ID typed: nothing on the card', async (page) => { await three(page); await H.propose(page); assert.equal(await card(page), ''); await H.accept(page); assert.deepEqual(used(await ids(page)), []); });
