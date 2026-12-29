@@ -419,3 +419,6 @@ access-link-highlighter.test.cjs
 access-link-highlighter-and-boxes.spec.cjs
 route-link-along-the-roads.test.cjs
 route-link-along-the-roads-in-the-app.spec.cjs
+odn-sheets-changed-by-hand.test.cjs
+odn-splicing-edit-tools-as-access.spec.cjs
+link-odn-splicing-changed-by-hand.spec.cjs

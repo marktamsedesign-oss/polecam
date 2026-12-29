@@ -260,7 +260,7 @@
     return G.filter(function (g) { return g.stops.length; });
   }
   /** What the app asks for: { P, plan, model (Splice.build draws it), left, issues, fix, boq, ftp }. */
-  function recompute(P, m, saved) { var B = plan(P, m, (saved && saved.A) || {}), A = B.A, F = ftpRows(B); return { P: P, A: A, plan: B, model: { kind: 'odn', plan: B, ftp: F, title: Object.assign({}, P.title || {}, (saved && saved.title) || {}) }, left: 0, issues: B.bad, fix: B.bad, boq: boq(B), ftp: F }; }
+  function recompute(P, m, saved) { var B = plan(P, m, (saved && saved.A) || {}), A = B.A, F = ftpRows(B); return { P: P, A: A, plan: B, model: { kind: 'odn', plan: B, ftp: F, title: Object.assign({}, P.title || {}, (saved && saved.title) || {}), edits: (saved && saved.E) || {} /* (beta 7.84: changed by hand on the drawings) */ }, left: 0, issues: B.bad, fix: B.bad, boq: boq(B), ftp: F }; }
 
   return { plan: plan, follow: follow, forVer: forVer, recompute: recompute, napChoices: napChoices, outFibers: outFibers, feedFibers: feedFibers, setOut: setOut, setSplit: setSplit, setOutFiber: setOutFiber, setFeed: setFeed, setJoin: setJoin, spareOf: spareOf, portChoices: portChoices, setPort: setPort, ownPort: ownPort, refeed: refeed, joinAll: joinAll, byRules: byRules, afresh: afresh, lock: lock, ftpRows: ftpRows, works: works, boq: boq, colorName: colorName, recName: recName };
 });

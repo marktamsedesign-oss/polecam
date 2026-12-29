@@ -26841,9 +26841,9 @@
   function lkPlan(n) { try { const r = spliceOf2(n) ? splPipeRun(n) : window.GeOdnSpl.recompute(spliceData(n), pmeta(n), {}); return (r && r.plan) || null; } catch (e) { LOG.warn('odn.link', errInfo(e)); return null; } }
   /** The way of q (trace.js of: { nap } | { lcp, out } | { port } | { fid, f … }) shown; null: off. */
   async function lkSet(q, quiet, from) {
-    if (!q) { if (lk) { lk = null; lkShow(from); } return; } const n = S.project; if (!n || isAcc(n)) return; if (!isOdn(n)) { q = lkQ(q); await splLibs(n); if (!window.GeLink) await loadScript('vendor/splice/link.js'); if (S.project !== n) return; const N = lkAccOf(n, q); if (!N || !N.segs.length) { if (!quiet) toast('No link to show here yet: put its cable in Route first', 4000); else if (lk) { lk = null; lkShow(from); } return; } lk = N; LOG.info('acc.link', { by: Object.keys(q)[0] }); lkShow(from); return; }
+    if (!q) { if (lk) { lk = null; lkShow(from); } return; } const n = S.project; if (!n || isAcc(n)) return; if (!isOdn(n)) { q = lkQ(q); await splLibs(n); if (!window.GeLink) await loadScript('vendor/splice/link.js'); if (S.project !== n) return; const N = lkAccOf(n, q); if (!N || !N.segs.length) { if (!quiet) toast('No link to show here yet: put its cable in Route first', 4000); else if (lk) { lk = null; lkShow(from); } return; } lk = N; lk.from = from || ''; LOG.info('acc.link', { by: Object.keys(q)[0] }); lkShow(from); return; }
     await splLibs(n); if (!window.GeOdnTrace) await loadScript('vendor/odn/trace.js'); if (S.project !== n) return; const B = lkPlan(n), T = B && window.GeOdnTrace.of(B, q); if (!T) { if (!quiet) toast('No link to show here yet: link its cable first', 4000); else if (lk) { lk = null; lkShow(from); } return; } /* ((beta 7.83) never the link of something else) */
-    const s = window.GeOdnTrace.say(B, q, T) || { name: '', sub: '' }; lk = { project: n, q, key: splKey(n), T, segs: lkSegs(B, T), starts: lkStarts(B, T), at: lkPts(B, T), name: s.name, sub: s.sub }; LOG.info('odn.link', { by: Object.keys(q)[0] }); lkShow(from);
+    const s = window.GeOdnTrace.say(B, q, T) || { name: '', sub: '' }; lk = { project: n, q, key: splKey(n), T, segs: lkSegs(B, T), starts: lkStarts(B, T), at: lkPts(B, T), name: s.name, sub: s.sub, from: from || '' }; LOG.info('odn.link', { by: Object.keys(q)[0] }); lkShow(from);
   }
   /** Its stretches, each once: [[point ids]] with the cable's ids; and the records it starts at. */
   function lkSegs(B, T) { const M = new Map(); T.segs.forEach((s) => { const c = B.cab[s.fid]; if (!c) return; const a = Math.max(0, Math.floor(s.i0)), b = Math.min(c.ids.length - 1, Math.ceil(s.i1)); if (b > a) M.set(`${s.fid}|${a}|${b}`, { fids: c.fids || [c.fid], ids: c.ids.slice(a, b + 1).map(String) }); }); return [...M.values()]; }
@@ -26865,7 +26865,7 @@
   function lkOf(p, key) {
     const k = /^(nap|lcp|clo):(.+)$/.exec(String(key || '')); if (k) return { [k[1]]: k[2] }; if (!p) return null; if (!isOdn(p.project)) return ['Site', 'ODF', 'NAP', 'Closure', 'ODC'].includes(elemOf(p)) || nbOf(p).length || hasClo(ODN.shut(p)) ? { pt: String(p.id) } : null; const el = elemOf(p); if (el === 'ODF' || (el === 'Site' && p.siteKind === 'OLT')) return { odf: 1 }; const z = nbOf(p).filter((x) => !x.ex)[0]; return z ? (z.lcp ? { lcp: z.key } : { nap: z.key }) : hasClo(odnShut(p)) ? { clo: String(p.id) } : null;
   }
-  function lkTap(q) { if (!q || lkIs(q) || !S.project || isAcc() || arPick || routeMode || jnPick || XC) return; lkSet(q, true).then(() => { if (drw && !$('drawing').hidden) drwCardSync(); }).catch((e) => LOG.warn('odn.link', errInfo(e))); }
+  function lkTap(q) { if (!q || lkIs(q) || !S.project || isAcc() || arPick || routeMode || jnPick || XC) return; const J = (x) => JSON.stringify(isOdn() ? x : lkQ(x)), at = (x) => String(x || '').replace(/^\w+:/, '').replace(/:\d$/, ''), shown = splBackOn() && ((splBack.lit && J(q) === J(splBack.lit)) || (!!splBack.id && at(q.pt || q.clo || q.nap || q.lcp || q.fid) === at(splBack.id))); /* (the one the splicing page shows here: Esc goes back to it) */ lkSet(q, true, shown ? 'spl' : '').then(() => { if (drw && !$('drawing').hidden) drwCardSync(); }).catch((e) => LOG.warn('odn.link', errInfo(e))); }
   function lkBar() {
     const b = $('lkBar'), on = !!lk && lk.project === S.project && !arPick && !routeMode; b.hidden = !on; document.body.classList.toggle('lk-on', !!lk); if (!on) return; const host = drwFront() ? $('drawWrap') : $('app'); if (b.parentNode !== host) host.appendChild(b); $('lkName').textContent = lk.name; $('lkSub').textContent = lk.sub; lkPlace(); lkSoon();
   }
@@ -26911,7 +26911,7 @@
   new MutationObserver(() => lkBar()).observe($('drawing'), { attributes: true, attributeFilter: ['hidden'] }); // (its bar goes with the page: the Drawing opened or closed)
   $('lkOff').addEventListener('click', () => lkSet(null)); $('lkAll').addEventListener('click', lkFit);
   document.addEventListener('keydown', (e) => { // (Esc: the menu, then the highlight; a page open over the map or a box keeps its own Esc)
-    if (e.key !== 'Escape' || e.defaultPrevented) return; if (mapMenuOff()) { e.preventDefault(); e.stopPropagation(); return; } const top = stack[stack.length - 1] || ''; if (!lk || arPick || routeMode || typingIn(e.target) || !$('askBox').hidden || !$('promptBox').hidden || !$('drawCtx').hidden || (top && top !== 'drawing')) return; e.preventDefault(); e.stopPropagation(); lkSet(null); }, true);
+    if (e.key !== 'Escape' || e.defaultPrevented) return; if (mapMenuOff()) { e.preventDefault(); e.stopPropagation(); return; } const top = stack[stack.length - 1] || ''; if (!lk || (lk.from === 'spl' && splBackOn()) /* (lit on the splicing page, shown from there: Esc goes back to it) */ || arPick || routeMode || typingIn(e.target) || !$('askBox').hidden || !$('promptBox').hidden || !$('drawCtx').hidden || (top && top !== 'drawing')) return; e.preventDefault(); e.stopPropagation(); lkSet(null); }, true);
   /* the button that draws an area, on the Map and on the Drawing: a NAP boundary (the NAP inside it becomes its own, asked when there are several) or a cluster */
   const abOn = () => !!S.project && !isAcc() && isOdn() && permOk('edit') && !cefLockText(S.project);
   const abItems = (surf) => [{ a: 'abnap', t: 'Draw a NAP boundary', tip: 'The area a NAP covers: tap its corners', ico: '#i-odnarea', go: () => arStart({ k: 'nap', surf }) }, { a: 'abclu', t: 'Draw a cluster', tip: 'An area with its cluster ID: tap its corners', ico: '#i-odnclu', go: () => arStart({ k: 'cluster', surf }) }];
@@ -33742,7 +33742,7 @@
     const p = points.find((x) => String(x.id) === id && x.project === c.name);
     if (!p || !Number.isFinite(+p.lat) || !Number.isFinite(+p.lon)) return false;
     LOG.info('splice.map', { el: elemOf(p) });
-    if (SP.on) splBack = null; else splBack = { name: c.name, place: splPlace(place), from: planRun(c) }; c.go = true; // (stage 29, item 71) where the page was, for ‹ Back to splicing ((beta 7.69) and what its own back goes to, when that is a CEF plan)
+    if (SP.on) splBack = null; else splBack = { name: c.name, place: splPlace(place), from: planRun(c), lit: c.light || null, id: String(id || '') }; c.go = true; // (stage 29, item 71) where the page was, for ‹ Back to splicing ((beta 7.69) and what its own back goes to, when that is a CEF plan)
     await closeAll(); hlId = p.id; hlFrom = 'splice'; hlQ = ''; hlSpl = c.name; hlDraw();
     map.setView([+p.lat, +p.lon], Math.max(map.getZoom(), 19)); mapPulse(+p.lat, +p.lon); // ((stage 40, item 156) it pulses)
     return true;
@@ -33785,7 +33785,7 @@
     const c = splNow; if (!c || c.name !== S.project) return false;
     const p = points.find((x) => String(x.id) === id && x.project === c.name); if (!p) return false;
     LOG.info('splice.drawing', { el: elemOf(p) });
-    if (SP.on) splBack = null; else splBack = { name: c.name, place: splPlace(place), from: planRun(c) }; c.go = true;
+    if (SP.on) splBack = null; else splBack = { name: c.name, place: splPlace(place), from: planRun(c), lit: c.light || null, id: String(id || '') }; c.go = true;
     if (!(await splitDraw())) { await closeAll(); openDrawing(); }
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const it = drw && drw.items.find((x) => String(x.p.id) === id); if (!it) { splBackSync(); return false; }
@@ -33793,6 +33793,7 @@
     drw.found = String(it.p.id); drw.pulse = { id: String(it.p.id), t0: performance.now(), tm: 0 }; drawCefShow(it.p.id); splBackSync(); // ((stage 40, item 156) it pulses)
     return true;
   }
+  function splBackOn() { const top = stack[stack.length - 1]; return !!splBack && splBack.name === S.project && (top === 'drawing' || (!stack.length && hlFrom === 'splice')); } // the page shown was asked for by the splicing page: Esc goes back
   /* (stage 30, item 80, the owner: "add pressing esc on keyboard goes back to splicing") Esc on the Drawing or the map after Show: back */
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !splBack || splBack.name !== S.project || e.defaultPrevented || /^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '') || !$('askBox').hidden) return;

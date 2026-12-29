@@ -500,6 +500,70 @@
     }); F.pageOf = pageOf; return F;
   }
   /** The sheets of a view ('sld' or 'detailed'). */
-  function sheets(B, v, K, off) { if (!B.cables.length) return []; const L = v === 'detailed' ? detailed(B, K, off || 0) : sld(B, K, off || 0); L.forEach(s => lightMarks(s.prims)); return L; }
-  return { sheets, sld, detailed, ids, pairsTxt };
+  /* ---- (beta 7.84, the owner, 29 Dec 2026: "Every Common Features on Access/Core Network type must be the same to ODN as well") Changed by hand, as on CORE and ACCESS: move, size, turn, colour, highlight, words, hide
+     (../splice/splice.js applyEdits: the same edits under the same names). parts: each thing of a view's sheets by its name: sym:<its ref> its symbol, lbl:<its ref>:n | r | c.<i> each of its words, cab:<cable> its line,
+     clbl:<cable>|<the box it stands at>|<what it says> a cable's words, legend, counts, note:<id>. (":" of a ref is written "="; the second sheet a thing stands on: @2.) ---- */
+  const PID = r => String(r).replace(/:/g, '=');
+  const sayOf = s => /^(PROPOSED|EXISTING|\d+-RUN)/.test(s) ? 'r' : /^LEG\b|ONTO/.test(s) ? 'l' : /SHEET/.test(s) ? 's' : /^(SUB-)?FEEDER|_\d+[CF]$/.test(s) ? 'n' : /^F\d/.test(s) ? 'f' : /^\d+ ?m$/i.test(s) ? 'd' : 'x';
+  /* (n: its ID; r: its pole; the others in the order they are drawn) */
+  const wordOf = (B, ref, s) => { const m = /^(nap|lcp|clo):(.+)$/.exec(ref); if (!m || !B) return ''; const z = m[1] === 'clo' ? B.joint[m[2]] : B[m[1]][m[2]], u = t => up(String(t || '')); return !z ? '' : u(m[1] === 'clo' ? z.name : z.id) === s ? 'n' : (t => !!t && (s === t || s.endsWith(' ' + t)))(u(B.nm(m[1] === 'clo' ? z.node : z.pole))) ? 'r' : ''; };
+  function parts(L, K, B) {
+    const seen = new Map();
+    L.forEach(s => {
+      const P = s.prims = s.prims.map(p => Object.assign({}, p)), occ = new Map(), nth = r => { if (!occ.has(r)) { const n = (seen.get(r) || 0) + 1; seen.set(r, n); occ.set(r, n > 1 ? '@' + n : ''); } return PID(r) + occ.get(r); };
+      const cnt = P.some(p => p.k === 'tx' && p.lay === 'TABLE' && p.s === 'COUNTS'), lg = P.find(p => p.k === 'tx' && /^LEGEND:?$/.test(p.s)), yl = lg ? lg.p[1] + lg.h + 0.8 : -Infinity, top = p => p.k === 'tx' ? p.p[1] : p.k === 'ci' ? p.c[1] : p.pts ? Math.max(...p.pts.map(q => q[1])) : Infinity;
+      P.forEach(p => { if (top(p) <= yl) p.part = 'legend'; else if (p.lay === 'TABLE' && cnt) p.part = 'counts'; else if (p.ref && p.k !== 'tx') p.part = (/^cab:/.test(p.ref) ? 'cab:' : 'sym:') + nth(p.ref); });
+      const syms = [], cabs = []; K.partBoxes(P).forEach((e, k) => { if (/^sym:(nap|clo|pt)=/.test(k)) syms.push({ id: k.slice(4), b: e.box }); });
+      P.forEach(p => { if (p.k === 'pl' && /^cab:/.test(p.part || '')) for (let i = 1; i < p.pts.length; i++) cabs.push([p.part.slice(4), p.pts[i - 1], p.pts[i]]); });
+      const near = (A, d) => { let b = null; A.forEach(x => { const v = d(x); if (!b || v < b.v) b = { v, x }; }); return b; }, gap = (a, b) => Math.hypot(Math.max(a[0] - b[2], b[0] - a[2], 0), Math.max(a[1] - b[3], b[1] - a[3], 0));
+      const shut = new Map(); P.forEach(p => { if (p.k === 'pl' && p.close && /^sym:/.test(p.part || '')) { if (!shut.has(p.part)) shut.set(p.part, []); shut.get(p.part).push(K.primBox([p])); } });
+      const nL = new Map(), nW = new Set(), nC = new Map(), cl = []; let last = null;
+      P.forEach(p => {
+        if (p.part || p.k !== 'tx') return;
+        if (p.ref && !/^cab:/.test(p.ref)) { const id = nth(p.ref), o = shut.get('sym:' + id); last = null;
+          /* (a letter or a number of its sign, in it: the sign's own) */
+          if (/^(N|L|DN|L?\d{1,2}|1:\d+|F\d+)$/.test(p.s) && o && !/^pt:/.test(p.ref)) { const b = K.primBox([p]); if (o.some(z => (b[0] + b[2]) / 2 >= z[0] && (b[0] + b[2]) / 2 <= z[2] && (b[1] + b[3]) / 2 >= z[1] && (b[1] + b[3]) / 2 <= z[3])) { p.part = 'sym:' + id; return; } }
+          const w = wordOf(B, p.ref, p.s), n = nL.get(id) || 0, h = !!w && !nW.has(id + w); if (h) nW.add(id + w); else nL.set(id, n + 1); p.grp = 'lbl:' + id; p.part = p.grp + ':' + (h ? w : 'c.' + n); return; }
+        /* a cable's words: the lines of one stack are one label */
+        if (last && last.ref === p.ref && last.al === p.al && Math.abs(last.p[0] - p.p[0]) < 0.4 && last.p[1] - p.p[1] > 0 && last.p[1] - p.p[1] < 2.2 * Math.max(p.h, last.h) && sayOf(last.s) !== 'f' && sayOf(p.s) !== 'f') cl[cl.length - 1].push(p); else cl.push([p]);
+        last = p;
+      });
+      cl.forEach(C => {
+        const b = K.primBox(C), m = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], c = C[0].ref ? null : near(cabs, ([, u, v]) => { const dx = v[0] - u[0], dy = v[1] - u[1], l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((m[0] - u[0]) * dx + (m[1] - u[1]) * dy) / l)) : 0; return Math.hypot(m[0] - u[0] - t * dx, m[1] - u[1] - t * dy); }), y = near(syms, z => gap(b, z.b));
+        const k = 'clbl:' + (C[0].ref ? nth(C[0].ref) : c && c.v < 40 ? c.x[0] : '-') + '|' + (y ? y.x.id : '-') + '|' + sayOf(C[0].s), n = nC.get(k) || 0; nC.set(k, n + 1); C.forEach(q => { q.part = k + (n || ''); });
+        /* (the fill under a word, the flag round a number: with it) */
+        C.forEach(q => { const w = K.primBox([q]), mx = (w[0] + w[2]) / 2, my = (w[1] + w[3]) / 2; P.forEach(f => { if (f.part || !(f.k === 'fl' || (f.k === 'pl' && f.close))) return; const z = K.primBox([f]); if (z[2] - z[0] < Math.max(14, 1.6 * (w[2] - w[0])) && z[3] - z[1] < 9 && mx >= z[0] && mx <= z[2] && my >= z[1] - 0.3 && my <= z[3] + 0.3) f.part = C[0].part; }); });
+      });
+    });
+    return L;
+  }
+  /** The text boxes of a view (E['@notes']: { id, sh: its sheet, x, y, s }), on their sheets (one whose sheet is not there any more: on the last). */
+  const notesOn = (N, i, n) => (Array.isArray(N) ? N : []).filter(t => t && t.id && Math.min(n - 1, Math.max(0, +t.sh || 0)) === i).map(t => ({ k: 'tx', lay: 'NOTE', s: String(t.s || ''), p: [+t.x || 0, +t.y || 0], h: +t.h || 2.6, al: 'l', rot: 0, part: 'note:' + t.id }));
+  /** One sheet's things as changed by hand (E: the view's edits). A box moved, sized or turned takes its words and all that is in it; a line that goes into it stays joined, square. */
+  function byHand(prims, E, K, kindOf) {
+    const has = k => k[0] !== '@' && E[k] && Object.keys(E[k]).length, keys = Object.keys(E).filter(has); if (!keys.length && !(E['@fmt'] && Object.keys(E['@fmt']).length)) return prims;
+    const B = K.partBoxes(prims), G = keys.filter(k => k.indexOf('sym:') === 0 && B.has(k)).map(k => { const e = E[k], b = B.get(k).box, s = +e.s > 0 ? +e.s : 1, r = +e.rot || 0, c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], cs = Math.cos(r * Math.PI / 180), sn = Math.sin(r * Math.PI / 180), d = [+e.dx || 0, +e.dy || 0];
+      return { k, id: k.slice(4), b, s, r, d, a: (b[2] - b[0]) * (b[3] - b[1]), T: ([x, y]) => { const u = (x - c[0]) * s, v = (y - c[1]) * s; return [c[0] + u * cs - v * sn + d[0], c[1] + u * sn + v * cs + d[1]]; } }; }).filter(g => g.s !== 1 || g.r || g.d[0] || g.d[1]).sort((p, q) => p.a - q.a);
+    let out = prims;
+    if (G.length) {
+      const inn = (g, q) => q[0] >= g.b[0] - 0.15 && q[0] <= g.b[2] + 0.15 && q[1] >= g.b[1] - 0.15 && q[1] <= g.b[3] + 0.15, at = q => G.filter(g => inn(g, q)), put = (q, S) => S.reduce((z, g) => g.T(z), q);
+      const line = pts => { const A = pts.map(at); if (A.every(S => !S.length)) return pts; const o = [];
+        pts.forEach((q, i) => { const n = put(q, A[i]); if (i) { const p = pts[i - 1], m = o[o.length - 1], S = A[i - 1], same = S.length === A[i].length && S.every((g, j) => g === A[i][j]), hz = Math.abs(p[1] - q[1]) < 0.01, vt = Math.abs(p[0] - q[0]) < 0.01, turn = S.concat(A[i]).some(g => g.r);
+          /* (square: the step half way between the two boxes, or between the line's own end and the box) */
+          if (!same && !turn && (hz || vt)) { const x = hz ? 0 : 1, y = 1 - x, edge = (T, from, to) => { if (!T.length) return from; const g = T[T.length - 1], b = to[x] > from[x] ? g.b[x + 2] : g.b[x], w = from.slice(); w[x] = b; return put(w, T); }, u = edge(S, p, q)[x], v = edge(A[i], q, p)[x], h = (u + v) / 2;
+            if (Math.abs(m[y] - n[y]) > 0.01) { const j1 = [0, 0], j2 = [0, 0]; j1[x] = h; j1[y] = m[y]; j2[x] = h; j2[y] = n[y]; o.push(j1, j2); } } }
+          o.push(n); }); return o; };
+      out = prims.map(p => {
+        if (p.part === 'legend' || p.part === 'counts' || p.part === 'title' || /^note:/.test(p.part || '')) return p;
+        const own = /^(sym|lbl):/.test(p.part || '') ? G.filter(g => p.part === g.k || p.grp === 'lbl:' + g.id) : [];
+        if (p.k === 'pl' && !p.close && !own.length) { const pts = line(p.pts), via = p.via && p.via.map(v => Object.assign({}, v, { pts: line(v.pts) })); return pts === p.pts && !(via && via.some((v, i) => v.pts !== p.via[i].pts)) ? p : Object.assign({}, p, { pts }, via ? { via } : {}); }
+        const b = K.primBox([p]), S = at([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]).filter(g => own.length || (b[2] - b[0] <= g.b[2] - g.b[0] + 0.4 && b[3] - b[1] <= g.b[3] - g.b[1] + 0.4)), U = G.filter(g => own.indexOf(g) >= 0 || S.indexOf(g) >= 0); if (!U.length) return p;
+        const q = Object.assign({}, p), sc = U.reduce((n, g) => n * g.s, 1), rt = U.reduce((n, g) => n + g.r, 0); if (q.pts) q.pts = q.pts.map(z => put(z, U)); if (q.via) q.via = q.via.map(v => Object.assign({}, v, { pts: line(v.pts) })); if (q.c) { q.c = put(q.c, U); q.r *= sc; } if (q.k === 'tx') { q.p = put(q.p, U); q.h *= sc; q.rot = (q.rot || 0) + rt; } return q;
+      });
+    }
+    const E2 = Object.assign({}, E); G.forEach(g => { const o = Object.assign({}, E[g.k]); delete o.dx; delete o.dy; delete o.s; delete o.rot; E2[g.k] = o; });
+    return K.applyEdits(K.applyEdits(out, E2, 'det', kindOf), E2, 'sheet', kindOf);
+  }
+  function sheets(B, v, K, off) { if (!B.cables.length) return []; const L = v === 'detailed' ? detailed(B, K, off || 0) : sld(B, K, off || 0); L.forEach(s => lightMarks(s.prims)); return parts(L, K, B); }
+  return { sheets, sld, detailed, ids, pairsTxt, byHand, notesOn };
 });
