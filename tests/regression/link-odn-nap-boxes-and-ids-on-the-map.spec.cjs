@@ -2,7 +2,7 @@
    - every NAP box and LCP of the network stands beside its own pole with its ID (Version 1: the LCP over its NAP), none covering a pole or another box; a dummy NAP has none;
    - zoomed out there are none; hidden with the pins, or with the map button's own NAP boxes;
    - a tap opens its menu (its record, its link, the splicing, its boundary); in Route it is its pole that is tapped;
-   - an ACCESS project's Map has none of it.
+   - an ACCESS project's Map has its boxes with their IDs too (beta 7.84, on purpose: the owner, 29 Dec 2026, finalized them for Core and Access; until 7.83 it had none), and none of the NAP boundaries.
    Found: 2026-12-25. Fixed in: Beta 7.77 / 2.45.79.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up. */
 'use strict';
@@ -27,7 +27,7 @@ for (const [ver, D] of [[1, V1], [2, V2]]) for (const [dn, dev] of [['computer',
     const two = want.find((x) => /lcp/i.test(x[2] || '') && want.some((y) => y[0] !== x[0] && y[0].replace(/:\d$/, '') === x[0].replace(/:\d$/, ''))); if (two) { const n = want.find((y) => y[0] !== two[0] && y[0].replace(/:\d$/, '') === two[0].replace(/:\d$/, '')); assert.ok(got.get(two[0]).r[1] < got.get(n[0]).r[1], 'the LCP over its NAP'); }
     /* its menu, and its record from it */
     const nap = want.find((x) => !/lcp/i.test(x[2] || '')), rec = nap[0].replace(/:\d$/, ''); await at(page, rec, 19); const box = page.locator(`.nb[data-k="${nap[0]}"] i`); if (phone) await box.tap(); else await box.click({ button: 'right' }); await page.waitForTimeout(150);
-    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#mapCtx button')].map((b) => b.dataset.a)), ['rec', phone ? 'lkoff' : 'lk', 'gospl', 'opm', 'bound', 'ord'] /* (beta 7.78, on purpose: Power meter test; beta 7.80: Names and order; beta 7.83, on purpose: a tap lights its link, so its menu takes it off) */); if (phone) assert.ok(await page.evaluate(() => [...document.querySelectorAll('#mapCtx button')].every((b) => b.getBoundingClientRect().height >= 43.5)), 'a finger’s height');
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#mapCtx button')].map((b) => b.dataset.a)), ['rec', phone ? 'lkoff' : 'lk', 'gospl', 'draw', 'opm', 'bound', 'ord'] /* (beta 7.84, on purpose: Show on the Drawing, as the owner finalized for the boxes of Access; beta 7.78, on purpose: Power meter test; beta 7.80: Names and order; beta 7.83, on purpose: a tap lights its link, so its menu takes it off) */); if (phone) assert.ok(await page.evaluate(() => [...document.querySelectorAll('#mapCtx button')].every((b) => b.getBoundingClientRect().height >= 43.5)), 'a finger’s height');
     await page.keyboard.press('Escape'); assert.equal(await page.locator('#mapCtx').isHidden(), true, 'Esc puts it away'); await page.waitForTimeout(600); /* (two taps at once: a double tap, the map zooms) */ if (phone) await box.tap(); else await box.click(); await page.click('#mapCtx [data-a="rec"]'); await page.waitForSelector('#sheet:not([hidden]), #editor:not([hidden]), body.edopen', { timeout: 8000, state: 'attached' }); await page.waitForTimeout(300); assert.ok(await page.evaluate((i) => { const V = window.__polecam; return !V.edNow || String((V.edNow() || {}).id) === i; }, rec)); await R.closeAll(page);
     /* zoomed out: none; hidden and shown again */
     await at(page, rec, 15); assert.equal((await seen(page)).length, 0); await at(page, rec, 19); const n0 = (await seen(page)).length; assert.ok(n0); const press = (id) => page.evaluate((i) => document.getElementById(i).click(), id);
@@ -35,12 +35,12 @@ for (const [ver, D] of [[1, V1], [2, V2]]) for (const [dn, dev] of [['computer',
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });
-test('computer: a dummy NAP has no box, a box with no ID shows without one; ACCESS has none', async () => {
+test('computer: a dummy NAP has no box, a box with no ID shows without one; ACCESS has its boxes too (beta 7.84)', async () => {
   const P = 'DEMO BOXES D', L = V2.toApp(P); const i = L.recs.findIndex((r) => r.nap && !/lcp/i.test((r.boq || {}).napType || '')), j = L.recs.findIndex((r, k) => k > i && r.nap && !r.nap2 && !/lcp/i.test((r.boq || {}).napType || '')); L.recs[i] = { ...L.recs[i], napId: 'DN1', boq: { ...L.recs[i].boq, napType: 'Dummy NAP' } }; const A = JSON.parse(JSON.stringify(L.recs)).map((r) => ({ ...r, id: `x${r.id}`, project: 'DEMO ACCESS' }));
   const { page, ctx, errors } = await env.open({ dev: R.COMPUTER, user: R.JUAN, project: P, projects: { [P]: { recs: L.recs, meta: L.meta }, 'DEMO ACCESS': { recs: A, meta: { purpose: 'As-plan' } } } });
   try {
     await N.synced(page); await at(page, L.recs[i].id, 19); const S = await seen(page); assert.ok(!S.some((x) => x.k === `${L.recs[i].id}:1`), 'no box for a dummy NAP'); assert.ok(S.length); assert.ok(j > 0);
     await page.evaluate(([k]) => { const V = window.__polecam, p = V.points.find((x) => String(x.id) === k); p.napId = ''; V.map.setView([p.lat, p.lon], 18, { animate: false }); }, [String(L.recs[j].id)]); await page.waitForTimeout(300); const e = (await seen(page)).find((x) => x.k === `${L.recs[j].id}:1`); assert.ok(e && e.t === '', 'its box, with no text');
-    await R.openProject(page, 'DEMO ACCESS'); await page.waitForTimeout(400); await at(page, A[3].id, 19); assert.equal((await seen(page)).length, 0); assert.equal(await page.locator('#areaBtn').isHidden(), true); assert.equal(await page.evaluate(() => document.getElementById('rmNaps').hidden), true); assert.deepEqual(errors, []);
+    await R.openProject(page, 'DEMO ACCESS'); await page.waitForTimeout(400); await at(page, A[i].id, 19); { const Z = await seen(page); assert.ok(Z.length && Z.every((x) => String(x.k).startsWith('x')), 'its own boxes'); assert.ok(await page.evaluate(() => /\bDN1\b/.test(window.__polecam.map.getContainer().innerText)), 'its Dummy NAP, with its ID (the others have none on their records)'); } assert.equal(await page.locator('#areaBtn').isHidden(), true); assert.equal(await page.evaluate(() => document.getElementById('rmNaps').hidden), false, 'and the button that hides them'); /* (beta 7.84, on purpose: the owner finalized the boxes on the map for Core and Access; it had none) */ assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });
