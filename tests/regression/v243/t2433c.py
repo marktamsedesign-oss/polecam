@@ -54,6 +54,8 @@ async def new_ctx(p, udir, w=412):
     return ctx, pg, errs
 async def close_sheets(pg):
     for _ in range(8):
+        # (changed on purpose in beta 7.83, the owner's gap N11: Back on New project with something typed asks "Leave without making the project?"; this helper leaves)
+        if await pg.locator('#askBox:not([hidden]):has-text("Leave without making the project?")').count(): await pg.locator('#askBox button:text-is("Leave")').click(); await W(pg, 250); continue
         if await pg.locator('#askBox:not([hidden])').count(): await pg.locator('#askBox button').first.click(); await W(pg, 250); continue
         if await pg.locator('section.sheet:not([hidden])').count() == 0: break
         await pg.go_back(); await W(pg, 250)
