@@ -78,12 +78,12 @@ const cards = (page) => page.evaluate(() => ({ cards: [...document.querySelector
 const sideways = (page) => page.evaluate(() => [...document.querySelectorAll('section.sheet:not([hidden]) .body')].some((b) => b.scrollWidth > b.clientWidth + 1) || document.documentElement.scrollWidth > innerWidth);
 
 for (const size of ['phone', 'desk']) {
-  test(`${size}: Plan style: eight cards ((stage 11, templates) the Template card gone to Administration; (beta 7.24, RTA strategy) Hard to acquire RTA, last), one open at a time, each in one line; the preview follows; a summary follows its setting; Reset to recommended`, async () => {
+  test(`${size}: Plan style: nine cards ((beta 7.84) + Cables and boxes; stage 11, templates: the Template card gone to Administration; (beta 7.24, RTA strategy) Hard to acquire RTA, last), one open at a time, each in one line; the preview follows; a summary follows its setting; Reset to recommended`, async () => {
     const { ctx, page, errors } = await open(size); page.__desk = size === 'desk';
     try {
       await page.evaluate(() => document.getElementById('goPlanStyle').click()); await page.waitForTimeout(900);
       let c = await cards(page);
-      assert.deepEqual(c.cards.map(([id]) => id), ['stNum', 'stPole', 'stCab', 'stPh', 'stLm', 'stVic', 'stGrid', 'stHard']); // ((stage 11, templates) the Template card moved to Administration › Plan templates) ((beta 7.24, RTA strategy) + Hard to acquire RTA, last) ((beta 7.72) the cards shown: the ODN network card is on ODN projects only)
+      assert.deepEqual(c.cards.map(([id]) => id), ['stNum', 'stPole', 'stCab', 'stPh', 'stLm', 'stVic', 'stGrid', 'stLook', 'stHard']); // ((beta 7.84, on purpose) + Cables and boxes, the looks of the ODN's plan on every type) ((stage 11, templates) the Template card moved to Administration › Plan templates) ((beta 7.24, RTA strategy) + Hard to acquire RTA, last) ((beta 7.72) the cards shown: the ODN network card is on ODN projects only)
       assert.equal(await page.evaluate(() => document.getElementById('stOdn').getClientRects().length), 0, 'the ODN network card is not on an ACCESS project');
       assert.ok(c.cards.every(([, o, sum]) => !o && sum.trim().length > 3), `every card closed, each with its line: ${JSON.stringify(c.cards)}`);
       assert.equal(c.more, false, 'More settings folded'); assert.equal(c.tabs, false, 'no Basic / Advanced tabs');
