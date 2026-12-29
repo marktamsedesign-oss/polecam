@@ -12,7 +12,7 @@ test('1: the poles are joined in the order they stand on their road, not the ord
   /* a street with a bend; surveyed out and back: every other pole first */
   const at = [[20, 6], [60, 6], [100, 6], [140, 6], [154, 30], [154, 70], [154, 110]], ord = [0, 2, 4, 6, 5, 3, 1];
   const recs = [olt(-10, 8)].concat(ord.map((i) => rec(`p${i + 1}`, ...at[i]))), R = L.link(net(recs, [road([[-20, 0], [160, 0], [160, 130]], 'Demo Street')]), {});
-  assert.deepEqual(R.runs.map((r) => [r.role, r.cores, r.path.join(' ')]), [['feeder', 72, 'olt p1 p2 p3 p4 p5 p6 p7']]); assert.equal(R.away.length, 0); assert.ok(R.n.long <= 45, 'no jump over a pole');
+  assert.deepEqual(R.runs.map((r) => [r.role, r.cores, r.path.map((id) => (/^np/.test(id) ? 'NEW' : id)).join(' ')]), [['feeder', 72, 'olt p1 p2 p3 p4 NEW p5 p6 p7']], 'a new pole at the bend'); /* (changed on purpose in beta 7.83, the owner, 29 Dec 2026, photo 4: "the plan crosses ... within a property, it should not do it") */ assert.equal(R.away.length, 0); assert.ok(R.n.long <= 45, 'no jump over a pole');
   assert.equal(recs.every((r) => !r.closure), true, 'a proposal: the records are not touched');
 });
 test('1b: a pole at a street corner is on both streets: the cable goes over it, not past it', () => {

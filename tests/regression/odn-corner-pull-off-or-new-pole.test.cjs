@@ -1,0 +1,29 @@
+/* Regression test. The owner, 29 Dec 2026 (photo 4): "also the plan crosses non road routing or within a property, it should not do it, on this cases, a pull-off or a cross over is needed, or if span is to high (60m and up)
+   then a propose pole on the corner is need." On the photo a cable of Auto design went 62 m from a pole before a street corner straight over the lot to the pole at the next one.
+   Found: 2026-12-29. Fixed in: Beta 7.83 / 2.45.85.
+   The rule (vendor/odn/link.js: LEAN, CORNER, corners), for Auto design and Link like a planner, where the roads are known: no span goes more than 4 m farther into the lots than its poles stand. Round a corner, two poles
+   less than 60 m apart: a pull-off held by three poles, each messenger along a road; where none fits, a cross-over held by four; no poles for either, or 60 m and more: a new pole at the corner. Poles that need none of these
+   come first. Nothing stands and no cable starts at a pull-off. No roads known: as before.
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every street and pole is made up (_odncorner.cjs, _odntown.cjs).
+   Run: node --test tests/regression/odn-corner-pull-off-or-new-pole.test.cjs */
+'use strict';
+const { test } = require('node:test'), assert = require('node:assert/strict'), { W, corner } = require('./_odncorner.cjs'), L = require('../../vendor/odn/link.js'), X = require('../../vendor/odn/spl.js'), N = require('./_odn.cjs');
+const meta = (ver) => ({ odn: { ver, nap: 16, ord: 1 } }), des = (I, ver) => L.design(I, { meta: meta(ver || 2) }), c0 = N.at(0, 0), KX = Math.cos(c0.lat * Math.PI / 180) * 111320, xy = (p) => [(+p.lon - c0.lon) * KX, (+p.lat - c0.lat) * 110574];
+const seg = (q, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy || 1e-9))); return Math.hypot(q[0] - a[0] - t * dx, q[1] - a[1] - t * dy); };
+/** How far the cables go into the lots: the metres from the nearest road, more than the span's poles stand (8 m at the least). */
+function into(D, I) { const by = new Map(D.P.records.map((r) => [r.id, r])), S = I.roads.flatMap((r) => r.coords.slice(1).map((c, i) => [xy({ lat: r.coords[i][0], lon: r.coords[i][1] }), xy({ lat: c[0], lon: c[1] })])), off = (q) => Math.min(...S.map(([a, b]) => seg(q, a, b))); let w = 0; D.runs.forEach((r) => r.path.slice(1).forEach((id, i) => { const a = by.get(r.path[i]), b = by.get(id); if (a.id === 'olt') return; const p = xy(a), q = xy(b), m = Math.max(8, off(p), off(q)); for (let t = 0; t <= 1; t += 0.05) w = Math.max(w, off([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]) - m); })); return w; }
+const way = (D) => D.runs.find((r) => r.path.includes('c3')).path.map((id) => (/^np/.test(id) ? 'NEW' : /^jn/.test(id) ? 'JN' : id)).join(' ');
+
+for (const ver of [1, 2]) test(`Version ${ver}: 51 m round the corner: a pull-off on its three poles; 69 m: a new pole; no third pole: a new pole`, () => {
+  const I = corner(), D = des(I, ver), j = D.poles; assert.match(way(D), /a3 JN c1/); assert.deepEqual(j.map((p) => [p.jn, p.att.slice().sort()]), [['Pull-off', ['a3', 'a4', 'c1']]]); assert.equal(D.n.jns, 1); assert.equal(D.n.poles, 0); const q = xy(j[0]); assert.ok(Math.abs(q[0] - 204) < 1 && Math.abs(q[1] + 6) < 1, `in the corner, on the line of a3 and a4: ${q.map(Math.round)}`); assert.ok(into(D, I) <= 4);
+  const S = X.plan(D.P, meta(ver), {}); assert.deepEqual(S.issues.filter((x) => x.bad && !/No ODF/.test(x.t)).map((x) => x.t), []); assert.equal(D.boxes.some((b) => /^jn/.test(b.id)), false, 'nothing stands at it');
+  const I2 = corner({ cx: 140 }), F = des(I2, ver); assert.match(way(F), /a3 NEW( NEW)? c1/); assert.equal(F.n.jns, 0); assert.ok(F.n.poles >= 1); assert.ok(into(F, I2) <= 4); const I3 = corner({ no: 1 }), G = des(I3, ver); assert.match(way(G), /a3 NEW c1/); assert.equal(G.n.jns, 0);
+});
+test('no pull-off fits, a pole across: a cross-over on four poles', () => { const I = corner({ up: 1, four: 1 }); I.records.find((r) => r.id === 'a3').lon = W.rec('x', 204, 20).lon; const D = des(I), j = D.poles.find((p) => p.jn); assert.ok(j, way(D)); assert.ok(j.jn === 'Pull-off' ? j.att.length === 3 : j.att.length === 4, JSON.stringify(j)); assert.ok(into(D, I) <= 4); });
+test('no roads known: straight from pole to pole, as before', () => { const D = des({ ...corner(), roads: [] }); assert.equal(D.n.jns, 0); assert.equal(D.n.poles, 0); assert.ok(D.runs.length); });
+test('designed again: the pull-off of the design before is taken up and put anew; one by hand stays', () => {
+  const I = corner(), D = des(I), P = { ...I, records: D.P.records.map((r) => (/^jn/.test(r.id) ? { ...r, boq: { odnApp: 'jn' } } : r)), runs: D.P.runs }, A = L.design(P, { meta: meta(2), again: true }); assert.deepEqual(A.takes.poles.length, 1); assert.equal(A.n.jns, 1); const H = L.design({ ...P, records: P.records.map((r) => (/^jn/.test(r.id) ? { ...r, boq: {} } : r)) }, { meta: meta(2), again: true }); assert.deepEqual(H.takes.poles, []);
+});
+test('60 made-up towns, both versions: no span over a lot; nothing left to fix; every NAP reached', () => {
+  let s = 23, J = 0; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 60; i++) { const I = W.town({ nx: 1 + Math.floor(rnd() * 4), ny: 1 + Math.floor(rnd() * 3), step: [120, 150, 160][i % 3] }), K = I.records.filter((r) => r.element === 'Pole' && rnd() < 0.3).map((r) => r.id); if (!K.length) continue; W.nap(I, K); I.records = I.records.filter((r) => r.nap || r.element === 'Site' || rnd() > 0.25); const v = 1 + (i % 2), D = des(I, v); assert.deepEqual(D.away, [], `town ${i}`); const w = into(D, I); assert.ok(w <= 4.5, `town ${i}: ${w.toFixed(1)} m into a lot`); J += D.n.jns; assert.deepEqual(X.plan(D.P, meta(v), {}).issues.filter((x) => x.bad && !/No ODF/.test(x.t)).map((x) => x.t), [], `town ${i}`); }
+});
