@@ -3825,7 +3825,7 @@
     if (!off && !xf) { if (had) { PL.lifted.delete(i); drwPlanRetile(PL, i); } return; }
     if (had) { had.off = off || [0, 0]; had.xf = xf || null; return; }
     const { items: IT, subs: SB, pts: P } = PL.raw, own = [];
-    for (const k of PL.byOwn.get(i)) { const kind = IT[4 * k]; if (kind <= 2) { const p = new Path2D(); drwPlanSub(p, P, SB, IT[4 * k + 2], IT[4 * k + 3]); own.push({ kind, style: IT[4 * k + 1], p }); } else own.push({ kind, ix: IT[4 * k + 1] }); }
+    for (const k of PL.byOwn.get(i)) { const kind = IT[4 * k]; if (kind <= 2) { const p = new Path2D(); drwPlanSub(p, P, SB, IT[4 * k + 2], IT[4 * k + 3]); const ld = PL.raw.lead ? PL.raw.lead[k] : 0; own.push({ kind, style: IT[4 * k + 1], p, ...(ld ? { ld, V: ((f, c) => Array.from({ length: c }, (_, m) => [P[2 * (f + m)], P[2 * (f + m) + 1]]))(SB[3 * IT[4 * k + 2]], SB[3 * IT[4 * k + 2] + 1]) } : {}) }); } else own.push({ kind, ix: IT[4 * k + 1] }); }
     PL.lifted.set(i, { off: off || [0, 0], xf: xf || null, own }); drwPlanRetile(PL, i);
   }
   /** (beta 7.20, Drawing) An item's text edited since its plan was made, drawn at once where its lines are (T: its texts in the plan, in order; L: its lines now): each
@@ -3863,7 +3863,7 @@
     }
     runs.forEach((r) => { if (r.tiles) r.tiles = [...r.tiles.values()]; });
     const kb = (P.byteLength + SB.byteLength + IT.byteLength + BX.byteLength + pl.texts.reduce((t, x) => t + 2 * x.s.length + 96, 0)) / 1024;
-    return { runs, styles: pl.styles, texts: pl.texts, images: pl.images, origin: pl.origin, K: pl.K, sheet: pl.sheet, raw: { items: IT, subs: SB, pts: P }, // (raw: its lines' points, for a check)
+    return { runs, styles: pl.styles, texts: pl.texts, images: pl.images, origin: pl.origin, K: pl.K, sheet: pl.sheet, raw: { items: IT, subs: SB, pts: P, lead: pl.lead || null }, // (raw: its lines' points, for a check)
       own: OWN, byOwn, tilesAll, lifted: new Map(), // ((beta 7.10, Drawing labels) lifted: the items moved since this plan was made (dragged, or let go and not made again yet): index → its own paths, where it is now)
       count: { items: n, lines: kinds[0], fills: kinds[1] + kinds[2], texts: kinds[3], pictures: kinds[4], points: P.length / 2, runs: runs.length, tiles, kb: Math.round(kb), make: Math.round(performance.now() - t0) } };
   }
@@ -3916,7 +3916,7 @@
     };
     g.save(); g.setTransform(sc, 0, 0, -sc, e, f); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
     const LFo = LF && LF.size > 1 ? [...LF].sort((a, b) => ((PL.byOwn.get(a[0]) || [0])[0]) - ((PL.byOwn.get(b[0]) || [0])[0])) : LF; // ((beta 7.21, fast edits) the items lifted in the plan's own order: a riser detail's white frame under its labels, not over them (the owner's video: the inset went blank))
-    const liftDraw = (under) => { if (LF && LF.size) for (const [i, L] of LFo) { // ((beta 7.10, Drawing labels) a label, number or pole details moved: its own lines, texts and pictures where it is now, over the rest)
+    const LDG = new Map(); /* (this frame's arrows, by item) */ const liftDraw = (under) => { if (LF && LF.size) for (const [i, L] of LFo) { // ((beta 7.10, Drawing labels) a label, number or pole details moved: its own lines, texts and pictures where it is now, over the rest)
       const X = L.xf; if ((X && X.hide) || (!!(X && X.z < 0)) !== under) continue; // ((beta 7.12, Drawing edit) a note deleted: not drawn; sent back: under the rest, until the plan made with it comes)
       const A = drwMvAff(i, L, PL), SA = affMul(S0, A), k = Math.hypot(A[0], A[1]) || 1; setM(SA); // ((beta 7.11, Drawing tools) turned, sized, in its colour and font as changed since the plan was made)
       if (X && X.ghost) g.globalAlpha = 0.3; // ((beta 7.20, Drawing) hidden, Show hidden on: faded)
@@ -3925,6 +3925,12 @@
         if (x.kind === 3) { if (TL) { if (!tl) { tl = true; for (const t of TL) if (t.s && labels && Math.hypot(t.m[2], t.m[3]) * k >= minT) { txt(t, A, X); setM(SA); } } continue; } const t = PL.texts[x.ix]; if (labels && Math.hypot(t.m[2], t.m[3]) * k >= minT) txt(t, A, X); setM(SA); continue; }
         if (x.kind === 4) { pic(PL.images[x.ix], A); setM(SA); continue; }
         const st = PL.styles[x.style], col = (X && X.col) || st.c;
+        /* (beta 7.84, the owner's photo 5) its line or arrow to what it names, while it is dragged: to the same point as before, from where the label is now (as the plan draws it once it is let go) */
+        if (x.ld && !X && (A[4] || A[5]) && isOdn(drw.project)) { const m = drw.ph && drw.ph.mv ? drw.ph.mv[i] : null, Q = m && m.ed && m.ed.clo && window.GeDxfPdf ? (LDG.get(i) || LDG.set(i, ((B) => window.GeDxfPdf.ptrGeo({ cx: B[0], cy: B[1], w: B[2], h: B[3], a: B[4] || 0 }, m.ed.clo))(drwMvBox(m, i))).get(i)) : null, O = PL.origin, u = (q) => [q[0] - O[0], q[1] - O[1]]; if (Q && drw.mvDrag && drw.mvDrag.i === i) drw.mvDrag.arw = { a0: Q.a0, a1: Q.a1, box: drwMvBox(m, i) }; setM(S0); const p = new Path2D(), V = x.V || []; let on = true;
+          if (Q) { if (Q.none || (x.kind === 0 && !Q.far)) on = false; else { const w = 0.38 * m.ed.clo.th, n = [-Q.v[1] * w, Q.v[0] * w], W = (x.kind === 0 ? [Q.b0, Q.a0] : [Q.a1, [Q.b0[0] + n[0], Q.b0[1] + n[1]], [Q.b0[0] - n[0], Q.b0[1] - n[1]]]).map(u); W.forEach((q, k) => (k ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1]))); if (x.kind) p.closePath(); } }
+          else if (x.kind === 0 && V.length > 1 && m) { const c = [m.box[0] - O[0], m.box[1] - O[1]], d2 = (q) => Math.hypot(q[0] - c[0], q[1] - c[1]), k0 = d2(V[0]) >= d2(V[V.length - 1]) ? 0 : V.length - 1; V.forEach((q, k) => { const z = k === k0 ? q : [q[0] + A[4], q[1] + A[5]]; if (k) p.lineTo(z[0], z[1]); else p.moveTo(z[0], z[1]); }); }
+          else V.forEach((q, k) => { if (k) p.lineTo(q[0], q[1]); else p.moveTo(q[0], q[1]); });
+          if (on) { if (x.kind === 0) { g.strokeStyle = col; g.lineWidth = Math.max(st.w, minW); g.lineCap = st.cap; g.lineJoin = st.join; g.setLineDash(st.dash || []); g.stroke(p); } else { p.closePath(); g.fillStyle = col; g.fill(p); } } setM(SA); nP++; continue; }
         if (x.kind === 0) { g.strokeStyle = col; g.lineWidth = Math.max(st.w, minW / k); g.lineCap = st.cap; g.lineJoin = st.join; g.setLineDash(st.dash || []); g.stroke(x.p); } else { g.fillStyle = col; g.fill(x.p, x.kind === 2 ? 'evenodd' : 'nonzero'); }
         nP++;
       }
@@ -34381,7 +34387,7 @@
       ...(m.hl || HF.has(i) ? { hl: m.hl ? m.hl.c || null : null, fills: HF.get(i) || [] } : {}), // ((beta 7.30) its highlight (report.movable hl) and its fills drawn
       ...(m.paths ? { paths: m.paths, can: { ...(m.can || {}) } } : {}), // ((beta 7.26, grid and reference items) a reference line's or area's parts (model metres)
       ...(m.kind === 'towerarrow' ? { arrow: { ...JSON.parse(JSON.stringify(m.arrow || {})), page: drwArwCurve(drwArwNow(m)).map((q) => { const [px, py] = drwPx(q); return [r.left + px / d, r.top + py / d]; }) } } : {}) }; }), // ((beta 7.25, tower arrow) its curve as drawn now, in page pixels
-      sel: drw.mvSel || null, drag: drw.mvDrag ? { id: drw.mvDrag.id, line: drw.mvDrag.line || null, dx: drw.mvDrag.dx / d, dy: drw.mvDrag.dy / d, ...((() => { const Z = drw.mvDrag.snap || drw.mvDrag.nend; return Z ? { ends: (Z.ends || []).map((x) => ({ q: x.q, why: x.why, n: x.n, on: x.on })), end: Z.end ? { q: Z.end.q, why: Z.end.why, n: Z.end.n, on: Z.end.on } : null } : {}; })()), lines: (drw.mvDrag.lines || []).map((L) => [L[0], L[1] / d]), kbd: !!drw.mvDrag.kbd } : null, phDrag: drw.phDrag ? { id: drw.phDrag.id, dx: drw.phDrag.dx / d, dy: drw.phDrag.dy / d, lines: (drw.phDrag.lines || []).map((L) => [L[0], L[1] / d]) } : null, nudge: drw.nudge ? { ...drw.nudge } : null, /* ((beta 7.21, editing aids) a drag's guides (axis, at: page pixels from the plan's corner), a burst of nudges) */ pins: Object.fromEntries(PIN_KEYS.map((k) => [k, JSON.parse(JSON.stringify(pmeta(drw.project)[k] || {}))])),
+      sel: drw.mvSel || null, drag: drw.mvDrag ? { id: drw.mvDrag.id, arw: drw.mvDrag.arw || null, line: drw.mvDrag.line || null, dx: drw.mvDrag.dx / d, dy: drw.mvDrag.dy / d, ...((() => { const Z = drw.mvDrag.snap || drw.mvDrag.nend; return Z ? { ends: (Z.ends || []).map((x) => ({ q: x.q, why: x.why, n: x.n, on: x.on })), end: Z.end ? { q: Z.end.q, why: Z.end.why, n: Z.end.n, on: Z.end.on } : null } : {}; })()), lines: (drw.mvDrag.lines || []).map((L) => [L[0], L[1] / d]), kbd: !!drw.mvDrag.kbd } : null, phDrag: drw.phDrag ? { id: drw.phDrag.id, dx: drw.phDrag.dx / d, dy: drw.phDrag.dy / d, lines: (drw.phDrag.lines || []).map((L) => [L[0], L[1] / d]) } : null, nudge: drw.nudge ? { ...drw.nudge } : null, /* ((beta 7.21, editing aids) a drag's guides (axis, at: page pixels from the plan's corner), a burst of nudges) */ pins: Object.fromEntries(PIN_KEYS.map((k) => [k, JSON.parse(JSON.stringify(pmeta(drw.project)[k] || {}))])),
       lifted: PL && PL.lifted ? [...PL.lifted].map(([i, L]) => ({ id: M[i] ? M[i].id : i, off: L.off.slice() })) : [], undo: drwUndoStack.filter((u) => u.project === drw.project).map((u) => u.what), redo: drwRedoStack.filter((u) => u.project === drw.project).map((u) => u.what), own: PL && PL.own ? PL.own.length : 0,
       undoBtn: { hidden: $('drawUndo').hidden || $('drawUndo').disabled || $('drawIcons').hidden }, info: $('drawInfo').hidden ? null : $('drawInfo').textContent, // ((beta 7.12, Drawing edit) Undo in the row: not offered (greyed) with nothing to take back)
       sels: drwSels(), tools: Object.fromEntries(TOOL_KEYS.map((k) => [k, JSON.parse(JSON.stringify(pmeta(drw.project)[k] || {}))])), more: !!drw.tbMore, all: !!drw.tbAll, // ((beta 7.11, Drawing tools) the selection, what the tools keep, Select more, All like it)
