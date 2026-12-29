@@ -5,10 +5,12 @@
    Changed on purpose in beta 7.75: the owner: "there is no 6C fiber right now. 12C light cable is the smallest as of now". A leg's cable is 12C; its ODF ports stay six.
    Changed on purpose in beta 7.82, the owner (27 Dec 2026): "it should use the road network", "if no poles, then put propose new poles on the path", one trunk with branches, "make the plan more cleanly": the corner with no
    pole gets a new one; no cable crosses from street to street where no road has poles (four LCPs where a cross street gave three).
+   Changed on purpose in beta 7.83, the owner (29 Dec 2026): "the NAP on the pole shows 1:16 but on the details splicing it shows 2x1:8 ... it should be 1:16 only": one 1:16 in Version 1 too (odn-v1-nap-is-one-1x16.test.cjs);
+   this test's network is one set on two 1:8s, as they all were before.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 'use strict';
 const { test } = require('node:test'), assert = require('node:assert/strict');
-const L = require('../../vendor/odn/link.js'), X = require('../../vendor/odn/spl.js'), W = require('./_odntown.cjs'), meta = { odn: { ver: 1, nap: 16 } };
+const L = require('../../vendor/odn/link.js'), X = require('../../vendor/odn/spl.js'), W = require('./_odntown.cjs'), meta = { odn: { ver: 1, nap: 16, sp: 2 } }; /* (changed on purpose in beta 7.83, the owner, 29 Dec 2026: a NAP 1x16 is one 1:16 in Version 1 too): this town on two 1:8s, as it was made; one 1:16 each: odn-v1-nap-is-one-1x16.test.cjs */
 /** The promises every Version 1 design keeps. */
 function check(D) {
   const T = D.T, cab = new Map(T.cables.map((c) => [c.fid, c])), nap = new Map(T.naps.map((z) => [z.key, z])); assert.equal(D.why || '', ''); assert.deepEqual(T.notes.map((n) => n.t), []); assert.ok(D.runs.every((r) => r.role === 'feeder' || r.cores === 12), 'every other cable 12C'); assert.equal(D.runs.some((r) => r.role === 'second'), false, 'no second cable on Version 1');

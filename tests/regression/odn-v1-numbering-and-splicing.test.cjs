@@ -5,6 +5,8 @@
    - An LCP (1:4) sits with its N01: outputs 3 and 4 feed the N01's own two 1:8s; outputs 1 and 2 go on F1 and F2 of the cable to the N02. A NAP of 8 ports is one 1:8.
    Found: 2026-12-24. Fixed in: Beta 7.73 / 2.45.74.
    Changed on purpose in beta 7.75: the owner: "there is no 6C fiber right now. 12C light cable is the smallest as of now". A leg's cable is 12C; its ODF ports stay six.
+   Changed on purpose in beta 7.83, the owner (29 Dec 2026): "the NAP on the pole shows 1:16 but on the details splicing it shows 2x1:8 ... it should be 1:16 only": one 1:16 in Version 1 too (odn-v1-nap-is-one-1x16.test.cjs);
+   this test's network is one set on two 1:8s, as they all were before.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README.
    Every name, number and place is made up. */
 'use strict';
@@ -18,7 +20,7 @@ test('the cables: a main feeder, a sub-feeder per leg, its branches; the LCPs on
   assert.deepEqual(naps(T), ['L901_N01 16', 'L901_N02 16', 'L902_N01 16', 'L902_N02 16', 'L903_N01 16', 'L903_N02 16', 'L904_N01 8', 'L904_N02 8', 'L906_N01 16', 'L906_N02 16']); assert.deepEqual(T.notes, []);
 });
 test('the same network on Version 2 is not this one: its rules stay apart (12 fibers a leg, four NAPs an LCP), and a rule changed on one version does not change the other', () => {
-  assert.equal(O.setOf(V1).rules.legFibers, 6); assert.equal(O.setOf(V2).rules.legFibers, 12); assert.equal(O.setOf(V1).rules.napsPerLcp, 2); assert.equal(O.setOf(V2).rules.napsPerLcp, 4);
+  assert.equal(O.setOf(V1).rules.legFibers, 6); assert.equal(O.setOf(V2).rules.legFibers, 12); assert.equal(O.setOf(V1).rules.napsPerLcp, 4); assert.equal(O.setOf({ odn: { ver: 1, sp: 2 } }).rules.napsPerLcp, 2); /* (changed on purpose in beta 7.83, the owner, 29 Dec 2026: a NAP 1x16 is one 1:16 in Version 1 too) */ assert.equal(O.setOf(V2).rules.napsPerLcp, 4);
   const m = { odn: { ver: 1, rules1: { no0: 951 } } }; assert.equal(O.setOf(m).rules.no0, 951); assert.equal(O.setOf({ odn: { ...m.odn, ver: 2 } }).rules.no0, 901); assert.equal(O.tree(V.net(), m).lcps[0].id, 'L951');
 });
 test('the splicing: outputs 1, 2 on F1, F2 to the N02 (on the leg or on its branch); outputs 3, 4 into the N01\'s own two 1:8s; 8 ports: one 1:8, on output 4; nothing to put right', () => {
@@ -29,7 +31,7 @@ test('the splicing: outputs 1, 2 on F1, F2 to the N02 (on the leg or on its bran
 });
 test('an N01 with no N02: outputs 1, 2 capped and said; a third NAP of an LCP is said, never drawn as if it fitted', () => {
   const B = V.plan({ no: ['r4'] }), l = B.T.lcps.find((x) => x.id === 'L901'); assert.equal(V.outs(B, l.key), 'cap, cap, N01, N01'); assert.ok(B.issues.some((x) => /L901: outputs 1, 2/.test(x.t)));
-  const T = O.tree(V.net({ pts: [['b4', 260, 200, { nap: true, boq: { napType: 'NAP 1x16', napSt: 'New' } }]], runs: [{ fid: 'r6', n: 6, size: 12, ex: false, cid: '', path: ['b3', 'b4'] }] }), V1); assert.ok(T.notes.length > 0, 'said'); assert.ok(T.notes.some((x) => /L906/.test(x.t)), T.notes.map((x) => x.t).join(' / '));
+  const T = O.tree(V.net({ pts: [['b4', 260, 200, { nap: true, boq: { napType: 'NAP 1x16', napSt: 'New' } }]], runs: [{ fid: 'r6', n: 6, size: 12, ex: false, cid: '', path: ['b3', 'b4'] }] }), { odn: { ver: 1, sp: 2 } }); assert.ok(T.notes.length > 0, 'said'); assert.ok(T.notes.some((x) => /L906/.test(x.t)), T.notes.map((x) => x.t).join(' / '));
 });
 test('a sixth LCP on a sub-feeder has no fiber left: said', () => {
   const N1 = { nap: true, nap2: true, boq: { napType: 'LCP 1x4', napSt: 'New', nap2Type: 'NAP 1x16', nap2St: 'New' } }, T = O.tree(V.net({ pts: [['x1', 120, 400, N1], ['x2', 120, 450, N1]], runs: [{ fid: 'r7', n: 7, size: 12, ex: false, cid: '', path: ['a7', 'x1', 'x2'] }] }), V1);

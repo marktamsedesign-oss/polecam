@@ -10,7 +10,7 @@ const meta = (ver, nap, more) => ({ odn: { ver, nap, ord: 1, ...more } }), isLcp
 /** Nothing to fix in the network or its splicing, every NAP lit by one LCP before it, none past the limit; { lcps, naps }. */
 function check(D, m, lim) {
   assert.equal(D.why, undefined); const T = O.tree(D.P, m), S = X.plan(D.P, m, {}); assert.deepEqual(S.issues.filter((x) => x.bad && !/No ODF/.test(x.t)).map((x) => x.t), []); assert.deepEqual(T.notes.filter((x) => !['second', 'bare'].includes(x.k)).map((x) => x.t), []);
-  assert.ok(T.naps.every((z) => z.lcp && z.d <= (lim || 600) + 0.5), JSON.stringify(T.naps.map((z) => z.d))); const cap = m.odn.ver === 1 && m.odn.nap === 16 ? 2 : 4; assert.ok(T.lcps.every((l) => l.naps.length >= 1 && l.naps.length <= cap)); return T;
+  assert.ok(T.naps.every((z) => z.lcp && z.d <= (lim || 600) + 0.5), JSON.stringify(T.naps.map((z) => z.d))); const cap = m.odn.sp === 2 ? 2 : 4; /* (changed on purpose in beta 7.83, the owner, 29 Dec 2026: a NAP 1x16 is one 1:16 in Version 1 too) */ assert.ok(T.lcps.every((l) => l.naps.length >= 1 && l.naps.length <= cap)); return T;
 }
 const on = (o, ids, ver, nap, more) => { const m = meta(ver || 2, nap || 16, more), I = W.nap(W.town(o), ids, `NAP 1x${nap || 16}`), D = L.design(I, { meta: m }); return { I, D, m }; };
 
@@ -21,7 +21,7 @@ test('what a street has too little of for a 1:4 goes with its neighbours: 2 on t
   const q = on({ nx: 2, ny: 2 }, ['m1', 'm3', 's1_2', 's1_4']), T = check(q.D, q.m); assert.equal(T.lcps.length, 1); assert.equal(T.lcps[0].pole, 'm1', 'at its N01');
 });
 test('the NAPs of 8 ports of Version 1 take one output each: four to a 1:4', () => {
-  const ids = ['s1_1', 's1_3', 's1_5', 's1_7'], a = on({ nx: 1, ny: 3 }, ids, 1, 8), b = on({ nx: 1, ny: 3 }, ids, 1, 16); assert.equal(check(a.D, a.m).lcps.length, 1); assert.equal(check(b.D, b.m).lcps.length, 2, 'of 16 ports, two 1:8s each: two to a 1:4');
+  const ids = ['s1_1', 's1_3', 's1_5', 's1_7'], a = on({ nx: 1, ny: 3 }, ids, 1, 8), b = on({ nx: 1, ny: 3 }, ids, 1, 16, { sp: 2 }), c = on({ nx: 1, ny: 3 }, ids, 1, 16); assert.equal(check(a.D, a.m).lcps.length, 1); assert.equal(check(b.D, b.m).lcps.length, 2, 'of 16 ports, two 1:8s each: two to a 1:4'); assert.equal(check(c.D, c.m).lcps.length, 1, 'of 16 ports, one 1:16 each: four');
 });
 test('the distance limit wins, as set in the project: another LCP only where a NAP would pass it', () => {
   const ids = ['s1_1', 's1_6', 's1_11', 's1_17'], a = on({ nx: 1, ny: 6 }, ids), T = check(a.D, a.m); assert.equal(T.lcps.length, 2, '640 m from the first to the last'); assert.deepEqual(T.lcps.map((l) => l.naps.length).sort(), [1, 3]);
@@ -29,10 +29,10 @@ test('the distance limit wins, as set in the project: another LCP only where a N
   const c = on({ nx: 1, ny: 6 }, ['s1_1', 's1_6', 's1_11', 's1_15'], 2, 16, { rules: { span: 200, spanMore: 0 } }); assert.equal(check(c.D, c.m, 200).lcps.length, 2, 'a limit of 200 m');
 });
 test('80 made-up towns, each version and NAP size: close to the least there can be, nothing past the limit, nothing to fix in the splicing', () => {
-  for (const [ver, nap, most] of [[2, 16, 1.08], [2, 8, 1.1], [1, 16, 1.09], [1, 8, 1.21]]) {
-    let s = 11, got = 0, low = 0; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, cap = ver === 1 && nap === 16 ? 2 : 4;
+  for (const [ver, nap, most, sp] of [[2, 16, 1.08], [2, 8, 1.1], [1, 16, 1.09, 2], [1, 8, 1.21], [1, 16, 1.21]]) {
+    let s = 11, got = 0, low = 0; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, cap = sp === 2 ? 2 : 4;
     for (let q = 0; q < 80; q++) { const I = W.town({ nx: 1 + Math.floor(rnd() * 5), ny: 1 + Math.floor(rnd() * 3), step: [120, 160, 200][q % 3] }), P = I.records.filter((r) => r.element === 'Pole'), n = Math.max(2, Math.floor(P.length * (0.08 + rnd() * 0.3))), set = new Set(); while (set.size < n) set.add(P[Math.floor(rnd() * P.length)].id);
-      const m = meta(ver, nap), T = check(L.design(W.nap(I, [...set], `NAP 1x${nap}`), { meta: m }), m); assert.equal(T.naps.length, set.size); got += T.lcps.length; low += Math.ceil(set.size / cap); }
+      const m = meta(ver, nap, sp ? { sp } : {}), T = check(L.design(W.nap(I, [...set], `NAP 1x${nap}`), { meta: m }), m); assert.equal(T.naps.length, set.size); got += T.lcps.length; low += Math.ceil(set.size / cap); }
     assert.ok(got <= low * most, `version ${ver}, 1:${nap}: ${got} LCPs, the least is ${low}`);
   }
 });

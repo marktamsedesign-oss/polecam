@@ -21,25 +21,26 @@
     napsPerLcp: 4,    // N01 to N04
     span: 500, spanMore: 100 }; // NAP to NAP of one LCP along the cable, and the extra allowed (m)
   /** (beta 7.73) Version 1's: ODF fibers in sixes, F2 to F6 a leg's LCPs. Its cable is a 12C light cable ((beta 7.75) the owner:
-      "there is no 6C fiber right now. 12C light cable is the smallest as of now"): F7 to F12 are its spares. A 6C drawn before is still read as a leg, until it is changed. The 1:4's outputs 3 and 4 feed the N01's own two 1:8s (a NAP of 8 ports has
-      one: output 4), outputs 1 and 2 go on to the N02 on F1 and F2. A cable that leaves a leg is its branch: its LCPs are the leg's, on the leg's six fibers. */
-  var RULES1 = { perLeg: 5, feed: 2, legFibers: 6, legCores: 12, no0: 901, noMax: 999, outs: [1, 2, 3], second: 12, outs2: [1, 2], napsPerLcp: 2, span: 500, spanMore: 100 };
+      "there is no 6C fiber right now. 12C light cable is the smallest as of now"): F7 to F12 are its spares. A 6C drawn before is still read as a leg, until it is changed. The 1:4's output 4 feeds the N01's own splitter, outputs 1 to 3 go on
+      to the N02 to N04 on F1 to F3 (F3 taken by the next LCP's light: a spare one, F7 on). (beta 7.83, the owner, 29 Dec 2026: "the NAP on the pole shows 1:16 but on the details splicing it shows 2x1:8.. it should be 1:16 only")
+      A NAP 1x16 is one 1:16 here too, four to an LCP; one set by hand on two 1:8s takes two outputs (3 and 4 for the N01, two of the first for another), and with two in every new box (odn.sp: 2) an LCP has two NAPs. A cable that leaves a leg is its branch: its LCPs are the leg's, on the leg's six fibers. */
+  var RULES1 = { perLeg: 5, feed: 2, legFibers: 6, legCores: 12, no0: 901, noMax: 999, outs: [1, 2, 3], second: 12, outs2: [1, 2], napsPerLcp: 4, span: 500, spanMore: 100 };
   /** The company's rules of a version, and where a project keeps its own changes to them (meta.odn). */
   var rulesOf = function (v) { return +v === 1 ? RULES1 : RULES; }, rulesKey = function (v) { return +v === 1 ? 'rules1' : 'rules'; };
   var ver = function (v) { return +v === 1 ? 1 : 2; }, size = function (v) { return +v === 8 ? 8 : 16; };
   /** (beta 7.76.1, the owner: "is there a way wherein user can change the splitter used from 2pcs of 1:8 into 1pc of 1:16? or vice versa?") How many splitters light a NAP of 16 ports, by its box's key:
-      two 1:8s in Version 1, one 1:16 in Version 2, unless the project has it the other way (m.odn.split: { key: 1 or 2 }).
+      one 1:16 in both versions ((beta 7.83) Version 1 had two 1:8s before), unless it is set the other way (m.odn.split: { key: 1 or 2 }).
       (beta 7.77, the owner: "NAP box only holds 16 ports, meaning it is either 1 1:16 or 2 1:8", and an 1x8 has "8 ports active with addtl 8 for future upgrades") Every NAP box has 16 ports; NAP 1x8
-      is a box with one 1:8 in it: 8 ports active, the other 8 for a future upgrade (its lines: 8). m.odn.sp: what a new box starts with (1 or 2), when it is not the version's own. */
-  var spOf = function (m) { var o = (m && m.odn) || {}, v = +o.sp || 0; return v === 1 || v === 2 ? v : +o.ver === 1 ? 2 : 1; };
+      is a box with one 1:8 in it: 8 ports active, the other 8 for a future upgrade (its lines: 8). m.odn.sp: 2 when a new box starts with two 1:8s. */
+  var spOf = function (m) { var o = (m && m.odn) || {}, v = +o.sp || 0; return v === 2 ? 2 : 1; };
   function splitsOf(m, key, n) { var o = (m && m.odn) || {}, v = +((o.split || {})[key]) || 0; return n > 8 ? (v === 1 || v === 2 ? v : spOf(m)) : 1; }
   /** What starts a new box changed ({ nap: 16 or 8, sp: 1 or 2 }): the project's odn settings to write, every box there is now kept on the splitters it has. P: its records. */
-  function napPut(P, m, nap, sp) { var o = (m && m.odn) || {}, d = +o.ver === 1 ? 2 : 1, r = { nap: +nap === 8 ? 8 : 16 }; if (r.nap === 8 || +sp === spOf(m)) return r; var m2 = { odn: Object.assign({}, o, { sp: +sp }) }, S = {};
+  function napPut(P, m, nap, sp) { var o = (m && m.odn) || {}, d = 1, r = { nap: +nap === 8 ? 8 : 16 }; if (r.nap === 8 || +sp === spOf(m)) return r; var m2 = { odn: Object.assign({}, o, { sp: +sp }) }, S = {};
     r.sp = +sp === d ? 0 : +sp; boxes(P, {}).forEach(function (x) { if (x.lcp || ports(x.t) <= 8) return; var n = splitsOf(m, x.key, 16); if (n !== spOf(m2)) S[x.key] = n; }); r.split = S; return r; }
   /** The whole m.odn.split with that NAP on n splitters (what a new box starts with: no entry). */
   function splitPut(m, key, n) { var o = (m && m.odn) || {}, S = {}; Object.keys(o.split || {}).forEach(function (k) { if (k !== key) S[k] = o.split[k]; }); if (+n !== spOf(m)) S[key] = +n === 2 ? 2 : 1; return S; }
   /** An ODN project's settings, every one with its default: Version 2, NAP 1:16, automatic closures off, the loops at boxes counted and not drawn. */
-  function setOf(m) { var o = (m && m.odn) || {}, r = {}, R0 = rulesOf(o.ver), own = o[rulesKey(o.ver)] || {}; for (var k in R0) r[k] = own[k] != null ? own[k] : R0[k];
+  function setOf(m) { var o = (m && m.odn) || {}, r = {}, R0 = rulesOf(o.ver), own = o[rulesKey(o.ver)] || {}; for (var k in R0) r[k] = own[k] != null ? own[k] : R0[k]; if (+o.ver === 1 && own.napsPerLcp == null && size(o.nap) === 16 && spOf(m) === 2) r.napsPerLcp = 2; /* (two 1:8s in every new box: two outputs each) */
     return { ver: ver(o.ver), nap: size(o.nap), sp: spOf(m), aclo: o.aclo === true, loops: o.loops === true, type: o.type === true, block: String(o.block || '').trim(), rules: r }; }
   /** (beta 7.81, the owner: "allow user to choose how many ODF ports to use") The ODF ports a leg takes: [least (its LCPs' last fiber), most (its cable's cores), the version's own, now], and the project's settings with
       another number (meta.odn's change; the version's own number is not kept). */
@@ -99,7 +100,7 @@
     else { h += cap(30, 27, 'L4') + cap(60, 32, 'N16', 1) + name(60, 'L901_N01', 'L901') + cap(208, 32, 'N16', 1) + name(224, 'L901_N02', '16 PORTS') + T(90, 28, 'PROPOSED 12C AE SUB-FEEDER 1', { h: 6.6, c: R }); }
     return h + '</svg>';
   }
-  var SAY = { 2: 'Version 2. A sub-feeder of 12 fibers. The LCP (a 1:4) stands in its first NAP, N01, and feeds four NAPs of one 1:16 each: L901_N01 to L901_N04.', 1: 'Version 1. A sub-feeder of 12 fibers. The LCP (L4, a 1:4) stands beside its N01 and feeds two NAPs of 16 ports (two 1:8s each): L901_N01 and L901_N02.' };
+  var SAY = { 2: 'Version 2. A sub-feeder of 12 fibers. The LCP (a 1:4) stands in its first NAP, N01, and feeds four NAPs of one 1:16 each: L901_N01 to L901_N04.', 1: 'Version 1. A sub-feeder of 12 fibers. The LCP (L4, a 1:4) stands beside its N01 and feeds up to four NAPs of one 1:16 each: L901_N01 to L901_N04.' };
 
   /* ================= session 4: the network from the route (D3, D6, D7, D8) =================
      tree(P, m): P { records, runs } as the splicing details get them (records: id, element, siteKind, lat, lon, status, poleId, closure, nap, napId, nap2,
@@ -249,8 +250,8 @@
       X.sort(function (a, b) { return far(a) - far(b) || (a.x.key < b.x.key ? -1 : 1); });
       var KN = LK.naps || {}, un = {}, nn = 0, rs = {}; X.forEach(function (z) { var q = HN[z.x.key]; if (q && q[0] === l.key && q[1] >= 1 && !un[q[1]]) { un[q[1]] = 1; z.n = +q[1]; z.hand = true; } }); if (BU) Object.keys(KN).forEach(function (k) { if (KN[k][0] === l.key && !N.some(function (z) { return z.x.key === k; })) rs[KN[k][1]] = 1; }); /* (an As-Built's NAP that is not there: its N last) */ X.forEach(function (z) { var q = KN[z.x.key]; if (!z.n && q && q[0] === l.key && q[1] >= 1 && !un[q[1]]) { un[q[1]] = 1; z.n = q[1]; } }); X.forEach(function (z) { if (z.n) return; if (BU) for (var i = 1; i <= Math.max(4, U.napsPerLcp); i++) if (!un[i] && !rs[i]) { un[i] = 1; z.n = i; return; } do { nn++; } while (un[nn]); un[nn] = 1; z.n = nn; }); if (LK.naps || OD.naps || RT) X.sort(function (a, b) { return a.n - b.n; }); /* (as an export issued them) */
       X.forEach(function (z) { l.naps.push(z.x.key); naps.push({ key: z.x.key, rec: z.x.rec, pole: z.x.pole, lcp: l.key, n: z.n, id: l.id ? l.id + '_N' + pad(z.n) : '', cable: z.c.i, size: ports(z.x.t), typed: z.x.id, d: z.d, hand: !!z.hand }); var z1 = naps[naps.length - 1]; z1.name = nameOf(z.x, BU) || z1.id; });
-      var one = X.every(function (z) { var p = ports(z.x.t); return p < 16 || splitsOf(m, z.x.key, p) === (V1 ? 2 : 1); }), e8 = X.reduce(function (n, z) { return n + splitsOf(m, z.x.key, ports(z.x.t)); }, 0); if ((V1 || !one) && e8 > 4) note('naps', (l.name || 'The LCP at ' + nm(l.pole)) + ' has ' + X.length + ' NAPs with ' + e8 + (one ? ' 1:8s' : ' splitters') + ': a 1:4 feeds four.', { rec: l.rec });
-      else if (!V1 && X.length > U.napsPerLcp) note('naps', (l.name || 'The LCP at ' + nm(l.pole)) + ' has ' + X.length + ' NAPs: a 1:4 feeds ' + U.napsPerLcp + '.', { rec: l.rec }); });
+      var one = X.every(function (z) { var p = ports(z.x.t); return p < 16 || splitsOf(m, z.x.key, p) === 1; }), all8 = V1 && X.every(function (z) { return ports(z.x.t) < 16 || splitsOf(m, z.x.key, 16) === 2; }), e8 = X.reduce(function (n, z) { return n + splitsOf(m, z.x.key, ports(z.x.t)); }, 0); if (!one && e8 > 4) note('naps', (l.name || 'The LCP at ' + nm(l.pole)) + ' has ' + X.length + ' NAPs with ' + e8 + (all8 ? ' 1:8s' : ' splitters') + ': a 1:4 feeds four.', { rec: l.rec });
+      else if (X.length > (V1 ? 4 : U.napsPerLcp)) note('naps', (l.name || 'The LCP at ' + nm(l.pole)) + ' has ' + X.length + ' NAPs: a 1:4 feeds ' + (V1 ? 4 : U.napsPerLcp) + '.', { rec: l.rec }); });
     N.forEach(function (z) { if (z.l) return; var later = L.filter(function (l) { return l.cable === z.c.i && l.i > z.i; })[0]; note('before', nm(z.x.pole) + (later ? ': its NAP stands before ' + (later.name || 'the LCP') + ' as seen from the OLT; an LCP comes before its NAPs.' : ': its NAP has no LCP before it.'), { rec: z.x.rec }); });
     legs.forEach(function (g) { var c = C[g.cable], l = g.lcps[0], O = g.lcps.filter(function (x) { return x.over; });
       if (O.length && g.lcps.length <= U.perLeg) note('lcps', c.name + ': no number is free for ' + (O.length === 1 ? 'the LCP' : O.length + ' LCPs') + ' added (' + O.map(function (x) { return nm(x.pole); }).join(', ') + '). What was planned and is not built keeps its number.', { fid: c.fid });

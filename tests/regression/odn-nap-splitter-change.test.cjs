@@ -2,6 +2,7 @@
    two outputs of the LCP's 1:4 (and a second fiber where the NAP is on another pole), one 1:16 takes one and leaves the other output capped. The loss budget, the counts and both
    drawings follow. A NAP nobody changed stays as it was.
    Found: 2026-12-25. Fixed in: Beta 7.76.1 / 2.45.78. The owner (photo 4): "is there a way wherein user can change the splitter used from 2pcs of 1:8 into 1pc of 1:16? or vice versa?"
+   Changed on purpose in beta 7.83, the owner (29 Dec 2026): a NAP 1x16 is one 1:16 in Version 1 too. The network of Version 1 here is one set on two 1:8s (sp: 2), as they all were; the words say what is in the box.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README.
    Checked with the made-up networks of both versions. Every name, number and place is made up. */
 'use strict';
@@ -18,7 +19,7 @@ test('Version 1: a NAP on one 1:16 takes one output; the other is capped; back a
   const S2 = H1.X.setSplit(B0, key(B0, 'L901_N02'), 1), D2 = draw(H1, S2.split, S2.A); assert.deepEqual(S2.split, { [key(B0, 'L901_N02')]: 1 }); assert.deepEqual(outs(D2.B, 'L901'), ['L901_N02 F1', 'capped', 'L901_N01 F0', 'L901_N01 F0']);
   const S1 = H1.X.setSplit(B0, key(B0, 'L901_N01'), 1), D1 = draw(H1, S1.split, S1.A); assert.deepEqual(outs(D1.B, 'L901'), ['L901_N02 F1', 'L901_N02 F2', 'capped', 'L901_N01 F0']);
   for (const [D, id] of [[D2, 'L901_N02'], [D1, 'L901_N01']]) { assert.deepEqual(loss(D.B, id), [4, 16]); assert.deepEqual(bad(D.B), bad(B0)); assert.deepEqual(C.problems(D), []); assert.equal(of(D.B, id).split, 1); assert.equal(of(D.B, id).size, 16, 'still 16 ports');
-    assert.equal(count(D, /^1:16$/), 1, 'one 1:16 on the detailed splicing'); assert.equal(count(D, /^1:8$/), count(D0, /^1:8$/) - 2, 'its two 1:8s are gone'); assert.equal(count(D, /^16 PORTS, 1:16$/), 1, 'said on the single line'); assert.equal(count(D, /^DNAP$/), count(D0, /^DNAP$/) - 1); }
+    const DT = D.sheets.filter((q) => q.head === 'SPLICING DETAILS'); assert.equal(DT.flatMap(H1.texts).filter((w) => w === '1:16').length - DT.length, 1, 'one 1:16 on the detailed splicing (and one in the legend of each sheet)'); assert.equal(count(D, /^1:8$/), count(D0, /^1:8$/) - 2 - DT.length, 'its two 1:8s are gone (and the 1:8 in each legend is a 1:16 now)'); assert.ok(D.sheets.filter((s) => s.head === 'SINGLE LINE DIAGRAM').flatMap(H1.texts).includes('16 PORTS, 1:16'), 'said on the single line'); assert.equal(count(D, /^DNAP$/), count(D0, /^DNAP$/) - 1); }
   const back = H1.X.setSplit(D2.B, key(B0, 'L901_N02'), 2); assert.deepEqual(back.split, {}, 'the version’s own way: nothing kept'); assert.deepEqual(outs(draw(H1, back.split, back.A).B, 'L901'), outs(B0, 'L901'));
 });
 test('Version 2: a NAP on two 1:8s takes a second free output and a spare fiber; with none free, said', () => {
@@ -40,6 +41,6 @@ test('what an export locked and what was set by hand stay where they are', () =>
   const B0 = draw(H1).B, l = B0.lcps.find((q) => q.id === 'L901').key, A = H1.X.setOut(B0, l, 2, key(B0, 'L901_N02')) || {}, B1 = draw(H1, null, A).B, S = H1.X.setSplit(B1, key(B1, 'L901_N02'), 1); assert.equal(of(draw(H1, S.split, S.A).B, 'L901_N02').from.length, 1);
 });
 test('the setting: only 1 or 2, only a NAP of 16 ports; every single change drawn clean', () => {
-  const m = (v, s) => ({ odn: { ver: v, split: s } }); assert.deepEqual([O.splitsOf(m(1), 'a:1', 16), O.splitsOf(m(2), 'a:1', 16), O.splitsOf(m(1), 'a:1', 8), O.splitsOf(m(2, { 'a:1': 2 }), 'a:1', 8), O.splitsOf(m(2, { 'a:1': 7 }), 'a:1', 16), O.splitsOf(null, '', 16)], [2, 1, 1, 1, 1, 1]);
+  const m = (v, s) => ({ odn: { ver: v, split: s } }); assert.deepEqual([O.splitsOf({ odn: { ver: 1, sp: 2 } }, 'a:1', 16) /* (changed on purpose in beta 7.83, the owner, 29 Dec 2026: a NAP 1x16 is one 1:16 in Version 1 too) */, O.splitsOf(m(2), 'a:1', 16), O.splitsOf(m(1), 'a:1', 8), O.splitsOf(m(2, { 'a:1': 2 }), 'a:1', 8), O.splitsOf(m(2, { 'a:1': 7 }), 'a:1', 16), O.splitsOf(null, '', 16)], [2, 1, 1, 1, 1, 1]);
   for (const [H, n] of [[H1, 1], [H2, 2]]) { const big = draw(H).B.naps.filter((z) => z.size > 8).map((z) => z.key); for (const s of [...big.map((k) => [k]), big]) assert.deepEqual(C.problems(draw(H, Object.fromEntries(s.map((k) => [k, n])))), [], s.join()); }
 });
