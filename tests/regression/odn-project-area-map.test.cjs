@@ -44,3 +44,10 @@ test('with an existing cable: it is in the key; a feeder no longer than the OLTâ
 test('CORE and ACCESS: as before, one broken line a cable, no key', () => {
   const { rep, text } = built(job({})); assert.equal(rep.vicinityNet, undefined); assert.ok(!/SUB-FEEDER\r?\n/.test([...lines(text).values()].filter((e) => /TEXT/.test(e.type) && /VICIN/i.test(P.g1(e, 8) || '')).map((e) => e.text).join('\n')));
 });
+/* (beta 7.85, the owner, 29 Dec 2026: "on a project area : add the NAP boxes as well but mini version so it fit without blocking anything") */
+test('the NAP boxes in a mini version: each NAP and Dummy NAP, on no line, no mark and no other box; in the key; none on CORE and ACCESS', () => {
+  const box = (j) => { const by = (id) => j.pts.find((p) => p.id === id); Object.assign(by('s3'), { nap2: true, nap2Id: 'L901_N01', nap2Type: 'NAP 1x16' }); ['s4', 's5', 's6', 's7', 's9', 's11'].forEach((id, i) => Object.assign(by(id), { nap: true, napId: `L901_N0${i + 2}`, napType: i === 5 ? 'Dummy NAP' : 'NAP 1x16' })); return j; };
+  const { rep, text } = built(box(job({ odn: { ver: 2 } }))), V = rep.vicinityNet, B = V.boxes; assert.equal(B.length, 7); assert.equal(B.filter((b) => b.dn).length, 1); assert.deepEqual(V.key, ['FEEDER', 'SUB-FEEDER', 'LCP', 'NAP', 'DUMMY NAP', 'OLT']);
+  B.forEach((b, i) => { assert.equal(b.over, 0, `${b.id} covers something`); assert.ok(b.w < 14 && b.h < 9, 'small'); B.slice(i + 1).forEach((c) => assert.ok(Math.abs(b.c[0] - c.c[0]) >= b.w || Math.abs(b.c[1] - c.c[1]) >= b.h, `${b.id} over ${c.id}`)); });
+  assert.ok([...lines(text).values()].some((e) => /TEXT/.test(e.type) && e.text === 'DUMMY NAP' && /VICIN/i.test(P.g1(e, 8) || ''))); assert.equal(built(box(job({}))).rep.vicinityNet, undefined, 'CORE and ACCESS as they were');
+});

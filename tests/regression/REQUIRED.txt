@@ -422,3 +422,9 @@ route-link-along-the-roads-in-the-app.spec.cjs
 odn-sheets-changed-by-hand.test.cjs
 odn-splicing-edit-tools-as-access.spec.cjs
 link-odn-splicing-changed-by-hand.spec.cjs
+# Beta 7.85 / 2.45.87
+kmz-opened-with-the-app-goes-to-map-layers.spec.cjs
+file-fields-known.test.cjs
+file-words-are-never-code.spec.cjs
+page-runs-only-its-own-scripts.test.cjs
+first-join-only-the-owners-list.spec.cjs
