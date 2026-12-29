@@ -8,6 +8,7 @@
   const DEV = (window.GESAA_DEV || {}).kind || 'phone', DEVC = DEV[0].toUpperCase() + DEV.slice(1), DEVO = DEV === 'phone' ? 'phone' : 'device'; // (DEVO: "another phone")
   try { const sw = navigator.serviceWorker; if (sw && sw.controller && sw.getRegistration && !location.hash && !location.search && Date.now() - (+sessionStorage.getItem('gesaa.swUse') || 0) > 60000) sw.getRegistration().then((r) => { if (!r || !r.waiting || !r.active) return; sessionStorage.setItem('gesaa.swUse', String(Date.now())); let done = false; const go = () => { if (!done) { done = true; location.reload(); } }; sw.addEventListener('controllerchange', go); r.waiting.postMessage({ type: 'gesaa-activate' }); setTimeout(go, 5000); }).catch(() => {}); } catch (e) { /* none */ }
   /* A join link (…/polecam/#join=…) carries the signed company list: read it before anything else, then clear the address. */
+  const URL0 = location.href; // (beta 7.83, gap N3) as it was opened: a window that takes over loads again with it
   const H0 = location.hash, pendingJoin = (/[#&]join=([^&#]+)/.exec(H0) || [])[1] || null, pendingKey = (/[#&](ck=[A-Za-z0-9-]+|ci=[A-Za-z0-9_-]+)/.exec(H0) || [])[1] || null; // v2.24: ci= (the key masked) or the old ck=
   const pendingJq = (/[#&]jq=([A-Za-z0-9_-]+)/.exec(H0) || [])[1] || null; // v2.15 short join code: the list comes from the online sheet
   const pendingMv = (/[#&]mv=([A-Za-z0-9_-]+)/.exec(H0) || [])[1] || null; // v2.15 the user moving to this phone
@@ -26,6 +27,41 @@
      (settings, projects, log, offline copy) under other names and never touches your users' projects in that browser.
      The APKs are separate apps and keep the usual names. */
   const STORE = /\/beta\//.test(location.pathname) ? 'polecam-beta' : 'polecam';
+  /* ================= (beta 7.83, the owner's gap N3) only one window writes =================
+     The settings text holds the details of every project, and each window wrote all of it from what it had read when it opened: the last window to save anything put the others' work back. Now one
+     window of a browser is at work (a mark in localStorage: KEY). One that opens while another is at work asks it (BroadcastChannel; 0.3 s at most, and nothing is written until then: persist
+     only remembers that something is to be kept), is covered ("G-eSAA is open in another window") and writes nothing. Use here: the other one finishes what it was saving, is covered itself, and this
+     one loads again, so that it reads the newest data. A window whose mark is gone finds out at its next write and is covered too (a browser with no BroadcastChannel: the newest window works). The
+     beta website and G-eSAA have their own names (STORE): both may be open. on: what the app gives (persist, cover, finish, unsaved), once it is loaded. */
+  const WIN = (() => {
+    const KEY = `${STORE}.win`, TAKE = `${STORE}.winTake`, id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, on = {}, t0 = Date.now(); let st = 'mine', want = false, ch = null, busyN = 0, mark = false, res = null, acks = null;
+    const tok = () => { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }, claim = () => { try { localStorage.setItem(KEY, id); mark = true; } catch (e) { mark = false; } }, post = (m) => { if (ch) try { ch.postMessage({ ...m, id }); } catch (e) { /* closed */ } };
+    const ready = new Promise((r) => { res = r; }), decide = (to, unsaved) => { if (st !== 'ask') return; st = to; if (to === 'mine') { claim(); if (want && on.persist) { want = false; on.persist(); } } else if (on.cover) on.cover('open', unsaved); res(to === 'mine'); };
+    const stop = () => { if (st !== 'mine') return; st = 'off'; if (on.cover) on.cover('taken'); };
+    let take = false; try { take = sessionStorage.getItem(TAKE) === '1'; sessionStorage.removeItem(TAKE); } catch (e) { /* none */ }
+    try { if (window.BroadcastChannel) ch = new BroadcastChannel(KEY); } catch (e) { ch = null; }
+    if (ch) ch.onmessage = (e) => {
+      const m = e.data || {}; if (!m.t || m.id === id) return;
+      if (m.t === 'hello') { if (st === 'mine') post({ t: 'here', to: m.id, unsaved: !!(on.unsaved && on.unsaved()) }); else if (st === 'ask' && m.id > id) post({ t: 'here', to: m.id, unsaved: false }); } // (two that open at once: the first of them)
+      else if (m.t === 'here' && m.to === id) { if (st === 'ask') decide('off', m.unsaved); else if (st === 'off' && on.line) on.line(m.unsaved); }
+      else if (m.t === 'take' && st === 'mine') { post({ t: 'wait', to: m.id }); Promise.resolve(on.finish ? on.finish() : null).catch(() => {}).then(() => { stop(); post({ t: 'gone', to: m.id }); }); }
+      else if ((m.t === 'wait' || m.t === 'gone') && m.to === id && acks) acks(m.t); };
+    if (ch && !take && tok()) { st = 'ask'; post({ t: 'hello' }); } else { claim(); res(true); }
+    window.addEventListener('storage', (e) => { if (e.key === KEY && e.newValue && e.newValue !== id) stop(); });
+    window.addEventListener('pagehide', () => { if (st === 'mine' && tok() === id) try { localStorage.removeItem(KEY); } catch (e) { /* none */ } });
+    window.addEventListener('pageshow', (e) => { if (!e.persisted || st !== 'mine') return; const t = tok(); if (t && t !== id) stop(); else claim(); }); // (come back to as it was left)
+    return {
+      on, state: () => st, later: () => { want = true; },
+      /** Whether this window may write (it finds out here that another one took over). */
+      can: () => { if (st === 'off') return false; if (st === 'mine' && mark) { const t = tok(); if (t && t !== id) { stop(); return false; } } return true; },
+      /** At the start, and before a write that comes early: true: this window works. */
+      ask: () => { if (st === 'ask' && !acks) { acks = () => {}; setTimeout(() => setTimeout(() => decide('mine'), 40), Math.max(60, 260 - (Date.now() - t0))); } return st === 'ask' ? ready : Promise.resolve(st === 'mine'); },
+      busy: (d) => { busyN += d; }, writing: () => busyN > 0, hello: () => post({ t: 'hello' }),
+      /** Use here: the other window told to stop (0.8 s for it to answer, 12 s to finish), then this one loaded again as it was opened. */
+      take: async () => { if (ch) await new Promise((go) => { let T = setTimeout(go, 800); acks = (t) => { clearTimeout(T); if (t === 'gone') go(); else T = setTimeout(go, 12000); }; post({ t: 'take' }); }); try { sessionStorage.setItem(TAKE, '1'); } catch (e) { /* asked again */ } try { history.replaceState(null, '', URL0); } catch (e) { /* as it is */ } location.reload(); },
+    };
+  })();
+  const winShut = () => new Error('G-eSAA is open in another window: nothing is saved from this one');
   /* ================= app log =================
      A small ring buffer kept in localStorage (written synchronously, so it survives a crash of the app's web view).
      Records errors, what the user saw (toasts), and the timing of every step of taking, saving and exporting photos.
@@ -324,6 +360,7 @@
   const SP = { on: false, panes: [], front: 'map', used: [], f: {}, project: '', skip: null, sig: '', base: {}, t: 0, busy: false, touch: 0 }; // (beta 7.82) the views shown side by side (splitOn)
   const persist = () => {
     if (SP.on) splitSoon(); // (beta 7.82) the other views follow
+    if (WIN.state() === 'ask') { WIN.later(); return true; } if (!WIN.can()) return false; // ((beta 7.83, gap N3) another window is at work, or not known yet)
     if (persistHook) try { persistHook(); } catch (e) { /* (never in the way of keeping the settings) */ }
     try { localStorage.setItem(`${STORE}.settings`, JSON.stringify(S)); return true; } catch (e) { // storage full or blocked (v2.42.4: said, at most once a minute; it was silent)
       if (Date.now() - persistWarned > 60000) { persistWarned = Date.now(); setTimeout(() => { try { LOG.error('persist.fail', errInfo(e)); } catch (x) { /* early */ } toast(`The ${DEV} did not keep the app\u2019s settings and project details (storage full or blocked): free some space, or the last changes may be lost when the app closes.`, 8000); }, 0); }
@@ -398,8 +435,12 @@
   }
   const isClosedErr = (e) => !!e && (e.name === 'InvalidStateError' || e.name === 'UnknownError' || /clos|lost/i.test(String(e.message || '')));
   async function tx(store, mode, fn, retried) {
+    if (mode !== 'readonly') { if (WIN.state() === 'ask') await WIN.ask(); if (!WIN.can()) throw winShut(); WIN.busy(1); try { return await txRun(store, mode, fn, retried); } finally { WIN.busy(-1); } } // ((beta 7.83, gap N3) only the window at work writes)
+    return txRun(store, mode, fn, retried);
+  }
+  async function txRun(store, mode, fn, retried) {
     let d;
-    try { d = await idb(); } catch (e) { dbp = null; if (!retried) return tx(store, mode, fn, true); throw e; }
+    try { d = await idb(); } catch (e) { dbp = null; if (!retried) return txRun(store, mode, fn, true); throw e; }
     try {
       return await new Promise((res, rej) => {
         const t = d.transaction(store, mode), req = fn(t.objectStore(store));
@@ -410,7 +451,7 @@
         t.onabort = () => rej(t.error || new Error(`Storage aborted (${DEV} storage may be full)`));
       });
     } catch (e) {
-      if (!retried && isClosedErr(e)) { dbp = null; return tx(store, mode, fn, true); }
+      if (!retried && isClosedErr(e)) { dbp = null; return txRun(store, mode, fn, true); }
       throw e;
     }
   }
@@ -456,7 +497,8 @@
 
   /** Commit an element and its photos together. Prepare bytes before opening the transaction:
       awaiting image work inside IndexedDB would let the transaction close prematurely. */
-  async function saveRecord(rec, photos, freed) {
+  async function saveRecord(rec, photos, freed) { if (!(await WIN.ask()) || !WIN.can()) throw winShut(); WIN.busy(1); try { return await saveRecordRun(rec, photos, freed); } finally { WIN.busy(-1); } }
+  async function saveRecordRun(rec, photos, freed) {
     const t0 = Date.now(), packed = [];
     for (const photo of photos) {
       if (!(photo.clean instanceof Blob) || !photo.clean.size || !(photo.thumb instanceof Blob) || !photo.thumb.size) {
@@ -31315,6 +31357,23 @@
      record or the marking screen is open, so a stray tap during capture or editing does nothing. */
   const verNum = (v) => String(v || '').split('.').map((x) => parseInt(x, 10) || 0);
   const verNewer = (a, b) => { const x = verNum(a), y = verNum(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+  /* (beta 7.83, the owner's gap N3) The cover of a window that is not the one at work: WIN. how: 'open' (another one was at work as this one opened), 'taken' (it went on in another one). */
+  Object.assign(WIN.on, {
+    persist: () => persist(), unsaved: () => !!(ed && !ed.closeOK && edDirty()),
+    line: (unsaved) => { const e = $('winMore'); if (e) e.hidden = !unsaved; },
+    /** What was being saved, first: a page's own (splicing, CEF plan), a record's draft, writes on their way. */
+    finish: async () => {
+      for (const f of document.querySelectorAll('iframe')) { try { const w = f.contentWindow; if (w && w.AskPage && w.AskPage.saved) await withTimeout(Promise.resolve(w.AskPage.saved()), 5000, 'slow'); else if (w && w.AskPage && w.AskPage.flush) w.AskPage.flush(); if (w && w.CEF && w.CEF.flush) w.CEF.flush(); } catch (e) { /* (what it can) */ } }
+      if (ed) { try { await withTimeout(Promise.resolve(saveDraft()), 5000, 'slow'); } catch (e) { /* as it is */ } } persist(); for (let i = 0; i < 80 && (WIN.writing() || !$('busy').hidden); i++) await new Promise((r) => setTimeout(r, 100));
+    },
+    cover: (how, unsaved) => {
+      LOG.info('win.cover', { how }); LOG.flush(); const C = $('winCover'); $('winSay').textContent = how === 'taken' ? 'You went on in the other window. What you saved here is there too.' : 'Two windows would write over each other\u2019s work, so only one is used at a time.'; WIN.on.line(how === 'open' && unsaved);
+      try { stopGps(); } catch (e) { /* not on */ } document.querySelectorAll('video').forEach((v) => { try { if (v.srcObject) v.srcObject.getTracks().forEach((t) => t.stop()); } catch (e) { /* none */ } }); document.querySelectorAll('dialog[open]').forEach((d) => { try { d.close(); } catch (e) { /* closed */ } }); document.querySelectorAll('iframe').forEach((f) => { try { f.contentWindow.location.replace('about:blank'); } catch (e) { /* gone */ } });
+      { const top = +setTimeout(() => {}, 0); for (let i = 1; i <= top; i++) { clearTimeout(i); clearInterval(i); } } window.fetch = () => Promise.reject(winShut()); // (nothing of this window goes on: no timer, nothing sent)
+      [...document.body.children].forEach((x) => { if (x !== C) x.inert = true; }); C.hidden = false; $('winHere').disabled = false; $('winHere').focus(); if (how === 'open') setInterval(() => WIN.hello(), 2000);
+    },
+  });
+  $('winHere').addEventListener('click', () => { const b = $('winHere'); b.disabled = true; b.textContent = 'Opening\u2026'; WIN.take(); });
   function reloadBlocked(ownBusy) { // (ownBusy: the busy screen is the caller's own, e.g. the Team mailbox's Check: it does not count)
     const open = (id) => { const e = $(id); return !!e && !e.hidden; };
     return ['camera', 'editor', 'boxer', 'photoView', 'qrScan', ownBusy ? '' : 'busy', 'askBox', 'pinBox', 'promptBox', 'pickBox'].filter(Boolean).some(open) || !!ed;
@@ -31360,6 +31419,7 @@
   ['gesturestart', 'gesturechange'].forEach((k) => document.addEventListener(k, (e) => { if (!ownPinch(e.target)) e.preventDefault(); }, { passive: false })); // iPhone Safari
   $('aboutVer').textContent = `${APP_NAME} v${VER_LABEL}`; // v2.25: Settings → About shows the real version too (v2.43: and the beta)
   (async () => {
+    if (!(await WIN.ask())) return; // ((beta 7.83, gap N3) another window is at work: this one is covered)
     const tl = Date.now();
     try { points = await dbAll('points'); } catch (e) { pointsLost = true; LOG.error('start.loadPoints', errInfo(e)); toast('Storage unavailable: ' + e.message + '. Close and reopen G-eSAA before changing anything.', 9000); } // v2.42.4: pointsLost
     await replResume(); // ((beta 7.83, gap N1) a Replace the app was closed on)
@@ -34055,7 +34115,7 @@
   }
   function ppxRefresh() { if (!$('photoPane').hidden) { if (ppxFor === S.project && deskOn()) ppxOpen(); else ppxClose(); } }
   $('photosBtn').addEventListener('click', () => ($('photoPane').hidden ? ppxOpen() : ppxClose())); $('ppxClose').addEventListener('click', ppxClose);
-  window.__polecam = { odn: { design: () => (odl ? { how: odl.how, max: odl.max, out: Object.keys(odl.out), roads: odl.roads.length, lines: odl.lines.length, why: odl.R.why || '', n: odl.R.n, more: odl.R.more || 0, runs: odl.R.runs, boxes: odl.R.boxes || [], away: odl.R.away, notes: odl.R.notes } : null), designStart: (h) => odlStart(h), tree: (n) => odnTree(n), names: () => cabNames(S.project), sync: () => odnSync('change'), open: () => odnOpen(), put: (o) => odnPut(o), say: () => odnSay(S.project), areas: (n) => JSON.parse(JSON.stringify(arList(n))), area: () => (arPick ? { k: arPick.k, id: arPick.id, nap: arPick.nap, n: arPick.pts.length, pts: arPick.pts.map((p) => p.slice()), surf: arPick.surf, bad: arPick.bad ? arPick.bad.why : null, bar: $('arBarT').textContent } : null), areaStart: (o) => arStart(o) }, boxKinds: { filter: (k, L) => boxNew(k, L), list: () => boqList('napType'), admin: () => renderAdmLists() }, admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ bin: { list: () => binList(), sweep: () => binSweep() }, /* ((beta 7.59, Recently deleted) tests) */ pfAuto: { back: () => pfAutoBack(), sort: () => pfAutoSort(), run: () => pfAutoRun(), info: (n) => pfAutoInfo(n), open: (id) => pfInfoOpen(id), tasks: (id) => pfTasksIn(id), draw: (n, t) => pfDraw(n, t), add: (id, pre) => !!atOpen(id, pre), links: () => ({ ...(S.phLinks || {}) }), shared: (pid) => phShared(pid, ''), del: (n) => deleteProject(n), photoUrl: async (id) => { const ph = await dbGet('photos', id).catch(() => null); if (!ph || !ph.clean) return ''; return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => res(''); fr.readAsDataURL(ph.clean); }); }, /* ((beta 7.66, B7, B8) tests: Add a task; the photos one task shows by another's */ accKmz: async () => { try { return await b64Of(await buildAccKmz(accModel(), true)); } finally { busy(false); } }, stageFile: (b64, stage, name) => importStageFile(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'shared.kmz'), stage, null, name) /* (the PAT shared as a file, opened as New project opens it) */, shareFake: (o) => (pfShareFake ? pfShareFake(o) : null) /* (B10, tests: field partners as given and each send recorded, no mailbox server; 'read': the sends so far) */, overlay: () => (otherLayer ? otherLayer.getLayers().map((l) => ({ kind: l instanceof L.CircleMarker ? 'pole' : 'span', col: l.options.color, op: l.options.opacity })) : []) /* (B11: what the ticks draw, faded) */, color: (n) => ppColor(n) }, /* ((beta 7.66, B5) tests: Put them back (the flat list of 7.64), Sort into project folders, the app's filing */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
+  window.__polecam = { win: () => WIN.state(), odn: { design: () => (odl ? { how: odl.how, max: odl.max, out: Object.keys(odl.out), roads: odl.roads.length, lines: odl.lines.length, why: odl.R.why || '', n: odl.R.n, more: odl.R.more || 0, runs: odl.R.runs, boxes: odl.R.boxes || [], away: odl.R.away, notes: odl.R.notes } : null), designStart: (h) => odlStart(h), tree: (n) => odnTree(n), names: () => cabNames(S.project), sync: () => odnSync('change'), open: () => odnOpen(), put: (o) => odnPut(o), say: () => odnSay(S.project), areas: (n) => JSON.parse(JSON.stringify(arList(n))), area: () => (arPick ? { k: arPick.k, id: arPick.id, nap: arPick.nap, n: arPick.pts.length, pts: arPick.pts.map((p) => p.slice()), surf: arPick.surf, bad: arPick.bad ? arPick.bad.why : null, bar: $('arBarT').textContent } : null), areaStart: (o) => arStart(o) }, boxKinds: { filter: (k, L) => boxNew(k, L), list: () => boqList('napType'), admin: () => renderAdmLists() }, admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ bin: { list: () => binList(), sweep: () => binSweep() }, /* ((beta 7.59, Recently deleted) tests) */ pfAuto: { back: () => pfAutoBack(), sort: () => pfAutoSort(), run: () => pfAutoRun(), info: (n) => pfAutoInfo(n), open: (id) => pfInfoOpen(id), tasks: (id) => pfTasksIn(id), draw: (n, t) => pfDraw(n, t), add: (id, pre) => !!atOpen(id, pre), links: () => ({ ...(S.phLinks || {}) }), shared: (pid) => phShared(pid, ''), del: (n) => deleteProject(n), photoUrl: async (id) => { const ph = await dbGet('photos', id).catch(() => null); if (!ph || !ph.clean) return ''; return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => res(''); fr.readAsDataURL(ph.clean); }); }, /* ((beta 7.66, B7, B8) tests: Add a task; the photos one task shows by another's */ accKmz: async () => { try { return await b64Of(await buildAccKmz(accModel(), true)); } finally { busy(false); } }, stageFile: (b64, stage, name) => importStageFile(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'shared.kmz'), stage, null, name) /* (the PAT shared as a file, opened as New project opens it) */, shareFake: (o) => (pfShareFake ? pfShareFake(o) : null) /* (B10, tests: field partners as given and each send recorded, no mailbox server; 'read': the sends so far) */, overlay: () => (otherLayer ? otherLayer.getLayers().map((l) => ({ kind: l instanceof L.CircleMarker ? 'pole' : 'span', col: l.options.color, op: l.options.opacity })) : []) /* (B11: what the ticks draw, faded) */, color: (n) => ppColor(n) }, /* ((beta 7.66, B5) tests: Put them back (the flat list of 7.64), Sort into project folders, the app's filing */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
     /* v2.42.17 */ edTab: (k, f) => goEdTab(k, f), edTabs: () => edTabList(), edCur: () => (edTabsOn() ? edTab : ''), edMissing: () => edMissing().map((x) => `${x.req ? '!' : ''}${x.tab}:${x.k}`), edShow: (sel) => { const el = document.querySelector(sel), g = el && el.closest('#editor .edbody>[data-pane]'); if (g && edTabsOn()) goEdTab(g.dataset.pane); return !!g; }, /* v2.42.16 */ boqTable: () => boqTable(projPoints(), null), routeStats: () => { const R = routeModel(); updateRouteBar(R); return $('rbStats').textContent; }, get points() { return points; }, get S() { return S; }, drwSeq: () => (drw ? { n: drw.seq.size, max: Math.max(0, ...drw.seq.values()) } : null), get map() { return map; }, get pinMap() { return pinMap; }, get drw() { return drw; }, planRoads, get lastQr() { return lastQrText; }, get lastQrLink() { return qrLink; }, get lastQrFull() { return qrAlt ? qrAlt.full : qrLink; }, shortJoin, linkFromNative, openEditor, addEdPhoto, exportPhoto, showExport: (sel) => showExport(String(sel).replace(/^#/, '')), tilesFor, vicinityJpeg, vicinityFromRoads, closeDb: async () => (await idb()).close(), nativeWrite, grabGuideCrop, prepForOcr, ocrRun,
     packShare, unpackShare, importTeamText, readIdFrom, stackToLine, readStrip, checkQuality, makeStoredImages, poleTypes, LOG, selfTest, logReport,
     surveyQty, buildPmtiles, pmTileId, areaTiles, regionAt, regionSuggest, pmBuildUrls, PackSource, /* every pack at once */ packPicture, vicinityFromPack, roadsFromRoadPacks, adminFromRoadPacks, shownPacks, routeAdvice: () => routeAdvice(routeModel()), cloNeed: () => { cloMemo = null; return JSON.parse(JSON.stringify(cloNeed())); }, cloStretches: () => cloStretches(), cloForPage: () => cloForPage(), /* ((beta 7.59) Automatic closures) */ /* 2.44.7 */ risers: () => { routeModel(); return [...(riserAutoIds || [])]; }, renderPoles, persist, cloudSync: (f) => cloudSync(f), renderSig, // v2.42.12
