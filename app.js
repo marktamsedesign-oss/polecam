@@ -1554,10 +1554,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.85';
+  const APP_VER = '2.45.86';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.83'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '7.84'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = window.GESAA_CHANNEL === 'beta' || STORE === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''); // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -26915,7 +26915,7 @@
   /* the button that draws an area, on the Map and on the Drawing: a NAP boundary (the NAP inside it becomes its own, asked when there are several) or a cluster */
   const abOn = () => !!S.project && !isAcc() && isOdn() && permOk('edit') && !cefLockText(S.project);
   const abItems = (surf) => [{ a: 'abnap', t: 'Draw a NAP boundary', tip: 'The area a NAP covers: tap its corners', ico: '#i-odnarea', go: () => arStart({ k: 'nap', surf }) }, { a: 'abclu', t: 'Draw a cluster', tip: 'An area with its cluster ID: tap its corners', ico: '#i-odnclu', go: () => arStart({ k: 'cluster', surf }) }];
-  function abSync() { $('splitBtn').hidden = !S.project || !planTabsOn(S.project); $('areaBtn').hidden = !abOn(); $('drawAreaBtn').hidden = !abOn(); $('rmNaps').hidden = !S.project || isAcc() || !isOdn(); $('rmNaps').setAttribute('aria-pressed', String(!viewHide().naps)); }
+  function abSync() { $('splitBtn').hidden = !S.project || !planTabsOn(S.project); $('areaBtn').hidden = !abOn(); $('drawAreaBtn').hidden = !abOn(); $('rmNaps').hidden = !S.project || isAcc(); /* (beta 7.84: the boxes of CORE and ACCESS too) */ $('rmNaps').setAttribute('aria-pressed', String(!viewHide().naps)); }
   for (const [id, surf] of [['areaBtn', 'map'], ['drawAreaBtn', 'drawing']]) $(id).addEventListener('click', () => { const r = $(id).getBoundingClientRect(); mapMenu(abItems(surf), { clientX: r.left - 4, clientY: r.top }, 'Draw an area'); });
   $('rmNaps').addEventListener('click', () => { setPart('viewHide', 'naps', !viewHide().naps); abSync(); nbDraw(); declutterSoon(); });
   /** Drawn with no NAP chosen: the one NAP inside it that has no boundary yet is its NAP; several: asked; none: it waits (ODN network page). */
