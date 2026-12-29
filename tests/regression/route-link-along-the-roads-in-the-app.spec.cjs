@@ -1,6 +1,6 @@
 /* Regression test, the app's part of route-link-along-the-roads.test.cjs. The owner finalized on 29 Dec 2026 for CORE and ACCESS: "Link along the roads (Route > New cable: new poles, pull-offs, cross-overs, no span over a property; accept or
    cancel)".
-   Found: 2026-12-29. Made in: Beta 7.84 / 2.45.86.
+   Found: 2026-12-29. Fixed in: Beta 7.84 / 2.45.86.
    The rules: a third choice in the New cable sheet, on every network type of an As-Plan; the two ends are tapped; the way is proposed on the map, dashed, and nothing is written until Accept; Cancel: as it was; Accept: one cable of the type
    picked, its spans, the new poles (Proposed), the pull-offs and cross-overs as records of their own; one Undo takes all of it back. Nothing of an ODN is written on a CORE or ACCESS project.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up (_odnroads.cjs, _odntown.cjs).

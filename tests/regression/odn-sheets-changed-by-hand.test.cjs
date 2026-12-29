@@ -1,6 +1,6 @@
 /* Regression test. The owner, 29 Dec 2026: "Every Common Features on Access/Core Network type must be the same to ODN as well since we do have common standards". What is moved, sized, coloured, written or hidden by hand on an ODN's
    single line and detailed splicing, as on ACCESS: the same edits (Splice.applyEdits), on the parts of the ODN's sheets.
-   Found: 2026-12-29. Made in: Beta 7.84 / 2.45.86.
+   Found: 2026-12-29. Fixed in: Beta 7.84 / 2.45.86.
    The rules: every thing of a sheet has its name, once in a view; nothing changed by hand: the sheets are what they were; a box moved takes its words and what is in it, and every line that met another one still meets it, level or upright; its
    way lit follows it; words, colour, highlight and hide print in the PDF and the DXF as on the page; a text box is on its sheet.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up (_odnspl.cjs, _odnnet.cjs).

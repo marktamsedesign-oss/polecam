@@ -31,7 +31,10 @@
   /* v2.43: the beta website lives at …/polecam/beta/ on the same address as G-eSAA's, so it keeps its own storage
      (settings, projects, log, offline copy) under other names and never touches your users' projects in that browser.
      The APKs are separate apps and keep the usual names. */
-  const STORE = /\/beta\//.test(location.pathname) ? 'polecam-beta' : 'polecam';
+  /* (beta 7.85, settings 1.3) TEST: G-eSAA Beta with data of its own ("Test with separate data", Settings › G-eSAA Beta and the first screen): every store gets "-test" at its end, so that the projects, the user, the company list and what waits to
+     be sent are apart from the beta's own, both ways, and org.json (the app tied to the owner's organisation) is not used. TEST_ON: the choice, kept on this device by a tap there (testSwitch), never by a link; nothing in G-eSAA itself (BETA_APP false). */
+  const STORE0 = /\/beta\//.test(location.pathname) ? 'polecam-beta' : 'polecam', BETA_APP = window.GESAA_CHANNEL === 'beta' || STORE0 === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''), TEST_KEY = `${STORE0}.test`;
+  const TEST = BETA_APP && (() => { try { return localStorage.getItem(TEST_KEY) === '1'; } catch (e) { return false; } })(), STORE = TEST ? `${STORE0}-test` : STORE0; if (TEST) window.GESAA_TEST = true;
   /* ================= (beta 7.83, the owner's gap N3) only one window writes =================
      The settings text holds the details of every project, and each window wrote all of it from what it had read when it opened: the last window to save anything put the others' work back. Now one
      window of a browser is at work (a mark in localStorage: KEY). One that opens while another is at work asks it (BroadcastChannel; 0.3 s at most, and nothing is written until then: persist
@@ -72,7 +75,7 @@
   const OPENED = { f: null, go: null, off: false, pend: 'launchQueue' in window };
   function openedWith(f) { try { f.gesaaOpened = true; } catch (e) { /* (a file is a plain object here) */ } if (OPENED.off || WIN.state() === 'off') openedHere(f); else if (OPENED.go) OPENED.go(f); else OPENED.f = f; }
   /** This window is not the one at work: it becomes it, and opens the file. */
-  async function openedHere(f) { OPENED.off = true; try { const c = await caches.open(`${STORE}-share`); await c.put('shared-file', new Response(f, { headers: { 'x-name': encodeURIComponent(String(f.name || 'shared.kmz').slice(0, 160)), 'content-type': f.type || 'application/octet-stream' } })); } catch (e) { return; } WIN.take(`${location.pathname}?shared=1`); }
+  async function openedHere(f) { OPENED.off = true; try { const c = await caches.open(`${STORE0}-share`); await c.put('shared-file', new Response(f, { headers: { 'x-name': encodeURIComponent(String(f.name || 'shared.kmz').slice(0, 160)), 'content-type': f.type || 'application/octet-stream' } })); } catch (e) { return; } WIN.take(`${location.pathname}?shared=1`); }
   if (window.launchQueue && typeof window.launchQueue.setConsumer === 'function') window.launchQueue.setConsumer(async (p) => { if (p && p.files && p.files.length) { try { openedWith(await p.files[0].getFile()); } catch (e) { /* not readable */ } } });
   const winShut = () => new Error('G-eSAA is open in another window: nothing is saved from this one');
   /* ================= app log =================
@@ -1571,7 +1574,7 @@
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
   const APP_BETA = '7.84'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
-  const BETA = window.GESAA_CHANNEL === 'beta' || STORE === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''); // the beta APK, the beta website (…/beta/)
+  const BETA = BETA_APP; // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
   /* The APK shows its screens from https://localhost, and OpenStreetMap's tile servers refuse map requests from such pages.
@@ -3125,7 +3128,7 @@
        older copy always had the newer one). A whole project (a whole share, a backup) gives its layout as it is, none included.
      A whole project's item of the same date as this phone's is the sender's (an edit made before its date was kept: the sender's copy is the one handed
      over); only the changes: this phone's stays, as before. */
-  const DRW_PRJ = ['site', 'siteExtra', 'siteName', 'serial', 'plaId', 'contractor', 'purpose', 'globeRep', 'date', 'rtaHard', 'nums', 'refPick', 'siteOff' /* ((beta 7.79, gap 34) which of the site's details were emptied by hand */, 'gridOff', 'look', 'region', 'startDate' /* ((beta 7.50, shares shown) the region (on the BOQ) and the start date changed later in Projects: a phone that already had the project kept its own */,
+  const DRW_PRJ = ['site', 'siteExtra', 'siteName', 'serial', 'plaId', 'contractor', 'purpose', 'globeRep', 'date', 'rtaHard', 'nums', 'refPick', 'siteOff' /* ((beta 7.79, gap 34) which of the site's details were emptied by hand */, 'gridOff', 'look', 'plook' /* ((beta 7.84) how a CORE or ACCESS plan is drawn: cables side by side, their space, their names between closures, boxes inside the road */, 'region', 'startDate' /* ((beta 7.50, shares shown) the region (on the BOQ) and the start date changed later in Projects: a phone that already had the project kept its own */,
     'siteFields' /* ((beta 7.57, the Dec 14 scan, C1) the site details as Project details keeps them: the plan, the dummy NAP id and the CEF plan read them first, and a teammate who had the project kept the older ones */,
     'poleTypes' /* ((beta 7.57, the Dec 14 scan, C5) the custom pole types its poles use, with their prefixes (typesKeep) */, 'net', 'odn' /* ((beta 7.72, D21) its network type and an ODN project's own settings */,
     'exSheets', 'exSheetsKept', 'xcPlan' /* ((beta 7.57, the Dec 14 scan, C2) “Sheets for the existing cable” (and that it was kept On for the project) and “Existing cables on the plan”: each phone worked out its own, so one project printed with other sheets and cables on another phone */], DRW_ALL = [...new Set([...DRW_SH, ...DRW_PRJ])];
@@ -23614,8 +23617,9 @@
   const validOrg = (o) => !!o && o.type === 'polecam-org' && typeof o.id === 'string' && o.id.length > 0 && o.id.length <= 40 && typeof o.name === 'string' && o.name.length <= 100
     && (o.key == null || (typeof o.key === 'string' && o.key.length <= 200)) && (o.web == null || (typeof o.web === 'string' && /^https:\/\/\S{1,300}$/.test(o.web)))
     && (o.src == null || (typeof o.src === 'object' && typeof o.src.url === 'string' && /^https:\/\/\S{1,300}$/.test(o.src.url)));
-  let ORG = validOrg(S.org) ? S.org : null;
+  let ORG = !TEST && validOrg(S.org) ? S.org : null;
   async function loadOrg() {
+    if (TEST) return; // (beta 7.85: a list of its own)
     try {
       const r = await withTimeout(fetch('org.json', { cache: 'no-cache' }), 6000, 'slow');
       if (r.status === 404) { if (ORG) { ORG = null; delete S.org; persist(); renderJoin(); renderTeamInfo(); } return; } // the admin removed the lock
@@ -23630,7 +23634,8 @@
     } catch (e) { /* offline: keep the last one */ }
   }
   /** The address of the web app, for join links (the APK uses the one in org.json or in the list). */
-  const webBase = () => {
+  const webBase = () => { const b = webBase0(); return TEST && b ? b.replace(/\/*(?:beta\/*)?$/, '/beta/') : b; }; // ((beta 7.85) Test with separate data: the beta's website, never the users')
+  const webBase0 = () => {
     if (!NATIVE && location.protocol === 'https:' && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return location.origin + location.pathname.replace(/index\.html$/, '');
     return (ORG && ORG.web) || (/^https:\/\//.test(window.POLECAM_SITE || '') ? window.POLECAM_SITE : '') || (S.team && S.team.pol && S.team.pol.web) || ''; // the APK knows its website
   };
@@ -24325,7 +24330,7 @@
     let body;
     try { body = JSON.parse(obj.b); } catch (e) { body = null; }
     if (!validTeam(body)) throw new Error('This is not a G-eSAA company list');
-    if (ORG && body.id !== ORG.id) throw new Error(`This G-eSAA is set up for “${ORG.name}” only. Ask your admin for its join link.`);
+    if (ORG && body.id !== ORG.id) throw new Error(`This G-eSAA is set up for “${ORG.name}” only. Ask your admin for its join link.${BETA ? ' A test invite? Turn on \u201cTest with separate data\u201d first (Settings \u203a G-eSAA Beta).' : ''}`);
     const signer = obj.k === -1 ? (body.key ? { n: 'admin company', k: body.key } : null) : obj.k === -2 ? (body.prevKey ? { n: 'admin company', k: body.prevKey } : null) : Number.isInteger(obj.k) ? body.admins[obj.k] : null;
     if (!signer || !(await verifyText(obj.b, obj.s, signer.k))) throw new Error('Not accepted: this company list is damaged or was changed after it was signed');
     const seen = (S.teamSeen = S.teamSeen || {})[body.id] || 0;
@@ -24814,7 +24819,7 @@
     const making = qrMaking && !$('qrShow').hidden; qrMaking = false; // v2.43 beta 2.1: the screen opened at the tap, while the code was made
     qrInv = null; $('qrInvInfo').hidden = true; $('qrStop').hidden = true; $('qrImg').classList.remove('qrstop'); // ((beta 7.59, invites) set again by an invite)
     lastQrText = text;
-    $('qrTitle').textContent = title; $('qrText').textContent = note || '';
+    $('qrTitle').textContent = TEST ? `TEST DATA \u00b7 ${title}` : title; $('qrText').textContent = TEST ? `For G-eSAA Beta with \u201cTest with separate data\u201d on.${note ? ` ${note}` : ''}` : note || '';
     $('qrLinkBtn').hidden = !(qrLink && (text === qrLink || (qrAlt && text === qrAlt.short))); $('qrLinkBtn').textContent = /[#&](c[ki]|co|cos|iv|i)=/.test(text) ? 'Send the invite link' : 'Send the join link';
     $('qrFull').hidden = true; $('qrFull').textContent = 'Show the full code (joins without internet)'; // v2.41: not shown (the short code and the link are enough)
     $('qrMore').hidden = $('qrLinkBtn').hidden; $('qrShow').classList.remove('big'); $('qrBigBtn').setAttribute('aria-pressed', 'false'); // (beta 7.26, team and QR) the link copied, the QR code bigger
@@ -25063,6 +25068,7 @@
   $('qrBigBtn').addEventListener('click', () => { const big = !$('qrShow').classList.contains('big'); $('qrShow').classList.toggle('big', big); $('qrBigBtn').setAttribute('aria-pressed', String(big)); $('qrBigBtn').textContent = big ? 'Smaller QR code' : 'Bigger QR code'; });
   /** Send a short text (a join link): the share sheet, else copy it. */
   async function shareText(text, title) {
+    if (TEST && /^https?:/.test(text)) { title = `TEST DATA \u00b7 ${title}`; text = `TEST DATA: for G-eSAA Beta with \u201cTest with separate data\u201d on.\n${text}`; } // (beta 7.85)
     if (NATIVE) { try { await nativeCall('Share', 'share', { title, text, dialogTitle: title }); return; } catch (e) { if (/cancel/i.test(String(e && e.message))) return; } }
     else if (navigator.share) { try { await navigator.share({ title, text }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
     try { await navigator.clipboard.writeText(text); toast('Join link copied: paste it in Viber, Messenger or email', 4000); }
@@ -27787,7 +27793,7 @@
     if (!/[?&]shared=1/.test(location.search) || !('caches' in window)) return;
     history.replaceState(null, '', location.pathname + location.hash);
     try {
-      const c = await caches.open(`${STORE}-share`), r = await c.match('shared-file'); if (!r) { toast('The shared file did not arrive. Open it from Projects → Open shared projects.', 6000); return; }
+      const c = await caches.open(`${STORE0}-share`), r = await c.match('shared-file'); if (!r) { toast('The shared file did not arrive. Open it from Projects → Open shared projects.', 6000); return; }
       await c.delete('shared-file');
       const b = await r.blob(), nm = decodeURIComponent(r.headers.get('x-name') || 'shared.kmz');
       openedWith(new File([b], nm, { type: b.type || '' }));
@@ -31638,13 +31644,24 @@
     refs: () => JSON.parse(JSON.stringify(S.refs || {})), job: () => (mbxJob ? { ...mbxJob } : null), siteRows: (n) => siteInfoRows(n || S.project), fx: fxTestHooks };
   $('brandVer').textContent = `v${APP_VER}`; // the version beside the name (v2.15)
   /* (beta 7.80, interface fix 6) a phone's top bar has no room for the app's name: the beta app keeps a small tag there, so that nobody takes it for the real one */
-  const betaTag = (on) => { let e = $('betaTop'); if (on && !e) { e = document.createElement('span'); e.id = 'betaTop'; e.className = 'betatag'; e.textContent = 'BETA'; $('projectBtn').before(e); } if (e) e.hidden = !on; }; betaTag(BETA);
+  const betaTag = (on) => { let e = $('betaTop'); if (on && !e) { e = document.createElement('span'); e.id = 'betaTop'; e.className = 'betatag'; e.textContent = 'BETA'; if (TEST) { const t = document.createElement('i'); t.textContent = 'TEST DATA'; e.classList.add('test'); e.append(t); } $('projectBtn').before(e); } if (e) e.hidden = !on; }; betaTag(BETA);
+  /** (beta 7.85, settings 1.3) To the test data, and back: what is open is kept first, then the app starts again with the other store. Only from a tap. */
+  async function testSwitch() {
+    if (!BETA) return; if (reloadBlocked()) { toast('Close the photo or the record first', 4000); return; }
+    const ok = await ask(TEST ? 'Back to the beta\u2019s own data?' : 'Test with separate data?', TEST ? `The app starts again with the beta\u2019s own projects and company list. The test data stays on this ${DEV}.`
+      : `The app starts again empty, for testing. The beta\u2019s own projects, user and company list stay as they are on this ${DEV}. \u201cTEST DATA\u201d stands beside BETA all the time.`, [{ label: 'Cancel', value: false }, { label: TEST ? 'Go back' : 'Test', value: true, primary: true }]); if (!ok) return;
+    LOG.info('beta.test', { on: !TEST }); await WIN.on.finish(); LOG.flush(); try { if (TEST) localStorage.removeItem(TEST_KEY); else localStorage.setItem(TEST_KEY, '1'); } catch (e) { throw new Error(`this ${DEV} keeps no settings`); }
+    try { window.name = ''; history.replaceState(null, '', location.pathname); } catch (e) { /* as it is */ } location.reload();
+  }
   if (BETA) { // v2.43: G-eSAA Beta says so everywhere a tester looks
-    const tag = document.createElement('span'); tag.className = 'betatag'; tag.textContent = `BETA ${APP_BETA}`; $('brandVer').after(tag);
-    document.title = 'G-eSAA Beta'; document.documentElement.classList.add('beta');
+    const tag = document.createElement('span'); tag.className = 'betatag'; tag.textContent = `BETA ${APP_BETA}${TEST ? ' \u00b7 TEST DATA' : ''}`; if (TEST) tag.classList.add('test'); $('brandVer').after(tag);
+    document.title = 'G-eSAA Beta'; document.documentElement.classList.add('beta'); if (TEST) document.documentElement.classList.add('testdata'); // ((beta 7.85) TEST DATA before every page's title too)
     /* The beta reads the same spreadsheet through its own web-app address (a second deployment that runs the newer sheet
        script), so testers see the real sites, keys and credits while the users' address stays on the older script. */
     $('betaBox').hidden = false;
+    for (const id of ['betaTest', 'pfTest']) $(id).addEventListener('click', () => guard(testSwitch, 'Not switched')); $('pfTestBox').hidden = false;
+    { const t = TEST ? 'Back to the beta\u2019s own data' : 'Test with separate data', h = TEST ? `This is test data: its projects, its user and its company list are apart from the beta\u2019s own, which waits unchanged on this ${DEV}. It stays here for the next test.`
+      : 'An empty G-eSAA Beta for trying things with a test sheet: its projects, its user and its company list are kept apart. What the beta has now is not touched, and is back when you go back.'; for (const id of ['betaTest', 'pfTest']) $(id).textContent = t; for (const id of ['betaTestSay', 'pfTestSay']) $(id).textContent = h; }
     const betaShow = () => {
       const now = sheetUrl(), d = depOf(now), src = S.team && S.team.src;
       $('betaSheetNow').textContent = !now ? 'No online sheet yet: join your team first (invite QR or link).' : `Now reading: …/s/${d ? `${d.slice(0, 8)}…${d.slice(-6)}` : '?'}/exec${src && src.url0 ? ' (the beta address)' : ''}`;
@@ -34531,6 +34548,7 @@
     list: listPerms() ? JSON.parse(JSON.stringify(listPerms())) : null, pend: S.permPend ? JSON.parse(JSON.stringify(S.permPend)) : null, hold: !!permHold, admin: (() => { try { return permAdmin(); } catch (e) { return null; } })() });
   // ((beta 7.28, the full regression of 2.45.30) a function that keeps the team hooks of v2.43 (patchS, sync, load, render, on, ver, state, beta,
   // sendFile) as its own properties: beta 7.24's one replaced them, and every team regression (t2433c, t24333a–f, smoke21, t243a…) stopped at patchS)
+  window.__polecam.beta = { test: TEST, store: STORE, web: () => webBase(), qr: (t, n, x) => showQr(t, n, x), send: (x, t) => shareText(x, t) }; // (beta 7.85) for the tests
   window.__polecam.joining = { open: (t, sw) => handleInvite(t, sw), redeem: () => redeemInvite0(false, true), valid: (b) => validTeam(b), org: () => (ORG ? { ...ORG } : null) }; // (beta 7.85) for the tests
   window.__polecam.team = Object.assign(() => JSON.parse(JSON.stringify({ snap: S.teamSnap || null, me: S.teamMe || null, join: S.joinRole || null, adminMe: S.adminMe || null })), window.__polecam.team); // (beta 7.24, team setup) for the tests
   window.__polecam.permDraft = () => { const D = admDraft && admDraft.perm; return D ? { on: D.on, sheet: D.sheet, sheetOn: D.sheetOn, users: Object.fromEntries([...D.users.entries()].map(([e, u]) => [e, { ...u, f: { ...u.f } }])), chg: [...D.chg] } : null; };

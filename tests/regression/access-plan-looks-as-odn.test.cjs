@@ -1,6 +1,6 @@
 /* Regression test. The owner, 29 Dec 2026: "Every Common Features on Access/Core Network type must be the same to ODN as well since we do have common standards". What he finalized for the plan of CORE and ACCESS the same day: a cable's name
    between two closures, boxes inside the road, cables side by side with the space between them.
-   Found: 2026-12-29. Made in: Beta 7.84 / 2.45.86.
+   Found: 2026-12-29. Fixed in: Beta 7.84 / 2.45.86.
    The rules: each has its switch in Plan style (job.look: { sd, gap, nm, rd }); none sent: the plan is as it was, byte for byte (also odn-guard-core-access-unchanged). sd: the cables of a street run close together, inside the road,
    each its own line, at the space chosen; nm: on a sheet each stretch of a cable between two closures or Dummy NAPs has its name; rd: a NAP's, an LCP's or a Dummy NAP's box takes 0.6 of its road at most. Turned on or off later: the
    other labels stay where they were.

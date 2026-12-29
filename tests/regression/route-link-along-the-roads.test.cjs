@@ -1,5 +1,5 @@
 /* Regression test. The owner finalized on 29 Dec 2026 for CORE and ACCESS, as ODN's design has it: "Link along the roads (Route > New cable: new poles, pull-offs, cross-overs, no span over a property; accept or cancel)".
-   Found: 2026-12-29. Made in: Beta 7.84 / 2.45.86 (vendor/odn/link.js, way).
+   Found: 2026-12-29. Fixed in: Beta 7.84 / 2.45.86 (vendor/odn/link.js, way).
    The rule: one cable from the point tapped first to the one tapped next, along the roads and paths, on the poles that stand there; a new pole where the road has none for longer than a span; a pull-off, a cross-over or a pole where it
    turns with nothing within 12 m along the road to hold it; a pole left out is passed by; no way there: said, nothing proposed.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every town is made up (_odntown.cjs).

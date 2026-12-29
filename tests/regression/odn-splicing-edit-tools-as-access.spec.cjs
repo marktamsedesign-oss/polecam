@@ -1,5 +1,5 @@
 /* Regression test, the page's part of odn-sheets-changed-by-hand.test.cjs. The owner, 29 Dec 2026: "Every Common Features on Access/Core Network type must be the same to ODN as well since we do have common standards".
-   Found: 2026-12-29. Made in: Beta 7.84 / 2.45.86.
+   Found: 2026-12-29. Fixed in: Beta 7.84 / 2.45.86.
    The rules: the ODN's splicing has View and Edit, Add, Arrange and Start again, as CORE's and ACCESS's, and the bar of what is selected is the same (the same file); a click selects, a drag moves with its lines, one Undo each; a box round
    several selects them; Edit text on a NAP's ID writes its record; what was changed by hand is listed and goes back one by one; a text box; it is all there after the page is closed and opened, and in what is exported; view only changes nothing;
    an element's photos in its panel; on a phone a finger moves what is selected and scrolls elsewhere; the phone's Back takes off the selection, then Edit.
