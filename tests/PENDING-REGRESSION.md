@@ -9,7 +9,11 @@ the release to **Done** with the results.
 The owner (29 Dec): seven photos and the general rule, with an answer to each choice. In the README's "What changed" (beta 7.84 / 2.45.86), with every older test changed on purpose, and in CLAUDE.md ("One standard on every network
 type"). New: the files under "Beta 7.84 / 2.45.86" in `tests/regression/REQUIRED.txt`.
 
-@@RUN@@
+- The whole suite once, on commit fff8775 (29 Dec 2026): 575 files, 526 passed, 38 skipped (private inputs, the same 38 as before), 11 failed, each put right after it and run again. Fixed in the app: `odn-area-line-styles` (a
+  class name shared by two rows), `splicing-buttons-44-on-phone` (the ODN splicing's row of tools on a 360 px phone), `rta-strategy` and `find-setting` (the new Plan style card's place), `fields-that-must-travel` (how a CORE or ACCESS plan is
+  drawn is now dated with the project's own settings). Changed on purpose, see the README: `plan-export`, `plan-templates`, `t24224b`, `drawing-tap-card-open-record`, `odn-drawing-right-click-splicing-and-cable-space`. The headers of seven new
+  tests: `regression-suite-intact`.
+- After those changes, on commit dac1f1a: the data links, 267 of 267 checks in 75 files (`link-*`), and the 19 files touched last; on commit 547b524 (one line more, for a 360 px phone) the 30 test files that open a splicing page on a phone.
 - On 300 made-up towns of each version, 7.83 against 7.84: Dummy NAPs within 500 m of a NAP box 97 and 77 before, 0 and 0 now, as many LCPs; turns at a crossing that nothing held 28 and 22 before, 0 and 0 now.
 - Not checked here: a real phone (a finger that drags a box on the ODN splicing, the phone's own Back in Edit).
 
