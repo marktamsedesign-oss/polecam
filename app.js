@@ -25806,9 +25806,10 @@
   async function odnSync(why) {
     const proj = S.project; if (!proj || pointsLost || !isOdn(proj) || pmeta(proj).approval) return 0; const T = odnTree(proj); if (!T) return 0;
     const want = new Map(); T.lcps.concat(T.naps).forEach((x) => want.set(x.key, x.id)); const built = svPurpose(proj) === 'As-built', out = new Map(); let n = 0;
+    const o0 = pmeta(proj).odn || {}, pre = built && +o0.pre === 1 && o0.preId && odnPrePlan(proj) ? `${o0.preId}_` : ''; // ((beta 7.83, gap 40) a box added on an As-Built that got the short ID before: the OLT ID its plan's have, put in front)
     for (const p0 of points.filter((x) => x.project === proj && (x.nap || elemOf(x) === 'NAP'))) for (const s of elemOf(p0) === 'NAP' ? [0] : [1, 2]) {
       const [fld, mk] = ODN_ID[s], p = out.get(p0.id) || p0, b = p.boq || {}, cur = String(p[fld] || ''), w = want.get(`${p.id}:${s}`) || '', mine = !!cur && cur === b[mk], gen = s === 0 && /^NAP-\d{4}$/.test(cur);
-      if (s === 2 && !p.nap2) continue; if (built ? cur || !w : !(mine || !cur || gen) || cur === w || (!w && !mine)) continue; if (!w && s === 0) continue; if (tmHooks.locked && tmHooks.locked(p.id, 'edit')) continue;
+      if (s === 2 && !p.nap2) continue; if (built ? !w || (cur && !(pre && mine && w === pre + cur)) : !(mine || !cur || gen) || cur === w || (!w && !mine)) continue; if (!w && s === 0) continue; if (tmHooks.locked && tmHooks.locked(p.id, 'edit')) continue;
       const nb = { ...b }; if (w) nb[mk] = w; else delete nb[mk]; out.set(p.id, { ...p, [fld]: w, boq: nb });
     }
     for (const r of out.values()) { const rec = { ...r, updated: new Date().toISOString() }; try { await dbPut('points', rec); } catch (e) { LOG.warn('odn.sync', errInfo(e)); continue; } const i = points.findIndex((x) => x.id === rec.id); if (i >= 0) points[i] = rec; n++; }
@@ -26113,7 +26114,13 @@
      An As-Built's numbers are its As-Plan's: they are changed there. ---- */
   const canNum = () => svPurpose(S.project) !== 'As-built' && permOk('edit'), ODN_LIKE = /^(?:.+_)?L\d{3}(?:_N\d\d)?$/i;
   /** The OLT ID in front, kept as Project details (or the OLT's pin) says it now. */
-  function odnPreKeep(name) { const m = pmeta(name), o = m.odn || {}; if (+o.pre !== 1 || m.approval) return; const id = String(oltFull(name, oltPin(name)).id || '').trim(); if (id === String(o.preId || '')) return; S.meta[name] = { ...m, odn: { ...o, preId: id } }; persist(); }
+  /** (beta 7.83, the owner's gap 40) The OLT ID an As-Built's planned IDs were issued with: the part before _L901 that most IDs the app wrote on its records have, else its As-Plan's; '': none. */
+  function odnPrePlan(name) {
+    const N = new Map(); points.forEach((p) => { if (p.project !== name || !p.fromPlan) return; const b = p.boq || {}; [1, 2, 0].forEach((s) => { const [f, mk] = ODN_ID[s]; if ((s === 0) !== (elemOf(p) === 'NAP') || !b[mk] || b[mk] !== p[f]) return; const x = /^(.+)_L\d{3,}(?:_N\d+)?$/.exec(p[f]); if (x) N.set(x[1], (N.get(x[1]) || 0) + 1); }); });
+    if (N.size) return [...N].sort((a, b) => b[1] - a[1])[0][0]; const from = asbFrom(name), o = asbHere(name, from) && isOdn(from) ? pmeta(from).odn || {} : {}; return +o.pre === 1 ? String(o.preId || '').trim() : '';
+  }
+  /* (an As-Built's stays as it came with the plan, whatever its own Project details say: the plan's IDs were issued with it) */
+  function odnPreKeep(name) { const m = pmeta(name), o = m.odn || {}; if (+o.pre !== 1 || m.approval) return; const asb = svPurpose(name) === 'As-built', had = String(o.preId || '').trim(); if (asb && had) return; const id = asb && m.fromPlan ? odnPrePlan(name) : String(oltFull(name, oltPin(name)).id || '').trim(); if (id === String(o.preId || '')) return; S.meta[name] = { ...m, odn: { ...o, preId: id } }; persist(); }
   /** The splicing's A with an LCP's number no longer its port's (a number typed, or automatic). */
   const odnNoPort = (A, k) => { if (!k || !A || !A.nos || !A.nos[k]) return A; const { [k]: was, ...nos } = A.nos, { nos: all, ...R } = A; return Object.keys(nos).length ? { ...R, nos } : R; };
   const odnIdsOf = (p) => JSON.stringify([p.napId, p.nap2Id, p.poleId, (p.boq || {}).napOdn, (p.boq || {}).nap2Odn, (p.boq || {}).idOdn]);

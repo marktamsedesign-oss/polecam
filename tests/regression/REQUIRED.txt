@@ -381,3 +381,4 @@ odn-drawings-show-every-box-and-closure.test.cjs
 views-side-by-side.spec.cjs
 # Beta 7.83 / 2.45.85
 link-odn-lcp-number-never-given-twice.spec.cjs
+link-odn-as-built-keeps-the-olt-id-in-front.spec.cjs
