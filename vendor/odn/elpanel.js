@@ -95,7 +95,7 @@
     function draw(top) {
       if (!P) return; var b0 = box.querySelector('.pbody'), at = !top && b0 ? b0.scrollTop : 0, w = H.what(P.ref), p = null, h = ''; if (!w) { close(); return; } var pt = /^cab:/.test(P.ref) ? null : p = E.at(ST.B, P.ref); if (p && (!p.ends[P.a] || !p.ends[P.b])) { P.sel = null; ends0(); }
       if (pt) h = bodyOf(p); else if (/^cab:/.test(P.ref)) h = cable(); box.setAttribute('aria-label', w.name + ': its splicing'); box.classList.toggle('full', !!P.full);
-      box.innerHTML = '<div class="phead oeh" data-act="egrow"><i class="grab" aria-hidden="true"></i><div class="oeh1"><div class="t"><b>' + esc(w.name) + '</b><small>' + esc(w.sub) + '</small></div><button type="button" class="x" data-act="eclose" aria-label="Close">✕</button></div></div><div class="pbody">' + h + '</div>';
+      box.innerHTML = '<div class="phead oeh" data-act="egrow"><i class="grab" aria-hidden="true"></i><div class="oeh1"><div class="t"><b>' + esc(w.name) + '</b><small>' + esc(w.sub) + '</small></div><button type="button" class="x" data-act="eclose" aria-label="Close">✕</button></div></div><div class="pbody">' + (H.photos ? H.photos(P.ref) : '') /* (beta 7.84: its photos, as on ACCESS) */ + h + '</div>'; if (H.fill) H.fill();
       box.querySelector('.pbody').scrollTop = at; lines(); lightOf(p);
     }
     /* (beta 7.76) what is picked in the panel (a fiber, a port, an output), else the element itself, lit on the drawing (splpage.js light) */

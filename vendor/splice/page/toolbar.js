@@ -61,7 +61,7 @@
       (ph && nAl >= 2 ? '<b>Align</b><div class="grp">' + ALG.map(function (x) { return btn('alg', '', x[1], { v: x[0], title: x[2], raw: '<span class="algtx">' + esc(x[1]) + '</span>' }); }).join('') + '</div>' : '') +
       /* (item 78, model space) the sheets laid over the drawing: one more (its frame moved and hidden as the legend is) */
       /* (item 85) the grid of sheets: one more frame; the drawing fitted to 1 sheet, 2 × 1, 2 × 2 or as many as it takes to read */
-      ('<b>Sheets</b><div class="grp">' + btn('sheet+', 'ce-sheet', 'Add a sheet', { title: 'One more sheet laid over the drawing, at the right of the last: move its frame over what it prints (tap its edge or its name); Hide takes it off' }) +
+      (C.noFrames ? '' : '<b>Sheets</b><div class="grp">' + btn('sheet+', 'ce-sheet', 'Add a sheet', { title: 'One more sheet laid over the drawing, at the right of the last: move its frame over what it prints (tap its edge or its name); Hide takes it off' }) +
         btn('fit', 'ce-sheet', '1 sheet', { v: '1x1', title: 'Fit: the drawing on one sheet' }) + btn('fit', 'ce-sheet', '2 × 1', { v: '2x1', title: 'Fit: the drawing across two sheets side by side' }) +
         btn('fit', 'ce-sheet', '2 × 2', { v: '2x2', title: 'Fit: the drawing across four sheets' }) + btn('fit', 'ce-sheet', 'Auto (readable)', { v: 'auto', title: 'Fit: as few sheets as it takes for its smallest words to print readable' }) + '</div>') +
       (can('order').length ? '<b>Draw order</b><div class="grp">' + btn('front', 'ce-front', 'To front', { title: 'Drawn over everything' }) + btn('back', 'ce-back', 'To back', { title: 'Drawn under everything' }) + '</div>' : '') +

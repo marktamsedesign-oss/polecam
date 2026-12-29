@@ -17,8 +17,8 @@
   var phone = function () { return window.innerWidth < 900; };
   var LEGC = PIPE.LEGC;
   /* the Drawing's colours (Colour) and highlights (Highlight) */
-  var COLS = [[0, 'As the plan', ''], [1, 'Red', '#e03131'], [2, 'Yellow', '#f2c500'], [3, 'Green', '#2b8a3e'], [4, 'Cyan', '#0aa5c8'], [5, 'Blue', '#1f5fd6'], [6, 'Magenta', '#c2255c'], [7, 'Black', '#111111'], [8, 'Grey', '#7a8691']];
-  var HLS = [['#FFFF00', 'Yellow'], ['#FFF3A0', 'Light yellow'], ['#C8F7C5', 'Light green'], ['#CDE8FF', 'Light blue'], ['#FFD1E8', 'Pink'], ['#FFD8A8', 'Light orange'], ['#FFFFFF', 'White']];
+  var COLS = SP.COLS;
+  var HLS = SP.HLS; /* ((beta 7.84) in ../splice.js: an ODN's Edit has the same) */
 
   var ST = { P: null, A: null, D: null, set: { stage: 'plan', tube: 'lowest' }, E: { sld: {}, det: {} }, title: {}, name: '', viewOnly: '', busy: false, dirty: false, host: !!HOST,
     view: 'sld', mode: 'view', sel: [], ctx: null, model: null, logo: null, /* ((beta 7.59) the Company logo the app gave (Splice.logo), or none) */ out: {}, vb: {}, undo: [], redo: [], panel: { at: 'home' }, sheetH: 'half',

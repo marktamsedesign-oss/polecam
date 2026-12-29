@@ -4220,10 +4220,17 @@
   /* ---------- build: the sheets of a drawing ---------- */
   const HEADS = { access: { sld: 'SINGLE LINE DIAGRAM', detailed: 'SPLICING DETAILS', ftp: 'FIBER TERMINATION PLAN' }, broadband: { sld: 'SPLICING SINGLE LINE DIAGRAM', detailed: 'SPLICING DETAILS' } };
   /* (beta 7.72, ODN session 8) an ODN's drawings: worked out and laid out in ../odn/spldraw.js with this kit; the title block, the logo, the sheet numbers and the files are these */
-  const KIT = { Gfx, textW, wrap, table, xf, block, primBox, flowLegend, AREA, SH };
+  const KIT = { Gfx, textW, wrap, table, xf, block, primBox, flowLegend, AREA, SH, partBoxes, applyEdits };
+  const ODW = () => (typeof self !== 'undefined' ? self : globalThis).GeOdnDraw || (typeof module === 'object' && typeof require === 'function' ? require('../odn/spldraw.js') : null);
+  /** (beta 7.84) An ODN's sheets of one view as changed by hand (E: that view's edits, as CORE's and ACCESS's: applyEdits): move, size, turn, colour, highlight, words, format, hide, and the text boxes ('@notes'). i: one of them only. */
+  const ODK = { nap: 'nap', lcp: 'lcp', clo: 'closure', pt: 'site' }, odnKind = k => partKind(k, id => ODK[String(id || '').split('=')[0]] || 'point');
+  function odnEdits(sheets, E, i) {
+    if (!E || !Object.keys(E).length) return i == null ? sheets : sheets[i]; const D = ODW(), one = (sh, j) => { const N = D.notesOn(E['@notes'], j, sheets.length), P = N.length ? sh.prims.concat(N) : sh.prims, Q = D.byHand(P, E, KIT, odnKind); return Q === sh.prims ? sh : Object.assign({}, sh, { prims: Q }); };
+    return i == null ? sheets.map(one) : one(sheets[i], i);
+  }
   function buildOdn(model, views) {
-    const D = (typeof self !== 'undefined' ? self : globalThis).GeOdnDraw || (typeof module === 'object' && typeof require === 'function' ? require('../odn/spldraw.js') : null), plan = model.plan, list = [];
-    views.forEach(v => { if (v === 'ftp') accessFTP(plan, model.ftp).forEach((prims, i, A) => list.push({ head: 'FIBER TERMINATION PLAN', prims, vw: 'ftp', label: 'FTP' + (A.length > 1 ? ' ' + (i + 1) : '') })); else list.push(...D.sheets(plan, v, KIT, list.length)); });
+    const D = ODW(), plan = model.plan, list = [], ED = model.edits || {};
+    views.forEach(v => { if (v === 'ftp') accessFTP(plan, model.ftp).forEach((prims, i, A) => list.push({ head: 'FIBER TERMINATION PLAN', prims, vw: 'ftp', label: 'FTP' + (A.length > 1 ? ' ' + (i + 1) : '') })); else list.push(...odnEdits(D.sheets(plan, v, KIT, list.length), ED[v === 'detailed' ? 'det' : 'sld'])); });
     return { sheets: finishSheets(list, model.title, logo(model.logo)), plan, warnings: [], grids: [], place: {} };
   }
   function build(model, views) {
@@ -5072,6 +5079,9 @@
 
   /* ([E21] demo 6) where each port goes, for a page's port chips: [{ at: 'id|port', id, port, leg, txt }] */
   const portDest = P => P.m && P.m.noPortDest ? [] : [...destOf(P).at.entries()].map(([k, d]) => ({ at: k, id: d.id, port: d.port, leg: d.leg, txt: d.txt }));
+  /* the colours and the highlights of Edit, on every network type (page/core.js, ../odn/spledit.js) */
+  const COLS = [[0, 'As the plan', ''], [1, 'Red', '#e03131'], [2, 'Yellow', '#f2c500'], [3, 'Green', '#2b8a3e'], [4, 'Cyan', '#0aa5c8'], [5, 'Blue', '#1f5fd6'], [6, 'Magenta', '#c2255c'], [7, 'Black', '#111111'], [8, 'Grey', '#7a8691']];
+  const HLS = [['#FFFF00', 'Yellow'], ['#FFF3A0', 'Light yellow'], ['#C8F7C5', 'Light green'], ['#CDE8FF', 'Light blue'], ['#FFD1E8', 'Pink'], ['#FFD8A8', 'Light orange'], ['#FFFFFF', 'White']];
   root.Splice = { build, assign, portDest, ftp, orient, toSVG, toPDF, toDXF, zip, logo, logoIn, logoInto, logoName, dxfFiles, /* (beta 7.59) the Company logo */ parseRanges, fmtRanges, fiberColor, FIBER, samples, SHEET: SH, RULES, LAYERS, GRID, clashes, version: 'splice-7.33',
-    partOf, tagParts, partBoxes, applyEdits, primBox, textW, CAP, partKind, txSVG, txW, capOf, FMT, partParse, partKey: PK, editsNow }; /* (beta 7.57, E2: partParse, partKey, editsNow) */ /* [E4] (demo); (stage 37, item 138) */
+    partOf, tagParts, partBoxes, applyEdits, primBox, textW, CAP, partKind, txSVG, txW, capOf, FMT, partParse, partKey: PK, editsNow, odnEdits, odnKind, COLS, HLS }; /* (beta 7.57, E2: partParse, partKey, editsNow) */ /* [E4] (demo); (stage 37, item 138) */
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -180,3 +180,18 @@ details.oinfo>summary{cursor:pointer;min-height:40px;padding:9px 4px;color:var(-
 .oports{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end}.oports .btn{min-width:48px;min-height:44px}.oports .btn[aria-pressed="true"]{border-color:var(--navy,#12305c);box-shadow:inset 0 0 0 1px var(--navy,#12305c);font-weight:700}
 /* (beta 7.82) */
 .psplit{flex:none;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border:1px solid var(--line);border-radius:10px;background:none;color:inherit;cursor:pointer}.psplit svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}.psplit[aria-pressed=true]{background:var(--ink);color:var(--surf,#fff)}@media (pointer:coarse){.psplit{width:44px;height:44px}}
+/* (beta 7.84) Edit on the drawing, as on CORE and ACCESS (spledit.js; the bar, the colours and the list have ../splice/page/splice.css) */
+.osel{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.osh .osel{position:absolute;height:100%}
+.osel .pick{fill:#f59f00;fill-opacity:.06;stroke:#f59f00;stroke-width:2.4px;vector-effect:non-scaling-stroke}
+.osel .selbox{fill:none;stroke:#1c7ed6;stroke-width:1.4px;stroke-dasharray:5 4;vector-effect:non-scaling-stroke;pointer-events:all;touch-action:none;cursor:move}
+.osel .hdl{fill:#fff;stroke:#1c7ed6;stroke-width:1.6px;vector-effect:non-scaling-stroke;pointer-events:all;touch-action:none;cursor:nwse-resize}.osel .hdl.rot{cursor:grab}
+.osel .hdlln{stroke:#1c7ed6;stroke-width:1px;vector-effect:non-scaling-stroke}
+.osel .guide{stroke:#e64980;stroke-width:1.2px;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
+.osel .oband{fill:#1c7ed6;fill-opacity:.08;stroke:#1c7ed6;stroke-width:1.4px;vector-effect:non-scaling-stroke}.osel .oband.cross{fill:#2f9e44;stroke:#2f9e44;stroke-dasharray:6 4}
+.osel .flash{fill:none;stroke:#f59f00;stroke-width:4px;vector-effect:non-scaling-stroke}
+.oedit .opickb{display:none}.oebox .ospage{touch-action:none;cursor:crosshair}.oeplace .ospage{cursor:crosshair}
+#draw .chg{right:14px}#draw .drwtb{right:14px}.haselp #tb,.haselp .chg{right:calc(min(440px,46vw) + 14px)}
+.oepop{position:fixed;z-index:60;width:auto;max-width:min(340px,calc(100vw - 16px))}.poptx.addpal.oepop .tiles{grid-template-columns:repeat(3,minmax(88px,1fr))}
+@media (pointer:coarse),(max-width:899px){.poptx.addpal.oepop .tile{min-height:56px}#draw .chg{min-height:44px}}
+@media (max-width:899px){.haselp #tb,.haselp .chg{right:14px}}
