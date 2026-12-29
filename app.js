@@ -26098,7 +26098,7 @@
     if (routeMode && rtDraft) { toast('Finish the cable you are drawing first (\u2713 Finish)', 4000); return; } await closeAll(); busy('Looking at the roads and the poles\u2026');
     try { const roads = await odlRoads(P), geo = refInfo() ? await refGeoFor(S.project).catch(() => null) : null; odl = { project: S.project, how, roads, lines: ((geo && geo.lines) || []).map((l) => l.c).filter((c) => c && c.length > 1), max: Math.min(pol().maxSpan || 200, odlLib().SPAN), max0: Math.min(pol().maxSpan || 200, odlLib().SPAN), out: {}, np: {}, feeders: 1, all: false, again: how === 'auto' && odlHas(), have: await ppHave(), R: null }; odlRun(); }
     finally { busy(false); }
-    if (odl && odl.R && !odl.R.why) { const b = L.latLngBounds(P.map((p) => [+p.lat, +p.lon])), h = $('odlCard').offsetHeight || 0; map.fitBounds(b, { paddingTopLeft: [30, 80], paddingBottomRight: [30, h + 20], maxZoom: 18, animate: false }); } // (the whole of it above the card)
+    if (odl && odl.R && !odl.R.why) { const b = L.latLngBounds(P.map((p) => [+p.lat, +p.lon])), h = $('odlCard').offsetHeight || 0; map.fitBounds(b, { paddingTopLeft: [30, 80], paddingBottomRight: [odlPadR(), h + 20], maxZoom: 18, animate: false }); } // (the whole of it above the card)
   }
   /** (beta 7.81, the owner: "if there is an update, allow user to click auto design as needed to recompute") Is there a design to work out anew: a cable that is new, or an LCP the app put. */
   const odlHas = () => fibers().some((f) => !f.ex) || odlLib().bare(odlIn(S.project)).lcps.length > 0;
@@ -26135,13 +26135,15 @@
   async function odlEnd(id) {
     const q = odl; if (!q || q.how !== 'way' || q.R) return; if (!q.from) { q.from = id; odlDraw(); odlCard(); return; } if (id === q.from) { q.from = ''; odlDraw(); odlCard(); return; } q.to = id; busy('Looking at the roads and the poles\u2026');
     try { const P = points.filter((p) => p.project === q.project && isFinite(+p.lat) && (elemOf(p) === 'Pole' || String(p.id) === q.from || String(p.id) === q.to)), roads = await odlRoads(P), geo = refInfo() ? await refGeoFor(q.project).catch(() => null) : null; if (odl !== q) return; q.roads = roads; q.lines = ((geo && geo.lines) || []).map((l) => l.c).filter((c) => c && c.length > 1); odlRun(); } finally { busy(false); }
-    if (odl === q && q.R && !q.R.why) { const by = odlAt(); (q.R.poles || []).forEach((x) => by.set(String(x.id), x)); const L0 = q.R.runs[0].path.map((i) => odlLL(by, i)).filter(Boolean), h = $('odlCard').offsetHeight || 0; if (L0.length) map.fitBounds(L.latLngBounds(L0), { paddingTopLeft: [30, 80], paddingBottomRight: [30, h + 20], maxZoom: 18, animate: false }); }
+    if (odl === q && q.R && !q.R.why) { const by = odlAt(); (q.R.poles || []).forEach((x) => by.set(String(x.id), x)); const L0 = q.R.runs[0].path.map((i) => odlLL(by, i)).filter(Boolean), h = $('odlCard').offsetHeight || 0; if (L0.length) map.fitBounds(L.latLngBounds(L0), { paddingTopLeft: [30, 80], paddingBottomRight: [odlPadR(), h + 20], maxZoom: 18, animate: false }); }
   }
   function odlRun() {
     const q = odl; if (!q) return; if (q.how === 'way') { const t0 = Date.now(), I = odlIn(q.project, new Set()); q.R = odlLib().way({ ...I, spans: links().map((l) => [String(l[0]), String(l[1])]), roads: q.roads, lines: q.lines }, { from: q.from, to: q.to, cores: (CAB[q.cab] || {}).cores || 12, maxSpan: q.max, out: q.out }); (q.R.poles || []).forEach((x) => { q.np[x.id] = x; }); q.I = I; LOG.info('odl.way', { ms: Date.now() - t0, spans: (q.R.spans || []).length, poles: (q.R.poles || []).length, roads: q.roads.length }); odlDraw(); odlCard(); return; } const I = odlIn(q.project, q.have), o = { maxSpan: q.max, meta: odlMeta(q), out: q.out, clusters: q.all ? 'all' : '', again: q.again, feeders: q.feeders }, t = Date.now();
     q.R = odlLib()[q.how === 'auto' ? 'design' : 'link']({ ...I, spans: links().map((l) => [String(l[0]), String(l[1])]), roads: q.roads, lines: q.lines, areas: arList() }, o); (q.R.poles || []).forEach((x) => { q.np[x.id] = x; }); q.I = I; q.l0 = ((odnTree(q.project) || {}).lcps || []).length; LOG.info('odl.run', { how: q.how, ms: Date.now() - t, runs: q.R.runs.length, away: q.R.away.length, roads: q.roads.length, max: q.max, poles: (q.R.poles || []).length, feeders: q.feeders });
     odlDraw(); odlCard();
   }
+  /** (beta 7.84) What stands at the right of the map: its buttons, and on a computer Route's panel: a proposal is shown clear of them. */
+  const odlPadR = () => { const b = $('rtBar'); return b && !b.hidden && deskOn() ? 80 + b.getBoundingClientRect().width : 30; };
   const odlAt = () => new Map(points.filter((p) => p.project === S.project).map((p) => [String(p.id), p])), odlLL = (by, id) => { const p = by.get(String(id)); return p ? [+p.lat, +p.lon] : null; };
   function odlDraw() {
     if (!odlLayer) { map.createPane('odlPane'); map.getPane('odlPane').style.zIndex = 620; odlLayer = L.layerGroup(); } odlLayer.clearLayers(); if (!odl) { odlLayer.remove(); return; } odlLayer.addTo(map);
