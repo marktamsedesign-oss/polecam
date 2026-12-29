@@ -412,3 +412,5 @@ link-odn-lit-link-unbroken-on-the-drawing.spec.cjs
 label-arrow-follows-its-label.test.cjs
 label-arrow-live-while-dragged.spec.cjs
 odn-dummy-nap-only-far-from-a-nap-box.test.cjs
+odn-dummy-nap-labelled-as-a-nap.test.cjs
+odn-turn-at-a-crossing-always-held.test.cjs
