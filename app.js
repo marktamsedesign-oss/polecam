@@ -8,6 +8,11 @@
   const DEV = (window.GESAA_DEV || {}).kind || 'phone', DEVC = DEV[0].toUpperCase() + DEV.slice(1), DEVO = DEV === 'phone' ? 'phone' : 'device'; // (DEVO: "another phone")
   try { const sw = navigator.serviceWorker; if (sw && sw.controller && sw.getRegistration && !location.hash && !location.search && Date.now() - (+sessionStorage.getItem('gesaa.swUse') || 0) > 60000) sw.getRegistration().then((r) => { if (!r || !r.waiting || !r.active) return; sessionStorage.setItem('gesaa.swUse', String(Date.now())); let done = false; const go = () => { if (!done) { done = true; location.reload(); } }; sw.addEventListener('controllerchange', go); r.waiting.postMessage({ type: 'gesaa-activate' }); setTimeout(go, 5000); }).catch(() => {}); } catch (e) { /* none */ }
   /* A join link (…/polecam/#join=…) carries the signed company list: read it before anything else, then clear the address. */
+  /* (beta 7.85, settings 1.1) From here on this page runs the app's own script files and no other code: nothing a project, a KMZ or the sheet brings in can run, whatever it holds. (Put in by the app and not by the page: the page's own few lines, and
+     the ones the Android app is built with, have run by now; the hash is of the page's last one, GESAA_START.check. vendor/splice, vendor/odn and vendor/cef have it in their own pages. tests/regression/page-runs-only-its-own-scripts.test.cjs works the
+     hashes out again.) */
+  const PAGE_SCRIPTS = "script-src 'self' 'sha256-j5tWLn8c9Mo7qxAAWQWu7apU0yrDQs5bJM7CuUi5CtM=' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'self'";
+  try { const m = document.createElement('meta'); m.httpEquiv = 'Content-Security-Policy'; m.content = PAGE_SCRIPTS; document.head.appendChild(m); } catch (e) { /* a very old browser: as before */ }
   const URL0 = location.href; // (beta 7.83, gap N3) as it was opened: a window that takes over loads again with it
   const H0 = location.hash, pendingJoin = (/[#&]join=([^&#]+)/.exec(H0) || [])[1] || null, pendingKey = (/[#&](ck=[A-Za-z0-9-]+|ci=[A-Za-z0-9_-]+)/.exec(H0) || [])[1] || null; // v2.24: ci= (the key masked) or the old ck=
   const pendingJq = (/[#&]jq=([A-Za-z0-9_-]+)/.exec(H0) || [])[1] || null; // v2.15 short join code: the list comes from the online sheet
@@ -58,9 +63,17 @@
       ask: () => { if (st === 'ask' && !acks) { acks = () => {}; setTimeout(() => setTimeout(() => decide('mine'), 40), Math.max(60, 260 - (Date.now() - t0))); } return st === 'ask' ? ready : Promise.resolve(st === 'mine'); },
       busy: (d) => { busyN += d; }, writing: () => busyN > 0, hello: () => post({ t: 'hello' }),
       /** Use here: the other window told to stop (0.8 s for it to answer, 12 s to finish), then this one loaded again as it was opened. */
-      take: async () => { if (ch) await new Promise((go) => { let T = setTimeout(go, 800); acks = (t) => { clearTimeout(T); if (t === 'gone') go(); else T = setTimeout(go, 12000); }; post({ t: 'take' }); }); try { sessionStorage.setItem(TAKE, '1'); } catch (e) { /* asked again */ } try { history.replaceState(null, '', URL0); } catch (e) { /* as it is */ } location.reload(); },
+      take: async (url) => { if (ch) await new Promise((go) => { let T = setTimeout(go, 800); acks = (t) => { clearTimeout(T); if (t === 'gone') go(); else T = setTimeout(go, 12000); }; post({ t: 'take' }); }); try { sessionStorage.setItem(TAKE, '1'); } catch (e) { /* asked again */ } try { history.replaceState(null, '', url || URL0); } catch (e) { /* as it is */ } location.reload(); },
     };
   })();
+  /* ---- (beta 7.85, the owner, 29 Dec 2026, with a picture of "G-eSAA is open in another window": "Opening a kmz by default to G-eSAA app should trigger import kmz under map layers everytime. remove this notice and let the app open
+     a kmz via import automatically") A file the computer opens with the installed app. The window that is there gets it (manifest: launch_handler); where the browser opens a second one all the same, that one goes on at once, with no
+     notice: the file is put by, the other window finishes what it was saving, and this one loads again with the file (?shared=1, sharedFromCache). ---- */
+  const OPENED = { f: null, go: null, off: false, pend: 'launchQueue' in window };
+  function openedWith(f) { try { f.gesaaOpened = true; } catch (e) { /* (a file is a plain object here) */ } if (OPENED.off || WIN.state() === 'off') openedHere(f); else if (OPENED.go) OPENED.go(f); else OPENED.f = f; }
+  /** This window is not the one at work: it becomes it, and opens the file. */
+  async function openedHere(f) { OPENED.off = true; try { const c = await caches.open(`${STORE}-share`); await c.put('shared-file', new Response(f, { headers: { 'x-name': encodeURIComponent(String(f.name || 'shared.kmz').slice(0, 160)), 'content-type': f.type || 'application/octet-stream' } })); } catch (e) { return; } WIN.take(`${location.pathname}?shared=1`); }
+  if (window.launchQueue && typeof window.launchQueue.setConsumer === 'function') window.launchQueue.setConsumer(async (p) => { if (p && p.files && p.files.length) { try { openedWith(await p.files[0].getFile()); } catch (e) { /* not readable */ } } });
   const winShut = () => new Error('G-eSAA is open in another window: nothing is saved from this one');
   /* ================= app log =================
      A small ring buffer kept in localStorage (written synchronously, so it survives a crash of the app's web view).
@@ -8545,7 +8558,7 @@
   const fibColor = (f) => FIB_COLORS[(Math.max(1, f.n) - 1) % FIB_COLORS.length];
   const fibTag = (f) => `R${f.n}${f.ex ? '·EX' : ''}`; // (v2.42.24: RUN n)
   const spanKey = (a, b) => (String(a) < String(b) ? `${a}|${b}` : `${b}|${a}`);
-  function fibers(name) { const F = pmeta(name).fibers; return Array.isArray(F) ? F.filter((f) => f && Array.isArray(f.path) && f.n > 0).map((f) => { if (!f.fid) f.fid = legacyFid(f); return { ...f, path: f.path.slice() }; }) : []; } // (beta 3.3: each its permanent id)
+  function fibers(name) { const F = pmeta(name).fibers; return Array.isArray(F) ? F.filter((f) => f && Array.isArray(f.path) && f.n > 0).map((f) => { if (typeof f.n !== 'number') f.n = +f.n; /* (beta 7.85: a number) */ if (!f.fid) f.fid = legacyFid(f); return { ...f, path: f.path.slice() }; }) : []; } // (beta 3.3: each its permanent id)
   function setRoute(l, F) { routeWrite(S.project, l, F); } // (beta 3.3: who made each span and cable) (v2.42.24: the closures' sizes follow)
   /* beta 3.3 (QA-06): who made each span and cable, and when. (beta 7.57, no merge) These are still recorded and travel with the
      project, but nothing reads them to put two copies together: a shared project is taken whole (Replace, Keep both or Cancel), so an
@@ -15996,7 +16009,7 @@
       } else {
         const el = elemOf(p), tags = el === 'Pole' ? `<span class="tag">${C.xmlEsc(p.poleType || '—')}</span>${p.status === 'Proposed' || p.status === 'New' ? `<span class="tag" style="background:${p.status === 'Proposed' ? '#e03131' : '#17202a'};color:#fff">${C.xmlEsc(svStatusLabel(p.status))}</span>` : ''}`
           : `<span class="tag" style="background:${SV_COLORS[el] || '#495057'};color:#fff">${C.xmlEsc(el)}</span>${p.status ? `<span class="tag">${C.xmlEsc(svStatusLabel(p.status))}</span>` : ''}${p.closureId ? `<span class="tag">closure ${C.xmlEsc(p.closureId)}</span>` : ''}`;
-        s.innerHTML = `${tags}${(Array.isArray(p.marks) ? p.marks.filter((m) => m.k === 'box').length + Math.max(0, (p.boxes || 0) - p.marks.length) : p.boxes) ? '<span class="tag" style="background:#e03131;color:#fff">red box</span>' : ''}${[...new Set((p.models || []).map((k) => MODEL_TAG[k] || k))].map((t) => `<span class="tag" style="background:#e03131;color:#fff">${t}</span>`).join('')}${p.adjusted ? '<span class="tag adj">pin adjusted</span>' : ''}${counts[p.poleId] > 1 ? '<span class="tag dup">duplicate ID</span>' : ''}`;
+        s.innerHTML = `${tags}${(Array.isArray(p.marks) ? p.marks.filter((m) => m.k === 'box').length + Math.max(0, (p.boxes || 0) - p.marks.length) : p.boxes) ? '<span class="tag" style="background:#e03131;color:#fff">red box</span>' : ''}${[...new Set((Array.isArray(p.models) ? p.models : []).map((k) => (Object.prototype.hasOwnProperty.call(MODEL_TAG, k) ? MODEL_TAG[k] : '')).filter(Boolean))].map((t) => `<span class="tag" style="background:#e03131;color:#fff">${t}</span>`).join('')}${p.adjusted ? '<span class="tag adj">pin adjusted</span>' : ''}${counts[p.poleId] > 1 ? '<span class="tag dup">duplicate ID</span>' : ''}`;
         if (xh.has(p.id)) s.insertAdjacentHTML('beforeend', '<span class="tag xoff" title="Left out of the exports: Show in exports, in the record">not exported</span>'); // (Hide, at Export)
         const more = [boqText(p), detailsText(p.details, ' · '), p.remarks].filter(Boolean).join(' — ');
         if (more) { const s3 = document.createElement('span'); s3.className = 's'; s3.textContent = more; info.append(s3); }
@@ -16185,7 +16198,7 @@
       S.meta[name] = locAuto(sfPut({ ...pmeta(name) }, F, was)); persist(); oltRow(); if (name === S.project && pmeta(name).mode === 'acceptance') $('mSite').value = pmeta(name).site || ''; // ((beta 7.79, gap 34) one emptied: marked)
     }, `Changes stay with this project on this ${DEV}: they go on the plan drawing (title blocks) and the reports.`, m.taskId ? '' : 'Site details');
     $('renameHint').textContent = `The name in the lists and in file names.${sfF.some(([k]) => /project\s*name/i.test(k)) ? ' What prints on the plan is Project Name, below.' : ''}`; // ((beta 7.80, interface fix 24))
-    $('curFolder').hidden = !m.siteLink;
+    $('curFolder').hidden = !C.driveLink(m.siteLink);
     $('accMeta').hidden = !acc;
     { const pb = $('projBadge'), B = taskBadge(); pb.textContent = B.t; pb.className = B.c; }
     if (acc) {
@@ -17129,7 +17142,7 @@
     };
     if (tmHooks.tools) tmHooks.tools(name, mk); // v2.43 beta 2: Send, through the team mailbox
     mk('share', 'Share', shareProject, 'Send this project: the whole project, with its photos (the one who opens it chooses Replace or Keep both)');
-    if (m.siteLink) mk('folder', 'Folder', (n) => openExternal(pmeta(n).siteLink), 'Open its Google Drive folder');
+    if (C.driveLink(m.siteLink)) mk('folder', 'Folder', (n) => openExternal(C.driveLink(pmeta(n).siteLink)), 'Open its Google Drive folder');
     if (!small && name === S.project) mk('ref', refInfo(name) ? 'KMZ ✓' : 'KMZ', refTool, 'The KMZ reference of this project (e.g. the As-Plan for an As-Built): load, show or hide, replace'); // v2.28
     if (siteInfoRows(name).length > 1) mk('info', 'Site details', siteInfoOpen, 'The site details from the online sheet (OSP build ID, serial, PLA ID, site name…), to copy'); // v2.43 beta 2.1
     if (pfAutoOn() && name !== S.project) { const ob = mk('pfopen', 'Map', pfMapOpen, 'Open it on the map: work on it'); ob.classList.add('pf-open'); ob.disabled = !!routeMode; } // ((beta 7.66, B5.5) its map button and its pencil (B12))
@@ -17587,7 +17600,7 @@
     try {
       for (const p of b.projects) {
         const raw = await z.get(p.file); if (!raw) continue;
-        const meta = JSON.parse(new TextDecoder().decode(raw)); if (!meta || !Array.isArray(meta.points)) continue;
+        const meta = fileIn(JSON.parse(new TextDecoder().decode(raw))); if (!meta || !Array.isArray(meta.points)) continue;
         const name = meta.project || p.name || (meta.points[0] && meta.points[0].project); if (!name) continue;
         L.push({ name, meta, H: fileHolds(meta, { who, first, company: from.company || '', at: b.exported || meta.exported || '', by: from, n: U ? U.n : 0, sender: U ? String(U.sender || '') : '', tplHere, cefHere, has: (pid) => z.has(`photos/${pid}.jpg`) || z.has(`thumbs/${pid}.jpg`) }) });
       }
@@ -17636,7 +17649,7 @@
     if (!pmeta().completedAt) { toast('Mark the defect cleanup complete first: the FAT starts from a completed cleanup.', 5500); return; }
     if (await shareGate('verify')) await startFatFrom(S.project);
   }, 'FAT not started'));
-  $('curFolder').addEventListener('click', () => { const l = pmeta().siteLink; if (l) openExternal(l); });
+  $('curFolder').addEventListener('click', () => { const l = C.driveLink(pmeta().siteLink); if (l) openExternal(l); });
   $('curRegion').addEventListener('change', () => { S.meta = S.meta || {}; const m = { ...pmeta() }; if ($('curRegion').value) m.region = $('curRegion').value; else delete m.region; S.meta[S.project] = m; persist(); renderProjects(); }); // v2.29
   $('curStart').addEventListener('change', () => { S.meta = S.meta || {}; S.meta[S.project] = { ...pmeta(), startDate: $('curStart').value }; persist(); queueProgress(S.project, ['surveyStart']); renderProjects(); });
   $('doneBtn').addEventListener('click', async () => {
@@ -19332,15 +19345,13 @@
     if (P) { const r = await dbGet('packs', CEFS_PRE + P.hash).catch(() => null); if (r && typeof r.text === 'string' && r.text) return { name: String(P.name || r.name || 'CEF template.dxf').slice(0, 80), text: r.text, client: P.client || '', hash: P.hash }; }
     const t = await cefSeedText(); return t ? { name: String((S.cefSeed && S.cefSeed.name) || 'Company CEF template').slice(0, 80), text: t, client: (S.cefSeed && S.cefSeed.client) || '', hash: strHash(t) } : null;
   }
-  /** (beta 7.77, the owner, photo 1: "Export: PDF and other export should follow the company LOGO same as the access exports") The company its sheets name is this device's own (the project
-      names no contractor, or names this company: values' COMPANY_NAME): its logo goes with its name, even where the project came from another company with no logo. */
-  const logoMine = (m) => { const me = normCo((S.user && S.user.company) || ''), c = normCo((m && m.contractor) || ''); return !!me && (!c || c === me); };
-  /** The logo a project's plans show: the one that came with it, else this phone's company logo. */
+  /** (beta 7.85, the owner, 29 Dec 2026, on a cover that named the contractor of the project: "the Contractor logo where it is export must be accounted even though originally this is not for that that contractor. it is always the rule that
+      whoever exported the files, that contractor logo will be use") Who exports: this device's company, on every sheet the app makes (the cover, the plans, the CEF plan, the splicing), whatever company the project names or came from: its logo,
+      or its name where it has no logo. This device without a logo, and one of the same company came with the project: that one. (Before: the logo that came with the project (7.57), none where the project named another company (7.77).) */
+  const expCo = (m) => (S.user && S.user.company) || (m && m.contractor) || '';
   async function logoFor(proj) {
-    const m = proj && S.meta && S.meta[proj] ? rhRealOf(proj) || S.meta[proj] : null, U = m && m.logoUse;
-    if (U && tplHashOk(U.hash)) { const r = await dbGet('packs', LOGOS_PRE + U.hash).catch(() => null); if (r && r.data) return r; }
-    if (U && U.none && !logoMine(m)) return null; // ((beta 7.57, the Dec 14 scan, C13) from another company whose plans have no logo: none, not this phone's company logo
-    return logoGet();
+    const mine = await logoGet(); if (mine) return mine; const m = proj && S.meta && S.meta[proj] ? rhRealOf(proj) || S.meta[proj] : null, U = m && m.logoUse, co = normCo((S.user && S.user.company) || '');
+    if (!co || !U || !tplHashOk(U.hash)) return null; const r = await dbGet('packs', LOGOS_PRE + U.hash).catch(() => null); return r && r.data && normCo(r.co || '') === co ? r : null;
   }
   /** What goes with a whole project: the template its plans are made on and their logo. { tpl: (points.json's) | null, files: [{ name, data }] } (pre: the
       folder in the file; seen: what the file already has). */
@@ -21420,7 +21431,7 @@
     const odnQ = isOdn() ? await odnQty(S.project) : null, pmiOdnRows = odnQ ? odnQ.rows.map(([lb, k, n]) => { rtaPmiVals[k] = String(n); return [lb, k]; }) : [];
     const values = {
       EXPORTED_BY: `Exported by ${[e.name, e.mobile, e.email, e.company].filter(Boolean).join(' · ')} · ${e.app} · ${todayIso()}`, // v2.42.4: the phone's date (was UTC: the day before until 8 am)
-      TITLE_CABLE: cabs.map((k) => CAB_TITLE[k]).join(' / '), COMPANY_NAME: m.contractor || (S.user && S.user.company) || '',
+      TITLE_CABLE: cabs.map((k) => CAB_TITLE[k]).join(' / '), COMPANY_NAME: expCo(m), /* (beta 7.85: who exports) */
       ...(odnCov && odnCov.length > 2 ? { siteLines: 1 } : {}), SITE_NAME: { TITLE: odnCov && odnCov.length ? odnCov : known ? [sName, sPla, sSerial].filter(Boolean) : locTxt }, // the title sheet: site name, PLA ID and serial number, one per line
       LOCATION: { PAGING: known ? [sName, sPla].filter(Boolean).join('_') : locTxt }, SITE_ID: { PAGING: known ? sSerial : '' }, // every title block: SITENAME_PLAID, then the serial number
       PROJECT_CODE: sfGet(SF, /project\s*code|network\s*code/i) || ((m.siteExtra || []).find(([k]) => /project\s*code|network\s*code/i.test(k)) || [])[1] || '',
@@ -21579,7 +21590,7 @@
     }
     // v2.34: the vendor's logo in every title block (set in Export → AutoCAD · DXF, shared with the company's users through the sheet)
     let logo = null;
-    if (!prev) try { const lg = await logoFor(S.project); if (lg) { /* ((beta 7.57, matching shares) the one that came with the project, else the company's) */ const ext = lg.type === 'image/png' ? 'png' : 'jpg'; logo = { file: `COMPANY_LOGO.${ext}`, px: lg.px, py: lg.py }; files.push({ name: logo.file, data: b64ToBytes(lg.data) }); } } catch (e) { LOG.warn('plan.logo', errInfo(e)); }
+    if (!prev) try { const lg = await logoFor(S.project); if (lg) { /* (the exporter's: expCo) */ const ext = lg.type === 'image/png' ? 'png' : 'jpg'; logo = { file: `COMPANY_LOGO.${ext}`, px: lg.px, py: lg.py }; files.push({ name: logo.file, data: b64ToBytes(lg.data) }); } } catch (e) { LOG.warn('plan.logo', errInfo(e)); }
     /** The job of one drawing of the export (st: one of SETS), for GeDxfTpl.build. */
     const jobOf = (st, how) => { // ((stage 29) how 'dxf': the AutoCAD file's (every sheet, on the grid of the new fiber scope's); else the printed plan's and the Drawing's)
       const ph = st.mode === 'num' ? {} : Object.fromEntries(Object.entries(photos).filter(([id]) => st.ids.some((x) => String(x) === String(id))));
@@ -22380,11 +22391,13 @@
     return { names: Object.keys(byName), has: (n) => !!byName[n], get };
   }
   /** The PoleCam data inside a backup ZIP or a shareable KMZ: {meta, pre}. */
+  /** (beta 7.85) A project as a file has it, made safe before anything reads it (core.js takeIn). */
+  function fileIn(o) { const gone = new Set(), r = C.takeIn(o, gone); if (gone.size) LOG.warn('file.fields.unknown', { n: gone.size, names: [...gone].slice(0, 20).map((x) => x.slice(0, 40)) }); return r; }
   async function readPackage(z0) {
     const z = z0.has('polecam/seal.json') ? await unsealZip(z0, 'polecam/') : z0; // v2.22: a locked PAT / cleanup / FAT KMZ
     const pre = z.has('polecam/points.json') ? 'polecam/' : z.has('points.json') ? '' : null;
     if (pre == null) throw new Error(z.names.some((n) => /\.kml$/i.test(n)) ? 'This KMZ has no G-eSAA data. Export it again from G-eSAA (Projects → Project details → Share the KMZ), or tick “Include the PoleCam data” under the KMZ options.' : 'This is not a G-eSAA (PoleCam) file');
-    const meta = JSON.parse(new TextDecoder().decode(await z.get(`${pre}points.json`)));
+    const meta = fileIn(JSON.parse(new TextDecoder().decode(await z.get(`${pre}points.json`))));
     if (!meta || !Array.isArray(meta.points)) throw new Error('This is not a G-eSAA (PoleCam) file');
     const unsealed = !z.sealed && z.names.some((n) => /(^|\/)doc\.kml$/i.test(n)) && (meta.meta || {}).mode === 'acceptance';
     return { meta, pre, z, sealed: !!z.sealed, unsealed };
@@ -23555,7 +23568,18 @@
       && (ke == null || (typeof ke === 'object' && str(ke.salt, 60) && str(ke.iv, 40) && str(ke.data, 2000)))
       && Array.isArray(b.co) && b.co.length >= 1 && b.co.length <= 300 && b.co.every((c) => str(c, 100))
       && (b.src == null || (typeof b.src === 'object' && /^https:\/\/\S+$/.test(String(b.src.url || '')) && String(b.src.url).length <= 300 && (b.src.key == null || str(b.src.key, 100))))
-      && (b.pol == null || validPol(b.pol));
+      && (b.pol == null || validPol(b.pol))
+      && (b.chain == null || (Array.isArray(b.chain) && b.chain.length <= CHAIN_MAX && b.chain.every((x) => !!x && typeof x === 'object' && str(x.f, 200) && str(x.k, 200) && str(x.s, 200)))); // (beta 7.85)
+  }
+  /* (beta 7.85, settings 1.2) The company list's key changes with each change of the admin PIN. chain: one step for each change { f: the key before, k: the one after it, s: the one before signs that }, the newest last, CHAIN_MAX at most. A new phone
+     knows the owner's key from the app's website (org.json) and follows the steps from it: a list signed by any of these keys is the owner's, one signed by a key that only the list itself names is not. An older G-eSAA keeps the steps and does not use
+     them: for those org.json is still replaced after a change of the PIN. */
+  const CHAIN_MAX = 20, chainText = (id, f, k) => `gesaa-key-step|${id}|${f}|${k}`;
+  /** The keys handed over from key, each step checked (id: the list's): a Set with key in it. A step that is not right ends it: throws. */
+  async function chainKeys(id, key, chain) {
+    const out = new Set([key]); let at = key, on = false;
+    for (const x of chain || []) { if (!on && x.f !== at) continue; /* (the steps before it) */ on = true; if (x.f !== at || !(await verifyText(chainText(id, x.f, x.k), x.s, x.f))) throw new Error('step'); at = x.k; out.add(at); }
+    return out;
   }
   /** Policies travel inside the signed list; each field is checked so a crafted list cannot break the app. */
   function validPol(p) {
@@ -24302,12 +24326,15 @@
     try { body = JSON.parse(obj.b); } catch (e) { body = null; }
     if (!validTeam(body)) throw new Error('This is not a G-eSAA company list');
     if (ORG && body.id !== ORG.id) throw new Error(`This G-eSAA is set up for “${ORG.name}” only. Ask your admin for its join link.`);
-    if (ORG && ORG.key && !(S.team && S.team.id === body.id) && body.key !== ORG.key && !(body.prevKey === ORG.key && obj.k === -2)) throw new Error(`Not accepted: this “${body.name}” list was not made with the admin PIN this G-eSAA expects. Ask your admin for a new join link.`);
     const signer = obj.k === -1 ? (body.key ? { n: 'admin company', k: body.key } : null) : obj.k === -2 ? (body.prevKey ? { n: 'admin company', k: body.prevKey } : null) : Number.isInteger(obj.k) ? body.admins[obj.k] : null;
     if (!signer || !(await verifyText(obj.b, obj.s, signer.k))) throw new Error('Not accepted: this company list is damaged or was changed after it was signed');
     const seen = (S.teamSeen = S.teamSeen || {})[body.id] || 0;
     if (body.rev < seen) throw new Error(`Not accepted: this is version ${body.rev} of “${body.name}”, older than version ${seen} this ${DEV} already had`);
     const cur = S.team;
+    if (ORG && ORG.key && !(cur && cur.id === body.id)) { // (beta 7.85) a first list: the owner's key signed it, or one handed over from it
+      let own = null; try { own = await chainKeys(body.id, ORG.key, body.chain); } catch (e) { LOG.warn('list.chain', { n: (body.chain || []).length }); }
+      if (!own || !own.has(signer.k)) throw new Error(`Not accepted: this “${body.name}” list was not made with the admin PIN this G-eSAA expects. Ask your admin for a new join link.`);
+    }
     if (cur && cur.id === body.id) {
       if (body.rev <= cur.rev) return { same: true, msg: `This ${DEV} already has the latest list (version ${cur.rev})` };
       const trusted = [cur.key, ...(cur.admins || []).map((a) => a.k)].filter(Boolean);
@@ -27698,7 +27725,16 @@
     // v2.41: only the files G-eSAA makes for sharing: projects or a backup (.zip), a PAT / cleanup / FAT KMZ (.kmz)
     if (f.name && !/\.(zip|kmz)$/i.test(f.name)) { toast(`“${String(f.name).slice(0, 60)}” is not a G-eSAA file. Open shared projects takes the .zip (projects, backup) and .kmz (PAT, cleanup) files that G-eSAA makes.`, 7000); return; }
     openSharedFile(f); });
-  function openSharedFile(f) { return guard(() => openShared(f), 'File not opened'); }
+  function openSharedFile(f) { return guard(() => (f && f.gesaaOpened && kmzForLayers(f) ? openedKmz(f) : openShared(f)), 'File not opened'); }
+  /* ---- (beta 7.85) a KMZ opened with the app: Import of Map Layers, every time, by itself ---- */
+  const kmzForLayers = (f) => /\.(kmz|kml)$/i.test(f.name || '') && deskOn() && !!(window.GeGlobe && window.GeGlobe.openFile); // (Map Layers is on a computer; a phone and a tablet open the file as before)
+  /** Imported, and shown on the map. One that G-eSAA made as work (a PAT, a defect cleanup, a project) is imported too, and then offered as the work it is. */
+  async function openedKmz(f) {
+    if (sharedDefer(f)) return; while (OPENED.busy) await new Promise((r) => setTimeout(r, 300)); // (two opened together: one after the other)
+    OPENED.busy = true; let ok = false; try { await closeAll(); LOG.info('kmz.opened', { mb: +((f.size || 0) / 1048576).toFixed(1) }); ok = await window.GeGlobe.openFile(f); } finally { OPENED.busy = false; } if (!ok) return;
+    let z = null; try { z = await zipReader(f); } catch (e) { return; } if (!['bundle.json', 'points.json', 'polecam/points.json'].some((n) => z.has(n))) return;
+    if (await ask('Open it as work too?', `“${String(f.name).slice(0, 80)}” is in Map Layers now. G-eSAA made this file as work (a project, a PAT or a defect cleanup): you can open that too.`, [{ label: 'Not now', value: false }, { label: 'Open the work', value: true, primary: true }])) await openShared(f);
+  }
   async function openShared(f) {
     if (!f) return;
     if (!profileOk()) { sharedWaiting = f; if ($('profile').hidden) openProfile(true); toast('Enter your details first: the file opens after Save', 5000); return; }
@@ -27754,7 +27790,7 @@
       const c = await caches.open(`${STORE}-share`), r = await c.match('shared-file'); if (!r) { toast('The shared file did not arrive. Open it from Projects → Open shared projects.', 6000); return; }
       await c.delete('shared-file');
       const b = await r.blob(), nm = decodeURIComponent(r.headers.get('x-name') || 'shared.kmz');
-      openSharedFile(new File([b], nm, { type: b.type || '' }));
+      openedWith(new File([b], nm, { type: b.type || '' }));
     } catch (e) { LOG.warn('shared.cache.fail', errInfo(e)); }
   }
   /* the Android app: "Open with G-eSAA" or Share → G-eSAA (the app copies the file and hands over where it is) */
@@ -27764,7 +27800,7 @@
     try {
       const r = await fetch(window.Capacitor.convertFileSrc(e.uri)); if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const b = await r.blob();
-      openSharedFile(new File([b], e.name || 'shared.kmz', { type: e.mime || b.type || '' }));
+      openedWith(new File([b], e.name || 'shared.kmz', { type: e.mime || b.type || '' }));
     } catch (err) { LOG.warn('shared.native.fail', errInfo(err)); toast(`Could not open the shared file (${err.message || err}). Open it from Projects → Open shared projects.`, 6000); }
   }
   /* v2.26: a G-eSAA link (invite, join, move) opened in an Android browser: offer to open it in the G-eSAA app (the APK keeps
@@ -27792,9 +27828,7 @@
   }
   function sharedListen() {
     sharedFromCache();
-    if ('launchQueue' in window && window.launchQueue && typeof window.launchQueue.setConsumer === 'function') {
-      window.launchQueue.setConsumer(async (p) => { if (p && p.files && p.files.length) { try { openSharedFile(await p.files[0].getFile()); } catch (e) { /* not readable */ } } });
-    }
+    OPENED.go = openSharedFile; if (OPENED.f) { const f = OPENED.f; OPENED.f = null; openSharedFile(f); } // (a file opened with the installed app: OPENED, at the top)
     if (NATIVE && window.Capacitor.isPluginAvailable && window.Capacitor.isPluginAvailable('SharedFile')) {
       const pl = nativePlugin('SharedFile');
       if (pl.proxy) Promise.resolve(pl.proxy.addListener('sharedFile', sharedFromNative)).catch((e) => LOG.warn('shared.listen.fail', errInfo(e)));
@@ -28327,8 +28361,10 @@
       const pin = admDraft.newPin || admPinCache;
       if (!pin) throw new Error('Admin PIN missing — close and open Manage again');
       const keyEnc = await encPriv(listKey.priv, pin);
+      let chain = (S.team && S.team.id === admDraft.id && Array.isArray(S.team.chain) ? S.team.chain : []).slice(); // (beta 7.85) the steps from key to key
+      if (listKey.pub !== signer.pub) { S.adminKey = signer; chain.push({ f: signer.pub, k: listKey.pub, s: await signText(chainText(admDraft.id, signer.pub, listKey.pub)) }); chain = chain.slice(-CHAIN_MAX); }
       const body = JSON.stringify({ t: 'polecam-team', v: 3, id: admDraft.id, name: admDraft.name, rev: admDraft.rev + 1, at: new Date().toISOString(),
-        admins: admDraft.admins, key: listKey.pub, keyEnc: KE_APART, ...(prevKey ? { prevKey } : {}), co: admDraft.co, /* v2.42.5: not in the list (keepListKe below) */ ...(admDraft.src ? { src: admDraft.src } : {}), pol: P,
+        admins: admDraft.admins, key: listKey.pub, keyEnc: KE_APART, ...(prevKey ? { prevKey } : {}), ...(chain.length ? { chain } : {}), co: admDraft.co, /* v2.42.5: not in the list (keepListKe below) */ ...(admDraft.src ? { src: admDraft.src } : {}), pol: P,
         ...(PM ? { perms: PM } : {}) }); // (beta 7.16, Permissions) User permissions (older G-eSAA keep them and do not use them)
       if (!validTeam(JSON.parse(body))) throw new Error('This list cannot be saved: check the name, companies (up to 100 characters each), the form wording and the online sheet fields');
       S.adminKey = signer; const sig = await signText(body); // sign with the key the other phones trust…
@@ -28372,9 +28408,9 @@
   });
   /** With the online sheet connected and its admin key on this phone, the MapPacks tab follows the list (users then see them after Sync). */
   function renderOrgBox(create) {
-    const t = S.team, tied = !!(ORG && t && ORG.id === t.id), stale = tied && ORG.key && ORG.key !== t.key && ORG.key !== t.prevKey;
+    const t = S.team, tied = !!(ORG && t && ORG.id === t.id), stale = tied && ORG.key && ORG.key !== t.key && ORG.key !== t.prevKey, led = stale && (t.chain || []).some((x) => x.f === ORG.key); // ((beta 7.85) led: phones with this version follow the steps)
     $('admOrgBox').hidden = !!create || !t || !t.key;
-    $('admOrgInfo').textContent = stale ? 'The admin PIN changed since org.json was made: download it again and replace it on the website, or new users cannot join.'
+    $('admOrgInfo').textContent = led ? 'The admin PIN changed since org.json was made. New phones with version 2.45.87 or later still join; older ones cannot until you download it again and replace it on the website.' : stale ? 'The admin PIN changed since org.json was made: download it again and replace it on the website, or new users cannot join.'
       : tied ? `This app is tied to “${t.name}”.` : ORG ? `This app is tied to another list (“${ORG.name}”).` : 'Not tied yet: anyone who opens the app can still create a separate list of their own (it never changes yours).';
   }
   $('admOrg').addEventListener('click', () => guard(async () => {
@@ -28526,7 +28562,8 @@
   /** beta 6.4: Google Street View at a spot, by a Google Maps URL (no API key, no cost): the Google Maps app on a phone, a new tab on a
       computer. Google shows the nearest panorama it has; where it has none, the map. */
   const streetViewUrl = (lat, lon) => `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${(+lat).toFixed(6)},${(+lon).toFixed(6)}`;
-  function openExternal(url) {
+  function openExternal(url) { // ((beta 7.85) web pages only: whatever a file or the sheet says)
+    try { const u = new URL(String(url || ''), location.href); if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('no web address'); } catch (e) { toast('This link is not a web address', 3000); return; }
     const a = document.createElement('a'); a.href = url; a.rel = 'noopener';
     if (!NATIVE) a.target = '_blank';
     document.body.appendChild(a); a.click(); a.remove();
@@ -31298,7 +31335,7 @@
               : `${tmFirst(it.by, it.byName)} fixed it (${(fxWhySay(it.why) || 'see the note').toLowerCase()})${L.length ? '' : ': nothing on the record changed, he checked it'}`;
       const chip = it.dropped ? ['Not needed', 'ok'] : st === 'out' ? ['With the field partner', 'wait'] : it.review === 'ok' ? ['✓ OK', 'ok'] : it.review === 'again' ? ['Not yet', 'again'] : ['To check', 'check'];
       const pos = fxPos(it) || {}, cls = st === 'out' ? '' : st === 'found' ? 'found' : st === 'reply' ? 'reply' : 'fixed';
-      H.push(`<div class="fx-rv ${chip[1]}"><div class="fx-rvh"><span class="fx-num ${cls}${it.kind !== 'pole' ? ' spot' : ''}">${st === 'found' ? '+' : st === 'fixed' ? '✓' : st === 'reply' ? '?' : it.n}</span>`
+      H.push(`<div class="fx-rv ${chip[1]}"><div class="fx-rvh"><span class="fx-num ${cls}${it.kind !== 'pole' ? ' spot' : ''}">${st === 'found' ? '+' : st === 'fixed' ? '✓' : st === 'reply' ? '?' : +it.n || ''}</span>`
         + `<span class="fx-txt"><b>${tmEsc(`${it.n ? `${it.n}. ` : ''}${fxNameOf(it)}`)}</b><small>${tmEsc(res)}</small></span><span class="fx-chip ${chip[1]}">${chip[0]}</span></div>${chgHtml(L)}`
         + `<div class="row fx-rvb">${st !== 'out' && Number.isFinite(pos.lat) ? `<button class="btn sm" type="button" data-fxr="show" data-k="${tmEsc(it.k)}">Show on the map</button>` : ''}`
         + `${st !== 'out' && !it.review ? `<button class="btn sm primary" type="button" data-fxr="ok" data-k="${tmEsc(it.k)}">✓ OK</button><button class="btn sm" type="button" data-fxr="again" data-k="${tmEsc(it.k)}">Not yet</button>` : ''}`
@@ -31358,7 +31395,7 @@
       });
     }
     M.forEach((m) => {
-      const mk = L.marker([m.lat, m.lon], { keyboard: false, zIndexOffset: 1000, interactive: !!m.tap, icon: L.divIcon({ className: 'fxpin-wrap', html: `<span class="fxpin ${m.cls}">${m.label}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] }) });
+      const mk = L.marker([m.lat, m.lon], { keyboard: false, zIndexOffset: 1000, interactive: !!m.tap, icon: L.divIcon({ className: 'fxpin-wrap', html: `<span class="fxpin ${tmEsc(m.cls)}">${tmEsc(m.label)}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] }) });
       if (m.tap) mk.on('click', m.tap);
       mk.addTo(fxLayer);
     });
@@ -31437,7 +31474,7 @@
       } else if (fx.view === 'list') {
         H.push(`<b>All fixes from ${tmEsc(who)}</b>`);
         I.forEach((x, i) => { const st = x.sent ? 'Sent' : x.status === 'fixed' ? (x.kind === 'found' ? 'Found' : 'Done') : x.status === 'reply' ? 'Can’t do' : x.status === 'found' ? 'Found' : x.round > 1 ? 'Again' : 'To do';
-          H.push(`<button class="fx-row" type="button" data-fx="card" data-i="${i}"><span class="fx-num ${x.status}${x.kind !== 'pole' ? ' spot' : ''}">${x.kind === 'found' ? '+' : x.status === 'fixed' ? '✓' : x.status === 'reply' ? '?' : x.n || i + 1}</span><span class="fx-txt"><b>${tmEsc(fxNameOf(x))}</b><small>${tmEsc(fxWhySay(x.why) || 'See the note')}</small></span><span class="fx-st">${st}</span></button>`); });
+          H.push(`<button class="fx-row" type="button" data-fx="card" data-i="${i}"><span class="fx-num ${tmEsc(x.status)}${x.kind !== 'pole' ? ' spot' : ''}">${x.kind === 'found' ? '+' : x.status === 'fixed' ? '✓' : x.status === 'reply' ? '?' : +x.n || i + 1}</span><span class="fx-txt"><b>${tmEsc(fxNameOf(x))}</b><small>${tmEsc(fxWhySay(x.why) || 'See the note')}</small></span><span class="fx-st">${st}</span></button>`); });
         H.push(fxBtn('back', 'Back to the fix'));
       } else if (!open) {
         if (unsent) H.push(`<div class="fx-okcard"><b>✓ All ${I.length} done</b><span>${tmEsc(`They go to ${who} when you send the project (the whole project, with the poles you changed).`)}</span></div>${fxBtn('send', `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg>Send to ${tmEsc(who)}`, 'primary fx-big fx-sync')}`);
@@ -31468,7 +31505,7 @@
           } else H.push(`<div class="row">${fxBtn('done', '✓ Done', 'primary grow fx-big fx-done')}${fxBtn('cant', 'Can’t do', 'grow fx-big')}</div>`);
         } else {
           const t = it.sent ? '✓ Sent' : it.kind === 'found' ? `You told ${who} about this` : it.status === 'fixed' ? ((it.unseen || []).length ? '✓ Done (the app saw no change)' : '✓ Done') : `Can’t do: “${it.reply}”`;
-          H.push(`<div class="fx-donecard ${it.status}"><span>${tmEsc(t)}</span>${it.sent || it.kind === 'found' ? '' : fxBtn('undo', 'Change', 'sm')}</div>`);
+          H.push(`<div class="fx-donecard ${tmEsc(it.status)}"><span>${tmEsc(t)}</span>${it.sent || it.kind === 'found' ? '' : fxBtn('undo', 'Change', 'sm')}</div>`);
         }
         H.push(`<div class="row fx-nav">${fxBtn('prev', '‹', 'sm', ' aria-label="Previous fix"')}${fxBtn('list', `All ${nFix(I.length)}`, 'sm grow')}${fxBtn('next', '›', 'sm', ' aria-label="Next fix"')}</div>`);
         H.push(`<p class="hint fx-synchint">${tmEsc(`Your answers go to ${who} when you send the project with Send to coordinator: Sync does not send them.`)}</p>`);
@@ -31647,6 +31684,8 @@
       if (ed) { try { await withTimeout(Promise.resolve(saveDraft()), 5000, 'slow'); } catch (e) { /* as it is */ } } persist(); for (let i = 0; i < 80 && (WIN.writing() || !$('busy').hidden); i++) await new Promise((r) => setTimeout(r, 100));
     },
     cover: (how, unsaved) => {
+      if (how === 'open' && OPENED.f) { const f = OPENED.f; OPENED.f = null; openedHere(f); return; } // ((beta 7.85) opened with a file: this window goes on, with no notice)
+      if (how === 'open' && /[?&]shared=1/.test(URL0)) { OPENED.off = true; WIN.take(); return; }
       LOG.info('win.cover', { how }); LOG.flush(); const C = $('winCover'); $('winSay').textContent = how === 'taken' ? 'You went on in the other window. What you saved here is there too.' : 'Two windows would write over each other\u2019s work, so only one is used at a time.'; WIN.on.line(how === 'open' && unsaved);
       try { stopGps(); } catch (e) { /* not on */ } document.querySelectorAll('video').forEach((v) => { try { if (v.srcObject) v.srcObject.getTracks().forEach((t) => t.stop()); } catch (e) { /* none */ } }); document.querySelectorAll('dialog[open]').forEach((d) => { try { d.close(); } catch (e) { /* closed */ } }); document.querySelectorAll('iframe').forEach((f) => { try { f.contentWindow.location.replace('about:blank'); } catch (e) { /* gone */ } });
       { const top = +setTimeout(() => {}, 0); for (let i = 1; i <= top; i++) { clearTimeout(i); clearInterval(i); } } window.fetch = () => Promise.reject(winShut()); // (nothing of this window goes on: no timer, nothing sent)
@@ -32036,7 +32075,7 @@
       [group !== 'cat' && [taskBadge(name).t, ''], [`${n} ${acc ? 'element' : 'pole'}${n === 1 ? '' : 's'}`, ''], t && [`Edited ${ppWhen(t)}`, ''], m.completedAt && ['✓ Complete', 'done']]
         .filter(Boolean).forEach(([tx, c]) => { const x = document.createElement('span'); x.textContent = tx; if (c) x.className = c; meta.appendChild(x); });
       const acts = document.createElement('span'); acts.className = 'pp-acts'; // v2.43 beta 2.1: Site details, the mailbox and Send, then Open and More
-      { const fl = pmeta(name).siteLink; if (fl && /^https:\/\//.test(fl)) { const fb = ppIcon('folder', 'Folder', `Open the Google Drive folder of ${name}`); fb.addEventListener('click', (e) => { e.stopPropagation(); openExternal(fl); }); acts.appendChild(fb); } } // beta 3.9: its site's Drive folder (none without one)
+      { const fl = C.driveLink(pmeta(name).siteLink); if (fl) { const fb = ppIcon('folder', 'Folder', `Open the Google Drive folder of ${name}`); fb.addEventListener('click', (e) => { e.stopPropagation(); openExternal(fl); }); acts.appendChild(fb); } } // beta 3.9: its site's Drive folder (none without one)
       if (siteInfoRows(name).length > 1) { const ib = ppIcon('info', 'Site details', `Site details of ${name}: to copy`); ib.addEventListener('click', (e) => { e.stopPropagation(); siteInfoOpen(name); }); acts.appendChild(ib); }
       if (tmHooks.ppIcons) tmHooks.ppIcons(name).forEach((x) => acts.appendChild(x));
       if (au && name !== S.project && pfCanDraw(name)) { const db = ppIcon('pfdraw', 'Drawing', cefHooks.isCef && cefHooks.isCef(name) ? `Open the CEF plan of ${name}` : `Open ${name} in the Drawing`); db.classList.add('pf-draw'); db.disabled = !!routeMode; db.addEventListener('click', (e) => { e.stopPropagation(); guard(() => pfDraw(name), 'Not opened'); }); acts.appendChild(db); } // ((beta 7.66, B12) the pencil
@@ -33335,7 +33374,7 @@
         if (mh.cn) conn.push({ id: String(id), a: fidOf(mh.at[0]), b: fidOf(mh.at[1]) }); /* ((stage 39, item 152) an AE cable going on as its UG cable there: one cable on the page) */
         else if (mh.at.length + mh.loose.length > 1) meet[String(id)] = { join: mh.join || mh.link, dn: mh.dn, same: mh.same, ...(mh.link ? { riser: true } : {}) }; })); }
     return { id: name, name, site, refNames: [],
-      title: { company: m.contractor || (S.user && S.user.company) || '', project: sfGet(F, /project\s*name/i) || (planId || site ? '' : name), /* (no site details yet: the project's own name) */ planId, site, exchange: sfGet(F, /exchange/i), ...(isOdn(name) && oltPin(name) ? { olt: siteNameOf(name, oltPin(name)) } : {}), dwgNo: sfGet(F, /dwg|drawing\s*no/i), date: todayIso(), note: '',
+      title: { company: expCo(m), project: sfGet(F, /project\s*name/i) || (planId || site ? '' : name), /* (no site details yet: the project's own name) */ planId, site, exchange: sfGet(F, /exchange/i), ...(isOdn(name) && oltPin(name) ? { olt: siteNameOf(name, oltPin(name)) } : {}), dwgNo: sfGet(F, /dwg|drawing\s*no/i), date: todayIso(), note: '',
         sign: [{ name: g.by || (S.user && S.user.name) || '', role: 'PREPARED BY' }, { name: g.chk || ck, role: 'CHECKED BY' }, { name: g.apr || '', role: 'APPROVED BY' }] },
       records, runs, ...((X) => (X ? { oltChk: { k: X.k, t: X.t } } : {}))(oltCheck(name)), ...(isOdn(name) ? { cabs: Object.entries(CAB).filter(([k]) => cabOk(k) || runs.some((r) => r.cab === k)).map(([k, c]) => ({ k, n: c.cores, m: c.method, f: c.fam, t: c.label })) } : {}), /* ((beta 7.76.1) the cables a new one can be, for the ODN page's own fields) */ ...(cef.length ? { cef, cefWas: was } : {}), ...(Object.keys(meet).length ? { meet } : {}), ...(conn.length ? { conn } : {}), ...(splSymC && splSymC.name === name ? { napSyms: splSymC.syms } : {}) }; // ((stage 40, item 153) napSyms: the NAP boxes as the Drawing draws them, as last read) (cefWas: the chain as it was without them, for the page's carry-over of the site's answers)
   }
@@ -33358,8 +33397,7 @@
     return true;
   }
   /** (beta 7.59, the owner: "can you add a Vendor or Contractor Logo to splicing details on the PDF and dxf lower left?" and "Same Company logo") The
-      logo a project's splicing details print in their title block: the plan drawings' and the CEF plan sheets' (logoFor: the one that came with the
-      project, else this phone's company logo; another company's with none: none). { type, data, px, py, jpg } (data: the picture file as it is, for
+      logo a project's splicing details print in their title block: the plan drawings' and the CEF plan sheets' (logoFor: the exporter's company's, beta 7.85). { type, data, px, py, jpg } (data: the picture file as it is, for
       the screen and the DXF's picture file; jpg: a PNG as a JPEG on white, for the PDF; both base64), or null: the company name prints. */
   async function splLogo(name) {
     try {
@@ -34493,6 +34531,7 @@
     list: listPerms() ? JSON.parse(JSON.stringify(listPerms())) : null, pend: S.permPend ? JSON.parse(JSON.stringify(S.permPend)) : null, hold: !!permHold, admin: (() => { try { return permAdmin(); } catch (e) { return null; } })() });
   // ((beta 7.28, the full regression of 2.45.30) a function that keeps the team hooks of v2.43 (patchS, sync, load, render, on, ver, state, beta,
   // sendFile) as its own properties: beta 7.24's one replaced them, and every team regression (t2433c, t24333a–f, smoke21, t243a…) stopped at patchS)
+  window.__polecam.joining = { open: (t, sw) => handleInvite(t, sw), redeem: () => redeemInvite0(false, true), valid: (b) => validTeam(b), org: () => (ORG ? { ...ORG } : null) }; // (beta 7.85) for the tests
   window.__polecam.team = Object.assign(() => JSON.parse(JSON.stringify({ snap: S.teamSnap || null, me: S.teamMe || null, join: S.joinRole || null, adminMe: S.adminMe || null })), window.__polecam.team); // (beta 7.24, team setup) for the tests
   window.__polecam.permDraft = () => { const D = admDraft && admDraft.perm; return D ? { on: D.on, sheet: D.sheet, sheetOn: D.sheetOn, users: Object.fromEntries([...D.users.entries()].map(([e, u]) => [e, { ...u, f: { ...u.f } }])), chg: [...D.chg] } : null; };
   window.__polecam.drwChg = () => { const ch = $('drawChg'), B = $('drawChgBox'), b = ch.getBoundingClientRect(), C = drw ? drwChgCount(drw.project) : null;
@@ -34615,7 +34654,7 @@
   window.__polecam.napSyms = () => spliceNapSyms(); // ((stage 40, item 153) for tests)
   window.__polecam.drwShow = (id) => { if (!drw || !drw.items.some((x) => String(x.p.id) === String(id))) return false; drw.found = String(id); drawCefShow(String(id)); return true; }; // (stage 30, item 80: what Show on the Drawing does once the Drawing is open)
   window.__polecam.drwFound = () => { const it = drw && drw.found ? drwEdById(drw.found) : null, sy = it ? drwSymOf(it) : null; return it ? { id: String(it.p.id), at: drwAt(it), sym: sy && sy.at, plan: drwPlanOn(), sel: drw.sel != null ? String(drw.sel) : null, cx: drw.view.cx, cy: drw.view.cy, info: $('drawInfo').textContent } : null; }; // (stage 30, item 80)
-  window.__polecam.shareOpen = { geo: () => geoOnPlan(), bothName: (n, w) => bothName(n, w), tplUse: (n) => JSON.parse(JSON.stringify(projTpl(n || S.project))), tplHashHere: () => tplHashHere(), logoHash: async (n) => { const r = await logoFor(n || S.project); return r && r.data ? strHash(r.data) : ''; }, seedHash: async (n) => { const t = await seedText(n || S.project); return t ? strHash(t) : ''; }, cefHash: async (n) => { const t = await cefTplNow(n || S.project); return { kind: t.kind, name: t.name, hash: strHash(t.text), shared: !!t.shared }; }, /* ((beta 7.57, E17)) */ sweep: () => tplSweep(), del: async (n) => { try { await deleteProjectNow(n); } finally { busy(false); } }, look: () => lookNow(), refPick: (n) => JSON.parse(JSON.stringify(refPickOf(n || S.project) || null)), pre: (id) => { const r = points.find((x) => x.id === id); return r ? { pre: recPre(r), mark: markKey(r), typeP: r.typeP || '' } : null; },
+  window.__polecam.shareOpen = { geo: () => geoOnPlan(), bothName: (n, w) => bothName(n, w), tplUse: (n) => JSON.parse(JSON.stringify(projTpl(n || S.project))), tplHashHere: () => tplHashHere(), company: (n) => expCo(pmeta(n || S.project)), logoHash: async (n) => { const r = await logoFor(n || S.project); return r && r.data ? strHash(r.data) : ''; }, seedHash: async (n) => { const t = await seedText(n || S.project); return t ? strHash(t) : ''; }, cefHash: async (n) => { const t = await cefTplNow(n || S.project); return { kind: t.kind, name: t.name, hash: strHash(t.text), shared: !!t.shared }; }, /* ((beta 7.57, E17)) */ sweep: () => tplSweep(), del: async (n) => { try { await deleteProjectNow(n); } finally { busy(false); } }, look: () => lookNow(), refPick: (n) => JSON.parse(JSON.stringify(refPickOf(n || S.project) || null)), pre: (id) => { const r = points.find((x) => x.id === id); return r ? { pre: recPre(r), mark: markKey(r), typeP: r.typeP || '' } : null; },
     /* (tests) a file of one project opened with a mode (mode: 'replace' | 'both', as the team mailbox does after its question); with no mode restoreMeta refuses a name already on this phone ((beta 7.57, no merge) nothing is put together) */
     raw: async (b64, mode) => { const z = await zipReader(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))])), dec = (u) => new TextDecoder().decode(u); // (the writing itself, with no question before it: what it does when a caller has not asked)
       const b = JSON.parse(dec(await z.get('bundle.json'))), meta = JSON.parse(dec(await z.get(b.projects[0].file))), by = b.exportedBy || {}, U = b.update || {};

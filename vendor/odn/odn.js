@@ -130,10 +130,13 @@
     out.forEach(function (x) { x.lcp = isLcp(x.t); }); return out;
   }
   /** (beta 7.77, the owner: "can you put on this BOQ and Grid BOQ the number of NAP Box, how many 1:4 and how many 1:8 or 1:16") The new boxes and the splitters in them, all and by record:
-      { nap, s4, s8, s16, at: { record: the same } } (nap: NAP boxes; s4: the LCPs' 1:4; s8, s16: the splitters the NAPs are on). */
+      { nap, s4, s8, s16, dn, at: { record: the same } } (nap: NAP boxes; s4: the LCPs' 1:4; s8, s16: the splitters the NAPs are on). (Beta 7.85, the owner, 29 Dec 2026, on a sheet with 18 NAPs of 1:16 and three Dummy NAPs that said 18: "so
+      the total NAP boxes count should be 21") A new Dummy NAP is a NAP box too, with no splitter (dn: how many of the boxes are). An LCP is in its N01's box: not counted, wherever that stands. */
   function qty(P, m) {
-    var Q = { nap: 0, s4: 0, s8: 0, s16: 0, at: {} }; boxes(P, {}).forEach(function (x) { var a = Q.at[x.rec] = Q.at[x.rec] || { nap: 0, s4: 0, s8: 0, s16: 0 }, put = function (k, n) { Q[k] += n; a[k] += n; }; if (x.lcp) { put(/1\s*[x:]\s*16/i.test(x.t) ? 's16' : /1\s*[x:]\s*8/i.test(x.t) ? 's8' : 's4', /double/i.test(x.t) ? 2 : 1); return; }
-      var p = ports(x.t), n = splitsOf(m, x.key, p); put('nap', 1); put(p / n > 8 ? 's16' : 's8', n); }); return Q;
+    var Q = { nap: 0, s4: 0, s8: 0, s16: 0, dn: 0, at: {} }; boxes(P, {}).forEach(function (x) { var a = Q.at[x.rec] = Q.at[x.rec] || { nap: 0, s4: 0, s8: 0, s16: 0 }, put = function (k, n) { Q[k] += n; a[k] += n; }; if (x.lcp) { put(/1\s*[x:]\s*16/i.test(x.t) ? 's16' : /1\s*[x:]\s*8/i.test(x.t) ? 's8' : 's4', /double/i.test(x.t) ? 2 : 1); return; }
+      var p = ports(x.t), n = splitsOf(m, x.key, p); put('nap', 1); put(p / n > 8 ? 's16' : 's8', n); });
+    P.records.forEach(function (r) { var b = r.boq || {}, n = r.element === 'NAP' ? (r.status !== 'Existing' && isDummy(b.napType) ? 1 : 0) : (r.nap && b.napSt !== 'Existing' && isDummy(b.napType) ? 1 : 0) + (r.nap && r.nap2 && b.nap2St !== 'Existing' && isDummy(b.nap2Type) ? 1 : 0) + ((r.closure || r.closureId) && b.cloDn && b.cloSt !== 'Existing' ? 1 : 0); if (!n) return;
+      var a = Q.at[r.id] = Q.at[r.id] || { nap: 0, s4: 0, s8: 0, s16: 0 }; Q.nap += n; Q.dn += n; a.nap += n; }); return Q;
   }
   /** (beta 7.76, data link 27) The name a person gave a box: its record's ID, unless the app wrote it there (own) or it is a pin's generic NAP-0001. built: an As-Built's record says what was planned, whoever wrote it. */
   function nameOf(x, built) { var t = String(x.id || '').trim(); return !t || (!built && t === x.own) || (!x.slot && /^NAP-\d{4}$/.test(t)) ? '' : t; }
