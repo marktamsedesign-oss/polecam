@@ -3,6 +3,7 @@
    Found: 2026-12-28. Fixed in: Beta 7.83 / 2.45.85.
    The rule: a new pole the user worked on (a photo, remarks, marks, details, a color, an ID of its own) is never taken away with a design: it stays, without the design's boxes and closure, and the card and the message
    name it. A surveyed pole in a new pole's place stays too. A new pole nobody touched goes, as before; a size on it is not work. Undo of All again brings the whole design before back.
+   Changed on purpose in Beta 7.84 / 2.45.86 (the owner, 29 Dec 2026): one closure, not two: no splice place at a corner with a NAP box within 500 m.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and picture is made up (_odnroads.cjs, _odnpole.cjs).
    Run: node --test tests/regression/odn-new-pole-with-your-photo-stays.spec.cjs */
 'use strict';
@@ -15,7 +16,7 @@ const three = async (page) => { await page.evaluate(async () => { const V = wind
 const card = (page) => page.evaluate(() => [...document.querySelectorAll('#odlB .odlgone, #odlB .odlstay')].map((e) => e.textContent)), bare = (r) => [r.nap || false, r.nap2 || false, r.closure || false, r.closureId || ''], undo = async (page) => { await page.evaluate(() => document.querySelector('#cloBar [data-clo="odlundo"]').click()); await page.waitForTimeout(1000); }, last = async (page) => (await R.said(page)).slice(-1)[0];
 
 run('1. All again: the pole with the photo and the remarks stays, and is named; Undo brings the design before back', async (page) => {
-  assert.deepEqual(await pps(page), ['PP-0001', 'PP-0002', 'PP-0003']); await F.work(page, 'PP-0002', WORK); await three(page); const was = await F.all(page); await H.propose(page); const c = await card(page); assert.match(c[0], /^In place of the design before: 5 new cables, 1 LCP, 2 closures and 2 new poles\./); assert.equal(c[1], 'PP-0002 stays: your photo, remarks or ID is on it.');
+  assert.deepEqual(await pps(page), ['PP-0001', 'PP-0002', 'PP-0003']); await F.work(page, 'PP-0002', WORK); await three(page); const was = await F.all(page); await H.propose(page); const c = await card(page); assert.match(c[0], /^In place of the design before: 5 new cables, 1 LCP, 1 closure and 2 new poles\./); assert.equal(c[1], 'PP-0002 stays: your photo, remarks or ID is on it.');
   await H.accept(page); const r = await F.rec(page, 'PP-0002'); assert.ok(r, 'it is there'); assert.equal(r.remarks, WORK.remarks); assert.deepEqual(await F.photos(page, 'PP-0002'), ['Photo: B']); assert.deepEqual(bare(r), [false, false, false, ''], 'without the design’s boxes and closure'); assert.ok(!(await page.evaluate((i) => window.__polecam.fibers().some((f) => f.path.includes(i)), r.id)), 'on no cable');
   await undo(page); const now = await F.all(page); assert.deepEqual(now.shown, was.shown); assert.deepEqual(now.cables, was.cables); assert.deepEqual(now.pics, was.pics);
 });

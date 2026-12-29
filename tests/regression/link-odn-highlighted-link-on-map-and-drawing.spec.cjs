@@ -2,7 +2,7 @@
    - From a NAP's menu on the Map: its way from the ODF to it, along its cables' own poles, and the boxes it reaches clear, the others pale; the same way as the splicing page says it;
    - it is there on the Drawing too, along the cable as the plan draws it, and on the splicing page; one picked on the splicing page is on the Map;
    - ✕ and Esc take it off, on the Map and on the Drawing, which stays open;
-   - the network changed under it: worked out again; another project: off. An ACCESS project's Drawing has no Highlight.
+   - the network changed under it: worked out again; another project: off. (Beta 7.84, on purpose: the owner finalized it on 29 Dec 2026, ACCESS and CORE have the highlighter too: access-link-highlighter-and-boxes; its light of an ODN project goes off with it all the same.)
    Found: 2026-12-25. Fixed in: Beta 7.77 / 2.45.79.
    Changed on purpose in beta 7.83, the owner (29 Dec 2026): "version 2 has no highligher ... when a ODF, NAP, LCP or closure clicked on the MAP": a tap on a NAP lights its link by itself (link-odn-highlight-the-same-everywhere.spec.cjs).
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up. */
@@ -40,7 +40,7 @@ for (const [ver, D] of [[1, V1], [2, V2]]) for (const [dn, dev] of [['computer',
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });
-test('computer: Esc on the Map; the network changed under it; another project; ACCESS has none', async () => {
+test('computer: Esc on the Map; the network changed under it; another project: off', async () => {
   const P = 'DEMO LINK C', L = V2.toApp(P), A = JSON.parse(JSON.stringify(L.recs)).map((r) => ({ ...r, id: `x${r.id}`, project: 'DEMO ACCESS' })), { page, ctx, errors } = await env.open({ dev: R.COMPUTER, user: R.JUAN, project: P, projects: { [P]: { recs: L.recs, meta: L.meta }, 'DEMO ACCESS': { recs: A, meta: { purpose: 'As-plan' } } } });
   try {
     await N.synced(page); const nap = await page.evaluate(() => { const p = window.__polecam.points.find((x) => x.nap2Id === 'L902_N01' || x.napId === 'L902_N01'); return { id: p.id }; }), on = async () => { await page.evaluate((i) => { const V = window.__polecam, p = V.points.find((x) => String(x.id) === i); V.map.setView([p.lat, p.lon], 19, { animate: false }); }, String(nap.id)); await page.waitForTimeout(300); await page.locator(`.nb:not(.lcp)[data-k^="${nap.id}:"] i`).click(); await page.waitForSelector('#mapCtx [data-a="lkoff"]'); await page.keyboard.press('Escape'); /* (beta 7.83, on purpose: the tap itself lights it; the menu takes it off) */ await page.waitForSelector('#lkBar:not([hidden])', { timeout: 12000 }); };
