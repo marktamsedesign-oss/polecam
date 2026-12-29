@@ -1094,10 +1094,11 @@
   }
   const FIELDS = new WeakMap(); // (each topic's text, lower case, made once)
   const fields = (t) => { let f = FIELDS.get(t); if (!f) { f = { title: norm(t.title), kw: norm(t.kw), cat: norm(t.cat), steps: t.steps.map((x) => norm(x.t)) }; FIELDS.set(t, f); } return f; };
+  const OLD = () => T.filter((t) => t && (!t.v || t.v === 12) && !t.beta); // ((beta 7.85) no list given: the topics as they stand with an older sheet script; the app gives the list it shows, tutTopics)
   function search(q, opt) {
     const Q = query(q); if (!Q) return [];
     const admin = !!(opt && opt.admin), out = [];
-    ((opt && opt.topics) || T).forEach((t, i) => {
+    ((opt && opt.topics) || OLD()).forEach((t, i) => {
       if (!t || !Array.isArray(t.steps) || !(t.aud === 'user' || (admin && t.aud === 'admin'))) return;
       const f = fields(t); let score = 0, deep = 0;
       for (const term of Q.terms) {
@@ -1150,7 +1151,7 @@
   const says = (text, label) => norm(text).replace(/\s+/g, ' ').includes(norm(label).replace(/\s+/g, ' '));
   function help(labels, opt) {
     const L = (Array.isArray(labels) ? labels : [labels]).map((x) => String(x || '').trim()).filter(Boolean); if (!L.length) return null;
-    const o = opt || {}, admin = !!o.admin, list = o.topics || T, byId = new Map(list.map((t) => [t.id, t]));
+    const o = opt || {}, admin = !!o.admin, list = o.topics || OLD(), byId = new Map(list.map((t) => [t.id, t]));
     const ids = [...(o.topic ? [o.topic] : []), ...search(L[0], { admin, topics: list }).slice(0, 3).map((r) => r.id)];
     for (const id of new Set(ids)) {
       const t = byId.get(id); if (!t || !Array.isArray(t.steps) || !(t.aud === 'user' || (admin && t.aud === 'admin'))) continue;
