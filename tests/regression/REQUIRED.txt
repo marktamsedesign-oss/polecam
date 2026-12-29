@@ -444,3 +444,5 @@ admin-rules-kept-in-sheet.spec.cjs
 setup-key-forgotten.spec.cjs
 setup-long-pin.spec.cjs
 approval-qr-by-admin-phone.spec.cjs
+new-settings-pages-fit.spec.cjs
+link-rules-and-style-from-the-sheet.spec.cjs

@@ -631,9 +631,14 @@
     [u.name, u.mobile, u.idno, u.email].filter((x) => x && String(x).trim().length >= 3).forEach((x) => { s = s.split(String(x).trim()).join('[you]'); });
     return s.replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, '[email]').replace(/(?<![\w-])\+?\d[\d\s().,-]{5,}\d/g, '[number]').replace(/\b(by|By|BY) ((?:[A-Z][\w.'-]*|[A-Z]\.)(?: (?:[A-Z][\w.'-]*|de|del|dela|ng)){0,4})/g, '$1 [name]').replace(/\bID (?:no\.? )?[A-Za-z0-9-]{3,}/g, 'ID [no]');
   }
+  /** (beta 7.85, settings 3.7) The places of Settings as they are called where the sheet's script knows roles (v2.43.13): one list for every message and the Tutorial (their texts name the old places, which an older script still has). */
+  const WORDS13 = [[/(onfirm your email[^.]{0,40}?)Settings (?:→|›) Team\b/g, '$1Settings › Me'], [/Settings (?:→|›) Your company (?:→|›) More (?:→|›) (Use a new join link|Switch list)/g, 'Settings › My company › Details › $1'], [/Settings (?:→|›) (?:Exports and files (?:→|›) )Company logo/g, 'Settings › My company › Company logo'], [/Settings (?:→|›) Your company/g, 'Settings › My company'], [/Settings (?:→|›) Field work (?:→|›) Team Mailbox/g, 'Settings › My team › Team Mailbox'],
+    [/Settings (?:→|›) Team(?: (?:→|›) (?:Your features|My field partners|Field Partner|Refresh))?(?=[\s.,;:)’*]|$)/g, 'Settings › My team'], [/Settings (?:→|›) Reset user/g, 'Settings › Me › Sign out'], [/Settings (?:→|›) (Move to another|On-site approval QR)/g, 'Settings › Me › $1'], [/Settings (?:→|›) (?:You|Account)\b/g, 'Settings › Me'], [/Settings (?:→|›) App log/g, 'Settings › Help › Report a problem'], [/Settings (?:→|›) (?:Offline maps|Maps|Storage)\b/g, 'Settings › Maps and storage'], [/Settings (?:→|›) (Theme|Text size)/g, 'Settings › Screen › $1'],
+    [/Settings (?:→|›) (?:Invite a coworker(?: \(QR code or link\))?|Invite admin staff(?: or Invite a vendor)?|Invite a vendor)/g, 'Settings › Invite'], [/Settings (?:→|›) Admin settings/g, 'Settings › Admin'], [/Admin settings (?:→|›)/g, 'Admin ›']];
+  function words13(t) { try { if (typeof t !== 'string' || !/ettings/.test(t) || !sheetV13()) return t; } catch (e) { return t; } let s = t; for (const [re, to] of WORDS13) s = s.replace(re, to); return s; }
   function toast(msg, ms, logAs) { // v2.42.18: logAs: the App log's text instead (no other person's name)
     LOG.info('toast', logSafe(logAs != null ? logAs : msg).slice(0, 200));
-    const t = $('toast'); t.textContent = msg; t.hidden = false;
+    const t = $('toast'); t.textContent = words13(msg); t.hidden = false;
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, ms || 2600);
   }
   let cancelFlag = false;
@@ -1572,10 +1577,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.86';
+  const APP_VER = '2.45.87';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.84'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '7.85'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = BETA_APP; // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -23108,7 +23113,7 @@
      to users of the admin company; everyone else sees the user guide. "Show me" opens the screen and points at the control. ---- */
   const tutAdmin = () => isAdmin() || isAdminCo();
   let tutAudSel = 'user', tutCur = null;
-  const tutTopics = () => ((window.GESAA_TUTORIAL && window.GESAA_TUTORIAL.topics) || []).filter((t) => t && Array.isArray(t.steps) && (t.aud === 'user' || (t.aud === 'admin' && tutAdmin())));
+  const tutTopics = () => ((window.GESAA_TUTORIAL && window.GESAA_TUTORIAL.topics) || []).filter((t) => t && Array.isArray(t.steps) && (!t.v || (t.v === 13) === sheetV13()) && (!t.beta || BETA) /* ((beta 7.85) v: 13 with the sheet's script v2.43.13, 12 with an older one; beta: G-eSAA Beta only) */ && (t.aud === 'user' || (t.aud === 'admin' && tutAdmin())));
   const tutWait = (ms) => new Promise((r) => setTimeout(r, ms));
   /** Text with **bold**, *italic* and the search words marked, built from text nodes only. */
   /** v2.35.1: {site} in a tutorial step = this website's address for a Google Cloud website restriction (the site part, then /*). */
@@ -23126,7 +23131,7 @@
       const re = new RegExp(`([\\w'’-]*(?:${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})[\\w'’-]*)`, 'ig'); // the whole word
       str.split(re).forEach((x, i) => { if (!x) return; if (i % 2) { const m = document.createElement('mark'); m.textContent = x; host.appendChild(m); } else host.appendChild(document.createTextNode(x)); });
     };
-    String(text || '').split(/(\*\*[^*]+\*\*|\*[^*]+\*)/).forEach((part) => {
+    words13(String(text || '')).split(/(\*\*[^*]+\*\*|\*[^*]+\*)/).forEach((part) => {
       if (!part) return;
       const bold = /^\*\*[\s\S]*\*\*$/.test(part), it = !bold && /^\*[\s\S]*\*$/.test(part);
       if (!bold && !it) { mark(el, part); return; }
@@ -23276,12 +23281,13 @@
     const tour = tutTour; if (!tour) return;
     tour.pending = null;
     try { if (window.GeGlobe && window.GeGlobe.forStep) window.GeGlobe.forStep(st.hl || ''); } catch (e) { /* ((beta 7.52, two views) on a computer: the view that shows the step's control (Capture and the capture list: the Capture view; the Layers: the Globe view) */ }
-    if (!st.go || tutOnScreen(st.go, st)) return;
+    const e13 = st.go === 'settings' && /^#[\w-]+$/.test(st.hl || '') && sheetV13() ? $(st.hl.slice(1)) : null, s13 = e13 && e13.closest('section.sheet'), pg = s13 && /^pg[A-Z]/.test(s13.id) ? s13.id : ''; if (pg && tutTop() === pg) return; // (beta 7.85: a setting that is on a page of the shorter Settings: that page)
+    if (!st.go || (tutOnScreen(st.go, st) && !pg)) return;
     if (tutModal() || tutBusyScreen()) { tour.pending = st; return; }
     // back to the step's base screen when it is open underneath (Settings or Projects), else to the map; then on to the screen
     const base = ['settings', 'profile', 'admin', 'camera', 'exports', 'maps', 'storage', 'log'].includes(st.go) ? 'settings' : ['projects', 'newProject', 'projectDetails'].includes(st.go) ? 'projects' : '';
     if (base && stack.includes(base)) { while (tutTop() !== base) await closeSheet(); } else await closeAll();
-    try { await tutGo(st.go, st); if (st.go === 'export' && st.hl && !$('export').hidden) { const card = tutXCard(st) || (/^#do[A-Za-z]+$/.test(st.hl) ? st.hl.slice(1) : /^#(dxf[A-Za-z]+|sigBox)$/.test(st.hl) ? 'doDxf' : ''); if (card) showExport(card); } } catch (e) { LOG.warn('tut.go', errInfo(e)); }
+    try { await tutGo(st.go, st); if (pg) { await tutWait(150); set13Rows(); openSheet(pg); } if (st.go === 'export' && st.hl && !$('export').hidden) { const card = tutXCard(st) || (/^#do[A-Za-z]+$/.test(st.hl) ? st.hl.slice(1) : /^#(dxf[A-Za-z]+|sigBox)$/.test(st.hl) ? 'doDxf' : ''); if (card) showExport(card); } } catch (e) { LOG.warn('tut.go', errInfo(e)); }
     await tutWait(400);
   }
   /** beta 6.7 (UX step 1): the Export card that holds the step's control (its "do…" button id; #prCard, #sigBox… too), or ''. */
@@ -24038,6 +24044,7 @@
     if (!ok) return;
     LOG.info('user.reset', { keyed: keyMode() });
     S.sig = { ...DEF.sig }; // v2.42.12: the title block's names go with the user
+    try { if (S.admPass && S.admPass.pass) post13({ action: 'phoneOut', phone: S.admPass.phone }).catch(() => {}); } catch (e) { /* signed out here */ } S.admPass = null; S.setupAk = null; S.join13 = null; S.teamMe = null; S.teamSnap = null; S.mbx = null; S.coStyle = null; S.logoBy = ''; dbDel('packs', '~apprkey').catch(() => {}); // (beta 7.85) an admin's pass and key, the confirmed email and the company's style go too
     S.user = null; S.adminMe = null; S.companyKey = ''; S.keyCompany = ''; S.adminKey = null; S.onlineAdminKey = ''; S.listKe = null; S.cloud = null; S.inviteCo = ''; S.inviteCos = []; S.inviteCode = ''; S.joinRole = null; inviteNoKey = ''; moveFill = null; S.credit = null; ttKeySet(''); persist(); // (beta 7.60: the TomTom key goes too) v2.42.4: + the sheet's Admin key, a move (v2.42.6: the credits shown; exports owed stay)
     ['pfName', 'pfMobile', 'pfEmail', 'pfIdNo'].forEach((id) => { $(id).value = ''; }); keyIn = ''; renderAreaChips([], []);
     renderWho(); renderTeamInfo(); openProfile(true);
@@ -24306,7 +24313,7 @@
   function ask(title, text, buttons) {
     try { if (qrMaking) qrEnd(); } catch (e) { /* (before that part of the app has run) */ } // v2.43 beta 2.1: a QR screen opened at the tap gives way to the question (no code was made)
     const btns = buttons || [{ label: 'Cancel', value: false }, { label: 'OK', value: true, primary: true }];
-    $('askTitle').textContent = title; $('askText').textContent = text || '';
+    $('askTitle').textContent = title; $('askText').textContent = words13(text || '');
     const row = $('askBox').querySelector('.row'); row.innerHTML = '';
     const tiles = btns.some((b) => b.tile); row.classList.toggle('tiles', tiles); $('askBox').querySelector('.panel').classList.toggle('hasx', btns.some((b) => b.x)); // beta 4.6: big icon tiles (a caption under each), a quiet ✕
     const pins = btns.some((b) => b.pin); row.classList.toggle('pins', pins); $('askBox').classList.toggle('pinask', pins); if (pins) $('askBox').querySelector('.panel').scrollTop = 0; // (beta 7.9, Add Pin) the kinds of pin, in their groups (pinAsk)
@@ -25562,7 +25569,7 @@
       + `<div class="permf" role="group" aria-label="${e(`What ${m} may do`)}">${PERM_SET.filter(permShown).map((x) => `<button type="button" class="chip small" data-pf="${x.k}" aria-pressed="${!!u.f[x.k]}" title="${e(`${x.n}: ${x.d}`)}">${e(x.n)}</button>`).join('')}</div></div>`).join('')
       + (L.length > show.length ? `<button type="button" class="btn sm" data-pa="more">Show ${Math.min(40, L.length - show.length)} more of ${L.length - show.length}</button>` : '')
       + (!all.length ? '<p class="hint" style="margin:0">No user listed yet: every user has what a user not listed has. Add one by their email (as in their Your details).</p>' : q && !L.length ? '<p class="hint" style="margin:0">No user matches the search.</p>' : '');
-    const n = D.chg.size, viaSheet = !!(S.team && S.team.src && S.onlineAdminKey);
+    const n = D.chg.size, viaSheet = !!(S.team && S.team.src && admKeyed());
     $('admPermInfo').textContent = `${D.on ? 'On: users follow what is set here.' : 'Off: every user has every feature, as before.'} ${all.length} user${all.length === 1 ? '' : 's'} listed${D.sheet ? ' (with the online sheet’s User permissions tab)' : ''}.${n ? ` ${n} changed here: saved with the list${viaSheet ? ' and written to the online sheet' : ''} when you save.` : ''}`;
   }
   $('admPermList').addEventListener('click', (ev) => {
@@ -30013,7 +30020,7 @@
   /** The sheet's rules, after the same checks as the signed list's (a bad value is left out, never half used); from the sheet named in the list only. */
   function rulesRead13(j, src) {
     keys13(j.ke13); if (typeof j.rulesSame === 'string' || !j.rules || typeof j.rules !== 'object' || !j.rulesH) { rule13Show(); return; } const v = {}; for (const k of RULE13) { if (!Object.prototype.hasOwnProperty.call(j.rules, k)) continue; const x = j.rules[k]; let ok = false; try { ok = x != null && ruleKind13(k, x) && ((k === 'cefLogo' && x === '') || validPol({ [k]: x })); } catch (e) { ok = false; } if (ok) v[k] = x; else LOG.warn('rule.bad', { k }); }
-    const who = {}; if (j.rulesWho && typeof j.rulesWho === 'object') for (const k of RULE13) { const w = j.rulesWho[k]; if (w && typeof w === 'object') who[k] = { v: +w.v || 0, by: s100(w.by, 80), at: s100(w.at, 40) }; } S.rules13 = { src, h: s100(j.rulesH, 40), v, ...(j.rulesWho ? { who } : {}) }; refreshTypes(); rule13Show();
+    const who = {}; if (j.rulesWho && typeof j.rulesWho === 'object') for (const k of RULE13) { const w = j.rulesWho[k]; if (w && typeof w === 'object') who[k] = { v: +w.v || 0, by: s100(w.by, 80), at: s100(w.at, 40) }; } const was = JSON.stringify((S.rules13 || {}).v || {}); S.rules13 = { src, h: s100(j.rulesH, 40), v, ...(j.rulesWho ? { who } : {}) }; refreshTypes(); if (was !== JSON.stringify(v)) try { renderPoles(); } catch (e) { /* drawn later */ } rule13Show(); // (another longest span: the map again)
   }
   const ruleKind13 = (k, x) => (/^(maxSpan|angleDeg|autoGap|mloopLen)$/.test(k) ? typeof x === 'number' : /^(vendorRecords|siteRequired|userTpl)$/.test(k) ? typeof x === 'boolean' : /^(quality|cefLogo)$/.test(k) ? typeof x === 'string' : /^(inspTypes|poleTypes|detailItems)$/.test(k) ? Array.isArray(x) : typeof x === 'object' && !Array.isArray(x));
   const rule13Base = () => { const P = pol(), F = P.form || {}; return { form: F, logos: P.logos || {}, cefLogo: P.cefLogo || '', defects: P.defects, maxSpan: P.maxSpan, angleDeg: P.angleDeg, autoGap: P.autoGap, mloopLen: P.mloopLen || 15, quality: P.quality === 'normal' ? 'normal' : 'strict', inspTypes: P.inspTypes, poleTypes: P.poleTypes || [], vendorRecords: P.vendorRecords !== false, siteRequired: !!P.siteRequired, boqLists: P.boqLists || {}, detailItems: P.detailItems || [] }; };
@@ -30052,7 +30059,7 @@
   function admStart13() { const pg = admPg, y = $('admin').querySelector('.body').scrollTop; admStart().then(() => { admShow(pg); $('admin').querySelector('.body').scrollTop = y; }); }
 
   /* ---- 4.2, 4.5 People ---- */
-  async function people13Load() { if (!navigator.onLine) { people13Show(); return; } try { const [c, p] = await Promise.all([post13({ action: 'teamCoords', tv: 4 }), post13({ action: 'adminPhones' })]); if (c.ok) adm13D.cos = c.cos || []; if (p.ok) { adm13D.admins = p.admins || []; adm13D.phones = p.phones || []; adm13D.must = !!p.must; } for (const co of adm13D.open) await people13One(co); } catch (e) { return; } people13Show(); }
+  async function people13Load() { if (!navigator.onLine) { people13Show(); return; } try { const [c, p, cr] = await Promise.all([post13({ action: 'teamCoords', tv: 4 }), post13({ action: 'adminPhones' }), post13({ action: 'credits' })]); if (cr.ok && Array.isArray(cr.users)) { crOn = !!cr.on; if (crOn) crUsers = cr.users.filter((u) => u && typeof u.email === 'string').slice(0, 3000).map((u) => ({ email: s100(u.email, 120).toLowerCase(), company: s100(u.company), credits: +u.credits || 0, used: +u.used || 0, bal: +u.bal || 0, unl: !!u.unl, until: s100(u.until, 10) })); } if (c.ok) adm13D.cos = c.cos || []; if (p.ok) { adm13D.admins = p.admins || []; adm13D.phones = p.phones || []; adm13D.must = !!p.must; } for (const co of adm13D.open) await people13One(co); } catch (e) { return; } people13Show(); }
   async function people13One(co) { const r = await post13({ action: 'people', company: co }).catch(() => null); if (r && r.ok) adm13D.people[co] = r.people || []; }
   /** An admin's tools of a person: the sheet's row, else what a user not listed has. */
   const tools13 = (e) => { const L = (S.cloud && S.cloud.src === sheetUrl() && S.cloud.perms) || [], r = L.find((x) => x.e === e); return (r && r.f) || {}; };

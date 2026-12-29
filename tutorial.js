@@ -621,13 +621,40 @@
         { t: 'Settings → **Maps** → Satellite close-ups: **Use TomTom close-ups where Esri has none** (off: Esri only) and **Roads and names on TomTom close-ups**. The line under them says *TomTom close-ups used today: X of Y on this phone*.', go: 'maps', hl: '#ttClose' },
         { t: '*TomTom close-ups are paused until tomorrow (free use for today is used up)* (or *until next month*, or *TomTom refused the key, tell your admin*): the free use is shared by the whole company and counted on each phone. Meanwhile the map shows the closest Esri has; TomTom comes back by itself after the pause.', go: 'maps', hl: '#ttUseLine' },
       ] },
-    { id: 'account', aud: 'user', cat: 'Settings', title: 'Invite a coworker, move phones, reset', kw: 'invite coworker qr link move phone new phone reset user change company stop invite open invites works for days share link',
+    { id: 'account', v: 12, aud: 'user', cat: 'Settings', title: 'Invite a coworker, move phones, reset', kw: 'invite coworker qr link move phone new phone reset user change company stop invite open invites works for days share link',
       steps: [
         { t: 'Settings → Your company → **Invite a coworker**: choose how long it works (**1 day**, **7 days** or **30 days**), then **Make the invite**: a QR code and **Share link** for someone of your company (it says until when it works and how many joined). The coworker scans it or taps the link (in the G-eSAA app: *Open in the G-eSAA app*), sees whom they join and who invited them, then fills in name, mobile and email; the company comes from the invite. **Stop this invite** ends it at once; **Your open invites** (under the button) lists yours, each with **Stop**. With an older online sheet script the QR code and link come at once, as before', go: 'settings', hl: '#inviteBtn', when: 'It shows once you joined a company list.' },
         { t: '**Move to another phone…**: one QR code or link with your company list and your details. Move projects and photos with **Share** on each project card (or Export → Backup of the project).', go: 'settings', hl: '#moveBtn' },
         { t: '**Reset user…** removes your name, company and key from this phone; projects and photos stay.', go: 'settings', hl: '#resetUser' },
       ] },
     // (beta 7.16, Permissions) what each user may do: the admin allows or blocks features; a locked one says "Ask your admin to allow …"
+    /* ---- (beta 7.85) with the online sheet's script v2.43.13 (v: 13): links of 30 minutes by role, a coordinator's own company, admin without a PIN ---- */
+    { id: 'invite13', v: 13, aud: 'user', cat: 'Settings', title: 'Invite: a link that works 30 minutes', kw: 'invite link qr code 30 minutes coordinator field partner another coordinator share stop make it again ended works until coworker',
+      steps: [
+        { t: '**Settings → Invite** is there for a **coordinator** (and for admins). Choose who you invite: **A field partner** (in your team) or **Another coordinator** of your company.', go: 'settings', hl: '#s13Invite', when: 'Shown to coordinators and admins.' },
+        { t: '**Make the link**: a QR code, **Works until** and the minutes left. **Share** sends the link with that time in the message; the other person can also scan the code from your screen. **Stop this link** ends it at once.' },
+        { t: 'Every link works **30 minutes**. One that ended with nobody joined shows **Make it again**: one tap, the same choices, a new link.' },
+        { t: '**Joining**: the other phone says what they join as (*as its coordinator*, *as a field partner in Maria\'s team*), who invites them and until when. They type their details, then the 6 digits sent to their email.' },
+      ] },
+    { id: 'me13', v: 13, aud: 'user', cat: 'Settings', title: 'Me: your details, role, move phones, sign out', kw: 'me account details role confirm your email 6 digits later move to another phone sign out reset user change company approval qr',
+      steps: [
+        { t: '**Settings → Me**: your details, your role, what you may use, **Move to another phone…** and **Sign out…** (your name, company and key leave this phone; projects and photos stay).', go: 'settings', hl: '#s13Me' },
+        { t: '**Confirm your email**: shown when you tapped **Later** while joining. Until you type the 6 digits you work with no role; then you are a field partner in your coordinator\'s team.', when: 'Shown only while your email is not confirmed.' },
+        { t: '**Another company?** Open its invite link: the app asks before it changes the company of this phone. Your projects stay, and nothing that waited to be sent goes to the new company.' },
+      ] },
+    { id: 'team13', v: 13, aud: 'user', cat: 'Settings', title: 'My team: a coordinator\'s people on one page', kw: 'my team coordinator field partner no role yet tools make coordinator remove open links stop team mailbox people role',
+      steps: [
+        { t: '**Settings → My team** (a coordinator): the **Open links** (Stop, Make it again), **No role yet** (they joined without a role: a tap makes them a field partner), and **People** with their role.', go: 'settings', hl: '#s13Team', when: 'Shown to coordinators.' },
+        { t: '**Tools and role** on a field partner: a chip for each tool (KMZ export, Plan drawing, Other exports, CEF plan, Drawing editing), **Make coordinator**, **Remove**. Their phone follows at its next Sync.' },
+        { t: '**Remove** takes them out of the team. Their phone can still read your sites until your admin gives your company a new key.' },
+        { t: 'The **Team Mailbox** is folded at the foot of the page.' },
+      ] },
+    { id: 'co13', v: 13, aud: 'user', cat: 'Settings', title: 'My company: logo and plan style for everyone', kw: 'my company logo plan style share with everyone use our style set by sync details up to date join link sync mode colours sizes',
+      steps: [
+        { t: '**Settings → My company**: the company, its **logo**, its **plan style** and **Sync**. Under **Details**: when to sync, and **Use a new join link**.', go: 'settings', hl: '#s13Co' },
+        { t: 'A **coordinator** sets the logo and taps **Share with everyone** for the plan style (what Plan style shows now). Everyone of the company has both at their next Sync, with who set them. The names in the title block and the UTM zone are not shared.' },
+        { t: 'A **new project** starts with the company\'s style. A project that is there keeps its own look: **Use our style** changes the open one.' },
+      ] },
     { id: 'perms', aud: 'user', cat: 'Settings', title: 'What you may do: the features your admin allows', kw: 'permission permissions allowed allow locked lock feature features blocked block access rights limit limited',
       steps: [
         { t: 'Your admin may allow or block features for each user. **Survey** (records, map, photos, backup) is always allowed; **KMZ export** (the Google Earth map, project share and the team mailbox) too, unless your admin blocks it; **Plan drawing**, **Other exports**, **CEF plan**, **Drawing editing** and **Team admin** when your admin allows them. (The templates the plans are printed on are your admin\'s: they come by themselves.)', go: 'settings', hl: '#permMe', when: 'It shows once your admin limits what users may do.' },
@@ -644,7 +671,7 @@
         { t: 'Settings → Online sheet also says what the sheet gave this phone: **Coops list: n coops · n towns** (or why there is none: its Coops tab is empty, or its script is older than v2.43.4 and needs **New version** in its deployment).', go: 'settings', hl: '#coopInfo' },
         { t: '**A project\'s Drive folder** (the sheet\'s GDRIVE LINK): the project\'s **Folder** icon, Project details → **Project folder (Drive)**, and **Site details (i)** (with Open and Copy). A link added or corrected in the sheet after the project was made reaches it at the next sync. In the sheet the cell may show the full address, a Drive chip with the folder\'s name, linked text or a HYPERLINK formula (sheet script v2.43.4).' },
       ] },
-    { id: 'team', aud: 'user', cat: 'Settings', title: 'Team: coordinator and field partners', kw: 'team coordinator field partner role join accept mailbox team mailbox field work drive send receive key email code confirm link coordinator link field partner link features permissions replace make coordinator refresh role locked your features',
+    { id: 'team', v: 12, aud: 'user', cat: 'Settings', title: 'Team: coordinator and field partners', kw: 'team coordinator field partner role join accept mailbox team mailbox field work drive send receive key email code confirm link coordinator link field partner link features permissions replace make coordinator refresh role locked your features',
       steps: [
         { t: 'Open **Settings → Team**. It is there once you joined your company with its invite, the app reads the online sheet, and your admin has switched **Team** on for your company. Not there? Ask your admin, then tap **Sync**.', go: 'settings', hl: '#goTeam', when: 'Shown once your admin has switched Team on for your company (online sheet).' },
         { t: '**Your email**: tap **Send me a code**, then type the 6 digits from the email and **Confirm**. Projects for you are sent to this email, so it is confirmed once.', go: 'team', hl: '#tmMail' },
@@ -722,7 +749,7 @@
     /* ===================== ADMIN GUIDE (admin company only) =====================
        v2.35.1: every admin setting, how to set it up and how to remove it ("To remove"), the Google Drive API key step by step,
        and one topic with every removal in one place. {site} = this website's address, e.g. https://name.github.io/* */
-    { id: 'adm-open', aud: 'admin', cat: 'Admin settings', title: 'Open Admin settings', kw: 'admin settings admin home pin administration manage company list policies remove undo all settings on one page send to all phones changes not sent',
+    { id: 'adm-open', v: 12, aud: 'admin', cat: 'Admin settings', title: 'Open Admin settings', kw: 'admin settings admin home pin administration manage company list policies remove undo all settings on one page send to all phones changes not sent',
       steps: [
         { t: 'Settings → **Admin settings** (the key, under the Your company card).', go: 'settings', hl: '#goAdmin' },
         { t: 'Type the **admin PIN**, then tap **Continue**.', go: 'admin', hl: '#admUnlock', when: 'The PIN is asked when Admin settings opens. Already unlocked: tap Next.' },
@@ -731,6 +758,43 @@
         { t: 'Everything here goes to every phone of the list when you tap **Send to all phones** (the bar at the bottom). The bar says how many changes are not sent yet, or that every phone has the list\'s version. Leaving Admin settings with changes not sent asks: **Send**, **Keep editing** or **Discard**.', go: 'admin', hl: '#admSave', when: 'Type the admin PIN and tap Continue first: then the ring shows it.' },
         { t: 'Staff of the admin company with the PIN are admins and inspectors. Use **Change the admin PIN** when someone leaves.', go: 'admin', hl: '#admChangePin', when: 'Type the admin PIN and tap Continue first: then the ring shows it.' },
         { t: '**To remove or undo a setting:** clear or change it here, then **Send to all phones**. Each topic of this guide ends with how to remove its setting; **Remove or undo admin settings** (last topic) has them all in one place.' },
+      ] },
+    /* ---- (beta 7.85, v: 13) admin without a PIN, except in Setup ---- */
+    { id: 'adm-open13', v: 13, aud: 'admin', cat: 'Admin settings', title: 'Admin: open it, what is where', kw: 'admin settings open confirm email 6 digits code once pin setup pages people rules look approve sign out phone',
+      steps: [
+        { t: '**Settings → Admin**. The first time on a phone the app asks for the **6 digits** sent to your email (your row must be in the sheet\'s **Admin users** tab). After that: no code and no PIN.', go: 'settings', hl: '#goAdmin' },
+        { t: 'The pages: **Invite**, **Just joined**, **People**, **Rules and lists**, **Look and maps**, **Approve a request** and **Setup**. Only **Setup** asks the PIN, each time.' },
+        { t: 'No signal: Admin opens to read. Saving says **Connect first**, and what you typed stays.' },
+      ] },
+    { id: 'adm-invite13', v: 13, aud: 'admin', cat: 'Admin settings', title: 'Invite a vendor, all vendors or an admin; Undo', kw: 'invite one vendor all vendors new vendor admin coordinator link 30 minutes just joined undo company key join again who joined',
+      steps: [
+        { t: '**Invite → One vendor**: choose it, or **+ New vendor** (it is added to the sheet with its own key). Who joins is its **coordinator**. Has it one already? The app says so: the link adds another.' },
+        { t: '**All vendors**: one link for all of them. Each types their company\'s name (no list is shown) and becomes its coordinator. A vendor that has a coordinator is told whom to ask.' },
+        { t: '**An admin**: only names from the **Admin users** tab that are on no phone yet. The link works only for that person\'s email.' },
+        { t: '**Just joined**: who joined as which vendor\'s coordinator, and when; you also get an email. **Undo** first says who else of that vendor must join again: the vendor gets a new key.' },
+      ] },
+    { id: 'adm-people13', v: 13, aud: 'admin', cat: 'Admin settings', title: 'People: roles, tools, an admin\'s phones', kw: 'people vendor coordinator field partner tools role make coordinator remove credits admins phones sign out stops being an admin confirmed new admin key',
+      steps: [
+        { t: '**People** is by vendor: tap **People** on a vendor for its persons: role, tools, credits (while they are on), **Make coordinator**, **Remove**.' },
+        { t: '**Admins**: each with their phones and **Sign out**: that phone is refused at once.' },
+        { t: '**Someone stops being an admin**: delete their row in the sheet\'s Admin users tab (**Open the sheet**). Their phones are refused at once. A card then says what is left: **Admin phones must be confirmed** = Yes in the sheet\'s Settings tab, and a new Admin key and PIN if they ever opened Setup.' },
+      ] },
+    { id: 'adm-rules13', v: 13, aud: 'admin', cat: 'Admin settings', title: 'Rules, lists and looks: saved at once, with Undo', kw: 'rules lists looks saved undo changed by span angle checklist logos form text map packs templates permissions connect first two admins older apps',
+      steps: [
+        { t: '**Rules and lists** and **Look and maps**: change something and leave the field: it is **saved for everyone** in the online sheet. The phones follow at their next Sync; no new list version.' },
+        { t: 'Under it: **Changed by**, the time, and **Undo** (the value before). Two admins at once: both values are shown and you choose.' },
+        { t: 'Phones with an older G-eSAA keep the rules of the list you sent last: open **Setup** and tap **Send to all phones** once in a while.' },
+      ] },
+    { id: 'adm-setup13', v: 13, aud: 'admin', cat: 'Admin settings', title: 'Setup: the PIN, the sheet, the list', kw: 'setup pin long pin 10 letters digits send to all phones sheet address read key admin key kmz password org.json forgotten new pin list version',
+      steps: [
+        { t: '**Admin → Setup** asks the **PIN** each time: at least **10 letters or digits**. A shorter PIN from before still opens it once and asks for a new one; it takes effect with **Send to all phones**.' },
+        { t: 'Setup holds the list\'s name, the online sheet\'s address and keys, the admin company, the KMZ password, the links and keys of the list, the PIN, and the tie of the app to your organisation (org.json).' },
+        { t: 'What the PIN opens is forgotten when Setup closes, after 5 minutes in the background, or when the app starts again. The sheet\'s Admin key stays on the phone only locked with the PIN.' },
+      ] },
+    { id: 'beta-test13', beta: true, aud: 'user', cat: 'Settings', title: 'G-eSAA Beta: test with separate data', kw: 'test with separate data beta test sheet separate projects back to the beta own data test data organisation',
+      steps: [
+        { t: '**Test with separate data** (Settings, the G-eSAA Beta box; or the first screen) starts G-eSAA Beta empty: its projects, its user and its company list are kept apart. What the beta has stays as it is, and is back with **Back to the beta\'s own data**. **TEST DATA** stands beside BETA all the time.' },
+        { t: 'There the app is not tied to your organisation: **Setting up G-eSAA for a new organisation?** makes a test list on a test sheet. Its invites say TEST DATA and open the beta website; the other phone turns on Test with separate data first.' },
       ] },
     { id: 'adm-sheet', aud: 'admin', cat: 'Admin settings', title: 'Connect the online Google Sheet', kw: 'google sheet apps script deploy web app url read key admin key test connection project data region territory update script disconnect remove archive',
       steps: [
@@ -751,7 +815,7 @@
         { t: 'Invites made in G-eSAA Beta carry that address. Testers scan the invite QR code in G-eSAA Beta; a beta invite link opens G-eSAA Beta once this version is released.' },
         { t: 'Releasing it: the same version goes to G-eSAA, and your users\' sheet deployment is moved to the new script version (Manage deployments → Edit → Version), never a new deployment.' },
       ] },
-    { id: 'adm-team', aud: 'admin', cat: 'Admin settings', title: 'Switch Team on for a company', kw: 'team coordinator field partner mailbox assign to switch on off enable disable company companykeys yes no sheet script v2.43.1',
+    { id: 'adm-team', v: 12, aud: 'admin', cat: 'Admin settings', title: 'Switch Team on for a company', kw: 'team coordinator field partner mailbox assign to switch on off enable disable company companykeys yes no sheet script v2.43.1',
       steps: [
         { t: '**Team** (coordinators, field partners, Assign to and the team mailbox) is **off** for every company until you switch it on, in G-eSAA and G-eSAA Beta alike.' },
         { t: 'Once: update the online sheet to sheet script **v2.43.1** (paste it, Save, Run **setup** once, then Deploy → Manage deployments → Edit → Version: **New version**). setup adds the column **Team (Yes / No)** to the **CompanyKeys** tab; the rows stay as they were.' },
@@ -780,7 +844,7 @@
         { t: '**Send to all phones**: the permissions go with it. With the online sheet\'s Admin key on this phone they are also written to the sheet\'s **User permissions** tab (sheet script v2.43.5): one row per email, Yes or No per feature (a blank cell: as set here, else what a user not listed has). Edit them there too: phones take the tab at their next sync, and where it says Yes or No it wins. The sheet\'s Settings → **User permissions** is the same switch: Yes, No (every user has every feature), blank (as set here).', go: 'admin', hl: '#admPermBox', when: 'Type the admin PIN and tap Continue first: then the ring shows it.' },
         { t: '**To put a user back** to what a user not listed has: × on their card. **To remove the limits**: untick Limit what users may do and save (or No in the sheet).' },
       ] },
-    { id: 'adm-invite', aud: 'admin', cat: 'Admin settings', title: 'Invite people, stop an invite', kw: 'invite people company key makecompanykeys first user qr link contractor join cancel remove revoke vendor admin staff any vendor stop invite open invites joined lately who joined works for days',
+    { id: 'adm-invite', v: 12, aud: 'admin', cat: 'Admin settings', title: 'Invite people, stop an invite', kw: 'invite people company key makecompanykeys first user qr link contractor join cancel remove revoke vendor admin staff any vendor stop invite open invites joined lately who joined works for days',
       steps: [
         { t: 'Admin settings › People and invites → **Invite people**: choose the company (a chip for each), **Admin staff** (your own company: its invite also carries what makes them admins with the PIN) or **Any vendor** (the new user picks their vendor once).', go: 'admin', hl: '#invPeople', when: 'Type the admin PIN and tap Continue first, then open People and invites: the ring shows it (with the online sheet script v2.43.10).' },
         { t: '**Works for**: 1 day, **7 days** or 30 days, then **Make the invite**. The QR screen says until when it works and how many joined; **Share link** sends it. An invite takes at most 50 people.' },
@@ -1098,5 +1162,5 @@
   }
   /* (beta 7.68) on a tablet or a computer: its own word for "this phone" in every text (index.html, GESAA_DEV) */
   if (root.GESAA_DEV && root.GESAA_DEV.kind !== 'phone') { const go = (o) => { for (const k of Object.keys(o)) { const v = o[k]; if (typeof v === 'string') { const w = root.GESAA_DEV.say(v); if (w !== v) o[k] = w; } else if (v && typeof v === 'object') go(v); } }; go(T); }
-  root.GESAA_TUTORIAL = { version: '2.45.86', topics: T, search, query, settings, help }; // beta 6.7 (UX step 2): version = app.js APP_VER (no beta part, so main needs no change)
+  root.GESAA_TUTORIAL = { version: '2.45.87', topics: T, search, query, settings, help }; // beta 6.7 (UX step 2): version = app.js APP_VER (no beta part, so main needs no change)
 })(typeof self !== 'undefined' ? self : this);
