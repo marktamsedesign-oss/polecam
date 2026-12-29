@@ -1224,6 +1224,11 @@ async function impRead(file, into) {
     fail(IMP_ERR[e && e.message] || 'The file could not be read: it is not a KMZ, a KML or a CSV the Globe understands.');
   }
 }
+/** (beta 7.85) A KMZ or KML opened with the app itself: read and imported at once, its place on the map shown. True: it is in Map Layers. (A backup of the Globe asks, as its Restore does; a file that cannot be read says why.) */
+async function openFile(file) {
+  if (!ready || !desk()) return false; stepWas = null; if (capView()) viewSet(false); try { await GG.loaded; } catch (e) { /* an empty plan */ }
+  impBak = false; const n0 = G.items.length; await impRead(file, null); if (!IMP || IMP.error || !IMP.items) return false; await impDo(); return G.items.length > n0;
+}
 /** (beta 7.57, Globe import) What the Import cuts of a file's items (C14: never without a word): names over 200 characters, descriptions
     over DESC_MAX (cutD: the reader cut it), more than 200 fields of extended data (cutR: the reader kept the first 200), a field's name over
     200 or its value over 2,000 characters (gClean cuts them). Returns { name, desc, rows, field }, each { n: how many, L: the first 3 names }. */
@@ -1645,7 +1650,7 @@ let stepWas = null; // ((beta 7.67) the view before the tutorial's first step th
 function stepsEnd() { const w = stepWas; stepWas = null; if (w !== null && desk() && A.idle()) viewSet(w); }
 function forStep(hl) { if (!desk() || !hl) return; const was = capView(); forStepSet(hl); if (stepWas === null && capView() !== was) stepWas = was; }
 function forStepSet(hl) { if (/#(captureBtn|mapSummary|sumRecords|sumStep)\b/.test(hl)) viewSet(true); else if (/#(gg(Btn|Lay|LayImport|Split|Rows|Bar)|ppSel)\b/.test(hl)) viewSet(false); }
-const GG = { init, layout, forStep, stepsEnd, backupWith, restoreKind, restoreOffer: (f) => bakRestore(f, 'project'), busy: () => !!(ready && (D || G.edit || IMPR || DND.on || !$('ggCtx').hidden || !$('ggView').hidden)) };
+const GG = { init, layout, openFile, forStep, stepsEnd, backupWith, restoreKind, restoreOffer: (f) => bakRestore(f, 'project'), busy: () => !!(ready && (D || G.edit || IMPR || DND.on || !$('ggCtx').hidden || !$('ggView').hidden)) };
 function init(api) {
   if (ready || !api || !api.map || !api.L || !C || !$('ggBtn') || !$('ggLay') || !$('ggQ')) return false;
   A = api; map = api.map; L = api.L;

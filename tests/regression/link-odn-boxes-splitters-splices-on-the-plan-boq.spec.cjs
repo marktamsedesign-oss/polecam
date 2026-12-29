@@ -52,3 +52,14 @@ test('an existing NAP is not counted; ACCESS has none of these rows', async () =
     await R.closeAll(page); await R.openProject(page, 'DEMO ACC QTY'); await N.drawing(page); await page.waitForTimeout(900); const K = JSON.parse(await page.evaluate(async () => JSON.stringify(await window.__polecam.planJobNow()))); assert.equal(K.pmiOdnRows, undefined); assert.ok(!Object.keys(K.values).some((k) => /PMI_(NAP_BOX|SPL)/.test(k))); assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });
+
+/* (beta 7.85 / 2.45.87. The owner, 29 Dec 2026, on a grid of 18 NAPs of 1:16 and three Dummy NAPs whose table said PROPOSED NAP BOX 18: "so the total NAP boxes count should be 21 , (5pcs with 1:4 and then 18pcs with 1:16 + Dummy)") */
+test('Dummy NAPs are NAP boxes in the table of each grid and of the project; the splitters stay as they are', async () => {
+  const name = 'DEMO ODN QTY DN', L = V2.toApp(name), free = L.recs.filter((r) => r.element === 'Pole' && !r.nap && !r.closure).slice(0, 3); assert.equal(free.length, 3); free.forEach((r, i) => { Object.assign(r, { nap: true, napId: `MIN123_C01_D0${i + 1}`, boq: { ...(r.boq || {}), napType: 'Dummy NAP', napSz: '12C', napSt: i === 2 ? 'Existing' : 'New' } }); });
+  const plain = V2.toApp('DEMO ODN QTY PL'), { page, errors, ctx } = await env.open({ dev: R.COMPUTER, user: R.JUAN, seed: N.SEED, project: name, projects: { [name]: { recs: L.recs, meta: L.meta }, 'DEMO ODN QTY PL': { recs: plain.recs, meta: plain.meta } } });
+  try {
+    const J = await jobOf(page), G = (() => { J.date = new Date('2026-11-20T08:00:00Z'); J.photos = {}; Object.assign(J, { cell: 110, viewH: 110 }); const r = P.T.build(withTable(P.SEED_BL), J); return (r.rep || r.report).boqGrid; })(), S = Object.values(G.sheets), sum = (k) => S.reduce((t, s) => t + (+s[k] || 0), 0);
+    await R.closeAll(page); await R.openProject(page, 'DEMO ODN QTY PL'); const K = await jobOf(page); assert.equal(+J.values.PMI_NAP_BOX, +K.values.PMI_NAP_BOX + 2, 'the two new ones; the existing one is not proposed'); for (const k of ['PMI_SPL_4', 'PMI_SPL_16']) assert.equal(J.values[k], K.values[k], k);
+    assert.equal(sum('PMI_NAP_BOX'), +J.values.PMI_NAP_BOX, 'the grids together are the project'); assert.ok(!G.lost.length); assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
