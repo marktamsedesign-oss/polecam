@@ -103,7 +103,7 @@
   <div class="vonly oltn" id="oltNote" hidden role="alert"><span id="oltNoteT"></span> <button type="button" class="btn sm" id="oltNoteB" data-act="olt">Make them the same</button></div>
   <div class="drwrow" id="drwRow" role="toolbar" aria-label="The splicing's tools">
     <!-- (beta 7.84) as on CORE and ACCESS: View or Edit, Add, Arrange, Start again (spledit.js) -->
-    <span class="vseg" role="group" aria-label="View or Edit"><button type="button" data-oe="mode" data-v="view" aria-pressed="true" title="View: tap a part to see and change its splicing"><svg class="i"><use href="#ce-ptr"/></svg>View</button><button type="button" data-oe="mode" data-v="edit" aria-pressed="false" title="Edit: select parts and move, size, colour, highlight, turn, hide them, as on the Drawing"><svg class="i"><use href="#ce-pen"/></svg>Edit</button></span>
+    <span class="vseg" id="modeSeg" role="group" aria-label="View or Edit"><button type="button" data-oe="mode" data-v="view" aria-pressed="true" title="View: tap a part to see and change its splicing"><svg class="i"><use href="#ce-ptr"/></svg>View</button><button type="button" data-oe="mode" data-v="edit" aria-pressed="false" title="Edit: select parts and move, size, colour, highlight, turn, hide them, as on the Drawing"><svg class="i"><use href="#ce-pen"/></svg>Edit</button></span>
     <button class="rb" type="button" id="addBtn" hidden aria-haspopup="true" aria-expanded="false" title="Add a text box, a closure or a Dummy NAP"><svg class="i"><use href="#ce-add"/></svg>Add</button>
     <span class="rsep"></span>
     <span class="vseg v2" role="group" aria-label="What is shown">
@@ -119,6 +119,8 @@
     <button class="rb" type="button" id="rulesBtn" title="The rules the fibers are given by"><svg class="i"><use href="#ce-more"/></svg>Rules</button>
     <button class="rb" type="button" id="exportBtn" title="Export: PDF, DXF, both, or the FTP"><svg class="i"><use href="#ce-export"/></svg>Export</button>
     <button class="rb" type="button" id="resetBtn" data-oe="again" title="Start the splicing of this project again (asked first)"><svg class="i"><use href="#ce-reset"/></svg>Start again</button>
+    <!-- (as ACCESS, beta 7.69) under 900 px: Redo, Arrange, Rules and Start again are in here while a drawing is shown (spledit.js, row), so the row fits a phone -->
+    <span class="ibw morew" id="moreW" hidden><button class="rb" type="button" id="moreBtn" aria-haspopup="true" aria-expanded="false" aria-label="More tools" title="More tools: Redo, Arrange, Rules, Start again"><svg class="i"><use href="#ce-more"/></svg>More</button><span class="poptx menu rowmore" id="moreMenu" hidden></span></span>
   </div>
   <div class="ofbar" id="fibBar">
     <span class="vseg v2" role="group" aria-label="The fibers, listed by LCP or by pole; the loss budget of each NAP">
