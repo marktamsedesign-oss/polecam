@@ -68,11 +68,12 @@ test('phone: a NAP or LCP tapped on the Drawing has the splicing in its card, on
   } finally { await ctx.close(); }
 });
 
-test('an ACCESS project: the right-click menu as before', async () => {
+/* (beta 7.84, on purpose: the owner finalized on 29 Dec 2026 that Core and Access get the link highlighter and the ways of the boxes, Go to splicing among them; the ODN's own items stay the ODN's) */
+test('an ACCESS project: Go to splicing and the link highlighter, none of the ODN\'s own items', async () => {
   const P = 'DEMO ACCESS MENU', L = V1.toApp(P), meta = { ...L.meta, net: 'access' }; delete meta.odn; const { page, errors, ctx } = await env.open({ dev: R.COMPUTER, user: R.JUAN, seed: N.SEED, project: P, projects: { [P]: { recs: L.recs, meta } } });
   await ctx.route('https://overpass-api.de/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(STREETS) }));
   try {
-    await N.synced(page); await N.drawing(page); await settled(page); const r = L.recs.find((x) => x.nap && x.nap2); await look(page, r); const I = (await items(page)).filter((m) => m.id.includes(r.id) && m.kind !== 'span'); for (const m of I.slice(0, 6)) { const M = await rclick(page, m.x, m.y); assert.ok(!M || !M.some((x) => /^(gospl|cabgap)/.test(x)), `${m.id}: ${M}`); await page.keyboard.press('Escape'); await page.waitForTimeout(80); }
+    await N.synced(page); await N.drawing(page); await settled(page); const r = L.recs.find((x) => x.nap && x.nap2); await look(page, r); const I = (await items(page)).filter((m) => m.id.includes(r.id) && m.kind !== 'span'); for (const m of I.slice(0, 6)) { const M = await rclick(page, m.x, m.y); assert.ok(!M || !M.some((x) => /^(cabgap|bound|ord|opm)/.test(x)), `${m.id}: ${M}`); if (M && /^nap:/.test(m.id)) assert.ok(M.some((x) => /^gospl/.test(x)) && M.some((x) => /^lk/.test(x)), `${m.id}: ${M}`); await page.keyboard.press('Escape'); await page.waitForTimeout(80); }
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });
