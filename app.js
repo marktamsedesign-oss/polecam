@@ -258,6 +258,8 @@
     { k: 'tpl', n: 'Client templates', d: 'a client\u2019s own plan template', on: false, c: 'T', gone: true }, // ((stage 11, templates) no longer a choice: the admin makes and publishes the templates; kept so the list and the sheet's column read as before, not shown)
     { k: 'admin', n: 'Team admin', d: 'invite coworkers; the company list\u2019s Admin settings (with the admin PIN)', on: false, c: 'A' }];
   const PERM_SET = PERM_F.filter((f) => !f.always); // (the features the admin sets)
+  /** (beta 7.85) A feature with a chip. Team admin gives nobody Invite any more where the sheet knows roles (its script v2.43.13): no chip, what is stored stays. */
+  const permShown = (x) => !x.gone && !(x.k === 'admin' && sheetV13());
   /** A user's entry in the list ("PxK|DEMO CONTRACTOR": Plan drawing allowed, Other exports blocked, KMZ export allowed; their company):
       { f: { plan: true, exp: false, kmz: true }, c }. Anything else: nothing set. */
   function permDecode(v) {
@@ -23545,6 +23547,7 @@
   $('goMaps2').addEventListener('click', () => $('offlineBtn').click());
   $('goStorage').addEventListener('click', async () => { openSheet('setStorage'); await refreshStorageInfo(); });
   $('goAdmin').addEventListener('click', () => {
+    if (sheetV13()) { guard(async () => { if (await admEnsure()) { if (canManage()) openAdmin('manage'); else toast('Admin opens with part 4'); } }, 'Admin'); return; } // (beta 7.85, settings 3.0)
     if (canManage()) openAdmin('manage');
     else if (!S.team) { if (!S.user || !S.user.name) { toast('Enter your details first (Account), then create the list', 4000); openProfile(false); } else openAdmin('create'); }
     else showPolicies();
@@ -23785,6 +23788,7 @@
   /** With company keys the user joins with an invite (QR code or link) instead of choosing a company, and never sees the
       company names. v2.24: the key itself is never shown or typed. */
   function renderProfileMode() {
+    if (S.join13) { $('pfKeyBox').hidden = $('pfCoBox').hidden = $('pfJoin').hidden = true; $('pfJoined').hidden = false; renderJoinRole(); pfStepShow(); return; } // (beta 7.85) joining with a link by role: the company is the link's
     const keyed = keyOffered(), locked = keyMode();
     $('pfKeyBox').hidden = !keyed; $('pfCoBox').hidden = keyed && !locked;
     if (locked) {
@@ -23812,6 +23816,7 @@
   function pfStepNow() {
     if (!profileFirst || moveFill || (S.user && S.user.name)) return 0;
     if (inviteNoKey) return 0; // (the invite had no company key: the key box says so and asks for a new one)
+    if (S.join13) return 2; // (beta 7.85)
     if (keyMode() || keyIn || S.inviteCode || S.inviteCo || (S.inviteCos || []).length || S.joinRole || lockedCo()) return 2;
     if (pfOrg) return 0;
     return keyOffered() || !teamCos().length ? 1 : 2; // (2: a company list came by a join link: the company is chosen below)
@@ -23821,7 +23826,7 @@
     $('profile').classList.toggle('pf-s1', st === 1);
     $('pfStep').hidden = !st; $('pfStep').textContent = st === 1 ? 'Step 1 of 2 · Join your company' : st === 2 ? 'Step 2 of 2 · Your details' : '';
     if (st === 1) $('pfJoin').hidden = false; // (with company keys too: the one pair of buttons, which do what the key box's do)
-    $('pfJoined').hidden = st !== 2; $('pfJoined').textContent = st === 2 ? (co ? `✓ Joined ${co}` : '✓ Invite received') : '';
+    $('pfJoined').hidden = st !== 2; $('pfJoined').textContent = st === 2 ? S.join13 ? `Joining ${S.join13.co} as ${as13(S.join13)}. The link works until ${time13(S.join13.end)}.` : (co ? `✓ Joined ${co}` : '✓ Invite received') : '';
     if (st === 2) $('pfKeyBox').hidden = true; // (the invite is here: ✓ says so)
     $('pfCoBox').classList.toggle('pf-lock', st === 2 && (!!co || (keyOffered() && !keyMode()))); // (no real choice: the line above names the company)
     if (profileFirst) $('profIntro').textContent = st === 1 ? 'Join your company with the invite from your admin or a coworker: its QR code or its link.'
@@ -23842,11 +23847,11 @@
   let moveFill = null; // details from a move link (v2.15), shown for a check until Save
   function openProfile(first) {
     profileFirst = !!first; pfOrg = false; $('pfCreateBox').open = false; pfErrs({});
-    const u = { ...(S.user || {}), ...(moveFill || {}) };
+    const u = { ...(S.user || {}), ...((S.join13 && S.join13.d) || {}), ...(moveFill || {}) };
     $('pfName').value = u.name || (S.userName ? S.userName.split('·')[0].trim() : '');
     $('pfMobile').value = u.mobile || ''; $('pfEmail').value = u.email || ''; $('pfIdNo').value = u.idno || ''; // v2.28
     renderAreaChips(u.regions || [], u.terrs || []);
-    renderCoSelect(u.company || '');
+    renderCoSelect(u.company || ''); if (S.join13) renderProfileMode();
     if (moveFill && moveFill.key && !keyMode()) { keyIn = moveFill.key; renderProfileMode(); }
     $('profBack').hidden = profileFirst;
     $('profTitle').textContent = profileFirst ? 'Welcome to G-eSAA' : 'Your details';
@@ -23903,6 +23908,10 @@
     const fe = pfErrs({ pfName: name.length < 3 ? 'Enter your full name, e.g. Juan Dela Cruz.' : '', pfMobile: !mobileOk(mobile) ? 'Enter your mobile number, e.g. 0917 123 4567.' : '', // (B1) under each field
       pfEmail: !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? 'Enter your email, e.g. name@company.com.' : '' });
     if (fe) { $('pfErr').textContent = 'Fix the fields marked in red.'; $('pfErr').hidden = false; fe.scrollIntoView({ block: 'center' }); const i = fe.querySelector('input'); if (i) i.focus({ preventScroll: true }); return; }
+    if (S.join13) { // (beta 7.85, settings 3.2) a code by email, the 6 digits, and in
+      const rg = chosenChips('pfRegions').filter((x) => REGIONS.includes(x)), tr = chosenChips('pfTerrs').filter((x) => TERRS.includes(x)); $('pfSave').disabled = true; let ok = false; try { ok = await join13Go({ name, mobile, email: email.toLowerCase(), idno, ...(rg.length ? { regions: rg } : {}), ...(tr.length ? { terrs: tr } : {}) }); } finally { $('pfSave').disabled = false; } if (!ok) return;
+      const first = profileFirst; profileFirst = false; await closeSheet(); renderWho(); if (sharedWaiting) { const f = sharedWaiting; sharedWaiting = null; openSharedFile(f); return; } if (first && !S.project) askNewProject(); return;
+    }
     const err = keyed ? (normKey(keyIn).length < 8 ? 'Scan the invite QR code or open the invite link from your admin or a coworker first.' : '')
       : !company ? (teamCos().length ? 'Choose your company.' : 'Get the company list from your admin first (below).') : '';
     if (err) { $('pfErr').textContent = err; $('pfErr').hidden = false; return; }
@@ -23963,7 +23972,7 @@
       LOG.info('invite.redeem.ok', { keyless: true }); if (say) toast(`✓ Joined ${you}.`, 4000); renderWho(); return true;
     }
     const e = j && j.error;
-    if (/^(invite|expired|closed|company|used)$/.test(e || '')) { S.inviteCode = ''; persist(); } // this invite will not work: ask for a new one
+    if (j && !/^(key|action|busy)$/.test(e || '')) { S.inviteCode = ''; persist(); } // ((beta 7.85) an answer this app does not know too: not asked again at every sync) // this invite will not work: ask for a new one
     if (say || (e && !/^(key|action)$/.test(e))) toast(e === 'expired' ? 'Your invite has expired: ask your admin for a new one (your company stays as chosen)' : e === 'closed' || e === 'used' ? 'Your invite was closed by the admin: ask for a new one' : e === 'company' ? 'Your company is not one of the invite\u2019s: ask your admin' : e === 'action' || e === 'key' ? 'The online sheet cannot hand out company keys yet (script older than v2.41): ask your admin for a key invite' : `Your company key did not come${e ? ` (${e})` : ''}`, 7000);
     return false;
   }
@@ -24376,8 +24385,9 @@
   }
   function afterTeamChange() {
     if (S.user && pol().owner && normCo(S.user.company) === normCo(pol().owner) && !adminUserOk()) {
-      S.adminKey = null; S.user = { ...S.user, company: '' };
+      const v13 = sheetV13(), sv = S.cloud; S.adminKey = null; S.user = { ...S.user, company: '' };
       if (keyMode() && normCo(S.keyCompany) === normCo(pol().owner)) { S.companyKey = ''; S.keyCompany = ''; S.cloud = null; } // v2.42.4: its key read every task
+      if (v13) { S.cloud = { src: sv.src, sv: sv.sv, at: sv.at, companies: [], admins: sv.admins || [], tasks: [], packs: [] }; persist(); toast(admOutSay('gone'), 7000); return; } // ((beta 7.85, settings 4.1) no longer an admin: Admin closes and the owner's key goes; the projects stay)
       persist();
       const msg = `Your admin has not added ${S.user.email} as a ${pol().owner} user. Choose your own company.`;
       if ($('profile').hidden) openProfile(true);
@@ -24416,6 +24426,7 @@
     $('syncModeBox').hidden = !(t && t.src); $('setSync').value = syncMode();
     renderCloudInfo(); renderSyncBtn(); renderCoCard();
     $('apprShowBtn').hidden = !canShowAppr(); // v2.28
+    try { set13Show(); } catch (e) { /* while the app starts */ } // (beta 7.85)
   }
   /** (beta 7.59, admin) "1 min ago", "3 h ago", "yesterday", or the date. */
   function agoText(iso) {
@@ -24460,6 +24471,7 @@
     let got = null;
     if (sx && !hasList) { got = await sheetShort(sx[1], sx[2], sx[3], sx[4]); if (!got) return false; }
     const gi = !!(got && sx[1] === 'i'), mv = got && sx[1] === 'm' ? got.mv : (/[#&]mv=([A-Za-z0-9_-]+)/.exec(t) || [])[1];
+    if (gi && got.kind) return join13(got, sx[3], sw); // (beta 7.85, settings 3.2) an invite by role: as what, the details, the 6 digits
     if (gi && got.v10 && !(await inviteWelcome(got))) return false; // (beta 7.59, invites) whom it joins and who invited, before any form: nothing saved yet
     let keInv = null; try { const r = (/[#&?]ke=([A-Za-z0-9_-]{20,4000})(?=[&#]|$)/.exec(t) || [])[1]; keInv = r ? JSON.parse(new TextDecoder().decode(b64u.dec(r))) : null; } catch (e) { keInv = null; } // v2.42.5
     const keKeep = () => { if (keInv && S.team && (!S.user || staffPhone()) && keepListKe(keInv, S.team)) LOG.info('invite.ke', {}); }; // a new phone (the invite names the admin company) or the admin company's
@@ -24634,7 +24646,7 @@
   /** Stop: the user who made the invite, or an admin (with the Admin key). Active becomes No in the sheet's Invites tab. */
   async function invStop(code) {
     let j = null;
-    try { j = await invPost({ action: 'stopInvite', code, ...invAsk(), email: (S.user && S.user.email) || '' }); } catch (e) { j = { ok: false, error: e.message || String(e) }; }
+    try { j = sheetV13() ? await post13({ action: 'stopInvite', code }) : await invPost({ action: 'stopInvite', code, ...invAsk(), email: (S.user && S.user.email) || '' }); } catch (e) { j = { ok: false, error: e.message || String(e) }; }
     LOG.info('invite.stop', { ok: !!(j && j.ok) });
     if (!j || !j.ok) { toast(`Not stopped: ${j && j.error === 'mine' ? 'only the person who made it, or an admin, can stop it' : invWhy(j)}`, 5000); return false; }
     toast('Invite stopped'); invListAt = 0; invRefresh(true); return true;
@@ -24817,7 +24829,7 @@
   let lastQrText = ''; // the text of the QR code on screen (read by the tests)
   async function showQr(title, note, text) {
     const making = qrMaking && !$('qrShow').hidden; qrMaking = false; // v2.43 beta 2.1: the screen opened at the tap, while the code was made
-    qrInv = null; $('qrInvInfo').hidden = true; $('qrStop').hidden = true; $('qrImg').classList.remove('qrstop'); // ((beta 7.59, invites) set again by an invite)
+    qrInv = null; $('qrInvInfo').hidden = true; $('qrStop').hidden = true; $('qrStop').textContent = 'Stop this invite'; $('qrAgain').hidden = true; $('qrImg').classList.remove('qrstop'); // ((beta 7.59, invites) set again by an invite)
     lastQrText = text;
     $('qrTitle').textContent = TEST ? `TEST DATA \u00b7 ${title}` : title; $('qrText').textContent = TEST ? `For G-eSAA Beta with \u201cTest with separate data\u201d on.${note ? ` ${note}` : ''}` : note || '';
     $('qrLinkBtn').hidden = !(qrLink && (text === qrLink || (qrAlt && text === qrAlt.short))); $('qrLinkBtn').textContent = /[#&](c[ki]|co|cos|iv|i)=/.test(text) ? 'Send the invite link' : 'Send the join link';
@@ -25056,7 +25068,7 @@
     const self = canShowAppr() && mayApprove(S.user.email, taskJob(S.project)) && !a; $('apprSelf').hidden = !self;
     $('apprHint').textContent = a ? '' : 'The inspector shows the approval QR code (Settings → On-site approval QR); it records their name, company ID no. and contact, with the time and place. A signature on the printed report is still possible.';
   }
-  $('qrLinkBtn').addEventListener('click', () => guard(async () => { if (qrLink) await shareText(qrLink, `Join ${S.team ? S.team.name : 'G-eSAA'}`); }, 'Not sent'));
+  $('qrLinkBtn').addEventListener('click', () => guard(async () => { if (qrLink && qrInv && qrInv.say) await shareText(`${qrInv.say()}\n${qrLink}`, `Join ${S.team ? S.team.name : 'G-eSAA'}`); else if (qrLink) await shareText(qrLink, `Join ${S.team ? S.team.name : 'G-eSAA'}`); }, 'Not sent'));
   /* (beta 7.26, team and QR) the owner: QR codes for the team links: the QR screen of an invite, a Coordinator link or a Field partner link
      (Administration → Team coordinators, a coordinator's own link in Settings → Team) also copies the link, and shows the code bigger for
      another phone's camera or G-eSAA's own scanner (Settings → the QR icon at the top). A project itself is far too big for a QR code: it
@@ -25068,7 +25080,7 @@
   $('qrBigBtn').addEventListener('click', () => { const big = !$('qrShow').classList.contains('big'); $('qrShow').classList.toggle('big', big); $('qrBigBtn').setAttribute('aria-pressed', String(big)); $('qrBigBtn').textContent = big ? 'Smaller QR code' : 'Bigger QR code'; });
   /** Send a short text (a join link): the share sheet, else copy it. */
   async function shareText(text, title) {
-    if (TEST && /^https?:/.test(text)) { title = `TEST DATA \u00b7 ${title}`; text = `TEST DATA: for G-eSAA Beta with \u201cTest with separate data\u201d on.\n${text}`; } // (beta 7.85)
+    if (TEST && /https?:\/\//.test(text)) { title = `TEST DATA \u00b7 ${title}`; text = `TEST DATA: for G-eSAA Beta with \u201cTest with separate data\u201d on.\n${text}`; } // (beta 7.85)
     if (NATIVE) { try { await nativeCall('Share', 'share', { title, text, dialogTitle: title }); return; } catch (e) { if (/cancel/i.test(String(e && e.message))) return; } }
     else if (navigator.share) { try { await navigator.share({ title, text }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
     try { await navigator.clipboard.writeText(text); toast('Join link copied: paste it in Viber, Messenger or email', 4000); }
@@ -25251,7 +25263,7 @@
   async function cloudRequest(src, init, q, ms) { // (v2.43 beta 2: ms, a longer wait for the mailbox's 2 MB pieces)
     const u = new URL(src.url);
     if (q && q.probe) { u.searchParams.set('probe', '1'); u.searchParams.set('v', APP_VER); } // only asks whether the sheet uses company keys
-    else if (q && (q.inv || q.mvc)) { u.searchParams.set(q.inv ? 'inv' : 'mvc', q.inv || q.mvc); u.searchParams.set('v', APP_VER); if (q.inv) u.searchParams.set('ix', '1'); } // ((beta 7.59) ix: its maker's name, its end, how many joined) // v2.42.6: a short invite or move link (its code only)
+    else if (q && (q.inv || q.mvc)) { u.searchParams.set(q.inv ? 'inv' : 'mvc', q.inv || q.mvc); u.searchParams.set('v', APP_VER); if (q.inv) { u.searchParams.set('ix', '1'); u.searchParams.set('s13', '1'); } } // ((beta 7.59) ix: its maker's name, its end, how many joined) // v2.42.6: a short invite or move link (its code only)
     else if (q && q.credits) { u.searchParams.set('key', src.key || ''); u.searchParams.set('v', APP_VER); u.searchParams.set('company', ''); u.searchParams.set('akey', S.onlineAdminKey || ''); u.searchParams.set('credits', '1'); } // v2.42.7: User credits (Admin key)
     else if (q && q.join) { u.searchParams.set('key', src.key || ''); u.searchParams.set('v', APP_VER); u.searchParams.set('company', ''); } // a short join code: the list only
     else if (q) { u.searchParams.set('key', src.key || ''); u.searchParams.set('v', APP_VER); u.searchParams.set('company', ''); u.searchParams.set('ckey', q.ckey); }
@@ -25267,11 +25279,13 @@
       if (S.cloud && S.cloud.src === src.url && S.cloud.coopsH && S.cloud.coops) u.searchParams.set('ch', S.cloud.coopsH); // beta 3.8: the coops list this phone has (sent again only when it changed)
       u.searchParams.set('ls', '1'); if (S.cloud && S.cloud.src === src.url && S.cloud.listsH && S.cloud.lists) u.searchParams.set('lh', S.cloud.listsH); // (beta 7.59, lists) the Lists tab (sheet v2.43.10; sent again only when it changed)
       u.searchParams.set('tt', '1'); // (beta 7.60, satellite close-ups) the sheet (v2.43.12) sends its TomTom settings (the key only when TomTom is on)
+      u.searchParams.set('s13', '1'); if (S.rules13 && S.rules13.src === src.url && S.rules13.h) u.searchParams.set('rh', S.rules13.h); if (S.coStyle && S.coStyle.src === src.url) u.searchParams.set('styleat', S.coStyle.at || ''); // (beta 7.85) the sheet (v2.43.13) sends the approval keys, and the rules and the company's style when they changed
       u.searchParams.set('area', '1'); // v2.27: with no region or territory ticked, the sheet (v2.27 script) sends no site
       u.searchParams.set('logoat', (S.logoInfo && S.logoInfo.at) || ''); // v2.34: the company logo comes only when it changed
       if (myRegions().length) u.searchParams.set('region', myRegions().join(',')); // v2.25: the sheet (v2.25 script) sends only these regions
       if (myTerrs().length) u.searchParams.set('terr', myTerrs().join(','));
     }
+    if (!init && !q && admPass() && sheetV13()) { const p = Object.fromEntries(u.searchParams), P = admPass(); delete p.akey; delete p.atok; delete p.aem; u.search = ''; init = { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'read', aem: P.e, pass: P.pass, p }) }; } // (beta 7.85) an admin phone reads with its pass: in the body, never in the address
     try {
       const r = await withTimeout(fetch(u.href, { cache: 'no-store', redirect: 'follow', ...(init || {}) }), ms || 25000, 'The online sheet did not answer');
       return await r.json();
@@ -25296,14 +25310,16 @@
     cloudBusy = (async () => {
       try {
         if (S.inviteCode && !keyMode() && S.user && S.user.company) await redeemInvite(false, true).catch(() => false); // v2.41: a key invite not redeemed yet (the read below then uses the key)
-        const j = await cloudRequest(src);
+        let j = await cloudRequest(src); if (j && j.error === 'pass') { admOut(j.why); j = await cloudRequest(src); } // (beta 7.85) signed out as an admin: read as a user
+        if (j && j.error === 'company key' && keyMode() && sheetV13()) { S.cloud = { ...S.cloud, tasks: [] }; persist(); } // (beta 7.85) the company has a new key: none of its sites here until this phone joins again
         if (j && j.error === 'company key') strictAt = sheetUrl(); // v2.42.4: the sheet uses company keys (the message below no longer says “company key”)
-        if (!j || !j.ok) throw new Error(j && j.error === 'key' ? 'the sheet refused the read key' : j && j.error === 'company key' ? (keyMode() ? 'your company key no longer works: ask your admin for a new invite (Settings → Reset user, then open the invite)' : 'join with your company invite (QR code or link from your admin or a coworker)') : `unexpected answer${j && j.error ? ` (${j.error})` : ''}`);
+        if (!j || !j.ok) throw new Error(j && j.error === 'key' ? 'the sheet refused the read key' : j && j.code13 === 'admin phone' ? 'confirm your email on this phone first: Settings \u203a Admin' : j && j.error === 'company key' ? (keyMode() ? sheetV13() ? `${S.keyCompany} has a new company key: ask your coordinator or your admin for a new link, and open it on this phone` : 'your company key no longer works: ask your admin for a new invite (Settings → Reset user, then open the invite)' : 'join with your company invite (QR code or link from your admin or a coworker)') : `unexpected answer${j && j.error ? ` (${j.error})` : ''}`);
         const teamWas = tmHooks.on ? tmHooks.on() : false;
         const prevC = S.cloud && S.cloud.src === src.url ? S.cloud : null; // beta 3.8: the sheet sends the coops only when they changed
         S.cloud = { src: src.url, at: new Date().toISOString(), ...cleanCloud(j, { area: true }) }; cloudErr = '';
         if (S.cloud.coopsSame && prevC && prevC.coops && prevC.coopsH === S.cloud.coopsSame) { S.cloud.coops = prevC.coops; S.cloud.coopsH = prevC.coopsH; }
         if (S.cloud.listsSame && prevC && prevC.lists && prevC.listsH === S.cloud.listsSame) { S.cloud.lists = prevC.lists; S.cloud.listsH = prevC.listsH; } delete S.cloud.listsSame; // (beta 7.59, lists) the same lists: the ones kept
+        try { read13(j, src.url); } catch (e) { LOG.warn('read13', errInfo(e)); } // (beta 7.85)
         refreshTypes(); // (beta 7.59, lists) the extra pole prefixes of the Lists tab
         try { ttFromRead(j); flushMapUse(); } catch (e) { LOG.warn('sat.sync', errInfo(e)); } // (beta 7.60, satellite close-ups) the key apart; the counts to the sheet
         delete S.cloud.coopsSame; permNote(src.url, S.cloud.perm); folderLinks(); persist(); setTimeout(() => { try { packPopSoon(); } catch (e) { /* after start */ } }, 0); // ((beta 7.16, Permissions) permNote: this user's row, kept)
@@ -25334,8 +25350,8 @@
         if ((S.syncQ || []).length && (force || syncMode() === 'change')) flushProgress(true);
         try { seedInBackground(); } catch (e) { /* not ready */ } // v2.32: a new plan template from the admin comes by itself
         try { cefSeedInBackground(); } catch (e) { /* not ready */ } // ((templates, company CEF template) and a new CEF template)
-        return true;
-      } catch (e) { cloudErr = e.message || String(e); renderCloudInfo(); return false; } finally { cloudBusy = null; }
+        set13Show(); return true;
+      } catch (e) { cloudErr = e.message || String(e); renderCloudInfo(); set13Show(); return false; } finally { cloudBusy = null; }
     })();
     return cloudBusy;
   }
@@ -25539,7 +25555,7 @@
     $('admPermOn').checked = !!D.on; $('admPermQ').hidden = all.length < 8;
     box.innerHTML = show.map(([m, u]) => `<div class="permu${D.on ? '' : ' off'}" role="listitem" data-e="${e(m)}"><div class="permh"><b>${e(m)}</b><small>${e([u.c, D.chg.has(m) ? 'changed here' : u.b && u.b !== 'admin' ? `set by the coordinator ${u.b}` : ''].filter(Boolean).join(' · '))}</small>`
       + `<button type="button" class="permx" data-pa="del" aria-label="${e(`Remove ${m}: back to what a user not listed has`)}" title="Remove: back to what a user not listed has">×</button></div>`
-      + `<div class="permf" role="group" aria-label="${e(`What ${m} may do`)}">${PERM_SET.filter((x) => !x.gone).map((x) => `<button type="button" class="chip small" data-pf="${x.k}" aria-pressed="${!!u.f[x.k]}" title="${e(`${x.n}: ${x.d}`)}">${e(x.n)}</button>`).join('')}</div></div>`).join('')
+      + `<div class="permf" role="group" aria-label="${e(`What ${m} may do`)}">${PERM_SET.filter(permShown).map((x) => `<button type="button" class="chip small" data-pf="${x.k}" aria-pressed="${!!u.f[x.k]}" title="${e(`${x.n}: ${x.d}`)}">${e(x.n)}</button>`).join('')}</div></div>`).join('')
       + (L.length > show.length ? `<button type="button" class="btn sm" data-pa="more">Show ${Math.min(40, L.length - show.length)} more of ${L.length - show.length}</button>` : '')
       + (!all.length ? '<p class="hint" style="margin:0">No user listed yet: every user has what a user not listed has. Add one by their email (as in their Your details).</p>' : q && !L.length ? '<p class="hint" style="margin:0">No user matches the search.</p>' : '');
     const n = D.chg.size, viaSheet = !!(S.team && S.team.src && S.onlineAdminKey);
@@ -27437,6 +27453,7 @@
     const from = k === 'survey' && purpose === 'As-built' ? $('npFromPlan').value : '', AS = from ? await asbBuild(name, from) : null; // ((beta 7.61, H) read first: nothing is made when it cannot be read
     S.projects.push(name);
     S.meta[name] = k === 'survey' ? { mode: 'survey', purpose, ...npNetMeta(), ...sm } : locAuto({ mode: 'acceptance', stage: k, ...sm }, true); // ((stage 11, templates) projects no longer choose a template)
+    if (k === 'survey' && !from && newLook13()) { S.meta[name].look = newLook13(); S.meta[name].lookSaid = 1; } // (beta 7.85, settings 3.6) the company's plan style
     if (from && S.meta[name].plook) { const q = pmeta(from).plook; if (q) S.meta[name].plook = { ...q }; else delete S.meta[name].plook; } // ((beta 7.84) an As-Built looks as its As-Plan)
     if (k === 'survey') projKey(name); // v2.42.6: the credits' project key, with the project from the start (it travels with shares and backups)
     if (AS) await asbPut(name, AS);
@@ -28481,10 +28498,11 @@
     if (!navigator.onLine) { toast(`This ${mvK ? 'move' : 'invite'} link needs internet: connect and open it again.`, 6000); return null; }
     busy(mvK ? 'Getting your details…' : 'Getting the invite…');
     let j = null;
-    try { j = await cloudRequest({ url }, null, mvK ? { mvc: code } : { inv: code }); } catch (e) { j = { ok: false, error: e.message || String(e) }; } finally { busy(false); }
+    try { j = await cloudRequest({ url }, null, mvK ? { mvc: code } : { inv: code }); } catch (e) { j = { ok: false, error: e.message || String(e), none: true }; } finally { busy(false); }
     const e = j && j.error;
     if (!j || !j.ok || (mvK ? typeof j.mv !== 'string' || !/^[A-Za-z0-9_-]{8,6000}$/.test(j.mv) : typeof j.list !== 'string')) {
       LOG.warn('link.short.fail', { kind, err: String(e || 'answer').slice(0, 60) });
+      if (!mvK && j && (j.none || (j.now && e))) { await no13(inv13Say(j.none ? '' : e, { by: s100(j.by, 80), max: j.max })); return null; } // ((beta 7.85, 3.4) the sheet's script v2.43.13: why, and whom to ask, before any form)
       toast(e === 'key' || e === 'action' ? 'The online sheet cannot read this short link (its script is older than v2.42.6): ask your admin to update it, or for a new link.'
         : mvK ? (e === 'move' ? `This move link was used already, or is older than 6 hours: make a new one on the old phone (Settings → Move to another ${DEVO}).` : `Your details could not be downloaded${e ? ` (${e})` : ''}. Try again, or make a new link on the old phone.`)
           : e === 'expired' ? `This invite ended${j.until ? ` on ${dayText(j.until)}` : ''}. Ask for a new one.` : e === 'closed' ? 'This invite was stopped. Ask for a new one.' : e === 'used' ? `This invite has been used by ${+j.max || 50} people. Ask for a new one.` : e === 'invite' ? 'The online sheet does not know this invite: ask for a new one.'
@@ -28494,7 +28512,7 @@
     LOG.info('link.short', { kind });
     return { url, fp, list: typeof j.list === 'string' ? j.list : '', mv: mvK ? j.mv : '', any: !!j.any, cos: Array.isArray(j.cos) ? j.cos.map((c) => s100(c)).filter(Boolean).slice(0, 50) : [],
       ...(j.role === 'coord' || j.role === 'fp' ? { role: j.role, tc: s100(j.tc, 120).toLowerCase(), tcName: s100(j.tcName, 80) } : {}), // (beta 7.24, team setup) a Coordinator or Field partner link (sheet v2.43.8)
-      ...(!mvK && typeof j.joined === 'number' ? { v10: true, by: s100(j.by, 80), until: s100(j.until, 30), joined: Math.max(0, j.joined | 0), max: Math.max(0, +j.max || 0) } : {}) }; // (beta 7.59, invites) script v2.43.10
+      ...(!mvK && typeof j.joined === 'number' ? { v10: true, by: s100(j.by, 80), until: s100(j.until, 30), joined: Math.max(0, j.joined | 0), max: Math.max(0, +j.max || 0) } : {}), ...(!mvK && KIND13[j.kind] ? { kind: j.kind, end: s100(j.end, 40), now: s100(j.now, 40), tcName: s100(j.tcName, 80) } : {}) }; // (beta 7.59, invites) script v2.43.10 ((beta 7.85) v2.43.13: as what)
   }
   /** A newer version of this phone's list, read from the sheet, is taken when it is signed with the admin PIN. */
   async function applySheetList(text) {
@@ -28529,10 +28547,10 @@
   function askPin(title, text, o) {
     const x = o || {};
     $('pinTitle').textContent = title; $('pinText').textContent = text || ''; $('pinInput').value = '';
-    $('pinCode').hidden = !x.code; $('pinCode').textContent = x.code || ''; $('pinInput').placeholder = x.placeholder || '4 to 8 digits'; // v2.22: a request code shown large
+    $('pinCode').hidden = !x.code; $('pinCode').textContent = x.code || ''; $('pinInput').placeholder = x.placeholder || '4 to 8 digits'; $('pinInput').maxLength = x.max || 8; $('pinInput').inputMode = x.text ? 'text' : 'numeric'; // v2.22: a request code shown large
     $('pinInput').type = x.plain ? 'text' : 'password'; $('pinInput').autocomplete = x.plain ? 'one-time-code' : 'off'; // v2.42.18: an emailed code, shown as typed
     return new Promise((res) => {
-      const done = (v) => { $('pinBox').hidden = true; $('pinYes').onclick = $('pinNo').onclick = null; res(v); };
+      const done = (v) => { $('pinBox').hidden = true; $('pinYes').onclick = $('pinNo').onclick = $('pinLater').onclick = null; res(v); }; $('pinLater').hidden = !x.later; $('pinLater').onclick = () => done('later'); // ((beta 7.85) Later: a field partner without signal for the 6 digits)
       $('pinYes').onclick = () => done($('pinInput').value.trim()); $('pinNo').onclick = () => done(null);
       $('pinBox').hidden = false; setTimeout(() => $('pinInput').focus(), 50);
     });
@@ -29454,14 +29472,14 @@
   const tmPermOn = (P) => (P.on != null ? P.on : !!(listPerms() && listPerms().on)); // (the admin's switch: the sheet's, else the list's)
   /** What the coordinator reads above the chips. */
   function tmPermInfo(P) {
-    const capNo = PERM_SET.filter((x) => !x.gone && P.cap[x.k] === false).map((x) => x.n);
+    const capNo = PERM_SET.filter((x) => permShown(x) && P.cap[x.k] === false).map((x) => x.n);
     return `${tmPermOn(P) ? 'Each phone follows what you set here at its next sync (Sync, or opening the app).' : 'Each phone of your team follows what you set here at its next sync (Sync, or opening the app). A feature nobody set stays allowed; people of your company who are not in Team keep every feature until your admin turns User permissions on.'}`
       + `${capNo.length ? ` Your admin does not allow your company: ${capNo.join(', ')}.` : ''} Survey is always allowed.`;
   }
   /** A user's chips (u: an entry of the team answer's perms.users). A feature not set shows what the user has now. */
   function tmPermChips(u, P) {
     const e = tmEsc, on = tmPermOn(P), who = u.n || u.e, st = (x) => (typeof u.f[x.k] === 'boolean' ? u.f[x.k] : on ? !!x.on : true);
-    return `<div class="permf" role="group" aria-label="${e(`What ${who} may do`)}">${PERM_SET.filter((x) => !x.gone).map((x) => { const v = st(x), no = P.cap[x.k] === false && !v;
+    return `<div class="permf" role="group" aria-label="${e(`What ${who} may do`)}">${PERM_SET.filter(permShown).map((x) => { const v = st(x), no = P.cap[x.k] === false && !v;
       return `<button type="button" class="chip small" data-tpf="${x.k}" aria-pressed="${v}"${u.locked || no ? ' disabled' : ''} title="${e(no ? `${x.n}: your admin does not allow your company` : u.locked ? `${x.n}: set by your admin` : `${x.n}: ${x.d}`)}">${e(x.n)}</button>`; }).join('')}</div>`;
   }
   const tmPermUser = (email) => { const P = tmPermsNow(); return P ? P.users.find((x) => x.e === String(email || '').toLowerCase()) || null : null; };
@@ -29489,7 +29507,7 @@
   function tmPermTap(ev) {
     const b = ev.target.closest('[data-tpf]'); if (!b || b.disabled) return false;
     const card = b.closest('[data-e]'), P = tmPermsNow(), u = card && tmPermUser(card.dataset.e); if (!u || !P) return true;
-    const on = tmPermOn(P), f = {}; PERM_SET.filter((x) => !x.gone).forEach((x) => { f[x.k] = typeof u.f[x.k] === 'boolean' ? u.f[x.k] : on ? !!x.on : true; });
+    const on = tmPermOn(P), f = {}; PERM_SET.filter(permShown).forEach((x) => { f[x.k] = typeof u.f[x.k] === 'boolean' ? u.f[x.k] : on ? !!x.on : true; });
     f[b.dataset.tpf] = !f[b.dataset.tpf];
     tmDo('Saving…', async () => { await tmPost('teamPermSet', { who: u.e, f }); LOG.info('team.perm.set', { k: b.dataset.tpf, on: f[b.dataset.tpf], switch: on }); });
     return true;
@@ -29695,6 +29713,242 @@
     if (a) tmDo('Approving…', async () => { await tmPost('teamApprove', { who: a.dataset.appr, approve: true }); toast(`${tmNameOf(a.dataset.appr)} is a coordinator now.`, 4000); });
     else if (d) guard(async () => { if (await ask('Decline?', `${tmNameOf(d.dataset.decl)} will not be a coordinator; your admin can still approve it in the online sheet.`, [{ label: 'Cancel', value: false }, { label: 'Decline', value: true, primary: true }])) await tmDo('Declining…', () => tmPost('teamApprove', { who: d.dataset.decl, approve: false })); }, 'Not declined');
   });
+  /* ================= (beta 7.85, settings parts 3 and 4) the vendors run their own company; an admin confirms once on each phone =================
+     The owner, 29 Dec 2026 ("i want all changes from the new settings prompt be done"). All of it only with the online sheet's script v2.43.13 or later (sheetV13): with an older one every page works as before, and admins read one line that says to update it.
+     Two kinds of user: the ADMINS (the network owner's; the sheet's tab Admin users) and the VENDORS, each apart. A vendor's first person is its coordinator, with an admin's rights for that vendor only. Every link works 30 minutes, by the sheet's clock.
+     - admPass: this phone's own pass (S.admPass: the 6 digits by email, once on each phone); sent only in the body of a request (post13), never in a web address, a backup, a share, a move or the log.
+     - pgInvite: one Invite page, what it offers by who you are; Just joined with Undo (admins); the open links.
+     - joining: join13 (as what, whom, until when), the details, then the 6 digits: the company key and the role together (joinStart, joinDone). S.join13: a join under way.
+     - pgTeam: a coordinator's one page. pgCo: the company's logo and plan style. set13: the shorter Settings. */
+  function svAt() { const m = /^(\d+)\.(\d+)\.(\d+)/.exec(String((S.cloud && S.cloud.src === sheetUrl() && S.cloud.sv) || '')); return m ? +m[1] * 1e6 + +m[2] * 1e3 + +m[3] : 0; }
+  /** The one place that decides which way the app works: the online sheet's script knows roles, passes and rules (v2.43.13). */
+  function sheetV13() { return svAt() >= 2043013; }
+  let clk13 = 0; // the sheet's clock less this phone's (ms), from its last answer
+  const clkNote = (j) => { const t = j && Date.parse(j.now); if (t) clk13 = t - Date.now(); }, now13 = () => Date.now() + clk13;
+  const admPass = () => { const P = S.admPass; return P && P.pass && !P.out && P.src === sheetUrl() && P.e === tmEmail() ? P : null; };
+  /** This phone's user may be an admin: the admins' own company (they confirm their email the first time). */
+  const admMaybe = () => sheetV13() && !!S.user && (!!admPass() || staffPhone());
+  const coord13 = () => sheetV13() && tmVerified() && tmRole() === 'Coordinator';
+  const role13 = () => (admMaybe() ? 'admin' : coord13() ? 'coord' : 'user');
+  /** A request to the sheet as who this phone is: an admin's pass, a coordinator's key and confirmed email. o.as: 'admin' | 'coord' | '' (neither). */
+  async function post13(body, o) {
+    const as = o && 'as' in o ? o.as : admPass() ? 'admin' : 'coord', P = admPass(), who = as === 'admin' && P ? { aem: P.e, pass: P.pass } : as === 'coord' ? { ckey: S.companyKey || '', email: tmEmail(), tok: tmVerified() ? S.teamMe.tok : '', tv: 4 } : {};
+    const j = await cloudRequest({ url: (o && o.url) || sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...who, ...body }) }); clkNote(j);
+    if (j && j.error === 'pass') { admOut(j.why); const e = new Error(admOutSay(j.why)); e.code = 'pass'; throw e; } return j || { ok: false, error: 'no answer' };
+  }
+  const ownerName = () => pol().owner || (S.cloud && S.cloud.admins && S.cloud.admins[0]) || 'your company';
+  const admOutSay = (why) => (why === 'gone' ? `You\u2019re no longer an admin of ${ownerName()}.` : 'This phone was signed out as an admin. Confirm your email again to go on.');
+  /** The sheet no longer takes this phone's pass: Admin closes. The projects stay. */
+  function admOut(why) {
+    if (!S.admPass || S.admPass.out) return; S.admPass = { src: S.admPass.src, e: S.admPass.e, out: why === 'gone' ? 'gone' : 'out', at: new Date().toISOString() }; if (why === 'gone' && S.adminMe) S.adminMe = { ...S.adminMe, gone: true }; persist(); LOG.info('admin.pass.out', { why });
+    try { if (typeof admClose13 === 'function') admClose13(); } catch (e) { /* not open */ } toast(admOutSay(why), 7000); set13Show(); permAfter();
+  }
+  const devName = () => (NATIVE ? 'Android app' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) ? 'iPad' : /Android/.test(navigator.userAgent) ? 'Android phone' : 'Computer');
+  /** The 6 digits typed (later: a Later button): the digits, 'later', or null. */
+  const digits13 = (email, later) => askPin('The 6 digits we sent to your email', `${email}. Look in Spam too. They work for 10 minutes.`, { placeholder: '6 digits', plain: true, later });
+  const digitsSay = (r) => `Wrong digits${r && Number.isFinite(r.left) ? `: ${r.left} ${r.left === 1 ? 'try' : 'tries'} left` : ''}`;
+  /** 3.0: an admin confirms their email once on this phone: true when this phone has its pass. */
+  async function admEnsure() {
+    if (admPass()) return true; const e = tmEmail(), src = S.team && S.team.src; if (!e) { toast('Enter your email first: Settings \u203a Me', 4000); return false; } if (!navigator.onLine) { toast('Connect to the internet first: your email is confirmed once on this phone.', 5000); return false; }
+    const post = (b) => post13({ ...b, key: (src && src.key) || '', ckey: S.companyKey || '', email: e, v: APP_VER }, { as: '' }), say = (t) => ask('Not confirmed', t, [{ label: 'OK', value: true, primary: true }]).then(() => false); let j; busy('Sending a code to your email\u2026');
+    try { j = await post({ action: 'adminCode' }); } catch (x) { return say(`Your company\u2019s online sheet isn\u2019t answering right now. Try again later.`); } finally { busy(false); }
+    if (!j.ok) return say(j.error === 'wait' ? 'Several codes were asked for in the last minutes. Wait 10 minutes, then try again.' : j.error === 'mail' ? 'The code can\u2019t be emailed today: the online sheet\u2019s emails for today are used up.' : `The online sheet refused: ${s100(j.error, 200)}.`);
+    if (!j.sent) return say(`${e} isn\u2019t in the Admin users tab of the online sheet. Ask an admin of ${ownerName()} to add your row there.`);
+    for (;;) {
+      const d = await digits13(e); if (d == null) return false; let r; busy('Checking\u2026'); try { r = await post({ action: 'adminPass', code: String(d).replace(/\D/g, ''), device: devName(), ...(await admPub13()) }); } catch (x) { toast('The online sheet isn\u2019t answering right now. Try again.', 5000); continue; } finally { busy(false); }
+      if (r.ok && r.pass) { admIn(e, r); toast(`Confirmed: ${r.user && r.user.n ? r.user.n : e}, admin of ${ownerName()}`, 4000); return true; } if (r.error === 'expired' || r.left === 0) return say('That code has expired or was tried too often. Tap again for a new one.'); toast(digitsSay(r), 3500);
+    }
+  }
+  /** This phone's pass kept (r: the sheet's answer: pass, phone, user). */
+  function admIn(e, r) { S.admPass = { src: sheetUrl(), e, pass: String(r.pass).slice(0, 120), phone: s100(r.phone, 60), n: s100(r.user && r.user.n, 80), at: new Date().toISOString() }; if (r.user) S.adminMe = { e, tok: '', src: sheetUrl(), at: new Date().toISOString(), ...adminRow(r.user) }; persist(); LOG.info('admin.pass.ok', {}); set13Show(); permAfter(); cloudSync(true); }
+  /** (4.6) this phone's approval key: its public half, sent with the pass. */
+  async function admPub13() { try { return { pub: await apprKeyPub() }; } catch (e) { return {}; } }
+
+  /* ---- 3.1 Invite ---- */
+  const KIND13 = { vendor: ['One vendor', 'coordinator'], vendors: ['All vendors', 'coordinator'], admin: ['An admin', 'admin'], fp: ['A field partner', 'field partner'], coord: ['Another coordinator', 'coordinator'] };
+  let i13 = { kind: '', co: '', adm: '' }, i13D = { cos: null, admins: null, phones: null, joined: null, invites: null }, qr13T = 0;
+  /** A time by the sheet's clock: "2:44 PM", with the date when it is not today. */
+  const time13 = (iso) => { const t = new Date(Date.parse(iso) - clk13), d = new Date(); return `${t.toDateString() === d.toDateString() ? '' : `${t.toLocaleDateString([], { day: 'numeric', month: 'short' })}, `}${t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`; };
+  const left13 = (iso) => Math.max(0, Date.parse(iso) - now13()), mins13 = (iso) => { const m = Math.ceil(left13(iso) / 60000); return m <= 1 ? 'Less than a minute left' : `${m} minutes left`; };
+  const chip13 = (box, v, label, on) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.dataset.v = v; b.textContent = label; b.setAttribute('aria-pressed', String(!!on)); box.appendChild(b); return b; };
+  async function openInvite13(kind) { if (role13() === 'admin' && !(await admEnsure())) return; if (role13() === 'user') return; i13 = { kind: kind || '', co: '', adm: '' }; i13Render(); openSheet('pgInvite'); await i13Load(); }
+  async function i13Load() {
+    if (!navigator.onLine) { i13Render(); return; } const adm = !!admPass(), get = (b) => post13(b).catch((e) => (e.code === 'pass' ? Promise.reject(e) : null));
+    try { const [iv, co, ph, jj] = await Promise.all([get({ action: 'listInvites' }), adm ? get({ action: 'teamCoords', tv: 4 }) : null, adm ? get({ action: 'adminPhones' }) : null, adm ? get({ action: 'justJoined' }) : null]);
+      if (iv && iv.ok) i13D.invites = (iv.invites || []).slice(0, 200); if (co && co.ok) i13D.cos = (co.cos || []).slice(0, 300); if (ph && ph.ok) { i13D.admins = ph.admins || []; i13D.phones = ph.phones || []; } if (jj && jj.ok) i13D.joined = (jj.joined || []).slice(0, 50); }
+    catch (e) { return; } i13Render(); set13Rows();
+  }
+  /** The vendors that can be invited, with their coordinator's name ('': none). */
+  const vendors13 = () => { const L = i13D.cos ? i13D.cos.map((c) => { const u = (c.users || []).filter((x) => x.role === 'Coordinator'), m = u.find((x) => x.email === c.coord) || u[0]; return { n: s100(c.company), coord: m ? s100(m.name || m.email, 80) : '' }; }) : vendorCos().map((n) => ({ n, coord: '' })); const A = adminCoSet(); return L.filter((x) => x.n && !A.has(normCo(x.n))).sort((a, b) => a.n.localeCompare(b.n)); };
+  /** The admins of the sheet's tab who are not on a phone yet. */
+  const admins13 = () => { const on = new Set((i13D.phones || []).filter((p) => p.active).map((p) => p.email)); return (i13D.admins || []).filter((u) => u.e && !on.has(u.e)).map((u) => ({ e: s100(u.e, 120), n: s100(u.n, 80) || s100(u.e, 120) })); };
+  function i13Render() {
+    const adm = role13() === 'admin', kinds = adm ? ['vendor', 'vendors', 'admin'] : ['fp', 'coord'], K = $('i13Kind'); K.textContent = ''; kinds.forEach((k) => chip13(K, k, KIND13[k][0], i13.kind === k));
+    $('i13CoBox').hidden = i13.kind !== 'vendor'; $('i13AdmBox').hidden = i13.kind !== 'admin'; const C1 = $('i13Cos'); C1.textContent = ''; if (i13.kind === 'vendor') { vendors13().forEach((v) => chip13(C1, `v:${v.n}`, v.n, i13.co === v.n)); chip13(C1, '+', '+ New vendor'); }
+    const A = $('i13Adms'); A.textContent = ''; if (i13.kind === 'admin') { const L = admins13(); L.forEach((u) => chip13(A, u.e, u.n, i13.adm === u.e)); if (!L.length) { const p = document.createElement('span'); p.className = 'hint'; p.textContent = 'Everyone in the tab is on a phone already.'; A.appendChild(p); } }
+    const v = i13.kind === 'vendor' && vendors13().find((x) => x.n === i13.co), co = keyMode() ? S.keyCompany : (S.user && S.user.company) || '', me = (S.user && S.user.name) || '';
+    $('i13Say').textContent = !i13.kind ? 'Every link works 30 minutes.' : i13.kind === 'vendor' ? (!v ? 'Choose the vendor. The first person who joins is its coordinator.' : v.coord ? `${v.n} has a coordinator, ${v.coord}. This adds another.` : `Who joins is ${v.n}\u2019s coordinator. The link is for one person.`)
+      : i13.kind === 'vendors' ? 'Send one link to all of them. Each types their company\u2019s name and becomes its coordinator. A vendor that has a coordinator is told whom to ask.' : i13.kind === 'admin' ? 'The link works only for that person\u2019s email.' : i13.kind === 'fp' ? `Who joins is a field partner of ${co}, in your team. The link can be used by several people.` : `Who joins is a coordinator of ${co}, like you. The link is for one person.`; void me;
+    $('i13Make').disabled = !i13.kind || (i13.kind === 'vendor' && !i13.co) || (i13.kind === 'admin' && !i13.adm);
+    const J = $('i13Joined'); J.textContent = ''; $('i13JoinBox').hidden = !adm; if (adm) { const L = i13D.joined || []; L.forEach((x) => { const d = document.createElement('div'), t = document.createElement('span'); d.className = `invrow${x.undone ? ' done' : ''}`; t.textContent = `${s100(x.name, 80) || s100(x.email, 120)} \u00b7 ${s100(x.company)} \u00b7 ${agoText(x.at)}${x.undone ? ' \u00b7 undone' : ''}`; d.appendChild(t); if (!x.undone) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.dataset.undo = s100(x.id, 40); b.textContent = 'Undo'; d.appendChild(b); } J.appendChild(d); }); if (!L.length) invNone(J, 'No vendor joined in the last 30 days.'); }
+    links13($('i13Open'), $('i13OpenBox'));
+  }
+  /** The open links, and the ones that ended today with nobody joined (Make it again). */
+  function links13(box, wrap) {
+    const L = (i13D.invites || []).filter((x) => x && x.kind), open = L.filter((x) => x.state === 'open'), done = L.filter((x) => x.state === 'ended' && !x.joined && x.end && now13() - Date.parse(x.end) < 86400000).slice(0, 5); box.textContent = ''; wrap.hidden = !(open.length || done.length);
+    open.concat(done).forEach((x) => { const d = document.createElement('div'), t = document.createElement('span'), b = document.createElement('button'), on = x.state === 'open', whom = x.kind === 'vendors' ? 'All vendors' : x.kind === 'admin' ? s100(x.for, 120) || 'An admin' : (x.cos || []).map((c) => s100(c)).join(', '); d.className = `invrow${on ? '' : ' done'}`;
+      t.textContent = `${whom} \u00b7 ${KIND13[x.kind] ? KIND13[x.kind][1] : ''}${x.by && !x.mine ? ` \u00b7 by ${s100(x.by, 80)}` : ''} \u00b7 ${on ? `works until ${time13(x.end)}` : `ended ${time13(x.end)}, nobody joined`}${x.joined ? ` \u00b7 ${x.joined | 0} joined` : ''}`; b.type = 'button'; b.className = on ? 'btn sm danger' : 'btn sm'; b.textContent = on ? 'Stop' : 'Make it again'; b.dataset[on ? 'stop' : 'again'] = s100(x.code, 24); d.append(t, b); box.appendChild(d); });
+  }
+  async function links13Tap(ev, after) {
+    const s = ev.target.closest('[data-stop]'), a = ev.target.closest('[data-again]'); if (s) { let j; busy('Stopping\u2026'); try { j = await post13({ action: 'stopInvite', code: s.dataset.stop }); } finally { busy(false); } toast(j.ok ? 'Stopped. The link no longer works.' : `Not stopped: ${inv13Why(j)}`, 4000); await after(); }
+    else if (a) { const x = (i13D.invites || []).find((y) => y.code === a.dataset.again); if (x) await make13({ kind: x.kind, co: (x.cos || [])[0] || '', adm: x.for || '' }); }
+  }
+  const inv13Why = (j) => { const e = String((j && j.error) || ''); return e === 'run makeCompanyKeys' ? 'the online sheet has no company keys yet: run makeCompanyKeys in its script' : e === 'role' ? 'only a coordinator who confirmed their email can do this' : e === 'admin' ? 'only an admin can do this' : e === 'company' ? 'that vendor has no company key in the online sheet' : e === 'not listed' ? 'that email isn\u2019t in the Admin users tab any more' : e === 'owner' ? 'that is the admins\u2019 own company: choose \u201cAn admin\u201d' : e === 'mine' ? 'only the people of that company, or an admin, can stop it' : e || 'the online sheet isn\u2019t answering'; };
+  /** Makes a link and shows it: P { kind, co, adm }. */
+  async function make13(P) {
+    if (!navigator.onLine) { toast('Connect to the internet: the online sheet keeps the link', 4500); return; } let j; busy('Making the link\u2026'); try { j = await post13({ action: 'invite2', kind: P.kind, company: P.co || (P.kind === 'admin' ? S.keyCompany || pol().owner || '' : ''), for: P.adm || '' }); } catch (e) { if (e.code === 'pass') return; j = { ok: false, error: '' }; } finally { busy(false); }
+    LOG.info('invite.make', { kind: P.kind, ok: !!j.ok }); if (!j.ok) { await ask('No link made', `The link was not made: ${inv13Why(j)}.`, [{ label: 'OK', value: true, primary: true }]); return; }
+    let link = await shortCodeLink(j.code); if (!link) { await cloudSync(true); link = await shortCodeLink(j.code); } if (!link) { await ask('No link made', `This ${DEV} doesn\u2019t have the newest company list yet. Tap Sync, then make the link again.`, [{ label: 'OK', value: true, primary: true }]); return; }
+    const to = P.kind === 'vendors' ? 'All vendors' : P.kind === 'admin' ? `Admin: ${(admins13().find((u) => u.e === P.adm) || { n: P.adm }).n}` : `${j.company}: ${KIND13[P.kind][1]}`, as = P.kind === 'vendors' ? 'Join G-eSAA as your company\u2019s coordinator.' : P.kind === 'admin' ? `Join G-eSAA as an admin of ${j.company}.` : `Join G-eSAA as ${P.kind === 'fp' ? 'a field partner' : 'a coordinator'} of ${j.company}.`;
+    qrLink = link; qrAlt = null; await showQr(to, P.kind === 'vendors' ? 'Send it to the vendors, or let them scan it.' : 'Send it, or let them scan it.', link); qrInv = { code: String(j.code), end: j.end, P, say: () => `${as} Works until ${time13(j.end)}.` }; $('qrLinkBtn').textContent = 'Share'; $('qrStop').hidden = false; $('qrStop').textContent = 'Stop this link'; qr13Tick(); clearInterval(qr13T); qr13T = +setInterval(qr13Tick, 5000); i13Load();
+  }
+  /** The link's screen: until when, how long still; ended: Make it again. */
+  function qr13Tick() {
+    if ($('qrShow').hidden || !qrInv || !qrInv.end) { clearInterval(qr13T); return; } const on = left13(qrInv.end) > 0, b = document.createElement('b'); $('qrInvInfo').hidden = false; $('qrInvInfo').textContent = ''; b.textContent = on ? `Works until ${time13(qrInv.end)}.` : 'This link has ended.'; $('qrInvInfo').append(b, on ? ` ${mins13(qrInv.end)}.` : ' It worked for 30 minutes.');
+    if (!on) { clearInterval(qr13T); $('qrStop').hidden = true; $('qrLinkBtn').hidden = true; $('qrMore').hidden = true; $('qrImg').classList.add('qrstop'); $('qrAgain').hidden = false; }
+  }
+  $('qrAgain').addEventListener('click', () => guard(async () => { const P = qrInv && qrInv.P; if (!P) return; await closeSheet(); await make13(P); }, 'No link'));
+  $('i13Kind').addEventListener('click', (ev) => { const b = ev.target.closest('.chip'); if (b) { i13 = { kind: b.dataset.v, co: '', adm: '' }; i13Render(); } });
+  $('i13Cos').addEventListener('click', (ev) => guard(async () => {
+    const b = ev.target.closest('.chip'); if (!b) return; if (b.dataset.v !== '+') { i13.co = b.dataset.v.slice(2); i13Render(); return; }
+    const n = await promptText('New vendor', 'The company\u2019s name, as it should show in G-eSAA. It is added to the online sheet with its own key.', 'Company name', '', { ok: 'Add', empty: 'Type the company\u2019s name', max: 100 }); if (!n) return; let j; busy('Adding the vendor\u2026'); try { j = await post13({ action: 'addVendor', name: n }); } finally { busy(false); }
+    if (!j.ok) { toast(`Not added: ${inv13Why(j)}`, 5000); return; } if (i13D.cos && !i13D.cos.some((c) => normCo(c.company) === normCo(j.company))) i13D.cos.push({ company: j.company, users: [], coord: '' }); i13.co = (vendors13().find((x) => normCo(x.n) === normCo(j.company)) || { n: j.company }).n; i13Render(); toast(j.was ? `${j.company} is on the list already` : `${j.company} added`, 3500); cloudSync(true);
+  }, 'Not added'));
+  $('i13Adms').addEventListener('click', (ev) => { const b = ev.target.closest('.chip'); if (b) { i13.adm = b.dataset.v; i13Render(); } });
+  $('i13Make').addEventListener('click', () => guard(() => make13({ ...i13 }), 'No link'));
+  $('i13Open').addEventListener('click', (ev) => guard(() => links13Tap(ev, i13Load), 'Not done'));
+  /* ---- 3.8 Just joined: Undo ---- */
+  $('i13Joined').addEventListener('click', (ev) => guard(async () => {
+    const b = ev.target.closest('[data-undo]'), x = b && (i13D.joined || []).find((y) => y.id === b.dataset.undo); if (!x) return; let j; busy('Asking the online sheet\u2026'); try { j = await post13({ action: 'undoJoin', id: x.id }); } finally { busy(false); } if (!j.ok) { toast(`Not undone: ${inv13Why(j)}`, 5000); return; }
+    const n = j.others | 0, who = (j.names || []).map((y) => s100(y, 80)).join(', '), ok = await ask(`Undo: ${s100(j.name, 80)}`, `${s100(j.name, 80)} is no longer ${j.company}\u2019s coordinator, and ${j.company} gets a new company key.\n\n${n ? `${n} other ${n === 1 ? 'person' : 'people'} of ${j.company} must join again with a new link: ${who}${n > (j.names || []).length ? ' and others' : ''}.` : `Nobody else of ${j.company} has to join again.`} What is on their phones stays.`, [{ label: 'Cancel', value: false }, { label: 'Undo', value: true, danger: true }]); if (!ok) return;
+    busy('Undoing\u2026'); try { j = await post13({ action: 'undoJoin', id: x.id, go: true }); } finally { busy(false); } LOG.info('invite.undo', { ok: !!j.ok, others: n }); toast(j.ok ? `Undone. ${x.company} can be invited again.` : `Not undone: ${inv13Why(j)}`, 5000); await i13Load();
+  }, 'Not undone'));
+
+  /* ---- 3.2 to 3.4 joining ---- */
+  const as13 = (J) => (J.kind === 'fp' ? `a field partner in ${J.tc ? `${s100(J.tc, 80)}\u2019s` : 'the'} team` : J.kind === 'admin' ? 'an admin' : 'its coordinator'), by13 = (J) => s100(J && J.by, 80) || 'the person who sent it';
+  /** What an invite that cannot be used says. J: { by, co (a company's name), coord }. */
+  function inv13Say(e, J) {
+    const by = by13(J), co = s100(J && J.co), coord = s100(J && J.coord, 80); return e === 'expired' ? `This link worked for 30 minutes. Ask ${by} for a new one.` : e === 'closed' ? `${by === 'the person who sent it' ? 'The person who sent it' : by} stopped this link. Ask them for a new one.` : e === 'used' ? `This link was for ${J && J.max > 1 ? `${J.max} people` : 'one person'} and has been used. Ask ${by} for a new one.` : e === 'has coordinator' ? `${co || 'That company'} has a coordinator. Ask ${coord || 'them'} for an invite.`
+      : e === 'company' ? `That name isn\u2019t on the list. Check the spelling, or ask ${by}.` : e === 'email' ? 'This link is for another email.' : e === 'mailday' ? `The code can\u2019t be emailed today. Ask ${by}.` : e === 'wait' ? 'Several codes were asked for in the last minutes. Wait 10 minutes, then try again.' : e === 'invite' ? 'The online sheet doesn\u2019t know this link. Ask for a new one.' : e === 'bad email' ? 'Check your email address.' : e === 'busy' ? 'Many people are joining right now. Try again in a minute.' : 'Your invite is fine. Your company\u2019s online sheet isn\u2019t answering right now. Try again later.';
+  }
+  const no13 = (t) => ask('This invite', t, [{ label: 'OK', value: true, primary: true }]).then(() => false);
+  /** A link of this kind opened (got: sheetShort's answer): whom it joins and as what, before any form; then the list, the details, the 6 digits. */
+  async function join13(got, code, sw) {
+    clkNote(got); const J = { code, kind: got.kind, url: got.url, by: got.by, end: got.end, tc: got.tcName || '', co: got.any ? '' : got.cos[0] || '', max: got.max }, here = keyMode() ? S.keyCompany : '', until = `${J.by ? `Invited by ${J.by}. ` : ''}The link works until ${time13(J.end)}.`;
+    const same = !!here && !!J.co && normCo(here) === normCo(J.co); if (same && ((J.kind === 'admin' && admPass()) || (J.kind !== 'fp' && J.kind !== 'admin' && coord13()))) return no13(`You\u2019re already in ${here}, as ${J.kind === 'admin' ? 'an admin' : 'its coordinator'}.`);
+    const go = same ? await ask(`You\u2019re already in ${here}`, `Join as ${as13(J)}?\n\n${until}`, [{ label: 'Not now', value: false }, { label: 'Join', value: true, primary: true }]) : await ask('Welcome to G-eSAA', `You\u2019re joining ${J.co || 'as your company\u2019s coordinator'}${J.co ? ` as ${as13(J)}` : ''}.\n\n${until}`, [{ label: J.co ? 'This isn\u2019t my company' : 'Not now', value: false }, { label: 'Continue', value: true, primary: true }]);
+    LOG.info('invite.welcome', { kind: J.kind, go: !!go, same }); if (!go) return false;
+    if (J.kind === 'vendors') { // typed, never a list
+      for (let t = '', say = 'Type your company\u2019s name.'; ;) { const n = await promptText('Your company', say, 'Company name', t, { ok: 'Continue', empty: 'Type your company\u2019s name', max: 100 }); if (!n) return false; t = n; let r; busy('Checking\u2026'); try { r = await post13({ action: 'joinName', code, company: n }, { url: J.url, as: '' }); } catch (e) { r = { ok: false }; } finally { busy(false); } if (r.ok) { J.co = n; break; } if (r.error === 'company') { say = inv13Say('company', J); continue; } return no13(inv13Say(r.error, { ...J, co: n, coord: r.coord })); }
+    }
+    if (here && normCo(here) !== normCo(J.co)) { const ch = await ask('Change company?', `This ${DEV} is ${here}\u2019s. Change it to ${J.co}? Your projects stay.`, [{ label: `Keep ${here}`, value: false }, { label: 'Change', value: true, primary: true }]); if (!ch) return false; J.from = here; }
+    let id = ''; try { const p = await unpackShare(got.list); id = p && p.kind === 'PCT' ? JSON.parse(p.obj.b).id : ''; } catch (e) { id = ''; }
+    if (!(S.team && S.team.id === id)) { if (!(await takeSheetList(got.url, got.list, got.fp, '', sw, true))) return false; } else try { const p = await unpackShare(got.list); if (p && p.kind === 'PCT') await acceptTeam(p.obj, false, { quiet: true }); } catch (e) { /* the one it has */ }
+    S.join13 = J; S.inviteCode = ''; S.inviteCo = ''; S.inviteCos = []; S.joinRole = null; persist(); const u = S.user; if (u && u.name && u.mobile && u.email) { const ok = await join13Go({ ...u }); if (!ok) { S.join13 = null; persist(); } return ok; } if ($('profile').hidden) openProfile(true); else renderProfileMode(); return true;
+  }
+  /** The details are there: a code by email, the 6 digits, and in. false: not joined (why: in the form when it is open, else a box). */
+  async function join13Go(d) {
+    const J = S.join13; if (!J) return false; const err = (t) => { if (!$('profile').hidden) { $('pfErr').textContent = t; $('pfErr').hidden = false; $('pfErr').scrollIntoView({ block: 'nearest' }); return false; } return no13(t); }, d0 = { name: d.name, mobile: d.mobile, email: String(d.email).toLowerCase(), company: J.co }; S.join13 = { ...J, d: { ...d } }; persist();
+    if (!navigator.onLine) return err(`No internet. What you typed is kept. Try again when you\u2019re online: the link must still be working then (until ${time13(J.end)}).`); const over = async (r) => { const t = inv13Say(r.error, { ...J, by: r.by || J.by, coord: r.coord, max: r.max }); if (/^(expired|closed|used|has coordinator|invite)$/.test(r.error || '')) { S.join13 = null; persist(); pfStepShow(); } LOG.info('invite.join.no', { e: s100(r.error, 40) }); return err(t); };
+    if (J.from) { try { if ((S.syncQ || []).length) await flushProgress(true); } catch (e) { /* sent or not: never to the new company */ } } $('pfErr').hidden = true; let r; busy('Sending a code to your email\u2026'); try { r = await post13({ action: 'joinStart', code: J.code, ...d0 }, { url: J.url, as: '' }); } catch (e) { r = { ok: false, error: '' }; } finally { busy(false); } if (!r.ok) return over(r);
+    for (;;) {
+      const x = await digits13(d0.email, J.kind === 'fp'); if (x == null) return err('Not joined yet. Tap Save for a new code.'); if (x === 'later') return join13Later(d, J, err);
+      busy('Joining\u2026'); try { r = await post13({ action: 'joinDone', code: J.code, email: d0.email, digits: String(x).replace(/\D/g, ''), device: devName(), ...(J.kind === 'admin' ? await admPub13() : {}) }, { url: J.url, as: '' }); } catch (e) { r = { ok: false, error: '' }; } finally { busy(false); }
+      if (r.ok && r.key) { join13In(d, J, r); return true; } if (r.error === 'code' && r.left > 0) { toast(digitsSay(r), 3500); continue; } if (r.error === 'code' || r.error === 'code expired') return err('Those digits have expired or were tried too often. Tap Save for a new code.'); return over(r);
+    }
+  }
+  /** (pick E) a field partner without the 6 digits yet: in, with no role until the email is confirmed (Me). */
+  async function join13Later(d, J, err) { let r; busy('Joining\u2026'); try { r = await post13({ action: 'redeemInvite', code: J.code, company: J.co, name: d.name, mobile: d.mobile, email: d.email }, { url: J.url, as: '' }); } catch (e) { r = { ok: false, error: '' }; } finally { busy(false); } if (!r.ok || !r.key) return err(inv13Say(r.error, J)); join13In(d, { ...J, later: true }, r); return true; }
+  /** In: the company key, the role, an admin's pass. Another company before: the projects stay, what waited to be sent for it is not sent to the new one. */
+  function join13In(d, J, r) {
+    const you = s100(r.you), k = normKey(r.key), moved = !!S.keyCompany && normCo(S.keyCompany) !== normCo(you), e = String(d.email).toLowerCase(); if (moved) { LOG.info('invite.company.changed', { waited: (S.syncQ || []).length }); S.syncQ = []; S.creditQ = []; S.mbx = null; S.teamSnap = null; if (J.kind !== 'admin') S.admPass = null; }
+    S.companyKey = k.length === 12 ? k.match(/.{4}/g).join('-') : k; S.keyCompany = you; S.user = { ...(S.user || {}), name: d.name, mobile: d.mobile, email: e, company: you, ...(d.idno ? { idno: d.idno } : {}), ...(d.regions ? { regions: d.regions } : {}), ...(d.terrs ? { terrs: d.terrs } : {}) }; S.join13 = null; S.inviteCode = ''; S.inviteCo = ''; S.inviteCos = []; S.joinRole = null; keyIn = ''; moveFill = null; inviteNoKey = '';
+    if (r.tok) S.teamMe = { e, tok: String(r.tok).slice(0, 120), src: J.url, at: new Date().toISOString() }; else S.teamMe = null; if (r.me) S.teamSnap = { me: r.me, coordinators: [], myTeams: [], members: [], asking: [], mailboxSet: false, scriptLink: '', src: J.url, e, at: new Date(0).toISOString() }; else S.teamSnap = null; S.cloud = null; persist(); if (J.kind === 'admin' && r.pass) admIn(e, r);
+    LOG.info('invite.join.ok', { kind: J.kind, later: !!J.later, moved }); renderWho(); permAfter(); toast(J.later ? `\u2713 Joined ${you}. Confirm your email in Settings \u203a Me when you have signal.` : `\u2713 You\u2019re ${J.kind === 'fp' ? 'a field partner of' : J.kind === 'admin' ? 'an admin of' : 'a coordinator of'} ${you}`, 5000); cloudSync(true).then(() => { set13Show(); if (tmOn()) return tmLoad(); return null; }).then(() => { set13Show(); }, () => {});
+  }
+
+  /* ---- 3.7 the shorter Settings: rows by who you are, each a page; what a page holds is moved there from its old place, and back with an older script ---- */
+  const S13_MOVE = [['editMe', 'pgMeRows'], ['creditMe', 'pgMeBox'], ['permMe', 'pgMeBox'], ['apprShowBtn', 'pgMeBtns'], ['moveBtn', 'pgMeBtns'], ['resetUser', 'pgMeBtns'], ['setScreen', 'pgScreenBody'], ['goCamera', 's13Cam'], ['goExports', 's13Exp'], ['goMaps', 'pgMapsRows'], ['goStorage', 'pgMapsRows'], ['goAdmin', 's13Admin'], ['coCard', 'pgCoCard'], ['companyKeyBox', 'pgCoCard'], ['setLogoGroup', 'pgCoLogo'], ['goLog', 'pgHelpRows'], ['setUpdate', 'pgHelpRows'], ['aboutBox', 'pgHelpBox'], ['betaBox', 's13Beta'], ['tmAskBox', 't13Ask'], ['goMbx', 't13MbxRow']], s13Home = new Map();
+  let s13On = false;
+  /** Which Settings: the new rows with the sheet's script v2.43.13, else the ones before. */
+  function set13Show() {
+    const on = sheetV13(); if (on !== s13On) { s13On = on; for (const [id, to] of S13_MOVE) { const el = $(id); if (!el) continue; if (on) { if (!s13Home.has(id)) { const m = document.createComment(id); el.before(m); s13Home.set(id, m); } $(to).appendChild(el); } else if (s13Home.has(id)) s13Home.get(id).after(el); }
+      document.documentElement.classList.toggle('v13', on); $('set13').hidden = !on; $('set12').hidden = on; $('set12').style.display = on ? 'none' : 'contents'; $('resetUser').textContent = on ? 'Sign out\u2026' : 'Reset user\u2026'; $('goLog').querySelector('b').textContent = on ? 'Report a problem' : 'App log'; $('coMore').textContent = on ? 'Details' : 'More'; LOG.info('settings.layout', { v13: on }); }
+    set13Rows();
+  }
+  function set13Rows() {
+    const old = $('s13Old'); { const say = !sheetV13() && S.team && isAdmin() && !!(S.cloud && S.cloud.src === sheetUrl() && S.cloud.sv); $('adm13Upd').hidden = !say; } if (!sheetV13()) return; const r = role13(), u = S.user || {}, un = tmOn() && !tmVerified();
+    $('s13Invite').hidden = r === 'user'; $('s13Team').hidden = r !== 'coord'; $('goAdmin').hidden = r !== 'admin'; $('adminRowTitle').textContent = 'Admin'; $('adminLock').hidden = true; $('teamInfo').textContent = admPass() ? 'People, rules, looks, Setup' : 'Confirm your email once on this phone'; old.hidden = true;
+    $('s13MeSub').textContent = !u.name ? 'Enter your details' : un ? `${u.name} \u00b7 confirm your email` : `${u.name} \u00b7 ${r === 'admin' ? 'admin' : tmRole() === 'Coordinator' ? 'coordinator' : tmRole() === 'Field Partner' ? 'field partner' : 'no role yet'}`; { const t = tmSnap(), n = ((t && t.members) || []).filter((m) => m.status === 'in').length; $('s13TeamSub').textContent = n ? `${n} field partner${n === 1 ? '' : 's'}` : 'Your people, their role and tools'; }
+    $('s13CoSub').textContent = cloudErr ? 'The online sheet isn\u2019t answering' : u.company ? `${u.company} \u00b7 up to date ${S.cloud ? agoText(S.cloud.at) : ''}` : 'Logo, plan style, Sync'; $('betaBox').hidden = !BETA || !(r === 'admin' || !S.team); $('inviteBtn').hidden = true; $('myInvites').hidden = true; ['teamShare', 'teamManage', 'teamCreate', 'teamMini'].forEach((id) => { $(id).hidden = true; });
+    $('goMbx').hidden = !tmOn(); $('pgMeMail').hidden = !un; $('pgMeMailSay').textContent = `We send a 6-digit code to ${tmEmail()}. Until you type it, you work with no role.`; $('pgMeRole').textContent = !tmVerified() ? '' : tmRole() === 'Coordinator' ? `You\u2019re a coordinator of ${S.keyCompany}.` : tmRole() === 'Field Partner' ? (() => { const t = tmFpIn(); return t ? `You\u2019re a field partner in ${t.name || t.coordinator}\u2019s team.` : `You\u2019re a field partner of ${S.keyCompany}.`; })() : 'You have no role yet: your coordinator gives it.'; coStyShow();
+  }
+  $('settingsBtn').addEventListener('click', () => { set13Show(); }); [['s13Me', 'pgMe'], ['s13Screen', 'pgScreen'], ['s13Maps', 'pgMaps'], ['s13Help', 'pgHelp']].forEach(([b, p]) => $(b).addEventListener('click', () => { set13Rows(); openSheet(p); })); $('s13Co').addEventListener('click', () => { renderCoCard(); renderCloudInfo(); cefSetLogoRow(); set13Rows(); openSheet('pgCo'); });
+  $('s13Invite').addEventListener('click', () => guard(() => openInvite13(), 'Invite')); $('s13Team').addEventListener('click', () => guard(() => openTeam13(), 'My team'));
+  /** Me \u203a Confirm your email: the 6 digits; a field partner who tapped Later gets that role now. */
+  $('pgMeConfirm').addEventListener('click', () => guard(async () => {
+    if (!navigator.onLine) { toast('Connect to the internet: the code comes by email', 4000); return; } let j; busy('Sending a code to your email\u2026'); try { j = await tmPost('teamCode', { tv: 4 }); } finally { busy(false); } void j;
+    for (;;) { const d = await digits13(tmEmail()); if (d == null) return; try { busy('Checking\u2026'); j = await tmPost('teamVerify', { tv: 4, code: String(d).replace(/\D/g, ''), name: (S.user && S.user.name) || '' }); } catch (e) { busy(false); if (e.code === 'code' && e.left > 0) { toast(digitsSay(e), 3500); continue; } toast(e.code === 'expired' || e.code === 'code' ? 'That code has expired or was tried too often. Tap again for a new one.' : `Not confirmed: ${e.message}`, 5000); return; } busy(false); break; }
+    S.teamMe = { e: tmEmail(), tok: j.tok, src: sheetUrl(), at: new Date().toISOString() }; persist(); await tmLoad().catch(() => null); set13Show(); toast('Email confirmed', 3500);
+  }, 'Not confirmed'));
+
+  /* ---- 3.5 My team ---- */
+  let t13 = { people: null, open: new Set() };
+  async function openTeam13() { t13Render(); openSheet('pgTeam'); await t13Load(); }
+  async function t13Load() { $('t13Err').hidden = true; if (!navigator.onLine) { t13Say('No internet: this is what was read last.'); return; } try { const [p, iv] = await Promise.all([post13({ action: 'teamPeople' }, { as: 'coord' }), post13({ action: 'listInvites' }, { as: 'coord' }), tmLoad().catch(() => null)]); if (p.ok) t13.people = p.people || []; else t13Say(p.error === 'role' ? 'Only a coordinator sees this page.' : 'The online sheet isn\u2019t answering right now.'); if (iv.ok) i13D.invites = (iv.invites || []).slice(0, 200); } catch (e) { t13Say('The online sheet isn\u2019t answering right now.'); } t13Render(); set13Rows(); }
+  function t13Say(t) { $('t13Err').textContent = t; $('t13Err').hidden = false; }
+  function t13Render() {
+    const e = tmEsc, me = tmEmail(), P = t13.people || [], perms = tmPermsNow(), no = P.filter((x) => !x.role && x.e !== me), some = P.filter((x) => x.role || x.e === me).sort((a, b) => (a.role === b.role ? String(a.n || a.e).localeCompare(String(b.n || b.e)) : a.role === 'coord' ? -1 : 1)); links13($('t13Links'), $('t13LinkBox'));
+    $('t13NoBox').hidden = !no.length; $('t13No').innerHTML = no.map((x) => `<div class="t13p"><div class="h"><span class="t"><b>${e(x.n || x.e)}</b><small>${e(x.e)}</small></span></div><div class="row"><button class="btn sm primary" type="button" data-fp="${e(x.e)}">Make field partner</button><button class="btn sm" type="button" data-rm="${e(x.e)}">Remove</button></div></div>`).join('');
+    $('t13People').innerHTML = some.map((x) => { const mine = x.e === me, u = perms && !mine ? tmPermUser(x.e) : null, open = t13.open.has(x.e), lead = x.role === 'fp' && x.lead && x.lead !== me ? P.find((y) => y.e === x.lead) : null; return `<div class="t13p" data-e="${e(x.e)}"><div class="h"><span class="t"><b>${e(x.n || x.e)}${mine ? ' (you)' : ''}</b><small>${e([x.role === 'coord' ? 'Coordinator' : 'Field partner', lead ? `${lead.n || lead.e}\u2019s team` : '', x.e].filter(Boolean).join(' \u00b7 '))}</small></span>${mine || x.role === 'coord' ? '' : `<button class="btn sm" type="button" data-more="${e(x.e)}" aria-expanded="${open}">${open ? 'Less' : 'Tools and role'}</button>`}</div>${open && x.role === 'fp' && !mine ? `${u ? `${tmPermChips(u, perms)}<p class="hint" style="margin:0">${e(u.locked ? 'Set by your admin: ask your admin to change it.' : tmPermInfo(perms))}</p>` : ''}<div class="row"><button class="btn sm" type="button" data-coord="${e(x.e)}">Make coordinator</button><button class="btn sm danger" type="button" data-rm="${e(x.e)}">Remove</button></div>` : ''}</div>`; }).join('') || '<p class="hint" style="margin:0">Nobody yet. Settings \u203a Invite makes a link for your field partners.</p>';
+  }
+  const t13Role = async (who, role, done) => { let j; busy('Saving\u2026'); try { j = await post13({ action: 'teamSetRole', who, role }, { as: 'coord' }); } finally { busy(false); } if (!j.ok) { t13Say(j.error === 'coord' ? 'Only your admin can take a coordinator away.' : j.error === 'link' ? 'That person is no longer in your company\u2019s list.' : `Not saved: ${inv13Why(j)}`); return; } LOG.info('team.role13', { role: role || 'removed' }); t13.people = j.people || t13.people; toast(done, 4000); tmLoad().catch(() => null).then(() => { t13Render(); set13Rows(); }); t13Render(); };
+  $('pgTeam').addEventListener('click', (ev) => guard(async () => {
+    if (ev.target.closest('#t13Links')) { await links13Tap(ev, t13Load); return; } if (ev.target.closest('[data-tpf]')) { tmPermTap(ev); Promise.resolve().then(async () => { for (let i = 0; i < 40 && !$('busy').hidden; i++) await new Promise((r) => setTimeout(r, 150)); t13Render(); }); return; }
+    const n = (x) => { const p = (t13.people || []).find((y) => y.e === x); return (p && p.n) || x; }, m = ev.target.closest('[data-more]'), f = ev.target.closest('[data-fp]'), c = ev.target.closest('[data-coord]'), r = ev.target.closest('[data-rm]');
+    if (m) { if (t13.open.has(m.dataset.more)) t13.open.delete(m.dataset.more); else t13.open.add(m.dataset.more); t13Render(); } else if (f) await t13Role(f.dataset.fp, 'fp', `${n(f.dataset.fp)} is a field partner in your team`);
+    else if (c) { if (await ask('Make coordinator?', `${n(c.dataset.coord)} can then invite people, set the logo and the plan style, and manage ${S.keyCompany}\u2019s field partners, as you do. Only your admin can take it back.`, [{ label: 'Cancel', value: false }, { label: 'Make coordinator', value: true, primary: true }])) await t13Role(c.dataset.coord, 'coord', `${n(c.dataset.coord)} is a coordinator now`); }
+    else if (r) { if (await ask(`Remove ${n(r.dataset.rm)}?`, 'They leave the team. Their phone can still read your sites until your admin gives your company a new key.', [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, primary: true }])) await t13Role(r.dataset.rm, '', `${n(r.dataset.rm)} left the team`); }
+  }, 'Not done')); $('t13Refresh').addEventListener('click', () => guard(async () => { busy('Reading your team\u2026'); try { await Promise.resolve(cloudSync(true)).catch(() => {}); await t13Load(); } finally { busy(false); } }, 'My team'));
+
+  /* ---- 3.6 the vendor's plan style: Plan style as it is now, without the names of the title block (sig) and the UTM zone ---- */
+  const style13 = () => { const L = lookNow(); return { plStyle: L.plStyle, exp: L.exp }; }, coSty = () => { const s = S.coStyle; return s && s.src === sheetUrl() && s.j && normCo(s.co) === normCo((S.user && S.user.company) || '') ? s : null; };
+  /** What a new project of this company starts with, or null: its own look (meta.look), from the vendor's style. */
+  const newLook13 = () => { const s = coSty(); return sheetV13() && s ? { plStyle: JSON.parse(JSON.stringify(s.j.plStyle || {})), exp: JSON.parse(JSON.stringify(s.j.exp || {})), sig: S.sig || {}, zone: S.zone } : null; };
+  function coStyShow() {
+    const s = coSty(), c = coord13() || (admMaybe() && !!admPass()), m = S.project ? pmeta(S.project) : null, can = m && S.project && m.mode !== 'acceptance' && s && permOk('plan'), differs = can && JSON.stringify({ plStyle: (m.look || lookNow()).plStyle, exp: (m.look || lookNow()).exp }) !== JSON.stringify({ plStyle: s.j.plStyle || {}, exp: s.j.exp || {} });
+    $('coStySay').textContent = s ? `Set by ${s.by || 'your coordinator'}, ${agoText(s.at)}. New projects start with it; the ones you have keep their own look.` : c ? 'Colours, sizes and sheets of your plans. Set them in Plan style, then share them: everyone of your company starts new projects with them.' : 'Your coordinator has not shared a plan style yet. Your plans use the one on this phone.'; $('coStyShare').hidden = !c; $('coStyOpen').hidden = !c || !S.project; $('coStyUse').hidden = !differs; if (differs) $('coStyUse').textContent = `Use our style in \u201c${S.project}\u201d`;
+  }
+  $('coStyShare').addEventListener('click', () => guard(async () => {
+    if (!navigator.onLine) { toast('Connect to the internet first', 3500); return; } const co = (S.user && S.user.company) || ''; if (!(await ask('Share with everyone?', `Everyone of ${co} gets this plan style at their next Sync. New projects start with it; projects that are there keep their own look. The names in the title block and the UTM zone are not shared.`, [{ label: 'Cancel', value: false }, { label: 'Share', value: true, primary: true }]))) return;
+    const j0 = style13(); let j; busy('Sharing the plan style\u2026'); try { j = await post13({ action: 'setStyle', company: co, style: JSON.stringify(j0) }); } finally { busy(false); } LOG.info('style.share', { ok: !!j.ok, n: JSON.stringify(j0).length }); if (!j.ok) { toast(j.error === 'coord' ? 'Only a coordinator can share it' : j.error === 'style' ? 'This plan style is too large to share' : `Not shared: ${inv13Why(j)}`, 5000); return; } S.coStyle = { src: sheetUrl(), co, at: s100(j.at, 40), by: (S.user && S.user.name) || '', j: j0 }; persist(); coStyShow(); toast(`Shared with everyone of ${co}`, 4000);
+  }, 'Not shared'));
+  $('coStyOpen').addEventListener('click', () => guard(async () => { await closeSheet(); await closeSheet(); openStyle(); }, 'Plan style'));
+  $('coStyUse').addEventListener('click', () => guard(async () => { const L = newLook13(), n = S.project; if (!L || !n) return; if (!(await ask('Use our style?', `\u201c${n}\u201d gets your company\u2019s plan style. Its records, cables and edits stay.`, [{ label: 'Cancel', value: false }, { label: 'Use our style', value: true, primary: true }]))) return; const was = pmeta(n).look || lookNow(); lookSet13(n, { ...L, sig: was.sig || L.sig, zone: was.zone || L.zone }); toast('Your company\u2019s plan style is on', 3500); coStyShow(); }, 'Not changed'));
+  /** What the sheet sends an app of this version with its read: the approval keys, the rules, the company's style. */
+  function read13(j, src) {
+    clkNote(j); if (Array.isArray(j.apk)) S.apk = { src, k: j.apk.filter((x) => x && /^P[A-Z0-9]{4,8}$/.test(x.i || '') && /^[A-Za-z0-9_-]{80,100}$/.test(x.k || '')).slice(0, 100).map((x) => ({ i: x.i, k: x.k })) };
+    if (typeof j.styleAt === 'string' && !j.styleAt && S.coStyle && S.coStyle.src === src) delete S.coStyle; const st = j.style; if (st && typeof st.j === 'string' && st.j.length <= 45000) try { const o = JSON.parse(st.j); if (o && typeof o === 'object' && !Array.isArray(o)) S.coStyle = { src, co: (S.user && S.user.company) || '', at: s100(st.at, 40), by: s100(st.by, 80), j: style13Clean(o) }; } catch (e) { LOG.warn('style.read', errInfo(e)); }
+    if (j.logo && j.logo.by) S.logoBy = s100(j.logo.by, 80); if (j.admin && j.admin.u && admPass()) { S.admPass.n = s100(j.admin.n, 80); S.adminMe = { e: S.admPass.e, tok: '', src, at: new Date().toISOString(), ...adminRow(j.admin.u) }; } if (typeof rulesRead13 === 'function') rulesRead13(j, src);
+  }
+  /** A style from the sheet: Plan style's own parts only (never names or a zone). */
+  const style13Clean = (o) => ({ plStyle: o.plStyle && typeof o.plStyle === 'object' && !Array.isArray(o.plStyle) ? C.takeIn({ points: [], v: o.plStyle }).v : {}, exp: Object.fromEntries(LOOK_EXP.filter((k) => o.exp && typeof o.exp === 'object' && o.exp[k] !== undefined).map((k) => [k, C.takeIn({ points: [], v: o.exp[k] }).v])) });
+  /** A project's own Plan style set (the vendor's): used at once when it is the open one. */
+  function lookSet13(n, L) { const m = { ...pmeta(n), look: L, lookSaid: 1 }; if (S.lookOn === n) lookPut(L); S.meta[n] = m; persist(); try { netAfter(); } catch (e) { /* drawn at its opening */ } }
+  /** (4.6) This phone's own approval key: made once; its private half stays in this phone's storage and cannot be read out. */
+  async function apprKey13() { const r = await dbGet('packs', '~apprkey').catch(() => null); if (r && r.priv && r.pub) return r; const kp = await crypto.subtle.generateKey(EC, false, ['sign', 'verify']), k = { k: '~apprkey', priv: kp.privateKey, pub: b64u.enc(new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey))) }; await dbPut('packs', k); return k; }
+  const apprKeyPub = async () => (await apprKey13()).pub;
+
   /* beta 3.3 (QA-08): the admin phone: every company's coordinators (the online sheet's Team tab), Approve or Decline */
   let admCoords = null, admCos = null; // ((beta 7.24, team setup) admCos: each company, sheet v2.43.8)
   async function admTeamCall(body) {
@@ -29721,7 +29975,7 @@
       const coord = c.coord ? ((c.users || []).find((u) => u.email === c.coord) || {}).name || c.coord : '';
       return `<div class="permu" role="listitem" data-co="${e(c.company)}"><div class="permh"><b>${e(c.company)}</b><small>${e([c.teamOn ? 'Team on' : 'Team off (CompanyKeys → Team)', coord ? `coordinator: ${coord}` : 'no coordinator yet: the first user who confirms their email', `${(c.users || []).length} in the Team tab`].join(' · '))}</small></div>`
         + `<div class="row wrap"><button class="btn sm" type="button" data-lk="coord">Coordinator link</button><button class="btn sm" type="button" data-lk="fp">Field partner link</button><button class="btn sm" type="button" data-rep="1">${c.coord ? 'Replace the coordinator' : 'Name the coordinator'}</button></div>`
-        + `<div class="permf" role="group" aria-label="${e(`What the coordinators of ${c.company} may give`)}"><small class="capl">Its coordinators may give:</small>${PERM_SET.filter((x) => !x.gone).map((x) => `<button type="button" class="chip small" data-cap="${x.k}" aria-pressed="${(c.cap || {})[x.k] !== false}" title="${e(`${x.n}: ${x.d}`)}">${e(x.n)}</button>`).join('')}</div></div>`;
+        + `<div class="permf" role="group" aria-label="${e(`What the coordinators of ${c.company} may give`)}"><small class="capl">Its coordinators may give:</small>${PERM_SET.filter(permShown).map((x) => `<button type="button" class="chip small" data-cap="${x.k}" aria-pressed="${(c.cap || {})[x.k] !== false}" title="${e(`${x.n}: ${x.d}`)}">${e(x.n)}</button>`).join('')}</div></div>`;
     }).join('');
   }
   $('admTeamCos').addEventListener('click', (ev) => {
@@ -32334,7 +32588,7 @@
     return out;
   }
   /** Who sets the company logo: a field partner in a team leaves it to his coordinator; a coordinator, or a user on his own, sets it. */
-  const cefCanLogo = () => !!(S.user && S.user.company) && !tmFpTeam();
+  const cefCanLogo = () => !!(S.user && S.user.company) && (sheetV13() ? coord13() || !!admPass() : !tmFpTeam()); // ((beta 7.85) a confirmed coordinator, or an admin)
   const cefLogoNote = () => (!(S.user && S.user.company) ? 'choose your company in Your details first' : 'your coordinator sets it');
   /** A new company logo from a picture file: kept on this phone and shared with the company's users (as Plan settings → Template and logo). */
   async function cefLogoSet(f) {
@@ -32347,7 +32601,7 @@
       if (S.team && S.team.src && S.team.src.url && navigator.onLine !== false) {
         busy('Sharing the logo with your company…');
         try {
-          const j = await cloudRequest({ url: S.team.src.url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'setLogo', company: co, type: L.type, data: L.data, at, ...(keyMode() ? { ckey: S.companyKey } : {}), ...(isAdmin() && S.onlineAdminKey ? { key: S.onlineAdminKey } : {}) }) });
+          const j = await cloudRequest({ url: S.team.src.url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'setLogo', company: co, type: L.type, data: L.data, at, ...(sheetV13() ? admPass() ? { aem: admPass().e, pass: admPass().pass } : { ckey: S.companyKey, email: tmEmail(), tok: tmVerified() ? S.teamMe.tok : '' } : {}), ...(!sheetV13() && keyMode() ? { ckey: S.companyKey } : {}), ...(isAdmin() && S.onlineAdminKey ? { key: S.onlineAdminKey } : {}) }) });
           shared = !!(j && j.ok); if (!shared) LOG.warn('logo.share', { error: j && j.error });
         } catch (e2) { LOG.warn('logo.share', errInfo(e2)); }
       }
@@ -32382,7 +32636,7 @@
       const img = $('setLogoImg'); if (r) { img.src = `data:${r.type};base64,${r.data}`; img.hidden = false; } else { img.hidden = true; img.removeAttribute('src'); }
       $('setLogoInfo').textContent = r ? `${co} logo ✓ · on your plan drawings, CEF plan sheets and splicing details` : co ? `No ${co} logo yet: the sheets show the company name only.` : 'Choose your company in Your details first.';
       $('setLogoSet').textContent = r ? 'Change logo…' : 'Add company logo…'; $('setLogoSet').disabled = !can; $('setLogoDel').hidden = !r; $('setLogoDel').disabled = !can;
-      $('setLogoWho').hidden = can || !co; $('setLogoWho').textContent = can ? '' : 'Your coordinator sets the company logo.';
+      $('setLogoWho').hidden = can || !co; $('setLogoWho').textContent = can ? '' : 'Your coordinator sets the company logo.'; if (sheetV13() && r && S.logoBy) { $('setLogoWho').hidden = false; $('setLogoWho').textContent = `Set by ${S.logoBy}.`; } // (beta 7.85)
     }).catch(() => {});
   }
   $('setLogoSet').addEventListener('click', () => { if (cefCanLogo()) cefPickFile().then((f) => { if (f) guard(() => cefLogoSet(f), 'Logo not saved'); }); });
@@ -34548,6 +34802,7 @@
     list: listPerms() ? JSON.parse(JSON.stringify(listPerms())) : null, pend: S.permPend ? JSON.parse(JSON.stringify(S.permPend)) : null, hold: !!permHold, admin: (() => { try { return permAdmin(); } catch (e) { return null; } })() });
   // ((beta 7.28, the full regression of 2.45.30) a function that keeps the team hooks of v2.43 (patchS, sync, load, render, on, ver, state, beta,
   // sendFile) as its own properties: beta 7.24's one replaced them, and every team regression (t2433c, t24333a–f, smoke21, t243a…) stopped at patchS)
+  window.__polecam.role13 = { role: () => role13(), v13: () => sheetV13(), later: (s) => { clk13 += s * 1000; qr13Tick(); }, pass: () => !!admPass(), join: () => S.join13 || null, look: () => newLook13(), open: async (c, pub) => handleInvite(`${webBase() || 'https://example.test/'}#i=${'DEMO-TEMPLATES-SHEET-0001'}.${c}.${(await keyPrint(pub)).slice(0, 12)}`, true) }; // (beta 7.85) for the tests
   window.__polecam.beta = { test: TEST, store: STORE, web: () => webBase(), qr: (t, n, x) => showQr(t, n, x), send: (x, t) => shareText(x, t) }; // (beta 7.85) for the tests
   window.__polecam.joining = { open: (t, sw) => handleInvite(t, sw), redeem: () => redeemInvite0(false, true), valid: (b) => validTeam(b), org: () => (ORG ? { ...ORG } : null) }; // (beta 7.85) for the tests
   window.__polecam.team = Object.assign(() => JSON.parse(JSON.stringify({ snap: S.teamSnap || null, me: S.teamMe || null, join: S.joinRole || null, adminMe: S.adminMe || null })), window.__polecam.team); // (beta 7.24, team setup) for the tests

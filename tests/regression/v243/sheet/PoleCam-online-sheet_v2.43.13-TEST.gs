@@ -1023,6 +1023,7 @@ function doPost(e) {
   if (body.action === 'read') return read_(body.p && typeof body.p === 'object' ? body.p : {}, s, ad); // v2.43.13: a read with a pass
   if (body.action === 'adminPass') return adminPass_(body, s); // v2.43.13: the 6 digits: a pass of this phone alone
   if (body.action === 'invite2') return invite2_(body, s, ad); // v2.43.13: an invite by role
+  if (body.action === 'joinName') return joinName_(body);
   if (body.action === 'joinStart') return joinStart_(body, s);
   if (body.action === 'joinDone') return joinDone_(body, s);
   if (body.action === 'setStyle') return setStyle_(body, s, ad); // v2.43.13: a vendor's plan style, by its coordinator
@@ -2699,7 +2700,7 @@ function listInvites_(body, s, ad) {
     var nc = inviteNameCol_(sh, false), rc = inviteRoleCol_(sh, false), C = invCols_(sh, false);
     for (var i = rows.length - 1; i >= 0; i--) {
       var row = rows[i], code = String(row[0]).toUpperCase().replace(/[^A-Z0-9]/g, ''); if (code.length < 8) continue;
-      var by = nc >= 0 ? String(row[nc]).replace(/^'/, '').trim().slice(0, 80) : '', mine = inviteMine_(row[7], a), kd = C.kind >= 0 ? strip_(row[C.kind]).toLowerCase() : '', ours = !!a.co && (kd === 'coord' || kd === 'fp') && normCo_(row[1]) === a.co;
+      var by = nc >= 0 ? String(row[nc]).replace(/^'/, '').trim().slice(0, 80) : '', kd = C.kind >= 0 ? strip_(row[C.kind]).toLowerCase() : '', mine = inviteMine_(row[7], a) || (!!kd && !!a.email && strip_(row[7]).toLowerCase() === a.email), ours = !!a.co && (kd === 'coord' || kd === 'fp') && normCo_(row[1]) === a.co;
       if (!made[code]) made[code] = { by: by, mine: mine };
       if ((!a.admin && !mine && !ours) || out.invites.length >= INV_LIST) continue;
       var st = inviteState_(row, raws[i][1], keys, raws[i][0]), at = Date.parse(String(row[2])) || 0;
@@ -2964,6 +2965,8 @@ function joinCheck_(body, e, late) {
   if (I.kind === 'coord' || I.kind === 'fp') { var m = teamFind_(teamTab_('Team'), out.c, function (v) { return v.email.toLowerCase() === maker; }); if (!m || !coordOk_(m.v)) return { no: no_('closed', { by: by }) }; }
   return out;
 }
+/** joinName: { code, company }: all vendors: whether the name typed can join with this link (before the details are asked): never a name back. */
+function joinName_(body) { var lock = LockService.getScriptLock(); if (!lock.tryLock(20000)) return no_('busy'); try { var J = joinCheck_(body, ''); return J.no ? J.no : J.I.kind === 'vendors' ? json_({ ok: true, now: iso_() }) : no_('invite'); } finally { lock.releaseLock(); } }
 /** joinStart: { code, name, mobile, email, company (typed, for all vendors) }: nothing is given out here. */
 function joinStart_(body, s) {
   var e = teamEmail_(body.email); if (!e) return no_('bad email'); var J, cache = CacheService.getScriptCache(), nk = 'tcn:' + hash_(e), n = Number(cache.get(nk) || 0), lock = LockService.getScriptLock(); if (!lock.tryLock(20000)) return no_('busy');

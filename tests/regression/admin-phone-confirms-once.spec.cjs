@@ -1,0 +1,21 @@
+/* Regression test (the owner's settings prompt of 29 Dec 2026, 3.0). What the user saw: whoever typed an email of the Admin users tab was taken for that admin, with no check; and every admin page asked the PIN.
+   Found: 2026-12-29. Fixed in: Beta 7.85 / 2.45.87, with the online sheet script v2.43.13.
+   The rules: the first time an admin taps Invite (or Admin) on a phone, the app asks for the 6 digits sent to their email and gets this phone's own pass; after that, no code and no PIN. An email that is not in the tab gets none. The pass is sent only in the body of a
+   request, never in a web address, and is in no share, backup, move or log. A row deleted from the tab: Admin closes at the next Sync, and says so.
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up (_roles.cjs).
+   Run: node --test tests/regression/admin-phone-confirms-once.spec.cjs */
+'use strict';
+const { test, before, after } = require('node:test'), assert = require('node:assert/strict'), Q = require('./_roles.cjs'), { H, R } = Q; let env; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
+test('the 6 digits once, then neither code nor PIN; the pass leaves the phone only in a request’s body', { timeout: 110000 }, async () => {
+  const w = await Q.world(), { page, ctx, errors } = await Q.phone(env, w, Q.keyState(w, Q.ANA)), urls = []; page.on('request', (q) => urls.push(q.url())); try {
+    assert.equal(await page.evaluate(() => window.__polecam.role13.pass()), false, 'a typed email is no proof'); await Q.settings(page); await page.click('#s13Invite'); let a = await Q.wait(page); assert.equal(a.t, 'The 6 digits we sent to your email'); assert.equal(a.later, false); assert.equal(await page.isVisible('#pgInvite'), false);
+    const good = w.code(Q.ANA.email); await Q.type(page, good === '000000' ? '000001' : '000000'); a = await Q.wait(page); assert.match(await page.textContent('#toast'), /Wrong digits: 4 tries left/); await Q.type(page, good); await page.waitForSelector('#pgInvite:not([hidden])', { timeout: 15000 }); await Q.calm(page); assert.deepEqual(await Q.chips(page, 'i13Kind'), ['One vendor', 'All vendors', 'An admin']);
+    await page.reload(); await page.waitForFunction(() => window.__polecam && window.__polecam.role13 && window.__polecam.role13.pass(), null, { timeout: 40000 }); await page.waitForTimeout(1200); await Q.settings(page); await page.click('#s13Invite'); await page.waitForSelector('#pgInvite:not([hidden])', { timeout: 15000 }); assert.equal(await Q.asked(page), null, 'no code and no PIN any more');
+    const pass = await page.evaluate(() => window.__polecam.S.admPass.pass); assert.ok(pass.length >= 32); await page.evaluate(() => window.__polecam.cloudSync(true)); await page.waitForTimeout(500); assert.ok(urls.length > 3 && !urls.some((u) => u.includes(pass)), 'never in an address'); assert.ok(!(await page.evaluate(() => JSON.stringify(Object.keys(localStorage).filter((k) => /log|flight|alive/.test(k)).map((k) => localStorage.getItem(k))))).includes(pass), 'nor in the log');
+    w.S.tab('Admin users').getRange(2, 1).setValue('someone@demo-owner.example'); await page.evaluate(() => window.__polecam.cloudSync(true)); await page.waitForTimeout(500); assert.match(await page.textContent('#toast'), /You’re no longer an admin of DEMO OWNER/); assert.equal(await page.evaluate(() => window.__polecam.role13.pass()), false); assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+test('an email that is not in the Admin users tab: said, no pass', { timeout: 60000 }, async () => {
+  const w = await Q.world(), { page, ctx } = await Q.phone(env, w, Q.keyState(w, { ...Q.ANA, name: 'Bo Demo', email: 'bo@demo-owner.example' })); try { await Q.settings(page); await page.click('#goAdmin'); const a = await Q.wait(page); assert.match(a.x, /^bo@demo-owner\.example isn’t in the Admin users tab of the online sheet\. Ask an admin of DEMO OWNER to add your row there\.$/); await Q.press(page, 'OK'); assert.equal(await page.evaluate(() => window.__polecam.role13.pass()), false); assert.equal(await page.isVisible('#admin'), false); } finally { await ctx.close(); }
+});
+void H;

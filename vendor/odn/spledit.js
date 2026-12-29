@@ -183,10 +183,10 @@
   function popOff() { if (!POP) return false; POP.b.setAttribute('aria-expanded', 'false'); if (POP.el.id === 'moreMenu') { POP.el.hidden = true; POP.el.classList.remove('popover'); $('moreW').appendChild(POP.el); } else POP.el.remove(); POP = null; return true; }
   function pop(b, html) { var was = POP && POP.b === b; popOff(); if (was) return; var d = html ? document.createElement('span') : $('moreMenu'); if (html) { d.className = 'poptx menu addpal popover oepop'; d.setAttribute('role', 'menu'); d.innerHTML = html; } else { d.hidden = false; d.classList.add('popover'); } document.body.appendChild(d); var r = b.getBoundingClientRect(); d.style.top = r.bottom + 6 + 'px'; d.style.left = Math.max(8, Math.min(window.innerWidth - d.offsetWidth - 8, r.left)) + 'px'; b.setAttribute('aria-expanded', 'true'); POP = { b: b, el: d }; var f = d.querySelector('button:not([disabled]):not([hidden])'); if (f) f.focus({ preventScroll: true }); }
   /** The row on a phone or a tablet, as ACCESS has it: under 900 px the tools used less are in More, the same buttons; on Fibers the drawing's own are not there. */
-  var ROW = ['redoBtn', 'arrBtn', 'rulesBtn', 'resetBtn'], MARK = null, ROWK = '';
+  var ROW = ['exportBtn', 'redoBtn', 'arrBtn', 'rulesBtn', 'resetBtn'], MARK = null, ROWK = '', small = function () { return window.innerWidth < 380; }; // (exportBtn: only on a phone under 380 px, where the row would not fit)
   function row(dr) {
-    var ph = phone(), k = ph + '|' + dr; if (k === ROWK) return; ROWK = k; popOff(); if (!MARK) MARK = ROW.map(function (id) { var b = $(id), m = document.createComment(id); b.parentNode.insertBefore(m, b); return { id: id, b: b, m: m }; });
-    MARK.forEach(function (o) { if (ph && (dr || o.id === 'arrBtn' || o.id === 'resetBtn')) $('moreMenu').appendChild(o.b); else o.m.parentNode.insertBefore(o.b, o.m.nextSibling); }); $('moreW').hidden = !ph; $('modeSeg').hidden = ph && !dr;
+    var ph = phone(), sm = small(), k = ph + '|' + dr + '|' + sm; if (k === ROWK) return; ROWK = k; popOff(); if (!MARK) MARK = ROW.map(function (id) { var b = $(id), m = document.createComment(id); b.parentNode.insertBefore(m, b); return { id: id, b: b, m: m }; });
+    MARK.forEach(function (o) { if (o.id === 'exportBtn' ? ph && dr && sm : ph && (dr || o.id === 'arrBtn' || o.id === 'resetBtn')) $('moreMenu').appendChild(o.b); else o.m.parentNode.insertBefore(o.b, o.m.nextSibling); }); $('moreW').hidden = !ph; $('modeSeg').hidden = ph && !dr;
   }
   var tile = function (a, ic, t, v) { return '<button type="button" class="tile" role="menuitem" data-oe="' + a + '"' + (v ? ' data-v="' + v + '"' : '') + '><svg class="i"><use href="#' + ic + '"/></svg><span>' + esc(t) + '</span></button>'; };
   function onAct(a, v) {
@@ -221,7 +221,7 @@
     X = h; Object.defineProperty(CORE, 'HOST', { get: function () { return h.host(); } }); if (window.UIedit) { window.UIedit.copyIds = function () { return []; }; }
     var s = $('sheets'); s.addEventListener('pointerdown', down); s.addEventListener('pointermove', move); s.addEventListener('pointerup', up); s.addEventListener('pointercancel', up); s.addEventListener('touchmove', noScroll, { passive: false }); document.addEventListener('click', click);
     document.addEventListener('change', function (e) { if (e.target && e.target.id === 'hlAny') window.UItb.tbAct('hlpick', String(e.target.value || '').toUpperCase()); }); document.addEventListener('input', function (e) { var k = e.target && e.target.getAttribute && e.target.getAttribute('data-oek'); if (!k) return; FINDP = e.target.value.trim().toUpperCase(); boxPole(k); var i = $('oePole'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); });
-    var PH = phone(); window.addEventListener('resize', function () { if (phone() !== PH) { PH = phone(); ROWK = ''; bar(); } });
+    var PH = phone() + '|' + small(); window.addEventListener('resize', function () { var n = phone() + '|' + small(); if (n !== PH) { PH = n; ROWK = ''; bar(); } });
     return { on: edOn, after: bar, key: key, back: back, setMode: setMode, ST: ST, photos: function (ref) { return window.UIph ? window.UIph.row(/^cab:/.test(ref) ? ref : 'enc:' + ref.replace(/:/g, '=')) : ''; }, fill: function () { if (window.UIph) window.UIph.fill(); } };
   };
 })();
