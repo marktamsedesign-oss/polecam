@@ -3926,7 +3926,7 @@
         if (x.kind === 4) { pic(PL.images[x.ix], A); setM(SA); continue; }
         const st = PL.styles[x.style], col = (X && X.col) || st.c;
         /* (beta 7.84, the owner's photo 5) its line or arrow to what it names, while it is dragged: to the same point as before, from where the label is now (as the plan draws it once it is let go) */
-        if (x.ld && !X && (A[4] || A[5]) && isOdn(drw.project)) { const m = drw.ph && drw.ph.mv ? drw.ph.mv[i] : null, Q = m && m.ed && m.ed.clo && window.GeDxfPdf ? (LDG.get(i) || LDG.set(i, ((B) => window.GeDxfPdf.ptrGeo({ cx: B[0], cy: B[1], w: B[2], h: B[3], a: B[4] || 0 }, m.ed.clo))(drwMvBox(m, i))).get(i)) : null, O = PL.origin, u = (q) => [q[0] - O[0], q[1] - O[1]]; if (Q && drw.mvDrag && drw.mvDrag.i === i) drw.mvDrag.arw = { a0: Q.a0, a1: Q.a1, box: drwMvBox(m, i) }; setM(S0); const p = new Path2D(), V = x.V || []; let on = true;
+        const m0 = x.ld && drw.ph && drw.ph.mv ? drw.ph.mv[i] : null; if (x.ld && !X && (A[4] || A[5]) && (isOdn(drw.project) || (m0 && m0.ed && m0.ed.clo && m0.ed.clo.nw))) { const m = m0, Q = m && m.ed && m.ed.clo && window.GeDxfPdf ? (LDG.get(i) || LDG.set(i, ((B) => window.GeDxfPdf.ptrGeo({ cx: B[0], cy: B[1], w: B[2], h: B[3], a: B[4] || 0 }, m.ed.clo))(drwMvBox(m, i))).get(i)) : null, O = PL.origin, u = (q) => [q[0] - O[0], q[1] - O[1]]; if (Q && drw.mvDrag && drw.mvDrag.i === i) drw.mvDrag.arw = { a0: Q.a0, a1: Q.a1, box: drwMvBox(m, i) }; setM(S0); const p = new Path2D(), V = x.V || []; let on = true;
           if (Q) { if (Q.none || (x.kind === 0 && !Q.far)) on = false; else { const w = 0.38 * m.ed.clo.th, n = [-Q.v[1] * w, Q.v[0] * w], W = (x.kind === 0 ? [Q.b0, Q.a0] : [Q.a1, [Q.b0[0] + n[0], Q.b0[1] + n[1]], [Q.b0[0] - n[0], Q.b0[1] - n[1]]]).map(u); W.forEach((q, k) => (k ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1]))); if (x.kind) p.closePath(); } }
           else if (x.kind === 0 && V.length > 1 && m) { const c = [m.box[0] - O[0], m.box[1] - O[1]], d2 = (q) => Math.hypot(q[0] - c[0], q[1] - c[1]), k0 = d2(V[0]) >= d2(V[V.length - 1]) ? 0 : V.length - 1; V.forEach((q, k) => { const z = k === k0 ? q : [q[0] + A[4], q[1] + A[5]]; if (k) p.lineTo(z[0], z[1]); else p.moveTo(z[0], z[1]); }); }
           else V.forEach((q, k) => { if (k) p.lineTo(q[0], q[1]); else p.moveTo(q[0], q[1]); });
@@ -4230,7 +4230,7 @@
     if (P && P.lead) { o.leadOff = true; o.leaders = { photo: !!P.lead.photo, details: !!P.lead.details, number: !!P.num.leader, labels: !!P.lead.labels }; }
     if (P && P.clo && P.clo.style === 'bubble') o.cloStyle = 'bubble';
     if (P && P.nap && (P.nap.lw !== 50 || P.nap.ta !== 'along')) o.napBox = { lw: P.nap.lw, ta: P.nap.ta }; // ((stage 40, item 157) Plan style › NAP boxes: their lines and their label, sent when not the default)
-    if (ODN && ODN.netOf(m) === 'odn') { const s = ODN.setOf(m); o.odn = { ver: s.ver, nap: s.nap, ...(s.ver === 2 && s.block ? { block: s.block } : {}), ...(ODN.gapOf(m) !== 1 ? { gap: ODN.gapOf(m) } : {}), ...odnTwoOf(m) }; } // ((beta 7.72, ODN session 5) Version 2's NAP block; (beta 7.73) Version 1's boxes)
+    if (ODN && ODN.netOf(m) === 'odn') { const s = ODN.setOf(m); o.odn = { ver: s.ver, nap: s.nap, ...(s.ver === 2 && s.block ? { block: s.block } : {}), ...(ODN.gapOf(m) !== 1 ? { gap: ODN.gapOf(m) } : {}), ...odnTwoOf(m) }; } else if (ODN && m && m.plook) { const q = ODN.lookOf(m); if (q.sd || q.nm || q.rd) o.look = { ...(q.sd ? { sd: 1, gap: q.gap } : {}), ...(q.nm ? { nm: 1 } : {}), ...(q.rd ? { rd: 1 } : {}) }; } // ((beta 7.84) CORE and ACCESS: what the owner finalized for them) // ((beta 7.72, ODN session 5) Version 2's NAP block; (beta 7.73) Version 1's boxes)
     if (P && P.pole && P.pole.llForm === 'one') o.llForm = 'one'; // ((beta 7.23, fixes) Plan style › Lat / long: Lat, Long, on one line)
     const go = m && m.gridOff; if (isObj(go) && Number.isFinite(+go.e) && Number.isFinite(+go.n) && (+go.e || +go.n)) o.gridOff = [+go.e, +go.n]; // ((beta 7.29, grid moved) the map sheets' grid moved on the Drawing
     const tx = mvOk(m && m.mvText, Array.isArray); if (Object.keys(tx).length) o.text = Object.fromEntries(Object.entries(tx).map(([k, L]) => [k, L.map((x) => (x == null ? '' : String(x)))])); // ((beta 7.12, Drawing edit) the texts edited, the notes added, the draw order: only those set)
@@ -4830,7 +4830,7 @@
     if (U.whole) { for (const [k, v] of Object.entries(U.whole)) if (v == null) delete m[k]; else m[k] = v; // ((beta 7.70) the As-Plan's drawing taken: the rest of the Drawing as it was, its Plan style in use with it
       if (S.lookOn === proj) { if (m.look) lookPut(m.look); else { lookPut(S.lookMine); delete S.lookMine; delete S.lookOn; } } }
     S.meta = S.meta || {}; S.meta[proj] = m; persist();
-    if (U.og) { odnGapPut(U.og); if (!(U.recs && U.recs.length) && !U.route) return true; } // ((beta 7.76.1) the space between the cables)
+    if (U.og) { cabGapPut(U.og); if (!(U.recs && U.recs.length) && !U.route) return true; } // ((beta 7.76.1) the space between the cables)
     if (U.ar) { const o = { ...(pmeta(proj).odn || {}), areas: U.ar }; if (!U.ar.length) delete o.areas; S.meta[proj] = { ...pmeta(proj), odn: o }; persist(); const t = arStk[arStk.length - 1]; if (t && t.list === U.ar) arStk.pop(); arDraw(); if (!(U.recs && U.recs.length) && !U.route) return true; } // ((beta 7.72, ODN) an area drawn, changed or deleted)
     if (!(U.recs && U.recs.length) && !U.route) return false;
     for (const x of U.ph || []) await dbPut('photos', x).catch(() => {});
@@ -5584,15 +5584,15 @@
       if (B.length > 1) B.forEach((z) => say(z.lcp ? { lcp: z.key } : { nap: z.key }, z.id || (z.lcp ? 'the LCP' : 'the NAP'))); else { const q = lkOfFocus(focus); if (q) say(q); } /* (a pole with an LCP and its NAP: each by its name) */ const n1 = B.find((x) => !x.lcp), z = /^nap:(.+)$/.exec(focus) || (n1 ? [0, n1.key] : null); if (z) opmItem(z[1]).forEach((x) => add(M, x.a, x.t, x.tip, x.ico, () => { drwCtxClose(); x.go(); })); if (z && abOn()) { const had = arList().some((a) => a.k === 'nap' && a.nap === z[1]); add(M, 'bound', had ? 'Change its boundary' : 'Draw its boundary', 'The area this NAP covers: tap its corners', '#i-odnarea', () => { drwCtxClose(); guard(() => arForNap(z[1], 'drawing'), 'Not drawn'); }); }
       { const k = z ? z[1] : (/^lcp:(.+)$/.exec(focus) || [])[1] || (B.length ? B[0].key : ''); if (k) ordItem(k).forEach((x) => add(M, x.a, x.t, x.tip, x.ico, () => { drwCtxClose(); guard(x.go, 'Not opened'); })); } } // (beta 7.77)
     if (cab) { const b = add(M, 'cabgap', 'Space between cables', 'How far apart cables on the same street are drawn', '#i-route', () => { const was = M.querySelector('.sub'); if (was) { was.remove(); b.setAttribute('aria-expanded', 'false'); return; }
-      const now = ODN.gapOf(pmeta(drw.project)), D = document.createElement('div'); D.className = 'sub'; D.setAttribute('role', 'group'); D.setAttribute('aria-label', 'Space between cables'); ODN.CABLE_GAPS.forEach(([v, t]) => { const x = add(D, 'cabgapto', t, `${t}${v === 1 ? ' (as it comes)' : ''}`, '', () => drwGapSet(v), 'menuitemradio'); x.dataset.v = String(v); x.setAttribute('aria-checked', String(v === now)); });
+      const now = cabGapNow(pmeta(drw.project)), D = document.createElement('div'); D.className = 'sub'; D.setAttribute('role', 'group'); D.setAttribute('aria-label', 'Space between cables'); ODN.CABLE_GAPS.forEach(([v, t]) => { const x = add(D, 'cabgapto', t, `${t}${v === 1 ? ' (as it comes)' : ''}`, '', () => drwGapSet(v), 'menuitemradio'); x.dataset.v = String(v); x.setAttribute('aria-checked', String(v === now)); });
       b.after(D); b.setAttribute('aria-expanded', 'true'); drwCtxPlace(+M.dataset.x || 0, +M.dataset.y || 0); (D.querySelector('[aria-checked="true"]') || D.querySelector('button')).focus({ preventScroll: true }); }); b.setAttribute('aria-haspopup', 'true'); b.setAttribute('aria-expanded', 'false'); }
   }
   /** The RUNs that go along a span (its key "a|b"), the first one first. */
   const drwRunsAt = (key) => { const [a, b] = String(key || '').split('|'); return drw && drw.R && drw.R.fib ? drw.R.fib.list.filter((f) => f.path && f.path.some((p, i) => i && ((f.path[i - 1] === a && p === b) || (f.path[i - 1] === b && p === a)))).map((f) => f.n) : []; };
   /** The space between the cables changed on the Drawing (in View: Edit on first, as any change to the plan): one step of Undo, the plan drawn again. */
   function drwGapSet(v) {
-    drwCtxClose(); if (!drw) return; const now = ODN.gapOf(pmeta(drw.project)); if (now === v) return; if (!drwEditing()) { drwModeSet('edit', 'menu'); if (!drwEditing()) return; }
-    drwUndoPush('space between cables', null, { og: now }); odnGapPut(v); LOG.info('draw.cable.gap', { v }); drwRecsShow();
+    drwCtxClose(); if (!drw) return; const now = cabGapNow(pmeta(drw.project)); if (now === v) return; if (!drwEditing()) { drwModeSet('edit', 'menu'); if (!drwEditing()) return; }
+    drwUndoPush('space between cables', null, { og: now }); cabGapPut(v); LOG.info('draw.cable.gap', { v }); drwRecsShow();
   }
   /** The menu opened at (x, y) (page pixels): the toolbar's tools for what is selected; at: the empty plan there ({ clientX, clientY }): Add text here. False: nothing to offer. */
   function drwCtxOpen(x, y, at) {
@@ -19797,8 +19797,8 @@
   const PL_NOT_ODN = ['plCloRow', 'plLoopRow']; // (common rows an ODN project has its own switch for)
   function plNetRender() {
     const net = S.project && !isAcc() ? netOf() : '', odn = net === 'odn', s = odnSet();
-    $('plGrpNet').hidden = !net; $('plGrpNetT').textContent = ODN.NET_LABEL[net] || ''; $('plGrpNetS').textContent = odn ? 'this project only' : net ? `nothing only for ${ODN.NET_LABEL[net]} projects yet: they use Common` : '';
-    $('stOdn').hidden = !odn; PL_NOT_ODN.forEach((id) => { $(id).hidden = odn; }); if (!odn) return;
+    $('plGrpNet').hidden = !net; $('plGrpNetT').textContent = ODN.NET_LABEL[net] || ''; $('plGrpNetS').textContent = net ? 'this project only' : '';
+    $('stOdn').hidden = !odn; PL_NOT_ODN.forEach((id) => { $(id).hidden = odn; }); $('stLook').hidden = !net || odn; if (net && !odn) lookFill(); if (!odn) return;
     odnChips($('psOdnVer'), ODN_VER, s.ver, (v) => guard(() => netAsk({ ver: v }), 'Not changed')); odnChips($('psOdnLeg'), odnLegL(pmeta(S.project)), s.rules.legFibers, odnLegPick); odnChips($('psOdnNap'), odnNaps(s.ver), odnNapK(s), odnNapPut);
     { const D = ODN.drawOf(pmeta(S.project)); [['nap', 'N'], ['cluster', 'C']].forEach(([k, x]) => { $(`psAr${x}On`).checked = D[k].on; $(`psAr${x}Col`).value = D[k].color; $(`psAr${x}Line`).value = D[k].line; $(`psAr${x}W`).value = String(D[k].w); }); $('psArNames').checked = ODN.areaNames(pmeta(S.project)); odnPreFill(); }
     { const G = $('psOdnGap'); if (!G.options.length) ODN.CABLE_GAPS.forEach(([v, t]) => G.add(new Option(t, String(v)))); G.value = String(ODN.gapOf(pmeta(S.project))); }
@@ -19812,6 +19812,17 @@
   $('psOdnGap').addEventListener('change', (e) => odnGapPut(+e.target.value));
   /** (beta 7.76.1) The space between the cables of the open ODN project (Plan style, or a right-click on a cable on the Drawing). */
   function odnGapPut(v) { const { gap, ...w } = (pmeta(S.project).odn || {}).draw || {}; odnPut({ draw: { ...w, ...(v && v !== 1 ? { gap: v } : {}) } }); }
+  /* ---- (beta 7.84, the owner, 29 Dec 2026: "Every Common Features on Access/Core Network type must be the same to ODN as well"; his finalized list) A CORE or ACCESS plan as an ODN's: cables side by side with the space between them, a
+     cable's name between two closures, boxes inside the road. Each its own switch, kept with the project (meta.plook): on in a new project, off in one made before until its user turns it on. ---- */
+  function lookFill() {
+    const q = ODN.lookOf(pmeta(S.project)); [['Sd', 'sd'], ['Nm', 'nm'], ['Rd', 'rd']].forEach(([i, k]) => { $(`psLook${i}`).checked = !!q[k]; }); const G = $('psLookGap'); if (!G.options.length) ODN.CABLE_GAPS.forEach(([v, t]) => G.add(new Option(t, String(v)))); G.value = String(q.gap); $('psLookGapRow').hidden = !q.sd;
+    const ss = $('stLook').querySelector('.secsum'), on = [q.sd && 'side by side', q.nm && 'names between closures', q.rd && 'boxes inside the road'].filter(Boolean); if (ss) ss.textContent = on.length ? on.join(' \u00b7 ') : 'as before';
+  }
+  function lookPut2(o) { const n = S.project; if (!n || isOdn(n)) return; S.meta[n] = { ...pmeta(n), plook: { ...(pmeta(n).plook || {}), ...o } }; LOG.info('project.look', { k: Object.keys(o).join(',') }); netAfter(); }
+  [['Sd', 'sd'], ['Nm', 'nm'], ['Rd', 'rd']].forEach(([i, k]) => $(`psLook${i}`).addEventListener('change', (e) => lookPut2({ [k]: e.target.checked ? 1 : 0 }))); $('psLookGap').addEventListener('change', (e) => cabGapPut(+e.target.value));
+  /** The space between the cables of the open project, whatever its network type, and what it is now. */
+  const cabGapNow = (m) => (ODN.netOf(m) === 'odn' ? ODN.gapOf(m) : ODN.lookOf(m).gap);
+  function cabGapPut(v) { if (isOdn()) { odnGapPut(v); return; } const n = S.project, { gap, ...w } = pmeta(n).plook || {}; if (!n) return; S.meta[n] = { ...pmeta(n), plook: { ...w, ...(v && v !== 1 ? { gap: v } : {}) } }; netAfter(); }
   $('psOdnLoop').addEventListener('change', () => odnPut({ loops: $('psOdnLoop').checked })); $('psOdnClo').addEventListener('change', () => odnPut({ aclo: $('psOdnClo').checked }));
   function renderPlanSet() {
     if (!$('psCA')) return; plNetRender();
@@ -25885,7 +25896,7 @@
   }
   $('npFromPlan').addEventListener('change', () => npNetRender()); $('curOltFix').addEventListener('click', () => guard(() => oltFix(S.project), 'Not changed'));
   /** What a new project keeps of it. */
-  const npNetMeta = () => ({ net: npNet, ...(npNet === 'odn' ? { odn: { ver: npOdn.ver, nap: npOdn.nap, ord: 1, ...(npOdn.nap === 16 && npOdn.sp === 2 ? { sp: 2 } : {}), ...(npOdn[ODN.rulesKey(npOdn.ver)] ? { [ODN.rulesKey(npOdn.ver)]: npOdn[ODN.rulesKey(npOdn.ver)] } : {}) } } : {}) });
+  const npNetMeta = () => ({ net: npNet, ...(npNet === 'odn' ? {} : { plook: { sd: 1, nm: 1, rd: 1 } }) /* ((beta 7.84, the owner's finalized list) a new CORE or ACCESS plan as ODN draws it: Plan style has each switch; a project made before: as it was) */, ...(npNet === 'odn' ? { odn: { ver: npOdn.ver, nap: npOdn.nap, ord: 1, ...(npOdn.nap === 16 && npOdn.sp === 2 ? { sp: 2 } : {}), ...(npOdn[ODN.rulesKey(npOdn.ver)] ? { [ODN.rulesKey(npOdn.ver)]: npOdn[ODN.rulesKey(npOdn.ver)] } : {}) } } : {}) });
   /** Written on the open project (or name): its network type, or some of its ODN settings; what shows it drawn again. */
   function netPut(net, name) { const n = name || S.project; if (!n || !ODN.NET_LABEL[net] || netOf(n) === net) return; S.meta = S.meta || {}; S.meta[n] = { ...pmeta(n), net, ...(net === 'odn' && !pmeta(n).odn ? { odn: { ver: 2, nap: 16, ord: 1 } } : {}) }; LOG.info('project.net', { net }); netAfter(); }
   function odnPut(o, name) { const n = name || S.project; if (!n) return; S.meta = S.meta || {}; S.meta[n] = { ...pmeta(n), odn: { ...(pmeta(n).odn || {}), ...o } }; LOG.info('project.odn', { k: Object.keys(o).join(',') }); netAfter(); if (o.ver && n === S.project) renderCableSel(); /* (Route's cables: the 6C drop cable on Version 1 only) */ }
@@ -27361,6 +27372,7 @@
     const from = k === 'survey' && purpose === 'As-built' ? $('npFromPlan').value : '', AS = from ? await asbBuild(name, from) : null; // ((beta 7.61, H) read first: nothing is made when it cannot be read
     S.projects.push(name);
     S.meta[name] = k === 'survey' ? { mode: 'survey', purpose, ...npNetMeta(), ...sm } : locAuto({ mode: 'acceptance', stage: k, ...sm }, true); // ((stage 11, templates) projects no longer choose a template)
+    if (from && S.meta[name].plook) { const q = pmeta(from).plook; if (q) S.meta[name].plook = { ...q }; else delete S.meta[name].plook; } // ((beta 7.84) an As-Built looks as its As-Plan)
     if (k === 'survey') projKey(name); // v2.42.6: the credits' project key, with the project from the start (it travels with shares and backups)
     if (AS) await asbPut(name, AS);
     S.project = name; persist(); pfTopSet(name); renderPoles(); queueProgress(name, ['surveyStart']); // the survey start date goes to the online sheet ((beta 7.67) first in Projects)
