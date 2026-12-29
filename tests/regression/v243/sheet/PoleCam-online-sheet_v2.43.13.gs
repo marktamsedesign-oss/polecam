@@ -2885,11 +2885,11 @@ function passNew_(e, name, body) {
   return { pass: pass, phone: id + (dev ? ' \u00b7 ' + dev : '') };
 }
 function pub_(v) { var t = String(v || ''); return /^[A-Za-z0-9_-]{80,100}$/.test(t) ? t : ''; }
-/** adminPass: the 6 digits of adminCode, then a pass of this phone alone. */
+/** adminPass: the 6 digits of adminCode, then a pass of this phone alone. (With the owner's company key, as an admin link gives it: the phone that has just made the list has no invite.) */
 function adminPass_(body, s) {
   if (!readOk_(body, s)) return no_('key'); var e = String(body.email || '').trim().toLowerCase();
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
-  try { var bad = adminDigits_(e, body.code); if (bad) return json_(bad); var u = adminRowOf_(e); if (!u) return no_('expired'); var p = passNew_(e, u.n || body.name, body); return json_({ ok: true, pass: p.pass, phone: p.phone, user: u, now: iso_() }); } finally { lock.releaseLock(); }
+  try { var bad = adminDigits_(e, body.code); if (bad) return json_(bad); var u = adminRowOf_(e); if (!u) return no_('expired'); var p = passNew_(e, u.n || body.name, body), K = companyKeys_(), own = seeAll_().filter(function (c) { return K[c]; })[0]; return json_({ ok: true, pass: p.pass, phone: p.phone, user: u, ckey: own ? K[own].key : '', company: own ? K[own].name : '', now: iso_() }); } finally { lock.releaseLock(); }
 }
 /** adminPub: this phone's approval key, sent once by a phone that got its pass before it had one. */
 function adminPub_(body, ad) { var k = pub_(body.pub); if (!k) return no_('pub'); put13_(tab13_('Admin phones'), ad.r, { pub: k }); return json_({ ok: true }); }
