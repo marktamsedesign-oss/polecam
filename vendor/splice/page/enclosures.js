@@ -1043,10 +1043,18 @@
       say: nm(id) + ': ' + (inn.length ? 'fed from ' + inn.map(function (c) { return nm(c.start === id ? c.end : c.start); }).filter(function (v, i, L) { return L.indexOf(v) === i; }).join(', ') : 'no feed yet') + splitSay(past.to) };
   }
   function splitSay(to) { return to.length ? ' · split to ' + to.map(nm).join(', ') : ''; }
+  /* (beta 7.84, the owner's finalized list, 29 Dec 2026: "Link highlighter (Map, Drawing, splicing the same)") the link of a closure, a dummy NAP, an ODF, a cable, or of what was picked on the Map or the Drawing: ../link.js */
+  function linkPath(q, view, key) {
+    var T = window.GeLink ? window.GeLink.of(ctx(), q, function (id) { return (ctx().B.ptBy || {})[id] ? nm(id) : ''; }) : null, set = {}; if (!T) return null; if (T.ids.length) T.ids.forEach(function (id) { connParts(id, view).forEach(function (k) { set[k] = 1; }); }); else T.pcs.forEach(function (p) { set['cab:' + p.key] = 1; });
+    return { key: String(key || 'link'), parts: withWay(Object.keys(set), view), ends: T.ends.map(function (e) { return 'sym:' + ((ctx().B.ptBy || {})[e] ? e : 'off:' + e); }), color: LIVE_BLUE, conns: T.ids, say: T.name + ': ' + T.sub, link: q };
+  }
+  /* what is lit, as the app asks for it: the link itself, or its connections by their first cable and fiber */
+  function linkOf(pth) { if (!pth) return null; if (pth.link) return pth.link; if (pth.trace) return { k: pth.trace.k }; var L = (Jn().conns || []).filter(function (c) { return (pth.conns || []).indexOf(c.id) >= 0; }).map(function (c) { return c.key; }); return L.length ? { cn: L } : null; }
   /* the path of what a tap picked (a port's label, a fiber's label or line, a splice): every fiber it is part of, end to end; null: none */
   function pathOf(key, view) {
     var a = C.pkOf(key || '', view), own = (a.kind === 'lbl' && /^c/.test(a.pc || '')) || (view !== 'det' && a.kind === 'fib' && a.pc != null) ? C.partInfo(key, view).conn || [] : null;
-    if (a.kind === 'sym') return ST.mode === 'edit' ? null : boxPath(a, view, key); /* (in Edit a box is picked to be moved: nothing lit) */
+    if (ST.mode !== 'edit' && /^cab:/.test(key || '')) return linkPath({ k: String(key).slice(4).replace(/@.*$/, '') }, view, key) || null;
+    if (a.kind === 'sym') return ST.mode === 'edit' ? null : boxPath(a, view, key) || linkPath({ pt: a.id }, view, key); /* (in Edit a box is picked to be moved: nothing lit) */
     if (!own && !/^(port|fib|spl):/.test(key || '')) return null;
     var hits = [], set = {}, ends = [];
     (Jn().conns || []).forEach(function (cn) {
@@ -1083,6 +1091,6 @@
   }
 
   window.UIenc = { dnapFlds: dnapFlds, sizeFld: sizeFld, ctbfFlds: ctbfFlds, repoint: repoint, ctbfHtml: ctbfHtml, ctAct: ctAct, removeCab: removeCab, delNotes: delNotes, isCv: isCv, cabName: cabName, splOf: splOf, typeHtml: typeHtml, typeChoices: typeChoices, setType: setType, fromSite: fromSite, holds: holds, strCheck: strCheck, strNeed: strNeed, setStr: setStr, strAuto: strAuto, boq: boq, boqHtml: boqHtml, straight: straight, toType: toType, hasCanvas: hasCanvas, canvasHtml: canvasHtml, cvAct: cvAct, cvFormAct: cvFormAct, cvForm: cvForm, connParts: connParts, patchTbf: patchTbf, tbfTxt: tbfTxt, crossings: crossings, crossNow: crossNow, limit: limit, sizeOf: sizeOf, count: count, countTxt: countTxt, limits: limits, portsOf: portsOf, dnapFace: dnapFace, dnapHtml: dnapHtml, sizeHtml: sizeHtml, setSize: setSize,
-    pigOf: pigOf, pigN: pigN, portsN: portsN, setPig: setPig, reroute: reroute, pathOf: pathOf, fiberParts: fiberParts, fiberTrace: fiberTrace, traceParts: traceParts, showTrace: showTrace, idRow: idRow, renAct: renAct, recField: recField, placeStart: placeStart, placeTap: placeTap, placeCab: placeCab, placeEnd: placeEnd, looseOf: looseOf, ptForm: ptForm, ptSave: ptSave, stRow: stRow, setSt: setSt, stMut: stMut, odfSizeSel: odfSizeSel, stSel: stSel, CLO_SIZES: SIZES, delOf: delOf, delItems: delItems, putClosure: putClosure, planSay: planSay, madeHere: madeHere, placed: function (id, cab) { return cab ? placedCab(id) : placedPt(id); }, delRow: delRow, hiddenHtml: hiddenHtml, unhide: unhide, cabStRow: cabStRow, cabSt: cabSt, copyAt: copyAt, setCabSt: setCabSt, cabForm: cabForm, cabSave: cabSave,
+    pigOf: pigOf, pigN: pigN, portsN: portsN, setPig: setPig, reroute: reroute, pathOf: pathOf, fiberParts: fiberParts, fiberTrace: fiberTrace, linkPath: linkPath, linkOf: linkOf, traceParts: traceParts, showTrace: showTrace, idRow: idRow, renAct: renAct, recField: recField, placeStart: placeStart, placeTap: placeTap, placeCab: placeCab, placeEnd: placeEnd, looseOf: looseOf, ptForm: ptForm, ptSave: ptSave, stRow: stRow, setSt: setSt, stMut: stMut, odfSizeSel: odfSizeSel, stSel: stSel, CLO_SIZES: SIZES, delOf: delOf, delItems: delItems, putClosure: putClosure, planSay: planSay, madeHere: madeHere, placed: function (id, cab) { return cab ? placedCab(id) : placedPt(id); }, delRow: delRow, hiddenHtml: hiddenHtml, unhide: unhide, cabStRow: cabStRow, cabSt: cabSt, copyAt: copyAt, setCabSt: setCabSt, cabForm: cabForm, cabSave: cabSave,
     inject: inject, patchUsed: patchUsed, addForm: addForm, act: act, removeHtml: removeHtml, isX: isX, DNAP_MAX: DNAP_MAX, LIGHT: LIGHT };
 })();

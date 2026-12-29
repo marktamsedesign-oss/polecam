@@ -415,3 +415,5 @@ odn-dummy-nap-only-far-from-a-nap-box.test.cjs
 odn-dummy-nap-labelled-as-a-nap.test.cjs
 odn-turn-at-a-crossing-always-held.test.cjs
 access-plan-looks-as-odn.test.cjs
+access-link-highlighter.test.cjs
+access-link-highlighter-and-boxes.spec.cjs

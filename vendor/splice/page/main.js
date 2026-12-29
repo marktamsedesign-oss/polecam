@@ -487,7 +487,7 @@
     ST.sel = ['sym:' + f]; P().openPanel(C.pageOf(f));
   }
   /* the app calls these: back (the phone's Back: a box or a list open closes, not the page; false: nothing was open), flush (closing: save now) */
-  window.AskPage = { app: true, placeOf: placeOf, state: ST, asbDiff: function () { return asbDiff(); }, flush: function () { C.flush(); }, undo: function () { C.undo(); }, redo: function () { C.redo(); }, render: render, exportAs: exportAs, compute: function () { return ST.ctx; },
+  window.AskPage = { app: true, light: function (q) { if (window.UIstage) window.UIstage.lightFrom(q || null); } /* (beta 7.84) what is lit on the Map or the Drawing */, placeOf: placeOf, state: ST, asbDiff: function () { return asbDiff(); }, flush: function () { C.flush(); }, undo: function () { C.undo(); }, redo: function () { C.redo(); }, render: render, exportAs: exportAs, compute: function () { return ST.ctx; },
     back: function () {
       if (pop) { closePop(); return true; }
       if (window.GeTxt && window.GeTxt.close(document)) return true; /* ((stage 37, item 138) Edit text open: Cancel) */
@@ -557,6 +557,7 @@
       catch (e) { /* work this page cannot draw: the project afresh rather than a blank page (the app keeps the saved work until a change) */
         C.openProject(C.AK.fromApp(d.project), null, o); toast('Your saved splicing could not be shown, so this starts afresh. It is kept until you change something.', 'bad'); }
       P().openPanel('home', { from: 'boot' }); if (!(d.back && placeBack(d.back))) focusOn(d.focus); else toast('Back where you were');
+      try { var lq = C.HOST && C.HOST.lit ? C.HOST.lit() : null; if (lq && window.UIstage) window.UIstage.lightFrom(lq); } catch (e) { /* no light */ } /* (beta 7.84) */
       /* ((beta 7.61, E) the CEF plans' riser closures the app has just saved on their pole records: one step, so Undo takes them back off (and they stay off) */
       var cp = Array.isArray(d.cefPut) ? d.cefPut.filter(function (x) { return x && x.pole; }) : [];
       if (cp.length && !ST.viewOnly && C.canHost('cloAdd')) C.change('Riser closure from the CEF plan', function () {}, { look: true, host: cp.map(function (x) { return C.op('clo', '', { act: 'cefput', pole: x.pole, plan: x.plan }); }), say: 'From the CEF plan: a closure on ' + cp.map(function (x) { return x.name; }).join(', ') + ' (its riser pole). Undo takes it off.' });

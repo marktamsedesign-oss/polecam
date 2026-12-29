@@ -18,7 +18,7 @@ function build(look, more, wide) {
   J.runs = [{ cable: 'F48', label: 'PROPOSED 48C', pts: PA.map((id) => xy(AT[id])) }]; J.cableRoute = 'road'; J.areas = null; if (look) J.look = look; Object.assign(J, more || {}); const r = P.T.build(SEED, { ...J, prevEd: true }), M = new Map(r.report.movable.map((m) => [m.id, m])), tx = [...P.entsOf(r.text).values()].filter((e) => e.type === 'TEXT').map((e) => ({ s: e.text, q: [+(P.g1(e, 11) || P.g1(e, 10)) - E0, +(P.g1(e, 21) || P.g1(e, 20)) - N0] })); return { r, M, tx, E0, N0, lines: (r.report.odnLines || []).map((l) => ({ n: l.n, V: l.V.map((q) => [q[0] - E0, q[1] - N0]) })) };
 }
 const names = (R, s) => R.tx.filter((t) => t.s === s).length, boxH = (R, id) => R.M.get(`nap:${id}`).box[3];
-test('no switch on: the plan as it was, byte for byte', () => { const a = build(null), b = build({}), c = build({ sd: 0, nm: 0, rd: 0 }); assert.equal(b.r.text, a.r.text); assert.equal(c.r.text, a.r.text); assert.equal(a.lines.length, 0); });
+test('no switch on: the plan as it was, byte for byte', () => { const a = build(null), b = build({}), c = build({ sd: 0, nm: 0, rd: 0 }); assert.equal(b.r.text, a.r.text); assert.equal(c.r.text, a.r.text); });
 test('a cable\'s name between closures: each stretch has it', () => {
   const off = build(null), R = build({ nm: 1 }), at = R.tx.filter((t) => t.s === N[0]).map((t) => t.q[0]); assert.ok(names(off, N[0]) < 4); for (const [x0, x1] of [[0, 63], [63, 120], [120, 153], [153, 208]]) assert.ok(at.some((x) => x > x0 - 4 && x < x1 + 4), `${x0} to ${x1}: ${at.map(Math.round)}`); assert.ok(R.tx.some((t) => t.s === N[1] && t.q[1] > 12), 'the 12C on the side street'); assert.ok(at.length <= 8, 'not again and again');
 });
@@ -32,5 +32,5 @@ test('boxes inside the road: 0.6 of a narrow street at most, a Dummy NAP too', (
 });
 test('turned on later: what was there stays where it was; the names it adds are there at once; off again: they are gone', () => {
   const A = build(null), L = JSON.parse(JSON.stringify(A.r.report.lock)), B = build({ sd: 1, nm: 1, rd: 1 }, { lock: L }), keep = [...A.M.values()].filter((m) => ['details', 'number', 'pole', 'site', 'road'].includes(m.kind)); assert.ok(keep.length > 10); for (const m of keep) { const n = B.M.get(m.id), k = m.id.split(':')[1]; assert.ok(n, m.id); if (['p6', 'p7'].includes(k)) continue; /* (beside a box that is smaller now its pole stands nearer to the cable, with its words) */ if (m.kind !== 'pole') assert.ok(D(n.box, m.box) < 0.02, `${m.id} moved ${D(n.box, m.box).toFixed(2)} m`); }
-  assert.ok(names(B, N[0]) > names(A, N[0])); const C = build(null, { lock: JSON.parse(JSON.stringify(B.r.report.lock)) }); assert.ok(names(C, N[0]) <= names(A, N[0]) + 1, `${names(C, N[0])} names after`); assert.equal(C.lines.length, 0);
+  assert.ok(names(B, N[0]) > names(A, N[0])); const C = build(null, { lock: JSON.parse(JSON.stringify(B.r.report.lock)) }); assert.ok(names(C, N[0]) <= names(A, N[0]) + 1, `${names(C, N[0])} names after`); const wide = (R) => R.lines.filter((l) => l.n === 1).flatMap((l) => l.V).find((q) => q[0] > 14 && q[0] < 40); assert.deepEqual(wide(C), wide(A), 'the cables where they were');
 });

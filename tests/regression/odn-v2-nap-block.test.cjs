@@ -39,7 +39,7 @@ test('the app\'s box: one per NAP, the LCP in its N01\'s, new red and existing b
 });
 test('no type yet: the project\'s NAP size; an LCP with no NAP on its pole: its own box, its ID by it; a dummy NAP as before', () => {
   const r = plan([{ nap: true, napId: 'L901_N03', napType: '' }, { nap: true, napId: 'L902', napType: 'LCP 1x4' }, { nap: true, napId: 'DN-1', napType: 'Dummy NAP' }], { ver: 2, nap: 8 });
-  for (const id of ['L901_N03', 'L902']) assert.equal(has(r, id).length, 1, id); assert.ok(!r.tx.some((t) => /1:(4|8|16)/.test(t[0]))); assert.deepEqual(naps(r).map((x) => x[0]), ['G-ESAA ODN NAP V2', 'G-ESAA ODN NAP V2', 'G-ESAA dummy nap']);
+  for (const id of ['L901_N03', 'L902']) assert.equal(has(r, id).length, 1, id); assert.ok(!r.tx.some((t) => /1:(4|8|16)/.test(t[0]))); assert.deepEqual(naps(r).map((x) => x[0]), ['G-ESAA ODN NAP V2', 'G-ESAA ODN NAP V2', 'G-ESAA DUMMY NAP'] /* (beta 7.84, on purpose: the owner, 29 Dec 2026: a Dummy NAP of an ODN plan is a red box with DN in it, on every pole that has one; its label a NAP's) */);
 });
 test('the template\'s block when the project names one and it is there; the app\'s when it is not', () => {
   const r = plan([N1, N2], { ...V2, block: 'DEMO NAP V2' }); assert.deepEqual(naps(r).map((x) => x[0]), ['G-ESAA DEMO NAP V2', 'G-ESAA DEMO NAP V2']); for (const [id, n] of [['L901', 1], ['L901_N01', 2], ['L901_N02', 2]]) assert.equal(has(r, id).length, n, id + ': the NAP\'s ID in the block\'s own text, and beside it'); assert.ok(!r.tx.some((t) => /1:(4|8|16)/.test(t[0]))); assert.ok(r.ins.filter((x) => /DEMO NAP V2/.test(x[0])).length === 2); assert.equal(has(r, 'NAP').length, 0);

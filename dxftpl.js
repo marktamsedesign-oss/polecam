@@ -3846,7 +3846,7 @@
     const cabStyle = (cable, existing, cores) => { const st = CABLE_STYLE[cable] || CABLE_STYLE[''], lt = st.aerial ? ['DASHED', 'AERCA'].find((n) => S.ltypes.has(n)) : 'Continuous'; return { st, lt, color: existing ? 5 : st.color, lts: lt === 'DASHED' ? (existing ? 9 : 7) : 0, lwt: cabLwL(cable, existing, cores), ex: !!existing }; };
     const cabKit = (aerial, ex) => `PLAN CABLE ${aerial ? 'AE' : 'UG'}${ex ? ' EXISTING' : ''}`; // ((templates, As-plan kit) a cable's kit layer)
     const CABR = []; // ((beta 7.12, Drawing edit) the cable's lines as drawn: each span's cable an element of its own (cableline, DT))
-    const drawCable = (line0, cs, bent) => { const line = bent ? line0 : bendLine(line0); const [kl, ko] = kitLine(cabKit(cs.st.aerial, cs.ex), lay(cs.st.layer, 'Proposed foc aerial'), { lwt: cs.lwt != null ? cs.lwt : CABLE_LWT, color: cs.color, lt: cs.lt, lts: cs.lts, gen: true }); CABR.push(o.lwpoly(kl, line, ko)); spots.line(line, 1.5); spots.list.slice(-line.length + 1).forEach((b) => { b.tag = 'cable'; }); };
+    let cabV = null; /* (beta 7.84) the points of the cable being drawn, for the link highlighter */ const drawCable = (line0, cs, bent) => { const line = bent ? line0 : bendLine(line0); if (cabV) cabV.push(...line); const [kl, ko] = kitLine(cabKit(cs.st.aerial, cs.ex), lay(cs.st.layer, 'Proposed foc aerial'), { lwt: cs.lwt != null ? cs.lwt : CABLE_LWT, color: cs.color, lt: cs.lt, lts: cs.lts, gen: true }); CABR.push(o.lwpoly(kl, line, ko)); spots.line(line, 1.5); spots.list.slice(-line.length + 1).forEach((b) => { b.tag = 'cable'; }); };
     for (const ch of chains) {
       const r = piecesOf(ch); if (!r) continue;
       // v2.32: aerial cable as a broken line (DASHED at linetype scale 7, 9 when existing, as the template's own sample drawing),
@@ -4054,7 +4054,8 @@
                 const rl = sb - sa >= 8 ? roadLane(j) : null; if (rl) rl.forEach((q) => { const s1 = dot(sub(q, S0[j]), D[j]); if (s1 > sa + 0.01 && s1 < sb - 0.01) out.push(q); }); break; }
               out.push(snap(b)); }
             return out; };
-          for (const line of pieces) if (line.length > 1) { if (FOLLOW && shared) drawCable(bendLane(line), cs, true); else drawCable(line, cs); }
+          cabV = []; for (const line of pieces) if (line.length > 1) { if (FOLLOW && shared) drawCable(bendLane(line), cs, true); else drawCable(line, cs); }
+          if (job.prevEd && cabV.length > 1) { const V = cabV; let i0 = 0; const at = P.map((p, i) => { if (i === m) return V.length - 1; let b = i0, d = 1e9; for (let k = i0; k < V.length; k++) { const e = dist2(V[k], p.A); if (e < d - 1e-6) { d = e; b = k; } } i0 = b; return b; }); (rep.odnLines = rep.odnLines || []).push({ n: f.n, ids: P.map((p) => String(p.id)), V: V.map((q) => [+q[0].toFixed(2), +q[1].toFixed(2)]), at }); } cabV = null;
         }
       }
     }

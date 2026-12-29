@@ -67,8 +67,8 @@
     /* how far a span goes from the road it follows (Q: that road, corner by corner), more than its two poles stand from it */
     var lean = function (p, q, Q) { var d = Math.hypot(p.x - q.x, p.y - q.y), n = Math.max(2, Math.ceil(d / 5)), w = 0, o1 = p.far || p.off || 0, o2 = q.far || q.off || 0; for (var i = 1; i < n; i++) { var t = i / n, x = p.x + (q.x - p.x) * t, y = p.y + (q.y - p.y) * t, b = 1e9; for (var j = 1; j < Q.length; j++) b = Math.min(b, onSeg({ ax: Q[j - 1][0], ay: Q[j - 1][1], bx: Q[j][0], by: Q[j][1] }, x, y).d); w = Math.max(w, b - Math.max(o1 * (1 - t) + o2 * t, Math.min(8, Math.max(o1, o2)))); } return w; };
     /* (beta 7.84, the owner, 29 Dec 2026, photo 2: "some part does not propose a cross over, pull-off or propose pole on the design and based on the drawing, it seems the fiber is floating without a way to attach on actual layout") a span
-       whose way along the roads turns (a corner of Q more than TURN from the straight line between the two feet) more than HOLD from both its poles: nothing holds the cable there, so it is no span: a pull-off, a cross-over or a new pole */
-    var turns = function (p, q, Q) { if (Q.length < 3) return false; var a = Q[0], b = Q[Q.length - 1], s = { ax: a[0], ay: a[1], bx: b[0], by: b[1] }, w = null; for (var j = 1; j < Q.length - 1; j++) { var d = onSeg(s, Q[j][0], Q[j][1]).d; if (!w || d > w.d) w = { d: d, x: Q[j][0], y: Q[j][1] }; } return w.d > TURN && Math.hypot(w.x - p.x, w.y - p.y) > HOLD && Math.hypot(w.x - q.x, w.y - q.y) > HOLD; };
+       whose way along the roads turns (a corner of Q more than TURN from the straight line between the two feet) more than HOLD along the road from both its poles: nothing holds the cable there, so it is no span: a pull-off, a cross-over or a new pole */
+    var turns = function (p, q, Q) { if (Q.length < 3) return false; var a = Q[0], b = Q[Q.length - 1], s = { ax: a[0], ay: a[1], bx: b[0], by: b[1] }, w = null; for (var j = 1; j < Q.length - 1; j++) { var d = onSeg(s, Q[j][0], Q[j][1]).d; if (!w || d > w.d) w = { d: d, x: Q[j][0], y: Q[j][1] }; } var way = function (j0, st) { for (var m = 0, j = j0; j >= 0 && j < Q.length; j += st) { if (j !== j0) m += Math.hypot(Q[j][0] - Q[j - st][0], Q[j][1] - Q[j - st][1]); if (Q[j][0] === w.x && Q[j][1] === w.y) return m; } return 0; }; return w.d > TURN && way(0, 1) > HOLD && way(Q.length - 1, -1) > HOLD; };
     if (any) {
       NEW.forEach(function (p) { if (p.i != null && p.road) p.road.on.push({ t: p.at, p: p }); });
       var A = {}, XY = {}, tie = function (a, b, l) { (A[a] = A[a] || []).push([b, l]); (A[b] = A[b] || []).push([a, l]); };
@@ -330,11 +330,11 @@
   /** (beta 7.81, the owner: "if there is an update, allow user to click auto design as needed to recompute") The project as it is without the design it has: its new cables, the LCPs and the closures the app put (their
       marks, boq.odnApp). The NAPs, the poles, what is existing and what was put by hand stay. { I, runs: [fid], lcps: [record], clos: [record] } */
   function bare(I) {
-    var out = { runs: [], lcps: [], clos: [], poles: [] }, has = function (r, m) { return (' ' + ((r.boq || {}).odnApp || '') + ' ').indexOf(' ' + m + ' ') >= 0; };
+    var out = { runs: [], lcps: [], clos: [], poles: [], dns: 0 /* (how many of clos are Dummy NAPs) */ }, has = function (r, m) { return (' ' + ((r.boq || {}).odnApp || '') + ' ').indexOf(' ' + m + ' ') >= 0; };
     var R = I.records.map(function (r0) { var r = r0, b = r.boq || {}, cut = function (f) { if (r === r0) r = Object.assign({}, r0, { boq: Object.assign({}, r0.boq) }); f(r); };
-      var app = function (t) { return O.isLcp(t) || O.isDummy(t); }, took = function (t) { var L = O.isLcp(t) ? out.lcps : out.clos; if (L.indexOf(r0.id) < 0) L.push(r0.id); }; /* ((beta 7.84) its Dummy NAPs too) */
+      var app = function (t) { return O.isLcp(t) || O.isDummy(t); }, took = function (t) { if (!O.isLcp(t)) out.dns++; var L = O.isLcp(t) ? out.lcps : out.clos; if (L.indexOf(r0.id) < 0) L.push(r0.id); }; /* ((beta 7.84) its Dummy NAPs too) */
       if (r0.nap && r0.nap2 && has(r0, 'n2') && app(b.nap2Type) && b.nap2St !== 'Existing') { cut(function (q) { q.nap2 = false; q.nap2Id = ''; }); took(b.nap2Type); } if (r0.nap && !r.nap2 && has(r0, 'n1') && app(b.napType) && b.napSt !== 'Existing') { cut(function (q) { q.nap = false; q.napId = ''; }); took(b.napType); }
-      if (r0.closure && has(r0, 'clo') && b.cloSt !== 'Existing') { cut(function (q) { q.closure = false; q.closureId = ''; }); out.clos.push(r0.id); } if (b.odnOn) cut(function (q) { delete q.boq.odnOn; });
+      if (r0.closure && has(r0, 'clo') && b.cloSt !== 'Existing') { cut(function (q) { q.closure = false; q.closureId = ''; }); out.clos.push(r0.id); if (b.cloDn) out.dns++; } if (b.odnOn) cut(function (q) { delete q.boq.odnOn; });
       if (has(r0, 'jn') && r0.status === 'Proposed') { out.poles.push(r0.id); return null; }
       if (has(r0, 'pole') && r0.status === 'Proposed' && !r.nap && !r.nap2 && !r.closure && !r0.photo) { out.poles.push(r0.id); return null; } return r; }).filter(Boolean); /* (its new poles too, but for one that has something of its own by now) */
     var K = (I.runs || []).filter(function (r) { if (r.ex) return true; out.runs.push(r.fid); return false; }); out.I = Object.assign({}, I, { records: R, runs: K }); return out;
@@ -364,7 +364,7 @@
     /* the closures: where a cable leaves another (a second cable leaves its N01: none) */
     O.tree(P, meta).cables.forEach(function (c) { var id = c.ids[0]; if (!c.up || c.second || (c.br && by[id] && by[id].nap) || !by[id] || by[id].element !== 'Pole' || by[id].closure) return; box(id, 'clo'); });
     Object.keys(onF).forEach(function (id) { if (by[id] && boxes[id] && boxes[id].lcp) { by[id].boq.odnOn = onF[id]; boxes[id].on = onF[id]; } });
-    corners(L, P); L.T = O.tree(P, meta); L.P = P; L.meta = meta; L.boxes = Object.keys(boxes).map(function (k) { return boxes[k]; }); var sum = function (k) { return L.boxes.reduce(function (t, b) { return t + b[k]; }, 0); }; L.n.naps = sum('nap'); L.n.lcps = sum('lcp'); L.n.clos = sum('clo'); L.more = more; return L;
+    corners(L, P); L.T = O.tree(P, meta); L.P = P; L.meta = meta; L.boxes = Object.keys(boxes).map(function (k) { return boxes[k]; }); var sum = function (k) { return L.boxes.reduce(function (t, b) { return t + b[k]; }, 0); }; L.n.naps = sum('nap'); L.n.lcps = sum('lcp'); L.n.clos = sum('clo'); L.n.dns = L.boxes.filter(function (b) { return b.clo && O.lightAt(L.T, b.id); }).length; L.n.clos -= L.n.dns; /* ((beta 7.84) a splice place where only 12C cables pass: a Dummy NAP) */ L.more = more; return L;
   }
   return { SPAN: SPAN, bare: bare, link: link, design: design, edges: edges, pointsOf: pointsOf, walkNaps: walkNaps, walkNaps1: walkNaps1, strings: strings, grow: grow };
 });
