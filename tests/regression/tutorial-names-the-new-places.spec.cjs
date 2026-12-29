@@ -15,6 +15,13 @@ test('with the script v2.43.13: the new topics and the new words', { timeout: 60
     const r = await open(page); assert.deepEqual(NEW.map((i) => has(r, i)), [true, true, true, true]); assert.deepEqual(OLD.map((i) => has(r, i)), [false, false]); assert.doesNotMatch(r.text, GONE); assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });
+test('with the script v2.43.13: the admin guide says what is so now', { timeout: 60000 }, async () => {
+  const w = await Q.world(), ana = Q.adminState(w, Q.ANA), { page, ctx, errors } = await Q.phone(env, w, ana); try {
+    await open(page); await page.evaluate(() => document.querySelector('#tutAud [data-aud="admin"]').click()); await page.waitForTimeout(300); const ids = await page.evaluate(() => [...document.querySelectorAll('#tutList .tuttopic')].map((b) => b.dataset.topic)), bad = []; assert.ok(ids.includes('adm-open13') && !ids.includes('adm-save') && !ids.includes('adm-remove'));
+    for (const id of ids) { await page.evaluate((x) => document.querySelector(`#tutList .tuttopic[data-topic="${x}"]`).click(), id); await page.waitForTimeout(60); const x = await page.evaluate(() => document.getElementById('tutTopic').innerText); if (/People and invites|Company look|Field rules|Type the admin PIN|Admin settings ›/.test(x)) bad.push(id); if (/^adm-(perms|logos|checklist|standards|lists)$/.test(id) && /Send to all phones|then Save|next list version/.test(x)) bad.push(`${id}: it is saved at once`); if (id === 'adm-packs') assert.match(x, /Look and maps → Offline map packs: paste .* They are saved for everyone at once/); await page.goBack(); await page.waitForTimeout(60); }
+    assert.deepEqual(bad, []); assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
 test('with an older script: as before', { timeout: 60000 }, async () => {
   const w = await Q.world(), ana = Q.adminState(w, Q.ANA), maria = Q.joinState(w, Q.MARIA, 'vendor', ana), { page, ctx, errors } = await Q.phone(env, w, maria); try {
     await page.route((u) => /\/exec/.test(String(u)), (x) => x.abort()); await page.evaluate(() => { const S = window.__polecam.S; S.cloud.sv = 'v2.43.12'; }); const r = await open(page); assert.deepEqual(NEW.map((i) => has(r, i)), [false, false, false, false]); assert.deepEqual(OLD.map((i) => has(r, i)), [true, true]); assert.match(r.text, GONE); assert.deepEqual(errors, []);

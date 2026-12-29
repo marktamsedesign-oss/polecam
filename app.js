@@ -634,8 +634,10 @@
   /** (beta 7.85, settings 3.7) The places of Settings as they are called where the sheet's script knows roles (v2.43.13): one list for every message and the Tutorial (their texts name the old places, which an older script still has). */
   const WORDS13 = [[/(onfirm your email[^.]{0,40}?)Settings (?:→|›) Team\b/g, '$1Settings › Me'], [/Settings (?:→|›) Your company (?:→|›) More (?:→|›) (Use a new join link|Switch list)/g, 'Settings › My company › Details › $1'], [/Settings (?:→|›) (?:Exports and files (?:→|›) )Company logo/g, 'Settings › My company › Company logo'], [/Settings (?:→|›) Your company/g, 'Settings › My company'], [/Settings (?:→|›) Field work (?:→|›) Team Mailbox/g, 'Settings › My team › Team Mailbox'],
     [/Settings (?:→|›) Team(?: (?:→|›) (?:Your features|My field partners|Field Partner|Refresh))?(?=[\s.,;:)’*]|$)/g, 'Settings › My team'], [/Settings (?:→|›) Reset user/g, 'Settings › Me › Sign out'], [/Settings (?:→|›) (Move to another|On-site approval QR)/g, 'Settings › Me › $1'], [/Settings (?:→|›) (?:You|Account)\b/g, 'Settings › Me'], [/Settings (?:→|›) App log/g, 'Settings › Help › Report a problem'], [/Settings (?:→|›) (?:Offline maps|Maps|Storage)\b/g, 'Settings › Maps and storage'], [/Settings (?:→|›) (Theme|Text size)/g, 'Settings › Screen › $1'],
-    [/Settings (?:→|›) (?:Invite a coworker(?: \(QR code or link\))?|Invite admin staff(?: or Invite a vendor)?|Invite a vendor)/g, 'Settings › Invite'], [/Settings (?:→|›) Admin settings/g, 'Settings › Admin'], [/Admin settings (?:→|›)/g, 'Admin ›']];
-  function words13(t) { try { if (typeof t !== 'string' || !/ettings/.test(t) || !sheetV13()) return t; } catch (e) { return t; } let s = t; for (const [re, to] of WORDS13) s = s.replace(re, to); return s; }
+    [/Settings (?:→|›) (?:Invite a coworker(?: \(QR code or link\))?|Invite admin staff(?: or Invite a vendor)?|Invite a vendor)/g, 'Settings › Invite'], [/(?:Settings (?:→|›) )?Admin settings (?:→|›) (?:Company look|Setup (?:→|›) (?=\*{0,2}Offline map packs))/g, 'Admin › Look and maps'], [/Admin › Look and maps(?=\*{0,2}Offline)/g, 'Admin › Look and maps → '],
+    [/Admin settings (?:→|›) (?:Field rules|(?=\*{0,2}Dropdown lists))/g, 'Admin › Rules and lists → '], [/Rules and lists → (?= ?(?:→|›))/g, 'Rules and lists '], [/Admin settings (?:→|›) People and invites(?: (?:→|›) \*{0,2}Invite people\*{0,2})?/g, 'Admin › People'], [/Settings (?:→|›) Admin settings/g, 'Settings › Admin'], [/Admin settings (?:→|›)/g, 'Admin ›'],
+    [/Type the admin PIN and tap Continue first(?:, then (?:open )?[A-Z][A-Za-z ]*)?: (?:then )?/g, 'Open its page in Admin first (Setup asks the PIN): then '], [/\bAdmin settings\b/g, 'Admin']];
+  function words13(t) { try { if (typeof t !== 'string' || !/ettings|admin PIN/.test(t) || !sheetV13()) return t; } catch (e) { return t; } let s = t; for (const [re, to] of WORDS13) s = s.replace(re, to); return s; }
   function toast(msg, ms, logAs) { // v2.42.18: logAs: the App log's text instead (no other person's name)
     LOG.info('toast', logSafe(logAs != null ? logAs : msg).slice(0, 200));
     const t = $('toast'); t.textContent = words13(msg); t.hidden = false;
@@ -23113,7 +23115,8 @@
      to users of the admin company; everyone else sees the user guide. "Show me" opens the screen and points at the control. ---- */
   const tutAdmin = () => isAdmin() || isAdminCo();
   let tutAudSel = 'user', tutCur = null;
-  const tutTopics = () => ((window.GESAA_TUTORIAL && (window.GESAA_TUTORIAL.all || window.GESAA_TUTORIAL.topics)) || []).filter((t) => t && Array.isArray(t.steps) && (!t.v || (t.v === 13) === sheetV13()) && (!t.beta || BETA) /* ((beta 7.85) v: 13 with the sheet's script v2.43.13, 12 with an older one; beta: G-eSAA Beta only) */ && (t.aud === 'user' || (t.aud === 'admin' && tutAdmin())));
+  const tutNew = new Map(), tutN = (t) => { if (!t.steps.some((x) => x.n)) return t; if (!tutNew.has(t.id)) tutNew.set(t.id, { ...t, steps: t.steps.map((x) => (x.n ? { ...x, t: x.n } : x)) }); return tutNew.get(t.id); }; // (beta 7.85) a step that reads otherwise with the sheet's script v2.43.13 (n)
+  const tutTopics = () => { const L = ((window.GESAA_TUTORIAL && (window.GESAA_TUTORIAL.all || window.GESAA_TUTORIAL.topics)) || []).filter((t) => t && Array.isArray(t.steps) && (!t.v || (t.v === 13) === sheetV13()) && (!t.beta || BETA) /* ((beta 7.85) v: 13 with the sheet's script v2.43.13, 12 with an older one; beta: G-eSAA Beta only) */ && (t.aud === 'user' || (t.aud === 'admin' && tutAdmin()))); return sheetV13() ? L.map(tutN) : L; };
   const tutWait = (ms) => new Promise((r) => setTimeout(r, ms));
   /** Text with **bold**, *italic* and the search words marked, built from text nodes only. */
   /** v2.35.1: {site} in a tutorial step = this website's address for a Google Cloud website restriction (the site part, then /*). */
@@ -23792,7 +23795,7 @@
       box.innerHTML = `<option value="">${inv.length ? 'Choose your company (from your invite)…' : 'Choose your company…'}</option>` + list.map((c) => `<option${c === sel ? ' selected' : ''}>${C.xmlEsc(c)}</option>`).join('');
     }
     const own = pol().owner;
-    $('pfTeam').textContent = S.team ? `${lock && !keyMode() ? `Your company comes from your invite. To change company: Settings → Reset user. ` : (S.inviteCos || [])[0] === '*' && !holdsListKey() ? 'Your invite is for the vendors on the list: choose your company. It is kept from then on (it cannot be changed). ' : (S.inviteCos || []).length > 1 && !holdsListKey() ? 'Your invite is for several companies: choose yours. It is kept from then on (it cannot be changed). ' : cos.length && !holdsListKey() ? 'Your invite did not name a company: choose yours (it is kept from then on). ' : ''}List “${S.team.name}” v${S.team.rev}${own ? ` · ${own} is the admin company (${S.inviteCode && !keyMode() && normCo(lock || sel) === normCo(own) ? 'your invite brings its key from the online sheet: no admin PIN' : 'its staff need the admin PIN'})` : ''}.${sel && !cos.includes(sel) ? ` “${sel}” is no longer on the list: choose again.` : ''}` : '';
+    $('pfTeam').textContent = S.team ? `${lock && !keyMode() ? `Your company comes from your invite. To change company: ${sheetV13() ? 'open its invite link, or Settings › Me › Sign out' : 'Settings → Reset user'}. ` : (S.inviteCos || [])[0] === '*' && !holdsListKey() ? 'Your invite is for the vendors on the list: choose your company. It is kept from then on (it cannot be changed). ' : (S.inviteCos || []).length > 1 && !holdsListKey() ? 'Your invite is for several companies: choose yours. It is kept from then on (it cannot be changed). ' : cos.length && !holdsListKey() ? 'Your invite did not name a company: choose yours (it is kept from then on). ' : ''}List “${S.team.name}” v${S.team.rev}${own ? ` · ${own} is the admin company (${S.inviteCode && !keyMode() && normCo(lock || sel) === normCo(own) ? 'your invite brings its key from the online sheet: no admin PIN' : 'its staff need the admin PIN'})` : ''}.${sel && !cos.includes(sel) ? ` “${sel}” is no longer on the list: choose again.` : ''}` : '';
     $('pfJoin').hidden = !!cos.length;
     renderProfileMode();
   }
@@ -23806,7 +23809,7 @@
       $('pfKeyState').textContent = `🔒 Joined ${S.keyCompany} with its company key (hidden)`;
       $('pfKeyBtns').hidden = true;
       $('pfCompany').innerHTML = `<option>${C.xmlEsc(S.keyCompany)}</option>`; $('pfCompany').disabled = true;
-      $('pfKeyInfo').textContent = 'Your company comes from the invite. Invite coworkers: Settings → Invite a coworker (QR code or link). To change company: Settings → Reset user.';
+      $('pfKeyInfo').textContent = sheetV13() ? 'Your company comes from the invite. To change company: open its invite link, or Settings › Me › Sign out.' : 'Your company comes from the invite. Invite coworkers: Settings → Invite a coworker (QR code or link). To change company: Settings → Reset user.';
       $('pfTeam').textContent = '';
     } else if (keyed) {
       $('pfKeyBtns').hidden = !!keyIn; // v2.28: the invite is here: no second scan or paste
@@ -23851,8 +23854,8 @@
     box.hidden = !J; if (!J) return;
     $('pfRole').hidden = J.role !== 'coord';
     $('pfRole').querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === J.pick)));
-    $('pfRoleInfo').textContent = J.role === 'fp' ? `Your invite is a field partner link: you join as a field partner${J.tc ? ` in ${J.tcName || J.tc}’s team` : ''}. After Save, confirm your email in Settings → Team.`
-      : `Your invite is a coordinator link: choose your role. ${J.pick === 'Coordinator' ? 'A coordinator makes projects, sends them to field partners and accepts their surveys.' : 'A field partner gets projects from a coordinator and sends the surveys back.'} After Save, confirm your email in Settings → Team.`;
+    $('pfRoleInfo').textContent = J.role === 'fp' ? `Your invite is a field partner link: you join as a field partner${J.tc ? ` in ${J.tcName || J.tc}’s team` : ''}. After Save, confirm your email in ${sheetV13() ? 'Settings › Me' : 'Settings → Team'}.`
+      : `Your invite is a coordinator link: choose your role. ${J.pick === 'Coordinator' ? 'A coordinator makes projects, sends them to field partners and accepts their surveys.' : 'A field partner gets projects from a coordinator and sends the surveys back.'} After Save, confirm your email in ${sheetV13() ? 'Settings › Me' : 'Settings → Team'}.`;
   }
   $('pfRole').addEventListener('click', (ev) => { const b = ev.target.closest('.chip'); if (!b || !S.joinRole) return; S.joinRole = { ...S.joinRole, pick: b.dataset.v }; persist(); renderJoinRole(); });
   let moveFill = null; // details from a move link (v2.15), shown for a check until Save
@@ -28731,7 +28734,7 @@
     $('packSource').textContent = packIndexErr || (listPacks || sheetPacks ? `Map packs from the admin${S.team ? ` (list “${S.team.name}” v${S.team.rev}${sheetPacks ? ` · online sheet read ${fmtTime(S.cloud.at)}` : ''})` : ''}. Tap Sync for new ones.`
       : S.team ? 'No map packs from the admin yet. Tap Sync later, or ask your admin.' : `Map packs: import a file from this ${DEV}, or add a Google Drive link.`);
     $('packLinkBox').hidden = true; // v2.41: no Google Drive links typed on the phone (map packs come from the admin, or Import a pack file)
-    if (own && S.team) $('packLinkHint').textContent = `Links added here stay on this ${DEV}. To give a pack to everyone: Settings → Admin settings › Setup → Offline map packs.`;
+    if (own && S.team) $('packLinkHint').textContent = words13(`Links added here stay on this ${DEV}. To give a pack to everyone: Settings → Admin settings › Setup → Offline map packs.`);
     if (!items.length) list.innerHTML = '<p class="hint" style="margin:0">No map packs yet.</p>';
     // beta 3.7: two groups, the map packs (the map with no signal) and the road packs (for the plan drawings); in each, the packs on
     //           this phone first
@@ -30263,7 +30266,7 @@
     const url = /** @type {HTMLInputElement} */ ($('mbxUrl')).value.trim(), res = [], step = (ok, t) => { res.push([ok, t]); mbxShow(res); };
     $('mbxErr').hidden = true; mbxShow([]);
     if (!depOf(url)) { $('mbxErr').textContent = 'Paste the Web app URL from the deployment: it starts with https://script.google.com/macros/s/ and ends with /exec.'; $('mbxErr').hidden = false; return; }
-    if (!tmVerified() || tmRole() !== 'Coordinator') { $('mbxErr').textContent = 'Only a coordinator with a confirmed email sets up the mailbox (Settings → Team).'; $('mbxErr').hidden = false; return; }
+    if (!tmVerified() || tmRole() !== 'Coordinator') { $('mbxErr').textContent = words13('Only a coordinator with a confirmed email sets up the mailbox (Settings → Team).'); $('mbxErr').hidden = false; return; }
     busy('Checking the mailbox…');
     try {
       const key = (S.mbx && S.mbx.url === url && S.mbx.key) || mbxRid(32);
