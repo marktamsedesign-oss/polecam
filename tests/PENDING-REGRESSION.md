@@ -4,6 +4,16 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.83 / 2.45.85 (on beta 7.82 / 2.45.84; main is 2.45.80): one highlighted link, Dummy NAP, one 1:16, no cable over a property, IDs and boundaries from the splicing, sixteen data link gaps
+
+The owner (29 Dec): eight photos and two lists of gaps (39 to 42, N1 to N12), with an answer to each choice. In the README's "What changed" (beta 7.83 / 2.45.85), with every older test changed on purpose, and in CLAUDE.md. New: the files
+under "Beta 7.83 / 2.45.85" in `tests/regression/REQUIRED.txt`; each was run on the commit before its fix and fails there.
+
+- The whole suite: RESULT.
+- The data links: LINKS.
+- The corner rule on a sample with real roads (not in this repository): spans that go over a lot 2 before, 0 now; the farthest into a lot 5.9 m before, 2.0 m now.
+- Not checked here: the Android app's own Back button on a phone; a real phone whose storage is full; two windows in Safari.
+
 ## Beta 7.82 / 2.45.84 (on beta 7.81 / 2.45.83; main is 2.45.80): Auto design along the roads, one main trunk, closures the same on every page, views side by side
 
 - The whole suite once, on commit 458372c (27 Dec 2026): 534 files, 494 passed, 38 skipped (private inputs), 2 failed. Both put right after it and run again: `plan-tabs-on-every-drawing.spec.cjs` (the new button for the views
