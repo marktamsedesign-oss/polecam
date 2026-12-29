@@ -403,3 +403,5 @@ odn-plan-cable-named-between-closures.test.cjs
 link-odn-dummy-nap-on-12c.spec.cjs
 odn-lit-link-end-to-end.test.cjs
 link-odn-highlight-the-same-everywhere.spec.cjs
+odn-corner-pull-off-or-new-pole.test.cjs
+link-odn-corner-pull-off-in-the-app.spec.cjs
