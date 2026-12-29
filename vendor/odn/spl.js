@@ -84,7 +84,7 @@
       /* (beta 7.73, Version 2: a NAP on the cable the LCP's own one leaves, past that place: back over the LCP's cable, then on) */
       var lc = cab[l.fid], j = lc.up && !V1 && lc.up === z.fid && l.i > 0 ? cab[lc.up].ids.indexOf(lc.ids[0]) : -1; if (j >= 0 && z.i > j) return [{ fid: l.fid, i0: 0, i1: l.i, back: true }, { fid: z.fid, i0: j, i1: z.i }];
       var c = cab[z.fid], i = z.i, W = []; for (;;) { if (c.fid === l.fid && i >= l.i) { if (i > l.i) W.unshift({ fid: c.fid, i0: l.i, i1: i }); return W; } if (i > 0) W.unshift({ fid: c.fid, i0: 0, i1: i }); if (c.ids[0] === l.pole) return W; if (!c.up) return null; i = cab[c.up].ids.indexOf(c.ids[0]); c = cab[c.up]; } };
-    var lit = function (fid, f, i0, i1, not) { return (cab[fid].used[f] || []).filter(function (x) { return x.k !== not && x.i0 < i1 && i0 < x.i1; }); };
+    var lit = function (fid, f, i0, i1, not) { return (cab[fid].used[f] || []).filter(function (x) { return x.k !== not && ((x.i0 < i1 && i0 < x.i1) || (i0 < 0 && x.i0 <= 0)); }); }; /* ((beta 7.84, the owner's photos 3 and 7) before 0: in the closure it starts in, up to the first box, also when that box is on the closure's own pole: a stretch of no length on the route, but a cable all the same) */
     /* how many of a 1:4's outputs a NAP takes: one for each of its splitters (one 1:16, or set on two 1:8s: odn.js splitsOf) */
     var cap = function (z) { return z.split; }, two = {}; // (two: Version 2, the outputs that light a NAP's second 1:8)
     var darkF = []; for (var fs = U.feed + U.perLeg; fs <= L; fs++) darkF.push(fs);

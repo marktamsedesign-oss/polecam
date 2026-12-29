@@ -40,8 +40,8 @@
     for (f = a; f <= b; f++) B.lit(c.fid, f, i0, i1, '').forEach(function (s) { any = true; light(B, T, s.l, s.out ? [s.out] : ALL); });
     if (!any) for (f = a; f <= b; f++) run(B, T, c.fid, f, Math.max(0, Math.min(n, (i0 + i1) / 2))); return T;
   }
-  /* (two stretches of a cable: more than a point in common) */
-  var over = function (s, a, b) { return s.i0 < b - 1e-9 && s.i1 > a + 1e-9; };
+  /* (two stretches of a cable: more than a point in common; (beta 7.84) a from before 0: the cable's start, in its closure: lit by every light that begins there, also where the LCP is on the closure's own pole) */
+  var over = function (s, a, b) { return (s.i0 < b - 1e-9 && s.i1 > a + 1e-9) || (a < 0 && s.i0 <= 1e-9); };
   function one(T, t) {
     var k = t[0]; if (k === 'l') return !!T.lcps[t[1]]; if (k === 'o') return !!T.outs[t[1] + '|' + t[2]]; if (k === 'z') return !!T.naps[t[1]]; if (k === 'p') { for (var p = t[1]; p <= t[2]; p++) if (T.ports[p]) return true; return false; }
     if (k === 'd') return Object.keys(T.ports).length > 0; if (k === 'c') return T.segs.some(function (s) { return s.fid === t[1] && over(s, t[2], t[3]); }); if (k === 'f') return T.segs.some(function (s) { return s.fid === t[1] && s.f >= t[2] && s.f <= t[3] && over(s, t[4], t[5]); }); return false;
