@@ -13,7 +13,8 @@ admins and the online sheet"). New: the files under "Beta 7.85 / 2.45.87" in `te
   Drawing was lost while its page loaded again; the page now reports at its first line). The owner's new wish names the change: `odn-dummy-nap-labelled-as-a-nap`, `odn-v2-nap-block` (the words of the new key on the PROJECT AREA map).
 - A first run on 3e97adc was cut after 44 files (the machine was paused); it showed six failures, all put right before the run above: the plan's font files where `dxfpdf.js` loads alone (`drawing-notes`, `drawing-labels`, `drawing-share`), the
   Tutorial's list (`tour`, `tutall`), how a test tool waits in a page that runs only its own scripts (`t229b`).
-@@LAST@@
+- After it, on commit c00f79a (the admin guide's words, a new list on a new sheet, the first line of the three framed pages): the data links 270 of 270 checks in 76 files; the 116 files around those changes, all pass (every splicing and CEF page test,
+  the new files of this beta, the joining, Tutorial, offline, theme and template tests, the sheet script's own test with 140 checks).
 - Not checked here: a real phone, the real sheet, real email; Google's own limits on a script; the time a slow phone takes for the longer PIN.
 
 ## Beta 7.84 / 2.45.86 (on beta 7.83 / 2.45.85; main is 2.45.80): one standard on every network type, the Dummy NAP of Access on the ODN, the highlight with no gap, Edit on the ODN's splicing
