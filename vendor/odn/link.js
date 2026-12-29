@@ -269,6 +269,16 @@
     out.poles = newPoles(X, out.spans); out.n.poles = out.poles.length; out.n.jns = 0; if (!o.design) corners(out); return out;
   }
 
+  /** (beta 7.84, the owner's finalized list, 29 Dec 2026: "Link along the roads (Route > New cable: new poles, pull-offs, cross-overs, no span over a property; accept or cancel)") One cable from a point to another, on any network type:
+      along the roads and paths, on the poles that stand there, a new pole where the road has none, a pull-off or a cross-over where it turns with nothing to hold it. o: { from, to, cores, maxSpan, out }. As link()'s answer. */
+  function way(I, o) {
+    var M = o.maxSpan || SPAN, out = { runs: [], away: [], poles: [], loose: 0, notes: [], n: {} }, P = pointsOf(I), has = {}; P.forEach(function (p) { has[p.id] = 1; }); [o.from, o.to].forEach(function (id) { var r = I.records.filter(function (x) { return x.id === id; })[0]; if (r && !has[id] && isFinite(r.lat)) P.push({ id: r.id, lat: +r.lat, lon: +r.lon, t: r.element === 'Site' ? 'site' : 'box' }); });
+    if (o.out) P = P.filter(function (p) { return p.id === o.from || p.id === o.to || p.t !== 'pole' || !o.out[p.id]; }); if (!P.some(function (p) { return p.id === o.from; }) || !P.some(function (p) { return p.id === o.to; }) || o.from === o.to) { out.why = 'Tap where the cable starts, then where it ends.'; return out; }
+    var X = edges({ points: P, runs: I.runs, spans: I.spans, roads: I.roads, lines: I.lines }, { maxSpan: M, out: o.out }), g = grow(X, [o.from], [o.to], {}, 0); out.X = X; out.roads = X.roads; if (!g.got.length) { out.why = X.roads ? 'No road or path of the map leads from one to the other.' : 'No poles within ' + M + ' m of each other lead from one to the other, and the roads of this place are not known.'; return out; }
+    var path = [o.to]; while (path[0] !== o.from) path.unshift(g.up[path[0]]); out.runs.push({ role: 'way', cores: o.cores || 12, path: path, own: true }); out.spans = path.slice(1).map(function (b, i) { return [path[i], b]; });
+    var E = out.spans.map(function (q) { return X.E[key(q[0], q[1])] || { d: 0, why: 'old' }; }); out.n = { spans: E.length, m: Math.round(E.reduce(function (t, e) { return t + e.d; }, 0)), long: Math.round(E.reduce(function (t, e) { return Math.max(t, e.d); }, 0)), cross: E.filter(function (e) { return e.why === 'cross'; }).length, reached: 1 };
+    if (!X.roads) out.notes.push('No roads found for this place (no road pack, none online): linked by the nearest poles. Check the corners and the crossings.'); out.poles = newPoles(X, out.spans); out.n.poles = out.poles.length; out.n.jns = 0; corners(out); return out;
+  }
   /** (beta 7.83) The pull-offs and cross-overs of a proposal hung into its paths (last of all: no cable starts, and nothing stands, at one): the cables' paths, the spans, and L.poles with them. P: the project with the design. */
   function corners(L, P) {
     var X = L.X, got = {}, via = function (a, b) { var e = X && X.E[key(a, b)]; return e && e.via && e.why === 'jn' ? e.via : ''; }, hang = function (path) { var Q = []; path.forEach(function (id, i) { var v = i ? via(path[i - 1], id) : ''; if (v) { Q.push(v); got[v] = 1; } Q.push(id); }); return Q; }; if (!X) return;
@@ -366,5 +376,5 @@
     Object.keys(onF).forEach(function (id) { if (by[id] && boxes[id] && boxes[id].lcp) { by[id].boq.odnOn = onF[id]; boxes[id].on = onF[id]; } });
     corners(L, P); L.T = O.tree(P, meta); L.P = P; L.meta = meta; L.boxes = Object.keys(boxes).map(function (k) { return boxes[k]; }); var sum = function (k) { return L.boxes.reduce(function (t, b) { return t + b[k]; }, 0); }; L.n.naps = sum('nap'); L.n.lcps = sum('lcp'); L.n.clos = sum('clo'); L.n.dns = L.boxes.filter(function (b) { return b.clo && O.lightAt(L.T, b.id); }).length; L.n.clos -= L.n.dns; /* ((beta 7.84) a splice place where only 12C cables pass: a Dummy NAP) */ L.more = more; return L;
   }
-  return { SPAN: SPAN, bare: bare, link: link, design: design, edges: edges, pointsOf: pointsOf, walkNaps: walkNaps, walkNaps1: walkNaps1, strings: strings, grow: grow };
+  return { SPAN: SPAN, way: way, bare: bare, link: link, design: design, edges: edges, pointsOf: pointsOf, walkNaps: walkNaps, walkNaps1: walkNaps1, strings: strings, grow: grow };
 });
