@@ -4,6 +4,15 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.84 / 2.45.86 (on beta 7.83 / 2.45.85; main is 2.45.80): one standard on every network type, the Dummy NAP of Access on the ODN, the highlight with no gap, Edit on the ODN's splicing
+
+The owner (29 Dec): seven photos and the general rule, with an answer to each choice. In the README's "What changed" (beta 7.84 / 2.45.86), with every older test changed on purpose, and in CLAUDE.md ("One standard on every network
+type"). New: the files under "Beta 7.84 / 2.45.86" in `tests/regression/REQUIRED.txt`.
+
+@@RUN@@
+- On 300 made-up towns of each version, 7.83 against 7.84: Dummy NAPs within 500 m of a NAP box 97 and 77 before, 0 and 0 now, as many LCPs; turns at a crossing that nothing held 28 and 22 before, 0 and 0 now.
+- Not checked here: a real phone (a finger that drags a box on the ODN splicing, the phone's own Back in Edit).
+
 ## Beta 7.83 / 2.45.85 (on beta 7.82 / 2.45.84; main is 2.45.80): one highlighted link, Dummy NAP, one 1:16, no cable over a property, IDs and boundaries from the splicing, sixteen data link gaps
 
 The owner (29 Dec): eight photos and two lists of gaps (39 to 42, N1 to N12), with an answer to each choice. In the README's "What changed" (beta 7.83 / 2.45.85), with every older test changed on purpose, and in CLAUDE.md. New: the files
