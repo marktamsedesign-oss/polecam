@@ -23672,6 +23672,8 @@
   /** Key sign-in is offered where the organisation uses company keys (the sheet says so), or the app is tied to one with a sheet. */
   var strictAt = ''; // v2.42.3: the sheet that said (asked by an invite) that it uses company keys
   const orgKeyed = () => !!(sheetUrl() && ((S.cloud && S.cloud.strict) || (ORG && ORG.src && S.sheetStrict !== false) || /company key/.test(cloudErr) || strictAt === sheetUrl())); // v2.42.3: the online sheet uses company keys
+  /** (beta 7.85) This phone has just made the list on a sheet that knows roles, and has no company key yet: its person is the owner's first admin, by the 6 digits sent to an email of the Admin users tab. No invite is needed. */
+  const own13 = () => { try { return sheetV13() && !keyMode() && !keyIn && !S.inviteCode && !S.join13 && !!pol().owner && !!S.team && S.made13 === S.team.id; } catch (e) { return false; } };
   const keyOffered = () => keyMode() || !!keyIn || (!holdsListKey() && !S.inviteCode && orgKeyed()); // the admin who holds the list key may still choose
   var inviteNoKey = ''; // v2.42.3: the invite scanned on the welcome screen had no company key where the sheet needs one (its company, or '-')
   /* v2.24: the company key is never shown in the app. It reaches a new phone only in an invite QR code or link (or the user's
@@ -23815,6 +23817,7 @@
       $('pfKeyInfo').textContent = sheetV13() ? 'Your company comes from the invite. To change company: open its invite link, or Settings › Me › Sign out.' : 'Your company comes from the invite. Invite coworkers: Settings → Invite a coworker (QR code or link). To change company: Settings → Reset user.';
       $('pfTeam').textContent = '';
     } else if (keyed) {
+      if (own13()) { $('pfKeyBtns').hidden = true; $('pfKeyState').textContent = `✓ Your list is made: ${pol().owner}`; $('pfKeyInfo').textContent = 'No invite is needed here. Tap Save, then type the 6 digits sent to your email. Your email must be in the online sheet’s Admin users tab.'; $('pfJoin').hidden = true; renderJoinRole(); pfStepShow(); return; } // (beta 7.85)
       $('pfKeyBtns').hidden = !!keyIn; // v2.28: the invite is here: no second scan or paste
       $('pfKeyState').textContent = keyIn ? '✓ Invite received (the company key stays hidden)' : inviteNoKey ? `✗ That invite${inviteNoKey !== '-' ? ` to ${inviteNoKey}` : ''} has no company key` : 'No invite yet';
       $('pfKeyInfo').textContent = keyIn ? 'Enter your name, mobile and email, then Save: the online sheet tells which company the invite is for.'
@@ -23929,6 +23932,9 @@
       const rg = chosenChips('pfRegions').filter((x) => REGIONS.includes(x)), tr = chosenChips('pfTerrs').filter((x) => TERRS.includes(x)); $('pfSave').disabled = true; let ok = false; try { ok = await join13Go({ name, mobile, email: email.toLowerCase(), idno, ...(rg.length ? { regions: rg } : {}), ...(tr.length ? { terrs: tr } : {}) }); } finally { $('pfSave').disabled = false; } if (!ok) return;
       const first = profileFirst; profileFirst = false; await closeSheet(); renderWho(); if (sharedWaiting) { const f = sharedWaiting; sharedWaiting = null; openSharedFile(f); return; } if (first && !S.project) askNewProject(); return;
     }
+    if (keyed && own13()) { // (beta 7.85) the phone that made the list
+      const was = S.user; S.user = { ...(was || {}), name, mobile, email: email.toLowerCase(), company: pol().owner, ...(idno ? { idno } : {}) }; $('pfSave').disabled = true; let ok = false; try { ok = await admEnsure(true); } finally { $('pfSave').disabled = false; if (!ok) S.user = was; } if (!ok) return; company = S.keyCompany || pol().owner; renderProfileMode();
+    } else {
     const err = keyed ? (normKey(keyIn).length < 8 ? 'Scan the invite QR code or open the invite link from your admin or a coworker first.' : '')
       : !company ? (teamCos().length ? 'Choose your company.' : 'Get the company list from your admin first (below).') : '';
     if (err) { $('pfErr').textContent = err; $('pfErr').hidden = false; return; }
@@ -23936,6 +23942,7 @@
       $('pfErr').textContent = 'Checking the invite with the online sheet…'; $('pfErr').hidden = false; $('pfSave').disabled = true;
       try { company = await keyLogin(keyIn); } catch (e) { $('pfErr').textContent = e.message || String(e); return; } finally { $('pfSave').disabled = false; }
       keyIn = ''; $('pfErr').hidden = true; renderProfileMode();
+    }
     }
     const own = pol().owner;
     if (own && normCo(company) === normCo(own) && !adminUserOk(email) && S.team && S.team.src && navigator.onLine) { $('pfErr').textContent = 'Checking with the online sheet…'; $('pfErr').hidden = false; await cloudSync(true); $('pfErr').hidden = true; } // just added by the admin?
@@ -27962,7 +27969,7 @@
       const c = cleanCloud(j), names = c.companies;
       if (!names.length) { out.textContent = j.strict && !akey ? 'The sheet uses company keys: enter its Admin key (below) to read all the companies, then Refresh.' : 'The sheet has no companies: add them to its Company List / Companies tab, then Refresh.'; return false; }
       const kept = names.slice(0, 300);
-      admDraft.co = kept; admDraft.coRead = new Date().toISOString();
+      admDraft.co = kept; admDraft.coRead = new Date().toISOString(); admDraft.sheet13 = { url, sv: c.sv || '', admins: c.admins || [] }; // (beta 7.85) its script's version: a new list goes on by it at once
       if (c.adminUsers) admDraft.sheetUsers = c.adminUsers; if (c.kmzPass) admDraft.sheetKmz = c.kmzPass; renderAdmSheet(); // v2.28
       if (Array.isArray(c.perms) && admDraft.perm && !admDraft.perm.touched) { admDraft.perm = permDraft(c); renderAdmPerm(); } // (beta 7.16, Permissions) the tab as it is now (nothing changed here yet)
       { const own0 = kept.find((x) => normCo(x) === normCo(admDraft.pol.owner)); // the admin company as the sheet writes it, else the sheet's ADMIN company
@@ -28377,6 +28384,7 @@
   $('admSave').addEventListener('click', async () => { if (setup13) setup13.busy = true; try { await admSaveRun(); } finally { if (setup13) { setup13.busy = false; if ($('admin').hidden) setupShut(); } } }); // ((beta 7.85) the key is kept until the list is out)
   new MutationObserver(() => { if ($('admin').hidden && setup13 && !setup13.busy) setupShut(); }).observe($('admin'), { attributes: true, attributeFilter: ['hidden'] });
   async function admSaveRun() {
+    const fresh13 = !S.team; // (beta 7.85) a brand-new list
     admDraft.name = $('admName').value.trim().replace(/\s+/g, ' ').slice(0, 80);
     if (!admDraft.name) { toast('Give the list a name, e.g. your office or project'); $('admName').focus(); return; }
     if (!admDraft.co.length) { toast('No companies yet: set the online sheet (URL, read key, admin key) and tap Sync.', 6000); admOpenFor('admUrl'); $('admCoRefresh').scrollIntoView({ block: 'center' }); return; }
@@ -28424,6 +28432,7 @@
       keepListKe(keyEnc, S.team, true); // v2.42.5: the encrypted admin key stays on this phone (and goes to the sheet and to admin staff's invites)
     } catch (e) { busy(false); toast(e.message || String(e), 6000); return; }
     busy(false);
+    { const q = admDraft && admDraft.sheet13; if (S.team.src && S.onlineAdminKey && q && svNum(q.sv) >= 2043013 && q.url === S.team.src.url && !(S.cloud && S.cloud.src === sheetUrl())) { S.cloud = { src: sheetUrl(), sv: q.sv, at: new Date().toISOString(), companies: [], admins: q.admins, tasks: [], packs: [] }; if (fresh13) S.made13 = S.team.id; /* (its maker: own13) */ persist(); } } // (beta 7.85) a new list: the first read may still be on its way
     await closeSheet(); afterTeamChange(); renderPoles();
     const viaSheet = !!(S.team.src && S.onlineAdminKey);
     if (S.team.src && S.onlineAdminKey && navigator.onLine) { // v2.15: the list reaches the sheet first, so the QR code can be the short one
@@ -29749,7 +29758,8 @@
      - pgInvite: one Invite page, what it offers by who you are; Just joined with Undo (admins); the open links.
      - joining: join13 (as what, whom, until when), the details, then the 6 digits: the company key and the role together (joinStart, joinDone). S.join13: a join under way.
      - pgTeam: a coordinator's one page. pgCo: the company's logo and plan style. set13: the shorter Settings. */
-  function svAt() { const m = /^(\d+)\.(\d+)\.(\d+)/.exec(String((S.cloud && S.cloud.src === sheetUrl() && S.cloud.sv) || '')); return m ? +m[1] * 1e6 + +m[2] * 1e3 + +m[3] : 0; }
+  const svNum = (v) => { const m = /^(\d+)\.(\d+)\.(\d+)/.exec(String(v || '')); return m ? +m[1] * 1e6 + +m[2] * 1e3 + +m[3] : 0; };
+  function svAt() { return svNum(S.cloud && S.cloud.src === sheetUrl() && S.cloud.sv); }
   /** The one place that decides which way the app works: the online sheet's script knows roles, passes and rules (v2.43.13). */
   function sheetV13() { return svAt() >= 2043013; }
   let clk13 = 0; // the sheet's clock less this phone's (ms), from its last answer
@@ -29777,19 +29787,19 @@
   const digits13 = (email, later) => askPin('The 6 digits we sent to your email', `${email}. Look in Spam too. They work for 10 minutes.`, { placeholder: '6 digits', plain: true, later });
   const digitsSay = (r) => `Wrong digits${r && Number.isFinite(r.left) ? `: ${r.left} ${r.left === 1 ? 'try' : 'tries'} left` : ''}`;
   /** 3.0: an admin confirms their email once on this phone: true when this phone has its pass. */
-  async function admEnsure() {
+  async function admEnsure(made) { // (made: the phone that has just made the list)
     if (admPass()) return true; const e = tmEmail(), src = S.team && S.team.src; if (!e) { toast('Enter your email first: Settings \u203a Me', 4000); return false; } if (!navigator.onLine) { toast('Connect to the internet first: your email is confirmed once on this phone.', 5000); return false; }
     const post = (b) => post13({ ...b, key: (src && src.key) || '', ckey: S.companyKey || '', email: e, v: APP_VER }, { as: '' }), say = (t) => ask('Not confirmed', t, [{ label: 'OK', value: true, primary: true }]).then(() => false); let j; busy('Sending a code to your email\u2026');
     try { j = await post({ action: 'adminCode' }); } catch (x) { return say(`Your company\u2019s online sheet isn\u2019t answering right now. Try again later.`); } finally { busy(false); }
     if (!j.ok) return say(j.error === 'wait' ? 'Several codes were asked for in the last minutes. Wait 10 minutes, then try again.' : j.error === 'mail' ? 'The code can\u2019t be emailed today: the online sheet\u2019s emails for today are used up.' : `The online sheet refused: ${s100(j.error, 200)}.`);
-    if (!j.sent) return say(`${e} isn\u2019t in the Admin users tab of the online sheet. Ask an admin of ${ownerName()} to add your row there.`);
+    if (!j.sent) return say(`${e} isn\u2019t in the Admin users tab of the online sheet. ${made ? 'Add your row there, then tap Save again.' : `Ask an admin of ${ownerName()} to add your row there.`}`);
     for (;;) {
       const d = await digits13(e); if (d == null) return false; let r; busy('Checking\u2026'); try { r = await post({ action: 'adminPass', code: String(d).replace(/\D/g, ''), device: devName(), ...(await admPub13()) }); } catch (x) { toast('The online sheet isn\u2019t answering right now. Try again.', 5000); continue; } finally { busy(false); }
       if (r.ok && r.pass) { admIn(e, r); toast(`Confirmed: ${r.user && r.user.n ? r.user.n : e}, admin of ${ownerName()}`, 4000); return true; } if (r.error === 'expired' || r.left === 0) return say('That code has expired or was tried too often. Tap again for a new one.'); toast(digitsSay(r), 3500);
     }
   }
   /** This phone's pass kept (r: the sheet's answer: pass, phone, user). */
-  function admIn(e, r) { S.admPass = { src: sheetUrl(), e, pass: String(r.pass).slice(0, 120), phone: s100(r.phone, 60), n: s100(r.user && r.user.n, 80), at: new Date().toISOString() }; if (r.user) S.adminMe = { e, tok: '', src: sheetUrl(), at: new Date().toISOString(), ...adminRow(r.user) }; persist(); LOG.info('admin.pass.ok', {}); set13Show(); permAfter(); cloudSync(true); }
+  function admIn(e, r) { delete S.made13; if (!keyMode() && r.ckey && normKey(r.ckey).length >= 8 && r.company) { const k = normKey(r.ckey); S.companyKey = k.length === 12 ? k.match(/.{4}/g).join('-') : k; S.keyCompany = s100(r.company); if (S.user) S.user = { ...S.user, company: S.keyCompany }; } S.admPass = { src: sheetUrl(), e, pass: String(r.pass).slice(0, 120), phone: s100(r.phone, 60), n: s100(r.user && r.user.n, 80), at: new Date().toISOString() }; if (r.user) S.adminMe = { e, tok: '', src: sheetUrl(), at: new Date().toISOString(), ...adminRow(r.user) }; persist(); LOG.info('admin.pass.ok', {}); set13Show(); permAfter(); cloudSync(true); }
   /** (4.6) this phone's approval key: its public half, sent with the pass. */
   async function admPub13() { try { return { pub: await apprKeyPub() }; } catch (e) { return {}; } }
 
@@ -29916,7 +29926,7 @@
     set13Rows();
   }
   function set13Rows() {
-    const old = $('s13Old'); { const say = !sheetV13() && S.team && isAdmin() && !!(S.cloud && S.cloud.src === sheetUrl() && S.cloud.sv); $('adm13Upd').hidden = !say; } if (!sheetV13()) return; const r = role13(), u = S.user || {}, un = tmOn() && !tmVerified();
+    const old = $('s13Old'); { const say = !sheetV13() && S.team && isAdmin() && !!(S.cloud && S.cloud.src === sheetUrl() && S.cloud.sv); $('adm13Upd').hidden = !say; } if (!sheetV13()) return; const r = role13(), u = S.user || {}, un = tmOn() && !tmVerified() && !admPass() /* (an admin's phone confirmed its email with its pass) */;
     $('s13Invite').hidden = r === 'user'; $('s13Team').hidden = r !== 'coord'; $('goAdmin').hidden = r !== 'admin'; $('adminRowTitle').textContent = 'Admin'; $('adminLock').hidden = true; $('teamInfo').textContent = admPass() ? 'People, rules, looks, Setup' : 'Confirm your email once on this phone'; old.hidden = true;
     $('s13MeSub').textContent = !u.name ? 'Enter your details' : un ? `${u.name} \u00b7 confirm your email` : `${u.name} \u00b7 ${r === 'admin' ? 'admin' : tmRole() === 'Coordinator' ? 'coordinator' : tmRole() === 'Field Partner' ? 'field partner' : 'no role yet'}`; { const t = tmSnap(), n = ((t && t.members) || []).filter((m) => m.status === 'in').length; $('s13TeamSub').textContent = n ? `${n} field partner${n === 1 ? '' : 's'}` : 'Your people, their role and tools'; }
     $('s13CoSub').textContent = cloudErr ? 'The online sheet isn\u2019t answering' : u.company ? `${u.company} \u00b7 up to date ${S.cloud ? agoText(S.cloud.at) : ''}` : 'Logo, plan style, Sync'; $('betaBox').hidden = !BETA || !(r === 'admin' || !S.team); $('inviteBtn').hidden = true; $('myInvites').hidden = true; ['teamShare', 'teamManage', 'teamCreate', 'teamMini'].forEach((id) => { $(id).hidden = true; });

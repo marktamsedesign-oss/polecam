@@ -9,7 +9,11 @@ the release to **Done** with the results.
 The owner (29 Dec): four photos and the settings prompt (its four parts in one beta, the suggested answers A to E). In the README's "What changed" (beta 7.85 / 2.45.87), with every older test changed on purpose, and in CLAUDE.md ("Vendors,
 admins and the online sheet"). New: the files under "Beta 7.85 / 2.45.87" in `tests/regression/REQUIRED.txt`.
 
-@@RUN@@
+- The whole suite once, on commit 3cd208e (29 Dec 2026): 600 files, 559 passed, 38 skipped (private inputs, the same 38 as before), 3 failed, each put right after it and run again. In the app: `views-side-by-side` (a tap on the splicing beside the
+  Drawing was lost while its page loaded again; the page now reports at its first line). The owner's new wish names the change: `odn-dummy-nap-labelled-as-a-nap`, `odn-v2-nap-block` (the words of the new key on the PROJECT AREA map).
+- A first run on 3e97adc was cut after 44 files (the machine was paused); it showed six failures, all put right before the run above: the plan's font files where `dxfpdf.js` loads alone (`drawing-notes`, `drawing-labels`, `drawing-share`), the
+  Tutorial's list (`tour`, `tutall`), how a test tool waits in a page that runs only its own scripts (`t229b`).
+@@LAST@@
 - Not checked here: a real phone, the real sheet, real email; Google's own limits on a script; the time a slow phone takes for the longer PIN.
 
 ## Beta 7.84 / 2.45.86 (on beta 7.83 / 2.45.85; main is 2.45.80): one standard on every network type, the Dummy NAP of Access on the ODN, the highlight with no gap, Edit on the ODN's splicing
