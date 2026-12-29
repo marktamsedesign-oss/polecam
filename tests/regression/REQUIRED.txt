@@ -417,3 +417,5 @@ odn-turn-at-a-crossing-always-held.test.cjs
 access-plan-looks-as-odn.test.cjs
 access-link-highlighter.test.cjs
 access-link-highlighter-and-boxes.spec.cjs
+route-link-along-the-roads.test.cjs
+route-link-along-the-roads-in-the-app.spec.cjs
