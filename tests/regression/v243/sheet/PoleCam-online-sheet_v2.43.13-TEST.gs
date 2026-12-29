@@ -1028,7 +1028,7 @@ function doPost(e) {
   if (body.action === 'joinDone') return joinDone_(body, s);
   if (body.action === 'setStyle') return setStyle_(body, s, ad); // v2.43.13: a vendor's plan style, by its coordinator
   if (ADMIN13.test(String(body.action))) return ad ? admin13_(body, s, ad) : no_('admin');
-  if (body.action === 'progress') return progress_(body, s); // company key (own sites) or Admin key
+  if (body.action === 'progress') return progress_(body, s, ad); // company key (own sites) or Admin key
   if (body.action === 'setLogo') return setLogo_(body, s, ad); // v2.34: company key (its own company) or Admin key
   if (body.action === 'redeemInvite') return redeemInvite_(body); // v2.41: an invite's code and the company chosen: that company's key
   if (body.action === 'mapuse') return mapUse_(body, s); // v2.43.12: a phone's TomTom requests a day (company key or Read key)
@@ -1101,8 +1101,8 @@ function setPacks_(packs) {
 
 /** Task progress from the phones (v2.11): [{id, field: surveyStart|surveyDone|pat|fat, date: YYYY-MM-DD or ''}].
     A company key may write only its own sites (rows naming its company); the Admin key may write any row. */
-function progress_(body, s) {
-  var admin = !!s['Admin key'] && body.key === s['Admin key'], owner = keyOwner_(companyKeys_(), body.ckey);
+function progress_(body, s, ad) {
+  var admin = !!ad || (!!s['Admin key'] && body.key === s['Admin key']), owner = keyOwner_(companyKeys_(), body.ckey);
   if (!admin && !owner) return json_({ ok: false, error: 'company key' });
   var ups = (Array.isArray(body.updates) ? body.updates : []).slice(0, 100);
   var lock = LockService.getScriptLock();
@@ -2829,7 +2829,7 @@ function putLists_(body) {
 /* ==== v2.43.13 (beta 7.85): links that work 30 minutes, an invite by role, admin phones, looks and rules kept here ====
    Every answer of a refusal has error, a code for the app or a plain sentence an older app can show, and code13 where the sentence stands in for one. All that a phone sends and a cell keeps goes through cellSafe_ or teamText_. The time is
    Date.now() everywhere (the tests move that clock). */
-var LINK_MS = 30 * 60000, WRONG_NAMES = 20, JOIN_LOG_DAYS = 30, CHANGES_MAX = 200, CELL_MAX = 45000, PASS_ROW = 'Admin phones must be confirmed';
+var LINK_MS = 30 * 60000, WRONG_NAMES = 20, JOIN_LOG_DAYS = 30, CHANGES_MAX = 200, CELL_MAX = 45000, RULE_MAX = 49500 /* (a cell holds 50,000 characters) */, PASS_ROW = 'Admin phones must be confirmed';
 var KINDS = { vendor: 'Coordinator', vendors: 'Coordinator', admin: 'Admin', coord: 'Coordinator', fp: 'Field partner' }, KIND_MAX = { vendor: 1, vendors: 50, admin: 1, coord: 1, fp: 50 };
 /** The rules an admin phone may change here (setRule): the fields of the company list's rules that only say how the work is done. Never the ones of Setup (list name, sheet, admin company, PIN, reopen secret, KMZ password, Drive key, area source). */
 var RULE_ITEMS = ['form', 'logos', 'cefLogo', 'defects', 'maxSpan', 'angleDeg', 'autoGap', 'mloopLen', 'quality', 'inspTypes', 'poleTypes', 'vendorRecords', 'siteRequired', 'userTpl', 'boqLists', 'detailItems'];
@@ -2895,7 +2895,7 @@ function adminPass_(body, s) {
 function adminPub_(body, ad) { var k = pub_(body.pub); if (!k) return no_('pub'); put13_(tab13_('Admin phones'), ad.r, { pub: k }); return json_({ ok: true }); }
 /** adminPhones: every admin and their phones (never the pass): People. */
 function adminPhones_(ad) {
-  return json_({ ok: true, now: iso_(), admins: adminUsers_(), phones: tab13_('Admin phones').rows.filter(function (x) { return x.v.phone; }).map(function (x) { return { phone: x.v.phone, email: x.v.email.toLowerCase(), name: x.v.name, confirmed: x.v.confirmed, seen: x.v.seen, active: yes_(x.v.active), me: x.r === ad.r, qr: !!x.v.pub }; }) });
+  return json_({ ok: true, now: iso_(), must: yes_(settings_()[PASS_ROW]), admins: adminUsers_(), phones: tab13_('Admin phones').rows.filter(function (x) { return x.v.phone; }).map(function (x) { return { phone: x.v.phone, email: x.v.email.toLowerCase(), name: x.v.name, confirmed: x.v.confirmed, seen: x.v.seen, active: yes_(x.v.active), me: x.r === ad.r, qr: !!x.v.pub }; }) });
 }
 /** phoneOut: signs one admin phone out: its pass opens nothing from now on. */
 function phoneOut_(body) {
@@ -3084,7 +3084,7 @@ function styleFor_(company) { var c = normCo_(company); if (!c) return null; var
 /* ---- the rules and looks kept here (the tabs Rules and Changes) ---- */
 /** setRule: { item, value (null: back to the company list's), was (the version the admin had) }. changed: someone else changed it since. */
 function setRule_(body, ad) {
-  var it = String(body.item || ''), val = body.value === null || body.value === undefined ? '' : JSON.stringify(body.value); if (RULE_ITEMS.indexOf(it) < 0) return no_('item'); if (val.length > CELL_MAX) return no_('too long');
+  var it = String(body.item || ''), val = body.value === null || body.value === undefined ? '' : JSON.stringify(body.value); if (RULE_ITEMS.indexOf(it) < 0) return no_('item'); if (val.length > RULE_MAX) return no_('too long');
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     var T = tab13_('Rules', true), x = T.rows.filter(function (y) { return y.v.item === it; })[0], v = x ? Number(x.v.v) || 0 : 0; if ((Number(body.was) || 0) !== v) return json_({ ok: false, error: 'changed', by: x ? x.v.by : '', at: x ? x.v.at : '', v: v, value: ruleVal_(x) });
@@ -3095,7 +3095,7 @@ function ruleVal_(x) { if (!x || !x.v.value) return null; try { return JSON.pars
 function ruleWrite_(T, x, it, val, v, ad) {
   var C = tab13_('Changes', true), at = iso_(); put13_(C, 0, { at: at, item: it, was: x ? x.v.value : '', by: cellSafe_(ad.n, 80), phone: ad.phone, v: String(v + 1) });
   var n = C.sh.getLastRow() - 1; if (n > CHANGES_MAX) { var keep = C.sh.getRange(2 + n - CHANGES_MAX, 1, CHANGES_MAX, C.w).getValues(); C.sh.getRange(2, 1, CHANGES_MAX, C.w).setNumberFormat('@').setValues(keep); C.sh.getRange(2 + CHANGES_MAX, 1, n - CHANGES_MAX, C.w).clearContent(); }
-  put13_(T, x ? x.r : 0, { item: it, value: cellSafe_(val, CELL_MAX + 1), v: String(v + 1), by: cellSafe_(ad.n, 80), phone: ad.phone, at: at }); return { ok: true, item: it, v: v + 1, at: at, by: ad.n };
+  put13_(T, x ? x.r : 0, { item: it, value: cellSafe_(val, RULE_MAX + 1), v: String(v + 1), by: cellSafe_(ad.n, 80), phone: ad.phone, at: at }); return { ok: true, item: it, v: v + 1, at: at, by: ad.n };
 }
 /** undoRule: { item, was }: the value it had before its last change. */
 function undoRule_(body, ad) {
@@ -3110,10 +3110,11 @@ function rules_(admin) {
 /** The read of an app of this version (s13=1): the approval keys, the rules, the company's style, each only when it changed; an admin phone: who it is. */
 function read13_(out, p, s, ad, company) {
   out.now = iso_(); out.apk = approvalKeys_(); var R = rules_(!!ad), h = hash_(JSON.stringify(R)).slice(0, 16); if (String(p.rh || '') === h) out.rulesSame = h; else { out.rules = R.v; if (R.who) out.rulesWho = R.who; out.rulesH = h; }
-  var st = styleFor_(company); out.styleAt = st ? st.at : ''; if (st && String(p.styleat || '') !== st.at) out.style = st; if (ad) out.admin = { e: ad.e, n: ad.n, phone: ad.phone, u: ad.u }; if (mustConfirm_({ ckey: p.ckey }, s)) out.mustConfirm = true;
+  var st = styleFor_(company); out.styleAt = st ? st.at : ''; if (st && String(p.styleat || '') !== st.at) out.style = st; if (setupKeyIs_()) out.ke13 = true; if (ad) out.admin = { e: ad.e, n: ad.n, phone: ad.phone, u: ad.u }; if (mustConfirm_({ ckey: p.ckey }, s)) out.mustConfirm = true;
 }
 /** setupKey: the list's admin key, locked with the Setup PIN, for a confirmed admin phone where Setup is opened. */
-function setupKey_() { var P = PropertiesService.getScriptProperties(), t = P.getProperty('list.ke'), rev = Number(P.getProperty('list.rev') || 0); if (!t || Number(P.getProperty('list.kerev') || -1) !== rev) return no_('none'); return json_({ ok: true, ke: JSON.parse(t), rev: rev }); }
+function setupKeyIs_() { var P = PropertiesService.getScriptProperties(); return !!P.getProperty('list.ke') && Number(P.getProperty('list.kerev') || -1) === Number(P.getProperty('list.rev') || 0); }
+function setupKey_() { var P = PropertiesService.getScriptProperties(), t = P.getProperty('list.ke'), rev = Number(P.getProperty('list.rev') || 0); if (!setupKeyIs_()) return no_('none'); return json_({ ok: true, ke: JSON.parse(t), rev: rev }); }
 /** The actions of an admin phone alone (its pass). */
 var ADMIN13 = /^(justJoined|undoJoin|addVendor|adminPhones|phoneOut|adminPub|setRule|undoRule|setupKey|people|personRole|credits)$/;
 function admin13_(body, s, ad) {
