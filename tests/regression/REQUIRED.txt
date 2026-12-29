@@ -392,3 +392,4 @@ odn-new-pole-with-your-photo-stays.spec.cjs
 link-odn-closure-in-the-middle-of-a-cable.test.cjs
 link-odn-closure-in-the-middle-in-the-app.spec.cjs
 odn-cable-ids-kept-by-all-again.spec.cjs
+link-odn-unsure-photo-number-not-held-against.spec.cjs
