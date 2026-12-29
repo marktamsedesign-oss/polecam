@@ -387,3 +387,4 @@ link-odn-approval-ends-with-another-odf-port.spec.cjs
 link-replace-keeps-your-copy.spec.cjs
 two-windows-one-writes.spec.cjs
 projects-place-full-nothing-lost.spec.cjs
+link-odn-surveyed-pole-brings-its-photo.spec.cjs
