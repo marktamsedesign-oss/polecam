@@ -401,3 +401,5 @@ odn-v1-nap-is-one-1x16.test.cjs
 link-odn-nap-1x16-says-the-same-everywhere.spec.cjs
 odn-plan-cable-named-between-closures.test.cjs
 link-odn-dummy-nap-on-12c.spec.cjs
+odn-lit-link-end-to-end.test.cjs
+link-odn-highlight-the-same-everywhere.spec.cjs

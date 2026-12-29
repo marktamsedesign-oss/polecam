@@ -2390,7 +2390,7 @@
         ? L.marker([p.lat, p.lon], { keyboard: false, icon: L.divIcon({ className: 'svpin-wrap', html: `<span class="svpin${sel ? ' sel' : ''}${p.status === 'Proposed' || p.status === 'New' ? ' new' : ''}" style="--c:${pinCol(p) || SV_COLORS[el]}">${SV_SHORT[el]}</span>`, iconSize: [30, 24], iconAnchor: [15, 12] }) })
         : L.circleMarker([p.lat, p.lon], pinLook(p, sel)); // (v2.42.19: its look in pinLook)
       m._tipO = { permanent: true, direction: 'right', offset: [sy ? 16 : !acc && el !== 'Pole' ? 14 : 8, 0], className: 'pole-label' }; m._tipP = p; // v2.42.26: its label bound near the screen only (labelCull)
-      m.on('click', () => { if (arPick) { if (!m.options.bubblingMouseEvents && arPick.surf === 'map') arTap(m.getLatLng()); return; } /* ((beta 7.72, ODN) an area's corners: a pin tapped is a place) */ if (XC) { if (XC.step === 'draw' && !m.options.bubblingMouseEvents) xcTap(m.getLatLng()); return; } /* (stage 11, existing cable) drawing one: a pin tapped is a place on it (a round pin's tap reaches the map's) */ if (!routeMode && jnPick && jnPick.surf === 'map') { jnPickTap(p.id); return; } /* beta 6.9: a pull-off's or cross-over's pole */ if (!routeMode && tmHooks.pinTap && tmHooks.pinTap(p.id)) return; /* v2.43 beta 3: the fix list */ if (hlId && hlId !== p.id && !routeMode) hlClear(); /* v2.42.27: the ring goes when another pole is tapped */ return routeMode ? (Date.now() - rtGestAt < 700 ? null : rtTapAny(p.id)) : visitMode() ? openVisit(p.id) : openEditorFor(p.id); }); // (v2.42.21: a tap the drawing gesture took)
+      m.on('click', () => { if (arPick) { if (!m.options.bubblingMouseEvents && arPick.surf === 'map') arTap(m.getLatLng()); return; } /* ((beta 7.72, ODN) an area's corners: a pin tapped is a place) */ if (XC) { if (XC.step === 'draw' && !m.options.bubblingMouseEvents) xcTap(m.getLatLng()); return; } /* (stage 11, existing cable) drawing one: a pin tapped is a place on it (a round pin's tap reaches the map's) */ if (!routeMode && jnPick && jnPick.surf === 'map') { jnPickTap(p.id); return; } /* beta 6.9: a pull-off's or cross-over's pole */ if (!routeMode && tmHooks.pinTap && tmHooks.pinTap(p.id)) return; /* v2.43 beta 3: the fix list */ if (hlId && hlId !== p.id && !routeMode) hlClear(); /* v2.42.27: the ring goes when another pole is tapped */ if (!routeMode) lkTap(lkOf(p)); /* (beta 7.83) */ return routeMode ? (Date.now() - rtGestAt < 700 ? null : rtTapAny(p.id)) : visitMode() ? openVisit(p.id) : openEditorFor(p.id); }); // (v2.42.21: a tap the drawing gesture took)
       m.addTo(poleLayer); pinMarkers.set(p.id, m);
     }
     pinShownSel = routeMode ? routeSel : null;
@@ -6324,7 +6324,8 @@
    *  away; on the plan's elements also "Tap Edit to change the plan", once a visit. */
   function drwTapView(e) {
     const C = drwCands(e), pt = C.find((c) => c.pt), el = C.some((c) => c.id || c.photo); drw.tapC = null; drw.tapLast = null;
-    if (pt) drwPtTap(pt.pt, null); else drwTapNone(e, false);
+    const bx = isOdn(drw.project) ? C.find((c) => c.pt || /^(nap|idt|clo|clolbl):/.test(c.id || '')) : null, bp = bx && !bx.pt ? pidOf(mvById(bx.id)) : null; drw.viewHit = bp != null ? bx.id : ''; // ((beta 7.83, photo 2) an ODN's box or closure itself: its pole's line, its own link lit)
+    if (bp != null) drwPtTap(bp, null); else if (pt) drwPtTap(pt.pt, null); else drwTapNone(e, false);
     if (el && drwModeOn()) drwModeSay(drwPhUnder(e) ? `${matchMedia('(pointer:coarse)').matches ? 'Double-tap' : 'Double-click'} a photo to open it` : 'Tap Edit to change the plan'); // ((beta 7.70) on a photo: how it opens)
   }
   /** The right-click menu in View (x, y: page pixels; hit: what is there, { clientX, clientY }, or null on the empty plan): Edit this, or Edit. */
@@ -6576,7 +6577,7 @@
   function drwCardSync() {
     const K = $('drawCard'), info = $('drawInfo'); if (!K) return; const on = !!drw && !info.hidden; if (K.hidden === on) K.hidden = !on;
     const row = $('drawCardRow'), au = info.querySelector('#drawMvAuto,#drawPhAuto'), old = [...row.querySelectorAll('#drawMvAuto,#drawPhAuto')];
-    if (!on) { drwCardKey = ''; old.forEach((b) => b.remove()); return; }
+    if (!on) { drwCardKey = ''; lkPicked = ''; old.forEach((b) => b.remove()); return; }
     const c = drwCardOf(), key = c ? `${drw.mode}|${c.run ? `run:${c.run.n}` : c.it.p.id}|${drwSels().join()}` : 'plain', D = $('drawCardMore'); K.classList.toggle('plain', !c); K.classList.toggle('ed', drw.mode === 'edit');
     if (c && au) { old.forEach((b) => b.remove()); row.append(au); au.of = info.textContent; } else old.forEach((b) => { if (!c || b.of !== info.textContent) b.remove(); }); // (Back to automatic, written on the line: in the card's row)
     if (key !== drwCardKey) { drwCardKey = key; D.open = !c || drwCardOpen(info); K.scrollTop = 0; }
@@ -26214,7 +26215,7 @@
     if (n) { changedAfterApproval(name, 'record'); cloMemo = null; odnMemo = { k: '', v: null, runs: [] }; await cloSync('route'); renderPoles(); if (!$('odnNet').hidden) odnRender(); } return n;
   }
   /** The menu of a closure on the map: its record, the splicing there, the Drawing. */
-  function cloMenu(p, e) { const A = [{ a: 'rec', t: 'Open the record', tip: `The record of ${p.poleId || 'this pole'}`, ico: '#i-list', go: () => openEditorFor(p.id) }, ...splItem(`clo:${p.id}`), { a: 'draw', t: 'Show on the Drawing', tip: 'The Drawing, at this closure', ico: '#i-draw', go: () => cloOnDraw(p.id) }, ...ppItems(p)]; mapMenu(A, e, p.closureId || 'Closure with no ID'); }
+  function cloMenu(p, e, on) { const A = [{ a: 'rec', t: 'Open the record', tip: `The record of ${p.poleId || 'this pole'}`, ico: '#i-list', go: () => openEditorFor(p.id) }, ...(on ? [] : [lkItem({ clo: String(p.id) })]), ...splItem(`clo:${p.id}`), { a: 'draw', t: 'Show on the Drawing', tip: 'The Drawing, at this closure', ico: '#i-draw', go: () => cloOnDraw(p.id) }, ...ppItems(p)]; mapMenu(A, e, p.closureId || 'Closure with no ID'); }
   async function cloOnDraw(id) { const p = points.find((x) => x.id === id); if (!p) return; if (splHooks.toDraw) return splHooks.toDraw(id); }
   /* ---- (beta 7.82, the owner: "allow user to update or change to electrical if a resurvey says it has a pole nearby to use it instead of proposing new pole") A proposed pole of an ODN plan and a pole that stands there:
      the surveyed pole's record (its ID, type, photos, place) goes into the proposed one's, which keeps its own key: the cables, the closure, the boxes and the splicing stay as they are. One Undo. ---- */
@@ -26709,7 +26710,7 @@
     projPoints().forEach((p) => { if (elemOf(p) === 'NAP' || !b.contains([p.lat, p.lon])) return; const B = nbOf(p), CL = elemOf(p) === 'Pole' && hasClo(p); if (!B.length && !CL) return;
       const m = L.marker([p.lat, p.lon], { pane: 'napPane', keyboard: false, icon: L.divIcon({ className: 'nbwrap', iconSize: null, iconAnchor: [0, 0], html: `<span class="nbx">${B.map((z) => { const on = T && (z.lcp ? T.lcps[z.key] : T.naps[z.key]); return `<b class="nb${z.lcp ? ' lcp' : ''}${z.ex ? ' ex' : ''}${T ? (on ? ' lit' : ' dim') : ''}" data-k="${nbEsc(z.key)}" title="${z.lcp ? 'LCP' : 'NAP box'}${z.id ? ` ${nbEsc(z.id)}` : ''}">${ids && z.id ? `<em>${nbEsc(z.id)}</em>` : ''}<i></i></b>`; }).join('')}${CL ? `<b class="nbclo${ODN.isDn(p) ? ' dn' : ''}${(p.boq || {}).cloSt === 'Existing' ? ' ex' : ''}${T ? ' dim' : ''}" title="${ODN.isDn(p) ? 'Dummy NAP' : 'Closure'} ${nbEsc(p.closureId || 'with no ID')}">${ids && p.closureId ? `<em>${nbEsc(p.closureId)}</em>` : ''}<i></i></b>` : ''}</span>` }) }), isClo = (e) => CL && (!B.length || !!(e.originalEvent && e.originalEvent.target && e.originalEvent.target.closest && e.originalEvent.target.closest('.nbclo')));
       const at = (e) => { const o = e.originalEvent, h = o && o.target && o.target.closest ? o.target.closest('.nb') : null; return B.find((z) => h && z.key === h.dataset.k) || B[0]; };
-      m.on('click', (e) => { L.DomEvent.stop(e); const mk = pinMarkers.get(p.id); if (routeMode || arPick || jnPick || XC || document.body.classList.contains('fixing')) { if (mk) mk.fire('click', e); return; } /* (another work on the map: as its pole tapped) */ if (isClo(e)) { cloMenu(p, e.originalEvent); return; } nbMenu(p, at(e), e.originalEvent); });
+      m.on('click', (e) => { L.DomEvent.stop(e); const mk = pinMarkers.get(p.id); if (routeMode || arPick || jnPick || XC || document.body.classList.contains('fixing')) { if (mk) mk.fire('click', e); return; } /* (another work on the map: as its pole tapped) */ if (isClo(e)) { lkTap({ clo: String(p.id) }); cloMenu(p, e.originalEvent, true); return; } const z0 = at(e); if (!z0.ex) lkTap(z0.lcp ? { lcp: z0.key } : { nap: z0.key }); nbMenu(p, z0, e.originalEvent, !z0.ex); });
       m.on('contextmenu', (e) => { L.DomEvent.stop(e); if (e.originalEvent) e.originalEvent.preventDefault(); if (routeMode || arPick || jnPick || XC) return; if (isClo(e)) { cloMenu(p, e.originalEvent); return; } nbMenu(p, at(e), e.originalEvent); }); m.addTo(nbLayer); });
   }
   /** Each pole's boxes where they cover the least: left of the pole, else below, above or right of it; an ID that has no free place waits for a closer look (the box always shows). Their places go to
@@ -26722,8 +26723,8 @@
   }
   map.on('moveend zoomend', nbDraw);
   /** The menu of a box: its record, its link, the splicing details there, a NAP's boundary. */
-  function nbMenu(p, z, e) {
-    const q = z.lcp ? { lcp: z.key } : { nap: z.key }, n = z.lcp ? 'LCP' : 'NAP', A = [{ a: 'rec', t: 'Open the record', tip: `The record of ${p.poleId || 'this pole'}`, ico: '#i-list', go: () => openEditorFor(p.id) }]; if (!z.ex) A.push(lkItem(q), ...splItem(`${z.lcp ? 'lcp' : 'nap'}:${z.key}`), ...(z.lcp ? [] : opmItem(z.key)));
+  function nbMenu(p, z, e, on) {
+    const q = z.lcp ? { lcp: z.key } : { nap: z.key }, n = z.lcp ? 'LCP' : 'NAP', A = [{ a: 'rec', t: 'Open the record', tip: `The record of ${p.poleId || 'this pole'}`, ico: '#i-list', go: () => openEditorFor(p.id) }]; if (!z.ex) A.push(lkItem(q, on), ...splItem(`${z.lcp ? 'lcp' : 'nap'}:${z.key}`), ...(z.lcp ? [] : opmItem(z.key)));
     if (!z.lcp && !z.ex && permOk('edit')) A.push({ a: 'bound', t: arList().some((x) => x.k === 'nap' && x.nap === z.key) ? 'Change its boundary' : 'Draw its boundary', tip: 'The area this NAP covers: tap its corners', ico: '#i-odnarea', go: () => arForNap(z.key, 'map') });
     if (!z.ex) A.push(...ordItem(z.key)); A.push(...ppItems(p)); mapMenu(A, e, z.id || n);
   }
@@ -26733,7 +26734,7 @@
   /** (beta 7.80) An LCP's names and the order of its NAPs, from the menu of any of its boxes on the map and the Drawing. */
   const ordItem = (key) => { if (!isOdn() || !canNum()) return []; const T = odnTree(), z = T && T.naps.find((x) => x.key === key), k = z ? z.lcp : T && T.lcps.some((x) => x.key === key) ? key : ''; return k ? [{ a: 'ord', t: 'Names and order', tip: 'The IDs of the LCP and its NAPs, and which NAP comes first', ico: '#i-tag', go: () => odnOrdOpen({ lcp: k }) }] : []; };
   const splItem = (focus) => (BOQ_PURPOSES.includes(svPurpose(S.project)) ? [{ a: 'gospl', t: 'Go to splicing', tip: 'The splicing details here', ico: '#i-splice', go: () => splHooks.open(S.project, { focus }) }] : []);
-  const lkItem = (q) => (lkIs(q) ? { a: 'lkoff', t: 'Link highlight off', tip: 'The link is not highlighted any more', ico: '#i-odnlink', go: () => lkSet(null) } : { a: 'lk', t: 'Highlight its link', tip: 'Where its light goes, from the ODF to the NAPs', ico: '#i-odnlink', go: () => lkSet(q) });
+  const lkItem = (q, on) => (on || lkIs(q) ? /* (on: tapped just now, it is being lit) */ { a: 'lkoff', t: 'Link highlight off', tip: 'The link is not highlighted any more', ico: '#i-odnlink', go: () => lkSet(null) } : { a: 'lk', t: 'Highlight its link', tip: 'Where its light goes, from the ODF to the NAPs', ico: '#i-odnlink', go: () => lkSet(q) });
   /** A menu at a point of the map (as the Drawing's): away with a click elsewhere, Esc, or the map moved. */
   function mapMenu(A, e, title) {
     const M = $('mapCtx'), host = drwFront() ? $('drawing') : $('app'); mapMenuOff(); if (M.parentNode !== host) host.appendChild(M); M.setAttribute('aria-label', title || 'Map'); A.forEach((x) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.dataset.a = x.a; b.title = x.tip || x.t; b.innerHTML = `<svg class="dpi" viewBox="0 0 24 24" aria-hidden="true"><use href="${x.ico}"/></svg><span></span>`; b.lastChild.textContent = x.t; b.addEventListener('click', () => { mapMenuOff(); guard(x.go, 'Not done'); }); M.appendChild(b); });
@@ -26759,26 +26760,36 @@
   /** The names of a project's cables, as its splicing page writes them: { fid: name }. */
   const odnCabNames = (n) => { const T = odnTree(n), o = {}; ((T && T.cables) || []).forEach((c) => (c.fids || [c.fid]).forEach((f) => { o[f] = c.name; })); return o; };
   /* the link highlighter */
-  let lk = null, lkLayer = null; const lkIs = (q) => !!lk && !!q && ['nap', 'lcp', 'out', 'port', 'fid', 'f', 'a', 'b'].every((k) => (lk.q[k] || '') === (q[k] || ''));
+  let lk = null, lkLayer = null; const lkIs = (q) => !!lk && !!q && ['nap', 'lcp', 'out', 'port', 'fid', 'f', 'a', 'b', 'odf', 'clo'].every((k) => (lk.q[k] || '') === (q[k] || ''));
   /** What the splicing page is asked for ('nap:key', 'lcp:key', 'cab:cable', a record's id), as the highlighter is asked: that NAP, that LCP, that cable, or the record's first box; null: nothing with a light. */
   function lkOfFocus(f) { const k = /^(nap|lcp|cab):(.+)$/.exec(String(f || '')); if (k) return k[1] === 'cab' ? { fid: k[2] } : { [k[1]]: k[2] }; const p = points.find((x) => String(x.id) === String(f)), z = p ? nbOf(p).filter((x) => !x.ex)[0] : null; return z ? (z.lcp ? { lcp: z.key } : { nap: z.key }) : null; }
   /** The project's splicing plan (spl.js), as its page works it out: what is saved, or nothing yet. */
   function lkPlan(n) { try { const r = spliceOf2(n) ? splPipeRun(n) : window.GeOdnSpl.recompute(spliceData(n), pmeta(n), {}); return (r && r.plan) || null; } catch (e) { LOG.warn('odn.link', errInfo(e)); return null; } }
   /** The way of q (trace.js of: { nap } | { lcp, out } | { port } | { fid, f … }) shown; null: off. */
-  async function lkSet(q, quiet) {
-    if (!q) { if (lk) { lk = null; lkShow(); } return; } const n = S.project; if (!n || !isOdn(n)) return;
-    await splLibs(n); if (!window.GeOdnTrace) await loadScript('vendor/odn/trace.js'); if (S.project !== n) return; const B = lkPlan(n), T = B && window.GeOdnTrace.of(B, q); if (!T) { if (!quiet) toast('No link to show here yet: link its cable first', 4000); return; }
-    const s = window.GeOdnTrace.say(B, q, T) || { name: '', sub: '' }; lk = { project: n, q, key: splKey(n), T, segs: lkSegs(B, T), at: lkPts(B, T), name: s.name, sub: s.sub }; LOG.info('odn.link', { by: Object.keys(q)[0] }); lkShow();
+  async function lkSet(q, quiet, from) {
+    if (!q) { if (lk) { lk = null; lkShow(from); } return; } const n = S.project; if (!n || !isOdn(n)) return;
+    await splLibs(n); if (!window.GeOdnTrace) await loadScript('vendor/odn/trace.js'); if (S.project !== n) return; const B = lkPlan(n), T = B && window.GeOdnTrace.of(B, q); if (!T) { if (!quiet) toast('No link to show here yet: link its cable first', 4000); else if (lk) { lk = null; lkShow(from); } return; } /* ((beta 7.83) never the link of something else) */
+    const s = window.GeOdnTrace.say(B, q, T) || { name: '', sub: '' }; lk = { project: n, q, key: splKey(n), T, segs: lkSegs(B, T), at: lkPts(B, T), name: s.name, sub: s.sub }; LOG.info('odn.link', { by: Object.keys(q)[0] }); lkShow(from);
   }
   /** Its stretches, each once: [[point ids]] with the cable's ids; and the records it starts at. */
   function lkSegs(B, T) { const M = new Map(); T.segs.forEach((s) => { const c = B.cab[s.fid]; if (!c) return; const a = Math.max(0, Math.floor(s.i0)), b = Math.min(c.ids.length - 1, Math.ceil(s.i1)); if (b > a) M.set(`${s.fid}|${a}|${b}`, { fids: c.fids || [c.fid], ids: c.ids.slice(a, b + 1).map(String) }); }); return [...M.values()]; }
-  const lkPts = (B, T) => (T.port && B.olt && B.olt.id ? [String(B.olt.id)] : []);
+  /** Its two ends: the ODF (or the OLT it stands in), and each NAP it reaches; a spare fiber: the ODF it starts at. */
+  const lkPts = (B, T) => [...new Set((Object.keys(T.ports).length && B.olt ? [String(B.odf.rec && !B.odf.cef ? B.odf.rec : B.olt.id || ''), String(B.olt.id || '')] : []).concat(Object.keys(T.naps).map((k) => String((B.nap[k] || {}).pole || ''))).filter(Boolean))];
   /** The project changed under it (renderPoles): worked out again, or off. */
   function lkSync() {
     if (!lk) return; if (lk.project !== S.project || !isOdn()) { lk = null; lkShow(); return; } const k = splKey(lk.project); if (k === lk.key) { lkMap(); return; }
     const B = lkPlan(lk.project), T = B && window.GeOdnTrace.of(B, lk.q); if (!T) { lk = null; lkShow(); return; } const s = window.GeOdnTrace.say(B, lk.q, T) || {}; lk = { ...lk, key: k, T, segs: lkSegs(B, T), at: lkPts(B, T), name: s.name || lk.name, sub: s.sub || '' }; lkMap(); lkBar();
   }
-  function lkShow() { lkMap(); nbDraw(); declutterSoon(); lkBar(); if (drw && !$('drawing').hidden) drawDrawing(); }
+  function lkShow(from) { lkMap(); nbDraw(); declutterSoon(); lkBar(); if (drw && !$('drawing').hidden) drawDrawing(); if (from !== 'spl') lkToSpl(); }
+  /* ---- (beta 7.83, the owner, 29 Dec 2026, photo 2: "version 2 has no highligher ... when a ODF, NAP, LCP or closure clicked on the MAP. see to it that the highlight on the map is also reflected on the splicings and the
+     highlight on the splicing be seen on the map every time this should be align. also the highlighter should point upto the end points") Tapped on the Map or picked on the Drawing (View or Edit), an ODF (or the OLT it
+     stands in), a NAP, an LCP, a closure or a Dummy NAP lights its link at once, in both versions; the splicing shown beside it lights the same, and what is picked there lights here. ---- */
+  function lkToSpl() { try { const p = splNow && splNow.name === S.project && $('spliceFrame').contentWindow.AskPage; if (p && p.odn && p.light) p.light(lk && lk.project === S.project ? lk.q : null); } catch (e) { /* not loaded yet */ } }
+  /** What a record lights: the ODF, its LCP or NAP, the closure on it; null: nothing. key: one of its boxes ('nap:…', 'lcp:…'), or 'clo:…'. */
+  function lkOf(p, key) {
+    const k = /^(nap|lcp|clo):(.+)$/.exec(String(key || '')); if (k) return { [k[1]]: k[2] }; if (!p || !isOdn(p.project)) return null; const el = elemOf(p); if (el === 'ODF' || (el === 'Site' && p.siteKind === 'OLT')) return { odf: 1 }; const z = nbOf(p).filter((x) => !x.ex)[0]; return z ? (z.lcp ? { lcp: z.key } : { nap: z.key }) : hasClo(p) ? { clo: String(p.id) } : null;
+  }
+  function lkTap(q) { if (!q || lkIs(q) || !S.project || !isOdn() || arPick || routeMode || jnPick || XC) return; lkSet(q, true).then(() => { if (drw && !$('drawing').hidden) drwCardSync(); }).catch((e) => LOG.warn('odn.link', errInfo(e))); }
   function lkBar() {
     const b = $('lkBar'), on = !!lk && lk.project === S.project && !arPick && !routeMode; b.hidden = !on; document.body.classList.toggle('lk-on', !!lk); if (!on) return; const host = drwFront() ? $('drawWrap') : $('app'); if (b.parentNode !== host) host.appendChild(b); $('lkName').textContent = lk.name; $('lkSub').textContent = lk.sub; lkPlace(); lkSoon();
   }
@@ -33728,7 +33739,8 @@
     return out;
   }
   window.__spliceHost = { net: () => (splNow ? netOf(splNow.name) : 'access') /* ((beta 7.72) the cable ID's letter */, init: () => spliceInit(), data: async () => { if (splNow) await splSymRead(splNow.name); return splNow ? spliceData(splNow.name) : null; }, save: (o) => spliceSave(o), odnSave: (o) => odnSplSave(o && typeof o === 'object' ? o : {}), // (beta 7.72, ODN session 7)
-    light: (q) => { if (!splNow || splNow.name !== S.project || !isOdn(splNow.name)) return; if (q) splNow.light = JSON.parse(JSON.stringify(q)); else splNow.light = null; lkSet(splNow.light, true).catch((e) => LOG.warn('odn.link', errInfo(e))); }, // (beta 7.77) the link highlighted on the splicing page: on the Map and the Drawing too
+    lit: () => (splNow && lk && lk.project === splNow.name ? JSON.parse(JSON.stringify(lk.q)) : null), // (beta 7.83) what is lit on the Map or the Drawing as the page opens
+    light: (q) => { if (!splNow || splNow.name !== S.project || !isOdn(splNow.name)) return; if (q) splNow.light = JSON.parse(JSON.stringify(q)); else splNow.light = null; lkSet(splNow.light, true, 'spl').catch((e) => LOG.warn('odn.link', errInfo(e))); }, // (beta 7.77) the link highlighted on the splicing page: on the Map and the Drawing too
     setPart: (k, id, o) => odnSetPart(String(k || ''), String(id || ''), o && typeof o === 'object' ? { ...o } : null), // ((beta 7.76) an ODF's or a closure's size, ID, new or existing, from an ODN's splicing
     oltFix: () => oltFix((splNow || {}).name || S.project).catch((e) => { LOG.warn('olt.fix', errInfo(e)); return { ok: false }; }), // ((beta 7.78) the OLT in Project details and on its pin made the same
     witness: (what, mine, tell) => odnWitness(String(what || ''), !!mine, String(tell || '').slice(0, 1200)).catch((e) => { toast((e && e.message) || 'Not approved', 7000); return null; }), setOpm: (k, o) => odnSetOpm(String(k || ''), o && typeof o === 'object' ? JSON.parse(JSON.stringify(o)) : null), sheets: (n, L) => odnXlsx(String(n || ''), JSON.parse(JSON.stringify(L || []))), // ((beta 7.74, the owner's photos 8 and 9) a NAP's loss figures and test readings; its test form in Excel
@@ -33900,7 +33912,9 @@
     drwCardSync();
   }
   /** The card of what the splicing details show (a site, an ODF, a closure, a dummy NAP, a pole with one; (beta 7.69) a cable): Splicing details ›. */
+  let lkPicked = '';
   splHooks.cardRow = (c) => {
+    { const it = c && !c.run ? c.it : null, p = it ? (it.on && it.el !== 'Site' ? it.on.p : it.p) : null, id0 = String(drwSels()[0] || (!drwEditing() && drw && drw.viewHit) || ''), z = /^(?:nap|idt):[^:]+(:2)?$/.exec(id0), key = z ? drwNapKey(p && p.id, z[1] ? 2 : 0) : /^clo/.test(id0) && p ? `clo:${p.id}` : '', q = p && isOdn(drw && drw.project) ? lkOf(p, key) : null, k = JSON.stringify(q); if (k !== lkPicked) { lkPicked = k; if (q) lkTap(q); } } // ((beta 7.83, photo 2) in View and in Edit; ended with its x: not lit again until something else is picked)
     const old = $('drawSplGo'); if (old) old.remove(); { const k = $('drawLkGo'); if (k) k.remove(); } if (!splDrawOn()) return; const it = c.it; if (c.run ? !(c.run.path.length > 1) : !splPin(it)) return;
     const b = document.createElement('button'); b.type = 'button'; b.id = 'drawSplGo'; b.className = 'btn small'; b.textContent = 'Splicing details ›'; b.dataset.s = 'Splicing';
     const focus = c.run ? `cab:${fidOf(c.run)}` : String(it.on && it.el !== 'Site' ? it.on.p.id : it.p.id); // (a closure or NAP pin: the pole it stands on)

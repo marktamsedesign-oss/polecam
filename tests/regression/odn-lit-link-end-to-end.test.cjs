@@ -1,0 +1,24 @@
+/* Regression test. The owner, 29 Dec 2026 (photo 3): "the highlight on the splicing under single line is not end to end"; (photo 2) "the highlighter should point upto the end points of the fiber connection. this will be
+   helpful to the users and the checkers." On the single line the feeder down the left, the ODF and the marks from sheet to sheet never lit.
+   Found: 2026-12-29. Fixed in: Beta 7.83 / 2.45.85.
+   The rule (vendor/odn/trace.js, spldraw.js), Version 1 and 2, the single line and the detailed splicing: the link of every NAP lights from the ODF to its box, on every sheet it passes, with no stretch of its cables left out;
+   the ODF and a closure light what goes from them; the lines are where they were.
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and number is made up (_odnnet.cjs, _odnv1.cjs, _odnbig.cjs).
+   Run: node --test tests/regression/odn-lit-link-end-to-end.test.cjs */
+'use strict';
+const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), M = require('./_odnspl.cjs'), V1 = require('./_odnv1.cjs'), BIG = require('./_odnbig.cjs'), T = require(path.join(M.root, 'vendor/odn/trace.js'));
+const mids = { box: (id, r) => ({ a4: 1, f1: 1, f3: 1 }[id] ? { closure: true, closureId: `CL-${id}`, boq: { ...r.boq, clo: '12C', cloSt: 'New' } } : null) }, tags = (p) => (Array.isArray(p.tr[0]) ? p.tr : [p.tr]);
+/** What does not light of the ways of all NAPs: [a stretch, or the ODF or a NAP's sign]; and the sheets a way is on. */
+function dark(D) {
+  const B = D.B, out = new Set(); for (const z of B.naps) { const t = T.of(B, { nap: z.key }); assert.ok(t && t.lit, z.id); const G = D.sheets.flatMap((s) => s.prims).filter((p) => p.tr && p.k !== 'tx' && T.on(t, p.tr)).flatMap(tags); if (!G.some((q) => q[0] === 'd' || q[0] === 'p')) out.add(`${z.id}: the ODF`); if (!G.some((q) => q[0] === 'z' && q[1] === z.key)) out.add(`${z.id}: its sign`);
+    for (const s of t.segs) for (let i = Math.floor(s.i0); i < s.i1; i++) { const a = Math.max(i, s.i0), b = Math.min(i + 1, s.i1); if (!G.some((q) => q[1] === s.fid && ((q[0] === 'c' && q[2] <= a + 1e-6 && q[3] >= b - 1e-6) || (q[0] === 'f' && q[2] <= s.f && q[3] >= s.f && q[4] < b - 1e-6 && q[5] > a + 1e-6)))) out.add(`${z.id}: ${B.cab[s.fid].name}, ${i} to ${i + 1}`); } }
+  return [...out].slice(0, 6);
+}
+for (const [name, H, o] of [['Version 2', M, null], ['Version 2 with closures in the middle of its cables', M, mids], ['Version 1', V1, null], ['a large network', M, () => ({ G: BIG.net() })]]) for (const v of ['sld', 'detailed']) test(`${name}, ${v === 'sld' ? 'single line' : 'detailed'}: every NAP’s link lights from the ODF to its box`, () => { const D = H.draw(typeof o === 'function' ? o() : o, [v]); assert.deepEqual(dark(D), []); });
+test('the feeder’s line on the single line: in one piece where it stands, from the ODF or the sheet before to the last closure or the next sheet', () => {
+  const D = M.draw({ G: BIG.net() }, ['sld']); let n = 0; D.sheets.forEach((s, i) => { const L = s.prims.filter((p) => p.k === 'pl' && !p.close && p.tr && tags(p)[0][0] === 'c' && p.pts.length === 2 && p.pts[0][0] === p.pts[1][0] && D.B.cab[tags(p)[0][1]].role === 'feeder').map((p) => ({ x: p.pts[0][0], y: [p.pts[0][1], p.pts[1][1]], t: tags(p)[0] })); const X = [...new Set(L.map((q) => q.x))]; for (const x of X) { const C = L.filter((q) => q.x === x).sort((a, b) => b.y[0] - a.y[0]); for (let k = 1; k < C.length; k++) if (C[k].t[1] === C[k - 1].t[1]) { assert.ok(Math.abs(C[k].y[0] - C[k - 1].y[1]) < 0.01, `sheet ${i + 1}: no gap`); assert.ok(C[k].t[2] >= C[k - 1].t[2], 'in the order of the cable'); } n += C.length; } }); assert.ok(n > 6, String(n));
+});
+test('the ODF lights every link; a closure the ones spliced in it, no other; a closure in the middle the ones that pass', () => {
+  const B = M.plan(mids), all = T.of(B, { odf: 1 }); assert.deepEqual([Object.keys(all.lcps).length, Object.keys(all.naps).length], [B.lcps.length, B.naps.length]); assert.equal(T.say(B, { odf: 1 }, all).name, B.odf.name); const j = B.joints.find((x) => B.cab[x.fid].leg), c = T.of(B, { clo: j.node }), on = B.cables.filter((k) => k.up && k.ids[0] === j.node).map((k) => k.fid); assert.ok(Object.keys(c.lcps).length && Object.keys(c.lcps).every((k) => on.some((f) => { for (let x = B.cab[B.lcp[k].fid]; x; x = B.cab[x.up]) if (x.fid === f) return true; return false; }))); assert.equal(T.say(B, { clo: j.node }, c).name, B.name(j.node));
+  const m = T.of(B, { clo: 'a4' }); assert.deepEqual(Object.keys(m.naps).map((k) => B.nap[k].id).sort(), B.naps.filter((z) => T.of(B, { nap: z.key }).segs.some((s) => B.cab[s.fid].ids.slice(Math.floor(s.i0), Math.ceil(s.i1) + 1).includes('a4') && B.cab[s.fid].ids.indexOf('a4') < s.i1 && B.cab[s.fid].ids.indexOf('a4') > s.i0)).map((z) => z.id).sort()); assert.equal(T.of(B, { clo: 'nowhere' }), null);
+});
