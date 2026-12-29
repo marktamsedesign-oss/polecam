@@ -429,3 +429,12 @@ file-words-are-never-code.spec.cjs
 page-runs-only-its-own-scripts.test.cjs
 first-join-only-the-owners-list.spec.cjs
 beta-separate-test-data.spec.cjs
+invite-button-by-role.spec.cjs
+admin-phone-confirms-once.spec.cjs
+join-says-as-what.spec.cjs
+join-later-for-field-partner.spec.cjs
+invite-fails-in-plain-words.spec.cjs
+my-team-one-page.spec.cjs
+just-joined-undo.spec.cjs
+vendor-logo-and-style-shared.spec.cjs
+settings-rows-by-role.spec.cjs

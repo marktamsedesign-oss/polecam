@@ -114,6 +114,7 @@ body.visiting #legendBtn,body.visiting #legend{top:calc(env(safe-area-inset-top,
 .target-ring{animation:tring 1.6s ease-in-out infinite}@keyframes tring{50%{stroke-width:7;stroke-opacity:.45}}@media (prefers-reduced-motion:reduce){.target-ring{animation:none}}
 #topbar .brand b{color:var(--hi)}
 .betatag{display:inline-block;margin-top:2px;padding:1px 6px;border-radius:999px;background:#f08c00;color:#1b1300;font-size:calc(9.5px * var(--fs));font-weight:800;letter-spacing:.06em}
+/* (beta 7.85, settings part 3) */#set13:not([hidden]){display:contents}#set13 .rows .rowbtn{border-top:1px solid var(--line2)}#set13 .rows>.rowbtn:first-child{border-top:0}.t13list{display:flex;flex-direction:column}.t13p{display:flex;flex-direction:column;gap:8px;padding:10px 0;border-top:1px solid var(--line2)}.t13p:first-child{border-top:0}.t13p>.h{display:flex;gap:8px;align-items:center;justify-content:space-between}.t13p .t{min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere}.t13p .t small{color:var(--muted)}.t13p .row{flex-wrap:wrap}.t13mbx>summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}#pgInvite .invrow .btn,#pgTeam .invrow .btn,#pgTeam .btn.sm,#pgTeam .chip{min-height:44px}.invrow.done{opacity:.72}#qrInvInfo b{font-size:calc(17px * var(--fs))}
 #betaBox,#pfTestBox{border:1px dashed #f08c00}.betatag.test{background:#c2255c;color:#fff}html.testdata .sheet>header h2::before{content:'TEST DATA';display:inline-block;vertical-align:middle;margin-right:8px;padding:2px 7px;border-radius:999px;background:#c2255c;color:#fff;font-size:calc(10px * var(--fs));font-weight:800;letter-spacing:.05em}.betatag i{display:block;font-style:normal;white-space:nowrap}
 /* B4: Find (the magnifier) on the top bar; on a computer the Globe's Find serves (the layout as it was) */
 #findBtn{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:var(--navy-ink);display:grid;place-items:center;padding:0}
@@ -3567,6 +3568,24 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <button class="iconbtn" id="setScanQr" type="button" aria-label="Scan a QR code" title="Scan a QR code: an invite or team link, the company list, Move to another phone, an inspector's approval"><svg aria-hidden="true"><use href="#i-qr"/></svg></button><!-- (beta 7.26, team and QR) -->
   </header>
   <div class="body">
+    <!-- (beta 7.85, settings part 3) with the online sheet's script v2.43.13 or later: these rows (set13); with an older one: everything under them as before (set12). What a page of the new Settings holds is moved there from its old place and back (S13_MOVE in app.js):
+         every setting keeps its id. -->
+    <div id="set13" hidden>
+      <div class="rows">
+        <button class="rowbtn" id="s13Invite" type="button" hidden><span class="ic"><svg><use href="#i-qr"/></svg></span><span class="t"><b>Invite</b><span id="s13InviteSub">A link or QR code that works 30 minutes</span></span><span class="chev"><svg><use href="#i-chev"/></svg></span></button>
+        <button class="rowbtn" id="s13Me" type="button"><span class="ic"><svg><use href="#i-user"/></svg></span><span class="t"><b>Me</b><span id="s13MeSub">Your details, role, sign out</span></span><span class="chev"><svg><use href="#i-chev"/></svg></span></button>
+        <button class="rowbtn" id="s13Team" type="button" hidden><span class="ic"><svg><use href="#i-user"/></svg></span><span class="t"><b>My team</b><span id="s13TeamSub">Your people, their role and tools</span></span><span class="chev"><svg><use href="#i-chev"/></svg></span></button>
+        <div id="s13Admin" style="display:contents"></div>
+        <button class="rowbtn" id="s13Screen" type="button"><span class="ic"><svg><use href="#i-gear"/></svg></span><span class="t"><b>Screen</b><span>Text size, theme, help text</span></span><span class="chev"><svg><use href="#i-chev"/></svg></span></button>
+        <div id="s13Cam" style="display:contents"></div><div id="s13Exp" style="display:contents"></div>
+        <button class="rowbtn" id="s13Maps" type="button"><span class="ic"><svg><use href="#i-map"/></svg></span><span class="t"><b>Maps and storage</b><span>Maps, offline packs, storage</span></span><span class="chev"><svg><use href="#i-chev"/></svg></span></button>
+        <button class="rowbtn" id="s13Co" type="button"><span class="ic"><svg><use href="#i-tag"/></svg></span><span class="t"><b>My company</b><span id="s13CoSub">Logo, plan style, Sync</span></span><span class="chev"><svg><use href="#i-chev"/></svg></span></button>
+        <button class="rowbtn" id="s13Help" type="button"><span class="ic"><svg><use href="#i-help"/></svg></span><span class="t"><b>Help</b><span>Report a problem, new version, credits</span></span><span class="chev"><svg><use href="#i-chev"/></svg></span></button>
+      </div>
+      <p class="hint" id="s13Old" hidden></p>
+      <div id="s13Beta" style="display:contents"></div>
+    </div>
+    <div id="set12" style="display:contents">
     <button class="btn wideupd" id="setUpdate" type="button"><b id="setUpdateVer">G-eSAA</b> <span>Check for a new version</span></button><!-- (beta 7.80, interface fix 6) what a tap on the app's name does: on a phone the name is not in the top bar -->
     <div class="group" id="betaBox" hidden>
       <h3>G-eSAA Beta</h3>
@@ -3622,6 +3641,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <div class="rows">
       <button class="rowbtn" id="goAdmin" type="button"><span class="ic"><svg><use href="#i-key"/></svg></span><span class="t"><b id="adminRowTitle">Company list and policies</b><span id="teamInfo">–</span></span><span class="lock" id="adminLock">PIN</span><span class="chev"><svg><use href="#i-chev"/></svg></span></button>
     </div>
+    <p class="hint" id="adm13Upd" hidden>Update the online sheet's script to v2.43.13: links that work 30 minutes, coordinators who run their own company, admin without a PIN.</p><!-- (beta 7.85) admins, an older script -->
     <p class="hint" id="teamMini" hidden></p>
     <div id="companyKeyBox" hidden><p class="hint" style="margin:0">The online sheet asks for your company: join with the invite from your admin or a coworker (QR code or link).</p><div class="row"><button class="btn sm primary" id="companyKeyScan" type="button">Scan invite QR</button><button class="btn sm" id="companyKeyPaste" type="button">Paste invite link</button></div></div>
     <div class="row">
@@ -3631,12 +3651,50 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     </div>
     <p class="hint help">New users join with an invite (QR code or link); the list's next versions come by themselves.</p>
     <div class="sectionh">About</div>
-    <div class="group">
+    <div class="group" id="aboutBox">
       <p class="hint" style="margin:0"><b style="color:var(--ink)" id="aboutVer">G-eSAA</b> · Geo electronic Survey, Audit &amp; Acceptance — digital from the field (formerly PoleCam)<br>Map data © OpenStreetMap contributors (ODbL) · Satellite imagery © Esri (online only) · Offline map packs from Protomaps · OCR by Tesseract and PaddleOCR.<br>© MarkT. All rights reserved.</p>
       <p class="hint" id="policyInfo" style="margin:0"></p>
     </div>
+    </div>
   </div>
 </section>
+
+<!-- (beta 7.85, settings part 3) the pages of the new Settings: their settings come from their old place (S13_MOVE) -->
+<section class="sheet" id="pgMe" hidden aria-labelledby="pgMeT"><header><button class="iconbtn" data-close aria-label="Back"><svg><use href="#i-back"/></svg></button><h2 id="pgMeT">Me</h2></header><div class="body">
+  <div class="rows" id="pgMeRows"></div>
+  <div class="group" id="pgMeMail" hidden><h3>Confirm your email</h3><p class="hint" id="pgMeMailSay" style="margin:0"></p><button class="btn primary" id="pgMeConfirm" type="button">Send me a code</button></div>
+  <p class="hint" id="pgMeRole"></p>
+  <div id="pgMeBox" style="display:contents"></div><div class="row wrap" id="pgMeBtns"></div>
+</div></section>
+<section class="sheet" id="pgScreen" hidden aria-labelledby="pgScreenT"><header><button class="iconbtn" data-close aria-label="Back"><svg><use href="#i-back"/></svg></button><h2 id="pgScreenT">Screen</h2></header><div class="body" id="pgScreenBody"></div></section>
+<section class="sheet" id="pgMaps" hidden aria-labelledby="pgMapsT"><header><button class="iconbtn" data-close aria-label="Back"><svg><use href="#i-back"/></svg></button><h2 id="pgMapsT">Maps and storage</h2></header><div class="body"><div class="rows" id="pgMapsRows"></div></div></section>
+<section class="sheet" id="pgCo" hidden aria-labelledby="pgCoT"><header><button class="iconbtn" data-close aria-label="Back"><svg><use href="#i-back"/></svg></button><h2 id="pgCoT">My company</h2></header><div class="body">
+  <div id="pgCoCard" style="display:contents"></div><div id="pgCoLogo" style="display:contents"></div>
+  <div class="group" id="coSty"><h3>Plan style</h3><p class="hint" id="coStySay" style="margin:0"></p>
+    <div class="row wrap"><button class="btn sm primary" id="coStyShare" type="button" hidden>Share with everyone</button><button class="btn sm" id="coStyOpen" type="button" hidden>Open Plan style</button><button class="btn sm" id="coStyUse" type="button" hidden>Use our style</button></div></div>
+</div></section>
+<section class="sheet" id="pgHelp" hidden aria-labelledby="pgHelpT"><header><button class="iconbtn" data-close aria-label="Back"><svg><use href="#i-back"/></svg></button><h2 id="pgHelpT">Help</h2></header><div class="body"><div class="rows" id="pgHelpRows"></div><div id="pgHelpBox" style="display:contents"></div></div></section>
+<!-- (beta 7.85, settings 3.1, 3.8) Invite: one page, what it offers by who you are; Just joined with Undo (admins); the open links -->
+<section class="sheet" id="pgInvite" hidden aria-labelledby="pgInviteT"><header><button class="iconbtn" data-close aria-label="Back"><svg><use href="#i-back"/></svg></button><h2 id="pgInviteT">Invite</h2></header><div class="body">
+  <div class="group" id="i13Box"><h3>Who are you inviting?</h3>
+    <div class="chips" id="i13Kind" role="group" aria-label="Who are you inviting?"></div>
+    <div class="field" id="i13CoBox" hidden><span class="lbl">Vendor</span><div class="chips" id="i13Cos" role="group" aria-label="Vendor"></div></div>
+    <div class="field" id="i13AdmBox" hidden><span class="lbl">Admin</span><div class="chips" id="i13Adms" role="group" aria-label="Admin"></div><p class="hint" style="margin:0">Someone else? Add their row in the sheet's Admin users tab first.</p></div>
+    <p class="hint" id="i13Say" style="margin:0"></p>
+    <button class="btn primary" id="i13Make" type="button" disabled>Make the link</button>
+  </div>
+  <div class="group" id="i13JoinBox" hidden><h3>Just joined</h3><div class="invlist" id="i13Joined"></div></div>
+  <div class="group" id="i13OpenBox" hidden><h3>Open links</h3><div class="invlist" id="i13Open"></div></div>
+</div></section>
+<!-- (beta 7.85, settings 3.5) My team: a coordinator's one page -->
+<section class="sheet" id="pgTeam" hidden aria-labelledby="pgTeamT"><header><button class="iconbtn" data-close aria-label="Back"><svg><use href="#i-back"/></svg></button><h2 id="pgTeamT">My team</h2></header><div class="body">
+  <p class="warnline" id="t13Err" hidden></p>
+  <div class="group" id="t13LinkBox" hidden><h3>Open links</h3><div class="invlist" id="t13Links"></div></div>
+  <div id="t13Ask" style="display:contents"></div>
+  <div class="group" id="t13NoBox" hidden><h3>No role yet</h3><p class="hint" style="margin:0">They joined without a role. A tap makes them a field partner in your team.</p><div class="t13list" id="t13No"></div></div>
+  <div class="group"><h3>People</h3><div class="t13list" id="t13People"></div></div>
+  <details class="group t13mbx" id="t13Mbx"><summary>Team Mailbox</summary><div class="rows" id="t13MbxRow"></div></details>
+</div><div class="foot"><button class="btn grow" id="t13Refresh" type="button">Sync</button></div></section>
 
 <!-- settings: camera -->
 <section class="sheet" id="setCamera" hidden aria-labelledby="setCamTitle">
@@ -3691,7 +3749,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <header><button class="iconbtn" data-close aria-label="Back"><svg><use href="#i-back"/></svg></button><h2 id="setExpTitle">Exports and files</h2></header>
   <div class="body">
     <p class="hint">Defaults for the Export rows: each row has the same choices (under More options). The look of the plan is in Plan style.</p>
-    <div class="group">
+    <div class="group" id="setLogoGroup">
       <h3>Company logo</h3>
       <p class="hint">On the title blocks of your plan drawings, your CEF plan sheets and your splicing details (PDF and DXF). Set it once: it goes to your company's users at their next Sync.</p>
       <div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><img id="setLogoImg" alt="Your company logo" hidden><span class="hint" id="setLogoInfo" style="flex:1 1 160px;margin:0"></span></div>
@@ -4570,6 +4628,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <button class="btn sm" id="qrFull" type="button" hidden>Show the full code (joins without internet)</button>
   <button class="btn primary" id="qrLinkBtn" type="button" hidden>Send the join link</button>
   <div class="qrbtns" id="qrMore" hidden><button class="btn sm" id="qrCopyBtn" type="button">Copy the link</button><button class="btn sm" id="qrBigBtn" type="button" aria-pressed="false">Bigger QR code</button></div><!-- (beta 7.26, team and QR) -->
+  <button class="btn primary" id="qrAgain" type="button" hidden>Make it again</button><!-- (beta 7.85) a link that ended with nobody joined -->
   <button class="btn danger" id="qrStop" type="button" hidden>Stop this invite</button>
   <div class="row"><button class="btn grow" id="qrClose" type="button">Done</button></div>
 </div></div>
@@ -4626,7 +4685,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   </ol>
   <p class="hint" id="sendTip" hidden style="margin:0">Tip: the G-eSAA Android app sends any file in one tap.</p>
   <button class="btn primary" id="sendGo" type="button" style="width:100%">Share…</button><div class="row"><button class="btn grow" id="sendSave" type="button">Save to phone</button><button class="btn grow" id="sendNo" type="button">Close</button></div></div></div>
-<div class="overlay" id="pinBox" hidden><div class="panel"><h3 id="pinTitle"></h3><p class="hint" id="pinText" style="margin:0"></p><p class="pincode" id="pinCode" hidden></p><input type="password" id="pinInput" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="4 to 8 digits" aria-label="Admin PIN"><div class="row"><button class="btn grow" id="pinNo" type="button">Cancel</button><button class="btn primary grow" id="pinYes" type="button">OK</button></div></div></div>
+<div class="overlay" id="pinBox" hidden><div class="panel"><h3 id="pinTitle"></h3><p class="hint" id="pinText" style="margin:0"></p><p class="pincode" id="pinCode" hidden></p><input type="password" id="pinInput" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="4 to 8 digits" aria-label="Admin PIN"><button class="btn" id="pinLater" type="button" hidden>Later</button><div class="row"><button class="btn grow" id="pinNo" type="button">Cancel</button><button class="btn primary grow" id="pinYes" type="button">OK</button></div></div></div>
 <!-- (beta 7.82) the views shown side by side (app.js: SP) -->
 <div id="splitCover" hidden></div><div id="splitBars" hidden></div>
 <div class="overlay" id="splitBox" hidden role="dialog" aria-modal="true" aria-labelledby="splitT"><div class="panel"><h3 id="splitT">Side by side</h3><div id="splitPick" role="group" aria-label="The views to show"><button type="button" data-v="map" aria-pressed="false"><svg aria-hidden="true"><use href="#i-map"/></svg><b>Map</b><small></small></button><button type="button" data-v="drawing" aria-pressed="false"><svg aria-hidden="true"><use href="#i-draw"/></svg><b>Drawing</b><small></small></button><button type="button" data-v="cefSheet" aria-pressed="false"><svg aria-hidden="true"><use href="#i-cef"/></svg><b>CEF plan</b><small></small></button><button type="button" data-v="spliceSheet" aria-pressed="false"><svg aria-hidden="true"><use href="#i-splice"/></svg><b>Splicing</b><small></small></button></div><p class="hint" id="splitNote"></p><div class="row"><button class="btn grow" id="splitNo" type="button">Cancel</button><button class="btn grow" id="splitOne" type="button" hidden>One view</button><button class="btn primary grow" id="splitGo" type="button">Show</button></div></div></div>
