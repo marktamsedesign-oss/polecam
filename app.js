@@ -352,7 +352,16 @@
   /** In % with no span of its own (R: a route's spans): every figure and word as before. */
   const alPO = (R) => allowMode() !== 'm' && !((R && R.spans) || []).some((sp) => alNorm(sp && sp.al));
   const S_NEW =(() => { try { return !localStorage.getItem(`${STORE}.settings`); } catch (e) { return true; } })(); // beta 6.7 (UX step 4): nothing saved yet
-  let S = (() => { try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem(`${STORE}.settings`) || '{}')); } catch (e) { return { ...DEF }; } })();
+  /* ================= (beta 7.83, the owner's gap N4) the place for cables and plans, when it is full =================
+     The settings text (S: the settings and the details of every project, their cables, plans and splicing) is kept in localStorage, which holds about 5 million characters whatever the device has. What did not fit was only
+     said, and gone at the next start. Now the whole text goes into the larger storage instead (packs, OVK), a moment after each change and at once when the app is hidden, with a mark of the text localStorage still has
+     (base); localStorage keeps its last good text and is never emptied, so an older version opens as before. At the start (ovBoot, before anything is read or written: until then persist only remembers) a copy whose
+     mark fits is taken: the app loads once more with it (handed over in window.name, as the text may be larger than any other place that is read at once), so that everything starts from it. Another mark: both were
+     changed (an older version used in between): asked. The text fits again: kept in localStorage, the copy goes. */
+  const SKEY = `${STORE}.settings`, OVK = '~set:over', OV_NAME = 'gesaa-over:', OV_LIM = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Safari\//.test(navigator.userAgent) && !/Chrom|Android/.test(navigator.userAgent)) ? 2621440 : 5242880; // (characters; Safari's is a guess: a save that really failed is what counts)
+  const OV0 = (() => { try { const n = window.name; if (typeof n !== 'string' || !n.startsWith(OV_NAME)) return null; window.name = ''; const i = n.indexOf('|'); return { base: n.slice(OV_NAME.length, i), text: n.slice(i + 1) }; } catch (e) { return null; } })();
+  const OV = { wait: true, want: false, on: false, base: '', t: null, run: null, said: 0, bad: 0, seen: 0 }, lsText = () => { try { return localStorage.getItem(SKEY) || ''; } catch (e) { return ''; } };
+  let S = (() => { try { return Object.assign({}, DEF, JSON.parse((OV0 && OV0.text) || localStorage.getItem(`${STORE}.settings`) || '{}')); } catch (e) { return { ...DEF }; } })();
   if (S.pane && S.pane.gcap) delete S.pane.gcap; // (beta 7.67, the owner: "on computer setup, the default is Globe not capture") a computer opens in the Globe view; the Capture view is for as long as the app is open
   applyHand();
   let persistWarned = 0, pointsLost = false; // v2.42.4: pointsLost: the records did not load at start
@@ -361,12 +370,47 @@
   const persist = () => {
     if (SP.on) splitSoon(); // (beta 7.82) the other views follow
     if (WIN.state() === 'ask') { WIN.later(); return true; } if (!WIN.can()) return false; // ((beta 7.83, gap N3) another window is at work, or not known yet)
+    if (OV.wait) { OV.want = true; return true; } // ((beta 7.83, gap N4) the start has not looked for a safety copy yet)
     if (persistHook) try { persistHook(); } catch (e) { /* (never in the way of keeping the settings) */ }
-    try { localStorage.setItem(`${STORE}.settings`, JSON.stringify(S)); return true; } catch (e) { // storage full or blocked (v2.42.4: said, at most once a minute; it was silent)
-      if (Date.now() - persistWarned > 60000) { persistWarned = Date.now(); setTimeout(() => { try { LOG.error('persist.fail', errInfo(e)); } catch (x) { /* early */ } toast(`The ${DEV} did not keep the app\u2019s settings and project details (storage full or blocked): free some space, or the last changes may be lost when the app closes.`, 8000); }, 0); }
-      return false; // ((beta 7.83) whether it was kept)
+    const t = JSON.stringify(S);
+    try { localStorage.setItem(SKEY, t); if (OV.on) ovOff(); else ovNear(); return true; } catch (e) { // storage full or blocked (v2.42.4: said, at most once a minute; it was silent; (beta 7.83, gap N4) kept in the larger storage)
+      if (!OV.on) { OV.on = true; OV.base = ovMark(lsText()); setTimeout(() => { try { LOG.error('persist.fail', errInfo(e)); } catch (x) { /* early */ } }, 0); }
+      if (!OV.t) OV.t = setTimeout(ovWrite, 400); return false; // ((beta 7.83) false: not in localStorage; persistSure: kept somewhere for sure)
     }
   };
+  const ovMark = (t) => `${t.length}:${strHash(t)}`;
+  /** The whole text into the larger storage, now (one write at a time; the newest text). Whether it is kept there. */
+  async function ovWrite() {
+    clearTimeout(OV.t); OV.t = null; while (OV.run) await OV.run; if (!OV.on) return true; if (!WIN.can()) return false; let ok = false;
+    OV.run = (async () => { try { const text = JSON.stringify(S); await tx('packs', 'readwrite', (s) => s.put({ k: OVK, base: OV.base, at: new Date().toISOString(), text })); ok = true; } catch (e) { LOG.error('persist.over.fail', errInfo(e)); } })(); await OV.run; OV.run = null;
+    if (ok && Date.now() - OV.said > 600000) { OV.said = Date.now(); LOG.warn('persist.over', { len: lsText().length }); toast('The place for cables and plans is full. Your work is kept in a safety copy on this device. Delete a project you no longer need: it stays 7 days in Recently deleted.', 9000); }
+    if (!ok && Date.now() - OV.bad > 60000) { OV.bad = Date.now(); toast(`This ${DEV} did not keep your last changes. Keep the app open, and share this project now.`, 10000); }
+    return ok;
+  }
+  /** Kept for sure, in localStorage or in the safety copy: before anything is taken away that it must say. */
+  const persistSure = async () => persist() || (WIN.can() && OV.on && await ovWrite());
+  function ovOff() { OV.on = false; clearTimeout(OV.t); OV.t = null; LOG.info('persist.over.off', {}); (async () => { while (OV.run) await OV.run; if (!OV.on) await dbDel('packs', OVK); })().catch(() => {}); }
+  /** How much of localStorage is used, in %, of all its characters: 100 only when a save really did not fit. */
+  function ovPct() { if (OV.on) return 100; let n = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); n += k.length + (localStorage.getItem(k) || '').length; } } catch (e) { return 0; } return Math.min(99, Math.round(n / OV_LIM * 100)); }
+  /** From 80 % it is said, once a day (looked at 20 s apart at most). */
+  function ovNear() { const day = new Date().toDateString(); if (S.ovDay === day || Date.now() - OV.seen < 20000) return; OV.seen = Date.now(); const p = ovPct(); if (p < 80) return; S.ovDay = day; persist(); setTimeout(() => toast(`Cables and plans: ${p}% of their place is used. See Settings \u203a Storage.`, 8000), 0); }
+  document.addEventListener('visibilitychange', () => { if (document.hidden && OV.on && OV.t) ovWrite(); }); window.addEventListener('pagehide', () => { if (OV.on && OV.t) ovWrite(); });
+  /** At the start: a safety copy looked for, and taken. False: the app loads again with it. */
+  async function ovBoot() {
+    let r = null; try { r = await withTimeout(tx('packs', 'readonly', (s) => s.get(OVK)), 12000, 'slow'); } catch (e) { LOG.warn('persist.over.read', errInfo(e)); }
+    if (OV0) { OV.on = true; OV.base = OV0.base; OV.want = true; }
+    else if (r && typeof r.text === 'string') {
+      const mark = ovMark(lsText()); let take = r.base === mark;
+      if (!take && ovMark(r.text) !== mark) take = await ask('Take back your last changes?', `Your last changes (${dateOnly(r.at)}) did not fit in the place for cables and plans, and were kept apart. Since then this ${DEV}\u2019s projects were changed too, in an older version of the app. Only one of the two can stay.`, [{ label: 'Keep what is here now', value: false }, { label: 'Take the ones kept apart', value: true, primary: true }]);
+      if (!take) await dbDel('packs', OVK).catch(() => {});
+      else {
+        LOG.info('persist.over.take', { len: r.text.length }); let n = 0; try { n = +sessionStorage.getItem('gesaa.over') || 0; sessionStorage.setItem('gesaa.over', String(Date.now())); } catch (e) { /* none */ }
+        if (Date.now() - n > 20000) { try { window.name = `${OV_NAME}${mark}|${r.text}`; history.replaceState(null, '', URL0); location.reload(); return false; } catch (e) { window.name = ''; } }
+        S = Object.assign({}, DEF, JSON.parse(r.text)); OV.on = true; OV.base = mark; OV.want = true; // (a browser that does not hand it over: taken here)
+      }
+    }
+    try { if (OV0) sessionStorage.removeItem('gesaa.over'); } catch (e) { /* none */ } OV.wait = false; if (OV.want) { OV.want = false; persist(); } return true;
+  }
   // v1.7: fixed pole types, strict photo check, 200 m maximum span, satellite imagery no longer kept on the phone
   delete S.types;
   if (!Array.isArray(S.myTypes)) S.myTypes = [];
@@ -22418,7 +22462,7 @@
     busy('Checking the file\u2026'); await replRead(z, pre, n); const m0 = JSON.parse(JSON.stringify(pmeta(n))), ref = refInfo(n) ? { ...refInfo(n) } : null, was = S.project; let info = null;
     try { info = await binKeep(n, { replaced: true, exact: { meta: m0, ref, was } }); } catch (e) { LOG.warn('project.replace.room', errInfo(e)); throw replRoom(n); }
     const drop = async (k) => { await dbDel('packs', k).catch(() => {}); S.bin = binList().filter((x) => x.k !== k); };
-    S.repl = { name: n, k: info.k, at: new Date().toISOString(), use: { tplUse: m0.tplUse, logoUse: m0.logoUse, cefTplUse: m0.cefTplUse } }; if (!persist()) { delete S.repl; await drop(info.k); persist(); throw replRoom(n); }
+    S.repl = { name: n, k: info.k, at: new Date().toISOString(), use: { tplUse: m0.tplUse, logoUse: m0.logoUse, cefTplUse: m0.cefTplUse } }; if (!(await persistSure())) { delete S.repl; await drop(info.k); persist(); throw replRoom(n); }
     let proj;
     try { proj = await restoreIn(z, meta, pre, { ...o, sure: replWhole, ret: o }); }
     catch (e) {
@@ -22953,6 +22997,7 @@
         const est = await navigator.storage.estimate();
         const per = navigator.storage.persisted ? await navigator.storage.persisted() : false;
         $('storeInfo').textContent = `${n} record${n === 1 ? '' : 's'} in ${np} project${np === 1 ? '' : 's'}. Using ${fmtMB(est.usage || 0)}; this ${DEV} currently lets G-eSAA use up to about ${fmtMB(est.quota || 0)}. ${per ? 'Protected from automatic cleanup.' : 'Not yet protected from automatic cleanup.'}`;
+        $('placeInfo').textContent = `Cables, plans and settings: ${ovPct()}% of their place used${OV.on ? ', full: your last changes are in a safety copy' : ''}.`;
         $('storeSub').textContent = `${n} record${n === 1 ? '' : 's'} · ${fmtMB(est.usage || 0)} used of about ${fmtMB(est.quota || 0)}`;
       } catch (e) { $('storeSub').textContent = `${n} record${n === 1 ? '' : 's'} in ${np} project${np === 1 ? '' : 's'}`; }
     } else $('storeSub').textContent = `${n} record${n === 1 ? '' : 's'} in ${np} project${np === 1 ? '' : 's'}`;
@@ -31420,6 +31465,7 @@
   $('aboutVer').textContent = `${APP_NAME} v${VER_LABEL}`; // v2.25: Settings → About shows the real version too (v2.43: and the beta)
   (async () => {
     if (!(await WIN.ask())) return; // ((beta 7.83, gap N3) another window is at work: this one is covered)
+    if (!(await ovBoot())) return; // ((beta 7.83, gap N4) a safety copy of the settings: the app loads again with it)
     const tl = Date.now();
     try { points = await dbAll('points'); } catch (e) { pointsLost = true; LOG.error('start.loadPoints', errInfo(e)); toast('Storage unavailable: ' + e.message + '. Close and reopen G-eSAA before changing anything.', 9000); } // v2.42.4: pointsLost
     await replResume(); // ((beta 7.83, gap N1) a Replace the app was closed on)
