@@ -9,8 +9,9 @@ the release to **Done** with the results.
 The owner (29 Dec): eight photos and two lists of gaps (39 to 42, N1 to N12), with an answer to each choice. In the README's "What changed" (beta 7.83 / 2.45.85), with every older test changed on purpose, and in CLAUDE.md. New: the files
 under "Beta 7.83 / 2.45.85" in `tests/regression/REQUIRED.txt`; each was run on the commit before its fix and fails there.
 
-- The whole suite: RESULT.
-- The data links: LINKS.
+- The whole suite once, on commit 69a2c10 (29 Dec 2026): 560 files, 519 passed, 38 skipped (private inputs, the same 38 as before), 3 failed, each put right after it and run again: `odn-splicing-goes-to-map-and-drawing.spec.cjs`
+  and `t2433c.py` (both changed on purpose, see the README) and `satellite-tomtom-closeups.test.cjs` (a name in the new code looked like TomTom's; the code was changed, not the test). After 69a2c10 the app changed in that one name only.
+- The data links: 264 of 264 checks in 73 files (`link-*`).
 - The corner rule on a sample with real roads (not in this repository): spans that go over a lot 2 before, 0 now; the farthest into a lot 5.9 m before, 2.0 m now.
 - Not checked here: the Android app's own Back button on a phone; a real phone whose storage is full; two windows in Safari.
 
