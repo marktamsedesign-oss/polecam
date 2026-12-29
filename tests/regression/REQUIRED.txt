@@ -408,3 +408,4 @@ link-odn-corner-pull-off-in-the-app.spec.cjs
 link-odn-ids-and-boundary-from-the-splicing.spec.cjs
 # Beta 7.84 / 2.45.86
 odn-lit-link-unbroken-by-eye.test.cjs
+link-odn-lit-link-unbroken-on-the-drawing.spec.cjs
