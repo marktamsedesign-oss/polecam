@@ -52,10 +52,10 @@ test('3. what else is tapped: a site (its CEF plan and its splicing), a closure,
   const P = N.proj({ splice2: N.SAVED }), { ctx, page, errors } = await N.open(env, { projects: N.set(P), dev: { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true } }); await N.drawing(page);
   const show = async (id) => { await page.evaluate((i) => window.__polecam.drwShow(i), id); await N.wait(page, 250); return N.card(page); };
   for (const fs of ['1', '1.45']) { await page.evaluate((v) => document.documentElement.style.setProperty('--fs', v), fs);
-    let c = await show(N.S1); assert.match(c.t, /^MAPLE HILL \/ MPL01 \u00b7 Tower site \u00b7 New( \u00b7 No\. 1)?$/); assert.deepEqual(c.b, ['Open record', 'Show on map', 'Open its CEF plan', 'Splicing details \u203a']); assert.ok(c.in, `${fs}: ${JSON.stringify(c)}`);
+    let c = await show(N.S1); assert.match(c.t, /^MAPLE HILL \/ MPL01 \u00b7 Tower site \u00b7 New( \u00b7 No\. 1)?$/); assert.deepEqual(c.b, ['Open record', 'Show on map', 'Open its CEF plan', 'Splicing details \u203a', 'Highlight off'], 'beta 7.84, on purpose: the highlighter on every network type: a site tapped lights its link'); assert.ok(c.in, `${fs}: ${JSON.stringify(c)}`);
     c = await show('cfcl01'); assert.match(c.t, /^CL-0701 \u00b7 Closure \u00b7 Existing/); assert.deepEqual(c.b, ['Open record', 'Show on map', 'Splicing details \u203a']); assert.ok(c.in, fs); }
   await page.evaluate(() => document.documentElement.style.setProperty('--fs', '1')); await show('cftp02');
   const m = await page.evaluate(() => { const a = window.__polecam.drwPt('cftp03'), b = window.__polecam.drwPt('cftp04'); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }); await page.touchscreen.tap(m[0], m[1]); await N.wait(page, 400);
-  const c = await N.card(page); assert.equal(c.t, 'RUN 1 \u00b7 AE Figure 8 24C FOC'); assert.deepEqual(c.b, ['Show on map', 'Splicing details \u203a'], 'a cable has no record'); assert.match(c.info, /^RUN 1 \u00b7 AE Figure 8 24C FOC \u00b7 MAPLE HILL \/ MPL01 \u2192 CEDAR POINT \/ CDR02 \u00b7 270 m \u00b7 6 spans$/);
+  const c = await N.card(page); assert.equal(c.t, 'RUN 1 \u00b7 AE Figure 8 24C FOC'); assert.deepEqual(c.b, ['Show on map', 'Splicing details \u203a', 'Highlight link'], 'a cable has no record'); assert.match(c.info, /^RUN 1 \u00b7 AE Figure 8 24C FOC \u00b7 MAPLE HILL \/ MPL01 \u2192 CEDAR POINT \/ CDR02 \u00b7 270 m \u00b7 6 spans$/);
   assert.deepEqual(errors, []); await ctx.close();
 });
