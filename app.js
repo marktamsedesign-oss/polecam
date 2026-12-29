@@ -1278,13 +1278,13 @@
      drawn, a pull-off or cross-over being picked, Auto design's card. Only pages (openSheet) had an entry in the browser's history. Over a page (or the views side by side) Back is used for the box and the page's entry is
      put back; on the map alone what opens gets an entry of its own (FR.held). Closed with its own button, that entry stays: the next page takes its place, or one Back does nothing (never history.back() for it: it can
      meet a page that is just opening). A new box: its line in FR_BOX. ---- */
-  const FR = { held: false, was: new Map() }, FR_BOX = { promptBox: () => $('promptNo').click(), arBox: () => arBoxOff(), odnInfo: () => odnInfoClose(), splitBox: () => splitBoxOff(), drawTxtBox: () => drwTxtEnd('no'), drawGuide: () => drwGuideClose('close'), pickMBox: () => $('pickMNo').click(), pickBox: () => $('pickNo').click(), pinBox: () => $('pinNo').click(), sendBox: () => $('sendNo').click() }, FR_TYPED = ['arBox', 'drawTxtBox', 'promptBox'];
+  const FR = { held: false, byBack: false, was: new Map() }, FR_BOX = { promptBox: () => $('promptNo').click(), arBox: () => arBoxOff(), odnInfo: () => odnInfoClose(), splitBox: () => splitBoxOff(), drawTxtBox: () => drwTxtEnd('no'), drawGuide: () => drwGuideClose('close'), pickMBox: () => $('pickMNo').click(), pickBox: () => $('pickNo').click(), pinBox: () => $('pinNo').click(), sendBox: () => $('sendNo').click() }, FR_TYPED = ['arBox', 'drawTxtBox', 'promptBox'];
   const frAlone = () => !stack.length && !SP.on, frVals = (id) => JSON.stringify([...$(id).querySelectorAll('input,textarea,select')].map((e) => (e.type === 'checkbox' ? e.checked : e.value)));
   /** What is in front of the page or the map: { shut: closes it, ask: [the question, its text, stay, leave] when something would be lost }, or null. */
   function frontOf() {
-    if (!$('askBox').hidden) return { shut: () => { if (askEsc) askEsc(); } }; // (one with no way out by itself: it stays, and the page under it too)
+    if (!$('askBox').hidden) return { shut: () => { FR.byBack = true; if (askEsc) askEsc(); } }; // (one with no way out by itself: it stays, and the page under it too)
     for (const id of Object.keys(FR_BOX)) if (!$(id).hidden && !stack.includes(id)) return { shut: FR_BOX[id], ask: FR_TYPED.includes(id) && FR.was.has(id) && FR.was.get(id) !== frVals(id) ? ['Close without saving?', 'What you typed is not kept.', 'Keep typing', 'Close'] : null };
-    const top = stack[stack.length - 1], P = arPick; if (!top && !$('mapCtx').hidden) return { shut: () => mapMenuOff() }; if (top === 'drawing' && !$('drawCtx').hidden) return { shut: () => drwCtxClose() };
+    const top = stack[stack.length - 1], P = arPick; if (top === 'newProj' && !$('npSites').hidden) return { shut: () => { $('npSites').hidden = true; } }; if (!top && !$('mapCtx').hidden) return { shut: () => mapMenuOff() }; if (top === 'drawing' && !$('drawCtx').hidden) return { shut: () => drwCtxClose() };
     if (P && top === (P.surf === 'drawing' ? 'drawing' : undefined)) return { shut: () => $('arBarCancel').click(), ask: P.hist.length ? ['Stop drawing this area?', 'What you drew is not kept.', 'Keep drawing', 'Stop'] : null };
     if (jnPick && !$('jnBar').hidden && top === (jnPick.surf === 'drawing' ? 'drawing' : undefined)) return { shut: () => $('jnBarCancel').click() };
     if (!top && odl && !$('odlCard').hidden) return { shut: () => { odlClose(); toast('The proposal is closed: nothing changed', 3000); }, ask: Object.keys(odl.out).length || odl.feeders > 1 || odl.all || odl.max !== odl.max0 ? ['Close this proposal?', 'What you changed on it is lost.', 'Keep it open', 'Close it'] : null };
@@ -1323,6 +1323,7 @@
       history.pushState({ sheet: 'editor' }, '');
       askLeaveEditor(); return;
     }
+    if (!pendingClose.length && stack[stack.length - 1] === 'newProj' && !npMaking && npTyped()) { history.pushState({ sheet: 'newProj' }, ''); npLeave(); return; } // ((beta 7.83, gap N11)
     // (beta 7.59, admin) Admin settings: Back on a page goes to Admin home; on Admin home with changes not sent it asks first
     if (!pendingClose.length && stack[stack.length - 1] === 'admin' && admBackStays()) { history.pushState({ sheet: 'admin' }, ''); return; }
     planOwnBack = !pendingClose.length; // ((beta 7.69, navigation 3) the phone's Back on a plan's page goes where its button says, as the button does)
@@ -1333,6 +1334,7 @@
   });
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => {
     if (stack[stack.length - 1] === 'editor' && ed && !ed.closeOK && edDirty()) { askLeaveEditor(); return; } // v2.21
+    if (stack[stack.length - 1] === 'newProj' && b.closest('#newProj') && !npMaking && npTyped()) { npLeave(); return; } // ((beta 7.83, gap N11)
     if (stack[stack.length - 1] === 'admin' && admBackStays()) return; // (beta 7.59, admin) a page: back to Admin home; changes not sent: asked
     closeSheet();
   }));
@@ -27167,7 +27169,15 @@
     $('npRep').value = (S.user && S.user.name) || ''; $('npDate').value = todayIso(); $('npStart').value = todayIso(); renderNpTypes(allInspTypes());
     $('npSites').hidden = true; npSync(); renderSites();
     if (tmHooks.npReset) tmHooks.npReset(); // v2.43 beta 2: Assign to
+    npTouch = false; npSeen = ''; npWas = npVals();
   }
+  /* ---- (beta 7.83, the owner's gap N11: "Back on New project throws away what was typed") What the user put in the form: the name unless it is the one the app wrote, the notes, the Globe fields, the project details, a
+     folder's name, a site, a file. What the app fills in by itself never counts: compared with the form as it was at the user's first touch. Back and \u2039 ask then; Cancel and Esc do not. ---- */
+  var npTouch = false, npWas = '', npSeen = ''; // (npSeen: the form as it was when the question was put away with Back: one more Back, nothing typed since, leaves)
+  function npVals() { const v = (id) => $(id).value.trim(), n = v('npName'); return JSON.stringify([n === npAuto ? '' : n, v('npNotes'), v('npGlobe'), npFolderEditing ? npFolderOwn.trim() : '', npSite ? npSite.id || npSite.name || 1 : '', npFile ? npFile.name : '', [...$('npSiteFields').querySelectorAll('input,textarea')].map((e) => e.value.trim()).filter(Boolean)]); }
+  const npTyped = () => npTouch && npVals() !== npWas && npVals() !== npSeen;
+  ['pointerdown', 'focusin', 'keydown'].forEach((t) => $('newProj').addEventListener(t, () => { if (!npTouch) npWas = npVals(); }, true)); ['input', 'change', 'click'].forEach((t) => $('newProj').addEventListener(t, () => { npTouch = true; }, true));
+  async function npLeave() { FR.byBack = false; const go = await ask('Leave without making the project?', 'What you typed is not kept.', [{ label: 'Keep typing', value: false, esc: true }, { label: 'Leave', value: true, primary: true }]); npSeen = !go && FR.byBack ? npVals() : ''; if (go) { npReset(); await closeSheet(); } }
   function openNewProject() { npReset(); openSheet('newProj'); cloudSync(false).then(() => { if (!$('newProj').hidden) renderSites(); }); }
   $('newProjBtn').addEventListener('click', openNewProject);
   $('npCancel').addEventListener('click', () => { npReset(); closeSheet(); }); // v2.42.19: no new project after all
