@@ -35,7 +35,7 @@
   /* (beta 7.80) the numbers of the LCPs on a port changed by hand are this A's */
   function withA(m, A) { var o = (m || {}).splice2 || {}; return Object.assign({}, m, { splice2: Object.assign({}, o, { A: Object.assign({}, o.A, { nos: (A || {}).nos, ver: (A || {}).ver }) }) }); }
   function plan(P, m, A) {
-    var CF = cefIn(P), V = O.setOf(m).ver, V1 = V === 1; P = CF.P; A = forVer(A, V); var T = O.tree(P, withA(m, A)), U = O.setOf(m).rules, by = {}, iss = [], note = function (k, t, o) { var x = { k: k, t: t, bad: true }; for (var i in o || {}) x[i] = o[i]; iss.push(x); };
+    P = Object.assign({}, P, { records: (P.records || []).map(O.shut) }); var CF = cefIn(P), V = O.setOf(m).ver, V1 = V === 1; P = CF.P; A = forVer(A, V); var T = O.tree(P, withA(m, A)), U = O.setOf(m).rules, by = {}, iss = [], note = function (k, t, o) { var x = { k: k, t: t, bad: true }; for (var i in o || {}) x[i] = o[i]; iss.push(x); };
     (P.records || []).forEach(function (r) { by[r.id] = r; }); var runs = {}; (P.runs || []).forEach(function (r) { runs[r.fid] = r; });
     var nm = function (id) { return recName(by[id]); }, cab = {}, L = U.legFibers;
     var cables = T.cables.map(function (c) { var r = runs[c.fid] || {}, o = { fid: c.fid, fids: c.fids, n: c.n, role: c.role, no: c.no, name: c.name, up: c.up, leg: c.leg, second: c.second, ex: c.ex, ids: c.ids, cid: String(r.cid || ''), meth: String(r.meth || (r.ex && has(A.cmeth, c.fid) && A.cmeth[c.fid]) || ''), /* (an existing cable the route says nothing of: as said on the page, A.cmeth) */ fpt: r.fpt === 6 ? 6 : 12, br: c.br || '', noSize: !c.cores, cores: c.cores || (c.role === 'feeder' ? 72 : U.legCores), legs: [], used: {}, seg: [] }; cab[c.fid] = o;

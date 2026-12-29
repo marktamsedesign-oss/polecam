@@ -15,7 +15,7 @@
    where it has them (half their length); 9 a proposal, with the poles it cannot reach (away). */
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./odn.js')); else root.GeOdnLink = make(root.GeOdn); })(typeof self !== 'undefined' ? self : this, function (O) {
   'use strict';
-  var TRY = [0.25, 0.5, 0.75, 1, 0.1], SNAP = 30, LINE = 20, CROSS = 30, FAR = 0.5, LONG = 80, BOTH = 3, LEAN = 4, CORNER = 60, SPAN = 120, EVERY = 50, JOIN = 12, LEAD = 150, HINT = 250, NEWP = 40, WEAK = /^(footway|steps|path|cycleway|pedestrian|bridleway|track)/, NOWAY = /^(corridor|platform|proposed|construction|abandoned|razed|raceway|elevator|bus_stop)/, /* (what a cable never follows: inside a building, or not there) */ SIZES = [12, 24, 48, 72, 144];
+  var TRY = [0.25, 0.5, 0.75, 1, 0.1], SNAP = 30, LINE = 20, CROSS = 30, FAR = 0.5, LONG = 80, BOTH = 3, LEAN = 4, CORNER = 60, TURN = 5, HOLD = 12, SPAN = 120, EVERY = 50, JOIN = 12, LEAD = 150, HINT = 250, NEWP = 40, WEAK = /^(footway|steps|path|cycleway|pedestrian|bridleway|track)/, NOWAY = /^(corridor|platform|proposed|construction|abandoned|razed|raceway|elevator|bus_stop)/, /* (what a cable never follows: inside a building, or not there) */ SIZES = [12, 24, 48, 72, 144];
   var key = function (a, b) { return a < b ? a + '|' + b : b + '|' + a; }, dist = O.dist;
   /* a small heap: [[cost, value] ...] */
   function Heap() { this.a = []; }
@@ -66,6 +66,9 @@
     var cross = function (p, q, all) { var C = {}, x = 0, a = p.on || {}, b = q.on || {}, two = Object.keys(a).some(function (w) { return b[w]; }); R.G.near(p.x, p.y, q.x, q.y).forEach(function (i) { var s = R.S[i]; if (s.weak || (!all && !(two ? a[s.w] && b[s.w] : a[s.w] || b[s.w]))) return; if (hits(p, q, s)) C[s.w] = { n: ((C[s.w] || {}).n || 0) + 1, big: s.big }; }); Object.keys(C).forEach(function (w) { if (C[w].n % 2) x = Math.max(x, C[w].big ? 2 : 1); }); return x; };
     /* how far a span goes from the road it follows (Q: that road, corner by corner), more than its two poles stand from it */
     var lean = function (p, q, Q) { var d = Math.hypot(p.x - q.x, p.y - q.y), n = Math.max(2, Math.ceil(d / 5)), w = 0, o1 = p.far || p.off || 0, o2 = q.far || q.off || 0; for (var i = 1; i < n; i++) { var t = i / n, x = p.x + (q.x - p.x) * t, y = p.y + (q.y - p.y) * t, b = 1e9; for (var j = 1; j < Q.length; j++) b = Math.min(b, onSeg({ ax: Q[j - 1][0], ay: Q[j - 1][1], bx: Q[j][0], by: Q[j][1] }, x, y).d); w = Math.max(w, b - Math.max(o1 * (1 - t) + o2 * t, Math.min(8, Math.max(o1, o2)))); } return w; };
+    /* (beta 7.84, the owner, 29 Dec 2026, photo 2: "some part does not propose a cross over, pull-off or propose pole on the design and based on the drawing, it seems the fiber is floating without a way to attach on actual layout") a span
+       whose way along the roads turns (a corner of Q more than TURN from the straight line between the two feet) more than HOLD from both its poles: nothing holds the cable there, so it is no span: a pull-off, a cross-over or a new pole */
+    var turns = function (p, q, Q) { if (Q.length < 3) return false; var a = Q[0], b = Q[Q.length - 1], s = { ax: a[0], ay: a[1], bx: b[0], by: b[1] }, w = null; for (var j = 1; j < Q.length - 1; j++) { var d = onSeg(s, Q[j][0], Q[j][1]).d; if (!w || d > w.d) w = { d: d, x: Q[j][0], y: Q[j][1] }; } return w.d > TURN && Math.hypot(w.x - p.x, w.y - p.y) > HOLD && Math.hypot(w.x - q.x, w.y - q.y) > HOLD; };
     if (any) {
       NEW.forEach(function (p) { if (p.i != null && p.road) p.road.on.push({ t: p.at, p: p }); });
       var A = {}, XY = {}, tie = function (a, b, l) { (A[a] = A[a] || []).push([b, l]); (A[b] = A[b] || []).push([a, l]); };
@@ -76,7 +79,7 @@
       var cut = {}, top = M, near = Math.min(M, EVERY + 5); P.forEach(function (p) { if (!p.road && p.t !== 'new') return; var H = new Heap(), done = {}, prev = {}; H.push(0, ['p' + p.i, 0, '']);
         while (H.a.length) { var h = H.pop(), v = h[1][0], pass = h[1][1]; if (done[v] || h[0] > (p.t === 'new' ? near : top) * 1.5) continue; done[v] = 1; prev[v] = h[1][2];
           if (typeof v === 'string' && v !== 'p' + p.i) { var q = P[+v.slice(1)], d = Math.hypot(p.x - q.x, p.y - q.y), fresh = p.t === 'new' || q.t === 'new';
-            if (d <= (fresh ? near : top)) { var Q = [], u = v; while (u !== '') { Q.push(XY[u]); u = prev[u]; } if (Q.length < 2) Q.push(Q[0]); if (lean(p, q, Q) > LEAN) { if (!fresh && d < CORNER) cut[key(p.id, q.id)] = [p, q, Q]; } else { var x = fresh ? 0 : cross(p, q); put(p, q, fresh ? 2 * d + (p.t === q.t ? 1 : NEWP) : d + (x ? d + CROSS * x : 0), fresh ? 'new' : x ? 'cross' : 'road'); } }
+            if (d <= (fresh ? near : top)) { var Q = [], u = v; while (u !== '') { Q.push(XY[u]); u = prev[u]; } if (Q.length < 2) Q.push(Q[0]); if (lean(p, q, Q) > LEAN || turns(p, q, Q)) { if (!fresh && d < CORNER) cut[key(p.id, q.id)] = [p, q, Q]; } else { var x = fresh ? 0 : cross(p, q); put(p, q, fresh ? 2 * d + (p.t === q.t ? 1 : NEWP) : d + (x ? d + CROSS * x : 0), fresh ? 'new' : x ? 'cross' : 'road'); } }
             if (q.t === 'pole' && p.t === 'pole') { if (!cross(p, q) || ++pass > 3) continue; } }
           (A[v] || []).forEach(function (e) { if (done[e[0]] == null) H.push(h[0] + e[1], [e[0], pass, v]); }); } });
       /* (beta 7.83) round a corner: what hangs in it, on three or four poles, each messenger along a road */
@@ -329,7 +332,8 @@
   function bare(I) {
     var out = { runs: [], lcps: [], clos: [], poles: [] }, has = function (r, m) { return (' ' + ((r.boq || {}).odnApp || '') + ' ').indexOf(' ' + m + ' ') >= 0; };
     var R = I.records.map(function (r0) { var r = r0, b = r.boq || {}, cut = function (f) { if (r === r0) r = Object.assign({}, r0, { boq: Object.assign({}, r0.boq) }); f(r); };
-      if (r0.nap && r0.nap2 && has(r0, 'n2') && O.isLcp(b.nap2Type) && b.nap2St !== 'Existing') { cut(function (q) { q.nap2 = false; q.nap2Id = ''; }); out.lcps.push(r0.id); } else if (r0.nap && !r0.nap2 && has(r0, 'n1') && O.isLcp(b.napType) && b.napSt !== 'Existing') { cut(function (q) { q.nap = false; q.napId = ''; }); out.lcps.push(r0.id); }
+      var app = function (t) { return O.isLcp(t) || O.isDummy(t); }, took = function (t) { var L = O.isLcp(t) ? out.lcps : out.clos; if (L.indexOf(r0.id) < 0) L.push(r0.id); }; /* ((beta 7.84) its Dummy NAPs too) */
+      if (r0.nap && r0.nap2 && has(r0, 'n2') && app(b.nap2Type) && b.nap2St !== 'Existing') { cut(function (q) { q.nap2 = false; q.nap2Id = ''; }); took(b.nap2Type); } if (r0.nap && !r.nap2 && has(r0, 'n1') && app(b.napType) && b.napSt !== 'Existing') { cut(function (q) { q.nap = false; q.napId = ''; }); took(b.napType); }
       if (r0.closure && has(r0, 'clo') && b.cloSt !== 'Existing') { cut(function (q) { q.closure = false; q.closureId = ''; }); out.clos.push(r0.id); } if (b.odnOn) cut(function (q) { delete q.boq.odnOn; });
       if (has(r0, 'jn') && r0.status === 'Proposed') { out.poles.push(r0.id); return null; }
       if (has(r0, 'pole') && r0.status === 'Proposed' && !r.nap && !r.nap2 && !r.closure && !r0.photo) { out.poles.push(r0.id); return null; } return r; }).filter(Boolean); /* (its new poles too, but for one that has something of its own by now) */
