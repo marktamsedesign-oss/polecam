@@ -411,3 +411,4 @@ odn-lit-link-unbroken-by-eye.test.cjs
 link-odn-lit-link-unbroken-on-the-drawing.spec.cjs
 label-arrow-follows-its-label.test.cjs
 label-arrow-live-while-dragged.spec.cjs
+odn-dummy-nap-only-far-from-a-nap-box.test.cjs
