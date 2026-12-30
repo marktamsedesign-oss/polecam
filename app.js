@@ -24425,7 +24425,7 @@
     if (S.user && pol().owner && normCo(S.user.company) === normCo(pol().owner) && !adminUserOk()) {
       const v13 = sheetV13(), sv = S.cloud; S.adminKey = null; S.user = { ...S.user, company: '' };
       if (keyMode() && normCo(S.keyCompany) === normCo(pol().owner)) { S.companyKey = ''; S.keyCompany = ''; S.cloud = null; } // v2.42.4: its key read every task
-      if (v13) { S.cloud = { src: sv.src, sv: sv.sv, at: sv.at, companies: [], admins: sv.admins || [], tasks: [], packs: [] }; persist(); toast(admOutSay('gone'), 7000); return; } // ((beta 7.85, settings 4.1) no longer an admin: Admin closes and the owner's key goes; the projects stay)
+      if (v13) { keysGone13(); /* (gap 3) */ S.cloud = { src: sv.src, sv: sv.sv, at: sv.at, companies: [], admins: sv.admins || [], tasks: [], packs: [] }; persist(); toast(admOutSay('gone'), 7000); return; } // ((beta 7.85, settings 4.1) no longer an admin: Admin closes and the owner's key goes; the projects stay)
       persist();
       const msg = `Your admin has not added ${S.user.email} as a ${pol().owner} user. Choose your own company.`;
       if ($('profile').hidden) openProfile(true);
@@ -28044,7 +28044,7 @@
     });
     if (!page) admFoldApply();
     $('adminTitle').textContent = (v13 && A13_NAME[admPg]) || ADM_PG[admPg] || (v13 ? 'Admin' : '') || (admMode === 'create' || !S.team ? 'Create the company list' : 'Admin settings');
-    $('admHomeSub').textContent = S.team ? `${S.team.name} · list version ${S.team.rev}` : '';
+    $('admHomeSub').textContent = S.team ? `${S.team.name} · list version ${S.team.rev}` : ''; key13Show();
     $('admPgHint').hidden = admPg !== 'setup'; $('admPgHint').textContent = 'Rarely needed: once when setting up, or when something changes.';
     const bd = $('admin').querySelector('.body'); if (bd) bd.scrollTop = 0;
     admBarRender(); $('admBar').hidden = v13 && admPg !== 'setup'; $('admPg13').hidden = !(v13 && /^(rules|look|setup)$/.test(admPg)); if (v13) { rule13Say(''); rule13Show(); if (admPg === 'people') { people13Show(); guard(people13Load, 'People'); } } // (beta 7.85)
@@ -29796,7 +29796,7 @@
   /** The sheet no longer takes this phone's pass: Admin closes. The projects stay. */
   function admOut(why) {
     if (!S.admPass || S.admPass.out) return; S.admPass = { src: S.admPass.src, e: S.admPass.e, out: why === 'gone' ? 'gone' : 'out', at: new Date().toISOString() }; if (why === 'gone' && S.adminMe) S.adminMe = { ...S.adminMe, gone: true }; persist(); LOG.info('admin.pass.out', { why });
-    try { if (typeof admClose13 === 'function') admClose13(); } catch (e) { /* not open */ } toast(admOutSay(why), 7000); set13Show(); permAfter();
+    try { if (typeof admClose13 === 'function') admClose13(); } catch (e) { /* not open */ } keysGone13(); persist(); /* (gap 3) */ toast(admOutSay(why), 7000); set13Show(); permAfter();
   }
   const devName = () => (NATIVE ? 'Android app' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) ? 'iPad' : /Android/.test(navigator.userAgent) ? 'Android phone' : 'Computer');
   /** The 6 digits typed (later: a Later button): the digits, 'later', or null. */
@@ -30021,7 +30021,7 @@
   /** A value of the settings that is never saved: in the app's memory only. */
   function hide13(k, v) { delete S[k]; if (v !== undefined) Object.defineProperty(S, k, { value: v, enumerable: false, configurable: true, writable: true }); }
   /** With the new script the list's key does not stay on a phone (an older version kept it readable). */
-  function keys13(ke) { if (!sheetV13() || setupOn()) return; if (S.adminKey) { hide13('adminKey'); admPinCache = ''; persist(); LOG.info('setup.key.gone', {}); } if (ke && S.listKe) { S.listKe = null; persist(); } }
+  function keys13(ke) { if (!sheetV13() || setupOn()) return; if (S.admPass && S.admPass.out && (S.onlineAdminKey || S.setupAk || S.listKe)) { keysGone13(); persist(); return; } /* (beta 7.86: signed out before it) */ if (S.adminKey) { hide13('adminKey'); admPinCache = ''; persist(); LOG.info('setup.key.gone', {}); } if (ke && S.listKe) { S.listKe = null; persist(); } }
   /** Setup is over: nothing here opens the list any more. */
   function setupShut() { if (!setup13) return; clearTimeout(setup13.t); setup13 = null; hide13('adminKey'); hide13('onlineAdminKey'); admPinCache = ''; if (admDraft) admDraft.newPin = ''; ['admPin', 'admPin2', 'admWriteKey', 'pinInput'].forEach((id) => { $(id).value = ''; }); persist(); LOG.info('setup.shut', {}); }
   const pinLong = (p) => /^(?=.{10,64}$)[A-Za-z0-9]+$/.test(p), PIN_SAY = 'At least 10 letters or digits';
@@ -30042,6 +30042,13 @@
   /** Away for 5 minutes: Setup closes and forgets its keys. A Send that still runs is let finish first (admSave). */
   function setupAway() { if (!setup13) return; if (setup13.busy) { setup13.late = true; return; } setupShut(); if (!$('admin').hidden && admPg === 'setup') { admLeaveOk = true; closeSheet(); } }
   document.addEventListener('visibilitychange', () => { if (!setup13) return; clearTimeout(setup13.t); if (document.visibilityState === 'hidden') { if (!setup13.away) setup13.away = Date.now(); setup13.t = +setTimeout(setupAway, AWAY13); } else { const t = setup13.away; setup13.away = 0; if (t && Math.abs(Date.now() - t) >= AWAY13) setupAway(); } });
+  /* (beta 7.86, the owner's settings gaps of 30 Dec 2026, 3) The sheet's Admin key of before the script v2.43.13 can still be readable on a phone: Admin home says so, with two ways out; it is never taken off without a tap (with an older script the app needs it). */
+  const keyOpen13 = () => sheetV13() && !setupOn() && !!S.onlineAdminKey && admMode === 'manage';
+  function key13Show() { $('a13Key').hidden = !keyOpen13(); $('a13KeyDev').textContent = DEV; $('a13KeyDrop').textContent = `Remove it from this ${DEV}`; }
+  $('a13KeyLock').addEventListener('click', () => admShow('setup')); // (setupOpen keeps it only locked with the PIN)
+  $('a13KeyDrop').addEventListener('click', () => { delete S.onlineAdminKey; S.setupAk = null; $('admWriteKey').value = ''; persist(); LOG.info('setup.ak.drop', {}); key13Show(); toast('Removed. Setup asks for it the next time it\u2019s needed: it is in the sheet\u2019s Settings tab.', 5000); });
+  /** This phone is no admin's any more, or was signed out: it forgets every key of the sheet and of the list, readable or locked. */
+  function keysGone13() { delete S.onlineAdminKey; S.setupAk = null; S.listKe = null; $('admWriteKey').value = ''; }
   function admClose13() { setupShut(); if (!$('admin').hidden) { admLeaveOk = true; closeAll(); } }
 
   /* ---- 4.2 the pages ---- */
