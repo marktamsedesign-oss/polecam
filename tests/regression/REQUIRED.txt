@@ -452,3 +452,4 @@ test-list-on-a-new-test-sheet.spec.cjs
 stamp-no-pin-adjusted-and-on-the-plan.spec.cjs
 odn-auto-design-shortest-way-lcp-at-its-nap.test.cjs
 odn-lit-link-not-on-cut-fibers.test.cjs
+odn-highlight-only-when-the-nap-is-tapped.spec.cjs
