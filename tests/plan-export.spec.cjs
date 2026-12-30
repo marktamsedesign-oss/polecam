@@ -89,7 +89,7 @@ for (const size of ['phone', 'desk']) {
       assert.equal(c.more, false, 'More settings folded'); assert.equal(c.tabs, false, 'no Basic / Advanced tabs');
       assert.equal(c.scene, 'street');
       const sum = (id) => c.cards.find((x) => x[0] === id)[2];
-      assert.match(sum('stPh'), /^Normal \(18 mm\) · stamped lat-long \+ address$/);
+      assert.match(sum('stPh'), /^Normal \(18 mm\) · the geotag stamp$/); // ((beta 7.86, on purpose, the owner: "make a default turned ON for Same stamp on the plan's photos") until 7.85: stamped lat-long + address)
       assert.match(sum('stPole'), /^Tidy labels · clamp types on · pole ID Auto$/);
       assert.match(sum('stCab'), /^Along each cable: PROPOSED 72C FIG-8 AE \(RUN 1\)$/);
       // one at a time; the preview goes to the card's part of the plan

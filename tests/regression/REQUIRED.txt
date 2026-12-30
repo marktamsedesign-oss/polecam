@@ -462,3 +462,6 @@ cef-name-arrow-in-the-editor.spec.cjs
 access-otdr-and-power-meter-at-both-ends.test.cjs
 link-access-odf-tests-on-both-ends.spec.cjs
 globe-temporary-folder.spec.cjs
+invite-details-only-to-the-own-sheet.spec.cjs
+admin-key-from-before-is-locked.spec.cjs
+setup-opens-when-the-sheet-does-not-answer.spec.cjs
