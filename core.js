@@ -331,7 +331,7 @@
       if (p.attIds) lines.push(`Extended messenger to: ${xmlEsc(p.attIds)}`); // beta 6.9: a pull-off's or cross-over's poles
       if (p.remarks) lines.push(xmlEsc(p.remarks));
       if (p.boxes) lines.push('Red box marked on the photo');
-      if (!onPhoto.has('coords')) lines.push(`${p.lat.toFixed(7)}, ${p.lon.toFixed(7)}${Number.isFinite(p.accuracy) ? ` (GPS ±${p.accuracy.toFixed(1)} m${p.adjusted ? ', pin adjusted' : ''})` : ''}`);
+      if (!onPhoto.has('coords')) lines.push(`${p.lat.toFixed(7)}, ${p.lon.toFixed(7)}${Number.isFinite(p.accuracy) ? ` (GPS ±${p.accuracy.toFixed(1)} m)` : ''}`);
       if (!onPhoto.has('time') && fmtDate(p.takenAt)) lines.push(`Captured ${xmlEsc(fmtDate(p.takenAt))}`);
       const desc = img + (img && lines.length ? '<br/>' : '') + lines.join('<br/>');
       (marks[fk] = marks[fk] || []).push(`<Placemark><name>${xmlEsc(p.poleId)}</name><styleUrl>#${sid}</styleUrl>` +

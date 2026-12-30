@@ -448,3 +448,5 @@ new-settings-pages-fit.spec.cjs
 link-rules-and-style-from-the-sheet.spec.cjs
 tutorial-names-the-new-places.spec.cjs
 test-list-on-a-new-test-sheet.spec.cjs
+# Beta 7.86 / 2.45.88
+stamp-no-pin-adjusted-and-on-the-plan.spec.cjs
