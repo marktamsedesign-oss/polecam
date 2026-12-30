@@ -62,7 +62,7 @@ test('the Layers heading\'s tick hides every layer and brings back the same ones
   assert.equal(hd.off, true, 'the backup says every layer is hidden');
   // + Folder, Copy and Paste still work while hidden
   const n0 = (await T.G(page)).length;
-  await page.click('#ggLayAdd'); await page.waitForTimeout(300);
+  await page.click('#ggBar [data-g="folder"]'); /* ((beta 7.80, interface fix 21, changed on purpose) in the top bar only) */ await page.waitForTimeout(300);
   assert.equal((await T.G(page)).length, n0 + 1, '+ Folder');
   await T.rowMenu(page, 'DEMO L-1'); await T.pick(page, 'Copy'); await T.rowMenu(page, 'DEMO LAYERS'); await T.pick(page, 'Paste');
   assert.equal((await T.G(page)).filter((x) => x.name === 'DEMO L-1').length, 2, 'Copy and Paste');

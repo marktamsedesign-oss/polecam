@@ -95,15 +95,15 @@ test('no logo: the company\'s name prints in each title block as before, the DXF
   assert.deepEqual(errors, []); await ctx.close();
 });
 
-test('another company\'s project whose plans have no logo (logoUse none): this phone\'s Company logo is not printed on its splicing details, its company\'s name is', async () => {
+/* (changed on purpose in beta 7.85 / 2.45.87. The owner, 29 Dec 2026: "it is always the rule that whoever exported the files, that contractor logo will be use": until 7.84 another company's project with no logo printed that company's name) */
+test('another company\'s project (it names that company, logoUse none): this phone exports it, so its Company logo is on its splicing details, not the other company\'s name', async () => {
   const { ctx, page, errors } = await X.openApp(env, { splice2: work(), edit: (b) => { b.meta = Object.assign({}, b.meta, { contractor: OTHER, logoUse: { none: true } }); } });
   await logoPut(page);
-  const one = await X.onePdf(page); assert.deepEqual([pdfLook(one.bytes).images, pdfLook(one.bytes).drawn], [0, 0], 'the One PDF: no logo'); assert.ok(named(one.bytes, OTHER) >= 1, 'its company\'s name');
-  const fr = await X.openSplicing(page); assert.ok(fr); assert.equal(await fr.evaluate(() => window.AskPage.state.logo), null, 'none given to the page');
+  const one = await X.onePdf(page), l1 = pdfLook(one.bytes); assert.ok(l1.images >= 1 && l1.drawn >= 1, 'the One PDF: its logo'); assert.equal(named(one.bytes, OTHER), 0, 'the other company is not named on it');
+  const fr = await X.openSplicing(page); assert.ok(fr); assert.ok(await fr.evaluate(() => !!window.AskPage.state.logo), 'given to the page');
   await catchFiles(page);
   const pdf = (await exported(page, fr, 'pdf')).buf.toString('latin1'), p = pdfLook(pdf);
-  assert.deepEqual([p.images, p.drawn], [0, 0]); assert.equal(named(pdf, OTHER), p.pages, 'its company\'s name on every sheet');
-  const dx = await exported(page, fr, 'dxf'); assert.equal(dx.kind, 'dxf', 'a plain DXF'); assert.equal(dxfLook(dx.buf.toString('latin1')).images, 0);
+  assert.equal(p.drawn, p.pages, 'on every sheet'); assert.equal(named(pdf, OTHER), 0);
   assert.deepEqual(errors, []); await ctx.close();
 });
 

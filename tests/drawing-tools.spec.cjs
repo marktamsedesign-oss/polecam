@@ -14,7 +14,7 @@
      handle; a guying turns about its pole;
    - Existing ↔ Proposed changes the record itself (the plan and the BOQ follow); Undo puts the record back;
    - a pole dragged (beta 7.12) moves its record as far (adjusted, updated: the KMZ, the BOQ and the plan follow) and the preview follows; Undo and Redo;
-   - a cable label's arrow tip slides only along its span (pins[id].tip, 0..1);
+   - a cable label's arrow tip slides along its span while the finger is on it (pins[id].tip, 0..1); (beta 7.86, changed on purpose, the owner: "point the labels arrow where it should be based on user preference") away from it, it points there (pins[id].to);
    - Plan style › Lines to the pole and Closure labels reach the job (job.leaders, job.cloStyle), and one closure's Bubble from the toolbar (style.callout);
      (beta 7.66, changed on purpose) lines to the pole are off by default: the test turns the photos' and pole details' on (it turned them off), and
      job.leaders is always in the job with job.leadOff;
@@ -347,20 +347,23 @@ test('a pole dragged: (beta 7.12) its record moved as far as it was dragged (adj
   await ctx.close();
 });
 
-test('a cable label\'s arrow tip slides only along its span (pins[id].tip, 0..1)', async () => {
+test('a cable label\'s arrow tip slides along its span (pins[id].tip, 0..1); (beta 7.86) dragged off it, it points there (pins[id].to)', async () => {
   const { ctx, page, errors } = await open({ desk: true });
   await drawing(page); await shown(page);
   let mv = await mvOf(page); const cab = mv.items.find((m) => m.kind === 'cable'); let n0 = (await pl(page)).n;
   await drag(page, cab.x, cab.y, 0, 70); await again(page, n0); // (away from its cable: the plan's arrow)
   let f = await full(page, cab.id); assert.ok(f.tip && f.spanPts && f.spanPts.length >= 2, 'its arrow and its span');
   await select(page, cab.id); const H = (await mvOf(page)).hdl.find((h) => h.kind === 'tip'); assert.ok(H, 'the tip handle');
-  // dragged across and along: it stays on the span
-  n0 = (await pl(page)).n; await page.mouse.move(H.x, H.y); await page.mouse.down(); for (let k = 1; k <= 12; k++) { await page.mouse.move(H.x + 35 * k / 12, H.y + 60 * k / 12); await page.waitForTimeout(16); }
+  // dragged along it, and a little across: it stays on the span ((beta 7.86) it was held there however far across)
+  const [s0, s1] = [f.spanPts[0], f.spanPts[f.spanPts.length - 1]], sl = Math.hypot(s1[0] - s0[0], s1[1] - s0[1]), su = [(s1[0] - s0[0]) / sl, -(s1[1] - s0[1]) / sl], toMid = (f.tip[0] - s0[0]) * (s1[0] - s0[0]) + (f.tip[1] - s0[1]) * (s1[1] - s0[1]) > sl * sl / 2 ? -1 : 1;
+  n0 = (await pl(page)).n; await page.mouse.move(H.x, H.y); await page.mouse.down(); for (let k = 1; k <= 12; k++) { await page.mouse.move(H.x + (su[0] * 40 * toMid - su[1] * 5) * k / 12, H.y + (su[1] * 40 * toMid + su[0] * 5) * k / 12); await page.waitForTimeout(16); }
   const held = (await mvOf(page)).hDrag; assert.ok(held && held.kind === 'tip' && held.t >= 0 && held.t <= 1, JSON.stringify(held));
   const onSpan = (q) => { let best = Infinity; for (let k = 1; k < f.spanPts.length; k++) { const a = f.spanPts[k - 1], b = f.spanPts[k], vx = b[0] - a[0], vy = b[1] - a[1], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * vx + (q[1] - a[1]) * vy) / (vx * vx + vy * vy))); best = Math.min(best, Math.hypot(a[0] + vx * t - q[0], a[1] + vy * t - q[1])); } return best; };
   assert.ok(onSpan(held.at) < 0.01, 'held: on its span'); await page.mouse.up(); await page.waitForTimeout(200);
   const K = await kept(page); near(K.mvPin[cab.id].tip, held.t, 0.001, 'kept'); assert.ok(K.cabPin[cab.id.slice(4)], 'its place kept as 7.10 keeps it');
   await again(page, n0); f = await full(page, cab.id); assert.ok(onSpan(f.tip) < 0.3, `the plan's arrow points on its span: ${onSpan(f.tip)}`);
+  // (beta 7.86) dragged off its span: it points there, on the plan too
+  n0 = (await pl(page)).n; const H2 = (await mvOf(page)).hdl.find((h) => h.kind === 'tip'); assert.ok(H2, 'the handle again'); await page.mouse.move(H2.x, H2.y); await page.mouse.down(); for (let k = 1; k <= 12; k++) { await page.mouse.move(H2.x - su[1] * 60 * k / 12, H2.y + su[0] * 60 * k / 12); await page.waitForTimeout(16); } const h2 = (await mvOf(page)).hDrag; assert.ok(h2 && h2.kind === 'tip' && h2.t == null && h2.at, JSON.stringify(h2)); await page.mouse.up(); await again(page, n0); const K2 = await kept(page); assert.ok(K2.mvPin[cab.id].to && K2.mvPin[cab.id].tip == null, JSON.stringify(K2.mvPin[cab.id])); f = await full(page, cab.id); assert.ok(Math.hypot(f.ptr.tip[0] - h2.at[0], f.ptr.tip[1] - h2.at[1]) < 1.2, 'the plan points there'); n0 = (await pl(page)).n; await page.click('#drawUndo'); await again(page, n0); near((await kept(page)).mvPin[cab.id].tip, held.t, 0.001, 'one Undo: on its span again');
   const e = await exportPlan(page); near(e.job.pins[cab.id].tip, held.t, 0.001, 'the export'); assert.deepEqual(e.job.pins[cab.id].at, K.cabPin[cab.id.slice(4)].at, 'with its place in it');
   assert.deepEqual(errors, []);
   await ctx.close();
@@ -419,9 +422,9 @@ test('kept with the project (another project, a reload), left out of what the te
   // Undo: one change at a time
   await drawing(page); await shown(page); await select(page, 'clo:s2'); await tbClick(page, 's+'); assert.equal((await kept(page)).mvStyle['clo:s2'].scale, 1.5);
   await page.click('#drawUndo'); await page.waitForTimeout(200); assert.equal((await kept(page)).mvStyle['clo:s2'].scale, 1.25, 'Undo: the last change');
-  // all back to automatic, asked first ((beta 7.14) More › All automatic: the question the chip of 7.9-7.13 asked)
-  await allAutomatic(page); assert.match(await page.evaluate(() => document.getElementById('askTitle').textContent), /^Back to automatic: 4 items\?$/);
-  await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((b) => b.textContent === 'Back to automatic').click()); await page.waitForTimeout(300);
+  // all back to automatic, asked first ((beta 7.80, interface fix 18, changed on purpose) one All back to automatic, in the list of what was changed)
+  await allAutomatic(page); assert.match(await page.evaluate(() => document.getElementById('askTitle').textContent), /^All back to automatic: 4 elements\?$/);
+  await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((b) => b.textContent === 'All back to automatic').click()); await page.waitForTimeout(300);
   const K2 = await kept(page); for (const k of Object.keys(K2)) assert.deepEqual(K2[k], {}, `${k}: none left`);
   const e2 = await exportPlan(page); for (const k of NONE_YET) assert.ok(!(k in e2.job), `no ${k}`); assert.deepEqual([e2.job.leaders, e2.job.leadOff], [NO_LEAD, true], '(beta 7.66) the defaults: no line to the pole'); assert.ok(!e2.pts.some((p) => 'cloSize' in p), 'no bubble: no closure size in the job'); assert.ok(e2.text === e0.text, 'the same DXF as before any change, byte for byte');
   assert.deepEqual(errors, []);

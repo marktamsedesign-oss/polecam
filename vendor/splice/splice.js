@@ -1274,7 +1274,7 @@
     const trace = (X, c, f) => { let tb = P.ctbf.has(X + '|' + c.key); for (let k = 0; k < 64; k++) { const Y = c.from === X ? c.to : c.from, nx = step(Y, c, f); if (P.ctbf.has(Y + '|' + c.key)) tb = true; if (nx) { if (P.ctbf.has(Y + '|' + nx.c.key)) tb = true; X = Y; c = nx.c; f = nx.f; continue; } const en = endAt(Y, c, f); return { id: Y, port: en ? en.port : null, tb }; } return null; };
     P.sites.forEach((s, id) => s.ends.forEach(e => e.f.forEach((f, i) => {
       const port = e.ports[i]; if (port == null) return; const far = trace(id, e.c, f); if (!far) return;
-      const fs = P.sites.get(far.id), known = far.port != null && !(fs && fs.existing && fs.tbc) && !/^off:/.test(far.id), d = { id: far.id, port: known ? far.port : null, leg: e.id };
+      const fs = P.sites.get(far.id), known = far.port != null && !(fs && fs.existing && fs.tbc) && !/^off:/.test(far.id), d = { id: far.id, port: known ? far.port : null, leg: e.id, q: far.port }; /* ((beta 7.86) q: the port there, said or not: a reading copied from it) */
       d.txt = '→ ' + shortName(P, far.id) + (known ? (' ' + portsTxt(P, far.id, [far.port])) : ' (PORT TBF)') + (far.tb ? ' (FIBERS TBF)' : ''); at.set(id + '|' + port, d);
       const k = id + '|' + e.id; if (!byLeg.has(k)) byLeg.set(k, { id, far: far.id, leg: e.id, mine: [], theirs: [], known: true }); const g = byLeg.get(k); g.mine.push(port); if (known) g.theirs.push(far.port); else g.known = false; if (far.tb) g.tb = true;
     })));
@@ -1283,7 +1283,7 @@
     (P.e2e || []).forEach(x => [[x.a, x.pa, x.b, x.pb], [x.b, x.pb, x.a, x.pa]].forEach(([id, port, far, fp]) => {
       if (at.has(id + '|' + port)) return; const fs = P.sites.get(far), known = !(fs && fs.existing && fs.tbc), g0 = [...byLeg.values()].find(q => q.id === id && q.far === far && !q.e2e);
       const k = g0 ? null : id + '|e2e|' + far; if (k && !byLeg.has(k)) byLeg.set(k, { id, far, leg: 'e2e-' + far, mine: [], theirs: [], known: true, e2e: true });
-      const g = g0 || byLeg.get(k); at.set(id + '|' + port, { id: far, port: known ? fp : null, leg: g.leg, e2e: true, txt: '→ ' + shortName(P, far) + (known ? ' P' + fp : ' (PORT TBF)') });
+      const g = g0 || byLeg.get(k); at.set(id + '|' + port, { id: far, port: known ? fp : null, leg: g.leg, e2e: true, q: fp, txt: '→ ' + shortName(P, far) + (known ? ' P' + fp : ' (PORT TBF)') });
       g.mine.push(port); if (known) g.theirs.push(fp); else g.known = false;
     }));
     /* (beta 7.57, E2) each line's piece named by the end its ports go to (a second line to the same end: ~2, by its first port) */
@@ -2173,8 +2173,8 @@
       const fdu = up(p.fdu || ((p.code || p.name || 'SITE') + '_FDU_001')), seen = new Set();
       s.ends.forEach(e => e.f.forEach((f, i) => {
         const port = e.ports[i]; if (port == null || seen.has(port)) return; seen.add(port);
-        const d = D.at.get(p.id + '|' + port), r = rd[p.id + '|' + port] || (d && d.port != null && rd[d.id + '|' + d.port]) || {}, lk = P.stage === 'built' ? e.st : e.st === 'future' ? 'future' : 'planned';
-        R.push({ at: p.id, site: up(p.name), fdu, port, fiber: f, cable: e.c.name || 'TBF', ctype: focW(e.c), cmeth: e.c.meth || '', far: d ? d.txt.replace(/^→ /, '') : '', state: ST_WORDS[lk] || up(lk), otdr: r.otdr || '', opm: r.opm || '', date: r.date || '', leg: e.id });
+        const d = D.at.get(p.id + '|' + port), fk = d && d.q != null ? d.id + '|' + d.q : '', o0 = rd[p.id + '|' + port], q0 = fk && (d.port != null || (rd[fk] || {}).e) ? rd[fk] : null, r = !o0 ? q0 || {} : !q0 ? o0 : { otdr: o0.otdr || q0.otdr, opm: o0.opm || q0.opm, date: o0.date || q0.date }, cp = q0 && q0.e && ((q0.otdr && !(o0 && o0.otdr)) || (q0.opm && !(o0 && o0.opm))) /* ((beta 7.86) a value typed at the port at the other end) */, lk = P.stage === 'built' ? e.st : e.st === 'future' ? 'future' : 'planned';
+        R.push({ at: p.id, site: up(p.name), fdu, port, fiber: f, cable: e.c.name || 'TBF', ctype: focW(e.c), cmeth: e.c.meth || '', far: d ? d.txt.replace(/^→ /, '') : '', state: ST_WORDS[lk] || up(lk), otdr: r.otdr || '', opm: r.opm || '', date: r.date || '', leg: e.id, ...(cp ? { rfrom: 'READ AT ' + up((P.byId.get(d.id) || {}).name || '') + ' P' + d.q } : {}) });
       }));
       /* [E40] the reserve and broken ports, the pigtails no fiber reaches */
       const xst = q => (s.hold || []).indexOf(q) >= 0 ? 'RESERVE' : (s.broken || []).indexOf(q) >= 0 ? 'BROKEN' : '';
@@ -2196,7 +2196,8 @@
   function accessFTP(P, given) {
     const rows = given || ftpRows(P); if (!rows.length) return [];
     /* [E63] a NOTES column (a reserve port's site, ID, project and date; a broken port's break and remarks) when a row has one */
-    const nt = rows.some(r => r.note), W = AREA.x1 - AREA.x0, fr = nt ? [0.15, 0.04, 0.04, 0.13, 0.16, 0.1, 0.07, 0.06, 0.07, 0.18] : [0.17, 0.05, 0.05, 0.15, 0.2, 0.12, 0.09, 0.09, 0.08], heads = ['SITE / ODF (FDU ID)', 'PORT', 'FIBER', 'CABLE ID / LEG', 'GOES TO (SITE, PORT)', 'STATE', 'OTDR', 'OPM', 'DATE'].concat(nt ? ['NOTES (RESERVE / BREAK)'] : []);
+    rows.forEach(r => { if (!r.note && r.rfrom) r.note = r.rfrom; }); /* (beta 7.86) a reading copied from the port at its other end: where it was read */
+    const nt = rows.some(r => r.note), W = AREA.x1 - AREA.x0, fr = nt ? [0.15, 0.04, 0.04, 0.13, 0.16, 0.1, 0.07, 0.06, 0.07, 0.18] : [0.17, 0.05, 0.05, 0.15, 0.2, 0.12, 0.09, 0.09, 0.08], heads = ['SITE / ODF (FDU ID)', 'PORT', 'FIBER', 'CABLE ID / LEG', 'GOES TO (SITE, PORT)', 'STATE', 'OTDR', 'OPM', 'DATE'].concat(nt ? [rows.some(r => r.rfrom) ? 'NOTES' : 'NOTES (RESERVE / BREAK)'] : []);
     const cols = fr.map((f, i) => ({ t: heads[i], w: W * f, al: i === 1 || i === 2 ? 'c' : 'l' })), per = Math.max(10, Math.floor((AREA.y1 - AREA.y0 - 22) / 5.2)), pages = [];
     /* [E64] its cable's size and AE / UG beside its ID, when known: 72E-0701 · 72C FOC AE */
     const cell = r => { const o = [r.site + ' · ' + r.fdu, 'P' + r.port, r.fiber === '' || r.fiber == null ? '' : 'F' + r.fiber, r.cable + (r.cmeth && r.ctype ? ' · ' + r.ctype : ''), r.far, r.state, r.otdr, r.opm, r.date].concat(nt ? [r.note || ''] : []); if (r.leg) o.ref = 'leg:' + r.leg; return o; };
@@ -4220,10 +4221,17 @@
   /* ---------- build: the sheets of a drawing ---------- */
   const HEADS = { access: { sld: 'SINGLE LINE DIAGRAM', detailed: 'SPLICING DETAILS', ftp: 'FIBER TERMINATION PLAN' }, broadband: { sld: 'SPLICING SINGLE LINE DIAGRAM', detailed: 'SPLICING DETAILS' } };
   /* (beta 7.72, ODN session 8) an ODN's drawings: worked out and laid out in ../odn/spldraw.js with this kit; the title block, the logo, the sheet numbers and the files are these */
-  const KIT = { Gfx, textW, wrap, table, xf, block, primBox, flowLegend, AREA, SH };
+  const KIT = { Gfx, textW, wrap, table, xf, block, primBox, flowLegend, AREA, SH, partBoxes, applyEdits };
+  const ODW = () => (typeof self !== 'undefined' ? self : globalThis).GeOdnDraw || (typeof module === 'object' && typeof require === 'function' ? require('../odn/spldraw.js') : null);
+  /** (beta 7.84) An ODN's sheets of one view as changed by hand (E: that view's edits, as CORE's and ACCESS's: applyEdits): move, size, turn, colour, highlight, words, format, hide, and the text boxes ('@notes'). i: one of them only. */
+  const ODK = { nap: 'nap', lcp: 'lcp', clo: 'closure', pt: 'site' }, odnKind = k => partKind(k, id => ODK[String(id || '').split('=')[0]] || 'point');
+  function odnEdits(sheets, E, i) {
+    if (!E || !Object.keys(E).length) return i == null ? sheets : sheets[i]; const D = ODW(), one = (sh, j) => { const N = D.notesOn(E['@notes'], j, sheets.length), P = N.length ? sh.prims.concat(N) : sh.prims, Q = D.byHand(P, E, KIT, odnKind); return Q === sh.prims ? sh : Object.assign({}, sh, { prims: Q }); };
+    return i == null ? sheets.map(one) : one(sheets[i], i);
+  }
   function buildOdn(model, views) {
-    const D = (typeof self !== 'undefined' ? self : globalThis).GeOdnDraw || (typeof module === 'object' && typeof require === 'function' ? require('../odn/spldraw.js') : null), plan = model.plan, list = [];
-    views.forEach(v => { if (v === 'ftp') accessFTP(plan, model.ftp).forEach((prims, i, A) => list.push({ head: 'FIBER TERMINATION PLAN', prims, vw: 'ftp', label: 'FTP' + (A.length > 1 ? ' ' + (i + 1) : '') })); else list.push(...D.sheets(plan, v, KIT, list.length)); });
+    const D = ODW(), plan = model.plan, list = [], ED = model.edits || {};
+    views.forEach(v => { if (v === 'ftp') accessFTP(plan, model.ftp).forEach((prims, i, A) => list.push({ head: 'FIBER TERMINATION PLAN', prims, vw: 'ftp', label: 'FTP' + (A.length > 1 ? ' ' + (i + 1) : '') })); else list.push(...odnEdits(D.sheets(plan, v, KIT, list.length), ED[v === 'detailed' ? 'det' : 'sld'])); });
     return { sheets: finishSheets(list, model.title, logo(model.logo)), plan, warnings: [], grids: [], place: {} };
   }
   function build(model, views) {
@@ -4695,7 +4703,7 @@
     /* [E56] the groups with an edit of their own (the whole of a point's words): each one's box */
     const GB = new Map(); prims.forEach(q => { if (q.grp && want(q.grp) && E[q.grp]) { if (!GB.has(q.grp)) GB.set(q.grp, []); GB.get(q.grp).push(q); } }); GB.forEach((L, g) => GB.set(g, primBox(L)));
     const mkT = (c, sc, rot, d) => { const r = rot * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r); return pt => { const x = (pt[0] - c[0]) * sc, y = (pt[1] - c[1]) * sc; return [c[0] + x * cs - y * sn + d[0], c[1] + x * sn + y * cs + d[1]]; }; };
-    const xfm = (q, T, sc, rot) => { if (q.pts) q.pts = q.pts.map(T); if (q.c) { q.c = T(q.c); q.r = q.r * sc; } if (q.k === 'tx') { q.p = T(q.p); q.h = q.h * sc; q.rot = (q.rot || 0) + rot; } if (q.box) { const a = T([q.box[0], q.box[1]]), b = T([q.box[2], q.box[3]]); q.box = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; } }; /* ((beta 7.59) a picture: its box, upright) */
+    const xfm = (q, T, sc, rot) => { if (q.pts) q.pts = q.pts.map(T); if (q.via) q.via = q.via.map(v => ({ ...v, pts: v.pts.map(T) })); /* ((beta 7.84) ODN: the light's own lines through a box) */ if (q.c) { q.c = T(q.c); q.r = q.r * sc; } if (q.k === 'tx') { q.p = T(q.p); q.h = q.h * sc; q.rot = (q.rot || 0) + rot; } if (q.box) { const a = T([q.box[0], q.box[1]]), b = T([q.box[2], q.box[3]]); q.box = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; } }; /* ((beta 7.59) a picture: its box, upright) */
     /* each part's move (its own, plus the symbol it follows) */
     const mv = new Map(), add = (k, d) => { const m = mv.get(k) || [0, 0]; mv.set(k, [m[0] + d[0], m[1] + d[1]]); };
     const syms = [];
@@ -5072,6 +5080,9 @@
 
   /* ([E21] demo 6) where each port goes, for a page's port chips: [{ at: 'id|port', id, port, leg, txt }] */
   const portDest = P => P.m && P.m.noPortDest ? [] : [...destOf(P).at.entries()].map(([k, d]) => ({ at: k, id: d.id, port: d.port, leg: d.leg, txt: d.txt }));
+  /* the colours and the highlights of Edit, on every network type (page/core.js, ../odn/spledit.js) */
+  const COLS = [[0, 'As the plan', ''], [1, 'Red', '#e03131'], [2, 'Yellow', '#f2c500'], [3, 'Green', '#2b8a3e'], [4, 'Cyan', '#0aa5c8'], [5, 'Blue', '#1f5fd6'], [6, 'Magenta', '#c2255c'], [7, 'Black', '#111111'], [8, 'Grey', '#7a8691']];
+  const HLS = [['#FFFF00', 'Yellow'], ['#FFF3A0', 'Light yellow'], ['#C8F7C5', 'Light green'], ['#CDE8FF', 'Light blue'], ['#FFD1E8', 'Pink'], ['#FFD8A8', 'Light orange'], ['#FFFFFF', 'White']];
   root.Splice = { build, assign, portDest, ftp, orient, toSVG, toPDF, toDXF, zip, logo, logoIn, logoInto, logoName, dxfFiles, /* (beta 7.59) the Company logo */ parseRanges, fmtRanges, fiberColor, FIBER, samples, SHEET: SH, RULES, LAYERS, GRID, clashes, version: 'splice-7.33',
-    partOf, tagParts, partBoxes, applyEdits, primBox, textW, CAP, partKind, txSVG, txW, capOf, FMT, partParse, partKey: PK, editsNow }; /* (beta 7.57, E2: partParse, partKey, editsNow) */ /* [E4] (demo); (stage 37, item 138) */
+    partOf, tagParts, partBoxes, applyEdits, primBox, textW, CAP, partKind, txSVG, txW, capOf, FMT, partParse, partKey: PK, editsNow, odnEdits, odnKind, COLS, HLS }; /* (beta 7.57, E2: partParse, partKey, editsNow) */ /* [E4] (demo); (stage 37, item 138) */
 })(typeof window !== 'undefined' ? window : globalThis);

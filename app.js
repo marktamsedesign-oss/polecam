@@ -8,6 +8,12 @@
   const DEV = (window.GESAA_DEV || {}).kind || 'phone', DEVC = DEV[0].toUpperCase() + DEV.slice(1), DEVO = DEV === 'phone' ? 'phone' : 'device'; // (DEVO: "another phone")
   try { const sw = navigator.serviceWorker; if (sw && sw.controller && sw.getRegistration && !location.hash && !location.search && Date.now() - (+sessionStorage.getItem('gesaa.swUse') || 0) > 60000) sw.getRegistration().then((r) => { if (!r || !r.waiting || !r.active) return; sessionStorage.setItem('gesaa.swUse', String(Date.now())); let done = false; const go = () => { if (!done) { done = true; location.reload(); } }; sw.addEventListener('controllerchange', go); r.waiting.postMessage({ type: 'gesaa-activate' }); setTimeout(go, 5000); }).catch(() => {}); } catch (e) { /* none */ }
   /* A join link (…/polecam/#join=…) carries the signed company list: read it before anything else, then clear the address. */
+  /* (beta 7.85, settings 1.1) From here on this page runs the app's own script files and no other code: nothing a project, a KMZ or the sheet brings in can run, whatever it holds. (Put in by the app and not by the page: the page's own few lines, and
+     the ones the Android app is built with, have run by now; the hashes are of the page's last one, GESAA_START.check, and of the two font files, which dxfpdf.js runs in place where it is loaded without them. vendor/splice, vendor/odn and vendor/cef have it in their own pages. tests/regression/page-runs-only-its-own-scripts.test.cjs works the
+     hashes out again.) */
+  const PAGE_SCRIPTS = "script-src 'self' 'sha256-j5tWLn8c9Mo7qxAAWQWu7apU0yrDQs5bJM7CuUi5CtM=' 'sha256-2euCTUbIEyHdoTUwM0y+QQCeePLgeFCNRsuJPVzZNyQ=' 'sha256-/UeCwfRbCDZY5kZGylaaIfFVf8J1poIKmSgmJsNtIGA=' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'self'";
+  try { const m = document.createElement('meta'); m.httpEquiv = 'Content-Security-Policy'; m.content = PAGE_SCRIPTS; document.head.appendChild(m); } catch (e) { /* a very old browser: as before */ }
+  const URL0 = location.href; // (beta 7.83, gap N3) as it was opened: a window that takes over loads again with it
   const H0 = location.hash, pendingJoin = (/[#&]join=([^&#]+)/.exec(H0) || [])[1] || null, pendingKey = (/[#&](ck=[A-Za-z0-9-]+|ci=[A-Za-z0-9_-]+)/.exec(H0) || [])[1] || null; // v2.24: ci= (the key masked) or the old ck=
   const pendingJq = (/[#&]jq=([A-Za-z0-9_-]+)/.exec(H0) || [])[1] || null; // v2.15 short join code: the list comes from the online sheet
   const pendingMv = (/[#&]mv=([A-Za-z0-9_-]+)/.exec(H0) || [])[1] || null; // v2.15 the user moving to this phone
@@ -25,7 +31,53 @@
   /* v2.43: the beta website lives at …/polecam/beta/ on the same address as G-eSAA's, so it keeps its own storage
      (settings, projects, log, offline copy) under other names and never touches your users' projects in that browser.
      The APKs are separate apps and keep the usual names. */
-  const STORE = /\/beta\//.test(location.pathname) ? 'polecam-beta' : 'polecam';
+  /* (beta 7.85, settings 1.3) TEST: G-eSAA Beta with data of its own ("Test with separate data", Settings › G-eSAA Beta and the first screen): every store gets "-test" at its end, so that the projects, the user, the company list and what waits to
+     be sent are apart from the beta's own, both ways, and org.json (the app tied to the owner's organisation) is not used. TEST_ON: the choice, kept on this device by a tap there (testSwitch), never by a link; nothing in G-eSAA itself (BETA_APP false). */
+  const STORE0 = /\/beta\//.test(location.pathname) ? 'polecam-beta' : 'polecam', BETA_APP = window.GESAA_CHANNEL === 'beta' || STORE0 === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''), TEST_KEY = `${STORE0}.test`;
+  const TEST = BETA_APP && (() => { try { return localStorage.getItem(TEST_KEY) === '1'; } catch (e) { return false; } })(), STORE = TEST ? `${STORE0}-test` : STORE0; if (TEST) window.GESAA_TEST = true;
+  /* ================= (beta 7.83, the owner's gap N3) only one window writes =================
+     The settings text holds the details of every project, and each window wrote all of it from what it had read when it opened: the last window to save anything put the others' work back. Now one
+     window of a browser is at work (a mark in localStorage: KEY). One that opens while another is at work asks it (BroadcastChannel; 0.3 s at most, and nothing is written until then: persist
+     only remembers that something is to be kept), is covered ("G-eSAA is open in another window") and writes nothing. Use here: the other one finishes what it was saving, is covered itself, and this
+     one loads again, so that it reads the newest data. A window whose mark is gone finds out at its next write and is covered too (a browser with no BroadcastChannel: the newest window works). The
+     beta website and G-eSAA have their own names (STORE): both may be open. on: what the app gives (persist, cover, finish, unsaved), once it is loaded. */
+  const WIN = (() => {
+    const KEY = `${STORE}.win`, TAKE = `${STORE}.winTake`, id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, on = {}, t0 = Date.now(); let st = 'mine', want = false, ch = null, busyN = 0, mark = false, res = null, acks = null;
+    const tok = () => { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }, claim = () => { try { localStorage.setItem(KEY, id); mark = true; } catch (e) { mark = false; } }, post = (m) => { if (ch) try { ch.postMessage({ ...m, id }); } catch (e) { /* closed */ } };
+    const ready = new Promise((r) => { res = r; }), decide = (to, unsaved) => { if (st !== 'ask') return; st = to; if (to === 'mine') { claim(); if (want && on.persist) { want = false; on.persist(); } } else if (on.cover) on.cover('open', unsaved); res(to === 'mine'); };
+    const stop = () => { if (st !== 'mine') return; st = 'off'; if (on.cover) on.cover('taken'); };
+    let take = false; try { take = sessionStorage.getItem(TAKE) === '1'; sessionStorage.removeItem(TAKE); } catch (e) { /* none */ }
+    try { if (window.BroadcastChannel) ch = new BroadcastChannel(KEY); } catch (e) { ch = null; }
+    if (ch) ch.onmessage = (e) => {
+      const m = e.data || {}; if (!m.t || m.id === id) return;
+      if (m.t === 'hello') { if (st === 'mine') post({ t: 'here', to: m.id, unsaved: !!(on.unsaved && on.unsaved()) }); else if (st === 'ask' && m.id > id) post({ t: 'here', to: m.id, unsaved: false }); } // (two that open at once: the first of them)
+      else if (m.t === 'here' && m.to === id) { if (st === 'ask') decide('off', m.unsaved); else if (st === 'off' && on.line) on.line(m.unsaved); }
+      else if (m.t === 'take' && st === 'mine') { post({ t: 'wait', to: m.id }); Promise.resolve(on.finish ? on.finish() : null).catch(() => {}).then(() => { stop(); post({ t: 'gone', to: m.id }); }); }
+      else if ((m.t === 'wait' || m.t === 'gone') && m.to === id && acks) acks(m.t); };
+    if (ch && !take && tok()) { st = 'ask'; post({ t: 'hello' }); } else { claim(); res(true); }
+    window.addEventListener('storage', (e) => { if (e.key === KEY && e.newValue && e.newValue !== id) stop(); });
+    window.addEventListener('pagehide', () => { if (st === 'mine' && tok() === id) try { localStorage.removeItem(KEY); } catch (e) { /* none */ } });
+    window.addEventListener('pageshow', (e) => { if (!e.persisted || st !== 'mine') return; const t = tok(); if (t && t !== id) stop(); else claim(); }); // (come back to as it was left)
+    return {
+      on, state: () => st, later: () => { want = true; },
+      /** Whether this window may write (it finds out here that another one took over). */
+      can: () => { if (st === 'off') return false; if (st === 'mine' && mark) { const t = tok(); if (t && t !== id) { stop(); return false; } } return true; },
+      /** At the start, and before a write that comes early: true: this window works. */
+      ask: () => { if (st === 'ask' && !acks) { acks = () => {}; setTimeout(() => setTimeout(() => decide('mine'), 40), Math.max(60, 260 - (Date.now() - t0))); } return st === 'ask' ? ready : Promise.resolve(st === 'mine'); },
+      busy: (d) => { busyN += d; }, writing: () => busyN > 0, hello: () => post({ t: 'hello' }),
+      /** Use here: the other window told to stop (0.8 s for it to answer, 12 s to finish), then this one loaded again as it was opened. */
+      take: async (url) => { if (ch) await new Promise((go) => { let T = setTimeout(go, 800); acks = (t) => { clearTimeout(T); if (t === 'gone') go(); else T = setTimeout(go, 12000); }; post({ t: 'take' }); }); try { sessionStorage.setItem(TAKE, '1'); } catch (e) { /* asked again */ } try { history.replaceState(null, '', url || URL0); } catch (e) { /* as it is */ } location.reload(); },
+    };
+  })();
+  /* ---- (beta 7.85, the owner, 29 Dec 2026, with a picture of "G-eSAA is open in another window": "Opening a kmz by default to G-eSAA app should trigger import kmz under map layers everytime. remove this notice and let the app open
+     a kmz via import automatically") A file the computer opens with the installed app. The window that is there gets it (manifest: launch_handler); where the browser opens a second one all the same, that one goes on at once, with no
+     notice: the file is put by, the other window finishes what it was saving, and this one loads again with the file (?shared=1, sharedFromCache). ---- */
+  const OPENED = { f: null, go: null, off: false, pend: 'launchQueue' in window };
+  function openedWith(f) { try { f.gesaaOpened = true; } catch (e) { /* (a file is a plain object here) */ } if (OPENED.off || WIN.state() === 'off') openedHere(f); else if (OPENED.go) OPENED.go(f); else OPENED.f = f; }
+  /** This window is not the one at work: it becomes it, and opens the file. */
+  async function openedHere(f) { OPENED.off = true; try { const c = await caches.open(`${STORE0}-share`); await c.put('shared-file', new Response(f, { headers: { 'x-name': encodeURIComponent(String(f.name || 'shared.kmz').slice(0, 160)), 'content-type': f.type || 'application/octet-stream' } })); } catch (e) { return; } WIN.take(`${location.pathname}?shared=1`); }
+  if (window.launchQueue && typeof window.launchQueue.setConsumer === 'function') window.launchQueue.setConsumer(async (p) => { if (p && p.files && p.files.length) { try { openedWith(await p.files[0].getFile()); } catch (e) { /* not readable */ } } });
+  const winShut = () => new Error('G-eSAA is open in another window: nothing is saved from this one');
   /* ================= app log =================
      A small ring buffer kept in localStorage (written synchronously, so it survives a crash of the app's web view).
      Records errors, what the user saw (toasts), and the timing of every step of taking, saving and exporting photos.
@@ -187,7 +239,7 @@
      same checklist, form wording, field standards and photo rule. Without a list the defaults below apply. */
   const POL_DEF = { owner: '', form: {}, defects: null, maxSpan: 200, angleDeg: 15, autoGap: 120, quality: 'strict', inspTypes: ['Physical'], poleTypes: [] };
   function pol() {
-    const p = (S.team && S.team.pol) || {};
+    const r = S.rules13 && S.team && S.team.src && S.rules13.src === S.team.src.url ? S.rules13.v : null, p0 = (S.team && S.team.pol) || {}, p = r ? { ...p0, ...r } : p0; // (beta 7.85, settings 4.3) the rules kept in the sheet of this list, else the signed list's, else the built-in ones
     return { ...POL_DEF, ...p, form: { ...(p.form || {}) }, defects: p.defects || DEF_CHECK, inspTypes: p.inspTypes || POL_DEF.inspTypes };
   }
   const formText = () => window.PoleForms.formText(pol().form);
@@ -206,6 +258,8 @@
     { k: 'tpl', n: 'Client templates', d: 'a client\u2019s own plan template', on: false, c: 'T', gone: true }, // ((stage 11, templates) no longer a choice: the admin makes and publishes the templates; kept so the list and the sheet's column read as before, not shown)
     { k: 'admin', n: 'Team admin', d: 'invite coworkers; the company list\u2019s Admin settings (with the admin PIN)', on: false, c: 'A' }];
   const PERM_SET = PERM_F.filter((f) => !f.always); // (the features the admin sets)
+  /** (beta 7.85) A feature with a chip. Team admin gives nobody Invite any more where the sheet knows roles (its script v2.43.13): no chip, what is stored stays. */
+  const permShown = (x) => !x.gone && !(x.k === 'admin' && sheetV13());
   /** A user's entry in the list ("PxK|DEMO CONTRACTOR": Plan drawing allowed, Other exports blocked, KMZ export allowed; their company):
       { f: { plan: true, exp: false, kmz: true }, c }. Anything else: nothing set. */
   function permDecode(v) {
@@ -246,7 +300,7 @@
     if (me && me.gone) return false; // v2.42.18: its row was deleted from the sheet's Admin users tab
     return !L.length || L.includes(e) || !!me;
   };
-  const isInspector = () => { const o = pol().owner; return !o || !S.user || (normCo(S.user.company) === normCo(o) && adminUserOk()); };
+  const isInspector = () => { const o = pol().owner; return !o || !S.user || (normCo(S.user.company) === normCo(o) && (S.admPass || S.rules13 ? sheetV13() ? !!admPass() : adminUserOk() : adminUserOk())); }; // ((beta 7.85) a listed email that was only typed is no admin where the sheet knows passes)
   /** Who records PAT defects and accepts fixes at FAT (v2.10): the vendor's users too, by default (the Globe representative
       signs the printed form). The admin can keep it to the admin company (Manage → Field standards). */
   const canRecord = () => pol().vendorRecords !== false || isInspector();
@@ -257,7 +311,7 @@
     meta: {}, defects: JSON.parse(JSON.stringify(DEF_CHECK)), userName: '',
     listSort: 'new', listGroup: true,
     quality: 'strict', readId: false, idOrient: 'h', maxSpan: 200, angleDeg: 15, autoGap: 120, user: null, team: null,
-    exp: { maxPx: 2048, quality: 0.88, stamp: true, stampFields: ['id', 'coords', 'addr', 'utm', 'time', 'by', 'project'], naming: 'id', /* (beta 6.4: + addr, the address) */ stampOnPlan: false, /* beta 7.6 / 2.45.8: Same stamp on the plan's photos (geoOnPlan) */
+    exp: { maxPx: 2048, quality: 0.88, stamp: true, stampFields: ['id', 'coords', 'addr', 'utm', 'time', 'by', 'project'], naming: 'id', /* (beta 6.4: + addr, the address) */ stampOnPlan: true, /* beta 7.6 / 2.45.8: Same stamp on the plan's photos (geoOnPlan); on by default since beta 7.86 (the owner) */
       kmzBalloonPx: 800, kmzIconPx: 64, kmzRoute: true, kmzStamp: true, pdfPhotoSize: 'M', pdfAnnexA: true, pdfAnnexB: true, pdfDates: 'blank', xlsTable: true, xlsPhotos: true, kmzData: true,
       dxfPhotos: true, dxfPhotoW: 6, focPct: 10, pmiLoops: true, dxfClampType: true, dxfMarks: 'photo', dxfNoMarkBy: {}, dxfSets: ['sel'], dxfPdf: false, dxfCef: true, dxfBoqGrid: true, dxfRows: null, dxfRowSel: 0, dxfLabels: 'std', dxfRoads: true, dxfHouses: false }, /* beta 6.7 (UX step 4; critic): dxfRoads kept (Plan style › Plan file), on as before */ // v2.42.14: dxfRows (the drawings of an export); dxfMarks, dxfNoMarkBy, dxfSets: before, read once
     saveBase: 'DOCUMENTS', saveFolder: 'G-eSAA', saveByProject: true,
@@ -316,17 +370,65 @@
   /** In % with no span of its own (R: a route's spans): every figure and word as before. */
   const alPO = (R) => allowMode() !== 'm' && !((R && R.spans) || []).some((sp) => alNorm(sp && sp.al));
   const S_NEW =(() => { try { return !localStorage.getItem(`${STORE}.settings`); } catch (e) { return true; } })(); // beta 6.7 (UX step 4): nothing saved yet
-  let S = (() => { try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem(`${STORE}.settings`) || '{}')); } catch (e) { return { ...DEF }; } })();
+  /* ================= (beta 7.83, the owner's gap N4) the place for cables and plans, when it is full =================
+     The settings text (S: the settings and the details of every project, their cables, plans and splicing) is kept in localStorage, which holds about 5 million characters whatever the device has. What did not fit was only
+     said, and gone at the next start. Now the whole text goes into the larger storage instead (packs, OVK), a moment after each change and at once when the app is hidden, with a mark of the text localStorage still has
+     (base); localStorage keeps its last good text and is never emptied, so an older version opens as before. At the start (ovBoot, before anything is read or written: until then persist only remembers) a copy whose
+     mark fits is taken: the app loads once more with it (handed over in window.name, as the text may be larger than any other place that is read at once), so that everything starts from it. Another mark: both were
+     changed (an older version used in between): asked. The text fits again: kept in localStorage, the copy goes. */
+  const SKEY = `${STORE}.settings`, OVK = '~set:over', OV_NAME = 'gesaa-over:', OV_LIM = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Safari\//.test(navigator.userAgent) && !/Chrom|Android/.test(navigator.userAgent)) ? 2621440 : 5242880; // (characters; Safari's is a guess: a save that really failed is what counts)
+  const OV0 = (() => { try { const n = window.name; if (typeof n !== 'string' || !n.startsWith(OV_NAME)) return null; window.name = ''; const i = n.indexOf('|'); return { base: n.slice(OV_NAME.length, i), text: n.slice(i + 1) }; } catch (e) { return null; } })();
+  const OV = { wait: true, want: false, on: false, base: '', t: null, run: null, said: 0, bad: 0, seen: 0 }, lsText = () => { try { return localStorage.getItem(SKEY) || ''; } catch (e) { return ''; } };
+  let S = (() => { try { return Object.assign({}, DEF, JSON.parse((OV0 && OV0.text) || localStorage.getItem(`${STORE}.settings`) || '{}')); } catch (e) { return { ...DEF }; } })();
   if (S.pane && S.pane.gcap) delete S.pane.gcap; // (beta 7.67, the owner: "on computer setup, the default is Globe not capture") a computer opens in the Globe view; the Capture view is for as long as the app is open
   applyHand();
   let persistWarned = 0, pointsLost = false; // v2.42.4: pointsLost: the records did not load at start
   let persistHook = null; // ((beta 7.24, Drawing edits shared) drwStamp: each Drawing edit dated as it is kept)
+  const SP = { on: false, panes: [], front: 'map', used: [], f: {}, project: '', skip: null, sig: '', base: {}, t: 0, busy: false, touch: 0 }; // (beta 7.82) the views shown side by side (splitOn)
   const persist = () => {
+    if (SP.on) splitSoon(); // (beta 7.82) the other views follow
+    if (WIN.state() === 'ask') { WIN.later(); return true; } if (!WIN.can()) return false; // ((beta 7.83, gap N3) another window is at work, or not known yet)
+    if (OV.wait) { OV.want = true; return true; } // ((beta 7.83, gap N4) the start has not looked for a safety copy yet)
     if (persistHook) try { persistHook(); } catch (e) { /* (never in the way of keeping the settings) */ }
-    try { localStorage.setItem(`${STORE}.settings`, JSON.stringify(S)); } catch (e) { // storage full or blocked (v2.42.4: said, at most once a minute; it was silent)
-      if (Date.now() - persistWarned > 60000) { persistWarned = Date.now(); setTimeout(() => { try { LOG.error('persist.fail', errInfo(e)); } catch (x) { /* early */ } toast(`The ${DEV} did not keep the app\u2019s settings and project details (storage full or blocked): free some space, or the last changes may be lost when the app closes.`, 8000); }, 0); }
+    const t = JSON.stringify(S);
+    try { localStorage.setItem(SKEY, t); if (OV.on) ovOff(); else ovNear(); return true; } catch (e) { // storage full or blocked (v2.42.4: said, at most once a minute; it was silent; (beta 7.83, gap N4) kept in the larger storage)
+      if (!OV.on) { OV.on = true; OV.base = ovMark(lsText()); setTimeout(() => { try { LOG.error('persist.fail', errInfo(e)); } catch (x) { /* early */ } }, 0); }
+      if (!OV.t) OV.t = setTimeout(ovWrite, 400); return false; // ((beta 7.83) false: not in localStorage; persistSure: kept somewhere for sure)
     }
   };
+  const ovMark = (t) => `${t.length}:${strHash(t)}`;
+  /** The whole text into the larger storage, now (one write at a time; the newest text). Whether it is kept there. */
+  async function ovWrite() {
+    clearTimeout(OV.t); OV.t = null; while (OV.run) await OV.run; if (!OV.on) return true; if (!WIN.can()) return false; let ok = false;
+    OV.run = (async () => { try { const text = JSON.stringify(S); await tx('packs', 'readwrite', (s) => s.put({ k: OVK, base: OV.base, at: new Date().toISOString(), text })); ok = true; } catch (e) { LOG.error('persist.over.fail', errInfo(e)); } })(); await OV.run; OV.run = null;
+    if (ok && Date.now() - OV.said > 600000) { OV.said = Date.now(); LOG.warn('persist.over', { len: lsText().length }); toast('The place for cables and plans is full. Your work is kept in a safety copy on this device. Delete a project you no longer need: it stays 7 days in Recently deleted.', 9000); }
+    if (!ok && Date.now() - OV.bad > 60000) { OV.bad = Date.now(); toast(`This ${DEV} did not keep your last changes. Keep the app open, and share this project now.`, 10000); }
+    return ok;
+  }
+  /** Kept for sure, in localStorage or in the safety copy: before anything is taken away that it must say. */
+  const persistSure = async () => persist() || (WIN.can() && OV.on && await ovWrite());
+  function ovOff() { OV.on = false; clearTimeout(OV.t); OV.t = null; LOG.info('persist.over.off', {}); (async () => { while (OV.run) await OV.run; if (!OV.on) await dbDel('packs', OVK); })().catch(() => {}); }
+  /** How much of localStorage is used, in %, of all its characters: 100 only when a save really did not fit. */
+  function ovPct() { if (OV.on) return 100; let n = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); n += k.length + (localStorage.getItem(k) || '').length; } } catch (e) { return 0; } return Math.min(99, Math.round(n / OV_LIM * 100)); }
+  /** From 80 % it is said, once a day (looked at 20 s apart at most). */
+  function ovNear() { const day = new Date().toDateString(); if (S.ovDay === day || Date.now() - OV.seen < 20000) return; OV.seen = Date.now(); const p = ovPct(); if (p < 80) return; S.ovDay = day; persist(); setTimeout(() => toast(`Cables and plans: ${p}% of their place is used. See Settings \u203a Storage.`, 8000), 0); }
+  document.addEventListener('visibilitychange', () => { if (document.hidden && OV.on && OV.t) ovWrite(); }); window.addEventListener('pagehide', () => { if (OV.on && OV.t) ovWrite(); });
+  /** At the start: a safety copy looked for, and taken. False: the app loads again with it. */
+  async function ovBoot() {
+    let r = null; try { r = await withTimeout(tx('packs', 'readonly', (s) => s.get(OVK)), 12000, 'slow'); } catch (e) { LOG.warn('persist.over.read', errInfo(e)); }
+    if (OV0) { OV.on = true; OV.base = OV0.base; OV.want = true; }
+    else if (r && typeof r.text === 'string') {
+      const mark = ovMark(lsText()); let take = r.base === mark;
+      if (!take && ovMark(r.text) !== mark) take = await ask('Take back your last changes?', `Your last changes (${dateOnly(r.at)}) did not fit in the place for cables and plans, and were kept apart. Since then this ${DEV}\u2019s projects were changed too, in an older version of the app. Only one of the two can stay.`, [{ label: 'Keep what is here now', value: false }, { label: 'Take the ones kept apart', value: true, primary: true }]);
+      if (!take) await dbDel('packs', OVK).catch(() => {});
+      else {
+        LOG.info('persist.over.take', { len: r.text.length }); let n = 0; try { n = +sessionStorage.getItem('gesaa.over') || 0; sessionStorage.setItem('gesaa.over', String(Date.now())); } catch (e) { /* none */ }
+        if (Date.now() - n > 20000) { try { window.name = `${OV_NAME}${mark}|${r.text}`; history.replaceState(null, '', URL0); location.reload(); return false; } catch (e) { window.name = ''; } }
+        S = Object.assign({}, DEF, JSON.parse(r.text)); OV.on = true; OV.base = mark; OV.want = true; // (a browser that does not hand it over: taken here)
+      }
+    }
+    try { if (OV0) sessionStorage.removeItem('gesaa.over'); } catch (e) { /* none */ } OV.wait = false; if (OV.want) { OV.want = false; persist(); } return true;
+  }
   // v1.7: fixed pole types, strict photo check, 200 m maximum span, satellite imagery no longer kept on the phone
   delete S.types;
   if (!Array.isArray(S.myTypes)) S.myTypes = [];
@@ -340,6 +442,7 @@
   if (!S_NEW && S.textScale == null) S.textScale = 0.9; // (B7) a new install starts at Normal (1.0); a phone updated from an earlier version keeps the Small it showed
   // beta 6.4: the Address stamp field (road, barangay, city from the road pack): on for those who had every field on (as they came); a
   // choice of one's own (some fields off) is kept as it was, Address off: it is one tap away in Settings and Export
+  if (!S.v786st) { S.v786st = 1; if (!S.lookOn) S.exp.stampOnPlan = true; if (S.lookMine && S.lookMine.exp) S.lookMine.exp.stampOnPlan = true; } // (beta 7.86, the owner: "make a default turned ON") once, this phone's own; a project with its own Plan style keeps its own
   if (!S.v64addr) { const f = S.exp.stampFields; if (Array.isArray(f) && !f.includes('addr') && ['id', 'coords', 'utm', 'time', 'by', 'project'].every((k) => f.includes(k))) S.exp.stampFields = DEF.exp.stampFields.slice(); S.v64addr = 1; }
   S.sig = { ...DEF.sig, ...(S.sig && typeof S.sig === 'object' ? S.sig : {}) };
   if (S.stamp === false && !S.v20) S.exp.stamp = false;
@@ -395,8 +498,12 @@
   }
   const isClosedErr = (e) => !!e && (e.name === 'InvalidStateError' || e.name === 'UnknownError' || /clos|lost/i.test(String(e.message || '')));
   async function tx(store, mode, fn, retried) {
+    if (mode !== 'readonly') { if (WIN.state() === 'ask') await WIN.ask(); if (!WIN.can()) throw winShut(); WIN.busy(1); try { return await txRun(store, mode, fn, retried); } finally { WIN.busy(-1); } } // ((beta 7.83, gap N3) only the window at work writes)
+    return txRun(store, mode, fn, retried);
+  }
+  async function txRun(store, mode, fn, retried) {
     let d;
-    try { d = await idb(); } catch (e) { dbp = null; if (!retried) return tx(store, mode, fn, true); throw e; }
+    try { d = await idb(); } catch (e) { dbp = null; if (!retried) return txRun(store, mode, fn, true); throw e; }
     try {
       return await new Promise((res, rej) => {
         const t = d.transaction(store, mode), req = fn(t.objectStore(store));
@@ -407,7 +514,7 @@
         t.onabort = () => rej(t.error || new Error(`Storage aborted (${DEV} storage may be full)`));
       });
     } catch (e) {
-      if (!retried && isClosedErr(e)) { dbp = null; return tx(store, mode, fn, true); }
+      if (!retried && isClosedErr(e)) { dbp = null; return txRun(store, mode, fn, true); }
       throw e;
     }
   }
@@ -443,17 +550,25 @@
     await tx('photos', 'readwrite', (s) => s.put({ id, link: to })); S.phLinks = { ...(S.phLinks || {}), [id]: to }; return true;
   }
   const dbGet = async (st, k) => { const v = unpack(await tx(st, 'readonly', (s) => s.get(k))); if (st !== 'photos' || !v || !v.link || v.clean || v.thumb) return v; const t = unpack(await phRaw(v.link)); return t ? { ...t, id: v.id, link: v.link } : null; }; // ((beta 7.66, B8) a link read through
-  const dbPut = async (st, v) => { if (st === 'photos' && v && v.id != null && !(v.link && !v.clean && !v.thumb)) await phFree([v.id]); try { if (st === 'points' && v && S.pane && S.pane.hideWork && v.project === S.project) workBack(); } catch (e) { /* (before the settings are read: nothing to put back) */ } const p = await pack(v); return tx(st, 'readwrite', (s) => s.put(p)); }; // ((beta 7.53) a record saved in a project unticked in the Globe view: it is on the map again)
-  const dbDel = async (st, k) => { if (st === 'photos') await phFree([k]); return tx(st, 'readwrite', (s) => s.delete(k)); };
+  const dbPut = async (st, v) => { if (st === 'points' && SP.on) splitSoon(); if (st === 'photos' && v && v.id != null && !(v.link && !v.clean && !v.thumb)) await phFree([v.id]); try { if (st === 'points' && v && S.pane && S.pane.hideWork && v.project === S.project) workBack(); } catch (e) { /* (before the settings are read: nothing to put back) */ } const p = await pack(v); return tx(st, 'readwrite', (s) => s.put(p)); }; // ((beta 7.53) a record saved in a project unticked in the Globe view: it is on the map again)
+  const dbDel = async (st, k) => { if (st === 'points' && SP.on) splitSoon(); if (st === 'photos') await phFree([k]); return tx(st, 'readwrite', (s) => s.delete(k)); };
   const dbAll = async (st) => (await tx(st, 'readonly', (s) => s.getAll())).map(unpack);
   const dbKeys = (st) => tx(st, 'readonly', (s) => s.getAllKeys()); // v2.42.4
   const dbCount = (st, range) => tx(st, 'readonly', (s) => s.count(range));
   const dbClear = (st) => tx(st, 'readwrite', (s) => s.clear());
   const dbDelMany = async (st, keys) => { if (st === 'photos') await phFree(keys); return tx(st, 'readwrite', (s) => { keys.forEach((k) => s.delete(k)); }); };
 
+  /** (beta 7.83, gap N2) A photo as it is stored, a link read through, with no id: { clean, thumb } in the form IndexedDB keeps; null: none. */
+  async function phWhole(id) { let v = await phRaw(id).catch(() => null); if (v && v.link && !v.clean && !v.thumb) v = await phRaw(v.link).catch(() => null); if (!v || !(v.clean || v.thumb)) return null; const { id: i, link, ...o } = v; return o; }
+  /** Records and photos in one transaction: all of it, or nothing. fn(points store, photos store). */
+  async function dbBoth(fn) {
+    if (!(await WIN.ask()) || !WIN.can()) throw winShut(); WIN.busy(1);
+    try { const d = await idb(); await new Promise((res, rej) => { const t = d.transaction(['points', 'photos'], 'readwrite'); let err = null; t.oncomplete = () => res(); t.onerror = () => { err = err || t.error; }; t.onabort = () => rej(err || t.error || new Error(`Storage aborted (${DEV} storage may be full)`)); try { fn(t.objectStore('points'), t.objectStore('photos')); } catch (e) { err = e; try { t.abort(); } catch (x) { rej(e); } } }); } finally { WIN.busy(-1); }
+  }
   /** Commit an element and its photos together. Prepare bytes before opening the transaction:
       awaiting image work inside IndexedDB would let the transaction close prematurely. */
-  async function saveRecord(rec, photos, freed) {
+  async function saveRecord(rec, photos, freed) { if (!(await WIN.ask()) || !WIN.can()) throw winShut(); WIN.busy(1); try { return await saveRecordRun(rec, photos, freed); } finally { WIN.busy(-1); } }
+  async function saveRecordRun(rec, photos, freed) {
     const t0 = Date.now(), packed = [];
     for (const photo of photos) {
       if (!(photo.clean instanceof Blob) || !photo.clean.size || !(photo.thumb instanceof Blob) || !photo.thumb.size) {
@@ -517,9 +632,16 @@
     [u.name, u.mobile, u.idno, u.email].filter((x) => x && String(x).trim().length >= 3).forEach((x) => { s = s.split(String(x).trim()).join('[you]'); });
     return s.replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, '[email]').replace(/(?<![\w-])\+?\d[\d\s().,-]{5,}\d/g, '[number]').replace(/\b(by|By|BY) ((?:[A-Z][\w.'-]*|[A-Z]\.)(?: (?:[A-Z][\w.'-]*|de|del|dela|ng)){0,4})/g, '$1 [name]').replace(/\bID (?:no\.? )?[A-Za-z0-9-]{3,}/g, 'ID [no]');
   }
+  /** (beta 7.85, settings 3.7) The places of Settings as they are called where the sheet's script knows roles (v2.43.13): one list for every message and the Tutorial (their texts name the old places, which an older script still has). */
+  const WORDS13 = [[/(onfirm your email[^.]{0,40}?)Settings (?:→|›) Team\b/g, '$1Settings › Me'], [/Settings (?:→|›) Your company (?:→|›) More (?:→|›) (Use a new join link|Switch list)/g, 'Settings › My company › Details › $1'], [/Settings (?:→|›) (?:Exports and files (?:→|›) )Company logo/g, 'Settings › My company › Company logo'], [/Settings (?:→|›) Your company/g, 'Settings › My company'], [/Settings (?:→|›) Field work (?:→|›) Team Mailbox/g, 'Settings › My team › Team Mailbox'],
+    [/Settings (?:→|›) Team(?: (?:→|›) (?:Your features|My field partners|Field Partner|Refresh))?(?=[\s.,;:)’*]|$)/g, 'Settings › My team'], [/Settings (?:→|›) Reset user/g, 'Settings › Me › Sign out'], [/Settings (?:→|›) (Move to another|On-site approval QR)/g, 'Settings › Me › $1'], [/Settings (?:→|›) (?:You|Account)\b/g, 'Settings › Me'], [/Settings (?:→|›) App log/g, 'Settings › Help › Report a problem'], [/Settings (?:→|›) (?:Offline maps|Maps|Storage)\b/g, 'Settings › Maps and storage'], [/Settings (?:→|›) (Theme|Text size)/g, 'Settings › Screen › $1'],
+    [/Settings (?:→|›) (?:Invite a coworker(?: \(QR code or link\))?|Invite admin staff(?: or Invite a vendor)?|Invite a vendor)/g, 'Settings › Invite'], [/(?:Settings (?:→|›) )?Admin settings (?:→|›) (?:Company look|Setup (?:→|›) (?=\*{0,2}Offline map packs))/g, 'Admin › Look and maps'], [/Admin › Look and maps(?=\*{0,2}Offline)/g, 'Admin › Look and maps → '],
+    [/Admin settings (?:→|›) (?:Field rules|(?=\*{0,2}Dropdown lists))/g, 'Admin › Rules and lists → '], [/Rules and lists → (?= ?(?:→|›))/g, 'Rules and lists '], [/Admin settings (?:→|›) People and invites(?: (?:→|›) \*{0,2}Invite people\*{0,2})?/g, 'Admin › People'], [/Settings (?:→|›) Admin settings/g, 'Settings › Admin'], [/Admin settings (?:→|›)/g, 'Admin ›'],
+    [/Type the admin PIN and tap Continue first(?:, then (?:open )?[A-Z][A-Za-z ]*)?: (?:then )?/g, 'Open its page in Admin first (Setup asks the PIN): then '], [/\bAdmin settings\b/g, 'Admin']];
+  function words13(t) { try { if (typeof t !== 'string' || !/ettings|admin PIN/.test(t) || !sheetV13()) return t; } catch (e) { return t; } let s = t; for (const [re, to] of WORDS13) s = s.replace(re, to); return s; }
   function toast(msg, ms, logAs) { // v2.42.18: logAs: the App log's text instead (no other person's name)
     LOG.info('toast', logSafe(logAs != null ? logAs : msg).slice(0, 200));
-    const t = $('toast'); t.textContent = msg; t.hidden = false;
+    const t = $('toast'); t.textContent = words13(msg); t.hidden = false;
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, ms || 2600);
   }
   let cancelFlag = false;
@@ -1168,8 +1290,9 @@
   let editorSaving = false;
   function openSheet(id, reuse) {
     LOG.info('open', id);
-    const el = $(id); el.hidden = false; el.style.zIndex = 1000 + stack.length;
-    stack.push(id); if (reuse) history.replaceState({ sheet: id }, ''); else history.pushState({ sheet: id }, ''); // (reuse: it takes the place of the photo shown full size, beta 6.7)
+    if (SP.on && !reuse && splitPane(id)) return; // (beta 7.82) one of the views shown side by side
+    const el = $(id); el.hidden = false; el.style.zIndex = 1000 + stack.length + (SP.on ? 5 : 0);
+    stack.push(id); if (reuse || (FR.held && stack.length === 1)) { if (!reuse) FR.held = false; history.replaceState({ sheet: id }, ''); } else history.pushState({ sheet: id }, ''); // (reuse: it takes the place of the photo shown full size, beta 6.7; (beta 7.83, gap N10) FR.held: the entry a box on the map left)
     if (pvRet) pvRetSync(); // ((beta 7.65) ‹ Photo shown where it goes back from, only there)
     if (drwRet) { if (id === 'drawing') drwRetDrop(); else drwRetSync(); } // ((beta 7.69) ‹ Drawing likewise; the Drawing opened: gone)
   }
@@ -1177,14 +1300,40 @@
     if (editorSaving && stack[stack.length - 1] === 'editor') return Promise.resolve();
     return new Promise((r) => { if (!stack.length) return r(); pendingClose.push(r); history.back(); });
   }
+  /* ---- (beta 7.83, the owner's gap N10: "Back closes the page behind a box, or leaves the app") What is in front, and how the phone's Back closes it: a question, a box over the page, a right-click menu, an area being
+     drawn, a pull-off or cross-over being picked, Auto design's card. Only pages (openSheet) had an entry in the browser's history. Over a page (or the views side by side) Back is used for the box and the page's entry is
+     put back; on the map alone what opens gets an entry of its own (FR.held). Closed with its own button, that entry stays: the next page takes its place, or one Back does nothing (never history.back() for it: it can
+     meet a page that is just opening). A new box: its line in FR_BOX. ---- */
+  const FR = { held: false, byBack: false, was: new Map() }, FR_BOX = { promptBox: () => $('promptNo').click(), arBox: () => arBoxOff(), odnInfo: () => odnInfoClose(), splitBox: () => splitBoxOff(), drawTxtBox: () => drwTxtEnd('no'), drawGuide: () => drwGuideClose('close'), pickMBox: () => $('pickMNo').click(), pickBox: () => $('pickNo').click(), pinBox: () => $('pinNo').click(), sendBox: () => $('sendNo').click() }, FR_TYPED = ['arBox', 'drawTxtBox', 'promptBox'];
+  const frAlone = () => !stack.length && !SP.on, frVals = (id) => JSON.stringify([...$(id).querySelectorAll('input,textarea,select')].map((e) => (e.type === 'checkbox' ? e.checked : e.value)));
+  /** What is in front of the page or the map: { shut: closes it, ask: [the question, its text, stay, leave] when something would be lost }, or null. */
+  function frontOf() {
+    if (!$('askBox').hidden) return { shut: () => { FR.byBack = true; if (askEsc) askEsc(); } }; // (one with no way out by itself: it stays, and the page under it too)
+    for (const id of Object.keys(FR_BOX)) if (!$(id).hidden && !stack.includes(id)) return { shut: FR_BOX[id], ask: FR_TYPED.includes(id) && FR.was.has(id) && FR.was.get(id) !== frVals(id) ? ['Close without saving?', 'What you typed is not kept.', 'Keep typing', 'Close'] : null };
+    const top = stack[stack.length - 1], P = arPick; if (top === 'newProj' && !$('npSites').hidden) return { shut: () => { $('npSites').hidden = true; } }; if (!top && !$('mapCtx').hidden) return { shut: () => mapMenuOff() }; if (top === 'drawing' && !$('drawCtx').hidden) return { shut: () => drwCtxClose() };
+    if (P && top === (P.surf === 'drawing' ? 'drawing' : undefined)) return { shut: () => $('arBarCancel').click(), ask: P.hist.length ? ['Stop drawing this area?', 'What you drew is not kept.', 'Keep drawing', 'Stop'] : null };
+    if (jnPick && !$('jnBar').hidden && top === (jnPick.surf === 'drawing' ? 'drawing' : undefined)) return { shut: () => $('jnBarCancel').click() };
+    if (!top && odl && !$('odlCard').hidden) return { shut: () => { odlClose(); toast('The proposal is closed: nothing changed', 3000); }, ask: Object.keys(odl.out).length || odl.feeders > 1 || odl.all || odl.max !== odl.max0 ? ['Close this proposal?', 'What you changed on it is lost.', 'Keep it open', 'Close it'] : null };
+    return null;
+  }
+  /** On the map alone: what opened there has an entry for Back. Called when a box, a bar or the card shows or goes, and after Back. */
+  function frontSync() { if (frAlone() && !FR.held && !pvOpen && frontOf()) { FR.held = true; history.pushState({ front: 1 }, ''); } }
+  /** Back: true when it was used for what is in front. */
+  function frontBack() {
+    const f = frontOf(); if (frAlone()) { const h = FR.held; FR.held = false; if (!f) return h; } else if (!f) return false; else history.pushState(stack.length ? { sheet: stack[stack.length - 1] } : { split: 1 }, '');
+    LOG.info('back.front'); if (f.ask) ask(f.ask[0], f.ask[1], [{ label: f.ask[2], value: false, esc: true }, { label: f.ask[3], value: true, primary: true }]).then((v) => { if (v) f.shut(); }); else f.shut(); return true;
+  }
+  const frObs = new MutationObserver((L) => { for (const m of L) { const id = m.target.id; if (!FR_TYPED.includes(id)) continue; if (m.target.hidden) FR.was.delete(id); else if (!FR.was.has(id)) FR.was.set(id, frVals(id)); } frontSync(); });
+  ['askBox', 'mapCtx', 'drawCtx', 'arBar', 'jnBar', 'odlCard', 'photoView', ...Object.keys(FR_BOX)].forEach((id) => frObs.observe($(id), { attributes: true, attributeFilter: ['hidden'] }));
   window.addEventListener('popstate', () => {
+    if (SP.skip) { const f = SP.skip; SP.skip = null; f(); return; } // (beta 7.82) the split view tidies its own entries
     if (pvOpen) { pvOpen = false; hidePhotoView(); if (pendingClose.length) history.back(); return; } // Back closes the full-size photo first; a close asked meanwhile goes on
     if (editorSaving && stack[stack.length - 1] === 'editor') {
       history.pushState({ sheet: 'editor' }, '');
       LOG.info('back.blockedWhileSaving'); toast('Finishing the save. Your photo is still here.'); return;
     }
-    // beta 4.6: a question open over a screen is answered first, as Esc answers it on a computer (Cancel, Later…); the screen stays
-    if (!pendingClose.length && stack.length && !$('askBox').hidden && askEsc) { history.pushState({ sheet: stack[stack.length - 1] }, ''); LOG.info('back.answered'); askEsc(); return; }
+    // beta 4.6: a question open over a screen is answered first, as Esc answers it on a computer (Cancel, Later…); the screen stays; (beta 7.83, gap N10) and whatever else is in front of it
+    if (!pendingClose.length && frontBack()) return;
     // beta 4.6: the splicing details: a panel open on the page (the A3 sheets, Your choices, Export) closes first, not the page
     if (!pendingClose.length && stack[stack.length - 1] === 'spliceSheet') {
       let shut = false; try { const w = $('spliceFrame').contentWindow; shut = !!(w && w.AskPage && w.AskPage.back && w.AskPage.back()); } catch (e) { /* not loaded yet */ }
@@ -1200,18 +1349,152 @@
       history.pushState({ sheet: 'editor' }, '');
       askLeaveEditor(); return;
     }
+    if (!pendingClose.length && stack[stack.length - 1] === 'newProj' && !npMaking && npTyped()) { history.pushState({ sheet: 'newProj' }, ''); npLeave(); return; } // ((beta 7.83, gap N11)
     // (beta 7.59, admin) Admin settings: Back on a page goes to Admin home; on Admin home with changes not sent it asks first
     if (!pendingClose.length && stack[stack.length - 1] === 'admin' && admBackStays()) { history.pushState({ sheet: 'admin' }, ''); return; }
     planOwnBack = !pendingClose.length; // ((beta 7.69, navigation 3) the phone's Back on a plan's page goes where its button says, as the button does)
     const id = stack.pop();
-    if (id) { $(id).hidden = true; onSheetClosed(id); }
-    const r = pendingClose.shift(); if (r) r();
+    if (SP.on && !stack.length && (!id || SP.panes.includes(id))) splitBack(id); // (beta 7.82) side by side: that view closes; on the map: the map alone
+    else if (id) { $(id).hidden = true; onSheetClosed(id); }
+    frontSync(); const r = pendingClose.shift(); if (r) r();
   });
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => {
     if (stack[stack.length - 1] === 'editor' && ed && !ed.closeOK && edDirty()) { askLeaveEditor(); return; } // v2.21
+    if (stack[stack.length - 1] === 'newProj' && b.closest('#newProj') && !npMaking && npTyped()) { npLeave(); return; } // ((beta 7.83, gap N11)
     if (stack[stack.length - 1] === 'admin' && admBackStays()) return; // (beta 7.59, admin) a page: back to Admin home; changes not sent: asked
     closeSheet();
   }));
+  /* ---- (beta 7.82, the owner: "can you add a sliced view that when triggered i can see Drawing, MAP, CEF and splicing all at the same time or selected only. by default only one view. This will help the view
+     align the drawing and correct the errors as needed"; "computer will have 3 views max while tablet and phone will be limited to 2 only due to its size") Views side by side: the map (#app), the
+     Drawing, the CEF plan and the splicing, each in its own part of the window (beside each other; one over the other where the window is higher than wide).
+     The view touched last is the one in front: the only one of them in stack, so that everything that asks which page is open works as with one view; the others stay shown and follow the changes
+     (splitSync, after persist and the records' saves). While it is on, the history has one entry under the pages opened over the views: Back closes the view in front. Never kept: the app opens with one view. */
+  const SPV = { map: 'Map', drawing: 'Drawing', cefSheet: 'CEF plan', spliceSheet: 'Splicing' }, SPO = Object.keys(SPV); // (SP: at the top of the file)
+  const splitMax = () => (DEV === 'computer' ? 3 : 2), splitEl = (id) => $(id === 'map' ? 'app' : id), splitUnder = () => (SP.front === 'map' ? 0 : 1);
+  /** The plan's page of a view (a CEF plan or the splicing) closes: nothing else is opened by it (planClosed). */
+  function splitLet(id) { const c = id === 'cefSheet' ? cefNow : id === 'spliceSheet' ? splNow : null; if (c) c.go = true; }
+  function splitShut(id) { if (id === 'map') { SP.panes = SP.panes.filter((x) => x !== id); return; } splitLet(id); if (SP.front === id) { stack.splice(0, 1); SP.front = 'map'; } SP.panes = SP.panes.filter((x) => x !== id); $(id).hidden = true; onSheetClosed(id); }
+  /** A page asked for (openSheet): true when it is one of the views: brought in front, put in the free place, or in the place of the view not used for the longest time. */
+  function splitPane(id) {
+    if (!SPV[id] || stack.length > splitUnder()) return false; // (over another page, as Export: as without the views)
+    if (!SP.panes.includes(id)) { if (SP.panes.length >= splitMax()) splitShut(SP.panes.filter((x) => x !== SP.front).sort((a, b) => SP.used.indexOf(b) - SP.used.indexOf(a))[0]); SP.panes = SPO.filter((x) => x === id || SP.panes.includes(x)); $(id).hidden = false; }
+    splitFront(id); splitLay(); return true;
+  }
+  /** The view in front (touched, or asked for). false: a page is open over the views. */
+  function splitFront(id) {
+    if (!SP.on || !SP.panes.includes(id)) return false; if (SP.front === id) return true; if (stack.length > splitUnder()) return false;
+    const was = SP.front; if (was === 'cefSheet' || was === 'spliceSheet') splitFlush(was); if (was !== 'map') stack.splice(0, 1); if (id !== 'map') stack.unshift(id); SP.front = id; SP.used = [id, ...SP.used.filter((x) => x !== id)];
+    SP.panes.forEach((x) => splitEl(x).classList.toggle('pane-front', x === id)); const a = document.activeElement; if (a && a.tagName === 'IFRAME' && (id === 'map' || id === 'drawing')) { a.blur(); window.focus(); }
+    if (was === 'cefSheet' || was === 'spliceSheet') SP.base[was] = splitNeed(was); if (drwRet) drwRetSync(); if (pvRet) pvRetSync(); lkSoon(); return true;
+  }
+  function splitFlush(id) { try { const w = $(id === 'cefSheet' ? 'cefFrame' : 'spliceFrame').contentWindow, p = w && (w.CEF || w.AskPage); if (p && p.flush) p.flush(); } catch (e) { /* not loaded yet */ } }
+  /** The pages open over the views closed; true when none is left over them. */
+  async function splitTop() { while (stack.length > splitUnder()) { const n = stack.length; await closeSheet(); if (stack.length >= n) return false; } return true; }
+  /** The map asked for (closeAll): in front when it is a view, else put in the free place or the one not used for the longest time. */
+  async function splitMap() { if (!(await splitTop()) || !SP.on) return; if (!SP.panes.includes('map')) { if (SP.panes.length >= splitMax()) splitShut(SP.panes.filter((x) => x !== SP.front).sort((a, b) => SP.used.indexOf(b) - SP.used.indexOf(a))[0]); SP.panes = SPO.filter((x) => x === 'map' || SP.panes.includes(x)); splitLay(); } splitFront('map'); }
+  /** Back: the view in front closes (id), the others stay; one left: one view again. On the map ('' : nothing over it): the map alone. */
+  function splitBack(id) {
+    if (!id) { splitOff('map', true); return; } splitLet(id); SP.front = 'map'; SP.panes = SP.panes.filter((x) => x !== id); $(id).hidden = true; onSheetClosed(id);
+    if (SP.panes.length < 2) { const k = SP.panes[0] || 'map'; if (k !== 'map') history.pushState({ sheet: k }, ''); splitOff(k, k === 'map'); return; }
+    history.pushState({ split: 1 }, ''); const k = SP.used.find((x) => SP.panes.includes(x)) || SP.panes[0]; if (k !== 'map') { SP.front = 'map'; splitFront(k); } else SP.panes.forEach((x) => splitEl(x).classList.toggle('pane-front', x === 'map')); splitLay();
+  }
+  /** One view again: keep ('map' or a page). took: its history entry is gone already (Back). */
+  function splitOff(keep, took) {
+    if (!SP.on) return; if (keep !== 'map' && !SP.panes.includes(keep)) keep = 'map'; SP.panes.filter((x) => x !== keep && x !== 'map').forEach(splitShut); const over = stack.slice(splitUnder()); SP.on = false; clearTimeout(SP.t);
+    stack.length = 0; if (keep !== 'map') stack.push(keep); stack.push(...over); SP.front = 'map'; SP.panes = []; SP.used = []; if (keep === 'map' && !took && !over.length) { SP.skip = () => {}; history.back(); }
+    const c = keep === 'cefSheet' ? cefNow : keep === 'spliceSheet' ? splNow : null; if (c) { c.go = false; c.from = { k: 'map', label: 'Map' }; } LOG.info('split.off', { keep }); if (SP.tools) { SP.tools = false; mapToolsSet(true); } splitLay();
+  }
+  /** Shown side by side: ids (2 or more of SPV). The page it is asked from stays in front when it is one of them. */
+  async function splitOn(ids) {
+    const want = SPO.filter((x) => ids.includes(x)).slice(0, splitMax()), name = S.project; if (want.length < 2 || !name) return false; const was0 = { drawing: !!drw && !$('drawing').hidden, map: SP.on && SP.panes.includes('map'), b: map.getBounds().pad(0.05) }; if (routeMode && !want.includes('map')) setRouteMode(false);
+    if (SP.on) { if (!(await splitTop())) return false; SP.panes.filter((x) => !want.includes(x)).forEach(splitShut); }
+    else {
+      const top = stack[stack.length - 1] || 'map', n = stack.length; if (drwEd && !want.includes('drawing')) drwEditSet(false);
+      const out = stack.filter((x) => !want.includes(x)); out.forEach((x) => { splitLet(x); stack.splice(stack.indexOf(x), 1); $(x).hidden = true; onSheetClosed(x); });
+      if (n > 1) await new Promise((r) => { SP.skip = r; history.go(1 - n); }); else if (!n) { if (FR.held) { FR.held = false; history.replaceState({ split: 1 }, ''); } else history.pushState({ split: 1 }, ''); }
+      const has = stack.slice(); stack.length = 0; SP.on = true; SP.project = name; SP.panes = SPO.filter((x) => x === 'map' ? want.includes('map') : has.includes(x)); SP.front = 'map'; SP.used = SP.panes.slice(); if (has.includes(top)) splitFront(top); else if (!SP.panes.includes('map') && has.length) splitFront(has[0]);
+    }
+    splitLay(); const front = SP.panes.includes(SP.front) ? SP.front : ''; LOG.info('split.on', { v: want.join() });
+    if (want.includes('drawing') && !SP.panes.includes('drawing')) openDrawing(); if (want.includes('cefSheet') && !cefNow) { const pin = isCefProj(name) ? '' : await planSite(name); if (pin || isCefProj(name)) await cefOpen(name, pin ? { pin } : {}); } if (want.includes('spliceSheet') && !splNow) await spliceOpen(name);
+    if (!SP.on) return false; if (SP.panes.length < 2) { splitOff(SP.panes[0] || 'map'); return false; } if (front) splitFront(front); SP.sig = splitSig(); if (document.body.classList.contains('split-col') && S.mapTools !== 'shut') { SP.tools = true; mapToolsSet(false); } splitLay();
+    if (!was0.drawing && SP.panes.includes('drawing') && drw) { fitDrawing(); drawDrawing(); } if (!was0.map && SP.panes.includes('map')) { const P = projPoints().filter((p) => Number.isFinite(+p.lat)); if (P.length > 1 && was0.b.contains(L.latLngBounds(P.map((p) => [p.lat, p.lon])))) fitProject(); }
+    return true;
+  }
+  /** Where each view stands; one view: as always. The sides between two views are dragged. */
+  function splitLay() {
+    const b = document.body, on = SP.on, L0 = SP.panes, n = L0.length, row = window.innerWidth >= window.innerHeight, kb = on && !row && b.classList.contains('kb'), B = $('splitBars'), f = SP.f[L0.join()] || L0.map(() => 1 / n);
+    b.classList.toggle('split', on); b.classList.toggle('split-row', on && row); b.classList.toggle('split-col', on && !row); B.textContent = ''; B.hidden = !on;
+    SPO.forEach((id) => { const e = splitEl(id), i = L0.indexOf(id), st = e.style; e.classList.toggle('pane', on && i >= 0); e.classList.toggle('pane-low', on && !row && i > 0); if (!on || i < 0) { ['left', 'top', 'right', 'bottom', 'width', 'height', 'visibility'].forEach((k) => st.removeProperty(k)); e.classList.remove('pane-front'); st.zIndex = id === 'map' ? '' : 1000; return; }
+      const a = f.slice(0, i).reduce((x, y) => x + y, 0), g0 = i ? 3 : 0, g1 = i < n - 1 ? 3 : 0, H = '(100% - var(--kb, 0px))'; e.classList.toggle('pane-front', SP.front === id); st.zIndex = ''; st.right = 'auto'; st.bottom = 'auto';
+      if (row) { st.left = `calc(${(a * 100).toFixed(3)}% + ${g0}px)`; st.width = `calc(${(f[i] * 100).toFixed(3)}% - ${g0 + g1}px)`; st.top = '0'; st.height = `calc${H}`; st.visibility = ''; } else if (kb) { st.left = '0'; st.width = '100%'; st.top = '0'; st.height = `calc${H}`; st.visibility = id === SP.front ? '' : 'hidden'; } else { st.left = '0'; st.width = '100%'; st.top = `calc(${H} * ${a.toFixed(5)} + ${g0}px)`; st.height = `calc(${H} * ${f[i].toFixed(5)} - ${g0 + g1}px)`; st.visibility = ''; } });
+    if (on && !kb) for (let i = 1; i < n; i++) { const d = document.createElement('div'), a = f.slice(0, i).reduce((x, y) => x + y, 0); d.className = 'splitbar'; d.setAttribute('role', 'separator'); d.tabIndex = 0; d.setAttribute('aria-orientation', row ? 'vertical' : 'horizontal'); d.setAttribute('aria-label', `Between ${SPV[L0[i - 1]]} and ${SPV[L0[i]]}: drag to size them`); d.title = 'Drag to size the views. Double-click: the same size'; d.style[row ? 'left' : 'top'] = `calc(${(a * 100).toFixed(3)}% - 3px)`; splitDrag(d, i, row); B.appendChild(d); }
+    $('splitCover').hidden = !on || L0.includes('map'); deskLayout(); splitBtnAt(); splitCss(); splitNav(); window.dispatchEvent(new Event('resize')); try { map.invalidateSize({ animate: false }); } catch (e) { /* not ready */ }
+    [['drawSplit', 'drawing'], ['splitBtn', 'map']].forEach(([id]) => { const e = $(id); if (e) e.setAttribute('aria-pressed', String(on)); });
+  }
+  /** The width rules of the map's and the Drawing's looks (index.html's @media) go by the view's width, not the window's. */
+  let splitMQ = null;
+  function splitCss() {
+    if (!SP.on && !splitMQ) return; if (!splitMQ) { splitMQ = []; for (const sh of document.styleSheets) { let R = []; try { R = [...sh.cssRules]; } catch (e) { continue; } R.forEach((r) => { if (!r.media || !r.cssRules || !/^\((min|max)-width: ?[\d.]+px\)$/.test(r.media.mediaText)) return; const t = [...r.cssRules].map((q) => q.selectorText || '').join(','), of = /#draw|\.drw|\.rhsz/.test(t) ? 'drawing' : /#topbar|#brandBtn|#legendBtn|#odlCard/.test(t) ? 'map' : '', m = /(min|max)-width: ?([\d.]+)/.exec(r.media.mediaText); if (of) splitMQ.push({ r, was: r.media.mediaText, of, min: m[1] === 'min', w: +m[2] }); }); } }
+    splitMQ.forEach((q) => { let t = q.was; if (SP.on && SP.panes.includes(q.of)) { const w = splitEl(q.of).clientWidth - (q.of === 'drawing' ? 50 : 0); t = (q.min ? w >= q.w : w <= q.w) ? 'all' : 'not all'; } if (q.r.media.mediaText !== t) q.r.media.mediaText = t; }); /* (50: its button for the views) */
+  }
+  /** The Drawing's button for the views: in its header; where the Drawing is narrow (a phone, a part of the window) the header is full, so with its round tools (folded there as they are; side by side: always shown). */
+  function splitBtnAt() {
+    const b = $('drawSplit'), T = $('drawToolsBtn').parentNode, nar = drwWide() < 700; if (nar && b.parentNode !== T) { T.insertBefore(b, $('drawToolsBtn')); b.className = 'round'; } else if (!nar && b.parentNode === T) { $('drawSetBtn').parentNode.insertBefore(b, $('drawSetBtn')); b.className = 'drwsetbtn drwsplit'; } b.classList.toggle('tfold', nar && !SP.on);
+  }
+  window.addEventListener('resize', () => { if (!$('drawing').hidden) splitBtnAt(); });
+  function splitDrag(d, i, row) {
+    const key = SP.panes.join(), set = (v) => { const f = (SP.f[key] || SP.panes.map(() => 1 / SP.panes.length)).slice(), a = f.slice(0, i - 1).reduce((x, y) => x + y, 0), two = f[i - 1] + f[i], m = 0.18; f[i - 1] = Math.max(m, Math.min(two - m, v - a)); f[i] = two - f[i - 1]; SP.f[key] = f; };
+    let t = 0; const at = (e) => (row ? e.clientX / window.innerWidth : e.clientY / window.innerHeight);
+    d.addEventListener('pointerdown', (e) => { if (e.button) return; e.preventDefault(); d.setPointerCapture(e.pointerId); d.classList.add('on'); const mv = (q) => { d.style[row ? 'left' : 'top'] = `calc(${(at(q) * 100).toFixed(2)}% - 3px)`; t = at(q); }, up = () => { d.removeEventListener('pointermove', mv); d.removeEventListener('pointerup', up); d.removeEventListener('pointercancel', up); d.classList.remove('on'); if (t) { set(t); t = 0; splitLay(); } }; d.addEventListener('pointermove', mv); d.addEventListener('pointerup', up); d.addEventListener('pointercancel', up); });
+    d.addEventListener('dblclick', () => { delete SP.f[key]; splitLay(); }); d.addEventListener('keydown', (e) => { const k = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key]; if (!k) return; e.preventDefault(); e.stopPropagation(); const f = SP.f[key] || SP.panes.map(() => 1 / SP.panes.length); set(f.slice(0, i).reduce((x, y) => x + y, 0) + k * 0.03); splitLay(); const q = $('splitBars').children[i - 1]; if (q) q.focus(); });
+  }
+  /** What a view of the plan's pages is drawn from: made again only when it is not what it was. */
+  function splitNeed(id) {
+    try { const n = SP.project; if (id === 'spliceSheet') return splNow ? JSON.stringify([spliceData(splNow.name), spliceOf2(splNow.name)]) : ''; const c = cefNow; if (!c) return ''; const p = cefPlans(n).find((x) => x.id === c.id), q = cefFixOf(n, c.pin); return JSON.stringify([p && p.sk, q.site0, q.link, siteDetailsOf(n)]); } catch (e) { return ''; }
+  }
+  const splitSig = () => { const n = S.project; try { return JSON.stringify([pmeta(n), points.filter((p) => p.project === n)]); } catch (e) { return ''; } };
+  /** Something was saved: the other views follow, shortly after. */
+  function splitSoon(ms) { if (!SP.on) return; clearTimeout(SP.t); SP.t = setTimeout(() => guard(splitSync, 'The other views are not up to date'), ms || 450); }
+  async function splitSync() {
+    if (!SP.on) return; if (S.project !== SP.project) { splitOff('map'); return; } if (SP.busy || stack.length > splitUnder() || ed || editorSaving) { splitSoon(600); return; }
+    const g = splitSig(); if (g === SP.sig) return; SP.sig = g; SP.busy = true; const at = SP.touch || 0;
+    try {
+      for (const id of SP.panes.slice()) {
+        if (!SP.on || id === SP.front || !SP.panes.includes(id)) continue;
+        if (id === 'map') renderPoles(); else if (id === 'drawing') { if (drw && drw.project === S.project) openDrawing(true, drw.view ? { ...drw.view } : null); } else { const nw = splitNeed(id); if (nw !== SP.base[id]) { SP.base[id] = nw; await splitAnew(id); } }
+      }
+    } finally { SP.busy = false; if (SP.on && (SP.touch || 0) === at) SP.sig = splitSig(); }
+  }
+  /** A plan's page made again from the project as it is now, where it was (the ODN splicing in its page; the others opened again). */
+  async function splitAnew(id) {
+    const cef = id === 'cefSheet', c = cef ? cefNow : splNow, f = $(cef ? 'cefFrame' : 'spliceFrame'), w = f.contentWindow, p = w && (cef ? w.CEF : w.AskPage); if (!c || !p) return; if (p.fresh) { await p.fresh(); return; }
+    c[cef ? 'at' : 'back'] = p.placeOf ? splPlace(p.placeOf()) : null; c.focus = ''; w.location.reload(); // (the same frame, the same c)
+  }
+  /** The header of the plans' pages, again (its back says Close beside other views). */
+  function splitNav() { if (cefNow && planCb.cef) try { planCb.cef(planNav(cefNow, planCb.cef)); } catch (e) { /* closed */ } if (splNow && planCb.splice) try { planCb.splice(planNav(splNow, planCb.splice)); } catch (e) { /* closed */ } }
+  const planCb = { cef: null, splice: null };
+  /* The view touched is in front, before the tap does anything (a plan's page is a frame: its own window says so). */
+  document.addEventListener('pointerdown', (e) => { if (!SP.on || !e.target.closest) return; SP.touch = Date.now(); const p = SP.panes.find((id) => splitEl(id).contains(e.target)); if (p) splitFront(p); }, true);
+  /** A tap in the CEF plan's or the splicing's page brings its view to the front. ((beta 7.85) From that page's first line (window.__gesaaHear), not only once it has loaded whole: it loads again after a change beside it, and a tap just then was lost.) */
+  function splitHear(id) { try { const w = $(id === 'cefSheet' ? 'cefFrame' : 'spliceFrame').contentWindow; if (!w || w.__gesaaHeard) return; w.__gesaaHeard = true; w.addEventListener('pointerdown', () => { if (SP.on) { SP.touch = Date.now(); splitFront(id); } }, true); w.addEventListener('focusin', () => { if (SP.on) splitFront(id); }, true); } catch (x) { /* another page */ } }
+  window.__gesaaHear = (w) => { if (w === $('cefFrame').contentWindow) splitHear('cefSheet'); else if (w === $('spliceFrame').contentWindow) splitHear('spliceSheet'); };
+  document.addEventListener('load', (e) => { const f = e.target, id = f && f.id === 'cefFrame' ? 'cefSheet' : f && f.id === 'spliceFrame' ? 'spliceSheet' : ''; if (!id) return; splitHear(id); try { if (SP.on) SP.base[id] = splitNeed(id); } catch (x) { /* another page */ } }, true);
+  let splitRow = null; window.addEventListener('resize', () => { if (!SP.on) return; const r = `${window.innerWidth >= window.innerHeight}|${document.body.classList.contains('kb')}`; if (r !== splitRow) { splitRow = r; setTimeout(() => { if (SP.on) splitLay(); }, 0); } });
+  /** Which views: the box (its button on the Map, the Drawing, the CEF plan and the splicing). from: the view it is asked from. */
+  let splitSel = [];
+  function splitCan(id) { const n = S.project; if (id === 'map') return ''; if (id === 'drawing') return projPoints().length ? '' : 'Nothing recorded yet'; if (id === 'cefSheet') return isCefProj(n) || points.some((p) => p.project === n && elemOf(p) === 'Site') ? '' : 'It needs a site pin'; return splCables(n) ? '' : 'It needs the cables drawn'; }
+  function splitAsk(from) {
+    if (!S.project || !planTabsOn(S.project)) return; const now = SP.on ? SP.panes : [stack[stack.length - 1] || 'map'], me = from || (SPV[now[0]] ? now[0] : 'map'), last = Array.isArray(S.splitLast) ? S.splitLast.filter((x) => SPV[x]) : []; $('splitBox').dataset.from = me;
+    splitSel = SP.on ? SP.panes.slice() : [...new Set([me, ...last, me === 'map' ? 'drawing' : 'map'])].filter((x) => !splitCan(x)).slice(0, last.length > 1 ? splitMax() : 2); $('splitOne').hidden = !SP.on; $('splitNote').textContent = `${splitMax()} at most on a ${DEV}: one more takes the place of the first`; splitBoxShow(); $('splitBox').hidden = false; setTimeout(() => $('splitGo').focus({ preventScroll: true }), 30);
+  }
+  function splitBoxShow() { document.querySelectorAll('#splitPick button').forEach((b) => { const id = b.dataset.v, no = splitCan(id), on = splitSel.includes(id); b.setAttribute('aria-pressed', String(on)); b.disabled = !!no; b.querySelector('small').textContent = no; }); $('splitGo').disabled = splitSel.length < 2; }
+  const splitBoxOff = () => { $('splitBox').hidden = true; };
+  $('splitPick').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (!b || b.disabled) return; const id = b.dataset.v; if (splitSel.includes(id)) splitSel = splitSel.filter((x) => x !== id); else { splitSel.push(id); while (splitSel.length > splitMax()) splitSel.shift(); } splitBoxShow(); });
+  $('splitGo').addEventListener('click', () => { const v = splitSel.slice(); splitBoxOff(); if (v.length < 2) return; S.splitLast = v; persist(); guard(() => splitOn(v), 'Not shown side by side'); });
+  $('splitOne').addEventListener('click', () => { splitBoxOff(); guard(async () => { if (await splitTop()) splitOff($('splitBox').dataset.from || SP.front); }, 'Not changed'); });
+  $('splitNo').addEventListener('click', splitBoxOff); $('splitBox').addEventListener('click', (e) => { if (e.target === $('splitBox')) splitBoxOff(); });
+  document.addEventListener('keydown', (e) => { if ($('splitBox').hidden) return; if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); splitBoxOff(); } else if (e.key === 'Enter' && !(e.target.closest && e.target.closest('#splitBox button:not(#splitGo)'))) { e.preventDefault(); e.stopPropagation(); if (!$('splitGo').disabled) $('splitGo').click(); } }, true);
+  $('splitBtn').addEventListener('click', () => splitAsk('map')); $('drawSplit').addEventListener('click', () => splitAsk('drawing'));
   function onSheetClosed(id) {
     if (drwRet) drwRetSync(); if (id === 'editor' && drwRec) drwRecClosed(); // ((beta 7.69, navigation 2) back on the map: ‹ Drawing; a record opened from the Drawing's card closed: the Drawing as it was)
     if (pvRet) pvRetClosed(id); // ((beta 7.65, photo flow) the record closed (Save, ×, Back, ‹ Photo): back to its photo; the Drawing closed by its own ×: ‹ Photo is gone
@@ -1270,7 +1553,7 @@
   setupHelp();
   document.querySelectorAll('details.help').forEach((d) => { d.open = !!S.showHelp; }); // beta 6.7 (UX step 4): the ⓘ written in the page (Plan style's) follow Settings › Show help too
   // v2.18: text is Small unless another size was chosen; Very small added
-  const applyTextSize = () => { const v = [0.8, 0.9, 1, 1.15, 1.3, 1.45].includes(+S.textScale) ? +S.textScale : 1; document.documentElement.style.setProperty('--fs', String(v)); $('setTextSize').value = String(v); }; // (B7) Normal (1.0) unless a size is chosen
+  const applyTextSize = () => { const v = [0.8, 0.9, 1, 1.15, 1.3, 1.45].includes(+S.textScale) ? +S.textScale : 1; document.documentElement.style.setProperty('--fs', String(v)); $('setTextSize').value = String(v); try { window.dispatchEvent(new Event('gesaa-text')); } catch (e) { /* an old browser */ } }; /* (beta 7.80: the CEF plan and both splicing pages follow it: their first script) */ // (B7) Normal (1.0) unless a size is chosen
   applyTextSize();
   $('setTextSize').addEventListener('change', () => { S.textScale = +$('setTextSize').value; persist(); applyTextSize(); if (typeof map !== 'undefined' && map) setTimeout(() => map.invalidateSize(), 50); });
   /* (beta 7.16, Theme) Settings › Theme: Light (the default), Dark, or Same as the phone (auto: Dark while the phone is in dark mode); kept on the phone
@@ -1300,11 +1583,11 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.80';
+  const APP_VER = '2.45.88';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.78'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
-  const BETA = window.GESAA_CHANNEL === 'beta' || STORE === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''); // the beta APK, the beta website (…/beta/)
+  const APP_BETA = '7.86'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const BETA = BETA_APP; // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
   /* The APK shows its screens from https://localhost, and OpenStreetMap's tile servers refuse map requests from such pages.
@@ -2038,6 +2321,28 @@
     }
   }
 
+  /* ---- (beta 7.80, the owner: "Map and drawing … zoom in and zoom out problem is not smooth and most of the time does not zoom on the point i am zooming in") every map of the app: the wheel glides about the pointer
+     (vendor/cmd/smoothzoom.js), a trackpad goes with the fingers, and two fingers leave the map where they let it go: the library put it on a whole zoom step afterwards, away from the point under them. A button, a
+     double tap or a place shown goes to whole steps, as before. ---- */
+  { const lim = L.Map.prototype._limitZoom, around = L.Map.prototype.setZoomAround, tEnd = L.Map.TouchZoom.prototype._onTouchEnd;
+    L.Map.mergeOptions({ bounceAtZoomLimits: false });
+    L.Map.include({
+      _limitZoom(z) { return this._loaded && z === this._zoom ? Math.max(this.getMinZoom(), Math.min(this.getMaxZoom(), z)) : lim.call(this, z); }, // (where it is now: stays, between two steps too)
+      setZoomAround(at, z, o) { return around.call(this, at, this._limitZoom(z), o); }, // (about the point at the step it goes to, not at the one asked for)
+    });
+    L.Map.TouchZoom.include({ _onTouchEnd() { const o = this._map.options, s = o.zoomSnap; o.zoomSnap = 0; try { tEnd.call(this); } finally { o.zoomSnap = s; } } });
+    L.Map.ScrollWheelZoom.include({
+      addHooks() { const m = this._map, el = m._container; if (!this._gl) this._gl = GeZoom.glide({ step: (dz, x, y) => this._zmBy(dz, x, y), end: () => this._zmEnd() }); L.DomEvent.on(el, 'wheel', this._zmWheel, this); },
+      removeHooks() { L.DomEvent.off(this._map._container, 'wheel', this._zmWheel, this); if (this._gl) this._gl.stop(); },
+      _zmWheel(e) { L.DomEvent.preventDefault(e); L.DomEvent.stopPropagation(e); this._gl.by(GeZoom.stepOf(e, 0.8), e.clientX, e.clientY, Math.abs(e.deltaY) < 50); },
+      _zmBy(dz, x, y) {
+        const m = this._map; if (!m || !m._loaded) return; const z0 = m._zoom, z = Math.max(m.getMinZoom(), Math.min(m.getMaxZoom(), z0 + dz)); if (z === z0) return; const r = m._container.getBoundingClientRect(), p = L.point(x - r.left, y - r.top);
+        if (!this._zm) { m._stop(); if (m._animatingZoom) return; m._moveStart(true, false); this._zm = { x: NaN }; } const A = this._zm, off = p.subtract(m.getSize()._divideBy(2)); if (!(Math.hypot(A.x - x, A.y - y) < 2)) { A.x = x; A.y = y; A.ll = m.containerPointToLatLng(p); } // (the place under the pointer, kept while the pointer rests)
+        m._move(m.unproject(m.project(A.ll, z).subtract(off), z), z, { pinch: true, round: false });
+      },
+      _zmEnd() { if (!this._zm) return; this._zm = null; if (this._map) this._map._moveEnd(true); },
+    });
+  }
   /* ================= main map ================= */
   const map = L.map('map', { zoomControl: false, attributionControl: true, maxZoom: 21, keyboard: false }); // v2.42.27: keyboard: the keys below (deskKeys)
   map.attributionControl.setPrefix(false);
@@ -2114,7 +2419,7 @@
         ? L.marker([p.lat, p.lon], { keyboard: false, icon: L.divIcon({ className: 'svpin-wrap', html: `<span class="svpin${sel ? ' sel' : ''}${p.status === 'Proposed' || p.status === 'New' ? ' new' : ''}" style="--c:${pinCol(p) || SV_COLORS[el]}">${SV_SHORT[el]}</span>`, iconSize: [30, 24], iconAnchor: [15, 12] }) })
         : L.circleMarker([p.lat, p.lon], pinLook(p, sel)); // (v2.42.19: its look in pinLook)
       m._tipO = { permanent: true, direction: 'right', offset: [sy ? 16 : !acc && el !== 'Pole' ? 14 : 8, 0], className: 'pole-label' }; m._tipP = p; // v2.42.26: its label bound near the screen only (labelCull)
-      m.on('click', () => { if (arPick) { if (!m.options.bubblingMouseEvents && arPick.surf === 'map') arTap(m.getLatLng()); return; } /* ((beta 7.72, ODN) an area's corners: a pin tapped is a place) */ if (XC) { if (XC.step === 'draw' && !m.options.bubblingMouseEvents) xcTap(m.getLatLng()); return; } /* (stage 11, existing cable) drawing one: a pin tapped is a place on it (a round pin's tap reaches the map's) */ if (!routeMode && jnPick && jnPick.surf === 'map') { jnPickTap(p.id); return; } /* beta 6.9: a pull-off's or cross-over's pole */ if (!routeMode && tmHooks.pinTap && tmHooks.pinTap(p.id)) return; /* v2.43 beta 3: the fix list */ if (hlId && hlId !== p.id && !routeMode) hlClear(); /* v2.42.27: the ring goes when another pole is tapped */ return routeMode ? (Date.now() - rtGestAt < 700 ? null : rtTapAny(p.id)) : visitMode() ? openVisit(p.id) : openEditorFor(p.id); }); // (v2.42.21: a tap the drawing gesture took)
+      m.on('click', () => { if (arPick) { if (!m.options.bubblingMouseEvents && arPick.surf === 'map') arTap(m.getLatLng()); return; } /* ((beta 7.72, ODN) an area's corners: a pin tapped is a place) */ if (XC) { if (XC.step === 'draw' && !m.options.bubblingMouseEvents) xcTap(m.getLatLng()); return; } /* (stage 11, existing cable) drawing one: a pin tapped is a place on it (a round pin's tap reaches the map's) */ if (!routeMode && jnPick && jnPick.surf === 'map') { jnPickTap(p.id); return; } /* beta 6.9: a pull-off's or cross-over's pole */ if (!routeMode && tmHooks.pinTap && tmHooks.pinTap(p.id)) return; /* v2.43 beta 3: the fix list */ if (hlId && hlId !== p.id && !routeMode) hlClear(); /* v2.42.27: the ring goes when another pole is tapped */ if (!routeMode) lkTap(lkSelf(p)); /* (beta 7.83; 7.86: not a pole's) */ return routeMode ? (Date.now() - rtGestAt < 700 ? null : rtTapAny(p.id)) : visitMode() ? openVisit(p.id) : openEditorFor(p.id); }); // (v2.42.21: a tap the drawing gesture took)
       m.addTo(poleLayer); pinMarkers.set(p.id, m);
     }
     pinShownSel = routeMode ? routeSel : null;
@@ -2608,6 +2913,9 @@
   const drwBase = () => { const k = drw ? drw.mapKind : drwMapKind(); return k === 'offline' ? (shownPacks().length ? 'offline' : 'off') : k === 'sat' ? 'satellite' : k === 'street' ? 'street' : 'off'; };
   /* beta 6.2: the Drawing is the plan as exported: the poles hidden from the exports (Hide, at Export) are not on it (their pins, labels,
      numbers, spans on no RUN, counts, legend, What to export); a chip on it says how many, and opens them. */
+  /** The Drawing is open and in front (side by side: the view touched last): what a menu, a key or a bar is for. */
+  const drwFront = () => !!drw && !$('drawing').hidden && (!SP.on || SP.front === 'drawing');
+  const drwWide = () => (SP.on ? $('drawing').clientWidth || window.innerWidth : window.innerWidth); // (beta 7.82)
   function openDrawing(again, view) { const k = rhShowK(); if (k !== 'a') rhViewIn(k); else rhViewOut(); return xNow(() => (k !== 'a' ? inPlanB(() => openDrawing0(again, view), k) : openDrawing0(again, view))); } // ((beta 7.26, RTA plans editable) the plan shown's own Drawing edits in place while it is shown) // ((beta 7.24, RTA strategy) the proposed poles plan shown: drawn with plan (b) in place)
   function openDrawing0(again, view) { // again: drawn anew in the open sheet (v2.42.12: another project was chosen); view: where it looks (beta 4.6: kept after the splicing details changed a record)
     const pts = projPoints(); if (!pts.length) { toast(xOmit && xOmit.size ? 'Every point of this project is hidden from the exports: Show in exports, in its record' : 'Nothing recorded in this project yet'); return; }
@@ -2642,7 +2950,7 @@
     drw.hint0 = $('drawHint').textContent; drwPhHint(); // (beta 7.8, Drawing photos) + a line about dragging them, once the plan's places are there
     $('drawHint').hidden = !!S.drawHintOff; $('drawInfoBtn').setAttribute('aria-pressed', String(!S.drawHintOff));
     $('drawInfo').hidden = true; $('drawLabels').setAttribute('aria-pressed', 'true'); $('drawMapMenu').hidden = true;
-    $('drawLegend').open = S.drawLegendOpen != null ? S.drawLegendOpen !== false : window.innerWidth > 700; // folded on a phone until opened
+    $('drawLegend').open = S.drawLegendOpen != null ? S.drawLegendOpen !== false : drwWide() > 700; // folded on a phone until opened
     renderDrawMap(); setWhat(deskOn() && S.drwWhatDesk !== false, false); renderDrawBar(); renderDrawLegend(); // v2.42.28: What to export
     if (!again) $('drawFontNote').hidden = true; // ((beta 7.57, the template's fonts) said once: not again as the Drawing opens)
     if (!again) plNoticeShow(); // beta 6.7 (UX step 4): once, on a phone that had Plan settings and Drawing style: "now one screen: Plan style"
@@ -2833,7 +3141,7 @@
        older copy always had the newer one). A whole project (a whole share, a backup) gives its layout as it is, none included.
      A whole project's item of the same date as this phone's is the sender's (an edit made before its date was kept: the sender's copy is the one handed
      over); only the changes: this phone's stays, as before. */
-  const DRW_PRJ = ['site', 'siteExtra', 'siteName', 'serial', 'plaId', 'contractor', 'purpose', 'globeRep', 'date', 'rtaHard', 'nums', 'refPick', 'gridOff', 'look', 'region', 'startDate' /* ((beta 7.50, shares shown) the region (on the BOQ) and the start date changed later in Projects: a phone that already had the project kept its own */,
+  const DRW_PRJ = ['site', 'siteExtra', 'siteName', 'serial', 'plaId', 'contractor', 'purpose', 'globeRep', 'date', 'rtaHard', 'nums', 'refPick', 'siteOff' /* ((beta 7.79, gap 34) which of the site's details were emptied by hand */, 'gridOff', 'look', 'plook' /* ((beta 7.84) how a CORE or ACCESS plan is drawn: cables side by side, their space, their names between closures, boxes inside the road */, 'region', 'startDate' /* ((beta 7.50, shares shown) the region (on the BOQ) and the start date changed later in Projects: a phone that already had the project kept its own */,
     'siteFields' /* ((beta 7.57, the Dec 14 scan, C1) the site details as Project details keeps them: the plan, the dummy NAP id and the CEF plan read them first, and a teammate who had the project kept the older ones */,
     'poleTypes' /* ((beta 7.57, the Dec 14 scan, C5) the custom pole types its poles use, with their prefixes (typesKeep) */, 'net', 'odn' /* ((beta 7.72, D21) its network type and an ODN project's own settings */,
     'exSheets', 'exSheetsKept', 'xcPlan' /* ((beta 7.57, the Dec 14 scan, C2) “Sheets for the existing cable” (and that it was kept On for the project) and “Existing cables on the plan”: each phone worked out its own, so one project printed with other sheets and cables on another phone */], DRW_ALL = [...new Set([...DRW_SH, ...DRW_PRJ])];
@@ -3028,7 +3336,7 @@
     'stamp' /* ((beta 7.57, the Dec 14 scan, C8) the plan's photos get the geotag band only with Stamp on AND Same stamp on the plan (geoOnPlan): the second travelled, the first was each phone's own, so one project printed its photos with the band on one phone and without on another */];
   const lookNow = () => JSON.parse(JSON.stringify({ plStyle: S.plStyle || {}, exp: Object.fromEntries(LOOK_EXP.filter((k) => S.exp && S.exp[k] !== undefined).map((k) => [k, S.exp[k]])), sig: S.sig || {}, zone: S.zone }));
   const lookPut = (L) => { if (!L || typeof L !== 'object') return; S.plStyle = JSON.parse(JSON.stringify(L.plStyle || {})); const e = { ...(S.exp || {}) }, X = L.exp || {};
-    LOOK_EXP.forEach((k) => { if (k in X) e[k] = JSON.parse(JSON.stringify(X[k])); else if (k === 'stamp') { /* (a Plan style from before beta 7.57 has none: this phone's own stays, as it did) */ } else if (k in DEF.exp) e[k] = JSON.parse(JSON.stringify(DEF.exp[k])); else delete e[k]; }); S.exp = e;
+    LOOK_EXP.forEach((k) => { if (k in X) e[k] = JSON.parse(JSON.stringify(X[k])); else if (k === 'stamp') { /* (a Plan style from before beta 7.57 has none: this phone's own stays, as it did) */ } else if (k === 'stampOnPlan') e[k] = false; /* (one from before that switch: as it was) */ else if (k in DEF.exp) e[k] = JSON.parse(JSON.stringify(DEF.exp[k])); else delete e[k]; }); S.exp = e;
     S.sig = { ...DEF.sig, ...(L.sig && typeof L.sig === 'object' ? L.sig : {}) }; if (Number.isFinite(+L.zone) && +L.zone >= 1 && +L.zone <= 60) S.zone = +L.zone; };
   /** A project's Plan style and its time: its own, else this phone's (put aside while another project's is in use). */
   const lookOf = (proj) => { const m = rhRealOf(proj) || pmeta(proj); return m.look && typeof m.look === 'object' ? { v: m.look, t: String(((m.drwAt || {}).look || {})['*'] || ''), own: true } : { v: S.lookOn && S.lookMine ? S.lookMine : lookNow(), t: String(S.lookAt || ''), own: false }; };
@@ -3101,7 +3409,7 @@
   }
   /** Whether the open project's plan has its places kept (Re-arrange automatically can let them go). */
   const drwLockOn = () => !!(drw && (pmeta(drw.project).plLock || {}).id);
-  /* (beta 7.21, fast edits) Re-arrange automatically (the changes list's foot, data-c="rearrange"; the row's More, data-a="rearr"): asked first, saying what stays (what the user placed,
+  /* (beta 7.21, fast edits) Re-arrange automatically (the changes list's foot, data-c="rearrange"): asked first, saying what stays (what the user placed,
      turned, sized, styled, edited or added); the places kept let go, the plan made anew finding every other place again (round the user's own), which it then
      keeps as before; one Undo step brings the places back. */
   async function drwRearrange() {
@@ -3161,6 +3469,7 @@
     const cabK = new Set(dk(R0.cabPin, R.cabPin)), kinds = new Set(dk(R0.mvKind, R.mvKind)), n0 = new Map(notesOf(R0).map((n) => [`note:${n.id}`, n])), n1 = new Map(notesOf(R).map((n) => [`note:${n.id}`, n])); for (const [id, n] of n0) if (!eq(n, n1.get(id))) cand.add(id);
     for (let i = 0; i < B.mv.length; i++) {
       const m = B.mv[i], e = { i }; let any = false; if (!cand.has(m.id) && !kinds.has(m.kind) && !(m.kind === 'cable' && cabK.has(m.key))) continue;
+      if (m.kind !== 'towerarrow' && [R0, R].some((q) => { const t = (q.mvPin || {})[m.id]; return isObj(t) && isEN(t.to); })) return { why: 'an arrow pointed by hand', id: m.id }; // ((beta 7.86) drawn by the plan's own builder)
       if (isNote(m)) {
         const n0 = noteNow(m, R0), n1 = noteNow(m, R); if (!n0) continue; if (!n1) { gone.push(m.id); continue; }
         if (eq(noteJob(n0), noteJob(n1))) continue; const J0 = noteJob(n0), J1 = noteJob(n1);
@@ -3546,7 +3855,7 @@
     if (!off && !xf) { if (had) { PL.lifted.delete(i); drwPlanRetile(PL, i); } return; }
     if (had) { had.off = off || [0, 0]; had.xf = xf || null; return; }
     const { items: IT, subs: SB, pts: P } = PL.raw, own = [];
-    for (const k of PL.byOwn.get(i)) { const kind = IT[4 * k]; if (kind <= 2) { const p = new Path2D(); drwPlanSub(p, P, SB, IT[4 * k + 2], IT[4 * k + 3]); own.push({ kind, style: IT[4 * k + 1], p }); } else own.push({ kind, ix: IT[4 * k + 1] }); }
+    for (const k of PL.byOwn.get(i)) { const kind = IT[4 * k]; if (kind <= 2) { const p = new Path2D(); drwPlanSub(p, P, SB, IT[4 * k + 2], IT[4 * k + 3]); const ld = PL.raw.lead ? PL.raw.lead[k] : 0; own.push({ kind, style: IT[4 * k + 1], p, ...(ld ? { ld, V: ((f, c) => Array.from({ length: c }, (_, m) => [P[2 * (f + m)], P[2 * (f + m) + 1]]))(SB[3 * IT[4 * k + 2]], SB[3 * IT[4 * k + 2] + 1]) } : {}) }); } else own.push({ kind, ix: IT[4 * k + 1] }); }
     PL.lifted.set(i, { off: off || [0, 0], xf: xf || null, own }); drwPlanRetile(PL, i);
   }
   /** (beta 7.20, Drawing) An item's text edited since its plan was made, drawn at once where its lines are (T: its texts in the plan, in order; L: its lines now): each
@@ -3584,7 +3893,7 @@
     }
     runs.forEach((r) => { if (r.tiles) r.tiles = [...r.tiles.values()]; });
     const kb = (P.byteLength + SB.byteLength + IT.byteLength + BX.byteLength + pl.texts.reduce((t, x) => t + 2 * x.s.length + 96, 0)) / 1024;
-    return { runs, styles: pl.styles, texts: pl.texts, images: pl.images, origin: pl.origin, K: pl.K, sheet: pl.sheet, raw: { items: IT, subs: SB, pts: P }, // (raw: its lines' points, for a check)
+    return { runs, styles: pl.styles, texts: pl.texts, images: pl.images, origin: pl.origin, K: pl.K, sheet: pl.sheet, raw: { items: IT, subs: SB, pts: P, lead: pl.lead || null }, // (raw: its lines' points, for a check)
       own: OWN, byOwn, tilesAll, lifted: new Map(), // ((beta 7.10, Drawing labels) lifted: the items moved since this plan was made (dragged, or let go and not made again yet): index → its own paths, where it is now)
       count: { items: n, lines: kinds[0], fills: kinds[1] + kinds[2], texts: kinds[3], pictures: kinds[4], points: P.length / 2, runs: runs.length, tiles, kb: Math.round(kb), make: Math.round(performance.now() - t0) } };
   }
@@ -3637,7 +3946,7 @@
     };
     g.save(); g.setTransform(sc, 0, 0, -sc, e, f); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
     const LFo = LF && LF.size > 1 ? [...LF].sort((a, b) => ((PL.byOwn.get(a[0]) || [0])[0]) - ((PL.byOwn.get(b[0]) || [0])[0])) : LF; // ((beta 7.21, fast edits) the items lifted in the plan's own order: a riser detail's white frame under its labels, not over them (the owner's video: the inset went blank))
-    const liftDraw = (under) => { if (LF && LF.size) for (const [i, L] of LFo) { // ((beta 7.10, Drawing labels) a label, number or pole details moved: its own lines, texts and pictures where it is now, over the rest)
+    const LDG = new Map(); /* (this frame's arrows, by item) */ const liftDraw = (under) => { if (LF && LF.size) for (const [i, L] of LFo) { // ((beta 7.10, Drawing labels) a label, number or pole details moved: its own lines, texts and pictures where it is now, over the rest)
       const X = L.xf; if ((X && X.hide) || (!!(X && X.z < 0)) !== under) continue; // ((beta 7.12, Drawing edit) a note deleted: not drawn; sent back: under the rest, until the plan made with it comes)
       const A = drwMvAff(i, L, PL), SA = affMul(S0, A), k = Math.hypot(A[0], A[1]) || 1; setM(SA); // ((beta 7.11, Drawing tools) turned, sized, in its colour and font as changed since the plan was made)
       if (X && X.ghost) g.globalAlpha = 0.3; // ((beta 7.20, Drawing) hidden, Show hidden on: faded)
@@ -3646,6 +3955,12 @@
         if (x.kind === 3) { if (TL) { if (!tl) { tl = true; for (const t of TL) if (t.s && labels && Math.hypot(t.m[2], t.m[3]) * k >= minT) { txt(t, A, X); setM(SA); } } continue; } const t = PL.texts[x.ix]; if (labels && Math.hypot(t.m[2], t.m[3]) * k >= minT) txt(t, A, X); setM(SA); continue; }
         if (x.kind === 4) { pic(PL.images[x.ix], A); setM(SA); continue; }
         const st = PL.styles[x.style], col = (X && X.col) || st.c;
+        /* (beta 7.84, the owner's photo 5) its line or arrow to what it names, while it is dragged: to the same point as before, from where the label is now (as the plan draws it once it is let go) */
+        const m0 = x.ld && drw.ph && drw.ph.mv ? drw.ph.mv[i] : null; if (x.ld && !X && (A[4] || A[5]) && (isOdn(drw.project) || (m0 && m0.ed && m0.ed.clo && m0.ed.clo.nw))) { const m = m0, Q = m && m.ed && m.ed.clo && window.GeDxfPdf ? (LDG.get(i) || LDG.set(i, ((B) => window.GeDxfPdf.ptrGeo({ cx: B[0], cy: B[1], w: B[2], h: B[3], a: B[4] || 0 }, m.ed.clo))(drwMvBox(m, i))).get(i)) : null, O = PL.origin, u = (q) => [q[0] - O[0], q[1] - O[1]]; if (Q && drw.mvDrag && drw.mvDrag.i === i) drw.mvDrag.arw = { a0: Q.a0, a1: Q.a1, box: drwMvBox(m, i) }; setM(S0); const p = new Path2D(), V = x.V || []; let on = true;
+          if (Q) { if (Q.none || (x.kind === 0 && !Q.far)) on = false; else { const w = 0.38 * m.ed.clo.th, n = [-Q.v[1] * w, Q.v[0] * w], W = (x.kind === 0 ? [Q.b0, Q.a0] : [Q.a1, [Q.b0[0] + n[0], Q.b0[1] + n[1]], [Q.b0[0] - n[0], Q.b0[1] - n[1]]]).map(u); W.forEach((q, k) => (k ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1]))); if (x.kind) p.closePath(); } }
+          else if (x.kind === 0 && V.length > 1 && m) { const c = [m.box[0] - O[0], m.box[1] - O[1]], d2 = (q) => Math.hypot(q[0] - c[0], q[1] - c[1]), k0 = d2(V[0]) >= d2(V[V.length - 1]) ? 0 : V.length - 1; V.forEach((q, k) => { const z = k === k0 ? q : [q[0] + A[4], q[1] + A[5]]; if (k) p.lineTo(z[0], z[1]); else p.moveTo(z[0], z[1]); }); }
+          else V.forEach((q, k) => { if (k) p.lineTo(q[0], q[1]); else p.moveTo(q[0], q[1]); });
+          if (on) { if (x.kind === 0) { g.strokeStyle = col; g.lineWidth = Math.max(st.w, minW); g.lineCap = st.cap; g.lineJoin = st.join; g.setLineDash(st.dash || []); g.stroke(p); } else { p.closePath(); g.fillStyle = col; g.fill(p); } } setM(SA); nP++; continue; }
         if (x.kind === 0) { g.strokeStyle = col; g.lineWidth = Math.max(st.w, minW / k); g.lineCap = st.cap; g.lineJoin = st.join; g.setLineDash(st.dash || []); g.stroke(x.p); } else { g.fillStyle = col; g.fill(x.p, x.kind === 2 ? 'evenodd' : 'nonzero'); }
         nP++;
       }
@@ -3866,16 +4181,8 @@
   }
   if ($('drawNoPlan')) $('drawNoPlan').addEventListener('click', (e) => { const b = e.target.closest('button[data-a]'); if (!b) return; // (a page of a version before this one has no such line: nothing to listen to)
     if (b.dataset.a === 'get') guard(async () => { await downloadSeed(false); }, 'Template not downloaded'); else { $('dxfTplFile').value = ''; $('dxfTplFile').click(); } });
-  /** Back to automatic for every photo placed by hand on this project's plan, asked first. */
-  async function drwPhAutoAll() {
-    if (!drw) return; const proj = drw.project, C = drwPinsN(proj), n = C.n; if (!n) return; // ((beta 7.10, Drawing labels) every photo, number, pole's details and cable label placed by hand)
-    const one = n === 1 && !C.lbl, it1 = one ? 'it' : 'them'; // (one photo, number or cable label: "it"; a pole's details, several: "them")
-    if (!(await ask(`Back to automatic: ${drwPinsSay(C)}?`, `The ${n === 1 ? drwPinsSay(C).replace(/^1 /, '') : drwPinsSay(C, true)} ${C.chg ? 'changed' : 'placed'} by hand ${one ? 'goes' : 'go'} back ${C.chg ? 'where and as' : 'where'} the plan puts ${it1}, and the plan's sheets are worked out again (kept as they were while things were placed by hand). The next export has ${it1} there too. Undo (↶) brings ${it1} back.`, [{ label: 'Cancel', value: false }, { label: 'Back to automatic', value: true, primary: true }]))) return;
-    if (!drw || drw.project !== proj) return;
-    drwAllBack(proj, 'all back to automatic', { n, ph: C.ph, num: C.num, lbl: C.lbl, cab: C.cab, more: C.more, kinds: C.kind });
-  }
   /** Everything changed by hand on a project's plan back where and as the plan puts it, one Undo step (what); the notes stay (the user's own), and what the Drawing
-   *  changed in records ((beta 7.14, Changed by hand) Put all back, and More › All automatic). */
+   *  changed in records ((beta 7.14, Changed by hand) All back to automatic, in the list of changes). */
   function drwAllBack(proj, what, log) {
     drwUndoPush(what);
     const m = { ...pmeta(proj) }; MV_KEYS.forEach((k) => { if (k !== 'drwNotes') delete m[k]; }); delete m.planGrid; delete m.mvTurn; /* ((beta 7.12, Drawing edit) the texts edited and the draw order too; the notes stay: the user's own) */ S.meta = S.meta || {}; S.meta[proj] = m; persist(); LOG.info('draw.photo.autoAll', log); // ((beta 7.10, Plan kept) and the grid kept: worked out again) ((beta 7.11, Drawing tools) and every item turned or styled, every pole moved)
@@ -3953,7 +4260,7 @@
     if (P && P.lead) { o.leadOff = true; o.leaders = { photo: !!P.lead.photo, details: !!P.lead.details, number: !!P.num.leader, labels: !!P.lead.labels }; }
     if (P && P.clo && P.clo.style === 'bubble') o.cloStyle = 'bubble';
     if (P && P.nap && (P.nap.lw !== 50 || P.nap.ta !== 'along')) o.napBox = { lw: P.nap.lw, ta: P.nap.ta }; // ((stage 40, item 157) Plan style › NAP boxes: their lines and their label, sent when not the default)
-    if (ODN && ODN.netOf(m) === 'odn') { const s = ODN.setOf(m); o.odn = { ver: s.ver, nap: s.nap, ...(s.ver === 2 && s.block ? { block: s.block } : {}), ...(ODN.gapOf(m) !== 1 ? { gap: ODN.gapOf(m) } : {}) }; } // ((beta 7.72, ODN session 5) Version 2's NAP block; (beta 7.73) Version 1's boxes)
+    if (ODN && ODN.netOf(m) === 'odn') { const s = ODN.setOf(m); o.odn = { ver: s.ver, nap: s.nap, ...(s.ver === 2 && s.block ? { block: s.block } : {}), ...(ODN.gapOf(m) !== 1 ? { gap: ODN.gapOf(m) } : {}), ...odnTwoOf(m) }; } else if (ODN && m && m.plook) { const q = ODN.lookOf(m); if (q.sd || q.nm || q.rd) o.look = { ...(q.sd ? { sd: 1, gap: q.gap } : {}), ...(q.nm ? { nm: 1 } : {}), ...(q.rd ? { rd: 1 } : {}) }; } // ((beta 7.84) CORE and ACCESS: what the owner finalized for them) // ((beta 7.72, ODN session 5) Version 2's NAP block; (beta 7.73) Version 1's boxes)
     if (P && P.pole && P.pole.llForm === 'one') o.llForm = 'one'; // ((beta 7.23, fixes) Plan style › Lat / long: Lat, Long, on one line)
     const go = m && m.gridOff; if (isObj(go) && Number.isFinite(+go.e) && Number.isFinite(+go.n) && (+go.e || +go.n)) o.gridOff = [+go.e, +go.n]; // ((beta 7.29, grid moved) the map sheets' grid moved on the Drawing
     const tx = mvOk(m && m.mvText, Array.isArray); if (Object.keys(tx).length) o.text = Object.fromEntries(Object.entries(tx).map(([k, L]) => [k, L.map((x) => (x == null ? '' : String(x)))])); // ((beta 7.12, Drawing edit) the texts edited, the notes added, the draw order: only those set)
@@ -4034,11 +4341,6 @@
     if (isObj(m.gridOff) && (+m.gridOff.e || +m.gridOff.n)) r.more.sheetgrid = 1; // ((beta 7.29, grid moved) the map sheets moved
     r.kind = r.kinds.length; r.n = r.ph + r.num + r.lbl + r.cab + Object.values(r.more).reduce((a, b) => a + b, 0) + r.kind;
     r.chg = !!(Object.keys(m.mvStyle || {}).length || r.kind || Object.keys(m.mvText || {}).length || (m.mvOrder || []).length || Object.keys(m.mvHide || {}).length || Object.values(m.mvPin || {}).some((t) => t && (t.rot != null || t.tip != null || t.from != null || t.to != null || t.bend != null))); return r; }; /* ((beta 7.25, tower arrow) a tower's arrow's tail, tip or bend) */ // (chg: styled, turned, an arrow's tip ((beta 7.12) its text, its draw order): "changed by hand"; only placed: 7.10's words. The notes are not counted: they are the user's own, not the plan's put elsewhere)
-  /** They in words: "2 photos", "1 cable label"; of several kinds "5 items" (long: "2 photos, 1 number and 2 cable labels"; (beta 7.11, Drawing tools) "1 pole", "the style of all cable labels"). */
-  const drwPinsSay = (C, long) => { const L = [[C.ph, 'photo', 'photos'], [C.num, 'number', 'numbers'], [C.lbl, 'pole\'s details', 'poles\' details'], [C.cab, 'cable label', 'cable labels'], ...Object.entries(C.more || {}).map(([k, n]) => [n, ...(MV_NOUN[k] || ['item', 'items'])])].filter((x) => x[0]).map(([n, a, b]) => `${n} ${n === 1 ? a : b}`);
-    const K = (C.kinds || []).map((k) => `the style of all ${(MV_NOUN[k] || ['item', 'items'])[1]}`);
-    if (!long) return L.length === 1 && !K.length ? L[0] : `${C.n} ${C.n === 1 ? 'item' : 'items'}`;
-    const A = [...L, ...K]; return A.length < 2 ? A.join('') : `${A.slice(0, -1).join(', ')} and ${A[A.length - 1]}`; };
   /** What an item is, as the information line says it. */
   function drwMvName(m) {
     if (isNote(m)) { const n = noteNow(m); return n && n.kind === 'photo' ? 'Photo added on the plan' : `Text added on the plan${n && n.lines && n.lines[0] ? ` “${String(n.lines[0]).slice(0, 40)}${String(n.lines[0]).length > 40 ? '…' : ''}”` : ''}`; } // ((beta 7.12, Drawing edit) a note)
@@ -4558,7 +4860,7 @@
     if (U.whole) { for (const [k, v] of Object.entries(U.whole)) if (v == null) delete m[k]; else m[k] = v; // ((beta 7.70) the As-Plan's drawing taken: the rest of the Drawing as it was, its Plan style in use with it
       if (S.lookOn === proj) { if (m.look) lookPut(m.look); else { lookPut(S.lookMine); delete S.lookMine; delete S.lookOn; } } }
     S.meta = S.meta || {}; S.meta[proj] = m; persist();
-    if (U.og) { odnGapPut(U.og); if (!(U.recs && U.recs.length) && !U.route) return true; } // ((beta 7.76.1) the space between the cables)
+    if (U.og) { cabGapPut(U.og); if (!(U.recs && U.recs.length) && !U.route) return true; } // ((beta 7.76.1) the space between the cables)
     if (U.ar) { const o = { ...(pmeta(proj).odn || {}), areas: U.ar }; if (!U.ar.length) delete o.areas; S.meta[proj] = { ...pmeta(proj), odn: o }; persist(); const t = arStk[arStk.length - 1]; if (t && t.list === U.ar) arStk.pop(); arDraw(); if (!(U.recs && U.recs.length) && !U.route) return true; } // ((beta 7.72, ODN) an area drawn, changed or deleted)
     if (!(U.recs && U.recs.length) && !U.route) return false;
     for (const x of U.ph || []) await dbPut('photos', x).catch(() => {});
@@ -4600,7 +4902,7 @@
   /* (beta 7.12, Drawing edit) Ctrl + Z (Cmd + Z on a Mac): Undo; Ctrl + Y, Ctrl + Shift + Z (Cmd + Y, Cmd + Shift + Z): Redo, on the Drawing (not while typing in a
      field, nor in ✎ Edit route, which has its own ↶). */
   document.addEventListener('keydown', (e) => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented || !drw || $('drawing').hidden || drwEd || typingIn(e.target) || !$('askBox').hidden || boxOpen()) return;
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented || !drwFront() || drwEd || typingIn(e.target) || !$('askBox').hidden || boxOpen()) return;
     const k = String(e.key || '').toLowerCase(), top = stack[stack.length - 1]; if (top !== 'drawing' && !((top === 'drwStyle' || top === 'export') && $(top).classList.contains('side'))) return;
     if (k === 'z' && !e.shiftKey) { e.preventDefault(); drwUndo(); } else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); drwRedo(); }
   });
@@ -4730,7 +5032,10 @@
   const drwSpanAt = (m, t) => { const P = (m.spanPts || []).filter((q) => Array.isArray(q) && q.length >= 2); if (P.length < 2) return null; let tot = 0; for (let k = 1; k < P.length; k++) tot += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]);
     let s = Math.max(0, Math.min(1, t)) * tot; for (let k = 1; k < P.length; k++) { const l = Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); if (s <= l || k === P.length - 1) { const u = l ? Math.min(1, s / l) : 0; return [P[k - 1][0] + (P[k][0] - P[k - 1][0]) * u, P[k - 1][1] + (P[k][1] - P[k - 1][1]) * u]; } s -= l; } return null; };
   /** Where a cable label's arrow points now: where it was let go since the plan shown was made (pins[id].tip), else where the plan has it (report tip). */
-  const drwTipNow = (m) => { const t = ((pmeta(drw.project).mvPin || {})[m.id] || {}).tip, t0 = (((drw.ph.tools || {}).pins || {})[m.id] || {}).tip; if (t != null && t !== t0) { const q = drwSpanAt(m, +t); if (q) return { at: q, moved: true }; } return Array.isArray(m.tip) ? { at: m.tip, moved: false } : null; };
+  /* (beta 7.86, the owner, 30 Dec 2026, photo 3: "allow the user to point the labels arrow where it should be based on user preference. allow also the user to hide the labels arrow (this is applicable to all labels on the plan and CEF)") Any label's arrow (report can.point;
+     ptr { base, tip }): its diamond at the arrow's point is dragged anywhere, or Point arrow and a tap; kept as mvPin[id].to, from ptr.base (dxftpl.js job.pins[id].to). A cable label's still slides along its cable (tip) while the finger is on it. */
+  const drwTipNow = (m) => { const v = (pmeta(drw.project).mvPin || {})[m.id] || {}, v0 = ((drw.ph.tools || {}).pins || {})[m.id] || {}; if (m.ptr) { if (!drwLeadNow(m)) return null; if (isEN(v.to)) return { at: [m.ptr.base[0] + +v.to[0], m.ptr.base[1] + +v.to[1]], moved: JSON.stringify(v.to) !== JSON.stringify(v0.to) }; }
+    const t = v.tip, t0 = v0.tip; if (t != null && t !== t0) { const q = drwSpanAt(m, +t); if (q) return { at: q, moved: true }; } return m.ptr && m.ptr.tip ? { at: m.ptr.tip, moved: false } : Array.isArray(m.tip) ? { at: m.tip, moved: false } : null; };
   /* (beta 7.21, editing aids) The owner: "make it more dynamic and intuitive editing like a professional way": one item selected has a box round it (blue over white, at
      its own angle; drag inside it to move it, as before), a square handle at each corner that sizes it (its size as Size − / + and Text − / + keep it: a symbol's
      scale, else its text's height; a text or photo of your own, its own size) and the round handle above it that turns it (snapped to 0°, 45°, 90°… within 5°, whole
@@ -4756,7 +5061,7 @@
       if (!u) u = ay; const ext = Math.abs(u[0] * ax[0] + u[1] * ax[1]) * hw + Math.abs(u[0] * ay[0] + u[1] * ay[1]) * hh, r = ext + 26 * d;
       out.push({ kind: 'rot', x: cx + u[0] * r, y: cy + u[1] * r, ex: cx + u[0] * ext, ey: cy + u[1] * ext, id: m.id, i });
     }
-    if (m.kind === 'cable' && Array.isArray(m.spanPts) && m.spanPts.length > 1) { const T = drwTipNow(m); if (T) { const [tx, ty] = drwPx(T.at); out.push({ kind: 'tip', x: tx, y: ty, id: m.id, i, moved: T.moved }); } }
+    if (canOf(m).point || (m.kind === 'cable' && Array.isArray(m.spanPts) && m.spanPts.length > 1)) { const T = drwTipNow(m); if (T) { const [tx, ty] = drwPx(T.at); out.push({ kind: 'tip', x: tx, y: ty, id: m.id, i, moved: T.moved }); } }
     return { list: out, frame };
   }
   /** A box drawn round what is selected (F: its middle, half sizes and axes; dash: several selected), white under blue so that it shows on any plan. */
@@ -4786,7 +5091,7 @@
         if (R && drw.hDrag.ang != null) { const A = ((Math.round(drw.hDrag.ang * 10) / 10) % 360 + 540) % 360 - 180; drwHdlSay(g, d, h.x, h.y, `${Number.isInteger(A) ? A : A.toFixed(1)}°`); } // (the angle it is turned to: 0 level, 90 upright)
       }
       if (h.kind === 'tip') {
-        if (T && T.at) { const L = (m.spanPts || []).map((q) => drwPx(q)); g.strokeStyle = 'rgba(28,126,214,.35)'; g.lineWidth = 9 * d; g.beginPath(); L.forEach((p, k) => (k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.stroke(); } // (it slides along its span only)
+        if (T && T.at && T.t != null) { const L = (m.spanPts || []).map((q) => drwPx(q)); g.strokeStyle = 'rgba(28,126,214,.35)'; g.lineWidth = 9 * d; g.beginPath(); L.forEach((p, k) => (k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.stroke(); } // (it slides along its span only)
         const at = T && T.at ? drwPx(T.at) : [h.x, h.y]; if (T || h.moved) { g.strokeStyle = 'rgba(28,126,214,.85)'; g.lineWidth = 1.4 * d; g.setLineDash([5 * d, 4 * d]); g.beginPath(); g.moveTo(bx, by); g.lineTo(at[0], at[1]); g.stroke(); g.setLineDash([]); }
         g.fillStyle = '#1c7ed6'; g.strokeStyle = '#ffffff'; g.lineWidth = 2 * d; const s = 8 * d; g.beginPath(); g.moveTo(at[0], at[1] - s); g.lineTo(at[0] + s, at[1]); g.lineTo(at[0], at[1] + s); g.lineTo(at[0] - s, at[1]); g.closePath(); g.fill(); g.stroke();
       }
@@ -4871,7 +5176,7 @@
       const X = (drw.ph.plan.lifted.get(hD.i) || {}).xf; drw.hDrag = { kind: 'rot', id: hD.id, i: hD.i, piv: X && X.piv ? X.piv : hD.piv, da, ang }; return; }
     if (hD.kind === 'sz') { const S = hD.S, dd = Math.hypot(f[0] - hD.pv[0], f[1] - hD.pv[1]); let v = Math.max(S.lo, Math.min(S.hi, S.v * dd / hD.d0)); const st = S.steps.find((x) => Math.abs(v / x - 1) < 0.04);
       v = st != null ? st : S.f === 'size' ? +v.toFixed(1) : +v.toFixed(2); drw.hDrag = { kind: 'sz', id: hD.id, i: hD.i, k: hD.k, piv: hD.piv, v, f: v / S.v, S }; return; }
-    const Q = drwSpanProj(m, f); if (Q) drw.hDrag = { kind: 'tip', id: hD.id, i: hD.i, t: Q.t, at: Q.p };
+    const Q = (m.spanPts || []).length > 1 ? drwSpanProj(m, f) : null, on = Q && Math.hypot(Q.p[0] - f[0], Q.p[1] - f[1]) * drw.view.sc < 12 * (window.devicePixelRatio || 1); if (Q && (on || !canOf(m).point)) drw.hDrag = { kind: 'tip', id: hD.id, i: hD.i, t: Q.t, at: Q.p }; else if (canOf(m).point) drw.hDrag = { kind: 'tip', id: hD.id, i: hD.i, at: f };
   }
   /** A handle let go: the turn kept (as Turn on the toolbar), the size ((beta 7.21) as Size − / + keeps it), or the arrow's tip (pins[id].tip). */
   function drwHandleDrop(hD) {
@@ -4879,7 +5184,7 @@
     if (hD.kind === 'rot') { drwRotSet([m], () => H.ang, 'turned'); return; }
     if (hD.kind === 'sz') { drwSizeSet(m, H.v); return; }
     if (/^a(tail|tip|bend)$/.test(hD.kind)) { drwArwSet(m, H); return; }
-    if (hD.kind === 'tip' && H.t != null) drwTipSet(m, H.t); else drawDrawing();
+    if (hD.kind === 'tip' && H.t != null) drwTipSet(m, H.t); else if (hD.kind === 'tip' && H.at) drwTipSet(m, null, H.at); else drawDrawing();
   }
   /** (beta 7.21, editing aids) An item's size set by its corners (v: its size as drwSzOf says it): kept as the toolbar keeps it (Size − / +: job.style scale; Text − / +:
    *  its h; This one or All like it; a note: its own h or size), one Undo step. */
@@ -4950,10 +5255,16 @@
     LOG.info('draw.tools.arrow', { h: H.kind, from: t.from || null, to: t.to || null, bend: t.bend != null ? t.bend : null }); drwKeep(nm);
   }
   /** A cable label's arrow tip let go: t along its span (0..1 from its point a to b), kept as pins[id].tip. */
-  function drwTipSet(m, t) {
-    const proj = drw.project, nm = { ...pmeta(proj) }, tt = +Math.max(0, Math.min(1, t)).toFixed(4); if (((nm.mvPin || {})[m.id] || {}).tip === tt) { drawDrawing(); return; }
-    drwUndoPush('arrow tip moved'); nm.mvPin = { ...(nm.mvPin || {}), [m.id]: { ...((nm.mvPin || {})[m.id] || {}), tip: tt } }; LOG.info('draw.tools.tip', { t: tt }); drwKeep(nm);
+  function drwTipSet(m, t, to) { // ((beta 7.86) or anywhere, to: a place on the plan; neither: as the plan points it)
+    const proj = drw.project, nm = { ...pmeta(proj) }, p0 = isObj((nm.mvPin || {})[m.id]) ? nm.mvPin[m.id] : {}, p = { ...p0 }, b = (m.ptr && m.ptr.base) || m.anchor; delete p.tip; delete p.to; if (to) p.to = [+(to[0] - b[0]).toFixed(2), +(to[1] - b[1]).toFixed(2)]; else if (t != null) p.tip = +Math.max(0, Math.min(1, t)).toFixed(4);
+    const off = (to || t != null) && !drwLeadNow(m); if (JSON.stringify(p) === JSON.stringify(p0) && !off) { drawDrawing(); return; } drwUndoPush(to || t != null ? 'arrow tip moved' : 'arrow back to automatic'); const P2 = { ...(nm.mvPin || {}) }; if (Object.keys(p).length) P2[m.id] = p; else delete P2[m.id]; nm.mvPin = P2;
+    if (off) { const St = { ...(nm.mvStyle || {}) }, s = { ...(St[m.id] || {}) }; delete s.lead; if (((nm.mvKind || {})[m.kind] || {}).lead === false) s.lead = true; if (Object.keys(s).length) St[m.id] = s; else delete St[m.id]; nm.mvStyle = St; } // (a hidden arrow pointed somewhere: shown)
+    LOG.info('draw.tools.tip', { t: p.tip != null ? p.tip : null, to: !!p.to }); drwKeep(nm);
   }
+  /** (beta 7.86) Point arrow: the next tap on the plan is where the arrow of the one label selected points; pressed again, another selection or Escape: not. */
+  const drwAimOn = () => !!(drw && drw.aim && drwSels().length === 1 && drwSels()[0] === drw.aim);
+  function drwAim(on) { if (!drw) return; const was = drw.aim; drw.aim = on || null; drwTbRender(); if (on) { const i = $('drawInfo'); i.textContent = `${drwMvName(mvById(on))}: tap where its arrow points`; i.hidden = false; $('drawHint').hidden = true; } else if (was) drwSelSay(); }
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drwAimOn()) { e.preventDefault(); e.stopPropagation(); drwAim(null); } }, true);
   /* The toolbar's styles: font size steps (a factor of the plan's size), symbol size steps; what each tool needs of the item (report.movable can). */
   const H_STEPS = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3], S_STEPS = [0.5, 0.6, 0.75, 0.9, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
   const stepOf = (A, v, dir) => { let k = 0, best = Infinity; A.forEach((x, j) => { const dd = Math.abs(Math.log(x / (+v || 1))); if (dd < best) { best = dd; k = j; } }); return A[Math.max(0, Math.min(A.length - 1, k + dir))]; };
@@ -4970,7 +5281,7 @@
   const drwStyNow = (m) => { if (isNote(m)) { const n = noteNow(m) || {}; return { h: n.h, bold: n.bold, italic: n.italic, color: n.color, hl: n.hl }; } const M = pmeta(drw.project); return styOf(m, M.mvStyle, M.mvKind); }; // ((beta 7.12, Drawing edit) a note: its own)
   const drwBoldNow = (m) => { const s = drwStyNow(m); if (s.bold != null) return !!s.bold; const T = drwOwnTexts(m); return T.length > 0 && T.every((t) => (t.f & 1) === 1); };
   const drwItalNow = (m) => { const s = drwStyNow(m); if (s.italic != null) return !!s.italic; const T = drwOwnTexts(m); return T.length > 0 && T.every((t) => (t.f & 2) === 2); };
-  const drwLeadDef = (m) => { const P = plStyle(); return isNote(m) || m.kind === 'closurelabel' || m.kind === 'cable' ? true : m.kind === 'photo' ? P.lead.photo : m.kind === 'details' ? P.lead.details : m.kind === 'number' ? P.num.leader : P.lead.labels; }; // ((beta 7.66) an item's line with no style of its own: Plan style's for its kind)
+  const drwLeadDef = (m) => { const P = plStyle(); return (m.ptr && (m.ptr.arw || m.ptr.hand)) || isEN(((pmeta(drw.project).mvPin || {})[m.id] || {}).to) || isNote(m) || m.kind === 'closurelabel' || m.kind === 'cable' ? true : m.kind === 'photo' ? P.lead.photo : m.kind === 'details' ? P.lead.details : m.kind === 'number' ? P.num.leader : P.lead.labels; }; // ((beta 7.66) an item's line with no style of its own: Plan style's for its kind)
   const drwLeadNow = (m) => { const s = drwStyNow(m); if (s.lead === false) return false; if (s.lead === true) return true; return drwLeadDef(m); }; // ((beta 7.66) a label's line off by default: an arrow or callout (a closure's label, a cable's) and the user's notes as before)
   /* (stage 40, item 157) The owner: "increase the thickness of the NAP box model for all (dummy NAP, 1:4, 1:8, 1:16) and if possible its label parallel to the
      orientation of its model by default. allow the user to adjust it as needed". A NAP box's lines: Plan style › NAP boxes › Lines (Thin: the template's own; else
@@ -5109,7 +5420,7 @@
     const tb = $('drawTb'); if (!tb) return; const L = drw ? drwSels().map(mvById).filter(Boolean) : [], on = !!drw && drwPlanOn() && L.length > 0 && drw.labels !== false && drwEditing(); // ((beta 7.14, View / Edit) in Edit only)
     if (!on) { if (!tb.hidden) { tb.hidden = true; drwTbPal(false); } if (drw) drw.tbX = false; tb.classList.remove('xopen'); $('drawWrap').classList.remove('tbtop'); return; } // ((beta 7.21, editing aids) More put away with it)
     const C = L.map(canOf), any = (f) => C.some((c) => !!c[f]), M = pmeta(drw.project), pl = plStyle();
-    const vis = { 'lw-': any('lw'), 'lw+': any('lw'), 'h-': any('text'), 'h+': any('text'), bold: any('text'), italic: any('text'), color: any('color'), 'rot-': any('rotate'), 'rot+': any('rotate'), rot0: L.some((m) => canOf(m).rotate && drwRotOf(m, M) != null), 's-': any('scale'), 's+': any('scale'), status: L.some((m) => stOk(canOf(m).status)), callout: any('callout'), lead: any('lead'), llform: L.every(llTakes), napta: any('ta'), hl: any('hl'), cloend: L.length === 1 && ((L[0].kind === 'closure' && isSnap(L[0])) || !!drwNapEnds(L[0])) }; // ((stage 37, item 143) a closure: Snap › Cable ends
+    const vis = { 'lw-': any('lw'), 'lw+': any('lw'), 'h-': any('text'), 'h+': any('text'), bold: any('text'), italic: any('text'), color: any('color'), 'rot-': any('rotate'), 'rot+': any('rotate'), rot0: L.some((m) => canOf(m).rotate && drwRotOf(m, M) != null), 's-': any('scale'), 's+': any('scale'), status: L.some((m) => stOk(canOf(m).status)), callout: any('callout'), lead: any('lead'), point: L.length === 1 && any('point'), pointauto: L.length === 1 && any('point') && (() => { const v = (M.mvPin || {})[L[0].id] || {}; return isEN(v.to) || v.tip != null; })(), llform: L.every(llTakes), napta: any('ta'), hl: any('hl'), cloend: L.length === 1 && ((L[0].kind === 'closure' && isSnap(L[0])) || !!drwNapEnds(L[0])) }; // ((stage 37, item 143) a closure: Snap › Cable ends
     // ((beta 7.12, Drawing edit) Edit text: one item with texts (or a text note); the draw order: anything; Delete: notes only (the plan's own items are not deleted); Automatic: not for notes)
     const ord = !L.some((m) => m.kind === 'sheetgrid'); // ((beta 7.29, grid moved) the map sheets: not drawn in the plan's order
     Object.assign(vis, { copy: !!window.GeBox && drwCopyPlan(L.map((m) => m.id)).ids.length > 0, text: L.length === 1 && canText(L[0]), front: ord, forward: ord, backward: ord, back: ord, del: L.every((m) => !!delOf(m)), auto: !L.every(isNote) }); // ((beta 7.12) Delete: as the plan says for each)
@@ -5123,7 +5434,7 @@
     vis.scope = vis['h-'] || vis.color || vis.hl || vis['s-'] || vis.callout || vis.lead || vis['lw-'] || vis.napta;
     tb.querySelectorAll('[data-a]').forEach((b) => { const a = b.dataset.a; if (a in vis) b.hidden = !vis[a]; });
     const press = (a, on2) => tb.querySelectorAll(`[data-a="${a}"]`).forEach((b) => b.setAttribute('aria-pressed', String(!!on2))), seg = (a, v) => tb.querySelectorAll(`[data-a="${a}"] button`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
-    const T = L.filter((m) => canOf(m).text), LD = L.filter((m) => canOf(m).lead); press('bold', T.length && T.every(drwBoldNow)); press('italic', T.length && T.every(drwItalNow)); press('lead', LD.length && LD.every(drwLeadNow)); press('more', drw.tbMore); press('cloend', drwCloEndOn());
+    const T = L.filter((m) => canOf(m).text), LD = L.filter((m) => canOf(m).lead); press('bold', T.length && T.every(drwBoldNow)); press('italic', T.length && T.every(drwItalNow)); press('lead', LD.length && LD.every(drwLeadNow)); press('point', drwAimOn()); { const b = tb.querySelector('[data-a="lead"]'), ar = LD.length > 0 && LD.every((m) => m.ptr ? m.ptr.arw || m.ptr.hand || isEN(((M.mvPin || {})[m.id] || {}).to) : m.kind === 'cable'), w = ar ? 'Show arrow' : 'Line'; if (b.lastElementChild.textContent !== w) { b.lastElementChild.textContent = w; b.title = ar ? 'Its arrow to what it names: shown or hidden' : 'Line to its pole: on or off'; b.setAttribute('aria-label', ar ? 'Show its arrow' : 'Line to its pole'); } } press('more', drw.tbMore); press('cloend', drwCloEndOn());
     const cs = [...new Set(L.filter((m) => canOf(m).color).map((m) => +drwStyNow(m).color || 0))], sw = $('drawTbSw'), c1 = cs.length === 1 ? cs[0] : -1; // ((beta 7.12) a note's own colour)
     sw.style.background = c1 > 0 ? drwAciCss(c1) : 'conic-gradient(#e03131, #f59f00, #2f9e44, #1098ad, #1c7ed6, #ae3ec9, #e03131)'; sw.classList.toggle('mix', c1 <= 0);
     tb.querySelector('[data-a="color"]').title = `Colour: ${c1 > 0 ? TB_COLS.find((x) => x[0] === c1)[1].toLowerCase() : c1 === 0 ? 'as the plan' : 'mixed'}`;
@@ -5176,7 +5487,7 @@
     let K = drwTbMainOf(L, vis, 7); drwTbPut(K); more(); // ((beta 7.30) Highlight too: as many as fit
     { const cap = main.querySelector('.drwtbpair[data-k="ssz"] > i'); if (cap) cap.textContent = L.length && L.every((m) => m.kind === 'towerarrow') ? 'Width' : TB_PAIR.ssz; } // ((beta 7.25, tower arrow) its Size: its width
     { const cap = main.querySelector('.drwtbpair[data-k="lw"] > i'); if (cap) cap.textContent = L.length && L.every((m) => m.kind === 'refline' || m.kind === 'refarea') ? 'Width' : TB_PAIR.lw; } // ((beta 7.26, grid and reference items) a reference line's or area's weight: its width
-    while (K.length && !one()) { K = K.slice(0, -1); drwTbPut(K); more(); } // (what does not fit waits under More, the least used first)
+    while (K.length && !one()) { K = drwWide() < 700 && K.includes('hl') && K.includes('turn') ? K.filter((k) => k !== 'hl') : K.slice(0, -1); drwTbPut(K); more(); } // (what does not fit waits under More, the least used first; (beta 7.80, interface fix 7) the words are 12 px on a phone: Highlight goes before Turn)
     if (xb.hidden) drw.tbX = false; tb.classList.toggle('xopen', !!drw.tbX); xb.setAttribute('aria-expanded', String(!!drw.tbX)); xb.setAttribute('aria-pressed', String(!!drw.tbX));
     tb.dataset.main = K.join(' '); // (for a check: the bar's tools)
   }
@@ -5231,7 +5542,7 @@
     const tb = $('drawTb'); if (!tb || tb.hidden || !drw || !drw.view) return; const wr = $('drawWrap').getBoundingClientRect(), cr = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1, sc = drw.view.sc;
     let y0 = Infinity, y1 = -Infinity; for (const id of drwSels()) { const m = mvById(id), i = mvIx(id); if (!m) continue; const B = drwMvBox(m, i), a = B[4] * Math.PI / 180, ey = (Math.abs(Math.sin(a)) * B[2] + Math.abs(Math.cos(a)) * B[3]) / 2, [, py] = drwPx([B[0], B[1]]), c = cr.top - wr.top + py / d; y0 = Math.min(y0, c - ey * sc / d - 6); y1 = Math.max(y1, c + ey * sc / d + 6); }
     const place = (at) => { if (tb.classList.contains('bot') !== (at === 'bot')) tb.classList.toggle('bot', at === 'bot'); const h = tb.offsetHeight, info = $('drawCard'), ih = info.hidden ? 0 : info.offsetHeight + 8, top = 14, bot = Math.max(top, wr.height - h - 12 - ih); return { at, y: at === 'bot' ? bot : top, h }; }; // (top 14 px: its ✕ badge on its corner, inside the plan)
-    const pref = matchMedia('(max-width:699px)').matches ? 'bot' : 'top', held = !!(drw.mvDrag || drw.hDrag || drw.phDrag); // ((beta 7.21, editing aids) a phone: by the thumb)
+    const pref = drwWide() < 700 ? 'bot' : 'top', held = !!(drw.mvDrag || drw.hDrag || drw.phDrag); // ((beta 7.21, editing aids) a phone: by the thumb)
     let at = held && drw.tbAt ? drw.tbAt : pref, p = place(at); const over = (q) => y1 > q.y && y0 < q.y + q.h;
     if (!held && over(p)) { const q = place(at === 'top' ? 'bot' : 'top'); if (!over(q)) p = q; else p = place(at); }
     drw.tbAt = p.at; const T = `${Math.round(p.y)}px`, Hh = `${Math.round(p.y + p.h)}px`, wr2 = $('drawWrap'); if (tb.style.top !== T) tb.style.top = T; // (written only when it changes: drawn at every move of a pan)
@@ -5266,6 +5577,7 @@
     if (a === 'xtra') { drw.tbX = !drw.tbX; drwTbPal(false); drwTbRender(); return; } // ((beta 7.12, Drawing edit) a phone: the tools used less, shown or put away; (beta 7.21, editing aids) More, everywhere)
     if (drw.tbX && a !== 'scope') { drw.tbX = false; drwTbRender(); } // ((beta 7.21, editing aids) More put away to show what the tool did, as a menu (This one / All like it: it stays, the bar's tools next))
     if (a === 'more') { drw.tbMore = !drw.tbMore; drwSelSay(); drwTbRender(); return; }
+    if (a === 'point') { drwAim(drwAimOn() ? null : L[0].id); return; } if (a === 'pointauto') { drw.aim = null; drwTipSet(L[0], null); drwTbRender(); return; } // ((beta 7.86) where a label's arrow points
     if (a === 'text') { drwTxtEdit(L[0]); return; }
     if (a === 'cloend') { S.drwCloEnd = !drwCloEndOn(); persist(); drwTbRender(); toast(drwCloEndOn() ? 'Snap to cable ends: on (a closure or a NAP box dragged near where cables meet at its pole snaps onto it: cable ends meeting, a cable\'s end on a cable, a cable\'s end)' : 'Snap to cable ends: off (a closure slides along its cable only; a NAP box goes where it is let go)', 3500); LOG.info('draw.cloend', { on: drwCloEndOn() }); return; } // ((stage 37, item 143) this phone's or computer's choice
     if (a === 'copy') { drwCopyGo(L); return; } // ((stage 32) Copy: base point, then the copies follow the pointer (a computer); beside it, selected (a finger)
@@ -5303,23 +5615,24 @@
   /** A record's NAP (n 2: its second box) as the splicing page is asked for it: 'nap:<its box>'; '' without a NAP. */
   const drwNapKey = (id, n) => { const p = points.find((x) => String(x.id) === String(id)), B = p ? ODN.boxes({ records: [{ ...p, id: String(p.id), element: elemOf(p) }] }, {}).filter((x) => !x.lcp) : [], z = (n === 2 ? B.find((x) => x.slot === 2) : null) || B[0]; return z ? `nap:${z.key}` : ''; };
   function drwCtxOdn(L, M) {
-    if (!drw || !isOdn(drw.project) || L.length !== 1) return; const m = L[0], cab = CTX_CAB.has(m.kind), pid = pidOf(m) || (/^(nap|idt|clo|clolbl|pole|site|lbl|num|nat|bub):/.test(m.id) ? m.id.split(':')[1] : ''), it = pid ? drwEdById(pid) : null;
+    if (!drw || isAcc(drw.project) || L.length !== 1) return; const odn = isOdn(drw.project), m = L[0], cab = CTX_CAB.has(m.kind), pid = pidOf(m) || (/^(nap|idt|clo|clolbl|pole|site|lbl|num|nat|bub):/.test(m.id) ? m.id.split(':')[1] : ''), it = pid ? drwEdById(pid) : null;
     const add = (P, a, t, tip, ico, go, role) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', role || 'menuitem'); b.dataset.a = a; b.title = tip; if (ico) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); s.setAttribute('class', 'dpi'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); u.setAttribute('href', ico); s.appendChild(u); b.appendChild(s); } const c = document.createElement('span'); c.textContent = t; b.appendChild(c); b.addEventListener('click', () => go(b)); P.appendChild(b); return b; };
-    let focus = ''; if (cab) { const r = /^cab(?:name)?:R(?:UN )?(\d+)\|/.exec(m.id), on = r ? [+r[1]] : drwRunsAt(m.kind === 'cableline' ? m.id.slice(10) : ''), f = on.length ? drwRunOf(on[0]) : null; if (f && f.path && f.path.length > 1) focus = `cab:${fidOf(f)}`; } else if (it && CTX_BOX.has(m.kind) && splHooks.pin && splHooks.pin(it)) { focus = String(it.on && it.el !== 'Site' ? it.on.p.id : it.p.id); const z = /^(?:nap|idt):[^:]+(:2)?$/.exec(m.id); if (z) focus = drwNapKey(focus, z[1] ? 2 : 0) || focus; } /* (beta 7.77, the owner: "it did not show the exact NAP") a NAP's own block or ID: that NAP */
+    let focus = ''; if (cab) { const r = /^cab(?:name)?:R(?:UN )?(\d+)\|/.exec(m.id), on = r ? [+r[1]] : drwRunsAt(m.kind === 'cableline' ? m.id.slice(10) : ''), f = on.length ? drwRunOf(on[0]) : null; if (f && f.path && f.path.length > 1) focus = `cab:${fidOf(f)}`; } else if (it && CTX_BOX.has(m.kind) && splHooks.pin && splHooks.pin(it)) { focus = String(it.on && it.el !== 'Site' ? it.on.p.id : it.p.id); const z = /^(?:nap|idt):[^:]+(:2)?$/.exec(m.id); if (z && odn) focus = drwNapKey(focus, z[1] ? 2 : 0) || focus; else if (/^clo/.test(m.kind) && odn) focus = `clo:${focus}`; /* (beta 7.82) a closure: itself, not the NAP on its pole */ } /* (beta 7.77, the owner: "it did not show the exact NAP") a NAP's own block or ID: that NAP */
     if (!focus && !cab) return; if (M.childElementCount) M.appendChild(document.createElement('hr'));
     if (focus && splHooks.can && splHooks.can()) add(M, 'gospl', 'Go to splicing', `The splicing details ${cab ? 'of this cable' : 'here'}`, '#i-splice', () => { const proj = drw.project; drwCtxClose(); splHooks.open(proj, { focus }); });
     { const one = /^(nap|cab):/.test(focus), p = one ? null : points.find((x) => String(x.id) === String(focus)), B = p ? nbOf(p).filter((x) => !x.ex) : [], say = (q, id) => { const x = lkItem(q); add(M, x.a, x.a === 'lk' && id ? `Highlight ${id}\u2019s link` : x.t, x.tip, x.ico, () => { drwCtxClose(); guard(x.go, 'Not shown'); }); };
-      if (B.length > 1) B.forEach((z) => say(z.lcp ? { lcp: z.key } : { nap: z.key }, z.id || (z.lcp ? 'the LCP' : 'the NAP'))); else { const q = lkOfFocus(focus); if (q) say(q); } /* (a pole with an LCP and its NAP: each by its name) */ const n1 = B.find((x) => !x.lcp), z = /^nap:(.+)$/.exec(focus) || (n1 ? [0, n1.key] : null); if (z) opmItem(z[1]).forEach((x) => add(M, x.a, x.t, x.tip, x.ico, () => { drwCtxClose(); x.go(); })); if (z && abOn()) { const had = arList().some((a) => a.k === 'nap' && a.nap === z[1]); add(M, 'bound', had ? 'Change its boundary' : 'Draw its boundary', 'The area this NAP covers: tap its corners', '#i-odnarea', () => { drwCtxClose(); guard(() => arForNap(z[1], 'drawing'), 'Not drawn'); }); } } // (beta 7.77)
-    if (cab) { const b = add(M, 'cabgap', 'Space between cables', 'How far apart cables on the same street are drawn', '#i-route', () => { const was = M.querySelector('.sub'); if (was) { was.remove(); b.setAttribute('aria-expanded', 'false'); return; }
-      const now = ODN.gapOf(pmeta(drw.project)), D = document.createElement('div'); D.className = 'sub'; D.setAttribute('role', 'group'); D.setAttribute('aria-label', 'Space between cables'); ODN.CABLE_GAPS.forEach(([v, t]) => { const x = add(D, 'cabgapto', t, `${t}${v === 1 ? ' (as it comes)' : ''}`, '', () => drwGapSet(v), 'menuitemradio'); x.dataset.v = String(v); x.setAttribute('aria-checked', String(v === now)); });
+      if (B.length > 1) B.forEach((z) => say(z.lcp ? { lcp: z.key } : { nap: z.key }, z.id || (z.lcp ? 'the LCP' : 'the NAP'))); else { const q = lkOfFocus(focus); if (q) say(q); } /* (a pole with an LCP and its NAP: each by its name) */ const n1 = B.find((x) => !x.lcp), z = /^nap:(.+)$/.exec(focus) || (n1 ? [0, n1.key] : null); if (z) opmItem(z[1]).forEach((x) => add(M, x.a, x.t, x.tip, x.ico, () => { drwCtxClose(); x.go(); })); if (z && abOn()) { const had = arList().some((a) => a.k === 'nap' && a.nap === z[1]); add(M, 'bound', had ? 'Change its boundary' : 'Draw its boundary', 'The area this NAP covers: tap its corners', '#i-odnarea', () => { drwCtxClose(); guard(() => arForNap(z[1], 'drawing'), 'Not drawn'); }); }
+      { const k = z ? z[1] : (/^lcp:(.+)$/.exec(focus) || [])[1] || (B.length ? B[0].key : ''); if (k) ordItem(k).forEach((x) => add(M, x.a, x.t, x.tip, x.ico, () => { drwCtxClose(); guard(x.go, 'Not opened'); })); } } // (beta 7.77)
+    if (cab && (odn || ODN.lookOf(pmeta(drw.project)).sd)) { const b = add(M, 'cabgap', 'Space between cables', 'How far apart cables on the same street are drawn', '#i-route', () => { const was = M.querySelector('.sub'); if (was) { was.remove(); b.setAttribute('aria-expanded', 'false'); return; }
+      const now = cabGapNow(pmeta(drw.project)), D = document.createElement('div'); D.className = 'sub'; D.setAttribute('role', 'group'); D.setAttribute('aria-label', 'Space between cables'); ODN.CABLE_GAPS.forEach(([v, t]) => { const x = add(D, 'cabgapto', t, `${t}${v === 1 ? ' (as it comes)' : ''}`, '', () => drwGapSet(v), 'menuitemradio'); x.dataset.v = String(v); x.setAttribute('aria-checked', String(v === now)); });
       b.after(D); b.setAttribute('aria-expanded', 'true'); drwCtxPlace(+M.dataset.x || 0, +M.dataset.y || 0); (D.querySelector('[aria-checked="true"]') || D.querySelector('button')).focus({ preventScroll: true }); }); b.setAttribute('aria-haspopup', 'true'); b.setAttribute('aria-expanded', 'false'); }
   }
   /** The RUNs that go along a span (its key "a|b"), the first one first. */
   const drwRunsAt = (key) => { const [a, b] = String(key || '').split('|'); return drw && drw.R && drw.R.fib ? drw.R.fib.list.filter((f) => f.path && f.path.some((p, i) => i && ((f.path[i - 1] === a && p === b) || (f.path[i - 1] === b && p === a)))).map((f) => f.n) : []; };
   /** The space between the cables changed on the Drawing (in View: Edit on first, as any change to the plan): one step of Undo, the plan drawn again. */
   function drwGapSet(v) {
-    drwCtxClose(); if (!drw) return; const now = ODN.gapOf(pmeta(drw.project)); if (now === v) return; if (!drwEditing()) { drwModeSet('edit', 'menu'); if (!drwEditing()) return; }
-    drwUndoPush('space between cables', null, { og: now }); odnGapPut(v); LOG.info('draw.cable.gap', { v }); drwRecsShow();
+    drwCtxClose(); if (!drw) return; const now = cabGapNow(pmeta(drw.project)); if (now === v) return; if (!drwEditing()) { drwModeSet('edit', 'menu'); if (!drwEditing()) return; }
+    drwUndoPush('space between cables', null, { og: now }); cabGapPut(v); LOG.info('draw.cable.gap', { v }); drwRecsShow();
   }
   /** The menu opened at (x, y) (page pixels): the toolbar's tools for what is selected; at: the empty plan there ({ clientX, clientY }): Add text here. False: nothing to offer. */
   function drwCtxOpen(x, y, at) {
@@ -5340,7 +5653,7 @@
         const pr = el.getAttribute('aria-pressed'); item({ a, title: el.title, label: el.getAttribute('aria-label'), ico: el.querySelector('svg.dpi'), cap: cap(el), disabled: el.disabled, role: pr != null ? 'menuitemcheckbox' : 'menuitem', checked: pr != null ? pr === 'true' : null, go: () => drwCtxDo(a) });
       } }
     } else { const t = $('drawIcons').querySelector('[data-a="addtext"]'); item({ a: 'addtext', title: 'Add text here: type it, it goes where you clicked', label: 'Add text here', ico: t.querySelector('svg.dpi'), cap: 'Add text here', go: () => { drwCtxClose(); if (drw.add) drwAddEnd(); drwAddStart({ kind: 'text' }); if (drw.add) drwAddAt(at); } }); }
-    while (M.lastElementChild && M.lastElementChild.tagName === 'HR') M.lastElementChild.remove(); if (!at) drwCtxOdn(drwSels().map(mvById).filter(Boolean), M);
+    while (M.lastElementChild && M.lastElementChild.tagName === 'HR') M.lastElementChild.remove(); if (!at) drwCtxOdn(drwSels().map(mvById).filter(Boolean), M); else arDrwAdd(M, x, y, at);
     if (!M.childElementCount) return false;
     M.hidden = false; drwCtxPlace(x, y); M.dataset.x = String(x); M.dataset.y = String(y);
     const f = M.querySelector('button:not([disabled])'); if (f) f.focus({ preventScroll: true }); LOG.info('draw.ctx', { n: M.querySelectorAll('button').length, sel: drwSels().length }); return true;
@@ -6050,14 +6363,15 @@
     const P = $('drawModeSay'), E = $('drawModeEdit'); if (!P) return; clearTimeout(drwModeSayT);
     if (t == null) { P.hidden = true; P.textContent = ''; if (E) E.classList.remove('nudge'); return; }
     if (!drw || drw.modeSaid) return; drw.modeSaid = true; P.textContent = t; P.hidden = false; if (E) { E.classList.remove('nudge'); void E.offsetWidth; E.classList.add('nudge'); }
-    drwCardSync(); { const I = [$('drawCard'), $('drawHint')].find((x) => x && !x.hidden && x.offsetHeight); P.style.bottom = matchMedia('(max-width:699px)').matches && I ? `${I.offsetHeight + 22}px` : ''; } // (a phone: by the switch under the plan, above the information line)
+    drwCardSync(); { const I = [$('drawCard'), $('drawHint')].find((x) => x && !x.hidden && x.offsetHeight); P.style.bottom = drwWide() < 700 && I ? `${I.offsetHeight + 22}px` : ''; } // (a phone: by the switch under the plan, above the information line)
     LOG.info('draw.mode.say', {}); drwModeSayT = setTimeout(() => { P.hidden = true; if (E) E.classList.remove('nudge'); }, 2600);
   }
   /** A tap in View: a point says what it is (its record's line, as before the plan's tools; nothing of the plan selected), elsewhere a cable's run lit or the line put
    *  away; on the plan's elements also "Tap Edit to change the plan", once a visit. */
   function drwTapView(e) {
     const C = drwCands(e), pt = C.find((c) => c.pt), el = C.some((c) => c.id || c.photo); drw.tapC = null; drw.tapLast = null;
-    if (pt) drwPtTap(pt.pt, null); else drwTapNone(e, false);
+    const bx = isOdn(drw.project) ? C.find((c) => c.pt || /^(nap|idt|clo|clolbl):/.test(c.id || '')) : null, bp = bx && !bx.pt ? pidOf(mvById(bx.id)) : null; drw.viewHit = bp != null ? bx.id : ''; // ((beta 7.83, photo 2) an ODN's box or closure itself: its pole's line, its own link lit)
+    if (bp != null) drwPtTap(bp, null); else if (pt) drwPtTap(pt.pt, null); else drwTapNone(e, false);
     if (el && drwModeOn()) drwModeSay(drwPhUnder(e) ? `${matchMedia('(pointer:coarse)').matches ? 'Double-tap' : 'Double-click'} a photo to open it` : 'Tap Edit to change the plan'); // ((beta 7.70) on a photo: how it opens)
   }
   /** The right-click menu in View (x, y: page pixels; hit: what is there, { clientX, clientY }, or null on the empty plan): Edit this, or Edit. */
@@ -6068,6 +6382,7 @@
     b.addEventListener('click', () => { drwCtxClose(); if (!drw) return; drwModeSet('edit', 'menu'); if (hit) { drw.tapC = null; drwTapAt0({ clientX: hit.clientX, clientY: hit.clientY, pointerType: 'mouse' }, false); drw.tapLast = null; } });
     M.appendChild(b); if (hit) { const c = drwCands(hit).find((q) => q.id); if (c) drwCtxOdn([mvById(c.id)].filter(Boolean), M); }
     else if (abOn()) abItems('drawing').forEach((x) => { const n = document.createElement('button'); n.type = 'button'; n.setAttribute('role', 'menuitem'); n.dataset.a = x.a; n.title = x.tip; n.innerHTML = `<svg class="dpi" viewBox="0 0 24 24" aria-hidden="true"><use href="${x.ico}"/></svg><span>${x.t}</span>`; n.addEventListener('click', () => { drwCtxClose(); guard(x.go, 'Not drawn'); }); M.appendChild(n); }); // (beta 7.77)
+    if (!hit) arDrwAdd(M, x, y); // (beta 7.81)
     M.hidden = false; drwCtxPlace(x, y); M.dataset.x = String(x); M.dataset.y = String(y); b.focus({ preventScroll: true }); LOG.info('draw.ctx', { n: M.querySelectorAll('button').length, view: true }); return true;
   }
   $('drawMode').addEventListener('click', (e) => { const b = e.target.closest('button[data-m]'); if (!b || !drw) return; e.preventDefault(); drwModeSet(b.dataset.m, 'button'); });
@@ -6234,7 +6549,7 @@
     if (k === 'photo') P.innerHTML = `<b>Add a photo</b><div class="tiles">${tile('cam', 'cam', 'Camera', 'Take a photo with the camera')}${tile('gal', 'img', 'Gallery', 'Choose a photo from the gallery')}</div><p class="hint">Then tap the plan where it goes. It is printed on the plan, its PDF and the One PDF, as the poles' photos are.</p>`;
     else if (k === 'hidden') { const H = Object.keys(pmeta(drw.project).mvHide || {}), nm = (id) => { const m = mvById(id); return m ? drwMvName(m) : ((MV_NOUN[mvKindOf(id)] || ['item'])[0]).replace(/^./, (c) => c.toUpperCase()); };
       P.innerHTML = `<b>Deleted from the plan (${H.length})</b><div class="hidl">${H.map((id) => `<div class="hidr"><span>${hEsc(nm(id))}</span><button type="button" data-a="unhide" data-id="${hEsc(id)}" aria-label="Show ${hEsc(nm(id))} again" title="Show it on the plan again"><svg class="dpi" aria-hidden="true"><use href="#ce-undo"/></svg><span>Show</span></button></div>`).join('')}</div>${H.length > 1 ? `<div class="tiles">${tile('unhideall', 'undo', 'Show all', 'Every item deleted from the plan shown again')}</div>` : ''}<p class="hint">Deleted from the plan only: their records are as they were.</p>`; } // ((beta 7.12, Drawing edit) the items deleted from the plan only, each shown again)
-    else { const C = drwPinsN(drw.project), nh = Object.keys(pmeta(drw.project).mvHide || {}).length; P.innerHTML = `<b>More</b><div class="tiles">${tile('several', 'sel2', 'Several', 'Select several: each tap adds one or takes it off', { pressed: !!drw.tbMore })}${tile('box', 'boxsel', 'Box', 'Select by a box: drag on the plan, left to right for what is wholly inside, right to left for what the box touches too', { pressed: !!drw.boxOn })}${tile('phlines', 'lead', 'Photo lines', 'Lines from the photos to their poles: on or off (Plan style › Photos › Line to its pole)', { pressed: !!plStyle().lead.photo })}${tile('autoall', 'auto', 'All automatic', 'Everything back where and as the plan puts it (asked first; the notes stay)', { dis: !C.n })}${drw.plWant ? tile('autoset', drwAutoOn() ? 'auto' : 'autooff', drwAutoOn() ? 'Auto On' : 'Auto Off', drwAutoOn() ? 'Automatic: On. Every edit makes the plan again behind it (tap: Off, edits drawn at once, no plan made)' : 'Automatic: Off. Edits are drawn at once, no plan is made (tap: On)', { pressed: !drwAutoOn() }) : ''}${drwLockOn() ? tile('rearr', 'move', 'Re-arrange', 'Re-arrange automatically: the plan places again everything you have not placed yourself (asked first; ↶ Undo puts it back)') : ''}${nh ? tile('hidden', 'eyeoff', `Hidden (${nh})`, `The items deleted from the plan only (${nh}): show them again`) : ''}</div>`; }
+    else { /* ((beta 7.80, interface fix 18) All automatic and Re-arrange are in the list of the orange button only, where the user sees what goes back) */ const nh = Object.keys(pmeta(drw.project).mvHide || {}).length; P.innerHTML = `<b>More</b><div class="tiles">${tile('several', 'sel2', 'Several', 'Select several: each tap adds one or takes it off', { pressed: !!drw.tbMore })}${tile('box', 'boxsel', 'Box', 'Select by a box: drag on the plan, left to right for what is wholly inside, right to left for what the box touches too', { pressed: !!drw.boxOn })}${tile('phlines', 'lead', 'Photo lines', 'Lines from the photos to their poles: on or off (Plan style › Photos › Line to its pole)', { pressed: !!plStyle().lead.photo })}${drw.plWant ? tile('autoset', drwAutoOn() ? 'auto' : 'autooff', drwAutoOn() ? 'Auto On' : 'Auto Off', drwAutoOn() ? 'Automatic: On. Every edit makes the plan again behind it (tap: Off, edits drawn at once, no plan made)' : 'Automatic: Off. Edits are drawn at once, no plan is made (tap: On)', { pressed: !drwAutoOn() }) : ''}${nh ? tile('hidden', 'eyeoff', `Hidden (${nh})`, `The items deleted from the plan only (${nh}): show them again`) : ''}</div>`; }
     P.hidden = false; drwIcoRender();
   }
   $('drawIcons').addEventListener('click', (e) => {
@@ -6253,9 +6568,7 @@
     if (a === 'several') { drw.tbMore = !drw.tbMore; drwIcoPop(null); if (drw.add) drwAddEnd(); if (drwSels().length) drwSelSay(); drwTbRender(); drwIcoRender(); return; }
     if (a === 'box') { drwIcoPop(null); drwBoxSet(!drw.boxOn, 'more'); return; } // ((stage 32, item 91) Box: a finger's drag draws a box
     if (a === 'phlines') { drwPhLines(!plStyle().lead.photo); drwIcoPop('more'); return; }
-    if (a === 'autoall') { drwIcoPop(null); drwPhAutoAll(); return; }
     if (a === 'autoset') { drwAutoSet(!drwAutoOn(), 'more'); drwIcoPop('more'); return; } // ((beta 7.22, automatic) Automatic On / Off (a phone: here only)
-    if (a === 'rearr') { drwIcoPop(null); drwRearrange(); return; } // ((beta 7.21, fast edits) Re-arrange automatically, shown while the plan's places are kept)
     if (a === 'hidden') { drwIcoPop('hidden'); return; } // ((beta 7.12, Drawing edit) the items deleted from the plan only)
     if (a === 'unhide' || a === 'unhideall') { drwUnhide(a === 'unhide' ? [b.dataset.id] : null); const n = Object.keys(pmeta(drw.project).mvHide || {}).length; drwIcoPop(n ? 'hidden' : null); }
   });
@@ -6287,7 +6600,7 @@
      Show on map (all of it) and its splicing. drwPlaceNow, drwPlaceBack: the Drawing's view and selection, given back by "‹ Drawing" on the map and
      after the record opened over it (drwRec) is saved or closed. */
   const drwCardFold = { view: false, edit: null }; // (edit, null: as the screen: open on a computer, closed on a phone)
-  const drwCardOpen = (info) => { const wide = window.innerWidth >= 700, ed = drw.mode === 'edit', f = drwCardFold[ed ? 'edit' : 'view']; return f == null ? wide : f || ((wide || !ed) && !!info.querySelector('button,select')); };
+  const drwCardOpen = (info) => { const wide = drwWide() >= 700, ed = drw.mode === 'edit', f = drwCardFold[ed ? 'edit' : 'view']; return f == null ? wide : f || ((wide || !ed) && !!info.querySelector('button,select')); };
   let drwCardKey = '', drwRet = null, drwRec = null; // (drwRet: the Drawing left by Show on map; drwRec: left under a record opened from its card)
   /** What the card is of: { it, rec } a point and its record, { run } a cable, or null (the line alone). */
   function drwCardOf() {
@@ -6310,7 +6623,7 @@
   function drwCardSync() {
     const K = $('drawCard'), info = $('drawInfo'); if (!K) return; const on = !!drw && !info.hidden; if (K.hidden === on) K.hidden = !on;
     const row = $('drawCardRow'), au = info.querySelector('#drawMvAuto,#drawPhAuto'), old = [...row.querySelectorAll('#drawMvAuto,#drawPhAuto')];
-    if (!on) { drwCardKey = ''; old.forEach((b) => b.remove()); return; }
+    if (!on) { drwCardKey = ''; lkPicked = ''; old.forEach((b) => b.remove()); return; }
     const c = drwCardOf(), key = c ? `${drw.mode}|${c.run ? `run:${c.run.n}` : c.it.p.id}|${drwSels().join()}` : 'plain', D = $('drawCardMore'); K.classList.toggle('plain', !c); K.classList.toggle('ed', drw.mode === 'edit');
     if (c && au) { old.forEach((b) => b.remove()); row.append(au); au.of = info.textContent; } else old.forEach((b) => { if (!c || b.of !== info.textContent) b.remove(); }); // (Back to automatic, written on the line: in the card's row)
     if (key !== drwCardKey) { drwCardKey = key; D.open = !c || drwCardOpen(info); K.scrollTop = 0; }
@@ -6318,7 +6631,7 @@
     const t = drwCardName(c); if ($('drawCardT').textContent !== t) $('drawCardT').textContent = $('drawCardT').title = t;
     $('drawCardRec').hidden = !!c.run; const nPh = c.run ? 0 : drwPhotosOf(c.rec).length; $('drawCardPh').hidden = !nPh; $('drawCardPh').textContent = nPh > 1 ? `Photos (${nPh})` : 'Photo'; if (cefHooks.cardRow) cefHooks.cardRow(c); arCardRow(c.run ? null : c); if (splHooks.cardRow) splHooks.cardRow(c); boxCardRow(c);
     // ((beta 7.70) a phone in Edit: one row whatever is in it (the plan stays in view): where the buttons do not fit, their short words (data-s))
-    K.classList.remove('tight'); if (drw.mode === 'edit' && matchMedia('(max-width:699px)').matches) { const B = [...row.children].filter((b) => b.offsetWidth); if (B.length > 1 && B[B.length - 1].offsetTop > B[0].offsetTop + 4) { row.querySelectorAll('#drawMvAuto,#drawPhAuto').forEach((b) => { b.dataset.s = 'Automatic'; }); K.classList.add('tight'); } }
+    K.classList.remove('tight'); if (drw.mode === 'edit' && drwWide() < 700) { const B = [...row.children].filter((b) => b.offsetWidth); if (B.length > 1 && B[B.length - 1].offsetTop > B[0].offsetTop + 4) { row.querySelectorAll('#drawMvAuto,#drawPhAuto').forEach((b) => { b.dataset.s = 'Automatic'; }); K.classList.add('tight'); } }
   }
   /** (beta 7.72, ODN) The card of a box of a kind no longer offered: Change to NAP 1x16 / LCP 1x4 (its record saved; one step of Undo). */
   function boxCardRow(c) {
@@ -6399,7 +6712,7 @@
     const cv = $('drawCanvas'), r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1, tx = (e.clientX - r.left) * d, ty = (e.clientY - r.top) * d, info = $('drawInfo');
     drw.sel = null; drw.selPh = null; drw.mvSel = null; drw.mvSels = []; drw.tbMore = false; drw.tbAll = false; drw.tbX = false; drw.selRun = null;
     let bc = null; (drw.hitL || []).forEach(({ n, lines }) => lines.forEach((Ln) => { for (let k = 1; k < Ln.length; k++) { const a = Ln[k - 1], b = Ln[k], vx = b[0] - a[0], vy = b[1] - a[1], t = Math.max(0, Math.min(1, ((tx - a[0]) * vx + (ty - a[1]) * vy) / (vx * vx + vy * vy || 1))), dd = Math.hypot(a[0] + vx * t - tx, a[1] + vy * t - ty); if (dd < 16 * d && (!bc || dd < bc.dd)) bc = { n, dd }; } }));
-    if (bc) drwRunSay(bc.n);
+    if (bc) drwRunSay(bc.n); else if (!add) { const L0 = arPick ? [] : arDrwAt(e, true); if (L0.length) setTimeout(() => mapMenu(arItems(L0, 'drawing'), { clientX: e.clientX, clientY: e.clientY }, arTitle(L0)), 0); } // ((beta 7.81) an area's line tapped)
     if (drw.selRun == null) { info.hidden = true; $('drawHint').hidden = !!S.drawHintOff; } // (v2.42.26: a cable tapped keeps its line)
     drwTbRender(); if (cefHooks.drawSync) cefHooks.drawSync(); if (splHooks.drawSync) splHooks.drawSync(); drawDrawing();
   }
@@ -6408,6 +6721,7 @@
   function drwTapAt(e, add0) {
     if (e.pointerType !== 'mouse' && !add0) { const A = drw.phTap, id = drwPhUnder(e), t = Date.now(); drw.phTap = id ? { id, t, x: e.clientX, y: e.clientY } : null; if (id && A && A.id === id && t - A.t < DBL_MS && Math.hypot(A.x - e.clientX, A.y - e.clientY) < 16) { drw.phTap = null; if (drwDblPhoto(e)) return; } } // ((beta 7.70) a photo double-tapped, in View or Edit: opened)
     if (!drwEditing()) { drwTapView(e); return; } // ((beta 7.14, View / Edit) View: nothing of the plan selected)
+    if (drwAimOn()) { const m = mvById(drw.aim), f = drwEN(e); drw.aim = null; drw.tapLast = null; drwTipSet(m, null, f); drwSelSay(); drwTbRender(); return; } // ((beta 7.86) Point arrow)
     // ((beta 7.12, Drawing edit) a finger's second tap on the same spot within DBL_MS, on the one item the first selected, an item with texts: its text editor (a double-tap);
     // the taps kept, for a mouse's double-click (dblclick: the item the first click selected))
     const now = Date.now(), PT = drw.tapLast, many = !!add0 || !!drw.tbMore;
@@ -6465,7 +6779,24 @@
   }
   /** (stage 37, item 142) The tags under a point: a pole's (poleTags); a handhole's, manhole's or service box's closure (boxClo): CL, as the plan draws it beside the box. */
   const itemTags = (it) => (it.el === 'Pole' ? poleTags(it) : boxClo(it.p) ? [['CL', '#c2255c']] : []);
-  function drawDrawing() {
+  /* ---- (beta 7.80) the Drawing zoomed and moved: about the point under the pointer or between the fingers, in every mode; one drawing a frame, and where the plan takes long to draw (a phone, a large plan), the picture
+     as it was, scaled, until the fingers rest ---- */
+  const drwWorldAt = (x, y) => { const cv = $('drawCanvas'), r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1, v = drw.view; return [v.cx + ((x - r.left) * d - cv.width / 2) / v.sc, v.cy - ((y - r.top) * d - cv.height / 2) / v.sc]; };
+  /** The Drawing at scale sc, what is at (x, y) of the page staying there (w: the place that shall be there). */
+  function drwZoomAt(sc, x, y, w) { const cv = $('drawCanvas'), r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1, W = w || drwWorldAt(x, y), s = Math.max(0.01, Math.min(500 * d, sc)); drwQuickKeep(); drw.view.sc = s; drw.view.cx = W[0] - ((x - r.left) * d - cv.width / 2) / s; drw.view.cy = W[1] + ((y - r.top) * d - cv.height / 2) / s; }
+  let drwMs = 0, drwQ = null, drwQOn = false, drwQT = 0; // (drwMs: how long the last whole drawing took; drwQ: the picture kept, and its view)
+  function drwQuickKeep() {
+    if (drwMs < 14 || !drw || !drw.view) return; const cv = $('drawCanvas'), v = drw.view, k = drwQ ? v.sc / drwQ.v.sc : 1; if (drwQ && k < 3 && k > 0.4) return; if (drwQ) drawDrawing(); /* (far from it by now: drawn once, and kept anew) */
+    const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); drwQ = { c, v: { ...drw.view } };
+  }
+  function drwQuickPaint() {
+    drwQOn = false; if (!drw || !drw.view) return; if (!drwQ) { drawDrawing(); return; } const cv = $('drawCanvas'), g = cv.getContext('2d'), v = drw.view, q = drwQ, k = v.sc / q.v.sc; $('drawTb').style.visibility = $('drawTbHl').style.visibility = 'hidden';
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.setLineDash([]); g.fillStyle = drwDark() ? '#1b1f27' : '#fbfbf8'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(q.c, cv.width / 2 + (q.v.cx - v.cx) * v.sc - cv.width / 2 * k, cv.height / 2 - (q.v.cy - v.cy) * v.sc - cv.height / 2 * k, cv.width * k, cv.height * k);
+  }
+  function drwQuick() { clearTimeout(drwQT); drwQT = setTimeout(drwQuickEnd, 260); if (drwQOn) return; drwQOn = true; requestAnimationFrame(drwQuickPaint); }
+  function drwQuickEnd() { clearTimeout(drwQT); if (!drwQ) return; drwQ = null; $('drawTb').style.visibility = $('drawTbHl').style.visibility = ''; if (drw && drw.view) drawDrawing(); }
+  function drawDrawing() { const t = performance.now(); drawDrawing0(); const ms = performance.now() - t; drwMs = ms > drwMs ? ms : drwMs * 0.7 + ms * 0.3; }
+  function drawDrawing0() {
     if (!drw || !drw.view) return;
     { const sg = `${!!drw.plWant}|${drwEd}|${drwPlanOn()}|${drw.labels}|${drw.add ? drw.add.kind : ''}|${drw.icoPop || ''}|${drwUndoStack.length}|${drwRedoStack.length}|${!!drw.tbMore}|${(drw.mvSels || []).length}|${drw.mode}`; if (sg !== drw.icoSig) { drw.icoSig = sg; drwIcoRender(); } } // ((beta 7.12, Drawing edit) the row of tools as the Drawing is now: Edit route, Labels, adding, Undo)
     drw.phHit = []; drw.rkDrawn = 0; // (beta 7.8, Drawing photos) the photo frames drawn, for a finger ((beta 7.11, Drawing tools) drwCands) ((stage 35, item 123) the roads drawn under it, drwRoadsPaint)
@@ -6846,13 +7177,11 @@
         if (!bx && !hD && !sp && e.pointerType !== 'mouse' && drwBoxCan(e, true)) { const SL = drwSels(), onSel = (mvD && SL.includes(mvD.id)) || (phD && SL.includes(`ph:${phD.id}`)), x0 = e.clientX, y0 = e.clientY, cmd = drwCmdSelWaits(); // ((stage 32) a finger held still, then a drag: a box (not on what is selected: that drag moves it all)
           if (!onSel) lpT = setTimeout(() => { lpT = 0; if (!drw || drw.ptrs.size !== 1 || moved >= 8 || bx) return; mvD = null; phD = null; drw.mvDrag = null; drw.phDrag = null; bx = { x0, y0, x1: x0, y1: y0, add: !!drw.tbMore, shift: false, cmd, lp: true }; try { if (navigator.vibrate) navigator.vibrate(12); } catch (x) { /* */ } LOG.info('draw.box.hold', {}); }, DRW_LP); } }
       if (drw.ptrs.size === 2) { if (arD >= 0) { if (arPick && arPick.g >= 0) { arPick.g = -1; arBack(); } arD = -1; } clearTimeout(lpT); lpT = 0; if (bx) { bx = null; drwBoxDrop(); } if (phD) { phD = null; drw.phDrag = null; } if (mvD) { mvD = null; if (drw.mvDrag) { drw.mvDrag = null; drawDrawing(); } } if (hD) { hD = null; if (drw.hDrag) { drw.hDrag = null; drawDrawing(); } } const [a, b] = [...drw.ptrs.values()]; pinch = { dist: Math.hypot(a[0] - b[0], a[1] - b[1]), sc: drw.view.sc };
-        if (drwEd) { const r = cv.getBoundingClientRect(), m = [(a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top]; pinch.m = m; pinch.w = [drw.view.cx + (m[0] * d() - cv.width / 2) / drw.view.sc, drw.view.cy - (m[1] * d() - cv.height / 2) / drw.view.sc]; } } }); // (beta 6.7, Edit route: two fingers move and zoom it, about their middle)
+        pinch.w = drwWorldAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); } }); // (beta 6.7, Edit route: two fingers move and zoom it, about their middle)
     cv.addEventListener('pointermove', (e) => {
       if (drw && !drw.ptrs.size && e.pointerType === 'mouse') drwHover(e); // ((beta 7.21, editing aids) the pointer says what a press there does)
       if (!drw || !drw.ptrs.has(e.pointerId)) return; drw.ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-      if (drw.ptrs.size === 2 && pinch) { const [a, b] = [...drw.ptrs.values()]; drw.view.sc = Math.max(0.01, pinch.sc * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.dist); moved = 99;
-        if (pinch.w) { const r = cv.getBoundingClientRect(), m = [(a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top]; drw.view.cx = pinch.w[0] - (m[0] * d() - cv.width / 2) / drw.view.sc; drw.view.cy = pinch.w[1] + (m[1] * d() - cv.height / 2) / drw.view.sc; }
-        drawDrawing(); return; }
+      if (drw.ptrs.size === 2 && pinch) { const [a, b] = [...drw.ptrs.values()]; moved = 99; drwZoomAt(pinch.sc * Math.hypot(a[0] - b[0], a[1] - b[1]) / (pinch.dist || 1), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, pinch.w); drwQuick(); return; } // ((beta 7.80) in View too: what was between the fingers stays between them)
       const dx = e.clientX - last[0], dy = e.clientY - last[1]; last = [e.clientX, e.clientY]; moved += Math.abs(dx) + Math.abs(dy);
       if (ctxHere && moved >= 8) drwCtxClose(); // ((beta 7.13, Drawing fixes) the right button dragged on: the plan panned, its menu put away)
       if (lpT && moved >= 8) { clearTimeout(lpT); lpT = 0; } // ((stage 32) moved before the long press: a pan or a drag, as before
@@ -6870,10 +7199,10 @@
           else if (!D.snap) { if (D.gd === undefined) D.gd = drwGuideFor(D); const r = drwGuideStep(D, dx, dy, e.altKey, (e.pointerType === 'mouse' ? 6 : 8) * d(), (q) => { if (drw && drw.mvDrag === D) { D.dx = q.dx; D.dy = q.dy; D.lines = q.lines; drawDrawing(); } }); dx = r.dx; dy = r.dy; D.lines = r.lines; } else { D.snap.tol = (e.pointerType === 'mouse' ? 12 : 20) * d(); D.snap.free = !!e.altKey; } // ((stage 37, item 143) a closure: snapped to a cable's end within 12 px (a finger: 20); Alt: free along its cable // ((beta 7.21, editing aids) lined up with what is near, the guides shown; Alt: free; a closure or a loop: along its cable)
           D.dx = dx; D.dy = dy; drawDrawing(); } return; }
       if (drwEd && (rtDrawing() || rtGrab || rtDraft || rtMpan || (e.pointerType === 'mouse' && e.buttons !== 1))) return; // beta 6.7, Edit route: ✎ one finger draws (Route's gestures, rtGest); ✋ one finger moves it
-      drw.view.cx -= dx * d() / drw.view.sc; drw.view.cy += dy * d() / drw.view.sc; drawDrawing();
+      drwQuickKeep(); drw.view.cx -= dx * d() / drw.view.sc; drw.view.cy += dy * d() / drw.view.sc; drwQuick();
     });
     const up = (e) => {
-      if (!drw) return; drw.ptrs.delete(e.pointerId); if (drw.ptrs.size < 2) pinch = null; clearTimeout(lpT); lpT = 0; if (sp && !drw.ptrs.size) { sp = false; $('drawCanvas').style.cursor = drwSpace ? 'grab' : ''; if (moved < 8) { drawDrawing(); return; } } // ((stage 32) Space + a click: nothing taken
+      if (!drw) return; drw.ptrs.delete(e.pointerId); if (drw.ptrs.size < 2) pinch = null; if (!drw.ptrs.size) drwQuickEnd(); clearTimeout(lpT); lpT = 0; if (sp && !drw.ptrs.size) { sp = false; $('drawCanvas').style.cursor = drwSpace ? 'grab' : ''; if (moved < 8) { drawDrawing(); return; } } // ((stage 32) Space + a click: nothing taken
       if (arD >= 0 && arPick && moved >= 8) { const i = arD; arD = -1; arMove(i, RT_DRW.ll(arAt(e)), true); return; }
       if (bx) { const B = bx; bx = null; const shown = drw.box === B; if (shown) { drw.box = null; window.GeBox.hide(document); } // ((stage 32, item 91) the box let go: what it takes; only a tap: a tap, as before
         if (B.dead) { drawDrawing(); return; } if (shown && e.type === 'pointerup') { B.x1 = e.clientX; B.y1 = e.clientY; B.shift = B.shift || !!e.shiftKey; drwBoxEnd(B); return; } if (shown) { drawDrawing(); return; } }
@@ -6907,7 +7236,8 @@
       if (!C.some((c) => c.id && S0.has(c.id))) { drw.tapC = null; drwTapAt0(e, false); drw.tapLast = null; } // (what a tap there selects; on one selected: the selection as it is)
       drwCtxOpen(e.clientX, e.clientY);
     });
-    cv.addEventListener('wheel', (e) => { if (!drw) return; e.preventDefault(); drwCtxClose(); drw.view.sc *= e.deltaY < 0 ? 1.15 : 1 / 1.15; drawDrawing(); }, { passive: false });
+    const zmGl = GeZoom.glide({ step: (dz, x, y) => { if (!drw || !drw.view) return; drwZoomAt(drw.view.sc * 2 ** dz, x, y); drwQuick(); }, end: () => drwQuickEnd() }); // ((beta 7.80) about the pointer, smoothly; a trackpad as far as the fingers moved)
+    cv.addEventListener('wheel', (e) => { if (!drw) return; e.preventDefault(); drwCtxClose(); zmGl.by(GeZoom.stepOf(e, 0.22), e.clientX, e.clientY, Math.abs(e.deltaY) < 50); }, { passive: false });
     window.addEventListener('resize', () => { if (drw && !$('drawing').hidden) { sizeDrawing(); drawDrawing(); } });
   })();
   $('drawFit').addEventListener('click', () => { fitDrawing(); drawDrawing(); });
@@ -7268,10 +7598,25 @@
      Reset to recommended, the main choices and the others); never this
      project's pole numbers nor the Plan file section (template, logo, loops in the PMI, roads, kind of drawing, UTM zone). beta 6.7 (UX
      step 6; reviewer): it says the owner colours and their legend texts go back to the standard four (RTA_STD). */
-  $('stReset').addEventListener('click', async () => {
-    if (!(await ask('Reset to recommended?', `Every look choice goes back: the main ones to the company standard, the others (sizes, colours, cables and their span length allowance, ${DEF.exp.focPct} %, tower site, location map, map sheets) to their defaults. The owner colours and their legend texts go back to the standard four (${RTA_STD.map((x) => x.text).join(', ')}): owner colours you added are taken off. Not changed: this project’s pole numbers and More settings › Plan file (template, logo, loops in the PMI, roads, kind of drawing, UTM zone). Use company standard, at the top, changes only the main look and keeps your other choices.`, [{ label: 'Cancel', value: false }, { label: 'Reset', value: true, primary: true }]))) return; // ((beta 7.8, Plan style cards): Reset to recommended, was Reset…)
+  /** Everything back: what Reset to recommended did until 7.79 ((beta 7.80, interface fix 25) one of the two answers of Back to the company standard…, plStdAsk). */
+  function plResetAll() {
     delete S.plStyle; S.exp.dxfLabels = PL_STD.dxfLabels; S.exp.dxfClampType = PL_STD.dxfClampType; S.exp.dxfBoqGrid = PL_STD.dxfBoqGrid; S.exp.focPct = DEF.exp.focPct; /* 2.45.1 / beta 6.9: the span length allowance back to 10 % */ delete S.exp.focMode; delete S.exp.focM; /* ((beta 7.16, Span allowance) in % again) */ persist(); syncExpUi(); renderStyle(); if (drw) renderDrawBar(); toast('Plan style: the company standard and the defaults', 2500);
-  });
+  }
+  /** (beta 7.80, interface fix 25) The other choices that differ from their defaults, by their cards' names: what Everything puts back beside the main ones (plStdDiff). */
+  const PL_PART = { num: 'Pole numbers', pole: 'Pole details', span: 'Span lengths', lead: 'Lines to the poles', cab: 'Cable labels', photo: 'Photos', lm: 'Landmarks', vic: 'Location map', grid: 'Map sheets', id: 'Box names', clamp: 'Clamp types', jn: 'Junction names', clo: 'Closures', nap: 'NAP blocks', crowd: 'Crowded places', site: 'Tower site', odf: 'ODF', gnd: 'Grounding', aclo: 'Automatic closures' };
+  function plOtherDiff() {
+    const now = plStyle(), k0 = S.plStyle; let def; try { delete S.plStyle; def = plStyle(); } finally { if (k0 !== undefined) S.plStyle = k0; }
+    const main = (P) => ({ ...P, num: { ...P.num, rta: { ...P.num.rta, on: 1 } }, photo: { ...P.photo, size: 1, stamp: 1 }, cab: { ...P.cab, boxLoops: 1 } }), A = main(now), B = main(def), L = Object.keys(A).filter((k) => JSON.stringify(A[k]) !== JSON.stringify(B[k])).map((k) => PL_PART[k] || 'other choices');
+    if (S.exp.focMode === 'm' || +S.exp.focPct !== +DEF.exp.focPct) L.push('Span length allowance'); return [...new Set(L)];
+  }
+  /** One way back, at the top: Main choices (useStd), Everything (plResetAll) or Cancel; what each changes is listed. */
+  async function plStdAsk() {
+    const D = plStdDiff(), O = plOtherDiff(), own = plStyle().num.rta.cats.filter((x) => x.k === 'owner' && !RTA_STD.some((q) => q.k === 'owner' && String(q.owner).toUpperCase() === String(x.owner).toUpperCase())).map((x) => x.owner); if (!D.length && !O.length) return;
+    const how = await ask('Back to the company standard?', `Main choices: ${D.length ? `${D.map(([k, v]) => `${k} (now ${v})`).join(', ')}. Your other choices stay.` : 'they are the company standard already.'}\n\nEverything: ${D.length ? 'those, and ' : ''}${O.length ? `${O.join(', ')} go back to their defaults` : 'every other choice (they are at their defaults already)'}.${own.length ? ` The owner colours you added are taken off: ${own.join(', ')}.` : ''}\n\nNot changed by either: this project\u2019s pole numbers, and More settings \u203a Plan file.`,
+      [{ label: 'Cancel', value: '' }, ...(D.length ? [{ label: 'Main choices', value: 'main', primary: !O.length }] : []), { label: 'Everything', value: 'all', primary: !D.length }]);
+    if (how === 'main') useStd(); else if (how === 'all') plResetAll();
+  }
+  $('stReset').addEventListener('click', () => guard(plStdAsk, 'Not changed'));
   $('stDone').addEventListener('click', () => closeSheet());
   $('stPhSize').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) setPl('photo', 'size', +b.dataset.v); }); // Drawing style › Photos: Small, Normal, Large, Extra large
   $('stPhStamp').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) setPl('photo', 'stamp', b.dataset.v); }); // beta 6.4: Stamp on the photos: Off, Lat-long, Lat-long + address
@@ -7862,13 +8207,15 @@
     /** (beta 7.76.1, data link 22) What an ODN project's own KMZ says of a NAP's or an LCP's pin (vendor/odn/kmz.js folders): kept beside x, never in it (x.element marks an element of an As-Plan). */
     const odnOf = (pm) => { const o = {}; all(pm, 'Data').forEach((d) => { const k = d.getAttribute('name'); if (k && KML_ODN.has(k)) { const v = txt(d, 'value').slice(0, 120); if (v) o[k] = v; } }); return o.box === 'NAP' || o.box === 'LCP' || (o.nap && (o.splitter || o.ports)) || (o.lcp && o.splitter) ? o : null; };
     /** (beta 7.78, the owner's gap 27) What the app's own KMZ says of a cable's line (its length and its RUN mark it as one): new or existing, its size, type and own ID, how it is laid, its name (cable). */
-    const cabOfLine = (pm) => { const o = {}; all(pm, 'Data').forEach((d) => { const k = d.getAttribute('name'); if (k && KML_CAB.has(k)) { const v = txt(d, 'value').slice(0, 60); if (v) o[k] = v; } }); const own = o.length_m && (o.run || o.fiber) && (o.cable_type || o.cores || o.status === 'Existing'); delete o.length_m; if (!o.run) delete o.cable; /* (an existing cable's line says its type's words there) */ delete o.run; delete o.fiber; return own ? o : null; };
+    const cabOfLine = (pm) => { const o = {}; all(pm, 'Data').forEach((d) => { const k = d.getAttribute('name'); if (k && KML_CAB.has(k)) { const v = txt(d, 'value').slice(0, k === 'dsg_lcp' ? 400 : 60); if (v) o[k] = v; } }); const own = o.length_m && (o.run || o.fiber) && (o.cable_type || o.cores || o.status === 'Existing'); delete o.length_m; if (!o.run) delete o.cable; /* (an existing cable's line says its type's words there) */ delete o.run; delete o.fiber; return own ? o : null; };
+    /** (beta 7.81) A polygon's details: the app's own (area_brgy \u2026), or a reference's barangay and town by their names. */
+    const areaOf = (pm) => { const o = {}; [...all(pm, 'Data').map((d) => [d.getAttribute('name') || '', txt(d, 'value')]), ...all(pm, 'SimpleData').map((d) => [d.getAttribute('name') || '', d.textContent || ''])].forEach(([k, v]) => { const m = /^area_(brgy|town|homes|note)$/.exec(k), q = m ? m[1] : /^(brgy|barangay|subdivision)$/i.test(k.trim()) ? 'brgy' : /^(town|city|municipality|city[ _/]*municipality)$/i.test(k.trim()) ? 'town' : ''; if (q && v && !o[q]) o[q] = String(v).slice(0, 280); }); return window.GeOdn ? GeOdn.areaD(o) : null; };
     for (const pm of all(doc, 'Placemark')) {
       const n0 = txt(pm, 'name'), f0 = folderOf(pm), n = n0.slice(0, 80), f = f0.slice(0, 60), st = styleOf(pm); if (n0.length > 80) cut.names++; if (f0.length > 60) cut.names++;
       for (const g of geoms(pm, [])) {
         const t = g.localName;
         if (t === 'Point') { const c = coords(g)[0], x = dataOf(pm), od = x ? null : odnOf(pm); if (c && out.points.length < REF_MAX_PTS) out.points.push({ n, f, c, col: st.icon || null, ...(st.href ? { ic: st.href.slice(0, 300) } : {}), ...(x ? { x } : {}), ...(od ? { odn: od } : {}) }); else if (c) cut.pins++; } // ((beta 7.24) ic: its icon's image, as the file names it)
-        else if (t === 'Polygon') { const c = ringOf(one(g, 'outerBoundaryIs') || all(g, 'outerBoundaryIs')[0]), h = kids(g, 'innerBoundaryIs').map(ringOf).filter((r) => r.length > 2); if (c.length > 2 && out.polys.length < REF_MAX_LINES) out.polys.push({ n, f, c, col: st.line || st.poly || null, ...(h.length ? { h } : {}) }); else if (c.length > 2) cut.areas++; } // ((beta 7.24) its own count, its holes)
+        else if (t === 'Polygon') { const c = ringOf(one(g, 'outerBoundaryIs') || all(g, 'outerBoundaryIs')[0]), h = kids(g, 'innerBoundaryIs').map(ringOf).filter((r) => r.length > 2); if (c.length > 2 && out.polys.length < REF_MAX_LINES) { const d = areaOf(pm); out.polys.push({ n, f, c, col: st.line || st.poly || null, ...(h.length ? { h } : {}), ...(d ? { d } : {}) }); } else if (c.length > 2) cut.areas++; } // ((beta 7.24) its own count, its holes)
         else { const c = t === 'Track' ? track(g) : coords(g), dc = all(pm, 'Data').find((d) => d.getAttribute('name') === 'cable_id'), cid = dc ? txt(dc, 'value').slice(0, 24) : '' /* ((beta 7.76, data link 22) an ODN project's own KMZ: the cable's ID) */, cb = cabOfLine(pm), all1 = cb && dc && !cb.cable_type && cb.status === 'Existing' ? txt(dc, 'value').slice(0, 80) : ''; if (all1) cb.cid0 = all1; /* (a file of before 7.78: its ID with its name behind it, whole) */ if (c.length > 1 && out.lines.length < REF_MAX_LINES) out.lines.push({ n, f, c, col: st.line || null, w: st.w, ...(cid ? { cid } : {}), ...(cb ? { odn: cb } : {}) }); else if (c.length > 1) cut.lines++; }
       }
     }
@@ -7877,7 +8224,7 @@
   /** v2.26.1: the data names of a G-eSAA survey KMZ (core.js) read back from a reference; BOQ_KML maps them to the record's sizes. */
   const BOQ_KML = { pole_owner: 'owner', clamp_size: 'clamp', new_pole_size: 'height', pole_class: 'cls', odf_size: 'odf', odf_connector: 'conn', closure_size: 'clo', closure_status: 'cloSt', new_arm: 'arm', guying: 'guy', mloop: 'mloop', nap_type: 'napType', nap_size: 'napSz', nap_status: 'napSt', nap2_type: 'nap2Type', nap2_size: 'nap2Sz', nap2_status: 'nap2St', lcp: 'lcp', grounding: 'ground', riser: 'riser', clamp_type: 'clampType', pole_owner_name: 'ownerName', mloop_length_m: 'mloopM' }; // v2.42.18: + owner name, loop length; v2.29: + arm, guying, loop; v2.37: NAP type, LCP, grounding, riser; v2.39: clamp type
   const KML_ODN = new Set(['box', 'id', 'nap', 'lcp', 'splitter', 'ports', 'fed_by', 'on_pole', 'lcp_id', 'lcp_pole', 'lcp_at', 'splitters']);
-  const KML_CAB = new Set(['length_m', 'run', 'fiber', 'cable', 'status', 'cores', 'cable_type', 'own_id', 'ugm', 'cdr', 'cd']);
+  const KML_CAB = new Set(['length_m', 'run', 'fiber', 'cable', 'status', 'cores', 'cable_type', 'own_id', 'ugm', 'cdr', 'cd', 'dsg', 'dsg_of', 'dsg_lcp']);
   const KML_DATA = new Set(['pole_id', 'element', 'status', 'closure_id', 'nap_id', 'nap2_id', 'nap_splitters', 'nap2_splitters', ...Object.keys(BOQ_KML)]);
   /** The elements of the As-Plan (this As-Built project's reference KMZ) as records: ID, element, status, position, sizes. */
   function planRecsOf(geo) {
@@ -8049,6 +8396,14 @@
   }
   $('mapToolsBtn').addEventListener('click', () => mapToolsSet(S.mapTools === 'shut'));
   mapToolsSync();
+  /* (beta 7.80, the owner's interface fix 5) on a short phone, or with the browser's address bar showing, one column of map buttons went under the top bar, Add Pin first: what does not fit under it goes to a second
+     column beside the first, from the bottom up. My location and the fold button keep their place; with room enough: one column, as before. */
+  let mtFitT = 0; const mtFit = () => {
+    mtFitT = 0; const box = $('mapbtns'), B = [...box.children].filter((b) => b.tagName === 'BUTTON' && b.offsetParent), off = () => { if (!box.classList.contains('cols')) return; box.classList.remove('cols'); [...box.children].forEach((b) => { b.style.gridArea = ''; }); };
+    if (!B.length || document.body.classList.contains('deskpane')) { off(); return; } const T = $('topbar').getBoundingClientRect(), room = box.getBoundingClientRect().bottom - T.bottom - 6, rows = Math.max(1, Math.floor((room + 10) / 58)); if (B.length <= rows) { off(); return; }
+    if (!box.classList.contains('cols')) box.classList.add('cols'); const cols = Math.ceil(B.length / rows); B.forEach((b, i) => { const k = B.length - 1 - i, a = `${rows - (k % rows)} / ${cols - Math.floor(k / rows)}`; if (b.dataset.at !== a || !b.style.gridArea) { b.dataset.at = a; b.style.gridArea = a; } });
+  }, mtFitSoon = () => { if (!mtFitT) mtFitT = requestAnimationFrame(mtFit); };
+  window.addEventListener('resize', mtFitSoon); { const ob = new MutationObserver(mtFitSoon); ob.observe($('mapbtns'), { attributes: true, attributeFilter: ['hidden', 'class'], subtree: true }); ob.observe(document.body, { attributes: true, attributeFilter: ['class'] }); ob.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] }); } mtFitSoon();
   /* (beta 7.69, navigation 4) The Drawing's round tools on a phone or a tablet: Edit route, Fit and Map always show; #drawToolsBtn, the last of the
      column, folds Labels, Street View, Information, Regenerate and Get the roads (.tfold; index.html), as #mapToolsBtn does on the map. They start
      closed; the device remembers (S.drawTools). Edit route and a computer show their own column whatever the setting. */
@@ -8231,7 +8586,7 @@
   const fibColor = (f) => FIB_COLORS[(Math.max(1, f.n) - 1) % FIB_COLORS.length];
   const fibTag = (f) => `R${f.n}${f.ex ? '·EX' : ''}`; // (v2.42.24: RUN n)
   const spanKey = (a, b) => (String(a) < String(b) ? `${a}|${b}` : `${b}|${a}`);
-  function fibers(name) { const F = pmeta(name).fibers; return Array.isArray(F) ? F.filter((f) => f && Array.isArray(f.path) && f.n > 0).map((f) => { if (!f.fid) f.fid = legacyFid(f); return { ...f, path: f.path.slice() }; }) : []; } // (beta 3.3: each its permanent id)
+  function fibers(name) { const F = pmeta(name).fibers; return Array.isArray(F) ? F.filter((f) => f && Array.isArray(f.path) && f.n > 0).map((f) => { if (typeof f.n !== 'number') f.n = +f.n; /* (beta 7.85: a number) */ if (!f.fid) f.fid = legacyFid(f); return { ...f, path: f.path.slice() }; }) : []; } // (beta 3.3: each its permanent id)
   function setRoute(l, F) { routeWrite(S.project, l, F); } // (beta 3.3: who made each span and cable) (v2.42.24: the closures' sizes follow)
   /* beta 3.3 (QA-06): who made each span and cable, and when. (beta 7.57, no merge) These are still recorded and travel with the
      project, but nothing reads them to put two copies together: a shared project is taken whole (Replace, Keep both or Cancel), so an
@@ -9418,11 +9773,15 @@
     if (!same) { routeUndo.push(routeSnap()); setRoute(q.l, q.f); }
     routeRefresh(); toast(q && !q.f.some((f) => f.n === n) ? `RUN ${n} cancelled: nothing saved` : same ? `RUN ${n}: nothing changed` : `RUN ${n}: what you changed since you started it is taken back`, 2800);
   }
+  /** (beta 7.84, the owner's finalized list) The third way to make a cable, on every network type: its two ends tapped, the app finds the way. */
+  const rtWayLbl = (q) => (svPurpose(S.project) === 'As-plan' ? `<label><input type="radio" name="rtHow" value="way"${q.how === 'way' ? ' checked' : ''}> Link along the roads: tap where it ${q.from ? 'ends' : 'starts and where it ends'} (a proposal you accept: new poles, pull-offs and cross-overs where they are needed)</label>` : '');
   /** The New cable sheet's Start: drawn (from the pole tapped, along the line drawn, or from its first tap), or along the capture order. */
   function rtSheetStart(how) {
     const q = rtSheet || {}, F = fibers(), sp = nextSpec(), snap = routeSnap(); rtSheetClose();
     if (how === 'cap' && !q.from && !q.seq) { captureCables(sp); return; }
+    if (['link', 'auto', 'way'].includes(how) && !q.seq) renderRtPop(); // ((beta 7.84) the sheet goes: on a phone it stayed over the map)
     if ((how === 'link' || how === 'auto') && !q.from && !q.seq) { guard(() => odlStart(how), 'Not worked out'); return; } // ((beta 7.72, ODN session 10))
+    if (how === 'way' && !q.seq) { if (sp.ex || !CAB[sp.cab] || isUG(sp.cab)) { toast('Link along the roads is for a new aerial cable: pick its type first, or draw this one', 5000); return; } guard(() => odlWayStart(sp.cab, q.from || ''), 'Not worked out'); return; } // (beta 7.84)
     const n = nextFibN(F), path = q.seq && q.seq.length > 1 ? q.seq.slice() : q.from ? [q.from] : [];
     routeUndo.push(snap); F.push({ n, cab: sp.cab, side: 'auto', ex: sp.ex, ...(sp.ex ? { cores: sp.cores } : {}), ...ugNew(sp), path, fromSt: '', toSt: '' }); // (beta 6.7: + a UG cable's method and conduit)
     setRoute(!sp.ex && path.length > 1 ? linksFor(path, sp.cab) : null, F); rtStart(n, 'end', snap); fibTouched = path.length > 1; rtPenSet(); routeRefresh(path);
@@ -9804,7 +10163,7 @@
   /** The record without the app's boxes w ({ clo, n1, n2 }): a second box takes the first place when the first goes. */
   function cloStrip(p, w) {
     const b = { ...(p.boq || {}) }, r = { ...p, boq: b };
-    if (w.clo) { ['clo', 'cloSt', 'cloAuto', 'cloCef', 'cloApp'].forEach((k) => delete b[k]); r.closure = false; r.closureId = ''; }
+    if (w.clo) { ['clo', 'cloSt', 'cloAuto', 'cloCef', 'cloApp', 'cloDn'].forEach((k) => delete b[k]); r.closure = false; r.closureId = ''; }
     if (w.n2) { ['nap2Type', 'nap2Sz', 'nap2St', 'nap2App'].forEach((k) => delete b[k]); r.nap2 = false; r.nap2Id = ''; }
     if (w.n1) {
       ['napType', 'napSz', 'napSt', 'napApp'].forEach((k) => delete b[k]);
@@ -9979,6 +10338,9 @@
     if (v === 'sixundo') { cloBarHide('done'); odnSixUndo(); return; }
     if (v === 'odnleftundo') { cloBarHide('done'); const u = odnLeftWas; odnLeftWas = null; if (u) { await arUndo(u); odnRender(); } return; } // ((beta 7.76, data links 34 and 36))
     if (v === 'odncloundo') { cloBarHide('done'); await odnCloUndo(); return; } // ((beta 7.76, data links 24 and 29))
+    if (v === 'odnundo') { cloBarHide('done'); await odnNumUndo((el && el.dataset.step) || ''); return; } // ((beta 7.80) numbers, order and names)
+    if (v === 'arundo') { cloBarHide('done'); await arUndo(); return; } // (beta 7.81)
+    if (v === 'odlhide' || v === 'odlshow') { cloBarHide('done'); await odlHide((el && el.dataset.step) || '', v === 'odlhide'); return; } // (beta 7.82)
     if (v === 'odlundo') { cloBarHide('done'); await odlUndo((el && el.dataset.step) || ''); return; } // ((beta 7.72, ODN session 10))
     if (v === 'undo') { cloBarHide('done'); await cloUndo((el && el.dataset.step) || (cloStep && cloStep.id)); return; }
     cloBarHide();
@@ -10275,7 +10637,7 @@
      (a pinch never draws). Mouse: the right or middle button, or Space + drag, moves the map; a right-click (no drag) undoes; the wheel
      zooms. ✋ Move: the map as usual; a tap on a pole shows its options in the bar. Route tools (⋯) and linking by pairs: as before (the
      map moves; the pins' own taps). ＋ Closure / ＋ Dummy NAP: the map zooms in on the pole; a second tap on it adds it. */
-  const rtDrawing = () => routeMode && rtPenOn() && !rtTools && !rtPairs && !rtConf && !isAcc() && !jnPick; // (beta 6.9: while a pull-off's or cross-over's poles are tapped, one finger moves the map)
+  const rtDrawing = () => routeMode && rtPenOn() && !rtTools && !rtPairs && !rtConf && !isAcc() && !jnPick && !odl; // ((beta 7.84) while a proposal is on the map a finger taps its poles and moves the map) (beta 6.9: while a pull-off's or cross-over's poles are tapped, one finger moves the map)
   function rtApplyMode() { const d = rtDrawing(); if (d) map.dragging.disable(); else map.dragging.enable(); map.getContainer().classList.toggle('rt-pen', d); $('drawCanvas').classList.toggle('rt-pen', d && drwEd); }
   function rtSetPen(on, ids) { if (rtPenOn() !== on) { S.routePen = on; persist(); } routeSel = null; if (!on) fibStartAt = null; rtPop = null; rtApplyMode(); routeRefresh(ids); if (on) rtTip(); }
   function rtTip() { // once on a phone: how to draw and move the map
@@ -10334,7 +10696,7 @@
      one state). A surface: el; on(): Route is edited there now; ll(c) / pt(ll): the spot of a point of it (CSS px) / the point of a
      spot; panBy([dx, dy]); room(): the px its bar takes { r: at the right, b: at the foot }; vis(): the ids drawn on it (null: all);
      handle(e, c): the cable handle pressed ({ n, a, b }) or null; pins: its points have taps of their own (the map's Leaflet pins). */
-  const RT_MAP = { name: 'map', el: map.getContainer(), pins: true, on: () => routeMode && !isAcc() && !drwEd,
+  const RT_MAP = { name: 'map', el: map.getContainer(), pins: true, on: () => routeMode && !isAcc() && !drwEd && !odl, // (odl, beta 7.84: a proposal's poles are tapped)
     ll: (c) => map.containerPointToLatLng(c), pt: (ll) => map.latLngToContainerPoint(ll), panBy: (o) => map.panBy(o, { animate: false }), vis: () => null,
     room: () => { const bar = $('rtBar'), on = !!bar && !bar.hidden, side = on && deskOn(), mc = map.getContainer(); // (2.44.4: on a computer the bar is a panel down the right side, over the map, not along its foot)
       return { r: side ? Math.max(0, mc.getBoundingClientRect().right - bar.getBoundingClientRect().left) : 0, b: on && !side ? bar.getBoundingClientRect().height + 92 : 0 }; },
@@ -10714,7 +11076,7 @@
     if (rtPop === 'cab') h = `<div class="lbl">CABLE OF RUN ${f.n} · THE WHOLE CABLE</div>${picker({ cab: f.cab, ex: !!f.ex, cores: exCores(f) }, 'f')}${ugBlock(f, 'f')}`;
     else if (rtPop === 'newcab') { const q = rtSheet || {}, sp = nextSpec(), cap = !q.from && !q.seq; // v2.42.24: the New cable sheet
       h = `<div class="lbl">NEW CABLE · RUN ${nextFibN()}${q.seq ? ` · ALONG THE ${q.seq.length} POLES DRAWN` : q.from ? ` · FROM ${hEsc(fibName(q.from).toUpperCase())}` : ''}</div>${picker(sp, 'n')}${ugBlock(sp, 'n')}`
-        + (cap ? `<div class="rt-how" role="radiogroup" aria-label="How"><label><input type="radio" name="rtHow" value="draw"${q.how !== 'cap' ? ' checked' : ''}> Draw it on the map: tap the poles, or drag along them</label><label><input type="radio" name="rtHow" value="cap"${q.how === 'cap' ? ' checked' : ''}> Follow the capture order: the poles in the order you surveyed them (a RUN for each stretch)</label>${isOdn() ? `<label><input type="radio" name="rtHow" value="link"${q.how === 'link' ? ' checked' : ''}> Link like a planner: along the roads from the OLT to your NAPs (a proposal you accept)</label><label><input type="radio" name="rtHow" value="auto"${q.how === 'auto' ? ' checked' : ''}> Auto design: the LCPs and closures too (a proposal you accept)</label>` : ''}</div>` : '')
+        + (cap ? `<div class="rt-how" role="radiogroup" aria-label="How"><label><input type="radio" name="rtHow" value="draw"${q.how !== 'cap' ? ' checked' : ''}> Draw it on the map: tap the poles, or drag along them</label><label><input type="radio" name="rtHow" value="cap"${q.how === 'cap' ? ' checked' : ''}> Follow the capture order: the poles in the order you surveyed them (a RUN for each stretch)</label>${rtWayLbl(q)}${isOdn() ? `<label><input type="radio" name="rtHow" value="link"${q.how === 'link' ? ' checked' : ''}> Link like a planner: along the roads from the OLT to your NAPs (a proposal you accept)</label><label><input type="radio" name="rtHow" value="auto"${q.how === 'auto' ? ' checked' : ''}> Auto design: the LCPs and closures too (a proposal you accept)</label>` : ''}</div>` : q.from ? `<div class="rt-how" role="radiogroup" aria-label="How"><label><input type="radio" name="rtHow" value="draw"${q.how !== 'way' ? ' checked' : ''}> Draw it on the map: tap the next pole, or drag along them</label>${rtWayLbl(q)}</div>` : '')
         + `<div class="rt-acts rt-end"><button class="ib" type="button" data-ns="cancel">Cancel</button><button class="ib primary" type="button" data-ns="start" id="rtSheetStart">${q.seq ? 'Save this cable' : 'Start'}</button></div>`; }
     else if (rtPop === 'snap') h = snaps;
     else if (rtPop === 'new') h = `<div class="lbl">NEXT FIBER · CABLE</div>${picker(nextSpec(), 'n')}`;
@@ -12653,7 +13015,7 @@
     const fs = Math.max(16, Math.round(w * 0.026)), lh = fs * 1.32, pad = fs * 0.7;
     const lines = [];
     if (has('id')) lines.push([title || photoTitle(p), `700 ${Math.round(fs * 1.25)}px sans-serif`]);
-    if (has('coords')) lines.push([`${own ? 'Taken at ' : ''}${P.lat.toFixed(7)}, ${P.lon.toFixed(7)}${Number.isFinite(P.accuracy) ? `   ±${P.accuracy.toFixed(1)} m` : ''}${P.adjusted ? '  (pin adjusted)' : ''}`, `${fs}px monospace`]);
+    if (has('coords')) lines.push([`${own ? 'Taken at ' : ''}${P.lat.toFixed(7)}, ${P.lon.toFixed(7)}${Number.isFinite(P.accuracy) ? `   ±${P.accuracy.toFixed(1)} m` : ''}`, `${fs}px monospace`]); // (beta 7.86, the owner: no "pin adjusted" on a photo; Records says it)
     if (has('addr')) { const a = o.addr != null ? o.addr : await stampAddr(p); const t = a || (has('coords') ? '' : `${P.lat.toFixed(6)}, ${P.lon.toFixed(6)}`); if (t) lines.push([t, `${fs}px sans-serif`]); } // beta 6.4: the address (road, barangay, city), else the coordinates
     if (has('utm')) lines.push([`UTM ${S.zone}N   E ${u.E.toFixed(2)}   N ${u.N.toFixed(2)}`, `${fs}px monospace`]);
     const who = (meta && meta.by) || p.by || '';
@@ -13244,7 +13606,7 @@
     root.querySelectorAll('[data-lk]').forEach((el) => { el.disabled = false; delete el.dataset.lk; });
     const off = (el) => { if (el && !el.disabled) { el.disabled = true; el.dataset.lk = '1'; } };
     if (lock === 'closed') root.querySelectorAll('.edbody input, .edbody select, .edbody textarea, #snapGps').forEach(off);
-    if (lock === 'carried') ['poleId', 'elemSel', 'typeSel', 'odfSel', 'atMloop', 'atNap', 'atClosure', 'atNoClo', 'napId', 'closureId', 'snapGps', 'napTypeSel', 'napSzSel', 'napStSel', 'cloSzSel', 'cloStSel', 'napIdSug', 'nap2Add', 'nap2Del', 'nap2TypeSel', 'nap2SzSel', 'nap2StSel', 'nap2Id', 'nap2IdSug'].forEach((id) => off($(id)));
+    if (lock === 'carried') ['poleId', 'elemSel', 'typeSel', 'odfSel', 'atMloop', 'atNap', 'atClosure', 'atNoClo', 'napId', 'closureId', 'snapGps', 'napTypeSel', 'napSzSel', 'napStSel', 'cloBoxSel', 'cloSzSel', 'cloStSel', 'napIdSug', 'nap2Add', 'nap2Del', 'nap2TypeSel', 'nap2SzSel', 'nap2StSel', 'nap2Id', 'nap2IdSug'].forEach((id) => off($(id)));
     if (pinMap) { if (lock) pinMap.dragging.disable(); else pinMap.dragging.enable(); }
     const m = pmeta(), note = $('edLock');
     note.hidden = !lock;
@@ -13912,7 +14274,16 @@
   $('atNoClo').addEventListener('change', (e) => { if (!ed.boq) ed.boq = {}; if (e.target.checked) { ed.boq.cloNo = 'Yes'; ed.closure = false; $('atClosure').checked = false; } else delete ed.boq.cloNo; ed.boqTouched = true; markToggles(); renderAttach(); renderBoq(); edRefreshSoon(); });
   $('atMloop').addEventListener('change', (e) => { ed.mloop = e.target.checked; markToggles(); });
   $('atNap').addEventListener('change', (e) => { ed.nap = e.target.checked; markToggles(); renderAttach(); if (!ed.acc) renderBoq(); /* v2.42.17: a dummy NAP has its loop */ if (ed.nap && !$('napId').value.trim() && !isDummy()) $('napId').focus(); });
-  $('atClosure').addEventListener('change', (e) => { ed.closure = e.target.checked; if (ed.closure && ed.boq) { delete ed.boq.cloNo; $('atNoClo').checked = false; } markToggles(); renderAttach(); renderBoq(); if (ed.closure) $('closureId').focus(); });
+  $('atClosure').addEventListener('change', (e) => { ed.closure = e.target.checked; if (ed.closure && ed.boq) { delete ed.boq.cloNo; $('atNoClo').checked = false; if (edDnCan() && dnAt(ed.id)) edDnTick(); } else if (ed.boq) delete ed.boq.cloDn; markToggles(); renderAttach(); renderBoq(); if (ed.closure) $('closureId').focus(); });
+  /** (beta 7.84) A closure ticked where only 12C cables pass: the splice goes in a Dummy NAP, a box of the pole as on ACCESS, with its ID. Ticked once more: a hybrid closure. A pole with two boxes: the closure, marked a Dummy NAP. */
+  function edDnTick() {
+    const b = ed.boq, has = b.napType === 'Dummy NAP' && ed.nap ? 1 : b.nap2Type === 'Dummy NAP' && ed.nap2 ? 2 : 0; if (has || ed.dnTold) return; if (ed.nap && ed.nap2) { b.cloDn = 1; if (!$('closureId').value.trim()) $('closureId').value = dummyNapId(); return; }
+    ed.closure = false; $('atClosure').checked = false; ed.dnTold = true; ed.boqTouched = true; if (!ed.nap) { ed.nap = true; $('atNap').checked = true; b.napType = 'Dummy NAP'; b.napSz = '12C'; b.napSt = 'New'; $('napId').value = dummyNapId(); } else { ed.nap2 = true; b.nap2Type = 'Dummy NAP'; b.nap2Sz = '12C'; b.nap2St = 'New'; $('nap2Id').value = dummyNapId(true); }
+    toast(`On a 12C cable the splice goes in a Dummy NAP: ${(ed.nap2 ? $('nap2Id') : $('napId')).value}. For a hybrid closure tick Closure once more.`, 6000);
+  }
+  /** (beta 7.83) An ODN plan's pole: its closure is in a Dummy NAP or a hybrid closure: chosen beside its size (cloBoxSel). */
+  const edDnCan = () => !!ed && ed.mode !== 'new' && isOdn(ed.project || S.project);
+  $('cloBoxSel').addEventListener('change', (e) => { if (!ed) return; ed.boq = ed.boq || {}; if (e.target.value) ed.boq.cloDn = 1; else delete ed.boq.cloDn; ed.boqTouched = true; renderAttach(); renderBoq(); edRefreshSoon(); });
   /* v2.41: the NAP and the hybrid closure are on the pole, like an arm (no NAP or closure element of their own any more): the NAP's
      kind (NAP, dummy NAP for the 12C light cable, LCP…), a dummy NAP's size, New or Existing; the closure's size (12C to 288C) and New or
      Existing; then their IDs. A NAP ID is typed (e.g. DVO_003_L913_N01); a dummy NAP's is offered: PLA ID_cable leg_number
@@ -13938,7 +14309,7 @@
   const edLoopDef = () => cabLoopLen(edLoopCab());
   /** v2.42.18: the open record's cable hardware (12C, telco arm) from the route; null for a point that is not a pole. */
   const edHw = () => (ed && !ed.acc && (ed.element || 'Pole') === 'Pole' ? hwOf(edLoopRec(), routeModel()) : null);
-  const attKeys = () => (ed && !ed.acc && (ed.element || 'Pole') === 'Pole' ? [...(ed.nap ? ['napType', 'napSz', 'napSt'] : []), ...(ed.nap && ed.nap2 ? ['nap2Type', 'nap2Sz', 'nap2St'] : []), ...(ed.closure ? ['clo', 'cloSt'] : ['cloNo'])] : []); // (v2.42.26: cloNo, the answer No closure)
+  const attKeys = () => (ed && !ed.acc && (ed.element || 'Pole') === 'Pole' ? [...(ed.nap ? ['napType', 'napSz', 'napSt'] : []), ...(ed.nap && ed.nap2 ? ['nap2Type', 'nap2Sz', 'nap2St'] : []), ...(ed.closure ? ['clo', 'cloSt', 'cloDn'] : ['cloNo'])] : []); // (v2.42.26: cloNo, the answer No closure)
   function renderAttach() {
     if (!ed) return; ed.boq = ed.boq || {}; edRefreshSoon(); // v2.42.17
     const pole = (ed.element || 'Pole') === 'Pole', on = !ed.acc && pole, b = ed.boq, ro = ed.lock === 'closed';
@@ -13955,11 +14326,11 @@
       $('napId').placeholder = dn ? 'Dummy NAP ID, e.g. MIN123_C01_D01' : 'NAP ID, e.g. DVO_003_L913_N01';
       const sug = dn ? dummyNapId() : ''; $('napIdSug').hidden = !sug || ro || $('napId').value.trim().toUpperCase() === sug; $('napIdSug').textContent = sug ? `Use ${sug}` : '';
       const cab = dn ? cableAt(ed.id) : '';
-      $('napHint').hidden = !(dn && cab && !isLight(cab)); $('napHint').textContent = dn && cab && !isLight(cab) ? `A dummy NAP is for the 12C light cable: this pole is on ${(CAB[cab] || {}).short || cab}.` : '';
+      const t8 = edTwo(1); $('napHint').hidden = !t8 && !(dn && cab && !isLight(cab)); $('napHint').textContent = dn && cab && !isLight(cab) ? `A dummy NAP is for the 12C light cable: this pole is on ${(CAB[cab] || {}).short || cab}.` : t8;
     }
     { const pr = points.find((x) => x.id === ed.id); $('cloCefHint').hidden = !(pr && pr.cefClo && ed.closure); } // ((beta 7.61, E) a riser closure from the CEF plan
     { const w = cloAppOf(points.find((x) => x.id === ed.id)); $('cloAppHint').hidden = !(w.clo && ed.closure); $('napAppHint').hidden = !(w.n1 && ed.nap); $('nap2AppHint').hidden = !(w.n2 && ed.nap && ed.nap2); } // ((beta 7.59) Added by the app (Plan style › Automatic closures))
-    if (on && ed.closure) { if (!b.cloSt) b.cloSt = 'New'; if (!ro) cloPre(b); fill('cloSzSel', boqList('clo') || BOQ_OPT.clo, b.clo || '', '— size —'); cloMark('cloSzSel', b); $('cloStSel').value = b.cloSt; $('cloStSel').disabled = ro; } // (v2.42.24: a new closure's size is its largest cable's until chosen)
+    if (on && ed.closure) { if (!b.cloSt) b.cloSt = 'New'; if (!ro) cloPre(b); fill('cloSzSel', boqList('clo') || BOQ_OPT.clo, b.clo || '', '— size —'); cloMark('cloSzSel', b); $('cloStSel').value = b.cloSt; $('cloStSel').disabled = ro; const dc = !!b.cloDn || (edDnCan() && ed.nap && ed.nap2 && dnAt(ed.id)); $('cloBoxSel').hidden = !dc; $('cloBoxLbl').hidden = dc; $('cloBoxSel').value = b.cloDn ? '1' : ''; $('cloBoxSel').disabled = ro; $('closureId').placeholder = b.cloDn ? 'Dummy NAP ID, e.g. MIN123_C01_D01' : 'Closure ID'; } // (v2.42.24: a new closure's size is its largest cable's until chosen)
     // v2.42: a second box on the pole (e.g. an LCP 1:4 with a NAP 1:16): the other kind is offered first
     $('nap2Add').hidden = !(on && ed.nap && !ed.nap2) || ro; $('nap2Row').hidden = !(pole && ed.nap && ed.nap2); $('nap2Row').querySelector('.attsel').hidden = !on;
     if (!on) $('nap2IdSug').hidden = true;
@@ -13967,7 +14338,7 @@
       if (!b.nap2Type) b.nap2Type = /LCP/i.test(b.napType || '') ? 'NAP 1x16' : 'LCP 1x4';
       if (!b.nap2St) b.nap2St = 'New';
       fill('nap2TypeSel', POLE_NAP_TYPES, b.nap2Type); $('nap2StSel').value = b.nap2St; $('nap2StSel').disabled = ro; $('nap2Del').disabled = ro;
-      boxOldRow($('nap2OldHint'), 'nap2Type');
+      boxOldRow($('nap2OldHint'), 'nap2Type'); { const t8 = edTwo(2); $('nap2Hint').hidden = !t8; $('nap2Hint').textContent = t8; }
       const dn2 = b.nap2Type === 'Dummy NAP'; $('nap2SzSel').hidden = !dn2;
       if (dn2) { if (!b.nap2Sz) b.nap2Sz = '12C'; fill('nap2SzSel', boqList('clo') || BOQ_OPT.clo, b.nap2Sz, '— size —'); } else delete b.nap2Sz;
       $('nap2Id').placeholder = dn2 ? 'Dummy NAP ID, e.g. MIN123_C01_D02' : /LCP/i.test(b.nap2Type) ? '2nd box ID (the LCP)' : '2nd box ID, e.g. DVO_003_L913_N02';
@@ -13975,6 +14346,8 @@
     }
   }
   /** (beta 7.72, ODN) A box of a kind no longer offered: what it is, and its one-tap change (in the form: kept with Save). k 'napType' or 'nap2Type'. */
+  /** (beta 7.83, the owner, photos 5 to 8: the pole, the plan and the splicing say the same) A NAP 1x16 set on two 1:8s: said on its pole's record. */
+  function edTwo(slot) { const b = (ed && ed.boq) || {}, t = slot === 2 ? b.nap2Type : b.napType; return ed && ed.id && ed.mode !== 'new' && isOdn(ed.project || S.project) && /NAP 1x16$/.test(t || '') && ODN.splitsOf(pmeta(ed.project || S.project), `${ed.id}:${slot}`, 16) > 1 ? '2 × 1:8 in this box, as set on its splicing (else one 1:16).' : ''; }
   function boxOldRow(host, k) {
     if (!host) return; host.innerHTML = ''; const was = ed && ed.boq ? ed.boq[k] : '', o = boxOld(was); host.hidden = !o; if (!o) return;
     const appr = !!(pmeta(ed.project || S.project) || {}).approval, t = document.createElement('span'); t.textContent = `${was} is no longer offered for a new box. This one stays as it is and counts as before.${o.to && appr ? ' Saving the change ends the approval.' : ''} `; host.appendChild(t);
@@ -13989,7 +14362,8 @@
   /** (beta 7.59) A dummy NAP's ID for a pole, with or without its form open: PLA ID_Cxx_Dyy (xx: the light cable leg the pole is on, from the homing;
       yy: the next number on that leg). extra: IDs given already (the pole's other box, the ones Add them gives before it). */
   function dummyNapIdFor(id, extra, R) {
-    const pla = String(sfMeta(siteFieldsOf()).plaId || pmeta().plaId || '').replace(/\s+/g, '').toUpperCase() || 'PLA';
+    const pla = String(site3(S.project).plaId).replace(/\s+/g, '').toUpperCase() || 'PLA';
+    if (isOdn()) return dnNext(id, S.project, extra); // ((beta 7.84) an ODN plan: the sub-feeder's number, with all its branches)
     R = R || routeModel(); const legs = C.routeChains(R.spans).filter((ch) => isLight(ch.cable));
     let leg = legs.findIndex((ch) => ch.spans.some((sp) => sp.ia === id || sp.ib === id)) + 1; if (leg < 1) leg = 1;
     const tag = `${pla}_C${String(leg).padStart(2, '0')}_D`, ids = projPoints().filter((p) => p.id !== id).flatMap((p) => [p.napId, p.nap2Id]).concat(extra || []).filter((x) => x && String(x).startsWith(tag));
@@ -14259,7 +14633,7 @@
       const plan = boqText({ boq: boqPick(m.r.boq, keys) }), now = boqText({ boq: boqPick(ed.boq, keys) }), differs = plan !== now;
       pn.textContent = `As-Plan ${m.r.poleId || m.r.element}${m.by === 'near' ? ` (${fmtDist(m.d)} from the pin)` : m.d > PLAN_NEAR_M ? ` (same ID, ${fmtDist(m.d)} from the pin)` : ''}: ${boqText(m.r) || 'no size in the plan'}${!differs && ed.boqFromPlan && !ed.boqTouched ? ' · filled in from the plan: change what was built differently' : differs ? ' · built differs from the plan' : ''}`;
       pn.classList.toggle('warn', differs); pb.hidden = !differs || ro || !plan;
-    } else if (pl.none) pn.textContent = 'Load the As-Plan KMZ as this project\u2019s reference (Projects \u2192 Project details \u2192 KMZ reference): each element then starts with its planned sizes, and the BOQ shows planned against built.';
+    } else if (pl.none) pn.textContent = 'Load the As-Plan KMZ as this project\u2019s reference (Projects \u2192 KMZ on the project\u2019s card): each element then starts with its planned sizes, and the BOQ shows planned against built.';
     else if (!pl.recs.length) pn.textContent = `The reference \u201c${pl.name}\u201d has no G-eSAA sizes: load the As-Plan KMZ exported by G-eSAA (v2.26 or later) as the reference.`;
     else pn.textContent = `Not in the As-Plan: no planned ${(ed.element || 'Pole').toLowerCase()} with this ID or within ${PLAN_NEAR_M} m of the pin.`;
   }
@@ -14496,7 +14870,7 @@
       const done = (v) => { $('promptBox').hidden = true; yes.onclick = no.onclick = null; res(v); };
       const yes = $('promptYes'), no = $('promptNo'); yes.textContent = opt.ok || 'OK';
       yes.onclick = () => { const v = inp.value.trim(); if (!v) { if (opt.empty) { err.textContent = opt.empty; err.hidden = false; } inp.focus(); return; } done(opt.max ? v.slice(0, opt.max) : v); };
-      no.onclick = () => done(null);
+      no.onclick = () => done(null); inp.onkeydown = opt.enter ? (e) => { if (e.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return; e.preventDefault(); e.stopPropagation(); (e.key === 'Enter' ? yes : no).click(); } : null; // ((beta 7.82) opt.enter: a name of one line: Enter keeps it, Esc leaves)
       $('promptBox').hidden = false; setTimeout(() => inp.focus(), 50);
     });
   }
@@ -15059,6 +15433,7 @@
     // saved: refreshing the screens must not turn a successful save into an error
     busy(false);
     const wasNew = ed.mode === 'new', ppNew = wasNew && ed.mapPin && (ed.element || 'Pole') === 'Pole' && !drwEd ? ed.id : null; // (beta 6.8: a proposed pole placed on the map; on the Drawing: drwEdSoon)
+    const ppSeen = wasNew && (ed.element || 'Pole') === 'Pole' && ed.status === 'Existing' && !drwEd ? ed.id : null;
     const jnNew = wasNew && ed.mapPin && JN[ed.element] && !drwEd ? ed.id : null; // (beta 6.9: a pull-off or cross-over placed on the map)
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { LOG.error('save.refresh', errInfo(e)); }
     editorSaving = false;
@@ -15068,6 +15443,7 @@
     if (genId) toast(`No ID entered: saved as ${poleId}, a generic number. Change it when the ID is known (open the pin).`, 5000);
     else toast(wasNew ? `${poleId} saved` : 'Changes saved');
     if (ppNew) setTimeout(() => guard(() => ppOnCable(ppNew, 15), 'Not put on the cable'), 600); // beta 6.8: on a span: on its cable?
+    if (ppSeen) setTimeout(() => guard(() => ppOffer(ppSeen), 'Not changed'), 600); // (beta 7.82) an existing pole beside a proposed one
     if (jnNew) setTimeout(() => guard(() => jnPlaced(jnNew, 'map', 15), 'Not put on the cable'), 600); // beta 6.9: on a span: on its cable; then its poles
   }
   /** beta 5.9: after a Save, the pins and the list are drawn again in the frame after the record closed. */
@@ -15661,7 +16037,7 @@
       } else {
         const el = elemOf(p), tags = el === 'Pole' ? `<span class="tag">${C.xmlEsc(p.poleType || '—')}</span>${p.status === 'Proposed' || p.status === 'New' ? `<span class="tag" style="background:${p.status === 'Proposed' ? '#e03131' : '#17202a'};color:#fff">${C.xmlEsc(svStatusLabel(p.status))}</span>` : ''}`
           : `<span class="tag" style="background:${SV_COLORS[el] || '#495057'};color:#fff">${C.xmlEsc(el)}</span>${p.status ? `<span class="tag">${C.xmlEsc(svStatusLabel(p.status))}</span>` : ''}${p.closureId ? `<span class="tag">closure ${C.xmlEsc(p.closureId)}</span>` : ''}`;
-        s.innerHTML = `${tags}${(Array.isArray(p.marks) ? p.marks.filter((m) => m.k === 'box').length + Math.max(0, (p.boxes || 0) - p.marks.length) : p.boxes) ? '<span class="tag" style="background:#e03131;color:#fff">red box</span>' : ''}${[...new Set((p.models || []).map((k) => MODEL_TAG[k] || k))].map((t) => `<span class="tag" style="background:#e03131;color:#fff">${t}</span>`).join('')}${p.adjusted ? '<span class="tag adj">pin adjusted</span>' : ''}${counts[p.poleId] > 1 ? '<span class="tag dup">duplicate ID</span>' : ''}`;
+        s.innerHTML = `${tags}${(Array.isArray(p.marks) ? p.marks.filter((m) => m.k === 'box').length + Math.max(0, (p.boxes || 0) - p.marks.length) : p.boxes) ? '<span class="tag" style="background:#e03131;color:#fff">red box</span>' : ''}${[...new Set((Array.isArray(p.models) ? p.models : []).map((k) => (Object.prototype.hasOwnProperty.call(MODEL_TAG, k) ? MODEL_TAG[k] : '')).filter(Boolean))].map((t) => `<span class="tag" style="background:#e03131;color:#fff">${t}</span>`).join('')}${p.adjusted ? '<span class="tag adj">pin adjusted</span>' : ''}${counts[p.poleId] > 1 ? '<span class="tag dup">duplicate ID</span>' : ''}`;
         if (xh.has(p.id)) s.insertAdjacentHTML('beforeend', '<span class="tag xoff" title="Left out of the exports: Show in exports, in the record">not exported</span>'); // (Hide, at Export)
         const more = [boqText(p), detailsText(p.details, ' · '), p.remarks].filter(Boolean).join(' — ');
         if (more) { const s3 = document.createElement('span'); s3.className = 's'; s3.textContent = more; info.append(s3); }
@@ -15749,7 +16125,7 @@
     const next = steps.find((x) => !x.done && !(x.later && m.completedAt)) || null; // ((beta 7.69) a completed task: a CEF plan or splicing details not made are not its next step)
     return { cat, steps, next, go };
   }
-  async function closeAll() { while (stack.length) await closeSheet(); }
+  async function closeAll() { if (SP.on) return splitMap(); while (stack.length) await closeSheet(); } // ((beta 7.82) side by side: the map is there)
   /** "1 site · 1 ODF · 2 NAP · 1 closure" for the survey points other than poles. */
   function svCountText(pts) {
     return SV_ELEMENTS.filter((el) => el !== 'Pole').map((el) => [el, pts.filter((p) => elemOf(p) === el).length]).filter(([, k]) => k)
@@ -15808,7 +16184,8 @@
   /** The bar and the words of the steps done (drawn again too when the splicing's state is known). */
   function renderProg() {
     const W = S.project ? workflowModel() : null, done = W ? W.steps.filter((x) => x.done).length : 0, all = W ? W.steps.length : 0;
-    $('tmBar').style.width = all ? `${Math.round((done / all) * 100)}%` : '0'; $('tmProgTxt').textContent = all ? `${done} of ${all} steps done · ${S.tmSteps ? 'hide' : 'show'} steps` : '';
+    $('tmBar').style.width = all ? `${Math.round((done / all) * 100)}%` : '0'; $('tmProgTxt').textContent = all ? `${S.tmSteps ? 'Hide' : 'Show'} steps` : ''; // ((beta 7.80, interface fix 26) no count to read: the bar says how far it is; the count is for screen readers)
+    if (all) $('tmStepsBtn').setAttribute('aria-label', `${done} of ${all} steps done: ${S.tmSteps ? 'hide' : 'show'} the steps`); else $('tmStepsBtn').removeAttribute('aria-label');
     $('wfSteps').hidden = !S.tmSteps; $('tmStepsBtn').setAttribute('aria-expanded', String(!!S.tmSteps));
   }
   /** What the Mark task complete button's line says. */
@@ -15845,10 +16222,11 @@
     const sfOf = (name) => { const F = siteFieldsOf(name); return (F.length ? F : sfBlank(isOdn(name))).map((x) => x.slice()); }; // v2.42.19: a project with none: typed in
     const oltRow = () => { const X = oltCheck(S.project); $('curOlt').hidden = !X; if (X) { $('curOltT').textContent = `${X.t}.`; $('curOltFix').textContent = X.k === 'none' ? 'Take the pin\u2019s' : 'Make them the same'; } }; oltRow(); const sfF = sfOf(S.project); // ((beta 7.78) kept while it is typed in: an ODN's other row leaves once it is empty)
     renderFieldBox($('curSiteFields'), sfF, (i, v) => { // v2.41: the site's details, editable
-      const name = S.project; sfF[i] = [sfF[i][0], v]; const F = sfF.map((x) => x.slice());
-      S.meta[name] = { ...pmeta(name), siteFields: F, ...Object.fromEntries(Object.entries(sfMeta(F)).filter(([, x]) => x)) }; persist(); oltRow();
+      const name = S.project; const was = sfMeta(sfF); sfF[i] = [sfF[i][0], v]; const F = sfF.map((x) => x.slice());
+      S.meta[name] = locAuto(sfPut({ ...pmeta(name) }, F, was)); persist(); oltRow(); if (name === S.project && pmeta(name).mode === 'acceptance') $('mSite').value = pmeta(name).site || ''; // ((beta 7.79, gap 34) one emptied: marked)
     }, `Changes stay with this project on this ${DEV}: they go on the plan drawing (title blocks) and the reports.`, m.taskId ? '' : 'Site details');
-    $('curFolder').hidden = !m.siteLink;
+    $('renameHint').textContent = `The name in the lists and in file names.${sfF.some(([k]) => /project\s*name/i.test(k)) ? ' What prints on the plan is Project Name, below.' : ''}`; // ((beta 7.80, interface fix 24))
+    $('curFolder').hidden = !C.driveLink(m.siteLink);
     $('accMeta').hidden = !acc;
     { const pb = $('projBadge'), B = taskBadge(); pb.textContent = B.t; pb.className = B.c; }
     if (acc) {
@@ -16109,8 +16487,8 @@
      only by a task's pencil or Open in Drawing; each with its dot, green made or ready, amber not made yet or not finished: splDots) */
   const planTabsOn = (name) => !!name && allProjects().includes(name) && !isAcc(name) && BOQ_PURPOSES.includes(svPurpose(name));
   function pfTabs() {
-    const el = $('drwTabs'); if (!el) return; const on = stack.includes('drawing') && planTabsOn(S.project);
-    el.hidden = !on; $('drawing').querySelector('header').classList.toggle('pf-tabs', on);
+    const el = $('drwTabs'); if (!el) return; const on = (stack.includes('drawing') || (SP.on && SP.panes.includes('drawing'))) && planTabsOn(S.project);
+    el.hidden = !on; $('drawSplit').hidden = !on; splitBtnAt(); $('drawing').querySelector('header').classList.toggle('pf-tabs', on);
   }
   $('drwTabs').addEventListener('click', (ev) => {
     const b = ev.target.closest('button[data-tab]'); const name = S.project; if (!b || !planTabsOn(name)) return;
@@ -16182,10 +16560,10 @@
     const E = peS; if (!E) return; const f = pfList().find((x) => x.id === E.id); if (!f) { pfEditClose(); return; }
     const F = E.F.map(([k, v]) => [k, String(v).replace(/\s+/g, ' ').trim()]), ch = F.filter(([, v], i) => v !== E.was[i][1]), T = E.T.filter((n) => allProjects().includes(n));
     if (!ch.length && E.terr === E.terr0) { pfEditClose(); return; }
-    const s = pfSnap(T), KEYS = ['siteFields', 'siteName', 'plaId', 'serial']; s.D = Object.fromEntries(T.map((n) => { const m = pmeta(n); return [n, Object.fromEntries(KEYS.filter((k) => k in m).map((k) => [k, JSON.parse(JSON.stringify(m[k]))]))]; })); S.meta = S.meta || {};
+    const s = pfSnap(T), KEYS = ['siteFields', 'siteName', 'plaId', 'serial', 'siteOff', 'site', 'siteAuto']; s.D = Object.fromEntries(T.map((n) => { const m = pmeta(n); return [n, Object.fromEntries(KEYS.filter((k) => k in m).map((k) => [k, JSON.parse(JSON.stringify(m[k]))]))]; })); S.meta = S.meta || {};
     for (const n of T) {
       const m = S.meta[n] || (S.meta[n] = { ...pmeta(n) });
-      if (ch.length) { const own = siteFieldsOf(n), G = (own.length ? own : F.map(([k]) => [k, ''])).map((x) => x.slice()); for (const [k, v] of ch) { const g = sfSame(G, k); if (g) g[1] = v; else if (!sfIsOlt(k) || isOdn(n)) G.push([k, v]); } m.siteFields = G; Object.assign(m, sfMeta(G)); }
+      if (ch.length) { const own = siteFieldsOf(n), G = (own.length ? own : F.map(([k]) => [k, ''])).map((x) => x.slice()); for (const [k, v] of ch) { const g = sfSame(G, k); if (g) g[1] = v; else if (!sfIsOlt(k) || isOdn(n)) G.push([k, v]); } const w0 = sfMeta(own), w1 = sfMeta(E.was.filter((x, i) => F[i][1] !== x[1])); locAuto(sfPut(m, G, Object.fromEntries(Object.keys(SF3).map((k) => [k, w0[k] || w1[k]])))); }
       if (E.terr !== E.terr0) { if (E.terr) m.territory = E.terr; else delete m.territory; }
     }
     if (ch.length) { const i = pfAutoInfo(T[0]); f.key = i.key; if (!E.own && i.name) PF.rename(pfList(), E.id, PF.cleanName(i.name, PF.AUTO_MAX)); }
@@ -16263,7 +16641,7 @@
       for (const n of names) if (!(n in s.M)) for (const f of PF.path(now, PF.folderOf(now, S.meta, n))) if (!ids.has(f.id)) { F.push({ ...f }); ids.add(f.id); } // (came since: it keeps its folder)
       S.projFolders = F;
       for (const n of names) if (n in s.M) { const m = S.meta[n] || (s.M[n] ? (S.meta[n] = { ...pmeta(n) }) : null); if (m) { if (s.M[n]) m.folder = s.M[n]; else delete m.folder; } }
-      if (s.D) for (const n of names) if (s.D[n] && S.meta[n]) { for (const k of ['siteFields', 'siteName', 'plaId', 'serial']) delete S.meta[n][k]; Object.assign(S.meta[n], s.D[n]); } // ((beta 7.68) Edit project details
+      if (s.D) for (const n of names) if (s.D[n] && S.meta[n]) { for (const k of ['siteFields', 'siteName', 'plaId', 'serial', 'siteOff', 'site', 'siteAuto']) delete S.meta[n][k]; Object.assign(S.meta[n], s.D[n]); } // ((beta 7.68) Edit project details
       if (s.T) for (const n of names) if (n in s.T && S.meta[n]) { if (s.T[n]) S.meta[n].territory = s.T[n]; else delete S.meta[n].territory; }
       const seen = (S.pfAuto || {}).seen || {}, A = s.A ? JSON.parse(s.A) : null; if (A) { if (A.on) A.seen = { ...(A.seen || {}), ...seen }; S.pfAuto = A; } else delete S.pfAuto;
       pfSel = new Set(); pfClip = null; persist();
@@ -16792,13 +17170,13 @@
     };
     if (tmHooks.tools) tmHooks.tools(name, mk); // v2.43 beta 2: Send, through the team mailbox
     mk('share', 'Share', shareProject, 'Send this project: the whole project, with its photos (the one who opens it chooses Replace or Keep both)');
-    if (m.siteLink) mk('folder', 'Folder', (n) => openExternal(pmeta(n).siteLink), 'Open its Google Drive folder');
+    if (C.driveLink(m.siteLink)) mk('folder', 'Folder', (n) => openExternal(C.driveLink(pmeta(n).siteLink)), 'Open its Google Drive folder');
     if (!small && name === S.project) mk('ref', refInfo(name) ? 'KMZ ✓' : 'KMZ', refTool, 'The KMZ reference of this project (e.g. the As-Plan for an As-Built): load, show or hide, replace'); // v2.28
     if (siteInfoRows(name).length > 1) mk('info', 'Site details', siteInfoOpen, 'The site details from the online sheet (OSP build ID, serial, PLA ID, site name…), to copy'); // v2.43 beta 2.1
     if (pfAutoOn() && name !== S.project) { const ob = mk('pfopen', 'Map', pfMapOpen, 'Open it on the map: work on it'); ob.classList.add('pf-open'); ob.disabled = !!routeMode; } // ((beta 7.66, B5.5) its map button and its pencil (B12))
     if (pfAutoOn() && name !== S.project && pfCanDraw(name)) { const db = mk('pfdraw', 'Drawing', pfDraw, cefHooks.isCef && cefHooks.isCef(name) ? 'Open its CEF plan' : 'Open it in the Drawing'); db.classList.add('pf-draw'); db.disabled = !!routeMode; }
     if (pfOn()) { const au = pfAutoOn(), pb = mk('pfmove', au ? 'More' : 'Move', () => pfBtnMenu(PF.pkey(name), pb), au ? 'Open it, the Drawing, its CEF plan or splicing, share it, Cut, Move to folder…, Delete' : 'Cut it and Paste it in a folder, or Move to folder…'); pb.setAttribute('aria-haspopup', 'menu'); pb.setAttribute('aria-expanded', 'false'); if (au) { pb.querySelector('path').setAttribute('d', TOOL_ICON.more); pb.classList.add('pf-more-t'); } } // (beta 7.57, project folders) once there is a folder ((beta 7.66) with the app's folders: the task's whole menu)
-    mk('del', 'Delete', deleteProject, `Delete this project from this ${DEV}`);
+    if (!(pfOn() && pfAutoOn())) mk('del', 'Delete', deleteProject, `Delete this project from this ${DEV}`); // ((beta 7.80, interface fix 13) one Delete for a project: its More menu's "Delete task…". While a card has no such menu, its bin)
     return row;
   }
   /** v2.28: the KMZ reference from the open project's card: load one, or show / hide, replace or remove it. */
@@ -16815,22 +17193,14 @@
   async function shareProject(name) {
     if (!permGate('kmz', 'share')) return; // (beta 7.16, Permissions) project share goes with KMZ export
     const m = pmeta(name), st = m.mode === 'acceptance' ? m.stage || 'PAT' : '';
-    let how = 'file';
-    if ((st === 'PAT' || st === 'Cleanup') && !m.noDefects && !m.sample) {
-      how = await ask(`Share “${name}”`, st === 'PAT'
-        ? 'PAT KMZ: for the contractor\'s defect cleanup or the FAT (locked: Google Earth shows the map, G-eSAA phones of your list open the records).\n\nProject file: the project itself, for a colleague of your company.'
-        : 'Cleanup KMZ: for the FAT.\n\nProject file: the project itself, for a colleague of your company.',
-      [{ label: 'Cancel', value: '' }, { label: 'Project file', value: 'file' }, { label: st === 'PAT' ? 'PAT KMZ' : 'Cleanup KMZ', value: 'kmz', primary: true }]);
-      if (!how) return;
-    }
-    if (how === 'kmz') { if (name !== S.project) openTask(name); await tutWait(150); $('sendPat').click(); return; }
+    const hand = (st === 'PAT' || st === 'Cleanup') && !m.noDefects && !m.sample ? 'For the contractor, use Hand on.' : ''; // ((beta 7.80, interface fix 14) Share sends the project file, for a colleague of the company, with no question first; Hand on is the only way to the locked KMZ. Until 7.79 Share asked: PAT KMZ or Project file)
     if (!profileOk()) { toast('Enter your details first (Settings → You)'); return; }
     const U = m.mode !== 'acceptance' ? await shareChoice(name) : null; // v2.42.18: a survey: with its update number ((beta 7.57) always the whole project)
     if (m.mode !== 'acceptance' && !U) return;
     const blob = await bundleZip([name], U ? { update: U } : undefined); busy(false);
     LOG.info('project.share', { kind: projKind(name), mb: +(blob.size / 1048576).toFixed(1), ...(U ? { update: U.n, full: U.full, records: U.pts ? U.pts.length : null, gone: U.nGone, route: U.route } : {}) });
     const sent = U ? () => { S.meta[name] = { ...pmeta(name), shares: { n: U.n, at: U.at, full: U.full } }; persist(); LOG.info('project.share.sent', { update: U.n, full: U.full }); if (!$('projects').hidden) renderProjects(); } : null;
-    await shareFile(blob, `G-eSAA_${String(name).replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60)}_${U && !U.full ? `update${U.n}_` : ''}${todayIso()}.zip`, 'application/zip', sent); // v2.42.4: the phone's date (was UTC)
+    await shareFile(blob, `G-eSAA_${String(name).replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60)}_${U && !U.full ? `update${U.n}_` : ''}${todayIso()}.zip`, 'application/zip', sent, hand); // v2.42.4: the phone's date (was UTC)
   }
   const pl1 = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
   /** v2.42.18: each share of a survey is numbered, so the other phone says which one it opened. (beta 7.57, no merge) Share always sends the whole project:
@@ -16881,11 +17251,11 @@
     return true;
   }
   /** The project's file and what is this phone's own about it, kept (its line in S.bin), or an error (nothing kept, nothing deleted). */
-  async function binKeep(name) {
+  async function binKeep(name, o) { // (o.replaced: (beta 7.83, gap N1) a Replace takes its place; o.exact: its details as they are, for the way back)
     const m = pmeta(name), recs = points.filter((p) => p.project === name).length, photos = projPhotos(name), ownLook = !!lookOf(name).own;
     const zip = await bundleZip([name]); // (its file carries the Plan style its plans are made with: this phone's when it has none of its own (ownLook))
-    const info = { k: `${BIN_PRE}${uid()}`, name, kind: projKind(name), records: recs, photos, deletedAt: new Date().toISOString(), folder: m.folder || '', shared: binShared(m), added: (S.pfAdded || {})[name] || '' };
-    await dbPut('packs', { ...info, own: JSON.parse(JSON.stringify(Object.fromEntries(BIN_OWN.filter((k) => m[k] !== undefined).map((k) => [k, m[k]])))), ownLook, zip }); // (resolves once IndexedDB has it: the transaction completed)
+    const info = { k: `${BIN_PRE}${uid()}`, name, kind: projKind(name), records: recs, photos, deletedAt: new Date().toISOString(), folder: m.folder || '', shared: binShared(m), added: (S.pfAdded || {})[name] || '', ...(o && o.replaced ? { replaced: 1 } : {}) };
+    await dbPut('packs', { ...info, ...(o && o.exact ? { exact: o.exact } : {}), own: JSON.parse(JSON.stringify(Object.fromEntries(BIN_OWN.filter((k) => m[k] !== undefined).map((k) => [k, m[k]])))), ownLook, zip }); // (resolves once IndexedDB has it: the transaction completed)
     S.bin = [...binList(), info]; persist();
     LOG.info('project.bin.keep', { kind: info.kind, records: recs, photos, kb: Math.round(zip.size / 1024) });
     return info;
@@ -16900,6 +17270,7 @@
     const k = $('binBar').dataset.k; $('binBar').hidden = true; clearTimeout(binBarT);
     const x = binList().find((y) => y.k === k); if (x) await binRestore(x);
   }, 'Not restored'));
+  const binLook = (rec, meta) => { if (rec.ownLook === false && meta.drawing && meta.drawing.stores && meta.drawing.stores.look) { delete meta.drawing.stores.look; if (meta.drawing.at) delete meta.drawing.at.look; } };
   /** Opens a kept project through the path of a shared file (restoreMeta); a project of that name here: 7.57's Replace / Keep both / Cancel. Then its copy goes. */
   async function binRestore(x) {
     if (pointsLost) throw new Error(`The records did not load from the ${DEV}\u2019s storage at start: close and reopen G-eSAA first`);
@@ -16908,7 +17279,7 @@
     let z, b, meta;
     busy('Reading file…');
     try { const dec = (u) => new TextDecoder().decode(u); z = await zipReader(rec.zip); b = JSON.parse(dec(await z.get('bundle.json'))); meta = JSON.parse(dec(await z.get(b.projects[0].file))); } finally { busy(false); }
-    if (rec.ownLook === false && meta.drawing && meta.drawing.stores && meta.drawing.stores.look) { delete meta.drawing.stores.look; if (meta.drawing.at) delete meta.drawing.at.look; } // (it had no Plan style of its own: the file carries this phone's; it uses this phone's again, as before)
+    binLook(rec, meta); // (it had no Plan style of its own: the file carries this phone's; it uses this phone's again, as before)
     const name = meta.project || x.name; let mode = 'new';
     if (!allProjects().includes(name) && S.meta && S.meta[name]) mode = 'replace'; // (only details left of a project of that name: they go, as restoreZip's Replace)
     else if (allProjects().includes(name)) {
@@ -16923,6 +17294,7 @@
       const back = {}; if (mode === 'new') for (const [k, v] of Object.entries(rec.own || {})) if (BIN_OWN.includes(k) && S.meta[proj][k] === undefined) back[k] = v;
       if (mode !== 'replace' && x.folder && (S.projFolders || []).some((f) => f && f.id === x.folder)) back.folder = x.folder; // (its folder when it is still there; else the top level)
       if (Object.keys(back).length) { S.meta[proj] = { ...S.meta[proj], ...back }; if (back.folder) delete S.meta[proj].pfPath; }
+      if (mode === 'new' && rec.exact) replExact(proj, rec.exact); // ((beta 7.83, gap N1) one a Replace could not put back: word for word, with its reference KMZ)
     }
     if (mode !== 'replace' && x.added && S.pfAdded) S.pfAdded[proj] = x.added; // ((beta 7.67) the day it came, as it was)
     await dbDel('packs', x.k).catch(() => {}); S.bin = binList().filter((y) => y.k !== x.k); persist();
@@ -16952,7 +17324,7 @@
     L.forEach((x) => {
       const r = document.createElement('div'), t = document.createElement('span'), nm = document.createElement('b'), n = document.createElement('span'), w = document.createElement('span'), b = document.createElement('button');
       r.className = 'binrow'; r.dataset.k = x.k; t.className = 't'; nm.textContent = x.name; n.className = 'bn'; n.textContent = pl1(+x.records || 0, x.kind === 'survey' ? 'record' : 'element');
-      w.className = 'bw'; w.textContent = `Deleted ${binDay(x.deletedAt)} · removed for good on ${dateOnly(new Date(binEnds(x)).toISOString())}`; t.append(nm, n, w);
+      w.className = 'bw'; w.textContent = `${x.replaced ? 'Replaced' : 'Deleted'} ${binDay(x.deletedAt)} · removed for good on ${dateOnly(new Date(binEnds(x)).toISOString())}`; t.append(nm, n, w);
       b.type = 'button'; b.className = 'btn sm'; b.textContent = 'Restore'; b.addEventListener('click', () => guard(() => binRestore(x), 'Not restored'));
       r.append(t, b); box.appendChild(r);
     });
@@ -16971,7 +17343,7 @@
       maps (they are of the place) and its place in the list; nothing is said or drawn (the file's project follows). What is this phone's own about it is
       handed back, to be kept: its share and update numbers, its team, its folder. */
   async function deleteProjectNow(name, o) {
-    const rep = !!(o && o.replace);
+    const rep = !!(o && o.replace), hold = rep && !!S.repl && S.repl.name === name; // ((beta 7.83, gap N1) hold: a Replace under way: its reference KMZ, roads and places stay in the storage until it is done, for the way back)
     if (rhV && rhV.proj === name) rhViewOut(); // (the Drawing on another plan of it: the project's own details first)
     const pts = points.filter((p) => p.project === name), m = pmeta(name);
     LOG.info(rep ? 'project.replace' : 'project.delete', { cat: projKind(name), completed: !!m.completedAt, records: pts.length, sample: !!m.sample });
@@ -16984,9 +17356,9 @@
     if (splHooks.drop) await splHooks.drop(name); // ((stage 28) the photos of its splicing)
     { const used = new Set(); for (const [k, v] of Object.entries(S.meta || {})) if (k !== name) for (const n of notesOf(v)) if (n.photo && n.photo.pid) used.add(n.photo.pid); // ((beta 7.57) but one that a copy kept beside it still shows)
       for (const n of notesOf(m)) if (n.photo && n.photo.pid && !used.has(n.photo.pid)) await dbDel('photos', n.photo.pid).catch(() => {}); } // ((beta 7.12, Drawing edit) the photos added on its plan)
-    { const rid = (m.planRoads || {}).id; if (rid) { await dbDel('packs', RK_PRE + rid).catch(() => {}); rkMem.delete(rid); } } // ((beta 7.10, Plan kept) the roads kept with its plan)
-    { const lid = (m.plLock || {}).id; if (lid) { await dbDel('packs', LK_PRE + lid).catch(() => {}); lkMem.delete(lid); } } // ((beta 7.21, fast edits) the places kept with its plan)
-    for (const k of ['b', 'm']) { const Q = ((((m.rtaEd || {})[k] || {}).one) || {}).plLock; if (Q && Q.id) { await dbDel('packs', LK_PRE + Q.id).catch(() => {}); lkMem.delete(Q.id); } } // ((beta 7.57) and with its other plans (the proposed poles, the merged plan))
+    { const rid = (m.planRoads || {}).id; if (rid && !hold) { await dbDel('packs', RK_PRE + rid).catch(() => {}); rkMem.delete(rid); } } // ((beta 7.10, Plan kept) the roads kept with its plan)
+    { const lid = (m.plLock || {}).id; if (lid && !hold) { await dbDel('packs', LK_PRE + lid).catch(() => {}); lkMem.delete(lid); } } // ((beta 7.21, fast edits) the places kept with its plan)
+    for (const k of ['b', 'm']) { const Q = ((((m.rtaEd || {})[k] || {}).one) || {}).plLock; if (Q && Q.id && !hold) { await dbDel('packs', LK_PRE + Q.id).catch(() => {}); lkMem.delete(Q.id); } } // ((beta 7.57) and with its other plans (the proposed poles, the merged plan))
     drwPhMem.delete(name); psDrop(name); // ((stage 35, item 123) its plan kept, in memory and on the phone)
     drwRef.delete(name); // ((beta 7.57) its Drawing's items as last seen: a project of that name later is not compared with them)
     for (const A of [drwUndoStack, drwRedoStack]) for (let j = A.length - 1; j >= 0; j--) if (A[j].project === name) A.splice(j, 1); // (and its Drawing's Undo and Redo steps)
@@ -16995,7 +17367,7 @@
     if (S.meta) delete S.meta[name];
     await tplSweep(); // ((beta 7.57, matching shares) the template and logo that came with it, when no other project uses them)
     if (!rep) for (const ar of (S.areas || []).filter((x) => x.project === name)) await deleteArea(ar.id);
-    if (refInfo(name)) { await dbDel('packs', refKey(refInfo(name).id)).catch(() => {}); const r = { ...S.refs }; delete r[name]; S.refs = r; if (refFor === name) { refGeo = null; refFor = null; } }
+    if (refInfo(name)) { if (!hold) await dbDel('packs', refKey(refInfo(name).id)).catch(() => {}); const r = { ...S.refs }; delete r[name]; S.refs = r; if (refFor === name) { refGeo = null; refFor = null; } }
     if (rep) { if (S.lookOn === name) { lookPut(S.lookMine); delete S.lookMine; delete S.lookOn; } persist(); return keep; } // (its Plan style in use: this phone's own back, until the file's project brings its own)
     S.projects = S.projects.filter((x) => x !== name); if (S.pfAdded) delete S.pfAdded[name]; // ((beta 7.67) made again: added again)
     if (S.project === name) S.project = allProjects()[0] || '';
@@ -17256,7 +17628,7 @@
     try {
       for (const p of b.projects) {
         const raw = await z.get(p.file); if (!raw) continue;
-        const meta = JSON.parse(new TextDecoder().decode(raw)); if (!meta || !Array.isArray(meta.points)) continue;
+        const meta = fileIn(JSON.parse(new TextDecoder().decode(raw))); if (!meta || !Array.isArray(meta.points)) continue;
         const name = meta.project || p.name || (meta.points[0] && meta.points[0].project); if (!name) continue;
         L.push({ name, meta, H: fileHolds(meta, { who, first, company: from.company || '', at: b.exported || meta.exported || '', by: from, n: U ? U.n : 0, sender: U ? String(U.sender || '') : '', tplHere, cefHere, has: (pid) => z.has(`photos/${pid}.jpg`) || z.has(`thumbs/${pid}.jpg`) }) });
       }
@@ -17294,7 +17666,7 @@
     else toast(`${n} projects opened · ${recs} records${cnt.replace ? ` · ${cnt.replace} replaced` : ''}${cnt.both ? ` · ${cnt.both} kept beside the ones here` : ''}${cnt.cef ? ` · CEF plans only taken for ${cnt.cef}` : ''}`, 6000);
   }
   [['mSite', 'site'], ['mContractor', 'contractor'], ['mGlobe', 'globeRep'], ['mDate', 'date'], ['curNotes', 'notes']].forEach(([id, key]) => {
-    $(id).addEventListener('change', () => { if (key === 'notes') notesMove(S.project, true); const m = { ...pmeta() }; m[key] = $(id).value.trim(); S.meta = S.meta || {}; S.meta[S.project] = m; persist(); }); // ((beta 7.16, Fixes) the remarks: the Drawing's notes (drwNotes) as they are)
+    $(id).addEventListener('change', () => { if (key === 'notes') notesMove(S.project, true); const m = { ...pmeta() }; m[key] = $(id).value.trim(); if (key === 'site') m.siteAuto = ''; S.meta = S.meta || {}; S.meta[S.project] = m; persist(); }); // ((beta 7.16, Fixes) the remarks: the Drawing's notes (drwNotes) as they are)
   });
   $('startFat').addEventListener('click', () => guard(async () => {
     const f = fatOf(S.project); if (f) { openTask(f); return; }
@@ -17305,7 +17677,7 @@
     if (!pmeta().completedAt) { toast('Mark the defect cleanup complete first: the FAT starts from a completed cleanup.', 5500); return; }
     if (await shareGate('verify')) await startFatFrom(S.project);
   }, 'FAT not started'));
-  $('curFolder').addEventListener('click', () => { const l = pmeta().siteLink; if (l) openExternal(l); });
+  $('curFolder').addEventListener('click', () => { const l = C.driveLink(pmeta().siteLink); if (l) openExternal(l); });
   $('curRegion').addEventListener('change', () => { S.meta = S.meta || {}; const m = { ...pmeta() }; if ($('curRegion').value) m.region = $('curRegion').value; else delete m.region; S.meta[S.project] = m; persist(); renderProjects(); }); // v2.29
   $('curStart').addEventListener('change', () => { S.meta = S.meta || {}; S.meta[S.project] = { ...pmeta(), startDate: $('curStart').value }; persist(); queueProgress(S.project, ['surveyStart']); renderProjects(); });
   $('doneBtn').addEventListener('click', async () => {
@@ -17385,13 +17757,13 @@
   function flushProgress(force) {
     if (!force && syncMode() !== 'change') return Promise.resolve(false); // hourly or manual: sent with the next sync
     if (flushing) return flushing;
-    const q = (S.syncQ || []).slice(), src = S.team && S.team.src, admin = isAdmin() && !!S.onlineAdminKey;
+    const q = (S.syncQ || []).slice(), src = S.team && S.team.src, admin = isAdmin() && admKeyed();
     if (!q.length || !src || !navigator.onLine) return Promise.resolve(false);
     if (!keyMode() && !admin) { syncErr = 'needs a company key to write to the sheet'; return Promise.resolve(false); }
     flushing = (async () => {
       try {
         const j = await cloudRequest({ url: src.url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'progress', updates: q.map(({ id, field, date }) => ({ id, field, date })), ...(keyMode() ? { ckey: S.companyKey } : {}), ...(admin ? { key: S.onlineAdminKey } : {}) }) });
+          body: JSON.stringify({ action: 'progress', updates: q.map(({ id, field, date }) => ({ id, field, date })), ...(keyMode() ? { ckey: S.companyKey } : {}), ...(admin ? admBody({}) : {}) }) });
         if (!j || !j.ok) throw new Error(j && (j.error === 'action' || j.error === 'key') ? 'the online sheet needs the v2.11 script' : (j && j.error) || 'no answer');
         const failed = (j.results || []).filter((r) => !r.ok);
         S.syncQ = (S.syncQ || []).filter((x) => !q.includes(x)); persist(); // answered: a refused row is logged, not sent again
@@ -17768,7 +18140,7 @@
       target = [...$('packList').querySelectorAll('.area-card')].find((r) => { const t = ((r.querySelector('.t') || {}).textContent || '').trim(); return /^roads\b/i.test(t) && keys.some((k) => rx(k).test(t)); }) || null;
       found = !!target;
       g.textContent = target ? `For the plan drawing of “${proj}”: under Road packs, tap the download button (↓) of ${target.querySelector('.t').textContent} below (Wi-Fi is best), then go back to Export.`
-        : `For the plan drawing of “${proj}”: no road pack for ${rn || 'its area'} is listed yet. Ask your admin to add “Roads · ${rn || 'your region'}” (Settings → Admin settings › Setup → Offline map packs) and tap Refresh list, or Import a pack file they sent you.`;
+        : `For the plan drawing of “${proj}”: no road pack for ${rn || 'its area'} is listed yet. Ask your admin to add “Roads · ${rn || 'your region'}” (Settings → Admin settings › Setup → Offline map packs) and tap Sync in Settings → Maps, or Import a pack file they sent you.`;
       if (!target) target = $('packImport');
     } else {
       target = $('areaDl');
@@ -17909,13 +18281,13 @@
     if (!l) { l = document.createElement('span'); l.className = 'xchgl'; l.setAttribute('aria-hidden', 'true'); h.appendChild(l); }
     const open = c.classList.contains('xopen'); l.textContent = open ? 'Close' : 'Change ›'; h.setAttribute('aria-expanded', String(open));
   }
-  /** The quick picks, the tiles (More exports folded, opened when a tile of it is picked) and the Everything tile. */
+  /** The quick picks, the tiles (More exports folded, opened when a tile of it is picked) and the Everything tile ((beta 7.80, interface fix 16) where the quick picks, a survey's, don't have it already). */
   function xTilesRender() {
     const T = xTileList(), H = new Set(T.map((t) => t.k).filter((k) => permOk(xPermOf(k)))), e = (x) => C.xmlEsc(String(x == null ? '' : x)), sel = new Set(xSel), same = (K) => K.length === xSel.length && K.every((k) => sel.has(k));
     const main = T.filter((t) => t.main), more = T.filter((t) => !t.main), every = main.filter((t) => !t.solo && H.has(t.k)).map((t) => t.k);
     // (beta 7.16, Permissions) a locked tile: shown, with 🔒 and what to do; a tap says it (the click gate); not in Everything nor the quick picks
     const tile = (t) => { const pk = xPermOf(t.k), lk = !H.has(t.k); return `<button type="button" class="xtile${lk ? ' permlock' : ''}" data-xt="${e(t.k)}"${lk ? ` data-perm="${pk}" aria-disabled="true" title="${e(permAsk(pk))}"` : ''} aria-pressed="${sel.has(t.k)}"><span class="fi" aria-hidden="true">${e(t.ic)}</span><b>${e(t.n)}</b><small>${e(lk ? `🔒 ${permAsk(pk)}` : t.d)}</small></button>`; };
-    $('xTiles').innerHTML = main.map(tile).join('') + (every.length > 1 ? `<button type="button" class="xtile" data-xt="*all" aria-pressed="${same(every)}"><span class="fi" aria-hidden="true">ZIP</span><b>Everything</b><small>All of these in one ZIP</small></button>` : '');
+    $('xTiles').innerHTML = main.map(tile).join('') + (every.length > 1 && xMode() !== 'survey' ? `<button type="button" class="xtile" data-xt="*all" aria-pressed="${same(every)}"><span class="fi" aria-hidden="true">ZIP</span><b>Everything</b><small>All of these in one ZIP</small></button>` : '');
     $('xTiles2').innerHTML = more.map(tile).join(''); $('xMoreT').hidden = !more.length;
     $('xMoreTSum').textContent = more.map((t) => t.n).join(', ');
     if (more.some((t) => sel.has(t.k))) $('xMoreT').open = true;
@@ -17979,7 +18351,7 @@
   $('export').addEventListener('click', (ev) => {
     const t = ev.target.closest && ev.target.closest('#export [data-xt], #export [data-xp]'); if (!t) return;
     const T = xTileList(), every = T.filter((x) => x.main && !x.solo).map((x) => x.k);
-    if (t.dataset.xp) { const q = XPICKS.find((x) => x.k === t.dataset.xp), H = new Set(T.map((x) => x.k)); if (q) xPickSet(q.keys(H, T)); return; }
+    if (t.dataset.xp) { const q = XPICKS.find((x) => x.k === t.dataset.xp), H = new Set(T.map((x) => x.k)); if (q) xPickSet(q.k === 'every' && t.getAttribute('aria-pressed') === 'true' ? [] : q.keys(H, T)); return; } // ((beta 7.80) Everything tapped again: none, as its tile did)
     const k = t.dataset.xt;
     if (k === '*all') { xPickSet(t.getAttribute('aria-pressed') === 'true' ? [] : every); return; }
     const x = T.find((y) => y.k === k); if (!x) return;
@@ -18086,7 +18458,7 @@
               cable. Its pin is faded, its record and the Records list say so, and Show in exports in its record takes it back.
        Leave  exported as it is. The poles left are kept with the project (xLeft): the same poles never ask again, a new one does. */
   var xHid = null, xf = null, xGo = false, xfLayer = null; // the hidden poles (on no cable) as drawn; the Fix walk; Export answered (on to it once)
-  function onCableIds(name) { return new Set(fibers(name).filter((f) => f.path.length > 1).flatMap((f) => f.path.map(String))); }
+  function onCableIds(name) { const on = new Set(fibers(name).filter((f) => f.path.length > 1).flatMap((f) => f.path.map(String))); if (isOdn(name)) points.forEach((p) => { if (p.project === name && isJn(p) && on.has(String(p.id))) (Array.isArray(p.att) ? p.att : []).forEach((id) => on.add(String(id))); }); return on; } // ((beta 7.83) an ODN's pull-off or cross-over: the poles that hold it are used too)
   /** The records left out of the exports: hidden (xHide) and on no cable (a hidden pole put on a cable is exported). */
   function xHiddenIds(name) { const nm = name || S.project, on = onCableIds(nm); return new Set(points.filter((p) => p.project === nm && p.xHide && !on.has(String(p.id))).map((p) => p.id)); }
   /** The poles on no cable in a survey with cables (not the hidden ones), in capture order. [] where nothing is asked. */
@@ -18600,7 +18972,9 @@
     const box = $('edXHide'); if (!box) return;
     const p = ed && ed.mode === 'edit' ? points.find((x) => x.id === ed.id) : null;
     box.hidden = !(p && !isAcc(p.project) && p.xHide && !onCableIds(p.project).has(String(p.id)));
+    const way = ppWay(p); $('edPP').hidden = !(way || (p && ed.status === 'Proposed' && ppCan(p))); $('edPP').querySelector('span').textContent = way ? `Used in place of the new pole ${way}.` : 'A proposed pole. Is there a pole here on site?'; $('edPPUse').textContent = way ? `Put ${way} back` : 'Use an existing pole'; // (beta 7.82; the way back: beta 7.83, gap N12)
   }
+  $('edPPUse').addEventListener('click', () => { const id = ed && ed.id; if (id) guard(async () => { const p = points.find((x) => x.id === id), had = !!p && ppNear(p).length; if (ppWay(p)) { await closeAll(); if (stack.length) return; await ppPut(id); return; } if (had) await closeAll(); await ppAsk(id); }, 'Not changed'); });
   $('edXShow').addEventListener('click', async () => { const id = ed && ed.id, p = points.find((x) => x.id === id); if (!p) return; if (await xHideSet([id], false)) toast(`${looseName(p)} is in the exports again`, 2500); });
   $('exportBtn').addEventListener('click', () => {
     // beta 6.7 (UX step 3; the owner, UX spec §7.4): a CEF-Plan project opens Export too: its CEF plan row (open, starred) and its backup
@@ -18835,7 +19209,7 @@
     offerResult(await surveyKmzBlob(pts), fileBase() + '.kmz');
   }));
   /** (beta 7.77, data link 20) What a pin's KMZ data says of an ODN's NAP of 16 ports that is on the other splitters than its version's (Version 1: two 1:8s, Version 2: one 1:16): { napSp, nap2Sp }; {} on CORE and ACCESS. */
-  const napSpOf = (p) => { if (!isOdn()) return {}; const m = pmeta(), d = odnSet().ver === 1 ? 2 : 1, b = p.boq || {}, of = (has, t, slot) => { if (!has || /LCP|dummy/i.test(t || '')) return 0; const s = ODN.splitsOf(m, `${p.id}:${slot}`, ODN.ports(t || ODN.napType(m))); return ODN.ports(t || ODN.napType(m)) > 8 && s !== d ? s : 0; }, a = elemOf(p) === 'NAP' ? of(true, b.napType, 0) : of(p.nap || p.napId, b.napType, 1), c = of(p.nap2 || p.nap2Id, b.nap2Type, 2); return { ...(a ? { napSp: a } : {}), ...(c ? { nap2Sp: c } : {}) }; };
+  const napSpOf = (p) => { if (!isOdn()) return {}; const m = pmeta(), d = 1, b = p.boq || {}, of = (has, t, slot) => { if (!has || /LCP|dummy/i.test(t || '')) return 0; const s = ODN.splitsOf(m, `${p.id}:${slot}`, ODN.ports(t || ODN.napType(m))); return ODN.ports(t || ODN.napType(m)) > 8 && s !== d ? s : 0; }, a = elemOf(p) === 'NAP' ? of(true, b.napType, 0) : of(p.nap || p.napId, b.napType, 1), c = of(p.nap2 || p.nap2Id, b.nap2Type, 2); return { ...(a ? { napSp: a } : {}), ...(c ? { nap2Sp: c } : {}) }; };
   /** The survey KMZ for Google Earth (pins, route, balloon photos), as Export → KMZ makes it. */
   async function surveyKmzBlob(pts) {
     const E = S.exp, icons = E.kmzIconPx > 0, names = uniqueNames(pts), files = [], rows = [], fb = boqFilled(pts); // v2.40: with the clamp types
@@ -18999,15 +19373,13 @@
     if (P) { const r = await dbGet('packs', CEFS_PRE + P.hash).catch(() => null); if (r && typeof r.text === 'string' && r.text) return { name: String(P.name || r.name || 'CEF template.dxf').slice(0, 80), text: r.text, client: P.client || '', hash: P.hash }; }
     const t = await cefSeedText(); return t ? { name: String((S.cefSeed && S.cefSeed.name) || 'Company CEF template').slice(0, 80), text: t, client: (S.cefSeed && S.cefSeed.client) || '', hash: strHash(t) } : null;
   }
-  /** (beta 7.77, the owner, photo 1: "Export: PDF and other export should follow the company LOGO same as the access exports") The company its sheets name is this device's own (the project
-      names no contractor, or names this company: values' COMPANY_NAME): its logo goes with its name, even where the project came from another company with no logo. */
-  const logoMine = (m) => { const me = normCo((S.user && S.user.company) || ''), c = normCo((m && m.contractor) || ''); return !!me && (!c || c === me); };
-  /** The logo a project's plans show: the one that came with it, else this phone's company logo. */
+  /** (beta 7.85, the owner, 29 Dec 2026, on a cover that named the contractor of the project: "the Contractor logo where it is export must be accounted even though originally this is not for that that contractor. it is always the rule that
+      whoever exported the files, that contractor logo will be use") Who exports: this device's company, on every sheet the app makes (the cover, the plans, the CEF plan, the splicing), whatever company the project names or came from: its logo,
+      or its name where it has no logo. This device without a logo, and one of the same company came with the project: that one. (Before: the logo that came with the project (7.57), none where the project named another company (7.77).) */
+  const expCo = (m) => (S.user && S.user.company) || (m && m.contractor) || '';
   async function logoFor(proj) {
-    const m = proj && S.meta && S.meta[proj] ? rhRealOf(proj) || S.meta[proj] : null, U = m && m.logoUse;
-    if (U && tplHashOk(U.hash)) { const r = await dbGet('packs', LOGOS_PRE + U.hash).catch(() => null); if (r && r.data) return r; }
-    if (U && U.none && !logoMine(m)) return null; // ((beta 7.57, the Dec 14 scan, C13) from another company whose plans have no logo: none, not this phone's company logo
-    return logoGet();
+    const mine = await logoGet(); if (mine) return mine; const m = proj && S.meta && S.meta[proj] ? rhRealOf(proj) || S.meta[proj] : null, U = m && m.logoUse, co = normCo((S.user && S.user.company) || '');
+    if (!co || !U || !tplHashOk(U.hash)) return null; const r = await dbGet('packs', LOGOS_PRE + U.hash).catch(() => null); return r && r.data && normCo(r.co || '') === co ? r : null;
   }
   /** What goes with a whole project: the template its plans are made on and their logo. { tpl: (points.json's) | null, files: [{ name, data }] } (pre: the
       folder in the file; seen: what the file already has). */
@@ -19089,7 +19461,7 @@
   async function tplSweep() {
     try {
       const used = new Set(), see = (m) => { if (m && m.tplUse && m.tplUse.hash) used.add(TPLS_PRE + m.tplUse.hash); if (m && m.logoUse && m.logoUse.hash) used.add(LOGOS_PRE + m.logoUse.hash); if (m && m.cefTplUse && m.cefTplUse.hash) used.add(CEFS_PRE + m.cefTplUse.hash); };
-      Object.values(S.meta || {}).forEach(see); if (rhV && rhV.real) see(rhV.real);
+      Object.values(S.meta || {}).forEach(see); if (S.repl) see(S.repl.use); if (rhV && rhV.real) see(rhV.real);
       for (const k of await dbKeys('packs')) { const s = String(k); if ((s.startsWith(TPLS_PRE) || s.startsWith(LOGOS_PRE) || s.startsWith(CEFS_PRE)) && !used.has(s)) await dbDel('packs', s).catch(() => {}); }
     } catch (e) { LOG.warn('tpl.share.sweep', errInfo(e)); }
   }
@@ -19468,10 +19840,10 @@
   const PL_NOT_ODN = ['plCloRow', 'plLoopRow']; // (common rows an ODN project has its own switch for)
   function plNetRender() {
     const net = S.project && !isAcc() ? netOf() : '', odn = net === 'odn', s = odnSet();
-    $('plGrpNet').hidden = !net; $('plGrpNetT').textContent = ODN.NET_LABEL[net] || ''; $('plGrpNetS').textContent = odn ? 'this project only' : net ? `nothing only for ${ODN.NET_LABEL[net]} projects yet: they use Common` : '';
-    $('stOdn').hidden = !odn; PL_NOT_ODN.forEach((id) => { $(id).hidden = odn; }); if (!odn) return;
-    odnChips($('psOdnVer'), ODN_VER, s.ver, (v) => guard(() => netAsk({ ver: v }), 'Not changed')); odnChips($('psOdnNap'), odnNaps(s.ver), odnNapK(s), odnNapPut);
-    { const D = ODN.drawOf(pmeta(S.project)); [['nap', 'N'], ['cluster', 'C']].forEach(([k, x]) => { $(`psAr${x}On`).checked = D[k].on; $(`psAr${x}Col`).value = D[k].color; $(`psAr${x}Line`).value = D[k].line; $(`psAr${x}W`).value = String(D[k].w); }); $('psArNames').checked = ODN.areaNames(pmeta(S.project)); }
+    $('plGrpNet').hidden = !net; $('plGrpNetT').textContent = ODN.NET_LABEL[net] || ''; $('plGrpNetS').textContent = net ? 'this project only' : '';
+    $('stOdn').hidden = !odn; PL_NOT_ODN.forEach((id) => { $(id).hidden = odn; }); $('stLook').hidden = !net || odn; if (net && !odn) lookFill(); if (!odn) return;
+    odnChips($('psOdnVer'), ODN_VER, s.ver, (v) => guard(() => netAsk({ ver: v }), 'Not changed')); odnChips($('psOdnLeg'), odnLegL(pmeta(S.project)), s.rules.legFibers, odnLegPick); odnChips($('psOdnNap'), odnNaps(s.ver), odnNapK(s), odnNapPut);
+    { const D = ODN.drawOf(pmeta(S.project)); [['nap', 'N'], ['cluster', 'C']].forEach(([k, x]) => { $(`psAr${x}On`).checked = D[k].on; $(`psAr${x}Col`).value = D[k].color; $(`psAr${x}Line`).value = D[k].line; $(`psAr${x}W`).value = String(D[k].w); }); $('psArNames').checked = ODN.areaNames(pmeta(S.project)); odnPreFill(); }
     { const G = $('psOdnGap'); if (!G.options.length) ODN.CABLE_GAPS.forEach(([v, t]) => G.add(new Option(t, String(v)))); G.value = String(ODN.gapOf(pmeta(S.project))); }
     $('psOdnLoop').checked = s.loops; $('psOdnLoopSum').textContent = 'Beside NAPs, closures, handholes, ODFs. Counted in the tables either way.';
     $('psOdnClo').checked = s.aclo; $('psOdnCloSum').textContent = s.aclo ? 'On: asks to add hybrid closures and dummy NAP boxes along the new cables, as CORE and ACCESS do.' : 'Off: the app does not ask to add closures on this project.';
@@ -19483,6 +19855,17 @@
   $('psOdnGap').addEventListener('change', (e) => odnGapPut(+e.target.value));
   /** (beta 7.76.1) The space between the cables of the open ODN project (Plan style, or a right-click on a cable on the Drawing). */
   function odnGapPut(v) { const { gap, ...w } = (pmeta(S.project).odn || {}).draw || {}; odnPut({ draw: { ...w, ...(v && v !== 1 ? { gap: v } : {}) } }); }
+  /* ---- (beta 7.84, the owner, 29 Dec 2026: "Every Common Features on Access/Core Network type must be the same to ODN as well"; his finalized list) A CORE or ACCESS plan as an ODN's: cables side by side with the space between them, a
+     cable's name between two closures, boxes inside the road. Each its own switch, kept with the project (meta.plook): on in a new project, off in one made before until its user turns it on. ---- */
+  function lookFill() {
+    const q = ODN.lookOf(pmeta(S.project)); [['Sd', 'sd'], ['Nm', 'nm'], ['Rd', 'rd']].forEach(([i, k]) => { $(`psLook${i}`).checked = !!q[k]; }); const G = $('psLookGap'); if (!G.options.length) ODN.CABLE_GAPS.forEach(([v, t]) => G.add(new Option(t, String(v)))); G.value = String(q.gap); $('psLookGapRow').hidden = !q.sd;
+    const ss = $('stLook').querySelector('.secsum'), on = [q.sd && 'side by side', q.nm && 'names between closures', q.rd && 'boxes inside the road'].filter(Boolean); if (ss) ss.textContent = on.length ? on.join(' \u00b7 ') : 'as before';
+  }
+  function lookPut2(o) { const n = S.project; if (!n || isOdn(n)) return; S.meta[n] = { ...pmeta(n), plook: { ...(pmeta(n).plook || {}), ...o } }; LOG.info('project.look', { k: Object.keys(o).join(',') }); netAfter(); }
+  [['Sd', 'sd'], ['Nm', 'nm'], ['Rd', 'rd']].forEach(([i, k]) => $(`psLook${i}`).addEventListener('change', (e) => lookPut2({ [k]: e.target.checked ? 1 : 0 }))); $('psLookGap').addEventListener('change', (e) => cabGapPut(+e.target.value));
+  /** The space between the cables of the open project, whatever its network type, and what it is now. */
+  const cabGapNow = (m) => (ODN.netOf(m) === 'odn' ? ODN.gapOf(m) : ODN.lookOf(m).gap);
+  function cabGapPut(v) { if (isOdn()) { odnGapPut(v); return; } const n = S.project, { gap, ...w } = pmeta(n).plook || {}; if (!n) return; S.meta[n] = { ...pmeta(n), plook: { ...w, ...(v && v !== 1 ? { gap: v } : {}) } }; netAfter(); }
   $('psOdnLoop').addEventListener('change', () => odnPut({ loops: $('psOdnLoop').checked })); $('psOdnClo').addEventListener('change', () => odnPut({ aclo: $('psOdnClo').checked }));
   function renderPlanSet() {
     if (!$('psCA')) return; plNetRender();
@@ -19511,16 +19894,16 @@
     const box = $('psStd'); if (!box) return; const D = plStdDiff();
     box.hidden = !tpl; box.classList.toggle('off', D.length > 0); // (critic: the Simple drawing has none of these: no card)
     $('psStdT').innerHTML = D.length ? `<b>Your own: ${D.length} change${D.length === 1 ? '' : 's'} from the company standard</b>${C.xmlEsc(D.map(([k, v]) => `${k}: ${v}`).join(' · '))}` : `<b>✓ Company standard</b>${C.xmlEsc(plStdText())}`;
-    $('psStdUse').hidden = !D.length;
+    $('psStdUse').hidden = !D.length && !plOtherDiff().length; // ((beta 7.80, interface fix 25) whenever something differs from either)
   }
-  /** Use company standard: the PL_STD keys only (the Basic look); the Advanced choices and the project's numbers stay. */
+  /** Main choices, of Back to the company standard… (Use company standard until 7.79): the PL_STD keys only (the Basic look); the Advanced choices and the project's numbers stay. */
   function useStd() {
     const P = plStyle();
     S.exp.dxfLabels = PL_STD.dxfLabels; S.exp.dxfClampType = PL_STD.dxfClampType; S.exp.dxfBoqGrid = PL_STD.dxfBoqGrid;
     S.plStyle = { ...P, num: { ...P.num, rta: { ...P.num.rta, on: PL_STD.rtaOn } }, photo: { ...P.photo, size: PL_STD.photoSize, stamp: PL_STD.photoStamp }, cab: { ...P.cab, boxLoops: PL_STD.boxLoops } };
     persist(); syncExpUi(); renderStyle(); if (drw) renderDrawBar(); toast('Company standard ✓ (your other choices are kept)', 2500); // ((beta 7.8, Plan style cards): no Advanced tab now)
   }
-  $('psStdUse').addEventListener('click', useStd);
+  $('psStdUse').addEventListener('click', () => guard(plStdAsk, 'Not changed'));
   /** Pole labels Tidy or Standard (Basic, and the Switch of a greyed row). */
   function plLabels(v) { S.exp.dxfLabels = v === 'tidy' ? 'tidy' : 'std'; persist(); renderStyle(); }
   /* critic: a setting that does nothing in the current mode stays, greyed, with its reason and a Switch (never hidden): [is it greyed,
@@ -19692,7 +20075,8 @@
       or Export opens, so right after launch the Tutorial's search read the Simple drawing's rows as shown. The screen still tells for a
       row with no data-findoff. */
   const PL_OFF = { tpl: () => dxfMode() === 'tpl', // (data-findoff="tpl": hidden while Kind of drawing is the company plan)
-    rta: () => { try { return !rhCfg(); } catch (e) { return false; } } }; // ((beta 7.28, find the RTA rows) data-findoff="rta": Hard to acquire RTA's rows, hidden while the proposed poles are off)
+    rta: () => { try { return !rhCfg(); } catch (e) { return false; } },
+    look: () => !((pmeta(S.project).plook || {}).sd) /* (beta 7.84: the space between cables, while they are not side by side) */ }; // ((beta 7.28, find the RTA rows) data-findoff="rta": Hard to acquire RTA's rows, hidden while the proposed poles are off)
   const plOff = (e) => { if (e.offIf && PL_OFF[e.offIf]) return PL_OFF[e.offIf](); for (let x = e.el; x && !x.matches('#plCards, #plMore'); x = x.parentElement) if (x.hidden) return true; return false; };
   /** Where a row is, and when it is used if it is hidden now: Plan style › Plan file · only with the Simple drawing (beta 6.7). */
   const plWhere = (r) => (r.off && r.e.why ? `${r.e.where} · ${r.e.why}` : r.e.where);
@@ -19705,7 +20089,7 @@
   const PL_FIND_N = 8;
   /* (beta 7.16, Theme) Find a setting finds the app's Theme too (it is in Settings, not in Plan style): after Plan style's rows, where it is; a tap
      opens Settings with its row marked. */
-  const APP_FIND = [{ label: 'Theme', where: 'Settings, at the bottom', text: `Light, Dark, Same as the ${DEV}, Outdoor: dark mode, light mode, night mode, dark theme, light theme, black background, appearance, outdoor, bright sun, sunlight, high contrast`, row: 'setThemeRow', ctl: 'setTheme' }];
+  const APP_FIND = [{ label: 'Theme', where: 'Settings › Screen', text: `Light, Dark, Same as the ${DEV}, Outdoor: dark mode, light mode, night mode, dark theme, light theme, black background, appearance, outdoor, bright sun, sunlight, high contrast`, row: 'setThemeRow', ctl: 'setTheme' }];
   const appFind = (q) => { const T = window.GESAA_TUTORIAL; return T && T.settings ? T.settings(q, APP_FIND).map((r) => APP_FIND[r.i]) : []; };
   function appFindGo(e) {
     $('plFindQ').value = ''; plFindRender(); $('settingsBtn').click();
@@ -19809,7 +20193,7 @@
     const T = window.GESAA_TUTORIAL; if (!T || !T.help) return null;
     const tut = (el.closest('#export') && isAcc() && el.dataset.tutacc) || el.dataset.tut; // (beta 6.7, UX step 5 fixes: a row a PAT, cleanup or FAT shares with a survey: its acceptance step)
     const [topic, ...more] = String(tut || '').split(' ').filter(Boolean), rows = el.matches('details.stsec') ? [...el.querySelectorAll('[data-find]')].map((x) => x.dataset.find) : [];
-    return T.help([el.dataset.find, ...rows, ...(more.length ? [more.join(' ')] : [])], { topic, admin: tutAdmin() });
+    return T.help([el.dataset.find, ...rows, ...(more.length ? [more.join(' ')] : [])], { topic, admin: tutAdmin(), topics: tutTopics() });
   }
   function qhelpOpen(el) {
     const h = qhelpFor(el), t = h && tutTopics().find((x) => x.id === h.id);
@@ -20038,7 +20422,7 @@
      - Published (Geo: the company plan template, S.dxfSeed / packs '~dxfseed'; CEF: the company CEF template, S.cefSeed / '~cefseed'): what every
        phone of the company list uses, got as before (the online sheet, else the list's Google Drive link). Publish (one tap) sends the testing
        one to the online sheet (script v2.43.7: publishTemplate, with this phone's Admin key, as list saves): the sheet keeps it in its owner's
-       Google Drive, its Settings row then names it, and every phone gets it (at start, Refresh list, Get it). The list is saved with its link too,
+       Google Drive, its Settings row then names it, and every phone gets it (at start, Sync, Get it). The list is saved with its link too,
        because older apps read the list's link first. The fallback, a Google Drive link pasted (the 7.17 fields #admDxfSeed, #admCefSeed), works
        as before.
      - Testing (S.tplTest.geo / .cef { name, size, at, by, from: file | back | client | made, client, look, kit }, its text in packs '~tpltest:geo' /
@@ -20174,14 +20558,14 @@
     if (!tplAdminOk()) { toast('Only the admin publishes the plan templates', 4500); return; }
     if (!T) { toast('No testing template to publish', 3000); return; }
     const url = (admDraft && admDraft.src && admDraft.src.url) || (S.team && S.team.src && S.team.src.url) || '';
-    if (!url || !S.onlineAdminKey) { await ask('Publish needs the online sheet', `Publishing sends the template through the company list's online Google Sheet (its script v2.43.7 or later), with the sheet's Admin key on this ${DEV} (Online Google Sheet, below). Without it: Download the testing template, put it on Google Drive (shared: Anyone with the link) and paste its link under Published.`, [{ label: 'OK', value: true, primary: true }]); return; }
+    if (!url || !admKeyed()) { await ask('Publish needs the online sheet', `Publishing sends the template through the company list's online Google Sheet (its script v2.43.7 or later), with the sheet's Admin key on this ${DEV} (Online Google Sheet, below). Without it: Download the testing template, put it on Google Drive (shared: Anyone with the link) and paste its link under Published.`, [{ label: 'OK', value: true, primary: true }]); return; }
     if (navigator.onLine === false) { toast('Publishing needs a signal', 4000); return; }
     const text = await tplTestText(kind); if (!text) throw new Error(`The testing template is not on this ${DEV} any more`);
     const P = kind === 'geo' ? S.dxfSeed : S.cefSeed, list = (S.team && S.team.name) || 'the company list';
-    const go = await ask(`Publish the ${K.n} template?`, `${T.name} becomes the ${K.n} template of every phone of ${list}: each gets it by itself (at its next start or Refresh list) and prints its ${K.plans} on it from then on.${kind === 'geo' ? ' Phones with an older G-eSAA get it too.' : ''}${P ? `\n\nThe one published now (${P.name}) is kept in the Google Drive folder "G-eSAA templates" of the online sheet's owner, renamed "… (replaced <date>)": you can go back to it.` : ''}\n\nThe company list is then saved and shared with its link (with the changes made on this screen).`, [{ label: 'Cancel', value: false }, { label: 'Publish', value: true, primary: true }]);
+    const go = await ask(`Publish the ${K.n} template?`, `${T.name} becomes the ${K.n} template of every phone of ${list}: each gets it by itself (at its next start or Sync) and prints its ${K.plans} on it from then on.${kind === 'geo' ? ' Phones with an older G-eSAA get it too.' : ''}${P ? `\n\nThe one published now (${P.name}) is kept in the Google Drive folder "G-eSAA templates" of the online sheet's owner, renamed "… (replaced <date>)": you can go back to it.` : ''}\n\nThe company list is then saved and shared with its link (with the changes made on this screen).`, [{ label: 'Cancel', value: false }, { label: 'Publish', value: true, primary: true }]);
     if (!go) return;
     busy('Publishing the template…'); let j = null;
-    try { j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.onlineAdminKey, action: 'publishTemplate', kind, name: T.name, text, by: tplWho(), client: T.client || '' }) }, null, 300000); }
+    try { j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...admBody({}), action: 'publishTemplate', kind, name: T.name, text, by: tplWho(), client: T.client || '' }) }, null, 300000); }
     catch (e) { j = { ok: false, error: e.message || String(e) }; }
     finally { busy(false); }
     if (!j || !j.ok) { LOG.warn('tpl.publish.fail', { kind, error: String((j && j.error) || '').slice(0, 120) }); await ask('Not published', j && j.error === 'action' ? 'The online sheet\'s script is older: update it to v2.43.7 (paste it, Save, run setup once and allow Google Drive; Deploy → Manage deployments → Edit → New version), then publish again.' : j && j.error === 'key' ? `The online sheet refused this ${DEV}\'s Admin key (Online Google Sheet, below).` : `The online sheet answered: ${(j && j.error) || 'nothing'}.`, [{ label: 'OK', value: true, primary: true }]); return; }
@@ -20987,7 +21371,7 @@
     // and pole tag (electric) or material and ID (telco pole: Globe, Bayantel, or a telco owner); the new arm and guying
     const TELCO_TYPES = new Set(['GT', 'BT']);
     const odnNoLoops = isOdn() && !odnSet().loops;
-    const rows = pts.map((p) => { const [E, N] = U(p), el = elemOf(p), b = p.boq || {}, pre = recPre(p), own = String(b.owner || '').trim(), generic = !p.poleId || /^P{1,2}-?\d+$/i.test(p.poleId);
+    const rows = pts.map((p0) => { const p = isOdn() ? dnBoxed(p0) : p0, [E, N] = U(p), el = elemOf(p), b = p.boq || {}, pre = recPre(p), own = String(b.owner || '').trim(), generic = !p.poleId || /^P{1,2}-?\d+$/i.test(p.poleId);
       return { ...(JN[el] ? { att: jnAtt(p).filter((q) => pts.includes(q)).map((q) => q.id) } : {}), /* beta 6.9: a pull-off's or cross-over's poles (on this plan) */ id: p.id, poleId: p.poleId || '', el, status: p.status || '', mat: el === 'Pole' ? (TELCO_TYPES.has(pre) ? '' : pre) : '', tag: el === 'Pole' ? (!p.poleId || /^NPT/i.test(p.poleId) ? 'NPT' : p.poleId) : '',
         telco: el === 'Pole' && (TELCO_TYPES.has(pre) || (!!own && !/electric|coop|power/i.test(own))), gtbt: el === 'Pole' && !['Proposed', 'New'].includes(p.status) && isGlobePole(p), /* (beta 6.7: Bayantel's as Globe's) */ /* beta 6.7: an existing Globe or Bayantel pole: a circle filled blue */ label1: generic ? 'PROP.POLE' : `PROP.POLE ${p.poleId}`, height: b.height || '', clamp: el === 'Pole' && hwOf(p, R).noClamp ? '' : b.clamp || '', /* 2.44.9: the light cable's pole: its retractors and span clamps, no clamp size */
         armType: b.arm || '', guy: b.guy || '', E, N, lat: p.lat, lon: p.lon, telcoArm: el === 'Pole' && hasTelcoArm(p), armText: el === 'Pole' && hasTelcoArm(p) ? armOnPole(p)[2] : '', // v2.42.1: the plan draws it (beta 6.3: with its own name)
@@ -20995,7 +21379,7 @@
         mloopL: el === 'Pole' && LA.fib && LA.fib.list.has(p.id) ? LA.fib.list.get(p.id).map((x) => x.len) : null, mloopR: el === 'Pole' && LA.fib && LA.fib.list.has(p.id) ? LA.fib.list.get(p.id).map((x) => x.n) : null, /* v2.42.25: each loop's cable (RUN) */ /* v2.42.20: a loop for each fiber there */ /* v2.42.17: + a closure's, a dummy NAP's, a riser's; v2.42.18: every NAP, LCP, pin; its own length */ nap: !!p.nap, napId: p.napId || '', nap2: el === 'Pole' && !!p.nap2, nap2Id: el === 'Pole' && p.nap2 ? p.nap2Id || '' : '', nap2Type: el === 'Pole' && p.nap2 ? b.nap2Type || '' : '', nap2Old: el === 'Pole' && !!p.nap2 && b.nap2St === 'Existing', closure: el === 'Pole' && !!p.closure, /* v2.42.17: (a box's closure is not a pole's: (stage 37, item 142) the plan draws it beside its box, from boxClo below) */ closureId: p.closureId || '', siteName: el === 'Site' ? (p.poleId || m.site || '') : '', plaId: '',
         adjusted: !!p.adjusted, color: p.color || '', // v2.36: a pin set by hand stays where it is on the drawing; a map pin's colour
         // v2.37: the NAP's kind, a double LCP, the site's kind, grounding, a riser, the pole a pole-to-pole guy goes to
-        napType: el === 'NAP' || (el === 'Pole' && (p.nap || p.napId)) ? b.napType || '' : '', napOld: el === 'Pole' && b.napSt === 'Existing', closureOld: el === 'Pole' && b.cloSt === 'Existing', lcp: el === 'ODC' ? b.lcp || '' : '', siteKind: el === 'Site' ? p.siteKind || 'Tower' : '', odfSz: el === 'ODF' ? b.odf || '' : '', odfConn: el === 'ODF' ? b.conn || '' : '', /* v2.42.26 */ ground: groundYes(b) || GA.has(p.id), ...(GA.has(p.id) && !groundYes(b) ? { gndAuto: true } : {}), /* ((stage 36, item 135) by hand, or the app's) */ riser: !!b.riser || riserAuto(p), p2pTo: b.p2p || null,
+        napType: el === 'NAP' || (el === 'Pole' && (p.nap || p.napId)) ? b.napType || '' : '', napOld: el === 'Pole' && b.napSt === 'Existing', closureOld: el === 'Pole' && b.cloSt === 'Existing', ...(el === 'Pole' && hasClo(p) && ODN.isDn(p) ? { cloDn: 1 } : {}), lcp: el === 'ODC' ? b.lcp || '' : '', siteKind: el === 'Site' ? p.siteKind || 'Tower' : '', odfSz: el === 'ODF' ? b.odf || '' : '', odfConn: el === 'ODF' ? b.conn || '' : '', /* v2.42.26 */ ground: groundYes(b) || GA.has(p.id), ...(GA.has(p.id) && !groundYes(b) ? { gndAuto: true } : {}), /* ((stage 36, item 135) by hand, or the app's) */ riser: !!b.riser || riserAuto(p), p2pTo: b.p2p || null,
         clampType: el === 'Pole' && showCT ? clampOf(p, R, pts).join('+') : '', clampAuto: el === 'Pole' && !b.clampType, hw: el === 'Pole' && showCT && PLS.clamp.hw ? hwShort(p, R) : '', /* v2.42.21: a 12C-only pole's hardware */
         ownerName: el === 'Pole' && !['Proposed', 'New'].includes(p.status) && !/^(globe|bayantel)$/i.test(ownerNameOf(p)) ? ownerNameOf(p).toUpperCase() : '', ...riserJobOf(p, el), ...(boxClo(p) ? { boxClo: b.cloSt === 'Existing' ? 'Existing' : 'New' } : {}), ...(p.rtaNoLL ? { noLL: true } : {}) }; /* ((beta 7.26, RTA plans editable) a proposed pole beside another owner's: its lat / long hidden) */ /* ((beta 7.20, riser detail) a handhole's, manhole's or service box's closure, new or existing: the riser detail draws it in the pit below a riser) */ /* (beta 6.7: Bayantel's is Globe's own: no owner's name either) */ }); // v2.42.18: the owner's name beside an existing pole // v2.39: the pole's clamps (picked by the plan when left blank); v2.40: or the size only
     const FX = fibers(); // (beta 6.7: the RUNs, for each UG span's own way)
@@ -21053,11 +21437,9 @@
     const cabs = [...new Set(R.spans.flatMap((s) => s.runs || [s.cable]).filter(Boolean))]; // (v2.42.18: every run's)
     const e = exporterInfo();
     // v2.34: the site from the online sheet's project details (name, PLA ID, serial number), for the title sheet and every title block
-    const task = m.taskId && S.cloud && (S.cloud.tasks || []).find((t) => t.id === m.taskId);
-    const SF = siteFieldsOf(), sfm = sfMeta(SF); // v2.41: the site's details as kept (and corrected) in Project details
-    const sName = sfm.siteName || m.siteName || (task && task.project) || '', sPla = sfm.plaId || m.plaId || (task && task.site) || '', sSerial = sfm.serial || m.serial || (task && extraOf(task, 'Serial Number')) || ((m.siteExtra || []).find(([k]) => /serial/i.test(k)) || [])[1] || '';
-    const known = !!(sName || sPla || sSerial);
-    const oltD = isOdn() ? oltDet(S.project) : null, odnCov = oltD ? [['PLA ID', sPla], ['OLT ID', oltD.id], ['OLT NAME', oltD.name], ['SITE NAME', sName], ['SERIAL NUMBER', sSerial]].filter((x) => x[1]).map(([k, v]) => `${k}: ${v}`) : null; // ((beta 7.78, the owner: "all these info will appear on the Cover page as the project Details") an ODN's cover: under its Project Name, each with its word
+    const SF = siteFieldsOf(); // v2.41: the site's details as kept (and corrected) in Project details
+    const { siteName: sName, plaId: sPla, serial: sSerial, gone: sGone } = site3(S.project), known = !!(sName || sPla || sSerial), locTxt = sGone.any ? '' : m.site || ''; // ((beta 7.79, gap 34) emptied by hand: not the older location text either)
+    const oltD = isOdn() ? oltFull(S.project, oltPin(S.project)) : null, odnCov = oltD ? [['PLA ID', sPla], ['OLT ID', oltD.id], ['OLT NAME', oltD.name], ['SITE NAME', sName], ['SERIAL NUMBER', sSerial]].filter((x) => x[1]).map(([k, v]) => `${k}: ${v}`) : null; // ((beta 7.78, the owner: "all these info will appear on the Cover page as the project Details") an ODN's cover: under its Project Name, each with its word
     if (!prev) try { cseLeadSync(m); } catch (e) { /* the CSE Lead as kept */ }
     /* beta 6.6 (the owner: "PMI must should add automatically the poles RTA"): an existing pole (not Globe's) counts in RTA CONVERGE
        (owner CONVERGE), RTA LOCAL COOP (an electric company, a coop or power), RTA OTHER (PLDT POLE) (PLDT only; before 6.6 every other
@@ -21077,9 +21459,9 @@
     const odnQ = isOdn() ? await odnQty(S.project) : null, pmiOdnRows = odnQ ? odnQ.rows.map(([lb, k, n]) => { rtaPmiVals[k] = String(n); return [lb, k]; }) : [];
     const values = {
       EXPORTED_BY: `Exported by ${[e.name, e.mobile, e.email, e.company].filter(Boolean).join(' · ')} · ${e.app} · ${todayIso()}`, // v2.42.4: the phone's date (was UTC: the day before until 8 am)
-      TITLE_CABLE: cabs.map((k) => CAB_TITLE[k]).join(' / '), COMPANY_NAME: m.contractor || (S.user && S.user.company) || '',
-      ...(odnCov && odnCov.length > 2 ? { siteLines: 1 } : {}), SITE_NAME: { TITLE: odnCov && odnCov.length ? odnCov : known ? [sName, sPla, sSerial].filter(Boolean) : (m.site || '') }, // the title sheet: site name, PLA ID and serial number, one per line
-      LOCATION: { PAGING: known ? [sName, sPla].filter(Boolean).join('_') : (m.site || '') }, SITE_ID: { PAGING: known ? sSerial : '' }, // every title block: SITENAME_PLAID, then the serial number
+      TITLE_CABLE: cabs.map((k) => CAB_TITLE[k]).join(' / '), COMPANY_NAME: expCo(m), /* (beta 7.85: who exports) */
+      ...(odnCov && odnCov.length > 2 ? { siteLines: 1 } : {}), SITE_NAME: { TITLE: odnCov && odnCov.length ? odnCov : known ? [sName, sPla, sSerial].filter(Boolean) : locTxt }, // the title sheet: site name, PLA ID and serial number, one per line
+      LOCATION: { PAGING: known ? [sName, sPla].filter(Boolean).join('_') : locTxt }, SITE_ID: { PAGING: known ? sSerial : '' }, // every title block: SITENAME_PLAID, then the serial number
       PROJECT_CODE: sfGet(SF, /project\s*code|network\s*code/i) || ((m.siteExtra || []).find(([k]) => /project\s*code|network\s*code/i.test(k)) || [])[1] || '',
       ...(sfGet(SF, /project\s*(name|type)/i) ? { PROJECT_TYPE: sfGet(SF, /project\s*(name|type)/i) } : {}), // v2.41: the sheet's Project Name (e.g. KV, FOC RELOC) as the project type
       PMI_TOTAL_CABLE_LENGTH: R.spans.length ? m1(pmiL ? PW.foc : PW.span) : '', PMI_AERIAL_CABLE_LENGTH: R.spans.length ? m1(pmiL ? PW.AE : PW.sAE) : '', PMI_UG_CABLE_LENGTH: R.spans.length ? m1(pmiL ? PW.UG : PW.sUG) : '', // (beta 6.4: as the plan writes them; see PW)
@@ -21097,7 +21479,7 @@
       const at = rows.find((r) => r.el === 'Site') || rows.find((r) => r.el === 'Pole') || rows[0], dms = (v, P, N) => { if (!Number.isFinite(+v)) return ''; const h = v < 0 ? N : P; let a = Math.abs(+v), d = Math.floor(a), mm = Math.floor((a - d) * 60), ss = (a - d - mm / 60) * 3600; if (ss >= 59.995) { ss = 0; mm++; } if (mm >= 60) { mm = 0; d++; } return `${d}%%d${String(mm).padStart(2, '0')}'${ss.toFixed(2).padStart(5, '0')}"${h}`; }; // (%%d: AutoCAD's degree sign, read the same by every DXF version)
       const km = Object.fromEntries(['KEYMAP', ...Array.from({ length: 8 }, (_, k) => `KEYMAP (${k + 2})`)].map((n) => [n, '']));
       const vm = Object.fromEntries(['VICINITY MAP', ...Array.from({ length: 8 }, (_, k) => `VICINITY MAP (${k + 2})`)].map((n) => [n, ''])); // ((templates, Digester) a client's vicinity map sheet: its scale the builder's, as the key map's)
-      Object.assign(values, { PROJECT_TYPE: pname, LINK: pname, LOCATION: known ? [sName, sPla].filter(Boolean).join('_') : (m.site || ''), SITE_NAME: sName || m.site || '', SITE_ID: sPla, SERIAL: sSerial,
+      Object.assign(values, { PROJECT_TYPE: pname, LINK: pname, LOCATION: known ? [sName, sPla].filter(Boolean).join('_') : locTxt, SITE_NAME: sName || locTxt, SITE_ID: sPla, SERIAL: sSerial,
         DWG_NO: sfGet(SF, /\bdwg\b|drawing\s*(no|num)/i), ISSUE_NO: iss, REV: iss, PREPARED_BY: who, DRAWN_BY: who, CHECKED_BY: chk, APPROVED_BY: sg.apr || '',
         CLIENT: sfGet(SF, /client|customer/i) || tplClientNow() || '', SHEET_TITLE: { ...Object.fromEntries(Object.keys(km).map((n) => [n, 'KEY MAP'])), '*': 'ROUTE PLAN' }, PLAN_KIND: m.purpose === 'As-built' ? 'AS-BUILT PLAN' : 'AFI PLAN',
         COORDINATES: at ? `${dms(at.lat, 'N', 'S')} ${dms(at.lon, 'E', 'W')}` : '', ...(S.exp.dxfLabels !== 'tidy' ? { SCALE: { ...km, ...vm, '*': '1 : 1,100 METERS' } } : {}) }); // (the key map's scale: dxftpl's; Tidy's finer sheets: dxftpl's)
@@ -21117,7 +21499,7 @@
       pts.filter((p) => elemOf(p) === 'ODF' && isNew(p)).forEach((p) => { const n = parseInt(String((p.boq && p.boq.odf) || ''), 10) || 0; if (n) out.points.push({ id: p.id, v: { PMI_FIBER_TERMINATION: n } }); });
       const stOf = (p, k) => ((p.boq || {})[k] === 'Existing' ? 'Existing' : 'New'), nClo = (p) => String((p.boq && p.boq.clo) || 'size not set').split(' + ').length;
       pts.filter((p) => elemOf(p) === 'Closure' || boxClo(p)).filter((p) => (boxClo(p) && p.boq && p.boq.cloSt ? p.boq.cloSt === 'New' : isNew(p) || (p.boq && p.boq.cloSt === 'New')))
-        .concat(poles.filter((p) => (p.closure || p.closureId) && stOf(p, 'cloSt') === 'New')).forEach((p) => out.points.push({ id: p.id, v: { PMI_HYBRID_CLOSURE: nClo(p) } }));
+        .concat(poles.filter((p) => (p.closure || p.closureId) && !ODN.isDn(p) && stOf(p, 'cloSt') === 'New')).forEach((p) => out.points.push({ id: p.id, v: { PMI_HYBRID_CLOSURE: nClo(p) } }));
       if (odnQ) odnQ.points.forEach((x) => out.points.push(x));
       gndPts.forEach((r) => out.points.push({ id: r.id, v: { PMI_GROUNDING: 1 } })); // ((stage 37, decision 3) each grounding where its pole is)
       return out;
@@ -21236,7 +21618,7 @@
     }
     // v2.34: the vendor's logo in every title block (set in Export → AutoCAD · DXF, shared with the company's users through the sheet)
     let logo = null;
-    if (!prev) try { const lg = await logoFor(S.project); if (lg) { /* ((beta 7.57, matching shares) the one that came with the project, else the company's) */ const ext = lg.type === 'image/png' ? 'png' : 'jpg'; logo = { file: `COMPANY_LOGO.${ext}`, px: lg.px, py: lg.py }; files.push({ name: logo.file, data: b64ToBytes(lg.data) }); } } catch (e) { LOG.warn('plan.logo', errInfo(e)); }
+    if (!prev) try { const lg = await logoFor(S.project); if (lg) { /* (the exporter's: expCo) */ const ext = lg.type === 'image/png' ? 'png' : 'jpg'; logo = { file: `COMPANY_LOGO.${ext}`, px: lg.px, py: lg.py }; files.push({ name: logo.file, data: b64ToBytes(lg.data) }); } } catch (e) { LOG.warn('plan.logo', errInfo(e)); }
     /** The job of one drawing of the export (st: one of SETS), for GeDxfTpl.build. */
     const jobOf = (st, how) => { // ((stage 29) how 'dxf': the AutoCAD file's (every sheet, on the grid of the new fiber scope's); else the printed plan's and the Drawing's)
       const ph = st.mode === 'num' ? {} : Object.fromEntries(Object.entries(photos).filter(([id]) => st.ids.some((x) => String(x) === String(id))));
@@ -21390,7 +21772,7 @@
         return [`Photos on the plan (Plan style \u203a Photos on the plan): every one printed ${phTidyMm(Z)} mm on its long side (${phName(Z)}) where there is room, else further out with a thin line to its pole; only where there is no place at all is that photo drawn smaller (listed with its size), never left out. The pole comes first, then its details, then its photo.`,
           ...(gb ? [`Existing Globe and Bayantel poles (${gb}): a circle filled blue, to tell them from the other telco poles.`] : []),
           ...(cnt('existingArms') ? [`Existing extension arms and 10-pin alley arms on the poles (${cnt('existingArms')}): the template's model of that arm, as a new one, in blue, with its name.`] : []),
-          ...(cl ? [`Proposed closures (${cl}): PROPOSED CLOSURE and the closure's ID in red, with a red arrow to the pentagon.`] : []),
+          ...(cl ? [`Proposed closures (${cl}): PROPOSED CLOSURE (on a 12C cable: PROPOSED DUMMY NAP) and its ID in red, with a red arrow to its sign.`] : []),
           `Landmarks (Plan style \u203a Landmarks): icons ${PS.crowd.icons ? 'on' : 'off'}, names ${{ room: 'where there is room', always: 'always', hide: 'hidden' }[PS.crowd.marks]}.`]; })(),
       ...outs.flatMap((o) => { const MK = o.out.report.marks || []; return MK.length ? [`Numbers on the plan${many ? ` in ${o.file}` : ''} (${MK.length}${o.st.no.size ? `: ${o.st.what}` : ''}): number, ID, type, latitude, longitude`, ...markLinesOf(MK, o.plan && XJ[o.plan] ? XJ[o.plan].byPt : null), ''] : []; }), exporterText()].join('\r\n');
     busy(false);
@@ -21536,8 +21918,8 @@
     const TK = fill && pts.length ? cefTakes(pts[0].project) : null, cefEnt = (p) => !!(TK && TK.ent && TK.ent.has(String(p.id))); // ((beta 7.61, E) what the sites' CEF plans take over; (beta 7.63, G3-2) their entrances: the CEF plan's riser loop in place of the route's
     const add = (item, size, forWhat, id, n) => { const k = [item, size, forWhat].join('|'), g = groups.get(k) || { item, size, forWhat, qty: 0, ids: [] }; g.qty += n || 1; if (id) g.ids.push(id); groups.set(k, g); }; // (v2.42.18: n each)
     /* (beta 7.72, ODN session 5) an ODN project's rows: each LCP 1x4, each NAP by its size, and its lines (a line for each port of a NAP's splitter: 16 or 8) */
-    const sps = (k, n) => { const [p, slot] = k || []; if (p && !p.id) return n > 8 ? (slot === 2 ? p.nap2Sp : p.napSp) || (odnSet().ver === 1 ? 2 : 1) : 1; /* ((beta 7.77, data link 20) planned, from the reference KMZ: as the As-Plan had it (napSpOf), not as this As-Built has it now) */ return ODN.splitsOf(pmeta((p && p.project) || S.project), p ? `${p.id}:${slot}` : '', n); }; // ((beta 7.76.1) the splitters it is on: two 1:8s or one 1:16)
-    const odn = isOdn(), inBox = (w, st) => (st === 'Existing' ? `${w}, existing` : w) /* (beta 7.78, the owner's gap 29) the splitter inside a box that stands there already: on its own row, nobody buys it; the plan's table (odn.js qty) counts the new ones */, napRow = (t, st, id, k) => { if (!odn) { add('NAP', t || 'NAP', st, id); return; } if (/LCP/.test(t)) { const z = t.replace(/^LCP /, ''); add('LCP', z, st, id); if (/^1x\d+$/.test(z)) add('Splitter', z.replace('x', ':'), inBox('LCP', st), id); return; } const n = ODN.ports(t || ODN.napType(pmeta())); /* (beta 7.77, the owner: a NAP box has 16 ports, with 1 × 1:16, 2 × 1:8, or 1 × 1:8 and 8 ports for a future upgrade; "how many 1:4 and how many 1:8 or 1:16") each NAP box by its splitters, and each splitter */ const ns = sps(k, n); add('NAP', /Double/.test(t) ? t : `16 ports (${ns} × 1:${n / ns}${n > 8 ? '' : ', 8 active'})`, st, id); add('Splitter', `1:${n / ns}`, inBox('NAP', st), id, ns); add('Lines', `NAP ${odnNapSay(n)}, ${n} each`, st, '', n); };
+    const sps = (k, n) => { const [p, slot] = k || []; if (p && !p.id) return n > 8 ? (slot === 2 ? p.nap2Sp : p.napSp) || 1 : 1; /* ((beta 7.77, data link 20) planned, from the reference KMZ: as the As-Plan had it (napSpOf), not as this As-Built has it now) */ return ODN.splitsOf(pmeta((p && p.project) || S.project), p ? `${p.id}:${slot}` : '', n); }; // ((beta 7.76.1) the splitters it is on: two 1:8s or one 1:16)
+    const odn = isOdn(), inBox = (w, st) => (st === 'Existing' ? `${w}, existing` : w) /* (beta 7.78, the owner's gap 29) the splitter inside a box that stands there already: on its own row, nobody buys it; the plan's table (odn.js qty) counts the new ones */, napRow = (t, st, id, k) => { if (!odn) { add('NAP', t || 'NAP', st, id); return; } if (/LCP/.test(t)) { const z = t.replace(/^LCP /, ''); add('LCP', z, st, id); if (/^1x\d+$/.test(z)) add('Splitter', z.replace('x', ':'), inBox('LCP', st), id); return; } const n = ODN.ports(t || ODN.napType(pmeta())); /* (beta 7.77, the owner: a NAP box has 16 ports, with 1 × 1:16, 2 × 1:8, or 1 × 1:8 and 8 ports for a future upgrade; "how many 1:4 and how many 1:8 or 1:16") each NAP box by its splitters, and each splitter */ const ns = sps(k, n); add('NAP', /Double/.test(t) ? t : `16 ports (${ns} × 1:${n / ns}${n > 8 ? '' : ', 8 active'})`, st, id); add('Splitter', `1:${n / ns}`, inBox('NAP', st), id, ns); add('Lines', `NAP ${ns > 1 ? `${ns} × 1:${n / ns}` : odnNapSay(n)}, ${n} each`, st, '', n); };
     pts.forEach((p) => {
       const el = elemOf(p), b = p.boq || {}, id = p.poleId && !DREF_RE.test(p.poleId) ? p.poleId : p.rtaName || '', stn = boqStNorm(p.status); // ((beta 7.24, RTA strategy) a proposed pole of plan (b): PP_ and its pole's ID)
       if (el === 'Pole') {
@@ -21547,6 +21929,7 @@
         if (pk) { if (stn === 'New') add('Concrete service entrance post', pk === 'pipe' ? 'With G.I. pipe on its face' : 'With built-in entrance conduits', 'New', id);
           if (pk === 'pipe' && riserKindOf(rdp, p.status) === 'proposed') add('G.I. pipe on post', `\u00d8${rdp.pipeD || 50} mm, ${rdp.pipeL || 3} m each`, 'New', id, rdp.pipes || 1); }
         else if (b.height || b.cls) add('New Globe pole', [b.height, b.cls].filter(Boolean).join(' '), 'New', id);
+        else if (odn && ppDesigned(p) && p.status === 'Proposed') add('New Globe pole', 'Size not set', 'New', id); // ((beta 7.83, gap N9) a new pole of Auto design is ordered too)
         const ownr = pk ? '' : b.owner || (stn !== 'New' && recPre(p) === 'GT' ? 'Globe' : ''); // v2.42.17: an existing GT pole is Globe's
         const fbp = fb(p) || {}, clampOn = b.clamp && !fbp.noClamp; // v2.42.18: no pole clamp on a 12C-only pole or a telco arm
         if (clampOn) add('Pole clamp', b.clamp, pk ? 'Entrance post' : ownr ? `${ownr} pole` : stn === 'New' || b.height ? 'New Globe pole' : 'Pole', id);
@@ -21562,7 +21945,7 @@
         // v2.41: the NAP and the hybrid closure on the pole (New unless set Existing)
         if (p.nap || p.napId) { if (b.napType === 'Dummy NAP') add('Dummy NAP', b.napSz || 'size not set', b.napSt || 'New', p.napId || id); else napRow(b.napType || '', b.napSt || 'New', p.napId || id, [p, 1]); }
         if (p.nap2 || p.nap2Id) { if (b.nap2Type === 'Dummy NAP') add('Dummy NAP', b.nap2Sz || 'size not set', b.nap2St || 'New', p.nap2Id || id); else napRow(b.nap2Type || '', b.nap2St || 'New', p.nap2Id || id, [p, 2]); } // v2.42: its second box
-        if (p.closure || p.closureId) { if (b.clo) add('Closure', b.clo, b.cloSt || 'New', p.closureId || id); else missing.closure++; }
+        if ((p.closure || p.closureId) && ODN.isDn(p)) add('Dummy NAP', b.clo || '12C', b.cloSt || 'New', p.closureId || id); /* (beta 7.83) */ else if (p.closure || p.closureId) { if (b.clo) add('Closure', b.clo, b.cloSt || 'New', p.closureId || id); else missing.closure++; }
       } else if (JN[el]) { // beta 6.9: one pull-off or cross-over assembly each, and its extended messenger with no cable on it (whole metres, as the plan writes lengths)
         add(`${JN[el].Name} assembly`, `${JN[el].n} poles`, stn || 'New', id); const mm = jnMsgM(p, L0); if (mm.m) add('Extended messenger', 'metres (no cable on it)', JN[el].Name, id, mm.m);
       } else if (el === 'ODF') { if (b.odf || b.conn) add('ODF', [b.odf, b.conn].filter(Boolean).join(' '), stn, id); else missing.ODF++; }
@@ -21599,10 +21982,12 @@
      day: meta.fromPlan.boq { at, spl: 1 with its splicing details kept, rows: [[item, size, for, quantity]] }. The As-Plan is only read. Where it says otherwise now, the note under the BOQ and the
      check before an export say it (asbNow); only the check's button renews them, together with the reference made at the start (asbRenew), and one Undo puts both back. */
   /** (beta 7.78, the owner's gap 28) The As-Plan an As-Built was started from, by its records first (each one's fromPlan is the As-Plan record's id, which a rename keeps): the project named in
-      meta.fromPlan.name when it holds one of them; else the one As-Plan on this device that does; else that name as it is. It only reads ('' : none). asbHas: does from hold one of them (true with
-      none to go by, an As-Built of before they were kept). */
+      meta.fromPlan.name when it holds one of them; else the one As-Plan on this device that does; else that name as it is, to say which one is meant. It only reads ('' : none).
+      (beta 7.79, the owner's gap 33) The name never finds one: asbHere: from is a project on this device that holds one of those records; without it nothing is compared or taken. asbHas: the same, and true with
+      no record left to go by (doRename: the new name is written there too). */
   const asbIds = (name) => new Set(points.filter((p) => p.project === name && p.fromPlan).map((p) => String(p.fromPlan)));
   const asbHas = (name, from) => { const I = asbIds(name); return !I.size || points.some((p) => p.project === from && I.has(String(p.id))); };
+  const asbHere = (name, from) => !!from && from !== name && allProjects().includes(from) && asbIds(name).size > 0 && asbHas(name, from);
   function asbFrom(name) {
     const kept = String((pmeta(name).fromPlan || {}).name || ''); if (!kept) return ''; const I = asbIds(name), H = new Set(); if (!I.size) return kept;
     points.forEach((p) => { if (p.project !== name && I.has(String(p.id))) H.add(p.project); }); if (H.has(kept)) return kept; const L = [...H].filter((n) => svPurpose(n) === 'As-plan' && allProjects().includes(n)); return L.length === 1 ? L[0] : kept;
@@ -21623,7 +22008,7 @@
       planned column, or that As-Plan is not on the device or cannot be read. Read once until one of the two changes. */
   const asbNowC = { k: '', v: null, p: null };
   function asbNow(name) {
-    const F = pmeta(name).fromPlan || {}, from = asbFrom(name), info = refInfo(name); if (!from || from === name || svPurpose(name) !== 'As-built' || !boqOn(name) || !info || !allProjects().includes(from) || !points.some((p) => p.project === from)) return null;
+    const F = pmeta(name).fromPlan || {}, from = asbFrom(name), info = refInfo(name); if (!asbHere(name, from) || svPurpose(name) !== 'As-built' || !boqOn(name) || !info) return null;
     const t = JSON.stringify([F.boq || 0, info, lookOf(from).v, pmeta(from), points.filter((p) => p.project === from)]); let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 + t.charCodeAt(i)) | 0; const k = `${name}|${from}|${t.length}|${h}`; if (asbNowC.k === k) return asbNowC;
     const C = Object.assign(asbNowC, { k, v: undefined }); C.p = (async () => {
       let v = null; try { const was = planRecsOf(await refGeoFor(name)); if (was.length) {
@@ -21644,9 +22029,9 @@
       ((beta 7.76.1) asbKept), else as that As-Plan is now when it is on the device. own (its groups), spl (its splicing details are kept), from (its name), asof (the note on their day); own null: why, in words. */
   async function boqPlan() {
     const plan = await planFor(), nm = S.project; if (!plan || !plan.recs.length) return plan; const from = asbFrom(nm), o = { ...plan, from, own: null, spl: false, why: '' }, K = asbKept(nm);
-    if (K) { const C = asbNow(nm), v = C ? await C.p : null, day = dateOnly(K.at), hand = !refAsp(nm), first = K.at === (pmeta(nm).fromPlan || {}).at; Object.assign(o, { own: K.rows.map(([item, size, forWhat, qty]) => ({ item, size, forWhat, qty, ids: [] })), spl: !!K.spl, why: K.spl ? '' : `The As-Plan “${from}” had no splicing details kept on ${day}` });
-      if (!v || v.D.length) o.asof = (X) => (hand && !X.length ? '' : `The planned ${hand ? odkList(X) : 'figures'} are the As-Plan “${from}”’s as of ${day}${first ? ', when this As-Built started' : ''}. ${!v ? `That As-Plan is ${allProjects().includes(from) ? 'not read here' : `not on this ${DEV}`}.` : `It has changed since: ${asbDiffSay(v.D)}. To plan with it as it is now: Export, in the checks, ${ASB_TAKE}.`}`); return o; }
-    if (!from || from === nm) { o.why = 'The reference KMZ does not have them'; return o; } if (!allProjects().includes(from) || !points.some((p) => p.project === from)) { o.why = `The As-Plan \u201c${from}\u201d, which has them, is not on this ${DEV}`; return o; }
+    if (K) { const C = asbNow(nm), v = C ? await C.p : null, day = dateOnly(K.at), hand = !refAsp(nm), none = !asbIds(nm).size, first = K.at === (pmeta(nm).fromPlan || {}).at; Object.assign(o, { own: K.rows.map(([item, size, forWhat, qty]) => ({ item, size, forWhat, qty, ids: [] })), spl: !!K.spl, why: K.spl ? '' : `The As-Plan “${from}” had no splicing details kept on ${day}` });
+      if (!v || v.D.length) o.asof = (X) => (hand && !X.length ? '' : `The planned ${hand ? odkList(X) : 'figures'} are the As-Plan “${from}”’s as of ${day}${first ? ', when this As-Built started' : ''}. ${none ? 'None of its records is left in this As-Built, so it is not compared with the As-Plan now.' : !v ? `That As-Plan is ${asbHere(nm, from) ? 'not read here' : `not on this ${DEV}`}.` : `It has changed since: ${asbDiffSay(v.D)}. To plan with it as it is now: Export, in the checks, ${ASB_TAKE}.`}`); return o; }
+    if (!from || from === nm) { o.why = 'The reference KMZ does not have them'; return o; } if (!asbIds(nm).size) { o.why = `None of the As-Plan \u201c${from}\u201d\u2019s records is left in this As-Built`; return o; } if (!asbHere(nm, from)) { o.why = `The As-Plan \u201c${from}\u201d, which has them, is not on this ${DEV}`; return o; }
     try { await splBoqLoad(from); o.own = asPlanIn(from, () => { const pts = projPoints(); return [...boqGroups(pts, boqFilled(pts)).groups.values()].filter(BOQ_OWN); }); o.spl = !!spliceOf2(from) && !splBoqMiss.has(from); } catch (e) { LOG.warn('boq.plan.own', errInfo(e)); o.own = null; }
     if (!o.own) o.why = `The BOQ of the As-Plan \u201c${from}\u201d could not be made`; else if (!o.spl) o.why = `The As-Plan \u201c${from}\u201d has no splicing details kept`; o.asof = (X) => (X.length ? `The planned ${odkList(X)} are the As-Plan “${from}”’s as it is today, ${dateOnly(new Date().toISOString())}: none were kept when this As-Built started.` : ''); return o; // ((beta 7.76.1) one started before 7.76.1: as it was, said
   }
@@ -21684,7 +22069,7 @@
       if (notBuilt.length) notes.push({ t: `In the As-Plan, not found in the As-Built (same ID or within ${PLAN_NEAR_M} m): ${notBuilt.length} \u2014 ${ids(notBuilt)}`, tone: 'bad', pdf: `In the As-Plan, not found in the As-Built: ${notBuilt.length}.` });
       if (notPlanned.length) notes.push({ t: `Built, not in the As-Plan: ${notPlanned.length} \u2014 ${ids(notPlanned)}`, tone: 'bad', pdf: `Built, not in the As-Plan: ${notPlanned.length}.` });
     } else if (plan) notes.push({ t: `The reference \u201c${plan.name}\u201d has no G-eSAA sizes: load the As-Plan KMZ exported by G-eSAA as the reference to compare planned and built.`, tone: 'info', pdf: false });
-    else if (svPurpose() === 'As-built' && !isAcc()) notes.push({ t: 'No As-Plan to compare with: load the As-Plan KMZ as this project\u2019s reference (Projects, Project details, KMZ reference).', tone: 'info', pdf: false });
+    else if (svPurpose() === 'As-built' && !isAcc()) notes.push({ t: 'No As-Plan to compare with: load the As-Plan KMZ as this project\u2019s reference (Projects, KMZ on the project\u2019s card).', tone: 'info', pdf: false });
     if (noPlanTypes) notes.push({ t: 'Clamp types are not compared: the As-Plan KMZ has none (made before v2.40). The clamp sizes are.', tone: 'info', pdf: false });
     if (!isAcc() && svPurpose() === 'As-plan') { const LA = autoLoops(projPoints(), routeModel()), nA = pts.filter((p) => LA.has(p.id)).length; // v2.42.16
       if (nA) notes.push({ t: `Maintenance loops: ${nA} added by the app where the survey had none (${loopRule}). To set one yourself, open the pole and tap MLoop: the spacing then counts from it.`, tone: 'info', pdf: `Maintenance loops: ${nA} added by the app.` }); }
@@ -21805,8 +22190,8 @@
     const dnaps = boxes.filter((x) => x.type === 'Dummy NAP');
     cnt(odfs.filter(isNew), (p) => [p.boq && p.boq.odf, p.boq && p.boq.conn].filter(Boolean).join(' ') || 'size not set').forEach(([v, n]) => add(`ODF_NEW_${slug(v)}`, n, 'each', `New ODF ${v}`));
     add('ODF_NEW_FIBERS', odfs.filter(isNew).reduce((t, p) => t + (parseInt(String((p.boq && p.boq.odf) || ''), 10) || 0), 0), 'fiber(s)', 'Fibers of the new ODFs (e.g. 12 for a 12F)');
-    cnt(clos.filter((p) => (boxClo(p) && p.boq && p.boq.cloSt ? p.boq.cloSt === 'New' : isNew(p) || (p.boq && p.boq.cloSt === 'New'))).concat(poleClo.filter((p) => stOf(p, 'cloSt') === 'New')), (p) => (p.boq && p.boq.clo) || 'size not set').forEach(([v, n]) => add(`CLOSURE_NEW_${slug(v)}`, n, 'each', `New closure ${v}`));
-    cnt(dnaps.filter((x) => x.st === 'New'), (x) => x.sz || 'size not set').forEach(([v, n]) => add(`DUMMY_NAP_NEW_${slug(v)}`, n, 'each', `New dummy NAP ${v}`));
+    cnt(clos.filter((p) => (boxClo(p) && p.boq && p.boq.cloSt ? p.boq.cloSt === 'New' : isNew(p) || (p.boq && p.boq.cloSt === 'New'))).concat(poleClo.filter((p) => stOf(p, 'cloSt') === 'New' && !ODN.isDn(p))), (p) => (p.boq && p.boq.clo) || 'size not set').forEach(([v, n]) => add(`CLOSURE_NEW_${slug(v)}`, n, 'each', `New closure ${v}`));
+    cnt(dnaps.filter((x) => x.st === 'New').concat(poleClo.filter((p) => ODN.isDn(p) && stOf(p, 'cloSt') === 'New').map((p) => ({ sz: (p.boq || {}).clo || '12C' }))), (x) => x.sz || 'size not set').forEach(([v, n]) => add(`DUMMY_NAP_NEW_${slug(v)}`, n, 'each', `New dummy NAP ${v}`));
     add('NAP_NEW', naps.filter(isNew).length + boxes.filter((x) => x.st === 'New').length, 'each', 'Proposed / new NAPs (dummy NAPs and LCPs included)'); add('NAP_EXISTING', naps.filter((p) => !isNew(p)).length + boxes.filter((x) => x.st === 'Existing').length, 'each', 'Existing NAPs');
     const reg = pmeta().region, sug = regionSuggest();
     add('REGION', reg ? REGION_BY[reg][1] : '', '', reg ? regionLabel(reg) : `Not set${sug ? ` (GPS suggests ${regionLabel(sug)})` : ''}: Project details → Region`);
@@ -21907,11 +22292,15 @@
   function odnKmzNet(rows) {
     if (!isOdn() || !odkLib()) return null; const v1 = odnSet().ver === 1, T = odnTree(), on = new Set(rows.map((r) => String(r.id))), cables = {}, F = S.exp.kmzRoute ? kmzFibers() : [];
     fibers().forEach((f) => { const q = F.find((x) => x.n === f.n && !x.ex); if (q) cables[String(fidOf(f))] = { n: q.n, name: fibIdLbl((cabLabelOf({ lanes: [f] }, 'a')[0] || {}).t || '', f) || q.cid || '', /* (as the plan writes it: PROPOSED 72C AE FEEDER 1) */ cid: String(f.cableId || '').trim(), /* ((beta 7.76, data link 22) and by itself, so that taking the file back finds it) */ len: q.len, color: q.color, pts: q.pts, data: kmzCab(f).filter(([k]) => k !== 'cores') }; });
-    const net = odkLib().folders({ records: rows.map((r) => ({ id: String(r.id), lat: r.lat, lon: r.lon, poleId: r.poleId, ...(v1 && hasClo(r) ? { clo: String((elemOf(r) === 'Closure' ? r.poleId : r.closureId) || 'CLOSURE') } : {}) })) }, T, { cables, splitsOf: (z) => { const n = ODN.splitsOf(pmeta(), z.key, z.size); return z.size > 8 && n !== (v1 ? 2 : 1) ? n : 0; }, draw: ODN.drawOf(pmeta(S.project)), ...(v1 ? { ver: 1 } : {}), areas: arList().map((a) => ({ k: a.k, ...(v1 ? { nap: a.nap } : {}), name: a.name, label: a.k === 'nap' ? arName(a) : a.name, pts: a.pts })) }); return on.size && net.kml ? net : null;
+    const net = odkLib().folders({ records: rows.map(odnShut).map((r) => ({ id: String(r.id), lat: r.lat, lon: r.lon, poleId: r.poleId, ...(hasClo(r) && (v1 || String(r.closureId || '').trim()) ? { clo: String((elemOf(r) === 'Closure' ? r.poleId : r.closureId) || (ODN.isDn(r) ? 'DUMMY NAP' : 'CLOSURE')), ...(ODN.isDn(r) ? { dn: true } : {}) } : {}) })) }, T, { cables, splitsOf: (z) => { const n = ODN.splitsOf(pmeta(), z.key, z.size); return z.size > 8 && n > 1 ? n : 0; }, draw: ODN.drawOf(pmeta(S.project)), ...(v1 ? { ver: 1 } : {}), areas: arList().map((a) => ({ k: a.k, ...(a.d ? { d: a.d } : {}), ...(v1 ? { nap: a.nap } : {}), name: a.name, label: a.k === 'nap' ? arName(a) : a.name, pts: a.pts })) }); return on.size && net.kml ? net : null;
   }
   /** (beta 7.78, the owner's gap 27) A RUN of an ODN project as its KMZ says it, for taking the file back (vendor/odn/kmz.js take, odkWrite): new or existing, its type, its size, the ID typed (alone; cable_id
       of an existing one has the cable's name behind it) and, for an underground one, how it is laid where that was set. [[name, value]] */
-  const kmzCab = (f) => [['status', f.ex ? 'Existing' : 'New'], ['cores', f.ex ? exCores(f) : (CAB[f.cab] || {}).cores || ''], ['cable_type', f.cab || ''], ['own_id', String(f.cableId || '').trim()], ...(!f.ex && isUG(f.cab) ? [['ugm', f.ugm || ''], ['cdr', f.cdr || ''], ['cd', f.cd || '']] : [])].filter(([, v]) => v !== '');
+  const kmzCab = (f) => [['status', f.ex ? 'Existing' : 'New'], ['cores', f.ex ? exCores(f) : (CAB[f.cab] || {}).cores || ''], ['cable_type', f.cab || ''], ['own_id', String(f.cableId || '').trim()], ...(!f.ex && isUG(f.cab) ? [['ugm', f.ugm || ''], ['cdr', f.cdr || ''], ['cd', f.cd || '']] : []), ...kmzTk(f)].filter(([, v]) => v !== '');
+  /** (beta 7.82) A cable of a design with one trunk: its number there, the cable it leaves, the LCPs on it: so that the app's own KMZ brings the design back. */
+  const kmzTk = (f) => { if (!f.tk) return []; const T = odnTree(), o = f.of && fibers().find((x) => String(fidOf(x)) === String(f.of)); return [['dsg', `R${f.n}`], ['dsg_of', o ? `R${o.n}` : ''], ['dsg_lcp', T ? T.lcps.filter((l) => l.fid === String(fidOf(f))).map((l) => { const n = odnBare(l.id); return /^L\d{3,}$/.test(n) || !n ? n : `=${encodeURIComponent(n)}`; }).filter(Boolean).join(' ') : '']]; }; // ((beta 7.83, gap 41) the numbers without the OLT ID in front; a name typed: = and no space in it)
+  /** (beta 7.83, the owner's gap 41) An ID without the OLT ID in front (meta.odn.pre): two IDs are compared so. */
+  const odnBare = (id, name) => { const p = ODN.preOf(pmeta(name)), t = String(id || ''); return p && t.startsWith(`${p}_`) ? t.slice(p.length + 1) : t; };
   /** v2.42.20: the fibers for the KMZ: each one line from its start to its end. */
   function kmzFibers() {
     const R = routeModel(); if (!R.fib) return []; const all = fibers(), by = R.fib.by, odn = isOdn();
@@ -22030,11 +22419,13 @@
     return { names: Object.keys(byName), has: (n) => !!byName[n], get };
   }
   /** The PoleCam data inside a backup ZIP or a shareable KMZ: {meta, pre}. */
+  /** (beta 7.85) A project as a file has it, made safe before anything reads it (core.js takeIn). */
+  function fileIn(o) { const gone = new Set(), r = C.takeIn(o, gone); if (gone.size) LOG.warn('file.fields.unknown', { n: gone.size, names: [...gone].slice(0, 20).map((x) => x.slice(0, 40)) }); return r; }
   async function readPackage(z0) {
     const z = z0.has('polecam/seal.json') ? await unsealZip(z0, 'polecam/') : z0; // v2.22: a locked PAT / cleanup / FAT KMZ
     const pre = z.has('polecam/points.json') ? 'polecam/' : z.has('points.json') ? '' : null;
     if (pre == null) throw new Error(z.names.some((n) => /\.kml$/i.test(n)) ? 'This KMZ has no G-eSAA data. Export it again from G-eSAA (Projects → Project details → Share the KMZ), or tick “Include the PoleCam data” under the KMZ options.' : 'This is not a G-eSAA (PoleCam) file');
-    const meta = JSON.parse(new TextDecoder().decode(await z.get(`${pre}points.json`)));
+    const meta = fileIn(JSON.parse(new TextDecoder().decode(await z.get(`${pre}points.json`))));
     if (!meta || !Array.isArray(meta.points)) throw new Error('This is not a G-eSAA (PoleCam) file');
     const unsealed = !z.sealed && z.names.some((n) => /(^|\/)doc\.kml$/i.test(n)) && (meta.meta || {}).mode === 'acceptance';
     return { meta, pre, z, sealed: !!z.sealed, unsealed };
@@ -22138,7 +22529,7 @@
       file's photos are still read under their old names. Returns { meta, z } (the ones given when nothing is the same). */
   async function idsApart(z, meta, pre, allPh) {
     const have = new Set(points.map((p) => String(p.id))), map = new Map(); let k = 0;
-    const fresh = (old) => { const m = /^(cefp|splp|drwn)/.exec(old); return `${m ? m[1] : ''}${uid()}${(k++).toString(36)}`; }; // (a CEF plan's, a splicing's, a Drawing note's photo: still told by its start)
+    const fresh = (old) => { const m = /^(cefp|splp|drwn|opmp)/.exec(old); return `${m ? m[1] : ''}${uid()}${(k++).toString(36)}`; }; // (a CEF plan's, a splicing's, a Drawing note's, a power meter test's photo: still told by its start)
     for (const p of meta.points) { const id = String(p.id); if (have.has(id) && !map.has(id)) map.set(id, fresh(id)); }
     const nRec = map.size;
     if (allPh) {
@@ -22161,6 +22552,55 @@
       a share, a backup, the team mailbox and the sample project all come through here after the user chose (until beta 7.56 a project of the same
       name was merged: the newer record won, deletions carried over, the Drawing's edits, the splicing details and the CEF plans joined item by item). */
   async function restoreMeta(z, meta, pre, o) {
+    const n = meta.project || (meta.points[0] && meta.points[0].project) || ''; // ((beta 7.83, gap N1) Replace of a project that is here (not the sample): never without this device's copy kept first)
+    return (o.mode === 'replace' && n && allProjects().includes(n) && !pmeta(n).sample) ? replSafe(z, meta, pre, o, n) : restoreIn(z, meta, pre, o);
+  }
+  /* ================= (beta 7.83, the owner's gap N1) Replace never leaves half a project =================
+     Replace took this device's copy away first and then wrote the file's records one by one: a storage that filled up on the way, or the app closed, left neither. Now: the whole file is read first
+     (every photo unpacks and is a picture); this device's copy is kept in Recently deleted, its details as they are beside it; S.repl says in the settings that a Replace is under way, and only when
+     that is really kept is anything taken away; then Replace as before (restoreIn), and every record of the file must be in the storage. Anything else: this device's copy is put back as it was
+     (at the next start too: replResume), or, when that is not possible either, it is in Recently deleted, whole. Of the replaced copies of a project only the newest stays. */
+  const replKeys = (m, ref) => { const L = [], id = (q) => q && q.id; if (ref) L.push(refKey(ref.id)); if (id((m || {}).planRoads)) L.push(RK_PRE + m.planRoads.id); if (id((m || {}).plLock)) L.push(LK_PRE + m.plLock.id); for (const k of ['b', 'm']) { const Q = ((((m || {}).rtaEd || {})[k] || {}).one || {}).plLock; if (id(Q)) L.push(LK_PRE + Q.id); } return L; };
+  const replRoom = (n) => new Error(`There isn\u2019t room to replace \u201c${n}\u201d safely. Your copy is unchanged. Free some space, then open the file again.`);
+  const replBin = (n) => `The new copy did not fit. Your \u201c${n}\u201d is in Recently deleted: free some space, then restore it.`;
+  async function replRead(z, pre, n) { // (every photo of the file unpacks and starts like a JPEG)
+    try { for (const f of (z.names || []).filter((x) => (x.startsWith(`${pre}photos/`) || x.startsWith(`${pre}thumbs/`)) && /\.jpe?g$/i.test(x))) { const u = await z.get(f); if (!u || u.length < 4 || u[0] !== 0xFF || u[1] !== 0xD8) throw new Error(f); } }
+    catch (e) { LOG.warn('project.replace.file', errInfo(e)); throw new Error(`The file is damaged or not whole. Your \u201c${n}\u201d is unchanged. Ask for the file again.`); }
+  }
+  /** Every record of the project just taken in is in the storage, and no other. */
+  async function replWhole(meta, proj) { const want = new Set(meta.points.map((p) => String(p.id))), L = (await dbAll('points')).filter((p) => p.project === proj); if (L.length !== want.size || L.some((p) => !want.has(String(p.id)))) throw new Error(`not whole: ${L.length} of ${want.size}`); }
+  async function replSafe(z, meta, pre, o, n) {
+    busy('Checking the file\u2026'); await replRead(z, pre, n); const m0 = JSON.parse(JSON.stringify(pmeta(n))), ref = refInfo(n) ? { ...refInfo(n) } : null, was = S.project; let info = null;
+    try { info = await binKeep(n, { replaced: true, exact: { meta: m0, ref, was } }); } catch (e) { LOG.warn('project.replace.room', errInfo(e)); throw replRoom(n); }
+    const drop = async (k) => { await dbDel('packs', k).catch(() => {}); S.bin = binList().filter((x) => x.k !== k); };
+    S.repl = { name: n, k: info.k, at: new Date().toISOString(), use: { tplUse: m0.tplUse, logoUse: m0.logoUse, cefTplUse: m0.cefTplUse } }; if (!(await persistSure())) { delete S.repl; await drop(info.k); persist(); throw replRoom(n); }
+    let proj;
+    try { proj = await restoreIn(z, meta, pre, { ...o, sure: replWhole, ret: o }); }
+    catch (e) {
+      LOG.warn('project.replace.fail', errInfo(e)); const pids = meta.points.flatMap(allPids); let back = true;
+      try { await replBack(n, info.k); await deletePhotosIfUnused(pids, new Set()).catch(() => {}); } catch (x) { LOG.warn('project.replace.back', errInfo(x)); back = false; await replOut(n); }
+      throw new Error(back ? `The new copy did not fit or could not be read. Your \u201c${n}\u201d is back as it was.` : replBin(n));
+    }
+    delete S.repl; const now = new Set(replKeys(pmeta(n), refInfo(n))); for (const k of replKeys(m0, ref)) if (!now.has(k)) await dbDel('packs', k).catch(() => {});
+    for (const x of binList()) if (x.replaced && x.name === n && x.k !== info.k) await drop(x.k); persist(); renderBinRow(); tplSweep().catch(() => {}); return proj;
+  }
+  /** The details of a kept copy as they were, word for word, and its reference KMZ. */
+  function replExact(n, x) { S.meta[n] = JSON.parse(JSON.stringify(x.meta)); if (x.ref) { S.refs = { ...(S.refs || {}), [n]: { ...x.ref } }; if (refFor === n) { refGeo = null; refFor = null; } } }
+  /** This device's copy put back as it was, from what binKeep kept (k); an error: it could not be. */
+  async function replBack(n, k) {
+    busy('Putting your copy back\u2026'); const rec = await dbGet('packs', k); if (!rec || !(rec.zip instanceof Blob)) throw new Error('no kept copy'); const dec = (u) => new TextDecoder().decode(u), z = await zipReader(rec.zip), b = JSON.parse(dec(await z.get('bundle.json'))), meta = JSON.parse(dec(await z.get(b.projects[0].file)));
+    binLook(rec, meta); const part = replKeys(pmeta(n), refInfo(n)); await restoreIn(z, meta, '', { quiet: true, mode: 'replace', who: 'this device', shared: false, sure: replWhole });
+    if (rec.exact) { replExact(n, rec.exact); const own = new Set(replKeys(rec.exact.meta, rec.exact.ref)); for (const q of part) if (!own.has(q)) await dbDel('packs', q).catch(() => {}); if (rec.exact.was && allProjects().includes(rec.exact.was)) S.project = rec.exact.was; }
+    delete S.repl; S.bin = binList().filter((x) => x.k !== k); persist(); await dbDel('packs', k).catch(() => {}); renderPoles(); renderBinRow(); refFor = null;
+  }
+  /** Neither could be kept: no half of a project stays; the copy in Recently deleted is whole. */
+  async function replOut(n) { delete S.repl; await deleteProjectNow(n, { bin: true }).catch((e) => LOG.warn('project.replace.out', errInfo(e))); persist(); renderBinRow(); }
+  /** At the start: a Replace that was cut short (the app closed on the way). */
+  async function replResume() {
+    const q = S.repl; if (!q || pointsLost) return; if (!binList().some((x) => x.k === q.k)) { delete S.repl; persist(); return; } LOG.warn('project.replace.cut', { at: q.at });
+    try { await replBack(q.name, q.k); toast(`Replacing \u201c${q.name}\u201d was cut short: your copy is back as it was.`, 8000); } catch (e) { LOG.warn('project.replace.back', errInfo(e)); await replOut(q.name); toast(replBin(q.name), 9000); } finally { busy(false); }
+  }
+  async function restoreIn(z, meta, pre, o) { // (o.sure: every record really kept, checked before anything is said; o.ret: the caller's own o, which gets what is said about the file)
     const mode = o.mode || 'new';
     if (mode === 'cef') return cefOnly(z, meta, pre, o); // ((beta 7.61, G) "Take its CEF plans only": nothing else of the file is taken
     let proj = meta.project || (meta.points[0] && meta.points[0].project), keep = null;
@@ -22210,6 +22650,7 @@
       }
       S.project = proj; persist();
     }
+    if (o.sure && proj) await o.sure(meta, proj); if (o.ret) for (const k of ['result', 'drwSaid', 'tplSaid', 'cefSaid', 'splSaid', 'fresh']) if (o[k] !== undefined) o.ret[k] = o[k];
     if (o.quiet) return proj;
     renderPoles(); fitProject(); busy(false);
     toast(o.said ? openedSay(mode, proj, o.said) : `“${proj}” ${mode === 'replace' ? 'replaced' : 'opened'}: ${meta.points.length} records`, 6500, `Project ${openedLog(mode)}: ${meta.points.length} records`);
@@ -22667,6 +23108,7 @@
         const est = await navigator.storage.estimate();
         const per = navigator.storage.persisted ? await navigator.storage.persisted() : false;
         $('storeInfo').textContent = `${n} record${n === 1 ? '' : 's'} in ${np} project${np === 1 ? '' : 's'}. Using ${fmtMB(est.usage || 0)}; this ${DEV} currently lets G-eSAA use up to about ${fmtMB(est.quota || 0)}. ${per ? 'Protected from automatic cleanup.' : 'Not yet protected from automatic cleanup.'}`;
+        $('placeInfo').textContent = `Cables, plans and settings: ${ovPct()}% of their place used${OV.on ? ', full: your last changes are in a safety copy' : ''}.`;
         $('storeSub').textContent = `${n} record${n === 1 ? '' : 's'} · ${fmtMB(est.usage || 0)} used of about ${fmtMB(est.quota || 0)}`;
       } catch (e) { $('storeSub').textContent = `${n} record${n === 1 ? '' : 's'} in ${np} project${np === 1 ? '' : 's'}`; }
     } else $('storeSub').textContent = `${n} record${n === 1 ? '' : 's'} in ${np} project${np === 1 ? '' : 's'}`;
@@ -22689,7 +23131,8 @@
      to users of the admin company; everyone else sees the user guide. "Show me" opens the screen and points at the control. ---- */
   const tutAdmin = () => isAdmin() || isAdminCo();
   let tutAudSel = 'user', tutCur = null;
-  const tutTopics = () => ((window.GESAA_TUTORIAL && window.GESAA_TUTORIAL.topics) || []).filter((t) => t && Array.isArray(t.steps) && (t.aud === 'user' || (t.aud === 'admin' && tutAdmin())));
+  const tutNew = new Map(), tutN = (t) => { if (!t.steps.some((x) => x.n)) return t; if (!tutNew.has(t.id)) tutNew.set(t.id, { ...t, steps: t.steps.map((x) => (x.n ? { ...x, t: x.n } : x)) }); return tutNew.get(t.id); }; // (beta 7.85) a step that reads otherwise with the sheet's script v2.43.13 (n)
+  const tutTopics = () => { const L = ((window.GESAA_TUTORIAL && (window.GESAA_TUTORIAL.all || window.GESAA_TUTORIAL.topics)) || []).filter((t) => t && Array.isArray(t.steps) && (!t.v || (t.v === 13) === sheetV13()) && (!t.beta || BETA) /* ((beta 7.85) v: 13 with the sheet's script v2.43.13, 12 with an older one; beta: G-eSAA Beta only) */ && (t.aud === 'user' || (t.aud === 'admin' && tutAdmin()))); return sheetV13() ? L.map(tutN) : L; };
   const tutWait = (ms) => new Promise((r) => setTimeout(r, ms));
   /** Text with **bold**, *italic* and the search words marked, built from text nodes only. */
   /** v2.35.1: {site} in a tutorial step = this website's address for a Google Cloud website restriction (the site part, then /*). */
@@ -22707,7 +23150,7 @@
       const re = new RegExp(`([\\w'’-]*(?:${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})[\\w'’-]*)`, 'ig'); // the whole word
       str.split(re).forEach((x, i) => { if (!x) return; if (i % 2) { const m = document.createElement('mark'); m.textContent = x; host.appendChild(m); } else host.appendChild(document.createTextNode(x)); });
     };
-    String(text || '').split(/(\*\*[^*]+\*\*|\*[^*]+\*)/).forEach((part) => {
+    words13(String(text || '')).split(/(\*\*[^*]+\*\*|\*[^*]+\*)/).forEach((part) => {
       if (!part) return;
       const bold = /^\*\*[\s\S]*\*\*$/.test(part), it = !bold && /^\*[\s\S]*\*$/.test(part);
       if (!bold && !it) { mark(el, part); return; }
@@ -22736,7 +23179,7 @@
     if (!all.length) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = `The tutorial is not loaded on this ${DEV}: open G-eSAA once with internet.`; L.appendChild(p); return; }
     const byId = new Map(all.map((t) => [t.id, t])), at = new Map();
     let list = noWord ? [] : all.filter((t) => t.aud === tutAudSel);
-    if (words) list = TUT.search(q, { admin: adm }).filter((r) => byId.has(r.id)).map((r) => { at.set(r.id, r.step); return byId.get(r.id); });
+    if (words) list = TUT.search(q, { admin: adm, topics: tutTopics() }).filter((r) => byId.has(r.id)).map((r) => { at.set(r.id, r.step); return byId.get(r.id); });
     // beta 6.7 (UX step 5): the settings of Plan style whose label (or place) says every word, at most 3, first: Show me opens it there.
     // (beta 6.7, UX step 5 fixes; reviewer: on a small screen or with large text, 3 rows pushed the topics below the screen: there, the best one
     // only, and More › opens Plan style's Find a setting with the same words)
@@ -22852,17 +23295,20 @@
       default: break; // the map
     }
   }
+  /** (beta 7.85) The page of the shorter Settings a step's setting is on, or ''. */
+  const tutPg13 = (st) => { const e = st.go === 'settings' && /^#[\w-]+$/.test(st.hl || '') && sheetV13() ? $(st.hl.slice(1)) : null, s = e && e.closest('section.sheet'); return s && /^pg[A-Z]/.test(s.id) ? s.id : ''; };
   /** Opens the step's screen unless it is already open; waits while a dialog, a record or the camera is open. */
   async function tutScreen(st) {
     const tour = tutTour; if (!tour) return;
     tour.pending = null;
     try { if (window.GeGlobe && window.GeGlobe.forStep) window.GeGlobe.forStep(st.hl || ''); } catch (e) { /* ((beta 7.52, two views) on a computer: the view that shows the step's control (Capture and the capture list: the Capture view; the Layers: the Globe view) */ }
-    if (!st.go || tutOnScreen(st.go, st)) return;
+    const pg = tutPg13(st); if (pg && tutTop() === pg) return; // (beta 7.85: a setting that is on a page of the shorter Settings: that page)
+    if (!st.go || (tutOnScreen(st.go, st) && !pg)) return;
     if (tutModal() || tutBusyScreen()) { tour.pending = st; return; }
     // back to the step's base screen when it is open underneath (Settings or Projects), else to the map; then on to the screen
     const base = ['settings', 'profile', 'admin', 'camera', 'exports', 'maps', 'storage', 'log'].includes(st.go) ? 'settings' : ['projects', 'newProject', 'projectDetails'].includes(st.go) ? 'projects' : '';
     if (base && stack.includes(base)) { while (tutTop() !== base) await closeSheet(); } else await closeAll();
-    try { await tutGo(st.go, st); if (st.go === 'export' && st.hl && !$('export').hidden) { const card = tutXCard(st) || (/^#do[A-Za-z]+$/.test(st.hl) ? st.hl.slice(1) : /^#(dxf[A-Za-z]+|sigBox)$/.test(st.hl) ? 'doDxf' : ''); if (card) showExport(card); } } catch (e) { LOG.warn('tut.go', errInfo(e)); }
+    try { await tutGo(st.go, st); if (pg) { await tutWait(150); set13Rows(); openSheet(pg); } if (st.go === 'export' && st.hl && !$('export').hidden) { const card = tutXCard(st) || (/^#do[A-Za-z]+$/.test(st.hl) ? st.hl.slice(1) : /^#(dxf[A-Za-z]+|sigBox)$/.test(st.hl) ? 'doDxf' : ''); if (card) showExport(card); } } catch (e) { LOG.warn('tut.go', errInfo(e)); }
     await tutWait(400);
   }
   /** beta 6.7 (UX step 1): the Export card that holds the step's control (its "do…" button id; #prCard, #sigBox… too), or ''. */
@@ -22996,7 +23442,7 @@
       const r = el.getBoundingClientRect(), pad = 6;
       Object.assign(spot.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + 2 * pad}px`, height: `${r.height + 2 * pad}px` });
     }
-    const away = !!st.go && !tutOnScreen(st.go, st); // the step's screen is not open: Open it › (or it opens when a dialog closes)
+    const away = !!st.go && !tutOnScreen(st.go, st) && !(tutPg13(st) && tutTop() === tutPg13(st)); // the step's screen is not open: Open it › (or it opens when a dialog closes)
     const o = tip.querySelector('.tutopen'); if (o) o.hidden = !away || !!tour.pending;
     const w = tip.querySelector('.tutwhen'); if (w) w.hidden = !!el || modal || away;
     const d = tip.querySelector('.tutdo'); if (d) d.hidden = !el || !!dn;
@@ -23128,6 +23574,7 @@
   $('goMaps2').addEventListener('click', () => $('offlineBtn').click());
   $('goStorage').addEventListener('click', async () => { openSheet('setStorage'); await refreshStorageInfo(); });
   $('goAdmin').addEventListener('click', () => {
+    if (sheetV13()) { openAdmin('manage'); return; } // (beta 7.85)
     if (canManage()) openAdmin('manage');
     else if (!S.team) { if (!S.user || !S.user.name) { toast('Enter your details first (Account), then create the list', 4000); openProfile(false); } else openAdmin('create'); }
     else showPolicies();
@@ -23137,7 +23584,7 @@
     const t = S.team, P = pol(), F = formText();
     ask(`${t.name} · version ${t.rev}`, [`Admin company: ${P.owner || (t.admins && t.admins.length ? `not set (admins: ${t.admins.map((a) => a.n).join(', ')})` : 'not set')}`, `${teamCos().length} companies on the list`,
       `Form: ${F.company} · ${F.title}`, `Max span ${P.maxSpan} m · angle pole from ${P.angleDeg}° · photo check ${QUAL_NAME[P.quality] || 'Strict'}`,
-      '', `Only staff of ${P.owner || 'the admin company'} with the admin PIN can change these. Use “Update list” to take the latest version.`].join('\n'), [{ label: 'Close', value: true, primary: true }]);
+      '', `Only staff of ${P.owner || 'the admin company'} with the admin PIN can change these. To take the latest version: Sync, or “Use a new join link”.`].join('\n'), [{ label: 'Close', value: true, primary: true }]);
   }
   /* ================= you + company list ================= */
   /* Everyone enters their name, mobile, email and company once. Company names come from a list kept by an admin on
@@ -23154,7 +23601,18 @@
       && (ke == null || (typeof ke === 'object' && str(ke.salt, 60) && str(ke.iv, 40) && str(ke.data, 2000)))
       && Array.isArray(b.co) && b.co.length >= 1 && b.co.length <= 300 && b.co.every((c) => str(c, 100))
       && (b.src == null || (typeof b.src === 'object' && /^https:\/\/\S+$/.test(String(b.src.url || '')) && String(b.src.url).length <= 300 && (b.src.key == null || str(b.src.key, 100))))
-      && (b.pol == null || validPol(b.pol));
+      && (b.pol == null || validPol(b.pol))
+      && (b.chain == null || (Array.isArray(b.chain) && b.chain.length <= CHAIN_MAX && b.chain.every((x) => !!x && typeof x === 'object' && str(x.f, 200) && str(x.k, 200) && str(x.s, 200)))); // (beta 7.85)
+  }
+  /* (beta 7.85, settings 1.2) The company list's key changes with each change of the admin PIN. chain: one step for each change { f: the key before, k: the one after it, s: the one before signs that }, the newest last, CHAIN_MAX at most. A new phone
+     knows the owner's key from the app's website (org.json) and follows the steps from it: a list signed by any of these keys is the owner's, one signed by a key that only the list itself names is not. An older G-eSAA keeps the steps and does not use
+     them: for those org.json is still replaced after a change of the PIN. */
+  const CHAIN_MAX = 20, chainText = (id, f, k) => `gesaa-key-step|${id}|${f}|${k}`;
+  /** The keys handed over from key, each step checked (id: the list's): a Set with key in it. A step that is not right ends it: throws. */
+  async function chainKeys(id, key, chain) {
+    const out = new Set([key]); let at = key, on = false;
+    for (const x of chain || []) { if (!on && x.f !== at) continue; /* (the steps before it) */ on = true; if (x.f !== at || !(await verifyText(chainText(id, x.f, x.k), x.s, x.f))) throw new Error('step'); at = x.k; out.add(at); }
+    return out;
   }
   /** Policies travel inside the signed list; each field is checked so a crafted list cannot break the app. */
   function validPol(p) {
@@ -23189,8 +23647,9 @@
   const validOrg = (o) => !!o && o.type === 'polecam-org' && typeof o.id === 'string' && o.id.length > 0 && o.id.length <= 40 && typeof o.name === 'string' && o.name.length <= 100
     && (o.key == null || (typeof o.key === 'string' && o.key.length <= 200)) && (o.web == null || (typeof o.web === 'string' && /^https:\/\/\S{1,300}$/.test(o.web)))
     && (o.src == null || (typeof o.src === 'object' && typeof o.src.url === 'string' && /^https:\/\/\S{1,300}$/.test(o.src.url)));
-  let ORG = validOrg(S.org) ? S.org : null;
+  let ORG = !TEST && validOrg(S.org) ? S.org : null;
   async function loadOrg() {
+    if (TEST) return; // (beta 7.85: a list of its own)
     try {
       const r = await withTimeout(fetch('org.json', { cache: 'no-cache' }), 6000, 'slow');
       if (r.status === 404) { if (ORG) { ORG = null; delete S.org; persist(); renderJoin(); renderTeamInfo(); } return; } // the admin removed the lock
@@ -23205,7 +23664,8 @@
     } catch (e) { /* offline: keep the last one */ }
   }
   /** The address of the web app, for join links (the APK uses the one in org.json or in the list). */
-  const webBase = () => {
+  const webBase = () => { const b = webBase0(); return TEST && b ? b.replace(/\/*(?:beta\/*)?$/, '/beta/') : b; }; // ((beta 7.85) Test with separate data: the beta's website, never the users')
+  const webBase0 = () => {
     if (!NATIVE && location.protocol === 'https:' && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return location.origin + location.pathname.replace(/index\.html$/, '');
     return (ORG && ORG.web) || (/^https:\/\//.test(window.POLECAM_SITE || '') ? window.POLECAM_SITE : '') || (S.team && S.team.pol && S.team.pol.web) || ''; // the APK knows its website
   };
@@ -23225,6 +23685,8 @@
   /** Key sign-in is offered where the organisation uses company keys (the sheet says so), or the app is tied to one with a sheet. */
   var strictAt = ''; // v2.42.3: the sheet that said (asked by an invite) that it uses company keys
   const orgKeyed = () => !!(sheetUrl() && ((S.cloud && S.cloud.strict) || (ORG && ORG.src && S.sheetStrict !== false) || /company key/.test(cloudErr) || strictAt === sheetUrl())); // v2.42.3: the online sheet uses company keys
+  /** (beta 7.85) This phone has just made the list on a sheet that knows roles, and has no company key yet: its person is the owner's first admin, by the 6 digits sent to an email of the Admin users tab. No invite is needed. */
+  const own13 = () => { try { return sheetV13() && !keyMode() && !keyIn && !S.inviteCode && !S.join13 && !!pol().owner && !!S.team && S.made13 === S.team.id; } catch (e) { return false; } };
   const keyOffered = () => keyMode() || !!keyIn || (!holdsListKey() && !S.inviteCode && orgKeyed()); // the admin who holds the list key may still choose
   var inviteNoKey = ''; // v2.42.3: the invite scanned on the welcome screen had no company key where the sheet needs one (its company, or '-')
   /* v2.24: the company key is never shown in the app. It reaches a new phone only in an invite QR code or link (or the user's
@@ -23276,7 +23738,10 @@
     return `${base}#join=${await packShare('PCT', { b: S.team.b, s: S.team.s, k: S.team.k })}${tail}`;
   }
   const holdsListKey = () => !!(S.adminKey && S.team && (S.team.key === S.adminKey.pub || (S.team.admins || []).some((a) => a.k === S.adminKey.pub)));
-  const isAdmin = () => holdsListKey() && adminUserOk();
+  /** May do admin work: with the sheet's script v2.43.13 this phone's own pass (beta 7.85, settings 4.1), else the list's key (the PIN typed once on this phone). Setup: setupOn. */
+  const isAdmin = () => (sheetV13() ? !!admPass() : holdsListKey() && adminUserOk());
+  /** The sheet takes this phone's admin requests: with its pass, or the sheet's Admin key; admBody: such a request. */
+  const admKeyed = () => (sheetV13() ? !!admPass() : !!S.onlineAdminKey), admBody = (b) => { const P = sheetV13() ? admPass() : null; return P ? { ...b, aem: P.e, pass: P.pass } : { ...b, key: S.onlineAdminKey }; };
   const signerName = () => (S.team ? (S.team.key ? `the admin company${S.team.pol && S.team.pol.owner ? ` (${S.team.pol.owner})` : ''}` : S.team.admins && S.team.admins[S.team.k] ? S.team.admins[S.team.k].n : 'admin') : 'admin');
   /* ---- v2.25: the user's regions and territories filter the online sheet's projects (its Region and Territory columns) ---- */
   const REGIONS = ['NLZ', 'SLZ', 'NCR', 'VIS', 'MIN'], TERRS = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8'];
@@ -23348,22 +23813,24 @@
       box.innerHTML = `<option value="">${inv.length ? 'Choose your company (from your invite)…' : 'Choose your company…'}</option>` + list.map((c) => `<option${c === sel ? ' selected' : ''}>${C.xmlEsc(c)}</option>`).join('');
     }
     const own = pol().owner;
-    $('pfTeam').textContent = S.team ? `${lock && !keyMode() ? `Your company comes from your invite. To change company: Settings → Reset user. ` : (S.inviteCos || [])[0] === '*' && !holdsListKey() ? 'Your invite is for the vendors on the list: choose your company. It is kept from then on (it cannot be changed). ' : (S.inviteCos || []).length > 1 && !holdsListKey() ? 'Your invite is for several companies: choose yours. It is kept from then on (it cannot be changed). ' : cos.length && !holdsListKey() ? 'Your invite did not name a company: choose yours (it is kept from then on). ' : ''}List “${S.team.name}” v${S.team.rev}${own ? ` · ${own} is the admin company (${S.inviteCode && !keyMode() && normCo(lock || sel) === normCo(own) ? 'your invite brings its key from the online sheet: no admin PIN' : 'its staff need the admin PIN'})` : ''}.${sel && !cos.includes(sel) ? ` “${sel}” is no longer on the list: choose again.` : ''}` : '';
+    $('pfTeam').textContent = S.team ? `${lock && !keyMode() ? `Your company comes from your invite. To change company: ${sheetV13() ? 'open its invite link, or Settings › Me › Sign out' : 'Settings → Reset user'}. ` : (S.inviteCos || [])[0] === '*' && !holdsListKey() ? 'Your invite is for the vendors on the list: choose your company. It is kept from then on (it cannot be changed). ' : (S.inviteCos || []).length > 1 && !holdsListKey() ? 'Your invite is for several companies: choose yours. It is kept from then on (it cannot be changed). ' : cos.length && !holdsListKey() ? 'Your invite did not name a company: choose yours (it is kept from then on). ' : ''}List “${S.team.name}” v${S.team.rev}${own ? ` · ${own} is the admin company (${S.inviteCode && !keyMode() && normCo(lock || sel) === normCo(own) ? 'your invite brings its key from the online sheet: no admin PIN' : 'its staff need the admin PIN'})` : ''}.${sel && !cos.includes(sel) ? ` “${sel}” is no longer on the list: choose again.` : ''}` : '';
     $('pfJoin').hidden = !!cos.length;
     renderProfileMode();
   }
   /** With company keys the user joins with an invite (QR code or link) instead of choosing a company, and never sees the
       company names. v2.24: the key itself is never shown or typed. */
   function renderProfileMode() {
+    if (S.join13) { $('pfKeyBox').hidden = $('pfCoBox').hidden = $('pfJoin').hidden = true; $('pfJoined').hidden = false; renderJoinRole(); pfStepShow(); return; } // (beta 7.85) joining with a link by role: the company is the link's
     const keyed = keyOffered(), locked = keyMode();
     $('pfKeyBox').hidden = !keyed; $('pfCoBox').hidden = keyed && !locked;
     if (locked) {
       $('pfKeyState').textContent = `🔒 Joined ${S.keyCompany} with its company key (hidden)`;
       $('pfKeyBtns').hidden = true;
       $('pfCompany').innerHTML = `<option>${C.xmlEsc(S.keyCompany)}</option>`; $('pfCompany').disabled = true;
-      $('pfKeyInfo').textContent = 'Your company comes from the invite. Invite coworkers: Settings → Invite a coworker (QR code or link). To change company: Settings → Reset user.';
+      $('pfKeyInfo').textContent = sheetV13() ? 'Your company comes from the invite. To change company: open its invite link, or Settings › Me › Sign out.' : 'Your company comes from the invite. Invite coworkers: Settings → Invite a coworker (QR code or link). To change company: Settings → Reset user.';
       $('pfTeam').textContent = '';
     } else if (keyed) {
+      if (own13()) { $('pfKeyBtns').hidden = true; $('pfKeyState').textContent = `✓ Your list is made: ${pol().owner}`; $('pfKeyInfo').textContent = 'No invite is needed here. Tap Save, then type the 6 digits sent to your email. Your email must be in the online sheet’s Admin users tab.'; $('pfJoin').hidden = true; renderJoinRole(); pfStepShow(); return; } // (beta 7.85)
       $('pfKeyBtns').hidden = !!keyIn; // v2.28: the invite is here: no second scan or paste
       $('pfKeyState').textContent = keyIn ? '✓ Invite received (the company key stays hidden)' : inviteNoKey ? `✗ That invite${inviteNoKey !== '-' ? ` to ${inviteNoKey}` : ''} has no company key` : 'No invite yet';
       $('pfKeyInfo').textContent = keyIn ? 'Enter your name, mobile and email, then Save: the online sheet tells which company the invite is for.'
@@ -23382,6 +23849,7 @@
   function pfStepNow() {
     if (!profileFirst || moveFill || (S.user && S.user.name)) return 0;
     if (inviteNoKey) return 0; // (the invite had no company key: the key box says so and asks for a new one)
+    if (S.join13) return 2; // (beta 7.85)
     if (keyMode() || keyIn || S.inviteCode || S.inviteCo || (S.inviteCos || []).length || S.joinRole || lockedCo()) return 2;
     if (pfOrg) return 0;
     return keyOffered() || !teamCos().length ? 1 : 2; // (2: a company list came by a join link: the company is chosen below)
@@ -23391,7 +23859,7 @@
     $('profile').classList.toggle('pf-s1', st === 1);
     $('pfStep').hidden = !st; $('pfStep').textContent = st === 1 ? 'Step 1 of 2 · Join your company' : st === 2 ? 'Step 2 of 2 · Your details' : '';
     if (st === 1) $('pfJoin').hidden = false; // (with company keys too: the one pair of buttons, which do what the key box's do)
-    $('pfJoined').hidden = st !== 2; $('pfJoined').textContent = st === 2 ? (co ? `✓ Joined ${co}` : '✓ Invite received') : '';
+    $('pfJoined').hidden = st !== 2; $('pfJoined').textContent = st === 2 ? S.join13 ? `Joining ${S.join13.co} as ${as13(S.join13)}. The link works until ${time13(S.join13.end)}.` : (co ? `✓ Joined ${co}` : '✓ Invite received') : '';
     if (st === 2) $('pfKeyBox').hidden = true; // (the invite is here: ✓ says so)
     $('pfCoBox').classList.toggle('pf-lock', st === 2 && (!!co || (keyOffered() && !keyMode()))); // (no real choice: the line above names the company)
     if (profileFirst) $('profIntro').textContent = st === 1 ? 'Join your company with the invite from your admin or a coworker: its QR code or its link.'
@@ -23405,18 +23873,18 @@
     box.hidden = !J; if (!J) return;
     $('pfRole').hidden = J.role !== 'coord';
     $('pfRole').querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === J.pick)));
-    $('pfRoleInfo').textContent = J.role === 'fp' ? `Your invite is a field partner link: you join as a field partner${J.tc ? ` in ${J.tcName || J.tc}’s team` : ''}. After Save, confirm your email in Settings → Team.`
-      : `Your invite is a coordinator link: choose your role. ${J.pick === 'Coordinator' ? 'A coordinator makes projects, sends them to field partners and accepts their surveys.' : 'A field partner gets projects from a coordinator and sends the surveys back.'} After Save, confirm your email in Settings → Team.`;
+    $('pfRoleInfo').textContent = J.role === 'fp' ? `Your invite is a field partner link: you join as a field partner${J.tc ? ` in ${J.tcName || J.tc}’s team` : ''}. After Save, confirm your email in ${sheetV13() ? 'Settings › Me' : 'Settings → Team'}.`
+      : `Your invite is a coordinator link: choose your role. ${J.pick === 'Coordinator' ? 'A coordinator makes projects, sends them to field partners and accepts their surveys.' : 'A field partner gets projects from a coordinator and sends the surveys back.'} After Save, confirm your email in ${sheetV13() ? 'Settings › Me' : 'Settings → Team'}.`;
   }
   $('pfRole').addEventListener('click', (ev) => { const b = ev.target.closest('.chip'); if (!b || !S.joinRole) return; S.joinRole = { ...S.joinRole, pick: b.dataset.v }; persist(); renderJoinRole(); });
   let moveFill = null; // details from a move link (v2.15), shown for a check until Save
   function openProfile(first) {
     profileFirst = !!first; pfOrg = false; $('pfCreateBox').open = false; pfErrs({});
-    const u = { ...(S.user || {}), ...(moveFill || {}) };
+    const u = { ...(S.user || {}), ...((S.join13 && S.join13.d) || {}), ...(moveFill || {}) };
     $('pfName').value = u.name || (S.userName ? S.userName.split('·')[0].trim() : '');
     $('pfMobile').value = u.mobile || ''; $('pfEmail').value = u.email || ''; $('pfIdNo').value = u.idno || ''; // v2.28
     renderAreaChips(u.regions || [], u.terrs || []);
-    renderCoSelect(u.company || '');
+    renderCoSelect(u.company || ''); if (S.join13) renderProfileMode();
     if (moveFill && moveFill.key && !keyMode()) { keyIn = moveFill.key; renderProfileMode(); }
     $('profBack').hidden = profileFirst;
     $('profTitle').textContent = profileFirst ? 'Welcome to G-eSAA' : 'Your details';
@@ -23473,6 +23941,13 @@
     const fe = pfErrs({ pfName: name.length < 3 ? 'Enter your full name, e.g. Juan Dela Cruz.' : '', pfMobile: !mobileOk(mobile) ? 'Enter your mobile number, e.g. 0917 123 4567.' : '', // (B1) under each field
       pfEmail: !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? 'Enter your email, e.g. name@company.com.' : '' });
     if (fe) { $('pfErr').textContent = 'Fix the fields marked in red.'; $('pfErr').hidden = false; fe.scrollIntoView({ block: 'center' }); const i = fe.querySelector('input'); if (i) i.focus({ preventScroll: true }); return; }
+    if (S.join13) { // (beta 7.85, settings 3.2) a code by email, the 6 digits, and in
+      const rg = chosenChips('pfRegions').filter((x) => REGIONS.includes(x)), tr = chosenChips('pfTerrs').filter((x) => TERRS.includes(x)); $('pfSave').disabled = true; let ok = false; try { ok = await join13Go({ name, mobile, email: email.toLowerCase(), idno, ...(rg.length ? { regions: rg } : {}), ...(tr.length ? { terrs: tr } : {}) }); } finally { $('pfSave').disabled = false; } if (!ok) return;
+      const first = profileFirst; profileFirst = false; await closeSheet(); renderWho(); if (sharedWaiting) { const f = sharedWaiting; sharedWaiting = null; openSharedFile(f); return; } if (first && !S.project) askNewProject(); return;
+    }
+    if (keyed && own13()) { // (beta 7.85) the phone that made the list
+      const was = S.user; S.user = { ...(was || {}), name, mobile, email: email.toLowerCase(), company: pol().owner, ...(idno ? { idno } : {}) }; $('pfSave').disabled = true; let ok = false; try { ok = await admEnsure(true); } finally { $('pfSave').disabled = false; if (!ok) S.user = was; } if (!ok) return; company = S.keyCompany || pol().owner; renderProfileMode();
+    } else {
     const err = keyed ? (normKey(keyIn).length < 8 ? 'Scan the invite QR code or open the invite link from your admin or a coworker first.' : '')
       : !company ? (teamCos().length ? 'Choose your company.' : 'Get the company list from your admin first (below).') : '';
     if (err) { $('pfErr').textContent = err; $('pfErr').hidden = false; return; }
@@ -23480,6 +23955,7 @@
       $('pfErr').textContent = 'Checking the invite with the online sheet…'; $('pfErr').hidden = false; $('pfSave').disabled = true;
       try { company = await keyLogin(keyIn); } catch (e) { $('pfErr').textContent = e.message || String(e); return; } finally { $('pfSave').disabled = false; }
       keyIn = ''; $('pfErr').hidden = true; renderProfileMode();
+    }
     }
     const own = pol().owner;
     if (own && normCo(company) === normCo(own) && !adminUserOk(email) && S.team && S.team.src && navigator.onLine) { $('pfErr').textContent = 'Checking with the online sheet…'; $('pfErr').hidden = false; await cloudSync(true); $('pfErr').hidden = true; } // just added by the admin?
@@ -23533,7 +24009,7 @@
       LOG.info('invite.redeem.ok', { keyless: true }); if (say) toast(`✓ Joined ${you}.`, 4000); renderWho(); return true;
     }
     const e = j && j.error;
-    if (/^(invite|expired|closed|company|used)$/.test(e || '')) { S.inviteCode = ''; persist(); } // this invite will not work: ask for a new one
+    if (j && !/^(key|action|busy)$/.test(e || '')) { S.inviteCode = ''; persist(); } // ((beta 7.85) an answer this app does not know too: not asked again at every sync) // this invite will not work: ask for a new one
     if (say || (e && !/^(key|action)$/.test(e))) toast(e === 'expired' ? 'Your invite has expired: ask your admin for a new one (your company stays as chosen)' : e === 'closed' || e === 'used' ? 'Your invite was closed by the admin: ask for a new one' : e === 'company' ? 'Your company is not one of the invite\u2019s: ask your admin' : e === 'action' || e === 'key' ? 'The online sheet cannot hand out company keys yet (script older than v2.41): ask your admin for a key invite' : `Your company key did not come${e ? ` (${e})` : ''}`, 7000);
     return false;
   }
@@ -23596,7 +24072,8 @@
     if (!ok) return;
     LOG.info('user.reset', { keyed: keyMode() });
     S.sig = { ...DEF.sig }; // v2.42.12: the title block's names go with the user
-    S.user = null; S.adminMe = null; S.companyKey = ''; S.keyCompany = ''; S.adminKey = null; S.onlineAdminKey = ''; S.listKe = null; S.cloud = null; S.inviteCo = ''; S.inviteCos = []; S.inviteCode = ''; S.joinRole = null; inviteNoKey = ''; moveFill = null; S.credit = null; ttKeySet(''); persist(); // (beta 7.60: the TomTom key goes too) v2.42.4: + the sheet's Admin key, a move (v2.42.6: the credits shown; exports owed stay)
+    try { if (S.admPass && S.admPass.pass) post13({ action: 'phoneOut', phone: S.admPass.phone }).catch(() => {}); } catch (e) { /* signed out here */ } S.admPass = null; S.setupAk = null; S.join13 = null; S.teamMe = null; S.teamSnap = null; S.mbx = null; S.coStyle = null; S.logoBy = ''; dbDel('packs', '~apprkey').catch(() => {}); // (beta 7.85) an admin's pass and key, the confirmed email and the company's style go too
+    S.user = null; S.adminMe = null; S.companyKey = ''; S.keyCompany = ''; S.adminKey = null; S.onlineAdminKey = ''; S.listKe = null; S.setupHere = false; S.cloud = null; S.inviteCo = ''; S.inviteCos = []; S.inviteCode = ''; S.joinRole = null; inviteNoKey = ''; moveFill = null; S.credit = null; ttKeySet(''); persist(); // (beta 7.60: the TomTom key goes too) v2.42.4: + the sheet's Admin key, a move (v2.42.6: the credits shown; exports owed stay)
     ['pfName', 'pfMobile', 'pfEmail', 'pfIdNo'].forEach((id) => { $(id).value = ''; }); keyIn = ''; renderAreaChips([], []);
     renderWho(); renderTeamInfo(); openProfile(true);
   });
@@ -23606,7 +24083,7 @@
     if (!S.user) { toast('Enter your details first'); return; }
     const base = webBase();
     if (!base) { toast('No website address for the link: open G-eSAA from its website once, or ask your admin', 5000); return; }
-    const keM = staffPhone() ? listKeyEnc() : null; // v2.42.5: the admin company's staff take the encrypted admin key along
+    const keM = staffPhone() && !sheetV13() /* (beta 7.86, gap 4) */ ? listKeyEnc() : null; // v2.42.5: the admin company's staff take the encrypted admin key along
     const u = S.user, mv = b64u.enc(enc8(JSON.stringify({ n: u.name, m: u.mobile, e: u.email, c: u.company, ...(u.idno ? { i: u.idno } : {}), ...(keM ? { ke: { salt: keM.salt, iv: keM.iv, data: keM.data } } : {}), ...(S.companyKey ? { h: hideKey(S.companyKey) } : {}), ...(myRegions().length ? { r: myRegions() } : {}), ...(myTerrs().length ? { t: myTerrs() } : {}) }))); // v2.24: the key masked (h); v2.25: regions, territories
     let list = '', link = '';
     if (S.team && depOf(sheetUrl()) && navigator.onLine && (await shortJoin())) { // v2.42.6: the sheet keeps the details 6 hours: the link names only their code
@@ -23677,11 +24154,11 @@
   }
   /* The list's private key travels inside the list, encrypted with the admin PIN (PBKDF2 → AES-GCM). */
   async function pinKey(pin, saltB64) {
-    const base = await crypto.subtle.importKey('raw', enc8(pin), 'PBKDF2', false, ['deriveKey']);
-    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64u.dec(saltB64), iterations: 120000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    const base = await crypto.subtle.importKey('raw', enc8(pin), 'PBKDF2', false, ['deriveKey']), m = /^i(\d{6})_(.+)$/.exec(saltB64); // ((beta 7.85, settings 4.7) more rounds with a long PIN: their number stands before the salt)
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64u.dec(m ? m[2] : saltB64), iterations: m ? Math.min(900000, +m[1]) : 120000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   }
   async function encPriv(jwk, pin) {
-    const salt = b64u.enc(crypto.getRandomValues(new Uint8Array(16))), iv = crypto.getRandomValues(new Uint8Array(12));
+    const salt = `${pinLong(pin) ? 'i310000_' : ''}${b64u.enc(crypto.getRandomValues(new Uint8Array(16)))}`, iv = crypto.getRandomValues(new Uint8Array(12));
     const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await pinKey(pin, salt), enc8(JSON.stringify(jwk))));
     return { salt, iv: b64u.enc(iv), data: b64u.enc(data) };
   }
@@ -23721,6 +24198,7 @@
   const staffPhone = () => holdsListKey() || (keyMode() ? adminCoSet().has(normCo(S.keyCompany)) : !!(S.user && S.user.company && adminCoSet().has(normCo(S.user.company))));
   /** The &ke= part of an invite: only for the admin company (all the invite's companies are admin companies) and from its staff. */
   function keTail(cos) {
+    if (sheetV13()) return ''; // (beta 7.86, gap 4: with the script v2.43.13 the locked key leaves the phone in no link: an admin's phone asks the sheet for it)
     const ke = listKeyEnc(), L = (cos || []).filter(Boolean);
     return ke && L.length && L[0] !== '*' && L.every((c) => adminCoSet().has(normCo(c))) && staffPhone() ? `&ke=${b64u.enc(enc8(JSON.stringify({ salt: ke.salt, iv: ke.iv, data: ke.data })))}` : '';
   }
@@ -23741,10 +24219,10 @@
     const P = pol(), req = reqCode();
     if (isAdmin() && !(S.team && S.team.keyEnc) && !P.otp) return true; // an older list with no PIN key and no approval key: its admin's phone decides
     LOG.info('approve.ask', { what: what.slice(0, 60) });
-    const v = await askPin('Admin approval needed', `${what} needs an admin's approval. Send this request code to an admin (Settings → Admin settings → Approve a request) and type the 6-digit code you get back. It works only for this request. An admin who is with you can type the admin PIN instead.`, { code: req, placeholder: 'Approval code or admin PIN' });
+    const v = await askPin('Admin approval needed', `${what} needs an admin's approval. Send this request code to an admin (Settings → Admin settings → Approve a request) and type the 6-digit code you get back. It works only for this request. An admin who is with you can type the admin PIN instead.`, { code: req, max: 64, placeholder: 'Approval code or admin PIN' });
     if (!v) return false;
     if (/^\d{6}$/.test(v) && P.otp && v === await approvalCode(P.otp, req)) { LOG.info('approve.ok', { by: 'code' }); return true; }
-    if (/^\d{4,8}$/.test(v) && S.team && listKeyEnc() && (await unlockListKey(v).catch(() => null))) { LOG.info('approve.ok', { by: 'pin' }); return true; } // v2.42.5: this phone's copy of the admin key
+    if (/^[A-Za-z0-9]{4,64}$/.test(v) && S.team && listKeyEnc() && (await unlockListKey(v).catch(() => null))) { LOG.info('approve.ok', { by: 'pin' }); return true; } // v2.42.5: this phone's copy of the admin key
     LOG.warn('approve.wrong');
     toast(P.otp ? 'Not approved: wrong code or PIN. Each request has its own code: ask the admin again with the new request code.' : 'Not approved: wrong admin PIN. This company list has no approval codes yet: the admin saves the list once with G-eSAA 2.22.', 7000);
     return false;
@@ -23829,7 +24307,7 @@
     }
     if (!key) {
       LOG.warn('seal.nokey', { org: head.orgName || '', mine: (S.team && S.team.name) || '' });
-      throw new Error(S.team && head.org === S.team.id ? `This KMZ is locked with a KMZ password this ${DEV} does not have (or its data was changed): update the company list (Settings → Update list, or Sync), then open it again.`
+      throw new Error(S.team && head.org === S.team.id ? `This KMZ is locked with a KMZ password this ${DEV} does not have (or its data was changed): update the company list (Sync, or Settings → Your company → More → Use a new join link), then open it again.`
         : `This KMZ is locked by “${head.orgName || 'another organisation'}”. Only phones with that organisation's company list can open it.`);
     }
     const ivs = (man && man.files) || {}, files = new Set(Object.keys(ivs));
@@ -23864,7 +24342,7 @@
   function ask(title, text, buttons) {
     try { if (qrMaking) qrEnd(); } catch (e) { /* (before that part of the app has run) */ } // v2.43 beta 2.1: a QR screen opened at the tap gives way to the question (no code was made)
     const btns = buttons || [{ label: 'Cancel', value: false }, { label: 'OK', value: true, primary: true }];
-    $('askTitle').textContent = title; $('askText').textContent = text || '';
+    $('askTitle').textContent = title; $('askText').textContent = words13(text || '');
     const row = $('askBox').querySelector('.row'); row.innerHTML = '';
     const tiles = btns.some((b) => b.tile); row.classList.toggle('tiles', tiles); $('askBox').querySelector('.panel').classList.toggle('hasx', btns.some((b) => b.x)); // beta 4.6: big icon tiles (a caption under each), a quiet ✕
     const pins = btns.some((b) => b.pin); row.classList.toggle('pins', pins); $('askBox').classList.toggle('pinask', pins); if (pins) $('askBox').querySelector('.panel').scrollTop = 0; // (beta 7.9, Add Pin) the kinds of pin, in their groups (pinAsk)
@@ -23888,7 +24366,7 @@
       });
       // v2.42.27: Esc on a computer answers Cancel (Keep, Keep editing, Back to the form…), or the only button; a question with
       // neither stays until a button is pressed (never a guess: the Unsaved record question's Discard is not taken)
-      const c = btns.length === 1 ? btns[0] : btns.find((b) => /^(Cancel|Keep|Keep editing|Not now|No|Close|Back|Back to the form|Later)$/.test(b.label)); // (beta 4.6: + Later)
+      const c = btns.length === 1 ? btns[0] : btns.find((b) => b.esc) || btns.find((b) => /^(Cancel|Keep|Keep editing|Not now|No|Close|Back|Back to the form|Later)$/.test(b.label)); // (beta 4.6: + Later)
       askEsc = mine = c ? () => done(c.value) : null;
       $('askBox').hidden = false;
     });
@@ -23900,13 +24378,16 @@
     let body;
     try { body = JSON.parse(obj.b); } catch (e) { body = null; }
     if (!validTeam(body)) throw new Error('This is not a G-eSAA company list');
-    if (ORG && body.id !== ORG.id) throw new Error(`This G-eSAA is set up for “${ORG.name}” only. Ask your admin for its join link.`);
-    if (ORG && ORG.key && !(S.team && S.team.id === body.id) && body.key !== ORG.key && !(body.prevKey === ORG.key && obj.k === -2)) throw new Error(`Not accepted: this “${body.name}” list was not made with the admin PIN this G-eSAA expects. Ask your admin for a new join link.`);
+    if (ORG && body.id !== ORG.id) throw new Error(`This G-eSAA is set up for “${ORG.name}” only. Ask your admin for its join link.${BETA ? ' A test invite? Turn on \u201cTest with separate data\u201d first (Settings \u203a G-eSAA Beta).' : ''}`);
     const signer = obj.k === -1 ? (body.key ? { n: 'admin company', k: body.key } : null) : obj.k === -2 ? (body.prevKey ? { n: 'admin company', k: body.prevKey } : null) : Number.isInteger(obj.k) ? body.admins[obj.k] : null;
     if (!signer || !(await verifyText(obj.b, obj.s, signer.k))) throw new Error('Not accepted: this company list is damaged or was changed after it was signed');
     const seen = (S.teamSeen = S.teamSeen || {})[body.id] || 0;
     if (body.rev < seen) throw new Error(`Not accepted: this is version ${body.rev} of “${body.name}”, older than version ${seen} this ${DEV} already had`);
     const cur = S.team;
+    if (ORG && ORG.key && !(cur && cur.id === body.id)) { // (beta 7.85) a first list: the owner's key signed it, or one handed over from it
+      let own = null; try { own = await chainKeys(body.id, ORG.key, body.chain); } catch (e) { LOG.warn('list.chain', { n: (body.chain || []).length }); }
+      if (!own || !own.has(signer.k)) throw new Error(`Not accepted: this “${body.name}” list was not made with the admin PIN this G-eSAA expects. Ask your admin for a new join link.`);
+    }
     if (cur && cur.id === body.id) {
       if (body.rev <= cur.rev) return { same: true, msg: `This ${DEV} already has the latest list (version ${cur.rev})` };
       const trusted = [cur.key, ...(cur.admins || []).map((a) => a.k)].filter(Boolean);
@@ -23943,8 +24424,9 @@
   }
   function afterTeamChange() {
     if (S.user && pol().owner && normCo(S.user.company) === normCo(pol().owner) && !adminUserOk()) {
-      S.adminKey = null; S.user = { ...S.user, company: '' };
+      const v13 = sheetV13(), sv = S.cloud; S.adminKey = null; S.user = { ...S.user, company: '' };
       if (keyMode() && normCo(S.keyCompany) === normCo(pol().owner)) { S.companyKey = ''; S.keyCompany = ''; S.cloud = null; } // v2.42.4: its key read every task
+      if (v13) { keysGone13(); /* (gap 3) */ S.cloud = { src: sv.src, sv: sv.sv, at: sv.at, companies: [], admins: sv.admins || [], tasks: [], packs: [] }; persist(); toast(admOutSay('gone'), 7000); return; } // ((beta 7.85, settings 4.1) no longer an admin: Admin closes and the owner's key goes; the projects stay)
       persist();
       const msg = `Your admin has not added ${S.user.email} as a ${pol().owner} user. Choose your own company.`;
       if ($('profile').hidden) openProfile(true);
@@ -23970,7 +24452,7 @@
     const sheetAdmin = !!(t && t.src && isAdmin());
     const v10 = sheetV10(); $('inviteVendor').hidden = !sheetAdmin || v10; $('inviteAdminStaff').hidden = !sheetAdmin || v10; $('invPeople').hidden = !sheetAdmin || !v10; // (beta 7.59, invites) script v2.43.10: Invite people
     $('admInvOld').hidden = !sheetAdmin || v10; $('admInvLists').hidden = !sheetAdmin || !v10;
-    $('creditsBtn').hidden = !(sheetAdmin && S.onlineAdminKey); // v2.42.7
+    $('creditsBtn').hidden = !(sheetAdmin && admKeyed()); // v2.42.7
     $('admPeopleBox').hidden = !sheetAdmin; $('admCreditsBox').hidden = $('creditsBtn').hidden; // (beta 7.59, admin) in Admin settings: People and invites, Field rules
     $('goAdmin').hidden = !listAdmin; $('teamShare').hidden = true; // (beta 7.59, invites) the same as Invite a coworker: kept, hidden
     $('teamMini').hidden = true; if (t && !listAdmin) $('teamMini').textContent = `Company list “${t.name}” version ${t.rev}${t.src ? ' · updates from the online sheet' : ''}.`; // (beta 7.59: the Your company card says it)
@@ -23983,6 +24465,7 @@
     $('syncModeBox').hidden = !(t && t.src); $('setSync').value = syncMode();
     renderCloudInfo(); renderSyncBtn(); renderCoCard();
     $('apprShowBtn').hidden = !canShowAppr(); // v2.28
+    try { set13Show(); } catch (e) { /* while the app starts */ } // (beta 7.85)
   }
   /** (beta 7.59, admin) "1 min ago", "3 h ago", "yesterday", or the date. */
   function agoText(iso) {
@@ -24027,6 +24510,7 @@
     let got = null;
     if (sx && !hasList) { got = await sheetShort(sx[1], sx[2], sx[3], sx[4]); if (!got) return false; }
     const gi = !!(got && sx[1] === 'i'), mv = got && sx[1] === 'm' ? got.mv : (/[#&]mv=([A-Za-z0-9_-]+)/.exec(t) || [])[1];
+    if (gi && got.kind) return join13(got, sx[3], sw); // (beta 7.85, settings 3.2) an invite by role: as what, the details, the 6 digits
     if (gi && got.v10 && !(await inviteWelcome(got))) return false; // (beta 7.59, invites) whom it joins and who invited, before any form: nothing saved yet
     let keInv = null; try { const r = (/[#&?]ke=([A-Za-z0-9_-]{20,4000})(?=[&#]|$)/.exec(t) || [])[1]; keInv = r ? JSON.parse(new TextDecoder().decode(b64u.dec(r))) : null; } catch (e) { keInv = null; } // v2.42.5
     const keKeep = () => { if (keInv && S.team && (!S.user || staffPhone()) && keepListKe(keInv, S.team)) LOG.info('invite.ke', {}); }; // a new phone (the invite names the admin company) or the admin company's
@@ -24168,7 +24652,7 @@
   $('invCos').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) { invPick.kind = b.dataset.v; invRender(); } });
   $('invDays').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) { invPick.days = +b.dataset.d; invRender(); } });
   $('invCancel').addEventListener('click', () => closeSheet());
-  $('invPeople').addEventListener('click', () => openInvite(true));
+  $('invPeople').addEventListener('click', () => { if (sheetV13()) guard(() => openInvite13(), 'Invite'); else openInvite(true); });
   $('invMake').addEventListener('click', () => guard(async () => {
     const P = invPick, by = (S.user && S.user.email) || '', byName = (S.user && S.user.name) || '', rkey = (S.team && S.team.src && S.team.src.key) || '';
     if (!P.kind) return;
@@ -24186,7 +24670,7 @@
     LOG.info('invite.make', { admin: P.admin, kind: P.admin ? P.kind.split(':')[0] : 'own', days: P.days, ok: !!(j && j.ok) });
     if (!j || !j.ok || !/^[A-Za-z0-9]{8,24}$/.test(String(j.code || ''))) { await ask('No invite made', `The online sheet did not make the invite: ${invWhy(j)}.`, [{ label: 'OK', value: true, primary: true }]); return; }
     let link = await shortCodeLink(j.code);
-    if (!link) { await ask('No invite link', `This ${DEV}’s company list is not the version the online sheet holds. Tap Sync now, then make the invite again.`, [{ label: 'OK', value: true, primary: true }]); return; }
+    if (!link) { await ask('No invite link', `This ${DEV}’s company list is not the version the online sheet holds. Tap Sync, then make the invite again.`, [{ label: 'OK', value: true, primary: true }]); return; }
     // only the admin staff invite carries the encrypted admin key (where the sheet does not hand it out: no company keys, or the company not marked ADMIN)
     if (P.admin && P.kind === 'staff' && (!(S.cloud && S.cloud.strict) || !cos.every((c) => ((S.cloud && S.cloud.admins) || []).some((a) => normCo(a) === normCo(c))))) link += keTail(cos);
     const co = cos[0] === '*' ? 'a vendor' : cos.join(', ') || (keyMode() ? S.keyCompany : '');
@@ -24201,7 +24685,7 @@
   /** Stop: the user who made the invite, or an admin (with the Admin key). Active becomes No in the sheet's Invites tab. */
   async function invStop(code) {
     let j = null;
-    try { j = await invPost({ action: 'stopInvite', code, ...invAsk(), email: (S.user && S.user.email) || '' }); } catch (e) { j = { ok: false, error: e.message || String(e) }; }
+    try { j = sheetV13() ? await post13({ action: 'stopInvite', code }) : await invPost({ action: 'stopInvite', code, ...invAsk(), email: (S.user && S.user.email) || '' }); } catch (e) { j = { ok: false, error: e.message || String(e) }; }
     LOG.info('invite.stop', { ok: !!(j && j.ok) });
     if (!j || !j.ok) { toast(`Not stopped: ${j && j.error === 'mine' ? 'only the person who made it, or an admin, can stop it' : invWhy(j)}`, 5000); return false; }
     toast('Invite stopped'); invListAt = 0; invRefresh(true); return true;
@@ -24268,7 +24752,7 @@
   async function creditsLoad() {
     $('crInfo').textContent = 'Reading the online sheet…'; $('crList').innerHTML = '';
     let j = null;
-    try { j = await cloudRequest({ url: sheetUrl(), key: (S.team && S.team.src && S.team.src.key) || '' }, null, { credits: true }); } catch (e) { j = { ok: false, error: e.message || String(e) }; }
+    try { j = sheetV13() ? await post13({ action: 'credits' }) : await cloudRequest({ url: sheetUrl(), key: (S.team && S.team.src && S.team.src.key) || '' }, null, { credits: true }); } catch (e) { j = { ok: false, error: e.message || String(e) }; }
     if (!j || !j.ok || !Array.isArray(j.users)) {
       $('crInfo').textContent = j && j.ok ? 'The online sheet’s script is older than v2.42.7: update it to manage credits here (or edit its Credits tab).' : j && j.error === 'key' ? `The online sheet refused this ${DEV}’s Admin key (Admin settings › Setup → Online Google Sheet → Admin key).` : `The online sheet did not answer${j && j.error ? ` (${j.error})` : ''}.`;
       return;
@@ -24281,7 +24765,7 @@
     const op = await ask(u.email, `${u.company || 'Company not set'} · ${crStatus(u)}.`, [{ label: 'Cancel', value: '' }, { label: 'Add credits', value: 'add', primary: true }, { label: 'Set the balance', value: 'set' },
       u.unl ? { label: 'Make limited again', value: 'limit' } : { label: 'Make unlimited', value: 'unl' }]);
     if (!op) return;
-    const body = { action: 'setCredit', key: S.onlineAdminKey, email: u.email, company: u.company || '', op, by: (S.user && S.user.email) || '' };
+    const body = { ...admBody({}), action: 'setCredit', email: u.email, company: u.company || '', op, by: (S.user && S.user.email) || '' };
     if (op === 'add' || op === 'set') {
       const t = await promptText(op === 'add' ? 'Add credits' : 'Set the balance', op === 'add' ? `Metres of credit to add for ${u.email} (1 credit = 1 m of survey route).` : `The balance of ${u.email} becomes this many metres (used so far: ${fmtM(u.used)}).`, 'e.g. 5000', '');
       if (t == null) return;
@@ -24384,9 +24868,9 @@
   let lastQrText = ''; // the text of the QR code on screen (read by the tests)
   async function showQr(title, note, text) {
     const making = qrMaking && !$('qrShow').hidden; qrMaking = false; // v2.43 beta 2.1: the screen opened at the tap, while the code was made
-    qrInv = null; $('qrInvInfo').hidden = true; $('qrStop').hidden = true; $('qrImg').classList.remove('qrstop'); // ((beta 7.59, invites) set again by an invite)
+    qrInv = null; $('qrInvInfo').hidden = true; $('qrStop').hidden = true; $('qrStop').textContent = 'Stop this invite'; $('qrAgain').hidden = true; $('qrImg').classList.remove('qrstop'); // ((beta 7.59, invites) set again by an invite)
     lastQrText = text;
-    $('qrTitle').textContent = title; $('qrText').textContent = note || '';
+    $('qrTitle').textContent = TEST ? `TEST DATA \u00b7 ${title}` : title; $('qrText').textContent = TEST ? `For G-eSAA Beta with \u201cTest with separate data\u201d on.${note ? ` ${note}` : ''}` : note || '';
     $('qrLinkBtn').hidden = !(qrLink && (text === qrLink || (qrAlt && text === qrAlt.short))); $('qrLinkBtn').textContent = /[#&](c[ki]|co|cos|iv|i)=/.test(text) ? 'Send the invite link' : 'Send the join link';
     $('qrFull').hidden = true; $('qrFull').textContent = 'Show the full code (joins without internet)'; // v2.41: not shown (the short code and the link are enough)
     $('qrMore').hidden = $('qrLinkBtn').hidden; $('qrShow').classList.remove('big'); $('qrBigBtn').setAttribute('aria-pressed', 'false'); // (beta 7.26, team and QR) the link copied, the QR code bigger
@@ -24466,12 +24950,12 @@
   /** The jobs of an admin user on this list; null when the list sets no jobs (then every admin user approves). */
   function jobsOf(email) { const me = sheetMe(email); if (me) return me.jobs || []; const J = pol().adminJobs; return J ? J[String(email || '').trim().toLowerCase()] || [] : null; } // v2.42.18: a verified user's jobs from the sheet's row
   function mayApprove(email, job) { const L = jobsOf(email); return L == null || L.includes(job); }
-  function canShowAppr() { return !!(S.team && S.adminKey && S.user && isAdmin()); }
+  function canShowAppr() { return !!(S.team && S.user && isAdmin() && (sheetV13() || S.adminKey)); } // ((beta 7.85, settings 4.6) an admin's phone signs with its own key: no PIN)
   async function apprText() {
     const u = S.user, J = jobsOf(u.email);
-    const o = { v: 1, l: S.team.id, n: u.name, i: u.idno || '', m: u.mobile, e: u.email, c: u.company, ...(J ? { j: J } : {}), ...(sheetMe(u.email) ? { sv: 1 } : {}), t: Date.now() }; // v2.42.18: sv: an admin user of the sheet's tab (not in the list the vendor has)
+    const o = { v: 1, l: S.team.id, n: u.name, i: u.idno || '', m: u.mobile, e: u.email, c: u.company, ...(J ? { j: J } : {}), ...(sheetMe(u.email) ? { sv: 1 } : {}), ...(sheetV13() ? { p: myPhone13() } : {}), t: Date.now() }; // v2.42.18: sv: an admin user of the sheet's tab (not in the list the vendor has)
     const body = JSON.stringify(o);
-    return `${APPR_TAG}${b64u.enc(enc8(body))}.${await signText(body)}`;
+    return `${APPR_TAG}${b64u.enc(enc8(body))}.${sheetV13() ? await signAppr13(body) : await signText(body)}`;
   }
   let apprTimer = 0;
   async function showApprQr() {
@@ -24509,8 +24993,9 @@
     if (!o || o.v !== 1 || typeof o.n !== 'string' || typeof o.e !== 'string' || !Number.isFinite(o.t)) throw new Error('The approval QR code could not be read. Ask for a fresh one.');
     if (!S.team || o.l !== S.team.id) throw new Error('This approval QR code is for another company list.');
     const keys = [S.team.key, S.team.prevKey, ...(S.team.admins || []).map((a) => a.k)].filter(Boolean);
-    let ok = false; for (const k of keys) { if (await verifyText(body, m[2], k)) { ok = true; break; } }
-    if (!ok) throw new Error('Not signed by the admin company of this list. Update the list (Settings → Update list) and scan again; if it still fails, do not accept it.');
+    let ok = false; if (o.p) { const k = await apprPub13(String(o.p).slice(0, 12)); if (!k) throw new Error('This phone doesn\u2019t know the inspector\u2019s phone yet. Tap Sync once, then scan again, or ask for a code.'); ok = await verifyText(body, m[2], k); } // (beta 7.85, settings 4.6) an admin phone's own key (the sheet's list of them)
+    else for (const k of keys) { if (await verifyText(body, m[2], k)) { ok = true; break; } }
+    if (!ok) throw new Error('Not signed by the admin company of this list. Update the list (Sync, or Settings → Your company → More → Use a new join link) and scan again; if it still fails, do not accept it.');
     const age = Date.now() - o.t;
     if (age > APPR_MS) throw new Error(`This approval QR code expired ${Math.round(age / 60000)} minutes ago. Ask the inspector to show it again.`);
     if (age < -2 * 60000) throw new Error('The two phones’ clocks differ by more than 2 minutes. Set both to automatic time, then scan again.');
@@ -24623,7 +25108,7 @@
     const self = canShowAppr() && mayApprove(S.user.email, taskJob(S.project)) && !a; $('apprSelf').hidden = !self;
     $('apprHint').textContent = a ? '' : 'The inspector shows the approval QR code (Settings → On-site approval QR); it records their name, company ID no. and contact, with the time and place. A signature on the printed report is still possible.';
   }
-  $('qrLinkBtn').addEventListener('click', () => guard(async () => { if (qrLink) await shareText(qrLink, `Join ${S.team ? S.team.name : 'G-eSAA'}`); }, 'Not sent'));
+  $('qrLinkBtn').addEventListener('click', () => guard(async () => { if (qrLink && qrInv && qrInv.say) await shareText(`${qrInv.say()}\n${qrLink}`, `Join ${S.team ? S.team.name : 'G-eSAA'}`); else if (qrLink) await shareText(qrLink, `Join ${S.team ? S.team.name : 'G-eSAA'}`); }, 'Not sent'));
   /* (beta 7.26, team and QR) the owner: QR codes for the team links: the QR screen of an invite, a Coordinator link or a Field partner link
      (Administration → Team coordinators, a coordinator's own link in Settings → Team) also copies the link, and shows the code bigger for
      another phone's camera or G-eSAA's own scanner (Settings → the QR icon at the top). A project itself is far too big for a QR code: it
@@ -24635,6 +25120,7 @@
   $('qrBigBtn').addEventListener('click', () => { const big = !$('qrShow').classList.contains('big'); $('qrShow').classList.toggle('big', big); $('qrBigBtn').setAttribute('aria-pressed', String(big)); $('qrBigBtn').textContent = big ? 'Smaller QR code' : 'Bigger QR code'; });
   /** Send a short text (a join link): the share sheet, else copy it. */
   async function shareText(text, title) {
+    if (TEST && /https?:\/\//.test(text)) { title = `TEST DATA \u00b7 ${title}`; text = `TEST DATA: for G-eSAA Beta with \u201cTest with separate data\u201d on.\n${text}`; } // (beta 7.85)
     if (NATIVE) { try { await nativeCall('Share', 'share', { title, text, dialogTitle: title }); return; } catch (e) { if (/cancel/i.test(String(e && e.message))) return; } }
     else if (navigator.share) { try { await navigator.share({ title, text }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
     try { await navigator.clipboard.writeText(text); toast('Join link copied: paste it in Viber, Messenger or email', 4000); }
@@ -24817,7 +25303,7 @@
   async function cloudRequest(src, init, q, ms) { // (v2.43 beta 2: ms, a longer wait for the mailbox's 2 MB pieces)
     const u = new URL(src.url);
     if (q && q.probe) { u.searchParams.set('probe', '1'); u.searchParams.set('v', APP_VER); } // only asks whether the sheet uses company keys
-    else if (q && (q.inv || q.mvc)) { u.searchParams.set(q.inv ? 'inv' : 'mvc', q.inv || q.mvc); u.searchParams.set('v', APP_VER); if (q.inv) u.searchParams.set('ix', '1'); } // ((beta 7.59) ix: its maker's name, its end, how many joined) // v2.42.6: a short invite or move link (its code only)
+    else if (q && (q.inv || q.mvc)) { u.searchParams.set(q.inv ? 'inv' : 'mvc', q.inv || q.mvc); u.searchParams.set('v', APP_VER); if (q.inv) { u.searchParams.set('ix', '1'); u.searchParams.set('s13', '1'); } } // ((beta 7.59) ix: its maker's name, its end, how many joined) // v2.42.6: a short invite or move link (its code only)
     else if (q && q.credits) { u.searchParams.set('key', src.key || ''); u.searchParams.set('v', APP_VER); u.searchParams.set('company', ''); u.searchParams.set('akey', S.onlineAdminKey || ''); u.searchParams.set('credits', '1'); } // v2.42.7: User credits (Admin key)
     else if (q && q.join) { u.searchParams.set('key', src.key || ''); u.searchParams.set('v', APP_VER); u.searchParams.set('company', ''); } // a short join code: the list only
     else if (q) { u.searchParams.set('key', src.key || ''); u.searchParams.set('v', APP_VER); u.searchParams.set('company', ''); u.searchParams.set('ckey', q.ckey); }
@@ -24826,18 +25312,20 @@
       // the sheet sends only this company's tasks (v2.6 script); a company key makes that split strict
       u.searchParams.set('company', (S.user && S.user.company) || ''); // blank: the sheet sends the company list but no tasks
       if (S.companyKey) u.searchParams.set('ckey', S.companyKey);
-      if (isAdmin() && S.onlineAdminKey) u.searchParams.set('akey', S.onlineAdminKey);
+      if (!sheetV13() && isAdmin() && S.onlineAdminKey) u.searchParams.set('akey', S.onlineAdminKey);
       if (S.user && S.user.email) u.searchParams.set('email', S.user.email); // v2.42.6: the user's credits (the sheet's Credits tab)
       u.searchParams.set('pv', '1'); // (beta 7.16, Permissions) this G-eSAA knows User permissions: the sheet (v2.43.5) sends this user's row (the admin phone: the whole tab)
       if (S.adminMe && S.adminMe.tok && S.adminMe.src === src.url) { u.searchParams.set('aem', S.adminMe.e); u.searchParams.set('atok', S.adminMe.tok); } // v2.42.18: the verified admin user: its row only
       if (S.cloud && S.cloud.src === src.url && S.cloud.coopsH && S.cloud.coops) u.searchParams.set('ch', S.cloud.coopsH); // beta 3.8: the coops list this phone has (sent again only when it changed)
       u.searchParams.set('ls', '1'); if (S.cloud && S.cloud.src === src.url && S.cloud.listsH && S.cloud.lists) u.searchParams.set('lh', S.cloud.listsH); // (beta 7.59, lists) the Lists tab (sheet v2.43.10; sent again only when it changed)
       u.searchParams.set('tt', '1'); // (beta 7.60, satellite close-ups) the sheet (v2.43.12) sends its TomTom settings (the key only when TomTom is on)
+      u.searchParams.set('s13', '1'); if (S.rules13 && S.rules13.src === src.url && S.rules13.h) u.searchParams.set('rh', S.rules13.h); if (S.coStyle && S.coStyle.src === src.url) u.searchParams.set('styleat', S.coStyle.at || ''); // (beta 7.85) the sheet (v2.43.13) sends the approval keys, and the rules and the company's style when they changed
       u.searchParams.set('area', '1'); // v2.27: with no region or territory ticked, the sheet (v2.27 script) sends no site
       u.searchParams.set('logoat', (S.logoInfo && S.logoInfo.at) || ''); // v2.34: the company logo comes only when it changed
       if (myRegions().length) u.searchParams.set('region', myRegions().join(',')); // v2.25: the sheet (v2.25 script) sends only these regions
       if (myTerrs().length) u.searchParams.set('terr', myTerrs().join(','));
     }
+    if (!init && !q && admPass() && sheetV13()) { const p = Object.fromEntries(u.searchParams), P = admPass(); delete p.akey; delete p.atok; delete p.aem; u.search = ''; init = { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'read', aem: P.e, pass: P.pass, p }) }; } // (beta 7.85) an admin phone reads with its pass: in the body, never in the address
     try {
       const r = await withTimeout(fetch(u.href, { cache: 'no-store', redirect: 'follow', ...(init || {}) }), ms || 25000, 'The online sheet did not answer');
       return await r.json();
@@ -24862,18 +25350,20 @@
     cloudBusy = (async () => {
       try {
         if (S.inviteCode && !keyMode() && S.user && S.user.company) await redeemInvite(false, true).catch(() => false); // v2.41: a key invite not redeemed yet (the read below then uses the key)
-        const j = await cloudRequest(src);
+        let j = await cloudRequest(src); if (j && j.error === 'pass') { admOut(j.why); j = await cloudRequest(src); } // (beta 7.85) signed out as an admin: read as a user
+        if (j && j.error === 'company key' && keyMode() && sheetV13()) { S.cloud = { ...S.cloud, tasks: [] }; persist(); } // (beta 7.85) the company has a new key: none of its sites here until this phone joins again
         if (j && j.error === 'company key') strictAt = sheetUrl(); // v2.42.4: the sheet uses company keys (the message below no longer says “company key”)
-        if (!j || !j.ok) throw new Error(j && j.error === 'key' ? 'the sheet refused the read key' : j && j.error === 'company key' ? (keyMode() ? 'your company key no longer works: ask your admin for a new invite (Settings → Reset user, then open the invite)' : 'join with your company invite (QR code or link from your admin or a coworker)') : `unexpected answer${j && j.error ? ` (${j.error})` : ''}`);
+        if (!j || !j.ok) throw new Error(j && j.error === 'key' ? 'the sheet refused the read key' : j && j.code13 === 'admin phone' ? 'confirm your email on this phone first: Settings \u203a Admin' : j && j.error === 'company key' ? (keyMode() ? sheetV13() ? `${S.keyCompany} has a new company key: ask your coordinator or your admin for a new link, and open it on this phone` : 'your company key no longer works: ask your admin for a new invite (Settings → Reset user, then open the invite)' : 'join with your company invite (QR code or link from your admin or a coworker)') : `unexpected answer${j && j.error ? ` (${j.error})` : ''}`);
         const teamWas = tmHooks.on ? tmHooks.on() : false;
         const prevC = S.cloud && S.cloud.src === src.url ? S.cloud : null; // beta 3.8: the sheet sends the coops only when they changed
         S.cloud = { src: src.url, at: new Date().toISOString(), ...cleanCloud(j, { area: true }) }; cloudErr = '';
         if (S.cloud.coopsSame && prevC && prevC.coops && prevC.coopsH === S.cloud.coopsSame) { S.cloud.coops = prevC.coops; S.cloud.coopsH = prevC.coopsH; }
         if (S.cloud.listsSame && prevC && prevC.lists && prevC.listsH === S.cloud.listsSame) { S.cloud.lists = prevC.lists; S.cloud.listsH = prevC.listsH; } delete S.cloud.listsSame; // (beta 7.59, lists) the same lists: the ones kept
+        try { read13(j, src.url); } catch (e) { LOG.warn('read13', errInfo(e)); } if (!sheetV13() && S.rules13) delete S.rules13; // (beta 7.85)
         refreshTypes(); // (beta 7.59, lists) the extra pole prefixes of the Lists tab
         try { ttFromRead(j); flushMapUse(); } catch (e) { LOG.warn('sat.sync', errInfo(e)); } // (beta 7.60, satellite close-ups) the key apart; the counts to the sheet
         delete S.cloud.coopsSame; permNote(src.url, S.cloud.perm); folderLinks(); persist(); setTimeout(() => { try { packPopSoon(); } catch (e) { /* after start */ } }, 0); // ((beta 7.16, Permissions) permNote: this user's row, kept)
-        if (S.permPend && S.permPend.url === src.url && isAdmin() && S.onlineAdminKey) pushPermsToSheet(src.url, S.permPend, true).catch(() => {}); // (beta 7.16, Permissions) not written at the save: again
+        if (S.permPend && S.permPend.url === src.url && isAdmin() && admKeyed()) pushPermsToSheet(src.url, S.permPend, true).catch(() => {}); // (beta 7.16, Permissions) not written at the save: again
         permAfter(); // (beta 7.16, Permissions) what this user may do, shown anew when it changed
         if (tmHooks.switched && (tmHooks.on ? tmHooks.on() : false) !== teamWas) { try { tmHooks.switched(); } catch (e) { LOG.warn('team.switch', errInfo(e)); } } // v2.43 beta 3.2 (QA-17)
         if (S.adminMe && S.adminMe.src === src.url && j.adminMe && typeof j.adminMe === 'object') { // v2.42.18: the verified admin user's row (its jobs), or its row deleted
@@ -24900,8 +25390,8 @@
         if ((S.syncQ || []).length && (force || syncMode() === 'change')) flushProgress(true);
         try { seedInBackground(); } catch (e) { /* not ready */ } // v2.32: a new plan template from the admin comes by itself
         try { cefSeedInBackground(); } catch (e) { /* not ready */ } // ((templates, company CEF template) and a new CEF template)
-        return true;
-      } catch (e) { cloudErr = e.message || String(e); renderCloudInfo(); return false; } finally { cloudBusy = null; }
+        set13Show(); return true;
+      } catch (e) { cloudErr = e.message || String(e); renderCloudInfo(); set13Show(); return false; } finally { cloudBusy = null; }
     })();
     return cloudBusy;
   }
@@ -24933,7 +25423,7 @@
     const ok = await cloudSync(true); renderCloudInfo();
     syncToast(ok);
   });
-  /** What Sync now (and Read the sheet now) ends with: (beta 7.59, lists) with lists from the online sheet, whether they are up to date. */
+  /** What Sync ends with (Your company, Admin › Dropdown lists): (beta 7.59, lists) with lists from the online sheet, whether they are up to date. */
   function syncToast(ok) {
     const sl = sheetListsOn();
     toast(ok ? (sl ? 'Synced: lists up to date' : 'Online sheet read') : navigator.onLine ? `Could not read the online sheet: ${cloudErr}` : sl ? `Offline: keeping the lists from ${dayAt(S.cloud.at)}` : 'No internet', 5000);
@@ -24972,7 +25462,7 @@
   let permHold = null, permHoldAt = 0; // (an export under way: the features as they were when it started) ((beta 7.27, team roles) and when)
   const permMe = () => String((S.user && S.user.email) || '').trim().toLowerCase();
   /** The admin phone, and the admin company's admin users (the admin PIN, or verified by the online sheet's Admin users tab): everything. */
-  function permAdmin() { return isAdmin() || (!!pol().owner && isAdminCo() && adminUserOk()); }
+  function permAdmin() { if (sheetV13()) return !!admPass(); /* (beta 7.85: a typed email is no proof) */ return isAdmin() || (!!pol().owner && isAdminCo() && adminUserOk()); }
   /** The online sheet's answer kept on this phone, when it is from this list's sheet and for this user's email. */
   function permSheetNow() { const P = S.permSheet, u = S.team && S.team.src && S.team.src.url; return P && u && P.src === u && P.e === permMe() ? P : null; }
   /** The list's permissions, when well formed (else not used: the list itself is kept as it is). */
@@ -25105,10 +25595,10 @@
     $('admPermOn').checked = !!D.on; $('admPermQ').hidden = all.length < 8;
     box.innerHTML = show.map(([m, u]) => `<div class="permu${D.on ? '' : ' off'}" role="listitem" data-e="${e(m)}"><div class="permh"><b>${e(m)}</b><small>${e([u.c, D.chg.has(m) ? 'changed here' : u.b && u.b !== 'admin' ? `set by the coordinator ${u.b}` : ''].filter(Boolean).join(' · '))}</small>`
       + `<button type="button" class="permx" data-pa="del" aria-label="${e(`Remove ${m}: back to what a user not listed has`)}" title="Remove: back to what a user not listed has">×</button></div>`
-      + `<div class="permf" role="group" aria-label="${e(`What ${m} may do`)}">${PERM_SET.filter((x) => !x.gone).map((x) => `<button type="button" class="chip small" data-pf="${x.k}" aria-pressed="${!!u.f[x.k]}" title="${e(`${x.n}: ${x.d}`)}">${e(x.n)}</button>`).join('')}</div></div>`).join('')
+      + `<div class="permf" role="group" aria-label="${e(`What ${m} may do`)}">${PERM_SET.filter(permShown).map((x) => `<button type="button" class="chip small" data-pf="${x.k}" aria-pressed="${!!u.f[x.k]}" title="${e(`${x.n}: ${x.d}`)}">${e(x.n)}</button>`).join('')}</div></div>`).join('')
       + (L.length > show.length ? `<button type="button" class="btn sm" data-pa="more">Show ${Math.min(40, L.length - show.length)} more of ${L.length - show.length}</button>` : '')
       + (!all.length ? '<p class="hint" style="margin:0">No user listed yet: every user has what a user not listed has. Add one by their email (as in their Your details).</p>' : q && !L.length ? '<p class="hint" style="margin:0">No user matches the search.</p>' : '');
-    const n = D.chg.size, viaSheet = !!(S.team && S.team.src && S.onlineAdminKey);
+    const n = D.chg.size, viaSheet = !!(S.team && S.team.src && admKeyed());
     $('admPermInfo').textContent = `${D.on ? 'On: users follow what is set here.' : 'Off: every user has every feature, as before.'} ${all.length} user${all.length === 1 ? '' : 's'} listed${D.sheet ? ' (with the online sheet’s User permissions tab)' : ''}.${n ? ` ${n} changed here: saved with the list${viaSheet ? ' and written to the online sheet' : ''} when you save.` : ''}`;
   }
   $('admPermList').addEventListener('click', (ev) => {
@@ -25151,11 +25641,11 @@
   /** The admin phone writes the users changed here to the online sheet's User permissions tab (sheet script v2.43.5), and its switch. Not
       answered: kept (S.permPend) and sent again at the next sync. */
   async function pushPermsToSheet(url, pay, quiet) {
-    if (!url || !S.onlineAdminKey || !pay) return false;
+    if (!url || !admKeyed() || !pay) return false;
     try {
       const U = pay.users || [], G = pay.gone || [];
       for (let i = 0; i === 0 || i < Math.max(U.length, G.length); i += 400) {
-        const j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.onlineAdminKey, action: 'setPerms', users: U.slice(i, i + 400), gone: G.slice(i, i + 400), on: pay.on, by: permMe() }) });
+        const j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...admBody({}), action: 'setPerms', users: U.slice(i, i + 400), gone: G.slice(i, i + 400), on: pay.on, by: permMe() }) });
         if (!j || !j.ok) throw new Error(j && j.error === 'action' ? 'its script is older than v2.43.5 (update it to keep them in its User permissions tab)' : (j && j.error) || 'no answer');
       }
       S.permPend = null; persist(); LOG.info('sheet.perms', { n: U.length, gone: G.length, on: pay.on });
@@ -25254,11 +25744,19 @@
      goes by the details. */
   const oltDet = (name) => { const F = siteFieldsOf(name); return { name: sfGet(F, SF_ODN[3][1]).trim(), id: sfGet(F, SF_ODN[2][1]).trim() }; }, oltSay = (o) => [o.name, o.id].filter(Boolean).join(' / ');
   const oltPin = (name) => points.find((p) => p.project === name && elemOf(p) === 'Site' && p.siteKind === 'OLT' && !isRef(p)) || null;
-  /** { k: 'differ' | 'none' (no OLT in the details yet), t: in words, det, own, pin } or null: nothing to say. */
+  /** (beta 7.79, the owner's gap 32) The OLT as it is printed: Project details', and where only its name or only its ID is typed there and is the pin's too, the other half from the pin (half: which one is missing in
+      the details, else ''). It writes nothing. */
+  const oltUp = (v) => String(v || '').toUpperCase().replace(/\s+/g, ' ').trim();
+  function oltFull(name, pin) {
+    const d = oltDet(name), own = pin && siteRecOwn(pin); if (!own || !own.name || !own.id || !d.name === !d.id) return { ...d, half: '' };
+    if (d.name) return oltUp(d.name) === oltUp(own.name) ? { name: d.name, id: own.id, half: 'OLT ID' } : { ...d, half: '' }; return oltUp(d.id) === oltUp(own.id) ? { name: own.name, id: d.id, half: 'OLT Name' } : { ...d, half: '' };
+  }
+  /** { k: 'differ' | 'none' (no OLT in the details yet, or half of it), t: in words, det, own, pin } or null: nothing to say. */
   function oltCheck(name) {
     const n = name || S.project; if (!n || !isOdn(n)) return null; const pin = oltPin(n), own = pin && siteRecOwn(pin); if (!own) return null;
-    const det = oltDet(n), up = (v) => String(v || '').toUpperCase().replace(/\s+/g, ' ').trim(), eq = (a, b) => !a || up(a) === up(b);
+    const det = oltDet(n), up = oltUp, eq = (a, b) => !a || up(a) === up(b), half = oltFull(n, pin).half;
     if (!det.name && !det.id) return { k: 'none', t: `Project details has no OLT ID and OLT Name yet: the OLT\u2019s pin on the map says \u201c${oltSay(own)}\u201d`, det, own, pin };
+    if (half) return { k: 'none', t: `Project details has no ${half} yet: the OLT\u2019s pin on the map says \u201c${oltSay(own)}\u201d`, det, own, pin };
     if (own.id ? eq(det.name, own.name) && eq(det.id, own.id) : [det.name, det.id].some((v) => v && up(v) === up(own.name))) return null; // (a pin with one name: it is the one or the other)
     return { k: 'differ', t: `The OLT is \u201c${oltSay(det)}\u201d in Project details and on the single line diagram, but \u201c${oltSay(own)}\u201d on its pin on the map`, det, own, pin };
   }
@@ -25277,14 +25775,37 @@
   /** beta 6.0: the project's details from the online sheet (as Project details keeps them): Project Name, PLA ID, serial number and
       site name; the same sources as the plan's title blocks. known: at least one of them. */
   function siteDetailsOf(name) {
-    const m = pmeta(name), task = m.taskId && S.cloud && (S.cloud.tasks || []).find((t) => t.id === m.taskId), SF = siteFieldsOf(name), sfm = sfMeta(SF);
+    const m = pmeta(name), task = m.taskId && S.cloud && (S.cloud.tasks || []).find((t) => t.id === m.taskId), SF = siteFieldsOf(name);
     const proj = sfGet(SF, /project\s*name/i) || (task && extraOf(task, 'Project Name')) || ((m.siteExtra || []).find(([k]) => /project\s*name/i.test(k)) || [])[1] || '';
-    const site = sfm.siteName || m.siteName || (task && task.project) || '', pla = sfm.plaId || m.plaId || (task && task.site) || '';
-    const serial = sfm.serial || m.serial || (task && extraOf(task, 'Serial Number')) || ((m.siteExtra || []).find(([k]) => /serial/i.test(k)) || [])[1] || '';
+    const { siteName: site, plaId: pla, serial } = site3(name);
     return { proj, pla, serial, site, known: !!(proj || pla || serial || site) };
   }
   /** The title-block fields from the site details: site name, PLA ID, serial number (and the project name / type). */
-  function sfMeta(F) { return { siteName: sfGet(F, /site\s*name|searchring|segment/i), plaId: sfGet(F, /pla\s*id/i), serial: sfGet(F, /serial/i) }; }
+  const SF3 = { siteName: /site\s*name|searchring|segment/i, plaId: /pla\s*id/i, serial: /serial/i };
+  function sfMeta(F) { return { siteName: sfGet(F, SF3.siteName), plaId: sfGet(F, SF3.plaId), serial: sfGet(F, SF3.serial) }; }
+  /** (beta 7.79, the owner's gap 34: what is emptied in Project details prints empty) The rows F written on a project's settings m, with the older copies of Site Name, PLA ID and Serial Number (m.siteName, .plaId,
+      .serial). One emptied by hand (was: what the three rows showed before) has its copy emptied and a mark, m.siteOff { plaId: 1 }, that travels with the project; typed again, the mark is off. One never filled is
+      left as it was. */
+  /** (beta 7.80, interface fix 24) A PAT, Cleanup or FAT asks for the site twice: its Site Name, and the Location of its form. The Location says what the site's details say (Serial Number_PLA ID_Site name, as New project
+      puts it: beta 7.66) and follows them, until the user types something there (m.siteAuto: what the app put; '' once typed by hand). One already typed never changes by itself, nor does a completed one's form.
+      made: the project is being made: what New project put there is the app's. */
+  function locAuto(m, made) {
+    if (!m || m.mode !== 'acceptance' || m.completedAt) return m; const s = joinParts([m.serial, m.plaId, m.siteName]).slice(0, 120), now = String(m.site || '').trim();
+    if (made) { if (s && (!now || now === s)) m.site = m.siteAuto = s; return m; }
+    if (m.siteAuto ? m.siteAuto === m.site : m.siteAuto === undefined && !now && s) m.site = m.siteAuto = s; return m;
+  }
+  function sfPut(m, F, was) {
+    const now = sfMeta(F), off = { ...(m.siteOff || {}) }; for (const k of Object.keys(SF3)) { if (String(now[k] || '').trim()) { m[k] = now[k]; delete off[k]; } else if (String((was && was[k]) || '').trim()) { m[k] = ''; off[k] = 1; } }
+    m.siteFields = F; if (Object.keys(off).length) m.siteOff = off; else delete m.siteOff; return m;
+  }
+  /** (beta 7.79) Site Name, PLA ID and Serial Number of a project, the one place they are read from (plans, splicing, CEF plan, folders, reports): its row; a row emptied by hand: nothing, also with the online sheet
+      (the owner's choice); an empty row and no sheet job: nothing; else the copy, then the sheet's. gone: the ones emptied that had a value (.any: one of them, so the project's older location text does not stand in). */
+  function site3(name) {
+    const m = pmeta(name), off = m.siteOff || {}, F = siteFieldsOf(name), f = sfMeta(F), kept = Array.isArray(m.siteFields) && m.siteFields.length > 0, task = m.taskId && S.cloud && (S.cloud.tasks || []).find((t) => t.id === m.taskId), out = { gone: { any: false } };
+    const alt3 = { siteName: m.siteName || (task && task.project), plaId: m.plaId || (task && task.site), serial: m.serial || (task && extraOf(task, 'Serial Number')) || ((m.siteExtra || []).find(([k]) => /serial/i.test(k)) || [])[1] };
+    for (const [k, re] of Object.entries(SF3)) { const row = String(f[k] || '').trim() ? f[k] : '', stop = !row && (off[k] || (kept && !m.taskId && F.some((x) => re.test(x[0])))); if (stop && (off[k] || alt3[k])) out.gone[k] = out.gone.any = true; out[k] = row || (stop ? '' : alt3[k] || ''); }
+    return out;
+  }
   /** v2.42.19: the site details of a project with no site of the sheet: the sheet's columns (as its sites have them), else these. */
   const SF_DEFAULT = ['Project Name', 'Serial Number', 'PLA ID', 'Site name'];
   function sfBlank(odn) { if (odn) return SF_ODN.map(([k]) => [k, '']); const t = ((S.cloud && S.cloud.tasks) || []).find((x) => Array.isArray(x.cols) && x.cols.length); return (t ? t.cols.map(([k]) => String(k).slice(0, 40)) : SF_DEFAULT).slice(0, 12).map((k) => [k, '']); }
@@ -25311,8 +25832,8 @@
   const npUp = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
   /** The project's details as the form has them: { proj, serial, pla, site } from its boxes (a site's own where a box is empty). */
   function npDet() {
-    const F = npFields || [], t = npSite, g = (re) => npUp(sfGet(F, re));
-    return { proj: g(/project\s*name/i) || npUp(t && extraOf(t, 'Project Name')), serial: g(/serial/i) || npUp(t && extraOf(t, 'Serial Number')), pla: g(/pla\s*id/i) || npUp(t && t.site), site: g(/site\s*name|searchring|segment/i) || npUp(t && t.project) };
+    const F = npFields || [], t = npSite, g = (re) => npUp(sfGet(F, re)), had = t && F.tid === t.id ? sfMeta(taskFields(t)) : {}, d3 = (k, v) => g(SF3[k]) || (npUp(had[k]) ? '' : npUp(t && v)); // ((beta 7.79, gap 34) one the sheet filled in and the user emptied: not the sheet's again)
+    return { proj: g(/project\s*name/i) || npUp(t && extraOf(t, 'Project Name')), serial: d3('serial', t && extraOf(t, 'Serial Number')), pla: d3('plaId', t && t.site), site: d3('siteName', t && t.project) };
   }
   const npHasDet = () => !!npSite || (npFields || []).some(([, v]) => npUp(v));
   const npOutright = () => $('npName').value.trim().slice(0, 100);
@@ -25444,54 +25965,62 @@
     box.textContent = ''; L.forEach(([v, t, off]) => { const b = document.createElement('button'); b.type = 'button'; b.className = box.classList.contains('seg') ? 'chip small' : 'chip'; b.dataset.v = String(v); b.textContent = t; b.disabled = !!off; if (off) b.title = off; b.setAttribute('aria-pressed', String(String(v) === String(now))); b.addEventListener('click', () => pick(v)); box.appendChild(b); });
   }
   /** (beta 7.78, the owner's gap 26) A NAP on the ODN network page: its size as always; on the splitters that are not its version's usual ones (chosen on the splicing page), those too. */
-  const odnBoxSay = (z) => { const n = ODN.splitsOf(pmeta(), z.key, z.size), v1 = odnSet().ver === 1, own = `${n} × 1:${z.size / n}`; return n === (v1 && z.size > 8 ? 2 : 1) ? odnNapSay(z.size) : v1 ? `${z.size} ports (${own})` : own; };
-  const ODN_VER = [[2, 'Version 2'], [1, 'Version 1']], odnNapSay = (n) => (odnSet().ver === 1 ? `${n} ports` : `1:${n}`), // ((beta 7.73) Version 1's NAP: two 1:8s, or one)
+  /** (beta 7.83) The NAP boxes on two 1:8s, for the plan: { two: { '<record>:<slot>': 1 } }, or {}. */
+  const odnTwoOf = (m) => { const o = (m && m.odn) || {}, two = {}; if (+o.sp !== 2 && !Object.keys(o.split || {}).length) return {}; const nm = Object.keys(S.meta || {}).find((n) => S.meta[n] === m) || (drw && drw.project) || S.project; ODN.boxes({ records: odnIn(nm).records, runs: [] }, {}).forEach((x) => { if (!x.lcp && ODN.ports(x.t) > 8 && ODN.splitsOf(m, x.key, 16) > 1) two[x.key] = 1; }); return Object.keys(two).length ? { two } : {}; };
+  const odnBoxSay = (z) => { const n = ODN.splitsOf(pmeta(), z.key, z.size); return n > 1 ? `${n} × 1:${z.size / n}` : odnNapSay(z.size); };
+  const ODN_VER = [[2, 'Version 2'], [1, 'Version 1']], odnNapSay = (n) => `1:${n}`, // ((beta 7.83) Version 1's too: one 1:16)
     /* (beta 7.77, the owner: "NAP box only holds 16 ports, meaning it is either 1 1:16 or 2 1:8"; an 1x8 "8 ports active with addtl 8 for future upgrades") what a new NAP box starts with, its version's own first */
-    ODN_SPL = { '16x1': '1 × 1:16', '16x2': '2 × 1:8', 8: '1 × 1:8' }, odnNaps = (v) => (+v === 1 ? ['16x2', '16x1', '8'] : ['16x1', '16x2', '8']).map((k) => [k, ODN_SPL[k]]), odnNapK = (s) => (s.nap === 8 ? '8' : `16x${s.sp || (+s.ver === 1 ? 2 : 1)}`), odnNapO = (k) => (k === '8' ? { nap: 8 } : { nap: 16, sp: +k.slice(3) });
+    ODN_SPL = { '16x1': '1 × 1:16', '16x2': '2 × 1:8', 8: '1 × 1:8' }, odnNaps = () => ['16x1', '16x2', '8'].map((k) => [k, ODN_SPL[k]]), odnNapK = (s) => (s.nap === 8 ? '8' : `16x${+s.sp === 2 ? 2 : 1}`), odnNapO = (k) => (k === '8' ? { nap: 8 } : { nap: 16, sp: +k.slice(3) });
   /** What a new NAP box starts with, changed on the open project: the boxes there now stay on the splitters they have. */
   const odnNapPut = (k) => { const o = odnNapO(k); odnPut(ODN.napPut(odnIn(S.project), pmeta(S.project), o.nap, o.sp)); };
+  /* (beta 7.81, the owner: "Does each Version 1 leg keep six ODF ports, or take twelve? allow user to choose how many ODF ports to use") the chips: 6, 12, or a number between */
+  const odnLegL = (m) => { const q = ODN.legPorts(m), L = [6, 12].filter((n) => n >= q.min && n <= q.max); if (!L.includes(q.now)) L.push(q.now); return [...L.sort((a, b) => a - b).map((n) => [n, `${n}${n === q.own ? ' (usual)' : ''}`]), ['other', 'Another number\u2026']]; };
+  async function odnLegNum(m) { const q = ODN.legPorts(m), v = Math.round(+(await promptText('ODF ports of a leg', `From ${q.min} (one for each LCP of a leg, after the first port) to ${q.max} (the cores of its cable).`, `e.g. ${q.own}`, String(q.now), { ok: 'Use it', empty: 'Type a number.', max: 2 }) || 0)); if (!v) return 0; if (v < q.min || v > q.max) { toast(`From ${q.min} to ${q.max}`, 3500); return 0; } return v; }
+  /** Changed on the open project: with LCPs there, what moves is said and asked first (netAsk). */
+  const odnLegPick = (v) => guard(async () => { const n = v === 'other' ? await odnLegNum(pmeta()) : +v; if (n && n !== ODN.legPorts(pmeta()).now) await netAsk({ leg: n }); }, 'Not changed');
   function npNetRender() {
     const on = ['', 'survey'].includes($('npCat').value || ''), from = on && $('npPurpose').value === 'As-built' ? $('npFromPlan').value : '', net = from ? netOf(from) : npNet, set = from ? odnSet(from) : npOdn;
     /* ((beta 7.74) the form's first row: it stays for a PAT, Defects or FAT, with nothing to choose, so the rows under it do not move) */ $('npNetNone').hidden = on;
     odnChips($('npNetChips'), ODN.NETS.map(([v, t]) => [v, t, !on ? 'PAT, Defects and FAT have no network type' : from && v !== net ? 'The As-Plan\u2019s network type' : '']), on ? net : '', (v) => { npNet = v; npNetRender(); });
     $('npOdnRows').hidden = !on || net !== 'odn';
     odnChips($('npOdnVer'), ODN_VER.map(([v, t, off]) => [v, t, off || (from && v !== set.ver ? 'As the As-Plan' : '')]), set.ver, (v) => { npOdn = { ...npOdn, ver: v }; npNetRender(); });
-    odnChips($('npOdnNap'), odnNaps(set.ver).map(([v, t]) => [v, t, from && v !== odnNapK(set) ? 'As the As-Plan' : '']), odnNapK(set), (v) => { npOdn = { ver: npOdn.ver, ...odnNapO(v) }; npNetRender(); });
+    { const m = { odn: from ? pmeta(from).odn || {} : npOdn }; odnChips($('npOdnLeg'), odnLegL(m).map(([v, t]) => [v, t, from && v !== ODN.legPorts(m).now ? 'As the As-Plan' : '']), ODN.legPorts(m).now, (v) => guard(async () => { const n = v === 'other' ? await odnLegNum(m) : +v; if (!n) return; npOdn = { ...npOdn, ...ODN.legPut({ odn: npOdn }, n) }; npNetRender(); }, 'Not changed')); }
+    odnChips($('npOdnNap'), odnNaps(set.ver).map(([v, t]) => [v, t, from && v !== odnNapK(set) ? 'As the As-Plan' : '']), odnNapK(set), (v) => { npOdn = { ver: npOdn.ver, rules: npOdn.rules, rules1: npOdn.rules1, ...odnNapO(v) }; npNetRender(); });
     if (npFields && npFieldsNet()) renderSiteRow(); // ((beta 7.78) an ODN's rows of the details)
   }
   $('npFromPlan').addEventListener('change', () => npNetRender()); $('curOltFix').addEventListener('click', () => guard(() => oltFix(S.project), 'Not changed'));
   /** What a new project keeps of it. */
-  const npNetMeta = () => ({ net: npNet, ...(npNet === 'odn' ? { odn: { ver: npOdn.ver, nap: npOdn.nap, ...(npOdn.nap === 16 && npOdn.sp && npOdn.sp !== (npOdn.ver === 1 ? 2 : 1) ? { sp: npOdn.sp } : {}) } } : {}) });
+  const npNetMeta = () => ({ net: npNet, ...(npNet === 'odn' ? {} : { plook: { sd: 1, nm: 1, rd: 1 } }) /* ((beta 7.84, the owner's finalized list) a new CORE or ACCESS plan as ODN draws it: Plan style has each switch; a project made before: as it was) */, ...(npNet === 'odn' ? { odn: { ver: npOdn.ver, nap: npOdn.nap, ord: 1, ...(npOdn.nap === 16 && npOdn.sp === 2 ? { sp: 2 } : {}), ...(npOdn[ODN.rulesKey(npOdn.ver)] ? { [ODN.rulesKey(npOdn.ver)]: npOdn[ODN.rulesKey(npOdn.ver)] } : {}) } } : {}) });
   /** Written on the open project (or name): its network type, or some of its ODN settings; what shows it drawn again. */
-  function netPut(net, name) { const n = name || S.project; if (!n || !ODN.NET_LABEL[net] || netOf(n) === net) return; S.meta = S.meta || {}; S.meta[n] = { ...pmeta(n), net, ...(net === 'odn' && !pmeta(n).odn ? { odn: { ver: 2, nap: 16 } } : {}) }; LOG.info('project.net', { net }); netAfter(); }
+  function netPut(net, name) { const n = name || S.project; if (!n || !ODN.NET_LABEL[net] || netOf(n) === net) return; S.meta = S.meta || {}; S.meta[n] = { ...pmeta(n), net, ...(net === 'odn' && !pmeta(n).odn ? { odn: { ver: 2, nap: 16, ord: 1 } } : {}) }; LOG.info('project.net', { net }); netAfter(); }
   function odnPut(o, name) { const n = name || S.project; if (!n) return; S.meta = S.meta || {}; S.meta[n] = { ...pmeta(n), odn: { ...(pmeta(n).odn || {}), ...o } }; LOG.info('project.odn', { k: Object.keys(o).join(',') }); netAfter(); if (o.ver && n === S.project) renderCableSel(); /* (Route's cables: the 6C drop cable on Version 1 only) */ }
   /** (beta 7.76, data link 21) The network type or the ODN version changed by a person (o: { net } or { ver }), in Project details or Plan style. With an LCP or a NAP on a pole, or an on-site approval,
       it is asked first, with what changes; on yes the approval is cancelled, as for any other change. A project done or view only: closed. The app's own calls go to netPut and odnPut. */
   async function netAsk(o) {
-    const n = S.project, m = pmeta(n), was = o.net ? netOf(n) : odnSet(n).ver, to = o.net || o.ver, back = () => { curNetRender(); if ($('psCA')) plNetRender(); }; if (!n || was === to) return false;
+    const n = S.project, m = pmeta(n), was = o.net ? netOf(n) : o.leg ? odnSet(n).rules.legFibers : odnSet(n).ver, to = o.net || o.leg || o.ver, back = () => { curNetRender(); if ($('psCA')) plNetRender(); }; if (!n || was === to) return false;
     const lk = cefLockText(n); if (lk) { toast(lk, 6000); LOG.info('project.net.locked', { to: String(to) }); back(); return false; }
     const boxes = points.filter((p) => p.project === n && (elemOf(p) === 'NAP' || p.nap || p.nap2)).length, ap = m.approval;
     if (boxes || ap) {
       if (!permGate('edit', 'network')) { back(); return false; } const L = [];
-      if (boxes && o.ver) { const m2 = { ...m, odn: { ...(m.odn || {}), ver: to } }, own = (T) => T && { ...T, lcps: T.lcps.map((l) => ({ ...l })) }, A = own(odnTree(n)), B = own(ODN.tree(odnIn(n), m2)), by = new Map((B ? B.lcps : []).map((l) => [l.key, l]));
+      if (boxes && (o.ver || o.leg)) { const m2 = { ...m, odn: { ...(m.odn || {}), ...(o.leg ? ODN.legPut(m, to) : { ver: to }) } }, own = (T) => T && { ...T, lcps: T.lcps.map((l) => ({ ...l })) }, A = own(odnTree(n)), B = own(ODN.tree(odnIn(n), m2)), by = new Map((B ? B.lcps : []).map((l) => [l.key, l]));
         if (await odnFeedsRead(n)) { const P1 = splPipeRun(n).plan, P2 = window.GeOdnSpl.plan(spliceData(n), m2, JSON.parse(JSON.stringify(splSaved2(n).A || {}))), port = (P0) => (l) => { const x = P0.lcp[l.key]; if (x) l.odf = x.feed.port; }; if (A) A.lcps.forEach(port(P1)); if (B) B.lcps.forEach(port(P2)); } // ((beta 7.76.1, data link 27) the splicing's own ports, with each version's splices)
         const D = A ? A.lcps.filter((l) => { const q = by.get(l.key); return q && (q.odf !== l.odf || q.name !== l.name); }) : [], sh = D.slice(-1)[0], q = sh && by.get(sh.key);
-        L.push(`The splicing, the names of the cables and the drawings are made by the rules of Version ${to}.`); if (sh) L.push(`${D.length === 1 ? 'One LCP gets' : `${D.length} LCPs get`} another number or ODF port: ${sh.name}${q.name !== sh.name ? ` is ${q.name} then,` : ''} ${q.odf ? `at ODF port ${q.odf}` : 'with no feed'}${q.odf !== sh.odf ? `, now ${sh.odf || 'with no feed'}` : ' as now'}.`); }
+        L.push(o.leg ? `Each leg takes ${to} ODF ports in place of ${was}: leg 1 on ports 1 to ${to}, leg 2 on ${to + 1} to ${2 * to}. The LCPs keep their IDs.` : `The splicing, the names of the cables and the drawings are made by the rules of Version ${to}.`); if (sh) L.push(`${D.length === 1 ? 'One LCP gets' : `${D.length} LCPs get`} another ${o.leg ? '' : 'number or '}ODF port: ${sh.name}${q.name !== sh.name ? ` is ${q.name} then,` : ''} ${q.odf ? `at ODF port ${q.odf}` : 'with no feed'}${q.odf !== sh.odf ? `, now ${sh.odf || 'with no feed'}` : ' as now'}.`); }
       else if (boxes && to === 'odn') L.push('The cables are FEEDER and SUB-FEEDER, each new LCP and NAP gets its number (L901, L901_N01) and its ODF port, and the splicing details are the ODN ones.');
       else if (boxes && was === 'odn') L.push(`The numbers of the ${odnMany(boxes, 'pole with an LCP or a NAP', 'poles with an LCP or a NAP')}, their ODF ports, the clusters and the ODN splicing are not used on ${ODN.NET_LABEL[to]}: the plan, the KMZ, the BOQ and the splicing details are made as ${ODN.NET_LABEL[to]}. They are kept: ODN again brings them back.`);
       else if (boxes) L.push(`The plan, the BOQ and the splicing details are made as ${ODN.NET_LABEL[to]}.`);
       if (ap) L.push(`Its on-site approval${ap.name || ap.n || ap.by ? ` by ${ap.name || ap.n || ap.by}` : ''} is cancelled: the inspector approves it again.`);
-      const T = o.net ? ODN.NET_LABEL[to] : `Version ${to}`, v = await ask(`Change it to ${T}?`, L.join('\n\n'), [{ label: 'Cancel', value: false, primary: true }, { label: `Change to ${T}`, value: true }]);
+      const T = o.net ? ODN.NET_LABEL[to] : o.leg ? `${to} ODF ports a leg` : `Version ${to}`, v = await ask(`Change it to ${T}?`, L.join('\n\n'), [{ label: 'Cancel', value: false, primary: true }, { label: `Change to ${T}`, value: true }]);
       if (!v || S.project !== n) { back(); return false; }
     }
-    if (o.net) netPut(to, n); else odnPut({ ver: to }, n); changedAfterApproval(n, 'network'); return true;
+    if (o.net) netPut(to, n); else odnPut(o.leg ? ODN.legPut(m, to) : { ver: to }, n); changedAfterApproval(n, 'network'); return true;
   }
   function netAfter() { cloMemo = null; persist(); renderProjects(); if ($('psCA')) { plNetRender(); renderPlanSet(); } if (typeof cloKick === 'function') cloKick('edit'); }
   /* ---- (beta 7.72, ODN session 4) the network from the route (vendor/odn/odn.js tree: FEEDER and SUB-FEEDER, L901 …, N01 to N04, the second cable, the
      notes). Worked out from the records and the cables, never by hand; what a person sets (an LCP's fiber or number) is in meta.odn.lcp. ---- */
   let odnMemo = { k: '', v: null, runs: [] };
   /** (beta 7.76, data link 27) The IDs the app itself wrote on a record: any other one is a person's, and is the box's name everywhere (GeOdn.nameOf). */
-  const odnMarks = (b) => Object.fromEntries(['napOdn', 'nap2Odn', 'idOdn'].filter((k) => b[k]).map((k) => [k, b[k]]));
+  const odnMarks = (b) => Object.fromEntries(['napOdn', 'nap2Odn', 'idOdn', 'odnOn'].filter((k) => b[k]).map((k) => [k, b[k]]));
   const odnKept = (K) => ['legs', 'subs', 'lcps', 'naps'].some((k) => Object.keys((K || {})[k] || {}).length); // does a list of kept numbers have one? (an empty one is not written)
   /** (beta 7.76, data link 40) An As-Built's numbers are the ones planned: kept in meta.odn.lock (built) when it is started (asbBuild). One made before that, or a survey made an As-Built, gets them
       here, once: from its As-Plan on this device, else from the IDs the app wrote on its own records. No record is changed, no approval ended. One made an As-Plan again: as it was. */
@@ -25500,22 +26029,26 @@
     if (svPurpose(name) !== 'As-built') { if (lk && lk.built) { const { built, ...k } = lk; put(built === 2 ? null : k); } return; }
     if ((lk && lk.built) || !points.some((p) => p.project === name)) return; const from = asbFrom(name), ver = odnSet(name).ver; let W = null;
     try {
-      if (from && from !== name && allProjects().includes(from) && isOdn(from) && odnSet(from).ver === ver) { const T = odnTree(from), map = new Map(points.filter((p) => p.project === name && p.fromPlan).map((p) => [String(p.fromPlan), String(p.id)])); if (T && T.lcps.length && map.size) W = asbSwap(ODN.lockOf(T, ver, (pmeta(from).odn || {}).lock), map); }
+      if (asbHere(name, from) && isOdn(from) && odnSet(from).ver === ver) { const T = odnTree(from), map = new Map(points.filter((p) => p.project === name && p.fromPlan).map((p) => [String(p.fromPlan), String(p.id)])); if (T && T.lcps.length && map.size) W = asbSwap(ODN.lockOf(T, ver, (pmeta(from).odn || {}).lock), map); }
       if (!W) { const own = {}; points.filter((p) => p.project === name).forEach((p) => { const b = p.boq || {}; [1, 2, 0].forEach((s) => { const [f, mk] = ODN_ID[s]; if ((s === 0) === (elemOf(p) === 'NAP') && b[mk] && b[mk] === p[f]) own[`${p.id}:${s}`] = p[f]; }); }); W = ODN.lockFrom(ODN.tree(odnIn(name), { ...m, odn: { ...o, lock: null } }), odnSet(name).rules, ver, own); }
     } catch (e) { LOG.warn('odn.built', errInfo(e)); W = {}; }
     if (!lk && !odnKept(W)) return; // (no network yet: nothing to keep; odnSync keeps what is numbered from then on)
     put(ODN.builtOf(lk || {}, { ...W, built: lk ? 1 : 2 }));
   }
+  /** (beta 7.82) A cable of a design with one trunk (f.tk), and the cable it leaves (f.of, its fid): read by the network and by the splicing alike. */
+  const fibTk = (f) => (f.tk ? { own: true, tk: 1, ...(f.of ? { of: String(f.of) } : {}) } : {});
+  /** (beta 7.84) A record of an ODN plan as its network reads it: a pole with a Dummy NAP is a splice place (ODN.shut). */
+  const odnShut = (p) => (p && isOdn(p.project) ? ODN.shut(p) : p);
   function odnIn(name) {
     const recs = points.filter((p) => p.project === name && (SV_ELEMENTS.includes(elemOf(p)) || isJn(p))).map((p) => { const b = p.boq || {}; return { id: String(p.id), element: elemOf(p), poleId: elemOf(p) === 'Site' ? siteNameOf(name, p) : String(p.poleId || ''), status: p.status || '', siteKind: p.siteKind || '', closure: !!p.closure, closureId: p.closureId || '',
-      nap: !!p.nap, napId: p.napId || '', nap2: !!p.nap2, nap2Id: p.nap2Id || '', lat: +p.lat, lon: +p.lon, boq: { napType: b.napType || '', napSt: b.napSt || '', nap2Type: b.nap2Type || '', nap2St: b.nap2St || '', ...(elemOf(p) === 'ODF' ? { odf: b.odf || '' } : {}), ...odnMarks(b) } }; });
+      nap: !!p.nap, napId: p.napId || '', nap2: !!p.nap2, nap2Id: p.nap2Id || '', lat: +p.lat, lon: +p.lon, boq: { napType: b.napType || '', napSt: b.napSt || '', nap2Type: b.nap2Type || '', nap2St: b.nap2St || '', ...(b.cloDn ? { cloDn: 1 } : {}), ...(elemOf(p) === 'ODF' ? { odf: b.odf || '' } : {}), ...odnMarks(b) } }; });
     if (splCefW) cefPlans(name).forEach((plan) => { const site = plan.pin ? points.find((p) => String(p.id) === String(plan.pin) && p.project === name && elemOf(p) === 'Site') : null, sm = site ? splCefSum(plan, { id: String(site.id), lat: +site.lat, lon: +site.lon }) : null, q = sm && sm.odf; // ((beta 7.76, data links 24 and 29) the ODF its CEF plan has, first, as the splicing has it
       if (q) recs.push({ id: `cefodf-${plan.id}`, element: 'ODF', poleId: q.fdu || (recs.find((r) => r.element === 'ODF' && haversine(r, site) <= 45) || {}).poleId || '', status: q.st, lat: +site.lat, lon: +site.lon, boq: { odf: q.ports ? `${q.ports}F` : '' }, cef: { label: q.label } }); });
-    const has = new Set(recs.map((r) => r.id)), runs = fibers(name).map((f) => ({ fid: String(fidOf(f)), n: f.n, ex: !!f.ex, size: f.ex ? exCores(f) : (CAB[f.cab] || {}).cores || 0, cid: String(f.cableId || ''), ...(f.own ? { own: true } : {}), path: (f.path || []).map(String).filter((id) => has.has(id)) }));
+    const has = new Set(recs.map((r) => r.id)), runs = fibers(name).map((f) => ({ fid: String(fidOf(f)), n: f.n, ex: !!f.ex, size: f.ex ? exCores(f) : (CAB[f.cab] || {}).cores || 0, cid: String(f.cableId || ''), ...(f.own ? { own: true } : {}), ...fibTk(f), path: (f.path || []).map(String).filter((id) => has.has(id)) }));
     return { records: recs, runs };
   }
   function odnTree(name) {
-    name = name || S.project; if (!isOdn(name)) return null; odnBuilt(name); const o = pmeta(name).odn || {}, k = `${splKey(name)}|${JSON.stringify([o.ver || 2, o.lcp || {}, o.rules || {}, o.lock || {}, o.rules1 || {}, ((pmeta(name).splice2 || {}).A || {}).outs || {}, o.split || 0, o.sp || 0])}|${fibers(name).map((f) => `${fidOf(f)}${f.cab || ''}${f.cores || ''}${f.cableId || ''}:${(f.path || []).length}`).join(',')}`;
+    name = name || S.project; if (!isOdn(name)) return null; odnBuilt(name); odnPreKeep(name); const o = pmeta(name).odn || {}, sA = (pmeta(name).splice2 || {}).A || {}, k = `${splKey(name)}|${JSON.stringify([o.ver || 2, o.lcp || {}, o.rules || {}, o.lock || {}, o.rules1 || {}, sA.outs || {}, o.split || 0, o.sp || 0, o.ord || 0, o.naps || 0, o.pre ? o.preId || '' : 0, sA.nos || 0])}|${fibers(name).map((f) => `${fidOf(f)}${f.cab || ''}${f.cores || ''}${f.cableId || ''}${f.tk ? `t${f.of || ''}` : ''}:${(f.path || []).length}`).join(',')}`;
     if (odnMemo.k === k) return odnMemo.v; const I = odnIn(name), v = ODN.tree(I, pmeta(name)); odnMemo = { k, v, runs: I.runs }; return v;
   }
   /** As cabNames: { fid: each RUN's name, cef: each CEF plan's cables }: a CEF plan's UG cable is the feeder it goes on as. */
@@ -25541,12 +26074,12 @@
   async function odnPutRec(rec) { await dbPut('points', rec); const i = points.findIndex((p) => p.id === rec.id); if (i >= 0) points[i] = rec; changedAfterApproval(rec.project, 'record'); cloMemo = null; renderPoles(); odnRender(); }
   async function odnAddClo(id) {
     if (!permGate('edit', 'automatic')) return; const p = points.find((x) => String(x.id) === String(id) && x.project === S.project), lk = cefLockText(S.project) || (p && tmHooks.locked ? tmHooks.locked(p.id, 'edit') : ''); if (!p || hasClo(p)) return; if (lk) { toast(String(lk), 6000); return; }
-    const b = { ...(p.boq || {}), cloSt: 'New' }, sz = cloAutoSize(p.id), rec = { ...p, closure: true, closureId: '', boq: b, updated: new Date().toISOString(), updatedBy: byLine() }; ['clo', 'cloAuto', 'cloCef', 'cloApp', 'cloNo'].forEach((k) => delete b[k]); if (sz) { b.clo = sz; b.cloAuto = true; }
+    const b = { ...(p.boq || {}), cloSt: 'New' }, sz = cloAutoSize(p.id), rec = { ...p, closure: true, closureId: '', boq: b, updated: new Date().toISOString(), updatedBy: byLine() }; ['clo', 'cloAuto', 'cloCef', 'cloApp', 'cloNo'].forEach((k) => delete b[k]); if (sz) { b.clo = sz; b.cloAuto = true; } delete b.cloDn; const dn = dnAt(p.id) && dnTurn(rec);
     odnCloWas = { id: p.id, project: S.project, was: JSON.stringify(p) }; await odnPutRec(rec); LOG.info('odn.clo.add', { size: sz });
-    cloBarShow(`A closure${sz ? ` (${sz})` : ''} is on ${p.poleId || 'the pole'} now.`, [['odncloundo', 'Undo'], ['ok', 'OK']], 'done', 12000);
+    cloBarShow(`A ${dn ? 'Dummy NAP' : 'closure'}${sz ? ` (${sz})` : ''} is on ${p.poleId || 'the pole'} now.`, [['odncloundo', 'Undo'], ['ok', 'OK']], 'done', 12000);
   }
   async function odnCloUndo() { const u = odnCloWas; odnCloWas = null; const p = u && u.project === S.project ? points.find((x) => x.id === u.id) : null; if (!p) return; const w = JSON.parse(u.was), b = { ...(p.boq || {}) }, wb = w.boq || {}, r = { ...p, boq: b, updated: new Date().toISOString(), updatedBy: byLine() };
-    ['closure', 'closureId'].forEach((k) => { if (k in w) r[k] = w[k]; else delete r[k]; }); ['clo', 'cloSt', 'cloAuto', 'cloCef', 'cloApp', 'cloNo'].forEach((k) => { if (k in wb) b[k] = wb[k]; else delete b[k]; }); await odnPutRec(r); LOG.info('odn.clo.undo'); toast('Undone: the closure is taken off again', 3000); }
+    ODL_BOX.forEach((k) => { if (k in w) r[k] = w[k]; else delete r[k]; }); ['clo', 'cloSt', 'cloAuto', 'cloCef', 'cloApp', 'cloNo', 'cloDn', 'napType', 'napSt', 'napSz', 'nap2Type', 'nap2St', 'nap2Sz'].forEach((k) => { if (k in wb) b[k] = wb[k]; else delete b[k]; }); await odnPutRec(r); LOG.info('odn.clo.undo'); toast('Undone: it is taken off again', 3000); }
   /** (beta 7.76, data links 34 and 36) A NAP taken off its pole: its boundary and its readings stay there until a person says where they go (GeOdn.leftBehind). Nothing moves by itself: Move to a NAP (one
       with none of its own, the nearest first), or Clear; one Undo each, on the bar and on the page. */
   const odnLeft = () => (S.project && isOdn() ? ODN.leftBehind(points.filter((p) => p.project === S.project), arNaps(), arList()) : []);
@@ -25569,8 +26102,8 @@
   }
   let odnLeftWas = null;
   function odnSixUndo() { const u = odnSixWas; odnSixWas = null; if (!u || u.project !== S.project) return; const i = routeUndo.lastIndexOf(u.was); if (i >= 0) routeUndo.splice(i, 1); setRoute(u.was.l, u.was.f); if (routeMode) routeRefresh(); odnRender(); toast('Undone: the cables are 6C again', 3000); }
-  function odnSay(name) { const T = odnTree(name); if (!T || !T.cables.length) return 'draw the feeder from the OLT site (Route)'; const f = T.cables.filter((c) => c.role === 'feeder').length, s = T.cables.length - f;
-    return [odnMany(f, 'feeder'), s ? odnMany(s, 'sub-feeder') : '', odnMany(T.n.lcps, 'LCP'), odnMany(T.n.naps, 'NAP'), T.notes.length ? odnMany(T.notes.length, 'note') : ''].filter(Boolean).join(', '); }
+  function odnSay(name) { const T = odnTree(name); if (!T || !T.cables.length) return 'draw the feeder from the OLT site (Route)'; const f = T.cables.filter((c) => c.role === 'feeder').length, b = T.tk ? T.cables.filter((c) => c.br).length : 0, s = T.cables.length - f - b;
+    return [odnMany(f, 'feeder'), s ? odnMany(s, 'sub-feeder') : '', b ? odnMany(b, 'branch', 'branches') : '', odnMany(T.n.lcps, 'LCP'), odnMany(T.n.naps, 'NAP'), T.notes.length ? odnMany(T.notes.length, 'note') : ''].filter(Boolean).join(', '); }
   /* The IDs: an LCP's (L901) and a NAP's (L901_N01) written on its record where it has none, or has the one the app wrote (the record's mark: boq.napOdn, nap2Odn,
      idOdn, as written), or, for a pin, the generic number the app gives (NAP-0001). An ID a person typed stays. An As-Built only fills the empty ones: what was
      planned keeps its number. */
@@ -25578,9 +26111,10 @@
   async function odnSync(why) {
     const proj = S.project; if (!proj || pointsLost || !isOdn(proj) || pmeta(proj).approval) return 0; const T = odnTree(proj); if (!T) return 0;
     const want = new Map(); T.lcps.concat(T.naps).forEach((x) => want.set(x.key, x.id)); const built = svPurpose(proj) === 'As-built', out = new Map(); let n = 0;
+    const o0 = pmeta(proj).odn || {}, pre = built && +o0.pre === 1 && o0.preId && odnPrePlan(proj) ? `${o0.preId}_` : ''; // ((beta 7.83, gap 40) a box added on an As-Built that got the short ID before: the OLT ID its plan's have, put in front)
     for (const p0 of points.filter((x) => x.project === proj && (x.nap || elemOf(x) === 'NAP'))) for (const s of elemOf(p0) === 'NAP' ? [0] : [1, 2]) {
       const [fld, mk] = ODN_ID[s], p = out.get(p0.id) || p0, b = p.boq || {}, cur = String(p[fld] || ''), w = want.get(`${p.id}:${s}`) || '', mine = !!cur && cur === b[mk], gen = s === 0 && /^NAP-\d{4}$/.test(cur);
-      if (s === 2 && !p.nap2) continue; if (built ? cur || !w : !(mine || !cur || gen) || cur === w || (!w && !mine)) continue; if (!w && s === 0) continue; if (tmHooks.locked && tmHooks.locked(p.id, 'edit')) continue;
+      if (s === 2 && !p.nap2) continue; if (built ? !w || (cur && !(pre && mine && w === pre + cur)) : !(mine || !cur || gen) || cur === w || (!w && !mine)) continue; if (!w && s === 0) continue; if (tmHooks.locked && tmHooks.locked(p.id, 'edit')) continue;
       const nb = { ...b }; if (w) nb[mk] = w; else delete nb[mk]; out.set(p.id, { ...p, [fld]: w, boq: nb });
     }
     for (const r of out.values()) { const rec = { ...r, updated: new Date().toISOString() }; try { await dbPut('points', rec); } catch (e) { LOG.warn('odn.sync', errInfo(e)); continue; } const i = points.findIndex((x) => x.id === rec.id); if (i >= 0) points[i] = rec; n++; }
@@ -25589,7 +26123,8 @@
     if (n) LOG.info('odn.sync', { n, why }); return n;
   }
   /** The record form saved: an ID still as the app wrote it keeps its mark (the form keeps no mark); one typed is the user's. */
-  function odnFormMarks(p, rec) { if (!p || !rec) return; const b0 = p.boq || {}; Object.values(ODN_ID).forEach(([fld, mk]) => { if (b0[mk] && b0[mk] === p[fld] && rec[fld] === p[fld]) rec.boq = { ...(rec.boq || {}), [mk]: b0[mk] }; }); }
+  function odnFormMarks(p, rec) { if (!p || !rec) return; const b0 = p.boq || {}; Object.values(ODN_ID).forEach(([fld, mk]) => { if (b0[mk] && b0[mk] === p[fld] && rec[fld] === p[fld]) rec.boq = { ...(rec.boq || {}), [mk]: b0[mk] }; });
+    if (rec.status === 'Proposed' && elemOf(rec) === 'Pole' && /\bpole\b/.test(String(b0.odnApp || ''))) rec.boq = { ...(rec.boq || {}), odnApp: 'pole' }; } // ((beta 7.83) a new pole of Auto design stays one: its line in the BOQ, and what All again and an existing pole in its place do with it)
   /** After any change (the map drawn again), in a moment; not under a form, a question or a cable being drawn. */
   let odnT = 0;
   function odnKick() {
@@ -25617,10 +26152,17 @@
     const LB = odnLeft(), OC = oltCheck(S.project); if (T.notes.length || LB.length || OC) { const N = el('div', 'group odnnotes'); N.appendChild(el('h3', '', `${odnMany(T.notes.length + LB.length + (OC ? 1 : 0), 'note')} to look at`)); if (OC) { const r = el('div', 'odnnote two'), b = el('button', 'btn small', OC.k === 'none' ? 'Take the pin\u2019s' : 'Make them the same'); b.type = 'button'; b.dataset.olt = '1'; b.addEventListener('click', () => guard(async () => { if ((await oltFix(S.project)).ok) odnRender(); }, 'Not changed')); r.append(el('span', '', `${OC.t}.`), b); N.appendChild(r); } // ((beta 7.78) the OLT in Project details and on its pin
       LB.forEach((x) => N.appendChild(odnLeftRow(x, el))); T.notes.forEach((x) => { const r = el('div', 'odnnote'); r.appendChild(el('span', '', x.t)); if (x.rec && by.has(String(x.rec))) { const b = el('button', 'btn small', 'Show'); b.type = 'button'; b.addEventListener('click', () => guard(() => odnShow(x.rec), 'Not shown')); r.appendChild(b); } if (x.clo && by.has(String(x.clo)) && permOk('edit')) { r.classList.add('two'); const b = el('button', 'btn small', 'Add closure'); b.type = 'button'; b.addEventListener('click', () => guard(() => odnAddClo(x.clo), 'Not added')); r.appendChild(b); } N.appendChild(r); }); N.appendChild(el('p', 'hint', 'Notes only: nothing is stopped by them.')); box.appendChild(N); }
     const X6 = odnSix(); if (X6.length) { const G = el('div', 'group odnsix'), r = el('div', 'odnrow'), nm6 = X6.map((f) => (cable.get(String(fidOf(f))) || {}).name || `RUN ${f.n}`); G.appendChild(el('h3', '', '6C is not used any more')); r.appendChild(el('span', 'grow', `${odnMany(X6.length, 'cable', 'cables')} of 6C here (${nm6.length > 4 ? `${nm6.slice(0, 3).join(', ')} and ${nm6.length - 3} more` : nm6.join(', ')}). The smallest cable is now the 12C light cable: F7 to F12 are then spare.`)); const b = el('button', 'btn', 'Change to 12C'); b.type = 'button'; b.dataset.six = '1'; b.addEventListener('click', () => guard(() => odnSixTo12(), 'Not changed')); r.appendChild(b); G.appendChild(r); box.appendChild(G); }
+    const OFF = canNum() ? ODN.offRoute(T) : []; if (OFF.length) { const G = el('div', 'group odnoff'), r = el('div', 'odnrow'), nm = OFF.map((k) => (lcp.get(k) || {}).name || 'an LCP'); G.appendChild(el('h3', '', 'NAP numbers and the route')); r.appendChild(el('span', 'grow', `${nm.length > 6 ? `${nm.slice(0, 5).join(', ')} and ${nm.length - 5} more` : odkList(nm)}: ${OFF.length === 1 ? 'its' : 'their'} NAPs are not numbered in the order of the cable.`)); const b = el('button', 'btn', 'Number them by the route'); b.type = 'button'; b.dataset.byroute = '1'; b.addEventListener('click', () => guard(() => odnByRoute(), 'Not changed')); r.appendChild(b); G.appendChild(r); box.appendChild(G); }
+    { const CL = cloList(), none = CL.filter((x) => !x.id).length; if (CL.length) { const G = el('details', 'group odnclos'), sm = el('summary', '', `${odnMany(CL.length, 'closure')}${none ? ` \u00b7 ${none} with no ID` : ''}`); G.open = !!none; G.appendChild(sm); if (none && canNum()) { const r = el('div', 'odnrow'), b = el('button', 'btn', 'Give them IDs'); b.type = 'button'; b.dataset.cloids = '1'; b.addEventListener('click', () => guard(cloNumberAll, 'Not changed')); r.append(el('span', 'grow', 'With no ID a closure cannot be told apart: the plan says only PROPOSED CLOSURE, the splicing its pole.'), b); G.appendChild(r); }
+      { const GV = cloGiven(S.project).length; if (GV && canNum()) { const r = el('div', 'odnrow'), b = el('button', 'btn', 'Undo'); b.type = 'button'; b.dataset.cloidsoff = '1'; b.setAttribute('aria-label', 'Undo: take these IDs off'); b.addEventListener('click', () => guard(async () => { const n = await cloUngive(S.project); cloBarHide(); if (n) toast(`${odnMany(n, 'closure')}: the ID is taken off, the rest stays`, 4000); }, 'Not changed')); r.append(el('span', 'grow', `${odnMany(GV, 'closure')} got an ID`), b); G.appendChild(r); G.open = true; } }
+      { const W = dnWant(S.project).length; if (W && canNum()) { const r = el('div', 'odnrow'), b = el('button', 'btn', W === 1 ? 'Make it a Dummy NAP' : 'Make them Dummy NAPs'); b.type = 'button'; b.dataset.dnall = '1'; b.addEventListener('click', () => guard(dnAll, 'Not changed')); r.append(el('span', 'grow', `${odnMany(W, 'closure')} on a 12C cable`), b); G.insertBefore(r, sm.nextSibling); G.open = true; } }
+      CL.forEach((x) => { const r = el('div', 'odnrow odnclo'); r.dataset.cloat = x.p.id; r.appendChild(el('span', 'grow', `${x.id || 'No ID'}${ODN.isDn(x.p) ? ' \u00b7 Dummy NAP' : ''} \u00b7 at ${x.p.poleId || 'a pole with no ID'} \u00b7 on ${x.on}${x.to.length ? ` \u00b7 ${odkList(x.to)} ${x.to.length === 1 ? 'starts' : 'start'} here` : ''}`)); const b = (t, go) => { const n = el('button', 'btn small', t); n.type = 'button'; n.addEventListener('click', () => guard(go, 'Not shown')); r.appendChild(n); }; b('Map', () => odnShow(x.p.id)); if (splItem('').length) b('Splicing', () => splHooks.open(S.project, { focus: `clo:${x.p.id}` })); G.appendChild(r); }); box.appendChild(G); } }
+    { const L = ppUnsized(S.project); if (L.length) { const G = el('div', 'group odnpps'), r = el('div', 'odnrow'), b = el('button', 'btn', L.length === 1 ? 'Set its size' : 'Set their size'); b.type = 'button'; b.dataset.ppsize = '1'; b.addEventListener('click', () => guard(ppSize, 'Not changed')); r.append(el('span', 'grow', `${odnMany(L.length, 'new pole')} from Auto design, size not set`), b); G.appendChild(r); box.appendChild(G); } } // ((beta 7.83, gap N9)
+    { const H = [...xHiddenIds()], I = T.tk ? odlIdle(S.project) : []; if (H.length || I.length) { const G = el('div', 'group odnhid'), row = (t, b0, k, go) => { const r = el('div', 'odnrow'), b = el('button', 'btn', b0); b.type = 'button'; b.dataset[k] = '1'; b.addEventListener('click', () => guard(async () => { const n = await go(); if (n) toast(`${odnMany(n, 'pole')} ${k === 'unhide' ? 'on the plan again' : 'hidden'}`, 3000); renderPoles(); odnRender(); }, 'Not changed')); r.append(el('span', 'grow', t), b); G.appendChild(r); }; G.appendChild(el('h3', '', 'Poles not used')); if (I.length) row(`${odnMany(I.length, 'pole')} on no cable ${I.length === 1 ? 'is' : 'are'} on the plan.`, I.length === 1 ? 'Hide it' : 'Hide them', 'hideidle', () => xHideSet(I, true)); if (H.length) row(`${odnMany(H.length, 'pole')} on no cable ${H.length === 1 ? 'is' : 'are'} hidden: off the plan, faded on the Map. A cable put on one shows it again.`, 'Show them again', 'unhide', () => xHideSet(H, false)); box.appendChild(G); } }
     const F = T.cables.filter((c) => !c.leg && !c.second); if (F.length) { const G = el('div', 'group'); G.appendChild(el('h3', '', 'Cables')); F.forEach((c) => G.appendChild(el('p', 'odnline', `${c.name} \u00b7 ${c.cores}C${c.up ? ` \u00b7 from ${(cable.get(c.up) || {}).name || ''}` : ''}`))); box.appendChild(G); }
-    T.legs.forEach((g) => { const c = cable.get(g.fid), G = el('div', 'group odnleg'); G.dataset.leg = g.no; G.appendChild(el('h3', '', `${g.name} \u00b7 ${c.cores}C`)); G.appendChild(el('p', 'hint', `Leg ${g.no} \u00b7 ODF fibers F${g.f0 + 1} to F${g.f0 + odnSet().rules.legFibers}`)); if (g === T.legs[0] && odnFeedNo.has(n0)) G.appendChild(el('p', 'hint', 'The splicing could not be read: the ODF ports here are the ones the rules give.'));
+    T.legs.forEach((g) => { const c = cable.get(g.fid), G = el('div', 'group odnleg'); G.dataset.leg = g.no; { const hd = el('div', 'odnrow'); hd.appendChild(el('h3', 'grow', `${g.name} \u00b7 ${c.cores}C`)); if (g.lcps.length > 1 && canNum()) { const ob = el('button', 'btn small', 'Order of its LCPs'); ob.type = 'button'; ob.dataset.legord = g.fid; ob.addEventListener('click', () => guard(() => odnOrdOpen({ leg: g.fid }), 'Not opened')); hd.appendChild(ob); } G.appendChild(hd); } G.appendChild(el('p', 'hint', `Leg ${g.no} \u00b7 ODF fibers F${g.f0 + 1} to F${g.f0 + odnSet().rules.legFibers}`)); if (g === T.legs[0] && odnFeedNo.has(n0)) G.appendChild(el('p', 'hint', 'The splicing could not be read: the ODF ports here are the ones the rules give.'));
       g.lcps.forEach((k) => { const l = lcp.get(k), R = el('div', 'odnlcp'); R.dataset.lcp = k; const h = el('div', 'odnrow'); h.appendChild(el('b', '', l.name || 'LCP (no number)')); const fd = (FD && FD[k]) || null; h.appendChild(el('span', 'grow', `F${l.f} \u00b7 ${fd && !fd.ok ? 'no feed' : `ODF F${fd ? fd.port : l.odf}`} \u00b7 at ${pn(l.pole)}${l.hold === 'closure' ? ', in its closure' : ''}${fd && fd.ok && fd.own ? ' \u00b7 port set on the splicing' : ''}${l.hand ? ' \u00b7 set by hand' : ''}${l.name !== l.id ? ` \u00b7 its ID is typed: ${l.name} (the app\u2019s number: ${l.id || 'none'})` : ''}`));
-        const b = el('button', 'btn small', 'Change'); b.type = 'button'; b.addEventListener('click', () => guard(() => odnLcpAsk(k), 'Not changed')); h.appendChild(b); R.appendChild(h);
+        const b = el('button', 'btn small', 'Change'); b.type = 'button'; b.addEventListener('click', () => guard(() => odnLcpAsk(k), 'Not changed')); h.appendChild(b); if (canNum()) { const nb = el('button', 'btn small', 'Names and order'); nb.type = 'button'; nb.dataset.names = k; nb.addEventListener('click', () => guard(() => odnOrdOpen({ lcp: k }), 'Not opened')); h.appendChild(nb); } R.appendChild(h);
         if (fd && !fd.ok) { const q = el('div', 'odnrow odnofeed'), sb = el('button', 'btn small', 'Show'); sb.type = 'button'; sb.addEventListener('click', () => guard(() => odnShow(l.rec), 'Not shown')); q.appendChild(el('span', 'grow', `It has no feed: ${fd.why}.`)); q.appendChild(sb); R.appendChild(q); }
         l.naps.forEach((q) => { const z = nap.get(q); const nr = el('div', 'odnrow'); nr.appendChild(el('p', 'odnline nap grow', `${z.name || `N${String(z.n).padStart(2, '0')}`} \u00b7 ${odnBoxSay(z)} \u00b7 at ${pn(z.pole)}${z.fid !== g.fid ? ` \u00b7 on ${(cable.get(z.fid) || {}).name || ''}` : ''}${z.name !== z.id ? ` \u00b7 its ID is typed: ${z.name} (the app\u2019s number: ${z.id || 'none'})` : ''}`)); const nb = el('button', 'btn small', 'Boundary'); nb.type = 'button'; nb.dataset.nap = q; nb.title = arList().some((a) => a.nap === q) ? 'Its boundary: change its points' : 'Draw the area it covers'; nb.addEventListener('click', () => guard(() => arForNap(q), 'Not drawn')); nr.appendChild(nb); R.appendChild(nr); }); if (!l.naps.length) R.appendChild(el('p', 'odnline nap', 'No NAP after it yet')); G.appendChild(R); });
       box.appendChild(G); });
@@ -25629,7 +26171,7 @@
   /* ---- (beta 7.72, ODN session 10; D18, D19) Link like a planner, and Auto design: a proposal on the map, dashed (vendor/odn/link.js works it out: the roads, the
      crossings, one feeder, the legs, the LCPs, the clusters' NAPs); a pole tapped is left out (tapped again: taken in); Accept writes the spans, the RUNs, the boxes and
      the closures as one Undo step (odnApp marks the boxes it put); the poles it can't reach are listed. ODN only: CORE and ACCESS keep the capture order. ---- */
-  let odl = null, odlLayer = null, odlRd = null; const odlSteps = new Map(), ODL_BOX = ['nap', 'napId', 'nap2', 'nap2Id', 'closure', 'closureId'], ODL_BOQ = ['napType', 'napSt', 'napSz', 'nap2Type', 'nap2St', 'nap2Sz', 'cloSt', 'clo', 'cloAuto', 'odnApp', 'napOdn', 'nap2Odn'];
+  let odl = null, odlLayer = null, odlRd = null; const odlSteps = new Map(), ODL_BOX = ['nap', 'napId', 'nap2', 'nap2Id', 'closure', 'closureId'], ODL_BOQ = ['napType', 'napSt', 'napSz', 'nap2Type', 'nap2St', 'nap2Sz', 'cloSt', 'clo', 'cloAuto', 'cloNo', 'cloDn', 'odnApp', 'odnOn', 'napOdn', 'nap2Odn'];
   const odlLib = () => window.GeOdnLink || null, ODL_C = { feeder: '#d92b2b', carrier: '#8a3ab9', leg: '#1f5fd6', second: '#159947', branch: '#159947', way: '#1f5fd6' };
   /** The roads around the project's poles: a road pack's, else OpenStreetMap's (online), else the offline map's; [] when none. Kept while the poles stand in the same place. */
   async function odlRoads(P) {
@@ -25644,62 +26186,268 @@
     if (!S.project || !isOdn() || !odlLib()) return; if (svPurpose(S.project) !== 'As-plan') { toast('The cables are proposed on an As-Plan project', 4000); return; } if (!permGate('edit', 'route')) return;
     const lk = cefLockText(S.project); if (lk) { toast(String(lk), 6000); return; } const P = points.filter((p) => p.project === S.project && elemOf(p) === 'Pole' && isFinite(+p.lat)); if (!P.length) { toast('No poles in this project yet: survey them or place them first', 4500); return; }
     if (routeMode && rtDraft) { toast('Finish the cable you are drawing first (\u2713 Finish)', 4000); return; } await closeAll(); busy('Looking at the roads and the poles\u2026');
-    try { const roads = await odlRoads(P), geo = refInfo() ? await refGeoFor(S.project).catch(() => null) : null; odl = { project: S.project, how, roads, lines: ((geo && geo.lines) || []).map((l) => l.c).filter((c) => c && c.length > 1), max: pol().maxSpan || 200, out: {}, all: false, R: null }; odlRun(); }
+    try { const roads = await odlRoads(P), geo = refInfo() ? await refGeoFor(S.project).catch(() => null) : null; odl = { project: S.project, how, roads, lines: ((geo && geo.lines) || []).map((l) => l.c).filter((c) => c && c.length > 1), max: Math.min(pol().maxSpan || 200, odlLib().SPAN), max0: Math.min(pol().maxSpan || 200, odlLib().SPAN), out: {}, np: {}, feeders: 1, all: false, again: how === 'auto' && odlHas(), have: await ppHave(), R: null }; odlRun(); }
     finally { busy(false); }
-    if (odl && odl.R && !odl.R.why) { const b = L.latLngBounds(P.map((p) => [+p.lat, +p.lon])), h = $('odlCard').offsetHeight || 0; map.fitBounds(b, { paddingTopLeft: [30, 80], paddingBottomRight: [30, h + 20], maxZoom: 18, animate: false }); } // (the whole of it above the card)
+    if (odl && odl.R && !odl.R.why) { const b = L.latLngBounds(P.map((p) => [+p.lat, +p.lon])), h = $('odlCard').offsetHeight || 0; map.fitBounds(b, { paddingTopLeft: [30, 80], paddingBottomRight: [odlPadR(), h + 20], maxZoom: 18, animate: false }); } // (the whole of it above the card)
   }
+  /** (beta 7.81, the owner: "if there is an update, allow user to click auto design as needed to recompute") Is there a design to work out anew: a cable that is new, or an LCP the app put. */
+  const odlHas = () => fibers().some((f) => !f.ex) || odlLib().bare(odlIn(S.project)).lcps.length > 0;
+  /** (beta 7.81) The farthest a NAP may be from its LCP along the cable (500 m, 100 m more allowed), as typed on the card: the project's own rule once the design is accepted. */
+  const odlRuleNow = (q, k) => (q[k] != null ? q[k] : odnSet(q.project).rules[k === 'far' ? 'span' : 'spanMore']), odlFarNow = (q) => odlRuleNow(q, 'far'), odlMeta = (q) => { const m = pmeta(q.project); if (q.far == null && q.more == null) return m; const k = ODN.rulesKey((m.odn || {}).ver), D0 = ODN.rulesOf((m.odn || {}).ver), r = { ...((m.odn || {})[k] || {}) }; [['far', 'span'], ['more', 'spanMore']].forEach(([a, b]) => { if (q[a] == null) return; if (q[a] === D0[b]) delete r[b]; else r[b] = q[a]; }); return { ...m, odn: { ...(m.odn || {}), [k]: Object.keys(r).length ? r : null } }; };
+  /** (beta 7.83, the owner's gap N5) Whether the user worked on a pole Auto design put: a photo of its own (kept under the record's own id, not in photos[]; H: the ids that have one, ppHave), more photos, remarks, marks,
+      details, a color, or an ID that is not PP and a number. Its size is not work (gap N9 sets it on all of them). Such a pole is never taken away with a design. */
+  const ppHave = async () => new Set((await dbKeys('photos').catch(() => [])).map(String)), ppDesigned = (p) => !!p && elemOf(p) === 'Pole' && /\bpole\b/.test(String((p.boq || {}).odnApp || ''));
+  const ppWorked = (p, H) => !!p && (H.has(String(p.id)) || (p.photos || []).length > 0 || !!String(p.remarks || '').trim() || (p.marks || []).length > 0 || (p.details || []).length > 0 || !!p.color || (!isJn(p) && !PP_RE.test(String(p.poleId || '').trim().toUpperCase())));
+  /** (beta 7.83, the owner's gap N9) The new poles of Auto design with no size: a line of their own in the BOQ ("Size not set"); one question sets it on all of them, and on the next design's (meta.odn.pp.height). */
+  const ppUnsized = (name) => points.filter((p) => p.project === name && ppDesigned(p) && p.status === 'Proposed' && !(p.boq || {}).height && !(p.boq || {}).cls);
+  async function ppSize() {
+    const n = S.project, L = ppUnsized(n); if (!L.length || !permGate('edit', 'record')) return; const H = boqList('height'), h = await ask(L.length === 1 ? 'The size of the new pole' : `The size of the ${L.length} new poles`, `Put by Auto design, with no size yet. The next design\u2019s new poles get it too.${pmeta(n).approval ? ' This project is approved: a change to a record ends the approval.' : ''}`, [...H.map((v) => ({ label: v, value: v })), { label: 'Cancel', value: '' }]); if (!h || S.project !== n) return;
+    const full = [], now = new Date().toISOString(); for (const p of L) { if (tmHooks.locked && tmHooks.locked(p.id, 'edit')) continue; const r = { ...p, boq: { ...(p.boq || {}), height: h }, updated: now, updatedBy: byLine() }; await dbPut('points', r); full.push(JSON.stringify(p)); points[points.findIndex((x) => x.id === p.id)] = r; } if (!full.length) return;
+    odnPut({ pp: { ...((pmeta(n).odn || {}).pp || {}), height: h } }, n); const st = { id: uid(), project: n, how: 'size', full }; odlSteps.set(st.id, st); changedAfterApproval(n, 'record'); renderPoles(); odnRender(); LOG.info('pp.size', { n: full.length, h }); cloBarShow(`${odnMany(full.length, 'new pole')}: ${h}.`, [['odlundo', 'Undo', false, st.id], ['ok', 'OK']], 'done', 12000);
+  }
+  /** 'PP-0002 stays: …', the poles named (six at most). */
+  const ppStaySay = (L, end) => (L.length ? `${L.length > 6 ? `${L.slice(0, 6).join(', ')} and ${L.length - 6} more` : odkList(L)} ${L.length === 1 ? 'stays' : 'stay'}: your photo, remarks or ID${end ? ` is on ${L.length === 1 ? 'it' : 'them'}.` : ''}` : '');
+  /** A pole that stays when its design goes: without the boxes and the closure the design put on it (its marks). */
+  function ppStrip(p) {
+    const r = { ...p, boq: { ...(p.boq || {}) } }, g = r.boq, M = String(g.odnApp || '').split(' ').filter(Boolean), two = ['nap2Type', 'nap2St', 'nap2Sz', 'nap2Odn'], one = ['napType', 'napSt', 'napSz', 'napOdn'];
+    if (M.includes('n2')) { r.nap2 = false; r.nap2Id = ''; two.forEach((k) => delete g[k]); } if (M.includes('n1')) { if (r.nap2) { r.nap2 = false; r.napId = r.nap2Id || ''; r.nap2Id = ''; one.forEach((k, i) => { if (two[i] in g) g[k] = g[two[i]]; else delete g[k]; delete g[two[i]]; }); } else { r.nap = false; r.napId = ''; one.forEach((k) => delete g[k]); } }
+    if (M.includes('clo')) { r.closure = false; r.closureId = ''; ['cloSt', 'clo', 'cloAuto', 'cloNo', 'cloDn'].forEach((k) => delete g[k]); } delete g.odnOn; delete r.ppWas; if (M.includes('pole')) g.odnApp = 'pole'; else delete g.odnApp; return r;
+  }
+  /** The project's network, with the marks of what the app put (boq.odnApp). H: ppHave(). */
+  function odlIn(name, H) { const I = odnIn(name), by = odlAt(); I.records.forEach((r) => { const b = (by.get(r.id) || {}).boq || {}; if (b.odnApp) { r.boq.odnApp = b.odnApp; r.boq.cloSt = b.cloSt || ''; if (ppDesigned(by.get(r.id)) && ppWorked(by.get(r.id), H || new Set())) r.photo = true; /* (the user worked on it: it stays) */ } }); return I; }
   /** Worked out again (another longest span, a pole left out or taken in, the clusters' missing NAPs) and shown. */
+  /** (beta 7.84) Link along the roads: a cable of the type picked, from the point tapped first to the one tapped next; the roads are read once both are known. */
+  async function odlWayStart(cab, from) {
+    if (!S.project || !odlLib()) return; if (!permGate('edit', 'route')) return; const lk = cefLockText(S.project); if (lk) { toast(String(lk), 6000); return; } if (routeMode && rtDraft) { toast('Finish the cable you are drawing first (\u2713 Finish)', 4000); return; }
+    await closeAll(); const m = Math.min(pol().maxSpan || 200, odlLib().SPAN); odl = { project: S.project, how: 'way', cab, from: String(from || ''), to: '', roads: [], lines: [], max: m, max0: m, out: {}, np: {}, feeders: 1, all: false, again: false, have: null, R: null }; odlDraw(); odlCard();
+  }
+  /** A point tapped while its two ends are asked. */
+  async function odlEnd(id) {
+    const q = odl; if (!q || q.how !== 'way' || q.R) return; if (!q.from) { q.from = id; odlDraw(); odlCard(); return; } if (id === q.from) { q.from = ''; odlDraw(); odlCard(); return; } q.to = id; busy('Looking at the roads and the poles\u2026');
+    try { const P = points.filter((p) => p.project === q.project && isFinite(+p.lat) && (elemOf(p) === 'Pole' || String(p.id) === q.from || String(p.id) === q.to)), roads = await odlRoads(P), geo = refInfo() ? await refGeoFor(q.project).catch(() => null) : null; if (odl !== q) return; q.roads = roads; q.lines = ((geo && geo.lines) || []).map((l) => l.c).filter((c) => c && c.length > 1); odlRun(); } finally { busy(false); }
+    if (odl === q && q.R && !q.R.why) { const by = odlAt(); (q.R.poles || []).forEach((x) => by.set(String(x.id), x)); const L0 = q.R.runs[0].path.map((i) => odlLL(by, i)).filter(Boolean), h = $('odlCard').offsetHeight || 0; if (L0.length) map.fitBounds(L.latLngBounds(L0), { paddingTopLeft: [30, 80], paddingBottomRight: [odlPadR(), h + 20], maxZoom: 18, animate: false }); }
+  }
   function odlRun() {
-    const q = odl; if (!q) return; const I = odnIn(q.project), o = { maxSpan: q.max, meta: pmeta(q.project), out: q.out, clusters: q.all ? 'all' : '' }, t = Date.now();
-    q.R = odlLib()[q.how === 'auto' ? 'design' : 'link']({ ...I, spans: links().map((l) => [String(l[0]), String(l[1])]), roads: q.roads, lines: q.lines, areas: arList() }, o); q.I = I; LOG.info('odl.run', { how: q.how, ms: Date.now() - t, runs: q.R.runs.length, away: q.R.away.length, roads: q.roads.length, max: q.max });
+    const q = odl; if (!q) return; if (q.how === 'way') { const t0 = Date.now(), I = odlIn(q.project, new Set()); q.R = odlLib().way({ ...I, spans: links().map((l) => [String(l[0]), String(l[1])]), roads: q.roads, lines: q.lines }, { from: q.from, to: q.to, cores: (CAB[q.cab] || {}).cores || 12, maxSpan: q.max, out: q.out }); (q.R.poles || []).forEach((x) => { q.np[x.id] = x; }); q.I = I; LOG.info('odl.way', { ms: Date.now() - t0, spans: (q.R.spans || []).length, poles: (q.R.poles || []).length, roads: q.roads.length }); odlDraw(); odlCard(); return; } const I = odlIn(q.project, q.have), o = { maxSpan: q.max, meta: odlMeta(q), out: q.out, clusters: q.all ? 'all' : '', again: q.again, feeders: q.feeders }, t = Date.now();
+    q.R = odlLib()[q.how === 'auto' ? 'design' : 'link']({ ...I, spans: links().map((l) => [String(l[0]), String(l[1])]), roads: q.roads, lines: q.lines, areas: arList() }, o); (q.R.poles || []).forEach((x) => { q.np[x.id] = x; }); q.I = I; q.l0 = ((odnTree(q.project) || {}).lcps || []).length; LOG.info('odl.run', { how: q.how, ms: Date.now() - t, runs: q.R.runs.length, away: q.R.away.length, roads: q.roads.length, max: q.max, poles: (q.R.poles || []).length, feeders: q.feeders });
     odlDraw(); odlCard();
   }
+  /** (beta 7.84) What stands at the right of the map: its buttons, and on a computer Route's panel: a proposal is shown clear of them. */
+  const odlPadR = () => { const b = $('rtBar'); return b && !b.hidden && deskOn() ? 80 + b.getBoundingClientRect().width : 30; };
   const odlAt = () => new Map(points.filter((p) => p.project === S.project).map((p) => [String(p.id), p])), odlLL = (by, id) => { const p = by.get(String(id)); return p ? [+p.lat, +p.lon] : null; };
   function odlDraw() {
     if (!odlLayer) { map.createPane('odlPane'); map.getPane('odlPane').style.zIndex = 620; odlLayer = L.layerGroup(); } odlLayer.clearLayers(); if (!odl) { odlLayer.remove(); return; } odlLayer.addTo(map);
-    const by = odlAt(), R = odl.R, W = { feeder: 6, carrier: 5, leg: 4, second: 3, way: 4 }, off = { second: 1 }; const line = (r, o) => L.polyline(r.path.map((id) => odlLL(by, id)).filter(Boolean), { pane: 'odlPane', interactive: false, className: 'odlline', ...o });
-    R.runs.slice().sort((a, b) => W[b.role] - W[a.role]).forEach((r) => { line(r, { color: '#fff', weight: W[r.role] + 3, opacity: 0.75 }).addTo(odlLayer); line(r, { color: ODL_C[r.role], weight: W[r.role], dashArray: off[r.role] ? '2 8' : '10 8' }).addTo(odlLayer); });
+    if (!odl.R) { const f = points.find((p) => String(p.id) === odl.from && p.project === odl.project); if (f) L.circleMarker([+f.lat, +f.lon], { pane: 'odlPane', interactive: false, radius: 13, weight: 4, color: '#1f5fd6', fillColor: '#1f5fd6', fillOpacity: 0.18 }).addTo(odlLayer); /* ((beta 7.84) its two ends are asked: every point can be tapped) */
+      points.filter((p) => p.project === odl.project && isFinite(+p.lat) && !isJn(p)).forEach((p) => { L.circleMarker([+p.lat, +p.lon], { pane: 'odlPane', radius: 18, stroke: false, fillOpacity: 0.001, bubblingMouseEvents: false }).on('click', () => guard(() => odlEnd(String(p.id)), 'Not worked out')).addTo(odlLayer); }); return; }
+    const by = odlAt(), R = odl.R, NP = (R.poles || []).concat(Object.keys(odl.out).map((id) => odl.np[id]).filter(Boolean)), W = { feeder: 9, carrier: 6, leg: 4, second: 3, branch: 3, way: 4 }, off = { second: 1 }; NP.forEach((x) => by.set(String(x.id), x)); const line = (r, o) => L.polyline(r.path.map((id) => odlLL(by, id)).filter(Boolean), { pane: 'odlPane', interactive: false, className: 'odlline', ...o });
+    const RS = R.runs.slice().sort((a, b) => W[b.role] - W[a.role]); RS.forEach((r) => line(r, { color: '#fff', weight: W[r.role] + 3, opacity: 0.75 }).addTo(odlLayer)); // (the main feeder the widest, under what goes along it: always seen)
+    RS.forEach((r) => { line(r, { color: ODL_C[r.role], weight: W[r.role], dashArray: off[r.role] ? '2 8' : '10 8' }).addTo(odlLayer); });
+    (R.poles || []).forEach((x) => L.marker([x.lat, x.lon], { pane: 'odlPane', interactive: false, keyboard: false, icon: L.divIcon({ className: `odlnp${x.jn ? ' jn' : ''}`, html: '<i></i>', iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(odlLayer)); // (beta 7.82) the new poles it proposes
     const dot = (id, o) => { const c = odlLL(by, id); if (c) L.circleMarker(c, { pane: 'odlPane', interactive: false, radius: 8, weight: 3, fillOpacity: 1, fillColor: '#fff', ...o }).addTo(odlLayer); };
     (R.boxes || []).forEach((b) => { if (b.clo) dot(b.id, { radius: 5, color: '#20262d', fillColor: '#20262d' }); if (b.nap) dot(b.id, { radius: 7, color: '#159947' }); if (b.lcp) dot(b.id, { radius: 11, color: '#d92b2b', fillOpacity: 0 }); });
     R.away.forEach((x) => dot(x.id, { radius: 12, color: '#a15c00', dashArray: '3 4', fillOpacity: 0 })); Object.keys(odl.out).forEach((id) => dot(id, { radius: 9, color: '#6c757d', fillColor: '#ced4da' }));
-    points.forEach((p) => { if (p.project !== odl.project || elemOf(p) !== 'Pole') return; L.circleMarker([+p.lat, +p.lon], { pane: 'odlPane', radius: 16, stroke: false, fillOpacity: 0.001, bubblingMouseEvents: false }).on('click', () => { if (!odl) return; const k = String(p.id); if (odl.out[k]) delete odl.out[k]; else odl.out[k] = 1; odlRun(); }).addTo(odlLayer); });
+    NP.concat(points.filter((p) => p.project === odl.project && elemOf(p) === 'Pole')).forEach((p) => { /* (beta 7.86) the surveyed poles in front: a pole left out can have the new pole of its long span on its own place, and a second tap there takes the pole back */ L.circleMarker([+p.lat, +p.lon], { pane: 'odlPane', radius: 16, stroke: false, fillOpacity: 0.001, bubblingMouseEvents: false }).on('click', () => { if (!odl) return; const k = String(p.id); if (odl.out[k]) delete odl.out[k]; else odl.out[k] = 1; odlRun(); }).addTo(odlLayer); });
   }
   const odlNm = (id) => { const p = points.find((x) => String(x.id) === String(id)); return (p && String(p.poleId || '').split(' / ')[0].trim()) || 'a pole with no ID'; };
   function odlCard() {
-    const box = $('odlCard'), q = odl; box.hidden = !q; document.body.classList.toggle('odlon', !!q); if (!q) return; const R = q.R, el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }, B = $('odlB'), n = R.n || {}, cnt = (k) => R.runs.filter((r) => r.role === k).length;
-    $('odlT').textContent = q.how === 'auto' ? 'Auto design' : 'Link like a planner'; B.innerHTML = ''; const ok = !R.why && (R.runs.length || (R.boxes || []).length);
-    const parts = [cnt('feeder') && 'the feeder', cnt('carrier') + cnt('leg') && odnMany(cnt('carrier') + cnt('leg'), 'sub-feeder'), cnt('second') && odnMany(cnt('second'), 'second cable'), cnt('branch') && odnMany(cnt('branch'), 'branch', 'branches'), cnt('way') && odnMany(cnt('way'), 'cable'), n.naps && odnMany(n.naps, 'NAP'), n.lcps && odnMany(n.lcps, 'LCP'), n.clos && odnMany(n.clos, 'closure')].filter(Boolean);
+    const box = $('odlCard'), q = odl; box.hidden = !q; document.body.classList.toggle('odlon', !!q); if (routeMode) rtApplyMode(); if (!q) return; const R = q.R, el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }, B = $('odlB'), n = (R && R.n) || {}, cnt = (k) => R.runs.filter((r) => r.role === k).length;
+    if (!R) { $('odlT').textContent = 'Link along the roads'; B.innerHTML = ''; const f = q.from ? odlNm(q.from) : ''; B.appendChild(el('p', 'odlsay', q.from ? `From ${f}. Tap the point where the ${(CAB[q.cab] || {}).cores || ''}C cable ends.` : `Tap the point where the ${(CAB[q.cab] || {}).cores || ''}C cable starts.`)); B.appendChild(el('p', 'hint', q.from ? 'A pole, a site or a box. Tap the start again to change it.' : 'A pole, a site or a box.')); $('odlFarL').hidden = true; $('odlMax').value = q.max; $('odlOk').disabled = true; return; }
+    $('odlT').textContent = q.how === 'auto' ? 'Auto design' : q.how === 'way' ? 'Link along the roads' : 'Link like a planner'; B.innerHTML = ''; const ok = !R.why && (R.runs.length || (R.boxes || []).length);
+    if (q.how === 'auto' && (q.again || odlHas())) { const G = el('div', 'odlhow'); G.setAttribute('role', 'group'); G.setAttribute('aria-label', 'What is designed'); [[true, 'All again'], [false, 'Only what is missing']].forEach(([v, t]) => { const b = el('button', 'btn small', t); b.type = 'button'; b.dataset.again = v ? '1' : '0'; b.setAttribute('aria-pressed', String(!!q.again === v)); b.addEventListener('click', () => { if (!!q.again === v) return; q.again = v; odlRun(); const e = $('odlB').querySelector(`[data-again="${v ? 1 : 0}"]`); if (e) e.focus(); }); G.appendChild(b); }); B.appendChild(G); }
+    const parts = [cnt('feeder') && (cnt('feeder') > 1 ? odnMany(cnt('feeder'), 'main feeder') : 'the feeder'), cnt('carrier') + cnt('leg') && odnMany(cnt('carrier') + cnt('leg'), 'sub-feeder'), cnt('second') && odnMany(cnt('second'), 'second cable'), cnt('branch') && odnMany(cnt('branch'), 'branch', 'branches'), cnt('way') && odnMany(cnt('way'), 'cable'), n.poles && odnMany(n.poles, 'new pole'), n.jns && ((J) => odkList([J('Pull-off') && odnMany(J('Pull-off'), 'pull-off'), J('Cross-over') && odnMany(J('Cross-over'), 'cross-over')].filter(Boolean)))((k) => R.poles.filter((x) => x.jn === k).length), n.naps && odnMany(n.naps, 'NAP'), n.lcps && odnMany(n.lcps, 'LCP'), n.clos && odnMany(n.clos, 'closure'), n.dns && odnMany(n.dns, 'Dummy NAP')].filter(Boolean);
     B.appendChild(el('p', 'odlsay', R.why || (ok ? `Proposed: ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]}${n.spans ? ` \u00b7 ${odnMany(n.spans, 'span')}, ${(n.m / 1000).toFixed(2)} km, the longest ${n.long} m${n.cross ? `, ${n.cross} across a road` : ''}` : ''}.` : 'Nothing to add: every NAP and LCP is on a cable already.')));
+    if (q.how === 'auto' && ok && R.T) { const l1 = (R.T.lcps || []).length, z1 = (R.T.naps || []).filter((z) => z.lcp).length; if (l1) B.appendChild(el('p', 'odlfill', `${odnMany(l1, 'LCP')} for ${odnMany(z1, 'NAP')}${R.takes && odl.l0 ? `; ${odl.l0 === l1 ? 'as many as' : `${odnMany(odl.l0, 'LCP')}`} before` : ''}.`)); }
+    if (ok && (R.two || q.feeders > 1)) { const G = el('div', 'odnrow odltwo'), w = R.two, nth = ['', '', 'second', 'third', 'fourth', 'fifth', 'sixth'], k = q.feeders + 1; G.appendChild(el('span', 'grow', w ? (w.why === 'fibers' ? `The main feeder${q.feeders > 1 ? 's have' : ' has'} no fibers left for ${odnMany(w.legs, 'sub-feeder')}: ${w.legs === 1 ? 'it' : 'they'} would have no light.` : `${odnMany(w.legs, 'sub-feeder')} ${w.legs === 1 ? 'goes' : 'go'} to the other side of the OLT.`) : `Designed with ${odnMany(q.feeders, 'main feeder')}.`)); const put = (t, v, id) => { const b = el('button', 'btn small', t); b.type = 'button'; b.id = id; b.addEventListener('click', () => { q.feeders = v; odlRun(); }); G.appendChild(b); };
+      if (w) put(`Add a ${nth[k] || `${k}th`} main feeder`, k, 'odlTwo'); if (q.feeders > 1) put('One main feeder', 1, 'odlOne'); B.appendChild(G); } // ((beta 7.82, the owner: "main trunk will be single as much as possible and only offer a secondary main feeder if needed")
+    if (R.takes && ok) { const g = R.takes, t = odkList([g.runs.length ? odnMany(g.runs.length, 'new cable') : '', g.lcps.length ? odnMany(g.lcps.length, 'LCP') : '', g.clos.length - (g.dns || 0) ? odnMany(g.clos.length - (g.dns || 0), 'closure') : '', g.dns ? odnMany(g.dns, 'Dummy NAP') : '', (g.poles || []).length ? odnMany(g.poles.length, 'new pole') : '']); if (t) B.appendChild(el('p', 'hint odlgone', `In place of the design before: ${t}. The NAPs, the poles, what is existing and what you put by hand stay.${(pmeta(q.project).odn || {}).lock ? ' The numbers an export has issued are given anew.' : ''}`)); }
+    if (R.takes && ok) { const lost = odlCids(q).lost; if (lost.length) B.appendChild(el('p', 'hint odlcids', `Cable IDs not kept, as no cable goes that way now: ${lost.join(', ')}.`)); }
+    if (R.takes && ok) { const on = new Set(R.runs.flatMap((r) => r.path).map(String)), L = q.I.records.filter((r) => r.photo && !on.has(String(r.id))).map((r) => r.poleId || 'a pole with no ID').sort(); if (L.length) B.appendChild(el('p', 'hint odlstay', ppStaySay(L, true))); } // ((beta 7.83, gap N5) new poles of the design before that no cable needs now, with the user's work on them)
     if (R.away.length) { const D = el('details', 'odlaway'), L0 = R.away.slice(0, 60); D.appendChild(el('summary', '', `${odnMany(R.away.length, 'pole')} it can't reach`)); L0.forEach((x) => { const b = el('button', 'btn small', `${odlNm(x.id)}: ${x.why}`); b.type = 'button'; b.addEventListener('click', () => { const p = points.find((z) => String(z.id) === String(x.id)); if (p) { map.setView([+p.lat, +p.lon], Math.max(map.getZoom(), 18), { animate: false }); mapPulse(+p.lat, +p.lon); } }); D.appendChild(b); }); if (R.away.length > 60) D.appendChild(el('p', 'hint', `and ${R.away.length - 60} more`)); B.appendChild(D); }
     const N = (R.notes || []).concat(((R.T || {}).notes || []).map((x) => x.t)), outN = Object.keys(q.out).length; if (N.length) { const D = el('details', 'odlnotes'); D.appendChild(el('summary', '', odnMany(N.length, 'note'))); N.slice(0, 40).forEach((t) => D.appendChild(el('p', 'hint', t))); B.appendChild(D); }
     if (R.more) { const b = el('button', 'btn small', `Add the ${odnMany(R.more, 'missing NAP')} too`); b.type = 'button'; b.id = 'odlMore'; b.addEventListener('click', () => { q.all = true; odlRun(); }); B.appendChild(b); }
-    B.appendChild(el('p', 'hint', `Tap a pole to leave it out${outN ? ` (${outN} left out; tap again to take it in)` : ''}.${R.loose ? ` ${odnMany(R.loose, 'pole')} on no way to a NAP ${R.loose === 1 ? 'is' : 'are'} left as ${R.loose === 1 ? 'it is' : 'they are'}.` : ''}`)); $('odlMax').value = q.max; $('odlOk').disabled = !ok;
+    B.appendChild(el('p', 'hint', `${n.poles ? `Red ${n.poles === 1 ? 'square: a new pole' : 'squares: new poles'}, where the road has none. ` : ''}Tap a pole to leave it out${outN ? ` (${outN} left out; tap again to take it in)` : ''}.${R.loose ? ` ${odnMany(R.loose, 'pole')} on no way to a NAP ${R.loose === 1 ? 'is' : 'are'} left as ${R.loose === 1 ? 'it is' : 'they are'}.` : ''}`)); $('odlMax').value = q.max; $('odlFarL').hidden = q.how !== 'auto'; $('odlFar').value = odlFarNow(q); $('odlExt').value = odlRuleNow(q, 'more'); $('odlOk').disabled = !ok;
   }
   function odlClose() { odl = null; odlDraw(); odlCard(); }
+  /** A record without the LCP and the closure the design before put on it (GeOdnLink.bare says which). */
+  function odlBare(p, G) {
+    if (!p) return null; const r = { ...p, boq: { ...(p.boq || {}) } }, g = r.boq, off = (m) => { g.odnApp = String(g.odnApp || '').split(' ').filter((x) => x && x !== m).join(' '); };
+    const M = String(g.odnApp || '').split(' '), own = (t) => (G.lcps.includes(p.id) && ODN.isLcp(t)) || (G.clos.includes(p.id) && ODN.isDummy(t)); // ((beta 7.84) an LCP, a Dummy NAP: which box is the design's, its mark says)
+    if (p.nap2 && own(g.nap2Type) && M.includes('n2')) { r.nap2 = false; r.nap2Id = ''; ['nap2Type', 'nap2St', 'nap2Sz', 'nap2Odn'].forEach((k) => delete g[k]); off('n2'); } if (p.nap && !r.nap2 && own(g.napType) && M.includes('n1')) { r.nap = false; r.napId = ''; ['napType', 'napSt', 'napSz', 'napOdn'].forEach((k) => delete g[k]); off('n1'); }
+    delete g.odnOn; if (G.clos.includes(p.id) && p.closure && M.includes('clo')) { r.closure = false; r.closureId = ''; ['cloSt', 'clo', 'cloAuto', 'cloNo', 'cloDn'].forEach((k) => delete g[k]); off('clo'); } return r;
+  }
+  /** (beta 7.83, the owner's gap N7) All again: where the cable IDs typed on the cables it takes away belong now: a new cable on the same poles, else the same cable made longer or shorter at its far end (new poles get new
+      records: within 3 m it is the same pole). An ID goes to one cable, a cable gets one. { of: Map(a new run's fid → the ID), lost: [the IDs no cable has now] } */
+  function odlCids(q) {
+    const out = { of: new Map(), lost: [] }, R = q && q.R; if (!R || !R.takes) return out; const gone = new Set(R.takes.runs.map(String)), by = odlAt(), np = new Map((R.poles || []).map((x) => [String(x.id), x])), at = (id) => { const p = np.get(String(id)) || by.get(String(id)); return p ? { id: String(id), lat: +p.lat, lon: +p.lon } : null; };
+    const old = fibers(q.project).filter((f) => !f.ex && gone.has(String(fidOf(f))) && String(f.cableId || '').trim()).map((f) => ({ cid: String(f.cableId).trim(), path: (f.path || []).map(at) })), nw = R.runs.map((r) => ({ fid: r.fid, path: r.path.map(at) })), same = (a, b) => !!a && !!b && (a.id === b.id || haversine(a, b) < 3), lead = (a, b) => { let n = 0; while (n < a.length && n < b.length && same(a[n], b[n])) n++; return n; }, left = new Set(old), used = new Set();
+    const give = (ok) => { const L = []; for (const o of left) for (const r of nw) { if (used.has(r.fid)) continue; const n = lead(o.path, r.path); if (ok(n, o.path.length, r.path.length)) L.push({ o, r, n, d: Math.abs(o.path.length - r.path.length) }); } L.sort((a, b) => b.n - a.n || a.d - b.d); for (const x of L) if (left.has(x.o) && !used.has(x.r.fid)) { left.delete(x.o); used.add(x.r.fid); out.of.set(x.r.fid, x.o.cid); } };
+    give((n, a, b) => n === a && n === b); give((n, a, b) => n >= 2 && n === Math.min(a, b)); out.lost = [...left].map((o) => o.cid).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })); return out;
+  }
   /** Accept: the records, then the spans and the RUNs, then the network's IDs; one step (routeUndo's { odl }), undone whole. */
   async function odlAccept() {
-    const q = odl; if (!q || q.project !== S.project || !q.R || q.R.why) return; const lk = cefLockText(S.project); if (lk) { toast(String(lk), 6000); return; } const R = q.R, now = new Date().toISOString(), by = odlAt(), next = [], snap = routeSnap(), lock0 = odlLock0();
-    const was = new Map(points.filter((p) => p.project === q.project).map((p) => [p.id, JSON.stringify(p)])), nap = ODN.napType(pmeta());
-    for (const b of R.boxes || []) { const p0 = by.get(b.id); if (!p0 || (tmHooks.locked && tmHooks.locked(p0.id, 'edit'))) continue; const r = { ...p0, boq: { ...(p0.boq || {}) }, updated: now, updatedBy: byLine() }, g = r.boq, mark = [];
-      const box = (t) => { if (!r.nap) { r.nap = true; r.napId = ''; g.napType = t; g.napSt = 'New'; mark.push('n1'); } else if (!r.nap2) { r.nap2 = true; r.nap2Id = ''; g.nap2Type = t; g.nap2St = 'New'; mark.push('n2'); } };
-      for (let i = 0; i < b.nap; i++) box(nap); for (let i = 0; i < b.lcp; i++) box('LCP 1x4'); if (b.clo && !hasClo(r)) { r.closure = true; r.closureId = ''; g.cloSt = 'New'; g.cloAuto = true; delete g.cloNo; mark.push('clo'); } g.odnApp = [...new Set(String(g.odnApp || '').split(' ').filter(Boolean).concat(mark))].join(' '); next.push(r); }
-    odlClose(); const done = []; try { for (const r of next) { await dbPut('points', r); done.push(r.id); const i = points.findIndex((x) => x.id === r.id); if (i >= 0) points[i] = r; } }
-    catch (e) { LOG.warn('odl.write', errInfo(e)); for (const id of done) { const r0 = JSON.parse(was.get(id)); await dbPut('points', r0).catch(() => {}); const i = points.findIndex((x) => x.id === id); if (i >= 0) points[i] = r0; } toast('Not saved: the boxes could not be written. Nothing is changed.', 4500); return; }
-    const F = fibers(); let L2 = links(), k = nextFibN(F); const have = new Set(L2.map((l) => spanKey(l[0], l[1]))), n0 = k, cabOf = (c) => odnCabOf(c) || `F${c}`;
-    R.runs.forEach((r) => { const cab = cabOf(r.cores), path = r.path.map((id) => (by.get(id) || {}).id || id); path.slice(1).forEach((b, i) => { const s = spanKey(path[i], b); if (!have.has(s)) { have.add(s); L2 = L2.concat([linkWith(path[i], b, cab)]); } }); F.push({ n: k++, cab, side: 'auto', ex: false, ...(r.own ? { own: true } : {}), path, fromSt: '', toSt: '' }); });
-    const step = { id: uid(), project: q.project, how: q.how, snap, was, recs: [], lock0 }; if (R.runs.length) setRoute(L2, F); if (next.length) changedAfterApproval(q.project, 'record'); cloMemo = null; await cloSync('route'); odlSteps.set(step.id, step); routeUndo.push({ odl: step.id }); renderPoles(); if (routeMode) routeRefresh();
-    LOG.info('odl.write', { how: q.how, runs: R.runs.length, boxes: next.length }); const T = odnTree(), say = `${q.how === 'auto' ? 'Designed' : 'Linked'}: ${[R.runs.length ? (R.runs.length === 1 ? `RUN ${n0}` : `RUN ${n0} to ${k - 1}`) : '', R.n.naps ? odnMany(R.n.naps, 'NAP') : '', R.n.lcps ? odnMany(R.n.lcps, 'LCP') : '', R.n.clos ? odnMany(R.n.clos, 'closure') : ''].filter(Boolean).join(', ')}. ${T && T.notes.length ? `${odnMany(T.notes.length, 'note')} in ODN network. ` : ''}One Undo takes it all back.`;
+    const q = odl; if (!q || q.project !== S.project || !q.R || q.R.why) return; const lk = cefLockText(S.project); if (lk) { toast(String(lk), 6000); return; } const hadPh = await ppHave(); if (odl !== q) return; const cids = odlCids(q).of, R = q.R, now = new Date().toISOString(), by = odlAt(), next = [], snap = routeSnap(), lock0 = odlLock0(), ord0 = +(pmeta(q.project).odn || {}).ord || 0, rl0 = q.far != null || q.more != null ? JSON.stringify([(pmeta(q.project).odn || {}).rules || null, (pmeta(q.project).odn || {}).rules1 || null]) : '';
+    const was = new Map(points.filter((p) => p.project === q.project).map((p) => [p.id, JSON.stringify(p)])), nap = ODN.napType(pmeta()), fidMap = new Map(R.runs.map((r) => [r.fid, `F${uid()}`]));
+    /* (beta 7.82) the new poles: records of their own, Proposed, numbered along the cable; one that comes back within 3 m of the design before keeps its record */
+    const jnOf = [], old = (R.takes && R.takes.poles || []).map((id) => by.get(String(id))).filter(Boolean), kept = new Set(), made = [], fresh = new Map(), np = new Map((R.poles || []).map((x) => [String(x.id), x])); let ppN = +(/(\d+)$/.exec(drwNextNo('PP', q.project)) || [0, 1])[1];
+    R.runs.forEach((r) => r.path.forEach((id) => { const x = np.get(String(id)); if (!x || fresh.has(String(id))) return; const o = old.find((p) => !kept.has(p.id) && haversine(p, x) < 3 && (isJn(p) ? elemOf(p) : '') === (x.jn || '')); if (o) { kept.add(o.id); fresh.set(String(id), o); by.set(String(id), o); return; }
+      const n = { id: uid(), project: q.project, created: now, takenAt: now, source: 'map', poleId: `PP-${String(ppN++).padStart(4, '0')}`, poleType: globeType(), lat: x.lat, lon: x.lon, updated: now, by: byLine(), element: 'Pole', status: 'Proposed', details: [], boq: { odnApp: 'pole', ...(((pmeta(q.project).odn || {}).pp || {}).height ? { height: pmeta(q.project).odn.pp.height } : {}) }, remarks: '', closureId: '', nap: false, napId: '', nap2: false, nap2Id: '', closure: false, boxes: 0, marks: [], poleModel: false, models: [], gpsLat: null, gpsLon: null, accuracy: null, alt: null, adjusted: true }; if (x.jn) { ppN--; Object.assign(n, { element: x.jn, poleId: jnNextId(x.jn, points.filter((p) => p.project === q.project).concat([...fresh.values()])), poleType: '', boq: { odnApp: 'jn' } }); jnOf.push([n, x.att]); } else recTypeP(n); made.push(n.id); fresh.set(String(id), n); by.set(String(id), n); }));
+    jnOf.forEach(([n, held]) => { n.att = held.map((id) => (by.get(String(id)) || {}).id || String(id)); }); // ((beta 7.83) a pull-off's or cross-over's poles)
+    const drop = old.filter((p) => !kept.has(p.id) && !ppWorked(p, hadPh) && !(tmHooks.locked && tmHooks.locked(p.id, 'edit'))), isNew = new Set(made);
+    const cut = new Map((R.takes ? R.takes.lcps.concat(R.takes.clos) : []).map((id) => [String(id), odlBare(by.get(String(id)), R.takes)])), put = new Map((R.boxes || []).map((b) => [String(b.id), b])); // ((beta 7.81) designed again: the LCPs and closures of the design before go; one that comes back to its place keeps what is on it)
+    for (const id of new Set([...cut.keys(), ...put.keys()])) { const b = put.get(id) || { id, nap: 0, lcp: 0, clo: 0 }, p0 = by.get(id); if (!p0 || (tmHooks.locked && tmHooks.locked(p0.id, 'edit'))) continue; const q0 = cut.get(id) || p0, r = { ...q0, boq: { ...(q0.boq || {}) }, updated: now, updatedBy: byLine() }, g = r.boq, mark = [];
+      const box = (t) => { if (cut.has(id) && t === 'LCP 1x4' && R.takes.lcps.includes(p0.id)) { const s = p0.nap2 && /^LCP/.test((p0.boq || {}).nap2Type || '') ? 2 : 1, f = s === 2 ? ['nap2', 'nap2Id'] : ['nap', 'napId'], B2 = s === 2 ? ['nap2Type', 'nap2St', 'nap2Sz', 'nap2Odn'] : ['napType', 'napSt', 'napSz', 'napOdn']; f.forEach((k) => { r[k] = p0[k]; }); B2.forEach((k) => { if (k in (p0.boq || {})) g[k] = p0.boq[k]; }); mark.push(s === 2 ? 'n2' : 'n1'); return; } if (!r.nap) { r.nap = true; r.napId = ''; g.napType = t; g.napSt = 'New'; mark.push('n1'); } else if (!r.nap2) { r.nap2 = true; r.nap2Id = ''; g.nap2Type = t; g.nap2St = 'New'; mark.push('n2'); } };
+      for (let i = 0; i < b.nap; i++) box(nap); for (let i = 0; i < b.lcp; i++) box('LCP 1x4'); delete g.odnOn; if (b.on) g.odnOn = fidMap.get(b.on) || ''; if (b.clo && !hasClo(r)) { r.closure = true; r.closureId = R.takes && R.takes.clos.includes(p0.id) ? odnShut(p0).closureId || '' : ''; g.cloSt = 'New'; g.cloAuto = true; delete g.cloNo; mark.push('clo'); } g.odnApp = [...new Set(String(g.odnApp || '').split(' ').filter(Boolean).concat(mark))].join(' '); if (!g.odnApp) delete g.odnApp; const J = (x) => JSON.stringify({ ...x, updated: 0, updatedBy: 0 }); if (J(r) !== J(p0) || isNew.has(p0.id)) next.push(r); }
+    for (const n of fresh.values()) if (isNew.has(n.id) && !next.some((r) => r.id === n.id)) next.push(n);
+    if (R.takes) { next.forEach((r) => { delete r.ppWas; }); points.forEach((p) => { if (p.project !== q.project || !p.ppWas || drop.includes(p) || next.some((r) => r.id === p.id) || (tmHooks.locked && tmHooks.locked(p.id, 'edit'))) return; const { ppWas, ...r } = p; next.push({ ...r, updated: now, updatedBy: byLine() }); }); } // ((beta 7.83, gap N12) designed again: no way back to the new pole of the design before)
+    odlClose(); const done = []; try { for (const r of next) { await dbPut('points', r); done.push(r.id); const i = points.findIndex((x) => x.id === r.id); if (i >= 0) points[i] = r; else points.push(r); } }
+    catch (e) { LOG.warn('odl.write', errInfo(e)); for (const id of done) { if (isNew.has(id)) { await dbDel('points', id).catch(() => {}); points = points.filter((x) => x.id !== id); continue; } const r0 = JSON.parse(was.get(id)); await dbPut('points', r0).catch(() => {}); const i = points.findIndex((x) => x.id === id); if (i >= 0) points[i] = r0; } toast('Not saved: the boxes could not be written. Nothing is changed.', 4500); return; }
+    if (q.far != null || q.more != null) { S.meta[q.project] = { ...pmeta(q.project), odn: { ...odlMeta(q).odn } }; persist(); }
+    if (R.takes) { const o = { ...(pmeta(q.project).odn || {}), ord: 1 }; delete o.lock; S.meta[q.project] = { ...pmeta(q.project), odn: o }; persist(); }
+    const F0 = fibers(), F = R.takes ? F0.filter((f) => f.ex) : F0; let L2 = links(); if (R.takes) { const used = new Set(), old = new Set(), each = (f, U) => (f.path || []).slice(1).forEach((b, i) => U.add(spanKey(f.path[i], b))); F.forEach((f) => each(f, used)); F0.filter((f) => !f.ex).forEach((f) => each(f, old)); R.runs.forEach((r) => each({ path: r.path.map((id) => (by.get(id) || {}).id || id) }, used)); L2 = L2.filter((l) => { const s = spanKey(l[0], l[1]); return used.has(s) || !old.has(s); }); } // (its spans go with it, but for the ones a cable uses still)
+    let k = nextFibN(F); const have = new Set(L2.map((l) => spanKey(l[0], l[1]))), n0 = k, cabOf = (c) => q.cab || odnCabOf(c) || `F${c}`; // (q.cab: Link along the roads, the type picked)
+    R.runs.forEach((r) => { const cab = cabOf(r.cores), path = r.path.map((id) => (by.get(id) || {}).id || id); path.slice(1).forEach((b, i) => { const s = spanKey(path[i], b); if (!have.has(s)) { have.add(s); L2 = L2.concat([linkWith(path[i], b, cab)]); } }); F.push({ n: k++, cab, side: 'auto', ex: false, fid: fidMap.get(r.fid) || `F${uid()}`, ...(cids.has(r.fid) ? { cableId: cids.get(r.fid) } : {}), ...(r.own ? { own: true } : {}), ...(r.tk ? { tk: 1, ...(r.of ? { of: fidMap.get(r.of) || r.of } : {}) } : {}), path, fromSt: '', toSt: '' }); });
+    if (drop.length) await odlDrop(q.project, drop);
+    if (isOdn(q.project)) { const o = pmeta(q.project).odn || {}, T0 = odnTree(q.project); if (+o.ord !== 1 && !(T0 && T0.naps.length)) { S.meta[q.project] = { ...pmeta(q.project), odn: { ...o, ord: 1 } }; persist(); } } // ((beta 7.80) the first network of a project made before: its NAPs are numbered along the route)
+    const step = { id: uid(), project: q.project, how: q.how, snap, was, recs: [], made, ...(drop.length ? { cut: drop.map((p) => was.get(p.id)) } : {}), lock0, ...(R.takes ? { ord0 } : {}), ...(rl0 ? { rl0 } : {}) }; if (R.runs.length) setRoute(L2, F); if (next.length) changedAfterApproval(q.project, 'record'); cloMemo = null; await cloSync('route'); { const D1 = new Set(next.filter((r) => r.closure && /\bclo\b/.test(String((r.boq || {}).odnApp || ''))).map((r) => r.id)); await dnPut(q.project, dnWant(q.project).map((x) => x.p).filter((p) => D1.has(p.id)), true); } if (q.how === 'auto') await cloNumber(q.project); odlSteps.set(step.id, step); routeUndo.push({ odl: step.id }); renderPoles(); if (routeMode) routeRefresh();
+    LOG.info('odl.write', { how: q.how, runs: R.runs.length, boxes: next.length, poles: made.length }); const T = odnTree(), say = `${q.how === 'auto' ? (R.takes ? 'Designed again' : 'Designed') : 'Linked'}: ${[R.runs.length ? (R.runs.length === 1 ? `RUN ${n0}` : `RUN ${n0} to ${k - 1}`) : '', made.length > jnOf.length ? odnMany(made.length - jnOf.length, 'new pole') : '', ...['Pull-off', 'Cross-over'].map((k) => { const c = jnOf.filter(([n]) => n.element === k).length; return c ? odnMany(c, JN[k].name) : ''; }), R.n.naps ? odnMany(R.n.naps, 'NAP') : '', R.n.lcps ? odnMany(R.n.lcps, 'LCP') : '', R.n.clos ? odnMany(R.n.clos, 'closure') : '', R.n.dns ? odnMany(R.n.dns, 'Dummy NAP') : ''].filter(Boolean).join(', ')}. ${T && T.notes.length ? `${odnMany(T.notes.length, 'note')} in ODN network. ` : ''}One Undo takes it all back.`;
+    const idle = q.how === 'auto' ? odlIdle(q.project) : []; if (idle.length) { step.idle = idle; cloBarShow(`${say} The design does not use ${odnMany(idle.length, 'pole')}: hide ${idle.length === 1 ? 'it' : 'them'} on the plan?`, [['odlhide', idle.length === 1 ? 'Hide it' : 'Hide them', true, step.id], ['odlundo', 'Undo', false, step.id], ['ok', 'Keep']], 'done', 0); return; } /* (the bar waits for the answer) */
     cloBarShow(say, [['odlundo', 'Undo', false, step.id], ['ok', 'OK']], 'done', 12000);
+  }
+  /** (beta 7.82, the owner: "Closures on the MAP and Drawing does not relate to the splicing details. it should be relatable and be able to backtrack") The closures of an ODN project's cables, in the order the cables go from
+      the OLT: [{ p: the record, id: its ID, on: the cable it is on, to: the cables that start there }]. The plan, the Map and the splicing all show the record's own closure ID: one with none was "PROPOSED CLOSURE" on
+      the plan and its pole's name in the splicing. */
+  function cloList(name) {
+    const T = odnTree(name || S.project), by = new Map(points.filter((p) => p.project === (name || S.project)).map((p) => [String(p.id), p])), out = new Map(); if (!T) return [];
+    T.cables.forEach((c) => c.ids.forEach((id) => { const p = by.get(String(id)), sh = odnShut(p); if (!p || elemOf(p) !== 'Pole' || !hasClo(sh)) return; const x = out.get(p.id) || out.set(p.id, { p, id: String(sh.closureId || '').trim(), on: c.name, to: [] }).get(p.id); if (c.up && c.ids[0] === id) x.to.push(c.name); })); return [...out.values()];
+  }
+  /** Those with no ID get the next numbers (CL-0001 …), in that order. Returns how many. */
+  async function cloNumber(name) {
+    const L0 = cloList(name).filter((x) => !x.id && !(tmHooks.locked && tmHooks.locked(x.p.id, 'edit'))); let k = 0; const NX = {}, next = (pre) => { if (!NX[pre]) NX[pre] = +(/(\d+)$/.exec(drwNextNo(pre, name)) || [0, 1])[1]; return `${pre}-${String(NX[pre]++).padStart(4, '0')}`; }; // ((beta 7.83) a Dummy NAP: DN-0001)
+    for (const x of L0) { const p = points.find((q) => q.id === x.p.id); if (!p) continue; const r = { ...p, ...(ODN.dnSlot(p) && !hasClo(p) ? { [ODN.dnSlot(p) === 2 ? 'nap2Id' : 'napId']: dnNext(p.id, name) } : { closureId: next('CL') }), updated: new Date().toISOString(), updatedBy: byLine() }; await dbPut('points', r); points[points.indexOf(p)] = r; k++; }
+    if (k) { cloMemo = null; odnMemo = { k: '', v: null, runs: [] }; } return k;
+  }
+  /* ---- (beta 7.83, the owner, 29 Dec 2026, photo 1: "for the closures on the 12C fiber, please use Dummy NAP every time"; beta 7.84: "ODN dummy NAP should have the same model as the Dummy NAP on Access network type") A splice
+     place on a 12C cable is a Dummy NAP: a box of its pole, as on ACCESS (the NAP box kind Dummy NAP, 12C, its ID PLA ID_Cxx_Dyy: xx the sub-feeder's number, yy counted along it). New ones get it by themselves (Auto design, Link
+     like a planner, Add closure, a closure ticked on a pole); the ones that are there already with one tap on the ODN network page, with Undo. On the feeder (72C, 144C) a closure stays one. A pole with two boxes already keeps it
+     as its closure, marked (boq.cloDn). ---- */
+  const dnAt = (id, T) => { const t = T || odnTree(); return !!t && ODN.lightAt({ cables: t.cables.map((c) => ({ ids: c.ids, cores: c.cores })) }, id); };
+  const dnFull = (p) => !!(p.nap || p.napId) && !!(p.nap2 || p.nap2Id);
+  const dnWant = (name) => { const T = isOdn(name) ? odnTree(name) : null; return T ? cloList(name).filter((x) => elemOf(x.p) === 'Pole' && hasClo(x.p) && (!(x.p.boq || {}).cloDn || !dnFull(x.p)) && (x.p.boq || {}).cloSt !== 'Existing' && dnAt(x.p.id, T)) : []; };
+  /** The next ID of a Dummy NAP at a pole (dummyNapIdFor), for the project name. */
+  const DN_APP = /^(?:CL-\d+|DN-\d+|.*_C\d+_D\d+)$/i;
+  function dnNext(id, name, extra) {
+    const pla = String(site3(name || S.project).plaId).replace(/\s+/g, '').toUpperCase() || 'PLA', tag = `${pla}_C${String(ODN.dnCable(odnTree(name || S.project), id)).padStart(2, '0')}_D`; let n = 0; const see = (x) => { const t = String(x || '').toUpperCase(); if (t.startsWith(tag)) n = Math.max(n, parseInt(t.slice(tag.length), 10) || 0); };
+    points.forEach((q) => { if (q.project === (name || S.project) && q.id !== id) [q.napId, q.nap2Id, q.closureId].forEach(see); }); (extra || []).forEach(see); return `${tag}${String(n + 1).padStart(2, '0')}`;
+  }
+  /** A record with a closure made one with a Dummy NAP (changed in place): its size, New or Existing, the ID typed; the app's mark goes over to the box. No free box: the closure is marked one. Returns true. */
+  function dnTurn(r) {
+    const b = r.boq = { ...(r.boq || {}) }, id = String(r.closureId || '').trim(), k = ODN.dnPut(r, DN_APP.test(id) ? '' : id, b.clo && /^(12|24)C$/.test(b.clo) ? b.clo : '12C', b.cloSt); if (!k) { b.cloDn = 1; b.clo = b.clo || '12C'; return true; }
+    r.closure = false; r.closureId = ''; ['clo', 'cloSt', 'cloAuto', 'cloCef', 'cloApp', 'cloDn'].forEach((f) => delete b[f]); if (/\bclo\b/.test(b.odnApp || '')) b.odnApp = String(b.odnApp).split(' ').map((x) => (x === 'clo' ? `n${k}` : x)).join(' '); return true;
+  }
+  /** For the plan: a Dummy NAP that beta 7.83 kept as a marked closure, drawn as the box it is (its ID as it is); the record is not changed. */
+  function dnBoxed(p) { if (!p.closure || !(p.boq || {}).cloDn || dnFull(p) || elemOf(p) !== 'Pole') return p; const r = { ...p }, id = p.closureId || ''; dnTurn(r); if (!hasClo(r)) r[ODN.dnSlot(r) === 2 ? 'nap2Id' : 'napId'] = id; return r; }
+  /** Those closures (records) made Dummy NAPs, each with its ID; keep: one that comes back to its place keeps its ID while it is still its sub-feeder's. Returns the records before, as text. */
+  async function dnPut(name, L, keep) {
+    const was = []; for (const p0 of L) { const i = points.findIndex((q) => q.id === p0.id), p = points[i]; if (!p || (tmHooks.locked && tmHooks.locked(p.id, 'edit'))) continue; const r = { ...p, updated: new Date().toISOString(), updatedBy: byLine() }, id0 = String(p.closureId || '').trim(); dnTurn(r);
+      const k = hasClo(r) ? 0 : ODN.dnSlot(r), f = k === 2 ? 'nap2Id' : k ? 'napId' : 'closureId'; if (!r[f] || (!k && DN_APP.test(r[f]))) { const nx = dnNext(p.id, name), tag = nx.replace(/\d+$/, ''); r[f] = keep && id0.toUpperCase().startsWith(tag) && !points.some((q) => q.project === name && q.id !== p.id && [q.napId, q.nap2Id, q.closureId].some((x) => String(x || '').toUpperCase() === id0.toUpperCase())) ? id0 : nx; }
+      was.push(JSON.stringify(p)); await dbPut('points', r); points[i] = r; }
+    if (was.length) { cloMemo = null; odnMemo = { k: '', v: null, runs: [] }; } return was;
+  }
+  async function dnAll() {
+    if (!permGate('edit', 'record')) return; const name = S.project, lk = cefLockText(name); if (lk) { toast(String(lk), 6000); return; } const was = await dnPut(name, dnWant(name).map((x) => x.p)); if (!was.length) return; const st = { id: uid(), project: name, how: 'dn', full: was }; odlSteps.set(st.id, st); changedAfterApproval(name, 'record'); renderPoles(); odnRender(); LOG.info('odn.dn', { n: was.length });
+    cloBarShow(`${odnMany(was.length, 'closure is a', 'closures are')} Dummy NAP${was.length === 1 ? '' : 's'} now.`, [['odlundo', 'Undo', false, st.id], ['ok', 'OK']], 'done', 12000);
+  }
+  /** The button of the ODN network page, for a design made before: one Undo. */
+  async function cloNumberAll() {
+    if (!permGate('edit', 'record')) return; const name = S.project, was = cloList(name).filter((x) => !x.id).map((x) => JSON.stringify(x.p)); const n = await cloNumber(name); if (!n) return; const st = { id: uid(), project: name, how: 'ids', ids: was.map((j) => points.find((p) => p.id === JSON.parse(j).id)).filter((p) => p && odnShut(p).closureId).map((p) => [p.id, odnShut(p).closureId]) }; odlSteps.set(st.id, st); changedAfterApproval(name, 'record'); renderPoles(); odnRender(); cloBarShow(`${odnMany(n, 'closure')} ${n === 1 ? 'has its' : 'have their'} ID now.`, [['odlundo', 'Undo', false, st.id], ['ok', 'OK']], 'done', 12000);
+  }
+  /** (beta 7.83, the owner's gap N12) The IDs that button gave which are still there, [{ p, cid }]: the way back takes off only these, and what was typed since stays. The row on the network page stays until the app closes. */
+  const cloGiven = (name) => [...odlSteps.values()].filter((st) => st.how === 'ids' && st.project === name).flatMap((st) => st.ids.map(([id, cid]) => ({ st, cid, p: points.find((q) => q.id === id) })).filter((x) => x.p && odnShut(x.p).closureId === x.cid));
+  async function cloUngive(name) {
+    if (!permGate('edit', 'record')) return false; const L = cloGiven(name), now = new Date().toISOString(); let n = 0;
+    for (const x of L) { const lk = tmHooks.locked ? tmHooks.locked(x.p.id, 'edit') : ''; if (lk) { toast(lk, 6000); break; } const r = { ...x.p, [hasClo(x.p) || !ODN.dnSlot(x.p) ? 'closureId' : ODN.dnSlot(x.p) === 2 ? 'nap2Id' : 'napId']: '', updated: now, updatedBy: byLine() }; await dbPut('points', r); points[points.findIndex((q) => q.id === r.id)] = r; n++; }
+    for (const [k, st] of [...odlSteps]) if (st.how === 'ids' && st.project === name && !cloGiven(name).some((x) => x.st === st)) odlSteps.delete(k);
+    if (n) { changedAfterApproval(name, 'record'); cloMemo = null; odnMemo = { k: '', v: null, runs: [] }; await cloSync('route'); renderPoles(); if (!$('odnNet').hidden) odnRender(); } return n;
+  }
+  /** The menu of a closure on the map: its record, the splicing there, the Drawing. */
+  function cloMenu(p, e, on) { const A = [{ a: 'rec', t: 'Open the record', tip: `The record of ${p.poleId || 'this pole'}`, ico: '#i-list', go: () => openEditorFor(p.id) }, ...(on ? [] : [lkItem({ clo: String(p.id) })]), ...splItem(isOdn() ? `clo:${p.id}` : String(p.id)), drwItem(p.id, 'at this closure'), ...ppItems(p)]; mapMenu(A, e, ODN.shut(p).closureId || (ODN.isDn(p) ? 'Dummy NAP with no ID' : 'Closure with no ID')); }
+  async function cloOnDraw(id) { const p = points.find((x) => x.id === id); if (!p) return; if (splHooks.toDraw) return splHooks.toDraw(id); }
+  /* ---- (beta 7.82, the owner: "allow user to update or change to electrical if a resurvey says it has a pole nearby to use it instead of proposing new pole") A proposed pole of an ODN plan and a pole that stands there:
+     the surveyed pole's record (its ID, type, photos, place) goes into the proposed one's, which keeps its own key: the cables, the closure, the boxes and the splicing stay as they are. One Undo. ---- */
+  const PP_NEAR = 40, ppIs = (p) => !!p && elemOf(p) === 'Pole' && p.status === 'Proposed' && isOdn(p.project) && !isAcc(p.project) && svPurpose(p.project) === 'As-plan';
+  /** The poles that can take its place: surveyed ones on no cable, with no box of their own, the nearest first. */
+  function ppNear(p) { const on = onCableIds(p.project); return points.filter((x) => x.project === p.project && x.id !== p.id && elemOf(x) === 'Pole' && x.status !== 'Proposed' && !on.has(String(x.id)) && !x.nap && !x.nap2 && !hasClo(x) && Number.isFinite(+x.lat)).map((x) => ({ p: x, d: haversine(p, x) })).filter((x) => x.d <= PP_NEAR).sort((a, b) => a.d - b.d); }
+  const PP_KEEP = ['nap', 'napId', 'nap2', 'nap2Id', 'closure', 'closureId', 'opm'], PP_BOQ = ['napType', 'napSt', 'napSz', 'nap2Type', 'nap2St', 'nap2Sz', 'cloSt', 'clo', 'cloAuto', 'cloNo', 'cloDn', 'cloCef', 'cloApp', 'odnApp', 'odnOn', 'napOdn', 'nap2Odn'];
+  async function ppTake(id, by) {
+    const p = points.find((x) => x.id === id), x = points.find((q) => q.id === by); if (!ppIs(p) || !x || !permGate('edit', 'record')) return false; for (const q of [p, x]) { const lk = tmHooks.locked ? tmHooks.locked(q.id, 'edit') : ''; if (lk) { toast(lk, 6000); return false; } }
+    const A = await phWhole(x.id), B = await phWhole(p.id), k = B ? uid() : '', bare = (q) => { const { ppWas, ...o } = q; return JSON.parse(JSON.stringify(o)); };
+    const r = { ...ppMerged(p, x, k, !!A), updated: new Date().toISOString(), updatedBy: byLine(), ppWas: { p: bare(p), x: bare(x), k, a: !!A, at: new Date().toISOString() } };
+    try { await phFree([x.id, p.id]); await dbBoth((P, F) => { P.put(r); P.delete(x.id); if (B) F.put({ ...B, id: k }); if (A) { F.put({ ...A, id: p.id }); F.delete(x.id); } else if (B) F.delete(p.id); }); } catch (e) { LOG.warn('pp.take', errInfo(e)); toast(`Not changed: the ${DEV} could not keep the photos of the two poles (its storage may be full). Free some space, then try again.`, 8000); return false; }
+    points = points.filter((q) => q.id !== x.id); points[points.findIndex((q) => q.id === p.id)] = r; ppGone(p.project, x.id, true); const st = { id: uid(), project: p.project, how: 'pole', pp: p.id }; odlSteps.set(st.id, st); changedAfterApproval(p.project, 'record'); cloMemo = null; await cloSync('route'); renderPoles(); LOG.info('pp.take', { m: Math.round(haversine(p, x)), photo: !!A, both: !!(A && B) });
+    cloBarShow(`${recName(x) || x.poleId} is used in place of ${p.poleId || 'the new pole'}.`, [['odlundo', 'Undo', false, st.id], ['ok', 'OK']], 'done', 12000); return true;
+  }
+  /** (beta 7.83, the owner's gap N2) The record of the surveyed pole x on the key of the new pole p: x's data, its photos first (its own photo under p's key); p's own photo as one more (key k, its label p's ID), p's remarks
+      after x's; the design's part (boxes, closure, tests) stays p's. a: x has a photo of its own. */
+  function ppMerged(p, x, k, a) {
+    const b = { ...(x.boq || {}) }; PP_BOQ.forEach((q) => { delete b[q]; if (q in (p.boq || {})) b[q] = p.boq[q]; }); if (b.odnApp) { b.odnApp = String(b.odnApp).split(' ').filter((m) => m && m !== 'pole').join(' '); if (!b.odnApp) delete b.odnApp; }
+    const r = { ...x, id: p.id, boq: b }; delete r.xHide; delete r.ppWas; PP_KEEP.forEach((q) => { if (q in p) r[q] = p[q]; else delete r[q]; });
+    const own = x.photos ? x.photos.map((q) => (String(q.pid) === String(x.id) ? { ...q, pid: p.id } : q)) : a ? [{ pid: p.id, label: 'Photo' }] : [], his = (k ? [{ pid: k, label: p.poleId || 'New pole', ...(p.takenAt ? { at: p.takenAt } : {}), ...((p.marks || []).length ? { marks: p.marks, ...(p.origPid ? { origPid: p.origPid } : {}) } : {}) }] : []).concat((p.photos || []).filter((q) => q && String(q.pid) !== String(p.id)).map((q) => ({ ...q, label: [p.poleId, q.label].filter(Boolean).join(' ') })));
+    if (his.length || x.photos) r.photos = own.concat(his); else delete r.photos; const say = [x.remarks, p.remarks].map((t) => String(t || '').trim()).filter((t, i, L) => t && L.indexOf(t) === i).join(' / '); if (say) r.remarks = say; return r;
+  }
+  /** A record's mark for the other copies that it was taken away (on), or is back. */
+  function ppGone(name, id, on) { const m = { ...pmeta(name) }, g = { ...(m.gone || {}) }; if (on) g[id] = new Date().toISOString(); else delete g[id]; m.gone = g; S.meta[name] = m; persist(); }
+  /** The way back: the new pole on its key again, with the design's part as it is now, and the surveyed one a pole of its own, with what was changed on it since. Right away: both exactly as they were. */
+  async function ppBack(id) {
+    const r = points.find((q) => q.id === id), w = r && r.ppWas; if (!w || !permGate('edit', 'record')) return false; const lk = tmHooks.locked ? tmHooks.locked(r.id, 'edit') : ''; if (lk) { toast(lk, 6000); return false; }
+    const p0 = w.p, x0 = w.x, r0 = ppMerged(p0, x0, w.k, w.a), same = (a, b) => JSON.stringify(a) === JSON.stringify(b), now = new Date().toISOString(), his = new Set([w.k].concat((p0.photos || []).map((q) => String(q.pid))).filter((q) => q && q !== String(p0.id)));
+    const since = (o, a, b, skip) => { for (const q of new Set(Object.keys(a || {}).concat(Object.keys(b || {})))) { if (skip.includes(q) || same((a || {})[q], (b || {})[q])) continue; if ((a || {})[q] === undefined) delete o[q]; else o[q] = a[q]; } return o; };
+    const x = since({ ...x0 }, r, r0, PP_KEEP.concat('id', 'boq', 'photos', 'remarks', 'ppWas', 'updated', 'updatedBy')); { const b = since({ ...(x0.boq || {}) }, r.boq, r0.boq, PP_BOQ); if (x0.boq || Object.keys(b).length) x.boq = b; }
+    if (!same(r.remarks, r0.remarks)) { let t = String(r.remarks || ''); const hisT = String(p0.remarks || '').trim(); if (hisT && String(x0.remarks || '').trim() !== hisT) t = t.replace(` / ${hisT}`, '').replace(hisT, '').trim(); x.remarks = t; }
+    const p = { ...p0, boq: { ...(p0.boq || {}) } }; PP_KEEP.forEach((q) => { if (q in r) p[q] = r[q]; else delete p[q]; }); PP_BOQ.forEach((q) => { if ((r.boq || {})[q] !== undefined) p.boq[q] = r.boq[q]; else delete p.boq[q]; }); if (/\bpole\b/.test(String((p0.boq || {}).odnApp || ''))) p.boq.odnApp = same((r.boq || {}).odnApp, (r0.boq || {}).odnApp) ? p0.boq.odnApp : ['pole', (r.boq || {}).odnApp].filter(Boolean).join(' '); if (!p0.boq && !Object.keys(p.boq).length) delete p.boq;
+    if (!same(r.photos, r0.photos)) { const L = (r.photos || [{ pid: r.id, label: 'Photo' }]), X = L.filter((q) => !his.has(String(q.pid))).map((q) => (String(q.pid) === String(r.id) ? { ...q, pid: x0.id } : q)), Q = L.filter((q) => his.has(String(q.pid))).map((q) => (q.pid === w.k ? { ...q, pid: p0.id, label: 'Photo' } : q)); if (X.length === 1 && X[0].pid === x0.id) delete x.photos; else x.photos = X; if (!p0.photos || (Q.length === 1 && Q[0].pid === p0.id)) delete p.photos; else p.photos = Q; }
+    const A = await phWhole(r.id), B = w.k ? await phWhole(w.k) : null; x.updated = p.updated = now;
+    try { await phFree([r.id, w.k].filter(Boolean)); await dbBoth((P, F) => { P.put(p); P.put(x); if (A) F.put({ ...A, id: x0.id }); if (B) F.put({ ...B, id: p0.id }); else if (A) F.delete(p0.id); if (w.k) F.delete(w.k); }); } catch (e) { LOG.warn('pp.back', errInfo(e)); toast(`Not changed: the ${DEV} could not keep the photos of the two poles (its storage may be full). Free some space, then try again.`, 8000); return false; }
+    points[points.findIndex((q) => q.id === r.id)] = p; points = points.filter((q) => q.id !== x.id).concat(x); ppGone(p.project, x.id, false); changedAfterApproval(p.project, 'record'); cloMemo = null; odnMemo = { k: '', v: null, runs: [] }; await cloSync('route'); renderPoles(); if (!$('odnNet').hidden) odnRender(); LOG.info('pp.back', {}); return true;
+  }
+  const ppSay = (x) => `${recName(x.p) || x.p.poleId || 'A pole with no ID'} · ${Math.round(x.d)} m`;
+  /** From the proposed pole: which surveyed pole takes its place, or the pole that stands right there. */
+  async function ppAsk(id) {
+    const p = points.find((x) => x.id === id); if (!ppIs(p)) return; const L0 = ppNear(p).slice(0, 5), nm = p.poleId || 'this new pole';
+    const v = await ask(`Is there a pole at ${nm}?`, L0.length ? `A surveyed pole within ${PP_NEAR} m can take its place: the cables, the closure and the boxes go to it.` : `No free surveyed pole is within ${PP_NEAR} m. If one stands right there, change ${nm} to an existing pole.`, [...L0.map((x, i) => ({ label: `Use ${ppSay(x)}`, value: x.p.id, primary: !i })), { label: 'A pole stands right here', value: 'here', ...(L0.length ? {} : { primary: true }) }, { label: 'Cancel', value: '' }]); if (!v) return; if (v !== 'here') return ppTake(p.id, v); return ppHere(p.id);
+  }
+  /** It stands there: the record opened as an existing pole, for its ID, owner and photo. */
+  async function ppHere(id) { if (!ed || ed.id !== id) { await closeAll(); await openEditorFor(id); } if (!ed || ed.id !== id) return; ed.status = 'Existing'; ed.stTouched = true; applyElement(); if (PP_RE.test($('poleId').value.trim().toUpperCase())) { $('poleId').value = suggestId('Pole', ed.type); ed.idTouched = false; } renderEdXHide(); toast('Existing now: put its ID and owner, take its photo, then Save', 5000); }
+  /** A pole just surveyed beside a proposed one: asked at once. */
+  async function ppOffer(id) {
+    const x = points.find((q) => q.id === id); if (!x || elemOf(x) !== 'Pole' || x.status === 'Proposed' || !isOdn(x.project) || isAcc(x.project) || onCableIds(x.project).has(String(x.id)) || x.nap || hasClo(x)) return false; const on = onCableIds(x.project), P = points.filter((p) => ppIs(p) && p.project === x.project && on.has(String(p.id))).map((p) => ({ p, d: haversine(p, x) })).filter((q) => q.d <= PP_NEAR).sort((a, b) => a.d - b.d)[0]; if (!P) return false;
+    const a = P.p.poleId || 'a new pole', n = recName(x) || x.poleId; if (!(await ask(`Use ${n} in place of ${a}?`, `${a} is proposed ${Math.round(P.d)} m from here. With ${n} no new pole is needed there: its cables, closure and boxes go to ${n}.`, [{ label: 'Keep both', value: false }, { label: `Use ${n}`, value: true, primary: true }]))) return false; return ppTake(P.p.id, x.id);
+  }
+  /** Offered for a new pole Auto design put, and for any proposed one with a surveyed pole near it. */
+  const ppCan = (p) => ppIs(p) && permOk('edit') && (/\bpole\b/.test(String((p.boq || {}).odnApp || '')) || ppNear(p).length > 0);
+  /** (beta 7.83, the owner's gap N12) A surveyed pole used in place of a new one: the way back stays in its menu and on its record (r.ppWas, kept by ppTake) until the plan is designed again. */
+  const ppWay = (p) => (p && p.ppWas && elemOf(p) === 'Pole' && isOdn(p.project) && permOk('edit') ? p.ppWas.p.poleId || 'the new pole' : '');
+  async function ppPut(id) { const p = points.find((q) => q.id === id), a = p && ppWay(p), n = p && (recName(p) || p.poleId); if (!a) return; if (await ppBack(id)) { cloBarHide(); toast(`${a} is back on its cables. ${n} is a pole of its own again.`, 5000); } }
+  const ppItems = (p) => (ppWay(p) ? [{ a: 'ppback', t: `Put ${ppWay(p)} back`, tip: `${recName(p) || p.poleId} is a pole of its own again`, ico: '#i-pin', go: () => guard(() => ppPut(p.id), 'Not changed') }] : ppCan(p) ? [{ a: 'pp', t: 'Use an existing pole here', tip: 'A pole found on site takes the place of this proposed one', ico: '#i-pin', go: () => ppAsk(p.id) }] : []);
+  /** Records taken away with their marks for the other copies (as Delete leaves them); back again by odlUndo. */
+  async function odlDrop(name, L0) { const g = {}, t = new Date().toISOString(); for (const p of L0) { await dbDel('points', p.id); g[p.id] = t; } points = points.filter((p) => !g[p.id]); const m = { ...pmeta(name) }; m.gone = { ...(m.gone || {}), ...g }; S.meta[name] = m; persist(); }
+  /** (beta 7.82, the owner: "after the auto design is accepted, the app should propose poles that are unused to be hidden on the plan since it is not being used but is readily available if needed during some design changes")
+      The poles on no cable with nothing on them, not hidden yet. Hide is the app's own (xHide): off the Drawing, the plan and the files, faded on the Map; a cable put on one shows it again by itself. */
+  function odlIdle(name) { const on = onCableIds(name); return points.filter((p) => p.project === name && elemOf(p) === 'Pole' && !on.has(String(p.id)) && !p.xHide && !p.nap && !p.nap2 && !hasClo(p)).map((p) => p.id); }
+  async function odlHide(id, on) {
+    const st = odlSteps.get(id), L = st && (on ? st.idle : st.hid); if (!L || !L.length || st.project !== S.project) return; const n = await xHideSet(L, on); if (on) st.hid = L; else delete st.hid; renderPoles(); if (!$('odnNet').hidden) odnRender();
+    if (on && n) cloBarShow(`${odnMany(n, 'pole')} hidden: faded on the Map, off the Drawing, the plan and the files. A cable put on one shows it again; so does ODN network, for all of them.`, [['odlshow', 'Show again', false, id], ['odlundo', 'Undo the design', false, id], ['ok', 'OK']], 'done', 15000);
   }
   /** Undo of an accepted proposal: the route as it was, and on each record the boxes and their IDs (what else was typed on it since stays). */
   const odlLock0 = () => JSON.stringify((pmeta(S.project).odn || {}).lock || null); // (the kept numbers as they are before a step)
   async function odlUndo(id) {
-    const st = odlSteps.get(id); if (!st || st.project !== S.project) return false; odlSteps.delete(id); for (let i = routeUndo.length - 1; i >= 0; i--) if (routeUndo[i] && routeUndo[i].odl === id) routeUndo.splice(i, 1);
-    let n = 0; for (const p of points.filter((x) => x.project === st.project && st.was.has(x.id))) { const w = JSON.parse(st.was.get(p.id)), r = { ...p, boq: { ...(p.boq || {}) } }, wb = w.boq || {}; ODL_BOX.forEach((k) => { if (k in w) r[k] = w[k]; else delete r[k]; }); ODL_BOQ.forEach((k) => { if (k in wb) r.boq[k] = wb[k]; else delete r.boq[k]; }); if (JSON.stringify(r.boq) === JSON.stringify(p.boq || {}) && ODL_BOX.every((k) => JSON.stringify(r[k]) === JSON.stringify(p[k]))) continue; r.updated = new Date().toISOString(); try { await dbPut('points', r); } catch (e) { toast('Could not undo: try again', 3000); return false; } const i = points.findIndex((x) => x.id === p.id); if (i >= 0) points[i] = r; n++; }
-    if (st.made && st.made.length) { const g = {}; for (const x of st.made) { const p = points.find((q) => q.id === x); if (!p || (p.photos && p.photos.length)) continue; await dbDel('points', x); g[x] = new Date().toISOString(); } points = points.filter((p) => !g[p.id]); const m = { ...pmeta(st.project) }; m.gone = { ...(m.gone || {}), ...g }; S.meta[st.project] = m; } /* (a pole it made goes again, unless it has photos by now) */
+    const st = odlSteps.get(id); if (!st || st.project !== S.project) return false; if (st.how === 'ids') { const n = await cloUngive(st.project); cloBarHide(); if (n) toast('Undone: the closures are as they were', 3000); return !!n; } odlSteps.delete(id); if (st.pp) { const ok = await ppBack(st.pp); cloBarHide(); if (ok) toast('Undone: the proposed pole is back', 3000); return ok; } if (st.full) { const m = { ...pmeta(st.project) }, g = { ...(m.gone || {}) }; for (const j of st.full) { const r = JSON.parse(j), i = points.findIndex((x) => x.id === r.id); await dbPut('points', r); if (i >= 0) points[i] = r; else points.push(r); delete g[r.id]; } m.gone = g; S.meta[st.project] = m; persist(); changedAfterApproval(st.project, 'record'); cloMemo = null; odnMemo = { k: '', v: null, runs: [] }; await cloSync('route'); renderPoles(); if (!$('odnNet').hidden) odnRender(); cloBarHide(); toast(st.how === 'size' ? 'Undone: the poles are as they were' : st.how === 'dn' ? 'Undone: the closures are as they were' : 'Undone: the proposed pole is back', 3000); return true; } /* (beta 7.82) */ for (let i = routeUndo.length - 1; i >= 0; i--) if (routeUndo[i] && routeUndo[i].odl === id) routeUndo.splice(i, 1);
+    const stay = []; let n = 0; for (const p of points.filter((x) => x.project === st.project && st.was.has(x.id))) { const w = JSON.parse(st.was.get(p.id)), r = { ...p, boq: { ...(p.boq || {}) } }, wb = w.boq || {}; ODL_BOX.forEach((k) => { if (k in w) r[k] = w[k]; else delete r[k]; }); ODL_BOQ.forEach((k) => { if (k in wb) r.boq[k] = wb[k]; else delete r.boq[k]; }); if (JSON.stringify(r.boq) === JSON.stringify(p.boq || {}) && ODL_BOX.every((k) => JSON.stringify(r[k]) === JSON.stringify(p[k]))) continue; r.updated = new Date().toISOString(); try { await dbPut('points', r); } catch (e) { toast('Could not undo: try again', 3000); return false; } const i = points.findIndex((x) => x.id === p.id); if (i >= 0) points[i] = r; n++; }
+    if (st.hid && st.hid.length) await xHideSet(st.hid, false);
+    if (st.cut && st.cut.length) { const m = { ...pmeta(st.project) }, g = { ...(m.gone || {}) }; for (const j of st.cut) { const r = JSON.parse(j); if (points.some((p) => p.id === r.id)) continue; await dbPut('points', r); points.push(r); delete g[r.id]; } m.gone = g; S.meta[st.project] = m; persist(); } /* ((beta 7.82) the new poles of the design before, back again) */
+    if (st.made && st.made.length) { const g = {}; const H = await ppHave(); for (const x of st.made) { const p = points.find((q) => q.id === x); if (!p) continue; if (st.how === 'kmz' ? H.has(String(p.id)) || (p.photos || []).length : p.status !== 'Proposed' || ppWorked(p, H)) { const r = { ...ppStrip(p), updated: new Date().toISOString() }; await dbPut('points', r); points[points.indexOf(p)] = r; if (st.how === 'auto') stay.push(r.poleId || 'a pole with no ID'); continue; } await dbDel('points', x); g[x] = new Date().toISOString(); } points = points.filter((p) => !g[p.id]); const m = { ...pmeta(st.project) }; m.gone = { ...(m.gone || {}), ...g }; S.meta[st.project] = m; } /* (a pole it made goes again, unless it has photos by now) */
     if (st.odn0) { const o = { ...(pmeta(st.project).odn || {}) }, o0 = JSON.parse(st.odn0), m0 = new Set((o0.areas || []).map((x) => x.id)); const sw = new Map((st.swapped || []).map((x) => [x.id, x])), A = (o.areas || []).filter((x) => m0.has(x.id) || x.src !== 'kmz').map((x) => sw.get(x.id) || x); /* ((beta 7.76, data link 23) a cluster it replaced: the old one again) */ if (A.length) o.areas = A; else delete o.areas; if (o0.lcp) o.lcp = o0.lcp; else delete o.lcp; if (o0.split) o.split = o0.split; else delete o.split; /* ((beta 7.77) its NAPs' splitters) */ S.meta[st.project] = { ...pmeta(st.project), odn: o }; persist(); odkSaid = null; }
-    if (st.lock0) { const o = { ...(pmeta(st.project).odn || {}) }, l = JSON.parse(st.lock0); if (l) o.lock = l; else delete o.lock; if (JSON.stringify(o) !== JSON.stringify(pmeta(st.project).odn || {})) { S.meta[st.project] = { ...pmeta(st.project), odn: o }; persist(); } } /* ((beta 7.76, data link 22) the numbers an export or the reference had kept: as they were before the step) */
-    setRoute(st.snap.l, st.snap.f); changedAfterApproval(st.project, 'record'); cloMemo = null; await cloSync('route'); renderPoles(); if (st.odn0) arShow(); if (routeMode) routeRefresh(); LOG.info('odl.undo', { n, how: st.how }); cloBarHide(); toast(st.how === 'kmz' ? 'Undone: what came from the reference KMZ is taken back' : st.how === 'auto' ? 'Undone: the design is taken back' : 'Undone: the cables are taken back', 3000); return true;
+    if (st.lock0) { const o = { ...(pmeta(st.project).odn || {}) }, l = JSON.parse(st.lock0); if (l) o.lock = l; else delete o.lock; if (st.rl0) ['rules', 'rules1'].forEach((k, i) => { const v = JSON.parse(st.rl0)[i]; if (v) o[k] = v; else delete o[k]; }); /* (the farthest typed on the card) */ if (st.ord0 != null) { if (st.ord0) o.ord = st.ord0; else delete o.ord; } if (JSON.stringify(o) !== JSON.stringify(pmeta(st.project).odn || {})) { S.meta[st.project] = { ...pmeta(st.project), odn: o }; persist(); } } /* ((beta 7.76, data link 22) the numbers an export or the reference had kept: as they were before the step) */
+    setRoute(st.snap.l, st.snap.f); changedAfterApproval(st.project, 'record'); cloMemo = null; await cloSync('route'); renderPoles(); if (st.odn0) arShow(); if (routeMode) routeRefresh(); LOG.info('odl.undo', { n, how: st.how }); cloBarHide(); toast(st.how === 'kmz' ? 'Undone: what came from the reference KMZ is taken back' : st.how === 'auto' ? `Undone: the design is taken back${stay.length ? `. ${ppStaySay(stay.sort())}` : ''}` : 'Undone: the cables are taken back', stay.length ? 6000 : 3000); return true;
   }
   /* ---- (beta 7.72, ODN session 11; D20) the reference KMZ's network into the project: its NAP pins, LCPs, the OLT, the POIs, the cables, the clusters and the boundaries
      (what is what, and what is matched: vendor/odn/kmz.js). It says what it found before anything is written; one Undo, as an accepted design. ---- */
@@ -25733,7 +26481,7 @@
     const mk = async (el, c, more) => { const r = { id: uid(), project: proj, created: now, takenAt: now, source: 'map', poleId: drwNextNo(GEN_PRE[el] || 'X', proj), poleType: '', lat: +(+c[0]).toFixed(7), lon: +(+c[1]).toFixed(7), updated: now, by: byLine(), element: el, status: st, details: [], boq: {}, remarks: '', closureId: '', nap: false, napId: '', nap2: false, nap2Id: '', closure: false, boxes: 0, marks: [], poleModel: false, models: [], gpsLat: null, gpsLon: null, accuracy: null, alt: null, adjusted: true, ...(more || {}) }; await dbPut('points', r); points.push(r); made.push(r.id); return r.id; };
     const pid = (x) => (x.pid && !points.some((p) => p.project === proj && p.poleId === x.pid) ? { poleId: x.pid } : {});
     const edit = (rid) => { if (!map2.has(rid)) { const p = points.find((x) => String(x.id) === String(rid)); if (!p || (tmHooks.locked && tmHooks.locked(p.id, 'edit'))) return null; map2.set(rid, { ...p, boq: { ...(p.boq || {}) }, updated: now, ...(made.includes(p.id) ? {} : { updatedBy: byLine() }) }); } return map2.get(rid); };
-    const box = (rid, slot, t, name) => { const r = edit(rid); if (!r) return false; const two = slot === 2; r[two ? 'nap2' : 'nap'] = true; r[two ? 'nap2Id' : 'napId'] = name; r.boq[two ? 'nap2Type' : 'napType'] = t; r.boq[two ? 'nap2St' : 'napSt'] = r.boq[two ? 'nap2St' : 'napSt'] || 'New'; delete r.boq[two ? 'nap2Odn' : 'napOdn']; return true; };
+    const preK = ODN.preOf(pmeta(proj)); const box = (rid, slot, t, name, own) => { const r = edit(rid); if (!r) return false; const two = slot === 2; r[two ? 'nap2' : 'nap'] = true; r[two ? 'nap2Id' : 'napId'] = name; r.boq[two ? 'nap2Type' : 'napType'] = t; r.boq[two ? 'nap2St' : 'napSt'] = r.boq[two ? 'nap2St' : 'napSt'] || 'New'; delete r.boq[two ? 'nap2Odn' : 'napOdn']; if (preK && own) r.boq[two ? 'nap2Odn' : 'napOdn'] = name; /* ((beta 7.80) the OLT ID goes in front of it: the app's own number) */ return true; };
     busy('Taking the reference’s network in…'); let nN = 0, nL = 0;
     try {
       if (K.olt && K.olt.how === 'new') id.olt = await mk('Site', K.olt.c, { siteKind: 'OLT', poleId: K.olt.name.slice(0, 60), status: 'Existing' });
@@ -25742,18 +26490,21 @@
       for (let i = 0; i < K.pois.length; i++) if (K.pois[i].how === 'new') id[`poi:${i}`] = await mk('Pole', K.pois[i].c, pid(K.pois[i]));
       const use = new Set(K.runs.flatMap((r) => r.path)); for (let i = 0; i < K.cor.length; i++) if (use.has(`cor:${i}`)) id[`cor:${i}`] = await mk('Pole', K.cor[i].c, pid(K.cor[i]));
       const nt = ODN.napType(pmeta(proj)), rid = (x) => id[x] || x;
-      K.naps.forEach((z, i) => { if (z.how === 'has') return; const r = z.how === 'new' ? id[`nap:${i}`] : z.rec, p = points.find((x) => String(x.id) === String(r)), t = z.how === 'id' ? (p && (p.boq || {})[z.slot === 2 ? 'nap2Type' : 'napType']) || nt : z.size ? `NAP 1x${z.size}` : nt; z.to = r; if (box(r, z.slot, t, z.name || z.id)) nN++; });
-      K.lcps.forEach((l, i) => { if (l.how === 'has') return; const r = l.how === 'new' ? id[`lcp:${i}`] : l.nap >= 0 ? K.naps[l.nap].to || K.naps[l.nap].rec : l.rec; l.to = r; if (box(r, l.slot, 'LCP 1x4', l.name || l.id)) nL++; });
-      K.pois.forEach((x, i) => { if (x.how === 'has') return; const r = edit(x.how === 'new' ? id[`poi:${i}`] : x.rec); if (r && !hasClo(r)) { r.closure = true; r.boq.cloSt = 'New'; delete r.boq.cloNo; if (x.cid && !r.closureId) r.closureId = x.cid; } });
+      K.naps.forEach((z, i) => { if (z.how === 'has') return; const r = z.how === 'new' ? id[`nap:${i}`] : z.rec, p = points.find((x) => String(x.id) === String(r)), t = z.how === 'id' ? (p && (p.boq || {})[z.slot === 2 ? 'nap2Type' : 'napType']) || nt : z.size ? `NAP 1x${z.size}` : nt; z.to = r; if (box(r, z.slot, t, z.name || z.id, !z.name)) nN++; });
+      K.lcps.forEach((l, i) => { if (l.how === 'has') return; const r = l.how === 'new' ? id[`lcp:${i}`] : l.nap >= 0 ? K.naps[l.nap].to || K.naps[l.nap].rec : l.rec; l.to = r; if (box(r, l.slot, 'LCP 1x4', l.name || l.id, !l.name)) nL++; });
+      K.pois.forEach((x, i) => { if (x.how === 'has') return; const r = edit(x.how === 'new' ? id[`poi:${i}`] : x.rec); if (r && !hasClo(r)) { r.closure = true; r.boq.cloSt = 'New'; delete r.boq.cloNo; if (x.cid && !r.closureId) r.closureId = x.cid; if (x.dn) { r.boq.clo = '12C'; const id0 = r.closureId; dnTurn(r); if (!hasClo(r)) r[ODN.dnSlot(r) === 2 ? 'nap2Id' : 'napId'] = id0 || ''; } } });
       for (const r of map2.values()) { await dbPut('points', r); const i = points.findIndex((x) => x.id === r.id); if (i >= 0) points[i] = r; }
       const F = fibers(); let L2 = links(), k = nextFibN(F); const have = new Set(L2.map((l) => spanKey(l[0], l[1]))), sizes = Object.keys(CAB).filter((c) => CAB[c].cores && splCab({ cab: pmeta().cable }, CAB[c].cores) === c).map((c) => CAB[c].cores).sort((a, b) => a - b), cabOf = (c) => odnCabOf(c) || splCab({ cab: pmeta().cable }, sizes.find((x) => x >= c)) || `F${c}`;
-      K.runs.forEach((r) => { const cab = CAB[r.cab] && CAB[r.cab].cores ? r.cab : cabOf(r.cores), path = r.path.map(rid), ug = !r.ex && r.laid && isUG(cab) ? { ...(UG_METHODS.some(([k]) => k === r.laid.ugm) ? { ugm: r.laid.ugm } : {}), ...(UG_CDS.includes(r.laid.cd) ? { cd: r.laid.cd } : {}), ...(/^[12]$/.test(r.laid.cdr || '') ? { cdr: +r.laid.cdr } : {}) } : {}; if (!r.ex) path.slice(1).forEach((b, i) => { const s = spanKey(path[i], b); if (!have.has(s)) { have.add(s); L2 = L2.concat([linkWith(path[i], b, cab)]); } }); F.push({ n: k++, cab, side: 'auto', ex: !!r.ex, ...(r.ex ? { cores: r.cores } : {}), ...ug, own: true, ...(r.cid ? { cableId: r.cid } : {}), path, fromSt: '', toSt: '' }); }); // ((beta 7.78, the owner's gap 27) the app's own KMZ says the type, and an existing cable: no spans of its own, as Route's Existing)
+      const dsg = new Map(K.runs.filter((r) => r.dsg).map((r) => [r.dsg.n, `F${uid()}`])); /* ((beta 7.82) a design with one trunk: each cable's own key, the one it leaves) */
+      K.runs.forEach((r) => { const cab = CAB[r.cab] && CAB[r.cab].cores ? r.cab : cabOf(r.cores), path = r.path.map(rid), ug = !r.ex && r.laid && isUG(cab) ? { ...(UG_METHODS.some(([k]) => k === r.laid.ugm) ? { ugm: r.laid.ugm } : {}), ...(UG_CDS.includes(r.laid.cd) ? { cd: r.laid.cd } : {}), ...(/^[12]$/.test(r.laid.cdr || '') ? { cdr: +r.laid.cdr } : {}) } : {}; if (!r.ex) path.slice(1).forEach((b, i) => { const s = spanKey(path[i], b); if (!have.has(s)) { have.add(s); L2 = L2.concat([linkWith(path[i], b, cab)]); } }); F.push({ n: k++, cab, side: 'auto', ex: !!r.ex, ...(r.ex ? { cores: r.cores } : {}), ...ug, own: true, ...(r.cid ? { cableId: r.cid } : {}), ...(r.dsg ? { fid: dsg.get(r.dsg.n), tk: 1, ...(dsg.get(r.dsg.of) ? { of: dsg.get(r.dsg.of) } : {}) } : {}), path, fromSt: '', toSt: '' }); }); // ((beta 7.78, the owner's gap 27) the app's own KMZ says the type, and an existing cable: no spans of its own, as Route's Existing)
+      for (const r of K.runs) for (const n of (r.dsg && r.dsg.lcp) || []) { const l = K.lcps.find((x) => x.how !== 'has' && (x.id === n || (x.name && odnBare(x.name) === n))), p = l && points.find((x) => String(x.id) === String(l.to)); if (!p) continue; const q = { ...p, boq: { ...(p.boq || {}), odnOn: dsg.get(r.dsg.n) } }; await dbPut('points', q); points[points.indexOf(p)] = q; }
       if (K.runs.length) setRoute(L2, F); const step = { id: uid(), project: proj, how: 'kmz', snap, was, made, odn0, lock0 };
       const A = ODN.areasFrom(geo.polys || [], arNaps().map((z) => ({ key: z.key, id: z.id, c: [+z.rec.lat, +z.rec.lon] })), arList(), uid, true), cl = A.take.filter((a) => a.k === 'cluster').length, asked = new Set((swap || []).map((c) => c.was.id)), SW = A.changed.filter((c) => asked.has(c.was.id)); A.left.push(...arKeptSay(A.changed.filter((c) => !asked.has(c.was.id)))); if (SW.length) step.swapped = SW.map((c) => c.was); if (A.take.length || SW.length) arPut(arSwapped(SW).concat(A.take), 'taken from the reference KMZ', true);
       { const own = ODN.splitPut; let sp = (pmeta(proj).odn || {}).split || {}, n = 0; K.naps.forEach((z) => { if (z.how === 'has' || z.size === 8 || !z.to) return; const w = z.sp, key = `${z.to}:${z.slot}`; if (w && ODN.splitsOf({ odn: { ...(pmeta(proj).odn || {}), split: sp } }, key, 16) !== w) { sp = own({ odn: { ...(pmeta(proj).odn || {}), split: sp } }, key, w); n++; } }); if (n) odnPut({ split: sp }); } // ((beta 7.77, data link 22) a NAP on the other splitters than its version's, as the app's own KMZ says it; (beta 7.78, the owner's gap 27) whatever the version it comes from: each keeps what it had)
       const T0 = odnTree(), U1 = odnSet().rules, hand = { ...((pmeta(proj).odn || {}).lcp || {}) }; let turned = 0; const NW = K.lcps.filter((l) => l.how !== 'has' && l.id).map((l) => ({ n: +l.id.slice(1), x: T0 && T0.lcps.find((q) => q.key === `${l.to}:${l.slot}`) })).filter((q) => q.x).sort((a, b) => a.n - b.n); NW.forEach(({ n, x }) => { const all = NW.filter((q) => q.x.leg === x.leg), of = (m) => U1.feed + m - U1.no0 - (x.leg - 1) * U1.perLeg, own = all.every((q) => of(q.n) >= U1.feed && of(q.n) < U1.feed + U1.perLeg), whole = all.length <= U1.perLeg && T0.lcps.filter((q) => q.leg === x.leg).length === all.length, f = own ? of(n) : whole ? U1.feed + all.findIndex((q) => q.x === x) : x.f; if (x.no !== n || x.f !== f) { hand[x.key] = own ? { f } : { ...(f !== x.f ? { f } : {}), no: n }; turned++; } }); if (turned) odnPut({ lcp: hand }); /* (its number is the reference's, whatever the route would give it; a number of the leg's own five is its fiber too, and other numbers take the leg's fibers in their order) */
       /* its NAPs keep the reference's names too (as an export's: odn.lock.naps), also one named for an LCP on a branch that leaves its cable before it */
-      const T1 = odnTree(), KN = {}; let named = 0; if (T1) K.naps.forEach((z) => { if (z.how === 'has') return; const m = /^(L\d+)_N(\d\d)$/.exec(z.id), x = m && T1.naps.find((q) => q.key === `${z.to}:${z.slot}`), l = x && T1.lcps.find((q) => q.id === m[1]), n = m ? +m[2] : 0; if (!l || n < 1 || n > Math.max(4, U1.napsPerLcp)) return; KN[x.key] = l.key === x.lcp ? [l.key, n] : [l.key, n, 1]; if (x.id !== z.id) named++; }); if (named) { const ver = odnSet().ver, l0 = (pmeta(proj).odn || {}).lock || {}, lk = (+l0.ver === 1) === (ver === 1) || (l0.ver == null && !l0.lcps) ? l0 : {}; odnPut({ lock: { ...lk, ...(lk.lcps ? {} : { ver }), naps: { ...(lk.naps || {}), ...KN } } }); } /* ((beta 7.76, data link 22) with their version: read on Version 1 too */
+      const T1 = odnTree(), KN = {}, lone = []; let named = 0; if (T1) K.naps.forEach((z) => { if (z.how === 'has') return; const m = /^(L\d+)_N(\d\d)$/.exec(z.id), x = m && T1.naps.find((q) => q.key === `${z.to}:${z.slot}`), l = x && T1.lcps.find((q) => odnBare(q.id) === m[1]), n = m ? +m[2] : 0; if (m && preK && !x) lone.push(z); if (!l || n < 1 || n > Math.max(4, U1.napsPerLcp)) return; KN[x.key] = l.key === x.lcp ? [l.key, n] : [l.key, n, 1]; if (odnBare(x.id) !== z.id) named++; }); if (named) { const ver = odnSet().ver, l0 = (pmeta(proj).odn || {}).lock || {}, lk = (+l0.ver === 1) === (ver === 1) || (l0.ver == null && !l0.lcps) ? l0 : {}; odnPut({ lock: { ...lk, ...(lk.lcps ? {} : { ver }), naps: { ...(lk.naps || {}), ...KN } } }); } /* ((beta 7.76, data link 22) with their version: read on Version 1 too */
+      for (const z of lone) { const p = points.find((q) => String(q.id) === String(z.to)), [f, mk] = ODN_ID[z.slot] || ODN_ID[1]; if (!p) continue; const b = { ...(p.boq || {}) }; delete b[mk]; const q = { ...p, [f]: `${preK}_${z.id}`, boq: b }; await dbPut('points', q); points[points.indexOf(p)] = q; } // ((beta 7.83, gap 41) a NAP with no place in the network yet (no LCP before it) keeps the reference's number, the OLT ID in front)
       changedAfterApproval(proj, 'record'); cloMemo = null; await cloSync('route'); odlSteps.set(step.id, step); routeUndo.push({ odl: step.id }); renderPoles(); arShow(); if (routeMode) routeRefresh();
       const nC = K.runs.filter((r) => r.cid).length, T = odnTree(), off = T ? T.naps.filter((z) => z.typed && z.typed !== z.id && K.naps.some((q) => !q.name && q.id === z.typed)).length : 0, long = K.runs.reduce((n, r) => n + r.long, 0), poles = made.length - (id.olt ? 1 : 0), left = K.left.concat(A.left, A.byPlace ? [{ name: odnMany(A.byPlace, 'boundary', 'boundaries'), why: 'named for another NAP: given to the NAP that stands in it. Look at the names' }] : [], odkOthers(K), K.plain ? [{ name: odnMany(K.plain, 'other line'), why: 'no cable size in the name (as 12C)' }] : []);
       odkSaid = { project: proj, took: `Taken from the reference KMZ: ${odkList([nN ? odnMany(nN, 'NAP') : '', nL ? `${odnMany(nL, 'LCP')}${K.lcps.some((l) => l.nap >= 0) ? ' (in the box of the N01)' : ''}` : '', id.olt ? 'the OLT' : '', ...odkPois(K), K.runs.length ? `${odnMany(K.runs.length, 'cable')}${nC ? ` (${nC === K.runs.length ? (nC === 1 ? 'with its cable ID' : 'with their cable IDs') : `${nC} with ${nC === 1 ? 'its' : 'their'} cable ID${nC === 1 ? '' : 's'}`})` : ''}` : '', cl ? odnMany(cl, 'cluster') : '', SW.length ? `${arMany(SW)} replaced` : '', A.take.length - cl ? odnMany(A.take.length - cl, 'NAP boundary', 'NAP boundaries') : '', poles ? `${odnMany(poles, 'new pole')} (${st.toLowerCase()})` : '']) || 'nothing'}.${odkHas(K)}${off ? ` ${odnMany(off, 'NAP stands', 'NAPs stand')} at another place along the cable than the number says.` : ''}${long ? ` ${odnMany(long, 'span is', 'spans are')} over ${pol().maxSpan || 200} m.` : ''}`, left };
@@ -25762,6 +26513,8 @@
     finally { busy(false); }
   }
   $('odlX').addEventListener('click', () => odlClose()); $('odlNo').addEventListener('click', () => odlClose()); $('odlOk').addEventListener('click', () => guard(odlAccept, 'Not written'));
+  $('odlFar').addEventListener('change', (e) => { const v = Math.round(+e.target.value); if (odl && v >= 50 && v <= 5000) { odl.far = v; odlRun(); } else if (odl) e.target.value = odlFarNow(odl); });
+  $('odlExt').addEventListener('change', (e) => { const v = Math.round(+e.target.value); if (odl && e.target.value !== '' && v >= 0 && v <= 2000) { odl.more = v; odlRun(); } else if (odl) e.target.value = odlRuleNow(odl, 'more'); });
   $('odlMax').addEventListener('change', (e) => { const v = Math.round(+e.target.value); if (odl && v >= 30 && v <= 1000) { odl.max = v; odlRun(); } else if (odl) e.target.value = odl.max; });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && odl && !document.querySelector('.sheet:not([hidden])')) { e.preventDefault(); e.stopPropagation(); odlClose(); } }, true);
   /** An LCP's fiber and number by hand: the leg's own five, another number typed, or automatic again. One step back: Change › Automatic. */
@@ -25772,9 +26525,121 @@
     const say = !byHand ? '' : fd && fd.own ? (fd.ok ? ` It is on ODF port ${fd.port}, set on the splicing: it keeps that port. Automatic gives it back the fiber and the port of the rules.` : ' Its splice is taken apart: it stays with no feed until it is spliced. Automatic splices it by the rules.') : ' Its ODF port follows the fiber; an LCP on a port set on the splicing keeps it.'; // ((beta 7.76.1, data link 28; the owner: "It keeps that port (as set)")
     const v = await ask(`${l.name || 'This LCP'}: its fiber and number`, `Leg ${l.leg}: the number follows the fiber. A fiber skipped skips its number, and the LCPs after it follow.${say}`, [...F, { label: 'Another number\u2026', value: 'no' }, ...(l.hand || (fd && fd.own) ? [{ label: 'Automatic', value: 'auto' }] : []), { label: 'Cancel', value: '' }]); if (!v) return;
     const o = { ...((pmeta(S.project).odn || {}).lcp || {}) }; if (v === 'auto') delete o[k]; else if (v === 'no') { const t = await promptText('LCP number', `L${U.no0} to L${U.noMax}.`, 'e.g. L907'), n = parseInt(String(t || '').replace(/\D/g, ''), 10); if (!n) return; if (n < U.no0 || n > U.noMax) { toast(`An LCP number is L${U.no0} to L${U.noMax}`, 4000); return; } o[k] = { ...(o[k] || {}), no: n }; } else o[k] = { f: +v.slice(1) };
-    if (S.project !== proj) return; if (byHand) { const B = splPipeRun(proj).plan, A = window.GeOdnSpl.refeed(B, o, v === 'auto' ? k : ''), s2 = spliceOf2(proj), at = new Date().toISOString(); if (JSON.stringify(A) !== JSON.stringify(B.A)) splicePut2(proj, { v: 2, ...splSaved2(proj), A, at, by: (S.user && S.user.name) || '', o: cefMe(), made: s2.made || at }); }
+    if (S.project !== proj) return; if (byHand || (((spliceOf2(proj) || {}).A || {}).nos || {})[k]) { const B = splPipeRun(proj).plan, A = odnNoPort(window.GeOdnSpl.follow(B, window.GeOdnSpl.refeed(B, o, v === 'auto' ? k : ''), { ...pmeta(proj), odn: { ...(pmeta(proj).odn || {}), lcp: o } }), v === 'auto' || v === 'no' ? k : ''), s2 = spliceOf2(proj), at = new Date().toISOString(); if (JSON.stringify(A) !== JSON.stringify(B.A)) splicePut2(proj, { v: 2, ...splSaved2(proj), A, at, by: (S.user && S.user.name) || '', o: cefMe(), made: s2.made || at }); }
     changedAfterApproval(S.project, 'record'); odnPut({ lcp: o }); LOG.info('odn.lcp', { how: v }); if (await odnSync('lcp')) renderPoles(); odnRender();
   }
+  /* ---- (beta 7.80, the owner: "the number should follow nap number in order as much as possible. LCP ID on the other hand must be based on the odf ports it leads to"; "allow user to reorder or rename nap id and
+     lcp id add also an option if the user wants OLT_NAP ID or LCP ID") The numbers and the names, each change one step with an Undo:
+       meta.odn.ord 1          its NAPs are numbered by their metres along the cable from their LCP (new projects; an older one by its button: what is there never changes by itself)
+       meta.odn.naps           { NAP: [LCP, N] } an order set by hand; a NAP's own name stays on its record (typed: it wins everywhere)
+       meta.odn.lcp[LCP].id    an LCP's own name: its NAPs' IDs start with it
+       meta.odn.pre, preId     the OLT ID in front of every ID (kept from Project details)
+       splice2.A.nos           { LCP: number }: its ODF port was changed by hand on the splicing: that port's number (vendor/odn/spl.js follow)
+     An As-Built's numbers are its As-Plan's: they are changed there. ---- */
+  const canNum = () => svPurpose(S.project) !== 'As-built' && permOk('edit'), ODN_LIKE = /^(?:.+_)?L\d{3}(?:_N\d\d)?$/i;
+  /** The OLT ID in front, kept as Project details (or the OLT's pin) says it now. */
+  /** (beta 7.83, the owner's gap 40) The OLT ID an As-Built's planned IDs were issued with: the part before _L901 that most IDs the app wrote on its records have, else its As-Plan's; '': none. */
+  function odnPrePlan(name) {
+    const N = new Map(); points.forEach((p) => { if (p.project !== name || !p.fromPlan) return; const b = p.boq || {}; [1, 2, 0].forEach((s) => { const [f, mk] = ODN_ID[s]; if ((s === 0) !== (elemOf(p) === 'NAP') || !b[mk] || b[mk] !== p[f]) return; const x = /^(.+)_L\d{3,}(?:_N\d+)?$/.exec(p[f]); if (x) N.set(x[1], (N.get(x[1]) || 0) + 1); }); });
+    if (N.size) return [...N].sort((a, b) => b[1] - a[1])[0][0]; const from = asbFrom(name), o = asbHere(name, from) && isOdn(from) ? pmeta(from).odn || {} : {}; return +o.pre === 1 ? String(o.preId || '').trim() : '';
+  }
+  /* (an As-Built's stays as it came with the plan, whatever its own Project details say: the plan's IDs were issued with it) */
+  function odnPreKeep(name) { const m = pmeta(name), o = m.odn || {}; if (+o.pre !== 1 || m.approval) return; const asb = svPurpose(name) === 'As-built', had = String(o.preId || '').trim(); if (asb && had) return; const id = asb && m.fromPlan ? odnPrePlan(name) : String(oltFull(name, oltPin(name)).id || '').trim(); if (id === String(o.preId || '')) return; S.meta[name] = { ...m, odn: { ...o, preId: id } }; persist(); }
+  /** The splicing's A with an LCP's number no longer its port's (a number typed, or automatic). */
+  const odnNoPort = (A, k) => { if (!k || !A || !A.nos || !A.nos[k]) return A; const { [k]: was, ...nos } = A.nos, { nos: all, ...R } = A; return Object.keys(nos).length ? { ...R, nos } : R; };
+  const odnIdsOf = (p) => JSON.stringify([p.napId, p.nap2Id, p.poleId, (p.boq || {}).napOdn, (p.boq || {}).nap2Odn, (p.boq || {}).idOdn]);
+  /** IDs written on records: [{ key, v, own }] (own: the app's, written again with its numbers). */
+  async function odnIdWrite(L) {
+    const out = new Map(); L.forEach(({ key, v, own }) => { const j = key.lastIndexOf(':'), id = key.slice(0, j), s = +key.slice(j + 1), p0 = out.get(id) || points.find((x) => String(x.id) === id); if (!p0 || (tmHooks.locked && tmHooks.locked(p0.id, 'edit'))) return; const [fld, mk] = ODN_ID[s], b = { ...(p0.boq || {}) }; if (own) b[mk] = v; else delete b[mk]; out.set(id, { ...p0, [fld]: v, boq: b }); });
+    let n = 0; for (const r of out.values()) { const rec = { ...r, updated: new Date().toISOString(), updatedBy: byLine() }; await dbPut('points', rec); const i = points.findIndex((x) => x.id === rec.id); if (i >= 0) points[i] = rec; n++; } return n;
+  }
+  let odnNumStep = null;
+  /** One change of numbers or names: fn does it; then the records' IDs follow, everything is drawn again, and one Undo takes it back. */
+  async function odnNums(what, say, fn) {
+    const proj = S.project, lk = cefLockText(proj); if (lk) { toast(String(lk), 6000); return false; }
+    const st = { id: uid(), project: proj, what, odn: JSON.stringify(pmeta(proj).odn || {}), s2: JSON.stringify(pmeta(proj).splice2 || null), recs: new Map(points.filter((p) => p.project === proj && (p.nap || elemOf(p) === 'NAP')).map((p) => [String(p.id), odnIdsOf(p)])) };
+    changedAfterApproval(proj, 'record'); await fn(); await odnSync(what); st.s2now = JSON.stringify(pmeta(proj).splice2 || null); odnNumStep = st; LOG.info('odn.nums', { what }); odnNumShow(); cloBarShow(`${say} One Undo takes it back.`, [['odnundo', 'Undo', false, st.id], ['ok', 'OK']], 'done', 12000); return true;
+  }
+  function odnNumShow() { renderPoles(); arDraw(); if (drw && !$('drawing').hidden) drwRecsShow(); if (!$('odnNet').hidden) odnRender(); }
+  async function odnNumUndo(id) {
+    const st = odnNumStep; if (!st || (id && st.id !== id) || st.project !== S.project) return false; odnNumStep = null; const proj = st.project, o = JSON.parse(st.odn), now = pmeta(proj).odn || {}; /* (its areas, its rules and the rest stay as they are now) */
+    const N = { ...now }; ['ord', 'naps', 'lcp', 'lock', 'pre', 'preId'].forEach((k) => { if (o[k] === undefined) delete N[k]; else N[k] = o[k]; }); const m = { ...pmeta(proj), odn: N }, same = JSON.stringify(m.splice2 || null) === st.s2now; if (same && st.s2now !== st.s2) { const s2 = JSON.parse(st.s2); if (s2) m.splice2 = s2; else delete m.splice2; } S.meta[proj] = m; persist();
+    const L = []; for (const p of points.filter((x) => x.project === proj && st.recs.has(String(x.id)) && st.recs.get(String(x.id)) !== odnIdsOf(x))) { const [a, b, c, ma, mb, mc] = JSON.parse(st.recs.get(String(p.id))); const r = { ...p, boq: { ...(p.boq || {}) }, updated: new Date().toISOString() }; [['napId', a], ['nap2Id', b], ['poleId', c]].forEach(([k, v]) => { if (v == null) delete r[k]; else r[k] = v; }); [['napOdn', ma], ['nap2Odn', mb], ['idOdn', mc]].forEach(([k, v]) => { if (v == null) delete r.boq[k]; else r.boq[k] = v; }); L.push(r); }
+    for (const r of L) { await dbPut('points', r); const i = points.findIndex((x) => x.id === r.id); if (i >= 0) points[i] = r; } odnNumShow(); toast(same || st.s2now === st.s2 ? `Undone: ${st.what}` : `Undone: ${st.what}. The splicing was changed since: it stays as it is now`, 4000); return true;
+  }
+  /** What was kept of the numbers of these LCPs' NAPs (by an export, or from the reference) let go, so that the order gives them again; their splitter outputs follow the numbers. */
+  function odnFree(K, o) {
+    const T = odnTree(), set = new Set(K), lk = o.lock, R = { ...o }; if (lk && lk.naps) { const N = {}; Object.entries(lk.naps).forEach(([k, q]) => { const z = T.naps.find((x) => x.key === k); if (!z || !set.has(z.lcp)) N[k] = q; else if (q[2]) N[k] = [q[0], 0, 1]; }); R.lock = { ...lk, naps: N }; }
+    const s2 = pmeta(S.project).splice2, kp = s2 && s2.A && s2.A.kept && s2.A.kept.outs; if (kp && K.some((k) => kp[k])) { const outs = { ...kp }; K.forEach((k) => { delete outs[k]; }); splicePut2(S.project, { ...s2, A: { ...s2.A, kept: { ...s2.A.kept, outs } }, at: new Date().toISOString() }); } return R;
+  }
+  /** The NAPs of the LCPs named that carry an ID like the app's own, written by hand or by the reference: the app's again. */
+  const odnIsOwn = (key) => { const j = key.lastIndexOf(':'), p = points.find((x) => String(x.id) === key.slice(0, j)), [f, mk] = ODN_ID[+key.slice(j + 1)]; return !!p && !!p[f] && (p.boq || {})[mk] === p[f]; };
+  const odnTakeBack = (T, K) => T.naps.filter((z) => K.includes(z.lcp) && z.typed && !odnIsOwn(z.key) && ODN_LIKE.test(z.typed)).map((z) => ({ key: z.key, v: z.typed, own: true }));
+  async function odnByRoute() {
+    const T = odnTree(), K = T ? ODN.offRoute(T) : []; if (!K.length || !canNum()) return; const l = T.lcps.find((x) => x.key === K[0]), Z = T.naps.filter((z) => z.lcp === l.key).sort((a, b) => a.d - b.d), eg = Z.map((z) => `${z.name || z.id} (${Math.round(z.d)} m)`).join(', '), own = T.naps.filter((z) => K.includes(z.lcp) && z.name !== z.id && !ODN_LIKE.test(z.typed)).length;
+    if (!(await ask('Number the NAPs by the route?', `${odnMany(K.length, 'LCP')}: the nearest NAP along the cable is N01, then N02, N03 and N04.\nNow, from ${l.name || 'the first LCP'} on: ${eg}.\nTheir splitter outputs, plan, map, BOQ and Excel follow the new numbers.${own ? ` ${odnMany(own, 'NAP keeps', 'NAPs keep')} the name typed for ${own === 1 ? 'it' : 'them'}.` : ''}`, [{ label: 'Cancel', value: false }, { label: 'Number them', value: true, primary: true }]))) return;
+    await odnNums('NAPs numbered by the route', `${odnMany(K.length, 'LCP')}: the NAPs are numbered by the route.`, async () => { await odnIdWrite(odnTakeBack(T, K)); odnPut({ ...odnFree(K, pmeta(S.project).odn || {}), ord: 1 }); });
+  }
+  /** The LCPs' fibers and numbers set (o: the new meta.odn.lcp): the splices by hand go along (spl.js refeed), and each keeps its port's number. */
+  function odnLcpPut(o, auto, own) {
+    const proj = S.project, sA = ((spliceOf2(proj) || {}).A || {}); if (Object.keys(sA.joins || {}).length || (own && (sA.nos || {})[own])) { const B = splPipeRun(proj).plan, X = window.GeOdnSpl, A = odnNoPort(X.follow(B, X.refeed(B, o, auto || ''), { ...pmeta(proj), odn: { ...(pmeta(proj).odn || {}), lcp: o } }), own || ''), s2 = spliceOf2(proj), at = new Date().toISOString(); if (JSON.stringify(A) !== JSON.stringify(B.A)) splicePut2(proj, { v: 2, ...splSaved2(proj), A, at, by: (S.user && S.user.name) || '', o: cefMe(), made: s2.made || at }); }
+    odnPut({ lcp: o });
+  }
+  /** The OLT ID in front of the IDs, on or off (Plan style › ODN network). */
+  async function odnPreSet(on) {
+    const n = S.project, id = String(oltFull(n, oltPin(n)).id || '').trim(); if (on && !id) { toast('Type the OLT ID in Project details first', 4500); return false; }
+    return odnNums(on ? 'OLT ID in front' : 'IDs without the OLT ID', on ? `The IDs start with ${id}: ${id}_L901_N01.` : 'The IDs are as L901_N01 again.', async () => { const { preId, ...o } = pmeta(n).odn || {}; S.meta[n] = { ...pmeta(n), odn: on ? { ...o, pre: 1, preId: id } : { ...o, pre: 0 } }; persist(); });
+  }
+  /* ---- the screen: an LCP's name and its NAPs (q.lcp), or a leg's LCPs (q.leg): each with its name and two arrows; Save is one step ---- */
+  let odnOrd = null;
+  function odnOrdOpen(q) {
+    const T = odnTree(); if (!T || !canNum()) return; const lk = cefLockText(S.project); if (lk) { toast(String(lk), 6000); return; } const pre = ODN.preOf(pmeta(S.project)), P = pre ? `${pre}_` : '', FD = odnFeeds() || {};
+    const pn = (id) => { const p = points.find((x) => String(x.id) === String(id)); return (p && p.poleId) || '(no ID)'; };
+    if (q.lcp) { const l = T.lcps.find((x) => x.key === q.lcp); if (!l) return; const Z = T.naps.filter((z) => z.lcp === l.key).sort((a, b) => a.n - b.n); odnOrd = { k: 'nap', l, pre: P, no: Z.map((z) => z.n), lcpV: l.name, lcp0: l.name, rows: Z.map((z) => ({ key: z.key, z, d: z.pole === l.pole ? -1 : z.d, v: z.name, app: z.id, sub: `${pn(z.pole)}${z.pole === l.pole ? ', with the LCP' : ` \u00b7 ${Math.round(z.d)} m along the cable`}` })) }; }
+    else { const g = T.legs.find((x) => x.fid === q.leg); if (!g) return; const L = g.lcps.map((k) => T.lcps.find((x) => x.key === k)).filter(Boolean).sort((a, b) => a.f - b.f), U = odnSet().rules; odnOrd = { k: 'lcp', g, U, pre: P, no: L.map((l) => l.f), rows: L.map((l) => { const fd = FD[l.key]; return { key: l.key, z: l, v: l.name, app: l.id, sub: `${pn(l.pole)}${fd && fd.ok && fd.own ? ` \u00b7 ODF port ${fd.port}, set on the splicing: it keeps it` : ''}`, port: fd && fd.ok && fd.own }; }) }; }
+    odnOrd.key0 = odnOrd.rows.map((r) => r.key).join(); odnOrd.v0 = new Map(odnOrd.rows.map((r) => [r.key, r.v])); if ($('odnOrd').hidden) openSheet('odnOrd'); odnOrdRender();
+  }
+  /** The app's own ID at a place of the list. */
+  function odnOrdId(i) {
+    const Q = odnOrd, r = Q.rows[i]; if (Q.k === 'nap') { const v = odnOrdBase(Q.lcpV, Q.l); return v ? `${Q.pre}${v}_N${String(Q.no[i]).padStart(2, '0')}` : ''; }
+    if (r.port || (r.z.hand && Q.no[i] === r.z.f)) return r.app; const U = Q.U, f = Q.no[i]; return f >= U.feed && f < U.feed + U.perLeg ? `${Q.pre}L${U.no0 + (Q.g.no - 1) * U.perLeg + f - U.feed}` : '';
+  }
+  /** An LCP's name as typed, without the OLT ID in front; empty: the app's own. */
+  const odnOrdBase = (v, l) => { let t = String(v || '').trim(); if (odnOrd && odnOrd.pre && t.toUpperCase().startsWith(odnOrd.pre.toUpperCase())) t = t.slice(odnOrd.pre.length); return t || (l && l.no ? `L${l.no}` : ''); };
+  function odnOrdRender(at) {
+    const Q = odnOrd, box = $('odnOrdB'); if (!Q || !box) return; box.textContent = ''; const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }, field = (v, label, on) => { const i = el('input', 'odnordin'); i.type = 'text'; i.value = v; i.maxLength = 60; i.autocomplete = 'off'; i.setAttribute('autocapitalize', 'characters'); i.setAttribute('aria-label', label); i.addEventListener('input', () => on(i.value)); return i; };
+    $('odnOrdT').textContent = Q.k === 'nap' ? `${Q.lcp0 || 'LCP'}: names and order` : `${Q.g.name}: order of its LCPs`;
+    if (Q.k === 'nap') { const w = el('label', 'odnordlcp'); w.appendChild(el('b', '', 'LCP ID')); w.appendChild(field(Q.lcpV, 'LCP ID', (v) => { const was = Q.rows.map((r, i) => odnOrdId(i)); Q.lcpV = v; Q.rows.forEach((r, i) => { if (r.v === was[i]) { r.v = odnOrdId(i); const e = box.querySelectorAll('.odnord .odnordin')[i]; if (e) e.value = r.v; } }); })); w.appendChild(el('small', '', 'Empty: from its ODF port. Its NAPs\u2019 IDs start with it.')); box.appendChild(w); }
+    const L = el('ol', 'odnords'); Q.rows.forEach((r, i) => { const R = el('li', 'odnord'); R.dataset.key = r.key; const t = el('span', 'odnordn', Q.k === 'nap' ? `N${String(Q.no[i]).padStart(2, '0')}` : `F${Q.no[i]}`); if (Q.k === 'lcp' && !r.port) t.appendChild(el('small', '', `port ${(Q.g.no - 1) * Q.U.legFibers + Q.no[i]}`)); const nm = r.v || odnOrdId(i) || 'this one'; R.append(t, field(r.v, `ID of the ${Q.k === 'nap' ? 'NAP' : 'LCP'} at ${r.sub}`, (v) => { r.v = v; }));
+      [[-1, '\u2191', 'up'], [1, '\u2193', 'down']].forEach(([d, a, w]) => { const b = el('button', 'btn small odnordmv', a); b.type = 'button'; b.dataset.mv = String(d); b.setAttribute('aria-label', `${nm} ${w}`); b.disabled = !Q.rows[i + d]; b.addEventListener('click', () => odnOrdMove(i, d)); R.appendChild(b); }); R.appendChild(el('small', '', r.sub)); L.appendChild(R); }); box.appendChild(L);
+    const B = el('div', 'odnrow odnordgo'), save = el('button', 'btn primary', 'Save'), no = el('button', 'btn', 'Cancel'); save.type = no.type = 'button'; save.id = 'odnOrdSave'; no.addEventListener('click', () => guard(() => closeSheet(), 'Not closed')); save.addEventListener('click', () => guard(() => odnOrdSave(), 'Not saved'));
+    if (Q.k === 'nap' && Q.rows.length > 1) { const by = el('button', 'btn', 'By the route'); by.type = 'button'; by.id = 'odnOrdRoute'; by.title = 'The nearest along the cable first'; by.disabled = Q.rows.every((r, i) => !i || r.d >= Q.rows[i - 1].d - 1); by.addEventListener('click', () => { odnOrdPut(Q.rows.slice().sort((a, b) => a.d - b.d)); }); B.appendChild(by); } B.append(no, save); box.appendChild(B);
+    box.appendChild(el('p', 'hint', Q.k === 'nap' ? 'An empty ID is the app\u2019s own. The splitter\u2019s outputs follow the numbers.' : 'An LCP\u2019s number is its ODF port\u2019s: moved up or down, it takes the fiber and the port of that place.')); if (at) { const e = box.querySelectorAll('.odnord')[at[0]], b = e && (e.querySelector(`[data-mv="${at[1]}"]:not(:disabled)`) || e.querySelector('.odnordmv:not(:disabled)')); if (b) b.focus({ preventScroll: true }); }
+  }
+  function odnOrdPut(rows, at) { const Q = odnOrd, was = new Map(Q.rows.map((r, i) => [r.key, odnOrdId(i)])); Q.rows = rows; Q.rows.forEach((r, i) => { if (!r.v.trim() || r.v === was.get(r.key)) r.v = odnOrdId(i); }); odnOrdRender(at); }
+  function odnOrdMove(i, d) { const R = odnOrd.rows.slice(), [x] = R.splice(i, 1); R.splice(i + d, 0, x); odnOrdPut(R, [i + d, d]); }
+  async function odnOrdSave() {
+    const Q = odnOrd, T = odnTree(), up = (v) => String(v || '').trim().toUpperCase(); if (!Q || !T) return; const moved = Q.rows.map((r) => r.key).join() !== Q.key0, rows = Q.rows.map((r, i) => ({ ...r, app1: odnOrdId(i), v1: r.v.trim() || odnOrdId(i) })), mine = new Set(rows.map((r) => r.key)); let lcp1 = null;
+    if (Q.k === 'nap' && up(Q.lcpV) !== up(Q.lcp0)) lcp1 = odnOrdBase(Q.lcpV, null); if (Q.k === 'nap') mine.add(Q.l.key);
+    const said = new Map(); T.lcps.concat(T.naps).forEach((x) => { if (!mine.has(x.key) && x.name) said.set(up(x.name), x.name); }); const all = rows.map((r) => r.v1).concat(lcp1 ? [Q.pre + lcp1] : []).filter(Boolean); for (const v of all) { if (said.has(up(v))) { toast(`${v} is there already: give another name`, 4500); return; } said.set(up(v), v); }
+    const names = rows.filter((r) => up(r.v1) !== up(r.app1)).map((r) => ({ key: r.key, v: r.v1, own: false })), back = rows.filter((r) => up(r.v1) === up(r.app1) && r.z.typed && !odnIsOwn(r.key) && (moved || lcp1 != null || r.z.name !== r.z.id)).map((r) => ({ key: r.key, v: r.z.typed, own: true })), renamed = names.filter((r) => up(r.v) !== up(Q.v0.get(r.key)));
+    if (!moved && !renamed.length && !back.length && lcp1 == null) { await closeSheet(); return; } const o0 = pmeta(S.project).odn || {}, no = lcp1 && /^L(\d{3})$/i.exec(lcp1); if (no && (+no[1] < odnSet().rules.no0 || +no[1] > odnSet().rules.noMax)) { toast(`An LCP number is L${odnSet().rules.no0} to L${odnSet().rules.noMax}`, 4000); return; }
+    if (Q.k === 'lcp' && moved && Object.keys(((spliceOf2(S.project) || {}).A || {}).joins || {}).length && !(await odnFeedsRead(S.project))) { toast('The splicing could not be read: its splices by hand can\u2019t go along. Nothing is changed.', 6000); return; }
+    await closeSheet(); const say = [moved ? (Q.k === 'nap' ? `${Q.lcp0}: its NAPs are in the new order` : `${Q.g.name}: its LCPs are in the new order`) : '', lcp1 != null ? (lcp1 ? `${Q.lcp0} is now ${Q.pre}${no ? lcp1.toUpperCase() : lcp1}` : `${Q.lcp0} has the app\u2019s number again`) : '', renamed.length ? odnMany(renamed.length, 'ID') + ' typed' : ''].filter(Boolean).join('. ') || 'The app\u2019s IDs again';
+    await odnNums(moved ? 'the order' : 'the names', `${say}.`, async () => {
+      if (Q.k === 'nap') {
+        const l = Q.l; if (moved) { const by = rows.every((r, i) => !i || r.d >= rows[i - 1].d - 1) && +o0.ord === 1, N = { ...(o0.naps || {}) }; rows.forEach((r, i) => { if (by) delete N[r.key]; else N[r.key] = [l.key, Q.no[i]]; }); const R = odnFree([l.key], o0); if (Object.keys(N).length) R.naps = N; else delete R.naps; S.meta[S.project] = { ...pmeta(S.project), odn: R }; persist(); }
+        if (lcp1 != null) { const o = { ...((pmeta(S.project).odn || {}).lcp || {}) }, { id: was, no: n0, ...rest } = o[l.key] || {}; const h = !lcp1 ? rest : no ? { ...rest, no: +no[1] } : { ...rest, ...(n0 ? { no: n0 } : {}), id: lcp1 }; if (Object.keys(h).length) o[l.key] = h; else delete o[l.key]; if (l.typed && l.name !== l.id) await odnIdWrite([{ key: l.key, v: l.typed, own: true }]); odnLcpPut(o, '', no || !lcp1 ? l.key : ''); }
+      } else {
+        const o = { ...(o0.lcp || {}) }; if (moved) { rows.forEach((r, i) => { if (Q.no[i] === r.z.f) return; const { no: n0, ...rest } = o[r.key] || {}; o[r.key] = { ...rest, f: Q.no[i] }; }); odnLcpPut(o); }
+        for (const r of names) { const b = odnOrdBase(r.v, null), m = /^L(\d{3})$/i.exec(b), c = { ...((pmeta(S.project).odn || {}).lcp || {}) }; if (up(r.v) === up(Q.v0.get(r.key))) continue; c[r.key] = m ? { ...(c[r.key] || {}), no: +m[1] } : { ...(c[r.key] || {}), id: b }; if (m) delete c[r.key].id; odnLcpPut(c, '', m ? r.key : ''); }
+        const T1 = T.lcps.filter((l) => names.some((r) => r.key === l.key) && l.typed && l.name !== l.id).map((l) => ({ key: l.key, v: l.typed, own: true })); if (T1.length) await odnIdWrite(T1);
+      }
+      await odnIdWrite(back); if (Q.k === 'nap') await odnIdWrite(renamed);
+    });
+  }
+  $('psOdnPre').addEventListener('change', (e) => { const on = e.target.checked; guard(async () => { await odnPreSet(on); odnPreFill(); }, 'Not changed'); });
+  function odnPreFill() { const m = pmeta(S.project), id = isOdn() ? String(oltFull(S.project, oltPin(S.project)).id || '').trim() : ''; $('psOdnPre').checked = +((m.odn || {}).pre) === 1; $('psOdnPreSum').textContent = id ? `As ${id}_L901_N02 and ${id}_L901, on the map, the plan, the splicing, the KMZ, the BOQ and Excel. Off: L901_N02.` : 'Type the OLT ID in Project details first.'; $('psOdnPreRow').hidden = svPurpose(S.project) === 'As-built'; }
   /** Show: the record on the map, the page closed. */
   async function odnShow(id) { const p = points.find((x) => String(x.id) === String(id)); if (!p) return; await closeAll(); hlClear(); hlId = p.id; hlFrom = 'odn'; hlQ = ''; hlDraw(); map.setView([+p.lat, +p.lon], Math.max(map.getZoom(), 19), { animate: false }); mapPulse(+p.lat, +p.lon); }
   /* ---- (beta 7.72, ODN session 6; D14, D15, D16, D20) the project's areas: a NAP's boundary (the houses it covers; two may not overlap) and a cluster (its
@@ -25802,7 +26667,7 @@
     changedAfterApproval(n, 'record'); S.meta[n] = { ...pmeta(n), odn: { ...(pmeta(n).odn || {}), areas: list } }; if (!list.length) delete S.meta[n].odn.areas; persist(); LOG.info('odn.areas', { what: String(what).split(':')[0], n: list.length }); arShow();
   }
   /** Shown again wherever they are: the map, the Drawing, the page. */
-  function arShow() { arDraw(); if (drw && !$('drawing').hidden) drwRecsShow(); if (!$('odnNet').hidden) odnRender(); }
+  function arShow() { arDraw(); if (drw && !$('drawing').hidden) drwRecsShow(); if (!$('odnNet').hidden) odnRender(); if (splNow) { try { const p = $('spliceFrame').contentWindow.AskPage; if (p && p.areaNew) p.areaNew(); } catch (e) { /* not loaded yet */ } } } // ((beta 7.83) and the splicing page's panel)
   async function arUndo(only) { let j = arStk.length - 1; while (j >= 0 && (only ? arStk[j] !== only : arStk[j].project !== S.project)) j--; if (j < 0) return; const u = arStk.splice(j, 1)[0]; if (u.project !== S.project) return; if (u.opm) await odnOpmPut(u.opm); /* ((beta 7.76, data link 34) the readings that went with it) */ arPut(u.list, 'undo', true); toast(`Undo: ${u.what}`, 3000); }
   /** (beta 7.75) an area's line on the screen: as wide as its mm as printed, its dashes with it. */
   const arLine = (d) => { const w = +(1.5 + 4 * d.w - (d.w > 0.25 ? 0 : 0.5)).toFixed(1), k = Math.max(1, w / 2.5); return { weight: w, dash: d.line === 'dashed' ? [7 * k, 5 * k] : d.line === 'dashdot' ? [14 * k, 3.5 * k, 1.8 * k, 3.5 * k, 1.8 * k, 3.5 * k] : [] }; };
@@ -25817,7 +26682,7 @@
     arNamesNow();
   }
   function arNamesNow() { if (!arNames) return; arNames.clearLayers(); if (!S.project || isAcc() || !isOdn() || map.getZoom() < 17) return; const D = ODN.drawOf(pmeta(S.project)), b = map.getBounds().pad(0.1), nm = arLabels(), z18 = map.getZoom() >= 18;
-    arList().forEach((a) => { const s = D[a.k] && D[a.k].on && a.pts && (a.k === 'cluster' || z18) ? nm(a) : ''; if (!s) return; const q = L.latLngBounds(a.pts), c = q.getNorthWest(); if (b.intersects(q)) L.marker(c, { pane: 'areaPane', interactive: false, icon: L.divIcon({ className: 'ref-label', html: C.xmlEsc(s), iconSize: null, iconAnchor: [0, 18] }) }) /* (over its top left corner: off the cables and the pins) */.addTo(arNames); }); }
+    arList().forEach((a) => { const s = D[a.k] && D[a.k].on && a.pts && (a.k === 'cluster' || z18) ? nm(a) : ''; if (!s) return; const q = L.latLngBounds(a.pts), c = q.getNorthWest(); if (b.intersects(q)) L.marker(c, { pane: 'areaPane', interactive: false, icon: L.divIcon({ className: 'ref-label', html: C.xmlEsc(s), iconSize: null, iconAnchor: [0, 18] }) }) /* (over its top left corner: off the cables and the pins) */.addTo(arNames).arId = a.id; }); }
   map.on('moveend zoomend', arNamesNow);
   /** The plan's areas (planJob): in its zone (U), those Plan style shows; none: null. */
   function arPlan(proj, U) {
@@ -25837,6 +26702,7 @@
     const who = P.k === 'nap' ? (arNapOf(P.nap) || P.name ? `Boundary of ${arName(P)}` : 'NAP boundary') : P.name ? P.name : 'Cluster', n = P.pts.length, B = P.bad;
     $('arBarT').textContent = B ? (B.why === 'overlap' ? `It overlaps the boundary of ${arName(B.other)} by ${arM2(B.m2)} (the red place). Move the corners there` : B.why === 'crossed' ? 'Its sides cross each other: move a corner' : 'It needs 3 corners or more')
       : P.edit ? `${who}: drag a corner; tap a side to add one, a corner to take it away (${n})` : `${who}: ${n ? 'tap the next corner' : 'tap its first corner'} (${n})`;
+    { const k = $('arBarK'); k.hidden = !!B || !window.matchMedia('(pointer:fine)').matches; k.textContent = 'Enter: done \u00b7 Esc: cancel \u00b7 right-click: undo'; }
     bar.classList.toggle('bad', !!B); $('arBarBack').disabled = !P.hist.length; $('arBarDone').disabled = n < 3; bar.hidden = false;
   }
   function arEnd() { arPick = null; $('arBar').hidden = true; if (arEdLayer) arEdLayer.clearLayers(); arDraw(); if (drw && !$('drawing').hidden) drawDrawing(); }
@@ -25863,7 +26729,7 @@
   async function arDone() {
     const P = arPick; if (!P) return; const all = arList(), pts = P.pts.map(([a, b]) => [+a.toFixed(7), +b.toFixed(7)]), was = P.id ? all.find((x) => x.id === P.id) : null, a = { ...(was || {}), id: P.id || uid(), k: P.k, name: P.name, nap: P.nap, pts, at: new Date().toISOString() };
     const bad = ODN.areaBad(a, all); if (bad) { P.bad = bad; arBar(); arPaint(); LOG.info('odn.area.no', { why: bad.why }); if (bad.at && P.surf === 'map' && !map.getBounds().pad(-0.1).contains(bad.at)) map.panTo(bad.at, { animate: false }); return; }
-    if (P.k === 'cluster' && !was) { const t = await promptText('Cluster name', 'End it with its line count, as in \u201ccluster1 - 40L\u201d.', 'e.g. cluster1 - 40L', P.name, { ok: 'Keep it', empty: 'Type the cluster\u2019s name.', max: 60 }); if (!t || arPick !== P) return; a.name = String(t).trim(); }
+    if (P.k === 'cluster' && !was) { const t = await promptText('Cluster name', 'End it with its line count, as in \u201ccluster1 - 40L\u201d.', 'e.g. cluster1 - 40L', P.name, { ok: 'Keep it', empty: 'Type the cluster\u2019s name.', max: 60, enter: true }); if (!t || arPick !== P) return; a.name = String(t).trim(); }
     if (a.k === 'nap' && !was && !a.nap) { const has = new Set(all.map((x) => x.nap).filter(Boolean)), I = arNaps().filter((z) => !has.has(z.key) && ODN.within([+z.rec.lat, +z.rec.lon], pts)); if (I.length === 1) a.nap = I[0].key; } // (beta 7.77: drawn from the button, the one NAP inside it)
     if (a.k === 'nap') { const z = arNapOf(a.nap); if (z) a.name = z.id || a.name; } const say = arName(a), n = ODN.lineCount(a.name); arEnd(); arPut(was ? all.map((x) => (x.id === a.id ? a : x)) : all.concat(a), `${a.k === 'nap' ? `the boundary of ${say}` : say} ${was ? 'changed' : 'drawn'}`); if (a.k === 'nap' && !arNapOf(a.nap)) guard(() => abWhose(a.id), 'Not linked');
     toast(a.k === 'nap' ? `Boundary of ${say} kept: ${arM2(ODN.areaM2(pts))}` : `${say} kept: ${n == null ? 'no line count in its name yet (end it with \u201c- 40L\u201d)' : odnMany(n, 'line')}`, 4500);
@@ -25886,6 +26752,12 @@
   $('arBarDone').addEventListener('click', () => guard(arDone, 'Not saved')); $('arBarBack').addEventListener('click', arBack);
   $('arBarCancel').addEventListener('click', () => { const P = arPick; arEnd(); if (P && P.hist.length) toast('Nothing changed', 2000); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && arPick && !typingIn(e.target) && $('askBox').hidden && $('promptBox').hidden) { e.preventDefault(); e.stopPropagation(); $('arBarCancel').click(); } }, true); // (Esc: as Cancel)
+  /* (beta 7.82, the owner: "changing Boundary should accept enter as done and esc as cancel and right click as undo") Enter: as Done; a right-click on the map or the Drawing: the last change taken back
+     (a corner put, moved or taken away), as \u21b6. A finger's long press does neither. */
+  const arOff = () => $('askBox').hidden && $('promptBox').hidden;
+  document.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.repeat || !arPick || typingIn(e.target) || !arOff()) return; const b = e.target && e.target.closest ? e.target.closest('button') : null; if (b && b.closest('#arBar')) return; e.preventDefault(); e.stopPropagation(); if ($('arBarDone').disabled) toast(`${odnMany(3 - arPick.pts.length, 'more corner')} first`, 2500); else guard(arDone, 'Not saved'); }, true);
+  let arRight = null; document.addEventListener('pointerdown', (e) => { arRight = arPick && e.pointerType === 'mouse' && e.button === 2 ? { x: e.clientX, y: e.clientY } : null; }, true);
+  document.addEventListener('contextmenu', (e) => { if (!arPick || !arOff() || !e.target.closest || !e.target.closest('#map, #drawWrap') || typingIn(e.target)) return; e.preventDefault(); e.stopPropagation(); const r = arRight; arRight = null; if ((e.pointerType && e.pointerType !== 'mouse') || (r && Math.hypot(r.x - e.clientX, r.y - e.clientY) > 8)) return; /* (dragged: the plan panned) */ arBack(); }, true);
   /** How many clusters and NAP boundaries (areas, or the changed ones: { was, now }), in words: "1 cluster and 1 NAP boundary". */
   const arMany = (L) => { const c = L.filter((x) => (x.now || x).k === 'cluster').length, b = L.length - c; return odkList([c ? odnMany(c, 'cluster') : '', b ? odnMany(b, 'NAP boundary', 'NAP boundaries') : '']); }, arChanged = (L) => `${arMany(L)} ${L.length === 1 ? 'has' : 'have'} changed`;
   /** (beta 7.76, data link 23) Clusters the reference has changed (GeOdn.areasFrom: changed), ((beta 7.76.1) and NAP boundaries): asked once for all of them, the project's and the reference's side by
@@ -25913,12 +26785,55 @@
     if (!L0.length) { toast('Every NAP has its boundary', 3000); return; } const v = await ask('Which NAP is this boundary for?', a.name ? `It came as \u201c${a.name}\u201d.` : '', [...L0.slice(0, 14).map((x) => ({ label: `${x.z.id || `NAP at ${x.z.rec.poleId || '(no ID)'}`}${x.i ? ' (inside it)' : ''}`, value: x.z.key })), { label: 'Cancel', value: '' }]); if (!v) return;
     arPut(arList().map((x) => (x.id === id ? { ...x, nap: v } : x)), 'a boundary given its NAP');
   }
-  async function arRename(id) { const a = arList().find((x) => x.id === id); if (!a) return; const t = await promptText('Cluster name', 'End it with its line count, as in \u201ccluster1 - 40L\u201d.', 'e.g. cluster1 - 40L', a.name || '', { ok: 'Keep it', empty: 'Type the cluster\u2019s name.', max: 60 }); if (!t || String(t).trim() === a.name) return; arPut(arList().map((x) => (x.id === id ? { ...x, name: String(t).trim() } : x)), `${a.name || 'a cluster'} renamed`); }
+  /* ---- (beta 7.81, the owner: "add also the cluster and NAP boundary be edited including its details") An area on the Map or the Drawing: a tap on its line or its name, or a right-click (a finger held) inside it, offers its
+     details and its shape. The details: a cluster's ID and lines, a boundary's NAP; for both the barangay, the town, the homes and remarks (area.d). They go with the project, its copies and its KMZ. ---- */
+  function arDel(id) { const a = arList().find((x) => x.id === id); if (a) arPut(arList().filter((x) => x.id !== id), `${a.k === 'nap' ? `the boundary of ${arName(a)}` : arName(a)} deleted`); }
+  const arSay = (a) => (a.k === 'nap' ? `Boundary of ${arName(a)}` : a.name || 'Cluster');
+  /** The areas at a place of the surface: its line first (within tol), then those it is inside of, the smallest first; line: only its line. */
+  function arAt(ll, surf, tol, line) {
+    if (!S.project || isAcc() || !isOdn()) return []; const s = surf === 'drawing' ? RT_DRW : RT_MAP, D = ODN.drawOf(pmeta(S.project)), q = s.pt(ll), T = arTol(tol || 9), L0 = [];
+    arList().forEach((a) => { if (!D[a.k] || !D[a.k].on || !a.pts || a.pts.length < 3) return; const A = a.pts.map((p) => s.pt(L.latLng(p[0], p[1]))); let d = 1e9; A.forEach((c, i) => { const e = A[(i + 1) % A.length], w = (e.x - c.x) ** 2 + (e.y - c.y) ** 2, t = w ? Math.max(0, Math.min(1, ((q.x - c.x) * (e.x - c.x) + (q.y - c.y) * (e.y - c.y)) / w)) : 0; d = Math.min(d, Math.hypot(c.x + t * (e.x - c.x) - q.x, c.y + t * (e.y - c.y) - q.y)); });
+      const on = d < T, inn = !line && ODN.within([ll.lat, ll.lng], a.pts); if (on || inn) L0.push({ a, on, m: ODN.areaM2(a.pts) }); }); return L0.sort((x, y) => (y.on ? 1 : 0) - (x.on ? 1 : 0) || x.m - y.m).map((x) => x.a).slice(0, 2);
+  }
+  /** What the menu offers for them. */
+  const arItems = (L0, surf) => L0.flatMap((a) => { const w = L0.length > 1 ? ` of ${a.k === 'nap' ? `${arName(a)}\u2019s boundary` : a.name || 'the cluster'}` : '', ico = a.k === 'nap' ? '#i-odnarea' : '#i-odnclu'; return [{ a: 'ardet', t: `Details${w}`, tip: a.k === 'nap' ? 'Its NAP, barangay, homes, remarks' : 'Its cluster ID, lines, barangay, remarks', ico: '#i-list', go: () => arBoxOpen(a.id, surf) }, ...(abOn() ? [{ a: 'arshape', t: `Edit the shape${w}`, tip: 'Drag a corner, add one, take one away', ico, go: () => arStart({ id: a.id, surf }) }] : [])]; });
+  const arTitle = (L0) => (L0.length === 1 ? arSay(L0[0]) : 'Areas here');
+  /** A tap on the map that met nothing else: on an area's line, or on its name. */
+  function arMapTap(e) { if (!S.project || !isOdn() || isAcc() || arPick || routeMode || jnPick || XC || (fx && fx.spot) || document.body.classList.contains('fixing') || document.body.classList.contains('gg-drawing') || document.body.classList.contains('odlon')) return; const o = e.originalEvent, x = o ? o.clientX : 0, y = o ? o.clientY : 0; let L0 = [];
+    if (arNames) arNames.eachLayer((m) => { const r = m._icon && m._icon.getBoundingClientRect(); if (r && m.arId && x >= r.left - 6 && x <= r.right + 6 && y >= r.top - 8 && y <= r.bottom + 8) L0 = arList().filter((a) => a.id === m.arId); }); if (!L0.length) L0 = arAt(e.latlng, 'map', 9, true); if (L0.length) mapMenu(arItems(L0, 'map'), o, arTitle(L0)); }
+  map.on('click', arMapTap);
+  /** The details of an area (id), to read or, where the project can be changed, to change. */
+  let arB = null;
+  function arBoxOpen(id, surf) {
+    const a = arList().find((x) => x.id === id); if (!a) return; const no = !abOn(), d = a.d || {}, box = $('arBoxF'), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }; arB = { id, surf: surf || (drwFront() ? 'drawing' : 'map') }; box.innerHTML = '';
+    const put = (k, w, e, wide) => { const l = el('label', wide ? 'w' : '', w); e.id = `arB_${k}`; e.dataset.k = k; e.disabled = no; l.appendChild(e); box.appendChild(l); return e; }, inp = (v, o) => { const e = el('input'); e.type = 'text'; e.autocomplete = 'off'; Object.assign(e, o || {}); e.value = v == null ? '' : v; return e; };
+    if (a.k === 'cluster') { const q = ODN.clusterParts(a.name); put('id', 'Cluster ID', inp(q.id, { maxLength: 50 })); put('lines', 'Lines (homes to serve)', inp(q.lines, { inputMode: 'numeric', maxLength: 6 })); }
+    else { const has = new Set(arList().filter((x) => x.k === 'nap' && x.id !== id).map((x) => x.nap)), G = el('select'), Z = arNaps().filter((z) => !has.has(z.key)).map((z) => ({ z, i: ODN.within([+z.rec.lat, +z.rec.lon], a.pts) })).sort((x, y) => y.i - x.i || String(x.z.id).localeCompare(String(y.z.id))); if (!arNapOf(a.nap)) G.add(new Option(a.name ? `No NAP yet (came as ${a.name})` : 'No NAP yet', '')); Z.forEach(({ z, i }) => G.add(new Option(`${z.id || `NAP at ${z.rec.poleId || '(no ID)'}`}${i ? '' : ' (outside it)'}`, z.key))); G.value = arNapOf(a.nap) ? a.nap : ''; put('nap', 'Its NAP', G, true); }
+    if (a.k === 'nap') put('homes', 'Homes in it', inp(d.homes, { inputMode: 'numeric', maxLength: 7 })); put('brgy', 'Barangay / subdivision', inp(d.brgy, { maxLength: 60 })); put('town', 'City / municipality', inp(d.town, { maxLength: 60 }), a.k === 'nap'); const t = el('textarea'); t.maxLength = 280; t.rows = 2; t.value = d.note || ''; put('note', 'Remarks', t, true);
+    const inn = (p) => isFinite(+p.lat) && ODN.within([+p.lat, +p.lon], a.pts), P = points.filter((p) => p.project === S.project && elemOf(p) === 'Pole' && inn(p)).length, T = odnTree(), N = arNaps().filter((z) => inn(z.rec)), n = a.k === 'cluster' ? ODN.lineCount(a.name) : null, sz = T ? N.reduce((s, z) => { const q = T.naps.find((x) => x.key === z.key); return s + (q ? q.size : 16); }, 0) : 0;
+    $('arBoxT').textContent = arSay(a); $('arBoxS').textContent = [arM2(ODN.areaM2(a.pts)), odnMany(P, 'pole'), a.k === 'cluster' ? `${odnMany(N.length, 'NAP')}${sz ? ` (${sz} ports)` : ''}${n != null ? sz >= n ? `, enough for its ${odnMany(n, 'line')}` : ` for ${odnMany(n, 'line')}: ${n - sz} more ports to place` : ''}` : ''].filter(Boolean).join(' \u00b7 ');
+    $('arBoxShape').hidden = $('arBoxDel').hidden = $('arBoxOk').hidden = no; $('arBoxNo').textContent = no ? 'Close' : 'Cancel'; $('arBox').hidden = false; const f = box.querySelector('input,select'); if (f && !matchMedia('(pointer:coarse)').matches) f.focus({ preventScroll: true }); else $('arBoxNo').focus({ preventScroll: true });
+  }
+  function arBoxOff() { if ($('arBox').hidden) return false; $('arBox').hidden = true; arB = null; return true; }
+  /** What is typed, as the area it makes; null: something is wrong (said). */
+  function arBoxTake() {
+    const a = arB && arList().find((x) => x.id === arB.id); if (!a) return null; const v = (k) => { const e = $(`arB_${k}`); return e ? String(e.value).trim() : ''; }, b = { ...a }, d = ODN.areaD({ brgy: v('brgy'), town: v('town'), homes: v('homes'), note: v('note') }); if (d) b.d = d; else delete b.d;
+    if (a.k === 'cluster') { const ln = v('lines').replace(/,/g, ''); if (!v('id')) { toast('Type the cluster\u2019s ID', 3000); $('arB_id').focus(); return null; } if (ln && !/^\d{1,6}$/.test(ln)) { toast('Lines: a whole number', 3000); $('arB_lines').focus(); return null; } const q = ODN.clusterParts(a.name); if (v('id') !== q.id || (ln === '' ? null : +ln) !== q.lines) b.name = ODN.clusterName(v('id'), ln === '' ? null : +ln); } else { b.nap = v('nap') || (arNapOf(a.nap) ? a.nap : a.nap || ''); const z = arNapOf(b.nap); if (z && b.nap !== a.nap) b.name = z.id || a.name; } return b;
+  }
+  async function arBoxSave() { const a = arB && arList().find((x) => x.id === arB.id), b = arBoxTake(); if (!a || !b) return; if (!permGate('edit', 'area')) return; const was = arSay(a); arBoxOff(); if (JSON.stringify(a) === JSON.stringify(b)) return; b.at = new Date().toISOString(); arPut(arList().map((x) => (x.id === a.id ? b : x)), `the details of ${was.charAt(0).toLowerCase()}${was.slice(1)}`); LOG.info('odn.area.details', { k: a.k }); arUndoBar(`${arSay(b)}: details kept.`); }
+  /** Undo at hand on the map (the Drawing has its own). */
+  function arUndoBar(t) { if (drwFront()) toast(t, 3000); else cloBarShow(t, [['arundo', 'Undo'], ['ok', 'OK']], 'done', 9000); }
+  $('arBoxOk').addEventListener('click', () => guard(arBoxSave, 'Not saved')); $('arBoxNo').addEventListener('click', arBoxOff); $('arBox').addEventListener('click', (e) => { if (e.target === $('arBox')) arBoxOff(); });
+  $('arBoxShape').addEventListener('click', () => guard(async () => { const q = arB, b = arBoxTake(), a = q && arList().find((x) => x.id === q.id); if (!a || !b) return; arBoxOff(); if (JSON.stringify(a) !== JSON.stringify(b)) arPut(arList().map((x) => (x.id === a.id ? b : x)), 'the details of an area'); if (splNow && !SP.on && a.k === 'nap' && a.nap) { const p = $('spliceFrame').contentWindow.AskPage; await odnNapAreaGo(a.nap, 'shape', p && p.placeOf ? p.placeOf() : null); return; } await arStart({ id: a.id, surf: q.surf }); }, 'Not opened')); // ((beta 7.83) from the splicing: with the way back to it)
+  $('arBoxDel').addEventListener('click', () => guard(async () => { const a = arB && arList().find((x) => x.id === arB.id); if (!a || !permGate('edit', 'area')) return; const w = arSay(a); arBoxOff(); arDel(a.id); arUndoBar(`${w} deleted.`); }, 'Not deleted'));
+  $('arBoxF').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); $('arBoxOk').click(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('arBox').hidden) { e.preventDefault(); e.stopPropagation(); arBoxOff(); } }, true);
   /** The page's part: the clusters with their lines, the boundaries, what the reference KMZ gave and left; each: Show, Points, Name or NAP, Delete. */
   function arRender(box, el) {
     const A = arList(), G = el('div', 'group odnareas'), cl = A.filter((a) => a.k === 'cluster'), nb = A.filter((a) => a.k === 'nap'), Q = ODN.clusterLines(A), btn = (t, go, c) => { const b = el('button', `btn small${c ? ` ${c}` : ''}`, t); b.type = 'button'; b.addEventListener('click', () => guard(go, 'Not changed')); return b; };
     G.appendChild(el('h3', '', 'Clusters and NAP boundaries')); const row = (a, t) => { const r = el('div', 'odnrow odnarea'); r.dataset.area = a.id; r.appendChild(el('span', 'grow', t));
-      r.appendChild(btn('Points', () => arStart({ id: a.id }))); if (a.k === 'cluster') r.appendChild(btn('Name', () => arRename(a.id))); else if (!arNapOf(a.nap)) r.appendChild(btn('Which NAP', () => arLink(a.id))); r.appendChild(btn('Delete', () => { arPut(arList().filter((x) => x.id !== a.id), `${a.k === 'nap' ? `the boundary of ${arName(a)}` : arName(a)} deleted`); toast('Deleted. Undo is on this page', 3500); })); G.appendChild(r); };
+      if (a.d) { const w = r.querySelector('.grow'), s = [a.d.brgy, a.d.town, a.d.homes ? odnMany(a.d.homes, 'home') : '', a.d.note].filter(Boolean).join(' \u00b7 '); if (s) w.appendChild(el('small', 'ardet', s)); }
+      r.appendChild(btn('Shape', () => arStart({ id: a.id }))); r.appendChild(btn('Details', () => arBoxOpen(a.id))); if (a.k === 'nap' && !arNapOf(a.nap)) r.appendChild(btn('Which NAP', () => arLink(a.id))); r.appendChild(btn('Delete', () => { arDel(a.id); toast('Deleted. Undo is on this page', 3500); })); G.appendChild(r); };
     if (cl.length) G.appendChild(el('p', 'hint', `${odnMany(cl.length, 'cluster')}, ${odnMany(Q.lines, 'line')}${Q.none ? ` (${Q.none} with no line count in the name)` : ''}`)); cl.forEach((a) => { const n = ODN.lineCount(a.name); row(a, `${a.name || '(no name)'} \u00b7 ${n == null ? 'no line count' : odnMany(n, 'line')}`); });
     if (nb.length) G.appendChild(el('p', 'hint', odnMany(nb.length, 'NAP boundary', 'NAP boundaries'))); nb.forEach((a) => row(a, `${arNapOf(a.nap) ? arName(a) : `${a.name || '(no name)'} \u00b7 no NAP yet`} \u00b7 ${arM2(ODN.areaM2(a.pts))}`));
     if (!A.length) G.appendChild(el('p', 'hint', 'None yet: draw them, or take them from the reference KMZ (a cluster is a polygon named like \u201ccluster1 - 40L\u201d).'));
@@ -25946,12 +26861,12 @@
   /** On the map from zoom 16, the IDs from 17 (one with no free place: hidden until zoomed in, declutterLabels). A NAP of its own keeps its pin and its label. */
   function nbDraw() {
     if (!nbLayer) { map.createPane('napPane'); map.getPane('napPane').style.zIndex = 405; nbLayer = L.layerGroup().addTo(map); } nbLayer.clearLayers();
-    if (!S.project || isAcc() || !isOdn() || map.getZoom() < 16 || viewHide().naps || (viewHide().pins && !routeMode)) return; const b = map.getBounds().pad(0.3), T = lk && lk.project === S.project ? lk.T : null, ids = map.getZoom() >= 17;
-    projPoints().forEach((p) => { if (elemOf(p) === 'NAP' || !b.contains([p.lat, p.lon])) return; const B = nbOf(p); if (!B.length) return;
-      const m = L.marker([p.lat, p.lon], { pane: 'napPane', keyboard: false, icon: L.divIcon({ className: 'nbwrap', iconSize: null, iconAnchor: [0, 0], html: `<span class="nbx">${B.map((z) => { const on = T && (z.lcp ? T.lcps[z.key] : T.naps[z.key]); return `<b class="nb${z.lcp ? ' lcp' : ''}${z.ex ? ' ex' : ''}${T ? (on ? ' lit' : ' dim') : ''}" data-k="${nbEsc(z.key)}" title="${z.lcp ? 'LCP' : 'NAP box'}${z.id ? ` ${nbEsc(z.id)}` : ''}">${ids && z.id ? `<em>${nbEsc(z.id)}</em>` : ''}<i></i></b>`; }).join('')}</span>` }) });
+    if (!S.project || isAcc() || map.getZoom() < 16 || viewHide().naps || (viewHide().pins && !routeMode)) return; const b = map.getBounds().pad(0.3), T = lk && lk.project === S.project ? lk.T : null, ids = map.getZoom() >= 17;
+    projPoints().forEach((p) => { if (elemOf(p) === 'NAP' || !b.contains([p.lat, p.lon])) return; const B = nbOf(p), sh = ODN.shut(p), CL = elemOf(p) === 'Pole' && hasClo(sh); if (!B.length && !CL) return; const LA = T && T.acc ? (T.pts[String(p.id)] ? ' lit' : ' dim') : ''; /* ((beta 7.84) CORE and ACCESS too: the owner's finalized list) */
+      const m = L.marker([p.lat, p.lon], { pane: 'napPane', keyboard: false, icon: L.divIcon({ className: 'nbwrap', iconSize: null, iconAnchor: [0, 0], html: `<span class="nbx">${B.map((z) => { const on = T && (z.lcp ? T.lcps[z.key] : T.naps[z.key]); return `<b class="nb${z.lcp ? ' lcp' : ''}${z.ex ? ' ex' : ''}${LA || (T ? (on ? ' lit' : ' dim') : '')}" data-k="${nbEsc(z.key)}" title="${z.lcp ? 'LCP' : 'NAP box'}${z.id ? ` ${nbEsc(z.id)}` : ''}">${ids && z.id ? `<em>${nbEsc(z.id)}</em>` : ''}<i></i></b>`; }).join('')}${CL ? `<b class="nbclo${ODN.isDn(p) ? ' dn' : ''}${(sh.boq || {}).cloSt === 'Existing' ? ' ex' : ''}${LA || (T ? ' dim' : '')}" title="${ODN.isDn(p) ? 'Dummy NAP' : 'Closure'} ${nbEsc(sh.closureId || 'with no ID')}">${ids && sh.closureId ? `<em>${nbEsc(sh.closureId)}</em>` : ''}<i></i></b>` : ''}</span>` }) }), isClo = (e) => CL && (!B.length || !!(e.originalEvent && e.originalEvent.target && e.originalEvent.target.closest && e.originalEvent.target.closest('.nbclo')));
       const at = (e) => { const o = e.originalEvent, h = o && o.target && o.target.closest ? o.target.closest('.nb') : null; return B.find((z) => h && z.key === h.dataset.k) || B[0]; };
-      m.on('click', (e) => { L.DomEvent.stop(e); const mk = pinMarkers.get(p.id); if (routeMode || arPick || jnPick || XC || document.body.classList.contains('fixing')) { if (mk) mk.fire('click', e); return; } /* (another work on the map: as its pole tapped) */ nbMenu(p, at(e), e.originalEvent); });
-      m.on('contextmenu', (e) => { L.DomEvent.stop(e); if (e.originalEvent) e.originalEvent.preventDefault(); if (routeMode || arPick || jnPick || XC) return; nbMenu(p, at(e), e.originalEvent); }); m.addTo(nbLayer); });
+      m.on('click', (e) => { L.DomEvent.stop(e); const mk = pinMarkers.get(p.id); if (routeMode || arPick || jnPick || XC || document.body.classList.contains('fixing')) { if (mk) mk.fire('click', e); return; } /* (another work on the map: as its pole tapped) */ if (isClo(e)) { lkTap({ clo: String(p.id) }); cloMenu(p, e.originalEvent, true); return; } const z0 = at(e); if (!z0.ex || !isOdn()) lkTap(z0.lcp ? { lcp: z0.key } : { nap: z0.key }); nbMenu(p, z0, e.originalEvent, !z0.ex); });
+      m.on('contextmenu', (e) => { L.DomEvent.stop(e); if (e.originalEvent) e.originalEvent.preventDefault(); if (routeMode || arPick || jnPick || XC) return; if (isClo(e)) { cloMenu(p, e.originalEvent); return; } nbMenu(p, at(e), e.originalEvent); }); m.addTo(nbLayer); });
   }
   /** Each pole's boxes where they cover the least: left of the pole, else below, above or right of it; an ID that has no free place waits for a closer look (the box always shows). Their places go to
       pins (declutterLabels: the others keep off them). */
@@ -25963,19 +26878,23 @@
   }
   map.on('moveend zoomend', nbDraw);
   /** The menu of a box: its record, its link, the splicing details there, a NAP's boundary. */
-  function nbMenu(p, z, e) {
-    const q = z.lcp ? { lcp: z.key } : { nap: z.key }, n = z.lcp ? 'LCP' : 'NAP', A = [{ a: 'rec', t: 'Open the record', tip: `The record of ${p.poleId || 'this pole'}`, ico: '#i-list', go: () => openEditorFor(p.id) }]; if (!z.ex) A.push(lkItem(q), ...splItem(`${z.lcp ? 'lcp' : 'nap'}:${z.key}`), ...(z.lcp ? [] : opmItem(z.key)));
+  function nbMenu(p, z, e, on) {
+    const q = z.lcp ? { lcp: z.key } : { nap: z.key }, n = z.lcp ? 'LCP' : 'NAP', A = [{ a: 'rec', t: 'Open the record', tip: `The record of ${p.poleId || 'this pole'}`, ico: '#i-list', go: () => openEditorFor(p.id) }]; if (!isOdn()) { A.push(lkItem(q, on), ...splItem(String(p.id)), drwItem(p.id, 'at this box')); mapMenu(A, e, z.id || n); return; } if (!z.ex) A.push(lkItem(q, on), ...splItem(`${z.lcp ? 'lcp' : 'nap'}:${z.key}`), drwItem(p.id, 'at this box'), ...(z.lcp ? [] : opmItem(z.key)));
     if (!z.lcp && !z.ex && permOk('edit')) A.push({ a: 'bound', t: arList().some((x) => x.k === 'nap' && x.nap === z.key) ? 'Change its boundary' : 'Draw its boundary', tip: 'The area this NAP covers: tap its corners', ico: '#i-odnarea', go: () => arForNap(z.key, 'map') });
-    mapMenu(A, e, z.id || n);
+    if (!z.ex) A.push(...ordItem(z.key)); A.push(...ppItems(p)); mapMenu(A, e, z.id || n);
   }
   /** (beta 7.78, the owner: "can you make this opm test be accesible by the user to input the result?") A NAP's power meter test, from the map, the Drawing and its pole's record; its back comes back there. */
   const opmSay = (key) => { const j = String(key).lastIndexOf(':'), p = points.find((q) => q.id === key.slice(0, j)), h = ((p && p.opm) || {})[key.slice(j + 1)] || {}, n = Object.values(h.t || {}).filter((t) => (t || []).some((v) => v != null)).length; return n ? `${n} port${n === 1 ? '' : 's'} read` : ''; };
   const opmItem = (key) => (BOQ_PURPOSES.includes(svPurpose(S.project)) ? [{ a: 'opm', t: 'Power meter test', tip: `Type the reading of each port, with a photo${opmSay(key) ? ` (${opmSay(key)})` : ''}`, ico: '#i-meter', go: () => splHooks.open(S.project, { test: key }) }] : []);
+  /** (beta 7.80) An LCP's names and the order of its NAPs, from the menu of any of its boxes on the map and the Drawing. */
+  const ordItem = (key) => { if (!isOdn() || !canNum()) return []; const T = odnTree(), z = T && T.naps.find((x) => x.key === key), k = z ? z.lcp : T && T.lcps.some((x) => x.key === key) ? key : ''; return k ? [{ a: 'ord', t: 'Names and order', tip: 'The IDs of the LCP and its NAPs, and which NAP comes first', ico: '#i-tag', go: () => odnOrdOpen({ lcp: k }) }] : []; };
   const splItem = (focus) => (BOQ_PURPOSES.includes(svPurpose(S.project)) ? [{ a: 'gospl', t: 'Go to splicing', tip: 'The splicing details here', ico: '#i-splice', go: () => splHooks.open(S.project, { focus }) }] : []);
-  const lkItem = (q) => (lkIs(q) ? { a: 'lkoff', t: 'Link highlight off', tip: 'The link is not highlighted any more', ico: '#i-odnlink', go: () => lkSet(null) } : { a: 'lk', t: 'Highlight its link', tip: 'Where its light goes, from the ODF to the NAPs', ico: '#i-odnlink', go: () => lkSet(q) });
+  /** (beta 7.84) A box or a closure of the map on the Drawing, on every network type. */
+  const drwItem = (id, w) => ({ a: 'draw', t: 'Show on the Drawing', tip: `The Drawing, ${w}`, ico: '#i-draw', go: () => cloOnDraw(id) });
+  const lkItem = (q, on) => (on || lkIs(q) ? /* (on: tapped just now, it is being lit) */ { a: 'lkoff', t: 'Link highlight off', tip: 'The link is not highlighted any more', ico: '#i-odnlink', go: () => lkSet(null) } : { a: 'lk', t: 'Highlight its link', tip: 'Where its light goes, from the ODF to the NAPs', ico: '#i-odnlink', go: () => lkSet(q) });
   /** A menu at a point of the map (as the Drawing's): away with a click elsewhere, Esc, or the map moved. */
   function mapMenu(A, e, title) {
-    const M = $('mapCtx'), host = drw && !$('drawing').hidden ? $('drawing') : $('app'); mapMenuOff(); if (M.parentNode !== host) host.appendChild(M); M.setAttribute('aria-label', title || 'Map'); A.forEach((x) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.dataset.a = x.a; b.title = x.tip || x.t; b.innerHTML = `<svg class="dpi" viewBox="0 0 24 24" aria-hidden="true"><use href="${x.ico}"/></svg><span></span>`; b.lastChild.textContent = x.t; b.addEventListener('click', () => { mapMenuOff(); guard(x.go, 'Not done'); }); M.appendChild(b); });
+    const M = $('mapCtx'), host = drwFront() ? $('drawing') : $('app'); mapMenuOff(); if (M.parentNode !== host) host.appendChild(M); M.setAttribute('aria-label', title || 'Map'); A.forEach((x) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.dataset.a = x.a; b.title = x.tip || x.t; b.innerHTML = `<svg class="dpi" viewBox="0 0 24 24" aria-hidden="true"><use href="${x.ico}"/></svg><span></span>`; b.lastChild.textContent = x.t; b.addEventListener('click', () => { mapMenuOff(); guard(x.go, 'Not done'); }); M.appendChild(b); });
     M.hidden = false; const r = M.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, x = e ? e.clientX : W / 2, y = e ? e.clientY : H / 2; M.style.left = `${Math.round(x + 2 + r.width > W - 8 ? Math.max(8, x - r.width - 2) : x + 2)}px`; M.style.top = `${Math.round(Math.max(8, Math.min(y + 2, H - 8 - r.height)))}px`; M.querySelector('button').focus({ preventScroll: true });
   }
   function mapMenuOff() { const M = $('mapCtx'); if (M.hidden) return false; M.hidden = true; M.textContent = ''; M.style.left = M.style.top = '0px'; return true; }
@@ -25984,37 +26903,66 @@
   $('mapCtx').addEventListener('keydown', (e) => { const B = [...$('mapCtx').querySelectorAll('button')], i = B.indexOf(document.activeElement); if (e.key === 'ArrowDown') B[(i + 1) % B.length].focus(); else if (e.key === 'ArrowUp') B[(i + B.length - 1) % B.length].focus(); else return; e.preventDefault(); });
   /** A right-click (a finger held) on a cable of the map: its link, its splicing; on a pole with a box: that box's menu. */
   map.getContainer().addEventListener('contextmenu', (e) => {
-    if (e.defaultPrevented || !S.project || isAcc() || !isOdn() || routeMode || arPick || jnPick || XC || viewHide().route || document.body.classList.contains('gg-drawing') || (e.target.closest && e.target.closest('.leaflet-control-container, .leaflet-popup'))) return;
-    const r = map.getContainer().getBoundingClientRect(), c = L.point(e.clientX - r.left, e.clientY - r.top); let P = null; projPoints().forEach((p) => { const q = map.latLngToContainerPoint([p.lat, p.lon]), d = Math.hypot(q.x - c.x, q.y - c.y); if (d < arTol(12) && (!P || d < P.d)) P = { d, p }; }); const z = P && nbOf(P.p)[0]; if (z && !viewHide().pins) { e.preventDefault(); nbMenu(P.p, z, e); return; }
+    if (e.defaultPrevented || !S.project || isAcc() || routeMode || arPick || jnPick || XC || viewHide().route || document.body.classList.contains('gg-drawing') || (e.target.closest && e.target.closest('.leaflet-control-container, .leaflet-popup'))) return;
+    const r = map.getContainer().getBoundingClientRect(), c = L.point(e.clientX - r.left, e.clientY - r.top); let P = null; projPoints().forEach((p) => { const q = map.latLngToContainerPoint([p.lat, p.lon]), d = Math.hypot(q.x - c.x, q.y - c.y); if (d < arTol(12) && (!P || d < P.d)) P = { d, p }; }); const z = P && nbOf(P.p)[0]; if (z && !viewHide().pins) { e.preventDefault(); nbMenu(P.p, z, e); return; } if (P && !viewHide().pins && hasClo(ODN.shut(P.p))) { e.preventDefault(); cloMenu(P.p, e); return; } if (P && !viewHide().pins && (ppIs(P.p) || ppWay(P.p))) { e.preventDefault(); mapMenu([{ a: 'rec', t: 'Open the record', tip: `The record of ${P.p.poleId || 'this pole'}`, ico: '#i-list', go: () => openEditorFor(P.p.id) }, ...ppItems(P.p)], e, P.p.poleId || 'New pole'); return; }
     const R = lastR || routeModel(); let H = null; R.spans.forEach((s) => { const a = map.latLngToContainerPoint([s.a.lat, s.a.lon]), b = map.latLngToContainerPoint([s.b.lat, s.b.lon]), w = (b.x - a.x) ** 2 + (b.y - a.y) ** 2, t = w ? Math.max(0, Math.min(1, ((c.x - a.x) * (b.x - a.x) + (c.y - a.y) * (b.y - a.y)) / w)) : 0, d = Math.hypot(a.x + t * (b.x - a.x) - c.x, a.y + t * (b.y - a.y) - c.y); if (d < arTol(9) && (!H || d < H.d)) H = { d, s }; }); if (!H) return;
     const L0 = R.fib ? R.fib.list.filter((f) => f.path && f.path.some((x, i) => i && ((f.path[i - 1] === H.s.ia && x === H.s.ib) || (f.path[i - 1] === H.s.ib && x === H.s.ia)))) : []; if (!L0.length) return; e.preventDefault();
-    const nm = odnCabNames(S.project), A = L0.slice(0, 6).flatMap((f) => { const id = fidOf(f), t = L0.length > 1 ? ` of ${nm[id] || `RUN ${f.n}`}` : '', k = lkItem({ fid: id }); return [{ ...k, t: k.a === 'lk' ? `Highlight ${t ? `the link${t}` : 'its link'}` : k.t }, ...(L0.length > 1 ? [] : splItem(`cab:${id}`))]; }); mapMenu(A, e, 'Cable');
+    const nm = isOdn() ? odnCabNames(S.project) : {}, A = L0.slice(0, 6).flatMap((f) => { const id = fidOf(f), t = L0.length > 1 ? ` of ${nm[id] || `RUN ${f.n}`}` : '', k = lkItem({ fid: id }); return [{ ...k, t: k.a === 'lk' ? `Highlight ${t ? `the link${t}` : 'its link'}` : k.t }, ...(L0.length > 1 ? [] : splItem(`cab:${id}`))]; }); mapMenu(A, e, 'Cable');
   });
+  /* (beta 7.81) nothing else there: the areas it is in, or on the line of */
+  map.getContainer().addEventListener('contextmenu', (e) => { if (e.defaultPrevented || !S.project || isAcc() || !isOdn() || routeMode || arPick || jnPick || XC || document.body.classList.contains('gg-drawing') || (e.target.closest && e.target.closest('.leaflet-control-container, .leaflet-popup'))) return; const r = map.getContainer().getBoundingClientRect(), L0 = arAt(map.containerPointToLatLng(L.point(e.clientX - r.left, e.clientY - r.top)), 'map'); if (!L0.length) return; e.preventDefault(); mapMenu(arItems(L0, 'map'), e, arTitle(L0)); });
+  /** On the Drawing: the areas at a point of the page. */
+  const arDrwAt = (e, line) => { const r = $('drawCanvas').getBoundingClientRect(); return drw && drw.view && isOdn(drw.project) ? arAt(RT_DRW.ll({ x: e.clientX - r.left, y: e.clientY - r.top }), 'drawing', 8, line) : []; };
+  const arDrwAdd = (M, x, y, at) => { const L0 = arDrwAt(at || { clientX: x, clientY: y }); if (!L0.length) return; if (M.childElementCount) M.appendChild(document.createElement('hr')); arItems(L0, 'drawing').forEach((q) => { const n = document.createElement('button'); n.type = 'button'; n.setAttribute('role', 'menuitem'); n.dataset.a = q.a; n.title = q.tip; n.innerHTML = `<svg class="dpi" viewBox="0 0 24 24" aria-hidden="true"><use href="${q.ico}"/></svg><span></span>`; n.lastChild.textContent = q.t; n.addEventListener('click', () => { drwCtxClose(); guard(q.go, 'Not opened'); }); M.appendChild(n); }); };
   /** The names of a project's cables, as its splicing page writes them: { fid: name }. */
   const odnCabNames = (n) => { const T = odnTree(n), o = {}; ((T && T.cables) || []).forEach((c) => (c.fids || [c.fid]).forEach((f) => { o[f] = c.name; })); return o; };
   /* the link highlighter */
-  let lk = null, lkLayer = null; const lkIs = (q) => !!lk && !!q && ['nap', 'lcp', 'out', 'port', 'fid', 'f', 'a', 'b'].every((k) => (lk.q[k] || '') === (q[k] || ''));
+  let lk = null, lkLayer = null; const lkIs = (q0) => { const q = lkQ(q0); return !!lk && !!q && ['nap', 'lcp', 'out', 'port', 'fid', 'f', 'a', 'b', 'odf', 'clo', 'pt', 'k', 'cn'].every((k) => String(lk.q[k] || '') === String(q[k] || '')); };
+  /** (beta 7.84, the owner's finalized list, 29 Dec 2026: the link highlighter on CORE and ACCESS too) What was picked, as the network type asks for it: on CORE and ACCESS a box, a closure, an ODF is its record's place ({ pt }, vendor/splice/link.js). */
+  const lkQ = (q) => (!q || isOdn() ? q : q.nap || q.lcp ? { pt: String(q.nap || q.lcp).replace(/:\d$/, '') } : q.clo ? { pt: String(q.clo) } : q);
+  /** The splicing of a CORE or ACCESS project as its page works it out: what is saved, or the app's own choice. */
+  function lkAcc(n) { try { const r = splPipeRun(n) || (splPipe() ? splPipe().recompute(window.Ask.fromApp(spliceData(n)), null, { stage: svPurpose(n) === 'As-built' ? 'built' : 'plan', app: true }) : null); return (r && r.ctx) || null; } catch (e) { LOG.warn('acc.link', errInfo(e)); return null; } }
+  /** Its link: { project, q, key, T, segs, starts, at, name, sub }, or null. */
+  function lkAccOf(n, q) {
+    const X = lkAcc(n), T = X && window.GeLink ? window.GeLink.of(X, q, (id) => { const p = points.find((x) => String(x.id) === id && x.project === n); if (!p) return ''; const sh = ODN.shut(p); return elemOf(p) === 'Site' ? String(siteNameOf(n, p) || '').split(' / ')[0] : String(sh.closureId || p.napId || p.nap2Id || p.poleId || ''); }) : null; if (!T) return null; const has = new Set(points.filter((p) => p.project === n).map((p) => String(p.id)));
+    return { project: n, q, key: splKey(n), T: { acc: true, naps: {}, lcps: {}, pts: T.pts, conns: T.conns }, segs: T.pcs.map((p) => ({ fids: [String(p.fid)], ids: p.path.filter((x) => has.has(x)) })).filter((s) => s.ids.length > 1), starts: [], at: T.ends.filter((x) => has.has(x)), name: T.name, sub: T.sub };
+  }
   /** What the splicing page is asked for ('nap:key', 'lcp:key', 'cab:cable', a record's id), as the highlighter is asked: that NAP, that LCP, that cable, or the record's first box; null: nothing with a light. */
-  function lkOfFocus(f) { const k = /^(nap|lcp|cab):(.+)$/.exec(String(f || '')); if (k) return k[1] === 'cab' ? { fid: k[2] } : { [k[1]]: k[2] }; const p = points.find((x) => String(x.id) === String(f)), z = p ? nbOf(p).filter((x) => !x.ex)[0] : null; return z ? (z.lcp ? { lcp: z.key } : { nap: z.key }) : null; }
+  function lkOfFocus(f) { const k = /^(nap|lcp|cab):(.+)$/.exec(String(f || '')); if (!isOdn() && f && !(k && k[1] === 'cab')) return lkOf(points.find((x) => String(x.id) === String(f).replace(/^(nap|lcp|clo):/, '').replace(/:\d$/, ''))); if (k) return k[1] === 'cab' ? { fid: k[2] } : { [k[1]]: k[2] }; const p = points.find((x) => String(x.id) === String(f)), z = p ? nbOf(p).filter((x) => !x.ex)[0] : null; return z ? (z.lcp ? { lcp: z.key } : { nap: z.key }) : null; }
   /** The project's splicing plan (spl.js), as its page works it out: what is saved, or nothing yet. */
   function lkPlan(n) { try { const r = spliceOf2(n) ? splPipeRun(n) : window.GeOdnSpl.recompute(spliceData(n), pmeta(n), {}); return (r && r.plan) || null; } catch (e) { LOG.warn('odn.link', errInfo(e)); return null; } }
   /** The way of q (trace.js of: { nap } | { lcp, out } | { port } | { fid, f … }) shown; null: off. */
-  async function lkSet(q, quiet) {
-    if (!q) { if (lk) { lk = null; lkShow(); } return; } const n = S.project; if (!n || !isOdn(n)) return;
-    await splLibs(n); if (!window.GeOdnTrace) await loadScript('vendor/odn/trace.js'); if (S.project !== n) return; const B = lkPlan(n), T = B && window.GeOdnTrace.of(B, q); if (!T) { if (!quiet) toast('No link to show here yet: link its cable first', 4000); return; }
-    const s = window.GeOdnTrace.say(B, q, T) || { name: '', sub: '' }; lk = { project: n, q, key: splKey(n), T, segs: lkSegs(B, T), at: lkPts(B, T), name: s.name, sub: s.sub }; LOG.info('odn.link', { by: Object.keys(q)[0] }); lkShow();
+  async function lkSet(q, quiet, from) {
+    if (!q) { if (lk) { lk = null; lkShow(from); } return; } const n = S.project; if (!n || isAcc(n)) return; if (!isOdn(n)) { q = lkQ(q); await splLibs(n); if (!window.GeLink) await loadScript('vendor/splice/link.js'); if (S.project !== n) return; const N = lkAccOf(n, q); if (!N || !N.segs.length) { if (!quiet) toast('No link to show here yet: put its cable in Route first', 4000); else if (lk) { lk = null; lkShow(from); } return; } lk = N; lk.from = from || ''; LOG.info('acc.link', { by: Object.keys(q)[0] }); lkShow(from); return; }
+    await splLibs(n); if (!window.GeOdnTrace) await loadScript('vendor/odn/trace.js'); if (S.project !== n) return; const B = lkPlan(n), T = B && window.GeOdnTrace.of(B, q); if (!T) { if (!quiet) toast('No link to show here yet: link its cable first', 4000); else if (lk) { lk = null; lkShow(from); } return; } /* ((beta 7.83) never the link of something else) */
+    const s = window.GeOdnTrace.say(B, q, T) || { name: '', sub: '' }; lk = { project: n, q, key: splKey(n), T, segs: lkSegs(B, T), starts: lkStarts(B, T), at: lkPts(B, T), name: s.name, sub: s.sub, from: from || '' }; LOG.info('odn.link', { by: Object.keys(q)[0] }); lkShow(from);
   }
   /** Its stretches, each once: [[point ids]] with the cable's ids; and the records it starts at. */
   function lkSegs(B, T) { const M = new Map(); T.segs.forEach((s) => { const c = B.cab[s.fid]; if (!c) return; const a = Math.max(0, Math.floor(s.i0)), b = Math.min(c.ids.length - 1, Math.ceil(s.i1)); if (b > a) M.set(`${s.fid}|${a}|${b}`, { fids: c.fids || [c.fid], ids: c.ids.slice(a, b + 1).map(String) }); }); return [...M.values()]; }
-  const lkPts = (B, T) => (T.port && B.olt && B.olt.id ? [String(B.olt.id)] : []);
+  /** (beta 7.84) The lit cables that start in a closure, each once: { fids, id: that closure's pole } (their first box can be on that very pole). */
+  function lkStarts(B, T) { const M = new Map(); T.segs.forEach((s) => { const c = B.cab[s.fid]; if (c && c.up && s.i0 <= 0) M.set(s.fid, { fids: c.fids || [c.fid], id: String(c.ids[0]) }); }); return [...M.values()]; }
+  /** Its two ends: the ODF (or the OLT it stands in), and each NAP it reaches; a spare fiber: the ODF it starts at. */
+  const lkPts = (B, T) => [...new Set((Object.keys(T.ports).length && B.olt ? [String(B.odf.rec && !B.odf.cef ? B.odf.rec : B.olt.id || ''), String(B.olt.id || '')] : []).concat(Object.keys(T.naps).map((k) => String((B.nap[k] || {}).pole || ''))).filter(Boolean))];
   /** The project changed under it (renderPoles): worked out again, or off. */
   function lkSync() {
-    if (!lk) return; if (lk.project !== S.project || !isOdn()) { lk = null; lkShow(); return; } const k = splKey(lk.project); if (k === lk.key) { lkMap(); return; }
-    const B = lkPlan(lk.project), T = B && window.GeOdnTrace.of(B, lk.q); if (!T) { lk = null; lkShow(); return; } const s = window.GeOdnTrace.say(B, lk.q, T) || {}; lk = { ...lk, key: k, T, segs: lkSegs(B, T), at: lkPts(B, T), name: s.name || lk.name, sub: s.sub || '' }; lkMap(); lkBar();
+    if (!lk) return; if (lk.project !== S.project || !!lk.T.acc === isOdn()) { lk = null; lkShow(); return; } const k = splKey(lk.project); if (k === lk.key) { lkMap(); return; } if (lk.T.acc) { const N = lkAccOf(lk.project, lk.q); if (!N || !N.segs.length) { lk = null; lkShow(); return; } lk = N; lkMap(); lkBar(); return; }
+    const B = lkPlan(lk.project), T = B && window.GeOdnTrace.of(B, lk.q); if (!T) { lk = null; lkShow(); return; } const s = window.GeOdnTrace.say(B, lk.q, T) || {}; lk = { ...lk, key: k, T, segs: lkSegs(B, T), starts: lkStarts(B, T), at: lkPts(B, T), name: s.name || lk.name, sub: s.sub || '' }; lkMap(); lkBar();
   }
-  function lkShow() { lkMap(); nbDraw(); declutterSoon(); lkBar(); if (drw && !$('drawing').hidden) drawDrawing(); }
+  function lkShow(from) { lkMap(); nbDraw(); declutterSoon(); lkBar(); if (drw && !$('drawing').hidden) drawDrawing(); if (from !== 'spl') lkToSpl(); }
+  /* ---- (beta 7.83, the owner, 29 Dec 2026, photo 2: "version 2 has no highligher ... when a ODF, NAP, LCP or closure clicked on the MAP. see to it that the highlight on the map is also reflected on the splicings and the
+     highlight on the splicing be seen on the map every time this should be align. also the highlighter should point upto the end points") Tapped on the Map or picked on the Drawing (View or Edit), an ODF (or the OLT it
+     stands in), a NAP, an LCP, a closure or a Dummy NAP lights its link at once, in both versions; the splicing shown beside it lights the same, and what is picked there lights here. ---- */
+  function lkToSpl() { try { const p = splNow && splNow.name === S.project && $('spliceFrame').contentWindow.AskPage; if (p && p.light) p.light(lk && lk.project === S.project ? lk.q : null); } catch (e) { /* not loaded yet */ } }
+  /** What a record lights: the ODF, its LCP or NAP, the closure on it; null: nothing. key: one of its boxes ('nap:…', 'lcp:…'), or 'clo:…'. */
+  function lkOf(p, key) {
+    const k = /^(nap|lcp|clo):(.+)$/.exec(String(key || '')); if (k) return { [k[1]]: k[2] }; if (!p) return null; if (!isOdn(p.project)) return ['Site', 'ODF', 'NAP', 'Closure', 'ODC'].includes(elemOf(p)) || nbOf(p).length || hasClo(ODN.shut(p)) ? { pt: String(p.id) } : null; const el = elemOf(p); if (el === 'ODF' || (el === 'Site' && p.siteKind === 'OLT')) return { odf: 1 }; const z = nbOf(p).filter((x) => !x.ex)[0]; return z ? (z.lcp ? { lcp: z.key } : { nap: z.key }) : hasClo(odnShut(p)) ? { clo: String(p.id) } : null;
+  }
+  /** (beta 7.86, the owner, 30 Dec 2026, photo 4: "i did not selected anything but the app highlighted the NAP nearby.. highlight will only be trigger when i click a nAP on the map, drawing or on the splicings") What a tap on a record's own pin lights: only a pin that is
+      such an element itself (an ODF, the OLT, a NAP, a closure; a site on CORE and ACCESS). A pole, its number or its words: nothing, whatever stands on it: its box is tapped for that (Highlight its link in its menu goes on). */
+  const lkSelf = (p) => { const el = p && elemOf(p); return p && (['ODF', 'NAP', 'Closure', 'ODC'].includes(el) || (el === 'Site' && (!isOdn(p.project) || p.siteKind === 'OLT'))) ? lkOf(p) : null; };
+  function lkTap(q) { if (!q || lkIs(q) || !S.project || isAcc() || arPick || routeMode || jnPick || XC) return; const J = (x) => JSON.stringify(isOdn() ? x : lkQ(x)), at = (x) => String(x || '').replace(/^\w+:/, '').replace(/:\d$/, ''), shown = splBackOn() && ((splBack.lit && J(q) === J(splBack.lit)) || (!!splBack.id && at(q.pt || q.clo || q.nap || q.lcp || q.fid) === at(splBack.id))); /* (the one the splicing page shows here: Esc goes back to it) */ lkSet(q, true, shown ? 'spl' : '').then(() => { if (drw && !$('drawing').hidden) drwCardSync(); }).catch((e) => LOG.warn('odn.link', errInfo(e))); }
   function lkBar() {
-    const b = $('lkBar'), on = !!lk && lk.project === S.project && !arPick && !routeMode; b.hidden = !on; document.body.classList.toggle('lk-on', !!lk); if (!on) return; const host = drw && !$('drawing').hidden ? $('drawWrap') : $('app'); if (b.parentNode !== host) host.appendChild(b); $('lkName').textContent = lk.name; $('lkSub').textContent = lk.sub; lkPlace(); lkSoon();
+    const b = $('lkBar'), on = !!lk && lk.project === S.project && !arPick && !routeMode; b.hidden = !on; document.body.classList.toggle('lk-on', !!lk); if (!on) return; const host = drwFront() ? $('drawWrap') : $('app'); if (b.parentNode !== host) host.appendChild(b); $('lkName').textContent = lk.name; $('lkSub').textContent = lk.sub; lkPlace(); lkSoon();
   }
   /** On the Drawing the bar stands under what is at the top there (Legend, ‹ Back to splicing, the word that no template is loaded), over none of it. */
   function lkPlace() {
@@ -26032,14 +26980,25 @@
   /** The whole link on the screen. */
   function lkFit() {
     if (!lk) return; const by = new Map(points.filter((p) => p.project === lk.project).map((p) => [String(p.id), p])), P = [...new Set(lk.segs.flatMap((s) => s.ids).concat(lk.at, [...Object.keys(lk.T.naps), ...Object.keys(lk.T.lcps)].map((k) => k.replace(/:\d$/, ''))))].map((i) => by.get(i)).filter(Boolean); if (!P.length) return;
-    if (!drw || $('drawing').hidden) { map.fitBounds(L.latLngBounds(P.map((p) => [p.lat, p.lon])), { padding: [70, 90], maxZoom: 19, animate: false }); return; }
+    if (!drw || $('drawing').hidden || (SP.on && SP.panes.includes('map'))) { map.fitBounds(L.latLngBounds(P.map((p) => [p.lat, p.lon])), { padding: [70, 90], maxZoom: 19, animate: false }); if (!drw || $('drawing').hidden) return; }
     const U = P.map((p) => C.utmForward(+p.lat, +p.lon, drw.zone, +p.lat < 0)), x = U.map((u) => u.E), y = U.map((u) => u.N), cv = $('drawCanvas'), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y); drw.view = { ...drw.view, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, sc: Math.min(cv.width * 0.8 / Math.max(20, x1 - x0), cv.height * 0.7 / Math.max(20, y1 - y0)) }; drawDrawing();
+  }
+  /** (beta 7.84, the owner, 29 Dec 2026, photos 3 and 7: "the lighter does not show continue its highlight ... this is a very important features") The lit way on the plan, in metres: along each cable's own line as the plan draws it,
+      also through what the plan puts into it (a pull-off, a cross-over, a pole it passes), and from a closure to the box on its own pole. Every line starts where the one before it ends. */
+  function lkWays() {
+    if (!lk || !drw || !drw.view || drw.project !== lk.project) return []; const plan = drwPlanOn(), LN = plan && drw.ph.odnLines ? drw.ph.odnLines : [], at = new Map(drw.items.map((it) => [String(it.p.id), it])), fid = new Map(drw.R && drw.R.fib ? drw.R.fib.list.map((f) => [f.n, fidOf(f)]) : []), byF = new Map(), jump = new Map(); LN.forEach((l) => { const k = fid.get(l.n); if (!k) return; if (l.jump) { jump.set(`${k}|${l.ids[0]}`, l.V); return; } (byF.get(k) || byF.set(k, []).get(k)).push(l); });
+    const own = new Map(((drw.R && drw.R.fib && drw.R.fib.list) || []).map((f) => [fidOf(f), new Set(f.path.map(String))])), D2 = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+    /* from a to the next of the cable's own points, b, on its drawn line: nothing between them but what the plan put there */
+    const part = (s, i) => { const a = s.ids[i], b = s.ids[i + 1]; for (const f of s.fids) for (const l of byF.get(f) || []) for (let j = 0; j < l.ids.length; j++) { if (l.ids[j] !== a) continue; for (const d of [1, -1]) { let k = j + d; while (l.ids[k] != null && l.ids[k] !== b && !(own.get(f) || new Set()).has(l.ids[k])) k += d; if (l.ids[k] === b) return d > 0 ? l.V.slice(l.at[j], l.at[k] + 1) : l.V.slice(l.at[k], l.at[j] + 1).reverse(); } } const p = at.get(a), q = at.get(b); return p && q ? [drwAt(p), drwAt(q)] : []; };
+    const W = lk.segs.map((s) => ({ s, P: s.ids.slice(1).flatMap((x, i) => part(s, i)) })).filter((x) => x.P.length > 1), out = W.map((x) => x.P), ends = W.map((x) => [x.s.ids[0], x.s.ids[x.s.ids.length - 1]]);
+    /* the closure a cable starts in, to its box there; the cable before it ends at that closure, not past it */
+    lk.starts.forEach(({ fids, id }) => { const V = fids.map((f) => jump.get(`${f}|${id}`)).find(Boolean); if (!V) return; out.push(V.slice()); W.forEach((x, n) => { if (ends[n][1] !== id || fids.some((f) => x.s.fids.includes(f))) return; const P = x.P; let b = null, t = 0; for (let k = P.length - 1; k > 0 && t < 40; k--) { const u = [P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]], l2 = u[0] * u[0] + u[1] * u[1] || 1e-9, w = Math.max(0, Math.min(1, ((V[0][0] - P[k - 1][0]) * u[0] + (V[0][1] - P[k - 1][1]) * u[1]) / l2)), q = [P[k - 1][0] + u[0] * w, P[k - 1][1] + u[1] * w], d = D2(q, V[0]); if (!b || d < b.d) b = { d, k, q }; t += Math.sqrt(l2); } if (b) { P.splice(b.k); P.push(b.q, V[0]); } }); W.forEach((x, n) => { if (ends[n][0] === id && x.s.fids.some((f) => fids.includes(f))) x.P.unshift(V[V.length - 1]); }); });
+    /* the end of one and the start of the next at one point: joined (each in its own lane there) */
+    W.forEach((x, n) => W.forEach((y, m) => { if (n !== m && ends[n][1] === ends[m][0] && !lk.starts.some((s) => s.id === ends[m][0] && s.fids.some((f) => jump.has(`${f}|${s.id}`)))) { const p = x.P[x.P.length - 1], q = y.P[0], d = D2(p, q); if (d > 0.01 && d < 30) out.push([p, q]); } })); return out;
   }
   /** On the Drawing: with the plan shown, along each cable's own line as the plan draws it (the plan's odnLines), else from point to point. */
   function lkPaintDrw(g, d) {
-    if (!lk || !drw || !drw.view || drw.project !== lk.project) return; const plan = drwPlanOn(), LN = plan && drw.ph.odnLines ? drw.ph.odnLines : [], at = new Map(drw.items.map((it) => [String(it.p.id), it])), fid = new Map(drw.R && drw.R.fib ? drw.R.fib.list.map((f) => [f.n, fidOf(f)]) : []), byF = new Map(); LN.forEach((l) => { const k = fid.get(l.n); if (k) (byF.get(k) || byF.set(k, []).get(k)).push(l); });
-    const part = (s, i) => { const a = s.ids[i], b = s.ids[i + 1]; for (const f of s.fids) for (const l of byF.get(f) || []) for (let j = 1; j < l.ids.length; j++) { if (l.ids[j - 1] === a && l.ids[j] === b) return l.V.slice(l.at[j - 1], l.at[j] + 1); if (l.ids[j - 1] === b && l.ids[j] === a) return l.V.slice(l.at[j - 1], l.at[j] + 1).reverse(); } const p = at.get(a), q = at.get(b); return p && q ? [drwAt(p), drwAt(q)] : []; };
-    const W = lk.segs.map((s) => s.ids.slice(1).flatMap((x, i) => part(s, i)).map(drwPx)).filter((P) => P.length > 1); g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.setLineDash([]);
+    if (!lk || !drw || !drw.view || drw.project !== lk.project) return; const plan = drwPlanOn(), at = new Map(drw.items.map((it) => [String(it.p.id), it])), W = lkWays().map((P) => P.map(drwPx)); g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.setLineDash([]);
     [['rgba(255,255,255,.8)', 9], ['rgba(31,95,214,.62)', 6]].forEach(([c, w]) => { g.strokeStyle = c; g.lineWidth = w * d; g.beginPath(); W.forEach((P) => P.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])))); g.stroke(); });
     g.strokeStyle = '#1f5fd6'; g.fillStyle = 'rgba(31,95,214,.16)'; g.lineWidth = 2.5 * d; const ring = (id) => { const m = plan ? mvById(`nap:${id}`) : null, it = at.get(id), q = m && m.anchor && m.box ? drwPx([m.box[0], m.box[1]]) : it ? drwPx(drwAt(it)) : null; if (!q) return; g.beginPath(); g.arc(q[0], q[1], Math.max(9 * d, m && m.box ? 0.62 * Math.max(m.box[2], m.box[3]) * drw.view.sc : 0), 0, 2 * Math.PI); g.fill(); g.stroke(); };
     new Set([...Object.keys(lk.T.naps), ...Object.keys(lk.T.lcps)].map((k) => k.replace(/:\d$/, '')).concat(lk.at)).forEach(ring); g.restore();
@@ -26047,11 +27006,11 @@
   new MutationObserver(() => lkBar()).observe($('drawing'), { attributes: true, attributeFilter: ['hidden'] }); // (its bar goes with the page: the Drawing opened or closed)
   $('lkOff').addEventListener('click', () => lkSet(null)); $('lkAll').addEventListener('click', lkFit);
   document.addEventListener('keydown', (e) => { // (Esc: the menu, then the highlight; a page open over the map or a box keeps its own Esc)
-    if (e.key !== 'Escape' || e.defaultPrevented) return; if (mapMenuOff()) { e.preventDefault(); e.stopPropagation(); return; } const top = stack[stack.length - 1] || ''; if (!lk || arPick || routeMode || typingIn(e.target) || !$('askBox').hidden || !$('promptBox').hidden || !$('drawCtx').hidden || (top && top !== 'drawing')) return; e.preventDefault(); e.stopPropagation(); lkSet(null); }, true);
+    if (e.key !== 'Escape' || e.defaultPrevented) return; if (mapMenuOff()) { e.preventDefault(); e.stopPropagation(); return; } const top = stack[stack.length - 1] || ''; if (!lk || (lk.from === 'spl' && splBackOn()) /* (lit on the splicing page, shown from there: Esc goes back to it) */ || arPick || routeMode || typingIn(e.target) || !$('askBox').hidden || !$('promptBox').hidden || !$('drawCtx').hidden || (top && top !== 'drawing')) return; e.preventDefault(); e.stopPropagation(); lkSet(null); }, true);
   /* the button that draws an area, on the Map and on the Drawing: a NAP boundary (the NAP inside it becomes its own, asked when there are several) or a cluster */
   const abOn = () => !!S.project && !isAcc() && isOdn() && permOk('edit') && !cefLockText(S.project);
   const abItems = (surf) => [{ a: 'abnap', t: 'Draw a NAP boundary', tip: 'The area a NAP covers: tap its corners', ico: '#i-odnarea', go: () => arStart({ k: 'nap', surf }) }, { a: 'abclu', t: 'Draw a cluster', tip: 'An area with its cluster ID: tap its corners', ico: '#i-odnclu', go: () => arStart({ k: 'cluster', surf }) }];
-  function abSync() { $('areaBtn').hidden = !abOn(); $('drawAreaBtn').hidden = !abOn(); $('rmNaps').hidden = !S.project || isAcc() || !isOdn(); $('rmNaps').setAttribute('aria-pressed', String(!viewHide().naps)); }
+  function abSync() { $('splitBtn').hidden = !S.project || !planTabsOn(S.project); $('areaBtn').hidden = !abOn(); $('drawAreaBtn').hidden = !abOn(); $('rmNaps').hidden = !S.project || isAcc(); /* (beta 7.84: the boxes of CORE and ACCESS too) */ $('rmNaps').setAttribute('aria-pressed', String(!viewHide().naps)); }
   for (const [id, surf] of [['areaBtn', 'map'], ['drawAreaBtn', 'drawing']]) $(id).addEventListener('click', () => { const r = $(id).getBoundingClientRect(); mapMenu(abItems(surf), { clientX: r.left - 4, clientY: r.top }, 'Draw an area'); });
   $('rmNaps').addEventListener('click', () => { setPart('viewHide', 'naps', !viewHide().naps); abSync(); nbDraw(); declutterSoon(); });
   /** Drawn with no NAP chosen: the one NAP inside it that has no boundary yet is its NAP; several: asked; none: it waits (ODN network page). */
@@ -26059,7 +27018,7 @@
   /* (beta 7.78) in the pole's record: its NAP's power meter test (the first of its new NAPs; two on a pole: each by its name) */
   function edOpmSync() { const B = ed && ed.mode !== 'new' && !ed.acc && isOdn(ed.project || S.project) && BOQ_PURPOSES.includes(svPurpose(ed.project || S.project)) ? nbOf(points.find((p) => p.id === ed.id) || {}).filter((z) => !z.lcp && !z.ex) : [], box = $('napOpm'); box.hidden = !B.length; box.innerHTML = ''; B.forEach((z) => { const b = document.createElement('button'), n = opmSay(z.key); b.type = 'button'; b.className = 'btn small'; b.dataset.opm = z.key; b.textContent = `Power meter test${B.length > 1 ? ` of ${z.id || 'this NAP'}` : ''}${n ? ` · ${n}` : ''}`; box.appendChild(b); }); }
   $('napOpm').addEventListener('click', (e) => { const b = e.target.closest('[data-opm]'); if (b) guard(async () => { if (!ed || ed.mode === 'new') return; if (edDirty()) { toast('Save your changes first, then open its test', 3500); return; } const proj = ed.project || S.project, key = b.dataset.opm; ed.closeOK = true; await planShut(); splHooks.open(proj, { test: key }); }, 'Not opened'); });
-  $('napArea').addEventListener('click', () => guard(async () => { if (!ed || ed.mode === 'new') return; const id = ed.id; if (edDirty()) { toast('Save your changes first, then draw its boundary', 3500); return; } const z = arNaps().find((x) => x.rec.id === id); if (!z) return; ed.closeOK = true; const onD = !!drw && !$('drawing').hidden; await closeSheet(); await arForNap(z.key, onD && !$('drawing').hidden ? 'drawing' : 'map'); }, 'Not drawn'));
+  $('napArea').addEventListener('click', () => guard(async () => { if (!ed || ed.mode === 'new') return; const id = ed.id; if (edDirty()) { toast('Save your changes first, then draw its boundary', 3500); return; } const z = arNaps().find((x) => x.rec.id === id); if (!z) return; ed.closeOK = true; const onD = drwFront(); await closeSheet(); await arForNap(z.key, onD && !$('drawing').hidden ? 'drawing' : 'map'); }, 'Not drawn'));
   $('odnNetGo').addEventListener('click', odnOpen);
   /** Plan style › ODN network › NAP block: the name of the template's own Version 2 block (empty: the app's); a name the template in use has not is said. */
   $('psOdnBlk').addEventListener('click', () => guard(async () => {
@@ -26069,7 +27028,7 @@
   /** Project details: Network type, and ODN's version and NAP size. */
   function curNetRender() {
     const on = !!S.project && !isAcc(); $('netRow').hidden = !on; $('curNet').value = netOf(); $('curOdnRows').hidden = !on || !isOdn(); if (!on || !isOdn()) return; const s = odnSet();
-    odnChips($('curOdnVer'), ODN_VER, s.ver, (v) => guard(() => netAsk({ ver: v }), 'Not changed')); odnChips($('curOdnNap'), odnNaps(s.ver), odnNapK(s), odnNapPut);
+    odnChips($('curOdnVer'), ODN_VER, s.ver, (v) => guard(() => netAsk({ ver: v }), 'Not changed')); odnChips($('curOdnLeg'), odnLegL(pmeta()), s.rules.legFibers, odnLegPick); odnChips($('curOdnNap'), odnNaps(s.ver), odnNapK(s), odnNapPut);
   }
   $('curNet').addEventListener('change', () => guard(() => netAsk({ net: $('curNet').value }), 'Not changed'));
   /** What each version looks like: the made-up pictures. */
@@ -26227,7 +27186,7 @@
        (ASB_OWN: the As-Built's own form). Of its KMZ reference, the items picked for the plan (asbRefMake).
        meta.fromPlan.drw, .gnd: 1 (it came with them). One made before 7.70: asked once at its Drawing (asbAskDrw), never by itself. */
   const ASB_KEYS = ['net', 'odn', 'cable', 'links', 'fibers', 'xc', 'xcAt', 'cef', 'cefOdfSeen', 'cefCloOff', 'xLeft', 'tplUse', 'logoUse', 'cefTplUse'];
-  const ASB_OWN = ['site', 'siteExtra', 'siteName', 'serial', 'plaId', 'contractor', 'purpose', 'globeRep', 'date', 'region', 'startDate', 'siteFields', 'refPick'];
+  const ASB_OWN = ['site', 'siteExtra', 'siteName', 'serial', 'plaId', 'contractor', 'purpose', 'globeRep', 'date', 'region', 'startDate', 'siteFields', 'siteOff', 'refPick'];
   /** The As-Plans an As-Built can start from: the surveys of this phone with records, As-Plan. */
   const asbPlans = () => allProjects().filter((n) => !isAcc(n) && svPurpose(n) === 'As-plan' && points.some((p) => p.project === n)).sort((a, b) => a.localeCompare(b));
   /** v with the ids of map (old → new) swapped: whole texts, keys too, and runs of 6 or more letters and digits; a number only when its whole text is an id.
@@ -26286,7 +27245,7 @@
     let AU = { loops: new Map(), gnd: new Set() }; try { AU = asbAuto(from); meta.fromPlan = { gnd: 1 }; } catch (e) { LOG.warn('asb.auto', errInfo(e)); }
     const links = []; // ((beta 7.66, B6.2, MarkT 19 Dec) each record starts with the As-Plan record's photos, by their ids: its own photo (kept under the record's id) a link to the As-Plan's
     const recs = src.map((p) => { const r = asbSwap(JSON.parse(JSON.stringify(p)), map), id = map.get(String(p.id));
-      Object.assign(r, { id, project: name, fromPlan: String(p.id), created: now, takenAt: now, updated: now, by, gpsLat: null, gpsLon: null, accuracy: null, alt: null, adjusted: !!p.adjusted }); // ((beta 7.70) adjusted: as on the As-Plan's record (a pin set by hand stays where it is on the plan, another is drawn beside the road)
+      delete r.ppWas; Object.assign(r, { id, project: name, fromPlan: String(p.id), created: now, takenAt: now, updated: now, by, gpsLat: null, gpsLon: null, accuracy: null, alt: null, adjusted: !!p.adjusted }); // ((beta 7.70) adjusted: as on the As-Plan's record (a pin set by hand stays where it is on the plan, another is drawn beside the road)
       asbAns(r, String(p.id), AU, map); // ((beta 7.70) the loops and groundings the As-Plan's plan adds
       if (Array.isArray(p.photos)) r.photos = JSON.parse(JSON.stringify(p.photos)).map((x) => (x && String(x.pid) === String(p.id) ? { ...x, pid: id } : x)); else delete r.photos; // (the other photos and their unmarked ones: the same ids)
       if (p.origPid) r.origPid = p.origPid; else delete r.origPid; // (its unmarked photo: the As-Plan's)
@@ -26335,7 +27294,7 @@
      As-Built's own; the loops and groundings its plan adds, only where the As-Built's record has no answer; a pin not moved since drawn as on the As-Plan.
      One Undo step puts all of it back. */
   /** The As-Plan whose Drawing the As-Built name can take ('': none). */
-  const asbOld = (name) => { const F = pmeta(name).fromPlan; if (!F || !F.name || F.drw || isAcc(name) || svPurpose(name) !== 'As-built') return ''; const from = asbFrom(name); return asbPlans().includes(from) && points.some((p) => p.project === name && p.fromPlan) ? from : ''; };
+  const asbOld = (name) => { const F = pmeta(name).fromPlan; if (!F || !F.name || F.drw || isAcc(name) || svPurpose(name) !== 'As-built') return ''; const from = asbFrom(name); return asbHere(name, from) && asbPlans().includes(from) ? from : ''; };
   /** Whether the As-Plan from has something of its own to take (its Drawing or its Plan style). */
   const asbHasDrw = (from) => { const m = pmeta(from); return DRW_ALL.some((k) => !ASB_OWN.includes(k) && k !== 'parts' && m[k] != null && (typeof m[k] !== 'object' || Object.keys(m[k]).length)); };
   async function asbTakeDrw(name) {
@@ -26439,7 +27398,15 @@
     $('npRep').value = (S.user && S.user.name) || ''; $('npDate').value = todayIso(); $('npStart').value = todayIso(); renderNpTypes(allInspTypes());
     $('npSites').hidden = true; npSync(); renderSites();
     if (tmHooks.npReset) tmHooks.npReset(); // v2.43 beta 2: Assign to
+    npTouch = false; npSeen = ''; npWas = npVals();
   }
+  /* ---- (beta 7.83, the owner's gap N11: "Back on New project throws away what was typed") What the user put in the form: the name unless it is the one the app wrote, the notes, the Globe fields, the project details, a
+     folder's name, a site, a file. What the app fills in by itself never counts: compared with the form as it was at the user's first touch. Back and \u2039 ask then; Cancel and Esc do not. ---- */
+  var npTouch = false, npWas = '', npSeen = ''; // (npSeen: the form as it was when the question was put away with Back: one more Back, nothing typed since, leaves)
+  function npVals() { const v = (id) => $(id).value.trim(), n = v('npName'); return JSON.stringify([n === npAuto ? '' : n, v('npNotes'), v('npGlobe'), npFolderEditing ? npFolderOwn.trim() : '', npSite ? npSite.id || npSite.name || 1 : '', npFile ? npFile.name : '', [...$('npSiteFields').querySelectorAll('input,textarea')].map((e) => e.value.trim()).filter(Boolean)]); }
+  const npTyped = () => npTouch && npVals() !== npWas && npVals() !== npSeen;
+  ['pointerdown', 'focusin', 'keydown'].forEach((t) => $('newProj').addEventListener(t, () => { if (!npTouch) npWas = npVals(); }, true)); ['input', 'change', 'click'].forEach((t) => $('newProj').addEventListener(t, () => { npTouch = true; }, true));
+  async function npLeave() { FR.byBack = false; const go = await ask('Leave without making the project?', 'What you typed is not kept.', [{ label: 'Keep typing', value: false, esc: true }, { label: 'Leave', value: true, primary: true }]); npSeen = !go && FR.byBack ? npVals() : ''; if (go) { npReset(); await closeSheet(); } }
   function openNewProject() { npReset(); openSheet('newProj'); cloudSync(false).then(() => { if (!$('newProj').hidden) renderSites(); }); }
   $('newProjBtn').addEventListener('click', openNewProject);
   $('npCancel').addEventListener('click', () => { npReset(); closeSheet(); }); // v2.42.19: no new project after all
@@ -26519,7 +27486,7 @@
     const t = npSite, details = { site: npLocNow(), contractor: $('npVendor').value.trim(),
       ...(acc ? { vendorRep: (S.user && S.user.name) || '', globeRep: $('npGlobe').value.trim().slice(0, 100), inspTypes: npTypesChosen(), date: $('npDate').value || todayIso() } : { startDate: $('npStart').value || todayIso() }), ...(notes ? { notes } : {}) };
     const sm = { ...siteMeta(t), ...details, ...(npTerr ? { territory: npTerr } : {}) }; // ((beta 7.66, B2.3) every new project keeps its territory
-    if (npFields && npFields.length && (t || npFields.some(([, b]) => String(b || '').trim()))) { const F = npFields.map(([a, b]) => [a, String(b || '').trim()]); Object.assign(sm, { siteFields: F }, Object.fromEntries(Object.entries(sfMeta(F)).filter(([, v]) => v))); } // v2.41 (v2.42.19: also typed in)
+    if (npFields && npFields.length && (t || npFields.some(([, b]) => String(b || '').trim()))) { const F = npFields.map(([a, b]) => [a, String(b || '').trim()]); sfPut(sm, F, t ? sfMeta(taskFields(t)) : null); } // v2.41 (v2.42.19: also typed in)
     S.meta = S.meta || {};
     LOG.info('project.new', { cat: k, sheet: !!t, role: siteRole(t), kmz: f ? (fromFile ? 'stage' : 'ref') : '' });
     if (fromFile) {
@@ -26528,7 +27495,9 @@
     }
     const from = k === 'survey' && purpose === 'As-built' ? $('npFromPlan').value : '', AS = from ? await asbBuild(name, from) : null; // ((beta 7.61, H) read first: nothing is made when it cannot be read
     S.projects.push(name);
-    S.meta[name] = k === 'survey' ? { mode: 'survey', purpose, ...npNetMeta(), ...sm } : { mode: 'acceptance', stage: k, ...sm }; // ((stage 11, templates) projects no longer choose a template)
+    S.meta[name] = k === 'survey' ? { mode: 'survey', purpose, ...npNetMeta(), ...sm } : locAuto({ mode: 'acceptance', stage: k, ...sm }, true); // ((stage 11, templates) projects no longer choose a template)
+    if (k === 'survey' && !from && newLook13()) { S.meta[name].look = newLook13(); S.meta[name].lookSaid = 1; } // (beta 7.85, settings 3.6) the company's plan style
+    if (from && S.meta[name].plook) { const q = pmeta(from).plook; if (q) S.meta[name].plook = { ...q }; else delete S.meta[name].plook; } // ((beta 7.84) an As-Built looks as its As-Plan)
     if (k === 'survey') projKey(name); // v2.42.6: the credits' project key, with the project from the start (it travels with shares and backups)
     if (AS) await asbPut(name, AS);
     S.project = name; persist(); pfTopSet(name); renderPoles(); queueProgress(name, ['surveyStart']); // the survey start date goes to the online sheet ((beta 7.67) first in Projects)
@@ -26610,7 +27579,7 @@
   /** The project's details a new task of folder fid takes: those of its newest task, and the folder's territory. */
   function atDetails(fid) {
     const T = pfTasksIn(fid), m0 = T.length ? pmeta(T[0]) : {}, sm = {};
-    for (const k of ['taskId', 'siteLink', 'siteExtra', 'globeRep', 'siteName', 'plaId', 'serial', 'territory', 'siteFields', 'site', 'contractor']) if (m0[k] != null && m0[k] !== '') sm[k] = JSON.parse(JSON.stringify(m0[k]));
+    for (const k of ['taskId', 'siteLink', 'siteExtra', 'globeRep', 'siteName', 'plaId', 'serial', 'territory', 'siteFields', 'siteOff', 'site', 'contractor']) if (m0[k] != null && m0[k] !== '') sm[k] = JSON.parse(JSON.stringify(m0[k]));
     const f = pfList().find((x) => x.id === fid) || {}, terr = (pfList().find((x) => x.id === f.parent && x.auto === 'terr') || {}).key; if (terr) sm.territory = terr;
     return sm;
   }
@@ -26822,7 +27791,16 @@
     // v2.41: only the files G-eSAA makes for sharing: projects or a backup (.zip), a PAT / cleanup / FAT KMZ (.kmz)
     if (f.name && !/\.(zip|kmz)$/i.test(f.name)) { toast(`“${String(f.name).slice(0, 60)}” is not a G-eSAA file. Open shared projects takes the .zip (projects, backup) and .kmz (PAT, cleanup) files that G-eSAA makes.`, 7000); return; }
     openSharedFile(f); });
-  function openSharedFile(f) { return guard(() => openShared(f), 'File not opened'); }
+  function openSharedFile(f) { return guard(() => (f && f.gesaaOpened && kmzForLayers(f) ? openedKmz(f) : openShared(f)), 'File not opened'); }
+  /* ---- (beta 7.85) a KMZ opened with the app: Import of Map Layers, every time, by itself ---- */
+  const kmzForLayers = (f) => /\.(kmz|kml)$/i.test(f.name || '') && deskOn() && !!(window.GeGlobe && window.GeGlobe.openFile); // (Map Layers is on a computer; a phone and a tablet open the file as before)
+  /** Imported, and shown on the map. One that G-eSAA made as work (a PAT, a defect cleanup, a project) is imported too, and then offered as the work it is. */
+  async function openedKmz(f) {
+    if (sharedDefer(f)) return; while (OPENED.busy) await new Promise((r) => setTimeout(r, 300)); // (two opened together: one after the other)
+    OPENED.busy = true; let ok = false; try { await closeAll(); LOG.info('kmz.opened', { mb: +((f.size || 0) / 1048576).toFixed(1) }); ok = await window.GeGlobe.openFile(f); } finally { OPENED.busy = false; } if (!ok) return;
+    let z = null; try { z = await zipReader(f); } catch (e) { return; } if (!['bundle.json', 'points.json', 'polecam/points.json'].some((n) => z.has(n))) return;
+    if (await ask('Open it as work too?', `“${String(f.name).slice(0, 80)}” is in Map Layers now. G-eSAA made this file as work (a project, a PAT or a defect cleanup): you can open that too.`, [{ label: 'Not now', value: false }, { label: 'Open the work', value: true, primary: true }])) await openShared(f);
+  }
   async function openShared(f) {
     if (!f) return;
     if (!profileOk()) { sharedWaiting = f; if ($('profile').hidden) openProfile(true); toast('Enter your details first: the file opens after Save', 5000); return; }
@@ -26875,10 +27853,10 @@
     if (!/[?&]shared=1/.test(location.search) || !('caches' in window)) return;
     history.replaceState(null, '', location.pathname + location.hash);
     try {
-      const c = await caches.open(`${STORE}-share`), r = await c.match('shared-file'); if (!r) { toast('The shared file did not arrive. Open it from Projects → Open shared projects.', 6000); return; }
+      const c = await caches.open(`${STORE0}-share`), r = await c.match('shared-file'); if (!r) { toast('The shared file did not arrive. Open it from Projects → Open shared projects.', 6000); return; }
       await c.delete('shared-file');
       const b = await r.blob(), nm = decodeURIComponent(r.headers.get('x-name') || 'shared.kmz');
-      openSharedFile(new File([b], nm, { type: b.type || '' }));
+      openedWith(new File([b], nm, { type: b.type || '' }));
     } catch (e) { LOG.warn('shared.cache.fail', errInfo(e)); }
   }
   /* the Android app: "Open with G-eSAA" or Share → G-eSAA (the app copies the file and hands over where it is) */
@@ -26888,7 +27866,7 @@
     try {
       const r = await fetch(window.Capacitor.convertFileSrc(e.uri)); if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const b = await r.blob();
-      openSharedFile(new File([b], e.name || 'shared.kmz', { type: e.mime || b.type || '' }));
+      openedWith(new File([b], e.name || 'shared.kmz', { type: e.mime || b.type || '' }));
     } catch (err) { LOG.warn('shared.native.fail', errInfo(err)); toast(`Could not open the shared file (${err.message || err}). Open it from Projects → Open shared projects.`, 6000); }
   }
   /* v2.26: a G-eSAA link (invite, join, move) opened in an Android browser: offer to open it in the G-eSAA app (the APK keeps
@@ -26916,9 +27894,7 @@
   }
   function sharedListen() {
     sharedFromCache();
-    if ('launchQueue' in window && window.launchQueue && typeof window.launchQueue.setConsumer === 'function') {
-      window.launchQueue.setConsumer(async (p) => { if (p && p.files && p.files.length) { try { openSharedFile(await p.files[0].getFile()); } catch (e) { /* not readable */ } } });
-    }
+    OPENED.go = openSharedFile; if (OPENED.f) { const f = OPENED.f; OPENED.f = null; openSharedFile(f); } // (a file opened with the installed app: OPENED, at the top)
     if (NATIVE && window.Capacitor.isPluginAvailable && window.Capacitor.isPluginAvailable('SharedFile')) {
       const pl = nativePlugin('SharedFile');
       if (pl.proxy) Promise.resolve(pl.proxy.addListener('sharedFile', sharedFromNative)).catch((e) => LOG.warn('shared.listen.fail', errInfo(e)));
@@ -26949,7 +27925,8 @@
   /** Save or send a file: the APK's share sheet, the browser's share sheet, or a download. v2.30: the browser's share sheet
       opens from a fresh tap (iPhone and Chrome refuse it after a long wait), and a browser that cannot share the kind of file
       says so instead of failing quietly. */
-  async function shareFile(blob, name, type, onSent) { // v2.42.18: onSent: called once the file went (shared or saved), not when cancelled
+  async function shareFile(blob, name, type, onSent, note) { // v2.42.18: onSent: called once the file went (shared or saved), not when cancelled ((beta 7.80) note: a line under it: another way, for someone else)
+    if (NATIVE && note) toast(note, 7000);
     const sent = () => { if (onSent) try { onSent(); } catch (e) { /* the share itself went */ } };
     if (NATIVE) {
       const t0 = Date.now(); LOG.step('file.share', { mb: +(blob.size / 1048576).toFixed(2), kind: (name.split('.').pop() || '').toLowerCase() });
@@ -26961,7 +27938,7 @@
     }
     const file = new File([blob], name, { type: type || blob.type || 'application/octet-stream' });
     const can = !!(navigator.share && navigator.canShare && (() => { try { return navigator.canShare({ files: [file] }); } catch (e) { return false; } })());
-    sendSheet(file, can, sent);
+    sendSheet(file, can, sent); $('sendUnder').textContent = note || ''; $('sendUnder').hidden = !note;
   }
   /** The send panel of the website version: Share (the phone's share sheet: WhatsApp, AirDrop, Quick Share, Save to Files…),
       Save to phone, Close. Share is called straight from the tap. */
@@ -26998,7 +27975,7 @@
   /* ---- v2.23: admin: the companies come only from the online Google Sheet (its Company List / Companies tab) ---- */
   async function admReadCompanies(quiet) {
     const url = $('admUrl').value.trim(), key = $('admReadKey').value.trim(), akey = $('admWriteKey').value.trim(), out = $('admCoInfo');
-    if (!/^https:\/\/\S+$/.test(url) || !key) { out.textContent = 'Set the online sheet first (web app URL and read key, below), then tap Refresh from the sheet.'; return false; }
+    if (!/^https:\/\/\S+$/.test(url) || !key) { out.textContent = 'Set the online sheet first (web app URL and read key, below), then tap Sync.'; return false; }
     out.textContent = 'Reading the companies from the sheet…';
     try {
       const u = new URL(url); u.searchParams.set('key', key); u.searchParams.set('v', APP_VER); u.searchParams.set('company', ''); if (akey) u.searchParams.set('akey', akey);
@@ -27009,7 +27986,7 @@
       const c = cleanCloud(j), names = c.companies;
       if (!names.length) { out.textContent = j.strict && !akey ? 'The sheet uses company keys: enter its Admin key (below) to read all the companies, then Refresh.' : 'The sheet has no companies: add them to its Company List / Companies tab, then Refresh.'; return false; }
       const kept = names.slice(0, 300);
-      admDraft.co = kept; admDraft.coRead = new Date().toISOString();
+      admDraft.co = kept; admDraft.coRead = new Date().toISOString(); admDraft.sheet13 = { url, sv: c.sv || '', admins: c.admins || [] }; // (beta 7.85) its script's version: a new list goes on by it at once
       if (c.adminUsers) admDraft.sheetUsers = c.adminUsers; if (c.kmzPass) admDraft.sheetKmz = c.kmzPass; renderAdmSheet(); // v2.28
       if (Array.isArray(c.perms) && admDraft.perm && !admDraft.perm.touched) { admDraft.perm = permDraft(c); renderAdmPerm(); } // (beta 7.16, Permissions) the tab as it is now (nothing changed here yet)
       { const own0 = kept.find((x) => normCo(x) === normCo(admDraft.pol.owner)); // the admin company as the sheet writes it, else the sheet's ADMIN company
@@ -27030,11 +28007,11 @@
       const box = $('admUsersList'); box.innerHTML = '';
       U.forEach((u) => { const d = document.createElement('div'), b = document.createElement('b'), sp = document.createElement('span'); b.textContent = u.n || u.e;
         const jobs = jobKeys(u.j).map((k) => JOB_NAME[k]); sp.textContent = [u.e, u.i && `ID ${u.i}`, u.m, jobs.length ? jobs.join(', ') : 'no job set'].filter(Boolean).join(' · '); d.append(b, sp); box.appendChild(d); });
-      $('admUsersInfo').textContent = `${U.length} admin user${U.length === 1 ? '' : 's'} from the sheet. Change them in its Admin users tab, then Refresh from the sheet and Save. The job decides who approves which completed task on site; once any user has a job, a user with no job approves nothing.`;
+      $('admUsersInfo').textContent = `${U.length} admin user${U.length === 1 ? '' : 's'} from the sheet. Change them in its Admin users tab, then tap Sync and Save. The job decides who approves which completed task on site; once any user has a job, a user with no job approves nothing.`;
     }
     const kp = admDraft && admDraft.sheetKmz;
     $('admKmzPass').readOnly = !!kp;
-    if (kp) { $('admKmzPass').value = kp; $('admKmzInfo').textContent = 'From the online sheet (Settings → KMZ password): change it there, then Refresh from the sheet and Save. Every phone locks shared KMZ files with it from that list version; files locked before still open.'; }
+    if (kp) { $('admKmzPass').value = kp; $('admKmzInfo').textContent = 'From the online sheet (Settings → KMZ password): change it there, then tap Sync and Save. Every phone locks shared KMZ files with it from that list version; files locked before still open.'; }
   }
   /* ---- v2.28: the Administration sections fold (tap the heading); List name and Companies stay open at first ---- */
   const admGroups = [...document.querySelectorAll('#admMain > .group')].filter((g) => g.querySelector(':scope > h3'));
@@ -27047,7 +28024,7 @@
   const admOpenFor = (id) => admOpenEl($(id));
   function admOpenEl(el) {
     const g = el && el.closest('#admMain > .group'); if (!g) return;
-    if (admPg && admPg !== 'all' && g.dataset.admpg && admPg !== g.dataset.admpg) admShow(g.dataset.admpg);
+    { const gp = sheetV13() && admMode === 'manage' ? pg13(g) : g.dataset.admpg; if (admPg && admPg !== 'all' && gp && admPg !== gp) admShow(gp); }
     g.classList.remove('shut'); g.querySelector(':scope > h3').setAttribute('aria-expanded', 'true');
   }
   /* ---- (beta 7.59, admin) Admin home (#admHome): six rows, each a page made of the groups of #admMain marked with its data-admpg (the
@@ -27056,20 +28033,22 @@
   const ADM_PG = { people: 'People and invites', lists: 'Dropdown lists', look: 'Company look', rules: 'Field rules', approve: 'Approve a request', setup: 'Setup' };
   let admPg = '', admLeaveOk = false; // '' (the one page: a new list, the migration, the PIN), 'home', a page of ADM_PG, or 'all'
   function admShow(pg) {
+    const v13 = sheetV13() && admMode === 'manage'; if (v13 && pg === 'setup' && !setupOn()) { guard(async () => { if (!(await setupOpen())) return; $('admWriteKey').value = S.onlineAdminKey || ''; admSnapTake(); renderAdmDraft(); admShow('setup'); }, 'Setup'); return; } // (beta 7.85, settings 4.4) the PIN, each time
+    if (v13 && pg !== 'setup') setupShut();
     admPg = pg || '';
     const page = !!ADM_PG[admPg];
     $('admin').classList.toggle('admpg', page || admPg === 'home');
     $('admHome').hidden = admPg !== 'home';
     document.querySelectorAll('#admMain > .group').forEach((g) => {
-      const off = admPg === 'home' || (page && g.dataset.admpg !== admPg); g.classList.toggle('pgoff', off);
+      const gp = v13 ? pg13(g) : g.dataset.admpg, off = admPg === 'home' || (page && gp !== admPg) || (v13 && (!gp || (gp === 'setup' && admPg !== 'setup'))); g.classList.toggle('pgoff', off);
       if (page && !off) { g.classList.remove('shut'); const h = g.querySelector(':scope > h3'); if (h) h.setAttribute('aria-expanded', 'true'); }
     });
     if (!page) admFoldApply();
-    $('adminTitle').textContent = ADM_PG[admPg] || (admMode === 'create' || !S.team ? 'Create the company list' : 'Admin settings');
-    $('admHomeSub').textContent = S.team ? `${S.team.name} · list version ${S.team.rev}` : '';
+    $('adminTitle').textContent = (v13 && A13_NAME[admPg]) || ADM_PG[admPg] || (v13 ? 'Admin' : '') || (admMode === 'create' || !S.team ? 'Create the company list' : 'Admin settings');
+    $('admHomeSub').textContent = S.team ? `${S.team.name} · list version ${S.team.rev}` : ''; key13Show();
     $('admPgHint').hidden = admPg !== 'setup'; $('admPgHint').textContent = 'Rarely needed: once when setting up, or when something changes.';
     const bd = $('admin').querySelector('.body'); if (bd) bd.scrollTop = 0;
-    admBarRender();
+    admBarRender(); $('admBar').hidden = v13 && admPg !== 'setup'; $('admPg13').hidden = !(v13 && /^(rules|look|setup)$/.test(admPg)); if (v13) { if (!rule13Left().length) rule13Say(''); rule13Show(); if (admPg === 'people') { people13Show(); guard(people13Load, 'People'); } } // (beta 7.85)
     if (admPg) LOG.info('admin.page', admPg);
     if (admPg === 'people' || admPg === 'all') invRefresh(true); // (beta 7.59, invites) open invites, who joined
     { const c = S.cloud && S.cloud.src === sheetUrl() ? S.cloud : null; $('admKeysBox').hidden = !c; $('admKeysInfo').textContent = c && c.strict ? 'This sheet uses company keys: each company only sees its own tasks.' : 'This sheet doesn\u2019t use company keys.'; } // (beta 7.59, invites) Setup › Company keys
@@ -27085,7 +28064,7 @@
     return bd <= Math.max(2, Math.floor(bl / 3)) ? best : '';
   }
   /** (beta 7.59, lists) Admin settings › Dropdown lists: when the online sheet was read, each list's count and where it comes from, the
-      Lists tab's columns that are no list's, Open the online sheet, Read the sheet now, Copy these lists into the sheet (while it is empty). */
+      Lists tab's columns that are no list's, Open the online sheet, Sync, Copy these lists into the sheet (while it is empty). */
   function renderAdmLists() {
     const url = sheetUrl(), c = url && S.cloud && S.cloud.src === url ? S.cloud : null, v10 = sheetV10(), has = !!(c && v10 && c.lists);
     $('admListsInfo').textContent = !url ? 'This company list has no online sheet: the lists kept in the company list apply.' : !c ? 'Not read yet.'
@@ -27117,7 +28096,7 @@
       note('admDefSheet', dc.length ? `The online sheet’s Lists tab has defects for ${dc.join(', ')}: phones use those for ${dc.length === 1 ? 'that category' : 'these categories'} (Dropdown lists).` : '');
     }
     $('admListsOpen').hidden = !(c && c.sheetLink); $('admListsSync').hidden = !url;
-    $('admListsCopyRow').hidden = !(has && !Object.keys(c.lists).length && S.onlineAdminKey);
+    $('admListsCopyRow').hidden = !(has && !Object.keys(c.lists).length && admKeyed());
   }
   $('admListsOpen').addEventListener('click', () => { const c = S.cloud && S.cloud.src === sheetUrl() ? S.cloud : null; if (c && c.sheetLink) openExternal(c.sheetLink); });
   $('admListsSync').addEventListener('click', async () => {
@@ -27125,11 +28104,11 @@
     try { const ok = await cloudSync(true); renderCloudInfo(); renderAdmLists(); syncToast(ok); } finally { b.disabled = false; }
   });
   $('admListsCopy').addEventListener('click', async () => {
-    const b = $('admListsCopy'), url = sheetUrl(); if (b.disabled || !url || !S.onlineAdminKey) return; b.disabled = true;
+    const b = $('admListsCopy'), url = sheetUrl(); if (b.disabled || !url || !admKeyed()) return; b.disabled = true;
     const P = pol(), lists = Object.fromEntries(Object.keys(LIST_NAMES).map((k) => [k, k === 'details' ? polDetails() : k === 'insp' ? formText().types || [] : k === 'prefix' ? (P.poleTypes || []).map((t) => (t.n && t.n !== t.p ? `${t.p} ${t.n}` : t.p)) : polList(k) || []])); // what the phones use today: the company list's, else the built-in lists
     lists.defects = Object.fromEntries(Object.entries(P.defects || DEF_CHECK).filter(([, a]) => Array.isArray(a) && a.length)); // (the deficiency checklist: a column per category)
     try {
-      const j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.onlineAdminKey, action: 'putLists', lists }) });
+      const j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...admBody({}), action: 'putLists', lists }) });
       if (!j || !j.ok) throw new Error(j && j.error === 'action' ? 'update the online sheet\'s script to v2.43.10' : j && j.error === 'key' ? 'the Admin key is not the sheet\'s' : (j && j.error) || 'no answer');
       LOG.info('admin.lists.put', { put: (j.put || []).length, kept: (j.kept || []).length });
       await cloudSync(true); renderCloudInfo(); renderAdmLists();
@@ -27159,7 +28138,7 @@
     return n;
   }
   function admBarRender() {
-    if (!admDraft) return;
+    if (!admDraft) return; rule13Soon(); // (beta 7.85)
     const n = admChanges(), paged = admPg === 'home' || !!ADM_PG[admPg];
     $('admBarText').textContent = paged || admPg === 'all' ? (n ? `${n} change${n === 1 ? '' : 's'} not sent yet` : `Every phone has version ${S.team ? S.team.rev : 0}.`) : '';
     $('admSave').classList.toggle('primary', !paged || n > 0); $('admRev').hidden = paged;
@@ -27171,6 +28150,7 @@
       with changes not sent ask first (Send / Keep editing / Discard). true: handled (Admin settings stays open). */
   function admBackStays() {
     if ($('admin').hidden || !admDraft || admLeaveOk || $('admMain').hidden) return false;
+    if (sheetV13() && admMode === 'manage') { if (admPg === 'setup' && admChanges() > 0) { admAskLeave(); return true; } if (ADM_PG[admPg] || admPg === 'all') { admShow('home'); return true; } if (rule13Out()) return false; if (rule13Lv || rule13P || rule13Left().length) { rule13Leave(); return true; } return false; } // (beta 7.85) only Setup has something to send
     if (ADM_PG[admPg]) { admShow('home'); return true; }
     if ((admPg === 'home' || admPg === 'all') && admChanges() > 0) { admAskLeave(); return true; } // (the owner, 16 Dec: All settings on one page asks too)
     return false;
@@ -27181,6 +28161,7 @@
       [{ label: 'Keep editing', value: 'keep' }, { label: 'Discard', value: 'discard' }, { label: 'Send', value: 'send', primary: true }]);
     LOG.info('admin.leave', { n, v: v || 'keep' });
     if (v === 'send') $('admSave').click();
+    else if (v === 'discard' && sheetV13() && admPg === 'setup') { admDraft.newPin = ''; admSnapTake(); admStart13(); admShow('home'); } // (beta 7.85)
     else if (v === 'discard') { admLeaveOk = true; closeSheet(); }
   }
   admGroups.forEach((g) => {
@@ -27226,7 +28207,7 @@
     const f = e.target.files[0]; if (!f || !admDraft) return;
     const b64 = await logoJpeg(f);
     if (logoSide === 'cef') admDraft.pol.cefLogo = b64; else admDraft.pol.logos = { ...(admDraft.pol.logos || {}), [logoSide]: b64 }; renderLogoPick(); // (v2.44: + the CEF plans' client logo)
-    toast(`${logoSide === 'cef' ? 'Client (CEF plans)' : logoSide === 'left' ? 'Left' : 'Right'} logo set: tap Send to all phones`, 3500); admBarSoon();
+    toast(`${logoSide === 'cef' ? 'Client (CEF plans)' : logoSide === 'left' ? 'Left' : 'Right'} logo set${sheetV13() ? '' : ': tap Send to all phones'}`, 3500); admBarSoon();
   }, 'Logo not used'));
   $('admTest').addEventListener('click', async () => {
     const url = $('admUrl').value.trim(), key = $('admReadKey').value.trim();
@@ -27245,8 +28226,9 @@
   let admMode = 'manage', admDraft = null, admPinCache = '';
   const hasListKey = (t) => !!(t && t.key && t.keyEnc);
   /** Can this phone open the admin screen at all? (admin company member with a modern list, holder of the key, or a legacy admin) */
-  const canManage = () => !!S.team && (isAdmin() || (hasListKey(S.team) && isInspector()));
+  const canManage = () => !!S.team && (sheetV13() ? admMaybe() : isAdmin() || (hasListKey(S.team) && isInspector()));
   function openAdmin(mode) {
+    if (mode === 'manage' && sheetV13()) { guard(() => openAdmin13(), 'Admin'); return; } // (beta 7.85, settings 4.1) no PIN: this phone's pass
     if (!cryptoOk()) return;
     admMode = mode;
     const create = mode === 'create' || !S.team, migrate = !create && !hasListKey(S.team);
@@ -27261,7 +28243,7 @@
   }
   $('admUnlock').addEventListener('click', async () => {
     const pin = $('admPin').value.trim();
-    if (!/^\d{4,8}$/.test(pin)) { toast('The PIN is 4 to 8 digits'); return; }
+    if (!/^\d{4,8}$/.test(pin) && !pinLong(pin)) { toast(/^\d*$/.test(pin) ? 'The PIN is 4 to 8 digits' : `${PIN_SAY}, or 4 to 8 digits`); return; }
     const create = admMode === 'create' || !S.team, migrate = !create && !hasListKey(S.team);
     if (!create && !adminUserOk()) { toast(`Your email (${(S.user && S.user.email) || 'none'}) is not on the admin users list of this company list`, 5000); return; }
     if (create || migrate) {
@@ -27293,7 +28275,8 @@
     $('admPoleTypes').value = typeLines(polDraft.poleTypes);
     { const L0 = pol(); const was = (k) => { const L = L0.boqLists; return L && Array.isArray(L[k]) && L[k].length ? L[k] : k === 'owner' ? [...BOQ_OPT.owner, ...(L0.poleOwners || [])] : BOQ_OPT[k]; }; // v2.28: the lists as they are now
       ADM_LISTS.forEach(([id, k]) => { $(id).value = (k === 'details' ? (Array.isArray(L0.detailItems) && L0.detailItems.length ? L0.detailItems : POLE_DETAIL_ITEMS) : was(k)).join('\n'); }); }
-    $('admPacks').value = packLines(P.packs || []); $('admPacksInfo').textContent = ''; $('admAreaSrc').value = P.areaSrc || ''; $('admDxfSeed').value = P.dxfSeed || ''; $('admCefSeed').value = P.cefSeed || ''; $('admDriveKey').value = P.driveKey || ''; // v2.29, v2.30, v2.35
+    { const cp = sheetV13() && S.cloud && S.cloud.src === sheetUrl() && Array.isArray(S.cloud.packs) ? S.cloud.packs.map((x) => ({ n: x.name || '', d: x.id || x.drive || driveId(x.link || '') || '', mb: +(x.sizeMB || x.mb) || 0 })).filter((x) => x.d) : null; admStart.packs = cp; } // ((beta 7.85) the sheet's own packs)
+    $('admPacks').value = packLines(admStart.packs || P.packs || []); $('admPacksInfo').textContent = ''; $('admAreaSrc').value = P.areaSrc || ''; $('admDxfSeed').value = P.dxfSeed || ''; $('admCefSeed').value = P.cefSeed || ''; $('admDriveKey').value = P.driveKey || ''; // v2.29, v2.30, v2.35
     $('admUsers').value = (P.adminUsers || []).map((e) => `${e}${(P.adminJobs || {})[e] ? ` ${P.adminJobs[e].map((k) => JOB_NAME[k]).join(', ')}` : ''}`).join('\n'); $('admVendorRec').checked = P.vendorRecords !== false; // v2.28: with the job
     $('admSiteReq').checked = P.siteRequired === true; // v2.41 ((stage 11, templates) Users may load a plan template file of their own: gone)
     try { renderAdmTpl(); } catch (e) { LOG.warn('tpl.adm', errInfo(e)); } // (stage 11, templates) Plan templates
@@ -27310,7 +28293,7 @@
     renderAdmSheet();
     $('admUrl').value = (admDraft.src && admDraft.src.url) || ''; $('admReadKey').value = (admDraft.src && admDraft.src.key) || '';
     $('admWriteKey').value = S.onlineAdminKey || ''; $('admTestOut').textContent = '';
-    $('admName').value = admDraft.name; $('admCoInfo').textContent = admDraft.co.length ? `${admDraft.co.length} companies on the saved list. Tap Refresh from the sheet to update them.` : '';
+    $('admName').value = admDraft.name; $('admCoInfo').textContent = admDraft.co.length ? `${admDraft.co.length} companies on the saved list. Tap Sync to update them.` : '';
     if ($('admUrl').value.trim() && $('admReadKey').value.trim()) admReadCompanies(true); // the sheet's current companies
     // form wording
     $('pfmCompany').value = F.company; $('pfmAddress').value = F.address || ''; $('pfmDept1').value = F.dept1 || ''; $('pfmDept2').value = F.dept2 || '';
@@ -27322,8 +28305,8 @@
     $('setMaxSpan').value = polDraft.maxSpan; $('setAngle').value = polDraft.angleDeg; $('setAutoGap').value = polDraft.autoGap; $('setMloopLen').value = polDraft.mloopLen || 15; $('admQuality').value = polDraft.quality === 'normal' ? 'normal' : 'strict';
     $('admChangePin').hidden = create || admDraft.newKey;
     admDraft.perm = permDraft(); $('admPermEmail').value = ''; $('admPermQ').value = ''; renderAdmPerm(); // (beta 7.16, Permissions) User permissions (the sheet's tab as read now: admReadCompanies)
-    $('admMain').hidden = false; renderAdmDraft();
-    admSnapTake(); admShow(!create && !admDraft.newKey ? 'home' : ''); // (beta 7.59, admin) Admin home; a new list and the migration: the one page
+    $('admMain').hidden = false; renderAdmDraft(); admDraft.packs13 = parsePackLines($('admPacks').value).packs; if (admMode === 'manage') adm13Dress(); // (beta 7.85)
+    admSnapTake(); form13Snap(); admShow(!create && !admDraft.newKey ? 'home' : ''); // (beta 7.59, admin) Admin home; a new list and the migration: the one page
   }
   /** Reads the policy fields back into the draft (called on Save). */
   function readPolDraft() {
@@ -27408,16 +28391,21 @@
     $('admRev').textContent = admDraft.rev ? `Saving makes version ${admDraft.rev + 1}${admDraft.newPin ? ' with the new admin PIN' : ''}. Phones that have version ${admDraft.rev} take it ${admDraft.src && S.onlineAdminKey ? 'from the online sheet by themselves' : 'with the join link or QR code'}.` : 'Saving makes version 1 of a new list.';
   }
   $('admChangePin').addEventListener('click', async () => {
+    if (sheetV13()) { const n = await newPin13(); if (n) { admDraft.newPin = n; renderAdmDraft(); } return; } // (beta 7.85, settings 4.7)
     const p1 = await askPin('New admin PIN', 'Phones that take the next list version will need this PIN. Anyone who had the old PIN stops being an admin.'); if (p1 == null) return;
     if (!/^\d{4,8}$/.test(p1)) { toast('The PIN is 4 to 8 digits'); return; }
     const p2 = await askPin('Repeat the new PIN', ''); if (p2 == null) return;
     if (p1 !== p2) { toast('The two PINs do not match'); return; }
     admDraft.newPin = p1; renderAdmDraft(); toast('The new PIN takes effect when you send the list to all phones', 4000);
   });
-  $('admSave').addEventListener('click', async () => {
+  $('admSave').addEventListener('click', async () => { if (setup13) setup13.busy = true; try { await admSaveRun(); } finally { if (setup13) { setup13.busy = false; if ($('admin').hidden) setupShut(); else if (setup13.late) setupAway(); } } }); // ((beta 7.85) the key is kept until the list is out)
+  new MutationObserver(() => { if ($('admin').hidden && setup13 && !setup13.busy) setupShut(); }).observe($('admin'), { attributes: true, attributeFilter: ['hidden'] });
+  async function admSaveRun() {
+    const fresh13 = !S.team; // (beta 7.85) a brand-new list
+    const from13 = setupOn() && S.team && S.team.src ? S.team.src.url : ''; // (beta 7.86, gap 4) sent from Setup: the sheet's address before
     admDraft.name = $('admName').value.trim().replace(/\s+/g, ' ').slice(0, 80);
     if (!admDraft.name) { toast('Give the list a name, e.g. your office or project'); $('admName').focus(); return; }
-    if (!admDraft.co.length) { toast('No companies yet: set the online sheet (URL, read key, admin key) and tap Refresh from the sheet.', 6000); admOpenFor('admUrl'); $('admCoRefresh').scrollIntoView({ block: 'center' }); return; }
+    if (!admDraft.co.length) { toast('No companies yet: set the online sheet (URL, read key, admin key) and tap Sync.', 6000); admOpenFor('admUrl'); $('admCoRefresh').scrollIntoView({ block: 'center' }); return; }
     const url = $('admUrl').value.trim(), rkey = $('admReadKey').value.trim();
     if (url && !/^https:\/\/\S+$/.test(url)) { toast('The online sheet URL must start with https://'); return; }
     if (url && !rkey) { toast('Enter the read key from the sheet’s Settings tab, or clear the URL'); admOpenFor('admReadKey'); $('admReadKey').focus(); return; }
@@ -27450,16 +28438,19 @@
       const pin = admDraft.newPin || admPinCache;
       if (!pin) throw new Error('Admin PIN missing — close and open Manage again');
       const keyEnc = await encPriv(listKey.priv, pin);
+      let chain = (S.team && S.team.id === admDraft.id && Array.isArray(S.team.chain) ? S.team.chain : []).slice(); // (beta 7.85) the steps from key to key
+      if (listKey.pub !== signer.pub) { S.adminKey = signer; chain.push({ f: signer.pub, k: listKey.pub, s: await signText(chainText(admDraft.id, signer.pub, listKey.pub)) }); chain = chain.slice(-CHAIN_MAX); }
       const body = JSON.stringify({ t: 'polecam-team', v: 3, id: admDraft.id, name: admDraft.name, rev: admDraft.rev + 1, at: new Date().toISOString(),
-        admins: admDraft.admins, key: listKey.pub, keyEnc: KE_APART, ...(prevKey ? { prevKey } : {}), co: admDraft.co, /* v2.42.5: not in the list (keepListKe below) */ ...(admDraft.src ? { src: admDraft.src } : {}), pol: P,
+        admins: admDraft.admins, key: listKey.pub, keyEnc: KE_APART, ...(prevKey ? { prevKey } : {}), ...(chain.length ? { chain } : {}), co: admDraft.co, /* v2.42.5: not in the list (keepListKe below) */ ...(admDraft.src ? { src: admDraft.src } : {}), pol: P,
         ...(PM ? { perms: PM } : {}) }); // (beta 7.16, Permissions) User permissions (older G-eSAA keep them and do not use them)
       if (!validTeam(JSON.parse(body))) throw new Error('This list cannot be saved: check the name, companies (up to 100 characters each), the form wording and the online sheet fields');
       S.adminKey = signer; const sig = await signText(body); // sign with the key the other phones trust…
       S.adminKey = listKey; // …then keep the key the new version carries
-      S.team = { ...JSON.parse(body), b: body, s: sig, k }; (S.teamSeen = S.teamSeen || {})[S.team.id] = S.team.rev; admPinCache = pin; persist();
+      S.team = { ...JSON.parse(body), b: body, s: sig, k }; (S.teamSeen = S.teamSeen || {})[S.team.id] = S.team.rev; admPinCache = pin; if (setupOn()) S.setupAk = S.onlineAdminKey ? await encPriv({ k: S.onlineAdminKey }, pin) : null; /* (beta 7.85) the sheet's Admin key: kept only locked with the PIN */ persist();
       keepListKe(keyEnc, S.team, true); // v2.42.5: the encrypted admin key stays on this phone (and goes to the sheet and to admin staff's invites)
     } catch (e) { busy(false); toast(e.message || String(e), 6000); return; }
     busy(false);
+    { const q = admDraft && admDraft.sheet13; if (S.team.src && S.onlineAdminKey && q && svNum(q.sv) >= 2043013 && q.url === S.team.src.url && !(S.cloud && S.cloud.src === sheetUrl())) { S.cloud = { src: sheetUrl(), sv: q.sv, at: new Date().toISOString(), companies: [], admins: q.admins, tasks: [], packs: [] }; if (fresh13) S.made13 = S.team.id; /* (its maker: own13) */ persist(); } } // (beta 7.85) a new list: the first read may still be on its way
     await closeSheet(); afterTeamChange(); renderPoles();
     const viaSheet = !!(S.team.src && S.onlineAdminKey);
     if (S.team.src && S.onlineAdminKey && navigator.onLine) { // v2.15: the list reaches the sheet first, so the QR code can be the short one
@@ -27467,6 +28458,8 @@
       try { await pushPacksToSheet(S.team.src.url, P.packs || []); await pushPermsToSheet(S.team.src.url, permPay); await pushListToSheet(S.team.src.url); } finally { busy(false); } // ((beta 7.16, Permissions) the users changed: before the list)
       cloudSync(true);
     } else if (S.team.src) { pushPacksToSheet(S.team.src.url, P.packs || []).then(() => (S.onlineAdminKey && permPay ? (S.permPend = { url: S.team.src.url, ...permPay }, persist()) : null)).then(() => pushListToSheet(S.team.src.url)).finally(() => cloudSync(true)); } // ((beta 7.16, Permissions) offline: sent at the next sync)
+    if (viaSheet && from13 && depOf(from13) !== depOf(S.team.src.url)) { toast(`Version ${S.team.rev} saved at the new address. Confirm your email there once: open Admin. Phones that joined with the old address need a new link.`, 9000); return; } // (beta 7.86, gap 4)
+    if (viaSheet && sheetV13()) { toast(`Version ${S.team.rev} saved: phones take it from the online sheet by themselves.${admDraft && admDraft.newPin ? ' Setup asks the new PIN from now on.' : ''}`, 6000); return; } // (beta 7.85)
     if (viaSheet) { // v2.28: the online sheet carries the list: no join QR code after Save; invites are made per company
       const go = await ask(`Version ${S.team.rev} saved`, `Phones that joined get it from the online sheet by themselves.${admDraft.newPin ? ' Admins must enter the new PIN after taking it.' : ''}\n\nTo add users, make an invite for their company: Settings → company list → Invite a vendor (admin staff: Invite admin staff)${pol().owner ? ', or Admin settings › Setup → Invite a company\u2019s users (company keys)' : ''}.`,
         [{ label: 'OK', value: false }, { label: 'Make an invite', value: true, primary: true }]);
@@ -27475,7 +28468,7 @@
     }
     showTeamQr(`Version ${S.team.rev} saved. Send the join link or show this QR code to each user (admin staff: Share list with only your admin company ticked, so that their invite carries the admin key).${S.team.src && !S.onlineAdminKey ? ' Enter the sheet’s Admin key (Online Google Sheet) so phones update by themselves.' : ''}${admDraft.newPin ? ' Admins must enter the new PIN after taking it.' : ''}`);
 
-  });
+  }
   /** Admin map packs (name | Drive link | MB), one per line. Only the Drive file id is kept, so the list and its QR stay small. */
   function parsePackLines(text) {
     const packs = [], bad = [];
@@ -27493,11 +28486,11 @@
     const n = String($('admPacks').value || '').split('\n').filter((l) => l.trim() && !l.trim().startsWith('#') && driveId(l)).length;
     $('admPacksInfo').textContent = `${packs.length} map pack${packs.length === 1 ? '' : 's'}${n > packs.length ? ` · only the first 30 are kept (${n - packs.length} left out): the list holds 30 at most` : ''}${bad.length ? ` · not a Google Drive link: ${bad.join('; ')}` : ''}`;
   });
-  /** With the online sheet connected and its admin key on this phone, the MapPacks tab follows the list (users then see them after Refresh list). */
+  /** With the online sheet connected and its admin key on this phone, the MapPacks tab follows the list (users then see them after Sync). */
   function renderOrgBox(create) {
-    const t = S.team, tied = !!(ORG && t && ORG.id === t.id), stale = tied && ORG.key && ORG.key !== t.key && ORG.key !== t.prevKey;
+    const t = S.team, tied = !!(ORG && t && ORG.id === t.id), stale = tied && ORG.key && ORG.key !== t.key && ORG.key !== t.prevKey, led = stale && (t.chain || []).some((x) => x.f === ORG.key); // ((beta 7.85) led: phones with this version follow the steps)
     $('admOrgBox').hidden = !!create || !t || !t.key;
-    $('admOrgInfo').textContent = stale ? 'The admin PIN changed since org.json was made: download it again and replace it on the website, or new users cannot join.'
+    $('admOrgInfo').textContent = led ? 'The admin PIN changed since org.json was made. New phones with version 2.45.87 or later still join; older ones cannot until you download it again and replace it on the website.' : stale ? 'The admin PIN changed since org.json was made: download it again and replace it on the website, or new users cannot join.'
       : tied ? `This app is tied to “${t.name}”.` : ORG ? `This app is tied to another list (“${ORG.name}”).` : 'Not tied yet: anyone who opens the app can still create a separate list of their own (it never changes yours).';
   }
   $('admOrg').addEventListener('click', () => guard(async () => {
@@ -27512,7 +28505,7 @@
     try {
       const list = await packShare('PCT', { b: S.team.b, s: S.team.s, k: S.team.k });
       const j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.onlineAdminKey, action: 'setList', list, id: S.team.id, rev: S.team.rev, ...(listKeyEnc() && keApart(S.team) ? { ke: listKeyEnc() } : {}), /* v2.42.5 */ dxfSeed: driveId(pol().dxfSeed || '') || '', cefSeed: driveId(pol().cefSeed || '') || '' }) }); // v2.32: and its plan template; ((templates, company CEF template) and its CEF template: sheet script v2.43.6)
-      if (!j || !j.ok) throw new Error(j && j.error === 'action' ? 'update the Apps Script in the sheet (v2.9) so phones get the list from it' : j && j.error === 'same version' ? `another admin phone already saved version ${S.team.rev} with other changes: update this ${DEV}'s list (Settings → Update list), then save your change again` : (j && j.error) || 'no answer'); // v2.42.4: same version
+      if (!j || !j.ok) throw new Error(j && j.error === 'action' ? 'update the Apps Script in the sheet (v2.9) so phones get the list from it' : j && j.error === 'same version' ? `another admin phone already saved version ${S.team.rev} with other changes: update this ${DEV}'s list (tap Sync), then save your change again` : (j && j.error) || 'no answer'); // v2.42.4: same version
       LOG.info('sheet.list', { rev: S.team.rev }); S.sheetListAt = { url, id: S.team.id, rev: S.team.rev }; persist();
     } catch (e) { LOG.warn('sheet.list.fail', errInfo(e)); toast(`The list was not sent to the online sheet: ${e.message || e}. Phones still get it from the join link or QR code.`, 7000); }
   }
@@ -27562,10 +28555,11 @@
     if (!navigator.onLine) { toast(`This ${mvK ? 'move' : 'invite'} link needs internet: connect and open it again.`, 6000); return null; }
     busy(mvK ? 'Getting your details…' : 'Getting the invite…');
     let j = null;
-    try { j = await cloudRequest({ url }, null, mvK ? { mvc: code } : { inv: code }); } catch (e) { j = { ok: false, error: e.message || String(e) }; } finally { busy(false); }
+    try { j = await cloudRequest({ url }, null, mvK ? { mvc: code } : { inv: code }); } catch (e) { j = { ok: false, error: e.message || String(e), none: true }; } finally { busy(false); }
     const e = j && j.error;
     if (!j || !j.ok || (mvK ? typeof j.mv !== 'string' || !/^[A-Za-z0-9_-]{8,6000}$/.test(j.mv) : typeof j.list !== 'string')) {
       LOG.warn('link.short.fail', { kind, err: String(e || 'answer').slice(0, 60) });
+      if (!mvK && j && (j.none || (j.now && e))) { await no13(inv13Say(j.none ? '' : e, { by: s100(j.by, 80), max: j.max })); return null; } // ((beta 7.85, 3.4) the sheet's script v2.43.13: why, and whom to ask, before any form)
       toast(e === 'key' || e === 'action' ? 'The online sheet cannot read this short link (its script is older than v2.42.6): ask your admin to update it, or for a new link.'
         : mvK ? (e === 'move' ? `This move link was used already, or is older than 6 hours: make a new one on the old phone (Settings → Move to another ${DEVO}).` : `Your details could not be downloaded${e ? ` (${e})` : ''}. Try again, or make a new link on the old phone.`)
           : e === 'expired' ? `This invite ended${j.until ? ` on ${dayText(j.until)}` : ''}. Ask for a new one.` : e === 'closed' ? 'This invite was stopped. Ask for a new one.' : e === 'used' ? `This invite has been used by ${+j.max || 50} people. Ask for a new one.` : e === 'invite' ? 'The online sheet does not know this invite: ask for a new one.'
@@ -27575,7 +28569,7 @@
     LOG.info('link.short', { kind });
     return { url, fp, list: typeof j.list === 'string' ? j.list : '', mv: mvK ? j.mv : '', any: !!j.any, cos: Array.isArray(j.cos) ? j.cos.map((c) => s100(c)).filter(Boolean).slice(0, 50) : [],
       ...(j.role === 'coord' || j.role === 'fp' ? { role: j.role, tc: s100(j.tc, 120).toLowerCase(), tcName: s100(j.tcName, 80) } : {}), // (beta 7.24, team setup) a Coordinator or Field partner link (sheet v2.43.8)
-      ...(!mvK && typeof j.joined === 'number' ? { v10: true, by: s100(j.by, 80), until: s100(j.until, 30), joined: Math.max(0, j.joined | 0), max: Math.max(0, +j.max || 0) } : {}) }; // (beta 7.59, invites) script v2.43.10
+      ...(!mvK && typeof j.joined === 'number' ? { v10: true, by: s100(j.by, 80), until: s100(j.until, 30), joined: Math.max(0, j.joined | 0), max: Math.max(0, +j.max || 0) } : {}), ...(!mvK && KIND13[j.kind] ? { kind: j.kind, end: s100(j.end, 40), now: s100(j.now, 40), tcName: s100(j.tcName, 80) } : {}) }; // (beta 7.59, invites) script v2.43.10 ((beta 7.85) v2.43.13: as what)
   }
   /** A newer version of this phone's list, read from the sheet, is taken when it is signed with the admin PIN. */
   async function applySheetList(text) {
@@ -27591,14 +28585,14 @@
       return !S.team.src || S.team.src.url !== url ? 'moved' : true;
     } catch (e) { LOG.warn('list.fromSheet.fail', { rev: body.rev, msg: String(e.message || e).slice(0, 160) }); return false; }
   }
-  async function pushPacksToSheet(url, packs) {
-    if (!url || !S.onlineAdminKey) return;
+  async function pushPacksToSheet(url, packs, quiet) { // true: taken ((beta 7.86) quiet: Admin's own line says it)
+    if (!url || !admKeyed()) return false;
     try {
       const j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ key: S.onlineAdminKey, action: 'setPacks', packs: packs.map((x) => ({ name: x.n, link: `https://drive.google.com/file/d/${x.d}/view`, sizeMB: x.mb || '' })) }) });
+        body: JSON.stringify({ ...admBody({}), action: 'setPacks', packs: packs.map((x) => ({ name: x.n, link: `https://drive.google.com/file/d/${x.d}/view`, sizeMB: x.mb || '' })) }) });
       if (!j || !j.ok) throw new Error(j && j.error === 'action' ? 'update the Apps Script in the sheet (new version) to send map packs' : (j && j.error) || 'no answer');
-      LOG.info('sheet.packs', { n: packs.length });
-    } catch (e) { LOG.warn('sheet.packs.fail', errInfo(e)); toast(`Map packs not written to the online sheet: ${e.message || e}. Phones still get them with this list version.`, 7000); }
+      LOG.info('sheet.packs', { n: packs.length }); return true;
+    } catch (e) { LOG.warn('sheet.packs.fail', errInfo(e)); if (!quiet) toast(`Map packs not written to the online sheet: ${e.message || e}. Phones still get them with this list version.`, 7000); return false; }
   }
   $('teamManage').addEventListener('click', () => openAdmin('manage'));
   $('teamCreate').addEventListener('click', () => openAdmin('create'));
@@ -27610,10 +28604,10 @@
   function askPin(title, text, o) {
     const x = o || {};
     $('pinTitle').textContent = title; $('pinText').textContent = text || ''; $('pinInput').value = '';
-    $('pinCode').hidden = !x.code; $('pinCode').textContent = x.code || ''; $('pinInput').placeholder = x.placeholder || '4 to 8 digits'; // v2.22: a request code shown large
+    $('pinCode').hidden = !x.code; $('pinCode').textContent = x.code || ''; $('pinInput').placeholder = x.placeholder || '4 to 8 digits'; $('pinInput').maxLength = x.max || 8; $('pinInput').inputMode = x.text ? 'text' : 'numeric'; // v2.22: a request code shown large
     $('pinInput').type = x.plain ? 'text' : 'password'; $('pinInput').autocomplete = x.plain ? 'one-time-code' : 'off'; // v2.42.18: an emailed code, shown as typed
     return new Promise((res) => {
-      const done = (v) => { $('pinBox').hidden = true; $('pinYes').onclick = $('pinNo').onclick = null; res(v); };
+      const done = (v) => { $('pinBox').hidden = true; $('pinYes').onclick = $('pinNo').onclick = $('pinLater').onclick = null; res(v); }; $('pinLater').hidden = !x.later; $('pinLater').onclick = () => done('later'); // ((beta 7.85) Later: a field partner without signal for the 6 digits)
       $('pinYes').onclick = () => done($('pinInput').value.trim()); $('pinNo').onclick = () => done(null);
       $('pinBox').hidden = false; setTimeout(() => $('pinInput').focus(), 50);
     });
@@ -27649,7 +28643,8 @@
   /** beta 6.4: Google Street View at a spot, by a Google Maps URL (no API key, no cost): the Google Maps app on a phone, a new tab on a
       computer. Google shows the nearest panorama it has; where it has none, the map. */
   const streetViewUrl = (lat, lon) => `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${(+lat).toFixed(6)},${(+lon).toFixed(6)}`;
-  function openExternal(url) {
+  function openExternal(url) { // ((beta 7.85) web pages only: whatever a file or the sheet says)
+    try { const u = new URL(String(url || ''), location.href); if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('no web address'); } catch (e) { toast('This link is not a web address', 3000); return; }
     const a = document.createElement('a'); a.href = url; a.rel = 'noopener';
     if (!NATIVE) a.target = '_blank';
     document.body.appendChild(a); a.click(); a.remove();
@@ -27767,10 +28762,10 @@
     const list = $('packList'); list.innerHTML = '';
     const items = packCatalog();
     const listPacks = (pol().packs || []).length, sheetPacks = (S.cloud && S.cloud.packs && S.cloud.packs.length) || 0, own = !S.team || isAdmin();
-    $('packSource').textContent = packIndexErr || (listPacks || sheetPacks ? `Map packs from the admin${S.team ? ` (list “${S.team.name}” v${S.team.rev}${sheetPacks ? ` · online sheet read ${fmtTime(S.cloud.at)}` : ''})` : ''}. Tap Refresh list for new ones.`
-      : S.team ? 'No map packs from the admin yet. Tap Refresh list later, or ask your admin.' : `Map packs: import a file from this ${DEV}, or add a Google Drive link.`);
+    $('packSource').textContent = packIndexErr || (listPacks || sheetPacks ? `Map packs from the admin${S.team ? ` (list “${S.team.name}” v${S.team.rev}${sheetPacks ? ` · online sheet read ${fmtTime(S.cloud.at)}` : ''})` : ''}. Tap Sync for new ones.`
+      : S.team ? 'No map packs from the admin yet. Tap Sync later, or ask your admin.' : `Map packs: import a file from this ${DEV}, or add a Google Drive link.`);
     $('packLinkBox').hidden = true; // v2.41: no Google Drive links typed on the phone (map packs come from the admin, or Import a pack file)
-    if (own && S.team) $('packLinkHint').textContent = `Links added here stay on this ${DEV}. To give a pack to everyone: Settings → Admin settings › Setup → Offline map packs.`;
+    if (own && S.team) $('packLinkHint').textContent = words13(`Links added here stay on this ${DEV}. To give a pack to everyone: Settings → Admin settings › Setup → Offline map packs.`);
     if (!items.length) list.innerHTML = '<p class="hint" style="margin:0">No map packs yet.</p>';
     // beta 3.7: two groups, the map packs (the map with no signal) and the road packs (for the plan drawings); in each, the packs on
     //           this phone first
@@ -28534,14 +29529,14 @@
   const tmPermOn = (P) => (P.on != null ? P.on : !!(listPerms() && listPerms().on)); // (the admin's switch: the sheet's, else the list's)
   /** What the coordinator reads above the chips. */
   function tmPermInfo(P) {
-    const capNo = PERM_SET.filter((x) => !x.gone && P.cap[x.k] === false).map((x) => x.n);
+    const capNo = PERM_SET.filter((x) => permShown(x) && P.cap[x.k] === false).map((x) => x.n);
     return `${tmPermOn(P) ? 'Each phone follows what you set here at its next sync (Sync, or opening the app).' : 'Each phone of your team follows what you set here at its next sync (Sync, or opening the app). A feature nobody set stays allowed; people of your company who are not in Team keep every feature until your admin turns User permissions on.'}`
       + `${capNo.length ? ` Your admin does not allow your company: ${capNo.join(', ')}.` : ''} Survey is always allowed.`;
   }
   /** A user's chips (u: an entry of the team answer's perms.users). A feature not set shows what the user has now. */
   function tmPermChips(u, P) {
     const e = tmEsc, on = tmPermOn(P), who = u.n || u.e, st = (x) => (typeof u.f[x.k] === 'boolean' ? u.f[x.k] : on ? !!x.on : true);
-    return `<div class="permf" role="group" aria-label="${e(`What ${who} may do`)}">${PERM_SET.filter((x) => !x.gone).map((x) => { const v = st(x), no = P.cap[x.k] === false && !v;
+    return `<div class="permf" role="group" aria-label="${e(`What ${who} may do`)}">${PERM_SET.filter(permShown).map((x) => { const v = st(x), no = P.cap[x.k] === false && !v;
       return `<button type="button" class="chip small" data-tpf="${x.k}" aria-pressed="${v}"${u.locked || no ? ' disabled' : ''} title="${e(no ? `${x.n}: your admin does not allow your company` : u.locked ? `${x.n}: set by your admin` : `${x.n}: ${x.d}`)}">${e(x.n)}</button>`; }).join('')}</div>`;
   }
   const tmPermUser = (email) => { const P = tmPermsNow(); return P ? P.users.find((x) => x.e === String(email || '').toLowerCase()) || null : null; };
@@ -28569,7 +29564,7 @@
   function tmPermTap(ev) {
     const b = ev.target.closest('[data-tpf]'); if (!b || b.disabled) return false;
     const card = b.closest('[data-e]'), P = tmPermsNow(), u = card && tmPermUser(card.dataset.e); if (!u || !P) return true;
-    const on = tmPermOn(P), f = {}; PERM_SET.filter((x) => !x.gone).forEach((x) => { f[x.k] = typeof u.f[x.k] === 'boolean' ? u.f[x.k] : on ? !!x.on : true; });
+    const on = tmPermOn(P), f = {}; PERM_SET.filter(permShown).forEach((x) => { f[x.k] = typeof u.f[x.k] === 'boolean' ? u.f[x.k] : on ? !!x.on : true; });
     f[b.dataset.tpf] = !f[b.dataset.tpf];
     tmDo('Saving…', async () => { await tmPost('teamPermSet', { who: u.e, f }); LOG.info('team.perm.set', { k: b.dataset.tpf, on: f[b.dataset.tpf], switch: on }); });
     return true;
@@ -28590,7 +29585,7 @@
      - A field partner in a coordinator's team: My role shown, not changed (their coordinator sets it).
      - My field partners: Make coordinator (asked first): the teammate a coordinator of the company at once, with their own team (sheet script
        v2.43.9, teamPromote; with an older script: said, nothing done).
-     - The Team screen's header: a refresh icon (the same as Refresh: the sheet read, the team, roles and features).
+     - The Team screen's header: an icon (the same as Sync at its foot; not shown since beta 7.80: the sheet read, the team, roles and features).
      - Drawing editing turned on that did not reach the partner: the phone kept its last read of the sheet for 10 minutes (opening the app,
        Settings, Projects) and only Settings → Team → Refresh read it again; and an export whose task never ended could keep the features of
        its start. Now a team user's phone reads again after a minute (and when it comes back to the front), the Team screen reads when opened,
@@ -28630,7 +29625,7 @@
       await tmDo('Saving…', async () => { await tmPost('teamPromote', { who: b.dataset.promote }); LOG.info('team.promote', {}); toast(`${who} is a coordinator now.`, 4000); });
     }, 'Not changed');
   });
-  /** The Team screen's header: the refresh icon does what its Refresh button does. */
+  /** The Team screen's header: its icon does what its Sync button does ((beta 7.80) not shown any more). */
   $('tmRefreshTop').addEventListener('click', () => $('tmRefresh').click());
   /** A team user's phone coming back to the front: the sheet read again when it is more than a minute old (its features, its role). */
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && navigator.onLine !== false && tmUserNow()) Promise.resolve(cloudSync(false)).catch(() => {}); });
@@ -28775,11 +29770,418 @@
     if (a) tmDo('Approving…', async () => { await tmPost('teamApprove', { who: a.dataset.appr, approve: true }); toast(`${tmNameOf(a.dataset.appr)} is a coordinator now.`, 4000); });
     else if (d) guard(async () => { if (await ask('Decline?', `${tmNameOf(d.dataset.decl)} will not be a coordinator; your admin can still approve it in the online sheet.`, [{ label: 'Cancel', value: false }, { label: 'Decline', value: true, primary: true }])) await tmDo('Declining…', () => tmPost('teamApprove', { who: d.dataset.decl, approve: false })); }, 'Not declined');
   });
+  /* ================= (beta 7.85, settings parts 3 and 4) the vendors run their own company; an admin confirms once on each phone =================
+     The owner, 29 Dec 2026 ("i want all changes from the new settings prompt be done"). All of it only with the online sheet's script v2.43.13 or later (sheetV13): with an older one every page works as before, and admins read one line that says to update it.
+     Two kinds of user: the ADMINS (the network owner's; the sheet's tab Admin users) and the VENDORS, each apart. A vendor's first person is its coordinator, with an admin's rights for that vendor only. Every link works 30 minutes, by the sheet's clock.
+     - admPass: this phone's own pass (S.admPass: the 6 digits by email, once on each phone); sent only in the body of a request (post13), never in a web address, a backup, a share, a move or the log.
+     - pgInvite: one Invite page, what it offers by who you are; Just joined with Undo (admins); the open links.
+     - joining: join13 (as what, whom, until when), the details, then the 6 digits: the company key and the role together (joinStart, joinDone). S.join13: a join under way.
+     - pgTeam: a coordinator's one page. pgCo: the company's logo and plan style. set13: the shorter Settings. */
+  const svNum = (v) => { const m = /^(\d+)\.(\d+)\.(\d+)/.exec(String(v || '')); return m ? +m[1] * 1e6 + +m[2] * 1e3 + +m[3] : 0; };
+  function svAt() { return svNum(S.cloud && S.cloud.src === sheetUrl() && S.cloud.sv); }
+  /** The one place that decides which way the app works: the online sheet's script knows roles, passes and rules (v2.43.13). */
+  function sheetV13() { return svAt() >= 2043013; }
+  let clk13 = 0; // the sheet's clock less this phone's (ms), from its last answer
+  const clkNote = (j) => { const t = j && Date.parse(j.now); if (t) clk13 = t - Date.now(); }, now13 = () => Date.now() + clk13;
+  function admPass() { const P = S.admPass; return P && P.pass && !P.out && P.src === sheetUrl() && P.e === String((S.user && S.user.email) || '').trim().toLowerCase() ? P : null; }
+  /** This phone's user may be an admin: the admins' own company (they confirm their email the first time). */
+  const admMaybe = () => sheetV13() && !!S.user && (!!admPass() || staffPhone());
+  const coord13 = () => sheetV13() && tmVerified() && tmRole() === 'Coordinator';
+  const role13 = () => (admMaybe() ? 'admin' : coord13() ? 'coord' : 'user');
+  /** A request to the sheet as who this phone is: an admin's pass, a coordinator's key and confirmed email. o.as: 'admin' | 'coord' | '' (neither). */
+  async function post13(body, o) {
+    const as = o && 'as' in o ? o.as : admPass() ? 'admin' : 'coord', P = admPass(), who = as === 'admin' && P ? { aem: P.e, pass: P.pass } : as === 'coord' ? { ckey: S.companyKey || '', email: tmEmail(), tok: tmVerified() ? S.teamMe.tok : '', tv: 4 } : {};
+    const j = await cloudRequest({ url: (o && o.url) || sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...who, ...body }) }); clkNote(j);
+    if (j && j.error === 'pass') { admOut(j.why); const e = new Error(admOutSay(j.why)); e.code = 'pass'; throw e; } return j || { ok: false, error: 'no answer' };
+  }
+  const ownerName = () => pol().owner || (S.cloud && S.cloud.admins && S.cloud.admins[0]) || 'your company';
+  const admOutSay = (why) => (why === 'gone' ? `You\u2019re no longer an admin of ${ownerName()}.` : 'This phone was signed out as an admin. Confirm your email again to go on.');
+  /** The sheet no longer takes this phone's pass: Admin closes. The projects stay. */
+  function admOut(why) {
+    if (!S.admPass || S.admPass.out) return; S.admPass = { src: S.admPass.src, e: S.admPass.e, out: why === 'gone' ? 'gone' : 'out', at: new Date().toISOString() }; if (why === 'gone' && S.adminMe) S.adminMe = { ...S.adminMe, gone: true }; persist(); LOG.info('admin.pass.out', { why });
+    try { if (typeof admClose13 === 'function') admClose13(); } catch (e) { /* not open */ } keysGone13(); persist(); /* (gap 3) */ toast(admOutSay(why), 7000); set13Show(); permAfter();
+  }
+  const devName = () => (NATIVE ? 'Android app' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) ? 'iPad' : /Android/.test(navigator.userAgent) ? 'Android phone' : 'Computer');
+  /** The 6 digits typed (later: a Later button): the digits, 'later', or null. */
+  const digits13 = (email, later) => askPin('The 6 digits we sent to your email', `${email}. Look in Spam too. They work for 10 minutes.`, { placeholder: '6 digits', plain: true, later });
+  const digitsSay = (r) => `Wrong digits${r && Number.isFinite(r.left) ? `: ${r.left} ${r.left === 1 ? 'try' : 'tries'} left` : ''}`;
+  /** 3.0: an admin confirms their email once on this phone: true when this phone has its pass. */
+  async function admEnsure(made) { // (made: the phone that has just made the list)
+    if (admPass()) return true; const e = tmEmail(), src = S.team && S.team.src; if (!e) { toast('Enter your email first: Settings \u203a Me', 4000); return false; } if (!navigator.onLine) { toast('Connect to the internet first: your email is confirmed once on this phone.', 5000); return false; }
+    const post = (b) => post13({ ...b, key: (src && src.key) || '', ckey: S.companyKey || '', email: e, v: APP_VER }, { as: '' }), say = (t) => ask('Not confirmed', t, [{ label: 'OK', value: true, primary: true }]).then(() => false); let j; busy('Sending a code to your email\u2026');
+    try { j = await post({ action: 'adminCode' }); } catch (x) { return say(`Your company\u2019s online sheet isn\u2019t answering right now. Try again later.`); } finally { busy(false); }
+    if (!j.ok) return say(j.error === 'wait' ? 'Several codes were asked for in the last minutes. Wait 10 minutes, then try again.' : j.error === 'mail' ? 'The code can\u2019t be emailed today: the online sheet\u2019s emails for today are used up.' : `The online sheet refused: ${s100(j.error, 200)}.`);
+    if (!j.sent) return say(`${e} isn\u2019t in the Admin users tab of the online sheet. ${made ? 'Add your row there, then tap Save again.' : `Ask an admin of ${ownerName()} to add your row there.`}`);
+    for (;;) {
+      const d = await digits13(e); if (d == null) return false; let r; busy('Checking\u2026'); try { r = await post({ action: 'adminPass', code: String(d).replace(/\D/g, ''), device: devName(), ...(await admPub13()) }); } catch (x) { toast('The online sheet isn\u2019t answering right now. Try again.', 5000); continue; } finally { busy(false); }
+      if (r.ok && r.pass) { admIn(e, r); toast(`Confirmed: ${r.user && r.user.n ? r.user.n : e}, admin of ${ownerName()}`, 4000); return true; } if (r.error === 'expired' || r.left === 0) return say('That code has expired or was tried too often. Tap again for a new one.'); toast(digitsSay(r), 3500);
+    }
+  }
+  /** This phone's pass kept (r: the sheet's answer: pass, phone, user). */
+  function admIn(e, r) { delete S.made13; if (!keyMode() && r.ckey && normKey(r.ckey).length >= 8 && r.company) { const k = normKey(r.ckey); S.companyKey = k.length === 12 ? k.match(/.{4}/g).join('-') : k; S.keyCompany = s100(r.company); if (S.user) S.user = { ...S.user, company: S.keyCompany }; } S.admPass = { src: sheetUrl(), e, pass: String(r.pass).slice(0, 120), phone: s100(r.phone, 60), n: s100(r.user && r.user.n, 80), at: new Date().toISOString() }; if (r.user) S.adminMe = { e, tok: '', src: sheetUrl(), at: new Date().toISOString(), ...adminRow(r.user) }; persist(); LOG.info('admin.pass.ok', {}); set13Show(); permAfter(); cloudSync(true); }
+  /** (4.6) this phone's approval key: its public half, sent with the pass. */
+  async function admPub13() { try { return { pub: await apprKeyPub() }; } catch (e) { return {}; } }
+
+  /* ---- 3.1 Invite ---- */
+  const KIND13 = { vendor: ['One vendor', 'coordinator'], vendors: ['All vendors', 'coordinator'], admin: ['An admin', 'admin'], fp: ['A field partner', 'field partner'], coord: ['Another coordinator', 'coordinator'] };
+  let i13 = { kind: '', co: '', adm: '' }, i13D = { cos: null, admins: null, phones: null, joined: null, invites: null }, qr13T = 0;
+  /** A time by the sheet's clock: "2:44 PM", with the date when it is not today. */
+  const time13 = (iso) => { const t = new Date(Date.parse(iso) - clk13), d = new Date(); return `${t.toDateString() === d.toDateString() ? '' : `${t.toLocaleDateString([], { day: 'numeric', month: 'short' })}, `}${t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`; };
+  const left13 = (iso) => Math.max(0, Date.parse(iso) - now13()), mins13 = (iso) => { const m = Math.ceil(left13(iso) / 60000); return m <= 1 ? 'Less than a minute left' : `${m} minutes left`; };
+  const chip13 = (box, v, label, on) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.dataset.v = v; b.textContent = label; b.setAttribute('aria-pressed', String(!!on)); box.appendChild(b); return b; };
+  async function openInvite13(kind) { if (role13() === 'admin' && !(await admEnsure())) return; if (role13() === 'user') return; i13 = { kind: kind || '', co: '', adm: '' }; i13Render(); openSheet('pgInvite'); await i13Load(); }
+  async function i13Load() {
+    if (!navigator.onLine) { i13Render(); return; } const adm = !!admPass(), get = (b) => post13(b).catch((e) => (e.code === 'pass' ? Promise.reject(e) : null));
+    try { const [iv, co, ph, jj] = await Promise.all([get({ action: 'listInvites' }), adm ? get({ action: 'teamCoords', tv: 4 }) : null, adm ? get({ action: 'adminPhones' }) : null, adm ? get({ action: 'justJoined' }) : null]);
+      if (iv && iv.ok) i13D.invites = (iv.invites || []).slice(0, 200); if (co && co.ok) i13D.cos = (co.cos || []).slice(0, 300); if (ph && ph.ok) { i13D.admins = ph.admins || []; i13D.phones = ph.phones || []; } if (jj && jj.ok) i13D.joined = (jj.joined || []).slice(0, 50); }
+    catch (e) { return; } i13Render(); set13Rows();
+  }
+  /** The vendors that can be invited, with their coordinator's name ('': none). */
+  const vendors13 = () => { const L = i13D.cos ? i13D.cos.map((c) => { const u = (c.users || []).filter((x) => x.role === 'Coordinator'), m = u.find((x) => x.email === c.coord) || u[0]; return { n: s100(c.company), coord: m ? s100(m.name || m.email, 80) : '' }; }) : vendorCos().map((n) => ({ n, coord: '' })); const A = adminCoSet(); return L.filter((x) => x.n && !A.has(normCo(x.n))).sort((a, b) => a.n.localeCompare(b.n)); };
+  /** The admins of the sheet's tab who are not on a phone yet. */
+  const admins13 = () => { const on = new Set((i13D.phones || []).filter((p) => p.active).map((p) => p.email)); return (i13D.admins || []).filter((u) => u.e && !on.has(u.e)).map((u) => ({ e: s100(u.e, 120), n: s100(u.n, 80) || s100(u.e, 120) })); };
+  function i13Render() {
+    const adm = role13() === 'admin', kinds = adm ? ['vendor', 'vendors', 'admin'] : ['fp', 'coord'], K = $('i13Kind'); K.textContent = ''; kinds.forEach((k) => chip13(K, k, KIND13[k][0], i13.kind === k));
+    $('i13CoBox').hidden = i13.kind !== 'vendor'; $('i13AdmBox').hidden = i13.kind !== 'admin'; const C1 = $('i13Cos'); C1.textContent = ''; if (i13.kind === 'vendor') { vendors13().forEach((v) => chip13(C1, `v:${v.n}`, v.n, i13.co === v.n)); chip13(C1, '+', '+ New vendor'); }
+    const A = $('i13Adms'); A.textContent = ''; if (i13.kind === 'admin') { const L = admins13(); L.forEach((u) => chip13(A, u.e, u.n, i13.adm === u.e)); if (!L.length) { const p = document.createElement('span'); p.className = 'hint'; p.textContent = 'Everyone in the tab is on a phone already.'; A.appendChild(p); } }
+    const v = i13.kind === 'vendor' && vendors13().find((x) => x.n === i13.co), co = keyMode() ? S.keyCompany : (S.user && S.user.company) || '', me = (S.user && S.user.name) || '';
+    $('i13Say').textContent = !i13.kind ? 'Every link works 30 minutes.' : i13.kind === 'vendor' ? (!v ? 'Choose the vendor. The first person who joins is its coordinator.' : v.coord ? `${v.n} has a coordinator, ${v.coord}. This adds another.` : `Who joins is ${v.n}\u2019s coordinator. The link is for one person.`)
+      : i13.kind === 'vendors' ? 'Send one link to all of them. Each types their company\u2019s name and becomes its coordinator. A vendor that has a coordinator is told whom to ask.' : i13.kind === 'admin' ? 'The link works only for that person\u2019s email.' : i13.kind === 'fp' ? `Who joins is a field partner of ${co}, in your team. The link can be used by several people.` : `Who joins is a coordinator of ${co}, like you. The link is for one person.`; void me;
+    $('i13Make').disabled = !i13.kind || (i13.kind === 'vendor' && !i13.co) || (i13.kind === 'admin' && !i13.adm);
+    const J = $('i13Joined'); J.textContent = ''; $('i13JoinBox').hidden = !adm; if (adm) { const L = i13D.joined || []; L.forEach((x) => { const d = document.createElement('div'), t = document.createElement('span'); d.className = `invrow${x.undone ? ' done' : ''}`; t.textContent = `${s100(x.name, 80) || s100(x.email, 120)} \u00b7 ${s100(x.company)} \u00b7 ${agoText(x.at)}${x.undone ? ' \u00b7 undone' : ''}`; d.appendChild(t); if (!x.undone) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.dataset.undo = s100(x.id, 40); b.textContent = 'Undo'; d.appendChild(b); } J.appendChild(d); }); if (!L.length) invNone(J, 'No vendor joined in the last 30 days.'); }
+    links13($('i13Open'), $('i13OpenBox'));
+  }
+  /** The open links, and the ones that ended today with nobody joined (Make it again). */
+  function links13(box, wrap) {
+    const L = (i13D.invites || []).filter((x) => x && x.kind), open = L.filter((x) => x.state === 'open'), done = L.filter((x) => x.state === 'ended' && !x.joined && x.end && now13() - Date.parse(x.end) < 86400000).slice(0, 5); box.textContent = ''; wrap.hidden = !(open.length || done.length);
+    open.concat(done).forEach((x) => { const d = document.createElement('div'), t = document.createElement('span'), b = document.createElement('button'), on = x.state === 'open', whom = x.kind === 'vendors' ? 'All vendors' : x.kind === 'admin' ? s100(x.for, 120) || 'An admin' : (x.cos || []).map((c) => s100(c)).join(', '); d.className = `invrow${on ? '' : ' done'}`;
+      t.textContent = `${whom} \u00b7 ${KIND13[x.kind] ? KIND13[x.kind][1] : ''}${x.by && !x.mine ? ` \u00b7 by ${s100(x.by, 80)}` : ''} \u00b7 ${on ? `works until ${time13(x.end)}` : `ended ${time13(x.end)}, nobody joined`}${x.joined ? ` \u00b7 ${x.joined | 0} joined` : ''}`; b.type = 'button'; b.className = on ? 'btn sm danger' : 'btn sm'; b.textContent = on ? 'Stop' : 'Make it again'; b.dataset[on ? 'stop' : 'again'] = s100(x.code, 24); d.append(t, b); box.appendChild(d); });
+  }
+  async function links13Tap(ev, after) {
+    const s = ev.target.closest('[data-stop]'), a = ev.target.closest('[data-again]'); if (s) { let j; busy('Stopping\u2026'); try { j = await post13({ action: 'stopInvite', code: s.dataset.stop }); } finally { busy(false); } toast(j.ok ? 'Stopped. The link no longer works.' : `Not stopped: ${inv13Why(j)}`, 4000); await after(); }
+    else if (a) { const x = (i13D.invites || []).find((y) => y.code === a.dataset.again); if (x) await make13({ kind: x.kind, co: (x.cos || [])[0] || '', adm: x.for || '' }); }
+  }
+  const inv13Why = (j) => { const e = String((j && j.error) || ''); return e === 'run makeCompanyKeys' ? 'the online sheet has no company keys yet: run makeCompanyKeys in its script' : e === 'role' ? 'only a coordinator who confirmed their email can do this' : e === 'admin' ? 'only an admin can do this' : e === 'company' ? 'that vendor has no company key in the online sheet' : e === 'not listed' ? 'that email isn\u2019t in the Admin users tab any more' : e === 'owner' ? 'that is the admins\u2019 own company: choose \u201cAn admin\u201d' : e === 'mine' ? 'only the people of that company, or an admin, can stop it' : e || 'the online sheet isn\u2019t answering'; };
+  /** Makes a link and shows it: P { kind, co, adm }. */
+  async function make13(P) {
+    if (!navigator.onLine) { toast('Connect to the internet: the online sheet keeps the link', 4500); return; } let j; busy('Making the link\u2026'); try { j = await post13({ action: 'invite2', kind: P.kind, company: P.co || (P.kind === 'admin' ? S.keyCompany || pol().owner || '' : ''), for: P.adm || '' }); } catch (e) { if (e.code === 'pass') return; j = { ok: false, error: '' }; } finally { busy(false); }
+    LOG.info('invite.make', { kind: P.kind, ok: !!j.ok }); if (!j.ok) { await ask('No link made', `The link was not made: ${inv13Why(j)}.`, [{ label: 'OK', value: true, primary: true }]); return; }
+    let link = await shortCodeLink(j.code); if (!link) { await cloudSync(true); link = await shortCodeLink(j.code); } if (!link) { await ask('No link made', `This ${DEV} doesn\u2019t have the newest company list yet. Tap Sync, then make the link again.`, [{ label: 'OK', value: true, primary: true }]); return; }
+    const to = P.kind === 'vendors' ? 'All vendors' : P.kind === 'admin' ? `Admin: ${(admins13().find((u) => u.e === P.adm) || { n: P.adm }).n}` : `${j.company}: ${KIND13[P.kind][1]}`, as = P.kind === 'vendors' ? 'Join G-eSAA as your company\u2019s coordinator.' : P.kind === 'admin' ? `Join G-eSAA as an admin of ${j.company}.` : `Join G-eSAA as ${P.kind === 'fp' ? 'a field partner' : 'a coordinator'} of ${j.company}.`;
+    qrLink = link; qrAlt = null; await showQr(to, P.kind === 'vendors' ? 'Send it to the vendors, or let them scan it.' : 'Send it, or let them scan it.', link); qrInv = { code: String(j.code), end: j.end, P, say: () => `${as} Works until ${time13(j.end)}.` }; $('qrLinkBtn').textContent = 'Share'; $('qrStop').hidden = false; $('qrStop').textContent = 'Stop this link'; qr13Tick(); clearInterval(qr13T); qr13T = +setInterval(qr13Tick, 5000); i13Load();
+  }
+  /** The link's screen: until when, how long still; ended: Make it again. */
+  function qr13Tick() {
+    if ($('qrShow').hidden || !qrInv || !qrInv.end) { clearInterval(qr13T); return; } const on = left13(qrInv.end) > 0, b = document.createElement('b'); $('qrInvInfo').hidden = false; $('qrInvInfo').textContent = ''; b.textContent = on ? `Works until ${time13(qrInv.end)}.` : 'This link has ended.'; $('qrInvInfo').append(b, on ? ` ${mins13(qrInv.end)}.` : ' It worked for 30 minutes.');
+    if (!on) { clearInterval(qr13T); $('qrStop').hidden = true; $('qrLinkBtn').hidden = true; $('qrMore').hidden = true; $('qrImg').classList.add('qrstop'); $('qrAgain').hidden = false; }
+  }
+  $('qrAgain').addEventListener('click', () => guard(async () => { const P = qrInv && qrInv.P; if (!P) return; await closeSheet(); await make13(P); }, 'No link'));
+  $('i13Kind').addEventListener('click', (ev) => { const b = ev.target.closest('.chip'); if (b) { i13 = { kind: b.dataset.v, co: '', adm: '' }; i13Render(); } });
+  $('i13Cos').addEventListener('click', (ev) => guard(async () => {
+    const b = ev.target.closest('.chip'); if (!b) return; if (b.dataset.v !== '+') { i13.co = b.dataset.v.slice(2); i13Render(); return; }
+    const n = await promptText('New vendor', 'The company\u2019s name, as it should show in G-eSAA. It is added to the online sheet with its own key.', 'Company name', '', { ok: 'Add', empty: 'Type the company\u2019s name', max: 100 }); if (!n) return; let j; busy('Adding the vendor\u2026'); try { j = await post13({ action: 'addVendor', name: n }); } finally { busy(false); }
+    if (!j.ok) { toast(`Not added: ${inv13Why(j)}`, 5000); return; } if (i13D.cos && !i13D.cos.some((c) => normCo(c.company) === normCo(j.company))) i13D.cos.push({ company: j.company, users: [], coord: '' }); i13.co = (vendors13().find((x) => normCo(x.n) === normCo(j.company)) || { n: j.company }).n; i13Render(); toast(j.was ? `${j.company} is on the list already` : `${j.company} added`, 3500); cloudSync(true);
+  }, 'Not added'));
+  $('i13Adms').addEventListener('click', (ev) => { const b = ev.target.closest('.chip'); if (b) { i13.adm = b.dataset.v; i13Render(); } });
+  $('i13Make').addEventListener('click', () => guard(() => make13({ ...i13 }), 'No link'));
+  $('i13Open').addEventListener('click', (ev) => guard(() => links13Tap(ev, i13Load), 'Not done'));
+  /* ---- 3.8 Just joined: Undo ---- */
+  $('i13Joined').addEventListener('click', (ev) => guard(async () => {
+    const b = ev.target.closest('[data-undo]'), x = b && (i13D.joined || []).find((y) => y.id === b.dataset.undo); if (!x) return; let j; busy('Asking the online sheet\u2026'); try { j = await post13({ action: 'undoJoin', id: x.id }); } finally { busy(false); } if (!j.ok) { toast(`Not undone: ${inv13Why(j)}`, 5000); return; }
+    const n = j.others | 0, who = (j.names || []).map((y) => s100(y, 80)).join(', '), ok = await ask(`Undo: ${s100(j.name, 80)}`, `${s100(j.name, 80)} is no longer ${j.company}\u2019s coordinator, and ${j.company} gets a new company key.\n\n${n ? `${n} other ${n === 1 ? 'person' : 'people'} of ${j.company} must join again with a new link: ${who}${n > (j.names || []).length ? ' and others' : ''}.` : `Nobody else of ${j.company} has to join again.`} What is on their phones stays.`, [{ label: 'Cancel', value: false }, { label: 'Undo', value: true, danger: true }]); if (!ok) return;
+    busy('Undoing\u2026'); try { j = await post13({ action: 'undoJoin', id: x.id, go: true }); } finally { busy(false); } LOG.info('invite.undo', { ok: !!j.ok, others: n }); toast(j.ok ? `Undone. ${x.company} can be invited again.` : `Not undone: ${inv13Why(j)}`, 5000); await i13Load();
+  }, 'Not undone'));
+
+  /* ---- 3.2 to 3.4 joining ---- */
+  const as13 = (J) => (J.kind === 'fp' ? `a field partner in ${J.tc ? `${s100(J.tc, 80)}\u2019s` : 'the'} team` : J.kind === 'admin' ? 'an admin' : 'its coordinator'), by13 = (J) => s100(J && J.by, 80) || 'the person who sent it';
+  /** What an invite that cannot be used says. J: { by, co (a company's name), coord }. */
+  function inv13Say(e, J) {
+    const by = by13(J), co = s100(J && J.co), coord = s100(J && J.coord, 80); return e === 'expired' ? `This link worked for 30 minutes. Ask ${by} for a new one.` : e === 'closed' ? `${by === 'the person who sent it' ? 'The person who sent it' : by} stopped this link. Ask them for a new one.` : e === 'used' ? `This link was for ${J && J.max > 1 ? `${J.max} people` : 'one person'} and has been used. Ask ${by} for a new one.` : e === 'has coordinator' ? `${co || 'That company'} has a coordinator. Ask ${coord || 'them'} for an invite.`
+      : e === 'company' ? `That name isn\u2019t on the list. Check the spelling, or ask ${by}.` : e === 'email' ? 'This link is for another email.' : e === 'mailday' ? `The code can\u2019t be emailed today. Ask ${by}.` : e === 'wait' ? 'Several codes were asked for in the last minutes. Wait 10 minutes, then try again.' : e === 'invite' ? 'The online sheet doesn\u2019t know this link. Ask for a new one.' : e === 'bad email' ? 'Check your email address.' : e === 'busy' ? 'Many people are joining right now. Try again in a minute.' : 'Your invite is fine. Your company\u2019s online sheet isn\u2019t answering right now. Try again later.';
+  }
+  const no13 = (t) => ask('This invite', t, [{ label: 'OK', value: true, primary: true }]).then(() => false);
+  /* (beta 7.86, the owner's settings gaps of 30 Dec 2026, 1) A person's details go to their own company's online sheet and to no other: the sheet that the company list names. Its deployment is compared, not the text of the address. */
+  const mine13 = (url) => !!depOf(url) && depOf(url) === depOf(sheetUrl()), NOT_MINE13 = 'This link doesn\u2019t belong to your company\u2019s online sheet. Nothing was sent. Ask for a new link.';
+  /** The join that waits on this phone names another sheet than its list: it ends, with the one box. */
+  const notMine13 = () => { S.join13 = null; persist(); LOG.warn('invite.sheet', {}); pfStepShow(); return no13(NOT_MINE13); };
+  /** A link of this kind opened (got: sheetShort's answer): whom it joins and as what, before any form; then the list, the details, the 6 digits. */
+  async function join13(got, code, sw) {
+    { let b = null; try { const p = await unpackShare(got.list); b = p && p.kind === 'PCT' ? JSON.parse(p.obj.b) : null; } catch (e) { b = null; } if (!depOf(got.url) || depOf(b && b.src && b.src.url) !== depOf(got.url)) { LOG.warn('invite.sheet', {}); return no13(NOT_MINE13); } } // (gap 1: before the welcome and before anything is sent)
+    clkNote(got); const J = { code, kind: got.kind, url: got.url, by: got.by, end: got.end, tc: got.tcName || '', co: got.any ? '' : got.cos[0] || '', max: got.max }, here = keyMode() ? S.keyCompany : '', until = `${J.by ? `Invited by ${J.by}. ` : ''}The link works until ${time13(J.end)}.`;
+    const same = !!here && !!J.co && normCo(here) === normCo(J.co); if (same && ((J.kind === 'admin' && admPass()) || (J.kind !== 'fp' && J.kind !== 'admin' && coord13()))) return no13(`You\u2019re already in ${here}, as ${J.kind === 'admin' ? 'an admin' : 'its coordinator'}.`);
+    const go = same ? await ask(`You\u2019re already in ${here}`, `Join as ${as13(J)}?\n\n${until}`, [{ label: 'Not now', value: false }, { label: 'Join', value: true, primary: true }]) : await ask('Welcome to G-eSAA', `You\u2019re joining ${J.co || 'as your company\u2019s coordinator'}${J.co ? ` as ${as13(J)}` : ''}.\n\n${until}`, [{ label: J.co ? 'This isn\u2019t my company' : 'Not now', value: false }, { label: 'Continue', value: true, primary: true }]);
+    LOG.info('invite.welcome', { kind: J.kind, go: !!go, same }); if (!go) return false;
+    if (J.kind === 'vendors') { // typed, never a list
+      for (let t = '', say = 'Type your company\u2019s name.'; ;) { const n = await promptText('Your company', say, 'Company name', t, { ok: 'Continue', empty: 'Type your company\u2019s name', max: 100 }); if (!n) return false; t = n; let r; busy('Checking\u2026'); try { r = await post13({ action: 'joinName', code, company: n }, { url: J.url, as: '' }); } catch (e) { r = { ok: false }; } finally { busy(false); } if (r.ok) { J.co = n; break; } if (r.error === 'company') { say = inv13Say('company', J); continue; } return no13(inv13Say(r.error, { ...J, co: n, coord: r.coord })); }
+    }
+    if (here && normCo(here) !== normCo(J.co)) { const ch = await ask('Change company?', `This ${DEV} is ${here}\u2019s. Change it to ${J.co}? Your projects stay.`, [{ label: `Keep ${here}`, value: false }, { label: 'Change', value: true, primary: true }]); if (!ch) return false; J.from = here; }
+    let id = ''; try { const p = await unpackShare(got.list); id = p && p.kind === 'PCT' ? JSON.parse(p.obj.b).id : ''; } catch (e) { id = ''; }
+    if (!(S.team && S.team.id === id)) { if (!(await takeSheetList(got.url, got.list, got.fp, '', sw, true))) return false; } else try { const p = await unpackShare(got.list); if (p && p.kind === 'PCT') await acceptTeam(p.obj, false, { quiet: true }); } catch (e) { /* the one it has */ }
+    if (!mine13(J.url)) { LOG.warn('invite.sheet', {}); return no13(NOT_MINE13); } J.url = sheetUrl(); // (gap 1: the list this phone holds now)
+    S.join13 = J; S.inviteCode = ''; S.inviteCo = ''; S.inviteCos = []; S.joinRole = null; persist(); const u = S.user; if (u && u.name && u.mobile && u.email) { const ok = await join13Go({ ...u }); if (!ok) { S.join13 = null; persist(); } return ok; } if ($('profile').hidden) openProfile(true); else renderProfileMode(); return true;
+  }
+  /** The details are there: a code by email, the 6 digits, and in. false: not joined (why: in the form when it is open, else a box). */
+  async function join13Go(d) {
+    const J = S.join13; if (!J) return false; if (!mine13(J.url)) return notMine13(); /* (gap 1: a join can wait here while the list changes) */ const err = (t) => { if (!$('profile').hidden) { $('pfErr').textContent = t; $('pfErr').hidden = false; $('pfErr').scrollIntoView({ block: 'nearest' }); return false; } return no13(t); }, d0 = { name: d.name, mobile: d.mobile, email: String(d.email).toLowerCase(), company: J.co }; S.join13 = { ...J, d: { ...d } }; persist();
+    if (!navigator.onLine) return err(`No internet. What you typed is kept. Try again when you\u2019re online: the link must still be working then (until ${time13(J.end)}).`); const over = async (r) => { const t = inv13Say(r.error, { ...J, by: r.by || J.by, coord: r.coord, max: r.max }); if (/^(expired|closed|used|has coordinator|invite)$/.test(r.error || '')) { S.join13 = null; persist(); pfStepShow(); } LOG.info('invite.join.no', { e: s100(r.error, 40) }); return err(t); };
+    if (J.from) { try { if ((S.syncQ || []).length) await flushProgress(true); } catch (e) { /* sent or not: never to the new company */ } } $('pfErr').hidden = true; let r; busy('Sending a code to your email\u2026'); try { r = await post13({ action: 'joinStart', code: J.code, ...d0 }, { url: J.url, as: '' }); } catch (e) { r = { ok: false, error: '' }; } finally { busy(false); } if (!r.ok) return over(r);
+    for (;;) {
+      const x = await digits13(d0.email, J.kind === 'fp'); if (x == null) return err('Not joined yet. Tap Save for a new code.'); if (x === 'later') return join13Later(d, J, err); if (!mine13(J.url)) return notMine13();
+      busy('Joining\u2026'); try { r = await post13({ action: 'joinDone', code: J.code, email: d0.email, digits: String(x).replace(/\D/g, ''), device: devName(), ...(J.kind === 'admin' ? await admPub13() : {}) }, { url: J.url, as: '' }); } catch (e) { r = { ok: false, error: '' }; } finally { busy(false); }
+      if (r.ok && r.key) { join13In(d, J, r); return true; } if (r.error === 'code' && r.left > 0) { toast(digitsSay(r), 3500); continue; } if (r.error === 'code' || r.error === 'code expired') return err('Those digits have expired or were tried too often. Tap Save for a new code.'); return over(r);
+    }
+  }
+  /** (pick E) a field partner without the 6 digits yet: in, with no role until the email is confirmed (Me). */
+  async function join13Later(d, J, err) { if (!mine13(J.url)) return notMine13(); let r; busy('Joining\u2026'); try { r = await post13({ action: 'redeemInvite', code: J.code, company: J.co, name: d.name, mobile: d.mobile, email: d.email }, { url: J.url, as: '' }); } catch (e) { r = { ok: false, error: '' }; } finally { busy(false); } if (!r.ok || !r.key) return err(inv13Say(r.error, J)); join13In(d, { ...J, later: true }, r); return true; }
+  /** In: the company key, the role, an admin's pass. Another company before: the projects stay, what waited to be sent for it is not sent to the new one. */
+  function join13In(d, J, r) {
+    const you = s100(r.you), k = normKey(r.key), moved = !!S.keyCompany && normCo(S.keyCompany) !== normCo(you), e = String(d.email).toLowerCase(); if (moved) { LOG.info('invite.company.changed', { waited: (S.syncQ || []).length }); S.syncQ = []; S.creditQ = []; S.mbx = null; S.teamSnap = null; if (J.kind !== 'admin') S.admPass = null; }
+    S.companyKey = k.length === 12 ? k.match(/.{4}/g).join('-') : k; S.keyCompany = you; S.user = { ...(S.user || {}), name: d.name, mobile: d.mobile, email: e, company: you, ...(d.idno ? { idno: d.idno } : {}), ...(d.regions ? { regions: d.regions } : {}), ...(d.terrs ? { terrs: d.terrs } : {}) }; S.join13 = null; S.inviteCode = ''; S.inviteCo = ''; S.inviteCos = []; S.joinRole = null; keyIn = ''; moveFill = null; inviteNoKey = '';
+    if (r.tok) S.teamMe = { e, tok: String(r.tok).slice(0, 120), src: J.url, at: new Date().toISOString() }; else S.teamMe = null; if (r.me) S.teamSnap = { me: r.me, coordinators: [], myTeams: [], members: [], asking: [], mailboxSet: false, scriptLink: '', src: J.url, e, at: new Date(0).toISOString() }; else S.teamSnap = null; S.cloud = null; persist(); if (J.kind === 'admin' && r.pass) admIn(e, r);
+    LOG.info('invite.join.ok', { kind: J.kind, later: !!J.later, moved }); renderWho(); permAfter(); toast(J.later ? `\u2713 Joined ${you}. Confirm your email in Settings \u203a Me when you have signal.` : `\u2713 You\u2019re ${J.kind === 'fp' ? 'a field partner of' : J.kind === 'admin' ? 'an admin of' : 'a coordinator of'} ${you}`, 5000); cloudSync(true).then(() => { set13Show(); if (tmOn()) return tmLoad(); return null; }).then(() => { set13Show(); }, () => {});
+  }
+
+  /* ---- 3.7 the shorter Settings: rows by who you are, each a page; what a page holds is moved there from its old place, and back with an older script ---- */
+  const S13_MOVE = [['editMe', 'pgMeRows'], ['creditMe', 'pgMeBox'], ['permMe', 'pgMeBox'], ['apprShowBtn', 'pgMeBtns'], ['moveBtn', 'pgMeBtns'], ['resetUser', 'pgMeBtns'], ['setScreen', 'pgScreenBody'], ['goCamera', 's13Cam'], ['goExports', 's13Exp'], ['goMaps', 'pgMapsRows'], ['goStorage', 'pgMapsRows'], ['goAdmin', 's13Admin'], ['coCard', 'pgCoCard'], ['companyKeyBox', 'pgCoCard'], ['setLogoGroup', 'pgCoLogo'], ['goLog', 'pgHelpRows'], ['setUpdate', 'pgHelpUpd'], ['aboutBox', 'pgHelpBox'], ['betaBox', 's13Beta'], ['tmAskBox', 't13Ask'], ['goMbx', 't13MbxRow']], s13Home = new Map();
+  let s13On = false;
+  /** Which Settings: the new rows with the sheet's script v2.43.13, else the ones before. */
+  function set13Show() {
+    const on = sheetV13(); if (on !== s13On) { s13On = on; for (const [id, to] of S13_MOVE) { const el = $(id); if (!el) continue; if (on) { if (!s13Home.has(id)) { const m = document.createComment(id); el.before(m); s13Home.set(id, m); } $(to).appendChild(el); } else if (s13Home.has(id)) s13Home.get(id).after(el); }
+      document.documentElement.classList.toggle('v13', on); $('set13').hidden = !on; $('set12').hidden = on; $('set12').style.display = on ? 'none' : 'contents'; $('resetUser').textContent = on ? 'Sign out\u2026' : 'Reset user\u2026'; $('goLog').querySelector('b').textContent = on ? 'Report a problem' : 'App log'; $('coMore').textContent = on ? 'Details' : 'More'; LOG.info('settings.layout', { v13: on }); }
+    set13Rows();
+  }
+  function set13Rows() {
+    const old = $('s13Old'); { const say = !sheetV13() && S.team && isAdmin() && !!(S.cloud && S.cloud.src === sheetUrl() && S.cloud.sv); $('adm13Upd').hidden = !say; } if (!sheetV13()) return; const r = role13(), u = S.user || {}, un = tmOn() && !tmVerified() && !admPass() /* (an admin's phone confirmed its email with its pass) */;
+    $('s13Invite').hidden = r === 'user'; $('s13Team').hidden = r !== 'coord'; $('goAdmin').hidden = r !== 'admin'; $('adminRowTitle').textContent = 'Admin'; $('adminLock').hidden = true; $('teamInfo').textContent = admPass() ? 'People, rules, looks, Setup' : 'Confirm your email once on this phone'; old.hidden = true;
+    $('s13MeSub').textContent = !u.name ? 'Enter your details' : un ? `${u.name} \u00b7 confirm your email` : `${u.name} \u00b7 ${r === 'admin' ? 'admin' : tmRole() === 'Coordinator' ? 'coordinator' : tmRole() === 'Field Partner' ? 'field partner' : 'no role yet'}`; { const t = tmSnap(), n = ((t && t.members) || []).filter((m) => m.status === 'in').length; $('s13TeamSub').textContent = n ? `${n} field partner${n === 1 ? '' : 's'}` : 'Your people, their role and tools'; }
+    $('s13CoSub').textContent = cloudErr ? 'The online sheet isn\u2019t answering' : u.company ? `${u.company} \u00b7 up to date ${S.cloud ? agoText(S.cloud.at) : ''}` : 'Logo, plan style, Sync'; $('betaBox').hidden = !BETA || !(TEST || r === 'admin' || !S.team); /* (on test data for everyone: the way back is in it) */ $('inviteBtn').hidden = true; $('myInvites').hidden = true; ['teamShare', 'teamManage', 'teamCreate', 'teamMini'].forEach((id) => { $(id).hidden = true; });
+    $('goMbx').hidden = !tmOn(); $('pgMeMail').hidden = !un; $('pgMeMailSay').textContent = `We send a 6-digit code to ${tmEmail()}. Until you type it, you work with no role.`; $('pgMeRole').textContent = !tmVerified() ? '' : tmRole() === 'Coordinator' ? `You\u2019re a coordinator of ${S.keyCompany}.` : tmRole() === 'Field Partner' ? (() => { const t = tmFpIn(); return t ? `You\u2019re a field partner in ${t.name || t.coordinator}\u2019s team.` : `You\u2019re a field partner of ${S.keyCompany}.`; })() : 'You have no role yet: your coordinator gives it.'; coStyShow();
+  }
+  $('settingsBtn').addEventListener('click', () => { set13Show(); }); [['s13Me', 'pgMe'], ['s13Screen', 'pgScreen'], ['s13Maps', 'pgMaps'], ['s13Help', 'pgHelp']].forEach(([b, p]) => $(b).addEventListener('click', () => { set13Rows(); openSheet(p); })); $('s13Co').addEventListener('click', () => { renderCoCard(); renderCloudInfo(); cefSetLogoRow(); set13Rows(); openSheet('pgCo'); });
+  $('s13Invite').addEventListener('click', () => guard(() => openInvite13(), 'Invite')); $('s13Team').addEventListener('click', () => guard(() => openTeam13(), 'My team'));
+  /** Me \u203a Confirm your email: the 6 digits; a field partner who tapped Later gets that role now. */
+  $('pgMeConfirm').addEventListener('click', () => guard(async () => {
+    if (!navigator.onLine) { toast('Connect to the internet: the code comes by email', 4000); return; } let j; busy('Sending a code to your email\u2026'); try { j = await tmPost('teamCode', { tv: 4 }); } finally { busy(false); } void j;
+    for (;;) { const d = await digits13(tmEmail()); if (d == null) return; try { busy('Checking\u2026'); j = await tmPost('teamVerify', { tv: 4, code: String(d).replace(/\D/g, ''), name: (S.user && S.user.name) || '' }); } catch (e) { busy(false); if (e.code === 'code' && e.left > 0) { toast(digitsSay(e), 3500); continue; } toast(e.code === 'expired' || e.code === 'code' ? 'That code has expired or was tried too often. Tap again for a new one.' : `Not confirmed: ${e.message}`, 5000); return; } busy(false); break; }
+    S.teamMe = { e: tmEmail(), tok: j.tok, src: sheetUrl(), at: new Date().toISOString() }; persist(); await tmLoad().catch(() => null); set13Show(); toast('Email confirmed', 3500);
+  }, 'Not confirmed'));
+
+  /* ---- 3.5 My team ---- */
+  let t13 = { people: null, open: new Set() };
+  async function openTeam13() { t13Render(); openSheet('pgTeam'); await t13Load(); }
+  async function t13Load() { $('t13Err').hidden = true; if (!navigator.onLine) { t13Say('No internet: this is what was read last.'); return; } try { const [p, iv] = await Promise.all([post13({ action: 'teamPeople' }, { as: 'coord' }), post13({ action: 'listInvites' }, { as: 'coord' }), tmLoad().catch(() => null)]); if (p.ok) t13.people = p.people || []; else t13Say(p.error === 'role' ? 'Only a coordinator sees this page.' : 'The online sheet isn\u2019t answering right now.'); if (iv.ok) i13D.invites = (iv.invites || []).slice(0, 200); } catch (e) { t13Say('The online sheet isn\u2019t answering right now.'); } t13Render(); set13Rows(); }
+  function t13Say(t) { $('t13Err').textContent = t; $('t13Err').hidden = false; }
+  function t13Render() {
+    const e = tmEsc, me = tmEmail(), P = t13.people || [], perms = tmPermsNow(), no = P.filter((x) => !x.role && x.e !== me), some = P.filter((x) => x.role || x.e === me).sort((a, b) => (a.role === b.role ? String(a.n || a.e).localeCompare(String(b.n || b.e)) : a.role === 'coord' ? -1 : 1)); links13($('t13Links'), $('t13LinkBox'));
+    $('t13NoBox').hidden = !no.length; $('t13No').innerHTML = no.map((x) => `<div class="t13p"><div class="h"><span class="t"><b>${e(x.n || x.e)}</b><small>${e(x.e)}</small></span></div><div class="row"><button class="btn sm primary" type="button" data-fp="${e(x.e)}">Make field partner</button><button class="btn sm" type="button" data-rm="${e(x.e)}">Remove</button></div></div>`).join('');
+    $('t13People').innerHTML = some.map((x) => { const mine = x.e === me, u = perms && !mine ? tmPermUser(x.e) : null, open = t13.open.has(x.e), lead = x.role === 'fp' && x.lead && x.lead !== me ? P.find((y) => y.e === x.lead) : null; return `<div class="t13p" data-e="${e(x.e)}"><div class="h"><span class="t"><b>${e(x.n || x.e)}${mine ? ' (you)' : ''}</b><small>${e([x.role === 'coord' ? 'Coordinator' : 'Field partner', lead ? `${lead.n || lead.e}\u2019s team` : '', x.e].filter(Boolean).join(' \u00b7 '))}</small></span>${mine || x.role === 'coord' ? '' : `<button class="btn sm" type="button" data-more="${e(x.e)}" aria-expanded="${open}">${open ? 'Less' : 'Tools and role'}</button>`}</div>${open && x.role === 'fp' && !mine ? `${u ? `${tmPermChips(u, perms)}<p class="hint" style="margin:0">${e(u.locked ? 'Set by your admin: ask your admin to change it.' : tmPermInfo(perms))}</p>` : ''}<div class="row"><button class="btn sm" type="button" data-coord="${e(x.e)}">Make coordinator</button><button class="btn sm danger" type="button" data-rm="${e(x.e)}">Remove</button></div>` : ''}</div>`; }).join('') || '<p class="hint" style="margin:0">Nobody yet. Settings \u203a Invite makes a link for your field partners.</p>';
+  }
+  const t13Role = async (who, role, done) => { let j; busy('Saving\u2026'); try { j = await post13({ action: 'teamSetRole', who, role }, { as: 'coord' }); } finally { busy(false); } if (!j.ok) { t13Say(j.error === 'coord' ? 'Only your admin can take a coordinator away.' : j.error === 'link' ? 'That person is no longer in your company\u2019s list.' : `Not saved: ${inv13Why(j)}`); return; } LOG.info('team.role13', { role: role || 'removed' }); t13.people = j.people || t13.people; toast(done, 4000); tmLoad().catch(() => null).then(() => { t13Render(); set13Rows(); }); t13Render(); };
+  $('pgTeam').addEventListener('click', (ev) => guard(async () => {
+    if (ev.target.closest('#t13Links')) { await links13Tap(ev, t13Load); return; } if (ev.target.closest('[data-tpf]')) { tmPermTap(ev); Promise.resolve().then(async () => { for (let i = 0; i < 40 && !$('busy').hidden; i++) await new Promise((r) => setTimeout(r, 150)); t13Render(); }); return; }
+    const n = (x) => { const p = (t13.people || []).find((y) => y.e === x); return (p && p.n) || x; }, m = ev.target.closest('[data-more]'), f = ev.target.closest('[data-fp]'), c = ev.target.closest('[data-coord]'), r = ev.target.closest('[data-rm]');
+    if (m) { if (t13.open.has(m.dataset.more)) t13.open.delete(m.dataset.more); else t13.open.add(m.dataset.more); t13Render(); } else if (f) await t13Role(f.dataset.fp, 'fp', `${n(f.dataset.fp)} is a field partner in your team`);
+    else if (c) { if (await ask('Make coordinator?', `${n(c.dataset.coord)} can then invite people, set the logo and the plan style, and manage ${S.keyCompany}\u2019s field partners, as you do. Only your admin can take it back.`, [{ label: 'Cancel', value: false }, { label: 'Make coordinator', value: true, primary: true }])) await t13Role(c.dataset.coord, 'coord', `${n(c.dataset.coord)} is a coordinator now`); }
+    else if (r) { if (await ask(`Remove ${n(r.dataset.rm)}?`, 'They leave the team. Their phone can still read your sites until your admin gives your company a new key.', [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, primary: true }])) await t13Role(r.dataset.rm, '', `${n(r.dataset.rm)} left the team`); }
+  }, 'Not done')); $('t13Refresh').addEventListener('click', () => guard(async () => { busy('Reading your team\u2026'); try { await Promise.resolve(cloudSync(true)).catch(() => {}); await t13Load(); } finally { busy(false); } }, 'My team'));
+
+  /* ---- 3.6 the vendor's plan style: Plan style as it is now, without the names of the title block (sig) and the UTM zone ---- */
+  const style13 = () => { const L = lookNow(); return { plStyle: L.plStyle, exp: L.exp }; }, coSty = () => { const s = S.coStyle; return s && s.src === sheetUrl() && s.j && normCo(s.co) === normCo((S.user && S.user.company) || '') ? s : null; };
+  /** What a new project of this company starts with, or null: its own look (meta.look), from the vendor's style. */
+  const newLook13 = () => { const s = coSty(); return sheetV13() && s ? { plStyle: JSON.parse(JSON.stringify(s.j.plStyle || {})), exp: JSON.parse(JSON.stringify(s.j.exp || {})), sig: S.sig || {}, zone: S.zone } : null; };
+  function coStyShow() {
+    const s = coSty(), c = coord13() || (admMaybe() && !!admPass()), m = S.project ? pmeta(S.project) : null, can = m && S.project && m.mode !== 'acceptance' && s && permOk('plan'), differs = can && JSON.stringify({ plStyle: (m.look || lookNow()).plStyle, exp: (m.look || lookNow()).exp }) !== JSON.stringify({ plStyle: s.j.plStyle || {}, exp: s.j.exp || {} });
+    $('coStySay').textContent = s ? `Set by ${s.by || 'your coordinator'}, ${agoText(s.at)}. New projects start with it; the ones you have keep their own look.` : c ? 'Colours, sizes and sheets of your plans. Set them in Plan style, then share them: everyone of your company starts new projects with them.' : 'Your coordinator has not shared a plan style yet. Your plans use the one on this phone.'; $('coStyShare').hidden = !c; $('coStyOpen').hidden = !c || !S.project; $('coStyUse').hidden = !differs; if (differs) $('coStyUse').textContent = `Use our style in \u201c${S.project}\u201d`;
+  }
+  $('coStyShare').addEventListener('click', () => guard(async () => {
+    if (!navigator.onLine) { toast('Connect to the internet first', 3500); return; } const co = (S.user && S.user.company) || ''; if (!(await ask('Share with everyone?', `Everyone of ${co} gets this plan style at their next Sync. New projects start with it; projects that are there keep their own look. The names in the title block and the UTM zone are not shared.`, [{ label: 'Cancel', value: false }, { label: 'Share', value: true, primary: true }]))) return;
+    const j0 = style13(); let j; busy('Sharing the plan style\u2026'); try { j = await post13({ action: 'setStyle', company: co, style: JSON.stringify(j0) }); } finally { busy(false); } LOG.info('style.share', { ok: !!j.ok, n: JSON.stringify(j0).length }); if (!j.ok) { toast(j.error === 'coord' ? 'Only a coordinator can share it' : j.error === 'style' ? 'This plan style is too large to share' : `Not shared: ${inv13Why(j)}`, 5000); return; } S.coStyle = { src: sheetUrl(), co, at: s100(j.at, 40), by: (S.user && S.user.name) || '', j: j0 }; persist(); coStyShow(); toast(`Shared with everyone of ${co}`, 4000);
+  }, 'Not shared'));
+  $('coStyOpen').addEventListener('click', () => guard(async () => { await closeSheet(); await closeSheet(); openStyle(); }, 'Plan style'));
+  $('coStyUse').addEventListener('click', () => guard(async () => { const L = newLook13(), n = S.project; if (!L || !n) return; if (!(await ask('Use our style?', `\u201c${n}\u201d gets your company\u2019s plan style. Its records, cables and edits stay.`, [{ label: 'Cancel', value: false }, { label: 'Use our style', value: true, primary: true }]))) return; const was = pmeta(n).look || lookNow(); lookSet13(n, { ...L, sig: was.sig || L.sig, zone: was.zone || L.zone }); toast('Your company\u2019s plan style is on', 3500); coStyShow(); }, 'Not changed'));
+  /** What the sheet sends an app of this version with its read: the approval keys, the rules, the company's style. */
+  function read13(j, src) {
+    clkNote(j); if (Array.isArray(j.apk)) S.apk = { src, k: j.apk.filter((x) => x && /^P[A-Z0-9]{4,8}$/.test(x.i || '') && /^[A-Za-z0-9_-]{80,100}$/.test(x.k || '')).slice(0, 100).map((x) => ({ i: x.i, k: x.k })) };
+    if (typeof j.styleAt === 'string' && !j.styleAt && S.coStyle && S.coStyle.src === src) delete S.coStyle; const st = j.style; if (st && typeof st.j === 'string' && st.j.length <= 45000) try { const o = JSON.parse(st.j); if (o && typeof o === 'object' && !Array.isArray(o)) S.coStyle = { src, co: (S.user && S.user.company) || '', at: s100(st.at, 40), by: s100(st.by, 80), j: style13Clean(o) }; } catch (e) { LOG.warn('style.read', errInfo(e)); }
+    if (admPass() && Array.isArray(j.apk) && !j.apk.some((x) => x && x.i === myPhone13())) apprKeyPub().then((pub) => post13({ action: 'adminPub', pub })).catch(() => {}); // (4.6) once
+    if (j.logo && j.logo.by) S.logoBy = s100(j.logo.by, 80); if (j.admin && j.admin.u && admPass()) { S.admPass.n = s100(j.admin.n, 80); S.adminMe = { e: S.admPass.e, tok: '', src, at: new Date().toISOString(), ...adminRow(j.admin.u) }; } if (typeof rulesRead13 === 'function') rulesRead13(j, src);
+    try { if (rule13Left().length) { rule13Bad = ''; rule13Soon(true); } } catch (e) { /* at the start */ } // (beta 7.86, gap 5) the sheet answers again: what is typed in Admin is saved
+  }
+  /** A style from the sheet: Plan style's own parts only (never names or a zone). */
+  const style13Clean = (o) => ({ plStyle: o.plStyle && typeof o.plStyle === 'object' && !Array.isArray(o.plStyle) ? C.takeIn({ points: [], v: o.plStyle }).v : {}, exp: Object.fromEntries(LOOK_EXP.filter((k) => o.exp && typeof o.exp === 'object' && o.exp[k] !== undefined).map((k) => [k, C.takeIn({ points: [], v: o.exp[k] }).v])) });
+  /** A project's own Plan style set (the vendor's): used at once when it is the open one. */
+  function lookSet13(n, L) { const m = { ...pmeta(n), look: L, lookSaid: 1 }; if (S.lookOn === n) lookPut(L); S.meta[n] = m; persist(); try { netAfter(); } catch (e) { /* drawn at its opening */ } }
+  /** (4.6) This phone's own approval key: made once; its private half stays in this phone's storage and cannot be read out. */
+  async function apprKey13() { const r = await dbGet('packs', '~apprkey').catch(() => null); if (r && r.priv && r.pub) return r; const kp = await crypto.subtle.generateKey(EC, false, ['sign', 'verify']), k = { k: '~apprkey', priv: kp.privateKey, pub: b64u.enc(new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey))) }; await dbPut('packs', k); return k; }
+  const apprKeyPub = async () => (await apprKey13()).pub;
+
+  /* ================= (beta 7.85, settings part 4) admin without a PIN, except in Setup =================
+     isAdmin: this phone's pass (admPass), and the sheet has not said that the row is gone. setupOn: the PIN was typed now: the list's key and the sheet's Admin key are in the app's memory only (hidden from what is saved: hide13) and are forgotten
+     when Setup closes, after 5 minutes in the background, or at a restart. Rules and looks (RULE13) go to the sheet as they are changed (setRule), with who, when and Undo; the signed list keeps what Setup holds. */
+  const RULE13 = ['form', 'logos', 'cefLogo', 'defects', 'maxSpan', 'angleDeg', 'autoGap', 'mloopLen', 'quality', 'inspTypes', 'poleTypes', 'vendorRecords', 'siteRequired', 'userTpl', 'boqLists', 'detailItems'];
+  const RULE_AT = { maxSpan: ['setMaxSpan', 'Maximum span'], angleDeg: ['setAngle', 'Angle pole'], autoGap: ['setAutoGap', 'Capture order gap'], mloopLen: ['setMloopLen', 'MLoop length'], quality: ['admQuality', 'Photo sharpness'], poleTypes: ['admPoleTypes', 'Extra pole prefixes'], vendorRecords: ['admVendorRec', 'Who records PAT defects'], siteRequired: ['admSiteReq', 'Site required'], defects: ['setDefItems', 'Deficiency checklist'], form: ['pfmDateSub', 'Form text'], inspTypes: ['pfmTypes', 'Inspection types'], logos: ['admLogoRInfo', 'Logos of the forms'], cefLogo: ['admLogoCInfo', 'Client logo of the CEF plans'], boqLists: ['admBoqBox', 'Old size lists'], detailItems: ['admBoqBox', 'Pole details'] };
+  let setup13 = null, rule13T = 0, adm13D = { cos: null, admins: null, phones: null, must: false, people: {}, open: new Set() };
+  const setupOn = () => !!setup13;
+  /** A value of the settings that is never saved: in the app's memory only. */
+  function hide13(k, v) { delete S[k]; if (v !== undefined) Object.defineProperty(S, k, { value: v, enumerable: false, configurable: true, writable: true }); }
+  /** With the new script the list's key does not stay on a phone (an older version kept it readable). */
+  function keys13(ke) { if (!sheetV13() || setupOn()) return; if (S.admPass && S.admPass.out && (S.onlineAdminKey || S.setupAk || S.listKe)) { keysGone13(); persist(); return; } /* (beta 7.86: signed out before it) */ if (!S.setupHere && (S.adminKey || S.onlineAdminKey || S.setupAk)) { S.setupHere = true; persist(); } if (S.adminKey) { hide13('adminKey'); admPinCache = ''; persist(); LOG.info('setup.key.gone', {}); } if (ke && S.listKe && !S.setupHere) { S.listKe = null; persist(); } }
+  /* (beta 7.86, the owner's settings gaps of 30 Dec 2026, 4) setupHere: a phone used for Setup: it was opened there, or it came from an older version with the list's key or the sheet's Admin key on it. It keeps the list's key locked with the PIN (S.listKe), so that Setup can be opened when the
+     sheet's address does not answer or its script has lost its stored copy; every other admin's phone drops it, as before. The key itself is never readable in what is kept. */
+  /** Setup is over: nothing here opens the list any more. */
+  function setupShut() { if (!setup13) return; clearTimeout(setup13.t); setup13 = null; hide13('adminKey'); hide13('onlineAdminKey'); admPinCache = ''; if (admDraft) admDraft.newPin = ''; ['admPin', 'admPin2', 'admWriteKey', 'pinInput'].forEach((id) => { $(id).value = ''; }); persist(); LOG.info('setup.shut', {}); }
+  const pinLong = (p) => /^(?=.{10,64}$)[A-Za-z0-9]+$/.test(p), PIN_SAY = 'At least 10 letters or digits';
+  /** Admin \u203a Setup: the PIN, each time. true: open. */
+  async function setupOpen() {
+    if (setupOn()) return true; if (!navigator.onLine) { toast('Connect to the internet first: Setup asks the online sheet', 4500); return false; } let j = null, dead = false; busy('Opening Setup\u2026'); try { j = await post13({ action: 'setupKey' }); } catch (e) { if (e.code === 'pass') return false; dead = true; LOG.warn('setup.sheet', errInfo(e)); } finally { busy(false); } if (j && j.error === 'no answer') dead = true;
+    const own = listKeyEnc(), KE = [j && j.ok && keOk(j.ke) ? j.ke : null, own].filter(Boolean); /* (gap 4: the sheet's copy, then this phone's own) */ if (!KE.length && dead) { await ask('Setup can\u2019t open now', 'Setup can\u2019t open now. Your company\u2019s online sheet isn\u2019t answering, and this phone keeps no locked copy of the list\u2019s key. Open Setup on the phone where you used it before.', [{ label: 'OK', value: true, primary: true }]); return false; } if (!KE.length) { await ask('Setup can\u2019t open here', 'The online sheet has no locked key of this company list yet. Send the list once from the phone that made it.', [{ label: 'OK', value: true, primary: true }]); return false; }
+    for (;;) {
+      const p = await askPin('Setup', 'Type the admin PIN. It is asked each time.', { placeholder: 'The admin PIN', max: 64, text: true }); if (p == null) return false; busy('Checking\u2026'); let jwk = null, ke = null; try { for (const x of KE) { const k = await decPriv(x, p); if (k && jwkIsKey(k, S.team.key)) { jwk = k; ke = x; break; } } } finally { busy(false); } if (!jwk) { toast('Wrong admin PIN', 3500); continue; }
+      const plain = S.onlineAdminKey || '', kept = S.setupAk ? await decPriv(S.setupAk, p) : null, ak = plain || (kept && kept.k) || ''; hide13('adminKey', { pub: S.team.key, priv: jwk }); hide13('onlineAdminKey', ak); admPinCache = p; setup13 = { t: 0 }; S.setupHere = true; if (keApart(S.team)) keepListKe(ke, S.team, true); /* (gap 4: the copy that opened is the one kept) */ if (ak) S.setupAk = await encPriv({ k: ak }, p); persist(); LOG.info('setup.open', { ak: !!ak });
+      if (!pinLong(p)) { const n = await newPin13('Your PIN is short. Choose a new one'); if (n && admDraft && setupOn()) admDraft.newPin = n; } return setupOn(); // (gap 2: closed meanwhile, away)
+    }
+  }
+  /** A new PIN, typed twice; null: not now. */
+  async function newPin13(title) { for (;;) { const a = await askPin(title || 'New admin PIN', `${PIN_SAY}. It is asked only in Setup.`, { placeholder: PIN_SAY, max: 64, text: true }); if (a == null) return null; if (!pinLong(a)) { toast(`${PIN_SAY}, without spaces`, 3500); continue; } const b = await askPin('Repeat the new PIN', '', { placeholder: PIN_SAY, max: 64, text: true }); if (b == null) return null; if (a !== b) { toast('The two PINs do not match', 3000); continue; } toast('The new PIN takes effect when you tap Send to all phones', 4500); return a; } }
+  /* (beta 7.86, the owner's settings gaps of 30 Dec 2026, 2) A phone can freeze an app in the background, and its timers with it: the time it went away is kept, and looked at as it comes back, before anything can be tapped. A clock put back by as much counts too. The timer stays for a phone that runs on. */
+  const AWAY13 = 300000;
+  /** Away for 5 minutes: Setup closes and forgets its keys. A Send that still runs is let finish first (admSave). */
+  function setupAway() { if (!setup13) return; if (setup13.busy) { setup13.late = true; return; } setupShut(); if (!$('admin').hidden && admPg === 'setup') { admLeaveOk = true; closeSheet(); } }
+  document.addEventListener('visibilitychange', () => { if (!setup13) return; clearTimeout(setup13.t); if (document.visibilityState === 'hidden') { if (!setup13.away) setup13.away = Date.now(); setup13.t = +setTimeout(setupAway, AWAY13); } else { const t = setup13.away; setup13.away = 0; if (t && Math.abs(Date.now() - t) >= AWAY13) setupAway(); } });
+  /* (beta 7.86, the owner's settings gaps of 30 Dec 2026, 3) The sheet's Admin key of before the script v2.43.13 can still be readable on a phone: Admin home says so, with two ways out; it is never taken off without a tap (with an older script the app needs it). */
+  const keyOpen13 = () => sheetV13() && !setupOn() && !!S.onlineAdminKey && admMode === 'manage';
+  function key13Show() { $('a13Key').hidden = !keyOpen13(); $('a13KeyDev').textContent = DEV; $('a13KeyDrop').textContent = `Remove it from this ${DEV}`; }
+  $('a13KeyLock').addEventListener('click', () => admShow('setup')); // (setupOpen keeps it only locked with the PIN)
+  $('a13KeyDrop').addEventListener('click', () => { delete S.onlineAdminKey; S.setupAk = null; $('admWriteKey').value = ''; persist(); LOG.info('setup.ak.drop', {}); key13Show(); toast('Removed. Setup asks for it when it\u2019s needed.', 3000); });
+  /** This phone is no admin's any more, or was signed out: it forgets every key of the sheet and of the list, readable or locked. */
+  function keysGone13() { delete S.onlineAdminKey; S.setupAk = null; S.listKe = null; S.setupHere = false; $('admWriteKey').value = ''; }
+  function admClose13() { setupShut(); if (!$('admin').hidden) { admLeaveOk = true; closeAll(); } }
+
+  /* ---- 4.2 the pages ---- */
+  /** The page of a group with the new script ('': not shown): the invites and team boxes gave way to Invite and People; lists stand with the rules, map packs and TomTom with the looks, the KMZ lock and the companies in Setup. */
+  function pg13(g) {
+    const p = g.dataset.admpg || ''; if (p === 'p13') return sheetV13() ? 'people' : ''; if (p === 'k13') return sheetV13() ? 'setup' : ''; if (!sheetV13()) return p; const h = admKeyOf(g);
+    return g.id === 'admPeopleBox' || g.id === 'admTeamBox' || g.id === 'admInvBox' ? '' : g.id === 'admMapsBox' || h === 'Offline map packs' ? 'look' : /^Shared KMZ lock/.test(h) || h === 'Companies and vendors' ? 'setup' : p === 'lists' ? 'rules' : g.id === 'admCreditsBox' ? '' : p;
+  }
+  const A13_NAME = { people: 'People', rules: 'Rules and lists', look: 'Look and maps', approve: 'Approve a request', setup: 'Setup' }, A13_OLD = { admGoPeople: ['People and invites', 'Who joined, open invites, Stop'], admGoRules: ['Field rules', 'Spans, checklist, KMZ lock, permissions, credits'], admGoLook: ['Company look', 'Logos, form text, plan templates'] }, A13_NEW = { admGoPeople: ['People', 'By vendor: roles, tools. Admins and their phones'], admGoRules: ['Rules and lists', 'Spans, checklist, tools, dropdown lists'], admGoLook: ['Look and maps', 'Logos, form text, plan templates, map packs'] };
+  function adm13Dress() {
+    const on = sheetV13(); for (const [id, w] of Object.entries(on ? A13_NEW : A13_OLD)) { const t = $(id).querySelector('.t'); t.querySelector('b').textContent = w[0]; t.querySelector('span').textContent = w[1]; } $('a13Invite').hidden = $('a13Joined').hidden = !on; if (on) $('admHome').querySelector('.admrows').prepend($('a13Invite'), $('a13Joined')); else $('a13Keep').append($('a13Invite'), $('a13Joined')); $('admGoLists').hidden = on; $('admNotice').hidden = on; if (on) $('admGoLook').before($('admGoRules')); else $('admGoLook').after($('admGoRules')); ['a13VenBox', 'a13AdmBox', 'admKeys13'].forEach((id) => { $(id).hidden = !on; });
+    [['admDriveKey', 'admPacksInfo'], ['admAreaSrc', 'admPacksInfo'], ['admDxfSeed', ''], ['admCefSeed', '']].forEach(([id]) => { const l = $(id).closest('label'); if (on && !s13Home.has(id)) { const m = document.createComment(id); l.before(m); s13Home.set(id, m); } if (on) $('admKeys13').appendChild(l); else if (s13Home.has(id)) s13Home.get(id).after(l); });
+    $('adminTitle').textContent = 'Admin'; $('admPg13').textContent = on ? 'Older apps keep the rules of the list you sent last: send it once in a while.' : '';
+  }
+  /** Admin opens with this phone's pass: no PIN. */
+  async function openAdmin13(pg) { if (!(await admEnsure())) return; admMode = 'manage'; admLeaveOk = false; admSnap = null; rule13Bad = ''; rule13Pend = null; rule13Re = false; adm13Dress(); $('admLock').hidden = true; $('admMain').hidden = true; openSheet('admin'); await admStart(); if (pg) admShow(pg); }
+  $('a13Invite').addEventListener('click', () => guard(() => openInvite13(), 'Invite')); $('a13Joined').addEventListener('click', () => guard(async () => { await openInvite13(); $('i13JoinBox').scrollIntoView({ block: 'start' }); }, 'Just joined'));
+
+  /* ---- 4.3 rules and looks: to the sheet as they are changed ---- */
+  /** The sheet's rules, after the same checks as the signed list's (a bad value is left out, never half used); from the sheet named in the list only. */
+  function rulesRead13(j, src) {
+    keys13(j.ke13); if (typeof j.rulesSame === 'string' || !j.rules || typeof j.rules !== 'object' || !j.rulesH) { rule13Show(); return; } const v = {}; for (const k of RULE13) { if (!Object.prototype.hasOwnProperty.call(j.rules, k)) continue; const x = j.rules[k]; let ok = false; try { ok = x != null && ruleKind13(k, x) && ((k === 'cefLogo' && x === '') || validPol({ [k]: x })); } catch (e) { ok = false; } if (ok) v[k] = x; else LOG.warn('rule.bad', { k }); }
+    const who = {}; if (j.rulesWho && typeof j.rulesWho === 'object') for (const k of RULE13) { const w = j.rulesWho[k]; if (w && typeof w === 'object') who[k] = { v: +w.v || 0, by: s100(w.by, 80), at: s100(w.at, 40) }; } const was = JSON.stringify((S.rules13 || {}).v || {}); S.rules13 = { src, h: s100(j.rulesH, 40), v, ...(j.rulesWho ? { who } : {}) }; refreshTypes(); if (was !== JSON.stringify(v)) { try { renderPoles(); } catch (e) { /* drawn later */ } if (form13 && !$('admMain').hidden && (admPg === 'rules' || admPg === 'look') && !rule13Diff().length && !$('admMain').contains(document.activeElement)) { admStart13(); return; } /* (another admin's change, nothing typed here: the page shows it) */ } rule13Show(); // (another longest span: the map again)
+  }
+  const ruleKind13 = (k, x) => (/^(maxSpan|angleDeg|autoGap|mloopLen)$/.test(k) ? typeof x === 'number' : /^(vendorRecords|siteRequired|userTpl)$/.test(k) ? typeof x === 'boolean' : /^(quality|cefLogo)$/.test(k) ? typeof x === 'string' : /^(inspTypes|poleTypes|detailItems)$/.test(k) ? Array.isArray(x) : typeof x === 'object' && !Array.isArray(x));
+  const rule13Form = () => { const P = readPolDraft(); return { form: P.form || {}, logos: P.logos || {}, cefLogo: P.cefLogo || '', defects: P.defects, maxSpan: P.maxSpan, angleDeg: P.angleDeg, autoGap: P.autoGap, mloopLen: P.mloopLen, quality: P.quality, inspTypes: P.inspTypes, poleTypes: P.poleTypes || [], vendorRecords: P.vendorRecords !== false, siteRequired: !!P.siteRequired, boqLists: P.boqLists || {}, detailItems: P.detailItems || [] }; };
+  /** What the form showed when it was filled, and the version of each item then. */
+  let form13 = null; const form13Snap = () => { form13 = null; if (!sheetV13() || !admDraft || admMode === 'create') return; const W = (S.rules13 && S.rules13.src === sheetUrl() && S.rules13.who) || {}, at = {}, ver = {}; for (const [k, x] of Object.entries(rule13Form())) { at[k] = JSON.stringify(x); ver[k] = W[k] ? W[k].v : 0; } form13 = { at, ver }; };
+  /** What the admin changed since: [item, value]. (Never against the rules in use: the form writes some a little otherwise, and a Sync meanwhile brings another admin's.) */
+  const rule13Diff = () => { if (!form13) return []; const b = rule13Form(); return RULE13.filter((k) => k in b && form13.at[k] !== JSON.stringify(b[k])).map((k) => [k, b[k]]); };
+  /** After a change on Rules and lists, or Look and maps: saved to the sheet a moment later. */
+  function rule13Soon(any) { if (!sheetV13() || !admDraft || $('admMain').hidden || (!any && !/^(rules|look|all)$/.test(admPg))) return; clearTimeout(rule13T); rule13T = +setTimeout(() => { const a = document.activeElement; if (a && a.closest && a.closest('#admMain') && /^(TEXTAREA|INPUT)$/.test(a.tagName) && !/^(checkbox|radio|file)$/.test(a.type) && Date.now() - rule13Key < 1200) { rule13Soon(any); return; } guard(rule13Save, 'Not saved'); }, 700); }
+  let rule13Key = 0; $('admMain').addEventListener('input', () => { rule13Key = Date.now(); });
+  /* (beta 7.86, the owner's settings gaps of 30 Dec 2026, 5) What is typed in Admin and is not saved for everyone yet, by name: the rules, the permissions, the map packs. It is saved by itself when the signal (or the sheet) is back while Admin is open, on any of its pages; leaving with some of it left asks. */
+  let rule13P = null, rule13Bad = '', rule13Pend = null, rule13Lv = false, rule13Re = false, rule13Esc = 0;
+  function rule13Left() {
+    if (!sheetV13() || admMode !== 'manage' || !admDraft || !form13 || $('admMain').hidden || !stack.includes('admin') || !admPass()) return [];
+    const n = rule13Diff().map(([k]) => RULE_AT[k][1]); if (admDraft.perm && admDraft.perm.touched && permPayload()) n.push('User permissions'); if (JSON.stringify(parsePackLines($('admPacks').value).packs) !== JSON.stringify(admDraft.packs13 || [])) n.push('Offline map packs'); return [...new Set(n)];
+  }
+  window.addEventListener('online', () => { if (rule13Left().length) rule13Soon(true); });
+  /** Leaving Admin with something left: with a signal it is saved first and nothing is asked; not saved: asked, by name. */
+  async function rule13Leave() {
+    if (rule13Lv) return; rule13Lv = true; try {
+      for (let again = false; ; ) {
+        clearTimeout(rule13T); let tm = 0; const t0 = Date.now(); await Promise.race([(async () => { if (rule13P) await rule13P; if (rule13Left().length && navigator.onLine && (again || !rule13Bad)) await rule13Save(); })(), new Promise((r) => { tm = setInterval(() => { if (Date.now() - t0 > 8000 && $('askBox').hidden) r(); }, 500); })]).finally(() => clearInterval(tm)); /* (a sheet that hangs: asked after 8 s; never over a question that is open) */
+        if (stack[stack.length - 1] !== 'admin' || admPg !== 'home') return; const L = rule13Left(); if (!L.length) break;
+        let tap = false; const t = () => { tap = true; }; $('askBox').addEventListener('click', t, true); const v = await ask('Not saved yet', `${L.join(', ')}.\n\n${!navigator.onLine ? 'There is no signal. Stay, and it saves by itself when the signal is back.' : `Not saved: ${rule13Bad || 'the online sheet isn\u2019t answering'}.`}`, [{ label: 'Stay', value: 'stay', esc: true }, { label: 'Leave without saving', value: 'go' }, { label: 'Try again', value: 'again', primary: true }]); $('askBox').removeEventListener('click', t, true); LOG.info('rule.leave', { n: L.length, v: v || 'stay' }); rule13Esc = v === 'stay' && !tap ? Date.now() : 0;
+        if (v === 'go') { rule13Drop(); break; } if (v !== 'again') return; again = true;
+      }
+      if (stack[stack.length - 1] === 'admin') { admLeaveOk = true; closeSheet(); }
+    } finally { rule13Lv = false; }
+  }
+  /** The question closed with the phone's Back, and Back pressed again right after it: the person wants out. It leaves, and says what was not saved. */
+  function rule13Out() { const on = rule13Esc && Date.now() - rule13Esc < 3000, L = on ? rule13Left() : []; rule13Esc = 0; if (!L.length) return false; rule13Drop(); toast(`Not saved: ${L.join(', ')}`, 6000); return true; }
+  /** Leave without saving: the permissions that waited for the next sync are let go too. */
+  function rule13Drop() { clearTimeout(rule13T); form13 = null; if (admDraft && admDraft.perm) { admDraft.perm.touched = false; admDraft.perm.chg.clear(); } if (admDraft) admDraft.packs13 = parsePackLines($('admPacks').value).packs; if (rule13Pend) { S.permPend = rule13Pend.was; rule13Pend = null; persist(); } rule13Bad = ''; rule13Say(''); }
+  /** One save at a time; what is changed meanwhile comes after it. */
+  function rule13Save() { if (rule13P) { rule13Soon(true); return rule13P; } rule13P = rule13Run().finally(() => { rule13P = null; }); return rule13P; }
+  async function rule13Run() {
+    if (!admDraft || !admPass()) return; const L = rule13Diff(), perm = !!(admDraft.perm && admDraft.perm.touched), packs = parsePackLines($('admPacks').value).packs, pk = JSON.stringify(packs) !== JSON.stringify(admDraft.packs13 || []); if (!L.length && !perm && !pk) return; if (!navigator.onLine) { rule13Say('Connect first: what you typed is kept here and not saved yet.'); return; }
+    rule13Say('Saving\u2026'); let bad = '', done = perm || pk ? 1 : 0; try {
+      for (const [k, val] of L) { let j = await post13({ action: 'setRule', item: k, value: val, was: form13 ? form13.ver[k] || 0 : 0 }); if (!j.ok && j.error === 'changed') { j = await rule13Clash(k, val, j); if (!j) continue; } if (j.ok) { done++; rule13Put(k, j.value === undefined ? val : j.value, j); if (form13) { form13.at[k] = JSON.stringify(val); form13.ver[k] = j.v; } } else bad = j.error === 'too long' ? `${RULE_AT[k][1]} is too long to keep` : inv13Why(j); }
+      if (perm) { const was = S.permPend || null, pay = permPayload(); if (!pay || await pushPermsToSheet(sheetUrl(), pay, true)) { admDraft.perm.touched = false; admDraft.perm.chg.clear(); rule13Pend = null; } else { if (!rule13Pend) rule13Pend = { was }; bad = 'the permissions were not taken'; } } if (pk) { if (await pushPacksToSheet(sheetUrl(), packs, true)) admDraft.packs13 = packs; else bad = 'the map packs were not taken'; }
+    } catch (e) { bad = e.code === 'pass' ? '' : 'the online sheet isn\u2019t answering'; if (e.code === 'pass') return; }
+    rule13Bad = bad;
+    rule13Say(bad ? `Not saved: ${bad}. What you typed is kept here.` : done ? `Saved for everyone \u00b7 ${time13(new Date(now13()).toISOString())}` : ''); LOG.info('rule.save', { n: L.length, perm, pk, bad: !!bad }); if (rule13Re && stack.includes('admin') && !rule13Left().length) { rule13Re = false; const t = $('admSaved13').textContent; await admStart13(); rule13Say(t); } rule13Show(); if (perm || pk) cloudSync(true);
+  }
+  /** This phone uses it at once. j: the sheet's answer (v, by, at). */
+  function rule13Put(k, val, j) { const R = S.rules13 && S.rules13.src === sheetUrl() ? S.rules13 : { src: sheetUrl(), h: '', v: {}, who: {} }; R.v = { ...R.v }; if (val === null || val === undefined) delete R.v[k]; else R.v[k] = val; R.who = { ...(R.who || {}), [k]: { v: j.v, by: s100(j.by, 80), at: s100(j.at, 40) } }; R.h = ''; S.rules13 = R; persist(); refreshTypes(); }
+  /** Another admin changed it meanwhile: both shown, the admin chooses. */
+  async function rule13Clash(k, val, j) {
+    const say = (x) => { const t = typeof x === 'object' ? JSON.stringify(x) : x === true ? 'Yes' : x === false ? 'No' : String(x); return t.length > 120 ? `${t.slice(0, 117)}\u2026` : t; }, name = RULE_AT[k][1], mine = await ask(`${name}: changed meanwhile`, `${s100(j.by, 80)} changed it, ${time13(j.at)}.\n\nTheirs: ${say(j.value)}\nYours: ${say(val)}`, [{ label: 'Keep theirs', value: false }, { label: 'Use mine', value: true, primary: true }]);
+    if (mine) return post13({ action: 'setRule', item: k, value: val, was: j.v }); rule13Put(k, j.value, j); if (form13) { const b = rule13Form(); if (k in b) form13.at[k] = JSON.stringify(b[k]); form13.ver[k] = j.v; } rule13Re = true; /* (the form shows theirs once nothing else waits in it) */ return null;
+  }
+  const rule13Say = (t) => { $('admSaved13').textContent = t; $('admSaved13').hidden = !t; };
+  /** Under each item: who changed it, when, Undo. */
+  function rule13Show() {
+    if ($('admMain').hidden) return; document.querySelectorAll('#admMain .a13who').forEach((e) => e.remove()); if (!sheetV13()) return; const W = (S.rules13 && S.rules13.src === sheetUrl() && S.rules13.who) || {};
+    for (const [k, [id, name]] of Object.entries(RULE_AT)) { const w = W[k]; if (!w || !w.v) continue; const el = $(id), lab = el.closest('label') || el, two = lab.parentElement.matches('.row, .pair, .opt2') ? lab.parentElement : null, at = two || lab, p = document.createElement('p'), b = document.createElement('button'); p.className = 'a13who'; p.dataset.rule = k; p.append(`${id === 'admBoqBox' || two ? `${name}: c` : 'C'}hanged by ${w.by || 'an admin'}, ${time13(w.at)} `); b.type = 'button'; b.className = 'linkbtn'; b.textContent = 'Undo'; b.dataset.undorule = k; b.setAttribute('aria-label', `Undo: ${name}`); p.appendChild(b); at.after(p); }
+  }
+  $('admMain').addEventListener('click', (ev) => { const b = ev.target.closest('[data-undorule]'); if (!b) return; ev.stopPropagation(); guard(async () => {
+    if (!navigator.onLine) { toast('Connect first', 3000); return; } const k = b.dataset.undorule, w = ((S.rules13 && S.rules13.who) || {})[k]; let j; busy('Undoing\u2026'); try { j = await post13({ action: 'undoRule', item: k, was: w ? w.v : 0 }); } finally { busy(false); }
+    if (j.ok || j.error === 'changed') { rule13Put(k, j.value, j); admStart13(); toast(j.ok ? `${RULE_AT[k][1]}: the value before is back` : `${s100(j.by, 80)} changed it meanwhile: this is theirs`, 4000); } else toast(j.error === 'no undo' ? 'There is no earlier value to go back to' : `Not undone: ${inv13Why(j)}`, 4500);
+  }, 'Not undone'); });
+  /** The form again from the rules in use, the page kept. */
+  function admStart13() { const pg = admPg, y = $('admin').querySelector('.body').scrollTop; return admStart().then(() => { admShow(pg); $('admin').querySelector('.body').scrollTop = y; }); }
+
+  /* ---- 4.2, 4.5 People ---- */
+  async function people13Load() { if (!navigator.onLine) { people13Show(); return; } try { const [c, p, cr] = await Promise.all([post13({ action: 'teamCoords', tv: 4 }), post13({ action: 'adminPhones' }), post13({ action: 'credits' })]); if (cr.ok && Array.isArray(cr.users)) { crOn = !!cr.on; if (crOn) crUsers = cr.users.filter((u) => u && typeof u.email === 'string').slice(0, 3000).map((u) => ({ email: s100(u.email, 120).toLowerCase(), company: s100(u.company), credits: +u.credits || 0, used: +u.used || 0, bal: +u.bal || 0, unl: !!u.unl, until: s100(u.until, 10) })); } if (c.ok) adm13D.cos = c.cos || []; if (p.ok) { adm13D.admins = p.admins || []; adm13D.phones = p.phones || []; adm13D.must = !!p.must; } for (const co of adm13D.open) await people13One(co); } catch (e) { return; } people13Show(); }
+  async function people13One(co) { const r = await post13({ action: 'people', company: co }).catch(() => null); if (r && r.ok) adm13D.people[co] = r.people || []; }
+  /** An admin's tools of a person: the sheet's row, else what a user not listed has. */
+  const tools13 = (e) => { const L = (S.cloud && S.cloud.src === sheetUrl() && S.cloud.perms) || [], r = L.find((x) => x.e === e); return (r && r.f) || {}; };
+  function people13Show() {
+    if (!sheetV13() || $('a13VenBox').hidden) return; const e = tmEsc, lim = !!(S.cloud && S.cloud.permsOn === true) || (!!listPerms() && listPerms().on && !(S.cloud && S.cloud.permsOn === false)), A = adminCoSet(), cos = (adm13D.cos || []).filter((c) => !A.has(normCo(c.company)));
+    $('a13Ven').innerHTML = cos.map((c) => { const u = (c.users || []).filter((x) => x.role === 'Coordinator'), m = u.find((x) => x.email === c.coord) || u[0], open = adm13D.open.has(c.company), P = adm13D.people[c.company] || []; return `<div class="t13p" data-co="${e(c.company)}"><div class="h"><span class="t"><b>${e(c.company)}</b><small>${e(m ? `Coordinator: ${m.name || m.email}` : 'No coordinator yet')}</small></span><button class="btn sm" type="button" data-open="1" aria-expanded="${open}">${open ? 'Less' : 'People'}</button></div>${!open ? '' : P.length ? P.map((x) => person13(x, c, lim)).join('') : '<p class="t13no">Nobody joined yet.</p>'}</div>`; }).join('') || '<p class="t13no">No vendor yet. Invite \u203a One vendor adds one.</p>';
+    const on = new Map(); (adm13D.phones || []).forEach((p) => { const L = on.get(p.email) || []; L.push(p); on.set(p.email, L); }); const here = new Set((adm13D.admins || []).map((u) => u.e)), gone = [...on.keys()].filter((m) => !here.has(m));
+    const phones = (L, act) => (L || []).filter((p) => p.active).map((p) => `<div class="h"><span class="t"><small>${e(`${p.phone}${p.me ? ' (this phone)' : ''} \u00b7 last seen ${agoText(p.seen)}`)}</small></span>${act ? `<button class="btn sm" type="button" data-out="${e(p.phone)}">Sign out</button>` : ''}</div>`).join('');
+    $('a13Adm').innerHTML = (adm13D.admins || []).map((u) => `<div class="t13p"><div class="h"><span class="t"><b>${e(u.n || u.e)}</b><small>${e([u.e, jobKeys(u.j).map((k) => JOB_NAME[k]).join(', ')].filter(Boolean).join(' \u00b7 '))}</small></span></div>${phones(on.get(u.e), true) || '<p class="t13no">On no phone yet. Invite \u203a An admin.</p>'}</div>`).join('')
+      + gone.map((m) => `<div class="t13p a13gone" data-gone="${e(m)}"><b>${e((on.get(m)[0] || {}).name || m)} is no longer an admin</b><p>Their phones are refused already. What is left to do:</p><ul>${adm13D.must ? '' : '<li>In the sheet\u2019s Settings tab, put <b>Yes</b> at \u201cAdmin phones must be confirmed\u201d, once every admin has confirmed.</li>'}<li>If they ever opened Setup: put a new Admin key in the sheet\u2019s Settings tab and type it in Setup, and change the admin PIN there.</li></ul></div>`).join('') || '<p class="t13no">The Admin users tab is empty.</p>';
+    $('a13Stop').hidden = !(adm13D.admins || []).length; $('a13Sheet').hidden = !(S.cloud && S.cloud.sheetLink);
+  }
+  function person13(x, c, lim) {
+    const e = tmEsc, f = tools13(x.e), cr = crOn && crUsers.find((y) => y.email === x.e), st = (k) => (typeof f[k.k] === 'boolean' ? f[k.k] : k.on);
+    return `<div class="a13per" data-e="${e(x.e)}" data-n="${e(x.n || x.e)}"><span class="t"><b>${e(x.n || x.e)}</b><small>${e([x.role === 'coord' ? 'Coordinator' : x.role === 'fp' ? 'Field partner' : 'No role yet', x.e, cr ? crStatus(cr) : ''].filter(Boolean).join(' \u00b7 '))}</small></span>${x.role === 'coord' ? '' : `<div class="permf" role="group" aria-label="${e(`What ${x.n || x.e} may do`)}">${PERM_SET.filter(permShown).map((k) => `<button type="button" class="chip small" data-tool="${k.k}" aria-pressed="${st(k)}" title="${e(`${k.n}: ${k.d}`)}">${e(k.n)}</button>`).join('')}</div>${lim ? '' : '<small class="t13no">The tools count once \u201cLimit what users may do\u201d is on (Rules and lists).</small>'}`}<div class="row">${x.role === 'coord' ? '<button class="btn sm" type="button" data-to="fp">Make field partner</button>' : '<button class="btn sm" type="button" data-to="coord">Make coordinator</button>'}${x.role ? '' : '<button class="btn sm" type="button" data-to="fp">Make field partner</button>'}${cr ? '<button class="btn sm" type="button" data-cred="1">Credits</button>' : ''}<button class="btn sm danger" type="button" data-to="">Remove</button></div></div>`;
+  }
+  $('a13Ven').addEventListener('click', (ev) => guard(async () => {
+    const card = ev.target.closest('[data-co]'), co = card && card.dataset.co, b = ev.target.closest('button'); if (!b) return; if (b.dataset.open) { if (adm13D.open.has(co)) adm13D.open.delete(co); else { adm13D.open.add(co); busy('Reading\u2026'); try { await people13One(co); } finally { busy(false); } } people13Show(); return; }
+    if (!navigator.onLine) { toast('Connect first', 3000); return; } const P = b.closest('[data-e]'), who = P && P.dataset.e, n = P && P.dataset.n; if (!who) return;
+    if (b.dataset.tool) { const k = b.dataset.tool, v = b.getAttribute('aria-pressed') !== 'true', cur = {}; PERM_SET.filter(permShown).forEach((x) => { const y = P.querySelector(`[data-tool="${x.k}"]`); cur[x.k] = x.k === k ? v : y.getAttribute('aria-pressed') === 'true'; }); let j; busy('Saving\u2026'); try { j = await post13({ action: 'setPerms', users: [{ e: who, c: co, f: cur }] }); } finally { busy(false); } if (j.ok) { const L = S.cloud.perms || (S.cloud.perms = []), r = L.find((x) => x.e === who); if (r) r.f = { ...r.f, ...cur }; else L.push({ e: who, c: co, f: cur, at: '', n: '' }); persist(); people13Show(); } else toast(`Not saved: ${inv13Why(j)}`, 4500); return; }
+    if (b.dataset.cred) { const c = crUsers.find((y) => y.email === who); if (c) await creditsEdit(c); people13Show(); return; }
+    if ('to' in b.dataset) { const to = b.dataset.to, c = (adm13D.cos || []).find((x) => x.company === co) || {}, main = c.coord === who; if (!(await ask(to === 'coord' ? 'Make coordinator?' : to === 'fp' ? 'Make field partner?' : `Remove ${n}?`, to === 'coord' ? `${n} can then invite people of ${co}, set its logo and plan style, and manage its field partners.` : to === 'fp' ? `${n} no longer invites or manages people of ${co}.${main ? ' Another coordinator becomes the main one, if there is one.' : ''}` : `They leave ${co}\u2019s team. Their phone can still read its sites until the company gets a new key (Just joined \u203a Undo gives one).`, [{ label: 'Cancel', value: false }, { label: to === 'coord' ? 'Make coordinator' : to === 'fp' ? 'Make field partner' : 'Remove', value: true, primary: true }]))) return;
+      let j; busy('Saving\u2026'); try { j = await post13({ action: 'personRole', company: co, who, role: to }); } finally { busy(false); } if (!j.ok) { toast(`Not saved: ${inv13Why(j)}`, 4500); return; } adm13D.people[co] = j.people || []; toast('Saved', 2500); await people13Load(); }
+  }, 'Not saved'));
+  $('a13Adm').addEventListener('click', (ev) => guard(async () => { const b = ev.target.closest('[data-out]'); if (!b) return; const w = b.dataset.out, me = (adm13D.phones || []).some((p) => p.phone === w && p.me); if (!(await ask('Sign out this phone?', `${w} stops being an admin\u2019s phone at once${me ? '. It is this phone: confirm your email again to go on' : ''}. Its projects stay on it.`, [{ label: 'Cancel', value: false }, { label: 'Sign out', value: true, primary: true }]))) return; let j; busy('Signing out\u2026'); try { j = await post13({ action: 'phoneOut', phone: w }); } finally { busy(false); } toast(j.ok ? 'Signed out' : `Not done: ${inv13Why(j)}`, 3500); if (me && j.ok) { admOut('out'); return; } await people13Load(); }, 'Not signed out'));
+  $('a13Sheet').addEventListener('click', () => { if (S.cloud && S.cloud.sheetLink) openExternal(S.cloud.sheetLink); });
+
+  /* ---- 4.6 the approval QR of an admin's phone: signed with this phone's own key; a vendor's phone knows its public half from the sheet ---- */
+  const myPhone13 = () => { const P = admPass(); return P ? String(P.phone || '').split(' ')[0] : ''; };
+  async function signAppr13(body) { const k = await apprKey13(); return b64u.enc(new Uint8Array(await crypto.subtle.sign(SIG, k.priv, enc8(body)))); }
+  /** The public key that must have signed an approval QR of phone p, or '' (not known here yet). */
+  async function apprPub13(p) { const x = ((S.apk && S.apk.src === sheetUrl() && S.apk.k) || []).find((y) => y.i === p); return x ? x.k : p && p === myPhone13() ? apprKeyPub() : ''; }
+
   /* beta 3.3 (QA-08): the admin phone: every company's coordinators (the online sheet's Team tab), Approve or Decline */
   let admCoords = null, admCos = null; // ((beta 7.24, team setup) admCos: each company, sheet v2.43.8)
   async function admTeamCall(body) {
-    if (!sheetUrl() || !S.onlineAdminKey) throw new Error('set the online sheet and its Admin key first (above)');
-    let j; try { j = await cloudRequest({ url: sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.onlineAdminKey, ...body }) }); } catch (e) { throw new Error(`the online sheet did not answer (${e.message || e})`); }
+    if (!sheetUrl() || !admKeyed()) throw new Error('set the online sheet and its Admin key first (above)');
+    let j; try { j = await cloudRequest({ url: sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...admBody({}), ...body }) }); } catch (e) { throw new Error(`the online sheet did not answer (${e.message || e})`); }
     if (!j || !j.ok) throw new Error(j && j.error === 'key' ? 'the online sheet did not accept the Admin key' : j && j.error === 'action' ? `the online sheet’s script is older than ${/^(teamCoordReplace|teamCap)$/.test(body.action) ? 'v2.43.8' : 'v2.43.2'}: update it` : (j && j.error) || 'no answer');
     return j;
   }
@@ -28801,7 +30203,7 @@
       const coord = c.coord ? ((c.users || []).find((u) => u.email === c.coord) || {}).name || c.coord : '';
       return `<div class="permu" role="listitem" data-co="${e(c.company)}"><div class="permh"><b>${e(c.company)}</b><small>${e([c.teamOn ? 'Team on' : 'Team off (CompanyKeys → Team)', coord ? `coordinator: ${coord}` : 'no coordinator yet: the first user who confirms their email', `${(c.users || []).length} in the Team tab`].join(' · '))}</small></div>`
         + `<div class="row wrap"><button class="btn sm" type="button" data-lk="coord">Coordinator link</button><button class="btn sm" type="button" data-lk="fp">Field partner link</button><button class="btn sm" type="button" data-rep="1">${c.coord ? 'Replace the coordinator' : 'Name the coordinator'}</button></div>`
-        + `<div class="permf" role="group" aria-label="${e(`What the coordinators of ${c.company} may give`)}"><small class="capl">Its coordinators may give:</small>${PERM_SET.filter((x) => !x.gone).map((x) => `<button type="button" class="chip small" data-cap="${x.k}" aria-pressed="${(c.cap || {})[x.k] !== false}" title="${e(`${x.n}: ${x.d}`)}">${e(x.n)}</button>`).join('')}</div></div>`;
+        + `<div class="permf" role="group" aria-label="${e(`What the coordinators of ${c.company} may give`)}"><small class="capl">Its coordinators may give:</small>${PERM_SET.filter(permShown).map((x) => `<button type="button" class="chip small" data-cap="${x.k}" aria-pressed="${(c.cap || {})[x.k] !== false}" title="${e(`${x.n}: ${x.d}`)}">${e(x.n)}</button>`).join('')}</div></div>`;
     }).join('');
   }
   $('admTeamCos').addEventListener('click', (ev) => {
@@ -28865,7 +30267,7 @@
   });
 
   /* ---- the mailbox (the contractor's own script) ---- */
-  const MBX_WHY = { key: 'the mailbox did not accept the key (tap Refresh in Team; a coordinator may have changed it)', box: 'the mailbox did not accept this email', tid: 'bad transfer id', size: 'the file is too big for one call', parts: 'the file did not arrive complete', meta: 'the file details are too long', id: 'that file is not in the mailbox',
+  const MBX_WHY = { key: 'the mailbox did not accept the key (tap Sync in Team; a coordinator may have changed it)', box: 'the mailbox did not accept this email', tid: 'bad transfer id', size: 'the file is too big for one call', parts: 'the file did not arrive complete', meta: 'the file details are too long', id: 'that file is not in the mailbox',
     // beta 3.3 (QA-10): Google's limits and the mailbox's own answers, in plain words (full: see mbxWhy)
     rate: 'Google is limiting how fast the mailbox can work right now. It was tried again several times; try again in a few minutes',
     nojson: 'Google is busy: try again in a minute',
@@ -28942,7 +30344,7 @@
     const url = /** @type {HTMLInputElement} */ ($('mbxUrl')).value.trim(), res = [], step = (ok, t) => { res.push([ok, t]); mbxShow(res); };
     $('mbxErr').hidden = true; mbxShow([]);
     if (!depOf(url)) { $('mbxErr').textContent = 'Paste the Web app URL from the deployment: it starts with https://script.google.com/macros/s/ and ends with /exec.'; $('mbxErr').hidden = false; return; }
-    if (!tmVerified() || tmRole() !== 'Coordinator') { $('mbxErr').textContent = 'Only a coordinator with a confirmed email sets up the mailbox (Settings → Team).'; $('mbxErr').hidden = false; return; }
+    if (!tmVerified() || tmRole() !== 'Coordinator') { $('mbxErr').textContent = words13('Only a coordinator with a confirmed email sets up the mailbox (Settings → Team).'); $('mbxErr').hidden = false; return; }
     busy('Checking the mailbox…');
     try {
       const key = (S.mbx && S.mbx.url === url && S.mbx.key) || mbxRid(32);
@@ -28968,7 +30370,7 @@
     busy('Checking the mailbox…');
     try {
       const h = await mbxPost(S.mbx.url, 'hello', { k: S.mbx.key });
-      if (!h.keyOk) throw new Error('the mailbox key changed: tap Refresh, then Check now again');
+      if (!h.keyOk) throw new Error('the mailbox key changed: tap Sync, then Test the mailbox again');
       const res = [], how = await mbxTest(S.mbx.url, S.mbx.key, (ok, t) => res.push([ok, t]));
       let space = '';
       try { const q = await mbxPost(S.mbx.url, 'space', { k: S.mbx.key }); if (q.limit) space = ` Drive space: ${(q.usage / 1073741824).toFixed(1)} of ${(q.limit / 1073741824).toFixed(0)} GB used.`; } catch (e) { space = ''; }
@@ -29563,7 +30965,7 @@
     const o = { quiet: true, shared: true, mode, who: first, update: { n: M.n || 1, full: true, sender: `mbx:${M.from}`, from: who, at: M.at || it.created } };
     const snap = mode === 'replace' && M.kind === 'update' ? chgSnapAll(L.name) : null; // beta 3: the project before, for what changed
     let proj;
-    try { busy(mbxJob.line); proj = (await restoreMeta(z, meta, '', o)) || L.name; } finally { busy(false); }
+    try { busy(mbxJob.line); proj = (await restoreMeta(z, meta, '', o)) || L.name; } catch (e) { mbxJob = { tid, kind: M.kind, stage: 'fail', line: String(e.message || e), sub: '' }; renderProjects(); throw e; } finally { busy(false); } // ((beta 7.83) what it could not do is on its row too)
     const R2 = o.result || {}, now = new Date().toISOString(), me = tmEmail(), T0 = tmTeam(proj) || {};
     const refNew = await mbxRefIn(z, proj); // (the KMZ reference that came with it)
     let chgN = 0, ans = [];
@@ -29825,7 +31227,7 @@
     await mbxSendSmall(o.kind, name, o.to, o.note ? { note: o.note } : {}, `Sending to ${tmFirst(o.to, o.toName)}`);
     o.st = 'resent'; persist(); busy(false); renderProjects(); toast(`Sent again to ${tmFirst(o.to, o.toName)}.`);
   }
-  $('mbxCheckIn').addEventListener('click', () => guard(async () => { // beta 3.4: Check brings in what is for projects here, as Sync does
+  $('mbxCheckIn').addEventListener('click', () => guard(async () => { // beta 3.4: Sync (until 7.79: Check) brings in what is for projects here, as Sync does
     let a = null; busy('Checking the mailbox…'); try { ({ a } = await mbxCheck({ ownBusy: true })); } finally { busy(false); } // (beta 7.9: its own busy screen no longer holds the updates back as "a record was open")
     const t = mbxAutoSay(a, null); if (t) toast(`Team mailbox: ${t}`, 6000);
   }, 'Not checked'));
@@ -30013,7 +31415,7 @@
     add('Project', name);
     add('OSP Build ID', m.taskId || '');
     siteFieldsOf(name).forEach(([k, v]) => add(k, v));
-    add('Serial Number', m.serial); add('PLA ID', m.plaId); add('Site name', m.siteName); add('Territory', m.territory);
+    { const s3 = site3(name); add('Serial Number', s3.serial); add('PLA ID', s3.plaId); add('Site name', s3.siteName); } add('Territory', m.territory);
     add('Project folder (Drive)', m.siteLink); // beta 3.8 (with Open)
     return out;
   }
@@ -30421,7 +31823,7 @@
               : `${tmFirst(it.by, it.byName)} fixed it (${(fxWhySay(it.why) || 'see the note').toLowerCase()})${L.length ? '' : ': nothing on the record changed, he checked it'}`;
       const chip = it.dropped ? ['Not needed', 'ok'] : st === 'out' ? ['With the field partner', 'wait'] : it.review === 'ok' ? ['✓ OK', 'ok'] : it.review === 'again' ? ['Not yet', 'again'] : ['To check', 'check'];
       const pos = fxPos(it) || {}, cls = st === 'out' ? '' : st === 'found' ? 'found' : st === 'reply' ? 'reply' : 'fixed';
-      H.push(`<div class="fx-rv ${chip[1]}"><div class="fx-rvh"><span class="fx-num ${cls}${it.kind !== 'pole' ? ' spot' : ''}">${st === 'found' ? '+' : st === 'fixed' ? '✓' : st === 'reply' ? '?' : it.n}</span>`
+      H.push(`<div class="fx-rv ${chip[1]}"><div class="fx-rvh"><span class="fx-num ${cls}${it.kind !== 'pole' ? ' spot' : ''}">${st === 'found' ? '+' : st === 'fixed' ? '✓' : st === 'reply' ? '?' : +it.n || ''}</span>`
         + `<span class="fx-txt"><b>${tmEsc(`${it.n ? `${it.n}. ` : ''}${fxNameOf(it)}`)}</b><small>${tmEsc(res)}</small></span><span class="fx-chip ${chip[1]}">${chip[0]}</span></div>${chgHtml(L)}`
         + `<div class="row fx-rvb">${st !== 'out' && Number.isFinite(pos.lat) ? `<button class="btn sm" type="button" data-fxr="show" data-k="${tmEsc(it.k)}">Show on the map</button>` : ''}`
         + `${st !== 'out' && !it.review ? `<button class="btn sm primary" type="button" data-fxr="ok" data-k="${tmEsc(it.k)}">✓ OK</button><button class="btn sm" type="button" data-fxr="again" data-k="${tmEsc(it.k)}">Not yet</button>` : ''}`
@@ -30481,7 +31883,7 @@
       });
     }
     M.forEach((m) => {
-      const mk = L.marker([m.lat, m.lon], { keyboard: false, zIndexOffset: 1000, interactive: !!m.tap, icon: L.divIcon({ className: 'fxpin-wrap', html: `<span class="fxpin ${m.cls}">${m.label}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] }) });
+      const mk = L.marker([m.lat, m.lon], { keyboard: false, zIndexOffset: 1000, interactive: !!m.tap, icon: L.divIcon({ className: 'fxpin-wrap', html: `<span class="fxpin ${tmEsc(m.cls)}">${tmEsc(m.label)}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] }) });
       if (m.tap) mk.on('click', m.tap);
       mk.addTo(fxLayer);
     });
@@ -30560,7 +31962,7 @@
       } else if (fx.view === 'list') {
         H.push(`<b>All fixes from ${tmEsc(who)}</b>`);
         I.forEach((x, i) => { const st = x.sent ? 'Sent' : x.status === 'fixed' ? (x.kind === 'found' ? 'Found' : 'Done') : x.status === 'reply' ? 'Can’t do' : x.status === 'found' ? 'Found' : x.round > 1 ? 'Again' : 'To do';
-          H.push(`<button class="fx-row" type="button" data-fx="card" data-i="${i}"><span class="fx-num ${x.status}${x.kind !== 'pole' ? ' spot' : ''}">${x.kind === 'found' ? '+' : x.status === 'fixed' ? '✓' : x.status === 'reply' ? '?' : x.n || i + 1}</span><span class="fx-txt"><b>${tmEsc(fxNameOf(x))}</b><small>${tmEsc(fxWhySay(x.why) || 'See the note')}</small></span><span class="fx-st">${st}</span></button>`); });
+          H.push(`<button class="fx-row" type="button" data-fx="card" data-i="${i}"><span class="fx-num ${tmEsc(x.status)}${x.kind !== 'pole' ? ' spot' : ''}">${x.kind === 'found' ? '+' : x.status === 'fixed' ? '✓' : x.status === 'reply' ? '?' : +x.n || i + 1}</span><span class="fx-txt"><b>${tmEsc(fxNameOf(x))}</b><small>${tmEsc(fxWhySay(x.why) || 'See the note')}</small></span><span class="fx-st">${st}</span></button>`); });
         H.push(fxBtn('back', 'Back to the fix'));
       } else if (!open) {
         if (unsent) H.push(`<div class="fx-okcard"><b>✓ All ${I.length} done</b><span>${tmEsc(`They go to ${who} when you send the project (the whole project, with the poles you changed).`)}</span></div>${fxBtn('send', `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg>Send to ${tmEsc(who)}`, 'primary fx-big fx-sync')}`);
@@ -30591,7 +31993,7 @@
           } else H.push(`<div class="row">${fxBtn('done', '✓ Done', 'primary grow fx-big fx-done')}${fxBtn('cant', 'Can’t do', 'grow fx-big')}</div>`);
         } else {
           const t = it.sent ? '✓ Sent' : it.kind === 'found' ? `You told ${who} about this` : it.status === 'fixed' ? ((it.unseen || []).length ? '✓ Done (the app saw no change)' : '✓ Done') : `Can’t do: “${it.reply}”`;
-          H.push(`<div class="fx-donecard ${it.status}"><span>${tmEsc(t)}</span>${it.sent || it.kind === 'found' ? '' : fxBtn('undo', 'Change', 'sm')}</div>`);
+          H.push(`<div class="fx-donecard ${tmEsc(it.status)}"><span>${tmEsc(t)}</span>${it.sent || it.kind === 'found' ? '' : fxBtn('undo', 'Change', 'sm')}</div>`);
         }
         H.push(`<div class="row fx-nav">${fxBtn('prev', '‹', 'sm', ' aria-label="Previous fix"')}${fxBtn('list', `All ${nFix(I.length)}`, 'sm grow')}${fxBtn('next', '›', 'sm', ' aria-label="Next fix"')}</div>`);
         H.push(`<p class="hint fx-synchint">${tmEsc(`Your answers go to ${who} when you send the project with Send to coordinator: Sync does not send them.`)}</p>`);
@@ -30674,7 +32076,7 @@
         why: FX_FOUND.filter((w) => fx.found.why.includes(w)), note: '', reply: fx.found.note.trim().slice(0, 200), status: 'found', sent: false, round: Ls.round || 1, at: new Date().toISOString() };
       fxSetList(name, { ...Ls, items: Ls.items.concat([F]) }); fx.found = null; fx.view = 'card'; LOG.info('fix.found', { why: F.why.join('+') }); fxRender(); fxDraw();
     }
-    else if (k === 'send') { fx.min = true; fxRender(); openMbxSend(name, 'fp'); } // (beta 7.57, no merge) the answers go with the whole project: Sync sends nothing by itself (beta 3.4 to 7.56: Sync now)
+    else if (k === 'send') { fx.min = true; fxRender(); openMbxSend(name, 'fp'); } // (beta 7.57, no merge) the answers go with the whole project: Sync sends nothing by itself (beta 3.4 to 7.56: Sync did)
   });
   /* for the tests (synthetic records only) */
   const fxTestHooks = {
@@ -30723,12 +32125,25 @@
     recs: (name) => points.filter((p) => p.project === (name || S.project)).map((p) => ({ id: p.id, poleId: p.poleId, updated: p.updated, by: p.by || '', photos: photosOf(p).map((x) => ({ pid: x.pid })) })), // (beta 3.3: + by, photos)
     refs: () => JSON.parse(JSON.stringify(S.refs || {})), job: () => (mbxJob ? { ...mbxJob } : null), siteRows: (n) => siteInfoRows(n || S.project), fx: fxTestHooks };
   $('brandVer').textContent = `v${APP_VER}`; // the version beside the name (v2.15)
+  /* (beta 7.80, interface fix 6) a phone's top bar has no room for the app's name: the beta app keeps a small tag there, so that nobody takes it for the real one */
+  const betaTag = (on) => { let e = $('betaTop'); if (on && !e) { e = document.createElement('span'); e.id = 'betaTop'; e.className = 'betatag'; e.textContent = 'BETA'; if (TEST) { const t = document.createElement('i'); t.textContent = 'TEST DATA'; e.classList.add('test'); e.append(t); } $('projectBtn').before(e); } if (e) e.hidden = !on; }; betaTag(BETA);
+  /** (beta 7.85, settings 1.3) To the test data, and back: what is open is kept first, then the app starts again with the other store. Only from a tap. */
+  async function testSwitch() {
+    if (!BETA) return; if (reloadBlocked()) { toast('Close the photo or the record first', 4000); return; }
+    const ok = await ask(TEST ? 'Back to the beta\u2019s own data?' : 'Test with separate data?', TEST ? `The app starts again with the beta\u2019s own projects and company list. The test data stays on this ${DEV}.`
+      : `The app starts again empty, for testing. The beta\u2019s own projects, user and company list stay as they are on this ${DEV}. \u201cTEST DATA\u201d stands beside BETA all the time.`, [{ label: 'Cancel', value: false }, { label: TEST ? 'Go back' : 'Test', value: true, primary: true }]); if (!ok) return;
+    LOG.info('beta.test', { on: !TEST }); await WIN.on.finish(); LOG.flush(); try { if (TEST) localStorage.removeItem(TEST_KEY); else localStorage.setItem(TEST_KEY, '1'); } catch (e) { throw new Error(`this ${DEV} keeps no settings`); }
+    try { window.name = ''; history.replaceState(null, '', location.pathname); } catch (e) { /* as it is */ } location.reload();
+  }
   if (BETA) { // v2.43: G-eSAA Beta says so everywhere a tester looks
-    const tag = document.createElement('span'); tag.className = 'betatag'; tag.textContent = `BETA ${APP_BETA}`; $('brandVer').after(tag);
-    document.title = 'G-eSAA Beta'; document.documentElement.classList.add('beta');
+    const tag = document.createElement('span'); tag.className = 'betatag'; tag.textContent = `BETA ${APP_BETA}${TEST ? ' \u00b7 TEST DATA' : ''}`; if (TEST) tag.classList.add('test'); $('brandVer').after(tag);
+    document.title = 'G-eSAA Beta'; document.documentElement.classList.add('beta'); if (TEST) document.documentElement.classList.add('testdata'); // ((beta 7.85) TEST DATA before every page's title too)
     /* The beta reads the same spreadsheet through its own web-app address (a second deployment that runs the newer sheet
        script), so testers see the real sites, keys and credits while the users' address stays on the older script. */
     $('betaBox').hidden = false;
+    for (const id of ['betaTest', 'pfTest']) $(id).addEventListener('click', () => guard(testSwitch, 'Not switched')); $('pfTestBox').hidden = false;
+    { const t = TEST ? 'Back to the beta\u2019s own data' : 'Test with separate data', h = TEST ? `This is test data: its projects, its user and its company list are apart from the beta\u2019s own, which waits unchanged on this ${DEV}. It stays here for the next test.`
+      : 'An empty G-eSAA Beta for trying things with a test sheet: its projects, its user and its company list are kept apart. What the beta has now is not touched, and is back when you go back.'; for (const id of ['betaTest', 'pfTest']) $(id).textContent = t; for (const id of ['betaTestSay', 'pfTestSay']) $(id).textContent = h; }
     const betaShow = () => {
       const now = sheetUrl(), d = depOf(now), src = S.team && S.team.src;
       $('betaSheetNow').textContent = !now ? 'No online sheet yet: join your team first (invite QR or link).' : `Now reading: …/s/${d ? `${d.slice(0, 8)}…${d.slice(-6)}` : '?'}/exec${src && src.url0 ? ' (the beta address)' : ''}`;
@@ -30758,6 +32173,25 @@
      record or the marking screen is open, so a stray tap during capture or editing does nothing. */
   const verNum = (v) => String(v || '').split('.').map((x) => parseInt(x, 10) || 0);
   const verNewer = (a, b) => { const x = verNum(a), y = verNum(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+  /* (beta 7.83, the owner's gap N3) The cover of a window that is not the one at work: WIN. how: 'open' (another one was at work as this one opened), 'taken' (it went on in another one). */
+  Object.assign(WIN.on, {
+    persist: () => persist(), unsaved: () => !!(ed && !ed.closeOK && edDirty()),
+    line: (unsaved) => { const e = $('winMore'); if (e) e.hidden = !unsaved; },
+    /** What was being saved, first: a page's own (splicing, CEF plan), a record's draft, writes on their way. */
+    finish: async () => {
+      for (const f of document.querySelectorAll('iframe')) { try { const w = f.contentWindow; if (w && w.AskPage && w.AskPage.saved) await withTimeout(Promise.resolve(w.AskPage.saved()), 5000, 'slow'); else if (w && w.AskPage && w.AskPage.flush) w.AskPage.flush(); if (w && w.CEF && w.CEF.flush) w.CEF.flush(); } catch (e) { /* (what it can) */ } }
+      if (ed) { try { await withTimeout(Promise.resolve(saveDraft()), 5000, 'slow'); } catch (e) { /* as it is */ } } persist(); for (let i = 0; i < 80 && (WIN.writing() || !$('busy').hidden); i++) await new Promise((r) => setTimeout(r, 100));
+    },
+    cover: (how, unsaved) => {
+      if (how === 'open' && OPENED.f) { const f = OPENED.f; OPENED.f = null; openedHere(f); return; } // ((beta 7.85) opened with a file: this window goes on, with no notice)
+      if (how === 'open' && /[?&]shared=1/.test(URL0)) { OPENED.off = true; WIN.take(); return; }
+      LOG.info('win.cover', { how }); LOG.flush(); const C = $('winCover'); $('winSay').textContent = how === 'taken' ? 'You went on in the other window. What you saved here is there too.' : 'Two windows would write over each other\u2019s work, so only one is used at a time.'; WIN.on.line(how === 'open' && unsaved);
+      try { stopGps(); } catch (e) { /* not on */ } document.querySelectorAll('video').forEach((v) => { try { if (v.srcObject) v.srcObject.getTracks().forEach((t) => t.stop()); } catch (e) { /* none */ } }); document.querySelectorAll('dialog[open]').forEach((d) => { try { d.close(); } catch (e) { /* closed */ } }); document.querySelectorAll('iframe').forEach((f) => { try { f.contentWindow.location.replace('about:blank'); } catch (e) { /* gone */ } });
+      { const top = +setTimeout(() => {}, 0); for (let i = 1; i <= top; i++) { clearTimeout(i); clearInterval(i); } } window.fetch = () => Promise.reject(winShut()); // (nothing of this window goes on: no timer, nothing sent)
+      [...document.body.children].forEach((x) => { if (x !== C) x.inert = true; }); C.hidden = false; $('winHere').disabled = false; $('winHere').focus(); if (how === 'open') setInterval(() => WIN.hello(), 2000);
+    },
+  });
+  $('winHere').addEventListener('click', () => { const b = $('winHere'); b.disabled = true; b.textContent = 'Opening\u2026'; WIN.take(); });
   function reloadBlocked(ownBusy) { // (ownBusy: the busy screen is the caller's own, e.g. the Team mailbox's Check: it does not count)
     const open = (id) => { const e = $(id); return !!e && !e.hidden; };
     return ['camera', 'editor', 'boxer', 'photoView', 'qrScan', ownBusy ? '' : 'busy', 'askBox', 'pinBox', 'promptBox', 'pickBox'].filter(Boolean).some(open) || !!ed;
@@ -30791,20 +32225,23 @@
     } finally { busy(false); }
     location.reload();
   }
-  $('brandBtn').addEventListener('click', () => guard(async () => {
+  const askReload = () => guard(async () => { // (the app's name in the top bar; on a phone the first row of Settings: beta 7.80, interface fix 6)
     if (reloadBlocked()) return; // capture or editing in progress: the tap does nothing
     if (!(await ask(`Reload ${APP_NAME}?`, `Version ${VER_LABEL}. The app reloads${NATIVE ? ' and checks the website for a newer version' : ' and takes the newest version from the website'}. Your projects, photos and settings stay on this ${DEV}.`,
       [{ label: 'Cancel', value: false }, { label: 'Reload', value: true, primary: true }]))) return;
     await appUpdate();
-  }, 'Not reloaded'));
+  }, 'Not reloaded'); $('brandBtn').addEventListener('click', askReload); $('setUpdate').addEventListener('click', askReload); $('setUpdateVer').textContent = `${APP_NAME} v${VER_LABEL}`;
   // v2.29: no accidental zoom of the whole screen with two fingers (the map, the photo and the drawing keep their own pinch)
   const ownPinch = (t) => !!(t && t.closest && t.closest('#map, #pinMap, #boxWrap, #pvImg, #photoView, #drawWrap, #camStage, .leaflet-container'));
   document.addEventListener('touchmove', (e) => { if (e.touches && e.touches.length > 1 && !ownPinch(e.target)) e.preventDefault(); }, { passive: false });
   ['gesturestart', 'gesturechange'].forEach((k) => document.addEventListener(k, (e) => { if (!ownPinch(e.target)) e.preventDefault(); }, { passive: false })); // iPhone Safari
   $('aboutVer').textContent = `${APP_NAME} v${VER_LABEL}`; // v2.25: Settings → About shows the real version too (v2.43: and the beta)
   (async () => {
+    if (!(await WIN.ask())) return; // ((beta 7.83, gap N3) another window is at work: this one is covered)
+    if (!(await ovBoot())) return; // ((beta 7.83, gap N4) a safety copy of the settings: the app loads again with it)
     const tl = Date.now();
     try { points = await dbAll('points'); } catch (e) { pointsLost = true; LOG.error('start.loadPoints', errInfo(e)); toast('Storage unavailable: ' + e.message + '. Close and reopen G-eSAA before changing anything.', 9000); } // v2.42.4: pointsLost
+    await replResume(); // ((beta 7.83, gap N1) a Replace the app was closed on)
     setTimeout(() => binSweep().catch((e) => LOG.warn('project.bin.sweep', errInfo(e))), 0); // ((beta 7.59) Recently deleted: older than 7 days, removed for good)
     LOG.mark('app.start', { ver: VER_LABEL, beta: BETA, apk: NATIVE, chrome: (/Chrome\/([\d.]+)/.exec(navigator.userAgent) || [])[1], android: (/Android ([\d.]+)/.exec(navigator.userAgent) || [])[1], memoryGB: navigator.deviceMemory, cores: navigator.hardwareConcurrency, opfs: OPFS_OK, records: points.length, loadMs: Date.now() - tl, heapMB: memMB() });
     (async () => {
@@ -30858,7 +32295,7 @@
     const swTyping = () => { const a = document.activeElement; return !!a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable); };
     const swIdle = () => !stack.length && $('busy').hidden && !tutCur && !swTyping() && Date.now() - swAct > 1500
       && !document.querySelector('.overlay:not([hidden]), dialog[open], #rtBar:not([hidden]), #rtPop:not([hidden]), #routeBar:not([hidden]), #scanPrompt:not([hidden]), #ppMenu:not([hidden])')
-      && !document.body.matches('.routing, .fixing, .visiting, .xcdraw, .xfix, .edopen') && !(window.GeGlobe && window.GeGlobe.busy && window.GeGlobe.busy());
+      && !document.body.matches('.routing, .fixing, .visiting, .xcdraw, .xfix, .edopen') && !(window.GeGlobe && window.GeGlobe.busy && (window.GeGlobe.busy() || (window.GeGlobe.tmpN && window.GeGlobe.tmpN() > 0))); // ((beta 7.86) what is in the Globe's Temporary folder is there until the user closes the app: no new version by itself meanwhile)
     const swSoon = () => Date.now() - swT0 < 300000 || (swBack > 0 && Date.now() - swBack < 120000);
     const swLately = () => { try { return Date.now() - (+sessionStorage.getItem('gesaa.swUse') || 0) < 60000; } catch (e) { return false; } }; // (taken a moment ago: not again by itself)
     const told = (soon) => { if (soon ? swSaid : swSaid === 2) return; swSaid = soon ? 1 : 2; // (each said once)
@@ -31007,7 +32444,7 @@
   var PP_COL = ['#d6336c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#e8590c', '#0c8599', '#5c7cfa', '#f59f00'];
   function ppState() { S.pane = S.pane || {}; if (S.pane.open == null) S.pane.open = true; S.pane.show = S.pane.show || {}; return S.pane; }
   function ppColor(name) { return PP_COL[Math.max(0, allProjects().indexOf(name)) % PP_COL.length]; }
-  function deskOn() { return !!(deskMQ && deskMQ.matches); }
+  function deskOn() { return !!(deskMQ && deskMQ.matches) && !SP.on; } // ((beta 7.82) side by side: the map has no panes, its place is for the map)
   // (beta 7.53) In the Globe view the project you work on has a tick too, and one tick on the Projects heading is for all of them (the owner,
   // 11 Dec: "if globe button is used, the projects can also be deselect (add a deselect or select button on projects"). Unticked, its pins,
   // lines and labels leave the map: the panes they are drawn in are hidden (index.html, body.pp-nowork). Nothing is deleted; the GPS dot, the
@@ -31137,7 +32574,7 @@
       [group !== 'cat' && [taskBadge(name).t, ''], [`${n} ${acc ? 'element' : 'pole'}${n === 1 ? '' : 's'}`, ''], t && [`Edited ${ppWhen(t)}`, ''], m.completedAt && ['✓ Complete', 'done']]
         .filter(Boolean).forEach(([tx, c]) => { const x = document.createElement('span'); x.textContent = tx; if (c) x.className = c; meta.appendChild(x); });
       const acts = document.createElement('span'); acts.className = 'pp-acts'; // v2.43 beta 2.1: Site details, the mailbox and Send, then Open and More
-      { const fl = pmeta(name).siteLink; if (fl && /^https:\/\//.test(fl)) { const fb = ppIcon('folder', 'Folder', `Open the Google Drive folder of ${name}`); fb.addEventListener('click', (e) => { e.stopPropagation(); openExternal(fl); }); acts.appendChild(fb); } } // beta 3.9: its site's Drive folder (none without one)
+      { const fl = C.driveLink(pmeta(name).siteLink); if (fl) { const fb = ppIcon('folder', 'Folder', `Open the Google Drive folder of ${name}`); fb.addEventListener('click', (e) => { e.stopPropagation(); openExternal(fl); }); acts.appendChild(fb); } } // beta 3.9: its site's Drive folder (none without one)
       if (siteInfoRows(name).length > 1) { const ib = ppIcon('info', 'Site details', `Site details of ${name}: to copy`); ib.addEventListener('click', (e) => { e.stopPropagation(); siteInfoOpen(name); }); acts.appendChild(ib); }
       if (tmHooks.ppIcons) tmHooks.ppIcons(name).forEach((x) => acts.appendChild(x));
       if (au && name !== S.project && pfCanDraw(name)) { const db = ppIcon('pfdraw', 'Drawing', cefHooks.isCef && cefHooks.isCef(name) ? `Open the CEF plan of ${name}` : `Open ${name} in the Drawing`); db.classList.add('pf-draw'); db.disabled = !!routeMode; db.addEventListener('click', (e) => { e.stopPropagation(); guard(() => pfDraw(name), 'Not opened'); }); acts.appendChild(db); } // ((beta 7.66, B12) the pencil
@@ -31379,7 +32816,7 @@
     return out;
   }
   /** Who sets the company logo: a field partner in a team leaves it to his coordinator; a coordinator, or a user on his own, sets it. */
-  const cefCanLogo = () => !!(S.user && S.user.company) && !tmFpTeam();
+  const cefCanLogo = () => !!(S.user && S.user.company) && (sheetV13() ? coord13() || !!admPass() : !tmFpTeam()); // ((beta 7.85) a confirmed coordinator, or an admin)
   const cefLogoNote = () => (!(S.user && S.user.company) ? 'choose your company in Your details first' : 'your coordinator sets it');
   /** A new company logo from a picture file: kept on this phone and shared with the company's users (as Plan settings → Template and logo). */
   async function cefLogoSet(f) {
@@ -31392,7 +32829,7 @@
       if (S.team && S.team.src && S.team.src.url && navigator.onLine !== false) {
         busy('Sharing the logo with your company…');
         try {
-          const j = await cloudRequest({ url: S.team.src.url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'setLogo', company: co, type: L.type, data: L.data, at, ...(keyMode() ? { ckey: S.companyKey } : {}), ...(isAdmin() && S.onlineAdminKey ? { key: S.onlineAdminKey } : {}) }) });
+          const j = await cloudRequest({ url: S.team.src.url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'setLogo', company: co, type: L.type, data: L.data, at, ...(sheetV13() ? admPass() ? { aem: admPass().e, pass: admPass().pass } : { ckey: S.companyKey, email: tmEmail(), tok: tmVerified() ? S.teamMe.tok : '' } : {}), ...(!sheetV13() && keyMode() ? { ckey: S.companyKey } : {}), ...(isAdmin() && S.onlineAdminKey ? { key: S.onlineAdminKey } : {}) }) });
           shared = !!(j && j.ok); if (!shared) LOG.warn('logo.share', { error: j && j.error });
         } catch (e2) { LOG.warn('logo.share', errInfo(e2)); }
       }
@@ -31427,7 +32864,7 @@
       const img = $('setLogoImg'); if (r) { img.src = `data:${r.type};base64,${r.data}`; img.hidden = false; } else { img.hidden = true; img.removeAttribute('src'); }
       $('setLogoInfo').textContent = r ? `${co} logo ✓ · on your plan drawings, CEF plan sheets and splicing details` : co ? `No ${co} logo yet: the sheets show the company name only.` : 'Choose your company in Your details first.';
       $('setLogoSet').textContent = r ? 'Change logo…' : 'Add company logo…'; $('setLogoSet').disabled = !can; $('setLogoDel').hidden = !r; $('setLogoDel').disabled = !can;
-      $('setLogoWho').hidden = can || !co; $('setLogoWho').textContent = can ? '' : 'Your coordinator sets the company logo.';
+      $('setLogoWho').hidden = can || !co; $('setLogoWho').textContent = can ? '' : 'Your coordinator sets the company logo.'; if (sheetV13() && r && S.logoBy) { $('setLogoWho').hidden = false; $('setLogoWho').textContent = `Set by ${S.logoBy}.`; } // (beta 7.85)
     }).catch(() => {});
   }
   $('setLogoSet').addEventListener('click', () => { if (cefCanLogo()) cefPickFile().then((f) => { if (f) guard(() => cefLogoSet(f), 'Logo not saved'); }); });
@@ -31442,6 +32879,7 @@
     const nm = name || S.project, opt = o || {};
     if (!nm || !allProjects().includes(nm) || isAcc(nm)) return false;
     if (!profileOk()) { toast('Enter your details first (Settings → You)'); return false; }
+    if (SP.on && cefNow) { if (!(await splitTop())) return false; if (cefNow && cefNow.name === nm && !opt.at && !opt.tab && (!opt.pin || cefNow.pin === opt.pin) && (!opt.id || cefNow.id === opt.id)) return splitFront('cefSheet'); if (cefNow) splitShut('cefSheet'); } // (beta 7.82) shown beside others already
     if (stack.includes('cefSheet') || cefNow) return false;
     if (nm !== S.project) { S.project = nm; persist(); renderPoles(); }
     await cefOdfSync(nm).catch((e) => LOG.warn('cef.odf.sync', errInfo(e))); // ((beta 7.61, D) each site's ODF record as its CEF plan has it, the sketch changed or not)
@@ -31462,10 +32900,10 @@
       the CEF's project name until one is typed in its Site details (APP.link). */
   function cefFixOf(name, pin) {
     const m = pmeta(name), pinRec = pin ? points.find((p) => p.id === pin && p.project === name) : null, F = siteFieldsOf(name);
-    const sName = m.siteName || sfGet(F, /site\s*name|searchring|segment/i) || '', sId = m.plaId || sfGet(F, /pla\s*id/i) || '', olt = pinRec && pinRec.siteKind === 'OLT' && isOdn(name) ? oltDet(name) : null, own = olt && (olt.name || olt.id) ? olt : pinRec ? siteRecOwn(pinRec) : null; // ((beta 7.78) an ODN's OLT: as Project details says it, oltCheck says where its pin differs)
+    const { siteName: sName, plaId: sId, gone } = site3(name), off = gone.any ? { ...(gone.siteName ? { name: 1 } : {}), ...(gone.plaId ? { id: 1 } : {}) } : null, olt = pinRec && pinRec.siteKind === 'OLT' && isOdn(name) ? oltFull(name, pinRec) : null, own = olt && (olt.name || olt.id) ? olt : pinRec ? siteRecOwn(pinRec) : null; // ((beta 7.78) an ODN's OLT: as Project details says it, oltCheck says where its pin differs)
     /* (stage 36, item 129) a site pin with a SITE NAME / ID of its own: its name and ID (rec: from its record), and the project's site name and PLA ID said (prj),
        so that the plan lets go of them where it had taken them as the project's before (a non-own value equal to one is cleared) */
-    return { pinRec, own: !!own, site0: pinRec ? { name: own ? own.name : sName || recName(pinRec) || '', id: own ? own.id : sId, lat: +(+pinRec.lat).toFixed(6), lon: +(+pinRec.lon).toFixed(6), ...(own ? { rec: 1, prj: { name: sName, id: sId } } : {}) } : { name: sName, id: sId }, link: sfGet(F, /project\s*(name|type)/i) || '' };
+    return { pinRec, own: !!own, site0: pinRec ? { name: own ? own.name : sName || recName(pinRec) || '', id: own ? own.id : sId, lat: +(+pinRec.lat).toFixed(6), lon: +(+pinRec.lon).toFixed(6), ...(own ? { rec: 1, prj: { name: sName, id: sId } } : {}), ...(off ? { off } : {}) } : { name: sName, id: sId, ...(off ? { off } : {}) }, link: sfGet(F, /project\s*(name|type)/i) || '' };
   }
   /** (stage 36, item 129) The owner: "... inside the CEF sites names takes
       its details from project details ... it should be by default the site project details will be put to splicing details and CEF, but if there is an added
@@ -31488,10 +32926,13 @@
       them, else the project's, as the editor takes them when it opens (vendor/cef/ui.js applyFixed). own: the names the plan has of its own.
       (beta 7.21, CEF site details) link: its project name (the plan's own where site.own.link marks it, else the project's Project Name, else the
       plan's own text: ui.js linkOf); serial: its Serial / reference ('' unless typed in its Site details). */
+  /** (beta 7.79, gap 34; the same in vendor/cef/ui.js applyFixed) The plan's name or ID v, not marked as its own, is one it took from the project: the project's as it was when the plan was last open (si.prj); under a
+      site pin, where a typed one is marked, also with nothing kept of it. */
+  const cefTook = (si, k, v, pin) => { const w = String((si.prj && si.prj[k === 'id' ? 'pla' : k]) || ''); return w ? w === v : pin; };
   function cefSiteOf(name, plan) {
     const si = (plan && plan.sk && plan.sk.site) || {}, w = si.own && typeof si.own === 'object' ? si.own : {}, { pinRec, site0, link } = cefFixOf(name, plan && plan.pin), t = (v) => String(v == null ? '' : v);
     const out = { name: '', id: '', link: '', serial: t(si.serial).trim(), own: [] };
-    for (const k of ['name', 'id']) { const f = t(site0[k]), v = t(si[k]), P = site0.prj ? t(site0.prj[k]) : '', mine = pinRec ? !!w[k] || (!f && !(P && v === P)) : !!v; out[k] = mine ? v : f; if (mine && v !== f) out.own.push(k); } // ((stage 36, item 129) the project's, taken before the site had a name of its own: not the plan's)
+    for (const k of ['name', 'id']) { const f = t(site0[k]), v = t(si[k]), P = site0.prj ? t(site0.prj[k]) : '', took = !w[k] && !f && v && site0.off && site0.off[k] && cefTook(si, k, v, !!pinRec), mine = took ? false : pinRec ? !!w[k] || (!f && !(P && v === P)) : !!v; out[k] = mine ? v : f; if (mine && v !== f) out.own.push(k); } // ((stage 36, item 129) the project's, taken before the site had a name of its own: not the plan's)
     { const v = t(si.link), mine = !!w.link || !link; out.link = mine ? v : link; if (mine && v !== link) out.own.push('link'); }
     return out;
   }
@@ -31756,7 +33197,7 @@
   }
   window.__cefHost = { init: (job) => cefInit(job), jobDone: (job, r) => { const c = cefJobCtx[job]; if (c) c.done(r); }, addPicture: (f) => cefAddPicture(f), save: (s) => cefSave(s), takePhoto: () => cefTakePhoto(), zip: (files) => cefZip(files), deliver: (n, d, k) => cefDeliver(n, d, k),
     close: () => { if (stack[stack.length - 1] === 'cefSheet') { if (cefNow) cefNow.done = true; closeSheet(); } }, exporter: () => exporterInfo(), gps: () => cefGps(), logo: (how) => cefLogo(how),
-    nav: (cb) => planNav(cefNow, cb), goTab: (t, at) => guard(() => planGo(String(t || ''), at), 'Not opened'), toSplice: (o) => guard(() => cefToSplice(o && typeof o === 'object' ? o : {}), 'Splicing details not opened'), // (beta 7.69, navigation 3)
+    split: () => splitAsk('cefSheet'), nav: (cb) => planNav(cefNow, cb), goTab: (t, at) => guard(() => planGo(String(t || ''), at), 'Not opened'), toSplice: (o) => guard(() => cefToSplice(o && typeof o === 'object' ? o : {}), 'Splicing details not opened'), // (beta 7.69, navigation 3)
     mapPicture: (o) => cefMapPicture(o), setSign: (g) => cefSetSign(g), // beta 4.2
     photoDims: (ids) => cefPhotoDims(ids), // beta 4.3
     cefTpl: (job) => cefTplOf(job), dxfLib: () => cefDxfLib(), cefPdf: (text, o) => cefTplPdf(text, o), // (beta 7.15, CEF template)
@@ -32410,19 +33851,19 @@
     return L.length ? `${andList(L)}: the CEF plan's riser pole is not a pole of the survey (none within 10 m), so its closure is on a pole of its own here, and the BOQ counts it from the CEF plan.` : '';
   }
   function spliceData(name) {
-    const m = pmeta(name), F = siteFieldsOf(name), sfm = sfMeta(F), task = m.taskId && S.cloud && (S.cloud.tasks || []).find((t) => t.id === m.taskId);
+    const m = pmeta(name), F = siteFieldsOf(name);
     if (isOdn(name)) odnBuilt(name);
     const NUM = name === S.project && isOdn(name) && odnSet(name).ver === 1 ? xNow(() => poleNums(projPoints(), routeModel(), true)) : null;
     const slim = (p) => { const b = p.boq || {};
       return { id: String(p.id), element: elemOf(p), poleId: elemOf(p) === 'Site' ? siteNameOf(name, p) : String(p.poleId || recName(p) || ''), /* ((stage 36, item 129) a site: its own name and ID, else the project's) */ status: p.status || '', siteKind: p.siteKind || '', closure: !!p.closure, closureId: p.closureId || '',
         nap: !!p.nap, napId: p.napId || '', nap2: !!p.nap2, nap2Id: p.nap2Id || '', lat: +p.lat, lon: +p.lon, ...(NUM && elemOf(p) === 'Pole' ? { seq: NUM.get(p.id) || 0, pre: recPre(p) } : {}), /* ((beta 7.75) the pole's number on the plan and its type, for the single line of Version 1) */
-        boq: { odf: b.odf || '', conn: b.conn || '', clo: b.clo || '', cloSt: b.cloSt || '', cloAuto: !!b.cloAuto, napType: b.napType || '', napSt: b.napSt || '', nap2Type: b.nap2Type || '', nap2St: b.nap2St || '', ...(isOdn(name) ? odnMarks(b) : {}) }, ...(cloAppAny(p) ? { aclo: true } : {}), ...(p.opm ? { opm: p.opm } : {}) /* ((beta 7.74) its loss figures and readings) */ }; }; // ((beta 7.59) aclo: a box the app added, as it wrote it (the page says so)
+        boq: { odf: b.odf || '', conn: b.conn || '', clo: b.clo || '', cloSt: b.cloSt || '', cloAuto: !!b.cloAuto, napType: b.napType || '', napSt: b.napSt || '', nap2Type: b.nap2Type || '', nap2St: b.nap2St || '', ...(b.cloDn ? { cloDn: 1 } : {}), ...(isOdn(name) ? { napSz: b.napSz || '', nap2Sz: b.nap2Sz || '', ...odnMarks(b) } : {}) }, ...(cloAppAny(p) ? { aclo: true } : {}), ...(p.opm ? { opm: p.opm } : {}) /* ((beta 7.74) its loss figures and readings) */ }; }; // ((beta 7.59) aclo: a box the app added, as it wrote it (the page says so)
     const R = name === S.project ? routeModel() : null, list = R && R.fib ? R.fib.list : []; // (the cables as Route has them: their paths on the records there are)
     const LA = R ? (() => { try { return autoLoops(projPoints(), R); } catch (e) { return null; } })() : null, SB = R ? new Map(R.spans.map((s) => [spanKey(s.ia, s.ib), s])) : null; // ((stage 29, item 77) the PMI's figures)
     const runs = list.filter((f) => f.path.length > 1).map((f) => ({ fid: fidOf(f), n: f.n, ex: !!f.ex, size: f.ex ? exCores(f) : (CAB[f.cab] || {}).cores || 0, cab: f.ex ? '' : f.cab || '',
-      fam: f.ex ? '' : (CAB[f.cab] || {}).fam || '', notSet: !f.ex && !CAB[f.cab], fpt: +f.fpt === 6 ? 6 : 12, cid: String(f.cableId || ''), meth: splMeth(f, SB), ...splRunLen(f, SB, LA), path: f.path.map(String),
+      fam: f.ex ? '' : (CAB[f.cab] || {}).fam || '', notSet: !f.ex && !CAB[f.cab], fpt: +f.fpt === 6 ? 6 : 12, cid: String(f.cableId || ''), ...fibTk(f), meth: splMeth(f, SB), ...splRunLen(f, SB, LA), path: f.path.map(String),
       sizes: f.ex ? EX_SIZES.slice() : SPL_NEW_SIZES.slice() }));
-    const site = sfm.siteName || m.siteName || (task && task.project) || '', planId = sfm.plaId || m.plaId || (task && task.site) || '';
+    const { siteName: site, plaId: planId } = site3(name);
     const g = cefSign(), T = tmTeam(name), ck = T && T.accepted ? String(T.accepted.byName || T.accepted.by || '') : ''; // (the names of the CEF sheets: the same three)
     const records = points.filter((p) => p.project === name && (SV_ELEMENTS.includes(elemOf(p)) || isJn(p))).sort((x, y) => (x.created < y.created ? -1 : x.created > y.created ? 1 : 0)).map(slim);
     if (cefPlans(name).some((pl) => pl.pin) && !splLook && !cefOdfBusy.has(name)) cefOdfSync(name).catch(() => {}); // ((beta 7.61, D) the ODF records follow their CEF plans (written after: nothing when they match)
@@ -32432,7 +33873,7 @@
         if (mh.cn) conn.push({ id: String(id), a: fidOf(mh.at[0]), b: fidOf(mh.at[1]) }); /* ((stage 39, item 152) an AE cable going on as its UG cable there: one cable on the page) */
         else if (mh.at.length + mh.loose.length > 1) meet[String(id)] = { join: mh.join || mh.link, dn: mh.dn, same: mh.same, ...(mh.link ? { riser: true } : {}) }; })); }
     return { id: name, name, site, refNames: [],
-      title: { company: m.contractor || (S.user && S.user.company) || '', project: sfGet(F, /project\s*name/i) || (planId || site ? '' : name), /* (no site details yet: the project's own name) */ planId, site, exchange: sfGet(F, /exchange/i), ...(isOdn(name) && oltPin(name) ? { olt: siteNameOf(name, oltPin(name)) } : {}), dwgNo: sfGet(F, /dwg|drawing\s*no/i), date: todayIso(), note: '',
+      title: { company: expCo(m), project: sfGet(F, /project\s*name/i) || (planId || site ? '' : name), /* (no site details yet: the project's own name) */ planId, site, exchange: sfGet(F, /exchange/i), ...(isOdn(name) && oltPin(name) ? { olt: siteNameOf(name, oltPin(name)) } : {}), dwgNo: sfGet(F, /dwg|drawing\s*no/i), date: todayIso(), note: '',
         sign: [{ name: g.by || (S.user && S.user.name) || '', role: 'PREPARED BY' }, { name: g.chk || ck, role: 'CHECKED BY' }, { name: g.apr || '', role: 'APPROVED BY' }] },
       records, runs, ...((X) => (X ? { oltChk: { k: X.k, t: X.t } } : {}))(oltCheck(name)), ...(isOdn(name) ? { cabs: Object.entries(CAB).filter(([k]) => cabOk(k) || runs.some((r) => r.cab === k)).map(([k, c]) => ({ k, n: c.cores, m: c.method, f: c.fam, t: c.label })) } : {}), /* ((beta 7.76.1) the cables a new one can be, for the ODN page's own fields) */ ...(cef.length ? { cef, cefWas: was } : {}), ...(Object.keys(meet).length ? { meet } : {}), ...(conn.length ? { conn } : {}), ...(splSymC && splSymC.name === name ? { napSyms: splSymC.syms } : {}) }; // ((stage 40, item 153) napSyms: the NAP boxes as the Drawing draws them, as last read) (cefWas: the chain as it was without them, for the page's carry-over of the site's answers)
   }
@@ -32441,12 +33882,13 @@
     const nm = name || S.project, opt = o || {}; if (!opt.test && !permGate('plan', 'splice')) return false; // (beta 7.16, Permissions) the splicing details are sheets of the plan: Plan drawing ((beta 7.78) a NAP's power meter test is survey work: open to whoever surveys, and nothing else of the page)
     if (!nm || !allProjects().includes(nm) || isAcc(nm) || !BOQ_PURPOSES.includes(svPurpose(nm))) return false;
     if (!profileOk()) { toast('Enter your details first (Settings → You)'); return false; }
-    if (stack.includes('spliceSheet') || stack.includes('cefSheet') || splNow) return false;
+    if (SP.on && splNow) { if (!(await splitTop())) return false; const w = $('spliceFrame').contentWindow, p = w && w.AskPage; if (splNow && splNow.name === nm && !opt.back && !opt.test && (!opt.focus || (p && p.go))) { splitFront('spliceSheet'); if (opt.focus) p.go(String(opt.focus)); return true; } if (splNow) splitShut('spliceSheet'); } // (beta 7.82) shown beside others already
+    if (stack.includes('spliceSheet') || (stack.includes('cefSheet') && !SP.on) || splNow) return false;
     if (nm !== S.project) { S.project = nm; persist(); renderPoles(); }
     if (!splCables(nm)) { toast('Draw the cables first (Route → Cables): the splicing details follow them', 5000); return false; }
     await cloGate('splice'); // ((beta 7.59) Automatic closures: asked first (Not now goes on)
     await cefOdfSync(nm).catch((e) => LOG.warn('cef.odf.sync', errInfo(e))); // ((beta 7.61, D) each site's ODF record as its CEF plan has it
-    if (stack.includes('spliceSheet') || stack.includes('cefSheet') || splNow) return false;
+    if (stack.includes('spliceSheet') || (stack.includes('cefSheet') && !SP.on) || splNow) return false;
     splNow = { name: nm, from: planFrom(opt), focus: String(opt.focus || ''), back: opt.back && typeof opt.back === 'object' ? opt.back : null, wrote: false, had: splPids(nm), taken: [], opmPh: points.filter((p) => p.project === nm).flatMap(opmPids), test: String(opt.test || ''), testOnly: !!opt.test && !permOk('plan') }; splBack = null; try { splBackSync(); } catch (e) { /* the Drawing not there */ } // ((stage 29, item 71) where the page was: given back (opt.back) or let go) // ((stage 28) the photos it had and those added: swept at the close when nothing uses them)
     LOG.info('splice.open', { view: !!cefLockText(nm), focus: !!opt.focus });
     openSheet('spliceSheet');
@@ -32454,8 +33896,7 @@
     return true;
   }
   /** (beta 7.59, the owner: "can you add a Vendor or Contractor Logo to splicing details on the PDF and dxf lower left?" and "Same Company logo") The
-      logo a project's splicing details print in their title block: the plan drawings' and the CEF plan sheets' (logoFor: the one that came with the
-      project, else this phone's company logo; another company's with none: none). { type, data, px, py, jpg } (data: the picture file as it is, for
+      logo a project's splicing details print in their title block: the plan drawings' and the CEF plan sheets' (logoFor: the exporter's company's, beta 7.85). { type, data, px, py, jpg } (data: the picture file as it is, for
       the screen and the DXF's picture file; jpg: a PNG as a JPEG on white, for the PDF; both base64), or null: the company name prints. */
   async function splLogo(name) {
     try {
@@ -32469,7 +33910,7 @@
     const logo = await splLogo(c.name); if (splNow !== c) return null; // ((beta 7.59) the Company logo, for the title block)
     const cefDown = splCefDownText(c.name); if (cefDown) LOG.warn('splice.cef.down', { n: splCefDownSites(c.name).length }); // ((beta 7.61, C) the page's banner)
     const cefPut = await cefRiserSync(c.name).catch((e) => { LOG.warn('cef.clo.sync', errInfo(e)); return []; }); if (splNow !== c) return null; // ((beta 7.61, E) the riser closures saved on their pole records: the page's Undo takes one back off
-    let lossPlan = {}; { const fp = pmeta(c.name).fromPlan; if (isOdn(c.name) && fp && fp.name) { if (!fp.loss && allProjects().includes(asbFrom(c.name))) await splLibs(c.name).catch((e) => LOG.warn('odn.loss.libs', errInfo(e))); if (splNow !== c) return null; lossPlan = odnLossPlan(c.name); } } // ((beta 7.74) each NAP's budget as planned, beside the As-Built's
+    let lossPlan = {}; { const fp = pmeta(c.name).fromPlan; if (isOdn(c.name) && fp && fp.name) { if (!fp.loss && asbHere(c.name, asbFrom(c.name))) await splLibs(c.name).catch((e) => LOG.warn('odn.loss.libs', errInfo(e))); if (splNow !== c) return null; lossPlan = odnLossPlan(c.name); } } // ((beta 7.74) each NAP's budget as planned, beside the As-Built's
     const pd = spliceData(c.name), cefNote = cefOwnPoleText(c.name, pd);
     const fp = pmeta(c.name).fromPlan, fromPlan = fp && fp.A && typeof fp.A === 'object' && svPurpose(c.name) === 'As-built' ? { name: asbFrom(c.name), A: fp.A, names: fp.names || {} } : null; // ((beta 7.61, H) the As-Plan's answers it started from
     return { project: pd, cefDown, cefPut, cefNote, cefSwap: cefSwapText(c.name), fromPlan, saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), test: c.test, testOnly: c.testOnly, focus: c.focus, light: lk && lk.project === c.name ? lk.q : null, /* (beta 7.77) the link highlighted on the Map or the Drawing */ back: c.back, cefPins: planPins(c.name), /* (beta 7.69: its sites with a CEF plan to open) */ ver: `${APP_NAME} ${VER_LABEL}`, logo, ...(isOdn(c.name) ? { odn: pmeta(c.name).odn || {}, lossPlan, me: String((S.user && S.user.name) || S.userName || '').trim(), appr: odnAppr(c.name), apprBy: odnApprBy(c.name) } : {}), /* (beta 7.72, ODN session 7) its rules, LCPs set by hand, lock */
@@ -32746,22 +34187,30 @@
     if (JSON.stringify(nw) !== JSON.stringify(was)) { S.meta[c.name] = { ...pmeta(c.name), odn: nw }; LOG.info('project.odn', { k: 'splice' }); if (real) changedAfterApproval(c.name, 'splice'); netAfter(); if (await odnSync('splice')) c.wrote = true; if (real) c.wrote = true; }
     return { ok: true, msg: '', project: spliceData(c.name), odn: pmeta(c.name).odn || {} };
   }
+  /** (beta 7.83) A record with the ID of one of its boxes as the splicing page has it (typed; '': the app's own again), or null: as it is. */
+  function odnIdSet(p, slot, name) { if (name == null) return null; const [fld, mk] = ODN_ID[slot], b = { ...(p.boq || {}) }, cur = String(p[fld] || ''), was = cur && cur === b[mk] ? '' : cur, v = String(name).trim().toUpperCase().slice(0, 60); if (v === was) return null; delete b[mk]; return { ...p, [fld]: v, boq: b }; }
+  /** (beta 7.83) A NAP's boundary for the splicing page: { has, can, say }; and to it: its details over the page, or its shape on the map (‹ Back to splicing comes back). */
+  function odnNapArea(key) { const n = (splNow || {}).name, a = n ? arList(n).find((x) => x.k === 'nap' && x.nap === key) : null, d = (a && a.d) || {}; return { has: !!a, can: n === S.project && abOn(), say: a ? [arM2(ODN.areaM2(a.pts)), d.homes ? `${d.homes} homes` : '', d.brgy || ''].filter(Boolean).join(' \u00b7 ') : '' }; }
+  async function odnNapAreaGo(key, w, place) { const c = splNow; if (!c || c.name !== S.project) return; const a = arList().find((x) => x.k === 'nap' && x.nap === key); if (w === 'details' && a) { arBoxOpen(a.id, 'map'); return; } const id = key.replace(/:\d$/, ''); if (!(await spliceShowOnMap(id, place))) return; await arForNap(key, 'map'); splBackSync(); }
   /** (beta 7.76, the owner: "allow the ODF and closures sizes, names/id, existing or new be edited") An ODF or the closure of a place, as an ODN's splicing page has it now, written on its record as the survey form writes it.
       k: 'odf' | 'clo'; o: { size: 144 | '24C', name, ex }, or null (a closure the page had added and took back). { ok, msg }. */
   async function odnSetPart(k, id, o) {
     const no = splWriteNo(); if (no) return { ok: false, msg: no }; const c = splNow, odf = k === 'odf';
     if (k === 'nap') { // (beta 7.77) a NAP box's splitters: 16 ports active, or 8 (one 1:8, the other 8 ports for a future upgrade): its type, on its own record
       const m = /^(.+):([012])$/.exec(id), p = m && points.find((x) => String(x.id) === m[1] && x.project === c.name), f = m && m[2] === '2' ? 'nap2Type' : 'napType', n = o && +o.ports === 8 ? 8 : 16; if (!p) return { ok: false, msg: 'This NAP is not in the project any more' };
-      const lk = tmHooks.locked ? tmHooks.locked(p.id, 'edit') : ''; if (lk) return { ok: false, msg: String(lk) }; if (ODN.ports((p.boq || {})[f] || (f === 'nap2Type' ? 'NAP 1x16' : 'NAP 1x8')) === n) return { ok: true, msg: '' };
-      const err = await splWriteRec(p, { ...p, boq: { ...(p.boq || {}), [f]: `NAP 1x${n}` }, updated: new Date().toISOString(), updatedBy: byLine() }, 'part'); if (err) return { ok: false, msg: err }; LOG.info('odn.part', { k, n }); return { ok: true, msg: '' }; }
+      const lk = tmHooks.locked ? tmHooks.locked(p.id, 'edit') : ''; if (lk) return { ok: false, msg: String(lk) }; const nw = odnIdSet(p, +m[2], o && o.name), same = ODN.ports((p.boq || {})[f] || (f === 'nap2Type' ? 'NAP 1x16' : 'NAP 1x8')) === n; if (same && !nw) return { ok: true, msg: '' };
+      const p1 = nw || p, err = await splWriteRec(p, { ...p1, boq: { ...(p1.boq || {}), ...(same ? {} : { [f]: `NAP 1x${n}` }) }, updated: new Date().toISOString(), updatedBy: byLine() }, 'part'); if (err) return { ok: false, msg: err }; LOG.info('odn.part', { k, n, id: !!nw }); if (nw) await odnSync('splice'); return { ok: true, msg: '' }; }
+    if (k === 'lcp') { const m = /^(.+):([012])$/.exec(id), p = m && points.find((x) => String(x.id) === m[1] && x.project === c.name); if (!p) return { ok: false, msg: 'This LCP is not in the project any more' }; const lk = tmHooks.locked ? tmHooks.locked(p.id, 'edit') : ''; if (lk) return { ok: false, msg: String(lk) }; const nw = odnIdSet(p, +m[2], o && o.name); if (!nw) return { ok: true, msg: '' }; const err = await splWriteRec(p, { ...nw, updated: new Date().toISOString(), updatedBy: byLine() }, 'part'); if (err) return { ok: false, msg: err }; await odnSync('splice'); return { ok: true, msg: '' }; }
     if (/^cefodf-/.test(id)) { const r = o ? await splCefSetOdf(id, { size: Math.round(+o.size) || 0, fdu: o.name }) : null; return r || { ok: true, msg: '' }; } if (/^cefclo-/.test(id)) return o ? spliceSetEnc(id, { name: o.name }) : { ok: true, msg: '' };
     const p = points.find((x) => String(x.id) === id && x.project === c.name), el = p ? elemOf(p) : ''; if (!p || (odf ? el !== 'ODF' : el !== 'Pole' && !UG_BOXES.has(el))) return { ok: false, msg: `That ${odf ? 'ODF' : 'closure’s'} record is not in the project any more` };
     const lk = tmHooks.locked ? tmHooks.locked(p.id, 'edit') : ''; if (lk) return { ok: false, msg: String(lk) }; const b = { ...(p.boq || {}) }, rec = { ...p, boq: b }, nm = String((o && o.name) || '').trim().toUpperCase().slice(0, 40), ex = !!(o && o.ex);
     if (odf) { const n = Math.round(+o.size) || 0; if (n && !BOQ_OPT.odf.includes(`${n}F`)) return { ok: false, msg: `An ODF comes in ${BOQ_OPT.odf.join(', ')}` }; const dn = splCefDownOdf(c.name, p); if (dn) return { ok: false, msg: dn }; if (n) b.odf = `${n}F`; else delete b.odf; if (nm) rec.poleId = nm; if (ex !== (p.status === 'Existing')) rec.status = ex ? 'Existing' : svPurpose(c.name) === 'As-built' ? 'New' : 'Proposed'; }
-    else if (!o) { rec.closure = false; rec.closureId = ''; ['clo', 'cloSt', 'cloAuto', 'cloCef'].forEach((f) => delete b[f]); }
+    else if (!hasClo(p) && ODN.dnSlot(p)) { const two = ODN.dnSlot(p) === 2, K = two ? ['nap2', 'nap2Id', 'nap2Type', 'nap2Sz', 'nap2St'] : ['nap', 'napId', 'napType', 'napSz', 'napSt']; if (!o) { rec[K[0]] = false; rec[K[1]] = ''; K.slice(2).forEach((f) => delete b[f]); } else { rec[K[1]] = nm; if (o.size) b[K[3]] = o.size; b[K[4]] = ex ? 'Existing' : 'New'; } } /* (beta 7.84) */
+    else if (!o) { rec.closure = false; rec.closureId = ''; ['clo', 'cloSt', 'cloAuto', 'cloCef', 'cloDn'].forEach((f) => delete b[f]); }
     else { rec.closure = true; rec.closureId = nm; if (o.size) { if (b.clo !== o.size) { delete b.cloAuto; delete b.cloCef; } b.clo = o.size; } else delete b.clo; b.cloSt = ex ? 'Existing' : 'New'; }
+    let dnNew = false; if (!odf && o && el === 'Pole' && !hasClo(p) && rec.closure && c.name === S.project && dnAt(p.id)) { dnTurn(rec); const s2 = ODN.dnSlot(rec), f = s2 === 2 ? 'nap2Id' : s2 ? 'napId' : 'closureId'; if (!rec[f]) rec[f] = dnNext(p.id, c.name); dnNew = true; } // ((beta 7.84) a splice place put where only 12C cables pass: a Dummy NAP with its ID, as everywhere)
     if (JSON.stringify(rec) === JSON.stringify(p)) return { ok: true, msg: '' };
-    const err = await splWriteRec(p, { ...rec, updated: new Date().toISOString(), updatedBy: byLine() }, 'part'); if (err) return { ok: false, msg: err }; LOG.info('odn.part', { k, off: !o }); if (!odf && o && p.cefClo && rec.closureId !== p.closureId) cefCloName(c.name, p.cefClo, rec.closureId); return { ok: true, msg: '' };
+    const err = await splWriteRec(p, { ...rec, updated: new Date().toISOString(), updatedBy: byLine() }, 'part'); if (err) return { ok: false, msg: err }; LOG.info('odn.part', { k, off: !o }); if (dnNew) { await odnSync('splice'); return { ok: true, msg: '', project: spliceData(c.name) }; } if (!odf && o && p.cefClo && rec.closureId !== p.closureId) cefCloName(c.name, p.cefClo, rec.closureId); return { ok: true, msg: '' };
   }
   /** (beta 7.74, the owner's photos 8 and 9) A NAP's loss figures and power meter readings (vendor/odn/loss.js says what they are), kept on its own record: opm[its box's slot].
       key: the box's key, 'record:slot'. They change nothing drawn: no approval is cancelled. { ok, msg }. */
@@ -32770,7 +34219,7 @@
     const p = points[i], all = { ...(p.opm || {}) }; if (o && Object.keys(o).length) all[m[2]] = o; else delete all[m[2]]; if (JSON.stringify(all) === JSON.stringify(p.opm || {})) return { ok: true, msg: '' };
     const rec = { ...p, updated: new Date().toISOString() }; if (Object.keys(all).length) rec.opm = all; else delete rec.opm;
     try { await dbPut('points', rec); } catch (e) { LOG.warn('odn.opm', errInfo(e)); return { ok: false, msg: 'Could not save: try again' }; } const j = points.findIndex((x) => x.id === rec.id); if (j >= 0) points[j] = rec; LOG.info('odn.opm', { ports: Object.keys((o && o.t) || {}).length });
-    const read = (h) => JSON.stringify(h ? [h.ref, h.t, h.km, h.sp] : [null, null, null, null]); if (read(all[m[2]]) !== read((p.opm || {})[m[2]])) changedAfterApproval(c.name, 'record'); // ((beta 7.76) what was approved was the readings as they were
+    const read = (h) => JSON.stringify(h ? [h.ref, h.t, h.km, h.sp, h.un || null, h.u || null] : [null, null, null, null, null, null]); const ph0 = ((p.opm || {})[m[2]] || {}).ph || {}, ph1 = (all[m[2]] || {}).ph || {}, seen = Object.keys(ph0).some((k) => ph0[k] && ph0[k] !== ph1[k]); if (seen || read(all[m[2]]) !== read((p.opm || {})[m[2]])) changedAfterApproval(c.name, 'record'); // ((beta 7.76) what was approved was the readings as they were; ((beta 7.79, the owner's gap 31) and the photos: one changed or removed; one added to a port that had none is not
     return { ok: true, msg: '', appr: odnAppr(c.name) };
   }
   /** (beta 7.76, the owner's photo 2: "tested and witness by and date must be automatically captured from whose app is editing it and who is approving it") The task's on-site approval as the test forms print
@@ -32781,14 +34230,14 @@
   const odnApprBy = (name) => (!(S.team && S.team.key) ? 'own' : canShowAppr() && mayApprove(S.user.email, taskJob(name)) ? 'self' : 'scan');
   /** The witness of a power meter test: the approver's name and today, from their own app or their approval QR code (Settings → On-site approval QR: signed, checked and 10 minutes old at most, as for a task).
       what: the NAPs in words; mine: this user typed its readings. { n, d }, or null (not approved). */
-  async function odnWitness(what, mine) {
+  async function odnWitness(what, mine, tell) { // (tell: beta 7.80, what the approver is told first: readings not as on their photo, and with no photo; '' : nothing)
     const c = splNow; if (!c) return null; const no = splWriteNo(); if (no) { toast(no, 4000); return null; } const how = odnApprBy(c.name), d = dayStr(new Date());
     if (how !== 'scan') {
       const n = String((S.user && S.user.name) || '').trim(); if (!n) { toast('Enter your name in Your details first', 4000); return null; }
       if (how === 'self' && !S.user.idno) { toast('Enter your company ID no. in Your details first: an approval needs it', 5000); return null; }
-      if (!(await ask('Approve the test?', `${what}\n${mine ? 'You typed its readings yourself. ' : ''}Your name and today go on its form as Witnessed by: ${n}.`, [{ label: 'Cancel', value: false }, { label: 'Approve', value: true, primary: true }]))) return null; LOG.info('odn.witness', { how }); return { n, d };
+      if (!(await ask('Approve the test?', `${what}\n${tell ? `\n${tell}\n\n` : ''}${mine ? 'You typed its readings yourself. ' : ''}Your name and today go on its form as Witnessed by: ${n}.`, [{ label: 'Cancel', value: false }, { label: 'Approve', value: true, primary: true }]))) return null; LOG.info('odn.witness', { how }); return { n, d };
     }
-    if (!cryptoOk()) return null; const t = await scanQr('Point the camera at the approval QR code on the approver\u2019s phone (Settings \u2192 On-site approval QR)'); if (!t) return null;
+    if (!cryptoOk()) return null; if (tell && !(await ask('Scan the approver\u2019s QR?', `${what}\n\n${tell}\n\nShow this to the approver.`, [{ label: 'Cancel', value: false }, { label: 'Scan the QR', value: true, primary: true }]))) return null; const t = await scanQr('Point the camera at the approval QR code on the approver\u2019s phone (Settings \u2192 On-site approval QR)'); if (!t) return null;
     const a = await readApproval(t, c.name); LOG.info('odn.witness', { how }); return { n: a.n, d };
   }
   /** Its Excel file: the page's sheets (GeOdnLoss.sheets) by the app's own writer, with the project's logo, saved or shared. */
@@ -32804,7 +34253,7 @@
   }
   /** Each NAP's budget on the As-Plan an As-Built was made from: what came with it (meta.fromPlan.loss), else worked out from that As-Plan when it is on this device. {}: none. */
   function odnLossPlan(name) {
-    const fp = pmeta(name).fromPlan; if (!isOdn(name) || !fp || !fp.name) return {}; if (fp.loss) return fp.loss; const from = asbFrom(name); if (!allProjects().includes(from) || !isOdn(from)) return {};
+    const fp = pmeta(name).fromPlan; if (!isOdn(name) || !fp || !fp.name) return {}; if (fp.loss) return fp.loss; const from = asbFrom(name); if (!asbHere(name, from) || !isOdn(from)) return {};
     try { return odnLossOf(from, new Map(points.filter((p) => p.project === name && p.fromPlan).map((p) => [String(p.fromPlan), String(p.id)]))); } catch (e) { LOG.warn('odn.loss.plan', errInfo(e)); return {}; }
   }
   /** The budgets of an ODN project's NAPs, by their boxes' keys on the records of map (its ids → the other project's). */
@@ -32833,7 +34282,7 @@
     const p = points.find((x) => String(x.id) === id && x.project === c.name);
     if (!p || !Number.isFinite(+p.lat) || !Number.isFinite(+p.lon)) return false;
     LOG.info('splice.map', { el: elemOf(p) });
-    splBack = { name: c.name, place: splPlace(place), from: planRun(c) }; c.go = true; // (stage 29, item 71) where the page was, for ‹ Back to splicing ((beta 7.69) and what its own back goes to, when that is a CEF plan)
+    if (SP.on) splBack = null; else splBack = { name: c.name, place: splPlace(place), from: planRun(c), lit: c.light || null, id: String(id || '') }; c.go = true; // (stage 29, item 71) where the page was, for ‹ Back to splicing ((beta 7.69) and what its own back goes to, when that is a CEF plan)
     await closeAll(); hlId = p.id; hlFrom = 'splice'; hlQ = ''; hlSpl = c.name; hlDraw();
     map.setView([+p.lat, +p.lon], Math.max(map.getZoom(), 19)); mapPulse(+p.lat, +p.lon); // ((stage 40, item 156) it pulses)
     return true;
@@ -32864,19 +34313,27 @@
       b.style.cssText = 'position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:6;box-shadow:0 2px 10px rgba(0,0,0,.25)'; b.addEventListener('click', splBackGo); w.appendChild(b); }
     b.hidden = false;
   }
+  /** (beta 7.82) The Drawing opened at a record (from the map's menu of a closure), centred and picked. */
+  /** Side by side: the Drawing in front, as it is or opened (false: one view). */
+  const splitDraw = async () => { if (!SP.on) return false; await splitTop(); if (!SP.on) return false; if (SP.panes.includes('drawing') && drw && drw.project === S.project) splitFront('drawing'); else openDrawing(); return true; };
+  splHooks.toDraw = async (id) => {
+    if (!(await splitDraw())) { await closeAll(); openDrawing(); } await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const it = drw && drw.items.find((x) => String(x.p.id) === String(id)); if (!it) return false; const cv = $('drawCanvas'); drw.view = { ...drw.view, sc: Math.max(drw.view.sc || 0, cv.width / 90) }; drw.found = String(it.p.id); drw.pulse = { id: String(it.p.id), t0: performance.now(), tm: 0 }; drawCefShow(it.p.id); return true;
+  };
   /** Show on the Drawing: the page closes (its work saved), the Drawing opens on that record, centred and picked, with ‹ Back to splicing. */
   async function spliceShowOnDrawing(id, place) {
     const c = splNow; if (!c || c.name !== S.project) return false;
     const p = points.find((x) => String(x.id) === id && x.project === c.name); if (!p) return false;
     LOG.info('splice.drawing', { el: elemOf(p) });
-    splBack = { name: c.name, place: splPlace(place), from: planRun(c) }; c.go = true;
-    await closeAll(); openDrawing();
+    if (SP.on) splBack = null; else splBack = { name: c.name, place: splPlace(place), from: planRun(c), lit: c.light || null, id: String(id || '') }; c.go = true;
+    if (!(await splitDraw())) { await closeAll(); openDrawing(); }
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const it = drw && drw.items.find((x) => String(x.p.id) === id); if (!it) { splBackSync(); return false; }
     const cv = $('drawCanvas'); drw.view = { ...drw.view, sc: Math.max(drw.view.sc || 0, cv.width / 90) };
     drw.found = String(it.p.id); drw.pulse = { id: String(it.p.id), t0: performance.now(), tm: 0 }; drawCefShow(it.p.id); splBackSync(); // ((stage 40, item 156) it pulses)
     return true;
   }
+  function splBackOn() { const top = stack[stack.length - 1]; return !!splBack && splBack.name === S.project && (top === 'drawing' || (!stack.length && hlFrom === 'splice')); } // the page shown was asked for by the splicing page: Esc goes back
   /* (stage 30, item 80, the owner: "add pressing esc on keyboard goes back to splicing") Esc on the Drawing or the map after Show: back */
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !splBack || splBack.name !== S.project || e.defaultPrevented || /^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '') || !$('askBox').hidden) return;
@@ -32919,18 +34376,20 @@
     return out;
   }
   window.__spliceHost = { net: () => (splNow ? netOf(splNow.name) : 'access') /* ((beta 7.72) the cable ID's letter */, init: () => spliceInit(), data: async () => { if (splNow) await splSymRead(splNow.name); return splNow ? spliceData(splNow.name) : null; }, save: (o) => spliceSave(o), odnSave: (o) => odnSplSave(o && typeof o === 'object' ? o : {}), // (beta 7.72, ODN session 7)
-    light: (q) => { if (!splNow || splNow.name !== S.project || !isOdn(splNow.name)) return; if (q) splNow.light = JSON.parse(JSON.stringify(q)); else splNow.light = null; lkSet(splNow.light, true).catch((e) => LOG.warn('odn.link', errInfo(e))); }, // (beta 7.77) the link highlighted on the splicing page: on the Map and the Drawing too
+    lit: () => (splNow && lk && lk.project === splNow.name ? JSON.parse(JSON.stringify(lk.q)) : null), // (beta 7.83) what is lit on the Map or the Drawing as the page opens
+    light: (q) => { if (!splNow || splNow.name !== S.project || isAcc(splNow.name)) return; if (q) splNow.light = JSON.parse(JSON.stringify(q)); else splNow.light = null; lkSet(splNow.light, true, 'spl').catch((e) => LOG.warn('odn.link', errInfo(e))); }, // (beta 7.77) the link highlighted on the splicing page: on the Map and the Drawing too
+    napArea: (key) => odnNapArea(String(key || '')), napAreaGo: (key, w, place) => guard(() => odnNapAreaGo(String(key || ''), w, place), 'Not opened'), // (beta 7.83)
     setPart: (k, id, o) => odnSetPart(String(k || ''), String(id || ''), o && typeof o === 'object' ? { ...o } : null), // ((beta 7.76) an ODF's or a closure's size, ID, new or existing, from an ODN's splicing
     oltFix: () => oltFix((splNow || {}).name || S.project).catch((e) => { LOG.warn('olt.fix', errInfo(e)); return { ok: false }; }), // ((beta 7.78) the OLT in Project details and on its pin made the same
-    witness: (what, mine) => odnWitness(String(what || ''), !!mine).catch((e) => { toast((e && e.message) || 'Not approved', 7000); return null; }), setOpm: (k, o) => odnSetOpm(String(k || ''), o && typeof o === 'object' ? JSON.parse(JSON.stringify(o)) : null), sheets: (n, L) => odnXlsx(String(n || ''), JSON.parse(JSON.stringify(L || []))), // ((beta 7.74, the owner's photos 8 and 9) a NAP's loss figures and test readings; its test form in Excel
+    witness: (what, mine, tell) => odnWitness(String(what || ''), !!mine, String(tell || '').slice(0, 1200)).catch((e) => { toast((e && e.message) || 'Not approved', 7000); return null; }), setOpm: (k, o) => odnSetOpm(String(k || ''), o && typeof o === 'object' ? JSON.parse(JSON.stringify(o)) : null), sheets: (n, L) => odnXlsx(String(n || ''), JSON.parse(JSON.stringify(L || []))), // ((beta 7.74, the owner's photos 8 and 9) a NAP's loss figures and test readings; its test form in Excel
     setOdfSize: (id, n) => spliceSetOdf(String(id), Math.round(+n) || 0), setRun: (fid, o) => spliceSetRun(String(fid), o && typeof o === 'object' ? { ...o } : {}),
     setEnclosure: (id, ch) => spliceSetEnc(String(id), ch && typeof ch === 'object' ? JSON.parse(JSON.stringify(ch)) : {}), setFdu: (id, name) => spliceSetFdu(String(id), name), // (stage 26)
     planEdit: (id, v) => splicePlanEdit(String(id || ''), v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : {}), // (stage 38, items 146 and 147)
     cefSwapOk: () => { const n = splNow && splNow.name; if (!n || !pmeta(n).cefSwap) return false; const { cefSwap, ...m } = pmeta(n); S.meta[n] = m; persist(); LOG.info('cef.swap.ok', { n: (cefSwap.sites || []).length }); return true; }, // ((beta 7.61, G) the sites checked after CEF plans were taken alone
     cloNeed: () => (splNow && splNow.name === S.project ? cloForPage() : null), cloAdd: (id, v) => cloFromPage(v && typeof v === 'object' ? v : {}), // ((beta 7.59) Automatic closures: the button, Add them, its Undo and Redo
     deliver: (n, d, k) => spliceDeliver(n, d, k), close: () => { if (stack[stack.length - 1] === 'spliceSheet') { if (splNow) splNow.done = true; closeSheet(); } }, exporter: () => exporterInfo(),
-    nav: (cb) => planNav(splNow, cb), goTab: (t, at) => guard(() => planGo(String(t || ''), at), 'Not opened'), toCef: (id, at) => guard(() => spliceToCef(String(id || ''), at), 'CEF plan not opened'), // (beta 7.69, navigation 3)
-    showOnMap: (id, place) => spliceShowOnMap(String(id || ''), place), showOnDrawing: (id, place) => spliceShowOnDrawing(String(id || ''), place), openRec: (id, place) => spliceOpenRec(String(id || ''), place), addPhoto: (f) => splAddPhoto(f), opmPhoto: (f) => splAddPhoto(f, true), opmSrc: (id, big) => splPhotoSrc(String(id || ''), !!big), /* ((beta 7.78) a photo of the meter at a NAP's port */ photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
+    split: () => splitAsk('spliceSheet'), nav: (cb) => planNav(splNow, cb), goTab: (t, at) => guard(() => planGo(String(t || ''), at), 'Not opened'), toCef: (id, at) => guard(() => spliceToCef(String(id || ''), at), 'CEF plan not opened'), // (beta 7.69, navigation 3)
+    showOnMap: (id, place) => spliceShowOnMap(String(id || ''), place), showOnDrawing: (id, place) => spliceShowOnDrawing(String(id || ''), place), openRec: (id, place) => spliceOpenRec(String(id || ''), place), addPhoto: (f) => splAddPhoto(f), opmPhoto: (f) => splAddPhoto(f, true), opmSrc: (id, big) => opmSrc(String(id || ''), !!big), opmRead: (id, nm) => opmRead(String(id || ''), nm), /* ((beta 7.78) a photo of the meter at a NAP's port */ photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
   /* (stage 28, item 68) Photos on an element of the splicing (a closure, an ODF, a dummy NAP, a bypass, a cable): kept in the photo store
      as the Drawing's photo notes are (splp…); meta.splice2.A.photos holds only references: { 'pt:<id>' | 'cab:<fid>': [{ id, at, w, h }] }.
      They travel with the project's backup and its shares (with only the changes: when the splicing was saved since), and come back from them. */
@@ -32948,9 +34407,31 @@
     } finally { busy(false); }
   }
   /** A photo of the splicing as the page shows it (big: the photo as kept, else its small copy): a data URL ('' when it is not there). */
-  async function splPhotoSrc(id, big) {
-    if (!/^(?:splp|opmp)[A-Za-z0-9]{4,40}$/.test(id)) return ''; const ph = await dbGet('photos', id).catch(() => null), b = ph && (big ? ph.clean || ph.thumb : ph.thumb || ph.clean);
+  async function splPhotoSrc(id, big, ok) {
+    if (!ok && !/^splp[A-Za-z0-9]{4,40}$/.test(id)) return ''; const ph = await dbGet('photos', id).catch(() => null), b = ph && (big ? ph.clean || ph.thumb : ph.thumb || ph.clean);
     if (!(b instanceof Blob)) return ''; return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => res(''); fr.readAsDataURL(b); });
+  }
+  /** (beta 7.79, the owner's gap 30) A photo of a power meter test of the project open, by whatever id it has there (a copy kept on beta 7.78 lost the start of its ids), and no other: those it had when the page
+      opened, those taken since, those on its records now. */
+  async function opmSrc(id, big) { return opmMine(id) ? splPhotoSrc(id, big, true) : ''; }
+  const opmMine = (id) => { const c = splNow; return !!(c && id && (c.opmPh.includes(id) || c.taken.includes(id) || splPids(c.name).includes(id) /* ((beta 7.86) a meter's photo at an ODF port of ACCESS and CORE) */ || points.some((p) => p.project === c.name && opmPids(p).includes(id)))); };
+  /** (beta 7.79, the owner: "add a opm photo or image reader for the result") The number on the meter in a photo of a power meter test: { v, u: 'dBm' | 'dB' | '' (not read), sure } or null. Read on the device,
+      nothing is sent (vendor/odn/meternet.js). It writes nothing. */
+  async function opmRead(id, nm) {
+    if (!opmMine(id)) return null; const ph = await dbGet('photos', id).catch(() => null), b = ph && (ph.clean || ph.thumb); return b instanceof Blob ? meterRead(b, nm) : null;
+  }
+  /* (beta 7.81, the owner: "reader accuracy is not so much, it is confuse and treat 1310, 1490 or 1550 as the reading ... it must be fast and accurate") The reader is a small network of this app's own, made for the screens of
+     power meters (vendor/odn/meternet.js; how it was made: tools/meter-reader): it finds the words of the screen, reads them, and tells the reading from the wavelength, the reference and the watts. It is loaded with the first
+     photo read and works beside the page (a worker), so the page does not stand still. nm: the wavelength the loss budget is at. */
+  let mtW = null, mtN = 0; const mtWait = new Map();
+  function meterWorker() {
+    if (mtW !== null) return mtW; try { mtW = new Worker('vendor/odn/meternet.js'); mtW.onmessage = (e) => { const w = mtWait.get(e.data.n); if (w) { mtWait.delete(e.data.n); w[e.data.err ? 1 : 0](e.data.err ? new Error(e.data.err) : e.data.r); } }; mtW.onerror = (e) => { LOG.warn('opm.read.worker', { why: String((e && e.message) || 'not started').slice(0, 120) }); mtW = false; const L0 = [...mtWait.values()]; mtWait.clear(); L0.forEach((w) => w[1](new Error('worker'))); }; } catch (e) { mtW = false; } return mtW;
+  }
+  const meterHere = async (px, w, h, nm) => { if (!window.GeMeterNet) await loadScript('vendor/odn/meternet.js'); await window.GeMeterNet.ready('vendor/odn/'); return window.GeMeterNet.read(px, w, h, { nm }); };
+  async function meterRead(b, nm) {
+    const t0 = Date.now(), im = await loadImage(b, 1280), { w, h } = dims(im), k = Math.min(1, 1280 / Math.max(w, h)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k)); const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, cv.width, cv.height); if (im.close) im.close(); const px = g.getImageData(0, 0, cv.width, cv.height).data; let r = null;
+    const W = meterWorker(); if (W) try { const c = px.slice(); r = await new Promise((ok, no) => { const n = ++mtN; mtWait.set(n, [ok, no]); W.postMessage({ n, px: c, w: cv.width, h: cv.height, nm: nm || 0 }, [c.buffer]); }); } catch (e) { if (mtW) throw e; r = await meterHere(px, cv.width, cv.height, nm); } else r = await meterHere(px, cv.width, cv.height, nm);
+    LOG.info('opm.read', { ms: Date.now() - t0, ok: !!(r && r.v != null), sure: !!(r && r.sure), unit: r ? r.u : '', nm: r ? r.nm : 0, rows: r ? r.rows.length : 0 }); return r;
   }
   /** Photos of the photo store that no project's splicing uses any more (except: a project being deleted). */
   async function splSweep(pids, except) {
@@ -32999,7 +34480,7 @@
   }
   /** What a plan's page shows in its header: { cur, from, tabs: [{ t, label, st, say }] or null (a CEF-Plan task: none) }. cb: again, once the splicing's state is worked out. */
   function planNav(c, cb) {
-    if (!c) return null; const name = c.name, cur = c === cefNow ? 'cef' : 'splice', from = { k: c.from.k, label: c.from.label }, make = (P) => ({ cur, from, tabs: planTabsOn(name) ? [{ t: 'plan', label: 'Plan', st: '', say: '' }, { t: 'cef', label: 'CEF plan', ...P.cef }, { t: 'splice', label: 'Splicing', ...P.spl }] : null });
+    if (!c) return null; if (typeof cb === 'function') planCb[c === cefNow ? 'cef' : 'splice'] = cb; const name = c.name, cur = c === cefNow ? 'cef' : 'splice', from = SP.on ? { k: 'split', label: 'Close' } : { k: c.from.k, label: c.from.label }, make = (P) => ({ cur, from, ...(planTabsOn(name) ? { split: SP.on ? 'on' : 'off' } : {}), tabs: planTabsOn(name) ? [{ t: 'plan', label: 'Plan', st: '', say: '' }, { t: 'cef', label: 'CEF plan', ...P.cef }, { t: 'splice', label: 'Splicing', ...P.spl }] : null });
     const P = planState(name); if (P.spl.wait && planTabsOn(name) && typeof cb === 'function') splReady(name).then((r) => { if (c === cefNow || c === splNow) cb(make({ ...planState(name), spl: splSay(r) })); }).catch((e) => LOG.warn('splice.state', errInfo(e)));
     return make(P);
   }
@@ -33017,6 +34498,7 @@
     const sh = stack[stack.length - 1], c = sh === 'cefSheet' ? cefNow : sh === 'spliceSheet' ? splNow : null; if (!c || planBusy || !planTabsOn(c.name) || (t === 'cef') === (c === cefNow) && t !== 'plan') return false;
     const name = c.name; planBusy = true;
     try {
+      if (SP.on) { LOG.info('plan.tab', { tab: t, from: sh, split: 1 }); if (t === 'plan') { if (!splitFront('drawing')) openDrawing(); return true; } if (t === 'splice') return splCan(name) ? await spliceOpen(name) : false; if (cefNow) return splitFront('cefSheet'); const pin = await planSite(name); return pin ? await cefOpen(name, { pin }) : false; } // (beta 7.82) side by side: beside this one
       if (t === 'splice' && !splCan(name)) return false;
       let pin = ''; if (t === 'cef') { pin = await planSite(name); if (!pin || !permGate('cef', 'open') || (c !== splNow)) return false; }
       LOG.info('plan.tab', { tab: t, from: sh }); c.go = true; const A = planAt && planAt.name === name ? planAt : { name };
@@ -33032,11 +34514,11 @@
   /** The CEF plan's riser closure › Open in splicing: the splicing on that closure (o.pole: its riser pole on the plan, o.el: a closure drawn there); its back comes to the CEF plan, where it was (o.at). */
   async function cefToSplice(o) {
     const c = cefNow; if (!c || stack[stack.length - 1] !== 'cefSheet' || !planTabsOn(c.name) || !splCan(c.name)) return false;
-    const { name, id, pin } = c, up = planRun(c), at = splPlace(o.at); LOG.info('plan.link', { to: 'splice' }); c.go = true; await planShut(); await splCefNeed(name);
+    const { name, id, pin } = c, up = planRun(c), at = splPlace(o.at); LOG.info('plan.link', { to: 'splice' }); c.go = true; if (!SP.on) await planShut(); await splCefNeed(name);
     let focus = pin; try { const d = spliceData(name), q = (d.cef || []).find((x) => x.plan === id), of = (cid) => { const r = d.records.find((x) => x.id === cid); return (r && r.cef) || {}; };
       if (q) focus = q.clos.find((cid) => (o.el ? of(cid).el === String(o.el) : !!o.pole && of(cid).rp === String(o.pole))) || q.clos[0] || pin; } catch (e) { LOG.warn('plan.link', errInfo(e)); }
     const from = { k: 'cef', label: 'CEF plan', run: () => cefOpen(name, { id, pin, at, from: up }) };
-    const ok = await spliceOpen(name, { focus, from }); if (!ok) await from.run(); return ok;
+    const ok = await spliceOpen(name, SP.on ? { focus } : { focus, from }); if (!ok && !SP.on) await from.run(); return ok;
   }
   /** The sites of the splicing whose CEF plan can be opened from there: { a site's or its ODF's id on the page: { pin, made } }. */
   function planPins(name) {
@@ -33050,7 +34532,7 @@
   async function spliceToCef(id, at) {
     const c = splNow; if (!c || stack[stack.length - 1] !== 'spliceSheet' || !permGate('cef', 'open')) return false;
     const name = c.name, P = planPins(name)[id]; if (!P) return false;
-    const up = planRun(c), place = splPlace(at); LOG.info('plan.link', { to: 'cef' }); c.go = true; await planShut();
+    const up = planRun(c), place = splPlace(at); LOG.info('plan.link', { to: 'cef' }); if (SP.on) return cefOpen(name, { pin: P.pin }); c.go = true; await planShut();
     const from = { k: 'splice', label: 'Splicing', run: () => spliceOpen(name, { back: place, focus: id, from: up }) };
     const ok = await cefOpen(name, { pin: P.pin, from }); if (!ok) await from.run(); return ok;
   }
@@ -33068,12 +34550,14 @@
     drwCardSync();
   }
   /** The card of what the splicing details show (a site, an ODF, a closure, a dummy NAP, a pole with one; (beta 7.69) a cable): Splicing details ›. */
+  let lkPicked = '';
   splHooks.cardRow = (c) => {
+    { const it = c && !c.run ? c.it : null, p = it ? (it.on && it.el !== 'Site' ? it.on.p : it.p) : null, id0 = String(drwSels()[0] || (!drwEditing() && drw && drw.viewHit) || ''), z = /^(?:nap|idt):[^:]+(:2)?$/.exec(id0), key = z ? drwNapKey(p && p.id, z[1] ? 2 : 0) : /^clo/.test(id0) && p ? `clo:${p.id}` : '', q = p && drw && !isAcc(drw.project) ? (key ? lkOf(p, key) : /^num:/.test(id0) ? null : lkSelf(p)) : null, k = JSON.stringify(q); if (k !== lkPicked) { lkPicked = k; if (q) lkTap(q); } } // ((beta 7.83, photo 2) in View and in Edit; ended with its x: not lit again until something else is picked)
     const old = $('drawSplGo'); if (old) old.remove(); { const k = $('drawLkGo'); if (k) k.remove(); } if (!splDrawOn()) return; const it = c.it; if (c.run ? !(c.run.path.length > 1) : !splPin(it)) return;
     const b = document.createElement('button'); b.type = 'button'; b.id = 'drawSplGo'; b.className = 'btn small'; b.textContent = 'Splicing details ›'; b.dataset.s = 'Splicing';
     const focus = c.run ? `cab:${fidOf(c.run)}` : String(it.on && it.el !== 'Site' ? it.on.p.id : it.p.id); // (a closure or NAP pin: the pole it stands on)
     b.addEventListener('click', () => guard(() => spliceOpen(drw.project, { focus }), 'Splicing details not opened')); $('drawCardRow').appendChild(b);
-    const q = isOdn(drw.project) && !drwEditing() ? lkOfFocus(focus) : null, ol = $('drawLkGo'); if (ol) ol.remove(); if (q) { const x = lkItem(q), k = document.createElement('button'); k.type = 'button'; k.id = 'drawLkGo'; k.className = 'btn small'; k.textContent = x.a === 'lk' ? 'Highlight link' : 'Highlight off'; k.title = x.tip; k.addEventListener('click', () => guard(async () => { await x.go(); drwCardSync(); }, 'Not shown')); $('drawCardRow').appendChild(k); } // (beta 7.77; in View: Edit's card stays one row on a phone)
+    const q = !isAcc(drw.project) && !drwEditing() ? lkOfFocus(focus) : null, ol = $('drawLkGo'); if (ol) ol.remove(); if (q) { const x = lkItem(q), k = document.createElement('button'); k.type = 'button'; k.id = 'drawLkGo'; k.className = 'btn small'; k.textContent = x.a === 'lk' ? 'Highlight link' : 'Highlight off'; k.title = x.tip; k.addEventListener('click', () => guard(async () => { await x.go(); drwCardSync(); }, 'Not shown')); $('drawCardRow').appendChild(k); } // (beta 7.77; in View: Edit's card stays one row on a phone)
   };
   /** (beta 7.69, navigation 2) A record the splicing details show (splPin's rule), of an As-Plan or As-Built with cables: Splicing details › in its form opens them
       on it, and their back comes to the record again. */
@@ -33096,7 +34580,7 @@
   const splReadyMemo = new Map(); // ((beta 7.69) per project: { k, r }: the steps of every task in Projects read theirs)
   /** What the splicing details are worked out from, as one key (the answers v1 and v2, the route, the records, the purpose): kept results stay until it changes. */
   const splKey = (name) => { const P = points.filter((p) => p.project === name), up = P.reduce((t, p) => (String(p.updated || p.created || '') > t ? String(p.updated || p.created || '') : t), ''), s = spliceOf(name), s2 = spliceOf2(name);
-    return `${name}|${s ? s.at : ''}|${s2 ? s2.at : ''}|${pmeta(name).linksAt || ''}|${P.length}|${up}|${svPurpose(name)}|${splCefW ? cefPlans(name).map((p) => p.at).join(',') : ''}${isOdn(name) ? `|${JSON.stringify([(pmeta(name).odn || {}).rules || {}, (pmeta(name).odn || {}).lcp || {}, (pmeta(name).odn || {}).lock || {}, ...((pmeta(name).odn || {}).ver === 1 ? [1, pmeta(name).odn.rules1 || {}] : []), ...((pmeta(name).odn || {}).split ? [pmeta(name).odn.split] : [])])}` : ''}`; }; // ((beta 7.72) an ODN project's rules, its LCPs set by hand and what an export locked) ((stage 36) and its sites' CEF plans)
+    return `${name}|${s ? s.at : ''}|${s2 ? s2.at : ''}|${pmeta(name).linksAt || ''}|${P.length}|${up}|${svPurpose(name)}|${splCefW ? cefPlans(name).map((p) => p.at).join(',') : ''}${isOdn(name) ? `|${JSON.stringify([(pmeta(name).odn || {}).rules || {}, (pmeta(name).odn || {}).lcp || {}, (pmeta(name).odn || {}).lock || {}, ...((pmeta(name).odn || {}).ver === 1 ? [1, pmeta(name).odn.rules1 || {}] : []), ...((pmeta(name).odn || {}).split ? [pmeta(name).odn.split] : []), ...(['ord', 'naps', 'pre'].some((q) => (pmeta(name).odn || {})[q]) ? [pmeta(name).odn.ord || 0, pmeta(name).odn.naps || 0, pmeta(name).odn.pre ? pmeta(name).odn.preId || '' : 0] : [])])}` : ''}`; }; // ((beta 7.72) an ODN project's rules, its LCPs set by hand and what an export locked) ((stage 36) and its sites' CEF plans)
   const splReadyKey = (name) => `${splKey(name)}|${(splPipe() || {}).version || ''}`;
   const splReadyKept = (name) => { const M = splReadyMemo.get(name); return M && M.r && M.k === splReadyKey(name) ? M.r : null; };
   async function splReady(name) {
@@ -33194,7 +34678,7 @@
     splChkT = 0; if (S.project && projPoints().length) renderSummary(projPoints());
     if (!$('projects').hidden) { renderWorkflow(); renderProg(); renderDoneHint(); cefHooks.projects(); if (names.some((n) => n !== S.project && splReadyKept(n))) renderTaskList(); } // (not the whole screen: a field may be being typed in)
   }
-  splHooks.remind = () => setTimeout(() => { if (stack[stack.length - 1] === 'drawing') guard(splRemind, 'Reminder not shown'); }, 400);
+  splHooks.remind = () => setTimeout(() => { if (stack[stack.length - 1] === 'drawing' && !(SP.on && splNow)) guard(splRemind, 'Reminder not shown'); }, 400);
   /** Export the plan: the plans still to make for this project, with a button to each (softer than a download warning). */
   function renderPlansNeed() {
     const box = $('dxfPlansNeed'); if (!box) return; if (!drawOn() || isAcc()) { box.hidden = true; return; }
@@ -33462,7 +34946,7 @@
   }
   function ppxRefresh() { if (!$('photoPane').hidden) { if (ppxFor === S.project && deskOn()) ppxOpen(); else ppxClose(); } }
   $('photosBtn').addEventListener('click', () => ($('photoPane').hidden ? ppxOpen() : ppxClose())); $('ppxClose').addEventListener('click', ppxClose);
-  window.__polecam = { odn: { design: () => (odl ? { how: odl.how, max: odl.max, out: Object.keys(odl.out), roads: odl.roads.length, lines: odl.lines.length, why: odl.R.why || '', n: odl.R.n, more: odl.R.more || 0, runs: odl.R.runs, boxes: odl.R.boxes || [], away: odl.R.away, notes: odl.R.notes } : null), designStart: (h) => odlStart(h), tree: (n) => odnTree(n), names: () => cabNames(S.project), sync: () => odnSync('change'), open: () => odnOpen(), put: (o) => odnPut(o), say: () => odnSay(S.project), areas: (n) => JSON.parse(JSON.stringify(arList(n))), area: () => (arPick ? { k: arPick.k, id: arPick.id, nap: arPick.nap, n: arPick.pts.length, pts: arPick.pts.map((p) => p.slice()), surf: arPick.surf, bad: arPick.bad ? arPick.bad.why : null, bar: $('arBarT').textContent } : null), areaStart: (o) => arStart(o) }, boxKinds: { filter: (k, L) => boxNew(k, L), list: () => boqList('napType'), admin: () => renderAdmLists() }, admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ bin: { list: () => binList(), sweep: () => binSweep() }, /* ((beta 7.59, Recently deleted) tests) */ pfAuto: { back: () => pfAutoBack(), sort: () => pfAutoSort(), run: () => pfAutoRun(), info: (n) => pfAutoInfo(n), open: (id) => pfInfoOpen(id), tasks: (id) => pfTasksIn(id), draw: (n, t) => pfDraw(n, t), add: (id, pre) => !!atOpen(id, pre), links: () => ({ ...(S.phLinks || {}) }), shared: (pid) => phShared(pid, ''), del: (n) => deleteProject(n), photoUrl: async (id) => { const ph = await dbGet('photos', id).catch(() => null); if (!ph || !ph.clean) return ''; return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => res(''); fr.readAsDataURL(ph.clean); }); }, /* ((beta 7.66, B7, B8) tests: Add a task; the photos one task shows by another's */ accKmz: async () => { try { return await b64Of(await buildAccKmz(accModel(), true)); } finally { busy(false); } }, stageFile: (b64, stage, name) => importStageFile(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'shared.kmz'), stage, null, name) /* (the PAT shared as a file, opened as New project opens it) */, shareFake: (o) => (pfShareFake ? pfShareFake(o) : null) /* (B10, tests: field partners as given and each send recorded, no mailbox server; 'read': the sends so far) */, overlay: () => (otherLayer ? otherLayer.getLayers().map((l) => ({ kind: l instanceof L.CircleMarker ? 'pole' : 'span', col: l.options.color, op: l.options.opacity })) : []) /* (B11: what the ticks draw, faded) */, color: (n) => ppColor(n) }, /* ((beta 7.66, B5) tests: Put them back (the flat list of 7.64), Sort into project folders, the app's filing */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
+  window.__polecam = { geoStamp: (...a) => geoStamp(...a), win: () => WIN.state(), lit: { set: (q) => lkSet(q), ways: () => lkWays(), q: () => (lk ? lk.q : null), segs: () => (lk ? lk.segs.map((s) => ({ fids: s.fids, ids: s.ids })) : []), lines: () => (drw && drw.ph && drw.ph.odnLines) || [], fids: () => (drw && drw.R && drw.R.fib ? drw.R.fib.list.map((f) => [f.n, fidOf(f)]) : []) }, odn: { design: () => (odl ? { how: odl.how, max: odl.max, out: Object.keys(odl.out), roads: odl.roads.length, lines: odl.lines.length, why: odl.R.why || '', n: odl.R.n, more: odl.R.more || 0, runs: odl.R.runs, boxes: odl.R.boxes || [], away: odl.R.away, notes: odl.R.notes } : null), designStart: (h) => odlStart(h), tree: (n) => odnTree(n), names: () => cabNames(S.project), sync: () => odnSync('change'), open: () => odnOpen(), put: (o) => odnPut(o), say: () => odnSay(S.project), areas: (n) => JSON.parse(JSON.stringify(arList(n))), area: () => (arPick ? { k: arPick.k, id: arPick.id, nap: arPick.nap, n: arPick.pts.length, pts: arPick.pts.map((p) => p.slice()), surf: arPick.surf, bad: arPick.bad ? arPick.bad.why : null, bar: $('arBarT').textContent } : null), areaStart: (o) => arStart(o) }, boxKinds: { filter: (k, L) => boxNew(k, L), list: () => boqList('napType'), admin: () => renderAdmLists() }, admPages: { openFor: (id) => admOpenFor(id), page: () => admPg, changes: () => admChanges() }, invites: { hideKey: (k) => hideKey(k), lists: () => invLists, v10: () => sheetV10() }, /* ((beta 7.59, admin, invites) tests: Admin home and its pages; the invites) */ lists: { of: (k) => (k === 'details' ? detailItems() : k === 'insp' ? inspList() : k === 'prefix' ? poleTypes().filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p) && !t.own).map((t) => `${t.p} ${t.n}`) : boqList(k)), src: (k) => listSrc(k), defects: () => defChecklist(), defSrc: (c) => defSrc(c), cats: (el) => catsFor(el) }, /* ((beta 7.59, lists) tests) */ bin: { list: () => binList(), sweep: () => binSweep() }, /* ((beta 7.59, Recently deleted) tests) */ pfAuto: { back: () => pfAutoBack(), sort: () => pfAutoSort(), run: () => pfAutoRun(), info: (n) => pfAutoInfo(n), open: (id) => pfInfoOpen(id), tasks: (id) => pfTasksIn(id), draw: (n, t) => pfDraw(n, t), add: (id, pre) => !!atOpen(id, pre), links: () => ({ ...(S.phLinks || {}) }), shared: (pid) => phShared(pid, ''), del: (n) => deleteProject(n), photoUrl: async (id) => { const ph = await dbGet('photos', id).catch(() => null); if (!ph || !ph.clean) return ''; return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => res(''); fr.readAsDataURL(ph.clean); }); }, /* ((beta 7.66, B7, B8) tests: Add a task; the photos one task shows by another's */ accKmz: async () => { try { return await b64Of(await buildAccKmz(accModel(), true)); } finally { busy(false); } }, stageFile: (b64, stage, name) => importStageFile(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'shared.kmz'), stage, null, name) /* (the PAT shared as a file, opened as New project opens it) */, shareFake: (o) => (pfShareFake ? pfShareFake(o) : null) /* (B10, tests: field partners as given and each send recorded, no mailbox server; 'read': the sends so far) */, overlay: () => (otherLayer ? otherLayer.getLayers().map((l) => ({ kind: l instanceof L.CircleMarker ? 'pole' : 'span', col: l.options.color, op: l.options.opacity })) : []) /* (B11: what the ticks draw, faded) */, color: (n) => ppColor(n) }, /* ((beta 7.66, B5) tests: Put them back (the flat list of 7.64), Sort into project folders, the app's filing */ photosPane: { open: () => ppxOpen(), close: () => ppxClose(), list: () => ppxList().map((x) => ({ id: String(x.p.id), pid: String(x.pid), label: x.label })) }, autoLoops: () => [...autoLoops(projPoints(), routeModel())], openEditorFor,
     /* v2.42.17 */ edTab: (k, f) => goEdTab(k, f), edTabs: () => edTabList(), edCur: () => (edTabsOn() ? edTab : ''), edMissing: () => edMissing().map((x) => `${x.req ? '!' : ''}${x.tab}:${x.k}`), edShow: (sel) => { const el = document.querySelector(sel), g = el && el.closest('#editor .edbody>[data-pane]'); if (g && edTabsOn()) goEdTab(g.dataset.pane); return !!g; }, /* v2.42.16 */ boqTable: () => boqTable(projPoints(), null), routeStats: () => { const R = routeModel(); updateRouteBar(R); return $('rbStats').textContent; }, get points() { return points; }, get S() { return S; }, drwSeq: () => (drw ? { n: drw.seq.size, max: Math.max(0, ...drw.seq.values()) } : null), get map() { return map; }, get pinMap() { return pinMap; }, get drw() { return drw; }, planRoads, get lastQr() { return lastQrText; }, get lastQrLink() { return qrLink; }, get lastQrFull() { return qrAlt ? qrAlt.full : qrLink; }, shortJoin, linkFromNative, openEditor, addEdPhoto, exportPhoto, showExport: (sel) => showExport(String(sel).replace(/^#/, '')), tilesFor, vicinityJpeg, vicinityFromRoads, closeDb: async () => (await idb()).close(), nativeWrite, grabGuideCrop, prepForOcr, ocrRun,
     packShare, unpackShare, importTeamText, readIdFrom, stackToLine, readStrip, checkQuality, makeStoredImages, poleTypes, LOG, selfTest, logReport,
     surveyQty, buildPmtiles, pmTileId, areaTiles, regionAt, regionSuggest, pmBuildUrls, PackSource, /* every pack at once */ packPicture, vicinityFromPack, roadsFromRoadPacks, adminFromRoadPacks, shownPacks, routeAdvice: () => routeAdvice(routeModel()), cloNeed: () => { cloMemo = null; return JSON.parse(JSON.stringify(cloNeed())); }, cloStretches: () => cloStretches(), cloForPage: () => cloForPage(), /* ((beta 7.59) Automatic closures) */ /* 2.44.7 */ risers: () => { routeModel(); return [...(riserAutoIds || [])]; }, renderPoles, persist, cloudSync: (f) => cloudSync(f), renderSig, // v2.42.12
@@ -33514,7 +34998,7 @@
       ...(m.hl || HF.has(i) ? { hl: m.hl ? m.hl.c || null : null, fills: HF.get(i) || [] } : {}), // ((beta 7.30) its highlight (report.movable hl) and its fills drawn
       ...(m.paths ? { paths: m.paths, can: { ...(m.can || {}) } } : {}), // ((beta 7.26, grid and reference items) a reference line's or area's parts (model metres)
       ...(m.kind === 'towerarrow' ? { arrow: { ...JSON.parse(JSON.stringify(m.arrow || {})), page: drwArwCurve(drwArwNow(m)).map((q) => { const [px, py] = drwPx(q); return [r.left + px / d, r.top + py / d]; }) } } : {}) }; }), // ((beta 7.25, tower arrow) its curve as drawn now, in page pixels
-      sel: drw.mvSel || null, drag: drw.mvDrag ? { id: drw.mvDrag.id, line: drw.mvDrag.line || null, dx: drw.mvDrag.dx / d, dy: drw.mvDrag.dy / d, ...((() => { const Z = drw.mvDrag.snap || drw.mvDrag.nend; return Z ? { ends: (Z.ends || []).map((x) => ({ q: x.q, why: x.why, n: x.n, on: x.on })), end: Z.end ? { q: Z.end.q, why: Z.end.why, n: Z.end.n, on: Z.end.on } : null } : {}; })()), lines: (drw.mvDrag.lines || []).map((L) => [L[0], L[1] / d]), kbd: !!drw.mvDrag.kbd } : null, phDrag: drw.phDrag ? { id: drw.phDrag.id, dx: drw.phDrag.dx / d, dy: drw.phDrag.dy / d, lines: (drw.phDrag.lines || []).map((L) => [L[0], L[1] / d]) } : null, nudge: drw.nudge ? { ...drw.nudge } : null, /* ((beta 7.21, editing aids) a drag's guides (axis, at: page pixels from the plan's corner), a burst of nudges) */ pins: Object.fromEntries(PIN_KEYS.map((k) => [k, JSON.parse(JSON.stringify(pmeta(drw.project)[k] || {}))])),
+      sel: drw.mvSel || null, drag: drw.mvDrag ? { id: drw.mvDrag.id, arw: drw.mvDrag.arw || null, line: drw.mvDrag.line || null, dx: drw.mvDrag.dx / d, dy: drw.mvDrag.dy / d, ...((() => { const Z = drw.mvDrag.snap || drw.mvDrag.nend; return Z ? { ends: (Z.ends || []).map((x) => ({ q: x.q, why: x.why, n: x.n, on: x.on })), end: Z.end ? { q: Z.end.q, why: Z.end.why, n: Z.end.n, on: Z.end.on } : null } : {}; })()), lines: (drw.mvDrag.lines || []).map((L) => [L[0], L[1] / d]), kbd: !!drw.mvDrag.kbd } : null, phDrag: drw.phDrag ? { id: drw.phDrag.id, dx: drw.phDrag.dx / d, dy: drw.phDrag.dy / d, lines: (drw.phDrag.lines || []).map((L) => [L[0], L[1] / d]) } : null, nudge: drw.nudge ? { ...drw.nudge } : null, /* ((beta 7.21, editing aids) a drag's guides (axis, at: page pixels from the plan's corner), a burst of nudges) */ pins: Object.fromEntries(PIN_KEYS.map((k) => [k, JSON.parse(JSON.stringify(pmeta(drw.project)[k] || {}))])),
       lifted: PL && PL.lifted ? [...PL.lifted].map(([i, L]) => ({ id: M[i] ? M[i].id : i, off: L.off.slice() })) : [], undo: drwUndoStack.filter((u) => u.project === drw.project).map((u) => u.what), redo: drwRedoStack.filter((u) => u.project === drw.project).map((u) => u.what), own: PL && PL.own ? PL.own.length : 0,
       undoBtn: { hidden: $('drawUndo').hidden || $('drawUndo').disabled || $('drawIcons').hidden }, info: $('drawInfo').hidden ? null : $('drawInfo').textContent, // ((beta 7.12, Drawing edit) Undo in the row: not offered (greyed) with nothing to take back)
       sels: drwSels(), tools: Object.fromEntries(TOOL_KEYS.map((k) => [k, JSON.parse(JSON.stringify(pmeta(drw.project)[k] || {}))])), more: !!drw.tbMore, all: !!drw.tbAll, // ((beta 7.11, Drawing tools) the selection, what the tools keep, Select more, All like it)
@@ -33546,6 +35030,9 @@
     list: listPerms() ? JSON.parse(JSON.stringify(listPerms())) : null, pend: S.permPend ? JSON.parse(JSON.stringify(S.permPend)) : null, hold: !!permHold, admin: (() => { try { return permAdmin(); } catch (e) { return null; } })() });
   // ((beta 7.28, the full regression of 2.45.30) a function that keeps the team hooks of v2.43 (patchS, sync, load, render, on, ver, state, beta,
   // sendFile) as its own properties: beta 7.24's one replaced them, and every team regression (t2433c, t24333a–f, smoke21, t243a…) stopped at patchS)
+  window.__polecam.role13 = { rulesOff: () => rule13Diff(), role: () => role13(), v13: () => sheetV13(), later: (s) => { clk13 += s * 1000; qr13Tick(); }, pass: () => !!admPass(), join: () => S.join13 || null, look: () => newLook13(), pol: () => pol(), setup: () => setupOn(), appr: () => apprText(), read: (t, n) => readApproval(t, n), open: async (c, pub, dep) => handleInvite(`${webBase() || 'https://example.test/'}#i=${dep || 'DEMO-TEMPLATES-SHEET-0001'}.${c}.${(await keyPrint(pub)).slice(0, 12)}`, true) }; // (beta 7.85) for the tests
+  window.__polecam.beta = { test: TEST, store: STORE, web: () => webBase(), qr: (t, n, x) => showQr(t, n, x), send: (x, t) => shareText(x, t) }; // (beta 7.85) for the tests
+  window.__polecam.joining = { open: (t, sw) => handleInvite(t, sw), redeem: () => redeemInvite0(false, true), valid: (b) => validTeam(b), org: () => (ORG ? { ...ORG } : null) }; // (beta 7.85) for the tests
   window.__polecam.team = Object.assign(() => JSON.parse(JSON.stringify({ snap: S.teamSnap || null, me: S.teamMe || null, join: S.joinRole || null, adminMe: S.adminMe || null })), window.__polecam.team); // (beta 7.24, team setup) for the tests
   window.__polecam.permDraft = () => { const D = admDraft && admDraft.perm; return D ? { on: D.on, sheet: D.sheet, sheetOn: D.sheetOn, users: Object.fromEntries([...D.users.entries()].map(([e, u]) => [e, { ...u, f: { ...u.f } }])), chg: [...D.chg] } : null; };
   window.__polecam.drwChg = () => { const ch = $('drawChg'), B = $('drawChgBox'), b = ch.getBoundingClientRect(), C = drw ? drwChgCount(drw.project) : null;
@@ -33621,6 +35108,7 @@
       perf: drw.ph && drw.ph.perf ? { ...drw.ph.perf } : null, keepHid: !!(drw.ph && drw.ph.keepHid), showHid: !!drw.showHid, kept: !!(drw.ph && drw.ph.kept), roadsUnder: drw.rkDrawn || 0 }; }; // ((beta 7.20, Drawing) where the plan shown's time went; Show hidden // ((beta 7.14, Changed by hand) the chip (7.9–7.13: phAll, the placed by hand chip))
   /* (beta 7.10, Plan kept) for tests: what is kept with a project's plan (the grid, the roads: each place's area, where they came from, when, how many), a display
      list's hash (the Drawing's plan; or the one dxfpdf.js's planList makes of a DXF and its report, on the page: an export's) */
+  window.__polecam.refParse = parseKml; window.__polecam.odnKmz = () => (odnKmzNet(projPoints()) || {}).kml || ''; // ((beta 7.81) the tests)
   window.__polecam.refGeo = async (n) => { const g = await refGeoFor(n || S.project); return g ? { points: g.points.map((p) => ({ n: p.n, f: p.f, col: p.col || null, ic: p.ic || null, ...(p.odn ? { odn: { ...p.odn, el: !!p.x } } : {}) })), lines: g.lines.map((l) => ({ n: l.n, f: l.f, k: l.c.length, col: l.col || null })), polys: g.polys.map((a) => ({ n: a.n, f: a.f, k: a.c.length, holes: (a.h || []).length, col: a.col || null })), icons: Object.fromEntries(Object.entries(g.icons || {}).map(([k, v]) => [k, { w: v.w, h: v.h, type: v.type }])) } : null; }; // ((beta 7.24, houses and reference) tests: the reference as read)
   window.__polecam.planKept = async (n) => { const nm = n || S.project, m = pmeta(nm), K = await rkGet(nm).catch(() => null);
     return { grid: m.planGrid ? JSON.parse(JSON.stringify(m.planGrid)) : null, id: (m.planRoads || {}).id || null, roads: K ? K.parts.map((x) => ({ bb: x.bb, nb: x.nb, zone: x.zone, src: x.src, at: x.at, roads: x.roads.length, pois: x.pois.length, note: x.note, names: x.roads.map((r) => r.name), ...(x.houses ? { houses: x.houses.length, hsrc: x.hsrc } : {}) })) : null, ...(m.refPick ? { refPick: JSON.parse(JSON.stringify(m.refPick)) } : {}) }; }; // ((beta 7.14, Roads again) and the roads' names; (beta 7.24, houses and reference) their houses; the reference's picks)
@@ -33667,7 +35155,7 @@
   window.__polecam.napSyms = () => spliceNapSyms(); // ((stage 40, item 153) for tests)
   window.__polecam.drwShow = (id) => { if (!drw || !drw.items.some((x) => String(x.p.id) === String(id))) return false; drw.found = String(id); drawCefShow(String(id)); return true; }; // (stage 30, item 80: what Show on the Drawing does once the Drawing is open)
   window.__polecam.drwFound = () => { const it = drw && drw.found ? drwEdById(drw.found) : null, sy = it ? drwSymOf(it) : null; return it ? { id: String(it.p.id), at: drwAt(it), sym: sy && sy.at, plan: drwPlanOn(), sel: drw.sel != null ? String(drw.sel) : null, cx: drw.view.cx, cy: drw.view.cy, info: $('drawInfo').textContent } : null; }; // (stage 30, item 80)
-  window.__polecam.shareOpen = { geo: () => geoOnPlan(), bothName: (n, w) => bothName(n, w), tplUse: (n) => JSON.parse(JSON.stringify(projTpl(n || S.project))), tplHashHere: () => tplHashHere(), logoHash: async (n) => { const r = await logoFor(n || S.project); return r && r.data ? strHash(r.data) : ''; }, seedHash: async (n) => { const t = await seedText(n || S.project); return t ? strHash(t) : ''; }, cefHash: async (n) => { const t = await cefTplNow(n || S.project); return { kind: t.kind, name: t.name, hash: strHash(t.text), shared: !!t.shared }; }, /* ((beta 7.57, E17)) */ sweep: () => tplSweep(), del: async (n) => { try { await deleteProjectNow(n); } finally { busy(false); } }, look: () => lookNow(), refPick: (n) => JSON.parse(JSON.stringify(refPickOf(n || S.project) || null)), pre: (id) => { const r = points.find((x) => x.id === id); return r ? { pre: recPre(r), mark: markKey(r), typeP: r.typeP || '' } : null; },
+  window.__polecam.shareOpen = { geo: () => geoOnPlan(), bothName: (n, w) => bothName(n, w), tplUse: (n) => JSON.parse(JSON.stringify(projTpl(n || S.project))), tplHashHere: () => tplHashHere(), company: (n) => expCo(pmeta(n || S.project)), logoHash: async (n) => { const r = await logoFor(n || S.project); return r && r.data ? strHash(r.data) : ''; }, seedHash: async (n) => { const t = await seedText(n || S.project); return t ? strHash(t) : ''; }, cefHash: async (n) => { const t = await cefTplNow(n || S.project); return { kind: t.kind, name: t.name, hash: strHash(t.text), shared: !!t.shared }; }, /* ((beta 7.57, E17)) */ sweep: () => tplSweep(), del: async (n) => { try { await deleteProjectNow(n); } finally { busy(false); } }, look: () => lookNow(), refPick: (n) => JSON.parse(JSON.stringify(refPickOf(n || S.project) || null)), pre: (id) => { const r = points.find((x) => x.id === id); return r ? { pre: recPre(r), mark: markKey(r), typeP: r.typeP || '' } : null; },
     /* (tests) a file of one project opened with a mode (mode: 'replace' | 'both', as the team mailbox does after its question); with no mode restoreMeta refuses a name already on this phone ((beta 7.57, no merge) nothing is put together) */
     raw: async (b64, mode) => { const z = await zipReader(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))])), dec = (u) => new TextDecoder().decode(u); // (the writing itself, with no question before it: what it does when a caller has not asked)
       const b = JSON.parse(dec(await z.get('bundle.json'))), meta = JSON.parse(dec(await z.get(b.projects[0].file))), by = b.exportedBy || {}, U = b.update || {};
@@ -33676,6 +35164,7 @@
   window.__polecam.fileNewer = (by, me) => fileNewer(by, me); window.__polecam.noPlan = () => { const n = $('drawNoPlan'); return !n ? null : { why: drw ? drw.noPlan || null : null, shown: !n.hidden, text: n.hidden ? '' : n.querySelector('span').textContent, btns: n.hidden ? [] : [...n.querySelectorAll('button')].filter((b) => !b.hidden).map((b) => b.textContent), edits: drw ? drwEditsN(drw.project) : 0 }; }; // ((beta 7.50, shares shown) tests: a file's app against this one; the Drawing's notice when it has no plan to show)
   window.__polecam.drwView = (o) => { if (drw && drw.view) Object.assign(drw.view, o); }; // (where it looks, not drawn yet: cx, cy metres, sc canvas pixels a metre)
   /** (tests) The Drawing drawn as before (its own labels, tags, cable labels) even with the plan's preview: on, or back to the plan. */
+  window.__polecam.split = { on: (v) => splitOn(v), off: (k) => splitOff(k || 'map'), now: () => ({ on: SP.on, panes: SP.panes.slice(), front: SP.front, stack: stack.slice() }) }; // (beta 7.82, for the tests)
   window.__polecam.drwPlanHold = (on) => { drwPlanHold = !!on; if (drw && !$('drawing').hidden) { drwPhHint(); drwPlanUi(); renderDrawLegend(); drawDrawing(); } };
   /** (tests) The first segment of the plan's first line of colour c (e.g. '#ff0000'), in page pixels and metres; null: none. */
   window.__polecam.drwPlanProbe = (c) => { const P = drw && drw.ph && drw.ph.plan; if (!P) return null; const { items, subs, pts } = P.raw;
@@ -33683,6 +35172,8 @@
       const a = [pts[2 * f] + P.origin[0], pts[2 * f + 1] + P.origin[1]], b = [pts[2 * f + 2] + P.origin[0], pts[2 * f + 3] + P.origin[1]];
       return { a: window.__polecam.drwPx(a[0], a[1]), b: window.__polecam.drwPx(b[0], b[1]), ma: a, mb: b, w: P.styles[items[k + 1]].w, dash: P.styles[items[k + 1]].dash }; }
     return null; };
+  window.__polecam.meterRead = (blob, nm) => meterRead(blob, nm); // ((beta 7.79) the tests)
+  window.__polecam.betaTag = betaTag;
   window.__polecam.drawView = () => (drw && drw.view ? { cx: drw.view.cx, cy: drw.view.cy, sc: drw.view.sc } : null); // beta 4.3 (tests): where the Drawing looks
   window.__polecam.coops = () => ({ groups: coopGroups(), set: ed ? ed.coopSet || '' : '', name: ed ? (ed.boq || {}).ownerName || '' : '', owner: ed ? (ed.boq || {}).owner || '' : '', area: ed ? coopArea() : null }); // beta 4.3 (tests)
   window.__polecam.cef = { odfSync: (n) => cefOdfSync(n || S.project), odfDiffs: (n) => JSON.parse(JSON.stringify(cefOdfDiffs(n || S.project))), odfTarget: (pin, n) => { const nm = n || S.project, site = points.find((x) => x.id === pin && x.project === nm); const t = site ? cefOdfTarget(nm, site) : null; return t ? { id: t.p.id, rule: t.rule } : null; }, odfGate: (w) => cefOdfGate(w || 'test'), /* ((beta 7.61, D) tests) */ open: (n, o) => cefOpen(n, o), plans: (n) => JSON.parse(JSON.stringify(cefPlans(n || S.project))), of: (n) => JSON.parse(JSON.stringify(cefOf(n || S.project))), isCef: (n) => isCefProj(n), lock: () => cefLockText(S.project), now: () => (cefNow ? { ...cefNow } : null),

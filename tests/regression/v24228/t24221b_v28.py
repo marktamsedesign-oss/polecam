@@ -83,7 +83,7 @@ async def main():
         await pg.screenshot(path=OUT + '/style_callout.png')
         await pg.click('#stPole > summary'); await W(pg, 300); await pg.click('label[for="psCA"]'); await W(pg, 300)  # (beta 6.7, UX step 4: Basic › Clamp types beside each pole, the one switch; (Plan style cards): in Pole details and span lengths)
         off = await pg.evaluate("__polecam.S.exp.dxfClampType")
-        await pg.click('#stReset'); await W(pg, 400); await pg.locator('#askBox button.primary').first.click(); await W(pg, 400)  # (Reset… says what it resets first)
+        await pg.click('#psStdUse'); await W(pg, 400); await pg.locator('#askBox button', has_text='Everything').first.click(); await W(pg, 400)  # (beta 7.80, interface fix 25, changed on purpose: one way back at the top, Back to the company standard… › Everything; was Reset to recommended at the foot)
         st2 = await pg.evaluate("[__polecam.S.plStyle || null, __polecam.S.exp.dxfClampType]")
         check('G2. clamp types off from Plan style (the Drawing\'s CA button the same setting); Reset…: in the label, on again', off is False and st2[0] is None and st2[1] is True, (off, st2))
         await close_sheets(pg); await W(pg, 400)

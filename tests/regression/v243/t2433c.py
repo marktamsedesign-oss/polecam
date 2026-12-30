@@ -54,6 +54,8 @@ async def new_ctx(p, udir, w=412):
     return ctx, pg, errs
 async def close_sheets(pg):
     for _ in range(8):
+        # (changed on purpose in beta 7.83, the owner's gap N11: Back on New project with something typed asks "Leave without making the project?"; this helper leaves)
+        if await pg.locator('#askBox:not([hidden]):has-text("Leave without making the project?")').count(): await pg.locator('#askBox button:text-is("Leave")').click(); await W(pg, 250); continue
         if await pg.locator('#askBox:not([hidden])').count(): await pg.locator('#askBox button').first.click(); await W(pg, 250); continue
         if await pg.locator('section.sheet:not([hidden])').count() == 0: break
         await pg.go_back(); await W(pg, 250)
@@ -224,8 +226,9 @@ async def main():
             # (beta 7.8: the project's mailbox icon went in the 12 Nov 2026 upload (beta 3.4). The Fixes icon (the wrench) comes first;
             # nothing waiting shows as no dot on Projects)
             tools = await A.eval_on_selector_all('#curTools .tmtool', "(d) => d.map((x) => x.dataset.tool)"); fi = await A.evaluate(FIX_ICON_JS); dot = await A.evaluate(DOT_JS)
+            # (beta 7.80, interface fix 13, changed on purpose: one Delete for a project, in its More menu; the bin only while there is no folder)
             # (beta 7.67: a new project is filed in its folder as it is made, so its More icon (pfmove) is there the first time Projects opens; in 7.66 from the second)
-            check('A7 the project tools (icons): Fixes (nothing asked yet), Send, Share, KMZ, More, Delete; no mailbox icon, and no dot on Projects (nothing waiting)', tools == ['fix', 'send', 'share', 'ref', 'pfmove', 'del'] and fi == ['', False, True] and not dot, (tools, fi, dot))
+            check('A7 the project tools (icons): Fixes (nothing asked yet), Send, Share, KMZ, More (with Delete task… in it); no mailbox icon, and no dot on Projects (nothing waiting)', tools == ['fix', 'send', 'share', 'ref', 'pfmove'] and fi == ['', False, True] and not dot, (tools, fi, dot))
             # ---------- 2. Pedro downloads his task
             await projects(B)
             ib = await inbox(B); await B.screenshot(path=f'{OUT}/p_inbox.png')

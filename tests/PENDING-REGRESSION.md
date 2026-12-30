@@ -4,6 +4,106 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.86 / 2.45.88 (on beta 7.85 / 2.45.87; main goes from 2.45.80 to 2.45.88 with the same files): the ten points of 30 Dec 2026 and the five gaps of the settings. Done
+
+- **Whole suite, once, on the finished copy (30 Dec 2026):** 617 files: 579 passed, 0 failed, 38 skipped (they need the private inputs). 92 minutes. The data link tests in it: 77 of 77.
+- **A whole run before the five gaps:** 614 files: 573 passed, 38 skipped, 3 failed: `plan-export` and `drawing-tools` (changed on purpose, as README's "What changed" says) and `odn-link-proposal-undo` (a fault of the app: a pole tapped out could not be tapped back where a new pole stood on its place; fixed, the test as it was).
+- **main 2.45.88:** the same files but for the `-b7.86` of `VERSION`: only `tests/offline.test.cjs` and `tests/offline.spec.cjs` were run on it.
+- **Not checked here:** a real phone, the real online sheet, real email, and the 38 files that need the private inputs.
+
+## Beta 7.85 / 2.45.87 (on beta 7.84 / 2.45.86; main is 2.45.80): the exporter's logo, mini NAP boxes, Dummy NAPs counted, a KMZ to Map Layers; the new settings (vendors, admins, sheet script v2.43.13)
+
+The owner (29 Dec): four photos and the settings prompt (its four parts in one beta, the suggested answers A to E). In the README's "What changed" (beta 7.85 / 2.45.87), with every older test changed on purpose, and in CLAUDE.md ("Vendors,
+admins and the online sheet"). New: the files under "Beta 7.85 / 2.45.87" in `tests/regression/REQUIRED.txt`.
+
+- The whole suite once, on commit 3cd208e (29 Dec 2026): 600 files, 559 passed, 38 skipped (private inputs, the same 38 as before), 3 failed, each put right after it and run again. In the app: `views-side-by-side` (a tap on the splicing beside the
+  Drawing was lost while its page loaded again; the page now reports at its first line). The owner's new wish names the change: `odn-dummy-nap-labelled-as-a-nap`, `odn-v2-nap-block` (the words of the new key on the PROJECT AREA map).
+- A first run on 3e97adc was cut after 44 files (the machine was paused); it showed six failures, all put right before the run above: the plan's font files where `dxfpdf.js` loads alone (`drawing-notes`, `drawing-labels`, `drawing-share`), the
+  Tutorial's list (`tour`, `tutall`), how a test tool waits in a page that runs only its own scripts (`t229b`).
+- After it, on commit c00f79a (the admin guide's words, a new list on a new sheet, the first line of the three framed pages): the data links 270 of 270 checks in 76 files; the 116 files around those changes, all pass (every splicing and CEF page test,
+  the new files of this beta, the joining, Tutorial, offline, theme and template tests, the sheet script's own test with 140 checks).
+- Not checked here: a real phone, the real sheet, real email; Google's own limits on a script; the time a slow phone takes for the longer PIN.
+
+## Beta 7.84 / 2.45.86 (on beta 7.83 / 2.45.85; main is 2.45.80): one standard on every network type, the Dummy NAP of Access on the ODN, the highlight with no gap, Edit on the ODN's splicing
+
+The owner (29 Dec): seven photos and the general rule, with an answer to each choice. In the README's "What changed" (beta 7.84 / 2.45.86), with every older test changed on purpose, and in CLAUDE.md ("One standard on every network
+type"). New: the files under "Beta 7.84 / 2.45.86" in `tests/regression/REQUIRED.txt`.
+
+- The whole suite once, on commit fff8775 (29 Dec 2026): 575 files, 526 passed, 38 skipped (private inputs, the same 38 as before), 11 failed, each put right after it and run again. Fixed in the app: `odn-area-line-styles` (a
+  class name shared by two rows), `splicing-buttons-44-on-phone` (the ODN splicing's row of tools on a 360 px phone), `rta-strategy` and `find-setting` (the new Plan style card's place), `fields-that-must-travel` (how a CORE or ACCESS plan is
+  drawn is now dated with the project's own settings). Changed on purpose, see the README: `plan-export`, `plan-templates`, `t24224b`, `drawing-tap-card-open-record`, `odn-drawing-right-click-splicing-and-cable-space`. The headers of seven new
+  tests: `regression-suite-intact`.
+- After those changes, on commit dac1f1a: the data links, 267 of 267 checks in 75 files (`link-*`), and the 19 files touched last; on commit 547b524 (one line more, for a 360 px phone) the 30 test files that open a splicing page on a phone.
+- On 300 made-up towns of each version, 7.83 against 7.84: Dummy NAPs within 500 m of a NAP box 97 and 77 before, 0 and 0 now, as many LCPs; turns at a crossing that nothing held 28 and 22 before, 0 and 0 now.
+- Not checked here: a real phone (a finger that drags a box on the ODN splicing, the phone's own Back in Edit).
+
+## Beta 7.83 / 2.45.85 (on beta 7.82 / 2.45.84; main is 2.45.80): one highlighted link, Dummy NAP, one 1:16, no cable over a property, IDs and boundaries from the splicing, sixteen data link gaps
+
+The owner (29 Dec): eight photos and two lists of gaps (39 to 42, N1 to N12), with an answer to each choice. In the README's "What changed" (beta 7.83 / 2.45.85), with every older test changed on purpose, and in CLAUDE.md. New: the files
+under "Beta 7.83 / 2.45.85" in `tests/regression/REQUIRED.txt`; each was run on the commit before its fix and fails there.
+
+- The whole suite once, on commit 69a2c10 (29 Dec 2026): 560 files, 519 passed, 38 skipped (private inputs, the same 38 as before), 3 failed, each put right after it and run again: `odn-splicing-goes-to-map-and-drawing.spec.cjs`
+  and `t2433c.py` (both changed on purpose, see the README) and `satellite-tomtom-closeups.test.cjs` (a name in the new code looked like TomTom's; the code was changed, not the test). After 69a2c10 the app changed in that one name only.
+- The data links: 264 of 264 checks in 73 files (`link-*`).
+- The corner rule on a sample with real roads (not in this repository): spans that go over a lot 2 before, 0 now; the farthest into a lot 5.9 m before, 2.0 m now.
+- Not checked here: the Android app's own Back button on a phone; a real phone whose storage is full; two windows in Safari.
+
+## Beta 7.82 / 2.45.84 (on beta 7.81 / 2.45.83; main is 2.45.80): Auto design along the roads, one main trunk, closures the same on every page, views side by side
+
+- The whole suite once, on commit 458372c (27 Dec 2026): 534 files, 494 passed, 38 skipped (private inputs), 2 failed. Both put right after it and run again: `plan-tabs-on-every-drawing.spec.cjs` (the new button for the views
+  did not fit the Drawing's header on a 360 px phone: on a phone it is one of the round tools now) and `tutorial-search.test.cjs` (a sentence of the tutorial). With them the 31 files that read the Drawing's header, its round
+  tools or the tutorial: all passed.
+- The data links: 198 of 198 tests in 57 files (`link-*`), here and on GitHub.
+- New: `odn-auto-design-on-the-roads.test.cjs`, `odn-auto-design-one-trunk.test.cjs`, `odn-auto-design-unused-poles-hidden.spec.cjs`, `odn-boundary-enter-esc-right-click.spec.cjs`, `odn-drawings-show-every-box-and-closure.test.cjs`,
+  `views-side-by-side.spec.cjs`, `link-odn-closure-id-on-every-page.spec.cjs`, `link-odn-surveyed-pole-in-place-of-a-new-one.spec.cjs`, `link-odn-one-trunk-design-in-the-kmz-and-the-as-built.spec.cjs`. Those that can run on 7.81 fail there.
+- Not checked here: a real site's roads (only the sample's and made-up towns), the APK on a phone, and the views on a real tablet.
+
+## Beta 7.81 / 2.45.83 (on beta 7.80 / 2.45.82; main is 2.45.80): the meter reader, the fewest LCPs, ODF ports of a leg, clusters and boundaries edited
+
+The owner (26 Dec): five points, with answers to each choice. In the README's "What changed" (beta 7.81 / 2.45.83), with the three older tests changed on purpose, and in CLAUDE.md. New: the 7 files under "Beta 7.81 / 2.45.83" in
+`tests/regression/REQUIRED.txt`; links 50 and 51 in `DATA-LINKS.txt`, and link 47 has one more test. On beta 7.80, 17 of the first 22 of their checks fail and the file of the reading rules stops; the 5 that pass are about what had to
+stay as it was.
+
+The data link tests: 54 files, 190 of 190 checks.
+
+The whole suite on this release (26 Dec, on 0ae0323, before the push), in one go: 525 files, 486 passed, 38 skipped (the same 38 as before), 1 failed: `find-setting.spec.cjs`, whose list of the ODN rows did not have the new one. It has
+now, and passes: 14 of 14. After 0ae0323 only that test and documents changed.
+
+The meter reader was measured on pictures that are not in this repository (tools/meter-reader/README.md). Not tried here: photos of the owner's own meters, outdoors, on a phone; Safari on an iPhone; the time it takes on a slow phone.
+
+## Beta 7.80 / 2.45.82 (on beta 7.79 / 2.45.81; main is 2.45.80): zoom, NAP numbers along the cable, a photo for each trial, data link gaps 35 to 38, the 26 interface fixes
+
+The owner (25 and 26 Dec): six points of his own and two lists, with his answers to each choice. In the README's "What changed" (beta 7.80 / 2.45.82), with every older test changed on purpose, and in CLAUDE.md. New: the 36
+files under "Beta 7.80 / 2.45.82" in `tests/regression/REQUIRED.txt`; links 48 and 49 in `DATA-LINKS.txt`.
+
+The new tests were run on beta 7.79 too: 79 of their 87 checks fail there; the 8 that pass are about what had to stay as it was.
+
+The data link tests: 51 files, 181 of 181 checks.
+
+The whole suite on this release (26 Dec, on 99eb269, before the push), in one go: 518 files, 477 passed, 38 skipped (the same 38 as before), 3 failed: `t2433c` (the bin on a project's card), `t229a_v26` (a tap on the app's
+name) and `t243a` (the BETA tag). Each named a button that a fix the owner picked had moved (13, 6 and 6). They were changed on purpose and pass: 80 of 80, 16 of 16, 33 of 33. Two more Python tests that need private
+files, `t24221b_v28` and `t24226a_v28`, were changed for fix 25 and could not be run here. After 99eb269 only tests and documents changed.
+
+Not tried here, for a real phone: the zoom with fingers, the camera for each trial, Safari on an iPhone, reading outdoors, and the number read from a real meter's photo.
+
+## Beta 7.79 / 2.45.81 (on beta 7.78 / 2.45.80): the number and unit read from a meter's photo, dBm and dB, data link gaps 30 to 34
+
+The owner (25 Dec): a list of five data link gaps, in the order 30, 31, 32, 34, 33, a commit and a test each, and a reader for the photo of the power meter. In the README's "What changed" (beta 7.79 / 2.45.81) and in
+CLAUDE.md. New: the files under "Beta 7.79 / 2.45.81" in `tests/regression/REQUIRED.txt` and one more test in `link-odn-project-details-and-its-olt`; link 47 in `DATA-LINKS.txt`. No older test was changed.
+
+Each gap's test was run on the app before its fix and failed there: 30 with a picture without a source; 31 with the approver still named and the project approved; 32 with `DEMO OLT` alone and no note; 34 with `PLA-0042`
+on the title sheet, the title block and the CEF plan; 33 with "It has changed since" and the button.
+
+The reader, on 130 made-up screens (`tests/regression/_meter.cjs`; five looks, tilted, blurred, with glare): 121 read right, 9 not read, none read wrong; the unit right on 120 and not read on 1. One of them was misread at
+first (`29.54 dB` as `29.544`) and made the rule that a third decimal needs its unit after it. The reader of the Android app (ML Kit) was only imitated here. It has **not** been tried on photos of real meters yet: the
+sites with sample pictures are closed to the session.
+
+The data link tests: 43 files, 147 of 147 checks.
+
+The whole suite on this release (25 Dec, on f198400, before the push), in one go: 482 files, 444 passed, 38 skipped (the same 38 as before), none failed. A first run, on 514a84f, was stopped after three files of the
+splicing page had failed (`link-odn-nap-splitter-on-every-page`, `odn-splicing-goes-to-map-and-drawing`, `odn-splicing-shows-the-exact-nap`): a new style had the name of the highlighter's drawing and moved it.
+Corrected in the app; no test was changed for it.
+
 ## Beta 7.78 / 2.45.80 (on beta 7.77 / 2.45.79; main is 2.45.69): the power meter test with photos, an ODN's project details, data link gaps 26 to 29
 
 The owner (25 Dec): two photos and a sample (kept out of the repository) and a list of four data link gaps, in the order 29, 28, 26, 27, a commit and a test each. In the README's "What changed" (beta 7.78 / 2.45.80) and
@@ -26,6 +126,10 @@ three above): 264 passed, 1 skipped (one of the 38), none failed.
 
 Found on the way and not changed: when the named As-Plan of an As-Built has none of its records and no other project has them (the As-Plan deleted, and another project given its name), the As-Built still compares
 with the project of that name, as before (the owner's prompt: "else the name as it is, as today").
+
+**Main 2.45.80 (25 Dec; the owner: "If previous beta test is a full regression passed then Push to main"):** everything of beta 7.69 to 7.78. First the files that had not run again on the final code (174 of them, on
+d470f64): all passed; six of them only when repeated by themselves, the first time the computer was overloaded by other work beside them. So every file on the final code: 476 files, 438 passed, 38 skipped, none failed. On
+main's copy the offline tests (8 of 8) and the difference against beta (only `VERSION`).
 
 ## Beta 7.77 / 2.45.79 (on beta 7.76.1 / 2.45.78; main is 2.45.69): the highlighter, the NAP boxes and the areas on the map; the ODN plan and its BOQ
 

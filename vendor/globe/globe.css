@@ -113,6 +113,7 @@ body.deskpane .pp-head{padding:6px 8px}body.deskpane .pp-foot{padding:5px 10px;f
 #ggBar button:focus-visible{outline:2px solid var(--hi);outline-offset:-2px}
 #ggBar button[aria-pressed=true]{background:var(--gg);color:var(--gg-ink)}
 #ggBar .sep{width:1px;align-self:stretch;background:rgba(255,255,255,.25);margin:4px 4px}
+body.gg-on:has(#ggBar:not([hidden])) :is(#ggLayAdd,#ggLayImport){display:none} /* (beta 7.80, interface fix 21) Folder and Import once: in the top bar while the Globe's tools are there; in the Layers heading only while they are not */
 body.gg-on #projectBtn{flex:0 1 auto;margin-left:auto;max-width:min(460px,38vw)}
 body.routing #ggBar,body.fixing #ggBar,body.visiting #ggBar,body.xcdraw #ggBar,body.xfix #ggBar,body.xcbar #ggBar{opacity:.55}
 
@@ -246,3 +247,5 @@ body.routing .gg-i,body.xcdraw .gg-i,body.fixing .gg-i,body.xfix .gg-i{pointer-e
 .gg-lrow .sw img.gg-own,#ggEd>header .sw img.gg-own{max-width:16px;max-height:16px;object-fit:contain}
 .gg-pin img.gg-own{display:block;object-fit:contain;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.5))}
 .gg-icons img.gg-own{object-fit:contain}
+/* (beta 7.86) the Temporary folder (not saved) and Keep (Make permanent) */
+.gg-lrow.tmp{border-top:1px dashed var(--line);margin-top:4px;padding-top:2px}.gg-lrow.tmp .nm{font-style:italic}.gg-lrow .kp{flex:none;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font:700 11px/1 var(--sans,inherit);padding:4px 7px;cursor:pointer}.gg-lrow .kp:hover{background:var(--soft)}

@@ -27,7 +27,7 @@ for (const [dn, dev] of [['computer', R.COMPUTER], ['phone', R.PHONE]]) test(`${
     assert.deepEqual(seen.ver, ['Version 2*', 'Version 1']); assert.deepEqual(seen.nap, ['1 × 1:16*', '2 × 1:8', '1 × 1:8']);
     assert.equal(seen.info.open, true); assert.equal(seen.info.pics, 2, 'a picture of each version'); assert.match(seen.info.w, /L901_N01/); assert.match(seen.info.w, /MADE-UP/, 'the pictures are made up');
     assert.equal(seen.shut, true, 'Esc closes the pictures, not New project');
-    assert.deepEqual((await R.metaOf(page, 'DEMO ODN 8')).odn, { ver: 2, nap: 8 });
+    assert.deepEqual((await R.metaOf(page, 'DEMO ODN 8')).odn, { ver: 2, nap: 8, ord: 1 }); /* (beta 7.80, ord: its NAPs are numbered along the route) */
     await N.openDetails(page); assert.deepEqual(await low(page, '.odnrow'), [], 'Project details'); assert.deepEqual(await N.chips(page, 'curOdnNap'), ['1 × 1:16', '2 × 1:8', '1 × 1:8*']); await page.click('#curOdnNap [data-v="16x1"]'); await page.waitForTimeout(300);
     assert.equal((await R.metaOf(page, 'DEMO ODN 8')).odn.nap, 16);
     await N.openStyle(page); await page.evaluate(() => { document.getElementById('stOdn').open = true; }); assert.deepEqual(await N.chips(page, 'psOdnNap'), ['1 × 1:16*', '2 × 1:8', '1 × 1:8'], 'Plan style: the same setting');

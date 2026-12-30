@@ -22,7 +22,7 @@ const report = (page) => page.evaluate(async () => { const X = window.PoleReport
 const unkept = (page, name) => page.evaluate((n) => { const V = window.__polecam, m = V.S.meta[n], F = { ...m.fromPlan }; if (!F.boq) throw new Error('none kept'); delete F.boq; V.S.meta[n] = { ...m, fromPlan: F }; V.persist(); }, name);
 /** The As-Plan deleted from the device (Projects › its card › Delete), the As-Built open again. */
 async function off(page, plan, built) {
-  await R.openProject(page, plan); await page.evaluate(() => document.getElementById('projectBtn').click()); await page.waitForTimeout(600); await page.click(`button.tmtool.del[aria-label="Delete ${plan}"]`); await R.asked(page); await R.press(page, 'Delete');
+  await R.openProject(page, plan); await page.evaluate(() => document.getElementById('projectBtn').click()); await page.waitForTimeout(600); await R.tapDelete(page, plan); await R.asked(page); await R.press(page, 'Delete');
   for (let i = 0; i < 40 && await page.evaluate((n) => window.__polecam.S.projects.includes(n), plan); i++) await page.waitForTimeout(150); await R.openProject(page, built);
 }
 const emptied = (f, was, why) => { const o = own(f.rows), w = own(was.rows); assert.deepEqual(Object.keys(o), Object.keys(w)); for (const k of Object.keys(o)) assert.deepEqual(o[k], ['', w[k][1], ''], `${k}: empty, never 0`); assert.ok(f.notes.some((t) => why.test(t)), `the note: ${f.notes.join(' | ')}`); assert.deepEqual(rest(f.rows), rest(was.rows), 'the other rows as they were'); };

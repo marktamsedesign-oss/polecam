@@ -226,7 +226,7 @@
     return '';
   }
   function list(k) { var P = ((C().ST.A || {}).photos) || {}; return Array.isArray(P[k]) ? P[k].filter(function (x) { return x && typeof x.id === 'string'; }) : []; }
-  function nameOf(k) { var c = C(), id = k.slice(k.indexOf(':') + 1); return k.indexOf('pt:') === 0 ? c.encWord(id) : 'Cable ' + window.UIenc.cabName(id); }
+  function nameOf(k) { var c = C(), id = k.slice(k.indexOf(':') + 1); return k.indexOf('rd:') === 0 ? 'the meter at ' + c.ptName(id.slice(0, id.lastIndexOf('|'))) + ' P' + id.slice(id.lastIndexOf('|') + 1) : k.indexOf('pt:') === 0 ? c.encWord(id) : 'Cable ' + window.UIenc.cabName(id); }
   /* why photos cannot be added here ('' : they can) */
   function why() { var c = C(); return c.ST.viewOnly ? 'View only: ' + c.viewWhy() + '. Nothing is changed here.' : !c.canHost('addPhoto') ? 'The app keeps the photos: open this page from the Drawing' : ''; }
   function when(t) { var d = new Date(t || ''); return isNaN(d) ? '' : d.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }

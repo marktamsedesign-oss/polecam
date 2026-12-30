@@ -1,6 +1,16 @@
 import asyncio, json as _json
 from playwright.async_api import async_playwright
 import os as _os
+# (beta 7.85, the page runs only its own scripts) Playwright asks a text given to wait_for_function again and again with the page's own eval, which the page no longer allows (nothing in the app uses it). So it is asked from here, as evaluate asks: the
+# same question, until it is true, with the same time allowed. What the tests check is unchanged.
+from playwright.async_api import Page as _Page, TimeoutError as _Late
+async def _wait_for_function(self, expression, *, arg=None, timeout=None, polling=None):
+    end = asyncio.get_event_loop().time() + (30000 if timeout is None else timeout) / 1000
+    while True:
+        if await self.evaluate(expression, arg): return
+        if asyncio.get_event_loop().time() > end: raise _Late(f'wait_for_function: {timeout or 30000} ms: {expression[:200]}')
+        await asyncio.sleep(0.1)
+_Page.wait_for_function = _wait_for_function
 CHROME = _os.environ.get('GESAA_CHROME') or None  # None: the Chromium that comes with Playwright (python -m playwright install chromium)
 BASE={'latitude':7.0412,'longitude':125.0861,'accuracy':3.5}
 # v2.15: the app has no default project; older tests that capture straight away get a test project seeded before load

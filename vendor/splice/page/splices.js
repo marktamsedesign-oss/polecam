@@ -49,8 +49,14 @@
   /* (demo 7, item 37) each cable end's place on the single line (A left, B right, C… below) and where it leads */
   function orient(id) { var P = ctx().plan, O = SP.orient ? SP.orient(P, id) : [], m = {}; O.forEach(function (e) { m[e.key] = e; }); return { list: O, by: m }; }
   function sideKey(id, S, r) { var ks = orient(id).list.filter(function (e) { return e.role === r && S.ends.indexOf(e.key) >= 0; }).map(function (e) { return e.key; }), mm = ks.filter(function (k) { return S.main && S.main.ends.indexOf(k) >= 0; }); return mm[0] || ks[0] || null; }
+  /** (beta 7.86, the owner, 30 Dec 2026, photos 10 and 11: "the letter label is not align, im ok if you put the A,B, C letter as long as it is align on all of its displays") One letter per cable end of a closure, the same on the drawing, in its ports, in the two
+      lists, on the fibers' headings and in what is typed: its place on the single line (A toward the start, B onward, C the branches); an end with no place there: the next letter not used. Before, the drawing and the ports said A and B for the left and the right one. */
+  function tagOf(id, k) {
+    var O = orient(id), e = O.by[k]; if (e) return e.tag; var had = O.list.map(function (q) { return q.tag; }), i = Jn().C(id).ends.filter(function (q) { return !O.by[q]; }).indexOf(k); if (i < 0) return '';
+    return 'ABCDEFGHJKLMNP'.split('').filter(function (c) { return had.every(function (t) { return t.charAt(0) !== c; }); })[i] || '';
+  }
   function leadOf(id, k) {
-    var e = orient(id).by[k]; if (!e) return { tag: '', txt: '→ ' + nm(farOf(k, id)) };
+    var e = orient(id).by[k]; if (!e) return { tag: tagOf(id, k), txt: '→ ' + nm(farOf(k, id)) };
     var N = e.path.map(nm), end = N[N.length - 1], via = N.slice(0, -1);
     return { tag: e.tag, role: e.role, txt: e.role === 'A' ? '← ' + end + (via.length ? ' (via ' + via.join(', ') + ')' : '') : e.role === 'B' ? '→ ' + end + (via.length ? ' (via ' + via.join(', ') + ')' : '') : '↓ → ' + N.join(' → ') };
   }
@@ -66,15 +72,15 @@
 
   /* (stage 35, item 121, the owner: "Highlight on the SLD which side it is being selected? this is to help users on their selected homing side")
      while a page with the left and right pickers is open (and the panel shown): the two cables picked, each from the closure to where it leads
-     (its cables on the single line, the same cable's first where two run side by side; their fibers on the detailed drawing), with its hole's letter and colour on the closure's face
-     (A: the left's, B: the right's; red new, blue existing). Screen only: drawn on the selection layer, never on the sheets, the PDF or the DXF */
+     (its cables on the single line, the same cable's first where two run side by side; their fibers on the detailed drawing), with its letter (tagOf, the same as in its ports) and its
+     colour (red new, blue existing). Screen only: drawn on the selection layer, never on the sheets, the PDF or the DXF */
   function sidesLit() {
     var at = String((ST.panel || {}).at || ''), x = ST.cx; if (!x || !ST.panelOn || !/^(enc|fdu):/.test(at) || at.slice(4) !== x.id || !document.querySelector('#pbody .sides')) return [];
     var P = ctx().plan, O = orient(x.id), out = [];
     [['L', x.A], ['R', x.B]].forEach(function (s) {
       var key = s[1], e = O.by[key], parts = ['cab:' + key]; if (!key) return;
       if (e && P && P.adj) for (var i = 0; i + 1 < e.path.length; i++) { var es = (P.adj.get(e.path[i]) || []).filter(function (q) { return q.o === e.path[i + 1]; }), q1 = es.filter(function (q) { return q.c.fid === e.fid; })[0] || es[0]; if (q1 && parts.indexOf('cab:' + q1.c.key) < 0) parts.push('cab:' + q1.c.key); }
-      out.push({ det: parts.map(function (q) { return 'fib:' + q.slice(4) + '|'; }) /* (beta 7.57, E2: its fibers' parts start with their cable's own key) */, side: s[0], key: key, at: x.id, hole: s[0] === 'L' ? 'A' : 'B', tag: e ? e.tag : '', color: cabCol(key), parts: parts, words: (s[0] === 'L' ? 'Left' : 'Right') + ' (its hole ' + (s[0] === 'L' ? 'A' : 'B') + '): ' + endName(key, x.id, true) + ' ' + leadOf(x.id, key).txt });
+      out.push({ det: parts.map(function (q) { return 'fib:' + q.slice(4) + '|'; }) /* (beta 7.57, E2: its fibers' parts start with their cable's own key) */, side: s[0], key: key, at: x.id, hole: tagOf(x.id, key), tag: e ? e.tag : '', color: cabCol(key), parts: parts, words: (s[0] === 'L' ? 'Left' : 'Right') + ' (' + tagOf(x.id, key) + '): ' + endName(key, x.id, true) + ' ' + leadOf(x.id, key).txt });
     });
     return out;
   }
@@ -124,8 +130,8 @@
       while (used[key]) { ly += 22; key = (left ? 'L' : 'R') + Math.round(ly / 22); } used[key] = 1;
       return '<g class="fport' + (ex ? ' ex' : ' nw') + (side ? ' on' : '') + '" data-cx="port" data-v="' + esc(k) + '" role="button" tabindex="0" aria-label="' + esc(endName(k, id)) + '">' +
         '<path d="M' + (px + (left ? -r : r)).toFixed(1) + ' ' + py.toFixed(1) + ' L' + (lx + (left ? 2 : -2)).toFixed(1) + ' ' + (ly - 3).toFixed(1) + '" class="flead"/><circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="' + r + '"/>' +
-        '<text x="' + px.toFixed(1) + '" y="' + (py + 3.5).toFixed(1) + '" class="fsz">' + (side || p.size) + '</text>' +
-        '<text x="' + lx.toFixed(1) + '" y="' + (ly - 1).toFixed(1) + '" text-anchor="' + an + '" class="flab">' + esc(cut(lab, 17)) + '</text><text x="' + lx.toFixed(1) + '" y="' + (ly + 9).toFixed(1) + '" text-anchor="' + an + '" class="flab2">' + esc(cut('→ ' + nm(far) + (main ? ' · main' : ''), 19)) + '</text></g>';
+        '<text x="' + px.toFixed(1) + '" y="' + (py + 3.5).toFixed(1) + '" class="fsz">' + esc(tagOf(id, k) || p.size) + '</text>' +
+        '<text x="' + lx.toFixed(1) + '" y="' + (ly - 1).toFixed(1) + '" text-anchor="' + an + '" class="flab">' + esc(cut(lab, 17)) + '</text><text x="' + lx.toFixed(1) + '" y="' + (ly + 9).toFixed(1) + '" text-anchor="' + an + '" class="flab2">' + esc(cut(p.size + 'C → ' + nm(far) + (main ? ' · main' : ''), 21)) + '</text></g>';
     }
   }
 
@@ -291,7 +297,7 @@
     h += sparesHtml(id);
     if (window.UIbyp && window.UIbyp.isByp(id)) return h + window.UIbyp.html(id);
     if (S.ends.length < 2) return h + '<div class="msg info">One cable ends here: nothing to splice.</div>';
-    h += '<div class="sec">Its ports' + C.info('Tap one: its cable opens below, on the left or the right (A, B on its port). + adds an existing cable at a free port.', 'About its ports') + '</div><div class="spl face">' + faceSVG(id, S, x) + '</div>';
+    h += '<div class="sec">Its ports' + C.info('Tap one: its cable opens below, on the left or the right. Its letter is the same on the drawing, here and below: A toward the start, B onward, C a branch. + adds an existing cable at a free port.', 'About its ports') + '</div><div class="spl face">' + faceSVG(id, S, x) + '</div>';
     return h + body(id);
   }
   /* (demo 4) the splicing itself: a closure's, and a dummy NAP's (it splices like a closure). (demo 5, item 19) kept as they were: the face, the
@@ -793,5 +799,5 @@
     if (s.live) { var lp = x.pick && x.pick.k === d.k && x.pick.f === d.f; x.pick = lp ? null : { k: d.k, f: d.f, side: d.side, live: true }; x.sel = null; window.UIpanel.renderPanel(); if (!lp) window.UI.toast('F' + d.f + ' of ' + endName(d.k, id, true) + ' is in use: tap the fiber it is joined to on the other side (as found)'); return; }
     x.pick = x.pick && x.pick.k === d.k && x.pick.f === d.f ? null : d; x.sel = null; window.UIpanel.renderPanel();
   }
-  window.UIspl = { setSpares: setSpares, sparesOf: sparesOf, sidesLit: sidesLit, found: found, straightAgain: straightAgain, orient: orient, leadOf: leadOf, setJoins: setJoins, discParts: discParts, mainHtml: mainHtml, pairSVG: pairSVG, body: body, cnt: cnt, html: html, bind: bind, act: act, splice: splice, tap: tap, cur: cur, endName: endName, confText: confText, STN: STN };
+  window.UIspl = { tagOf: tagOf, setSpares: setSpares, sparesOf: sparesOf, sidesLit: sidesLit, found: found, straightAgain: straightAgain, orient: orient, leadOf: leadOf, setJoins: setJoins, discParts: discParts, mainHtml: mainHtml, pairSVG: pairSVG, body: body, cnt: cnt, html: html, bind: bind, act: act, splice: splice, tap: tap, cur: cur, endName: endName, confText: confText, STN: STN };
 })();

@@ -232,8 +232,8 @@ test('a pole moved (its record): the plan made again with the places kept, what 
   await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((b) => b.textContent === 'Cancel').click()); await page.waitForTimeout(300);
   assert.ok((await lockOf(page)).meta.id, 'Cancel: the places kept');
   await page.evaluate(() => document.querySelector('#drawIcons [data-a="more"]').click()); await page.waitForTimeout(150);
-  assert.equal(await page.evaluate(() => !!document.querySelector('#drawIcoPop [data-a="rearr"]')), true, 'and under More'); await shot(page, 'fast-rearrange-more.png');
-  const n1 = (await pl(page)).made, id1 = (await lockOf(page)).meta.id, K1 = await page.evaluate(() => window.__polecam.planLockRead()); await page.evaluate(() => document.querySelector('#drawIcoPop [data-a="rearr"]').click()); await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => !!document.querySelector('#drawIcoPop [data-a="rearr"]')), false, 'not under More too ((beta 7.80, interface fix 18, changed on purpose) in the list only)'); await shot(page, 'fast-rearrange-more.png'); await page.keyboard.press('Escape'); if (!(await page.evaluate(() => !document.getElementById('drawChgBox').hidden))) await page.click('#drawChg'); await page.waitForTimeout(200);
+  const n1 = (await pl(page)).made, id1 = (await lockOf(page)).meta.id, K1 = await page.evaluate(() => window.__polecam.planLockRead()); await page.evaluate(() => document.querySelector('#drawChgBox [data-c="rearrange"]').click()); await page.waitForTimeout(300);
   await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((b) => b.textContent === 'Re-arrange').click());
   P = await shown(page, (s) => s.made > n1); assert.equal((await lockOf(page)).locked, false, 'let go: the plan made anew, its places found again');
   assert.deepEqual((await mvOf(page)).undo.slice(-1), ['re-arranged automatically'], 'one Undo step');

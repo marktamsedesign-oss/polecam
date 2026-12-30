@@ -74,6 +74,7 @@
         if (c.f) return `<c r="${ref}"${s}${typeof c.v === 'number' ? '' : ' t="str"'}><f>${xmlEsc(c.f)}</f><v>${c.v == null ? '' : xmlEsc(c.v)}</v></c>`; // ((beta 7.74) a formula, with the value it gives now: a phone's preview shows it too)
         if (c.v == null || c.v === '') return c.s != null ? `<c r="${ref}"${s}/>` : '';
         if (typeof c.v === 'number' && Number.isFinite(c.v)) return `<c r="${ref}"${s}><v>${c.v}</v></c>`;
+        if (c.r) return `<c r="${ref}"${s} t="inlineStr"><is>${c.r.map((x) => `<r><rPr>${x.b ? '<b/>' : ''}<sz val="${x.sz || 10}"/><color ${x.color ? `rgb="${x.color}"` : 'theme="1"'}/><rFont val="Calibri"/><family val="2"/></rPr><t xml:space="preserve">${xmlEsc(x.v)}</t></r>`).join('')}</is></c>`; // ((beta 7.80) words in parts, each with its own color: a photo not as typed)
         return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xmlEsc(c.v)}</t></is></c>`;
       }).join('');
       const ht = sh.heights && sh.heights[ri] ? ` ht="${sh.heights[ri]}" customHeight="1"` : '';

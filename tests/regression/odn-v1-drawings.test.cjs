@@ -6,6 +6,8 @@
    Nothing over other words, nothing off its sheet, no box cut by a sheet.
    Found: 2026-12-24. Fixed in: Beta 7.73 / 2.45.74.
    Changed on purpose in beta 7.75: the owner: "there is no 6C fiber right now. 12C light cable is the smallest as of now". A leg's cable is 12C; its ODF ports stay six.
+   Changed on purpose in beta 7.83, the owner (29 Dec 2026): "the NAP on the pole shows 1:16 but on the details splicing it shows 2x1:8 ... it should be 1:16 only": one 1:16 in Version 1 too (odn-v1-nap-is-one-1x16.test.cjs);
+   this test's network is one set on two 1:8s, as they all were before.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README.
    Every name, number and place is made up. */
 'use strict';
@@ -21,8 +23,8 @@ const at = (s, w) => s.prims.filter((p) => p.k === 'tx' && p.s === w).map((p) =>
 test('single line: the ODF and its legs, the counts, a row per sub-feeder with its LCPs beside their N01s, the branches under the box they leave from', () => {
   const D = V.draw(null, ['sld']), T = V.texts(D.sheets[0]); assert.equal(D.sheets.length, 1); assert.equal(D.sheets[0].head, 'SINGLE LINE DIAGRAM');
   for (const w of ['DEMO OLT', 'LCP: L901-L904, L906 (5)', '72 PORTS · APC', 'PORTS 1-12 FOR 2 LEGS, SIX EACH', 'MAIN FEEDER 1_72C', 'SUB-FEEDER 1_12F', 'L901-L904', 'LEG 1', 'SUB-FEEDER 2_12F', 'LEG 2', 'F2-5 ONTO F2-5', 'F8 ONTO F2', 'SUB-FEEDER 1 BRANCH 1', 'SUB-FEEDER 1 BRANCH 2']) assert.ok(T.includes(w) || T.some((t, i) => `${t} ${T[i + 1]}` === w), w); // (changed on purpose in Beta 7.76: a branch's name as large as the others, on two lines where its place is narrow)
-  assert.deepEqual(['LCP 1:4', 'NAP 16 PORTS', 'NAP 8 ACTIVE', 'LINES'].map((w) => after(T, w)), ['5', '8', '2', '144'], 'the counts'); assert.equal(T.some((w) => /1:16/.test(w)), false, 'no 1:16 on Version 1');
-  D.B.T.naps.forEach((z) => { assert.equal(T.filter((w) => w === z.id).length, 1, z.id); assert.equal(T[T.indexOf(z.id) + 1], z.size > 8 ? '16 PORTS' : '8 OF 16 ACTIVE', z.id); });
+  assert.deepEqual(['LCP 1:4', 'NAP 2 × 1:8', 'NAP 1:8, 8 ACTIVE', 'LINES'].map((w) => after(T, w)), ['5', '8', '2', '144'], 'the counts'); assert.equal(T.some((w) => /1:16/.test(w)), false, 'no 1:16 where every box is on two 1:8s'); // (changed on purpose in beta 7.83, the owner, 29 Dec 2026: a NAP 1x16 is one 1:16 in Version 1 too): the boxes of this network are set on two 1:8s, and say so
+  D.B.T.naps.forEach((z) => { assert.equal(T.filter((w) => w === z.id).length, 1, z.id); assert.equal(T[T.indexOf(z.id) + 1], z.size > 8 ? '16 PORTS, 2 × 1:8' : '8 OF 16 ACTIVE', z.id); });
   const s = D.sheets[0], y = (w) => at(s, w)[0][1]; assert.ok(Math.abs(y('L901_N01') - y('L902_N01')) < 0.5 && Math.abs(y('L902_N02') - y('L904_N02')) < 0.5 && Math.abs(y('L901_N01') - y('L904_N02')) < 8, 'one row for the leg (an N01\'s ID stands under its LCP)'); assert.ok(y('L901_N02') < y('L901_N01') - 15, 'the branch under its row'); assert.ok(y('L903_N01') < y('L901_N01') - 15); assert.ok(at(s, 'L901_N01')[0][0] < at(s, 'L902_N01')[0][0], 'the order of the cable');
   assert.ok(T.includes('F3-5') && T.includes('L902-L904'), 'the fibers of the LCPs farther on'); assert.deepEqual(C.problems(D), []);
 });

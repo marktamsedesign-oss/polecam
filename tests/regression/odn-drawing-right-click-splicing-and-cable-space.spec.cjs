@@ -31,7 +31,7 @@ for (const ver of [1, 2]) test(`computer, Version ${ver}: Go to splicing, the li
   try {
     await N.synced(page); await N.drawing(page); await settled(page);
     const two = L.recs.find((r) => r.nap && r.nap2), id = two.id; await look(page, two); let b = await item(page, `nap:${id}`), M = await rclick(page, b.x, b.y);
-    assert.deepEqual(M, ['edit', 'gospl', 'lk', 'opm', 'bound'], 'View: Edit this, Go to splicing ((beta 7.77, on purpose) Highlight its link, Draw its boundary; (beta 7.78, on purpose) Power meter test)'); if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-v${ver}-1.png` });
+    assert.deepEqual(M, ['edit', 'gospl', 'lk', 'opm', 'bound', 'ord'], 'View: Edit this, Go to splicing ((beta 7.77, on purpose) Highlight its link, Draw its boundary; (beta 7.78, on purpose) Power meter test; (beta 7.80, on purpose) Names and order)'); if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-v${ver}-1.png` });
     await page.click('#drawCtx [data-a="gospl"]'); const fr = await inSplicing(page); /* (beta 7.77) the exact NAP: picked, its row marked and in view */ { const z = await fr.evaluate((k) => { const S = window.AskPage, z = S.compute().naps.find((x) => x.rec === k), r = document.querySelector('#fib .at'), b = r && r.getBoundingClientRect(); return { want: z ? `nap:${z.key}` : '', is: S.state.at, id: z ? z.id : '', t: r ? r.textContent : '', on: !!b && b.top < innerHeight && b.bottom > 0 }; }, id); assert.equal(z.is, z.want); assert.ok(z.on && z.t.includes(z.id), JSON.stringify(z).slice(0, 200)); } const seen = await fr.evaluate((k) => { const B = window.AskPage.compute(), l = B.lcps.find((x) => x.pole === k || x.rec === k), e = l && document.querySelector(`[data-lcp="${l.key}"]`), r = e && e.getBoundingClientRect(); return { l: !!l, on: !!r && r.top < innerHeight && r.bottom > 0 }; }, id);
     assert.deepEqual(seen, { l: true, on: true }, 'the splicing stands at that LCP'); await back(page);
     // Edit: the tools of what is selected, then Go to splicing
@@ -68,11 +68,12 @@ test('phone: a NAP or LCP tapped on the Drawing has the splicing in its card, on
   } finally { await ctx.close(); }
 });
 
-test('an ACCESS project: the right-click menu as before', async () => {
+/* (beta 7.84, on purpose: the owner finalized on 29 Dec 2026 that Core and Access get the link highlighter and the ways of the boxes, Go to splicing among them; the ODN's own items stay the ODN's) */
+test('an ACCESS project: Go to splicing and the link highlighter, none of the ODN\'s own items', async () => {
   const P = 'DEMO ACCESS MENU', L = V1.toApp(P), meta = { ...L.meta, net: 'access' }; delete meta.odn; const { page, errors, ctx } = await env.open({ dev: R.COMPUTER, user: R.JUAN, seed: N.SEED, project: P, projects: { [P]: { recs: L.recs, meta } } });
   await ctx.route('https://overpass-api.de/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(STREETS) }));
   try {
-    await N.synced(page); await N.drawing(page); await settled(page); const r = L.recs.find((x) => x.nap && x.nap2); await look(page, r); const I = (await items(page)).filter((m) => m.id.includes(r.id) && m.kind !== 'span'); for (const m of I.slice(0, 6)) { const M = await rclick(page, m.x, m.y); assert.ok(!M || !M.some((x) => /^(gospl|cabgap)/.test(x)), `${m.id}: ${M}`); await page.keyboard.press('Escape'); await page.waitForTimeout(80); }
+    await N.synced(page); await N.drawing(page); await settled(page); const r = L.recs.find((x) => x.nap && x.nap2); await look(page, r); const I = (await items(page)).filter((m) => m.id.includes(r.id) && m.kind !== 'span'); for (const m of I.slice(0, 6)) { const M = await rclick(page, m.x, m.y); assert.ok(!M || !M.some((x) => /^(cabgap|bound|ord|opm)/.test(x)), `${m.id}: ${M}`); if (M && /^nap:/.test(m.id)) assert.ok(M.some((x) => /^gospl/.test(x)) && M.some((x) => /^lk/.test(x)), `${m.id}: ${M}`); await page.keyboard.press('Escape'); await page.waitForTimeout(80); }
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });

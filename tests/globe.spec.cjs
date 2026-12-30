@@ -90,6 +90,8 @@ before(async () => {
 });
 after(async () => { if (browser) await browser.close(); if (server) await new Promise((resolve) => server.close(resolve)); });
 
+/** ((beta 7.86) the owner: an import goes in the Temporary folder unless the user says so; these tests are of the Layers that are kept: the list itself is chosen in the Import box) */
+const saved = (page) => page.selectOption('#ggImpInto', '');
 const until = async (page, fn, arg, secs) => { try { await page.waitForFunction(fn, arg, { timeout: (secs || 15) * 1000, polling: 100 }); } catch (e) { throw new Error(`waited ${secs || 15} s for: ${String(fn).slice(0, 160)}`); } };
 async function boot(page) {
   await page.goto(base + 'index.html');
@@ -223,7 +225,7 @@ test('Layers: a folder and its pins, the tick goes to all in it, export one elem
   await view(page, 7.1010, 125.6030, 16);
   await page.click('#ggBtn'); assert.equal(await page.getAttribute('#ggBtn', 'aria-pressed'), 'true'); assert.equal(await vis(page, '#ggBar'), true);
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#ggBar button')].map((b) => b.textContent.trim())), ['Folder', 'Pin', 'Path', 'Polygon', 'Import', 'Export KMZ']);
-  await page.click('#ggLayAdd'); await edName(page, 'DEMO AREA 1');
+  await page.click('#ggBar [data-g="folder"]'); await edName(page, 'DEMO AREA 1'); // ((beta 7.80, interface fix 21, changed on purpose) Folder is in the top bar only)
   // the folder's right-click menu
   await rowMenu(page, 'DEMO AREA 1');
   assert.deepEqual(await menu(page), ['New folder', 'New pin', 'New path', 'New polygon', 'Copy', 'Cut', 'Import KMZ, KML or CSV…', 'Export this folder as KMZ', 'Edit: name, icon and style of all in it', 'Delete']);
@@ -454,13 +456,13 @@ test('Import a CSV, a KML and a KMZ; Export KMZ: the whole plan, read back', asy
   await page.click('#ggBtn');
   const give = async (name, data, mimeType) => { await page.setInputFiles('#ggFile', { name, mimeType: mimeType || 'application/octet-stream', buffer: Buffer.from(data) }); await until(page, () => !document.getElementById('ggImp').hidden && !/^Reading/.test(document.getElementById('ggImpSum').textContent)); }; // (beta 7.58) the box opens as the file is read ("Reading…", since 7.53): the summary once it is read
   await give('demo sites.csv', 'Name,Latitude,Longitude,Owner\nDEMO CSV 1,7.1010,125.6010,DEMO TELCO\nDEMO CSV 2,7.1020,125.6020,DEMO TELCO\n', 'text/csv');
-  assert.match(await page.textContent('#ggImpSum'), /2 pins/); await page.click('#ggImpYes'); await page.waitForTimeout(250);
+  assert.match(await page.textContent('#ggImpSum'), /2 pins/); await saved(page); await page.click('#ggImpYes'); await page.waitForTimeout(250);
   const kml = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>DEMO KML</name><Folder><name>DEMO HLD</name>
 <Placemark><name>DEMO FEEDER</name><Style><LineStyle><color>ff0000ff</color><width>3</width></LineStyle></Style><LineString><coordinates>125.6010,7.1010,0 125.6020,7.1020,0 125.6030,7.1020,0</coordinates></LineString></Placemark>
 <Placemark><name>DEMO SERVING AREA</name><Polygon><outerBoundaryIs><LinearRing><coordinates>125.60,7.10 125.61,7.10 125.61,7.11 125.60,7.10</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Folder></Document></kml>`;
-  await give('demo.kml', kml, 'application/vnd.google-earth.kml+xml'); await page.click('#ggImpYes'); await page.waitForTimeout(250);
+  await give('demo.kml', kml, 'application/vnd.google-earth.kml+xml'); await saved(page); await page.click('#ggImpYes'); await page.waitForTimeout(250);
   const kmz = GC.makeZip([{ name: 'doc.kml', data: `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>DEMO KMZ</name><Placemark><name>DEMO KMZ PIN</name><Point><coordinates>125.6040,7.1040,0</coordinates></Point></Placemark></Document></kml>` }]);
-  await give('demo.kmz', kmz, 'application/vnd.google-earth.kmz'); await page.click('#ggImpYes'); await page.waitForTimeout(250);
+  await give('demo.kmz', kmz, 'application/vnd.google-earth.kmz'); await saved(page); await page.click('#ggImpYes'); await page.waitForTimeout(250);
   const it = await G(page), names = it.map((x) => `${x.type}:${x.name}`);
   for (const w of ['pin:DEMO CSV 1', 'pin:DEMO CSV 2', 'folder:DEMO HLD', 'line:DEMO FEEDER', 'poly:DEMO SERVING AREA', 'pin:DEMO KMZ PIN']) assert.ok(names.includes(w), `${w} in ${names.join(', ')}`);
   assert.deepEqual(it.find((x) => x.name === 'DEMO CSV 1').data, [{ k: 'Owner', v: 'DEMO TELCO' }]);
@@ -531,7 +533,7 @@ test('a large plan (over the old 30 MB and 5,000 items): read with its count, Ca
   // read: what it holds; imported
   await page.evaluate(() => { document.getElementById('ggFile').value = ''; }); await page.setInputFiles('#ggFile', file); await until(page, () => !document.getElementById('ggImp').hidden, null, 20); await until(page, () => !document.getElementById('ggImpYes').hidden, null, 120);
   assert.equal(await page.textContent('#ggImpSum'), '24,000 pins, 300 paths, 100 polygons, in 25 folders.'); assert.match(await page.textContent('#ggImpMore'), /A large plan: zoomed out, the map shows a part of the pins/);
-  await shot(page, '6-big-read'); await page.click('#ggImpYes'); await until(page, () => window.__polecam.globe.G.items.length > 24000, null, 60); await page.waitForTimeout(600);
+  await shot(page, '6-big-read'); await saved(page); await page.click('#ggImpYes'); await until(page, () => window.__polecam.globe.G.items.length > 24000, null, 60); await page.waitForTimeout(600);
   assert.equal(await page.evaluate(() => window.__polecam.globe.G.items.length), 24426, '24,400 items, 25 folders and the folder they are put in'); assert.equal(await page.textContent('#ggLayN'), '24400');
   assert.ok((await toasts(page)).some((t) => /24,400 items imported into “Made-up plan”/.test(t)));
   // the map, all of it in view: a part of the pins, a few names; zoomed in: more names; closer: every pin and its name
@@ -579,7 +581,7 @@ test('Layers: rows picked with Ctrl and Shift and dragged: a folder into a folde
   await page.click('#ggBtn');
   const pin = (n, i) => `<Placemark><name>${n}</name><Point><coordinates>${(125.601 + i * 0.001).toFixed(4)},7.101,0</coordinates></Point></Placemark>`;
   const kml = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>DEMO ARRANGE</name><Folder><name>NORTH</name><open>1</open>${pin('N1', 0)}${pin('N2', 1)}</Folder><Folder><name>SOUTH</name><open>1</open>${pin('S1', 2)}</Folder><Folder><name>EAST</name><open>1</open></Folder>${pin('T1', 3)}${pin('T2', 4)}${pin('T3', 5)}</Document></kml>`;
-  await page.setInputFiles('#ggFile', { name: 'demo arrange.kml', mimeType: 'application/vnd.google-earth.kml+xml', buffer: Buffer.from(kml) }); await until(page, () => !document.getElementById('ggImpYes').hidden); await page.click('#ggImpYes'); await page.waitForTimeout(300);
+  await page.setInputFiles('#ggFile', { name: 'demo arrange.kml', mimeType: 'application/vnd.google-earth.kml+xml', buffer: Buffer.from(kml) }); await until(page, () => !document.getElementById('ggImpYes').hidden); await saved(page); await page.click('#ggImpYes'); await page.waitForTimeout(300);
   assert.equal(await tree(page), 'DEMO ARRANGE[NORTH[N1 N2] SOUTH[S1] EAST[] T1 T2 T3]');
   // a folder dragged onto a folder goes into it, with what it holds; the folder is lit while the pointer is over it
   let d = await dragRow(page, 'SOUTH', 'EAST', 0.5, { shot: '7-drag-into' }); assert.deepEqual(d, { on: true, ok: true, where: 'into', n: 1, line: false, lit: 1, ghost: 'SOUTH' });
@@ -622,7 +624,7 @@ test('Projects in the Globe view: the project you work on can be unticked too, o
   // the tick on the Projects heading: all of them on the map, then none
   await page.click('#ppSel'); await page.waitForTimeout(150); assert.deepEqual(await st(), { a: true, aOff: false, b: true, all: 'all', poles: true, hid: false });
   await page.click('#ppSel'); await page.waitForTimeout(150); assert.deepEqual(await st(), { a: false, aOff: false, b: false, all: 'none', poles: false, hid: true });
-  await page.click('#ppAll'); await page.waitForTimeout(150); assert.equal((await st()).all, 'all'); await page.click('#ppNone'); await page.waitForTimeout(150); assert.equal((await st()).all, 'none');
+  assert.equal(await page.evaluate(() => !document.getElementById('ppAll').offsetParent && !document.getElementById('ppNone').offsetParent), true, '(beta 7.80, interface fix 20, changed on purpose) no line Show all · Hide all: the tick does it');
   // the Capture view: the project you work on is always shown (its tick cannot be taken off there); back in the Globe view it is as it was left
   await page.click('#captureBtn'); await page.waitForTimeout(250); assert.deepEqual(await st(), { a: true, aOff: true, b: false, all: 'some', poles: true, hid: false });
   await page.click('#ggBtn'); await page.waitForTimeout(250); assert.deepEqual(await st(), { a: false, aOff: false, b: false, all: 'none', poles: false, hid: true });
@@ -646,13 +648,13 @@ test('a plan kept by Beta 7.51 or 7.52 (the whole list in one record) is read by
   await page.click('#ggBtn');
   const pin = (n, i, more) => `<Placemark><name>${n}</name>${more || ''}<Point><coordinates>${(125.601 + i * 0.001).toFixed(4)},7.101,0</coordinates></Point></Placemark>`;
   const kml = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>DEMO OLD PLAN</name><Folder><name>OLD SITES</name><open>1</open>${pin('OLD 1', 0, '<description>kept</description>')}${pin('OLD 2', 1, '<visibility>0</visibility>')}</Folder><Placemark><name>OLD ROUTE</name><LineString><coordinates>125.601,7.102,0 125.603,7.102,0</coordinates></LineString></Placemark></Document></kml>`;
-  await page.setInputFiles('#ggFile', { name: 'demo old.kml', mimeType: 'application/vnd.google-earth.kml+xml', buffer: Buffer.from(kml) }); await until(page, () => !document.getElementById('ggImpYes').hidden); await page.click('#ggImpYes'); await page.waitForTimeout(300);
+  await page.setInputFiles('#ggFile', { name: 'demo old.kml', mimeType: 'application/vnd.google-earth.kml+xml', buffer: Buffer.from(kml) }); await until(page, () => !document.getElementById('ggImpYes').hidden); await saved(page); await page.click('#ggImpYes'); await page.waitForTimeout(300);
   assert.equal(await tree(page), 'DEMO OLD PLAN[OLD SITES[OLD 1 OLD 2] OLD ROUTE]');
   // the list as 7.52 kept it: one record named layers, and nothing else in the store
   const old = await page.evaluate(() => { const g = window.__polecam.globe.G; return JSON.parse(JSON.stringify({ v: 1, seq: g.seq, n: g.n, last: g.last, items: g.items })); });
   await page.evaluate(() => window.__polecam.globe.saveNow()); await page.goto(base + 'manifest.json');
   // (beta 7.57: the database is opened as it is, with no version named: it has a second store since then, for the pictures)
-  const db = (f) => page.evaluate(([fn, arg]) => new Promise((res, rej) => { const rq = indexedDB.open('polecam-globe'); rq.onsuccess = () => { const d = rq.result, tx = d.transaction('kv', 'readwrite'), st = tx.objectStore('kv'), out = {}; new Function('st', 'arg', 'out', fn)(st, arg, out); tx.oncomplete = () => { d.close(); res(out); }; tx.onerror = () => rej(tx.error); }; rq.onerror = () => rej(rq.error); }), f);
+  const db = (f) => page.evaluate(([fn, arg]) => new Promise((res, rej) => { const F = new Function('st', 'arg', 'out', fn) /* ((beta 7.85) made at once: later the page allows no code from words) */, rq = indexedDB.open('polecam-globe'); rq.onsuccess = () => { const d = rq.result, tx = d.transaction('kv', 'readwrite'), st = tx.objectStore('kv'), out = {}; F(st, arg, out); tx.oncomplete = () => { d.close(); res(out); }; tx.onerror = () => rej(tx.error); }; rq.onerror = () => rej(rq.error); }), f);
   await db(['st.clear(); st.put(arg, "layers");', old]);
   const keys = () => db(['st.getAllKeys().onsuccess = (e) => { out.keys = e.target.result; }; st.get("layers").onsuccess = (e) => { out.old = e.target.result; };', null]);
   assert.deepEqual((await keys()).keys, ['layers']);
@@ -688,7 +690,7 @@ test('the balloon: the map stays where it is; a description written as HTML is s
     + `<Placemark><name>LITE</name><description>${xe('Tom &amp; Co <b>bold</b>\nsee https://example.com/lite')}</description><Point><coordinates>125.6210,7.1200,0</coordinates></Point></Placemark>`
     + `<Placemark><name>NO WORDS</name><description>${xe('<script>window.__bad=7</script><br><style>b{}</style>')}</description><Point><coordinates>125.6230,7.1200,0</coordinates></Point></Placemark>`
     + `<Placemark><name>ONLY DATA</name><ExtendedData><Data name="Owner"><value>DEMO</value></Data><Data name="Empty"><value></value></Data></ExtendedData><Point><coordinates>125.6220,7.1200,0</coordinates></Point></Placemark></Document></kml>`;
-  await page.setInputFiles('#ggFile', { name: 'demo balloon.kml', mimeType: 'application/vnd.google-earth.kml+xml', buffer: Buffer.from(kml) }); await until(page, () => !document.getElementById('ggImpYes').hidden); await page.click('#ggImpYes'); await page.waitForTimeout(300);
+  await page.setInputFiles('#ggFile', { name: 'demo balloon.kml', mimeType: 'application/vnd.google-earth.kml+xml', buffer: Buffer.from(kml) }); await until(page, () => !document.getElementById('ggImpYes').hidden); await saved(page); await page.click('#ggImpYes'); await page.waitForTimeout(300);
   const it = (await G(page)).find((x) => x.type === 'line'); assert.equal(it.desc, html, 'the description is kept as the file wrote it'); assert.equal(it.data.length, 200);
   const where = () => page.evaluate(() => { const m = window.__polecam.map, c = m.getCenter(); return `${c.lat.toFixed(7)},${c.lng.toFixed(7)},${m.getZoom()}`; });
   const inMap = () => page.evaluate(() => { const p = document.querySelector('.leaflet-popup.gg-pop'), m = document.getElementById('map'); if (!p) return null; const a = p.getBoundingClientRect(), b = m.getBoundingClientRect(); const over = ['#gpsPill', '#legendBtn', '#ggBar', '.mapbtns', '#ggBtn'].filter((s) => { const e = document.querySelector(s), r = e && e.getBoundingClientRect(); return r && r.width > 0 && r.left < a.right && r.right > a.left && r.top < a.bottom && r.bottom > a.top; });
@@ -757,7 +759,7 @@ test('a picture in a balloon: the Globe\'s own key shows the picture it keeps; a
   const desc = '<img src="files/DEMO-1.jpg" width="320" onload="window.__bad=1"/><br/><img src="http://p.example/a.jpg" onerror="window.__bad=2"/><img src="https://p.example/b.jpg"/><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" onload="window.__bad=3"/><img src="javascript:window.__bad=4"/><img src="blob:http://p.example/1"/><img src="file:///c:/x.jpg"/>Existing';
   const kmz = GC.makeZip([{ name: 'doc.kml', data: `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>DEMO PICTURES</name><Placemark><name>DEMO PIC 1</name><description><![CDATA[${desc}]]></description><Point><coordinates>125.6200,7.1200,0</coordinates></Point></Placemark></Document></kml>` }, { name: 'files/DEMO-1.jpg', data: new Uint8Array(jpg) }]);
   await page.click('#ggBtn'); await page.setInputFiles('#ggFile', { name: 'demo pictures.kmz', mimeType: 'application/vnd.google-earth.kmz', buffer: Buffer.from(kmz) }); await until(page, () => !document.getElementById('ggImpYes').hidden);
-  await page.click('#ggImpYes'); await until(page, () => document.getElementById('ggImp').hidden && !window.GeGlobe.busy()); await page.waitForTimeout(300);
+  await saved(page); await page.click('#ggImpYes'); await until(page, () => document.getElementById('ggImp').hidden && !window.GeGlobe.busy()); await page.waitForTimeout(300);
   const it = (await G(page)).find((x) => x.name === 'DEMO PIC 1'); assert.match(it.desc, /^<img src="gimg:[0-9a-f]{32}" width="320" onload="window\.__bad=1"\/><br\/><img src="http:\/\/p\.example\/a\.jpg"/, 'the photo of the KMZ has the Globe\'s own key; the rest is as it was written');
   await view(page, 7.12, 125.62, 16); await page.waitForTimeout(300); const q = await page.evaluate((id) => { const a = window.__polecam.globe.at(id), r = window.__polecam.map.getContainer().getBoundingClientRect(); return { x: r.left + a.x, y: r.top + a.y }; }, it.id);
   await page.mouse.click(q.x, q.y); await page.waitForTimeout(700);
@@ -775,7 +777,7 @@ test('Copy, Cut and Paste in the right-click menus: a row, a folder, the empty L
   const pin = (n, i, more) => `<Placemark><name>${n}</name>${more || ''}<Point><coordinates>${(125.601 + i * 0.001).toFixed(4)},7.101,0</coordinates></Point></Placemark>`;
   const kml = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>DEMO CLIP</name><Folder><name>NORTH</name><open>1</open>${pin('N1', 0, `<description>${DESC}</description><ExtendedData><Data name="Owner"><value>DEMO OWNER</value></Data></ExtendedData>`)}${pin('N2', 1)}<Folder><name>INNER</name><open>1</open>${pin('I1', 2)}</Folder></Folder>`
     + `<Folder><name>SOUTH</name><open>1</open>${pin('S1', 3)}</Folder><Folder><name>EAST</name><open>1</open></Folder>${pin('T1', 4)}<Placemark><name>R1</name><LineString><coordinates>125.6000,7.1040,0 125.6060,7.1040,0</coordinates></LineString></Placemark></Document></kml>`;
-  await page.setInputFiles('#ggFile', { name: 'demo clip.kml', mimeType: 'application/vnd.google-earth.kml+xml', buffer: Buffer.from(kml) }); await until(page, () => !document.getElementById('ggImpYes').hidden); await page.click('#ggImpYes'); await page.waitForTimeout(300);
+  await page.setInputFiles('#ggFile', { name: 'demo clip.kml', mimeType: 'application/vnd.google-earth.kml+xml', buffer: Buffer.from(kml) }); await until(page, () => !document.getElementById('ggImpYes').hidden); await saved(page); await page.click('#ggImpYes'); await page.waitForTimeout(300);
   assert.equal(await tree(page), 'DEMO CLIP[NORTH[N1 N2 INNER[I1]] SOUTH[S1] EAST[] T1 R1]');
   const named = (n) => page.evaluate((nm) => window.__polecam.globe.G.items.filter((x) => x.name === nm).map((x) => ({ ...x })), n);
   const layMenu = async () => { await page.click('#ggLayT', { button: 'right' }); await page.waitForTimeout(80); };

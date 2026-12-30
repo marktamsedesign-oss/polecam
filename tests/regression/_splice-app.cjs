@@ -49,7 +49,7 @@ async function openApp(env, o) {
   await page.evaluate(async ({ recs, name, meta, USER, SEED }) => {
     await new Promise((res, rej) => { const r = indexedDB.open('polecam', 2); r.onupgradeneeded = () => { const d = r.result; for (const [n, k] of [['points', 'id'], ['photos', 'id'], ['tiles', 'k'], ['packs', 'k']]) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath: k }); };
       r.onsuccess = () => { const d = r.result, tx = d.transaction(['points', 'packs'], 'readwrite'), st = tx.objectStore('points'); st.clear(); recs.forEach((x) => st.put(x)); if (SEED) tx.objectStore('packs').put({ k: '~dxfseed', text: SEED }); tx.oncomplete = () => { d.close(); res(); }; tx.onerror = () => rej(tx.error); }; r.onerror = () => rej(r.error); });
-    localStorage.setItem('polecam.settings', JSON.stringify({ projects: [name], project: name, sampleDone: true, saveCheck: false, zone: 51, user: USER, v17: 1, v20: 1, v64addr: 1, plNotice: 1, routeTip: true, rtGrabTip: true, drawHintOff: true,
+    localStorage.setItem('polecam.settings', JSON.stringify({ projects: [name], project: name, sampleDone: true, v786st: 1 /* ((beta 7.86) Same stamp on the plan's photos: as this test says, not switched on once) */, saveCheck: false, zone: 51, user: USER, v17: 1, v20: 1, v64addr: 1, plNotice: 1, routeTip: true, rtGrabTip: true, drawHintOff: true,
       drawMapKind: 'off', meta: { [name]: meta }, ...(SEED ? { dxfSeed: { name: 'plan-seed-made-up-blocks.dxf', size: SEED.length, at: '2026-11-01T08:00:00.000Z', from: 'file', id: '' },
         exp: { dxfMode: 'tpl', dxfPdf: false, dxfCef: false, planOut: 'files', dxfMarks: 'both', dxfLabels: 'std', stamp: true, stampOnPlan: false } } : {}) }));
   }, { recs: b.recs, name: b.name, meta: b.meta, USER, SEED });

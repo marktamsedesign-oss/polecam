@@ -240,7 +240,11 @@
     }
     return '<g class="sidelit ' + s.side + '" data-side="' + s.side + '" data-key="' + esc(s.key) + '" style="--sc:' + s.color + '"><title>' + esc(s.words) + '</title><g class="sdln" style="stroke-width:' + f2(wU) + 'px">' + lines + '</g>' + badge + '</g>';
   }
+  /* (beta 7.84) one link lit at a time, the same here, on the Map and on the Drawing: what is picked here goes to the app (tell), what is lit there comes here (AskPage.light, main.js). LQ: what both know already */
+  var LQ = 'null', QUIET = false; function tell() { var q = window.UIenc && window.UIenc.linkOf ? window.UIenc.linkOf(ST.path) : null, k0 = JSON.stringify(q || null); if (QUIET || k0 === LQ) { if (QUIET) LQ = k0; return; } LQ = k0; if (C.HOST && C.HOST.light) C.HOST.light(q); }
+  function lightFrom(q) { var k0 = JSON.stringify(q || null); if (k0 === LQ || !ST.ctx) return; QUIET = true; try { ST.path = q ? (window.UIenc.linkPath(q, ST.view, 'link') || null) : null; if (ST.path) { ST.path.view = ST.view; ST.path.tap = true; } drawSel(); LQ = k0; } finally { QUIET = false; } }
   function drawSel() {
+    try { tell(); } catch (e) { /* the light stays on this page */ }
     var L = $('selL'); if (!L) return; var o = [], kk = k(), g = 3 / kk;
     /* (stage 35, item 121, the owner: "Highlight on the SLD which side it is being selected") the left and right cables picked on a closure's page */
     if (window.UIspl && window.UIspl.sidesLit) { var taken = []; window.UIspl.sidesLit().forEach(function (s) { o.push(sideG(s, kk, taken)); }); }
@@ -398,7 +402,7 @@
     ST.sel = key ? [key] : []; ST.lit = null; ST.more = false;
     var pth = key && window.UIenc ? window.UIenc.pathOf(key, ST.view) : null; ST.path = pth ? Object.assign(pth, { view: ST.view }) : null;
     if (pth) window.UI.toast('Its path: ' + pth.say + ' (Esc: stop)');
-    if (pth && pth.ends && pth.conns.length === 1 && window.UIpanel && ST.connBy && ST.connBy[pth.conns[0]]) {
+    if (pth && !pth.link && pth.ends && pth.conns.length === 1 && window.UIpanel && ST.connBy && ST.connBy[pth.conns[0]]) {
       var ca = 'con:' + pth.conns[0]; if (C.phone() && !ST.panelOn) { ST.panel = { at: ca }; window.UIpanel.renderPanel(); } else if (ST.panel.at !== ca) window.UIpanel.openPanel(ca, { from: 'tap' });
     }
     drawSel(); window.UI.renderInfo();
@@ -468,7 +472,7 @@
     if (!P.has(e.pointerId) && ST.carry && e.pointerType === 'mouse') { carryAt = [e.clientX, e.clientY]; if (!carryRaf) carryRaf = requestAnimationFrame(function () { carryRaf = 0; if (ST.carry && carryAt) carryDraw(carryD(carryAt[0], carryAt[1])); }); return; }
     if (!P.has(e.pointerId)) { if (e.pointerType === 'mouse') { var hk = hitAt(e.clientX, e.clientY); if (hk !== ST.hover) { ST.hover = hk; drawSel(); } $('stage').style.cursor = hk ? 'pointer' : ''; } return; }
     P.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (!act) return;
-    if (act.kind === 'pinch' && P.size === 2) { var pts = Array.from(P.values()), d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), f = d / act.d0, mx = (pts[0].x + pts[1].x) / 2, my = (pts[0].y + pts[1].y) / 2, k0 = act.k0 || k(); ST.vb[ST.view] = Object.assign({}, act.vb, { x: act.vb.x - (mx - (act.m0 || [mx])[0]) / k0, y: act.vb.y - (my - (act.m0 || [0, my])[1]) / k0 }); applyVB(); zoomAt(f, mx, my); return; }
+    if (act.kind === 'pinch' && P.size === 2) { if (!pinchGo) pinchGo = window.GeZoom.frame(pinch); pinchGo(act); return; }
     var dx = e.clientX - act.x0, dy = e.clientY - act.y0;
     if (!act.moved && Math.hypot(dx, dy) < 5) return;
     if (!act.moved) { act.moved = true;
@@ -543,7 +547,7 @@
       var pth = key && window.UIenc ? window.UIenc.pathOf(key, ST.view) : null; ST.path = pth ? Object.assign(pth, { view: ST.view }) : null;
       if (pth) window.UI.toast('Its path: ' + pth.say + ' (Esc: stop)');
       /* ([E56] stage 33, item 102) a connection's own range or line picked: the panel shows that connection (a phone's lowered sheet stays lowered) */
-      if (pth && pth.ends && pth.conns.length === 1 && window.UIpanel && ST.connBy && ST.connBy[pth.conns[0]]) {
+      if (pth && !pth.link && pth.ends && pth.conns.length === 1 && window.UIpanel && ST.connBy && ST.connBy[pth.conns[0]]) {
         var ca = 'con:' + pth.conns[0]; if (C.phone() && !ST.panelOn) { ST.panel = { at: ca }; window.UIpanel.renderPanel(); } else if (ST.panel.at !== ca) window.UIpanel.openPanel(ca, { from: 'tap' });
       }
       if (ST.mode !== 'edit') { drawSel(); window.UI.renderInfo(); } else drawSel();
@@ -555,7 +559,9 @@
   function onCtx(e) { if (e.target.closest && e.target.closest('.drwtb,.rtools,.info,.chg,.viewchip,button')) return; e.preventDefault(); if (Date.now() - lpAt < 900) return; if (act && act.kind !== 'tap') return;
     if (ST.carry) { carryOff(); act = null; P.clear(); window.UI.toast('Copy: stopped'); return; } /* (item 95) */
     if (act && !act.mouse && lpBox(act.key)) return; /* (Q2: a phone's own long press in Edit: ours decides, a box or the menu) */ act = null; P.clear(); ctxAt(e.clientX, e.clientY, pickAt(e.clientX, e.clientY)); }
-  function onWheel(e) { e.preventDefault(); var f = Math.exp(-(e.deltaY || 0) * (e.ctrlKey ? 0.01 : 0.0018)); zoomAt(f, e.clientX, e.clientY); }
+  /* (beta 7.80) a notch glides in, a trackpad goes with the fingers, one drawing a frame; always about the pointer */
+  var pinchGo = null; function pinch(a0) { if (act !== a0 || P.size !== 2) return; var pts = Array.from(P.values()), d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), f = d / act.d0, mx = (pts[0].x + pts[1].x) / 2, my = (pts[0].y + pts[1].y) / 2, k0 = act.k0 || k(); ST.vb[ST.view] = Object.assign({}, act.vb, { x: act.vb.x - (mx - (act.m0 || [mx])[0]) / k0, y: act.vb.y - (my - (act.m0 || [0, my])[1]) / k0 }); applyVB(); zoomAt(f, mx, my); } /* (two fingers: once a frame) */
+  var glide = null; function onWheel(e) { e.preventDefault(); var Z = window.GeZoom; if (!glide) glide = Z.glide({ step: function (dz, x, y) { zoomAt(Math.pow(2, dz), x, y); } }); glide.by(Z.stepOf(e, 0.26), e.clientX, e.clientY, Math.abs(e.deltaY) < 50); }
   function nudge(dx, dy) {
     var keys = rootsOf(ST.sel.filter(function (k2) { return C.partInfo(k2).can.move; })); if (!keys.length) return;
     C.change(keys.length > 1 ? keys.length + ' items nudged' : 'nudged', function () { keys.forEach(function (key) { var u = unitOf(key), E = ST.E[ST.view], o = autoFrom(key, Object.assign({}, E[key])); o.dx = +((o.dx || 0) + dx / u).toFixed(3); o.dy = +((o.dy || 0) + dy / u).toFixed(3); E[key] = o; }); }, { quiet: true, words: true });
@@ -574,5 +580,5 @@
     document.querySelectorAll('.rtools [data-z]').forEach(function (b) { b.addEventListener('click', function () { var z = b.getAttribute('data-z'); if (z === 'fit') fit(); else zoomAt(z === 'in' ? 1.4 : 1 / 1.4); drawSel(); }); });
     window.addEventListener('resize', function () { var v = ST.vb[ST.view]; if (v) { var r = stageRect(), kk = r.width / v.w; ST.vb[ST.view] = { x: v.x, y: v.y, w: r.width / kk, h: r.height / kk }; applyVB(); } window.UI.renderTb(); drawSel(); });
   }
-  window.UIstage = { selKey: selKey, dblKey: dblKey, insideAt: insideAt, pickAt: pickAt, space: function () { return SPACE.on; }, ptype: function () { return lastPT; }, carryStart: carryStart, carryOff: carryOff, followers: followers, inBox: inBox, rootsOf: rootsOf, boxable: boxable, from: autoFrom, snapOf: snapOf, guideData: guideData, unitOf: unitOf, openKey: openKey, hitAll: hitAll, renderStage: renderStage, fit: fit, applyVB: applyVB, zoomAt: zoomAt, showPart: showPart, flash: flash, drawSel: drawSel, boxOf: boxOf, hitAt: hitAt, hitAllMM: hitAllMM, scrOf: scrOf, bind: bind, nudge: nudge, unitOf: unitOf, toMM: toMM, k: k };
+  window.UIstage = { lightFrom: lightFrom, selKey: selKey, dblKey: dblKey, insideAt: insideAt, pickAt: pickAt, space: function () { return SPACE.on; }, ptype: function () { return lastPT; }, carryStart: carryStart, carryOff: carryOff, followers: followers, inBox: inBox, rootsOf: rootsOf, boxable: boxable, from: autoFrom, snapOf: snapOf, guideData: guideData, unitOf: unitOf, openKey: openKey, hitAll: hitAll, renderStage: renderStage, fit: fit, applyVB: applyVB, zoomAt: zoomAt, showPart: showPart, flash: flash, drawSel: drawSel, boxOf: boxOf, hitAt: hitAt, hitAllMM: hitAllMM, scrOf: scrOf, bind: bind, nudge: nudge, unitOf: unitOf, toMM: toMM, k: k };
 })();

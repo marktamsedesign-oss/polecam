@@ -355,7 +355,7 @@ test('Juan, the coordinator, with the admin\'s switch off: Pedro\'s features fro
   assert.equal((await pedro.page.evaluate(() => window.__polecam.perm())).ok.edit, true, 'Drawing editing reached his phone');
   assert.equal(await drawEdit(), 'edit', 'the Drawing\'s Edit works');
   await tap('plan');
-  await openTeam(pedro.page); await pedro.page.click('#tmRefreshTop'); await pedro.page.waitForTimeout(1500); // the refresh icon at the top of Team
+  await openTeam(pedro.page); await pedro.page.click('#tmRefresh'); await pedro.page.waitForTimeout(1500); // ((beta 7.80, interface fix 19, changed on purpose) one refresh, the button at the foot of Team; until 7.79 an icon at the top too)
   const pp = await pedro.page.evaluate(() => window.__polecam.perm());
   assert.equal(pp.ok.plan, true, 'Plan drawing, with the refresh icon'); assert.equal(pp.ok.edit, true);
   mf = await myFeat();
@@ -370,7 +370,7 @@ test('Juan, the coordinator, with the admin\'s switch off: Pedro\'s features fro
     await page.click(`#tmMemList .tmfeatbox [data-tpf="${k}"]`);
     await until(page, (x) => { const c = document.querySelector(`#tmMemList .tmfeatbox [data-tpf="${x}"]`); return c && c.getAttribute('aria-pressed') === 'false'; }, k, 20);
   }
-  await openTeam(pedro.page); await pedro.page.click('#tmRefreshTop'); await pedro.page.waitForTimeout(1500); await closeAll(pedro.page);
+  await openTeam(pedro.page); await pedro.page.click('#tmRefresh'); await pedro.page.waitForTimeout(1500); await closeAll(pedro.page);
   const jp = await page.evaluate(() => window.__polecam.perm());
   assert.equal(jp.state.why === 'team', false, 'Juan (no row set for him) keeps every feature'); assert.equal(jp.ok.plan, true);
   // the admin: Juan's company may not be given Plan drawing; Juan gives it back to Pedro: refused there, then within the cap
@@ -465,7 +465,7 @@ test('(beta 7.27) Make coordinator: Pedro, the coordinator, makes Juan (a field 
   assert.ok(rowsOf('TeamLinks').some((x) => x['Coordinator email'] === PEDRO.email && x['Member email'] === JUAN.email && x.Status === 'left'), 'Juan left Pedro\'s team');
   assert.equal(rowsOf('CompanyKeys').find((x) => x.Company === CO_A)['Coordinator (email)'], PEDRO.email, 'the main coordinator unchanged');
   // Juan's phone: a coordinator (his role chips free again, no Your features)
-  await openTeam(juan.page); await juan.page.click('#tmRefreshTop'); await juan.page.waitForTimeout(1500);
+  await openTeam(juan.page); await juan.page.click('#tmRefresh'); await juan.page.waitForTimeout(1500);
   const j = await juan.page.evaluate(() => ({ role: window.__polecam.team().snap.me.role, dis: [...document.querySelectorAll('#tmRole .chip')].some((b) => b.disabled || b.getAttribute('aria-disabled') === 'true'), co: !document.getElementById('tmCo').hidden, feat: document.getElementById('tmMyFeat').hidden }));
   assert.deepEqual(j, { role: 'Coordinator', dis: false, co: true, feat: true });
   await closeAll(juan.page); await closeAll(page);

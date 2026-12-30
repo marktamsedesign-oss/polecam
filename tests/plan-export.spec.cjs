@@ -7,7 +7,7 @@
    - one card open at a time: a card opened closes the other; the preview shows its part of the plan (Photos: the photos; Location
      map: the location map; Map sheets: the sheets), and the street again once none is open;
    - a summary follows its setting (Photos on the plan: Large; Pole labels: Standard);
-   - Reset to recommended (asked first): the photos Normal and Tidy labels again, the summaries say so.
+   - Back to the company standard… › Everything (asked first): the photos Normal and Tidy labels again, the summaries say so.
    Export:
    - the checks before export, the quick picks and the tiles; a quick pick picks its tiles (For the client: Plan to print and
      Material list; For the drafter: Plan for AutoCAD, Google Earth map, Photos with their locations), What you get lists their rows,
@@ -78,18 +78,18 @@ const cards = (page) => page.evaluate(() => ({ cards: [...document.querySelector
 const sideways = (page) => page.evaluate(() => [...document.querySelectorAll('section.sheet:not([hidden]) .body')].some((b) => b.scrollWidth > b.clientWidth + 1) || document.documentElement.scrollWidth > innerWidth);
 
 for (const size of ['phone', 'desk']) {
-  test(`${size}: Plan style: eight cards ((stage 11, templates) the Template card gone to Administration; (beta 7.24, RTA strategy) Hard to acquire RTA, last), one open at a time, each in one line; the preview follows; a summary follows its setting; Reset to recommended`, async () => {
+  test(`${size}: Plan style: nine cards ((beta 7.84) + Cables and boxes; stage 11, templates: the Template card gone to Administration; (beta 7.24, RTA strategy) Hard to acquire RTA, last), one open at a time, each in one line; the preview follows; a summary follows its setting; Reset to recommended`, async () => {
     const { ctx, page, errors } = await open(size); page.__desk = size === 'desk';
     try {
       await page.evaluate(() => document.getElementById('goPlanStyle').click()); await page.waitForTimeout(900);
       let c = await cards(page);
-      assert.deepEqual(c.cards.map(([id]) => id), ['stNum', 'stPole', 'stCab', 'stPh', 'stLm', 'stVic', 'stGrid', 'stHard']); // ((stage 11, templates) the Template card moved to Administration › Plan templates) ((beta 7.24, RTA strategy) + Hard to acquire RTA, last) ((beta 7.72) the cards shown: the ODN network card is on ODN projects only)
+      assert.deepEqual(c.cards.map(([id]) => id), ['stNum', 'stPole', 'stCab', 'stPh', 'stLm', 'stVic', 'stGrid', 'stLook', 'stHard']); // ((beta 7.84, on purpose) + Cables and boxes, the looks of the ODN's plan on every type) ((stage 11, templates) the Template card moved to Administration › Plan templates) ((beta 7.24, RTA strategy) + Hard to acquire RTA, last) ((beta 7.72) the cards shown: the ODN network card is on ODN projects only)
       assert.equal(await page.evaluate(() => document.getElementById('stOdn').getClientRects().length), 0, 'the ODN network card is not on an ACCESS project');
       assert.ok(c.cards.every(([, o, sum]) => !o && sum.trim().length > 3), `every card closed, each with its line: ${JSON.stringify(c.cards)}`);
       assert.equal(c.more, false, 'More settings folded'); assert.equal(c.tabs, false, 'no Basic / Advanced tabs');
       assert.equal(c.scene, 'street');
       const sum = (id) => c.cards.find((x) => x[0] === id)[2];
-      assert.match(sum('stPh'), /^Normal \(18 mm\) · stamped lat-long \+ address$/);
+      assert.match(sum('stPh'), /^Normal \(18 mm\) · the geotag stamp$/); // ((beta 7.86, on purpose, the owner: "make a default turned ON for Same stamp on the plan's photos") until 7.85: stamped lat-long + address)
       assert.match(sum('stPole'), /^Tidy labels · clamp types on · pole ID Auto$/);
       assert.match(sum('stCab'), /^Along each cable: PROPOSED 72C FIG-8 AE \(RUN 1\)$/);
       // one at a time; the preview goes to the card's part of the plan
@@ -112,11 +112,11 @@ for (const size of ['phone', 'desk']) {
       assert.match(c.cards.find((x) => x[0] === 'stPh')[2], /^Large \(36 mm\) · /);
       assert.match(c.cards.find((x) => x[0] === 'stPole')[2], /^Standard labels · /);
       assert.deepEqual(await page.evaluate(() => [window.__polecam.style.pl().photo.size, window.__polecam.S.exp.dxfLabels]), [24, 'std']);
-      // Reset to recommended: asked first, then the company standard and the defaults
-      assert.equal(await page.textContent('#stReset'), 'Reset to recommended');
-      await tap(page, '#stReset'); await page.waitForTimeout(500);
-      assert.equal(await page.textContent('#askTitle'), 'Reset to recommended?');
-      await page.locator('#askBox button.primary').first().click(); await page.waitForTimeout(600);
+      // ((beta 7.80, interface fix 25, changed on purpose) one way back, at the top: Back to the company standard… › Everything, what Reset to recommended at the foot did) asked first, then the company standard and the defaults
+      assert.equal(await page.textContent('#psStdUse'), 'Back to the company standard…');
+      await tap(page, '#psStdUse'); await page.waitForTimeout(500);
+      assert.equal(await page.textContent('#askTitle'), 'Back to the company standard?');
+      await page.locator('#askBox .row button', { hasText: 'Everything' }).click(); await page.waitForTimeout(600);
       c = await cards(page);
       assert.match(c.cards.find((x) => x[0] === 'stPh')[2], /^Normal \(18 mm\) · /);
       assert.match(c.cards.find((x) => x[0] === 'stPole')[2], /^Tidy labels · /);
@@ -138,7 +138,7 @@ for (const size of ['phone', 'desk']) {
         checks: [...document.querySelectorAll('#xChecks .xchk')].map((x) => x.querySelector('span').textContent), ask: document.getElementById('xAskT').textContent }));
       let s = await st();
       assert.equal(s.ask, 'What do you need?');
-      assert.deepEqual(s.tiles.map(([k]) => k), ['xOnePdf', 'doDxf', 'doKmz', 'doBoq', 'doPhotos', '*all']);
+      assert.deepEqual(s.tiles.map(([k]) => k), ['xOnePdf', 'doDxf', 'doKmz', 'doBoq', 'doPhotos']); // ((beta 7.80, interface fix 16, changed on purpose) a survey's Everything is the quick pick at the top; its second one, the last tile, is gone)
       assert.deepEqual(s.more, ['doCsv', 'doRouteXlsx', 'doPhotoReport', 'doCompletion', 'doBackup', 'doDataset']);
       assert.deepEqual(s.picks.map(([n]) => n), ['For the client', 'For the drafter', 'Everything']);
       assert.deepEqual(s.tiles.filter(([, on]) => on).map(([k]) => k), ['xOnePdf'], 'the first tile, at first');
@@ -158,10 +158,10 @@ for (const size of ['phone', 'desk']) {
       assert.deepEqual(await page.evaluate(() => ['doDxf', 'doKmz', 'doPhotos'].map((id) => document.getElementById(id).getClientRects().length > 0)), [false, false, false], 'their own buttons hidden');
       // Everything: every main tile
       await tap(page, '#xPicks [data-xp="every"]'); await page.waitForTimeout(500); s = await st();
-      assert.deepEqual(s.tiles.filter(([, on]) => on).map(([k]) => k), ['xOnePdf', 'doDxf', 'doKmz', 'doBoq', 'doPhotos', '*all']);
+      assert.deepEqual(s.tiles.filter(([, on]) => on).map(([k]) => k), ['xOnePdf', 'doDxf', 'doKmz', 'doBoq', 'doPhotos']);
       assert.equal(s.go, 'Export 5 files (one ZIP)');
       // one tile: the button at the foot says what it makes; Change › opens its choices and shows its own button there
-      await tap(page, '#xTiles [data-xt="*all"]'); await page.waitForTimeout(400); s = await st();
+      await tap(page, '#xPicks [data-xp="every"]'); await page.waitForTimeout(400); s = await st();
       assert.deepEqual(s.tiles.filter(([, on]) => on), []); assert.equal(s.go, 'Pick what you need');
       assert.equal(await page.evaluate(() => document.getElementById('xMultiGo').disabled), true);
       await tap(page, '#xTiles [data-xt="doKmz"]'); await page.waitForTimeout(400); s = await st();

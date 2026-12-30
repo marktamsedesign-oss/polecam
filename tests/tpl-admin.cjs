@@ -55,7 +55,7 @@ async function open(browser, base, o) {
   o = o || {};
   const ctx = await browser.newContext({ viewport: o.desk ? { width: 1280, height: 900 } : { width: 390, height: 844 }, isMobile: !o.desk, hasTouch: !o.desk, deviceScaleFactor: 1, serviceWorkers: 'block', acceptDownloads: true });
   if (o.sheet) await o.sheet.route(ctx);
-  await ctx.route('**/*', (r) => { const u = r.request().url(); if (u === `${base}org.json`) return r.fulfill({ status: 404, body: '' }); if (u.startsWith(base)) return r.continue(); if (o.sheet && u.startsWith(o.sheet.url)) return r.fallback(); return r.abort(); }); // (no org.json: the tests make their own company list)
+  await ctx.route('**/*', (r) => { const u = r.request().url(); if (u === `${base}org.json`) return r.fulfill(o.org ? { status: 200, contentType: 'application/json', body: JSON.stringify(o.org) } : { status: 404, body: '' }); if (u.startsWith(base)) return r.continue(); if (o.sheet && u.startsWith(o.sheet.url)) return r.fallback(); return r.abort(); }); // (no org.json: the tests make their own company list)
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   if (o.state !== null) {

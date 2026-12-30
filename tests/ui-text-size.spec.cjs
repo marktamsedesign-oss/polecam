@@ -52,6 +52,7 @@ const EXCEPT = [
   ['.leaflet-control-attribution', 'the map\'s credits line: the map library\'s own, drawn as the map draws it'],
   ['.sr', 'words for screen readers only (1px, not seen)'],
   ['#npVendor, #npRep, #npLoc', 'read-only, shown as plain text on New project (B6; beta 7.66: the Location too, "On the form"): not a control'],
+  ['#svColors .sw', 'the pole form\'s round colours: 30 px to look at, 44 px to tap (tests/regression/ui-pole-form-buttons-44.spec.cjs)'],
 ];
 
 before(async () => {
@@ -148,6 +149,9 @@ async function walk(page) {
   await openRecords(page); await page.waitForSelector('#list:not([hidden])'); await page.waitForTimeout(400); await at('Records', '#list'); // ((beta 7.64) on a phone: the round button)
   await closeAll(page);
   await page.click('#findBtn'); await page.waitForSelector('#find:not([hidden])'); await page.fill('#findQ', 'CC'); await page.waitForTimeout(500); await at('Find', '#find');
+  await closeAll(page); await use(page, P.plan); await page.evaluate(() => window.__polecam.newAt({ lat: 7.105, lon: 125.602 })); await page.waitForSelector('#editor:not([hidden])'); await page.waitForTimeout(500); // ((beta 7.80, interface fix 2) the pole form too, each of its tabs)
+  for (let i = 0, k = await page.evaluate(() => document.querySelectorAll('#edTabs button').length); i < k; i++) { const t = await page.evaluate((j) => { const b = document.querySelectorAll('#edTabs button')[j]; b.click(); return b.textContent.trim(); }, i); await page.waitForTimeout(250); await at(`the pole form, ${t}`, '#editor'); }
+  await closeAll(page);
   await use(page, P.pat); await at('map, PAT', MAP);
   await page.evaluate(() => window.__polecam.openEditorFor('a1')); await page.waitForSelector('#editor:not([hidden])'); await page.waitForTimeout(500);
   await page.click('#addDefBtn'); await page.waitForSelector('#defPanel:not([hidden])'); await page.waitForTimeout(300); await at('a record\'s defects, the defect panel open', '#defBox');

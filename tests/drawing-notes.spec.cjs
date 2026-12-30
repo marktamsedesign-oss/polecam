@@ -230,9 +230,9 @@ test('the icon tools, as the CEF plan editor draws its tools: the row over the p
       for (const a of LO) assert.ok(!T.some((t) => t.a === a), `a computer: ${a} under More`); assert.ok(T.some((t) => t.a === 'xtra'), 'More'); await shot(page, 'notes-laptop-toolbar.png');
       await tbClick(page, 'xtra'); await page.waitForTimeout(150); T = await vis(); for (const a of LO) assert.ok(T.some((t) => t.a === a), `a computer, More: ${a}`); assert.equal((await icoOf(page)).xopen, true); await tbClick(page, 'xtra');
     }
-    // More (the row): its tray, Several, Photo lines, All automatic
+    // More (the row): its tray, Several, Photo lines, Auto
     await page.keyboard.press('Escape'); await rowClick(page, 'more'); await page.waitForTimeout(150); I = await icoOf(page);
-    assert.deepEqual(I.pop.tools.map((t) => t.a), ['several', 'box', 'phlines', 'autoall', 'autoset']); for (const t of I.pop.tools) assert.ok(t.label && t.cap && t.icon, `More › ${t.a}`); // ((beta 7.22, automatic) Automatic On / Off last in More's tray (a phone's only place for it)); ((stage 32, box selection) Box after Several
+    assert.deepEqual(I.pop.tools.map((t) => t.a), ['several', 'box', 'phlines', 'autoset'] /* ((beta 7.80, interface fix 18, changed on purpose) All automatic: in the list of what was changed only) */); for (const t of I.pop.tools) assert.ok(t.label && t.cap && t.icon, `More › ${t.a}`); // ((beta 7.22, automatic) Automatic On / Off last in More's tray (a phone's only place for it)); ((stage 32, box selection) Box after Several
     assert.equal(I.pop.tools.find((t) => t.a === 'autoset').cap, 'Auto On', 'Automatic: On (the default)');
     assert.equal(I.pop.tools.find((t) => t.a === 'phlines').pressed, 'false', 'the photos\' lines off: lines to the pole are off by default since beta 7.66'); // ((beta 7.66) changed on purpose: was on) assert.equal(I.pop.tools.find((t) => t.a === 'autoall').disabled, true, 'nothing changed by hand');
     await page.keyboard.press('Escape'); await page.waitForTimeout(100); assert.equal((await icoOf(page)).pop, null, 'Esc: put away');
@@ -244,7 +244,8 @@ test('the icon tools, as the CEF plan editor draws its tools: the row over the p
       await drawing(page); await shown(page); await rowClick(page, 'addtext'); const P = await freeAt(page, 0.0011, 2.6 * DD), n0 = (await pl(page)).n; assert.equal(await page.evaluate(([x, y]) => (document.elementFromPoint(x, y) || {}).id, P), 'drawCanvas', 'a free place on the plan'); await page.touchscreen.tap(P[0], P[1]); await page.waitForTimeout(150);
       assert.equal((await txtOf(page)).open, true, 'the editor stays open'); await txtSave(page, 'DEMO PHONE NOTE'); const N = (await notesOf(page)).notes; assert.equal(N.length, 1); assert.deepEqual(N[0].lines, ['DEMO PHONE NOTE']);
       await again(page, n0); assert.deepEqual((await mvOf(page)).sels, [`note:${N[0].id}`], 'selected'); await shot(page, 'notes-phone-note.png');
-      const T2 = (await icoOf(page)).tb.filter((t) => !t.hidden).map((t) => t.a); for (const a of ['h-', 'h+', 'color', 'hl', 'text', 'rot+', 'rot-', 'done']) assert.ok(T2.includes(a), `a text note: ${a}`);
+      const T2 = (await icoOf(page)).tb.filter((t) => !t.hidden).map((t) => t.a); for (const a of ['h-', 'h+', 'color', ...(desk ? ['hl'] : []), 'text', 'rot+', 'rot-', 'done']) assert.ok(T2.includes(a), `a text note: ${a}`); // ((beta 7.80, interface fix 7, changed on purpose) a phone's words are 12 px, were 10: Highlight may wait under More, as Delete does)
+      if (!T2.includes('hl')) { await tbClick(page, 'xtra'); await page.waitForTimeout(150); assert.ok((await icoOf(page)).tb.some((t) => t.a === 'hl' && !t.hidden), 'a text note: Highlight under More'); await tbClick(page, 'xtra'); }
       if (!T2.includes('del')) { assert.ok(T2.includes('xtra'), 'a text note: More'); await tbClick(page, 'xtra'); await page.waitForTimeout(150); assert.ok((await icoOf(page)).tb.some((t) => t.a === 'del' && !t.hidden), 'a text note: Delete under More'); await tbClick(page, 'xtra'); } // ((stage 26) since beta 7.30 Highlight sits beside Colour: a 360 px bar is full, Delete waits under More (the least used first))
     }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'no page sideways');
@@ -338,7 +339,7 @@ test('Text and Photo: a note where the plan is tapped, in the preview and the ex
   await page.reload(); await boot(page); await hook(page); assert.deepEqual(await kept(page), K, 'after a reload');
   const sh = await page.evaluate(() => window.__polecam.shareMeta()); for (const k of ['drwNotes', 'mvText', 'mvOrder']) assert.ok(!(k in sh), `shareMeta: no ${k}`);
   await drawing(page); await shown(page); { const C = await chgOf(page); assert.deepEqual([C.moved, C.all], [0, 3], '((beta 7.14, Changed by hand)) the text and the two notes, added'); assert.deepEqual(C.rows.filter((r) => /^note:/.test(r.id)).map((r) => r.what), ['Added', 'Added']); }
-  await allAutomatic(page); await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((b) => b.textContent === 'Back to automatic').click()); await page.waitForTimeout(300);
+  await allAutomatic(page); await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((b) => b.textContent === 'All back to automatic').click()); await page.waitForTimeout(300);
   const K2 = await kept(page); assert.deepEqual(K2.mvText, {}, 'the text back'); assert.deepEqual(K2.notes, K.notes, 'the notes stay');
   await page.evaluate(() => window.__polecam.drwNotesSweep()); assert.ok(await page.evaluate((id) => window.__polecam.cef.has(id), p1.photo.pid), 'a note\'s photo kept while the note is');
   assert.deepEqual(errors, []);

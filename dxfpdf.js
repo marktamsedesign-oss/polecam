@@ -34,7 +34,7 @@
         const u = at ? new URL(f, at).href : f;
         try {
           if (!root.document && typeof root.importScripts === 'function') root.importScripts(u);
-          else { const x = new root.XMLHttpRequest(); x.open('GET', u, false); x.send(); if (x.status !== 200 && !(x.status === 0 && x.responseText)) throw new Error(String(x.status)); const s = root.document.createElement('script'); s.text = `${x.responseText}\n//# sourceURL=${u}`; root.document.head.appendChild(s); }
+          else { const x = new root.XMLHttpRequest(); x.open('GET', u, false); x.send(); if (x.status !== 200 && !(x.status === 0 && x.responseText)) throw new Error(String(x.status)); const s = root.document.createElement('script'); s.text = x.responseText; /* (as it is, with nothing added: the app's page lets these two run by their hash, app.js PAGE_SCRIPTS) */ root.document.head.appendChild(s); }
         } catch (e) { break; }
       }
     }
@@ -702,6 +702,16 @@
   const pmUnit = (a, b) => { const L = pmDist(a, b) || 1; return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; };
   const pmNear = (B, q) => { const u = [Math.cos(B.a * Math.PI / 180), Math.sin(B.a * Math.PI / 180)], dx = q[0] - B.cx, dy = q[1] - B.cy, x = Math.max(-B.w / 2, Math.min(B.w / 2, dx * u[0] + dy * u[1])), y = Math.max(-B.h / 2, Math.min(B.h / 2, -dx * u[1] + dy * u[0])); return [B.cx + u[0] * x - u[1] * y, B.cy + u[1] * x + u[0] * y]; };
   const pmRead = (deg) => { let d = ((deg % 360) + 360) % 360; if (d > 90 && d <= 270) d -= 180; return d; };
+  /** (beta 7.84; dxftpl.js ptrGeo, the same) a label's arrow, from where the label is: B its box { cx, cy, w, h, a }, P { at (what it points to) or pcs (the cable's
+   *  lines: it points to the nearest of it), R (how far round it stands off), th (its letters' height) } → { a0 (its tail, at the label's edge nearest to it), b0 (its head's foot), a1 (its tip), v, far (there is room for a line) };
+   *  tip inside the label: all in one point, nothing to see. dxftpl.js and dxfpdf.js have the same. */
+  function ptrGeo(B, P) {
+    const A = (B.a || 0) * Math.PI / 180, c = Math.cos(A), s = Math.sin(A), D = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]), edge = (q) => { const x = q[0] - B.cx, y = q[1] - B.cy, u = x * c + y * s, w = -x * s + y * c, U = Math.max(-B.w / 2, Math.min(B.w / 2, u)), W = Math.max(-B.h / 2, Math.min(B.h / 2, w)); return { q: [B.cx + U * c - W * s, B.cy + U * s + W * c], in: Math.abs(u) <= B.w / 2 && Math.abs(w) <= B.h / 2 }; };
+    let t = P.at || null; if (Array.isArray(P.pcs)) { let b = null; for (const L of P.pcs) for (let k = 1; k < L.length; k++) { const p = L[k - 1], q = L[k], x = q[0] - p[0], y = q[1] - p[1], l2 = x * x + y * y || 1e-9; let m = [B.cx, B.cy], z = null; for (let n = 0; n < 3; n++) { const f = Math.max(0, Math.min(1, ((m[0] - p[0]) * x + (m[1] - p[1]) * y) / l2)); z = [p[0] + x * f, p[1] + y * f]; m = edge(z).q; } const d = D(z, m); if (!b || d < b.d - 1e-6) b = { d, z }; } if (b) t = b.z; }
+    if (!t) return null; const E = edge(t), th = P.th || 1, L = D(E.q, t), ah = 0.9 * th; if (E.in || L < 1e-6) return { a0: t.slice(), b0: t.slice(), a1: t.slice(), v: [0, 0], far: false, none: true };
+    const v = [(E.q[0] - t[0]) / L, (E.q[1] - t[1]) / L], ad = (p, k) => [p[0] + v[0] * k, p[1] + v[1] * k], a0 = ad(E.q, -0.25 * th), a1 = ad(t, (P.R || 0) + 0.15 * th), b0 = ad(a1, ah), gap = L - 0.25 * th - (P.R || 0) - 0.15 * th; if (gap < 0.35 * ah) return { a0: t.slice(), b0: t.slice(), a1: t.slice(), v: [0, 0], far: false, none: true };
+    return { a0, a1, b0, v, far: gap > ah * 1.05 };
+  }
   function planMove(L, M, moves, o) {
     const OX = L.origin[0], OY = L.origin[1], IT = L.items, SB = L.subs, n = IT.length / 4, P = Float32Array.from(L.pts), BXa = Float32Array.from(L.boxes), texts = L.texts.slice(), images = L.images.slice(), styles = L.styles.slice();
     const sheets = (o && o.sheets) || [], inSheets = (q) => sheets.some((b) => q[0] >= b[0] - 1e-6 && q[0] <= b[2] + 1e-6 && q[1] >= b[1] - 1e-6 && q[1] <= b[3] + 1e-6);
@@ -809,10 +819,9 @@
         const tp = Array.isArray(ed.thin[0]) ? (() => { const [a, b] = ed.thin, dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, ((T[0] - a[0]) * dx + (T[1] - a[1]) * dy) / L2)); return [a[0] + t * dx, a[1] + t * dy]; })() : ed.thin;
         const e = pmNear(B, tp); if (edge([pmDist(e, tp), ed.gap])) return { i, why: 'at the edge of a line' };
         if (pmDist(e, tp) > ed.gap) { const u = pmUnit(tp, e), A = [pmAdd(tp, u, 0.3), pmAdd(e, u, -0.3)], st = lead1.length ? IT[4 * lead1[0] + 1] : L.looks && L.looks[ed.lk] ? styleOf(L.looks[ed.lk]) : -1; if (st < 0) return { i, why: 'the look of its line' }; if (!lineIn(A)) return { i, why: 'its line off the printed sheets' }; tail.push(lineOf(A, st, i, 1)); }
-      } } else if (kind === 'closurelabel' && !ed.nolead) { // ((stage 40, item 158) its arrow off: moved as it is (below)
-        if (!ed.clo) return { i, why: 'a closure bubble' }; const E = ed.clo, th = E.th, c = T, v = pmUnit(E.at, c), uu = [Math.cos(B.a * Math.PI / 180), Math.sin(B.a * Math.PI / 180)], ex = Math.abs(v[0] * uu[0] + v[1] * uu[1]) * B.w / 2 + Math.abs(-v[0] * uu[1] + v[1] * uu[0]) * B.h / 2;
-        const a0 = pmAdd(c, v, -(ex + 0.25 * th)), a1 = pmAdd(E.at, v, (E.R || 0) + 0.15 * th), ah = 0.9 * th, aw = 0.38 * th, pv = [-v[1], v[0]], b0 = pmAdd(a1, v, ah), far = pmDist(a0, a1) > ah * 1.05 && (a0[0] - a1[0]) * v[0] + (a0[1] - a1[1]) * v[1] > 0;
-        if (edge([pmDist(a0, a1), ah * 1.05], [(a0[0] - a1[0]) * v[0] + (a0[1] - a1[1]) * v[1], 0])) return { i, why: 'at the edge of a line' };
+      } } else if ((kind === 'closurelabel' || (kind === 'cablename' && ed.clo)) && !ed.nolead) { // ((stage 40, item 158) its arrow off: moved as it is (below); ((beta 7.84) a cable's name with an arrow: the same)
+        if (!ed.clo) return { i, why: 'a closure bubble' }; const E = ed.clo, G1 = E.nw ? ptrGeo(B, E) : (() => { /* (CORE and ACCESS: as before) */ const th = E.th, c = T, v = pmUnit(E.at, c), uu = [Math.cos(B.a * Math.PI / 180), Math.sin(B.a * Math.PI / 180)], ex = Math.abs(v[0] * uu[0] + v[1] * uu[1]) * B.w / 2 + Math.abs(-v[0] * uu[1] + v[1] * uu[0]) * B.h / 2, a0 = pmAdd(c, v, -(ex + 0.25 * th)), a1 = pmAdd(E.at, v, (E.R || 0) + 0.15 * th), ah = 0.9 * th; return { a0, a1, b0: pmAdd(a1, v, ah), v, far: pmDist(a0, a1) > ah * 1.05 && (a0[0] - a1[0]) * v[0] + (a0[1] - a1[1]) * v[1] > 0, old: pmDist(a0, a1) }; })(), th = E.th, ah = 0.9 * th, aw = G1.none ? 0 : 0.38 * th, { a0, a1, b0, v, far } = G1, pv = [-v[1], v[0]];
+        if (G1.old != null ? edge([G1.old, ah * 1.05], [(a0[0] - a1[0]) * v[0] + (a0[1] - a1[1]) * v[1], 0]) : !G1.none && edge([(a0[0] - a1[0]) * v[0] + (a0[1] - a1[1]) * v[1], ah * 1.05])) return { i, why: 'at the edge of a line' };
         const ln = lead1.find((k) => isOpen(k)), hd = lead2.find((k) => IT[4 * k] === 1 || IT[4 * k] === 2); if (far && ln == null) return { i, why: 'a new arrow' }; if (hd == null) return { i, why: 'its arrow' };
         const R = new Map(); if (ln != null) R.set(ln, lineOf(far ? [a0, b0] : [b0, b0], IT[4 * ln + 1], i, 1)); R.set(hd, fillOf([a1, pmAdd(b0, pv, aw), pmAdd(b0, pv, -aw), pmAdd(b0, pv, -aw)], IT[4 * hd + 1], i, 2, IT[4 * hd])); // (a SOLID: as dxfpdf fills one, f*)
         for (const [k, x] of R) { drop.add(k); repl.set(k, [x]); } lead1.filter((k) => k !== ln).forEach((k) => shift(k, d, true));
@@ -1149,5 +1158,5 @@
       const list = oneEach([...miss.values()]); return { styles, miss: list, note: F.note(list) };
     } catch (e) { return { styles: [], miss: [], note: '' }; }
   }
-  return { toPdf, layoutPages, writePdf, modelList, planList, planMove, planNudge, planEdit, planDrop, peColor, peLw, ACI, plain, fontsOf, fonts: F };
+  return { ptrGeo, toPdf, layoutPages, writePdf, modelList, planList, planMove, planNudge, planEdit, planDrop, peColor, peLw, ACI, plain, fontsOf, fonts: F };
 }));

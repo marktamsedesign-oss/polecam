@@ -12,7 +12,7 @@ test('1: the poles are joined in the order they stand on their road, not the ord
   /* a street with a bend; surveyed out and back: every other pole first */
   const at = [[20, 6], [60, 6], [100, 6], [140, 6], [154, 30], [154, 70], [154, 110]], ord = [0, 2, 4, 6, 5, 3, 1];
   const recs = [olt(-10, 8)].concat(ord.map((i) => rec(`p${i + 1}`, ...at[i]))), R = L.link(net(recs, [road([[-20, 0], [160, 0], [160, 130]], 'Demo Street')]), {});
-  assert.deepEqual(R.runs.map((r) => [r.role, r.cores, r.path.join(' ')]), [['feeder', 72, 'olt p1 p2 p3 p4 p5 p6 p7']]); assert.equal(R.away.length, 0); assert.ok(R.n.long <= 45, 'no jump over a pole');
+  assert.deepEqual(R.runs.map((r) => [r.role, r.cores, r.path.map((id) => (/^np/.test(id) ? 'NEW' : id)).join(' ')]), [['feeder', 72, 'olt p1 p2 p3 p4 NEW p5 p6 p7']], 'a new pole at the bend'); /* (changed on purpose in beta 7.83, the owner, 29 Dec 2026, photo 4: "the plan crosses ... within a property, it should not do it") */ assert.equal(R.away.length, 0); assert.ok(R.n.long <= 45, 'no jump over a pole');
   assert.equal(recs.every((r) => !r.closure), true, 'a proposal: the records are not touched');
 });
 test('1b: a pole at a street corner is on both streets: the cable goes over it, not past it', () => {
@@ -36,9 +36,10 @@ test('2: a road is crossed only where needed, by the shortest crossing', () => {
 });
 test('3: no span over the longest span; another setting reaches farther', () => {
   const recs = [olt(-10, 6), rec('p1', 20, 6), rec('p2', 60, 6), rec('p3', 290, 6), rec('p4', 330, 6)], I = net(recs, [road([[-20, 0], [400, 0]], 'Demo Street')]);
-  const R = L.link(I, { maxSpan: 200 }); assert.deepEqual(R.runs.map((r) => r.path.join(' ')), ['olt p1 p2']); assert.deepEqual(R.away.map((x) => x.id), ['p3', 'p4']); assert.match(R.away[0].why, /200 m/);
-  const far = L.link(I, { maxSpan: 240 }); assert.equal(far.away.length, 0); assert.equal(far.n.long, 230);
-  const lone = L.link(net(recs.slice(0, 3).concat([rec('p9', 900, 900)]), I.roads), {}); assert.deepEqual(lone.away, [{ id: 'p9', why: 'no pole within 200 m of it' }]);
+  /* (changed on purpose in beta 7.82, the owner: "if no poles, then put propose new poles on the path": where the road goes on, new poles are proposed on it; poles: false, none are, as before) */
+  const N = L.link(I, { maxSpan: 200 }); assert.deepEqual(N.away, []); assert.ok(N.n.long <= 200); assert.ok(N.poles.length >= 1 && N.poles.length <= 5, `${N.poles.length} new poles over 230 m`); const R = L.link(I, { maxSpan: 200, poles: false }); assert.deepEqual(R.runs.map((r) => r.path.join(' ')), ['olt p1 p2']); assert.deepEqual(R.away.map((x) => x.id), ['p3', 'p4']); assert.match(R.away[0].why, /200 m/);
+  const far = L.link(I, { maxSpan: 240, poles: false }); assert.equal(far.away.length, 0); assert.equal(far.n.long, 230);
+  const lone = L.link(net(recs.slice(0, 3).concat([rec('p9', 900, 900)]), I.roads), {}); assert.deepEqual(lone.away, [{ id: 'p9', why: 'no road or path of the map leads to it from the OLT' }]);
 });
 test('3b: a long span only where no pole stands on the way', () => {
   /* the straight way over an empty lot is one 150 m span; along the street it is 4 of 40 m */
@@ -71,7 +72,7 @@ test('8: the reference\'s survey path where it has one', () => {
 });
 test('9: a proposal: what it cannot reach is listed, a pole left out is not used, and no road pack is said', () => {
   const recs = [olt(-10, 6), rec('p1', 20, 6), rec('p2', 60, 6), rec('p3', 100, 6), rec('p4', 140, 6)], I = net(recs, [road([[-20, 0], [200, 0]], 'Demo Street')]), was = JSON.stringify(I);
-  const R = L.link(I, { out: { p2: 1 } }); assert.equal(R.runs.flatMap((r) => r.path).includes('p2'), false); assert.ok(has(R, 'p1', 'p3')); assert.equal(JSON.stringify(I), was, 'nothing written');
+  const R = L.link(I, { out: { p2: 1 } }); assert.equal(R.runs.flatMap((r) => r.path).includes('p2'), false); /* (beta 7.86, the owner, 30 Dec 2026: a new pole in a span over 75 m; these two stand 80 m apart) */ const q = R.runs.flatMap((r) => r.path), i = q.indexOf('p1'); assert.equal(q[i + 2], 'p3'); assert.ok(R.poles.some((p) => p.id === q[i + 1]), 'a new pole between them'); assert.equal(JSON.stringify(I), was, 'nothing written');
   assert.match(L.link(net(recs), {}).notes.join(), /No roads found for this place .*nearest poles/); assert.match(L.link(net(recs.slice(1)), {}).why, /Put the OLT site first/);
 });
 test('CORE and ACCESS keep the capture order: core.js autoLinks as it was, and no word of the planner there', () => {

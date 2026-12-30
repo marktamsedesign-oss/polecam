@@ -46,10 +46,10 @@ const binKeys = (page) => page.evaluate(async () => { const d = await new Promis
 /** The project as this phone has it: its records, its details (what Delete removes and a restore must bring back), its photos. */
 async function stateOf(page, n) { const meta = await R.metaOf(page, n); if (meta) delete meta.cid; /* (the credits' project key: made by its first file, a share, a backup or this copy) */ return { recs: await R.recsOf(page, n), meta, photos: await phOf(page, PIDS) }; }
 async function projectsScreen(page) { await R.closeAll(page); await page.evaluate(() => document.getElementById('projectBtn').click()); await page.waitForTimeout(600); }
-const del = (n) => `button.tmtool.del[aria-label="Delete ${n}"]`;
+/* (beta 7.80, interface fix 13, changed on purpose: one Delete for a project) the card's Delete is R.tapDelete: its ⋯ More › Delete task…; the button in Project details is not shown any more */
 /** Projects › the open project's card › Delete › Delete: kept in Recently deleted. */
 async function deleteIt(page, n) {
-  await projectsScreen(page); await page.click(del(n)); const q = await R.asked(page); await R.press(page, 'Delete');
+  await projectsScreen(page); await R.tapDelete(page, n); const q = await R.asked(page); await R.press(page, 'Delete');
   await until(page, (x) => !window.__polecam.S.projects.includes(x) && !document.getElementById('binBar').hidden, n, 30); return q;
 }
 const binShown = (page) => page.evaluate(() => [...document.querySelectorAll('#binList .binrow')].map((r) => ({ name: r.querySelector('b').textContent, n: r.querySelector('.bn').textContent, when: r.querySelector('.bw').textContent, btn: r.querySelector('button').textContent })));
@@ -60,7 +60,7 @@ const TEXT = 'It moves to Recently deleted for 7 days, then it\'s removed from t
 test('Delete from the project card, from Project details and from the ⋯ menu: each asks with the new words (Keep, Delete in red), no PIN', async () => {
   const { ctx, page, errors } = await phone({ dev: R.COMPUTER });
   try {
-    await projectsScreen(page); await page.click(del(NAME));
+    await projectsScreen(page); await R.tapDelete(page, NAME);
     const q = await R.asked(page);
     assert.deepEqual(q && [q.t, q.x, q.b], [`Delete “${NAME}”?`, TEXTC, ['Keep', 'Delete']]);
     assert.equal(await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((b) => b.textContent === 'Delete').classList.contains('danger')), true, 'Delete in the danger style');
@@ -189,13 +189,13 @@ test('when keeping the copy fails (no room), it asks to delete for good: Keep ke
   const { ctx, page, errors } = await phone();
   try {
     await page.evaluate(() => { const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (v, k) { if (v && typeof v.k === 'string' && v.k.startsWith('~bin:')) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError'); return put.call(this, v, k); }; }); // (the phone's storage full)
-    await projectsScreen(page); await page.click(del(NAME)); await R.asked(page); await R.press(page, 'Delete');
+    await projectsScreen(page); await R.tapDelete(page, NAME); await R.asked(page); await R.press(page, 'Delete');
     const q = await R.asked(page, 20000);
     assert.deepEqual([q.t, q.x, q.b], ['Delete for good?', `There isn't room to keep “${NAME}” in Recently deleted. Delete it for good?`, ['Keep', 'Delete for good']]);
     await R.press(page, 'Keep'); await page.waitForTimeout(400);
     assert.ok((await R.projects(page)).includes(NAME), 'Keep: kept');
     assert.equal(await page.evaluate((n) => window.__polecam.points.filter((p) => p.project === n).length, NAME), 6, 'with its records');
-    await page.click(del(NAME)); await R.asked(page); await R.press(page, 'Delete'); await R.asked(page, 20000); await R.press(page, 'Delete for good');
+    await R.tapDelete(page, NAME); await R.asked(page); await R.press(page, 'Delete'); await R.asked(page, 20000); await R.press(page, 'Delete for good');
     await until(page, (n) => !window.__polecam.S.projects.includes(n), NAME, 20);
     assert.deepEqual([await page.evaluate(() => window.__polecam.bin.list().length), (await binKeys(page)).length, await page.evaluate(() => document.getElementById('binBar').hidden)], [0, 0, true], 'deleted for good: no copy, no Undo');
     assert.deepEqual(errors, []);

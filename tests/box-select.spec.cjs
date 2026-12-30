@@ -359,13 +359,15 @@ test('the CEF editor, a phone: one finger moves the view; the strip\'s Box: one 
   let [A, B] = await cefWin(page, fr, PAD.k); const v0 = await fr.evaluate(() => ({ ...VB.top }));
   await fingerDrag(page, A[0], A[1], B[0], B[1]); const v1 = await fr.evaluate(() => ({ ...VB.top })); assert.ok(Math.abs(v1.x - v0.x) > 0.5, 'one finger: the view moved'); assert.deepEqual((await cefBox(fr)).picks, [], 'nothing picked');
   // the strip's Box: one finger draws the box (a window: the pad and its genset)
-  const bb = await fr.evaluate(() => { const b = document.querySelector('#tb [data-a="tool-box"]'), r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; }); const fb = await (await page.$('iframe')).boundingBox();
+  // ((beta 7.80) the owner's interface fix 7: on a phone the tools used least are under More: Box is there until it is on; then it is in the row)
+  if (!await fr.isVisible('#tb [data-a="tool-box"]')) { await fr.click('#tb [data-a="tool-more"]'); await page.waitForTimeout(200); }
+  const where = () => fr.evaluate(() => { const b = document.querySelector('#tb [data-a="tool-box"]:not([hidden]), #tbpop:not([hidden]) [data-a="tool-box"]'), r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; }); const bb = await where(), fb = await (await page.$('iframe')).boundingBox();
   assert.ok(bb.w >= 36 && bb.h >= 36, `the Box button, big enough for a finger: ${JSON.stringify(bb)}`); await page.touchscreen.tap(fb.x + bb.x, fb.y + bb.y); await page.waitForTimeout(250);
   assert.equal((await cefBox(fr)).on, true, 'Box on'); assert.equal(await fr.evaluate(() => document.querySelector('#tb [data-a="tool-box"]').getAttribute('aria-pressed')), 'true');
   [A, B] = await cefWin(page, fr, PAD.k);
   await fingerDrag(page, A[0], A[1], B[0], B[1], async () => { const X = await cefBox(fr); assert.equal(X.now && X.now.mode, 'w', 'the window while dragged'); if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'cef-phone-box.png') }); });
   same((await cefBox(fr)).picks, [PAD.k, GEN.k], 'the box: both picked');
-  await page.touchscreen.tap(fb.x + bb.x, fb.y + bb.y); await page.waitForTimeout(250); assert.equal((await cefBox(fr)).on, false, 'Box off');
+  const b2 = await where(); await page.touchscreen.tap(fb.x + b2.x, fb.y + b2.y); await page.waitForTimeout(250); assert.equal((await cefBox(fr)).on, false, 'Box off');
   // a finger held still, then dragged: a box (a crossing, right to left)
   await fr.evaluate(() => { sel = null; CMDSEL = []; refresh(true); }); [A, B] = await cefWin(page, fr, GEN.k);
   await holdDrag(page, B[0], (B[1] + A[1]) / 2, A[0], (B[1] + A[1]) / 2 + 2, 650); const P = (await cefBox(fr)).picks; assert.ok(P.includes(GEN.k) && P.includes(PAD.k), `held, then dragged from right to left: a crossing: ${P}`);

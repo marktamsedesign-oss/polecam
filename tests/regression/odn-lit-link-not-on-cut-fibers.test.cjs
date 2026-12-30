@@ -1,0 +1,27 @@
+/* Regression test (the owner, 30 Dec 2026, photo 2): "highlighting L901_N01 does show all related fiber but also highlighted cut fibers from reused fiber that should not connected physically to selected LCP, F7 and F1 before the LCP splitter. This is not good. find
+   similar issue and fix it."
+   Before: where an LCP stands in the first box, on the closure's own pole, the piece of the sub-feeder from the closure to that box lit its feed (F2) and also the fibers that its outputs use after the box (F1 and F7), which are cut before it; they were drawn there as fibers in
+   use, too, and a tap on one lit the LCP.
+   Found: 2026-12-30. Fixed in: Beta 7.86 / 2.45.88.
+   The rules (vendor/odn/spl.js up, trace.js over): on the piece of a cable from its closure to its first box a fiber is lit, and drawn as in use, only when a light comes in or goes out there: it is spliced in the closure to a lit fiber, or the LCP is in a box of the cable it
+   leaves. A tap on a cut one says spare. In both versions, for every LCP, NAP and closure.
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every town is made up.
+   Run: node --test tests/regression/odn-lit-link-not-on-cut-fibers.test.cjs */
+'use strict';
+const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), M = require('./_odnspl.cjs'), W = require('./_odntown.cjs'), root = path.join(__dirname, '../..'), T = require(path.join(root, 'vendor/odn/trace.js')), L = require(path.join(root, 'vendor/odn/link.js'));
+const meta = (ver) => ({ ver, nap: 16, ord: 1 }), net = (I, ver, views) => { const D = L.design(I, { meta: { odn: meta(ver) } }); return views ? M.draw({ G: D.P }, views, meta(ver)) : { B: M.plan({ G: D.P }, meta(ver)) }; };
+/** The fibers of a cable's first piece that this link really has: from the splices of its closure, or from an LCP in a box of the cable it leaves. */
+const truth = (B, c, q) => { const J = B.joint[c.fid], S = new Set(); if (!q) return S; if (J) J.pairs.forEach(([a, b]) => { if (q.segs.some((s) => s.fid === J.up && s.f === a && Math.min(s.i0, s.i1) <= J.i && Math.max(s.i0, s.i1) >= J.i && !(q.segs.some((x) => x.fid === c.fid && x.f === b) === false))) S.add(b); }); Object.keys(q.outs).forEach((k) => { const [l, n] = k.split('|'), o = B.lcp[l].outs[n]; o.path.forEach((w, i) => { if (w.fid === c.fid && !Math.min(w.i0, w.i1) && (i || B.lcp[l].fid !== c.fid)) S.add(w.f); }); }); return S; };
+const lit = (q, c, u) => T.on(q, ['f', c.fid, u, u, -1, 0]);
+for (const ver of [1, 2]) test(`Version ${ver}: the LCP in the first box, on the closure’s pole: only its feed is lit before it; a cut fiber says spare`, () => {
+  const { B, sheets } = net(W.nap(W.town({ nx: 2, ny: 2 }), ['m1', 'm3', 's1_2', 's1_4']), ver, ['detailed']), l = B.lcps[0], c = B.cab[l.fid]; assert.equal(l.pole, 'm1'); assert.equal(c.ids[0], 'm1', 'its sub-feeder starts at the closure there'); const used = [1, 2, 3].map((n) => l.outs[n].f).filter(Boolean), cut = used.filter((f) => f !== l.f); assert.ok(cut.length >= 2, `outputs on F${used.join(', F')}, the feed on F${l.f}`);
+  for (const q of [{ lcp: l.key }, ...l.naps.map((k) => ({ nap: k })), { odf: 1 }]) { const t = T.of(B, q); assert.equal(lit(t, c, l.f), true, `${JSON.stringify(q)}: the feed`); cut.forEach((f) => assert.equal(lit(t, c, f), false, `${JSON.stringify(q)}: F${f} is cut before the box`)); }
+  assert.ok(cut.some((f) => T.on(T.of(B, { lcp: l.key }), ['f', c.fid, f, f, 0, 0.5])), 'after the box it is lit'); cut.forEach((f) => { assert.equal(B.lit(c.fid, f, -1, 0).length, 0); const t = T.of(B, { fid: c.fid, f, i0: -1, i1: 0 }); assert.equal(t.lit, false); assert.match(T.say(B, { fid: c.fid, f, i0: -1, i1: 0 }, t).sub, /^Spare, no light on it/); });
+  /* on the paper: those pieces as the spare ones are drawn */
+  const own = sheets.flatMap((s) => s.prims).filter((p) => p.tr).flatMap((p) => (Array.isArray(p.tr[0]) ? p.tr : [p.tr]).map((t) => [p, t])).filter(([p, t]) => p.k !== 'tx' && t[0] === 'f' && t[1] === c.fid && t[4] < 0 && t[5] <= 0); assert.ok(own.length > 1, `${own.length} pieces`); const lay = (f) => own.filter(([, t]) => t[2] === f && t[3] === f).map(([p]) => p.lay); assert.ok(lay(l.f).every((x) => x === 'FIBER_USED'), lay(l.f).join()); cut.forEach((f) => assert.ok(lay(f).length && lay(f).every((x) => x !== 'FIBER_USED'), `F${f}: ${lay(f).join()}`));
+});
+for (const ver of [1, 2]) test(`Version ${ver}, 60 made-up towns: before each cable’s first box, lit is what is spliced`, () => {
+  let s = 7 + ver, n = 0; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 60; i++) { const I = W.town({ nx: 1 + Math.floor(rnd() * 4), ny: 1 + Math.floor(rnd() * 3) }), K = I.records.filter((r) => r.element === 'Pole' && rnd() < 0.34).map((r) => r.id); if (!K.length) continue; const { B } = net(W.nap(I, K), ver), Q = [...B.lcps.map((l) => ({ lcp: l.key })), ...B.naps.map((z) => ({ nap: z.key }))];
+    for (const q of Q) { const t = T.of(B, q); if (!t) continue; B.cables.filter((c) => c.up).forEach((c) => { const is = truth(B, c, t); for (let u = 1; u <= Math.min(12, c.cores); u++) { n++; assert.equal(lit(t, c, u), is.has(u), `town ${i}, ${JSON.stringify(q)}: F${u} of ${c.name}, ${JSON.stringify(t.segs.filter((x) => x.fid === c.fid && x.f === u))}`); } }); } }
+  assert.ok(n > 5000, `${n} pieces`);
+});

@@ -1,0 +1,48 @@
+/* A cluster and a NAP boundary edited on the Map and the Drawing, with their details (the owner, 26 Dec 2026: "add also the cluster and NAP boundary be edited including its details"). A tap on its line or its name, a right-click
+   (a finger held) inside it: its details and its shape. The details go where the area goes: the ODN network page, the project's KMZ and back from it; one Undo. An approved plan's are only read.
+   Before: only its corners and a cluster's name, and only from the ODN network page.
+   Found: 2026-12-26. Fixed in: Beta 7.81 / 2.45.83.
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up. */
+'use strict';
+const { test, before, after } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path');
+const R = require('./_app.cjs'), N = require('./_odn.cjs'), V2 = require('./_odnnet.cjs'), O = require(path.join(__dirname, '..', '..', 'vendor/odn/odn.js'));
+let env; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
+const settled = async (page) => { await page.waitForTimeout(500); for (let i = 0; i < 150; i++) { if (await page.evaluate(() => { const s = window.__polecam.drwPlan(); return !!s && s.on && !s.busy && !s.pending; })) break; await page.waitForTimeout(100); } await page.waitForTimeout(250); };
+const areas = (page) => page.evaluate(() => { const V = window.__polecam; return JSON.parse(JSON.stringify(((V.S.meta[V.S.project].odn || {}).areas || []).map(({ at, ...a }) => a))); });
+const menu = (page) => page.evaluate(() => (document.getElementById('mapCtx').hidden ? null : [...document.querySelectorAll('#mapCtx button')].map((b) => b.textContent)));
+const at = (page, ll) => page.evaluate(([la, lo]) => { const V = window.__polecam, c = V.map.getContainer().getBoundingClientRect(), q = V.map.latLngToContainerPoint([la, lo]); return [q.x + c.left, q.y + c.top]; }, ll);
+/** A cluster round the whole of the made-up network's west, a boundary round one NAP. */
+function withAreas(L) {
+  const z = L.recs.find((r) => /^L902_N03$/.test(r.napId || '') || /^L902_N03$/.test(r.nap2Id || '')) || L.recs.filter((r) => r.nap).pop(), P = L.recs.filter((r) => r.element === 'Pole'), la = P.map((r) => r.lat), lo = P.map((r) => r.lon), k = 0.0004, d = 0.00018;
+  const box = (a, b, c, e) => [[a, b], [a, c], [e, c], [e, b]]; return { z, areas: [{ id: 'c1', k: 'cluster', name: 'cluster1 - 40L', nap: '', pts: box(Math.min(...la) - k, Math.min(...lo) - k, Math.max(...lo) + k, Math.max(...la) + k) }, { id: 'b1', k: 'nap', name: 'old', nap: `${z.id}:${/^L902_N03$/.test(z.nap2Id || '') ? 2 : 1}`, pts: box(z.lat - d, z.lon - d, z.lon + d, z.lat + d) }] };
+}
+for (const [dn, dev] of [['computer', R.COMPUTER], ['phone', R.PHONE]]) test(`${dn}: on the Map: the line or the name tapped, the details changed, the shape, Undo; then on the Drawing`, async () => {
+  const P = 'DEMO AREA EDIT', L = V2.toApp(P), W = withAreas(L), phone = dn === 'phone', { page, ctx, errors } = await env.open({ dev, user: R.JUAN, seed: N.SEED, project: P, projects: { [P]: { recs: L.recs, meta: { ...L.meta, odn: { ...(L.meta.odn || {}), areas: W.areas } } } } });
+  const tap = async (x, y) => { if (phone) await page.touchscreen.tap(x, y); else await page.mouse.click(x, y); await page.waitForTimeout(phone ? 450 : 250); };
+  try {
+    await N.synced(page); const A0 = await areas(page), b = A0.find((a) => a.id === 'b1'), mid = [b.pts[0][0], (b.pts[0][1] + b.pts[1][1]) / 2]; await page.evaluate(([la, lo]) => window.__polecam.map.setView([la, lo], 19, { animate: false }), b.pts[0]); await page.waitForTimeout(400);
+    /* its line tapped */
+    await tap(...(await at(page, mid))); assert.deepEqual(await menu(page), ['Details', 'Edit the shape']); assert.match(await page.getAttribute('#mapCtx', 'aria-label'), /^Boundary of L90\d_N\d\d$/); await page.click('#mapCtx [data-a="ardet"]'); await page.waitForSelector('#arBox:not([hidden])');
+    assert.match(await page.textContent('#arBoxT'), /^Boundary of /); assert.match(await page.textContent('#arBoxS'), /^[\d,]+ m² · 1 pole$/); if (phone) assert.deepEqual(await page.evaluate(() => { const p = document.querySelector('#arBox .panel').getBoundingClientRect(); return [p.left >= 0 && p.right <= innerWidth && p.top >= 0 && p.bottom <= innerHeight, [...document.querySelectorAll('#arBox button,#arBox input,#arBox select')].every((e) => e.getBoundingClientRect().height >= 43.5)]; }), [true, true], 'it fits, 44 px to tap');
+    await page.fill('#arB_homes', '1,2x'); await page.fill('#arB_homes', '14'); await page.fill('#arB_brgy', 'DEMO BRGY'); await page.fill('#arB_town', 'DEMO CITY'); await page.fill('#arB_note', 'gate at the back'); await page.click('#arBoxOk'); await page.waitForTimeout(300);
+    assert.deepEqual((await areas(page)).find((a) => a.id === 'b1').d, { brgy: 'DEMO BRGY', town: 'DEMO CITY', homes: 14, note: 'gate at the back' }); await page.click('#cloBar [data-clo="arundo"]'); await page.waitForTimeout(400); assert.deepEqual(await areas(page), A0, 'one Undo: as it was');
+    /* inside both: a right-click offers each, by its name */
+    const c = await at(page, [b.pts[0][0] + 0.00005, mid[1]]); if (!phone) { await page.mouse.click(c[0], c[1], { button: 'right' }); await page.waitForTimeout(250); const M = await menu(page); assert.equal(M.length, 4); assert.match(M[0], /^Details of L90\d_N\d\d’s boundary$/); assert.equal(M[2], 'Details of cluster1 - 40L'); await page.click('#mapCtx button:nth-of-type(3)'); }
+    else await page.evaluate(() => { window.__polecam.odn.open(); }).then(() => page.locator('.odnarea', { hasText: 'cluster1' }).locator('button', { hasText: 'Details' }).click());
+    await page.waitForSelector('#arBox:not([hidden])'); assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#arBoxF [data-k]')].map((e) => [e.dataset.k, e.value])), [['id', 'cluster1'], ['lines', '40'], ['brgy', ''], ['town', ''], ['note', '']]); assert.match(await page.textContent('#arBoxS'), /NAPs \(\d+ ports\), enough for its 40 lines$/);
+    await page.fill('#arB_lines', 'many'); await page.click('#arBoxOk'); await page.waitForTimeout(200); assert.equal(await page.locator('#arBox').isHidden(), false, 'said, not taken'); await page.fill('#arB_id', 'BUKID-01'); await page.fill('#arB_lines', '65'); await page.fill('#arB_brgy', 'DEMO BRGY'); await page.click('#arBoxOk'); await page.waitForTimeout(300);
+    const cl = (await areas(page)).find((a) => a.id === 'c1'); assert.equal(cl.name, 'BUKID-01 - 65L'); assert.deepEqual(cl.d, { brgy: 'DEMO BRGY' }); assert.deepEqual(cl.pts, A0[0].pts); await page.evaluate(() => window.__polecam.odn.open()); await page.waitForTimeout(300); assert.match(await page.textContent('.odnareas'), /BUKID-01 - 65L · 65 linesDEMO BRGY/);
+    /* its shape from the details */
+    await page.locator('.odnarea', { hasText: 'BUKID-01' }).locator('button', { hasText: 'Details' }).click(); await page.click('#arBoxShape'); await page.waitForSelector('#arBar:not([hidden])'); assert.match(await page.textContent('#arBarT'), /^BUKID-01 - 65L: drag a corner/); await page.click('#arBarCancel');
+    /* the KMZ says them, and they come back */
+    const K = await page.evaluate(() => window.__polecam.odnKmz()); assert.match(K, /<Data name="area_brgy"><value>DEMO BRGY<\/value>/); assert.match(K, /Barangay \/ subdivision: DEMO BRGY/); const back = await page.evaluate((k) => window.__polecam.refParse(k).polys.map((g) => [g.n, g.d || null]), `<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${K}</Document></kml>`); assert.deepEqual(back.find((g) => /BUKID/.test(g[0])), ['BUKID-01 - 65L', { brgy: 'DEMO BRGY' }]);
+    /* the Drawing */
+    await N.drawing(page); await settled(page); await page.evaluate(([la, lo]) => { const c = document.getElementById('drawCanvas').getBoundingClientRect(); window.__polecam.drwLook(la, lo, 0.12, c.width * 0.45, c.height * 0.55); }, mid); await page.waitForTimeout(500); const q = await page.evaluate(([la, lo]) => window.__polecam.drwAtLL(la, lo), mid);
+    await tap(q[0], q[1]); await page.waitForTimeout(300); assert.deepEqual(await menu(page), ['Details', 'Edit the shape']); await page.click('#mapCtx [data-a="ardet"]'); await page.waitForSelector('#arBox:not([hidden])'); await page.fill('#arB_note', 'from the Drawing'); await page.click('#arBoxOk'); await page.waitForTimeout(400); assert.deepEqual((await areas(page)).find((a) => a.id === 'b1').d, { note: 'from the Drawing' }); assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+test('the parts of a cluster\'s name, the details cleaned; a reference\'s barangay and town are taken with its cluster', () => {
+  assert.deepEqual(O.clusterParts('cluster1 - 40L'), { id: 'cluster1', lines: 40 }); assert.deepEqual(O.clusterParts('north side'), { id: 'north side', lines: null }); assert.equal(O.clusterName('A', 0), 'A - 0L'); assert.equal(O.clusterName('A', null), 'A'); assert.equal(O.areaD({ brgy: '  ', homes: 'x' }), null); assert.deepEqual(O.areaD({ homes: '1,200', note: 'a\nb', other: 1 }), { homes: 1200, note: 'a\nb' });
+  let n = 0; const sq = [[7, 125], [7, 125.001], [7.001, 125.001], [7.001, 125]], T = O.areasFrom([{ n: 'c1 - 20L', f: '', c: sq, d: { brgy: 'DEMO' } }], [], [], () => `x${++n}`, true); assert.deepEqual(T.take[0].d, { brgy: 'DEMO' });
+  const C = O.areasFrom([{ n: 'c1 - 30L', f: '', c: sq }], [], [{ ...T.take[0], d: { brgy: 'MINE' } }], () => 'y', true); assert.deepEqual(C.changed[0].now.d, { brgy: 'MINE' }, 'a changed cluster keeps what the project says of it');
+});

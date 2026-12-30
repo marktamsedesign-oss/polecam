@@ -2,10 +2,12 @@
 <html lang="en" data-app="splice">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-ITBs+mrlMNM+IRB05AIsJoPP0IDg15wDKHoBGcdM4oY=' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Splicing details</title>
 <meta name="theme-color" content="#0f2547">
 <script>
+try { if (window.parent !== window && window.parent.__gesaaHear) window.parent.__gesaaHear(window); } catch (e) { /* not the app's page */ } // (beta 7.85) side by side: a tap here brings this view to the front, from the first moment
 /* (beta 7.16, Theme) The app's Settings › Theme (Light, the default; Dark; Same as the phone), read before the page is drawn: from the app this
    page is shown in, else the app's settings on this phone; followed while the page is open. page/splice.css has the two looks (data-theme light or dark):
    in Dark the drawing stays a white sheet on a dark desk. */
@@ -16,8 +18,15 @@
     try { var s = JSON.parse(localStorage.getItem(K) || '{}'); return s && (s.theme === 'dark' || s.theme === 'auto') ? s.theme : 'light'; } catch (e) { return 'light'; }
   };
   var apply = function () { var p = pref(); d.setAttribute('data-theme', p === 'dark' || (p === 'auto' && !!(mq && mq.matches)) ? 'dark' : 'light'); };
-  apply();
-  window.addEventListener('storage', function (e) { if (!e.key || e.key === K) apply(); });
+  /* (beta 7.80, the interface fixes) The app's Settings › Text size too (--fs: 0.8 to 1.45), read and followed the same way (Small and Very small leave these pages at Normal: their words are small already): the words of the page, never the drawing or what is printed. */
+  var size = function () {
+    var v = NaN; try { if (window.parent !== window) v = parseFloat(window.parent.document.documentElement.style.getPropertyValue('--fs')); } catch (e) { /* not the app's page */ }
+    if (!(v > 0)) try { v = +(JSON.parse(localStorage.getItem(K) || '{}') || {}).textScale; } catch (e) { v = 1; }
+    d.style.setProperty('--fs', String(v >= 1 && v <= 1.45 ? v : 1));
+  };
+  apply(); size();
+  window.addEventListener('storage', function (e) { if (!e.key || e.key === K) { apply(); setTimeout(size, 0); } });
+  try { if (window.parent !== window) window.parent.addEventListener('gesaa-text', size); } catch (e) { /* not the app's page */ }
   if (mq) { if (mq.addEventListener) mq.addEventListener('change', apply); else if (mq.addListener) mq.addListener(apply); }
 })();
 </script>
@@ -120,11 +129,14 @@
 <div id="nohost" hidden>The splicing details open from G-eSAA: the Drawing of an As-Plan or As-Built project, then the <b>Splicing details</b> button.</div>
 <div class="ovl" id="ovl" hidden></div>
 <div class="toast" id="toast" hidden role="status"></div>
+<script src="../cmd/smoothzoom.js"></script><!-- (beta 7.80) the zoom of every page, about the pointer -->
 <script src="../cmd/cmdline.js"></script>
 <script src="../cmd/txtedit.js"></script><!-- (stage 37, item 138) the Edit text dialog, shared with the CEF editor -->
 <script src="splice.js"></script>
 <script src="ask.js"></script>
 <script src="pipe.js"></script>
+<script src="linktest.js"></script><!-- (beta 7.86) the loss budget of a connection, its OTDR and power meter readings -->
+<script src="link.js"></script><!-- (beta 7.84) the link highlighter, shared with the app -->
 <script src="../cableid/cableid.js"></script><!-- ((beta 7.72) the cable ID: its letter from the network type, its check) -->
 <script src="page/core.js"></script>
 <script src="page/stage.js"></script>
@@ -133,6 +145,7 @@
 <script src="page/splices.js"></script>
 <script src="page/enclosures.js"></script>
 <script src="page/term.js"></script>
+<script src="page/odftest.js"></script>
 <script src="page/bypass.js"></script>
 <script src="page/edit.js"></script>
 <script src="page/menus.js"></script>

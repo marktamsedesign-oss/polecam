@@ -196,7 +196,10 @@ const b64bytes = src => { const s = atob(String(src).slice(String(src).indexOf('
    plan (site.prj) for its site label, written each time the plan is opened from its project: one the project does not have is left out. Not printed on the cover
    or in the title block (beta 7.21: those print the CEF's own site details). */
 function applyProj() { const p = APP.proj; if (!ROOT || !p || typeof p !== 'object') return; const t = v => String(v == null ? '' : v).trim().slice(0, 120), o = {}; for (const k of ['name', 'pla', 'ser']) if (t(p[k])) o[k] = t(p[k]); if (Object.keys(o).length) ROOT.site.prj = o; else delete ROOT.site.prj; }
-function applyFixed() { applyProj(); const f = APP.fix; if (!f || !ROOT) return; const own = siteOwn(ROOT.site);
+function applyFixed() { const f = APP.fix;
+  /* (beta 7.79, the owner's gap 34) emptied by hand in Project details (f.off): what the plan had taken from the project is let go (app.js cefTook: the same rule); one typed here stays */
+  if (f && f.off && ROOT && ROOT.site) { const si = ROOT.site, own0 = siteOwn(si), prj = si.prj || {}; for (const k of ['name', 'id']) { const v = String(si[k] == null ? '' : si[k]), w = String(prj[k === 'id' ? 'pla' : k] || ''); if (f.off[k] && !own0[k] && v && (w ? w === v : APP.lock)) si[k] = ''; } }
+  applyProj(); if (!f || !ROOT) return; const own = siteOwn(ROOT.site);
   if (APP.lock) for (const k of ['name', 'id']) if (own[k] && String(ROOT.site[k] == null ? '' : ROOT.site[k]) === String(f[k] == null ? '' : f[k])) delete own[k];      /* (stage 11, small) the project's again (e.g. it was renamed to it): it follows the project from now on */
   if (own.link && String(ROOT.site.link == null ? '' : ROOT.site.link) === String(APP.link == null ? '' : APP.link)) delete own.link;      /* (beta 7.21, CEF site details) the project name too, under a site pin or not */
   if (ROOT.site.own && !Object.keys(own).length) delete ROOT.site.own;
@@ -425,7 +428,7 @@ function drawOverlay() {
   if (!S.room && (mode === 'run' || mode === 'route')) for (const e of S.els) if (e.t === 'cabin') for (const q of cabinPorts(e)) o += '<circle class="ov-d" cx="' + r3(q.at[0]) + '" cy="' + r3(-q.at[1]) + '" r="' + r3(1.7 * r) + '"/>';      /* where a ladder or the cable goes into a cabin */
   if (mode === 'run' && draft.length) { o += '<polyline class="ov-d" points="' + pts(draft) + '"/>'; for (const p of draft) o += hd(p, ' g'); }
   if (tab === 'route' || mode === 'route' || (sel && sel.k === 'pt')) { RT(); const CB = cables(S); CB.forEach((R0, c) => { for (const f of ['ae', 'ug']) R0[f].pts.forEach((p, i) => { const up = f === 'ae' ? -8 : 17; o += hd([p.x, p.y], sel && sel.k === 'pt' && sel.f === f && sel.i === i && (sel.c || 0) === c ? ' on' : c === cabN ? '' : ' g') + '<text class="ov-n" x="' + r3(p.x + 9 * u) + '" y="' + r3(-p.y + up * u) + '" font-size="' + fs + '">' + (CB.length > 1 ? (c + 1) + '·' : '') + (f === 'ae' ? 'A' : 'U') + (i + 1) + '</text>'; }); }); }
-  if (sel && sel.k === 'lab') { const l = topLabs.find(q => q.key === sel.key); if (l) o += '<polygon class="ov-sel" points="' + pts(l.poly) + '"/>'; }
+  if (sel && sel.k === 'lab') { const l = topLabs.find(q => q.key === sel.key); if (l) o += '<polygon class="ov-sel" points="' + pts(l.poly) + '"/>' + (l.tip && !VIEW ? hd(l.tip, ' v') : ''); }
   if (sel && sel.k === 'photo') { const p = phById(sel.id); if (p && p.placed) { const t = tip(p); o += '<circle class="ov-sel" cx="' + r3(p.x) + '" cy="' + r3(-p.y) + '" r="' + r3(1.5 * topTh) + '"/><path class="ov-g" d="M' + r3(p.x) + ' ' + r3(-p.y) + 'L' + r3(t[0]) + ' ' + r3(-t[1]) + '"/>' + hd(t, ' v'); } }
   if (sel && sel.k === 'pic' && sel.v === 't' && !livePic) { const q = topPics.find(k => k.id === sel.id); if (q) o += '<polygon class="ov-sel" points="' + pts([[q.x, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.h], [q.x, q.y + q.h]]) + '"/>' + hd(q.tip, ' v'); }
   if (!S.room && !focus && mode === 'select' && !VIEW) for (const q of topPics) if (tipOut(q) && !(livePic && livePic.v === 't' && livePic.id === q.id) && !(sel && sel.k === 'pic' && sel.v === 't' && sel.id === q.id)) o += '<circle class="ov-h v" cx="' + r3(q.tip[0]) + '" cy="' + r3(-q.tip[1]) + '" r="' + r3(0.7 * r) + '"/>';      /* (19:25) */
@@ -446,7 +449,7 @@ function drawIsoOverlay() {
   if (sel && sel.k === 'pic' && sel.v === 'i' && !livePic) { const q = isoPics.find(k => k.id === sel.id); if (q) o += '<polygon class="ov-sel" points="' + pts([[q.x, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.h], [q.x, q.y + q.h]]) + '"/><circle class="ov-h v" cx="' + r3(q.tip[0]) + '" cy="' + r3(-q.tip[1]) + '" r="' + r3(0.8 * r) + '"/>'; }
   if (!S.room && !focus && mode === 'select' && !VIEW) for (const q of isoPics) if (tipOut(q) && !(livePic && livePic.v === 'i' && livePic.id === q.id) && !(sel && sel.k === 'pic' && sel.v === 'i' && sel.id === q.id)) o += '<circle class="ov-h v" cx="' + r3(q.tip[0]) + '" cy="' + r3(-q.tip[1]) + '" r="' + r3(0.55 * r) + '"/>';      /* (19:25) */
   o += picGhost('i', isoFix ? isoFix.th : 0.3);
-  if (sel && sel.k === 'lab') { const l = isoLabs.find(q => q.key === sel.key); if (l) o += '<polygon class="ov-sel" points="' + pts(l.poly) + '"/>'; }
+  if (sel && sel.k === 'lab') { const l = isoLabs.find(q => q.key === sel.key); if (l) o += '<polygon class="ov-sel" points="' + pts(l.poly) + '"/>' + (l.tip && !VIEW ? '<circle class="ov-h v" cx="' + r3(l.tip[0]) + '" cy="' + r3(-l.tip[1]) + '" r="' + r3(7 * unit('iso')) + '"/>' : ''); }
   { const L = cefPicks(); if (L.length > 1) for (const k of L) { const c = cmdOf(k), h = c.o && !(sel && k === sel.k + ':' + sel.id) ? isoHits.find(q => q.k === c.t && q.id === c.id) : null; if (h) o += c.t === 'run' ? '<polyline class="ov-g w" points="' + pts(h.line) + '"/>' : '<polygon class="ov-sel" points="' + pts(h.poly) + '"/>'; } }      /* (beta 7.41, item 112) the others picked with it, as on the top view */
   if (!focus && !S.room && mode === 'select') { const c = entryCab(), h = c && isoHits.find(q => q.k === 'gland' && q.id === c.id); if (h) o += '<circle class="ov-h p" cx="' + r3(h.hp[0]) + '" cy="' + r3(-h.hp[1]) + '" r="' + r3(0.6 * r) + '"/>'; }      /* (19:25) */
   if (focus && !S.room) { const h = isoHits.find(q => q.k === 'gland'); if (h) o += '<circle class="ov-h p" cx="' + r3(h.hp[0]) + '" cy="' + r3(-h.hp[1]) + '" r="' + r3(0.75 * r) + '"/>'; for (const q of isoHits) if (q.k === 'cpt' || (q.k === 'crise' && !cabDraw)) o += '<circle class="ov-h p" cx="' + r3(q.hp[0]) + '" cy="' + r3(-q.hp[1]) + '" r="' + r3((q.k === 'cpt' ? 0.5 : 0.62) * r) + '"/>'; }      /* beta 4.2: where the cable comes in; the corners drawn for it */
@@ -465,7 +468,8 @@ function drawChrome() {
   drawStrip(); drawOpts();
   const g = routeGeom(S), cab = cabinNow(), room = !!S.room, odc = focus ? elById(focus) : null;
   $('#who').textContent = [ROOT.site.name, ROOT.site.id].filter(Boolean).join(' · ') + (cab ? '  ›  inside ' + elLabel(ROOT, cab) : odc ? '  ›  ' + elLabel(S, odc) : '');
-  $('#bUndo').disabled = !hist.length; $('#views').dataset.v = view; $('#bTurn').hidden = view === 'top';
+  { const b = $('#bUndo'), t = $('#tb'); b.disabled = !hist.length; b.hidden = !!VIEW || !!(t && !t.hidden && t.querySelector('[data-a="tool-undo"]:not([hidden])')); }      /* (beta 7.80, interface fix 17) one Undo: the row of tools' own, beside Delete; the top bar's only while that row is not there (the sheets of a cabin's inside, an ODC opened) */
+  $('#views').dataset.v = view; $('#bTurn').hidden = view === 'top';
   $('#bBack').hidden = !(cab || odc); $('#bDone').hidden = !!(cab || odc); navShow(); drawGuide();
   $('#segView').hidden = !!focus; $('#tabs').hidden = true; { const dk = document.querySelector('.desk'); if (dk) dk.classList.toggle('slim', !focus && tab === 'home' && !(sel && (sel.k === 'lab' || sel.k === 'stx'))); }      /* (19:25) no tabs; with only the short menu the drawing takes the room */
   for (const b of document.querySelectorAll('#segView button')) { b.setAttribute('aria-selected', b.dataset.v === view); if (b.dataset.v === 'sheets') b.hidden = room; }
@@ -897,14 +901,15 @@ function hidList(text) {
 const hidSay = w => w + (document.body.classList.contains('phone') && sheet !== 'peek' ? ' Tap the eye again to show it.' : ' Tap the orange eye to show it again.');
 function labBox() {
   if (sel && sel.k === 'stx' && !S.room) return stxBox();      /* (beta 7.41, item 114) */
-  if (!sel || sel.k !== 'lab') return ''; const q = labInfo(sel.key), rec = S.lab[sel.key] || {}, moved = ['p', 'i0', 'i1', 'i2', 'i3'].some(v => Array.isArray(rec[v]));
+  if (!sel || sel.k !== 'lab') return ''; const q = labInfo(sel.key), rec = S.lab[sel.key] || {}, moved = ['p', 'i0', 'i1', 'i2', 'i3'].some(v => Array.isArray(rec[v])), byHand = Object.keys(rec).some(v => v.slice(0, 2) === 't_');
   let h = '<div class="insp"><div class="insp-h"><b>Label · ' + esc(q.name) + '</b>' + eyeBtn(sel.key) + (VIEW ? '' : '<button class="b s" data-a="txt-edit" title="Edit text: its words, font, bold, italic, underline, colour, highlight and shadow">' + ico('pen') + 'Edit text</button>') + (q.item ? '<button class="b s" data-a="lab-item">Edit the item</button>' : '') + '<button class="b s" data-a="lab-reset"' + (moved ? '' : ' disabled') + '>Put it back</button></div>';      /* (stage 37, item 138: Edit text) */
   if (/^clo(~.+)?$/.test(sel.key)) h += toSplice(joinPole(sel.key), '');      /* (beta 7.69, navigation 3) */
   if (q.fixed) h += '<p class="hint">This is a length the app measured, so its text cannot be retyped. You can drag it.</p>';
   else h += '<div class="one">' + F('Text on the drawing (empty = the usual name)', 'lab.t', q.cur, TXT + ' placeholder="' + esc(q.def) + '"') + '</div>';
   h += '<div class="lsz"><span>Size of this name</span>' + labKGroup(sel.key) + '</div>';      /* (fix 47) */
+  if (!VIEW) h += '<div class="lsz"><span>Arrow</span><span class="btns"><button class="b s' + (rec.na ? '' : ' on') + '" data-a="lab-na" aria-pressed="' + !rec.na + '">Show arrow</button><button class="b s' + (aimLab === sel.key ? ' on' : '') + '" data-a="lab-aim" aria-pressed="' + (aimLab === sel.key) + '">Point arrow</button><button class="b s" data-a="lab-aimx"' + (byHand ? '' : ' disabled') + '>Arrow auto</button></span></div>';      /* (beta 7.86) */
   h += '<div class="lsz"><span>Highlight</span>' + hlPal(labHl(S, sel.key)) + '</div>';      /* (beta 7.41, item 113) */
-  return h + '<p class="hint">Drag the label on the drawing to move it. It keeps its place next to its item when the item moves. A label you moved far from its item gets a leader line.</p></div>';
+  return h + '<p class="hint">Drag the label on the drawing to move it. It keeps its place next to its item when the item moves. A label you moved far from its item gets a leader line. The round handle at the tip of its arrow, or Point arrow and a tap, points it anywhere.</p></div>';
 }
 let rackOpen = false, siteMore = false;      /* (22:24) whether the rack units of an item show in its form; (14 Nov 16:05) whether the rest of Site details is unfolded */
 panel.addEventListener('toggle', e => { const d = e.target; if (d && d.classList && d.classList.contains('rk')) rackOpen = d.open; if (d && d.classList && d.classList.contains('sfold')) siteMore = d.open; }, true);
@@ -1153,6 +1158,14 @@ function hidTray(L) {
 function cabHead(R) { const t = R.filter(r => r.icon === 'troom').length; return t === R.length ? 'Inside a telco room' : t ? 'Inside a cabin or telco room' : 'Inside a cabin'; }      /* (fix 47) the heading of the rooms' row in the card */
 function txtFab(off) { const b = $('#bTxt'); if (!b) return; if (!b.firstChild) b.innerHTML = ico('txt'); b.hidden = !!VIEW || off; b.setAttribute('aria-pressed', String(!VIEW && !off && txtOpen)); }      /* (fix 47) on a phone the Text button is a round button over Turn and Fit, where it is always seen */
 function hidFocus() { const pop = $('#tbpop'), b = $('#bHid'), f = hidOpen && pop && !pop.hidden ? pop.querySelector('.hrow:not(:disabled)') || pop.querySelector('[data-a="hid-close"]') : null; if (f) f.focus(); else if (b && !b.hidden) b.focus(); }      /* (15 Nov) the keyboard: the first row of the card, or back to the button */
+/* (beta 7.80, the owner's interface fix 7) a phone: the words under the tools are 12 px, and what does not fit in the row goes under More, the least used first (a tool in use stays); the others keep their order */
+let tbmOpen = false; const TBM = ['tool-names', 'tool-box', 'conduit', 'ladder', 'photo-pick', 'tool-exp', 'part', 'trench', 'photo-take', 'tool-vz', 'del', 'tool-undo'];      /* (Undo and Delete stay longest: what is picked is deleted with one tap) */
+function tbMore(tb) {
+  if (!document.body.classList.contains('phone') || tb.hidden) return; const over = () => tb.scrollWidth > tb.clientWidth + 1; if (!over()) return;
+  tb.insertAdjacentHTML('beforeend', '<button type="button" data-a="tool-more" aria-haspopup="true" aria-pressed="false" title="More tools">' + ico('more') + '<span>More</span></button>');
+  for (const k of TBM) { if (!over()) break; const b = tb.querySelector('[data-a="' + k + '"], [data-kind="' + k + '"]'); if (b && b.getAttribute('aria-pressed') !== 'true') { b.hidden = true; for (const i of tb.querySelectorAll('i')) { let p = i.previousElementSibling, n = i.nextElementSibling; while (p && p.hidden) p = p.previousElementSibling; while (n && n.hidden) n = n.nextElementSibling; i.hidden = !p || !n || n.tagName === 'I'; } } }
+}
+{ let w = 0; window.addEventListener('resize', () => { if (w === innerWidth) return; w = innerWidth; try { if (ROOT) drawStrip(); } catch (e) { /* not drawn yet */ } }); }
 function drawStrip() {
   const tb = document.getElementById('tb'), pop = document.getElementById('tbpop'); if (!tb || !pop) return;
   if (mode !== 'select') hidOpen = false;      /* (15 Nov) a drawing tool, started from a form too, closes the card */
@@ -1177,7 +1190,7 @@ function drawStrip() {
   if (!VIEW) h += (h && view === 'sheets' ? '<i></i>' : '') + '<button type="button" data-a="tool-txt" aria-pressed="' + (txtOpen ? 'true' : 'false') + '" aria-haspopup="true" aria-label="Size of the names: larger or smaller" title="Size of the names: larger or smaller">' + ico('txt') + '<span>Text</span></button>';      /* (fix 47) */
   else txtOpen = false;
   if (!room) h += (h && view === 'sheets' ? '<i></i>' : '') + B('tool-exp', 'exp', 'Export', expOpen);      /* (19:25) PDF, DXF or both */
-  tb.innerHTML = h;
+  tb.innerHTML = h; tbMore(tb);
   if (palOpen) { const tile = (a, icon, label, extra) => '<button type="button" class="tile" data-a="' + a + '"' + (extra || '') + '>' + ico(icon) + '<span>' + esc(label) + '</span></button>'; let p = '';
     for (const [t, list] of room ? [['', ['rack', 'orack', 'rack2', 'odf', 'runit', 'port', 'ac', 'box']]] : [['Tower', 'tower'], ['On site now', 'equip'], ['For the fiber', 'foc']].map(q => [q[0], Object.keys(TYPES).filter(k => TYPES[k].g === q[1])])) p += (t ? '<b>' + t + '</b>' : '') + '<div class="tiles">' + list.filter(k => TYPES[k]).map(k => tile('place', k, TYPES[k].n, ' data-t="' + k + '"')).join('') + (t === 'For the fiber' ? tile('ped-add', 'ped', 'Pedestal box') : '') + '</div>';      /* (fix 47) the pedestal box goes on the pole the UG cable comes up at */
     if (!room && S.site.kind === 'fenced') p += '<b>Fence</b><div class="tiles">' + tile('gate-add', 'gate', 'Gate', ' data-w="4"') + tile('gate-add', 'door', 'Door', ' data-w="0.9"') + '</div>';
@@ -1187,14 +1200,19 @@ function drawStrip() {
   if (txtOpen) pop.innerHTML = txtTray();
   if (vzOpen) pop.innerHTML = vzTray();
   if (hidOpen) pop.innerHTML = hidTray(HL);
-  pop.classList.toggle('vz', vzOpen && !hidOpen); pop.hidden = !(palOpen || expOpen || hidOpen || txtOpen || vzOpen);
+  if (tbmOpen && (palOpen || expOpen || hidOpen || txtOpen || vzOpen || !tb.querySelector('[data-a="tool-more"]'))) tbmOpen = false;
+  if (tbmOpen) pop.innerHTML = '<b>More tools</b><div class="tiles">' + [...tb.querySelectorAll('button[hidden]')].map(b => { const c = b.cloneNode(true); c.hidden = false; c.className = 'tile'; return c.outerHTML; }).join('') + '</div>';
+  { const mb = tb.querySelector('[data-a="tool-more"]'); if (mb) mb.setAttribute('aria-pressed', String(tbmOpen)); }
+  pop.classList.toggle('vz', vzOpen && !hidOpen); pop.hidden = !(palOpen || expOpen || hidOpen || txtOpen || vzOpen || tbmOpen);
 }
-{ const v = document.getElementById('views'); if (v) v.addEventListener('pointerdown', e => { if ((palOpen || expOpen || hidOpen || txtOpen || vzOpen) && !(e.target.closest && e.target.closest('#tbpop, #bHid, #bTxt'))) { palOpen = expOpen = hidOpen = txtOpen = false; vzClose(); drawStrip(); } }, true); }      /* a tap on the drawing beside the tray closes the tray (the orange eye button opens and closes its own) */
+{ const v = document.getElementById('views'); if (v) v.addEventListener('pointerdown', e => { if ((palOpen || expOpen || hidOpen || txtOpen || vzOpen || tbmOpen) && !(e.target.closest && e.target.closest('#tbpop, #bHid, #bTxt'))) { tbmOpen = false; palOpen = expOpen = hidOpen = txtOpen = false; vzClose(); drawStrip(); } }, true); }      /* a tap on the drawing beside the tray closes the tray (the orange eye button opens and closes its own) */
 for (const id of ['tb', 'tbpop', 'fab']) { const n = document.getElementById(id); if (n) n.addEventListener('click', e => {      /* (fix 47: fab, the round Text button of a phone) */
   const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const a = b.dataset.a;
   if (!b.closest('#tbpop')) hidOpen = false;      /* (15 Nov) a tool closes the card of what is hidden; a row of the card keeps it open */
   else if (e.detail === 0) setTimeout(hidFocus, 0);      /* (a row taken with the keyboard: the keys stay in the card) */
   if (a === 'hid-close') { hidOpen = false; drawStrip(); return; }
+  if (a === 'tool-more') { const open = !tbmOpen; if (vzOpen) vzClose(); palOpen = expOpen = hidOpen = txtOpen = false; tbmOpen = open; drawStrip(); return; }
+  tbmOpen = false;      /* (one of More's tools, or any other: the tray goes) */
   if (a === 'tool-vz' || a === 'vz-close') { const open = a === 'tool-vz' && !vzOpen; palOpen = expOpen = hidOpen = txtOpen = false; if (open) { vzOpen = true; vzLook(); vzSched(); } else vzClose(); drawStrip(); return; }      /* (beta 7.40, CEF view size) */
   if (/^vz-/.test(a)) { vzAct(a, b.dataset); return; }
   if (a === 'tool-txt' || a === 'txt-close') { const open = a === 'tool-txt' && !txtOpen; if (open) { if (mode !== 'select') toolSel(); palOpen = expOpen = hidOpen = vzOpen = false; txtAt = txtNow(); txtOpen = true; drawStrip(); return; }      /* (fix 47) */
@@ -1658,7 +1676,9 @@ function action(a, b) {
       if (!e) { say('Add a Riser pole first (For the fiber), then Pedestal box.'); return; }
       mode = 'select'; sel = { k: 'el', id: e.id }; if (pedOf(e)) say('This pole has a pedestal box already. Existing one? Set it in the form.'); else { push(); e.ped = 'P'; needFit.iso = needFit.sheets = true; say('Pedestal box. Existing one? Set it in the form.'); }
       refresh(true); return; }
-    case 'lab-reset': if (sel && sel.k === 'lab' && S.lab[sel.key]) { push(); for (const v of ['p', 'i0', 'i1', 'i2', 'i3']) delete S.lab[sel.key][v]; refresh(true); } return;
+    case 'lab-reset': if (sel && sel.k === 'lab' && S.lab[sel.key]) { push(); for (const v of ['p', 'i0', 'i1', 'i2', 'i3']) { delete S.lab[sel.key][v]; delete S.lab[sel.key]['t_' + v]; } refresh(true); } return;
+    case 'lab-na': case 'lab-aimx': if (sel && sel.k === 'lab') { aimLab = null; push(); const k = sel.key, r = S.lab[k] || (S.lab[k] = {}); if (a !== 'lab-na') for (const v of ['p', 'i0', 'i1', 'i2', 'i3']) delete r['t_' + v]; else if (r.na) delete r.na; else r.na = 1; if (!Object.keys(r).length) delete S.lab[k]; needFit.sheets = true; refresh(true); } return;      /* (beta 7.86) */
+    case 'lab-aim': if (sel && sel.k === 'lab') { aimLab = aimLab === sel.key ? null : sel.key; if (aimLab) say('Tap where its arrow points: on a view or on a sheet.'); drawPanel(); } return;
     case 'lab-item': if (sel && sel.k === 'lab') { const q = labInfo(sel.key); if (q.item) { sel = q.item; tab = 'els'; refresh(true); panel.scrollTop = 0; } } return;
     case 'photo-place': mode = 'photo'; placing = d.id; needTop(); refresh(true); return;
     case 'photo-cancel': mode = 'select'; placing = null; refresh(true); return;
@@ -1926,7 +1946,7 @@ function pipeHandle(e) { const u = pipeDir(e), d = Math.max(0.8, 30 * unit('top'
 const pipePole = () => { if (S.room || focus || VIEW || mode !== 'select' || !sel || sel.k !== 'el' || selHid()) return null; const e = elById(sel.id); return e && (e.t === 'rpole' || (e.t === 'epole' && pedOf(e))) ? e : null; };      /* (fix 47: an existing pole with a pedestal box too) */
 /* ---------- pointer work on the drawings ---------- */
 function hitTest(m) {
-  const u = unit('top'), pr = Math.max(10 * u, S.room ? 0.03 : 0.15);
+  const u = unit('top'), pr = Math.max(10 * u, S.room ? 0.03 : 0.15); { const lt = labTip(topLabs, m, Math.max(16 * u, pr * 1.3), 'p'); if (lt) return lt; }
   for (const q of addSpots()) if (Math.abs(m[0] - q.p[0]) < 38 * u && Math.abs(m[1] - q.p[1]) < 17 * u) return Object.assign({ add: true }, q);      /* (14 Nov 16:05) + Gate, + Door */
   if (sel && sel.k === 'photo') { const p = phById(sel.id); if (p && p.placed) { const t = tip(p); if (Math.hypot(m[0] - t[0], m[1] - t[1]) < pr * 1.3) return { k: 'pdir', id: p.id }; } }
   { const c = !focus && mode === 'select' ? entryCab() : null; if (c) { const p = cabPort(S, c, routeGeom(S)).p; if (Math.hypot(m[0] - p[0], m[1] - p[1]) < Math.min(pr * 1.3, entryR(c))) return { k: 'glandT', id: c.id }; } }      /* (19:25) the entry of the cable on the picked cabinet */
@@ -1948,6 +1968,20 @@ function hitTest(m) {
   return null;
 }
 /* the label under the pointer: the smallest one, when two overlap */
+/* (beta 7.86, the owner: "allow the user to point the labels arrow where it should be ... allow also the user to hide the labels arrow") the picked name's arrow: a round handle at its tip on the top view and the isometric, dragged where it should point; or Point arrow in its
+   form, then a tap on a view or on a sheet. Kept beside the name's place (S.lab[key].t_<view>, 30_core.js labArw), the name then stays where it is; Show arrow off: S.lab[key].na. */
+let aimLab = null;
+const labSel = labs => (sel && sel.k === 'lab' ? labs.find(q => q.key === sel.key) : null);
+const labTip = (labs, m, r, v) => { const l = labSel(labs); return l && l.tip && !VIEW && Math.hypot(m[0] - l.tip[0], m[1] - l.tip[1]) < r ? { k: 'labt', key: l.key, v } : null; };
+function labPoint(key, v, off, tip) { const r = S.lab[key] || (S.lab[key] = {}); if (!Array.isArray(r[v])) r[v] = [r2(off[0]), r2(off[1])]; r['t_' + v] = [r2(tip[0]), r2(tip[1])]; delete r.na; needFit.sheets = true; }
+/* a tap while Point arrow waits: true when it was its answer */
+function labAim(n, m) {
+  const key = aimLab; if (!key) return false; aimLab = null; if (!sel || sel.k !== 'lab' || sel.key !== key) { return false; } let l = null, v = '', q = m, s = 1;
+  if (n === 'sheets') { const A = spAt(m), sh = A && SHN[A.i]; l = sh && (sh.labs || []).filter(b => b.key === key)[0]; if (l) { v = l.v; q = A.q; s = l.s; } } else { l = (n === 'top' ? topLabs : isoLabs).find(b => b.key === key); v = n === 'top' ? 'p' : 'i' + (isoSc ? isoSc.k : (S.iso | 0) & 3); }
+  if (!l) { say('That name is not on this ' + (n === 'sheets' ? 'sheet' : 'view') + '. Its arrow stays as it was.'); drawPanel(); return true; }
+  push(); labPoint(key, v, l.off || [l.c[0] - l.ap[0], l.c[1] - l.ap[1]], [(q[0] - l.ap[0]) / s, (q[1] - l.ap[1]) / s]); say('Its arrow points there. Arrow auto in its form undoes it.'); refresh(true); return true;
+}
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && aimLab) { e.preventDefault(); e.stopPropagation(); aimLab = null; drawPanel(); say('Its arrow stays as it was.'); } }, true);
 function labAt(labs, m) { let b = null, ba = 1e9; for (const l of labs) if (inPoly(m, l.poly)) { const a = polyBoxArea(l.poly); if (a < ba) { ba = a; b = l; } } return b; }
 const sameHit = (a, b) => !!a && !!b && a.k === b.k && a.id === b.id && a.k !== 'pt';
 /* what is under the pointer in the isometric: the height handle of the selected item first, then the smallest element there, then a run */
@@ -2019,7 +2053,7 @@ function cloAsk() {
     [{ label: 'Yes, a closure', go: () => { push(); cloHist = hist.length; ROOT.site.clo = 'yes'; needFit.iso = needFit.sheets = true; refresh(true); } }, { label: 'No closure', go: () => { push(); cloHist = hist.length; ROOT.site.clo = 'none'; needFit.iso = needFit.sheets = true; refresh(true); } }]);
 }
 function hitIso(m) {
-  const u = unit('iso'), pr = Math.max(12 * u, 0.1), near = p => p && Math.hypot(m[0] - p[0], m[1] - p[1]) < pr * 1.25;
+  const u = unit('iso'), pr = Math.max(12 * u, 0.1), near = p => p && Math.hypot(m[0] - p[0], m[1] - p[1]) < pr * 1.25; { const lt = mode === 'select' ? labTip(isoLabs, m, Math.max(16 * u, pr * 1.3), 'i' + (isoSc ? isoSc.k : (S.iso | 0) & 3)) : null; if (lt) return lt; }
   if (!S.room && !focus && mode === 'select') { const ph = picHit(isoPics, m, pr, 'i'); if (ph) return ph; }      /* beta 4.1 */
   if (focus && !S.room) {                                /* beta 4.2: in the opened cabinet: a corner of the cable, a hole in the floor, the handle where the cable comes in; the nearest wins */
     const cp = isoHits.find(q => q.k === 'cpt' && near(q.hp)); if (cp) return { k: 'cpt', id: cp.id, i: cp.i };
@@ -2057,6 +2091,7 @@ function grab(h) {
   if (h.k === 'gate') { const q = S.gates[h.i]; if (!q) return null; const hz = q.side === 'S' || q.side === 'N', c = num(q.off, 0) + num(q.w, 0) / 2; return hz ? { x: c, y: q.side === 'S' ? 0 : S.site.W } : { x: q.side === 'W' ? 0 : S.site.L, y: c }; }
   if (h.k === 'pt') { const p = RTc(h.c)[h.f].pts[h.i]; return p ? { x: p.x, y: p.y } : null; }
   if (h.k === 'lab') { const l = (h.v === 'p' ? topLabs : isoLabs).find(q => q.key === h.key); return l ? { ox: l.c[0] - l.ap[0], oy: l.c[1] - l.ap[1] } : null; }
+  if (h.k === 'labt') { const l = (h.v === 'p' ? topLabs : isoLabs).find(q => q.key === h.key); return l && l.tip ? { ox: l.c[0] - l.ap[0], oy: l.c[1] - l.ap[1], tx: l.tip[0] - l.ap[0], ty: l.tip[1] - l.ap[1] } : null; }
   if (h.k === 'run') { const l = runById(h.id); if (!l) return null; const P = l.pts.map(q => q.slice()); P.z = num(l.z, 0); return P; }
   if (h.k === 'ladh') { const e = elById(h.id), L = e && towerLad(S, e); return L ? { x: L.foot[0], y: L.foot[1] } : null; }
   if (h.k === 'elh') { const e = elById(h.id); return e ? { v: num(e[h.f], 0) } : null; }
@@ -2069,6 +2104,7 @@ function grab(h) {
 function dragTo(g, dx, dy) {
   const h = g.hit, o = g.orig; if (!o) return;
   if (h.k === 'lab') { const q = S.lab[h.key] || (S.lab[h.key] = {}); q[h.v] = [r2(o.ox + dx), r2(o.oy + dy)]; dragNote = 'Label moved · it stays with its item'; return; }
+  if (h.k === 'labt') { labPoint(h.key, h.v, [o.ox, o.oy], [o.tx + dx, o.ty + dy]); dragNote = 'Arrow pointed · it stays with its item'; return; }
   if (h.k === 'pic' || h.k === 'pict') {                    /* beta 4.1: a photo on the drawing, or the tip of its arrow */
     const p = phById(h.id), q = p && (h.v === 't' ? p.ct : p.ci); if (!q) return;
     if (h.v === 't') { if (h.k === 'pic') { q.x = r2(o.x + dx); q.y = r2(o.y + dy); dragNote = 'Picture moved · drag the tip of its arrow to what it shows'; } else { q.tx = r2(o.x + dx); q.ty = r2(o.y + dy); dragNote = 'The arrow points here'; } return; }
@@ -2142,7 +2178,7 @@ function dragTo(g, dx, dy) {
 }
 function pick(h, switchTab) {
   if (h && (h.k === 'aerh' || h.k === 'gland' || h.k === 'glandT' || h.k === 'hole' || h.k === 'cpt' || h.k === 'crise')) return;
-  if (!h) sel = null; else if (focus && h.k === 'el' && h.id === focus) sel = null; else if (h.k === 'lab') sel = { k: 'lab', key: h.key }; else if (h.k === 'rpt' || h.k === 'runh') sel = { k: 'run', id: h.id }; else if (h.k === 'elh' || h.k === 'ladh' || h.k === 'porth' || h.k === 'doorh' || h.k === 'ach' || h.k === 'stairh' || h.k === 'pipeh') sel = { k: 'el', id: h.id }; else if (h.k === 'pdir') sel = { k: 'photo', id: h.id }; else if (h.k === 'pict') sel = { k: 'pic', id: h.id, v: h.v }; else if (h.k === 'rdoor') sel = null; else sel = h;
+  if (!h) sel = null; else if (focus && h.k === 'el' && h.id === focus) sel = null; else if (h.k === 'lab' || h.k === 'labt') sel = { k: 'lab', key: h.key }; else if (h.k === 'rpt' || h.k === 'runh') sel = { k: 'run', id: h.id }; else if (h.k === 'elh' || h.k === 'ladh' || h.k === 'porth' || h.k === 'doorh' || h.k === 'ach' || h.k === 'stairh' || h.k === 'pipeh') sel = { k: 'el', id: h.id }; else if (h.k === 'pdir') sel = { k: 'photo', id: h.id }; else if (h.k === 'pict') sel = { k: 'pic', id: h.id, v: h.v }; else if (h.k === 'rdoor') sel = null; else sel = h;
   if (switchTab && sel && sel.k !== 'lab') { tab = sel.k === 'pt' ? 'route' : sel.k === 'photo' || sel.k === 'pic' ? 'photos' : 'els'; }
   if (sel && sel.k === 'pt' && (sel.c || 0) !== cabN) { cabN = sel.c || 0; penReset(); }      /* (14 Nov) a point of another cable: that cable is the one worked on */
 }
@@ -2176,9 +2212,9 @@ function bindView(n) {
     const s = toSvg(n, e.clientX, e.clientY), m = [s[0], -s[1]];
     const cw = n === 'top' && cmdWants();      /* (beta 7.22, command line) a command waiting: nothing is grabbed, a tap is its answer, a drag moves the view */
     g = { k: 'tap', n, id: e.pointerId, sx: e.clientX, sy: e.clientY, m0: m, u: unit(n), vb: Object.assign({}, VB[n]), hit: n === 'top' && mode === 'select' && e.button === 0 && !cw ? safeHit(() => hitTest(m)) : null, moved: false, nb: e.button, cw };
-    if (n === 'top' && mode === 'select' && e.button === 0 && !cw) { const lb = safeHit(() => labAt(topLabs, m)); g.lab = lb; if (lb && sel && sel.k === 'lab' && sel.key === lb.key) g.hit = { k: 'lab', key: lb.key, v: 'p' }; }   /* a picked label is dragged by its text */
+    if (n === 'top' && mode === 'select' && e.button === 0 && !cw) { const lb = safeHit(() => labAt(topLabs, m)); g.lab = lb; if (lb && sel && sel.k === 'lab' && sel.key === lb.key && !(g.hit && g.hit.k === 'labt')) g.hit = { k: 'lab', key: lb.key, v: 'p' }; }   /* a picked label is dragged by its text */
     if (n === 'iso' && mode === 'select' && e.button === 0) {          /* a tap picks; only the item already picked (or a handle) can be dragged, so moving the view never moves a thing by accident */
-      const h = safeHit(() => hitIso(m)), lb = safeHit(() => labAt(isoLabs, m)), hand = h && (h.k === 'elh' || h.k === 'runh' || h.k === 'aerh' || h.k === 'ladh' || h.k === 'gland' || h.k === 'cpt' || h.k === 'crise' || h.k === 'pict' || h.k === 'pic'); g.tapHit = h;
+      const h = safeHit(() => hitIso(m)), lb = safeHit(() => labAt(isoLabs, m)), hand = h && (h.k === 'elh' || h.k === 'runh' || h.k === 'aerh' || h.k === 'ladh' || h.k === 'gland' || h.k === 'cpt' || h.k === 'crise' || h.k === 'pict' || h.k === 'pic' || h.k === 'labt'); g.tapHit = h;
       if (lb && !hand && sel && sel.k === 'lab' && sel.key === lb.key) g.hit = g.tapHit = { k: 'lab', key: lb.key, v: 'i' + (isoSc ? isoSc.k : (S.iso | 0) & 3) };
       else if (h && (hand || (sel && sel.k === h.k && sel.id === h.id))) g.hit = h;
       else if (h && h.k === 'run' && sel && sel.k === 'el' && !focus) { const own = isoHits.find(q => q.k === 'el' && q.id === sel.id); if (own && inPoly(m, own.poly)) g.hit = { k: 'el', id: own.id }; }      /* beta 4.1 */
@@ -2214,6 +2250,7 @@ function bindView(n) {
     if (e.pointerId !== g.id) return; const gg = g; g = null; if (livePic) { livePic = null; svg.classList.remove('picdrag'); }
     if (gg.lp) { clearTimeout(gg.lp); gg.lp = 0; } gg.done = true; if (gg.pan) { svg.style.cursor = spaceNow ? 'grab' : ''; if (n === 'top') drawOverlay(); return; }      /* (stage 32) */
     if (gg.box) { if (boxNow === gg.box) boxNow = null; if (gg.box.on) { window.GeBox.hide(document); if (!gg.box.dead && e.type === 'pointerup') { gg.box.add = gg.box.add || e.shiftKey || e.ctrlKey || e.metaKey; if (n === 'iso') isoBoxEnd(gg.box); else boxEnd(gg.box); } else if (n === 'iso') drawIsoOverlay(); else drawOverlay(); return; } gg.hit = gg.box.hit; }      /* (stage 32, item 91) not dragged: a tap, as before */
+    if (aimLab && !gg.moved && !gg.nb && e.type === 'pointerup' && labAim(n, gg.m0)) { spDragD = null; return; }      /* (beta 7.86) Point arrow: where it points */
     if (gg.shd) { const D = gg.shd; spDragD = null; if (gg.moved && e.type === 'pointerup') spDrop(D); else if (!gg.moved && e.type === 'pointerup') spPick(D.h); else spOverlay(); return; }      /* (beta 7.41, item 114) */
     if (n === 'sheets' && !gg.moved && e.type === 'pointerup' && !gg.nb && !VIEW) { spPick(gg.spHit || null); return; }
     if (gg.grp && gg.moved) { dragNote = ''; settle(null); refresh(true); return; }
@@ -2228,7 +2265,9 @@ function bindView(n) {
   svg.addEventListener('contextmenu', e => e.preventDefault());
   svg.addEventListener('pointerleave', () => { if (n === 'top') topIn = false; if (n === 'iso') isoIn = false; if (cursor) { cursor = ''; drawChrome(); } });
   if (n === 'top') svg.addEventListener('pointerenter', () => { topIn = true; }); if (n === 'iso') svg.addEventListener('pointerenter', () => { isoIn = true; });
-  svg.addEventListener('wheel', e => { e.preventDefault(); const c = toSvg(n, e.clientX, e.clientY); zoomAt(n, Math.exp(clamp(e.deltaY, -150, 150) * 0.0016), c[0], c[1]); }, { passive: false });
+  /* (beta 7.80) a notch glides in, a trackpad goes with the fingers, one drawing a frame; always about the pointer */
+  const glide = window.GeZoom ? window.GeZoom.glide({ step: (dz, x, y) => { const c = toSvg(n, x, y); zoomAt(n, 2 ** -dz, c[0], c[1]); } }) : null;
+  svg.addEventListener('wheel', e => { e.preventDefault(); if (glide) glide.by(window.GeZoom.stepOf(e, 0.23), e.clientX, e.clientY, Math.abs(e.deltaY) < 50); }, { passive: false });
 }
 
 /* ---------- start ---------- */
@@ -2255,8 +2294,8 @@ $('#bDone').addEventListener('click', () => { saveNow(); if (HOST && HOST.close)
 let NAV = null; const placeOf = () => ({ view, sel: sel && ['el', 'run', 'lab'].includes(sel.k) && !inId && !focus ? sel : null });
 function navShow() { const T = $('#planTabs'); if (!NAV) return; T.hidden = !NAV.tabs || !!(inId || focus); document.querySelector('.bar').classList.toggle('nav', !T.hidden); }
 function drawNav(n) {
-  if (!n) return; NAV = n; const d = $('#bDone'), l = String((n.from || {}).label || 'Back'), say = l === 'Back' ? 'Back' : 'Back to ' + (/^(splice|drawing|map|editor)$/.test(n.from.k) ? 'the ' : '') + (n.from.k === 'splice' ? 'splicing' : l);
-  d.querySelector('.lbl').textContent = l; d.setAttribute('aria-label', say); d.title = say + ' (the plan is saved as you work)';
+  if (!n) return; NAV = n; const d = $('#bDone'), l = String((n.from || {}).label || 'Back'), say = l === 'Back' ? 'Back' : n.from.k === 'split' ? 'Close this view' : 'Back to ' + (/^(splice|drawing|map|editor)$/.test(n.from.k) ? 'the ' : '') + (n.from.k === 'splice' ? 'splicing' : l);
+  d.querySelector('.lbl').textContent = l; d.setAttribute('aria-label', say); d.title = say + ' (the plan is saved as you work)'; var sp = document.getElementById('planSplit'); if (n.split && !sp) { sp = document.createElement('button'); sp.type = 'button'; sp.id = 'planSplit'; sp.className = 'psplit'; sp.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM12 5v14"/></svg>'; sp.setAttribute('aria-label', 'Side by side: this page with the map, the Drawing or the other plan'); sp.title = 'Side by side: this page with the map, the Drawing or the other plan'; sp.addEventListener('click', function () { HOST.split(); }); var pt = document.getElementById('planTabs'); pt.parentNode.insertBefore(sp, pt.nextSibling); } if (sp) { sp.hidden = !n.split; sp.style.display = n.split ? '' : 'none'; sp.setAttribute('aria-pressed', String(n.split === 'on')); } /* (beta 7.82) */
   $('#planTabs').innerHTML = (n.tabs || []).map(t => { const w = t.label + (t.say ? ': ' + t.say : ''); return '<button type="button" role="tab" data-ptab="' + esc(t.t) + '" aria-selected="' + (t.t === n.cur) + '" aria-label="' + esc(w) + '" title="' + esc(w) + '"><span>' + esc(t.label) + '</span>' + (t.t === 'plan' ? '' : '<i class="pdot' + (t.st ? ' ' + t.st : '') + '"></i>') + '</button>'; }).join('');
   navShow();
 }
@@ -2383,7 +2422,7 @@ async function start() {
   setRoot(norm(o && o.site ? o : one1(blank()))); applyFixed(); await setLogos(A.logos || {}); stxOnce();
   hist = []; sel = null; mode = 'select'; openTab = A.tab && TABS[A.tab] ? A.tab : !(o && o.site) || !(ROOT.site.name || ROOT.site.id) ? 'site' : null; tab = tabSync = openTab || 'home'; SNAP = JSON.stringify(ROOT);      /* (19:25) a plan with no site name yet opens on the site form */ LAST = o && o.site ? SNAP : ''; READY = true;
   if (JOB && APP.job === JOB) { READY = false; try { HOST.jobDone(JOB, await planFiles()); } catch (e) { HOST.jobDone(JOB, { err: String((e && e.message) || e) }); } return; }
-  document.body.classList.toggle('viewonly', !!VIEW); $('#bUndo').hidden = !!VIEW;
+  document.body.classList.toggle('viewonly', !!VIEW);
   needFit.top = needFit.iso = needFit.sheets = true; navRead(); refresh(true);
   if (A.at && typeof A.at === 'object') { const q = A.at.sel, v = A.at.view; if (v && v !== view && ['top', 'iso', 'both', 'sheets'].includes(v)) setView(v);      /* (beta 7.69) back from the splicing: where it was */
     if (q && view !== 'sheets' && (q.k === 'lab' || (q.k === 'el' ? elById(q.id) : q.k === 'run' && runById(q.id)))) { pick(q, true); refresh(true); } }
@@ -2825,6 +2864,6 @@ function cmdAttach() {
 }
 cmdAttach();
 /* what the app and its tests reach on this page */
-window.CEF = { ready: () => READY, back: () => !!(window.GeTxt && window.GeTxt.close(document)) /* (stage 37, item 138) the phone's Back: Edit text closes first */, flush: saveNow, sketch: () => JSON.stringify(ROOT), cmd: () => (CMD ? CMD.state() : null) /* (beta 7.22, command line) */, box: () => ({ on: boxOn, picks: cefPicks(), now: window.GeBox ? window.GeBox.now(document) : null }), inBox: (p0, p1, md) => cefInBox(p0, p1, md) /* (stage 32, item 91) */, photoIds: () => (ROOT ? ROOT.photos.map(p => p.id) : []), setLogos: Lg => setLogos(Lg).then(() => refresh(true)), view: () => VIEW,
+window.CEF = { ready: () => READY, placeOf: () => placeOf(), back: () => !!(window.GeTxt && window.GeTxt.close(document)) /* (stage 37, item 138) the phone's Back: Edit text closes first */, flush: saveNow, sketch: () => JSON.stringify(ROOT), cmd: () => (CMD ? CMD.state() : null) /* (beta 7.22, command line) */, box: () => ({ on: boxOn, picks: cefPicks(), now: window.GeBox ? window.GeBox.now(document) : null }), inBox: (p0, p1, md) => cefInBox(p0, p1, md) /* (stage 32, item 91) */, photoIds: () => (ROOT ? ROOT.photos.map(p => p.id) : []), setLogos: Lg => setLogos(Lg).then(() => refresh(true)), view: () => VIEW,
   test: { where: t => { if (!TYPES[t]) return null; const P = addPlace(t); return [P.x, P.y]; }, start: o => { setRoot(norm(o)); applyFixed(); stxOnce(); hist = []; lastPush = { k: '', t: 0 }; sel = null; mode = 'select'; tab = 'site'; refresh(true); saveNow(); }, load: (o, imgs) => { push(); setRoot(norm(o)); applyFixed(); if (imgs) Object.assign(IMG, imgs); sel = null; mode = 'select'; refresh(true); saveNow(); }, photo: (id, src, w, h) => { IMG[id] = src; ROOT.photos.push({ id, cap: '', x: 0, y: 0, dir: 0, placed: false, w: w || 4, h: h || 3 }); needFit.sheets = true; refresh(true); } } };
 start();

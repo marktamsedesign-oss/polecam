@@ -4,7 +4,8 @@
                 (8 ports) on A7
          A5 ── SUB-FEEDER 1 BRANCH 2 (12C): L904 on C1 (N01), its N02 on C2 (the leg's own LCP, on the leg's own fibers)
        CL-02 ── SUB-FEEDER 2 (12C): L906 on B2 (N01), its N02 on B3
-     (beta 7.75: 12C, the smallest cable there is; o.leg: 6 gives the network as it was drawn before, in 6C) */
+     (beta 7.75: 12C, the smallest cable there is; o.leg: 6 gives the network as it was drawn before, in 6C)
+     (beta 7.83, on purpose: a Version 1 project has one 1:16 in a NAP 1x16 like Version 2; this network is one set on two 1:8s, sp: 2, as every Version 1 project was before. sp: 1 in a test's meta: as they are now) */
 'use strict';
 const N = require('./_odn.cjs'), path = require('node:path'), root = path.join(__dirname, '..', '..'), X = require(path.join(root, 'vendor/odn/spl.js'));
 /** o.no: runs left out; o.box(id, rec): a pole's boxes changed; o.pts, o.runs: more. */
@@ -21,7 +22,7 @@ function net(o) {
   recs.forEach((r) => Object.assign(r, N.at(r.x, r.y))); return { records: recs, runs };
 }
 const project = (o) => { const G = net(o); return { records: G.records, runs: G.runs.map((r) => ({ ...r, segW: r.path.slice(1).map(() => 40), loopW: r.path.map(() => 0) })), title: { company: 'DEMO CONTRACTOR', project: 'DEMO FTTH', site: 'DEMO AREA', date: '2026-12-24', sign: [] } }; };
-const run = (o, meta, A) => X.recompute(project(o), { odn: { ver: 1, ...(meta || {}) } }, { A: A || {} }), plan = (o, meta, A) => run(o, meta, A).plan;
+const run = (o, meta, A) => X.recompute(project(o), { odn: { ver: 1, sp: 2, ...(meta || {}) } }, { A: A || {} }), plan = (o, meta, A) => run(o, meta, A).plan;
 /** An LCP's outputs in words: 'N02 F1 r4, N02 F2 r4, N01, N01' (the cable at the NAP). */
 const outs = (B, key) => [1, 2, 3, 4].map((n) => { const x = B.lcp[key].outs[n], w = x.path[x.path.length - 1]; return x.cap ? 'cap' : B.nap[x.to].id.replace(/^.*_/, '') + (x.f ? ` F${x.f} ${w.fid}` : ''); }).join(', ');
 const bad = (B) => B.issues.filter((x) => x.bad).map((x) => x.k);
@@ -33,6 +34,6 @@ function toApp(name, o) {
   const recs = G.records.map((r) => { const b = r.element === 'Pole' ? N.pole(name, id(r.id), r.poleId, r.x, r.y) : r.element === 'Site' ? N.site(name, id(r.id), r.poleId, 'OLT', r.x, r.y) : { ...N.site(name, id(r.id), r.poleId, '', r.x, r.y), element: r.element, siteKind: undefined, status: r.status };
     return { ...b, ...(r.nap ? { nap: true, napId: r.napId } : {}), ...(r.nap2 ? { nap2: true, nap2Id: r.nap2Id } : {}), ...(r.closure ? { closure: true, closureId: r.closureId } : {}), boq: { ...b.boq, ...r.boq } }; });
   const fibers = G.runs.map((r) => ({ n: r.n, fid: `${k}${r.fid}`, cab: cab[r.size], side: 'auto', ex: false, path: r.path.map(id), fromSt: '', toSt: '', o: 'Juan Dela Cruz', t: N.T0 }));
-  return { recs, id, meta: { mode: 'survey', purpose: 'As-plan', contractor: 'DEMO CONTRACTOR', net: 'odn', cables24: true, odn: { ver: 1, nap: 16 }, links: G.runs.flatMap((r) => r.path.slice(1).map((b, i) => [id(r.path[i]), id(b), cab[r.size]])), fibers, ...((o && o.meta) || {}) } };
+  return { recs, id, meta: { mode: 'survey', purpose: 'As-plan', contractor: 'DEMO CONTRACTOR', net: 'odn', cables24: true, odn: { ver: 1, nap: 16, sp: 2 }, links: G.runs.flatMap((r) => r.path.slice(1).map((b, i) => [id(r.path[i]), id(b), cab[r.size]])), fibers, ...((o && o.meta) || {}) } };
 }
 module.exports = { X, net, project, run, plan, outs, bad, draw, texts, toApp, root };

@@ -1,0 +1,50 @@
+/* Regression test (data links 34 and 48; the owner's list of 29 Dec 2026, gap 42). What the user saw: Maria approved the power meter test of L901_N02, whose light starts at ODF port 2; its LCP was put on port 14, the
+   form printed port 14, and Maria's name still stood under it, for a port she never saw.
+   Found: 2026-12-26. Fixed in: Beta 7.83 / 2.45.85.
+   The rule: an approval from the app is for the ODF port it was given on (opm[slot].wo). On another port, or none, the test and the Excel form are as not approved, it counts again in "Approve", and the test says who
+   approved it on which port; a change on the splicing page says it too. Back on that port (or Undo) the name is there again. A test approved before this version gets the port it had just before a change on the splicing
+   page. A name typed by hand, and a new number on the same port, end nothing.
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and number is made up (_odnnet.cjs).
+   Run: node --test tests/regression/link-odn-approval-ends-with-another-odf-port.spec.cjs */
+'use strict';
+const { test, before, after } = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs');
+const I = require('./_odnids.cjs'), M = require('./_opm.cjs'), { R, N, W, Q } = I; let env = null; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
+const P = 'DEMO PORT', T = { ref: 3, t: { 1: [-19.8, null] }, by: 'Juan Demo', byd: '2026-12-25', byA: 1 }, BY = { wit: 'Maria Demo', witd: '2026-12-25', witA: 1 }, MOVED = (n, was, now) => `Maria Demo approved it on ODF port ${was}. It is on ${now ? `port ${now}` : 'no ODF port'} now: approve it again.`;
+const open = (h, pole, meta) => env.open({ dev: R.COMPUTER, user: R.MARIA, seed: N.SEED, project: P, projects: (() => { const L = W.toApp(P); L.recs.find((r) => r.poleId === (pole || 'DP-A3')).opm = { 1: JSON.parse(JSON.stringify(h)) }; Object.assign(L.meta.odn, { ord: 1 }, (meta && meta(L)) || {}); return { [P]: { recs: L.recs, meta: L.meta } }; })() });
+const press = async (page, label) => { await page.waitForFunction((t) => [...document.querySelectorAll('#askBox button')].some((b) => b.offsetParent && b.textContent.trim() === t), label); await page.evaluate((t) => [...document.querySelectorAll('#askBox button')].find((b) => b.offsetParent && b.textContent.trim() === t).click(), label); };
+/** The test of a pole's NAP on the page: { wit, witd, off: the words under Approve, slot }. */
+const seen = async (fr, pole) => { await fr.evaluate(() => { const x = document.querySelector('#ovl .x,.dlg .x'); if (x) x.click(); }); await fr.click('[data-view="fib"]'); await fr.click('[data-by="loss"]'); await fr.click(`.olrow[data-nap$="${pole.slice(3).toLowerCase()}:1"]`); await fr.waitForSelector('[data-opm="wit"]', { state: 'attached' }); const r = await fr.evaluate(() => { const v = (f) => document.querySelector(`.dlg [data-opm="${f}"]`).value, e = document.getElementById('olOff'); return { name: document.querySelector('.dlg h2').textContent.split(' ')[0], wit: v('wit'), witd: v('witd'), off: e && !e.hidden ? e.textContent.trim() : '', slot: v('slot') }; }); await fr.click('.dlg .x'); return r; };
+const shut = async (page, fr) => { await Q.saved(page, fr); await fr.evaluate(() => { const x = document.querySelector('.dlg .x'); if (x) x.click(); }); };
+/** What the Excel form of a NAP prints beside "Witnessed by". */
+async function form(page, fr) {
+  await fr.click('#exportBtn'); const [dl] = await Promise.all([page.waitForEvent('download'), (async () => { await fr.click('#ovl [data-ex="opm"]'); for (let i = 0; i < 100; i++) { await page.waitForTimeout(150); if (await page.evaluate(() => { const e = document.getElementById('sendBox'); return !!e && !e.hidden; })) { await page.evaluate(() => document.getElementById('sendSave').click()); break; } } })()]);
+  const Z = Object.fromEntries(R.zipFiles(fs.readFileSync(await dl.path()))), all = Object.keys(Z).filter((n) => /sheet\d+\.xml$|sharedStrings/.test(n)).map((n) => Z[n].toString('utf8')).join(''); return { maria: all.includes('Maria Demo'), juan: all.includes('Juan Demo'), port14: all.includes('>14<') };
+}
+const approve = async (page, fr, pole) => { await fr.evaluate(() => { const x = document.querySelector('.dlg .x'); if (x) x.click(); }); await fr.click('[data-view="fib"]'); await fr.click('[data-by="loss"]'); await fr.click(`.olrow[data-nap$="${pole.slice(3).toLowerCase()}:1"]`); await fr.waitForSelector('.dlg [data-act="lwit"]'); await fr.click('.dlg [data-act="lwit"]'); await press(page, 'Approve'); await fr.waitForFunction(() => document.querySelector('[data-opm="wit"]').value !== ''); await shut(page, fr); };
+
+test('1, 2 and 5. approved on port 2, put on 14: not approved any more, said; back, or Undo: her name again; approved on 14: that one ends on port 2', { timeout: 300000 }, async () => {
+  const { page, ctx, errors } = await open(T); try {
+    await N.synced(page); const fr = await Q.openSplicing(page); await approve(page, fr, 'DP-A3'); assert.equal((await M.rec(page, 'DP-A3')).wo, 2, 'the port she saw'); const F0 = await form(page, fr); assert.equal(F0.maria, true);
+    const say = await M.listen(fr); await I.put(page, fr, P, 2, 14); assert.ok((await say()).includes('L901 on ODF port 14 · L901 is now L906, L906 is now L901 · The approval of L906_N02’s test is taken off: its ODF port changed. Approve it again.'), await say());
+    const a = await seen(fr, 'DP-A3'); assert.deepEqual([a.name, a.wit, a.witd, a.slot, a.off], ['L906_N02', '', '', '14', MOVED('', 2, 14)]); const F = await form(page, fr); assert.deepEqual([F.maria, F.juan], [false, true], 'the form: no approver, the tester stays'); await fr.click('[data-by="loss"]'); assert.match(await fr.textContent('.olbar [data-act="lwit"]'), /\(1 test\)/);
+    await I.put(page, fr, P, 14, 2); const b = await seen(fr, 'DP-A3'); assert.deepEqual([b.name, b.wit, b.off], ['L901_N02', 'Maria Demo', ''], 'back: her name again'); assert.equal((await form(page, fr)).maria, true);
+    await I.put(page, fr, P, 2, 14); assert.equal((await seen(fr, 'DP-A3')).wit, ''); await fr.click('#undoBtn'); await page.waitForTimeout(300); const c = await seen(fr, 'DP-A3'); assert.deepEqual([c.wit, c.off], ['Maria Demo', ''], 'Undo: her name again');
+    await I.put(page, fr, P, 2, 14); await approve(page, fr, 'DP-A3'); assert.equal((await M.rec(page, 'DP-A3')).wo, 14); assert.deepEqual([(await seen(fr, 'DP-A3')).wit, (await seen(fr, 'DP-A3')).off], ['Maria Demo', '']); await I.put(page, fr, P, 14, 2); assert.deepEqual([(await seen(fr, 'DP-A3')).wit, (await seen(fr, 'DP-A3')).off], ['', MOVED('', 14, 2)]); assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+test('3 and 6. approved before this version: the port it had is kept at the move; a name typed by hand stays', { timeout: 300000 }, async () => {
+  const A = await open({ ...T, ...BY }); try { await N.synced(A.page); const fr = await Q.openSplicing(A.page); assert.equal((await seen(fr, 'DP-A3')).wit, 'Maria Demo'); await I.put(A.page, fr, P, 2, 14); const a = await seen(fr, 'DP-A3'); assert.deepEqual([a.wit, a.off], ['', MOVED('', 2, 14)]); await Q.saved(A.page, fr); const r = await M.rec(A.page, 'DP-A3'); assert.deepEqual([r.wo, r.wit, r.t], [2, 'Maria Demo', { 1: [-19.8, null] }], 'the name stays in the record, for the way back'); assert.deepEqual(A.errors, []); } finally { await A.ctx.close(); }
+  const B = await open({ ...T, wit: 'Maria Demo', witd: '2026-12-25' }); try { await N.synced(B.page); const fr = await Q.openSplicing(B.page); await I.put(B.page, fr, P, 2, 14); const b = await seen(fr, 'DP-A3'); assert.deepEqual([b.name, b.wit, b.off], ['L906_N02', 'Maria Demo', '']); assert.deepEqual(B.errors, []); } finally { await B.ctx.close(); }
+});
+
+test('4. the port changed somewhere else: an LCP added before it on the sub-feeder', { timeout: 300000 }, async () => {
+  const { page, ctx, errors } = await open({ ...T, ...BY, wo: 3 }, 'DP-A6'); try {
+    await N.synced(page); let fr = await Q.openSplicing(page); assert.equal((await seen(fr, 'DP-A6')).wit, 'Maria Demo'); await fr.click('#doneBtn'); await page.waitForTimeout(500); await I.boxes(page, 'DP-A4', 'LCP 1x4', 'NAP 1x16'); fr = await Q.openSplicing(page); const a = await seen(fr, 'DP-A6'); assert.deepEqual([a.name, a.wit, a.off], ['L903_N02', '', MOVED('', 3, 4)]); assert.match(await fr.textContent('.olbar [data-act="lwit"]'), /\(1 test\)/); assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+test('7. another number on the same port: the approval stays; the readings changed while it is off: it is gone for good', { timeout: 300000 }, async () => {
+  const A = await open({ ...T, ...BY, wo: 2 }, 'DP-A3', (L) => ({ naps: { [`${L.id('d2')}:1`]: [`${L.id('a2')}:1`, 2], [`${L.id('d1')}:1`]: [`${L.id('a2')}:1`, 3], [`${L.id('a3')}:1`]: [`${L.id('a2')}:1`, 4] } })); try { await N.synced(A.page); await A.page.waitForTimeout(500); const fr = await Q.openSplicing(A.page), a = await seen(fr, 'DP-A3'); assert.deepEqual([a.name, a.wit, a.off], ['L901_N04', 'Maria Demo', '']); assert.deepEqual(A.errors, []); } finally { await A.ctx.close(); }
+  const B = await open({ ...T, ...BY, wo: 2 }); try { await N.synced(B.page); const fr = await Q.openSplicing(B.page); await I.put(B.page, fr, P, 2, 14); await fr.click('[data-view="fib"]'); await fr.click('[data-by="loss"]'); await fr.click('.olrow[data-nap$="a3:1"]'); await fr.waitForSelector('[data-opm="t.1.0"]', { state: 'attached' }); await fr.evaluate(() => { const d = document.getElementById('olTest'); if (d && 'open' in d) d.open = true; }); await fr.fill('[data-opm="t.1.0"]', '19.5'); await fr.press('[data-opm="t.1.0"]', 'Enter'); await shut(B.page, fr); await I.put(B.page, fr, P, 14, 2); const b = await seen(fr, 'DP-A3'); assert.deepEqual([b.wit, b.off], ['', ''], 'she never saw that reading'); assert.deepEqual(B.errors, []); } finally { await B.ctx.close(); }
+});

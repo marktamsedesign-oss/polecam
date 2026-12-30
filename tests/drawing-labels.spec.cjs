@@ -378,17 +378,17 @@ test('a phone: a number, a pole\'s details and a cable label tapped and dragged;
   for (const id of ['lbl:s3', items.cable.id]) { await shown(page); mv = await mvOf(page); m = mv.items.find((x) => x.id === id); assert.ok(onScreen(m, vw), `${id} on the screen`); await drag(page, m.x, m.y, 25, -40); await page.waitForTimeout(200); }
   for (let i = 0; i < 40 && (await chgOf(page)).moved !== 2; i++) await page.waitForTimeout(250);
   { const C = await chgOf(page); assert.deepEqual([C.moved, C.all], [2, 2], 'the chip: 2 moved'); }
-  await allAutomatic(page); // ((beta 7.14) More › All automatic: the question the chip of 7.9-7.13 asked)
-  assert.equal(await page.evaluate(() => document.getElementById('askTitle').textContent), 'Back to automatic: 2 items?');
-  assert.match(await page.evaluate(() => document.getElementById('askText').textContent), /^The 1 pole's details and 1 cable label placed by hand go back where the plan puts them, and the plan's sheets are worked out again \(kept as they were while things were placed by hand\)\. The next export has them there too\. Undo \(↶\) brings them back\.$/);
+  await allAutomatic(page); // ((beta 7.80, interface fix 18, changed on purpose) one All back to automatic, in the list of what was changed: its question)
+  assert.equal(await page.evaluate(() => document.getElementById('askTitle').textContent), 'All back to automatic: 2 elements?');
+  assert.match(await page.evaluate(() => document.getElementById('askText').textContent), /^Every element changed by hand on this plan goes back where and as the plan puts it: .*The plan's sheets are worked out again\. ↶ Undo brings them all back\.$/);
   await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((b) => b.textContent === 'Cancel').click()); await page.waitForTimeout(250);
   assert.equal(Object.keys((await pinsKept(page)).lblPin).length + Object.keys((await pinsKept(page)).cabPin).length, 2, 'Cancel: kept');
   await allAutomatic(page);
-  await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((b) => b.textContent === 'Back to automatic').click()); await page.waitForTimeout(300);
+  await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((b) => b.textContent === 'All back to automatic').click()); await page.waitForTimeout(300);
   assert.deepEqual(await pinsKept(page), NO_PINS, 'all back'); { const C = await chgOf(page); assert.deepEqual([C.moved, C.all], [0, 0], 'the chip: nothing changed by hand'); }
   await page.click('#drawUndo'); await page.waitForTimeout(250); t = await pinsKept(page);
   assert.ok(Object.keys(t.lblPin).length === 1 && Object.keys(t.cabPin).length === 1, `Undo: both back ${JSON.stringify(t)}`);
-  await allAutomatic(page); await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((b) => b.textContent === 'Back to automatic').click()); await page.waitForTimeout(300);
+  await allAutomatic(page); await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((b) => b.textContent === 'All back to automatic').click()); await page.waitForTimeout(300);
   // no pin: the export's DXF as before any was made
   const e2 = await exportPlan(page); assert.deepEqual(e2.pins, NO_PINS); assert.ok(e2.text === e0.text, 'the same DXF, byte for byte');
   assert.equal(await page.evaluate(() => 'numPin' in JSON.parse(localStorage.getItem('polecam.settings')).meta['DEMO DRAW TEST']), false, 'no pin kept');
@@ -477,8 +477,8 @@ test('a computer: a cable label dragged into a cell with no sheet: that sheet pr
   await drawing(page, 0.5); await shown(page);
   for (let i = 0; i < 40 && !(await chgOf(page)).all; i++) await page.waitForTimeout(250);
   const n1 = (await pl(page)).n; await allAutomatic(page);
-  assert.equal(await page.evaluate(() => document.getElementById('askTitle').textContent), 'Back to automatic: 2 items?');
-  await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((b) => b.textContent === 'Back to automatic').click()); await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => document.getElementById('askTitle').textContent), 'All back to automatic: 2 elements?');
+  await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((b) => b.textContent === 'All back to automatic').click()); await page.waitForTimeout(300);
   assert.deepEqual(await pinsKept(page), NO_PINS); assert.equal((await keptNow(page)).grid, null, 'the grid kept let go');
   const s3 = await snap(page, await shown(page, (x) => x.n > n1)); assert.deepEqual(names(s3), names(s0), 'the sheets as the plan finds them'); assert.equal(s3.hash, s0.hash, 'the plan as before the edits');
   assert.deepEqual(errors, []);

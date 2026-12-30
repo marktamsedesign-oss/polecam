@@ -861,7 +861,7 @@
   function ftpOut(ctx) {
     /* (stage 35, item 116) a reserve port's site, site ID, project and reserve date, a broken port's break (m) and remarks ([E63]) */
     return SP.ftp(ctx.plan).map(function (r) { return { port: r.port, fdu: r.fdu, fiber: r.fiber, cable: r.cable, far: r.far, state: r.state, otdr: r.otdr, opm: r.opm, date: r.date, site: r.site, at: r.at,
-      resSite: r.rsite || '', resSiteId: r.rsiteId || '', resProject: r.rproject || '', resDate: r.rdate || '', breakM: r.bm != null ? r.bm : '', breakRem: r.brem || '', cableType: r.ctype || '' }; }); /* (item 125) 72C FOC AE */
+      resSite: r.rsite || '', resSiteId: r.rsiteId || '', resProject: r.rproject || '', resDate: r.rdate || '', breakM: r.bm != null ? r.bm : '', breakRem: r.brem || r.rfrom || '' /* ((beta 7.86) a reading copied from the port at the other end: where it was read) */, cableType: r.ctype || '' }; }); /* (item 125) 72C FOC AE */
   }
   /* the FTP as CSV (Excel opens it), the same columns as its table sheet; (stage 35, item 116) the reserve and broken ports' details in
      columns at the end, so a reader of the older columns reads them as before; (item 125) then its cable's size and AE / UG */
