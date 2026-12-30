@@ -1,7 +1,7 @@
 /* beta 7.6 / 2.45.8 (the owner: "geotag settings on the photo stamp is being used on the plan"): Export › Photos with their locations ›
-   Same stamp on the plan's photos (off at first). Run: node --test tests/geotag-plan-stamp.spec.cjs (or python3 tests/run_all.py --only geotag).
+   Same stamp on the plan's photos (off at first; on by default since beta 7.86, the owner). Run: node --test tests/geotag-plan-stamp.spec.cjs (or python3 tests/run_all.py --only geotag).
    A made-up As-Plan project, 4 poles with a made-up photo each (600 x 800, light, colour in its upper half).
-   - The tick: off by default and for settings kept before it existed; kept when ticked (the card and Settings › Exports and files show
+   - The tick: on by default and for settings kept before it existed; kept as ticked (the card and Settings › Exports and files show
      it); greyed with "Only with Stamp on the photo files" while that is off.
    - Off: the plan's photos get Plan style's lat, long band as before (planStamp's lines), none of the geotag band's lines.
    - On: the plan's photos get the geotag band exactly as the photo ZIP draws it (the same lines, as many times; the band as tall, dark
@@ -121,15 +121,15 @@ function zipJpegs(file) {
   return Object.fromEntries(fs.readdirSync(dir).filter((n) => /\.jpg$/i.test(n)).sort().map((n) => [n, fs.readFileSync(path.join(dir, n)).toString('latin1').replace(/\w{3} \d{1,2}, \d{4}, \d{1,2}:\d{2}:\d{2}( [AP]M)?/g, 'TIME')]));
 }
 
-test('Same stamp on the plan\'s photos: off by default and for settings from before it; kept when ticked; greyed with the stamp off', async () => {
+test('Same stamp on the plan\'s photos: on by default (beta 7.86) and for settings from before it; kept as ticked; greyed with the stamp off', async () => {
   let { ctx, page, errors } = await open({ exp: { maxPx: 2048, stamp: true, stampFields: ['id', 'coords', 'addr', 'utm', 'time', 'by', 'project'] } }); // (an older phone's export settings: no stampOnPlan)
   const ui = () => page.evaluate(() => ({ v: window.__polecam.S.exp.stampOnPlan, card: document.getElementById('setStampPlan').checked, settings: document.getElementById('setStampPlan2').checked, dis: document.getElementById('setStampPlan').disabled, sub: document.getElementById('setStampPlanSub').textContent }));
-  assert.deepEqual(await ui(), { v: false, card: false, settings: false, dis: false, sub: 'The plan’s photos get this caption band (the fields under More options) instead of lat, long and address' });
+  assert.deepEqual(await ui(), { v: true, card: true, settings: true, dis: false, sub: 'The plan’s photos get this caption band (the fields under More options) instead of lat, long and address' });
   await page.evaluate(() => document.getElementById('exportBtn').click()); await page.waitForTimeout(900);
   await page.evaluate(() => { const c = [...document.querySelectorAll('#export .xcard')].find((x) => x.querySelector('#doPhotos')); if (!c.classList.contains('xopen')) c.querySelector(':scope > .head').click(); });
   await page.waitForTimeout(500);
   await page.locator('#setStampPlan').scrollIntoViewIfNeeded(); await page.locator('#setStampPlan').tap(); await page.waitForTimeout(300);
-  assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('polecam.settings'))).exp.stampOnPlan, true, 'kept');
+  assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('polecam.settings'))).exp.stampOnPlan, false, 'kept: off');
   await ctx.close();
   // a fresh page with the same profile is a new context here: the setting as kept is given to it
   ({ ctx, page, errors } = await open({ exp: { stamp: true, stampOnPlan: true } }));
@@ -142,7 +142,7 @@ test('Same stamp on the plan\'s photos: off by default and for settings from bef
 });
 
 test('off: the plan\'s photos as before (Plan style\'s lat, long band); on: the photo ZIP\'s geotag band instead, the ZIP unchanged', async () => {
-  const { ctx, page, errors } = await open();
+  const { ctx, page, errors } = await open({ v786st: 1, exp: { stampOnPlan: false } }); // ((beta 7.86) on by default: ticked off here)
   await photos(page);
   const z0 = await exportRow(page, 'doPhotos'), p0 = await plan(page);
   // off: the lat, long of each pole (planStamp), none of the geotag lines
