@@ -28397,7 +28397,7 @@
     if (p1 !== p2) { toast('The two PINs do not match'); return; }
     admDraft.newPin = p1; renderAdmDraft(); toast('The new PIN takes effect when you send the list to all phones', 4000);
   });
-  $('admSave').addEventListener('click', async () => { if (setup13) setup13.busy = true; try { await admSaveRun(); } finally { if (setup13) { setup13.busy = false; if ($('admin').hidden) setupShut(); } } }); // ((beta 7.85) the key is kept until the list is out)
+  $('admSave').addEventListener('click', async () => { if (setup13) setup13.busy = true; try { await admSaveRun(); } finally { if (setup13) { setup13.busy = false; if ($('admin').hidden) setupShut(); else if (setup13.late) setupAway(); } } }); // ((beta 7.85) the key is kept until the list is out)
   new MutationObserver(() => { if ($('admin').hidden && setup13 && !setup13.busy) setupShut(); }).observe($('admin'), { attributes: true, attributeFilter: ['hidden'] });
   async function admSaveRun() {
     const fresh13 = !S.team; // (beta 7.85) a brand-new list
@@ -30032,12 +30032,16 @@
     for (;;) {
       const p = await askPin('Setup', 'Type the admin PIN. It is asked each time.', { placeholder: 'The admin PIN', max: 64, text: true }); if (p == null) return false; busy('Checking\u2026'); let jwk = null; try { jwk = await decPriv(ke, p); } finally { busy(false); } if (!jwk || !jwkIsKey(jwk, S.team.key)) { toast('Wrong admin PIN', 3500); continue; }
       const plain = S.onlineAdminKey || '', kept = S.setupAk ? await decPriv(S.setupAk, p) : null, ak = plain || (kept && kept.k) || ''; hide13('adminKey', { pub: S.team.key, priv: jwk }); hide13('onlineAdminKey', ak); admPinCache = p; setup13 = { t: 0 }; if (ak) S.setupAk = await encPriv({ k: ak }, p); persist(); LOG.info('setup.open', { ak: !!ak });
-      if (!pinLong(p)) { const n = await newPin13('Your PIN is short. Choose a new one'); if (n && admDraft) admDraft.newPin = n; } return true;
+      if (!pinLong(p)) { const n = await newPin13('Your PIN is short. Choose a new one'); if (n && admDraft && setupOn()) admDraft.newPin = n; } return setupOn(); // (gap 2: closed meanwhile, away)
     }
   }
   /** A new PIN, typed twice; null: not now. */
   async function newPin13(title) { for (;;) { const a = await askPin(title || 'New admin PIN', `${PIN_SAY}. It is asked only in Setup.`, { placeholder: PIN_SAY, max: 64, text: true }); if (a == null) return null; if (!pinLong(a)) { toast(`${PIN_SAY}, without spaces`, 3500); continue; } const b = await askPin('Repeat the new PIN', '', { placeholder: PIN_SAY, max: 64, text: true }); if (b == null) return null; if (a !== b) { toast('The two PINs do not match', 3000); continue; } toast('The new PIN takes effect when you tap Send to all phones', 4500); return a; } }
-  document.addEventListener('visibilitychange', () => { if (!setup13) return; clearTimeout(setup13.t); if (document.visibilityState === 'hidden') setup13.t = +setTimeout(() => { setupShut(); if (!$('admin').hidden && admPg === 'setup') { admLeaveOk = true; closeSheet(); } }, 300000); });
+  /* (beta 7.86, the owner's settings gaps of 30 Dec 2026, 2) A phone can freeze an app in the background, and its timers with it: the time it went away is kept, and looked at as it comes back, before anything can be tapped. A clock put back by as much counts too. The timer stays for a phone that runs on. */
+  const AWAY13 = 300000;
+  /** Away for 5 minutes: Setup closes and forgets its keys. A Send that still runs is let finish first (admSave). */
+  function setupAway() { if (!setup13) return; if (setup13.busy) { setup13.late = true; return; } setupShut(); if (!$('admin').hidden && admPg === 'setup') { admLeaveOk = true; closeSheet(); } }
+  document.addEventListener('visibilitychange', () => { if (!setup13) return; clearTimeout(setup13.t); if (document.visibilityState === 'hidden') { if (!setup13.away) setup13.away = Date.now(); setup13.t = +setTimeout(setupAway, AWAY13); } else { const t = setup13.away; setup13.away = 0; if (t && Math.abs(Date.now() - t) >= AWAY13) setupAway(); } });
   function admClose13() { setupShut(); if (!$('admin').hidden) { admLeaveOk = true; closeAll(); } }
 
   /* ---- 4.2 the pages ---- */
