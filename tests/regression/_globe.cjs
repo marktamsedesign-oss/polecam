@@ -80,7 +80,7 @@ async function give(page, name, data, mimeType) {
   await until(page, () => !document.getElementById('ggImp').hidden && (!document.getElementById('ggImpYes').hidden || document.getElementById('ggImpNo').textContent === 'Close'), null, 30);
 }
 /** Import pressed, and the import done (the box closed, the pictures kept, the layers written to the computer). */
-async function importNow(page) { await page.click('#ggImpYes'); await until(page, () => document.getElementById('ggImp').hidden && !window.GeGlobe.busy(), null, 60); await page.waitForTimeout(250); await page.evaluate(() => window.__polecam.globe.saveNow()); }
+async function importNow(page, into) { /* ((beta 7.86) into the list itself, which is saved, as these tests need; an import goes in the Temporary folder unless the user says so: globe-temporary-folder.spec.cjs) */ await page.selectOption('#ggImpInto', into || ''); await page.click('#ggImpYes'); await until(page, () => document.getElementById('ggImp').hidden && !window.GeGlobe.busy(), null, 60); await page.waitForTimeout(250); await page.evaluate(() => window.__polecam.globe.saveNow()); }
 const view = (page, lat, lon, z) => page.evaluate(([la, lo, zz]) => { window.__polecam.map.setView([la, lo], zz, { animate: false }); }, [lat, lon, z]);
 /** An item of the Globe (by its name) clicked on the map, where it is drawn; then a moment for its balloon. A balloon that is open is
     closed first by its own × (it could lie over the item). */

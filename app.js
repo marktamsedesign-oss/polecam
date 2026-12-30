@@ -1583,10 +1583,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.87';
+  const APP_VER = '2.45.88';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.85'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '7.86'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = BETA_APP; // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -32246,7 +32246,7 @@
     const swTyping = () => { const a = document.activeElement; return !!a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable); };
     const swIdle = () => !stack.length && $('busy').hidden && !tutCur && !swTyping() && Date.now() - swAct > 1500
       && !document.querySelector('.overlay:not([hidden]), dialog[open], #rtBar:not([hidden]), #rtPop:not([hidden]), #routeBar:not([hidden]), #scanPrompt:not([hidden]), #ppMenu:not([hidden])')
-      && !document.body.matches('.routing, .fixing, .visiting, .xcdraw, .xfix, .edopen') && !(window.GeGlobe && window.GeGlobe.busy && window.GeGlobe.busy());
+      && !document.body.matches('.routing, .fixing, .visiting, .xcdraw, .xfix, .edopen') && !(window.GeGlobe && window.GeGlobe.busy && (window.GeGlobe.busy() || (window.GeGlobe.tmpN && window.GeGlobe.tmpN() > 0))); // ((beta 7.86) what is in the Globe's Temporary folder is there until the user closes the app: no new version by itself meanwhile)
     const swSoon = () => Date.now() - swT0 < 300000 || (swBack > 0 && Date.now() - swBack < 120000);
     const swLately = () => { try { return Date.now() - (+sessionStorage.getItem('gesaa.swUse') || 0) < 60000; } catch (e) { return false; } }; // (taken a moment ago: not again by itself)
     const told = (soon) => { if (soon ? swSaid : swSaid === 2) return; swSaid = soon ? 1 : 2; // (each said once)
