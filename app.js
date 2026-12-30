@@ -30052,7 +30052,7 @@
   const keyOpen13 = () => sheetV13() && !setupOn() && !!S.onlineAdminKey && admMode === 'manage';
   function key13Show() { $('a13Key').hidden = !keyOpen13(); $('a13KeyDev').textContent = DEV; $('a13KeyDrop').textContent = `Remove it from this ${DEV}`; }
   $('a13KeyLock').addEventListener('click', () => admShow('setup')); // (setupOpen keeps it only locked with the PIN)
-  $('a13KeyDrop').addEventListener('click', () => { delete S.onlineAdminKey; S.setupAk = null; $('admWriteKey').value = ''; persist(); LOG.info('setup.ak.drop', {}); key13Show(); toast('Removed. Setup asks for it the next time it\u2019s needed: it is in the sheet\u2019s Settings tab.', 5000); });
+  $('a13KeyDrop').addEventListener('click', () => { delete S.onlineAdminKey; S.setupAk = null; $('admWriteKey').value = ''; persist(); LOG.info('setup.ak.drop', {}); key13Show(); toast('Removed. Setup asks for it when it\u2019s needed.', 3000); });
   /** This phone is no admin's any more, or was signed out: it forgets every key of the sheet and of the list, readable or locked. */
   function keysGone13() { delete S.onlineAdminKey; S.setupAk = null; S.listKe = null; S.setupHere = false; $('admWriteKey').value = ''; }
   function admClose13() { setupShut(); if (!$('admin').hidden) { admLeaveOk = true; closeAll(); } }
