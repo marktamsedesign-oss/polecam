@@ -29,7 +29,7 @@ test('the distance limit wins, as set in the project: another LCP only where a N
   const c = on({ nx: 1, ny: 6 }, ['s1_1', 's1_6', 's1_11', 's1_15'], 2, 16, { rules: { span: 200, spanMore: 0 } }); assert.equal(check(c.D, c.m, 200).lcps.length, 2, 'a limit of 200 m');
 });
 test('80 made-up towns, each version and NAP size: close to the least there can be, nothing past the limit, nothing to fix in the splicing', () => {
-  for (const [ver, nap, most, sp] of [[2, 16, 1.08], [2, 8, 1.1], [1, 16, 1.09, 2], [1, 8, 1.21], [1, 16, 1.21]]) {
+  for (const [ver, nap, most, sp] of [[2, 16, 1.095] /* (1.08 before beta 7.86, the owner, 30 Dec 2026: an LCP stands with its first NAP, never alone at a corner) */, [2, 8, 1.1], [1, 16, 1.09, 2], [1, 8, 1.21], [1, 16, 1.21]]) {
     let s = 11, got = 0, low = 0; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, cap = sp === 2 ? 2 : 4;
     for (let q = 0; q < 80; q++) { const I = W.town({ nx: 1 + Math.floor(rnd() * 5), ny: 1 + Math.floor(rnd() * 3), step: [120, 160, 200][q % 3] }), P = I.records.filter((r) => r.element === 'Pole'), n = Math.max(2, Math.floor(P.length * (0.08 + rnd() * 0.3))), set = new Set(); while (set.size < n) set.add(P[Math.floor(rnd() * P.length)].id);
       const m = meta(ver, nap, sp ? { sp } : {}), T = check(L.design(W.nap(I, [...set], `NAP 1x${nap}`), { meta: m }), m); assert.equal(T.naps.length, set.size); got += T.lcps.length; low += Math.ceil(set.size / cap); }

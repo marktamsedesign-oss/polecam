@@ -72,7 +72,7 @@ test('8: the reference\'s survey path where it has one', () => {
 });
 test('9: a proposal: what it cannot reach is listed, a pole left out is not used, and no road pack is said', () => {
   const recs = [olt(-10, 6), rec('p1', 20, 6), rec('p2', 60, 6), rec('p3', 100, 6), rec('p4', 140, 6)], I = net(recs, [road([[-20, 0], [200, 0]], 'Demo Street')]), was = JSON.stringify(I);
-  const R = L.link(I, { out: { p2: 1 } }); assert.equal(R.runs.flatMap((r) => r.path).includes('p2'), false); assert.ok(has(R, 'p1', 'p3')); assert.equal(JSON.stringify(I), was, 'nothing written');
+  const R = L.link(I, { out: { p2: 1 } }); assert.equal(R.runs.flatMap((r) => r.path).includes('p2'), false); /* (beta 7.86, the owner, 30 Dec 2026: a new pole in a span over 75 m; these two stand 80 m apart) */ const q = R.runs.flatMap((r) => r.path), i = q.indexOf('p1'); assert.equal(q[i + 2], 'p3'); assert.ok(R.poles.some((p) => p.id === q[i + 1]), 'a new pole between them'); assert.equal(JSON.stringify(I), was, 'nothing written');
   assert.match(L.link(net(recs), {}).notes.join(), /No roads found for this place .*nearest poles/); assert.match(L.link(net(recs.slice(1)), {}).why, /Put the OLT site first/);
 });
 test('CORE and ACCESS keep the capture order: core.js autoLinks as it was, and no word of the planner there', () => {
