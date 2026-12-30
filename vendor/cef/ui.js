@@ -428,7 +428,7 @@ function drawOverlay() {
   if (!S.room && (mode === 'run' || mode === 'route')) for (const e of S.els) if (e.t === 'cabin') for (const q of cabinPorts(e)) o += '<circle class="ov-d" cx="' + r3(q.at[0]) + '" cy="' + r3(-q.at[1]) + '" r="' + r3(1.7 * r) + '"/>';      /* where a ladder or the cable goes into a cabin */
   if (mode === 'run' && draft.length) { o += '<polyline class="ov-d" points="' + pts(draft) + '"/>'; for (const p of draft) o += hd(p, ' g'); }
   if (tab === 'route' || mode === 'route' || (sel && sel.k === 'pt')) { RT(); const CB = cables(S); CB.forEach((R0, c) => { for (const f of ['ae', 'ug']) R0[f].pts.forEach((p, i) => { const up = f === 'ae' ? -8 : 17; o += hd([p.x, p.y], sel && sel.k === 'pt' && sel.f === f && sel.i === i && (sel.c || 0) === c ? ' on' : c === cabN ? '' : ' g') + '<text class="ov-n" x="' + r3(p.x + 9 * u) + '" y="' + r3(-p.y + up * u) + '" font-size="' + fs + '">' + (CB.length > 1 ? (c + 1) + '·' : '') + (f === 'ae' ? 'A' : 'U') + (i + 1) + '</text>'; }); }); }
-  if (sel && sel.k === 'lab') { const l = topLabs.find(q => q.key === sel.key); if (l) o += '<polygon class="ov-sel" points="' + pts(l.poly) + '"/>'; }
+  if (sel && sel.k === 'lab') { const l = topLabs.find(q => q.key === sel.key); if (l) o += '<polygon class="ov-sel" points="' + pts(l.poly) + '"/>' + (l.tip && !VIEW ? hd(l.tip, ' v') : ''); }
   if (sel && sel.k === 'photo') { const p = phById(sel.id); if (p && p.placed) { const t = tip(p); o += '<circle class="ov-sel" cx="' + r3(p.x) + '" cy="' + r3(-p.y) + '" r="' + r3(1.5 * topTh) + '"/><path class="ov-g" d="M' + r3(p.x) + ' ' + r3(-p.y) + 'L' + r3(t[0]) + ' ' + r3(-t[1]) + '"/>' + hd(t, ' v'); } }
   if (sel && sel.k === 'pic' && sel.v === 't' && !livePic) { const q = topPics.find(k => k.id === sel.id); if (q) o += '<polygon class="ov-sel" points="' + pts([[q.x, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.h], [q.x, q.y + q.h]]) + '"/>' + hd(q.tip, ' v'); }
   if (!S.room && !focus && mode === 'select' && !VIEW) for (const q of topPics) if (tipOut(q) && !(livePic && livePic.v === 't' && livePic.id === q.id) && !(sel && sel.k === 'pic' && sel.v === 't' && sel.id === q.id)) o += '<circle class="ov-h v" cx="' + r3(q.tip[0]) + '" cy="' + r3(-q.tip[1]) + '" r="' + r3(0.7 * r) + '"/>';      /* (19:25) */
@@ -449,7 +449,7 @@ function drawIsoOverlay() {
   if (sel && sel.k === 'pic' && sel.v === 'i' && !livePic) { const q = isoPics.find(k => k.id === sel.id); if (q) o += '<polygon class="ov-sel" points="' + pts([[q.x, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.h], [q.x, q.y + q.h]]) + '"/><circle class="ov-h v" cx="' + r3(q.tip[0]) + '" cy="' + r3(-q.tip[1]) + '" r="' + r3(0.8 * r) + '"/>'; }
   if (!S.room && !focus && mode === 'select' && !VIEW) for (const q of isoPics) if (tipOut(q) && !(livePic && livePic.v === 'i' && livePic.id === q.id) && !(sel && sel.k === 'pic' && sel.v === 'i' && sel.id === q.id)) o += '<circle class="ov-h v" cx="' + r3(q.tip[0]) + '" cy="' + r3(-q.tip[1]) + '" r="' + r3(0.55 * r) + '"/>';      /* (19:25) */
   o += picGhost('i', isoFix ? isoFix.th : 0.3);
-  if (sel && sel.k === 'lab') { const l = isoLabs.find(q => q.key === sel.key); if (l) o += '<polygon class="ov-sel" points="' + pts(l.poly) + '"/>'; }
+  if (sel && sel.k === 'lab') { const l = isoLabs.find(q => q.key === sel.key); if (l) o += '<polygon class="ov-sel" points="' + pts(l.poly) + '"/>' + (l.tip && !VIEW ? '<circle class="ov-h v" cx="' + r3(l.tip[0]) + '" cy="' + r3(-l.tip[1]) + '" r="' + r3(7 * unit('iso')) + '"/>' : ''); }
   { const L = cefPicks(); if (L.length > 1) for (const k of L) { const c = cmdOf(k), h = c.o && !(sel && k === sel.k + ':' + sel.id) ? isoHits.find(q => q.k === c.t && q.id === c.id) : null; if (h) o += c.t === 'run' ? '<polyline class="ov-g w" points="' + pts(h.line) + '"/>' : '<polygon class="ov-sel" points="' + pts(h.poly) + '"/>'; } }      /* (beta 7.41, item 112) the others picked with it, as on the top view */
   if (!focus && !S.room && mode === 'select') { const c = entryCab(), h = c && isoHits.find(q => q.k === 'gland' && q.id === c.id); if (h) o += '<circle class="ov-h p" cx="' + r3(h.hp[0]) + '" cy="' + r3(-h.hp[1]) + '" r="' + r3(0.6 * r) + '"/>'; }      /* (19:25) */
   if (focus && !S.room) { const h = isoHits.find(q => q.k === 'gland'); if (h) o += '<circle class="ov-h p" cx="' + r3(h.hp[0]) + '" cy="' + r3(-h.hp[1]) + '" r="' + r3(0.75 * r) + '"/>'; for (const q of isoHits) if (q.k === 'cpt' || (q.k === 'crise' && !cabDraw)) o += '<circle class="ov-h p" cx="' + r3(q.hp[0]) + '" cy="' + r3(-q.hp[1]) + '" r="' + r3((q.k === 'cpt' ? 0.5 : 0.62) * r) + '"/>'; }      /* beta 4.2: where the cable comes in; the corners drawn for it */
@@ -901,14 +901,15 @@ function hidList(text) {
 const hidSay = w => w + (document.body.classList.contains('phone') && sheet !== 'peek' ? ' Tap the eye again to show it.' : ' Tap the orange eye to show it again.');
 function labBox() {
   if (sel && sel.k === 'stx' && !S.room) return stxBox();      /* (beta 7.41, item 114) */
-  if (!sel || sel.k !== 'lab') return ''; const q = labInfo(sel.key), rec = S.lab[sel.key] || {}, moved = ['p', 'i0', 'i1', 'i2', 'i3'].some(v => Array.isArray(rec[v]));
+  if (!sel || sel.k !== 'lab') return ''; const q = labInfo(sel.key), rec = S.lab[sel.key] || {}, moved = ['p', 'i0', 'i1', 'i2', 'i3'].some(v => Array.isArray(rec[v])), byHand = Object.keys(rec).some(v => v.slice(0, 2) === 't_');
   let h = '<div class="insp"><div class="insp-h"><b>Label · ' + esc(q.name) + '</b>' + eyeBtn(sel.key) + (VIEW ? '' : '<button class="b s" data-a="txt-edit" title="Edit text: its words, font, bold, italic, underline, colour, highlight and shadow">' + ico('pen') + 'Edit text</button>') + (q.item ? '<button class="b s" data-a="lab-item">Edit the item</button>' : '') + '<button class="b s" data-a="lab-reset"' + (moved ? '' : ' disabled') + '>Put it back</button></div>';      /* (stage 37, item 138: Edit text) */
   if (/^clo(~.+)?$/.test(sel.key)) h += toSplice(joinPole(sel.key), '');      /* (beta 7.69, navigation 3) */
   if (q.fixed) h += '<p class="hint">This is a length the app measured, so its text cannot be retyped. You can drag it.</p>';
   else h += '<div class="one">' + F('Text on the drawing (empty = the usual name)', 'lab.t', q.cur, TXT + ' placeholder="' + esc(q.def) + '"') + '</div>';
   h += '<div class="lsz"><span>Size of this name</span>' + labKGroup(sel.key) + '</div>';      /* (fix 47) */
+  if (!VIEW) h += '<div class="lsz"><span>Arrow</span><span class="btns"><button class="b s' + (rec.na ? '' : ' on') + '" data-a="lab-na" aria-pressed="' + !rec.na + '">Show arrow</button><button class="b s' + (aimLab === sel.key ? ' on' : '') + '" data-a="lab-aim" aria-pressed="' + (aimLab === sel.key) + '">Point arrow</button><button class="b s" data-a="lab-aimx"' + (byHand ? '' : ' disabled') + '>Arrow auto</button></span></div>';      /* (beta 7.86) */
   h += '<div class="lsz"><span>Highlight</span>' + hlPal(labHl(S, sel.key)) + '</div>';      /* (beta 7.41, item 113) */
-  return h + '<p class="hint">Drag the label on the drawing to move it. It keeps its place next to its item when the item moves. A label you moved far from its item gets a leader line.</p></div>';
+  return h + '<p class="hint">Drag the label on the drawing to move it. It keeps its place next to its item when the item moves. A label you moved far from its item gets a leader line. The round handle at the tip of its arrow, or Point arrow and a tap, points it anywhere.</p></div>';
 }
 let rackOpen = false, siteMore = false;      /* (22:24) whether the rack units of an item show in its form; (14 Nov 16:05) whether the rest of Site details is unfolded */
 panel.addEventListener('toggle', e => { const d = e.target; if (d && d.classList && d.classList.contains('rk')) rackOpen = d.open; if (d && d.classList && d.classList.contains('sfold')) siteMore = d.open; }, true);
@@ -1675,7 +1676,9 @@ function action(a, b) {
       if (!e) { say('Add a Riser pole first (For the fiber), then Pedestal box.'); return; }
       mode = 'select'; sel = { k: 'el', id: e.id }; if (pedOf(e)) say('This pole has a pedestal box already. Existing one? Set it in the form.'); else { push(); e.ped = 'P'; needFit.iso = needFit.sheets = true; say('Pedestal box. Existing one? Set it in the form.'); }
       refresh(true); return; }
-    case 'lab-reset': if (sel && sel.k === 'lab' && S.lab[sel.key]) { push(); for (const v of ['p', 'i0', 'i1', 'i2', 'i3']) delete S.lab[sel.key][v]; refresh(true); } return;
+    case 'lab-reset': if (sel && sel.k === 'lab' && S.lab[sel.key]) { push(); for (const v of ['p', 'i0', 'i1', 'i2', 'i3']) { delete S.lab[sel.key][v]; delete S.lab[sel.key]['t_' + v]; } refresh(true); } return;
+    case 'lab-na': case 'lab-aimx': if (sel && sel.k === 'lab') { aimLab = null; push(); const k = sel.key, r = S.lab[k] || (S.lab[k] = {}); if (a !== 'lab-na') for (const v of ['p', 'i0', 'i1', 'i2', 'i3']) delete r['t_' + v]; else if (r.na) delete r.na; else r.na = 1; if (!Object.keys(r).length) delete S.lab[k]; needFit.sheets = true; refresh(true); } return;      /* (beta 7.86) */
+    case 'lab-aim': if (sel && sel.k === 'lab') { aimLab = aimLab === sel.key ? null : sel.key; if (aimLab) say('Tap where its arrow points: on a view or on a sheet.'); drawPanel(); } return;
     case 'lab-item': if (sel && sel.k === 'lab') { const q = labInfo(sel.key); if (q.item) { sel = q.item; tab = 'els'; refresh(true); panel.scrollTop = 0; } } return;
     case 'photo-place': mode = 'photo'; placing = d.id; needTop(); refresh(true); return;
     case 'photo-cancel': mode = 'select'; placing = null; refresh(true); return;
@@ -1943,7 +1946,7 @@ function pipeHandle(e) { const u = pipeDir(e), d = Math.max(0.8, 30 * unit('top'
 const pipePole = () => { if (S.room || focus || VIEW || mode !== 'select' || !sel || sel.k !== 'el' || selHid()) return null; const e = elById(sel.id); return e && (e.t === 'rpole' || (e.t === 'epole' && pedOf(e))) ? e : null; };      /* (fix 47: an existing pole with a pedestal box too) */
 /* ---------- pointer work on the drawings ---------- */
 function hitTest(m) {
-  const u = unit('top'), pr = Math.max(10 * u, S.room ? 0.03 : 0.15);
+  const u = unit('top'), pr = Math.max(10 * u, S.room ? 0.03 : 0.15); { const lt = labTip(topLabs, m, Math.max(16 * u, pr * 1.3), 'p'); if (lt) return lt; }
   for (const q of addSpots()) if (Math.abs(m[0] - q.p[0]) < 38 * u && Math.abs(m[1] - q.p[1]) < 17 * u) return Object.assign({ add: true }, q);      /* (14 Nov 16:05) + Gate, + Door */
   if (sel && sel.k === 'photo') { const p = phById(sel.id); if (p && p.placed) { const t = tip(p); if (Math.hypot(m[0] - t[0], m[1] - t[1]) < pr * 1.3) return { k: 'pdir', id: p.id }; } }
   { const c = !focus && mode === 'select' ? entryCab() : null; if (c) { const p = cabPort(S, c, routeGeom(S)).p; if (Math.hypot(m[0] - p[0], m[1] - p[1]) < Math.min(pr * 1.3, entryR(c))) return { k: 'glandT', id: c.id }; } }      /* (19:25) the entry of the cable on the picked cabinet */
@@ -1965,6 +1968,20 @@ function hitTest(m) {
   return null;
 }
 /* the label under the pointer: the smallest one, when two overlap */
+/* (beta 7.86, the owner: "allow the user to point the labels arrow where it should be ... allow also the user to hide the labels arrow") the picked name's arrow: a round handle at its tip on the top view and the isometric, dragged where it should point; or Point arrow in its
+   form, then a tap on a view or on a sheet. Kept beside the name's place (S.lab[key].t_<view>, 30_core.js labArw), the name then stays where it is; Show arrow off: S.lab[key].na. */
+let aimLab = null;
+const labSel = labs => (sel && sel.k === 'lab' ? labs.find(q => q.key === sel.key) : null);
+const labTip = (labs, m, r, v) => { const l = labSel(labs); return l && l.tip && !VIEW && Math.hypot(m[0] - l.tip[0], m[1] - l.tip[1]) < r ? { k: 'labt', key: l.key, v } : null; };
+function labPoint(key, v, off, tip) { const r = S.lab[key] || (S.lab[key] = {}); if (!Array.isArray(r[v])) r[v] = [r2(off[0]), r2(off[1])]; r['t_' + v] = [r2(tip[0]), r2(tip[1])]; delete r.na; needFit.sheets = true; }
+/* a tap while Point arrow waits: true when it was its answer */
+function labAim(n, m) {
+  const key = aimLab; if (!key) return false; aimLab = null; if (!sel || sel.k !== 'lab' || sel.key !== key) { return false; } let l = null, v = '', q = m, s = 1;
+  if (n === 'sheets') { const A = spAt(m), sh = A && SHN[A.i]; l = sh && (sh.labs || []).filter(b => b.key === key)[0]; if (l) { v = l.v; q = A.q; s = l.s; } } else { l = (n === 'top' ? topLabs : isoLabs).find(b => b.key === key); v = n === 'top' ? 'p' : 'i' + (isoSc ? isoSc.k : (S.iso | 0) & 3); }
+  if (!l) { say('That name is not on this ' + (n === 'sheets' ? 'sheet' : 'view') + '. Its arrow stays as it was.'); drawPanel(); return true; }
+  push(); labPoint(key, v, l.off || [l.c[0] - l.ap[0], l.c[1] - l.ap[1]], [(q[0] - l.ap[0]) / s, (q[1] - l.ap[1]) / s]); say('Its arrow points there. Arrow auto in its form undoes it.'); refresh(true); return true;
+}
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && aimLab) { e.preventDefault(); e.stopPropagation(); aimLab = null; drawPanel(); say('Its arrow stays as it was.'); } }, true);
 function labAt(labs, m) { let b = null, ba = 1e9; for (const l of labs) if (inPoly(m, l.poly)) { const a = polyBoxArea(l.poly); if (a < ba) { ba = a; b = l; } } return b; }
 const sameHit = (a, b) => !!a && !!b && a.k === b.k && a.id === b.id && a.k !== 'pt';
 /* what is under the pointer in the isometric: the height handle of the selected item first, then the smallest element there, then a run */
@@ -2036,7 +2053,7 @@ function cloAsk() {
     [{ label: 'Yes, a closure', go: () => { push(); cloHist = hist.length; ROOT.site.clo = 'yes'; needFit.iso = needFit.sheets = true; refresh(true); } }, { label: 'No closure', go: () => { push(); cloHist = hist.length; ROOT.site.clo = 'none'; needFit.iso = needFit.sheets = true; refresh(true); } }]);
 }
 function hitIso(m) {
-  const u = unit('iso'), pr = Math.max(12 * u, 0.1), near = p => p && Math.hypot(m[0] - p[0], m[1] - p[1]) < pr * 1.25;
+  const u = unit('iso'), pr = Math.max(12 * u, 0.1), near = p => p && Math.hypot(m[0] - p[0], m[1] - p[1]) < pr * 1.25; { const lt = mode === 'select' ? labTip(isoLabs, m, Math.max(16 * u, pr * 1.3), 'i' + (isoSc ? isoSc.k : (S.iso | 0) & 3)) : null; if (lt) return lt; }
   if (!S.room && !focus && mode === 'select') { const ph = picHit(isoPics, m, pr, 'i'); if (ph) return ph; }      /* beta 4.1 */
   if (focus && !S.room) {                                /* beta 4.2: in the opened cabinet: a corner of the cable, a hole in the floor, the handle where the cable comes in; the nearest wins */
     const cp = isoHits.find(q => q.k === 'cpt' && near(q.hp)); if (cp) return { k: 'cpt', id: cp.id, i: cp.i };
@@ -2074,6 +2091,7 @@ function grab(h) {
   if (h.k === 'gate') { const q = S.gates[h.i]; if (!q) return null; const hz = q.side === 'S' || q.side === 'N', c = num(q.off, 0) + num(q.w, 0) / 2; return hz ? { x: c, y: q.side === 'S' ? 0 : S.site.W } : { x: q.side === 'W' ? 0 : S.site.L, y: c }; }
   if (h.k === 'pt') { const p = RTc(h.c)[h.f].pts[h.i]; return p ? { x: p.x, y: p.y } : null; }
   if (h.k === 'lab') { const l = (h.v === 'p' ? topLabs : isoLabs).find(q => q.key === h.key); return l ? { ox: l.c[0] - l.ap[0], oy: l.c[1] - l.ap[1] } : null; }
+  if (h.k === 'labt') { const l = (h.v === 'p' ? topLabs : isoLabs).find(q => q.key === h.key); return l && l.tip ? { ox: l.c[0] - l.ap[0], oy: l.c[1] - l.ap[1], tx: l.tip[0] - l.ap[0], ty: l.tip[1] - l.ap[1] } : null; }
   if (h.k === 'run') { const l = runById(h.id); if (!l) return null; const P = l.pts.map(q => q.slice()); P.z = num(l.z, 0); return P; }
   if (h.k === 'ladh') { const e = elById(h.id), L = e && towerLad(S, e); return L ? { x: L.foot[0], y: L.foot[1] } : null; }
   if (h.k === 'elh') { const e = elById(h.id); return e ? { v: num(e[h.f], 0) } : null; }
@@ -2086,6 +2104,7 @@ function grab(h) {
 function dragTo(g, dx, dy) {
   const h = g.hit, o = g.orig; if (!o) return;
   if (h.k === 'lab') { const q = S.lab[h.key] || (S.lab[h.key] = {}); q[h.v] = [r2(o.ox + dx), r2(o.oy + dy)]; dragNote = 'Label moved · it stays with its item'; return; }
+  if (h.k === 'labt') { labPoint(h.key, h.v, [o.ox, o.oy], [o.tx + dx, o.ty + dy]); dragNote = 'Arrow pointed · it stays with its item'; return; }
   if (h.k === 'pic' || h.k === 'pict') {                    /* beta 4.1: a photo on the drawing, or the tip of its arrow */
     const p = phById(h.id), q = p && (h.v === 't' ? p.ct : p.ci); if (!q) return;
     if (h.v === 't') { if (h.k === 'pic') { q.x = r2(o.x + dx); q.y = r2(o.y + dy); dragNote = 'Picture moved · drag the tip of its arrow to what it shows'; } else { q.tx = r2(o.x + dx); q.ty = r2(o.y + dy); dragNote = 'The arrow points here'; } return; }
@@ -2159,7 +2178,7 @@ function dragTo(g, dx, dy) {
 }
 function pick(h, switchTab) {
   if (h && (h.k === 'aerh' || h.k === 'gland' || h.k === 'glandT' || h.k === 'hole' || h.k === 'cpt' || h.k === 'crise')) return;
-  if (!h) sel = null; else if (focus && h.k === 'el' && h.id === focus) sel = null; else if (h.k === 'lab') sel = { k: 'lab', key: h.key }; else if (h.k === 'rpt' || h.k === 'runh') sel = { k: 'run', id: h.id }; else if (h.k === 'elh' || h.k === 'ladh' || h.k === 'porth' || h.k === 'doorh' || h.k === 'ach' || h.k === 'stairh' || h.k === 'pipeh') sel = { k: 'el', id: h.id }; else if (h.k === 'pdir') sel = { k: 'photo', id: h.id }; else if (h.k === 'pict') sel = { k: 'pic', id: h.id, v: h.v }; else if (h.k === 'rdoor') sel = null; else sel = h;
+  if (!h) sel = null; else if (focus && h.k === 'el' && h.id === focus) sel = null; else if (h.k === 'lab' || h.k === 'labt') sel = { k: 'lab', key: h.key }; else if (h.k === 'rpt' || h.k === 'runh') sel = { k: 'run', id: h.id }; else if (h.k === 'elh' || h.k === 'ladh' || h.k === 'porth' || h.k === 'doorh' || h.k === 'ach' || h.k === 'stairh' || h.k === 'pipeh') sel = { k: 'el', id: h.id }; else if (h.k === 'pdir') sel = { k: 'photo', id: h.id }; else if (h.k === 'pict') sel = { k: 'pic', id: h.id, v: h.v }; else if (h.k === 'rdoor') sel = null; else sel = h;
   if (switchTab && sel && sel.k !== 'lab') { tab = sel.k === 'pt' ? 'route' : sel.k === 'photo' || sel.k === 'pic' ? 'photos' : 'els'; }
   if (sel && sel.k === 'pt' && (sel.c || 0) !== cabN) { cabN = sel.c || 0; penReset(); }      /* (14 Nov) a point of another cable: that cable is the one worked on */
 }
@@ -2193,9 +2212,9 @@ function bindView(n) {
     const s = toSvg(n, e.clientX, e.clientY), m = [s[0], -s[1]];
     const cw = n === 'top' && cmdWants();      /* (beta 7.22, command line) a command waiting: nothing is grabbed, a tap is its answer, a drag moves the view */
     g = { k: 'tap', n, id: e.pointerId, sx: e.clientX, sy: e.clientY, m0: m, u: unit(n), vb: Object.assign({}, VB[n]), hit: n === 'top' && mode === 'select' && e.button === 0 && !cw ? safeHit(() => hitTest(m)) : null, moved: false, nb: e.button, cw };
-    if (n === 'top' && mode === 'select' && e.button === 0 && !cw) { const lb = safeHit(() => labAt(topLabs, m)); g.lab = lb; if (lb && sel && sel.k === 'lab' && sel.key === lb.key) g.hit = { k: 'lab', key: lb.key, v: 'p' }; }   /* a picked label is dragged by its text */
+    if (n === 'top' && mode === 'select' && e.button === 0 && !cw) { const lb = safeHit(() => labAt(topLabs, m)); g.lab = lb; if (lb && sel && sel.k === 'lab' && sel.key === lb.key && !(g.hit && g.hit.k === 'labt')) g.hit = { k: 'lab', key: lb.key, v: 'p' }; }   /* a picked label is dragged by its text */
     if (n === 'iso' && mode === 'select' && e.button === 0) {          /* a tap picks; only the item already picked (or a handle) can be dragged, so moving the view never moves a thing by accident */
-      const h = safeHit(() => hitIso(m)), lb = safeHit(() => labAt(isoLabs, m)), hand = h && (h.k === 'elh' || h.k === 'runh' || h.k === 'aerh' || h.k === 'ladh' || h.k === 'gland' || h.k === 'cpt' || h.k === 'crise' || h.k === 'pict' || h.k === 'pic'); g.tapHit = h;
+      const h = safeHit(() => hitIso(m)), lb = safeHit(() => labAt(isoLabs, m)), hand = h && (h.k === 'elh' || h.k === 'runh' || h.k === 'aerh' || h.k === 'ladh' || h.k === 'gland' || h.k === 'cpt' || h.k === 'crise' || h.k === 'pict' || h.k === 'pic' || h.k === 'labt'); g.tapHit = h;
       if (lb && !hand && sel && sel.k === 'lab' && sel.key === lb.key) g.hit = g.tapHit = { k: 'lab', key: lb.key, v: 'i' + (isoSc ? isoSc.k : (S.iso | 0) & 3) };
       else if (h && (hand || (sel && sel.k === h.k && sel.id === h.id))) g.hit = h;
       else if (h && h.k === 'run' && sel && sel.k === 'el' && !focus) { const own = isoHits.find(q => q.k === 'el' && q.id === sel.id); if (own && inPoly(m, own.poly)) g.hit = { k: 'el', id: own.id }; }      /* beta 4.1 */
@@ -2231,6 +2250,7 @@ function bindView(n) {
     if (e.pointerId !== g.id) return; const gg = g; g = null; if (livePic) { livePic = null; svg.classList.remove('picdrag'); }
     if (gg.lp) { clearTimeout(gg.lp); gg.lp = 0; } gg.done = true; if (gg.pan) { svg.style.cursor = spaceNow ? 'grab' : ''; if (n === 'top') drawOverlay(); return; }      /* (stage 32) */
     if (gg.box) { if (boxNow === gg.box) boxNow = null; if (gg.box.on) { window.GeBox.hide(document); if (!gg.box.dead && e.type === 'pointerup') { gg.box.add = gg.box.add || e.shiftKey || e.ctrlKey || e.metaKey; if (n === 'iso') isoBoxEnd(gg.box); else boxEnd(gg.box); } else if (n === 'iso') drawIsoOverlay(); else drawOverlay(); return; } gg.hit = gg.box.hit; }      /* (stage 32, item 91) not dragged: a tap, as before */
+    if (aimLab && !gg.moved && !gg.nb && e.type === 'pointerup' && labAim(n, gg.m0)) { spDragD = null; return; }      /* (beta 7.86) Point arrow: where it points */
     if (gg.shd) { const D = gg.shd; spDragD = null; if (gg.moved && e.type === 'pointerup') spDrop(D); else if (!gg.moved && e.type === 'pointerup') spPick(D.h); else spOverlay(); return; }      /* (beta 7.41, item 114) */
     if (n === 'sheets' && !gg.moved && e.type === 'pointerup' && !gg.nb && !VIEW) { spPick(gg.spHit || null); return; }
     if (gg.grp && gg.moved) { dragNote = ''; settle(null); refresh(true); return; }

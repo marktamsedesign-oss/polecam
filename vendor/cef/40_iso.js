@@ -802,7 +802,7 @@ function buildIso0(S, o) {
     A3.push({ k: 'el', key: ck, kind: 'lead', p: [j.c[0], j.c[1], j.z + STD.cloH * 0.6], s: labText(S, ck, autoCloName(S, j)), st: 'P', fp: sqr(j.c, 0.15, 0), z: j.z, pts: cloPts(j.c, j.z) });
   }
   }
-  const R0 = sc.render(), GT = new Gfx(), LB = new Labeler(GT); if (labKs(S)) LB.kf = key => labK(S, key); if (labHls(S)) LB.hf = key => labHl(S, key); if (labFmts(S)) LB.ff = key => labFmt(S, key);      /* (fix 47) the size of one name (beta 7.41, item 113: its highlight) (stage 37, item 138: its format) */
+  const R0 = sc.render(), GT = new Gfx(), LB = new Labeler(GT); if (labKs(S)) LB.kf = key => labK(S, key); if (labHls(S)) LB.hf = key => labHl(S, key); if (labFmts(S)) LB.ff = key => labFmt(S, key); if (labArws(S)) LB.af = key => labArw(S, key, VK);      /* (fix 47) the size of one name (beta 7.41, item 113: its highlight) (stage 37, item 138: its format) */
   const FB = [], fibP = [], fibH = [], legs2 = [], far = [], quads = []; let skipped = 0, strict = 0;
   if (!one) for (const q of X.pin || []) FB.push({ k: 'pl', pts: [P3(q[0]), P3(q[1])], lay: q[2], close: false, g: q[3] });      /* (14 Nov 17:00) the pipe in the pad */
   let CTX = [], fb = null;
@@ -1019,8 +1019,9 @@ function buildIso0(S, o) {
       const Q = tb(U, V), hw = half(jb.s, H, U, V, jb.key), hh = 0.85 * H, q = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(k => [c[0] + U[0] * k[0] + V[0] * k[1], c[1] + U[1] * k[0] + V[1] * k[1]]), lay = tl(jb.st);
       if (LB.strict && !LB.inR(q)) return false;      /* (beta 7.40, past Fill) */
       LB.w0 = GT.p.length; GT.tx([c[0] - V[0] * H / 2, c[1] - V[1] * H / 2], jb.s, H, lay, 'c', 0, false, [Q.u[0] * Q.b, Q.u[1] * Q.b, V[0], V[1]]); GT.pl(q, lay, 1); quads.push(q);
-      if (fixed && !inPoly(jb.ap, q) && len2(jb.ap, c) > hw + 2 * H) { const e = edgeOut(c, jb.ap, q); LB.arrow(e, jb.ap, h, lay); LB.leads.push([jb.ap, e]); }
-      LB.keep(jb.key, q, c, jb.ap, fixed ? { moved: 1 } : null); return true;
+      const A = fixed && LB.af ? LB.af(jb.key) : null, tp = A && A.d ? [jb.ap[0] + A.d[0], jb.ap[1] + A.d[1]] : jb.ap, ar = fixed && !(A && A.na) && !inPoly(tp, q) && ((A && A.d) || len2(jb.ap, c) > hw + 2 * H);      /* (beta 7.86) its arrow pointed or hidden by hand */
+      if (ar) { const e = edgeOut(c, tp, q); LB.arrow(e, tp, h, lay); LB.leads.push([tp, e]); }
+      LB.keep(jb.key, q, c, jb.ap, fixed ? Object.assign({ moved: 1 }, ar ? { tip: tp } : null) : null); return true;
     };
     const boxAuto = jb => {
       const hj = h * LB.k(jb.key);      /* (fix 47) */
@@ -1058,6 +1059,7 @@ function buildIso0(S, o) {
       else q = cutAp(jb.ap, r, null, jb.a && jb.a.pts ? polyBox(jb.a.pts.map(P3)) : jb.bb || null) || (jb.alt || []).find(p => inRect(p, r)) || null;
       if (q) { jb.ap = q; if (jb.alt) jb.alt = jb.alt.filter(p => inRect(p, r)); } else jobs.splice(i, 1);
     }
+    LB.base = new Map(jobs.filter(jb => jb.key && jb.ap).map(jb => [jb.key, jb.ap.slice()]));
     /* 1. labels the user moved */
     for (const jb of jobs) {
       const off = labOff(S, jb.key, VK); if (!off) continue; const c = [jb.ap[0] + off[0], jb.ap[1] + off[1]]; jb.done = 1;

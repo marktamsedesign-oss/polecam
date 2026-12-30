@@ -669,6 +669,10 @@ function labText(S, key, def) { const r = labRec(S, key); return r && r.t ? Stri
 function autoCloName(S, j) { const v = S && S.cloIds && typeof S.cloIds === 'object' && j && j.pole ? S.cloIds[j.pole.id] : ''; return typeof v === 'string' && v.trim() ? v.trim().toUpperCase() : 'PROPOSED CLOSURE'; }
 /* where the user dragged a label to, measured from its item. v: 'p' on the plan, 'i0' to 'i3' in the isometric, one for each way it can be turned */
 function labOff(S, key, v) { const r = labRec(S, key); return r && Array.isArray(r[v]) && isFinite(r[v][0]) && isFinite(r[v][1]) ? r[v] : null; }
+/* (beta 7.86, the owner, 30 Dec 2026, photo 3: "allow the user to point the labels arrow where it should be based on user preference. allow also the user to hide the labels arrow (this is applicable to all labels on the plan and CEF)") S.lab[key].na 1: this name's
+   arrow is not drawn, on any view or sheet; S.lab[key].t_<v> [dx, dy]: where its arrow points on that view (v as labOff's), measured from its item as its place is. Gives { na, d } or null. */
+function labArw(S, key, v) { const r = labRec(S, key), d = labOff(S, key, 't_' + v); return r && (r.na || d) ? { na: r.na ? 1 : 0, d } : null; }
+const labArws = S => !!S.lab && Object.keys(S.lab).some(k => S.lab[k] && (S.lab[k].na || Object.keys(S.lab[k]).some(f => f.slice(0, 2) === 't_')));
 
 /* ---------- FOC route: legs, the vertical parts the app adds, loops, lengths, clashes ---------- */
 function edgeCross(S, a, b) {
@@ -1468,9 +1472,9 @@ function addCallouts(G, A, bb, th, LB) {
     } if (b) break; }
     if (!b && alt) b = alt;      /* (19:25) every name shows: where no clear way to the edge exists, the way that crosses the least */
     if (!b) { lost++; continue; }
-    const lay = it.a.st === 'P' ? 'tp' : 'tx'; G.pl([p, b.e, [b.sx, b.y]], lay);
+    const lay = it.a.st === 'P' ? 'tp' : 'tx', na = LB && it.a.key && LB.af && (LB.af(it.a.key) || {}).na;      /* (beta 7.86) its arrow hidden */ if (!na) G.pl([p, b.e, [b.sx, b.y]], lay);
     const dx = b.ex - p[0], dy = b.y - p[1], d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, s = th * 0.6;
-    G.fl([p, [p[0] + ux * s - uy * s * 0.3, p[1] + uy * s + ux * s * 0.3], [p[0] + ux * s + uy * s * 0.3, p[1] + uy * s - ux * s * 0.3]], lay);
+    if (!na) G.fl([p, [p[0] + ux * s - uy * s * 0.3, p[1] + uy * s + ux * s * 0.3], [p[0] + ux * s + uy * s * 0.3, p[1] + uy * s - ux * s * 0.3]], lay);
     const key = LB && it.a.key, hl = key && LB.hf ? LB.hf(key) : null; if (hl) G.p.push({ k: 'fl', pts: b.box.map(q => q.slice()), lay, hl });      /* (stage 35, item 118) its highlight, just before its text, as a name's */
     const w0 = G.p.length; it.lines.forEach((ln, k) => G.tx([b.x, b.y + it.hh / 2 - pitch * (k + 0.5) - th * 0.5], ln, th, lay, b.right ? 'l' : 'r')); if (key && LB.ff) LB.look(key, w0, b.box);      /* (stage 37, item 138) its format */
     done.push(b); if (LB) { LB.leads.push([p, b.e], [b.e, [b.sx, b.y]]); LB.labs.push(b.box); }
@@ -1478,7 +1482,7 @@ function addCallouts(G, A, bb, th, LB) {
        not kept as a name: on the isometric and the top view nothing picked it, and with several cables the second and third ones' closure, loop, U-guard,
        riser pipe and fiber names (the same words as the first's) stood there unpickable. It is kept as a name now: picked, moved, hidden, highlighted, sized
        on every view and sheet as any other (moved, it is written where it was put, with its leader). edge: put at the edge (a sheet counts its texts as before) */
-    if (key) LB.out.push({ key, poly: b.box, c: [(b.box[0][0] + b.box[1][0]) / 2, b.y], ap: p.slice(), a: 0, edge: 1 });
+    if (key) LB.out.push({ key, poly: b.box, c: [(b.box[0][0] + b.box[1][0]) / 2, b.y], ap: p.slice(), a: 0, edge: 1, ...(na ? {} : { tip: p.slice() }) });
   }
   return lost;
 }
@@ -1669,7 +1673,7 @@ Labeler.prototype.inkHit = function (box, b) {
 };
 
 /* every label that is placed is kept, with its key, its outline, its middle and the point of its item it is measured from: this is what makes a label something the user can pick and drag */
-Labeler.prototype.keep = function (key, box, c, ap, x) { this.block(box); this.labs.push(box); this.grow(box); if (key) this.out.push(Object.assign({ key, poly: box, c: c.slice(), ap: (ap || c).slice() }, x || {}));
+Labeler.prototype.keep = function (key, box, c, ap, x) { if (key && this.base && this.base.has(key)) ap = this.base.get(key);      /* (beta 7.86) measured from its item's own point, the one a place by hand is measured from (a note could land on another point of its item: it jumped by that when first moved) */ this.block(box); this.labs.push(box); this.grow(box); if (key) this.out.push(Object.assign({ key, poly: box, c: c.slice(), ap: (ap || c).slice() }, x || {}));
   const w0 = this.w0, hl = key && w0 != null && this.hf ? this.hf(key) : null; this.w0 = null;      /* (beta 7.41, item 113) its highlight: just before its first text (w0: where its text began) */
   if (hl) { const P = this.G.p; for (let i = w0; i < P.length; i++) if (P[i].k === 'tx') { P.splice(i, 0, { k: 'fl', pts: box.map(q => q.slice()), lay: P[i].lay, hl }); break; } }
   if (key && this.ff) this.look(key, w0, box); };      /* (stage 37, item 138) its format */
@@ -1705,7 +1709,8 @@ Labeler.prototype.fixed = function (key, lines, h, lay, c, a, ap, x) {
   h *= this.k(key); const bold = !!(x && x.bold), F = this.fm(key); lines = this.ln(key, lines, bold, F); const z = txSize(lines, h, bold, F), box = obb(c, z.w, z.hg, a);
   if (this.strict && !this.inR(box)) return false;      /* (beta 7.40, CEF view size past Fill) where it was put is cut off: it is not written there */
   this.write(lines, h, lay, c, a, bold, F);
-  if (ap && !inPoly(ap, box) && Math.hypot(ap[0] - c[0], ap[1] - c[1]) > Math.max(z.w, z.hg) * 0.5 + 1.6 * h) { const e = edgeOut(c, ap, box); this.arrow(e, ap, h, lay); this.leads.push([ap, e]); this.block(thick(ap, e, 0.5 * h)); }
+  const A = this.af && ap ? this.af(key) : null, tp = A && A.d ? [ap[0] + A.d[0], ap[1] + A.d[1]] : ap;      /* (beta 7.86) where its arrow points, by hand; hidden: none */
+  if (tp && !(A && A.na) && !inPoly(tp, box) && ((A && A.d) || Math.hypot(ap[0] - c[0], ap[1] - c[1]) > Math.max(z.w, z.hg) * 0.5 + 1.6 * h)) { const e = edgeOut(c, tp, box); this.arrow(e, tp, h, lay); this.leads.push([tp, e]); this.block(thick(tp, e, 0.5 * h)); x = Object.assign({ tip: tp }, x || {}); }
   this.keep(key, box, c, ap, Object.assign({ a, moved: 1 }, x || {})); return true;
 };
 /* a note close to what it names: level text and a short straight leader with an arrowhead.
@@ -1735,10 +1740,11 @@ Labeler.prototype.seek = function (p, lines, h, o) {
 };
 Labeler.prototype.commit = function (b, h, lay, key) {
   this.w0 = this.G.p.length; const F = this.fm(key), G = this.G, p = b.p, pitch = h * 1.45 * (F && F.sp || 1), dx = b.e[0] - p[0], dy = b.e[1] - p[1], dl = Math.hypot(dx, dy) || 1, ux = dx / dl, uy = dy / dl, s = 1.15 * h;
-  G.pl(b.up ? [p, b.e] : [p, b.e, b.e2], lay);
-  G.fl([p, [p[0] + ux * s - uy * s * 0.22, p[1] + uy * s + ux * s * 0.22], [p[0] + ux * s + uy * s * 0.22, p[1] + uy * s - ux * s * 0.22]], lay);
+  const na = this.af && key && (this.af(key) || {}).na;      /* (beta 7.86) its arrow hidden: its words alone, where they are */
+  if (!na) G.pl(b.up ? [p, b.e] : [p, b.e, b.e2], lay);
+  if (!na) G.fl([p, [p[0] + ux * s - uy * s * 0.22, p[1] + uy * s + ux * s * 0.22], [p[0] + ux * s + uy * s * 0.22, p[1] + uy * s - ux * s * 0.22]], lay);
   b.lines.forEach((t, k) => G.tx([b.up ? b.c[0] : b.c[0] - b.sg * (b.w / 2 - 0.2 * h), b.c[1] + b.hg / 2 - 0.2 * h - k * pitch - h], t, h, lay, b.up ? 'c' : b.sg > 0 ? 'l' : 'r'));
-  this.keep(key, b.box, b.c, p, { a: 0 }); this.leads.push([p, b.e]); this.block(thick(p, b.e, 0.5 * h)); if (!b.up) { this.leads.push([b.e, b.e2]); this.block(thick(b.e, b.e2, 0.5 * h)); }
+  this.keep(key, b.box, b.c, p, na ? { a: 0 } : { a: 0, tip: p }); if (na) return; this.leads.push([p, b.e]); this.block(thick(p, b.e, 0.5 * h)); if (!b.up) { this.leads.push([b.e, b.e2]); this.block(thick(b.e, b.e2, 0.5 * h)); }
 };
 Labeler.prototype.callout = function (p, lines, h, lay, o) { const F = this.fm(o && o.key); if (F) { lines = this.ln(o.key, lines, false, F); o = Object.assign({}, o, { F }); } const b = this.seek(p, lines, h, o); if (b) this.commit(b, h, lay, o && o.key); return !!b; };
 /* a set of notes { key, p, alt, s, st, w }: p is where the arrow lands (alt: other points that would do), w the usual line width in letters.
@@ -1885,7 +1891,8 @@ Labeler.prototype.along = function (lines, h, lay, a, b, key, ap, o) {
     const c = [m[0] + ux * k.u - uy * k.v, m[1] + uy * k.u + ux * k.v], box = obb(c, z.w, z.hg, ang); if (!this.free(box)) continue;
     let e = null, f = null;
     if (!k.on) { const t = clamp(k.u / l + 0.5, 0.2, 0.8); f = [a[0] + dx * t, a[1] + dy * t]; e = edgeOut(c, f, box); if (this.leads.some(q => segSeg(f, e, q[0], q[1])) || this.labs.some(q => segPoly(f, e, q))) continue; }
-    this.write(lines, h, lay, c, ang, false, F); this.keep(key, box, c, ap || m, { a: ang });
+    if (e && this.af && key && (this.af(key) || {}).na) e = null;      /* (beta 7.86) */
+    this.write(lines, h, lay, c, ang, false, F); this.keep(key, box, c, ap || m, e ? { a: ang, tip: f } : { a: ang });
     if (e) { this.arrow(e, f, h * 0.7, lay); this.leads.push([f, e]); this.block(thick(f, e, 0.4 * h)); }
     return true;
   }
@@ -2027,7 +2034,7 @@ function buildTop(S, o) {
     for (const q of I.els || []) if (q.t !== 'port' && q.t !== 'ac' && q.t !== 'rack' && q.t !== 'odf' && !rackHost(I, q)) G.pl(elPoly(q).map(F), 'gh', 1);      /* the porthole and the aircon units are drawn on the cabin itself */
     for (const r of I.runs || []) if (r.pts && r.pts.length > 1 && r.kind !== 'part' && r.kind !== 'ladder') { const hw = Math.max(0.05, num(r.w, (RUNS[r.kind] || RUNS.ladder).w)) / 2; if (r.kind === 'ladder') { const ST = ladPath(r); for (const sg of [-1, 1]) G.pl(ST.map(q => F([q.p[0] + q.n[0] * q.k * hw * sg, q.p[1] + q.n[1] * q.k * hw * sg])), 'gh'); } else for (const sg of [-1, 1]) G.pl(offsetPath(r.pts, hw * sg).map(F), 'gh'); }
   }
-  const lab = !!o.labels, LB = new Labeler(G), jobs = [], h = th * 0.9, gap = 0.3 * th, tl = s => s === 'P' ? 'tp' : 'tx'; if (labKs(S)) LB.kf = key => labK(S, key); if (labHls(S)) LB.hf = key => labHl(S, key); if (labFmts(S)) LB.ff = key => labFmt(S, key);      /* (fix 47) (beta 7.41, item 113: its highlight) (stage 37, item 138: its format) */
+  const lab = !!o.labels, LB = new Labeler(G), jobs = [], h = th * 0.9, gap = 0.3 * th, tl = s => s === 'P' ? 'tp' : 'tx'; if (labKs(S)) LB.kf = key => labK(S, key); if (labHls(S)) LB.hf = key => labHl(S, key); if (labFmts(S)) LB.ff = key => labFmt(S, key); if (labArws(S)) LB.af = key => labArw(S, key, 'p');      /* (fix 47) (beta 7.41, item 113: its highlight) (stage 37, item 138: its format) */
   const R = [[0, 0], [L, 0], [L, W], [0, W]], ring = (c, r, n) => { const q = []; for (let i = 0; i < n; i++) q.push([c[0] + r * Math.cos(i * 2 * Math.PI / n), c[1] + r * Math.sin(i * 2 * Math.PI / n)]); return q; };
   const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], angOf = (a, b) => readable(Math.atan2(b[1] - a[1], b[0] - a[0]) / D2R);
   let swing = { S: 0, N: 0, E: 0, W: 0 };
@@ -2183,6 +2190,7 @@ function buildTop(S, o) {
     const F = [], late = [], ctr = [L / 2, W / 2]; let lostLen = 0; LB.fit(primBox(G.p), o.box, o.cut, 1);      /* (beta 7.40, CEF view size past Fill) o.cut: the part on the sheet */ if (!o.tiny && !S.room) LB.ink(G.p, h);
     for (let i = jobs.length - 1; i >= 0; i--) if ((labRec(S, jobs[i].key) || {}).off) jobs.splice(i, 1);      /* beta 4.1: a name the user hid (15 Nov: first, so that one that was dragged is left out too) */
     if (LB.strict) for (let i = jobs.length - 1; i >= 0; i--) { const jb = jobs[i]; if (jb.key === 'tid') continue; const q = cutAp(jb.ap, o.cut, jb.cands && jb.cands.seg, jb.fp ? polyBox(jb.fp) : null); if (q) jb.ap = q; else jobs.splice(i, 1); }      /* (beta 7.40, CEF view size past Fill) the name of an item that is wholly cut off is left out */
+    LB.base = new Map(jobs.filter(jb => jb.key && jb.ap).map(jb => [jb.key, jb.ap.slice()]));
     for (const jb of jobs) { const off = labOff(S, jb.key, 'p'); if (off && LB.fixed(jb.key, jb.lines, h * (jb.hk ? TITLE_K[0] : 1), jb.lay, [jb.ap[0] + off[0], jb.ap[1] + off[1]], jb.a || 0, jb.ap, jb.bold ? { bold: 1 } : null)) jb.done = 1; }      /* (past Fill: where it was put is cut off, it finds a place in view) */
     jobs.sort((p, q) => p.o - q.o || (p.area || 0) - (q.area || 0));
     /* A name goes on its item or beside it. When the size is automatic and there is no room, it is tried again smaller, down to what is still easy to read. Only then does it get a leader. */

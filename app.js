@@ -3469,6 +3469,7 @@
     const cabK = new Set(dk(R0.cabPin, R.cabPin)), kinds = new Set(dk(R0.mvKind, R.mvKind)), n0 = new Map(notesOf(R0).map((n) => [`note:${n.id}`, n])), n1 = new Map(notesOf(R).map((n) => [`note:${n.id}`, n])); for (const [id, n] of n0) if (!eq(n, n1.get(id))) cand.add(id);
     for (let i = 0; i < B.mv.length; i++) {
       const m = B.mv[i], e = { i }; let any = false; if (!cand.has(m.id) && !kinds.has(m.kind) && !(m.kind === 'cable' && cabK.has(m.key))) continue;
+      if (m.kind !== 'towerarrow' && [R0, R].some((q) => { const t = (q.mvPin || {})[m.id]; return isObj(t) && isEN(t.to); })) return { why: 'an arrow pointed by hand', id: m.id }; // ((beta 7.86) drawn by the plan's own builder)
       if (isNote(m)) {
         const n0 = noteNow(m, R0), n1 = noteNow(m, R); if (!n0) continue; if (!n1) { gone.push(m.id); continue; }
         if (eq(noteJob(n0), noteJob(n1))) continue; const J0 = noteJob(n0), J1 = noteJob(n1);
@@ -5031,7 +5032,10 @@
   const drwSpanAt = (m, t) => { const P = (m.spanPts || []).filter((q) => Array.isArray(q) && q.length >= 2); if (P.length < 2) return null; let tot = 0; for (let k = 1; k < P.length; k++) tot += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]);
     let s = Math.max(0, Math.min(1, t)) * tot; for (let k = 1; k < P.length; k++) { const l = Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); if (s <= l || k === P.length - 1) { const u = l ? Math.min(1, s / l) : 0; return [P[k - 1][0] + (P[k][0] - P[k - 1][0]) * u, P[k - 1][1] + (P[k][1] - P[k - 1][1]) * u]; } s -= l; } return null; };
   /** Where a cable label's arrow points now: where it was let go since the plan shown was made (pins[id].tip), else where the plan has it (report tip). */
-  const drwTipNow = (m) => { const t = ((pmeta(drw.project).mvPin || {})[m.id] || {}).tip, t0 = (((drw.ph.tools || {}).pins || {})[m.id] || {}).tip; if (t != null && t !== t0) { const q = drwSpanAt(m, +t); if (q) return { at: q, moved: true }; } return Array.isArray(m.tip) ? { at: m.tip, moved: false } : null; };
+  /* (beta 7.86, the owner, 30 Dec 2026, photo 3: "allow the user to point the labels arrow where it should be based on user preference. allow also the user to hide the labels arrow (this is applicable to all labels on the plan and CEF)") Any label's arrow (report can.point;
+     ptr { base, tip }): its diamond at the arrow's point is dragged anywhere, or Point arrow and a tap; kept as mvPin[id].to, from ptr.base (dxftpl.js job.pins[id].to). A cable label's still slides along its cable (tip) while the finger is on it. */
+  const drwTipNow = (m) => { const v = (pmeta(drw.project).mvPin || {})[m.id] || {}, v0 = ((drw.ph.tools || {}).pins || {})[m.id] || {}; if (m.ptr) { if (!drwLeadNow(m)) return null; if (isEN(v.to)) return { at: [m.ptr.base[0] + +v.to[0], m.ptr.base[1] + +v.to[1]], moved: JSON.stringify(v.to) !== JSON.stringify(v0.to) }; }
+    const t = v.tip, t0 = v0.tip; if (t != null && t !== t0) { const q = drwSpanAt(m, +t); if (q) return { at: q, moved: true }; } return m.ptr && m.ptr.tip ? { at: m.ptr.tip, moved: false } : Array.isArray(m.tip) ? { at: m.tip, moved: false } : null; };
   /* (beta 7.21, editing aids) The owner: "make it more dynamic and intuitive editing like a professional way": one item selected has a box round it (blue over white, at
      its own angle; drag inside it to move it, as before), a square handle at each corner that sizes it (its size as Size − / + and Text − / + keep it: a symbol's
      scale, else its text's height; a text or photo of your own, its own size) and the round handle above it that turns it (snapped to 0°, 45°, 90°… within 5°, whole
@@ -5057,7 +5061,7 @@
       if (!u) u = ay; const ext = Math.abs(u[0] * ax[0] + u[1] * ax[1]) * hw + Math.abs(u[0] * ay[0] + u[1] * ay[1]) * hh, r = ext + 26 * d;
       out.push({ kind: 'rot', x: cx + u[0] * r, y: cy + u[1] * r, ex: cx + u[0] * ext, ey: cy + u[1] * ext, id: m.id, i });
     }
-    if (m.kind === 'cable' && Array.isArray(m.spanPts) && m.spanPts.length > 1) { const T = drwTipNow(m); if (T) { const [tx, ty] = drwPx(T.at); out.push({ kind: 'tip', x: tx, y: ty, id: m.id, i, moved: T.moved }); } }
+    if (canOf(m).point || (m.kind === 'cable' && Array.isArray(m.spanPts) && m.spanPts.length > 1)) { const T = drwTipNow(m); if (T) { const [tx, ty] = drwPx(T.at); out.push({ kind: 'tip', x: tx, y: ty, id: m.id, i, moved: T.moved }); } }
     return { list: out, frame };
   }
   /** A box drawn round what is selected (F: its middle, half sizes and axes; dash: several selected), white under blue so that it shows on any plan. */
@@ -5087,7 +5091,7 @@
         if (R && drw.hDrag.ang != null) { const A = ((Math.round(drw.hDrag.ang * 10) / 10) % 360 + 540) % 360 - 180; drwHdlSay(g, d, h.x, h.y, `${Number.isInteger(A) ? A : A.toFixed(1)}°`); } // (the angle it is turned to: 0 level, 90 upright)
       }
       if (h.kind === 'tip') {
-        if (T && T.at) { const L = (m.spanPts || []).map((q) => drwPx(q)); g.strokeStyle = 'rgba(28,126,214,.35)'; g.lineWidth = 9 * d; g.beginPath(); L.forEach((p, k) => (k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.stroke(); } // (it slides along its span only)
+        if (T && T.at && T.t != null) { const L = (m.spanPts || []).map((q) => drwPx(q)); g.strokeStyle = 'rgba(28,126,214,.35)'; g.lineWidth = 9 * d; g.beginPath(); L.forEach((p, k) => (k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.stroke(); } // (it slides along its span only)
         const at = T && T.at ? drwPx(T.at) : [h.x, h.y]; if (T || h.moved) { g.strokeStyle = 'rgba(28,126,214,.85)'; g.lineWidth = 1.4 * d; g.setLineDash([5 * d, 4 * d]); g.beginPath(); g.moveTo(bx, by); g.lineTo(at[0], at[1]); g.stroke(); g.setLineDash([]); }
         g.fillStyle = '#1c7ed6'; g.strokeStyle = '#ffffff'; g.lineWidth = 2 * d; const s = 8 * d; g.beginPath(); g.moveTo(at[0], at[1] - s); g.lineTo(at[0] + s, at[1]); g.lineTo(at[0], at[1] + s); g.lineTo(at[0] - s, at[1]); g.closePath(); g.fill(); g.stroke();
       }
@@ -5172,7 +5176,7 @@
       const X = (drw.ph.plan.lifted.get(hD.i) || {}).xf; drw.hDrag = { kind: 'rot', id: hD.id, i: hD.i, piv: X && X.piv ? X.piv : hD.piv, da, ang }; return; }
     if (hD.kind === 'sz') { const S = hD.S, dd = Math.hypot(f[0] - hD.pv[0], f[1] - hD.pv[1]); let v = Math.max(S.lo, Math.min(S.hi, S.v * dd / hD.d0)); const st = S.steps.find((x) => Math.abs(v / x - 1) < 0.04);
       v = st != null ? st : S.f === 'size' ? +v.toFixed(1) : +v.toFixed(2); drw.hDrag = { kind: 'sz', id: hD.id, i: hD.i, k: hD.k, piv: hD.piv, v, f: v / S.v, S }; return; }
-    const Q = drwSpanProj(m, f); if (Q) drw.hDrag = { kind: 'tip', id: hD.id, i: hD.i, t: Q.t, at: Q.p };
+    const Q = (m.spanPts || []).length > 1 ? drwSpanProj(m, f) : null, on = Q && Math.hypot(Q.p[0] - f[0], Q.p[1] - f[1]) * drw.view.sc < 12 * (window.devicePixelRatio || 1); if (Q && (on || !canOf(m).point)) drw.hDrag = { kind: 'tip', id: hD.id, i: hD.i, t: Q.t, at: Q.p }; else if (canOf(m).point) drw.hDrag = { kind: 'tip', id: hD.id, i: hD.i, at: f };
   }
   /** A handle let go: the turn kept (as Turn on the toolbar), the size ((beta 7.21) as Size − / + keeps it), or the arrow's tip (pins[id].tip). */
   function drwHandleDrop(hD) {
@@ -5180,7 +5184,7 @@
     if (hD.kind === 'rot') { drwRotSet([m], () => H.ang, 'turned'); return; }
     if (hD.kind === 'sz') { drwSizeSet(m, H.v); return; }
     if (/^a(tail|tip|bend)$/.test(hD.kind)) { drwArwSet(m, H); return; }
-    if (hD.kind === 'tip' && H.t != null) drwTipSet(m, H.t); else drawDrawing();
+    if (hD.kind === 'tip' && H.t != null) drwTipSet(m, H.t); else if (hD.kind === 'tip' && H.at) drwTipSet(m, null, H.at); else drawDrawing();
   }
   /** (beta 7.21, editing aids) An item's size set by its corners (v: its size as drwSzOf says it): kept as the toolbar keeps it (Size − / +: job.style scale; Text − / +:
    *  its h; This one or All like it; a note: its own h or size), one Undo step. */
@@ -5251,10 +5255,16 @@
     LOG.info('draw.tools.arrow', { h: H.kind, from: t.from || null, to: t.to || null, bend: t.bend != null ? t.bend : null }); drwKeep(nm);
   }
   /** A cable label's arrow tip let go: t along its span (0..1 from its point a to b), kept as pins[id].tip. */
-  function drwTipSet(m, t) {
-    const proj = drw.project, nm = { ...pmeta(proj) }, tt = +Math.max(0, Math.min(1, t)).toFixed(4); if (((nm.mvPin || {})[m.id] || {}).tip === tt) { drawDrawing(); return; }
-    drwUndoPush('arrow tip moved'); nm.mvPin = { ...(nm.mvPin || {}), [m.id]: { ...((nm.mvPin || {})[m.id] || {}), tip: tt } }; LOG.info('draw.tools.tip', { t: tt }); drwKeep(nm);
+  function drwTipSet(m, t, to) { // ((beta 7.86) or anywhere, to: a place on the plan; neither: as the plan points it)
+    const proj = drw.project, nm = { ...pmeta(proj) }, p0 = isObj((nm.mvPin || {})[m.id]) ? nm.mvPin[m.id] : {}, p = { ...p0 }, b = (m.ptr && m.ptr.base) || m.anchor; delete p.tip; delete p.to; if (to) p.to = [+(to[0] - b[0]).toFixed(2), +(to[1] - b[1]).toFixed(2)]; else if (t != null) p.tip = +Math.max(0, Math.min(1, t)).toFixed(4);
+    const off = (to || t != null) && !drwLeadNow(m); if (JSON.stringify(p) === JSON.stringify(p0) && !off) { drawDrawing(); return; } drwUndoPush(to || t != null ? 'arrow tip moved' : 'arrow back to automatic'); const P2 = { ...(nm.mvPin || {}) }; if (Object.keys(p).length) P2[m.id] = p; else delete P2[m.id]; nm.mvPin = P2;
+    if (off) { const St = { ...(nm.mvStyle || {}) }, s = { ...(St[m.id] || {}) }; delete s.lead; if (((nm.mvKind || {})[m.kind] || {}).lead === false) s.lead = true; if (Object.keys(s).length) St[m.id] = s; else delete St[m.id]; nm.mvStyle = St; } // (a hidden arrow pointed somewhere: shown)
+    LOG.info('draw.tools.tip', { t: p.tip != null ? p.tip : null, to: !!p.to }); drwKeep(nm);
   }
+  /** (beta 7.86) Point arrow: the next tap on the plan is where the arrow of the one label selected points; pressed again, another selection or Escape: not. */
+  const drwAimOn = () => !!(drw && drw.aim && drwSels().length === 1 && drwSels()[0] === drw.aim);
+  function drwAim(on) { if (!drw) return; const was = drw.aim; drw.aim = on || null; drwTbRender(); if (on) { const i = $('drawInfo'); i.textContent = `${drwMvName(mvById(on))}: tap where its arrow points`; i.hidden = false; $('drawHint').hidden = true; } else if (was) drwSelSay(); }
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drwAimOn()) { e.preventDefault(); e.stopPropagation(); drwAim(null); } }, true);
   /* The toolbar's styles: font size steps (a factor of the plan's size), symbol size steps; what each tool needs of the item (report.movable can). */
   const H_STEPS = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3], S_STEPS = [0.5, 0.6, 0.75, 0.9, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
   const stepOf = (A, v, dir) => { let k = 0, best = Infinity; A.forEach((x, j) => { const dd = Math.abs(Math.log(x / (+v || 1))); if (dd < best) { best = dd; k = j; } }); return A[Math.max(0, Math.min(A.length - 1, k + dir))]; };
@@ -5271,7 +5281,7 @@
   const drwStyNow = (m) => { if (isNote(m)) { const n = noteNow(m) || {}; return { h: n.h, bold: n.bold, italic: n.italic, color: n.color, hl: n.hl }; } const M = pmeta(drw.project); return styOf(m, M.mvStyle, M.mvKind); }; // ((beta 7.12, Drawing edit) a note: its own)
   const drwBoldNow = (m) => { const s = drwStyNow(m); if (s.bold != null) return !!s.bold; const T = drwOwnTexts(m); return T.length > 0 && T.every((t) => (t.f & 1) === 1); };
   const drwItalNow = (m) => { const s = drwStyNow(m); if (s.italic != null) return !!s.italic; const T = drwOwnTexts(m); return T.length > 0 && T.every((t) => (t.f & 2) === 2); };
-  const drwLeadDef = (m) => { const P = plStyle(); return isNote(m) || m.kind === 'closurelabel' || m.kind === 'cable' ? true : m.kind === 'photo' ? P.lead.photo : m.kind === 'details' ? P.lead.details : m.kind === 'number' ? P.num.leader : P.lead.labels; }; // ((beta 7.66) an item's line with no style of its own: Plan style's for its kind)
+  const drwLeadDef = (m) => { const P = plStyle(); return (m.ptr && (m.ptr.arw || m.ptr.hand)) || isEN(((pmeta(drw.project).mvPin || {})[m.id] || {}).to) || isNote(m) || m.kind === 'closurelabel' || m.kind === 'cable' ? true : m.kind === 'photo' ? P.lead.photo : m.kind === 'details' ? P.lead.details : m.kind === 'number' ? P.num.leader : P.lead.labels; }; // ((beta 7.66) an item's line with no style of its own: Plan style's for its kind)
   const drwLeadNow = (m) => { const s = drwStyNow(m); if (s.lead === false) return false; if (s.lead === true) return true; return drwLeadDef(m); }; // ((beta 7.66) a label's line off by default: an arrow or callout (a closure's label, a cable's) and the user's notes as before)
   /* (stage 40, item 157) The owner: "increase the thickness of the NAP box model for all (dummy NAP, 1:4, 1:8, 1:16) and if possible its label parallel to the
      orientation of its model by default. allow the user to adjust it as needed". A NAP box's lines: Plan style › NAP boxes › Lines (Thin: the template's own; else
@@ -5410,7 +5420,7 @@
     const tb = $('drawTb'); if (!tb) return; const L = drw ? drwSels().map(mvById).filter(Boolean) : [], on = !!drw && drwPlanOn() && L.length > 0 && drw.labels !== false && drwEditing(); // ((beta 7.14, View / Edit) in Edit only)
     if (!on) { if (!tb.hidden) { tb.hidden = true; drwTbPal(false); } if (drw) drw.tbX = false; tb.classList.remove('xopen'); $('drawWrap').classList.remove('tbtop'); return; } // ((beta 7.21, editing aids) More put away with it)
     const C = L.map(canOf), any = (f) => C.some((c) => !!c[f]), M = pmeta(drw.project), pl = plStyle();
-    const vis = { 'lw-': any('lw'), 'lw+': any('lw'), 'h-': any('text'), 'h+': any('text'), bold: any('text'), italic: any('text'), color: any('color'), 'rot-': any('rotate'), 'rot+': any('rotate'), rot0: L.some((m) => canOf(m).rotate && drwRotOf(m, M) != null), 's-': any('scale'), 's+': any('scale'), status: L.some((m) => stOk(canOf(m).status)), callout: any('callout'), lead: any('lead'), llform: L.every(llTakes), napta: any('ta'), hl: any('hl'), cloend: L.length === 1 && ((L[0].kind === 'closure' && isSnap(L[0])) || !!drwNapEnds(L[0])) }; // ((stage 37, item 143) a closure: Snap › Cable ends
+    const vis = { 'lw-': any('lw'), 'lw+': any('lw'), 'h-': any('text'), 'h+': any('text'), bold: any('text'), italic: any('text'), color: any('color'), 'rot-': any('rotate'), 'rot+': any('rotate'), rot0: L.some((m) => canOf(m).rotate && drwRotOf(m, M) != null), 's-': any('scale'), 's+': any('scale'), status: L.some((m) => stOk(canOf(m).status)), callout: any('callout'), lead: any('lead'), point: L.length === 1 && any('point'), pointauto: L.length === 1 && any('point') && (() => { const v = (M.mvPin || {})[L[0].id] || {}; return isEN(v.to) || v.tip != null; })(), llform: L.every(llTakes), napta: any('ta'), hl: any('hl'), cloend: L.length === 1 && ((L[0].kind === 'closure' && isSnap(L[0])) || !!drwNapEnds(L[0])) }; // ((stage 37, item 143) a closure: Snap › Cable ends
     // ((beta 7.12, Drawing edit) Edit text: one item with texts (or a text note); the draw order: anything; Delete: notes only (the plan's own items are not deleted); Automatic: not for notes)
     const ord = !L.some((m) => m.kind === 'sheetgrid'); // ((beta 7.29, grid moved) the map sheets: not drawn in the plan's order
     Object.assign(vis, { copy: !!window.GeBox && drwCopyPlan(L.map((m) => m.id)).ids.length > 0, text: L.length === 1 && canText(L[0]), front: ord, forward: ord, backward: ord, back: ord, del: L.every((m) => !!delOf(m)), auto: !L.every(isNote) }); // ((beta 7.12) Delete: as the plan says for each)
@@ -5424,7 +5434,7 @@
     vis.scope = vis['h-'] || vis.color || vis.hl || vis['s-'] || vis.callout || vis.lead || vis['lw-'] || vis.napta;
     tb.querySelectorAll('[data-a]').forEach((b) => { const a = b.dataset.a; if (a in vis) b.hidden = !vis[a]; });
     const press = (a, on2) => tb.querySelectorAll(`[data-a="${a}"]`).forEach((b) => b.setAttribute('aria-pressed', String(!!on2))), seg = (a, v) => tb.querySelectorAll(`[data-a="${a}"] button`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
-    const T = L.filter((m) => canOf(m).text), LD = L.filter((m) => canOf(m).lead); press('bold', T.length && T.every(drwBoldNow)); press('italic', T.length && T.every(drwItalNow)); press('lead', LD.length && LD.every(drwLeadNow)); press('more', drw.tbMore); press('cloend', drwCloEndOn());
+    const T = L.filter((m) => canOf(m).text), LD = L.filter((m) => canOf(m).lead); press('bold', T.length && T.every(drwBoldNow)); press('italic', T.length && T.every(drwItalNow)); press('lead', LD.length && LD.every(drwLeadNow)); press('point', drwAimOn()); { const b = tb.querySelector('[data-a="lead"]'), ar = LD.length > 0 && LD.every((m) => m.ptr ? m.ptr.arw || m.ptr.hand || isEN(((M.mvPin || {})[m.id] || {}).to) : m.kind === 'cable'), w = ar ? 'Show arrow' : 'Line'; if (b.lastElementChild.textContent !== w) { b.lastElementChild.textContent = w; b.title = ar ? 'Its arrow to what it names: shown or hidden' : 'Line to its pole: on or off'; b.setAttribute('aria-label', ar ? 'Show its arrow' : 'Line to its pole'); } } press('more', drw.tbMore); press('cloend', drwCloEndOn());
     const cs = [...new Set(L.filter((m) => canOf(m).color).map((m) => +drwStyNow(m).color || 0))], sw = $('drawTbSw'), c1 = cs.length === 1 ? cs[0] : -1; // ((beta 7.12) a note's own colour)
     sw.style.background = c1 > 0 ? drwAciCss(c1) : 'conic-gradient(#e03131, #f59f00, #2f9e44, #1098ad, #1c7ed6, #ae3ec9, #e03131)'; sw.classList.toggle('mix', c1 <= 0);
     tb.querySelector('[data-a="color"]').title = `Colour: ${c1 > 0 ? TB_COLS.find((x) => x[0] === c1)[1].toLowerCase() : c1 === 0 ? 'as the plan' : 'mixed'}`;
@@ -5567,6 +5577,7 @@
     if (a === 'xtra') { drw.tbX = !drw.tbX; drwTbPal(false); drwTbRender(); return; } // ((beta 7.12, Drawing edit) a phone: the tools used less, shown or put away; (beta 7.21, editing aids) More, everywhere)
     if (drw.tbX && a !== 'scope') { drw.tbX = false; drwTbRender(); } // ((beta 7.21, editing aids) More put away to show what the tool did, as a menu (This one / All like it: it stays, the bar's tools next))
     if (a === 'more') { drw.tbMore = !drw.tbMore; drwSelSay(); drwTbRender(); return; }
+    if (a === 'point') { drwAim(drwAimOn() ? null : L[0].id); return; } if (a === 'pointauto') { drw.aim = null; drwTipSet(L[0], null); drwTbRender(); return; } // ((beta 7.86) where a label's arrow points
     if (a === 'text') { drwTxtEdit(L[0]); return; }
     if (a === 'cloend') { S.drwCloEnd = !drwCloEndOn(); persist(); drwTbRender(); toast(drwCloEndOn() ? 'Snap to cable ends: on (a closure or a NAP box dragged near where cables meet at its pole snaps onto it: cable ends meeting, a cable\'s end on a cable, a cable\'s end)' : 'Snap to cable ends: off (a closure slides along its cable only; a NAP box goes where it is let go)', 3500); LOG.info('draw.cloend', { on: drwCloEndOn() }); return; } // ((stage 37, item 143) this phone's or computer's choice
     if (a === 'copy') { drwCopyGo(L); return; } // ((stage 32) Copy: base point, then the copies follow the pointer (a computer); beside it, selected (a finger)
@@ -6710,6 +6721,7 @@
   function drwTapAt(e, add0) {
     if (e.pointerType !== 'mouse' && !add0) { const A = drw.phTap, id = drwPhUnder(e), t = Date.now(); drw.phTap = id ? { id, t, x: e.clientX, y: e.clientY } : null; if (id && A && A.id === id && t - A.t < DBL_MS && Math.hypot(A.x - e.clientX, A.y - e.clientY) < 16) { drw.phTap = null; if (drwDblPhoto(e)) return; } } // ((beta 7.70) a photo double-tapped, in View or Edit: opened)
     if (!drwEditing()) { drwTapView(e); return; } // ((beta 7.14, View / Edit) View: nothing of the plan selected)
+    if (drwAimOn()) { const m = mvById(drw.aim), f = drwEN(e); drw.aim = null; drw.tapLast = null; drwTipSet(m, null, f); drwSelSay(); drwTbRender(); return; } // ((beta 7.86) Point arrow)
     // ((beta 7.12, Drawing edit) a finger's second tap on the same spot within DBL_MS, on the one item the first selected, an item with texts: its text editor (a double-tap);
     // the taps kept, for a mouse's double-click (dblclick: the item the first click selected))
     const now = Date.now(), PT = drw.tapLast, many = !!add0 || !!drw.tbMore;
@@ -34353,7 +34365,7 @@
   /** (beta 7.79, the owner's gap 30) A photo of a power meter test of the project open, by whatever id it has there (a copy kept on beta 7.78 lost the start of its ids), and no other: those it had when the page
       opened, those taken since, those on its records now. */
   async function opmSrc(id, big) { return opmMine(id) ? splPhotoSrc(id, big, true) : ''; }
-  const opmMine = (id) => { const c = splNow; return !!(c && id && (c.opmPh.includes(id) || points.some((p) => p.project === c.name && opmPids(p).includes(id)))); };
+  const opmMine = (id) => { const c = splNow; return !!(c && id && (c.opmPh.includes(id) || c.taken.includes(id) || splPids(c.name).includes(id) /* ((beta 7.86) a meter's photo at an ODF port of ACCESS and CORE) */ || points.some((p) => p.project === c.name && opmPids(p).includes(id)))); };
   /** (beta 7.79, the owner: "add a opm photo or image reader for the result") The number on the meter in a photo of a power meter test: { v, u: 'dBm' | 'dB' | '' (not read), sure } or null. Read on the device,
       nothing is sent (vendor/odn/meternet.js). It writes nothing. */
   async function opmRead(id, nm) {
