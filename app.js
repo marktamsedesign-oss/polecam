@@ -24073,7 +24073,7 @@
     LOG.info('user.reset', { keyed: keyMode() });
     S.sig = { ...DEF.sig }; // v2.42.12: the title block's names go with the user
     try { if (S.admPass && S.admPass.pass) post13({ action: 'phoneOut', phone: S.admPass.phone }).catch(() => {}); } catch (e) { /* signed out here */ } S.admPass = null; S.setupAk = null; S.join13 = null; S.teamMe = null; S.teamSnap = null; S.mbx = null; S.coStyle = null; S.logoBy = ''; dbDel('packs', '~apprkey').catch(() => {}); // (beta 7.85) an admin's pass and key, the confirmed email and the company's style go too
-    S.user = null; S.adminMe = null; S.companyKey = ''; S.keyCompany = ''; S.adminKey = null; S.onlineAdminKey = ''; S.listKe = null; S.cloud = null; S.inviteCo = ''; S.inviteCos = []; S.inviteCode = ''; S.joinRole = null; inviteNoKey = ''; moveFill = null; S.credit = null; ttKeySet(''); persist(); // (beta 7.60: the TomTom key goes too) v2.42.4: + the sheet's Admin key, a move (v2.42.6: the credits shown; exports owed stay)
+    S.user = null; S.adminMe = null; S.companyKey = ''; S.keyCompany = ''; S.adminKey = null; S.onlineAdminKey = ''; S.listKe = null; S.setupHere = false; S.cloud = null; S.inviteCo = ''; S.inviteCos = []; S.inviteCode = ''; S.joinRole = null; inviteNoKey = ''; moveFill = null; S.credit = null; ttKeySet(''); persist(); // (beta 7.60: the TomTom key goes too) v2.42.4: + the sheet's Admin key, a move (v2.42.6: the credits shown; exports owed stay)
     ['pfName', 'pfMobile', 'pfEmail', 'pfIdNo'].forEach((id) => { $(id).value = ''; }); keyIn = ''; renderAreaChips([], []);
     renderWho(); renderTeamInfo(); openProfile(true);
   });
@@ -24083,7 +24083,7 @@
     if (!S.user) { toast('Enter your details first'); return; }
     const base = webBase();
     if (!base) { toast('No website address for the link: open G-eSAA from its website once, or ask your admin', 5000); return; }
-    const keM = staffPhone() ? listKeyEnc() : null; // v2.42.5: the admin company's staff take the encrypted admin key along
+    const keM = staffPhone() && !sheetV13() /* (beta 7.86, gap 4) */ ? listKeyEnc() : null; // v2.42.5: the admin company's staff take the encrypted admin key along
     const u = S.user, mv = b64u.enc(enc8(JSON.stringify({ n: u.name, m: u.mobile, e: u.email, c: u.company, ...(u.idno ? { i: u.idno } : {}), ...(keM ? { ke: { salt: keM.salt, iv: keM.iv, data: keM.data } } : {}), ...(S.companyKey ? { h: hideKey(S.companyKey) } : {}), ...(myRegions().length ? { r: myRegions() } : {}), ...(myTerrs().length ? { t: myTerrs() } : {}) }))); // v2.24: the key masked (h); v2.25: regions, territories
     let list = '', link = '';
     if (S.team && depOf(sheetUrl()) && navigator.onLine && (await shortJoin())) { // v2.42.6: the sheet keeps the details 6 hours: the link names only their code
@@ -24198,6 +24198,7 @@
   const staffPhone = () => holdsListKey() || (keyMode() ? adminCoSet().has(normCo(S.keyCompany)) : !!(S.user && S.user.company && adminCoSet().has(normCo(S.user.company))));
   /** The &ke= part of an invite: only for the admin company (all the invite's companies are admin companies) and from its staff. */
   function keTail(cos) {
+    if (sheetV13()) return ''; // (beta 7.86, gap 4: with the script v2.43.13 the locked key leaves the phone in no link: an admin's phone asks the sheet for it)
     const ke = listKeyEnc(), L = (cos || []).filter(Boolean);
     return ke && L.length && L[0] !== '*' && L.every((c) => adminCoSet().has(normCo(c))) && staffPhone() ? `&ke=${b64u.enc(enc8(JSON.stringify({ salt: ke.salt, iv: ke.iv, data: ke.data })))}` : '';
   }
@@ -28401,6 +28402,7 @@
   new MutationObserver(() => { if ($('admin').hidden && setup13 && !setup13.busy) setupShut(); }).observe($('admin'), { attributes: true, attributeFilter: ['hidden'] });
   async function admSaveRun() {
     const fresh13 = !S.team; // (beta 7.85) a brand-new list
+    const from13 = setupOn() && S.team && S.team.src ? S.team.src.url : ''; // (beta 7.86, gap 4) sent from Setup: the sheet's address before
     admDraft.name = $('admName').value.trim().replace(/\s+/g, ' ').slice(0, 80);
     if (!admDraft.name) { toast('Give the list a name, e.g. your office or project'); $('admName').focus(); return; }
     if (!admDraft.co.length) { toast('No companies yet: set the online sheet (URL, read key, admin key) and tap Sync.', 6000); admOpenFor('admUrl'); $('admCoRefresh').scrollIntoView({ block: 'center' }); return; }
@@ -28456,6 +28458,7 @@
       try { await pushPacksToSheet(S.team.src.url, P.packs || []); await pushPermsToSheet(S.team.src.url, permPay); await pushListToSheet(S.team.src.url); } finally { busy(false); } // ((beta 7.16, Permissions) the users changed: before the list)
       cloudSync(true);
     } else if (S.team.src) { pushPacksToSheet(S.team.src.url, P.packs || []).then(() => (S.onlineAdminKey && permPay ? (S.permPend = { url: S.team.src.url, ...permPay }, persist()) : null)).then(() => pushListToSheet(S.team.src.url)).finally(() => cloudSync(true)); } // ((beta 7.16, Permissions) offline: sent at the next sync)
+    if (viaSheet && from13 && depOf(from13) !== depOf(S.team.src.url)) { toast(`Version ${S.team.rev} saved at the new address. Confirm your email there once: open Admin. Phones that joined with the old address need a new link.`, 9000); return; } // (beta 7.86, gap 4)
     if (viaSheet && sheetV13()) { toast(`Version ${S.team.rev} saved: phones take it from the online sheet by themselves.${admDraft && admDraft.newPin ? ' Setup asks the new PIN from now on.' : ''}`, 6000); return; } // (beta 7.85)
     if (viaSheet) { // v2.28: the online sheet carries the list: no join QR code after Save; invites are made per company
       const go = await ask(`Version ${S.team.rev} saved`, `Phones that joined get it from the online sheet by themselves.${admDraft.newPin ? ' Admins must enter the new PIN after taking it.' : ''}\n\nTo add users, make an invite for their company: Settings → company list → Invite a vendor (admin staff: Invite admin staff)${pol().owner ? ', or Admin settings › Setup → Invite a company\u2019s users (company keys)' : ''}.`,
@@ -30021,17 +30024,19 @@
   /** A value of the settings that is never saved: in the app's memory only. */
   function hide13(k, v) { delete S[k]; if (v !== undefined) Object.defineProperty(S, k, { value: v, enumerable: false, configurable: true, writable: true }); }
   /** With the new script the list's key does not stay on a phone (an older version kept it readable). */
-  function keys13(ke) { if (!sheetV13() || setupOn()) return; if (S.admPass && S.admPass.out && (S.onlineAdminKey || S.setupAk || S.listKe)) { keysGone13(); persist(); return; } /* (beta 7.86: signed out before it) */ if (S.adminKey) { hide13('adminKey'); admPinCache = ''; persist(); LOG.info('setup.key.gone', {}); } if (ke && S.listKe) { S.listKe = null; persist(); } }
+  function keys13(ke) { if (!sheetV13() || setupOn()) return; if (S.admPass && S.admPass.out && (S.onlineAdminKey || S.setupAk || S.listKe)) { keysGone13(); persist(); return; } /* (beta 7.86: signed out before it) */ if (!S.setupHere && (S.adminKey || S.onlineAdminKey || S.setupAk)) { S.setupHere = true; persist(); } if (S.adminKey) { hide13('adminKey'); admPinCache = ''; persist(); LOG.info('setup.key.gone', {}); } if (ke && S.listKe && !S.setupHere) { S.listKe = null; persist(); } }
+  /* (beta 7.86, the owner's settings gaps of 30 Dec 2026, 4) setupHere: a phone used for Setup: it was opened there, or it came from an older version with the list's key or the sheet's Admin key on it. It keeps the list's key locked with the PIN (S.listKe), so that Setup can be opened when the
+     sheet's address does not answer or its script has lost its stored copy; every other admin's phone drops it, as before. The key itself is never readable in what is kept. */
   /** Setup is over: nothing here opens the list any more. */
   function setupShut() { if (!setup13) return; clearTimeout(setup13.t); setup13 = null; hide13('adminKey'); hide13('onlineAdminKey'); admPinCache = ''; if (admDraft) admDraft.newPin = ''; ['admPin', 'admPin2', 'admWriteKey', 'pinInput'].forEach((id) => { $(id).value = ''; }); persist(); LOG.info('setup.shut', {}); }
   const pinLong = (p) => /^(?=.{10,64}$)[A-Za-z0-9]+$/.test(p), PIN_SAY = 'At least 10 letters or digits';
   /** Admin \u203a Setup: the PIN, each time. true: open. */
   async function setupOpen() {
-    if (setupOn()) return true; if (!navigator.onLine) { toast('Connect to the internet first: Setup asks the online sheet', 4500); return false; } let j; busy('Opening Setup\u2026'); try { j = await post13({ action: 'setupKey' }); } catch (e) { return false; } finally { busy(false); }
-    const ke = j.ok && keOk(j.ke) ? j.ke : listKeyEnc(); if (!ke) { await ask('Setup can\u2019t open here', 'The online sheet has no locked key of this company list yet. Send the list once from the phone that made it.', [{ label: 'OK', value: true, primary: true }]); return false; }
+    if (setupOn()) return true; if (!navigator.onLine) { toast('Connect to the internet first: Setup asks the online sheet', 4500); return false; } let j = null, dead = false; busy('Opening Setup\u2026'); try { j = await post13({ action: 'setupKey' }); } catch (e) { if (e.code === 'pass') return false; dead = true; LOG.warn('setup.sheet', errInfo(e)); } finally { busy(false); }
+    const own = listKeyEnc(), KE = [j && j.ok && keOk(j.ke) ? j.ke : null, own].filter(Boolean); /* (gap 4: the sheet's copy, then this phone's own) */ if (!KE.length && dead) { await ask('Setup can\u2019t open now', 'Setup can\u2019t open now. Your company\u2019s online sheet isn\u2019t answering, and this phone keeps no locked copy of the list\u2019s key. Open Setup on the phone where you used it before.', [{ label: 'OK', value: true, primary: true }]); return false; } if (!KE.length) { await ask('Setup can\u2019t open here', 'The online sheet has no locked key of this company list yet. Send the list once from the phone that made it.', [{ label: 'OK', value: true, primary: true }]); return false; }
     for (;;) {
-      const p = await askPin('Setup', 'Type the admin PIN. It is asked each time.', { placeholder: 'The admin PIN', max: 64, text: true }); if (p == null) return false; busy('Checking\u2026'); let jwk = null; try { jwk = await decPriv(ke, p); } finally { busy(false); } if (!jwk || !jwkIsKey(jwk, S.team.key)) { toast('Wrong admin PIN', 3500); continue; }
-      const plain = S.onlineAdminKey || '', kept = S.setupAk ? await decPriv(S.setupAk, p) : null, ak = plain || (kept && kept.k) || ''; hide13('adminKey', { pub: S.team.key, priv: jwk }); hide13('onlineAdminKey', ak); admPinCache = p; setup13 = { t: 0 }; if (ak) S.setupAk = await encPriv({ k: ak }, p); persist(); LOG.info('setup.open', { ak: !!ak });
+      const p = await askPin('Setup', 'Type the admin PIN. It is asked each time.', { placeholder: 'The admin PIN', max: 64, text: true }); if (p == null) return false; busy('Checking\u2026'); let jwk = null, ke = null; try { for (const x of KE) { const k = await decPriv(x, p); if (k && jwkIsKey(k, S.team.key)) { jwk = k; ke = x; break; } } } finally { busy(false); } if (!jwk) { toast('Wrong admin PIN', 3500); continue; }
+      const plain = S.onlineAdminKey || '', kept = S.setupAk ? await decPriv(S.setupAk, p) : null, ak = plain || (kept && kept.k) || ''; hide13('adminKey', { pub: S.team.key, priv: jwk }); hide13('onlineAdminKey', ak); admPinCache = p; setup13 = { t: 0 }; S.setupHere = true; if (keApart(S.team)) keepListKe(ke, S.team, true); /* (gap 4: the copy that opened is the one kept) */ if (ak) S.setupAk = await encPriv({ k: ak }, p); persist(); LOG.info('setup.open', { ak: !!ak });
       if (!pinLong(p)) { const n = await newPin13('Your PIN is short. Choose a new one'); if (n && admDraft && setupOn()) admDraft.newPin = n; } return setupOn(); // (gap 2: closed meanwhile, away)
     }
   }
@@ -30048,7 +30053,7 @@
   $('a13KeyLock').addEventListener('click', () => admShow('setup')); // (setupOpen keeps it only locked with the PIN)
   $('a13KeyDrop').addEventListener('click', () => { delete S.onlineAdminKey; S.setupAk = null; $('admWriteKey').value = ''; persist(); LOG.info('setup.ak.drop', {}); key13Show(); toast('Removed. Setup asks for it the next time it\u2019s needed: it is in the sheet\u2019s Settings tab.', 5000); });
   /** This phone is no admin's any more, or was signed out: it forgets every key of the sheet and of the list, readable or locked. */
-  function keysGone13() { delete S.onlineAdminKey; S.setupAk = null; S.listKe = null; $('admWriteKey').value = ''; }
+  function keysGone13() { delete S.onlineAdminKey; S.setupAk = null; S.listKe = null; S.setupHere = false; $('admWriteKey').value = ''; }
   function admClose13() { setupShut(); if (!$('admin').hidden) { admLeaveOk = true; closeAll(); } }
 
   /* ---- 4.2 the pages ---- */
