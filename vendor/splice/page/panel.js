@@ -263,6 +263,7 @@
     }).join('');
     h += '<div class="sec">State <small>sets all its ' + cn.joins.length + ' splice' + (cn.joins.length === 1 ? '' : 's') + '</small></div><div class="chips ddrow" data-dd="State">' + [['tested', 'Tested end to end'], ['spliced', 'Spliced, test later'], ['planned', 'Planned (not built yet)'], ['future', 'For the future']].map(function (x) { return '<button type="button" class="chip t-' + x[0] + '" aria-pressed="' + (cn.st === x[0]) + '" data-leg="state" data-id="' + esc(id) + '" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
     if (!built) h += '<p class="lead">The As-Plan prints no testing words. Switch to <b>As-Built</b> (top) for the test results.</p>';
+    if (window.UItest) h += window.UItest.line(cn); /* ((beta 7.86) its loss budget) */
     if (cn.st === 'tested') h += readHtml(cn, id, built);
     if (built && cn.st === 'spliced') h += '<div class="msg info">Drawn <b>SPLICED ONLY · FOR FUTURE TESTING</b>: dashed fiber labels, hollow splice dots.</div>';
     if (cn.st === 'future') h += '<div class="msg info">Kept for the future: its splices are drawn (future look), it is not a row of CONNECTIONS yet.</div>';
@@ -272,9 +273,10 @@
      per-fiber overrides") the readings: one entry for all its fibers, a row per fiber to differ. Kept per port (A.read['site|port']: { otdr,
      opm, date }), the FTP's key; optional */
   function rdKeys(cn) { var l = cn.leg || {}, fs = cn.pieces[0].list, a = l.portsA && l.portsA.length === fs.length, b = l.portsB && l.portsB.length === fs.length;
-    return fs.map(function (f, i) { return { f: f, port: a ? l.portsA[i] : b ? l.portsB[i] : null, key: a ? cn.start + '|' + l.portsA[i] : b ? cn.end + '|' + l.portsB[i] : cn.key + '|F' + f }; }); }
+    return fs.map(function (f, i) { return { f: f, port: a ? l.portsA[i] : b ? l.portsB[i] : null, key: a ? cn.start + '|' + l.portsA[i] : b ? cn.end + '|' + l.portsB[i] : cn.key + '|F' + f, far: a && b ? cn.end + '|' + l.portsB[i] : '' }; }); } /* ((beta 7.86) far: the port at its other end: a reading is on both) */
+  var LT = window.GeLinkTest;
   var splitR = function (v) { var m = /^\s*(-?[0-9.]+)\s*([a-zA-Z]*)/.exec(String(v || '')); return m ? { v: m[1], u: m[2] } : { v: '', u: '' }; };
-  function readOf(cn) { var R = ST.A.read || {}; return rdKeys(cn).map(function (k) { return Object.assign({ f: k.f, port: k.port, key: k.key }, R[k.key] || {}); }); }
+  function readOf(cn) { var R = ST.A.read || {}; return rdKeys(cn).map(function (k) { return Object.assign({ f: k.f, port: k.port, key: k.key }, (LT ? LT.at(R, k.key, k.far) : R[k.key]) || {}); }); }
   function readTxt(r) { return [r.otdr ? 'OTDR ' + r.otdr : '', r.opm ? 'OPM ' + r.opm : ''].filter(Boolean).join(' · '); }
   function readHtml(cn, id, built) {
     var rs = readOf(cn), t = cn.test || {}, same = function (k) { var v = rs.map(function (r) { return r[k] || ''; }); return v.every(function (x) { return x === v[0]; }) ? v[0] : ''; }, o0 = splitR(same('otdr')), p0 = splitR(same('opm'));
@@ -296,6 +298,7 @@
     C.change('readings', function () {
       ST.A.read = Object.assign({}, ST.A.read);
       ks.forEach(function (k, i) { var p = per[i] || {}, o = p.o != null ? p.o : ov, q = p.p != null ? p.p : pv, r = { date: d || '', otdr: o !== '' ? o + ' ' + ou : '', opm: q !== '' ? q + ' ' + pu : '' };
+        if (LT) { var was = LT.at(ST.A.read, k.key, k.far) || {}, put = function (at, t) { ST.A.read = LT.put(ST.A.read, at, t); }; if ((was.otdr || '') === r.otdr && (was.opm || '') === r.opm && (was.date || '') === r.date) return; put(was.fo ? k.far : k.key, { o: r.otdr, date: r.date }); put(was.fp ? k.far : k.key, { p: r.opm, date: r.date }); return; } /* ((beta 7.86) what was typed at the port at the other end is changed there) */
         if (r.otdr || r.opm || r.date) ST.A.read[k.key] = r; else delete ST.A.read[k.key]; });
       ST.A.ctest = Object.assign({}, ST.A.ctest); ST.A.ctest[cn.key] = { date: d, loss: pv === '' || pu !== 'dB' ? null : +pv, otdr: ov !== '' ? ov + ' ' + ou : false, opm: pv !== '' ? pv + ' ' + pu : '' };
     }, { say: n ? 'Readings saved for ' + n + ' fiber' + (n > 1 ? 's' : '') + ': in the FTP and on the As-Built' : 'Readings cleared', only: true });
@@ -482,6 +485,7 @@
     /* (stage 29, item 74) its terminations: the cables' fibers on its pigtails, as the closure's LEFT ⇄ RIGHT */
     if (f && window.UIterm) h += window.UIterm.html(id);
     if (f && here.length) h += connList(id, here);
+    if (f && here.length && window.UItest) h += window.UItest.html(id, here); /* ((beta 7.86) the tests of its ports, the loss budget of its connections) */
     return h;
   }
   /* (stage 33, item 101) the element page's own taps: its tips, its details card, its photos, the brush, a connection lit, a port's row */
