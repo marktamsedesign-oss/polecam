@@ -31,11 +31,11 @@
   }
   function at(B, ref) {
     if (/^pt:/.test(ref) && (ref.slice(3) === B.odf.rec || ref.slice(3) === B.olt.id)) return odfAt(B, ref); var s = stopOf(B, ref); if (!s) return null; if (/^clo:/.test(ref)) s = closureOnly(B, ref, s); var box0 = s.boxes || null;
-    var E = {}, order = [], fids = {}, more = true, cab = B.cab, busy = {}; X.works(B).forEach(function (g) { g.stops.forEach(function (x) { if (x.n) busy[x.id] = 1; }); });
+    var E = {}, order = [], fids = {}, more = true, cab = B.cab, busy = {}; X.works(B).forEach(function (g) { g.stops.forEach(function (x) { if (!x.n) return; x.items.forEach(function (y) { [y.a, y.b].forEach(function (e) { if (e && e.t === 'f') busy[e.fid + '|' + x.id] = 1; }); }); }); }); /* ((beta 7.86) by cable: one that only passes a pole with another cable's closure does not go to it) */
     /* the cables at this place: the one it is on, those its splices are on, those that start here from them */
     if (s.only) { more = false; s.only.forEach(function (f) { fids[f] = 1; }); } else fids[s.fid] = 1; s.items.forEach(function (x) { [x.a, x.b].forEach(function (e) { if (e && e.t === 'f') fids[e.fid] = 1; }); }); if (s.i === 0 && cab[s.fid].up && !s.only) fids[cab[s.fid].up] = 1;
     while (more) { more = false; B.joints.forEach(function (j) { if (j.node === s.id && (fids[j.up] || fids[j.fid]) && !(fids[j.up] && fids[j.fid])) { fids[j.up] = fids[j.fid] = 1; more = true; } }); }
-    var far = function (c, i, d) { var q = i + d; while (q > 0 && q < c.ids.length - 1 && !busy[c.ids[q]]) q += d; return ID(B, c.ids[Math.max(0, Math.min(c.ids.length - 1, q))]); };
+    var far = function (c, i, d) { var q = i + d; while (q > 0 && q < c.ids.length - 1 && !busy[c.fid + '|' + c.ids[q]]) q += d; return ID(B, c.ids[Math.max(0, Math.min(c.ids.length - 1, q))]); };
     /* (the first box of a cable that starts in this closure is on the closure's own pole: that is where it goes) */
     var onPole = function (c, i, side) { if (!box0 || i || side !== 'd') return ''; var z = B.naps.filter(function (q) { return q.fid === c.fid && q.i === 0; })[0], l = B.lcps.filter(function (q) { return q.fid === c.fid && q.i === 0; })[0]; return z ? z.id : l ? l.name : ''; };
     var put = function (e) { E[e.k] = e; order.push(e.k); };
