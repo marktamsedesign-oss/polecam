@@ -454,3 +454,4 @@ odn-auto-design-shortest-way-lcp-at-its-nap.test.cjs
 odn-lit-link-not-on-cut-fibers.test.cjs
 odn-highlight-only-when-the-nap-is-tapped.spec.cjs
 odn-closure-panel-shows-the-closure.spec.cjs
+splice-letters-the-same-everywhere.spec.cjs
