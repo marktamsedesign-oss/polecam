@@ -245,7 +245,7 @@ const litNow = (fr) => S(fr, () => [...document.querySelectorAll('#selL .sidelit
     reaches: !!far && pts.some((q) => near(far, q, 3)), badgeNear: !!c && near(me, [+c.getAttribute('cx'), +c.getAttribute('cy')], 25) };
 }));
 
-test('item 121: a closure\'s page open: its left and right cables lit on the single line from the closure to where each leads, each with its hole\'s letter (A left, B right) and colour; following the pickers, the swap and a branch; gone with another element, Back and the panel hidden; on the detailed drawing too; never on the sheets', async () => {
+test('item 121: a closure\'s page open: its left and right cables lit on the single line from the closure to where each leads, each with its cable\'s letter ((beta 7.86) the same as in its ports and lists) and colour; following the pickers, the swap and a branch; gone with another element, Back and the panel hidden; on the detailed drawing too; never on the sheets', async () => {
   const { ctx, page, fr, errors } = await openPage();
   await answer(fr); await wait(page, 300);
   await S(fr, () => { window.UI.setView('sld'); window.UIstage.fit(); }); await wait(page, 200);
@@ -262,22 +262,22 @@ test('item 121: a closure\'s page open: its left and right cables lit on the sin
   // never on the sheets (so never in the PDF or the DXF)
   assert.equal(await S(fr, () => JSON.stringify(window.UIcore.sheetsAll().map((s) => s.prims), (k, v) => (k === 'g' ? undefined : v))), sheets0, 'the sheets as they were');
   assert.notEqual(L[0].col, L[1].col, 'here an existing cable on one side, a new one on the other');
-  // the ⇆ swap (a click): the two change sides, the letters stay A left, B right
+  // the ⇆ swap (a click): the two change sides; (beta 7.86, the owner's photos 10 and 11) each letter goes with its cable, as in the ports and the lists
   const fb = await page.evaluate(() => { const r = document.getElementById('spliceFrame').getBoundingClientRect(); return { x: r.left, y: r.top }; });
   const sw = await S(fr, () => { const r = document.querySelector('#pbody [data-cx="swap"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   await page.mouse.click(fb.x + sw.x, fb.y + sw.y); await wait(page, 400);
   L = await litNow(fr);
-  assert.deepEqual(L.map((x) => [x.side, x.key, x.hole]), [['L', cx.B, 'A'], ['R', cx.A, 'B']], 'swapped');
+  assert.deepEqual(L.map((x) => [x.side, x.key, x.hole]), [['L', cx.B, 'B'], ['R', cx.A, 'A']], 'swapped');
   // a branch picked on the right: lit down to its own end
   const br = await S(fr, (ks) => [...document.querySelectorAll('#pbody [data-cx="sideR"]')].map((b) => b.getAttribute('data-v')).find((k) => ks.indexOf(k) < 0), [cx.A, cx.B]);
   assert.ok(br, 'a third cable end (the branch)');
   await S(fr, (k) => document.querySelector('#pbody [data-cx="sideR"][data-v="' + k + '"]').click(), br); await wait(page, 400);
   L = await litNow(fr);
-  assert.equal(L[1].key, br, 'the right follows its picker'); assert.ok(L[1].reaches && L[1].badgeNear, 'the branch from the closure to its end');
+  assert.equal(L[1].key, br, 'the right follows its picker'); const lt = (k) => S(fr, (k) => window.UIspl.leadOf(window.AskPage.state.cx.id, k).tag, k); assert.equal(L[1].hole, await lt(br), 'the branch’s own letter'); assert.ok(L[1].reaches && L[1].badgeNear, 'the branch from the closure to its end');
   // the detailed drawing: the same two, along their fibers
   await S(fr, () => window.UI.setView('det')); await wait(page, 400);
   L = await litNow(fr);
-  assert.deepEqual(L.map((x) => [x.side, x.hole]), [['L', 'A'], ['R', 'B']], 'on the detailed drawing too');
+  assert.deepEqual(L.map((x) => [x.side, x.hole]), [['L', await lt(cx.B)], ['R', await lt(br)]], 'on the detailed drawing too');
   assert.ok(L.every((x) => x.lines > 0), 'its fibers lit');
   await S(fr, () => window.UI.setView('sld')); await wait(page, 300);
   assert.ok(await S(fr, () => !/sidelit|sdbadge/.test(window.Splice.toDXF(window.UIcore.sheetsAll())) && window.UIcore.sheetsAll().every((s) => s.prims.every((q) => !/^side/.test(q.part || '')))), 'not in the DXF');

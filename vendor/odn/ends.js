@@ -20,19 +20,28 @@
     return { key: c.fid + '|' + id, id: id, i: c.ids.indexOf(id), fid: c.fid, name: ID(B, id), at: B.nm(id), clo: false, lcps: k === 'lcp' ? [v] : [], naps: k === 'nap' ? [v] : [], items: [], n: 0, pass: [] };
   }
   /** What the light on a fiber of a cable is, on the side of place i (side 'u': towards the ODF): { t, l, out } or null. */
-  function lightOn(B, fid, f, i, side) { var a = side === 'u' ? i - 1 : i, b = a + 1, L = a < 0 ? [] : B.lit(fid, f, a, b, ''); return L.length ? { t: L[0].t, l: L[0].l, out: L[0].out, two: L.length > 1 } : null; }
+  function lightOn(B, fid, f, i, side, pre) { var a = pre ? -1 : side === 'u' ? i - 1 : i, b = a + 1, L = a < 0 && !pre ? [] : B.lit(fid, f, a, b, ''); /* (pre: a cable from its closure to the first box, on the closure's own pole) */ return L.length ? { t: L[0].t, l: L[0].l, out: L[0].out, two: L.length > 1 } : null; }
 
+  /** (beta 7.86, the owner, 30 Dec 2026, photo 8: "i double clicked CL-0001 but the app select the NAP connected to it instead, my intention is to see the splicing inside CL-0001 ... shows a NAP box ports model instead of the same model as CL-0002") A closure with
+      an LCP or a NAP on its pole: what is in the closure alone, the cable that comes and goes on, the cables that start there, and the splices between them. The boxes on the pole are places of their own (one tap away: p.stop). */
+  function closureOnly(B, ref, s) {
+    var v = ref.slice(4), J = B.joint[v]; if (!J || (!s.lcps.length && !s.naps.length)) return s; var K = B.joints.filter(function (j) { return j.node === s.id && j.up === J.up; }).map(function (j) { return j.fid; }), up = B.cab[J.up], i = up.ids.indexOf(s.id), items = [];
+    s.items.forEach(function (x) { if (x.k === 'joint' && K.indexOf(x.j) >= 0) { var b = x.b; if (b.t !== 'f') { var l = B.lcp[x.l]; b = { t: 'f', fid: x.j, f: l.f, dir: 'to', at: B.cab[x.j].ids[Math.min(1, B.cab[x.j].ids.length - 1)] }; } items.push(Object.assign({}, x, { b: b })); } else if (x.k === 'straight' && x.a.fid === J.up) items.push(x); });
+    return Object.assign({}, s, { fid: J.up, i: i, items: items, only: K.concat(J.up), boxes: s, lcps: [], naps: [] });
+  }
   function at(B, ref) {
-    if (/^pt:/.test(ref) && (ref.slice(3) === B.odf.rec || ref.slice(3) === B.olt.id)) return odfAt(B, ref); var s = stopOf(B, ref); if (!s) return null;
+    if (/^pt:/.test(ref) && (ref.slice(3) === B.odf.rec || ref.slice(3) === B.olt.id)) return odfAt(B, ref); var s = stopOf(B, ref); if (!s) return null; if (/^clo:/.test(ref)) s = closureOnly(B, ref, s); var box0 = s.boxes || null;
     var E = {}, order = [], fids = {}, more = true, cab = B.cab, busy = {}; X.works(B).forEach(function (g) { g.stops.forEach(function (x) { if (x.n) busy[x.id] = 1; }); });
     /* the cables at this place: the one it is on, those its splices are on, those that start here from them */
-    fids[s.fid] = 1; s.items.forEach(function (x) { [x.a, x.b].forEach(function (e) { if (e && e.t === 'f') fids[e.fid] = 1; }); }); if (s.i === 0 && cab[s.fid].up) fids[cab[s.fid].up] = 1;
+    if (s.only) { more = false; s.only.forEach(function (f) { fids[f] = 1; }); } else fids[s.fid] = 1; s.items.forEach(function (x) { [x.a, x.b].forEach(function (e) { if (e && e.t === 'f') fids[e.fid] = 1; }); }); if (s.i === 0 && cab[s.fid].up && !s.only) fids[cab[s.fid].up] = 1;
     while (more) { more = false; B.joints.forEach(function (j) { if (j.node === s.id && (fids[j.up] || fids[j.fid]) && !(fids[j.up] && fids[j.fid])) { fids[j.up] = fids[j.fid] = 1; more = true; } }); }
     var far = function (c, i, d) { var q = i + d; while (q > 0 && q < c.ids.length - 1 && !busy[c.ids[q]]) q += d; return ID(B, c.ids[Math.max(0, Math.min(c.ids.length - 1, q))]); };
+    /* (the first box of a cable that starts in this closure is on the closure's own pole: that is where it goes) */
+    var onPole = function (c, i, side) { if (!box0 || i || side !== 'd') return ''; var z = B.naps.filter(function (q) { return q.fid === c.fid && q.i === 0; })[0], l = B.lcps.filter(function (q) { return q.fid === c.fid && q.i === 0; })[0]; return z ? z.id : l ? l.name : ''; };
     var put = function (e) { E[e.k] = e; order.push(e.k); };
     /* (a cable's two sides here: towards the ODF, and on from here) */
     B.cables.filter(function (c) { return fids[c.fid]; }).sort(function (a, b) { return (cab[b.fid].ids.indexOf(s.id) > 0) - (cab[a.fid].ids.indexOf(s.id) > 0); }).forEach(function (c) {
-      var i = c.ids.indexOf(s.id); if (i < 0) return; var one = function (side) { put({ k: 'c:' + c.fid + ':' + side, t: 'cab', fid: c.fid, side: side, i: i, n: c.ug && c.ug.i === i && side === 'u' ? c.ug.cores || c.cores : c.cores, fpt: c.fpt || 12, name: c.ug && c.ug.i === i && side === 'u' ? c.name + ' · UG' : c.name, cid: c.cid, far: far(c, i, side === 'u' ? -1 : 1), ex: !!c.ex, main: i > 0 && i < c.ids.length - 1 }); };
+      var i = c.ids.indexOf(s.id); if (i < 0) return; var one = function (side) { put({ k: 'c:' + c.fid + ':' + side, t: 'cab', fid: c.fid, side: side, i: i, n: c.ug && c.ug.i === i && side === 'u' ? c.ug.cores || c.cores : c.cores, fpt: c.fpt || 12, name: c.ug && c.ug.i === i && side === 'u' ? c.name + ' · UG' : c.name, cid: c.cid, far: onPole(c, i, side) || far(c, i, side === 'u' ? -1 : 1), pre: !!onPole(c, i, side), ex: !!c.ex, main: i > 0 && i < c.ids.length - 1 }); };
       if (i > 0) one('u'); if (i < c.ids.length - 1) one('d'); });
     s.lcps.forEach(function (k) { var l = B.lcp[k]; put({ k: 's:' + k, t: 'split', l: k, n: 4, name: l.name, far: '1:4 splitter', ex: l.ex }); });
     s.naps.forEach(function (k) { var z = B.nap[k]; put({ k: 'n:' + k, t: 'nap', z: k, n: B.cap(z), size: z.size, name: z.id, far: z.size + ' ports', ex: z.ex }); });
@@ -42,7 +51,7 @@
       else J.push({ k: x.k, a: endOf(x.a), b: endOf(x.b), l: x.l || '', out: x.out || 0, z: x.z || '', j: x.j || '' }); });
     J = J.filter(function (q) { return E[q.a.k] && E[q.b.k]; }); J.forEach(function (q) { (on[q.a.k + '|' + q.a.f] = on[q.a.k + '|' + q.a.f] || []).push(q); (on[q.b.k + '|' + q.b.f] = on[q.b.k + '|' + q.b.f] || []).push(q); });
     var sz = parseInt(String(((B.by[s.id] || {}).boq || {}).clo || ''), 10) || 0;
-    return pairsOf({ ref: ref, id: s.id, i: s.i, stop: s, name: s.name, at: s.at, ends: E, order: order, joins: J, on: on, n: s.items.reduce(function (n, x) { return n + (x.n || 1); }, 0), size: (B.by[s.id] || {}).closure ? sz : 0, clo: !!(B.by[s.id] || {}).closure, joints: B.joints.filter(function (j) { return j.node === s.id && fids[j.fid]; }).map(function (j) { return j.fid; }), odf: false });
+    return pairsOf({ ref: ref, id: s.id, i: s.i, stop: box0 || s, only: !!box0, name: s.name, at: s.at, ends: E, order: order, joins: J, on: on, n: s.items.reduce(function (n, x) { return n + (x.n || 1); }, 0), size: (B.by[s.id] || {}).closure ? sz : 0, clo: !!(B.by[s.id] || {}).closure, joints: B.joints.filter(function (j) { return j.node === s.id && fids[j.fid]; }).map(function (j) { return j.fid; }), odf: false });
   }
   /** The ODF as a place: its ports, each feeder's fibers on them (each leg's in order, B.portOf). */
   function odfAt(B, ref) {
@@ -53,7 +62,8 @@
     return pairsOf({ ref: ref, id: B.odf.rec || B.olt.id, i: 0, stop: null, name: B.odf.name, at: B.olt.name, ends: E, order: order, joins: J, on: on, n: J.length, size: B.odf.ports || 0, clo: false, joints: [], odf: true });
   }
   /** The pairs of ends that are spliced to each other here, with how many: [{ a, b, n }] (a: the ODF's side). */
-  function pairsOf(p) { var P = {}, L = []; p.joins.forEach(function (q) { var k = q.a.k + '~' + q.b.k; if (!P[k]) L.push(P[k] = { a: q.a.k, b: q.b.k, n: 0, k: q.k }); P[k].n++; }); p.pairs = L; return p; }
+  /* (beta 7.86, the owner: "im ok if you put the A,B, C letter as long as it is align on all of its displays. same with ODN") p.tag: one letter per end, the same in the ports, the two lists and the headings: A the ODF's side, B the same cable onward, then the others in order */
+  function pairsOf(p) { var P = {}, L = [], u = p.order.filter(function (k) { return p.ends[k].t === 'cab' && p.ends[k].side === 'u'; })[0], d = u && p.order.filter(function (k) { return p.ends[k].t === 'cab' && p.ends[k].fid === p.ends[u].fid && k !== u; })[0], T = [u, d].concat(p.order).filter(function (k, i, S) { return k && S.indexOf(k) === i; }); p.tag = {}; T.forEach(function (k, i) { p.tag[k] = i < 26 ? String.fromCharCode(65 + i) : String(i + 1); }); p.joins.forEach(function (q) { var k = q.a.k + '~' + q.b.k; if (!P[k]) L.push(P[k] = { a: q.a.k, b: q.b.k, n: 0, k: q.k }); P[k].n++; }); p.pairs = L; return p; }
   /** The two ends to show first for a part: an LCP its 1:4 and where most of its outputs go; a NAP the end its light comes from; a closure the cable above and its own. */
   function first(B, p) {
     var m = /^(nap|lcp|clo|pt):(.+)$/.exec(p.ref) || [], k = m[1], v = m[2], best = function (f) { return p.pairs.filter(f).sort(function (a, b) { return b.n - a.n; })[0]; }, q = null, O = p.order;
@@ -67,7 +77,7 @@
   /** { j: its splice here (or null), st: 'joined' | 'through' | 'free' | 'none', to: { k, f } the other end, light, two } */
   function fiber(B, p, k, f) {
     var e = p.ends[k], q = (p.on[k + '|' + f] || [])[0] || null, r = { j: q, st: 'free', to: q ? (q.a.k === k && q.a.f === f ? q.b : q.a) : null, light: null }; if (q) r.st = 'joined';
-    if (e.t === 'cab') { r.light = lightOn(B, e.fid, f, e.i, e.side); var ot = p.ends['c:' + e.fid + ':' + (e.side === 'u' ? 'd' : 'u')], q2 = ot && (p.on[ot.k + '|' + f] || [])[0]; if (!q && ot && !q2 && f <= ot.n) r.st = 'through'; }
+    if (e.t === 'cab') { r.light = lightOn(B, e.fid, f, e.i, e.side, e.pre); var ot = p.ends['c:' + e.fid + ':' + (e.side === 'u' ? 'd' : 'u')], q2 = ot && (p.on[ot.k + '|' + f] || [])[0]; if (!q && ot && !q2 && f <= ot.n) r.st = 'through'; }
     if (e.t === 'split' && !q) r.st = f && B.lcp[e.l].outs[f].cap ? 'cap' : 'none'; if (e.t === 'nap' && !q) r.st = 'none'; return r;
   }
 

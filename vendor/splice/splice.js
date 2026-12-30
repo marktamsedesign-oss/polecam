@@ -1274,7 +1274,7 @@
     const trace = (X, c, f) => { let tb = P.ctbf.has(X + '|' + c.key); for (let k = 0; k < 64; k++) { const Y = c.from === X ? c.to : c.from, nx = step(Y, c, f); if (P.ctbf.has(Y + '|' + c.key)) tb = true; if (nx) { if (P.ctbf.has(Y + '|' + nx.c.key)) tb = true; X = Y; c = nx.c; f = nx.f; continue; } const en = endAt(Y, c, f); return { id: Y, port: en ? en.port : null, tb }; } return null; };
     P.sites.forEach((s, id) => s.ends.forEach(e => e.f.forEach((f, i) => {
       const port = e.ports[i]; if (port == null) return; const far = trace(id, e.c, f); if (!far) return;
-      const fs = P.sites.get(far.id), known = far.port != null && !(fs && fs.existing && fs.tbc) && !/^off:/.test(far.id), d = { id: far.id, port: known ? far.port : null, leg: e.id };
+      const fs = P.sites.get(far.id), known = far.port != null && !(fs && fs.existing && fs.tbc) && !/^off:/.test(far.id), d = { id: far.id, port: known ? far.port : null, leg: e.id, q: far.port }; /* ((beta 7.86) q: the port there, said or not: a reading copied from it) */
       d.txt = '→ ' + shortName(P, far.id) + (known ? (' ' + portsTxt(P, far.id, [far.port])) : ' (PORT TBF)') + (far.tb ? ' (FIBERS TBF)' : ''); at.set(id + '|' + port, d);
       const k = id + '|' + e.id; if (!byLeg.has(k)) byLeg.set(k, { id, far: far.id, leg: e.id, mine: [], theirs: [], known: true }); const g = byLeg.get(k); g.mine.push(port); if (known) g.theirs.push(far.port); else g.known = false; if (far.tb) g.tb = true;
     })));
@@ -1283,7 +1283,7 @@
     (P.e2e || []).forEach(x => [[x.a, x.pa, x.b, x.pb], [x.b, x.pb, x.a, x.pa]].forEach(([id, port, far, fp]) => {
       if (at.has(id + '|' + port)) return; const fs = P.sites.get(far), known = !(fs && fs.existing && fs.tbc), g0 = [...byLeg.values()].find(q => q.id === id && q.far === far && !q.e2e);
       const k = g0 ? null : id + '|e2e|' + far; if (k && !byLeg.has(k)) byLeg.set(k, { id, far, leg: 'e2e-' + far, mine: [], theirs: [], known: true, e2e: true });
-      const g = g0 || byLeg.get(k); at.set(id + '|' + port, { id: far, port: known ? fp : null, leg: g.leg, e2e: true, txt: '→ ' + shortName(P, far) + (known ? ' P' + fp : ' (PORT TBF)') });
+      const g = g0 || byLeg.get(k); at.set(id + '|' + port, { id: far, port: known ? fp : null, leg: g.leg, e2e: true, q: fp, txt: '→ ' + shortName(P, far) + (known ? ' P' + fp : ' (PORT TBF)') });
       g.mine.push(port); if (known) g.theirs.push(fp); else g.known = false;
     }));
     /* (beta 7.57, E2) each line's piece named by the end its ports go to (a second line to the same end: ~2, by its first port) */
@@ -2173,8 +2173,8 @@
       const fdu = up(p.fdu || ((p.code || p.name || 'SITE') + '_FDU_001')), seen = new Set();
       s.ends.forEach(e => e.f.forEach((f, i) => {
         const port = e.ports[i]; if (port == null || seen.has(port)) return; seen.add(port);
-        const d = D.at.get(p.id + '|' + port), r = rd[p.id + '|' + port] || (d && d.port != null && rd[d.id + '|' + d.port]) || {}, lk = P.stage === 'built' ? e.st : e.st === 'future' ? 'future' : 'planned';
-        R.push({ at: p.id, site: up(p.name), fdu, port, fiber: f, cable: e.c.name || 'TBF', ctype: focW(e.c), cmeth: e.c.meth || '', far: d ? d.txt.replace(/^→ /, '') : '', state: ST_WORDS[lk] || up(lk), otdr: r.otdr || '', opm: r.opm || '', date: r.date || '', leg: e.id });
+        const d = D.at.get(p.id + '|' + port), fk = d && d.q != null ? d.id + '|' + d.q : '', o0 = rd[p.id + '|' + port], q0 = fk && (d.port != null || (rd[fk] || {}).e) ? rd[fk] : null, r = !o0 ? q0 || {} : !q0 ? o0 : { otdr: o0.otdr || q0.otdr, opm: o0.opm || q0.opm, date: o0.date || q0.date }, cp = q0 && q0.e && ((q0.otdr && !(o0 && o0.otdr)) || (q0.opm && !(o0 && o0.opm))) /* ((beta 7.86) a value typed at the port at the other end) */, lk = P.stage === 'built' ? e.st : e.st === 'future' ? 'future' : 'planned';
+        R.push({ at: p.id, site: up(p.name), fdu, port, fiber: f, cable: e.c.name || 'TBF', ctype: focW(e.c), cmeth: e.c.meth || '', far: d ? d.txt.replace(/^→ /, '') : '', state: ST_WORDS[lk] || up(lk), otdr: r.otdr || '', opm: r.opm || '', date: r.date || '', leg: e.id, ...(cp ? { rfrom: 'READ AT ' + up((P.byId.get(d.id) || {}).name || '') + ' P' + d.q } : {}) });
       }));
       /* [E40] the reserve and broken ports, the pigtails no fiber reaches */
       const xst = q => (s.hold || []).indexOf(q) >= 0 ? 'RESERVE' : (s.broken || []).indexOf(q) >= 0 ? 'BROKEN' : '';
@@ -2196,7 +2196,8 @@
   function accessFTP(P, given) {
     const rows = given || ftpRows(P); if (!rows.length) return [];
     /* [E63] a NOTES column (a reserve port's site, ID, project and date; a broken port's break and remarks) when a row has one */
-    const nt = rows.some(r => r.note), W = AREA.x1 - AREA.x0, fr = nt ? [0.15, 0.04, 0.04, 0.13, 0.16, 0.1, 0.07, 0.06, 0.07, 0.18] : [0.17, 0.05, 0.05, 0.15, 0.2, 0.12, 0.09, 0.09, 0.08], heads = ['SITE / ODF (FDU ID)', 'PORT', 'FIBER', 'CABLE ID / LEG', 'GOES TO (SITE, PORT)', 'STATE', 'OTDR', 'OPM', 'DATE'].concat(nt ? ['NOTES (RESERVE / BREAK)'] : []);
+    rows.forEach(r => { if (!r.note && r.rfrom) r.note = r.rfrom; }); /* (beta 7.86) a reading copied from the port at its other end: where it was read */
+    const nt = rows.some(r => r.note), W = AREA.x1 - AREA.x0, fr = nt ? [0.15, 0.04, 0.04, 0.13, 0.16, 0.1, 0.07, 0.06, 0.07, 0.18] : [0.17, 0.05, 0.05, 0.15, 0.2, 0.12, 0.09, 0.09, 0.08], heads = ['SITE / ODF (FDU ID)', 'PORT', 'FIBER', 'CABLE ID / LEG', 'GOES TO (SITE, PORT)', 'STATE', 'OTDR', 'OPM', 'DATE'].concat(nt ? [rows.some(r => r.rfrom) ? 'NOTES' : 'NOTES (RESERVE / BREAK)'] : []);
     const cols = fr.map((f, i) => ({ t: heads[i], w: W * f, al: i === 1 || i === 2 ? 'c' : 'l' })), per = Math.max(10, Math.floor((AREA.y1 - AREA.y0 - 22) / 5.2)), pages = [];
     /* [E64] its cable's size and AE / UG beside its ID, when known: 72E-0701 · 72C FOC AE */
     const cell = r => { const o = [r.site + ' · ' + r.fdu, 'P' + r.port, r.fiber === '' || r.fiber == null ? '' : 'F' + r.fiber, r.cable + (r.cmeth && r.ctype ? ' · ' + r.ctype : ''), r.far, r.state, r.otdr, r.opm, r.date].concat(nt ? [r.note || ''] : []); if (r.leg) o.ref = 'leg:' + r.leg; return o; };

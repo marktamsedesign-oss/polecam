@@ -64,8 +64,8 @@
     function port(pc, px, py, rr, role) {
       var c = C.cabOf(pc.key) || {}, ex = pc.status === 'existing', far = pc.from === id ? pc.to : pc.from;
       var x = ST.cx && ST.cx.id === id ? ST.cx : null, side = x ? (x.A === pc.key ? 'A' : x.B === pc.key ? 'B' : '') : '';
-      return '<g class="fport' + (ex ? ' ex' : ' nw') + (side ? ' on' : '') + '" data-cx="port" data-v="' + esc(pc.key) + '" role="button" tabindex="0" aria-label="' + esc((c.name || pc.size + 'C') + ' → ' + nm(far)) + '"><circle cx="' + px + '" cy="' + py + '" r="' + rr + '"/><text x="' + px + '" y="' + (py + 4) + '" class="fsz">' + (side || pc.size) + '</text>' +
-        '<text x="' + px + '" y="' + (py + rr + 10) + '" text-anchor="middle" class="flab3">' + esc(role === 'extra' ? '→ ' + cut(nm(far), 14) : role) + '</text></g>';
+      return '<g class="fport' + (ex ? ' ex' : ' nw') + (side ? ' on' : '') + '" data-cx="port" data-v="' + esc(pc.key) + '" role="button" tabindex="0" aria-label="' + esc((c.name || pc.size + 'C') + ' → ' + nm(far)) + '"><circle cx="' + px + '" cy="' + py + '" r="' + rr + '"/><text x="' + px + '" y="' + (py + 4) + '" class="fsz">' + esc((window.UIspl.tagOf ? window.UIspl.tagOf(id, pc.key) : '') || pc.size) + '</text>' +
+        '<text x="' + px + '" y="' + (py + rr + 10) + '" text-anchor="middle" class="flab3">' + esc(role === 'extra' ? pc.size + 'C → ' + cut(nm(far), 14) : role + ' · ' + pc.size + 'C') + '</text></g>';
     }
   }
   var cut = function (t, n) { t = String(t); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
