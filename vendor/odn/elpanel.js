@@ -99,7 +99,7 @@
       box.querySelector('.pbody').scrollTop = at; lines(); lightOf(p);
     }
     /* (beta 7.76) what is picked in the panel (a fiber, a port, an output), else the element itself, lit on the drawing (splpage.js light) */
-    function lightOf(p) { if (!H.light) return; var s = P.sel, e = p && s && s.f.length === 1 ? p.ends[s.s === 'a' ? P.a : P.b] : null, f = e && s.f[0], q = !e ? null : e.t === 'cab' ? { fid: e.fid, f: f, i0: e.side === 'u' ? e.i - 1 : e.i, i1: e.side === 'u' ? e.i : e.i + 1 } : e.t === 'split' ? (f ? { lcp: e.l, out: f } : { lcp: e.l }) : e.t === 'nap' ? { nap: e.z } : { port: f }; H.light(q || H.askOf(P.ref)); }
+    function lightOf(p) { if (!H.light) return; var s = P.sel, e = p && s && s.f.length === 1 ? p.ends[s.s === 'a' ? P.a : P.b] : null, f = e && s.f[0], q = !e ? null : e.t === 'cab' ? { fid: e.fid, f: f, i0: e.pre ? -1 : e.side === 'u' ? e.i - 1 : e.i, i1: e.pre ? 0 : e.side === 'u' ? e.i : e.i + 1 } : e.t === 'split' ? (f ? { lcp: e.l, out: f } : { lcp: e.l }) : e.t === 'nap' ? { nap: e.z } : { port: f }; if (!q && /^clo:/.test(P.ref) && H.dark) H.dark(); H.light(q || (/^clo:/.test(P.ref) ? null : H.askOf(P.ref)) /* ((beta 7.86) a closure: its splices are what is looked at: its ring, and no NAP lit) */); }
     /* (beta 7.76, the owner: "allow the ODF and closures sizes, names/id, existing or new be edited") its own size, ID and status: written on its record on the plan */
     function own() {
       var o = H.partOf ? H.partOf(P.ref) : null, no = !!ST.viewOnly; if (!o) return ''; var d = no ? ' disabled' : '', big = o.sizes.indexOf(o.v.size) >= 0 || !o.v.size ? o.sizes : o.sizes.concat([o.v.size]);
