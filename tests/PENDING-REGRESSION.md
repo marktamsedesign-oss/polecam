@@ -4,6 +4,13 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.86 / 2.45.88 (on beta 7.85 / 2.45.87; main goes from 2.45.80 to 2.45.88 with the same files): the ten points of 30 Dec 2026 and the five gaps of the settings. Done
+
+- **Whole suite, once, on the finished copy (30 Dec 2026):** 617 files: 579 passed, 0 failed, 38 skipped (they need the private inputs). 92 minutes. The data link tests in it: 77 of 77.
+- **A whole run before the five gaps:** 614 files: 573 passed, 38 skipped, 3 failed: `plan-export` and `drawing-tools` (changed on purpose, as README's "What changed" says) and `odn-link-proposal-undo` (a fault of the app: a pole tapped out could not be tapped back where a new pole stood on its place; fixed, the test as it was).
+- **main 2.45.88:** the same files but for the `-b7.86` of `VERSION`: only `tests/offline.test.cjs` and `tests/offline.spec.cjs` were run on it.
+- **Not checked here:** a real phone, the real online sheet, real email, and the 38 files that need the private inputs.
+
 ## Beta 7.85 / 2.45.87 (on beta 7.84 / 2.45.86; main is 2.45.80): the exporter's logo, mini NAP boxes, Dummy NAPs counted, a KMZ to Map Layers; the new settings (vendors, admins, sheet script v2.43.13)
 
 The owner (29 Dec): four photos and the settings prompt (its four parts in one beta, the suggested answers A to E). In the README's "What changed" (beta 7.85 / 2.45.87), with every older test changed on purpose, and in CLAUDE.md ("Vendors,
