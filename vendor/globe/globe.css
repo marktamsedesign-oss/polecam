@@ -247,3 +247,5 @@ body.routing .gg-i,body.xcdraw .gg-i,body.fixing .gg-i,body.xfix .gg-i{pointer-e
 .gg-lrow .sw img.gg-own,#ggEd>header .sw img.gg-own{max-width:16px;max-height:16px;object-fit:contain}
 .gg-pin img.gg-own{display:block;object-fit:contain;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.5))}
 .gg-icons img.gg-own{object-fit:contain}
+/* (beta 7.86) the Temporary folder (not saved) and Keep (Make permanent) */
+.gg-lrow.tmp{border-top:1px dashed var(--line);margin-top:4px;padding-top:2px}.gg-lrow.tmp .nm{font-style:italic}.gg-lrow .kp{flex:none;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font:700 11px/1 var(--sans,inherit);padding:4px 7px;cursor:pointer}.gg-lrow .kp:hover{background:var(--soft)}

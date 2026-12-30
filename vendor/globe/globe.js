@@ -109,10 +109,32 @@ const visSet = (id, on) => { const ch = []; C.setVis(G.items, id, on, IX(), ch);
 /** Several rows picked in the Layers (Ctrl or Shift + click), the one selected among them. */
 const multiOn = () => G.multi.size > 1 && G.multi.has(G.sel);
 const gPath = (it) => { const out = []; for (let x = it.parent ? gi(it.parent) : null; x; x = x.parent ? gi(x.parent) : null) out.unshift(x.name); return out.join(' › '); };
-const gMeta = (it) => (it.type === 'line' ? C.fmtLen(C.lenLL(it.pts)) : it.type === 'poly' ? C.fmtArea(C.areaLL(it.pts, it.holes)) : it.type === 'folder' ? String(kids(it.id).length) : '');
+const gMeta = (it) => (it.tmp ? `${kids(it.id).length} · not saved` : it.type === 'line' ? C.fmtLen(C.lenLL(it.pts)) : it.type === 'poly' ? C.fmtArea(C.areaLL(it.pts, it.holes)) : it.type === 'folder' ? String(kids(it.id).length) : '');
 const gAt = (it) => (it.type === 'pin' ? [it.lat, it.lon] : it.type === 'line' ? it.pts[Math.floor(it.pts.length / 2)] : [it.pts.reduce((s, p) => s + p[0], 0) / it.pts.length, it.pts.reduce((s, p) => s + p[1], 0) / it.pts.length]);
 /** Where a new item goes: the folder selected in the Layers pane (or the folder of the item selected), else the first folder. */
-function gTarget() { const s = G.sel && gi(G.sel); if (s) return s.type === 'folder' ? s.id : s.parent; const f = kids(null).find((x) => x.type === 'folder'); return f ? f.id : null; }
+function gTarget() { const s = G.sel && gi(G.sel); if (s && !inTmp(s)) return s.type === 'folder' ? s.id : s.parent; const f = kids(null).find((x) => x.type === 'folder' && !x.tmp); return f ? f.id : null; } // ((beta 7.86) never the Temporary folder: what is drawn is kept)
+/* ---- (beta 7.86) the Temporary folder. The owner (30 Dec 2026): "opening a kmz and import automatically works but i want a temporary folder for this kind of opening of kmz or on every import that this temporary folder will only be available for the
+   current session and if the app closes or restarted, it will be not saved on the layer. It will only be saved if it will transfer to my places or via a make permanent option so that it will be available on every opening." ----
+   tmp: the folder itself, at the top of the list's end, made by the first import and never written on the device, nor what is in it (gSaveNow), nor in a backup of the Globe. Kept: Make permanent (into the folder My Places, my: 1, made when it is first needed), or a drag, or Cut and
+   Paste, to any other place of the Layers. What is kept already cannot be put in it: it would be lost. */
+const TMP_NAME = 'Temporary', MY_NAME = 'My Places';
+const tmpF = () => kids(null).find((x) => x.tmp) || null;
+const inTmp = (it) => { for (let x = it, g = 0; x && g < 500; x = x.parent ? gi(x.parent) : null, g++) if (x.tmp) return true; return false; };
+const tmpIds = () => { const f = tmpF(); return new Set(f ? C.under(G.items, f.id, IX()).map((x) => x.id) : []); };
+const tmpMake = () => tmpF() || gAdd({ type: 'folder', name: TMP_NAME, parent: null, open: true, tmp: true });
+/** What is kept: all but the Temporary folder and what is in it. */
+const keptL = () => { const t = tmpIds(); return t.size ? G.items.filter((x) => !t.has(x.id)) : G.items; };
+function myPlaces() { const R = kids(null).filter((x) => x.type === 'folder' && !x.tmp); return R.find((x) => x.my) || R.find((x) => x.name.trim().toLowerCase() === MY_NAME.toLowerCase()) || gAdd({ type: 'folder', name: MY_NAME, parent: null, open: true, my: true }); }
+/** Rows that were in the Temporary folder and are not any more: written on the device, with all in them. */
+const keepNow = (L) => { let n = 0; for (const t of L) if (!inTmp(t)) for (const x of C.under(G.items, t.id, IX())) { mark(x); n++; } if (n && G.ord) dOrd = true; return n; };
+/** Make permanent: these rows of the Temporary folder (the folder itself: all in it) into My Places. */
+function tmpKeep(ids) {
+  const f = tmpF(); if (!f) return false; const L = C.topsOf(G.items, ids, IX()).flatMap((x) => (x.tmp ? kids(x.id).slice() : inTmp(x) ? [x] : [])); if (!L.length) return false;
+  const my = myPlaces(), r = C.moveItems(G.items, L.map((x) => x.id), my.id, 'into'); if (!r) return false; G.items = r.items; G.ix = null; G.ord = true; dOrd = true; const n = keepNow(r.moved); openF(my.id); if (!kids(f.id).length) tmpDrop();
+  G.sel = r.moved[0].id; G.multi = new Set(r.moved.length > 1 ? r.moved.map((x) => x.id) : []); gDraw(); layRender(); laySee(G.sel); say(`Kept in “${my.name}”: ${clipWhat(r.moved, n)}. There at every opening.`, 4200, `Globe: ${n} items made permanent`); log('globe.keep', { n }); return true;
+}
+/** The Temporary folder empty: it goes. */
+function tmpDrop() { const f = tmpF(); if (!f || kids(f.id).length) return; G.items = G.items.filter((x) => x.id !== f.id); G.ix = null; if (G.sel === f.id) G.sel = null; G.multi.delete(f.id); }
 /** One item as the Globe keeps it, from what a file or the device's store gave (null: not an item).
     (beta 7.55) A description keeps its first 16,000 characters here too: 7.54 read that many from a file (a description written as a table is long),
     but this still cut it at 4,000 as it was put in the Layers.
@@ -122,7 +144,7 @@ function gClean(o) {
   if (!o || !Object.prototype.hasOwnProperty.call(TYPE, o.type)) return null;
   const it = { id: String(o.id || ''), type: o.type, name: String(o.name == null ? '' : o.name).slice(0, 200) || TYPE[o.type], parent: o.parent == null ? null : String(o.parent), vis: o.vis !== false, desc: String(o.desc == null ? '' : o.desc).slice(0, DESC_KEEP),
     data: Array.isArray(o.data) ? o.data.slice(0, 200).map((r) => ({ k: String((r && r.k) == null ? '' : r.k).slice(0, 200), v: String((r && r.v) == null ? '' : r.v).slice(0, 2000) })) : [] };
-  if (o.type === 'folder') { it.open = o.open !== false; return it; }
+  if (o.type === 'folder') { it.open = o.open !== false; if (o.my === true) it.my = true; return it; }
   it.lcol = hexOr(o.lcol, null); it.label = o.type === 'pin' ? o.label !== false : o.label === true;
   if (o.type === 'pin') { const lat = +o.lat, lon = +o.lon; if (!okLL(lat, lon)) return null; Object.assign(it, { lat, lon, icon: iconOf(o.icon).id, color: hexOr(o.color, '#e03131'), size: numIn(o.size, 1, 0.6, 2.4), op: numIn(o.op, 1, 0.1, 1) }); if (/^[0-9a-f]{32}$/.test(String(o.ic || ''))) it.ic = String(o.ic); return it; } // ((beta 7.57, Globe icons) ic: its own icon, a kept picture)
   const pts = Array.isArray(o.pts) ? o.pts.map((q) => [+(q && q[0]), +(q && q[1])]).filter((q) => okLL(q[0], q[1])) : [];
@@ -194,12 +216,12 @@ function gSaveNow() {
   clearTimeout(saveT); saveT = 0; if (!saveDue || !G.loaded) return saving; saveDue = false; // (never before the kept layers were read: an empty list would replace them)
   const all = dAll, nos = new Set(dCh), ord = dOrd || all; dAll = false; dOrd = false; dCh.clear();
   const write = (st) => { // (the list as it is at this moment: each part is copied as it is handed over)
-    const parts = new Map(); if (all) st.delete(chAll());
-    for (const it of G.items) { const no = chOf(it); if (!all && !nos.has(no)) continue; const a = parts.get(no); if (a) a.push(it); else parts.set(no, [it]); }
+    const parts = new Map(), K = keptL(); if (all) st.delete(chAll()); // ((beta 7.86) the Temporary folder is never written)
+    for (const it of K) { const no = chOf(it); if (!all && !nos.has(no)) continue; const a = parts.get(no); if (a) a.push(it); else parts.set(no, [it]); }
     for (const [no, a] of parts) st.put(a, `c${no}`);
     if (!all) for (const no of nos) if (!parts.has(no)) st.delete(`c${no}`);
-    if (ord) { if (G.ord) { const o = new Uint32Array(G.items.length); for (let i = 0; i < o.length; i++) o[i] = idNo(G.items[i]); st.put(o, KORD); } else st.delete(KORD); }
-    st.put({ v: 2, seq: G.seq, n: G.n, last: G.last, ord: !!G.ord, count: G.items.length, ...(G.off ? { off: true } : {}) }, KEY2);
+    if (ord) { if (G.ord) { const o = new Uint32Array(K.length); for (let i = 0; i < o.length; i++) o[i] = idNo(K[i]); st.put(o, KORD); } else st.delete(KORD); }
+    st.put({ v: 2, seq: G.seq, n: G.n, last: G.last, ord: !!G.ord, count: K.length, ...(G.off ? { off: true } : {}) }, KEY2);
   };
   saving = saving.then(() => dbTry('readwrite', write)).then(() => { saveOk = true; }, () => { dAll = true; dOrd = true; if (saveOk) say('The Globe’s layers could not be kept on this computer (the browser refused to store them). Export a KMZ to keep them.', 6500, 'Globe: the layers could not be kept'); saveOk = false; });
   return saving;
@@ -591,7 +613,7 @@ async function gDelete(id) {
   const yes = await A.ask(`Delete “${it.name}”?`, it.type === 'folder' && all.size > 1 ? `The folder and the ${(all.size - 1).toLocaleString('en')} item${all.size === 2 ? '' : 's'} in it are removed from the Layers.` : 'It is removed from the Layers.', [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, primary: true }]);
   if (!yes || !gi(id)) return;
   const was = new Set(); for (const x of U) { mark(x); picsOf(x, was); } if (G.ord) dOrd = true;
-  G.items = G.items.filter((x) => !all.has(x.id)); G.ix = null; if (all.has(G.sel)) G.sel = null; for (const k of [...G.multi]) if (all.has(k)) G.multi.delete(k); if (all.has(G.edit)) edClose(); ballShut(); gDraw(); layRender(); log('globe.delete', { type: it.type, n: all.size });
+  G.items = G.items.filter((x) => !all.has(x.id)); G.ix = null; if (all.has(G.sel)) G.sel = null; for (const k of [...G.multi]) if (all.has(k)) G.multi.delete(k); if (all.has(G.edit)) edClose(); tmpDrop(); ballShut(); gDraw(); layRender(); log('globe.delete', { type: it.type, n: all.size });
   if (was.size) picForget(was); // ((beta 7.57) its pictures, once no other item shows them)
 }
 
@@ -603,7 +625,7 @@ async function gDelete(id) {
 const LV = { rows: [], some: new Set(), virt: false, from: -1, to: -1, raf: 0, H: 26 };
 function rowHtml(r) {
   const it = r.it, f = it.type === 'folder', op = it.open !== false, vs = f ? (it.vis === false ? 'off' : LV.some.has(it.id) ? 'some' : 'on') : it.vis !== false ? 'on' : 'off', m = LV.multi && G.multi.has(it.id);
-  return `<div class="gg-lrow${f ? ' fold' : ''}${it.id === G.sel ? ' sel' : m ? ' msel' : ''}${r.off ? ' off' : ''}${r.cut ? ' cut' : ''}" data-id="${it.id}" style="padding-left:${3 + r.d * 12}px">${f ? `<button type="button" class="tw" data-a="tw" aria-expanded="${op}" aria-label="${op ? 'Close' : 'Open'} the folder ${esc(it.name)}">${op ? '▾' : '▸'}</button>` : '<i class="tw"></i>'}<input type="checkbox" data-a="vis" id="ggv_${it.id}" ${vs !== 'off' ? 'checked' : ''}${vs === 'some' ? ' data-some="1"' : ''} aria-label="Show ${esc(it.name)} on the map${f ? ' (and everything in it)' : ''}"><span class="sw">${swatch(it)}</span><button type="button" class="nm" data-a="go"${m ? ' aria-current="true"' : ''} title="${f ? 'Right-click: new folder, pin, path, polygon, copy, cut, paste, import, export, edit. Drag: put it elsewhere' : 'Click: the map goes there. Right-click: edit, copy, cut, paste, export, delete. Drag: put it elsewhere'}">${esc(it.name)}</button><span class="mt">${gMeta(it)}</span><button type="button" class="ib" data-a="edit" aria-label="Edit ${esc(it.name)}" title="Edit">${I_ED}</button><button type="button" class="ib" data-a="del" aria-label="Delete ${esc(it.name)}" title="Delete">${I_DEL}</button></div>`;
+  return `<div class="gg-lrow${f ? ' fold' : ''}${it.tmp ? ' tmp' : ''}${it.id === G.sel ? ' sel' : m ? ' msel' : ''}${r.off ? ' off' : ''}${r.cut ? ' cut' : ''}" data-id="${it.id}" style="padding-left:${3 + r.d * 12}px">${f ? `<button type="button" class="tw" data-a="tw" aria-expanded="${op}" aria-label="${op ? 'Close' : 'Open'} the folder ${esc(it.name)}">${op ? '▾' : '▸'}</button>` : '<i class="tw"></i>'}<input type="checkbox" data-a="vis" id="ggv_${it.id}" ${vs !== 'off' ? 'checked' : ''}${vs === 'some' ? ' data-some="1"' : ''} aria-label="Show ${esc(it.name)} on the map${f ? ' (and everything in it)' : ''}"><span class="sw">${swatch(it)}</span><button type="button" class="nm" data-a="go"${m ? ' aria-current="true"' : ''} title="${f ? 'Right-click: new folder, pin, path, polygon, copy, cut, paste, import, export, edit. Drag: put it elsewhere' : 'Click: the map goes there. Right-click: edit, copy, cut, paste, export, delete. Drag: put it elsewhere'}">${esc(it.name)}</button><span class="mt">${gMeta(it)}</span>${LV.tmp && (it.tmp || it.parent === LV.tmp) ? `<button type="button" class="kp" data-a="keep" aria-label="Make permanent: ${esc(it.tmp ? 'all in it' : it.name)}" title="Make permanent: into My Places, there at every opening">Keep</button>` : ''}<button type="button" class="ib" data-a="edit" aria-label="Edit ${esc(it.name)}" title="Edit">${I_ED}</button><button type="button" class="ib" data-a="del" aria-label="Delete ${esc(it.name)}" title="Delete">${I_DEL}</button></div>`;
 }
 const rowsDone = () => { $('ggRows').querySelectorAll('input[data-some]').forEach((b) => { b.indeterminate = true; }); if (DND.on) dndMark(); }; // (a folder with something in it unticked)
 function layRender() {
@@ -612,8 +634,9 @@ function layRender() {
     $('ggLay').classList.toggle('none', !G.items.length); // ((beta 7.67) an empty Layers takes only a few lines, the Projects the rest; a height the user dragged stays)
     $('ggLayN').textContent = !n ? '0' : G.off ? 'all hidden' : on === n ? String(n) : `${on} of ${n} shown`;
     const a = $('ggLayAll'); if (a) { a.checked = !G.off; a.disabled = !n; a.title = G.off ? 'Show the ticked layers again' : 'Hide all the layers for now (each keeps its tick)'; } $('ggRows').classList.toggle('alloff', !!G.off); }
-  const R = [], box = $('ggRows'); LV.some = C.someOff(G.items, IX()); LV.multi = multiOn(); findG = null;
-  const walk = (pid, d, off, cut) => { for (const it of kids(pid)) { const o2 = off || it.vis === false, c2 = cut || CLIP.set.has(it.id); R.push({ it, d, off: o2, cut: c2 }); if (it.type === 'folder' && it.open !== false) walk(it.id, d + 1, o2, c2); } };
+  const R = [], box = $('ggRows'); LV.tmp = (tmpF() || {}).id || null; LV.some = C.someOff(G.items, IX()); LV.multi = multiOn(); findG = null;
+  const roots = () => { const L = kids(null), t = L.filter((x) => x.tmp); return t.length ? L.filter((x) => !x.tmp).concat(t) : L; }; // ((beta 7.86) the Temporary folder last)
+  const walk = (pid, d, off, cut) => { for (const it of pid ? kids(pid) : roots()) { const o2 = off || it.vis === false, c2 = cut || CLIP.set.has(it.id); R.push({ it, d, off: o2, cut: c2 }); if (it.type === 'folder' && it.open !== false) walk(it.id, d + 1, o2, c2); } };
   walk(null, 0, false, false); LV.rows = R; LV.virt = R.length > 400; box.classList.toggle('virt', LV.virt); LV.from = LV.to = -1;
   if (LV.virt) layWindow(); else { box.innerHTML = R.map(rowHtml).join('') || '<p class="gg-hint">Empty. Right-click here for a new folder, pin, path or polygon, or use Import.</p>'; rowsDone(); }
   if (G.loaded && G.items.length <= SAVE_ALL && !G.precise) gSave(); // (a plan of the usual size: written whole, as before; a large one: what was marked as changed)
@@ -635,7 +658,7 @@ function pickMany(it, range) {
 }
 /* ---- rows dragged to another place ---- */
 const DND = { id: null, pid: null, on: false, x: 0, y: 0, lx: 0, ly: 0, ids: null, tgt: null, where: null, ok: false, v: 0, t: 0, just: false };
-const dndCan = (ids, T, where) => { if (!where) return false; if (!T) return where === 'end'; if (where === 'into' && T.type !== 'folder') return false; const pick = new Set(ids); for (let p = T, g = 0; p && g < 500; p = p.parent ? gi(p.parent) : null, g++) if (pick.has(p.id)) return false; return true; };
+const dndCan = (ids, T, where) => { if (!where) return false; if (!T) return where === 'end'; if (where === 'into' && T.type !== 'folder') return false; const pick = new Set(ids); for (let p = T, g = 0; p && g < 500; p = p.parent ? gi(p.parent) : null, g++) if (pick.has(p.id)) return false; return !(T && inTmp(T) && !(T.tmp && where !== 'into') && ids.some((id) => { const x = gi(id); return x && !inTmp(x); })) && !ids.some((id) => (gi(id) || {}).tmp); }; // ((beta 7.86) what is kept does not go in the Temporary folder, which stays where it is)
 function dndMark() { // where the rows would go: a line between two rows, or the folder lit
   const box = $('ggRows'), ln = $('ggDropLine'); box.querySelectorAll('.dropin, .drag').forEach((r) => r.classList.remove('dropin', 'drag')); ln.hidden = true; if (!DND.on) return;
   const pick = new Set(DND.ids); box.querySelectorAll('.gg-lrow').forEach((r) => { if (pick.has(r.dataset.id)) r.classList.add('drag'); }); if (!DND.ok) return;
@@ -656,8 +679,9 @@ function dndEnd() { clearInterval(DND.t); DND.t = 0; const box = $('ggRows'); tr
   DND.id = null; DND.pid = null; DND.on = false; DND.ids = null; DND.ok = false; document.body.classList.remove('gg-dnd'); $('ggDragGhost').hidden = true; dndMark(); }
 /** The rows put elsewhere: into a folder (at its end), before or after a row (in that row's folder), or at the end of the list. */
 function layMove(ids, tgt, where) {
-  const r = C.moveItems(G.items, ids, where === 'end' ? null : tgt, where === 'end' ? undefined : where); if (!r) return false;
+  const was = new Set(ids.filter((id) => { const x = gi(id); return x && inTmp(x); })), r = C.moveItems(G.items, ids, where === 'end' ? null : tgt, where === 'end' ? undefined : where); if (!r) return false;
   G.items = r.items; G.ix = null; G.ord = true; dOrd = true; for (const x of r.moved) mark(x); if (where === 'into') openF(tgt);
+  { const L = r.moved.filter((x) => was.has(x.id) && !inTmp(x)); if (L.length) { const k = keepNow(L); tmpDrop(); say(`Kept: ${clipWhat(L, k)}. There at every opening.`, 3600, `Globe: ${k} items made permanent`); } } // ((beta 7.86) out of the Temporary folder: saved)
   gDraw(); layRender(); log('globe.move', { n: r.moved.length, where }); return true;
 }
 function dndWire() {
@@ -691,6 +715,7 @@ function layWire() {
     if ((act === 'go' || !act) && (e.ctrlKey || e.metaKey || e.shiftKey)) { e.preventDefault(); pickMany(it, e.shiftKey && !e.ctrlKey && !e.metaKey); return; }
     if (act === 'tw') { it.open = it.open === false; mark(it); layRender(); }
     else if (act === 'go') { G.multi.clear(); if (it.type === 'folder') { G.sel = it.id; gDraw(); layRender(); } else { layOff(false); if (!gVis(it)) visSet(it.id, true); gZoom(it); gPick(it.id); } }
+    else if (act === 'keep') tmpKeep([it.id]);
     else if (act === 'edit') edOpen(it.id);
     else if (act === 'del') gDelete(it.id);
   });
@@ -761,9 +786,10 @@ function menuWire() {
 /** A new folder in this folder, or a tool whose new item goes into it (null: the top of the list). */
 function newIn(fid, kind) { if (!shown()) return; if (fid && gi(fid)) { openF(fid); G.sel = fid; } if (kind === 'folder') { addFolder(fid); return; } if (!globeSet(true)) return; toolStart(kind, fid); layRender(); }
 function folderMenu(f, x, y) {
+  if (f && f.tmp) { menuOpen(x, y, 'Temporary: gone when the app closes', [{ t: 'Make all permanent', ico: MI.folder, do: () => tmpKeep([f.id]) }, '-', { t: 'Import KMZ, KML or CSV…', ico: MI.imp, do: () => impPick(f.id) }, { t: 'Export this folder as KMZ', ico: MI.exp, do: () => kmzOpen(f.id) }, '-', { t: 'Delete all in it', ico: I_DEL, danger: true, do: () => gDelete(f.id) }]); return; } // ((beta 7.86)
   const fid = f ? f.id : null;
   menuOpen(x, y, f ? f.name : 'Layers', [
-    { t: 'New folder', ico: MI.folder, do: () => newIn(fid, 'folder') }, { t: 'New pin', ico: MI.pin, do: () => newIn(fid, 'pin') }, { t: 'New path', ico: MI.line, do: () => newIn(fid, 'line') }, { t: 'New polygon', ico: MI.poly, do: () => newIn(fid, 'poly') },
+    ...keepRow(f ? [f.id] : []), { t: 'New folder', ico: MI.folder, do: () => newIn(fid, 'folder') }, { t: 'New pin', ico: MI.pin, do: () => newIn(fid, 'pin') }, { t: 'New path', ico: MI.line, do: () => newIn(fid, 'line') }, { t: 'New polygon', ico: MI.poly, do: () => newIn(fid, 'poly') },
     ...(f ? ['-', ...clipRows([f.id], f)] : clipHas() ? ['-', { t: 'Paste', ico: MI.paste, do: () => clipPaste(null) }] : []), // (the whole Layers: Paste, at the end of the list)
     '-', { t: 'Import KMZ, KML or CSV…', ico: MI.imp, do: () => impPick(fid) }, { t: f ? 'Export this folder as KMZ' : 'Export KMZ', ico: MI.exp, do: () => kmzOpen(fid) },
     ...(f ? [] : ['-', { t: 'Back up the Globe', ico: MI.exp, do: () => { bakSave().catch(() => say('The backup could not be made.', 5200)); } }, { t: 'Restore the Globe from a backup…', ico: MI.imp, do: () => impPick(null, true) }]), // ((beta 7.57, C7) the Globe's own backup)
@@ -773,15 +799,17 @@ function folderMenu(f, x, y) {
 function itemMenu(it, x, y) {
   if (it.type === 'folder') { folderMenu(it, x, y); return; }
   menuOpen(x, y, it.name, [
-    { t: 'Edit', ico: I_ED, do: () => edOpen(it.id) }, { t: 'Show on the map', ico: MI.zoom, do: () => { layOff(false); if (!gVis(it)) visSet(it.id, true); gZoom(it); gPick(it.id); } },
+    ...keepRow([it.id]), { t: 'Edit', ico: I_ED, do: () => edOpen(it.id) }, { t: 'Show on the map', ico: MI.zoom, do: () => { layOff(false); if (!gVis(it)) visSet(it.id, true); gZoom(it); gPick(it.id); } },
     ...(it.type === 'line' ? ['-', { t: 'Continue from its start', ico: MI.line, do: () => contFrom(it.id, 'start') }, { t: 'Continue from its end', ico: MI.line, do: () => contFrom(it.id, 'end') }] : []),
     '-', ...clipRows([it.id], it),
     '-', { t: `Export this ${TYPE[it.type].toLowerCase()} as KMZ`, ico: MI.exp, do: () => kmzOpen(it.id) }, // (11 Dec: "allow export on each element when right clicked")
     '-', { t: 'Delete', ico: I_DEL, danger: true, do: () => gDelete(it.id) },
   ]);
 }
+/** (beta 7.86) Make permanent, for rows of the Temporary folder. */
+const keepRow = (ids) => (ids.some((id) => { const x = gi(id); return x && inTmp(x); }) ? [{ t: 'Make permanent (My Places)', ico: MI.folder, do: () => tmpKeep(ids) }, '-'] : []);
 /** Several rows picked in the Layers, one of them right-clicked: what goes for all of them. */
-function pickedMenu(it, x, y) { const ids = [...G.multi]; menuOpen(x, y, `${ids.length.toLocaleString('en')} rows picked`, clipRows(ids, it)); }
+function pickedMenu(it, x, y) { const ids = [...G.multi]; menuOpen(x, y, `${ids.length.toLocaleString('en')} rows picked`, [...keepRow(ids), ...clipRows(ids, it)]); }
 
 /* ---- Copy, Cut and Paste (beta 7.55; the owner, 13 Dec: "under Globe, Can you add Copy, Cut and paste function if a layer or a map element is right
    clicked?") ----
@@ -799,7 +827,7 @@ function clipClear() { if (CLIP.list) { const was = new Set(); for (const x of C
 const clipWhat = (tops, all) => (tops.length === 1 ? `1 ${TYPE[tops[0].type].toLowerCase()}${all > 1 ? ` and the ${nIt(all - 1)} in it` : ''}` : `${nIt(tops.length)}${all > tops.length ? ` (${all.toLocaleString('en')} with what is in the folders)` : ''}`);
 const clipRows = (ids, T) => [{ t: 'Copy', ico: MI.copy, do: () => clipTake(ids, false) }, { t: 'Cut', ico: MI.cut, do: () => clipTake(ids, true) }, ...(clipHas() ? [{ t: 'Paste', ico: MI.paste, do: () => clipPaste(T) }] : [])];
 function clipTake(ids, cut) {
-  if (!shown()) return false; const tops = C.topsOf(G.items, ids, IX()); if (!tops.length) return false;
+  if (!shown()) return false; const tops = C.topsOf(G.items, ids, IX()).flatMap((x) => (x.tmp ? kids(x.id).slice() : [x])); if (!tops.length) return false;
   let all = 0; clipClear();
   if (cut) { for (const t of tops) all += C.under(G.items, t.id, IX()).length; CLIP.cut = true; CLIP.ids = tops.map((x) => x.id); CLIP.set = new Set(CLIP.ids); }
   else { CLIP.list = C.copyItems(G.items, tops.map((x) => x.id), IX()); all = CLIP.list.length; }
@@ -819,10 +847,11 @@ function clipPaste(T) {
   const where = !T ? 'end' : T.type === 'folder' ? 'into' : 'after', cut = CLIP.cut; let tops, all = 0;
   if (cut) {
     const ids = CLIP.ids.filter((id) => gi(id));
+    if (T && inTmp(T) && ids.some((id) => !inTmp(gi(id)))) { say('The Temporary folder is not saved: what is kept already cannot go in it.', 4200); return false; } const was = new Set(ids.filter((id) => inTmp(gi(id))));
     if (T && ids.includes(T.id)) { clipClear(); layRender(); say('Nothing was moved: it was pasted where it was cut.', 3000); return false; }
     const r = C.moveItems(G.items, ids, T ? T.id : null, T ? where : undefined);
     if (!r) { say('It cannot go there: a folder cannot be put into itself.', 3200); return false; } // (still cut: Paste somewhere else)
-    G.items = r.items; G.ix = null; G.ord = true; dOrd = true; for (const x of r.moved) mark(x);
+    G.items = r.items; G.ix = null; G.ord = true; dOrd = true; for (const x of r.moved) mark(x); if (keepNow(r.moved.filter((x) => was.has(x.id)))) tmpDrop();
     tops = r.moved; for (const t of tops) all += C.under(G.items, t.id, IX()).length; clipClear(); log('globe.move', { n: tops.length, where, by: 'paste' });
   } else {
     const r = C.pasteItems(CLIP.list, () => `g${++G.seq}`), par = !T ? null : where === 'into' ? T.id : T.parent || null;
@@ -1283,8 +1312,8 @@ function impShow(o) {
   }
   if (!o.error && o.skipped) add(o.kind === 'CSV' ? `${n(o.skipped, 'row')} left out: no latitude and longitude.` : `${n(o.skipped, 'item')} left out: kinds the Globe does not draw (photos, overlays, tracks, links).`);
   const sel = $('ggImpInto'); sel.textContent = '';
-  const opt = (v, t) => { const e = document.createElement('option'); e.value = v; e.textContent = t; sel.appendChild(e); }; opt('', '(the top of the list)'); for (const f of G.items) if (f.type === 'folder') opt(f.id, gPath(f) ? `${gPath(f)} › ${f.name}` : f.name);
-  sel.value = o.into && gi(o.into) ? o.into : '';
+  const opt = (v, t) => { const e = document.createElement('option'); e.value = v; e.textContent = t; sel.appendChild(e); }; opt('~tmp', `${TMP_NAME} (this session only, not saved)`); opt('~my', `${MY_NAME} (saved)`); opt('', '(the top of the list, saved)'); const t0 = tmpIds(), my0 = kids(null).find((x) => x.my); for (const f of G.items) if (f.type === 'folder' && !t0.has(f.id) && f !== my0) opt(f.id, gPath(f) ? `${gPath(f)} › ${f.name}` : f.name);
+  sel.value = o.into && gi(o.into) && !inTmp(gi(o.into)) ? o.into : '~tmp'; // ((beta 7.86) every import: the Temporary folder, unless a folder was asked for by its menu)
   $('ggImpIntoF').hidden = !any; $('ggImpYes').hidden = !any; $('ggImpNo').textContent = any ? 'Cancel' : 'Close'; $('ggImp').hidden = false; (any ? $('ggImpYes') : $('ggImpNo')).focus();
 }
 /** (beta 7.57, Globe photos) The pictures a KMZ's items ask for, taken out of it one after the other and kept (each once, under its hash): read
@@ -1311,11 +1340,11 @@ async function picsKeep(o, R) {
 }
 async function impDo() {
   const o = IMP; IMP = null; if (!o || o.error || !o.items) { $('ggImp').hidden = true; return; }
-  const into = $('ggImpInto').value && gi($('ggImpInto').value) ? $('ggImpInto').value : null, ids = new Map(); let made = 0, a0 = 90, a1 = -90, b0 = 180, b1 = -180, K = null;
+  const iv = $('ggImpInto').value, tmp = iv === '~tmp', into = tmp ? tmpMake().id : iv === '~my' ? myPlaces().id : iv && gi(iv) ? iv : null, ids = new Map(); let made = 0, a0 = 90, a1 = -90, b0 = 180, b1 = -180, K = null;
   if (o.pics && o.pics.want.length && o.src) { // the file's pictures first: an item is put in the Layers once the pictures it shows are kept
     const R = IMPR = { stop: false }; $('ggImpYes').hidden = true; $('ggImpIntoF').hidden = true; $('ggImpMore').textContent = ''; $('ggImpNo').textContent = 'Cancel';
     try { K = await picsKeep(o, R); } catch (e) { K = { got: new Map(), fresh: new Set(), big: 0, odd: 0, bad: o.pics.want.length }; }
-    if (!K) { if (IMPR === R) IMPR = null; $('ggImp').hidden = true; return; } // (Cancel: nothing is imported)
+    if (!K) { if (IMPR === R) IMPR = null; $('ggImp').hidden = true; tmpDrop(); return; } // (Cancel: nothing is imported)
     IMPR = null;
   }
   $('ggImp').hidden = true;
@@ -1339,8 +1368,8 @@ async function impDo() {
   const cu = o.cut || impCuts(o), its = (k) => `${n(k, 'item')}${k === 1 ? "'s" : "'"}`; // ((beta 7.57, Globe import) what was cut, and the pictures not in the file: said at the end too)
   const cut = [cu.name.n && n(cu.name.n, 'name'), cu.desc.n && n(cu.desc.n, 'description'), cu.rows.n && `${its(cu.rows.n)} extended data`, cu.field.n && `${its(cu.field.n)} fields`].filter(Boolean);
   const away = o.pics ? o.pics.miss.length + (o.pics.web || 0) + (o.pics.out || 0) : 0;
-  say(`${made.toLocaleString('en')} item${made === 1 ? '' : 's'} imported into “${top.name}”${used.size ? `, with ${n(used.size, 'picture')}` : ''}.${left.length ? ` Left out: ${left.join('; ')}.` : ''}${cut.length ? ` Cut: ${cut.join(', ')}.` : ''}${away ? ` Not shown: ${n(away, 'picture')} not in the file.` : ''}`, left.length || cut.length || away ? 8000 : 3600, `Globe: ${made} items imported`);
-  log('globe.import', { kind: o.kind, n: made, skipped: o.skipped || 0, cutName: cu.name.n, cutDesc: cu.desc.n, cutRows: cu.rows.n, cutField: cu.field.n, ...(o.pics ? { pics: used.size, picsNotIn: o.pics.miss.length, picsWeb: o.pics.web || 0, picsOut: o.pics.out || 0, picsBig: o.pics.big.length + (K ? K.big : 0), picsOdd: o.pics.odd.length + (K ? K.odd : 0), picsBad: K ? K.bad : 0, icons, icMiss: o.pics.ic ? o.pics.ic.miss.length : 0, icBig: o.pics.ic ? o.pics.ic.big.length : 0, icOdd: o.pics.ic ? o.pics.ic.odd.length : 0, icWeb: o.pics.ic ? o.pics.ic.web : 0 } : {}) });
+  say(`${made.toLocaleString('en')} item${made === 1 ? '' : 's'} imported into “${top.name}”${used.size ? `, with ${n(used.size, 'picture')}` : ''}.${tmp ? ' It is in Temporary: gone when the app closes. Keep makes it permanent.' : ''}${left.length ? ` Left out: ${left.join('; ')}.` : ''}${cut.length ? ` Cut: ${cut.join(', ')}.` : ''}${away ? ` Not shown: ${n(away, 'picture')} not in the file.` : ''}`, left.length || cut.length || away ? 8000 : tmp ? 6000 : 3600, `Globe: ${made} items imported`);
+  log('globe.import', { kind: o.kind, n: made, tmp: tmp ? 1 : 0, skipped: o.skipped || 0, cutName: cu.name.n, cutDesc: cu.desc.n, cutRows: cu.rows.n, cutField: cu.field.n, ...(o.pics ? { pics: used.size, picsNotIn: o.pics.miss.length, picsWeb: o.pics.web || 0, picsOut: o.pics.out || 0, picsBig: o.pics.big.length + (K ? K.big : 0), picsOdd: o.pics.odd.length + (K ? K.odd : 0), picsBad: K ? K.bad : 0, icons, icMiss: o.pics.ic ? o.pics.ic.miss.length : 0, icBig: o.pics.ic ? o.pics.ic.big.length : 0, icOdd: o.pics.ic ? o.pics.ic.odd.length : 0, icWeb: o.pics.ic ? o.pics.ic.web : 0 } : {}) });
 }
 function impWire() {
   $('ggFile').addEventListener('change', () => { const f = $('ggFile').files && $('ggFile').files[0]; if (f) impRead(f, impInto); });
@@ -1366,20 +1395,20 @@ const u8Of = (t) => new TextEncoder().encode(t);
 const nPic = (k) => `${k.toLocaleString('en')} picture${k === 1 ? '' : 's'}`;
 /** A part of the plan as it is written into a backup: 1,000 items from the i-th on, each as gClean gives it (the same item, the same text,
     however it was made: a folder made here has its fields in another order than one read back). */
-const bakText = (i) => JSON.stringify(G.items.slice(i, i + C.BAK_PART).map(gClean));
+const bakText = (i, K) => JSON.stringify(K.slice(i, i + C.BAK_PART).map(gClean)); // (K: keptL(): the Temporary folder is in no backup)
 /** The plan as it is written into a backup: its parts, in the order of the Layers, each as bytes with its CRC-32. */
-function bakParts() { const out = []; for (let i = 0; i < G.items.length; i += C.BAK_PART) { const u8 = u8Of(bakText(i)); out.push({ u8, crc: C.crc32(u8) }); } return out; }
+function bakParts() { const out = [], K = keptL(); for (let i = 0; i < K.length; i += C.BAK_PART) { const u8 = u8Of(bakText(i, K)); out.push({ u8, crc: C.crc32(u8) }); } return out; }
 /** The plan is the same as a backup's (the CRC-32 of each of its parts). */
-function bakSame(sums) { if (sums.length !== Math.ceil(G.items.length / C.BAK_PART)) return false; for (let i = 0; i < sums.length; i++) if (C.crc32(u8Of(bakText(i * C.BAK_PART))) !== sums[i]) return false; return true; }
+function bakSame(sums) { const K = keptL(); if (sums.length !== Math.ceil(K.length / C.BAK_PART)) return false; for (let i = 0; i < sums.length; i++) if (C.crc32(u8Of(bakText(i * C.BAK_PART, K))) !== sums[i]) return false; return true; }
 /** The Globe's files for a backup: { files (for zipPack), n, pics, lost: pictures the plan names that this computer no longer has }; null
     on a phone or a tablet, before the plan was read, or when the Layers are empty. */
 async function bakFiles() {
-  if (!ready || !desk()) return null; try { await GG.loaded; } catch (e) { return null; } if (!G.loaded || !G.items.length) return null;
-  gSaveNow(); const parts = bakParts(), hs = new Set(); for (const it of G.items) picsOf(it, hs);
+  if (!ready || !desk()) return null; try { await GG.loaded; } catch (e) { return null; } if (!G.loaded || !keptL().length) return null;
+  gSaveNow(); const parts = bakParts(), hs = new Set(), K0 = keptL(); for (const it of K0) picsOf(it, hs);
   const files = [], pics = []; let lost = 0;
   for (const h of [...hs].sort()) { const r = await picGet(h); if (!r) { lost++; continue; } const f = C.bakPic(h, r.t); pics.push({ h, f, t: r.t, n: r.n || '', s: r.b.size, c: r.c }); files.push({ name: f, blob: r.b, crc: r.c }); }
-  const head = C.bakHead({ made: new Date().toISOString(), n: G.items.length, sums: parts.map((p) => p.crc), seq: G.seq, cnt: G.n, last: G.last, pics, off: !!G.off });
-  return { files: [{ name: C.BAK_HEAD, data: JSON.stringify(head) }, ...parts.map((p, i) => ({ name: C.bakPart(i), data: p.u8 })), ...files], n: G.items.length, pics: pics.length, lost };
+  const head = C.bakHead({ made: new Date().toISOString(), n: K0.length, sums: parts.map((p) => p.crc), seq: G.seq, cnt: G.n, last: G.last, pics, off: !!G.off });
+  return { files: [{ name: C.BAK_HEAD, data: JSON.stringify(head) }, ...parts.map((p, i) => ({ name: C.bakPart(i), data: p.u8 })), ...files], n: K0.length, pics: pics.length, lost };
 }
 /** Back up the Globe: a ZIP of its own, saved where the browser saves. */
 async function bakSave() {
@@ -1460,10 +1489,11 @@ async function bakRestore(file, from, dir0) {
   if (!ok) { if (fresh.size) picDel([...fresh]).catch(() => {}); if (bad) say('The Globe’s backup in this file could not be read to its end: nothing was changed.', 7000, 'Globe: the backup could not be read'); log('globe.restore', { n: H.n, ...(bad ? { bad: 1 } : { cancel: 1 }), from }); return false; }
   const how = have ? pick : 'replace', L0 = Lst.items, c = kinds(L0); let top = null;
   if (how === 'replace') {
-    if (G.edit) edClose(); clipClear(); const old = new Set(); for (const it of G.items) picsOf(it, old);
+    if (G.edit) edClose(); clipClear(); const t0 = tmpF(), TL = t0 ? C.copyItems(G.items, [t0.id], IX()) : null; const old = new Set(); for (const it of G.items) picsOf(it, old);
     G.items = L0; G.ix = null; G.seq = Math.max(H.seq, Lst.max); G.sel = null; G.multi.clear(); G.ord = true; G.last = lastOf(H.last); G.off = !!H.off; // ((B13) the heading's tick as backed up)
     const n = H.cnt || {}; G.n = { folder: Math.max(c.folder, numIn(n.folder, 0, 0, 1e9)), pin: Math.max(c.pin, numIn(n.pin, 0, 0, 1e9)), line: Math.max(c.line, numIn(n.line, 0, 0, 1e9)), poly: Math.max(c.poly, numIn(n.poly, 0, 0, 1e9)) };
-    mark(); const now = new Set(); for (const it of L0) picsOf(it, now); for (const h of now) old.delete(h); if (old.size) picForget([...old]); // (the pictures of the plan that went: deleted once the new list is kept, if nothing names them)
+    if (TL) { for (const k of C.pasteItems(TL, () => `g${++G.seq}`).made) { if (k.parent == null) k.tmp = true; G.items.push(k); } G.ix = null; } // ((beta 7.86) what is in the Temporary folder stays for this session)
+    mark(); const now = new Set(); for (const it of G.items) picsOf(it, now); for (const h of now) old.delete(h); if (old.size) picForget([...old]); // (the pictures of the plan that went: deleted once the new list is kept, if nothing names them)
   } else {
     top = gAdd({ type: 'folder', name: `Globe backup${H.made ? ` of ${ymd(new Date(H.made))}` : ''}`, parent: null, open: true });
     for (const k of C.pasteItems(L0, () => `g${++G.seq}`).made) { if (k.parent == null) k.parent = top.id; G.items.push(k); mark(k); }
@@ -1650,7 +1680,7 @@ let stepWas = null; // ((beta 7.67) the view before the tutorial's first step th
 function stepsEnd() { const w = stepWas; stepWas = null; if (w !== null && desk() && A.idle()) viewSet(w); }
 function forStep(hl) { if (!desk() || !hl) return; const was = capView(); forStepSet(hl); if (stepWas === null && capView() !== was) stepWas = was; }
 function forStepSet(hl) { if (/#(captureBtn|mapSummary|sumRecords|sumStep)\b/.test(hl)) viewSet(true); else if (/#(gg(Btn|Lay|LayImport|Split|Rows|Bar)|ppSel)\b/.test(hl)) viewSet(false); }
-const GG = { init, layout, openFile, forStep, stepsEnd, backupWith, restoreKind, restoreOffer: (f) => bakRestore(f, 'project'), busy: () => !!(ready && (D || G.edit || IMPR || DND.on || !$('ggCtx').hidden || !$('ggView').hidden)) };
+const GG = { init, layout, openFile, forStep, stepsEnd, backupWith, restoreKind, restoreOffer: (f) => bakRestore(f, 'project'), tmpN: () => (ready && G.loaded ? tmpIds().size : 0), busy: () => !!(ready && (D || G.edit || IMPR || DND.on || !$('ggCtx').hidden || !$('ggView').hidden)) };
 function init(api) {
   if (ready || !api || !api.map || !api.L || !C || !$('ggBtn') || !$('ggLay') || !$('ggQ')) return false;
   A = api; map = api.map; L = api.L;

@@ -461,3 +461,4 @@ cef-name-arrow-pointed-and-hidden.test.cjs
 cef-name-arrow-in-the-editor.spec.cjs
 access-otdr-and-power-meter-at-both-ends.test.cjs
 link-access-odf-tests-on-both-ends.spec.cjs
+globe-temporary-folder.spec.cjs
