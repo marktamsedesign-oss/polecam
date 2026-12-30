@@ -9,7 +9,7 @@
 (function (root, factory) { if (typeof module === 'object' && module.exports) module.exports = factory(require('./spl.js')); else root.GeOdnTrace = factory(root.GeOdnSpl); })(typeof self !== 'undefined' ? self : this, function (X) {
   'use strict';
   function none() { return { segs: [], outs: {}, lcps: {}, naps: {}, ports: {}, lit: false, port: 0, spare: false }; }
-  function way(T, P) { P.forEach(function (p) { T.segs.push({ fid: p.fid, f: p.f, i0: p.i0, i1: p.i1 }); }); }
+  function way(T, P) { P.forEach(function (p) { T.segs.push({ fid: p.fid, f: p.f, i0: p.i0, i1: p.i1, up: p.up }); }); }
   /* an LCP's feed from the ODF, and what these outputs of its 1:4 go to */
   function light(B, T, key, outs) {
     var l = B.lcp[key]; if (!l) return; T.lit = true; if (!T.lcps[key]) { T.lcps[key] = 1; way(T, l.feed.path); if (l.feed.ok && l.feed.port) { T.ports[l.feed.port] = 1; T.port = T.port || l.feed.port; } }
@@ -23,7 +23,7 @@
       L.forEach(function (s) { if (d < 0 && s.i1 <= i) end = Math.max(end, s.i1); if (d > 0 && s.i0 >= i) end = Math.min(end, s.i0); });
       /* (down: cut where it is spliced onto another cable; up: at its start, onto the one it comes from) */
       var J = B.joints.filter(function (q) { return q.up === k.fid && q.pairs.some(function (p) { return p[0] === u; }); }), j = d > 0 ? J.filter(function (q) { return q.i > i && q.i <= end; }).sort(function (x, y) { return x.i - y.i; })[0] : null; if (j) end = j.i; else if (d < 0) J.forEach(function (q) { if (q.i < i) end = Math.max(end, q.i); });
-      if (d < 0) a = end; else b = end; if (b > a) T.segs.push({ fid: k.fid, f: u, i0: a, i1: b }); if (j) { go(B.cab[j.fid], j.pairs.filter(function (p) { return p[0] === u; })[0][1], 0, 1); return; }
+      if (d < 0) a = end; else b = end; if (b > a) T.segs.push({ fid: k.fid, f: u, i0: a, i1: b, up: !a && (d < 0 || i === 0 && k !== c) }); if (j) { go(B.cab[j.fid], j.pairs.filter(function (p) { return p[0] === u; })[0][1], 0, 1); return; }
       if (d < 0 && end === 0) { var up = B.joint[k.fid], q = up && up.pairs.filter(function (p) { return p[1] === u; })[0]; if (q) go(B.cab[up.up], q[0], up.i, -1); else if (!k.up) { var pt = B.portOf(k, u); if (pt) { T.ports[pt] = 1; T.port = pt; } } } };
     if (!c || f < 1 || f > c.cores) return; T.spare = true; go(c, f, at, -1); go(c, f, at, 1);
   }
@@ -40,8 +40,8 @@
     for (f = a; f <= b; f++) B.lit(c.fid, f, i0, i1, '').forEach(function (s) { any = true; light(B, T, s.l, s.out ? [s.out] : ALL); });
     if (!any) for (f = a; f <= b; f++) run(B, T, c.fid, f, Math.max(0, Math.min(n, (i0 + i1) / 2))); return T;
   }
-  /* (two stretches of a cable: more than a point in common; (beta 7.84) a from before 0: the cable's start, in its closure: lit by every light that begins there, also where the LCP is on the closure's own pole) */
-  var over = function (s, a, b) { return (s.i0 < b - 1e-9 && s.i1 > a + 1e-9) || (a < 0 && s.i0 <= 1e-9); };
+  /* (two stretches of a cable: more than a point in common; (beta 7.84) a from before 0: the cable's start, in its closure: lit by the light that comes in there, also where the LCP is on the closure's own pole; (beta 7.86, the owner, photo 2) not by the LCP's outputs, whose fibers are cut before its box) */
+  var over = function (s, a, b) { return (s.i0 < b - 1e-9 && s.i1 > a + 1e-9) || (a < 0 && Math.min(s.i0, s.i1) <= 1e-9 && !!s.up); };
   function one(T, t) {
     var k = t[0]; if (k === 'l') return !!T.lcps[t[1]]; if (k === 'o') return !!T.outs[t[1] + '|' + t[2]]; if (k === 'z') return !!T.naps[t[1]]; if (k === 'p') { for (var p = t[1]; p <= t[2]; p++) if (T.ports[p]) return true; return false; }
     if (k === 'd') return Object.keys(T.ports).length > 0; if (k === 'c') return T.segs.some(function (s) { return s.fid === t[1] && over(s, t[2], t[3]); }); if (k === 'f') return T.segs.some(function (s) { return s.fid === t[1] && s.f >= t[2] && s.f <= t[3] && over(s, t[4], t[5]); }); return false;
