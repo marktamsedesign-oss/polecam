@@ -789,6 +789,7 @@
       steps: [
         { t: '**Rules and lists** and **Look and maps**: change something and leave the field: it is **saved for everyone** in the online sheet. The phones follow at their next Sync; no new list version.' },
         { t: 'Under it: **Changed by**, the time, and **Undo** (the value before). Two admins at once: both values are shown and you choose.' },
+        { t: '**No signal**: what you typed waits on the page and is saved by itself when the signal is back. If you leave Admin before that, it asks: **Stay**, **Leave without saving** or **Try again**.' },
         { t: 'Phones with an older G-eSAA keep the rules of the list you sent last: open **Setup** and tap **Send to all phones** once in a while.' },
       ] },
     { id: 'adm-setup13', v: 13, aud: 'admin', cat: 'Admin settings', title: 'Setup: the PIN, the sheet, the list', kw: 'setup pin long pin 10 letters digits send to all phones sheet address read key admin key kmz password org.json forgotten new pin list version',
@@ -796,6 +797,8 @@
         { t: '**Admin → Setup** asks the **PIN** each time: at least **10 letters or digits**. A shorter PIN from before still opens it once and asks for a new one; it takes effect with **Send to all phones**.' },
         { t: 'Setup holds the list\'s name, the online sheet\'s address and keys, the admin company, the KMZ password, the links and keys of the list, the PIN, and the tie of the app to your organisation (org.json).' },
         { t: 'What the PIN opens is forgotten when Setup closes, after 5 minutes in the background, or when the app starts again. The sheet\'s Admin key stays on the phone only locked with the PIN.' },
+        { t: '**The online sheet doesn\'t answer, or its web app has a new address?** Open **Setup** on the phone you used it on before: that phone keeps the list\'s key locked with the PIN. Put in the new address, **Send to all phones**, and confirm your email there once. Phones that joined with the old address need a new link.' },
+        { t: '**"This phone still keeps the sheet\'s Admin key unlocked"** in Admin: tap **Lock it with the PIN**, or **Remove it from this phone**.' },
       ] },
     { id: 'adm-remove13', v: 13, aud: 'admin', cat: 'Admin settings', title: 'Undo or remove an admin setting', kw: 'remove undo clear delete setting rule logo pack template built-in go back all settings on one page send to all phones',
       steps: [

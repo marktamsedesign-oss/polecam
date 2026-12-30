@@ -26246,7 +26246,7 @@
     const dot = (id, o) => { const c = odlLL(by, id); if (c) L.circleMarker(c, { pane: 'odlPane', interactive: false, radius: 8, weight: 3, fillOpacity: 1, fillColor: '#fff', ...o }).addTo(odlLayer); };
     (R.boxes || []).forEach((b) => { if (b.clo) dot(b.id, { radius: 5, color: '#20262d', fillColor: '#20262d' }); if (b.nap) dot(b.id, { radius: 7, color: '#159947' }); if (b.lcp) dot(b.id, { radius: 11, color: '#d92b2b', fillOpacity: 0 }); });
     R.away.forEach((x) => dot(x.id, { radius: 12, color: '#a15c00', dashArray: '3 4', fillOpacity: 0 })); Object.keys(odl.out).forEach((id) => dot(id, { radius: 9, color: '#6c757d', fillColor: '#ced4da' }));
-    points.filter((p) => p.project === odl.project && elemOf(p) === 'Pole').concat(NP).forEach((p) => { L.circleMarker([+p.lat, +p.lon], { pane: 'odlPane', radius: 16, stroke: false, fillOpacity: 0.001, bubblingMouseEvents: false }).on('click', () => { if (!odl) return; const k = String(p.id); if (odl.out[k]) delete odl.out[k]; else odl.out[k] = 1; odlRun(); }).addTo(odlLayer); });
+    NP.concat(points.filter((p) => p.project === odl.project && elemOf(p) === 'Pole')).forEach((p) => { /* (beta 7.86) the surveyed poles in front: a pole left out can have the new pole of its long span on its own place, and a second tap there takes the pole back */ L.circleMarker([+p.lat, +p.lon], { pane: 'odlPane', radius: 16, stroke: false, fillOpacity: 0.001, bubblingMouseEvents: false }).on('click', () => { if (!odl) return; const k = String(p.id); if (odl.out[k]) delete odl.out[k]; else odl.out[k] = 1; odlRun(); }).addTo(odlLayer); });
   }
   const odlNm = (id) => { const p = points.find((x) => String(x.id) === String(id)); return (p && String(p.poleId || '').split(' / ')[0].trim()) || 'a pole with no ID'; };
   function odlCard() {
@@ -30033,7 +30033,7 @@
   const pinLong = (p) => /^(?=.{10,64}$)[A-Za-z0-9]+$/.test(p), PIN_SAY = 'At least 10 letters or digits';
   /** Admin \u203a Setup: the PIN, each time. true: open. */
   async function setupOpen() {
-    if (setupOn()) return true; if (!navigator.onLine) { toast('Connect to the internet first: Setup asks the online sheet', 4500); return false; } let j = null, dead = false; busy('Opening Setup\u2026'); try { j = await post13({ action: 'setupKey' }); } catch (e) { if (e.code === 'pass') return false; dead = true; LOG.warn('setup.sheet', errInfo(e)); } finally { busy(false); }
+    if (setupOn()) return true; if (!navigator.onLine) { toast('Connect to the internet first: Setup asks the online sheet', 4500); return false; } let j = null, dead = false; busy('Opening Setup\u2026'); try { j = await post13({ action: 'setupKey' }); } catch (e) { if (e.code === 'pass') return false; dead = true; LOG.warn('setup.sheet', errInfo(e)); } finally { busy(false); } if (j && j.error === 'no answer') dead = true;
     const own = listKeyEnc(), KE = [j && j.ok && keOk(j.ke) ? j.ke : null, own].filter(Boolean); /* (gap 4: the sheet's copy, then this phone's own) */ if (!KE.length && dead) { await ask('Setup can\u2019t open now', 'Setup can\u2019t open now. Your company\u2019s online sheet isn\u2019t answering, and this phone keeps no locked copy of the list\u2019s key. Open Setup on the phone where you used it before.', [{ label: 'OK', value: true, primary: true }]); return false; } if (!KE.length) { await ask('Setup can\u2019t open here', 'The online sheet has no locked key of this company list yet. Send the list once from the phone that made it.', [{ label: 'OK', value: true, primary: true }]); return false; }
     for (;;) {
       const p = await askPin('Setup', 'Type the admin PIN. It is asked each time.', { placeholder: 'The admin PIN', max: 64, text: true }); if (p == null) return false; busy('Checking\u2026'); let jwk = null, ke = null; try { for (const x of KE) { const k = await decPriv(x, p); if (k && jwkIsKey(k, S.team.key)) { jwk = k; ke = x; break; } } } finally { busy(false); } if (!jwk) { toast('Wrong admin PIN', 3500); continue; }
@@ -30052,7 +30052,7 @@
   const keyOpen13 = () => sheetV13() && !setupOn() && !!S.onlineAdminKey && admMode === 'manage';
   function key13Show() { $('a13Key').hidden = !keyOpen13(); $('a13KeyDev').textContent = DEV; $('a13KeyDrop').textContent = `Remove it from this ${DEV}`; }
   $('a13KeyLock').addEventListener('click', () => admShow('setup')); // (setupOpen keeps it only locked with the PIN)
-  $('a13KeyDrop').addEventListener('click', () => { delete S.onlineAdminKey; S.setupAk = null; $('admWriteKey').value = ''; persist(); LOG.info('setup.ak.drop', {}); key13Show(); toast('Removed. Setup asks for it the next time it\u2019s needed: it is in the sheet\u2019s Settings tab.', 5000); });
+  $('a13KeyDrop').addEventListener('click', () => { delete S.onlineAdminKey; S.setupAk = null; $('admWriteKey').value = ''; persist(); LOG.info('setup.ak.drop', {}); key13Show(); toast('Removed. Setup asks for it when it\u2019s needed.', 3000); });
   /** This phone is no admin's any more, or was signed out: it forgets every key of the sheet and of the list, readable or locked. */
   function keysGone13() { delete S.onlineAdminKey; S.setupAk = null; S.listKe = null; S.setupHere = false; $('admWriteKey').value = ''; }
   function admClose13() { setupShut(); if (!$('admin').hidden) { admLeaveOk = true; closeAll(); } }
