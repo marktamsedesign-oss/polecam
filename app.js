@@ -28048,7 +28048,7 @@
     $('admHomeSub').textContent = S.team ? `${S.team.name} · list version ${S.team.rev}` : ''; key13Show();
     $('admPgHint').hidden = admPg !== 'setup'; $('admPgHint').textContent = 'Rarely needed: once when setting up, or when something changes.';
     const bd = $('admin').querySelector('.body'); if (bd) bd.scrollTop = 0;
-    admBarRender(); $('admBar').hidden = v13 && admPg !== 'setup'; $('admPg13').hidden = !(v13 && /^(rules|look|setup)$/.test(admPg)); if (v13) { rule13Say(''); rule13Show(); if (admPg === 'people') { people13Show(); guard(people13Load, 'People'); } } // (beta 7.85)
+    admBarRender(); $('admBar').hidden = v13 && admPg !== 'setup'; $('admPg13').hidden = !(v13 && /^(rules|look|setup)$/.test(admPg)); if (v13) { if (!rule13Left().length) rule13Say(''); rule13Show(); if (admPg === 'people') { people13Show(); guard(people13Load, 'People'); } } // (beta 7.85)
     if (admPg) LOG.info('admin.page', admPg);
     if (admPg === 'people' || admPg === 'all') invRefresh(true); // (beta 7.59, invites) open invites, who joined
     { const c = S.cloud && S.cloud.src === sheetUrl() ? S.cloud : null; $('admKeysBox').hidden = !c; $('admKeysInfo').textContent = c && c.strict ? 'This sheet uses company keys: each company only sees its own tasks.' : 'This sheet doesn\u2019t use company keys.'; } // (beta 7.59, invites) Setup › Company keys
@@ -28150,7 +28150,7 @@
       with changes not sent ask first (Send / Keep editing / Discard). true: handled (Admin settings stays open). */
   function admBackStays() {
     if ($('admin').hidden || !admDraft || admLeaveOk || $('admMain').hidden) return false;
-    if (sheetV13() && admMode === 'manage') { if (admPg === 'setup' && admChanges() > 0) { admAskLeave(); return true; } if (ADM_PG[admPg] || admPg === 'all') { admShow('home'); return true; } return false; } // (beta 7.85) only Setup has something to send
+    if (sheetV13() && admMode === 'manage') { if (admPg === 'setup' && admChanges() > 0) { admAskLeave(); return true; } if (ADM_PG[admPg] || admPg === 'all') { admShow('home'); return true; } if (rule13Out()) return false; if (rule13Lv || rule13P || rule13Left().length) { rule13Leave(); return true; } return false; } // (beta 7.85) only Setup has something to send
     if (ADM_PG[admPg]) { admShow('home'); return true; }
     if ((admPg === 'home' || admPg === 'all') && admChanges() > 0) { admAskLeave(); return true; } // (the owner, 16 Dec: All settings on one page asks too)
     return false;
@@ -28585,14 +28585,14 @@
       return !S.team.src || S.team.src.url !== url ? 'moved' : true;
     } catch (e) { LOG.warn('list.fromSheet.fail', { rev: body.rev, msg: String(e.message || e).slice(0, 160) }); return false; }
   }
-  async function pushPacksToSheet(url, packs) {
-    if (!url || !admKeyed()) return;
+  async function pushPacksToSheet(url, packs, quiet) { // true: taken ((beta 7.86) quiet: Admin's own line says it)
+    if (!url || !admKeyed()) return false;
     try {
       const j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({ ...admBody({}), action: 'setPacks', packs: packs.map((x) => ({ name: x.n, link: `https://drive.google.com/file/d/${x.d}/view`, sizeMB: x.mb || '' })) }) });
       if (!j || !j.ok) throw new Error(j && j.error === 'action' ? 'update the Apps Script in the sheet (new version) to send map packs' : (j && j.error) || 'no answer');
-      LOG.info('sheet.packs', { n: packs.length });
-    } catch (e) { LOG.warn('sheet.packs.fail', errInfo(e)); toast(`Map packs not written to the online sheet: ${e.message || e}. Phones still get them with this list version.`, 7000); }
+      LOG.info('sheet.packs', { n: packs.length }); return true;
+    } catch (e) { LOG.warn('sheet.packs.fail', errInfo(e)); if (!quiet) toast(`Map packs not written to the online sheet: ${e.message || e}. Phones still get them with this list version.`, 7000); return false; }
   }
   $('teamManage').addEventListener('click', () => openAdmin('manage'));
   $('teamCreate').addEventListener('click', () => openAdmin('create'));
@@ -30005,6 +30005,7 @@
     if (typeof j.styleAt === 'string' && !j.styleAt && S.coStyle && S.coStyle.src === src) delete S.coStyle; const st = j.style; if (st && typeof st.j === 'string' && st.j.length <= 45000) try { const o = JSON.parse(st.j); if (o && typeof o === 'object' && !Array.isArray(o)) S.coStyle = { src, co: (S.user && S.user.company) || '', at: s100(st.at, 40), by: s100(st.by, 80), j: style13Clean(o) }; } catch (e) { LOG.warn('style.read', errInfo(e)); }
     if (admPass() && Array.isArray(j.apk) && !j.apk.some((x) => x && x.i === myPhone13())) apprKeyPub().then((pub) => post13({ action: 'adminPub', pub })).catch(() => {}); // (4.6) once
     if (j.logo && j.logo.by) S.logoBy = s100(j.logo.by, 80); if (j.admin && j.admin.u && admPass()) { S.admPass.n = s100(j.admin.n, 80); S.adminMe = { e: S.admPass.e, tok: '', src, at: new Date().toISOString(), ...adminRow(j.admin.u) }; } if (typeof rulesRead13 === 'function') rulesRead13(j, src);
+    try { if (rule13Left().length) { rule13Bad = ''; rule13Soon(true); } } catch (e) { /* at the start */ } // (beta 7.86, gap 5) the sheet answers again: what is typed in Admin is saved
   }
   /** A style from the sheet: Plan style's own parts only (never names or a zone). */
   const style13Clean = (o) => ({ plStyle: o.plStyle && typeof o.plStyle === 'object' && !Array.isArray(o.plStyle) ? C.takeIn({ points: [], v: o.plStyle }).v : {}, exp: Object.fromEntries(LOOK_EXP.filter((k) => o.exp && typeof o.exp === 'object' && o.exp[k] !== undefined).map((k) => [k, C.takeIn({ points: [], v: o.exp[k] }).v])) });
@@ -30019,7 +30020,7 @@
      when Setup closes, after 5 minutes in the background, or at a restart. Rules and looks (RULE13) go to the sheet as they are changed (setRule), with who, when and Undo; the signed list keeps what Setup holds. */
   const RULE13 = ['form', 'logos', 'cefLogo', 'defects', 'maxSpan', 'angleDeg', 'autoGap', 'mloopLen', 'quality', 'inspTypes', 'poleTypes', 'vendorRecords', 'siteRequired', 'userTpl', 'boqLists', 'detailItems'];
   const RULE_AT = { maxSpan: ['setMaxSpan', 'Maximum span'], angleDeg: ['setAngle', 'Angle pole'], autoGap: ['setAutoGap', 'Capture order gap'], mloopLen: ['setMloopLen', 'MLoop length'], quality: ['admQuality', 'Photo sharpness'], poleTypes: ['admPoleTypes', 'Extra pole prefixes'], vendorRecords: ['admVendorRec', 'Who records PAT defects'], siteRequired: ['admSiteReq', 'Site required'], defects: ['setDefItems', 'Deficiency checklist'], form: ['pfmDateSub', 'Form text'], inspTypes: ['pfmTypes', 'Inspection types'], logos: ['admLogoRInfo', 'Logos of the forms'], cefLogo: ['admLogoCInfo', 'Client logo of the CEF plans'], boqLists: ['admBoqBox', 'Old size lists'], detailItems: ['admBoqBox', 'Pole details'] };
-  let setup13 = null, rule13T = 0, rule13Busy = false, adm13D = { cos: null, admins: null, phones: null, must: false, people: {}, open: new Set() };
+  let setup13 = null, rule13T = 0, adm13D = { cos: null, admins: null, phones: null, must: false, people: {}, open: new Set() };
   const setupOn = () => !!setup13;
   /** A value of the settings that is never saved: in the app's memory only. */
   function hide13(k, v) { delete S[k]; if (v !== undefined) Object.defineProperty(S, k, { value: v, enumerable: false, configurable: true, writable: true }); }
@@ -30069,7 +30070,7 @@
     $('adminTitle').textContent = 'Admin'; $('admPg13').textContent = on ? 'Older apps keep the rules of the list you sent last: send it once in a while.' : '';
   }
   /** Admin opens with this phone's pass: no PIN. */
-  async function openAdmin13(pg) { if (!(await admEnsure())) return; admMode = 'manage'; admLeaveOk = false; admSnap = null; adm13Dress(); $('admLock').hidden = true; $('admMain').hidden = true; openSheet('admin'); await admStart(); if (pg) admShow(pg); }
+  async function openAdmin13(pg) { if (!(await admEnsure())) return; admMode = 'manage'; admLeaveOk = false; admSnap = null; rule13Bad = ''; rule13Pend = null; rule13Re = false; adm13Dress(); $('admLock').hidden = true; $('admMain').hidden = true; openSheet('admin'); await admStart(); if (pg) admShow(pg); }
   $('a13Invite').addEventListener('click', () => guard(() => openInvite13(), 'Invite')); $('a13Joined').addEventListener('click', () => guard(async () => { await openInvite13(); $('i13JoinBox').scrollIntoView({ block: 'start' }); }, 'Just joined'));
 
   /* ---- 4.3 rules and looks: to the sheet as they are changed ---- */
@@ -30085,22 +30086,48 @@
   /** What the admin changed since: [item, value]. (Never against the rules in use: the form writes some a little otherwise, and a Sync meanwhile brings another admin's.) */
   const rule13Diff = () => { if (!form13) return []; const b = rule13Form(); return RULE13.filter((k) => k in b && form13.at[k] !== JSON.stringify(b[k])).map((k) => [k, b[k]]); };
   /** After a change on Rules and lists, or Look and maps: saved to the sheet a moment later. */
-  function rule13Soon() { if (!sheetV13() || !admDraft || $('admMain').hidden || (admPg !== 'rules' && admPg !== 'look')) return; clearTimeout(rule13T); rule13T = +setTimeout(() => { const a = document.activeElement; if (a && a.closest && a.closest('#admMain') && /^(TEXTAREA|INPUT)$/.test(a.tagName) && !/^(checkbox|radio|file)$/.test(a.type) && Date.now() - rule13Key < 1200) { rule13Soon(); return; } guard(rule13Save, 'Not saved'); }, 700); }
+  function rule13Soon(any) { if (!sheetV13() || !admDraft || $('admMain').hidden || (!any && !/^(rules|look|all)$/.test(admPg))) return; clearTimeout(rule13T); rule13T = +setTimeout(() => { const a = document.activeElement; if (a && a.closest && a.closest('#admMain') && /^(TEXTAREA|INPUT)$/.test(a.tagName) && !/^(checkbox|radio|file)$/.test(a.type) && Date.now() - rule13Key < 1200) { rule13Soon(any); return; } guard(rule13Save, 'Not saved'); }, 700); }
   let rule13Key = 0; $('admMain').addEventListener('input', () => { rule13Key = Date.now(); });
-  async function rule13Save() {
-    if (rule13Busy) { rule13Soon(); return; } if (!admDraft || !admPass()) return; const L = rule13Diff(), perm = !!(admDraft.perm && admDraft.perm.touched), packs = parsePackLines($('admPacks').value).packs, pk = JSON.stringify(packs) !== JSON.stringify(admDraft.packs13 || []); if (!L.length && !perm && !pk) return; if (!navigator.onLine) { rule13Say('Connect first: what you typed is kept here and not saved yet.'); return; }
-    rule13Busy = true; rule13Say('Saving\u2026'); let bad = ''; try {
-      for (const [k, val] of L) { let j = await post13({ action: 'setRule', item: k, value: val, was: form13 ? form13.ver[k] || 0 : 0 }); if (!j.ok && j.error === 'changed') { j = await rule13Clash(k, val, j); if (!j) continue; } if (j.ok) { rule13Put(k, j.value === undefined ? val : j.value, j); if (form13) { form13.at[k] = JSON.stringify(val); form13.ver[k] = j.v; } } else bad = j.error === 'too long' ? `${RULE_AT[k][1]} is too long to keep` : inv13Why(j); }
-      if (perm) { if (await pushPermsToSheet(sheetUrl(), permPayload())) { admDraft.perm.touched = false; admDraft.perm.chg.clear(); } else bad = 'the permissions were not taken'; } if (pk) { await pushPacksToSheet(sheetUrl(), packs); admDraft.packs13 = packs; }
-    } catch (e) { bad = e.code === 'pass' ? '' : 'the online sheet isn\u2019t answering'; } finally { rule13Busy = false; }
-    rule13Say(bad ? `Not saved: ${bad}. What you typed is kept here.` : `Saved for everyone \u00b7 ${time13(new Date(now13()).toISOString())}`); LOG.info('rule.save', { n: L.length, perm, pk, bad: !!bad }); rule13Show(); if (perm || pk) cloudSync(true);
+  /* (beta 7.86, the owner's settings gaps of 30 Dec 2026, 5) What is typed in Admin and is not saved for everyone yet, by name: the rules, the permissions, the map packs. It is saved by itself when the signal (or the sheet) is back while Admin is open, on any of its pages; leaving with some of it left asks. */
+  let rule13P = null, rule13Bad = '', rule13Pend = null, rule13Lv = false, rule13Re = false, rule13Esc = 0;
+  function rule13Left() {
+    if (!sheetV13() || admMode !== 'manage' || !admDraft || !form13 || $('admMain').hidden || !stack.includes('admin') || !admPass()) return [];
+    const n = rule13Diff().map(([k]) => RULE_AT[k][1]); if (admDraft.perm && admDraft.perm.touched && permPayload()) n.push('User permissions'); if (JSON.stringify(parsePackLines($('admPacks').value).packs) !== JSON.stringify(admDraft.packs13 || [])) n.push('Offline map packs'); return [...new Set(n)];
+  }
+  window.addEventListener('online', () => { if (rule13Left().length) rule13Soon(true); });
+  /** Leaving Admin with something left: with a signal it is saved first and nothing is asked; not saved: asked, by name. */
+  async function rule13Leave() {
+    if (rule13Lv) return; rule13Lv = true; try {
+      for (let again = false; ; ) {
+        clearTimeout(rule13T); let tm = 0; const t0 = Date.now(); await Promise.race([(async () => { if (rule13P) await rule13P; if (rule13Left().length && navigator.onLine && (again || !rule13Bad)) await rule13Save(); })(), new Promise((r) => { tm = setInterval(() => { if (Date.now() - t0 > 8000 && $('askBox').hidden) r(); }, 500); })]).finally(() => clearInterval(tm)); /* (a sheet that hangs: asked after 8 s; never over a question that is open) */
+        if (stack[stack.length - 1] !== 'admin' || admPg !== 'home') return; const L = rule13Left(); if (!L.length) break;
+        let tap = false; const t = () => { tap = true; }; $('askBox').addEventListener('click', t, true); const v = await ask('Not saved yet', `${L.join(', ')}.\n\n${!navigator.onLine ? 'There is no signal. Stay, and it saves by itself when the signal is back.' : `Not saved: ${rule13Bad || 'the online sheet isn\u2019t answering'}.`}`, [{ label: 'Stay', value: 'stay', esc: true }, { label: 'Leave without saving', value: 'go' }, { label: 'Try again', value: 'again', primary: true }]); $('askBox').removeEventListener('click', t, true); LOG.info('rule.leave', { n: L.length, v: v || 'stay' }); rule13Esc = v === 'stay' && !tap ? Date.now() : 0;
+        if (v === 'go') { rule13Drop(); break; } if (v !== 'again') return; again = true;
+      }
+      if (stack[stack.length - 1] === 'admin') { admLeaveOk = true; closeSheet(); }
+    } finally { rule13Lv = false; }
+  }
+  /** The question closed with the phone's Back, and Back pressed again right after it: the person wants out. It leaves, and says what was not saved. */
+  function rule13Out() { const on = rule13Esc && Date.now() - rule13Esc < 3000, L = on ? rule13Left() : []; rule13Esc = 0; if (!L.length) return false; rule13Drop(); toast(`Not saved: ${L.join(', ')}`, 6000); return true; }
+  /** Leave without saving: the permissions that waited for the next sync are let go too. */
+  function rule13Drop() { clearTimeout(rule13T); form13 = null; if (admDraft && admDraft.perm) { admDraft.perm.touched = false; admDraft.perm.chg.clear(); } if (admDraft) admDraft.packs13 = parsePackLines($('admPacks').value).packs; if (rule13Pend) { S.permPend = rule13Pend.was; rule13Pend = null; persist(); } rule13Bad = ''; rule13Say(''); }
+  /** One save at a time; what is changed meanwhile comes after it. */
+  function rule13Save() { if (rule13P) { rule13Soon(true); return rule13P; } rule13P = rule13Run().finally(() => { rule13P = null; }); return rule13P; }
+  async function rule13Run() {
+    if (!admDraft || !admPass()) return; const L = rule13Diff(), perm = !!(admDraft.perm && admDraft.perm.touched), packs = parsePackLines($('admPacks').value).packs, pk = JSON.stringify(packs) !== JSON.stringify(admDraft.packs13 || []); if (!L.length && !perm && !pk) return; if (!navigator.onLine) { rule13Say('Connect first: what you typed is kept here and not saved yet.'); return; }
+    rule13Say('Saving\u2026'); let bad = '', done = perm || pk ? 1 : 0; try {
+      for (const [k, val] of L) { let j = await post13({ action: 'setRule', item: k, value: val, was: form13 ? form13.ver[k] || 0 : 0 }); if (!j.ok && j.error === 'changed') { j = await rule13Clash(k, val, j); if (!j) continue; } if (j.ok) { done++; rule13Put(k, j.value === undefined ? val : j.value, j); if (form13) { form13.at[k] = JSON.stringify(val); form13.ver[k] = j.v; } } else bad = j.error === 'too long' ? `${RULE_AT[k][1]} is too long to keep` : inv13Why(j); }
+      if (perm) { const was = S.permPend || null, pay = permPayload(); if (!pay || await pushPermsToSheet(sheetUrl(), pay, true)) { admDraft.perm.touched = false; admDraft.perm.chg.clear(); rule13Pend = null; } else { if (!rule13Pend) rule13Pend = { was }; bad = 'the permissions were not taken'; } } if (pk) { if (await pushPacksToSheet(sheetUrl(), packs, true)) admDraft.packs13 = packs; else bad = 'the map packs were not taken'; }
+    } catch (e) { bad = e.code === 'pass' ? '' : 'the online sheet isn\u2019t answering'; if (e.code === 'pass') return; }
+    rule13Bad = bad;
+    rule13Say(bad ? `Not saved: ${bad}. What you typed is kept here.` : done ? `Saved for everyone \u00b7 ${time13(new Date(now13()).toISOString())}` : ''); LOG.info('rule.save', { n: L.length, perm, pk, bad: !!bad }); if (rule13Re && stack.includes('admin') && !rule13Left().length) { rule13Re = false; const t = $('admSaved13').textContent; await admStart13(); rule13Say(t); } rule13Show(); if (perm || pk) cloudSync(true);
   }
   /** This phone uses it at once. j: the sheet's answer (v, by, at). */
   function rule13Put(k, val, j) { const R = S.rules13 && S.rules13.src === sheetUrl() ? S.rules13 : { src: sheetUrl(), h: '', v: {}, who: {} }; R.v = { ...R.v }; if (val === null || val === undefined) delete R.v[k]; else R.v[k] = val; R.who = { ...(R.who || {}), [k]: { v: j.v, by: s100(j.by, 80), at: s100(j.at, 40) } }; R.h = ''; S.rules13 = R; persist(); refreshTypes(); }
   /** Another admin changed it meanwhile: both shown, the admin chooses. */
   async function rule13Clash(k, val, j) {
     const say = (x) => { const t = typeof x === 'object' ? JSON.stringify(x) : x === true ? 'Yes' : x === false ? 'No' : String(x); return t.length > 120 ? `${t.slice(0, 117)}\u2026` : t; }, name = RULE_AT[k][1], mine = await ask(`${name}: changed meanwhile`, `${s100(j.by, 80)} changed it, ${time13(j.at)}.\n\nTheirs: ${say(j.value)}\nYours: ${say(val)}`, [{ label: 'Keep theirs', value: false }, { label: 'Use mine', value: true, primary: true }]);
-    if (mine) return post13({ action: 'setRule', item: k, value: val, was: j.v }); rule13Put(k, j.value, j); admStart13(); return null;
+    if (mine) return post13({ action: 'setRule', item: k, value: val, was: j.v }); rule13Put(k, j.value, j); if (form13) { const b = rule13Form(); if (k in b) form13.at[k] = JSON.stringify(b[k]); form13.ver[k] = j.v; } rule13Re = true; /* (the form shows theirs once nothing else waits in it) */ return null;
   }
   const rule13Say = (t) => { $('admSaved13').textContent = t; $('admSaved13').hidden = !t; };
   /** Under each item: who changed it, when, Undo. */
@@ -30113,7 +30140,7 @@
     if (j.ok || j.error === 'changed') { rule13Put(k, j.value, j); admStart13(); toast(j.ok ? `${RULE_AT[k][1]}: the value before is back` : `${s100(j.by, 80)} changed it meanwhile: this is theirs`, 4000); } else toast(j.error === 'no undo' ? 'There is no earlier value to go back to' : `Not undone: ${inv13Why(j)}`, 4500);
   }, 'Not undone'); });
   /** The form again from the rules in use, the page kept. */
-  function admStart13() { const pg = admPg, y = $('admin').querySelector('.body').scrollTop; admStart().then(() => { admShow(pg); $('admin').querySelector('.body').scrollTop = y; }); }
+  function admStart13() { const pg = admPg, y = $('admin').querySelector('.body').scrollTop; return admStart().then(() => { admShow(pg); $('admin').querySelector('.body').scrollTop = y; }); }
 
   /* ---- 4.2, 4.5 People ---- */
   async function people13Load() { if (!navigator.onLine) { people13Show(); return; } try { const [c, p, cr] = await Promise.all([post13({ action: 'teamCoords', tv: 4 }), post13({ action: 'adminPhones' }), post13({ action: 'credits' })]); if (cr.ok && Array.isArray(cr.users)) { crOn = !!cr.on; if (crOn) crUsers = cr.users.filter((u) => u && typeof u.email === 'string').slice(0, 3000).map((u) => ({ email: s100(u.email, 120).toLowerCase(), company: s100(u.company), credits: +u.credits || 0, used: +u.used || 0, bal: +u.bal || 0, unl: !!u.unl, until: s100(u.until, 10) })); } if (c.ok) adm13D.cos = c.cos || []; if (p.ok) { adm13D.admins = p.admins || []; adm13D.phones = p.phones || []; adm13D.must = !!p.must; } for (const co of adm13D.open) await people13One(co); } catch (e) { return; } people13Show(); }
