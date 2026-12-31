@@ -1,0 +1,37 @@
+/* Regression test (the owner, 31 Dec 2026, photo 4: the panel of CL-0001 on the ODN shows A, B and C on its ports and lists, the single line beside it shows no letter).
+   The owner: "i want also to see the label A, B and C where it is on the Single line diagram or on the detaild splicing as a reference. same as before but correct it this time."
+   Before: the ODN's drawings had no letters; on ACCESS and CORE only the two open sides had theirs, a third cable none.
+   Found: 2026-12-31. Fixed in: Beta 8.0 / 2.46.0.
+   The rules (vendor/splice/page/letters.js, one file for all network types): while a closure, a box or an ODF is open in the panel, every cable end of it has its letter on the drawing, single line and detailed: the same letter as on its port and in the lists, on that cable or with a
+   tick to it, on the side the cable goes; never over words, never over another letter. It goes when the panel is closed, and is on no sheet, PDF or DXF.
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, number and place is made up (tests/splice-fixture.cjs, _odnnet.cjs).
+   Run: node --test tests/regression/splice-letters-on-the-drawing.spec.cjs */
+'use strict';
+const test = require('node:test'), assert = require('node:assert/strict'), P = require('./_splice-app.cjs'), H = P.H, W = require('./_odnnet.cjs'), V1 = require('./_odnv1.cjs'), Q = require('./_odnpage.cjs'), R = require('./_app.cjs');
+/** The letters on the ODN's drawing: [{ sheet, end, l, over: the words or letters it covers, off: how far it (its tick) is from its cable's line }]. */
+const onDrawing = (fr) => fr.evaluate(() => {
+  const SP = window.Splice, ST = window.AskPage.state, S = ST.sheets[ST.view], H = SP.SHEET.H, p = window.AskPage.panel().place(), seg = (q, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L)) : 0; return Math.hypot(q[0] - a[0] - dx * t, q[1] - a[1] - dy * t); };
+  return [...document.querySelectorAll('.otl [data-end]')].map((g) => { const n = +g.closest('.osh').dataset.sheet, c = g.querySelector('circle'), x = +c.getAttribute('cx'), y = H - c.getAttribute('cy'), r = +c.getAttribute('r'), k = g.querySelector('line'), foot = k ? [+k.getAttribute('x1'), H - k.getAttribute('y1')] : [x, y], e = p.ends[g.dataset.end];
+    const lines = S[n].prims.filter((q) => q.k === 'pl' && !q.close && q.tr && (Array.isArray(q.tr[0]) ? q.tr : [q.tr]).some((t) => t[1] === e.fid)), off = e.t === 'cab' ? Math.min(...lines.flatMap((q) => q.pts.slice(1).map((b, i) => seg(foot, q.pts[i], b)))) : 0;
+    return { sheet: n, end: g.dataset.end, l: g.querySelector('text').textContent, off, x, y, r, over: S[n].prims.filter((q) => { if (q.k !== 'tx' || !String(q.s).trim()) return false; const b = SP.primBox([q]); return x - r * 0.8 < b[2] && x + r * 0.8 > b[0] && y - r * 0.8 < b[3] && y + r * 0.8 > b[1]; }).map((q) => q.s) }; });
+});
+for (const [ver, N] of [[2, W], [1, V1]]) test(`ODN, Version ${ver}: every closure, LCP and the ODF: each cable end has its letter on both drawings, the panel’s own`, { timeout: 110000 }, async (t) => {
+  const env = await R.start(); t.after(() => env.stop()); const name = `DEMO ODN LETTERS ${ver}`, L = N.toApp(name), { page, errors } = await env.open({ dev: R.COMPUTER, user: R.JUAN, project: name, projects: { [name]: { recs: L.recs, meta: L.meta } } }), fr = await Q.openSplicing(page); let n = 0;
+  for (const v of ['sld', 'det']) {
+    await fr.click(`[data-view="${v}"]`); await fr.waitForSelector('.osh svg'); const refs = await fr.evaluate(() => { const B = window.AskPage.state.B; return B.joints.map((j) => 'clo:' + j.fid).concat(B.lcps.map((l) => 'lcp:' + l.key), 'pt:' + (B.odf.rec || B.olt.id)); });
+    for (const ref of refs) {
+      await fr.evaluate((r) => window.AskPage.panel().open(r), ref); await page.waitForTimeout(140); const tag = await fr.evaluate(() => { const p = window.AskPage.panel().place(); return Object.fromEntries(p.order.filter((k) => p.ends[k].t === 'cab').map((k) => [k, p.tag[k]])); }), G = await onDrawing(fr); n += G.length;
+      assert.deepEqual(Object.fromEntries(G.filter((g) => g.end in tag).map((g) => [g.end, g.l]).sort()), Object.fromEntries(Object.entries(tag).sort()), `${v} ${ref}: every cable end, with the panel’s letter`);
+      G.forEach((g) => { assert.deepEqual(g.over, [], `${v} ${ref}: ${g.l} over words`); assert.ok(g.off < 0.3, `${v} ${ref}: ${g.l} is ${g.off} from its cable`); }); G.forEach((a, i) => G.slice(i + 1).forEach((b) => assert.ok(a.sheet !== b.sheet || Math.hypot(a.x - b.x, a.y - b.y) >= (a.r + b.r) * 0.95, `${v} ${ref}: ${a.l} over ${b.l}`)));
+    }
+  }
+  assert.ok(n > 20, `${n} letters`); await fr.evaluate(() => window.AskPage.panel().close()); await page.waitForTimeout(100); assert.equal(await fr.evaluate(() => document.querySelectorAll('.otl').length), 0, 'gone with the panel'); assert.deepEqual(errors, []);
+});
+test('ACCESS: all three cable ends of a closure have their letters on the drawing, the two open ones lit', { timeout: 100000 }, async (t) => {
+  const env = await P.start(); t.after(() => env.stop()); const edit = (b) => { b.meta.net = 'ACCESS'; }, b0 = H.F.build(); edit(b0); const pr = H.AK.fromApp(H.F.hostData(b0)), A = Object.assign(H.AK.freshAnswers(pr), { start: 'd7pp20', started: true, to: ['d7site01', 'd7site02'], toDone: true, count: 3, countDone: true });
+  const { page, errors } = await P.openApp(env, { edit, splice2: P.kept({ A, set: { stage: 'plan', tube: 'lowest', rows: 3, sldRows: 2, ports: 1 } }) }), f = await P.openSplicing(page), S = (fn, a) => f.evaluate(fn, a);
+  for (const v of ['sld', 'det']) {
+    await S((k) => { window.UI.setView(k); window.UIstage.fit(); window.UIpanel.openPanel('enc:d7tp20'); }, v); await page.waitForTimeout(600); const o = await S(() => { const q = (s) => [...document.querySelectorAll(s)]; return { ports: Object.fromEntries(q('#cxFace .fport[data-cx="port"]').map((g) => [g.getAttribute('data-v'), g.querySelector('.fsz').textContent]).sort()), on: Object.fromEntries(q('#selL .sidelit, #selL .sideoth').map((g) => [g.getAttribute('data-key'), (g.querySelector('.sdbadge text') || {}).textContent]).sort()), lit: q('#selL .sidelit').length }; });
+    assert.equal(Object.keys(o.ports).length, 3); assert.deepEqual(o.on, o.ports, `${v}: the drawing says the ports’ letters`); assert.equal(o.lit, 2);
+  } assert.deepEqual(errors, []);
+});

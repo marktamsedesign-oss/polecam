@@ -85,6 +85,10 @@
     return out;
   }
 
+  /** (beta 8.0, the owner, photo 4) The other cable ends of the closure whose page is open: their letters stand on the drawing too. */
+  function othersLit() {
+    if (!sidesLit().length) return []; var x = ST.cx, O = orient(x.id); return O.list.filter(function (e) { return e.key !== x.A && e.key !== x.B; }).map(function (e) { return { det: ['fib:' + e.key + '|'], side: '', key: e.key, at: x.id, hole: tagOf(x.id, e.key), tag: e.tag, color: cabCol(e.key), parts: ['cab:' + e.key], words: tagOf(x.id, e.key) + ': ' + endName(e.key, x.id, true) + ' ' + leadOf(x.id, e.key).txt }; });
+  }
   /* (stage 33, item 101) the two sides: each a list of its cable ends (A, B, C …, where each leads), the other's end swaps them */
   function sidesHtml(id, S, x) {
     var ks = orient(id).list.map(function (e) { return e.key; }).filter(function (k) { return S.ends.indexOf(k) >= 0; }); S.ends.forEach(function (k) { if (ks.indexOf(k) < 0) ks.push(k); });
@@ -799,5 +803,5 @@
     if (s.live) { var lp = x.pick && x.pick.k === d.k && x.pick.f === d.f; x.pick = lp ? null : { k: d.k, f: d.f, side: d.side, live: true }; x.sel = null; window.UIpanel.renderPanel(); if (!lp) window.UI.toast('F' + d.f + ' of ' + endName(d.k, id, true) + ' is in use: tap the fiber it is joined to on the other side (as found)'); return; }
     x.pick = x.pick && x.pick.k === d.k && x.pick.f === d.f ? null : d; x.sel = null; window.UIpanel.renderPanel();
   }
-  window.UIspl = { tagOf: tagOf, setSpares: setSpares, sparesOf: sparesOf, sidesLit: sidesLit, found: found, straightAgain: straightAgain, orient: orient, leadOf: leadOf, setJoins: setJoins, discParts: discParts, mainHtml: mainHtml, pairSVG: pairSVG, body: body, cnt: cnt, html: html, bind: bind, act: act, splice: splice, tap: tap, cur: cur, endName: endName, confText: confText, STN: STN };
+  window.UIspl = { tagOf: tagOf, setSpares: setSpares, sparesOf: sparesOf, sidesLit: sidesLit, othersLit: othersLit, found: found, straightAgain: straightAgain, orient: orient, leadOf: leadOf, setJoins: setJoins, discParts: discParts, mainHtml: mainHtml, pairSVG: pairSVG, body: body, cnt: cnt, html: html, bind: bind, act: act, splice: splice, tap: tap, cur: cur, endName: endName, confText: confText, STN: STN };
 })();

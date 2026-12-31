@@ -16,7 +16,7 @@
       P = { ref: ref, a: '', b: '', sel: null, many: false, unit: 1, n: 1, open: {}, ms: was ? was.ms : !phone(), key: was ? was.key : false, typed: '', full: was ? was.full : false }; ends0();
       if (box.hidden) { var show = function () { box.hidden = false; $('draw').classList.add('haselp'); }; if (o && o.asIs) show(); else fit(show); } draw(true); H.ring(ref); if (!(o && o.asIs)) see(); box.focus({ preventScroll: true }); return true;
     }
-    function close() { if (!P) return false; P = null; fit(function () { box.hidden = true; box.innerHTML = ''; $('draw').classList.remove('haselp'); }); H.ring(''); $('sheets').focus({ preventScroll: true }); return true; }
+    function close() { if (!P) return false; P = null; fit(function () { box.hidden = true; box.innerHTML = ''; $('draw').classList.remove('haselp'); }); document.querySelectorAll('.otl').forEach(function (e) { e.remove(); }); H.ring(''); $('sheets').focus({ preventScroll: true }); return true; }
     /* the element, where the panel leaves it in sight */
     function see() { var r = document.querySelector('.oring'), s = $('sheets'); if (!r) return; var a = r.getBoundingClientRect(), b = s.getBoundingClientRect(), foot = phone() ? box.getBoundingClientRect().top : b.bottom; if (a.top < b.top + 8 || a.bottom > foot - 8) s.scrollTop += a.top - b.top - Math.max(12, (foot - b.top - a.height) / 2); if (a.left < b.left + 8 || a.right > b.right - 8) s.scrollLeft += a.left - b.left - Math.max(12, (b.width - a.width) / 2); }
     function ends0() { if (/^cab:/.test(P.ref)) return; var p = E.at(ST.B, P.ref), q = p && E.first(ST.B, p); if (q) { P.a = q[0]; P.b = q[1]; } }
