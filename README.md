@@ -45,7 +45,7 @@ This runs every test and prints *n of n* for each file. The setup, the quick tes
 
 ## Release it
 
-1. Change `VERSION` in `sw.js` and `APP_VER` (on beta, `APP_BETA` too) in `src/app/060-map-tiles.js`, and join the parts. The numbers must be the same, or phones never take the new version.
+1. Change `VERSION` in `sw.js`, `version` at the end of `tutorial.js`, and `APP_VER` (on beta, `APP_BETA` too) in `src/app/060-map-tiles.js`, and join the parts. The numbers must be the same, or phones never take the new version.
 2. Write the release under **What changed** below. The release that was there moves to [docs/changelog/](docs/changelog/).
 3. A push to `beta` builds the beta APK and the website's `/beta/` copy, for the testers. A push to `main` builds the users' APK and the website.
 
