@@ -223,7 +223,7 @@
     try { tell(); } catch (e) { /* the light stays on this page */ }
     var L = $('selL'); if (!L) return; var o = [], kk = k(), g = 3 / kk;
     /* (stage 35, item 121, the owner: "Highlight on the SLD which side it is being selected") the left and right cables picked on a closure's page */
-    if (window.UIspl && window.UIspl.sidesLit) { var taken = []; window.UIspl.sidesLit().forEach(function (s) { o.push(sideG(s, kk, taken)); }); window.UIspl.othersLit().forEach(function (s) { o.push(sideG(s, kk, taken, true)); }); }
+    if (window.UIspl && window.UIspl.sidesLit) { var taken = []; window.UIspl.sidesLit().forEach(function (s) { o.push(sideG(s, kk, taken)); }); window.UIspl.othersLit().concat(window.UIterm && window.UIterm.lettersLit ? window.UIterm.lettersLit() : []).forEach(function (s) { o.push(sideG(s, kk, taken, true)); }); }
     if (ST.lit && ST.mode === 'view' && ST.sel.indexOf(ST.lit) < 0) { var lb = boxOf(ST.lit); if (lb) o.push('<rect class="hv lit" x="' + f2(lb[0] - g) + '" y="' + f2(H - lb[3] - g) + '" width="' + f2(lb[2] - lb[0] + 2 * g) + '" height="' + f2(lb[3] - lb[1] + 2 * g) + '" rx="' + f2(2 / kk) + '"/>'); } /* ((stage 40, item 155) lit by a tap) */
     if (ST.hover && ST.mode === 'view' && ST.hover !== ST.lit) { var hb = boxOf(ST.hover); if (hb) o.push('<rect class="hv" x="' + f2(hb[0] - g) + '" y="' + f2(H - hb[3] - g) + '" width="' + f2(hb[2] - hb[0] + 2 * g) + '" height="' + f2(hb[3] - hb[1] + 2 * g) + '" rx="' + f2(2 / kk) + '"/>'); }
     /* (demo 4, the owner: "highlight them so that users can see where is the part we are working with ... a highlight on which end to end

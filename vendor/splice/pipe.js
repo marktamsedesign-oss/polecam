@@ -40,7 +40,15 @@
     var kindOf = function (B, id) { if (String(id).indexOf('off:') === 0) return 'end'; var p = B.ptBy[id]; return !p ? '' : p.type === 'closure' ? 'closure' : p.type === 'dnap' || p.type === 'nap' ? 'dnap' : p.type === 'meet' ? 'meet' : 'end'; }; /* ((stage 39, item 149) a NAP box splices as a dummy NAP does: the main through it, its drop fibers ending on its splitters) */ /* (stage 37, item 141: 'meet', cables that meet with no closure: no splicing, no end) */
     /* (demo 4, the owner: "dummy NAP and hybrid closure act the same thing.. the only difference is that it size and dummy NAP can be serve as ODF of
        SmallCells") a dummy NAP splices like a closure (its joins, the main through its pair port) and also ends connections on its ports */
-    var splicer = function (B, id) { var k = kindOf(B, id); return k === 'closure' || k === 'dnap'; };
+    /* (beta 8.2, the owner, 1 Jan 2027: "some ODF has 2 or more cables ... also allow splicing to a different cable acting as a closure all inside the ODF") an ODF with fibers of two of its cables spliced to each other (A.term[id].ff) splices as a dummy NAP does: a fiber spliced there goes on, the others end on its ports. B.odfJ: { id: its splices }, set by derive */
+    var odfJ = function (B, id) { return !!(B.odfJ && B.odfJ[id]); };
+    function odfJoins(B, A) {
+      var o = {}; Object.keys(A.term || {}).forEach(function (id) { var L = (A.term[id] || {}).ff, at = netOf(B).at.get(id) || [], seen = {}, J = []; if (!Array.isArray(L) || !L.length || kindOf(B, id) !== 'end') return;
+        var ok = function (e) { var p = e && at.filter(function (q) { return q.key === e.k; })[0]; return !!p && +e.f >= 1 && +e.f <= p.size && !seen[ekey(e.k, +e.f)]; };
+        L.forEach(function (j) { if (!j || !ok(j.a) || !ok(j.b) || j.a.k === j.b.k) return; seen[ekey(j.a.k, +j.a.f)] = seen[ekey(j.b.k, +j.b.f)] = 1; J.push({ a: { k: j.a.k, f: +j.a.f }, b: { k: j.b.k, f: +j.b.f }, st: ST8.indexOf(j.st) >= 0 ? j.st : 'planned' }); }); if (J.length) o[id] = J; });
+      return Object.keys(o).length ? o : null;
+    }
+    var splicer = function (B, id) { var k = kindOf(B, id); return k === 'closure' || k === 'dnap' || odfJ(B, id); };
     var farOf = function (p, id) { return p.from === id ? p.to : p.from; };
     /** the main FOC at a closure: a cable passing through (two of its pieces end here; the biggest if several), else its biggest cable (one hole) */
     function mainOf(B, id) {
@@ -138,11 +146,12 @@
     }
     /* ---------- each closure now: the user's joins (A.spl) where it was changed, else the app's choice ---------- */
     function closOf(B, A, auto, id, term, strS) {
-      var M = mainOf(B, id), ends = (netOf(B).at.get(id) || []).map(function (p) { return p.key; }), user = A.spl && A.spl[id], src = user || auto.get(id) || { joins: [], cut: [] };
+      var OJ = odfJ(B, id) ? B.odfJ[id] : null; if (OJ) { strS = null; term = null; } /* (an ODF: only what the user spliced there; nothing passes through uncut) */
+      var M = OJ ? null : mainOf(B, id), ends = (netOf(B).at.get(id) || []).map(function (p) { return p.key; }), user = OJ ? { joins: OJ, cut: [] } : A.spl && A.spl[id], src = user || auto.get(id) || { joins: [], cut: [] };
       var byK = netOf(B).byK, okE = function (e) { var p = e && byK.get(e.k); return !!p && ends.indexOf(e.k) >= 0 && e.f >= 1 && e.f <= p.size; };
       var joins = [], idx = new Map(), bad = [], found = [], hit = [], fcut = new Set();
       /* (item 59) the joins found here first: a splice of this work on one of their fibers is left out, and said (hit) */
-      foundOf(B, A, id).forEach(function (j) { var o = { at: id, a: j.a, b: j.b, st: 'tested', found: true, auto: false }; o.id = id + ':' + ekey(o.a.k, o.a.f) + '~' + ekey(o.b.k, o.b.f);
+      (OJ ? [] : foundOf(B, A, id)).forEach(function (j) { var o = { at: id, a: j.a, b: j.b, st: 'tested', found: true, auto: false }; o.id = id + ':' + ekey(o.a.k, o.a.f) + '~' + ekey(o.b.k, o.b.f);
         idx.set(ekey(o.a.k, o.a.f), o); idx.set(ekey(o.b.k, o.b.f), o); found.push(o); if (M && M.ends.length === 2) [o.a, o.b].forEach(function (e) { if (M.ends.indexOf(e.k) >= 0) fcut.add(e.f); }); });
       (src.joins || []).forEach(function (j) {
         if (!okE(j.a) || !okE(j.b)) return; var o = { at: id, a: { k: j.a.k, f: +j.a.f }, b: { k: j.b.k, f: +j.b.f }, st: ST8.indexOf(j.st) >= 0 ? j.st : 'planned', auto: !!j.auto };
@@ -168,7 +177,7 @@
         }
       }
       var express = M && M.ends.length === 2 ? SP.parseRanges('1-' + M.size).filter(function (f) { return !cut.has(f); }) : [];
-      return { id: id, main: M, ends: ends, user: !!user, joins: joins, idx: idx, cut: cut, cutBase: cutBase, express: express, twice: bad, dnap: kindOf(B, id) === 'dnap', term: tm || new Map(),
+      return { id: id, main: M, ends: ends, user: !!user, joins: joins, idx: idx, cut: cut, cutBase: cutBase, express: express, twice: bad, dnap: kindOf(B, id) === 'dnap', odf: !!OJ, term: tm || new Map(),
         str: str, strS: strS || null, strF: strF, nostr: ((user && user.nostr) || []).map(Number), found: found, fcut: fcut, hit: hit };
     }
   
@@ -182,7 +191,7 @@
           var S = C(at), j = S.idx.get(ekey(cur.k, cur.f)), nx = null;
           if (j) { var o = j.a.k === cur.k && j.a.f === cur.f ? j.b : j.a; nx = { k: o.k, f: o.f }; joins.push({ at: at, j: j }); }
           else if (S.main && S.main.ends.length === 2 && S.main.ends.indexOf(cur.k) >= 0 && !S.cut.has(cur.f)) nx = { k: S.main.ends[0] === cur.k ? S.main.ends[1] : S.main.ends[0], f: cur.f, ex: true };
-          if (!nx) return kindOf(B, at) === 'dnap' ? { ok: true, end: at, steps: steps, joins: joins } : { ok: false, stop: at, steps: steps, joins: joins }; /* (a dummy NAP: ends on its port) */
+          if (!nx) return kindOf(B, at) === 'dnap' || odfJ(B, at) ? { ok: true, end: at, steps: steps, joins: joins } : { ok: false, stop: at, steps: steps, joins: joins }; /* (a dummy NAP: ends on its port) */
           var sk = at + '>' + ekey(nx.k, nx.f); if (seen[sk]) return { ok: false, stop: at, steps: steps, joins: joins, loop: true }; seen[sk] = 1;
           cur = { k: nx.k, f: nx.f, from: at, to: farOf(byK.get(nx.k), at), ex: !!nx.ex }; steps.push(cur);
         }
@@ -194,12 +203,12 @@
   
     /* ---------- everything for one state: the closures, the connections, the joins no connection uses, the conflicts, the engine's model ---------- */
     function derive(ctx, A, set, opt) {
-      opt = opt || {}; var B = ctx.B, auto = autoOf(B, ctx.plan, set), cache = new Map();
+      opt = opt || {}; var B = ctx.B; B.odfJ = odfJoins(B, A); var auto = autoOf(B, ctx.plan, set), cache = new Map();
       /* (the fibers the app's connections end on at each dummy NAP, cable end by cable end) */
       var term = new Map(); (ctx.plan.legs || []).forEach(function (l) { if (!l.routed || l.bad || l.state === 'future' || !l.fibers.length) return; [[l.a, l.fibers[0]], [l.b, l.fibers[l.fibers.length - 1]]].forEach(function (x) { if (kindOf(B, x[0]) !== 'dnap') return; if (!term.has(x[0])) term.set(x[0], new Map()); var m = term.get(x[0]); m.set(x[1].key, (m.get(x[1].key) || []).concat(x[1].list)); }); });
       var strS = strRule(B, A, term);
       var C = function (id) { if (!cache.has(id)) cache.set(id, closOf(B, A, auto, id, term, strS.get(id))); return cache.get(id); };
-      var closures = B.points.filter(function (p) { return (p.type === 'closure' || p.type === 'dnap' || p.type === 'nap') && (netOf(B).at.get(p.id) || []).length; }).map(function (p) { return C(p.id); });
+      var closures = B.points.filter(function (p) { return (p.type === 'closure' || p.type === 'dnap' || p.type === 'nap' || odfJ(B, p.id)) && (netOf(B).at.get(p.id) || []).length; }).map(function (p) { return C(p.id); });
       var tr = tracer(B, C), at = netOf(B).at, used = new Set(), conns = [], stops = [], seenPath = new Set();
       /* where connections start: the work's start, then the other new sites and dummy NAPs (a path found from both ends: once) */
       var starts = [A.start].concat(B.points.filter(function (p) { return (p.type === 'site' || p.type === 'dnap') && p.status === 'new' && p.id !== A.start; }).map(function (p) { return p.id; })).filter(Boolean);
@@ -560,7 +569,7 @@
       /* (Beta 7.33: a new dummy NAP: its splices as its page counts them, each pigtail one, and its terminations its pigtails, the spare ones
          too; one outside the job none; an existing one as before: its joins, and the ports its connections end on) */
       if (t === 'dnap' && st !== 'existing') { var nd = dnBy[p.id] && !dnBy[p.id].beyond ? count(K, p.id) : 0; if (nd) { o.spl.push({ id: p.id, n: nd }); o.splN += nd; } }
-      else if ((t === 'closure' || t === 'dnap') && n) { o.spl.push({ id: p.id, n: n }); o.splN += n; }
+      else if ((t === 'closure' || t === 'dnap' || (S && S.odf)) && n) { o.spl.push({ id: p.id, n: n }); o.splN += n; } /* ((beta 8.2) and the splices made inside an ODF) */
       /* ((stage 39, item 149) a NAP box: each fiber of the main dropped to a splitter one splice, and its joins) */
       else if (t === 'nap') { var nn = (dnBy[p.id] && !dnBy[p.id].beyond ? dnapCount(K, p.id) : 0) + n; if (nn) { o.spl.push({ id: p.id, n: nn }); o.splN += nn; } }
       if ((t === 'closure' || t === 'dnap') && n) { var ns = S.strF.length; if (ns) { o.str.push({ id: p.id, n: ns }); o.strN += ns; } }

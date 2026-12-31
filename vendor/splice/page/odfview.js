@@ -45,7 +45,7 @@
       if (!w || own) L.push(c); else L[L.length - 1] = w + ', ' + (/ to /i.test(w) || ACT.test(w) ? c.replace(/^[fp]\s*(?=\d)/i, '') : c.replace(/^f\s*(?=\d)/i, '')); });
     return L;
   }
-  /** The line itself. o: { id (the box's id), say (its line's id), go (its button's id), act: the button's attribute, v, ph, aria, keys: [[what it writes, its words]], msg, bad, off (the button), pick: the button before it }. The keys stand under it, over what is below, while it is typed in: nothing moves when it is left. */
+  /** The line itself. o: { id (the box's id), say (its line's id), go (its button's id), act: the button's attribute, v, ph, aria, keys: [[what it writes, its words]], msg, bad, off (the button), pick: the button before it }. The keys open above it, over what is there, while it is typed in: nothing moves when it is left. */
   function typeRow(o) {
     return '<div class="tmms ' + (o.cls || '') + '" id="' + o.box + '"><div class="tmtype">' + (o.pick || '') + '<input type="text" id="' + o.id + '" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" value="' + esc(o.v || '') + '" placeholder="' + esc(o.ph) + '" aria-label="' + esc(o.aria) + '"><button type="button" class="btn sm" ' + o.act + ' id="' + o.go + '"' + (o.off ? ' disabled' : '') + '>Do it</button></div>' +
       '<p class="tmsay' + (o.bad ? ' bad' : '') + '" id="' + o.say + '" role="status"' + (o.msg ? '' : ' hidden') + '>' + esc(o.msg || '') + '</p><div class="okeys" role="group" aria-label="Write for me">' + o.keys.map(function (k) { return '<button type="button" class="okey" tabindex="-1" data-okey="' + esc(k[0]) + '" data-for="' + o.id + '">' + esc(k[1]) + '</button>'; }).join('') + '</div></div>';

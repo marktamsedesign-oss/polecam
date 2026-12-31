@@ -454,7 +454,7 @@
     var asksLive = f && (ex || c.qs.some(function (q) { return q.key === 'live:' + id; }));
     /* (demo 7, item 48) a dummy NAP's ports here are its ODF ports (pigtails) only; none: no ports */
     var pgv = dnN >= 0 ? window.UIenc.pigOf(id) : null, fcap = !f ? 0 : dnN < 0 || pgv != null || dnN > 0 ? window.UIenc.portsN(f) : 0; /* (Beta 7.33: its pigtails, as drawn) */
-    if (f && fcap) {
+    if (f && fcap && !(window.UIterm && window.UIterm.joining(id))) { /* ((beta 8.2) two cables open to be spliced to each other: their fibers, not the ports) */
       var v = asksLive ? liveOf(id) : '', on = v === '?' || !v || !/^\d/.test(v) ? [] : SP.parseRanges(v), legP = {}, fpt = 12, T = window.UIterm, ps = T ? T.pstOf(id) : {}, br = brushOf(id, asksLive), cw = [];
       f.legs.forEach(function (l) { var L = ST.connBy[l.leg]; if (L) { l.ports.forEach(function (pp) { legP[pp] = L; }); if (cw.indexOf(L) < 0) cw.push(L); } });
       /* (stage 33, item 101) the key as a brush: pick Live, Reserve, Broken or Vacant, then tap ports (a row's button: its 12); this work's
