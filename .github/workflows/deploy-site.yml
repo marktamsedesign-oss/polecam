@@ -41,11 +41,13 @@ jobs:
 
       - name: Assemble the website
         run: |
+          # each branch's app: at the top of the repository or, after Move 4 of docs/STRUCTURE.md, in app/ (the two branches can differ meanwhile)
+          from() { [ -f "$1/app/index.html" ] && echo "$1/app/" || echo "$1/"; }
           mkdir -p site
-          rsync -a --exclude '.git' --exclude '.github' --exclude 'site' --exclude 'beta-src' --exclude '*.pmtiles' --exclude 'tests' ./ site/
-          if [ -f beta-src/index.html ]; then
+          rsync -a --exclude '.git' --exclude '.github' --exclude 'site' --exclude 'beta-src' --exclude '*.pmtiles' --exclude 'tests' "$(from .)" site/
+          if [ -f "$(from beta-src)index.html" ]; then
             mkdir -p site/beta
-            rsync -a --exclude '.git' --exclude '.github' --exclude '*.pmtiles' --exclude 'tests' beta-src/ site/beta/
+            rsync -a --exclude '.git' --exclude '.github' --exclude '*.pmtiles' --exclude 'tests' "$(from beta-src)" site/beta/
             sed -i 's/"name": "G-eSAA"/"name": "G-eSAA Beta"/; s/"short_name": "G-eSAA"/"short_name": "G-eSAA Beta"/' site/beta/manifest.json
             echo "beta website: $(grep -o "polecam-v[0-9.a-z-]*" site/beta/sw.js | head -1)"
           else
