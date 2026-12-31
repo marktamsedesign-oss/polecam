@@ -39,7 +39,7 @@ test('one tap: a closure’s fibers, an LCP’s feed, an output’s fiber, a NAP
   assert.equal(plan(v2, E.tie(B, z, 'c:r2:u', 9, 'n:a6:1', 1).A).lcp['a5:1'].outs[1].f, 9);
   /* what cannot be: said, nothing changed */
   for (const [pl, a, fa, b, fb, w] of [[p, 'c:r2:u', 2, 'c:r2:d', 2, /goes on by itself/], [p, 'c:r2:d', 2, 's:a2:1', 0, /from the ODF’s side/], [p, 'c:r2:u', 2, 's:a2:1', 0, /needs its light/], [p, 's:a2:1', 0, 'n:a2:2', 1, /takes the feed/], [p, 'c:r4:d', 1, 's:a2:1', 1, /not this way/], [c, 'c:r1:u', 1, 'c:r1:d', 1, /goes on by itself/]]) { const r = E.tie(B, pl, a, fa, b, fb); assert.ok(!r.A && !r.O, String(w)); assert.match(r.no, w); }
-  { const r = E.tie(B, E.at(B, 'pt:odf'), 'o:', 1, 'c:r1:d', 3); assert.deepEqual(r.A.ports, { 1: ['r1', 3], 3: ['r1', 1] }, 'a port on another fiber: the two change places'); } /* (changed on purpose in Beta 8.0, the owner, 31 Dec 2026: "allow that the ODN ODF port can be re-terminated on a different fiber in the same way as the access"; it was refused before) */
+  { const r = E.tie(B, E.at(B, 'pt:odf'), 'o:', 1, 'c:r1:d', 3); assert.ok(!r.A && /its own panel/.test(r.no)); } /* (changed on purpose in Beta 8.1, the owner, 31 Dec 2026: "on the ODF for termination, can we make the fiber to port termination and deletion be the same with the Access/Core?": the ODF has ACCESS's screen, odn-odf-port-on-another-fiber) */
   assert.deepEqual(E.tie(B, E.at(B, 'lcp:b2:1'), 's:b2:1', 2, 'c:r3:d', 4).ask, { l: 'b2:1', out: 2 }, 'a capped output: its NAP is asked first');
 });
 test('several at once and typed: one change; what is spliced so already stays', () => {

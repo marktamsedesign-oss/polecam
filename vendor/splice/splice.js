@@ -4221,7 +4221,7 @@
   /* ---------- build: the sheets of a drawing ---------- */
   const HEADS = { access: { sld: 'SINGLE LINE DIAGRAM', detailed: 'SPLICING DETAILS', ftp: 'FIBER TERMINATION PLAN' }, broadband: { sld: 'SPLICING SINGLE LINE DIAGRAM', detailed: 'SPLICING DETAILS' } };
   /* (beta 7.72, ODN session 8) an ODN's drawings: worked out and laid out in ../odn/spldraw.js with this kit; the title block, the logo, the sheet numbers and the files are these */
-  const KIT = { Gfx, textW, wrap, table, xf, block, primBox, flowLegend, AREA, SH, partBoxes, applyEdits };
+  const KIT = { Gfx, textW, wrap, table, xf, block, primBox, flowLegend, AREA, SH, partBoxes, applyEdits, portNotes, fmtRanges };
   const ODW = () => (typeof self !== 'undefined' ? self : globalThis).GeOdnDraw || (typeof module === 'object' && typeof require === 'function' ? require('../odn/spldraw.js') : null);
   /** (beta 7.84) An ODN's sheets of one view as changed by hand (E: that view's edits, as CORE's and ACCESS's: applyEdits): move, size, turn, colour, highlight, words, format, hide, and the text boxes ('@notes'). i: one of them only. */
   const ODK = { nap: 'nap', lcp: 'lcp', clo: 'closure', pt: 'site' }, odnKind = k => partKind(k, id => ODK[String(id || '').split('=')[0]] || 'point');
