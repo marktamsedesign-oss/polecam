@@ -568,6 +568,7 @@
     splicePut2(c.name, { v: 2, ...JSON.parse(txt), at: now, by: (S.user && S.user.name) || '', o: cefMe(), made: (old && old.made) || (v1 && v1.made) || now });
     if (!lockOnly) changedAfterApproval(c.name, 'splice');
     if (!lockOnly) cloSplTouched(c.name, old, nw); // ((beta 7.59) splicing work at a box the app added: the user's from then on
+    if (isOdn(c.name) && JSON.stringify((old && old.A && old.A.nos) || null) !== JSON.stringify(nw.A.nos || null)) odnSync('splice').then((n) => { if (!n) return; c.wrote = true; if (S.project === c.name) renderPoles(); }).catch((e) => LOG.warn('odn.sync', errInfo(e))); // ((beta 8.0, data link 60) an LCP on another ODF port has that port's number: on its record and the map at once, also with the views side by side)
     return { ok: true, msg: '' };
   }
   /** The page saves as the user works: the answers only. Nothing is written when nothing changed (looking never changes its saved

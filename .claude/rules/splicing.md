@@ -9,6 +9,15 @@ paths:
 
 # Splicing details, and automatic closures
 
+## Ports, letters and the loss budget (beta 8.0)
+
+The owner (31 Dec 2026). The same files serve Core, Access and the ODN; keep it so:
+
+- **The test of a port** (`vendor/splice/page/porttest.js`, `window.UIport`): a double-click or double-tap on any port of an ODF. The second tap is known by its place and the event's own time, never by when the page has drawn again, and takes back what the first one did. A PDF must begin with `%PDF` and is 20 MB at most (`splAddDoc`).
+- **All info: how it is worked out** (`odftest.js`): its lines add up to the budget shown; a new part of the budget gets its line.
+- **The letters of a closure's cable ends on the drawings** (`vendor/splice/page/letters.js`, `window.UIletters`) come from the letters of the panel (`tagOf`, `p.tag`), only while that closure is open. They are on the screen only, never in the DXF or PDF.
+- **Tests:** `tests/regression/` `odf-port-double-click-otdr-and-power-meter`, `splice-letters-on-the-drawing` (`.spec.cjs`), `odn-odf-port-on-another-fiber.test.cjs`, `link-odn-odf-ports-by-hand-on-every-page.spec.cjs`.
+
 ## Splicing drawings that can be followed (7.71)
 
 README "What changed", beta 7.71 / 2.45.72 (the owner, 23 Dec: "i cannot see where the wires is going"). Keep these:

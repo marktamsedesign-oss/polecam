@@ -1583,10 +1583,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.88';
+  const APP_VER = '2.46.0';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.86'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '8.0'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = BETA_APP; // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -33975,6 +33975,7 @@
     splicePut2(c.name, { v: 2, ...JSON.parse(txt), at: now, by: (S.user && S.user.name) || '', o: cefMe(), made: (old && old.made) || (v1 && v1.made) || now });
     if (!lockOnly) changedAfterApproval(c.name, 'splice');
     if (!lockOnly) cloSplTouched(c.name, old, nw); // ((beta 7.59) splicing work at a box the app added: the user's from then on
+    if (isOdn(c.name) && JSON.stringify((old && old.A && old.A.nos) || null) !== JSON.stringify(nw.A.nos || null)) odnSync('splice').then((n) => { if (!n) return; c.wrote = true; if (S.project === c.name) renderPoles(); }).catch((e) => LOG.warn('odn.sync', errInfo(e))); // ((beta 8.0, data link 60) an LCP on another ODF port has that port's number: on its record and the map at once, also with the views side by side)
     return { ok: true, msg: '' };
   }
   /** The page saves as the user works: the answers only. Nothing is written when nothing changed (looking never changes its saved

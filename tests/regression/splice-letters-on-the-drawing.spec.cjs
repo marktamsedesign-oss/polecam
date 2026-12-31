@@ -15,6 +15,12 @@ const onDrawing = (fr) => fr.evaluate(() => {
     const lines = S[n].prims.filter((q) => q.k === 'pl' && !q.close && q.tr && (Array.isArray(q.tr[0]) ? q.tr : [q.tr]).some((t) => t[1] === e.fid)), off = e.t === 'cab' ? Math.min(...lines.flatMap((q) => q.pts.slice(1).map((b, i) => seg(foot, q.pts[i], b)))) : 0;
     return { sheet: n, end: g.dataset.end, l: g.querySelector('text').textContent, off, x, y, r, over: S[n].prims.filter((q) => { if (q.k !== 'tx' || !String(q.s).trim()) return false; const b = SP.primBox([q]); return x - r * 0.8 < b[2] && x + r * 0.8 > b[0] && y - r * 0.8 < b[3] && y + r * 0.8 > b[1]; }).map((q) => q.s) }; });
 });
+test('on a phone too: every letter whole on its sheet, also where the drawing is small', { timeout: 100000 }, async (t) => {
+  const env = await R.start(); t.after(() => env.stop()); const name = 'DEMO LETTERS PHONE', L = W.toApp(name), { page, errors } = await env.open({ dev: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, user: R.JUAN, project: name, projects: { [name]: { recs: L.recs, meta: L.meta } } }), fr = await Q.openSplicing(page); let n = 0;
+  for (const v of ['sld', 'det']) { await fr.evaluate((x) => document.querySelector(`[data-view="${x}"]`).click(), v); await fr.waitForSelector('.osh svg'); const refs = await fr.evaluate(() => { const B = window.AskPage.state.B; return B.joints.map((j) => 'clo:' + j.fid).concat(B.lcps.map((l) => 'lcp:' + l.key), 'pt:' + (B.odf.rec || B.olt.id)); });
+    for (const ref of refs) { await fr.evaluate((r) => window.AskPage.panel().open(r), ref); await page.waitForTimeout(140); const S = await fr.evaluate(() => [window.Splice.SHEET.W, window.Splice.SHEET.H]); for (const g of await onDrawing(fr)) { n++; assert.ok(g.x - g.r >= 0 && g.y - g.r >= 0 && g.x + g.r <= S[0] && g.y + g.r <= S[1], `${v} ${ref}: ${g.l} at ${g.x}, ${g.y} is off the sheet`); assert.deepEqual(g.over, [], `${v} ${ref}: ${g.l} over words`); } } }
+  assert.ok(n >= 12, `${n} letters`); assert.deepEqual(errors, []);
+});
 for (const [ver, N] of [[2, W], [1, V1]]) test(`ODN, Version ${ver}: every closure, LCP and the ODF: each cable end has its letter on both drawings, the panel’s own`, { timeout: 110000 }, async (t) => {
   const env = await R.start(); t.after(() => env.stop()); const name = `DEMO ODN LETTERS ${ver}`, L = N.toApp(name), { page, errors } = await env.open({ dev: R.COMPUTER, user: R.JUAN, project: name, projects: { [name]: { recs: L.recs, meta: L.meta } } }), fr = await Q.openSplicing(page); let n = 0;
   for (const v of ['sld', 'det']) {

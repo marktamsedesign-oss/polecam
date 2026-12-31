@@ -14,9 +14,10 @@
     for (var j = 1; j < q.length; j++) { var a = q[j - 1], b = q[j], len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len > 1e-9 && d <= len) return { p: [a[0] + (b[0] - a[0]) * d / len, a[1] + (b[1] - a[1]) * d / len], u: [(b[0] - a[0]) / len, (b[1] - a[1]) / len] }; d -= len; }
     return null;
   }
-  function place(q, c, rU, kk, avoid) {
+  /* (within: the sheet [x0, y0, x1, y1] it has to stay on, where there is one) */
+  function place(q, c, rU, kk, avoid, within) {
     var L = 0; for (var j = 1; j < q.length; j++) L += Math.hypot(q[j][0] - q[j - 1][0], q[j][1] - q[j - 1][1]);
-    var gap = 2 / kk, free = function (at, r) { var m = r + gap; for (var i = 0; i < avoid.length; i++) { var b = avoid[i]; if (at[0] - m < b[2] && at[0] + m > b[0] && at[1] - m < b[3] && at[1] + m > b[1]) return false; } return true; };
+    var gap = 2 / kk, free = function (at, r) { var m = r + gap; if (within && (at[0] - m < within[0] || at[1] - m < within[1] || at[0] + m > within[2] || at[1] + m > within[3])) return false; for (var i = 0; i < avoid.length; i++) { var b = avoid[i]; if (at[0] - m < b[2] && at[0] + m > b[0] && at[1] - m < b[3] && at[1] + m > b[1]) return false; } return true; };
     var R = [rU, rU * 0.78, Math.max(rU * 0.6, 6 / kk)];
     for (var ri = 0; ri < R.length; ri++) {
       var r = R[ri], d0 = Math.max(Math.min(7, L * 0.5), r + 14 / kk), step = Math.max(r * 0.5, 0.2), near = Math.min(L - r * 0.5, d0 + Math.max(r * 3, Math.min(60 / kk, 16))), far = Math.min(L - r * 0.5, d0 + 260 / kk), d, a;
