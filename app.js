@@ -33975,7 +33975,6 @@
     splicePut2(c.name, { v: 2, ...JSON.parse(txt), at: now, by: (S.user && S.user.name) || '', o: cefMe(), made: (old && old.made) || (v1 && v1.made) || now });
     if (!lockOnly) changedAfterApproval(c.name, 'splice');
     if (!lockOnly) cloSplTouched(c.name, old, nw); // ((beta 7.59) splicing work at a box the app added: the user's from then on
-    if (isOdn(c.name) && JSON.stringify((old && old.A && old.A.nos) || null) !== JSON.stringify(nw.A.nos || null)) odnSync('splice').then((n) => { if (!n) return; c.wrote = true; if (S.project === c.name) renderPoles(); }).catch((e) => LOG.warn('odn.sync', errInfo(e))); // ((beta 8.0, data link 60) an LCP on another ODF port has that port's number: on its record and the map at once, also with the views side by side)
     return { ok: true, msg: '' };
   }
   /** The page saves as the user works: the answers only. Nothing is written when nothing changed (looking never changes its saved
@@ -34413,7 +34412,7 @@
     }
     return out;
   }
-  window.__spliceHost = { net: () => (splNow ? netOf(splNow.name) : 'access') /* ((beta 7.72) the cable ID's letter */, init: () => spliceInit(), data: async () => { if (splNow) await splSymRead(splNow.name); return splNow ? spliceData(splNow.name) : null; }, save: (o) => spliceSave(o), odnSave: (o) => odnSplSave(o && typeof o === 'object' ? o : {}), // (beta 7.72, ODN session 7)
+  window.__spliceHost = { net: () => (splNow ? netOf(splNow.name) : 'access') /* ((beta 7.72) the cable ID's letter */, init: () => spliceInit(), data: async () => { if (splNow) await splSymRead(splNow.name); return splNow ? spliceData(splNow.name) : null; }, save: (o) => spliceSave(o), odnSave: (o) => odnSplSave(o && typeof o === 'object' ? o : {}), odnIds: async () => { const c = splNow; if (!c || !isOdn(c.name) || !(await odnSync('splice'))) return 0; c.wrote = true; if (S.project === c.name) renderPoles(); return 1; } /* ((beta 8.0, data link 60) an LCP on another ODF port has that port's number: on its record and the map at once, also with the views side by side; asked for by the page after its own writes, never beside them) */, // (beta 7.72, ODN session 7)
     lit: () => (splNow && lk && lk.project === splNow.name ? JSON.parse(JSON.stringify(lk.q)) : null), // (beta 7.83) what is lit on the Map or the Drawing as the page opens
     light: (q) => { if (!splNow || splNow.name !== S.project || isAcc(splNow.name)) return; if (q) splNow.light = JSON.parse(JSON.stringify(q)); else splNow.light = null; lkSet(splNow.light, true, 'spl').catch((e) => LOG.warn('odn.link', errInfo(e))); }, // (beta 7.77) the link highlighted on the splicing page: on the Map and the Drawing too
     napArea: (key) => odnNapArea(String(key || '')), napAreaGo: (key, w, place) => guard(() => odnNapAreaGo(String(key || ''), w, place), 'Not opened'), // (beta 7.83)
