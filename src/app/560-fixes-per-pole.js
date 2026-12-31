@@ -641,8 +641,8 @@
     recs: (name) => points.filter((p) => p.project === (name || S.project)).map((p) => ({ id: p.id, poleId: p.poleId, updated: p.updated, by: p.by || '', photos: photosOf(p).map((x) => ({ pid: x.pid })) })), // (beta 3.3: + by, photos)
     refs: () => JSON.parse(JSON.stringify(S.refs || {})), job: () => (mbxJob ? { ...mbxJob } : null), siteRows: (n) => siteInfoRows(n || S.project), fx: fxTestHooks };
   $('brandVer').textContent = `v${APP_VER}`; // the version beside the name (v2.15)
-  /* (beta 7.80, interface fix 6) a phone's top bar has no room for the app's name: the beta app keeps a small tag there, so that nobody takes it for the real one */
-  const betaTag = (on) => { let e = $('betaTop'); if (on && !e) { e = document.createElement('span'); e.id = 'betaTop'; e.className = 'betatag'; e.textContent = 'BETA'; if (TEST) { const t = document.createElement('i'); t.textContent = 'TEST DATA'; e.classList.add('test'); e.append(t); } $('projectBtn').before(e); } if (e) e.hidden = !on; }; betaTag(BETA);
+  /* The beta app says so beside its version (v2.43), on a phone too (beta 8.0: in the one button at the top left; 7.80 had a tag of its own there). */
+  const betaTag = (on) => { let e = $('betaTag'); if (on && !e) { e = document.createElement('span'); e.id = 'betaTag'; e.className = 'betatag'; e.textContent = `BETA ${APP_BETA}`; if (TEST) { const t = document.createElement('i'); t.textContent = 'TEST DATA'; e.classList.add('test'); e.append(t); } $('brandVer').after(e); } if (e) e.hidden = !on; }; betaTag(BETA);
   /** (beta 7.85, settings 1.3) To the test data, and back: what is open is kept first, then the app starts again with the other store. Only from a tap. */
   async function testSwitch() {
     if (!BETA) return; if (reloadBlocked()) { toast('Close the photo or the record first', 4000); return; }
@@ -652,7 +652,6 @@
     try { window.name = ''; history.replaceState(null, '', location.pathname); } catch (e) { /* as it is */ } location.reload();
   }
   if (BETA) { // v2.43: G-eSAA Beta says so everywhere a tester looks
-    const tag = document.createElement('span'); tag.className = 'betatag'; tag.textContent = `BETA ${APP_BETA}${TEST ? ' \u00b7 TEST DATA' : ''}`; if (TEST) tag.classList.add('test'); $('brandVer').after(tag);
     document.title = 'G-eSAA Beta'; document.documentElement.classList.add('beta'); if (TEST) document.documentElement.classList.add('testdata'); // ((beta 7.85) TEST DATA before every page's title too)
     /* The beta reads the same spreadsheet through its own web-app address (a second deployment that runs the newer sheet
        script), so testers see the real sites, keys and credits while the users' address stays on the older script. */
@@ -689,6 +688,16 @@
      record or the marking screen is open, so a stray tap during capture or editing does nothing. */
   const verNum = (v) => String(v || '').split('.').map((x) => parseInt(x, 10) || 0);
   const verNewer = (a, b) => { const x = verNum(a), y = verNum(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+  /* (beta 8.0, the owner, 31 Dec 2026: "can you bring back the version and new version capture on the upper left button?") A newer version is marked on the app's name at the top left (New version; a phone: NEW), and one tap there gets it: on the website it is the
+     copy that waits (sw.js), in the APK the number on the website. newV: null, or { label }. */
+  const verOf = (txt) => { const m = /polecam-(?:beta-)?v(\d+\.\d+\.\d+)(?:-b(\d+(?:\.\d+)*))?/.exec(String(txt || '')); return m ? { v: m[1], b: m[2] || '' } : null; }, verLater = (x) => !!x && (verNewer(x.v, APP_VER) || (BETA && x.v === APP_VER && !!x.b && verNewer(x.b, APP_BETA))), verSay = (x) => (x ? `${x.v}${BETA && x.b ? ` beta ${x.b}` : ''}` : '');
+  let newV = null; const brandSay = $('brandBtn').getAttribute('aria-label'), brandTip = $('brandBtn').title;
+  function newMark(x) { newV = x; $('brandNew').hidden = !x; const s = x ? `${APP_NAME}: ${x.label ? `version ${x.label}` : 'a new version'} is ${NATIVE ? 'out' : 'ready'}. Tap to get it` : ''; $('brandBtn').setAttribute('aria-label', s || brandSay); $('brandBtn').title = s || brandTip; $('setUpdate').querySelector('span').textContent = x ? `Get the new version${x.label ? ` ${x.label}` : ''}` : 'Check for a new version'; }
+  /** The website's copy of a newer version is on the device, whole, and waits: marked, with its number when it can be read. */
+  async function newWaits() { newMark(newV || { label: '' }); try { const L = (await caches.keys()).filter((k) => /^polecam-(beta-)?v/.test(k) && /^polecam-beta-/.test(k) === BETA).map(verOf).filter(verLater).sort((a, b) => (verNewer(a.v, b.v) || (a.v === b.v && verNewer(a.b, b.b)) ? -1 : 1)); if (L.length) newMark({ label: verSay(L[0]) }); } catch (e) { /* (marked without its number) */ } }
+  /** The APK: the number on the website, asked quietly (as the app starts, and when it is come back to after some hours). */
+  let verAt = 0; async function verLook() { if (!NATIVE || navigator.onLine === false || Date.now() - verAt < 6 * 3600000) return; const w = webBase(), base = BETA && w ? w.replace(/\/*(?:beta\/*)?$/, '/beta/') : w; if (!base) return; verAt = Date.now(); /* (the beta APK: the beta's website, whatever the company's list says) */ try { const x = verOf(await withTimeout(fetch(`${base}sw.js?ts=${Date.now()}`, { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')), 15000, 'no answer')); if (x) newMark(verLater(x) ? { label: verSay(x) } : null); } catch (e) { verAt = 0; } }
+  if (NATIVE) { setTimeout(verLook, 12000); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') verLook(); }); }
   /* (beta 7.83, the owner's gap N3) The cover of a window that is not the one at work: WIN. how: 'open' (another one was at work as this one opened), 'taken' (it went on in another one). */
   Object.assign(WIN.on, {
     persist: () => persist(), unsaved: () => !!(ed && !ed.closeOK && edDirty()),
@@ -741,8 +750,14 @@
     } finally { busy(false); }
     location.reload();
   }
-  const askReload = () => guard(async () => { // (the app's name in the top bar; on a phone the first row of Settings: beta 7.80, interface fix 6)
+  const askReload = () => guard(async () => { // (the app's name and version in the top bar, and the first row of Settings)
     if (reloadBlocked()) return; // capture or editing in progress: the tap does nothing
+    if (newV) { // ((beta 8.0) a newer one is known: got at once)
+      const which = newV.label ? `Version ${newV.label}` : 'A new version';
+      if (!NATIVE) { if (await ask(`${which} is ready`, `This is ${VER_LABEL}. ${APP_NAME} loads again with the new version. Your projects, photos and settings stay on this ${DEV}.`, [{ label: 'Later', value: false }, { label: 'Load it now', value: true, primary: true }])) await appUpdate(); return; }
+      const gh = /^https:\/\/([^.]+)\.github\.io\/([^/]+)\//.exec(webBase() || ''), to = gh ? `https://github.com/${gh[1]}/${gh[2]}/releases/${BETA ? 'tag/beta-latest' : 'latest'}` : webBase();
+      if (await ask(`${which} is out`, `This app is ${VER_LABEL}. Install the new APK over this one (same app, your data stays): open the download page?`, [{ label: 'Later', value: false }, { label: 'Get the new APK', value: true, primary: true }])) openExternal(to); return;
+    }
     if (!(await ask(`Reload ${APP_NAME}?`, `Version ${VER_LABEL}. The app reloads${NATIVE ? ' and checks the website for a newer version' : ' and takes the newest version from the website'}. Your projects, photos and settings stay on this ${DEV}.`,
       [{ label: 'Cancel', value: false }, { label: 'Reload', value: true, primary: true }]))) return;
     await appUpdate();
@@ -815,9 +830,9 @@
     const swSoon = () => Date.now() - swT0 < 300000 || (swBack > 0 && Date.now() - swBack < 120000);
     const swLately = () => { try { return Date.now() - (+sessionStorage.getItem('gesaa.swUse') || 0) < 60000; } catch (e) { return false; } }; // (taken a moment ago: not again by itself)
     const told = (soon) => { if (soon ? swSaid : swSaid === 2) return; swSaid = soon ? 1 : 2; // (each said once)
-      toast(soon ? `A new version of ${APP_NAME} is ready: it loads by itself once nothing is open (or tap ${APP_NAME} at the top › Reload)` : `A new version of ${APP_NAME} is ready: it opens the next time ${APP_NAME} starts (or tap ${APP_NAME} at the top › Reload)`, 6000); };
+      toast(soon ? `A new version of ${APP_NAME} is ready: it loads by itself once nothing is open (or tap the version at the top left)` : `A new version of ${APP_NAME} is ready: it opens the next time ${APP_NAME} starts (or tap the version at the top left)`, 6000); };
     const take = (reg) => {
-      clearTimeout(swTmr); if (!(reg.waiting && reg.active)) return;
+      clearTimeout(swTmr); if (!(reg.waiting && reg.active)) return; if (!newV) newWaits(); // ((beta 8.0) marked at the top left until it is taken)
       if (swLately() || !swSoon()) { told(false); return; }
       if (!swIdle()) { told(true); swTmr = setTimeout(() => take(reg), 2000); return; }
       LOG.info('app.update', { how: 'auto' }); try { sessionStorage.setItem('gesaa.swNew', '1'); } catch (e) { /* none */ }
@@ -826,13 +841,14 @@
     try { if (sessionStorage.getItem('gesaa.swNew')) { sessionStorage.removeItem('gesaa.swNew'); setTimeout(() => toast(`${APP_NAME} updated: this is v${VER_LABEL}`, 5000), 1800); } } catch (e) { /* none */ }
     sw.addEventListener('controllerchange', () => { // (another tab took a newer version; not the first copy kept, nor this page's own take: that one loads again itself)
       if (!hadCtl || swLately()) return; let n = 0;
-      const again = () => { if (swIdle()) { LOG.info('app.update', { how: 'other tab' }); location.reload(); return; } if (!n++) toast(`A newer version of ${APP_NAME} was opened in another tab: this one loads it once nothing is open (or tap ${APP_NAME} at the top › Reload)`, 7000); if (n < 150) setTimeout(again, 2000); };
+      newWaits(); const again = () => { if (swIdle()) { LOG.info('app.update', { how: 'other tab' }); location.reload(); return; } if (!n++) toast(`A newer version of ${APP_NAME} was opened in another tab: this one loads it once nothing is open (or tap the version at the top left)`, 7000); if (n < 150) setTimeout(again, 2000); };
       again();
     });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible' || !swReg) return; swBack = Date.now();
       if (swReg.waiting && swReg.active) take(swReg); else if (Date.now() - swChk > 300000 && navigator.onLine !== false) { swChk = Date.now(); swReg.update().catch(() => {}); }
     });
+    setInterval(() => { if (document.visibilityState === 'visible' && swReg && !swReg.waiting && navigator.onLine !== false && Date.now() - swChk > 1800000) { swChk = Date.now(); swReg.update().catch(() => {}); } }, 300000); // ((beta 8.0) an app left open all day looks too, each half hour)
     sw.register('sw.js').then((reg) => { // ((2.45.45, offline) a newer version comes whole; (beta 7.51) taken at once when the app has just started and nothing is open, else said and taken at the next start)
       swReg = reg;
       reg.addEventListener('updatefound', () => { const w = reg.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') take(reg); }); });
