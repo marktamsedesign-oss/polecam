@@ -711,7 +711,7 @@
       if (prev) { const d = await phDims(coverPid(withPh[i]) || withPh[i].id); if (d) photos[withPh[i].id] = { file: `${names[withPh[i].id]}.jpg`, px: d.w, py: d.h }; continue; } // (beta 7.8, Drawing photos) the preview: its size as the export makes it, no file
       busy(`Preparing the photos ${i + 1} / ${withPh.length}`, i / withPh.length);
       const q = withPh[i], band = PST !== 'off' && Number.isFinite(+q.lat) && Number.isFinite(+q.lon) ? { lat: q.lat, lon: q.lon, addr: PST === 'addr' ? LOC.get(q.id) || '' : '', mm: stampMm } : null;
-      const jpg = await pdfJpeg(coverPid(q) || q.id, 800, null, null, 0.8, band, GEO && Number.isFinite(+q.lat) && Number.isFinite(+q.lon) ? { p: q, fields: S.exp.stampFields } : null).catch(() => null); if (!jpg) { if (await phHad(q, coverPid(q) || q.id)) phLeft.push(q.poleId || names[q.id] || q.id); continue; }
+      const geo = GEO && Number.isFinite(+q.lat) && Number.isFinite(+q.lon) ? { p: q, fields: S.exp.stampFields } : null, jpg = await pdfJpeg(coverPid(q) || q.id, band || geo ? 1280 : 800 /* ((beta 8.0, the owner, photo 6) with a stamp: larger, so that its words can be read zoomed in) */, null, null, 0.8, band, geo).catch(() => null); if (!jpg) { if (await phHad(q, coverPid(q) || q.id)) phLeft.push(q.poleId || names[q.id] || q.id); continue; }
       let dim; try { dim = window.PoleReports.jpegInfo(jpg); } catch (e) { phLeft.push(q.poleId || names[q.id] || q.id); continue; }
       const file = `${names[withPh[i].id]}.jpg`; photos[withPh[i].id] = { file, px: dim.w, py: dim.h }; files.push({ name: file, data: jpg });
     }

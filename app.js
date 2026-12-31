@@ -3912,7 +3912,7 @@
       const m = im.m, id = drw.ph.fileId ? drw.ph.fileId[im.name] : null, nt = id != null && /^note:/.test(id) ? noteNow(id) : null, it = id != null && !nt ? drwEdById(id) : null; // ((beta 7.12, Drawing edit) a photo note's picture: its note's)
       if (it && drwPhMoved(id)) return;
       const ri = id == null && /^REF_ICON_\d+\.png$/.test(im.name) ? refIconBm(im.name) : null; // ((beta 7.24, houses and reference) a reference pin's icon: its picture at any size)
-      const big = Math.min(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3])) * sc >= 20 * d, bm = ri || (!big ? null : nt ? (nt.photo && nt.photo.pid ? drwThumbPid(nt.photo.pid) : null) : it ? drwStampPic(it, STP) || drwThumb(it) : null), Mi = [m[0], m[1], -m[2], -m[3], m[2] + m[4], m[3] + m[5]]; // ((beta 7.16, Fixes) stamped as the export stamps it)
+      const big = Math.min(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3])) * sc >= 20 * d, bigPx = Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3])) * sc, bm = ri || (!big ? null : nt ? (nt.photo && nt.photo.pid ? drwSharp(null, STP, bigPx, nt.photo.pid) || drwThumbPid(nt.photo.pid) : null) : it ? drwSharp(it, STP, bigPx) || drwStampPic(it, STP) || drwThumb(it) : null), Mi = [m[0], m[1], -m[2], -m[3], m[2] + m[4], m[3] + m[5]]; // ((beta 7.16, Fixes) stamped as the export stamps it)
       setM(affMul(S0, A ? affMul(A, Mi) : Mi));
       if (bm) g.drawImage(bm, 0, 0, 1, 1); else { g.fillStyle = '#e9ecef'; g.fillRect(0, 0, 1, 1); } // (until it is read, or none: a grey square)
       nT++;
@@ -4062,7 +4062,7 @@
     return null;
   }
   /** The photos' pictures let go (the Drawing closed). */
-  function drwThumbsFree() { for (const x of drwThumbs.values()) if (x.bm) x.bm.close(); drwThumbs.clear(); for (const x of drwStamps.values()) if (x.bm) x.bm.close(); drwStamps.clear(); drwStampQ = []; drwStampLoc = null; } // ((beta 7.16, Fixes) and the stamped ones, their addresses (worked out again next time: a road pack added since))
+  function drwThumbsFree() { for (const x of drwThumbs.values()) if (x.bm) x.bm.close(); drwThumbs.clear(); for (const x of drwStamps.values()) if (x.bm) x.bm.close(); drwStamps.clear(); for (const x of drwBigs.values()) if (x.bm) x.bm.close(); drwBigs.clear(); drwBigQ = []; drwStampQ = []; drwStampLoc = null; } // ((beta 7.16, Fixes) and the stamped ones, their addresses (worked out again next time: a road pack added since))
   /* (beta 7.16, Fixes) The owner: "Stamp on the plan's photos: enabled but not shown on preview." The Drawing's plan preview shows each pole's photo as the export
      makes it for the plan: with the band the export burns into it (Export › Photos with their locations › Same stamp on the plan's photos: the geotag band with the
      fields chosen; else Plan style › Photos › Stamp on the photos: lat, long and the address), plain when neither is on. Drawn as the export draws it (photoCanvas,
@@ -4084,16 +4084,34 @@
     poleLocations(L, true, true).catch((e) => { LOG.warn('draw.stamp.addr', errInfo(e)); return new Map(); }).then((M) => { if (drwStampLoc && drwStampLoc.busy === sig) drwStampLoc = { sig, busy: '', map: M || new Map() }; if (drw && !$('drawing').hidden) drawDrawing(); });
     return null;
   }
+  /* (beta 8.0, the owner, 31 Dec 2026, photo 6: "the stamp on the photo is blurred even though i zoom it to view the letters correctly. allow the user to view it right") The photos zoomed in on, made again as large as they stand on the screen, with their stamp written at that
+     size: a few at a time (each some MB), the oldest let go; the small picture until it is there. */
+  const drwBigs = new Map(), DRW_BIGS = () => (matchMedia('(pointer:coarse)').matches ? 3 : 6); let drwBigQ = [], drwBigBusy = false;
+  function drwSharp(it, St, px, pid0) {
+    if (!(px > 380)) return null; const q = it && it.p, pid = pid0 || (q && (coverPid(q) || q.id)), J = pid0 || !St ? null : drwStampJob(q, St); if (!pid || (!pid0 && St && Number.isFinite(+q.lat) && Number.isFinite(+q.lon) && !J)) return null; // (its address is still being worked out)
+    const want = px > 900 ? 2048 : 1024, key = J ? J.key : `${pid}|N`, T = drwBigs.get(key); if (T) { T.f = drwFrameN; if (T.px >= want || !T.bm) return T.bm; }
+    const Q = drwBigQ.find((x) => x.key === key); if (Q) { Q.f = drwFrameN; Q.px = Math.max(Q.px, want); } else drwBigQ.push({ key, pid, px: want, f: drwFrameN, band: J ? J.band : null, geo: J ? J.geo : null }); if (!drwBigBusy) setTimeout(drwBigPump, 160); return T ? T.bm : null;
+  }
+  async function drwBigPump() {
+    drwBigQ = drwBigQ.filter((J) => J.f >= drwFrameN - 1); if (drwBigBusy || !drwBigQ.length || !drw || $('drawing').hidden) return; drwBigBusy = true; const J = drwBigQ.shift();
+    try {
+      const cv = await photoCanvas(J.pid, J.px, null, null, J.band, J.geo, !!(J.band || J.geo)); let bm = null; if (cv) { bm = await createImageBitmap(cv); cv.width = 0; cv.height = 0; } const was = drwBigs.get(J.key); if (was && was.bm) was.bm.close(); drwBigs.delete(J.key);
+      while (drwBigs.size >= DRW_BIGS()) { const k0 = [...drwBigs].sort((a, b) => a[1].f - b[1].f)[0][0], x = drwBigs.get(k0); drwBigs.delete(k0); if (x.bm) x.bm.close(); }
+      if (!drw || $('drawing').hidden) { if (bm) bm.close(); } else { drwBigs.set(J.key, { bm, px: J.px, f: J.f }); if (!drwThumbQ) drwThumbQ = requestAnimationFrame(() => { drwThumbQ = 0; if (drw && !$('drawing').hidden) drawDrawing(); }); }
+    } catch (e) { LOG.warn('draw.sharp', errInfo(e)); drwBigs.set(J.key, { bm: null, px: J.px, f: J.f }); } finally { drwBigBusy = false; if (drwBigQ.length) setTimeout(drwBigPump, 60); }
+  }
+  /** What a point's stamped photo is made of now: { key, pid, band, geo }; null: no stamp, or its address is still being worked out. */
+  function drwStampJob(q, St) {
+    if (!q || !St || !Number.isFinite(+q.lat) || !Number.isFinite(+q.lon)) return null; const pid = coverPid(q) || q.id; let addr = ''; if (St.geo ? !St.fields || St.fields.includes('addr') : St.pst === 'addr') { const A = drwStampAddr(); if (!A) return null; addr = A.get(q.id) || ''; } // (the address, worked out quietly here: the geotag band's own lookup shows the busy screen)
+    return { pid, key: St.geo ? `${pid}|G|${JSON.stringify(St.fields)}|${q.updated || ''}|${q.lat},${q.lon}|${S.zone}|${addr}` : `${pid}|P|${St.pst}|${St.mm}|${(+q.lat).toFixed(6)},${(+q.lon).toFixed(6)}|${addr}`, band: St.geo ? null : { lat: q.lat, lon: q.lon, addr, mm: St.mm }, geo: St.geo ? { p: q, fields: St.fields, addr } : null };
+  }
   /** A point's photo stamped as the plan prints it (an ImageBitmap), or null: no stamp now, or not made yet (asked for: the plain picture until then). St: drwStampNow(). */
   function drwStampPic(it, St) {
-    const q = it && it.p; if (St === undefined) St = drwStampNow(); if (!q || !St || !Number.isFinite(+q.lat) || !Number.isFinite(+q.lon)) return null;
-    const pid = coverPid(q) || q.id; let addr = '';
-    if (St.geo ? !St.fields || St.fields.includes('addr') : St.pst === 'addr') { const A = drwStampAddr(); if (!A) return null; addr = A.get(q.id) || ''; } // (the address, worked out quietly here: the geotag band's own lookup shows the busy screen)
-    const key = St.geo ? `${pid}|G|${JSON.stringify(St.fields)}|${q.updated || ''}|${q.lat},${q.lon}|${S.zone}|${addr}` : `${pid}|P|${St.pst}|${St.mm}|${(+q.lat).toFixed(6)},${(+q.lon).toFixed(6)}|${addr}`;
+    const q = it && it.p; if (St === undefined) St = drwStampNow(); const J1 = drwStampJob(q, St); if (!J1) return null; const { key, pid } = J1;
     const T = drwStamps.get(key); if (T) { T.f = drwFrameN; if (T.bm) { drwStamps.delete(key); drwStamps.set(key, T); } return T.bm; } // (the latest used last: the oldest first out)
     if (drwStamps.size >= DRW_STAMPS && ![...drwStamps.values()].some((x) => x.f < drwFrameN)) return null; // (as many on the screen as are kept: the others plain, none made and let go in turn)
     const J0 = drwStampQ.find((J) => J.key === key); if (J0) J0.f = drwFrameN;
-    else { drwStampQ.push({ key, pid, f: drwFrameN, band: St.geo ? null : { lat: q.lat, lon: q.lon, addr, mm: St.mm }, geo: St.geo ? { p: q, fields: St.fields, addr } : null }); if (drwStampQ.length > 200) drwStampQ.shift(); }
+    else { drwStampQ.push({ key, pid, f: drwFrameN, band: J1.band, geo: J1.geo }); if (drwStampQ.length > 200) drwStampQ.shift(); }
     if (!drwStampBusy) setTimeout(drwStampPump, 0); return null;
   }
   /** The stamped pictures asked for, made one at a time (the export's drawing, then small); the Drawing drawn again as each comes. */
@@ -21577,7 +21595,7 @@
       if (prev) { const d = await phDims(coverPid(withPh[i]) || withPh[i].id); if (d) photos[withPh[i].id] = { file: `${names[withPh[i].id]}.jpg`, px: d.w, py: d.h }; continue; } // (beta 7.8, Drawing photos) the preview: its size as the export makes it, no file
       busy(`Preparing the photos ${i + 1} / ${withPh.length}`, i / withPh.length);
       const q = withPh[i], band = PST !== 'off' && Number.isFinite(+q.lat) && Number.isFinite(+q.lon) ? { lat: q.lat, lon: q.lon, addr: PST === 'addr' ? LOC.get(q.id) || '' : '', mm: stampMm } : null;
-      const jpg = await pdfJpeg(coverPid(q) || q.id, 800, null, null, 0.8, band, GEO && Number.isFinite(+q.lat) && Number.isFinite(+q.lon) ? { p: q, fields: S.exp.stampFields } : null).catch(() => null); if (!jpg) { if (await phHad(q, coverPid(q) || q.id)) phLeft.push(q.poleId || names[q.id] || q.id); continue; }
+      const geo = GEO && Number.isFinite(+q.lat) && Number.isFinite(+q.lon) ? { p: q, fields: S.exp.stampFields } : null, jpg = await pdfJpeg(coverPid(q) || q.id, band || geo ? 1280 : 800 /* ((beta 8.0, the owner, photo 6) with a stamp: larger, so that its words can be read zoomed in) */, null, null, 0.8, band, geo).catch(() => null); if (!jpg) { if (await phHad(q, coverPid(q) || q.id)) phLeft.push(q.poleId || names[q.id] || q.id); continue; }
       let dim; try { dim = window.PoleReports.jpegInfo(jpg); } catch (e) { phLeft.push(q.poleId || names[q.id] || q.id); continue; }
       const file = `${names[withPh[i].id]}.jpg`; photos[withPh[i].id] = { file, px: dim.w, py: dim.h }; files.push({ name: file, data: jpg });
     }
@@ -22877,10 +22895,10 @@
     return new Uint8Array(await (await toBlob(cv, quality || 0.72)).arrayBuffer());
   }
   /** (beta 7.16, Fixes) A photo drawn as pdfJpeg makes it (maxPx on its long side, its stamps burned in), as a canvas; null without its picture. */
-  async function photoCanvas(pid, maxPx, stampLines, stampColor, band, geo) {
+  async function photoCanvas(pid, maxPx, stampLines, stampColor, band, geo, up) { // (beta 8.0: up: a photo smaller than maxPx drawn larger, so that its stamp is written sharp)
     const ph = await dbGet('photos', pid).catch(() => null);
     if (!ph || !ph.clean) return null;
-    const im = await loadImage(ph.clean), { w, h } = dims(im), sc = Math.min(1, maxPx / Math.max(w, h));
+    const im = await loadImage(ph.clean), { w, h } = dims(im), sc = Math.min(up ? 4 : 1, maxPx / Math.max(w, h));
     const cv = document.createElement('canvas'); cv.width = Math.round(w * sc); cv.height = Math.round(h * sc);
     const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, cv.width, cv.height); if (im.close) im.close();
     if (stampLines && stampLines.length) { // time + place burned into the picture itself
@@ -35074,6 +35092,7 @@
     return out; };
   window.__polecam.drwMvItem = (id) => { const m = drw && mvById(id); if (!m) return null; const i = mvIx(id), PL = drw.ph.plan, L = PL && PL.lifted ? PL.lifted.get(i) : null; return JSON.parse(JSON.stringify({ ...m, handles: m.handles.length, canNow: canOf(m), lifted: L ? { off: L.off, xf: L.xf } : null, boxNow: drwMvBox(m, i) })); };
   window.__polecam.drwStamp = () => ({ now: drwStampNow(), made: [...drwStamps.entries()].map(([k, x]) => ({ key: k, ok: !!x.bm, w: x.bm ? x.bm.width : 0, h: x.bm ? x.bm.height : 0 })), queue: drwStampQ.length, busy: drwStampBusy, n: drwStampN, addr: drwStampLoc && drwStampLoc.map ? Object.fromEntries(drwStampLoc.map) : null });
+  window.__polecam.drwSharpNow = () => [...drwBigs].map(([k, x]) => ({ key: k, w: x.bm ? x.bm.width : 0, h: x.bm ? x.bm.height : 0 })); // ((beta 8.0) tests: the photos made sharp)
   window.__polecam.drwStampCap = (n) => { if (n > 0) DRW_STAMPS = +n; return DRW_STAMPS; }; // ((beta 7.16, Fixes) tests: how many stamped photos are kept) // ((beta 7.16, Fixes) tests: the stamped photos of the preview)
   window.__polecam.edPhMarks = () => (ed ? { main: (ed.marks || []).length, photos: (ed.photos || []).map((x) => ({ pid: x.pid, label: x.label, n: (x.marks || []).length, origPid: x.origPid || '', old: x.old || 0, base: !!(ed.phMk && ed.phMk[x.pid] && ed.phMk[x.pid].base), baseNew: !!(ed.phMk && ed.phMk[x.pid] && ed.phMk[x.pid].baseNew) })), info: $('boxInfo').hidden ? '' : $('boxInfo').textContent } : null); // ((beta 7.16, Photo marks) tests: each photo's marks in the record open)
   window.__polecam.allPidsOf = (id) => { const r = points.find((p) => String(p.id) === String(id)); return r ? allPids(r) : null; }; // ((beta 7.16, Photo marks) tests: the photos a backup and a team share carry)

@@ -166,10 +166,10 @@
     return new Uint8Array(await (await toBlob(cv, quality || 0.72)).arrayBuffer());
   }
   /** (beta 7.16, Fixes) A photo drawn as pdfJpeg makes it (maxPx on its long side, its stamps burned in), as a canvas; null without its picture. */
-  async function photoCanvas(pid, maxPx, stampLines, stampColor, band, geo) {
+  async function photoCanvas(pid, maxPx, stampLines, stampColor, band, geo, up) { // (beta 8.0: up: a photo smaller than maxPx drawn larger, so that its stamp is written sharp)
     const ph = await dbGet('photos', pid).catch(() => null);
     if (!ph || !ph.clean) return null;
-    const im = await loadImage(ph.clean), { w, h } = dims(im), sc = Math.min(1, maxPx / Math.max(w, h));
+    const im = await loadImage(ph.clean), { w, h } = dims(im), sc = Math.min(up ? 4 : 1, maxPx / Math.max(w, h));
     const cv = document.createElement('canvas'); cv.width = Math.round(w * sc); cv.height = Math.round(h * sc);
     const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, cv.width, cv.height); if (im.close) im.close();
     if (stampLines && stampLines.length) { // time + place burned into the picture itself
