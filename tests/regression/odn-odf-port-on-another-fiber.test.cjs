@@ -18,7 +18,7 @@ test('the owner’s example: the left feeder on ports 1 to 24, the right one on 
   const B0 = H.plan(two()), A = X.follow(B0, X.setTerm(B0, LEFT.concat(RIGHT))), B = H.plan(two(), {}, A); range(1, 24).forEach((p) => assert.equal(at(B, p), `r6 F${p}`)); range(25, 48).forEach((p) => assert.equal(at(B, p), `r1 F${p - 24}`));
   const by = (pole) => B.lcps.find((l) => l.pole === pole); assert.deepEqual(['h2', 'a2', 'a5', 'b2'].map((p) => by(p).feed.port), [2, 26, 27, 38], 'each LCP on the port of its fiber'); assert.ok(B.lcps.every((l) => l.feed.ok)); assert.deepEqual(H.bad(B), H.bad(B0), 'nothing new is wrong');
   /* the ID follows the port (the owner, 26 Dec 2026: "LCP ID … must be based on the odf ports it leads to") */
-  const odn = { ord: 1 }, C0 = H.plan(two(), odn), C1 = H.run(two(), odn, X.follow(C0, X.setTerm(C0, LEFT.concat(RIGHT)))).plan; assert.equal(C1.lcps.find((l) => l.pole === 'h2').id, 'L901'); assert.equal(C1.lcps.find((l) => l.pole === 'a2').id, 'L911');
+  const odn = { ord: 1 }, C0 = H.plan(two(), odn), C1 = H.run(two(), odn, X.follow(C0, X.setTerm(C0, LEFT.concat(RIGHT)))).plan; assert.equal(C1.lcps.find((l) => l.pole === 'h2').id, 'L901'); assert.equal(C1.lcps.find((l) => l.pole === 'a2').id, `L${require(path.join(H.root, 'vendor/odn/odn.js')).noOfPort(C1.U, 26)}`); assert.notEqual(C1.lcps.find((l) => l.pole === 'a2').id, C0.lcps.find((l) => l.pole === 'a2').id);
 });
 test('the panel, the termination plan, the BOQ and both drawings say the same port', () => {
   const B0 = H.plan(two()), A = X.follow(B0, X.setTerm(B0, LEFT.concat(RIGHT))), D = H.draw(two(), ['sld', 'detailed'], {}, A), B = D.B, p = E.at(B, 'pt:odf'); assert.equal(p.odf, true);
