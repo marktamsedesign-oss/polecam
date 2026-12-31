@@ -34,6 +34,39 @@ A push that changes only `.md` files, `maps/`, `tests/`, `tools/` or `.gitignore
 - Keep usage down: don't read the very large files (`app.js`, `index.html`, `dxftpl.js`, `README.md`) in full. Search them and read only the parts the task needs.
 - This repository is public. Never commit the owner's reference drawings, templates or other confidential files; keep notes about them instead. Private test inputs go in `tests/private/`, which `.gitignore` keeps out.
 
+## New code: where it goes (docs/STRUCTURE.md)
+
+The owner accepted the structure guide on 31 Dec 2026. Moves 1 to 3 are done. Until moves 4 to 6, `app/…` below is the top of the repository, `app/modules/` is `vendor/`, and `app/css/app.css` is the `<style>` block of `index.html`.
+
+1. **Change `app.js` only through `src/app/`.** Edit the part, run `node tools/build/app-js.cjs`, and commit both. `node tools/build/app-js.cjs --where 20000` says which part a line of `app.js` comes from. `tests/structure.test.cjs` fails when the two differ.
+2. **Where does it go?**
+
+   | New code | Place |
+   |---|---|
+   | A rule or calculation with no screen | `app/modules/<feature>/<name>.js`, with a node test |
+   | A screen or button | The part of `src/app/` for that screen |
+   | A page of its own | `app/modules/<feature>/`, as `cef` and `splice` |
+   | Used by two or more features | `app/modules/cmd/` or a new folder named for what it does |
+   | A style | `app/css/app.css`, or the module's own `.css` |
+   | Someone else's library | `app/vendor/<library>/`, unchanged, with its licence |
+   | A script that only developers run | `tools/<name>/`, with a README |
+
+3. **Common to Core, Access and ODN means one file**, used by all of them.
+4. **Sizes.** Aim for under 800 lines. A part may not pass 1,200: the test stops it. A new module should not either.
+5. **Names.** Lower case with hyphens, for what it does (`cable-names.js`), never for a release or a date.
+6. **Part numbers** give the order in which parts are joined. A new part takes a free number between two others (`365-…`). Functions can be used from any part. A `const` or `let` that runs while the app loads must be in an earlier part than its first use.
+7. **A new file that users receive** goes in `SHELL` in `sw.js`, and until Move 4 also in the `cp` line of both APK workflows.
+8. **A new module** follows the pattern in use, so the app, the workers and Node can all load it:
+
+   ```js
+   (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(); else root.GeName = make(); })(typeof self !== 'undefined' ? self : this, function () {
+     'use strict';
+     return { /* what others may use */ };
+   });
+   ```
+
+9. **An inline `<script>` in a page** is allowed by its hash (Content-Security-Policy). Avoid new ones. If one changes, its hash changes with it, in `app.js` or in that page.
+
 ## One standard on every network type (beta 7.84). This is a must
 
 The owner, 29 Dec 2026: "Every Common Features on Access/Core Network type must be the same to ODN as well since we do have common standards on the other hand, if ODN network type features must be align to access.core also that means if i change something on the ODN, it should also appear on the other network type. this is true for plan, CEF and splicings. … see to it that the feature is common to both. Access/core network type im already satisfied so if i change something from ODN that is common to both, let me know so that we can finalize first before execution."
