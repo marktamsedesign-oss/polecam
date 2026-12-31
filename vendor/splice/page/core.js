@@ -439,6 +439,8 @@
       return fresh(r.project).then(function () { ST.busy = false; done(); });
     }).then(null, function (e) { ST.busy = false; window.UI.render(); window.UI.toast('Not done: ' + ((e && e.message) || 'try again'), 'bad'); });
   }
+  /** (beta 8.0) The last step taken back without a word, as if it had not been taken (the first tap of a double-tap: porttest.js). false: there is none, or it changed the app's records too. */
+  function takeBack() { var u = ST.undo[ST.undo.length - 1]; if (!u || u.run || blocked()) return false; ST.undo.pop(); restore(u.s); window.UI.render(); return true; }
   function undo() { step(ST.undo, ST.redo, 'Undone: '); }
   function redo() { step(ST.redo, ST.undo, 'Redone: '); }
   /* what an answer did to the fibers: said at once (a leg moved to other fibers, or short of them) */
@@ -541,7 +543,7 @@
   /* (stage 33, item 101) an (i) is a tip: on an element's page only with ⋯ › Show tips (its "!" and Key stay) */
   function info(html, label, o) { o = o || {}; return '<span class="ibw' + (o.txt ? '' : ' tipi') + '"><button type="button" class="ib' + (o.cls ? ' ' + o.cls : '') + '" data-pop="1" aria-expanded="false" aria-label="' + esc(label || 'About this') + '" title="' + esc(label || 'About this') + '">' + (o.txt || 'i') + '</button><span class="poptx" hidden' + (o.id ? ' id="' + o.id + '"' : '') + '>' + html + '</span></span>'; }
   window.UIcore = { notPlan: notPlan, frmBake: frmBake, READY: READY, ST: ST, HOST: HOST, PIPE: PIPE, isOpen: isOpen, setOpen: setOpen, fold: fold, info: info, CHEV: CHEV, unfold: function (on) { UNFOLD = !!on; }, foldsKept: function () { return Object.assign({}, FOLD); }, $: $, esc: esc, clone: clone, H: H, W0: W0, phone: phone, LEGC: LEGC, COLS: COLS, HLS: HLS, SP: SP, AK: AK,
-    keep: keep, flush: flush, save: save, openProject: openProject, recompute: recompute, out: out, sheetsAll: sheetsAll, change: change, undo: undo, redo: redo, cap1: cap1, viewWhy: viewWhy,
+    keep: keep, flush: flush, save: save, openProject: openProject, recompute: recompute, out: out, sheetsAll: sheetsAll, change: change, undo: undo, redo: redo, takeBack: takeBack, cap1: cap1, viewWhy: viewWhy,
     op: op, canHost: canHost, appRec: appRec, appRun: appRun, recOfApp: recOfApp, runOfApp: runOfApp, encRec: encRec, showRec: showRec, planRec: planRec, kindOfRec: kindOfRec, overlaid: overlaid, written: written,
     ptName: ptName, ptType: ptType, pageOf: pageOf, ptSt: ptSt, encWord: encWord, encKind: encKind, dnUse: dnUse, cabOf: cabOf, shortCab: shortCab, cabSz: cabSz, cabTitle: cabTitle, runOf: runOf, piecesOf: piecesOf, cidOf: cidOf, clegOf: clegOf,
     partInfo: partInfo, routeOf: routeOf, snap: snap, boxK: boxK, grpOf: grpOf, pkOf: pkOf };

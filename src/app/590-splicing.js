@@ -1019,7 +1019,7 @@
     cloNeed: () => (splNow && splNow.name === S.project ? cloForPage() : null), cloAdd: (id, v) => cloFromPage(v && typeof v === 'object' ? v : {}), // ((beta 7.59) Automatic closures: the button, Add them, its Undo and Redo
     deliver: (n, d, k) => spliceDeliver(n, d, k), close: () => { if (stack[stack.length - 1] === 'spliceSheet') { if (splNow) splNow.done = true; closeSheet(); } }, exporter: () => exporterInfo(),
     split: () => splitAsk('spliceSheet'), nav: (cb) => planNav(splNow, cb), goTab: (t, at) => guard(() => planGo(String(t || ''), at), 'Not opened'), toCef: (id, at) => guard(() => spliceToCef(String(id || ''), at), 'CEF plan not opened'), // (beta 7.69, navigation 3)
-    showOnMap: (id, place) => spliceShowOnMap(String(id || ''), place), showOnDrawing: (id, place) => spliceShowOnDrawing(String(id || ''), place), openRec: (id, place) => spliceOpenRec(String(id || ''), place), addPhoto: (f) => splAddPhoto(f), opmPhoto: (f) => splAddPhoto(f, true), opmSrc: (id, big) => opmSrc(String(id || ''), !!big), opmRead: (id, nm) => opmRead(String(id || ''), nm), /* ((beta 7.78) a photo of the meter at a NAP's port */ photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
+    showOnMap: (id, place) => spliceShowOnMap(String(id || ''), place), showOnDrawing: (id, place) => spliceShowOnDrawing(String(id || ''), place), openRec: (id, place) => spliceOpenRec(String(id || ''), place), addPhoto: (f) => splAddPhoto(f), addDoc: (f) => splAddDoc(f), openDoc: (id, n) => splOpenDoc(String(id || ''), n), opmPhoto: (f) => splAddPhoto(f, true), opmSrc: (id, big) => opmSrc(String(id || ''), !!big), opmRead: (id, nm) => opmRead(String(id || ''), nm), /* ((beta 7.78) a photo of the meter at a NAP's port */ photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
   /* (stage 28, item 68) Photos on an element of the splicing (a closure, an ODF, a dummy NAP, a bypass, a cable): kept in the photo store
      as the Drawing's photo notes are (splp…); meta.splice2.A.photos holds only references: { 'pt:<id>' | 'cab:<fid>': [{ id, at, w, h }] }.
      They travel with the project's backup and its shares (with only the changes: when the splicing was saved since), and come back from them. */
@@ -1035,6 +1035,22 @@
       const d = await phDims(id); if (!d) { await dbDel('photos', id).catch(() => {}); throw new Error('the picture could not be read'); }
       (opm ? c.opmPh : c.taken).push(id); LOG.info(opm ? 'odn.opm.photo' : 'splice.photo', { kb: Math.round(im.clean.size / 1024), px: d.w, py: d.h }); return { id, w: d.w, h: d.h };
     } finally { busy(false); }
+  }
+  /** (beta 8.0, the owner, 31 Dec 2026: "Picture/PDF on a OTDR") An OTDR's result as a PDF, kept as the photos of the splicing are (its big one: the file as it came; its small one: a picture of a page), so it travels and is deleted with them. */
+  const DOC_MAX = 20 * 1048576, pdfIs = async (b) => /^\s*%PDF-/.test(new TextDecoder('latin1').decode(await b.slice(0, 64).arrayBuffer()));
+  async function splAddDoc(file) {
+    const c = splNow; if (!c || !file) return null; const lk = cefLockText(c.name); if (lk) throw new Error(String(lk)); if (file.size > DOC_MAX) throw new Error('that PDF is over 20 MB');
+    busy('Keeping the PDF…');
+    try {
+      const own = new Blob([await file.arrayBuffer()], { type: 'application/pdf' }); if (!(await pdfIs(own))) throw new Error('that file is not a PDF'); const cv = document.createElement('canvas'); cv.width = 240; cv.height = 300; const x = cv.getContext('2d');
+      x.fillStyle = '#ffffff'; x.fillRect(0, 0, 240, 300); x.fillStyle = '#ced4da'; for (let y = 50; y < 200; y += 24) x.fillRect(28, y, y % 72 === 50 ? 120 : 184, 8); x.fillStyle = '#c92a2a'; x.fillRect(0, 222, 240, 78); x.fillStyle = '#ffffff'; x.font = '700 48px sans-serif'; x.textAlign = 'center'; x.fillText('PDF', 120, 278);
+      const thumb = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.85)), id = `splpdf${uid()}`; await dbPut('photos', { id, clean: own, thumb }); c.taken.push(id); LOG.info('splice.pdf', { kb: Math.round(own.size / 1024) }); return { id, w: 240, h: 300, t: 'pdf' };
+    } finally { busy(false); }
+  }
+  /** The PDF opened: in the browser's own reader; in the APK handed to the phone (its reader, or a file). */
+  async function splOpenDoc(id, name) {
+    const ph = /^splpdf[A-Za-z0-9]{4,40}$/.test(id) ? await dbGet('photos', id).catch(() => null) : null, b = ph && ph.clean; if (!(b instanceof Blob) || !(await pdfIs(b))) return { ok: false, msg: `This PDF is not on this ${DEV} (it did not come with the file)` };
+    const pdf = new Blob([b], { type: 'application/pdf' }), fn = `${String(name || 'OTDR').replace(/\.pdf$/i, '').replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 80) || 'OTDR'}.pdf`; if (!NATIVE) { const u = URL.createObjectURL(pdf), w = window.open(u, '_blank'); setTimeout(() => URL.revokeObjectURL(u), 120000); if (w) { try { w.opener = null; } catch (e) { /* its own */ } return { ok: true }; } } await shareFile(pdf, fn, 'application/pdf'); return { ok: true };
   }
   /** A photo of the splicing as the page shows it (big: the photo as kept, else its small copy): a data URL ('' when it is not there). */
   async function splPhotoSrc(id, big, ok) {

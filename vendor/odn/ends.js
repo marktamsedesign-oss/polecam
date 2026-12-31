@@ -86,7 +86,8 @@
   function tie(B, p, ka, fa, kb, fb) {
     var a = p.ends[ka], b = p.ends[kb], swap = function () { var e = a, f = fa; a = b; fa = fb; b = e; fb = f; }; if (!a || !b) return { no: 'That end is not here.' }; if (ka === kb) return { no: 'These two are on the same end.' };
     var is = (p.on[a.k + '|' + fa] || []).some(function (q) { return (q.a.k === b.k && q.a.f === fb) || (q.b.k === b.k && q.b.f === fb); });
-    if (a.t === 'odf' || b.t === 'odf') return { no: 'The feeder’s fibers are on the ports in order. To feed an LCP from another port, tap the port and pick the LCP.' };
+    /* (beta 8.0, the owner: "re-terminated on a different fiber in the same way as the access") a port of the ODF and a fiber of a feeder; tapped again: nothing on it. What was on either changes place with it */
+    if (a.t === 'odf' || b.t === 'odf') { if (b.t === 'odf') swap(); if (!isCab(b)) return { no: 'A port of the ODF takes a fiber of a feeder.' }; if (fb > B.topF(B.cab[b.fid])) return { no: 'The CEF plan’s UG cable has no F' + fb + '.' }; return is ? { A: X.setTerm(B, [[fa, null]]), say: 'Port ' + fa + ': F' + fb + ' taken off' } : { A: X.setTerm(B, [[fa, b.fid, fb]]), say: 'Port ' + fa + ' on F' + fb + ' of ' + b.name }; }
     if (isCab(b) && !isCab(a)) swap(); /* (a cable first, then a splitter; below: a the cable) */
     if (isCab(a) && isCab(b)) {
       if (a.fid === b.fid) return { no: a.name + ' passes here: each of its fibers goes on by itself.' };
@@ -116,7 +117,10 @@
   }
   /** Several, [[fa, fb]…], as one change; two cables of a closure: each pair joined (never taken apart); cut: taken apart. { A?, O?, n (done), no: [why] } */
   function ties(B, ref, ka, kb, L, cut, meta) {
-    var A0 = js(B.A), O0 = null, n = 0, no = [], b = B; L.forEach(function (q) {
+    var A0 = js(B.A), O0 = null, n = 0, no = [], b = B, p0 = at(B, ref);
+    /* (many ports of the ODF: one change) */
+    if (p0 && p0.odf && p0.ends[ka] && p0.ends[kb] && (p0.ends[ka].t === 'odf') !== (p0.ends[kb].t === 'odf')) { var pa = p0.ends[ka].t === 'odf', cb = p0.ends[pa ? kb : ka], T = []; L.forEach(function (q) { var p = pa ? q[0] : q[1], u = pa ? q[1] : q[0]; if (cut) { var k1 = pa ? ka : kb; if (!pa) { var j = (p0.on[ka + '|' + q[0]] || [])[0]; p = j ? (j.a.k === ka ? j.b.f : j.a.f) : 0; } if (p && p0.on[k1 + '|' + p]) { T.push([p, null]); n++; } return; } if (!(p >= 1 && p <= p0.ends[pa ? ka : kb].n)) { no.push('Port ' + p + ' is not there.'); return; } if (!(u >= 1 && u <= B.topF(B.cab[cb.fid]))) { no.push('F' + u + ' of ' + cb.name + ' is not there.'); return; } T.push([p, cb.fid, u]); n++; }); var NA = T.length ? X.setTerm(B, T) : B.A, o1 = { n: n, no: no.filter(function (x, i) { return no.indexOf(x) === i; }) }; if (js(NA) !== A0) o1.A = NA; return o1; }
+    L.forEach(function (q) {
       var p = at(b, ref); if (!p) return; var fa = q[0], fb = q[1], ea = p.ends[ka], eb = p.ends[kb], J = (p.on[ka + '|' + fa] || []).filter(function (x) { return (x.a.k === ka ? x.b.k : x.a.k) === kb; })[0], tw = J ? (J.a.k === ka ? J.b.f : J.a.f) : null; if (cut) { if (tw == null) return; fb = tw; } else if (tw != null && tw === fb) { n++; return; }
       if (!ea || !eb || fa > ea.n || fb > eb.n || fa < (ea.t === 'split' ? 0 : 1) || fb < (eb.t === 'split' ? 0 : 1)) { no.push('F' + fa + ' or F' + fb + ' is not there.'); return; }
       var r = tie(b, p, ka, fa, kb, fb); if (!r.A && !r.O) { if (no.indexOf(r.no) < 0) no.push(r.no); return; } n++; var m = b.m, A = r.A || b.A; if (r.O) { O0 = r.O; m = Object.assign({}, m, { odn: Object.assign({}, (m || {}).odn, r.O) }); } b = X.plan(meta || B.P, m, A); });
@@ -124,10 +128,11 @@
   }
   var js = JSON.stringify;
   /** What was typed: "F1-12 → F1-12, F14 → F2, cut F5-6": [{ op: 'pair' | 'cut', L: [[a, b]…] }], or { no: which part was not read }. */
-  function typed(t) {
-    var R = [], bad = '', T = String(t || '').replace(/[–—]/g, '-').replace(/→|⇄|=>|->|=/g, '>').replace(/\s+to\s+/gi, '>'), rng = function (s) { var m = /^(?:f|out(?:put)?\s*)?\s*(\d+)(?:\s*-\s*(?:f)?\s*(\d+))?(?:\s+of\s+\S.*)?$/i.exec(s.trim()); if (!m) return null; var a = +m[1], b = m[2] ? +m[2] : a, L = []; if (b < a || b - a > 287) return null; for (; a <= b; a++) L.push(a); return L; };
-    T.split(/[,;\n]+/).map(function (s) { return s.trim(); }).filter(Boolean).forEach(function (s) { if (bad) return; var c = /^(?:cut|unsplice|take\s+apart|off)\s+(.+)$/i.exec(s), a, b; if (c) { a = rng(c[1]); if (!a) { bad = s; return; } R.push({ op: 'cut', L: a.map(function (f) { return [f, 0]; }) }); return; }
-      var q = s.split('>'); a = q.length === 2 ? rng(q[0]) : null; b = q.length === 2 ? rng(q[1]) : null; if (!a || !b || (b.length !== a.length && b.length !== 1)) { bad = s; return; } if (b.length === 1) b = a.map(function (_, i) { return b[0] + i; }); R.push({ op: 'pair', L: a.map(function (f, i) { return [f, b[i]]; }) }); });
+  function typed(t, odf) {
+    var R = [], bad = '', T = String(t || '').replace(/[–—]/g, '-').replace(/→|⇄|=>|->|=/g, '>').replace(/\s+to\s+/gi, '>'), rng = function (s) { var m = /^(?:f|p(?:orts?)?\s*|out(?:put)?\s*)?\s*(\d+)(?:\s*-\s*(?:f|p)?\s*(\d+))?(?:\s+of\s+\S.*)?$/i.exec(s.trim()); if (!m) return null; var a = +m[1], b = m[2] ? +m[2] : a, L = []; if (b < a || b - a > 287) return null; for (; a <= b; a++) L.push(a); return L; };
+    var side = function (s) { return /^\s*p/i.test(s) ? 'p' : /^\s*f/i.test(s) ? 'f' : ''; }; /* ((beta 8.0) x: which side was typed first, on an ODF: P25-48 → F1-24, or F1-24 → P25-48) */
+    T.split(/[,;\n]+/).map(function (s) { return s.trim(); }).filter(Boolean).forEach(function (s) { if (bad) return; var c = /^(?:cut|unsplice|take\s+apart|off)\s+(.+)$/i.exec(s), a, b; if (c) { a = rng(c[1]); if (!a) { bad = s; return; } R.push({ op: 'cut', L: a.map(function (f) { return [f, 0]; }) }); if (odf) R[R.length - 1].x = side(c[1]); return; }
+      var q = s.split('>'); a = q.length === 2 ? rng(q[0]) : null; b = q.length === 2 ? rng(q[1]) : null; if (!a || !b || (b.length !== a.length && b.length !== 1)) { bad = s; return; } if (b.length === 1) b = a.map(function (_, i) { return b[0] + i; }); R.push({ op: 'pair', L: a.map(function (f, i) { return [f, b[i]]; }) }); if (odf) R[R.length - 1].x = side(q[0]) + side(q[1]); });
     return bad ? { no: bad } : R.length ? { L: R } : { no: '' };
   }
   /** What is on a cable, fiber by fiber: [{ f, L: [{ t, l, out, i0, i1, from, to }] }], its places in order: [{ id, i, name, ref }]. */

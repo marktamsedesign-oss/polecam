@@ -493,6 +493,7 @@
       if (window.GeTxt && window.GeTxt.close(document)) return true; /* ((stage 37, item 138) Edit text open: Cancel) */
       if (window.UIdd && window.UIdd.isOpen()) { window.UIdd.close(true); return true; }
       if (!$('ovl').hidden) { closeOverlay(); return true; }
+      if (window.UIport && window.UIport.close()) return true; /* ((beta 8.0) a port's test) */
       if (ST.place) { window.UIenc.placeEnd('Cancelled: nothing placed'); return true; }
       return false;
     } };

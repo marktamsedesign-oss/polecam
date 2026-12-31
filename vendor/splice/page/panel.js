@@ -470,11 +470,12 @@
       h += '<div class="ports' + (pm && pm.on ? ' pmon' : '') + '" data-pid="' + esc(id) + '">'; for (var r = 0; r * fpt < fcap; r++) { var p0 = r * fpt + 1, p1 = Math.min(fcap, r * fpt + fpt);
         h += '<div class="prow"><button type="button" class="ph" data-fdu="row" data-id="' + esc(id) + '" data-v="' + p0 + '-' + p1 + '" style="--tc:' + FRGB(r + 1) + '" title="' + FNAME(r + 1) + ' buffer: ports ' + p0 + '-' + p1 + ' (all of them: ' + br + ')"><i></i>' + p0 + '-' + p1 + '</button><div class="pcs">';
         /* (demo 6, item 27) where each port goes, as its title: P5 → HILLTOP EXCH. P3; (item 105) a reserve or broken port's details */
-        for (var q = p0; q <= p1; q++) { var L = legP[q], dq = dest[id + '|' + q], st = L ? 'work' : ps[q] === 'broken' ? 'broken' : ps[q] === 'reserve' ? 'reserve' : on.indexOf(q) >= 0 ? 'live' : 'vacant', nt = T && (st === 'reserve' || st === 'broken') ? T.noteTxt(id, q) : ''; cnt[st]++;
-          var tt = 'P' + q + ' ' + (st === 'work' ? C.cap1(L.label) : st) + (nt ? ': ' + nt : '') + (dq ? ' · ' + dq.txt : '');
-          h += '<span class="pc' + (st === 'live' ? ' live' : '') + (L ? ' leg' : '') + (st === 'reserve' ? ' res' : '') + (st === 'broken' ? ' brk' : '') + (nt ? ' nt' : '') + (pm && pm.set[q] ? ' ms' : '') + (ST.flash === 'p' + id + ':' + q ? ' bad' : '') + '" role="button" tabindex="0" data-fdu="port" data-id="' + esc(id) + '" data-v="' + q + '"' + (L ? ' style="--lc:' + L.color + '"' : '') + ' title="' + esc(tt) + '" aria-label="' + esc(tt) + '">' + q + '</span>'; }
+        for (var q = p0; q <= p1; q++) { var L = legP[q], dq = dest[id + '|' + q], st = L ? 'work' : ps[q] === 'broken' ? 'broken' : ps[q] === 'reserve' ? 'reserve' : on.indexOf(q) >= 0 ? 'live' : 'vacant', nt = T && (st === 'reserve' || st === 'broken') ? T.noteTxt(id, q) : '', ts = window.UIport ? window.UIport.say(id, q) : ''; cnt[st]++;
+          var tt = 'P' + q + ' ' + (st === 'work' ? C.cap1(L.label) : st) + (nt ? ': ' + nt : '') + (dq ? ' · ' + dq.txt : '') + (ts ? ' · ' + ts : '');
+          h += '<span class="pc' + (st === 'live' ? ' live' : '') + (L ? ' leg' : '') + (st === 'reserve' ? ' res' : '') + (st === 'broken' ? ' brk' : '') + (nt ? ' nt' : '') + (ts ? ' tst' : '') + (pm && pm.set[q] ? ' ms' : '') + (ST.flash === 'p' + id + ':' + q ? ' bad' : '') + '" role="button" tabindex="0" data-fdu="port" data-id="' + esc(id) + '" data-v="' + q + '"' + (L ? ' style="--lc:' + L.color + '"' : '') + ' title="' + esc(tt) + '" aria-label="' + esc(tt) + '">' + q + '</span>'; }
         h += '</div></div>'; }
       h += '</div>' + (pm && pm.on && !ST.viewOnly ? pmBar(id, asksLive) : '') + '<p class="tally">' + (asksLive ? (v === '?' || v == null ? 'Live: to be confirmed' : 'Live ' + cnt.live) + ' · ' : '') + 'Reserve ' + cnt.reserve + ' · Broken ' + cnt.broken + ' · Vacant ' + cnt.vacant + ' · This work ' + cnt.work + '</p>';
+      if (window.UIport) h += '<p class="pthint" id="ptHint">' + (C.phone() ? 'Double-tap' : 'Double-click') + ' any port for its OTDR and power meter test.</p>';
       /* (stage 39, item 151, the owner: "add how to delete reservation or to update it or to remove others like active, broken") said under the
          grid; the live runs each a row with Not live, the reserve and broken runs their cards (Remove reservation, Not broken, ports and date) */
       if (!ST.viewOnly && (cnt.live || cnt.reserve || cnt.broken)) h += '<p class="pnhint" id="pnHint">Tap a reserved, live or broken port to change it or take it off; or use its row below.</p>';
@@ -640,8 +641,10 @@
       var ps = T.pstOf(id); ['reserve', 'broken'].forEach(function (k) { add(Object.keys(ps).filter(function (q) { return ps[q] === k; }).map(Number), k); }); }
     return W.length ? ' · ' + W.join(', ') + ' ' + (cnt > 1 ? 'are' : 'is') + ' past port ' + n + ': left out until it is larger (Undo puts it back)' : '';
   }
-  function fduAct(a, id, v) {
-    var AA = A(), p = B().ptBy[id];
+  function fduAct(a, id, v, one) {
+    var AA = A(), p = B().ptBy[id], PT = window.UIport;
+    /* (beta 8.0, the owner, photo 2) a second tap on the same port: its OTDR and power meter test, whatever the brush does with one tap */
+    if (a === 'port' && !one && PT && !(ST.portMove && ST.portMove.id === id) && !(pmsOf(id) || {}).on) { PT.tap(id, +v, function () { fduAct(a, id, v, true); }, !!ST.viewOnly); return; }
     if (a === 'size') {
       /* the app: the ODF record's size (setOdfSize; its Undo writes back the size it had, 0: none); a point of the canvas: kept with the splicing */
       var rid = p && p.odf, n = +v, past = pastOf(id, n);
@@ -675,14 +678,14 @@
     /* (stage 33, items 101 and 105) a port (or a row) tapped with the brush: reserve, broken or vacant (its details go with its state; Undo) */
     var br = (a === 'port' || a === 'row') ? brushOf(id, asks) : 'live';
     if (br !== 'live') { var T = window.UIterm, ps = T ? T.pstOf(id) : {}, Lp = SP.parseRanges(v), want = br === 'vacant' ? '' : br, L0 = {}; (fx ? fx.legs : []).forEach(function (l) { (l.ports || []).forEach(function (q) { L0[q] = l; }); });
-      if (a === 'port' && want && ps[+v] === want) { ST.pnFocus = { id: id, p: +v }; renderPanel(); pnGo(id, +v); return; }
+      if (a === 'port' && want && ps[+v] === want) { ST.pnFocus = { id: id, p: +v }; if (PT && PT.pending(id, +v)) { PT.later(id, +v, function () { renderPanel(); pnGo(id, +v); }); return; } renderPanel(); pnGo(id, +v); return; }
       var lv = asks && liveOf(id) !== '?' && /^\d/.test(liveOf(id)) ? SP.parseRanges(liveOf(id)) : [], chg = Lp.filter(function (q) { return (ps[q] || '') !== want || lv.indexOf(q) >= 0; });
       if (!chg.length) { if (a === 'port') toastP('P' + v + ' is ' + (want || 'vacant') + ' already'); return; }
       var lost = chg.filter(function (q) { return T.pnOf(id)[q] && (ps[q] || '') !== want; }), work = chg.filter(function (q) { return L0[q]; });
       if (want) { ST.pnFocus = { id: id, p: chg[0] }; }
       T.setPst(id, chg, want, nm(id) + ': ' + fr(chg, 'P') + ' ' + (want || 'vacant') + (work.length ? ' (this work\'s legs move to other ports)' : '') + (lost.length ? ' · the details of ' + fr(lost, 'P') + ' dropped (Undo brings them back)' : ''),
         function (A2) { if (lv.length && chg.some(function (q) { return lv.indexOf(q) >= 0; })) { A2.live = Object.assign({}, A2.live); A2.live[id] = fr(lv.filter(function (q) { return chg.indexOf(q) < 0; })); } });
-      if (want && a === 'port') setTimeout(function () { pnGo(id, chg[0]); }, 0);
+      if (want && a === 'port') { if (PT) PT.later(id, chg[0], function () { pnGo(id, chg[0]); }); else setTimeout(function () { pnGo(id, chg[0]); }, 0); }
       return; }
     if (!asks) { if (a === 'port') toastP('Its ports follow its fibers: change the splice at the closure (At … › beside the connection)'); return; }
     if (a === 'port' || a === 'row') {

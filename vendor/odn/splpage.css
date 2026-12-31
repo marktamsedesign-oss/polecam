@@ -196,3 +196,4 @@ details.oinfo>summary{cursor:pointer;min-height:40px;padding:9px 4px;color:var(-
 .oepop{position:fixed;z-index:60;width:auto;max-width:min(340px,calc(100vw - 16px))}.poptx.addpal.oepop .tiles{grid-template-columns:repeat(3,minmax(88px,1fr))}
 @media (pointer:coarse),(max-width:899px){.poptx.addpal.oepop .tile{min-height:56px}#draw .chg{min-height:44px}}
 @media (max-width:899px){.haselp #tb,.haselp .chg{right:14px}}
+.oeop .tst{fill:#2f9e44;stroke:#fff;stroke-width:.8}
