@@ -477,3 +477,4 @@ route-link-along-the-roads-long-spans.test.cjs
 route-link-new-pole-adjusted-by-hand.spec.cjs
 version-and-new-version-top-left.spec.cjs
 link-odn-odf-ports-by-hand-on-every-page.spec.cjs
+odn-undo-while-ids-are-written.spec.cjs
