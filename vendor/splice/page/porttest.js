@@ -23,8 +23,11 @@
   /* (what the first tap did can move the port away from under the finger: the second tap of a double-tap is the one at the same spot, whatever is there now) */
   window.addEventListener('click', function (e) { var f = L; if (!f || O || !f.x || clock() - f.t > DBL || Math.hypot(e.clientX - f.x, e.clientY - f.y) > 24) return; e.preventDefault(); e.stopImmediatePropagation(); second(f); }, true);
   /** Was the port just tapped once, and may a second tap still come? (what would move the page waits for it) */
-  function pending(id, p) { return !!(L && L.id === id && L.p === p && performance.now() - L.t < DBL * 3); }
-  function later(id, p, fn) { setTimeout(function () { if (!(O && O.id === id)) fn(); }, DBL + 20); }
+  function pending(id, p) { return touch() && !!(L && L.id === id && L.p === p && performance.now() - L.t < DBL * 3); }
+  /* (what waits for a second tap is let go once the user goes on: a key, a tap or something typed. Else it took the cursor back to the first box from the one the user was in) */
+  var WENT = 0; ['pointerdown', 'keydown', 'input'].forEach(function (k) { window.addEventListener(k, function () { WENT++; }, true); });
+  /* (only for a finger: a box ready brings the keyboard up between the two taps. A mouse's second click is known by its place (above), so nothing waits) */
+  function later(id, p, fn) { var w = WENT; setTimeout(function () { if (w === WENT && !(O && O.id === id)) fn(); }, touch() ? DBL + 20 : 0); }
 
   /* ---- what the grid and the lists show of a port ---- */
   /** { n: readings here, files }: is something kept at this port itself? */
