@@ -4,6 +4,13 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 8.0 / 2.46.0 (on beta 7.86 / 2.45.88; main is 2.45.88): nine points of the beta (31 Dec 2026) and Stage 1 of the structure guide (moves 1 to 3). Done
+
+- **Whole suite, first run (commit a71a091, 31 Dec 2026):** 628 files: 585 passed, 38 skipped (they need the private inputs), 5 failed, each put right after it: the cursor taken back in the reserve port's form (`splice-edit`), words of 12 px in a phone's top bar (`ui-text-size`), the ODF port of an approval lost when the LCP's number was written at the same time (`link-odn-approval-ends-with-another-odf-port`), the letters in the layer of the lit links (`odn-closure-panel-shows-the-closure`); changed on purpose: `v243/t243a` (the BETA tag with the version).
+- **Whole suite, second run (commit a369166):** 628 files: 589 passed, 38 skipped, 1 failed: `odn-auto-design-again`, an older fault that shows on a busy machine (beta 7.86 too): put right, with a test of its own (`odn-undo-while-ids-are-written`). 96 minutes.
+- **After that fix (commit a9a9db6):** the 257 files about the ODN, the data links, the route and sharing: 257 passed. The data link tests in it: 78 files, 273 of 273 checks.
+- **Not checked here:** a real phone, the real APK, the real online sheet, real email, and the 38 files that need the private inputs.
+
 ## Beta 7.86 / 2.45.88 (on beta 7.85 / 2.45.87; main goes from 2.45.80 to 2.45.88 with the same files): the ten points of 30 Dec 2026 and the five gaps of the settings. Done
 
 - **Whole suite, once, on the finished copy (30 Dec 2026):** 617 files: 579 passed, 0 failed, 38 skipped (they need the private inputs). 92 minutes. The data link tests in it: 77 of 77.
