@@ -137,7 +137,7 @@
     const top = stack[stack.length - 1], P = arPick; if (top === 'newProj' && !$('npSites').hidden) return { shut: () => { $('npSites').hidden = true; } }; if (!top && !$('mapCtx').hidden) return { shut: () => mapMenuOff() }; if (top === 'drawing' && !$('drawCtx').hidden) return { shut: () => drwCtxClose() };
     if (P && top === (P.surf === 'drawing' ? 'drawing' : undefined)) return { shut: () => $('arBarCancel').click(), ask: P.hist.length ? ['Stop drawing this area?', 'What you drew is not kept.', 'Keep drawing', 'Stop'] : null };
     if (jnPick && !$('jnBar').hidden && top === (jnPick.surf === 'drawing' ? 'drawing' : undefined)) return { shut: () => $('jnBarCancel').click() };
-    if (!top && odl && !$('odlCard').hidden) return { shut: () => { odlClose(); toast('The proposal is closed: nothing changed', 3000); }, ask: Object.keys(odl.out).length || odl.feeders > 1 || odl.all || odl.max !== odl.max0 ? ['Close this proposal?', 'What you changed on it is lost.', 'Keep it open', 'Close it'] : null };
+    if (!top && odl && !$('odlCard').hidden) return { shut: () => { odlClose(); toast('The proposal is closed: nothing changed', 3000); }, ask: Object.keys(odl.out).length || Object.keys(odl.mv).length || odl.feeders > 1 || odl.all || odl.max !== odl.max0 ? ['Close this proposal?', 'What you changed on it is lost.', 'Keep it open', 'Close it'] : null };
     return null;
   }
   /** On the map alone: what opened there has an entry for Back. Called when a box, a bar or the card shows or goes, and after Back. */

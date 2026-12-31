@@ -143,7 +143,7 @@
         if (pk) { if (stn === 'New') add('Concrete service entrance post', pk === 'pipe' ? 'With G.I. pipe on its face' : 'With built-in entrance conduits', 'New', id);
           if (pk === 'pipe' && riserKindOf(rdp, p.status) === 'proposed') add('G.I. pipe on post', `\u00d8${rdp.pipeD || 50} mm, ${rdp.pipeL || 3} m each`, 'New', id, rdp.pipes || 1); }
         else if (b.height || b.cls) add('New Globe pole', [b.height, b.cls].filter(Boolean).join(' '), 'New', id);
-        else if (odn && ppDesigned(p) && p.status === 'Proposed') add('New Globe pole', 'Size not set', 'New', id); // ((beta 7.83, gap N9) a new pole of Auto design is ordered too)
+        else if (ppDesigned(p) && p.status === 'Proposed') add('New Globe pole', 'Size not set', 'New', id); // ((beta 7.83, gap N9) a new pole of Auto design is ordered too; (beta 8.0) one of Link along the roads on every network type)
         const ownr = pk ? '' : b.owner || (stn !== 'New' && recPre(p) === 'GT' ? 'Globe' : ''); // v2.42.17: an existing GT pole is Globe's
         const fbp = fb(p) || {}, clampOn = b.clamp && !fbp.noClamp; // v2.42.18: no pole clamp on a 12C-only pole or a telco arm
         if (clampOn) add('Pole clamp', b.clamp, pk ? 'Entrance post' : ownr ? `${ownr} pole` : stn === 'New' || b.height ? 'New Globe pole' : 'Pole', id);

@@ -473,3 +473,5 @@ odn-odf-port-on-another-fiber.test.cjs
 splice-letters-on-the-drawing.spec.cjs
 odn-plan-closure-at-its-pole.test.cjs
 plan-photo-stamp-sharp-when-zoomed.spec.cjs
+route-link-along-the-roads-long-spans.test.cjs
+route-link-new-pole-adjusted-by-hand.spec.cjs
