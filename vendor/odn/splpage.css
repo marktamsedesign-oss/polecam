@@ -88,7 +88,7 @@ details.oinfo>summary{cursor:pointer;min-height:40px;padding:9px 4px;color:var(-
 .opickb{position:absolute;left:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));max-width:calc(100% - 92px);display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.28);z-index:3}
 .oring.go{animation:oringgo .5s ease-in-out 5 alternate}@keyframes oringgo{to{opacity:.15}}
 /* (beta 7.76) the link highlighter: a light's way, a moving dash over the sheets' own lines */
-.otr{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}.otr *{vector-effect:none}.otr polyline{fill:none;stroke:#1f5fd6;stroke-linecap:round;stroke-linejoin:round}.otr .b{stroke-width:1.5;stroke-opacity:.26}.otr .m{stroke-width:.7;stroke-dasharray:2.4 1.6;animation:otrm .7s linear infinite}
+.otr,.otl{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}.otr *{vector-effect:none}.otr polyline{fill:none;stroke:#1f5fd6;stroke-linecap:round;stroke-linejoin:round}.otr .b{stroke-width:1.5;stroke-opacity:.26}.otr .m{stroke-width:.7;stroke-dasharray:2.4 1.6;animation:otrm .7s linear infinite}
 .otr polygon{stroke:#1f5fd6}.otr .z{fill:rgba(31,95,214,.12);stroke-width:.9}.otr .s{fill:rgba(31,95,214,.2);stroke-width:.4}.otr .d{fill:#1f5fd6}@keyframes otrm{to{stroke-dashoffset:-4}}@media (prefers-reduced-motion:reduce){.otr .m,.oring.go{animation:none}.otr .m{stroke-dasharray:none}}
 .opickb .way{color:var(--ink);max-width:46em}
 /* (beta 7.76) an ODF's or a closure's own size, ID and status in its panel */
