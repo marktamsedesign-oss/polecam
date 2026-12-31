@@ -85,8 +85,8 @@
       var path = [], c = cab[l.fid], f = l.f, i = l.i, why = ''; // (its fiber on its own leg, then up through each closure to the ODF)
       for (;;) { if (f > c.cores) { why = c.name + ' has no F' + f + ': it is ' + c.cores + 'C'; break; } path.unshift({ fid: c.fid, f: f, i0: 0, i1: i, up: true }); if (!c.up) { if (c.ug && c.ug.cores && f > c.ug.cores) why = 'the CEF plan’s UG cable has no F' + f + ': it is ' + c.ug.cores + 'C'; break; } var j = jOf[c.fid], u = cab[c.up], q = j ? j.pairs.filter(function (x) { return x[1] === f; })[0] : null;
         if (!q) { why = 'F' + f + ' of ' + c.name + ' is not spliced at ' + (j ? j.name : nm(c.ids[0])); break; } f = q[0]; i = u.ids.indexOf(c.ids[0]); c = u; }
-      var port = why ? 0 : portOf(c, f); if (!why && !port) why = 'F' + f + ' of ' + c.name + ' is on no port of the ODF';
-      l.feed = { path: path, port: port, ok: !why, why: why }; lay(path, 'feed:' + l.key, l.key, 0, l.name + '’s feed'); if (why) note('nofeed', l.name + ' has no feed: ' + why + '.', { lcp: l.key, rec: l.rec });
+      var port = why ? 0 : portOf(c, f), off = !why && !port; /* (off: its fiber is on no port of the ODF) */ if (off) why = 'F' + f + ' of ' + c.name + ' is on no port of the ODF';
+      l.feed = { path: path, port: port, ok: !why, why: why, off: off }; lay(path, 'feed:' + l.key, l.key, 0, l.name + '’s feed'); if (why) note('nofeed', l.name + ' has no feed: ' + why + '.', { lcp: l.key, rec: l.rec });
     });
     /* ---- the four outputs of each 1:4 ---- */
     /* the way from an LCP to a NAP along the cables: [{ fid, i0, i1 }], or null */
@@ -221,7 +221,13 @@
   /** The LCPs on a port put by hand whose number is not that port's: [{ key, name, no: its port's number }]; one with a typed ID is its own. */
   function offPort(B) { return B.lcps.filter(function (l) { var g = l.feed.ok && B.legs.filter(function (x) { return x.keys.indexOf(l.key) >= 0; })[0]; return g && l.feed.port !== g.f0 + l.f; }).map(function (l) { return { key: l.key, name: l.name, no: O.noOfPort(B.U, l.feed.port), now: l.no, typed: l.id !== l.own && !!l.name }; }).filter(function (x) { return x.no && x.no !== x.now && !x.typed; }); }
   /** Their numbers by the ports they are on (keys: only these). */
-  function numByPort(B, keys) { var L = offPort(B).filter(function (x) { return !keys || keys.indexOf(x.key) >= 0; }); if (!L.length) return B.A; var N = clone(B.A || {}); N.nos = Object.assign({}, N.nos); L.forEach(function (x) { N.nos[x.key] = x.no; }); return N; }
+  function numByPort(B, keys) { var L = offPort(B).filter(function (x) { return !keys || keys.indexOf(x.key) >= 0; }); if (!L.length) return B.A; var N = clone(B.A || {}), nos = Object.assign({}, N.nos); numPut(B, N, null, nos, L.map(function (x) { return { k: x.key, no: x.no }; })); N.nos = nos; return N; }
+  /* (beta 8.1) Numbers given to LCPs (T: [{ k, no; own: its own number again }]), into nos. No number twice: an LCP that has it takes the other's, they exchange (else the one with no number of its own would pass over that fiber, tree() in odn.js: another port by itself). B: the plan with the
+     numbers as they are; A: the splicing they are for. One that has no number to give for it is left as it is */
+  function numPut(B, A, m, nos, T) {
+    if (!T.length) return; var F = clone(A), cur = {}; delete F.nos; var own = plan(B.P, m || B.m, F).lcp; B.lcps.forEach(function (l) { cur[l.key] = +l.no || 0; });
+    T.forEach(function (t) { var no = t.own ? +own[t.k].no || 0 : t.no, h = no && Object.keys(cur).filter(function (k) { return k !== t.k && cur[k] === no; })[0]; if (h && !cur[t.k]) return; if (h) { cur[h] = cur[t.k]; if (cur[h] === own[h].no) delete nos[h]; else nos[h] = cur[h]; } cur[t.k] = no; if (t.own) delete nos[t.k]; else nos[t.k] = no; });
+  }
   /** Every port as the rules have it again. */
   function termRules(B) { var N = clone(B.A || {}); delete N.ports; return N; }
   /** (beta 7.76) The ODF ports an LCP can be fed from by a splice in the closure its leg starts in: [{ port, u, by (the LCP on it), now, spare }]; none for a leg straight from the ODF. */
@@ -231,19 +237,35 @@
   /* m: the project's settings as they are now, where they change with it. (changed on purpose in beta 8.1, the owner, 31 Dec 2026: "transfer the LCP ID on which port it is being use") A port changed at the ODF itself (A.ports): the LCP keeps its number, the box on its pole has it
      already; numByPort gives it its port's. Back on the port of the rules: its own number again, as before */
   function follow(B, A, m, keep) {
-    if (!A || JSON.stringify([A.joins || {}, A.ports || {}]) === JSON.stringify([(B.A || {}).joins || {}, (B.A || {}).ports || {}])) return A; var N = plan(B.P, m || B.m, A), nos = Object.assign({}, A.nos), ch = false, own = keep || JSON.stringify(A.joins || {}) === JSON.stringify((B.A || {}).joins || {}); /* (keep: a move from the ODF's own panel) */
-    N.lcps.forEach(function (l) { var was = B.lcp[l.key]; if (!was || !l.feed.ok || l.feed.port === was.feed.port) return; var g = N.legs.filter(function (x) { return x.keys.indexOf(l.key) >= 0; })[0], no = O.noOfPort(N.U, l.feed.port); if (g && l.feed.port === g.f0 + l.f) { if (nos[l.key]) { ch = true; delete nos[l.key]; } return; } if (own) return; ch = true; if (no) nos[l.key] = no; else if (was.no) nos[l.key] = was.no; });
-    if (!ch) return A; var R = clone(A); if (Object.keys(nos).length) R.nos = nos; else delete R.nos; return R;
+    if (!A || JSON.stringify([A.joins || {}, A.ports || {}]) === JSON.stringify([(B.A || {}).joins || {}, (B.A || {}).ports || {}])) return A; var N = plan(B.P, m || B.m, A), nos = Object.assign({}, A.nos), T = [], own = keep || JSON.stringify(A.joins || {}) === JSON.stringify((B.A || {}).joins || {}); /* (keep: a move from the ODF's own panel) */
+    N.lcps.forEach(function (l) { var was = B.lcp[l.key]; if (!was || !l.feed.ok || l.feed.port === was.feed.port) return; var g = N.legs.filter(function (x) { return x.keys.indexOf(l.key) >= 0; })[0], no = O.noOfPort(N.U, l.feed.port); if (g && l.feed.port === g.f0 + l.f) { if (nos[l.key]) T.push({ k: l.key, own: true }); return; } if (own) return; if (no || was.no) T.push({ k: l.key, no: no || was.no }); });
+    if (!T.length) return A; numPut(N, A, m, nos, T); var R = clone(A); if (Object.keys(nos).length) R.nos = nos; else delete R.nos; return R;
   }
   /** An LCP fed from another ODF port: its fiber of the feeder changed in that closure. One another LCP is on: the two change places. Null: not possible. */
   function setPort(B, key, port) { var l = B.lcp[key], q = portChoices(B, key).filter(function (x) { return x.port === port; })[0]; if (!q || q.now) return null; var j = l.feed.path[1], old = l.feed.path[0].f, o = B.lcps.filter(function (x) { return x !== l && x.feed.ok && x.feed.port === port; })[0]; if (o && o.feed.path.length < 2) return null;
     var A = setJoin(B, j.fid, q.u, j.f); if (!o) return A; var N = plan(B.P, B.m, A), k = o.feed.path[1], P = N.joint[k.fid].pairs.filter(function (x) { return x[1] !== k.f && x[0] !== old; }).map(function (x) { return x.slice(); }); P.push([old, k.f]); return joinsPut(clone(A), N.joint[k.fid], P); }
   /** (beta 7.76.1, data links 27 and 28) An LCP that is not on the port the rules give its fiber: on one picked by hand, or taken apart in a closure spliced by hand. */
-  function ownPort(B, key) { var l = B.lcp[key], g = B.legs.filter(function (x) { return x.keys.indexOf(key) >= 0; })[0], c; if (l.feed.ok) return l.feed.path[0].f !== B.base(B.cab[l.feed.path[0].fid], g) + l.f; for (c = B.cab[l.fid]; c; c = B.cab[c.up]) if (B.joint[c.fid] && B.joint[c.fid].hand) return true; return false; }
+  function ownPort(B, key) { var l = B.lcp[key], g = B.legs.filter(function (x) { return x.keys.indexOf(key) >= 0; })[0], c; if (l.feed.ok) return l.feed.path[0].f !== B.base(B.cab[l.feed.path[0].fid], g) + l.f || atOdf(B, l); if (l.feed.off) return true; for (c = B.cab[l.fid]; c; c = B.cab[c.up]) if (B.joint[c.fid] && B.joint[c.fid].hand) return true; return false; }
   /** (beta 7.76.1; the owner on a port picked by hand: "It keeps that port (as set)") The splices made by hand when the fibers of LCPs change (H: the new m.odn.lcp, as setFeed gives it), the LCPs that
       move along with them too: one on the rule's port follows the rule; one on a port picked by hand keeps it, the feeder's fiber on its new fiber; one taken apart stays apart; a port or a fiber that is
       taken: the two change places, and so do the splices of spare fibers, which stay. auto: the LCP put back on the rule's port as well. Gives the new A; nothing spliced by hand: A as it is. */
-  function refeed(B, H, auto) {
+  function refeed(B, H, auto) { return keepPorts(B, H, auto, splices2(B, H, auto)); }
+  /** (beta 8.1) Its port was set at the ODF: not the one the rules give the feeder's fiber it is on. */
+  function atOdf(B, l) { var h = l.feed.ok && headOf(l); return !!h && !!Object.keys((B.A || {}).ports || {}).length && l.feed.port !== B.rulePort(B.cab[h.k], h.f); }
+  /* (beta 8.1) the same for the ports set at the ODF (A.ports): an LCP on one keeps it, its new fiber put on it; auto: the port of the rules again, one that is on it by hand gets the port left; one on the rule's port follows its fiber. A fiber that comes off, or that an LCP left, goes back on its own port where nothing is on it, and a port an LCP left gets its own fiber back where that one is on no port */
+  function keepPorts(B, H, auto, A) {
+    if (!Object.keys((B.A || {}).ports || {}).length) return A; var N = plan(B.P, Object.assign({}, B.m, { odn: Object.assign({}, (B.m || {}).odn, { lcp: H }) }), A), T = {}, F = {};
+    var rule = function (Q, l) { var g = Q.legs.filter(function (x) { return x.keys.indexOf(l.key) >= 0; })[0]; return g ? g.f0 + l.f : 0; }, was = function (l) { return B.lcp[l.key] && B.lcp[l.key].feed.ok ? B.lcp[l.key].feed.port : 0; }, hand = function (l) { return !!was(l) && ownPort(B, l.key); };
+    var set = function (l, p) { var h = headOf(l), i = h && h.k + '|' + h.f; if (!h || !p || T[p] || F[i] || (B.cab[h.k] || {}).up) return false; T[p] = h; F[i] = p; return true; }, L = N.lcps.filter(function (l) { return l.feed.ok || l.feed.off; }), a = L.filter(function (l) { return l.key === auto; })[0];
+    var stays = function (l) { return hand(l) || N.lcp[l.key].f === B.lcp[l.key].f; }, kept = function (l, p) { return L.some(function (z) { return z !== l && z !== a && was(z) === p && stays(z); }); };
+    var place = function (l, p) { if (set(l, p)) return; [was(a || l), was(l), rule(N, l)].concat(Object.keys(N.onP).map(Number)).some(function (q) { return !kept(l, q) && set(l, q); }); }; /* (its port is taken: the one left, or the first that is no LCP's) */
+    if (a) set(a, rule(N, a)); [true, false].forEach(function (h) { L.forEach(function (l) { if (l !== a && was(l) && hand(l) === h) place(l, stays(l) ? was(l) : rule(N, l)); }); }); if (!Object.keys(T).length) return A;
+    var M = termMap(N), off = [], keep = M.filter(function (e) { if (F[e.k + '|' + e.f]) return false; if (T[e.p]) { off.push(e); return false; } return true; }), tk = {}; Object.keys(T).forEach(function (p) { keep.push({ k: T[p].k, f: T[p].f, p: +p }); }); L.forEach(function (l) { var h = was(l) && headOf(B.lcp[l.key]), n = headOf(l), i = h && h.k + '|' + h.f; if (!h || F[i] || (n && n.k === h.k && n.f === h.f)) return; keep = keep.filter(function (e) { if (e.k !== h.k || e.f !== h.f) return true; off.push(e); return false; }); }); /* (the fiber an LCP left) */
+    keep.forEach(function (e) { tk[e.p] = 1; }); off.forEach(function (e) { var p = N.rulePort(N.cab[e.k], e.f); if (p && !tk[p]) { tk[p] = 1; keep.push({ k: e.k, f: e.f, p: p }); } });
+    var on = {}, own = {}; keep.forEach(function (e) { on[e.k + '|' + e.f] = 1; }); N.cables.forEach(function (c) { if (c.up || !c.legs.length) return; for (var u = 1; u <= N.topF(c); u++) { var r = N.rulePort(c, u); if (r) own[r] = { k: c.fid, f: u, p: r }; } });
+    L.forEach(function (l) { var p = was(l), e = own[p]; if (p && e && !tk[p] && !on[e.k + '|' + e.f] && hand(l)) { tk[p] = 1; keep.push(e); } }); return setMap(N, keep);
+  }
+  function splices2(B, H, auto) {
     var N = clone(B.A || {}); if (!Object.keys(N.joins || {}).length) return B.A; var bare = clone(B.A), m = Object.assign({}, B.m, { odn: Object.assign({}, (B.m || {}).odn, { lcp: H }) }); delete bare.joins;
     var R0 = plan(B.P, B.m, bare), R1 = plan(B.P, m, bare), K = B.lcps.map(function (l) { return l.key; }), way = {}, old = {}, to = {}, stay = {};
     K.forEach(function (k) { var l = B.lcp[k], w = [], c; for (c = B.cab[l.fid]; c; c = B.cab[c.up]) w.unshift(c.fid); way[k] = w;
@@ -302,5 +324,5 @@
   /** What the app asks for: { P, plan, model (Splice.build draws it), left, issues, fix, boq, ftp }. */
   function recompute(P, m, saved) { var B = plan(P, m, (saved && saved.A) || {}), A = B.A, F = ftpRows(B); return { P: P, A: A, plan: B, model: { kind: 'odn', plan: B, ftp: F, title: Object.assign({}, P.title || {}, (saved && saved.title) || {}), edits: (saved && saved.E) || {} /* (beta 7.84: changed by hand on the drawings) */ }, left: 0, issues: B.bad, fix: B.bad, boq: boq(B), ftp: F }; }
 
-  return { plan: plan, follow: follow, forVer: forVer, recompute: recompute, napChoices: napChoices, outFibers: outFibers, feedFibers: feedFibers, setOut: setOut, setSplit: setSplit, setOutFiber: setOutFiber, setFeed: setFeed, setJoin: setJoin, spareOf: spareOf, setMap: setMap, termMap: termMap, portsFor: portsFor, fibersFor: fibersFor, movePort: movePort, moveFiber: moveFiber, offPort: offPort, numByPort: numByPort, termRules: termRules, portChoices: portChoices, setPort: setPort, ownPort: ownPort, refeed: refeed, joinAll: joinAll, byRules: byRules, afresh: afresh, lock: lock, ftpRows: ftpRows, works: works, boq: boq, colorName: colorName, recName: recName };
+  return { plan: plan, follow: follow, forVer: forVer, recompute: recompute, napChoices: napChoices, outFibers: outFibers, feedFibers: feedFibers, setOut: setOut, setSplit: setSplit, setOutFiber: setOutFiber, setFeed: setFeed, setJoin: setJoin, spareOf: spareOf, setMap: setMap, termMap: termMap, portsFor: portsFor, fibersFor: fibersFor, movePort: movePort, moveFiber: moveFiber, offPort: offPort, numByPort: numByPort, termRules: termRules, portChoices: portChoices, setPort: setPort, ownPort: ownPort, atOdf: atOdf, refeed: refeed, joinAll: joinAll, byRules: byRules, afresh: afresh, lock: lock, ftpRows: ftpRows, works: works, boq: boq, colorName: colorName, recName: recName };
 });

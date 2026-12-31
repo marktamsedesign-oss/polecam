@@ -3,6 +3,7 @@
    Found: 2026-12-26. Fixed in: Beta 7.83 / 2.45.85.
    The rule: an LCP with no number of its own never gets one that another LCP already has from a port changed by hand or from an earlier issue, on any leg. It takes the next fiber, with that fiber's port and number; when
    only such fibers are left, one of them and a number of its leg that nobody has. A number typed by the user moves no other LCP (both stay, and it is said). Nothing changed by hand: every number as before.
+   (Beta 8.1 / 2.46.1: an LCP keeps its ID on another port at the ODF until it is named by it: put() in _odnids.cjs names it, as a step of its own; the rule is the same.)
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and number is made up (_odnnet.cjs).
    Run: node --test tests/regression/link-odn-lcp-number-never-given-twice.spec.cjs */
 'use strict';
