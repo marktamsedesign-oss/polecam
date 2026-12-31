@@ -262,15 +262,15 @@
   /** Photos added to an element: each kept by the app first, then one change (one Undo step). */
   function add(k, F) {
     var c = C(), w = why(); if (w) { toast(w, 'bad'); return Promise.resolve(false); }
-    var out = [], bad = 0, last = '', i = 0, isPdf = function (f) { return k.indexOf('ot:') === 0 && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '')); }; /* ((beta 8.0) an OTDR's result can be a PDF) */
+    var out = [], bad = 0, last = '', i = 0; /* ((beta 8.1) pictures only, an OTDR's too; a PDF of beta 8.0 opens still: view) */
     var next = function () {
       if (i >= F.length) return Promise.resolve();
-      var f = F[i++]; return Promise.resolve().then(function () { return isPdf(f) ? c.HOST.addDoc(f) : c.HOST.addPhoto(f); }).then(function (r) { if (r && r.id) { var x = { id: String(r.id), at: new Date().toISOString(), w: +r.w || 0, h: +r.h || 0 }; if (r.t === 'pdf') { x.t = 'pdf'; x.nm = String(f.name || 'OTDR.pdf').slice(0, 80); } out.push(x); } else bad++; }, function (e) { bad++; last = (e && e.message) || ''; }).then(next);
+      var f = F[i++]; return Promise.resolve().then(function () { return c.HOST.addPhoto(f); }).then(function (r) { if (r && r.id) { var x = { id: String(r.id), at: new Date().toISOString(), w: +r.w || 0, h: +r.h || 0 }; out.push(x); } else bad++; }, function (e) { bad++; last = (e && e.message) || ''; }).then(next);
     };
     return next().then(function () {
       if (!out.length) { toast('Photo not added' + (last ? ': ' + last : ''), 'bad'); return false; }
       var n = out.length; c.change(n > 1 ? n + ' photos added' : 'photo added', function () { var A = c.ST.A; A.photos = Object.assign({}, A.photos); A.photos[k] = list(k).concat(out); },
-        { say: (k.indexOf('ot:') === 0 ? (n > 1 ? n + ' files' : out[0].t === 'pdf' ? 'PDF' : 'Picture') : n > 1 ? n + ' photos' : 'Photo') + ' added to ' + nameOf(k) + (bad ? ' (' + bad + ' not: ' + (last || 'not a picture') + ')' : '') });
+        { say: (k.indexOf('ot:') === 0 ? (n > 1 ? n + ' pictures' : 'Picture') : n > 1 ? n + ' photos' : 'Photo') + ' added to ' + nameOf(k) + (bad ? ' (' + bad + ' not: ' + (last || 'not a picture') + ')' : '') });
       return true;
     });
   }

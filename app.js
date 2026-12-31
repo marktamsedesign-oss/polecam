@@ -34431,7 +34431,7 @@
     cloNeed: () => (splNow && splNow.name === S.project ? cloForPage() : null), cloAdd: (id, v) => cloFromPage(v && typeof v === 'object' ? v : {}), // ((beta 7.59) Automatic closures: the button, Add them, its Undo and Redo
     deliver: (n, d, k) => spliceDeliver(n, d, k), close: () => { if (stack[stack.length - 1] === 'spliceSheet') { if (splNow) splNow.done = true; closeSheet(); } }, exporter: () => exporterInfo(),
     split: () => splitAsk('spliceSheet'), nav: (cb) => planNav(splNow, cb), goTab: (t, at) => guard(() => planGo(String(t || ''), at), 'Not opened'), toCef: (id, at) => guard(() => spliceToCef(String(id || ''), at), 'CEF plan not opened'), // (beta 7.69, navigation 3)
-    showOnMap: (id, place) => spliceShowOnMap(String(id || ''), place), showOnDrawing: (id, place) => spliceShowOnDrawing(String(id || ''), place), openRec: (id, place) => spliceOpenRec(String(id || ''), place), addPhoto: (f) => splAddPhoto(f), addDoc: (f) => splAddDoc(f), openDoc: (id, n) => splOpenDoc(String(id || ''), n), opmPhoto: (f) => splAddPhoto(f, true), opmSrc: (id, big) => opmSrc(String(id || ''), !!big), opmRead: (id, nm) => opmRead(String(id || ''), nm), /* ((beta 7.78) a photo of the meter at a NAP's port */ photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
+    showOnMap: (id, place) => spliceShowOnMap(String(id || ''), place), showOnDrawing: (id, place) => spliceShowOnDrawing(String(id || ''), place), openRec: (id, place) => spliceOpenRec(String(id || ''), place), addPhoto: (f) => splAddPhoto(f), openDoc: (id, n) => splOpenDoc(String(id || ''), n), opmPhoto: (f) => splAddPhoto(f, true), opmSrc: (id, big) => opmSrc(String(id || ''), !!big), opmRead: (id, nm) => opmRead(String(id || ''), nm), /* ((beta 7.78) a photo of the meter at a NAP's port */ photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
   /* (stage 28, item 68) Photos on an element of the splicing (a closure, an ODF, a dummy NAP, a bypass, a cable): kept in the photo store
      as the Drawing's photo notes are (splp…); meta.splice2.A.photos holds only references: { 'pt:<id>' | 'cab:<fid>': [{ id, at, w, h }] }.
      They travel with the project's backup and its shares (with only the changes: when the splicing was saved since), and come back from them. */
@@ -34448,17 +34448,8 @@
       (opm ? c.opmPh : c.taken).push(id); LOG.info(opm ? 'odn.opm.photo' : 'splice.photo', { kb: Math.round(im.clean.size / 1024), px: d.w, py: d.h }); return { id, w: d.w, h: d.h };
     } finally { busy(false); }
   }
-  /** (beta 8.0, the owner, 31 Dec 2026: "Picture/PDF on a OTDR") An OTDR's result as a PDF, kept as the photos of the splicing are (its big one: the file as it came; its small one: a picture of a page), so it travels and is deleted with them. */
-  const DOC_MAX = 20 * 1048576, pdfIs = async (b) => /^\s*%PDF-/.test(new TextDecoder('latin1').decode(await b.slice(0, 64).arrayBuffer()));
-  async function splAddDoc(file) {
-    const c = splNow; if (!c || !file) return null; const lk = cefLockText(c.name); if (lk) throw new Error(String(lk)); if (file.size > DOC_MAX) throw new Error('that PDF is over 20 MB');
-    busy('Keeping the PDF…');
-    try {
-      const own = new Blob([await file.arrayBuffer()], { type: 'application/pdf' }); if (!(await pdfIs(own))) throw new Error('that file is not a PDF'); const cv = document.createElement('canvas'); cv.width = 240; cv.height = 300; const x = cv.getContext('2d');
-      x.fillStyle = '#ffffff'; x.fillRect(0, 0, 240, 300); x.fillStyle = '#ced4da'; for (let y = 50; y < 200; y += 24) x.fillRect(28, y, y % 72 === 50 ? 120 : 184, 8); x.fillStyle = '#c92a2a'; x.fillRect(0, 222, 240, 78); x.fillStyle = '#ffffff'; x.font = '700 48px sans-serif'; x.textAlign = 'center'; x.fillText('PDF', 120, 278);
-      const thumb = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.85)), id = `splpdf${uid()}`; await dbPut('photos', { id, clean: own, thumb }); c.taken.push(id); LOG.info('splice.pdf', { kb: Math.round(own.size / 1024) }); return { id, w: 240, h: 300, t: 'pdf' };
-    } finally { busy(false); }
-  }
+  /* (beta 8.1, the owner, 31 Dec 2026: "remove pdf, otdr only accepts picture") None is added any more; one kept with beta 8.0 can still be opened, travels and is deleted as the photos are. */
+  const pdfIs = async (b) => /^\s*%PDF-/.test(new TextDecoder('latin1').decode(await b.slice(0, 64).arrayBuffer()));
   /** The PDF opened: in the browser's own reader; in the APK handed to the phone (its reader, or a file). */
   async function splOpenDoc(id, name) {
     const ph = /^splpdf[A-Za-z0-9]{4,40}$/.test(id) ? await dbGet('photos', id).catch(() => null) : null, b = ph && ph.clean; if (!(b instanceof Blob) || !(await pdfIs(b))) return { ok: false, msg: `This PDF is not on this ${DEV} (it did not come with the file)` };
