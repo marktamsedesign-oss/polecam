@@ -13,7 +13,8 @@ paths:
 
 The owner (31 Dec 2026). The same files serve Core, Access and the ODN; keep it so:
 
-- **The test of a port** (`vendor/splice/page/porttest.js`, `window.UIport`): a double-click or double-tap on any port of an ODF. The second tap is known by its place and the event's own time, never by when the page has drawn again, and takes back what the first one did. A PDF must begin with `%PDF` and is 20 MB at most (`splAddDoc`).
+- **The test of a port** (`vendor/splice/page/porttest.js`, `window.UIport`): a double-click or double-tap on any port of an ODF. The second tap is known by its place and the event's own time, never by when the page has drawn again, and takes back what the first one did. Pictures only (beta 8.1, the owner: "remove pdf, otdr only accepts picture"), one camera button beside each test's name; a PDF of beta 8.0 can still be opened (`splOpenDoc`).
+- **The terminations of an ODF** (`term.js`) serve the ODN too since beta 8.1: what differs is asked of the page (`C.portSay`, `fibSay`, `selMore`, `note`, `offSay`, `oneByOne`; `vendor/odn/odfterm.js`). Without `UItermCore` it is CORE's and ACCESS's as before.
 - **All info: how it is worked out** (`odftest.js`): its lines add up to the budget shown; a new part of the budget gets its line.
 - **The letters of a closure's cable ends on the drawings** (`vendor/splice/page/letters.js`, `window.UIletters`) come from the letters of the panel (`tagOf`, `p.tag`), only while that closure is open. They are on the screen only, never in the DXF or PDF.
 - **Tests:** `tests/regression/` `odf-port-double-click-otdr-and-power-meter`, `splice-letters-on-the-drawing` (`.spec.cjs`), `odn-odf-port-on-another-fiber.test.cjs`, `link-odn-odf-ports-by-hand-on-every-page.spec.cjs`.

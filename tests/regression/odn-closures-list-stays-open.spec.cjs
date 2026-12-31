@@ -1,5 +1,5 @@
 /* Regression test. Found by GitHub's own run of the data link tests on Beta 8.0 (31 Dec 2026): on the ODN network page the list of the closures, just opened, folded by itself a moment later, when the page was drawn again (the IDs written in the background); its Splicing and Map buttons were gone from under the finger.
-   Found: 2026-12-31. Fixed in: the release after Beta 8.0 / 2.46.0.
+   Found: 2026-12-31. Fixed in: Beta 8.1 / 2.46.1.
    The rule: opened or folded by the user, the list stays so while the page is open, however often it is drawn again; opened anew, the page starts as before: folded, open only where a closure has no ID.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up (_odnroads.cjs).
    Run: node --test tests/regression/odn-closures-list-stays-open.spec.cjs */
