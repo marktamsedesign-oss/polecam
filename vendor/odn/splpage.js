@@ -564,7 +564,7 @@
   /* (beta 8.0, the owner, 31 Dec 2026, photo 4: "i want also to see the label A, B and C where it is on the Single line diagram or on the detaild splicing as a reference. same as before but correct it this time") the letters of the ends of what is
      open in the panel (E.at: p.tag, the same as in its ports and lists), on the drawing: beside each cable, close to the closure, on the piece that goes that way; a 1:4, a NAP and the ODF beside their own sign. As on CORE and ACCESS (page/letters.js) */
   function letters() {
-    document.querySelectorAll('.otl').forEach(function (e) { e.remove(); }); var LT = window.UIletters, p = EP && ST.view !== 'fib' && ST.view !== 'ftp' ? EP.place() : null, ref = p && EP.ref(), W = SP.SHEET.W, H = SP.SHEET.H; if (!LT || !p || !p.tag) return;
+    document.querySelectorAll('.otl').forEach(function (e) { e.remove(); }); var LT = window.UIletters, p = EP && ST.view !== 'fib' && ST.view !== 'ftp' ? EP.place() : null, ref = p && EP.ref(), W = SP.SHEET.W, H = SP.SHEET.H; if (!LT || !p || !p.tag || String(ref).indexOf('pt:') === 0) return; /* ((beta 8.1) none with an ODF open, as on CORE and ACCESS: its screen names its cables, without letters) */
     /* (a splice place inside a box, with no sign of its own: the box) */
     if (p.stop) ref = [ref].concat(p.stop.naps.map(function (k) { return 'nap:' + k; }), p.stop.lcps.map(function (k) { return 'lcp:' + k; }), p.joints.map(function (k) { return 'clo:' + k; })).filter(function (x) { return sheetsOf(ST.view).some(function (S) { return S.prims.some(function (q) { return q.ref === x; }); }); })[0] || ref;
     sheetsOf(ST.view).forEach(function (S, n) {
