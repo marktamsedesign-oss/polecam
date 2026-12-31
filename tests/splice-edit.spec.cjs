@@ -901,7 +901,7 @@ test('an element\'s page (stage 33, item 101): its heading stays at the top (its
   const u1 = await undoN();
   await brush('reserve'); await port(40); await brush('broken'); await port(41);
   assert.deepEqual(await pst(), { 40: 'reserve', 41: 'broken' }); assert.equal(await undoN(), u1 + 2, 'a step each');
-  assert.match(await S(fr, () => document.querySelector('#pbody .tally').textContent), /Reserve 1 · Broken 1/);
+  assert.match(await S(fr, () => [...document.querySelectorAll('#pbody [data-el="brush"]')].map((b) => b.textContent.replace(/\s+/g, ' ').trim()).join(' · ') + ' '), /Reserve 1 · Broken 1/);
   assert.deepEqual(await S(fr, () => [...document.querySelectorAll('#pbody .pc.res, #pbody .pc.brk')].map((e) => e.getAttribute('data-v'))), ['40', '41'], 'marked on the grid');
   await brush('vacant'); await port(41); assert.deepEqual(await pst(), { 40: 'reserve' }, 'vacant again');
   await jsClick(fr, '#pbody [data-fdu="row"][data-id="d7site01"][data-v="61-72"]'); await wait(page, 250);

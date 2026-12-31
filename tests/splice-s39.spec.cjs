@@ -187,11 +187,11 @@ test('item 151: a reservation removed (vacant, Undo), its date and its ports cha
     await wait(page, 400);
     assert.equal(await pst(), '5b 25r 26r 27r 28r 29r 39r', tag); assert.equal(await live(), '61-64', tag);
     /* said under the grid; each card its own way off; P29 beside P25-28: Join as P25-29; the live run a row with Not live */
-    assert.equal(await S(fr, () => document.getElementById('pnHint').textContent), 'Tap a reserved, live or broken port to change it or take it off; or use its row below.', tag);
+    assert.match(await S(fr, () => [...document.querySelectorAll('#pbody .wh')].map((e) => e.textContent).join(' ')), /A reserved, live or broken port: tap it to change it, or use its row under the ports\./, tag); /* (beta 8.2: behind the (i) beside Ports) */
     assert.deepEqual(await rows(), ['5 Not broken', '25-28 Change|Remove reservation', '29 Change|Join as P25-29|Remove reservation', '39 Change|Remove reservation'], tag);
     assert.deepEqual(await S(fr, () => [...document.querySelectorAll('#pbody [data-lvr]')].map((r) => r.getAttribute('data-lvr') + ' ' + r.textContent)), ['61-64 P61-64LiveNot live'], tag);
     assert.deepEqual(await S(fr, () => [...document.querySelectorAll('#pbody .pnr .pk')].map((e) => e.tagName + ' ' + e.textContent)), ['BUTTON P5', 'BUTTON P25-28', 'BUTTON P29', 'BUTTON P39'], tag + ': its ports a tap away');
-    await shotQ(page, fr, '151-odf-cards-' + tag, '#pnHint');
+    await shotQ(page, fr, '151-odf-cards-' + tag, '#pbody .ports');
     /* P29's site typed the same as P25-28's (all its details then the same): one row by themselves */
     let u0 = await undoN(fr);
     await fr.fill('#pbody .pnr[data-pnr="29"] [data-pn="site"]', 'NORTH TOWER'); await fr.press('#pbody .pnr[data-pnr="29"] [data-pn="site"]', 'Enter'); await wait(page, 300);

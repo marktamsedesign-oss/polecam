@@ -279,7 +279,7 @@ test('item 145: an ODF\'s ports marked several at once (a drag with the brush, P
     const pst = () => S(fr, (i) => Object.entries(((window.AskPage.state.A.term || {})[i] || {}).pst || {}).map(([p, v]) => p + v[0]).join(' '), id);
     const say = () => S(fr, () => document.getElementById('pmSay').textContent);
     const today = await S(fr, () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); });
-    assert.match(await S(fr, () => document.querySelector('#pmMs .tmh').textContent), /drag over the ports: all of them live/, tag);
+    assert.match(await S(fr, () => document.querySelector('#pmMs [data-el="pms"]').title), /a drag over the ports marks all of them live/, tag); /* (beta 8.2: said by the button, not in a line of its own) */
     /* the Reserve brush dragged over P25-36: all of them reserve, one step, dated today, their details one row (its first box in sight) */
     await tap(page, fr, '#pbody [data-el="brush"][data-v="reserve"]', phone);
     let u0 = await undoN(fr), lit = null;
@@ -326,7 +326,7 @@ test('item 145: an ODF\'s ports marked several at once (a drag with the brush, P
     await tap(page, fr, '.askdlg [data-askyes]', phone);
     assert.match(await pst(), /^1r 2r 3r 4r 5b 25r/, tag); assert.equal(await undoN(fr), u0 + 1, tag + ': one step');
     assert.equal(await S(fr, () => document.getElementById('pmType').value), '', tag + ': the box emptied');
-    assert.match(await S(fr, () => document.querySelector('#pbody .tally').textContent), /Reserve 16 · Broken 13/, tag);
+    assert.match(await S(fr, () => [...document.querySelectorAll('#pbody [data-el="brush"]')].map((b) => b.textContent.replace(/\s+/g, ' ').trim()).join(' · ') + ' '), /Reserve 16 · Broken 13/, tag);
     /* the Live brush dragged: P61-66 live, no longer broken (one step); the FTP follows */
     await tap(page, fr, '#pbody [data-el="brush"][data-v="live"]', phone);
     u0 = await undoN(fr);

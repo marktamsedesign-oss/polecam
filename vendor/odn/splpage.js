@@ -686,7 +686,7 @@
   }
   function onClick(e) {
     if (e.target.closest && e.target.closest('#fibAt')) { unpick(); return; } tapFib(e.target);
-    var t = e.target.closest ? e.target.closest('button,.ovl,#elFace [data-act],.oeh') : null; if (!t) return; if (t.id === 'ovl') { if (e.target === t && Date.now() - ovlAt > 350) closeBox(); return; }
+    var t = e.target.closest ? e.target.closest('button,.ovl,#elFace [data-act],.oelp .pc[data-act],.oeh') : null; if (!t) return; if (t.id === 'ovl') { if (e.target === t && Date.now() - ovlAt > 350) closeBox(); return; }
     if (t.disabled) return; if (t.hasAttribute('data-act')) return act(t); if (t.hasAttribute('data-ex')) return exportAs(t.getAttribute('data-ex')); if (t.hasAttribute('data-note')) return toNote(ST.B.issues[+t.getAttribute('data-note')]); if (t.hasAttribute('data-ptab')) return goTab(t.getAttribute('data-ptab')); if (t.hasAttribute('data-by')) return setBy(t.getAttribute('data-by'));
     if (t.hasAttribute('data-view')) { ST.view = t.getAttribute('data-view'); pick(''); render(); showAt(); return; } if (t.id === 'undoBtn') undo(); else if (t.id === 'redoBtn') redo(); else if (t.id === 'rulesBtn') boxRules(); else if (t.id === 'exportBtn') boxExport(); else if (t.id === 'doneBtn') { flush(); try { HOST.close(); } catch (x) { /* closed already */ } }
   }

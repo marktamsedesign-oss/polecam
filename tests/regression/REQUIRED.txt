@@ -484,3 +484,4 @@ odn-closures-list-stays-open.spec.cjs
 
 # Beta 8.2 / 2.46.2
 odf-ports-in-port-order.test.cjs
+port-taps-never-move-the-screen.spec.cjs

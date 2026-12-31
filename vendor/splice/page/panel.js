@@ -142,6 +142,7 @@
     if (at.indexOf('con:') === 0) ST.focusConn = at.slice(4); else if (!ST.work) ST.focusConn = null;
     else if (ST.focusConn) { var fc = ST.connBy[ST.focusConn]; if (!fc || !(fc.start === ST.work || fc.end === ST.work || fc.via.indexOf(ST.work) >= 0)) ST.focusConn = null; }
     if (window.UIstage) window.UIstage.drawSel();
+    if (/^(enc|fdu):/.test(at) && window.UIodf) requestAnimationFrame(function () { window.UIodf.hold($('pbody')); }); /* (beta 8.2: what was tapped stays under the finger) */
   }
   var top = function (t, sub) { return '<div class="ptop"><button type="button" class="bk" data-p="home">‹ Splicing</button><h3>' + esc(t) + '</h3></div>' + (sub ? '<p class="lead">' + sub + '</p>' : ''); };
   function itemHtml(it) { return '<button type="button" class="item ' + it.kind + '" data-go="' + esc(it.go) + '"><span class="ic"></span><span class="tx"><b>' + esc(it.title) + '</b><small>' + esc(it.sub || '') + '</small></span><span class="go">›</span></button>'; }
@@ -448,6 +449,7 @@
     var h = top(C.encWord(id), esc(C.encKind(id)) + (dnN > 0 ? ' · ODF ports P1-' + dnN + ' of 24' : dnN < 0 && f ? ' · ' + f.cap + ' ports' : '')) + (window.UIbyp ? window.UIbyp.offerHtml(id) : '') + cefMsgs(id);
     /* (demo 3) a dummy NAP: its face (the pair port, the 2 extra ports) and its splicing, as a closure's (its size and pigtails: its details) */
     if (C.ptType(id) === 'dnap') { Jn().conf.filter(function (q) { return q.at === id && q.kind !== 'port' && q.kind !== 'cef'; }).forEach(function (q) { h += '<div class="msg bad">' + esc(q.title ? q.text : SPL().confText(q)) + '</div>'; }); h += window.UIenc.dnapHtml(id) + SPL().body(id); }
+    else if (f && window.UIterm) h += window.UIterm.entryHtml(id); /* (beta 8.2, the owner: "i want to include ODF") its cable entry, as a closure's */
     var here = Jn().conns.filter(function (cn) { return cn.start === id || cn.end === id; });
     var asksLive = f && (ex || c.qs.some(function (q) { return q.key === 'live:' + id; }));
     /* (demo 7, item 48) a dummy NAP's ports here are its ODF ports (pigtails) only; none: no ports */
@@ -457,24 +459,18 @@
       f.legs.forEach(function (l) { var L = ST.connBy[l.leg]; if (L) { l.ports.forEach(function (pp) { legP[pp] = L; }); if (cw.indexOf(L) < 0) cw.push(L); } });
       /* (stage 33, item 101) the key as a brush: pick Live, Reserve, Broken or Vacant, then tap ports (a row's button: its 12); this work's
          legs in their connection's colour. (item 105) under it, the reserve and broken ports' details */
-      h += '<div class="wh">' + (dnN >= 0 ? 'ODF ports' : 'Ports') + ' <span class="m">' + fcap + (dnN >= 0 ? ' pigtails of 24' : '') + '</span></div>';
-      h += '<div class="brush" role="group" aria-label="Mark the ports you tap as">' + BR.map(function (q) { var off = q[0] === 'live' && !asksLive; return '<button type="button" data-el="brush" data-v="' + q[0] + '" aria-pressed="' + (br === q[0]) + '"' + (off ? ' disabled title="A new ODF: no ports live before this work"' : ' title="Tap ports to mark them ' + q[1].toLowerCase() + '"') + '><i class="sw ' + q[0] + '"></i>' + q[1] + '</button>'; }).join('') +
-        cw.map(function (L) { return '<span class="cw" title="' + esc(C.cap1(L.label)) + '"><i class="sw" style="--lc:' + L.color + '"></i>conn ' + L.no + '</span>'; }).join('') + '</div>';
-      var dest = {}; (ctx().plan.portDest || (ctx().plan.portDest = SP.portDest ? SP.portDest(ctx().plan) : [])).forEach(function (d) { dest[d.at] = d; });
-      var cnt = { live: 0, reserve: 0, broken: 0, vacant: 0, work: 0 }, pm = pmsOf(id);
+      var OV = window.UIodf, dest = {}, cnt = { live: 0, reserve: 0, broken: 0, vacant: 0, work: 0 }, pm = pmsOf(id); (ctx().plan.portDest || (ctx().plan.portDest = SP.portDest ? SP.portDest(ctx().plan) : [])).forEach(function (d) { dest[d.at] = d; });
+      /* (demo 6, item 27) where each port goes, as its title: P5 → HILLTOP EXCH. P3; (item 105) a reserve or broken port's details. (beta 8.2) the rows: odfview.js grid, the same on an ODN */
+      var G = OV.grid({ id: id, n: fcap, cls: pm && pm.on ? ' pmon' : '', color: FRGB, row: function (p0, p1) { return 'data-fdu="row" data-id="' + esc(id) + '" data-v="' + p0 + '-' + p1 + '" title="' + FNAME(Math.ceil(p0 / fpt)) + ' buffer: ports ' + p0 + '-' + p1 + ' (all of them: ' + br + ')"'; }, port: function (q) {
+        var L = legP[q], dq = dest[id + '|' + q], st = L ? 'work' : ps[q] === 'broken' ? 'broken' : ps[q] === 'reserve' ? 'reserve' : on.indexOf(q) >= 0 ? 'live' : 'vacant', nt = T && (st === 'reserve' || st === 'broken') ? T.noteTxt(id, q) : '', ts = window.UIport ? window.UIport.say(id, q) : ''; cnt[st]++;
+        return { cls: (st === 'live' ? ' live' : '') + (L ? ' leg' : '') + (st === 'reserve' ? ' res' : '') + (st === 'broken' ? ' brk' : '') + (nt ? ' nt' : '') + (ts ? ' tst' : '') + (pm && pm.set[q] ? ' ms' : '') + (ST.flash === 'p' + id + ':' + q ? ' bad' : ''), style: L ? '--lc:' + L.color : '', title: 'P' + q + ' ' + (st === 'work' ? C.cap1(L.label) : st) + (nt ? ': ' + nt : '') + (dq ? ' · ' + dq.txt : '') + (ts ? ' · ' + ts : ''), attr: 'data-fdu="port" data-id="' + esc(id) + '" data-v="' + q + '"' }; } });
+      /* (stage 33, item 101) the key as a brush: pick Live, Reserve, Broken or Vacant, then tap ports (a row's button: its 12); (beta 8.2, the owner: "removing unnecessary text") how many of each on its button, this work's by connection; what was under the grid in sentences: behind the (i) */
+      h += '<div class="wh">' + (dnN >= 0 ? 'ODF ports' : 'Ports') + ' <span class="m">' + fcap + (dnN >= 0 ? ' pigtails of 24' : '') + '</span>' + C.info((C.phone() ? 'Double-tap' : 'Double-click') + ' any port for its OTDR and power meter test. Pick Live, Reserve, Broken or Vacant, then tap ports, a row\'s button, or drag over them; or type it: reserve P25-36, live P1-12, vacant P5. A reserved, live or broken port: tap it to change it, or use its row under the ports.', 'About the ports') + '</div>';
+      h += '<div class="brush" role="group" aria-label="Mark the ports you tap as">' + BR.map(function (q) { var off = q[0] === 'live' && !asksLive, nn = q[0] === 'live' ? (!asksLive ? '' : v === '?' || v == null ? '?' : cnt.live) : cnt[q[0]]; return '<button type="button" data-el="brush" data-v="' + q[0] + '" aria-pressed="' + (br === q[0]) + '"' + (off ? ' disabled title="A new ODF: no ports live before this work"' : ' title="Tap ports to mark them ' + q[1].toLowerCase() + '"') + '><i class="sw ' + q[0] + '"></i>' + q[1] + (nn === '' ? '' : ' <span class="bn">' + nn + '</span>') + '</button>'; }).join('') +
+        cw.map(function (L) { var nL = 0; for (var q in legP) if (legP[q] === L) nL++; return '<span class="cw" title="' + esc(C.cap1(L.label)) + '"><i class="sw" style="--lc:' + L.color + '"></i>conn ' + L.no + ' <span class="bn">· ' + nL + '</span></span>'; }).join('') + '</div>';
       if (!ST.viewOnly) h += pmTop(id, br);
-      h += '<div class="ports' + (pm && pm.on ? ' pmon' : '') + '" data-pid="' + esc(id) + '">'; for (var r = 0; r * fpt < fcap; r++) { var p0 = r * fpt + 1, p1 = Math.min(fcap, r * fpt + fpt);
-        h += '<div class="prow"><button type="button" class="ph" data-fdu="row" data-id="' + esc(id) + '" data-v="' + p0 + '-' + p1 + '" style="--tc:' + FRGB(r + 1) + '" title="' + FNAME(r + 1) + ' buffer: ports ' + p0 + '-' + p1 + ' (all of them: ' + br + ')"><i></i>' + p0 + '-' + p1 + '</button><div class="pcs">';
-        /* (demo 6, item 27) where each port goes, as its title: P5 → HILLTOP EXCH. P3; (item 105) a reserve or broken port's details */
-        for (var q = p0; q <= p1; q++) { var L = legP[q], dq = dest[id + '|' + q], st = L ? 'work' : ps[q] === 'broken' ? 'broken' : ps[q] === 'reserve' ? 'reserve' : on.indexOf(q) >= 0 ? 'live' : 'vacant', nt = T && (st === 'reserve' || st === 'broken') ? T.noteTxt(id, q) : '', ts = window.UIport ? window.UIport.say(id, q) : ''; cnt[st]++;
-          var tt = 'P' + q + ' ' + (st === 'work' ? C.cap1(L.label) : st) + (nt ? ': ' + nt : '') + (dq ? ' · ' + dq.txt : '') + (ts ? ' · ' + ts : '');
-          h += '<span class="pc' + (st === 'live' ? ' live' : '') + (L ? ' leg' : '') + (st === 'reserve' ? ' res' : '') + (st === 'broken' ? ' brk' : '') + (nt ? ' nt' : '') + (ts ? ' tst' : '') + (pm && pm.set[q] ? ' ms' : '') + (ST.flash === 'p' + id + ':' + q ? ' bad' : '') + '" role="button" tabindex="0" data-fdu="port" data-id="' + esc(id) + '" data-v="' + q + '"' + (L ? ' style="--lc:' + L.color + '"' : '') + ' title="' + esc(tt) + '" aria-label="' + esc(tt) + '">' + q + '</span>'; }
-        h += '</div></div>'; }
-      h += '</div>' + (pm && pm.on && !ST.viewOnly ? pmBar(id, asksLive) : '') + '<p class="tally">' + (asksLive ? (v === '?' || v == null ? 'Live: to be confirmed' : 'Live ' + cnt.live) + ' · ' : '') + 'Reserve ' + cnt.reserve + ' · Broken ' + cnt.broken + ' · Vacant ' + cnt.vacant + ' · This work ' + cnt.work + '</p>';
-      if (window.UIport) h += '<p class="pthint" id="ptHint">' + (C.phone() ? 'Double-tap' : 'Double-click') + ' any port for its OTDR and power meter test.</p>';
-      /* (stage 39, item 151, the owner: "add how to delete reservation or to update it or to remove others like active, broken") said under the
-         grid; the live runs each a row with Not live, the reserve and broken runs their cards (Remove reservation, Not broken, ports and date) */
-      if (!ST.viewOnly && (cnt.live || cnt.reserve || cnt.broken)) h += '<p class="pnhint" id="pnHint">Tap a reserved, live or broken port to change it or take it off; or use its row below.</p>';
+      h += G + (pm && pm.on && !ST.viewOnly ? pmBar(id, asksLive) : '');
+      /* (stage 39, item 151, the owner: "add how to delete reservation or to update it or to remove others like active, broken") the live runs each a row with Not live, the reserve and broken runs their cards (Remove reservation, Not broken, ports and date) */
       if (cnt.live && !ST.viewOnly) h += '<div class="pnotes lives" role="group" aria-label="Live ports">' + SP.parseRanges(fr(on.filter(function (q) { return q <= fcap && !legP[q] && ps[q] !== 'reserve' && ps[q] !== 'broken'; }))).reduce(function (G, q) { var g = G[G.length - 1]; if (g && g[g.length - 1] === q - 1) g.push(q); else G.push([q]); return G; }, []).map(function (L) {
         return '<div class="lvr" data-lvr="' + esc(fr(L)) + '"><span class="pk mono">' + esc(fr(L, 'P')) + '</span><span class="pw">Live</span><button type="button" class="chip xs pnoff" data-el="liveoff" data-v="' + esc(fr(L)) + '" title="' + esc(fr(L, 'P')) + ' not live: back to vacant (Undo puts it back)">Not live</button></div>'; }).join('') + '</div>';
       if (T) h += T.pnRows(id, fcap);
@@ -504,7 +500,7 @@
     if (a === 'pms') { ST.pms = pmsOf(id) && pmsOf(id).on ? null : { id: id, on: true, set: {} }; keep(); return; }
     if (a === 'pmdone') { ST.pms = null; keep(); return; }
     if (a === 'pmset') { var m = pmsOf(id), Lm = m ? Object.keys(m.set).map(Number).sort(function (x, y) { return x - y; }) : []; if (!Lm.length) return; if (paintMany(id, Lm, v, { done: function () { if (ST.pms) ST.pms.set = {}; } }) === false) keep(); return; }
-    if (a === 'pmgo') { var P0 = pmTyped(id, pmT(id)); if (!P0 || !P0.ok) { if (P0) toastP(P0.say, 'bad'); return; } paintMany(id, P0.L, P0.st, { only: P0.only || '', word: P0.only ? 'not ' + BRW[P0.only] + ': vacant' : '', done: function () { ST.pmTyped = null; } }); return; }
+    if (a === 'pmgo') { var P0 = pmOrders(id, pmT(id)); if (!P0 || !P0.ok) { if (P0) toastP(P0.say, 'bad'); return; } pmRun(id, P0); return; }
   }
   /* (stage 38, item 145, the owner: "ODF ports: drag over them, can you do the same for the live, broken, vacant, reserve port selection?") an ODF's
      (or a dummy NAP's) ports marked several at once, as its terminations are (item 139): a drag over the ports (the brush on all of them), Pick
@@ -518,10 +514,9 @@
   function capOf(id) { var f = fduOf(id), dnN = C.ptType(id) === 'dnap' ? window.UIenc.pigN(id) : -1, pgv = dnN >= 0 ? window.UIenc.pigOf(id) : null; return !f ? 0 : dnN < 0 || pgv != null || dnN > 0 ? window.UIenc.portsN(f) : 0; }
   var BRW = { live: 'live', reserve: 'reserve', broken: 'broken', vacant: 'vacant' };
   function pmTop(id, br) {
-    var m = pmsOf(id), on = !!(m && m.on), T = pmT(id), P0 = T ? pmTyped(id, T) : null;
-    return '<div class="tmms pmms" id="pmMs"><div class="chips"><span class="lbl">Several at once</span><button type="button" class="chip sm" data-el="pms" aria-pressed="' + on + '">Pick several</button><small class="tmh">' + (on ? 'Tap ports or a row\'s box, or drag over them; then mark them' : 'or drag over the ports: all of them ' + esc(br)) + '</small></div>' +
-      '<div class="tmtype"><input type="text" id="pmType" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" value="' + esc(T) + '" placeholder="reserve P25-36, live P1-12, vacant P5" aria-label="Type a change: reserve P25-36, broken P5, vacant P1-4 or live P1-12"><button type="button" class="btn sm" data-el="pmgo" id="pmGo"' + (P0 && P0.ok ? '' : ' disabled') + '>Do it</button></div>' +
-      '<p class="tmsay' + (P0 && !P0.ok ? ' bad' : '') + '" id="pmSay" role="status"' + (P0 ? '' : ' hidden') + '>' + esc(P0 ? P0.say : '') + '</p></div>';
+    var m = pmsOf(id), on = !!(m && m.on), T = pmT(id), P0 = T ? pmOrders(id, T) : null, OV = window.UIodf;
+    return OV.typeRow({ box: 'pmMs', cls: 'pmms', id: 'pmType', go: 'pmGo', say: 'pmSay', act: 'data-el="pmgo"', v: T, off: !(P0 && P0.ok), msg: P0 ? P0.say : '', bad: !!P0 && !P0.ok, ph: 'reserve P25-36, vacant P5', aria: 'Type a change: reserve P25-36, broken P5, vacant P1-4 or live P1-12', keys: (asksOf(id) ? [['live', 'live']] : []).concat(OV.SKEYS),
+      pick: '<button type="button" class="chip sm" data-el="pms" aria-pressed="' + on + '" title="' + (on ? 'Tap ports or a row\'s box, or drag over them; then mark them' : 'Tap ports, then mark them; a drag over the ports marks all of them ' + esc(br)) + '">Pick several</button>' });
   }
   function pmBar(id, asks) {
     var m = pmsOf(id), L = m ? Object.keys(m.set).map(Number).sort(function (x, y) { return x - y; }) : [], done = '<button type="button" class="chip sm" data-el="pmdone">Done</button>';
@@ -547,6 +542,16 @@
       return { ok: true, L: has, st: 'vacant', only: only, say: 'Will make ' + fr(has, 'P') + ' not ' + BRW[only] + ': vacant' + (has.length < L.length ? ' (the others are not ' + BRW[only] + ')' : '') }; }
     var fx = fduOf(id), W = {}; (fx ? fx.legs : []).forEach(function (l) { (l.ports || []).forEach(function (p) { W[p] = 1; }); }); var wk = L.filter(function (p) { return W[p]; });
     return { ok: true, L: L, st: st, say: 'Will mark ' + fr(L, 'P') + ' ' + st + (wk.length ? ' (' + fr(wk, 'P') + ' this work\'s: asked first)' : '') };
+  }
+  /* (beta 8.2) every order of a typed line ("reserve P25-36, live P1-12, vacant P5"), one after the other, as one step of Undo */
+  function pmOrders(id, s) {
+    var L = window.UIodf.orders(s); if (L.length < 2) return pmTyped(id, L[0] || ''); var Q = L.map(function (x) { return pmTyped(id, x); }), bad = Q.map(function (q) { return !!q && q.ok; }).indexOf(false);
+    return bad >= 0 ? { say: (bad + 1) + '. ' + (Q[bad] ? Q[bad].say : L[bad]) } : { ok: true, list: Q, say: Q.map(function (q, i) { return (i + 1) + '. ' + q.say; }).join(' · ') };
+  }
+  function pmRun(id, P0) {
+    var one = function (q, done) { return paintMany(id, q.L, q.st, { only: q.only || '', word: q.only ? 'not ' + BRW[q.only] + ': vacant' : '', done: done }); }; if (!P0.list) { one(P0, function () { ST.pmTyped = null; }); return; }
+    var n0 = ST.undo.length, i = 0, next = function () { if (ST.undo.length > n0 + 1) ST.undo.splice(n0 + 1); if (i >= P0.list.length) { ST.pmTyped = null; keepP(); toastP(nm(id) + ': ' + P0.say.replace(/Will /g, ''), ''); return; } if (one(P0.list[i++], function () { setTimeout(next, 0); }) === false) next(); };
+    next();
   }
   /* the ports L marked br (live, reserve, broken or vacant) in one step: set, not toggled (o.toggle: a row's Live, all live already, taken off);
      asked first when a port of this work's connection is among them (o.now: not asked); o.done: after it is done */
@@ -598,7 +603,7 @@
       paintMany(id, Lr, brushOf(id, asksOf(id))); });
     box.addEventListener('click', function (e) { if (Date.now() - quiet < 500) { e.stopPropagation(); e.preventDefault(); } }, true);
     var ty = document.getElementById('pmType');
-    if (ty && !ty._b) { ty._b = 1; ty.addEventListener('input', function () { ST.pmTyped = { id: id, t: ty.value }; var P0 = pmTyped(id, ty.value), sy = document.getElementById('pmSay'), g = document.getElementById('pmGo');
+    if (ty && !ty._b) { ty._b = 1; ty.addEventListener('input', function () { ST.pmTyped = { id: id, t: ty.value }; var P0 = pmOrders(id, ty.value), sy = document.getElementById('pmSay'), g = document.getElementById('pmGo');
         if (sy) { sy.hidden = !P0; sy.textContent = P0 ? P0.say : ''; sy.classList.toggle('bad', !!P0 && !P0.ok); } if (g) g.disabled = !(P0 && P0.ok); });
       ty.addEventListener('keydown', function (e) { if (e.key !== 'Enter') return; e.preventDefault(); elAct('pmgo'); }); }
   }
@@ -623,10 +628,10 @@
     if (work.length) { window.UIdd.ask('Make <b>' + esc(fr(add, 'P')) + '</b> ' + esc(word) + '? <b>' + esc(fr(work, 'P')) + '</b> ' + (work.length > 1 ? 'are' : 'is') + ' this work\'s: its connection takes other ports here if it can. Undo puts it back.', 'Make ' + (add.length > 1 ? 'them' : 'it') + ' ' + word, go, { bad: true, title: 'Ports of this work' }); return true; }
     go(); return true;
   }
-  /* a reserve or broken port tapped with its own brush: its row (its details) in sight, its first box focused */
+  /* a reserve or broken port tapped with its own brush: its row (its details) under the ports, its first box focused where it is in sight. (beta 8.2, the owner, with a video: "clicking ODF ports move the screen on the right which is i do not like. do this update to all elements with ports") nothing scrolls */
   function pnGo(id, p) {
     var r = Array.prototype.filter.call(document.querySelectorAll('#pbody [data-pnr]'), function (el) { return el.getAttribute('data-pid') === id && SP.parseRanges(el.getAttribute('data-pnr')).indexOf(p) >= 0; })[0]; if (!r) return;
-    try { r.scrollIntoView({ block: 'nearest' }); } catch (x) { /* none */ } var i = r.querySelector('input[data-pn]'); if (i) try { i.focus({ preventScroll: true }); } catch (x2) { /* none */ }
+    var pb = $('pbody').getBoundingClientRect(), rr = r.getBoundingClientRect(); if (rr.top < pb.top || rr.bottom > Math.min(pb.bottom, window.innerHeight)) return; var i = r.querySelector('input[data-pn]'); if (i) try { i.focus({ preventScroll: true }); } catch (x2) { /* none */ }
   }
   /* (stage 35, item 126) a smaller size than the ports in use: taken (the page shows what is left out), and said: which ports are past it */
   function pastOf(id, n) {

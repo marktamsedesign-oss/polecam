@@ -57,7 +57,7 @@
   function odfAt(B, ref) {
     var E = {}, order = [], J = [], on = {}, put = function (e) { E[e.k] = e; order.push(e.k); }, n = Math.max(B.odf.ports || 0, B.odf.need || 0, B.U.legFibers);
     put({ k: 'o:', t: 'odf', n: n, name: B.odf.name, far: B.olt.name, ex: B.odf.ex, ports: B.odf.ports });
-    B.cables.filter(function (c) { return !c.up && c.legs.length; }).forEach(function (c) { var k = 'c:' + c.fid + ':d'; put({ k: k, t: 'cab', fid: c.fid, side: 'd', i: 0, n: c.ug && c.ug.cores ? c.ug.cores : c.cores, fpt: c.fpt || 12, name: c.name, cid: c.cid, far: ID(B, c.ids[c.ids.length - 1]), ex: !!c.ex, main: false }); for (var u = 1; u <= c.cores; u++) { var p = B.portOf(c, u); if (p) J.push({ k: 'port', a: { k: 'o:', f: p }, b: { k: k, f: u }, l: (B.lcps.filter(function (l) { return l.feed.ok && l.feed.port === p; })[0] || {}).key || '', out: 0 }); } });
+    B.cables.filter(function (c) { return !c.up; }).forEach(function (c) { var k = 'c:' + c.fid + ':d'; put({ k: k, t: 'cab', fid: c.fid, side: 'd', i: 0, n: c.ug && c.ug.cores ? c.ug.cores : c.cores, fpt: c.fpt || 12, name: c.name, cid: c.cid, far: ID(B, c.ids[c.ids.length - 1]), ex: !!c.ex, main: false }); for (var u = 1; u <= c.cores; u++) { var p = B.portOf(c, u); if (p) J.push({ k: 'port', a: { k: 'o:', f: p }, b: { k: k, f: u }, l: (B.lcps.filter(function (l) { return l.feed.ok && l.feed.port === p; })[0] || {}).key || '', out: 0 }); } });
     J.forEach(function (q) { on[q.a.k + '|' + q.a.f] = [q]; on[q.b.k + '|' + q.b.f] = [q]; });
     return pairsOf({ ref: ref, id: B.odf.rec || B.olt.id, i: 0, stop: null, name: B.odf.name, at: B.olt.name, ends: E, order: order, joins: J, on: on, n: J.length, size: B.odf.ports || 0, clo: false, joints: [], odf: true });
   }

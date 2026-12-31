@@ -26544,7 +26544,7 @@
   $('odlMax').addEventListener('change', (e) => { const v = Math.round(+e.target.value); if (odl && v >= 30 && v <= 1000) { odl.max = v; odlRun(); } else if (odl) e.target.value = odl.max; });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && odl && !document.querySelector('.sheet:not([hidden])')) { e.preventDefault(); e.stopPropagation(); odlClose(); } }, true);
   /** (beta 8.1) The splicing has splices, or ports of the ODF, set by hand: they go along when an LCP's fiber changes. */
-  const odnSplHand = (n) => { const A = (spliceOf2(n) || {}).A || {}; return Object.keys(A.joins || {}).length > 0 || Object.keys(A.ports || {}).length > 0; };
+  const odnSplHand = (n) => { const A = (spliceOf2(n) || {}).A || {}; return Object.keys(A.joins || {}).length > 0 || Object.keys(A.ports || {}).length > 0 || (A.oj || []).length > 0; };
   /** An LCP's fiber and number by hand: the leg's own five, another number typed, or automatic again. One step back: Change › Automatic. */
   async function odnLcpAsk(k) {
     const T = odnTree(), l = T && T.lcps.find((x) => x.key === k); if (!l) return; const U = odnSet().rules, lk = cefLockText(S.project); if (lk) { toast(String(lk), 6000); return; }
