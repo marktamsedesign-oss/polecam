@@ -478,3 +478,6 @@ route-link-new-pole-adjusted-by-hand.spec.cjs
 version-and-new-version-top-left.spec.cjs
 link-odn-odf-ports-by-hand-on-every-page.spec.cjs
 odn-undo-while-ids-are-written.spec.cjs
+
+# After Beta 8.0 / 2.46.0
+odn-closures-list-stays-open.spec.cjs
