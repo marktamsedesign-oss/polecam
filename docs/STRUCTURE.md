@@ -112,7 +112,7 @@ polecam/
 ├─ README.md            What it is, how to run, test and release it, where things are, the newest release
 ├─ CLAUDE.md            Rules every session needs. Under 200 lines
 ├─ .claude/rules/       Notes on one area each, loaded only when its files are opened
-├─ docs/                STRUCTURE.md, MAP-PACKS.md, changelog/ (older releases)
+├─ docs/                STRUCTURE.md, GUIDE.md (how to use and set up the app), MAP-PACKS.md, changelog/ (older releases)
 ├─ app/                 EXACTLY what users receive: the website, the offline copy, the APK
 │  ├─ index.html        The screens
 │  ├─ sw.js             Offline copy. Always here, always this name
@@ -136,7 +136,7 @@ polecam/
 |---|---|---|
 | `app.js` | Edited in `src/app/*.js`, made into `app/app.js` | 2, 4 |
 | `CLAUDE.md` | Short `CLAUDE.md` + `.claude/rules/*.md` | 3 |
-| `README.md` | Short `README.md` + `docs/changelog/` | 3 |
+| `README.md` | Short `README.md` + `docs/GUIDE.md` + `docs/changelog/` | 3 |
 | `MAP-PACKS.md` | `docs/MAP-PACKS.md` | 3 |
 | `index.html`, `sw.js`, `manifest.json`, `org.json` | `app/` | 4 |
 | `core.js`, `glyphs.js`, `reports.js`, `forms.js`, `tutorial.js`, `dxftpl.js`, `dxfpdf.js`, `dxf-worker.js`, `ocr-worker.js` | `app/` (stay together at its top) | 4 |
@@ -350,20 +350,22 @@ paths:
 |---|---|---|
 | `odn.md` | ODN (FTTH) planning; the ODN points of Data links | `modules/odn`, parts 470, 480 |
 | `splicing.md` | Splicing drawings that can be followed; Automatic closures; Work in progress | `modules/splice`, parts 190, 590, 600 |
-| `cef.md` | CEF plan edits | `modules/cef`, part 580 |
+| `cef.md` | CEF plan edits; the two fix lists (17 and 18 Dec: they are about the CEF plan) | `modules/cef`, part 580 |
 | `drawing.md` | The template's fonts; Drawing ids; Photos on the Drawing; The As-Built's plan is the As-Plan's | `dxftpl.js`, `dxfpdf.js`, `modules/fonts`, parts 100 to 160 |
 | `sharing.md` | Shared projects: never merged | parts 340, 410, 500, 550 |
 | `projects.md` | Project folders (both); Projects pane; Edit project details | `modules/projfold`, parts 320, 330, 570 |
 | `admin-sheet.md` | Admin, invites, lists; Vendors, admins and the online sheet | parts 440 to 460, 510, 540, `sheet/` |
 | `globe.md`, `satellite.md` | Globe; Satellite | `modules/globe`; `modules/satclose`, part 060 |
 | `offline.md` | Offline | `sw.js`, `index.html`, part 010 |
-| `interface.md` | Interface review; Navigation; Gallery button; Photo viewer; Zoom; the two fix lists | `index.html`, `css/`, `modules/cmd`, parts 040, 050 |
+| `interface.md` | Interface review; Navigation; Gallery button; Photo viewer; Zoom | `index.html`, `css/`, `modules/cmd`, parts 040, 050 |
 
 Do not use `@file` imports for this: they load together with `CLAUDE.md`, so they save nothing [3].
 
 ### `README.md`: for a person who is new
 
 What G-eSAA is, how to run, test and release it, the folder table, and "What changed" for the newest release. The rule that a changed behaviour is named in the README's "What changed" stays as it is. When a new release is added, the one before it moves to `docs/changelog/`, one file per version line (`2.45.md`, `2.44.md` …).
+
+**As done in Move 3:** how to use and set up the app (the online sheet, the APK's keys, acceptance, map packs) went word for word to `docs/GUIDE.md`, which this guide had not named. The releases before 2.45 are in two files: `2.42.md` and `2.0-to-2.41.md`.
 
 ---
 
