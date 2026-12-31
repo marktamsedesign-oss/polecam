@@ -192,10 +192,7 @@
   }
   /* (stage 35, item 121) one side of the closure whose page is open (UIspl.sidesLit): its cables' lines under a wide soft stroke in its colour,
      its letter in a round badge on its first cable a little out from the closure; nothing to tap (screen only).
-     (stage 36, item 127, the owner: "can you put it in a way that it never blocks other labels or text details ?") the badge goes where it
-     covers no words (any line of words on the drawing: a point's words, the fibers' ranges, a cable's words, PORT NOTES …), the other badge
-     or the closure: along its own cable near the closure first; else a little off its cable there, a tick back to it; else further along its
-     cable; else round the closure, a tick to its cable; smaller where the zoom leaves no room at its size; at the last, none (its cable stays lit, its words in the title) */
+     Where it goes: page/letters.js (beta 8.2: directly above its cable, no line to it); it covers no words, the other badge or the closure */
   var wordsK = null, LET = window.UIletters;
   function wordBoxes() { var O = C.out(); if (wordsK && wordsK.o === O && wordsK.v === ST.view) return wordsK.b; wordsK = { o: O, v: ST.view, b: LET.words(O.prims, SP) }; return wordsK.b; }
   /* only: its letter alone (beta 8.0: a cable that is on neither of the two sides) */
@@ -213,7 +210,7 @@
       var q = best.i ? best.p.pts.slice().reverse() : best.p.pts, avoid = wordBoxes().concat([cb], taken || []), pl = LET.place(q, c, rU, kk, avoid);
       if (pl) {
         var at = pl.at, r = pl.r; if (taken) taken.push([at[0] - r, at[1] - r, at[0] + r, at[1] + r]);
-badge = LET.badge(s.hole, pl, H);
+        badge = LET.badge(s.hole, pl, H);
       }
     }
     if (only) return badge ? '<g class="sideoth" data-key="' + esc(s.key) + '" style="--sc:' + s.color + '"><title>' + esc(s.words) + '</title>' + badge + '</g>' : '';
