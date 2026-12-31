@@ -2321,7 +2321,7 @@
       /* [E6] (demo 3) the fibers on the box are drawn to their ports; in words only: live ports no cable drawn here holds */
       const on = new Set(); s.term.forEach(t => { if (P.adj.get(id).some(e => e.c === t.c)) t.ports.forEach(q => on.add(q)); });
       /* [E40] the reserve and broken ports no drawn fiber holds, and the pigtails no fiber reaches */
-      const xs = [['RESERVE', s.hold], ['BROKEN', s.broken], ['UNTERMINATED', s.unterm]].map(([w, L]) => { const r = (L || []).filter(q => !on.has(q) && (w !== 'UNTERMINATED' || (s.hold || []).indexOf(q) < 0)); return r.length ? fmtRanges(r, 'P') + ' ' + w : ''; }).filter(Boolean);
+      const xs = [['RESERVE', s.hold], ['BROKEN', s.broken], ['UNTERMINATED', s.unterm]].flatMap(([w, L]) => { const r = (L || []).filter(q => !on.has(q) && (w !== 'UNTERMINATED' || (s.hold || []).indexOf(q) < 0)).sort((a, b) => a - b), T = fmtRanges(r, 'P'), G2 = T.split(', '); return !r.length ? [] : w === 'UNTERMINATED' && G2.length > 1 && G2.length < 4 ? G2.map(x => x + ' ' + w) : [T + ' ' + w]; }); /* ([E80] unterminated ports far apart, three runs at most: each in its place) */
       /* ((beta 7.76, the owner: "can you show the whole ODF ports here? including the spare ... also same with the access network") an ODF's ports that no cable reaches: with these every port of it is in its box. model.odfAll */
       if (P.m.odfAll && typ(id) !== 'dnap' && s.cap && s.term.length) { const no = seq(1, s.cap).filter(q => !on.has(q) && [s.hold, s.broken, s.unterm, s.before, s.working, s.reserved].every(L => (L || []).indexOf(q) < 0)); if (no.length) xs.push(fmtRanges(no, 'P') + ' NO CABLE'); }
       if (!s.existing) return xs;
@@ -3222,7 +3222,12 @@
            rows nearer than a wedge is high: the next one further in) */
         const wedges = () => { const wq = [], seen = new Set(); rws.slice().sort((u, v) => v.y - u.y).forEach(r => { if (r.t || r.rest != null || !(r.port <= (NB.n || 1)) || seen.has(r.port)) return; const L = rowL(r), d = L ? 1 : -1, W = ROWS ? 4.6 : 3.8, hh = R ? GAP - 0.2 : ROWS ? 1.7 : 1.45; /* ([E76] clear of the fibers next to it) */ /* ([E75] its ratio as large as the drawing's other small words: the smallest words set how much a sheet holds) */
           const lv = wq.filter(o => o.d === d && Math.abs(o.y - r.y) < 2 * hh + 0.25).reduce((m, o) => Math.max(m, o.lv + 1), 0), ax = (L ? x0 : x0 + BW) + d * (3.2 + lv * (W + 2.6)); seen.add(r.port); wq.push({ r, y: r.y, d, lv, W, hh, ax, bx: ax + d * W }); }); return wq; };
-        const ext = rws.map(r => { const w = textW(rowTx(r), 0.7); return rowL(r) ? [x0 + 0.6, x0 + 0.6 + w, r.y] : [x0 + BW - 0.6 - w, x0 + BW - 0.6, r.y]; });
+        /* [E80] (beta 8.2, the owner, 1 Jan 2027, with a photo of a port unterminated: "the left model re arrange the ports that is used to the left and group the unused to the right.. it should not be. allow the user to see ODF ports arranged by its ports order, this is true for all
+           ports including dummy NAP as ODF") the rows of a box in port order from the top, the ports with no fiber (reserve, broken, unterminated, no cable) in their place among them; where a fiber comes in on another row, a short line in the box takes it to its port. On a drawing of today's layout (detRows 3), and on any whose ports were set by hand at that box; an older one is drawn as it was */
+        const insX = {}, free1 = typ(id) !== 'dnap' || !((P.nodeSp.get(id) || []).length || (P.thru.get(id) || []).length || P.adj.get(id).some(e => pass.get(K(id, e.c)))), sE = P.sites.get(id) || {}, byHand = [sE.unterm, sE.hold, sE.broken].some(L => (L || []).length) || Array.isArray((P.byId.get(id) || {}).termMap); rws.forEach(r => { r.ty = r.y; }); if (!NB && !P.m.noTerm && (W3 || byHand)) [true, false].forEach(L => { const Rw = rws.filter(r => !!rowL(r) === L), p1 = r => (r.t ? +(/^P(\d+)/.exec(r.t) || [0, 1e6])[1] : r.rest != null ? Math.min(...r.ports) : r.port), ys = Rw.map(r => r.y).sort((u, v) => v - u), wd = Math.max(0, ...Rw.map(r => textW(rowTx(r), 0.7)));
+          Rw.map((r, i) => ({ r, i, k: p1(r) })).sort((u, v) => u.k - v.k || u.i - v.i).forEach((q, i) => { q.r.ty = ys[i]; }); if (free1 && Rw.some(r => Math.abs(r.ty - r.y) > 0.01)) Rw.slice().sort((u, v) => v.ty - u.ty).forEach((r, i) => { r.ty = ys[0] - i * GAP; }); /* (moved: one under the other, no gap between) */ insX[L] = Rw.some(r => Math.abs(r.ty - r.y) > 0.01) ? Math.max(1.2, Math.min(3.6, BW - 1.4 - wd)) : 0; });
+        const inX = r => insX[!!rowL(r)] || 0, toPort = (r, lay) => { const d = rowL(r) ? 1 : -1, xe = d > 0 ? x0 : x0 + BW, w = inX(r); if (w) G.pl(Math.abs(r.ty - r.y) < 0.01 ? [[xe, r.y], [xe + d * w, r.y]] : [[xe, r.y], [xe + d * w * 0.15, r.y], [xe + d * w * 0.85, r.ty], [xe + d * w, r.ty]], lay); };
+        const ext = rws.map(r => { const w = textW(rowTx(r), 0.7), o = 0.6 + inX(r); return rowL(r) ? [x0 + o, x0 + o + w, r.ty] : [x0 + BW - o - w, x0 + BW - o, r.ty]; });
         /* [E10] (demo 4, the owner: "dummy NAP and hybrid closure act the same thing") a dummy NAP's splices between two cables, its fibers going on
            uncut, and the rest of a cable passing through: inside its box, from the side each fiber comes in on to a turn, then out to its other side */
         const inner = [];
@@ -3286,10 +3291,10 @@
           const fromLeft = rowL(r), xe = fromLeft ? x0 : x0 + BW;
           const conn = (e, lay) => R && Math.abs(e[0] - xe) < 0.1 ? null : G.pl(fromLeft ? [e, [e[0] + 2, e[1]], [xe - 2, r.y], [xe, r.y]] : [[xe, r.y], [xe + 2, r.y], [e[0] - 2, e[1]], e], lay);
           const fOut = t => !P.m.noTerm && fnum(G, fromLeft ? xe - 0.5 : xe + 0.5, r.y, t, fromLeft ? 'r' : 'l');
-          if (r.t) { G.tx(fromLeft ? x0 + 0.6 : x0 + BW - 0.6, r.y, r.t, 0.7, 'TEXT', { al: fromLeft ? 'l' : 'r', va: 'm' }); if (P.m.noTerm) { const xs2 = fromLeft ? xe - 4 : xe + 4; G.ln(xe, r.y, xs2, r.y, 'FIBER'); cap(G, xs2, r.y); } return; }
+          const xt = fromLeft ? x0 + 0.6 + inX(r) : x0 + BW - 0.6 - inX(r); if (r.t) { G.tx(xt, r.ty, r.t, 0.7, 'TEXT', { al: fromLeft ? 'l' : 'r', va: 'm' }); if (P.m.noTerm) { const xs2 = fromLeft ? xe - 4 : xe + 4; G.ln(xe, r.y, xs2, r.y, 'FIBER'); cap(G, xs2, r.y); } return; }
           if (r.rest != null) {
             const lay = restLay(r.c, RL.get(r.c)[r.rest - 1]);
-            G.pt = 'port:' + id + ':' + r.ports[0]; G.tx(fromLeft ? x0 + 0.6 : x0 + BW - 0.6, r.y, rowTx(r), 0.7, lay === 'FIBER' || lay === 'FIBER_ACTIVE' ? 'TEXT' : lay, { al: fromLeft ? 'l' : 'r', va: 'm' });
+            G.pt = 'port:' + id + ':' + r.ports[0]; toPort(r, lay); G.tx(xt, r.ty, rowTx(r), 0.7, lay === 'FIBER' || lay === 'FIBER_ACTIVE' ? 'TEXT' : lay, { al: fromLeft ? 'l' : 'r', va: 'm' });
             const e = endPt.get(K(id, r.c) + '|r' + r.rest); if (e) { conn(e, lay); tagged(LL ? K(id, r.c) + '|r' + r.rest : null, () => fOut(fmtRanges(r.fs, 'F'))); } G.pt = null; return;
           }
           G.pt = 'port:' + id + ':' + r.port; /* [E1] (demo) each port row a part */
@@ -3302,7 +3307,7 @@
               G.pl([[ws.bx, ws.y], [xm, ws.y], [xm, r.y], [xe, r.y]], 'SPLITTER', { lw: 0.13 }); if (!k || P.m.outs1) dot(ws.bx, ws.y); /* (its outputs leave one point: one dot) */ dot(xe, r.y); if (e) tagged(LL ? K(id, r.c) + '|f' + r.f : null, () => fOut('F' + r.f)); }
             else if (e) { tagged(LL ? K(id, r.c) + '|f' + r.f : null, () => fOut('F' + r.f)); if (np) G.tx(fromLeft ? x0 + 2.2 : x0 + BW - 2.2, r.y, 'PORT TBF', 0.7, 'FIBER_USED', { al: fromLeft ? 'l' : 'r', va: 'm' }); /* ([E76] its port not chosen yet: said) */ }
             G.pt = null; return; }
-          G.tx(fromLeft ? x0 + 0.6 : x0 + BW - 0.6, r.y, rowTx(r), 0.7, 'FIBER_USED', { al: fromLeft ? 'l' : 'r', va: 'm' });
+          toPort(r, FL(r.lk)); G.tx(xt, r.ty, rowTx(r), 0.7, 'FIBER_USED', { al: fromLeft ? 'l' : 'r', va: 'm' });
           const e = endPt.get(K(id, r.c) + '|' + r.f); if (!e) { G.pt = null; return; }
           conn(e, FL(r.lk)); tagged(LL ? K(id, r.c) + '|f' + r.f : null, () => fOut('F' + r.f)); G.pt = null;
         });

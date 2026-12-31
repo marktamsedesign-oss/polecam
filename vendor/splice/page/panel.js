@@ -448,10 +448,6 @@
     var h = top(C.encWord(id), esc(C.encKind(id)) + (dnN > 0 ? ' · ODF ports P1-' + dnN + ' of 24' : dnN < 0 && f ? ' · ' + f.cap + ' ports' : '')) + (window.UIbyp ? window.UIbyp.offerHtml(id) : '') + cefMsgs(id);
     /* (demo 3) a dummy NAP: its face (the pair port, the 2 extra ports) and its splicing, as a closure's (its size and pigtails: its details) */
     if (C.ptType(id) === 'dnap') { Jn().conf.filter(function (q) { return q.at === id && q.kind !== 'port' && q.kind !== 'cef'; }).forEach(function (q) { h += '<div class="msg bad">' + esc(q.title ? q.text : SPL().confText(q)) + '</div>'; }); h += window.UIenc.dnapHtml(id) + SPL().body(id); }
-    /* (demo 4) said when its rows follow the fibers instead of the port order (an "!" beside its ports) */
-    var fol = (C.out('det').follow || []).filter(function (x) { return x.at.indexOf(id) >= 0; });
-    var note = fol.length ? 'On the detailed drawing its rows follow the fibers of ' + esc(fol.map(function (x) { return x.name; }).join(', ')) + ', not the port order: in port order they would cross at ' + esc(fol.map(function (x) { return x.other.map(nm).join(', '); }).join(', ')) + '.' : '';
-    var noteI = note ? C.info(note, 'Its rows follow the fibers: why', { id: 'rowsNote', cls: 'warn', txt: '!' }) : '';
     var here = Jn().conns.filter(function (cn) { return cn.start === id || cn.end === id; });
     var asksLive = f && (ex || c.qs.some(function (q) { return q.key === 'live:' + id; }));
     /* (demo 7, item 48) a dummy NAP's ports here are its ODF ports (pigtails) only; none: no ports */
@@ -461,7 +457,7 @@
       f.legs.forEach(function (l) { var L = ST.connBy[l.leg]; if (L) { l.ports.forEach(function (pp) { legP[pp] = L; }); if (cw.indexOf(L) < 0) cw.push(L); } });
       /* (stage 33, item 101) the key as a brush: pick Live, Reserve, Broken or Vacant, then tap ports (a row's button: its 12); this work's
          legs in their connection's colour. (item 105) under it, the reserve and broken ports' details */
-      h += '<div class="wh">' + (dnN >= 0 ? 'ODF ports' : 'Ports') + ' <span class="m">' + fcap + (dnN >= 0 ? ' pigtails of 24' : '') + '</span>' + noteI + '</div>';
+      h += '<div class="wh">' + (dnN >= 0 ? 'ODF ports' : 'Ports') + ' <span class="m">' + fcap + (dnN >= 0 ? ' pigtails of 24' : '') + '</span></div>';
       h += '<div class="brush" role="group" aria-label="Mark the ports you tap as">' + BR.map(function (q) { var off = q[0] === 'live' && !asksLive; return '<button type="button" data-el="brush" data-v="' + q[0] + '" aria-pressed="' + (br === q[0]) + '"' + (off ? ' disabled title="A new ODF: no ports live before this work"' : ' title="Tap ports to mark them ' + q[1].toLowerCase() + '"') + '><i class="sw ' + q[0] + '"></i>' + q[1] + '</button>'; }).join('') +
         cw.map(function (L) { return '<span class="cw" title="' + esc(C.cap1(L.label)) + '"><i class="sw" style="--lc:' + L.color + '"></i>conn ' + L.no + '</span>'; }).join('') + '</div>';
       var dest = {}; (ctx().plan.portDest || (ctx().plan.portDest = SP.portDest ? SP.portDest(ctx().plan) : [])).forEach(function (d) { dest[d.at] = d; });
