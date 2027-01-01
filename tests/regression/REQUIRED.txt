@@ -493,3 +493,4 @@ odn-auto-design-closures-by-cost.test.cjs
 odn-auto-design-cost-on-the-card.spec.cjs
 link-fiber-broken-or-reserved-in-every-closure.test.cjs
 fiber-tagged-broken-in-the-panels.spec.cjs
+odf-cable-entry-and-typed-orders.spec.cjs
