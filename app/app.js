@@ -34762,6 +34762,7 @@
     if (!window.Ask) await loadScript('vendor/splice/ask.js');
     if (!window.Splice || !window.Ask || !window.Ask.locks) throw new Error('the splicing details could not be loaded');
     // (stage 26) then the splicing pipeline (pipe.js: the page's own model, headless), tried once: without it (an older copy, or it failed to load) the old path
+    if (!window.GeFibMark) await loadScript('vendor/splice/fibmark.js'); // (beta 8.3: a broken fiber's tag, before the two that use it)
     if (isOdn(name || S.project)) { if (!window.GeOdnSpl) await loadScript('vendor/odn/spl.js'); if (!window.GeOdnDraw) await loadScript('vendor/odn/spldraw.js'); if (!window.GeOdnLoss) await loadScript('vendor/odn/loss.js').catch((e) => LOG.warn('odn.loss', errInfo(e))); if (!window.GeOdnSpl || !window.GeOdnDraw) throw new Error('the ODN splicing could not be loaded'); } // (beta 7.72, ODN session 7)
     if (!window.SplicePipe && (!splPipeTried || again)) { splPipeTried = true; try { await loadScript('vendor/splice/pipe.js'); } catch (e) { LOG.warn('splice.pipe', errInfo(e)); } if (!window.SplicePipe) delete scripts['vendor/splice/pipe.js']; } // ((beta 7.57, E16) one that loaded but did not start: asked for again next time)
   }

@@ -142,7 +142,7 @@
   /* ---------- the two ends side by side: buffers down each side, fibers in the colour order, the joins across ---------- */
   function fstate(S, k, f, live) {
     var j = S.idx.get(JC.ekey(k, f)); if (j) { var o2 = j.a.k === k && j.a.f === f ? j.b : j.a; return { j: j, o: o2 }; }
-    var mk = markOf(S.id, k, f); if (mk && !live.has(f)) return { mark: mk }; /* (stage 38, item 145: marked broken or spare here) */
+    var mk = markOf(S.id, k, f), iu = mk === 'broken' && ST.A.fmark[S.id][k][f] === 'inuse'; if (mk && !live.has(f) && !(iu && bldOf(k, f))) return { mark: mk }; /* (stage 38, item 145: marked broken or spare here) */
     var onM = S.main && S.main.ends.length === 2 && S.main.ends.indexOf(k) >= 0, fc = onM && S.fcut && S.fcut.has(f);
     if (live.has(f) && !fc) return { live: true }; /* (item 59: a main fiber cut by a join found here no longer passes: cut, free) */
     if (onM) return S.cut.has(f) ? { cut: true, fc: fc } : { ex: true, bld: bldOf(k, f) };
@@ -151,7 +151,7 @@
   /* (stage 29, item 75, the owner: "shows F14-15 is used, can you put red color to signal that it will be used as propose fiber to use by this
      new build?") the connection of this build that runs on fiber f of a cable end (null: none): an express fiber it uses is this build's */
   /* (stage 38, item 145) a fiber of a cable end marked broken or spare at this closure (A.fmark { closure: { cable end: { fiber: mark } } }; [E70]) */
-  function markOf(id, k, f) { var m = ST.A.fmark && ST.A.fmark[id] && ST.A.fmark[id][k]; return (m && (m[f] === 'broken' || m[f] === 'spare') && m[f]) || ''; }
+  function markOf(id, k, f) { var m = ST.A.fmark && ST.A.fmark[id] && ST.A.fmark[id][k]; return m && window.GeFibMark.isBrk(m[f]) ? 'broken' : (m && m[f] === 'spare' && 'spare') || ''; }
   /* (beta 8.2) what is known of a fiber from elsewhere too: its port at the ODF in reserve or broken, tagged broken at its other end: { st, say, own } or null */
   function seenOf(k, f) { var J = Jn(); return (J && J.marks && J.marks[JC.ekey(k, f)]) || null; }
   function bldOf(k, f) { var cs = ST.connBy || {}; for (var id in cs) { var c = cs[id]; if (c && (c.pieces || []).some(function (p) { return p.k === k && (p.list || []).indexOf(f) >= 0; })) return c; } return null; }
@@ -340,7 +340,7 @@
     if (x.pick) h += '<p class="spltip fl" id="splTip">' + tipOf(S, x) + tagBtn(id, x.pick) + ((pcOf(x.pick.k) || {}).status === 'existing' ? ' ' + trBtn(x.pick.k, x.pick.f) : '') + '</p>';
     if (x.ms && x.ms.on && !ST.viewOnly) h += msBar(id, S, x);
     if (x.trace) h += '<div class="trcbar" role="status"><b>Where it ends</b><span>' + esc(x.trace.say) + '</span><small>The moving blue dash on the drawing; its line here moves too.</small><div class="btnrow"><button type="button" class="btn sm" data-cx="trstop">Stop</button></div></div>';
-    if (x.sel) h += selBar(S, x);
+    if (x.sel) h += selBar(S, x); if (window.UIfib) h += window.UIfib.rows(id);
     h += foundHtml(id, S, x);
     var mn = mainHtml(id, S, true); if (mn && mn.no) h += mn.no; /* (the main through here: in its details card; its warning here too) */
     h += tableHtml(id, S);
@@ -427,16 +427,40 @@
     return 'Tap a fiber on each side (or drag from one to the other) to splice them; tap a splice to change its state or disconnect it (or press Delete). Any two cable ends: tap their ports above. A faded splice goes to another cable end: tap it to bring that end in on the right.';
   }
   /* (beta 8.2, the owner: "can you allow user to tag a fiber if it is broken?") the picked fiber's tag: one tap, one Undo */
-  function tagBtn(id, q) { if (ST.viewOnly || q.live) return ''; var on = markOf(id, q.k, q.f), sn = seenOf(q.k, q.f), far = sn && sn.own && !on; return far ? '' : ' <button type="button" class="btn sm tagb" data-cx="tagb" data-k="' + esc(q.k) + '" data-v="' + q.f + '" data-on="' + (on === 'broken' ? 1 : 0) + '">' + (on === 'broken' ? 'Not broken' : 'Tag as broken') + '</button>'; }
+  function tagBtn(id, q) { if (ST.viewOnly) return ''; var sn = seenOf(q.k, q.f), on = !!(sn && sn.own && sn.st === 'broken'); return ' <button type="button" class="btn sm tagb" data-cx="tagb" data-k="' + esc(q.k) + '" data-v="' + q.f + '" data-on="' + (on ? 1 : 0) + '">' + (on ? 'Not broken' : 'Tag as broken') + '</button>'; }
+  /* (beta 8.3) the two fibers of a splice picked: either may be the broken one */
+  function tagTwo(id, j) { return !window.UIfib || ST.viewOnly ? '' : '<div class="chips fbc">' + [j.a, j.b].map(function (e) { return window.UIfib.chip(id, e.k, +e.f, 'F' + e.f + ' of ' + endName(e.k, id, true)); }).join('') + '</div>'; }
+  /* (beta 8.3) what a fiber is in use for, in words ('' nothing): a connection of this build, a splice at either end, a live service. mv: may the app take the work off it by itself (its choice at both ends)? */
+  function useOf(k, f) {
+    var p = pcOf(k); if (!p) return null; var c = bldOf(k, f), J = Jn(), by = [], ends = [p.from, p.to]; ends.forEach(function (e) { var S = J.C(e), j = S && S.idx.get(JC.ekey(k, f)); if (j) by.push({ at: e, found: !!j.found }); }); if (!c && !by.length && !liveOf(k).has(f)) return null;
+    return { say: c ? c.label || 'a connection' : by.length ? (by[0].found ? 'an existing join at ' : 'a splice at ') + nm(by[0].at) : 'a live service', conn: c, mv: !!c && !ends.some(function (e) { return ST.A.spl && ST.A.spl[e]; }) };
+  }
+  /* (beta 8.3) the broken fibers' tags, one step each (Undo): set at this point, seen and taken off at either end of the cable */
+  var FMk = function () { return window.GeFibMark; }, brkWord = function (k, F) { return fr(F, 'F') + ' of ' + cabLbl(k); }, cabLbl = function (k) { var p = pcOf(k), c = C.cabOf(k) || {}; return (p && p.cid) || c.name || (p ? p.size + 'C' : k); };
+  function brkTag(id, k, F) {
+    var iu = F.filter(function (f) { return useOf(k, f); });
+    return C.change('tagged broken at ' + nm(id), function () { FMk().tag(ST.A, { k: k, F: F, end: id, at: id, date: window.UIfib.today(), use: function (f) { return iu.indexOf(f) >= 0; } }); }, { say: brkWord(k, F) + ' tagged broken' + (iu.length ? ' · ' + (iu.length < F.length ? fr(iu, 'F') + ' ' : '') + 'in use: nothing is moved' : ' (kept out of this work)'), always: true });
+  }
+  function brkOff(id, k, F) { return C.change('not broken at ' + nm(id), function () { FMk().untag(ST.A, k, F); }, { say: brkWord(k, F) + ' not broken any more', always: true }); }
+  function brkMove(id, k, F) {
+    var n = function () { return Jn().conns.reduce(function (t, c) { return t + c.pieces.reduce(function (q, p) { return q + p.list.length; }, 0); }, 0); }, n0 = n(), u0 = ST.undo.length; if (!C.change('work moved off ' + fr(F, 'F'), function () { FMk().free(ST.A, k, F); }, { say: 'The work is on other fibers now, off ' + brkWord(k, F), always: true })) return;
+    if (ST.undo.length > u0 && (n() < n0 || F.some(function (f) { return useOf(k, f); }))) { C.undo(); window.UI.toast('Not moved: no other fiber is free all the way. Splice it by hand.', 'bad'); }
+  }
+  function brkItems(id) {
+    var o = [], J = Jn(); (JC.netOf(ctx().B).at.get(id) || []).forEach(function (p) { for (var f = 1; f <= p.size; f++) { var m = J.marks && J.marks[JC.ekey(p.key, f)]; if (!m || !m.own || m.st !== 'broken') continue; var u = useOf(p.key, f), far = p.from === id ? p.to : p.from, tg = window.UIterm && C.ptType(id) !== 'closure' && window.UIterm.letOf ? '' : tagOf(id, p.key);
+      o.push({ k: p.key, f: f, cab: (tg ? tg + ' · ' : '') + cabLbl(p.key) + ' → ' + nm(far), d: m.d || {}, use: u ? 'It carries ' + u.say + ': nothing is moved' + (u.mv ? '.' : ' by itself. Splice another fiber in its place.') : '', mv: u && u.mv && m.v === 'inuse' ? 'Move the work off it' : '' }); } }); return o;
+  }
+  if (window.UIfib) window.UIfib.host = { ro: function () { return !!ST.viewOnly; }, items: brkItems, mark: seenOf, pick: function (id) { var x = Jn().C(id) ? cur(id).x : null; return x && x.pick ? { k: x.pick.k, f: x.pick.f } : window.UIterm && window.UIterm.picked ? window.UIterm.picked(id) : null; }, name: nm, tag: function (id, k, F) { brkTag(id, k, F); }, untag: brkOff, move: brkMove, draw: function () { window.UIpanel.renderPanel(); },
+    set: function (id, k, F, w, v) { if (!C.change('what happened to ' + fr(F, 'F'), function () { FMk().set(ST.A, k, F, w, v, id); }, { say: brkWord(k, F) + ': ' + (w === 'm' ? 'the metres' : w === 'rem' ? 'the remarks' : 'what happened') + ' kept' })) window.UIpanel.renderPanel(); } };
   /* (item 73) the button that traces an existing fiber to where it ends */
   function trBtn(k, f) { return '<button type="button" class="btn sm trbtn" data-cx="trace" data-k="' + esc(k) + '" data-v="' + f + '" title="Trace it both ways to where it ends (a moving dash on the drawing)">Where does F' + f + ' end?</button>'; }
   function selBar(S, x) {
     var fj = (S.found || []).filter(function (q) { return q.id === x.sel; })[0];
     if (fj) { var cf = connOfJoin(fj); return '<div class="selbar fnd"><b>' + esc(endName(fj.a.k, S.id, true)) + ' F' + fj.a.f + ' ⇄ ' + esc(endName(fj.b.k, S.id, true)) + ' F' + fj.b.f + '</b><small>Joined as found: an existing join, in use (not a splice of this work, not in the BOQ)' + (cf ? ' · ' + esc(cf.label) : '') + '</small>' +
-      '<div class="btnrow"><button type="button" class="btn sm" data-cx="fstr" data-j="' + esc(fj.id) + '" title="Take this join out: the fibers pass through as recorded again (Delete)">Straight again</button>' + trBtn(fj.a.k, fj.a.f) + '</div></div>'; }
+      '<div class="btnrow"><button type="button" class="btn sm" data-cx="fstr" data-j="' + esc(fj.id) + '" title="Take this join out: the fibers pass through as recorded again (Delete)">Straight again</button>' + trBtn(fj.a.k, fj.a.f) + '</div>' + tagTwo(S.id, fj) + '</div>'; }
     var j = S.joins.filter(function (q) { return q.id === x.sel; })[0]; if (!j) { x.sel = null; return ''; } var cn = connOfJoin(j);
     return '<div class="selbar"><b>' + esc(endName(j.a.k, S.id, true)) + ' F' + j.a.f + ' ⇄ ' + esc(endName(j.b.k, S.id, true)) + ' F' + j.b.f + '</b><small>' + (cn ? esc(cn.label + ' → ' + nm(cn.end)) : 'Not in a connection yet') + esc(jWord(S, j)) + '</small>' +
-      '<div class="chips ddrow" data-dd="State">' + JC.ST8.map(function (st) { return '<button type="button" class="chip sm st-' + st + '" data-cx="jst" data-v="' + st + '" data-j="' + esc(j.id) + '" aria-pressed="' + (j.st === st) + '">' + STN[st] + '</button>'; }).join('') + '<button type="button" class="chip sm bad" data-ddout data-cx="disc" data-j="' + esc(j.id) + '" title="Disconnect (Delete)">Disconnect</button></div></div>';
+      '<div class="chips ddrow" data-dd="State">' + JC.ST8.map(function (st) { return '<button type="button" class="chip sm st-' + st + '" data-cx="jst" data-v="' + st + '" data-j="' + esc(j.id) + '" aria-pressed="' + (j.st === st) + '">' + STN[st] + '</button>'; }).join('') + '<button type="button" class="chip sm bad" data-ddout data-cx="disc" data-j="' + esc(j.id) + '" title="Disconnect (Delete)">Disconnect</button></div>' + tagTwo(S.id, j) + '</div>';
   }
   /* a splice's word: the app's choice, a straight splice of the main, or (a straight spliced main) changed by you */
   function jWord(S, j) { var mm = S.main && S.main.ends.indexOf(j.a.k) >= 0 && S.main.ends.indexOf(j.b.k) >= 0; return j.str ? ' · straight splice' : S.str && mm && !j.auto ? ' · changed by you' : j.auto ? ' · the app\'s choice' : ''; }
@@ -591,7 +615,7 @@
     if (a === 'fbuf' || a === 'fall') { var fk = el.getAttribute('data-k'), t2 = +v, inB = function (e) { return e.k === fk && (a === 'fall' || bufOf(e.k, +e.f) === t2); };
       straightAgain(id, function (j) { return inB(j.a) || inB(j.b); }, a === 'fall' ? endName(fk, id, true) : cap1(TIA(t2).name) + ' buffer of ' + endName(fk, id, true)); x.sel = null; return; }
     /* (item 73) an existing fiber traced (its words here, the moving dash on the drawing and on its line here); Stop */
-    if (a === 'tagb') { var tp = msPlan(id, el.getAttribute('data-on') === '1' ? 'clear' : 'broken', el.getAttribute('data-k'), [+v]); if (!tp.ok) { window.UI.toast(tp.say, 'bad'); return; } cur(id).x.pick = null; tp.go(); return; } /* (beta 8.2) */
+    if (a === 'tagb') { var bk = el.getAttribute('data-k'); cur(id).x.pick = null; if (el.getAttribute('data-on') === '1') brkOff(id, bk, [+v]); else brkTag(id, bk, [+v]); return; } /* (beta 8.2; 8.3: any fiber, at either end) */
     if (a === 'trace') { var T = window.UIenc.showTrace(el.getAttribute('data-k'), +v, true); if (!T) { window.UI.toast('Nothing to trace from there', 'bad'); return; }
       var tk = {}; T.steps.forEach(function (s0) { tk[JC.ekey(s0.k, s0.f)] = 1; }); x.trace = { k: T.k, f: T.f, say: T.say, keys: tk }; x.pick = null; window.UIpanel.renderPanel(); window.UI.toast(T.say); return; }
     if (a === 'trstop') { x.trace = null; if (ST.path && /^trace:/.test(ST.path.key)) { ST.path = null; window.UIstage.drawSel(); } window.UIpanel.renderPanel(); return; }
@@ -676,7 +700,10 @@
           { say: nm(id) + ': ' + fr(ch2, 'F') + ' of the main ' + (op === 'cut' ? 'cut here, free on both sides' : 'passes through uncut (express)') + ' · Undo brings ' + (ch2.length > 1 ? 'them' : 'it') + ' back', always: true }); } };
     }
     if (op === 'broken' || op === 'spare' || op === 'clear') {
+      var ob = op === 'clear' ? F.filter(function (f) { var s7 = seenOf(k, f); return s7 && s7.own && s7.st === 'broken'; }) : []; if (ob.length && !F.some(function (f) { return markOf(id, k, f) === 'spare'; })) return { ok: true, say: 'Will clear the mark of ' + fr(ob, 'F') + ' of ' + endName(k, id, true), go: function () { return brkOff(id, k, ob); } };
       var bad = F.filter(function (f) { var s3 = st(f); return s3.j || s3.live; });
+      if (op === 'broken') { var nb = F.filter(function (f) { var s6 = seenOf(k, f); return !(s6 && s6.own && s6.st === 'broken'); }), iu = nb.filter(function (f) { return useOf(k, f); }); if (!nb.length) return { say: w + ' marked broken already' };
+        return { ok: true, say: 'Will mark ' + fr(nb, 'F') + ' of ' + endName(k, id, true) + ' broken' + (iu.length ? ' (' + (iu.length < nb.length ? fr(iu, 'F') + ' ' : '') + 'in use: nothing is moved)' : ': kept out of this work'), go: function () { return brkTag(id, k, nb); } }; } /* (beta 8.3: also one in use) */
       if (op !== 'clear' && bad.length) { var s4 = st(bad[0]); return { say: 'Not yet: ' + fr(bad, 'F') + ' of ' + endName(k, id, true) + ' ' + (bad.length > 1 ? 'are' : 'is') + ' ' + (s4.live ? 'in use (live)' : 'spliced here') + ': only a free fiber is marked' + (s4.j ? ' (unsplice it first)' : '') }; }
       var bl = op === 'clear' ? [] : F.filter(function (f) { var s5 = st(f); return s5.bld; });
       if (bl.length) return { say: 'Not yet: ' + fr(bl, 'F') + ' of ' + endName(k, id, true) + ' ' + (bl.length > 1 ? 'carry' : 'carries') + ' this build (' + (st(bl[0]).bld.label || 'a connection') + ') through here' };
@@ -684,7 +711,7 @@
       if (!ch3.length) return { say: op === 'clear' ? 'Nothing to clear: ' + w + ' not marked' : w + ' marked ' + op + ' already' };
       return { ok: true, say: op === 'clear' ? 'Will clear the mark of ' + fr(ch3, 'F') + ' of ' + endName(k, id, true) : 'Will mark ' + fr(ch3, 'F') + ' of ' + endName(k, id, true) + ' ' + op + ': kept out of this work',
         go: function () { return C.change((want ? 'marked ' + want : 'mark cleared') + ' at ' + nm(id), function () { var A = ST.A; A.fmark = Object.assign({}, A.fmark); var at = Object.assign({}, A.fmark[id]), m = Object.assign({}, at[k]);
-          ch3.forEach(function (f) { if (want) m[f] = want; else delete m[f]; }); if (Object.keys(m).length) at[k] = m; else delete at[k]; if (Object.keys(at).length) A.fmark[id] = at; else delete A.fmark[id]; if (!Object.keys(A.fmark).length) delete A.fmark; },
+          ch3.forEach(function (f) { if (want) m[f] = want; else delete m[f]; }); if (Object.keys(m).length) at[k] = m; else delete at[k]; if (Object.keys(at).length) A.fmark[id] = at; else delete A.fmark[id]; if (!Object.keys(A.fmark).length) delete A.fmark; if (!want) window.GeFibMark.untag(A, k, ch3); },
           { say: nm(id) + ': ' + fr(ch3, 'F') + ' of ' + endName(k, id, true) + (want ? ' marked ' + want + ' (kept out of this work)' : ', the mark cleared') + ' · Undo brings ' + (want ? 'them back' : 'it back'), always: true }); } };
     }
     if (op === 'pig') {

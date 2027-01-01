@@ -33,7 +33,7 @@ const SHELL = [
   // v2.44.3 beta 4.6: the splicing details (their own page, shown in a frame: the page, its style, the questions and the drawing engine)
   'vendor/splice/splice.html', 'vendor/splice/ask.js', 'vendor/splice/splice.js',
   // (beta 7.33, the redesigned splicing details) the headless pipe the One PDF and the BOQ also use, and the page's own files
-  'vendor/splice/pipe.js', 'vendor/splice/link.js', 'vendor/splice/linktest.js', 'vendor/splice/page/odftest.js', 'vendor/splice/page/porttest.js', 'vendor/splice/page/letters.js', 'vendor/splice/page/splice.css', 'vendor/splice/page/core.js', 'vendor/splice/page/stage.js', 'vendor/splice/page/toolbar.js',
+  'vendor/splice/fibmark.js', 'vendor/splice/page/fibtag.js', 'vendor/splice/pipe.js', 'vendor/splice/link.js', 'vendor/splice/linktest.js', 'vendor/splice/page/odftest.js', 'vendor/splice/page/porttest.js', 'vendor/splice/page/letters.js', 'vendor/splice/page/splice.css', 'vendor/splice/page/core.js', 'vendor/splice/page/stage.js', 'vendor/splice/page/toolbar.js',
   'vendor/splice/page/panel.js', 'vendor/splice/page/splices.js', 'vendor/splice/page/enclosures.js', 'vendor/splice/page/odfview.js', 'vendor/splice/page/whole.js', 'vendor/splice/page/term.js', 'vendor/splice/page/bypass.js', 'vendor/splice/page/edit.js', 'vendor/splice/page/menus.js', 'vendor/splice/page/main.js',
   // (beta 7.57, the template's fonts) the fonts of the plan PDF and the Drawing: the one font map, the fonts' measures and Hershey strokes, and the open
   // fonts themselves (vendor/fonts/README.md: where each comes from, its licence). Under vendor/: copied with vendor/.

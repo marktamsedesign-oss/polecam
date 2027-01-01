@@ -19,6 +19,7 @@
 (function (root) {
   'use strict';
   var SP = root.Splice, AK = root.Ask;
+  var fibMark = function () { return root.GeFibMark || (typeof require === 'function' ? require('./fibmark.js') : null); }; /* (beta 8.3) a fiber tagged broken: its rule, shared with the ODN */
   var clone = function (o) { return o == null ? o : JSON.parse(JSON.stringify(o)); };
   var isObj = function (o) { return !!o && typeof o === 'object' && !Array.isArray(o); };
 
@@ -203,15 +204,17 @@
   
     /** (beta 8.2, the owner, 1 Jan 2027: "can you allow user to tag a fiber if it is broken? and if an ODF ports is marked reserve then the splicings on the closures should be able to capture that reservation so that he or she will know
         that the ports connected to this fibers are reserve.") What is known of a fiber on each piece of cable: { at: { piece|fiber: { st: 'reserve' | 'broken' | 'spare', say, own: tagged on the fiber itself, by: the point } }, notes: { closure: its lines on the
-        drawing } }. A port marked reserve or broken: along its fiber through each closure, as far as it goes; a tag: on its piece, at both its ends */
+        drawing } }. A port marked reserve or broken: along its fiber through each closure, as far as it goes; a tag: on its piece, at both its ends, with what happened ((beta 8.3) fibmark.js; own: { v, by, d: its note }) */
     function fiberMarks(ctx, A, tr, closures) {
-      var M = {}, N = {}, B = ctx.B, nm = function (id) { var p = B.byId && (B.byId.get ? B.byId.get(id) : B.byId[id]); p = p || B.points.filter(function (x) { return x.id === id; })[0]; return p ? String(p.name || p.pole || '') : ''; }, line = function (id, w, f) { var o = N[id] = N[id] || {}; (o[w] = o[w] || []).push(f); };
+      var M = {}, N = {}, OW = {}, B = ctx.B, nm = function (id) { var p = B.byId && (B.byId.get ? B.byId.get(id) : B.byId[id]); p = p || B.points.filter(function (x) { return x.id === id; })[0]; return p ? String(p.name || p.pole || '') : ''; }, line = function (id, w, f) { var o = N[id] = N[id] || {}; (o[w] = o[w] || []).push(f); };
       Object.keys(A.term || {}).forEach(function (id) { var T = A.term[id] || {}, s = ctx.plan.sites.get(id), W = (s && s.term) || []; if (!T.pst) return; Object.keys(T.pst).forEach(function (p) { var st = T.pst[p]; if (st !== 'reserve' && st !== 'broken') return; W.forEach(function (w) { var i = (w.ports || []).indexOf(+p); if (i < 0) return;
         var d = (T.pn || {})[p] || {}, x = st === 'reserve' ? [d.site, d.project].filter(Boolean).join(', ') : String(d.rem || d.m && 'break at ' + d.m + ' m' || ''), say = (st === 'reserve' ? 'Reserved at ' : 'On a broken port: ') + nm(id) + ' P' + p + (x ? ' (' + x + ')' : '');
         tr(w.c.key, w.fibers[i], id).steps.forEach(function (q) { M[ekey(q.k, q.f)] = M[ekey(q.k, q.f)] || { st: st, say: say, by: id, port: +p }; if (kindOf(B, q.to) === 'closure') line(q.to, st === 'reserve' ? 'RESERVED' : 'BROKEN PORT', q.f); }); }); }); });
-      Object.keys(A.fmark || {}).forEach(function (e) { Object.keys(A.fmark[e] || {}).forEach(function (k) { var pc = netOf(B).byK.get(k); if (!pc) return; Object.keys(A.fmark[e][k] || {}).forEach(function (f) { var st = A.fmark[e][k][f]; if (st !== 'broken' && st !== 'spare') return; M[ekey(k, +f)] = { st: st, own: true, by: e, say: st === 'broken' ? 'Tagged broken at ' + nm(e) : 'Kept as a spare at ' + nm(e) };
-        if (st === 'broken') [pc.from, pc.to].forEach(function (c) { if (kindOf(B, c) === 'closure') line(c, 'BROKEN', +f); }); }); }); });
-      var out = {}; closures.forEach(function (S) { var o = N[S.id]; if (o) out[S.id] = ['BROKEN', 'RESERVED', 'BROKEN PORT'].filter(function (w) { return o[w]; }).map(function (w) { return w + ': ' + SP.fmtRanges(o[w].filter(function (f, i, L) { return L.indexOf(f) === i; }).sort(function (a, b) { return a - b; }), 'F'); }); }); return { at: M, notes: out };
+      var FM = fibMark(); Object.keys(A.fmark || {}).forEach(function (e) { Object.keys(A.fmark[e] || {}).forEach(function (k) { var pc = netOf(B).byK.get(k); if (!pc) return; Object.keys(A.fmark[e][k] || {}).forEach(function (f) { var v = A.fmark[e][k][f], brk = FM.isBrk(v), d = brk ? FM.note(A, k, f) : null, w = brk ? FM.words(d, nm) : ''; if (!brk && v !== 'spare') return;
+        if (!brk && (M[ekey(k, +f)] || {}).own) return; M[ekey(k, +f)] = { st: brk ? 'broken' : 'spare', own: true, by: e, v: v, d: d, say: (brk ? 'Tagged broken at ' : 'Kept as a spare at ') + nm(e) + (w ? ': ' + w : '') };
+        if (brk) [pc.from, pc.to].forEach(function (c) { var E = netOf(B).at.get(c) || [], two = E.some(function (x) { return x.fid !== pc.fid; }); (OW[c] = OW[c] || []).push({ f: +f, d: d, c: two ? pc.cid || pc.size + 'C' : '' }); }); }); }); });
+      var out = {}, rest = function (id) { var o = N[id] || {}; return ['RESERVED', 'BROKEN PORT'].filter(function (w) { return o[w]; }).map(function (w) { return w + ': ' + SP.fmtRanges(o[w].filter(function (f, i, L) { return L.indexOf(f) === i; }).sort(function (a, b) { return a - b; }), 'F'); }); }, own = function (id) { return OW[id] ? FM.lines(OW[id], nm, function (F) { return SP.fmtRanges(F, 'F'); }, 60) : []; };
+      closures.forEach(function (S) { var L = own(S.id).concat(rest(S.id)); if (L.length) out[S.id] = L; }); ctx.plan.sites.forEach(function (s, id) { if (out[id] || !OW[id]) return; out[id] = own(id); }); return { at: M, notes: out }; /* (an ODF: among its port notes) */
     }
     /* ---------- everything for one state: the closures, the connections, the joins no connection uses, the conflicts, the engine's model ---------- */
     function derive(ctx, A, set, opt) {
