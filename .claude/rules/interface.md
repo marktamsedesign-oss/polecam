@@ -1,6 +1,7 @@
 ---
 paths:
   - "app/index.html"
+  - "app/css/app.css"
   - "app/modules/cmd/**"
   - "src/app/040-*.js"
   - "src/app/050-*.js"

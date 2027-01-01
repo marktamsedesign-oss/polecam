@@ -56,7 +56,8 @@ The website's users get the new version the next time they open the app with a s
 | Place | What is in it |
 |---|---|
 | `app/` | **Everything users receive**, and nothing else: what is below down to `app/vendor/` |
-| `app/index.html` | Every screen, and the styles |
+| `app/index.html` | Every screen |
+| `app/css/app.css` | The app's own styles |
 | `app/app.js` | The app: camera, GPS, map, records, exports. **Made from `src/app/`**, never edited by hand |
 | `src/app/` | The 61 parts of `app.js` (listed in [docs/STRUCTURE.md](docs/STRUCTURE.md), section 13) |
 | `app/core.js` | Coordinates (UTM 51N), EXIF, ZIP, KML, DXF, CSV; what a file from outside may bring in |

@@ -18,7 +18,7 @@ The whole structure: `docs/STRUCTURE.md`. The rules of one area are in `.claude/
 | `globe.md` | The Globe | `app/modules/globe/**`, parts 610 |
 | `satellite.md` | Satellite and TomTom | `app/modules/satclose/**`, parts 060 |
 | `offline.md` | The offline copy, the start check, the map with no signal | `app/sw.js`, `app/index.html`, parts 010, 070, 520 |
-| `interface.md` | Screens, buttons, text size, navigation, the photo viewer, zoom | `app/index.html`, `app/modules/cmd/**`, parts 040, 050 |
+| `interface.md` | Screens, buttons, text size, navigation, the photo viewer, zoom | `app/index.html`, `app/css/app.css`, `app/modules/cmd/**`, parts 040, 050 |
 
 The history of the releases: `docs/changelog/`. How to use and set up the app: `docs/GUIDE.md`. The sheet script in use: `tests/regression/v243/sheet/PoleCam-online-sheet_v2.43.13.gs` (it holds the real sheet's ID: never print that line).
 
@@ -56,7 +56,7 @@ A push that changes only `.md` files, `app/maps/`, `tests/`, `tools/` or `.gitig
 
 ## New code: where it goes (docs/STRUCTURE.md)
 
-The owner accepted the structure guide on 31 Dec 2026. Moves 1 to 5 are done. Until move 6, `app/css/app.css` is the `<style>` block of `index.html`.
+The owner accepted the structure guide on 31 Dec 2026. Moves 1 to 6 are done.
 
 1. **Change `app.js` only through `src/app/`.** Edit the part, run `node tools/build/app-js.cjs`, and commit both. `node tools/build/app-js.cjs --where 20000` says which part a line of `app.js` comes from. `tests/structure.test.cjs` fails when the two differ.
 2. **Where does it go?**

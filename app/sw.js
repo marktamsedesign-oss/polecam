@@ -17,6 +17,7 @@ const SHELL = [
   // (beta 7.22, command line) the CAD-style command line of the Drawing and the CEF editor (under vendor/: the APK workflows copy it with vendor/, unchanged)
   'modules/cmd/cmdline.js',
   // (beta 7.51, Globe) the table-top plan on a computer: its logic, its screen and its styles (under vendor/: copied with vendor/)
+  'css/app.css', // the app's own styles (out of index.html since Move 6)
   'modules/satclose/satcore.js', 'modules/satclose/satmap.js', 'modules/globe/globecore.js', 'modules/globe/globe.js', 'modules/globe/globe.css',
   // (beta 7.57, project folders) the folders of the Projects list: their logic, with no screen (under vendor/: copied with vendor/)
   'modules/projfold/projfold.js',
