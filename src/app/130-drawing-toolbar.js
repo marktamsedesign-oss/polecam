@@ -925,7 +925,7 @@
   }
   /* (beta 7.22, command line) The owner: "allow to use a commands by typing the command and appear the text on cursor+selectables list of function related to what
      was typed,. same as any cad does its work ... this is for advanced user that is an engineer. example of common commands: Copy, Move, Scale, Rotate, and other
-     helping commands. this is for the all plans includes Asplan, asbuilt and CEF." The Drawing's commands (the line, its list and its steps: vendor/cmd/cmdline.js),
+     helping commands. this is for the all plans includes Asplan, asbuilt and CEF." The Drawing's commands (the line, its list and its steps: modules/cmd/cmdline.js),
      each done by the Drawing's own operations: a drag's drop (drwMvDrop, drwPhDrop: the pins, a pole's record), Turn (drwRotSet), a corner's size (drwSizeSet),
      Hide / Show, Delete, the colours, the draw order, Back to automatic, the notes, Undo / Redo, Regenerate, Re-arrange, Export, Plan style; each command one Undo
      step (drwUndoFold folds the steps it made into one, as CAD's). A typed letter (no field being typed in) opens the line, but E in View (Edit) and V in Edit (View):

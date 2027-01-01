@@ -980,8 +980,8 @@
   /* ================= (templates, company CEF template) the CEF plan's template for the company =================
      The owner: "yes i want the CEF to be a dxf template same as the asplan", "replace the generic one but give me first a generic dxf as a
      starting point. Iwant this to be the standard for all my clients" and "downloading a template, editing it and loading it back; yes for
-     admin". Every CEF plan is printed on a CEF template (vendor/cef prints it: CefTpl): the company CEF template, else the app's own generic
-     one (vendor/cef/cef-template-generic.dxf, made by tools/cef-template from the frame the CEF drew before). The company CEF template is kept
+     admin". Every CEF plan is printed on a CEF template (modules/cef prints it: CefTpl): the company CEF template, else the app's own generic
+     one (modules/cef/cef-template-generic.dxf, made by tools/cef-template from the frame the CEF drew before). The company CEF template is kept
      and shared as the plan template is: on the phone (IndexedDB packs '~cefseed', S.cefSeed { name, size, at, from: file | drive, id, kit }),
      its Google Drive link in Administration (pol().cefSeed) and the online sheet (cefseed=1, sheet script v2.43.6), fetched by the phones by
      themselves (an older sheet script: the Android app reads Drive itself). (stage 11, templates) Its controls moved to Administration › Plan
@@ -996,12 +996,12 @@
   /** The app's own generic CEF template (its text, read once). */
   async function cefGeneric() {
     const st = cefState(); if (st.generic) return st.generic;
-    const r = await fetch('vendor/cef/cef-template-generic.dxf', { cache: 'force-cache' });
+    const r = await fetch('modules/cef/cef-template-generic.dxf', { cache: 'force-cache' });
     if (!r.ok) throw new Error(`the generic CEF template could not be read (HTTP ${r.status})`);
     const t = await r.text(); if (!/\bSECTION\b/.test(t.slice(0, 4000))) throw new Error('the generic CEF template could not be read');
     return (st.generic = t);
   }
-  async function cefKit() { if (!window.GeDxfTpl) await loadScript('dxftpl.js'); if (!window.GeCefKit) await loadScript('vendor/cef/cefkit.js'); return window.GeCefKit; }
+  async function cefKit() { if (!window.GeDxfTpl) await loadScript('dxftpl.js'); if (!window.GeCefKit) await loadScript('modules/cef/cefkit.js'); return window.GeCefKit; }
   /** The CEF template checked (the CEF can be printed on it): { ok, problems, notes, kit }. */
   async function cefCheck(text) { const K = await cefKit(), G = await cefGeneric(), Sy = await synthReady().catch(() => null); return K.check(String(text || ''), window.GeDxfTpl, G, Sy); }
   const cefKitInfo = (ck) => (ck && ck.kit ? { kit: { styles: ck.kit.styles, layers: ck.kit.layers, north: ck.kit.north, key: ck.kit.key } } : {});
@@ -1093,7 +1093,7 @@
      The owner: "dxf for asplan and cef must be based from a template dxf. Context: client requires a different template with a different text
      font style, drawing style size and thickness. By changing the template dxf, the app can now accomodate plan creation from different clients
      using its template." and "add a dxf synthesizer that accepts and digest a dxf from other clients". A client's own DXF is digested on the
-     phone (vendor/synth/dxfsynth.js; nothing is uploaded) and reviewed. (stage 11, templates) The owner: "for the Asplan/Asbuilt and CEF templates,
+     phone (modules/synth/dxfsynth.js; nothing is uploaded) and reviewed. (stage 11, templates) The owner: "for the Asplan/Asbuilt and CEF templates,
      do not put it on drawing settings but rather put it on the admin settings only": what the review makes is now the TESTING template
      (Administration › Plan templates › Make from a client's file…), and the admin publishes it; projects no longer choose a client template.
      The 7.17 client templates (S.tpls [{ id, name, at, from, client, look, ok, cef }], their texts in IndexedDB 'packs' '~tpl:<id>': src, plan,
@@ -1103,4 +1103,4 @@
   function tplList() { return Array.isArray(S.tpls) ? S.tpls : []; }
   function tplById(id) { return id ? tplList().find((t) => t.id === id) || null : null; }
   function tplGet(id) { return dbGet('packs', tplKey(id)).catch(() => null); }
-  async function synthReady() { if (!window.GeDxfTpl) await loadScript('dxftpl.js'); if (!window.GeDxfPdf) await loadScript('dxfpdf.js'); if (!window.GeDxfSynth) await loadScript('vendor/synth/dxfsynth.js'); return window.GeDxfSynth; }
+  async function synthReady() { if (!window.GeDxfTpl) await loadScript('dxftpl.js'); if (!window.GeDxfPdf) await loadScript('dxfpdf.js'); if (!window.GeDxfSynth) await loadScript('modules/synth/dxfsynth.js'); return window.GeDxfSynth; }

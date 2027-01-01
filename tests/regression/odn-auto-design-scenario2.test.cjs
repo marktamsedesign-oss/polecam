@@ -4,7 +4,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');
-const L = require('../../app/vendor/odn/link.js'), O = require('../../app/vendor/odn/odn.js'), X = require('../../app/vendor/odn/spl.js'), W = require('./_odntown.cjs');
+const L = require('../../app/modules/odn/link.js'), O = require('../../app/modules/odn/odn.js'), X = require('../../app/modules/odn/spl.js'), W = require('./_odntown.cjs');
 const box = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => W.ll(x, y)), cluster = (id, name, b) => ({ id, k: 'cluster', name, pts: box(...b) });
 const inside = (D, a) => D.P.records.filter((r) => r.element === 'Pole' && O.within([r.lat, r.lon], a.pts)), naps = (R) => R.filter((r) => /^NAP/.test(r.boq.napType || '')).length;
 test('lines ÷ NAP size, rounded up, inside each cluster; then the LCPs, the legs and splices with nothing to fix', () => {

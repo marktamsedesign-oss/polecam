@@ -7,7 +7,7 @@
      (beta 7.75: 12C, the smallest cable there is; o.leg: 6 gives the network as it was drawn before, in 6C)
      (beta 7.83, on purpose: a Version 1 project has one 1:16 in a NAP 1x16 like Version 2; this network is one set on two 1:8s, sp: 2, as every Version 1 project was before. sp: 1 in a test's meta: as they are now) */
 'use strict';
-const N = require('./_odn.cjs'), path = require('node:path'), root = path.join(__dirname, '..', '..', 'app'), X = require(path.join(root, 'vendor/odn/spl.js'));
+const N = require('./_odn.cjs'), path = require('node:path'), root = path.join(__dirname, '..', '..', 'app'), X = require(path.join(root, 'modules/odn/spl.js'));
 /** o.no: runs left out; o.box(id, rec): a pole's boxes changed; o.pts, o.runs: more. */
 function net(o) {
   o = o || {}; const recs = [], P = (id, x, y, more) => recs.push({ id, element: 'Pole', poleId: `DP-${id.toUpperCase()}`, status: 'Proposed', closure: false, closureId: '', nap: false, napId: '', nap2: false, nap2Id: '', x, y, boq: {}, ...(more || {}) });
@@ -26,7 +26,7 @@ const run = (o, meta, A) => X.recompute(project(o), { odn: { ver: 1, sp: 2, ...(
 /** An LCP's outputs in words: 'N02 F1 r4, N02 F2 r4, N01, N01' (the cable at the NAP). */
 const outs = (B, key) => [1, 2, 3, 4].map((n) => { const x = B.lcp[key].outs[n], w = x.path[x.path.length - 1]; return x.cap ? 'cap' : B.nap[x.to].id.replace(/^.*_/, '') + (x.f ? ` F${x.f} ${w.fid}` : ''); }).join(', ');
 const bad = (B) => B.issues.filter((x) => x.bad).map((x) => x.k);
-function draw(o, views, meta, A) { require(path.join(root, 'vendor/splice/splice.js')); const SP = globalThis.Splice, r = run(o, meta, A); return { SP, r, B: r.plan, sheets: SP.build(r.model, views).sheets }; }
+function draw(o, views, meta, A) { require(path.join(root, 'modules/splice/splice.js')); const SP = globalThis.Splice, r = run(o, meta, A); return { SP, r, B: r.plan, sheets: SP.build(r.model, views).sheets }; }
 const texts = (s) => s.prims.filter((p) => p.k === 'tx' && p.part !== 'title').map((p) => p.s);
 /** The same network as a project of the app: { recs, id, meta } (72C ADSS and 12C light cable, as Route draws them; o.leg: 6 in 6C). */
 function toApp(name, o) {

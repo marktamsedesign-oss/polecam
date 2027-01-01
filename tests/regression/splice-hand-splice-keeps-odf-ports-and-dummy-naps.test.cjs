@@ -5,8 +5,8 @@
      dummy NAP drew F1-12 through. Once the 72C's F1-12 were spliced by hand to the 12C's F1-12 at the closure ("F1-12 → F1-12 of B"), the
      ODF's box lost its port rows, the first dummy NAP drew nothing inside and the next piece of the 12C started cut: "BEFORE AND AFTER
      SPLICING DESTROYS THE CLOSURE CONNECTIONS AND THE ODF PORTS IS NOT SHOWN".
-   Found: 2026-12-18. Fixed in: Beta 7.62 / 2.45.63 (vendor/splice/splice.js: a splice made by hand, model.spares, goes on along its two
-     cables as far as its fibers really go; the ODF gives each of its ports a row saying where that fiber ends. vendor/splice/pipe.js: the
+   Found: 2026-12-18. Fixed in: Beta 7.62 / 2.45.63 (modules/splice/splice.js: a splice made by hand, model.spares, goes on along its two
+     cables as far as its fibers really go; the ODF gives each of its ports a row saying where that fiber ends. modules/splice/pipe.js: the
      main's fibers cut by hand at a closure, model.cuts, stop it there).
    The rule: a splice made by hand at a closure carries its fibers on past each cable's far end, through a dummy NAP or closure where that
      cable is straight spliced or goes on uncut, to where they really end (a site's ODF, the end of the cable, a fiber cut there, fibers other
@@ -19,7 +19,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
 const ROOT = path.resolve(__dirname, '..', '..', 'app');
-const V = path.join(ROOT, 'vendor', 'splice');
+const V = path.join(ROOT, 'modules', 'splice');
 require(path.join(V, 'splice.js')); require(path.join(V, 'ask.js'));
 const PIPE = require(path.join(V, 'pipe.js'));
 const SP = globalThis.Splice, AK = globalThis.Ask;

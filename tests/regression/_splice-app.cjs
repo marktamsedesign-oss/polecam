@@ -63,7 +63,7 @@ async function openApp(env, o) {
 /** The splicing page opened in the app: its frame once it has drawn */
 async function openSplicing(page) {
   if (!(await page.evaluate(() => window.__polecam.splice.open()))) return null;
-  for (let i = 0; i < 160; i++) { await page.waitForTimeout(250); const f = page.frames().find((x) => /vendor\/splice\/splice\.html/.test(x.url()));
+  for (let i = 0; i < 160; i++) { await page.waitForTimeout(250); const f = page.frames().find((x) => /modules\/splice\/splice\.html/.test(x.url()));
     if (f && await f.evaluate(() => !!(window.AskPage && window.AskPage.state && window.AskPage.state.A && window.AskPage.state.model)).catch(() => false)) return f; }
   return null;
 }

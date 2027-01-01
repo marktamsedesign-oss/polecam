@@ -7,7 +7,7 @@
    Run: node --test tests/regression/link-odn-closure-in-the-middle-of-a-cable.test.cjs */
 'use strict';
 const { test } = require('node:test'), assert = require('node:assert/strict');
-const H = require('./_odnspl.cjs'), V = require('./_odnv1.cjs'), BIG = require('./_odnbig.cjs'), C = require('./_sheetcheck.cjs'), LS = require('../../app/vendor/odn/loss.js');
+const H = require('./_odnspl.cjs'), V = require('./_odnv1.cjs'), BIG = require('./_odnbig.cjs'), C = require('./_sheetcheck.cjs'), LS = require('../../app/modules/odn/loss.js');
 const clo = (m) => ({ box: (id, r) => (m[id] ? { closure: true, closureId: m[id], boq: { ...r.boq, clo: '12C', cloSt: 'New' } } : null) }), loss = (B) => Object.fromEntries(LS.table(B, null, {}, {}).map((x) => [x.z.id, [x.b.n, x.b.db]]));
 const words = (o, v, meta) => { const D = H.draw(o, [v], meta); return { D, T: D.sheets.flatMap(H.texts) }; }, spl = (B) => B.splices.reduce((n, s) => n + s.n, 0), stops = (B) => H.X.works(B).flatMap((g) => g.stops), ALL = (B, k) => Object.fromEntries(B.splices.map((s) => [s.name, s.w])) [k];
 

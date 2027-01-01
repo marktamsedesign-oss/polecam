@@ -1,7 +1,7 @@
 /* Regression test (data link 22; the owner, 25 Dec 2026: "Another round of fixing", gap 22). What the user saw: the app's own KMZ taken into another project lost the NAP whose ID was typed ("TYPED-07"),
    and the LCP it was the first NAP of; an LCP with a typed ID came back with the app's number, and one alone on its pole on the pole of its first NAP. The pins left out were counted, not named.
    Found: 2026-12-25. Fixed in: Beta 7.76.1 / 2.45.78.
-   The rule: each pin of the network's folders says in its data that it is a NAP or an LCP, with the app's own number beside the name shown, written plain (902-02: vendor/odn/kmz.js folders), and what is taken goes by that first
+   The rule: each pin of the network's folders says in its data that it is a NAP or an LCP, with the app's own number beside the name shown, written plain (902-02: modules/odn/kmz.js folders), and what is taken goes by that first
    (take): the number gives the order and the LCP, the typed ID goes on the record. These data are the pin's own (geo point .odn), never .x, which marks an element of an As-Plan (planRecsOf). A KMZ of
    another program is read as before.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, number and place is made up (_odnnet.cjs).

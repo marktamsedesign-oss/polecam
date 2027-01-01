@@ -8,7 +8,7 @@
    Run: node --test tests/regression/link-odn-lcp-number-never-given-twice.spec.cjs */
 'use strict';
 const { test, before, after } = require('node:test'), assert = require('node:assert/strict');
-const I = require('./_odnids.cjs'), H = require('./_odnspl.cjs'), O = require('../../app/vendor/odn/odn.js'), { R, N, Q } = I; let env = null; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
+const I = require('./_odnids.cjs'), H = require('./_odnspl.cjs'), O = require('../../app/modules/odn/odn.js'), { R, N, Q } = I; let env = null; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
 const LN = { nap: true, nap2: true, boq: { napType: 'LCP 1x4', napSt: 'New', nap2Type: 'NAP 1x16', nap2St: 'New' } };
 /** pole: number, fiber on its leg, ODF port, of the made-up network with an LCP and a NAP put on more poles. */
 const nums = (B) => Object.fromEntries(B.lcps.map((l) => [l.pole, [l.id, l.f, l.feed.ok ? l.feed.port : 0]]));

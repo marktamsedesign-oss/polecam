@@ -14,7 +14,7 @@ let env = null; before(async () => { env = await R.start(); }); after(async () =
 const P = 'DEMO METER', opm = (page) => page.evaluate(() => JSON.parse(JSON.stringify((window.__polecam.points.find((x) => x.poleId === 'DP-A3').opm || {})[1] || {})));
 async function start(dev, o, meta) {
   const L = W.toApp(P); if (o) L.recs.find((r) => r.poleId === 'DP-A3').opm = { 1: o }; const e = await env.open({ dev, user: R.JUAN, seed: N.SEED, project: P, projects: { [P]: { recs: L.recs, meta: { ...L.meta, ...(meta || {}) } } } }), { page } = e; await N.synced(page);
-  const key = await page.evaluate(() => `${window.__polecam.points.find((x) => x.poleId === 'DP-A3').id}:1`); await page.evaluate((k) => window.__polecam.splice.open('', { test: k }), key); let fr = null; for (let i = 0; i < 100 && !fr; i++) { fr = page.frames().find((x) => /vendor\/odn\/splice\.html/.test(x.url())) || null; if (!fr) await page.waitForTimeout(100); } await fr.waitForSelector('#olMap'); await page.waitForTimeout(400); return { ...e, fr };
+  const key = await page.evaluate(() => `${window.__polecam.points.find((x) => x.poleId === 'DP-A3').id}:1`); await page.evaluate((k) => window.__polecam.splice.open('', { test: k }), key); let fr = null; for (let i = 0; i < 100 && !fr; i++) { fr = page.frames().find((x) => /modules\/odn\/splice\.html/.test(x.url())) || null; if (!fr) await page.waitForTimeout(100); } await fr.waitForSelector('#olMap'); await page.waitForTimeout(400); return { ...e, fr };
 }
 const type = async (fr, f, v) => { await fr.fill(`[data-opm="${f}"]`, v); await fr.press(`[data-opm="${f}"]`, 'Enter'); };
 /** A photo of a made-up meter picked for port p; what is then said under it. */

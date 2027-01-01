@@ -66,13 +66,13 @@ The website's users get the new version the next time they open the app with a s
 | `app/tutorial.js` | The Tutorial's topics and steps |
 | `app/sw.js` | The offline copy of the app: one whole version at a time |
 | `app/manifest.json`, `org.json`, `icons/`, `brand/`, `sample/`, `maps/` | Installing it as an app; the organisation's list; pictures and logos; the sample project; the areas of the map packs |
-| `app/vendor/cef/` | The CEF plan's page |
-| `app/vendor/splice/` | The splicing details of Core and Access: the drawing engine and its page |
-| `app/vendor/odn/` | ODN (FTTH): the network, Auto design, splicing, loss budget, KMZ, and the reader of a power meter's photo (`meternet.js`, `ppocr/`) |
-| `app/vendor/globe/` | The Globe: a table-top plan on a computer |
-| `app/vendor/cmd/` | What several pages share: the command line, box select, text edit, zoom |
-| `app/vendor/projfold/`, `app/vendor/cableid/`, `app/vendor/satclose/`, `app/vendor/synth/` | Project folders; cable IDs; satellite close-ups; a client's own plan template |
-| `app/vendor/fonts/`, `app/vendor/icons/` | Fonts and landmark icons, made by `tools/` from open sources (licences beside them) |
+| `app/modules/cef/` | The CEF plan's page |
+| `app/modules/splice/` | The splicing details of Core and Access: the drawing engine and its page |
+| `app/modules/odn/` | ODN (FTTH): the network, Auto design, splicing, loss budget, KMZ, and the reader of a power meter's photo (`meternet.js`, `ppocr/`) |
+| `app/modules/globe/` | The Globe: a table-top plan on a computer |
+| `app/modules/cmd/` | What several pages share: the command line, box select, text edit, zoom |
+| `app/modules/projfold/`, `app/modules/cableid/`, `app/modules/satclose/`, `app/modules/synth/` | Project folders; cable IDs; satellite close-ups; a client's own plan template |
+| `app/modules/fonts/`, `app/modules/icons/` | Fonts and landmark icons, made by `tools/` from open sources (licences beside them) |
 | `app/vendor/leaflet/`, `pdf-lib/`, `protomaps/`, `qr/`, `tesseract/` | Other people's libraries, unchanged (licences beside them) |
 | `tests/` | Every test; `tests/regression/` locks each fix the owner was shown. The Google Sheet script in use (v2.43.13) is in `tests/regression/v243/sheet/` |
 | `tools/` | What only developers run: joining `app.js`, the DXF templates, fonts, icons, road packs, the readers' training |

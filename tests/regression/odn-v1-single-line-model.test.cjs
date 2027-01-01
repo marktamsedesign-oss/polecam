@@ -1,6 +1,6 @@
 /* What the owner asked (24 Dec 2026, photos 1 to 7 of the company's Version 1 single line): "under single line diagram of splicing for version1, can we use photo1 model (LCP Number on top, followed by
    fiber assignments for that specific LCP, then LCP model block, NAP model block, NAP ID, number of NAP ports and Pole ID it is attaching to)".
-   The rule it guards (vendor/odn/spldraw.js, sldLine1): in an LCP's box, from the top down: its number (red), its fiber on the leg and on the feeder (F2-12C, F2-72C), its sign (a green capsule, a
+   The rule it guards (modules/odn/spldraw.js, sldLine1): in an LCP's box, from the top down: its number (red), its fiber on the leg and on the feeder (F2-12C, F2-72C), its sign (a green capsule, a
    triangle, a red L4) with its N01's right beside it (two green lines, a triangle, N, the green 16 or 8), the NAP's ID and its ports (red), then the pole: its number on the plan and its ID, "(25) - 0570001",
    and its type under it, "CC". A NAP with no LCP has its own sign alone. What is existing is blue. Nothing stands out of its box, and a pole with no number is written by its ID as before.
    Found: 2026-12-24. Fixed in: Beta 7.75 / 2.45.76.

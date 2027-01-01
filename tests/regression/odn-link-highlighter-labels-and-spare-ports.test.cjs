@@ -2,7 +2,7 @@
    Splitter (show NAPS it splitted into if a 1:4 splitter is selected or a ODF ports)", "can you use some links labels or something where this fibers or subfeeder?" and "can you show the whole ODF
    ports here? including the spare, since if the engg wants, spare can be use as needed".
    Found: 2026-12-24. Fixed in: Beta 7.76 / 2.45.77.
-   The rules it guards (vendor/odn/trace.js, spl.js spare / portChoices / setPort, spldraw.js):
+   The rules it guards (modules/odn/trace.js, spl.js spare / portChoices / setPort, spldraw.js):
    - what is tapped lies on its own way; a 1:4 and the ODF port that feeds it light the same way, to each of its NAPs and to no other; a NAP lights its own way back to the ODF port alone;
    - each label a cable goes on at has its other end;
    - each port of the ODF is on the drawing once, the feeder's spare fibers on theirs; an LCP can be put on a spare port, or change places with another, and back.
@@ -10,7 +10,7 @@
    Run: node --test tests/regression/odn-link-highlighter-labels-and-spare-ports.test.cjs */
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), path = require('node:path');
-const H2 = require('./_odnspl.cjs'), H1 = require('./_odnv1.cjs'), C = require('./_sheetcheck.cjs'), T = require(path.join(__dirname, '../../app/vendor/odn/trace.js'));
+const H2 = require('./_odnspl.cjs'), H1 = require('./_odnv1.cjs'), C = require('./_sheetcheck.cjs'), T = require(path.join(__dirname, '../../app/modules/odn/trace.js'));
 const NETS = [['Version 2', (m, A) => H2.draw(null, ['sld', 'detailed'], m || null, A)], ['Version 2, a larger one', (m, A) => H2.draw({ G: require('./_odnbig.cjs').net() }, ['sld', 'detailed'], m || null, A)], ['Version 1', (m, A) => H1.draw(null, ['sld', 'detailed'], m || null, A)]];
 const memo = {}, net = ([n, f]) => memo[n] || (memo[n] = f()), tags = (D) => D.sheets.flatMap((s) => s.prims.filter((p) => p.tr).map((p) => p.tr));
 

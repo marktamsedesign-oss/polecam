@@ -117,7 +117,7 @@
   const elemOf = (r) => r.element || 'Pole';
   const svPurpose = (name) => pmeta(name).purpose || 'As-plan';
   /* (beta 7.72, ODN session 2) The network type of a survey project: meta.net 'core' | 'access' | 'odn' (none kept: ACCESS, as every project made before);
-     an ODN project's own settings: meta.odn (vendor/odn/odn.js: setOf, with their defaults). Never the word acc: isAcc is an acceptance project.
+     an ODN project's own settings: meta.odn (modules/odn/odn.js: setOf, with their defaults). Never the word acc: isAcc is an acceptance project.
      Both travel with the project (DRW_PRJ, ASB_KEYS). CORE and ACCESS projects make what they made before (tests/regression/odn-guard-*). */
   const ODN = window.GeOdn, netOf = (name) => ODN.netOf(pmeta(name)), isOdn = (name) => !isAcc(name) && netOf(name) === 'odn', odnSet = (name) => ODN.setOf(pmeta(name));
   /** Status choices of a survey element: As-plan proposed / new or existing, As-built new (built) or existing (used), Audit existing. */

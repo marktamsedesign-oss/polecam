@@ -1,4 +1,4 @@
-/* (Beta 7.34's feedback, stage 28) The splicing details edited by hand, the pipeline's side, headless (vendor/splice/pipe.js), on the made-up
+/* (Beta 7.34's feedback, stage 28) The splicing details edited by hand, the pipeline's side, headless (modules/splice/pipe.js), on the made-up
    project of tests/splice-fixture.cjs (every name, ID, place and number is made up):
    - New or Existing (item 64): a survey closure set Existing here (A.st) is existing on the drawings and leaves the BOQ's new closures, its
      record unchanged; a survey cable set Existing (A.cst) is existing; a point and a cable placed on the page keep their own.
@@ -34,7 +34,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const F = require('./splice-fixture.cjs');
 
-const V = path.resolve(__dirname, '..', 'app', 'vendor', 'splice');
+const V = path.resolve(__dirname, '..', 'app', 'modules', 'splice');
 require(path.join(V, 'splice.js')); require(path.join(V, 'ask.js'));
 const PIPE = require(path.join(V, 'pipe.js'));
 const AK = globalThis.Ask;

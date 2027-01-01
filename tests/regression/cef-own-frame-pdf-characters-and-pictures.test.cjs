@@ -4,7 +4,7 @@
    photo whose picture was not on the phone or could not be read was left out of the PDF without a word.
    Found: 2026-12-14. Fixed in: Beta 7.57 / 2.45.58 (part E, item E20).
    Run: node --test tests/regression/cef-own-frame-pdf-characters-and-pictures.test.cjs
-   The engine's toPDF (vendor/cef/50_export.js) on a made-up plan: every letter of Windows-1252 is printed as typed (pdftotext where the machine has
+   The engine's toPDF (modules/cef/50_export.js) on a made-up plan: every letter of Windows-1252 is printed as typed (pdftotext where the machine has
    it, and the PDF's own strings in any case); toPDF.last.missing names each picture that is not in the PDF, which the editor says in its note
    (tests/regression/cef-export-says-missing-pictures.spec.cjs). */
 const test = require('node:test');

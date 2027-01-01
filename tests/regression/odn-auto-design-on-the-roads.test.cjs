@@ -7,7 +7,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 'use strict';
 const { test } = require('node:test'), assert = require('node:assert/strict');
-const L = require('../../app/vendor/odn/link.js'), O = require('../../app/vendor/odn/odn.js'), W = require('./_odntown.cjs'), N = require('./_odn.cjs');
+const L = require('../../app/modules/odn/link.js'), O = require('../../app/modules/odn/odn.js'), W = require('./_odntown.cjs'), N = require('./_odn.cjs');
 const c0 = N.at(0, 0), KX = Math.cos(c0.lat * Math.PI / 180) * 111320, xy = (la, lo) => [(lo - c0.lng || lo - c0.lon) * KX, (la - c0.lat) * 110574];
 const seg = (p, a, b) => { const l = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2, t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / l)) : 0; return Math.hypot(p[0] - a[0] - t * (b[0] - a[0]), p[1] - a[1] - t * (b[1] - a[1])); };
 /** The metres each metre of the cables stands from the nearest road: the farthest of each span (the way in from the OLT apart). */

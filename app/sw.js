@@ -7,41 +7,41 @@ const VERSION = 'polecam-v2.46.3-b8.3';
 const BETA_WEB = /\/beta\/sw\.js$/.test(self.location.pathname);
 const CACHE = BETA_WEB ? VERSION.replace('polecam-', 'polecam-beta-') : VERSION;
 const SHELL = [
-  './', 'index.html', 'app.js', 'core.js', 'glyphs.js', 'reports.js', 'forms.js', 'tutorial.js', 'dxftpl.js', 'dxf-worker.js', 'dxfpdf.js', 'vendor/synth/dxfsynth.js' /* (beta 7.15, Client templates) the DXF synthesizer (under vendor/: the APK workflows copy it with vendor/, unchanged) */, 'manifest.json', 'brand/logo-left.jpg', 'brand/logo-right.jpg',
-  'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'vendor/protomaps/protomaps-leaflet.js', 'vendor/icons/landmarks.js', 'vendor/icons/landmarks.png', 'vendor/icons/landmark-blocks.js', 'vendor/qr/qrcode.min.js', 'vendor/qr/jsQR.min.js',
+  './', 'index.html', 'app.js', 'core.js', 'glyphs.js', 'reports.js', 'forms.js', 'tutorial.js', 'dxftpl.js', 'dxf-worker.js', 'dxfpdf.js', 'modules/synth/dxfsynth.js' /* (beta 7.15, Client templates) the DXF synthesizer (under vendor/: the APK workflows copy it with vendor/, unchanged) */, 'manifest.json', 'brand/logo-left.jpg', 'brand/logo-right.jpg',
+  'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'vendor/protomaps/protomaps-leaflet.js', 'modules/icons/landmarks.js', 'modules/icons/landmarks.png', 'modules/icons/landmark-blocks.js', 'vendor/qr/qrcode.min.js', 'vendor/qr/jsQR.min.js',
   'vendor/leaflet/images/layers.png', 'vendor/leaflet/images/layers-2x.png',
   'vendor/leaflet/images/marker-icon.png', 'vendor/leaflet/images/marker-icon-2x.png', 'vendor/leaflet/images/marker-shadow.png',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png',
   // v2.44 beta 4.0: the CEF plan editor (its own page, shown in a frame) and its PDF library
-  'vendor/cef/cef.html', 'vendor/cef/20_isokit.js' /* (beta 7.19, riser detail) the CEF's isometric model, shared with the plan's riser detail (dxftpl.js) */, 'vendor/cef/30_core.js', 'vendor/cef/40_iso.js', 'vendor/cef/50_export.js', 'vendor/cef/ui.js', 'vendor/pdf-lib/pdf-lib.min.js', 'vendor/cef/cef-template-generic.dxf' /* (beta 7.15, CEF template kit) the generic CEF template (tools/cef-template) */, 'vendor/cef/cefkit.js' /* (templates, company CEF template) its check and kit, for Plan style › Template */,
+  'modules/cef/cef.html', 'modules/cef/20_isokit.js' /* (beta 7.19, riser detail) the CEF's isometric model, shared with the plan's riser detail (dxftpl.js) */, 'modules/cef/30_core.js', 'modules/cef/40_iso.js', 'modules/cef/50_export.js', 'modules/cef/ui.js', 'vendor/pdf-lib/pdf-lib.min.js', 'modules/cef/cef-template-generic.dxf' /* (beta 7.15, CEF template kit) the generic CEF template (tools/cef-template) */, 'modules/cef/cefkit.js' /* (templates, company CEF template) its check and kit, for Plan style › Template */,
   // (beta 7.22, command line) the CAD-style command line of the Drawing and the CEF editor (under vendor/: the APK workflows copy it with vendor/, unchanged)
-  'vendor/cmd/cmdline.js',
+  'modules/cmd/cmdline.js',
   // (beta 7.51, Globe) the table-top plan on a computer: its logic, its screen and its styles (under vendor/: copied with vendor/)
-  'vendor/satclose/satcore.js', 'vendor/satclose/satmap.js', 'vendor/globe/globecore.js', 'vendor/globe/globe.js', 'vendor/globe/globe.css',
+  'modules/satclose/satcore.js', 'modules/satclose/satmap.js', 'modules/globe/globecore.js', 'modules/globe/globe.js', 'modules/globe/globe.css',
   // (beta 7.57, project folders) the folders of the Projects list: their logic, with no screen (under vendor/: copied with vendor/)
-  'vendor/projfold/projfold.js',
+  'modules/projfold/projfold.js',
   // (beta 7.72, ODN) the network types and the ODN rules; the cable ID's letter and check (under vendor/: copied with vendor/)
-  'vendor/odn/odn.js', 'vendor/odn/cost.js', 'vendor/odn/link.js', 'vendor/odn/kmz.js', 'vendor/cableid/cableid.js',
+  'modules/odn/odn.js', 'modules/odn/cost.js', 'modules/odn/link.js', 'modules/odn/kmz.js', 'modules/cableid/cableid.js',
   // (beta 7.72, ODN sessions 7 and 8) an ODN project's splicing page: its rules, the page, its two drawings
-  'vendor/odn/spl.js', 'vendor/odn/spldraw.js', 'vendor/odn/spledit.js', 'vendor/odn/loss.js', 'vendor/odn/meternet.js', 'vendor/odn/ppocr/en-rec.json', 'vendor/odn/ppocr/en-rec.bin', 'vendor/odn/ends.js', 'vendor/odn/trace.js', 'vendor/odn/elpanel.js', 'vendor/odn/odfterm.js', 'vendor/odn/splice.html', 'vendor/odn/splpage.js', 'vendor/odn/splpage.css',
+  'modules/odn/spl.js', 'modules/odn/spldraw.js', 'modules/odn/spledit.js', 'modules/odn/loss.js', 'modules/odn/meternet.js', 'modules/odn/ppocr/en-rec.json', 'modules/odn/ppocr/en-rec.bin', 'modules/odn/ends.js', 'modules/odn/trace.js', 'modules/odn/elpanel.js', 'modules/odn/odfterm.js', 'modules/odn/splice.html', 'modules/odn/splpage.js', 'modules/odn/splpage.css',
   // (stage 32, item 91, box selection) the window / crossing box of the Drawing and the CEF editor (under vendor/: copied with vendor/)
-  'vendor/cmd/boxsel.js',
+  'modules/cmd/boxsel.js',
   // (beta 7.80) the zoom of the Map, the Drawing, the CEF plan and both splicing pages: smooth, about the pointer (under vendor/: copied with vendor/)
-  'vendor/cmd/smoothzoom.js',
+  'modules/cmd/smoothzoom.js',
   // (stage 37, item 138, Edit text) the Edit text dialog of the splicing details' and the CEF plan's labels (under vendor/: copied with vendor/)
-  'vendor/cmd/txtedit.js',
+  'modules/cmd/txtedit.js',
   // v2.44.3 beta 4.6: the splicing details (their own page, shown in a frame: the page, its style, the questions and the drawing engine)
-  'vendor/splice/splice.html', 'vendor/splice/ask.js', 'vendor/splice/splice.js',
+  'modules/splice/splice.html', 'modules/splice/ask.js', 'modules/splice/splice.js',
   // (beta 7.33, the redesigned splicing details) the headless pipe the One PDF and the BOQ also use, and the page's own files
-  'vendor/splice/fibmark.js', 'vendor/splice/page/fibtag.js', 'vendor/splice/pipe.js', 'vendor/splice/link.js', 'vendor/splice/linktest.js', 'vendor/splice/page/odftest.js', 'vendor/splice/page/porttest.js', 'vendor/splice/page/letters.js', 'vendor/splice/page/splice.css', 'vendor/splice/page/core.js', 'vendor/splice/page/stage.js', 'vendor/splice/page/toolbar.js',
-  'vendor/splice/page/panel.js', 'vendor/splice/page/splices.js', 'vendor/splice/page/enclosures.js', 'vendor/splice/page/odfview.js', 'vendor/splice/page/whole.js', 'vendor/splice/page/term.js', 'vendor/splice/page/bypass.js', 'vendor/splice/page/edit.js', 'vendor/splice/page/menus.js', 'vendor/splice/page/main.js',
+  'modules/splice/fibmark.js', 'modules/splice/page/fibtag.js', 'modules/splice/pipe.js', 'modules/splice/link.js', 'modules/splice/linktest.js', 'modules/splice/page/odftest.js', 'modules/splice/page/porttest.js', 'modules/splice/page/letters.js', 'modules/splice/page/splice.css', 'modules/splice/page/core.js', 'modules/splice/page/stage.js', 'modules/splice/page/toolbar.js',
+  'modules/splice/page/panel.js', 'modules/splice/page/splices.js', 'modules/splice/page/enclosures.js', 'modules/splice/page/odfview.js', 'modules/splice/page/whole.js', 'modules/splice/page/term.js', 'modules/splice/page/bypass.js', 'modules/splice/page/edit.js', 'modules/splice/page/menus.js', 'modules/splice/page/main.js',
   // (beta 7.57, the template's fonts) the fonts of the plan PDF and the Drawing: the one font map, the fonts' measures and Hershey strokes, and the open
-  // fonts themselves (vendor/fonts/README.md: where each comes from, its licence). Under vendor/: copied with vendor/.
-  'vendor/fonts/fontdata.js', 'vendor/fonts/gefonts.js',
-  'vendor/fonts/f1/GeSans-Regular.ttf', 'vendor/fonts/f1/GeSans-Bold.ttf', 'vendor/fonts/f1/GeSans-Italic.ttf', 'vendor/fonts/f1/GeSans-BoldItalic.ttf', 'vendor/fonts/f1/GeSerif-Regular.ttf', 'vendor/fonts/f1/GeSerif-Bold.ttf',
-  'vendor/fonts/f1/GeSerif-Italic.ttf', 'vendor/fonts/f1/GeSerif-BoldItalic.ttf', 'vendor/fonts/f1/GeMono-Regular.ttf', 'vendor/fonts/f1/GeMono-Bold.ttf', 'vendor/fonts/f1/GeMono-Italic.ttf', 'vendor/fonts/f1/GeMono-BoldItalic.ttf',
-  'vendor/fonts/f1/GeSansC-Regular.ttf', 'vendor/fonts/f1/GeSansC-Bold.ttf', 'vendor/fonts/f1/GeSansC-Italic.ttf', 'vendor/fonts/f1/GeSansC-BoldItalic.ttf', 'vendor/fonts/f1/GeSerifC-Regular.ttf', 'vendor/fonts/f1/GeSerifC-Bold.ttf',
-  'vendor/fonts/f1/GeSerifC-Italic.ttf', 'vendor/fonts/f1/GeSerifC-BoldItalic.ttf', 'vendor/fonts/f1/GeSansV-Regular.ttf', 'vendor/fonts/f1/GeSansV-Bold.ttf',
+  // fonts themselves (modules/fonts/README.md: where each comes from, its licence). Under vendor/: copied with vendor/.
+  'modules/fonts/fontdata.js', 'modules/fonts/gefonts.js',
+  'modules/fonts/f1/GeSans-Regular.ttf', 'modules/fonts/f1/GeSans-Bold.ttf', 'modules/fonts/f1/GeSans-Italic.ttf', 'modules/fonts/f1/GeSans-BoldItalic.ttf', 'modules/fonts/f1/GeSerif-Regular.ttf', 'modules/fonts/f1/GeSerif-Bold.ttf',
+  'modules/fonts/f1/GeSerif-Italic.ttf', 'modules/fonts/f1/GeSerif-BoldItalic.ttf', 'modules/fonts/f1/GeMono-Regular.ttf', 'modules/fonts/f1/GeMono-Bold.ttf', 'modules/fonts/f1/GeMono-Italic.ttf', 'modules/fonts/f1/GeMono-BoldItalic.ttf',
+  'modules/fonts/f1/GeSansC-Regular.ttf', 'modules/fonts/f1/GeSansC-Bold.ttf', 'modules/fonts/f1/GeSansC-Italic.ttf', 'modules/fonts/f1/GeSansC-BoldItalic.ttf', 'modules/fonts/f1/GeSerifC-Regular.ttf', 'modules/fonts/f1/GeSerifC-Bold.ttf',
+  'modules/fonts/f1/GeSerifC-Italic.ttf', 'modules/fonts/f1/GeSerifC-BoldItalic.ttf', 'modules/fonts/f1/GeSansV-Regular.ttf', 'modules/fonts/f1/GeSansV-Bold.ttf',
   // offline Pole ID reader (about 7 MB)
   'ocr-worker.js', 'vendor/tesseract/tesseract-core-lstm.js', 'vendor/tesseract/tesseract-core-lstm.wasm', 'vendor/tesseract/eng.traineddata',
 ];

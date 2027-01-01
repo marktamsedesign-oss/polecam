@@ -1,16 +1,16 @@
   /** (beta 7.79, the owner: "add a opm photo or image reader for the result") The number on the meter in a photo of a power meter test: { v, u: 'dBm' | 'dB' | '' (not read), sure } or null. Read on the device,
-      nothing is sent (vendor/odn/meternet.js). It writes nothing. */
+      nothing is sent (modules/odn/meternet.js). It writes nothing. */
   async function opmRead(id, nm) {
     if (!opmMine(id)) return null; const ph = await dbGet('photos', id).catch(() => null), b = ph && (ph.clean || ph.thumb); return b instanceof Blob ? meterRead(b, nm) : null;
   }
   /* (beta 7.81, the owner: "reader accuracy is not so much, it is confuse and treat 1310, 1490 or 1550 as the reading ... it must be fast and accurate") The reader is a small network of this app's own, made for the screens of
-     power meters (vendor/odn/meternet.js; how it was made: tools/meter-reader): it finds the words of the screen, reads them, and tells the reading from the wavelength, the reference and the watts. It is loaded with the first
+     power meters (modules/odn/meternet.js; how it was made: tools/meter-reader): it finds the words of the screen, reads them, and tells the reading from the wavelength, the reference and the watts. It is loaded with the first
      photo read and works beside the page (a worker), so the page does not stand still. nm: the wavelength the loss budget is at. */
   let mtW = null, mtN = 0; const mtWait = new Map();
   function meterWorker() {
-    if (mtW !== null) return mtW; try { mtW = new Worker('vendor/odn/meternet.js'); mtW.onmessage = (e) => { const w = mtWait.get(e.data.n); if (w) { mtWait.delete(e.data.n); w[e.data.err ? 1 : 0](e.data.err ? new Error(e.data.err) : e.data.r); } }; mtW.onerror = (e) => { LOG.warn('opm.read.worker', { why: String((e && e.message) || 'not started').slice(0, 120) }); mtW = false; const L0 = [...mtWait.values()]; mtWait.clear(); L0.forEach((w) => w[1](new Error('worker'))); }; } catch (e) { mtW = false; } return mtW;
+    if (mtW !== null) return mtW; try { mtW = new Worker('modules/odn/meternet.js'); mtW.onmessage = (e) => { const w = mtWait.get(e.data.n); if (w) { mtWait.delete(e.data.n); w[e.data.err ? 1 : 0](e.data.err ? new Error(e.data.err) : e.data.r); } }; mtW.onerror = (e) => { LOG.warn('opm.read.worker', { why: String((e && e.message) || 'not started').slice(0, 120) }); mtW = false; const L0 = [...mtWait.values()]; mtWait.clear(); L0.forEach((w) => w[1](new Error('worker'))); }; } catch (e) { mtW = false; } return mtW;
   }
-  const meterHere = async (px, w, h, nm) => { if (!window.GeMeterNet) await loadScript('vendor/odn/meternet.js'); await window.GeMeterNet.ready('vendor/odn/'); return window.GeMeterNet.read(px, w, h, { nm }); };
+  const meterHere = async (px, w, h, nm) => { if (!window.GeMeterNet) await loadScript('modules/odn/meternet.js'); await window.GeMeterNet.ready('modules/odn/'); return window.GeMeterNet.read(px, w, h, { nm }); };
   async function meterRead(b, nm) {
     const t0 = Date.now(), im = await loadImage(b, 1280), { w, h } = dims(im), k = Math.min(1, 1280 / Math.max(w, h)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k)); const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, cv.width, cv.height); if (im.close) im.close(); const px = g.getImageData(0, 0, cv.width, cv.height).data; let r = null;
     const W = meterWorker(); if (W) try { const c = px.slice(); r = await new Promise((ok, no) => { const n = ++mtN; mtWait.set(n, [ok, no]); W.postMessage({ n, px: c, w: cv.width, h: cv.height, nm: nm || 0 }, [c.buffer]); }); } catch (e) { if (mtW) throw e; r = await meterHere(px, cv.width, cv.height, nm); } else r = await meterHere(px, cv.width, cv.height, nm);
@@ -284,19 +284,19 @@
   let onePending = '', oneSkip = null; // onePending: the project whose plan was opened from the One PDF question (its tile is shown again at Done)
   const andList = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
   const splIcon = (id) => `<svg aria-hidden="true"><use href="#${id}"/></svg>`;
-  /** The splicing engine and the questions (vendor/splice), loaded in the app's window to draw the sheets with no page (ask.js reads Splice). */
+  /** The splicing engine and the questions (modules/splice), loaded in the app's window to draw the sheets with no page (ask.js reads Splice). */
   let splPipeTried = false;
   async function splLibs(name, again) { // ((beta 7.57, E16) again: a project with saved work (meta.splice2), the pipeline tried again if it is not there)
     await splCefNeed(name || S.project); // ((stage 36, items 130 and 131) the CEF engine, for a project whose sites have CEF plans)
-    if (!window.Splice) await loadScript('vendor/splice/splice.js');
-    if (!window.Ask) await loadScript('vendor/splice/ask.js');
+    if (!window.Splice) await loadScript('modules/splice/splice.js');
+    if (!window.Ask) await loadScript('modules/splice/ask.js');
     if (!window.Splice || !window.Ask || !window.Ask.locks) throw new Error('the splicing details could not be loaded');
     // (stage 26) then the splicing pipeline (pipe.js: the page's own model, headless), tried once: without it (an older copy, or it failed to load) the old path
-    if (!window.GeFibMark) await loadScript('vendor/splice/fibmark.js'); // (beta 8.3: a broken fiber's tag, before the two that use it)
-    if (isOdn(name || S.project)) { if (!window.GeOdnSpl) await loadScript('vendor/odn/spl.js'); if (!window.GeOdnDraw) await loadScript('vendor/odn/spldraw.js'); if (!window.GeOdnLoss) await loadScript('vendor/odn/loss.js').catch((e) => LOG.warn('odn.loss', errInfo(e))); if (!window.GeOdnSpl || !window.GeOdnDraw) throw new Error('the ODN splicing could not be loaded'); } // (beta 7.72, ODN session 7)
-    if (!window.SplicePipe && (!splPipeTried || again)) { splPipeTried = true; try { await loadScript('vendor/splice/pipe.js'); } catch (e) { LOG.warn('splice.pipe', errInfo(e)); } if (!window.SplicePipe) delete scripts['vendor/splice/pipe.js']; } // ((beta 7.57, E16) one that loaded but did not start: asked for again next time)
+    if (!window.GeFibMark) await loadScript('modules/splice/fibmark.js'); // (beta 8.3: a broken fiber's tag, before the two that use it)
+    if (isOdn(name || S.project)) { if (!window.GeOdnSpl) await loadScript('modules/odn/spl.js'); if (!window.GeOdnDraw) await loadScript('modules/odn/spldraw.js'); if (!window.GeOdnLoss) await loadScript('modules/odn/loss.js').catch((e) => LOG.warn('odn.loss', errInfo(e))); if (!window.GeOdnSpl || !window.GeOdnDraw) throw new Error('the ODN splicing could not be loaded'); } // (beta 7.72, ODN session 7)
+    if (!window.SplicePipe && (!splPipeTried || again)) { splPipeTried = true; try { await loadScript('modules/splice/pipe.js'); } catch (e) { LOG.warn('splice.pipe', errInfo(e)); } if (!window.SplicePipe) delete scripts['modules/splice/pipe.js']; } // ((beta 7.57, E16) one that loaded but did not start: asked for again next time)
   }
-  /* (stage 26) The splicing pipeline (window.SplicePipe, vendor/splice/pipe.js): recompute(Ask.fromApp(the project), saved2 { A, D, E, title, set },
+  /* (stage 26) The splicing pipeline (window.SplicePipe, modules/splice/pipe.js): recompute(Ask.fromApp(the project), saved2 { A, D, E, title, set },
      opts) gives { P, A, model, issues, boq, ftp }, the model the page draws (the joins, the enclosures, the TBFs, the edits). It takes the v2
      work, else the v1 answers as the page upgrades them. A failure is logged and the old path draws (the One PDF never breaks for it). */
   const splPipe = () => (window.SplicePipe && typeof window.SplicePipe.recompute === 'function' ? window.SplicePipe : null);
@@ -307,7 +307,7 @@
   function splPipeRun(name, o) {
     const PP = splPipe(), sv = PP ? splSaved2(name) : null; if (!sv) return null;
     const own = !!(o && (o.fresh || o.A)), k = `${splKey(name)}|${PP.version || ''}`; if (!own && splPipeMemo.k === k) return splPipeMemo.r;
-    let r = null; if (isOdn(name)) { try { r = window.GeOdnSpl ? window.GeOdnSpl.recompute(spliceData(name), pmeta(name), JSON.parse(JSON.stringify({ ...sv, ...(o && o.A ? { A: o.A } : {}) }))) : null; } catch (e) { LOG.warn('odn.spl.run', errInfo(e)); } if (!own && r) splPipeMemo = { k, r }; return r; } // (beta 7.72, ODN session 7) an ODN project: by its own rules (vendor/odn/spl.js)
+    let r = null; if (isOdn(name)) { try { r = window.GeOdnSpl ? window.GeOdnSpl.recompute(spliceData(name), pmeta(name), JSON.parse(JSON.stringify({ ...sv, ...(o && o.A ? { A: o.A } : {}) }))) : null; } catch (e) { LOG.warn('odn.spl.run', errInfo(e)); } if (!own && r) splPipeMemo = { k, r }; return r; } // (beta 7.72, ODN session 7) an ODN project: by its own rules (modules/odn/spl.js)
     try { r = PP.recompute(window.Ask.fromApp(spliceData(name)), JSON.parse(JSON.stringify({ ...sv, ...(o && o.A ? { A: o.A } : {}) })), { stage: svPurpose(name) === 'As-built' ? 'built' : 'plan', app: true }); if (!r || !r.model) r = null; }
     catch (e) { LOG.warn('splice.pipe.run', errInfo(e)); r = null; }
     if (!own) splPipeMemo = { k, r }; return r;
@@ -374,7 +374,7 @@
       const r = splPipeRun(name, { fresh: true }), st = r ? null : splState(name), model = r ? r.model : window.Ask.modelOf(st.P, st.A, st.set).model; return { name: `${fileBase()}_WHOLE_SPLICING.pdf`, data: window.Splice.wholePDF(model, { title: `${fileBase()}_WHOLE_SPLICING`, creator: `${APP_NAME} ${VER_LABEL}` }) };
     } catch (e) { LOG.warn('splice.whole.file', errInfo(e)); return null; }
   }
-  /** (beta 7.72, ODN sessions 7 and 8) An ODN project's splicing sheets as a PDF, as splicePdf gives them: its own rules and drawings (vendor/odn/spl.js, spldraw.js);
+  /** (beta 7.72, ODN sessions 7 and 8) An ODN project's splicing sheets as a PDF, as splicePdf gives them: its own rules and drawings (modules/odn/spl.js, spldraw.js);
       lock: its legs, LCPs, outputs and closures kept as issued (keep() saves that). */
   function odnSplPdf(name, lock, logo) {
     const SP = window.Splice, X = window.GeOdnSpl, s2 = spliceOf2(name), sv = splSaved2(name) || { A: {}, D: {}, E: {}, title: {}, set: {} }, ro = cefLockText(name), res = X.recompute(spliceData(name), pmeta(name), JSON.parse(JSON.stringify(sv)));

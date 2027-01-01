@@ -13,7 +13,7 @@
      (two corners); Esc puts a box being drawn away; Space + a drag and the middle button pan the plan (no box, no command repeated);
    - a phone: one finger pans; More › Box: one finger draws the box (its chip; ✕ ends it); a finger held still, then dragged: a box too; the bar's Copy: the
      copy at once beside it, selected, on no other detail.
-   The CEF editor (vendor/cef/cef.html in a stand-in for the app, the engine's made-up sample site; its top view):
+   The CEF editor (modules/cef/cef.html in a stand-in for the app, the engine's made-up sample site; its top view):
    - a computer: the window, the crossing and Shift the same (a genset on its pad; a base pad with two ODCs); a drag of one picked element moves them all, one
      Undo step; MOVE moves each once (the genset stands on its pad: not twice); COPY on top of them: the copies go to free room, overlapping nothing (what was copied stays picked);
      ROTATE with no base point: as one (the genset still on its pad); Delete of the riser pole asks first (the FOC route's points on it), Cancel keeps it;
@@ -38,12 +38,12 @@ const SHOTS = process.env.SHOTS_DIR || null;
 /* the CEF editor's made-up plan, made by its engine in Node (as tests/cef-drawing.spec.cjs) */
 const CE = vm.createContext({ console, Math: Object.create(Math), JSON }); CE.self = CE; CE.window = CE;
 { let seed = 11; CE.Math.random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
-for (const f of ['20_isokit.js', '30_core.js']) vm.runInContext(fs.readFileSync(path.join(root, 'vendor', 'cef', f), 'utf8'), CE, { filename: f });
+for (const f of ['20_isokit.js', '30_core.js']) vm.runInContext(fs.readFileSync(path.join(root, 'modules', 'cef', f), 'utf8'), CE, { filename: f });
 const SITE = JSON.parse(vm.runInContext('JSON.stringify((() => { const S = sampleSite(); S.sample = false; Object.assign(S.site, { name: \'DEMO SITE\', id: \'DEMO-0002\', link: \'DEMO PROJECT\' }); return S; })())', CE));
 const CEF_HOST = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CEF test host</title><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%;display:block}</style>
 <script>window.SAVED = []; window.__cefHost = { init: async () => ({ app: { by: 'Juan Dela Cruz', checkedBy: 'Maria Santos', org: 'DEMO CONTRACTOR', link: 'DEMO PROJECT', guide: false, focPct: 10 }, sketch: JSON.stringify(window.SKETCH), photos: {}, logos: {} }),
   save: (s) => { window.SAVED.push(s); }, pref: () => {}, setSign: () => {}, jobDone: () => {}, photoDims: () => null };</script></head>
-<body><iframe id="f"></iframe><script>fetch('/__sk.json').then((r) => r.json()).then((o) => { window.SKETCH = o; document.getElementById('f').src = '/vendor/cef/cef.html'; });</script></body></html>`;
+<body><iframe id="f"></iframe><script>fetch('/__sk.json').then((r) => r.json()).then((o) => { window.SKETCH = o; document.getElementById('f').src = '/modules/cef/cef.html'; });</script></body></html>`;
 
 let server, browser, base;
 before(async () => {
@@ -255,7 +255,7 @@ async function cefOpen(vp) {
   const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 1, serviceWorkers: 'block', hasTouch: !!vp.touch, isMobile: !!vp.touch }), page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(base + '__host.html');
-  let fr = null; for (let i = 0; i < 100 && !fr; i++) { await page.waitForTimeout(100); fr = page.frames().find((f) => /vendor\/cef\/cef\.html/.test(f.url())); }
+  let fr = null; for (let i = 0; i < 100 && !fr; i++) { await page.waitForTimeout(100); fr = page.frames().find((f) => /modules\/cef\/cef\.html/.test(f.url())); }
   await fr.waitForFunction(() => window.CEF && CEF.ready && CEF.ready(), null, { timeout: 30000 }).catch((x) => { throw new Error(`the CEF editor not ready: ${errors.join(' | ')} ${x.message}`); });
   await fr.evaluate(() => { setView('top'); }); await page.waitForTimeout(300);
   return { ctx, page, fr, errors };

@@ -18,7 +18,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const R = path.resolve(__dirname, '..', '..', 'app');
-require(path.join(R, 'dxftpl.js')); require(path.join(R, 'vendor/splice/splice.js')); require(path.join(R, 'vendor/splice/ask.js')); const PIPE = require(path.join(R, 'vendor/splice/pipe.js')); const AK = globalThis.Ask, SP = globalThis.Splice;
+require(path.join(R, 'dxftpl.js')); require(path.join(R, 'modules/splice/splice.js')); require(path.join(R, 'modules/splice/ask.js')); const PIPE = require(path.join(R, 'modules/splice/pipe.js')); const AK = globalThis.Ask, SP = globalThis.Splice;
 const T = require('../splice-trunk-fixture.cjs'), L = require('../splice-loop-fixture.cjs'), F = require('../splice-fixture.cjs');
 
 const ans = (a, b, n) => (n ? { start: a, started: true, to: [].concat(b), toDone: true, count: n, countDone: true } : {});

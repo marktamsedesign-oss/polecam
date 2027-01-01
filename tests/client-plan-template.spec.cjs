@@ -105,7 +105,7 @@ async function answer(page, label) {
   await page.evaluate(([l, a]) => { const b = [...document.querySelectorAll('#askBox .row button')].find((x) => x.textContent.trim() === l); if (!b) throw new Error(`no button ${l}: ${JSON.stringify(a)}`); b.click(); }, [label, a]); await page.waitForTimeout(300);
   return a;
 }
-const T = require(path.join(root, 'dxftpl.js')), G = require(path.join(root, 'vendor', 'synth', 'dxfsynth.js'));
+const T = require(path.join(root, 'dxftpl.js')), G = require(path.join(root, 'modules', 'synth', 'dxfsynth.js'));
 const layoutsOf = (text) => { const S = T.structure(new T.Doc(text)); return S.layouts.filter((L) => L.name !== 'Model').sort((a, b) => +((a.rec.find((p, i) => i > 0 && p[0] === 71) || [])[1] || 0) - +((b.rec.find((p, i) => i > 0 && p[0] === 71) || [])[1] || 0)).map((L) => L.name); };
 const inkOf = (page, id) => page.evaluate((id) => { const c = document.getElementById(id), g = c.getContext('2d'), D = g.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < D.length; i += 4) if (D[i] < 200 || D[i + 1] < 200 || D[i + 2] < 200) n++; return n; }, id);
 

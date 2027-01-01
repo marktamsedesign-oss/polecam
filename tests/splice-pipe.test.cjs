@@ -1,4 +1,4 @@
-/* (beta 7.33) The splicing details' pipeline, headless (vendor/splice/pipe.js: SplicePipe), on a made-up project (tests/splice-fixture.cjs):
+/* (beta 7.33) The splicing details' pipeline, headless (modules/splice/pipe.js: SplicePipe), on a made-up project (tests/splice-fixture.cjs):
    - it loads with no page (no document): the engine (splice.js), the Ask core (ask.js), then the pipe, as the app's own window loads them;
    - recompute(project, saved, opts): nothing answered: the questions still to answer (issues = left + fix); answered: nothing left, the
      A3 set (single line, then the detailed drawing's sheets), no fiber lines crossing on the detailed drawing, the BOQ (closures by size and
@@ -16,7 +16,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const F = require('./splice-fixture.cjs');
 
-const V = path.resolve(__dirname, '..', 'app', 'vendor', 'splice');
+const V = path.resolve(__dirname, '..', 'app', 'modules', 'splice');
 require(path.join(V, 'splice.js')); require(path.join(V, 'ask.js'));
 const PIPE = require(path.join(V, 'pipe.js'));
 const SP = globalThis.Splice, AK = globalThis.Ask;

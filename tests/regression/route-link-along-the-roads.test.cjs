@@ -1,11 +1,11 @@
 /* Regression test. The owner finalized on 29 Dec 2026 for CORE and ACCESS, as ODN's design has it: "Link along the roads (Route > New cable: new poles, pull-offs, cross-overs, no span over a property; accept or cancel)".
-   Found: 2026-12-29. Fixed in: Beta 7.84 / 2.45.86 (vendor/odn/link.js, way).
+   Found: 2026-12-29. Fixed in: Beta 7.84 / 2.45.86 (modules/odn/link.js, way).
    The rule: one cable from the point tapped first to the one tapped next, along the roads and paths, on the poles that stand there; a new pole where the road has none for longer than a span; a pull-off, a cross-over or a pole where it
    turns with nothing within 12 m along the road to hold it; a pole left out is passed by; no way there: said, nothing proposed.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every town is made up (_odntown.cjs).
    Run: node --test tests/regression/route-link-along-the-roads.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), W = require('./_odntown.cjs'), L = require('../../app/vendor/odn/link.js'), O = require('../../app/vendor/odn/odn.js');
+const { test } = require('node:test'), assert = require('node:assert/strict'), W = require('./_odntown.cjs'), L = require('../../app/modules/odn/link.js'), O = require('../../app/modules/odn/odn.js');
 const at = (I, R) => new Map(I.records.concat(R.poles.map((p) => ({ ...p, np: true }))).map((r) => [r.id, r])), long = (I, R) => { const by = at(I, R); return Math.max(...R.runs[0].path.slice(1).map((b, i) => O.dist(by.get(R.runs[0].path[i]), by.get(b)))); };
 /** Metres from a point to the nearest road. */
 const off = (I, r) => { const k = 111320 * Math.cos(r.lat * Math.PI / 180), xy = ([la, lo]) => [(lo - r.lon) * k, (la - r.lat) * 110574]; return Math.min(...I.roads.flatMap((w) => w.coords.slice(1).map((b, i) => { const [ax, ay] = xy(w.coords[i]), [bx, by] = xy(b), dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(ax + dx * t, ay + dy * t); }))); };

@@ -5,7 +5,7 @@
    The app (a computer, 1280 x 900), a made-up As-Plan project (seven poles) on the made-up template with made-up text styles of every kind of font
    (tests/plan-fonts-fixture.cjs: Arial, Times New Roman, Courier New bold, Arial Narrow, a TrueType font that is not bundled, romans.shx and txt.shx, each with
    a width factor and an oblique angle); each pole's details in one of those styles (Text format's font, kept as the Drawing keeps it):
-   - the faces the plan's texts are in are loaded for the canvas (the FontFace API, from vendor/fonts/f1), and each TrueType text is drawn in the bundled font
+   - the faces the plan's texts are in are loaded for the canvas (the FontFace API, from modules/fonts/f1), and each TrueType text is drawn in the bundled font
      the PDF embeds for it, at its own width: not stretched, and as wide for its height as the same words in the PDF (the export's DXF, made a PDF on the page);
    - an SHX text is not a font's text on the canvas: it is drawn as strokes;
    - Text format: a font picked shows in the text box in the bundled font it prints with;

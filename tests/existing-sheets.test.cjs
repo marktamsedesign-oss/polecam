@@ -16,7 +16,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', 'app'), FX = path.join(__dirname, 'fixtures');
-const T = require(path.join(root, 'dxftpl.js')), G = require(path.join(root, 'vendor', 'synth', 'dxfsynth.js'));
+const T = require(path.join(root, 'dxftpl.js')), G = require(path.join(root, 'modules', 'synth', 'dxfsynth.js'));
 const KIT = T.withKit(fs.readFileSync(path.join(FX, 'plan-seed-made-up-kit.dxf'), 'utf8'));
 const E0 = 787000, N0 = 786000;
 /** A made-up plan: a new 12C route east along a street (9 poles 40 m apart, every third existing), an existing 72C fiber north from its first pole (14

@@ -1,7 +1,7 @@
 /* beta 7.15 (CEF template) (the owner: "dxf for asplan and cef must be based from a template dxf. Context: client requires a different
    template with a different text font style, drawing style size and thickness. By changing the template dxf, the app can now accomodate plan
    creation from different clients using its template."): the CEF plan's DXF and PDF on a client's CEF template, in Node: the CEF plan's
-   engine (vendor/cef 30_core.js, 40_iso.js, 50_export.js, as the editor's page runs it) with the plan builder's DXF reader (dxftpl.js) and
+   engine (modules/cef 30_core.js, 40_iso.js, 50_export.js, as the editor's page runs it) with the plan builder's DXF reader (dxftpl.js) and
    the app's DXF printer (dxfpdf.js). Run: node --test tests/cef-template.test.cjs (or python3 tests/run_all.py --only cef-template).
    The made-up CEF templates (tests/fixtures/mkcefseed.py): cef-seed-made-up.dxf (its sheet CEF beside the drawing's first sheet, an empty
    Layout1) and cef-seed-made-up-active.dxf (CEF is the drawing's first sheet). Made-up CEF plans: the engine's sample site, named and with
@@ -16,7 +16,7 @@
    - The PDF (dxfpdf.js): a page for each sheet, on the template's paper (A3 landscape), with the fields as filled.
    - A template without its look (the CEF's own fonts and weights on the client's sheet); one the CEF cannot be printed on: why.
    - The sheet's own viewport told from the drawing area as AutoCAD writes a sheet not open (its number 0), or added when there is none.
-   - With the synthesizer (vendor/synth/dxfsynth.js) beside it: the CEF seeds it makes of its made-up clients (tests/fixtures/client-{a,b,c}-made-up.dxf: A1,
+   - With the synthesizer (modules/synth/dxfsynth.js) beside it: the CEF seeds it makes of its made-up clients (tests/fixtures/client-{a,b,c}-made-up.dxf: A1,
      A3 with a narrow drawing area, a sheet in inches), each page on the client's sheet at its scale (skipped without them).
    - Without a template: the CEF's DXF (with its layout tabs, and of the older kind), its PDF, its sheets and KML exactly as beta 7.16
      made them (SHA-256 of beta 7.16's output, the engine of 3a0ad90 on the same made-up plans; before, beta 7.13's, 933ad3b).
@@ -52,7 +52,7 @@ function engine() {
   ctx.self = ctx; ctx.window = ctx;
   let seed = 7; ctx.Math.random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
   vm.runInContext(fs.readFileSync(path.join(root, 'vendor', 'pdf-lib', 'pdf-lib.min.js'), 'utf8'), ctx, { filename: 'pdf-lib.min.js' });
-  for (const f of ['20_isokit.js', '30_core.js', '40_iso.js', '50_export.js']) vm.runInContext(fs.readFileSync(path.join(root, 'vendor', 'cef', f), 'utf8'), ctx, { filename: f });
+  for (const f of ['20_isokit.js', '30_core.js', '40_iso.js', '50_export.js']) vm.runInContext(fs.readFileSync(path.join(root, 'modules', 'cef', f), 'utf8'), ctx, { filename: f });
   ctx.T = T;
   return ctx;
 }
@@ -258,11 +258,11 @@ test('the sheet\'s own viewport: as AutoCAD writes a sheet that was not open (it
   }
 });
 
-/* the synthesizer's own CEF seeds (vendor/synth/dxfsynth.js, its made-up clients' templates: tests/fixtures/client-{a,b,c}-made-up.dxf; skipped
+/* the synthesizer's own CEF seeds (modules/synth/dxfsynth.js, its made-up clients' templates: tests/fixtures/client-{a,b,c}-made-up.dxf; skipped
    where they are not): A1 in millimetres, A3 with a narrow drawing area, and a sheet in inches */
-const SYNTH_JS = [path.join(root, 'vendor', 'synth', 'dxfsynth.js'), path.join(root, 'dxfsynth.js')].find((f) => fs.existsSync(f));
+const SYNTH_JS = [path.join(root, 'modules', 'synth', 'dxfsynth.js'), path.join(root, 'dxfsynth.js')].find((f) => fs.existsSync(f));
 const SYNTH = !!SYNTH_JS && ['a', 'b', 'c'].every((c) => fs.existsSync(path.join(__dirname, 'fixtures', `client-${c}-made-up.dxf`)));
-test('on the synthesizer\'s CEF seeds of its made-up clients: every page on the client\'s sheet, its fields filled, at its scale, AutoCAD\'s rules, printed', { skip: !SYNTH && 'needs the synthesizer (vendor/synth/dxfsynth.js) and its made-up clients (tests/fixtures/client-a-made-up.dxf …)' }, async () => {
+test('on the synthesizer\'s CEF seeds of its made-up clients: every page on the client\'s sheet, its fields filled, at its scale, AutoCAD\'s rules, printed', { skip: !SYNTH && 'needs the synthesizer (modules/synth/dxfsynth.js) and its made-up clients (tests/fixtures/client-a-made-up.dxf …)' }, async () => {
   const G = require(SYNTH_JS);
   for (const c of ['a', 'b', 'c']) {
     const src = fs.readFileSync(path.join(__dirname, 'fixtures', `client-${c}-made-up.dxf`), 'utf8'), dg = G.digest(src, `client-${c}-made-up.dxf`), made = G.make(src, G.proposal(dg), dg);
@@ -279,8 +279,8 @@ test('on the synthesizer\'s CEF seeds of its made-up clients: every page on the 
   }
 });
 
-/* ---- (beta 7.15, CEF template kit) the generic CEF template, vendor/cef/cef-template-generic.dxf (tools/cef-template), and its style kit ---- */
-const GENERIC = fs.readFileSync(path.join(root, 'vendor', 'cef', 'cef-template-generic.dxf'), 'utf8');
+/* ---- (beta 7.15, CEF template kit) the generic CEF template, modules/cef/cef-template-generic.dxf (tools/cef-template), and its style kit ---- */
+const GENERIC = fs.readFileSync(path.join(root, 'modules', 'cef', 'cef-template-generic.dxf'), 'utf8');
 const KITX = JSON.parse(vm.runInContext('JSON.stringify({ kit: CEF_KIT, layers: LAYERS })', E));
 const TODAY_FIELDS = ['APPROVED_BY', 'CHECKED_BY', 'COMPANY_NAME', 'COORDINATES', 'DATE', 'DWG_NO', 'EXPORTED_BY', 'ISSUE_NO', 'LINK', 'PLAN_KIND', 'PREPARED_BY', 'SCALE', 'SERIAL', 'SHEET_NO', 'SHEET_TITLE', 'SITE_ID', 'SITE_NAME'];
 /** a copy of the generic template changed as a drafter would in AutoCAD: f(doc, structure) */
@@ -321,7 +321,7 @@ test('the generic CEF template: sheets CEF, CEF COVER and STYLE KEY; today\'s fr
   }
   assert.ok(S.ltypes.has('CEF-DASHED') && S.blocks.has('CEF NORTH ARROW'));
   assert.deepEqual(rules(GENERIC).filter((p) => !/field left/.test(p)), [], 'AutoCAD\'s rules (its fields are meant to be there)');
-  const py = spawnSync('python3', ['-I', path.join(root, '..', 'tools', 'dxf-seed', 'check_dxf.py'), path.join(root, 'vendor', 'cef', 'cef-template-generic.dxf')], { encoding: 'utf8' });
+  const py = spawnSync('python3', ['-I', path.join(root, '..', 'tools', 'dxf-seed', 'check_dxf.py'), path.join(root, 'modules', 'cef', 'cef-template-generic.dxf')], { encoding: 'utf8' });
   if (!py.error) assert.match(py.stdout, /new problems: 0/, py.stdout);
   const a = audit(GENERIC); if (a != null) assert.match(a, /^0 0 0/, `ezdxf: ${a}`);
 });
@@ -396,10 +396,10 @@ test('a kit changed in the template changes what the CEF writes: a style\'s font
   assert.deepEqual(rules(r.text), []);
 });
 
-/* (templates, company CEF template) vendor/cef/cefkit.js: a company CEF template checked (Load a CEF template) and its kit completed (Download it).
+/* (templates, company CEF template) modules/cef/cefkit.js: a company CEF template checked (Load a CEF template) and its kit completed (Download it).
    tests/fixtures/cef-company-made-up.dxf: the generic one edited as a drafter might (tests/fixtures/mkcefcompany.py): its STYLE KEY deleted and
    purged (CEF NOTICE, CEF-PHOTO, CEF NORTH ARROW gone), CEF BODY 3 mm in romans.shx, CEF VIEW TITLE 6 mm, a text of its own on sheet CEF. */
-const KIT = require('../app/vendor/cef/cefkit.js');
+const KIT = require('../app/modules/cef/cefkit.js');
 const COMPANY = fs.readFileSync(path.join(__dirname, 'fixtures', 'cef-company-made-up.dxf'), 'utf8');
 const SYN = SYNTH_JS ? require(SYNTH_JS) : null;
 test('(templates, company CEF template) a CEF template checked: the generic and a company one printable, their kit counted; a plan template, a sheet too small, no fields and not a DXF refused, saying why', () => {
@@ -508,7 +508,7 @@ test('(beta 7.41, item 113) on a client\'s template and the generic one: a name 
 });
 
 test('without a template: the CEF\'s DXF (with its layout tabs, and of the older kind), its PDF, sheets and KML as beta 7.16 made them, byte for byte', async () => {
-  // [plan, file, SHA-256 (first 16) of what beta 7.16 (3a0ad90: vendor/cef/30_core.js, 40_iso.js, 50_export.js) made of it, in this same context: each plan's
+  // [plan, file, SHA-256 (first 16) of what beta 7.16 (3a0ad90: modules/cef/30_core.js, 40_iso.js, 50_export.js) made of it, in this same context: each plan's
   // sheets made twice (every page; no details or photo pages), its DXFs, sheets and PDF made of them, in this order]
   // (templates, step 0) re-pinned from beta 7.13's (933ad3b): beta 7.16's CEF drawing fix (4) (9acccbf: the UG fibre goes up inside the exit
   // conduit to its mouth and through a porthole by a hole of its own) redraws the sample, named, photos and unfenced plans, so their DXFs,

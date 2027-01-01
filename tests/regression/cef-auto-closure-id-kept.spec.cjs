@@ -90,7 +90,7 @@ async function share(page, file) {
 /** Projects › Open shared: the file chosen; the question as asked. */
 async function offer(page, file) { await closeAll(page); await page.evaluate(() => { document.getElementById('sharedInput').value = ''; }); await page.setInputFiles('#sharedInput', file); const a = await asked(page); assert.ok(a, 'asked before it is opened'); return a; }
 async function frameOf(page) {
-  let fr = null; for (let i = 0; i < 160 && !fr; i++) { await wait(page, 250); fr = page.frames().find((f) => /vendor\/splice\/splice\.html/.test(f.url())); }
+  let fr = null; for (let i = 0; i < 160 && !fr; i++) { await wait(page, 250); fr = page.frames().find((f) => /modules\/splice\/splice\.html/.test(f.url())); }
   assert.ok(fr, 'the splicing page opened');
   await fr.waitForFunction(() => window.AskPage && window.AskPage.state && window.AskPage.state.model, null, { timeout: 30000 });
   return fr;

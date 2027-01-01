@@ -132,7 +132,7 @@
   });
   /* (beta 7.60, satellite close-ups) The owner (17 Dec 2026): "esri will be the main satellite service and tomtom will takeover if the tiles on a
      specific zoom is not available on the esri and is available on the tomtom." Satellite on the main map and on the pin's map is one layer
-     (vendor/satclose/satmap.js): Esri, its missing tiles drawn from its deepest real level, and TomTom's close-ups where Esri has none at that zoom.
+     (modules/satclose/satmap.js): Esri, its missing tiles drawn from its deepest real level, and TomTom's close-ups where Esri has none at that zoom.
      TomTom only when the online sheet turns it on and sends the key (sheet v2.43.12), the user agreed to TomTom's terms and kept close-ups on,
      the phone is online and nothing paused it; counted per UTC day and month (S.ttUse), capped (the sheet's caps), the counts sent to the sheet
      at sync (S.ttSend, the "Map use" tab). The key: in memory and its own storage (TT_KEY_STORE), never in S, a backup, a share or a log

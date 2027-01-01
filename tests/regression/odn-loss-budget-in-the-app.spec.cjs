@@ -1,7 +1,7 @@
 /* What the owner asked (24 Dec 2026, photos of an output's box and of the company's power meter form): "on this part, can we set the port budget loss of each NAP? … this is
    essential both for planning stage and asbuilt for reference/comparison. … export excel requirements for each NAP during asbuilt or asplan if needed."
    Found: 2026-12-24. Fixed in: Beta 7.74 / 2.45.75.
-   The rule it guards, in the app (vendor/odn/splpage.js, app.js odnSetOpm, odnXlsx, odnLossPlan):
+   The rule it guards, in the app (modules/odn/splpage.js, app.js odnSetOpm, odnXlsx, odnLossPlan):
    - an output's box shows its NAP's loss budget; one tap sets it: the OTDR length, the splices, the test readings; By pole and Loss show it too;
    - readings are typed one after the other, the cursor going on by Enter or Tab; the loss and the result follow at once; a minus is put where a phone has none;
    - it is kept on the NAP's own record (it goes with a share; editing the record keeps it), one Undo a step; the loss values are the project's;

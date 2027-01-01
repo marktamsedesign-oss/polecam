@@ -2,12 +2,12 @@
    Found: 2026-12-23. Fixed in: Beta 7.72 / 2.45.73. The owner (D15): "From the cluster polygon's name, for example cluster1 - 40L. No warning when a NAP has more
    lines than allowed"; (D14): "boundaries must not overlap. Also taken from the reference KMZ".
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README.
-   Checked on vendor/odn/odn.js: names with and without a count; the lines added up; what two areas share, also of shapes with a dent, one inside the other, side by
+   Checked on modules/odn/odn.js: names with and without a count; the lines added up; what two areas share, also of shapes with a dent, one inside the other, side by
    side; a shape crossing itself refused; the polygons taken and left, each with its reason. Every name and place is made up. */
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const O = require('../../app/vendor/odn/odn.js');
+const O = require('../../app/modules/odn/odn.js');
 const m = 1 / 110574, k = 1 / (111320 * Math.cos(7 * Math.PI / 180)), at = (L) => L.map(([x, y]) => [7 + y * m, 125 + x * k]), sq = (x, y, w, h) => at([[x, y], [x + w, y], [x + w, y + (h || w)], [x, y + (h || w)]]), near = (a, b, t) => assert.ok(Math.abs(a - b) < (t || 0.01), `${a} is not ${b}`);
 
 test('the line count: the name\'s ending, however it is typed; none: none', () => {

@@ -1,4 +1,4 @@
-/* (stage 40) The NAP boxes on the splicing details, headless (vendor/splice: ask.js, pipe.js, splice.js), on the made-up project
+/* (stage 40) The NAP boxes on the splicing details, headless (modules/splice: ask.js, pipe.js, splice.js), on the made-up project
    (tests/splice-fixture.cjs: every name, ID, place and number is made up).
    Run: node --test tests/splice-s40.test.cjs
    - Item 153 (a): each NAP box (and a dummy NAP) on the single line is drawn as the plan draws that kind (the symbol the app hands over:
@@ -18,7 +18,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const F = require('./splice-fixture.cjs');
 
-const V = path.resolve(__dirname, '..', 'app', 'vendor', 'splice');
+const V = path.resolve(__dirname, '..', 'app', 'modules', 'splice');
 require(path.join(V, 'splice.js')); require(path.join(V, 'ask.js'));
 const PIPE = require(path.join(V, 'pipe.js'));
 const SP = globalThis.Splice, AK = globalThis.Ask;

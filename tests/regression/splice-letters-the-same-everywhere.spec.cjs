@@ -2,7 +2,7 @@
    letter as long as it is align on all of its displays. same with ODN, allow for the same as needed."
    Before: the drawing and the ports said A for the left and B for the right cable, whichever they were; the lists and the headings said the cable's own letter (A, B, C). A branch on the right was B in one place and C in the other.
    Found: 2026-12-30. Fixed in: Beta 7.86 / 2.45.88.
-   The rules: each cable end of a closure has one letter (A toward the start, B onward, C a branch; vendor/splice/page/splices.js tagOf, vendor/odn/ends.js pairsOf): on the drawing's badge, on every port, in both lists, on both headings; it stays with its cable when the two sides are swapped.
+   The rules: each cable end of a closure has one letter (A toward the start, B onward, C a branch; modules/splice/page/splices.js tagOf, modules/odn/ends.js pairsOf): on the drawing's badge, on every port, in both lists, on both headings; it stays with its cable when the two sides are swapped.
    Changed on purpose in Beta 8.1 / 2.46.1 (the owner, 31 Dec 2026: "on the ODF for termination, can we make the fiber to port termination and deletion be the same with the Access/Core?"): an ODF has no letters, in its panel or on the drawing, as on ACCESS.
    Changed on purpose in Beta 8.2 / 2.46.2 (the owner, 1 Jan 2027: "add 1 for cable Entry model for ODF same with the closures"; "removing unnecessary text"): an ODF's Cable Entry picture has the letters A, B, C of its cables, and the drawing has the same ones.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, number and place is made up (tests/splice-fixture.cjs, _odnnet.cjs).

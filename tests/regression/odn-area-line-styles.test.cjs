@@ -1,13 +1,13 @@
 /* What the owner asked (24 Dec 2026, photo 9): "the version 1 cluster ID, please make use of this sample on photo9, magenta for the cluster ID, a line with box something style (allow change line style, line
    width and color), NAP boundary is the orange (allow user to change line style, line width and color)."
-   The rules it guards (vendor/odn/odn.js drawOf, areaLines; dxftpl.js; vendor/odn/kmz.js): Version 1 starts with the cluster magenta, a line with boxes on it, and the NAP boundary orange, thick, a dash and two
+   The rules it guards (modules/odn/odn.js drawOf, areaLines; dxftpl.js; modules/odn/kmz.js): Version 1 starts with the cluster magenta, a line with boxes on it, and the NAP boundary orange, thick, a dash and two
    dots; Version 2 as it was; style, width and colour are the project's own to change, each kept, and a choice made before 7.75 (thin, thick, dashed) is still what it was. The line stops at its boxes, the boxes
    stand on the line and clear of the corners. A side two areas share is drawn once (two lines of dashes over each other look solid). The plan file has the line type it uses, once.
    Found: 2026-12-24. Fixed in: Beta 7.75 / 2.45.76.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up.
    Run: node --test tests/regression/odn-area-line-styles.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), O = require('../../app/vendor/odn/odn.js'), K = require('../../app/vendor/odn/kmz.js'), P = require('./_plan.cjs');
+const { test } = require('node:test'), assert = require('node:assert/strict'), O = require('../../app/modules/odn/odn.js'), K = require('../../app/modules/odn/kmz.js'), P = require('./_plan.cjs');
 const V1 = { odn: { ver: 1 } }, near = (a, b, t) => Math.abs(a - b) <= (t || 1e-6), len = (L) => L.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - L[i][0], q[1] - L[i][1]), 0);
 /** how far a place is from a ring's line */
 const off = (q, R) => Math.min(...R.map((a, i) => { const b = R[(i + 1) % R.length], d = [b[0] - a[0], b[1] - a[1]], l = d[0] ** 2 + d[1] ** 2, t = l ? Math.max(0, Math.min(1, ((q[0] - a[0]) * d[0] + (q[1] - a[1]) * d[1]) / l)) : 0; return Math.hypot(q[0] - a[0] - t * d[0], q[1] - a[1] - t * d[1]); }));

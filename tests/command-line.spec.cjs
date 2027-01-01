@@ -12,7 +12,7 @@
      counted in the BOQ; the Add Pin handhole → a new handhole record (HH-0002); a surveyed pole → not copied, said why; Undo takes the records back;
    - MOVE (asking what to select; a displacement typed), ROTATE (30° typed), SCALE (1.5 typed), Space repeating the last command, Esc cancelling; one Undo step each;
    - a phone: Command opens the list (no typing); MOVE picked: Edit on, its questions in the bar, Done and the options as buttons, taps answering.
-   The CEF editor (vendor/cef/cef.html in a stand-in for the app, the engine's made-up sample site): the same line; COPY of an element (a typed displacement), MOVE
+   The CEF editor (modules/cef/cef.html in a stand-in for the app, the engine's made-up sample site): the same line; COPY of an element (a typed displacement), MOVE
    (a click, then a point typed from it), ROTATE, ERASE, each one Undo step, Redo (Ctrl + Y); a phone: its round Command button opens the list.
    Screenshots for a person to look at: SHOTS_DIR=folder. Uses isolated browser profiles and local HTTP servers; every name, number and place is made up. */
 'use strict';
@@ -32,12 +32,12 @@ const SHOTS = process.env.SHOTS_DIR || null;
 /* the CEF editor's made-up plan, made by its engine in Node (as tests/cef-drawing.spec.cjs) */
 const CE = vm.createContext({ console, Math: Object.create(Math), JSON }); CE.self = CE; CE.window = CE;
 { let seed = 11; CE.Math.random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
-for (const f of ['20_isokit.js', '30_core.js']) vm.runInContext(fs.readFileSync(path.join(root, 'vendor', 'cef', f), 'utf8'), CE, { filename: f });
+for (const f of ['20_isokit.js', '30_core.js']) vm.runInContext(fs.readFileSync(path.join(root, 'modules', 'cef', f), 'utf8'), CE, { filename: f });
 const SITE = JSON.parse(vm.runInContext('JSON.stringify((() => { const S = sampleSite(); S.sample = false; Object.assign(S.site, { name: \'DEMO SITE\', id: \'DEMO-0001\', link: \'DEMO PROJECT\' }); return S; })())', CE));
 const CEF_HOST = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CEF test host</title><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%;display:block}</style>
 <script>window.SAVED = []; window.__cefHost = { init: async () => ({ app: { by: 'Juan Dela Cruz', checkedBy: 'Maria Santos', org: 'DEMO CONTRACTOR', link: 'DEMO PROJECT', guide: false, focPct: 10 }, sketch: JSON.stringify(window.SKETCH), photos: {}, logos: {} }),
   save: (s) => { window.SAVED.push(s); }, pref: () => {}, setSign: () => {}, jobDone: () => {}, photoDims: () => null };</script></head>
-<body><iframe id="f"></iframe><script>fetch('/__sk.json').then((r) => r.json()).then((o) => { window.SKETCH = o; document.getElementById('f').src = '/vendor/cef/cef.html'; });</script></body></html>`;
+<body><iframe id="f"></iframe><script>fetch('/__sk.json').then((r) => r.json()).then((o) => { window.SKETCH = o; document.getElementById('f').src = '/modules/cef/cef.html'; });</script></body></html>`;
 
 let server, browser, base;
 before(async () => {
@@ -283,7 +283,7 @@ async function cefOpen(vp) {
   const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 1, serviceWorkers: 'block', hasTouch: !!vp.touch, isMobile: !!vp.touch }), page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(base + '__host.html');
-  let fr = null; for (let i = 0; i < 100 && !fr; i++) { await page.waitForTimeout(100); fr = page.frames().find((f) => /vendor\/cef\/cef\.html/.test(f.url())); }
+  let fr = null; for (let i = 0; i < 100 && !fr; i++) { await page.waitForTimeout(100); fr = page.frames().find((f) => /modules\/cef\/cef\.html/.test(f.url())); }
   await fr.waitForFunction(() => window.CEF && CEF.ready && CEF.ready(), null, { timeout: 30000 });
   return { ctx, page, fr, errors };
 }

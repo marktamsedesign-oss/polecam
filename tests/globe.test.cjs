@@ -1,6 +1,6 @@
 /* (beta 7.51, the Globe) the owner (7 Dec): "a new button on the app with a icon image of globe/earth … to create a table top high level plan in kmz
    format that will then pass on to the contract for survey", with a search box (a site or a lat/long, as his QGIS plugin Quick Find 1.12.0) and a path
-   that follows the roads of the road packs (the behaviour of his Route Drawer 1.11.0). The parts with no screen: vendor/globe/globecore.js.
+   that follows the roads of the road packs (the behaviour of his Route Drawer 1.11.0). The parts with no screen: modules/globe/globecore.js.
    Run: node --test tests/globe.test.cjs (or python3 tests/run_all.py --only globe). The screen: tests/globe.spec.cjs.
    - the lat/long reader: every case of the brief (decimal, swapped, degrees minutes seconds, N/S/E/W, Google Maps links; "12 15" and an ID are not one);
    - the match ranking: exact, whole word, partial only when nothing better;
@@ -27,7 +27,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const P = require(path.join(__dirname, '..', 'app', 'vendor', 'globe', 'globecore.js'));
+const P = require(path.join(__dirname, '..', 'app', 'modules', 'globe', 'globecore.js'));
 const TOWN = require('./fixtures/globe-town.cjs');
 
 const near = (got, lat, lon) => got && Math.abs(got.lat - lat) < 1e-4 && Math.abs(got.lon - lon) < 1e-4;

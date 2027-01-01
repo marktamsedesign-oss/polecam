@@ -5,7 +5,7 @@
 const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..', 'app');
 const F = require(path.join(ROOT, '..', 'tests', 'splice-fixture.cjs'));
-const V = path.join(ROOT, 'vendor', 'splice');
+const V = path.join(ROOT, 'modules', 'splice');
 require(path.join(V, 'splice.js')); require(path.join(V, 'ask.js'));
 const PIPE = require(path.join(V, 'pipe.js'));
 const AK = globalThis.Ask, SP = globalThis.Splice;

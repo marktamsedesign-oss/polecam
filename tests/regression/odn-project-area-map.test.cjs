@@ -8,7 +8,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
-const P = require('./_plan.cjs'), G = require('../../app/vendor/synth/dxfsynth.js');
+const P = require('./_plan.cjs'), G = require('../../app/modules/synth/dxfsynth.js');
 const len = (L) => L.reduce((t, q, i) => (i ? t + Math.hypot(q[0] - L[i - 1][0], q[1] - L[i - 1][1]) : 0), 0), sum = (N) => N.reduce((t, l) => t + len(l.L), 0);
 
 test('netLines: cables beside each other on a street are one line; a way back is not a second one', () => {

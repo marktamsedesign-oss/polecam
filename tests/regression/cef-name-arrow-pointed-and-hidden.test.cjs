@@ -1,6 +1,6 @@
 /* Regression test. The owner, 30 Dec 2026 (photo 3): "allow the user to point the labels arrow where it should be based on user preference. allow also the user to hide the labels arrow (this is applicable to all labels on the plan and CEF)." The CEF plan's part.
    Found: 2026-12-30. Fixed in: Beta 7.86 / 2.45.88.
-   The rules (vendor/cef/30_core.js labArw): S.lab[<name>].t_<view> [dx, dy] (measured from its item, as its place is): its arrow points there, on the top view (p), each isometric (i0 to i3), the sheets and the DXF; S.lab[<name>].na: no arrow on any view, its words stay. Neither: the drawing as before.
+   The rules (modules/cef/30_core.js labArw): S.lab[<name>].t_<view> [dx, dy] (measured from its item, as its place is): its arrow points there, on the top view (p), each isometric (i0 to i3), the sheets and the DXF; S.lab[<name>].na: no arrow on any view, its words stay. Neither: the drawing as before.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up (_cef.cjs).
    Run: node --test tests/regression/cef-name-arrow-pointed-and-hidden.test.cjs */
 'use strict';

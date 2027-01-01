@@ -434,13 +434,13 @@
   }
   /* v2.35.5: landmarks. A pack holds them (layer "pois": schools, churches, markets, banks, shops…, each with the zoom it
      belongs to), but the map style drew none. v2.35.6: each kind has the icon of the OpenStreetMap street map (OpenStreetMap
-     Carto) or, where it has none, of Mapbox Maki (both CC0; vendor/icons, made by tools/landmark-icons), in the street map's
+     Carto) or, where it has none, of Mapbox Maki (both CC0; modules/icons, made by tools/landmark-icons), in the street map's
      colours, the name in dark text beside it. The most useful for a plan come first (they win the space on the map and in
      the drawing): public services, schools and banks, churches, health, transport and lodging, sport, food, shops. */
   const LM = window.GESAA_LANDMARKS || null;
   const LM_ORDER = ['public', 'religion', 'health', 'transport', 'leisure', 'food', 'shop', 'other'];
   const LM_AREAS = new Set((LM && LM.areas) || ['residential']), LM_SKIP = new Set((LM && LM.skip) || []);
-  /** The icon of a place: its index in vendor/icons (-1: none). kind: OpenStreetMap / Protomaps kind or Geofabrik class; detail: the religion. */
+  /** The icon of a place: its index in modules/icons (-1: none). kind: OpenStreetMap / Protomaps kind or Geofabrik class; detail: the religion. */
   function lmIcon(kind, detail) {
     if (!LM) return -1;
     const k = String(kind || ''), d = String(detail || '').toLowerCase();
@@ -452,7 +452,7 @@
   const lmGroup = (kind, detail) => { const i = lmIcon(kind, detail); return i >= 0 ? LM.icons[i].g : ''; };
   const poiRank = (kind, detail) => { const k = String(kind || ''); if (LM_AREAS.has(k)) return LM_ORDER.length + 1; const g = lmGroup(k, detail), i = LM_ORDER.indexOf(g); return i < 0 ? LM_ORDER.length : i; };
   const POI_SKIP = { test: (k) => LM_SKIP.has(k) || LM_AREAS.has(k) || /^(crossing|turning_circle|traffic_signals|tree)$/.test(k) };
-  /** The icons in their colours (vendor/icons/landmarks.png), loaded once; the map is drawn again when they are there. */
+  /** The icons in their colours (modules/icons/landmarks.png), loaded once; the map is drawn again when they are there. */
   let lmAtlas = null;
   function landmarkAtlas(onReady) {
     if (!LM) return null;
@@ -460,18 +460,18 @@
       const img = new Image(); lmAtlas = { img, ready: false, wait: [] };
       img.onload = () => { lmAtlas.ready = true; const w = lmAtlas.wait; lmAtlas.wait = []; w.forEach((f) => { try { f(); } catch (e) { /* layer gone */ } }); };
       img.onerror = () => LOG.warn('landmarks.icons', { src: img.src });
-      img.src = 'vendor/icons/landmarks.png';
+      img.src = 'modules/icons/landmarks.png';
     }
     if (!lmAtlas.ready && onReady) lmAtlas.wait.push(onReady);
     return lmAtlas;
   }
   const LM_PX = 16; // the icon on the map, CSS px
-  /** The icons as solid fills for the AutoCAD blocks (vendor/icons/landmark-blocks.js, 170 KB), loaded at the first plan export. */
+  /** The icons as solid fills for the AutoCAD blocks (modules/icons/landmark-blocks.js, 170 KB), loaded at the first plan export. */
   let lmBlocksP = null;
   function loadLandmarkBlocks() {
     if (window.GESAA_LANDMARK_BLOCKS) return Promise.resolve(window.GESAA_LANDMARK_BLOCKS);
     if (!lmBlocksP) lmBlocksP = new Promise((res) => {
-      const sc = document.createElement('script'); sc.src = 'vendor/icons/landmark-blocks.js';
+      const sc = document.createElement('script'); sc.src = 'modules/icons/landmark-blocks.js';
       sc.onload = () => res(window.GESAA_LANDMARK_BLOCKS || null);
       sc.onerror = () => { LOG.warn('landmarks.blocks', {}); lmBlocksP = null; res(null); }; // the names are written without icons
       document.head.appendChild(sc);
@@ -546,7 +546,7 @@
   }
 
   /* ---- (beta 7.80, the owner: "Map and drawing … zoom in and zoom out problem is not smooth and most of the time does not zoom on the point i am zooming in") every map of the app: the wheel glides about the pointer
-     (vendor/cmd/smoothzoom.js), a trackpad goes with the fingers, and two fingers leave the map where they let it go: the library put it on a whole zoom step afterwards, away from the point under them. A button, a
+     (modules/cmd/smoothzoom.js), a trackpad goes with the fingers, and two fingers leave the map where they let it go: the library put it on a whole zoom step afterwards, away from the point under them. A button, a
      double tap or a place shown goes to whole steps, as before. ---- */
   { const lim = L.Map.prototype._limitZoom, around = L.Map.prototype.setZoomAround, tEnd = L.Map.TouchZoom.prototype._onTouchEnd;
     L.Map.mergeOptions({ bounceAtZoomLimits: false });

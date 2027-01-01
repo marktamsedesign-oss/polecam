@@ -24,7 +24,7 @@ const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..', 'app'), FX = path.join(__dirname, 'fixtures');
-const T = require(path.join(root, 'dxftpl.js')), G = require(path.join(root, 'vendor', 'synth', 'dxfsynth.js'));
+const T = require(path.join(root, 'dxftpl.js')), G = require(path.join(root, 'modules', 'synth', 'dxfsynth.js'));
 const SEED = fs.readFileSync(path.join(FX, 'plan-seed-made-up.dxf'), 'utf8'), SEED_SQ = fs.readFileSync(path.join(FX, 'plan-seed-made-up-square.dxf'), 'utf8');
 const SEED_BL = fs.readFileSync(path.join(FX, 'plan-seed-made-up-blocks.dxf'), 'utf8'), KS = fs.readFileSync(path.join(FX, 'plan-seed-made-up-kit.dxf'), 'utf8');
 const MADE = {}; /** a made-up client template the synthesizer makes (its plan seed with its look; the look's time made a fixed one): { plan, look } */

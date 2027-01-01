@@ -7,7 +7,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, number and place is made up (tests/splice-fixture.cjs, _odnnet.cjs).
    Run: node --test tests/regression/link-odf-splices-inside-on-every-output.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), F = require('../splice-fixture.cjs'), V = path.resolve(__dirname, '../../app/vendor/splice'); require(path.join(V, 'splice.js')); require(path.join(V, 'ask.js')); const PIPE = require(path.join(V, 'pipe.js')), AK = globalThis.Ask, SP = globalThis.Splice, C = require('./_sheetcheck.cjs'), H = require('./_odnspl.cjs'), X = H.X;
+const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), F = require('../splice-fixture.cjs'), V = path.resolve(__dirname, '../../app/modules/splice'); require(path.join(V, 'splice.js')); require(path.join(V, 'ask.js')); const PIPE = require(path.join(V, 'pipe.js')), AK = globalThis.Ask, SP = globalThis.Splice, C = require('./_sheetcheck.cjs'), H = require('./_odnspl.cjs'), X = H.X;
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i), clone = (o) => JSON.parse(JSON.stringify(o)), S1 = 'd7site01', S3 = 'd7site03', txt = (D) => D.sheets.flatMap((s) => s.prims.filter((p) => p.k === 'tx').map((p) => p.s));
 /** The made-up project with a third exchange to the west, on an existing 48C that ends at the same ODF as the 72C. */
 function project(net) {

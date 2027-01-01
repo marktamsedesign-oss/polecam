@@ -110,7 +110,7 @@ test('another company\'s project (it names that company, logoUse none): this pho
 test('the page on its own (no app): it says to open it from G-eSAA, and its engine still exports the PDF and the plain DXF with no logo', async () => {
   const ctx = await env.browser.newContext({ serviceWorkers: 'block' }), page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(env.base + 'vendor/splice/splice.html'); await page.waitForTimeout(800);
+  await page.goto(env.base + 'modules/splice/splice.html'); await page.waitForTimeout(800);
   assert.equal(await page.evaluate(() => !document.getElementById('nohost').hidden), true, 'the note');
   const r = await page.evaluate(() => { const S = window.Splice, sh = S.build(S.samples.access1.model, ['sld', 'detailed']).sheets, f = S.dxfFiles(sh, 'SAMPLE'), p = S.toPDF(sh);
     return { files: f.map((x) => x.name), ver: /\$ACADVER\r\n {2}1\r\nAC1015/.test(f[0].data), pdf: p.length > 1000 && String.fromCharCode(p[0], p[1], p[2], p[3]) === '%PDF', ims: sh.reduce((n, s) => n + s.prims.filter((q) => q.k === 'im').length, 0) }; });

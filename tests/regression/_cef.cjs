@@ -1,5 +1,5 @@
 /* (beta 7.57, CEF plan regression) Helpers shared by the CEF plan's regression tests (tests/regression/cef-*.test.cjs): not a test file.
-   The CEF plan's engine (vendor/cef 20_isokit.js, 30_core.js, 40_iso.js, 50_export.js) in a context of its own, as the editor's page loads it, with
+   The CEF plan's engine (modules/cef 20_isokit.js, 30_core.js, 40_iso.js, 50_export.js) in a context of its own, as the editor's page loads it, with
    a fixed clock and made-up random numbers (as tests/cef-template.test.cjs runs it); the plan builder's DXF reader (dxftpl.js) and the app's DXF printer
    (dxfpdf.js) for a plan on a template; the app's generic CEF template and the made-up client template of tests/fixtures; the texts a PDF prints.
    Every name, number and place is made up. */
@@ -13,7 +13,7 @@ const { spawnSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..', '..', 'app');
 const T = require(path.join(root, 'dxftpl.js')), PDF = require(path.join(root, 'dxfpdf.js'));
-const GENERIC = fs.readFileSync(path.join(root, 'vendor', 'cef', 'cef-template-generic.dxf'), 'utf8');
+const GENERIC = fs.readFileSync(path.join(root, 'modules', 'cef', 'cef-template-generic.dxf'), 'utf8');
 const SEED = fs.readFileSync(path.join(root, '..', 'tests', 'fixtures', 'cef-seed-made-up.dxf'), 'utf8');
 const FOOT = 'EXPORTED BY DEMO USER - DEMO CONTRACTOR - G-eSAA TEST';
 
@@ -25,7 +25,7 @@ function engine() {
   ctx.self = ctx; ctx.window = ctx;
   let seed = 7; ctx.Math.random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
   vm.runInContext(fs.readFileSync(path.join(root, 'vendor', 'pdf-lib', 'pdf-lib.min.js'), 'utf8'), ctx, { filename: 'pdf-lib.min.js' });
-  for (const f of ['20_isokit.js', '30_core.js', '40_iso.js', '50_export.js']) vm.runInContext(fs.readFileSync(path.join(root, 'vendor', 'cef', f), 'utf8'), ctx, { filename: f });
+  for (const f of ['20_isokit.js', '30_core.js', '40_iso.js', '50_export.js']) vm.runInContext(fs.readFileSync(path.join(root, 'modules', 'cef', f), 'utf8'), ctx, { filename: f });
   ctx.T = T;
   return ctx;
 }

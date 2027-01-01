@@ -71,7 +71,7 @@ const cid = (id) => (b) => { b.meta.fibers[0].cableId = id; };
 async function spliceNames(page) {
   assert.equal(await page.evaluate(() => window.__polecam.splice.open()), true);
   let fr = null;
-  for (let i = 0; i < 160 && !fr; i++) { await wait(page, 250); const f = page.frames().find((x) => /vendor\/splice\/splice\.html/.test(x.url()));
+  for (let i = 0; i < 160 && !fr; i++) { await wait(page, 250); const f = page.frames().find((x) => /modules\/splice\/splice\.html/.test(x.url()));
     if (f && await f.evaluate(() => !!(window.AskPage && window.AskPage.state && window.AskPage.state.model)).catch(() => false)) fr = f; }
   assert.ok(fr, 'the splicing page opened');
   return fr.evaluate(() => { const o = {}; (window.AskPage.state.model.cables || []).forEach((c) => { if (c.fid != null && c.name && !o[c.fid]) o[c.fid] = c.name; }); return o; });
@@ -79,7 +79,7 @@ async function spliceNames(page) {
 /** The CEF plan of a site pin opened in the app: what the app handed it (APP.cabIds) and its cable labels (aerial, UG). */
 async function cefLabels(page, pin) {
   assert.equal(await page.evaluate((p) => window.__polecam.cef.open(null, { pin: p }), pin), true);
-  let fr = null; for (let i = 0; i < 100 && !fr; i++) { await wait(page, 300); fr = page.frames().find((f) => /vendor\/cef\/cef\.html/.test(f.url())); }
+  let fr = null; for (let i = 0; i < 100 && !fr; i++) { await wait(page, 300); fr = page.frames().find((f) => /modules\/cef\/cef\.html/.test(f.url())); }
   assert.ok(fr, 'the CEF page opened');
   await fr.waitForFunction(() => window.CEF && CEF.ready && CEF.ready() && typeof S !== 'undefined' && !!S, null, { timeout: 30000 });
   return fr.evaluate(() => { const rg = routeGeom(S); return { ids: APP.cabIds, ae: focName(S, rg, 'ae', 0), ug: focName(S, rg, 'ug', 0) }; });

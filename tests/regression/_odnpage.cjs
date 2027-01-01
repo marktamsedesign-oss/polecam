@@ -4,7 +4,7 @@ const assert = require('node:assert/strict'), N = require('./_odn.cjs');
 /** The splicing page of the project open: its frame. */
 async function openSplicing(page, focus, o) {
   await N.synced(page); await page.evaluate(([f, q]) => window.__polecam.splice.open(f, q), [focus, o]); await page.waitForSelector('#spliceSheet:not([hidden])'); let fr = null;
-  for (let i = 0; i < 80 && !fr; i++) { fr = page.frames().find((f) => /vendor\/odn\/splice\.html/.test(f.url())) || null; if (!fr) await page.waitForTimeout(100); } assert.ok(fr, 'the ODN splicing page'); await fr.waitForFunction(() => window.AskPage && window.AskPage.state.ready, null, { timeout: 15000 }); return fr;
+  for (let i = 0; i < 80 && !fr; i++) { fr = page.frames().find((f) => /modules\/odn\/splice\.html/.test(f.url())) || null; if (!fr) await page.waitForTimeout(100); } assert.ok(fr, 'the ODN splicing page'); await fr.waitForFunction(() => window.AskPage && window.AskPage.state.ready, null, { timeout: 15000 }); return fr;
 }
 /** What is saved in the project: { A, rules, lcp, lock }. */
 const kept = (page, P) => page.evaluate((p) => { const m = window.__polecam.S.meta[p], o = m.odn || {}, s = m.splice2; return JSON.parse(JSON.stringify({ A: (s && s.A) || null, rules: o.rules || null, lcp: o.lcp || null, lock: o.lock || null })); }, P);

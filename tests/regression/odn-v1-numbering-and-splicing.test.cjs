@@ -11,7 +11,7 @@
    Every name, number and place is made up. */
 'use strict';
 const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path');
-const V = require('./_odnv1.cjs'), O = require(path.join(V.root, 'vendor/odn/odn.js')), V1 = { odn: { ver: 1 } }, V2 = { odn: { ver: 2 } };
+const V = require('./_odnv1.cjs'), O = require(path.join(V.root, 'modules/odn/odn.js')), V1 = { odn: { ver: 1 } }, V2 = { odn: { ver: 2 } };
 const lcps = (T) => T.lcps.map((l) => `${l.id} F${l.f} ODF ${l.odf}`), naps = (T) => T.naps.map((z) => `${z.id} ${z.size}`);
 
 test('the cables: a main feeder, a sub-feeder per leg, its branches; the LCPs on F2 to F6 of their leg, a branch\'s LCP on the leg\'s own fibers; N01 with its LCP, N02 after it', () => {

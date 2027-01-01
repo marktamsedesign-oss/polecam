@@ -1,4 +1,4 @@
-/* (stage 36, item 136) The splicing page's straight splices by the cable's type, on the page itself (vendor/splice/splice.html in the app's frame) and
+/* (stage 36, item 136) The splicing page's straight splices by the cable's type, on the page itself (modules/splice/splice.html in the app's frame) and
    in the app's own window (its One PDF and Drawing dot: SplicePipe with the app's cable list), on a made-up As-Plan project: a made-up site and four new
    cables on made-up poles 100 m apart, as the app hands them to the page (lengths as the PMI counts them: the spans with their allowance, the loops):
    - RUN 1, a light cable (L12), 4.2 km, a dummy NAP every 500 m: straight spliced at dummy NAPs, every stretch uncut within 2 km;
@@ -99,7 +99,7 @@ test('the splicing page: straight splices by the cable\'s type (a light cable a 
   const { ctx, page, errors } = await open();
   try {
     await page.evaluate(() => window.__polecam.splice.open());
-    let fr = null; for (let i = 0; i < 120 && !fr; i++) { await page.waitForTimeout(250); fr = page.frames().find((f) => /vendor\/splice\/splice\.html/.test(f.url())); }
+    let fr = null; for (let i = 0; i < 120 && !fr; i++) { await page.waitForTimeout(250); fr = page.frames().find((f) => /modules\/splice\/splice\.html/.test(f.url())); }
     assert.ok(fr, 'the page\'s frame');
     await fr.waitForFunction(() => window.AskPage && window.AskPage.state && window.AskPage.state.ctx && window.AskPage.state.ctx.J && window.AskPage.state.model, null, { timeout: 60000 });
     await page.waitForTimeout(500);
@@ -129,7 +129,7 @@ test('the splicing page: straight splices by the cable\'s type (a light cable a 
     // the app's own window (its One PDF, the Drawing's dot): SplicePipe with the app's cable list (PoleCore), the same
     await page.evaluate(async () => {
       const load = (src) => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
-      if (!window.Splice) await load('vendor/splice/splice.js'); if (!window.Ask) await load('vendor/splice/ask.js'); if (!window.SplicePipe) await load('vendor/splice/pipe.js');
+      if (!window.Splice) await load('modules/splice/splice.js'); if (!window.Ask) await load('modules/splice/ask.js'); if (!window.SplicePipe) await load('modules/splice/pipe.js');
       window.__strR = window.SplicePipe.recompute(window.Ask.fromApp(window.__polecam.splice.data()), null, { stage: 'plan' });
     });
     const app = await page.evaluate(`({ cables: !!(window.PoleCore && window.PoleCore.CABLES), R: JSON.parse(JSON.stringify((${RULE})(window.__strR.ctx.J, window.__strR.ctx.B))) })`);

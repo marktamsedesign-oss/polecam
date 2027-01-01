@@ -1,8 +1,8 @@
 """(beta 7.15, CEF template kit) The generic CEF template: the CEF plan's frame, title block and cover page as the app draws them today, as an
 AutoCAD drawing to edit into a company's standard (the owner: "Can you give me a dxf from the code generic template as a starting point CEF
 template?"; "Iwant this to be the standard for all my clients").
-    python3 tools/cef-template/make_cef_template.py vendor/cef/cef-template-generic.dxf
-(ezdxf: tests/requirements.txt; node runs tools/cef-template/frame.cjs, which takes the frame from the CEF plan's engine, vendor/cef.)
+    python3 tools/cef-template/make_cef_template.py modules/cef/cef-template-generic.dxf
+(ezdxf: tests/requirements.txt; node runs tools/cef-template/frame.cjs, which takes the frame from the CEF plan's engine, modules/cef.)
 
 What is in it (AutoCAD 2018 DXF, millimetres):
 - sheet CEF (A3 landscape): the frame and title block of every sheet but the cover, exactly where the app draws them. Each value the app
@@ -11,7 +11,7 @@ What is in it (AutoCAD 2018 DXF, millimetres):
   rectangles on layers CEF-LOGO-CLIENT and CEF-LOGO-VENDOR (they do not print): the app puts the client's and the company's logos in them.
 - sheet CEF COVER (A3 landscape): the cover page, its fields and logo boxes.
 - sheet STYLE KEY: each text style, layer and symbol of the CEF's style kit by name with a sample, and each field with what fills it.
-- the style kit (vendor/cef/50_export.js CEF_KIT): text styles (annotative: their height is the printed height in mm), the CEF's layers (their
+- the style kit (modules/cef/50_export.js CEF_KIT): text styles (annotative: their height is the printed height in mm), the CEF's layers (their
   colour, line type, line weight as the CEF's PDF prints them), the line type CEF-DASHED, the block CEF NORTH ARROW.
 Every name is made up for G-eSAA (our own generic design); nothing of any client's.
 (beta 7.21, CEF site details) the STYLE KEY's lines of @@LINK@@, @@PROJECT_TYPE@@ and @@SERIAL@@ say what fills them now (the CEF plan's own

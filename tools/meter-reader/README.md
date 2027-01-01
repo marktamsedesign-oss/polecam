@@ -1,11 +1,11 @@
 # The reader of a power meter's photo: how it is made
 
-`app/vendor/odn/meternet.js` reads the number, the unit and the wavelength on a power meter's screen, on the device, with no signal. It holds two small networks made for this one thing (240 thousand numbers, 0.4 MB):
+`app/modules/odn/meternet.js` reads the number, the unit and the wavelength on a power meter's screen, on the device, with no signal. It holds two small networks made for this one thing (240 thousand numbers, 0.4 MB):
 
 - **Det** looks at the whole picture and marks the middle of each word.
 - **Rec** reads the letters of one word.
 
-A number they are not sure of is read again by a second reader, PaddleOCR's English letter reader (`app/vendor/odn/ppocr/`, Apache 2.0, 1.9 MB), and what most of the readings say is taken (`number`). The inner arithmetic is `kernel.wat` (WebAssembly SIMD, 749 bytes; in the file as text), plain JavaScript where a device has none.
+A number they are not sure of is read again by a second reader, PaddleOCR's English letter reader (`app/modules/odn/ppocr/`, Apache 2.0, 1.9 MB), and what most of the readings say is taken (`number`). The inner arithmetic is `kernel.wat` (WebAssembly SIMD, 749 bytes; in the file as text), plain JavaScript where a device has none.
 
 Rules in the same file (`word`, `reading`) then say which word is the reading, at which wavelength and in which unit. The rules are plain code and are changed by hand; the networks are trained, never edited.
 

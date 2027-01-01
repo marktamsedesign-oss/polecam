@@ -1,7 +1,7 @@
 /* (stage 37, item 138) Edit text on the splicing details and on the CEF plan, as the As-Plan's: the owner, "can you allow text edit same as the asplan ?
    … includes highlighter and a shadow color shading". On made-up data only (tests/splice-fixture.cjs; the CEF editor's own made-up plan).
    Run: node --test tests/text-edit.spec.cjs (TXT_SHOTS=<folder>: its screenshots there too)
-   - The splicing details (a computer): a double-click on a label in Edit opens Edit text (the vendor/cmd/txtedit.js dialog) on its words; every
+   - The splicing details (a computer): a double-click on a label in Edit opens Edit text (the modules/cmd/txtedit.js dialog) on its words; every
      control changes the drawing, its PDF and its DXF (align, wrap, line spacing, font, bold, italic, underline, size, colour, highlight, shadow);
      one Undo step; Esc changes nothing; a line from a record says so, its ID typed anew goes to its record (as Edit details); All like it (every
      closure's name) and This one over it (its own "off" kept when the bar's Larger is used on it next); the list of changes names them; kept
@@ -31,13 +31,13 @@ const SHOTS = process.env.TXT_SHOTS || '';
 /* the CEF editor's made-up plan, made by its engine in Node (as tests/box-select.spec.cjs), and a stand-in for the app round its page */
 const CE = vm.createContext({ console, Math: Object.create(Math), JSON }); CE.self = CE; CE.window = CE;
 { let seed = 11; CE.Math.random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
-for (const f of ['20_isokit.js', '30_core.js']) vm.runInContext(fs.readFileSync(path.join(root, 'vendor', 'cef', f), 'utf8'), CE, { filename: f });
+for (const f of ['20_isokit.js', '30_core.js']) vm.runInContext(fs.readFileSync(path.join(root, 'modules', 'cef', f), 'utf8'), CE, { filename: f });
 const SITE = JSON.parse(vm.runInContext('JSON.stringify((() => { const S = sampleSite(); S.sample = false; Object.assign(S.site, { name: \'DEMO SITE\', id: \'DEMO-0003\', link: \'DEMO PROJECT\' }); return S; })())', CE));
 let SK_NOW = SITE;
 const CEF_HOST = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CEF test host</title><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%;display:block}</style>
 <script>window.SAVED = []; window.__cefHost = { init: async () => ({ app: { by: 'Juan Dela Cruz', checkedBy: 'Maria Santos', org: 'DEMO CONTRACTOR', link: 'DEMO PROJECT', guide: false, focPct: 10 }, sketch: JSON.stringify(window.SKETCH), photos: {}, logos: {} }),
   save: (s) => { window.SAVED.push(s); }, pref: () => {}, setSign: () => {}, jobDone: () => {}, photoDims: () => null };</script></head>
-<body><iframe id="f"></iframe><script>fetch('/__cefsk.json').then((r) => r.json()).then((o) => { window.SKETCH = o; document.getElementById('f').src = '/vendor/cef/cef.html'; });</script></body></html>`;
+<body><iframe id="f"></iframe><script>fetch('/__cefsk.json').then((r) => r.json()).then((o) => { window.SKETCH = o; document.getElementById('f').src = '/modules/cef/cef.html'; });</script></body></html>`;
 
 let server, browser, base;
 before(async () => {
@@ -88,7 +88,7 @@ async function frameOf(page) {
   await page.waitForFunction(() => !!window.__polecam && !!document.getElementById('exportBtn') && window.__polecam.points.length > 0, null, { timeout: 60000 });
   await wait(page, 800); await page.evaluate(() => { const d = document.querySelector('dialog[open]'); if (d) d.close(); });
   assert.equal(await page.evaluate(() => window.__polecam.splice.open()), true);
-  let fr = null; for (let i = 0; i < 120 && !fr; i++) { await wait(page, 250); fr = page.frames().find((f) => /vendor\/splice\/splice\.html/.test(f.url())); }
+  let fr = null; for (let i = 0; i < 120 && !fr; i++) { await wait(page, 250); fr = page.frames().find((f) => /modules\/splice\/splice\.html/.test(f.url())); }
   assert.ok(fr, 'the page\'s frame');
   await fr.waitForFunction(() => window.AskPage && window.AskPage.state && window.AskPage.state.A && window.AskPage.state.model, null, { timeout: 30000 }); await wait(page, 400);
   return fr;
@@ -262,7 +262,7 @@ async function cefOpen(vp) {
   return { ctx, page, fr, errors };
 }
 async function cefFrame(page, errors) {
-  let fr = null; for (let i = 0; i < 100 && !fr; i++) { await wait(page, 100); fr = page.frames().find((f) => /vendor\/cef\/cef\.html/.test(f.url())); }
+  let fr = null; for (let i = 0; i < 100 && !fr; i++) { await wait(page, 100); fr = page.frames().find((f) => /modules\/cef\/cef\.html/.test(f.url())); }
   await fr.waitForFunction(() => window.CEF && CEF.ready && CEF.ready(), null, { timeout: 30000 }).catch((x) => { throw new Error(`the CEF editor not ready: ${errors.join(' | ')} ${x.message}`); });
   await fr.evaluate(() => { setView('top'); }); await wait(page, 300);
   return fr;

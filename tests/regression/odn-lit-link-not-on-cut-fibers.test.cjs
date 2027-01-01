@@ -3,12 +3,12 @@
    Before: where an LCP stands in the first box, on the closure's own pole, the piece of the sub-feeder from the closure to that box lit its feed (F2) and also the fibers that its outputs use after the box (F1 and F7), which are cut before it; they were drawn there as fibers in
    use, too, and a tap on one lit the LCP.
    Found: 2026-12-30. Fixed in: Beta 7.86 / 2.45.88.
-   The rules (vendor/odn/spl.js up, trace.js over): on the piece of a cable from its closure to its first box a fiber is lit, and drawn as in use, only when a light comes in or goes out there: it is spliced in the closure to a lit fiber, or the LCP is in a box of the cable it
+   The rules (modules/odn/spl.js up, trace.js over): on the piece of a cable from its closure to its first box a fiber is lit, and drawn as in use, only when a light comes in or goes out there: it is spliced in the closure to a lit fiber, or the LCP is in a box of the cable it
    leaves. A tap on a cut one says spare. In both versions, for every LCP, NAP and closure.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every town is made up.
    Run: node --test tests/regression/odn-lit-link-not-on-cut-fibers.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), M = require('./_odnspl.cjs'), W = require('./_odntown.cjs'), root = path.join(__dirname, '../..', 'app'), T = require(path.join(root, 'vendor/odn/trace.js')), L = require(path.join(root, 'vendor/odn/link.js'));
+const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), M = require('./_odnspl.cjs'), W = require('./_odntown.cjs'), root = path.join(__dirname, '../..', 'app'), T = require(path.join(root, 'modules/odn/trace.js')), L = require(path.join(root, 'modules/odn/link.js'));
 const meta = (ver) => ({ ver, nap: 16, ord: 1 }), net = (I, ver, views) => { const D = L.design(I, { meta: { odn: meta(ver) } }); return views ? M.draw({ G: D.P }, views, meta(ver)) : { B: M.plan({ G: D.P }, meta(ver)) }; };
 /** The fibers of a cable's first piece that this link really has: from the splices of its closure, or from an LCP in a box of the cable it leaves. */
 const truth = (B, c, q) => { const J = B.joint[c.fid], S = new Set(); if (!q) return S; if (J) J.pairs.forEach(([a, b]) => { if (q.segs.some((s) => s.fid === J.up && s.f === a && Math.min(s.i0, s.i1) <= J.i && Math.max(s.i0, s.i1) >= J.i && !(q.segs.some((x) => x.fid === c.fid && x.f === b) === false))) S.add(b); }); Object.keys(q.outs).forEach((k) => { const [l, n] = k.split('|'), o = B.lcp[l].outs[n]; o.path.forEach((w, i) => { if (w.fid === c.fid && !Math.min(w.i0, w.i1) && (i || B.lcp[l].fid !== c.fid)) S.add(w.f); }); }); return S; };

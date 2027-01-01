@@ -364,7 +364,7 @@
   const runNo = (f, n) => (n && f && isOdn() && cabNameOf(f) ? 0 : n);
   /* ((beta 7.65, F-b) the owner: "As plan shows "PROPOSED 24C FIG-8 FOC AE · C-1234" and splicing shows "24C FOC AE C-1234-L1". Can we add L1
      on asplan/asbuilt same as the splicing, so that the cable lables on the plan will be "PROPOSED 24C FIG-8 FOC AE · C-1234-L1". includes the CEF
-     also.") each RUN's cable as the splicing details name it, its ID and its leg (vendor/splice/pipe.js names(): an existing RUN its ID and leg as
+     also.") each RUN's cable as the splicing details name it, its ID and its leg (modules/splice/pipe.js names(): an existing RUN its ID and leg as
      recorded; a new RUN its ID and L1 end to end, a RUN that branches off another at a closure that RUN's ID, unless it has its own, and the next leg,
      L2, L3 …; a CEF plan's UG cable, a branch off the RUN it takes over from at the riser closure), taken from the pipeline's own model (splPipeRun,
      kept until the work, route or records change; worked out with no saved work too): the plan's cable labels, the KMZ, the BOQ's Cable ID column and

@@ -1,4 +1,4 @@
-/* beta 7.16 (CEF drawing): the owner's items on the CEF plan's drawing, in Node: the CEF plan's engine (vendor/cef 30_core.js, 40_iso.js,
+/* beta 7.16 (CEF drawing): the owner's items on the CEF plan's drawing, in Node: the CEF plan's engine (modules/cef 30_core.js, 40_iso.js,
    50_export.js, as the editor's page runs it). Run: node --test tests/cef-drawing.test.cjs (or python3 tests/run_all.py --only cef-drawing).
    - (2) "Exit Conduit: extend conduits only without concrete scenarios": an exit conduit with its conduits only (el.conc false): no concrete block
      in the top view, the isometric and its detail, the two pipes from the ground up; named ", NO CONCRETE"; a row of its own in the CEF table and
@@ -62,7 +62,7 @@ function engine() {
   ctx.self = ctx; ctx.window = ctx;
   let seed = 7; ctx.Math.random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
   vm.runInContext(fs.readFileSync(path.join(root, 'vendor', 'pdf-lib', 'pdf-lib.min.js'), 'utf8'), ctx, { filename: 'pdf-lib.min.js' });
-  for (const f of ['20_isokit.js', '30_core.js', '40_iso.js', '50_export.js']) vm.runInContext(fs.readFileSync(path.join(root, 'vendor', 'cef', f), 'utf8'), ctx, { filename: f });
+  for (const f of ['20_isokit.js', '30_core.js', '40_iso.js', '50_export.js']) vm.runInContext(fs.readFileSync(path.join(root, 'modules', 'cef', f), 'utf8'), ctx, { filename: f });
   vm.runInContext(SKETCHES, ctx, { filename: 'sketches' });
   return ctx;
 }
@@ -290,7 +290,7 @@ test('(6) the UG fiber through two cabins: Riser > Conduit > Exit Conduit > Port
 });
 
 test('without the new choices, and away from what the fixes change, the CEF plan\'s files are byte for byte as beta 7.15 (6e2bd49) made them', async () => {
-  // [plan, file, SHA-256 (first 16) of what beta 7.15 (6e2bd49: vendor/cef 30_core.js, 40_iso.js, 50_export.js) made of it in this same context: each plan's sheets made
+  // [plan, file, SHA-256 (first 16) of what beta 7.15 (6e2bd49: modules/cef 30_core.js, 40_iso.js, 50_export.js) made of it in this same context: each plan's sheets made
   // twice (every page; no details or photo pages), its DXFs, sheets and PDF made of them, its KML, and its CEF table with the length formula and the notes]
   // (stage 35, item 119) re-pinned: the red lines under the CEF table and under the FOC UG table are gone (how each UG cable's length is made up, the AE
   // note, TRENCH CONDUIT: 1.5 m DEEP) and the trench row says its depth (OPEN TRENCH CONDUIT (1.5m DEEP)); checked text by text against beta 7.41 (d424657):
@@ -320,8 +320,8 @@ test('(beta 7.22) a riser on a concrete service entrance post: built-in conduits
   assert.equal(top(N).filter((p) => p.k === 'pl' && p.close && Math.abs(side(p) - 0.47) < 0.01).length, 1, 'a riser pole: its encasement, as before');
   /* the isometric: drawn with the model's postKit (its kind, how many); named; no encasement, U-guard or riser pipe */
   const W = (() => { const ctx = vm.createContext({ console, Date: FDate, Math: Object.create(Math), TextEncoder, TextDecoder, Uint8Array, setTimeout, clearTimeout, Promise, atob, btoa }); ctx.self = ctx; ctx.window = ctx;      /* (the engine, the model's postKit watched) */
-    vm.runInContext(fs.readFileSync(path.join(root, 'vendor', 'cef', '20_isokit.js'), 'utf8'), ctx); vm.runInContext('var POSTCALLS = []; { const k0 = GeCefIso.postKit; GeCefIso.postKit = function (...a) { POSTCALLS.push([a[4].kind, a[4].n, !!a[4].bare]); return k0.apply(this, a); }; }', ctx);
-    for (const f of ['30_core.js', '40_iso.js']) vm.runInContext(fs.readFileSync(path.join(root, 'vendor', 'cef', f), 'utf8'), ctx, { filename: f }); return ctx; })();
+    vm.runInContext(fs.readFileSync(path.join(root, 'modules', 'cef', '20_isokit.js'), 'utf8'), ctx); vm.runInContext('var POSTCALLS = []; { const k0 = GeCefIso.postKit; GeCefIso.postKit = function (...a) { POSTCALLS.push([a[4].kind, a[4].n, !!a[4].bare]); return k0.apply(this, a); }; }', ctx);
+    for (const f of ['30_core.js', '40_iso.js']) vm.runInContext(fs.readFileSync(path.join(root, 'modules', 'cef', f), 'utf8'), ctx, { filename: f }); return ctx; })();
   const iso = (sk) => { W.SK = sk; return JSON.parse(vm.runInContext(`(() => { POSTCALLS.length = 0; const R = buildIso(SK, { labels: true }); return JSON.stringify({ calls: POSTCALLS.slice(), tx: R.prims.filter((p) => p.k === 'tx').map((p) => p.s).join(' | ') }); })()`, W)); };
   const iG = iso(G), iC = iso(C);
   assert.deepEqual([iG.calls, iC.calls], [[['pipe', 2, true]], [['conduit', 2, true]]], 'the post (square, drawn with it), its pipes (or its conduits\' mouths) with the new riser');

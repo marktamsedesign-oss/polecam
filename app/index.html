@@ -424,7 +424,7 @@ body:not(.deskpane) #drawing:not(.drwedit) .drwtools.shut>#drawRegen>.drwbub{vis
 .drwtb.bot{right:calc(var(--tap) + 24px)}@media (max-width:699px){.drwtb,.drwtb.bot{left:8px;right:8px}} /* ((beta 7.21, editing aids) a phone: the bar as wide as the plan, at its bottom by the thumb (over the round tools while something is selected), at its top while the selection is under it) */
 @media (min-width:900px){.drwtb,.drwtb.bot{left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px)}}
 /* (beta 7.12, Drawing edit) the owner: "Use editing icons the as what you have done on the CEF plan drawing and edit": every tool of the Drawing as the CEF
-   plan editor draws its tools over its drawing (vendor/cef/cef.html .tb): an icon (svg.dpi, the editor's path data) over a short caption, 54 x 50, the one
+   plan editor draws its tools over its drawing (modules/cef/cef.html .tb): an icon (svg.dpi, the editor's path data) over a short caption, 54 x 50, the one
    pressed dark; a thin line between groups. Its name and what it does: aria-label and title. */
 svg.dpi{width:23px;height:23px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .drwtbb,.drwico button,.drwicopop button{position:relative;flex:none;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:54px;min-height:50px;padding:4px 6px;border:1px solid transparent;border-radius:9px;background:none;color:inherit;font:600 calc(10.5px * var(--fs))/1.1 var(--sans);white-space:nowrap;cursor:pointer}
@@ -1789,7 +1789,7 @@ body.deskpane #visitCard,body.deskpane #routeBar,body.deskpane #rtBar,body.deskp
 .pp-meta .done{color:var(--ok);font-weight:700}
 .pp-meta .work{color:var(--ink);font-weight:700}
 /* (beta 7.68, the owner: "the layers is much more intuitive and easily understood while the expanded project folders is very not good. have it fix")
-   the tree's rows as the rows of Layers (vendor/globe/globe.css .gg-lrow): one plain line each, no box; arrow, tick, mark, name, figure; the same
+   the tree's rows as the rows of Layers (modules/globe/globe.css .gg-lrow): one plain line each, no box; arrow, tick, mark, name, figure; the same
    heights, letters and steps in; the buttons over the figure when the row is pointed at, picked or has the focus, always when one of them waits */
 #ppRows.pf-tree{--gg:#1c7ed6;gap:0}:root[data-theme="dark"] #ppRows.pf-tree{--gg:#4dabf7}
 #ppRows.pf-tree .pf-row,#ppRows.pf-tree .pp-row.pp-t{position:relative;display:flex;align-items:center;gap:4px;min-height:25px;margin:0;padding:0 2px 0 calc(3px + var(--d,0) * 12px);border:0;border-radius:6px;background:none;box-shadow:none;outline:none}
@@ -2343,7 +2343,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   #boxModes .tool{height:44px}#boxColors{gap:10px}#boxColors .sw{position:relative}#boxColors .sw::after{content:"";position:absolute;inset:-10px -5px}
 }
 </style>
-<link rel="stylesheet" href="vendor/globe/globe.css"><!-- (beta 7.51, Globe) the table-top plan on a computer: after the page's own styles, so its computer layout holds -->
+<link rel="stylesheet" href="modules/globe/globe.css"><!-- (beta 7.51, Globe) the table-top plan on a computer: after the page's own styles, so its computer layout holds -->
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -2387,7 +2387,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <symbol id="i-tools" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h3M11 6h9M4 12h9M17 12h3M4 18h5M13 18h7"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="11" cy="18" r="2"/></g></symbol>
 <symbol id="i-gallery" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="14" height="14" rx="2"/><path d="M3 7v12a2 2 0 0 0 2 2h12"/><path d="m7 14 4-4 3 3 2-2 5 5"/><circle cx="16.5" cy="7.5" r="1.3"/></g></symbol><symbol id="i-route" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="18" r="2.2"/><circle cx="12" cy="7" r="2.2"/><circle cx="19" cy="15" r="2.2"/><path d="m6.4 16.2 4.3-7.4M13.6 8.6l4.2 4.9"/></g></symbol><symbol id="i-pin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.8-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 15.2 12 21 12 21Z"/><circle cx="12" cy="9.8" r="2.3"/></g></symbol>
   <!-- (beta 7.12, Drawing edit) the owner: "Use editing icons the as what you have done on the CEF plan drawing and edit": the Drawing's tools drawn as the CEF
-       plan editor's (vendor/cef/ui.js ICON: the same path data on its 20 x 20 grid, a line 1.5 wide, round ends: svg.dpi); the cef page keeps its own. ce-ptr,
+       plan editor's (modules/cef/ui.js ICON: the same path data on its 20 x 20 grid, a line 1.5 wide, round ends: svg.dpi); the cef page keeps its own. ce-ptr,
        undo, bin, ok, more, cam, img, pen, turn, copy are the editor's; the others are drawn the same way for the tools it has not. -->
   <symbol id="ce-ptr" viewBox="0 0 20 20"><path d="M5 3l10 6.5-4.3 1.1 2.4 4.9-1.9.9-2.4-4.9L5 15z"/></symbol>
   <symbol id="ce-undo" viewBox="0 0 20 20"><path d="M4.5 8h7.5a4 4 0 0 1 0 8H8M4.5 8l3-3M4.5 8l3 3"/></symbol>
@@ -2449,7 +2449,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
 <div id="app">
   <div id="topbar">
     <button class="brand" id="brandBtn" type="button" title="G-eSAA · tap to reload and check for a new version" aria-label="G-eSAA: reload the app and check for a new version"><span class="bnm">G-e<b>SAA</b></span><em id="brandNew" hidden>New<i> version</i></em><small id="brandVer"></small></button>
-    <div id="ggBar" hidden role="toolbar" aria-label="Globe: the table-top plan"></div><!-- (beta 7.67) the Globe's tools (vendor/globe/globe.js): a computer, the Globe view -->
+    <div id="ggBar" hidden role="toolbar" aria-label="Globe: the table-top plan"></div><!-- (beta 7.67) the Globe's tools (modules/globe/globe.js): a computer, the Globe view -->
     <button id="projectBtn" aria-label="Projects: change project or task category"><span class="badge cat" id="modeBadge"></span><span id="projectName">Project</span><svg class="i"><use href="#i-chev"/></svg><span class="mbxdot" id="mbxDot" hidden title="Something waits in the Team mailbox"></span></button>
     <button id="findBtn" type="button" aria-label="Find" title="Find" hidden><svg aria-hidden="true"><use href="#i-find"/></svg></button><!-- B4: Find in the top bar, whenever a project is open -->
     <button id="syncBtn" type="button" aria-label="Sync with the online sheet" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg><span id="syncDot" hidden></span></button>
@@ -2542,7 +2542,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <button type="button" id="paneProj" data-nm="Projects" aria-pressed="true" aria-controls="ppBody"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Projects</span></button>
   </nav>
   <aside id="projPane" aria-label="Projects on this computer">
-    <!-- (beta 7.51, Globe) on a computer: Find, then the Layers, a line to drag, then the Projects as before (vendor/globe/globe.js) -->
+    <!-- (beta 7.51, Globe) on a computer: Find, then the Layers, a line to drag, then the Projects as before (modules/globe/globe.js) -->
     <div id="ggFind"><div class="gg-findin"><svg class="mg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 15.5 5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><input type="text" id="ggQ" enterkeyhint="search" placeholder="Site name, ID or lat, long" autocomplete="off" spellcheck="false" aria-label="Find a site, an ID or a lat/long"><span id="ggFindN" aria-live="polite"></span><button type="button" id="ggFindListBtn" aria-label="List every match" title="List every match" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" id="ggFindClr" aria-label="Clear the search" title="Clear" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></button></div><div id="ggFindList" hidden></div></div>
     <section id="ggLay" aria-labelledby="ggLayT"><div class="gg-head"><button type="button" id="ggLayTog" aria-expanded="true" aria-controls="ggLayBody" title="Close the Layers" aria-label="Close or open the Layers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><label class="gg-all" title="Hide all the layers for now (each keeps its tick)"><input type="checkbox" id="ggLayAll" checked aria-label="Show the ticked layers, or hide them all for now"></label><b id="ggLayT">Layers</b><span class="n" id="ggLayN"></span><span class="grow"></span><button type="button" class="gg-hb" id="ggLayImport" title="Import a KMZ, KML or CSV file">Import</button><button type="button" class="gg-hb" id="ggLayAdd" title="New folder">+ Folder</button></div><div id="ggLayBody"><div id="ggRows"></div></div></section>
     <div id="ggSplit" role="separator" aria-orientation="horizontal" aria-label="Height of the Layers: drag, or use the up and down arrow keys; double-click resets it" tabindex="0"></div>
@@ -2560,7 +2560,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <button class="navbtn" id="listBtn" hidden><svg><use href="#i-list"/></svg><span id="listLbl">Records</span></button>
     <button class="navbtn" id="drawBtn"><svg><use id="drawIco" href="#i-draw"/></svg><span id="drawLbl">Drawing</span></button>
     <button id="captureBtn" aria-label="Capture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
-    <button id="ggBtn" type="button" aria-pressed="false" aria-label="Globe: make a table-top plan and export a KMZ" title="Globe: table-top plan (KMZ)"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><radialGradient id="ggSea" cx="36%" cy="30%" r="78%"><stop offset="0" stop-color="#8fd3ff"/><stop offset=".45" stop-color="#2f8fe6"/><stop offset="1" stop-color="#0b3f8c"/></radialGradient><linearGradient id="ggLand" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a6e26b"/><stop offset="1" stop-color="#2f9e44"/></linearGradient><clipPath id="ggClip"><circle cx="32" cy="32" r="30"/></clipPath></defs><circle cx="32" cy="32" r="30" fill="url(#ggSea)"/><g clip-path="url(#ggClip)" fill="url(#ggLand)" stroke="#1f7a34" stroke-width=".8" stroke-linejoin="round"><path d="M9 14c5-5 12-7 18-6 3 1 2 4-1 5-3 1-3 3-1 5 3 2 2 5-1 6-3 1-3 4-6 4-3 0-4-3-7-3-4 0-7-2-8-5-1-2 3-4 6-6Z"/><path d="M24 31c4-2 9-1 11 3 2 3 6 4 6 8 0 4-4 5-5 9-1 4-3 8-7 8-3 0-3-5-4-8-1-4-5-6-5-11 0-4 1-7 4-9Z"/><path d="M41 8c5-2 12 0 16 5 3 4 6 9 4 13-2 3-6 1-9 3-3 2-7 3-9 0-2-3 2-5 1-8-1-4-6-4-6-8 0-2 1-4 3-5Z"/><path d="M47 38c3-1 7 1 8 4 1 3-1 7-4 8-3 1-6-1-7-4-1-3 0-7 3-8Z"/><path d="M4 44c3-1 6 1 7 4s0 6-3 7c-3 0-6-2-7-5 0-3 1-5 3-6Z"/></g><ellipse cx="23" cy="17" rx="15" ry="9" fill="#fff" opacity=".28" transform="rotate(-28 23 17)"/><circle cx="32" cy="32" r="29.2" fill="none" stroke="#0a3470" stroke-opacity=".55" stroke-width="1.6"/></svg></button><!-- (beta 7.51, Globe) on a computer: Globe in the middle; the camera (captureBtn, the same button) goes under the location button (vendor/globe/globe.js: layout) -->
+    <button id="ggBtn" type="button" aria-pressed="false" aria-label="Globe: make a table-top plan and export a KMZ" title="Globe: table-top plan (KMZ)"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><radialGradient id="ggSea" cx="36%" cy="30%" r="78%"><stop offset="0" stop-color="#8fd3ff"/><stop offset=".45" stop-color="#2f8fe6"/><stop offset="1" stop-color="#0b3f8c"/></radialGradient><linearGradient id="ggLand" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a6e26b"/><stop offset="1" stop-color="#2f9e44"/></linearGradient><clipPath id="ggClip"><circle cx="32" cy="32" r="30"/></clipPath></defs><circle cx="32" cy="32" r="30" fill="url(#ggSea)"/><g clip-path="url(#ggClip)" fill="url(#ggLand)" stroke="#1f7a34" stroke-width=".8" stroke-linejoin="round"><path d="M9 14c5-5 12-7 18-6 3 1 2 4-1 5-3 1-3 3-1 5 3 2 2 5-1 6-3 1-3 4-6 4-3 0-4-3-7-3-4 0-7-2-8-5-1-2 3-4 6-6Z"/><path d="M24 31c4-2 9-1 11 3 2 3 6 4 6 8 0 4-4 5-5 9-1 4-3 8-7 8-3 0-3-5-4-8-1-4-5-6-5-11 0-4 1-7 4-9Z"/><path d="M41 8c5-2 12 0 16 5 3 4 6 9 4 13-2 3-6 1-9 3-3 2-7 3-9 0-2-3 2-5 1-8-1-4-6-4-6-8 0-2 1-4 3-5Z"/><path d="M47 38c3-1 7 1 8 4 1 3-1 7-4 8-3 1-6-1-7-4-1-3 0-7 3-8Z"/><path d="M4 44c3-1 6 1 7 4s0 6-3 7c-3 0-6-2-7-5 0-3 1-5 3-6Z"/></g><ellipse cx="23" cy="17" rx="15" ry="9" fill="#fff" opacity=".28" transform="rotate(-28 23 17)"/><circle cx="32" cy="32" r="29.2" fill="none" stroke="#0a3470" stroke-opacity=".55" stroke-width="1.6"/></svg></button><!-- (beta 7.51, Globe) on a computer: Globe in the middle; the camera (captureBtn, the same button) goes under the location button (modules/globe/globe.js: layout) -->
     <button class="navbtn" id="exportBtn"><svg><use href="#i-export"/></svg>Export</button>
     <button class="navbtn" id="settingsBtn"><svg><use href="#i-gear"/></svg>Settings</button>
     <button class="navbtn" id="tutorialBtn"><svg><use href="#i-help"/></svg>Tutorial</button>
@@ -2766,7 +2766,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   </div>
   <div class="foot"><button class="btn primary grow" id="cefPickCam" type="button">Take a new photo</button></div>
 </section>
-<!-- beta 4.6: the splicing details (vendor/splice/splice.html), over the app as the CEF plan is -->
+<!-- beta 4.6: the splicing details (modules/splice/splice.html), over the app as the CEF plan is -->
 <section class="sheet" id="spliceSheet" hidden aria-label="Splicing details"><iframe id="spliceFrame" title="Splicing details" src="about:blank"></iframe></section>
 <section class="sheet" id="boxer" hidden aria-labelledby="boxTitle">
   <header>
@@ -4676,7 +4676,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <div class="field" role="group" aria-labelledby="shareTT"><span class="q" id="shareTT">With</span><div class="chips" id="shareWith"></div><p class="hint" id="shareHint"></p><p class="ferr" id="shareTErr" role="alert" hidden>Choose who gets it.</p></div>
   <div class="row at-btns"><button type="button" class="btn" id="shareCancel">Cancel</button><button type="button" class="btn primary" id="shareGo">Share</button></div>
 </div><div id="pfInfo" hidden role="dialog" aria-labelledby="pfInfoT"><div class="pfi-h"><b id="pfInfoT"></b><button type="button" id="pfInfoX" aria-label="Close the details">✕</button></div><dl id="pfInfoRows"></dl><div class="row pfi-b"><button type="button" class="btn" id="pfInfoEdit">Edit details…</button></div></div><!-- (beta 7.66, B5.3) a project folder's details: a tap on its name --><!-- (beta 7.57, project folders) the menu of a row: a right-click, its ⋯ -->
-<!-- (beta 7.72, ODN session 2) what each ODN version looks like: made-up pictures drawn for the app (vendor/odn/odn.js) -->
+<!-- (beta 7.72, ODN session 2) what each ODN version looks like: made-up pictures drawn for the app (modules/odn/odn.js) -->
 <div class="overlay" id="odnInfo" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="odnInfoT"><h3 id="odnInfoT">ODN versions</h3><div id="odnInfoB"></div><div class="row"><button class="btn primary grow" id="odnInfoX" type="button">Close</button></div></div></div>
 <div class="overlay" id="arBox" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="arBoxT"><h3 id="arBoxT"></h3><p class="hint" id="arBoxS"></p><div id="arBoxF"></div><div class="row" id="arBoxA"><button class="btn grow" id="arBoxShape" type="button">Edit its shape</button><button class="btn grow danger" id="arBoxDel" type="button">Delete</button></div><div class="row"><button class="btn grow" id="arBoxNo" type="button">Cancel</button><button class="btn primary grow" id="arBoxOk" type="button">Save</button></div></div></div><!-- (beta 7.81, ODN) the details of a cluster or a NAP boundary -->
 <div class="overlay" id="askBox" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="askTitle" aria-describedby="askText"><h3 id="askTitle"></h3><p id="askText" style="margin:0;white-space:pre-line"></p><div class="row"><button class="btn grow" id="askNo" type="button">Cancel</button><button class="btn primary grow" id="askYes" type="button">OK</button></div></div></div>
@@ -4759,16 +4759,16 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
 <script src="reports.js"></script>
 <script src="forms.js"></script>
 <script src="tutorial.js"></script>
-<script src="vendor/synth/dxfsynth.js"></script><!-- (beta 7.15, Client templates) the DXF synthesizer: a client's own drawing template digested on the phone -->
-<script src="vendor/icons/landmarks.js"></script>
-<script src="vendor/cmd/cmdline.js"></script><!-- (beta 7.22, command line) the CAD-style command line, shared with the CEF editor -->
-<script src="vendor/cmd/smoothzoom.js"></script><!-- (beta 7.80) the zoom of every page, about the pointer -->
-<script src="vendor/cmd/boxsel.js"></script><!-- (stage 32, item 91) the window / crossing selection box, shared with the CEF editor -->
-<script src="vendor/globe/globecore.js"></script><script src="vendor/globe/globe.js"></script><!-- (beta 7.51, Globe) the table-top plan on a computer: folders, pins, paths, polygons, Find, KMZ -->
-<script src="vendor/odn/odn.js"></script><script src="vendor/odn/cost.js"></script><script src="vendor/odn/link.js"></script>
-<script src="vendor/odn/kmz.js"></script><script src="vendor/cableid/cableid.js"></script><!-- (beta 7.72, ODN) the network types and the ODN rules; the cable ID's letter and check: their logic, with no screen (under vendor/: copied with vendor/) -->
-<script src="vendor/projfold/projfold.js"></script><!-- (beta 7.57, project folders) the folders of the Projects list: their logic, with no screen -->
-<script src="vendor/satclose/satcore.js"></script><script src="vendor/satclose/satmap.js"></script><!-- (beta 7.60, satellite close-ups) Esri with TomTom's close-ups where Esri has none -->
+<script src="modules/synth/dxfsynth.js"></script><!-- (beta 7.15, Client templates) the DXF synthesizer: a client's own drawing template digested on the phone -->
+<script src="modules/icons/landmarks.js"></script>
+<script src="modules/cmd/cmdline.js"></script><!-- (beta 7.22, command line) the CAD-style command line, shared with the CEF editor -->
+<script src="modules/cmd/smoothzoom.js"></script><!-- (beta 7.80) the zoom of every page, about the pointer -->
+<script src="modules/cmd/boxsel.js"></script><!-- (stage 32, item 91) the window / crossing selection box, shared with the CEF editor -->
+<script src="modules/globe/globecore.js"></script><script src="modules/globe/globe.js"></script><!-- (beta 7.51, Globe) the table-top plan on a computer: folders, pins, paths, polygons, Find, KMZ -->
+<script src="modules/odn/odn.js"></script><script src="modules/odn/cost.js"></script><script src="modules/odn/link.js"></script>
+<script src="modules/odn/kmz.js"></script><script src="modules/cableid/cableid.js"></script><!-- (beta 7.72, ODN) the network types and the ODN rules; the cable ID's letter and check: their logic, with no screen (under vendor/: copied with vendor/) -->
+<script src="modules/projfold/projfold.js"></script><!-- (beta 7.57, project folders) the folders of the Projects list: their logic, with no screen -->
+<script src="modules/satclose/satcore.js"></script><script src="modules/satclose/satmap.js"></script><!-- (beta 7.60, satellite close-ups) Esri with TomTom's close-ups where Esri has none -->
 <script>window.GESAA_DEV.page();</script><!-- (beta 7.68) before the app: its own texts have the word in them -->
 <script src="app.js"></script>
 <script>if (window.GESAA_START) window.GESAA_START.check();</script>

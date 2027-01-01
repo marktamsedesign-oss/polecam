@@ -9,7 +9,7 @@
    Run: node --test tests/regression/link-odn-nap-numbers-by-the-route.test.cjs */
 'use strict';
 const { test } = require('node:test'), assert = require('node:assert/strict');
-const H = require('./_odnspl.cjs'), O = require('../../app/vendor/odn/odn.js'), W = H.W, X = H.X, nap = { nap: true, boq: { napType: 'NAP 1x16', napSt: 'New' } };
+const H = require('./_odnspl.cjs'), O = require('../../app/modules/odn/odn.js'), W = H.W, X = H.X, nap = { nap: true, boq: { napType: 'NAP 1x16', napSt: 'New' } };
 /* L901's NAPs: on its second cable at 60 m (D1) and 120 m (D2), on the leg itself at 150 m (A45); L902 comes after it on the leg, fed on F3 */
 const FAR = { box: (id) => (id === 'a3' ? { nap: false, boq: {} } : null), pts: [['a45', 120, 270, nap]], no: ['r2'], runs: [{ fid: 'r2b', n: 2, size: 12, ex: false, cid: '', path: ['f2', 'a1', 'a2', 'a3', 'a4', 'a45', 'a5', 'a6', 'a7'] }] };
 const ids = (T, l) => T.naps.filter((z) => z.lcp === l).map((z) => `${z.id} ${z.pole} ${Math.round(z.d)} m`), tree = (o, odn, A) => O.tree(W.net(o), { odn: { ver: 2, ...odn }, ...(A ? { splice2: { A } } : {}) });

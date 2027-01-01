@@ -2,12 +2,12 @@
    where it came from. add also budget loss for access and core."
    Before: a connection's readings were typed on the connection's page only, and no loss budget was there on ACCESS and CORE.
    Found: 2026-12-30. Fixed in: Beta 7.86 / 2.45.88.
-   The rules (vendor/splice/linktest.js; the termination plan: splice.js ftpRows): a reading typed at a port is on the port at the other end too, with where it was typed; a port's own reading is never written over; taken off at its source, the copy goes; a copy whose
+   The rules (modules/splice/linktest.js; the termination plan: splice.js ftpRows): a reading typed at a port is on the port at the other end too, with where it was typed; a port's own reading is never written over; taken off at its source, the copy goes; a copy whose
    other end is another port now is not read. The budget: the cable, a splice at each closure, a connector at each ODF (two more for each patch cord), the termination; the length read by OTDR in place of the route's; dB is the loss, dBm less the light source's level.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every number and name is made up.
    Run: node --test tests/regression/access-otdr-and-power-meter-at-both-ends.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), root = path.join(__dirname, '..', '..', 'app'), LT = require(path.join(root, 'vendor/splice/linktest.js')), H = require('./_splice.cjs'), PIPE = require(path.join(root, 'vendor/splice/pipe.js'));
+const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), root = path.join(__dirname, '..', '..', 'app'), LT = require(path.join(root, 'modules/splice/linktest.js')), H = require('./_splice.cjs'), PIPE = require(path.join(root, 'modules/splice/pipe.js'));
 const A = 'site1|5', B = 'site2|9', r = (o, p, d) => ({ otdr: o || '', opm: p || '', date: d || '2026-12-30' });
 test('typed at one end: on both, with where it was typed; its own reading there is kept', () => {
   const put = (R, k, o, p, d) => LT.put(R, k, { o, p, date: d || '2026-12-30' }, 1), see = (R, k, far) => { const x = LT.at(R, k, far); return x && [x.otdr, x.opm, x.from, x.fo, x.fp]; }; let R = put({}, A, '1.25 km', '0.42 dB'); assert.deepEqual(R, { [A]: { ...r('1.25 km', '0.42 dB'), e: 1 } }, 'kept once'); assert.deepEqual(see(R, A, B), ['1.25 km', '0.42 dB', '', false, false]); assert.deepEqual(see(R, B, A), ['1.25 km', '0.42 dB', A, true, true]);

@@ -5,7 +5,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path');
-const R = require('./_app.cjs'), N = require('./_odn.cjs'), V2 = require('./_odnnet.cjs'), O = require(path.join(__dirname, '..', '..', 'app', 'vendor/odn/odn.js'));
+const R = require('./_app.cjs'), N = require('./_odn.cjs'), V2 = require('./_odnnet.cjs'), O = require(path.join(__dirname, '..', '..', 'app', 'modules/odn/odn.js'));
 let env; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
 const settled = async (page) => { await page.waitForTimeout(500); for (let i = 0; i < 150; i++) { if (await page.evaluate(() => { const s = window.__polecam.drwPlan(); return !!s && s.on && !s.busy && !s.pending; })) break; await page.waitForTimeout(100); } await page.waitForTimeout(250); };
 const areas = (page) => page.evaluate(() => { const V = window.__polecam; return JSON.parse(JSON.stringify(((V.S.meta[V.S.project].odn || {}).areas || []).map(({ at, ...a }) => a))); });

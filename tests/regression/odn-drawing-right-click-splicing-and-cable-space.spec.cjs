@@ -2,7 +2,7 @@
    guiding line is generated pointing where it is related to, but NAP labels should be this line is pointing to not on the pole as it is today"; photo 3, the space between cables "just wide
    enough to see the cables differently (and allow the user to change the offset if right clicked or plan style)".
    Found: 2026-12-25. Fixed in: Beta 7.76.1 / 2.45.78.
-   The rule it guards (app.js drwCtxOdn, drwNamesAt, odnGapPut; vendor/odn/odn.js gapOf), an ODN project of either version:
+   The rule it guards (app.js drwCtxOdn, drwNamesAt, odnGapPut; modules/odn/odn.js gapOf), an ODN project of either version:
    - a right-click on a NAP or LCP block, in View and in Edit, offers Go to splicing: the splicing opens on that LCP, and its back comes to the Drawing again; on a phone the tapped box's card
      has the button, and in Edit that card stays one row;
    - the line of an ID being moved starts at the box it names (Version 1: the LCP's own half for the LCP's ID, the NAP's for the NAP's), not at the pole; dropped, its place is kept as before;
@@ -22,7 +22,7 @@ const look = async (page, r, sc) => { await page.evaluate(([la, lo, s]) => { con
 const menu = (page) => page.evaluate(() => { const M = document.getElementById('drawCtx'); return M.hidden ? null : [...M.querySelectorAll('button')].map((b) => b.dataset.a + (b.dataset.v != null ? `:${b.dataset.v}` : '') + (b.getAttribute('aria-checked') === 'true' ? '*' : '')); });
 const rclick = async (page, x, y) => { await page.mouse.move(x, y); await page.mouse.click(x, y, { button: 'right' }); await page.waitForTimeout(250); return menu(page); };
 const gap = (page) => page.evaluate(async () => { const j = await window.__polecam.planJobNow(); return [j.odn.gap || 1, (window.__polecam.S.meta[window.__polecam.S.project].odn.draw || {}).gap || null]; });
-const inSplicing = async (page) => { await page.waitForSelector('#spliceSheet:not([hidden])', { timeout: 15000 }); let fr = null; for (let i = 0; i < 80 && !fr; i++) { fr = page.frames().find((f) => /vendor\/odn\/splice\.html/.test(f.url())) || null; if (!fr) await page.waitForTimeout(100); } assert.ok(fr, 'the ODN splicing page'); await fr.waitForFunction(() => window.AskPage && window.AskPage.compute() && document.querySelector('.olcp'), null, { timeout: 15000 }); return fr; };
+const inSplicing = async (page) => { await page.waitForSelector('#spliceSheet:not([hidden])', { timeout: 15000 }); let fr = null; for (let i = 0; i < 80 && !fr; i++) { fr = page.frames().find((f) => /modules\/odn\/splice\.html/.test(f.url())) || null; if (!fr) await page.waitForTimeout(100); } assert.ok(fr, 'the ODN splicing page'); await fr.waitForFunction(() => window.AskPage && window.AskPage.compute() && document.querySelector('.olcp'), null, { timeout: 15000 }); return fr; };
 const back = async (page) => { await page.evaluate(() => history.back()); await page.waitForFunction(() => document.getElementById('spliceSheet').hidden && !document.getElementById('drawing').hidden, null, { timeout: 15000 }); await settled(page); };
 
 for (const ver of [1, 2]) test(`computer, Version ${ver}: Go to splicing, the line of a moved ID, the space between the cables`, async () => {

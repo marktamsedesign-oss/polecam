@@ -116,7 +116,7 @@ const cefSlots = (page) => page.evaluate(() => ({ pub: document.getElementById('
 /** The CEF plan of the site pin, opened in its editor with the made-up sample site (not marked sample). */
 async function cef(page) {
   assert.equal(await page.evaluate(() => window.__polecam.cef.open(null, { pin: 'site1' })), true);
-  let fr = null; for (let i = 0; i < 80 && !fr; i++) { await page.waitForTimeout(300); fr = page.frames().find((f) => /vendor\/cef\/cef\.html/.test(f.url())); }
+  let fr = null; for (let i = 0; i < 80 && !fr; i++) { await page.waitForTimeout(300); fr = page.frames().find((f) => /modules\/cef\/cef\.html/.test(f.url())); }
   await fr.waitForFunction(() => window.CEF && CEF.ready && CEF.ready(), null, { timeout: 30000 });
   await fr.evaluate(() => { const s = sampleSite(); s.sample = false; CEF.test.start(s); CEF.flush(); });
   await page.waitForTimeout(500);
@@ -150,7 +150,7 @@ test('the admin phone: Plan templates › CEF plan: the generic one; Testing ›
   try {
     await planTemplates(page);
     assert.deepEqual(await cefSlots(page), { pub: 'None: CEF plans are printed on the app\'s generic CEF template.', test: 'None: Load a DXF, or make one from a client\'s file.', down: 'Download the generic one' });
-    assert.deepEqual(await page.evaluate((n) => window.__polecam.cefTpl.now(n), NAME), { kind: 'generic', name: 'G-eSAA generic CEF template', size: fs.statSync(path.join(root, 'vendor', 'cef', 'cef-template-generic.dxf')).size, note: '' });
+    assert.deepEqual(await page.evaluate((n) => window.__polecam.cefTpl.now(n), NAME), { kind: 'generic', name: 'G-eSAA generic CEF template', size: fs.statSync(path.join(root, 'modules', 'cef', 'cef-template-generic.dxf')).size, note: '' });
     // a plan template is not a CEF template: refused, said why, nothing kept
     await page.setInputFiles('#admTplCefLoadFile', { name: 'plan-seed-made-up-square.dxf', mimeType: 'application/dxf', buffer: Buffer.from(SEED_SQ) });
     await until(page, () => window.__toasts.some((t) => /^Template not loaded/.test(t)), null, 30);

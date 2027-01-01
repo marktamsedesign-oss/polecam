@@ -4,7 +4,7 @@
    app could not convert) without a word: the export said "The PDF is ready" as if every picture were in it.
    Found: 2026-12-14. Fixed in: Beta 7.57 / 2.45.58 (part E, item E20).
    The editor's export note names each picture that is not in the PDF, on the app's own frame and on the CEF template (the printer's report),
-   and the ZIP's README lists them. A stand-in for the app hosts the editor (vendor/cef/cef.html) with the editor's own made-up plan and three
+   and the ZIP's README lists them. A stand-in for the app hosts the editor (modules/cef/cef.html) with the editor's own made-up plan and three
    photos: one with no picture (no size either: on the template, its frame and name only), one that cannot be read (the printer's report), one printed.
    Run: node --test tests/regression/cef-export-says-missing-pictures.spec.cjs. Uses an isolated browser profile and a local HTTP server on a free
    port. */
@@ -21,7 +21,7 @@ const { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..', '..', 'app');
 const CE = vm.createContext({ console, Math: Object.create(Math), JSON }); CE.self = CE; CE.window = CE;
 { let seed = 13; CE.Math.random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
-for (const f of ['20_isokit.js', '30_core.js']) vm.runInContext(fs.readFileSync(path.join(root, 'vendor', 'cef', f), 'utf8'), CE, { filename: f });
+for (const f of ['20_isokit.js', '30_core.js']) vm.runInContext(fs.readFileSync(path.join(root, 'modules', 'cef', f), 'utf8'), CE, { filename: f });
 const PLAN = JSON.parse(vm.runInContext('JSON.stringify((() => { const S = sampleSite(); S.sample = false; Object.assign(S.site, { name: \'DEMO SITE\', id: \'DEMO-0020\', link: \'DEMO PROJECT\' }); return S; })())', CE));
 PLAN.photos = [{ id: 'cefpdemo1', title: 'GATE', cap: 'DEMO GATE' }, { id: 'cefpdemo2', title: 'RACK', cap: 'DEMO RACK' }, { id: 'cefpdemo3', title: 'FDT', cap: 'DEMO FDT' }];
 
@@ -38,7 +38,7 @@ const HOST = `<!doctype html><html><head><meta charset="utf-8"><title>CEF test h
     zip: async (files) => { window.ZIPS.push(files.map((f) => ({ name: f.name, text: typeof f.data === 'string' ? f.data : '' }))); return new Blob(['zip']); } };
   if (TPL) Object.assign(window.__cefHost, { cefTpl: async () => ({}), dxfLib: async () => window.GeDxfTpl, cefPdf: (text, o) => window.GeDxfPdf.toPdf(String(text), { images: o.images, title: o.title }) });
 </script></head>
-<body><iframe id="f"></iframe><script>fetch('/__cefsk.json').then((r) => r.json()).then((o) => { window.SKETCH = o; document.getElementById('f').src = '/vendor/cef/cef.html'; });</script></body></html>`;
+<body><iframe id="f"></iframe><script>fetch('/__cefsk.json').then((r) => r.json()).then((o) => { window.SKETCH = o; document.getElementById('f').src = '/modules/cef/cef.html'; });</script></body></html>`;
 
 let server, browser, base;
 before(async () => {
@@ -65,7 +65,7 @@ async function open(q) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1, serviceWorkers: 'block' }), page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(base + '__cefhost.html' + (q || ''));
-  let fr = null; for (let i = 0; i < 100 && !fr; i++) { await page.waitForTimeout(100); fr = page.frames().find((f) => /vendor\/cef\/cef\.html/.test(f.url())); }
+  let fr = null; for (let i = 0; i < 100 && !fr; i++) { await page.waitForTimeout(100); fr = page.frames().find((f) => /modules\/cef\/cef\.html/.test(f.url())); }
   await fr.waitForFunction(() => window.CEF && CEF.ready && CEF.ready(), null, { timeout: 30000 });
   const exp = async (kind) => {
     const r = await fr.evaluate(async (kind) => { const got = []; dl.save = async (o) => { got.push(o); }; await doExport(kind); return { n: got.length, name: got[0] && got[0].filename, msg: (msg && msg.t) || '', cls: (msg && msg.c) || '' }; }, kind);

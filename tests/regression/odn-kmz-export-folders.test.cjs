@@ -5,7 +5,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs'), path = require('path');
-const C = require('../../app/core.js'), K = require('../../app/vendor/odn/kmz.js'), O = require('../../app/vendor/odn/odn.js'), W = require('./_odntown.cjs');
+const C = require('../../app/core.js'), K = require('../../app/modules/odn/kmz.js'), O = require('../../app/modules/odn/odn.js'), W = require('./_odntown.cjs');
 const folders = (kml) => [...kml.matchAll(/<Folder><name>([^<]*)<\/name>/g)].map((m) => m[1]), inside = (kml, f) => { const i = kml.indexOf(`<Folder><name>${f}</name>`); assert.ok(i >= 0, f); return [...kml.slice(i, kml.indexOf('</Folder>', i)).matchAll(/<Placemark><name>([^<]*)<\/name>/g)].map((m) => m[1]); };
 const rows = (R) => R.map((r) => ({ ...r, details: [], poleType: '', takenAt: '', statusLabel: r.status }));
 const I = W.nap(W.town({ nx: 2, ny: 5 }), ['s1_1', 's1_3', 's1_5', 's1_7', 's1_9', 's1_11', 's2_2', 's2_4']), HAND = ['s1_1', 's1_9', 's2_2'].map((id) => { const r = W.pole(I, id); r.nap2 = true; r.boq = { ...r.boq, nap2Type: 'LCP 1x4', nap2St: 'New' }; return id; }) /* (beta 7.81: its three LCPs put by hand, so the network stays the one this test is about: Auto design alone uses two now) */, span = (p, a, b) => Array.from({ length: b - a + 1 }, (_, i) => `${p}${a + i}`), RUN = (n, size, path) => ({ fid: `new0-${n}`, n: 999 + n, ex: false, size, cid: '', path, own: true }),

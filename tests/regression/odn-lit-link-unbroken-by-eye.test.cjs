@@ -4,12 +4,12 @@
    What was wrong: an LCP on the pole of the closure its cable starts in had a cable of no length to it, which never lit; Version 1's boxes and the closures' signs had no line in them; the letters from sheet to sheet were dark;
    a fiber that passes the first box was left out of it. The feeder's closures stood on the ODF's part and again at each sub-feeder, on the single line once for each sub-feeder.
    Found: 2026-12-29. Fixed in: Beta 7.84 / 2.45.86.
-   The rule (vendor/odn/trace.js, spldraw.js; _litway.cjs says how it is followed): on every sheet of both drawings, in both versions, the light of every NAP is one unbroken line as the eye follows it, from the ODF to the NAP's own
+   The rule (modules/odn/trace.js, spldraw.js; _litway.cjs says how it is followed): on every sheet of both drawings, in both versions, the light of every NAP is one unbroken line as the eye follows it, from the ODF to the NAP's own
    splitter: line touches line, box or dot, and at a letter or number both ends are lit; nothing is lit beside it. Every closure and Dummy NAP is drawn once on each drawing.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and number is made up.
    Run: node --test tests/regression/odn-lit-link-unbroken-by-eye.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), M = require('./_odnspl.cjs'), V1 = require('./_odnv1.cjs'), BIG = require('./_odnbig.cjs'), W = require('./_odntown.cjs'), L = require('../../app/vendor/odn/link.js'), C = require('./_sheetcheck.cjs'), T = require(path.join(M.root, 'vendor/odn/trace.js')), { broken } = require('./_litway.cjs');
+const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), M = require('./_odnspl.cjs'), V1 = require('./_odnv1.cjs'), BIG = require('./_odnbig.cjs'), W = require('./_odntown.cjs'), L = require('../../app/modules/odn/link.js'), C = require('./_sheetcheck.cjs'), T = require(path.join(M.root, 'modules/odn/trace.js')), { broken } = require('./_litway.cjs');
 const mids = { box: (id, r) => ({ a4: 1, f1: 1, f3: 1 }[id] ? { closure: true, closureId: `CL-${id}`, boq: { ...r.boq, clo: '12C', cloSt: 'New' } } : null) };
 /** Closures drawn more than once on a drawing: their ID as a name of its own (not "IN CL-0001", "FROM CL-0001" or a pole's "DP-1 · CL-0001"). */
 function twice(D) { const n = new Map(), at = new Set(D.B.joints.map((j) => D.B.name(j.node)).filter((w) => /^(CL|DN)-/.test(w))); D.sheets.forEach((s) => s.prims.forEach((p) => { if (p.k === 'tx' && at.has(p.s)) n.set(p.s, (n.get(p.s) || 0) + 1); })); return [...at].filter((k) => n.get(k) !== 1).map((k) => `${k}: ${n.get(k) || 0} times`); }

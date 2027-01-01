@@ -30,7 +30,7 @@ const T = require('../app/dxftpl.js');
 
 const root = path.resolve(__dirname, '..', 'app');
 const SEED = fs.readFileSync(path.join(__dirname, 'fixtures', 'cef-seed-made-up.dxf'), 'utf8');
-const GENERIC = fs.readFileSync(path.join(root, 'vendor', 'cef', 'cef-template-generic.dxf'), 'utf8');      /* (beta 7.15, CEF template kit) tools/cef-template's */
+const GENERIC = fs.readFileSync(path.join(root, 'modules', 'cef', 'cef-template-generic.dxf'), 'utf8');      /* (beta 7.15, CEF template kit) tools/cef-template's */
 const PDFTOTEXT = !spawnSync('pdftotext', ['-v']).error;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'gesaa-ceftpl-'));
 let server, browser, base;
@@ -80,7 +80,7 @@ async function cef(page, pics) {
   if (pics) await page.evaluate(async () => { const c = document.createElement('canvas'); c.width = 320; c.height = 240; const g = c.getContext('2d'); g.fillStyle = '#5a8cc8'; g.fillRect(0, 0, 320, 240); g.fillStyle = '#f0c828'; g.fillRect(40, 40, 120, 80);
     window.__demoJpg = c.toDataURL('image/jpeg', 0.9); await window.__polecam.cef.keep('cefpDEMO1', await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9))); });
   assert.equal(await page.evaluate(() => window.__polecam.cef.open(null, { pin: 'site1' })), true);
-  let fr = null; for (let i = 0; i < 80 && !fr; i++) { await page.waitForTimeout(300); fr = page.frames().find((f) => /vendor\/cef\/cef\.html/.test(f.url())); }
+  let fr = null; for (let i = 0; i < 80 && !fr; i++) { await page.waitForTimeout(300); fr = page.frames().find((f) => /modules\/cef\/cef\.html/.test(f.url())); }
   await fr.waitForFunction(() => window.CEF && CEF.ready && CEF.ready(), null, { timeout: 30000 });
   const jpg = pics ? await page.evaluate(() => window.__demoJpg) : null;
   await fr.evaluate(async (jpg) => { const s = sampleSite(); s.sample = false;

@@ -1,12 +1,12 @@
 /* Regression test. The owner, 29 Dec 2026 (photo 2): "some part does not propose a cross over , pull-off or propose pole on the design and based on the drawing, it seems the fiber is floating without a way to attach on actual layout."
    There, a span went round a corner in the middle of a crossing, 24 m and 20 m from its two poles: the rule of beta 7.83 (link-odn-corner-pull-off-in-the-app, odn-corner-pull-off-or-new-pole) allowed for how far the poles stand from the
    road and let it pass.
-   Found: 2026-12-29. Fixed in: Beta 7.84 / 2.45.86 (vendor/odn/link.js, turns).
+   Found: 2026-12-29. Fixed in: Beta 7.84 / 2.45.86 (modules/odn/link.js, turns).
    The rule: where the way along the roads from a pole to the next one turns, and the corner is more than 12 m along the road from both, something holds the cable there: a pull-off, a cross-over or a pole (a new one where none fits).
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every town is made up: poles out of line by up to 2 m, some missing, the first ones anywhere from 0 to 40 m from their corner.
    Run: node --test tests/regression/odn-turn-at-a-crossing-always-held.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), W = require('./_odntown.cjs'), L = require('../../app/vendor/odn/link.js'), O = require('../../app/vendor/odn/odn.js');
+const { test } = require('node:test'), assert = require('node:assert/strict'), W = require('./_odntown.cjs'), L = require('../../app/modules/odn/link.js'), O = require('../../app/modules/odn/odn.js');
 /** The spans of a design that turn with nothing there: [[point, point, metres to the corner from each]]. */
 function loose(I, D) {
   const p0 = I.records[0], k = 111320 * Math.cos(p0.lat * Math.PI / 180), xy = (r) => [(+r.lon - p0.lon) * k, (+r.lat - p0.lat) * 110574], RD = I.roads.map((r) => r.coords.map(([lat, lon]) => xy({ lat, lon }))), by = new Map(D.P.records.map((r) => [r.id, r])), out = [], seen = new Set();

@@ -1,4 +1,4 @@
-"""Made-up photos of power meter screens, for training the reader of vendor/odn/meternet.js (README.md). Every number, name and layout is drawn here; no picture of a real meter goes in.
+"""Made-up photos of power meter screens, for training the reader of modules/odn/meternet.js (README.md). Every number, name and layout is drawn here; no picture of a real meter goes in.
 sample(rng) -> (gray image uint8 H x W, [(text, quad 4x2 float: top-left, top-right, bottom-right, bottom-left)])"""
 import glob, os, sys, math, numpy as np, cv2
 from PIL import Image, ImageDraw, ImageFont

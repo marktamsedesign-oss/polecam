@@ -1,8 +1,8 @@
-/* The order of the folders and the look-alike projects (vendor/projfold/projfold.js), with no screen. Beta 7.67 / 2.45.68.
+/* The order of the folders and the look-alike projects (modules/projfold/projfold.js), with no screen. Beta 7.67 / 2.45.68.
    Every name is made up. Run: node --test tests/projfold-sort-lookalikes.test.cjs */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const PF = require('../app/vendor/projfold/projfold.js');
+const PF = require('../app/modules/projfold/projfold.js');
 
 const f = (id, auto) => ({ id, name: id, parent: '', ...(auto ? { auto } : {}) });
 test('folderSort: the one just made first, the user\'s own in their order, the project folders by the value, the territories last; no value last', () => {

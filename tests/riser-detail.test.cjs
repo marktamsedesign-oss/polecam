@@ -2,7 +2,7 @@
    all proposed(Red). this is usually going to site, HH/MH/SB. this may be a detailed isometric view being added on the plan as attachent (more like photo that
    is to be put to the plan or another page specific to this one as part of asplan if drawn in asplan." Decided: the user chooses per riser.
    Run: node --test tests/riser-detail.test.cjs (or python3 tests/run_all.py --only riser-detail).
-   - The sizes are the CEF editor's own for a riser on an existing pole (vendor/cef 30_core.js riserParts, STD, PVC_MM, run as the editor's page runs it):
+   - The sizes are the CEF editor's own for a riser on an existing pole (modules/cef 30_core.js riserParts, STD, PVC_MM, run as the editor's page runs it):
      the G.I. riser pipe 114.3 mm, 2.7 m; the U-guard 1.9 m; the encasement 0.47 x 0.47 x 1.73 m; the conduit 2 x 114.3 mm (GeDxfTpl.riserStd, and the
      app's form shows the same).
    - Byte for byte: a plan with no riser pole, with a proposed riser pole (its default: none), or with every detail set to none is what beta 7.17 made
@@ -23,7 +23,7 @@
    (beta 7.19, riser detail) the owner (27 Nov, on 7.18): "Can you use the riser cable model of the CEF? it much more ok than this.. also check other model of the
    CEF that can be reuse on this riser detail. allow also if added on plan to be moved and filled white background covering the details below. it should also be
    resizable as needed by the user."
-   - Drawn with the CEF editor's own isometric model (vendor/cef/20_isokit.js, the same module the CEF's isometric uses): its scene, the riser kit with the heights
+   - Drawn with the CEF editor's own isometric model (modules/cef/20_isokit.js, the same module the CEF's isometric uses): its scene, the riser kit with the heights
      of the detail's sizes (G.I. pipe 2.7 m, U-guard to 4.6 m; their straps where the standard puts them; typed sizes taken in), the bend under the riser, the pit
      of a handhole / manhole, the closure when the pole has one; what is below the ground dashed (the template's line type, with its scale).
    - On the plan: its frame filled white (a WIPEOUT, its class; first of the detail's entities, the detail's entities after every other entity of the model
@@ -54,7 +54,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const root = path.resolve(__dirname, '..', 'app'), FX = path.join(__dirname, 'fixtures');
-const T = require(path.join(root, 'dxftpl.js')), P = require(path.join(root, 'dxfpdf.js')), G = require(path.join(root, 'vendor', 'synth', 'dxfsynth.js'));
+const T = require(path.join(root, 'dxftpl.js')), P = require(path.join(root, 'dxfpdf.js')), G = require(path.join(root, 'modules', 'synth', 'dxfsynth.js'));
 const SEED = fs.readFileSync(path.join(FX, 'plan-seed-made-up-blocks.dxf'), 'utf8'), KS = fs.readFileSync(path.join(FX, 'plan-seed-made-up-kit.dxf'), 'utf8');
 const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
 const g = (r, c, d) => { const p = r.find((q, i) => i > 0 && q[0] === c); return p ? p[1] : d; };
@@ -113,7 +113,7 @@ function diff(a, b) {
 }
 const texts = (ents) => ents.filter((r) => typ(r) === 'TEXT').map((r) => String(g(r, 1, '')));
 /** (beta 7.19, riser detail) the CEF's isometric model as the builder uses it (the same module), its functions watched while fn runs: { calls: { name: [args…] }, out } */
-const ISO = require(path.join(root, 'vendor', 'cef', '20_isokit.js'));
+const ISO = require(path.join(root, 'modules', 'cef', '20_isokit.js'));
 function watchIso(fn) {
   const calls = { riserKit: [], elbow2: [], domeClosure: [], postKit: [], pit: [], render: 0 }, keep = { riserKit: ISO.riserKit, elbow2: ISO.elbow2, domeClosure: ISO.domeClosure, postKit: ISO.postKit }, pit = ISO.Scene.prototype.pit, render = ISO.Scene.prototype.render; // ((beta 7.22) postKit)
   for (const k of Object.keys(keep)) ISO[k] = function (...a) { calls[k].push(a); return keep[k].apply(this, a); };
@@ -123,8 +123,8 @@ function watchIso(fn) {
 
 test('the sizes are the CEF editor\'s own for a riser on an existing pole (its engine, as its page runs it), and the app\'s form shows the same', () => {
   const ctx = vm.createContext({ console, Math, Date }); ctx.self = ctx; ctx.window = ctx;
-  vm.runInContext(fs.readFileSync(path.join(root, 'vendor', 'cef', '20_isokit.js'), 'utf8'), ctx, { filename: '20_isokit.js' }); // ((beta 7.19, riser detail) the isometric model, shared: first, as the editor's page loads it)
-  vm.runInContext(`${fs.readFileSync(path.join(root, 'vendor', 'cef', '30_core.js'), 'utf8')};this.__R = { riserParts, STD, CLOZ, PVC_MM, encName };`, ctx, { filename: '30_core.js' });
+  vm.runInContext(fs.readFileSync(path.join(root, 'modules', 'cef', '20_isokit.js'), 'utf8'), ctx, { filename: '20_isokit.js' }); // ((beta 7.19, riser detail) the isometric model, shared: first, as the editor's page loads it)
+  vm.runInContext(`${fs.readFileSync(path.join(root, 'modules', 'cef', '30_core.js'), 'utf8')};this.__R = { riserParts, STD, CLOZ, PVC_MM, encName };`, ctx, { filename: '30_core.js' });
   const R = ctx.__R, K = R.riserParts(0, R.STD.msg - R.CLOZ), s = T.riserStd(), f1 = (v) => +(+v).toFixed(1);
   assert.equal(s.pipeL, f1(K.giTop), 'the G.I. riser pipe: from the ground to its top'); assert.equal(s.guardL, f1(K.ugTop - K.giTop), 'the U-guard: from there to its top');
   assert.deepEqual([s.pipeL, s.guardL, s.encW, s.encH, s.pipeD, s.cdD, s.cdR], [2.7, 1.9, 0.47, 1.73, '114.3', '114.3', 2]);

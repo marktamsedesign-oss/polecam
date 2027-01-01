@@ -1,4 +1,4 @@
-/* (beta 7.33) The splicing details' page (vendor/splice/splice.html and page/*.js) in the app's frame, with the app's own host, on a made-up
+/* (beta 7.33) The splicing details' page (modules/splice/splice.html and page/*.js) in the app's frame, with the app's own host, on a made-up
    project (tests/splice-fixture.cjs: every name, ID, place and number is made up). Run: node --test tests/splice-page.spec.cjs
    - From the Drawing: the page opens on the project (its name, As-Plan), nothing written by opening it; the questions answered (where the work
      starts, where its fibers go, how many fibers), one splice made at a closure by tapping a fiber on each side; Done closes it and the app
@@ -50,7 +50,7 @@ async function open(o) {
   o = o || {};
   const ctx = await browser.newContext(o.phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, serviceWorkers: 'block' }
     : { viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, serviceWorkers: 'block' });
-  await ctx.route('**/*', (r) => { const u = r.request().url(); if (!u.startsWith(base)) return r.abort(); if (o.noPipe && /\/vendor\/splice\/pipe\.js(\?|$)/.test(u)) return r.fulfill({ status: 404, body: '' }); return r.continue(); });
+  await ctx.route('**/*', (r) => { const u = r.request().url(); if (!u.startsWith(base)) return r.abort(); if (o.noPipe && /\/modules\/splice\/pipe\.js(\?|$)/.test(u)) return r.fulfill({ status: 404, body: '' }); return r.continue(); });
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const b = F.build();
@@ -69,7 +69,7 @@ async function open(o) {
 }
 const wait = (page, ms) => page.waitForTimeout(ms);
 async function until(fn, what, ms) { const t0 = Date.now(); let v; while (Date.now() - t0 < (ms || 15000)) { v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 150)); } throw new Error(`waited for ${what}: ${JSON.stringify(v)}`); }
-async function frameOf(page) { let fr = null; for (let i = 0; i < 120 && !fr; i++) { await wait(page, 250); fr = page.frames().find((f) => /vendor\/splice\/splice\.html/.test(f.url())); } assert.ok(fr, 'the page\'s frame'); return fr; }
+async function frameOf(page) { let fr = null; for (let i = 0; i < 120 && !fr; i++) { await wait(page, 250); fr = page.frames().find((f) => /modules\/splice\/splice\.html/.test(f.url())); } assert.ok(fr, 'the page\'s frame'); return fr; }
 /** The page open and ready (its project read, drawn). */
 async function ready(page) {
   const fr = await frameOf(page);

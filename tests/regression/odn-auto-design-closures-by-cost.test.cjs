@@ -2,7 +2,7 @@
    What the owner asked for: "Can we minimize the propose closures for ODN auto design? Closure is priced at 35k php per material and 72C at 768 php per meter and a 12C at 320 php per meter and then a cable attachment to electrical fee of 450 php per cable attachment per year, knowing all of these, can the app decide when to put a closure
    in a more economical way? atleast this is for ODN auto design rule, the other network type will retain its rule on where and when to place it."
    Before: a closure wherever a sub-feeder turned off the feeder, however near the one before.
-   Found: 2027-01-01. Fixed in: Beta 8.2 / 2.46.2 (vendor/odn/cost.js).
+   Found: 2027-01-01. Fixed in: Beta 8.2 / 2.46.2 (modules/odn/cost.js).
    Changed on purpose in Beta 8.3 / 2.46.3 (the owner, later on 1 Jan 2027: "can you propose the lowest cost by design? and then do not show the cost or the calculation. we do not need that."; asked whether the main feeder may be left out when that is cheaper, the owner chose "Lowest cost always"): the lowest
    cost is what is proposed, always. Before, the feeder stayed whole (27 Dec 2026: "Feeder will always be the main trunk") and the cheaper design was only offered, with its price.
    The rules: a sub-feeder starts at a closure nearer the OLT, or at the ODF, and runs beside the feeder, where its metres of 12C and its attachments (450 a year, 5 years) cost less than a closure; the feeder ends at the last closure it is needed at, or is left out; a closure may stand on any pole of the feeder; of all ways to do that the
@@ -11,7 +11,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every street and pole is made up (_odntown.cjs).
    Run: node --test tests/regression/odn-auto-design-closures-by-cost.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), K = require('../../app/vendor/odn/cost.js'), L = require('../../app/vendor/odn/link.js'), X = require('../../app/vendor/odn/spl.js'), W = require('./_odntown.cjs');
+const { test } = require('node:test'), assert = require('node:assert/strict'), K = require('../../app/modules/odn/cost.js'), L = require('../../app/modules/odn/link.js'), X = require('../../app/modules/odn/spl.js'), W = require('./_odntown.cjs');
 const PR = K.PR, line = (d) => { const P = [['olt', 0]].concat(d.map((x, i) => [`p${i + 1}`, x])), M = new Map(P); return { ids: P.map((q) => q[0]), at: (id) => ({ x: M.has(id) ? M.get(id) : 0, y: 0, pole: id !== 'olt' }) }; };
 test('the owner\'s prices; a size between the two on their line', () => {
   assert.deepEqual(PR, { clo: 35000, c12: 320, c72: 768, att: 450, years: 5 }); assert.equal(K.per(PR, 12), 320); assert.equal(K.per(PR, 72), 768); assert.ok(Math.abs(K.per(PR, 24) - 409.6) < 0.01); assert.ok(K.per(PR, 144) > 768);

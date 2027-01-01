@@ -383,7 +383,7 @@
         + `<ExtendedData><Data name="status"><value>Existing</value></Data><Data name="reference_only"><value>yes</value></Data><Data name="kind"><value>${xmlEsc(c.kind)}</value></Data><Data name="length_m"><value>${(+c.len || 0).toFixed(1)}</value></Data><Data name="from"><value>${xmlEsc(c.from)}</value></Data><Data name="to"><value>${xmlEsc(c.to)}</value></Data><Data name="side"><value>${xmlEsc(c.side)}</value></Data></ExtendedData>`
         + `<LineString><tessellate>1</tessellate><coordinates>${c.pts.map(ll2).join(' ')}</coordinates></LineString></Placemark>`).join('\n')}\n</Folder>\n`;
     }
-    if (o.extra && o.extra.kml) { styles.push(...(o.extra.styles || [])); route = o.extra.kml + route; } // ((beta 7.72, ODN session 11) an ODN project's network: its folders first (vendor/odn/kmz.js))
+    if (o.extra && o.extra.kml) { styles.push(...(o.extra.styles || [])); route = o.extra.kml + route; } // ((beta 7.72, ODN session 11) an ODN project's network: its folders first (modules/odn/kmz.js))
     const by = o.exportedBy ? `<description>${xmlEsc(o.exportedBy)}</description><ExtendedData><Data name="exported_by"><value>${xmlEsc(o.exportedBy)}</value></Data></ExtendedData>\n` : '';
     const folders = Object.keys(KML_EL).filter((k) => marks[k]).map((k) => `<Folder><name>${KML_EL[k][0]}</name>\n${marks[k].join('\n')}\n</Folder>`).join('\n') || '<Folder><name>Poles</name>\n</Folder>';
     return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${xmlEsc(o.project || 'G-eSAA')}</name>\n${by}${styles.join('\n')}\n${route}${folders}</Document></kml>\n`;

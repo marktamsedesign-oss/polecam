@@ -236,7 +236,7 @@ test('the Splicing details: the button, Add them from it (the app asks), straigh
   try {
     await R.closeAll(page); const op = page.evaluate(() => window.__polecam.splice.open());
     const a = await R.asked(page, 8000); assert.ok(a, 'asked before the Splicing details'); assert.deepEqual(a.b, ['Not now', 'Add them']); await R.press(page, 'Not now'); await op;
-    let fr = null; for (let i = 0; i < 120 && !fr; i++) { await page.waitForTimeout(250); fr = page.frames().find((f) => /vendor\/splice\/splice\.html/.test(f.url())); }
+    let fr = null; for (let i = 0; i < 120 && !fr; i++) { await page.waitForTimeout(250); fr = page.frames().find((f) => /modules\/splice\/splice\.html/.test(f.url())); }
     await fr.waitForFunction(() => window.AskPage && window.AskPage.state && window.AskPage.state.A && window.AskPage.state.model, null, { timeout: 30000 }); await page.waitForTimeout(1500);
     assert.equal(await fr.evaluate(() => { const b = document.getElementById('acloBtn'); return b ? b.textContent : ''; }), 'Add 4 dummy NAPs', 'the page: the button');
     await fr.evaluate(() => document.getElementById('acloBtn').click());

@@ -1,4 +1,4 @@
-/* (templates, Digester) the DXF synthesizer (vendor/synth/dxfsynth.js, in Node) on a client's FINISHED plan. The owner: "the digester learning from
+/* (templates, Digester) the DXF synthesizer (modules/synth/dxfsynth.js, in Node) on a client's FINISHED plan. The owner: "the digester learning from
    clients' finished plans. Learning means copying the template but replacing the details necessary to the project. Example: the plan itself, the
    project details, sheets to print details. Geo add sheet, vicinity, pmi and so on". The made-up finished plan tests/fixtures/client-d-made-up-plan.dxf
    (tests/fixtures/mkclient.py d: metres, 14 poles along a proposed and an existing cable, their IDs, numbers in circles, lat / long, span lengths, a
@@ -25,7 +25,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', 'app'), FX = path.join(__dirname, 'fixtures');
-const T = require(path.join(root, 'dxftpl.js')), G = require(path.join(root, 'vendor', 'synth', 'dxfsynth.js'));
+const T = require(path.join(root, 'dxftpl.js')), G = require(path.join(root, 'modules', 'synth', 'dxfsynth.js'));
 const SRC = fs.readFileSync(path.join(FX, 'client-d-made-up-plan.dxf'), 'utf8');
 const DG = G.digest(SRC, 'client-d-made-up-plan.dxf'), P = DG.plan, MAP = G.proposal(DG);
 let MADE = null; const made = () => MADE || (MADE = G.make(SRC, MAP, DG));

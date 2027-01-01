@@ -7,7 +7,7 @@
      12C LIGHT aerial cable on from it: the CEF adds the closure on the riser pole (where the two meet).
    - CEDAR POINT's CEF plan: an existing cabin with an open rack and a proposed 48F ODF in it, a proposed riser pole where the As-Plan's
      last pole before the site stands (TP-1005), a proposed closure drawn on it, the 72C DUCT UG cable from the cabin to it.
-   build(): { name, recs, meta } as the app keeps them (the CEF plans in meta.cef.plans, made with the CEF's own engine, vendor/cef). */
+   build(): { name, recs, meta } as the app keeps them (the CEF plans in meta.cef.plans, made with the CEF's own engine, modules/cef). */
 'use strict';
 const vm = require('node:vm');
 const fs = require('node:fs');
@@ -23,7 +23,7 @@ const ll = (e, n) => [Math.round((LAT0 + n / 110600) * 1e7) / 1e7, Math.round((L
 /** The CEF's engine in a context of its own (its sketches made as its editor makes them). */
 function cefEngine() {
   const ctx = vm.createContext({ console, Math, Date, JSON }); ctx.self = ctx; ctx.window = ctx;
-  for (const f of ['20_isokit.js', '30_core.js', '40_iso.js', '50_export.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'app', 'vendor', 'cef', f), 'utf8'), ctx, { filename: f });
+  for (const f of ['20_isokit.js', '30_core.js', '40_iso.js', '50_export.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'app', 'modules', 'cef', f), 'utf8'), ctx, { filename: f });
   return ctx;
 }
 

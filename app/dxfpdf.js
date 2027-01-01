@@ -18,19 +18,19 @@
      in the PDF only when a page uses it: a PDF without them is as before, byte for byte), a narrow one in Helvetica narrowed, an SHX one as before; a
      text's underline (TEXT %%u, MTEXT \L … \l) a line under it. planList's texts say their family (ff: 1 Times, 2 Courier; none: Helvetica).
    (beta 7.57, the template's fonts) every text style of the template is read (its font file, its big font, its width factor, oblique angle, fixed height,
-     bold and italic, its TrueType family) and looked up in ONE font map, vendor/fonts/gefonts.js, the Drawing's too: the PDF embeds the open fonts
+     bold and italic, its TrueType family) and looked up in ONE font map, modules/fonts/gefonts.js, the Drawing's too: the PDF embeds the open fonts
      bundled with the app that its pages use, cut to the characters used (their own widths, a map to Unicode so its text is found and copied); an
      SHX font's text is its Hershey strokes at the line weight. A font that is not bundled: its nearest, said once (report.fonts). A font's file
      that cannot be read or embedded never stops an export: that font as before (Helvetica, Times, Courier by name), and said (report.fontFail). */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./dxftpl.js'), require('./reports.js'), require('./vendor/fonts/gefonts.js'));
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./dxftpl.js'), require('./reports.js'), require('./modules/fonts/gefonts.js'));
   else {
     // ((beta 7.57, the template's fonts) loaded where the font map is not yet (the app loads it first; a page, a worker or a test may not): the map and
     // its fonts' measures are read now, from beside this file, before it is made, so that it can be called at once (a worker: importScripts; a page:
     // read and run in place as a script of its own). Not read: made all the same, its texts' fonts not known (a later map is used once it is there)
     if (!root.GeFonts) {
       const at = (root.document && root.document.currentScript && root.document.currentScript.src) || (root.location && root.location.href) || '';
-      for (const f of ['vendor/fonts/fontdata.js', 'vendor/fonts/gefonts.js']) {
+      for (const f of ['modules/fonts/fontdata.js', 'modules/fonts/gefonts.js']) {
         const u = at ? new URL(f, at).href : f;
         try {
           if (!root.document && typeof root.importScripts === 'function') root.importScripts(u);
@@ -70,7 +70,7 @@
 
   /* ---- MTEXT and TEXT strings ---- */
   /* ((beta 7.57, a letter that is not English) \U+XXXX is how a DXF writes a character outside its own letters (the CEF export writes Ñ, a dash, a curly
-     quote so: vendor/cef/50_export.js dxfStr). Read back in an MTEXT and, since this beta, in a TEXT and an attribute too: it was printed as the code.) */
+     quote so: modules/cef/50_export.js dxfStr). Read back in an MTEXT and, since this beta, in a TEXT and an attribute too: it was printed as the code.) */
   const uni = (s) => String(s).replace(/\\U\+([0-9A-Fa-f]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16)));
   function plain(s) {
     return uni(s).replace(/\\\\/g, '\u0001').replace(/\\[{}]/g, (m) => m[1])
@@ -86,7 +86,7 @@
   function colourRuns(raw, base) {
     const out = [[]], stack = []; let cur = { c: null, tc: null, ...base }, buf = '';
     const flush = () => { if (buf) { out[out.length - 1].push({ ...cur, s: buf }); buf = ''; } };
-    const font = (n, a) => { const k = mtFont(n, a); missed(k); return { ...k.f }; }; // ((beta 7.14, Text format) its family: Times, Courier, narrow) ((beta 7.57, the template's fonts) through the one font map, vendor/fonts/gefonts.js: an SHX font's Hershey font too)
+    const font = (n, a) => { const k = mtFont(n, a); missed(k); return { ...k.f }; }; // ((beta 7.14, Text format) its family: Times, Courier, narrow) ((beta 7.57, the template's fonts) through the one font map, modules/fonts/gefonts.js: an SHX font's Hershey font too)
     for (let i = 0; i < raw.length; i++) {
       const ch = raw[i], n = raw[i + 1];
       if (ch === '\\' && n !== undefined) {
@@ -122,7 +122,7 @@
   const CAP = 0.718; // Helvetica's capital height (AutoCAD's text height is the capitals' height)
   /* beta 7.4 / 2.45.6: a text's font: { b: bold, i: italic, x: an SHX font (AutoCAD's stroke fonts: simplex, romans, txt …) }.
      (beta 7.57, the template's fonts) The owner: "the on-screen Drawing and the exported plan PDF must show text the way the template DXF's text styles
-     define it". A font is looked up in ONE map, vendor/fonts/gefonts.js (F), read here and by the Drawing (app.js), so both pick the same font:
+     define it". A font is looked up in ONE map, modules/fonts/gefonts.js (F), read here and by the Drawing (app.js), so both pick the same font:
      - a TrueType font: one of the open fonts bundled with the app (f.fam: 0 Liberation Sans for Arial, 1 Liberation Serif for Times New Roman, 2
        Liberation Mono for Courier New, 3 Carlito for Calibri, 4 Caladea for Cambria, 5 DejaVu Sans for Verdana and Tahoma; f.nw: a narrow font's
        width), laid out with that font's own widths (each of its four faces: an italic's too) and embedded in the PDF, cut to the characters used

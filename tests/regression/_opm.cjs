@@ -4,7 +4,7 @@
 const assert = require('node:assert/strict');
 const R = require('./_app.cjs'), N = require('./_odn.cjs'), W = require('./_odnnet.cjs'), Q = require('./_odnpage.cjs');
 const P = 'DEMO METER', copy = (x) => JSON.parse(JSON.stringify(x));
-const frame = async (page) => { let fr = null; for (let i = 0; i < 100 && !fr; i++) { fr = page.frames().find((f) => /vendor\/odn\/splice\.html/.test(f.url())) || null; if (!fr) await page.waitForTimeout(100); } assert.ok(fr, 'the splicing page'); await fr.waitForSelector('#olMap', { timeout: 15000 }); await page.waitForTimeout(350); return fr; };
+const frame = async (page) => { let fr = null; for (let i = 0; i < 100 && !fr; i++) { fr = page.frames().find((f) => /modules\/odn\/splice\.html/.test(f.url())) || null; if (!fr) await page.waitForTimeout(100); } assert.ok(fr, 'the splicing page'); await fr.waitForSelector('#olMap', { timeout: 15000 }); await page.waitForTimeout(350); return fr; };
 /** A NAP's power meter test, opened by itself as the map does. */
 async function test(page, pole) { await page.evaluate((k) => { const p = window.__polecam.points.find((x) => x.poleId === k); window.__polecam.splice.open('', { test: `${p.id}:1` }); }, pole); return frame(page); }
 async function open(env, o) {

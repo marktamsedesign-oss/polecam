@@ -10,7 +10,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 'use strict';
 const { test } = require('node:test'), assert = require('node:assert/strict');
-const L = require('../../app/vendor/odn/link.js'), X = require('../../app/vendor/odn/spl.js'), W = require('./_odntown.cjs'), meta = { odn: { ver: 1, nap: 16, sp: 2 } }; /* (changed on purpose in beta 7.83, the owner, 29 Dec 2026: a NAP 1x16 is one 1:16 in Version 1 too): this town on two 1:8s, as it was made; one 1:16 each: odn-v1-nap-is-one-1x16.test.cjs */
+const L = require('../../app/modules/odn/link.js'), X = require('../../app/modules/odn/spl.js'), W = require('./_odntown.cjs'), meta = { odn: { ver: 1, nap: 16, sp: 2 } }; /* (changed on purpose in beta 7.83, the owner, 29 Dec 2026: a NAP 1x16 is one 1:16 in Version 1 too): this town on two 1:8s, as it was made; one 1:16 each: odn-v1-nap-is-one-1x16.test.cjs */
 /** The promises every Version 1 design keeps. */
 function check(D) {
   const T = D.T, cab = new Map(T.cables.map((c) => [c.fid, c])), nap = new Map(T.naps.map((z) => [z.key, z])); assert.equal(D.why || '', ''); assert.deepEqual(T.notes.map((n) => n.t), []); assert.ok(D.runs.every((r) => r.role === 'feeder' || r.cores === 12), 'every other cable 12C'); assert.equal(D.runs.some((r) => r.role === 'second'), false, 'no second cable on Version 1');

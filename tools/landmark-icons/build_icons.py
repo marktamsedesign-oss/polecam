@@ -2,7 +2,7 @@
 """G-eSAA landmark icons (v2.35.6): the icons of the OpenStreetMap street map (OpenStreetMap Carto) and, where it has none,
 Mapbox Maki. Both are public domain (CC0 1.0).
 
-Makes, in vendor/icons/:
+Makes, in modules/icons/:
   landmarks.js         which icon and colour each kind of place gets (OpenStreetMap / Protomaps kinds and the Geofabrik
                        classes of the road packs), and where each icon is in the picture below
   landmarks.png        all icons in their colours, 32 x 32 px each (the offline map draws them at 16 px)
@@ -12,7 +12,7 @@ Makes, in vendor/icons/:
 Needs: Python 3.8+, and for the picture Playwright with Chromium (pip install playwright).
   git clone --depth 1 https://github.com/gravitystorm/openstreetmap-carto.git
   git clone --depth 1 https://github.com/mapbox/maki.git
-  python3 build_icons.py --carto openstreetmap-carto --maki maki --out ../../app/vendor/icons
+  python3 build_icons.py --carto openstreetmap-carto --maki maki --out ../../app/modules/icons
 """
 import argparse, json, math, os, re, sys, xml.etree.ElementTree as ET
 

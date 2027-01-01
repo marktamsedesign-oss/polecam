@@ -5,7 +5,7 @@
      projects up one level; it never deletes projects. Search finds projects inside folders (closed too) and shows where each one is."
      The folders are on this phone only: S.projFolders = [{ id, name, parent, open }] and S.meta[project].folder = a folder's id, kept with the
      settings. A project's name and its records are never touched. A share does not carry the folder; a project's backup does (pfMetaOut), so a
-     restore on another phone makes its folders again. The logic with no screen: vendor/projfold/projfold.js (GeProjFold).
+     restore on another phone makes its folders again. The logic with no screen: modules/projfold/projfold.js (GeProjFold).
      The same rows, picks, drag and menu in both lists: Projects (#taskList, on a phone and a computer) and the Projects pane of a computer
      (#ppRows), in the way and the look of the Globe's Layers (nothing of the Globe's files is changed). Until a folder is made both lists are
      as before, with one "New folder" button each. Nothing of a name goes to the app log: kinds and counts only. */

@@ -83,7 +83,7 @@ async function openPage(o) {
 }
 /** The page's frame once ready(it) (after the page opened again: ‹ Back to splicing). */
 async function frameOf(page, ready) {
-  for (let i = 0; i < 160; i++) { await page.waitForTimeout(250); const f = page.frames().find((x) => /vendor\/splice\/splice\.html/.test(x.url())); if (f && await f.evaluate(ready).catch(() => false)) return f; }
+  for (let i = 0; i < 160; i++) { await page.waitForTimeout(250); const f = page.frames().find((x) => /modules\/splice\/splice\.html/.test(x.url())); if (f && await f.evaluate(ready).catch(() => false)) return f; }
   return null;
 }
 const wait = (page, ms) => page.waitForTimeout(ms);

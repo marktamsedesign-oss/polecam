@@ -2,12 +2,12 @@
    the same model as CL-0002".
    Before: a closure on a pole where an LCP and its N01 stand too opened with all of them in one picture, drawn as a NAP box, its feed spliced straight into the 1:4, and the link of its NAPs lit.
    Found: 2026-12-30. Fixed in: Beta 7.86 / 2.45.88.
-   The rules (vendor/odn/ends.js closureOnly): a closure's panel shows the closure: the round base, the cable that comes and goes on, each cable that starts in it (the first one goes to the box on that pole), and the splices between them; no NAP is lit until a fiber is picked.
+   The rules (modules/odn/ends.js closureOnly): a closure's panel shows the closure: the round base, the cable that comes and goes on, each cable that starts in it (the first one goes to the box on that pole), and the splices between them; no NAP is lit until a fiber is picked.
    The LCP and the NAP of that pole are one tap away and open as before. A splice changed there is changed in the plan, as in any other closure.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up (_odnnet.cjs).
    Run: node --test tests/regression/odn-closure-panel-shows-the-closure.spec.cjs */
 'use strict';
-const { test, before, after } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), R = require('./_app.cjs'), W = require('./_odnnet.cjs'), Q = require('./_odnpage.cjs'), M = require('./_odnspl.cjs'), E = require(path.join(__dirname, '../../app/vendor/odn/ends.js')); let env; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
+const { test, before, after } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), R = require('./_app.cjs'), W = require('./_odnnet.cjs'), Q = require('./_odnpage.cjs'), M = require('./_odnspl.cjs'), E = require(path.join(__dirname, '../../app/modules/odn/ends.js')); let env; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
 /** The made-up network with an LCP and its N01 on the pole of the first closure. */
 const box = (id) => (id === 'f2' ? { nap: true, nap2: true, boq: { clo: '72C', cloSt: 'New', napType: 'LCP 1x4', napSt: 'New', nap2Type: 'NAP 1x16', nap2St: 'New' } } : null);
 test('the closure as a place: its cables and its splices, not the boxes of its pole', () => {

@@ -274,7 +274,7 @@ async function walkAll(page, desk) {
   });
   await go('splice', async () => {
     assert.equal(await page.evaluate(() => window.__polecam.splice.open(null)), true, 'the splicing details open');
-    const fr = await frameOf(page, /vendor\/splice\/splice\.html/); await page.waitForTimeout(2000); bad.push(...await walk(page, `${W}-splice`, fr));
+    const fr = await frameOf(page, /modules\/splice\/splice\.html/); await page.waitForTimeout(2000); bad.push(...await walk(page, `${W}-splice`, fr));
   });
   return bad;
 }
@@ -291,7 +291,7 @@ async function pick(page, id) {
 }
 async function frameOf(page, re) { let fr = null; for (let i = 0; i < 100 && !fr; i++) { await page.waitForTimeout(250); fr = page.frames().find((f) => re.test(f.url())); } assert.ok(fr, `the frame ${re}`); return fr; }
 async function cefFrame(page) {
-  const fr = await frameOf(page, /vendor\/cef\/cef\.html/);
+  const fr = await frameOf(page, /modules\/cef\/cef\.html/);
   await fr.waitForFunction(() => window.CEF && CEF.ready && CEF.ready(), null, { timeout: 30000 });
   await fr.evaluate(() => { const s = sampleSite(); s.sample = false; CEF.test.start(s); CEF.flush(); }); await page.waitForTimeout(600);
   return fr;
@@ -383,7 +383,7 @@ test('Same as the phone follows the phone\'s dark mode as it changes, the CEF pl
   await fr.evaluate(() => document.getElementById('bDone').click()); await page.waitForTimeout(800); await home(page);
   // the splicing details
   assert.equal(await page.evaluate(() => window.__polecam.splice.open(null)), true);
-  const sp = await frameOf(page, /vendor\/splice\/splice\.html/); await page.waitForTimeout(1500);
+  const sp = await frameOf(page, /modules\/splice\/splice\.html/); await page.waitForTimeout(1500);
   const spl = () => sp.evaluate(() => ({ attr: document.documentElement.getAttribute('data-theme'), desk: getComputedStyle(document.querySelector('.stage')).backgroundColor, body: getComputedStyle(document.body).backgroundColor }));
   assert.deepEqual(await spl(), { attr: 'light', desk: 'rgb(217, 224, 234)', body: 'rgb(238, 241, 246)' });
   await page.emulateMedia({ colorScheme: 'dark' }); await until(async () => (await spl()).attr === 'dark', 'the splicing details dark');

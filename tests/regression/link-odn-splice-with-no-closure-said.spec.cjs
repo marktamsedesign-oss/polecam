@@ -7,7 +7,7 @@
    Run: node --test tests/regression/link-odn-splice-with-no-closure-said.spec.cjs */
 'use strict';
 const { test, before, after } = require('node:test'), assert = require('node:assert/strict');
-const R = require('./_app.cjs'), N = require('./_odn.cjs'), W = require('./_odnnet.cjs'), V = require('./_odnv1.cjs'), Q = require('./_odnpage.cjs'), K = require('./_link.cjs'), O = require('../../app/vendor/odn/odn.js');
+const R = require('./_app.cjs'), N = require('./_odn.cjs'), W = require('./_odnnet.cjs'), V = require('./_odnv1.cjs'), Q = require('./_odnpage.cjs'), K = require('./_link.cjs'), O = require('../../app/modules/odn/odn.js');
 let env = null; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
 const bare = (id) => (id === 'f2' || id === 'f4' ? { closure: false, closureId: '', boq: {} } : null), on = (L) => L.map((t) => /\bDP-[A-Z0-9]+/.exec(t)).filter(Boolean).map((m) => m[0]).sort(), said = (L) => L.filter((t) => /no closure/i.test(t));
 const row = (r) => r.map((x) => x.t), clos = async (page) => (await page.evaluate(() => window.__polecam.boqRows())).filter((r) => r[0] === 'Closure').map((r) => [r[1], r[3]]);
@@ -35,7 +35,7 @@ test('the rule alone, on both versions: where a sub-feeder leaves the feeder and
   const none = (id, more) => { const b = bare(id); return b && id === 'f2' ? { ...b, ...more } : b; }, f4 = [['f4', 72]];
   assert.deepEqual(at(W, { box: bare, pts: [['pin', 124, 3, { element: 'Closure', poleId: 'CL-09', boq: { clo: '72C' } }]] }, 2), f4, 'a closure pin'); assert.deepEqual(at(W, { box: (id) => none(id, { nap: true, boq: { napType: 'Dummy NAP' } }) }, 2), f4, 'a dummy NAP'); assert.equal(at(W, { box: (id) => none(id, { nap: true, boq: { napType: 'NAP 1x16', napSt: 'Existing' } }) }, 2).length, 2, 'another network\'s NAP');
   /* the same poles as the splicing counts splices on */
-  const X = require('../../app/vendor/odn/spl.js'), gone = (G) => ({ ...G, records: G.records.map((r) => (r.closure ? { ...r, closure: false, closureId: '', boq: {} } : r)) });
+  const X = require('../../app/modules/odn/spl.js'), gone = (G) => ({ ...G, records: G.records.map((r) => (r.closure ? { ...r, closure: false, closureId: '', boq: {} } : r)) });
   for (const [D, ver] of [[W, 2], [V, 1]]) for (const o of [{}, cut('f3'), cut('f2'), { no: ['r4'] }, { no: ['r2'] }]) { const G = gone(D.net(o)), M = { odn: { ver } }, T = O.tree(G, M), B = X.recompute(G, M, { A: {} }).plan, box = new Set(O.boxes(G, Object.fromEntries(G.runs.flatMap((r) => r.path.map((i) => [i, 1])))).map((b) => b.pole)); assert.deepEqual(T.bare.map((x) => x.pole).sort(), B.splices.filter((q) => q.n > 0 && !box.has(q.id)).map((q) => q.id).sort(), JSON.stringify([ver, Object.keys(o)])); }
   /* a cable of existing ones only: not this network's splice */
   const ex = W.net({ box: bare }); ex.runs.forEach((r) => { r.ex = true; }); assert.deepEqual(O.tree(ex, { odn: { ver: 2 } }).bare, []);

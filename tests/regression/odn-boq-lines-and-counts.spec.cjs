@@ -8,7 +8,7 @@
 'use strict';
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const R = require('./_app.cjs'), N = require('./_odn.cjs'), W = require('./_odnnet.cjs'), O = require('../../app/vendor/odn/odn.js');
+const R = require('./_app.cjs'), N = require('./_odn.cjs'), W = require('./_odnnet.cjs'), O = require('../../app/modules/odn/odn.js');
 let env; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
 const box = (id) => (id === 'a7' ? { boq: { napType: 'NAP 1x8', napSt: 'New' } } : null), rows = (page) => page.evaluate(() => window.__polecam.boqRows()), pick = (B, re) => B.filter((r) => re.test(r[0])).map((r) => r.slice(0, 4));
 

@@ -1,4 +1,4 @@
-"""PaddleOCR's English letter reader (en_PP-OCRv4_rec.onnx, Apache 2.0) as a list of steps and its numbers in 8 bits, for vendor/odn/meternet.js: python ppexport.py MODEL.onnx OUT"""
+"""PaddleOCR's English letter reader (en_PP-OCRv4_rec.onnx, Apache 2.0) as a list of steps and its numbers in 8 bits, for modules/odn/meternet.js: python ppexport.py MODEL.onnx OUT"""
 import sys, json, numpy as np, onnx
 from onnx import numpy_helper as nh
 m = onnx.load(sys.argv[1]); out = sys.argv[2]; C = {t.name: nh.to_array(t) for t in m.graph.initializer}; N = []

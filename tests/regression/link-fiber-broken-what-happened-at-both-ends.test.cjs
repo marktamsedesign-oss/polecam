@@ -1,13 +1,13 @@
 /* Regression test (data link 66; the owner, 1 Jan 2027, after trying Beta 8.2).
    What the owner asked for: "the broken tag be viewable on the other end of that cable connected to it. tag and remarks also to be properly tag what really happen."
    Before: a tag could not say what happened; the ODF's drawing and its page did not say it; a fiber in use could not be tagged on CORE and ACCESS.
-   Found: 2027-01-01. Fixed in: Beta 8.3 / 2.46.3 (vendor/splice/fibmark.js, one rule for every network type).
+   Found: 2027-01-01. Fixed in: Beta 8.3 / 2.46.3 (modules/splice/fibmark.js, one rule for every network type).
    The rules (CORE, ACCESS and the ODN): what happened, the metres and from where, the remarks and the day are kept with the cable's fiber, so both its ends read the same; it is on the detailed drawing at both ends, at an ODF among its port notes; a fiber in use when it was tagged keeps its work: nothing is moved until the user says so, then another
    fiber is taken; taken off from either end, all of it goes; an As-Built and a share carry it (it is in the splicing's answers, by the ids of the records); the words on the drawing never run over others.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, number and place is made up (tests/splice-fixture.cjs, _odnnet.cjs).
    Run: node --test tests/regression/link-fiber-broken-what-happened-at-both-ends.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), F = require('../splice-fixture.cjs'), V = path.resolve(__dirname, '../../app/vendor/splice'); require(path.join(V, 'splice.js')); require(path.join(V, 'ask.js')); const PIPE = require(path.join(V, 'pipe.js')), FM = require(path.join(V, 'fibmark.js')), AK = globalThis.Ask, SP = globalThis.Splice, C = require('./_sheetcheck.cjs'), H = require('./_odnspl.cjs'), X = H.X;
+const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), F = require('../splice-fixture.cjs'), V = path.resolve(__dirname, '../../app/modules/splice'); require(path.join(V, 'splice.js')); require(path.join(V, 'ask.js')); const PIPE = require(path.join(V, 'pipe.js')), FM = require(path.join(V, 'fibmark.js')), AK = globalThis.Ask, SP = globalThis.Splice, C = require('./_sheetcheck.cjs'), H = require('./_odnspl.cjs'), X = H.X;
 const txt = (D) => D.sheets.flatMap((s) => s.prims.filter((p) => p.k === 'tx').map((p) => p.s)), S1 = 'd7site01', K1 = 'd7f1~d7site01~d7tp12';
 test('the rule: tagged, what happened, the metres from where they were typed, taken off at either end; the older tags read as before', () => {
   const nm = (x) => ({ a: 'CL-0712', b: 'ODF-01' }[x] || ''), A = {}; FM.tag(A, { end: 'a', k: 'k', F: [5, 6], at: 'a', date: '2027-01-01', use: (f) => f === 6 }); assert.deepEqual(A, { fmark: { a: { k: { 5: 'broken', 6: 'inuse' } } }, fnote: { k: { 5: { at: 'a', date: '2027-01-01' }, 6: { at: 'a', date: '2027-01-01' } } } });

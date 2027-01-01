@@ -19,7 +19,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', 'app');
-const T = require(path.join(root, 'dxftpl.js')), PDF = require(path.join(root, 'dxfpdf.js')), G = require(path.join(root, 'vendor/synth/dxfsynth.js'));
+const T = require(path.join(root, 'dxftpl.js')), PDF = require(path.join(root, 'dxfpdf.js')), G = require(path.join(root, 'modules/synth/dxfsynth.js'));
 const FX = path.join(__dirname, 'fixtures'), seed = (n) => fs.readFileSync(path.join(FX, n), 'utf8');
 const SEEDS = { square: seed('plan-seed-made-up-square.dxf'), kit: seed('plan-seed-made-up-kit.dxf') };
 const E0 = 787300, N0 = 786100, ll = (E, N) => ({ lat: 7.1 + (N - N0) / 110574, lon: 125.6 + (E - E0) / 110400 });

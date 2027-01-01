@@ -1,13 +1,13 @@
 /* Regression test. The owner, 29 Dec 2026 (photo 4): "also the plan crosses non road routing or within a property, it should not do it, on this cases, a pull-off or a cross over is needed, or if span is to high (60m and up)
    then a propose pole on the corner is need." On the photo a cable of Auto design went 62 m from a pole before a street corner straight over the lot to the pole at the next one.
    Found: 2026-12-29. Fixed in: Beta 7.83 / 2.45.85.
-   The rule (vendor/odn/link.js: LEAN, CORNER, corners), for Auto design and Link like a planner, where the roads are known: no span goes more than 4 m farther into the lots than its poles stand. Round a corner, two poles
+   The rule (modules/odn/link.js: LEAN, CORNER, corners), for Auto design and Link like a planner, where the roads are known: no span goes more than 4 m farther into the lots than its poles stand. Round a corner, two poles
    less than 60 m apart: a pull-off held by three poles, each messenger along a road; where none fits, a cross-over held by four; no poles for either, or 60 m and more: a new pole at the corner. Poles that need none of these
    come first. Nothing stands and no cable starts at a pull-off. No roads known: as before.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every street and pole is made up (_odncorner.cjs, _odntown.cjs).
    Run: node --test tests/regression/odn-corner-pull-off-or-new-pole.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), { W, corner } = require('./_odncorner.cjs'), L = require('../../app/vendor/odn/link.js'), X = require('../../app/vendor/odn/spl.js'), N = require('./_odn.cjs');
+const { test } = require('node:test'), assert = require('node:assert/strict'), { W, corner } = require('./_odncorner.cjs'), L = require('../../app/modules/odn/link.js'), X = require('../../app/modules/odn/spl.js'), N = require('./_odn.cjs');
 const meta = (ver) => ({ odn: { ver, nap: 16, ord: 1 } }), des = (I, ver) => L.design(I, { meta: meta(ver || 2) }), c0 = N.at(0, 0), KX = Math.cos(c0.lat * Math.PI / 180) * 111320, xy = (p) => [(+p.lon - c0.lon) * KX, (+p.lat - c0.lat) * 110574];
 const seg = (q, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy || 1e-9))); return Math.hypot(q[0] - a[0] - t * dx, q[1] - a[1] - t * dy); };
 /** How far the cables go into the lots: the metres from the nearest road, more than the span's poles stand (8 m at the least). */

@@ -66,7 +66,7 @@ async function openPage(o) {
   await page.waitForTimeout(1000);
   await page.evaluate(() => { const d = document.querySelector('dialog[open]'); if (d) d.close(); });
   assert.equal(await page.evaluate(() => window.__polecam.splice.open()), true);
-  let fr = null; for (let i = 0; i < 120 && !fr; i++) { await page.waitForTimeout(250); fr = page.frames().find((f) => /vendor\/splice\/splice\.html/.test(f.url())); }
+  let fr = null; for (let i = 0; i < 120 && !fr; i++) { await page.waitForTimeout(250); fr = page.frames().find((f) => /modules\/splice\/splice\.html/.test(f.url())); }
   assert.ok(fr, 'the page\'s frame');
   await fr.waitForFunction(() => window.AskPage && window.AskPage.state && window.AskPage.state.A && window.AskPage.state.model, null, { timeout: 30000 });
   await page.waitForTimeout(400);

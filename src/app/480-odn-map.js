@@ -20,7 +20,7 @@
     if (o.net) netPut(to, n); else odnPut(o.leg ? ODN.legPut(m, to) : { ver: to }, n); changedAfterApproval(n, 'network'); return true;
   }
   function netAfter() { cloMemo = null; persist(); renderProjects(); if ($('psCA')) { plNetRender(); renderPlanSet(); } if (typeof cloKick === 'function') cloKick('edit'); }
-  /* ---- (beta 7.72, ODN session 4) the network from the route (vendor/odn/odn.js tree: FEEDER and SUB-FEEDER, L901 …, N01 to N04, the second cable, the
+  /* ---- (beta 7.72, ODN session 4) the network from the route (modules/odn/odn.js tree: FEEDER and SUB-FEEDER, L901 …, N01 to N04, the second cable, the
      notes). Worked out from the records and the cables, never by hand; what a person sets (an LCP's fiber or number) is in meta.odn.lcp. ---- */
   let odnMemo = { k: '', v: null, runs: [] };
   /** (beta 7.76, data link 27) The IDs the app itself wrote on a record: any other one is a person's, and is the box's name everywhere (GeOdn.nameOf). */
@@ -176,7 +176,7 @@
       box.appendChild(G); });
     arRender(box, el);
   }
-  /* ---- (beta 7.72, ODN session 10; D18, D19) Link like a planner, and Auto design: a proposal on the map, dashed (vendor/odn/link.js works it out: the roads, the
+  /* ---- (beta 7.72, ODN session 10; D18, D19) Link like a planner, and Auto design: a proposal on the map, dashed (modules/odn/link.js works it out: the roads, the
      crossings, one feeder, the legs, the LCPs, the clusters' NAPs); a pole tapped is left out (tapped again: taken in); Accept writes the spans, the RUNs, the boxes and
      the closures as one Undo step (odnApp marks the boxes it put); the poles it can't reach are listed. ODN only: CORE and ACCESS keep the capture order. ---- */
   let odl = null, odlLayer = null, odlRd = null; const odlSteps = new Map(), ODL_BOX = ['nap', 'napId', 'nap2', 'nap2Id', 'closure', 'closureId'], ODL_BOQ = ['napType', 'napSt', 'napSz', 'nap2Type', 'nap2St', 'nap2Sz', 'cloSt', 'clo', 'cloAuto', 'cloNo', 'cloDn', 'odnApp', 'odnOn', 'napOdn', 'nap2Odn'];
@@ -236,7 +236,7 @@
     if (odl === q && q.R && !q.R.why) { const by = odlAt(); (q.R.poles || []).forEach((x) => by.set(String(x.id), x)); const L0 = q.R.runs[0].path.map((i) => odlLL(by, i)).filter(Boolean), h = $('odlCard').offsetHeight || 0; if (L0.length) map.fitBounds(L.latLngBounds(L0), { paddingTopLeft: [30, 80], paddingBottomRight: [odlPadR(), h + 20], maxZoom: 18, animate: false }); }
   }
   function odlRun() {
-    const q = odl; if (!q) return; if (q.how === 'way') { const t0 = Date.now(), I = odlIn(q.project, new Set()); q.R = odlLib().way({ ...I, spans: links().map((l) => [String(l[0]), String(l[1])]), roads: q.roads, lines: q.lines }, { from: q.from, to: q.to, cores: (CAB[q.cab] || {}).cores || 12, maxSpan: q.max, out: q.out }); odlLib().moved(q.R, q.mv); (q.R.poles || []).forEach((x) => { q.np[x.id] = x; }); q.I = I; LOG.info('odl.way', { ms: Date.now() - t0, spans: (q.R.spans || []).length, poles: (q.R.poles || []).length, roads: q.roads.length }); odlDraw(); odlCard(); return; } const I = odlIn(q.project, q.have), o = { maxSpan: q.max, meta: odlMeta(q), out: q.out, clusters: q.all ? 'all' : '', again: q.again, feeders: q.feeders, ...(q.how === 'auto' ? { low: true } : {}) /* (beta 8.3) the lowest cost, always (vendor/odn/cost.js); no cost is shown */ }, t = Date.now();
+    const q = odl; if (!q) return; if (q.how === 'way') { const t0 = Date.now(), I = odlIn(q.project, new Set()); q.R = odlLib().way({ ...I, spans: links().map((l) => [String(l[0]), String(l[1])]), roads: q.roads, lines: q.lines }, { from: q.from, to: q.to, cores: (CAB[q.cab] || {}).cores || 12, maxSpan: q.max, out: q.out }); odlLib().moved(q.R, q.mv); (q.R.poles || []).forEach((x) => { q.np[x.id] = x; }); q.I = I; LOG.info('odl.way', { ms: Date.now() - t0, spans: (q.R.spans || []).length, poles: (q.R.poles || []).length, roads: q.roads.length }); odlDraw(); odlCard(); return; } const I = odlIn(q.project, q.have), o = { maxSpan: q.max, meta: odlMeta(q), out: q.out, clusters: q.all ? 'all' : '', again: q.again, feeders: q.feeders, ...(q.how === 'auto' ? { low: true } : {}) /* (beta 8.3) the lowest cost, always (modules/odn/cost.js); no cost is shown */ }, t = Date.now();
     q.R = odlLib()[q.how === 'auto' ? 'design' : 'link']({ ...I, spans: links().map((l) => [String(l[0]), String(l[1])]), roads: q.roads, lines: q.lines, areas: arList() }, o); odlLib().moved(q.R, q.mv); (q.R.poles || []).forEach((x) => { q.np[x.id] = x; }); q.I = I; q.l0 = ((odnTree(q.project) || {}).lcps || []).length; LOG.info('odl.run', { how: q.how, ms: Date.now() - t, runs: q.R.runs.length, away: q.R.away.length, roads: q.roads.length, max: q.max, poles: (q.R.poles || []).length, feeders: q.feeders });
     odlDraw(); odlCard();
   }
@@ -463,7 +463,7 @@
     setRoute(st.snap.l, st.snap.f); changedAfterApproval(st.project, 'record'); cloMemo = null; await cloSync('route'); renderPoles(); if (st.odn0) arShow(); if (routeMode) routeRefresh(); LOG.info('odl.undo', { n, how: st.how }); cloBarHide(); toast(st.how === 'kmz' ? 'Undone: what came from the reference KMZ is taken back' : st.how === 'auto' ? `Undone: the design is taken back${stay.length ? `. ${ppStaySay(stay.sort())}` : ''}` : 'Undone: the cables are taken back', stay.length ? 6000 : 3000); return true;
   }
   /* ---- (beta 7.72, ODN session 11; D20) the reference KMZ's network into the project: its NAP pins, LCPs, the OLT, the POIs, the cables, the clusters and the boundaries
-     (what is what, and what is matched: vendor/odn/kmz.js). It says what it found before anything is written; one Undo, as an accepted design. ---- */
+     (what is what, and what is matched: modules/odn/kmz.js). It says what it found before anything is written; one Undo, as an accepted design. ---- */
   const odkLib = () => window.GeOdnKmz || null; let odkSaid = null;
   const odkList = (L) => { const a = L.filter(Boolean); return a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0] || ''; };
   /** What of it the project has already, in words. */
@@ -549,7 +549,7 @@
        meta.odn.naps           { NAP: [LCP, N] } an order set by hand; a NAP's own name stays on its record (typed: it wins everywhere)
        meta.odn.lcp[LCP].id    an LCP's own name: its NAPs' IDs start with it
        meta.odn.pre, preId     the OLT ID in front of every ID (kept from Project details)
-       splice2.A.nos           { LCP: number }: its ODF port was changed by hand on the splicing: that port's number (vendor/odn/spl.js follow)
+       splice2.A.nos           { LCP: number }: its ODF port was changed by hand on the splicing: that port's number (modules/odn/spl.js follow)
      An As-Built's numbers are its As-Plan's: they are changed there. ---- */
   const canNum = () => svPurpose(S.project) !== 'As-built' && permOk('edit'), ODN_LIKE = /^(?:.+_)?L\d{3}(?:_N\d\d)?$/i;
   /** The OLT ID in front, kept as Project details (or the OLT's pin) says it now. */
@@ -659,7 +659,7 @@
   async function odnShow(id) { const p = points.find((x) => String(x.id) === String(id)); if (!p) return; await closeAll(); hlClear(); hlId = p.id; hlFrom = 'odn'; hlQ = ''; hlDraw(); map.setView([+p.lat, +p.lon], Math.max(map.getZoom(), 19), { animate: false }); mapPulse(+p.lat, +p.lon); }
   /* ---- (beta 7.72, ODN session 6; D14, D15, D16, D20) the project's areas: a NAP's boundary (the houses it covers; two may not overlap) and a cluster (its
      lines read from its name's ending, "cluster1 - 40L"). Kept in meta.odn.areas, by id, so they travel with the project and into its As-Built; the rules
-     (overlap, line count, what a reference KMZ's polygons are) in vendor/odn/odn.js. Drawn on the map and the Drawing by tapping corners (arPick), or taken from
+     (overlap, line count, what a reference KMZ's polygons are) in modules/odn/odn.js. Drawn on the map and the Drawing by tapping corners (arPick), or taken from
      the reference KMZ (arTake). On the plan: planJob's job.areas. ---- */
   const arList = (name) => { const a = (pmeta(name || S.project).odn || {}).areas; return Array.isArray(a) ? a : []; };
   /** The project's NAP boxes: [{ key, id, rec }] (not its LCPs, not the dummy NAPs). */
@@ -863,7 +863,7 @@
   /* ---- (beta 7.77) An ODN project's network on the Map and the Drawing. The owner: "under MAP view, can you add the NAP box with NAP ID beside the pole it is attaching to?"; "is it possible that a link
      highlighter be seen also on the MAP and Drawing? and allow "x" or esc to cancel highlighter"; "under drawing and MAP, can you add a NAP bounday or cluster id polygon to be draw by the user?".
      - nb…: each new or existing NAP box and LCP beside its pole with its ID (never a dummy NAP); tapped or right-clicked: its menu (its record, its link, the splicing, its boundary).
-     - lk…: the way of a light, the same rules as the splicing page's highlighter (vendor/odn/trace.js), drawn on the Map and on the Drawing (along the plan's own lines); one at a time, kept while the
+     - lk…: the way of a light, the same rules as the splicing page's highlighter (modules/odn/trace.js), drawn on the Map and on the Drawing (along the plan's own lines); one at a time, kept while the
        user goes from page to page, off with ✕ or Esc. Shown only, never kept with the project.
      - ab…: the button that draws a NAP boundary or a cluster (arStart), on the Map and on the Drawing.
      CORE and ACCESS have none of these. ---- */
@@ -933,7 +933,7 @@
   const odnCabNames = (n) => { const T = odnTree(n), o = {}; ((T && T.cables) || []).forEach((c) => (c.fids || [c.fid]).forEach((f) => { o[f] = c.name; })); return o; };
   /* the link highlighter */
   let lk = null, lkLayer = null; const lkIs = (q0) => { const q = lkQ(q0); return !!lk && !!q && ['nap', 'lcp', 'out', 'port', 'fid', 'f', 'a', 'b', 'odf', 'clo', 'pt', 'k', 'cn'].every((k) => String(lk.q[k] || '') === String(q[k] || '')); };
-  /** (beta 7.84, the owner's finalized list, 29 Dec 2026: the link highlighter on CORE and ACCESS too) What was picked, as the network type asks for it: on CORE and ACCESS a box, a closure, an ODF is its record's place ({ pt }, vendor/splice/link.js). */
+  /** (beta 7.84, the owner's finalized list, 29 Dec 2026: the link highlighter on CORE and ACCESS too) What was picked, as the network type asks for it: on CORE and ACCESS a box, a closure, an ODF is its record's place ({ pt }, modules/splice/link.js). */
   const lkQ = (q) => (!q || isOdn() ? q : q.nap || q.lcp ? { pt: String(q.nap || q.lcp).replace(/:\d$/, '') } : q.clo ? { pt: String(q.clo) } : q);
   /** The splicing of a CORE or ACCESS project as its page works it out: what is saved, or the app's own choice. */
   function lkAcc(n) { try { const r = splPipeRun(n) || (splPipe() ? splPipe().recompute(window.Ask.fromApp(spliceData(n)), null, { stage: svPurpose(n) === 'As-built' ? 'built' : 'plan', app: true }) : null); return (r && r.ctx) || null; } catch (e) { LOG.warn('acc.link', errInfo(e)); return null; } }
@@ -948,8 +948,8 @@
   function lkPlan(n) { try { const r = spliceOf2(n) ? splPipeRun(n) : window.GeOdnSpl.recompute(spliceData(n), pmeta(n), {}); return (r && r.plan) || null; } catch (e) { LOG.warn('odn.link', errInfo(e)); return null; } }
   /** The way of q (trace.js of: { nap } | { lcp, out } | { port } | { fid, f … }) shown; null: off. */
   async function lkSet(q, quiet, from) {
-    if (!q) { if (lk) { lk = null; lkShow(from); } return; } const n = S.project; if (!n || isAcc(n)) return; if (!isOdn(n)) { q = lkQ(q); await splLibs(n); if (!window.GeLink) await loadScript('vendor/splice/link.js'); if (S.project !== n) return; const N = lkAccOf(n, q); if (!N || !N.segs.length) { if (!quiet) toast('No link to show here yet: put its cable in Route first', 4000); else if (lk) { lk = null; lkShow(from); } return; } lk = N; lk.from = from || ''; LOG.info('acc.link', { by: Object.keys(q)[0] }); lkShow(from); return; }
-    await splLibs(n); if (!window.GeOdnTrace) await loadScript('vendor/odn/trace.js'); if (S.project !== n) return; const B = lkPlan(n), T = B && window.GeOdnTrace.of(B, q); if (!T) { if (!quiet) toast('No link to show here yet: link its cable first', 4000); else if (lk) { lk = null; lkShow(from); } return; } /* ((beta 7.83) never the link of something else) */
+    if (!q) { if (lk) { lk = null; lkShow(from); } return; } const n = S.project; if (!n || isAcc(n)) return; if (!isOdn(n)) { q = lkQ(q); await splLibs(n); if (!window.GeLink) await loadScript('modules/splice/link.js'); if (S.project !== n) return; const N = lkAccOf(n, q); if (!N || !N.segs.length) { if (!quiet) toast('No link to show here yet: put its cable in Route first', 4000); else if (lk) { lk = null; lkShow(from); } return; } lk = N; lk.from = from || ''; LOG.info('acc.link', { by: Object.keys(q)[0] }); lkShow(from); return; }
+    await splLibs(n); if (!window.GeOdnTrace) await loadScript('modules/odn/trace.js'); if (S.project !== n) return; const B = lkPlan(n), T = B && window.GeOdnTrace.of(B, q); if (!T) { if (!quiet) toast('No link to show here yet: link its cable first', 4000); else if (lk) { lk = null; lkShow(from); } return; } /* ((beta 7.83) never the link of something else) */
     const s = window.GeOdnTrace.say(B, q, T) || { name: '', sub: '' }; lk = { project: n, q, key: splKey(n), T, segs: lkSegs(B, T), starts: lkStarts(B, T), at: lkPts(B, T), name: s.name, sub: s.sub, from: from || '' }; LOG.info('odn.link', { by: Object.keys(q)[0] }); lkShow(from);
   }
   /** Its stretches, each once: [[point ids]] with the cable's ids; and the records it starts at. */

@@ -42,7 +42,7 @@ test('on the app\'s own frame (the fallback): every letter printed as typed', as
 });
 
 test('the exporter\'s line under every sheet keeps its letters (it was cut to plain English letters)', () => {
-  const src = fs.readFileSync(path.join(H.root, 'vendor', 'cef', 'ui.js'), 'utf8'), line = (src.match(/^const footLine = .*$/m) || [])[0];
+  const src = fs.readFileSync(path.join(H.root, 'modules', 'cef', 'ui.js'), 'utf8'), line = (src.match(/^const footLine = .*$/m) || [])[0];
   assert.ok(line, 'footLine in the editor');
   assert.equal((src.match(/APP\.footer \|\| APP\.ver/g) || []).length, 1, 'the one place the line is made');
   const ctx = vm.createContext({ APP: { footer: 'EXPORTED BY JUAN PEÑA ’ — € · DEMO CONTRACTOR\tG-eSAA' } });

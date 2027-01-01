@@ -2,7 +2,7 @@
    map service and in partner with the esri, esri will be the main satellite service and tomtom will takeover if the tiles on a specific zoom is
    not available on the esri and is available on the tomtom." And: "'Free to use only': TomTom must never cost me anything."
    Found: 2026-12-16 (the owner's prompt; asked 17 Dec 2026). Fixed in: Beta 7.60 / 2.45.61, with the online sheet script v2.43.12.
-   Here, without a screen (vendor/satclose/satcore.js and the files):
+   Here, without a screen (modules/satclose/satcore.js and the files):
    - Esri's tile map read in blocks of 32 × 32 (a 422: no tiles; an answer smaller than asked; a capped memory);
    - the choice: below "TomTom from zoom": Esri; Esri has every tile: Esri; a quarter or more missing: TomTom; less: Esri enlarged; back to Esri only
      under a tenth or on zooming out; TomTom never asked to decide; Esri's deepest real level for a missing tile;
@@ -12,7 +12,7 @@
      429: until tomorrow; 5xx: no pause; after a pause one probe; the pause toasts word for word;
    - TomTom's own queue: 2 at a time, 5 a second, newest first, tiles gone dropped;
    - the key: shown "…" and its last 4, taken out of any text; never in the repository (only the made-up TEST-KEY-0000 in the tests);
-   - nothing of TomTom stored (no IndexedDB, no Cache Storage, no-store; sw.js returns early for api.tomtom.com); TomTom only in vendor/satclose,
+   - nothing of TomTom stored (no IndexedDB, no Cache Storage, no-store; sw.js returns early for api.tomtom.com); TomTom only in modules/satclose,
      never in the Drawing, the vicinity or CEF map, exports, packs or the Globe; the key in the TomTom-Api-Key header; no TomTom SDK;
    - the version numbers, SHELL, the tutorial topics, the README and CLAUDE.md sections; the sheet script v2.43.12's stub test.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README.
@@ -24,7 +24,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync, execFileSync } = require('child_process');
 const ROOT = path.join(__dirname, '..', '..', 'app');
-const SC = require('../../app/vendor/satclose/satcore.js');
+const SC = require('../../app/modules/satclose/satcore.js');
 const rd = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const T0 = Date.UTC(2026, 11, 17, 10, 0, 0);
 
@@ -65,7 +65,7 @@ test('the choice: Esri unless a quarter is missing; back only under a tenth or z
   set(20); assert.equal(SC.deepest(cov, 19, 3, 2, 19, false), 18, 'Esri\'s deepest real level: 18');
   const fc = new SC.Coverage(100, 12); assert.equal(SC.esriHas(fc, 19, 1, 1, 18, true), 0, 'tile map not read: "Esri ends at zoom"'); assert.equal(SC.esriHas(fc, 18, 1, 1, 18, true), 1);
   assert.equal(SC.decide({ z: 19, tiles, cov: fc, cfg: SC.cfgFrom({ on: true, esriEnd: 18 }), failed: true, current: 'esri', ttUsable: true }).use, 'tomtom');
-  const src = rd('vendor/satclose/satmap.js'), ev = src.slice(src.indexOf('async function evaluate()'), src.indexOf('function swap('));
+  const src = rd('modules/satclose/satmap.js'), ev = src.slice(src.indexOf('async function evaluate()'), src.indexOf('function swap('));
   assert.doesNotMatch(ev, /ttGet|TT_SAT|fetch/, 'the choice never asks TomTom');
 });
 
@@ -137,14 +137,14 @@ test('the key: "…" and its last 4, out of any text; only a made-up key in the 
   assert.match(app, /const TT_KEY_STORE = `\$\{STORE\}\.ttkey`;/, 'the key in its own storage, never in S');
   const tc = app.slice(app.indexOf('function ttClean('), app.indexOf('\n', app.indexOf('function ttClean('))); assert.ok(tc.length > 40); assert.doesNotMatch(tc, /key/, 'S.cloud.tt keeps no key');
   let files = []; try { files = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean); } catch (e) { files = []; }
-  for (const f of files.concat(['vendor/satclose/satcore.js', 'vendor/satclose/satmap.js'])) {
+  for (const f of files.concat(['modules/satclose/satcore.js', 'modules/satclose/satmap.js'])) {
     let t = ''; try { t = fs.readFileSync(path.join(ROOT, f), 'latin1'); } catch (e) { continue; }
     assert.ok(!/TomTom-Api-Key['"]?\s*:\s*['"][A-Za-z0-9]{20,}/.test(t) && !/api\.tomtom\.com[^\s'"`]*[?&]key=[A-Za-z0-9]{20,}/.test(t), `${f}: no TomTom key`);
   }
 });
 
 test('nothing of TomTom stored; TomTom only on the live maps; the header key; no TomTom SDK; the files and numbers', () => {
-  const sm = rd('vendor/satclose/satmap.js'), app = rd('app.js'), sw = rd('sw.js');
+  const sm = rd('modules/satclose/satmap.js'), app = rd('app.js'), sw = rd('sw.js');
   assert.doesNotMatch(sm, /dbPut|indexedDB|caches\.|force-cache|localStorage/, 'satmap stores nothing');
   assert.match(sm, /headers: \{ 'TomTom-Api-Key': o\.key\(\) \}, cache: 'no-store'/, 'the key in the header; no-store');
   assert.match(sm, /keepBuffer: 1, updateWhenZooming: false, updateWhenIdle: true, detectRetina: false/);
@@ -154,13 +154,13 @@ test('nothing of TomTom stored; TomTom only on the live maps; the header key; no
   const sat = (app.match(/satLayer\(/g) || []).length; assert.ok(sat >= 2);
   assert.match(app, /if \(src === 'satellite' && live\) \{ const sl = satLayer\(live\);/, 'only a live map (main, pin) gets it');
   assert.match(app, /tilePicture\(base === 'satellite' \? SAT_SOURCE : streetSource\(\)/, 'the Drawing\'s picture: Esri');
-  for (const f of ['vendor/globe/globe.js', 'vendor/splice/splice.html', 'reports.js', 'dxftpl.js', 'forms.js']) { try { assert.doesNotMatch(rd(f), /tomtom/i, f); } catch (e) { if (e.code !== 'ENOENT') throw e; } }
+  for (const f of ['modules/globe/globe.js', 'modules/splice/splice.html', 'reports.js', 'dxftpl.js', 'forms.js']) { try { assert.doesNotMatch(rd(f), /tomtom/i, f); } catch (e) { if (e.code !== 'ENOENT') throw e; } }
   // sw.js returns early for another origin (api.tomtom.com): run its fetch handler on a stand-in
   let handler = null; const self = { location: new URL('https://example.github.io/polecam/'), addEventListener: (k, f) => { if (k === 'fetch') handler = f; }, skipWaiting() {}, clients: { claim() {} } };
   new Function('self', 'caches', 'fetch', sw)(self, {}, () => { throw new Error('fetched'); });
   let answered = false; handler({ request: { method: 'GET', url: 'https://api.tomtom.com/maps/orbis/display/satellite/tile/19/1/1?apiVersion=2', mode: 'cors' }, respondWith: () => { answered = true; } });
   assert.equal(answered, false, 'sw.js leaves TomTom\'s requests to the network (never a Cache Storage copy)');
-  assert.match(sw, /'vendor\/satclose\/satcore\.js', 'vendor\/satclose\/satmap\.js'/, 'in SHELL');
+  assert.match(sw, /'modules\/satclose\/satcore\.js', 'modules\/satclose\/satmap\.js'/, 'in SHELL');
   // The numbers (changed on purpose in Beta 7.61 / 2.45.62, see the README): this pinned 2.45.61 / 7.60 exactly, so every later version and
   // main (no "-b" part) failed it. Now: TomTom's version or later (the sheet's tt=1 read needs the app of 7.60), and the numbers agree.
   const V = /const VERSION = 'polecam-v(\d+\.\d+\.\d+)(?:-b(\d+\.\d+(?:\.\d+)?))?';/.exec(sw), AV = /const APP_VER = '([\d.]+)';/.exec(app), AB = /const APP_BETA = '([\d.]+)';/.exec(app);
@@ -168,14 +168,14 @@ test('nothing of TomTom stored; TomTom only on the live maps; the header key; no
   const atLeast = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return true; };
   assert.equal(AV[1], V[1], 'APP_VER = VERSION'); assert.ok(atLeast(V[1], '2.45.61'), `version ${V[1]} is 2.45.61 or later`);
   if (V[2]) { assert.equal(AB[1], V[2], 'APP_BETA = the -b part of VERSION'); assert.ok(atLeast(V[2], '7.60'), `beta ${V[2]} is 7.60 or later`); }
-  assert.match(rd('index.html'), /<script src="vendor\/satclose\/satcore\.js"><\/script><script src="vendor\/satclose\/satmap\.js"><\/script>/);
+  assert.match(rd('index.html'), /<script src="modules\/satclose\/satcore\.js"><\/script><script src="modules\/satclose\/satmap\.js"><\/script>/);
   assert.match(rd('index.html'), /Use TomTom close-ups where Esri has none/); assert.match(rd('index.html'), /Roads and names on TomTom close-ups/);
   assert.equal(SC.TERMS_URL, 'https://www.tomtom.com/en_gb/thirdpartyproductterms/');
   assert.equal(SC.ttAttr('©TomTom, ©OpenStreetMap'), '©TomTom, ©OpenStreetMap, Imagery ©2025 Vantor'); assert.equal(SC.ttAttr(''), '©TomTom, ©OpenStreetMap contributors, Imagery ©Vantor');
   const ttApp = app.slice(app.indexOf('const SAT = window.GeSatCore;'), app.indexOf('function baseLayer(src, live)')) + app.slice(app.indexOf('function renderTTUse()'), app.indexOf('async function renderOffline()'));
   assert.ok(ttApp.length > 3000);
   assert.match(ttApp, /never add a card and never buy a Prepaid Package/, 'the admin text says so');
-  assert.doesNotMatch((ttApp + sm + rd('vendor/satclose/satcore.js')).replace(/never buy a Prepaid Package/g, ''), /prepaid|upgrade|billing|payment|my\.tomtom\.com/i, 'never a payment step, never MyTomTom from the app');
+  assert.doesNotMatch((ttApp + sm + rd('modules/satclose/satcore.js')).replace(/never buy a Prepaid Package/g, ''), /prepaid|upgrade|billing|payment|my\.tomtom\.com/i, 'never a payment step, never MyTomTom from the app');
 });
 
 test('the tutorial topics, the README and CLAUDE.md say it; the sheet script v2.43.12\'s stub test passes', () => {

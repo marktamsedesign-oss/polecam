@@ -1,11 +1,11 @@
 /* Regression test (the owner, 1 Jan 2027).
    What the owner saw: the line where a change is typed shows "F13-24 → P25-36, off F37-72" and only the first part was done. The owner: "Do every order, but this time have a helper for the user to execute it properly. arrow is difficult to find on a keyboard."
    Found: 2026-12-31. Fixed in: Beta 8.2 / 2.46.2.
-   The rules (vendor/splice/page/odfview.js, one file for CORE, ACCESS and the ODN): every order of a line is read whole; a list of numbers or of fibers stays with its order; "to", ">", "->", "=>" and "=" are the arrow; "13-24 to 25-36" is fibers to ports at an ODF, fibers to fibers in a closure. What the page does with them: odf-cable-entry-and-typed-orders.spec.cjs.
+   The rules (modules/splice/page/odfview.js, one file for CORE, ACCESS and the ODN): every order of a line is read whole; a list of numbers or of fibers stays with its order; "to", ">", "->", "=>" and "=" are the arrow; "13-24 to 25-36" is fibers to ports at an ODF, fibers to fibers in a closure. What the page does with them: odf-cable-entry-and-typed-orders.spec.cjs.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README.
    Run: node --test tests/regression/typed-orders-every-one-done.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), U = require('../../app/vendor/splice/page/odfview.js');
+const { test } = require('node:test'), assert = require('node:assert/strict'), U = require('../../app/modules/splice/page/odfview.js');
 const at = (side, L) => { for (const [s, want] of L) assert.deepEqual(U.orders(s, side), want, s); };
 test('at an ODF: each order whole, however the arrow is written', () => at('P', [
   ['F13-24 → P25-36, off F37-72', ['F13-24 to P25-36', 'off F37-72']], ['F13-24 to P25-36, off F37-72', ['F13-24 to P25-36', 'off F37-72']], ['f13-24 -> p25-36; off f37-72', ['f13-24 to p25-36', 'off f37-72']], ['13-24 > 25-36', ['F13-24 to P25-36']], ['F2=P14, F14=P2', ['F2 to P14', 'F14 to P2']],

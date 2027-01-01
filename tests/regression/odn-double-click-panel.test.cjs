@@ -1,4 +1,4 @@
-/* Regression: the rules of the ODN element panel (vendor/odn/ends.js): what is at a pole (its cables' ends, 1:4s, NAPs, the ODF's ports), what is spliced to what, and what one tap,
+/* Regression: the rules of the ODN element panel (modules/odn/ends.js): what is at a pole (its cables' ends, 1:4s, NAPs, the ODF's ports), what is spliced to what, and what one tap,
    several picked fibers or a typed line change. Every splice it shows is one the plan, Fibers and the drawings have, and every change goes through the same rules as in Fibers.
    Found: 2026-12-24. Fixed in: Beta 7.75 / 2.45.76. The owner (photo 10): "for the SLD and detailed splicing, can you a way that it mimics the splicings and terminations of the access and
    core when the element is double clicked?"
@@ -7,7 +7,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const X = require('../../app/vendor/odn/spl.js'), E = require('../../app/vendor/odn/ends.js'), W = require('./_odnnet.cjs'), V = require('./_odnv1.cjs');
+const X = require('../../app/modules/odn/spl.js'), E = require('../../app/modules/odn/ends.js'), W = require('./_odnnet.cjs'), V = require('./_odnv1.cjs');
 const mk = (G, m) => ({ P: { title: {}, records: G.records, runs: G.runs }, m }), v2 = mk(W.net(), { odn: { ver: 2, nap: 16 } }), v1 = mk(V.net(), { odn: { ver: 1, sp: 2 /* (changed on purpose in beta 7.83, the owner, 29 Dec 2026: a NAP 1x16 is one 1:16 in Version 1 too; two inputs where it is set on two 1:8s) */ } });
 const plan = (n, A, O) => X.plan(n.P, O ? { odn: { ...n.m.odn, ...O } } : n.m, A || {});
 const pairs = (p) => p.pairs.map((q) => `${q.a}~${q.b}:${q.n}`).sort();

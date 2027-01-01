@@ -9,9 +9,9 @@
   try { const sw = navigator.serviceWorker; if (sw && sw.controller && sw.getRegistration && !location.hash && !location.search && Date.now() - (+sessionStorage.getItem('gesaa.swUse') || 0) > 60000) sw.getRegistration().then((r) => { if (!r || !r.waiting || !r.active) return; sessionStorage.setItem('gesaa.swUse', String(Date.now())); let done = false; const go = () => { if (!done) { done = true; location.reload(); } }; sw.addEventListener('controllerchange', go); r.waiting.postMessage({ type: 'gesaa-activate' }); setTimeout(go, 5000); }).catch(() => {}); } catch (e) { /* none */ }
   /* A join link (…/polecam/#join=…) carries the signed company list: read it before anything else, then clear the address. */
   /* (beta 7.85, settings 1.1) From here on this page runs the app's own script files and no other code: nothing a project, a KMZ or the sheet brings in can run, whatever it holds. (Put in by the app and not by the page: the page's own few lines, and
-     the ones the Android app is built with, have run by now; the hashes are of the page's last one, GESAA_START.check, and of the two font files, which dxfpdf.js runs in place where it is loaded without them. vendor/splice, vendor/odn and vendor/cef have it in their own pages. tests/regression/page-runs-only-its-own-scripts.test.cjs works the
+     the ones the Android app is built with, have run by now; the hashes are of the page's last one, GESAA_START.check, and of the two font files, which dxfpdf.js runs in place where it is loaded without them. modules/splice, modules/odn and modules/cef have it in their own pages. tests/regression/page-runs-only-its-own-scripts.test.cjs works the
      hashes out again.) */
-  const PAGE_SCRIPTS = "script-src 'self' 'sha256-j5tWLn8c9Mo7qxAAWQWu7apU0yrDQs5bJM7CuUi5CtM=' 'sha256-2euCTUbIEyHdoTUwM0y+QQCeePLgeFCNRsuJPVzZNyQ=' 'sha256-/UeCwfRbCDZY5kZGylaaIfFVf8J1poIKmSgmJsNtIGA=' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'self'";
+  const PAGE_SCRIPTS = "script-src 'self' 'sha256-j5tWLn8c9Mo7qxAAWQWu7apU0yrDQs5bJM7CuUi5CtM=' 'sha256-6I1eoqASnjI8mGm4q+hwOkdXYJ92Y+SGzwFxSyya6Os=' 'sha256-sdRV57WngVcFhlf+DPWlXb6ECNrohwZppI6cpvarBG8=' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'self'";
   try { const m = document.createElement('meta'); m.httpEquiv = 'Content-Security-Policy'; m.content = PAGE_SCRIPTS; document.head.appendChild(m); } catch (e) { /* a very old browser: as before */ }
   const URL0 = location.href; // (beta 7.83, gap N3) as it was opened: a window that takes over loads again with it
   const H0 = location.hash, pendingJoin = (/[#&]join=([^&#]+)/.exec(H0) || [])[1] || null, pendingKey = (/[#&](ck=[A-Za-z0-9-]+|ci=[A-Za-z0-9_-]+)/.exec(H0) || [])[1] || null; // v2.24: ci= (the key masked) or the old ck=
@@ -743,7 +743,7 @@
   const elemOf = (r) => r.element || 'Pole';
   const svPurpose = (name) => pmeta(name).purpose || 'As-plan';
   /* (beta 7.72, ODN session 2) The network type of a survey project: meta.net 'core' | 'access' | 'odn' (none kept: ACCESS, as every project made before);
-     an ODN project's own settings: meta.odn (vendor/odn/odn.js: setOf, with their defaults). Never the word acc: isAcc is an acceptance project.
+     an ODN project's own settings: meta.odn (modules/odn/odn.js: setOf, with their defaults). Never the word acc: isAcc is an acceptance project.
      Both travel with the project (DRW_PRJ, ASB_KEYS). CORE and ACCESS projects make what they made before (tests/regression/odn-guard-*). */
   const ODN = window.GeOdn, netOf = (name) => ODN.netOf(pmeta(name)), isOdn = (name) => !isAcc(name) && netOf(name) === 'odn', odnSet = (name) => ODN.setOf(pmeta(name));
   /** Status choices of a survey element: As-plan proposed / new or existing, As-built new (built) or existing (used), Audit existing. */
@@ -1699,7 +1699,7 @@
   });
   /* (beta 7.60, satellite close-ups) The owner (17 Dec 2026): "esri will be the main satellite service and tomtom will takeover if the tiles on a
      specific zoom is not available on the esri and is available on the tomtom." Satellite on the main map and on the pin's map is one layer
-     (vendor/satclose/satmap.js): Esri, its missing tiles drawn from its deepest real level, and TomTom's close-ups where Esri has none at that zoom.
+     (modules/satclose/satmap.js): Esri, its missing tiles drawn from its deepest real level, and TomTom's close-ups where Esri has none at that zoom.
      TomTom only when the online sheet turns it on and sends the key (sheet v2.43.12), the user agreed to TomTom's terms and kept close-ups on,
      the phone is online and nothing paused it; counted per UTC day and month (S.ttUse), capped (the sheet's caps), the counts sent to the sheet
      at sync (S.ttSend, the "Map use" tab). The key: in memory and its own storage (TT_KEY_STORE), never in S, a backup, a share or a log
@@ -2210,13 +2210,13 @@
   }
   /* v2.35.5: landmarks. A pack holds them (layer "pois": schools, churches, markets, banks, shops…, each with the zoom it
      belongs to), but the map style drew none. v2.35.6: each kind has the icon of the OpenStreetMap street map (OpenStreetMap
-     Carto) or, where it has none, of Mapbox Maki (both CC0; vendor/icons, made by tools/landmark-icons), in the street map's
+     Carto) or, where it has none, of Mapbox Maki (both CC0; modules/icons, made by tools/landmark-icons), in the street map's
      colours, the name in dark text beside it. The most useful for a plan come first (they win the space on the map and in
      the drawing): public services, schools and banks, churches, health, transport and lodging, sport, food, shops. */
   const LM = window.GESAA_LANDMARKS || null;
   const LM_ORDER = ['public', 'religion', 'health', 'transport', 'leisure', 'food', 'shop', 'other'];
   const LM_AREAS = new Set((LM && LM.areas) || ['residential']), LM_SKIP = new Set((LM && LM.skip) || []);
-  /** The icon of a place: its index in vendor/icons (-1: none). kind: OpenStreetMap / Protomaps kind or Geofabrik class; detail: the religion. */
+  /** The icon of a place: its index in modules/icons (-1: none). kind: OpenStreetMap / Protomaps kind or Geofabrik class; detail: the religion. */
   function lmIcon(kind, detail) {
     if (!LM) return -1;
     const k = String(kind || ''), d = String(detail || '').toLowerCase();
@@ -2228,7 +2228,7 @@
   const lmGroup = (kind, detail) => { const i = lmIcon(kind, detail); return i >= 0 ? LM.icons[i].g : ''; };
   const poiRank = (kind, detail) => { const k = String(kind || ''); if (LM_AREAS.has(k)) return LM_ORDER.length + 1; const g = lmGroup(k, detail), i = LM_ORDER.indexOf(g); return i < 0 ? LM_ORDER.length : i; };
   const POI_SKIP = { test: (k) => LM_SKIP.has(k) || LM_AREAS.has(k) || /^(crossing|turning_circle|traffic_signals|tree)$/.test(k) };
-  /** The icons in their colours (vendor/icons/landmarks.png), loaded once; the map is drawn again when they are there. */
+  /** The icons in their colours (modules/icons/landmarks.png), loaded once; the map is drawn again when they are there. */
   let lmAtlas = null;
   function landmarkAtlas(onReady) {
     if (!LM) return null;
@@ -2236,18 +2236,18 @@
       const img = new Image(); lmAtlas = { img, ready: false, wait: [] };
       img.onload = () => { lmAtlas.ready = true; const w = lmAtlas.wait; lmAtlas.wait = []; w.forEach((f) => { try { f(); } catch (e) { /* layer gone */ } }); };
       img.onerror = () => LOG.warn('landmarks.icons', { src: img.src });
-      img.src = 'vendor/icons/landmarks.png';
+      img.src = 'modules/icons/landmarks.png';
     }
     if (!lmAtlas.ready && onReady) lmAtlas.wait.push(onReady);
     return lmAtlas;
   }
   const LM_PX = 16; // the icon on the map, CSS px
-  /** The icons as solid fills for the AutoCAD blocks (vendor/icons/landmark-blocks.js, 170 KB), loaded at the first plan export. */
+  /** The icons as solid fills for the AutoCAD blocks (modules/icons/landmark-blocks.js, 170 KB), loaded at the first plan export. */
   let lmBlocksP = null;
   function loadLandmarkBlocks() {
     if (window.GESAA_LANDMARK_BLOCKS) return Promise.resolve(window.GESAA_LANDMARK_BLOCKS);
     if (!lmBlocksP) lmBlocksP = new Promise((res) => {
-      const sc = document.createElement('script'); sc.src = 'vendor/icons/landmark-blocks.js';
+      const sc = document.createElement('script'); sc.src = 'modules/icons/landmark-blocks.js';
       sc.onload = () => res(window.GESAA_LANDMARK_BLOCKS || null);
       sc.onerror = () => { LOG.warn('landmarks.blocks', {}); lmBlocksP = null; res(null); }; // the names are written without icons
       document.head.appendChild(sc);
@@ -2322,7 +2322,7 @@
   }
 
   /* ---- (beta 7.80, the owner: "Map and drawing … zoom in and zoom out problem is not smooth and most of the time does not zoom on the point i am zooming in") every map of the app: the wheel glides about the pointer
-     (vendor/cmd/smoothzoom.js), a trackpad goes with the fingers, and two fingers leave the map where they let it go: the library put it on a whole zoom step afterwards, away from the point under them. A button, a
+     (modules/cmd/smoothzoom.js), a trackpad goes with the fingers, and two fingers leave the map where they let it go: the library put it on a whole zoom step afterwards, away from the point under them. A button, a
      double tap or a place shown goes to whole steps, as before. ---- */
   { const lim = L.Map.prototype._limitZoom, around = L.Map.prototype.setZoomAround, tEnd = L.Map.TouchZoom.prototype._onTouchEnd;
     L.Map.mergeOptions({ bounceAtZoomLimits: false });
@@ -3826,7 +3826,7 @@
   }
   const PL_TILE = 120, PL_FONT = ['Helvetica, Arial, sans-serif', '"Times New Roman", Times, serif', '"Courier New", Courier, monospace'].flatMap((fam) => ['', 'bold ', 'italic ', 'italic bold '].map((w) => `${w}64px ${fam}`)); // (texts drawn at 64 px, scaled: Helvetica as the PDF's, else the nearest; (beta 7.14, Text format) a text in Times (ff 1) or Courier (ff 2) in the nearest: PL_FONT[ff * 4 + f])
   /* (beta 7.57, the template's fonts) The owner: "the on-screen Drawing and the exported plan PDF must show text the way the template DXF's text styles define
-     it". The Drawing draws each text of the plan with the font the PDF prints it in, from the same font map (vendor/fonts/gefonts.js, GeFonts): the open fonts
+     it". The Drawing draws each text of the plan with the font the PDF prints it in, from the same font map (modules/fonts/gefonts.js, GeFonts): the open fonts
      bundled with the app, loaded for the canvas with the FontFace API (GeFonts.load), at their own widths (no stretching: the PDF's widths are the same fonts'),
      and an SHX font's text as the strokes of its Hershey font at its line weight, as the PDF draws it. A face not loaded yet (the first moment, or a file that
      did not come): the device's nearest, stretched to the width the plan gives the text, as before; drawn again when it comes. PL_FONT: without GeFonts. */
@@ -4504,7 +4504,7 @@
   /* (stage 32, item 91, box selection) The owner: "can you add on the command selecting via box? if clicked and drag from left to right creates a selection box that
      selects only objects completely inside the box, while dragging from right to left creates a selection box that selects anything inside or touched by the box. this
      will help the user move or copy portions as needed.. apply it to the asplan drawing, CEF and splicings." In Edit (the template plan shown, Labels on):
-     - a computer: a press of the left button on the empty plan (nothing a click there would take) and a drag draws a box (vendor/cmd/boxsel.js, GeBox: dragged left
+     - a computer: a press of the left button on the empty plan (nothing a click there would take) and a drag draws a box (modules/cmd/boxsel.js, GeBox: dragged left
        to right a window, a solid blue outline: what is wholly inside; right to left a crossing, a dashed green outline: what is inside or touched); let go, what it
        takes is selected (Shift, Ctrl or Select several: added, and what was already selected taken away). The owner then: "Panning moves to the wheel, the middle
        mouse button and Space + drag, as in CAD": in Edit the plan pans with the middle (or the right) button held, or with Space held and the left button
@@ -6087,7 +6087,7 @@
   }
   /* (beta 7.22, command line) The owner: "allow to use a commands by typing the command and appear the text on cursor+selectables list of function related to what
      was typed,. same as any cad does its work ... this is for advanced user that is an engineer. example of common commands: Copy, Move, Scale, Rotate, and other
-     helping commands. this is for the all plans includes Asplan, asbuilt and CEF." The Drawing's commands (the line, its list and its steps: vendor/cmd/cmdline.js),
+     helping commands. this is for the all plans includes Asplan, asbuilt and CEF." The Drawing's commands (the line, its list and its steps: modules/cmd/cmdline.js),
      each done by the Drawing's own operations: a drag's drop (drwMvDrop, drwPhDrop: the pins, a pole's record), Turn (drwRotSet), a corner's size (drwSizeSet),
      Hide / Show, Delete, the colours, the draw order, Back to automatic, the notes, Undo / Redo, Regenerate, Re-arrange, Export, Plan style; each command one Undo
      step (drwUndoFold folds the steps it made into one, as CAD's). A typed letter (no field being typed in) opens the line, but E in View (Edit) and V in Edit (View):
@@ -8222,7 +8222,7 @@
     Object.defineProperty(out, 'cut', { value: cut, enumerable: false }); // ((beta 7.57, the Dec 14 scan, C6) what was left out or cut, said when it is loaded (not kept with it))
     /* v2.26.1: a G-eSAA survey KMZ (the As-Plan) carries each element's ID, status and sizes as data: kept for the As-Built */
     const dataOf = (pm) => { const o = {}; all(pm, 'Data').forEach((d) => { const k = d.getAttribute('name'); if (k && KML_DATA.has(k)) { const v = txt(d, 'value').slice(0, 120); if (v) o[k] = v; } }); return o.element ? o : null; };
-    /** (beta 7.76.1, data link 22) What an ODN project's own KMZ says of a NAP's or an LCP's pin (vendor/odn/kmz.js folders): kept beside x, never in it (x.element marks an element of an As-Plan). */
+    /** (beta 7.76.1, data link 22) What an ODN project's own KMZ says of a NAP's or an LCP's pin (modules/odn/kmz.js folders): kept beside x, never in it (x.element marks an element of an As-Plan). */
     const odnOf = (pm) => { const o = {}; all(pm, 'Data').forEach((d) => { const k = d.getAttribute('name'); if (k && KML_ODN.has(k)) { const v = txt(d, 'value').slice(0, 120); if (v) o[k] = v; } }); return o.box === 'NAP' || o.box === 'LCP' || (o.nap && (o.splitter || o.ports)) || (o.lcp && o.splitter) ? o : null; };
     /** (beta 7.78, the owner's gap 27) What the app's own KMZ says of a cable's line (its length and its RUN mark it as one): new or existing, its size, type and own ID, how it is laid, its name (cable). */
     const cabOfLine = (pm) => { const o = {}; all(pm, 'Data').forEach((d) => { const k = d.getAttribute('name'); if (k && KML_CAB.has(k)) { const v = txt(d, 'value').slice(0, k === 'dsg_lcp' ? 400 : 60); if (v) o[k] = v; } }); const own = o.length_m && (o.run || o.fiber) && (o.cable_type || o.cores || o.status === 'Existing'); delete o.length_m; if (!o.run) delete o.cable; /* (an existing cable's line says its type's words there) */ delete o.run; delete o.fiber; return own ? o : null; };
@@ -8940,7 +8940,7 @@
   const runNo = (f, n) => (n && f && isOdn() && cabNameOf(f) ? 0 : n);
   /* ((beta 7.65, F-b) the owner: "As plan shows "PROPOSED 24C FIG-8 FOC AE · C-1234" and splicing shows "24C FOC AE C-1234-L1". Can we add L1
      on asplan/asbuilt same as the splicing, so that the cable lables on the plan will be "PROPOSED 24C FIG-8 FOC AE · C-1234-L1". includes the CEF
-     also.") each RUN's cable as the splicing details name it, its ID and its leg (vendor/splice/pipe.js names(): an existing RUN its ID and leg as
+     also.") each RUN's cable as the splicing details name it, its ID and its leg (modules/splice/pipe.js names(): an existing RUN its ID and leg as
      recorded; a new RUN its ID and L1 end to end, a RUN that branches off another at a closure that RUN's ID, unless it has its own, and the next leg,
      L2, L3 …; a CEF plan's UG cable, a branch off the RUN it takes over from at the riser closure), taken from the pipeline's own model (splPipeRun,
      kept until the work, route or records change; worked out with no saved work too): the plan's cable labels, the KMZ, the BOQ's Cable ID column and
@@ -16299,7 +16299,7 @@
      projects up one level; it never deletes projects. Search finds projects inside folders (closed too) and shows where each one is."
      The folders are on this phone only: S.projFolders = [{ id, name, parent, open }] and S.meta[project].folder = a folder's id, kept with the
      settings. A project's name and its records are never touched. A share does not carry the folder; a project's backup does (pfMetaOut), so a
-     restore on another phone makes its folders again. The logic with no screen: vendor/projfold/projfold.js (GeProjFold).
+     restore on another phone makes its folders again. The logic with no screen: modules/projfold/projfold.js (GeProjFold).
      The same rows, picks, drag and menu in both lists: Projects (#taskList, on a phone and a computer) and the Projects pane of a computer
      (#ppRows), in the way and the look of the Globe's Layers (nothing of the Globe's files is changed). Until a folder is made both lists are
      as before, with one "New folder" button each. Nothing of a name goes to the app log: kinds and counts only. */
@@ -20308,8 +20308,8 @@
   /* ================= (templates, company CEF template) the CEF plan's template for the company =================
      The owner: "yes i want the CEF to be a dxf template same as the asplan", "replace the generic one but give me first a generic dxf as a
      starting point. Iwant this to be the standard for all my clients" and "downloading a template, editing it and loading it back; yes for
-     admin". Every CEF plan is printed on a CEF template (vendor/cef prints it: CefTpl): the company CEF template, else the app's own generic
-     one (vendor/cef/cef-template-generic.dxf, made by tools/cef-template from the frame the CEF drew before). The company CEF template is kept
+     admin". Every CEF plan is printed on a CEF template (modules/cef prints it: CefTpl): the company CEF template, else the app's own generic
+     one (modules/cef/cef-template-generic.dxf, made by tools/cef-template from the frame the CEF drew before). The company CEF template is kept
      and shared as the plan template is: on the phone (IndexedDB packs '~cefseed', S.cefSeed { name, size, at, from: file | drive, id, kit }),
      its Google Drive link in Administration (pol().cefSeed) and the online sheet (cefseed=1, sheet script v2.43.6), fetched by the phones by
      themselves (an older sheet script: the Android app reads Drive itself). (stage 11, templates) Its controls moved to Administration › Plan
@@ -20324,12 +20324,12 @@
   /** The app's own generic CEF template (its text, read once). */
   async function cefGeneric() {
     const st = cefState(); if (st.generic) return st.generic;
-    const r = await fetch('vendor/cef/cef-template-generic.dxf', { cache: 'force-cache' });
+    const r = await fetch('modules/cef/cef-template-generic.dxf', { cache: 'force-cache' });
     if (!r.ok) throw new Error(`the generic CEF template could not be read (HTTP ${r.status})`);
     const t = await r.text(); if (!/\bSECTION\b/.test(t.slice(0, 4000))) throw new Error('the generic CEF template could not be read');
     return (st.generic = t);
   }
-  async function cefKit() { if (!window.GeDxfTpl) await loadScript('dxftpl.js'); if (!window.GeCefKit) await loadScript('vendor/cef/cefkit.js'); return window.GeCefKit; }
+  async function cefKit() { if (!window.GeDxfTpl) await loadScript('dxftpl.js'); if (!window.GeCefKit) await loadScript('modules/cef/cefkit.js'); return window.GeCefKit; }
   /** The CEF template checked (the CEF can be printed on it): { ok, problems, notes, kit }. */
   async function cefCheck(text) { const K = await cefKit(), G = await cefGeneric(), Sy = await synthReady().catch(() => null); return K.check(String(text || ''), window.GeDxfTpl, G, Sy); }
   const cefKitInfo = (ck) => (ck && ck.kit ? { kit: { styles: ck.kit.styles, layers: ck.kit.layers, north: ck.kit.north, key: ck.kit.key } } : {});
@@ -20421,7 +20421,7 @@
      The owner: "dxf for asplan and cef must be based from a template dxf. Context: client requires a different template with a different text
      font style, drawing style size and thickness. By changing the template dxf, the app can now accomodate plan creation from different clients
      using its template." and "add a dxf synthesizer that accepts and digest a dxf from other clients". A client's own DXF is digested on the
-     phone (vendor/synth/dxfsynth.js; nothing is uploaded) and reviewed. (stage 11, templates) The owner: "for the Asplan/Asbuilt and CEF templates,
+     phone (modules/synth/dxfsynth.js; nothing is uploaded) and reviewed. (stage 11, templates) The owner: "for the Asplan/Asbuilt and CEF templates,
      do not put it on drawing settings but rather put it on the admin settings only": what the review makes is now the TESTING template
      (Administration › Plan templates › Make from a client's file…), and the admin publishes it; projects no longer choose a client template.
      The 7.17 client templates (S.tpls [{ id, name, at, from, client, look, ok, cef }], their texts in IndexedDB 'packs' '~tpl:<id>': src, plan,
@@ -20431,7 +20431,7 @@
   function tplList() { return Array.isArray(S.tpls) ? S.tpls : []; }
   function tplById(id) { return id ? tplList().find((t) => t.id === id) || null : null; }
   function tplGet(id) { return dbGet('packs', tplKey(id)).catch(() => null); }
-  async function synthReady() { if (!window.GeDxfTpl) await loadScript('dxftpl.js'); if (!window.GeDxfPdf) await loadScript('dxfpdf.js'); if (!window.GeDxfSynth) await loadScript('vendor/synth/dxfsynth.js'); return window.GeDxfSynth; }
+  async function synthReady() { if (!window.GeDxfTpl) await loadScript('dxftpl.js'); if (!window.GeDxfPdf) await loadScript('dxfpdf.js'); if (!window.GeDxfSynth) await loadScript('modules/synth/dxfsynth.js'); return window.GeDxfSynth; }
   /* ================= (stage 11, templates) Administration › Plan templates =================
      The owner: "for the Asplan/Asbuilt and CEF templates, do not put it on drawing settings but rather put it on the admin settings only (globe in
      this case) to be adjusted as needed. this should make that template sync in on each user to be use by them. allow admin user to use a new
@@ -22307,13 +22307,13 @@
     offerResult(new Blob(parts, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fileBase() + '_route.xlsx');
   }));
 
-  /** ((beta 7.72, ODN session 11; D20) an ODN project's network for its KMZ, as folders (vendor/odn/kmz.js; (beta 7.73) each version's own): null on CORE and ACCESS. */
+  /** ((beta 7.72, ODN session 11; D20) an ODN project's network for its KMZ, as folders (modules/odn/kmz.js; (beta 7.73) each version's own): null on CORE and ACCESS. */
   function odnKmzNet(rows) {
     if (!isOdn() || !odkLib()) return null; const v1 = odnSet().ver === 1, T = odnTree(), on = new Set(rows.map((r) => String(r.id))), cables = {}, F = S.exp.kmzRoute ? kmzFibers() : [];
     fibers().forEach((f) => { const q = F.find((x) => x.n === f.n && !x.ex); if (q) cables[String(fidOf(f))] = { n: q.n, name: fibIdLbl((cabLabelOf({ lanes: [f] }, 'a')[0] || {}).t || '', f) || q.cid || '', /* (as the plan writes it: PROPOSED 72C AE FEEDER 1) */ cid: String(f.cableId || '').trim(), /* ((beta 7.76, data link 22) and by itself, so that taking the file back finds it) */ len: q.len, color: q.color, pts: q.pts, data: kmzCab(f).filter(([k]) => k !== 'cores') }; });
     const net = odkLib().folders({ records: rows.map(odnShut).map((r) => ({ id: String(r.id), lat: r.lat, lon: r.lon, poleId: r.poleId, ...(hasClo(r) && (v1 || String(r.closureId || '').trim()) ? { clo: String((elemOf(r) === 'Closure' ? r.poleId : r.closureId) || (ODN.isDn(r) ? 'DUMMY NAP' : 'CLOSURE')), ...(ODN.isDn(r) ? { dn: true } : {}) } : {}) })) }, T, { cables, splitsOf: (z) => { const n = ODN.splitsOf(pmeta(), z.key, z.size); return z.size > 8 && n > 1 ? n : 0; }, draw: ODN.drawOf(pmeta(S.project)), ...(v1 ? { ver: 1 } : {}), areas: arList().map((a) => ({ k: a.k, ...(a.d ? { d: a.d } : {}), ...(v1 ? { nap: a.nap } : {}), name: a.name, label: a.k === 'nap' ? arName(a) : a.name, pts: a.pts })) }); return on.size && net.kml ? net : null;
   }
-  /** (beta 7.78, the owner's gap 27) A RUN of an ODN project as its KMZ says it, for taking the file back (vendor/odn/kmz.js take, odkWrite): new or existing, its type, its size, the ID typed (alone; cable_id
+  /** (beta 7.78, the owner's gap 27) A RUN of an ODN project as its KMZ says it, for taking the file back (modules/odn/kmz.js take, odkWrite): new or existing, its type, its size, the ID typed (alone; cable_id
       of an existing one has the cable's name behind it) and, for an underground one, how it is laid where that was set. [[name, value]] */
   const kmzCab = (f) => [['status', f.ex ? 'Existing' : 'New'], ['cores', f.ex ? exCores(f) : (CAB[f.cab] || {}).cores || ''], ['cable_type', f.cab || ''], ['own_id', String(f.cableId || '').trim()], ...(!f.ex && isUG(f.cab) ? [['ugm', f.ugm || ''], ['cdr', f.cdr || ''], ['cd', f.cd || '']] : []), ...kmzTk(f)].filter(([, v]) => v !== '');
   /** (beta 7.82) A cable of a design with one trunk: its number there, the cable it leaves, the LCPs on it: so that the app's own KMZ brings the design back. */
@@ -25152,8 +25152,8 @@
      as a picture (e.g. a screenshot sent in a chat) can be read from the gallery. */
   let qrStream = null, qrResolve = null, qrTimer = 0, qrDet;
   const scripts = {};
-  // ((beta 7.19, riser detail) the plan builder draws the riser detail with the CEF's isometric model: vendor/cef/20_isokit.js before dxftpl.js (not there: the detail as beta 7.18 drew it))
-  const loadScript = (src) => scripts[src] || (scripts[src] = (src === 'dxftpl.js' && !window.GeCefIso ? loadScript('vendor/cef/20_isokit.js').catch(() => {}) : src === 'dxfpdf.js' && !window.GeFonts ? loadScript('vendor/fonts/fontdata.js').then(() => loadScript('vendor/fonts/gefonts.js')).catch((e) => { delete scripts[src]; throw e; }) /* ((beta 7.57, the template's fonts) the one font map and the fonts' measures first: dxfpdf.js and the Drawing read them; not loaded: asked again at the next try) */ : Promise.resolve()).then(() => new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = () => { delete scripts[src]; rej(new Error('Could not load ' + src)); }; document.head.appendChild(el); })));
+  // ((beta 7.19, riser detail) the plan builder draws the riser detail with the CEF's isometric model: modules/cef/20_isokit.js before dxftpl.js (not there: the detail as beta 7.18 drew it))
+  const loadScript = (src) => scripts[src] || (scripts[src] = (src === 'dxftpl.js' && !window.GeCefIso ? loadScript('modules/cef/20_isokit.js').catch(() => {}) : src === 'dxfpdf.js' && !window.GeFonts ? loadScript('modules/fonts/fontdata.js').then(() => loadScript('modules/fonts/gefonts.js')).catch((e) => { delete scripts[src]; throw e; }) /* ((beta 7.57, the template's fonts) the one font map and the fonts' measures first: dxfpdf.js and the Drawing read them; not loaded: asked again at the next try) */ : Promise.resolve()).then(() => new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = () => { delete scripts[src]; rej(new Error('Could not load ' + src)); }; document.head.appendChild(el); })));
   async function qrDetector() {
     if (qrDet !== undefined) return qrDet;
     qrDet = null;
@@ -26035,7 +26035,7 @@
     if (o.net) netPut(to, n); else odnPut(o.leg ? ODN.legPut(m, to) : { ver: to }, n); changedAfterApproval(n, 'network'); return true;
   }
   function netAfter() { cloMemo = null; persist(); renderProjects(); if ($('psCA')) { plNetRender(); renderPlanSet(); } if (typeof cloKick === 'function') cloKick('edit'); }
-  /* ---- (beta 7.72, ODN session 4) the network from the route (vendor/odn/odn.js tree: FEEDER and SUB-FEEDER, L901 …, N01 to N04, the second cable, the
+  /* ---- (beta 7.72, ODN session 4) the network from the route (modules/odn/odn.js tree: FEEDER and SUB-FEEDER, L901 …, N01 to N04, the second cable, the
      notes). Worked out from the records and the cables, never by hand; what a person sets (an LCP's fiber or number) is in meta.odn.lcp. ---- */
   let odnMemo = { k: '', v: null, runs: [] };
   /** (beta 7.76, data link 27) The IDs the app itself wrote on a record: any other one is a person's, and is the box's name everywhere (GeOdn.nameOf). */
@@ -26191,7 +26191,7 @@
       box.appendChild(G); });
     arRender(box, el);
   }
-  /* ---- (beta 7.72, ODN session 10; D18, D19) Link like a planner, and Auto design: a proposal on the map, dashed (vendor/odn/link.js works it out: the roads, the
+  /* ---- (beta 7.72, ODN session 10; D18, D19) Link like a planner, and Auto design: a proposal on the map, dashed (modules/odn/link.js works it out: the roads, the
      crossings, one feeder, the legs, the LCPs, the clusters' NAPs); a pole tapped is left out (tapped again: taken in); Accept writes the spans, the RUNs, the boxes and
      the closures as one Undo step (odnApp marks the boxes it put); the poles it can't reach are listed. ODN only: CORE and ACCESS keep the capture order. ---- */
   let odl = null, odlLayer = null, odlRd = null; const odlSteps = new Map(), ODL_BOX = ['nap', 'napId', 'nap2', 'nap2Id', 'closure', 'closureId'], ODL_BOQ = ['napType', 'napSt', 'napSz', 'nap2Type', 'nap2St', 'nap2Sz', 'cloSt', 'clo', 'cloAuto', 'cloNo', 'cloDn', 'odnApp', 'odnOn', 'napOdn', 'nap2Odn'];
@@ -26251,7 +26251,7 @@
     if (odl === q && q.R && !q.R.why) { const by = odlAt(); (q.R.poles || []).forEach((x) => by.set(String(x.id), x)); const L0 = q.R.runs[0].path.map((i) => odlLL(by, i)).filter(Boolean), h = $('odlCard').offsetHeight || 0; if (L0.length) map.fitBounds(L.latLngBounds(L0), { paddingTopLeft: [30, 80], paddingBottomRight: [odlPadR(), h + 20], maxZoom: 18, animate: false }); }
   }
   function odlRun() {
-    const q = odl; if (!q) return; if (q.how === 'way') { const t0 = Date.now(), I = odlIn(q.project, new Set()); q.R = odlLib().way({ ...I, spans: links().map((l) => [String(l[0]), String(l[1])]), roads: q.roads, lines: q.lines }, { from: q.from, to: q.to, cores: (CAB[q.cab] || {}).cores || 12, maxSpan: q.max, out: q.out }); odlLib().moved(q.R, q.mv); (q.R.poles || []).forEach((x) => { q.np[x.id] = x; }); q.I = I; LOG.info('odl.way', { ms: Date.now() - t0, spans: (q.R.spans || []).length, poles: (q.R.poles || []).length, roads: q.roads.length }); odlDraw(); odlCard(); return; } const I = odlIn(q.project, q.have), o = { maxSpan: q.max, meta: odlMeta(q), out: q.out, clusters: q.all ? 'all' : '', again: q.again, feeders: q.feeders, ...(q.how === 'auto' ? { low: true } : {}) /* (beta 8.3) the lowest cost, always (vendor/odn/cost.js); no cost is shown */ }, t = Date.now();
+    const q = odl; if (!q) return; if (q.how === 'way') { const t0 = Date.now(), I = odlIn(q.project, new Set()); q.R = odlLib().way({ ...I, spans: links().map((l) => [String(l[0]), String(l[1])]), roads: q.roads, lines: q.lines }, { from: q.from, to: q.to, cores: (CAB[q.cab] || {}).cores || 12, maxSpan: q.max, out: q.out }); odlLib().moved(q.R, q.mv); (q.R.poles || []).forEach((x) => { q.np[x.id] = x; }); q.I = I; LOG.info('odl.way', { ms: Date.now() - t0, spans: (q.R.spans || []).length, poles: (q.R.poles || []).length, roads: q.roads.length }); odlDraw(); odlCard(); return; } const I = odlIn(q.project, q.have), o = { maxSpan: q.max, meta: odlMeta(q), out: q.out, clusters: q.all ? 'all' : '', again: q.again, feeders: q.feeders, ...(q.how === 'auto' ? { low: true } : {}) /* (beta 8.3) the lowest cost, always (modules/odn/cost.js); no cost is shown */ }, t = Date.now();
     q.R = odlLib()[q.how === 'auto' ? 'design' : 'link']({ ...I, spans: links().map((l) => [String(l[0]), String(l[1])]), roads: q.roads, lines: q.lines, areas: arList() }, o); odlLib().moved(q.R, q.mv); (q.R.poles || []).forEach((x) => { q.np[x.id] = x; }); q.I = I; q.l0 = ((odnTree(q.project) || {}).lcps || []).length; LOG.info('odl.run', { how: q.how, ms: Date.now() - t, runs: q.R.runs.length, away: q.R.away.length, roads: q.roads.length, max: q.max, poles: (q.R.poles || []).length, feeders: q.feeders });
     odlDraw(); odlCard();
   }
@@ -26478,7 +26478,7 @@
     setRoute(st.snap.l, st.snap.f); changedAfterApproval(st.project, 'record'); cloMemo = null; await cloSync('route'); renderPoles(); if (st.odn0) arShow(); if (routeMode) routeRefresh(); LOG.info('odl.undo', { n, how: st.how }); cloBarHide(); toast(st.how === 'kmz' ? 'Undone: what came from the reference KMZ is taken back' : st.how === 'auto' ? `Undone: the design is taken back${stay.length ? `. ${ppStaySay(stay.sort())}` : ''}` : 'Undone: the cables are taken back', stay.length ? 6000 : 3000); return true;
   }
   /* ---- (beta 7.72, ODN session 11; D20) the reference KMZ's network into the project: its NAP pins, LCPs, the OLT, the POIs, the cables, the clusters and the boundaries
-     (what is what, and what is matched: vendor/odn/kmz.js). It says what it found before anything is written; one Undo, as an accepted design. ---- */
+     (what is what, and what is matched: modules/odn/kmz.js). It says what it found before anything is written; one Undo, as an accepted design. ---- */
   const odkLib = () => window.GeOdnKmz || null; let odkSaid = null;
   const odkList = (L) => { const a = L.filter(Boolean); return a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0] || ''; };
   /** What of it the project has already, in words. */
@@ -26564,7 +26564,7 @@
        meta.odn.naps           { NAP: [LCP, N] } an order set by hand; a NAP's own name stays on its record (typed: it wins everywhere)
        meta.odn.lcp[LCP].id    an LCP's own name: its NAPs' IDs start with it
        meta.odn.pre, preId     the OLT ID in front of every ID (kept from Project details)
-       splice2.A.nos           { LCP: number }: its ODF port was changed by hand on the splicing: that port's number (vendor/odn/spl.js follow)
+       splice2.A.nos           { LCP: number }: its ODF port was changed by hand on the splicing: that port's number (modules/odn/spl.js follow)
      An As-Built's numbers are its As-Plan's: they are changed there. ---- */
   const canNum = () => svPurpose(S.project) !== 'As-built' && permOk('edit'), ODN_LIKE = /^(?:.+_)?L\d{3}(?:_N\d\d)?$/i;
   /** The OLT ID in front, kept as Project details (or the OLT's pin) says it now. */
@@ -26674,7 +26674,7 @@
   async function odnShow(id) { const p = points.find((x) => String(x.id) === String(id)); if (!p) return; await closeAll(); hlClear(); hlId = p.id; hlFrom = 'odn'; hlQ = ''; hlDraw(); map.setView([+p.lat, +p.lon], Math.max(map.getZoom(), 19), { animate: false }); mapPulse(+p.lat, +p.lon); }
   /* ---- (beta 7.72, ODN session 6; D14, D15, D16, D20) the project's areas: a NAP's boundary (the houses it covers; two may not overlap) and a cluster (its
      lines read from its name's ending, "cluster1 - 40L"). Kept in meta.odn.areas, by id, so they travel with the project and into its As-Built; the rules
-     (overlap, line count, what a reference KMZ's polygons are) in vendor/odn/odn.js. Drawn on the map and the Drawing by tapping corners (arPick), or taken from
+     (overlap, line count, what a reference KMZ's polygons are) in modules/odn/odn.js. Drawn on the map and the Drawing by tapping corners (arPick), or taken from
      the reference KMZ (arTake). On the plan: planJob's job.areas. ---- */
   const arList = (name) => { const a = (pmeta(name || S.project).odn || {}).areas; return Array.isArray(a) ? a : []; };
   /** The project's NAP boxes: [{ key, id, rec }] (not its LCPs, not the dummy NAPs). */
@@ -26878,7 +26878,7 @@
   /* ---- (beta 7.77) An ODN project's network on the Map and the Drawing. The owner: "under MAP view, can you add the NAP box with NAP ID beside the pole it is attaching to?"; "is it possible that a link
      highlighter be seen also on the MAP and Drawing? and allow "x" or esc to cancel highlighter"; "under drawing and MAP, can you add a NAP bounday or cluster id polygon to be draw by the user?".
      - nb…: each new or existing NAP box and LCP beside its pole with its ID (never a dummy NAP); tapped or right-clicked: its menu (its record, its link, the splicing, its boundary).
-     - lk…: the way of a light, the same rules as the splicing page's highlighter (vendor/odn/trace.js), drawn on the Map and on the Drawing (along the plan's own lines); one at a time, kept while the
+     - lk…: the way of a light, the same rules as the splicing page's highlighter (modules/odn/trace.js), drawn on the Map and on the Drawing (along the plan's own lines); one at a time, kept while the
        user goes from page to page, off with ✕ or Esc. Shown only, never kept with the project.
      - ab…: the button that draws a NAP boundary or a cluster (arStart), on the Map and on the Drawing.
      CORE and ACCESS have none of these. ---- */
@@ -26948,7 +26948,7 @@
   const odnCabNames = (n) => { const T = odnTree(n), o = {}; ((T && T.cables) || []).forEach((c) => (c.fids || [c.fid]).forEach((f) => { o[f] = c.name; })); return o; };
   /* the link highlighter */
   let lk = null, lkLayer = null; const lkIs = (q0) => { const q = lkQ(q0); return !!lk && !!q && ['nap', 'lcp', 'out', 'port', 'fid', 'f', 'a', 'b', 'odf', 'clo', 'pt', 'k', 'cn'].every((k) => String(lk.q[k] || '') === String(q[k] || '')); };
-  /** (beta 7.84, the owner's finalized list, 29 Dec 2026: the link highlighter on CORE and ACCESS too) What was picked, as the network type asks for it: on CORE and ACCESS a box, a closure, an ODF is its record's place ({ pt }, vendor/splice/link.js). */
+  /** (beta 7.84, the owner's finalized list, 29 Dec 2026: the link highlighter on CORE and ACCESS too) What was picked, as the network type asks for it: on CORE and ACCESS a box, a closure, an ODF is its record's place ({ pt }, modules/splice/link.js). */
   const lkQ = (q) => (!q || isOdn() ? q : q.nap || q.lcp ? { pt: String(q.nap || q.lcp).replace(/:\d$/, '') } : q.clo ? { pt: String(q.clo) } : q);
   /** The splicing of a CORE or ACCESS project as its page works it out: what is saved, or the app's own choice. */
   function lkAcc(n) { try { const r = splPipeRun(n) || (splPipe() ? splPipe().recompute(window.Ask.fromApp(spliceData(n)), null, { stage: svPurpose(n) === 'As-built' ? 'built' : 'plan', app: true }) : null); return (r && r.ctx) || null; } catch (e) { LOG.warn('acc.link', errInfo(e)); return null; } }
@@ -26963,8 +26963,8 @@
   function lkPlan(n) { try { const r = spliceOf2(n) ? splPipeRun(n) : window.GeOdnSpl.recompute(spliceData(n), pmeta(n), {}); return (r && r.plan) || null; } catch (e) { LOG.warn('odn.link', errInfo(e)); return null; } }
   /** The way of q (trace.js of: { nap } | { lcp, out } | { port } | { fid, f … }) shown; null: off. */
   async function lkSet(q, quiet, from) {
-    if (!q) { if (lk) { lk = null; lkShow(from); } return; } const n = S.project; if (!n || isAcc(n)) return; if (!isOdn(n)) { q = lkQ(q); await splLibs(n); if (!window.GeLink) await loadScript('vendor/splice/link.js'); if (S.project !== n) return; const N = lkAccOf(n, q); if (!N || !N.segs.length) { if (!quiet) toast('No link to show here yet: put its cable in Route first', 4000); else if (lk) { lk = null; lkShow(from); } return; } lk = N; lk.from = from || ''; LOG.info('acc.link', { by: Object.keys(q)[0] }); lkShow(from); return; }
-    await splLibs(n); if (!window.GeOdnTrace) await loadScript('vendor/odn/trace.js'); if (S.project !== n) return; const B = lkPlan(n), T = B && window.GeOdnTrace.of(B, q); if (!T) { if (!quiet) toast('No link to show here yet: link its cable first', 4000); else if (lk) { lk = null; lkShow(from); } return; } /* ((beta 7.83) never the link of something else) */
+    if (!q) { if (lk) { lk = null; lkShow(from); } return; } const n = S.project; if (!n || isAcc(n)) return; if (!isOdn(n)) { q = lkQ(q); await splLibs(n); if (!window.GeLink) await loadScript('modules/splice/link.js'); if (S.project !== n) return; const N = lkAccOf(n, q); if (!N || !N.segs.length) { if (!quiet) toast('No link to show here yet: put its cable in Route first', 4000); else if (lk) { lk = null; lkShow(from); } return; } lk = N; lk.from = from || ''; LOG.info('acc.link', { by: Object.keys(q)[0] }); lkShow(from); return; }
+    await splLibs(n); if (!window.GeOdnTrace) await loadScript('modules/odn/trace.js'); if (S.project !== n) return; const B = lkPlan(n), T = B && window.GeOdnTrace.of(B, q); if (!T) { if (!quiet) toast('No link to show here yet: link its cable first', 4000); else if (lk) { lk = null; lkShow(from); } return; } /* ((beta 7.83) never the link of something else) */
     const s = window.GeOdnTrace.say(B, q, T) || { name: '', sub: '' }; lk = { project: n, q, key: splKey(n), T, segs: lkSegs(B, T), starts: lkStarts(B, T), at: lkPts(B, T), name: s.name, sub: s.sub, from: from || '' }; LOG.info('odn.link', { by: Object.keys(q)[0] }); lkShow(from);
   }
   /** Its stretches, each once: [[point ids]] with the cable's ids; and the records it starts at. */
@@ -32777,7 +32777,7 @@
      A CEF plan shows the implementing team how to build the FOC and conduit at a tower site: the surveyor sketches the site from above
      and the app makes the isometric view and the sheets (PDF, sheets DXF, map DXF, KML). It is a Survey purpose of its own (a CEF-Plan
      project holds one plan), and an add-on of an As-Plan project (one plan for each site pin).
-     The editor is the approved CEF-Plan demo (version 17). It runs on its own page, vendor/cef/cef.html, shown in a frame over the app
+     The editor is the approved CEF-Plan demo (version 17). It runs on its own page, modules/cef/cef.html, shown in a frame over the app
      (#cefSheet): its drawing engine is unchanged, and its names and styles never meet the app's. This part is the app's side of it
      (window.__cefHost): the plan is kept in its project (meta.cef), its photos come from the app's camera and stay in the photo store,
      the logos come from the app, exports go through the app's save and share with who exported them, and an accepted task is view-only.
@@ -32786,7 +32786,7 @@
      meta.cef = { plans: [{ id, pin (the site pin's record id; '' in a CEF-Plan project), sk (the sketch), at, by, o (who saved it), made }],
                   gone: { id: when it was deleted } }
      A phone on an older version keeps meta.cef as it came (it does not know it) and sends it back unchanged; it shows no CEF plan. */
-  const CEF_P = 'CEF-plan', CEF_MAX = 600000, CEF_PAGE = 'vendor/cef/cef.html';
+  const CEF_P = 'CEF-plan', CEF_MAX = 600000, CEF_PAGE = 'modules/cef/cef.html';
   /* (beta 7.57, part E, item E18) How many CEF plans one project keeps (it was 40: the 41st was lost at the next read) and how many
      "deleted" marks (it was 200). Well above real use; when it is reached, it is said (cefSave, cefClean), never a plan dropped quietly. */
   const CEF_PLANS_MAX = 500, CEF_GONE_MAX = 5000, cefMaxSaid = new Set();
@@ -32969,10 +32969,10 @@
   }
   /** (stage 11, small) A CEF plan's site name and ID as its sheets print them, read from one place (the owner: "Soon this CEF will be the homing
       details required for the splicing details"): the plan's own (sk.site, typed in its editor; under a site pin site.own marks them) where it has
-      them, else the project's, as the editor takes them when it opens (vendor/cef/ui.js applyFixed). own: the names the plan has of its own.
+      them, else the project's, as the editor takes them when it opens (modules/cef/ui.js applyFixed). own: the names the plan has of its own.
       (beta 7.21, CEF site details) link: its project name (the plan's own where site.own.link marks it, else the project's Project Name, else the
       plan's own text: ui.js linkOf); serial: its Serial / reference ('' unless typed in its Site details). */
-  /** (beta 7.79, gap 34; the same in vendor/cef/ui.js applyFixed) The plan's name or ID v, not marked as its own, is one it took from the project: the project's as it was when the plan was last open (si.prj); under a
+  /** (beta 7.79, gap 34; the same in modules/cef/ui.js applyFixed) The plan's name or ID v, not marked as its own, is one it took from the project: the project's as it was when the plan was last open (si.prj); under a
       site pin, where a typed one is marked, also with nothing kept of it. */
   const cefTook = (si, k, v, pin) => { const w = String((si.prj && si.prj[k === 'id' ? 'pla' : k]) || ''); return w ? w === v : pin; };
   function cefSiteOf(name, plan) {
@@ -33120,7 +33120,7 @@
       const t = setTimeout(() => end({ err: 'it took too long' }), 90000);
       cefJobCtx[job] = { name, id: plan.id, pin: plan.pin || '', tab: '', had: [], taken: [], over: null, done: end };
       fr.setAttribute('aria-hidden', 'true'); fr.tabIndex = -1; fr.title = 'CEF plan export'; fr.style.cssText = 'position:fixed;left:-3000px;top:0;width:1200px;height:800px;border:0;visibility:hidden';
-      fr.src = `vendor/cef/cef.html?job=${job}`; document.body.appendChild(fr);
+      fr.src = `modules/cef/cef.html?job=${job}`; document.body.appendChild(fr);
     });
   }
   async function cefPlanFiles(name, only) { // beta 4.6: only(file name): the files wanted (the One PDF: each plan's PDF; its photos are not read)
@@ -33142,7 +33142,7 @@
   /* (beta 7.15, CEF template) (the owner: "dxf for asplan and cef must be based from a template dxf. Context: client requires a different
      template with a different text font style, drawing style size and thickness"): the CEF plan's sheets on the project's CEF template, a
      client's sheet made in the app from the client's DXF (its "CEF seed": the sheet CEF, its frame, title block and fields; the look). The
-     editor asks for it when it makes its files (cefTpl: one can be megabytes, so not on every open), makes the DXF on it (vendor/cef/50_export.js)
+     editor asks for it when it makes its files (cefTpl: one can be megabytes, so not on every open), makes the DXF on it (modules/cef/50_export.js)
      with the plan builder's DXF reader (dxfLib: dxftpl.js), and has that DXF printed as its PDF by the As-Plan's printer (cefTplPdf: dxfpdf.js).
      None: the editor's own frame, as before. */
   /** The CEF template of the plan being edited or exported (job: a Drawing export's plan made out of sight). window.__gesaaCefTplTest
@@ -33415,7 +33415,7 @@
   try { cefHooks.main(); } catch (e) { /* at start */ }
 
   /* ================= beta 4.6: Splicing details (the single line diagram and the splicing details, Access OSP) =================
-     The splicing details of an As-Plan or As-Built project. The approved Ask & Draw page (vendor/splice/splice.html, with the questions
+     The splicing details of an As-Plan or As-Built project. The approved Ask & Draw page (modules/splice/splice.html, with the questions
      in ask.js and the drawing engine splice.js) runs in a frame over the app (#spliceSheet), as the CEF plan does, and this part is the
      app's side of it (window.__spliceHost). The page reads the project as it is: the survey records (sites, ODFs, closures, dummy NAPs,
      poles) and the cable RUNs of Route. It asks a few plain questions; the answers are kept in the project (meta.splice) and travel with
@@ -33425,7 +33425,7 @@
      Exports go through the app's save and share. An accepted task is view-only.
      meta.splice = { v: 1, A: the page's answers, tube: 'lowest' | 'fresh', at, by, o (who saved it), made }
      A phone on an older version keeps meta.splice as it came (it does not know it) and sends it back unchanged. */
-  const SPL_PAGE = 'vendor/splice/splice.html', ODN_SPL_PAGE = 'vendor/odn/splice.html', /* (beta 7.72, ODN session 7) an ODN project's own splicing page: the company's rules, the LCPs, the closures */ SPL_MAX = 200000, SPL_NEW_SIZES = [...new Set(Object.values(CAB).filter((c) => !c.odn).map((c) => c.cores))].sort((a, b) => a - b);
+  const SPL_PAGE = 'modules/splice/splice.html', ODN_SPL_PAGE = 'modules/odn/splice.html', /* (beta 7.72, ODN session 7) an ODN project's own splicing page: the company's rules, the LCPs, the closures */ SPL_MAX = 200000, SPL_NEW_SIZES = [...new Set(Object.values(CAB).filter((c) => !c.odn).map((c) => c.cores))].sort((a, b) => a - b);
   let splNow = null; // { name, focus, wrote }: the project open on the page; wrote: a record or a cable was changed there
   /** A project's splicing answers, well formed (null: none, or not readable). */
   function spliceClean(s) {
@@ -33500,7 +33500,7 @@
      one it adds where its UG cable meets the aerial one) and its UG cable come into the chain: ODF, UG cable, closure, the RUN's cable. The
      closure stands on the As-Plan's pole when the riser pole is one (10 m: the RUN cut there, its stretch to the site is the UG cable), else on
      a pole of its own (cefclo-<plan>: the RUN starts there); the UG cable is a cable of its own (cefug-<plan>, its size and its length to 0.1 m
-     the CEF's). A CEF plan with no closure there: the RUN at the ODF as before. Its engine (vendor/cef) works it out in a hidden frame of its
+     the CEF's). A CEF plan with no closure there: the RUN at the ODF as before. Its engine (modules/cef) works it out in a hidden frame of its
      own, loaded once (splCefEngine, from splLibs and the page's start); the results kept per plan until it is saved again. */
   const SPL_CEF_FILES = ['20_isokit', '30_core', '40_iso', '50_export'];
   let splCefW = null, splCefP = null; const splCefMemo = new Map();
@@ -33512,7 +33512,7 @@
         splCefW = w && typeof w.routeGeom === 'function' && typeof w.elLabel === 'function' && typeof w.geo === 'function' && typeof w.cables === 'function' ? w : null;
         if (!splCefW) { splCefP = null; f.remove(); LOG.warn('splice.cef.engine', {}); } res(splCefW); };
       f.hidden = true; f.tabIndex = -1; f.setAttribute('aria-hidden', 'true'); f.title = 'CEF engine'; f.onload = end; setTimeout(end, 20000);
-      f.srcdoc = `<!doctype html><meta charset="utf-8">${SPL_CEF_FILES.map((n) => `<script src="vendor/cef/${n}.js"></script>`).join('')}`;
+      f.srcdoc = `<!doctype html><meta charset="utf-8">${SPL_CEF_FILES.map((n) => `<script src="modules/cef/${n}.js"></script>`).join('')}`;
       document.body.appendChild(f);
     });
     return splCefP;
@@ -34258,7 +34258,7 @@
     if (JSON.stringify(rec) === JSON.stringify(p)) return { ok: true, msg: '' };
     const err = await splWriteRec(p, { ...rec, updated: new Date().toISOString(), updatedBy: byLine() }, 'part'); if (err) return { ok: false, msg: err }; LOG.info('odn.part', { k, off: !o }); if (dnNew) { await odnSync('splice'); return { ok: true, msg: '', project: spliceData(c.name) }; } if (!odf && o && p.cefClo && rec.closureId !== p.closureId) cefCloName(c.name, p.cefClo, rec.closureId); return { ok: true, msg: '' };
   }
-  /** (beta 7.74, the owner's photos 8 and 9) A NAP's loss figures and power meter readings (vendor/odn/loss.js says what they are), kept on its own record: opm[its box's slot].
+  /** (beta 7.74, the owner's photos 8 and 9) A NAP's loss figures and power meter readings (modules/odn/loss.js says what they are), kept on its own record: opm[its box's slot].
       key: the box's key, 'record:slot'. They change nothing drawn: no approval is cancelled. { ok, msg }. */
   async function odnSetOpm(key, o) {
     const no = splWriteNo(); if (no) return { ok: false, msg: no }; const c = splNow, m = /^(.+):([012])$/.exec(key), i = m ? points.findIndex((p) => p.id === m[1] && p.project === c.name) : -1; if (i < 0) return { ok: false, msg: 'This NAP is not in the project any more' };
@@ -34469,18 +34469,18 @@
   async function opmSrc(id, big) { return opmMine(id) ? splPhotoSrc(id, big, true) : ''; }
   const opmMine = (id) => { const c = splNow; return !!(c && id && (c.opmPh.includes(id) || c.taken.includes(id) || splPids(c.name).includes(id) /* ((beta 7.86) a meter's photo at an ODF port of ACCESS and CORE) */ || points.some((p) => p.project === c.name && opmPids(p).includes(id)))); };
   /** (beta 7.79, the owner: "add a opm photo or image reader for the result") The number on the meter in a photo of a power meter test: { v, u: 'dBm' | 'dB' | '' (not read), sure } or null. Read on the device,
-      nothing is sent (vendor/odn/meternet.js). It writes nothing. */
+      nothing is sent (modules/odn/meternet.js). It writes nothing. */
   async function opmRead(id, nm) {
     if (!opmMine(id)) return null; const ph = await dbGet('photos', id).catch(() => null), b = ph && (ph.clean || ph.thumb); return b instanceof Blob ? meterRead(b, nm) : null;
   }
   /* (beta 7.81, the owner: "reader accuracy is not so much, it is confuse and treat 1310, 1490 or 1550 as the reading ... it must be fast and accurate") The reader is a small network of this app's own, made for the screens of
-     power meters (vendor/odn/meternet.js; how it was made: tools/meter-reader): it finds the words of the screen, reads them, and tells the reading from the wavelength, the reference and the watts. It is loaded with the first
+     power meters (modules/odn/meternet.js; how it was made: tools/meter-reader): it finds the words of the screen, reads them, and tells the reading from the wavelength, the reference and the watts. It is loaded with the first
      photo read and works beside the page (a worker), so the page does not stand still. nm: the wavelength the loss budget is at. */
   let mtW = null, mtN = 0; const mtWait = new Map();
   function meterWorker() {
-    if (mtW !== null) return mtW; try { mtW = new Worker('vendor/odn/meternet.js'); mtW.onmessage = (e) => { const w = mtWait.get(e.data.n); if (w) { mtWait.delete(e.data.n); w[e.data.err ? 1 : 0](e.data.err ? new Error(e.data.err) : e.data.r); } }; mtW.onerror = (e) => { LOG.warn('opm.read.worker', { why: String((e && e.message) || 'not started').slice(0, 120) }); mtW = false; const L0 = [...mtWait.values()]; mtWait.clear(); L0.forEach((w) => w[1](new Error('worker'))); }; } catch (e) { mtW = false; } return mtW;
+    if (mtW !== null) return mtW; try { mtW = new Worker('modules/odn/meternet.js'); mtW.onmessage = (e) => { const w = mtWait.get(e.data.n); if (w) { mtWait.delete(e.data.n); w[e.data.err ? 1 : 0](e.data.err ? new Error(e.data.err) : e.data.r); } }; mtW.onerror = (e) => { LOG.warn('opm.read.worker', { why: String((e && e.message) || 'not started').slice(0, 120) }); mtW = false; const L0 = [...mtWait.values()]; mtWait.clear(); L0.forEach((w) => w[1](new Error('worker'))); }; } catch (e) { mtW = false; } return mtW;
   }
-  const meterHere = async (px, w, h, nm) => { if (!window.GeMeterNet) await loadScript('vendor/odn/meternet.js'); await window.GeMeterNet.ready('vendor/odn/'); return window.GeMeterNet.read(px, w, h, { nm }); };
+  const meterHere = async (px, w, h, nm) => { if (!window.GeMeterNet) await loadScript('modules/odn/meternet.js'); await window.GeMeterNet.ready('modules/odn/'); return window.GeMeterNet.read(px, w, h, { nm }); };
   async function meterRead(b, nm) {
     const t0 = Date.now(), im = await loadImage(b, 1280), { w, h } = dims(im), k = Math.min(1, 1280 / Math.max(w, h)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k)); const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, cv.width, cv.height); if (im.close) im.close(); const px = g.getImageData(0, 0, cv.width, cv.height).data; let r = null;
     const W = meterWorker(); if (W) try { const c = px.slice(); r = await new Promise((ok, no) => { const n = ++mtN; mtWait.set(n, [ok, no]); W.postMessage({ n, px: c, w: cv.width, h: cv.height, nm: nm || 0 }, [c.buffer]); }); } catch (e) { if (mtW) throw e; r = await meterHere(px, cv.width, cv.height, nm); } else r = await meterHere(px, cv.width, cv.height, nm);
@@ -34754,19 +34754,19 @@
   let onePending = '', oneSkip = null; // onePending: the project whose plan was opened from the One PDF question (its tile is shown again at Done)
   const andList = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
   const splIcon = (id) => `<svg aria-hidden="true"><use href="#${id}"/></svg>`;
-  /** The splicing engine and the questions (vendor/splice), loaded in the app's window to draw the sheets with no page (ask.js reads Splice). */
+  /** The splicing engine and the questions (modules/splice), loaded in the app's window to draw the sheets with no page (ask.js reads Splice). */
   let splPipeTried = false;
   async function splLibs(name, again) { // ((beta 7.57, E16) again: a project with saved work (meta.splice2), the pipeline tried again if it is not there)
     await splCefNeed(name || S.project); // ((stage 36, items 130 and 131) the CEF engine, for a project whose sites have CEF plans)
-    if (!window.Splice) await loadScript('vendor/splice/splice.js');
-    if (!window.Ask) await loadScript('vendor/splice/ask.js');
+    if (!window.Splice) await loadScript('modules/splice/splice.js');
+    if (!window.Ask) await loadScript('modules/splice/ask.js');
     if (!window.Splice || !window.Ask || !window.Ask.locks) throw new Error('the splicing details could not be loaded');
     // (stage 26) then the splicing pipeline (pipe.js: the page's own model, headless), tried once: without it (an older copy, or it failed to load) the old path
-    if (!window.GeFibMark) await loadScript('vendor/splice/fibmark.js'); // (beta 8.3: a broken fiber's tag, before the two that use it)
-    if (isOdn(name || S.project)) { if (!window.GeOdnSpl) await loadScript('vendor/odn/spl.js'); if (!window.GeOdnDraw) await loadScript('vendor/odn/spldraw.js'); if (!window.GeOdnLoss) await loadScript('vendor/odn/loss.js').catch((e) => LOG.warn('odn.loss', errInfo(e))); if (!window.GeOdnSpl || !window.GeOdnDraw) throw new Error('the ODN splicing could not be loaded'); } // (beta 7.72, ODN session 7)
-    if (!window.SplicePipe && (!splPipeTried || again)) { splPipeTried = true; try { await loadScript('vendor/splice/pipe.js'); } catch (e) { LOG.warn('splice.pipe', errInfo(e)); } if (!window.SplicePipe) delete scripts['vendor/splice/pipe.js']; } // ((beta 7.57, E16) one that loaded but did not start: asked for again next time)
+    if (!window.GeFibMark) await loadScript('modules/splice/fibmark.js'); // (beta 8.3: a broken fiber's tag, before the two that use it)
+    if (isOdn(name || S.project)) { if (!window.GeOdnSpl) await loadScript('modules/odn/spl.js'); if (!window.GeOdnDraw) await loadScript('modules/odn/spldraw.js'); if (!window.GeOdnLoss) await loadScript('modules/odn/loss.js').catch((e) => LOG.warn('odn.loss', errInfo(e))); if (!window.GeOdnSpl || !window.GeOdnDraw) throw new Error('the ODN splicing could not be loaded'); } // (beta 7.72, ODN session 7)
+    if (!window.SplicePipe && (!splPipeTried || again)) { splPipeTried = true; try { await loadScript('modules/splice/pipe.js'); } catch (e) { LOG.warn('splice.pipe', errInfo(e)); } if (!window.SplicePipe) delete scripts['modules/splice/pipe.js']; } // ((beta 7.57, E16) one that loaded but did not start: asked for again next time)
   }
-  /* (stage 26) The splicing pipeline (window.SplicePipe, vendor/splice/pipe.js): recompute(Ask.fromApp(the project), saved2 { A, D, E, title, set },
+  /* (stage 26) The splicing pipeline (window.SplicePipe, modules/splice/pipe.js): recompute(Ask.fromApp(the project), saved2 { A, D, E, title, set },
      opts) gives { P, A, model, issues, boq, ftp }, the model the page draws (the joins, the enclosures, the TBFs, the edits). It takes the v2
      work, else the v1 answers as the page upgrades them. A failure is logged and the old path draws (the One PDF never breaks for it). */
   const splPipe = () => (window.SplicePipe && typeof window.SplicePipe.recompute === 'function' ? window.SplicePipe : null);
@@ -34777,7 +34777,7 @@
   function splPipeRun(name, o) {
     const PP = splPipe(), sv = PP ? splSaved2(name) : null; if (!sv) return null;
     const own = !!(o && (o.fresh || o.A)), k = `${splKey(name)}|${PP.version || ''}`; if (!own && splPipeMemo.k === k) return splPipeMemo.r;
-    let r = null; if (isOdn(name)) { try { r = window.GeOdnSpl ? window.GeOdnSpl.recompute(spliceData(name), pmeta(name), JSON.parse(JSON.stringify({ ...sv, ...(o && o.A ? { A: o.A } : {}) }))) : null; } catch (e) { LOG.warn('odn.spl.run', errInfo(e)); } if (!own && r) splPipeMemo = { k, r }; return r; } // (beta 7.72, ODN session 7) an ODN project: by its own rules (vendor/odn/spl.js)
+    let r = null; if (isOdn(name)) { try { r = window.GeOdnSpl ? window.GeOdnSpl.recompute(spliceData(name), pmeta(name), JSON.parse(JSON.stringify({ ...sv, ...(o && o.A ? { A: o.A } : {}) }))) : null; } catch (e) { LOG.warn('odn.spl.run', errInfo(e)); } if (!own && r) splPipeMemo = { k, r }; return r; } // (beta 7.72, ODN session 7) an ODN project: by its own rules (modules/odn/spl.js)
     try { r = PP.recompute(window.Ask.fromApp(spliceData(name)), JSON.parse(JSON.stringify({ ...sv, ...(o && o.A ? { A: o.A } : {}) })), { stage: svPurpose(name) === 'As-built' ? 'built' : 'plan', app: true }); if (!r || !r.model) r = null; }
     catch (e) { LOG.warn('splice.pipe.run', errInfo(e)); r = null; }
     if (!own) splPipeMemo = { k, r }; return r;
@@ -34844,7 +34844,7 @@
       const r = splPipeRun(name, { fresh: true }), st = r ? null : splState(name), model = r ? r.model : window.Ask.modelOf(st.P, st.A, st.set).model; return { name: `${fileBase()}_WHOLE_SPLICING.pdf`, data: window.Splice.wholePDF(model, { title: `${fileBase()}_WHOLE_SPLICING`, creator: `${APP_NAME} ${VER_LABEL}` }) };
     } catch (e) { LOG.warn('splice.whole.file', errInfo(e)); return null; }
   }
-  /** (beta 7.72, ODN sessions 7 and 8) An ODN project's splicing sheets as a PDF, as splicePdf gives them: its own rules and drawings (vendor/odn/spl.js, spldraw.js);
+  /** (beta 7.72, ODN sessions 7 and 8) An ODN project's splicing sheets as a PDF, as splicePdf gives them: its own rules and drawings (modules/odn/spl.js, spldraw.js);
       lock: its legs, LCPs, outputs and closures kept as issued (keep() saves that). */
   function odnSplPdf(name, lock, logo) {
     const SP = window.Splice, X = window.GeOdnSpl, s2 = spliceOf2(name), sv = splSaved2(name) || { A: {}, D: {}, E: {}, title: {}, set: {} }, ro = cefLockText(name), res = X.recompute(spliceData(name), pmeta(name), JSON.parse(JSON.stringify(sv)));
@@ -35260,7 +35260,7 @@
     /* (stage 26) meta.splice2 as kept; started as the Drawing and the One PDF read it; the state the Drawing's dot shows */
     boq: async () => { await splBoqLoad(S.project); const P = projPoints(); return [...boqGroups(P, boqFilled(P)).groups.values()].map((g) => [g.item, g.size, g.forWhat, g.qty, g.ids.join(', ')]); },
     of2: (n) => JSON.parse(JSON.stringify(pmeta(n || S.project).splice2 || null)), pids: (n, t) => splPids(n || S.project, t || ''), started: (n) => spliceStarted(n || S.project), ready: (n) => splReady(n || S.project).then((r) => ({ ...r })) };
-  /* ================= beta 7.51: Globe, the table-top plan on a computer (vendor/globe/globe.js, globecore.js) =================
+  /* ================= beta 7.51: Globe, the table-top plan on a computer (modules/globe/globe.js, globecore.js) =================
      The owner (7 Dec): "a new button on the app with a icon image of globe/earth … to create a table top high level plan in kmz format that will then
      pass on to the contract for survey". Here: what the Globe needs of the app. Its Find lists the site pins and record IDs of the open project and
      the site pins (Site, ODC) of the other projects; its paths follow the roads of the road packs on this computer (no internet). The log gets

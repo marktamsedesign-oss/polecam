@@ -8,17 +8,17 @@ The whole structure: `docs/STRUCTURE.md`. The rules of one area are in `.claude/
 
 | Rules | About | For |
 |---|---|---|
-| `odn.md` | ODN (FTTH): network, Auto design, splicing, loss budget, KMZ, and its data links | `app/vendor/odn/**`, parts 470, 480 |
-| `splicing.md` | The splicing details of Core and Access, automatic closures | `app/vendor/splice/**`, parts 190, 590, 600 |
-| `cef.md` | The CEF plan and what it gives the records, the BOQ and the splicing | `app/vendor/cef/**`, parts 580 |
-| `drawing.md` | The plan, its fonts, the Drawing, the As-Built's plan | `app/dxftpl.js`, `app/dxfpdf.js`, `app/dxf-worker.js`, `app/vendor/fonts/**`, parts 100, 110, 120, 130, 140, 150, 160 |
+| `odn.md` | ODN (FTTH): network, Auto design, splicing, loss budget, KMZ, and its data links | `app/modules/odn/**`, parts 470, 480 |
+| `splicing.md` | The splicing details of Core and Access, automatic closures | `app/modules/splice/**`, parts 190, 590, 600 |
+| `cef.md` | The CEF plan and what it gives the records, the BOQ and the splicing | `app/modules/cef/**`, parts 580 |
+| `drawing.md` | The plan, its fonts, the Drawing, the As-Built's plan | `app/dxftpl.js`, `app/dxfpdf.js`, `app/dxf-worker.js`, `app/modules/fonts/**`, parts 100, 110, 120, 130, 140, 150, 160 |
 | `sharing.md` | Shares, backups, Replace and Keep both | parts 340, 410, 500, 550 |
-| `projects.md` | Projects, folders, tasks, the New project form | `app/vendor/projfold/**`, parts 320, 330, 570 |
+| `projects.md` | Projects, folders, tasks, the New project form | `app/modules/projfold/**`, parts 320, 330, 570 |
 | `admin-sheet.md` | Admin settings, invites, vendors, the lists, the Google Sheet script | parts 440, 450, 460, 510, 540 |
-| `globe.md` | The Globe | `app/vendor/globe/**`, parts 610 |
-| `satellite.md` | Satellite and TomTom | `app/vendor/satclose/**`, parts 060 |
+| `globe.md` | The Globe | `app/modules/globe/**`, parts 610 |
+| `satellite.md` | Satellite and TomTom | `app/modules/satclose/**`, parts 060 |
 | `offline.md` | The offline copy, the start check, the map with no signal | `app/sw.js`, `app/index.html`, parts 010, 070, 520 |
-| `interface.md` | Screens, buttons, text size, navigation, the photo viewer, zoom | `app/index.html`, `app/vendor/cmd/**`, parts 040, 050 |
+| `interface.md` | Screens, buttons, text size, navigation, the photo viewer, zoom | `app/index.html`, `app/modules/cmd/**`, parts 040, 050 |
 
 The history of the releases: `docs/changelog/`. How to use and set up the app: `docs/GUIDE.md`. The sheet script in use: `tests/regression/v243/sheet/PoleCam-online-sheet_v2.43.13.gs` (it holds the real sheet's ID: never print that line).
 
@@ -56,7 +56,7 @@ A push that changes only `.md` files, `app/maps/`, `tests/`, `tools/` or `.gitig
 
 ## New code: where it goes (docs/STRUCTURE.md)
 
-The owner accepted the structure guide on 31 Dec 2026. Moves 1 to 4 are done. Until moves 5 and 6, `app/modules/` below is `app/vendor/`, and `app/css/app.css` is the `<style>` block of `index.html`.
+The owner accepted the structure guide on 31 Dec 2026. Moves 1 to 5 are done. Until move 6, `app/css/app.css` is the `<style>` block of `index.html`.
 
 1. **Change `app.js` only through `src/app/`.** Edit the part, run `node tools/build/app-js.cjs`, and commit both. `node tools/build/app-js.cjs --where 20000` says which part a line of `app.js` comes from. `tests/structure.test.cjs` fails when the two differ.
 2. **Where does it go?**
@@ -93,7 +93,7 @@ The owner, 29 Dec 2026: "Every Common Features on Access/Core Network type must 
 
 A feature is **common** when both kinds of project have it: the map, Route, the plan (Drawing), the CEF plan, the splicing, the records, the exports. In every task:
 
-1. **Look at the other type first.** Before a feature is made or changed, search how the other type does it. The tool, its words, its place and its look are the same; where it can be, it is the same file (the ODN's splicing uses `app/vendor/splice/page/toolbar.js`, `edit.js` and `menus.js` through `app/vendor/odn/spledit.js`; the ways lit are `app/vendor/odn/trace.js` and `app/vendor/splice/link.js` behind one `lkSet`).
+1. **Look at the other type first.** Before a feature is made or changed, search how the other type does it. The tool, its words, its place and its look are the same; where it can be, it is the same file (the ODN's splicing uses `app/modules/splice/page/toolbar.js`, `edit.js` and `menus.js` through `app/modules/odn/spledit.js`; the ways lit are `app/modules/odn/trace.js` and `app/modules/splice/link.js` behind one `lkSet`).
 2. **Core and Access have it, the ODN does not:** the ODN gets it, in the same change. No question needed.
 3. **It is changed on the ODN and is common:** tell the owner what Core and Access would get, as a short list with what each does there now, and **wait for the answer**. Core and Access change only with what is finalized. (The guards `odn-guard-*` and `link-guard-as-built.json` stay as they are; a project that is there keeps its look, a new look is a switch that is on for new projects.)
 4. **It is changed on Core or Access and is common:** the ODN follows in the same change.

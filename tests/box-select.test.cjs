@@ -1,4 +1,4 @@
-/* (stage 32, item 91, box selection) The shapes' part of the window / crossing box (vendor/cmd/boxsel.js, GeBox), shared by the Drawing and the CEF editor, in
+/* (stage 32, item 91, box selection) The shapes' part of the window / crossing box (modules/cmd/boxsel.js, GeBox), shared by the Drawing and the CEF editor, in
    Node: which box a drag makes (left to right: a window; right to left: a crossing), what is wholly inside a box and what it touches, the selection after a
    box (Shift: added, and what was selected taken away), whether two shapes overlap, and the free room nearest a place for copies (the owner: "copies must never
    land on top of other details"). Run: node --test tests/box-select.test.cjs. The pages themselves: tests/box-select.spec.cjs. */
@@ -10,7 +10,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const ctx = vm.createContext({ Math, Number, Array, Set, JSON });
-vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'app', 'vendor', 'cmd', 'boxsel.js'), 'utf8'), ctx, { filename: 'boxsel.js' });
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'app', 'modules', 'cmd', 'boxsel.js'), 'utf8'), ctx, { filename: 'boxsel.js' });
 const G = ctx.GeBox;
 const sq = (id, x, y, w, h) => ({ id, pts: [[x, y], [x + w, y], [x + w, y + (h || w)], [x, y + (h || w)]], closed: true });
 

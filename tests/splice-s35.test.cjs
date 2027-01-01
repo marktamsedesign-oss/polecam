@@ -1,4 +1,4 @@
-/* (stage 35) The splicing details' pipeline, headless (vendor/splice/pipe.js), on a made-up project (tests/splice-fixture.cjs: every name, ID,
+/* (stage 35) The splicing details' pipeline, headless (modules/splice/pipe.js), on a made-up project (tests/splice-fixture.cjs: every name, ID,
    place and number is made up). Run: node --test tests/splice-s35.test.cjs
    - Item 126: an ODF placed on the page (A.canvas) takes the size picked on its page (D.odf), with or without a cable (it stayed 48, or 12
      with no cable).
@@ -18,7 +18,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const F = require('./splice-fixture.cjs');
 
-const V = path.resolve(__dirname, '..', 'app', 'vendor', 'splice');
+const V = path.resolve(__dirname, '..', 'app', 'modules', 'splice');
 require(path.join(V, 'splice.js')); require(path.join(V, 'ask.js'));
 const PIPE = require(path.join(V, 'pipe.js'));
 const SP = globalThis.Splice, AK = globalThis.Ask;

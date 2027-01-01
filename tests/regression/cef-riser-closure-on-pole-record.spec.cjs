@@ -68,7 +68,7 @@ async function load(edit) {
 const rec5 = (page) => page.evaluate(() => { const p = window.__polecam.points.find((x) => x.id === 'cftp05'); return { closure: !!p.closure, id: p.closureId || '', clo: (p.boq || {}).clo || '', st: (p.boq || {}).cloSt || '', cefClo: p.cefClo || null, updated: p.updated }; });
 const cefName = (page) => page.evaluate(() => { const p = window.__polecam.cef.plans().find((x) => x.id === 'cefcdr02'); return p.sk.els.find((e) => e.id === 'cclo').name || ''; });
 async function pageFrame(page) {
-  let fr = null; for (let i = 0; i < 160 && !fr; i++) { await wait(page, 250); fr = page.frames().find((f) => /vendor\/splice\/splice\.html/.test(f.url())); }
+  let fr = null; for (let i = 0; i < 160 && !fr; i++) { await wait(page, 250); fr = page.frames().find((f) => /modules\/splice\/splice\.html/.test(f.url())); }
   assert.ok(fr, 'the splicing page opened');
   await fr.waitForFunction(() => window.AskPage && window.AskPage.state && window.AskPage.state.model, null, { timeout: 30000 });
   return fr;
