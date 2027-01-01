@@ -487,3 +487,5 @@ odf-ports-in-port-order.test.cjs
 port-taps-never-move-the-screen.spec.cjs
 link-odf-splices-inside-on-every-output.test.cjs
 typed-orders-every-one-done.test.cjs
+whole-splicing-in-one-piece.test.cjs
+whole-splicing-page-and-file.spec.cjs

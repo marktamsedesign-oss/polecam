@@ -4257,6 +4257,8 @@
     const G = new Gfx(), t = model.title || {}, b0 = primBox(L); G.tx(b0[0], b0[3] + 17, name, 5, 'TITLE', { bold: true }); G.tx(b0[0], b0[3] + 11, up([t.project, t.site, t.plaId].filter(Boolean).join(' · ')) || '', 2.6, 'TEXT');
     const all = G.p.filter(q => q.k !== 'tx' || q.s).concat(L), bb = primBox(all); return { w: bb[2] - bb[0] + 2 * PADW, h: bb[3] - bb[1] + 2 * PADW, prims: xf(all, 1, PADW - bb[0], PADW - bb[1]), name };
   }
+  /** Both drawings whole in one PDF: a page each, of its own size (a PDF's page is 5 m wide at most: a longer drawing smaller). To read on a screen, not to print. */
+  function wholePDF(model, meta) { return toPDF(['sld', 'detailed'].map(v => { const w = whole(model, v), k = Math.min(1, 5000 / Math.max(w.w, w.h)); return k < 1 ? { w: w.w * k, h: w.h * k, prims: xf(w.prims, k, 0, 0) } : w; }), meta); }
   function build(model, views) {
     if (model.kind === 'odn') return buildOdn(model, [].concat(views || 'sld'));
     slimOff = !!model.noSlim; /* [E18] */
@@ -5106,6 +5108,6 @@
   /* the colours and the highlights of Edit, on every network type (page/core.js, ../odn/spledit.js) */
   const COLS = [[0, 'As the plan', ''], [1, 'Red', '#e03131'], [2, 'Yellow', '#f2c500'], [3, 'Green', '#2b8a3e'], [4, 'Cyan', '#0aa5c8'], [5, 'Blue', '#1f5fd6'], [6, 'Magenta', '#c2255c'], [7, 'Black', '#111111'], [8, 'Grey', '#7a8691']];
   const HLS = [['#FFFF00', 'Yellow'], ['#FFF3A0', 'Light yellow'], ['#C8F7C5', 'Light green'], ['#CDE8FF', 'Light blue'], ['#FFD1E8', 'Pink'], ['#FFD8A8', 'Light orange'], ['#FFFFFF', 'White']];
-  root.Splice = { build, whole, assign, portDest, ftp, orient, toSVG, toPDF, toDXF, zip, logo, logoIn, logoInto, logoName, dxfFiles, /* (beta 7.59) the Company logo */ parseRanges, fmtRanges, fiberColor, FIBER, samples, SHEET: SH, RULES, LAYERS, GRID, clashes, version: 'splice-7.33',
+  root.Splice = { build, whole, wholePDF, assign, portDest, ftp, orient, toSVG, toPDF, toDXF, zip, logo, logoIn, logoInto, logoName, dxfFiles, /* (beta 7.59) the Company logo */ parseRanges, fmtRanges, fiberColor, FIBER, samples, SHEET: SH, RULES, LAYERS, GRID, clashes, version: 'splice-7.33',
     partOf, tagParts, partBoxes, applyEdits, primBox, textW, CAP, partKind, txSVG, txW, capOf, FMT, partParse, partKey: PK, editsNow, odnEdits, odnKind, COLS, HLS }; /* (beta 7.57, E2: partParse, partKey, editsNow) */ /* [E4] (demo); (stage 37, item 138) */
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -365,6 +365,14 @@
     const r = SP.build({ ...K.modelOf(st.P, A, st.set).model, logo }, ['sld', 'detailed']);
     return { bytes: SP.toPDF(r.sheets, { title: `${fileBase()}_SPLICING`, creator: `${APP_NAME} ${VER_LABEL}` }), sheets: r.sheets.length, labels: r.sheets.map((x) => x.label || ''), left: st.ctx.left, keep, locked: !!(lock && st.s && !cefLockText(name) && A.locked) };
   }
+  /** (beta 8.2, the owner, 1 Jan 2027: "as a file in the plan ZIP (just add a drawing file containing the whole single line and detailed splicing for the users or viewers without an app access)") The whole splicing in one piece, CORE,
+      ACCESS and ODN: { name, data } a PDF of two large pages, or null (no splicing started, or it could not be drawn: the plan goes without it). Only read: no fiber is locked by it. */
+  async function wholeSplFile(name) {
+    try {
+      if (!splCables(name) || !spliceStarted(name)) return null; busy('The whole splicing…'); await splLibs(name, !!spliceOf2(name)); if (name === S.project) await splSymRead(name);
+      const r = splPipeRun(name, { fresh: true }), st = r ? null : splState(name), model = r ? r.model : window.Ask.modelOf(st.P, st.A, st.set).model; return { name: `${fileBase()}_WHOLE_SPLICING.pdf`, data: window.Splice.wholePDF(model, { title: `${fileBase()}_WHOLE_SPLICING`, creator: `${APP_NAME} ${VER_LABEL}` }) };
+    } catch (e) { LOG.warn('splice.whole.file', errInfo(e)); return null; }
+  }
   /** (beta 7.72, ODN sessions 7 and 8) An ODN project's splicing sheets as a PDF, as splicePdf gives them: its own rules and drawings (vendor/odn/spl.js, spldraw.js);
       lock: its legs, LCPs, outputs and closures kept as issued (keep() saves that). */
   function odnSplPdf(name, lock, logo) {

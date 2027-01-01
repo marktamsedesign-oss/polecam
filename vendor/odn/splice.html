@@ -39,6 +39,7 @@ try { if (window.parent !== window && window.parent.__gesaaHear) window.parent._
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <symbol id="ce-undo" viewBox="0 0 20 20"><path d="M4.5 8h7.5a4 4 0 0 1 0 8H8M4.5 8l3-3M4.5 8l3 3"/></symbol>
 <symbol id="ce-redo" viewBox="0 0 20 20"><path d="M15.5 8H8a4 4 0 0 0 0 8h4M15.5 8l-3-3M15.5 8l-3 3"/></symbol>
+<symbol id="ce-whole" viewBox="0 0 20 20"><path d="M2 10h16M5 7l-3 3 3 3M15 7l3 3-3 3"/><circle cx="7.5" cy="10" r="1.3" fill="currentColor"/><circle cx="12.5" cy="10" r="1.3" fill="currentColor"/></symbol>
 <symbol id="ce-export" viewBox="0 0 20 20"><path d="M10 2.5v10M6 8.5l4 4 4-4M3.5 13.5v3h13v-3"/></symbol>
 <symbol id="ce-sheets" viewBox="0 0 20 20"><path d="M2.5 4.5h15v11h-15zM2.5 12.5h15M11 12.5v3"/></symbol>
 <symbol id="ce-more" viewBox="0 0 20 20"><path d="M4 6h12M4 10h12M4 14h12M7 4.5v3M13 8.5v3M9 12.5v3"/></symbol>
@@ -118,6 +119,7 @@ try { if (window.parent !== window && window.parent.__gesaaHear) window.parent._
     <button class="rb" type="button" id="redoBtn" title="Redo (Ctrl+Y)" disabled><svg class="i"><use href="#ce-redo"/></svg>Redo</button>
     <span class="rsep"></span>
     <button class="rb" type="button" id="arrBtn" data-oe="arr" hidden title="Arrange: the app lays this drawing out again: what you moved, sized or turned goes back in line. What things say and their colours stay; one Undo puts it all back"><svg class="i"><use href="#ce-arrange"/></svg>Arrange</button>
+    <button class="rb" type="button" id="wholeBtn" title="The whole splicing in one piece: the single line and the detailed, from the ODF to the last box, not cut in sheets"><svg class="i"><use href="#ce-whole"/></svg>Whole</button>
     <button class="rb" type="button" id="rulesBtn" title="The rules the fibers are given by"><svg class="i"><use href="#ce-more"/></svg>Rules</button>
     <button class="rb" type="button" id="exportBtn" title="Export: PDF, DXF, both, or the FTP"><svg class="i"><use href="#ce-export"/></svg>Export</button>
     <button class="rb" type="button" id="resetBtn" data-oe="again" title="Start the splicing of this project again (asked first)"><svg class="i"><use href="#ce-reset"/></svg>Start again</button>
@@ -161,6 +163,7 @@ try { if (window.parent !== window && window.parent.__gesaaHear) window.parent._
 <script src="../splice/page/edit.js"></script>
 <script src="../splice/page/menus.js"></script>
 <script src="../splice/linktest.js"></script>
+<script src="../splice/page/whole.js"></script><!-- (beta 8.2) the whole splicing in one piece, as on CORE and ACCESS -->
 <script src="../splice/page/porttest.js"></script><!-- (beta 8.0) one ODF port's test, as on CORE and ACCESS -->
 <script src="splpage.js"></script>
 </body>
