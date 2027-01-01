@@ -834,5 +834,5 @@ body.busy .stage,body.busy .panel{cursor:progress}
 @media (max-width:599px){.whh{flex-wrap:wrap;gap:8px}.whh .vseg{order:3;width:100%}.whh .vseg button{flex:1;justify-content:center;min-height:44px}.whh .whsv span{display:none}.whh .whsv{min-width:44px;justify-content:center}}
 /* (beta 8.2) a fiber whose port the ODF keeps in reserve (yellow) or that is broken (grey), on every network type */
 #splSvg .snb{fill:#ffe066;fill-opacity:.55}#splSvg .dot.sn.broken .snb{fill:#adb5bd;fill-opacity:.5}#splSvg .dot.sn.spare .snb{fill:none}#splSvg .dot.sn.reserve .fn .tm{fill:#7a5200;font-weight:600}#splSvg .dot.sn.broken .fn .tm{fill:#c92a2a;font-weight:600}[data-theme="dark"] #splSvg .dot.sn.reserve .fn .tm{fill:#ffe8a3}[data-theme="dark"] #splSvg .dot.sn .snb{fill-opacity:.25}[data-theme="dark"] #splSvg .dot.sn.broken .fn .tm{fill:#ff8787}
-/* (beta 8.2) a finger on a port, on a key of the helper */
-@media (pointer:coarse){.ports .pc{min-height:42px;min-width:40px}.okeys .okey{min-height:44px;min-width:44px}}
+/* (beta 8.2) a finger on a port where a row's twelve are on two lines (twelve on one line: as wide as the panel lets them), on a key of the helper */
+@media (pointer:coarse){.ports.six .pc{min-height:42px}.okeys .okey{min-height:44px;min-width:44px}}
