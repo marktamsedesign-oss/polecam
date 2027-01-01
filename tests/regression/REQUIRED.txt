@@ -491,3 +491,5 @@ whole-splicing-in-one-piece.test.cjs
 whole-splicing-page-and-file.spec.cjs
 odn-auto-design-closures-by-cost.test.cjs
 odn-auto-design-cost-on-the-card.spec.cjs
+link-fiber-broken-or-reserved-in-every-closure.test.cjs
+fiber-tagged-broken-in-the-panels.spec.cjs
