@@ -1,7 +1,7 @@
 /* G-eSAA (PoleCam) offline cache: keeps the app itself available with no signal.
    Map tiles are cached separately by the app (IndexedDB). Bump VERSION after editing any file (and APP_VER in app.js with it, the same
    number: a version whose app.js is another number is not kept, see install). */
-const VERSION = 'polecam-v2.45.88';
+const VERSION = 'polecam-v2.46.2';
 /* v2.43: the beta website (…/polecam/beta/) shares the address of G-eSAA's: its offline copy has its own names, and each
    cleans up only its own copies. */
 const BETA_WEB = /\/beta\/sw\.js$/.test(self.location.pathname);
@@ -21,9 +21,9 @@ const SHELL = [
   // (beta 7.57, project folders) the folders of the Projects list: their logic, with no screen (under vendor/: copied with vendor/)
   'vendor/projfold/projfold.js',
   // (beta 7.72, ODN) the network types and the ODN rules; the cable ID's letter and check (under vendor/: copied with vendor/)
-  'vendor/odn/odn.js', 'vendor/odn/link.js', 'vendor/odn/kmz.js', 'vendor/cableid/cableid.js',
+  'vendor/odn/odn.js', 'vendor/odn/cost.js', 'vendor/odn/link.js', 'vendor/odn/kmz.js', 'vendor/cableid/cableid.js',
   // (beta 7.72, ODN sessions 7 and 8) an ODN project's splicing page: its rules, the page, its two drawings
-  'vendor/odn/spl.js', 'vendor/odn/spldraw.js', 'vendor/odn/spledit.js', 'vendor/odn/loss.js', 'vendor/odn/meternet.js', 'vendor/odn/ppocr/en-rec.json', 'vendor/odn/ppocr/en-rec.bin', 'vendor/odn/ends.js', 'vendor/odn/trace.js', 'vendor/odn/elpanel.js', 'vendor/odn/splice.html', 'vendor/odn/splpage.js', 'vendor/odn/splpage.css',
+  'vendor/odn/spl.js', 'vendor/odn/spldraw.js', 'vendor/odn/spledit.js', 'vendor/odn/loss.js', 'vendor/odn/meternet.js', 'vendor/odn/ppocr/en-rec.json', 'vendor/odn/ppocr/en-rec.bin', 'vendor/odn/ends.js', 'vendor/odn/trace.js', 'vendor/odn/elpanel.js', 'vendor/odn/odfterm.js', 'vendor/odn/splice.html', 'vendor/odn/splpage.js', 'vendor/odn/splpage.css',
   // (stage 32, item 91, box selection) the window / crossing box of the Drawing and the CEF editor (under vendor/: copied with vendor/)
   'vendor/cmd/boxsel.js',
   // (beta 7.80) the zoom of the Map, the Drawing, the CEF plan and both splicing pages: smooth, about the pointer (under vendor/: copied with vendor/)
@@ -33,8 +33,8 @@ const SHELL = [
   // v2.44.3 beta 4.6: the splicing details (their own page, shown in a frame: the page, its style, the questions and the drawing engine)
   'vendor/splice/splice.html', 'vendor/splice/ask.js', 'vendor/splice/splice.js',
   // (beta 7.33, the redesigned splicing details) the headless pipe the One PDF and the BOQ also use, and the page's own files
-  'vendor/splice/pipe.js', 'vendor/splice/link.js', 'vendor/splice/linktest.js', 'vendor/splice/page/odftest.js', 'vendor/splice/page/splice.css', 'vendor/splice/page/core.js', 'vendor/splice/page/stage.js', 'vendor/splice/page/toolbar.js',
-  'vendor/splice/page/panel.js', 'vendor/splice/page/splices.js', 'vendor/splice/page/enclosures.js', 'vendor/splice/page/term.js', 'vendor/splice/page/bypass.js', 'vendor/splice/page/edit.js', 'vendor/splice/page/menus.js', 'vendor/splice/page/main.js',
+  'vendor/splice/pipe.js', 'vendor/splice/link.js', 'vendor/splice/linktest.js', 'vendor/splice/page/odftest.js', 'vendor/splice/page/porttest.js', 'vendor/splice/page/letters.js', 'vendor/splice/page/splice.css', 'vendor/splice/page/core.js', 'vendor/splice/page/stage.js', 'vendor/splice/page/toolbar.js',
+  'vendor/splice/page/panel.js', 'vendor/splice/page/splices.js', 'vendor/splice/page/enclosures.js', 'vendor/splice/page/odfview.js', 'vendor/splice/page/whole.js', 'vendor/splice/page/term.js', 'vendor/splice/page/bypass.js', 'vendor/splice/page/edit.js', 'vendor/splice/page/menus.js', 'vendor/splice/page/main.js',
   // (beta 7.57, the template's fonts) the fonts of the plan PDF and the Drawing: the one font map, the fonts' measures and Hershey strokes, and the open
   // fonts themselves (vendor/fonts/README.md: where each comes from, its licence). Under vendor/: copied with vendor/.
   'vendor/fonts/fontdata.js', 'vendor/fonts/gefonts.js',

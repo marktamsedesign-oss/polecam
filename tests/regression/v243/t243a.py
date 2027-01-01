@@ -96,7 +96,7 @@ async def main():
             # --- 1. Juan: Team row, confirm email, Coordinator
             await close_sheets(A); await A.click('#settingsBtn'); await W(A, 600)
             check('T1 Settings shows Team for a phone with a company key and the online sheet', await A.is_visible('#goTeam'))
-            check('T1b beta: the BETA tag and the beta card', await A.is_visible('#betaTop') and await A.is_visible('#betaBox'))  # (beta 7.80, interface fix 6, changed on purpose: on a phone the tag stands by itself in the top bar, beside the project; the app's name and version are in Settings)
+            check('T1b beta: the BETA tag and the beta card', await A.is_visible('#brandBtn .betatag') and await A.is_visible('#brandVer') and await A.is_visible('#betaBox'))  # (changed on purpose in beta 8.0, the owner, 31 Dec 2026, "bring back the version … on the upper left button": on a phone the tag stands with the version, in the button at the top left; 7.80 had it by itself beside the project)
             await A.click('#goTeam'); await W(A, 800); await idle(A)
             check('T2 before confirming: the roles are locked', await A.locator('#tmRole .chip[disabled]').count() == 3, await txt(A, '#tmRoleInfo'))
             await A.click('#tmSend'); await idle(A); await W(A, 300)

@@ -88,17 +88,17 @@ async function tap(page, fr, sel, phone) {
 }
 
 /* ---------- item 127: the A and B badges never on words ---------- */
-/** The badges now: each one's box on the screen, the words' boxes it meets, whether it sits on its own lit cable or has a tick to it. */
+/** The badges now: each one's box on the screen, the words' boxes it meets, whether it touches its own lit cable (beta 8.2, the owner, 1 Jan 2027: "can we remove the Line and place the Letter directly above its cable that referring to?"). */
 const badgesNow = (fr) => S(fr, () => {
   const T = [...document.querySelectorAll('#sv .sheet text')].map((t) => t.getBoundingClientRect()).filter((r) => r.width > 0.5 && r.height > 0.5 && (t => true)());
   const meet = (a, b) => a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
   return [...document.querySelectorAll('#selL .sidelit')].map((g) => {
     const c = g.querySelector('.sdbadge circle'); if (!c) return { side: g.getAttribute('data-side'), none: true };
-    const r = c.getBoundingClientRect(), cx = +c.getAttribute('cx'), cy = +c.getAttribute('cy'), tk = g.querySelector('.sdtick');
+    const r = c.getBoundingClientRect(), cx = +c.getAttribute('cx'), cy = +c.getAttribute('cy'), cr = +c.getAttribute('r');
     const segs = [...g.querySelectorAll('.sdln polyline')].flatMap((p) => { const q = p.getAttribute('points').split(' ').map((v) => v.split(',').map(Number)); return q.slice(1).map((b, i) => [q[i], b]); });
     const dSeg = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L)) : 0; return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); };
-    const onCable = segs.some(([a, b]) => dSeg(cx, cy, a, b) < 0.05), tick = tk ? [+tk.getAttribute('x1'), +tk.getAttribute('y1')] : null, tickOn = !!tick && segs.some(([a, b]) => dSeg(tick[0], tick[1], a, b) < 0.05);
-    return { side: g.getAttribute('data-side'), hole: g.querySelector('.sdbadge').getAttribute('data-hole'), box: [r.left, r.top, r.right, r.bottom], hits: T.filter((t) => meet(r, t)).length, onCable, tickOn };
+    const onCable = segs.some(([a, b]) => dSeg(cx, cy, a, b) < cr * 1.2 + 2.8) && !g.querySelector('.sdbadge line');
+    return { side: g.getAttribute('data-side'), hole: g.querySelector('.sdbadge').getAttribute('data-hole'), box: [r.left, r.top, r.right, r.bottom], hits: T.filter((t) => meet(r, t)).length, onCable };
   });
 });
 async function badgesClear(page, fr, what) {
@@ -110,8 +110,8 @@ async function badgesClear(page, fr, what) {
     for (const b of B) {
       if (b.none) { out.push(z + ':' + b.side + ':none'); continue; }
       assert.equal(b.hits, 0, what + ' x' + z + ': badge ' + b.hole + ' meets no words: ' + JSON.stringify(b));
-      assert.ok(b.onCable || b.tickOn, what + ' x' + z + ': badge ' + b.hole + ' on its own cable or a tick to it: ' + JSON.stringify(b));
-      out.push(z + ':' + b.hole + (b.onCable ? '' : '+tick'));
+      assert.ok(b.onCable, what + ' x' + z + ': badge ' + b.hole + ' at its own cable, no line to it: ' + JSON.stringify(b));
+      out.push(z + ':' + b.hole);
     }
     const [a, c] = B; if (!a.none && !c.none) assert.ok(a.box[2] <= c.box[0] || c.box[2] <= a.box[0] || a.box[3] <= c.box[1] || c.box[3] <= a.box[1], what + ' x' + z + ': the two badges apart');
   }

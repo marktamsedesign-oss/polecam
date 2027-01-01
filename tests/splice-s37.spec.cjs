@@ -10,6 +10,7 @@
      connection, F1-12 spliced straight through and terminated at both ODFs) the single line names F1-12 on every piece, both sides of the
      dummy NAP too, and P1-12 → SITE … P1-12 on the ODFs' lines; the CONNECTIONS table keeps the connection's own P1-6.
    (Headless: tests/splice-s37.test.cjs.) */
+/* (changed on purpose in Beta 8.2 / 2.46.2, the owner, 1 Jan 2027: "make it more cleanly and intuitively by design removing unnecessary text": the counts of an ODF's port states stand on the buttons of their brush; the headings of its ranges say what is free) */
 'use strict';
 const { test, before, after } = require('node:test');
 const fs = require('node:fs');
@@ -258,13 +259,13 @@ test('item 139: an ODF\'s fibers unterminated and terminated several at once (ty
     const termBoq = async () => (await page.evaluate(() => window.__polecam.splice.boq())).find((r) => r[0] === 'Fiber termination')[3];
     const undoN = () => S(fr, () => window.AskPage.state.undo.length);
     const u0 = await undoN(), b0 = await termBoq(), sl0 = await sld();
-    assert.equal(await head(), '72 pigtails · 72 terminated · 0 free', tag + ': the counts at the top');
+    assert.equal(await head(), '72 of 72', tag + ': the counts at the top');
     assert.deepEqual(sl0, ['P1-3 → SC-PINEWOOD-01 P1-3', 'P1-3 → SC-PINEWOOD-01 P4-6'], tag + ': the ODFs\' lines (PINEWOOD, RIVERSIDE)');
     /* typed: unterminate F37-72 (said before it is done; Enter) */
     await fr.fill('#tmType', 'unterminate F37-72'); await wait(page, 200);
     assert.equal(await S(fr, () => document.getElementById('tmTypeSay').textContent), 'Will take F37-72 of 72E-0701 off P37-72 (36 free then)');
     await fr.press('#tmType', 'Enter'); await wait(page, 500);
-    assert.equal(await head(), '72 pigtails · 36 terminated · 36 free (P37-72)', tag);
+    assert.equal(await head(), '36 of 72 · 36 free (P37-72)', tag);
     assert.deepEqual(await ftp([1, 37, 72]), ['1 PLANNED', '37 UNTERMINATED', '72 UNTERMINATED'], tag + ': the FTP');
     assert.match(await toastTx(fr), /PINEWOOD EXCHANGE: F37-72 of 72E-0701 off P37-72, unterminated \(36 free\)/);
     assert.equal(await undoN(), u0 + 1, tag + ': one step');
@@ -290,7 +291,7 @@ test('item 139: an ODF\'s fibers unterminated and terminated several at once (ty
     assert.deepEqual(await sld(), ['P7-9 → SC-PINEWOOD-01 P1-3', 'P1-3 → SC-PINEWOOD-01 P4-6'], tag + ': the connection goes on F7-9 (P7-9) here');
     assert.match(await toastTx(fr), /F1-6 of 72E-0701 off P1-6, unterminated \(42 free\) · this work's now on P7-9/);
     await S(fr, () => window.UIcore.undo()); await wait(page, 400);
-    assert.deepEqual(await sld(), sl0, tag + ': Undo'); assert.equal(await head(), '72 pigtails · 36 terminated · 36 free (P37-72)');
+    assert.deepEqual(await sld(), sl0, tag + ': Undo'); assert.equal(await head(), '36 of 72 · 36 free (P37-72)');
     /* Pick several: the Orange buffer's box picks F13-24; on the next free ports (P37-48) */
     await tap(page, fr, '#tmMs [data-tm="ms"]', phone);
     await tap(page, fr, '#tmSvg [data-tm="tsel"][data-v="2"] .hit', phone);
@@ -299,7 +300,7 @@ test('item 139: an ODF\'s fibers unterminated and terminated several at once (ty
     await shot(page, '139-buffer-' + tag);
     await tap(page, fr, '#tmMsBar [data-tm="msput"][data-v="next"]', phone);
     assert.deepEqual((await map()).filter((e) => e.k === K && e.f >= 13 && e.f <= 24).map((e) => e.p), [37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], tag + ': F13-24 on P37-48');
-    assert.equal(await head(), '72 pigtails · 36 terminated · 36 free (P13-24, P49-72)', tag);
+    assert.equal(await head(), '36 of 72 · 36 free (P13-24, P49-72)', tag);
     /* a tap picks in Pick several; typed back: F13-24 → P13 */
     await tap(page, fr, '#tmMs [data-tm="ms"]', phone);
     await fr.fill('#tmType', 'F13-24 → P13'); await wait(page, 200); await tap(page, fr, '#tmTypeGo', phone);
@@ -307,7 +308,7 @@ test('item 139: an ODF\'s fibers unterminated and terminated several at once (ty
     /* every fiber off: none terminated (not the app's again); the connection's terminations leave the BOQ */
     await fr.fill('#tmType', 'unterminate F1-72'); await wait(page, 200); await fr.press('#tmType', 'Enter'); await wait(page, 300);
     await S(fr, () => document.querySelector('[data-askyes]').click()); await wait(page, 600);
-    assert.equal(await head(), '72 pigtails · 0 terminated · 72 free (P1-72)', tag);
+    assert.equal(await head(), '0 of 72 · 72 free (P1-72)', tag);
     assert.deepEqual(await ftp([1, 72]), ['1 UNTERMINATED', '72 UNTERMINATED']);
     for (let i = 0; i < 20 && (await termBoq()) === b0; i++) await wait(page, 250);
     assert.equal(await termBoq(), b0 - 3, tag + ': the BOQ: 3 terminations less');
@@ -315,7 +316,7 @@ test('item 139: an ODF\'s fibers unterminated and terminated several at once (ty
     for (let i = 0; i < 12 && (await undoN()) > u0; i++) { await S(fr, () => window.UIcore.undo()); await wait(page, 150); }
     assert.equal(await S(fr, () => (window.AskPage.state.A.term || {}).d7site01 || null), null, tag + ': Undo: as before');
     for (let i = 0; i < 20 && (await termBoq()) !== b0; i++) await wait(page, 250); /* (the app's BOQ: once the page has saved) */
-    assert.equal(await termBoq(), b0); assert.equal(await head(), '72 pigtails · 72 terminated · 0 free');
+    assert.equal(await termBoq(), b0); assert.equal(await head(), '72 of 72');
     assert.deepEqual(errors, []); await ctx.close();
   }
 });

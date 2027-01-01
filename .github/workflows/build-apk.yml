@@ -9,7 +9,7 @@ on:
     branches: [main]
     # Not the app (so no new APK): the docs, map pack lists, the tests, the developer tools in tools/, .gitignore, and the other
     # workflows (the website, the tests, the other channel's APK)
-    paths-ignore: ['**.md', 'maps/**', 'tests/**', 'tools/**', '.gitignore', '.github/workflows/deploy-site.yml', '.github/workflows/build-map-packs.yml', '.github/workflows/tests.yml', '.github/workflows/build-apk-beta.yml']
+    paths-ignore: ['**.md', 'maps/**', 'app/maps/**', 'tests/**', 'tools/**', '.gitignore', '.github/workflows/deploy-site.yml', '.github/workflows/build-map-packs.yml', '.github/workflows/tests.yml', '.github/workflows/build-apk-beta.yml']
 
 permissions:
   contents: write
@@ -34,6 +34,10 @@ jobs:
 
       - uses: actions/checkout@v4
 
+      # The app's files are at the top of the repository or, after Move 4 of docs/STRUCTURE.md, in app/: both are built the same way.
+      - name: Where the app's files are
+        run: echo "APP=$([ -f app/index.html ] && echo app || echo .)" >> "$GITHUB_ENV"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -50,9 +54,10 @@ jobs:
       - name: Copy the app files into the APK
         run: |
           mkdir -p build/www
-          cp -r index.html app.js core.js glyphs.js reports.js forms.js tutorial.js dxftpl.js dxf-worker.js dxfpdf.js ocr-worker.js manifest.json icons vendor brand sample build/www/
+          if [ "$APP" = app ]; then cp -r app/. build/www/; rm -rf build/www/sw.js build/www/maps   # as before the move: neither is in the APK
+          else cp -r index.html app.js core.js glyphs.js reports.js forms.js tutorial.js dxftpl.js dxf-worker.js dxfpdf.js ocr-worker.js manifest.json icons vendor brand sample build/www/; fi
           # org.json (made by the admin: Manage → Tie the app to this list) ties the APK to the organisation's list
-          if [ -f org.json ]; then cp org.json build/www/; echo "org.json included"; fi
+          if [ -f "$APP/org.json" ]; then cp "$APP/org.json" build/www/; echo "org.json included"; fi
 
       - name: Check every app file is in the APK
         run: |
@@ -60,7 +65,7 @@ jobs:
           # so a new app file can't be left out of the APK again. If this step fails, add the file to the cp line above.
           node - <<'JS'
           const fs = require('fs');
-          const m = fs.readFileSync('sw.js', 'utf8').match(/const SHELL = (\[[\s\S]*?\]);/);
+          const m = fs.readFileSync(`${process.env.APP || '.'}/sw.js`, 'utf8').match(/const SHELL = (\[[\s\S]*?\]);/);
           if (!m) { console.log('::error::The SHELL list was not found in sw.js, so the APK files could not be checked.'); process.exit(1); }
           const list = [...new Set(Function(`"use strict"; return (${m[1]});`)().map((u) => (u === './' ? 'index.html' : u.replace(/^\.\//, ''))))];
           const missing = list.filter((f) => !fs.existsSync(`build/www/${f}`));
@@ -111,7 +116,7 @@ jobs:
           sed -i "s#<script src=\"app.js\"></script>#<script>window.POLECAM_SITE='${SITE}';</script>\n<script src=\"app.js\"></script>#" www/index.html
           grep -n "POLECAM_SITE" www/index.html
           # Identify the app to map tile servers (OpenStreetMap's tile policy asks apps for a distinct User-Agent).
-          APPVER=$(grep -oP "polecam-v\K[0-9.]+" ../sw.js || echo "1.0.0")
+          APPVER=$(grep -oP "polecam-v\K[0-9.]+" "../$APP/sw.js" || echo "1.0.0")
           node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('capacitor.config.json'));c.appendUserAgent='G-eSAA/'+process.argv[1]+' (+https://github.com/'+process.argv[2]+')';fs.writeFileSync('capacitor.config.json',JSON.stringify(c,null,2))" "$APPVER" "$GITHUB_REPOSITORY"
           cat capacitor.config.json
           npx cap add android
@@ -435,7 +440,7 @@ jobs:
         working-directory: build
         run: |
           pip install --quiet pillow
-          APPVER=$(grep -oP "polecam-v\K[0-9.]+" ../sw.js || echo "1.0.0")
+          APPVER=$(grep -oP "polecam-v\K[0-9.]+" "../$APP/sw.js" || echo "1.0.0")
           sed -i -E "s/versionCode [0-9]+/versionCode ${{ github.run_number }}/; s/versionName \"[^\"]*\"/versionName \"${APPVER} (build ${{ github.run_number }})\"/" android/app/build.gradle
           grep -E "versionCode|versionName" android/app/build.gradle
           python3 - <<'PY'
@@ -532,7 +537,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          APPVER=$(grep -oP "polecam-v\K[0-9.]+" sw.js || echo "1.0.0")
+          APPVER=$(grep -oP "polecam-v\K[0-9.]+" "$APP/sw.js" || echo "1.0.0")
           gh release create "apk-build-${{ github.run_number }}" G-eSAA.apk PoleCam.apk \
             --title "G-eSAA ${APPVER} – Android APK (build ${{ github.run_number }})" \
             --notes "Offline APK: all app files are inside, no internet needed to install or run (maps still need internet or a downloaded offline area). ML Kit ID and QR reader: ${MLKIT}. Open with / Share to G-eSAA for KMZ and ZIP files: ${SHARED}.

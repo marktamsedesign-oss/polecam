@@ -130,10 +130,10 @@ test('the website version: one whole version at a time (a later one that came in
     site.oldApp = false; await page.reload(); await ready(page); await page.evaluate(() => document.getElementById('settingsBtn').click());
     s = await until(page, (x) => x.waiting, 90000, 'the later version waiting'); assert.equal(s.brand, `v${VER}`, 'the open page stays as it is');
     s = await until(page, (x) => x.toasts.some((t) => /A new version of G-eSAA is ready: it loads by itself once nothing is open/.test(t)), 10000, 'said');
-    await page.waitForTimeout(5000); s = await st(page); assert.ok(s.waiting && s.brand === `v${VER}`, `not taken under the open screen ${JSON.stringify(s)}`);
+    await page.waitForTimeout(5000); s = await st(page); assert.ok(s.waiting && s.brand === `v${VER}`, `not taken under the open screen ${JSON.stringify(s)}`); assert.deepEqual(await page.evaluate(() => [!document.getElementById('brandNew').hidden, window.__polecam.newVer.now().label]), [true, NEXT], '(beta 8.0) marked at the top left, with its number');
     // (beta 7.51, one reload) that screen closed: taken by itself, the app loaded again with it (no reload asked), one copy kept, said
     await page.evaluate(() => history.back());
-    s = await until(page, (x) => x.brand === `v${NEXT}` && x.up && !x.waiting && x.caches.length === 1, 40000, 'taken by itself once nothing is open');
+    s = await until(page, (x) => x.brand === `v${NEXT}` && x.up && !x.waiting && x.caches.length === 1, 40000, 'taken by itself once nothing is open'); assert.equal(await page.evaluate(() => document.getElementById('brandNew').hidden), true, '(beta 8.0) the mark gone');
     s = await until(page, (x) => x.toasts.some((t) => /G-eSAA updated: this is v/.test(t)), 10000, 'the update said');
     // (beta 7.51, one reload) the next release, nothing open: one reload, and the app comes up with it by itself
     await page.waitForTimeout(61000); // (a version is taken by itself once a minute at most: no loop of reloads)

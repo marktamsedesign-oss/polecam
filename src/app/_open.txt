@@ -1,0 +1,4 @@
+/* G-eSAA (Geo electronic Survey, Audit & Acceptance; formerly PoleCam Survey) — field app for OSP survey, audit and acceptance.
+   Depends on Leaflet (L) and core.js (PoleCore). Internal names (storage, links, data files) keep 'polecam' so updates keep the data. */
+(() => {
+  'use strict';

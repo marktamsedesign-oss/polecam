@@ -57,13 +57,13 @@
   function odfAt(B, ref) {
     var E = {}, order = [], J = [], on = {}, put = function (e) { E[e.k] = e; order.push(e.k); }, n = Math.max(B.odf.ports || 0, B.odf.need || 0, B.U.legFibers);
     put({ k: 'o:', t: 'odf', n: n, name: B.odf.name, far: B.olt.name, ex: B.odf.ex, ports: B.odf.ports });
-    B.cables.filter(function (c) { return !c.up && c.legs.length; }).forEach(function (c) { var k = 'c:' + c.fid + ':d'; put({ k: k, t: 'cab', fid: c.fid, side: 'd', i: 0, n: c.ug && c.ug.cores ? c.ug.cores : c.cores, fpt: c.fpt || 12, name: c.name, cid: c.cid, far: ID(B, c.ids[c.ids.length - 1]), ex: !!c.ex, main: false }); for (var u = 1; u <= c.cores; u++) { var p = B.portOf(c, u); if (p) J.push({ k: 'port', a: { k: 'o:', f: p }, b: { k: k, f: u }, l: (B.lcps.filter(function (l) { return l.feed.ok && l.feed.port === p; })[0] || {}).key || '', out: 0 }); } });
+    B.cables.filter(function (c) { return !c.up; }).forEach(function (c) { var k = 'c:' + c.fid + ':d'; put({ k: k, t: 'cab', fid: c.fid, side: 'd', i: 0, n: c.ug && c.ug.cores ? c.ug.cores : c.cores, fpt: c.fpt || 12, name: c.name, cid: c.cid, far: ID(B, c.ids[c.ids.length - 1]), ex: !!c.ex, main: false }); for (var u = 1; u <= c.cores; u++) { var p = B.portOf(c, u); if (p) J.push({ k: 'port', a: { k: 'o:', f: p }, b: { k: k, f: u }, l: (B.lcps.filter(function (l) { return l.feed.ok && l.feed.port === p; })[0] || {}).key || '', out: 0 }); } });
     J.forEach(function (q) { on[q.a.k + '|' + q.a.f] = [q]; on[q.b.k + '|' + q.b.f] = [q]; });
     return pairsOf({ ref: ref, id: B.odf.rec || B.olt.id, i: 0, stop: null, name: B.odf.name, at: B.olt.name, ends: E, order: order, joins: J, on: on, n: J.length, size: B.odf.ports || 0, clo: false, joints: [], odf: true });
   }
   /** The pairs of ends that are spliced to each other here, with how many: [{ a, b, n }] (a: the ODF's side). */
   /* (beta 7.86, the owner: "im ok if you put the A,B, C letter as long as it is align on all of its displays. same with ODN") p.tag: one letter per end, the same in the ports, the two lists and the headings: A the ODF's side, B the same cable onward, then the others in order */
-  function pairsOf(p) { var P = {}, L = [], u = p.order.filter(function (k) { return p.ends[k].t === 'cab' && p.ends[k].side === 'u'; })[0], d = u && p.order.filter(function (k) { return p.ends[k].t === 'cab' && p.ends[k].fid === p.ends[u].fid && k !== u; })[0], T = [u, d].concat(p.order).filter(function (k, i, S) { return k && S.indexOf(k) === i; }); p.tag = {}; T.forEach(function (k, i) { p.tag[k] = i < 26 ? String.fromCharCode(65 + i) : String(i + 1); }); p.joins.forEach(function (q) { var k = q.a.k + '~' + q.b.k; if (!P[k]) L.push(P[k] = { a: q.a.k, b: q.b.k, n: 0, k: q.k }); P[k].n++; }); p.pairs = L; return p; }
+  function pairsOf(p) { var P = {}, L = [], u = p.order.filter(function (k) { return p.ends[k].t === 'cab' && p.ends[k].side === 'u'; })[0], d = u && p.order.filter(function (k) { return p.ends[k].t === 'cab' && p.ends[k].fid === p.ends[u].fid && k !== u; })[0], T = [u, d].concat(p.order).filter(function (k, i, S) { return k && S.indexOf(k) === i; }); p.tag = {}; if (p.odf) T = T.filter(function (k) { return p.ends[k].t === 'cab'; }).concat(T.filter(function (k) { return p.ends[k].t !== 'cab'; })); /* ((beta 8.2) an ODF: its cables A, B, C, as in the picture of its cable entry) */ T.forEach(function (k, i) { p.tag[k] = i < 26 ? String.fromCharCode(65 + i) : String(i + 1); }); p.joins.forEach(function (q) { var k = q.a.k + '~' + q.b.k; if (!P[k]) L.push(P[k] = { a: q.a.k, b: q.b.k, n: 0, k: q.k }); P[k].n++; }); p.pairs = L; return p; }
   /** The two ends to show first for a part: an LCP its 1:4 and where most of its outputs go; a NAP the end its light comes from; a closure the cable above and its own. */
   function first(B, p) {
     var m = /^(nap|lcp|clo|pt):(.+)$/.exec(p.ref) || [], k = m[1], v = m[2], best = function (f) { return p.pairs.filter(f).sort(function (a, b) { return b.n - a.n; })[0]; }, q = null, O = p.order;
@@ -86,7 +86,7 @@
   function tie(B, p, ka, fa, kb, fb) {
     var a = p.ends[ka], b = p.ends[kb], swap = function () { var e = a, f = fa; a = b; fa = fb; b = e; fb = f; }; if (!a || !b) return { no: 'That end is not here.' }; if (ka === kb) return { no: 'These two are on the same end.' };
     var is = (p.on[a.k + '|' + fa] || []).some(function (q) { return (q.a.k === b.k && q.a.f === fb) || (q.b.k === b.k && q.b.f === fb); });
-    if (a.t === 'odf' || b.t === 'odf') return { no: 'The feeder’s fibers are on the ports in order. To feed an LCP from another port, tap the port and pick the LCP.' };
+    if (a.t === 'odf' || b.t === 'odf') return { no: 'The ODF’s ports are set in its own panel.' }; /* ((beta 8.1) the screen of CORE and ACCESS: odfterm.js) */
     if (isCab(b) && !isCab(a)) swap(); /* (a cable first, then a splitter; below: a the cable) */
     if (isCab(a) && isCab(b)) {
       if (a.fid === b.fid) return { no: a.name + ' passes here: each of its fibers goes on by itself.' };
@@ -116,7 +116,8 @@
   }
   /** Several, [[fa, fb]…], as one change; two cables of a closure: each pair joined (never taken apart); cut: taken apart. { A?, O?, n (done), no: [why] } */
   function ties(B, ref, ka, kb, L, cut, meta) {
-    var A0 = js(B.A), O0 = null, n = 0, no = [], b = B; L.forEach(function (q) {
+    var A0 = js(B.A), O0 = null, n = 0, no = [], b = B;
+    L.forEach(function (q) {
       var p = at(b, ref); if (!p) return; var fa = q[0], fb = q[1], ea = p.ends[ka], eb = p.ends[kb], J = (p.on[ka + '|' + fa] || []).filter(function (x) { return (x.a.k === ka ? x.b.k : x.a.k) === kb; })[0], tw = J ? (J.a.k === ka ? J.b.f : J.a.f) : null; if (cut) { if (tw == null) return; fb = tw; } else if (tw != null && tw === fb) { n++; return; }
       if (!ea || !eb || fa > ea.n || fb > eb.n || fa < (ea.t === 'split' ? 0 : 1) || fb < (eb.t === 'split' ? 0 : 1)) { no.push('F' + fa + ' or F' + fb + ' is not there.'); return; }
       var r = tie(b, p, ka, fa, kb, fb); if (!r.A && !r.O) { if (no.indexOf(r.no) < 0) no.push(r.no); return; } n++; var m = b.m, A = r.A || b.A; if (r.O) { O0 = r.O; m = Object.assign({}, m, { odn: Object.assign({}, (m || {}).odn, r.O) }); } b = X.plan(meta || B.P, m, A); });
@@ -125,7 +126,7 @@
   var js = JSON.stringify;
   /** What was typed: "F1-12 → F1-12, F14 → F2, cut F5-6": [{ op: 'pair' | 'cut', L: [[a, b]…] }], or { no: which part was not read }. */
   function typed(t) {
-    var R = [], bad = '', T = String(t || '').replace(/[–—]/g, '-').replace(/→|⇄|=>|->|=/g, '>').replace(/\s+to\s+/gi, '>'), rng = function (s) { var m = /^(?:f|out(?:put)?\s*)?\s*(\d+)(?:\s*-\s*(?:f)?\s*(\d+))?(?:\s+of\s+\S.*)?$/i.exec(s.trim()); if (!m) return null; var a = +m[1], b = m[2] ? +m[2] : a, L = []; if (b < a || b - a > 287) return null; for (; a <= b; a++) L.push(a); return L; };
+    var R = [], bad = '', T = String(t || '').replace(/[–—]/g, '-').replace(/→|⇄|=>|->|=/g, '>').replace(/\s+to\s+/gi, '>'), rng = function (s) { var m = /^(?:f|p(?:orts?)?\s*|out(?:put)?\s*)?\s*(\d+)(?:\s*-\s*(?:f|p)?\s*(\d+))?(?:\s+of\s+\S.*)?$/i.exec(s.trim()); if (!m) return null; var a = +m[1], b = m[2] ? +m[2] : a, L = []; if (b < a || b - a > 287) return null; for (; a <= b; a++) L.push(a); return L; };
     T.split(/[,;\n]+/).map(function (s) { return s.trim(); }).filter(Boolean).forEach(function (s) { if (bad) return; var c = /^(?:cut|unsplice|take\s+apart|off)\s+(.+)$/i.exec(s), a, b; if (c) { a = rng(c[1]); if (!a) { bad = s; return; } R.push({ op: 'cut', L: a.map(function (f) { return [f, 0]; }) }); return; }
       var q = s.split('>'); a = q.length === 2 ? rng(q[0]) : null; b = q.length === 2 ? rng(q[1]) : null; if (!a || !b || (b.length !== a.length && b.length !== 1)) { bad = s; return; } if (b.length === 1) b = a.map(function (_, i) { return b[0] + i; }); R.push({ op: 'pair', L: a.map(function (f, i) { return [f, b[i]]; }) }); });
     return bad ? { no: bad } : R.length ? { L: R } : { no: '' };

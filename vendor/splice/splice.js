@@ -972,7 +972,7 @@
        said toward the far ends of the two cables; no FDU end, no connection row */
     const hand = []; /* (beta 7.62: each splice made by hand, to carry it on along its cables below) */
     (m.spares || []).forEach((sp, si) => {
-      if (!sp || !byId.has(sp.at) || typ(sp.at) === 'site') return; const ca = cables.find(c => c.key === String(sp.a && sp.a.k)), cb = cables.find(c => c.key === String(sp.b && sp.b.k)); if (!ca || !cb) return;
+      if (!sp || !byId.has(sp.at)) return; /* ([E81] (beta 8.2, the owner: "allow splicing to a different cable acting as a closure all inside the ODF") at an ODF too: drawn inside its box, as in a dummy NAP) */ const ca = cables.find(c => c.key === String(sp.a && sp.a.k)), cb = cables.find(c => c.key === String(sp.b && sp.b.k)); if (!ca || !cb) return;
       const n = Math.min((sp.a.f || []).length, (sp.b.f || []).length), fa = (sp.a.f || []).slice(0, n).map(Number), fb = (sp.b.f || []).slice(0, n).map(Number); if (!n || fa.some(f => !(f >= 1 && f <= ca.size)) || fb.some(f => !(f >= 1 && f <= cb.size))) return;
       const st = STATES.indexOf(sp.st) >= 0 ? sp.st : 'tested', far = c => c.from === sp.at ? c.to : c.from, id = 'spare' + (si + 1), leg = { li: -1, id, a: far(ca), b: far(cb), state: st, spare: true };
       ca.links.push({ li: -1, f: fa, st, id }); cb.links.push({ li: -1, f: fb, st, id }); fa.forEach(f => ca.taken.add(f)); fb.forEach(f => cb.taken.add(f));
@@ -2321,7 +2321,7 @@
       /* [E6] (demo 3) the fibers on the box are drawn to their ports; in words only: live ports no cable drawn here holds */
       const on = new Set(); s.term.forEach(t => { if (P.adj.get(id).some(e => e.c === t.c)) t.ports.forEach(q => on.add(q)); });
       /* [E40] the reserve and broken ports no drawn fiber holds, and the pigtails no fiber reaches */
-      const xs = [['RESERVE', s.hold], ['BROKEN', s.broken], ['UNTERMINATED', s.unterm]].map(([w, L]) => { const r = (L || []).filter(q => !on.has(q) && (w !== 'UNTERMINATED' || (s.hold || []).indexOf(q) < 0)); return r.length ? fmtRanges(r, 'P') + ' ' + w : ''; }).filter(Boolean);
+      const xs = [['RESERVE', s.hold], ['BROKEN', s.broken], ['UNTERMINATED', s.unterm]].flatMap(([w, L]) => { const r = (L || []).filter(q => !on.has(q) && (w !== 'UNTERMINATED' || (s.hold || []).indexOf(q) < 0)).sort((a, b) => a - b), T = fmtRanges(r, 'P'), G2 = T.split(', '); return !r.length ? [] : w === 'UNTERMINATED' && G2.length > 1 && G2.length < 4 ? G2.map(x => x + ' ' + w) : [T + ' ' + w]; }); /* ([E80] unterminated ports far apart, three runs at most: each in its place) */
       /* ((beta 7.76, the owner: "can you show the whole ODF ports here? including the spare ... also same with the access network") an ODF's ports that no cable reaches: with these every port of it is in its box. model.odfAll */
       if (P.m.odfAll && typ(id) !== 'dnap' && s.cap && s.term.length) { const no = seq(1, s.cap).filter(q => !on.has(q) && [s.hold, s.broken, s.unterm, s.before, s.working, s.reserved].every(L => (L || []).indexOf(q) < 0)); if (no.length) xs.push(fmtRanges(no, 'P') + ' NO CABLE'); }
       if (!s.existing) return xs;
@@ -2344,7 +2344,9 @@
     const NW = new Map(), nbW = id => { if (!NW.has(id)) { const n = Math.max(1, +P.byId.get(id).nap.n || 1), ws = extra(id).map(t => 9 + textW(t, 0.7));
       P.adj.get(id).forEach(e => RL.get(e.c).forEach(ln => { const a = ln.at && ln.at.get(id); if (a && a.kind !== 'CUT' && a.kind !== 'THRU') ws.push(9 + textW(fmtRanges(a.ports, 'P') + ' ' + a.kind + restDest(id, { kind: a.kind, c: e.c, fs: ln.f }), 0.7)); }));
       NW.set(id, Math.max(16 + 7.6 * (n - 1), ...ws)); } return NW.get(id); };
-    const bwx = id => nbx(id) ? Math.min(BW, nbW(id)) : BW;
+    /* ([E81] an ODF with fibers spliced to each other in it: wide enough for its ports' words on both sides and a lane between them for the splices) */
+    const odSp = id => typ(id) === 'site' ? (P.nodeSp.get(id) || []).reduce((a, s) => a + s.a.f.length, 0) : 0;
+    const bwx = id => nbx(id) ? Math.min(BW, nbW(id)) : odSp(id) ? 2 * BW + 3 + Math.min(14, 1.1 * odSp(id)) : BW;
     /* which way each cable runs: from its parent, or from the point further left (the positions come from the layout below) */
     const nameOf = (id, pt) => {
       if (plain(id)) { const nm = up(pt.name), f = up(pt.fdu || ''); return [{ s: nm + (pt.code ? ' (' + up(pt.code) + ')' : ''), o: { bold: true, nm: true }, pc: 'n' }].concat(f && f !== nm && !/TBF/.test(f) ? [f] : []); }
@@ -2421,7 +2423,7 @@
     const R2 = ROWS && P.m.detRows >= 2, W3 = R2 && P.m.detRows >= 3, memo = f => { const m = new Map(); return (a, b, c) => { const k = b === undefined ? a : a + '|' + (b.k != null ? b.k : b) + (c ? '|1' : ''); if (!m.has(k)) m.set(k, f(a, b, c)); return m.get(k); }; };
     const lnTx = L => Math.max(0, ...L.map(t => typeof t === 'string' ? textW(t, 1.25) : textW(t.s, 1.25, true)));
     /* a point's words: a closure's, a bypass's, an ODF's or a NAP's */
-    const cloName = (id, pt, isNew) => pt.meet ? [{ s: 'CABLES MEET HERE · NO CLOSURE ON THE PLAN' + (pt.meetRiser ? ' · SAME CABLE, AE TO UG' : '') /* [E71] */, o: { bold: true, nm: true }, pc: 'n', lay: 'NOTE' }].concat(mountTxt(P, pt) ? [{ s: mountTxt(P, pt), lay: 'NOTE' }] : []) : [{ s: (isNew ? 'PROPOSED CLOSURE ' : 'EXISTING CLOSURE ') + String(pt.name || '').toUpperCase(), o: { bold: true, nm: true }, pc: 'n' }, P.beyond && P.beyond.has(id) ? 'NOT SPLICED' : kindNow(P, id)].concat(strTxt(P, id) && spliceKind(P, id) !== strTxt(P, id) ? [strTxt(P, id)] : [], foundTxt(P, id) ? [foundTxt(P, id)] : []).concat(mountTxt(P, pt) ? [mountTxt(P, pt)] : []).concat(['COORDINATES: ' + (coordTxt(pt.coords) || 'TBF')]);
+    const cloName = (id, pt, isNew) => pt.meet ? [{ s: 'CABLES MEET HERE · NO CLOSURE ON THE PLAN' + (pt.meetRiser ? ' · SAME CABLE, AE TO UG' : '') /* [E71] */, o: { bold: true, nm: true }, pc: 'n', lay: 'NOTE' }].concat(mountTxt(P, pt) ? [{ s: mountTxt(P, pt), lay: 'NOTE' }] : []) : [{ s: (isNew ? 'PROPOSED CLOSURE ' : 'EXISTING CLOSURE ') + String(pt.name || '').toUpperCase(), o: { bold: true, nm: true }, pc: 'n' }, P.beyond && P.beyond.has(id) ? 'NOT SPLICED' : kindNow(P, id)].concat(strTxt(P, id) && spliceKind(P, id) !== strTxt(P, id) ? [strTxt(P, id)] : [], foundTxt(P, id) ? [foundTxt(P, id)] : []).concat(mountTxt(P, pt) ? [mountTxt(P, pt)] : []).concat(['COORDINATES: ' + (coordTxt(pt.coords) || 'TBF')]).concat(((P.m.fnotes || {})[id] || []).slice(0, 3)); /* ([E83] (beta 8.2) its fibers tagged broken, and those on a port the ODF keeps in reserve: RESERVED: F25-30) */
     const bypName = (id, pt) => {
       const cw = [], L = [{ s: 'BYPASS SITE ' + String(pt.name || '').toUpperCase() + (pt.code ? ' (' + String(pt.code).toUpperCase() + ')' : ''), o: { bold: true, nm: true }, pc: 'n' }, 'PATCH CORDS · NO SPLICING'];
       (P.nodeSp.get(id) || []).forEach(s => { const t = bypOdf(P, id, s.a.c) + ' ' + fmtRanges(s.a.f, 'P') + ' → ' + bypOdf(P, id, s.b.c) + ' ' + fmtRanges(s.b.f, 'P'); if (cw.indexOf(t) < 0) cw.push(t); });
@@ -3222,11 +3224,16 @@
            rows nearer than a wedge is high: the next one further in) */
         const wedges = () => { const wq = [], seen = new Set(); rws.slice().sort((u, v) => v.y - u.y).forEach(r => { if (r.t || r.rest != null || !(r.port <= (NB.n || 1)) || seen.has(r.port)) return; const L = rowL(r), d = L ? 1 : -1, W = ROWS ? 4.6 : 3.8, hh = R ? GAP - 0.2 : ROWS ? 1.7 : 1.45; /* ([E76] clear of the fibers next to it) */ /* ([E75] its ratio as large as the drawing's other small words: the smallest words set how much a sheet holds) */
           const lv = wq.filter(o => o.d === d && Math.abs(o.y - r.y) < 2 * hh + 0.25).reduce((m, o) => Math.max(m, o.lv + 1), 0), ax = (L ? x0 : x0 + BW) + d * (3.2 + lv * (W + 2.6)); seen.add(r.port); wq.push({ r, y: r.y, d, lv, W, hh, ax, bx: ax + d * W }); }); return wq; };
-        const ext = rws.map(r => { const w = textW(rowTx(r), 0.7); return rowL(r) ? [x0 + 0.6, x0 + 0.6 + w, r.y] : [x0 + BW - 0.6 - w, x0 + BW - 0.6, r.y]; });
+        /* [E80] (beta 8.2, the owner, 1 Jan 2027, with a photo of a port unterminated: "the left model re arrange the ports that is used to the left and group the unused to the right.. it should not be. allow the user to see ODF ports arranged by its ports order, this is true for all
+           ports including dummy NAP as ODF") the rows of a box in port order from the top, the ports with no fiber (reserve, broken, unterminated, no cable) in their place among them; where a fiber comes in on another row, a short line in the box takes it to its port. On a drawing of today's layout (detRows 3), and on any whose ports were set by hand at that box; an older one is drawn as it was */
+        const insX = {}, two = rws.some(r => rowL(r)) && rws.some(r => !rowL(r)), free1 = !two && !((P.nodeSp.get(id) || []).length || (P.thru.get(id) || []).length || P.adj.get(id).some(e => pass.get(K(id, e.c)))), sE = P.sites.get(id) || {}, byHand = [sE.unterm, sE.hold, sE.broken].some(L => (L || []).length) || Array.isArray((P.byId.get(id) || {}).termMap); rws.forEach(r => { r.ty = r.y; }); if (!NB && !P.m.noTerm && (W3 || byHand)) [true, false].forEach(L => { const Rw = rws.filter(r => !!rowL(r) === L && !(two && r.t)), p1 = r => (r.t ? +(/^P(\d+)/.exec(r.t) || [0, 1e6])[1] : r.rest != null ? Math.min(...r.ports) : r.port), ys = Rw.map(r => r.y).sort((u, v) => v - u), wd = Math.max(0, ...Rw.map(r => textW(rowTx(r), 0.7)));
+          Rw.map((r, i) => ({ r, i, k: p1(r) })).sort((u, v) => u.k - v.k || u.i - v.i).forEach((q, i) => { q.r.ty = ys[i]; }); if (free1 && Rw.some(r => Math.abs(r.ty - r.y) > 0.01)) Rw.slice().sort((u, v) => v.ty - u.ty).forEach((r, i) => { r.ty = ys[0] - i * GAP; }); /* (moved: one under the other, no gap between) */ insX[L] = Rw.some(r => Math.abs(r.ty - r.y) > 0.01) ? Math.max(1.2, Math.min(3.6, BW - 1.4 - wd)) : 0; });
+        const inX = r => insX[!!rowL(r)] || 0, toPort = (r, lay) => { const d = rowL(r) ? 1 : -1, xe = d > 0 ? x0 : x0 + BW, w = inX(r); if (w) G.pl(Math.abs(r.ty - r.y) < 0.01 ? [[xe, r.y], [xe + d * w, r.y]] : [[xe, r.y], [xe + d * w * 0.15, r.y], [xe + d * w * 0.85, r.ty], [xe + d * w, r.ty]], lay); };
+        const ext = rws.map(r => { const w = textW(rowTx(r), 0.7), o = 0.6 + inX(r); return rowL(r) ? [x0 + o, x0 + o + w, r.ty] : [x0 + BW - o - w, x0 + BW - o, r.ty]; });
         /* [E10] (demo 4, the owner: "dummy NAP and hybrid closure act the same thing") a dummy NAP's splices between two cables, its fibers going on
            uncut, and the rest of a cable passing through: inside its box, from the side each fiber comes in on to a turn, then out to its other side */
         const inner = [];
-        if (typ(id) === 'dnap') {
+        if (typ(id) === 'dnap' || (P.nodeSp.get(id) || []).length) {
           (P.nodeSp.get(id) || []).forEach(sp => { const lk = lookOf(sp.st, P.stage); sp.a.f.forEach((fa, i) => { const fb = sp.b.f[i], A = endPt.get(K(id, sp.a.c) + '|' + fa), Bq = endPt.get(K(id, sp.b.c) + '|' + fb); if (A && Bq) inner.push({ A, B: Bq, lay: FL(lk), dot: true, fill: lk !== 'spliced', fa, fb, ca: sp.a.c, cb: sp.b.c, pt: PK.spl(id, sp.a.c.key, fa) }); }); });
           (P.thru.get(id) || []).forEach(sp => { const lk = lookOf(sp.st, P.stage); sp.a.f.forEach((fa, i) => { const A = endPt.get(K(id, sp.a.c) + '|' + fa), Bq = endPt.get(K(id, sp.b.c) + '|' + sp.b.f[i]); if (A && Bq) inner.push({ A, B: Bq, lay: FL(lk), pt: PK.spl(id, sp.a.c.key, fa), dot: !!sp.str, nofn: true, fill: lk !== 'spliced', fa, fb: sp.b.f[i] }); }); });
           const sn = new Set(); P.adj.get(id).forEach(e => { const pr = pass.get(K(id, e.c)); if (!pr || sn.has(pr)) return; sn.add(pr);
@@ -3245,7 +3252,7 @@
           /* [E79] (beta 7.73, the owner: "avoid also the photo5 scenario wherein the cable splicing inside nap is not intuitively understood and it complicate the fiber
              numbering due to this kind of drawing of lines") a dummy NAP's fibers from one side to the other go straight across, as in a closure: level where both ends are,
              else in one slope, every splice's dot in one column in the middle; no more a turn of its own for each (model.noStrait: as 7.72 drew it; a drawing kept from before 7.71 stays as it was until Arrange) */
-          const strait = !!R && !nbx(id) && !NB && !P.m.noStrait; if (strait) across.forEach(q => { q.xm = mid; q.dg = Math.abs(q.A[1] - q.B[1]) > 0.01; });
+          const strait = !!R && !nbx(id) && !NB && !P.m.noStrait && !odSp(id); if (strait) across.forEach(q => { q.xm = mid; q.dg = Math.abs(q.A[1] - q.B[1]) > 0.01; });
           inner.forEach(q => {
             const ea = q.A[0] < x0 ? x0 : x0 + BW, eb = q.B[0] < x0 ? x0 : x0 + BW;
             if (q.dg) { const a = Math.min(x0 + 3, mid - 1), b = Math.max(x0 + BW - 3, mid + 1); q.pts = [q.A, [ea, q.A[1]], [a, q.A[1]], [b, q.B[1]], [eb, q.B[1]], q.B]; /* (in and out on the box's edge) */ q.yd = (q.A[1] + q.B[1]) / 2; for (let x = ea; x <= eb; x += 0.8) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); ext.push([x - 0.4, x + 0.4, q.A[1] + (q.B[1] - q.A[1]) * t]); } return; }
@@ -3286,10 +3293,10 @@
           const fromLeft = rowL(r), xe = fromLeft ? x0 : x0 + BW;
           const conn = (e, lay) => R && Math.abs(e[0] - xe) < 0.1 ? null : G.pl(fromLeft ? [e, [e[0] + 2, e[1]], [xe - 2, r.y], [xe, r.y]] : [[xe, r.y], [xe + 2, r.y], [e[0] - 2, e[1]], e], lay);
           const fOut = t => !P.m.noTerm && fnum(G, fromLeft ? xe - 0.5 : xe + 0.5, r.y, t, fromLeft ? 'r' : 'l');
-          if (r.t) { G.tx(fromLeft ? x0 + 0.6 : x0 + BW - 0.6, r.y, r.t, 0.7, 'TEXT', { al: fromLeft ? 'l' : 'r', va: 'm' }); if (P.m.noTerm) { const xs2 = fromLeft ? xe - 4 : xe + 4; G.ln(xe, r.y, xs2, r.y, 'FIBER'); cap(G, xs2, r.y); } return; }
+          const xt = fromLeft ? x0 + 0.6 + inX(r) : x0 + BW - 0.6 - inX(r); if (r.t) { G.tx(xt, r.ty, r.t, 0.7, 'TEXT', { al: fromLeft ? 'l' : 'r', va: 'm' }); if (P.m.noTerm) { const xs2 = fromLeft ? xe - 4 : xe + 4; G.ln(xe, r.y, xs2, r.y, 'FIBER'); cap(G, xs2, r.y); } return; }
           if (r.rest != null) {
             const lay = restLay(r.c, RL.get(r.c)[r.rest - 1]);
-            G.pt = 'port:' + id + ':' + r.ports[0]; G.tx(fromLeft ? x0 + 0.6 : x0 + BW - 0.6, r.y, rowTx(r), 0.7, lay === 'FIBER' || lay === 'FIBER_ACTIVE' ? 'TEXT' : lay, { al: fromLeft ? 'l' : 'r', va: 'm' });
+            G.pt = 'port:' + id + ':' + r.ports[0]; toPort(r, lay); G.tx(xt, r.ty, rowTx(r), 0.7, lay === 'FIBER' || lay === 'FIBER_ACTIVE' ? 'TEXT' : lay, { al: fromLeft ? 'l' : 'r', va: 'm' });
             const e = endPt.get(K(id, r.c) + '|r' + r.rest); if (e) { conn(e, lay); tagged(LL ? K(id, r.c) + '|r' + r.rest : null, () => fOut(fmtRanges(r.fs, 'F'))); } G.pt = null; return;
           }
           G.pt = 'port:' + id + ':' + r.port; /* [E1] (demo) each port row a part */
@@ -3302,7 +3309,7 @@
               G.pl([[ws.bx, ws.y], [xm, ws.y], [xm, r.y], [xe, r.y]], 'SPLITTER', { lw: 0.13 }); if (!k || P.m.outs1) dot(ws.bx, ws.y); /* (its outputs leave one point: one dot) */ dot(xe, r.y); if (e) tagged(LL ? K(id, r.c) + '|f' + r.f : null, () => fOut('F' + r.f)); }
             else if (e) { tagged(LL ? K(id, r.c) + '|f' + r.f : null, () => fOut('F' + r.f)); if (np) G.tx(fromLeft ? x0 + 2.2 : x0 + BW - 2.2, r.y, 'PORT TBF', 0.7, 'FIBER_USED', { al: fromLeft ? 'l' : 'r', va: 'm' }); /* ([E76] its port not chosen yet: said) */ }
             G.pt = null; return; }
-          G.tx(fromLeft ? x0 + 0.6 : x0 + BW - 0.6, r.y, rowTx(r), 0.7, 'FIBER_USED', { al: fromLeft ? 'l' : 'r', va: 'm' });
+          toPort(r, FL(r.lk)); G.tx(xt, r.ty, rowTx(r), 0.7, 'FIBER_USED', { al: fromLeft ? 'l' : 'r', va: 'm' });
           const e = endPt.get(K(id, r.c) + '|' + r.f); if (!e) { G.pt = null; return; }
           conn(e, FL(r.lk)); tagged(LL ? K(id, r.c) + '|f' + r.f : null, () => fOut('F' + r.f)); G.pt = null;
         });
@@ -4221,7 +4228,7 @@
   /* ---------- build: the sheets of a drawing ---------- */
   const HEADS = { access: { sld: 'SINGLE LINE DIAGRAM', detailed: 'SPLICING DETAILS', ftp: 'FIBER TERMINATION PLAN' }, broadband: { sld: 'SPLICING SINGLE LINE DIAGRAM', detailed: 'SPLICING DETAILS' } };
   /* (beta 7.72, ODN session 8) an ODN's drawings: worked out and laid out in ../odn/spldraw.js with this kit; the title block, the logo, the sheet numbers and the files are these */
-  const KIT = { Gfx, textW, wrap, table, xf, block, primBox, flowLegend, AREA, SH, partBoxes, applyEdits };
+  const KIT = { Gfx, textW, wrap, table, xf, block, primBox, flowLegend, AREA, SH, partBoxes, applyEdits, portNotes, fmtRanges };
   const ODW = () => (typeof self !== 'undefined' ? self : globalThis).GeOdnDraw || (typeof module === 'object' && typeof require === 'function' ? require('../odn/spldraw.js') : null);
   /** (beta 7.84) An ODN's sheets of one view as changed by hand (E: that view's edits, as CORE's and ACCESS's: applyEdits): move, size, turn, colour, highlight, words, format, hide, and the text boxes ('@notes'). i: one of them only. */
   const ODK = { nap: 'nap', lcp: 'lcp', clo: 'closure', pt: 'site' }, odnKind = k => partKind(k, id => ODK[String(id || '').split('=')[0]] || 'point');
@@ -4234,6 +4241,24 @@
     views.forEach(v => { if (v === 'ftp') accessFTP(plan, model.ftp).forEach((prims, i, A) => list.push({ head: 'FIBER TERMINATION PLAN', prims, vw: 'ftp', label: 'FTP' + (A.length > 1 ? ' ' + (i + 1) : '') })); else list.push(...odnEdits(D.sheets(plan, v, KIT, list.length), ED[v === 'detailed' ? 'det' : 'sld'])); });
     return { sheets: finishSheets(list, model.title, logo(model.logo)), plan, warnings: [], grids: [], place: {} };
   }
+  /* [E82] (beta 8.2, the owner, 1 Jan 2027: "a page ( not part of pdf export) for single line diagram and detailed splicing that shows the whole splicings without slices and only shows fiber continuously") one view's
+     drawing whole: one piece, from left to right, on no sheet, with no cut, no tag and no match line: { w, h, prims, name } (mm, from its lower left corner). The words, colours and what is hidden by hand as on the
+     sheets; the places of the moved parts are the sheets', so not here. view: 'sld' or 'detailed' */
+  const PADW = 10;
+  function whole(model, view) {
+    slimOff = !!model.noSlim; const det = view === 'detailed' || view === 'det', name = HEADS.access[det ? 'detailed' : 'sld']; let L;
+    if (model.kind === 'odn') L = ODW().whole(model.plan, det ? 'detailed' : 'sld', KIT);
+    else {
+      const E0 = noMoves((model.edits || {})[det ? 'det' : 'sld'] || {}), E = {}; Object.keys(E0).forEach(k => { if (k[0] !== '@') E[k] = E0[k]; });
+      const P = accessPlan(Object.assign({}, model, { edits: {}, detRows: 0, sldRows: 0, noFold: true, whole: true })), ptT = new Map((model.points || []).map(p => [p.id, p.type])), kindOf = k => partKind(k, id => ptT.get(id)); P.auto = { sld: {}, det: {} }; P.mspace = {};
+      const b = det ? accessDetailed(P)[0] : accessSLD(P), v = det ? 'det' : 'sld'; tagParts(b.prims, v); let p = applyEdits(b.prims, E, v, kindOf); p = declutter(p, E, v, P.auto[v]); if (det) p = ovalLeaders(p, model.noLeaders);
+      const leg = det ? accessDetLegend(P, 380) : accessLegend(P, 3, 380), bb = primBox(p); L = p.concat(xf(leg.prims, 1, bb[0], bb[1] - 14));
+    }
+    const G = new Gfx(), t = model.title || {}, b0 = primBox(L); G.tx(b0[0], b0[3] + 17, name, 5, 'TITLE', { bold: true }); G.tx(b0[0], b0[3] + 11, up([t.project, t.site, t.plaId].filter(Boolean).join(' · ')) || '', 2.6, 'TEXT');
+    const all = G.p.filter(q => q.k !== 'tx' || q.s).concat(L), bb = primBox(all); return { w: bb[2] - bb[0] + 2 * PADW, h: bb[3] - bb[1] + 2 * PADW, prims: xf(all, 1, PADW - bb[0], PADW - bb[1]), name };
+  }
+  /** Both drawings whole in one PDF: a page each, of its own size (a PDF's page is 5 m wide at most: a longer drawing smaller). To read on a screen, not to print. */
+  function wholePDF(model, meta) { return toPDF(['sld', 'detailed'].map(v => { const w = whole(model, v), k = Math.min(1, 5000 / Math.max(w.w, w.h)); return k < 1 ? { w: w.w * k, h: w.h * k, prims: xf(w.prims, k, 0, 0) } : w; }), meta); }
   function build(model, views) {
     if (model.kind === 'odn') return buildOdn(model, [].concat(views || 'sld'));
     slimOff = !!model.noSlim; /* [E18] */
@@ -4834,7 +4859,7 @@
   }
   /* opts.hit (mm): under each tap target, invisible lines that wide and boxes behind its words, so a finger finds it */
   function toSVG(sheet, opts) {
-    const H = SH.H, f = v => Math.round(v * 100) / 100, o = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SH.W} ${H}" font-family="Helvetica, Arial, sans-serif"><rect width="${SH.W}" height="${H}" fill="#ffffff"/>`];
+    const H = sheet.h || SH.H, W = sheet.w || SH.W /* ([E82] a drawing whole: its own size) */, f = v => Math.round(v * 100) / 100, o = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f(W)} ${f(H)}" font-family="Helvetica, Arial, sans-serif"><rect width="${f(W)}" height="${f(H)}" fill="#ffffff"/>`];
     const hit = Math.max(0, +(opts && opts.hit) || 0); let cur = null, nIm = 0;
     for (const p of sheet.prims) {
       const c = rgbOf(p), ref = p.ref || null;
@@ -4904,7 +4929,7 @@
       }
       const body = c.join('\n'), cs = add(`<< /Length ${body.length} >>\nstream\n${body}\nendstream`);
       const xres = xo.size ? ` /XObject << ${[...xo].map(([k, o]) => `/${k} ${o} 0 R`).join(' ')} >>` : '';
-      kids.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(SH.W * K)} ${n(SH.H * K)}] /Resources << /Font << /F1 ${fR} 0 R /F2 ${fB} 0 R${fres} >>${xres} >> /Contents ${cs} 0 R >>`));
+      kids.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n((sh.w || SH.W) * K)} ${n((sh.h || SH.H) * K)}] /Resources << /Font << /F1 ${fR} 0 R /F2 ${fB} 0 R${fres} >>${xres} >> /Contents ${cs} 0 R >>`));
     }
     objs[0] = '<< /Type /Catalog /Pages 2 0 R >>'; objs[1] = `<< /Type /Pages /Kids [${kids.map(k => k + ' 0 R').join(' ')}] /Count ${kids.length} >>`;
     const pstr = s => '(' + infoStr(s).replace(/[\\()]/g, m => '\\' + m) + ')', info = add(`<< /Title ${pstr((meta && meta.title) || 'Splicing details')} /Creator ${pstr((meta && meta.creator) || 'G-eSAA splicing details')} /Producer ${pstr('G-eSAA')} >>`);
@@ -5083,6 +5108,6 @@
   /* the colours and the highlights of Edit, on every network type (page/core.js, ../odn/spledit.js) */
   const COLS = [[0, 'As the plan', ''], [1, 'Red', '#e03131'], [2, 'Yellow', '#f2c500'], [3, 'Green', '#2b8a3e'], [4, 'Cyan', '#0aa5c8'], [5, 'Blue', '#1f5fd6'], [6, 'Magenta', '#c2255c'], [7, 'Black', '#111111'], [8, 'Grey', '#7a8691']];
   const HLS = [['#FFFF00', 'Yellow'], ['#FFF3A0', 'Light yellow'], ['#C8F7C5', 'Light green'], ['#CDE8FF', 'Light blue'], ['#FFD1E8', 'Pink'], ['#FFD8A8', 'Light orange'], ['#FFFFFF', 'White']];
-  root.Splice = { build, assign, portDest, ftp, orient, toSVG, toPDF, toDXF, zip, logo, logoIn, logoInto, logoName, dxfFiles, /* (beta 7.59) the Company logo */ parseRanges, fmtRanges, fiberColor, FIBER, samples, SHEET: SH, RULES, LAYERS, GRID, clashes, version: 'splice-7.33',
+  root.Splice = { build, whole, wholePDF, assign, portDest, ftp, orient, toSVG, toPDF, toDXF, zip, logo, logoIn, logoInto, logoName, dxfFiles, /* (beta 7.59) the Company logo */ parseRanges, fmtRanges, fiberColor, FIBER, samples, SHEET: SH, RULES, LAYERS, GRID, clashes, version: 'splice-7.33',
     partOf, tagParts, partBoxes, applyEdits, primBox, textW, CAP, partKind, txSVG, txW, capOf, FMT, partParse, partKey: PK, editsNow, odnEdits, odnKind, COLS, HLS }; /* (beta 7.57, E2: partParse, partKey, editsNow) */ /* [E4] (demo); (stage 37, item 138) */
 })(typeof window !== 'undefined' ? window : globalThis);

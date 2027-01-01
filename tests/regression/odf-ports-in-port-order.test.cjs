@@ -1,0 +1,23 @@
+/* Regression test (the owner, 1 Jan 2027, photo 1).
+   What the owner saw: a port unterminated in an ODF: the drawing moved the ports in use together and put the free one after them. "i unterminated the Port 2, and the left model re arrange the ports that is used to the left and group the unused to the right.. it should not be. allow the user to see ODF
+   ports arranged by its ports order, this is true for all ports including dummy NAP as ODF ... do this for all network type".
+   Found: 2027-01-01. Fixed in: Beta 8.2 / 2.46.2.
+   The rules (CORE and ACCESS; the ODN's are in odn-odf-port-on-another-fiber.test.cjs): on the detailed drawing the rows of an ODF's box, and of a dummy NAP's, stand in port order from the top, the reserve, broken, unterminated and no-cable ports in their place among them. A fiber that comes in on another row is
+   led to its port by a short line in the box. Words over nothing. On a drawing of today's layout; on an older kept one only a box whose ports were set by hand (its other boxes stay as they were drawn).
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, number and place is made up (tests/splice-fixture.cjs).
+   Run: node --test tests/regression/odf-ports-in-port-order.test.cjs */
+'use strict';
+const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), F = require('../splice-fixture.cjs'), V = path.resolve(__dirname, '../../vendor/splice'); require(path.join(V, 'splice.js')); require(path.join(V, 'ask.js')); const PIPE = require(path.join(V, 'pipe.js')), AK = globalThis.Ask, C = require('./_sheetcheck.cjs');
+const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i), SITE = 'd7site01', FAR = 'd7site02', DN = 'd7pp20';
+const go = (net, term, set) => { const b = F.build(); b.meta.net = net; const P = AK.fromApp(F.hostData(b)), A = AK.freshAnswers(P); Object.assign(A, { start: DN, started: true, to: [SITE, FAR], toDone: true, count: 3, countDone: true, live: { [SITE]: 0, [FAR]: 0 }, term }); const r = PIPE.recompute(P, { v: 2, A, D: {}, E: {}, title: {}, set: { stage: 'plan', tube: 'lowest', rows: 3, sldRows: 2, ports: 1, ...(set || {}) } }, {}); return { r }; };
+/** The rows of a box, from the top: the first port each names. */
+const rows = (r, id) => { const T = globalThis.Splice.build(r.model, ['detailed']).sheets.flatMap((s, i) => s.prims.filter((p) => p.k === 'tx' && /^P\d/.test(p.s) && p.h < 1.7).map((p) => ({ s: p.s, x: p.p[0], y: p.p[1], sh: i, own: String(p.part || '').startsWith(`port:${id}:`), none: !p.part, p: +/^P(\d+)/.exec(p.s)[1] }))), own = T.filter((q) => q.own);
+  return own.concat(T.filter((q) => q.none && own.some((o) => o.sh === q.sh && Math.abs(o.x - q.x) < 0.05 && Math.abs(o.y - q.y) < 12))).sort((a, b) => a.sh - b.sh || b.y - a.y); }; /* (a port with no fiber has no part of its own: the words in line with the box's others) */
+const fib = (k, L) => L.map(([p, f]) => ({ k, f, p }));
+
+for (const net of ['ACCESS', 'CORE']) test(`${net}: a port unterminated, reserved or on another fiber: each row of the ODF and of the dummy NAP in port order, words over nothing`, () => {
+  const a = go(net, {}), keys = Object.fromEntries([SITE, DN].map((id) => { const s = a.r.ctx.plan.sites.get(id); return [id, s.term[0].c.key]; }));
+  const cases = [['as the app sets them', {}], ['the dummy NAP’s port 2 off', { [DN]: { mode: 'free', map: fib(keys[DN], range(1, 6).filter((p) => p !== 2).map((p) => [p, p])) } }], ['ODF ports 5 and 20 off, port 9 reserved, port 30 broken', { [SITE]: { mode: 'free', map: fib(keys[SITE], range(1, 72).filter((p) => p !== 5 && p !== 20).map((p) => [p, p])), pst: { 9: 'reserve', 30: 'broken' } } }], ['ports 1 and 3 changed over', { [SITE]: { mode: 'free', map: fib(keys[SITE], range(1, 72).map((p) => [p === 1 ? 3 : p === 3 ? 1 : p, p])) } }]];
+  for (const [what, term] of cases) { const g = go(net, term), D = globalThis.Splice.build(g.r.model, ['detailed']); for (const id of [SITE, FAR, DN]) { const R = rows(g.r, id); assert.ok(R.length >= 3, `${what}, ${id}: its rows are read`); assert.deepEqual(R.map((q) => q.p), R.map((q) => q.p).sort((x, y) => x - y), `${what}, ${id}: ${R.map((q) => q.s).join(' / ')}`); } assert.deepEqual(C.problems({ SP: globalThis.Splice, sheets: D.sheets }).filter((t) => /words .* over/.test(t)), [], `${what}: words over nothing`);
+    if (/2 off/.test(what)) assert.match(rows(g.r, DN)[1].s, /^P2 UNTERMINATED$/); if (/5 and 20/.test(what)) { const S = rows(g.r, SITE).map((q) => q.s); assert.ok(S.includes('P5 UNTERMINATED') && S.includes('P20 UNTERMINATED'), S.join(' / ')); } }
+});

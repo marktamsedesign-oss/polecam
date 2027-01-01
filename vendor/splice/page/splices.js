@@ -85,6 +85,10 @@
     return out;
   }
 
+  /** (beta 8.0, the owner, photo 4) The other cable ends of the closure whose page is open: their letters stand on the drawing too. */
+  function othersLit() {
+    if (!sidesLit().length) return []; var x = ST.cx, O = orient(x.id); return O.list.filter(function (e) { return e.key !== x.A && e.key !== x.B; }).map(function (e) { return { det: ['fib:' + e.key + '|'], side: '', key: e.key, at: x.id, hole: tagOf(x.id, e.key), tag: e.tag, color: cabCol(e.key), parts: ['cab:' + e.key], words: tagOf(x.id, e.key) + ': ' + endName(e.key, x.id, true) + ' ' + leadOf(x.id, e.key).txt }; });
+  }
   /* (stage 33, item 101) the two sides: each a list of its cable ends (A, B, C …, where each leads), the other's end swaps them */
   function sidesHtml(id, S, x) {
     var ks = orient(id).list.map(function (e) { return e.key; }).filter(function (k) { return S.ends.indexOf(k) >= 0; }); S.ends.forEach(function (k) { if (ks.indexOf(k) < 0) ks.push(k); });
@@ -95,7 +99,7 @@
 
   /* ---------- the face: the base of a dome closure (the owner's photo): the main's oval port (two holes, in and out), the round ports ---------- */
   function faceSVG(id, S, x) {
-    var W = 360, H = 206, cx = 180, cy = 102, R = 76, o = ['<svg id="cxFace" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="The closure\'s ports">'];
+    var W = 360, H = 206, cx = 180, cy = 102, R = 76, o = ['<svg id="cxFace" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="The closure\'s cable entry">'];
     o.push('<circle cx="' + cx + '" cy="' + cy + '" r="' + R + '" class="fbase"/><circle cx="' + cx + '" cy="' + cy + '" r="' + (R - 10) + '" class="fring"/>');
     var M = S.main, others = S.ends.filter(function (k) { return !M || M.ends.indexOf(k) < 0; }), pos = {}, used = {};
     /* the main: its oval port at the foot, its holes left (in) and right (out) */
@@ -120,7 +124,7 @@
     o.splice(3, 0, lines.join(''));
     /* (demo 3) its splices of its size (a hybrid closure takes as many as its size; fibers passing through uncut not counted) */
     var lim = window.UIenc.limit(id), nj = S.joins.length;
-    o.push('<text x="' + cx + '" y="15" text-anchor="middle" class="fcnt' + (lim && nj > lim ? ' over' : '') + '" id="cxCount">' + nj + ' of ' + (lim || '?') + ' splices' + (lim ? ' · ' + lim + 'C' : '') + '</text>');
+    o.push('<text x="' + cx + '" y="15" text-anchor="middle" class="fcnt' + (lim && nj > lim ? ' over' : '') + '" id="cxCount">' + nj + ' of ' + (lim || '?') + ' splices</text>');
     o.push('</svg>');
     return o.join('');
     function port(k, px, py, r, main) {
@@ -148,6 +152,8 @@
      new build?") the connection of this build that runs on fiber f of a cable end (null: none): an express fiber it uses is this build's */
   /* (stage 38, item 145) a fiber of a cable end marked broken or spare at this closure (A.fmark { closure: { cable end: { fiber: mark } } }; [E70]) */
   function markOf(id, k, f) { var m = ST.A.fmark && ST.A.fmark[id] && ST.A.fmark[id][k]; return (m && (m[f] === 'broken' || m[f] === 'spare') && m[f]) || ''; }
+  /* (beta 8.2) what is known of a fiber from elsewhere too: its port at the ODF in reserve or broken, tagged broken at its other end: { st, say, own } or null */
+  function seenOf(k, f) { var J = Jn(); return (J && J.marks && J.marks[JC.ekey(k, f)]) || null; }
   function bldOf(k, f) { var cs = ST.connBy || {}; for (var id in cs) { var c = cs[id]; if (c && (c.pieces || []).some(function (p) { return p.k === k && (p.list || []).indexOf(f) >= 0; })) return c; } return null; }
   var liveOf = function (k) { var ci = (ctx().baseInfo || {})[k]; return new Set(ci ? ci.live.concat(ci.liveAtFdu || []) : []); };
   function layout(S, x, k, sd) {
@@ -267,19 +273,20 @@
       for (var f = r.f0; f <= r.f1; f++) {
         var y = Ls.pos[f], c = SP.fiberColor(f, Ls.fpt).fiber, s = fstate(S, k, f, Ls.live), dx = Ls.dx, cn = s.j ? connOfJoin(s.j) : null, here = s.j && s.o.k === other, ring = s.j ? (cn ? cn.color : s.j.found ? 'ex' : '#868e96') : s.live && onM ? 'ex' : null;
         var word = s.mark ? s.mark : s.live ? 'in use' : s.ex ? (s.bld ? 'this build' : 'express') : s.cut ? 'cut, free' : s.j && s.j.found ? (here ? 'as found' : 'found → ' + endName(s.o.k, S.id, true) + ' F' + s.o.f) : s.j ? (here ? (cn ? cn.label.replace('Connection ', 'conn ') : s.j.str ? 'straight' : STN[s.j.st].toLowerCase()) : '→ ' + endName(s.o.k, S.id, true) + ' F' + s.o.f) : '';
+        var sn = s.mark ? null : seenOf(k, f); if (sn) word = (sn.st === 'reserve' ? 'reserved' : sn.st === 'broken' ? 'broken' : 'spare') + (word ? ' · ' + word : ''); /* ((beta 8.2) its port at the ODF, or its other end) */
         /* (item 100: kept inside its column: the far cable's name shortened, its fiber kept; the whole on a hover) */
         var full = word, far = s.j && !here ? endName(s.o.k, S.id, true) : '', at = far ? word.indexOf(far) : -1;
         if (word) { var fm = fnt(500, 9.5, true), room = G.col - 26 - tw('F' + f + ' ', fnt(600, 10, true)) - tw(c.ab + ' · ', fm);
           word = at >= 0 ? word.slice(0, at) + fitIn(room - tw(word.slice(0, at), fm), fm, far, word.slice(at + far.length)) + word.slice(at + far.length) : fitIn(room, fm, word); }
         if (s.bld) ring = '#d71920'; var thick = here || s.bld || (s.live && onM);
-        o.push('<g class="dot' + (s.live ? ' us' : '') + (s.ex ? ' xp' : '') + (s.bld ? ' bld' : '') + (s.j ? ' jd' : '') + (s.mark ? ' mk ' + s.mark : '') + (x.ms && x.ms.set[msK(k, f)] ? ' ms' : '') + (x.trace && x.trace.keys[JC.ekey(k, f)] ? ' trc' : '') + '" data-cx="dot" data-k="' + esc(k) + '" data-f="' + f + '" data-side="' + sd + '">' +
-          '<rect x="' + (R ? dx - 6 : x0 + 8) + '" y="' + (y - G.row / 2 + 1) + '" width="' + (G.col - 16) + '" height="' + (G.row - 2) + '" fill="transparent"/>' +
+        o.push('<g class="dot' + (s.live ? ' us' : '') + (s.ex ? ' xp' : '') + (s.bld ? ' bld' : '') + (s.j ? ' jd' : '') + (s.mark ? ' mk ' + s.mark : '') + (sn ? ' sn ' + sn.st : '') + (x.ms && x.ms.set[msK(k, f)] ? ' ms' : '') + (x.trace && x.trace.keys[JC.ekey(k, f)] ? ' trc' : '') + '" data-cx="dot" data-k="' + esc(k) + '" data-f="' + f + '" data-side="' + sd + '">' +
+          '<rect x="' + (R ? dx - 6 : x0 + 8) + '" y="' + (y - G.row / 2 + 1) + '" width="' + (G.col - 16) + '" height="' + (G.row - 2) + '" fill="transparent"/>' + (sn ? '<rect class="snb" x="' + (R ? dx - 7 : x0 + 9) + '" y="' + (y - G.row / 2 + 1.5) + '" width="' + (G.col - 17) + '" height="' + (G.row - 3) + '" rx="4"><title>' + esc('F' + f + ': ' + sn.say) + '</title></rect>' : '') +
           (pk === f ? '<circle cx="' + dx + '" cy="' + y + '" r="9.5" fill="#ffd43b" fill-opacity=".6" stroke="#e8a400" stroke-width="1.5"/>' : '') +
           (fl.indexOf(f) >= 0 ? '<circle class="bad" cx="' + dx + '" cy="' + y + '" r="9.5"/>' : '') +
           (ring ? '<circle cx="' + dx + '" cy="' + y + '" r="' + (G.r + 2.4) + '" fill="none"' + (ring === 'ex' ? ' class="rgx"' : ' stroke="' + ring + '"') + ' stroke-width="' + (thick ? (s.live ? 1.6 : 2.4) : 1.4) + '"' + (thick ? '' : ' stroke-dasharray="2 1.5"') + '/>' : '') +
           '<circle cx="' + dx + '" cy="' + y + '" r="' + G.r + '" fill="' + c.rgb + '" stroke="#444" stroke-width=".7"' + (s.live ? ' fill-opacity=".28" stroke-dasharray="1.5 1.2"' : s.ex ? ' fill-opacity=".55"' : '') + '/>' +
           (s.live ? '<path d="M' + (dx - 3) + ' ' + (y - 3) + 'l6 6m0 -6l-6 6" stroke="#555" stroke-width="1.1"/>' : '') +
-          (s.mark === 'broken' ? '<path class="mkx" d="M' + (dx - 7) + ' ' + (y + 5) + 'L' + (dx + 7) + ' ' + (y - 5) + '"/>' : s.mark === 'spare' ? '<circle class="mks" cx="' + dx + '" cy="' + y + '" r="' + (G.r + 2.6) + '"/>' : '') +
+          (s.mark === 'broken' || (sn && sn.st === 'broken') ? '<path class="mkx" d="M' + (dx - 7) + ' ' + (y + 5) + 'L' + (dx + 7) + ' ' + (y - 5) + '"/>' : s.mark === 'spare' ? '<circle class="mks" cx="' + dx + '" cy="' + y + '" r="' + (G.r + 2.6) + '"/>' : '') +
           '<text x="' + (R ? dx + 10 : dx - 10) + '" y="' + (y + 3.6) + '" text-anchor="' + (R ? 'start' : 'end') + '" class="fn' + (s.bld ? ' bld' : s.live || s.ex ? ' us' : '') + '">F' + f + ' <tspan class="tm">' + c.ab + (word ? ' · ' + esc(word) : '') + '</tspan>' + (s.bld ? '<title>F' + f + ': passes uncut, used by this build (' + esc(s.bld.label || 'a connection') + ')</title>' : word !== full ? '<title>F' + f + ' ' + esc(c.ab + ' · ' + full) + '</title>' : '') + '</text></g>');
       }
     });
@@ -297,7 +304,7 @@
     h += sparesHtml(id);
     if (window.UIbyp && window.UIbyp.isByp(id)) return h + window.UIbyp.html(id);
     if (S.ends.length < 2) return h + '<div class="msg info">One cable ends here: nothing to splice.</div>';
-    h += '<div class="sec">Its ports' + C.info('Tap one: its cable opens below, on the left or the right. Its letter is the same on the drawing, here and below: A toward the start, B onward, C a branch. + adds an existing cable at a free port.', 'About its ports') + '</div><div class="spl face">' + faceSVG(id, S, x) + '</div>';
+    h += '<div class="sec">Cable Entry' + C.info('Tap one: its cable opens below, on the left or the right. Its letter is the same on the drawing, here and below: A toward the start, B onward, C a branch. + adds an existing cable at a free port.', 'About the cable entry') + '</div><div class="spl face">' + faceSVG(id, S, x) + '</div>';
     return h + body(id);
   }
   /* (demo 4) the splicing itself: a closure's, and a dummy NAP's (it splices like a closure). (demo 5, item 19) kept as they were: the face, the
@@ -325,11 +332,12 @@
       '<span class="ibw"><button type="button" class="chip sm cntchip" id="nChip" data-pop="1" data-menu="1" aria-haspopup="true" aria-expanded="false" title="How many at a time: 1, 2, 6, 12 or any number" aria-label="How many at a time: ' + esc(chip) + '">' + esc(chip) + ' ▾</button><span class="poptx menu" hidden>' + menu + '</span></span>' +
       (x.other ? '<span class="nother"><input type="number" id="nOther" min="1" max="144" step="1" inputmode="numeric" value="' + (oth ? x.n : 3) + '" aria-label="How many at a time"><button type="button" class="btn sm" data-cx="nset" data-ok title="OK (Enter)">OK</button></span>' : '') + '<span class="nsum tipx" id="nSum">= ' + cnt(x) + (cnt(x) === 1 ? ' fiber' : ' fibers') + '</span>' + auto + '<button type="button" class="chip sm" data-cx="undo" title="Undo the last change (Ctrl+Z)">Undo</button></div>';
     if (!ST.viewOnly) h += msTop(id, S, x); /* (stage 38, item 145) */
-    if (x.pick) h += '<p class="spltip" id="splTip">' + tipOf(S, x) + ((pcOf(x.pick.k) || {}).status === 'existing' ? ' ' + trBtn(x.pick.k, x.pick.f) : '') + '</p>';
     var key = '<span class="spllg"><span><i class="d"></i>free</span><span><i class="d xp"></i>express (main, uncut)</span><span><i class="d lg"></i>spliced</span><span><i class="d us"></i>in use (tap it, then the fiber it is joined to: as found)</span><span><i class="ln fdj"></i>joined as found (existing, in use; a splice mark when straight)</span><span><i class="d pk"></i>picked</span><span><i class="ln"></i>a splice (dashed: planned)</span><span><i class="ln fd"></i>to another cable end (faded): tap it to bring that end in</span>' + (S.main && S.main.ends.length === 2 && S.main.ends.indexOf(x.A) >= 0 && S.main.ends.indexOf(x.B) >= 0 ? '<span><i class="ln pl"></i>in use (live), passing uncut</span><span><i class="ln pt"></i>express: passes uncut, unused</span><span><i class="ln pr"></i>passes uncut, used by this build</span><span><i class="ln ps"><b></b></i>straight spliced: its fiber\'s colour, a splice mark</span><span><i class="ln pb"></i>a folded buffer: one curved band, how many</span>' : '') + '</span>';
     h += '<div class="splbar"><span class="lbl">Left ⇄ Right</span><span class="sp"></span>' + (x.pick ? '' : C.info(tipOf(S, x), 'How to splice', { id: 'splTip' })) + C.info(key, 'Key: what the dots and lines mean', { txt: 'Key', cls: 'key' }) + '</div>' +
       '<div class="splcols">' + colHd(x.A, 'L') + colHd(x.B, 'R') + '</div>';
     h += '<div class="spl' + (x.ms && x.ms.on ? ' mson' : '') + '" id="splBox">' + pairSVG(S, x) + '</div>';
+    /* (beta 8.2, the owner: "clicking ... ports move the screen ... do this update to all elements with ports") what to do next floats at the foot of the page: above the fibers it pushed them down under the finger */
+    if (x.pick) h += '<p class="spltip fl" id="splTip">' + tipOf(S, x) + tagBtn(id, x.pick) + ((pcOf(x.pick.k) || {}).status === 'existing' ? ' ' + trBtn(x.pick.k, x.pick.f) : '') + '</p>';
     if (x.ms && x.ms.on && !ST.viewOnly) h += msBar(id, S, x);
     if (x.trace) h += '<div class="trcbar" role="status"><b>Where it ends</b><span>' + esc(x.trace.say) + '</span><small>The moving blue dash on the drawing; its line here moves too.</small><div class="btnrow"><button type="button" class="btn sm" data-cx="trstop">Stop</button></div></div>';
     if (x.sel) h += selBar(S, x);
@@ -412,10 +420,14 @@
   /* (a dummy NAP connections end on stays one: no To closure there) */
   function connEnd(id) { return ST.A.start === id || (ST.A.to || []).indexOf(id) >= 0 || Jn().conns.some(function (cn) { return cn.start === id || cn.end === id; }); }
   function tipOf(S, x) {
-    if (x.pick && x.pick.live) return '<b>F' + x.pick.f + ' (in use) picked on the ' + (x.pick.side === 'L' ? 'left' : 'right') + '.</b> Now tap the fiber it is joined to on the ' + (x.pick.side === 'L' ? 'right' : 'left') + ': recorded as found, an existing join (not a splice of this work).' + (cnt(x) > 1 ? ' ' + cnt(x) + ' fibers in order.' : '');
+    var sn = x.pick && seenOf(x.pick.k, x.pick.f); /* (beta 8.2) */
+    if (x.pick && x.pick.live) return (sn ? '<b>F' + x.pick.f + ': ' + esc(sn.say) + '.</b> ' : '') + '<b>F' + x.pick.f + ' (in use) picked on the ' + (x.pick.side === 'L' ? 'left' : 'right') + '.</b> Now tap the fiber it is joined to on the ' + (x.pick.side === 'L' ? 'right' : 'left') + ': recorded as found, an existing join (not a splice of this work).' + (cnt(x) > 1 ? ' ' + cnt(x) + ' fibers in order.' : '');
+    if (sn) return '<b>F' + x.pick.f + ': ' + esc(sn.say) + '.</b> Tap a fiber on the ' + (x.pick.side === 'L' ? 'right' : 'left') + ' to splice it all the same.'; /* (beta 8.2) */
     if (x.pick) return '<b>F' + x.pick.f + ' picked on the ' + (x.pick.side === 'L' ? 'left' : 'right') + '.</b> Now tap a fiber on the ' + (x.pick.side === 'L' ? 'right' : 'left') + (cnt(x) > 1 ? ': ' + cnt(x) + ' splices are made from there, in order' + (x.unit === 'pair' ? ' (' + x.n + ' pairs)' : '') + '.' : ': one splice.');
     return 'Tap a fiber on each side (or drag from one to the other) to splice them; tap a splice to change its state or disconnect it (or press Delete). Any two cable ends: tap their ports above. A faded splice goes to another cable end: tap it to bring that end in on the right.';
   }
+  /* (beta 8.2, the owner: "can you allow user to tag a fiber if it is broken?") the picked fiber's tag: one tap, one Undo */
+  function tagBtn(id, q) { if (ST.viewOnly || q.live) return ''; var on = markOf(id, q.k, q.f), sn = seenOf(q.k, q.f), far = sn && sn.own && !on; return far ? '' : ' <button type="button" class="btn sm tagb" data-cx="tagb" data-k="' + esc(q.k) + '" data-v="' + q.f + '" data-on="' + (on === 'broken' ? 1 : 0) + '">' + (on === 'broken' ? 'Not broken' : 'Tag as broken') + '</button>'; }
   /* (item 73) the button that traces an existing fiber to where it ends */
   function trBtn(k, f) { return '<button type="button" class="btn sm trbtn" data-cx="trace" data-k="' + esc(k) + '" data-v="' + f + '" title="Trace it both ways to where it ends (a moving dash on the drawing)">Where does F' + f + ' end?</button>'; }
   function selBar(S, x) {
@@ -579,6 +591,7 @@
     if (a === 'fbuf' || a === 'fall') { var fk = el.getAttribute('data-k'), t2 = +v, inB = function (e) { return e.k === fk && (a === 'fall' || bufOf(e.k, +e.f) === t2); };
       straightAgain(id, function (j) { return inB(j.a) || inB(j.b); }, a === 'fall' ? endName(fk, id, true) : cap1(TIA(t2).name) + ' buffer of ' + endName(fk, id, true)); x.sel = null; return; }
     /* (item 73) an existing fiber traced (its words here, the moving dash on the drawing and on its line here); Stop */
+    if (a === 'tagb') { var tp = msPlan(id, el.getAttribute('data-on') === '1' ? 'clear' : 'broken', el.getAttribute('data-k'), [+v]); if (!tp.ok) { window.UI.toast(tp.say, 'bad'); return; } cur(id).x.pick = null; tp.go(); return; } /* (beta 8.2) */
     if (a === 'trace') { var T = window.UIenc.showTrace(el.getAttribute('data-k'), +v, true); if (!T) { window.UI.toast('Nothing to trace from there', 'bad'); return; }
       var tk = {}; T.steps.forEach(function (s0) { tk[JC.ekey(s0.k, s0.f)] = 1; }); x.trace = { k: T.k, f: T.f, say: T.say, keys: tk }; x.pick = null; window.UIpanel.renderPanel(); window.UI.toast(T.say); return; }
     if (a === 'trstop') { x.trace = null; if (ST.path && /^trace:/.test(ST.path.key)) { ST.path = null; window.UIstage.drawSel(); } window.UIpanel.renderPanel(); return; }
@@ -689,7 +702,13 @@
   }
   /* typed: "F13-24 → F13-24 of B" (of cable 2, of left / right, of its name), "F1-12" (the same numbers to the other side), "cut F25-36",
      "through F1-12", "unsplice F1-12 of A", "broken F5", "spare F25-36", "clear F5", "pigtails F1-6" (a dummy NAP): { ok, say, go } or { say } */
+  /* (beta 8.2) every order of the line, as at an ODF (odfview.js orders): one after the other, each on what the one before left, one step of Undo */
   function msTyped(id, s) {
+    var L = window.UIodf.orders(s, 'F'); if (L.length < 2) return msOne(id, L[0] || ''); var Q = L.map(function (o) { return msOne(id, o); }), bad = Q.map(function (q) { return !!q && q.ok; }).indexOf(false);
+    if (bad >= 0) return { say: (bad + 1) + '. ' + (Q[bad] ? Q[bad].say : L[bad]) };
+    return { ok: true, say: Q.map(function (q, i) { return (i + 1) + '. ' + q.say; }).join(' · '), go: function () { var n0 = ST.undo.length, n = 0; L.forEach(function (o) { var q = msOne(id, o); if (q && q.ok && q.go()) n++; }); oneStep(n0); return n; } };
+  }
+  function msOne(id, s) {
     var cs = cur(id), S = cs.S, x = cs.x, t = String(s || '').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim(), lo = t.toLowerCase(); if (!t) return null;
     var ks = endsList(id, S), dn = C.ptType(id) === 'dnap';
     var VB = /^(cut|through|thru|pass(?: through| thru)?|uncut|express|unsplice|disconnect|broken|spare|clear|unmark|(?:to )?(?:its )?pigtails?|drop|terminate)\b/, vb = (lo.match(VB) || [])[1] || '';
@@ -704,13 +723,13 @@
       var nmk = ks.filter(function (k) { var n0 = endName(k, id, true).toLowerCase(); return n0 === r || n0.indexOf(r) >= 0; }); if (nmk.length === 1) return { k: nmk[0] };
       return { say: 'Not yet: no cable "' + r + '" here (' + ks.map(function (k, i) { return (leadOf(id, k).tag || i + 1); }).join(', ') + ')' };
     };
-    var help = 'Type: F13-24 → F13-24 of B, cut F25-36, through F1-12, unsplice F1-12, broken F5, spare F25-36' + (dn ? ', pigtails F1-6' : '');
+    var help = 'Type: F13-24 to F13-24 of B, cut F25-36, through F1-12, unsplice F1-12, broken F5, spare F25-36' + (dn ? ', pigtails F1-6' : '');
     if (op === 'pair') {
       var parts = lo.split(/\s*(?:→|->|=>|>|\bto\b)\s*/), L0 = fib(parts[0] || ''), R0 = parts.length > 1 ? fib(parts[1]) : null;
       if (!L0 || !L0.length) return { say: help };
       var c1 = cab(parts[0]); if (c1.say) return c1; var c2 = parts.length > 1 ? cab(parts[1]) : { k: '' }; if (c2.say) return c2;
       var k1 = c1.k || x.A, k2 = c2.k || (k1 === x.B ? x.A : x.B);
-      if (parts.length > 1 && (!R0 || !R0.length)) return { say: 'Not yet: which fibers on the other side? (' + fr(L0, 'F') + ' → F1-12 of B)' };
+      if (parts.length > 1 && (!R0 || !R0.length)) return { say: 'Not yet: which fibers on the other side? (' + fr(L0, 'F') + ' to F1-12 of B)' };
       return msPlan(id, 'pair', k1, L0, k2, R0 && R0.length ? R0 : L0.slice());
     }
     var F = fib(lo); if (!F || !F.length) return { say: 'Not yet: which fibers? (' + vb + ' F1-12)' };
@@ -745,9 +764,8 @@
   }
   function msTop(id, S, x) {
     var on = !!(x.ms && x.ms.on), T = x.typed || '', P0 = T ? msTyped(id, T) : null, dn = C.ptType(id) === 'dnap';
-    return '<div class="tmms cxms" id="cxMs"><div class="chips"><span class="lbl">Several at once</span><button type="button" class="chip sm" data-cx="ms" aria-pressed="' + on + '">Pick several</button><small class="tmh">' + (on ? 'Tap fibers on either side, or a buffer\'s heading, or drag along a side; then splice them, unsplice, through, cut or mark them' : 'or drag along one side\'s fibers to pick them') + '</small></div>' +
-      '<div class="tmtype"><input type="text" id="cxType" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" value="' + esc(T) + '" placeholder="F13-24 → F13-24 of B, cut F25-36, through F1-12" aria-label="Type a change: F13-24 → F13-24 of B, cut F25-36, through F1-12, unsplice F1-12, broken F5, spare F25-36' + (dn ? ', pigtails F1-6' : '') + '"><button type="button" class="btn sm" data-cx="msgo" id="cxGo"' + (P0 && P0.ok ? '' : ' disabled') + '>Do it</button></div>' +
-      '<p class="tmsay' + (P0 && !P0.ok ? ' bad' : '') + '" id="cxSay" role="status"' + (P0 ? '' : ' hidden') + '>' + esc(P0 ? P0.say : '') + '</p></div>';
+    return window.UIodf.typeRow({ box: 'cxMs', cls: 'cxms', id: 'cxType', go: 'cxGo', say: 'cxSay', act: 'data-cx="msgo"', v: T, off: !(P0 && P0.ok), msg: P0 ? P0.say : '', bad: !!P0 && !P0.ok, ph: 'F13-24 to F13-24 of B, cut F25-36', aria: 'Type a change: F13-24 to F13-24 of B, cut F25-36, through F1-12, unsplice F1-12, broken F5, spare F25-36' + (dn ? ', pigtails F1-6' : ''),
+      pick: '<button type="button" class="chip sm" data-cx="ms" aria-pressed="' + on + '" title="Tap fibers on either side, or a buffer\'s heading, or drag along a side; then splice them, unsplice, through, cut or mark them">Pick several</button>', keys: [['F', 'F fibers'], ['to', 'to']].concat(endsList(id, S).map(function (k) { var l = leadOf(id, k).tag; return ['of ' + l, 'of ' + l]; }).filter(function (q) { return /[A-Z]$/.test(q[0]); }).slice(0, 5), [[',', ', next'], ['cut', 'cut'], ['through', 'through'], ['unsplice', 'unsplice'], ['broken', 'broken'], ['spare', 'spare']]) });
   }
   function msBar(id, S, x) {
     var LA = msOf(x, x.A), LB = msOf(x, x.B), n = LA.length + LB.length, done = '<button type="button" class="chip sm" data-cx="msdone">Done</button>';
@@ -799,5 +817,5 @@
     if (s.live) { var lp = x.pick && x.pick.k === d.k && x.pick.f === d.f; x.pick = lp ? null : { k: d.k, f: d.f, side: d.side, live: true }; x.sel = null; window.UIpanel.renderPanel(); if (!lp) window.UI.toast('F' + d.f + ' of ' + endName(d.k, id, true) + ' is in use: tap the fiber it is joined to on the other side (as found)'); return; }
     x.pick = x.pick && x.pick.k === d.k && x.pick.f === d.f ? null : d; x.sel = null; window.UIpanel.renderPanel();
   }
-  window.UIspl = { tagOf: tagOf, setSpares: setSpares, sparesOf: sparesOf, sidesLit: sidesLit, found: found, straightAgain: straightAgain, orient: orient, leadOf: leadOf, setJoins: setJoins, discParts: discParts, mainHtml: mainHtml, pairSVG: pairSVG, body: body, cnt: cnt, html: html, bind: bind, act: act, splice: splice, tap: tap, cur: cur, endName: endName, confText: confText, STN: STN };
+  window.UIspl = { tagOf: tagOf, setSpares: setSpares, sparesOf: sparesOf, sidesLit: sidesLit, othersLit: othersLit, found: found, straightAgain: straightAgain, orient: orient, leadOf: leadOf, setJoins: setJoins, discParts: discParts, mainHtml: mainHtml, pairSVG: pairSVG, body: body, cnt: cnt, html: html, bind: bind, act: act, splice: splice, tap: tap, cur: cur, endName: endName, confText: confText, STN: STN };
 })();

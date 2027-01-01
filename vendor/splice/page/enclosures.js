@@ -45,21 +45,20 @@
   /* ---------- a dummy NAP's ports: the main through its pair port (in and out), the other cables at its 2 extra round ports ---------- */
   function portsOf(id) { return E.portsOf(K(), id); }
   function dnapFace(id) {
-    var P2 = portsOf(id), n = count(id), over = n > DNAP_MAX, W = 360, H = 190, o = ['<svg id="dnFace" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="The dummy NAP seen from below: its pair port and 2 extra ports">'];
+    var P2 = portsOf(id), n = count(id), over = n > DNAP_MAX, W = 360, H = 160, o = ['<svg id="dnFace" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="The dummy NAP seen from below: its pair port and 2 extra ports">'];
     /* the box seen from below (the owner's photo): its drop ports at the left, the 2 extra round holes, the oval pair port at the right */
     o.push('<rect x="20" y="34" width="320" height="118" rx="14" class="fbase"/><rect x="30" y="44" width="300" height="98" rx="9" class="fring"/>');
     /* (demo 7, item 48) its 24: the first n are its ODF ports (pigtails, lit), the rest for splicing */
     /* as set (A.pig), else as used; fibers ending beyond them in red (the conflict, said in Limits) */
     var g0 = pigOf(id), tu0 = dnapCount(id), pg = g0 == null ? tu0 : g0, ov = g0 != null && tu0 > g0 ? tu0 - g0 : 0;
     for (var r = 0; r < 4; r++) for (var q = 0; q < 6; q++) { var k0 = r * 6 + q + 1, bad0 = k0 > pg && k0 <= pg + ov; o.push('<circle cx="' + (44 + q * 14) + '" cy="' + (60 + r * 15) + '" r="5" class="fdrop' + (k0 <= pg ? ' on' : bad0 ? ' over' : '') + '"><title>' + (k0 <= pg ? 'P' + k0 + ': an ODF port (pigtail)' : bad0 ? 'A fiber ends here with no ODF port' : 'for splicing') + '</title></circle>'); }
-    o.push('<text x="79" y="' + (ov ? 126 : 132) + '" class="flab3" text-anchor="middle">' + (pg ? 'ODF ports P1-' + pg + ' (' + pg + ' pigtail' + (pg > 1 ? 's' : '') + ')' : 'no ODF ports') + '</text>' + (ov ? '<text x="79" y="137" class="flab3 bad" text-anchor="middle">' + ov + ' more fiber' + (ov > 1 ? 's' : '') + ' end here</text>' : ''));
+    o.push('<text x="79" y="' + (ov ? 126 : 132) + '" class="flab3" text-anchor="middle">' + (pg ? 'P1-' + pg : '') + '</text>' + (ov ? '<text x="79" y="137" class="flab3 bad" text-anchor="middle">' + ov + ' more fiber' + (ov > 1 ? 's' : '') + ' end here</text>' : ''));
     var ox = 262, oy = 92; o.push('<ellipse cx="' + ox + '" cy="' + oy + '" rx="44" ry="24" class="foval"/>');
     var mn = P2.main.slice(); if (mn.length === 2 && ((window.UIspl.orient(id).by[mn[1].key]) || {}).role === 'A') mn.reverse(); /* (demo 7, item 37) A in, on the left */
     [[-20, mn[0]], [20, mn[1]]].forEach(function (h, i) { o.push(h[1] ? port(h[1], ox + h[0], oy, 13, i ? 'out' : 'in') : '<g class="fport free" data-cx="dnfree" data-v="main" role="button" aria-label="The pair port\'s free hole"><circle cx="' + (ox + h[0]) + '" cy="' + oy + '" r="13"/><text x="' + (ox + h[0]) + '" y="' + (oy + 4) + '">+</text></g>'); });
     [[150, 76], [150, 116]].forEach(function (xy, i) { var pc = P2.extra[i]; o.push(pc ? port(pc, xy[0], xy[1], 12, 'extra') : '<g class="fport free" data-cx="dnfree" data-v="extra" role="button" tabindex="0" aria-label="A free extra port: add an existing light cable"><circle cx="' + xy[0] + '" cy="' + xy[1] + '" r="12"/><text x="' + xy[0] + '" y="' + (xy[1] + 4) + '">+</text></g>'); });
     if (P2.main.length === 2) o.push('<path d="M' + (ox - 33) + ' ' + (oy - 2) + ' Q' + ox + ' ' + (oy - 34) + ' ' + (ox + 33) + ' ' + (oy - 2) + '" class="fexp"/>');
     o.push('<text x="180" y="22" text-anchor="middle" class="fcnt' + (over ? ' over' : '') + '" id="dnCount">' + n + ' of ' + DNAP_MAX + ' splices</text>');
-    o.push('<text x="' + ox + '" y="' + (oy + 46) + '" text-anchor="middle" class="flab3">pair port: the main in · out</text><text x="150" y="168" text-anchor="middle" class="flab2">2 extra ports (light cables)</text>');
     o.push('</svg>'); return o.join('');
     function port(pc, px, py, rr, role) {
       var c = C.cabOf(pc.key) || {}, ex = pc.status === 'existing', far = pc.from === id ? pc.to : pc.from;
@@ -72,7 +71,7 @@
   /* the dummy NAP's part of its page (above its FDU block) */
   function dnapHtml(id) {
     var P2 = portsOf(id), n = count(id), over = n > DNAP_MAX, h = '';
-    h += '<div class="sec">Its ports' + C.info('A dummy NAP seen from below: one pair port (the main in and out), 2 extra ports for light cables (12C at most), the small cell\'s ports. Tap a cable\'s port: it opens in Its splicing below; + adds an existing light cable.', 'About its ports') + '</div><div class="spl face">' + dnapFace(id) + '</div>';
+    h += '<div class="sec">Cable Entry' + C.info('A dummy NAP seen from below: one pair port (the main in and out), 2 extra ports for light cables (12C at most), the small cell\'s ports. Tap a cable: it opens in the splicing below; + adds an existing light cable.', 'About the cable entry') + '</div><div class="spl face">' + dnapFace(id) + '</div>';
     var body = '<div class="msg ' + (n === DNAP_MAX ? 'warn' : 'info') + '"><b>' + n + ' of ' + DNAP_MAX + ' splices</b>' + (n === DNAP_MAX ? ': at its limit (fibers passing through uncut are not counted).' : ' (a dummy NAP takes 24; fibers passing through uncut are not counted; straight splices are).') +
       '<br><small>The main: ' + (P2.main.map(function (pc) { return esc(((C.cabOf(pc.key) || {}).name || 'TBF') + ' ' + pc.size + 'C'); }).join(' in · out ') || 'none') + '. Extra ports: ' + (P2.extra.length ? P2.extra.map(function (pc) { return esc(((C.cabOf(pc.key) || {}).name || 'TBF') + ' ' + pc.size + 'C'); }).join(', ') : '2 free') + '.</small></div>';
     if (over) h += '<div class="msg bad"><b>' + n + ' of ' + DNAP_MAX + ' splices: over its limit.</b> Use fewer fibers, or a hybrid closure here.</div>';

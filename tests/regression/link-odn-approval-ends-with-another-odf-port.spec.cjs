@@ -4,6 +4,7 @@
    The rule: an approval from the app is for the ODF port it was given on (opm[slot].wo). On another port, or none, the test and the Excel form are as not approved, it counts again in "Approve", and the test says who
    approved it on which port; a change on the splicing page says it too. Back on that port (or Undo) the name is there again. A test approved before this version gets the port it had just before a change on the splicing
    page. A name typed by hand, and a new number on the same port, end nothing.
+   Changed on purpose in Beta 8.1 / 2.46.1 (the owner, 31 Dec 2026: "transfer the LCP ID on which port it is being use"): the LCP keeps its ID on another port until it is named by it, so the message names the test by the ID it has; the approval ends with the port, as before.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and number is made up (_odnnet.cjs).
    Run: node --test tests/regression/link-odn-approval-ends-with-another-odf-port.spec.cjs */
 'use strict';
@@ -25,10 +26,10 @@ const approve = async (page, fr, pole) => { await fr.evaluate(() => { const x = 
 test('1, 2 and 5. approved on port 2, put on 14: not approved any more, said; back, or Undo: her name again; approved on 14: that one ends on port 2', { timeout: 300000 }, async () => {
   const { page, ctx, errors } = await open(T); try {
     await N.synced(page); const fr = await Q.openSplicing(page); await approve(page, fr, 'DP-A3'); assert.equal((await M.rec(page, 'DP-A3')).wo, 2, 'the port she saw'); const F0 = await form(page, fr); assert.equal(F0.maria, true);
-    const say = await M.listen(fr); await I.put(page, fr, P, 2, 14); assert.ok((await say()).includes('L901 on ODF port 14 · L901 is now L906, L906 is now L901 · The approval of L906_N02’s test is taken off: its ODF port changed. Approve it again.'), await say());
+    const say = await M.listen(fr); await I.put(page, fr, P, 2, 14); assert.ok((await say()).includes('The approval of L901_N02’s test is taken off: its ODF port changed. Approve it again.'), await say()); assert.ok((await say()).includes('Numbered by their ports · L901 is now L906, L906 is now L901'), await say());
     const a = await seen(fr, 'DP-A3'); assert.deepEqual([a.name, a.wit, a.witd, a.slot, a.off], ['L906_N02', '', '', '14', MOVED('', 2, 14)]); const F = await form(page, fr); assert.deepEqual([F.maria, F.juan], [false, true], 'the form: no approver, the tester stays'); await fr.click('[data-by="loss"]'); assert.match(await fr.textContent('.olbar [data-act="lwit"]'), /\(1 test\)/);
     await I.put(page, fr, P, 14, 2); const b = await seen(fr, 'DP-A3'); assert.deepEqual([b.name, b.wit, b.off], ['L901_N02', 'Maria Demo', ''], 'back: her name again'); assert.equal((await form(page, fr)).maria, true);
-    await I.put(page, fr, P, 2, 14); assert.equal((await seen(fr, 'DP-A3')).wit, ''); await fr.click('#undoBtn'); await page.waitForTimeout(300); const c = await seen(fr, 'DP-A3'); assert.deepEqual([c.wit, c.off], ['Maria Demo', ''], 'Undo: her name again');
+    await I.put(page, fr, P, 2, 14); assert.equal((await seen(fr, 'DP-A3')).wit, ''); await fr.click('#undoBtn'); await page.waitForTimeout(300); assert.equal((await seen(fr, 'DP-A3')).wit, '', 'only the names are back: still on port 14'); for (let i = 0; i < 2; i++) { await fr.click('#undoBtn'); await page.waitForTimeout(300); } /* (its two fibers) */ const c = await seen(fr, 'DP-A3'); assert.deepEqual([c.wit, c.off], ['Maria Demo', ''], 'Undo: her name again');
     await I.put(page, fr, P, 2, 14); await approve(page, fr, 'DP-A3'); assert.equal((await M.rec(page, 'DP-A3')).wo, 14); assert.deepEqual([(await seen(fr, 'DP-A3')).wit, (await seen(fr, 'DP-A3')).off], ['Maria Demo', '']); await I.put(page, fr, P, 14, 2); assert.deepEqual([(await seen(fr, 'DP-A3')).wit, (await seen(fr, 'DP-A3')).off], ['', MOVED('', 14, 2)]); assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });

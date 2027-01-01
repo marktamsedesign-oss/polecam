@@ -17,7 +17,7 @@ let env = null; before(async () => { env = await R.start(); }); after(async () =
 async function network(page) {
   await R.closeAll(page); await page.evaluate(() => window.__polecam.odn.open()); await page.waitForSelector('#odnNetB .odnlcp', { timeout: 15000 }); await page.waitForTimeout(500);
   const L = await page.evaluate(() => [...document.querySelectorAll('#odnNetB .odnlcp')].map((e) => ({ n: e.querySelector('b').textContent, w: e.querySelector('.odnrow .grow').textContent, all: e.innerText, no: (e.querySelector('.odnofeed span') || {}).textContent || '' }))), at = {}, words = {};
-  L.forEach((x) => { const m = /^F(\d+) · (?:ODF F(\d+) · )?(?:no feed · )?at (DP-[A-Z0-9]+)/.exec(x.w); assert.ok(m, x.w); at[m[3]] = [x.n, +m[1], +m[2] || 0, /set on the splicing/.test(x.w) ? 'by hand' : '']; words[m[3]] = x; }); return { at, words };
+  L.forEach((x) => { const m = /^F(\d+) · (?:ODF (?:F|port )(\d+)(?: \(F\d+\))? · )?(?:no feed · )?at (DP-[A-Z0-9]+)/.exec(x.w); assert.ok(m, x.w); at[m[3]] = [x.n, +m[1], +m[2] || 0, /set on the splicing/.test(x.w) ? 'by hand' : '']; words[m[3]] = x; }); return { at, words };
 }
 /** On the splicing page: the ports in its model and in its fiber table, and what is to fix about a feed. */
 async function splicing(page) {
@@ -29,11 +29,12 @@ async function same(page, want, why) {
   const n = await network(page), s = await splicing(page), sorted = K.sorted, short = (o) => sorted(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.slice(0, 3)]))); assert.deepEqual(sorted(n.at), sorted(Object.fromEntries(Object.entries(want).map(([k, v]) => [k, [v[0], v[1], v[2], v[3] || '']]))), `${why}: the ODN network page`);
   assert.deepEqual(sorted(s.at), short(want), `${why}: the splicing`); assert.deepEqual(sorted(s.ports), sorted(Object.fromEntries(Object.entries(want).filter(([, v]) => v[2]).map(([k, v]) => [k, v[2]]))), `${why}: the fiber table`); if (Object.values(want).every((v) => v[2])) assert.deepEqual(s.feeds, [], `${why}: nothing about a feed to fix`); return n;
 }
-/** An LCP put on an ODF port, on the splicing drawing: the port tapped, the LCP picked. */
-async function onPort(page, L, name, port) {
-  await R.closeAll(page); const fr = await Q.openSplicing(page); await fr.click('[data-view="sld"]'); await fr.waitForSelector('.osh svg'); await fr.evaluate((r) => window.AskPage.panel().open(r), `pt:${L.id('odf')}`); await fr.waitForSelector('[data-eown="name"]');
-  await fr.evaluate((f) => { document.querySelector(`#elp [data-act="efb"][data-f="${f}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true })); }, port); await fr.waitForSelector('[data-eport="to"]'); const v = await fr.evaluate((n) => [...document.querySelectorAll('[data-eport="to"] option')].filter((o) => o.textContent.startsWith(`${n} `)).map((o) => o.value)[0], name); assert.ok(v, `${name} is offered on port ${port}`);
-  await fr.selectOption('[data-eport="to"]', v); await Q.saved(page, fr); await fr.click('#doneBtn'); await page.waitForTimeout(400);
+/** An LCP put on an ODF port, on the splicing drawing, and named by it. (changed on purpose in Beta 8.1, the owner, 31 Dec 2026: "the same with the Access/Core"; "transfer the LCP ID on which port it is being use": from the port it is on, Move … to: another port with its own fiber; its ID is the port's when
+    asked) same: with the fiber it has, from the port it goes to; its ID as it was. */
+async function onPort(page, L, name, port, same) {
+  await R.closeAll(page); const fr = await Q.openSplicing(page); await fr.click('[data-view="sld"]'); await fr.waitForSelector('.osh svg'); await fr.evaluate((r) => window.AskPage.panel().open(r), `pt:${L.id('odf')}`); await fr.waitForSelector('#tmType'); const at = await fr.evaluate((n) => window.AskPage.state.B.lcps.find((l) => l.name === n).feed.port, name);
+  await fr.evaluate((f) => { document.querySelector(`#elp [data-act="efb"][data-f="${f}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true })); }, same ? port : at); await fr.waitForSelector('[data-lcpmv]'); const v = await fr.evaluate(([n, s, to]) => [...document.querySelectorAll('[data-lcpmv] option')].filter((o) => (s ? o.textContent.startsWith(`${n} `) : o.value.startsWith('s|') && o.value.endsWith(`|${to}`))).map((o) => o.value)[0], [name, !!same, port]); assert.ok(v, `${name} is offered on port ${port}`);
+  await fr.selectOption('[data-lcpmv]', v); await page.waitForTimeout(250); if (!same) { await fr.click('.tmnote [data-act="elno"]'); await page.waitForTimeout(250); } await Q.saved(page, fr); await fr.click('#doneBtn'); await page.waitForTimeout(400);
 }
 /** Change on the ODN network page: the question, answered with the button that starts so (none: Cancel). */
 async function change(page, pole, button) {
@@ -64,6 +65,16 @@ test('computer: L902 on spare port 50: the same port on every page and in the As
     const n = await same(page, { ...START, 'DP-A2': ['L902', 3, 0], 'DP-A5': ['L921', 2, 50, 'by hand'] }, 'taken apart'); assert.match(n.words['DP-A2'].no, /no feed.*F3 of SUB-FEEDER 1 is not spliced at CL-01/i); assert.equal(n.words['DP-A5'].no, '');
     await network(page); await page.evaluate(() => document.querySelector('#odnNetB .odnofeed button').click()); await page.waitForTimeout(900); assert.equal(await page.evaluate(() => document.querySelectorAll('section.sheet:not([hidden])').length), 0, 'Show: the map'); await change(page, 'DP-A2', 'Automatic'); /* (F2 was given to the other one by hand: the next free fiber, F3, and its port) */ await same(page, { ...START, 'DP-A2': ['L902', 3, 3], 'DP-A5': ['L921', 2, 50, 'by hand'] }, 'Automatic splices it again');
     assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+test('a port set at the ODF itself (beta 8.1): the same on every page, its ID too; another fiber keeps the port; Automatic gives back both; taken off its port: said, and Automatic puts it back', { timeout: 300000 }, async () => {
+  const P = 'DEMO LINK ODF PORT', L = W.toApp(P), { page, ctx, errors } = await env.open({ user: R.JUAN, project: P, seed: N.SEED, projects: { [P]: { recs: L.recs, meta: L.meta } } }); try {
+    await N.synced(page); await onPort(page, L, 'L902', 50, true); assert.equal((await Q.kept(page, P)).A.joins, undefined, 'no splice changed'); const n = await same(page, { ...START, 'DP-A5': ['L902', 3, 50, 'by hand'] }, 'at the ODF'); assert.match(n.words['DP-A5'].w, /^F3 · ODF port 50 \(F3\) · at DP-A5 · port set on the splicing/);
+    let q = await change(page, 'DP-A5', 'Cancel'); assert.match(q.x, /It is on ODF port 50, set on the splicing: it keeps that port\. Automatic gives it back the fiber and the port of the rules\./); assert.ok(q.b.includes('Automatic')); await change(page, 'DP-A5', 'F5 '); await same(page, { ...START, 'DP-A5': ['L904', 5, 50, 'by hand'] }, 'to F5: the same port, the number of its fiber');
+    await change(page, 'DP-A5', 'Automatic'); await same(page, START, 'Automatic'); assert.equal((await Q.kept(page, P)).A.ports, undefined, 'the ODF by the rules');
+    const fr = await Q.openSplicing(page); await fr.click('[data-view="sld"]'); await fr.waitForSelector('.osh svg'); await fr.evaluate((r) => window.AskPage.panel().open(r), `pt:${L.id('odf')}`); await fr.fill('#tmType', 'off P3'); await fr.click('#tmTypeGo'); await page.waitForTimeout(300); await fr.click('[data-askyes]'); await page.waitForTimeout(300); await Q.saved(page, fr); await fr.click('#doneBtn'); await page.waitForTimeout(400);
+    const at = (await network(page)); assert.deepEqual(at.at['DP-A5'].slice(0, 3), ['L902', 3, 0]); assert.match(at.words['DP-A5'].no, /F3 of FEEDER 1 is on no port of the ODF/); q = await change(page, 'DP-A5', 'Cancel'); assert.match(q.x, /Its fiber is on no port of the ODF/); await change(page, 'DP-A5', 'Automatic'); await same(page, START, 'Automatic: on its port again'); assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });
 

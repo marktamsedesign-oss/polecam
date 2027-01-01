@@ -36,10 +36,10 @@ const kept = (o) => Object.assign(H.saved(o), { at: '2026-12-10T02:00:00.000Z', 
 
 /** The app with the made-up project. o.splice2: its saved splicing work (kept()); o.edit(b): the project changed before it loads; o.seed:
     the made-up company template (tests/fixtures/plan-seed-made-up-blocks.dxf) as the Plan's template; o.fail: a list of URL parts whose
-    requests fail (a file that does not load). The splicing page is not opened. → { ctx, page, errors, name } */
+    requests fail (a file that does not load); o.phone: on a phone. The splicing page is not opened. → { ctx, page, errors, name } */
 async function openApp(env, o) {
   o = o || {};
-  const ctx = await env.browser.newContext({ viewport: { width: 1366, height: 768 }, deviceScaleFactor: 1, serviceWorkers: 'block' });
+  const ctx = await env.browser.newContext({ viewport: o.phone ? { width: 390, height: 844 } : { width: 1366, height: 768 }, ...(o.phone ? { isMobile: true, hasTouch: true } : {}), deviceScaleFactor: 1, serviceWorkers: 'block' });
   await ctx.route('**/*', (r) => { const u = r.request().url(); return u.startsWith(env.base) && !(o.fail || []).some((f) => u.indexOf(f) >= 0) ? r.continue() : r.abort(); });
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));

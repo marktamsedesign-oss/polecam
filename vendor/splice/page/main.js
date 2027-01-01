@@ -201,7 +201,7 @@
   /* (beta 7.69, navigation 6) The owner: on a phone the strip of tools scrolled sideways, Export and the Splicing panel off the screen, Start again in
      the main row. Under 900 px the row keeps View / Edit, Add, Undo, Single line / Detailed, Export, the Splicing panel and More, and fits the screen; More holds
      the others, the same buttons (their ids, keys and hidden rules), Start again last. A tool added to the row goes in ROWMORE when the row would not fit. */
-  var ROWMORE = ['redoBtn', 'arrBtn', 'sheetsBtn', 'resetBtn'];
+  var ROWMORE = ['redoBtn', 'arrBtn', 'wholeBtn', 'sheetsBtn', 'resetBtn'];
   function bindRow() {
     var mq = window.matchMedia('(max-width:899px)'), at = ROWMORE.map(function (id) { var b = $(id), m = document.createComment(id); b.parentNode.insertBefore(m, b); return { b: b, m: m }; }), menu = $('moreMenu');
     var put = function () { closePop(); at.forEach(function (o) { if (mq.matches) menu.appendChild(o.b); else o.m.parentNode.insertBefore(o.b, o.m.nextSibling); }); $('moreW').hidden = !mq.matches; };
@@ -276,6 +276,7 @@
     if (id === 'undoBtn') { C.undo(); return; }
     if (id === 'redoBtn') { C.redo(); return; }
     if (id === 'sheetsBtn') { openSheets(0); return; }
+    if (id === 'wholeBtn') { closePop(); window.UIwhole.open(); return; } /* (beta 8.2) */
     if (id === 'exportBtn') { openExport(); return; }
     if (id === 'panelBtn') { togglePanel(); return; }
     if (id === 'chgBtn') { T().openChanges(); return; }
@@ -489,10 +490,12 @@
   /* the app calls these: back (the phone's Back: a box or a list open closes, not the page; false: nothing was open), flush (closing: save now) */
   window.AskPage = { app: true, light: function (q) { if (window.UIstage) window.UIstage.lightFrom(q || null); } /* (beta 7.84) what is lit on the Map or the Drawing */, placeOf: placeOf, state: ST, asbDiff: function () { return asbDiff(); }, flush: function () { C.flush(); }, undo: function () { C.undo(); }, redo: function () { C.redo(); }, render: render, exportAs: exportAs, compute: function () { return ST.ctx; },
     back: function () {
+      if (window.UIwhole && window.UIwhole.close()) return true; /* ((beta 8.2) the whole splicing) */
       if (pop) { closePop(); return true; }
       if (window.GeTxt && window.GeTxt.close(document)) return true; /* ((stage 37, item 138) Edit text open: Cancel) */
       if (window.UIdd && window.UIdd.isOpen()) { window.UIdd.close(true); return true; }
       if (!$('ovl').hidden) { closeOverlay(); return true; }
+      if (window.UIport && window.UIport.close()) return true; /* ((beta 8.0) a port's test) */
       if (ST.place) { window.UIenc.placeEnd('Cancelled: nothing placed'); return true; }
       return false;
     } };
@@ -544,6 +547,7 @@
     /* (demo 6, item 20) where the person last acted: Delete takes the drawing's selection after a tap on the drawing, the panel's after one there */
     document.addEventListener('pointerdown', function (e) { var t = e.target; if (!t || !t.closest) return; if (t.closest('#panel')) ST.lastIn = 'panel'; else if (t.closest('#stage')) ST.lastIn = 'stage'; }, true);
     document.addEventListener('click', onClick); document.addEventListener('keydown', onKey); document.addEventListener('change', onChange);
+    window.UIwhole.use({ model: function () { return ST.model; }, view: function () { return ST.view === 'det' ? 'det' : 'sld'; }, name: function () { return fileBase().replace(/_splicing_details$/, '') + '_WHOLE_SPLICING.pdf'; }, deliver: function (n, d, k) { return deliver(n, d, k); }, toast: toast });
     bindRow(); S().bind(); bindSheet(); bindSize(); $('pbody').addEventListener('scroll', function () { if (pop && Date.now() - pop.t < 250) return; /* (a scroll that brought its button into view, said just after it opened) */ closePop(); }, { passive: true }); window.addEventListener('resize', closePop);
     navRead(); if (C.phone()) { ST.panelOn = false; ST.sheetH = 'half'; } /* ((beta 7.70, the owner: "Drawing first") the panel lowered: its status and the next step; a tap or a pull raises it) */
     Promise.resolve(H.init()).then(function (d) {

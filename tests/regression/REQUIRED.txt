@@ -465,3 +465,32 @@ globe-temporary-folder.spec.cjs
 invite-details-only-to-the-own-sheet.spec.cjs
 admin-key-from-before-is-locked.spec.cjs
 setup-opens-when-the-sheet-does-not-answer.spec.cjs
+
+# Beta 8.0 / 2.46.0
+odn-auto-design-lcp-not-at-a-dead-end.test.cjs
+odf-port-double-click-otdr-and-power-meter.spec.cjs
+odn-odf-port-on-another-fiber.test.cjs
+splice-letters-on-the-drawing.spec.cjs
+odn-plan-closure-at-its-pole.test.cjs
+plan-photo-stamp-sharp-when-zoomed.spec.cjs
+route-link-along-the-roads-long-spans.test.cjs
+route-link-new-pole-adjusted-by-hand.spec.cjs
+version-and-new-version-top-left.spec.cjs
+link-odn-odf-ports-by-hand-on-every-page.spec.cjs
+odn-undo-while-ids-are-written.spec.cjs
+
+# Beta 8.1 / 2.46.1
+odn-closures-list-stays-open.spec.cjs
+
+# Beta 8.2 / 2.46.2
+odf-ports-in-port-order.test.cjs
+port-taps-never-move-the-screen.spec.cjs
+link-odf-splices-inside-on-every-output.test.cjs
+typed-orders-every-one-done.test.cjs
+whole-splicing-in-one-piece.test.cjs
+whole-splicing-page-and-file.spec.cjs
+odn-auto-design-closures-by-cost.test.cjs
+odn-auto-design-cost-on-the-card.spec.cjs
+link-fiber-broken-or-reserved-in-every-closure.test.cjs
+fiber-tagged-broken-in-the-panels.spec.cjs
+odf-cable-entry-and-typed-orders.spec.cjs

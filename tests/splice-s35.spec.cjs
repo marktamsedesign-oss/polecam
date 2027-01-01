@@ -96,7 +96,7 @@ async function placeSite(page, fr, o) {
 }
 /** An ODF's page as the user sees it: its heading, its grid's ports, its tally, the ports the page counts, its port states. */
 const odfNow = (fr, id) => S(fr, (id) => ({ sub: (document.querySelector('#pbody .ehd .es') || {}).textContent || '', grid: document.querySelectorAll(`#pbody [data-fdu="port"][data-id="${id}"]`).length,
-  tally: ((document.querySelector('#pbody .tally') || {}).textContent || '').replace(/\s+/g, ' ').trim(), ports: (window.AskPage.state.ctx.B.ptBy[id] || {}).ports,
+  tally: [...document.querySelectorAll('#pbody [data-el="brush"]')].map((b) => b.textContent.replace(/\s+/g, ' ').trim()).join(' · ') + ' ', /* (beta 8.2, the owner: "removing unnecessary text": how many of each stands on its own button) */ ports: (window.AskPage.state.ctx.B.ptBy[id] || {}).ports,
   pst: ((window.AskPage.state.A.term || {})[id] || {}).pst || {}, toast: (document.getElementById('toast') || {}).textContent || '' }), id);
 const pickSize = async (page, fr, n, phone) => { if (await S(fr, () => !document.querySelector('#detCard.open'))) await tap(page, fr, '#pbody .dsum', phone); await tap(page, fr, '#pbody [data-dd="ODF size"] .ddbtn', phone); await tap(page, fr, `.ddlist:not([hidden]) [role="option"][data-v="${n}"]`, phone); };
 
