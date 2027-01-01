@@ -38,7 +38,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 process.env.GS_FILE = path.join(__dirname, 'regression', 'v243', 'sheet', 'PoleCam-online-sheet_v2.43.9.gs'); // ((beta 7.27, team roles) v2.43.9: Make coordinator)
 const env = require('./regression/v243/e2e/sheet_env.js');
 const DEP = 'DEMO-TEAM-SETUP-SHEET-0001', SHEET = `https://script.google.com/macros/s/${DEP}/exec`;

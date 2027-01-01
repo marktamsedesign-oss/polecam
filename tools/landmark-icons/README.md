@@ -1,6 +1,6 @@
 # Landmark icons (v2.35.6)
 
-`build_icons.py` makes `vendor/icons/` from two public-domain (CC0 1.0) icon sets:
+`build_icons.py` makes `app/vendor/icons/` from two public-domain (CC0 1.0) icon sets:
 
 - **OpenStreetMap Carto** (the style of the openstreetmap.org street map): https://github.com/gravitystorm/openstreetmap-carto, `symbols/`
 - **Mapbox Maki**, for the kinds the street map has no icon for (schools, colleges, covered courts, groceries…): https://github.com/mapbox/maki, `icons/`

@@ -9,7 +9,7 @@
  4. the route check: a dummy NAP recommended before 2 km of 12C; a dummy NAP on a 72C cable flagged;
  5. the other exports still work; no page errors."""
 import asyncio, sys, os, shutil, json, zipfile, io, urllib.parse, math
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17'); sys.path.insert(0, S + '/ext/ezdxf/src')
 from common import launch, newproj, skipscan, sheet_companies, SHEET_MOCK
 from playwright.async_api import async_playwright

@@ -1,6 +1,6 @@
 ---
 paths:
-  - "vendor/cef/**"
+  - "app/vendor/cef/**"
   - "src/app/580-*.js"
   - "tests/regression/cef-*"
 ---

@@ -7,7 +7,7 @@
    Every name, number and place is made up. */
 'use strict';
 const { test } = require('node:test'), assert = require('node:assert/strict');
-const V = require('./_odnv1.cjs'), O = require('../../vendor/odn/odn.js'), K = require('../../vendor/odn/kmz.js'), C = require('../../core.js'), M = { odn: { ver: 1 } };
+const V = require('./_odnv1.cjs'), O = require('../../app/vendor/odn/odn.js'), K = require('../../app/vendor/odn/kmz.js'), C = require('../../app/core.js'), M = { odn: { ver: 1 } };
 /** What the numbers, the ports and the splices of a network are, without its cables' sizes. */
 const said = (B) => ({ legs: B.legs.map((g) => [g.no, g.f0, g.keys]), lcps: B.lcps.map((l) => [l.key, l.id, l.f, l.feed.port, V.outs(B, l.key)]), joints: B.joints.map((j) => [j.fid, j.up, j.pairs]), naps: B.naps.map((z) => [z.id, z.lcp, z.n]), bad: V.bad(B) });
 

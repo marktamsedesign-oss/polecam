@@ -24,7 +24,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { editOn } = require('./drawing-edit.cjs'); // ((beta 7.14, View / Edit) the Drawing opens in View: Edit on to change the plan)
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const SEED_SQ = fs.readFileSync(path.join(__dirname, 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8'); // (the made-up template with the plan's blocks)
 const SHOTS = process.env.SHOTS_DIR || null;
 const angD = (a, b) => Math.abs(((a - b + 540) % 360) - 180), alongOf = (a, b) => Math.min(angD(a, b), angD(a, b + 180));

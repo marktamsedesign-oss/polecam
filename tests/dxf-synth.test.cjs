@@ -19,7 +19,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-const root = path.resolve(__dirname, '..'), FX = path.join(__dirname, 'fixtures');
+const root = path.resolve(__dirname, '..', 'app'), FX = path.join(__dirname, 'fixtures');
 const T = require(path.join(root, 'dxftpl.js')), G = require(path.join(root, 'vendor', 'synth', 'dxfsynth.js'));
 const SRC = Object.fromEntries(['a', 'b', 'c'].map((k) => [k, fs.readFileSync(path.join(FX, `client-${k}-made-up.dxf`), 'utf8')]));
 const DG = {}, MADE = {}, MAP = {};

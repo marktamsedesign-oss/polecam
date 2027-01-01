@@ -32,9 +32,9 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { chromium } = require('playwright');
 const zlib = require('node:zlib');
-const CORE = require(path.join(__dirname, '..', 'core.js'));
+const CORE = require(path.join(__dirname, '..', 'app', 'core.js'));
 
-const root = path.resolve(__dirname, '..'), SHOTS = process.env.SHOTS_DIR || '';
+const root = path.resolve(__dirname, '..', 'app'), SHOTS = process.env.SHOTS_DIR || '';
 const SEED_SQ = fs.readFileSync(path.join(__dirname, 'fixtures', 'plan-seed-made-up-square.dxf'), 'utf8');
 const A = 'DEMO PLAN A', H = 'DEMO PLAN H', B = 'DEMO PLAN B', T0 = '2026-11-01T08:00:00.000Z';
 const USER = { name: 'Juan Dela Cruz', mobile: '09170000001', email: 'juan@demo-contractor.example', company: 'DEMO CONTRACTOR' };
@@ -120,7 +120,7 @@ let server, browser, base, PACK;
 before(async () => {
   // the made-up road pack (with its houses), as the owner makes them
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'houses-spec-')), src = path.join(tmp, 'osm'), out = path.join(tmp, 'packs');
-  for (const [cmd, args] of [['python3', ['-I', path.join(__dirname, 'fixtures', 'mkosm.py'), src]], ['python3', ['-I', path.join(root, 'tools', 'osm-pack', 'make_road_packs.py'), src, '--out', out, '--date', '2026-11-30']]]) { const r = spawnSync(cmd, args, { encoding: 'utf8' }); assert.equal(r.status, 0, `${r.stdout}${r.stderr}`); }
+  for (const [cmd, args] of [['python3', ['-I', path.join(__dirname, 'fixtures', 'mkosm.py'), src]], ['python3', ['-I', path.join(root, '..', 'tools', 'osm-pack', 'make_road_packs.py'), src, '--out', out, '--date', '2026-11-30']]]) { const r = spawnSync(cmd, args, { encoding: 'utf8' }); assert.equal(r.status, 0, `${r.stdout}${r.stderr}`); }
   PACK = path.join(out, 'G-eSAA roads - Demo Region - 2026-11-30.roadpack');
   server = http.createServer(async (req, res) => {
     try {

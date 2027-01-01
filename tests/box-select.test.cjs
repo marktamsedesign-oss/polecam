@@ -10,7 +10,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const ctx = vm.createContext({ Math, Number, Array, Set, JSON });
-vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'vendor', 'cmd', 'boxsel.js'), 'utf8'), ctx, { filename: 'boxsel.js' });
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'app', 'vendor', 'cmd', 'boxsel.js'), 'utf8'), ctx, { filename: 'boxsel.js' });
 const G = ctx.GeBox;
 const sq = (id, x, y, w, h) => ({ id, pts: [[x, y], [x + w, y], [x + w, y + (h || w)], [x, y + (h || w)]], closed: true });
 

@@ -20,7 +20,7 @@ const crypto = require('node:crypto');
 const CF = require('../splice-cef-fixture.cjs');
 const P = require('./_plan.cjs');
 
-const root = path.resolve(__dirname, '..', '..');
+const root = path.resolve(__dirname, '..', '..', 'app');
 const USER = { name: 'DEMO SURVEYOR', mobile: '09170000000', email: 'tester@example.invalid', company: 'DEMO CONTRACTOR' };
 
 let server, browser, base;

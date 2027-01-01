@@ -7,7 +7,7 @@ by itself only fixes, Accept and notes; a project waits in the team mailbox unti
 shown first: Open, or (already on the phone) Replace / Keep both / Cancel. Here each update is opened with Replace: the copy becomes
 the one sent, identical to the sender's. Before 7.57 the updates were "only the changes", merged (by Sync since beta 3.4)."""
 import asyncio, sys, os, json, shutil, subprocess, urllib.request, urllib.parse, time, re
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17')
 import common
 from playwright.async_api import async_playwright

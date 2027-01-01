@@ -19,7 +19,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { chromium } = require('playwright');
 
-const root = path.resolve(__dirname, '..', '..');
+const root = path.resolve(__dirname, '..', '..', 'app');
 /* the editor's made-up plan as a plan saved before beta 7.57: no ids on its points, its names kept by a point's place */
 const CE = vm.createContext({ console, Math: Object.create(Math), JSON }); CE.self = CE; CE.window = CE;
 { let seed = 11; CE.Math.random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }

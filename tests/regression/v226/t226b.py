@@ -6,7 +6,7 @@ the user's Invite a coworker give the short …#i=<sheet>.<code>.<key print> lin
 whom it joins and who invited it (Welcome to G-eSAA, Continue), then joins straight from the link and gets FADI's key from the sheet at
 Save. An old v2.26 link (#jq=… &ci=…, the company key masked) still opens and joins (the owner: "so not to disrupt the old process")."""
 import asyncio, sys, os, shutil, json, re, base64, subprocess, time, urllib.request
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17')
 from common import launch, admin_btn
 from playwright.async_api import async_playwright

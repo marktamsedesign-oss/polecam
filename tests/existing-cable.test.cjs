@@ -11,7 +11,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const root = path.resolve(__dirname, '..'), FX = path.join(__dirname, 'fixtures');
+const root = path.resolve(__dirname, '..', 'app'), FX = path.join(__dirname, 'fixtures');
 const C = require(path.join(root, 'core.js')), T = require(path.join(root, 'dxftpl.js')), G = require(path.join(root, 'vendor', 'synth', 'dxfsynth.js'));
 const KS = fs.readFileSync(path.join(FX, 'plan-seed-made-up-kit.dxf'), 'utf8'), SQ = fs.readFileSync(path.join(FX, 'plan-seed-made-up-square.dxf'), 'utf8');
 const near = (a, b, tol) => Math.abs(a[0] - b[0]) <= (tol || 0.01) && Math.abs(a[1] - b[1]) <= (tol || 0.01);

@@ -5,7 +5,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up.
    Run: node --test tests/regression/stamp-no-pin-adjusted-and-on-the-plan.spec.cjs */
 'use strict';
-const { test, before, after } = require('node:test'), assert = require('node:assert/strict'), R = require('./_app.cjs'), C = require('../../core.js'); let env; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
+const { test, before, after } = require('node:test'), assert = require('node:assert/strict'), R = require('./_app.cjs'), C = require('../../app/core.js'); let env; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
 const N = 'DEMO STAMP PROJECT', O = 'DEMO OWN STYLE', on = (page) => page.evaluate(() => window.__polecam.S.exp.stampOnPlan), up = (page) => page.waitForFunction(() => window.__gesaaUp && window.__polecam.points.length, null, { timeout: 40000 });
 const open = () => env.open({ dev: R.PHONE, exp: { stamp: true, stampOnPlan: false } /* (as an older version kept it) */, user: R.JUAN, project: N, projects: { [N]: { recs: R.poles(N, 2, { tag: 'st1' }), meta: { mode: 'survey', purpose: 'As-plan' } }, [O]: { recs: R.poles(O, 2, { tag: 'st2' }), meta: { mode: 'survey', purpose: 'As-plan', look: { plStyle: {}, exp: { stamp: true, stampOnPlan: false }, sig: {}, zone: 51 } } } } });
 test('switched on once on a phone that has the app, then as the user leaves it; a project’s own switch stays', { timeout: 90000 }, async () => {
@@ -19,5 +19,5 @@ test('the stamp and the KMZ’s words: no "pin adjusted"', { timeout: 60000 }, a
   const { page, ctx, errors } = await open(); try {
     const L = await page.evaluate(async () => { const P = window.__polecam, p = { ...P.points[0], adjusted: true, accuracy: 3.4 }, c = document.createElement('canvas'); c.width = 800; c.height = 600; return P.geoStamp(c.getContext('2d'), 800, 600, p, '', null, { fields: ['id', 'coords', 'time'], addr: '' }); }); assert.ok(L.some((x) => /±3\.4 m$/.test(x)), L.join(' | ')); assert.ok(!L.some((x) => /adjusted/i.test(x)), L.join(' | ')); assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
-  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../core.js'), 'utf8'); assert.ok(C && !/pin adjusted/.test(src), 'core.js (the KMZ’s balloon)');
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../app/core.js'), 'utf8'); assert.ok(C && !/pin adjusted/.test(src), 'core.js (the KMZ’s balloon)');
 });

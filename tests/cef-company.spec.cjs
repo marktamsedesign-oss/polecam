@@ -23,9 +23,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync, execFileSync } = require('node:child_process');
 const { chromium } = require('playwright');
-const T = require('../dxftpl.js');
+const T = require('../app/dxftpl.js');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const H = require('./tpl-admin.cjs');
 const SH = H.sheet(path.join(__dirname, 'regression', 'v243', 'sheet', 'PoleCam-online-sheet_v2.43.7.gs')), env = SH.env; // ((stage 11, templates) the admin's list on v2.43.7)
 const COMPANY = fs.readFileSync(path.join(__dirname, 'fixtures', 'cef-company-made-up.dxf'), 'utf8');

@@ -12,7 +12,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up.
    Run: node --test tests/regression/odn-loss-budget-of-each-nap.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), H = require('./_odnspl.cjs'), V = require('./_odnv1.cjs'), L = require('../../vendor/odn/loss.js'), PR = require('../../reports.js');
+const { test } = require('node:test'), assert = require('node:assert/strict'), H = require('./_odnspl.cjs'), V = require('./_odnv1.cjs'), L = require('../../app/vendor/odn/loss.js'), PR = require('../../app/reports.js');
 const byId = (B, o, own, plan) => Object.fromEntries(L.table(B, o, own, plan).map((x) => [x.z.id, x]));
 
 test('the budget is the form\u2019s sum, with the form\u2019s values', () => {

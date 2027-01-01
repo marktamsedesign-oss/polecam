@@ -4,7 +4,7 @@ beta 6.7 (UX step 2; critic: every step passed, whatever it showed): a step land
 note (not any hint of the tip), or, for a step with a screen and no control, when that screen is on top. The walk runs in an
 As-Plan survey (every topic, the admin guide too) and again in a PAT (the user guide)."""
 import asyncio, sys, os, shutil, json
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17')
 from common import launch, newproj, openproj, sheet_companies
 from playwright.async_api import async_playwright

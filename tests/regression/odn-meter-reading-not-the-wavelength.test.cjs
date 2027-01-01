@@ -4,7 +4,7 @@
    Found: 2026-12-26. Fixed in: Beta 7.81 / 2.45.83.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every screen is made up. */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), M = require(path.join(__dirname, '..', '..', 'vendor/odn/meternet.js'));
+const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), M = require(path.join(__dirname, '..', '..', 'app', 'vendor/odn/meternet.js'));
 /** [word, its middle x, y, width, height] */
 const say = (L, nm, c) => { const r = M.reading(L.map(([t, x, y, w, h]) => ({ t, c: c || 0.9, cx: x, cy: y, w, h, a: 0 })), nm || 1490); return r && [r.v, r.u, r.nm, r.rows.map((x) => [x.nm, x.low ? 'low' : x.v])]; };
 const turn = (L, deg) => { const a = deg * Math.PI / 180; return L.map(([t, x, y, w, h]) => ({ t, c: 0.9, cx: x * Math.cos(a) - y * Math.sin(a), cy: x * Math.sin(a) + y * Math.cos(a), w, h, a })); };
@@ -40,7 +40,7 @@ test('letters mistaken for digits in a number are put right, and it is not calle
   const s = M.reading([{ t: '175.2uW', c: 0.9, cx: 100, cy: 20, w: 100, h: 24, a: 0 }, { t: '-7.56', c: 0.4, cx: 100, cy: 80, w: 200, h: 60, a: 0 }]); assert.deepEqual([s.v, s.u, s.sure], [-7.56, 'dBm', true], 'the same power in watts under it: sure, and in dBm');
 });
 test('the reader gives the same on a device without the fast steps (WebAssembly SIMD), both readers; the second one\'s files are whole, with their license', () => {
-  const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), dir = path.join(__dirname, '../../vendor/odn/'), src = fs.readFileSync(path.join(dir, 'meternet.js'), 'utf8'); assert.equal(M.fast, true);
+  const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), dir = path.join(__dirname, '../../app/vendor/odn/'), src = fs.readFileSync(path.join(dir, 'meternet.js'), 'utf8'); assert.equal(M.fast, true);
   const box = { module: { exports: {} }, atob, performance }; box.globalThis = box; vm.createContext(box); vm.runInContext('var WebAssembly = undefined, self = undefined;', box); vm.runInContext(src, box); const S = box.module.exports; assert.equal(S.fast, false);
   const W = 200, H = 120, g = new Uint8Array(W * H).fill(190), bar = (x, y, w, h) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) g[j * W + i] = 40; }, SEG = { 0: 'abcdef', 1: 'bc', 8: 'abcdefg', 5: 'afgcd', 2: 'abged' }; const dig = (c, x) => [...SEG[c]].forEach((s) => ({ a: () => bar(x + 3, 30, 16, 4), b: () => bar(x + 18, 33, 4, 22), c: () => bar(x + 18, 58, 4, 22), d: () => bar(x + 3, 79, 16, 4), e: () => bar(x, 58, 4, 22), f: () => bar(x, 33, 4, 22), g: () => bar(x + 3, 55, 16, 4) })[s]());
   bar(14, 55, 14, 4); dig(1, 28); dig(8, 60); bar(88, 78, 5, 5); dig(5, 100); dig(2, 132); for (const m of [M, S]) { const b = fs.readFileSync(path.join(dir, 'ppocr/en-rec.bin')); m.load(JSON.parse(fs.readFileSync(path.join(dir, 'ppocr/en-rec.json'), 'utf8')), b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); }

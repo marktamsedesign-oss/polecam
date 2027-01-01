@@ -31,7 +31,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { editOn } = require('./drawing-edit.cjs');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const C = require(path.join(root, 'core.js'));
 const SEED = fs.readFileSync(path.join(__dirname, 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8').replace(/@@PROJECT@@/g, '@@PROJECT_TYPE@@'); // (the made-up template; its project field: the project type)
 let server, browser, base;

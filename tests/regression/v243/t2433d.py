@@ -5,7 +5,7 @@ can't fix, found something else, send what's done so far, what changed (before â
 Beta 7.57 (no merge): each update is the whole project; Juan opens it from Projects and chooses Replace (Sync leaves it waiting and says
 so), and what changed is what Replace changed. Pedro's answers go with Send to coordinator: Sync no longer sends them by itself."""
 import asyncio, sys, os, json, re, time
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 src = open(S + '/v243/t2433c.py').read().split('\nasync def main():')[0].replace("OUT = S + '/v243/out_c3'", "OUT = S + '/v243/out_d3'")  # beta 3.2: t2433c's header (Team on from the sheet)
 exec(compile(src, 't2433c_head', 'exec'))
 PROJ = 'DEMO SITE FIXES'

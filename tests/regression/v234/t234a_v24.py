@@ -4,7 +4,7 @@ replaces it by itself; the plan ZIP carries the pole photos and the vicinity str
 links them; the cable is a broken line (aerial), red; the vicinity viewport shows only the map and the route.
 Uses the user's own sample (6 poles, their roads)."""
 import asyncio, sys, os, shutil, json, zipfile, re, subprocess, io, urllib.parse, math
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17')
 from common import launch, newproj, skipscan, sheet_companies, SHEET_MOCK
 from playwright.async_api import async_playwright
@@ -147,7 +147,7 @@ async def main():
               len(poleJ) == 6 and 'VICINITY_MAP.jpg' in jpgs and 'UNZIP EVERYTHING INTO ONE FOLDER' in readme and ('Pole photos: 6 of 6' in readme or __import__('re').search(r'Beside the points: their photo \(6 of \d+', readme)) and 'VICINITY_MAP.jpg' in readme and st['seedGets'] == n0,
               (names, readme[:600]))
         check('the vicinity map: at most 64 street tiles, one zoom level ≤ 17', 0 < len(st['tiles']) <= 64 and len(zs) == 1 and zs[0] <= 17, (len(st['tiles']), zs))
-        chk = subprocess.run([sys.executable, '-I', APP + '/tools/dxf-seed/check_dxf.py', f'{OUT}/plan.dxf', PRIV + '/template/template.dxf'], capture_output=True, text=True).stdout
+        chk = subprocess.run([sys.executable, '-I', APP + '/../tools/dxf-seed/check_dxf.py', f'{OUT}/plan.dxf', PRIV + '/template/template.dxf'], capture_output=True, text=True).stdout
         R = recs_of(txt)
         imgs = [r for r in R if r[0][1] == 'IMAGE' and (g(r, '8') or '').startswith('G-ESAA')]; used = set(g(r, '340') for r in imgs)
         files = sorted(g(r, '1') for r in R if r[0][1] == 'IMAGEDEF' and g(r, '5') in used)

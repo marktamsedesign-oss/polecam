@@ -30,7 +30,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { editOn } = require('./drawing-edit.cjs'); // (beta 7.14, View / Edit) dragging a photo on the Drawing needs Edit on
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const SEED_SQ = fs.readFileSync(path.join(__dirname, 'fixtures', 'plan-seed-made-up-square.dxf'), 'utf8');
 
 const A = 'DEMO PLAN A', B = 'DEMO PLAN B', C = 'DEMO PLAN C', T0 = '2026-11-01T08:00:00.000Z';

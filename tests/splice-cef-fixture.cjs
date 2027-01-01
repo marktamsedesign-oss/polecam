@@ -23,7 +23,7 @@ const ll = (e, n) => [Math.round((LAT0 + n / 110600) * 1e7) / 1e7, Math.round((L
 /** The CEF's engine in a context of its own (its sketches made as its editor makes them). */
 function cefEngine() {
   const ctx = vm.createContext({ console, Math, Date, JSON }); ctx.self = ctx; ctx.window = ctx;
-  for (const f of ['20_isokit.js', '30_core.js', '40_iso.js', '50_export.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'vendor', 'cef', f), 'utf8'), ctx, { filename: f });
+  for (const f of ['20_isokit.js', '30_core.js', '40_iso.js', '50_export.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'app', 'vendor', 'cef', f), 'utf8'), ctx, { filename: f });
   return ctx;
 }
 

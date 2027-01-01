@@ -10,7 +10,7 @@
    Run: node --test tests/regression/odn-link-highlighter-labels-and-spare-ports.test.cjs */
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), path = require('node:path');
-const H2 = require('./_odnspl.cjs'), H1 = require('./_odnv1.cjs'), C = require('./_sheetcheck.cjs'), T = require(path.join(__dirname, '../../vendor/odn/trace.js'));
+const H2 = require('./_odnspl.cjs'), H1 = require('./_odnv1.cjs'), C = require('./_sheetcheck.cjs'), T = require(path.join(__dirname, '../../app/vendor/odn/trace.js'));
 const NETS = [['Version 2', (m, A) => H2.draw(null, ['sld', 'detailed'], m || null, A)], ['Version 2, a larger one', (m, A) => H2.draw({ G: require('./_odnbig.cjs').net() }, ['sld', 'detailed'], m || null, A)], ['Version 1', (m, A) => H1.draw(null, ['sld', 'detailed'], m || null, A)]];
 const memo = {}, net = ([n, f]) => memo[n] || (memo[n] = f()), tags = (D) => D.sheets.flatMap((s) => s.prims.filter((p) => p.tr).map((p) => p.tr));
 

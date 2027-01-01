@@ -5,7 +5,7 @@
    Run: node --test tests/regression/odn-dummy-nap-only-far-from-a-nap-box.test.cjs */
 'use strict';
 const { test } = require('node:test'), assert = require('node:assert/strict');
-const L = require('../../vendor/odn/link.js'), O = require('../../vendor/odn/odn.js'), W = require('./_odntown.cjs');
+const L = require('../../app/vendor/odn/link.js'), O = require('../../app/vendor/odn/odn.js'), W = require('./_odntown.cjs');
 const dummy = (t) => /dummy/i.test(t || ''), box = (r) => !!r && ((r.nap && !dummy(r.boq.napType)) || (r.nap2 && !dummy(r.boq.nap2Type))), splice = (r) => r.closure || (r.nap && dummy(r.boq.napType)) || (r.nap2 && dummy(r.boq.nap2Type));
 /** The splice places on 12C cables only (what Auto design makes a Dummy NAP), each with how far the nearest NAP box is along a cable. */
 function dummies(D, meta) {

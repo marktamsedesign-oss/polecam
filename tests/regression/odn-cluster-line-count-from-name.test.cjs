@@ -7,7 +7,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const O = require('../../vendor/odn/odn.js');
+const O = require('../../app/vendor/odn/odn.js');
 const m = 1 / 110574, k = 1 / (111320 * Math.cos(7 * Math.PI / 180)), at = (L) => L.map(([x, y]) => [7 + y * m, 125 + x * k]), sq = (x, y, w, h) => at([[x, y], [x + w, y], [x + w, y + (h || w)], [x, y + (h || w)]]), near = (a, b, t) => assert.ok(Math.abs(a - b) < (t || 0.01), `${a} is not ${b}`);
 
 test('the line count: the name\'s ending, however it is typed; none: none', () => {

@@ -2,7 +2,7 @@
    Every name is made up. Run: node --test tests/projfold-sort-lookalikes.test.cjs */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const PF = require('../vendor/projfold/projfold.js');
+const PF = require('../app/vendor/projfold/projfold.js');
 
 const f = (id, auto) => ({ id, name: id, parent: '', ...(auto ? { auto } : {}) });
 test('folderSort: the one just made first, the user\'s own in their order, the project folders by the value, the territories last; no value last', () => {

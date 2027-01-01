@@ -6,7 +6,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up.
    Run: node --test tests/regression/link-odn-revised-cluster-matched-by-name.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), O = require('../../vendor/odn/odn.js'), W = require('./_odntown.cjs');
+const { test } = require('node:test'), assert = require('node:assert/strict'), O = require('../../app/vendor/odn/odn.js'), W = require('./_odntown.cjs');
 const box = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(([a, b]) => W.ll(a, b)), g = (n, c, f) => ({ n, f: f || 'AREAS', c: c.concat([c[0]]) });
 let k = 0; const from = (polys, have, naps) => O.areasFrom(polys, naps || [], have, () => `n${++k}`), first = (polys) => from(polys, []).take, A = box(100, 30, 100, 280), MOVED = [A[0], A[1], W.ll(230, 330), A[3]];
 const say = (R) => ({ take: R.take.map((a) => a.name), changed: R.changed.map((c) => [c.was.name, c.now.name, c.now.id === c.was.id, c.outline]), left: R.left.map((l) => l.name) });

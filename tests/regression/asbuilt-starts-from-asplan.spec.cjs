@@ -29,7 +29,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const CF = require('../splice-cef-fixture.cjs');
 
-const root = path.resolve(__dirname, '..', '..');
+const root = path.resolve(__dirname, '..', '..', 'app');
 const JUAN = { name: 'Juan Demo', mobile: '09170000001', email: 'juan@example.invalid', company: 'DEMO CONTRACTOR' };
 const NAME = CF.NAME, AB = 'DEMO AS-BUILT MAPLE HILL', AB2 = 'DEMO AS-BUILT MAPLE HILL REROUTED', AB0 = 'DEMO AS-BUILT EMPTY';
 const C12 = 'cff1~cefclo-cefmpl01~cftp05'; // (the cable C-12's piece from MAPLE HILL's riser closure to TP-1005, in the As-Plan)

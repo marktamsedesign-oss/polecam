@@ -5,7 +5,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every town is made up (_odntown.cjs).
    Run: node --test tests/regression/route-link-along-the-roads.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), W = require('./_odntown.cjs'), L = require('../../vendor/odn/link.js'), O = require('../../vendor/odn/odn.js');
+const { test } = require('node:test'), assert = require('node:assert/strict'), W = require('./_odntown.cjs'), L = require('../../app/vendor/odn/link.js'), O = require('../../app/vendor/odn/odn.js');
 const at = (I, R) => new Map(I.records.concat(R.poles.map((p) => ({ ...p, np: true }))).map((r) => [r.id, r])), long = (I, R) => { const by = at(I, R); return Math.max(...R.runs[0].path.slice(1).map((b, i) => O.dist(by.get(R.runs[0].path[i]), by.get(b)))); };
 /** Metres from a point to the nearest road. */
 const off = (I, r) => { const k = 111320 * Math.cos(r.lat * Math.PI / 180), xy = ([la, lo]) => [(lo - r.lon) * k, (la - r.lat) * 110574]; return Math.min(...I.roads.flatMap((w) => w.coords.slice(1).map((b, i) => { const [ax, ay] = xy(w.coords[i]), [bx, by] = xy(b), dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(ax + dx * t, ay + dy * t); }))); };

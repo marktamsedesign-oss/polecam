@@ -24,7 +24,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const PF = require(path.join(__dirname, '..', '..', 'vendor', 'projfold', 'projfold.js'));
+const PF = require(path.join(__dirname, '..', '..', 'app', 'vendor', 'projfold', 'projfold.js'));
 
 const F = (id, name, parent, open) => ({ id, name, parent: parent || '', open: open !== false });
 /** A made-up phone: North (Zone 1 (Block A), Zone 2), South, Empty; eight projects. */

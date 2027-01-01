@@ -23,7 +23,7 @@ Suggested set for the whole country: Mindanao (~200 MB), Visayas (~150 MB), Luzo
 
 The repository has `.github/workflows/build-map-packs.yml`.
 
-1. Edit `maps/packs.json` in the repository: one entry per area with `id`, `name`, `bbox` (west, south, east, north) and `maxzoom`.
+1. Edit `app/maps/packs.json` in the repository: one entry per area with `id`, `name`, `bbox` (west, south, east, north) and `maxzoom`.
 2. GitHub → **Actions → Build map packs → Run workflow**. About 10 minutes.
 3. The files are attached to a GitHub **Release** named `maps-<date>-<run>` (not to Pages, so they do not count against the site). Download them from the Releases page, then continue with section 4. Delete old map releases when you no longer need them.
 

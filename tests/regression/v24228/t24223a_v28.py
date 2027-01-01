@@ -7,7 +7,7 @@ v2.42.26 copy (the labels read AE: PROPOSED 12C LIGHT AE (RUN n); the style summ
  own line, parallel to it, none on the span length, another label or a cable; no second tag (the cable's long name) unless the labels are
  off. The Drawing (no errors); the style sheet (no two-of-one-cable wording)."""
 import asyncio, sys, os, shutil, json, math, zipfile, io, re
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 src = open(S + '/v24220/t24220b.py').read().split('\nasync def main():')[0].replace("OUT = S + '/v24220/out_b'", "OUT = S + '/v24228/out_223a_v28'")
 exec(compile(src, 't24220b_head', 'exec'))  # common, ezdxf, check, checks, W, close_sheets, export, new_ctx, setup, SEED_H, at
 R_E = 6371008.8; LAT, LON0 = 7.0921, 125.6045

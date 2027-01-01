@@ -8,17 +8,17 @@ The whole structure: `docs/STRUCTURE.md`. The rules of one area are in `.claude/
 
 | Rules | About | For |
 |---|---|---|
-| `odn.md` | ODN (FTTH): network, Auto design, splicing, loss budget, KMZ, and its data links | `vendor/odn/**`, parts 470, 480 |
-| `splicing.md` | The splicing details of Core and Access, automatic closures | `vendor/splice/**`, parts 190, 590, 600 |
-| `cef.md` | The CEF plan and what it gives the records, the BOQ and the splicing | `vendor/cef/**`, parts 580 |
-| `drawing.md` | The plan, its fonts, the Drawing, the As-Built's plan | `dxftpl.js`, `dxfpdf.js`, `dxf-worker.js`, `vendor/fonts/**`, parts 100, 110, 120, 130, 140, 150, 160 |
+| `odn.md` | ODN (FTTH): network, Auto design, splicing, loss budget, KMZ, and its data links | `app/vendor/odn/**`, parts 470, 480 |
+| `splicing.md` | The splicing details of Core and Access, automatic closures | `app/vendor/splice/**`, parts 190, 590, 600 |
+| `cef.md` | The CEF plan and what it gives the records, the BOQ and the splicing | `app/vendor/cef/**`, parts 580 |
+| `drawing.md` | The plan, its fonts, the Drawing, the As-Built's plan | `app/dxftpl.js`, `app/dxfpdf.js`, `app/dxf-worker.js`, `app/vendor/fonts/**`, parts 100, 110, 120, 130, 140, 150, 160 |
 | `sharing.md` | Shares, backups, Replace and Keep both | parts 340, 410, 500, 550 |
-| `projects.md` | Projects, folders, tasks, the New project form | `vendor/projfold/**`, parts 320, 330, 570 |
+| `projects.md` | Projects, folders, tasks, the New project form | `app/vendor/projfold/**`, parts 320, 330, 570 |
 | `admin-sheet.md` | Admin settings, invites, vendors, the lists, the Google Sheet script | parts 440, 450, 460, 510, 540 |
-| `globe.md` | The Globe | `vendor/globe/**`, parts 610 |
-| `satellite.md` | Satellite and TomTom | `vendor/satclose/**`, parts 060 |
-| `offline.md` | The offline copy, the start check, the map with no signal | `sw.js`, `index.html`, parts 010, 070, 520 |
-| `interface.md` | Screens, buttons, text size, navigation, the photo viewer, zoom | `index.html`, `vendor/cmd/**`, parts 040, 050 |
+| `globe.md` | The Globe | `app/vendor/globe/**`, parts 610 |
+| `satellite.md` | Satellite and TomTom | `app/vendor/satclose/**`, parts 060 |
+| `offline.md` | The offline copy, the start check, the map with no signal | `app/sw.js`, `app/index.html`, parts 010, 070, 520 |
+| `interface.md` | Screens, buttons, text size, navigation, the photo viewer, zoom | `app/index.html`, `app/vendor/cmd/**`, parts 040, 050 |
 
 The history of the releases: `docs/changelog/`. How to use and set up the app: `docs/GUIDE.md`. The sheet script in use: `tests/regression/v243/sheet/PoleCam-online-sheet_v2.43.13.gs` (it holds the real sheet's ID: never print that line).
 
@@ -32,7 +32,7 @@ The history of the releases: `docs/changelog/`. How to use and set up the app: `
 
 Each Claude session gets its own working branch (its name starts with `claude/`). Changes stay there until the owner says where they go.
 
-A push that changes only `.md` files, `maps/`, `tests/`, `tools/` or `.gitignore` builds no APK (so no new release). A push to `main` always updates the website, even then.
+A push that changes only `.md` files, `app/maps/`, `tests/`, `tools/` or `.gitignore` builds no APK (so no new release). A push to `main` always updates the website, even then.
 
 ## The steps
 
@@ -47,16 +47,16 @@ A push that changes only `.md` files, `maps/`, `tests/`, `tools/` or `.gitignore
 
 - Never push to `main` or `beta` unless the owner has said so for that change.
 - Never force-push `main` or `beta`, and never delete a branch without asking.
-- After editing any app file, change `VERSION` in `sw.js` (see the note at the top of that file) so phones and browsers fetch the new files. Ask the owner which number to use.
+- After editing any app file, change `VERSION` in `app/sw.js` (see the note at the top of that file) so phones and browsers fetch the new files. Ask the owner which number to use.
 - On beta the number appears twice: `VERSION` in `sw.js` (`…-b4.5`) and `APP_BETA` in `app.js` (`'4.5'`, the "BETA 4.5" badge in the app). Change both together. `APP_BETA` is shown only in the beta app, so it can stay as it is on `main`.
 - The files in `.github/workflows/` are the same on `beta` and `main` (each workflow runs only from its own branch). A change to one goes to both. If GitHub refuses Claude's push of a workflow file, the owner uploads it on GitHub instead.
-- A new app file is added in three places: `SHELL` in `sw.js` (the website's offline copy), and the `cp` line of both APK workflows. The APK workflows check this and stop if a file is missing.
+- Everything users receive is in `app/`, and nothing else is. A new app file is added in one place: `SHELL` in `app/sw.js` (the website's offline copy). The APK workflows copy the whole folder, and stop if a file of that list is missing.
 - Keep usage down: don't read the very large files (`app.js`, `index.html`, `dxftpl.js`, `README.md`) in full. Search them and read only the parts the task needs.
 - This repository is public. Never commit the owner's reference drawings, templates or other confidential files; keep notes about them instead. Private test inputs go in `tests/private/`, which `.gitignore` keeps out.
 
 ## New code: where it goes (docs/STRUCTURE.md)
 
-The owner accepted the structure guide on 31 Dec 2026. Moves 1 to 3 are done. Until moves 4 to 6, `app/…` below is the top of the repository, `app/modules/` is `vendor/`, and `app/css/app.css` is the `<style>` block of `index.html`.
+The owner accepted the structure guide on 31 Dec 2026. Moves 1 to 4 are done. Until moves 5 and 6, `app/modules/` below is `app/vendor/`, and `app/css/app.css` is the `<style>` block of `index.html`.
 
 1. **Change `app.js` only through `src/app/`.** Edit the part, run `node tools/build/app-js.cjs`, and commit both. `node tools/build/app-js.cjs --where 20000` says which part a line of `app.js` comes from. `tests/structure.test.cjs` fails when the two differ.
 2. **Where does it go?**
@@ -75,7 +75,7 @@ The owner accepted the structure guide on 31 Dec 2026. Moves 1 to 3 are done. Un
 4. **Sizes.** Aim for under 800 lines. A part may not pass 1,200: the test stops it. A new module should not either.
 5. **Names.** Lower case with hyphens, for what it does (`cable-names.js`), never for a release or a date.
 6. **Part numbers** give the order in which parts are joined. A new part takes a free number between two others (`365-…`). Functions can be used from any part. A `const` or `let` that runs while the app loads must be in an earlier part than its first use.
-7. **A new file that users receive** goes in `SHELL` in `sw.js`, and until Move 4 also in the `cp` line of both APK workflows.
+7. **A new file that users receive** goes in `SHELL` in `app/sw.js`. That is the only list.
 8. **A new module** follows the pattern in use, so the app, the workers and Node can all load it:
 
    ```js
@@ -93,7 +93,7 @@ The owner, 29 Dec 2026: "Every Common Features on Access/Core Network type must 
 
 A feature is **common** when both kinds of project have it: the map, Route, the plan (Drawing), the CEF plan, the splicing, the records, the exports. In every task:
 
-1. **Look at the other type first.** Before a feature is made or changed, search how the other type does it. The tool, its words, its place and its look are the same; where it can be, it is the same file (the ODN's splicing uses `vendor/splice/page/toolbar.js`, `edit.js` and `menus.js` through `vendor/odn/spledit.js`; the ways lit are `vendor/odn/trace.js` and `vendor/splice/link.js` behind one `lkSet`).
+1. **Look at the other type first.** Before a feature is made or changed, search how the other type does it. The tool, its words, its place and its look are the same; where it can be, it is the same file (the ODN's splicing uses `app/vendor/splice/page/toolbar.js`, `edit.js` and `menus.js` through `app/vendor/odn/spledit.js`; the ways lit are `app/vendor/odn/trace.js` and `app/vendor/splice/link.js` behind one `lkSet`).
 2. **Core and Access have it, the ODN does not:** the ODN gets it, in the same change. No question needed.
 3. **It is changed on the ODN and is common:** tell the owner what Core and Access would get, as a short list with what each does there now, and **wait for the answer**. Core and Access change only with what is finalized. (The guards `odn-guard-*` and `link-guard-as-built.json` stay as they are; a project that is there keeps its look, a new look is a switch that is on for new projects.)
 4. **It is changed on Core or Access and is common:** the ODN follows in the same change.

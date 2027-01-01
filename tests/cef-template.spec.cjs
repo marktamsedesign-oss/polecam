@@ -26,9 +26,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 const { chromium } = require('playwright');
-const T = require('../dxftpl.js');
+const T = require('../app/dxftpl.js');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const SEED = fs.readFileSync(path.join(__dirname, 'fixtures', 'cef-seed-made-up.dxf'), 'utf8');
 const GENERIC = fs.readFileSync(path.join(root, 'vendor', 'cef', 'cef-template-generic.dxf'), 'utf8');      /* (beta 7.15, CEF template kit) tools/cef-template's */
 const PDFTOTEXT = !spawnSync('pdftotext', ['-v']).error;

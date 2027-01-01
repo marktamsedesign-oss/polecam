@@ -20,7 +20,7 @@ const { chromium } = require('playwright');
 const { withBlocks, withText } = require('./seed-blocks.cjs');
 const { editOn } = require('./drawing-edit.cjs');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const SEED = withText(withBlocks(fs.readFileSync(path.join(__dirname, 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8'), 'proposed NAP', ['proposed LCP']), 'proposed LCP', 'NAP', 'L4');
 const SHOTS = process.env.SHOTS_DIR || null;
 

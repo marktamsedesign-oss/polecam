@@ -19,7 +19,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const CF = require('../splice-cef-fixture.cjs');
 
-const root = path.resolve(__dirname, '..', '..');
+const root = path.resolve(__dirname, '..', '..', 'app');
 const NAME = CF.NAME;
 const JUAN = { name: 'Juan Demo', mobile: '09170000001', email: 'juan@example.invalid', company: 'DEMO CONTRACTOR' };
 const APPROVAL = { at: '2026-12-15T02:00:00.000Z', by: 'DEMO INSPECTOR', name: 'DEMO INSPECTOR' };

@@ -18,7 +18,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const T = require(path.join(root, 'dxftpl.js')), PDF = require(path.join(root, 'dxfpdf.js')), G = require(path.join(root, 'vendor/synth/dxfsynth.js'));
 const FX = path.join(__dirname, 'fixtures'), seed = (n) => fs.readFileSync(path.join(FX, n), 'utf8');
 const SEEDS = { square: seed('plan-seed-made-up-square.dxf'), kit: seed('plan-seed-made-up-kit.dxf') };

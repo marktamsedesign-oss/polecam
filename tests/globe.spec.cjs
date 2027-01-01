@@ -56,9 +56,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { chromium } = require('playwright');
-const GC = require(path.join(__dirname, '..', 'vendor', 'globe', 'globecore.js'));
+const GC = require(path.join(__dirname, '..', 'app', 'vendor', 'globe', 'globecore.js'));
 
-const root = path.resolve(__dirname, '..'), SHOTS = process.env.SHOTS_DIR || '';
+const root = path.resolve(__dirname, '..', 'app'), SHOTS = process.env.SHOTS_DIR || '';
 /** (beta 7.53) What the Globe has on the map, drawn again now: its items are on one canvas (the pin being edited is a marker of its own). */
 const onMap = (page) => page.evaluate(() => { const g = window.__polecam.globe; g.drawNow(); const d = g.G.drawn; return { pins: d.pins + document.querySelectorAll('#map .gg-pin').length, vecs: d.vecs, names: d.names, thin: d.thin, wait: d.wait }; });
 const A = 'DEMO PLAN A', B = 'DEMO PLAN B', T0 = '2026-11-01T08:00:00.000Z';
@@ -71,7 +71,7 @@ const RECS = [0, 1, 2, 3, 4, 5].map((i) => mk(`a${i + 1}`, A, 'Pole', `CC-${9101
 let server, browser, base, PACK;
 before(async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'globe-spec-')), src = path.join(tmp, 'osm'), out = path.join(tmp, 'packs');
-  for (const [cmd, args] of [['python3', ['-I', path.join(__dirname, 'fixtures', 'mkosm.py'), src]], ['python3', ['-I', path.join(root, 'tools', 'osm-pack', 'make_road_packs.py'), src, '--out', out, '--date', '2026-11-30']]]) { const r = spawnSync(cmd, args, { encoding: 'utf8' }); assert.equal(r.status, 0, `${r.stdout}${r.stderr}`); }
+  for (const [cmd, args] of [['python3', ['-I', path.join(__dirname, 'fixtures', 'mkosm.py'), src]], ['python3', ['-I', path.join(root, '..', 'tools', 'osm-pack', 'make_road_packs.py'), src, '--out', out, '--date', '2026-11-30']]]) { const r = spawnSync(cmd, args, { encoding: 'utf8' }); assert.equal(r.status, 0, `${r.stdout}${r.stderr}`); }
   PACK = path.join(out, 'G-eSAA roads - Demo Region - 2026-11-30.roadpack');
   server = http.createServer(async (req, res) => {
     try {

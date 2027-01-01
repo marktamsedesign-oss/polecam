@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const source = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '..', 'app', 'app.js'), 'utf8');
 const a = source.indexOf('  const splObj = '), b = source.indexOf('  /* (stage 26) the end of the pure part */');
 const SPL_MAX = +((source.match(/SPL_MAX = (\d+)/) || [])[1] || 0);
 const lib = (() => {

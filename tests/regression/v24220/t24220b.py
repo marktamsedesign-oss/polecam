@@ -7,7 +7,7 @@
  phone" and answers Replace: its copy becomes the sender's, so the changed fiber and the deleted point arrive with it (E2, E3: before,
  each was "Only the changes", put together with the copy there)."""
 import asyncio, sys, os, shutil, json, math, zipfile, io, re
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17'); sys.path.insert(0, S + '/ext/ezdxf/src'); sys.path.insert(0, S + '/v24220')
 import common, ezdxf
 from playwright.async_api import async_playwright

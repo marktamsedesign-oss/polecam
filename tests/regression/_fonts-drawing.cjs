@@ -12,7 +12,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const FX = require('../plan-fonts-fixture.cjs');
 
-const root = path.resolve(__dirname, '..', '..');
+const root = path.resolve(__dirname, '..', '..', 'app');
 const SEED = FX.withStyles(fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8')); // (the made-up template with the plan's blocks and the made-up text styles)
 const SHOTS = process.env.SHOTS_DIR || null; // (screenshots for a person to look at: SHOTS_DIR=folder)
 

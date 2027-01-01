@@ -11,10 +11,10 @@ const vm = require('node:vm');
 const zlib = require('node:zlib');
 const { spawnSync } = require('node:child_process');
 
-const root = path.resolve(__dirname, '..', '..');
+const root = path.resolve(__dirname, '..', '..', 'app');
 const T = require(path.join(root, 'dxftpl.js')), PDF = require(path.join(root, 'dxfpdf.js'));
 const GENERIC = fs.readFileSync(path.join(root, 'vendor', 'cef', 'cef-template-generic.dxf'), 'utf8');
-const SEED = fs.readFileSync(path.join(root, 'tests', 'fixtures', 'cef-seed-made-up.dxf'), 'utf8');
+const SEED = fs.readFileSync(path.join(root, '..', 'tests', 'fixtures', 'cef-seed-made-up.dxf'), 'utf8');
 const FOOT = 'EXPORTED BY DEMO USER - DEMO CONTRACTOR - G-eSAA TEST';
 
 const FIXED = Date.UTC(2026, 10, 25, 4, 0, 0);

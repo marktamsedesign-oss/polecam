@@ -22,7 +22,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const PACK = path.join(__dirname, 'regression', 'fixtures', 'maps', 'davao_watusi_test.pmtiles'), LL = [7.1030, 125.6170];
 const SW0 = fs.readFileSync(path.join(root, 'sw.js'), 'utf8'), APP0 = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const VER = /const APP_VER = '([\d.]+)'/.exec(APP0)[1], NEXT = VER.replace(/\d+$/, (d) => String(+d + 50)), NEXT2 = VER.replace(/\d+$/, (d) => String(+d + 60)); // (made-up later versions)

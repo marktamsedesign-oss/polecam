@@ -33,7 +33,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { runStep, openRecords } = require('./regression/_app.cjs'); // (beta 7.64) on a phone: the round button
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 let server, browser, base;
 const errors = [];
 const USER = { name: 'Lea Ramos', mobile: '09170000008', email: 'lea@demo-telco.example', company: 'DEMO TELCO' };

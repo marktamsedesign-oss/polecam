@@ -21,7 +21,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ui-cleanup-nophoto-'));
 let server, browser, base;
 const errors = [];

@@ -7,7 +7,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const X = require('../../vendor/odn/spl.js'), E = require('../../vendor/odn/ends.js'), W = require('./_odnnet.cjs'), V = require('./_odnv1.cjs');
+const X = require('../../app/vendor/odn/spl.js'), E = require('../../app/vendor/odn/ends.js'), W = require('./_odnnet.cjs'), V = require('./_odnv1.cjs');
 const mk = (G, m) => ({ P: { title: {}, records: G.records, runs: G.runs }, m }), v2 = mk(W.net(), { odn: { ver: 2, nap: 16 } }), v1 = mk(V.net(), { odn: { ver: 1, sp: 2 /* (changed on purpose in beta 7.83, the owner, 29 Dec 2026: a NAP 1x16 is one 1:16 in Version 1 too; two inputs where it is set on two 1:8s) */ } });
 const plan = (n, A, O) => X.plan(n.P, O ? { odn: { ...n.m.odn, ...O } } : n.m, A || {});
 const pairs = (p) => p.pairs.map((q) => `${q.a}~${q.b}:${q.n}`).sort();

@@ -10,7 +10,7 @@ to the title block's box. On the 10 km sample (numbers only).
  6. check_plan no problem, ezdxf audit clean; the PDF has the names; no page errors
  7. (v2.42.13) the numbers over a dark shadow; 10. the street names black and slanted, the tower's name covering nothing"""
 import asyncio, sys, os, shutil, json, zipfile, time, urllib.parse, io, re, collections, math
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17'); sys.path.insert(0, S + '/ext/ezdxf/src')
 import common
 from playwright.async_api import async_playwright

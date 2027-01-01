@@ -4,7 +4,7 @@ the admin phone (Administration → Team coordinators); Maria asks and Juan decl
 removes Pedro in the sheet (No in the Team tab): at his next sync Pedro has no team and no mailbox. An unconfirmed phone gets no
 names; the company's codes for the day used up: a plain message."""
 import asyncio, sys, os, json, re, time
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 src = open(S + '/v243/t2433c.py').read().split('\nasync def main():')[0].replace("OUT = S + '/v243/out_c3'", "OUT = S + '/v243/out_qa08'")
 exec(compile(src, 't2433c_head', 'exec'))
 async def pick(pg, r): await pg.click(f'#tmRole .chip[data-v="{r}"]'); await idle(pg); await W(pg, 300)  # (no approval: the raw pick)

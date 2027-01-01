@@ -13,7 +13,7 @@ a test (see "Regression rules" in tests/README.md). Every tests/*.test.cjs and *
 Setup once: pip install -r tests/requirements.txt; python -m playwright install chromium; npm install --prefix tests."""
 import argparse, os, re, socket, subprocess, sys, time
 
-HERE = os.path.dirname(os.path.abspath(__file__)); REPO = os.path.dirname(HERE); WS = os.path.join(HERE, 'regression')
+HERE = os.path.dirname(os.path.abspath(__file__)); REPO = os.path.dirname(HERE); APP = os.path.join(REPO, 'app'); WS = os.path.join(HERE, 'regression')
 RES = os.path.join(HERE, 'results'); PORT = 8765
 
 WHY = {
@@ -163,15 +163,15 @@ def main():
     ch = setup_check(priv); np_ = node_path(); os.makedirs(RES, exist_ok=True)
     # the full Chromium for every test (Playwright's default for a headless launch is a lighter "headless shell", which behaves
     # differently in places: the tests were written on the full one)
-    env = dict(os.environ, GESAA_WS=WS, GESAA_APP=REPO, GESAA_PRIVATE=priv or '/nonexistent-private', GESAA_CHROME=ch, CHROME_PATH=os.environ.get('CHROME_PATH') or ch, PYTHONUNBUFFERED='1')
+    env = dict(os.environ, GESAA_WS=WS, GESAA_APP=APP, GESAA_PRIVATE=priv or '/nonexistent-private', GESAA_CHROME=ch, CHROME_PATH=os.environ.get('CHROME_PATH') or ch, PYTHONUNBUFFERED='1')
     if np_: env['NODE_PATH'] = np_ + (os.pathsep + env['NODE_PATH'] if env.get('NODE_PATH') else '')
-    print(f'G-eSAA tests · app: {REPO} · private inputs: {priv or "none (the files that need them are skipped)"}', flush=True)
+    print(f'G-eSAA tests · app: {APP} · private inputs: {priv or "none (the files that need them are skipped)"}', flush=True)
     srv = None
     def start():
         nonlocal srv
         if srv: return
         if not port_free(PORT): sys.exit(f'Port {PORT} is in use: close what uses it (the tests serve the app there).')
-        srv = subprocess.Popen([sys.executable, '-c', SERVE, str(PORT), REPO], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1.2)
+        srv = subprocess.Popen([sys.executable, '-c', SERVE, str(PORT), APP], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1.2)
     def stop():
         nonlocal srv
         if srv: srv.terminate(); srv.wait(); srv = None; time.sleep(0.5)

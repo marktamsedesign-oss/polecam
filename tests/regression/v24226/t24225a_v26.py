@@ -5,7 +5,7 @@
  pole one loop, on the 72C (15 m); the app's loops: the 72C every 250–300 m, the 12C every 450–500 m, each counted on its own; the
  closure: a loop for each cable, each its own small line with its RUN (no 15m+10m LOOP); on the Drawing screen each cable at most twice."""
 import asyncio, sys, os, shutil, json, math, zipfile, io, re
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 src = open(S + '/v24220/t24220b.py').read().split('\nasync def main():')[0].replace("OUT = S + '/v24220/out_b'", "OUT = S + '/v24226/out_25a'")
 exec(compile(src, 't24220b_head', 'exec'))  # common, ezdxf, check, checks, W, close_sheets, export, new_ctx, setup, SEED_H, ADD
 WRAP = """() => { const wrap = (T) => { if (!T || T.__w) return T; const ob = T.build; T.build = function (seed, job) { window.__job = { pts: job.pts.map((p) => ({ id: p.id, poleId: p.poleId, E: p.E, N: p.N })), cell: job.cell || 440, fibs: job.fibs }; const out = ob.apply(this, arguments); window.__geo = out && out.report && out.report.grid ? out.report.grid.geo : null; return out; }; T.__w = true; return T; };

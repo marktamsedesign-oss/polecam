@@ -11,7 +11,7 @@
    Run: node --test tests/regression/one-size-for-each-kind-of-word.test.cjs */
 'use strict';
 const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), vm = require('node:vm');
-const R = path.resolve(__dirname, '..', '..'), V1 = require('./_odnv1.cjs'), V2 = require('./_odnspl.cjs'), CEF = require('./_cef.cjs');
+const R = path.resolve(__dirname, '..', '..', 'app'), V1 = require('./_odnv1.cjs'), V2 = require('./_odnspl.cjs'), CEF = require('./_cef.cjs');
 
 /** The kinds of words that stand in more than one size: words that differ only in their numbers are one kind (kind(p): a name for it, null for a word that is not looked at). */
 function mixed(prims, kind) {

@@ -9,7 +9,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every street and pole is made up (_odntown.cjs).
    Run: node --test tests/regression/odn-auto-design-closures-by-cost.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), K = require('../../vendor/odn/cost.js'), L = require('../../vendor/odn/link.js'), X = require('../../vendor/odn/spl.js'), W = require('./_odntown.cjs');
+const { test } = require('node:test'), assert = require('node:assert/strict'), K = require('../../app/vendor/odn/cost.js'), L = require('../../app/vendor/odn/link.js'), X = require('../../app/vendor/odn/spl.js'), W = require('./_odntown.cjs');
 const PR = K.prices({}), line = (d) => { const P = [['olt', 0]].concat(d.map((x, i) => [`p${i + 1}`, x])), M = new Map(P); return { ids: P.map((q) => q[0]), at: (id) => ({ x: M.has(id) ? M.get(id) : 0, y: 0, pole: id !== 'olt' }) }; };
 test('the prices: the owner\'s, or the project\'s own; a size between the two on their line', () => {
   assert.deepEqual(PR, { on: true, clo: 35000, c12: 320, c72: 768, att: 450, years: 5 }); assert.equal(K.per(PR, 12), 320); assert.equal(K.per(PR, 72), 768); assert.ok(Math.abs(K.per(PR, 24) - 409.6) < 0.01); assert.ok(K.per(PR, 144) > 768); assert.deepEqual(K.prices({ odn: { cost: { clo: '20000', years: 1, att: 'x', on: false } } }), { on: false, clo: 20000, c12: 320, c72: 768, att: 450, years: 1 });

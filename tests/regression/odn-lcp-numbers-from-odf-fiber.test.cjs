@@ -6,7 +6,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const O = require('../../vendor/odn/odn.js'), { net } = require('./_odnnet.cjs');
+const O = require('../../app/vendor/odn/odn.js'), { net } = require('./_odnnet.cjs');
 const L = (P, m) => O.tree(P, m || {}).lcps.map((l) => [l.pole, l.leg, l.f, l.odf, l.id]);
 
 test('two legs: L901 on F2, L902 on F3; L906 on ODF F14', () => { assert.deepEqual(L(net()), [['a2', 1, 2, 2, 'L901'], ['a5', 1, 3, 3, 'L902'], ['b2', 2, 2, 14, 'L906']]); });

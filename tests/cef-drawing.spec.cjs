@@ -33,7 +33,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { chromium } = require('playwright');
 
-const root = path.resolve(__dirname, '..'), SHOTS = process.env.SHOTS_DIR || '';
+const root = path.resolve(__dirname, '..', 'app'), SHOTS = process.env.SHOTS_DIR || '';
 /* the made-up plans, made by the engine in Node */
 const E = vm.createContext({ console, Math: Object.create(Math), JSON }); E.self = E; E.window = E;
 { let seed = 11; E.Math.random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }

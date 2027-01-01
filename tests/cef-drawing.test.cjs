@@ -52,7 +52,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const sha = (x) => crypto.createHash('sha256').update(typeof x === 'string' ? x : Buffer.from(x)).digest('hex').slice(0, 16);
 /* the engine as the editor's page loads it, in a context of its own: a fixed clock and made-up random numbers, so its output can be compared */
 const FIXED = Date.UTC(2026, 10, 25, 4, 0, 0);

@@ -4,7 +4,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 'use strict';
 const { test, before, after } = require('node:test'), assert = require('node:assert/strict');
-const R = require('./_app.cjs'), N = require('./_odn.cjs'), W = require('./_odntown.cjs'), K = require('../../vendor/odn/kmz.js');
+const R = require('./_app.cjs'), N = require('./_odn.cjs'), W = require('./_odntown.cjs'), K = require('../../app/vendor/odn/kmz.js');
 let env; before(async () => { env = await R.start(); }); after(async () => { await env.stop(); });
 const I0 = W.town({ nx: 2, ny: 2 }), at = (id) => { const p = W.pole(I0, id); return [p.lat, p.lon]; }, c = (q) => `${q[1]},${q[0]},0`, pin = (n, q) => `<Placemark><name>${n}</name><Point><coordinates>${c(q)}</coordinates></Point></Placemark>`, line = (n, L) => `<Placemark><name>${n}</name><LineString><coordinates>${L.map(c).join(' ')}</coordinates></LineString></Placemark>`, box = (n, x0, y0, x1, y1) => `<Placemark><name>${n}</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]].map(([x, y]) => c(W.ll(x, y))).join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`, folder = (n, L) => `<Folder><name>${n}</name>${L.join('')}</Folder>`;
 const S = (s, a, b) => Array.from({ length: b - a + 1 }, (_, i) => at(`s${s}_${a + i}`)), M = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => at(`m${a + i}`));

@@ -29,7 +29,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const H = require('./tpl-admin.cjs');
 
-const root = path.resolve(__dirname, '..'), FX = path.join(__dirname, 'fixtures');
+const root = path.resolve(__dirname, '..', 'app'), FX = path.join(__dirname, 'fixtures');
 const GS = path.join(__dirname, 'regression', 'v243', 'sheet', 'PoleCam-online-sheet_v2.43.7.gs');
 const SEED_SQ = fs.readFileSync(path.join(FX, 'plan-seed-made-up-square.dxf'), 'utf8'), SEED_KIT = fs.readFileSync(path.join(FX, 'plan-seed-made-up-kit.dxf'), 'utf8');
 const CEF_CO = fs.readFileSync(path.join(FX, 'cef-company-made-up.dxf'), 'utf8');

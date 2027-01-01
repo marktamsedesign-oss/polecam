@@ -24,7 +24,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const root = path.resolve(__dirname, '..'), FX = path.join(__dirname, 'fixtures');
+const root = path.resolve(__dirname, '..', 'app'), FX = path.join(__dirname, 'fixtures');
 const T = require(path.join(root, 'dxftpl.js')), G = require(path.join(root, 'vendor', 'synth', 'dxfsynth.js'));
 const SRC = fs.readFileSync(path.join(FX, 'client-d-made-up-plan.dxf'), 'utf8');
 const DG = G.digest(SRC, 'client-d-made-up-plan.dxf'), P = DG.plan, MAP = G.proposal(DG);

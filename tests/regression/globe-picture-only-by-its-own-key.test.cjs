@@ -9,7 +9,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const P = require(path.join(__dirname, '..', '..', 'vendor', 'globe', 'globecore.js'));
+const P = require(path.join(__dirname, '..', '..', 'app', 'vendor', 'globe', 'globecore.js'));
 
 // (nodes as a parser gives them: nodeType, localName, childNodes, nodeValue, getAttribute)
 const el = (t, a, ...k) => ({ nodeType: 1, localName: t, namespaceURI: 'http://www.w3.org/1999/xhtml', childNodes: k.map((x) => (typeof x === 'string' ? { nodeType: 3, nodeValue: x } : x)), getAttribute: (n) => (a && n in a ? a[n] : null) });

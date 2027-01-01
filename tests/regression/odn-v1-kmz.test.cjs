@@ -10,7 +10,7 @@
    Every name, number and place is made up. */
 'use strict';
 const { test } = require('node:test'), assert = require('node:assert/strict');
-const C = require('../../core.js'), K = require('../../vendor/odn/kmz.js'), O = require('../../vendor/odn/odn.js'), W = require('./_odntown.cjs'), V = require('./_odnv1.cjs'), V1 = { odn: { ver: 1 } };
+const C = require('../../app/core.js'), K = require('../../app/vendor/odn/kmz.js'), O = require('../../app/vendor/odn/odn.js'), W = require('./_odntown.cjs'), V = require('./_odnv1.cjs'), V1 = { odn: { ver: 1 } };
 const I = W.town({ nx: 2, ny: 2 }); I.records.push(W.rec('x1', 195, 165), W.rec('x2', 235, 165)); const at = (id) => { const p = W.pole(I, id); return [p.lat, p.lon]; }, S = (s, a, b) => Array.from({ length: b - a + 1 }, (_, i) => at(`s${s}_${a + i}`)), M = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => at(`m${a + i}`));
 const near = (id, d) => { const p = W.pole(I, id); return [[-d, -d], [d, -d], [d, d], [-d, d]].map(([x, y]) => W.ll(p.x + x, p.y + y)); };
 const pt = (n, f, id) => ({ n, f, c: at(id) }), geo = () => ({ points: [pt('DEMO123_BTS', 'SITE', 'olt'), pt('CLOSURE 1', 'MAIN 1', 'm4'), pt('CLOSURE 2', 'MAIN 1', 'm8'), pt('L901', 'LCP', 's1_1'), pt('L901_N01', 'NAP', 's1_1'), pt('L901_N02', 'NAP', 's1_3'), pt('L902', 'LCP', 'x1'), pt('L902_N01', 'NAP', 'x1'), pt('L902_N02', 'NAP', 'x2'), pt('L906', 'LCP', 's2_1'), pt('L906_N01', 'NAP', 's2_1'), pt('L906_N02', 'NAP', 's2_3')],

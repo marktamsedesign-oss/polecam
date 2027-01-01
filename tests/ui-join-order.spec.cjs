@@ -21,7 +21,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const SHEET = 'https://script.google.com/macros/s/DEMO-JOIN-ORDER-0001/exec';
 const ADMIN = { name: 'Ana Reyes', mobile: '09170000009', email: 'ana@demo-telco.example' };
 const JUAN = { name: 'Juan Dela Cruz', mobile: '09170000001', email: 'juan@demo-contractor.example' };

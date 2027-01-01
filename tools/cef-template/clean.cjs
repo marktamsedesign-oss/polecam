@@ -3,7 +3,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const T = require(path.join(__dirname, '..', '..', 'dxftpl.js'));
+const T = require(path.join(__dirname, '..', '..', 'app', 'dxftpl.js'));
 const f = process.argv[2], d = new T.Doc(fs.readFileSync(f, 'utf8')), log = T.clean(d);
 fs.writeFileSync(f, d.text());
 process.stdout.write(JSON.stringify(log) + '\n');

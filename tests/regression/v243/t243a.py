@@ -3,7 +3,7 @@ The app talks to the REAL v2.43 sheet script and the REAL mailbox Code.gs, each 
 the browser's requests to script.google.com are passed to them, the direct upload goes to the local upload server.
 Juan (coordinator) and Pedro (field partner) are two phones of DEMO CONTRACTOR."""
 import asyncio, sys, os, json, shutil, subprocess, urllib.request, time
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17')
 import common
 from playwright.async_api import async_playwright

@@ -14,7 +14,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const root = path.resolve(__dirname, '..', '..');
+const root = path.resolve(__dirname, '..', '..', 'app');
 const C = require(path.join(root, 'core.js'));
 const V = path.join(root, 'vendor', 'splice');
 require(path.join(V, 'splice.js')); require(path.join(V, 'ask.js'));

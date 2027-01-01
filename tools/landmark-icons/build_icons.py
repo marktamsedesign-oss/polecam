@@ -12,7 +12,7 @@ Makes, in vendor/icons/:
 Needs: Python 3.8+, and for the picture Playwright with Chromium (pip install playwright).
   git clone --depth 1 https://github.com/gravitystorm/openstreetmap-carto.git
   git clone --depth 1 https://github.com/mapbox/maki.git
-  python3 build_icons.py --carto openstreetmap-carto --maki maki --out ../../vendor/icons
+  python3 build_icons.py --carto openstreetmap-carto --maki maki --out ../../app/vendor/icons
 """
 import argparse, json, math, os, re, sys, xml.etree.ElementTree as ET
 

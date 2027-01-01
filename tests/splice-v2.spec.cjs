@@ -22,7 +22,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const PROJ = 'DEMO SPLICE V2', T0 = '2026-11-20T08:00:00.000Z';
 const USER = { name: 'Demo Tester', mobile: '09170000000', email: 'tester@example.invalid', company: 'DEMO CONTRACTOR' };
 const LAT0 = 12.4, LON0 = 122.3, ll = (e, n) => [+(LAT0 + n / 111320).toFixed(7), +(LON0 + e / 108730).toFixed(7)];

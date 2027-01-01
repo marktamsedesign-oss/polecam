@@ -19,7 +19,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 let server, browser, base, ctx, page;
 const errors = [];
 const USER = { name: 'Ana Reyes', mobile: '09170000002', email: 'ana@demo-telco.example', company: 'DEMO TELCO' };

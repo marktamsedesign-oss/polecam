@@ -26,7 +26,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const H = require('./tpl-admin.cjs');
 
-const root = path.resolve(__dirname, '..'), FX = path.join(__dirname, 'fixtures');
+const root = path.resolve(__dirname, '..', 'app'), FX = path.join(__dirname, 'fixtures');
 const SEED_SQ = fs.readFileSync(path.join(FX, 'plan-seed-made-up-square.dxf'), 'utf8');
 const SH = H.sheet(path.join(__dirname, 'regression', 'v243', 'sheet', 'PoleCam-online-sheet_v2.43.7.gs')); // (stage 11, templates) the admin phone's list
 let server, browser, base, ADMIN = null;

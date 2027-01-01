@@ -27,7 +27,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const P = require(path.join(__dirname, '..', 'vendor', 'globe', 'globecore.js'));
+const P = require(path.join(__dirname, '..', 'app', 'vendor', 'globe', 'globecore.js'));
 const TOWN = require('./fixtures/globe-town.cjs');
 
 const near = (got, lat, lon) => got && Math.abs(got.lat - lat) < 1e-4 && Math.abs(got.lon - lon) < 1e-4;

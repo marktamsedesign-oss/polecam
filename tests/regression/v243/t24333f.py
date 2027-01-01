@@ -6,7 +6,7 @@ stand-ins (e2e/servers.js), as the other team tests.
 Beta 7.57 (no merge): Check, as Sync, never brings an update in by itself (it is a whole project): it stays in the box, and the line says
 it waits for Juan's choice (open it and choose Replace or Keep both), never that a record was open. Juan opens it: Replace, 2 more records."""
 import asyncio, sys, os, json, re, time, subprocess
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/none'
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/none'
 src = open(S + '/v243/t2433c.py').read().split('\nasync def main():')[0].replace("OUT = S + '/v243/out_c3'", "OUT = S + '/v243/out_qa_chk'")
 exec(compile(src, 't2433c_head', 'exec'))
 P1 = 'DEMO SITE CHECK'

@@ -5,7 +5,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up.
    Run: node --test tests/regression/file-fields-known.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), root = path.join(__dirname, '../..'), C = require(path.join(root, 'core.js')), src = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+const { test } = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), root = path.join(__dirname, '../..', 'app'), C = require(path.join(root, 'core.js')), src = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const all = (re, s) => [...s.matchAll(re)].map((m) => m[1]), NOT = new Set('innerHTML textContent className onerror onsuccess onupgradeneeded onblocked value style dataset checked disabled hidden title href download target rel scrollTop appendChild'.split(' '));
 test('every field the app gives a record is a known one', () => {
   const read = new Set(all(/\b(?:p|r|rec|ed|pt|p0|r0)\.([a-zA-Z_]\w*)\b(?!\s*\()/g, src)), given = all(/\b(?:rec|r|p|ed|pt|r0|p0|next)\.([a-zA-Z_]\w*)\s*(?:=(?!=)|\|\|=|\+=)/g, src).filter((n) => read.has(n)); let inObj = []; for (const m of src.matchAll(/\{ \.\.\.(?:p|r|rec|points\[i\]|r0|p0), ([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g)) inObj = inObj.concat(all(/(?:^|, )([a-zA-Z_]\w*)(?=\s*[:,]|$)/g, m[1]));

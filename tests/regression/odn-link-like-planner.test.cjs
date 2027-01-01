@@ -3,7 +3,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), path = require('path');
-const L = require('../../vendor/odn/link.js'), O = require('../../vendor/odn/odn.js'), W = require('./_odntown.cjs'), { rec, olt, road } = W;
+const L = require('../../app/vendor/odn/link.js'), O = require('../../app/vendor/odn/odn.js'), W = require('./_odntown.cjs'), { rec, olt, road } = W;
 const net = (recs, roads, more) => ({ records: recs, runs: [], spans: [], roads: roads || [], lines: [], areas: [], ...(more || {}) });
 const spans = (R) => R.spans.map((s) => s.slice().sort().join('-')).sort(), has = (R, a, b) => spans(R).includes([a, b].sort().join('-'));
 const NAP = { nap: true, boq: { napType: 'NAP 1x16', napSt: 'New' } };
@@ -76,6 +76,6 @@ test('9: a proposal: what it cannot reach is listed, a pole left out is not used
   assert.match(L.link(net(recs), {}).notes.join(), /No roads found for this place .*nearest poles/); assert.match(L.link(net(recs.slice(1)), {}).why, /Put the OLT site first/);
 });
 test('CORE and ACCESS keep the capture order: core.js autoLinks as it was, and no word of the planner there', () => {
-  const src = require('fs').readFileSync(path.join(__dirname, '../../core.js'), 'utf8'), i = src.indexOf('autoLinks'); assert.ok(i > 0); assert.equal(/GeOdnLink/.test(src), false);
-  const app = require('fs').readFileSync(path.join(__dirname, '../../app.js'), 'utf8'); assert.match(app, /function captureCables\(sp\)[\s\S]{0,200}C\.autoLinks\(/); assert.match(app, /async function odlStart\(how\) \{\s*if \(!S\.project \|\| !isOdn\(\)/); assert.ok(O.SAY);
+  const src = require('fs').readFileSync(path.join(__dirname, '../../app/core.js'), 'utf8'), i = src.indexOf('autoLinks'); assert.ok(i > 0); assert.equal(/GeOdnLink/.test(src), false);
+  const app = require('fs').readFileSync(path.join(__dirname, '../../app/app.js'), 'utf8'); assert.match(app, /function captureCables\(sp\)[\s\S]{0,200}C\.autoLinks\(/); assert.match(app, /async function odlStart\(how\) \{\s*if \(!S\.project \|\| !isOdn\(\)/); assert.ok(O.SAY);
 });

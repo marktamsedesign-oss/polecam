@@ -35,7 +35,7 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const { chromium } = require('playwright');
 
-const root = path.resolve(__dirname, '..', '..');
+const root = path.resolve(__dirname, '..', '..', 'app');
 const SEED_A = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8'), SEED_B = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'plan-seed-made-up-kit.dxf'), 'utf8');
 const SHOTS = process.env.SHOTS_DIR || null;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'gesaa-share-replace-'));

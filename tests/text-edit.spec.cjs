@@ -25,7 +25,7 @@ const fs = require('node:fs');
 const zlib = require('node:zlib');
 const F = require('./splice-fixture.cjs');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const USER = { name: 'DEMO SURVEYOR', mobile: '09170000000', email: 'tester@example.invalid', company: 'DEMO CONTRACTOR' };
 const SHOTS = process.env.TXT_SHOTS || '';
 /* the CEF editor's made-up plan, made by its engine in Node (as tests/box-select.spec.cjs), and a stand-in for the app round its page */

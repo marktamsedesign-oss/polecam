@@ -9,7 +9,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and number is made up.
    Run: node --test tests/regression/odn-lit-link-unbroken-by-eye.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), M = require('./_odnspl.cjs'), V1 = require('./_odnv1.cjs'), BIG = require('./_odnbig.cjs'), W = require('./_odntown.cjs'), L = require('../../vendor/odn/link.js'), C = require('./_sheetcheck.cjs'), T = require(path.join(M.root, 'vendor/odn/trace.js')), { broken } = require('./_litway.cjs');
+const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), M = require('./_odnspl.cjs'), V1 = require('./_odnv1.cjs'), BIG = require('./_odnbig.cjs'), W = require('./_odntown.cjs'), L = require('../../app/vendor/odn/link.js'), C = require('./_sheetcheck.cjs'), T = require(path.join(M.root, 'vendor/odn/trace.js')), { broken } = require('./_litway.cjs');
 const mids = { box: (id, r) => ({ a4: 1, f1: 1, f3: 1 }[id] ? { closure: true, closureId: `CL-${id}`, boq: { ...r.boq, clo: '12C', cloSt: 'New' } } : null) };
 /** Closures drawn more than once on a drawing: their ID as a name of its own (not "IN CL-0001", "FROM CL-0001" or a pole's "DP-1 · CL-0001"). */
 function twice(D) { const n = new Map(), at = new Set(D.B.joints.map((j) => D.B.name(j.node)).filter((w) => /^(CL|DN)-/.test(w))); D.sheets.forEach((s) => s.prims.forEach((p) => { if (p.k === 'tx' && at.has(p.s)) n.set(p.s, (n.get(p.s) || 0) + 1); })); return [...at].filter((k) => n.get(k) !== 1).map((k) => `${k}: ${n.get(k) || 0} times`); }

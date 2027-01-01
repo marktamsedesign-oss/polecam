@@ -22,7 +22,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { nextStep, runStep, openRecords } = require('./regression/_app.cjs'); // (beta 7.64) the strip's words on a phone: at the top of the records
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 let server, browser, base, ctx, page;
 const errors = [];
 const USER = { name: 'Mila Torres', mobile: '09170000006', email: 'mila@demo-telco.example', company: 'DEMO TELCO' };

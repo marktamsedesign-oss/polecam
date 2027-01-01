@@ -13,7 +13,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const root = path.resolve(__dirname, '..'), rd = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+const root = path.resolve(__dirname, '..', 'app'), rd = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 const sw = rd('sw.js'), app = rd('app.js'), html = rd('index.html');
 
 test('sw.js VERSION and app.js APP_VER are the same number (and the beta part and APP_BETA)', () => {

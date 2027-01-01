@@ -34,7 +34,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
-const root = path.resolve(__dirname, '..', '..'), SHOTS = process.env.SHOTS_DIR || '';
+const root = path.resolve(__dirname, '..', '..', 'app'), SHOTS = process.env.SHOTS_DIR || '';
 let server, browser, base;
 before(async () => {
   server = http.createServer(async (req, res) => {

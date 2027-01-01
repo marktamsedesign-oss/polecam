@@ -26,7 +26,7 @@ const vm = require('node:vm');
 const { chromium } = require('playwright');
 const { editOn, chgOf, allAutomatic } = require('./drawing-edit.cjs'); // ((beta 7.14, View / Edit) the Drawing opens in View: Edit on to change the plan)
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const SEED = fs.readFileSync(path.join(__dirname, 'fixtures', 'plan-seed-made-up.dxf'), 'utf8');
 
 /* ---------- the builder, in Node ---------- */

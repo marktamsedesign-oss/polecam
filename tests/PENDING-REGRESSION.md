@@ -4,6 +4,13 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Structure, move 4 (Stage 3): the `app/` folder (on beta 8.2 / 2.46.2, 1 Jan 2027). Made, waits for the owner
+
+- **Whole suite after the move:** 642 files: 604 passed, 38 skipped (they need the private inputs), none failed; 5,210 of 5,210 checks, the same files and the same number of checks as before the move. 94 minutes. After it only this record and one path in `docs/MAP-PACKS.md` changed.
+- **The same for users:** the 141 files of the app are byte for byte the same, so `VERSION` stays; the APK's copy step gives the same 139 files; every address of the app on the website stays.
+- **No longer on the website:** `docs/`, `tools/`, `src/`, `.claude/`, `README.md`, `CLAUDE.md` (they were copied along with the app; no page opens them; they are on GitHub).
+- **Not checked here:** the three workflows on GitHub with the new layout (they run on a push to `beta`), a real phone, the real APK, and the 38 files that need the private inputs.
+
 ## Beta 8.2 / 2.46.2 (on beta 8.1 / 2.46.1; main goes from 2.45.88 to 2.46.2 with the same files): the whole splicing, the ODF as a closure, closures by cost, broken fibers (1 Jan 2027). Done
 
 - **Whole suite (commit 656357c, 1 Jan 2027):** 642 files: 602 passed, 38 skipped (they need the private inputs), 2 failed: two lists of the splicing toolbar's buttons without the new **Whole** (`splice-toolbar-fits-phone`, `odn-splicing-edit-tools-as-access`). Changed on purpose, both pass. No app file changed after it. 96 minutes.

@@ -17,7 +17,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 
-const V = path.resolve(__dirname, '..', 'vendor', 'splice');
+const V = path.resolve(__dirname, '..', 'app', 'vendor', 'splice');
 require(path.join(V, 'splice.js')); require(path.join(V, 'ask.js'));
 const PIPE = require(path.join(V, 'pipe.js'));
 const AK = globalThis.Ask;
@@ -110,7 +110,7 @@ test('a cable with no type (drawn on the page, a made-up demo) as before: a dumm
 
 test('with the app\'s cable list loaded (the app\'s own window: PoleCore\'s CABLES, a light cable by its family) the same', () => {
   const want = [['L12', 12, 'dnap', 8500], ['L12', 12, 'closure', 4200], ['F72', 72, 'closure', 8500], ['F24', 24, 'dnap', 4200]].map(([c, s, k, L]) => rule(line(L, c, s, every500(k))));
-  const had = globalThis.PoleCore; globalThis.PoleCore = require('../core.js');
+  const had = globalThis.PoleCore; globalThis.PoleCore = require('../app/core.js');
   try {
     assert.equal(globalThis.PoleCore.CABLES.L12.fam, 'light');
     const got = [['L12', 12, 'dnap', 8500], ['L12', 12, 'closure', 4200], ['F72', 72, 'closure', 8500], ['F24', 24, 'dnap', 4200]].map(([c, s, k, L]) => rule(line(L, c, s, every500(k))));

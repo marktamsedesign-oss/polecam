@@ -13,7 +13,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const R = require('./_app.cjs');
 
-const SEED = fs.readFileSync(path.join(R.root, 'tests', 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8');
+const SEED = fs.readFileSync(path.join(R.root, '..', 'tests', 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8');
 const SEEDS = [SEED, 'plan-seed-made-up-blocks.dxf'];
 const NAME = 'RG LOGO DEMO', NAME2 = 'RG NO LOGO DEMO', OWN = 'RG PEDRO OWN';
 const LOGO = /COMPANY_LOGO\.(png|jpg)$/;

@@ -27,7 +27,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const F = require('./splice-fixture.cjs');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const USER = { name: 'DEMO SURVEYOR', mobile: '09170000000', email: 'tester@example.invalid', company: 'DEMO CONTRACTOR' };
 
 /* ---------- made-up surveyed projects (the tester's fixture, ported): sites with an ODF, poles every ~50 m, closures and dummy NAPs on given
