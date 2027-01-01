@@ -799,7 +799,7 @@ test('terminations at an ODF (items 74, 84, 101): the cables\' fibers on its pig
   const K = 'd7f1~d7site01~d7tp12', T = () => S(fr, () => (window.AskPage.state.A.term || {}).d7site01 || null);
   const r0 = await rows();
   assert.equal(r0[0], 'P1 this work\'s · F1'); assert.equal(r0[4], 'P5 live · F5', 'today\'s live ports terminated on their fibers');
-  assert.equal(await S(fr, () => [...document.querySelectorAll('#pbody .wh')].find((e) => /^Terminations/.test(e.textContent)).querySelector('.m').textContent), '72 pigtails · 72 terminated · 0 free', 'its heading says how many (stage 37, item 139: terminated and free)');
+  assert.equal(await S(fr, () => [...document.querySelectorAll('#pbody .wh')].find((e) => /^Terminations/.test(e.textContent)).querySelector('.m').textContent), '72 of 72', 'its heading says how many (stage 37, item 139; beta 8.2: in fewer words)');
   assert.ok(await S(fr, () => document.getElementById('tmSay').hidden), 'nothing to say yet');
   assert.deepEqual(await S(fr, () => [...document.querySelectorAll('#tmSet .tmrow[data-i="0"] [data-tm]')].map((b) => b.getAttribute('data-tm') + ':' + b.getAttribute('aria-pressed'))), ['same:true', 'nextp:false', 'cust:false', 'off:false'], 'Same numbers, Next free ports, Custom, Not on the ports');
   const u0 = await S(fr, () => window.AskPage.state.undo.length);
@@ -895,7 +895,7 @@ test('an element\'s page (stage 33, item 101): its heading stays at the top (its
   assert.deepEqual(await head(), { pos: 'sticky', t: 'PINEWOOD EXCHANGE', rec: 'Existing', b: ['Show it on the map', 'Show it on the Drawing', 'Its photos: 0', 'More'] });
   assert.deepEqual(await card(), { open: true, grid: true, nd: '1 to do', need: 1 }, 'what is needed: orange, said');
   const brushes = () => S(fr, () => [...document.querySelectorAll('#pbody .brush [data-el="brush"]')].map((b) => b.textContent + ':' + b.getAttribute('aria-pressed')));
-  assert.deepEqual(await brushes(), ['Live:true', 'Reserve:false', 'Broken:false', 'Vacant:false']);
+  assert.deepEqual(await brushes(), ['Live ?:true', 'Reserve 0:false', 'Broken 0:false', 'Vacant 69:false'], '(beta 8.2: how many of each, on its button; ?: not answered yet)');
   const port = (q) => jsClick(fr, `#pbody [data-fdu="port"][data-id="d7site01"][data-v="${q}"]`).then(() => wait(page, 250));
   const brush = (b) => jsClick(fr, `#pbody [data-el="brush"][data-v="${b}"]`).then(() => wait(page, 200));
   const pst = () => S(fr, () => ((window.AskPage.state.A.term || {}).d7site01 || {}).pst || {});
@@ -933,7 +933,7 @@ test('an element\'s page (stage 33, item 101): its heading stays at the top (its
   await S(fr, () => window.UIpanel.openPanel('fdu:d7pp20')); await wait(page, 300);
   assert.deepEqual(await head(), { pos: 'sticky', t: 'Small cell SC-PINEWOOD-01', rec: 'New', b: ['Show it on the map', 'Show it on the Drawing', 'Its photos: 0', 'More'] });
   assert.deepEqual(await card(), { open: false, grid: false, nd: '', need: 0 });
-  assert.deepEqual(await S(fr, () => [...document.querySelectorAll('#pbody .brush [data-el="brush"]')].map((b) => b.textContent + ':' + b.getAttribute('aria-pressed') + (b.disabled ? ':off' : ''))), ['Live:false:off', 'Reserve:true', 'Broken:false', 'Vacant:false']);
+  assert.deepEqual(await S(fr, () => [...document.querySelectorAll('#pbody .brush [data-el="brush"]')].map((b) => b.textContent + ':' + b.getAttribute('aria-pressed') + (b.disabled ? ':off' : ''))), ['Live:false:off', 'Reserve 0:true', 'Broken 0:false', 'Vacant 0:false']);
   assert.equal(await S(fr, () => document.querySelectorAll('#pbody .cnl [data-el="lite"]').length), 2);
   assert.ok(await S(fr, () => !!document.querySelector('#pbody .spl.face svg') && !!document.getElementById('tmSvg')), 'its face and its terminations\' diagram');
   // a bypass: the same heading and card (its FDUs' active ports to check: 2 to do); ⋯ › Edit FDUs
@@ -964,8 +964,8 @@ test('reserve and broken ports\' details (stage 33, item 105; stage 34, item 109
     ['Site name:text', 'Site ID / PLA ID:text', 'Project:text', 'Reserve date:words'], '(item 109) each named over its box; (item 120) the date as words, no box');
   assert.equal(await S(fr, () => document.querySelectorAll('#pbody [data-pn="date"]').length), 0, '(item 120) no date to type');
   assert.deepEqual(await pn(), { 13: { date: D0 }, 14: { date: D0 }, 15: { date: D0 }, 16: { date: D0 } }, '(item 120) set when reserved');
-  assert.equal(await focused(), '13-16:site', 'its first box ready');
   const pf = (k) => '#pbody .pnr[data-pnr="13-16"] [data-pn="' + k + '"]';
+  assert.ok(['', '13-16:site'].includes(await focused()), 'its first box ready where it is in sight: nothing scrolls to it (beta 8.2, port-taps-never-move-the-screen)'); assert.ok(await fr.$(pf('site')));
   await fr.fill(pf('site'), 'Sample Site'); await fr.press(pf('site'), 'Tab'); await wait(page, 300);
   assert.equal(await focused(), '13-16:siteId', 'Tab: on to its site ID');
   await fr.fill(pf('siteId'), 'PLA-0000'); await fr.press(pf('siteId'), 'Tab'); await wait(page, 300);
@@ -1036,11 +1036,9 @@ test('terminations by buffer (item 81): no range chips; a heading block per cabl
   const q = (sel) => S(fr, (s2) => [...document.querySelectorAll(s2)].map((e) => e.textContent.replace(/\s+/g, ' ').trim()), sel);
   const click = (sel) => S(fr, (s2) => { const el = document.querySelector(s2); if (!el) return false; el.dispatchEvent(new MouseEvent('click', { bubbles: true })); return true; }, sel);
   assert.equal((await q('.tmpg')).length, 0, 'no range chips');
-  const hd = await q('.tmcols .ch');
-  assert.equal(hd.length, 3, 'two cables and the FDU: ' + hd.join(' | '));
-  assert.match(hd[0], /^1 72E-0701\s*72C existing AE · → RIVERSIDE EXCHANGE \(via CL-0712, CL-0720\)$/, '(stage 35, item 125) AE: its cable type');
-  assert.match(hd[1], /^2 12C new\s*→ CL-0712$/);
-  assert.match(hd[2], /^DMO701_FDU_001\s*PINEWOOD EXCHANGE · 72 pigtails$/);
+  /* (changed on purpose in Beta 8.2, the owner, 1 Jan 2027: "add 1 for cable Entry model for ODF same with the closures ... removing unnecessary text": the cables' names over the lists are in its Cable Entry picture and its rows, each with its letter) */
+  const hd = await q('#odfEntry .fport'), hs = await q('#tmSet .tmrow'); assert.deepEqual([hd.length, hs.length, (await q('.tmcols .ch')).length], [2, 2, 0], 'two cables: ' + hd.join(' | ')); assert.match(hd[0], /^A\s*72E-0701\s*72C → RIVERSIDE/); assert.match(hd[1], /^B\s*12C new\s*12C → CL-0712$/);
+  assert.match(hs[0], /^A\s*72E-0701\s*72C existing AE · → RIVERSIDE EXCHANGE \(via CL-0712, CL-0720\)/, '(stage 35, item 125) AE: its cable type'); assert.match(hs[1], /^B\s*12C new\s*→ CL-0712/);
   const K2 = await S(fr, () => [...document.querySelectorAll('#tmSvg [data-tm="tube"]')].map((e) => e.getAttribute('data-k')).filter((k, i, a) => a.indexOf(k) === i)[1]);
   assert.deepEqual([(await q('#tmSvg [data-tm="tube"]')).length, (await q('#tmSvg [data-tm="pg"]')).length], [7, 6], '6 + 1 buffers, 6 groups of 12 pigtails');
   assert.deepEqual([(await q('#tmSvg [data-tm="fib"]')).length, (await q('#tmSvg [data-tm="pig"]')).length], [12, 12], 'the first buffer and the first 12 open');
@@ -1055,7 +1053,7 @@ test('terminations by buffer (item 81): no range chips; a heading block per cabl
   assert.match((await q('.spltip'))[0], /F1 of 12C new picked/);
   assert.ok(await click('#tmSvg [data-tm="pig"][data-v="50"]')); await wait(page, 300);
   assert.ok(await S(fr, (k) => window.AskPage.state.A.term.d7site01.map.some((e) => e.k === k && e.f === 1 && e.p === 50), K2), 'F1 of the 12C on P50');
-  assert.match((await q('#tmSvg [data-tm="pig"][data-v="50"] .fn'))[0], /^P50 this work's · 2:F1$|^P50 vacant · 2:F1$/);
+  assert.match((await q('#tmSvg [data-tm="pig"][data-v="50"] .fn'))[0], /^P50 this work's · B:F1$|^P50 vacant · B:F1$/);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

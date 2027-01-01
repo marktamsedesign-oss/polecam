@@ -16,17 +16,17 @@
   /* the metres of a path and the poles it is attached to (at(id): { x, y, pole }) */
   function along(path, at) { var m = 0, n = 0; path.forEach(function (id, i) { var p = at(id), q = i ? at(path[i - 1]) : null; if (p && q) m += Math.hypot(p.x - q.x, p.y - q.y); if (p && p.pole) n++; }); return { m: m, n: n }; }
   function sum(runs, closures, at, pr) { var S = { cable: 0, att: 0, clo: closures * pr.clo, m: 0, n: 0 }; runs.forEach(function (r) { var a = along(r.path, at); S.m += a.m; S.n += a.n; S.cable += a.m * per(pr, r.cores); S.att += a.n * pr.att * pr.years; }); S.total = S.cable + S.att + S.clo; return S; }
-  /** F: { path, cores }; kids: [{ path, cores }] each starting on it. o: { pr, at, must(id): a closure stays there (an LCP in it, another cable of the site), free(id): one is there already, keep: the main cable to its end, with its closure there }.
+  /** F: { path, cores }; kids: [{ path, cores }] each starting on it. o: { pr, at, must(id): a closure stays there (an LCP in it, another cable of the site), free(id): one is there already, box(id): a NAP or an LCP stands there (no other sub-feeder is led past it: a box is read as being on the cable that passes it), keep: the main cable to its end, with its closure there }.
       → null (nothing cheaper), or { kids: [how many places of F.path each one now starts before its own], from: [where], end: the place the main cable ends (0: it is not needed), was, now } */
   function fewer(F, kids, o) {
-    var P = F.path, pr = o.pr, at = o.at, n = P.length, D = [0], A = [0], idx = kids.map(function (k) { return P.indexOf(k.path[0]); }), by = {}, N = []; if (n < 2 || !kids.length || idx.some(function (i) { return i < 1; })) return null;
-    for (var i = 1; i < n; i++) { var s = along([P[i - 1], P[i]], at), p = at(P[i]); D.push(D[i - 1] + s.m); A.push(A[i - 1] + (p && p.pole ? 1 : 0)); }
+    var P = F.path, pr = o.pr, at = o.at, n = P.length, D = [0], A = [0], X = [0], idx = kids.map(function (k) { return P.indexOf(k.path[0]); }), by = {}, N = []; if (n < 2 || !kids.length || idx.some(function (i) { return i < 1; })) return null;
+    for (var i = 1; i < n; i++) { var s = along([P[i - 1], P[i]], at), p = at(P[i]); D.push(D[i - 1] + s.m); A.push(A[i - 1] + (p && p.pole ? 1 : 0)); X.push(X[i - 1] + (o.box && o.box(P[i]) ? 1 : 0)); }
     idx.forEach(function (i, k) { (by[i] = by[i] || []).push(k); }); P.forEach(function (id, i) { if (i && (by[i] || o.must(id))) N.push(i); }); if (!N.length) return null;
     var att = pr.att * pr.years, p0 = per(pr, F.cores), clo = function (i) { return o.free(P[i]) ? 0 : pr.clo; }, must = function (i) { return (o.keep && i === N[N.length - 1]) || !!o.must(P[i]); };
     /* a sub-feeder from place j to its own place i: its metres, and the poles from j on up to the one before i */
     var beside = function (k, j) { var i = idx[k]; return (D[i] - D[j]) * per(pr, kids[k].cores) + (i > j ? (A[i - 1] - (j ? A[j - 1] : 0)) * att : 0); };
     /* those between p and j from p; the main cable beside them when it goes on to j. null: too many on a pole, or a closure that has to stay is among them */
-    var seg = function (p, j) { var t = 0, c = j == null ? 0 : 1; for (var q = 0; q < N.length; q++) { var i = N[q]; if (i <= p || (j != null && i >= j)) continue; if (must(i)) return null; (by[i] || []).forEach(function (k) { t += beside(k, p); c++; }); } return c > MOST ? null : t; };
+    var seg = function (p, j) { var t = 0, c = j == null ? 0 : 1; for (var q = 0; q < N.length; q++) { var i = N[q]; if (i <= p || (j != null && i >= j)) continue; if (must(i) || (by[i] && X[i] > X[p])) return null; (by[i] || []).forEach(function (k) { t += beside(k, p); c++; }); } return c > MOST ? null : t; };
     var best = {}, pick = null; best[0] = { c: 0, up: null };
     N.forEach(function (j) { [0].concat(N).forEach(function (p) { if (p >= j || !best[p]) return; var s = seg(p, j); if (s == null) return; var c = best[p].c + s + (D[j] - D[p]) * p0 + (A[j] - A[p]) * att + clo(j); if (!best[j] || c < best[j].c - 1e-6) best[j] = { c: c, up: p }; }); });
     Object.keys(best).map(Number).forEach(function (j) { var s = seg(j, null); if (s != null && (!pick || best[j].c + s < pick.c - 1e-6)) pick = { c: best[j].c + s, j: j }; }); if (!pick) return null;
