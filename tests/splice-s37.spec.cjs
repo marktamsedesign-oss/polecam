@@ -10,6 +10,7 @@
      connection, F1-12 spliced straight through and terminated at both ODFs) the single line names F1-12 on every piece, both sides of the
      dummy NAP too, and P1-12 → SITE … P1-12 on the ODFs' lines; the CONNECTIONS table keeps the connection's own P1-6.
    (Headless: tests/splice-s37.test.cjs.) */
+/* (changed on purpose in Beta 8.2 / 2.46.2, the owner, 1 Jan 2027: "make it more cleanly and intuitively by design removing unnecessary text": the counts of an ODF's port states stand on the buttons of their brush; the headings of its ranges say what is free) */
 'use strict';
 const { test, before, after } = require('node:test');
 const fs = require('node:fs');

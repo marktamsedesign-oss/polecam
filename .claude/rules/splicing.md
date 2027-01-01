@@ -9,6 +9,17 @@ paths:
 
 # Splicing details, and automatic closures
 
+## The ODF as a closure, the whole splicing, marks on fibers (beta 8.2)
+
+The owner (1 Jan 2027). One file each for Core, Access and the ODN; keep it so:
+
+- **`vendor/splice/page/odfview.js`** (`window.UIodf`): an ODF's **Cable Entry**, its ports in rows of twelve, the typed line with its keys (`orders`: every order of a line), and **`hold`: nothing moves on a tap**. Every panel calls `hold` after it is drawn; never scroll a panel to what was tapped.
+- **Splices inside an ODF:** `A.term[id].ff` on Core and Access (`odfJoins` in `pipe.js`: such an ODF splices as a Dummy NAP does), `A.oj` on the ODN. A fiber put on a port leaves its splice. They count in the BOQ and are drawn in the ODF's box.
+- **The whole splicing** (`Splice.whole`, `wholePDF`; the ODN's `GeOdnDraw.whole`; the page `whole.js`, `window.UIwhole`): one piece, no word that sends to another sheet, a line in place of each mark. It only reads. A new mark between sheets needs its line there (`wholeDet`).
+- **Marks on a fiber** (tagged broken, or its ODF port in reserve or broken): `J.marks` and `model.fnotes` from `fiberMarks` (`pipe.js`); the ODN's `marks` and `markLines` (`spl.js`, `A.fmark`). Shown in every closure the fiber passes; nothing moves by itself.
+- **Letters** stand directly above their cable, with no line; an ODF's cables have them too.
+- **Tests:** `whole-splicing-*`, `odf-cable-entry-and-typed-orders`, `typed-orders-every-one-done`, `port-taps-never-move-the-screen`, `odf-ports-in-port-order`, `link-odf-splices-inside-on-every-output`, `link-fiber-broken-or-reserved-in-every-closure`, `fiber-tagged-broken-in-the-panels`.
+
 ## Ports, letters and the loss budget (beta 8.0)
 
 The owner (31 Dec 2026). The same files serve Core, Access and the ODN; keep it so:

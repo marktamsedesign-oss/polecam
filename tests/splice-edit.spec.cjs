@@ -43,6 +43,7 @@
      the item 102 test); the Details cards alike (item 108); a reserve port's site ID and date (item 109, in the item 105 test); text
      highlight (item 110); picking, Hide and the command line (item 111); no ODF type words in its box (item 115): see each test's name.
    No page errors. */
+/* (changed on purpose in Beta 8.2 / 2.46.2, the owner, 1 Jan 2027: "make it more cleanly and intuitively by design removing unnecessary text": the counts of an ODF's port states stand on the buttons of their brush, not in a line of their own) */
 'use strict';
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
