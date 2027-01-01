@@ -4,6 +4,7 @@
    The rule: the card has both numbers, 500 m and 100 m extra, each typed by the user, worked out again at once and kept with the project when it is accepted; after Accept the bar offers to hide the poles the design does not
    use and waits for the answer: hidden, they stay in the project, faded on the map, off the plan's points; Show again there, Show them again (and Hide them) on the ODN network page; a cable put on one shows it; the design's
    Undo gives all back. A second main feeder: a button on the card, only when there is a reason, and it is said.
+   Changed on purpose in Beta 8.3 / 2.46.3 (the owner, 1 Jan 2027: "can you propose the lowest cost by design?"): a town this small has no main feeder and no closures now; the design looked at here is one that has them, as a larger network's (turns, _odnroads.cjs). Nothing else is changed.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test'), assert = require('node:assert/strict');
@@ -11,7 +12,7 @@ const H = require('./_odnroads.cjs'), { R, W } = H; let env; before(async () => 
 const hid = (page) => page.evaluate(() => window.__polecam.points.filter((p) => p.xHide).map((p) => p.poleId).sort()), onPlan = (page) => page.evaluate(async () => (await window.__polecam.planJobNow()).pts.map((p) => p.poleId));
 
 for (const dev of ['COMPUTER', 'PHONE']) test(`500 m and 100 m extra on the card; the unused poles hidden, shown again, one Undo (${dev.toLowerCase()})`, { timeout: 200000 }, async () => {
-  const P = `DEMO UNUSED ${dev}`, { page, ctx, errors } = await H.open(env, P, { dev: R[dev] }); try {
+  const P = `DEMO UNUSED ${dev}`, { page, ctx, errors } = await H.open(env, P, { dev: R[dev], turns: true }); try {
     const was = await H.kept(page); await H.propose(page); assert.deepEqual([await page.inputValue('#odlFar'), await page.inputValue('#odlExt')], ['500', '100']); assert.ok(await page.evaluate(() => { const c = document.getElementById('odlCard').getBoundingClientRect(); return c.left >= 0 && c.right <= innerWidth + 1 && c.bottom <= innerHeight + 1; }), 'the card fits');
     const n0 = await page.textContent('#odlB .odlfill'); await page.fill('#odlFar', '60'); await page.press('#odlFar', 'Tab'); await page.fill('#odlExt', '0'); await page.press('#odlExt', 'Tab'); await page.waitForTimeout(300); const n1 = await page.textContent('#odlB .odlfill'); assert.ok(parseInt(n1, 10) > parseInt(n0, 10), `${n0} ${n1}`); await page.fill('#odlFar', '500'); await page.press('#odlFar', 'Tab'); await page.fill('#odlExt', '100'); await page.press('#odlExt', 'Tab'); await page.waitForTimeout(300); assert.equal(await page.textContent('#odlB .odlfill'), n0); assert.deepEqual(await H.kept(page), was, 'nothing written yet');
     await H.accept(page); const say = await page.textContent('#cloBarText'), n = +/does not use (\d+) poles?: hide them on the plan\?$/.exec(say)[1]; assert.ok(n >= 1, say); assert.deepEqual(await page.$$eval('#cloBarActs button', (L) => L.map((b) => b.textContent)), ['Hide them', 'Undo', 'Keep']); await page.waitForTimeout(500); assert.deepEqual(await hid(page), [], 'asked first');
@@ -24,11 +25,11 @@ for (const dev of ['COMPUTER', 'PHONE']) test(`500 m and 100 m extra on the card
   } finally { await ctx.close(); }
 });
 test('the design’s Undo gives the poles back too; a second main feeder only offered, with its reason; put when pressed', { timeout: 200000 }, async () => {
-  const { page, ctx, errors } = await H.open(env, 'DEMO UNUSED UNDO'); try {
+  const { page, ctx, errors } = await H.open(env, 'DEMO UNUSED UNDO', { turns: true }); try {
     const was = await H.kept(page); await H.propose(page); assert.equal(await page.$('#odlTwo'), null, 'one feeder carries it: nothing offered'); await H.accept(page); await page.click('#cloBar [data-clo="odlhide"]'); await page.waitForTimeout(500); assert.ok((await hid(page)).length); await page.click('#cloBar [data-clo="odlundo"]'); await page.waitForTimeout(1200); assert.deepEqual(await hid(page), []); const now = await H.kept(page); assert.deepEqual([now.r, now.l || [], now.f || []], [was.r, was.l || [], was.f || []]); assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
   const I = W.town({ nx: 2, ny: 3 }); I.records.push(...I.records.filter((r) => r.element === 'Pole').map((r) => W.rec(`w${r.id}`, -60 - r.x, r.y))); const col = (x) => W.road(Array.from({ length: 13 }, (_, i) => [x, i * 40]), `Demo West ${x}`); I.roads.push(W.road([[0, 0], [-20, 0], [-60, 0], [-220, 0], [-380, 0]], 'Demo Main Street', 'secondary'), col(-220), col(-380)); W.nap(I, I.records.filter((r) => /^w?s\d_\d+$/.test(r.id)).map((r) => r.id));
-  const V = await H.open(env, 'DEMO TWO SIDES', { I, dev: R.PHONE }); try {
+  const V = await H.open(env, 'DEMO TWO SIDES', { I, dev: R.PHONE, turns: true }); try {
     const feeders = () => V.page.evaluate(() => window.__polecam.odn.design().runs.filter((r) => r.role === 'feeder').length); await H.propose(V.page); assert.equal(await feeders(), 1); assert.match(await V.page.textContent('#odlB .odltwo'), /other side of the OLT/); const b = await V.page.locator('#odlTwo').boundingBox(); assert.ok(b.height >= 43.5, `${b.height}`); await V.page.click('#odlTwo'); await V.page.waitForTimeout(400); assert.equal(await feeders(), 2); await V.page.click('#odlOne'); await V.page.waitForTimeout(400); assert.equal(await feeders(), 1); await V.page.click('#odlTwo'); await V.page.waitForTimeout(400); await H.accept(V.page); const T = await H.net(V.page); assert.equal(T.cables.filter((c) => /^(MAIN )?FEEDER \d/.test(c)).length, 2); assert.deepEqual(T.notes, []); assert.deepEqual(V.errors, []);
   } finally { await V.ctx.close(); }
 });

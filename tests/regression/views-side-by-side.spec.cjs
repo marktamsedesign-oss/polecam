@@ -4,6 +4,7 @@
    The rule: one view until its button is pressed (on the Map, the Drawing, the CEF plan and the splicing); a box says which views, 3 at the most on a computer, 2 on a tablet and a phone; beside each other, one over the other
    where the window is higher than wide; the side between them is dragged; the view touched last works as when it is alone, the others follow what is saved; "Go to splicing", "Show on the map" and a tab go to the view that is
    there, or take the place of the one not used; Back closes the view in front; another project: one view. The app opens with one view.
+   Changed on purpose in Beta 8.3 / 2.46.3 (the owner, 1 Jan 2027: "can you propose the lowest cost by design?"): a town this small has no main feeder and no closures now; the design looked at here is one that has them, as a larger network's (turns, _odnroads.cjs). Nothing else is changed.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test'), assert = require('node:assert/strict');
@@ -12,7 +13,7 @@ const now = (page) => page.evaluate(() => window.__polecam.split.now()), rects =
 const pick = async (page, L) => { await page.waitForSelector('#splitBox:not([hidden])'); for (const b of await page.$$eval('#splitPick button', (B) => B.map((x) => [x.dataset.v, x.getAttribute('aria-pressed') === 'true']))) if (b[1]) await page.click(`#splitPick [data-v="${b[0]}"]`); for (const v of L) await page.click(`#splitPick [data-v="${v}"]`); await page.click('#splitGo'); await page.waitForTimeout(500); if (L.includes('spliceSheet')) await H.frame(page); await page.waitForTimeout(700); };
 
 test('computer: three at once; a record changed is changed in the others; the ways between them; Back closes one', { timeout: 240000 }, async () => {
-  const { page, ctx, errors } = await H.open(env, 'DEMO VIEWS'); try {
+  const { page, ctx, errors } = await H.open(env, 'DEMO VIEWS', { turns: true }); try {
     await H.design(page); assert.deepEqual((await now(page)).panes, [], 'one view as it opens'); await page.click('#splitBtn'); assert.match(await page.textContent('#splitNote'), /^3 at most on a computer/); await pick(page, ['map', 'drawing', 'spliceSheet']); let s = await now(page); assert.deepEqual([s.panes, s.front], [['map', 'drawing', 'spliceSheet'], 'map']);
     const r = await rects(page), W = [r.app, r.drawing, r.spliceSheet]; W.forEach((q, i) => { assert.ok(q[2] > 430 && q[2] < 470, `${i}: ${q}`); assert.equal(q[3], 768); assert.ok(!i || q[0] >= W[i - 1][0] + W[i - 1][2], 'beside each other'); }); let f = await H.frame(page);
     /* a closure's ID changed on its record: in the splicing at once, the Drawing drawn again */
@@ -28,7 +29,7 @@ test('computer: three at once; a record changed is changed in the others; the wa
   } finally { await ctx.close(); }
 });
 for (const dev of ['PHONE', 'TABLET']) test(`${dev.toLowerCase()}: two at the most; one more takes the place of the first; the side dragged; One view`, { timeout: 240000 }, async () => {
-  const { page, ctx, errors } = await H.open(env, `DEMO VIEWS ${dev}`, { dev: R[dev] }); try {
+  const { page, ctx, errors } = await H.open(env, `DEMO VIEWS ${dev}`, { dev: R[dev], turns: true }); try {
     await H.design(page); if (!(await page.isVisible('#splitBtn'))) await page.click('#mapToolsBtn'); await page.click('#splitBtn'); assert.match(await page.textContent('#splitNote'), new RegExp(`^2 at most on a ${dev.toLowerCase()}`)); await page.click('#splitPick [data-v="spliceSheet"]'); assert.equal(await page.$$eval('#splitPick [aria-pressed="true"]', (L) => L.length), 2, 'never three'); await pick(page, ['map', 'spliceSheet']); let s = await now(page); assert.deepEqual(s.panes, ['map', 'spliceSheet']); let r = await rects(page); if (dev === 'PHONE') { assert.equal(r.app[2], 390); assert.ok(r.spliceSheet[1] >= r.app[3], 'one over the other'); } else assert.ok(r.spliceSheet[0] >= r.app[2], 'beside each other'); assert.ok(await page.evaluate(() => [...document.querySelectorAll('.pane')].every((e) => e.getBoundingClientRect().right <= innerWidth + 1 && e.getBoundingClientRect().bottom <= innerHeight + 1)));
     /* the Drawing asked for in the splicing: in the place of the map */
     const f = await H.frame(page); await f.click('[data-ptab="plan"]'); await page.waitForTimeout(1500); s = await now(page); assert.deepEqual([s.panes, s.front], [['drawing', 'spliceSheet'], 'drawing']); assert.ok(await page.evaluate(() => { const h = document.querySelector('#drawing > header').getBoundingClientRect(); return [...document.querySelectorAll('#drawing > header button')].filter((b) => b.offsetParent).every((b) => { const q = b.getBoundingClientRect(); return q.left >= h.left - 1 && q.right <= h.right + 1; }); }), 'its header fits');

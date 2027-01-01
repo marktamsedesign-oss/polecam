@@ -6,6 +6,7 @@
    Undo takes them off; an ID typed is never changed. An ID changed on the record is changed everywhere.
    Changed on purpose in beta 7.83, the owner (29 Dec 2026): "for the closures on the 12C fiber, please use Dummy NAP every time": one on a 12C cable has the next DN number (link-odn-dummy-nap-on-12c.spec.cjs).
    Changed on purpose in Beta 7.84 / 2.45.86 (the owner, 29 Dec 2026): a Dummy NAP is a box of its pole with the ID PLA ID_C01_D01, and stands only where no NAP box is within 500 m; the network here has such a corner (_odnroads.cjs far).
+   Changed on purpose in Beta 8.3 / 2.46.3 (the owner, 1 Jan 2027: "can you propose the lowest cost by design?"): a town this small has no main feeder and no closures now; the design looked at here is one that has them, as a larger network's (turns, _odnroads.cjs). Nothing else is changed.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test'), assert = require('node:assert/strict');
@@ -14,7 +15,7 @@ const FAR = { I: H.far(), with: (L) => { L.meta.plaId = 'MIN123'; } };
 const menu = (page) => page.evaluate(() => [...document.querySelectorAll('#mapCtx button')].map((b) => b.dataset.a));
 
 test('one ID on the record, the map, the plan, the network page and the splicing; there and back', { timeout: 240000 }, async () => {
-  const { page, ctx, errors } = await H.open(env, 'DEMO CLOSURES', FAR); try {
+  const { page, ctx, errors } = await H.open(env, 'DEMO CLOSURES', { ...FAR, turns: true }); try {
     await H.design(page); const C = await H.clos(page); const nos = (k) => C.map((c) => c[1]).filter((t) => t.startsWith(k)).sort(); assert.deepEqual(nos('CL'), nos('CL').map((c, i) => `CL-${String(i + 1).padStart(4, '0')}`), JSON.stringify(C)); assert.deepEqual(nos('MIN123'), ['MIN123_C01_D01']); assert.equal(nos('CL').length + 1, C.length); assert.ok(C.length >= 2); const [pole] = C.find((c) => c[1] === 'CL-0001');
     /* the map: beside its pole, with its ID; its menu */
     await H.goTo(page, pole); assert.deepEqual(await page.$$eval('.nbclo em', (L) => L.map((e) => e.textContent)).then((L) => L.includes('CL-0001')), true); await page.click('.nbclo[title="Closure CL-0001"] i'); assert.deepEqual(await menu(page), ['rec', 'gospl', 'draw']);
@@ -30,7 +31,7 @@ test('one ID on the record, the map, the plan, the network page and the splicing
   } finally { await ctx.close(); }
 });
 test('a design made before, with no IDs: one button, one Undo; an ID typed stays; one changed on the record is changed in the splicing', { timeout: 240000 }, async () => {
-  const P = 'DEMO CLOSURES OLD', { page, ctx, errors } = await H.open(env, P, { ...FAR, dev: R.PHONE }); try {
+  const P = 'DEMO CLOSURES OLD', { page, ctx, errors } = await H.open(env, P, { ...FAR, turns: true, dev: R.PHONE }); try {
     await H.design(page); const C = await H.clos(page); /* as an earlier beta left it: no IDs, one typed by hand */
     await page.evaluate(async (k) => { const V = window.__polecam; for (const p of V.points) { const id = p.poleId === k ? 'SPL-7' : ''; if (p.closure) p.closureId = id; else if ((p.boq || {}).napType === 'Dummy NAP') p.napId = id; } V.persist(); V.renderPoles(); }, C[1][0]); await page.evaluate(() => window.__polecam.odn.open()); assert.match(await page.textContent('.odnclos summary'), /1 with no ID|\d with no ID/); const b = page.locator('[data-cloids]'); assert.ok((await b.boundingBox()).height >= 44); const was = await H.kept(page); await b.click(); await page.waitForSelector('#cloBar [data-clo="odlundo"]'); const now = await H.clos(page); assert.equal(now.find((c) => c[0] === C[1][0])[1], 'SPL-7', 'typed: kept'); assert.ok(now.every((c) => c[1]) && new Set(now.map((c) => c[1])).size === now.length, JSON.stringify(now)); assert.match(now.find((c) => c[0] !== C[1][0])[1], /^CL-\d{4}$/);
     await page.click('#cloBar [data-clo="odlundo"]'); await page.waitForTimeout(700); assert.deepEqual(await H.kept(page), was, 'one Undo');

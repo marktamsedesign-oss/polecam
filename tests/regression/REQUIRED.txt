@@ -494,5 +494,6 @@ odn-auto-design-cost-on-the-card.spec.cjs
 link-fiber-broken-or-reserved-in-every-closure.test.cjs
 fiber-tagged-broken-in-the-panels.spec.cjs
 odf-cable-entry-and-typed-orders.spec.cjs
+# Beta 8.3 / 2.46.3
 fiber-tagged-broken-anywhere-with-what-happened.spec.cjs
 link-fiber-broken-what-happened-at-both-ends.test.cjs

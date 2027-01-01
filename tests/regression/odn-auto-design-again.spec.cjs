@@ -1,6 +1,7 @@
 /* Auto design pressed again after a change (the owner, 26 Dec 2026: "if there is an update, allow user to click auto design as needed to recompute based design possible"): all of it is worked out anew, with the fewest LCPs;
    what it replaces is said first, nothing is written before Accept, and one Undo gives the design before back. Only what is missing is one tap away, as before. A made-up town.
    Found: 2026-12-26. Fixed in: Beta 7.81 / 2.45.83.
+   Changed on purpose in Beta 8.3 / 2.46.3 (the owner, 1 Jan 2027: "can you propose the lowest cost by design?"): this town's lowest cost has no main feeder and no closure, each sub-feeder from the ODF.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 'use strict';
 const { test, before, after } = require('node:test'), assert = require('node:assert/strict');
@@ -20,7 +21,7 @@ for (const dev of ['COMPUTER', 'PHONE']) test(`designed again after two NAPs mor
     let d = await go(page); assert.equal(await page.$('#odlB .odlhow'), null, 'no design yet: nothing to choose'); assert.equal(await page.textContent('#odlB .odlfill'), '1 LCP for 2 NAPs.'); await accept(page); let n = await net(page); assert.deepEqual(n.lcps, [2]); assert.deepEqual(n.notes, []);
     await addNap(page, [id('s3_1'), id('s4_1')]); const was = await state(page);
     d = await go(page); assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#odlB .odlhow button')].map((b) => [b.textContent, b.getAttribute('aria-pressed'), Math.round(b.getBoundingClientRect().height) >= 44])), [['All again', 'true', true], ['Only what is missing', 'false', true]]);
-    assert.equal(await page.textContent('#odlB .odlfill'), '1 LCP for 4 NAPs; as many as before.'); assert.match(await page.textContent('#odlB .odlgone'), /^In place of the design before: \d new cables, 1 LCP and \d closures?\. The NAPs, the poles, what is existing and what you put by hand stay\.$/); assert.equal(await state(page), was, 'nothing written yet');
+    assert.equal(await page.textContent('#odlB .odlfill'), '1 LCP for 4 NAPs; as many as before.'); assert.match(await page.textContent('#odlB .odlgone'), /^In place of the design before: \d new cables and 1 LCP\. The NAPs, the poles, what is existing and what you put by hand stay\.$/); assert.equal(await state(page), was, 'nothing written yet');
     /* only what is missing: the LCP there stays */
     await page.click('#odlB [data-again="0"]'); await page.waitForTimeout(200); assert.equal(await page.$('#odlB .odlgone'), null); assert.equal(await page.evaluate(() => document.activeElement.dataset.again), '0'); await page.click('#odlB [data-again="1"]'); await page.waitForTimeout(200);
     const b = await page.evaluate(() => { const c = document.getElementById('odlCard').getBoundingClientRect(); return c.left >= 0 && c.right <= innerWidth + 1 && c.bottom <= innerHeight + 1; }); assert.ok(b, 'the card fits');

@@ -4,12 +4,13 @@
    The rule: a new pole the user worked on (a photo, remarks, marks, details, a color, an ID of its own) is never taken away with a design: it stays, without the design's boxes and closure, and the card and the message
    name it. A surveyed pole in a new pole's place stays too. A new pole nobody touched goes, as before; a size on it is not work. Undo of All again brings the whole design before back.
    Changed on purpose in Beta 7.84 / 2.45.86 (the owner, 29 Dec 2026): one closure, not two: no splice place at a corner with a NAP box within 500 m.
+   Changed on purpose in Beta 8.3 / 2.46.3 (the owner, 1 Jan 2027: "can you propose the lowest cost by design?"): a town this small has no main feeder and no closures now; the design looked at here is one that has them, as a larger network's (turns, _odnroads.cjs). Nothing else is changed.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and picture is made up (_odnroads.cjs, _odnpole.cjs).
    Run: node --test tests/regression/odn-new-pole-with-your-photo-stays.spec.cjs */
 'use strict';
 const { test, before, after } = require('node:test'), assert = require('node:assert/strict');
 const F = require('./_odnpole.cjs'), { H, R } = F; let env; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
-const run = (name, fn, raw) => test(name, { timeout: 200000 }, async () => { const V = await H.open(env, `DEMO ${name.replace(/[^a-z0-9]/gi, '').slice(0, 14).toUpperCase()}`); try { if (!raw) await H.design(V.page); await fn(V.page, V); assert.deepEqual(V.errors, []); } finally { await V.ctx.close(); } });
+const run = (name, fn, raw) => test(name, { timeout: 200000 }, async () => { const V = await H.open(env, `DEMO ${name.replace(/[^a-z0-9]/gi, '').slice(0, 14).toUpperCase()}`, { turns: true }); try { if (!raw) await H.design(V.page); await fn(V.page, V); assert.deepEqual(V.errors, []); } finally { await V.ctx.close(); } });
 const WORK = { photo: 'B', remarks: 'Owner allows it here' }, pps = (page) => page.evaluate(() => { const V = window.__polecam; return V.points.filter((p) => p.project === V.S.project && /^PP-|^GT-/.test(p.poleId)).map((p) => p.poleId).sort(); });
 /** Only the first 3 NAPs left: no cable needs PP-0002. */
 const three = async (page) => { await page.evaluate(async () => { const V = window.__polecam, L = V.odn.tree().naps.map((z) => z.rec), keep = V.points.filter((p) => p.project === V.S.project && L.includes(p.id)).sort((a, b) => (a.poleId < b.poleId ? -1 : 1)).slice(0, 3).map((p) => p.id); for (const p of V.points) if (L.includes(p.id) && !keep.includes(p.id)) { if (/^LCP/.test((p.boq || {}).napType || '') || p.nap2) { p.nap2 = false; p.nap2Id = ''; } p.nap = false; p.napId = ''; p.boq = { ...p.boq }; delete p.boq.napType; delete p.boq.nap2Type; p.updated = new Date().toISOString(); } V.renderPoles(); }); await H.N.synced(page); };
