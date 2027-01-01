@@ -7,7 +7,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');
-const L = require('../../app/vendor/odn/link.js'), O = require('../../app/vendor/odn/odn.js'), X = require('../../app/vendor/odn/spl.js'), W = require('./_odntown.cjs');
+const L = require('../../app/modules/odn/link.js'), O = require('../../app/modules/odn/odn.js'), X = require('../../app/modules/odn/spl.js'), W = require('./_odntown.cjs');
 /* the promises every design keeps */
 function check(D, o) {
   o = o || {}; const T = D.T, by = new Map(D.P.records.map((r) => [r.id, r])), cab = new Map(T.cables.map((c) => [c.fid, c])), nap = new Map(T.naps.map((z) => [z.key, z]));

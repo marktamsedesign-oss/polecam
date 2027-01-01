@@ -5,7 +5,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, number and place is made up. */
 'use strict';
 const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path');
-const V = require('./_odnv1.cjs'), O = require(path.join(V.root, 'vendor/odn/odn.js')), L = require(path.join(V.root, 'vendor/odn/link.js')), W = require('./_odntown.cjs');
+const V = require('./_odnv1.cjs'), O = require(path.join(V.root, 'modules/odn/odn.js')), L = require(path.join(V.root, 'modules/odn/link.js')), W = require('./_odntown.cjs');
 const of = (n) => (n ? { rules1: { legFibers: n } } : {}), lcps = (T) => T.lcps.map((l) => `${l.id} ${l.odf}`);
 test('the settings: 6 on Version 1 and 12 on Version 2 to start with, a number from 6 to 12, each version its own', () => {
   assert.deepEqual(O.legPorts({ odn: { ver: 1 } }), { min: 6, max: 12, own: 6, now: 6 }); assert.deepEqual(O.legPorts({ odn: { ver: 2 } }), { min: 6, max: 12, own: 12, now: 12 }); const m = { odn: { ver: 1, rules1: { no0: 951 } } };

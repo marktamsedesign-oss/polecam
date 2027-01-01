@@ -141,7 +141,7 @@ test('the items picked of the As-Plan\'s own KMZ go along, and are on the As-Bui
 test('the CEF pages of an As-Built say AS-BUILT, an As-Plan\'s AS-PLAN', { timeout: 300000 }, async () => {
   const b = CF.build(), { ctx, page, errors } = await env.open({ dev: R.COMPUTER, user: R.JUAN, seed: SEED, projects: { [b.name]: { recs: b.recs, meta: b.meta } } });
   const words = async (n) => { await R.closeAll(page); await page.evaluate(([x, pin]) => { window.__polecam.S.project = x; const V = window.__polecam, p = V.S.meta[x].cef.plans[0]; return V.cef.open(x, { pin: p.pin }); }, [n]);
-    let fr = null; for (let i = 0; i < 120 && !fr; i++) { await page.waitForTimeout(250); fr = page.frames().find((f) => /vendor\/cef\/cef\.html/.test(f.url())); } assert.ok(fr, 'the CEF plan opened'); await fr.waitForFunction(() => window.CEF && window.CEF.ready(), null, { timeout: 30000 });
+    let fr = null; for (let i = 0; i < 120 && !fr; i++) { await page.waitForTimeout(250); fr = page.frames().find((f) => /modules\/cef\/cef\.html/.test(f.url())); } assert.ok(fr, 'the CEF plan opened'); await fr.waitForFunction(() => window.CEF && window.CEF.ready(), null, { timeout: 30000 });
     return fr.evaluate(() => appSheets(appSketch(ROOT)).map((s) => s.prims.filter((p) => p.k === 'tx' && /^AS-(PLAN|BUILT)$/.test(p.s)).map((p) => p.s).join())); };
   try {
     const A = await words(b.name); assert.ok(A.length > 3 && A.filter(Boolean).every((s) => s === 'AS-PLAN') && A.filter(Boolean).length > 2, JSON.stringify(A));

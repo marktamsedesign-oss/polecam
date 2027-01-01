@@ -7,7 +7,7 @@
    Run: node --test tests/regression/link-odn-revised-nap-boundary-asked.spec.cjs */
 'use strict';
 const { test, before, after } = require('node:test'), assert = require('node:assert/strict');
-const R = require('./_app.cjs'), G = require('./_odnkml.cjs'), O = require('../../app/vendor/odn/odn.js'), W = require('./_odntown.cjs');
+const R = require('./_app.cjs'), G = require('./_odnkml.cjs'), O = require('../../app/modules/odn/odn.js'), W = require('./_odntown.cjs');
 let env = null; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
 /* the boundary L901N1 of the reference: as it is, one corner moved, the same corners from the third one on and the other way round; one more for L901N2 */
 const RING = [[120, 30], [190, 30], [190, 80], [120, 80]], MOVED = [[120, 30], [190, 30], [195, 90], [120, 80]], TURNED = [[190, 80], [190, 30], [120, 30], [120, 80]], poly = (n, L) => `<Placemark><name>${n}</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${L.concat([L[0]]).map(([x, y]) => { const q = W.ll(x, y); return `${q[1]},${q[0]},0`; }).join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`;

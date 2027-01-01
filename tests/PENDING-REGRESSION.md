@@ -4,6 +4,21 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 8.4 / 2.46.4 (on beta 8.3; main goes from 2.46.2 to 2.46.4 with the same files): a hidden project hides all of it, the link highlighter on Whole splicing, the map's credit off the camera button (1 Jan 2027). Done
+
+- **Whole suite (commit 6850f35, 1 Jan 2027):** 648 files: 610 passed, 38 skipped (they need the private inputs), none failed; 5,231 of 5,231 checks (5,221 before, and the 10 new ones); the link tests 288 of 288. 95 minutes. After it only this record changed.
+- **The light on the whole drawing, looked at another way:** on 66 whole drawings of made-up networks (both versions, both drawings) the light of every NAP is one unbroken line from the ODF to its splitter.
+- **Found and put right before it:** with two feeders the light stopped at the second cable's box of ports; on the ODN, let go of on the Map, the link stayed lit on the whole drawing; on a tablet on its side a long credit in large text reached the next-step button.
+- **Not checked here:** a real phone, the real APK on one, the real online sheet, and the 38 files that need the private inputs.
+
+## Beta 8.3 / 2.46.3 (on beta 8.2 and Stage 3): the lowest-cost design, a broken fiber tagged anywhere, moves 5, 6 and 7 (1 Jan 2027). Done
+
+- **Whole suite (commit b89f79a, 1 Jan 2027):** 645 files: 606 passed, 38 skipped (they need the private inputs), 1 failed: `theme`, which read the page's colour before its styles were there (a file of their own since move 6). Changed on purpose to read the first frame, with the styles late too: 8 of 8 pass. No app file changed after the suite. 5,221 checks (5,210 before); the link tests 284 of 284. 96 minutes.
+- **Move 6, looked at another way:** the computed style of every element of the app's page (4,708 on a phone, 4,736 on a computer) is the same before and after, in Light, Dark and Outdoor.
+- **The lowest cost:** 480 made-up towns: never dearer than a closure at each turn-off, each LCP with the same NAPs, no new note; 6% less cost, 40% fewer closures.
+- **Found and put right before it:** an LCP in a NAP box beside the feeder was taken for a closure already there (dearer in 4 towns of 480); on Core and Access a tag on a fiber in use would have moved the work to other fibers by itself.
+- **Not checked here:** the builds on GitHub with the new folders (they run on a push to `beta`), a phone that updates from 8.2, a real phone, the real APK, the real online sheet, and the 38 files that need the private inputs.
+
 ## Structure, move 4 (Stage 3): the `app/` folder (on beta 8.2 / 2.46.2, 1 Jan 2027). Made, waits for the owner
 
 - **Whole suite after the move:** 642 files: 604 passed, 38 skipped (they need the private inputs), none failed; 5,210 of 5,210 checks, the same files and the same number of checks as before the move. 94 minutes. After it only this record and one path in `docs/MAP-PACKS.md` changed.

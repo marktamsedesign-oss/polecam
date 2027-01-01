@@ -1,7 +1,7 @@
 /* In the app, what the owner asked for (24 Dec 2026, after testing beta 7.75): "can you add link highlighter ... showing where it passess thru if i clicked a fiber or NAP ports or ODF ports or
    Splitter", "can you use some links labels or something where this fibers or subfeeder?" and "allow the ODF and closures sizes, names/id, existing or new be edited".
    Found: 2026-12-24. Fixed in: Beta 7.76 / 2.45.77.
-   The rules it guards (vendor/odn/splpage.js light, askAt, goLink, partOf; elpanel.js own, portUse; app.js odnSetPart):
+   The rules it guards (modules/odn/splpage.js light, askAt, goLink, partOf; elpanel.js own, portUse; app.js odnSetPart):
    - a tap on a 1:4, a port or a fiber lights its way over the sheets, its NAPs filled, and says it; Esc takes it off; a tap on a leg's number goes to the other end, on its sheet;
    - the ODF's and a closure's ID, size and New / Existing are changed in their panel, are on the drawing at once, on their record in the project, and Undo puts them back;
    - an LCP is put on another ODF port from the port itself; on a phone every control is 44 px or more.

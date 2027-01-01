@@ -16,10 +16,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.46.2';
+  const APP_VER = '2.46.4';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '8.2'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '8.4'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = BETA_APP; // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -132,7 +132,7 @@
   });
   /* (beta 7.60, satellite close-ups) The owner (17 Dec 2026): "esri will be the main satellite service and tomtom will takeover if the tiles on a
      specific zoom is not available on the esri and is available on the tomtom." Satellite on the main map and on the pin's map is one layer
-     (vendor/satclose/satmap.js): Esri, its missing tiles drawn from its deepest real level, and TomTom's close-ups where Esri has none at that zoom.
+     (modules/satclose/satmap.js): Esri, its missing tiles drawn from its deepest real level, and TomTom's close-ups where Esri has none at that zoom.
      TomTom only when the online sheet turns it on and sends the key (sheet v2.43.12), the user agreed to TomTom's terms and kept close-ups on,
      the phone is online and nothing paused it; counted per UTC day and month (S.ttUse), capped (the sheet's caps), the counts sent to the sheet
      at sync (S.ttSend, the "Map use" tab). The key: in memory and its own storage (TT_KEY_STORE), never in S, a backup, a share or a log

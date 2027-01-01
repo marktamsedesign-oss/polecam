@@ -6,7 +6,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const O = require('../../app/vendor/odn/odn.js'), { net } = require('./_odnnet.cjs');
+const O = require('../../app/modules/odn/odn.js'), { net } = require('./_odnnet.cjs');
 
 test('found: SUB-FEEDER 3 from its N01, N03 and N04 on it, no note', () => {
   const T = O.tree(net(), {}), c = T.cables.find((x) => x.fid === 'r4'); assert.equal(c.name, 'SUB-FEEDER 3'); assert.equal(c.second, 'a2:1'); assert.equal(T.lcps[0].second, 'r4'); assert.deepEqual(T.naps.filter((z) => z.fid === 'r4').map((z) => z.id), ['L901_N03', 'L901_N04']); assert.deepEqual(T.notes, []);

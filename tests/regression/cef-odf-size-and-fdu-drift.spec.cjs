@@ -170,7 +170,7 @@ test('8. after the copy the material list counts the CEF\'s 72F ODF, as the spli
   const odfRows = () => page.evaluate(() => window.__polecam.boqRows().filter((r) => /odf/i.test(String(r[0]))).map((r) => [String(r[1]).split(' ')[0], r[3], r[2]])); // ([size, qty, New / Existing]: the size before its connector)
   const r0 = await odfRows(); assert.ok(r0.some(([sz]) => sz === '48F'), 'before: the material list has the record\'s 48F (' + JSON.stringify(r0) + ' of ' + JSON.stringify(await page.evaluate(() => window.__polecam.boqRows())) + ')');
   assert.equal(await page.evaluate(() => window.__polecam.splice.open()), true);
-  let fr = null; for (let i = 0; i < 120 && !fr; i++) { await wait(page, 250); fr = page.frames().find((f) => /vendor\/splice\/splice\.html/.test(f.url())); }
+  let fr = null; for (let i = 0; i < 120 && !fr; i++) { await wait(page, 250); fr = page.frames().find((f) => /modules\/splice\/splice\.html/.test(f.url())); }
   await fr.waitForFunction(() => window.AskPage && window.AskPage.state && window.AskPage.state.model, null, { timeout: 30000 });
   await fr.evaluate(() => { const U = window.UIpanel; U.qAct('start', 'cfsite01'); U.qAct('to', 'cfsite02'); U.qAct('toDone'); U.qAct('count', '12'); }); await wait(page, 800);
   const card = await fr.evaluate(() => { const p = window.AskPage.state.model.points.find((x) => x.id === 'cfsite02'); return p ? p.ports : 0; });

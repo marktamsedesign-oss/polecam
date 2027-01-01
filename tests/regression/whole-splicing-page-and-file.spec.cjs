@@ -1,7 +1,7 @@
 /* Regression test (the owner, 1 Jan 2027).
    What the owner asked for: "can you create a page ( not part of pdf export) for single line diagram and detailed splicing that shows the whole splicings without slices ... allow these as add-ons on the plan be part of project during share. this will be true for all network type"; and, asked how it goes out: "Also as a file in the plan ZIP (just add a
    drawing file containing the whole single line and detailed splicing for the users or viewers without an app access)".
-   Found: 2027-01-01. Fixed in: Beta 8.2 / 2.46.2 (vendor/splice/page/whole.js, one file for CORE, ACCESS and the ODN).
+   Found: 2027-01-01. Fixed in: Beta 8.2 / 2.46.2 (modules/splice/page/whole.js, one file for CORE, ACCESS and the ODN).
    The rules (CORE, ACCESS and the ODN; computer and phone): Whole (on a phone in More) opens the drawing in one piece over the page, the single line or the detailed as the page had it; it is dragged, zoomed about the pointer or the two fingers, and Fit shows all of it; Back, Esc and the phone's Back go to the splicing as it was;
    nothing of the project changes. Save file gives one PDF of two pages, each as large as its drawing. The plan's ZIP has the same file once the splicing was started; the splicing's own PDF stays its A3 sheets.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, number and place is made up (tests/splice-fixture.cjs, _odnnet.cjs).

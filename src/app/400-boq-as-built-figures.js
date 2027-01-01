@@ -502,13 +502,13 @@
     offerResult(new Blob(parts, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fileBase() + '_route.xlsx');
   }));
 
-  /** ((beta 7.72, ODN session 11; D20) an ODN project's network for its KMZ, as folders (vendor/odn/kmz.js; (beta 7.73) each version's own): null on CORE and ACCESS. */
+  /** ((beta 7.72, ODN session 11; D20) an ODN project's network for its KMZ, as folders (modules/odn/kmz.js; (beta 7.73) each version's own): null on CORE and ACCESS. */
   function odnKmzNet(rows) {
     if (!isOdn() || !odkLib()) return null; const v1 = odnSet().ver === 1, T = odnTree(), on = new Set(rows.map((r) => String(r.id))), cables = {}, F = S.exp.kmzRoute ? kmzFibers() : [];
     fibers().forEach((f) => { const q = F.find((x) => x.n === f.n && !x.ex); if (q) cables[String(fidOf(f))] = { n: q.n, name: fibIdLbl((cabLabelOf({ lanes: [f] }, 'a')[0] || {}).t || '', f) || q.cid || '', /* (as the plan writes it: PROPOSED 72C AE FEEDER 1) */ cid: String(f.cableId || '').trim(), /* ((beta 7.76, data link 22) and by itself, so that taking the file back finds it) */ len: q.len, color: q.color, pts: q.pts, data: kmzCab(f).filter(([k]) => k !== 'cores') }; });
     const net = odkLib().folders({ records: rows.map(odnShut).map((r) => ({ id: String(r.id), lat: r.lat, lon: r.lon, poleId: r.poleId, ...(hasClo(r) && (v1 || String(r.closureId || '').trim()) ? { clo: String((elemOf(r) === 'Closure' ? r.poleId : r.closureId) || (ODN.isDn(r) ? 'DUMMY NAP' : 'CLOSURE')), ...(ODN.isDn(r) ? { dn: true } : {}) } : {}) })) }, T, { cables, splitsOf: (z) => { const n = ODN.splitsOf(pmeta(), z.key, z.size); return z.size > 8 && n > 1 ? n : 0; }, draw: ODN.drawOf(pmeta(S.project)), ...(v1 ? { ver: 1 } : {}), areas: arList().map((a) => ({ k: a.k, ...(a.d ? { d: a.d } : {}), ...(v1 ? { nap: a.nap } : {}), name: a.name, label: a.k === 'nap' ? arName(a) : a.name, pts: a.pts })) }); return on.size && net.kml ? net : null;
   }
-  /** (beta 7.78, the owner's gap 27) A RUN of an ODN project as its KMZ says it, for taking the file back (vendor/odn/kmz.js take, odkWrite): new or existing, its type, its size, the ID typed (alone; cable_id
+  /** (beta 7.78, the owner's gap 27) A RUN of an ODN project as its KMZ says it, for taking the file back (modules/odn/kmz.js take, odkWrite): new or existing, its type, its size, the ID typed (alone; cable_id
       of an existing one has the cable's name behind it) and, for an underground one, how it is laid where that was set. [[name, value]] */
   const kmzCab = (f) => [['status', f.ex ? 'Existing' : 'New'], ['cores', f.ex ? exCores(f) : (CAB[f.cab] || {}).cores || ''], ['cable_type', f.cab || ''], ['own_id', String(f.cableId || '').trim()], ...(!f.ex && isUG(f.cab) ? [['ugm', f.ugm || ''], ['cdr', f.cdr || ''], ['cd', f.cd || '']] : []), ...kmzTk(f)].filter(([, v]) => v !== '');
   /** (beta 7.82) A cable of a design with one trunk: its number there, the cable it leaves, the LCPs on it: so that the app's own KMZ brings the design back. */

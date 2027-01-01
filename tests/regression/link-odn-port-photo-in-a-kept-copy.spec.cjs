@@ -17,7 +17,7 @@ const opm = (page, n) => page.evaluate((p) => { const r = window.__polecam.point
 const stored = (page, pid) => page.evaluate((x) => new Promise((res) => { const r = indexedDB.open('polecam'); r.onsuccess = () => { const g = r.result.transaction('photos').objectStore('photos').get(x); g.onsuccess = () => { r.result.close(); res(!!(g.result && g.result.clean)); }; }; }), pid);
 /** That test opened from its pole in the project named: { fr, port 1's picture (its src's start, or ''), the line over the ports }. */
 async function testOf(page, n) {
-  await R.openProject(page, n); await N.synced(page); const { id } = await opm(page, n); await page.evaluate((k) => window.__polecam.splice.open('', { test: k }), `${id}:1`); let fr = null; for (let i = 0; i < 100 && !fr; i++) { fr = page.frames().find((f) => /vendor\/odn\/splice\.html/.test(f.url())) || null; if (!fr) await page.waitForTimeout(100); }
+  await R.openProject(page, n); await N.synced(page); const { id } = await opm(page, n); await page.evaluate((k) => window.__polecam.splice.open('', { test: k }), `${id}:1`); let fr = null; for (let i = 0; i < 100 && !fr; i++) { fr = page.frames().find((f) => /modules\/odn\/splice\.html/.test(f.url())) || null; if (!fr) await page.waitForTimeout(100); }
   await fr.waitForSelector('#olMap'); await page.waitForTimeout(700); return { fr, src: await seen(fr), say: (await fr.textContent('#olSay')).trim() };
 }
 /** Port 1's photo seen large (its src's start, or ''). */

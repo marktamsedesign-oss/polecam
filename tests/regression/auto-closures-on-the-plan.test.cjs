@@ -4,7 +4,7 @@
    Fixed in: Beta 7.59 / 2.45.60: one rule places the boxes (C.along.clo, as the PMI counts the cable: its spans with their allowance, and its
    loops): no more than 2 km of light cable between dummy NAP boxes, no more than 4 km of any other new cable between hybrid closures; the app asks
    to add them (Plan style › Automatic closures, On to start with) and writes them only when the user says Add them (the screens: the .spec.cjs
-   of this name). The splicing page's straight splice rule (vendor/splice/pipe.js strRule) returns early only for an existing cable: a new cable in
+   of this name). The splicing page's straight splice rule (modules/splice/pipe.js strRule) returns early only for an existing cable: a new cable in
    one piece longer than its distance is said ("A long main uncut"; with Automatic closures On, only where no box could be placed).
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, number and place is made up.
    Run: node --test tests/regression/auto-closures-on-the-plan.test.cjs */
@@ -16,7 +16,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', '..', 'app');
 const C = require(path.join(root, 'core.js'));
-const V = path.join(root, 'vendor', 'splice');
+const V = path.join(root, 'modules', 'splice');
 require(path.join(V, 'splice.js')); require(path.join(V, 'ask.js'));
 const PIPE = require(path.join(V, 'pipe.js'));
 const AK = globalThis.Ask;

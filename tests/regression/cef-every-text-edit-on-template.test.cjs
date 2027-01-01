@@ -5,8 +5,8 @@
    stopped the drawing ("Cannot read properties of undefined (reading 'T')"): no isometric, no export.
    Found: 2026-12-14. Fixed in: Beta 7.57 / 2.45.58 (part E, the catch-all on sheet texts; E3 and E9 were the ones that did not reach).
    Run: node --test tests/regression/cef-every-text-edit-on-template.test.cjs
-   Every kind of change the editor offers, read from the editor's own lists (Edit text's fields: GeTxt.KEYS in vendor/cmd/txtedit.js as the CEF
-   editor keeps them, TXTF in vendor/cef/ui.js; the fields a sheet's text takes, stxEdit's "only"; and what the Sheets view does to a text: retype,
+   Every kind of change the editor offers, read from the editor's own lists (Edit text's fields: GeTxt.KEYS in modules/cmd/txtedit.js as the CEF
+   editor keeps them, TXTF in modules/cef/ui.js; the fields a sheet's text takes, stxEdit's "only"; and what the Sheets view does to a text: retype,
    move, size, highlight, delete), made to a name of the plan and to a text of a sheet (a CEF table's cell), reaches the DXF and the PDF on the
    generic CEF template and on a client's (made up). A new kind of change in those lists fails this test until its check is added here. Title-block
    texts: tests/regression/cef-title-block-edits.test.cjs. The plan and its names are made up. */
@@ -19,8 +19,8 @@ const vm = require('node:vm');
 const H = require('./_cef.cjs');
 
 /* the editor's own lists */
-const UI = fs.readFileSync(path.join(H.root, 'vendor', 'cef', 'ui.js'), 'utf8');
-const GT = vm.createContext({}); vm.runInContext(fs.readFileSync(path.join(H.root, 'vendor', 'cmd', 'txtedit.js'), 'utf8'), GT);
+const UI = fs.readFileSync(path.join(H.root, 'modules', 'cef', 'ui.js'), 'utf8');
+const GT = vm.createContext({}); vm.runInContext(fs.readFileSync(path.join(H.root, 'modules', 'cmd', 'txtedit.js'), 'utf8'), GT);
 const KEYS = Array.from(GT.GeTxt.KEYS);
 const TXTF = vm.runInNewContext('(' + (UI.match(/^const TXTF = (\{[^}]*\});/m) || [])[1] + ')');
 const ONLY = vm.runInNewContext((UI.match(/function stxEdit\(\)[\s\S]*?only: (\[[^\]]*\])/) || [])[1]);

@@ -93,7 +93,7 @@ async function open(o = {}) {
 async function cef(page, start, o = {}) {
   assert.equal(await page.evaluate((p) => window.__polecam.cef.open(null, p ? {} : { pin: 'site1' }), !!o.cefPlan), true);
   let fr = null;
-  for (let i = 0; i < 80; i++) { await page.waitForTimeout(300); fr = page.frames().find((f) => /vendor\/cef\/cef\.html/.test(f.url())); if (fr && await fr.evaluate(() => !!(window.CEF && CEF.ready && CEF.ready())).catch(() => false)) break; fr = null; }
+  for (let i = 0; i < 80; i++) { await page.waitForTimeout(300); fr = page.frames().find((f) => /modules\/cef\/cef\.html/.test(f.url())); if (fr && await fr.evaluate(() => !!(window.CEF && CEF.ready && CEF.ready())).catch(() => false)) break; fr = null; }
   assert.ok(fr, 'the editor is ready');
   if (start) await fr.evaluate(() => { const s = sampleSite(); s.sample = false; CEF.test.start(s); CEF.flush(); });
   await fr.evaluate(() => { openTab = 'site'; tab = tabSync = 'site'; sel = null; refresh(true); });

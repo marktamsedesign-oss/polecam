@@ -69,7 +69,7 @@ async function openPage(o) {
   await page.waitForTimeout(1000);
   await page.evaluate(() => { const d = document.querySelector('dialog[open]'); if (d) d.close(); });
   assert.equal(await page.evaluate(() => window.__polecam.splice.open()), true);
-  let fr = null; for (let i = 0; i < 120 && !fr; i++) { await page.waitForTimeout(250); fr = page.frames().find((f) => /vendor\/splice\/splice\.html/.test(f.url())); }
+  let fr = null; for (let i = 0; i < 120 && !fr; i++) { await page.waitForTimeout(250); fr = page.frames().find((f) => /modules\/splice\/splice\.html/.test(f.url())); }
   assert.ok(fr, 'the page\'s frame');
   await fr.waitForFunction(() => window.AskPage && window.AskPage.state && window.AskPage.state.A && window.AskPage.state.model, null, { timeout: 30000 });
   await page.waitForTimeout(400);
@@ -196,7 +196,7 @@ async function reopen(page) {
   for (let i = 0; i < 40 && (await page.evaluate(() => !!window.__polecam.splice.now())); i++) await wait(page, 250);
   await wait(page, 400); assert.equal(await page.evaluate(() => window.__polecam.splice.open()), true);
   for (let i = 0; i < 120; i++) {
-    await wait(page, 250); const fr = page.frames().find((f) => /vendor\/splice\/splice\.html/.test(f.url()));
+    await wait(page, 250); const fr = page.frames().find((f) => /modules\/splice\/splice\.html/.test(f.url()));
     if (fr && (await fr.evaluate(() => !!(window.AskPage && window.AskPage.state && window.AskPage.state.model)).catch(() => false))) { await wait(page, 500); return fr; }
   }
   throw new Error('the page did not open again');

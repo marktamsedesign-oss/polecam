@@ -7,7 +7,7 @@
    Run: node --test tests/regression/odn-v1-nap-is-one-1x16.test.cjs */
 'use strict';
 const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), V = require('./_odnv1.cjs'), C = require('./_sheetcheck.cjs'), W = require('./_odntown.cjs');
-const O = require(path.join(V.root, 'vendor/odn/odn.js')), LS = require(path.join(V.root, 'vendor/odn/loss.js')), L = require(path.join(V.root, 'vendor/odn/link.js')), X = V.X, NOW = { sp: undefined }, bare = { odn: { ver: 1, nap: 16 } };
+const O = require(path.join(V.root, 'modules/odn/odn.js')), LS = require(path.join(V.root, 'modules/odn/loss.js')), L = require(path.join(V.root, 'modules/odn/link.js')), X = V.X, NOW = { sp: undefined }, bare = { odn: { ver: 1, nap: 16 } };
 const T = (D, head) => D.sheets.filter((s) => s.head === head).flatMap(V.texts), n = (A, w) => A.filter((t) => t === w).length;
 
 test('a project of before, nothing set: every NAP 1x16 is on one output of its 1:4, one 1:16; nothing left dark, the capped outputs are said', () => {
@@ -26,5 +26,5 @@ test('one set by hand on two 1:8s stays: on the drawings, in the counts, the los
 test('four NAPs along a sub-feeder: one LCP, L901_N01 to L901_N04, on outputs 4, 1, 2 and 3; none on the light of the next LCP', () => {
   const go = (o, ids, sp) => { const m = { odn: { ver: 1, nap: 16, ord: 1, ...(sp ? { sp } : {}) } }, D = L.design(W.nap(W.town(o), ids), { meta: m }); return { D, B: X.plan(D.P, m, {}) }; }, bad = (B) => B.issues.filter((x) => x.bad && !/No ODF/.test(x.t)).map((x) => x.t);
   const a = go({ nx: 1, ny: 2 }, ['s1_1', 's1_3', 's1_5', 's1_7']); assert.deepEqual(a.B.lcps.map((l) => [l.id, V.outs(a.B, l.key).replace(/ F\d+ [^,\s]+/g, '')]), [['L901', 'N02, N03, N04, N01']]); assert.deepEqual(bad(a.B), []); assert.equal(go({ nx: 1, ny: 2 }, ['s1_1', 's1_3', 's1_5', 's1_7'], 2).B.lcps.length, 2, 'on two 1:8s each: two');
-  const b = go({ nx: 1, ny: 6 }, ['s1_1', 's1_2', 's1_3', 's1_4', 's1_6', 's1_7', 's1_8', 's1_9']); assert.equal(b.B.lcps.length, 2, 'eight NAPs on one road'); assert.deepEqual(bad(b.B), []); assert.ok(b.B.lcps.every((l) => l.naps.length === 4)); require(path.join(V.root, 'vendor/splice/splice.js')); const SP = globalThis.Splice; assert.deepEqual(C.problems({ SP, sheets: SP.build(X.recompute({ ...b.D.P, title: { sign: [] } }, { odn: { ver: 1, nap: 16, ord: 1 } }, { A: {} }).model, ['sld', 'detailed']).sheets }), []);
+  const b = go({ nx: 1, ny: 6 }, ['s1_1', 's1_2', 's1_3', 's1_4', 's1_6', 's1_7', 's1_8', 's1_9']); assert.equal(b.B.lcps.length, 2, 'eight NAPs on one road'); assert.deepEqual(bad(b.B), []); assert.ok(b.B.lcps.every((l) => l.naps.length === 4)); require(path.join(V.root, 'modules/splice/splice.js')); const SP = globalThis.Splice; assert.deepEqual(C.problems({ SP, sheets: SP.build(X.recompute({ ...b.D.P, title: { sign: [] } }, { odn: { ver: 1, nap: 16, ord: 1 } }, { A: {} }).model, ['sld', 'detailed']).sheets }), []);
 });

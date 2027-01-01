@@ -13,14 +13,14 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, number and place is made up.
    Run: node --test tests/regression/odn-odf-port-on-another-fiber.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), H = require('./_odnspl.cjs'), C = require('./_sheetcheck.cjs'), E = require(path.join(H.root, 'vendor/odn/ends.js')), X = H.X;
+const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), H = require('./_odnspl.cjs'), C = require('./_sheetcheck.cjs'), E = require(path.join(H.root, 'modules/odn/ends.js')), X = H.X;
 const box = { nap: true, nap2: true, boq: { napType: 'LCP 1x4', napSt: 'New', nap2Type: 'NAP 1x16', nap2St: 'New' } }, nap = { nap: true, boq: { napType: 'NAP 1x16', napSt: 'New' } }, clo = (id) => ({ closure: true, closureId: id, boq: { clo: '72C', cloSt: 'New' } });
 /** The made-up network with a second main feeder to the left, and an ODF of n ports. */
 const two = (n) => ({ pts: [['g1', -60, 0], ['g2', -120, 0, clo('CL-11')], ['h1', -120, -60], ['h2', -120, -120, box], ['h3', -120, -180, nap]], runs: [{ fid: 'r6', n: 6, size: 72, ex: false, cid: '', path: ['olt', 'g1', 'g2'] }, { fid: 'r7', n: 7, size: 12, ex: false, cid: '', path: ['g2', 'h1', 'h2', 'h3'] }], box: (id) => (id === 'odf' ? { boq: { odf: `${n || 48}F`, conn: 'APC' } } : null) });
 const at2 = (B, p) => { const x = B.onP[p]; return x ? `${x.c.fid} F${x.u}` : ''; }, range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i), LEFT = range(1, 24).map((p) => [p, 'r6', p]), RIGHT = range(25, 48).map((p) => [p, 'r1', p - 24]), at = (B, p) => { const x = B.onP[p]; return x ? `${x.c.fid} F${x.u}` : ''; };
 /** Fibers put on ports as ACCESS's screen does: [[port, cable, fiber]]; what was on that port, and that fiber's port before, come off; [port]: nothing on it. */
 const put = (B, L) => { let M = X.termMap(B); L.forEach(([p, k, f]) => { M = M.filter((e) => e.p !== p && !(e.k === k && e.f === f)); if (k) M.push({ k, f, p }); }); return X.setMap(B, M); };
-const no = (B, port) => require(path.join(H.root, 'vendor/odn/odn.js')).noOfPort(B.U, port);
+const no = (B, port) => require(path.join(H.root, 'modules/odn/odn.js')).noOfPort(B.U, port);
 
 test('the owner’s example: the left feeder on ports 1 to 24, the right one on 25 to 48, each on its own F1 to F24', () => {
   const B0 = H.plan(two()), A = X.follow(B0, put(B0, LEFT.concat(RIGHT))), B = H.plan(two(), {}, A); range(1, 24).forEach((p) => assert.equal(at(B, p), `r6 F${p}`)); range(25, 48).forEach((p) => assert.equal(at(B, p), `r1 F${p - 24}`));

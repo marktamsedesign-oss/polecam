@@ -1,7 +1,7 @@
 /* What the owner asked (24 Dec 2026, of the splicing drawings): ""A" separation is ok but only if necessary but not everytime as much as possible" and "please have it connected to where it should be".
    On the ODN's detailed drawing a row that went on in the row right under it ended in a letter and began again at the same letter, on one sheet.
    Found: 2026-12-24. Fixed in: Beta 7.74 / 2.45.75.
-   The rule it guards (vendor/odn/spldraw.js, detailed): on one sheet a row is joined to the next one by a line (down at the right, back between the two, down at the left), and so is a branch whose row is
+   The rule it guards (modules/odn/spldraw.js, detailed): on one sheet a row is joined to the next one by a line (down at the right, back between the two, down at the left), and so is a branch whose row is
    right under its box's; that line goes through no box and no words. A letter stands only where the other end is on another sheet, or farther down past other rows; the letters are A, B, C ... with none
    left out, and the legend shows one only on a sheet that has one. A Version 1 row is as high as what stands in it, so that two go on a sheet with the room.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up.

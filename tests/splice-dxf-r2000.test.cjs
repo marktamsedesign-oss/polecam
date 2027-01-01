@@ -1,4 +1,4 @@
-/* (beta 7.59) The splicing details' DXF as AutoCAD 2000 (AC1015) and the Company logo in their title block, headless (vendor/splice: ask.js,
+/* (beta 7.59) The splicing details' DXF as AutoCAD 2000 (AC1015) and the Company logo in their title block, headless (modules/splice: ask.js,
    pipe.js, splice.js), on the made-up project (tests/splice-fixture.cjs: every name, ID, place and number is made up) and a made-up logo
    (tests/regression/_splice.cjs: LOGO_PNG, a blue and an orange block; the JPEG below, the same kind of picture, made for this test).
    Run: node --test tests/splice-dxf-r2000.test.cjs (GESAA_PY: a Python with ezdxf for the DXF's audit; else python3)

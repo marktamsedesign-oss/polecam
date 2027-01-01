@@ -30,7 +30,7 @@ test('the engine fails as the One PDF is made: the splicing details are not prin
 });
 
 test('pipe.js cannot be loaded at first: the One PDF says the splicing details could not be drawn; once it can, the next One PDF draws them with their edits', async () => {
-  const fail = ['vendor/splice/pipe.js'];
+  const fail = ['modules/splice/pipe.js'];
   const { ctx, page, errors } = await X.openApp(env, { splice2: work(), fail });
   await assert.rejects(page.evaluate(() => window.__polecam.splice.pdf()), /could not be drawn/, 'not drawn the old way without its edits');
   fail.length = 0; /* (reachable again) */

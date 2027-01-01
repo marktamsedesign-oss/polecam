@@ -14,7 +14,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const R = path.resolve(__dirname, '..', '..', 'app');
-require(path.join(R, 'vendor/splice/splice.js')); require(path.join(R, 'vendor/splice/ask.js')); const PIPE = require(path.join(R, 'vendor/splice/pipe.js')); const AK = globalThis.Ask, SP = globalThis.Splice;
+require(path.join(R, 'modules/splice/splice.js')); require(path.join(R, 'modules/splice/ask.js')); const PIPE = require(path.join(R, 'modules/splice/pipe.js')); const AK = globalThis.Ask, SP = globalThis.Splice;
 const L = require('../splice-loop-fixture.cjs'), F = require('../splice-fixture.cjs');
 
 const LOOP = { start: 'lpsite1', started: true, to: ['lpsite2'], toDone: true, count: 4, countDone: true }, SMALL = { start: 'd7pp20', started: true, to: ['d7site01'], toDone: true, count: 2, countDone: true };

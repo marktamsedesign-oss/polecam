@@ -22,7 +22,7 @@
      map; on the paper: Add here ▸ (an ODF or a text box placed at that point, a closure on the cable right-clicked); greyed with the reason
      (a dummy NAP off a cable, the map for a point placed here, everything that changes in view only); the keyboard (ContextMenu key, arrows,
      Esc); a long press on a phone.
-   - Commands (item 69): the command line (vendor/cmd/cmdline.js) on the drawing in Edit: MOVE (typed points), COPY (a new point with a new
+   - Commands (item 69): the command line (modules/cmd/cmdline.js) on the drawing in Edit: MOVE (typed points), COPY (a new point with a new
      ID), ROTATE (in steps of 90°), ALIGN, ERASE, UNDO and REDO typed, each one Undo step; the drawing's ⋯ menu lists them; view only changes
      nothing.
    - Photos (item 68): an element's page (a closure, a cable) has a Photos row: Files adds pictures (kept in the app's photo store, the work
@@ -100,7 +100,7 @@ async function openPage(o) {
   await page.evaluate(() => { const d = document.querySelector('dialog[open]'); if (d) d.close(); });
   if (o.other) return { ctx, page, errors };
   assert.equal(await page.evaluate(() => window.__polecam.splice.open()), true);
-  let fr = null; for (let i = 0; i < 120 && !fr; i++) { await page.waitForTimeout(250); fr = page.frames().find((f) => /vendor\/splice\/splice\.html/.test(f.url())); }
+  let fr = null; for (let i = 0; i < 120 && !fr; i++) { await page.waitForTimeout(250); fr = page.frames().find((f) => /modules\/splice\/splice\.html/.test(f.url())); }
   assert.ok(fr, 'the page\'s frame');
   await fr.waitForFunction(() => window.AskPage && window.AskPage.state && window.AskPage.state.A && window.AskPage.state.model, null, { timeout: 30000 });
   await page.waitForTimeout(400);
@@ -1518,7 +1518,7 @@ async function reopen(page) {
   await page.reload(); await page.waitForFunction(() => !!window.__polecam && !!document.getElementById('exportBtn') && window.__polecam.points.length > 0, null, { timeout: 60000 });
   await wait(page, 800); await page.evaluate(() => { const d = document.querySelector('dialog[open]'); if (d) d.close(); });
   assert.equal(await page.evaluate(() => window.__polecam.splice.open()), true);
-  let fr = null; for (let i = 0; i < 120 && !fr; i++) { await wait(page, 250); fr = page.frames().find((f) => /vendor\/splice\/splice\.html/.test(f.url())); }
+  let fr = null; for (let i = 0; i < 120 && !fr; i++) { await wait(page, 250); fr = page.frames().find((f) => /modules\/splice\/splice\.html/.test(f.url())); }
   await fr.waitForFunction(() => window.AskPage && window.AskPage.state && window.AskPage.state.A && window.AskPage.state.model, null, { timeout: 30000 }); await wait(page, 400); return fr;
 }
 /** the splice diagram's words beyond its own width (cut off), and whether it (or anything) is wider than the panel */

@@ -4,9 +4,9 @@
    Found: 2026-12-24. Fixed in: Beta 7.76 / 2.45.77.
    The rule it guards, on a drawing just made:
    - words that differ only in their numbers (L901_N01 and L902_N03, 40m and 1,250m, FEEDER 1_72C and SUB-FEEDER 2_12F) are in one size on one drawing: the ODN single line
-     and detailed drawing of both versions (vendor/odn/spldraw.js alike), CORE and ACCESS (vendor/splice/splice.js), the isometric and the top view of a CEF plan;
+     and detailed drawing of both versions (modules/odn/spldraw.js alike), CORE and ACCESS (modules/splice/splice.js), the isometric and the top view of a CEF plan;
    - ODN: a branch's name on two lines keeps its number with its word;
-   - a CEF plan begun from here on (site.txt1: vendor/cef/ui.js start) has its names in one size, one with no room there gets an arrow; a plan made before keeps its look.
+   - a CEF plan begun from here on (site.txt1: modules/cef/ui.js start) has its names in one size, one with no room there gets an arrow; a plan made before keeps its look.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, number and place is made up.
    Run: node --test tests/regression/one-size-for-each-kind-of-word.test.cjs */
 'use strict';
@@ -43,7 +43,7 @@ for (const [V, H] of [['V1', V1], ['V2', V2]]) test(`ODN Version ${V[1]}: each k
 
 /* ---------- CORE and ACCESS ---------- */
 test('CORE and ACCESS: words that differ only in their numbers in one size, on the single line and the detailed drawing', () => {
-  require(path.join(R, 'dxftpl.js')); require(path.join(R, 'vendor/splice/splice.js')); require(path.join(R, 'vendor/splice/ask.js')); const PIPE = require(path.join(R, 'vendor/splice/pipe.js')), AK = globalThis.Ask, SP = globalThis.Splice;
+  require(path.join(R, 'dxftpl.js')); require(path.join(R, 'modules/splice/splice.js')); require(path.join(R, 'modules/splice/ask.js')); const PIPE = require(path.join(R, 'modules/splice/pipe.js')), AK = globalThis.Ask, SP = globalThis.Splice;
   const T = require('../splice-trunk-fixture.cjs'), L = require('../splice-loop-fixture.cjs'), F = require('../splice-fixture.cjs'), ans = (a, b, n) => ({ start: a, started: true, to: [].concat(b), toDone: true, count: n, countDone: true });
   for (const [name, d, A0] of [['a trunk, nothing answered', T.hostData(), {}], ['a trunk, 4 fibers', T.hostData(), ans('tksite1', 'tksite2', 4)], ['a 60 pole loop', L.hostData(L.loop({ poles: 60 })), ans('lpsite1', 'lpsite2', 4)], ['two sites, 12 fibers', F.hostData(), ans('d7pp20', ['d7site01', 'd7site02'], 12)]]) {
     const P = AK.fromApp(d), r = PIPE.recompute(P, { v: 2, A: Object.assign(AK.freshAnswers(P), A0), E: { sld: {}, det: {} }, set: { stage: 'plan', tube: 'lowest', rows: 3, sldRows: 2, ports: 1 } }, { stage: 'plan' }), S = SP.build(r.model, ['sld', 'detailed']).sheets;

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""G-eSAA's bundled fonts (plan PDF and Drawing): makes vendor/fonts/f1/*.ttf and vendor/fonts/fontdata.js.
+"""G-eSAA's bundled fonts (plan PDF and Drawing): makes modules/fonts/f1/*.ttf and modules/fonts/fontdata.js.
 
   python3 tools/fonts/build.py [--src /usr/share/fonts/truetype]
 
 Needs fontTools (pip install fonttools). The open fonts are read from the machine (Debian / Ubuntu packages fonts-liberation,
 fonts-crosextra-carlito, fonts-crosextra-caladea, fonts-dejavu-core), cut to the Western (Windows-1252) characters the plan PDF can
 print, without hinting, kerning or ligatures, and renamed (their licences do not allow a changed font under its first name:
-see vendor/fonts/README.md). The Hershey stroke fonts are read from tools/fonts/hershey/*.jhf (James Hurt's format).
+see modules/fonts/README.md). The Hershey stroke fonts are read from tools/fonts/hershey/*.jhf (James Hurt's format).
 When a font changes, give the folder a new name (f1 -> f2: DIR here, and FONTS in sw.js), so no device keeps the old file.
 """
 import json, os, sys
@@ -90,7 +90,7 @@ def jhf(path):
     return out
 
 def main():
-    out = os.path.join(ROOT, 'app', 'vendor', 'fonts', DIR); os.makedirs(out, exist_ok=True)
+    out = os.path.join(ROOT, 'app', 'modules', 'fonts', DIR); os.makedirs(out, exist_ok=True)
     fams = []; faces = []; srcs = []
     for fam in FAMS:
         own = None
@@ -112,10 +112,10 @@ def main():
           '   hershey: the Hershey fonts\' strokes, ASCII 32-126, as in James Hurt\'s format (each letter a pair of coordinates from \'R\'; the first pair: its left and\n'
           '   right edges; " R": pen up). The Hershey Fonts were originally created by Dr. A. V. Hershey while working at the U. S. National Bureau of Standards.\n'
           '   The format of the Font data in this distribution was originally created by James Hurt, Cognition, Inc., 900 Technology Park Drive, Billerica, MA 01821\n'
-          '   (mit-eddie!ci-dandelion!hurt). See vendor/fonts/README.md and the licences beside it. */\n'
+          '   (mit-eddie!ci-dandelion!hurt). See modules/fonts/README.md and the licences beside it. */\n'
           "(function (root, factory) { if (typeof module === 'object' && module.exports) module.exports = factory(); else root.GeFontData = factory(); })(typeof self !== 'undefined' ? self : this, function () {\n"
           "  'use strict';\n  return " + json.dumps(data, separators=(',', ':'), ensure_ascii=True) + ';\n});\n')
-    open(os.path.join(ROOT, 'app', 'vendor', 'fonts', 'fontdata.js'), 'w', encoding='ascii').write(js)
+    open(os.path.join(ROOT, 'app', 'modules', 'fonts', 'fontdata.js'), 'w', encoding='ascii').write(js)
     tot = 0
     for n, full, ver, size in srcs:
         tot += size; print(f'{n:28s} {size:7d}  from {full} ({ver})')

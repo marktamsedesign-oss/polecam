@@ -44,7 +44,7 @@
   }
   const PL_TILE = 120, PL_FONT = ['Helvetica, Arial, sans-serif', '"Times New Roman", Times, serif', '"Courier New", Courier, monospace'].flatMap((fam) => ['', 'bold ', 'italic ', 'italic bold '].map((w) => `${w}64px ${fam}`)); // (texts drawn at 64 px, scaled: Helvetica as the PDF's, else the nearest; (beta 7.14, Text format) a text in Times (ff 1) or Courier (ff 2) in the nearest: PL_FONT[ff * 4 + f])
   /* (beta 7.57, the template's fonts) The owner: "the on-screen Drawing and the exported plan PDF must show text the way the template DXF's text styles define
-     it". The Drawing draws each text of the plan with the font the PDF prints it in, from the same font map (vendor/fonts/gefonts.js, GeFonts): the open fonts
+     it". The Drawing draws each text of the plan with the font the PDF prints it in, from the same font map (modules/fonts/gefonts.js, GeFonts): the open fonts
      bundled with the app, loaded for the canvas with the FontFace API (GeFonts.load), at their own widths (no stretching: the PDF's widths are the same fonts'),
      and an SHX font's text as the strokes of its Hershey font at its line weight, as the PDF draws it. A face not loaded yet (the first moment, or a file that
      did not come): the device's nearest, stretched to the width the plan gives the text, as before; drawn again when it comes. PL_FONT: without GeFonts. */

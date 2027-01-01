@@ -5,7 +5,7 @@
 /* (beta 7.57, project folders) The owner (13 Dec): "Let users organize projects in folders (new, rename, delete). Folders can hold folders. Users can
    move one or several projects or folders into a folder by dragging … Add Cut and Paste … Deleting a folder asks first and moves its projects up one
    level; it never deletes projects. … Search finds projects inside folders (closed too) and shows where each one is. … Don't change project names or
-   records." The parts with no screen: vendor/projfold/projfold.js.
+   records." The parts with no screen: modules/projfold/projfold.js.
    Run: node --test tests/regression/project-folders.test.cjs. The screen: tests/regression/project-folders.spec.cjs.
    - the list made safe: a folder with no id or the id of another left out, a folder in one that is not there or inside itself put at the top;
    - which folder a project is in: none, '' and an id that is no longer there are the top of the list;
@@ -24,7 +24,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const PF = require(path.join(__dirname, '..', '..', 'app', 'vendor', 'projfold', 'projfold.js'));
+const PF = require(path.join(__dirname, '..', '..', 'app', 'modules', 'projfold', 'projfold.js'));
 
 const F = (id, name, parent, open) => ({ id, name, parent: parent || '', open: open !== false });
 /** A made-up phone: North (Zone 1 (Block A), Zone 2), South, Empty; eight projects. */

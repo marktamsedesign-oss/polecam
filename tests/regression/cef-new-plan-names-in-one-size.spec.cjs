@@ -12,7 +12,7 @@ let env; before(async () => { env = await A.start(); }); after(async () => env &
 const NAME = 'DEMO CEF SIZES', site = (id, poleId, lon) => ({ id, project: NAME, element: 'Site', poleId, status: 'Proposed', lat: 7.1049, lon, created: A.T0, updated: A.T0, takenAt: A.T0, by: A.JUAN.name });
 async function cef(page, pin) {
   assert.equal(await page.evaluate((p) => window.__polecam.cef.open(null, { pin: p }), pin), true);
-  for (let i = 0; i < 100; i++) { await page.waitForTimeout(200); const fr = page.frames().find((f) => /vendor\/cef\/cef\.html/.test(f.url())); if (fr && await fr.evaluate(() => !!(window.CEF && CEF.ready && CEF.ready())).catch(() => false)) return fr; }
+  for (let i = 0; i < 100; i++) { await page.waitForTimeout(200); const fr = page.frames().find((f) => /modules\/cef\/cef\.html/.test(f.url())); if (fr && await fr.evaluate(() => !!(window.CEF && CEF.ready && CEF.ready())).catch(() => false)) return fr; }
   throw new Error('the editor did not open');
 }
 const done = async (page, fr) => { await fr.evaluate(() => document.getElementById('bDone').click()); await page.waitForTimeout(700); };

@@ -1,4 +1,4 @@
-/* (stage 37) The splicing details follow the current plan, headless (vendor/splice: ask.js, pipe.js, splice.js), on the made-up project
+/* (stage 37) The splicing details follow the current plan, headless (modules/splice: ask.js, pipe.js, splice.js), on the made-up project
    (tests/splice-fixture.cjs: every name, ID, place and number is made up).
    Run: node --test tests/splice-s37.test.cjs
    - Item 141: a closure deleted on the plan is gone from the splicing details: a RUN through it is one piece again (no end there, no FDU);
@@ -18,7 +18,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const F = require('./splice-fixture.cjs');
 
-const V = path.resolve(__dirname, '..', 'app', 'vendor', 'splice');
+const V = path.resolve(__dirname, '..', 'app', 'modules', 'splice');
 require(path.join(V, 'splice.js')); require(path.join(V, 'ask.js'));
 const PIPE = require(path.join(V, 'pipe.js'));
 const SP = globalThis.Splice, AK = globalThis.Ask;

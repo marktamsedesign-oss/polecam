@@ -9,7 +9,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every street and pole is made up.
    Run: node --test tests/regression/odn-auto-design-shortest-way-lcp-at-its-nap.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), L = require('../../app/vendor/odn/link.js'), O = require('../../app/vendor/odn/odn.js'), W = require('./_odntown.cjs');
+const { test } = require('node:test'), assert = require('node:assert/strict'), L = require('../../app/modules/odn/link.js'), O = require('../../app/modules/odn/odn.js'), W = require('./_odntown.cjs');
 const meta = (ver) => ({ net: 'odn', odn: { ver, nap: 16, ord: 1 } }), des = (I, ver, o) => { const D = L.design(I, { meta: meta(ver), ...(o || {}) }); assert.equal(D.why, undefined); return D; }, recs = (D) => new Map(D.P.records.map((r) => [r.id, r]));
 /** The poles where an LCP stands with no NAP and no closure of the feeder. */
 const alone = (D) => { const nap = new Set(O.boxes(D.P, {}).filter((b) => !b.lcp).map((b) => b.pole)), fd = new Set(D.T.cables.filter((c) => c.role === 'feeder').flatMap((c) => c.ids)), by = recs(D); return D.T.lcps.filter((l) => !nap.has(l.pole) && !(by.get(l.pole).closure && fd.has(l.pole))).map((l) => l.id); };

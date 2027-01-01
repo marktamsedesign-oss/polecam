@@ -1,4 +1,4 @@
-  /* ================= beta 7.51: Globe, the table-top plan on a computer (vendor/globe/globe.js, globecore.js) =================
+  /* ================= beta 7.51: Globe, the table-top plan on a computer (modules/globe/globe.js, globecore.js) =================
      The owner (7 Dec): "a new button on the app with a icon image of globe/earth … to create a table top high level plan in kmz format that will then
      pass on to the contract for survey". Here: what the Globe needs of the app. Its Find lists the site pins and record IDs of the open project and
      the site pins (Site, ODC) of the other projects; its paths follow the roads of the road packs on this computer (no internet). The log gets

@@ -294,6 +294,8 @@ The admin keeps three lists in a Google Sheet on their own account; phones read 
 
 ### Updating the script (needed for v2.5 map packs, the Defect cleanup category, v2.6 company filtering, v2.9 list updates through the sheet, v2.10 company keys, v2.11 progress dates, v2.25 Region / Territory, v2.27 no sites without them, v2.28 Admin users / KMZ password, v2.32 the plan template for every phone and, sheet script v2.43.5, User permissions; v2.43.12, TomTom satellite close-ups: run setup once for its Settings rows and the Map use tab; v2.43.13, invites by role, admin phones, rules and looks kept in the sheet: run setup once for its tabs)
 
+The script in use is [sheet/PoleCam-online-sheet.gs](../sheet/PoleCam-online-sheet.gs).
+
 1. Open the online Google Sheet → **Extensions → Apps Script**.
 2. Click in the code (`Code.gs`), select all (Ctrl+A), delete, paste the whole new `PoleCam-online-sheet.gs`, **Save** (Ctrl+S).
 3. In the function list at the top choose **setup** → **Run**. If Google asks, **Review permissions** → your account → *Advanced* → *Go to … (unsafe)* → **Allow** (it is your own script; v2.32 adds *Connect to an external service*, used only to download the plan template from its Drive link). It only adds the new Settings rows, the CompanyKeys tab and (v2.11) the missing progress columns at the end of the Project Data header; nothing is deleted.

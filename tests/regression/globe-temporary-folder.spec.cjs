@@ -2,7 +2,7 @@
    restarted, it will be not saved on the layer. It will only be saved if it will transfer to my places or via a make permanent option so that it will be available on every opening."
    Before: every KMZ opened or imported stayed in the Layers for good.
    Found: 2026-12-30. Fixed in: Beta 7.86 / 2.45.88.
-   The rules (vendor/globe/globe.js, the Temporary folder): a KMZ opened with the app, Import and a dropped file go in the folder Temporary at the foot of the Layers; closed or started again, it is gone, with its pictures, and all the user had is as it was. Keep (Make permanent)
+   The rules (modules/globe/globe.js, the Temporary folder): a KMZ opened with the app, Import and a dropped file go in the folder Temporary at the foot of the Layers; closed or started again, it is gone, with its pictures, and all the user had is as it was. Keep (Make permanent)
    puts a row, or all of it, in My Places, there at every opening; so does dragging or cutting and pasting it elsewhere. In the Import box the user can choose a saved place at once, and Import in a folder's own menu goes there. What is drawn never goes in Temporary;
    what is kept already cannot be put in it; a backup of the Globe leaves it out; a new version does not load by itself while something is in it.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up.

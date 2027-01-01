@@ -1,4 +1,4 @@
-/* beta 7.16 (CEF drawing): the CEF plan editor (vendor/cef/cef.html, the real page) in a browser, framed by a stand-in for the app (it hands the
+/* beta 7.16 (CEF drawing): the CEF plan editor (modules/cef/cef.html, the real page) in a browser, framed by a stand-in for the app (it hands the
    editor a made-up plan and keeps what it saves), for the owner's items on the CEF plan's drawing.
    Run: node --test tests/cef-drawing.spec.cjs (or python3 tests/run_all.py --only cef-drawing). SHOTS_DIR=folder keeps screenshots.
    - (2) An exit conduit's form has **Exit conduit: Concrete encasement | Conduits only, no concrete**: the choice reaches the plan (el.conc false,
@@ -23,7 +23,7 @@
      retyped, larger, highlighted, deleted (asks), Undo, Put it back. A computer and a phone.
    - (stage 36) 133: the Table tab has the CEF table's rows and no length breakdown under it (CABLE n UG FOC = … RUN + … UP AND DOWN). 134: a UG leg
      through a tank is said in the Route tab, the button of what to check and Check and export, and on none of the Sheets. A phone and a computer.
-   The plans are made by the engine in Node (vendor/cef 30_core.js); every name, number and place is made up. */
+   The plans are made by the engine in Node (modules/cef 30_core.js); every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -37,14 +37,14 @@ const root = path.resolve(__dirname, '..', 'app'), SHOTS = process.env.SHOTS_DIR
 /* the made-up plans, made by the engine in Node */
 const E = vm.createContext({ console, Math: Object.create(Math), JSON }); E.self = E; E.window = E;
 { let seed = 11; E.Math.random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
-for (const f of ['20_isokit.js', '30_core.js']) vm.runInContext(fs.readFileSync(path.join(root, 'vendor', 'cef', f), 'utf8'), E, { filename: f });
+for (const f of ['20_isokit.js', '30_core.js']) vm.runInContext(fs.readFileSync(path.join(root, 'modules', 'cef', f), 'utf8'), E, { filename: f });
 const plan = (code) => JSON.parse(vm.runInContext(`JSON.stringify((() => { ${code} })())`, E));
 const NAMED = `const S = sampleSite(); S.sample = false; Object.assign(S.site, { name: 'DEMO SITE', id: 'DEMO-0001', link: 'DEMO PROJECT' }); return S;`;
 /* a stand-in for the app: what cef.html asks of window.parent.__cefHost */
 const HOST = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CEF test host</title><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%;display:block}</style>
 <script>window.SAVED = []; window.__cefHost = { init: async () => ({ app: { by: 'Juan Dela Cruz', checkedBy: 'Maria Santos', org: 'DEMO CONTRACTOR', link: 'DEMO PROJECT', guide: false, focPct: 10 }, sketch: JSON.stringify(window.SKETCH), photos: {}, logos: {} }),
   save: (s) => { window.SAVED.push(s); }, pref: () => {}, setSign: () => {}, jobDone: () => {}, photoDims: () => null };</script></head>
-<body><iframe id="f"></iframe><script>fetch('/__sk.json').then((r) => r.json()).then((o) => { window.SKETCH = o; document.getElementById('f').src = '/vendor/cef/cef.html'; });</script></body></html>`;
+<body><iframe id="f"></iframe><script>fetch('/__sk.json').then((r) => r.json()).then((o) => { window.SKETCH = o; document.getElementById('f').src = '/modules/cef/cef.html'; });</script></body></html>`;
 let server, browser, base, SK = null;
 before(async () => {
   server = http.createServer((req, res) => {
@@ -67,7 +67,7 @@ async function open(sk, vp) {
   SK = sk; const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 1, serviceWorkers: 'block', hasTouch: !!vp.touch, isMobile: !!vp.touch }), page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(base + '__host.html');
-  let fr = null; for (let i = 0; i < 100 && !fr; i++) { await page.waitForTimeout(100); fr = page.frames().find((f) => /vendor\/cef\/cef\.html/.test(f.url())); }
+  let fr = null; for (let i = 0; i < 100 && !fr; i++) { await page.waitForTimeout(100); fr = page.frames().find((f) => /modules\/cef\/cef\.html/.test(f.url())); }
   await fr.waitForFunction(() => window.CEF && CEF.ready && CEF.ready(), null, { timeout: 30000 });
   return { ctx, page, fr, errors };
 }

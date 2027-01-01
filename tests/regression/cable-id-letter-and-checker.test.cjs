@@ -7,7 +7,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const K = require('../../app/vendor/cableid/cableid.js');
+const K = require('../../app/modules/cableid/cableid.js');
 const kinds = (id, o) => K.check(id, o).L.map((x) => x.k);
 
 test('the letter: CORE C, ACCESS A (and a project with no type); ODN has D ready, not filled in', () => {

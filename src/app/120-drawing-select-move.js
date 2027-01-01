@@ -279,7 +279,7 @@
   /* (stage 32, item 91, box selection) The owner: "can you add on the command selecting via box? if clicked and drag from left to right creates a selection box that
      selects only objects completely inside the box, while dragging from right to left creates a selection box that selects anything inside or touched by the box. this
      will help the user move or copy portions as needed.. apply it to the asplan drawing, CEF and splicings." In Edit (the template plan shown, Labels on):
-     - a computer: a press of the left button on the empty plan (nothing a click there would take) and a drag draws a box (vendor/cmd/boxsel.js, GeBox: dragged left
+     - a computer: a press of the left button on the empty plan (nothing a click there would take) and a drag draws a box (modules/cmd/boxsel.js, GeBox: dragged left
        to right a window, a solid blue outline: what is wholly inside; right to left a crossing, a dashed green outline: what is inside or touched); let go, what it
        takes is selected (Shift, Ctrl or Select several: added, and what was already selected taken away). The owner then: "Panning moves to the wheel, the middle
        mouse button and Space + drag, as in CAD": in Edit the plan pans with the middle (or the right) button held, or with Space held and the left button

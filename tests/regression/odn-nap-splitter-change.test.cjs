@@ -7,7 +7,7 @@
    Checked with the made-up networks of both versions. Every name, number and place is made up. */
 'use strict';
 const { test } = require('node:test'), assert = require('node:assert/strict'), H2 = require('./_odnspl.cjs'), H1 = require('./_odnv1.cjs'), C = require('./_sheetcheck.cjs'), path = require('node:path');
-const LS = require(path.join(H2.root, 'vendor/odn/loss.js')), O = require(path.join(H2.root, 'vendor/odn/odn.js')), VIEWS = ['sld', 'detailed'];
+const LS = require(path.join(H2.root, 'modules/odn/loss.js')), O = require(path.join(H2.root, 'modules/odn/odn.js')), VIEWS = ['sld', 'detailed'];
 const draw = (H, S, A) => H.draw(null, VIEWS, S ? { split: S } : {}, A || {}), of = (B, id) => B.naps.find((z) => z.id === id), key = (B, id) => of(B, id).key;
 /** What an LCP's four outputs feed, with the fiber (0: on its own pole). */
 const outs = (B, id) => { const l = B.lcps.find((q) => q.id === id); return [1, 2, 3, 4].map((n) => (l.outs[n].cap ? 'capped' : `${B.nap[l.outs[n].to].id} F${l.outs[n].f}`)); }, bad = (B) => B.issues.filter((x) => x.bad).map((x) => x.t);

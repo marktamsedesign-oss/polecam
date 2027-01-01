@@ -1,12 +1,12 @@
 /* Regression test. The owner, 29 Dec 2026 (photo 3): "the highlight on the splicing under single line is not end to end"; (photo 2) "the highlighter should point upto the end points of the fiber connection. this will be
    helpful to the users and the checkers." On the single line the feeder down the left, the ODF and the marks from sheet to sheet never lit.
    Found: 2026-12-29. Fixed in: Beta 7.83 / 2.45.85.
-   The rule (vendor/odn/trace.js, spldraw.js), Version 1 and 2, the single line and the detailed splicing: the link of every NAP lights from the ODF to its box, on every sheet it passes, with no stretch of its cables left out;
+   The rule (modules/odn/trace.js, spldraw.js), Version 1 and 2, the single line and the detailed splicing: the link of every NAP lights from the ODF to its box, on every sheet it passes, with no stretch of its cables left out;
    the ODF and a closure light what goes from them; the lines are where they were.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and number is made up (_odnnet.cjs, _odnv1.cjs, _odnbig.cjs).
    Run: node --test tests/regression/odn-lit-link-end-to-end.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), M = require('./_odnspl.cjs'), V1 = require('./_odnv1.cjs'), BIG = require('./_odnbig.cjs'), T = require(path.join(M.root, 'vendor/odn/trace.js'));
+const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), M = require('./_odnspl.cjs'), V1 = require('./_odnv1.cjs'), BIG = require('./_odnbig.cjs'), T = require(path.join(M.root, 'modules/odn/trace.js'));
 const mids = { box: (id, r) => ({ a4: 1, f1: 1, f3: 1 }[id] ? { closure: true, closureId: `CL-${id}`, boq: { ...r.boq, clo: '12C', cloSt: 'New' } } : null) }, tags = (p) => (Array.isArray(p.tr[0]) ? p.tr : [p.tr]);
 /** What does not light of the ways of all NAPs: [a stretch, or the ODF or a NAP's sign]; and the sheets a way is on. */
 function dark(D) {

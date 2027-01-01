@@ -15,7 +15,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
 const root = path.resolve(__dirname, '..', '..', 'app');
-const T = require(path.join(root, 'dxftpl.js')), SP = (require(path.join(root, 'vendor', 'splice', 'splice.js')), globalThis.Splice);
+const T = require(path.join(root, 'dxftpl.js')), SP = (require(path.join(root, 'modules', 'splice', 'splice.js')), globalThis.Splice);
 const { withBlocks, NAP_BLOCKS } = require('../seed-blocks.cjs');
 const BASE = withBlocks(fs.readFileSync(path.join(root, '..', 'tests', 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8'), 'proposed NAP', NAP_BLOCKS);
 

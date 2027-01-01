@@ -3,7 +3,7 @@
        CL-01 ── SUB-FEEDER 1 (12C): L901 on A2 (its N01), N02 on A3, L902 on A5 (its N01), N02 on A6, N03 on A7
        CL-02 ── SUB-FEEDER 2 (12C): L906 on B2 (its N01), N02 on B3
        A2 ── SUB-FEEDER 3 (12C), L901's second cable: N03 on D1, N04 on D2
-   records and runs as the splicing details get them (vendor/odn/odn.js tree); toApp(name): the same as a project of the app. */
+   records and runs as the splicing details get them (modules/odn/odn.js tree); toApp(name): the same as a project of the app. */
 'use strict';
 const N = require('./_odn.cjs');
 /** o.no: runs left out (fids); o.box(id, boq): a pole's boxes changed; o.pts: more records [id, x, y, more]. */

@@ -1,12 +1,12 @@
 /* Regression test. The owner, 31 Dec 2026, asked whether Link along the roads on ACCESS and CORE should also add new poles in the spans over 75 m, as the ODN's Auto design does: "Yes, it should be and let the user adjust that pole if needed."
    Before: the cable went from one pole to the next as they stand, 80 to 120 m apart, with no pole proposed between them.
-   Found: 2026-12-30. Fixed in: Beta 8.0 / 2.46.0 (vendor/odn/link.js: way, mids, moved).
+   Found: 2026-12-30. Fixed in: Beta 8.0 / 2.46.0 (modules/odn/link.js: way, mids, moved).
    The rules, on every network type: no new span between two poles that stand there is over 75 m; the new poles are on the line between the two, evenly, clear of a road that crosses; a span the project has already gets none; one of them left out stays out; one moved by the
    user is there in the proposal, with the cable's length and the longest span as they are then; the towns with their poles 40 m apart get none.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every town is made up (_odntown.cjs).
    Run: node --test tests/regression/route-link-along-the-roads-long-spans.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), W = require('./_odntown.cjs'), L = require('../../app/vendor/odn/link.js'), O = require('../../app/vendor/odn/odn.js');
+const { test } = require('node:test'), assert = require('node:assert/strict'), W = require('./_odntown.cjs'), L = require('../../app/modules/odn/link.js'), O = require('../../app/modules/odn/odn.js');
 const at = (I, R) => new Map(I.records.concat(R.poles).map((r) => [r.id, r])), spans = (I, R) => { const by = at(I, R); return R.runs[0].path.slice(1).map((b, i) => O.dist(by.get(R.runs[0].path[i]), by.get(b))); };
 /** The poles of a straight street, so many metres apart. */
 const street = (...x) => { const r = [], recs = x.map((v, i) => W.rec(`a${i + 1}`, v, 6)); for (let i = 0; i <= 12; i++) r.push([i * 40, 0]); return { records: recs, runs: [], spans: [], lines: [], areas: [], roads: [W.road(r, 'Demo Street', 'residential')] }; };

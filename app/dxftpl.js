@@ -2212,7 +2212,7 @@
      next underground point of the route (a handhole, manhole or service box: a pit; a site, ODC or ODF: a pad; a pole: its foot), that point existing or
      proposed as it is, with its own symbol (the template's block) beside its name; the ground line; each part named with a leader as a drafter names it;
      its title and NOT TO SCALE under it. Drawn in millimetres as printed (riserDraw), then written on the detail page's paper or on the plan (riserPut).
-     The sizes: the CEF editor's own for a riser on an existing pole (vendor/cef/30_core.js: STD, riserParts, PVC_MM, beta 7.16), each one the user's
+     The sizes: the CEF editor's own for a riser on an existing pole (modules/cef/30_core.js: STD, riserParts, PVC_MM, beta 7.16), each one the user's
      where typed (riserDet: pipeD, pipeL, guardL, encW, encH, cdD, cdR, cdL); the conduit's length from the plan (the span to that point as the plan
      writes its UG civil length) unless typed. */
   /** (stage 11, riser detail) the CEF editor's standard: the messenger 5.5 m above the ground, the closure and loop 0.6 m above it (CLOZ), the encasement
@@ -2282,7 +2282,7 @@
       x, y, h, ha, va, rot } (a text), { t: 'b', name, x, y, size } (the end point's symbol)] } */
   /* ---------------- (beta 7.19, riser detail) the riser detail drawn with the CEF editor's own isometric model ----------------
      The owner (27 Nov, on beta 7.18): "Can you use the riser cable model of the CEF? it much more ok than this.. also check other model of the CEF that
-     can be reuse on this riser detail." The detail is the CEF editor's 3D model of a riser pole, drawn by the CEF's own code (vendor/cef/20_isokit.js,
+     can be reuse on this riser detail." The detail is the CEF editor's 3D model of a riser pole, drawn by the CEF's own code (modules/cef/20_isokit.js,
      what the CEF's isometric draws with): its scene with the hidden lines taken out (Scene), the pole (the CEF's: 0.27 m, tapered, 7.64 m above the
      ground and 1.5 m in it), the concrete encasement round its foot (encW across, encH tall: above and below the ground as the standard splits its
      0.406 + 1.32 m), the riser kit on the pole (riserKit: the G.I. pipe from the ground to pipeL, the U-guard on to pipeL + guardL, the stainless straps
@@ -2297,7 +2297,7 @@
       required from beside this file. null: not there (the detail then drawn as beta 7.18 drew it) */
   const cefIso = () => {
     if (CEFISO) return CEFISO; let k = null; // (not cached while not there: a page that loads it later)
-    try { k = (typeof self !== 'undefined' && self.GeCefIso) || (typeof globalThis !== 'undefined' && globalThis.GeCefIso) || null; if (!k && typeof module === 'object' && module.exports && typeof require === 'function') k = require(require('path').join(__dirname, 'vendor', 'cef', '20_isokit.js')); } catch (e) { k = null; }
+    try { k = (typeof self !== 'undefined' && self.GeCefIso) || (typeof globalThis !== 'undefined' && globalThis.GeCefIso) || null; if (!k && typeof module === 'object' && module.exports && typeof require === 'function') k = require(require('path').join(__dirname, 'modules', 'cef', '20_isokit.js')); } catch (e) { k = null; }
     return (CEFISO = k && typeof k.Scene === 'function' ? k : null);
   };
   /** (beta 7.19, riser detail) the model's measures (metres): the pole across, the conduit's depth (the CEF's usual depth), how much of the AE cable, the
@@ -3401,7 +3401,7 @@
     const odnA = (Array.isArray(job.areas) ? job.areas : []).filter((a) => a && Array.isArray(a.pts)).map((a) => ({ kind: 'area', name: a.name || '', pts: a.pts, k: `odn-${a.id}`, odn: a })), refs0 = Array.isArray(job.refs) ? job.refs : [];
     const odnCol = (a) => (/^#[0-9a-f]{6}$/i.test(a.color || '') ? 0x1000000 + parseInt(a.color.slice(1), 16) : null); // (its own colour)
     const odnLay = (a) => { const nm = a.k === 'cluster' ? 'ODN CLUSTER' : 'ODN NAP BOUNDARY'; addLayer(d, S, nm, a.k === 'cluster' ? 6 : 3); return nm; }, odnLt = ['DASHED', 'HIDDEN', 'DASHED2'].find((n) => S.ltypes.has(n)) || null;
-    /* ((beta 7.75) a.w: its width in mm; dashdot: a dash and two dots, a line type of the app's own, its lengths in mm as printed, wider with its width; a.bx: the line in its parts and the boxes on it (vendor/odn/odn.js, areaLines); none: the ring whole) */
+    /* ((beta 7.75) a.w: its width in mm; dashdot: a dash and two dots, a line type of the app's own, its lengths in mm as printed, wider with its width; a.bx: the line in its parts and the boxes on it (modules/odn/odn.js, areaLines); none: the ring whole) */
     const odnDd = (a) => { const k = Math.max(1, (+a.w || 0.25) / 0.7), nm = `ODN DASH DOT DOT${k > 1 ? ` ${k.toFixed(1)}` : ''}`; return addLtype(d, S, nm, 'NAP boundary __ . . __ . . __', [9, -1.3, 0.8, -1.3, 0.8, -1.3].map((v) => +(v * k).toFixed(3))) ? nm : odnLt; };
     const odnLine = (a) => { const lt = a.line === 'dashed' ? odnLt : a.line === 'dashdot' ? odnDd(a) : null; return { ...(odnCol(a) != null ? { color: odnCol(a) } : {}), lwt: +a.w > 0 ? Math.round(+a.w * 100) : a.line === 'thick' ? 50 : 25, ...(lt ? { lt } : {}), ...(a.line === 'dashdot' && lt !== odnLt ? { lts: +(1 / (parseFloat((d.headerVar('$LTSCALE') || [0, '1'])[1]) || 1)).toFixed(6) } : {}), gen: a.line === 'dashed' || a.line === 'dashdot' }; };
     const refDo = refs0.length || odnA.length ? { lay: null, names: [], pins: [], n: { pins: 0, lines: 0, areas: 0, outside: 0 } } : null; // (the names: placed after the landmarks, below)

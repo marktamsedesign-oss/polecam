@@ -178,7 +178,7 @@ test('only where one may go: not on a point that is not a pole (ok), the nearest
    post's) in each GEO sheet's BOQ table, each grounding where its pole is (job.pmiItems), the sheets adding up to the PMI; kept when there are more than eight
    added rows (the rows past the eighth dropped as before). The template's PMI table gets the same rows at its foot. */
 test('decision 3: the PMI\'s grounding row in each sheet\'s BOQ table, the sheets adding up to it; kept past the eighth added row', () => {
-  const path = require('node:path'), fs = require('node:fs'), T = require('../app/dxftpl.js'), G = require('../app/vendor/synth/dxfsynth.js');
+  const path = require('node:path'), fs = require('node:fs'), T = require('../app/dxftpl.js'), G = require('../app/modules/synth/dxfsynth.js');
   const KIT = T.withKit(fs.readFileSync(path.join(__dirname, 'fixtures', 'plan-seed-made-up-kit.dxf'), 'utf8')), E0 = 787000, N0 = 786000, pts = [], spans = [];
   for (let i = 0; i < 9; i++) pts.push({ id: `n${i + 1}`, poleId: `CC-${9101 + i}`, el: 'Pole', status: 'Proposed', mat: 'CC', tag: `CC-${9101 + i}`, label1: 'PROP.POLE', clamp: '8-10', E: E0 + i * 40, N: N0 + 6, lat: 7.1, lon: 125.6 + i * 0.00036, ground: i === 3 || i === 7 });
   for (let i = 1; i < 9; i++) spans.push({ ia: `n${i}`, ib: `n${i + 1}`, a: [pts[i - 1].E, pts[i - 1].N], b: [pts[i].E, pts[i].N], len: 40, lenW: 40, cable: 'F12' });

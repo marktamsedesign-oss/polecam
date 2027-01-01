@@ -1,0 +1,846 @@
+/* G-eSAA · Splicing details: the app's look (index.html's tokens, the Drawing's bar and round tools), one responsive page. The app's Theme:
+   Light (the default) or Dark (data-theme on <html>, set by the page's first script); in Dark the drawing stays a white sheet on a dark desk. */
+:root{--fs:1;
+  --bg:#eef1f6; --surface:#ffffff; --ink:#132033; --muted:#566175; --line:#d2d9e4; --line2:#e6ebf2;
+  --accent:#1b3a6b; --accent-ink:#ffffff; --navy:#0f2547; --navy-ink:#ffffff; --hi:#9cc1ff; --soft:#e8eefb;
+  --ok:#2b8a3e; --warn:#b35c00; --bad:#c92a2a; --info:#1971c2; --chip:#e4e9f1; --new:#d71920; --exist:#1f5fd6;
+  --shadow:0 2px 10px rgba(16,24,32,.14); --shadow2:0 1px 3px rgba(16,24,32,.10);
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif; --mono:ui-monospace,"Roboto Mono",Menlo,Consolas,monospace;
+  --exist-bg:#dbe7ff; --new-bg:#ffe3e3;
+  --r:12px; --tap:48px; --desk:#d9e0ea; --edit-on:#1864ab; --leg1:#d71920; --leg2:#7b3fbf; --leg3:#0b7285; --leg4:#e8590c;
+  color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0a1220;--surface:#121c2f;--ink:#e6ebf3;--muted:#9ca8bb;--line:#26344c;--line2:#1d2a40;--accent:#6d9cf0;--accent-ink:#06101f;--navy:#0b1830;--soft:#162442;--chip:#1c2a42;--desk:#070d18;--shadow:0 2px 12px rgba(0,0,0,.5);color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0a1220;--surface:#121c2f;--ink:#e6ebf3;--muted:#9ca8bb;--line:#26344c;--line2:#1d2a40;--accent:#6d9cf0;--accent-ink:#06101f;--navy:#0b1830;--soft:#162442;--chip:#1c2a42;--desk:#070d18;--shadow:0 2px 12px rgba(0,0,0,.5);color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:400 calc(14px * var(--fs))/1.4 var(--sans);-webkit-text-size-adjust:100%;overflow:hidden}
+button{font:inherit;color:inherit}
+svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.app{position:fixed;inset:0;display:flex;flex-direction:column}
+/* the header, as the app's sheets have it */
+.hdr{flex:none;display:flex;align-items:center;gap:6px;min-height:56px;padding:6px 10px;background:var(--navy);color:var(--navy-ink);box-shadow:0 1px 0 rgba(0,0,0,.2)}
+.hdr .back{width:40px;height:40px;border:0;background:none;border-radius:50%;display:grid;place-items:center;cursor:pointer}
+.hdr .ttl{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;border:0;background:none;padding:2px 6px;border-radius:8px;text-align:left}
+.hdr .ttl small{font-size:calc(11px * var(--fs));opacity:.75;white-space:nowrap}
+.hdr .ttl b{font-size:calc(16px * var(--fs));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.hbtn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:1px solid rgba(255,255,255,.28);border-radius:999px;background:rgba(255,255,255,.06);color:var(--navy-ink);cursor:pointer;font-weight:600;white-space:nowrap}
+.hbtn:hover{background:rgba(255,255,255,.14)}
+.body{flex:1;min-height:0;display:flex}
+.stagewrap{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+/* the Drawing's row of tools */
+.drwrow{flex:none;display:flex;align-items:stretch;gap:2px;padding:4px 8px;background:var(--surface);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.drwrow::-webkit-scrollbar{display:none}
+.rb{flex:none;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:54px;min-height:48px;padding:3px 6px;border:1px solid transparent;border-radius:9px;background:none;cursor:pointer;font:600 calc(10.5px * var(--fs))/1.1 var(--sans);white-space:nowrap}
+.rb:hover{background:rgba(127,127,127,.12)}.rb[disabled]{opacity:.35;cursor:default;background:none}
+.rb svg.i{width:23px;height:23px}
+.rsep{flex:none;width:1px;background:var(--line);margin:6px 4px}
+.vseg{flex:none;display:inline-flex;align-self:center;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.vseg button{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:56px;min-height:46px;padding:3px 8px;border:0;background:none;font:600 calc(10.5px * var(--fs))/1.1 var(--sans);cursor:pointer}
+.vseg button[aria-pressed=true]{background:var(--edit-on);color:#fff}
+.vseg.v2 button[aria-pressed=true]{background:var(--ink);color:var(--surface)}
+.rb .badge{position:absolute}
+/* the stage: the A3 sheet on the desk */
+.stage{position:relative;flex:1;min-height:0;background:var(--desk);overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.stage svg#sv{position:absolute;inset:0;width:100%;height:100%;display:block}
+.stage.edit{cursor:default}.stage.panning{cursor:grabbing}
+#sv .sheet{filter:drop-shadow(0 2px 6px rgba(0,0,0,.18))}
+#sv g[data-part]{cursor:pointer}
+#sv .selbox{fill:none;stroke:#1c7ed6;stroke-width:.35;stroke-dasharray:1.4 .9;vector-effect:non-scaling-stroke}
+#sv .selbox.v{stroke-width:1.6}
+#sv .hv{fill:rgba(28,126,214,.08);stroke:#1c7ed6;stroke-width:1;vector-effect:non-scaling-stroke}
+#sv .hdl{fill:#fff;stroke:#1c7ed6;stroke-width:1.6;vector-effect:non-scaling-stroke;cursor:nwse-resize}
+#sv .hdl.rot{cursor:grab}
+#sv .hdl.cend{fill:#1c7ed6;stroke:#fff;cursor:move}
+#sv .flash{fill:rgba(255,212,59,.35);stroke:#f08c00;stroke-width:2;vector-effect:non-scaling-stroke;animation:fl 1.2s ease-out 2}
+@keyframes fl{0%{opacity:1}100%{opacity:.25}}
+/* the round tools (lower right), the chip of what was changed by hand, the information line, as on the Drawing */
+.rtools{position:absolute;right:12px;bottom:14px;display:flex;flex-direction:column;gap:10px;z-index:4}
+.round{width:var(--tap);height:var(--tap);border-radius:50%;border:1px solid var(--line);background:var(--surface);box-shadow:var(--shadow);display:grid;place-items:center;cursor:pointer;font-size:22px;line-height:1}
+.round svg.i{width:22px;height:22px}
+.round[aria-pressed=true]{background:var(--ink);color:var(--surface);border-color:var(--ink)} /* (stage 32, item 91: the Select box tool on) */
+#stage.edit.boxing{cursor:crosshair}
+#stage.carrying,#stage.carrying *{cursor:copy!important}
+#stage.spacepan,#stage.spacepan *{cursor:grab!important}
+#stage.spacepan.panning,#stage.spacepan.panning *{cursor:grabbing!important}
+.chg{position:absolute;right:76px;top:12px;z-index:5;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:999px;border:1.5px solid #1c7ed6;background:var(--surface);color:var(--ink);font-weight:600;cursor:pointer;box-shadow:var(--shadow2)}
+.chg b{color:#1c7ed6}
+.viewchip{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:3;padding:5px 12px;border-radius:999px;background:var(--navy);color:#fff;font:700 calc(12px * var(--fs))/1.2 var(--sans);box-shadow:var(--shadow2);pointer-events:none;white-space:nowrap}
+#info{position:absolute;left:12px;right:80px;bottom:14px;z-index:4;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-radius:12px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);font-size:calc(13px * var(--fs))}
+#info[hidden]{display:none}
+#info .btn{min-height:36px}
+/* the Drawing's bar (drwtb): the name of what is selected, its tools, More, Done */
+.drwtb{position:absolute;left:8px;right:72px;top:8px;z-index:7;display:flex;flex-wrap:wrap;align-items:stretch;gap:2px;padding:4px 6px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.2)}
+.drwtb[hidden]{display:none}
+.drwtbn{align-self:center;display:flex;flex-direction:column;justify-content:center;min-width:0;max-width:230px;padding:0 10px 0 6px;margin-right:2px;border-right:1px solid var(--line);line-height:1.2}
+.drwtbn b{font-size:calc(13px * var(--fs));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.drwtbn small{color:var(--muted);font-size:calc(11px * var(--fs));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drwtbb{position:relative;flex:none;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:54px;min-height:50px;padding:4px 6px;border:1px solid transparent;border-radius:9px;background:none;cursor:pointer;font:600 calc(10.5px * var(--fs))/1.1 var(--sans);white-space:nowrap}
+.drwtbb:hover{background:rgba(127,127,127,.12)}.drwtbb[aria-pressed=true]{background:var(--ink);color:var(--surface)}.drwtbb[disabled]{opacity:.35;cursor:default}
+.drwtbb svg.i{width:23px;height:23px}
+.drwtbb .sw{width:23px;height:23px;border-radius:50%;border:2px solid var(--surface);box-shadow:0 0 0 1.5px var(--muted)}
+.drwtbb.go{color:#fff;background:#1c7ed6;border-radius:9px}.drwtbb.go:hover{background:#1971c2}
+.drwtbpair{display:inline-flex;align-items:stretch;position:relative}.drwtbpair i{position:absolute;bottom:3px;left:0;right:0;text-align:center;font:600 calc(10.5px * var(--fs))/1 var(--sans);font-style:normal;pointer-events:none}
+.drwtbpair .drwtbb{min-width:44px;padding:6px 2px 18px}.drwtbpair .drwtbb>span{display:none}
+.drwtbmore{position:absolute;right:0;top:calc(100% + 6px);display:none;flex-direction:column;gap:6px;min-width:250px;max-width:min(440px,calc(100vw - 24px));padding:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.2);z-index:8}
+.drwtb.xopen .drwtbmore{display:flex}
+.drwtbmore b{font:700 calc(11px * var(--fs)) var(--sans);color:var(--muted);padding:0 4px}
+.drwtbmore .grp{display:flex;flex-wrap:wrap;gap:4px}
+.drwtbmore .drwtbb{flex-direction:row;justify-content:flex-start;min-height:40px;padding:4px 11px 4px 8px;gap:7px;border-color:var(--line);font-size:calc(12.5px * var(--fs))}
+.pal{position:absolute;left:6px;top:calc(100% + 6px);display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.2);max-width:calc(100vw - 40px);z-index:8}
+.pal[hidden]{display:none}
+.pal button{width:36px;height:36px;border-radius:50%;border:2px solid var(--surface);box-shadow:0 0 0 1.5px var(--line);cursor:pointer;padding:0}
+.pal button[aria-pressed=true]{box-shadow:0 0 0 3px #1c7ed6}
+.pal button.asplan{background:conic-gradient(#e03131,#f59f00,#2f9e44,#1098ad,#1c7ed6,#ae3ec9,#e03131);position:relative}.pal button.asplan::after{content:'';position:absolute;inset:9px;border-radius:50%;background:var(--surface)}
+.pal button.off{background:linear-gradient(135deg,transparent 46%,#e03131 46%,#e03131 54%,transparent 54%),#fff}
+.pal .hlpick{position:relative;width:36px;height:36px;border-radius:50%;overflow:hidden;border:2px solid var(--surface);box-shadow:0 0 0 1.5px var(--line);background:conic-gradient(#ff0,#c8f7c5,#cde8ff,#ffd1e8,#ffd8a8,#ff0);cursor:pointer}
+.pal .hlpick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}
+.pal small{flex-basis:100%;max-width:300px;font-size:calc(11.5px * var(--fs));color:var(--muted)}
+/* the panel: at the right on a computer, a sheet from the foot on a phone */
+.panel{flex:none;width:400px;display:flex;flex-direction:column;background:var(--surface);border-left:1px solid var(--line);min-height:0;z-index:6}
+.phead{flex:none;padding:12px 14px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.grab{display:none}
+/* (stage 33, item 100) the panel's edge: dragged, the panel wider or narrower (kept on this device) */
+.panel{position:relative}
+.pgrip{position:absolute;left:-4px;top:0;bottom:0;width:9px;cursor:col-resize;z-index:7;touch-action:none}
+.pgrip::after{content:'';position:absolute;left:3px;top:50%;width:3px;height:44px;margin-top:-22px;border-radius:2px;background:var(--line);opacity:0;transition:opacity .15s}
+.pgrip:hover::after,.pgrip:focus-visible::after,.pgrip.on::after{opacity:1;background:#1c7ed6}
+.pgrip:focus-visible{outline:none}
+body.psize,body.psize *{cursor:col-resize!important;user-select:none!important}
+.panel.dragh{transition:none}
+.pbody{flex:1;min-height:0;overflow:auto;padding:10px 14px 24px;overscroll-behavior:contain}
+.status{display:flex;align-items:center;gap:10px}
+.ring{--p:0;flex:none;width:44px;height:44px;border-radius:50%;background:conic-gradient(var(--ok) calc(var(--p) * 1%),var(--line2) 0);display:grid;place-items:center}
+.ring span{width:34px;height:34px;border-radius:50%;background:var(--surface);display:grid;place-items:center;font:800 calc(13px * var(--fs)) var(--sans)}
+.status .st{flex:1;min-width:0}.status .st b{display:block;font-size:calc(15px * var(--fs))}.status .st small{color:var(--muted)}
+.next{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:48px;padding:8px 14px;border-radius:12px;border:0;background:#1971c2;color:#fff;font-weight:700;cursor:pointer;text-align:left;box-shadow:var(--shadow2)}
+.next:hover{background:#1864ab}.next small{display:block;font-weight:500;opacity:.9}.next.ready{background:#237a37}
+.sec{margin:14px 0 6px;font:800 calc(11.5px * var(--fs)) var(--sans);letter-spacing:.04em;color:var(--muted);text-transform:uppercase;display:flex;justify-content:space-between;align-items:center}
+.sec small{text-transform:none;font-weight:600;letter-spacing:0}
+.item{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:8px 10px;margin:0 0 6px;border:1px solid var(--line);border-radius:12px;background:var(--surface);cursor:pointer;text-align:left}
+.item:hover{border-color:#1c7ed6}
+.item .ic{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:var(--chip);color:var(--muted)}
+.item.todo .ic{background:#fff4e6;color:#e8590c}.item.todo .ic::before{content:'★'}
+.item.done .ic{background:#ebfbee;color:var(--ok)}.item.done .ic::before{content:'✓'}
+.item.bad{border-color:#ffa8a8;background:#fff5f5}.item.bad .ic{background:#ffe3e3;color:var(--bad)}.item.bad .ic::before{content:'!'}
+.item.soft .ic{background:var(--soft);color:var(--info)}.item.soft .ic::before{content:'i'}
+.item .tx{flex:1;min-width:0}.item .tx b{display:block;font-size:calc(13.5px * var(--fs))}.item .tx small{display:block;color:var(--muted);font-size:calc(12px * var(--fs));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .go{flex:none;color:var(--muted);font-size:18px}
+.item .sw{width:12px;height:12px;border-radius:50%;flex:none}
+.legcard{border:1px solid var(--line);border-radius:12px;padding:10px;margin:0 0 8px}
+.legcard h4{margin:0 0 6px;display:flex;align-items:center;gap:8px;font-size:calc(13.5px * var(--fs))}
+.legdot{display:inline-block;width:12px;height:12px;border-radius:50%;flex:none;background:var(--lc,var(--leg1))}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chip{min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--chip);cursor:pointer;font-weight:600;font-size:calc(13px * var(--fs))}
+.chip.lit,.chip[aria-pressed=true]{background:var(--navy);color:#fff;border-color:var(--navy)}
+.chip.sm{min-height:32px;padding:0 10px;font-size:calc(12px * var(--fs))}
+.chip.t-tested[aria-pressed=true]{background:var(--ok);border-color:var(--ok)}.chip.t-spliced[aria-pressed=true]{background:#e8590c;border-color:#e8590c}.chip.t-future[aria-pressed=true]{background:#868e96;border-color:#868e96}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface);cursor:pointer;font-weight:700}
+.btn.primary{background:#1971c2;color:#fff;border-color:#1971c2}.btn.wide{width:100%}.btn.ghost{background:none}.btn.sm{min-height:34px;padding:0 10px;font-size:calc(12.5px * var(--fs))}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.lead{color:var(--muted);margin:4px 0 10px}
+.ptop{display:flex;align-items:center;gap:6px;margin:-2px 0 8px}
+.ptop .bk{border:0;background:none;color:#1c7ed6;font-weight:700;cursor:pointer;padding:6px 4px;min-height:36px}
+.ptop h3{margin:0;font-size:calc(16px * var(--fs));flex:1}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:calc(12.5px * var(--fs));margin:6px 0 10px}.kv dt{color:var(--muted)}.kv dd{margin:0;font-weight:600}
+.msg{padding:8px 10px;border-radius:10px;margin:8px 0;font-size:calc(13px * var(--fs))}
+.msg.bad{background:#fff5f5;border:1px solid #ffa8a8;color:#a51111}.msg.ok{background:#ebfbee;border:1px solid #b2f2bb;color:#1b6b2a}.msg.info{background:var(--soft);border:1px solid #c5d6f5;color:#1b3a6b}.msg.warn{background:#fff4e6;border:1px solid #ffd8a8;color:#8a4600}
+.mono{font-family:var(--mono)}
+.field{display:flex;flex-direction:column;gap:4px;margin:8px 0}.field label{font-size:calc(12px * var(--fs));color:var(--muted);font-weight:600}
+.field input[type=text],.field input[type=date],.field input[type=number],.field textarea{min-height:42px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit}
+.field textarea{min-height:110px;font-family:var(--mono)}
+.check{display:flex;align-items:center;gap:8px;min-height:40px}.check input{width:20px;height:20px}
+.opt{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:8px 12px;margin:0 0 6px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);cursor:pointer;text-align:left}
+.opt[aria-pressed=true]{border-color:#1c7ed6;background:#e7f5ff}.opt .tx{flex:1}.opt .tx b{display:block}.opt .tx small{color:var(--muted)}
+.opt .box{flex:none;width:22px;height:22px;border-radius:6px;border:2px solid var(--muted);display:grid;place-items:center;font-weight:900;color:#fff}
+.opt[aria-pressed=true] .box{background:#1c7ed6;border-color:#1c7ed6}.opt[aria-pressed=true] .box::before{content:'✓'}
+/* the splice panel: each cable's buffers as coloured tubes and fibers, the joins between them */
+.spl{position:relative;margin:6px 0 4px}
+.spl svg{width:100%;height:auto;display:block;touch-action:none;user-select:none}
+.spl .dot{cursor:pointer}
+.legchips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.legchips button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);cursor:pointer;font-weight:700}
+.legchips button[aria-pressed=true]{border-color:var(--lc);box-shadow:0 0 0 2px var(--lc) inset}
+.spltip{font-size:calc(12px * var(--fs));color:var(--muted);margin:2px 0 6px}
+.ports{display:flex;flex-direction:column;gap:4px;margin:8px 0}
+.prow{display:flex;align-items:center;gap:4px}
+.prow .ph{flex:none;width:64px;min-height:30px;border-radius:8px;border:1px solid var(--line);background:var(--surface);display:flex;align-items:center;gap:4px;padding:0 6px;font:700 calc(11px * var(--fs)) var(--sans);cursor:pointer}
+.prow .ph i{width:10px;height:10px;border-radius:50%;background:var(--tc);border:1px solid rgba(0,0,0,.25)}
+.prow .pcs{display:grid;grid-template-columns:repeat(12,1fr);gap:3px;flex:1}
+.pc{min-height:28px;border-radius:6px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;font:600 calc(10.5px * var(--fs)) var(--mono);cursor:pointer;position:relative}
+.pc.live{background:repeating-linear-gradient(135deg,#adb5bd 0 3px,#dee2e6 3px 6px);color:#212529}
+.pc.leg{background:var(--lc);color:#fff;border-color:var(--lc)}
+.pc.bad{outline:2.5px solid var(--bad);outline-offset:1px;animation:fl 1s 2}
+/* (stage 38, item 145) the ports several at once: a drag over them (lit as it goes), the picked */
+.ports .pcs{touch-action:none;user-select:none;-webkit-user-select:none}.pc.msv,.pc.ms{outline:2.5px solid #1971c2;outline-offset:1px;position:relative;z-index:1}.pc.ms::before,.pc.msv::before{content:"";position:absolute;right:-3px;top:-3px;width:8px;height:8px;border-radius:50%;background:#1971c2;border:1.5px solid #fff}.ports.pmon .ph{border-style:dashed}
+.tubes{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.tube{display:flex;align-items:center;gap:8px;width:100%;min-height:46px;padding:6px 8px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer;text-align:left}
+.tube[aria-pressed=true]{border-color:#868e96;background:repeating-linear-gradient(135deg,#f1f3f5 0 6px,#e9ecef 6px 12px)}
+.tube .tt{flex:none;width:92px;display:flex;align-items:center;gap:6px;font-weight:700;font-size:calc(12px * var(--fs))}.tube .tt i{width:14px;height:14px;border-radius:50%;background:var(--tc);border:1px solid rgba(0,0,0,.25)}
+.tube .tt em{display:block;font-style:normal;color:var(--muted);font-weight:500;font-size:calc(10.5px * var(--fs))}
+.tube .dots{display:flex;gap:2px;flex-wrap:wrap}.tube .dots i{width:9px;height:9px;border-radius:50%;background:var(--fc);border:1px solid rgba(0,0,0,.3)}
+.tube .st{margin-left:auto;font-size:calc(11.5px * var(--fs));color:var(--muted);text-align:right}
+.tube.leg .st{color:var(--new);font-weight:700}
+/* overlays */
+.ovl{position:fixed;inset:0;z-index:40;background:rgba(10,18,32,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+.ovl[hidden]{display:none}
+.dlg{width:min(640px,100%);max-height:calc(100% - 16px);overflow:auto;background:var(--surface);border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.35);padding:16px}
+.dlg.wide{width:min(1180px,100%)}
+.dlg h2{margin:0 0 4px;font-size:calc(19px * var(--fs))}.dlg .x{float:right;border:0;background:var(--chip);width:40px;height:40px;border-radius:50%;cursor:pointer;font-size:18px}
+.sheets{display:flex;gap:12px;min-height:0}
+.shlist{flex:none;width:170px;display:flex;flex-direction:column;gap:6px}
+.shlist button{min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--surface);cursor:pointer;text-align:left;padding:6px 10px;font-weight:600}
+.shlist button[aria-pressed=true]{background:var(--navy);color:#fff;border-color:var(--navy)}
+.shview{flex:1;min-width:0;background:var(--desk);border-radius:10px;padding:8px}.shview svg{width:100%;height:auto;display:block;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.pulse{outline:3px solid #ffd43b !important;outline-offset:3px;animation:pul 1.2s ease-in-out 3}
+@keyframes pul{50%{outline-color:#f08c00}}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:70;max-width:min(560px,calc(100vw - 24px));padding:10px 16px;border-radius:12px;background:#132033;color:#fff;box-shadow:var(--shadow);font-weight:600}
+.toast[hidden]{display:none}
+.toast{pointer-events:none} /* (stage 38: words only; a tap goes to what is under it, a question's buttons on a phone) */
+/* a phone: the header shorter, the Drawing's bar at the foot by the thumb, the panel a sheet over the drawing */
+.splhd{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;margin:4px 0 2px;align-items:center}.splhd .sw{min-width:36px;padding:0}
+.splhd .sh{display:flex;flex-direction:column;gap:2px;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.splhd .sh.R{text-align:right;align-items:flex-end}.splhd .sh.R .stp{justify-content:flex-end}
+.splhd .sh b{font-size:calc(12.5px * var(--fs));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.splhd .sh small{color:var(--muted);font-size:calc(11px * var(--fs))}
+.splhd .stp{display:flex;align-items:center;gap:4px;margin-top:4px;flex-wrap:wrap}.splhd .stp b{min-width:52px;text-align:center;font-size:calc(12px * var(--fs))}.splhd .stp .btn{min-height:34px;min-width:32px;padding:0}
+.spl svg .th{font:700 10.5px var(--sans);fill:var(--ink)}.spl svg .tm{font-weight:500;fill:var(--muted);font-size:9.5px}
+.spl svg .fn{font:600 10px var(--mono);fill:var(--ink)}.spl svg .fn.us{fill:var(--muted)}
+.spl svg .tb{cursor:pointer}.spl svg .dot{cursor:pointer}.spl svg .dot.us{cursor:not-allowed}
+.spl svg .dot:hover circle:last-of-type{stroke:#1c7ed6;stroke-width:1.6}
+.spl svg .join{fill:none;stroke-linecap:round}.spl svg .thru{stroke:#adb5bd;stroke-width:.7;stroke-dasharray:2 2}
+.spl svg circle.bad{fill:#ff6b6b;fill-opacity:.35;stroke:#e03131;stroke-width:2;animation:fl .5s 3}
+.spllg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:calc(11.5px * var(--fs));color:var(--muted);margin:2px 0 4px}
+.spllg span{display:inline-flex;align-items:center;gap:5px}.spllg .d{width:11px;height:11px;border-radius:50%;background:#1f5fd6;border:1px solid #444;display:inline-block}
+.spllg .d.lg{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--leg1,#d71920)}.spllg .d.ot{box-shadow:0 0 0 2px #fff,0 0 0 3.5px #7b3fbf;opacity:.8}.spllg .d.us{opacity:.3;border-style:dashed}.spllg .d.pk{box-shadow:0 0 0 4px #ffd43b}
+.toast.bad{background:#c92a2a}
+.chg[hidden]{display:none}
+/* (demo 2) a closure as an intersection: its face (the main's oval port, the round ports), the splices table, a splice's bar */
+.spl.face{background:var(--soft);border-radius:12px;padding:4px}
+.spl svg .fbase{fill:#2b2f36;stroke:#111;stroke-width:1.5}.spl svg .fring{fill:#3a3f48;stroke:#555;stroke-width:1}
+.spl svg .foval{fill:#24272d;stroke:#ff8c1a;stroke-width:2;stroke-dasharray:3 2}
+.spl svg .fport{cursor:pointer}.spl svg .fport circle{stroke:#111;stroke-width:1.4}.spl svg .fport.ex circle{fill:#1f5fd6}.spl svg .fport.nw circle{fill:#d71920}
+.spl svg .fport.on circle{stroke:#ffd43b;stroke-width:3.4}.spl svg .fport.free circle{fill:#2b2f36;stroke:#888;stroke-dasharray:2 2}.spl svg .fport.free text{fill:#bbb;font:700 12px var(--sans);text-anchor:middle}
+.spl svg .fhole.free{fill:#1b1d22;stroke:#666}
+.spl svg .fsz{fill:#fff;font:800 9.5px var(--sans);text-anchor:middle;pointer-events:none}
+.spl svg .flab{fill:var(--ink);font:700 9px var(--sans)}.spl svg .flab2{fill:var(--muted);font:500 8px var(--sans)}.spl svg .flead{stroke:#8a93a3;stroke-width:.8;fill:none}.spl svg .fport.on .flab{fill:#1c7ed6}
+.spl svg .fjoin{fill:none;stroke-width:3;stroke-linecap:round;opacity:.95}.spl svg .fexp{fill:none;stroke:#9fb6e6;stroke-width:2.2;stroke-dasharray:1 3;stroke-linecap:round}
+.spl svg .fcount{fill:#fff;font:800 9px var(--sans);text-anchor:middle;paint-order:stroke;stroke:#2b2f36;stroke-width:3px}.spl svg .fcount.ex{fill:#cfdcf7}
+.spl svg .join{fill:none;stroke-linecap:round;cursor:pointer}.spl svg .join.on{filter:drop-shadow(0 0 2px #ffd43b)}
+.spl svg .dot.xp .fn{fill:var(--muted)}
+.npair{align-items:center;margin:6px 0 0}.npair .lbl{font-size:calc(12px * var(--fs));color:var(--muted);margin-right:4px}
+.selbar{border:1.5px solid #ffd43b;background:#fffbe6;border-radius:12px;padding:8px 10px;margin:6px 0}.selbar b{display:block;font-size:calc(13px * var(--fs))}.selbar small{color:var(--muted)}
+.chip.bad{border-color:#ffa8a8;color:#c92a2a}.chip.xs{min-height:26px;padding:0 8px;font-size:calc(11px * var(--fs))}
+.chip.st-tested[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#fff}.chip.st-spliced[aria-pressed=true]{background:#e8590c;border-color:#e8590c;color:#fff}
+.chip.st-planned[aria-pressed=true]{background:#1c7ed6;border-color:#1c7ed6;color:#fff}.chip.st-future[aria-pressed=true]{background:#868e96;border-color:#868e96;color:#fff}
+.stbl{display:flex;flex-direction:column;gap:6px;margin:6px 0}
+.srow{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-left:4px solid var(--lc);border-radius:10px;background:var(--surface)}
+.srow .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.srow .tx b{font-size:calc(12.5px * var(--fs));font-weight:600}.srow .tx small{color:var(--muted);font-size:calc(11.5px * var(--fs))}.srow .chips{margin:4px 0 0}
+.srow .legdot{margin-top:4px}
+.field2{display:grid;grid-template-columns:2fr 1fr;gap:8px}
+.spllg .d.xp{opacity:.55}
+@media (max-width:899px){
+  .hdr{min-height:52px;padding:4px 6px;gap:4px}.hdr .ttl b{font-size:calc(14.5px * var(--fs))}.hbtn{padding:0 10px;min-height:36px}.hbtn .lbl{display:none}
+  .body{position:relative}
+  .panel{position:absolute;left:0;right:0;bottom:0;width:auto;max-height:calc(100% - 8px);border-left:0;border-top:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.22);transition:height .2s ease}
+  .panel.peek{height:var(--peek,88px)}.panel.half{height:58%}.panel.full{height:calc(100% - 8px)}
+  .grab{display:block;width:44px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 2px;cursor:grab}
+  .pgrip{display:none}.phead{touch-action:none}
+  .phead{padding:6px 12px 8px;cursor:pointer}
+  .stage{padding-bottom:var(--peek,88px)}
+  .drwtb{left:6px;right:6px;top:auto;bottom:calc(var(--peek,88px) + 10px)}
+  .drwtbn{flex-basis:100%;flex-direction:row;align-items:baseline;gap:6px;max-width:none;margin:0;padding:1px 6px 0;border-right:0}.drwtbn small::before{content:'· '}
+  .drwtbb,.drwtbpair .drwtbb{min-width:44px;padding:3px 2px;font-size:calc(10px * var(--fs))}.drwtb{gap:0;padding:3px 4px}
+  .drwtbmore{top:auto;bottom:calc(100% + 6px);left:-1px;right:-1px;min-width:0;max-width:none}
+  .pal{top:auto;bottom:calc(100% + 6px)}
+  .rtools{bottom:calc(var(--peek,88px) + 12px);right:8px;gap:8px}body.pup .rtools{visibility:hidden}.round{width:44px;height:44px}
+  #info{bottom:calc(var(--peek,88px) + 12px);right:64px;left:8px}
+  /* (beta 7.70) a note over the drawing: one line on a phone, a tap reads it all */
+  .nfold{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vonly.nmore,span.nmore{position:relative;padding-right:34px;cursor:pointer}.nmore::after{content:'';position:absolute;right:14px;top:50%;width:8px;height:8px;margin-top:-7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}.nmore.nopen::after{margin-top:-2px;transform:rotate(225deg)}
+  .toast{bottom:calc(var(--peek,88px) + 14px)}
+  #cefSwap{display:flex;align-items:center;gap:8px}#cefSwap[hidden]{display:none}#cefSwapT{flex:1;min-width:0}
+  .chg{right:8px;top:8px}
+  .viewchip{top:8px;left:8px;transform:none}
+  .sheets{flex-direction:column}.shlist{width:auto;flex-direction:row;overflow-x:auto}.shlist button{flex:none}
+  .dlg{padding:14px;border-radius:14px}.ovl{padding:8px;align-items:flex-end}
+}
+/* (demo 3) the enclosures' limits, a dummy NAP's face, Other… at a time, an existing cable added by hand */
+.spl svg .fcnt{fill:var(--ink);font:800 11px var(--sans)}.spl svg .fcnt.over{fill:#c92a2a}
+.spl svg .fdrop{fill:#1d2026;stroke:#6b7280;stroke-width:1}.spl svg .fdrop.on{fill:#fab005;stroke:#fff}.spl svg .fdrop.over{fill:#e03131;stroke:#fff}.spl svg .flab3.bad{fill:#ff8787}.spl svg .flab3{fill:#e9ecef;font:600 8px var(--sans)}
+.npair{flex-wrap:wrap}.nother{display:inline-flex;gap:4px;align-items:center}.nother input{width:64px;min-height:32px;font:600 14px var(--mono, monospace);padding:2px 6px;border:1px solid var(--line, #c9ced6);border-radius:8px}
+#encSize{margin:4px 0 2px}#encSize .lbl{font-size:calc(12px * var(--fs));color:var(--muted);margin-right:4px}
+.chips.xtubes .tdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;border:1px solid #555;vertical-align:-1px}
+.dlg select{width:100%;min-height:36px;font:inherit;padding:4px 6px;border:1px solid var(--line, #c9ced6);border-radius:8px;background:#fff}
+.lanesbtn{position:absolute;left:50%;top:44px;transform:translateX(-50%);z-index:3;padding:4px 10px;border-radius:999px;border:1px solid var(--navy);background:#fff;color:var(--navy);font:600 calc(11.5px * var(--fs))/1.2 var(--sans);box-shadow:var(--shadow2);cursor:pointer;white-space:nowrap;min-height:30px}
+.lanesbtn small{color:var(--muted);font-weight:500;margin-left:4px}
+@media (max-width:899px){.lanesbtn{left:8px;transform:none;top:40px}}
+.xform .xf{display:flex;flex-direction:column;gap:3px;margin:8px 0}.xform .xf label{font:600 calc(13px * var(--fs)) var(--sans)}.xform .xf label small{color:var(--muted);font-weight:500}
+.xform .xf input,.xform .xf select{width:100%;box-sizing:border-box;min-height:38px;font:500 15px var(--sans);padding:4px 8px;border:1px solid var(--line, #c9ced6);border-radius:8px;background:#fff}
+.xform .xf input.mono{font-family:var(--mono, ui-monospace, monospace)}
+/* (demo 4) what is worked on: the enclosure's halo, the connection being set (a moving dash; still for reduced motion) */
+#selL .workbox{fill:#f59f00;fill-opacity:.07;stroke:#f59f00;stroke-width:3px;vector-effect:non-scaling-stroke;animation:workpulse 1.6s ease-in-out infinite}
+@keyframes workpulse{0%,100%{stroke-opacity:.35}50%{stroke-opacity:1}}
+/* the moving dash: its width and dashes set by the page in the sheet's units for the zoom (on the .flow group), its keyframes too (#flowKf:
+   one dash period, no jump when it loops; demo 7, item 52) */
+#selL .flow polyline{fill:none;stroke:var(--fc,#d71920);stroke-opacity:.5;stroke-linecap:butt;stroke-linejoin:round;animation:flowdashU .9s linear infinite}
+@media (prefers-reduced-motion:reduce){#selL .workbox,#selL .flow polyline{animation:none}#selL .flow polyline{stroke-dasharray:none;stroke-opacity:.4}}
+/* (demo 4) the simpler panel: one short line per item */
+.compact .item{min-height:44px;padding-top:6px;padding-bottom:6px}.compact .item .tx b,.compact .item .tx small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.compact .item .tx{min-width:0}
+.compact .sec{margin-top:12px}
+.fold{display:flex;align-items:center;gap:6px;width:100%;min-height:40px;margin:8px 0 2px;padding:6px 10px;border:1px solid var(--line,#d9dde3);border-radius:10px;background:#fff;font:600 calc(13px * var(--fs)) var(--sans);color:var(--ink);cursor:pointer;text-align:left}
+.fold small{color:var(--muted);font-weight:500;flex:1}
+.morebtn{margin:2px 0 6px}
+.crow{display:flex;align-items:center;gap:6px;width:100%;min-height:42px;margin:4px 0;padding:6px 10px;border:1px solid var(--line,#d9dde3);border-left:4px solid var(--lc);border-radius:10px;background:#fff;cursor:pointer;font:500 calc(12.5px * var(--fs)) var(--sans);color:var(--ink);text-align:left;overflow:hidden}
+.crow b{white-space:nowrap}.crow .cway{display:flex;align-items:center;gap:2px;flex:1;min-width:0;overflow:hidden;white-space:nowrap}.crow .cway i{font-style:normal;background:#eef1f5;border-radius:999px;padding:1px 6px;font-size:calc(11.5px * var(--fs));overflow:hidden;text-overflow:ellipsis;max-width:110px}.crow .cway em{font-style:normal;color:var(--muted)}
+.crow .cp{font:600 calc(11.5px * var(--fs)) var(--mono);color:var(--muted);white-space:nowrap}.crow .cst{font-size:calc(11px * var(--fs));padding:1px 6px;border-radius:999px;background:#f1f3f5;white-space:nowrap}
+.boqt{border:1px solid var(--line,#d9dde3);border-radius:10px;padding:6px 10px;margin:2px 0 8px;background:#fff}.boqt div{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-bottom:1px dashed #e6e8eb;font-size:calc(12.5px * var(--fs))}.boqt div:last-of-type{border-bottom:0}.boqt b{text-align:right}
+.npair .useg{display:inline-flex;gap:2px;margin-right:6px;padding:2px;border-radius:999px;background:#eef1f5}.nsum{font-size:calc(12px * var(--fs));color:var(--muted);margin-left:4px}
+.addbar{margin:4px 0}.cvrow{cursor:default}
+.crow .legdot{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--lc);color:#fff;font:700 10px var(--sans);flex:none}
+.crow .cway{display:block;flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:#eef1f5;border-radius:999px;padding:2px 9px;font-size:calc(12px * var(--fs))}
+/* (demo 5) item 14: what one tap selected, its amber halo; the information line in View and Edit */
+#selL .pick{fill:#f59f00;fill-opacity:.06;stroke:#f59f00;stroke-width:2.4px;vector-effect:non-scaling-stroke}
+#info{flex-wrap:nowrap;gap:8px;padding:6px 8px 6px 10px;min-height:48px}
+#info .ik{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:#fff4e6;color:#d9480f}
+#info .iw{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#info .iw .ib2{color:var(--ink)}#info .iw .dbl{color:var(--muted);font-size:calc(11.5px * var(--fs))}#info .iw .hb{color:#1c7ed6}
+#info .btn{flex:none;min-height:40px}#info .btn.ico{min-width:40px;display:inline-flex;align-items:center;gap:4px;padding:0 10px}
+#info.ph .iw .dbl{display:none}
+@media (max-width:899px){.stage.edit #info{top:48px;bottom:auto}}
+/* item 17/18: the highlight on the drawing translucent and thinner (the amber halo stays) */
+#selL .flow{opacity:.48}
+#selL .flow polyline{stroke-opacity:1}
+@media (prefers-reduced-motion:reduce){#selL .flow polyline{stroke-dasharray:none;stroke-opacity:1}}
+/* item 18: the splices to the other cable ends, faded; a tap brings that end in on the right; the highlight in the panel translucent */
+#splSvg .xjoin{fill:none;stroke-width:2;cursor:pointer}
+#splSvg .xj:hover{opacity:.7}
+#splSvg .xcol{cursor:pointer}#splSvg .xcol:hover,#splSvg .xcol:focus{opacity:.75;outline:none}
+#splSvg .hlu{fill:none;stroke-width:6;stroke-opacity:.45;stroke-linecap:round;pointer-events:none}
+#splSvg .join.on{stroke-width:2.6}
+/* item 19: a section folded to one line (a tap opens it), its chevron; the (i) and its popover; menus */
+.fsec{margin:8px 0 0;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.fsec.open{box-shadow:0 1px 0 var(--line2)}
+.fhrow{display:flex;align-items:center;gap:2px;padding-right:4px}
+.fhd{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 10px;border:0;background:none;color:var(--ink);cursor:pointer;text-align:left;font:inherit;border-radius:12px}
+.fhd:hover{background:var(--soft)}.fhd:focus-visible{outline:2px solid #1c7ed6;outline-offset:-2px}
+.fhd .ft{flex:none;font:700 calc(13px * var(--fs)) var(--sans);max-width:62%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fhd .fs{flex:1;min-width:0;color:var(--muted);font-size:calc(12.5px * var(--fs));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fhd .fs .over{color:#c92a2a;font-weight:700}
+.fhd .chev{flex:none;width:14px;height:14px;color:var(--muted);transition:transform .15s}
+.fsec.open>.fhrow .chev{transform:rotate(90deg)}
+.fbody{padding:2px 10px 10px}
+.fbody>.msg:first-child,.fbody>.chips:first-child{margin-top:2px}
+.fsec.ends .fhd .ft{max-width:none;flex:1;display:flex;align-items:center;gap:6px;font-size:calc(12.5px * var(--fs))}
+.fsec.ends .lr{min-width:0;flex:1 1 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:3px 6px;border-radius:6px;background:var(--soft)}.fsec.ends .lr.R{text-align:right}
+.fsec.ends .lrs{flex:none;color:var(--muted)}
+.splhd .lrx{color:var(--muted);text-align:center}
+.ibw{display:inline-flex;align-items:center;position:relative}
+.drwrow .ibw{flex:none;align-items:stretch}.rb[hidden],.ibw[hidden]{display:none}
+/* (beta 7.69, navigation 6) under 900 px the row of tools fits the screen, at any text size (its words no wider than the screen allows), and More holds the rest as a list */
+@media (max-width:899px){
+  .drwrow{padding:4px;gap:1px}.drwrow .rsep{display:none}
+  .drwrow .rb,.drwrow .vseg button,.drwrow>.ibw{flex:1 1 0;min-width:min-content}.drwrow>.vseg{flex:2 1 0;min-width:min-content}.drwrow .rb,.drwrow .vseg button{padding:3px 2px;white-space:nowrap;font-size:min(calc(10.5px * var(--fs)),2.85vw)} /* (as wide as each other, as far as their words allow) */
+  .drwrow>.vseg{align-self:stretch}
+  .rowmore .rb{display:flex;flex-direction:row;justify-content:flex-start;gap:12px;width:100%;min-height:48px;padding:6px 10px;font-size:calc(14px * var(--fs))}.rowmore .rb[hidden]{display:none}
+  .rowmore #resetBtn{color:#c92a2a;border-top:1px solid var(--line);border-radius:0 0 9px 9px;margin-top:4px}
+}
+@media (min-width:600px) and (max-width:899px){.drwrow>.rb,.drwrow>.ibw,.drwrow>.vseg{flex:0 1 auto}.drwrow .rb,.drwrow .vseg button{min-width:58px}}
+[data-theme="dark"] .rowmore #resetBtn{color:#ff8787}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .rowmore #resetBtn{color:#ff8787}}
+.ib{flex:none;display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 6px;margin:0 0 0 6px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--accent);font:700 italic calc(13px * var(--fs))/1 Georgia,serif;cursor:pointer;text-transform:none;letter-spacing:0}
+.ib:hover,.ib[aria-expanded=true]{background:var(--soft);border-color:#9cc1ff}
+.ib:focus-visible{outline:2px solid #1c7ed6;outline-offset:1px}
+.ib.key{font:700 calc(11.5px * var(--fs)) var(--sans)}.ib.warn{color:#d9480f;border-color:#ffc078;font-style:normal;font-family:var(--sans)}
+.ib.sw{font:700 calc(15px * var(--fs)) var(--sans);font-style:normal;min-width:40px;height:36px}
+.poptx.popover{position:fixed;z-index:60;display:block;padding:10px 12px;border-radius:12px;background:var(--surface);color:var(--ink);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.25);font:500 calc(13px * var(--fs))/1.45 var(--sans);text-transform:none;letter-spacing:0;max-height:60vh;overflow:auto}
+.poptx.popover .spllg{flex-direction:column;align-items:flex-start;gap:6px;margin:0;font-size:calc(12.5px * var(--fs));color:var(--ink)}
+.spllg .ln{display:inline-block;width:22px;height:0;border-top:2px dashed #d71920}.spllg .ln.fd{border-top-style:solid;border-color:#7b3fbf;opacity:.4}
+.poptx.menu .mh{display:block;font:800 calc(11px * var(--fs)) var(--sans);letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+.poptx.menu .menu2{display:flex;flex-wrap:wrap;gap:6px}
+/* (Beta 7.33, the owner: "compress put an icon.. use the same way as CEF add its elements") Add's palette: tiles, a drawn symbol and a short name, as the CEF editor's */
+.poptx.addpal{padding:4px 10px 10px}.poptx.addpal .mh{margin:6px 2px 6px}
+.poptx.addpal .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:4px}
+.poptx.addpal .tile{min-width:0;min-height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:5px 4px;border:1px solid var(--line);border-radius:9px;background:none;color:var(--ink);font:600 calc(10.5px * var(--fs))/1.1 var(--sans);text-align:center;cursor:pointer}
+.poptx.addpal .tile svg.i{width:23px;height:23px}.poptx.addpal .tile:hover{background:rgba(127,127,127,.12)}.poptx.addpal .tile:focus-visible{outline:2px solid #1c7ed6;outline-offset:1px}
+.poptx.menu .mi{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:48px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--chip);color:var(--ink);cursor:pointer;text-align:left}
+.poptx.menu .mi[aria-pressed=true]{border-color:#1c7ed6;box-shadow:inset 3px 0 0 #1c7ed6}.poptx.menu .mi small{color:var(--muted)}.poptx.menu .mi:disabled{opacity:.6;cursor:default}
+.sec .ibw{margin-left:auto}.sec .ibw+.ibw{margin-left:0}
+.cntchip{font-weight:700}
+.npair .nsum{margin-left:2px}
+/* the fiber columns: the help and the key over the gap at their top */
+#splBox{position:relative}
+.splov{position:absolute;left:50%;top:0;transform:translateX(-50%);display:flex;gap:4px;z-index:2}
+.splov .ib{margin:0;height:28px;min-width:28px}
+/* the main through here: Express | Straight spliced; why */
+.seg2{display:inline-flex;gap:2px;padding:2px;border-radius:999px;background:#eef1f5;margin:6px 0 4px}
+.seg2 .chip{min-height:36px}
+.why{margin:2px 0 6px;font-size:calc(12.5px * var(--fs));color:var(--ink)}
+/* the panel's head: one line (the ring, how many, Next); the list under it on a tap */
+.status1{display:flex;align-items:center;gap:8px}
+.stl{flex:none;display:flex;align-items:center;gap:8px;min-height:48px;padding:2px 10px 2px 2px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;font:700 calc(13.5px * var(--fs)) var(--sans);max-width:48%}
+.stl .ring{width:40px;height:40px}.stl .ring span{width:31px;height:31px;font-size:calc(12.5px * var(--fs))}
+.stl .stw{display:flex;flex-direction:column;line-height:1.15;min-width:0;white-space:nowrap}.stl .stw small{font-weight:500;color:var(--muted);font-size:calc(11px * var(--fs))}
+.stl.bad{border-color:#ffa8a8}.stl.bad .stw{color:#c92a2a}.stl.ok .stw{color:var(--ok)}
+.stl .chev{width:12px;height:12px;color:var(--muted);transform:rotate(90deg);transition:transform .15s}.stl[aria-expanded=true] .chev{transform:rotate(-90deg)}
+.status1 .next{flex:1;min-width:0;min-height:48px;padding:6px 12px}
+.stl.q{min-height:44px;padding:2px 10px 2px 14px;font-size:calc(13.5px * var(--fs))}.stl.q .stw{font-weight:600}
+.status1 .next>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.misslist{max-height:42vh;overflow:auto;margin:2px -4px 0;padding:0 4px 4px}
+.misslist .item{margin:4px 0}
+.kmrow{display:grid;grid-template-columns:auto 72px auto;gap:6px 8px;align-items:center;margin-top:4px}
+.kmrow input{min-height:36px;padding:2px 8px;border:1px solid var(--line);border-radius:8px;font:600 14px var(--sans);width:72px}
+.kmrow label{font-size:calc(12.5px * var(--fs));color:var(--muted)}
+/* the bar's banner: a small chip, its words behind its (i) */
+.viewchip{display:flex;align-items:center;gap:2px;padding:3px 4px 3px 12px}
+.viewchip.placing{background:#1c7ed6}.viewchip .ib{pointer-events:auto;height:26px;min-width:26px;background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.35);color:#fff}
+/* the drawing's ⋯ menu (the fiber order) */
+.rtools .ibw{display:block}
+.rtools .ib{margin:0}
+@media (max-width:899px){
+  .status1 .next{font-size:calc(13px * var(--fs))}
+  .stl{max-width:52%}
+  .misslist{max-height:30vh}
+}
+.sec{gap:6px}
+/* (demo 6, item 21) the compact dropdowns: one button with the current value, its list in the top layer */
+.ddw{display:inline-flex;position:relative;vertical-align:middle;max-width:100%}
+.ddbtn{display:inline-flex;align-items:center;gap:8px;min-height:36px;max-width:100%;padding:0 10px 0 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;font:600 calc(13px * var(--fs))/1.2 var(--sans);text-align:left}
+.ddbtn.sm{min-height:32px;font-size:calc(12px * var(--fs))}.ddbtn.xs{min-height:28px;padding:0 6px 0 8px;font-size:calc(11px * var(--fs))}
+.ddbtn .ddv{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ddbtn .ddc{flex:none;font-size:.85em;opacity:.7}
+.ddbtn.ddnone .ddv{color:var(--muted);font-weight:500}
+.ddbtn[aria-expanded=true]{border-color:#1c7ed6;box-shadow:0 0 0 2px rgba(28,126,214,.25)}
+.ddbtn[data-st=st-tested],.ddbtn[data-st=t-tested]{border-left:5px solid var(--ok)}.ddbtn[data-st=st-spliced],.ddbtn[data-st=t-spliced]{border-left:5px solid #e8590c}
+.ddbtn[data-st=st-planned],.ddbtn[data-st=t-planned]{border-left:5px solid #1c7ed6}.ddbtn[data-st=st-future],.ddbtn[data-st=t-future]{border-left:5px solid #868e96}
+.ddlist{position:fixed;z-index:65;display:flex;flex-direction:column;gap:2px;padding:6px;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.ddlist[hidden]{display:none}
+.ddlist .ddopt{display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;min-height:36px;margin:0;padding:0 12px;border-radius:8px;border:0;background:none;color:inherit;text-align:left;font:600 calc(13px * var(--fs))/1.2 var(--sans);cursor:pointer;white-space:nowrap}
+.ddlist .ddopt:hover,.ddlist .ddopt:focus{background:var(--soft);outline:none}.ddlist .ddopt:focus-visible{outline:2px solid #1c7ed6;outline-offset:-2px}
+.ddlist .ddopt[aria-pressed=true]{background:var(--navy);color:#fff}
+.ddlist .ddopt[aria-pressed=true]::after{content:'✓';margin-left:auto;padding-left:12px}
+.ddlist .ddopt.bad{color:#c92a2a}
+.ddrow.ddon{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ddrow.ddon>.lbl{margin-right:2px}
+.seg2.ddrow.ddon{background:none;padding:0}
+@media (max-width:899px){.ddbtn{min-height:44px}.ddbtn.sm,.ddbtn.xs{min-height:40px}.ddlist .ddopt{min-height:44px;font-size:calc(14px * var(--fs))}}
+.askdlg{max-width:440px}.askdlg .askrow{flex-wrap:wrap;gap:8px}
+/* (stage 38, item 147) where cables meet: Connected, Closure, Dummy NAP (made on the plan) */
+.meetch{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin:6px 0 10px}.meetch .btn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:48px;text-align:left;white-space:normal}.meetch .btn small{font-weight:400;opacity:.85;font-size:11px}.btn.bad{background:#c92a2a;color:#fff;border-color:#c92a2a}
+.kbd{display:inline-block;min-width:1.6em;padding:0 5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;font:600 .85em/1.5 var(--mono, monospace);text-align:center;background:var(--chip)}
+/* (demo 6, item 22) the main's two ends side by side: through, live, straight spliced, a folded buffer's band */
+/* (item 72) the existing fibers passing uncut drawn as the splices are: curves; in use solid blue, express light blue, this build's red */
+#splSvg .pthru{fill:none;stroke:var(--exist);stroke-width:1.2;stroke-opacity:.42}#splSvg .pthru.live{stroke-width:1.8;stroke-opacity:.9}#splSvg .pthru.bld{stroke:var(--new);stroke-width:2;stroke-opacity:1}
+#splSvg .pband path{fill:none;stroke-width:6;stroke-opacity:.32;stroke-linecap:round}#splSvg .pband path.pbc{stroke:var(--exist);stroke-width:1.4;stroke-opacity:.55}#splSvg .pband.live path.pbc{stroke-opacity:.95}#splSvg .pband.bld path.pbc{stroke:var(--new);stroke-width:1.8;stroke-opacity:1}
+#splSvg .pband text{font:600 9.5px var(--sans);fill:var(--muted);paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round}#splSvg .pband.bld text{fill:var(--new)}
+#splSvg .rgx{stroke:var(--exist)}#splSvg .fmk{fill:#fff;stroke:var(--exist);stroke-width:1.2}
+#splSvg .jstr .jsu{stroke:#495057;stroke-width:3.6;fill:none}#splSvg .jstr{cursor:pointer}#splSvg .jstr.on .join{stroke-width:3}
+.spllg .ln.pt{border-top:1.2px solid var(--exist);opacity:.5}.spllg .ln.pl{border-top:2px solid var(--exist)}.spllg .ln.pr{border-top:2px solid var(--new)}.spllg .ln.pb{border-top:5px solid rgba(31,95,214,.35);border-radius:3px}
+.spllg .ln.ps{position:relative;border-top:2px solid #f08c00;box-shadow:0 0 0 .8px #495057}.spllg .ln.ps b{position:absolute;left:7px;top:-5px;width:7px;height:7px;border-radius:50%;background:#fff;border:1px solid #333}
+.btn.bad-o{border-color:#ffa8a8;color:#c92a2a}.btn .ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+small.mut{color:var(--muted);align-self:center}
+.typerow{margin:4px 0 2px}
+/* (Beta 7.34, item 64) New or Existing on an element's or a cable's page */
+.strow{margin:2px 0 6px;align-items:center}.strow .mut{color:var(--muted);font-size:calc(11px * var(--fs));flex-basis:100%}
+/* (demo 6, item 25) the bypass face: two patch panels, the cords between */
+.bysum{margin:6px 0 4px;padding:8px 10px;border-radius:10px;background:var(--soft);font-size:calc(12.5px * var(--fs));line-height:1.4}
+.spl.byp{position:relative}
+#bySvg{width:100%;height:auto;display:block;touch-action:none;user-select:none}
+#bySvg .pbox{fill:#f8f9fa;stroke:#adb5bd}
+#bySvg .byhd rect{fill:#e9ecef;cursor:pointer}#bySvg .byhd .th{font:700 10px var(--sans);fill:#343a40}#bySvg .tm{font-weight:500;fill:#6c757d}
+#bySvg .bport{cursor:pointer}#bySvg .bport .hit{fill:transparent}#bySvg .bport:hover .hit,#bySvg .bport:focus .hit{fill:#e7f0ff}
+#bySvg .bport .sq{fill:#fff;stroke:#495057;stroke-width:1}#bySvg .bport.cd .sq{fill:#d71920;stroke:#7a0b10}#bySvg .bport.us .sq{fill:#dee2e6;stroke-dasharray:1.5 1.2}#bySvg .bport.no{opacity:.4;cursor:default}
+#bySvg .bport .x{stroke:#555;stroke-width:1}#bySvg .pn{font:500 9.5px var(--sans);fill:#212529}#bySvg .pn .pb{font-weight:700}
+#bySvg .pkh{fill:#ffd43b;fill-opacity:.6;stroke:#e8a400;stroke-width:1.5}
+#bySvg .bport:focus{outline:none}#bySvg .bport:focus-visible .hit{stroke:#1c7ed6;stroke-width:1.5}
+#bySvg .cord{cursor:pointer}#bySvg .cord .chit{stroke:transparent;stroke-width:12;fill:none}#bySvg .cord .cbody{fill:none;stroke-width:2.6;stroke-linecap:round}
+#bySvg .cord .csel{fill:none;stroke:#ffd43b;stroke-width:8;stroke-opacity:.7;stroke-linecap:round}
+#bySvg .cord .cflow{fill:none;stroke:#fff;stroke-opacity:.85;stroke-width:1.2;stroke-dasharray:3 17;animation:byflow 1.6s linear infinite}
+#bySvg .cord.nw .cbody{stroke-dasharray:100;stroke-dashoffset:100;animation:bydraw .7s ease-out forwards}
+@keyframes byflow{to{stroke-dashoffset:-100}}@keyframes bydraw{to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){#bySvg .cord .cflow{animation:none;stroke-dasharray:none;stroke-opacity:.35}#bySvg .cord.nw .cbody{animation:none;stroke-dashoffset:0;stroke-dasharray:none}}
+.spllg .sqk{display:inline-block;width:10px;height:10px;border:1px solid #495057;border-radius:2px;background:#fff}.spllg .sqk.cd{background:#d71920}.spllg .sqk.us{background:#dee2e6;border-style:dashed}
+.bylater{align-items:center;gap:8px;flex-wrap:wrap}.bylater small{flex:1;min-width:180px}
+.byoffer .btnrow{margin-top:6px}
+/* (demo 6, item 28) a closure's cable ends: Not known? (TBF) */
+.ctrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line2)}.ctrow .tx{flex:1;min-width:150px;display:flex;flex-direction:column}.ctrow .tx small{color:var(--muted)}
+.shcount{display:block;margin:2px 0 8px;padding:8px 12px;border-radius:10px;background:var(--soft);font-size:calc(13px * var(--fs))}
+.onechoice{margin:-2px 0 10px}
+/* (demo 7, item 37) the orientation strip: a mini single line of the closure, A left, B right, C… below; one line high, scrolls sideways */
+.ostrip{display:flex;align-items:center;gap:0;overflow-x:auto;white-space:nowrap;padding:4px 2px 6px;margin:2px 0 4px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.ostrip .oe{flex:none;display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:3px 9px;border:1.5px solid var(--cc);border-radius:18px;background:var(--surface);color:var(--ink);font:600 calc(11.5px * var(--fs)) var(--sans);cursor:pointer;position:relative}
+.ostrip .oe b{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:10px;background:var(--cc);color:#fff;font-size:11px;padding:0 4px}
+.ostrip .oe span{max-width:150px;overflow:hidden;text-overflow:ellipsis}.ostrip .oe small{color:var(--muted);font-weight:500}
+.ostrip .oe.on{box-shadow:0 0 0 2px var(--cc) inset;background:var(--soft)}
+.ostrip .oe.A::after,.ostrip .oe.B::before{content:"";position:absolute;top:50%;width:14px;height:3px;background:var(--cc)}
+.ostrip .oe.A{margin-right:14px}.ostrip .oe.A::after{right:-16px}.ostrip .oe.B{margin-left:14px}.ostrip .oe.B::before{left:-16px}
+.ostrip .onode{flex:none;display:inline-flex;align-items:center;gap:4px;font:800 calc(11.5px * var(--fs)) var(--sans);padding:0 4px}
+.ostrip .onode i{width:12px;height:12px;border-radius:50%;border:2px solid var(--ink);background:var(--surface)}
+.ostrip .ocs{display:inline-flex;gap:6px;margin-left:12px;padding-left:10px;border-left:1px dashed var(--line)}
+.ostrip .oe.C b::before{content:"↓";margin-right:2px}
+/* (demo 7, item 36) the heading row above the two columns: (i) and Key at its right, never between the columns */
+.splbar{display:flex;align-items:center;gap:6px;margin:6px 0 2px}.splbar .lbl{font-size:calc(11px * var(--fs));color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.03em}
+.splbar .sp{flex:1}.splbar .ib{margin:0;height:28px;min-width:28px}
+.splcols{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 2px}
+.splcols .ch{display:flex;flex-direction:column;gap:1px;min-width:0;padding:4px 8px;border-left:3px solid var(--cc);border-radius:6px;background:var(--soft)}
+.splcols .ch.R{text-align:right;align-items:flex-end;border-left:0;border-right:3px solid var(--cc)}
+.splcols .ch b{font-size:calc(12px * var(--fs));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}.splcols .ch small{color:var(--muted);font-size:calc(11px * var(--fs));line-height:1.25}
+.splcols .tg{font-style:normal;display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:9px;background:var(--cc);color:#fff;font-size:10.5px;padding:0 3px}
+/* (demo 7, item 47) the readings */
+.field.rdrow{display:grid;grid-template-columns:1fr 84px;gap:4px 6px;align-items:center}.field.rdrow label{grid-column:1/-1}.field.rdrow select{min-height:42px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;padding:0 6px}
+.rdf{display:grid;grid-template-columns:1fr 90px 90px;gap:6px;align-items:center;margin:3px 0}.rdf.hd{font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase}
+.rdf input{min-height:34px;padding:4px 6px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--surface);color:var(--ink);width:100%}
+.crow .crd{display:block;color:var(--muted);font-size:calc(11px * var(--fs));font-weight:500}
+#selL .flow.path{opacity:.6}
+#selL .snap{fill:none;stroke:#f59f00;stroke-width:2.5px;vector-effect:non-scaling-stroke;stroke-dasharray:4 3}#selL .snap.last{stroke:#e8590c}
+.idrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-2px 0 6px}.idrow .lbl{font-size:calc(11px * var(--fs));color:var(--muted);font-weight:700;text-transform:uppercase}.idrow .mut{color:var(--muted);font-size:calc(11px * var(--fs))}.idrow input{min-height:36px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;text-transform:uppercase;min-width:0;flex:1 1 120px}.idrow .ren{margin:0}
+
+/* ---------- the app's page (beta 7.33): Done, the project's stage, view only, opened without the app ---------- */
+.app[hidden]{display:none}
+.hbtn.done{font-weight:800;background:rgba(255,255,255,.14)}
+/* (beta 7.69, navigation 3) the way back says where it goes ("‹ Drawing"), and the task's three plans, the page's own marked: the Drawing's tabs, their dots */
+.hdr .ptabs{display:flex;gap:2px;flex:0 1 auto;min-width:0;padding:2px;border-radius:10px;background:rgba(255,255,255,.14)}.hdr .ptabs[hidden]{display:none}
+.ptabs button{flex:0 1 auto;min-width:0;min-height:40px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--navy-ink);font:inherit;font-weight:700;font-size:calc(13px * var(--fs));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}.ptabs button[aria-selected=true]{background:#fff;color:#1f3a68}
+.ptabs button{display:inline-flex;align-items:center;justify-content:center}.ptabs button>span{min-width:0;overflow:hidden;text-overflow:ellipsis}.ptabs .pdot{display:none;flex:none;width:9px;height:9px;margin:0 1px 0 5px;border-radius:50%;box-shadow:0 0 0 1.5px rgba(255,255,255,.9)}.ptabs .pdot.ok{display:block;background:#2b8a3e}.ptabs .pdot.miss{display:block;background:#e67700}
+.hbtn.done{min-height:44px;min-width:44px;gap:5px;flex:none}.hbtn.done .chv{font-size:1.35em;line-height:1;margin-top:-.12em}
+@media (max-width:899px){.hbtn.done .lbl{display:inline}.hbtn.done{padding:0 9px}.hdr .ptabs button{padding:0 8px;font-size:calc(12.5px * var(--fs))}}
+@media (max-width:699px){.hdr.nav .ttl{display:none}.hdr.nav .ptabs{margin-right:auto}}
+@media (max-width:439px){.hdr.nav .stbadge{display:none}.hdr .ptabs button{position:relative}.ptabs .pdot{position:absolute;top:3px;right:2px;width:8px;height:8px;margin:0}} /* (its stage is said over the drawing: "Single line · As-Plan") */
+.stbadge{flex:none;padding:4px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.35);font:800 calc(11px * var(--fs))/1.2 var(--sans);letter-spacing:.04em;white-space:nowrap}
+.stbadge[data-stage="built"]{background:#2b8a3e;border-color:#2b8a3e;color:#fff}
+.vonly{flex:none;background:#fff4e5;color:#7a4300;padding:8px 14px;font-size:calc(13px * var(--fs));line-height:1.4;border-bottom:1px solid #f3d9b1}
+.vonly[hidden]{display:none}
+.vonly.asb{background:#eef6ff;color:#163d66;border-bottom-color:#c9dcf2}.vonly.asb.chg{background:#fff4e5;color:#7a4300;border-bottom-color:#f3d9b1;font-weight:600}
+[data-theme="dark"] .vonly.asb{background:#10263d;color:#cfe3fb;border-bottom-color:#24486e}[data-theme="dark"] .vonly.asb.chg{background:#33250b;color:#ffd8a8;border-bottom-color:#6b4a12}
+#nohost{padding:24px;font:15px/1.5 var(--sans)}
+#nohost[hidden]{display:none}
+body.busy .stage,body.busy .panel{cursor:progress}
+
+/* (beta 7.33) Dark: the light tints of the boxes, notes and chips drawn dark (the drawing's own sheets stay white paper) */
+:root[data-theme="dark"]{--exist-bg:#1b2d55;--new-bg:#3a1a20;--exist:#8fb0ff;--new:#ff7b80}
+[data-theme="dark"] .ptop .bk{color:var(--accent)}
+[data-theme="dark"] .msg.info{background:var(--soft);border-color:#2c4470;color:#c9dafc}
+[data-theme="dark"] .msg.bad{background:#3a1618;border-color:#7a2a2e;color:#ffc9c9}
+[data-theme="dark"] .msg.ok{background:#12301c;border-color:#2b5e38;color:#b2f2bb}
+[data-theme="dark"] .msg.warn{background:#33250b;border-color:#6b4a12;color:#ffd8a8}
+[data-theme="dark"] .item.todo .ic{background:#33250b;color:#ffb380}
+[data-theme="dark"] .item.done .ic{background:#12301c;color:#51cf66}
+[data-theme="dark"] .item.bad{border-color:#7a2a2e;background:#2a1417}
+[data-theme="dark"] .item.bad .ic{background:#3a1618;color:#ff8787}
+[data-theme="dark"] .item.soft .ic{color:#c9dafc}
+[data-theme="dark"] .opt[aria-pressed=true]{border-color:var(--accent);background:#173a63}
+[data-theme="dark"] .opt[aria-pressed=true] .tx small{color:#c3cede}
+[data-theme="dark"] .pc.live{background:repeating-linear-gradient(135deg,#3b4452 0 3px,#2a313c 3px 6px);color:var(--ink)}
+[data-theme="dark"] .tube[aria-pressed=true]{border-color:#8a96a8;background:repeating-linear-gradient(135deg,#1f2a3d 0 6px,#26324a 6px 12px)}
+[data-theme="dark"] .selbar{border-color:#b38f00;background:#2a2410}
+[data-theme="dark"] .dlg select,[data-theme="dark"] .xform .xf input,[data-theme="dark"] .xform .xf select{background:var(--surface);color:var(--ink);border-color:var(--line)}
+[data-theme="dark"] .lanesbtn{background:var(--surface);color:var(--ink);border-color:var(--line)}
+[data-theme="dark"] .fold,[data-theme="dark"] .crow,[data-theme="dark"] .boqt{background:var(--surface);border-color:var(--line)}
+[data-theme="dark"] .boqt div{border-bottom-color:var(--line)}
+[data-theme="dark"] .crow .cway,[data-theme="dark"] .crow .cway i,[data-theme="dark"] .crow .cst,[data-theme="dark"] .npair .useg,[data-theme="dark"] .seg2{background:var(--chip)}
+[data-theme="dark"] .seg2.ddrow.ddon{background:none}
+[data-theme="dark"] #info .ik{background:#33250b;color:#ffb380}
+[data-theme="dark"] .vonly{background:#33250b;color:#ffd8a8;border-bottom-color:#6b4a12}
+[data-theme="dark"] .stl.ok .stw{color:#51cf66}
+[data-theme="dark"] .stl.bad .stw{color:#ff8787}
+[data-theme="dark"] .tube.leg .st{color:var(--new)}
+.ib.map{font-style:normal;padding:0 4px}.ib.map svg.i{width:18px;height:18px}
+/* (Beta 7.34, item 66) an element's or a cable's Delete (or Remove from the splicing details) on its page */
+.delrow{margin:-2px 0 8px}
+[data-theme="dark"] .btn.bad-o{border-color:#a33a3a;color:#ff9b9b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .btn.bad-o{border-color:#a33a3a;color:#ff9b9b}}
+/* (Beta 7.34, item 70) a drawing's words edited where they are (on the white sheet, in both looks); an element's details in one form */
+.intx{position:fixed;z-index:45;display:flex;flex-direction:column;gap:6px;padding:6px;background:var(--surface);color:var(--ink);border:2px solid var(--edit-on);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.28)}
+.intx textarea{width:100%;min-height:34px;resize:none;border:1px solid #c9ced6;border-radius:6px;padding:4px 6px;font-family:var(--sans);font-weight:700;line-height:1.25;background:#fff;color:#111;text-transform:uppercase;outline:none}
+.intx textarea:focus{border-color:var(--edit-on)}
+.intxb{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.intxb small{color:var(--muted);font-size:calc(11.5px * var(--fs))}
+.xform .xf textarea{width:100%;box-sizing:border-box;font:600 14px var(--sans);padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:#111;text-transform:uppercase;resize:vertical}
+[data-theme="dark"] .xform .xf textarea{background:var(--surface);color:var(--ink);border-color:var(--line)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .xform .xf textarea,:root:not([data-theme="light"]) .xform .xf input,:root:not([data-theme="light"]) .xform .xf select{background:var(--surface);color:var(--ink);border-color:var(--line)}}
+/* (Beta 7.34, item 60) a bypass's two FDUs: on its page (a card each: its ID, label, size, status, its active ports) and in its form */
+.bycard{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:6px 0 10px;background:var(--surface)}
+.byhd{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.byhd small{color:var(--muted)}.byhd .sp,.sec .sp{flex:1}
+.byid{font-weight:700;font-size:calc(13px * var(--fs))}.bylb{font-weight:600}
+.stb{font:700 calc(11px * var(--fs)) var(--sans);padding:2px 8px;border-radius:999px}.stb.ex{background:var(--exist-bg);color:var(--exist)}.stb.nw{background:var(--new-bg);color:var(--new)}
+.bysz{margin:4px 0 2px;font-size:calc(12.5px * var(--fs))}
+.byform fieldset.bff{border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:4px 10px 6px}.byform legend{font-weight:700;padding:0 4px}.byform legend small{color:var(--muted);font-weight:500}
+.xform .xf2{display:flex;gap:10px}.xform .xf2 .xf{flex:1;min-width:0}
+[data-theme="dark"] .stb.ex{background:#16264a;color:#8fb2ff}[data-theme="dark"] .stb.nw{background:#3a1619;color:#ff8f8f}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .stb.ex{background:#16264a;color:#8fb2ff}:root:not([data-theme="light"]) .stb.nw{background:#3a1619;color:#ff8f8f}}
+/* (Beta 7.35, item 59) joins found as they are: existing, in use, solid; Straight again */
+#splSvg .join.fnd{stroke:var(--exist);stroke-opacity:.9}#splSvg .jfound{cursor:pointer}#splSvg .jfu{fill:none;stroke:transparent;stroke-width:9}
+#splSvg .jfound.on .join{stroke-width:3;filter:drop-shadow(0 0 2px #ffd43b)}
+.spllg .ln.fdj{border-top:2px solid var(--ink);opacity:.72}
+.selbar.fnd{border-left:3px solid var(--muted)}.srow.fnd .legdot{background:var(--lc)}
+/* (Beta 7.35, item 62) Align: words on its palette; the guides while dragging */
+.pal.alg button{width:auto;height:auto;min-height:36px;border-radius:18px;padding:6px 12px;font:600 calc(13px * var(--fs)) var(--sans);color:var(--ink);background:var(--surface)}
+.drwtbmore .algtx{font:600 calc(12.5px * var(--fs)) var(--sans)}
+#selL .guide{stroke:#e64980;stroke-width:1;stroke-dasharray:5 3;vector-effect:non-scaling-stroke;pointer-events:none}
+#selL .guide.side{stroke-width:4;stroke-dasharray:none;stroke-linecap:round;opacity:.85}
+.pal.ends{flex-direction:column;align-items:stretch;gap:6px}
+.pal.ends .endrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.pal.ends .endrow b{flex:1 0 100%;font-size:12px;font-weight:600;color:var(--ink)}
+.pal.ends .endrow span{display:flex;flex-wrap:wrap;gap:4px}
+.pal.ends button{width:auto;height:auto;min-height:32px;padding:4px 10px;border-radius:8px;border:1px solid var(--line);box-shadow:none;background:var(--surface);color:var(--ink);font:inherit;font-size:12.5px}
+.pal.ends button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);box-shadow:none}
+/* (Beta 7.35, item 67) the drawing's menu: a right-click or a long press */
+.ctxm{position:fixed;z-index:60;min-width:220px;max-width:min(320px,calc(100vw - 16px));padding:4px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.28);font:calc(14px * var(--fs)) var(--sans)}
+.ctxm .cmh{padding:6px 10px 6px;font-weight:700;border-bottom:1px solid var(--line2);margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ctxm .cmh small{display:block;font-weight:400;color:var(--muted);font-size:.85em}
+.ctxm .cmi{display:block;width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit;padding:7px 10px;border-radius:8px;cursor:pointer;min-height:40px}
+.ctxm .cmi .cmt{display:flex;align-items:center;gap:8px;font-weight:600}.ctxm .cmi .cmt i{margin-left:auto;font-style:normal;color:var(--muted)}
+.ctxm .cmi small{display:block;color:var(--muted);font-size:.82em;line-height:1.25;margin-top:1px}
+.ctxm .cmi:hover,.ctxm .cmi:focus-visible,.ctxm .cmi[aria-expanded="true"]{background:var(--soft);outline:none}
+.ctxm .cmi.bad .cmt{color:#c92a2a}
+:root[data-theme="dark"] .ctxm .cmi.bad .cmt{color:#ff8787}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .ctxm .cmi.bad .cmt{color:#ff8787}}
+.ctxm .cmi[aria-disabled="true"]{cursor:default}.ctxm .cmi[aria-disabled="true"] .cmt{color:var(--muted);font-weight:500}
+.ctxm.sub{z-index:61}
+/* (stage 28, item 68) photos on an element: a row on its page (small copies, Camera, Files) and one photo big */
+.phrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px;padding:6px 0 0;border-top:1px dashed var(--line2)}
+.phrow .lbl{font-size:calc(11px * var(--fs));color:var(--muted);font-weight:700;text-transform:uppercase}.phrow .mut{color:var(--muted);font-size:calc(11.5px * var(--fs))}
+.phs{display:flex;gap:6px;flex-wrap:wrap}
+.pht{width:52px;height:52px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--chip);overflow:hidden;cursor:pointer;display:grid;place-items:center}
+.pht img{width:100%;height:100%;object-fit:cover;display:block}.pht:focus-visible{outline:3px solid var(--hi);outline-offset:1px}
+.pht.miss{background:repeating-linear-gradient(45deg,var(--chip),var(--chip) 6px,var(--line2) 6px,var(--line2) 12px)}.pht.miss img{visibility:hidden}
+.phadd{display:inline-flex;gap:6px;margin-left:auto}.phadd .btn{gap:4px}.phadd .btn svg.i{width:17px;height:17px}.phadd .btn[aria-disabled="true"]{opacity:.45;cursor:default}
+.phdlg{width:min(900px,100%)}.phdlg h2{margin:0}.phdlg .sub{margin:2px 0 10px;font-size:calc(12px * var(--fs))}
+.phbig{display:grid;place-items:center;min-height:180px;max-height:calc(100vh - 220px);background:#0c1220;border-radius:10px;overflow:hidden;margin-bottom:10px}
+.phbig img{max-width:100%;max-height:calc(100vh - 220px);object-fit:contain;display:block}.phbig .phmiss{color:#e6ebf3;padding:24px;text-align:center}
+@media (max-width:899px){.pht{width:56px;height:56px}.phadd{margin-left:0}.phadd .btn{min-height:44px}}
+.phdlg .btnrow{flex-wrap:wrap}
+@media (max-width:599px){.phdlg .btnrow>span{display:none}.phdlg .btnrow .btn{flex:1 1 40%}}
+/* (stage 29, item 75) an express fiber this build uses: red, as this build's on the drawings */
+.spl svg .dot.bld .fn,.spl svg .fn.bld{fill:#d71920;font-weight:700}.spl svg .dot.bld .fn .tm,.spl svg .fn.bld .tm{fill:#d71920}
+:root[data-theme="dark"] .spl svg .dot.bld .fn,:root[data-theme="dark"] .spl svg .fn.bld,:root[data-theme="dark"] .spl svg .fn.bld .tm{fill:#ff8787}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .spl svg .dot.bld .fn,:root:not([data-theme="light"]) .spl svg .fn.bld,:root:not([data-theme="light"]) .spl svg .fn.bld .tm{fill:#ff8787}}
+/* (stage 29, item 73) an existing fiber traced to where it ends: its words under the closure's fibers; its line there and its dots move */
+.trcbar{margin:8px 0;padding:8px 10px;border-radius:10px;background:var(--exist-bg);border-left:3px solid var(--exist);display:flex;flex-direction:column;gap:3px}
+.trcbar b{font-size:calc(12px * var(--fs));color:var(--exist)}.trcbar span{font-weight:600}.trcbar small{color:var(--muted)}.trcbar .btnrow{margin:4px 0 0}
+.spltip .trbtn{margin-left:4px;vertical-align:baseline}
+#splSvg .pthru.trc,#splSvg .jfound.trc .join{stroke:var(--exist);stroke-opacity:1;stroke-width:3;stroke-dasharray:7 5;animation:spltrc .9s linear infinite}
+#splSvg .dot.trc>circle:last-of-type{stroke:var(--exist);stroke-width:2.2}
+@keyframes spltrc{to{stroke-dashoffset:-12}}
+@media (prefers-reduced-motion:reduce){#splSvg .pthru.trc,#splSvg .jfound.trc .join{animation:none;stroke-dasharray:none}}
+#selL .trend{fill:#1f5fd6;fill-opacity:.08;stroke:#1f5fd6;stroke-width:2.4px;stroke-dasharray:6 3;vector-effect:non-scaling-stroke}
+/* (stage 29, item 74) an ODF's or dummy NAP's terminations: fibers on the left, pigtails on the right, the states of the ports */
+#tmSvg{display:block;touch-action:none}#tmSvg .tmd{cursor:pointer}
+#tmSvg .tml{fill:none;stroke-width:2}#tmSvg .tml.on{stroke-width:3.4}#tmSvg .tml.ff{stroke-dasharray:6 3}#tmSvg .tml.stub{stroke-dasharray:3 2}#tmSvg .tmx{font:600 9px var(--mono);fill:var(--muted)}
+#tmSvg .tpk{fill:#ffd43b;fill-opacity:.6;stroke:#e8a400;stroke-width:1.5}
+#tmSvg .pq{fill:var(--surface);stroke:#495057;stroke-width:1.2}#tmSvg .px{stroke:#fff;stroke-width:1.6}
+#tmSvg .tp.live .pq{fill:#adb5bd}#tmSvg .tp.work .pq{fill:#d71920;stroke:#8f1016}#tmSvg .tp.reserve .pq{fill:#f59f00;stroke:#a86400}#tmSvg .tp.broken .pq{fill:#212529;stroke:#000}#tmSvg .tp.unterm .pq{fill:none;stroke-dasharray:2 1.5;stroke:var(--muted)}
+#tmSvg .tp.unterm .fn,#tmSvg .tp.broken .fn{fill:var(--muted)}#tmSvg .tp.work .fn{fill:#d71920}
+.tmkey .tq{display:inline-block;width:11px;height:11px;border-radius:2px;border:1.2px solid #495057;background:var(--surface)}.tmkey .tq.live{background:#adb5bd}.tmkey .tq.work{background:#d71920}.tmkey .tq.reserve{background:#f59f00}.tmkey .tq.broken{background:#212529}.tmkey .tq.unterm{border-style:dashed;background:none}
+.chips.tmends .lbl{font-size:calc(12px * var(--fs));color:var(--muted);margin-right:4px}
+:root[data-theme="dark"] #tmSvg .tp.work .fn{fill:#ff8787}
+/* (stage 30, item 81) the terminations as the closure's page: a heading block per cable, the FDU's on the right; buffers and groups of 12 fold */
+.tmcols .chs{display:flex;flex-direction:column;gap:4px;min-width:0}#tmSvg .tb{cursor:pointer}#tmSvg .tml.band{stroke-opacity:.38;stroke-linecap:round}#tmSvg .tmx.bn{font:700 9.5px var(--sans);fill:var(--ink);paint-order:stroke;stroke:var(--surface);stroke-width:3px}
+
+/* (item 85) how many sheets the PDF takes, in the view chip */
+.viewchip .shcount{display:inline-block;margin-left:2px;padding:1px 8px;border-radius:999px;background:rgba(255,255,255,.18);color:#fff;font-weight:700}
+/* (stage 30, item 84) the cables on the ports: a row each (its fibers F_ to F_ from port P_), Same numbers / Next free ports, the line saying
+   what will happen, the drawing dashed until Apply */
+.tmset{margin:6px 0 8px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+.tmset .tmsh{font-weight:700;font-size:calc(12.5px * var(--fs));margin:0 0 6px}
+.tmrow{padding:6px 8px;margin:0 0 6px;border-left:3px solid var(--cc);border-radius:6px;background:var(--surface)}.tmrow.off{opacity:.8}
+.tmrh{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;min-width:0}.tmrh b{font-size:calc(12.5px * var(--fs))}.tmrh small{color:var(--muted);font-size:calc(11px * var(--fs))}
+.tmrh .tg{font-style:normal;display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:9px;background:var(--cc);color:#fff;font-size:10.5px;padding:0 3px;align-self:center}
+.tmrf{display:flex;align-items:center;flex-wrap:wrap;gap:3px 4px;margin:5px 0 4px;font:700 calc(12.5px * var(--fs)) var(--mono)}
+.tmrf input{width:4.3em;min-height:32px;padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font:inherit}
+.tmrf .w{font:500 calc(12px * var(--fs)) var(--sans);color:var(--muted);margin:0 2px}.tmrf .ar{color:var(--muted);margin:0 2px}.tmrf .p1{margin-left:4px}
+.tmrf small{font:500 calc(12px * var(--fs)) var(--sans);color:var(--muted);margin-right:6px}
+.tmset .btnrow.none{display:none}.tmset .chips{gap:4px}.tmmix{display:block;color:var(--muted);font-size:calc(11px * var(--fs))}
+.tmsay{margin:6px 2px;font-size:calc(12.5px * var(--fs));line-height:1.35}.tmsay.bad{color:#c92a2a}
+/* (stage 37, item 139) several at once: Pick several, a change typed, the picked lit, a box on each heading, what the picked can do kept in sight */
+.tmms{margin:6px 0;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}.tmms .chips{align-items:center;gap:6px;flex-wrap:wrap}
+.tmms .tmh{color:var(--muted);font-size:calc(11.5px * var(--fs))}.tmms .tmsay{margin:4px 2px 0}
+.tmtype{display:flex;gap:6px;margin-top:6px}.tmtype input{flex:1;min-width:0;font:calc(13px * var(--fs)) var(--mono);padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
+.tmtype .btn[disabled]{opacity:.5;cursor:default}
+#tmSvg .tmd.ms>.hit,#tmSvg .tmd.msv>.hit{fill:#ffd43b;fill-opacity:.42}
+/* (stage 38, item 145) a closure's fibers several at once: the picked (and those a drag along a side goes over), a fiber marked broken or spare */
+#splSvg .dot.ms>rect,#splSvg .dot.msv>rect{fill:#1971c2;fill-opacity:.17}#splSvg .dot.ms>rect{stroke:#1971c2;stroke-width:1;stroke-opacity:.7}.spl.mson .tb{cursor:copy}#splSvg .tb.ms>rect:first-of-type,#splSvg .tb.msp>rect:first-of-type{stroke:#1971c2;stroke-opacity:1;stroke-width:2}#splSvg .tb.ms>rect:first-of-type{fill:#1971c2;fill-opacity:.2}#splSvg .tb.msp>rect:first-of-type{stroke-dasharray:4 2}
+#splSvg .mkx{stroke:#e03131;stroke-width:2;stroke-linecap:round}#splSvg .mks{fill:none;stroke:#f08c00;stroke-width:1.6;stroke-dasharray:2.5 1.8}#splSvg .dot.mk .fn .tm{fill:#c92a2a}#splSvg .dot.mk.spare .fn .tm{fill:#b35c00}#tmSvg .msb{cursor:pointer}
+#tmSvg .msb .bx{fill:var(--surface);stroke:#495057;stroke-width:1.3}#tmSvg .msb.all .bx,#tmSvg .msb.some .bx{fill:#1971c2;stroke:#1971c2}#tmSvg .msb .ck{fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.msbar{position:sticky;bottom:-24px;z-index:4;box-shadow:0 -4px 14px rgba(0,0,0,.14)}.msbar .chips{margin-top:6px;gap:4px;flex-wrap:wrap}.msbar .chip[disabled]{opacity:.45;cursor:default}
+:root[data-theme="dark"] .tmsay.bad{color:#ff8787}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .tmsay.bad{color:#ff8787}}
+#tmBox.pv .tml{stroke-dasharray:5 3}
+#tmSet .btn[disabled]{opacity:.45;cursor:not-allowed}#tmSet [hidden]{display:none}
+#selL .notplan rect{fill:none;stroke:#868e96;stroke-width:1.2px;stroke-dasharray:2 3;vector-effect:non-scaling-stroke;pointer-events:none}
+/* (stage 35, item 121) a closure's left and right cables on the single line: a wide soft stroke in the cable's colour, its letter at the closure (screen only) */
+#selL .sidelit,#selL .sideoth,.otl{pointer-events:none}
+#selL .sidelit .sdln polyline{fill:none;stroke:var(--sc);stroke-opacity:.24;stroke-linecap:round;stroke-linejoin:round}
+#selL .sidelit .sdbadge circle,#selL .sideoth .sdbadge circle,.otl .sdbadge circle{fill:var(--sc);stroke:#fff;stroke-width:1.5px;vector-effect:non-scaling-stroke}
+#selL .sidelit .sdbadge text,#selL .sideoth .sdbadge text,.otl .sdbadge text{fill:#fff;font-family:var(--sans);font-weight:700;text-anchor:middle;dominant-baseline:central}
+#selL .sidelit .sdtick,#selL .sideoth .sdtick,.otl .sdtick{stroke:var(--sc);stroke-width:1.5px;vector-effect:non-scaling-stroke}
+/* (stage 31, F18) a phone: the toolbar row shows that it scrolls (a shade at the side with more); the "changed by hand" button its number
+   only, the view chip kept clear of it */
+.drwrow{background:linear-gradient(90deg,var(--surface) 45%,rgba(127,127,127,0)) 0 0/26px 100% no-repeat local,linear-gradient(270deg,var(--surface) 45%,rgba(127,127,127,0)) 100% 0/26px 100% no-repeat local,linear-gradient(90deg,rgba(0,0,0,.22),rgba(0,0,0,0)) 0 0/12px 100% no-repeat scroll,linear-gradient(270deg,rgba(0,0,0,.22),rgba(0,0,0,0)) 100% 0/12px 100% no-repeat scroll,var(--surface)}
+@media (max-width:899px){.chg{padding:0 10px;min-height:34px}.chg #chgT{display:none}.viewchip{max-width:calc(100% - 104px)}}
+/* (stage 33, item 101) an element's page, as the owner approved it in the demo: its header kept on top, its details in one card, the work
+   under it; the tips (the (i)s, the sentences) only with ⋯ › Show tips */
+.pbody.elp:not(.tips) .tipi,.pbody.elp:not(.tips) .tipx,.pbody.elp:not(.tips) .lead{display:none}
+.ehd{position:sticky;top:-10px;z-index:5;display:flex;align-items:flex-start;gap:4px;margin:-10px -14px 8px;padding:8px 10px 8px 6px;background:var(--surface);border-bottom:1px solid var(--line)}
+.ehd .bk{flex:none;border:0;background:none;color:#1c7ed6;font:700 calc(22px * var(--fs))/1 var(--sans);cursor:pointer;min-width:34px;min-height:40px;border-radius:8px}
+.ehd .bk:hover{background:var(--soft)}
+.ehd .et{flex:1;min-width:0}
+.ehd h3{margin:2px 0 0;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:calc(16px * var(--fs));line-height:1.25}
+.ehd h3 .tt{overflow-wrap:anywhere}
+.rch{font:700 calc(11px * var(--fs)) var(--sans);padding:2px 8px;border-radius:999px;white-space:nowrap}.rch.ex{background:var(--exist-bg);color:var(--exist)}.rch.nw{background:var(--new-bg);color:var(--new)}
+.ehd .es{margin:2px 0 0;color:var(--muted);font-size:calc(12.5px * var(--fs));overflow-wrap:anywhere}
+.ehd .eb{flex:none;display:flex;align-items:center;gap:4px;padding-top:2px}
+.ehd .eb .ib{margin:0;width:36px;height:36px;position:relative}
+.ehd .eb .ibw{margin:0}
+.ehd .ib svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.ehd .ib svg.i .f{fill:currentColor;stroke:none}
+.ehd .ib .n{position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:#1c7ed6;color:#fff;font:700 10px/16px var(--sans)}
+.poptx.menu .menu2.col{flex-direction:column;flex-wrap:nowrap}.poptx.menu .menu2.col .mi{min-height:40px;justify-content:center;font-weight:600}
+.poptx.menu .mi.danger{color:#c92a2a;border-color:#ffc9c9}.poptx.menu .mi .ic{display:none}
+.dcard{border:1px solid var(--line);border-radius:12px;margin:0 0 12px;background:var(--surface)}
+.dcard.needs{border-color:#ffc078}
+.dsum{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 12px;border:0;background:none;color:var(--ink);cursor:pointer;text-align:left;font:600 calc(13px * var(--fs)) var(--sans);border-radius:12px}
+.dsum b{flex:none}.dsum .st{flex:1;min-width:0;color:var(--muted);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsum .nd{flex:none;padding:2px 8px;border-radius:999px;background:#fff4e6;color:#d9480f;font:700 calc(11.5px * var(--fs)) var(--sans)}
+.dsum .chev{flex:none;width:14px;height:14px;color:var(--muted);transition:transform .15s}.dcard.open .dsum .chev{transform:rotate(90deg)}
+.dgrid[hidden]{display:none}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px 12px;padding:0 12px 12px}
+.fd{display:flex;flex-direction:column;gap:4px;min-width:0}
+.fd .fl{font:700 calc(11px * var(--fs)) var(--sans);color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+.fd .fl small{text-transform:none;font-weight:500;letter-spacing:0}
+.fd.need .fl{color:#d9480f}.fd .hint{text-transform:none;letter-spacing:0;font-weight:600}
+.fd.need .ddbtn{border-color:#ff922b;box-shadow:0 0 0 2px rgba(255,146,43,.18)}
+.fd .fc{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}.fd .fc .chips{margin:0}
+.fd .fc .ddw,.fd .fc .ddbtn{max-width:100%}
+.fd .fsub{color:var(--muted)}.fd .fsub.over{color:var(--bad);font-weight:700}
+.fd .fro{color:var(--ink);font-size:calc(13px * var(--fs))}
+.fd .idv{display:flex;align-items:center;gap:6px;min-width:0}.fd .idv b{overflow-wrap:anywhere}.fd .idask{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.fd .idask input{min-width:0;width:12em;max-width:100%}
+.fd .fx{font-size:calc(12px * var(--fs));color:var(--muted)}.fd .fx .why{margin:2px 0}.fd .fx .btnrow{margin:4px 0 0}.fd .fx .msg{margin:4px 0}
+/* (stage 34, item 108, the owner: "i prefer the GUI of photo2 ... do this for all elements that needs details editing easy") every Details card
+   alike: each field's name in plain words over a box as wide as the card (a choice: its value and a chevron; its ID: typed in place) */
+.dgrid{grid-template-columns:1fr;gap:14px;padding:2px 14px 14px}
+.fd{gap:6px}
+.fd .fl{font:600 calc(13px * var(--fs))/1.3 var(--sans);color:var(--muted);text-transform:none;letter-spacing:0}
+.fd .fl small{font-weight:500}.fd.need .fl{color:#d9480f}
+.fd .fc{gap:6px 8px}
+.fd .fc>.ddrow{flex:1 1 100%;min-width:0;display:flex}.fd .fc .ddw{width:100%;flex:1 1 100%}.fd .fc .ddbtn{width:100%;min-height:42px;justify-content:space-between;padding:0 12px 0 14px;border-radius:10px;font:500 calc(14.5px * var(--fs))/1.25 var(--sans)}
+.fd .fc .ddbtn .ddc{font-size:1em}
+.fd .fbox{display:flex;align-items:center;gap:2px;width:100%;min-height:42px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);box-sizing:border-box}
+.fd .fbox:focus-within{border-color:#1c7ed6;box-shadow:0 0 0 2px rgba(28,126,214,.25)}
+.fd .fbox .pre{color:var(--muted);font:500 calc(14.5px * var(--fs)) var(--mono);white-space:nowrap}
+.fd .fbox input{flex:1;min-width:0;height:40px;padding:0;border:0;outline:0;background:none;color:var(--ink);font:500 calc(14.5px * var(--fs)) var(--mono)}
+.fd .fbox input[readonly]{color:var(--muted)}
+.fd.ro .fro,.fd .fc>.fro{display:flex;align-items:center;width:100%;min-height:42px;padding:6px 14px;border:1px dashed var(--line);border-radius:10px;background:var(--soft);box-sizing:border-box;font-size:calc(14px * var(--fs))}
+.fd .fc .nother{display:flex;align-items:center;gap:6px;width:100%}.fd .fc .nother input{flex:1;min-height:40px;border-radius:10px}
+@media (max-width:899px){.fd .fc .ddbtn,.fd .fbox,.fd.ro .fro,.fd .fc>.fro{min-height:46px}.fd .fbox input{height:44px;font-size:16px}}
+.wh{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:16px 0 6px;font:800 calc(13px * var(--fs)) var(--sans);color:var(--ink)}
+.wh .m{font:500 calc(12px * var(--fs)) var(--sans);color:var(--muted);flex:1}
+.wh .ibw{margin-left:auto}.wh .ibw+.ibw{margin-left:0}
+.sides{display:flex;align-items:center;gap:6px;margin:4px 0 8px;min-width:0}.sides .sdsel{flex:1;min-width:0;margin:0}.sides .sdsel .ddw,.sides .sdsel .ddbtn{width:100%}
+.sides .ib.sw{margin:0}
+.brush{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0 6px}
+.brush button{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;font:600 calc(12.5px * var(--fs)) var(--sans)}
+.brush button[aria-pressed=true]{border-color:#1c7ed6;box-shadow:0 0 0 2px rgba(28,126,214,.25);background:var(--soft)}
+.brush button:disabled{opacity:.45;cursor:default}
+.brush .cw{display:inline-flex;align-items:center;gap:5px;font-size:calc(12px * var(--fs));color:var(--muted)}
+.sw{display:inline-block;width:14px;height:14px;border-radius:4px;border:1px solid var(--line)}
+.sw.live{background:repeating-linear-gradient(135deg,#adb5bd 0 3px,#dee2e6 3px 6px)}.sw.reserve{background:#ffe8cc;border-color:#f08c00}.sw.broken{background:#fff5f5;border-color:#e03131;position:relative}
+.sw.broken::after,.pc.brk::after{content:"";position:absolute;left:2px;right:2px;top:50%;border-top:1.6px solid #e03131;transform:rotate(-35deg)}
+.sw.vacant{background:var(--surface)}.cw .sw{background:var(--lc);border-color:var(--lc)}
+.pc.res{background:#ffe8cc;border-color:#f08c00;color:#7a3e00}.pc.brk{background:#fff5f5;border-color:#e03131;color:#a51111}
+.pc.nt{box-shadow:inset 0 -3px 0 rgba(0,0,0,.25)}
+.tally{margin:4px 0 8px;font-size:calc(12px * var(--fs));color:var(--muted)}
+/* (stage 33, item 105) the reserve and broken ports' details, typed in place */
+.pnotes{display:flex;flex-direction:column;gap:6px;margin:4px 0 10px}
+.pnr{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 8px;border-radius:10px;border:1px solid var(--line);background:var(--surface)}
+.pnr.reserve{border-left:5px solid #f08c00}.pnr.broken{border-left:5px solid #e03131}.pnr.on{box-shadow:0 0 0 2px rgba(28,126,214,.35)}
+.pnr .pk{font-weight:700}.pnr .pw{font:700 calc(11px * var(--fs)) var(--sans);text-transform:uppercase;color:var(--muted)}
+.pnr .chip{order:1;margin-left:auto}
+.pnr .pi{order:2;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;flex:1 1 100%;min-width:0}
+.pnr .pf{display:flex;flex-direction:column;gap:3px;min-width:0}.pnr .pf>span{font:600 calc(12px * var(--fs)) var(--sans);color:var(--muted)}
+.pnr .pf input{width:100%;box-sizing:border-box;min-height:38px;border-radius:8px}
+.pnr input{flex:1;min-width:7em;min-height:34px;padding:0 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit}
+.pnr input.need{border-color:#ff922b;background:#fff9f2}.pnr .pm{display:inline-flex;align-items:center;gap:4px;flex:0 1 9em}.pnr .pm input{min-width:5em;width:6.5em}
+.selbar .pnr{margin-top:6px}
+.lvr{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:10px;border:1px solid var(--line);border-left:5px solid #2f9e44;background:var(--surface)}.lvr .pk{font-weight:700}.lvr .pw{font:700 calc(11px * var(--fs)) var(--sans);text-transform:uppercase;color:var(--muted)}.lvr .chip{margin-left:auto}
+.pnr .prg{flex:0 0 7.5em;min-width:6em;width:7.5em;font-weight:700}.pnr .prgb{min-height:34px;padding:0 8px;border-radius:8px;border:1px dashed var(--line);background:transparent;color:var(--ink);font:700 calc(13px * var(--fs)) var(--mono);cursor:pointer}.pnr .prgb::after{content:" \270E";font-weight:400;color:var(--muted)}
+.pnr .dtw{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.pnr .pdt .chip.pdc{order:0;margin-left:0} /* (stage 39, item 151) a live run's row (Not live); a card's ports and date: a tap, then a box in place */
+.pnr .chip.pnoff{color:#c92a2a}.pnhint{margin:0 0 6px;font:calc(12px * var(--fs)) var(--sans);color:var(--muted)}
+[data-theme="dark"] .pnr .chip.pnoff{color:#ff8787}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pnr .chip.pnoff{color:#ff8787}}
+.pnr .pdt .dtv{display:flex;align-items:center;min-height:38px;font:600 calc(13px * var(--fs)) var(--mono);color:var(--ink)}.pnr .pdt .dtv.none{font-family:var(--sans);font-weight:500;color:var(--muted)} /* (stage 35, item 120) the reserve date: set by the page */
+.cnl{display:flex;flex-direction:column;gap:6px;margin:4px 0 10px}
+.cnr{display:flex;align-items:stretch;gap:6px}
+.cnb{flex:1;min-width:0;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:8px;align-items:center;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;text-align:left}
+.cnb .k{grid-row:1/3;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--lc);color:#fff;font:700 12px var(--sans)}
+.cnb .a{font:700 calc(12.5px * var(--fs)) var(--mono);overflow-wrap:anywhere}.cnb small{color:var(--muted);font-size:calc(11.5px * var(--fs))}
+.cnb[aria-pressed=true]{border-color:var(--lc);box-shadow:0 0 0 2px var(--lc);background:var(--soft)}
+.cnr .ib{margin:0;height:auto;min-height:36px}
+.tmrf .tmfp{font-weight:700;margin-right:4px}.tmrf .tmmd{margin:0}.tmrf.tmin{margin-top:4px}
+[data-theme="dark"] .dsum .nd{background:#3a2412;color:#ffa94d}[data-theme="dark"] .pc.res{background:#3a2a12;color:#ffc078}[data-theme="dark"] .pc.brk{background:#3a1619;color:#ff8f8f}[data-theme="dark"] .pnr input.need{background:#2a1e12}
+[data-theme="dark"] .rch.ex{background:#16264a;color:#8fb2ff}[data-theme="dark"] .rch.nw{background:#3a1619;color:#ff8f8f}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .dsum .nd{background:#3a2412;color:#ffa94d}:root:not([data-theme="light"]) .pc.res{background:#3a2a12;color:#ffc078}:root:not([data-theme="light"]) .pc.brk{background:#3a1619;color:#ff8f8f}:root:not([data-theme="light"]) .pnr input.need{background:#2a1e12}:root:not([data-theme="light"]) .rch.ex{background:#16264a;color:#8fb2ff}:root:not([data-theme="light"]) .rch.nw{background:#3a1619;color:#ff8f8f}}
+@media (max-width:899px){.ehd{top:-10px}.dgrid{grid-template-columns:1fr}.ehd .eb .ib{width:34px;height:34px}}
+/* (stage 35, item 124) a site no cable reaches, said plainly, with its one step */
+.msg.unr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.msg.unr b{flex-basis:100%}.msg.unr span{flex:1 1 180px}
+.btnrow.unrrow{margin:2px 0 8px}
+[data-theme="dark"] #splSvg .dot.mk .fn .tm{fill:#ff8787}[data-theme="dark"] #splSvg .dot.mk.spare .fn .tm{fill:#ffc078}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #splSvg .dot.mk .fn .tm{fill:#ff8787}:root:not([data-theme="light"]) #splSvg .dot.mk.spare .fn .tm{fill:#ffc078}}
+/* (stage 39, item 149) a NAP box's page: its splitters, the fiber dropped to each */
+.naps{display:flex;flex-direction:column;gap:6px;margin:4px 0 10px}
+.napr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);border-left:5px solid #16a34a;background:var(--surface);font:calc(13px * var(--fs)) var(--sans)}
+.napr>b{flex:1 1 100%}.napfx{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 10px}.napfx label{display:flex;align-items:center;gap:8px;font:600 calc(13px * var(--fs)) var(--sans)}
+.napfx input{width:6em;min-height:36px;padding:0 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit}
+.item .ic.nap{background:#e9f9ee;color:#16a34a}[data-theme="dark"] .item .ic.nap{background:#123020;color:#69db7c}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .item .ic.nap{background:#123020;color:#69db7c}}
+/* (stage 40, item 156) a NAP box's page: Show on the map and on the Drawing beside its name */
+.ptop .ptopb{display:inline-flex;gap:0;flex:none}
+.napr .napo{flex:1 1 100%;color:var(--muted,#5c636e)}.napfx select{min-height:36px;max-width:100%}
+#sv .hv.lit{fill:rgba(28,126,214,.05);stroke-dasharray:5 3}
+/* ((beta 7.72) what a cable ID typed by the template does not agree with, and the same ID put right) */
+.cidchk{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin-top:4px;color:var(--warn,#a15c00)}.cidchk .chip{font-family:var(--mono,monospace)}
+/* (beta 7.80, the owner's interface fix 10) a phone and a tablet: every button, chip, choice and (i) of both splicing pages is 44 px for a finger; an (i) inside a line of words looks as small as it did, and the place to tap is 44 */
+@media (pointer:coarse){
+  :is(.btn,.btn.sm,.btn.wide,.btn.primary,.chip,.crow,.dlg .x,.ptop .bk,.hdr .ptabs button,select,.ehd .bk,.ehd .eb .ib,details>summary,.cnr .ib){min-height:44px}
+  .dlg .x,.ehd .eb .ib{width:44px;height:44px}.ehd .bk{min-width:44px}
+  .hdr .ptabs{padding:0 2px}      /* (the top bar stays as high as it was: the drawing keeps its room) */
+  .ib{position:relative}.ib::after{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px}
+}
+/* (beta 7.82) */
+.psplit{flex:none;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border:1px solid var(--line);border-radius:10px;background:none;color:inherit;cursor:pointer}.psplit svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}.psplit[aria-pressed=true]{background:var(--ink);color:var(--surf,#fff)}@media (pointer:coarse){.psplit{width:44px;height:44px}}
+/* (beta 7.86) the tests of an ODF's ports and the loss budget of its connections (page/odftest.js) */
+.ltwrap{display:grid;gap:8px}.ltc{border:1px solid var(--line);border-radius:12px;background:var(--surface)}.ltc>summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 10px;cursor:pointer;list-style:none}.ltc>summary::-webkit-details-marker{display:none}.ltc>summary::after{content:'›';margin-left:auto;font-size:18px;color:var(--muted);transition:transform .15s}.ltc[open]>summary::after{transform:rotate(90deg)}
+.ltc>summary .sw{flex:none;width:12px;height:12px;border-radius:50%;background:var(--lc)}.ltc>summary b{display:block;font-size:calc(13px * var(--fs));overflow-wrap:anywhere}.ltc>summary small{color:var(--muted);font-size:calc(12px * var(--fs))}.ltc b.bad{display:inline;color:var(--bad,#c92a2a);font-size:inherit}
+.ltc .ltb{margin:0 10px 8px;font-size:calc(12.5px * var(--fs));color:var(--ink)}.ltr{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1fr) 92px;gap:6px;align-items:center;padding:3px 10px}.ltr.hd{font-size:calc(11.5px * var(--fs));color:var(--muted);font-weight:700}.ltr.hd>span{display:flex;flex-direction:column;gap:4px;align-items:flex-start}.ltr.all{background:var(--soft);padding:6px 10px}.ltr>b{font:700 calc(13px * var(--fs)) var(--mono)}.ltr>b small{display:block;font-weight:500;color:var(--muted)}
+.lti{position:relative;display:block}.lti input{width:100%;min-height:38px;padding:4px 34px 4px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;font-variant-numeric:tabular-nums;background:var(--surface);color:var(--ink)}.lti::after{content:attr(data-u);position:absolute;right:7px;top:50%;transform:translateY(-50%);font-size:11px;color:var(--muted);pointer-events:none}.ltr .la{display:flex;align-items:center;justify-content:flex-end;gap:4px;font:600 calc(12.5px * var(--fs)) var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap}.ltr .la.bad{color:var(--bad,#c92a2a)}
+.ltu{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.ltu button{border:0;background:none;color:inherit;font:inherit;min-height:30px;padding:2px 8px;cursor:pointer}.ltu button[aria-pressed=true]{background:var(--ink);color:var(--surface)}.ltph{display:grid;place-items:center;width:34px;height:34px;border:1px dashed var(--line);border-radius:8px;background:none;color:var(--muted);cursor:pointer}.ltph.has{border-style:solid;color:var(--ink)}.ltph .i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6}
+.ltnote{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:0 10px 4px 60px;font-size:calc(12px * var(--fs));color:var(--muted)}.ltnote .bad{color:var(--bad,#c92a2a)}.ltfoot{display:flex;flex-wrap:wrap;gap:8px;align-items:end;padding:8px 10px 10px}.ltfoot label,.ltvals label{display:grid;gap:3px;font-size:calc(12px * var(--fs));color:var(--muted)}.ltfoot input,.ltvals input,.ltvals select{min-height:38px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--surface);color:var(--ink);width:100%}.ltvals{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;padding:0 10px 10px}
+.ltsum{margin:10px 0 0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}.ltsum small{display:block;color:var(--muted)}
+@media (pointer:coarse){.lti input,.ltu button,.ltfoot input,.ltvals input,.ltvals select,.ltfoot .btn,.ltnote .btn{min-height:44px}.ltph{width:44px;height:44px}.ltr{grid-template-columns:38px minmax(0,1fr) minmax(0,1fr) 108px;gap:5px;padding:3px 6px}.ltu button{padding:2px 7px}}
+/* (beta 8.0) a port's test (porttest.js), the loss budget worked out line by line (odftest.js) */
+.pthint{margin:2px 0 8px;font-size:calc(12.5px * var(--fs));color:var(--muted)}.pc.tst:not(.brk)::after{content:"";position:absolute;left:3px;top:3px;width:6px;height:6px;border-radius:50%;background:#2f9e44;border:1px solid #fff;transform:none}
+.ptw{z-index:38}.ptd{width:min(520px,100%);max-height:calc(100vh - 32px);overflow:auto}.ptd h2{margin:0 40px 0 0}.ptd .sub{margin:2px 0 10px;font-size:calc(12.5px * var(--fs))}.pts{border-top:1px solid var(--line);padding:10px 0}.pts h3{margin:0 0 6px;font-size:calc(13.5px * var(--fs))}.ptr{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:8px;align-items:center}.ptr>span:first-child{color:var(--muted);font-size:calc(12.5px * var(--fs))}
+.ptr .lti input,.ptr .ltu button,.ptdt input{min-height:44px}.ptr .ltu button{min-width:44px}.ptn{display:block;margin:4px 0 0 80px;color:var(--muted)}.pth{display:flex;align-items:center;gap:8px;margin:0 0 6px}.pth h3{flex:1;margin:0}.ptcam{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:var(--soft);color:var(--accent,#1971c2);cursor:pointer}.ptcam svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}.ptcam:hover{background:var(--line)}.ptcam:focus-visible{outline:2px solid var(--accent,#1971c2);outline-offset:2px}.ptf{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}.ptuse .btn{min-height:44px}.ptf .pht{position:relative}.ptf .pht span{position:absolute;left:0;right:0;bottom:0;font-size:10px;font-weight:700;text-align:center;background:rgba(201,42,42,.92);color:#fff}.ptuse{display:flex;gap:8px;align-items:center;margin-top:8px}
+.ptdt{display:grid;gap:3px;border-top:1px solid var(--line);padding:10px 0;font-size:calc(12.5px * var(--fs));color:var(--muted);max-width:220px}.ptdt input{padding:4px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--surface);color:var(--ink)}.ptnav{position:sticky;bottom:-16px;z-index:1;background:var(--surface);padding:8px 0 16px;margin-bottom:-16px}.ptnav .btn{flex:1 1 0;min-height:44px}
+.ltmore{margin:0 10px 8px}.ltmore>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--accent,#1971c2);font-weight:600;font-size:calc(12.5px * var(--fs))}.ltk{border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:calc(12.5px * var(--fs))}.ltk>div{display:grid;grid-template-columns:minmax(0,1fr) 108px 78px;gap:8px;padding:7px 10px;border-top:1px solid var(--line);align-items:center;font-variant-numeric:tabular-nums}.ltk>div:first-child{border-top:0}.ltk .ltk0{color:var(--muted);font-size:calc(11.5px * var(--fs));background:var(--soft)}
+.ltk span:nth-child(n+2){text-align:right}.ltk span:nth-child(3){font-weight:700}.ltk small{display:block;color:var(--muted);overflow-wrap:anywhere}.ltk .sum{background:var(--soft)}.ltk .bad{color:var(--bad,#c92a2a)}.ltk .ok span:nth-child(3){color:#2b8a3e}
+.ltp{border:1px solid var(--line);border-radius:8px;background:none;color:inherit;font:inherit;min-height:38px;padding:2px;cursor:pointer;position:relative}.ltp b{display:block;font-size:calc(12.5px * var(--fs))}.ltp small{display:block;color:var(--muted);font-size:calc(10.5px * var(--fs))}.ltp.f::after{content:"";position:absolute;right:3px;top:3px;width:6px;height:6px;border-radius:50%;background:#2f9e44}.oth .lth{padding:8px 10px 4px}.oth .lth small{margin-left:8px;color:var(--muted)}.ltop{display:flex;gap:10px;align-items:center;width:100%;min-height:44px;padding:4px 10px;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.ltop small{flex:1;color:var(--muted)}.ltop i{font-style:normal;color:var(--muted)}
+@media (pointer:coarse){.ltp{min-height:44px}}@media (max-width:599px){.ltk>div{grid-template-columns:minmax(0,1fr) 92px 72px;gap:6px;padding:7px 8px}.ptw{padding:0}.ptw .ptd{max-height:92vh;border-radius:14px 14px 0 0}.ptr{grid-template-columns:62px minmax(0,1fr) auto}.ptn{margin-left:70px}}
+.ports.six .pcs{grid-template-columns:repeat(6,1fr)}
+/* (beta 8.2) an ODF's cable entry, its ports, and the line where changes are typed (page/odfview.js), on CORE, ACCESS and the ODN */
+.oentry{margin:0 0 8px}.oentry svg{display:block;width:100%;max-width:470px;margin:0 auto;touch-action:manipulation}.spl svg .fpanel{cursor:pointer}.spl svg .fpanel rect{fill:#1d2026;stroke:#6b7280;stroke-width:1.2}.spl svg .fpanel text{fill:#e9ecef;font:700 11px var(--sans);pointer-events:none}.spl svg .fpanel.on rect{stroke:#ffd43b;stroke-width:2.6}
+.brush .bn{font-weight:500;color:var(--muted)}.pc.nofib{border-style:dashed;color:var(--muted)}.pc.on{outline:2.5px solid #f59f00;outline-offset:1px;z-index:1}
+.tmms{position:relative}.tmtype{align-items:stretch}.tmtype>.chip{flex:none}/* (over what is above, so nothing moves when the box is left, and the fibers below stay free; on a phone, clear of its keyboard) */.okeys{display:none;position:absolute;left:-1px;right:-1px;bottom:calc(100% - 2px);z-index:6;flex-wrap:wrap;gap:5px;padding:8px;border:1px solid var(--line);border-radius:12px 12px 0 0;background:var(--soft);box-shadow:0 -8px 22px rgba(15,27,45,.18)}.tmms:focus-within .okeys{display:flex}.okey{min-height:32px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:600 calc(12px * var(--fs)) var(--mono);cursor:pointer}
+.tmjn{margin:8px 0 0}.wh .chip{margin-left:auto}
+@media (pointer:coarse){.okey{min-height:44px;min-width:44px}}
+@media (max-width:480px){.tmtype{flex-wrap:wrap}.tmtype>.chip{order:3}.tmtype input{flex:1 1 60%}}
+.spltip.fl{position:sticky;bottom:6px;z-index:4;margin:8px 0;padding:8px 12px;border:1.5px solid #1c7ed6;border-radius:12px;background:var(--surface);color:var(--ink);box-shadow:0 4px 14px rgba(0,0,0,.14)}.oesec{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.oesec small{font-weight:500;text-transform:none;letter-spacing:0;color:#1c7ed6}
+/* (what is tapped is held under the finger by odfview.js hold: the browser must not add its own correction) */
+.pbody,#pbody{overflow-anchor:none}
+/* (beta 8.2) the whole splicing in one piece (whole.js), on CORE, ACCESS and the ODN: over the whole page */
+.whole{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;background:#fff;color:var(--ink)}.whh{display:flex;gap:10px;align-items:center;padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px;background:var(--navy);color:var(--navy-ink);flex:none}.whh .wht{font-size:calc(16px * var(--fs,1));flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.whh .vseg{flex:none}.whh .hbtn{min-height:44px;min-width:44px}.whh .whsv{color:var(--ink);display:inline-flex;gap:6px;align-items:center;min-height:44px;flex:none}.whh .whsv .i{width:18px;height:18px}
+.whh .vseg{border-color:rgba(255,255,255,.45)}.whh .vseg button{color:var(--navy-ink);background:transparent}.whh .vseg button[aria-pressed="true"]{background:#fff;color:#0f2547}
+.whs{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none;cursor:grab;background:#fff;outline:none}.whs.on{cursor:grabbing}.whs svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;transform-origin:0 0;user-select:none;-webkit-user-select:none}.whn{padding:24px;color:#0f1b2d}
+.whz{position:absolute;right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px}
+@media (max-width:599px){.whh{flex-wrap:wrap;gap:8px}.whh .vseg{order:3;width:100%}.whh .vseg button{flex:1;justify-content:center;min-height:44px}.whh .whsv span{display:none}.whh .whsv{min-width:44px;justify-content:center}}
+/* (beta 8.2) a fiber whose port the ODF keeps in reserve (yellow) or that is broken (grey), on every network type */
+#splSvg .snb{fill:#ffe066;fill-opacity:.55}#splSvg .dot.sn.broken .snb{fill:#adb5bd;fill-opacity:.5}#splSvg .dot.sn.spare .snb{fill:none}#splSvg .dot.sn.reserve .fn .tm{fill:#7a5200;font-weight:600}#splSvg .dot.sn.broken .fn .tm{fill:#c92a2a;font-weight:600}[data-theme="dark"] #splSvg .dot.sn.reserve .fn .tm{fill:#ffe8a3}[data-theme="dark"] #splSvg .dot.sn .snb{fill-opacity:.25}[data-theme="dark"] #splSvg .dot.sn.broken .fn .tm{fill:#ff8787}
+/* (beta 8.2) a finger on a port where a row's twelve are on two lines (twelve on one line: as wide as the panel lets them), on a key of the helper */
+@media (pointer:coarse){.ports.six .pc{min-height:42px}.okeys .okey{min-height:44px;min-width:44px}}
+/* (beta 8.3) a fiber tagged broken and what happened to it: its row, at both ends of its cable (fibtag.js); its cross on the ODF's fibers, a red edge on its port */
+.fbrs{margin-top:10px}.fbrs>.wh{margin:0}.fbr .pt{color:var(--muted);min-width:0;overflow-wrap:anywhere}.pnr .pf select{width:100%;box-sizing:border-box;min-height:38px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;padding:0 8px}.pnr .pf select.need{border-color:#ff922b;background:#fff9f2}.fbr .fbrem{grid-column:1/-1}.fbon{color:#c92a2a;font-weight:600}[data-theme="dark"] .fbon{color:#ff8787}.fbr .fbu{order:3;flex:1 1 100%;color:var(--muted)}.fbr .fbu b{display:inline;font-size:inherit;color:#c92a2a}
+#tmSvg .mkx{stroke:#e03131;stroke-width:2;stroke-linecap:round}#tmSvg .tmd.fbk .fn .tm{fill:#c92a2a;font-weight:600}.pc.fbk{border-color:#e03131;border-style:dashed}.pc.fbk::before{content:"✕";position:absolute;right:2px;top:-1px;font-size:9px;line-height:1.3;color:#e03131}
+[data-theme="dark"] .fbr .fbu b,[data-theme="dark"] .pc.fbk::before{color:#ff8787}[data-theme="dark"] #tmSvg .tmd.fbk .fn .tm{fill:#ff8787}[data-theme="dark"] .pnr .pf select.need{background:#2a1e12}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .fbr .fbu b,:root:not([data-theme="light"]) .fbon,:root:not([data-theme="light"]) .pc.fbk::before{color:#ff8787}:root:not([data-theme="light"]) #tmSvg .tmd.fbk .fn .tm{fill:#ff8787}:root:not([data-theme="light"]) .pnr .pf select.need{background:#2a1e12}}
+@media (pointer:coarse){.pnr .pf select,.fbr .pf input,.fbr .chip,.fbchip{min-height:44px}}
+/* (beta 8.4) the link highlighter on the whole splicing: the lit way is a part of the drawing (whole.js mark; the widths by the zoom), what it is at the foot */
+.whl polyline{fill:none;stroke:var(--fc);stroke-linecap:round;stroke-linejoin:round}.whl .b{stroke-width:var(--lb);stroke-opacity:.28}.whl .m{stroke-width:var(--lm);stroke-dasharray:var(--ld) var(--lg);animation:whlm .7s linear infinite}@keyframes whlm{to{stroke-dashoffset:var(--lp)}}.whl polygon{stroke:var(--fc);stroke-width:var(--lm)}.whl .z{fill:var(--fc);fill-opacity:.1}.whl .s{fill:var(--fc);fill-opacity:.2}.whl .d{fill:var(--fc)}@media (prefers-reduced-motion:reduce){.whl .m{animation:none;stroke-dasharray:none}}
+.whb{position:absolute;left:calc(12px + env(safe-area-inset-left,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));max-width:min(620px,calc(100% - 96px));display:flex;align-items:center;gap:10px;padding:8px 10px 8px 14px;border-radius:14px;background:var(--surface);color:var(--ink);border:1px solid var(--line);box-shadow:0 4px 18px rgba(0,0,0,.22);z-index:2}.whb[hidden]{display:none}.whb .t{min-width:0}.whb b{display:block;font-size:calc(14px * var(--fs,1))}.whb small{display:block;color:var(--muted);font-size:calc(12.5px * var(--fs,1));overflow-wrap:anywhere}.whb .btn{flex:none;min-width:44px;min-height:44px}

@@ -34,7 +34,7 @@ test('the splicing page: the cable ID\'s example has the network type\'s letter;
   try {
     const cable = async (name) => {
       await R.openProject(page, name); await page.evaluate(() => { window.__polecam.splice.open(); });
-      let fr = null; for (let i = 0; i < 120 && !fr; i++) { await page.waitForTimeout(250); fr = page.frames().find((f) => /vendor\/splice\/splice\.html/.test(f.url())); }
+      let fr = null; for (let i = 0; i < 120 && !fr; i++) { await page.waitForTimeout(250); fr = page.frames().find((f) => /modules\/splice\/splice\.html/.test(f.url())); }
       await fr.waitForFunction(() => window.AskPage && window.AskPage.state && window.AskPage.state.model, null, { timeout: 30000 }); await page.waitForTimeout(800);
       await fr.evaluate(() => window.UI.openPanel('cab:df1')); await fr.waitForSelector('#cidIn'); return fr;
     };
@@ -45,8 +45,8 @@ test('the splicing page: the cable ID\'s example has the network type\'s letter;
     await fr.click('#cidChk button'); await page.waitForTimeout(900);
     assert.deepEqual(await fr.evaluate(() => [document.getElementById('cidIn').value, !!document.getElementById('cidChk')]), ['12C7Y25-00001', false], 'one tap puts it right');
     assert.deepEqual(await type('MY OWN CABLE'), { v: 'MY OWN CABLE', say: [], fix: '' }, 'a name of the user\'s own: nothing said');
-    /* an ODN project has its own splicing page (vendor/odn/splice.html, session 8): its cable IDs in one folded list, checked the same way, with one Undo each, and written on the RUN */
-    await R.closeAll(page); await R.openProject(page, 'DEMO O'); await page.evaluate(() => { window.__polecam.splice.open(); }); fr = null; for (let i = 0; i < 120 && !fr; i++) { await page.waitForTimeout(250); fr = page.frames().find((f) => /vendor\/odn\/splice\.html/.test(f.url())); }
+    /* an ODN project has its own splicing page (modules/odn/splice.html, session 8): its cable IDs in one folded list, checked the same way, with one Undo each, and written on the RUN */
+    await R.closeAll(page); await R.openProject(page, 'DEMO O'); await page.evaluate(() => { window.__polecam.splice.open(); }); fr = null; for (let i = 0; i < 120 && !fr; i++) { await page.waitForTimeout(250); fr = page.frames().find((f) => /modules\/odn\/splice\.html/.test(f.url())); }
     await fr.waitForSelector('#oCids', { timeout: 30000 }); await fr.click('#oCids > summary'); const I = '.ocidin >> nth=0', odn = () => fr.evaluate(() => ({ v: document.querySelector('.ocidin').value, say: [...document.querySelectorAll('.ocidchk span')].map((e) => e.textContent), fix: (document.querySelector('.ocidchk button') || {}).textContent || '' }));
     assert.equal(await fr.getAttribute(I, 'placeholder'), `e.g. 127Y${y}-00001`, 'ODN: its letter comes later'); const put = async (v) => { await fr.fill(I, v); await fr.press(I, 'Enter'); await page.waitForTimeout(900); return odn(); }, run = () => page.evaluate(() => window.__polecam.fibers()[0].cableId || '');
     assert.deepEqual((await put('12D7Y25-00001')).say, [], 'ODN: no letter asked for'); assert.equal(await run(), '12D7Y25-00001', 'written on the RUN');

@@ -83,7 +83,7 @@ const synced = async (page) => { await page.evaluate(() => window.__polecam.cefR
 /** CEDAR POINT's CEF plan with its UG cable as cab (the riser closure takes its size). */
 const cefUg = (page, cab) => page.evaluate(({ c, n }) => { const pc = window.__polecam, G = pc.cef.of(n), p = G.plans.find((x) => x.id === 'cefcdr02'), sk = JSON.parse(JSON.stringify(p.sk)); sk.route.ug.cable = c; pc.cef.put(n, 'cefcdr02', sk, { pin: p.pin }); }, { c: cab, n: NAME });
 async function pageFrame(page) {
-  let fr = null; for (let i = 0; i < 160 && !fr; i++) { await wait(page, 250); fr = page.frames().find((f) => /vendor\/splice\/splice\.html/.test(f.url())); }
+  let fr = null; for (let i = 0; i < 160 && !fr; i++) { await wait(page, 250); fr = page.frames().find((f) => /modules\/splice\/splice\.html/.test(f.url())); }
   assert.ok(fr, 'the splicing page opened');
   await fr.waitForFunction(() => window.AskPage && window.AskPage.state && window.AskPage.state.model, null, { timeout: 30000 });
   return fr;

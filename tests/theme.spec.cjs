@@ -5,7 +5,8 @@
      phone (its settings: theme), the status bar's colour (theme-color) with it; found by the Tutorial's search (theme, dark mode: the topic
      "Theme: light or dark" first, its Show me rings the setting) and by Plan style's Find a setting (Theme, Settings: a tap opens Settings at it);
    - before the first paint: opened with Dark kept, or Same as the phone with the phone dark, the page is dark from its first frame (the theme on
-     <html> before <body> is read and before the first paint, the status bar colour with it); Light kept and the phone dark: light;
+     <html> before <body> is read and before the first paint, the status bar colour with it); Light kept and the phone dark: light; (beta 8.3, changed on
+     purpose: the styles are in css/app.css now, so the colour is read on the first frame, and nothing is painted before that file is there, however late);
    - Same as the phone follows the phone's dark mode as it changes (emulated prefers-color-scheme), the CEF plan editor's and the splicing details'
      pages in their frames too; the CEF plan's drawing stays on white paper (its paper, grid and drawing colours as in Light), the editor round
      it dark; the splicing details' diagram a white sheet on a dark desk;
@@ -80,6 +81,7 @@ async function open(o) {
   o = o || {};
   const ctx = await browser.newContext({ viewport: o.desk ? { width: 1280, height: 800 } : { width: 393, height: 852 }, isMobile: !o.desk, hasTouch: !o.desk, deviceScaleFactor: 1, serviceWorkers: 'block', colorScheme: o.scheme || 'light' });
   await ctx.route('**/*', (r) => { const u = r.request().url(); if (u.startsWith(base)) return r.continue(); if (u.startsWith('https://overpass-api.de/')) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(OVERPASS) }); return r.abort(); });
+  if (o.late) await ctx.route('**/css/app.css', (r) => setTimeout(() => r.continue(), o.late));
   if (o.init) await ctx.addInitScript(o.init);
   const page = await ctx.newPage(), errors = []; page.__touch = !o.desk;
   page.on('pageerror', (e) => errors.push(e.message));
@@ -274,7 +276,7 @@ async function walkAll(page, desk) {
   });
   await go('splice', async () => {
     assert.equal(await page.evaluate(() => window.__polecam.splice.open(null)), true, 'the splicing details open');
-    const fr = await frameOf(page, /vendor\/splice\/splice\.html/); await page.waitForTimeout(2000); bad.push(...await walk(page, `${W}-splice`, fr));
+    const fr = await frameOf(page, /modules\/splice\/splice\.html/); await page.waitForTimeout(2000); bad.push(...await walk(page, `${W}-splice`, fr));
   });
   return bad;
 }
@@ -291,7 +293,7 @@ async function pick(page, id) {
 }
 async function frameOf(page, re) { let fr = null; for (let i = 0; i < 100 && !fr; i++) { await page.waitForTimeout(250); fr = page.frames().find((f) => re.test(f.url())); } assert.ok(fr, `the frame ${re}`); return fr; }
 async function cefFrame(page) {
-  const fr = await frameOf(page, /vendor\/cef\/cef\.html/);
+  const fr = await frameOf(page, /modules\/cef\/cef\.html/);
   await fr.waitForFunction(() => window.CEF && CEF.ready && CEF.ready(), null, { timeout: 30000 });
   await fr.evaluate(() => { const s = sampleSite(); s.sample = false; CEF.test.start(s); CEF.flush(); }); await page.waitForTimeout(600);
   return fr;
@@ -339,22 +341,24 @@ test('Settings › Theme: Light, Dark, Same as the phone; Light at first; kept o
 /** At the start of index.html: when data-theme first came on <html>, what it was when <body> came, and the first paint's time. */
 const FIRST = () => {
   if (!/index\.html$/.test(location.pathname)) return;
-  const rec = window.__first = { themeAt: null, theme: null, atBody: null, paint: [] };
+  const rec = window.__first = { themeAt: null, theme: null, atBody: null, frame: null, paint: [] };
+  const first = () => requestAnimationFrame((at) => { if (!document.body) return first(); rec.frame = { bg: getComputedStyle(document.body).backgroundColor, t: at }; }); first(); // (the first frame the page draws: the styles are a file of their own since Move 6, and the browser draws nothing before it has them)
   new MutationObserver(() => {
     const d = document.documentElement;
     if (d && rec.themeAt == null && d.hasAttribute('data-theme')) { rec.themeAt = performance.now(); rec.theme = d.getAttribute('data-theme'); }
-    if (document.body && !rec.atBody) rec.atBody = { theme: d.getAttribute('data-theme'), meta: (document.querySelector('meta[name="theme-color"]') || {}).content || '', bg: getComputedStyle(document.body).backgroundColor, t: performance.now() };
+    if (document.body && !rec.atBody) rec.atBody = { theme: d.getAttribute('data-theme'), meta: (document.querySelector('meta[name="theme-color"]') || {}).content || '', t: performance.now() };
   }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-theme'] });
   try { new PerformanceObserver((l) => l.getEntries().forEach((e) => rec.paint.push([e.name, e.startTime]))).observe({ type: 'paint', buffered: true }); } catch (e) { /* none */ }
 };
 test('before the first paint: opened in Dark (or Same as the phone, the phone dark) the page is dark from its first frame; Light, the phone dark: light', async () => {
-  for (const [theme, scheme, want] of [['dark', 'light', DARK], ['auto', 'dark', DARK], [null, 'dark', LIGHT], ['light', 'dark', LIGHT]]) {
-    const { ctx, page, errors } = await open({ theme, scheme, init: FIRST });
+  for (const [theme, scheme, want, late] of [['dark', 'light', DARK], ['auto', 'dark', DARK], [null, 'dark', LIGHT], ['light', 'dark', LIGHT], ['dark', 'light', DARK, 700]]) { // (late: the styles' file 700 ms late)
+    const { ctx, page, errors } = await open({ theme, scheme, init: FIRST, late });
     const r = await page.evaluate(() => window.__first);
     const fp = (r.paint.find((x) => x[0] === 'first-paint') || r.paint[0] || [])[1];
     assert.ok(r.themeAt != null && r.atBody && r.themeAt <= r.atBody.t, `${theme}/${scheme}: the theme on <html> before <body> (${JSON.stringify(r)})`);
     assert.equal(r.theme, want.attr, `${theme}/${scheme}: the theme put first`);
-    assert.deepEqual({ attr: r.atBody.theme, meta: r.atBody.meta, body: r.atBody.bg }, want, `${theme}/${scheme}: when <body> came`);
+    assert.deepEqual({ attr: r.atBody.theme, meta: r.atBody.meta, body: r.frame && r.frame.bg }, want, `${theme}/${scheme}: when <body> came, and its first frame`);
+    const css = await page.evaluate(() => performance.getEntriesByType('resource').filter((e) => /css\/app\.css$/.test(e.name)).map((e) => e.responseEnd)[0]); assert.ok(css > 0 && css <= fp && (!late || css > late), `${theme}/${scheme}: nothing is painted before the styles are there (${css} <= ${fp})`);
     assert.ok(fp != null && r.themeAt < fp, `${theme}/${scheme}: before the first paint (${r.themeAt} < ${fp})`);
     assert.deepEqual(await themeOf(page), want, `${theme}/${scheme}: once open`);
     assert.deepEqual(errors, []);
@@ -383,7 +387,7 @@ test('Same as the phone follows the phone\'s dark mode as it changes, the CEF pl
   await fr.evaluate(() => document.getElementById('bDone').click()); await page.waitForTimeout(800); await home(page);
   // the splicing details
   assert.equal(await page.evaluate(() => window.__polecam.splice.open(null)), true);
-  const sp = await frameOf(page, /vendor\/splice\/splice\.html/); await page.waitForTimeout(1500);
+  const sp = await frameOf(page, /modules\/splice\/splice\.html/); await page.waitForTimeout(1500);
   const spl = () => sp.evaluate(() => ({ attr: document.documentElement.getAttribute('data-theme'), desk: getComputedStyle(document.querySelector('.stage')).backgroundColor, body: getComputedStyle(document.body).backgroundColor }));
   assert.deepEqual(await spl(), { attr: 'light', desk: 'rgb(217, 224, 234)', body: 'rgb(238, 241, 246)' });
   await page.emulateMedia({ colorScheme: 'dark' }); await until(async () => (await spl()).attr === 'dark', 'the splicing details dark');

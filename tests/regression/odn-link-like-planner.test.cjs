@@ -3,7 +3,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), path = require('path');
-const L = require('../../app/vendor/odn/link.js'), O = require('../../app/vendor/odn/odn.js'), W = require('./_odntown.cjs'), { rec, olt, road } = W;
+const L = require('../../app/modules/odn/link.js'), O = require('../../app/modules/odn/odn.js'), W = require('./_odntown.cjs'), { rec, olt, road } = W;
 const net = (recs, roads, more) => ({ records: recs, runs: [], spans: [], roads: roads || [], lines: [], areas: [], ...(more || {}) });
 const spans = (R) => R.spans.map((s) => s.slice().sort().join('-')).sort(), has = (R, a, b) => spans(R).includes([a, b].sort().join('-'));
 const NAP = { nap: true, boq: { napType: 'NAP 1x16', napSt: 'New' } };

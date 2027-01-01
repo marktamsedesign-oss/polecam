@@ -1,5 +1,5 @@
 /* (beta 7.57, the template's fonts) The plan PDF and the Drawing's display list (dxfpdf.js) follow the template's text styles, through ONE font map
-   (vendor/fonts/gefonts.js) and the open fonts bundled with the app (vendor/fonts/f1). The owner: "The template is the reference: the on-screen Drawing and
+   (modules/fonts/gefonts.js) and the open fonts bundled with the app (modules/fonts/f1). The owner: "The template is the reference: the on-screen Drawing and
    the exported plan PDF must show text the way the template DXF's text styles define it."
    Run: node --test tests/plan-fonts.test.cjs (the Drawing on the screen: tests/plan-fonts.spec.cjs).
    - the map: every STYLE read (font file, big font, width factor, oblique angle, fixed height, bold, italic, the ACAD xdata's family) and what it prints with;
@@ -17,7 +17,7 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 
 const root = path.resolve(__dirname, '..', 'app');
-const T = require(path.join(root, 'dxftpl.js')), PDF = require(path.join(root, 'dxfpdf.js')), F = require(path.join(root, 'vendor/fonts/gefonts.js')), D = require(path.join(root, 'vendor/fonts/fontdata.js'));
+const T = require(path.join(root, 'dxftpl.js')), PDF = require(path.join(root, 'dxfpdf.js')), F = require(path.join(root, 'modules/fonts/gefonts.js')), D = require(path.join(root, 'modules/fonts/fontdata.js'));
 const FX = require('./plan-fonts-fixture.cjs');
 const SEED = FX.withStyles(fs.readFileSync(path.join(__dirname, 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8'));
 const deflate = async (b) => new Uint8Array(zlib.deflateSync(Buffer.from(b)));
@@ -65,17 +65,17 @@ test('the one font map: every text style of the template, and what it prints wit
 });
 
 test('the bundled fonts: each file there, renamed, its licence in it; the widths a text is laid out with are the file\'s own', () => {
-  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8'), readme = fs.readFileSync(path.join(root, 'vendor/fonts/README.md'), 'utf8'); let total = 0;
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8'), readme = fs.readFileSync(path.join(root, 'modules/fonts/README.md'), 'utf8'); let total = 0;
   assert.equal(D.faces.length, 4 * D.fams.length); assert.deepEqual(D.fams.map((f) => f.name), ['Liberation Sans', 'Liberation Serif', 'Liberation Mono', 'Carlito', 'Caladea', 'DejaVu Sans']);
   for (const file of F.files) {
-    const b = new Uint8Array(fs.readFileSync(path.join(root, 'vendor/fonts', D.dir, file))), I = F.ttInfo(b); total += b.length; assert.ok(I && I.glyphs > 200, `${file}: a TrueType font`);
-    assert.ok(sw.includes(`'vendor/fonts/${D.dir}/${file}'`), `${file}: in sw.js's SHELL (offline)`); assert.ok(readme.includes(file), `${file}: in vendor/fonts/README.md`);
+    const b = new Uint8Array(fs.readFileSync(path.join(root, 'modules/fonts', D.dir, file))), I = F.ttInfo(b); total += b.length; assert.ok(I && I.glyphs > 200, `${file}: a TrueType font`);
+    assert.ok(sw.includes(`'modules/fonts/${D.dir}/${file}'`), `${file}: in sw.js's SHELL (offline)`); assert.ok(readme.includes(file), `${file}: in modules/fonts/README.md`);
     const nm = Buffer.from(b.subarray(I.T.name.off, I.T.name.off + I.T.name.len)).toString('latin1').replace(/\0/g, '');
     assert.match(nm, /GeSAA (Sans|Serif|Mono)/, `${file}: renamed (a changed font does not keep its first name)`); assert.ok(!/Liberation Sans\b(?! ,)|^Carlito$|^Caladea$/m.test(nm.replace(/from [A-Za-z ]+, Version/g, '')), `${file}: no reserved name as its own`);
     assert.match(nm, /Open Font License|Bitstream Vera Fonts Copyright/, `${file}: its licence named in it`); assert.match(nm, /Copyright/i, `${file}: its copyright kept`);
   }
   assert.ok(total < 520000, `the fonts add ${total} bytes to the app (under 520 kB)`);
-  for (const f of ['vendor/fonts/fontdata.js', 'vendor/fonts/gefonts.js']) assert.ok(sw.includes(`'${f}'`), `${f}: in SHELL`);
+  for (const f of ['modules/fonts/fontdata.js', 'modules/fonts/gefonts.js']) assert.ok(sw.includes(`'${f}'`), `${f}: in SHELL`);
   // the widths: fontdata.js's (what dxfpdf.js lays a text out with, and writes in the PDF) are each file's own advance widths
   D.faces.forEach((fc, ix) => { const b = F.bytes(ix); assert.ok(b && b.length, fc.file);
     for (let c = 32; c < 256; c++) { const u = F.uniOf(c); if (!u || c === 0xA0 || c === 0xAD) continue; assert.equal(fc.w[c - 32], advance(b, u), `${fc.file}: the width of U+${u.toString(16)}`); } });

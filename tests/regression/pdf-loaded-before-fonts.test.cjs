@@ -1,7 +1,7 @@
 /* Regression test (found 2026-12-14 in the 7.57 prompt, part 6, found while making it; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
    update this test on purpose and say so in the README ("What changed").
    What the user saw: with the template's fonts in (beta 7.57), dxfpdf.js stopped at its first line on a page that had loaded it before the font map
-     (vendor/fonts/gefonts.js): GeDxfPdf was never made, so nothing could print the plan PDF there ("Cannot read properties of undefined (reading
+     (modules/fonts/gefonts.js): GeDxfPdf was never made, so nothing could print the plan PDF there ("Cannot read properties of undefined (reading
      'toPdf')"). The app loads the map first; a page, a tool or a test that loads dxfpdf.js on its own did not.
    Now: dxfpdf.js loaded alone reads the font map and its fonts' measures from beside it as it loads (a worker: importScripts), so it can be called
      at once (planList, as the Drawing's hash; toPdf): the PDF comes out with the bundled fonts embedded, as when the app loads it.
@@ -41,7 +41,7 @@ test('dxfpdf.js loaded before the font map: it reads the map from beside it as i
   P.run(BASE + 'dxfpdf.js');
   assert.equal(typeof (P.win.GeDxfPdf && P.win.GeDxfPdf.toPdf), 'function', 'dxfpdf.js is made');
   assert.equal(typeof P.win.GeFonts, 'object', 'the font map is there as soon as dxfpdf.js is');
-  assert.deepEqual(P.asked, ['vendor/fonts/fontdata.js', 'vendor/fonts/gefonts.js'], 'it read the map and its measures, from beside itself, in that order');
+  assert.deepEqual(P.asked, ['modules/fonts/fontdata.js', 'modules/fonts/gefonts.js'], 'it read the map and its measures, from beside itself, in that order');
   const style = { 'lbl:s2': { font: 'DEMO TIMES' }, 'lbl:s3': { font: 'DEMO COURIER' }, 'lbl:s7': { font: 'DEMO ROMANS' } };
   const r = T.build(SEED, FX.madeUpJob({ style }));
   // called at once (the Drawing's hash of a plan: its display list): the same list as where the map was loaded first

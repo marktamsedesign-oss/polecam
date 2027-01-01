@@ -1,13 +1,13 @@
 /* Regression test (the owner, 25 Dec 2026: "flag if the result is in dbm instead of dB"; "Accept both, by the unit read"). What the user had: every reading was taken as dBm.
    Found: 2026-12-25. Fixed in: Beta 7.79 / 2.45.81.
    The rule: a trial in dBm: loss = the average less the reference level; in dB: the average itself, no reference needed; one of each at a port: no loss, flagged; the Excel form says the same with its formulas, and a test
-   all in dBm gives the form it always gave. The reader (vendor/odn/meter.js): segment digits of made-up screens; the unit from its letters and their shape; two text readings must agree; where the readers do not
+   all in dBm gives the form it always gave. The reader (modules/odn/meter.js): segment digits of made-up screens; the unit from its letters and their shape; two text readings must agree; where the readers do not
    agree nothing is said.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every number is made up.
    Run: node --test tests/regression/odn-power-meter-in-dbm-and-db.test.cjs */
 'use strict';
 const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path');
-const root = path.resolve(__dirname, '..', '..', 'app'), L = require(path.join(root, 'vendor/odn/loss.js')), M = require(path.join(root, 'vendor/odn/meter.js'));
+const root = path.resolve(__dirname, '..', '..', 'app'), L = require(path.join(root, 'modules/odn/loss.js')), M = require(path.join(root, 'modules/odn/meter.js'));
 const row = (r, p) => { const q = r.rows[p - 1]; return [q.avg, q.la, q.mix, q.over]; };
 
 test('the loss in both units, and a port that mixes them', () => {

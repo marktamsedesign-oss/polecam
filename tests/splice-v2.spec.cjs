@@ -1,5 +1,5 @@
 /* (stage 26) The redesigned splicing details, the app's side: meta.splice2 (v2) beside meta.splice (v1); the host's new calls (setEnclosure,
-   setFdu, saved2 in init, save v2); the One PDF, the Drawing's dot and the BOQ through the splicing pipeline (vendor/splice/pipe.js,
+   setFdu, saved2 in init, save v2); the One PDF, the Drawing's dot and the BOQ through the splicing pipeline (modules/splice/pipe.js,
    window.SplicePipe) when it is there, the old path when it is not. Run: node --test tests/splice-v2.spec.cjs (or python3 tests/run_all.py --only splice-v2).
    - Storage: the page's v2 save is kept in meta.splice2 (v1 untouched; D, the page's data overrides, kept as given), init() gives it back
      as saved2 (with saved, v1), nothing is written when nothing changed, too large is refused; Share (a backup) carries it to another phone; that phone, as an older version, saves its own
@@ -51,7 +51,7 @@ const TINY = (() => { const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Ty
   objs.forEach((o, i) => { off.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; }); const xr = out.length;
   out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + off.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF\n`; return Buffer.from(out, 'latin1').toString('base64'); })();
 const SAVE2 = (o) => ({ v: 2, A: A2(o && o.A), D: D2(), E: { sld: { 'cab:dx2': { dx: 4 } }, det: {} }, title: { note: 'DEMO NOTE' }, set: { tube: 'lowest', detOne: false } });
-/* a stand-in for vendor/splice/pipe.js, as the contract gives its API: the Ask core's own model (so the sheets are real), the title marked,
+/* a stand-in for modules/splice/pipe.js, as the contract gives its API: the Ask core's own model (so the sheets are real), the title marked,
    its issues and BOQ made up; window.__pipeCalls: what it was given. ?fail: it throws (a pipeline that fails) */
 const PIPE = (fail) => `window.SplicePipe = { version: 'stub-1', recompute: function (proj, saved2, opts) {
   (window.__pipeCalls = window.__pipeCalls || []).push({ id: proj.id, saved2: JSON.parse(JSON.stringify(saved2 || null)), opts: JSON.parse(JSON.stringify(opts || null)) });
@@ -89,7 +89,7 @@ async function open(o) {
   const net = { pipe: 0 };
   await ctx.route('**/*', async (r) => {
     const u = r.request().url(); if (!u.startsWith(base)) return r.abort();
-    if (/\/vendor\/splice\/pipe\.js(\?|$)/.test(u)) { if (!r.request().frame().parentFrame()) net.pipe++; /* (the app's window: the page loads its own) */ return o.pipe ? r.fulfill({ status: 200, contentType: 'application/javascript', body: PIPE(o.pipe === 'fail') }) : r.fulfill({ status: 404, body: '' }); }
+    if (/\/modules\/splice\/pipe\.js(\?|$)/.test(u)) { if (!r.request().frame().parentFrame()) net.pipe++; /* (the app's window: the page loads its own) */ return o.pipe ? r.fulfill({ status: 200, contentType: 'application/javascript', body: PIPE(o.pipe === 'fail') }) : r.fulfill({ status: 404, body: '' }); }
     return r.continue();
   });
   const page = await ctx.newPage(), errors = [];
@@ -115,7 +115,7 @@ async function frameOf(page, re) { let fr = null; for (let i = 0; i < 100 && !fr
 /** The splicing details opened (the page in its frame, the host ready); close: Done. */
 async function openPage(page) {
   assert.equal(await page.evaluate(() => window.__polecam.splice.open()), true, 'the splicing details open');
-  const fr = await frameOf(page, /vendor\/splice\/splice\.html/);
+  const fr = await frameOf(page, /modules\/splice\/splice\.html/);
   await fr.waitForFunction(() => window.AskPage && window.AskPage.state && window.AskPage.state.A, null, { timeout: 30000 });
   return fr;
 }

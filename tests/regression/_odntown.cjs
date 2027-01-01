@@ -1,6 +1,6 @@
 /* A made-up town for the ODN linking and auto design tests (beta 7.72, session 10). Not a test itself (its name starts with "_"). Every street, pole and place is made up.
      An OLT at the west end of a main street (poles on its north side), nx side streets going north from it (poles on their west side), ny cross streets with no poles.
-   town(o): { records, runs, spans, roads, lines, areas } as vendor/odn/link.js takes them; pole(I, id); nap(I, ids): 1:16 NAPs on those poles; osm(I): the roads as Overpass
+   town(o): { records, runs, spans, roads, lines, areas } as modules/odn/link.js takes them; pole(I, id); nap(I, ids): 1:16 NAPs on those poles; osm(I): the roads as Overpass
    gives them; toApp(I, name): the same as a project of the app ({ recs, meta, id }). */
 'use strict';
 const N = require('./_odn.cjs');

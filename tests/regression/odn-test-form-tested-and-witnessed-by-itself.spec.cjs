@@ -1,6 +1,6 @@
 /* What the owner asked for (24 Dec 2026, after testing beta 7.75): "tested and witness by and date must be automatically captured from whose app is editing it and who is approving it".
    Found: 2026-12-24. Fixed in: Beta 7.76 / 2.45.77.
-   The rules it guards (vendor/odn/splpage.js testedBy, witness, witnessed; app.js odnWitness, odnAppr, odnSetOpm):
+   The rules it guards (modules/odn/splpage.js testedBy, witness, witnessed; app.js odnWitness, odnAppr, odnSetOpm):
    - Tested by and its date: the user of the app the readings are typed in, that day; another user's readings add their name; a name typed by hand stays;
    - Witnessed by and its date: the approver, on their own app or by their approval QR code scanned; or the task's on-site approval; all on the record and in the Excel form;
    - readings changed after an approval take it off (the test's own, and the task's).

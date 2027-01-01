@@ -2,7 +2,7 @@
      A CEF plan shows the implementing team how to build the FOC and conduit at a tower site: the surveyor sketches the site from above
      and the app makes the isometric view and the sheets (PDF, sheets DXF, map DXF, KML). It is a Survey purpose of its own (a CEF-Plan
      project holds one plan), and an add-on of an As-Plan project (one plan for each site pin).
-     The editor is the approved CEF-Plan demo (version 17). It runs on its own page, vendor/cef/cef.html, shown in a frame over the app
+     The editor is the approved CEF-Plan demo (version 17). It runs on its own page, modules/cef/cef.html, shown in a frame over the app
      (#cefSheet): its drawing engine is unchanged, and its names and styles never meet the app's. This part is the app's side of it
      (window.__cefHost): the plan is kept in its project (meta.cef), its photos come from the app's camera and stay in the photo store,
      the logos come from the app, exports go through the app's save and share with who exported them, and an accepted task is view-only.
@@ -11,7 +11,7 @@
      meta.cef = { plans: [{ id, pin (the site pin's record id; '' in a CEF-Plan project), sk (the sketch), at, by, o (who saved it), made }],
                   gone: { id: when it was deleted } }
      A phone on an older version keeps meta.cef as it came (it does not know it) and sends it back unchanged; it shows no CEF plan. */
-  const CEF_P = 'CEF-plan', CEF_MAX = 600000, CEF_PAGE = 'vendor/cef/cef.html';
+  const CEF_P = 'CEF-plan', CEF_MAX = 600000, CEF_PAGE = 'modules/cef/cef.html';
   /* (beta 7.57, part E, item E18) How many CEF plans one project keeps (it was 40: the 41st was lost at the next read) and how many
      "deleted" marks (it was 200). Well above real use; when it is reached, it is said (cefSave, cefClean), never a plan dropped quietly. */
   const CEF_PLANS_MAX = 500, CEF_GONE_MAX = 5000, cefMaxSaid = new Set();
@@ -194,10 +194,10 @@
   }
   /** (stage 11, small) A CEF plan's site name and ID as its sheets print them, read from one place (the owner: "Soon this CEF will be the homing
       details required for the splicing details"): the plan's own (sk.site, typed in its editor; under a site pin site.own marks them) where it has
-      them, else the project's, as the editor takes them when it opens (vendor/cef/ui.js applyFixed). own: the names the plan has of its own.
+      them, else the project's, as the editor takes them when it opens (modules/cef/ui.js applyFixed). own: the names the plan has of its own.
       (beta 7.21, CEF site details) link: its project name (the plan's own where site.own.link marks it, else the project's Project Name, else the
       plan's own text: ui.js linkOf); serial: its Serial / reference ('' unless typed in its Site details). */
-  /** (beta 7.79, gap 34; the same in vendor/cef/ui.js applyFixed) The plan's name or ID v, not marked as its own, is one it took from the project: the project's as it was when the plan was last open (si.prj); under a
+  /** (beta 7.79, gap 34; the same in modules/cef/ui.js applyFixed) The plan's name or ID v, not marked as its own, is one it took from the project: the project's as it was when the plan was last open (si.prj); under a
       site pin, where a typed one is marked, also with nothing kept of it. */
   const cefTook = (si, k, v, pin) => { const w = String((si.prj && si.prj[k === 'id' ? 'pla' : k]) || ''); return w ? w === v : pin; };
   function cefSiteOf(name, plan) {
@@ -345,7 +345,7 @@
       const t = setTimeout(() => end({ err: 'it took too long' }), 90000);
       cefJobCtx[job] = { name, id: plan.id, pin: plan.pin || '', tab: '', had: [], taken: [], over: null, done: end };
       fr.setAttribute('aria-hidden', 'true'); fr.tabIndex = -1; fr.title = 'CEF plan export'; fr.style.cssText = 'position:fixed;left:-3000px;top:0;width:1200px;height:800px;border:0;visibility:hidden';
-      fr.src = `vendor/cef/cef.html?job=${job}`; document.body.appendChild(fr);
+      fr.src = `modules/cef/cef.html?job=${job}`; document.body.appendChild(fr);
     });
   }
   async function cefPlanFiles(name, only) { // beta 4.6: only(file name): the files wanted (the One PDF: each plan's PDF; its photos are not read)
@@ -367,7 +367,7 @@
   /* (beta 7.15, CEF template) (the owner: "dxf for asplan and cef must be based from a template dxf. Context: client requires a different
      template with a different text font style, drawing style size and thickness"): the CEF plan's sheets on the project's CEF template, a
      client's sheet made in the app from the client's DXF (its "CEF seed": the sheet CEF, its frame, title block and fields; the look). The
-     editor asks for it when it makes its files (cefTpl: one can be megabytes, so not on every open), makes the DXF on it (vendor/cef/50_export.js)
+     editor asks for it when it makes its files (cefTpl: one can be megabytes, so not on every open), makes the DXF on it (modules/cef/50_export.js)
      with the plan builder's DXF reader (dxfLib: dxftpl.js), and has that DXF printed as its PDF by the As-Plan's printer (cefTplPdf: dxfpdf.js).
      None: the editor's own frame, as before. */
   /** The CEF template of the plan being edited or exported (job: a Drawing export's plan made out of sight). window.__gesaaCefTplTest

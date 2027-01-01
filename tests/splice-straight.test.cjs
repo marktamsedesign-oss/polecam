@@ -1,4 +1,4 @@
-/* (stage 36, item 136) The splicing page's straight splices by the cable's type (vendor/splice/pipe.js: UIjoinCore's straight splice rule), headless,
+/* (stage 36, item 136) The splicing page's straight splices by the cable's type (modules/splice/pipe.js: UIjoinCore's straight splice rule), headless,
    as the page and the app's One PDF compute them. The owner: "double check also on the automatic closure creation is set to not exceed 2km for light
    cables and 4km for the non light cables. closure type for light cables is a NAP box (dummy NAP) and then for non light cables is the hybrid closures".
    Made-up lines (every name, ID and place made up): a new site, then proposed poles 100 m apart along one new cable, an enclosure every 500 m (at
@@ -17,7 +17,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 
-const V = path.resolve(__dirname, '..', 'app', 'vendor', 'splice');
+const V = path.resolve(__dirname, '..', 'app', 'modules', 'splice');
 require(path.join(V, 'splice.js')); require(path.join(V, 'ask.js'));
 const PIPE = require(path.join(V, 'pipe.js'));
 const AK = globalThis.Ask;

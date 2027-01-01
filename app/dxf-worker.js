@@ -5,7 +5,7 @@
    same drawing code as the PDF), for the Drawing to draw; what is on or near its GEO sheets, their grid left out (the Drawing draws the
    sheets itself); its arrays sent, not copied. plan null (perr: why) when it cannot be made: the report still comes. (beta 7.10, Drawing labels) plan.own:
    each item's index in report.movable (the label, number, pole details or photo it draws), sent too. */
-importScripts('vendor/cef/20_isokit.js', 'dxftpl.js'); // ((beta 7.19, riser detail) the CEF's isometric model first: the riser detail is drawn with it)
+importScripts('modules/cef/20_isokit.js', 'dxftpl.js'); // ((beta 7.19, riser detail) the CEF's isometric model first: the riser detail is drawn with it)
 self.onmessage = (ev) => {
   const { id, seed, job, only } = ev.data || {};
   try {
@@ -13,7 +13,7 @@ self.onmessage = (ev) => {
     if (only === 'plan') {
       let plan = null, perr = '';
       try { // (the plan's photo places come back even when its drawing cannot be made: the Drawing as before then)
-        if (!self.GeDxfPdf) importScripts('reports.js', 'vendor/fonts/fontdata.js', 'vendor/fonts/gefonts.js', 'dxfpdf.js'); // ((beta 7.57, the template's fonts) the one font map and the fonts' measures first: dxfpdf.js lays the texts out with them)
+        if (!self.GeDxfPdf) importScripts('reports.js', 'modules/fonts/fontdata.js', 'modules/fonts/gefonts.js', 'dxfpdf.js'); // ((beta 7.57, the template's fonts) the one font map and the fonts' measures first: dxfpdf.js lays the texts out with them)
         const t0 = Date.now(); plan = self.GeDxfPdf.planList(out.text, out.report);
         if (plan) plan.ms = Date.now() - t0;
       } catch (e) { plan = null; perr = String((e && e.message) || e); }

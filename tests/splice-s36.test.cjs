@@ -1,4 +1,4 @@
-/* (stage 36) A site's CEF plan in the splicing details, headless (vendor/splice: ask.js, pipe.js, splice.js; vendor/cef: the CEF's engine), on
+/* (stage 36) A site's CEF plan in the splicing details, headless (modules/splice: ask.js, pipe.js, splice.js; modules/cef: the CEF's engine), on
    made-up projects (tests/splice-fixture.cjs, tests/splice-cef-fixture.cjs: every name, ID, place and number is made up).
    Run: node --test tests/splice-s36.test.cjs
    - Item 130: a site whose ODF is its CEF plan's (the app gives it as a record of its own, cef { plan, el, label }): its ports, new or existing
@@ -19,7 +19,7 @@ const path = require('node:path');
 const F = require('./splice-fixture.cjs');
 const CF = require('./splice-cef-fixture.cjs');
 
-const V = path.resolve(__dirname, '..', 'app', 'vendor', 'splice');
+const V = path.resolve(__dirname, '..', 'app', 'modules', 'splice');
 require(path.join(V, 'splice.js')); require(path.join(V, 'ask.js'));
 const PIPE = require(path.join(V, 'pipe.js'));
 const SP = globalThis.Splice, AK = globalThis.Ask;

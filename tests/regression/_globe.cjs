@@ -8,7 +8,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { chromium } = require('playwright');
-const GC = require(path.join(__dirname, '..', '..', 'app', 'vendor', 'globe', 'globecore.js'));
+const GC = require(path.join(__dirname, '..', '..', 'app', 'modules', 'globe', 'globecore.js'));
 
 const root = path.resolve(__dirname, '..', '..', 'app');
 const A = 'DEMO PLAN A', B = 'DEMO PLAN B', T0 = '2026-11-01T08:00:00.000Z';

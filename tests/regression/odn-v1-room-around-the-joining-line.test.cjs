@@ -1,6 +1,6 @@
 /* What the owner asked (24 Dec 2026, photo 8, a Version 1 detailed splicing): "can you make a notice space between this line and the other boxes?" The line that joins a row to the one under it
    ran back 1.2 mm over that row's boxes.
-   The rule it guards (vendor/odn/spldraw.js, detailed): on Version 1 the joining line has at least 5 mm to the boxes under it, 4 mm to those over it and 2 mm to any words; it takes no sheet more
+   The rule it guards (modules/odn/spldraw.js, detailed): on Version 1 the joining line has at least 5 mm to the boxes under it, 4 mm to those over it and 2 mm to any words; it takes no sheet more
    where two rows went on one, and nothing runs off a sheet.
    Found: 2026-12-24. Fixed in: Beta 7.75 / 2.45.76.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up.

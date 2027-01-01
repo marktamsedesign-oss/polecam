@@ -2,7 +2,7 @@
    of each NAP? calculation is shown on photo9. this is essential both for planning stage and asbuilt for reference/comparison. see attached file for reference and export excel
    requirements for each NAP during asbuilt or asplan if needed."
    Found: 2026-12-24. Fixed in: Beta 7.74 / 2.45.75.
-   The rule it guards (vendor/odn/loss.js, reports.js):
+   The rule it guards (modules/odn/loss.js, reports.js):
    - the budget is the form's sum with the form's values: at no length −22.650 dB for 3 splices, a 1:4, a 1:16 and two couplers (beta 7.80, the owner: "Coupler must be 2. 1 at odf and 1 at nap ports"; −22.400 dB with one, before); the wavelength gives the cable's dB/km;
    - the splices are those on the light's way (the N01 of the first LCP of a sub-feeder: 3; the other NAPs: 4), where they are made, one more for each joint of a cable on the way;
      the length is the route's, or the one typed (OTDR);
@@ -12,7 +12,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up.
    Run: node --test tests/regression/odn-loss-budget-of-each-nap.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), H = require('./_odnspl.cjs'), V = require('./_odnv1.cjs'), L = require('../../app/vendor/odn/loss.js'), PR = require('../../app/reports.js');
+const { test } = require('node:test'), assert = require('node:assert/strict'), H = require('./_odnspl.cjs'), V = require('./_odnv1.cjs'), L = require('../../app/modules/odn/loss.js'), PR = require('../../app/reports.js');
 const byId = (B, o, own, plan) => Object.fromEntries(L.table(B, o, own, plan).map((x) => [x.z.id, x]));
 
 test('the budget is the form\u2019s sum, with the form\u2019s values', () => {

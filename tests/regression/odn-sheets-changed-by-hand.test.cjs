@@ -6,7 +6,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up (_odnspl.cjs, _odnnet.cjs).
    Run: node --test tests/regression/odn-sheets-changed-by-hand.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), H = require('./_odnspl.cjs'); const root = require('node:path').join(__dirname, '../../app'); require(root + '/vendor/splice/splice.js'); const SP = globalThis.Splice;
+const { test } = require('node:test'), assert = require('node:assert/strict'), H = require('./_odnspl.cjs'); const root = require('node:path').join(__dirname, '../../app'); require(root + '/modules/splice/splice.js'); const SP = globalThis.Splice;
 const sheetsOf = (model, v, E) => SP.build({ ...model, edits: E ? { [v]: E } : {} }, [v === 'det' ? 'detailed' : 'sld']).sheets;
 const demo = () => { const D = H.draw(null, ['sld']); return D.r.model; }, D2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const segD = (p, a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1], l = vx * vx + vy * vy, t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / l)) : 0; return D2(p, [a[0] + t * vx, a[1] + t * vy]); }, onLine = (p, q) => q.pts.slice(1).some((z, i) => segD(p, q.pts[i], z) < 0.06);

@@ -89,7 +89,7 @@ const BANNER = /^The CEF plans? for .*CEDAR POINT.* couldn't be read, so this pa
 const SPL_ROWS = /^(Fiber splice|Fiber termination|Patch cord)/;
 const MISS = 'Made without the splicing rows (splices, terminations, patch cords). Open Splicing details, then export again.';
 async function pageFrame(page) {
-  let fr = null; for (let i = 0; i < 160 && !fr; i++) { await wait(page, 250); fr = page.frames().find((f) => /vendor\/splice\/splice\.html/.test(f.url())); }
+  let fr = null; for (let i = 0; i < 160 && !fr; i++) { await wait(page, 250); fr = page.frames().find((f) => /modules\/splice\/splice\.html/.test(f.url())); }
   assert.ok(fr, 'the splicing page opened');
   await fr.waitForFunction(() => window.AskPage && window.AskPage.state && window.AskPage.state.model, null, { timeout: 30000 });
   return fr;
@@ -112,7 +112,7 @@ async function savedWork() {
 }
 
 test('1. the CEF engine does not load: the splicing page says so, and the ODF\'s size and FDU ID are not changed there', async () => {
-  const { ctx, page, errors } = await load(drift, /\/vendor\/cef\//);
+  const { ctx, page, errors } = await load(drift, /\/modules\/cef\//);
   assert.equal(await page.evaluate(() => window.__polecam.splice.open()), true, 'the splicing page opened');
   const fr = await pageFrame(page);
   const bn = await fr.evaluate(() => { const e = document.getElementById('cefDown'); return { shown: !!e && !e.hidden && e.getBoundingClientRect().height > 0, t: e ? e.textContent : '' }; });
@@ -164,7 +164,7 @@ test('4. the splicing pipeline does not load at the BOQ export: a note row and a
   const ok = await load((b) => { drift(b); b.meta.splice2 = s2; });
   const full = await ok.page.evaluate(() => window.__polecam.boqOut());
   await ok.ctx.close();
-  const { ctx, page, errors } = await load((b) => { drift(b); b.meta.splice2 = s2; }, /\/vendor\/splice\/pipe\.js/);
+  const { ctx, page, errors } = await load((b) => { drift(b); b.meta.splice2 = s2; }, /\/modules\/splice\/pipe\.js/);
   await countToasts(page);
   const T = await page.evaluate(() => window.__polecam.boqOut());
   assert.equal(T.splMiss, true);

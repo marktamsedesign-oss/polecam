@@ -1,5 +1,5 @@
   /* ================= beta 4.6: Splicing details (the single line diagram and the splicing details, Access OSP) =================
-     The splicing details of an As-Plan or As-Built project. The approved Ask & Draw page (vendor/splice/splice.html, with the questions
+     The splicing details of an As-Plan or As-Built project. The approved Ask & Draw page (modules/splice/splice.html, with the questions
      in ask.js and the drawing engine splice.js) runs in a frame over the app (#spliceSheet), as the CEF plan does, and this part is the
      app's side of it (window.__spliceHost). The page reads the project as it is: the survey records (sites, ODFs, closures, dummy NAPs,
      poles) and the cable RUNs of Route. It asks a few plain questions; the answers are kept in the project (meta.splice) and travel with
@@ -9,7 +9,7 @@
      Exports go through the app's save and share. An accepted task is view-only.
      meta.splice = { v: 1, A: the page's answers, tube: 'lowest' | 'fresh', at, by, o (who saved it), made }
      A phone on an older version keeps meta.splice as it came (it does not know it) and sends it back unchanged. */
-  const SPL_PAGE = 'vendor/splice/splice.html', ODN_SPL_PAGE = 'vendor/odn/splice.html', /* (beta 7.72, ODN session 7) an ODN project's own splicing page: the company's rules, the LCPs, the closures */ SPL_MAX = 200000, SPL_NEW_SIZES = [...new Set(Object.values(CAB).filter((c) => !c.odn).map((c) => c.cores))].sort((a, b) => a - b);
+  const SPL_PAGE = 'modules/splice/splice.html', ODN_SPL_PAGE = 'modules/odn/splice.html', /* (beta 7.72, ODN session 7) an ODN project's own splicing page: the company's rules, the LCPs, the closures */ SPL_MAX = 200000, SPL_NEW_SIZES = [...new Set(Object.values(CAB).filter((c) => !c.odn).map((c) => c.cores))].sort((a, b) => a - b);
   let splNow = null; // { name, focus, wrote }: the project open on the page; wrote: a record or a cable was changed there
   /** A project's splicing answers, well formed (null: none, or not readable). */
   function spliceClean(s) {
@@ -84,7 +84,7 @@
      one it adds where its UG cable meets the aerial one) and its UG cable come into the chain: ODF, UG cable, closure, the RUN's cable. The
      closure stands on the As-Plan's pole when the riser pole is one (10 m: the RUN cut there, its stretch to the site is the UG cable), else on
      a pole of its own (cefclo-<plan>: the RUN starts there); the UG cable is a cable of its own (cefug-<plan>, its size and its length to 0.1 m
-     the CEF's). A CEF plan with no closure there: the RUN at the ODF as before. Its engine (vendor/cef) works it out in a hidden frame of its
+     the CEF's). A CEF plan with no closure there: the RUN at the ODF as before. Its engine (modules/cef) works it out in a hidden frame of its
      own, loaded once (splCefEngine, from splLibs and the page's start); the results kept per plan until it is saved again. */
   const SPL_CEF_FILES = ['20_isokit', '30_core', '40_iso', '50_export'];
   let splCefW = null, splCefP = null; const splCefMemo = new Map();
@@ -96,7 +96,7 @@
         splCefW = w && typeof w.routeGeom === 'function' && typeof w.elLabel === 'function' && typeof w.geo === 'function' && typeof w.cables === 'function' ? w : null;
         if (!splCefW) { splCefP = null; f.remove(); LOG.warn('splice.cef.engine', {}); } res(splCefW); };
       f.hidden = true; f.tabIndex = -1; f.setAttribute('aria-hidden', 'true'); f.title = 'CEF engine'; f.onload = end; setTimeout(end, 20000);
-      f.srcdoc = `<!doctype html><meta charset="utf-8">${SPL_CEF_FILES.map((n) => `<script src="vendor/cef/${n}.js"></script>`).join('')}`;
+      f.srcdoc = `<!doctype html><meta charset="utf-8">${SPL_CEF_FILES.map((n) => `<script src="modules/cef/${n}.js"></script>`).join('')}`;
       document.body.appendChild(f);
     });
     return splCefP;
@@ -842,7 +842,7 @@
     if (JSON.stringify(rec) === JSON.stringify(p)) return { ok: true, msg: '' };
     const err = await splWriteRec(p, { ...rec, updated: new Date().toISOString(), updatedBy: byLine() }, 'part'); if (err) return { ok: false, msg: err }; LOG.info('odn.part', { k, off: !o }); if (dnNew) { await odnSync('splice'); return { ok: true, msg: '', project: spliceData(c.name) }; } if (!odf && o && p.cefClo && rec.closureId !== p.closureId) cefCloName(c.name, p.cefClo, rec.closureId); return { ok: true, msg: '' };
   }
-  /** (beta 7.74, the owner's photos 8 and 9) A NAP's loss figures and power meter readings (vendor/odn/loss.js says what they are), kept on its own record: opm[its box's slot].
+  /** (beta 7.74, the owner's photos 8 and 9) A NAP's loss figures and power meter readings (modules/odn/loss.js says what they are), kept on its own record: opm[its box's slot].
       key: the box's key, 'record:slot'. They change nothing drawn: no approval is cancelled. { ok, msg }. */
   async function odnSetOpm(key, o) {
     const no = splWriteNo(); if (no) return { ok: false, msg: no }; const c = splNow, m = /^(.+):([012])$/.exec(key), i = m ? points.findIndex((p) => p.id === m[1] && p.project === c.name) : -1; if (i < 0) return { ok: false, msg: 'This NAP is not in the project any more' };

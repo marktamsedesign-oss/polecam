@@ -12,7 +12,7 @@ const SHELL = [...new Set(Function(`"use strict"; return (${/const SHELL = (\[[\
 
 /* The lists below only get SHORTER. To add a file, put it in its folder in modules/, not here. */
 const NOT_OFFLINE = ['sw.js', 'vendor/odn/meter.js', 'modules/odn/meter.js']; // (meter.js: the first meter reader; only its test uses it now)
-const VENDOR_OURS = ['cableid', 'cef', 'cmd', 'fonts', 'globe', 'icons', 'odn', 'projfold', 'satclose', 'splice', 'synth']; // our own code still in vendor/: empty this list as each one moves
+const VENDOR_OURS = []; // our own code still in vendor/: none since Move 5 (app/modules/)
 const VENDOR_THIRD = ['leaflet', 'pdf-lib', 'protomaps', 'qr', 'tesseract'];
 const TOP = ['app.js', 'core.js', 'dxf-worker.js', 'dxfpdf.js', 'dxftpl.js', 'forms.js', 'glyphs.js', 'index.html', 'manifest.json', 'ocr-worker.js', 'org.json', 'reports.js', 'sw.js', 'tutorial.js'];
 const PART_MAX = 1200; // lines

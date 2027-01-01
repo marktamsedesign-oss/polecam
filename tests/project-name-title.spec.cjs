@@ -148,7 +148,7 @@ test('the plan on the company template: the Project Name where its field was, on
     its export files say, and the editor's Project field. */
 async function cef(page, link) {
   assert.equal(await page.evaluate(() => window.__polecam.cef.open(null, { pin: 'site1' })), true);
-  let fr = null; for (let i = 0; i < 80 && !fr; i++) { await page.waitForTimeout(300); fr = page.frames().find((f) => /vendor\/cef\/cef\.html/.test(f.url())); }
+  let fr = null; for (let i = 0; i < 80 && !fr; i++) { await page.waitForTimeout(300); fr = page.frames().find((f) => /modules\/cef\/cef\.html/.test(f.url())); }
   await fr.waitForFunction(() => window.CEF && CEF.ready && CEF.ready(), null, { timeout: 30000 });
   await fr.evaluate((link) => { const s = sampleSite(); s.sample = false; s.site.link = link; CEF.test.start(s); CEF.flush(); }, link);
   await page.waitForTimeout(500);

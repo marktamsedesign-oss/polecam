@@ -1,4 +1,4 @@
-"""det.pt, rec.pt -> the numbers of the two networks for vendor/odn/meternet.js: BatchNorm folded into each convolution, 8 bits a weight (a scale for each output channel)."""
+"""det.pt, rec.pt -> the numbers of the two networks for modules/odn/meternet.js: BatchNorm folded into each convolution, 8 bits a weight (a scale for each output channel)."""
 import sys, os, json, base64, numpy as np, torch, torch.nn as nn
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from net import *
 D = os.path.dirname(os.path.abspath(__file__)) + '/'

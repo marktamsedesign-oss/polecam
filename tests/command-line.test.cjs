@@ -1,4 +1,4 @@
-/* (beta 7.22, command line) The command line's parts that need no page (vendor/cmd/cmdline.js: GeCmd.match, parsePoint, parseNum, pickOpt), in Node.
+/* (beta 7.22, command line) The command line's parts that need no page (modules/cmd/cmdline.js: GeCmd.match, parsePoint, parseNum, pickOpt), in Node.
    Run: node --test tests/command-line.test.cjs (or python3 tests/run_all.py --only command-line). The owner: "typing 'cop' allow the user to select "Copy"
    command as first o the list or the other below".
    - the list's order: a name or alias exactly first, then a name starting with it, an alias, a word of its caption, a name or caption holding it, then the
@@ -13,7 +13,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const ctx = vm.createContext({ Math, JSON, console }); ctx.globalThis = ctx;
-vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'app', 'vendor', 'cmd', 'cmdline.js'), 'utf8'), ctx, { filename: 'cmdline.js' });
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'app', 'modules', 'cmd', 'cmdline.js'), 'utf8'), ctx, { filename: 'cmdline.js' });
 const G = ctx.GeCmd;
 /* the Drawing's commands in its order (names, aliases, captions as there) */
 const CMDS = [['COPY', ['CO', 'CP'], 'Copy: a label as a text of yours'], ['MOVE', ['M'], 'Move'], ['ROTATE', ['RO'], 'Rotate (turn)'], ['SCALE', ['SC'], 'Scale (size)'],

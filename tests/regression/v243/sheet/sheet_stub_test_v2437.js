@@ -28,7 +28,7 @@ const env = require('../e2e/sheet_env.js');
 const { world } = env;
 const BASE_GS = path.join(__dirname, 'PoleCam-online-sheet_v2.43.6.gs'); // (the script the owner runs before this one)
 const ROOT = path.join(__dirname, '..', '..', '..', '..', 'app');
-const CEF = fs.readFileSync(path.join(ROOT, 'vendor', 'cef', 'cef-template-generic.dxf'), 'utf8');          // the app's own generic CEF template
+const CEF = fs.readFileSync(path.join(ROOT, 'modules', 'cef', 'cef-template-generic.dxf'), 'utf8');          // the app's own generic CEF template
 const PLAN = fs.readFileSync(path.join(ROOT, '..', 'tests', 'fixtures', 'plan-seed-made-up-square.dxf'), 'utf8'); // a made-up plan template
 const PLAN2 = PLAN.replace(/\n999\n[^\n]*\n/, '\n999\nDEMO PLAN TEMPLATE v2\n').replace('SECTION', 'SECTION'); // (a second made-up one: its text differs)
 

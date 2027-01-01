@@ -6,7 +6,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README.
    Checked with the made-up networks of both versions. Every name, number and place is made up. */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), H = require('./_odnspl.cjs'), V = require('./_odnv1.cjs'), O = require(path.join(H.root, 'vendor/odn/odn.js'));
+const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), H = require('./_odnspl.cjs'), V = require('./_odnv1.cjs'), O = require(path.join(H.root, 'modules/odn/odn.js'));
 const ways = (P, m) => O.boxes(P, {}).filter((x) => !x.lcp).map((x) => (O.ports(x.t) > 8 ? O.splitsOf(m, x.key, 16) : 8));
 
 test('what a new box starts with: the version’s own, or the project’s', () => {

@@ -6,7 +6,7 @@
    (NAPs only) and a cable from the feeder stay as they were. Every name, number and place is made up. */
 'use strict';
 const { test } = require('node:test'), assert = require('node:assert/strict');
-const O = require('../../app/vendor/odn/odn.js'), K = require('../../app/vendor/odn/kmz.js'), H = require('./_odnspl.cjs'), C = require('./_sheetcheck.cjs'), N = require('./_odn.cjs'), { net } = require('./_odnnet.cjs');
+const O = require('../../app/modules/odn/odn.js'), K = require('../../app/modules/odn/kmz.js'), H = require('./_odnspl.cjs'), C = require('./_sheetcheck.cjs'), N = require('./_odn.cjs'), { net } = require('./_odnnet.cjs');
 
 const LN = { nap: true, nap2: true, boq: { napType: 'LCP 1x4', napSt: 'New', nap2Type: 'NAP 1x16', nap2St: 'New' } }, NP = { nap: true, boq: { napType: 'NAP 1x16', napSt: 'New' } }, run = (fid, n, path) => ({ fid, n, size: 12, ex: false, cid: '', path });
 /* A5 (L902's N01) - E1 (an LCP with its N01) - E2 (N02), and from E1: E3 (another LCP with its N01) */

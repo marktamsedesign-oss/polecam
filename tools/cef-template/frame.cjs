@@ -1,4 +1,4 @@
-/* (beta 7.15, CEF template kit) The CEF's generic frame, title block and cover page as the CEF plan's engine draws them today (vendor/cef:
+/* (beta 7.15, CEF template kit) The CEF's generic frame, title block and cover page as the CEF plan's engine draws them today (modules/cef:
    sheetFrame and the cover of buildSheets), with a field (@@NAME@@) where each value goes, and the CEF's style kit (CEF_KIT, LAYERS) and
    north arrow: the input of make_cef_template.py, which writes the generic CEF template DXF from it.
      node tools/cef-template/frame.cjs > frame.json
@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const CEF = path.join(__dirname, '..', '..', 'app', 'vendor', 'cef');
+const CEF = path.join(__dirname, '..', '..', 'app', 'modules', 'cef');
 const ctx = vm.createContext({ console, Math, Date });
 for (const f of ['20_isokit.js', '30_core.js', '40_iso.js', '50_export.js']) vm.runInContext(fs.readFileSync(path.join(CEF, f), 'utf8'), ctx, { filename: f });
 const out = vm.runInContext(`(() => {

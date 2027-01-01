@@ -56,7 +56,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { chromium } = require('playwright');
-const GC = require(path.join(__dirname, '..', 'app', 'vendor', 'globe', 'globecore.js'));
+const GC = require(path.join(__dirname, '..', 'app', 'modules', 'globe', 'globecore.js'));
 
 const root = path.resolve(__dirname, '..', 'app'), SHOTS = process.env.SHOTS_DIR || '';
 /** (beta 7.53) What the Globe has on the map, drawn again now: its items are on one canvas (the pin being edited is a marker of its own). */

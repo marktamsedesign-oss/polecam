@@ -1,7 +1,7 @@
 /* Regression test (found 2026-12-14 in the 7.57 prompt, part E, item E1; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
    update this test on purpose and say so in the README ("What changed").
    What the user saw: the CEF plan's PDF printed a letter that is not English as a code: "PARAÑAQUE" came out as "PARA\U+00D1AQUE"; dashes, curly quotes and
-     the euro sign too. The CEF export (vendor/cef/50_export.js dxfStr) writes such a character in a DXF TEXT as \U+XXXX, as AutoCAD does, and the PDF's
+     the euro sign too. The CEF export (modules/cef/50_export.js dxfStr) writes such a character in a DXF TEXT as \U+XXXX, as AutoCAD does, and the PDF's
      printer (dxfpdf.js) read that code back only in an MTEXT.
    Now: \U+XXXX is read in a TEXT and an attribute too, and Ñ ñ é … • € ™ ’ — · print as themselves with the fonts of the template's text styles (the
      bundled fonts, embedded; an SHX font: strokes): no "\U+", no "?".
@@ -20,7 +20,7 @@ const SEED = FX.withStyles(fs.readFileSync(path.join(__dirname, '..', 'fixtures'
 const deflate = async (b) => new Uint8Array(zlib.deflateSync(Buffer.from(b)));
 const E0 = 787300, N0 = 786100;
 /* the CEF export's own way of writing a text's characters in a DXF (its one-line function, read from its file) */
-const dxfStr = new Function(`${/^function dxfStr\(s\) \{.*\}$/m.exec(fs.readFileSync(path.join(root, 'vendor', 'cef', '50_export.js'), 'utf8'))[0]}; return dxfStr;`)();
+const dxfStr = new Function(`${/^function dxfStr\(s\) \{.*\}$/m.exec(fs.readFileSync(path.join(root, 'modules', 'cef', '50_export.js'), 'utf8'))[0]}; return dxfStr;`)();
 const CHARS = 'Ñ ñ é … • € ™ ’ — ·', PLACE = 'PARAÑAQUE', LINE = `DEMO ${PLACE} ${CHARS}`;
 /* Windows-1252, as a PDF's text is written: each character's code */
 const W = { 'Ñ': 0xD1, 'ñ': 0xF1, 'é': 0xE9, '…': 0x85, '•': 0x95, '€': 0x80, '™': 0x99, '’': 0x92, '—': 0x97, '·': 0xB7 };
