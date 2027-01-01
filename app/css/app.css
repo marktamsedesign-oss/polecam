@@ -252,6 +252,12 @@ body.hand-left #camBar #shutter{grid-area:1/1}body.hand-left #camBar #camNative{
 .hide-labels .pole-label{display:none}
 .leaflet-container{font-family:var(--sans)}
 .leaflet-control-attribution{font-size:calc(10px * var(--fs))}
+/* (beta 8.4, the owner, 1 Jan 2027, photo 3: "fix this overlapping imagery esri, vantor, earthstar geographics on the camera button of mobile version") on a phone and a tablet the map's credit keeps clear of the camera button, wherever the hand setting puts it, and of the round buttons at the right: at the left, as wide as there is room, on as many lines as it takes */
+body:not(.deskpane) #map .leaflet-bottom.leaflet-right{right:auto;left:0;max-width:none;width:100%}
+body:not(.deskpane) #map .leaflet-control-attribution{float:left;clear:both;box-sizing:border-box;max-width:calc(50% - 42px);text-align:left;line-height:1.35;overflow-wrap:anywhere}
+body.tabland #map .leaflet-control-attribution{font-size:calc(10px * min(var(--fs),1.08))} /* (a tablet on its side: one line fits between the strip and the bar) */
+body.hand-right:not(.deskpane) #map .leaflet-control-attribution{max-width:calc(100% - 92px)}
+body.hand-left:not(.deskpane) #map .leaflet-control-attribution{max-width:calc(100% - 164px);margin-left:90px}
 
 /* ---- sheets ---- */
 .sheet{position:fixed;inset:0;z-index:1000;background:var(--bg);display:flex;flex-direction:column}
@@ -1770,7 +1776,8 @@ body.deskpane #visitCard,body.deskpane #routeBar,body.deskpane #rtBar,body.deskp
 .pp-sel{width:16px;height:16px;margin:0;accent-color:var(--accent);flex:none}
 .pp-head{gap:5px;padding-left:8px;padding-right:8px}.pp-head #ppNew{margin-left:0;padding-left:6px;padding-right:6px}
 body.pp-closed .pp-sel{display:none}
-body.pp-nowork #map .leaflet-overlay-pane,body.pp-nowork #map .leaflet-shadow-pane,body.pp-nowork #map .leaflet-marker-pane,body.pp-nowork #map .leaflet-tooltip-pane,body.pp-nowork #map .leaflet-ref-pane,body.pp-nowork #map .leaflet-route-pane,body.pp-nowork #map .leaflet-rtGrab-pane,body.pp-nowork #map .leaflet-xcH-pane{visibility:hidden!important;pointer-events:none!important}
+/* (beta 8.4, the owner, 1 Jan 2027, photo 1: an unticked project's NAP boxes stayed) every layer of the map but the ones that are not the open project's: the map itself, the other projects ticked, the Globe's plan, the GPS dot, a popup. A new layer of the project is hidden by this rule too */
+body.pp-nowork #map .leaflet-map-pane>.leaflet-pane:not(.leaflet-tile-pane):not(.leaflet-other-pane):not(.leaflet-gg-pane):not(.leaflet-gps-pane):not(.leaflet-popup-pane),body.pp-nowork #map .leaflet-map-pane>.leaflet-pane:not(.leaflet-tile-pane):not(.leaflet-other-pane):not(.leaflet-gg-pane):not(.leaflet-gps-pane):not(.leaflet-popup-pane) *{visibility:hidden!important;pointer-events:none!important}
 .pp-menu{position:absolute;right:8px;z-index:470;min-width:190px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:4px;display:flex;flex-direction:column}
 .pp-menu button{border:0;background:none;text-align:left;padding:8px 10px;border-radius:7px;color:var(--ink)}
 .pp-menu button:hover,.pp-menu button:focus-visible{background:var(--soft)}

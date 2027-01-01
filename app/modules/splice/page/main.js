@@ -490,7 +490,7 @@
   /* the app calls these: back (the phone's Back: a box or a list open closes, not the page; false: nothing was open), flush (closing: save now) */
   window.AskPage = { app: true, light: function (q) { if (window.UIstage) window.UIstage.lightFrom(q || null); } /* (beta 7.84) what is lit on the Map or the Drawing */, placeOf: placeOf, state: ST, asbDiff: function () { return asbDiff(); }, flush: function () { C.flush(); }, undo: function () { C.undo(); }, redo: function () { C.redo(); }, render: render, exportAs: exportAs, compute: function () { return ST.ctx; },
     back: function () {
-      if (window.UIwhole && window.UIwhole.close()) return true; /* ((beta 8.2) the whole splicing) */
+      if (window.UIwhole && window.UIwhole.back()) return true; /* ((beta 8.2) the whole splicing) */
       if (pop) { closePop(); return true; }
       if (window.GeTxt && window.GeTxt.close(document)) return true; /* ((stage 37, item 138) Edit text open: Cancel) */
       if (window.UIdd && window.UIdd.isOpen()) { window.UIdd.close(true); return true; }
@@ -547,7 +547,7 @@
     /* (demo 6, item 20) where the person last acted: Delete takes the drawing's selection after a tap on the drawing, the panel's after one there */
     document.addEventListener('pointerdown', function (e) { var t = e.target; if (!t || !t.closest) return; if (t.closest('#panel')) ST.lastIn = 'panel'; else if (t.closest('#stage')) ST.lastIn = 'stage'; }, true);
     document.addEventListener('click', onClick); document.addEventListener('keydown', onKey); document.addEventListener('change', onChange);
-    window.UIwhole.use({ model: function () { return ST.model; }, view: function () { return ST.view === 'det' ? 'det' : 'sld'; }, name: function () { return fileBase().replace(/_splicing_details$/, '') + '_WHOLE_SPLICING.pdf'; }, deliver: function (n, d, k) { return deliver(n, d, k); }, toast: toast });
+    window.UIwhole.use({ model: function () { return ST.model; }, view: function () { return ST.view === 'det' ? 'det' : 'sld'; }, name: function () { return fileBase().replace(/_splicing_details$/, '') + '_WHOLE_SPLICING.pdf'; }, deliver: function (n, d, k) { return deliver(n, d, k); }, toast: toast, lit: function (D, v) { return S().wholeLit(D, v); }, tap: function (D, v, x, y, tol) { return S().wholeTap(D, v, x, y, tol); }, drop: function () { S().wholeDrop(); }, closed: function () { S().wholeClosed(); } }); /* ((beta 8.4) with the link highlighter) */
     bindRow(); S().bind(); bindSheet(); bindSize(); $('pbody').addEventListener('scroll', function () { if (pop && Date.now() - pop.t < 250) return; /* (a scroll that brought its button into view, said just after it opened) */ closePop(); }, { passive: true }); window.addEventListener('resize', closePop);
     navRead(); if (C.phone()) { ST.panelOn = false; ST.sheetH = 'half'; } /* ((beta 7.70, the owner: "Drawing first") the panel lowered: its status and the next step; a tap or a pull raises it) */
     Promise.resolve(H.init()).then(function (d) {

@@ -313,7 +313,7 @@
     const P = q => [q[0] * k + dx, q[1] * k + dy];
     return prims.map(p => {
       const o = Object.assign({}, p);
-      if (p.pts) o.pts = p.pts.map(P); if (p.c) { o.c = P(p.c); o.r = p.r * k; } if (p.k === 'tx') { o.p = P(p.p); o.h = p.h * k; }
+      if (p.pts) o.pts = p.pts.map(P); if (p.via) o.via = p.via.map(v => Object.assign({}, v, { pts: v.pts.map(P) })); /* (beta 8.4) the light's own lines through a box go with it */ if (p.c) { o.c = P(p.c); o.r = p.r * k; } if (p.k === 'tx') { o.p = P(p.p); o.h = p.h * k; }
       if (p.box) { const a = P([p.box[0], p.box[1]]), b = P([p.box[2], p.box[3]]); o.box = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; } /* (beta 7.59) a picture */
       if (p.lw) o.lw = Math.max(0.1, p.lw * Math.min(1, k * 1.25));
       else if (!slimOff && k < 1 && LW_OLD[p.lay] != null && p.k !== 'tx') o.lw = Math.max(0.03, LAYERS[p.lay][2] * k); /* [E18] */

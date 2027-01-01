@@ -72,8 +72,9 @@
     return Infinity;
   }
   /* every part under the point, the nearest (then the smallest) first: a tap takes the first; (demo 5) a slower second tap on the same spot the next */
-  function hitAll(cx, cy) {
-    var O = C.out(), m = toMM(cx, cy), x = m[0], y = H - m[1], tol = 7 / k(), L = [];
+  function hitAll(cx, cy) { var m = toMM(cx, cy); return hitIn(C.out(), m[0], H - m[1], 7 / k()); }
+  function hitIn(O, x, y, tol) {
+    var L = [];
     O.boxes.forEach(function (e, key) {
       var b = e.box; if (x < b[0] - tol || x > b[2] + tol || y < b[1] - tol || y > b[3] + tol) return;
       var d = Infinity; e.idx.forEach(function (i) { var p = O.prims[i]; if (p && p.part === key) d = Math.min(d, dPrim(p, x, y)); });
@@ -86,8 +87,9 @@
   /* (stage 34, item 111, the owner: "unable to select elements or labels ... (check others as well)") a tap or a right-click inside an element's
      own box where nothing of it is drawn (the detailed drawing's closures, ODFs and dummy NAPs are a frame round their rows): that element, the
      smallest when one is inside another. A drag from there still draws a selection box (onDown keeps hitAt). */
-  function insideAt(cx, cy) {
-    var O = C.out(), m = toMM(cx, cy), x = m[0], y = H - m[1], best = null, ba = Infinity;
+  function insideAt(cx, cy) { var m = toMM(cx, cy); return insideIn(C.out(), m[0], H - m[1]); }
+  function insideIn(O, x, y) {
+    var best = null, ba = Infinity;
     O.boxes.forEach(function (e, key) { if (!/^sym:/.test(key)) return; var b = e.box; if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) return; var ar = (b[2] - b[0]) * (b[3] - b[1]); if (ar < ba) { ba = ar; best = key; } });
     return best;
   }
@@ -156,11 +158,16 @@
     }
     return out;
   }
-  function flowG(parts, color, attr, cls) {
+  /* the lines of a lit way on a drawing's prims */
+  function linesOf(prims, parts) {
     var set = {}, ps = [], ln = {}; parts.forEach(function (k2) { set[k2] = 1; var m = /^lane:(.+)\|(\d+)$/.exec(k2); if (m) (ln[m[1]] = ln[m[1]] || {})[m[2]] = 1; });
     /* (item 73: 'cab:<key>@FIBER_ACTIVE', one layer of a part; stage 30, item 82: 'lane:<key>|13', the lane of the rest that carries F13 and its passes) */
     var onLane = function (p) { return p.lnf && p.lnc && p.lnc.some(function (n) { return ln[n] && p.lnf.some(function (f) { return ln[n][f]; }); }); };
-    C.out().prims.forEach(function (p) { if (p.k === 'pl' && ((p.part && (set[p.part] || set[p.part + '@' + p.lay] || (p.way && set[p.part + '@way']))) || onLane(p)) && p.pts && p.pts.length > 1) ps.push(p.pts); });
+    prims.forEach(function (p) { if (p.k === 'pl' && ((p.part && (set[p.part] || set[p.part + '@' + p.lay] || (p.way && set[p.part + '@way']))) || onLane(p)) && p.pts && p.pts.length > 1) ps.push(p.pts); });
+    return ps;
+  }
+  function flowG(parts, color, attr, cls) {
+    var ps = linesOf(C.out().prims, parts);
     if (!ps.length) return '';
     /* (beta 7.33, the owner's photo 1: on a phone the moving dash sat as thick blocks along the cable) its width and dashes in the sheet's own
        units, worked out here for the zoom: about 2 mm of sheet wide and 4 mm dashes, as demo 7 showed them on a computer, never under 2 px or
@@ -218,7 +225,22 @@
   }
   /* (beta 7.84) one link lit at a time, the same here, on the Map and on the Drawing: what is picked here goes to the app (tell), what is lit there comes here (AskPage.light, main.js). LQ: what both know already */
   var LQ = 'null', QUIET = false; function tell() { var q = window.UIenc && window.UIenc.linkOf ? window.UIenc.linkOf(ST.path) : null, k0 = JSON.stringify(q || null); if (QUIET || k0 === LQ) { if (QUIET) LQ = k0; return; } LQ = k0; if (C.HOST && C.HOST.light) C.HOST.light(q); }
-  function lightFrom(q) { var k0 = JSON.stringify(q || null); if (k0 === LQ || !ST.ctx) return; QUIET = true; try { ST.path = q ? (window.UIenc.linkPath(q, ST.view, 'link') || null) : null; if (ST.path) { ST.path.view = ST.view; ST.path.tap = true; } drawSel(); LQ = k0; } finally { QUIET = false; } }
+  function lightFrom(q) { var k0 = JSON.stringify(q || null); if (k0 === LQ || !ST.ctx) return; QUIET = true; try { ST.path = q ? (window.UIenc.linkPath(q, ST.view, 'link') || null) : null; if (ST.path) { ST.path.view = ST.view; ST.path.tap = true; } drawSel(); LQ = k0; } finally { QUIET = false; } if (window.UIwhole) window.UIwhole.mark(); }
+  /* ---- (beta 8.4, the owner: "on the link highligther, can you allow it also on the Whole Splicing?") the same on the whole drawing (whole.js): what a tap there lights, and what is lit already, by the same rules, looked up on that drawing's own parts
+     (in Edit too: the whole drawing is only looked at). It is the page's one link (ST.path): the Map and the Drawing show it as well ---- */
+  function onWhole(D, v, fn) { var O = D.out || (D.out = { prims: D.prims, boxes: SP.partBoxes(D.prims) }), was = ST.out[v], md = ST.mode; ST.out[v] = O; ST.mode = 'view'; try { return fn(O); } finally { if (was) ST.out[v] = was; else delete ST.out[v]; ST.mode = md; } }
+  function wholeTap(D, v, x, y, tol) {
+    var wy = null; onWhole(D, v, function (O) { var L = hitIn(O, x, y, tol).slice(0, 5), s = insideIn(O, x, y); if (s && L.indexOf(s) < 0) L.push(s); L.concat(L.map(function (key) { var m = /^lbl:([^:]+):[nr]/.exec(key) || /^(?:clbl|len):(.+)$/.exec(key); return m ? (key[0] === 'l' && key[1] === 'b' ? 'sym:' : 'cab:') + m[1] : ''; }).filter(Boolean)).some(function (key) { wy = window.UIenc.pathOf(key, v); return !!wy; }); }); /* (the words of a site, a closure or a cable: what they name) */ if (!wy) return false;
+    ST.path = Object.assign(wy, { view: v, tap: true }); ST.lit = null; drawSel(); return true;
+  }
+  function wholeLit(D, v) {
+    var P = ST.path, E = window.UIenc; if (!P) return null; return onWhole(D, v, function (O) {
+      var T = P.trace && E.fiberTrace(P.trace.k, P.trace.f), p = T ? { parts: E.traceParts(T, v), ends: P.ends, color: P.color, say: P.say } : P.view === v && P.key && P.key !== 'link' ? E.pathOf(P.key, v) : null, q = p ? null : E.linkOf(P); p = p || (q && E.linkPath(q, v, 'link')); if (!p) return null; var L = linesOf(O.prims, p.parts); if (!L.length) return null;
+      var w = String(p.say || ''), i = w.indexOf(': '), g = 1.2; return { L: L, F: [], Z: (p.ends || []).map(function (e) { return C.boxK(e, v); }).filter(Boolean).map(function (b) { return [[b[0] - g, b[1] - g], [b[2] + g, b[1] - g], [b[2] + g, b[3] + g], [b[0] - g, b[3] + g]]; }), color: p.color, name: i > 0 ? w.slice(0, i) : 'Link', sub: i > 0 ? w.slice(i + 2) : w }; });
+  }
+  function wholeDrop() { ST.path = null; ST.lit = null; drawSel(); }
+  /* closed: the sheets go on with it, in the view they have */
+  function wholeClosed() { var P = ST.path, q = P && P.view !== ST.view ? window.UIenc.linkOf(P) : null; if (P && P.view !== ST.view) { ST.path = q ? window.UIenc.linkPath(q, ST.view, 'link') : null; if (ST.path) { ST.path.view = ST.view; ST.path.tap = true; } } drawSel(); }
   function drawSel() {
     try { tell(); } catch (e) { /* the light stays on this page */ }
     var L = $('selL'); if (!L) return; var o = [], kk = k(), g = 3 / kk;
@@ -556,5 +578,5 @@
     document.querySelectorAll('.rtools [data-z]').forEach(function (b) { b.addEventListener('click', function () { var z = b.getAttribute('data-z'); if (z === 'fit') fit(); else zoomAt(z === 'in' ? 1.4 : 1 / 1.4); drawSel(); }); });
     window.addEventListener('resize', function () { var v = ST.vb[ST.view]; if (v) { var r = stageRect(), kk = r.width / v.w; ST.vb[ST.view] = { x: v.x, y: v.y, w: r.width / kk, h: r.height / kk }; applyVB(); } window.UI.renderTb(); drawSel(); });
   }
-  window.UIstage = { lightFrom: lightFrom, selKey: selKey, dblKey: dblKey, insideAt: insideAt, pickAt: pickAt, space: function () { return SPACE.on; }, ptype: function () { return lastPT; }, carryStart: carryStart, carryOff: carryOff, followers: followers, inBox: inBox, rootsOf: rootsOf, boxable: boxable, from: autoFrom, snapOf: snapOf, guideData: guideData, unitOf: unitOf, openKey: openKey, hitAll: hitAll, renderStage: renderStage, fit: fit, applyVB: applyVB, zoomAt: zoomAt, showPart: showPart, flash: flash, drawSel: drawSel, boxOf: boxOf, hitAt: hitAt, hitAllMM: hitAllMM, scrOf: scrOf, bind: bind, nudge: nudge, unitOf: unitOf, toMM: toMM, k: k };
+  window.UIstage = { wholeTap: wholeTap, wholeLit: wholeLit, wholeDrop: wholeDrop, wholeClosed: wholeClosed, lightFrom: lightFrom, selKey: selKey, dblKey: dblKey, insideAt: insideAt, pickAt: pickAt, space: function () { return SPACE.on; }, ptype: function () { return lastPT; }, carryStart: carryStart, carryOff: carryOff, followers: followers, inBox: inBox, rootsOf: rootsOf, boxable: boxable, from: autoFrom, snapOf: snapOf, guideData: guideData, unitOf: unitOf, openKey: openKey, hitAll: hitAll, renderStage: renderStage, fit: fit, applyVB: applyVB, zoomAt: zoomAt, showPart: showPart, flash: flash, drawSel: drawSel, boxOf: boxOf, hitAt: hitAt, hitAllMM: hitAllMM, scrOf: scrOf, bind: bind, nudge: nudge, unitOf: unitOf, toMM: toMM, k: k };
 })();
