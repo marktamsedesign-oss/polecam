@@ -4,6 +4,12 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 8.2 / 2.46.2 (on beta 8.1 / 2.46.1; main goes from 2.45.88 to 2.46.2 with the same files): the whole splicing, the ODF as a closure, closures by cost, broken fibers (1 Jan 2027). Done
+
+- **Whole suite (commit 656357c, 1 Jan 2027):** 642 files: 602 passed, 38 skipped (they need the private inputs), 2 failed: two lists of the splicing toolbar's buttons without the new **Whole** (`splice-toolbar-fits-phone`, `odn-splicing-edit-tools-as-access`). Changed on purpose, both pass. No app file changed after it. 96 minutes.
+- **Found and put right before it:** an ODF's ports out of the panel on a phone at normal text; a sub-feeder from the ODF read as a feeder where NAPs stand on the main road (found on 900 random towns, now a test).
+- **Not checked here:** a real phone, the real APK, the real online sheet, real email, and the 38 files that need the private inputs.
+
 ## Beta 8.0 / 2.46.0 (on beta 7.86 / 2.45.88; main is 2.45.88): nine points of the beta (31 Dec 2026) and Stage 1 of the structure guide (moves 1 to 3). Done
 
 - **Whole suite, first run (commit a71a091, 31 Dec 2026):** 628 files: 585 passed, 38 skipped (they need the private inputs), 5 failed, each put right after it: the cursor taken back in the reserve port's form (`splice-edit`), words of 12 px in a phone's top bar (`ui-text-size`), the ODF port of an approval lost when the LCP's number was written at the same time (`link-odn-approval-ends-with-another-odf-port`), the letters in the layer of the lit links (`odn-closure-panel-shows-the-closure`); changed on purpose: `v243/t243a` (the BETA tag with the version).
