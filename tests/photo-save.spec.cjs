@@ -8,7 +8,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { chromium } = require('playwright');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 let server, browser, context, page, base, errors;
 before(async () => {
   server = http.createServer(async (req, res) => {

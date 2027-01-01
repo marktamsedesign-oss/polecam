@@ -13,7 +13,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const ctx = vm.createContext({ Math, JSON, console }); ctx.globalThis = ctx;
-vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'vendor', 'cmd', 'cmdline.js'), 'utf8'), ctx, { filename: 'cmdline.js' });
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'app', 'vendor', 'cmd', 'cmdline.js'), 'utf8'), ctx, { filename: 'cmdline.js' });
 const G = ctx.GeCmd;
 /* the Drawing's commands in its order (names, aliases, captions as there) */
 const CMDS = [['COPY', ['CO', 'CP'], 'Copy: a label as a text of yours'], ['MOVE', ['M'], 'Move'], ['ROTATE', ['RO'], 'Rotate (turn)'], ['SCALE', ['SC'], 'Scale (size)'],

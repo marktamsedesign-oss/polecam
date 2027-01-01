@@ -6,7 +6,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every town is made up: poles out of line by up to 2 m, some missing, the first ones anywhere from 0 to 40 m from their corner.
    Run: node --test tests/regression/odn-turn-at-a-crossing-always-held.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), W = require('./_odntown.cjs'), L = require('../../vendor/odn/link.js'), O = require('../../vendor/odn/odn.js');
+const { test } = require('node:test'), assert = require('node:assert/strict'), W = require('./_odntown.cjs'), L = require('../../app/vendor/odn/link.js'), O = require('../../app/vendor/odn/odn.js');
 /** The spans of a design that turn with nothing there: [[point, point, metres to the corner from each]]. */
 function loose(I, D) {
   const p0 = I.records[0], k = 111320 * Math.cos(p0.lat * Math.PI / 180), xy = (r) => [(+r.lon - p0.lon) * k, (+r.lat - p0.lat) * 110574], RD = I.roads.map((r) => r.coords.map(([lat, lon]) => xy({ lat, lon }))), by = new Map(D.P.records.map((r) => [r.id, r])), out = [], seen = new Set();

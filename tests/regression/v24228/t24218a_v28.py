@@ -17,7 +17,7 @@ v2.42.18 (synthetic data only):
     and their change at the next read, the approval QR accepted by a phone whose list does not name the user, the row deleted ->
     GLOBE removed; the sheet's Site required (Yes / No / blank) and the admin box read-only."""
 import asyncio, sys, os, shutil, json, zipfile, time, urllib.parse, io, re, math, csv
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17'); sys.path.insert(0, S + '/ext/ezdxf/src')
 import common
 from playwright.async_api import async_playwright

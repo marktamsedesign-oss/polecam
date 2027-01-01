@@ -1,7 +1,7 @@
 """v2.25.1: the tutorial's guided tour goes on from step to step: tapping the ringed button does it and the tip follows on the
 next screen (camera, ID step, record…); dialogs pause it; every topic can be walked with Next to the end."""
 import asyncio, sys, os, shutil, json
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17')
 from common import launch, newproj, sheet_companies, pick
 from playwright.async_api import async_playwright

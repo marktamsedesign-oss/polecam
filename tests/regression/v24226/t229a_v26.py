@@ -3,7 +3,7 @@ v2.29 (a): tap G-eSAA to reload (asked; ignored while capturing), no page pinch-
 builder, map colours, exports), new arm / guying / maintenance loop on poles, MLoop length setting, region suggested from the
 GPS and confirmed, survey quantities in the BOQ and route Excel."""
 import asyncio, sys, os, shutil, json, zipfile, re, io
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17')
 from common import launch, newproj, skipscan, sheet_companies, xclick
 from playwright.async_api import async_playwright

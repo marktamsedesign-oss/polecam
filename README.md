@@ -20,7 +20,7 @@
 It is plain HTML and JavaScript: nothing to install or build.
 
 ```bash
-python3 -m http.server 8000
+python3 -m http.server 8000 -d app
 ```
 
 Open `http://localhost:8000` in Chrome. The camera and GPS need `https` or `localhost`.
@@ -45,7 +45,7 @@ This runs every test and prints *n of n* for each file. The setup, the quick tes
 
 ## Release it
 
-1. Change `VERSION` in `sw.js`, `version` at the end of `tutorial.js`, and `APP_VER` (on beta, `APP_BETA` too) in `src/app/060-map-tiles.js`, and join the parts. The numbers must be the same, or phones never take the new version.
+1. Change `VERSION` in `app/sw.js`, `version` at the end of `app/tutorial.js`, and `APP_VER` (on beta, `APP_BETA` too) in `src/app/060-map-tiles.js`, and join the parts. The numbers must be the same, or phones never take the new version.
 2. Write the release under **What changed** below. The release that was there moves to [docs/changelog/](docs/changelog/).
 3. A push to `beta` builds the beta APK and the website's `/beta/` copy, for the testers. A push to `main` builds the users' APK and the website.
 
@@ -55,24 +55,25 @@ The website's users get the new version the next time they open the app with a s
 
 | Place | What is in it |
 |---|---|
-| `index.html` | Every screen, and the styles |
-| `app.js` | The app: camera, GPS, map, records, exports. **Made from `src/app/`**, never edited by hand |
+| `app/` | **Everything users receive**, and nothing else: what is below down to `app/vendor/` |
+| `app/index.html` | Every screen, and the styles |
+| `app/app.js` | The app: camera, GPS, map, records, exports. **Made from `src/app/`**, never edited by hand |
 | `src/app/` | The 61 parts of `app.js` (listed in [docs/STRUCTURE.md](docs/STRUCTURE.md), section 13) |
-| `core.js` | Coordinates (UTM 51N), EXIF, ZIP, KML, DXF, CSV; what a file from outside may bring in |
-| `dxftpl.js`, `dxfpdf.js`, `dxf-worker.js` | The plan on the company template, its PDF, and the worker that makes them |
-| `reports.js`, `forms.js` | Excel and PDF writers; the Deficiency List form |
-| `glyphs.js`, `ocr-worker.js` | The reader of painted pole IDs |
-| `tutorial.js` | The Tutorial's topics and steps |
-| `sw.js` | The offline copy of the app: one whole version at a time |
-| `manifest.json`, `org.json`, `icons/`, `brand/`, `sample/`, `maps/` | Installing it as an app; the organisation's list; pictures and logos; the sample project; the areas of the map packs |
-| `vendor/cef/` | The CEF plan's page |
-| `vendor/splice/` | The splicing details of Core and Access: the drawing engine and its page |
-| `vendor/odn/` | ODN (FTTH): the network, Auto design, splicing, loss budget, KMZ, and the reader of a power meter's photo (`meternet.js`, `ppocr/`) |
-| `vendor/globe/` | The Globe: a table-top plan on a computer |
-| `vendor/cmd/` | What several pages share: the command line, box select, text edit, zoom |
-| `vendor/projfold/`, `vendor/cableid/`, `vendor/satclose/`, `vendor/synth/` | Project folders; cable IDs; satellite close-ups; a client's own plan template |
-| `vendor/fonts/`, `vendor/icons/` | Fonts and landmark icons, made by `tools/` from open sources (licences beside them) |
-| `vendor/leaflet/`, `pdf-lib/`, `protomaps/`, `qr/`, `tesseract/` | Other people's libraries, unchanged (licences beside them) |
+| `app/core.js` | Coordinates (UTM 51N), EXIF, ZIP, KML, DXF, CSV; what a file from outside may bring in |
+| `app/dxftpl.js`, `dxfpdf.js`, `dxf-worker.js` | The plan on the company template, its PDF, and the worker that makes them |
+| `app/reports.js`, `forms.js` | Excel and PDF writers; the Deficiency List form |
+| `app/glyphs.js`, `ocr-worker.js` | The reader of painted pole IDs |
+| `app/tutorial.js` | The Tutorial's topics and steps |
+| `app/sw.js` | The offline copy of the app: one whole version at a time |
+| `app/manifest.json`, `org.json`, `icons/`, `brand/`, `sample/`, `maps/` | Installing it as an app; the organisation's list; pictures and logos; the sample project; the areas of the map packs |
+| `app/vendor/cef/` | The CEF plan's page |
+| `app/vendor/splice/` | The splicing details of Core and Access: the drawing engine and its page |
+| `app/vendor/odn/` | ODN (FTTH): the network, Auto design, splicing, loss budget, KMZ, and the reader of a power meter's photo (`meternet.js`, `ppocr/`) |
+| `app/vendor/globe/` | The Globe: a table-top plan on a computer |
+| `app/vendor/cmd/` | What several pages share: the command line, box select, text edit, zoom |
+| `app/vendor/projfold/`, `app/vendor/cableid/`, `app/vendor/satclose/`, `app/vendor/synth/` | Project folders; cable IDs; satellite close-ups; a client's own plan template |
+| `app/vendor/fonts/`, `app/vendor/icons/` | Fonts and landmark icons, made by `tools/` from open sources (licences beside them) |
+| `app/vendor/leaflet/`, `pdf-lib/`, `protomaps/`, `qr/`, `tesseract/` | Other people's libraries, unchanged (licences beside them) |
 | `tests/` | Every test; `tests/regression/` locks each fix the owner was shown. The Google Sheet script in use (v2.43.13) is in `tests/regression/v243/sheet/` |
 | `tools/` | What only developers run: joining `app.js`, the DXF templates, fonts, icons, road packs, the readers' training |
 | `docs/` | The guide, the structure, map packs, older releases |

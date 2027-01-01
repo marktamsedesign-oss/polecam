@@ -7,7 +7,7 @@
    (The drawing is not redrawn: an older export keeps its legend where it was. Export again from the app for the new layout.) */
 'use strict';
 const fs = require('fs'), path = require('path');
-const T = require(path.join(__dirname, '..', '..', 'dxftpl.js'));
+const T = require(path.join(__dirname, '..', '..', 'app', 'dxftpl.js'));
 const [src, dst] = process.argv.slice(2);
 if (!src || !dst) { console.error('usage: node repair_dxf.cjs old.dxf repaired.dxf'); process.exit(2); }
 const r = T.repair(fs.readFileSync(src, 'utf8'));

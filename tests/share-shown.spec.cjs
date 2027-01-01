@@ -32,7 +32,7 @@ const zlib = require('node:zlib');
 const { chromium } = require('playwright');
 const { editOn } = require('./drawing-edit.cjs');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const SEED_FILE = path.join(__dirname, 'fixtures', 'plan-seed-made-up-blocks.dxf'), SEED_BL = fs.readFileSync(SEED_FILE, 'utf8'); // (the made-up template with the plan's blocks)
 const SHOTS = process.env.SHOTS_DIR || null; // (screenshots for a person to look at: SHOTS_DIR=folder)
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'gesaa-share-shown-'));

@@ -18,7 +18,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const F = require('./splice-fixture.cjs');
 
-const V = path.resolve(__dirname, '..', 'vendor', 'splice');
+const V = path.resolve(__dirname, '..', 'app', 'vendor', 'splice');
 require(path.join(V, 'splice.js')); require(path.join(V, 'ask.js'));
 const PIPE = require(path.join(V, 'pipe.js'));
 const SP = globalThis.Splice, AK = globalThis.Ask;
@@ -112,7 +112,7 @@ test('item 153 (a): each box drawn as the app\'s Drawing draws its kind (napSyms
 /* (stage 40, item 153 with item 157) the symbol as the app now hands it: GeDxfTpl.napShape on the made-up company template (the plan's own NAP box), mapped
    as app.js spliceNapSyms maps it: its lines at Plan style's weight (lw, mm), its words along the box or level, a TEXT's alignment kept */
 test('item 153 (a): the plan\'s NAP box (GeDxfTpl.napShape, made-up template): its lines as thick as Plan style says, its words where the block has them', () => {
-  const T = require(path.resolve(__dirname, '..', 'dxftpl.js')), seed = require('node:fs').readFileSync(path.join(__dirname, 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8');
+  const T = require(path.resolve(__dirname, '..', 'app', 'dxftpl.js')), seed = require('node:fs').readFileSync(path.join(__dirname, 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8');
   const symOf = (type, lw, ta) => { const s = T.napShape(seed, type, false, { lw }); if (!s) return null; const prims = [];
     s.lines.forEach((l) => prims.push(l.fill ? { k: 'fl', pts: l.pts } : { k: 'pl', pts: l.pts, close: !!l.closed }));
     s.texts.forEach((t) => prims.push({ k: 'tx', p: [t.x, t.y], s: t.s, h: t.h, rot: ta === 'level' ? 0 : t.a, ha: t.ha, va: t.va }));

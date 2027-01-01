@@ -4,8 +4,8 @@
    The rule: every LCP, every NAP and every closure of the network is on the single line diagram and in the detailed splicing, by its ID, in both versions; a closure on a box's own pole beside the pole's ID.
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every place is made up. */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), root = path.join(__dirname, '..', '..');
-const L = require('../../vendor/odn/link.js'), X = require('../../vendor/odn/spl.js'), O = require('../../vendor/odn/odn.js'), W = require('./_odntown.cjs'); require(path.join(root, 'vendor/splice/splice.js')); const SP = globalThis.Splice;
+const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), root = path.join(__dirname, '..', '..', 'app');
+const L = require('../../app/vendor/odn/link.js'), X = require('../../app/vendor/odn/spl.js'), O = require('../../app/vendor/odn/odn.js'), W = require('./_odntown.cjs'); require(path.join(root, 'vendor/splice/splice.js')); const SP = globalThis.Splice;
 /** What of a project is on neither sheet set by name. */
 function missing(P, ver) {
   const by = new Map(P.records.map((r) => [r.id, r])), G = { records: P.records, runs: P.runs.map((r) => ({ ...r, segW: r.path.slice(1).map((id, i) => O.dist(by.get(r.path[i]), by.get(id))), loopW: r.path.map(() => 0) })), title: { company: 'DEMO CONTRACTOR', project: 'DEMO', site: 'DEMO AREA', date: '2026-12-27', sign: [] } }, r = X.recompute(G, { odn: { ver, nap: 16 } }, { A: {} }), S = SP.build(r.model, ['sld', 'detailed']).sheets, out = [];

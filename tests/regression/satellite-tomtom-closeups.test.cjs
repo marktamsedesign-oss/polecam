@@ -23,8 +23,8 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { spawnSync, execFileSync } = require('child_process');
-const ROOT = path.join(__dirname, '..', '..');
-const SC = require('../../vendor/satclose/satcore.js');
+const ROOT = path.join(__dirname, '..', '..', 'app');
+const SC = require('../../app/vendor/satclose/satcore.js');
 const rd = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const T0 = Date.UTC(2026, 11, 17, 10, 0, 0);
 
@@ -185,10 +185,10 @@ test('the tutorial topics, the README and CLAUDE.md say it; the sheet script v2.
   assert.ok(adm && adm.aud === 'admin', 'the admin topic'); assert.ok(usr && usr.aud === 'user', 'the user topic');
   const at = adm.steps.map((s) => s.t).join(' ');
   for (const w of [/my\.tomtom\.com/, /never add (a|one)/i, /Prepaid Package/, /Map Display API/, /TomTom key/, /TomTom satellite/, /90 days/, /UTC/, /200,000/, /evaluation/i]) assert.match(at, w);
-  const readme = rd('README.md'), cl = rd('CLAUDE.md');
+  const readme = rd('../README.md'), cl = rd('../CLAUDE.md');
   assert.match(readme, /beta 7\.60 \/ 2\.45\.61/i); assert.match(readme, /Map use/); assert.match(readme, /v2\.43\.12/);
   assert.match(cl, /## Satellite: Esri with TomTom close-ups \(beta 7\.60\)/);
-  assert.match(rd('tests/regression/REQUIRED.txt'), /^satellite-tomtom-closeups\.test\.cjs$/m); assert.match(rd('tests/regression/REQUIRED.txt'), /^satellite-tomtom-closeups\.spec\.cjs$/m);
+  assert.match(rd('../tests/regression/REQUIRED.txt'), /^satellite-tomtom-closeups\.test\.cjs$/m); assert.match(rd('../tests/regression/REQUIRED.txt'), /^satellite-tomtom-closeups\.spec\.cjs$/m);
   const r = spawnSync(process.execPath, [path.join(__dirname, 'v243', 'sheet', 'sheet_stub_test_v24312.js')], { encoding: 'utf8', timeout: 300000 });
   const out = r.stdout || '', m = /^(\d+) passed, (\d+) failed/m.exec(out);
   assert.ok(m, 'no result line:\n' + out.slice(-2000) + (r.stderr || ''));

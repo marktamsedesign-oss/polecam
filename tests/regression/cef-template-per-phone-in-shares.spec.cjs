@@ -12,7 +12,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const R = require('./_app.cjs');
 
-const BASE = fs.readFileSync(path.join(R.root, 'tests', 'fixtures', 'cef-seed-made-up.dxf'), 'utf8');
+const BASE = fs.readFileSync(path.join(R.root, '..', 'tests', 'fixtures', 'cef-seed-made-up.dxf'), 'utf8');
 const cefText = (tag) => `999\n${tag}\n${BASE}`; // (one template each: a DXF comment line of its own in front)
 const NAME = 'RG CEF TPL DEMO', OTHER = 'RG MARIA OWN', NAME2 = 'RG CEF GENERIC DEMO';
 let env;

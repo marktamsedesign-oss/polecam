@@ -6,7 +6,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every town is made up (_odntown.cjs).
    Run: node --test tests/regression/route-link-along-the-roads-long-spans.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), W = require('./_odntown.cjs'), L = require('../../vendor/odn/link.js'), O = require('../../vendor/odn/odn.js');
+const { test } = require('node:test'), assert = require('node:assert/strict'), W = require('./_odntown.cjs'), L = require('../../app/vendor/odn/link.js'), O = require('../../app/vendor/odn/odn.js');
 const at = (I, R) => new Map(I.records.concat(R.poles).map((r) => [r.id, r])), spans = (I, R) => { const by = at(I, R); return R.runs[0].path.slice(1).map((b, i) => O.dist(by.get(R.runs[0].path[i]), by.get(b))); };
 /** The poles of a straight street, so many metres apart. */
 const street = (...x) => { const r = [], recs = x.map((v, i) => W.rec(`a${i + 1}`, v, 6)); for (let i = 0; i <= 12; i++) r.push([i * 40, 0]); return { records: recs, runs: [], spans: [], lines: [], areas: [], roads: [W.road(r, 'Demo Street', 'residential')] }; };

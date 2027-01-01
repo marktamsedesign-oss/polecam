@@ -1,6 +1,6 @@
 ---
 paths:
-  - "vendor/globe/**"
+  - "app/vendor/globe/**"
   - "src/app/610-*.js"
 ---
 
@@ -8,7 +8,7 @@ paths:
 
 ## Globe (beta 7.51, two views 7.52, large plans 7.53, the balloon 7.54, Copy, Cut and Paste 7.55, photos and backup 7.57)
 
-The owner: a table-top, high-level plan drawn on a computer and handed to the survey contractor as a KMZ. Files: `vendor/globe/globecore.js` (no screen), `globe.js`, `globe.css`. Keep these when changing them:
+The owner: a table-top, high-level plan drawn on a computer and handed to the survey contractor as a KMZ. Files: `app/vendor/globe/globecore.js` (no screen), `globe.js`, `globe.css`. Keep these when changing them:
 
 - **A computer only** (the layout with the Projects pane). On a phone or a tablet nothing of it shows and nothing moves.
 - **Two views on a computer, swapped by the small round button under the location button** (the owner, 11 Dec: "the user can swap view same as this was before"). The Globe view: Globe in the middle of the bottom bar, the small camera under the location button, the Layers in the pane, no capture list. The Capture view (`body.gg-cap`): the screen as before the Globe: Capture in the middle (it opens the camera), the capture list above the bottom bar (it opens the records), the small Globe under the location button; the Layers and what the Globe drew are put away (not deleted), Find stays. The two buttons are the same `#captureBtn` and `#ggBtn`, moved by `layout` in `globe.js`. The small camera only swaps the view; an app step that presses Capture itself still opens the camera. The view used last is kept (`S.pane.gcap`); the first time: the Globe view. There is no Records button in either view. The tutorial brings the view that shows what it rings (`GeGlobe.forStep`).

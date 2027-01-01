@@ -23,7 +23,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 
-const root = path.resolve(__dirname, '..'), FX = path.join(__dirname, 'fixtures');
+const root = path.resolve(__dirname, '..', 'app'), FX = path.join(__dirname, 'fixtures');
 const T = require(path.join(root, 'dxftpl.js')), G = require(path.join(root, 'vendor', 'synth', 'dxfsynth.js'));
 const SEED = fs.readFileSync(path.join(FX, 'plan-seed-made-up.dxf'), 'utf8'), SEED_SQ = fs.readFileSync(path.join(FX, 'plan-seed-made-up-square.dxf'), 'utf8');
 const SEED_BL = fs.readFileSync(path.join(FX, 'plan-seed-made-up-blocks.dxf'), 'utf8'), KS = fs.readFileSync(path.join(FX, 'plan-seed-made-up-kit.dxf'), 'utf8');
@@ -88,7 +88,7 @@ function lookOf(text) {
 /** tools/dxf-seed/check_dxf.py on a DXF: its last line ("… new problems: 0 {}") */
 function checkDxf(text, name) {
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'plan-kit-')), name); fs.writeFileSync(f, text);
-  const r = spawnSync('python3', ['-I', path.join(root, 'tools', 'dxf-seed', 'check_dxf.py'), f], { encoding: 'utf8' }); return `${r.stdout}${r.stderr}`.trim().split('\n').pop();
+  const r = spawnSync('python3', ['-I', path.join(root, '..', 'tools', 'dxf-seed', 'check_dxf.py'), f], { encoding: 'utf8' }); return `${r.stdout}${r.stderr}`.trim().split('\n').pop();
 }
 
 const KIT = T.withKit(KS); // the starting kit of the made-up company-like template

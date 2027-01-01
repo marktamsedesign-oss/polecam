@@ -19,7 +19,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const CF = require('../splice-cef-fixture.cjs');
 
-const root = path.resolve(__dirname, '..', '..');
+const root = path.resolve(__dirname, '..', '..', 'app');
 const USER = { name: 'Juan Demo', mobile: '09170000001', email: 'juan@example.invalid', company: 'DEMO CONTRACTOR' };
 let server, browser, base;
 before(async () => {

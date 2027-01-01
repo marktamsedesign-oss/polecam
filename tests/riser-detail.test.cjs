@@ -53,7 +53,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-const root = path.resolve(__dirname, '..'), FX = path.join(__dirname, 'fixtures');
+const root = path.resolve(__dirname, '..', 'app'), FX = path.join(__dirname, 'fixtures');
 const T = require(path.join(root, 'dxftpl.js')), P = require(path.join(root, 'dxfpdf.js')), G = require(path.join(root, 'vendor', 'synth', 'dxfsynth.js'));
 const SEED = fs.readFileSync(path.join(FX, 'plan-seed-made-up-blocks.dxf'), 'utf8'), KS = fs.readFileSync(path.join(FX, 'plan-seed-made-up-kit.dxf'), 'utf8');
 const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');

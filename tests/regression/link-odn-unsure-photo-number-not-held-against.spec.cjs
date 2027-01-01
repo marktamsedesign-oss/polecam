@@ -6,7 +6,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and number is made up (_opm.cjs).
    Run: node --test tests/regression/link-odn-unsure-photo-number-not-held-against.spec.cjs */
 'use strict';
-const { test, before, after } = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), LS = require('../../vendor/odn/loss.js');
+const { test, before, after } = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), LS = require('../../app/vendor/odn/loss.js');
 const M = require('./_opm.cjs'), { R } = M; let env = null; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
 const reads = (page, a) => page.evaluate((q) => { window.__spliceHost.opmRead = () => Promise.resolve(q); }, a), SHY = { v: -18.44, u: 'dBm', sure: false }, SURE = { v: -18.44, u: 'dBm', sure: true }, LOOK = 'The photo is hard to read. Look at it to check.';
 const fig = (fr) => fr.$$eval('#olFig .msg', (L) => L.map((e) => e.textContent.trim())), square = (fr, p) => fr.$eval(`#olMap [data-p="${p}"]`, (e) => e.getAttribute('aria-label')), ask = async (page, fr) => { await fr.click('.dlg [data-act="lwit"]'); await page.waitForFunction(() => !document.getElementById('askBox').hidden); const t = await page.evaluate(() => document.getElementById('askText').innerText); await R.press(page, 'Cancel'); return t; };

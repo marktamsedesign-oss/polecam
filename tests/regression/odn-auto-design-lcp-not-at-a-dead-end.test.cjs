@@ -7,7 +7,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every street and pole is made up.
    Run: node --test tests/regression/odn-auto-design-lcp-not-at-a-dead-end.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), L = require('../../vendor/odn/link.js'), O = require('../../vendor/odn/odn.js'), X = require('../../vendor/odn/spl.js'), W = require('./_odntown.cjs');
+const { test } = require('node:test'), assert = require('node:assert/strict'), L = require('../../app/vendor/odn/link.js'), O = require('../../app/vendor/odn/odn.js'), X = require('../../app/vendor/odn/spl.js'), W = require('./_odntown.cjs');
 const meta = (ver) => ({ net: 'odn', odn: { ver, nap: 16, ord: 1 } }), des = (I, ver) => { const D = L.design(I, { meta: meta(ver) }); assert.equal(D.why, undefined); return D; };
 /** Is this LCP on the last pole of its cable, with no more than 75 m of road past it? */
 function atEnd(D, l) {

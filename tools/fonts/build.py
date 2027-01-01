@@ -90,7 +90,7 @@ def jhf(path):
     return out
 
 def main():
-    out = os.path.join(ROOT, 'vendor', 'fonts', DIR); os.makedirs(out, exist_ok=True)
+    out = os.path.join(ROOT, 'app', 'vendor', 'fonts', DIR); os.makedirs(out, exist_ok=True)
     fams = []; faces = []; srcs = []
     for fam in FAMS:
         own = None
@@ -115,7 +115,7 @@ def main():
           '   (mit-eddie!ci-dandelion!hurt). See vendor/fonts/README.md and the licences beside it. */\n'
           "(function (root, factory) { if (typeof module === 'object' && module.exports) module.exports = factory(); else root.GeFontData = factory(); })(typeof self !== 'undefined' ? self : this, function () {\n"
           "  'use strict';\n  return " + json.dumps(data, separators=(',', ':'), ensure_ascii=True) + ';\n});\n')
-    open(os.path.join(ROOT, 'vendor', 'fonts', 'fontdata.js'), 'w', encoding='ascii').write(js)
+    open(os.path.join(ROOT, 'app', 'vendor', 'fonts', 'fontdata.js'), 'w', encoding='ascii').write(js)
     tot = 0
     for n, full, ver, size in srcs:
         tot += size; print(f'{n:28s} {size:7d}  from {full} ({ver})')

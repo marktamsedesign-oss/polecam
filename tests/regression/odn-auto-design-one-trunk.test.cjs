@@ -7,7 +7,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 'use strict';
 const { test } = require('node:test'), assert = require('node:assert/strict');
-const L = require('../../vendor/odn/link.js'), X = require('../../vendor/odn/spl.js'), O = require('../../vendor/odn/odn.js'), W = require('./_odntown.cjs');
+const L = require('../../app/vendor/odn/link.js'), X = require('../../app/vendor/odn/spl.js'), O = require('../../app/vendor/odn/odn.js'), W = require('./_odntown.cjs');
 /** What every design keeps; gives the metres laid, and of them those beside another cable. (Beta 7.84, on purpose: the owner, 29 Dec 2026, "Dummy NAP on the ODN, will on be use if no other NAP box ... nearby within 500m"; asked where
     the branch starts then, "In the nearest NAP box": a branch starts in a NAP box and runs beside its sub-feeder to its corner, 500 m at most (600 where the nearest one would put a NAP too far from its LCP). That stretch is not counted
     as beside another cable; anything else is, as before.) */

@@ -7,7 +7,7 @@ as the P-Joint block on the cable with PROPOSED / its ID and the cables meeting 
 ID); the closure's size from its largest cable (288C), in the BOQ, kept once chosen by hand; the Drawing: the DN and the closure on the
 cable, the closure's size, no two labels over each other."""
 import asyncio, sys, os, shutil, json, math, zipfile, io, re
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 src = open(S + '/v24220/t24220b.py').read().split('\nasync def main():')[0].replace("OUT = S + '/v24220/out_b'", "OUT = S + '/v24226/out_24a'")
 exec(compile(src, 't24220b_head', 'exec'))  # common, ezdxf, check, checks, W, close_sheets, export, new_ctx, setup, SEED_H, ADD
 H23 = open(S + '/v24223/t24223a.py').read().split('\nasync def main():')[0].split('# ---- geometry')[1]

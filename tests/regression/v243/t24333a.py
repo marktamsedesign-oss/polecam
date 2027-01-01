@@ -6,7 +6,7 @@ acceptance: Juan is asked; Cancel changes nothing and the update stays in the ma
 Beta 7.57 (no merge): an update is the whole project, opened from Projects: the late one is asked about as any project that is already
 on the phone (Replace / Keep both / Cancel), with "You accepted …" added to the question; Replace takes the place of "Merge anyway"."""
 import asyncio, sys, os, json, re, time
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 src = open(S + '/v243/t2433c.py').read().split('\nasync def main():')[0].replace("OUT = S + '/v243/out_c3'", "OUT = S + '/v243/out_qa09'")
 exec(compile(src, 't2433c_head', 'exec'))
 PROJ = 'DEMO SITE ACCEPTED'

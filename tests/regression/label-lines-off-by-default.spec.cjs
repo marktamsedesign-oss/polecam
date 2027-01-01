@@ -16,7 +16,7 @@ const path = require('node:path');
 const R = require('./_app.cjs');
 const { editOn } = require('../drawing-edit.cjs');
 
-const SEED = fs.readFileSync(path.join(R.root, 'tests', 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8');
+const SEED = fs.readFileSync(path.join(R.root, '..', 'tests', 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8');
 let env;
 before(async () => { env = await R.start(); });
 after(async () => { if (env) await env.stop(); });

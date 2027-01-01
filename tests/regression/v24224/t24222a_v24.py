@@ -8,7 +8,7 @@
  24C by taps; the fiber card; ⛶; Done. Touch (CDP): the tip; one finger from off the poles draws; a pinch zooms and draws nothing (both
  fingers at once, and one finger first); a tap adds a pole; ✋ one finger moves the map; the page does not scroll."""
 import asyncio, sys, os, shutil, json, math
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 src = open(S + '/v24221/t24221a.py').read().split('\nasync def main():')[0]
 exec(compile(src, 't24221a_head', 'exec'))  # common, at, synth, ADD, close_sheets, sheet, setup, check, checks, W, BASE
 OUT = S + '/v24224/out_22a'; shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT)

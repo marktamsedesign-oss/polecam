@@ -3,7 +3,7 @@ the map up to zoom 15 but is blank close up, because zoom 15 (used for every clo
 an incomplete file is refused at import; a pack already on the phone is checked once, marked INCOMPLETE with Download again,
 and the user is told; whole packs (map and road) are not flagged."""
 import asyncio, sys, os, shutil, io
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17')
 import common
 from playwright.async_api import async_playwright

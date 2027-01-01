@@ -4,7 +4,7 @@
  drawn; nothing is drawn or labelled over the gap; the span Q6-Q7 keeps its proposed cable (red, its label) with the existing cable
  beside it (blue, EXISTING 48C (RUN 2)); the Drawing opens without errors."""
 import asyncio, sys, os, shutil, json, math, zipfile, io, re
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 src = open(S + '/v24220/t24220b.py').read().split('\nasync def main():')[0].replace("OUT = S + '/v24220/out_b'", "OUT = S + '/v24226/out_23b'")
 exec(compile(src, 't24220b_head', 'exec'))
 R_E = 6371008.8; LAT, LON0 = 7.0952, 125.6071

@@ -6,7 +6,7 @@ is not kept; the closure's size follows the largest cable at it; the list of cab
 Follow the capture order makes cables; More; an older project's spans become cables once when opened (split at the junction and where
 the type changes); an approved project's closure is not changed on opening; RUN n in the texts."""
 import asyncio, sys, os, math, json
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 src = open(S + '/v24220/t24220b.py').read().split('\nasync def main():')[0].replace("OUT = S + '/v24220/out_b'", "OUT = S + '/v24224/out_b'")
 exec(compile(src, 't24220b_head', 'exec'))
 R_E = 6371008.8; LAT, LON0 = 7.0921, 125.6045

@@ -7,7 +7,7 @@
    Run: node --test tests/regression/odn-power-meter-in-dbm-and-db.test.cjs */
 'use strict';
 const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path');
-const root = path.resolve(__dirname, '..', '..'), L = require(path.join(root, 'vendor/odn/loss.js')), M = require(path.join(root, 'vendor/odn/meter.js'));
+const root = path.resolve(__dirname, '..', '..', 'app'), L = require(path.join(root, 'vendor/odn/loss.js')), M = require(path.join(root, 'vendor/odn/meter.js'));
 const row = (r, p) => { const q = r.rows[p - 1]; return [q.avg, q.la, q.mix, q.over]; };
 
 test('the loss in both units, and a port that mixes them', () => {

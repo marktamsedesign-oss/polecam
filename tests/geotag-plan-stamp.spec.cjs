@@ -22,7 +22,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { chromium } = require('playwright');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const PRIV = process.env.GESAA_PRIVATE || path.join(__dirname, 'private'), SEED = path.join(PRIV, 'template', 'seed.dxf'), HAVE_SEED = fs.existsSync(SEED);
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'gesaa-geostamp-'));
 let server, browser, base;

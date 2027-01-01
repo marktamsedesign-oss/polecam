@@ -1,7 +1,7 @@
 /* Shared by the ODN splicing tests (beta 7.72). Not a test itself (its name starts with "_"). The made-up network of _odnnet.cjs, spliced by vendor/odn/spl.js and
    drawn by vendor/odn/spldraw.js through the splicing engine. Every name, number and place is made up. */
 'use strict';
-const path = require('node:path'), root = path.join(__dirname, '..', '..'), W = require('./_odnnet.cjs'), X = require(path.join(root, 'vendor/odn/spl.js'));
+const path = require('node:path'), root = path.join(__dirname, '..', '..', 'app'), W = require('./_odnnet.cjs'), X = require(path.join(root, 'vendor/odn/spl.js'));
 /** The network with 40 m on each stretch, as the app sends it: { records, runs, title }. */
 const project = (o) => { const G = o && o.G ? o.G : W.net(o); return { records: G.records, runs: G.runs.map((r) => ({ ...r, segW: r.path.slice(1).map(() => 40), loopW: r.path.map(() => 0) })), title: { company: 'DEMO CONTRACTOR', project: 'DEMO FTTH', site: 'DEMO AREA', date: '2026-12-23', sign: [] } }; };
 const run = (o, meta, A) => X.recompute(project(o), { odn: { ver: 2, ...(meta || {}) } }, { A: A || {} }), plan = (o, meta, A) => run(o, meta, A).plan;

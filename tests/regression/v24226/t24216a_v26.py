@@ -10,7 +10,7 @@ As-Built: no loop added; MLoop is required (MLoop / No loop) on each pole. A han
  3. the 10 km sample (As-Plan): every 72C stretch <= 300 m and every 12C stretch <= 500 m (unless a span forces more), a Globe
     pole taken when one is in the stretch, every UG box looped; the plan DXF draws one 15m LOOP per loop; no page errors"""
 import asyncio, sys, os, shutil, json, zipfile, time, urllib.parse, io, re, math
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17'); sys.path.insert(0, S + '/ext/ezdxf/src')
 import common
 from playwright.async_api import async_playwright

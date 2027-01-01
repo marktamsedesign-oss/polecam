@@ -11,7 +11,7 @@
  7. Numbers only: no pole photo in the ZIP; check_plan.py no problem
  8. the tutorial has the File > Open step; no page errors"""
 import asyncio, sys, os, shutil, json, zipfile, time, urllib.parse, io, re, collections, math
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17'); sys.path.insert(0, S + '/ext/ezdxf/src')
 import common
 from playwright.async_api import async_playwright

@@ -11,7 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const R = require('./_app.cjs');
 
-const SEED = fs.readFileSync(path.join(R.root, 'tests', 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8');
+const SEED = fs.readFileSync(path.join(R.root, '..', 'tests', 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8');
 const NAME = 'RG LEFT OUT DEMO';
 let env;
 test.before(async () => { env = await R.start(); });

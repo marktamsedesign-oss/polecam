@@ -1,7 +1,7 @@
 ---
 paths:
-  - "index.html"
-  - "vendor/cmd/**"
+  - "app/index.html"
+  - "app/vendor/cmd/**"
   - "src/app/040-*.js"
   - "src/app/050-*.js"
 ---
@@ -31,7 +31,7 @@ README "What changed", beta 7.69 / 2.45.70 (the owner's list of six gaps, 23 Dec
 - **The Drawing's round buttons:** a new one goes under the fold (`#drawToolsBtn`), not in the column; no button for a plan (the tabs).
 - **What is tapped on the Drawing** is said in `#drawInfo` as before (tests and other code read it); `#drawCard` follows it (`drwCardSync`) and holds the buttons. A new action for a tapped item is a button in the card's row (`cardRow` hooks), never a second line. On a phone in Edit the card stays one line and one row (at most 84 px): the selection's bar stands above it.
 - **The map's way back** (`#pvRetMap`, `#drwRetMap`): one look, one place, beside a computer's Projects pane.
-- **The splicing page's row** under 900 px: a new tool goes under **More** (`ROWMORE` in `vendor/splice/page/main.js`) unless the row still fits 360 px at text 1.45.
+- **The splicing page's row** under 900 px: a new tool goes under **More** (`ROWMORE` in `app/vendor/splice/page/main.js`) unless the row still fits 360 px at text 1.45.
 - **The badge** comes from `taskBadge(name)` everywhere; beside it the title is `projBeside(name)` (the site only), in a message `projShown(name)` ("site · task").
 - **Tests:** `tests/regression/` `asplan-steps-cef-and-splicing`, `projects-splicing-row`, `plan-tabs-on-every-drawing`, `plan-tabs-in-cef-and-splicing`, `back-says-where-it-goes`, `cef-riser-closure-to-splicing-and-back`, `drawing-tools-fold`, `drawing-tap-card-open-record`, `drawing-show-on-map-and-back`, `record-splicing-link`, `splice-toolbar-fits-phone`, `badge-says-purpose` (`.spec.cjs`; their helpers in `_nav.cjs`).
 
@@ -51,10 +51,10 @@ README "What changed", beta 7.65 / 2.45.66. Keep these:
 - **A photo of Records › Photos shows full size:** `pvStart` / `pvShowAt` / `pvChrome` in `app.js` (the existing `#photoView`, with `#pvNav`, `#pvSub`, `#pvGo`, `#pvPrev` / `#pvNext`); the photos gone through are the grid's tiles in their order (`pvTiles`: the search applies). Map / Drawing / Record set `pvRet`; `pvRetSync` shows ‹ Photo only where it goes back from (`#pvRetMap` on the map with no screen over it, `#drawPvBack` on the Drawing, `#edPvBack` on the record); the record closed any way goes back to the photo (`pvRetClosed`). A photo shown anywhere else (`showBlob`) has none of this.
 - **The strip:** `#sumRecN` on Records carries `projPoints().length` (the round button's number). `body.tabland` (`tabLand`, `tabMQ`): not a computer, landscape, 600 px high or more: the strip's rules are `body:not(.deskpane):not(.tabland)`. Folded map tools leave `#locateBtn`. `#photosBtn` stays in the page and is never shown (`ppxOpen` has no way in).
 - **Cable names (F-b):** `cabNames` / `cabNameOf` run the splicing pipeline headless (`splPipeRun`, or `PP.recompute` with no saved edits) and take each RUN's name from its model cables (`c.name`, empty without a cable ID); the bare ID is the fallback while the pipeline is not loaded. `splBoqLoad` loads it before the Drawing, the plan, the KMZ and the BOQ. The CEF page gets `APP.cabIds` (`cefInit`) and `30_core.js` `cabIdTxt` adds them to `focName`.
-- **Splicing highlight (F-c):** `connParts` (`vendor/splice/page/enclosures.js`) adds, for the detailed view, the parts between two pieces of a connection (`PK.spl(at, k, f)`), as `fiberParts` does for one fiber.
+- **Splicing highlight (F-c):** `connParts` (`app/vendor/splice/page/enclosures.js`) adds, for the detailed view, the parts between two pieces of a connection (`PK.spl(at, k, f)`), as `fiberParts` does for one fiber.
 - **Drawing (F-a):** `drwCands` puts a NAP before its own label (`naptext` with `par`) when a tap hits both; `drwMvSay` says an app-added closure or NAP is the user's to move.
 - **Tests:** `tests/regression/` `photo-view-from-records`, `strip-count-tablet-location`, `cable-name-with-leg-as-splicing`, `splice-lit-connection-through-pass-through-closure`, `auto-closures-move-on-the-drawing` (`.spec.cjs`); `ui-records-photos`, `ui-map-tools-fold` and `theme` changed on purpose.
 
 ## Zoom (beta 7.80)
 
-The owner (26 Dec): zooming in and out "is not smooth and most of the time does not zoom on the point I am zooming in". The Map, the Drawing, the CEF plan and both splicing pages share `vendor/cmd/smoothzoom.js` (`GeZoom`: `stepOf`, `glide`, `frame`). The place under the pointer, or between the two fingers, stays there on every step; a wheel's notch glides over a few frames; a press of any button or key ends the glide (or Fit ends a little off). A new drawing page uses it too. Tests: `zoom-stays-on-the-point.spec.cjs`, `zoom-steps.test.cjs`.
+The owner (26 Dec): zooming in and out "is not smooth and most of the time does not zoom on the point I am zooming in". The Map, the Drawing, the CEF plan and both splicing pages share `app/vendor/cmd/smoothzoom.js` (`GeZoom`: `stepOf`, `glide`, `frame`). The place under the pointer, or between the two fingers, stays there on every step; a wheel's notch glides over a few frames; a press of any button or key ends the glide (or Fit ends a little off). A new drawing page uses it too. Tests: `zoom-stays-on-the-point.spec.cjs`, `zoom-steps.test.cjs`.

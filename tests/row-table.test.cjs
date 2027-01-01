@@ -24,7 +24,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const C = require(path.join(root, 'core.js'));
 const FX = (f) => fs.readFileSync(path.join(__dirname, 'fixtures', f), 'utf8');
 const SEEDS = { lines: FX('row-table-made-up.dxf'), cells: FX('row-table-made-up-cells.dxf') };

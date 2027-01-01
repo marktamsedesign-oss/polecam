@@ -8,7 +8,7 @@ links, with the real sheet script (sheetsrv.cjs) and credits ON:
     with no new charge; C's completion report of the survey too (its KMZ inside)
  5. only that one credit request in the whole run; no page errors"""
 import asyncio, sys, os, shutil, json, re, subprocess, time, urllib.request
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17')
 from common import launch, newproj, xclick, skipscan, admin_btn, ADMIN_PAGE_BTNS
 from playwright.async_api import async_playwright

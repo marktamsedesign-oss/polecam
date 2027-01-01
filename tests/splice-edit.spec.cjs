@@ -53,7 +53,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const F = require('./splice-fixture.cjs');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const OTHER = 'DEMO OTHER PROJECT';
 const USER = { name: 'DEMO SURVEYOR', mobile: '09170000000', email: 'tester@example.invalid', company: 'DEMO CONTRACTOR' };
 

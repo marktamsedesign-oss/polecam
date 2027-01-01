@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const CEF = path.join(__dirname, '..', '..', 'vendor', 'cef');
+const CEF = path.join(__dirname, '..', '..', 'app', 'vendor', 'cef');
 const ctx = vm.createContext({ console, Math, Date });
 for (const f of ['20_isokit.js', '30_core.js', '40_iso.js', '50_export.js']) vm.runInContext(fs.readFileSync(path.join(CEF, f), 'utf8'), ctx, { filename: f });
 const out = vm.runInContext(`(() => {

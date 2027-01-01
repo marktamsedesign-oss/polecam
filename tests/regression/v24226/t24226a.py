@@ -5,7 +5,7 @@
  72C and RUN 2 Light 12C; a closure on the 11th pole; MLoop on the 7th; a cluster of 8 poles 6 m apart beside the street (for the
  photos); a proposed pole; a pole with nothing answered."""
 import asyncio, sys, os, shutil, json, math, zipfile, io, re, time
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 src = open(S + '/v24220/t24220b.py').read().split('\nasync def main():')[0].replace("OUT = S + '/v24220/out_b'", "OUT = S + '/v24226/out_a'")
 exec(compile(src, 't24220b_head', 'exec'))  # common, ezdxf, check, checks, W, close_sheets, export, new_ctx, setup, SEED_H, ADD
 H23 = open(S + '/v24223/t24223a.py').read().split('\nasync def main():')[0].split('# ---- geometry')[1]; g_ = {}; exec(compile(H23, 'geo', 'exec'), g_)

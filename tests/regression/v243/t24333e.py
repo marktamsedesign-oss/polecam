@@ -16,7 +16,7 @@ R: Juan takes Pedro's copy (Replace) and keeps Maria's beside it (Keep both), ea
    went with the merge in beta 7.57 (taken out of the app in 7ff0562). V: a v2.42.28 file opens with Open; its "only the changes"
    update is refused and changes nothing."""
 import asyncio, sys, os, json, re, time, zipfile, io, subprocess, shutil
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 src = open(S + '/v243/t2433c.py').read().split('\nasync def main():')[0].replace("OUT = S + '/v243/out_c3'", "OUT = S + '/v243/out_qa06'")
 exec(compile(src, 't2433c_head', 'exec'))
 import openpyxl

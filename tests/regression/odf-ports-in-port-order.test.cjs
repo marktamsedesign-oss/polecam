@@ -7,7 +7,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name, number and place is made up (tests/splice-fixture.cjs).
    Run: node --test tests/regression/odf-ports-in-port-order.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), F = require('../splice-fixture.cjs'), V = path.resolve(__dirname, '../../vendor/splice'); require(path.join(V, 'splice.js')); require(path.join(V, 'ask.js')); const PIPE = require(path.join(V, 'pipe.js')), AK = globalThis.Ask, C = require('./_sheetcheck.cjs');
+const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), F = require('../splice-fixture.cjs'), V = path.resolve(__dirname, '../../app/vendor/splice'); require(path.join(V, 'splice.js')); require(path.join(V, 'ask.js')); const PIPE = require(path.join(V, 'pipe.js')), AK = globalThis.Ask, C = require('./_sheetcheck.cjs');
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i), SITE = 'd7site01', FAR = 'd7site02', DN = 'd7pp20';
 const go = (net, term, set) => { const b = F.build(); b.meta.net = net; const P = AK.fromApp(F.hostData(b)), A = AK.freshAnswers(P); Object.assign(A, { start: DN, started: true, to: [SITE, FAR], toDone: true, count: 3, countDone: true, live: { [SITE]: 0, [FAR]: 0 }, term }); const r = PIPE.recompute(P, { v: 2, A, D: {}, E: {}, title: {}, set: { stage: 'plan', tube: 'lowest', rows: 3, sldRows: 2, ports: 1, ...(set || {}) } }, {}); return { r }; };
 /** The rows of a box, from the top: the first port each names. */

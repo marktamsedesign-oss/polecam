@@ -44,7 +44,7 @@ async function openApp(env, o) {
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const b = H.F.build(); if (o.edit) o.edit(b); if (o.splice2) b.meta = Object.assign({}, b.meta, { splice2: o.splice2 });
-  const SEED = o.seed ? fs.readFileSync(path.join(root, 'tests', 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8') : '';
+  const SEED = o.seed ? fs.readFileSync(path.join(root, '..', 'tests', 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8') : '';
   await page.goto(env.base + 'manifest.json');
   await page.evaluate(async ({ recs, name, meta, USER, SEED }) => {
     await new Promise((res, rej) => { const r = indexedDB.open('polecam', 2); r.onupgradeneeded = () => { const d = r.result; for (const [n, k] of [['points', 'id'], ['photos', 'id'], ['tiles', 'k'], ['packs', 'k']]) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath: k }); };

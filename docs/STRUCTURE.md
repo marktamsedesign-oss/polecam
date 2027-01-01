@@ -10,8 +10,8 @@ Written 31 Dec 2026 against `main` 60e6afa (2.45.88) and `beta` 84b6065 (7.86), 
 | 1. The guide and a guard | Beta 8.0 |
 | 2. `app.js` in parts | Beta 8.0 |
 | 3. `README.md` and `CLAUDE.md` | Beta 8.0 |
-| 4. The `app/` folder: the workflows accept both layouts (Stage 2) | Beta 8.1; it must be on `main` too before the move |
-| 4. The `app/` folder: the move | not yet |
+| 4. The `app/` folder: the workflows accept both layouts (Stage 2) | Beta 8.1; on `main` with 2.46.2 |
+| 4. The `app/` folder: the move (Stage 3) | Done after beta 8.2: paths only, every app file the same |
 | 5. Our own code out of `vendor/` | not yet |
 | 6. The styles out of `index.html` | not yet |
 | 7. The sheet script | not yet |

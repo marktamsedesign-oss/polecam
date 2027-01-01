@@ -8,9 +8,9 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { chromium } = require('playwright');
-const GC = require(path.join(__dirname, '..', '..', 'vendor', 'globe', 'globecore.js'));
+const GC = require(path.join(__dirname, '..', '..', 'app', 'vendor', 'globe', 'globecore.js'));
 
-const root = path.resolve(__dirname, '..', '..');
+const root = path.resolve(__dirname, '..', '..', 'app');
 const A = 'DEMO PLAN A', B = 'DEMO PLAN B', T0 = '2026-11-01T08:00:00.000Z';
 const USER = { name: 'Juan Dela Cruz', mobile: '09170000001', email: 'juan@demo-contractor.example', company: 'DEMO CONTRACTOR' };
 const mk = (id, project, element, poleId, lat, lon) => ({ id, project, element, poleId, ...(element === 'Pole' ? { poleType: 'Concrete' } : {}), status: 'Existing', lat, lon, accuracy: 4.2, created: T0, updated: T0, takenAt: T0, by: USER.name });

@@ -16,7 +16,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const SEED = fs.readFileSync(path.join(__dirname, 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8').replace(/(\r?\n)proposed Handhole(\r?\n)/g, '$1PROPOSED MAN HOLE$2'); // (the made-up template; its handhole block a manhole's)
 const SHOTS = process.env.SHOTS_DIR || null;
 let server, browser, base;

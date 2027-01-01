@@ -17,8 +17,8 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { editOn } = require('../drawing-edit.cjs');
 
-const root = path.resolve(__dirname, '..', '..');
-const SEED_BL = fs.readFileSync(path.join(root, 'tests', 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8'); // (the made-up template with the plan's blocks)
+const root = path.resolve(__dirname, '..', '..', 'app');
+const SEED_BL = fs.readFileSync(path.join(root, '..', 'tests', 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8'); // (the made-up template with the plan's blocks)
 
 let server, browser, base;
 before(async () => {

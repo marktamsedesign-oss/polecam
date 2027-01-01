@@ -35,7 +35,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const SEED = fs.readFileSync(path.join(__dirname, 'fixtures', 'plan-seed-made-up-kit.dxf'), 'utf8');
 const A = 'DEMO EXCABLE A', T0 = '2026-11-01T08:00:00.000Z';
 const USER = { name: 'Juan Dela Cruz', mobile: '09170000001', email: 'juan@demo-contractor.example', company: 'DEMO CONTRACTOR' };

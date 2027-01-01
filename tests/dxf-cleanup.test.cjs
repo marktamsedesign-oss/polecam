@@ -4,7 +4,7 @@
        node tests/dxf-cleanup.test.cjs [out.dxf]      (writes the repaired sample for `ezdxf audit` when a path is given) */
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), { execFileSync } = require('child_process');
-const T = require(path.join(__dirname, '..', 'dxftpl.js'));
+const T = require(path.join(__dirname, '..', 'app', 'dxftpl.js'));
 let fails = 0;
 const ok = (cond, name, info) => { console.log(`${cond ? 'PASS' : 'FAIL'} ${name}${info != null ? ` | ${String(info).slice(0, 300)}` : ''}`); if (!cond) fails++; };
 

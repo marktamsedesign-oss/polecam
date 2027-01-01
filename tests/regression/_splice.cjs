@@ -3,8 +3,8 @@
    draw them (Splice.build). Every name, ID, place and number is made up. A helper, not a test (the tests beside it require it). */
 'use strict';
 const path = require('node:path');
-const ROOT = path.resolve(__dirname, '..', '..');
-const F = require(path.join(ROOT, 'tests', 'splice-fixture.cjs'));
+const ROOT = path.resolve(__dirname, '..', '..', 'app');
+const F = require(path.join(ROOT, '..', 'tests', 'splice-fixture.cjs'));
 const V = path.join(ROOT, 'vendor', 'splice');
 require(path.join(V, 'splice.js')); require(path.join(V, 'ask.js'));
 const PIPE = require(path.join(V, 'pipe.js'));

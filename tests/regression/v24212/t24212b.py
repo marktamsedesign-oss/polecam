@@ -4,7 +4,7 @@
  3. after the Drawing and Export DXF of A, project B chosen: the old Drawing is let go; B's Drawing has B's points and no reference of A
  4. B with its own reference, its lines hidden on the map: not in the Drawing; no page errors"""
 import asyncio, sys, os, json, zipfile, io, shutil, time
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17'); import common
 from playwright.async_api import async_playwright
 BASE = os.environ.get('BASE', 'http://localhost:8765'); OUT = S + '/v24212/out_b'; shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT)

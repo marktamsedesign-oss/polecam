@@ -7,7 +7,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const O = require('../../vendor/odn/odn.js'), { net } = require('./_odnnet.cjs');
+const O = require('../../app/vendor/odn/odn.js'), { net } = require('./_odnnet.cjs');
 const names = (P) => O.names(O.tree(P, {}), P.runs), kinds = (T) => T.notes.map((n) => n.k);
 
 test('the made-up network: FEEDER 1, SUB-FEEDER 1 to 3', () => { assert.deepEqual(names(net()), { r1: 'FEEDER 1', r2: 'SUB-FEEDER 1', r3: 'SUB-FEEDER 2', r4: 'SUB-FEEDER 3' }); });

@@ -9,7 +9,7 @@ v2.42.27 (synthetic data only): the form's map that stays small until tapped; a 
  back gives the flat list of 7.64 with Sort and Group as before. This test checks that flat pane (sort, group, fold), so it puts them back first
  (__polecam.pfAuto.back(), as the notice's Put them back); every check is as it was. The tree: tests/regression/project-folders-moveover.spec.cjs."""
 import asyncio, sys, os, json, math, subprocess, time
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 src = open(S + '/v24226/t24226a.py').read().split('\nasync def main():')[0].replace("S + '/v24226/out_a'", "S + '/v24228/out_227v28'").replace("/v24226/out_a", "/v24228/out_227v28")
 exec(compile(src, 't24226a_head', 'exec'))  # common, check, W, close_sheets, new_ctx, setup, ADD, recs, LINKS, FIB, ll, xy, N, ezdxf
 APPDIR = os.environ.get('APPDIR', APP)

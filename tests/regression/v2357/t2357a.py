@@ -7,7 +7,7 @@
  C. v2.35.7 on a fresh emulated iPhone: importing saves both packs byte-identical, nothing is flagged.
  D. data damaged another way (part of a pack overwritten): found as DAMAGED, download again (no Repair)."""
 import asyncio, sys, os, shutil, hashlib, subprocess, time, io
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17'); sys.path.insert(0, S + '/v2357')
 import common
 from webkitbug import WEBKIT_BUG_JS, PARTS_JS, HASH_JS

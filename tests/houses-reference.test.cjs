@@ -29,7 +29,7 @@ const zlib = require('node:zlib');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 
-const root = path.resolve(__dirname, '..'), FX = path.join(__dirname, 'fixtures');
+const root = path.resolve(__dirname, '..', 'app'), FX = path.join(__dirname, 'fixtures');
 const C = require(path.join(root, 'core.js')), T = require(path.join(root, 'dxftpl.js')), G = require(path.join(root, 'vendor', 'synth', 'dxfsynth.js'));
 const seedOf = (f) => fs.readFileSync(path.join(FX, f), 'utf8');
 const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
@@ -47,9 +47,9 @@ function run(cmd, args) { const r = spawnSync(cmd, args, { encoding: 'utf8' }); 
 test('the road pack maker packs the houses; the app reads them; --no-houses and older packs as before', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'houses-')), src = path.join(tmp, 'osm'), out = path.join(tmp, 'packs'), out0 = path.join(tmp, 'packs0');
   run('python3', ['-I', path.join(FX, 'mkosm.py'), src]);
-  const log = run('python3', ['-I', path.join(root, 'tools', 'osm-pack', 'make_road_packs.py'), src, '--out', out, '--date', '2026-11-30']);
+  const log = run('python3', ['-I', path.join(root, '..', 'tools', 'osm-pack', 'make_road_packs.py'), src, '--out', out, '--date', '2026-11-30']);
   assert.match(log, /3 roads, 1 landmarks, 1 provinces, 1 cities\/municipalities, 2 barangays, 19 houses/);
-  run('python3', ['-I', path.join(root, 'tools', 'osm-pack', 'make_road_packs.py'), src, '--out', out0, '--date', '2026-11-30', '--no-houses']);
+  run('python3', ['-I', path.join(root, '..', 'tools', 'osm-pack', 'make_road_packs.py'), src, '--out', out0, '--date', '2026-11-30', '--no-houses']);
   const fn = 'G-eSAA roads - Demo Region - 2026-11-30.roadpack', P = readPack(path.join(out, fn)), P0 = readPack(path.join(out0, fn));
   assert.equal(P.h.v, 2); assert.equal(P.h.hcell, 0.01); assert.equal(P.h.counts.houses, 19); assert.ok(Object.keys(P.h.htiles).length >= 2);
   assert.equal(P0.h.v, 1); assert.equal(P0.h.htiles, undefined); assert.equal(P0.h.counts.houses, undefined, 'without the houses: the header as before');
@@ -78,7 +78,7 @@ test('the road pack maker packs the houses; the app reads them; --no-houses and 
   assert.equal(old.h.v, 1); assert.deepEqual(C.housePackTiles(old.h, ob), []); assert.ok(C.roadPackFeatures(C.roadPackTiles(old.h, ob).map(old.chunk), ob).roads.length > 0, 'its roads read as before');
   // the work folder of a run before the houses (no 'houses' in its state): the packs made again, with the houses
   const st = path.join(out0, '_work', 'state.json'), S0 = JSON.parse(fs.readFileSync(st, 'utf8')); delete S0.houses; fs.writeFileSync(st, JSON.stringify(S0));
-  run('python3', ['-I', path.join(root, 'tools', 'osm-pack', 'make_road_packs.py'), src, '--out', out0, '--date', '2026-11-30']);
+  run('python3', ['-I', path.join(root, '..', 'tools', 'osm-pack', 'make_road_packs.py'), src, '--out', out0, '--date', '2026-11-30']);
   assert.equal(readPack(path.join(out0, fn)).h.counts.houses, 19);
 });
 

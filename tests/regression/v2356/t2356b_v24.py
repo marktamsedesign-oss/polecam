@@ -5,7 +5,7 @@ than 30 packs); a road pack is imported like a map pack but is not a map (no Use
 AREA COVERAGE table is filled (the real Davao Region pack: Davao City; a synthetic pack with a PSA-like barangay file: the
 barangays, a long name made smaller to stay on one line); the vicinity route is 3 x wider; the title sheet has the logo."""
 import asyncio, sys, os, shutil, json, zipfile, re, io, urllib.parse, math, glob
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17')
 from common import launch, newproj, skipscan, sheet_companies, SHEET_MOCK
 from playwright.async_api import async_playwright

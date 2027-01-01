@@ -6,7 +6,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up (_plan.cjs).
    Run: node --test tests/regression/label-arrow-follows-its-label.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), P = require('./_plan.cjs'), PDF = require(path.join(__dirname, '..', '..', 'dxfpdf.js')), T = P.T;
+const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), P = require('./_plan.cjs'), PDF = require(path.join(__dirname, '..', '..', 'app', 'dxfpdf.js')), T = P.T;
 const D = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]), edge = (B, q) => { const A = (B.a || 0) * Math.PI / 180, c = Math.cos(A), s = Math.sin(A), x = q[0] - B.cx, y = q[1] - B.cy, u = Math.abs(x * c + y * s) - B.w / 2, v = Math.abs(-x * s + y * c) - B.h / 2; return u <= 0 && v <= 0 ? Math.max(u, v) : Math.hypot(Math.max(u, 0), Math.max(v, 0)); };
 test('the rule: from the label\'s nearest edge to what it names, the same in both files; over it: none', () => {
   let s = 7, n = 0; const R = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 4000; i++) { const B = { cx: 0, cy: 0, w: 5 + 40 * R(), h: 2 + 3 * R(), a: i % 3 ? 0 : 360 * R() }, at = [120 * (R() - 0.5), 120 * (R() - 0.5)], q = i % 2 ? { at, R: 3 * R(), th: 2 } : { pcs: [[at, [at[0] + 60 * (R() - 0.5), at[1] + 60 * R()], [at[0] + 90, at[1] + 70]]], R: 0, th: 2 }, g = T.ptrGeo(B, q); assert.deepEqual(PDF.ptrGeo(B, q), g); if (g.none) continue; n++;

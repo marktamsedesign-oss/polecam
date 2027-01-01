@@ -7,7 +7,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every number and name is made up.
    Run: node --test tests/regression/access-otdr-and-power-meter-at-both-ends.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), root = path.join(__dirname, '..', '..'), LT = require(path.join(root, 'vendor/splice/linktest.js')), H = require('./_splice.cjs'), PIPE = require(path.join(root, 'vendor/splice/pipe.js'));
+const { test } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), root = path.join(__dirname, '..', '..', 'app'), LT = require(path.join(root, 'vendor/splice/linktest.js')), H = require('./_splice.cjs'), PIPE = require(path.join(root, 'vendor/splice/pipe.js'));
 const A = 'site1|5', B = 'site2|9', r = (o, p, d) => ({ otdr: o || '', opm: p || '', date: d || '2026-12-30' });
 test('typed at one end: on both, with where it was typed; its own reading there is kept', () => {
   const put = (R, k, o, p, d) => LT.put(R, k, { o, p, date: d || '2026-12-30' }, 1), see = (R, k, far) => { const x = LT.at(R, k, far); return x && [x.otdr, x.opm, x.from, x.fo, x.fp]; }; let R = put({}, A, '1.25 km', '0.42 dB'); assert.deepEqual(R, { [A]: { ...r('1.25 km', '0.42 dB'), e: 1 } }, 'kept once'); assert.deepEqual(see(R, A, B), ['1.25 km', '0.42 dB', '', false, false]); assert.deepEqual(see(R, B, A), ['1.25 km', '0.42 dB', A, true, true]);

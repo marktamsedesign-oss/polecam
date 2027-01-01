@@ -7,7 +7,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every street and pole is made up (_odncorner.cjs, _odntown.cjs).
    Run: node --test tests/regression/odn-corner-pull-off-or-new-pole.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), { W, corner } = require('./_odncorner.cjs'), L = require('../../vendor/odn/link.js'), X = require('../../vendor/odn/spl.js'), N = require('./_odn.cjs');
+const { test } = require('node:test'), assert = require('node:assert/strict'), { W, corner } = require('./_odncorner.cjs'), L = require('../../app/vendor/odn/link.js'), X = require('../../app/vendor/odn/spl.js'), N = require('./_odn.cjs');
 const meta = (ver) => ({ odn: { ver, nap: 16, ord: 1 } }), des = (I, ver) => L.design(I, { meta: meta(ver || 2) }), c0 = N.at(0, 0), KX = Math.cos(c0.lat * Math.PI / 180) * 111320, xy = (p) => [(+p.lon - c0.lon) * KX, (+p.lat - c0.lat) * 110574];
 const seg = (q, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy || 1e-9))); return Math.hypot(q[0] - a[0] - t * dx, q[1] - a[1] - t * dy); };
 /** How far the cables go into the lots: the metres from the nearest road, more than the span's poles stand (8 m at the least). */

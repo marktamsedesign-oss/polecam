@@ -5,7 +5,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. The plan is the editor's own made-up sample.
    Run: node --test tests/regression/cef-name-arrow-in-the-editor.spec.cjs */
 'use strict';
-const { test, before, after } = require('node:test'), assert = require('node:assert/strict'), http = require('node:http'), fsp = require('node:fs/promises'), path = require('node:path'), { chromium } = require('playwright'), C = require('./_cef.cjs'), root = path.resolve(__dirname, '..', '..');
+const { test, before, after } = require('node:test'), assert = require('node:assert/strict'), http = require('node:http'), fsp = require('node:fs/promises'), path = require('node:path'), { chromium } = require('playwright'), C = require('./_cef.cjs'), root = path.resolve(__dirname, '..', '..', 'app');
 const E = C.engine(), SK = C.run(E, `(() => { const S = sampleSite(); S.sample = false; Object.assign(S.site, { name: 'DEMO SITE', id: 'DEMO-0003', link: 'DEMO PROJECT' }); return S; })()`);
 const HOST = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CEF test host</title><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%;display:block}</style>
 <script>window.SAVED = []; window.__cefHost = { init: async () => ({ app: { by: 'Juan Dela Cruz', checkedBy: 'Maria Santos', org: 'DEMO CONTRACTOR', link: 'DEMO PROJECT', guide: false, focPct: 10 }, sketch: JSON.stringify(window.SKETCH), photos: {}, logos: {} }), save: (s) => { window.SAVED.push(s); }, pref: () => {}, setSign: () => {}, jobDone: () => {}, photoDims: () => null };</script></head>

@@ -21,7 +21,7 @@ const vm = require('node:vm');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const ROOT = path.join(__dirname, '..');
+const ROOT = path.join(__dirname, '..', 'app');
 const sb = { self: {} };
 vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'tutorial.js'), 'utf8'), sb, { filename: 'tutorial.js' });
 const G = sb.self.GESAA_TUTORIAL;

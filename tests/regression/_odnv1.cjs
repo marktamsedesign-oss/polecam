@@ -7,7 +7,7 @@
      (beta 7.75: 12C, the smallest cable there is; o.leg: 6 gives the network as it was drawn before, in 6C)
      (beta 7.83, on purpose: a Version 1 project has one 1:16 in a NAP 1x16 like Version 2; this network is one set on two 1:8s, sp: 2, as every Version 1 project was before. sp: 1 in a test's meta: as they are now) */
 'use strict';
-const N = require('./_odn.cjs'), path = require('node:path'), root = path.join(__dirname, '..', '..'), X = require(path.join(root, 'vendor/odn/spl.js'));
+const N = require('./_odn.cjs'), path = require('node:path'), root = path.join(__dirname, '..', '..', 'app'), X = require(path.join(root, 'vendor/odn/spl.js'));
 /** o.no: runs left out; o.box(id, rec): a pole's boxes changed; o.pts, o.runs: more. */
 function net(o) {
   o = o || {}; const recs = [], P = (id, x, y, more) => recs.push({ id, element: 'Pole', poleId: `DP-${id.toUpperCase()}`, status: 'Proposed', closure: false, closureId: '', nap: false, napId: '', nap2: false, nap2Id: '', x, y, boq: {}, ...(more || {}) });

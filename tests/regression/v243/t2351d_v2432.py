@@ -1,7 +1,7 @@
 """(v2.43.0 beta 3.2 copy: 17 admin topics, with Switch Team on for a company; 20 since beta 7.59, with Dropdown lists in the online sheet; 21 since beta 7.60, with TomTom close-ups.) v2.35.1: the admin guide covers every admin setting and how to remove it: the Google Drive API key step by step (with this
 website's address filled in), a 'To remove' step in each admin topic, and one topic with every removal; search finds them."""
 import asyncio, sys, os, shutil
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17')
 from common import launch, sheet_companies
 from playwright.async_api import async_playwright

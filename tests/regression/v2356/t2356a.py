@@ -3,7 +3,7 @@ dot by kind, from the zoom each belongs to; subdivision names in grey italics); 
 pack's most detailed level (zoom 15: about 4 times the places of zoom 14), schools, churches, health and government first;
 a part of the offline map that cannot be drawn is reported on screen."""
 import asyncio, sys, os, shutil, io
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17')
 import common
 from playwright.async_api import async_playwright

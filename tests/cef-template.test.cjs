@@ -34,10 +34,10 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
-const T = require('../dxftpl.js');
-const PDF = require('../dxfpdf.js');
+const T = require('../app/dxftpl.js');
+const PDF = require('../app/dxfpdf.js');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const SEED = fs.readFileSync(path.join(__dirname, 'fixtures', 'cef-seed-made-up.dxf'), 'utf8');
 const SEED_ACTIVE = fs.readFileSync(path.join(__dirname, 'fixtures', 'cef-seed-made-up-active.dxf'), 'utf8');
 const JPG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8lJCIfIiEmKzcvJik0KSEiMEExNDk7Pj4+JS5ESUM8SDc9Pjv/2wBDAQoLCw4NDhwQEBw7KCIoOzs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozv/wAARCAAMABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDasbfTXs0a4aMSnO7dLg9T2zWZcBFuJRHjYHIXBzxnio6K9GhhZ0qs6jqOSl0ey16HnVKqnBRUUrde5//Z';
@@ -126,7 +126,7 @@ function rules(text) {
 function checkPlan(text) {      /* tools/dxf-seed/check_plan.py (standard library only): its findings by kind */
   const py = spawnSync('python3', ['-c', 'import sys'], { encoding: 'utf8' }); if (py.error || py.status) return null;
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gesaa-ceft-')), 'cef.dxf'); fs.writeFileSync(f, text);
-  const r = spawnSync('python3', ['-I', path.join(root, 'tools', 'dxf-seed', 'check_plan.py'), f, '--list', '5'], { encoding: 'utf8' }); fs.rmSync(path.dirname(f), { recursive: true, force: true });
+  const r = spawnSync('python3', ['-I', path.join(root, '..', 'tools', 'dxf-seed', 'check_plan.py'), f, '--list', '5'], { encoding: 'utf8' }); fs.rmSync(path.dirname(f), { recursive: true, force: true });
   const out = {}; for (const m of r.stdout.matchAll(/^ {2}(\w+)\s+(OK|\d+ problem\(s\))/gm)) out[m[1]] = m[2]; out.text = r.stdout; return out;
 }
 function audit(text) {      /* ezdxf's audit, with a Python that has ezdxf (GESAA_PY, else python3; none: null) */
@@ -321,7 +321,7 @@ test('the generic CEF template: sheets CEF, CEF COVER and STYLE KEY; today\'s fr
   }
   assert.ok(S.ltypes.has('CEF-DASHED') && S.blocks.has('CEF NORTH ARROW'));
   assert.deepEqual(rules(GENERIC).filter((p) => !/field left/.test(p)), [], 'AutoCAD\'s rules (its fields are meant to be there)');
-  const py = spawnSync('python3', ['-I', path.join(root, 'tools', 'dxf-seed', 'check_dxf.py'), path.join(root, 'vendor', 'cef', 'cef-template-generic.dxf')], { encoding: 'utf8' });
+  const py = spawnSync('python3', ['-I', path.join(root, '..', 'tools', 'dxf-seed', 'check_dxf.py'), path.join(root, 'vendor', 'cef', 'cef-template-generic.dxf')], { encoding: 'utf8' });
   if (!py.error) assert.match(py.stdout, /new problems: 0/, py.stdout);
   const a = audit(GENERIC); if (a != null) assert.match(a, /^0 0 0/, `ezdxf: ${a}`);
 });
@@ -399,7 +399,7 @@ test('a kit changed in the template changes what the CEF writes: a style\'s font
 /* (templates, company CEF template) vendor/cef/cefkit.js: a company CEF template checked (Load a CEF template) and its kit completed (Download it).
    tests/fixtures/cef-company-made-up.dxf: the generic one edited as a drafter might (tests/fixtures/mkcefcompany.py): its STYLE KEY deleted and
    purged (CEF NOTICE, CEF-PHOTO, CEF NORTH ARROW gone), CEF BODY 3 mm in romans.shx, CEF VIEW TITLE 6 mm, a text of its own on sheet CEF. */
-const KIT = require('../vendor/cef/cefkit.js');
+const KIT = require('../app/vendor/cef/cefkit.js');
 const COMPANY = fs.readFileSync(path.join(__dirname, 'fixtures', 'cef-company-made-up.dxf'), 'utf8');
 const SYN = SYNTH_JS ? require(SYNTH_JS) : null;
 test('(templates, company CEF template) a CEF template checked: the generic and a company one printable, their kit counted; a plan template, a sheet too small, no fields and not a DXF refused, saying why', () => {

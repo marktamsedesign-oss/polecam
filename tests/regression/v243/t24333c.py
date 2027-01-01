@@ -3,7 +3,7 @@
 at once, and say the Drive is nearly full. Every message in plain words; a refusal for 30 s: the send and the download complete by
 themselves; 10 phones download at once from a stand-in that refuses above 30 calls at once: all complete, none lost."""
 import asyncio, sys, os, json, re, time, concurrent.futures
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 src = open(S + '/v243/t2433c.py').read().split('\nasync def main():')[0].replace("OUT = S + '/v243/out_c3'", "OUT = S + '/v243/out_qa10'")
 exec(compile(src, 't2433c_head', 'exec'))
 PROJ = 'DEMO SITE LIMITS'

@@ -22,7 +22,7 @@ const { chromium } = require('playwright');
 const CF = require('../splice-cef-fixture.cjs');
 const X = require('./_cef.cjs');
 
-const root = path.resolve(__dirname, '..', '..');
+const root = path.resolve(__dirname, '..', '..', 'app');
 const JUAN = { name: 'Juan Demo', mobile: '09170000001', email: 'juan@example.invalid', company: 'DEMO CONTRACTOR' };
 const PEDRO = { name: 'Pedro Demo', mobile: '09170000003', email: 'pedro@example.invalid', company: 'DEMO CONTRACTOR' };
 const NAME = CF.NAME, TAKE = 'Take its CEF plans only';

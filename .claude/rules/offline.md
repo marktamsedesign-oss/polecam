@@ -1,7 +1,7 @@
 ---
 paths:
-  - "sw.js"
-  - "index.html"
+  - "app/sw.js"
+  - "app/index.html"
   - "src/app/010-*.js"
   - "src/app/070-*.js"
   - "src/app/520-*.js"

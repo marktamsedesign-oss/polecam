@@ -3,7 +3,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README.
    Every name, number and place is made up. */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), H = require('./_odnspl.cjs'), O = require('../../vendor/odn/odn.js');
+const { test } = require('node:test'), assert = require('node:assert/strict'), H = require('./_odnspl.cjs'), O = require('../../app/vendor/odn/odn.js');
 
 test('a rule changed: the fibers follow it; the company\'s defaults are not touched', () => {
   const was = JSON.stringify(O.RULES), B = H.plan(null, { rules: { outs: [4, 5, 6], outs2: [7, 8], feed: 1 } }); assert.equal(H.outs(B, 'a2:1'), 'N02 F4 r2, N03 F7 r4, N04 F8 r4, N01'); assert.deepEqual(B.lcps.map((l) => [l.id, l.f, l.feed.port]), [['L901', 1, 1], ['L902', 2, 2], ['L906', 1, 13]]); assert.deepEqual(H.bad(B), []); assert.equal(JSON.stringify(O.RULES), was);

@@ -18,7 +18,7 @@ const { withBlocks } = require('../seed-blocks.cjs');
 const { editOn } = require('../drawing-edit.cjs');
 
 /* the made-up template, with its NAP box copied as the dummy NAP's (the block the plan draws a dummy NAP with) */
-const SEED = withBlocks(fs.readFileSync(path.join(R.root, 'tests', 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8'), 'proposed NAP', ['dummy nap']);
+const SEED = withBlocks(fs.readFileSync(path.join(R.root, '..', 'tests', 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8'), 'proposed NAP', ['dummy nap']);
 let env;
 before(async () => { env = await R.start(); });
 after(async () => { if (env) await env.stop(); });

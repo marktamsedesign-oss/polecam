@@ -32,7 +32,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { editOn } = require('./drawing-edit.cjs');
 
-const root = path.resolve(__dirname, '..'), SHOTS = process.env.GESAA_SHOTS || '';
+const root = path.resolve(__dirname, '..', 'app'), SHOTS = process.env.GESAA_SHOTS || '';
 const SEED = fs.readFileSync(path.join(__dirname, 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8');
 let server, browser, base;
 before(async () => {

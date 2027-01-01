@@ -7,7 +7,7 @@
    Run: node --test tests/regression/link-odn-odf-slot-and-two-couplers-in-the-test.spec.cjs */
 'use strict';
 const { test, before, after } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path');
-const R = require('./_app.cjs'), N = require('./_odn.cjs'), W = require('./_odnnet.cjs'), Q = require('./_odnpage.cjs'), L = require(path.resolve(__dirname, '../../vendor/odn/loss.js'));
+const R = require('./_app.cjs'), N = require('./_odn.cjs'), W = require('./_odnnet.cjs'), Q = require('./_odnpage.cjs'), L = require(path.resolve(__dirname, '../../app/vendor/odn/loss.js'));
 let env = null; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
 const P = 'DEMO METER';
 

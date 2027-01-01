@@ -4,7 +4,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const source = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '..', 'app', 'app.js'), 'utf8');
 const section = source.slice(source.indexOf('  const IMAGE_DECODE_MS'), source.indexOf('  /** Export copy of a photo:'));
 const photo = () => new Blob([new Uint8Array([255, 216, 255, 217])], { type: 'image/jpeg' });
 

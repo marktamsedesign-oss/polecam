@@ -1,6 +1,6 @@
 ---
 paths:
-  - "vendor/satclose/**"
+  - "app/vendor/satclose/**"
   - "src/app/060-*.js"
 ---
 
@@ -8,7 +8,7 @@ paths:
 
 ## Satellite: Esri with TomTom close-ups (beta 7.60)
 
-The owner (17 Dec 2026): "esri will be the main satellite service and tomtom will takeover if the tiles on a specific zoom is not available on the esri and is available on the tomtom." Code: `vendor/satclose/satcore.js` (the rules, tested in node) and `vendor/satclose/satmap.js` (the Leaflet side); the wiring in app.js (`satLayer`, `ttCfg`, `ttKeySet`, `flushMapUse`, `renderTT`); the sheet script v2.43.12. Keep these when changing them:
+The owner (17 Dec 2026): "esri will be the main satellite service and tomtom will takeover if the tiles on a specific zoom is not available on the esri and is available on the tomtom." Code: `app/vendor/satclose/satcore.js` (the rules, tested in node) and `app/vendor/satclose/satmap.js` (the Leaflet side); the wiring in app.js (`satLayer`, `ttCfg`, `ttKeySet`, `flushMapUse`, `renderTT`); the sheet script v2.43.12. Keep these when changing them:
 
 - **Esri is the satellite map.** The switch is decided only from Esri's own tile map (blocks of up to 32 × 32, once a block a session, at most 2 at a time, after 300 ms still, memory only, capped; a 422 is "no tiles"; unreadable or 5 s: the sheet's "Esri ends at zoom", blank 19, logged once without a URL). Never ask TomTom for a tile to decide, never compare the two, never a side-by-side or split view.
 - **The choice:** below "TomTom from zoom" (blank 15): Esri; Esri has every tile on screen: Esri; a quarter or more missing: the whole view TomTom; less: Esri with its missing tiles drawn from its deepest real level, enlarged (never its gray tile); back to Esri only under a tenth missing or on zooming out. One provider on screen, its attribution; the outgoing layer only until the incoming one's first tiles are in.

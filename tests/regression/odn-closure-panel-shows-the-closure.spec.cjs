@@ -7,7 +7,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. Every name and place is made up (_odnnet.cjs).
    Run: node --test tests/regression/odn-closure-panel-shows-the-closure.spec.cjs */
 'use strict';
-const { test, before, after } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), R = require('./_app.cjs'), W = require('./_odnnet.cjs'), Q = require('./_odnpage.cjs'), M = require('./_odnspl.cjs'), E = require(path.join(__dirname, '../../vendor/odn/ends.js')); let env; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
+const { test, before, after } = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), R = require('./_app.cjs'), W = require('./_odnnet.cjs'), Q = require('./_odnpage.cjs'), M = require('./_odnspl.cjs'), E = require(path.join(__dirname, '../../app/vendor/odn/ends.js')); let env; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
 /** The made-up network with an LCP and its N01 on the pole of the first closure. */
 const box = (id) => (id === 'f2' ? { nap: true, nap2: true, boq: { clo: '72C', cloSt: 'New', napType: 'LCP 1x4', napSt: 'New', nap2Type: 'NAP 1x16', nap2St: 'New' } } : null);
 test('the closure as a place: its cables and its splices, not the boxes of its pole', () => {

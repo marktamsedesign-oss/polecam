@@ -7,7 +7,7 @@
    Run: node --test tests/regression/link-odn-reference-cable-ids-taken.spec.cjs */
 'use strict';
 const { test, before, after } = require('node:test'), assert = require('node:assert/strict');
-const R = require('./_app.cjs'), G = require('./_odnkml.cjs'), KZ = require('../../vendor/odn/kmz.js');
+const R = require('./_app.cjs'), G = require('./_odnkml.cjs'), KZ = require('../../app/vendor/odn/kmz.js');
 let env = null; before(async () => { env = await R.start(); }); after(async () => { if (env) await env.stop(); });
 const ids = (page) => page.evaluate(() => window.__polecam.fibers().map((f) => [f.path.length, f.cableId || '']));
 

@@ -5,7 +5,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');
-const L = require('../../vendor/odn/link.js'), O = require('../../vendor/odn/odn.js'), X = require('../../vendor/odn/spl.js'), W = require('./_odntown.cjs');
+const L = require('../../app/vendor/odn/link.js'), O = require('../../app/vendor/odn/odn.js'), X = require('../../app/vendor/odn/spl.js'), W = require('./_odntown.cjs');
 const meta = (ver, nap, more) => ({ odn: { ver, nap, ord: 1, ...more } }), isLcp = (r) => /^LCP/.test(r.boq.napType || '') || /^LCP/.test(r.boq.nap2Type || '');
 /** Nothing to fix in the network or its splicing, every NAP lit by one LCP before it, none past the limit; { lcps, naps }. */
 function check(D, m, lim) {

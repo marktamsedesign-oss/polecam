@@ -20,7 +20,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const SRC = fs.readFileSync(path.join(__dirname, '..', '..', 'app.js'), 'utf8');
+const SRC = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'app.js'), 'utf8');
 const A = '/* (beta 7.57, no merge) the pure part (tests/regression/share-replace-keepboth.test.cjs runs it on its own) */', Z = '/* (beta 7.57, no merge) the end of the pure part */';
 const i0 = SRC.indexOf(A), i1 = SRC.indexOf(Z);
 assert.ok(i0 > 0 && i1 > i0, 'the pure part is marked in app.js');

@@ -3,7 +3,7 @@
    Run: node --test tests/workflows-both-layouts.test.cjs */
 'use strict';
 const { test, after } = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { execFileSync, spawnSync } = require('node:child_process');
-const ROOT = path.join(__dirname, '..'), wf = (f) => fs.readFileSync(path.join(ROOT, '.github/workflows', f), 'utf8'), TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'gesaa-wf-')); after(() => fs.rmSync(TMP, { recursive: true, force: true }));
+const ROOT = path.join(__dirname, '..', 'app'), wf = (f) => fs.readFileSync(path.join(ROOT, '..', '.github/workflows', f), 'utf8'), TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'gesaa-wf-')); after(() => fs.rmSync(TMP, { recursive: true, force: true }));
 /** A step's script, by its name. */
 function step(f, name) { const L = wf(f).split('\n'), i = L.findIndex((l) => l.trim() === `- name: ${name}`); assert.ok(i >= 0, `${f}: no step "${name}"`); let j = i + 1; while (!/^\s+run:/.test(L[j])) j++; const one = L[j].replace(/^\s+run:\s*/, ''); if (one !== '|') return one; const pad = /^\s*/.exec(L[j + 1])[0].length, R = []; for (let k = j + 1; k < L.length && (L[k].trim() === '' || /^\s*/.exec(L[k])[0].length >= pad); k++) R.push(L[k].slice(pad)); return R.join('\n'); }
 /** rsync, where the machine has none (GitHub's has): -a, --exclude <a name>, from one folder's inside to another. */

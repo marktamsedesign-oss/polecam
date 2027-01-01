@@ -14,10 +14,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const root = path.join(__dirname, '..', '..');
+const root = path.join(__dirname, '..', '..', 'app');
 const T = require(path.join(root, 'dxftpl.js')), PDF = require(path.join(root, 'dxfpdf.js')); // (PDF: where the map is loaded first, as in the app)
 const FX = require('../plan-fonts-fixture.cjs');
-const SEED = FX.withStyles(fs.readFileSync(path.join(root, 'tests', 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8'));
+const SEED = FX.withStyles(fs.readFileSync(path.join(root, '..', 'tests', 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8'));
 const BASE = 'http://made-up.test/';
 
 /** A page in a box: a window with a document (a script of its own text is run as it is put in), an XMLHttpRequest and a fetch that read the

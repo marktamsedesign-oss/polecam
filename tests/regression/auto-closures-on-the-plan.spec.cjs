@@ -24,7 +24,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const R = require('./_app.cjs');
 
-const SEED = fs.readFileSync(path.join(R.root, 'tests', 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8'); // (the made-up plan template)
+const SEED = fs.readFileSync(path.join(R.root, '..', 'tests', 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8'); // (the made-up plan template)
 let env;
 before(async () => { env = await R.start(); });
 after(async () => { if (env) await env.stop(); });

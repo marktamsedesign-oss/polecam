@@ -4,7 +4,7 @@
  3. Make unlimited until 2099-12-31: B sees "unlimited until 2099-12-31"; Make limited again, Set the balance 50: B sees 50 m
  4. Add a user (a new email, its company chosen) with 300 m: listed; every change in the Credit log by the admin; no page errors"""
 import asyncio, sys, os, shutil, json, re, subprocess, time, urllib.request
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17')
 from common import launch, newproj, xclick, skipscan, admin_btn, ADMIN_PAGE_BTNS
 from playwright.async_api import async_playwright

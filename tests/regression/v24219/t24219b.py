@@ -3,7 +3,7 @@ Changed on purpose in beta 7.66 (B3.2): the sheet's Site required no longer lock
 details, Edit, and Project details can all be changed, with Site required on or off. The typed-details and Cancel checks are kept; the boxes'
 heading with a sheet and no site is "Or type them" (B1.1), and the project's name is read from the app (it is made from the details, B4)."""
 import asyncio, sys, os, shutil, json, urllib.parse
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17')
 import common
 from playwright.async_api import async_playwright

@@ -22,7 +22,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const SHOTS = process.env.SHOTS_DIR || null;
 
 let server, browser, base;

@@ -5,7 +5,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README.
    Run: node --test tests/regression/page-runs-only-its-own-scripts.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto'), root = path.join(__dirname, '../..'), rd = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+const { test } = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto'), root = path.join(__dirname, '../..', 'app'), rd = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 const hash = (t) => `'sha256-${crypto.createHash('sha256').update(t, 'utf8').digest('base64')}'`, inline = (h) => [...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]), want = (L) => `script-src 'self' ${L.map(hash).join(' ')} 'wasm-unsafe-eval'; object-src 'none'; base-uri 'self'`;
 const FONTS = ['vendor/fonts/fontdata.js', 'vendor/fonts/gefonts.js'];
 test('the app’s page: from app.js on, only its own files and its last line', () => {

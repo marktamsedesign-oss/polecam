@@ -23,7 +23,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const CF = require('../splice-cef-fixture.cjs');
 
-const root = path.resolve(__dirname, '..', '..');
+const root = path.resolve(__dirname, '..', '..', 'app');
 const JUAN = { name: 'Juan Demo', mobile: '09170000001', email: 'juan@example.invalid', company: 'DEMO CONTRACTOR' };
 const NAME = CF.NAME, AB = 'DEMO AS-BUILT CEDAR POINT', PLAIN = 'DEMO AS-BUILT PLAIN';
 const clone = (x) => JSON.parse(JSON.stringify(x));

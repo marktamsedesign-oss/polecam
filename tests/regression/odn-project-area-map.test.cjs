@@ -8,7 +8,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
-const P = require('./_plan.cjs'), G = require('../../vendor/synth/dxfsynth.js');
+const P = require('./_plan.cjs'), G = require('../../app/vendor/synth/dxfsynth.js');
 const len = (L) => L.reduce((t, q, i) => (i ? t + Math.hypot(q[0] - L[i - 1][0], q[1] - L[i - 1][1]) : 0), 0), sum = (N) => N.reduce((t, l) => t + len(l.L), 0);
 
 test('netLines: cables beside each other on a street are one line; a way back is not a second one', () => {
@@ -22,7 +22,7 @@ test('netLines: cables beside each other on a street are one line; a way back is
   const old = P.T.netLines([{ L: [[0, 0], [100, 0]], ex: true }, { L: [[0, 1], [100, 1]] }], 9); assert.deepEqual(old.map((l) => l.ex), [false], 'a new cable over an existing one on its street');
 });
 
-const SRC = fs.readFileSync(path.join(P.root, 'tests', 'fixtures', 'client-d-made-up-plan.dxf'), 'utf8'), D = G.digest(SRC, 'client-d-made-up-plan.dxf'), SEED = G.make(SRC, G.proposal(D), D).plan;
+const SRC = fs.readFileSync(path.join(P.root, '..', 'tests', 'fixtures', 'client-d-made-up-plan.dxf'), 'utf8'), D = G.digest(SRC, 'client-d-made-up-plan.dxf'), SEED = G.make(SRC, G.proposal(D), D).plan;
 /* A made-up network on the made-up L of poles: a feeder from the OLT to s3, three sub-feeders on the same poles, one of them with its way back */
 const job = (over) => { const j = P.madeUpJob(), by = (id) => j.pts.find((p) => p.id === id), way = (a, b) => { const L = []; for (let i = a; a < b ? i <= b : i >= b; i += a < b ? 1 : -1) L.push(`s${i}`); return L; };
   Object.assign(by('s1'), { el: 'Site' }); Object.assign(by('s3'), { nap: true, napId: 'L901', napType: 'LCP 1x4' });

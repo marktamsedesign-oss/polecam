@@ -28,7 +28,7 @@ const { chromium } = require('playwright');
 const { editOn } = require('./drawing-edit.cjs');
 const { withBlocks } = require('./seed-blocks.cjs');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', 'app');
 const FX = path.join(__dirname, 'fixtures');
 // (the made-up template; its NAP block copied under the names the plan gives a dummy NAP's and an LCP's blocks, so that each box is drawn)
 const SEED = withBlocks(fs.readFileSync(path.join(FX, 'plan-seed-made-up-blocks.dxf'), 'utf8'), 'proposed NAP', ['dummy nap', 'proposed LCP']);

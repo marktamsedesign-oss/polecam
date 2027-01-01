@@ -13,7 +13,7 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const source = fs.readFileSync(path.join(__dirname, '..', '..', 'app.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'app.js'), 'utf8');
 const part = (from, to) => {
   const a = source.indexOf(from), b = source.indexOf(to);
   assert.ok(a > 0 && b > a, `the part is in app.js (${from.trim()})`);

@@ -5,7 +5,7 @@
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README.
    Run: node --test tests/regression/typed-orders-every-one-done.test.cjs */
 'use strict';
-const { test } = require('node:test'), assert = require('node:assert/strict'), U = require('../../vendor/splice/page/odfview.js');
+const { test } = require('node:test'), assert = require('node:assert/strict'), U = require('../../app/vendor/splice/page/odfview.js');
 const at = (side, L) => { for (const [s, want] of L) assert.deepEqual(U.orders(s, side), want, s); };
 test('at an ODF: each order whole, however the arrow is written', () => at('P', [
   ['F13-24 → P25-36, off F37-72', ['F13-24 to P25-36', 'off F37-72']], ['F13-24 to P25-36, off F37-72', ['F13-24 to P25-36', 'off F37-72']], ['f13-24 -> p25-36; off f37-72', ['f13-24 to p25-36', 'off f37-72']], ['13-24 > 25-36', ['F13-24 to P25-36']], ['F2=P14, F14=P2', ['F2 to P14', 'F14 to P2']],

@@ -4,7 +4,7 @@
  The made-up street of v2.42.26 (46 poles 40 m apart, two cables from an ODF at a made-up tower; the electric coop DLPC's poles, one pole
  with nothing answered, one proposed pole, 8 PLDT poles in a cluster beside the street)."""
 import asyncio, sys, os, csv, io, re, zipfile
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 src = open(S + '/v24226/t24226a.py').read().split('\nasync def main():')[0].replace("/v24226/out_a", "/v24228/out_a")
 exec(compile(src, 't24226a_head', 'exec'))  # common, check, checks, W, close_sheets, export, new_ctx, setup, ADD, recs, LINKS, FIB, ll, xy, N
 

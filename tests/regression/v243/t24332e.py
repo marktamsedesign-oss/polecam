@@ -3,7 +3,7 @@ script v2.43.1), on the STABLE address (no beta channel). Company A = DEMO CONTR
 (field partner). Company B = DEMO CONTRACTOR B (Team: blank): Ana. The app talks to the REAL v2.43.1 sheet script and the REAL
 mailbox script on their stand-ins (e2e/servers.js). Then A is switched to No with a task in progress, and back to Yes."""
 import asyncio, sys, os, json, re, time
-import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
+import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)) + '/app'; PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 src = open(S + '/v243/t2433c.py').read().split('\nasync def main():')[0].replace("OUT = S + '/v243/out_c3'", "OUT = S + '/v243/out_e32'")
 exec(compile(src, 't2433c_head', 'exec'))
 PROJ = 'DEMO SITE TEAMSWITCH'; CKEY_B = 'DMCB4HJK9TRW'; ANA_B = 'ana@demo-contractor-b.example'
