@@ -75,7 +75,8 @@ The website's users get the new version the next time they open the app with a s
 | `app/modules/projfold/`, `app/modules/cableid/`, `app/modules/satclose/`, `app/modules/synth/` | Project folders; cable IDs; satellite close-ups; a client's own plan template |
 | `app/modules/fonts/`, `app/modules/icons/` | Fonts and landmark icons, made by `tools/` from open sources (licences beside them) |
 | `app/vendor/leaflet/`, `pdf-lib/`, `protomaps/`, `qr/`, `tesseract/` | Other people's libraries, unchanged (licences beside them) |
-| `tests/` | Every test; `tests/regression/` locks each fix the owner was shown. The Google Sheet script in use (v2.43.13) is in `tests/regression/v243/sheet/` |
+| `sheet/` | The Google Sheet script in use |
+| `tests/` | Every test; `tests/regression/` locks each fix the owner was shown. The older numbered versions of the sheet script are in `tests/regression/v243/sheet/` |
 | `tools/` | What only developers run: joining `app.js`, the DXF templates, fonts, icons, road packs, the readers' training |
 | `docs/` | The guide, the structure, map packs, older releases |
 | `.github/workflows/` | The APKs, the website, the tests and the data link check |

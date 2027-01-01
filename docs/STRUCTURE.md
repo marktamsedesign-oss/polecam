@@ -14,7 +14,7 @@ Written 31 Dec 2026 against `main` 60e6afa (2.45.88) and `beta` 84b6065 (7.86), 
 | 4. The `app/` folder: the move (Stage 3) | Done after beta 8.2, on `main` too: paths only, every app file the same |
 | 5. Our own code out of `vendor/` (Stage 4) | Beta 8.3 |
 | 6. The styles out of `index.html` (Stage 4) | Beta 8.3 |
-| 7. The sheet script | not yet |
+| 7. The sheet script (Stage 5) | Beta 8.3; the optional splits are left out |
 
 Marks used below: **[tried]** was done and tested on a separate copy. **[reasoned]** was only read in the code.
 

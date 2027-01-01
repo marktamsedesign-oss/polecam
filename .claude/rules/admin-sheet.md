@@ -6,11 +6,12 @@ paths:
   - "src/app/510-*.js"
   - "src/app/540-*.js"
   - "tests/regression/v243/sheet/**"
+  - "sheet/**"
 ---
 
 # Admin, invites and the online sheet
 
-The sheet script in use is **v2.43.13**. A line below that names an older one is of its time.
+The sheet script in use is **v2.43.13**, `sheet/PoleCam-online-sheet.gs`. A new version is a new numbered file in `tests/regression/v243/sheet/`, copied there too (`tests/sheet-script.test.cjs`). A line below that names an older one is of its time.
 
 ## Admin, invites, lists, delete and the splicing logo (7.59)
 
